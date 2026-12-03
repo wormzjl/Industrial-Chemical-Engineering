@@ -132,6 +132,35 @@ public final class DisplayPanelBlock extends BaseEntityBlock {
                     .ifPresent(w -> w.controls().wallRemoved(server, pos, state.getValue(FACING)));
     }
 
+    /**
+     * A right-click with a display panel (to build on) or a cable tool (to lay to the socket) does what the item does; with
+     * any other item it is the empty hand's ({@link #useWithoutItem}).
+     */
+    @Override
+    protected net.minecraft.world.ItemInteractionResult useItemOn(
+            net.minecraft.world.item.ItemStack stack, BlockState state, Level level, BlockPos pos, net.minecraft.world.entity.player.Player player,
+            net.minecraft.world.InteractionHand hand, net.minecraft.world.phys.BlockHitResult hit) {
+        if (stack.is(com.wormzjl.icheme.registry.ModItems.DISPLAY_PANEL.get())
+                || stack.getItem() instanceof com.wormzjl.icheme.world.item.PipeLayingToolItem && com.wormzjl.icheme.world.item.PipeLayingToolItem.conduit(stack))
+            return net.minecraft.world.ItemInteractionResult.SKIP_DEFAULT_BLOCK_INTERACTION;
+        return net.minecraft.world.ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
+    }
+
+    /**
+     * A right-click on a formed wall (control system brief 20, section 4.3): the client finds the item under the click on the
+     * wall's picture and asks the server to open the wall's station menu ({@code ControlNetwork.WallOpen}). A panel of no
+     * formed wall passes.
+     */
+    @Override
+    protected net.minecraft.world.InteractionResult useWithoutItem(
+            BlockState state, Level level, BlockPos pos, net.minecraft.world.entity.player.Player player, net.minecraft.world.phys.BlockHitResult hit) {
+        if (!(level.getBlockEntity(pos) instanceof DisplayPanelBlockEntity panel) || panel.wall() == null
+                || panel.state() != com.wormzjl.icheme.science.control.WallShapes.State.WALL) return net.minecraft.world.InteractionResult.PASS;
+        if (level.isClientSide() && !com.wormzjl.icheme.client.DisplayWallClient.use(pos, hit.getLocation()))
+            return net.minecraft.world.InteractionResult.PASS;
+        return net.minecraft.world.InteractionResult.sidedSuccess(level.isClientSide());
+    }
+
     @Override
     protected BlockState rotate(BlockState state, Rotation rotation) {
         return state.setValue(FACING, rotation.rotate(state.getValue(FACING)));

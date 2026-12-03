@@ -236,10 +236,23 @@ final class ControlFlowsheetPage {
         opened = true;
         // As the console was left (brief 14, 6.3).
         if (kept != null) {
-            view.restore(kept.zoom(), kept.x(), kept.y());
+            var k = kept;
             kept = null;
+            if (!Double.isNaN(k.zoom())) {
+                view.restore(k.zoom(), k.x(), k.y());
+                return;
+            }
+            // No zoom kept (a display wall's right-click, brief 20): the opening view, then the pick centred.
+            first();
+            var at = picked == null ? null : point(picked);
+            if (at != null) gestures.centre(at[0], at[1]);
             return;
         }
+        first();
+    }
+
+    /** The view a console opens on with nothing kept: the whole sheet where the page is wide, else its first tile centred. */
+    private void first() {
         if (wide) gestures.fit(PlantOverlay.bounds(layout.bounds(), overlay));
         else {
             var first = layout.box(plant.tiles().getFirst().id());

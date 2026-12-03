@@ -245,6 +245,35 @@ public final class ControlNetwork {
         }
     }
 
+    /**
+     * A right-click on a display wall (brief 20, section 4.3): the wall's origin, and what the hit list found under the click:
+     * {@code kind} ({@code tile}, {@code instrument}, {@code controller}, {@code alarm}, empty for nothing) and its key. The
+     * server opens the wall's station menu ({@code ControlPanelMenu.openWall}).
+     */
+    public record WallOpen(BlockPos origin, String kind, String key) implements CustomPacketPayload {
+        public static final int MAX_KIND = 16;
+        public static final Type<WallOpen> TYPE = ControlNetwork.type("control_wall_open");
+        public static final StreamCodec<RegistryFriendlyByteBuf, WallOpen> CODEC =
+                StreamCodec.of(
+                        (b, p) -> {
+                            b.writeBlockPos(p.origin);
+                            b.writeUtf(p.kind, MAX_KIND);
+                            b.writeUtf(p.key, TilePlace.MAX_KEY);
+                        },
+                        b -> new WallOpen(b.readBlockPos(), b.readUtf(MAX_KIND), b.readUtf(TilePlace.MAX_KEY)));
+
+        public WallOpen {
+            Objects.requireNonNull(origin);
+            kind = kind == null || kind.length() > MAX_KIND ? "" : kind;
+            key = key == null || key.length() > TilePlace.MAX_KEY ? "" : key;
+        }
+
+        @Override
+        public Type<WallOpen> type() {
+            return TYPE;
+        }
+    }
+
     public record TrendEdit(int menu, long sequence, long revision, List<UUID> readings) implements CustomPacketPayload {
         /** The most readings the decoder takes: the server answers past {@code ControlFacts.Panel.TRENDS} itself. */
         public static final int MAX_READINGS = 16;
@@ -861,6 +890,12 @@ public final class ControlNetwork {
                         FluidWorldAuthority.find(player.server).ifPresent(w -> w.controls().watchWalls(player, p.watch, p.drop));
                 });
         r.playToClient(WallDisplay.TYPE, WallDisplay.CODEC, (p, c) -> com.wormzjl.icheme.client.DisplayWallViews.accept(p.origin, p.view, p.tick));
+        r.playToServer(
+                WallOpen.TYPE,
+                WallOpen.CODEC,
+                (p, c) -> {
+                    if (c.player() instanceof ServerPlayer player) ControlPanelMenu.openWall(player, p.origin, p.kind, p.key);
+                });
         r.playToClient(
                 View.TYPE,
                 View.CODEC,
@@ -908,6 +943,11 @@ public final class ControlNetwork {
     /** The walls this client watches from now (brief 20): {@code watch} added, {@code drop} let go. */
     public static void watchWalls(List<BlockPos> watch, List<BlockPos> drop) {
         PacketDistributor.sendToServer(new WallWatch(watch, drop));
+    }
+
+    /** A right-click on display wall {@code origin} (brief 20): {@code kind} and {@code key} of the item under it, empty for none. */
+    public static void openWall(BlockPos origin, String kind, String key) {
+        PacketDistributor.sendToServer(new WallOpen(origin, kind, key));
     }
 
     /** A tile's place on a console's plant sheet (brief 13), sent when a drag ends; {@code reset} gives it back to the default rule. */

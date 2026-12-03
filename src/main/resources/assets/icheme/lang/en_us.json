@@ -4370,6 +4370,7 @@
   "gui.icheme.control.wall.frame.invalid": "That part lies too far outside the sheet. Frame a part closer to it.",
   "gui.icheme.control.wall.no_link": "NO DATA LINK",
   "gui.icheme.control.wall.waiting": "WAITING",
+  "gui.icheme.control.wall.screen": "Display wall",
   "gui.icheme.control.wall.state.not_a_rectangle": "NOT A RECTANGLE",
   "gui.icheme.control.wall.state.too_large": "TOO LARGE",
   "gui.icheme.control.wall.state.too_small": "TOO SMALL",

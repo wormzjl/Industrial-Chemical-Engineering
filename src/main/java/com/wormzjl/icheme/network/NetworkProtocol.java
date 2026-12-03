@@ -52,7 +52,7 @@ package com.wormzjl.icheme.network;
  * {@code icheme-32} (batch 2026-12-01-control-system, brief 17, the owner's decision for the batch): a program's handle names its
  * set point's index ({@code index} in the program edit's saved form and in the view's handle and Outputs rows).
  * {@code icheme-33} (batch 2026-12-01-control-system, brief 20): a display wall's own settings ({@code control_wall}: menu,
- * sequence, revision, layout, title, readings, framed part).</p>
+ * sequence, revision, layout, title, readings, framed part) and a right-click on a wall ({@code control_wall_open}: origin, kind, key).</p>
  */
 public final class NetworkProtocol {
     /** The version every registrar of the mod carries. */

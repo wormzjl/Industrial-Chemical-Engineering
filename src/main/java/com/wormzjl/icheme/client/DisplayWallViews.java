@@ -28,6 +28,11 @@ public final class DisplayWallViews {
         return VIEWS.get(origin);
     }
 
+    /** The origins of the walls whose view this client holds. */
+    public static java.util.Set<BlockPos> origins() {
+        return java.util.Set.copyOf(VIEWS.keySet());
+    }
+
     public static void forget(BlockPos origin) {
         VIEWS.remove(origin);
     }
