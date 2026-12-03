@@ -71,8 +71,6 @@ final class HoldLaws implements Scan.Regulator {
         return switch (output.kind()) {
             // Native outlet control already solves bypass/fans/firing against the finite heat curves.
             case HEAT_OUTLET -> Scan.Regulated.of(Signal.of(sp.value(), Dimension.TEMPERATURE));
-            // A side's own duty (brief 9): the target, as the outlet's; the side's own law solves its effort.
-            case HEAT_DUTY -> Scan.Regulated.of(Signal.of(sp.value(), Dimension.POWER));
             case MOVER_FLOW -> mover(pv.value(), sp.value());
             case STILL_FIRING, STILL_REFLUX -> still(pv.value(), sp.value());
             case COLUMN_FEED -> column(sp.value());

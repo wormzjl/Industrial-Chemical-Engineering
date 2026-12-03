@@ -105,7 +105,7 @@ final class ControlPlans {
     static ControlOutput.Kind heatKind(HeatControl.Target target) {
         return switch (target) {
             case OUTLET_TEMPERATURE -> ControlOutput.Kind.HEAT_OUTLET;
-            case DUTY -> ControlOutput.Kind.HEAT_DUTY;
+            case DUTY -> throw new IllegalArgumentException("No heat handle holds a duty");
             case MANUAL -> ControlOutput.Kind.HEAT_EFFORT;
         };
     }
@@ -114,7 +114,6 @@ final class ControlPlans {
     static HeatOrder heatOrder(ControlOutput.Kind kind, double value) {
         return new HeatOrder(switch (kind) {
             case HEAT_OUTLET -> HeatControl.Target.OUTLET_TEMPERATURE;
-            case HEAT_DUTY -> HeatControl.Target.DUTY;
             case HEAT_EFFORT -> HeatControl.Target.MANUAL;
             default -> throw new IllegalArgumentException("No heat order for " + kind);
         }, value);
@@ -362,8 +361,8 @@ final class ControlPlans {
                 case HandleWrite.Valve valve -> nextValves.put(host, valve.law());
                 case HandleWrite.Value value -> {
                     switch (e.getKey().kind()) {
-                        // The last of a side's outlet, duty and effort written in a scan is its order (one claim a side).
-                        case HEAT_OUTLET, HEAT_DUTY, HEAT_EFFORT -> nextHeat.put(host, heatOrder(e.getKey().kind(), value.value()));
+                        // The last of a side's outlet and effort written in a scan is its order (one claim a side).
+                        case HEAT_OUTLET, HEAT_EFFORT -> nextHeat.put(host, heatOrder(e.getKey().kind(), value.value()));
                         case STILL_FIRING -> nextFiring.put(host, value.value());
                         case STILL_REFLUX -> nextReflux.put(host, value.value());
                         case DRIVE_RUN, DRIVE_SPEED, DRIVE_FLOW, DRIVE_PRESSURE, GENERATOR_RUN, GENERATOR_POWER ->

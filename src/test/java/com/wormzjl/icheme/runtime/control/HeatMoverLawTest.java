@@ -28,12 +28,12 @@ class HeatMoverLawTest {
     }
 
     @Test
-    void aHeatSidesOwnOutletAndDutyGiveItsHandlesWhereItHasAnActuator() {
+    void aHeatSidesOwnOutletGivesItsHandleWhereItHasAnActuatorAndItsDutyIsOnlyRead() {
         var outlet = ControlOutputsTest.input(Sensor.Kind.TEMPERATURE, HOST, "HEAT:TUBE_OUTLET");
         assertEquals(ControlOutput.Kind.HEAT_OUTLET, resolve(Sensor.Unit.KELVIN, outlet, ControlOutputsTest.FITTED), "the fitted side's outlet");
         assertEquals(ControlOutput.Kind.HEAT_OUTLET, resolve(Sensor.Unit.KELVIN, outlet, ControlOutputsTest.KETTLE_TUBES));
-        assertEquals(ControlOutput.Kind.HEAT_DUTY, resolve(Sensor.Unit.WATT, duty(HOST), ControlOutputsTest.FITTED), "its own duty");
-        assertEquals(ControlOutput.Kind.HEAT_DUTY, resolve(Sensor.Unit.WATT, duty(HOST), ControlOutputsTest.AIR_COOLER));
+        assertNull(resolve(Sensor.Unit.WATT, duty(HOST), ControlOutputsTest.FITTED), "its own duty: a reading, no handle holds it");
+        assertNull(resolve(Sensor.Unit.WATT, duty(HOST), ControlOutputsTest.AIR_COOLER));
         assertNull(resolve(Sensor.Unit.WATT, duty(HOST + 1), ControlOutputsTest.FITTED), "another side's duty");
         assertNull(resolve(Sensor.Unit.WATT, ControlInput.builtIn(40, HOST, "shaft_power", Sensor.Kind.POWER, "POWER:SHAFT"), ControlOutputsTest.FITTED),
                 "a power that is not its duty");
@@ -43,8 +43,6 @@ class HeatMoverLawTest {
         assertTrue(ControlOutputs.noBypass(ControlOutputsTest.FITTED_SHELL));
         assertFalse(ControlOutputs.noBypass(ControlOutputsTest.FITTED));
         assertFalse(ControlOutputs.noBypass(ControlOutputsTest.AIR_COOLER), "an air cooler has its fans");
-        assertTrue(ControlOutputs.ownDuty(duty(HOST), HOST));
-        assertFalse(ControlOutputs.ownDuty(duty(HOST), HOST + 1));
     }
 
     @Test
@@ -85,13 +83,8 @@ class HeatMoverLawTest {
     }
 
     @Test
-    void aDutyAndAnOutletHoldTheirTargetAndNoHoldActsOnAnEffortOrARun() {
+    void noHoldActsOnAnEffortOrARun() {
         var block = new Block.Hold("hold", Double.NEGATIVE_INFINITY, Double.POSITIVE_INFINITY, Block.Hold.Action.AUTO, Dimension.POWER);
-        var dutyLaw = new HoldLaws(null, null, BOX, ControlOutputsTest.settings(Sensor.Unit.WATT, ControlSettings.Action.OUTLET), duty(HOST), null,
-                ControlOutput.of(HOST, ControlOutput.Kind.HEAT_DUTY), 0);
-        var held = dutyLaw.hold(block, Signal.of(3e5, Dimension.POWER), Signal.of(2e5, Dimension.POWER), new double[0]);
-        assertEquals(2e5, held.out().value(), "the side's own law solves its effort for the duty");
-        assertEquals(Dimension.POWER, held.out().dimension());
         for (var kind : new ControlOutput.Kind[] {ControlOutput.Kind.HEAT_EFFORT, ControlOutput.Kind.MOVER_RUN}) {
             var laws = new HoldLaws(null, null, BOX, ControlOutputsTest.settings(Sensor.Unit.WATT, ControlSettings.Action.OUTLET), duty(HOST), null,
                     ControlOutput.of(HOST, kind), 0);
