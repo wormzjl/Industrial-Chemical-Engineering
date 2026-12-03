@@ -1392,6 +1392,27 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   reader for a shaft unit's shell, at its shaft end cell (a shaft leaves its casing there) where the measurement
   over every kind, size and heading confirms it, else the corner first and then the shaft ends; saved unit
   positions do not move. The performance thread builds it with a test over every shape and a world test.
+- 2026-12-03, 14:38: the yard's first world run and its code review, and the decisions of the main thread on both
+  (open to the owner's veto). The run (*measured* by the performance thread on the batch branch plus its motor bind
+  fix `7356175ef`, 2 400 ticks after the start's end): the start passes DRIVE at tick 400 and ends at tick 6103, no
+  hold in 24 samples, the yard builds with shift 0 (`control_yard done` near tick 6700), but cable routes are
+  refused (`No free cable path`): examples 4 and 5 stop, examples 2, 3, 6, 7 and 8 leave one or two sockets out,
+  the plant's station binds 12 of 21 sockets. The review (a subagent, Opus high, read only) found eight defects,
+  three medium: (1) a valve on a north-south line has its socket one cell west, and the rigs' lines at x 4 put those
+  sockets inside the walkway the main thread asked for, where no cable may run (example 3's cutoff, example 8's
+  feed shutoff and example 7's A valves are never driven; the unit test did not model socket cells): the walkway
+  becomes x 0 to 2 and x 3 the socket and cable lane, and the unit test models every fitting's socket; (2) a chunk
+  the yard shares with the plant loses its force-load when the plant's start ends: one ledger with an owner a
+  claim; (3) a reload loses example 6's switch-on and the station's cabling, and a watch has no patience limit: the
+  limit is added, the reload case stays a known limit of the test world's jobs (open item). Low: example 6 reached
+  its guard at 554 s, not within 300 s (its switch-on level is lowered); example 7 waited 60 s for sockets that do
+  not exist; a comment on fact writes; a timed-out GameTest left its rig. All went to the wall thread, which also
+  takes `PlantBuilder`'s cable routing for this fix and proves the examples in a world. The one-hour run waits for
+  it. The performance thread's other points: the timed pairs (5 claims, about 35 minutes with the machine alone)
+  run after the long run; a console page's view built only from its page's part of the snapshot (+111 MB and 41 ms
+  a cadence for an open page on the large plant, *measured* on a shared machine) is not built in this batch and
+  stands with the wall's lean view as the review's first proposal. A read-only review of the performance thread's
+  source changes runs on a second subagent (Opus high).
 - 2026-12-03: the yard's first world run (the performance thread's short run) left 11 example sockets out and stopped
   examples 4 and 5. Causes (*read* in its log and the code): every left-out socket was the west socket of a valve at
   x 4, inside the walkway's cable reservation (x 0 to 3, all heights), all six neighbours reserved or the valve's own
@@ -1408,6 +1429,35 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   sensors (not five), the yard's facts written on the server tick (javadoc), and every example GameTest removes its
   rig and lets its chunks go on every exit. The example GameTests are review tests (`icheme_review`), run only when
   named.
+- 2026-12-03, 15:00: the wall thread's fix for the yard's refused cables and the review's eight items merged into the
+  batch branch (`a5db36177`; the merged tree compiles; the thread's unit runs *read* in its report: 17 picked
+  classes, `ControlExamplesTest` 6, `CableTreeTest` 4, `ForcedChunksTest` 3 and the equipment gate's 26, all
+  passing; its example GameTests 1 to 8 and the yard test were still running in a world at the merge). The causes
+  it *read* from the run's log: the eleven left-out sockets were the west sockets of valves at x 4 inside the
+  walkway; examples 4 and 5 stopped because the cable was laid as a chain whose earlier leg walled in a later one
+  (the main thread's guess, a shared front cell, was wrong). The fix: the yard's cable is one tree grown from the
+  whole cable laid so far (`testworld/CableTree`, pure), the walkway stays x 0 to 3 and the rigs stand one cell
+  east; `PlantBuilder`'s routes are not edited. The review of the performance thread's source changes (a subagent,
+  Opus high, read only) found no high or medium defect and two low ones, both fixed by that thread (`76de7ffbc`:
+  the Field Guide's control trigger fires every cadence again, also when an unchanged view is not sent;
+  `561e883d0`: a port's copy follows the port when a motor's bind moves to its shaft end cell). The one-hour run
+  of the test world was released to the performance thread at 15:00, with an early check after the yard's build.
+- 2026-12-03, 15:08: brief 23 (the performance thread's branch at `12b589e22`) merged into the batch branch
+  (`5c3bda149`; the merged tree compiles: main, test and GameTest sources; no test ran on the merge; the thread's
+  last picked run, *read* in its report: 116 classes, 810 tests, 0 failures; its new GameTests compiled only):
+  `tools/control-bench/`, the ten performance fixes and the two fixes of their review, `PERFORMANCE_REVIEW.md`,
+  the shaft unit's shell read at its first shaft end cell (`ShaftParts.shell`, `7356175ef`: the rule holds for all
+  2 420 shapes of every shaft kind, 1 549 of them with no shell cell at the corner, *measured* by the thread), and
+  the soak harness's length property and `soak-control.csv`. On the main thread's question about the large bench
+  plant's `bits` (31 to 37 of 180 statuses a cadence differing between the base and the final tree): a second run
+  of the final tree differs from the first by 25 to 30 statuses a cadence, so the same tree differs from itself by
+  as much (*measured*; each run's window starts at another online tick, 3219, 3221 and 3235); the review says so
+  in place of "results stay exact" for the large plant, whose exactness rests on the yard's `bits`, the unit
+  tests and the reading of each fix. The one-hour run's early check (*measured*, started 15:02): every pad's cable
+  joined, no refused route, no example stopped; the plant's station still binds 12 of 21 sockets (candidate: the
+  yard looks for a block at a unit's corner cell) and example 3 read 100 % with no feed and no drain where its
+  table expects a drain after the latch: both sent to the wall thread. Order chosen for the end (main thread): the
+  final lane first, then the timed pairs with the machine alone, then the merge.
 
 ## Code areas (to change)
 
@@ -1564,3 +1614,17 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   running at that speed. Also the main thread's readings of brief 22: the handle `HEAT_DUTY` went with the mode, and
   a fixed fan speed is no longer a setting of the page (a Controller box can still write the fans through
   `HEAT_EFFORT`).
+- 2026-12-03, 15:30: the column test world's start stopped at its drive step (performance thread, fixed at 7356175ef).
+  Expected: a motor's data socket binds at its own structure; its shaft leaves its casing at its shaft end, so that cell
+  is always a shell cell. What the code did: the motor bind loop (`FluidWorldAuthority`, every 100 online ticks) looked
+  for the shell only at the unit's registered position, its structure's origin, the corner of its bounding box; that
+  corner is no shell cell in 1549 of the 2420 shaft shapes (*measured*: every shaft kind, size and heading; a 1400 kW
+  motor facing south or west among them), so the two charge-pump motors (units 1571, 1573) never bound,
+  `chargeDriven()` stayed false and the start timed out at DRIVE. Baseline (*read*, never run there): on `main` since
+  the test world's motors went to FE power (b21c35337, 2026-12-01); the origin-only bind dates from 2260953dd. The fix:
+  one reader, `ShaftParts.shell(level, unit)`, at the unit's first shaft end cell (a shell cell in all 2420 shapes,
+  *measured*, now `ProcessUnitTest.everyShaftMachinesFirstShaftEndIsAShellCell`), used by the motor bind loop and by a
+  unit's machine page (`MachineNetwork.openUnit`, which read the structure at the origin for its reach and its
+  Datasheet button). The registered position stays the unit's identity; no saved field changes. A world GameTest,
+  `DriveControlGameTests.aMotorWithNoCellAtItsOriginBindsItsDataSocket`, compiled; the lane runs it. Picks: 43
+  classes, 418 tests, all pass; 177 classes picked only through `FluidWorldAuthority` are left to the final lane.

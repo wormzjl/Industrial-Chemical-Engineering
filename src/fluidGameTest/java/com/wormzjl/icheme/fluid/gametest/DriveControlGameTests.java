@@ -322,6 +322,106 @@ public final class DriveControlGameTests {
     }
 
     /** A unit's own electric power channel's instance: as {@code ControlInput.builtIn} names it. */
+    /**
+     * A motor whose structure's origin is no cell of it binds its data socket (batch 2026-12-01-control-system): a 1400 kW
+     * motor facing south has no shell at the corner of its bounding box, where its unit is registered; the bind reaches its
+     * shell at its shaft end (ShaftParts.shell), and its socket stands on its structure. Before, it never bound, and the
+     * column test world's start stopped at its drive step.
+     */
+    @GameTest(template = "empty", timeoutTicks = 2000, batch = "drive-control-bind")
+    public static void aMotorWithNoCellAtItsOriginBindsItsDataSocket(GameTestHelper helper) {
+        var base = helper.absolutePos(BASE);
+        var plant = AssemblyGameTests.plant(helper, base, new BlockPos(-8, -3, -8), new BlockPos(16, 12, 16));
+        var world = plant.world;
+        String[] failure = {null};
+        Vessel[] motor = {null};
+        var sequence = helper.startSequence();
+        try {
+            plant.hold();
+            var design = UnitDesign.of(EquipmentShape.Kind.MOTOR);
+            var shape = EquipmentShape.designed(EquipmentShape.Kind.MOTOR, 1400, design.defaultLength(1400), EquipmentShape.Heading.SOUTH, 0, ProcessUnit.Bank.ONE);
+            if (ShapeRasterizer.layout(shape).shell().contains(new ShapeRasterizer.Cell(0, 0, 0)))
+                failure[0] = "the 1400 kW motor facing south has a shell cell at its origin: this test no longer covers a cornerless motor";
+            else motor[0] = plant.place(shape, 0, 0, 0);
+        } catch (RuntimeException e) {
+            failure[0] = "build: " + e;
+        }
+        if (failure[0] == null)
+            sequence = sequence.thenWaitUntil(() -> {
+                var u = world.shafts().unitAt(plant.position(motor[0].origin()));
+                helper.assertTrue(u != null && u.kind() == com.wormzjl.icheme.science.machine.ShaftNetwork.Kind.MOTOR, "Waiting for the motor's unit");
+                helper.assertTrue(PlantBuilder.port(plant, motor[0].origin(), CableMedium.DATA) != null, "Waiting for the motor's data socket (bound every 100 ticks)");
+            });
+        finish(helper, plant, sequence, failure);
+    }
+
+    /**
+     * Brief 23's review: a port's copy follows the port. A motor whose origin is a shell cell bound its data socket there before
+     * {@code ShaftParts.shell}; bound again through its first shaft end, the origin's copy goes and one cell holds the port.
+     */
+    @GameTest(template = "empty", timeoutTicks = 2000, batch = "drive-control-bind")
+    public static void aMotorBoundAtItsOriginAndThenAtItsFirstShaftEndLeavesOneCopyOfItsPort(GameTestHelper helper) {
+        var base = helper.absolutePos(BASE);
+        var plant = AssemblyGameTests.plant(helper, base, new BlockPos(-8, -3, -8), new BlockPos(16, 12, 16));
+        var world = plant.world;
+        String[] failure = {null};
+        Vessel[] motor = {null};
+        var sequence = helper.startSequence();
+        try {
+            plant.hold();
+            var design = UnitDesign.of(EquipmentShape.Kind.MOTOR);
+            EquipmentShape found = null;
+            for (double size : design.sizes()) {
+                for (var heading : EquipmentShape.Heading.values()) {
+                    var shape = EquipmentShape.designed(EquipmentShape.Kind.MOTOR, size, design.defaultLength(size), heading, 0, ProcessUnit.Bank.ONE);
+                    var origin = new ShapeRasterizer.Cell(0, 0, 0);
+                    if (ShapeRasterizer.layout(shape).shell().contains(origin) && !ShapeRasterizer.shafts(shape).getFirst().cell().equals(origin)) {
+                        found = shape;
+                        break;
+                    }
+                }
+                if (found != null) break;
+            }
+            if (found == null) failure[0] = "no motor with a shell cell at its origin and its first shaft end elsewhere: the test covers nothing";
+            else motor[0] = plant.place(found, 0, 0, 0);
+        } catch (RuntimeException e) {
+            failure[0] = "build: " + e;
+        }
+        if (failure[0] == null)
+            sequence = sequence.thenWaitUntil(() -> {
+                var u = world.shafts().unitAt(plant.position(motor[0].origin()));
+                helper.assertTrue(u != null && u.kind() == com.wormzjl.icheme.science.machine.ShaftNetwork.Kind.MOTOR, "Waiting for the motor's unit");
+                helper.assertTrue(helper.getLevel().getBlockEntity(motor[0].origin()) instanceof com.wormzjl.icheme.world.level.block.entity.EquipmentShellBlockEntity, "Waiting for the origin's shell");
+            }).thenExecute(() -> {
+                var level = helper.getLevel();
+                var unit = world.shafts().unitAt(plant.position(motor[0].origin()));
+                var atOrigin = (com.wormzjl.icheme.world.level.block.entity.EquipmentShellBlockEntity) level.getBlockEntity(motor[0].origin());
+                // The bind before ShaftParts.shell: at the origin's shell.
+                world.controls().bindMotor(atOrigin, unit);
+                var port = atOrigin.instruments().dataPort();
+                if (port == null) {
+                    failure[0] = "the bind at the origin wrote no port";
+                    return;
+                }
+                var atEnd = com.wormzjl.icheme.world.level.block.ShaftParts.shell(level, unit);
+                if (atEnd == null || atEnd == atOrigin) {
+                    failure[0] = "ShaftParts.shell found no first shaft end cell apart from the origin";
+                    return;
+                }
+                world.controls().bindMotor(atEnd, unit);
+                var holders = new java.util.ArrayList<BlockPos>();
+                for (var cell : ShapeRasterizer.layout(motor[0].shape()).shell()) {
+                    var at = motor[0].origin().offset(cell.x(), cell.y(), cell.z());
+                    if (level.getBlockEntity(at) instanceof com.wormzjl.icheme.world.level.block.entity.EquipmentShellBlockEntity shell
+                            && shell.instruments().dataPort() != null && shell.instruments().dataPort().id().equals(port.id()))
+                        holders.add(at);
+                }
+                if (!holders.equals(List.of(atEnd.getBlockPos())))
+                    failure[0] = "port " + port.id() + " held at " + holders + ", expected only the first shaft end " + atEnd.getBlockPos();
+            });
+        finish(helper, plant, sequence, failure);
+    }
+
     static UUID ownPower(long unit) {
         return UUID.nameUUIDFromBytes(("icheme:equipment-input:" + unit + ":electric_power").getBytes(StandardCharsets.UTF_8));
     }

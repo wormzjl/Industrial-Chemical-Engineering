@@ -44,6 +44,35 @@ class WallFeedTest {
     }
 
     @Test
+    void anEqualViewIsNotSentAgainButANewWatcherAndAClientAskingAgainGetIt() {
+        var feed = new WallFeed();
+        var sent = new ArrayList<Sent>();
+        WallFeed.Sender sender = (p, w, v) -> sent.add(new Sent(p, w, v));
+        UUID a = new UUID(0, 1), b = new UUID(0, 2), wall = new UUID(1, 1);
+        feed.watch(a, wall, NONE, sender);
+        feed.publish(w -> false, w -> view(7), sender);
+        assertEquals(1, sent.size());
+        feed.publish(w -> false, w -> view(7), sender);
+        assertEquals(1, sent.size(), "the same view again: its watcher holds it");
+        feed.watch(b, wall, NONE, sender);
+        assertEquals(2, sent.size(), "a new watcher gets the cached view at its watch");
+        feed.publish(w -> false, w -> view(7), sender);
+        assertEquals(2, sent.size(), "both hold it");
+        // a's client had no view after 40 ticks and asks again: it gets the cached view at once, once a cadence.
+        feed.watch(a, wall, NONE, sender);
+        assertEquals(3, sent.size());
+        assertEquals(a, sent.get(2).player(), "only the client that asked again");
+        feed.watch(a, wall, NONE, sender);
+        assertEquals(3, sent.size(), "at most once a cadence");
+        // Asked again in that cadence, it holds nothing the server knows of: the next cadence sends the view again.
+        feed.publish(w -> false, w -> view(7), sender);
+        assertEquals(4, sent.size());
+        assertEquals(a, sent.get(3).player());
+        feed.publish(w -> false, w -> view(8), sender);
+        assertEquals(6, sent.size(), "a changed view goes to every watcher");
+    }
+
+    @Test
     void noWatcherBuildsNothing() {
         var feed = new WallFeed();
         var built = new AtomicInteger();

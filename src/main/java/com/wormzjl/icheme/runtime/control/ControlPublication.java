@@ -39,6 +39,8 @@ final class ControlPublication {
     private final TrendStore trends;
     /** The raised alarms and their acknowledged state (brief 15). */
     private final ControlAlarms alarms;
+    /** The island that owns a device ({@code registry.owner}, as {@link ControlService#owners} wires it), null for none. */
+    private final java.util.function.LongFunction<Long> owners;
     /** The display walls' watchers and their cached views (brief 20). */
     private final WallFeed walls = new WallFeed();
     /** Sends a wall's view to a player ({@code ControlNetwork.WallDisplay}). */
@@ -46,8 +48,10 @@ final class ControlPublication {
 
     ControlPublication(FluidWorldAuthority world, ControlFacts facts, ControlHosts hosts,
                        java.util.function.Function<UUID, Map<String, com.wormzjl.icheme.science.control.Signal[]>> values,
-                       java.util.function.Function<ControlOutput, ProgramRun.Put> inForce, TrendStore trends, ControlAlarms alarms) {
+                       java.util.function.Function<ControlOutput, ProgramRun.Put> inForce, TrendStore trends, ControlAlarms alarms,
+                       java.util.function.LongFunction<Long> owners) {
         this.alarms = alarms;
+        this.owners = owners;
         this.world = world;
         this.facts = facts;
         this.hosts = hosts;
@@ -92,7 +96,7 @@ final class ControlPublication {
     static Map<ControlService.Claim, ControlFacts.Panel> holders(Collection<ControlFacts.Panel> panels, Set<UUID> held,
                                                                  java.util.function.LongPredicate stillPot) {
         var out = new HashMap<ControlService.Claim, ControlFacts.Panel>();
-        panels.stream().filter(p -> !held.contains(p.id())).sorted(Comparator.comparing(p -> p.id().toString()))
+        panels.stream().filter(p -> !held.contains(p.id())).sorted(IdOrder.by(p -> p.id()))
                 .forEach(p -> ControlService.claims(p, stillPot).forEach(claim -> out.putIfAbsent(claim, p)));
         return out;
     }
@@ -712,6 +716,25 @@ final class ControlPublication {
         if (station.dcs() && !station.trends().isEmpty()) root.put("trendInfo", trendInfo(station, sensors, readings));
         // The console's revision, the base of its Trends page's edit (brief 11).
         if (station.dcs()) root.putLong("trendRevision", station.revision());
+        // The pickers' bases, once a snapshot (brief 23): every input with its label, sorted by label, and every output a loop
+        // may drive, by id; each box keeps those its bus reaches, in that order (a stable sort then a filter is the filter then
+        // the sort).
+        var labels = new HashMap<UUID, String>();
+        List<ControlInput> allInputs = List.of();
+        List<com.wormzjl.icheme.runtime.fluid.WorldTopologyLedger.Registration> allOutputs = List.of();
+        if (!visible.isEmpty()) {
+            for (var s : sensors.values()) labels.put(s.instance(), s.label(facts));
+            allInputs = sensors.values().stream().sorted(Comparator.comparing(s -> labels.get(s.instance()))).toList();
+            allOutputs = world.registrations().values().stream()
+                    .filter(r -> !r.device().valvedSink()
+                            && (r.device().control() instanceof FlowControl.ControlValve
+                                    || r.device().heat() != null && r.device().heat().controllable()
+                                    // A batch still's pot and a diverter valve (owner decisions O1, O2).
+                                    || r.device().stillPot()
+                                    || r.device().kind() == com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind.DIVERTER_VALVE))
+                    .sorted(Comparator.comparingLong(r -> r.device().id()))
+                    .toList();
+        }
         for (var p : visible) {
             // A box's saved record: its settings and, where it holds one, its program's saved form ("program").
             var row = p.save();
@@ -735,16 +758,12 @@ final class ControlPublication {
                 if (last != null) row.put("values", values(last));
             }
             var hostIds = hosts.visibleHosts(p.id());
-            var inputChoices =
-                    sensors.values().stream()
-                            .filter(s -> hostIds.contains(s.key().host()))
-                            .sorted(Comparator.comparing(s -> s.label(facts)))
-                            .toList();
             var inputs = new ListTag();
-            for (var s : inputChoices) {
+            for (var s : allInputs) {
+                if (!hostIds.contains(s.key().host())) continue;
                 var in = new CompoundTag();
                 in.putUUID("id", s.instance());
-                in.putString("label", s.label(facts));
+                in.putString("label", labels.get(s.instance()));
                 sensorLocation(in, s);
                 in.putString("kind", s.kind().name());
                 in.putString("unit", Sensor.primaryUnit(s.kind()).name());
@@ -773,30 +792,9 @@ final class ControlPublication {
                         : DcsView.loopFace(sensorInput, resolvedHandle == null ? null : inForce.apply(resolvedHandle));
                 row.put("face", face);
             }
-            var outputChoices =
-                    world.registrations().values().stream()
-                            .filter(
-                                    r ->
-                                            hostIds.contains(r.device().id())
-                                                    && !r.device().valvedSink()
-                                                    && (r.device().control()
-                                                                    instanceof
-                                                                    FlowControl.ControlValve
-                                                            || r.device().heat() != null
-                                                                    && r.device()
-                                                                            .heat()
-                                                                            .controllable()
-                                                            // A batch still's pot and a diverter valve (owner decisions O1, O2).
-                                                            || r.device().stillPot()
-                                                            || r.device().kind()
-                                                                    == com.wormzjl.icheme.science
-                                                                            .fluid.topology
-                                                                            .TopologyCompiler.Kind
-                                                                            .DIVERTER_VALVE))
-                            .sorted(Comparator.comparingLong(r -> r.device().id()))
-                            .toList();
             var outputs = new ListTag();
-            for (var r : outputChoices) {
+            for (var r : allOutputs) {
+                if (!hostIds.contains(r.device().id())) continue;
                 var out = new CompoundTag();
                 out.putLong("id", r.device().id());
                 out.putString("label", label(r.device().id()));
@@ -856,7 +854,7 @@ final class ControlPublication {
             // the drawn instruments or the fluid world it is made from (PlantSources.key) move, or a drawn column's stored entry is
             // another object (7a). The values themselves are the key, compared with equals: no hash decides a rebuild.
             var key = List.of(facts.topologyRevision(), List.copyOf(new java.util.TreeSet<>(reached)), station.revision(), List.copyOf(listed),
-                    List.copyOf(instruments), PlantSources.key(world, reached));
+                    List.copyOf(instruments), PlantSources.key(world, owners, reached));
             var sheet = cache.get(key, PlantSources.entries(world, hosts, reached),
                     () -> {
                         var built = PlantSources.sheet(world, hosts, reached, this::label, station.places());

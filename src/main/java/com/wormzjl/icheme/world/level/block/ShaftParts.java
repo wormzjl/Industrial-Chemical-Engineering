@@ -88,6 +88,22 @@ public final class ShaftParts {
         default double nativeSpeed(){return 0;}
     }
 
+    /**
+     * The shell block entity of shaft unit {@code unit}'s structure, at its first shaft end's cell: a machine's shaft leaves its
+     * casing there, so that cell is always a shell cell of the casing (ProcessUnitTest), where the unit's position, its
+     * structure's origin and the corner of its bounding box, need not be. The position stays the unit's identity. Null when
+     * that cell's chunk is not loaded, or no shell of this unit's structure stands there (a creative motor, a shaft block).
+     */
+    public static @org.jetbrains.annotations.Nullable com.wormzjl.icheme.world.level.block.entity.EquipmentShellBlockEntity shell(Level level, ShaftUnit unit) {
+        if (unit.ends().isEmpty()) return null;
+        var end = unit.ends().getFirst().cell();
+        var at = new BlockPos(end.x(), end.y(), end.z());
+        if (!level.hasChunkAt(at) || !(level.getBlockEntity(at) instanceof com.wormzjl.icheme.world.level.block.entity.EquipmentShellBlockEntity shell)
+                || shell.shape() == null || shell.origin() == null) return null;
+        var origin = unit.position();
+        return shell.origin().equals(new BlockPos(origin.x(), origin.y(), origin.z())) ? shell : null;
+    }
+
     /** The part at {@code at} (a block, or a structure's origin) leaves. */
     public static void remove(Level level, BlockPos at) {
         queue(level, new ShaftTrains.Remove(Positions.of(level, at)));

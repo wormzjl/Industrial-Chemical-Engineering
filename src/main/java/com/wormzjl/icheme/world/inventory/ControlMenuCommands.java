@@ -54,6 +54,11 @@ public final class ControlMenuCommands {
         return copy;
     }
 
+    /** Whether no result waits to go out with the next view. */
+    boolean idle() {
+        return results.isEmpty();
+    }
+
     void write(CompoundTag view) {
         if (results.isEmpty()) return;
         var list = new ListTag();

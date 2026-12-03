@@ -439,7 +439,9 @@ public final class MachineNetwork {
         var origin = new BlockPos(p.x(), p.y(), p.z());
         var level = player.serverLevel();
         if (!level.dimension().location().toString().equals(p.dimension()) || !level.isLoaded(origin)) return;
-        var vessel = EquipmentStructure.find(level, origin);
+        // Its structure through its shell at its shaft end: the origin may be no cell of it.
+        var shell = com.wormzjl.icheme.world.level.block.ShaftParts.shell(level, unit);
+        var vessel = shell == null ? null : new EquipmentStructure.Vessel(shell.origin(), shell.shape());
         // The driver may stand away from the casing: open applies the one reach rule, so its page is reachable from where the player stands.
         double near = MachineMenu.REACH + (vessel == null ? 0 : Math.max(vessel.shape().sizeX(), Math.max(vessel.shape().sizeY(), vessel.shape().sizeZ())));
         player.closeContainer();

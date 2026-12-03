@@ -389,7 +389,17 @@ final class BuiltInInputs {
             Binding binding,
             Map<Long, FluidView> views) {
         // A view this read already holds needs no world (the method reference would bind the world first).
-        var view = input.source() > 0 ? views.computeIfAbsent(input.source(), source -> world.view(source)) : null;
+        return read(input, world, binding, views, source -> world.view(source));
+    }
+
+    /** {@link #read} with the views it lacks built by {@code viewer} (a cadence's {@link FluidWorldAuthority#viewer}). */
+    static Sensor.Reading read(
+            ControlInput input,
+            FluidWorldAuthority world,
+            Binding binding,
+            Map<Long, FluidView> views,
+            java.util.function.LongFunction<FluidView> viewer) {
+        var view = input.source() > 0 ? views.computeIfAbsent(input.source(), viewer::apply) : null;
         long tick = view == null ? world.onlineTick() : view.committedTick();
         double value = 0, secondary = 0, span = 0;
         var quality = Instrument.Availability.UNAVAILABLE;
