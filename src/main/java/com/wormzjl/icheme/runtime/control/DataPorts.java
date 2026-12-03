@@ -244,20 +244,8 @@ public final class DataPorts {
             BlockPos owner,
             Vec3 centre,
             Direction outward) {
-        var normal = Vec3.atLowerCornerOf(outward.getNormal());
-        // A gland may overlap its neighbouring pipe face, but an empty overhang cell must not put
-        // the entry behind it.
-        var ahead = centre.add(normal.scale(-.075));
         int axis = outward.getAxis().ordinal();
-        int boundary =
-                outward.getAxisDirection() == Direction.AxisDirection.POSITIVE
-                        ? (int) Math.ceil(ahead.get(outward.getAxis()))
-                        : (int) Math.floor(ahead.get(outward.getAxis())) - 1;
-        var cell =
-                new BlockPos(
-                        axis == 0 ? boundary : (int) Math.floor(centre.x),
-                        axis == 1 ? boundary : (int) Math.floor(centre.y),
-                        axis == 2 ? boundary : (int) Math.floor(centre.z));
+        var cell = leadCell(centre, outward);
         var first = cell;
         // Only clear cells belonging to this casting. An unrelated wall must remain an obstacle,
         // never become a long invisible jump to the first empty cell beyond it. The complete lead
@@ -315,6 +303,25 @@ public final class DataPorts {
     }
 
     /** A socket datum in world coordinates, for an owner whose local frame starts at {@code origin}. */
+    /**
+     * The first cell a cable enters a socket centred at {@code centre} facing {@code outward} by: the cell just beyond the gland's
+     * face. A gland may overlap its neighbouring pipe face, but an empty overhang cell must not put the entry behind it. A port
+     * steps on from here through its own casting's cells ({@link #create}).
+     */
+    public static BlockPos leadCell(Vec3 centre, Direction outward) {
+        var normal = Vec3.atLowerCornerOf(outward.getNormal());
+        var ahead = centre.add(normal.scale(-.075));
+        int axis = outward.getAxis().ordinal();
+        int boundary =
+                outward.getAxisDirection() == Direction.AxisDirection.POSITIVE
+                        ? (int) Math.ceil(ahead.get(outward.getAxis()))
+                        : (int) Math.floor(ahead.get(outward.getAxis())) - 1;
+        return new BlockPos(
+                axis == 0 ? boundary : (int) Math.floor(centre.x),
+                axis == 1 ? boundary : (int) Math.floor(centre.y),
+                axis == 2 ? boundary : (int) Math.floor(centre.z));
+    }
+
     public static Vec3 at(SocketGeometry.Socket socket, BlockPos origin) {
         return new Vec3(
                 socket.x() + origin.getX(), socket.y() + origin.getY(), socket.z() + origin.getZ());
