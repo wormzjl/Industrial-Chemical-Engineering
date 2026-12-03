@@ -4,12 +4,15 @@ Purpose: one control system for sensors, actuators, local controllers, the DCS a
 every set value a handle, every controller a program of function blocks; a composition sensor; an electrical
 substation; a graphical Program page; a tutorial chapter.
 
-Status: **In progress since 2026-12-01.** Briefs 1 to 15 are merged into the batch branch, with `main` 0.38.4: the core
-model (1 to 4), the Program page (5), the composition sensor's sample tap and readings (6), a valve's own
-controller (7), a drive's and a generator's (8) and a heat side's and an in-line mover's (9), package 4's first
-three parts, the DCS console's tabs with its Loops and Tags pages (10), its Trends page (11), the composition sensor's Analyser tab (12) the console's Flowsheet page in place of its Loops, Alarms and Equipment tabs (13) and an equipment's own page opened from the console, with Back, the panel's Outputs and Add controller (14), and a controller's manual output in Hand with alarm acknowledgement at the console (15). Nothing of the batch has run in a
-world. Every
-decision D1 to D9 has the owner's word (plan section 15).
+Status: **Merged into `main` 2026-12-03 as 0.39.0** (`2924945ec`, not pushed). Briefs 1 to 25 are in: the core model, the
+Program page, the composition sensor, the own controllers of valves, drives, generators, heat sides and in-line
+movers, the DCS console (Flowsheet, Tags, Trends), Hand and alarms, the substation, a column's set points, the Field
+Guide's chapter, the display wall, the test world's control yard, the heat units' duty mode removed, the performance
+task and the long run. Verified by three lanes on 2026-12-03 (4 776, 1 803 and 224 unit tests with no failure,
+chain-100 exact, 159 of 159 GameTests on the merged tree, no campaign seed that no earlier lane held) and a test
+world run of 72 000 ticks with no hold. **Nothing of the batch has been seen in a client.** What is open is under
+"Open items", first list. Every decision D1 to D9 has the owner's word (plan section 15); the decisions the main
+thread took alone on 2026-12-03 are in the history lines of that day, each open to the owner's veto.
 
 Lane: flowsheet and control (`runtime/control`, the new `science/control`). Class of brief 1: STRUCTURE.
 
@@ -1624,6 +1627,11 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   (a cadence walks only the due and the alarmed sensors) is not built: the cost is 0.011 % of a cadence's time at
   4 000 free sensors, and the cause is a candidate, not measured apart. It stays in `PERFORMANCE_REVIEW.md` for
   the owner. Not measured: the client side (GPU of the pages and of the display wall), which needs a client run.
+- 2026-12-03, 19:04: **merged into `main` as 0.39.0** (`2924945ec`, a merge with `--no-ff` of the batch head
+  `e66c254b2`; `main` stood at `1dfdd5a16` and had not moved, so the merged tree is the batch head's and no test
+  ran on the merge; not pushed). The version line is the owner's word ("Yes, 0.39.0"); the version step moved the
+  CHANGELOG's entries under `[0.39.0] - 2026-12-03`. The status and the open items after the merge are at the top
+  of this file and under "Open items"; the index row follows.
 
 ## Code areas (to change)
 
@@ -1633,6 +1641,43 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
 - A new equipment kind (substation) and a new sensor item (composition).
 
 ## Open items
+
+**After the merge (2026-12-03), for the owner.** The lists below this one were written during the build; where they
+say "compiled only" or "never run", the three lanes of 2026-12-03 ran every required GameTest.
+
+- Not seen in a client: every screen of the batch, the display wall's drawing in the world, the sounds. The
+  performance task's client run (GPU of the pages and of the wall) was not done; that side is judged by draw call
+  counters and software renders only.
+- The search law assumes a response within one scan. Example 5 (cascade) runs from limit to limit in a cycle of
+  about 13 cadences and example 6 (override) winds up; no law or template was changed. Options: a hold that steps
+  only on a settled reading; a hold that tracks what was applied. Their two GameTests are review tests run by name.
+- An exception in a console's snapshot stops the server: the control publication has no catch, where a device
+  page's failure is caught for its page (`FluidPresentation`). Found by the second lane; the null that showed it is
+  fixed (`3b5d73c30`), the catch is not built.
+- No data cable can reach a desalter: its data gland faces its own vessel in every heading (a layout defect on
+  `main` before this batch; a moved gland changes a layout). The yard station's review test fails on it.
+- A liquid-full tank at 0.77 bar with no flow through its vent (example 3 before its resize): a fluid question.
+- The scaling budget is not met on CPU: a settled cadence costs 1.10 ms at 400 free sensors and 1.65 ms at 4 000
+  (+51 %, budget 20 %; 0.55 ms a cadence). The proposal (walk only due and alarmed sensors) is not built.
+- Proposals not built: a console page's lean view (an open page on a large plant costs 114 MB and 35 ms a
+  cadence) and a display wall's lean view (about 228 kB a wall); the walls' +53 kB a cadence since the tenth
+  performance fix is not traced to a commit.
+- An edit that sets a control valve's target while no sensor is selected is answered "Applied" and changes nothing
+  (the valve sensor rule of 2026-11-17); whether the screen can send it is not checked.
+- GameTest harness: a failed test keeps its plant and `PlantBuilder.removed()` checks a box of 24 to 27 blocks, so
+  one failure fails its neighbours (17 failures from about 8 roots in the first lane).
+- Test world: a world closed before the yard's jobs end does not resume them; a reload loses example 6's
+  switch-on and the station's cabling.
+- The soak harness records no alarms, and its hold capture has not been proven on a hold.
+- Texts: 41, 4, 3 and 15 lines (zh, fr, es, ja) whose English changed keep their translation (sampled: an
+  abbreviation spelled out); 9 to 16 status words a language are missing in lines older than this batch; the
+  Program page says "Tag" on a sign and "Reading" on a block for the same thing.
+- Campaign holds standing, none new: cold 226, 473, 514; coking 6, 246, 279, 431, 621; on the wall deadline and
+  flipping between lanes: coking 118 and 157, bundled 579.
+- Column auto regulation was kept small on the owner's word (2026-12-03): a loop on a running column's set points
+  works poorly while the solver is slow.
+- Not pushed. The thread branches (`claude/control-perf-e9de6c`, `claude/control-wall-346bad`,
+  `claude/control-tutorial-dd42c3` and the earlier build branches) are merged and can be removed with their worktrees.
 
 - The control yard (brief 21): nothing run in a world; both GameTest classes compiled, never run. Not proven: that
   every sensor mount and socket of the plant takes its cable (a socket on a blocked cell is left out with a warning);
