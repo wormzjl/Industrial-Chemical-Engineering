@@ -1241,6 +1241,22 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   page's templates drop wire values for want of room, as the cards did; the cards' temperatures, chosen in kelvin,
   read 76.85 °C.
 
+- 2026-12-03: brief 22 built on `claude/control-tutorial-dd42c3` (the owner's word: the heat units' duty control mode
+  removed, no backward compatibility): 1 `ac154095d` the handle `HEAT_DUTY` and its law; 2 and 3 in one commit
+  `e8ff44d59` (they share files and do not compile apart; the parent accepted) `HeatUnit.Mode.DUTY`, the trim's duty
+  mode and `HeatControl.Target.DUTY` with every branch (the step solver's duty row of a bypass, the duty mix target),
+  `FORMATS.md`'s removed names, the review rig's kettle on a 120 °C tube outlet (393.15 K, low limit 0), and the page:
+  the "Control mode" group only on an exchanger side (outlet temperature and ratio; a feed-only side ratio), none on
+  a fired heater, an air cooler or a kettle's tubes, no fan speed choice, a fitted bypass's Auto with its temperature
+  only; 4 `dc5727c3e` the code guide and the kettle pool's note; 5 `f814064f3` brief 19's follow-ups: the Program
+  page's templates take the cards' spacing (the cards now use the templates' own places) with the gate
+  `ProgramDiagramTest.everyTemplatesOutputWiresShowTheirValuesAt464`, the cases' kelvins read round (80.00 and
+  82.00 °C, the override 70.00 °C, the compensated bias 348.65 K), `tour.control.loop.2` says Auto and Hand. No
+  protocol number taken (the trim payload's legal ordinals OFF 0 and OUTLET_TEMPERATURE 1 unchanged); no corpus image
+  named a removed constant. Runs, each recorded: step 1 253 classes (1478 + 82 + 74 result files), steps 2 and 3 559
+  classes (3378 + 98 + 174 tests), step 5 66 classes (382 + 30 tests; its one failure, the new gate at the override's
+  fitted zoom, fixed and its class run again, 9 tests); 0 failures at each step's end. Not run: the classes whose only
+  changed input is `en_us.json` (62 at steps 2 and 3, 174 at step 5), as the parent decided; they run in the final lane.
 ## Code areas (to change)
 
 - `runtime/control/**`, `runtime/power/**`, `runtime/instrument/Sensor`, `network/ControlNetwork`.
@@ -1368,3 +1384,17 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   the page is untouched. The cards' wire values show the case table's kelvin numbers in degrees (350 K reads
   76.85 °C). The DWSIM screenshot carries its own tooltip over the reboiler duty. The GPL picture and the advancement
   titles, the loop card's words and the XV-0031 and XV-0032 ids are the thread's choices, open to veto.
+- Brief 22 (the duty mode removed): nothing ran in a world or a client; the kettle's outlet hold is proven by
+  `ExchangerCouplingTest` (bypass between 0 and 1, outlet 393.15 K ± 0.1, pool heat and boil-up within 2 %). Moved or
+  removed results: the kettle's duty test is now an outlet test; `ExchangerCouplingTest`'s fitted case 5 (a duty
+  held to 0.01 %) and its duty curve case went; `HeatControlTest`'s duty asserts (100 kW, 367 kW at the high limit)
+  and `ExchangerMixingShareTest`'s duty shares went; the natural draught case now holds outlets (347.5 K at the low
+  limit, 297.5 K at effort 0.5). The sheets show the Control mode group only on a feed-only exchanger side; an
+  exchanger side offering both choices and the kettle's tubes are proven by `HeatControlColumnTest`, not seen. At
+  464 by 254 a template of three or four rows fits the 88 px well below the painter's text zoom (0.5) and shows no
+  value until zoomed in; the gate checks zoom 1 and the fitted zoom where texts draw. Open to the owner's veto: a new
+  air cooler is OFF with its fans at full speed; its page shows On and a 40 °C outlet draft; the first Apply makes
+  it hold its outlet; no stored record is rewritten, so a stored air cooler in OFF with its fans above 0 keeps
+  running at that speed. Also the main thread's readings of brief 22: the handle `HEAT_DUTY` went with the mode, and
+  a fixed fan speed is no longer a setting of the page (a Controller box can still write the fans through
+  `HEAT_EFFORT`).
