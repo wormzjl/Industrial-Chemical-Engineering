@@ -1794,3 +1794,12 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   (level 49.99 % at 7.78 kg/s through the hosted valve, 7.81 kg/s through the in-line pump; PIC 481.6 kPa against
   486.0 at 2154 rpm); picks 365 and 114 classes pass; a short test-world start (2 400 ticks) reaches warm with 1528
   devices, 6 motors wired, no hold, 21 tests pass; the yard's counters in [PERFORMANCE_REVIEW.md](PERFORMANCE_REVIEW.md).
+- 2026-12-03, 18:15: the second lane's server stop fixed (performance thread, `3b5d73c30`). Expected: a stream ending at a
+  COMPLETE column's fitting valve ends at its slot's block port (feed, steam/n, draw/n, bottoms, overhead, water,
+  distillate), as a fitting pipe's ends do. What the code did: since `2026af811` such a valve, a node the compiler keeps,
+  has a contact; `tankPort` then read the column's member map, where a fitting has no entry, and threw; the control
+  publication has no catch, so the server's tick loop ended (column-dcs, column-dcs-unloaded; *measured*: the nine
+  fitting valves of each rig's column). `PlantSources.tilePort` now holds the tile's part: no missing member, shape,
+  device or facing throws. *Measured*: column-dcs, column-dcs-unloaded and plant-sheet in one fresh world, 3 tests pass;
+  30 picked classes pass. Open: a device page's publication catches a failure for its page (`FluidPresentation`), the
+  control publication does not, so any exception in a console's snapshot stops the server.
