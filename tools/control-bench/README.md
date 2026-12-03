@@ -75,3 +75,5 @@ All *read* in the code at `61059f323` unless marked. N: control panels; S: insta
 ## History
 
 - 2026-12-03: written in step 0 of brief 23 (reading only, no run): the driver, the harness, `frame:tags` and `frame:trends`; the server phases wait for the main thread's choice between the options above.
+- 2026-12-03: the server bench as a review GameTest (`ControlServerBench`, copied into a scratch worktree's `src/fluidGameTest`, never committed there): the yard, the island plants and the large plant, structural bits, cadence, watched pages, decisions, edits, ram and none; the chunked large build (the topology ledger queues at most 4096 events).
+- 2026-12-03: the display walls (`walls=<n>`, `watched:walls`, the wall's part of `ram`), `running=<page|walls>` and `wall:paint:<a|b|c|small>`; fixes: `none` removes the walls, the fake player answers `hasChannel` (the server's time sync asks it), a cable searches the box of its two ends plus 16 blocks (the large plant's ports lie 157 blocks apart).
