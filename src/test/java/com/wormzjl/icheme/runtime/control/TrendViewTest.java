@@ -97,7 +97,7 @@ class TrendViewTest {
     }
 
     @Test
-    void trendsStandLastAfterFlowsheetAndTags() {
-        assertEquals(java.util.List.of(DcsView.Tab.FLOWSHEET, DcsView.Tab.TAGS, DcsView.Tab.TRENDS), java.util.List.of(DcsView.Tab.values()));
+    void trendsStandAfterFlowsheetAndTagsAndTheWallLast() {
+        assertEquals(java.util.List.of(DcsView.Tab.FLOWSHEET, DcsView.Tab.TAGS, DcsView.Tab.TRENDS, DcsView.Tab.WALL), java.util.List.of(DcsView.Tab.values()));
     }
 }

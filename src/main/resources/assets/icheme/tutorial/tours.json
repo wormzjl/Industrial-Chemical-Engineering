@@ -380,6 +380,16 @@
       { "anchor": "trends:add" }
     ]
   },
+  "control.wall": {
+    "stops": [
+      { "anchor": "glass" },
+      { "anchor": "group:control.wall.layout" },
+      { "anchor": "group:control.wall.readings" },
+      { "anchor": "wall:add" },
+      { "anchor": "group:control.wall.title" },
+      { "anchor": "group:control.wall.view" }
+    ]
+  },
   "constructor.choose": {
     "stops": [
       { "anchor": "group:equipment_constructor.group.equipment" },

@@ -265,7 +265,8 @@ final class ControlPublication {
         // The watched walls (brief 20): one snapshot a station, shared with its open menus, and one view a wall to its watchers.
         walls.publish(id -> facts.panel(id) == null || !facts.panel(id).isWall(), id -> {
             if (refreshed.add(id)) refresh(id, sensors, readings);
-            return wallView(facts.panel(id), published.get(id), readings);
+            var cached = published.get(id);
+            return cached == null || !cached.view().contains("wallView", Tag.TAG_COMPOUND) ? null : cached.view().getCompound("wallView");
         }, wallSender);
     }
 
@@ -277,6 +278,9 @@ final class ControlPublication {
         var view = snapshot(owner, sensors, readings);
         var plant = plants.get(owner);
         published.put(owner, new Published(view, topology, selected, trends.histories(owner), trends.newest(owner), plant == null ? null : plant.sheet()));
+        // A display wall's view (brief 20), built once with the snapshot: its watchers and its Wall page read it.
+        var wall = wallView(facts.panel(owner), published.get(owner), readings);
+        if (wall != null) view.put("wallView", wall);
     }
 
     /**
@@ -428,7 +432,16 @@ final class ControlPublication {
 
     private static CompoundTag pageView(ControlPanelMenu menu, Published cached) {
         var root = cached.view();
-        var view = without(root, "controllers", "tags", "trendInfo", "trendRevision", "plant", "bubbles", "tileWords");
+        var view = without(root, "controllers", "tags", "trendInfo", "trendRevision", "plant", "bubbles", "tileWords", "wallView");
+        // A display wall's screen (brief 20): the Wall tab shows only where the view says the station is a wall; its page the
+        // wall's view and the station's revision, the base of its edit.
+        if (root.contains("wallView", Tag.TAG_COMPOUND)) {
+            view.putBoolean("isWall", true);
+            if (menu.dcsTab() == DcsView.Tab.WALL) {
+                view.put("wallView", root.getCompound("wallView"));
+                view.putLong("wallRevision", root.getLong("trendRevision"));
+            }
+        }
         // The Flowsheet page (brief 13): the plant sheet and its instruments' values only while it shows; the recorded readings
         // (instance and ID) and the console's revision, the base of Record's and of a place's edit; a picked recorded reading's last
         // 30 minutes as the Trends page's form.
@@ -475,7 +488,7 @@ final class ControlPublication {
         }
         // A console's Tags page (brief 10): filtered and paged here from the cached list, only while the page is shown, or while
         // the Trends page's reading picker, which is the Tags table, is open (brief 11).
-        if (menu.dcs() && (menu.dcsTab() == DcsView.Tab.TAGS || menu.dcsTab() == DcsView.Tab.TRENDS && menu.picking()))
+        if (menu.dcs() && (menu.dcsTab() == DcsView.Tab.TAGS || (menu.dcsTab() == DcsView.Tab.TRENDS || menu.dcsTab() == DcsView.Tab.WALL) && menu.picking()))
             DcsView.page(view, root.getList("tags", Tag.TAG_COMPOUND), menu.tagKind(), menu.tagFind(), menu.tagPage());
         // Its Trends page (brief 11): the chosen readings' points over the menu's span, from the histories cached at the cadence.
         if (menu.dcs() && menu.dcsTab() == DcsView.Tab.TRENDS)

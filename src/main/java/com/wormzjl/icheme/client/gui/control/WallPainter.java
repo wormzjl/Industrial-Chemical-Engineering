@@ -124,8 +124,7 @@ public final class WallPainter {
             hits.add(new Hit(line, Kind.ALARM, ""));
         }
         boolean strip = !view.readouts().isEmpty();
-        var sheet = new Rect(2, TITLE + 2, (strip ? w - STRIP : w) - 4, h - TITLE - 4);
-        sheet(c, skin, view, sheet, t, hits);
+        sheet(c, skin, view, sheetArea(view, w, h), t, hits);
         if (strip) {
             c.vLine(w - STRIP, TITLE - 1, h, Palette.LINE);
             readouts(c, new Rect(w - STRIP + 3, TITLE + 3, STRIP - 6, h - TITLE - 6), view.readouts(), hits);
@@ -141,7 +140,7 @@ public final class WallPainter {
             c.text(m.cut(view.alarm(), w - 12), line.x(), line.y(), Palette.RED);
             hits.add(new Hit(line, Kind.ALARM, ""));
         }
-        var area = new Rect(2, top + 2, w - 4, h - top - 4);
+        var area = sheetArea(view, w, h);
         var drawn = sheet(c, skin, view, area, t, hits);
         if (drawn == null) return;
         // What a callout keeps clear of where it can: the tiles, the bubbles and their labels.
@@ -171,9 +170,9 @@ public final class WallPainter {
         var alarms = new ArrayList<>(view.alarms());
         // As the console lists them: those not acknowledged first.
         alarms.sort(Comparator.comparing(WallView.Alarm::acknowledged));
-        int lines = Math.min(alarms.size(), Math.max(1, (h / 3 - 6) / 10));
+        int lines = alarmLines(view, h);
         int list = alarms.isEmpty() ? 0 : lines * 10 + 6;
-        sheet(c, skin, view, new Rect(2, 2, left - 4, h - list - 4), t, hits);
+        sheet(c, skin, view, sheetArea(view, w, h), t, hits);
         if (list > 0) {
             c.hLine(0, left - 1, h - list, Palette.LINE);
             for (int i = 0; i < lines; i++) {
@@ -196,6 +195,52 @@ public final class WallPainter {
 
     // ---- The sheet ----
 
+    /** Layout C's alarm list's lines on a wall {@code h} px high: as many as a third of the height holds, at least one. */
+    private static int alarmLines(WallView view, int h) {
+        return Math.min(view.alarms().size(), Math.max(1, (h / 3 - 6) / 10));
+    }
+
+    /** Where each layout draws the sheet on a canvas {@code w} by {@code h}. */
+    static Rect sheetArea(WallView view, int w, int h) {
+        return switch (view.layout()) {
+            case SHEET_READINGS -> new Rect(2, TITLE + 2, (view.readouts().isEmpty() ? w : w - STRIP) - 4, h - TITLE - 4);
+            case SHEET_CALLOUTS -> {
+                int top = view.alarm().isEmpty() ? 0 : ALARM;
+                yield new Rect(2, top + 2, w - 4, h - top - 4);
+            }
+            case PANES -> {
+                int list = view.alarms().isEmpty() ? 0 : alarmLines(view, h) * 10 + 6;
+                yield new Rect(2, 2, w * 5 / 7 - 4, h - list - 4);
+            }
+        };
+    }
+
+    /** Where the sheet stands on a wall's canvas: its area and its design-to-canvas view (the Wall page's framing drag reads it). */
+    public record Placement(Rect area, SheetView view) {}
+
+    /** The sheet's placement on a wall of {@code cols} by {@code rows} panels drawing {@code view}; null with no plant. */
+    public static @Nullable Placement placement(WallView view, int cols, int rows, Measure m) {
+        if (view.plant() == null) return null;
+        var area = sheetArea(view, cols * CELL, rows * CELL);
+        if (area.w() <= 0 || area.h() <= 0) return null;
+        var layout = SheetLayout.of(PlantOverlay.sheet(view.plant(), m), m);
+        var overlay = PlantOverlay.place(layout, view.plant().bubbles(), b -> Math.max(m.width(b.id()), 40));
+        return new Placement(area, fitted(view, area, layout, overlay));
+    }
+
+    /** The view that fits the framed part, else the whole sheet with its bubbles, in {@code area}, centred. */
+    private static SheetView fitted(WallView view, Rect area, SheetLayout layout, PlantOverlay.Overlay overlay) {
+        var target = view.framed() != null ? view.framed() : PlantOverlay.bounds(layout.bounds(), overlay);
+        var v = new SheetView();
+        v.layout(area);
+        double zoom = zoom(area, target);
+        if (target == null) v.restore(zoom, 0, 0);
+        else
+            // Centred: a sheet larger than the least zoom shows is cut at its middle.
+            v.restore(zoom, (area.w() - target.w() * zoom) / 2 - target.x() * zoom, (area.h() - target.h() * zoom) / 2 - target.y() * zoom);
+        return v;
+    }
+
     /** What a drawn sheet laid out: for the callouts. */
     private record Drawn(SheetLayout layout, PlantOverlay.Overlay overlay, SheetView view) {}
 
@@ -206,14 +251,7 @@ public final class WallPainter {
         var flowsheet = PlantOverlay.sheet(view.plant(), m);
         var layout = SheetLayout.of(flowsheet, m);
         var overlay = PlantOverlay.place(layout, view.plant().bubbles(), b -> Math.max(m.width(b.id()), 40));
-        var target = view.framed() != null ? view.framed() : PlantOverlay.bounds(layout.bounds(), overlay);
-        var v = new SheetView();
-        v.layout(area);
-        double zoom = zoom(area, target);
-        if (target == null) v.restore(zoom, 0, 0);
-        else
-            // Centred: a sheet larger than the least zoom shows is cut at its middle.
-            v.restore(zoom, (area.w() - target.w() * zoom) / 2 - target.x() * zoom, (area.h() - target.h() * zoom) / 2 - target.y() * zoom);
+        var v = fitted(view, area, layout, overlay);
         SheetPainter.draw(c, layout, new SheetState(flowsheet, null, null, 0, null), v, null, null, t);
         c.clip(area);
         var p = new FlowsheetPainter(c, (int) Math.round(v.canvasX(0)), (int) Math.round(v.canvasY(0)), v.zoom(), 1);

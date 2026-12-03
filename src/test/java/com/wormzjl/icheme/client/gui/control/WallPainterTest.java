@@ -190,4 +190,26 @@ class WallPainterTest {
         assertEquals(1, WallPainter.zoom(box, null));
         assertEquals((86 - 12) / 148.0, WallPainter.zoom(box, new Rect(0, 0, 100, 148)), 1e-12);
     }
+
+    /** The framing drag's base (step 5): a part framed from the placement's view is shown whole in the sheet's area, zoomed in. */
+    @Test
+    void aFramedPartFromThePlacementShowsInTheSheetsArea() {
+        for (var layout : WallFacts.Layout.values()) {
+            var whole = view(layout, false);
+            var p = WallPainter.placement(whole, 7, 4, Measure.fixed(6));
+            assertNotNull(p, layout + ": a plant has a placement");
+            var a = p.area();
+            double x0 = p.view().designX(a.x() + a.w() * .3), y0 = p.view().designY(a.y() + a.h() * .3);
+            double x1 = p.view().designX(a.x() + a.w() * .6), y1 = p.view().designY(a.y() + a.h() * .6);
+            var framed = new Rect((int) x0, (int) y0, (int) (x1 - x0), (int) (y1 - y0));
+            var part = new WallView(whole.title(), layout, whole.plant(), whole.shown(), whole.readouts(), whole.alarm(), whole.alarms(), whole.trends(), framed);
+            var q = WallPainter.placement(part, 7, 4, Measure.fixed(6));
+            assertEquals(a, q.area(), layout + ": the same area");
+            assertTrue(q.view().zoom() > p.view().zoom() || q.view().zoom() == WallPainter.MOST, layout + ": framed is closer");
+            assertTrue(q.view().canvasX(framed.x()) >= a.x() - 1 && q.view().canvasX(framed.right()) <= a.right() + 1, layout + ": the part whole across");
+            assertTrue(q.view().canvasY(framed.y()) >= a.y() - 1 && q.view().canvasY(framed.bottom()) <= a.bottom() + 1, layout + ": the part whole down");
+        }
+        var empty = new WallView("", WallFacts.Layout.SHEET_READINGS, null, Map.of(), List.of(), "", List.of(), List.of(), null);
+        assertNull(WallPainter.placement(empty, 2, 1, Measure.fixed(6)), "no plant, no placement");
+    }
 }

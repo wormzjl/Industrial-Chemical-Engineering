@@ -1,4 +1,11 @@
+import com.wormzjl.icheme.client.gui.common.DcsColumns;
+import com.wormzjl.icheme.client.gui.common.DialogColumns;
 import com.wormzjl.icheme.client.gui.common.HeatControlColumn;
+import com.wormzjl.icheme.client.gui.common.kit.Palette;
+import com.wormzjl.icheme.client.gui.common.kit.Rect;
+import com.wormzjl.icheme.client.gui.common.kit.ScaledCanvas;
+import com.wormzjl.icheme.client.gui.common.kit.Skin;
+import com.wormzjl.icheme.client.gui.control.WallColumns;
 import com.wormzjl.icheme.client.gui.common.kit.PanelSkin;
 import com.wormzjl.icheme.client.gui.control.PlantOverlay;
 import com.wormzjl.icheme.client.gui.control.TrendPlot;
@@ -14,7 +21,8 @@ import java.util.List;
  * The display wall's face as shipped (batch 2026-12-01-control-system, brief 20 step 4): the three layouts on walls of 2 by 1,
  * 4 by 2, 7 by 4 and 8 by 5 panels on the crude unit example of sheet 16 ({@code FlowsheetPageSheets.crude}), with one alarm not
  * acknowledged and with none, drawn by the shipped {@code WallPainter} on a canvas of 128 px a panel. The hit list's items are
- * outlined in a faint colour on a second sheet of each layout at 4 by 2. Run with {@code -Donly=wall} through
+ * outlined in a faint colour on a second sheet of each layout at 4 by 2; the Wall page (step 5) at 464 by 254 and 320 by 240, an
+ * editor's and a reader's, at its top and scrolled. Run with {@code -Donly=wall} through
  * {@code ControlPrototypes}; the class path as {@code -Donly=dcs-flowsheet}'s.
  */
 final class WallSheets {
@@ -45,6 +53,50 @@ final class WallSheets {
                             });
                     }, "Sheet 20, shipped: the hit list of layout " + title(layout) + " at 4 by 2 (tiles amber, bubbles teal, readouts white, alarms red)",
                     List.of("Each outline is a hit list item: what the look line names and a right-click opens."));
+        // The Wall page (step 5): an editor's and a reader's, at the design size and the smallest window, at its top and scrolled.
+        for (var size : new int[][] {{464, 254}, {320, 240}}) {
+            String px = size[0] + "x" + size[1];
+            var f = DcsColumns.frame(size[0] + 8, size[1] + 8, true);
+            for (boolean editor : new boolean[] {true, false})
+                for (boolean end : new boolean[] {false, true})
+                    SimulatorPrototypes.both(out, "20-wall-page-" + (editor ? "editor" : "reader") + "-" + px + (end ? "-end" : ""), f.width(), f.height(),
+                            (d, s) -> page(d, f, editor, end),
+                            "Sheet 20, shipped: the Wall page at " + px + " for " + (editor ? "an editor, the layout changed and not yet applied" : "a player who may not build here")
+                                    + (end ? ", scrolled to its end" : ""),
+                            List.of(editor ? "The glass shows the wall as it will look with the draft; reading 2 pressed for Remove, Up and Down."
+                                    : "A reader sees the groups with no key and no entry."));
+        }
+    }
+
+    /** The Wall page as the screen draws it: the frame with its four tabs, the rows, the wall's picture on the glass. */
+    static void page(GuiPrototypes.Door d, DcsColumns.Frame f, boolean editor, boolean end) {
+        d.skin.title(d.c, 10, 10, "Display wall");
+        var tabs = DcsColumns.tabs(3, true, T);
+        var fitted = DcsColumns.frame(f.width() + 8, f.height() + 8, true, d.m, T).tabs();
+        for (int i = 0; i < tabs.size(); i++)
+            d.skin.button(d.c, fitted.get(i), tabs.get(i).text(), tabs.get(i).latched() ? Skin.Press.CURRENT : Skin.Press.REST, false);
+        var footer = DialogColumns.footer(f.width(), f.height(), 2);
+        d.skin.button(d.c, footer.get(0), T.get("control.close"), Skin.Press.REST, false);
+        d.skin.button(d.c, footer.get(1), T.get("control.apply"), editor ? Skin.Press.PRIMARY : Skin.Press.OFF, false);
+        var layout = editor ? WallFacts.Layout.SHEET_CALLOUTS : WallFacts.Layout.SHEET_READINGS;
+        var wall = view(layout, true);
+        var readings = new ArrayList<WallColumns.Reading>();
+        for (var r : wall.readouts()) readings.add(new WallColumns.Reading(r.tag(), r.name(), (r.value() + " " + r.unit()).strip()));
+        var page = new WallColumns.Page(editor, layout, readings, editor ? 1 : -1, wall.title(), false, WallColumns.status(false, "", 4, 2, T), Palette.MUTED, 4, 2);
+        var columns = DcsSheets.door(d, f, List.of(f.wide()), List.of(WallColumns.rows(page, f.wide().w(), f.height(), d.m, T)), java.util.Map.of("wall:title", wall.title()), end);
+        var glass = WallColumns.glass(columns.getFirst());
+        if (glass == null) return;
+        var a = f.wide();
+        d.c.clip(new Rect(a.x() - 2, a.y(), a.w() + 4, a.h()));
+        var well = d.skin.well(d.c, glass.rect());
+        double scale = WallColumns.scale(4, 2, well.w(), well.h());
+        int w = (int) Math.floor(4 * WallPainter.CELL * scale), h = (int) Math.floor(2 * WallPainter.CELL * scale);
+        int x = well.x() + (well.w() - w) / 2, y = well.y() + (well.h() - h) / 2;
+        d.c.clip(new Rect(x, y, w, h));
+        WallPainter.paint(new ScaledCanvas(d.c, x, y, scale), PanelSkin.DARK, wall, 4, 2, T);
+        d.c.unclip();
+        d.c.outline(x - 1, y - 1, w + 2, h + 2, Palette.LINE);
+        d.c.unclip();
     }
 
     static String name(WallFacts.Layout layout) {
