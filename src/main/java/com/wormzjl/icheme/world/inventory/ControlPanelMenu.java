@@ -38,6 +38,8 @@ public final class ControlPanelMenu extends AbstractContainerMenu {
     private long lastColumnRequest;
     private int outstandingColumnRequests;
     private final List<ColumnCommands.Reply> columnReplies = new ArrayList<>();
+    /** The last view sent to the client, results left out (brief 23): see {@link #unchanged}. State, never saved. */
+    private @org.jetbrains.annotations.Nullable CompoundTag sent;
 
     /** The column host whose Operation page this DCS menu shows (W6.2), 0 for none. */
     public long column() {
@@ -278,6 +280,7 @@ public final class ControlPanelMenu extends AbstractContainerMenu {
 
     private void send(CompoundTag tag, boolean includeResults) {
         if (player instanceof ServerPlayer server) {
+            if (unchanged(tag, includeResults)) return;
             var copy = tag.copy();
             if (includeResults) commands.write(copy);
             if (includeResults && !columnReplies.isEmpty()) {
@@ -297,6 +300,17 @@ public final class ControlPanelMenu extends AbstractContainerMenu {
                 columnReplies.clear();
             }
         }
+    }
+
+    /**
+     * Whether a cadence's view {@code tag} equals the last one sent and nothing waits to be answered (brief 23): the client
+     * keeps the last view, so the same view is not sent again. A replay ({@code cadence} false) always goes out, and an answer
+     * goes out at the cadence it would have. The views are built fresh each cadence and never changed after.
+     */
+    private boolean unchanged(CompoundTag tag, boolean cadence) {
+        boolean same = cadence && commands.idle() && columnReplies.isEmpty() && tag.equals(sent);
+        sent = tag;
+        return same;
     }
 
     public void receive(CompoundTag tag) {
