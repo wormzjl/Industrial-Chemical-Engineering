@@ -24,9 +24,12 @@ import java.util.function.BooleanSupplier;
 /**
  * The yard's monitoring station for the crude unit (brief 21, section 3): a Control station and a display wall of 7 by 4 panels,
  * cabled to the plant's data network; sensors fitted on the plant, read only; no controller, no loop, no handle write on the
- * plant. The station and the wall stand from the build; the sensors and the cable wait for the plant's start to end (a
- * flowmeter recompiles its island, and the start lays the motors' power cables through the plant), then the station's
- * arrangement and trends and the wall's settings are written.
+ * plant. The station, the wall and the sensors come at the build, before the plant's start takes its first step: a flowmeter's
+ * tap observes and changes no equation, but its fit queues its host again, so its island compiles once before the crude unit
+ * runs, not in the middle of a running plant. The cable waits for the start to end: the start places power sources on free
+ * cells and lays its own power and data cables ({@code PlantBuilder.lay}, which replaces a cable already in a cell), so a
+ * cable laid first could make the start fail or be cut by it. Then the station's arrangement and trends and the wall's
+ * settings are written.
  */
 final class YardStation implements ControlYard.Job {
     /** Online ticks the station waits for its sockets once the plant's start has ended, then cables what is bound. */
@@ -39,7 +42,7 @@ final class YardStation implements ControlYard.Job {
     static final List<String> TRENDS = List.of(CRUDE_FEED, HEATER_OUTLET, COLUMN_TOP);
     static final String TITLE = "CRUDE UNIT";
 
-    private enum Phase { START, FIT, PORTS, FACTS }
+    private enum Phase { START, PORTS, FACTS }
 
     final CrudeUnitPlant.Rig rig;
     final ControlYard.Layout layout;
@@ -69,13 +72,21 @@ final class YardStation implements ControlYard.Job {
         var high = new BlockPos(Math.max(plant.high.getX(), layout.yard().x1()), Math.max(plant.high.getY(), layout.yard().y1()), Math.max(plant.high.getZ(), layout.yard().z1()));
         var spawn = layout.spawn();
         var site = new PlantBuilder(plant.level, spawn, low.subtract(spawn), high.subtract(spawn));
-        // No cable over the spawn, the operator's cell or in front of the wall.
-        for (int dy = 0; dy < 3; dy++) site.reserved.add(spawn.above(dy));
-        for (int c = 0; c < ControlYard.WALL_COLUMNS; c++)
-            for (int r = 0; r < ControlYard.WALL_ROWS; r++) site.reserved.add(layout.wall().east(c).above(r).south());
-        var station = YardKit.panel(site, layout.station(), Direction.NORTH, true);
+        // No cable over the spawn, the operator's spot or between the station and the wall above the floor (the operator's view;
+        // the station's socket is on its back, so its cable leaves along the floor).
+        for (int dy = 0; dy < 3; dy++) {
+            site.reserved.add(spawn.above(dy));
+            site.reserved.add(layout.operator().above(dy));
+        }
+        var ground = layout.wall().below(ControlYard.WALL_BASE);
+        for (int c = -1; c <= ControlYard.WALL_COLUMNS; c++)
+            for (int z = ground.getZ() + 1; z < layout.station().getZ(); z++)
+                for (int dy = 1; dy < ControlYard.WALL_BASE + ControlYard.WALL_ROWS; dy++) site.reserved.add(new BlockPos(ground.getX() + c, ground.getY() + dy, z));
+        var station = YardKit.panel(site, layout.station(), Direction.SOUTH, true);
         YardKit.wall(site, layout.wall(), ControlYard.WALL_COLUMNS, ControlYard.WALL_ROWS, Direction.SOUTH);
-        return new YardStation(rig, layout, startEnded, site, station);
+        var job = new YardStation(rig, layout, startEnded, site, station);
+        job.fit();
+        return job;
     }
 
     @Override
@@ -89,14 +100,9 @@ final class YardStation implements ControlYard.Job {
             case START -> {
                 // The start ends on every end, done or stopped.
                 if (!startEnded.getAsBoolean()) return false;
-                // Held again while the station fits and cables: the plant's units bind their sockets on load.
+                // Held again while the station cables: the plant's units bind their sockets on load.
                 ControlYard.keep(rig.plant.level, rig.plant.chunks());
                 ControlYard.keep(rig.plant.level, layout.chunks());
-                phase = Phase.FIT;
-                return false;
-            }
-            case FIT -> {
-                fit();
                 phase = Phase.PORTS;
                 return false;
             }
@@ -124,7 +130,7 @@ final class YardStation implements ControlYard.Job {
         return true;
     }
 
-    /** The sensors of section 3 fitted where a mount takes them; the column's and the desalter's channels found on their sockets. */
+    /** The sensors of section 3 fitted where a mount takes them, at the build (the channels are found on their sockets later). */
     private void fit() {
         var plant = rig.plant;
         fit(CRUDE_FEED, straight(rig.routes.get(CrudeUnitPlant.preheat(0)), true), Sensor.Kind.FLOW);

@@ -32,14 +32,22 @@ import java.util.function.Predicate;
  * network. Built once, after the plant, in a fresh world of the preset only ({@link ColumnTestWorld}); a world whose flag says
  * built gets none.
  *
- * <p>Plan view, north up. The plant stands south of the spawn (the spawn faces it), so the yard stands north of the spawn:
+ * <p>Plan view, north up. The plant stands south of the spawn (the spawn faces it), so the yard stands north of the spawn; the
+ * player turns round to see it. An operator looks across the station at the wall:
  * <pre>
- *   [8][3][2][1]  WWWWWWW  [4][5][6][7]   pads 9 by 12 blocks, 3 apart; each pad's wall at its north edge, screen south
- *                    o      the operator's cell, facing south
- *                    C      the Control station, its front to the north
- *                    S      the spawn
- *   ----------------------- the plant's north edge (S + 4)
+ *   [8][3][2][1]  WWWWWWW  [4][5][6][7]   S - 10: the main wall, screen south, on a base 4 blocks high; the pads' south edges
+ *                 .......                 S - 9 to S - 5: open floor, nothing between the station and the wall
+ *                    C                    S - 4: the Control station, its front to the south
+ *                    o                    S - 3: the operator's spot, facing north
+ *                    S                    the spawn
+ *   -----------------------               S + 4: the plant's north edge
  * </pre>
+ * The wall's base is 4 blocks, not 2: the station's monitor (2.0 m high, 1.04 m from the operator's eye at 1.62 m) hides what
+ * stands lower than 1.62 + 0.38 d / 1.04 m at d metres, 3.95 m at the wall (6.5 m). A pad: the operator's spot at its south
+ * edge, its station in the south-west corner beside the line of sight, the 4 by 2 wall in the west half of its north edge on
+ * a base 2 blocks high, the rig's raised parts in the east half (x 4 and over), so nothing stands in the view.
+ * <p>The operator's spots, relative to the spawn S (add the logged {@code shift} north): the main station (0, S - 3); the pads
+ * (x, S - 10) with x -13 (1), -25 (2), -37 (3), -49 (8), +9 (4), +21 (5), +33 (6), +45 (7); all facing north.
  * A yard that meets the plant's box, the simulator or ground that is not clear moves north as a whole ({@link #place}).
  *
  * <p>The blocks are placed in one pass; what waits on the engine (a committed valve, a bound data socket, a fitted sensor, the
@@ -56,8 +64,10 @@ public final class ControlYard {
     public static final int PAD_WIDTH = 9, PAD_DEPTH = 12, GAP = 3;
     /** The main wall's size in panels, and the pads' walls'. */
     public static final int WALL_COLUMNS = 7, WALL_ROWS = 4, PAD_WALL_COLUMNS = 4, PAD_WALL_ROWS = 2;
-    /** Blocks north of the spawn: the Control station, its operator's cell, the main wall and the pads' south edges. */
-    public static final int STATION = 6, OPERATOR = 7, WALL = 8;
+    /** Blocks north of the spawn: the operator's spot, the Control station, the main wall and the pads' south edges. */
+    public static final int OPERATOR = 3, STATION = 4, WALL = 10;
+    /** The blocks of base under the main wall's lowest row, and under a pad's. */
+    public static final int WALL_BASE = 4, PAD_WALL_BASE = 2;
     /** The yard's height over the ground that the place rule keeps clear. */
     public static final int HEIGHT = 12;
     /** The most blocks the place rule moves the yard north. */
@@ -136,7 +146,8 @@ public final class ControlYard {
 
     /**
      * An example's pad on the ground, its local cells {@code (lx, lz)}: {@code lx} 0 to 8 west to east, {@code lz} 0 to 11 north
-     * to south; its front (the sign, the Control station) at its south edge, toward the plant; its wall at its north edge.
+     * to south; its front (the Control station, the sign, the operator's spot, the box) on its south edge, toward the plant; its
+     * wall at its north edge, in its west half, on its base; the rig's raised parts east of x 3.
      */
     public record Pad(Example example, Box box) {
         /** The ground cell {@code dy} up at local {@code (lx, lz)}. */
@@ -144,26 +155,34 @@ public final class ControlYard {
             return new BlockPos(box.x0() + lx, box.y0() + dy, box.z0() + lz);
         }
 
-        /** The sign's cell: the pad's south-west corner. */
-        public BlockPos sign() {
+        /** The Control station's lower cell: the pad's south-west corner, its front to the south. */
+        public BlockPos station() {
             return at(0, 0, PAD_DEPTH - 1);
         }
 
-        /** The Control station's lower cell, its front to the south (its operator on the pad's front row). */
-        public BlockPos station() {
-            return at(1, 0, PAD_DEPTH - 2);
+        /** The sign's cell: beside the station, its text to the south. */
+        public BlockPos sign() {
+            return at(1, 0, PAD_DEPTH - 1);
         }
 
-        /** The wall's origin panel (its lower-left, seen from the south): {@code PAD_WALL_COLUMNS} panels east from it. */
+        /** The operator's spot, facing north: beside the sign, nothing between it and the wall. */
+        public BlockPos operator() {
+            return at(2, 0, PAD_DEPTH - 1);
+        }
+
+        /**
+         * The wall's origin panel (its lower-left, seen from the south) on its base: {@code PAD_WALL_COLUMNS} panels east from it,
+         * one row in from the north edge, so its socket on its back is inside the pad, where the pad's cable is laid.
+         */
         public BlockPos wall() {
-            return at(2, 0, 0);
+            return at(0, PAD_WALL_BASE, 1);
         }
     }
 
     /**
      * Where the yard stands: {@code shift} blocks north of its own place beside {@code spawn}; the Control station's lower cell,
-     * the main wall's origin panel (lower-left seen from the south), the pads in the examples' order, and the box the place rule
-     * keeps clear.
+     * the operator's spot, the main wall's origin panel (lower-left seen from the south, on its base), the pads in the examples'
+     * order, and the box the place rule keeps clear.
      */
     public record Layout(BlockPos spawn, int shift, BlockPos station, BlockPos operator, BlockPos wall, List<Pad> pads, Box yard) {
         public Pad pad(Example example) {
@@ -184,7 +203,7 @@ public final class ControlYard {
         var station = new BlockPos(sx, y, sz - STATION);
         var operator = new BlockPos(sx, y, sz - OPERATOR);
         int wallZ = sz - WALL;
-        var wall = new BlockPos(sx - WALL_COLUMNS / 2, y, wallZ);
+        var wall = new BlockPos(sx - WALL_COLUMNS / 2, y + WALL_BASE, wallZ);
         var pads = new ArrayList<Pad>();
         int west = wall.getX() - 1 - GAP, east = wall.getX() + WALL_COLUMNS + GAP;
         for (var e : Example.values()) {
@@ -192,7 +211,7 @@ public final class ControlYard {
             pads.add(new Pad(e, new Box(x0, y, wallZ - PAD_DEPTH + 1, x0 + PAD_WIDTH - 1, y + HEIGHT, wallZ)));
         }
         int x0 = pads.stream().mapToInt(p -> p.box().x0()).min().orElseThrow(), x1 = pads.stream().mapToInt(p -> p.box().x1()).max().orElseThrow();
-        var yard = new Box(x0, y, wallZ - PAD_DEPTH + 1, x1, y + HEIGHT, station.getZ());
+        var yard = new Box(x0, y, wallZ - PAD_DEPTH + 1, x1, y + HEIGHT, operator.getZ());
         return new Layout(spawn, shift, station, operator, wall, List.copyOf(pads), yard);
     }
 
@@ -279,6 +298,7 @@ public final class ControlYard {
                 floor(level, pad.box());
                 sign(level, pad.sign(), pad.example().sign());
             }
+            base(level, layout.wall().below(WALL_BASE), WALL_COLUMNS, WALL_BASE);
             part(jobs, "monitoring station", () -> YardStation.build(rig, layout, startEnded));
             ControlExamples.build(level, layout, jobs);
             IChemE.LOGGER.info("control_yard built shift={} station={} wall={} box={}..{} jobs={}", layout.shift(), layout.station().toShortString(),
@@ -311,6 +331,12 @@ public final class ControlYard {
     private static void floor(ServerLevel level, Box box) {
         for (int x = box.x0(); x <= box.x1(); x++)
             for (int z = box.z0(); z <= box.z1(); z++) level.setBlock(new BlockPos(x, box.y0() - 1, z), Blocks.SMOOTH_STONE.defaultBlockState(), Block.UPDATE_ALL);
+    }
+
+    /** The base under a wall whose west end on the ground is {@code west}: {@code columns} east, {@code height} blocks of smooth stone. */
+    static void base(ServerLevel level, BlockPos west, int columns, int height) {
+        for (int c = 0; c < columns; c++)
+            for (int dy = 0; dy < height; dy++) level.setBlock(west.east(c).above(dy), Blocks.SMOOTH_STONE.defaultBlockState(), Block.UPDATE_ALL);
     }
 
     /** An oak sign on its post at {@code at}, its text to the south (toward the plant), waxed so a click does not edit it. */

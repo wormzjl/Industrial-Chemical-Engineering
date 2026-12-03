@@ -118,7 +118,7 @@ public final class ControlExamplesGameTests {
 
     @GameTest(template = "empty", timeoutTicks = TIMEOUT, batch = "control-example-1")
     public static void theLevelHoldHoldsHalfTheDrum(GameTestHelper helper) {
-        steady(helper, ControlYard.Example.LEVEL_HOLD, r -> near(r.level("drum"), 50) && near(r.flow("feed"), 5) ? null
+        steady(helper, ControlYard.Example.LEVEL_HOLD, r -> near(r.level("drum"), 50) && near(r.flow("feed"), 2) ? null
                 : "level " + r.level("drum") + " %, feed " + r.flow("feed") + " kg/s");
     }
 
@@ -164,13 +164,13 @@ public final class ControlExamplesGameTests {
     @GameTest(template = "empty", timeoutTicks = TIMEOUT, batch = "control-example-6")
     public static void theOverrideGuardHoldsTheTankAtItsLowLevel(GameTestHelper helper) {
         var run = new Run(helper, ControlYard.Example.OVERRIDE);
-        // The mix needs 2 kg/s of hot water against a 1 kg/s refill: the tank falls to 20 %, where the guard holds the hot flow at the
-        // refill's and the mix runs cold of its target ((1 x 80 + 2 x 25) / 3 = 43.3 °C).
+        // The mix needs 4 kg/s of hot water against a 2.5 kg/s refill: the tank falls to 20 %, where the guard holds the hot flow at
+        // the refill's and the mix runs cold of its target ((2.5 x 80 + 4 x 25) / 6.5 = 46.2 °C).
         helper.startSequence()
                 .thenWaitUntil(run::ready)
                 .thenWaitUntil(() -> {
                     double l = run.level("tank"), t = run.temperature("mix");
-                    run.hold(Math.abs(l - 20) <= 2 && t < ControlExamples.MIX - 3 && near(run.flow("hot"), 1),
+                    run.hold(Math.abs(l - 20) <= 2 && t < ControlExamples.MIX - 3 && near(run.flow("hot"), ControlExamples.REFILL),
                             "level " + l + " %, mix " + t + " K, hot " + run.flow("hot") + " kg/s");
                 })
                 .thenExecute(run::finish)

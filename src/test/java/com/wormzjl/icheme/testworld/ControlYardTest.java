@@ -20,9 +20,9 @@ final class ControlYardTest {
     void theYardStandsNorthOfTheSpawnWhereNothingMeetsIt() {
         var layout = ControlYard.place(SPAWN, ControlYard.meets(plant(SPAWN.getZ() + 4), SPAWN.offset(2, 0, 2)));
         assertEquals(0, layout.shift());
-        assertEquals(new BlockPos(100, -60, 194), layout.station());
-        assertEquals(new BlockPos(100, -60, 193), layout.operator());
-        assertEquals(new BlockPos(97, -60, 192), layout.wall(), "the main wall's origin: its west end, 8 north of the spawn");
+        assertEquals(new BlockPos(100, -60, 196), layout.station());
+        assertEquals(new BlockPos(100, -60, 197), layout.operator());
+        assertEquals(new BlockPos(97, -56, 190), layout.wall(), "the main wall's origin: its west end, 10 north of the spawn, on its base");
         assertTrue(layout.yard().z1() < SPAWN.getZ(), "the yard stays north of the spawn");
     }
 
@@ -71,7 +71,9 @@ final class ControlYardTest {
                     : wallWest - box.x1() - 1 - e.slot * (ControlYard.PAD_WIDTH + ControlYard.GAP);
             assertEquals(ControlYard.GAP, gap, e + ": three blocks from its neighbour");
             for (int x = box.x0(); x <= box.x1(); x++) for (int z = box.z0(); z <= box.z1(); z++) assertTrue(cells.add(BlockPos.asLong(x, 0, z)), e + " overlaps a pad");
-            assertTrue(box.contains(layout.pad(e).sign()) && box.contains(layout.pad(e).station()) && box.contains(layout.pad(e).wall()));
+            var pad = layout.pad(e);
+            assertTrue(box.contains(pad.sign()) && box.contains(pad.station()) && box.contains(pad.operator()) && box.contains(pad.wall()));
+            assertEquals(box.z1(), pad.operator().getZ(), e + ": the operator at the pad's south edge");
         }
         // West of the wall outward: 1, 2, 3, 8; east: 4, 5, 6, 7.
         assertTrue(layout.pad(ControlYard.Example.LEVEL_HOLD).box().x0() > layout.pad(ControlYard.Example.PRESSURE_HOLD).box().x0());

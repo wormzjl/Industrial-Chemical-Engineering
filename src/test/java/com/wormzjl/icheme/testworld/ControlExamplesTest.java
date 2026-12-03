@@ -13,28 +13,47 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * The control yard's example plans (batch 2026-12-01-control-system, brief 21): the vessels' volumes, and each plan's cells
- * on its pad: inside the pad, one block a cell, clear of the sign, the station, the box and the wall, every line a chain of
- * pipes from its nozzle or tee to its ends, no pipe beside another line's but at a tee, every fitting on a straight pipe.
+ * on its pad: inside the pad, one block a cell, clear of the sign, the station, the operator's spot, the box, the wall and its
+ * base, and of the sockets' cells behind the station, the box and the wall; nothing raised west of x 4 (the operator's view of
+ * the wall); every line a chain of pipes from its nozzle or tee to its ends, no pipe beside another line's but at a tee, every
+ * fitting on a straight pipe.
  */
 final class ControlExamplesTest {
     @Test
     void theVesselsHoldTheBriefsVolumes() {
-        assertEquals(11.5, ControlExamples.LYING.volume(), .05, "the lying drum, about 12 m³");
-        assertEquals(4.42, ControlExamples.STANDING.volume(), .05, "the standing drum and the tanks, about 4 m³");
-        assertEquals(1.83, ControlExamples.SMALL.volume(), .05, "the hot tank, about 2 m³");
+        assertEquals(1.047, ControlExamples.TANK.volume(), .005, "the tank of examples 1, 3, 6 and 8: the smallest at or above 1 m³");
+        assertEquals(4.42, ControlExamples.STANDING.volume(), .05, "example 2's standing drum, about 4 m³");
     }
 
-    /** The pad's own blocks: the sign, the station (two high), the wall (4 by 2), each plan's box and beacon. */
+    /**
+     * The pad's own blocks: the station (two high) at the south-west corner, the sign beside it, the operator's spot (two high,
+     * kept clear), the wall (4 by 2) on its base along the north edge, each plan's box and beacon; and the cells kept free for
+     * the cables: behind the station, the box and the wall's origin, down to the ground.
+     */
     private static Map<BlockPos, String> fixed(ControlExamples.Plan plan) {
         var out = new HashMap<BlockPos, String>();
-        out.put(new BlockPos(0, 0, 11), "sign");
-        out.put(new BlockPos(1, 0, 10), "station");
-        out.put(new BlockPos(1, 1, 10), "station");
+        int front = ControlYard.PAD_DEPTH - 1;
+        out.put(new BlockPos(0, 0, front), "station");
+        out.put(new BlockPos(0, 1, front), "station");
+        out.put(new BlockPos(0, 0, front - 1), "station socket");
+        out.put(new BlockPos(1, 0, front), "sign");
+        out.put(new BlockPos(2, 0, front), "operator");
+        out.put(new BlockPos(2, 1, front), "operator");
         for (int c = 0; c < ControlYard.PAD_WALL_COLUMNS; c++)
-            for (int r = 0; r < ControlYard.PAD_WALL_ROWS; r++) out.put(new BlockPos(2 + c, r, 0), "wall");
-        if (plan.box() != null) out.put(plan.box(), "box");
+            for (int r = 0; r < ControlYard.PAD_WALL_BASE + ControlYard.PAD_WALL_ROWS; r++)
+                out.put(new BlockPos(c, r, 1), r < ControlYard.PAD_WALL_BASE ? "wall base" : "wall");
+        for (int r = 0; r <= ControlYard.PAD_WALL_BASE; r++) out.put(new BlockPos(0, r, 0), "wall socket");
+        if (plan.box() != null) {
+            out.put(plan.box(), "box");
+            out.put(plan.box().north(), "box socket");
+        }
         if (plan.beacon() != null) out.put(plan.beacon(), "beacon");
         return out;
+    }
+
+    /** Nothing raised west of x 4: the operator at (2, 11) sees the wall over the ground's row only. */
+    private static void inView(ControlYard.Example e, String what, BlockPos p) {
+        assertFalse(p.getY() >= 1 && p.getX() < 4, e + ": " + what + " stands in the operator's view at " + p);
     }
 
     private static boolean inside(BlockPos p) {
@@ -58,6 +77,7 @@ final class ControlExamplesTest {
             for (var u : plan.units())
                 for (var c : u.cells()) {
                     assertTrue(inside(c), e + ": " + u.name() + " leaves the pad at " + c);
+                    inView(e, u.name(), c);
                     assertNull(taken.put(c, u.name()), e + ": " + u.name() + " meets another block at " + c);
                 }
             for (var line : plan.lines()) {
@@ -65,6 +85,7 @@ final class ControlExamplesTest {
                 for (int i = 0; i < pipes.size(); i++) {
                     var p = pipes.get(i);
                     assertTrue(inside(p), e + ": line " + line.name() + " leaves the pad at " + p);
+                    inView(e, "line " + line.name(), p);
                     assertNull(taken.put(p, line.name()), e + ": line " + line.name() + " meets another block at " + p);
                     pipeLine.put(p, line.name());
                     if (i > 0) assertTrue(beside(pipes.get(i - 1), p), e + ": line " + line.name() + " breaks at " + p);
@@ -73,6 +94,7 @@ final class ControlExamplesTest {
                 for (var end : new ControlExamples.End[] {line.start(), line.finish()}) {
                     if (end == null) continue;
                     assertTrue(inside(end.at()), e + ": the end of " + line.name() + " leaves the pad");
+                    inView(e, "the end of " + line.name(), end.at());
                     assertNull(taken.put(end.at(), line.name() + " end"), e + ": the end of " + line.name() + " meets another block at " + end.at());
                     ends.put(end.at(), line.name());
                 }

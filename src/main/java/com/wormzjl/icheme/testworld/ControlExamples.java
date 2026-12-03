@@ -55,6 +55,29 @@ import java.util.UUID;
  * sensors and the valves' own flowmeters with their set flows, cables the network, and writes the facts a player's screens
  * would queue: a valve's own controller, a box's program, a beacon's settings, the station's trends and the wall's settings.
  * Vessels are placed empty (D54) and fill from their own feed.
+ *
+ * <p>Sized so each example shows its point within five minutes of play from an empty start, with no state shorter than six
+ * cadences (30 s). The tanks of examples 1, 3, 6 and 8 are the smallest vessel the drum rules build at or above 1 m³ with a
+ * compact footprint ({@link #TANK}: 1 m by 1 m on a 2 m skirt, 1.047 m³, level height 1.5 m; 20, 50, 60, 80 and 90 % hold
+ * 0.170, 0.524, 0.641, 0.877 and 0.991 m³, measured on {@code VesselGeometry}; a 0.5 m by 5 m drum holds 1.015 m³ but stands
+ * 8 blocks high). Water 997 kg/m³ at 25 °C, 972 kg/m³ at 80 °C; line limits 3 m/s for water, 15 m/s for nitrogen. The hand
+ * calculation (brief 24's long run reads its steady values here):
+ * <pre>
+ * #  rig                               flows                       times from empty                       steady state, band
+ * 1  tank 1.047 m³                     feed 2 kg/s (0.075 m)        522 kg to 50 % in 261 s                 level 50 % ± 2, outlet 2 kg/s
+ * 2  standing drum 4.42 m³ of N2       feed 0.05 kg/s (0.05 m),     5 to 10 kg to 2 bar in 100 to 200 s     2.00 bar ± 2 %, outlet 0.05 kg/s
+ *                                      outlet line 0.075 m (9.8 m/s at 1 atm)
+ * 3  tank 1.047 m³                     feed 6 (0.075 m), drain 2    988 kg to 90 % at a net 4 kg/s: 247 s   cutoff latched shut, beacon lit;
+ *                                      kg/s (0.05 m)                then drains 494 s to empty              tank empty, flows 0 until Reset
+ * 4  no vessel                         A 4 kg/s (0.075 m), B (0.05) a few cadences                          A 4, B 1 kg/s ± 2 %
+ * 5  no vessel                         hot 2 kg/s at 80 °C, cold    a few cadences                          cold 2 kg/s, mix 52.5 °C ± 1.05 K
+ * 6  tank 1.047 m³ of water at 80 °C   refill 2.5 kg/s (0.05 m),    623 kg to 60 % (program on) in 249 s;   hot 2.5 kg/s, level 20 % ± 2,
+ *                                      cold 4 kg/s (0.05 m), hot    then hot 4 against 2.5 in: 458 kg to    mix (2.5 x 80 + 4 x 25) / 6.5
+ *                                      out 0.075 m, mix 0.075 m     20 % in 305 s                           = 46.2 °C
+ * 7  no vessel                         supply 3 kg/s (0.075 m)      a few cadences                          duty pair open, 3 kg/s
+ * 8  tank 1.047 m³                     feed 5, drain 5 kg/s         874 kg to 80 % in 175 s; then 705 kg    never steady: 20 to 80 %, a
+ *                                      (0.075 m)                    each way in 141 s                       period of 282 s
+ * </pre>
  */
 public final class ControlExamples {
     private ControlExamples() {}
@@ -65,19 +88,19 @@ public final class ControlExamples {
     static final double COLD = 298.15, HOT = 353.15;
     /** The mix's target in examples 5 and 6, 52.5 °C. */
     public static final double MIX = 325.65;
+    /** Example 6's hot refill, kg/s: the hot flow its guard holds at 20 %. */
+    public static final double REFILL = 2.5;
     /** The supplies' pressures: water at 3 bar, nitrogen at 5 bar; the sinks at 1 atm. */
     static final double WATER_SUPPLY = 300_000, NITROGEN_SUPPLY = 500_000, ATMOSPHERE = 101_325;
     /** Line bores, m (the sizes LineSizing's water limits give: 3 m/s and 0.45 bar per 100 m; nitrogen at 2 bar under 15 m/s). */
     static final double BORE_SMALL = 0.05, BORE_LARGE = 0.075;
-    /** The lying drum of example 1: 2 m by 3 m, 11.5 m³, its side inlet on its west side; the standing drums: 1.5 m by 2 m, 4.42 m³, and 1 m by 2 m, 1.83 m³. */
-    static final EquipmentShape LYING = lying(), STANDING = EquipmentShape.drum(1.5, 2, EquipmentShape.Orientation.VERTICAL, EquipmentShape.Heading.NORTH, 2),
-            SMALL = EquipmentShape.drum(1, 2, EquipmentShape.Orientation.VERTICAL, EquipmentShape.Heading.NORTH, 2);
-
-    private static EquipmentShape lying() {
-        var bare = EquipmentShape.drum(2, 3, EquipmentShape.Orientation.HORIZONTAL, EquipmentShape.Heading.NORTH, 2);
-        return EquipmentShape.drum(2, 3, EquipmentShape.Orientation.HORIZONTAL, EquipmentShape.Heading.NORTH, 2,
-                EquipmentShape.fit(List.of(new EquipmentShape.Connection(0, 2, 0)), bare));
-    }
+    /**
+     * The tank of examples 1, 3, 6 and 8: 1 m by 1 m standing on a 2 m skirt, 1.047 m³; its shell 3 by 4 by 3 cells from its
+     * origin, its side inlet facing west at (-1, 2, 1), its bottom outlet north at (1, 0, -1), its top outlet at (1, 4, 1).
+     * Example 2's standing drum: 1.5 m by 2 m, 4.42 m³ (side inlet at (-1, 3, 1), top outlet at (1, 5, 1)).
+     */
+    static final EquipmentShape TANK = EquipmentShape.drum(1, 1, EquipmentShape.Orientation.VERTICAL, EquipmentShape.Heading.NORTH, 2),
+            STANDING = EquipmentShape.drum(1.5, 2, EquipmentShape.Orientation.VERTICAL, EquipmentShape.Heading.NORTH, 2);
 
     // ---- the plan, pure ----------------------------------------------------------------------------------------------
 
@@ -164,8 +187,8 @@ public final class ControlExamples {
         return out;
     }
 
-    /** The controller box's and the station's cells: the box beside the station, its front south. */
-    static final BlockPos BOX = cell(3, 0, 10);
+    /** The controller box's cell on the pad's front row, east of the operator's spot, its front south (its socket north of it). */
+    static final BlockPos BOX = cell(3, 0, 11);
 
     /** The plan of {@code example}. */
     static Plan plan(ControlYard.Example example) {
@@ -215,28 +238,28 @@ public final class ControlExamples {
     }
 
     /**
-     * 6. Override: the hot tank (1 m by 2 m, 1.83 m³) at (5, 0, 6), refilled with water at 80 °C through a flow valve at
-     * 1 kg/s; its liquid out north through a flow valve whose handle the box's Override program writes, to a tee with cold
-     * water at 2 kg/s; the mix west past a temperature probe to a void. The program holds the mix at 52.5 °C unless the tank
-     * would fall under 20 %; it is written off and switched on once the tank holds 60 %.
+     * 6. Override: the hot tank at (5, 0, 6), refilled with water at 80 °C through a flow valve at 2.5 kg/s (its line down the
+     * tank's side and west along the ground); its liquid out north through a flow valve whose handle the box's Override program
+     * writes, to a tee with cold water at 4 kg/s; the mix west past a temperature probe to a void. The program holds the mix at
+     * 52.5 °C (hot 4 kg/s) unless the tank would fall under 20 %; it is written off and switched on once the tank holds 60 %.
      */
     static Plan override() {
-        var tank = new Unit("tank", SMALL, cell(5, 0, 6));
+        var tank = new Unit("tank", TANK, cell(5, 0, 6));
         var refillFront = tank.front(Role.SIDE);
-        var refill = run(refillFront, Direction.WEST, 3);
+        var refill = down(refillFront, 4);
         var vent = run(tank.front(Role.VAPOUR_OUTLET), Direction.UP, 3);
         var hot = run(tank.front(Role.LIQUID_OUTLET), Direction.NORTH, 3);
         var cold = List.of(cell(7, 0, 1), cell(6, 0, 1));
         var mix = run(cell(6, 0, 2), Direction.WEST, 3);
         return new Plan(ControlYard.Example.OVERRIDE, List.of(tank),
-                List.of(new Line("refill", refill, null, new End(refillFront.west(3), true, Fluid.HOT_WATER, WATER_SUPPLY), BORE_SMALL),
+                List.of(new Line("refill", refill, null, new End(refill.getLast().west(), true, Fluid.HOT_WATER, WATER_SUPPLY), BORE_SMALL),
                         new Line("vent", vent, null, new End(vent.getLast().above(), false, Fluid.NITROGEN, ATMOSPHERE), BORE_SMALL),
-                        new Line("hot", hot, null, null, BORE_SMALL),
+                        new Line("hot", hot, null, null, BORE_LARGE),
                         new Line("cold", cold, new End(cell(8, 0, 1), true, Fluid.WATER, WATER_SUPPLY), null, BORE_SMALL),
                         new Line("mix", mix, null, new End(cell(3, 0, 2), false, Fluid.WATER, ATMOSPHERE), BORE_LARGE)),
-                List.of(new Fitting(refill.get(1), FittingKind.FLOW_VALVE, Direction.EAST, "refill", 1),
+                List.of(new Fitting(refill.get(4), FittingKind.FLOW_VALVE, Direction.EAST, "refill", REFILL),
                         new Fitting(hot.get(1), FittingKind.FLOW_VALVE, Direction.NORTH, "hot", 0),
-                        new Fitting(cell(7, 0, 1), FittingKind.FLOW_VALVE, Direction.WEST, "cold", 2)),
+                        new Fitting(cell(7, 0, 1), FittingKind.FLOW_VALVE, Direction.WEST, "cold", 4)),
                 List.of(new Probe("level", Sensor.Kind.LEVEL, null, "tank"), new Probe("mix", Sensor.Kind.TEMPERATURE, cell(4, 0, 2), null)), BOX, null,
                 List.of(hot.getLast(), cell(6, 0, 1), cell(6, 0, 2)));
     }
@@ -266,91 +289,101 @@ public final class ControlExamples {
                         new Fitting(cell(6, 0, 7), FittingKind.FILTER, Direction.SOUTH, "B filter", 0),
                         new Fitting(cell(6, 0, 9), FittingKind.SHUTOFF, Direction.SOUTH, "B out", 0)),
                 List.of(new Probe("P1", Sensor.Kind.PRESSURE, cell(4, 0, 4), null), new Probe("P2", Sensor.Kind.PRESSURE, cell(4, 1, 10), null)),
-                cell(7, 0, 10), null, List.of(cell(4, 0, 5), cell(3, 0, 5), cell(5, 0, 5), cell(4, 0, 10), cell(3, 0, 10), cell(5, 0, 10)));
+                cell(7, 0, 11), null, List.of(cell(4, 0, 5), cell(3, 0, 5), cell(5, 0, 5), cell(4, 0, 10), cell(3, 0, 10), cell(5, 0, 10)));
     }
 
     /**
-     * 1. Level hold: the lying drum at (4, 0, 4); water at 3 bar into its west side through a flow valve at 5 kg/s; its liquid out
-     * north through the outlet valve, whose own controller holds the level at 50 %, to a void at 1 atm; its vapour up to a void.
+     * 1. Level hold: the tank at (5, 0, 5); water at 3 bar into its west side through a flow valve at 2 kg/s (its line down the
+     * tank's side and west along the ground); its liquid out north through the outlet valve, whose own controller holds the
+     * level at 50 %, to a void at 1 atm; its vapour up to a void.
      */
     static Plan levelHold() {
-        var drum = new Unit("drum", LYING, cell(4, 0, 4));
+        var drum = new Unit("drum", TANK, cell(5, 0, 5));
         var feedFront = drum.front(Role.SIDE);
-        var feed = run(feedFront, Direction.WEST, 3);
+        var feed = down(feedFront, 4);
         var out = run(drum.front(Role.LIQUID_OUTLET), Direction.NORTH, 3);
         var vent = run(drum.front(Role.VAPOUR_OUTLET), Direction.UP, 3);
         return new Plan(ControlYard.Example.LEVEL_HOLD, List.of(drum),
-                List.of(new Line("feed", feed, null, new End(feedFront.west(3), true, Fluid.WATER, WATER_SUPPLY), BORE_LARGE),
+                List.of(new Line("feed", feed, null, new End(feed.getLast().west(), true, Fluid.WATER, WATER_SUPPLY), BORE_LARGE),
                         new Line("outlet", out, null, new End(out.getLast().north(), false, Fluid.WATER, ATMOSPHERE), BORE_LARGE),
                         new Line("vent", vent, null, new End(vent.getLast().above(), false, Fluid.NITROGEN, ATMOSPHERE), BORE_LARGE)),
-                List.of(new Fitting(feed.get(1), FittingKind.FLOW_VALVE, Direction.EAST, "feed", 5),
+                List.of(new Fitting(feed.get(4), FittingKind.FLOW_VALVE, Direction.EAST, "feed", 2),
                         new Fitting(out.get(1), FittingKind.FLOW_VALVE, Direction.NORTH, "outlet", 0, false)),
                 List.of(new Probe("level", Sensor.Kind.LEVEL, null, "drum")), null, null, List.of());
     }
 
     /**
-     * 2. Pressure hold: the standing drum at (4, 0, 5) of nitrogen; nitrogen at 5 bar into its side through a flow valve at
-     * 0.05 kg/s; its gas out of the top through the outlet valve, whose own controller holds 2 bar, to a void at 1 atm. The
-     * pressure probe on the first pipe of the gas line, below the valve.
+     * 2. Pressure hold: the standing drum at (5, 0, 5) of nitrogen; nitrogen at 5 bar into its side through a flow valve at
+     * 0.05 kg/s (its line down the drum's side and west along the ground); its gas out of the top through the outlet valve,
+     * whose own controller holds 2 bar, to a void at 1 atm (the outlet line 0.075 m: 9.8 m/s at 1 atm). The pressure probe on
+     * the first pipe of the gas line, below the valve.
      */
     static Plan pressureHold() {
-        var drum = new Unit("drum", STANDING, cell(4, 0, 5));
+        var drum = new Unit("drum", STANDING, cell(5, 0, 5));
         var feedFront = drum.front(Role.SIDE);
-        var feed = run(feedFront, Direction.WEST, 3);
+        var feed = down(feedFront, 4);
         var gas = run(drum.front(Role.VAPOUR_OUTLET), Direction.UP, 3);
         return new Plan(ControlYard.Example.PRESSURE_HOLD, List.of(drum),
-                List.of(new Line("feed", feed, null, new End(feedFront.west(3), true, Fluid.NITROGEN, NITROGEN_SUPPLY), BORE_SMALL),
-                        new Line("outlet", gas, null, new End(gas.getLast().above(), false, Fluid.NITROGEN, ATMOSPHERE), BORE_SMALL)),
-                List.of(new Fitting(feed.get(1), FittingKind.FLOW_VALVE, Direction.EAST, "feed", .05),
+                List.of(new Line("feed", feed, null, new End(feed.getLast().west(), true, Fluid.NITROGEN, NITROGEN_SUPPLY), BORE_SMALL),
+                        new Line("outlet", gas, null, new End(gas.getLast().above(), false, Fluid.NITROGEN, ATMOSPHERE), BORE_LARGE)),
+                List.of(new Fitting(feed.get(feed.size() - 2), FittingKind.FLOW_VALVE, Direction.EAST, "feed", .05),
                         new Fitting(gas.get(1), FittingKind.FLOW_VALVE, Direction.UP, "outlet", 0, false)),
                 List.of(new Probe("pressure", Sensor.Kind.PRESSURE, gas.getFirst(), null)), null, null, List.of());
     }
 
-    /** The standing drum of examples 3 and 8 at (6, 0, 6): its side inlet faces west at x 5, its bottom outlet north at z 5. */
+    /** The tank of examples 3 and 8 at (5, 0, 5): its side inlet faces west at (4, 2, 6), its bottom outlet north at (6, 0, 4). */
     static Unit tank() {
-        return new Unit("tank", STANDING, cell(6, 0, 6));
+        return new Unit("tank", TANK, cell(5, 0, 5));
     }
 
     /**
-     * 3. High-level cutoff: water at 3 bar through an automated shutoff valve, then a flow valve at 5 kg/s, into the tank; its
+     * A feed line from {@code front} (a side inlet's pipe, up on the vessel's west side): down to the ground, then west, {@code west}
+     * pipes along the ground, so nothing raised stands west of x 4 (the operator's view of the pad's wall).
+     */
+    static List<BlockPos> down(BlockPos front, int west) {
+        return cells(run(front, Direction.DOWN, front.getY() + 1), run(new BlockPos(front.getX() - 1, 0, front.getZ()), Direction.WEST, west - 1));
+    }
+
+    /**
+     * 3. High-level cutoff: water at 3 bar through an automated shutoff valve, then a flow valve at 6 kg/s, into the tank; its
      * liquid out north through a flow valve at 2 kg/s to a void; a vent up to a void. A level meter and an alarm beacon; the
      * cutoff program (90 %, band 2 %) and an alarm "HIGH LEVEL" on the box; the beacon on any alarm.
      */
     static Plan highLevelCutoff() {
         var tank = tank();
         var feedFront = tank.front(Role.SIDE);
-        var feed = run(feedFront, Direction.WEST, 5);
+        var feed = down(feedFront, 4);
         var drain = run(tank.front(Role.LIQUID_OUTLET), Direction.NORTH, 3);
         var vent = run(tank.front(Role.VAPOUR_OUTLET), Direction.UP, 3);
         return new Plan(ControlYard.Example.HIGH_LEVEL_CUTOFF, List.of(tank),
-                List.of(new Line("feed", feed, null, new End(feedFront.west(5), true, Fluid.WATER, WATER_SUPPLY), BORE_LARGE),
+                List.of(new Line("feed", feed, null, new End(feed.getLast().west(), true, Fluid.WATER, WATER_SUPPLY), BORE_LARGE),
                         new Line("drain", drain, null, new End(drain.getLast().north(), false, Fluid.WATER, ATMOSPHERE), BORE_SMALL),
                         new Line("vent", vent, null, new End(vent.getLast().above(), false, Fluid.NITROGEN, ATMOSPHERE), BORE_LARGE)),
-                List.of(new Fitting(feed.get(1), FittingKind.FLOW_VALVE, Direction.EAST, "feed", 5),
-                        new Fitting(feed.get(3), FittingKind.SHUTOFF, Direction.EAST, "cutoff", 0),
+                List.of(new Fitting(feed.get(3), FittingKind.FLOW_VALVE, Direction.EAST, "feed", 6),
+                        new Fitting(feed.get(5), FittingKind.SHUTOFF, Direction.EAST, "cutoff", 0),
                         new Fitting(drain.get(1), FittingKind.FLOW_VALVE, Direction.NORTH, "drain", 2)),
                 List.of(new Probe("level", Sensor.Kind.LEVEL, null, "tank")), BOX, cell(5, 0, 10), List.of());
     }
 
     /**
-     * 8. Fill and drain cycle: water at 3 bar through a shutoff and a flow valve at 4 kg/s into the tank; its liquid out north
-     * through a shutoff and a flow valve at 4 kg/s to a void; a vent. The box's program: above 80 % sets a latch, below 20 %
+     * 8. Fill and drain cycle: water at 3 bar through a shutoff and a flow valve at 5 kg/s into the tank; its liquid out north
+     * through a shutoff and a flow valve at 5 kg/s to a void; a vent. The box's program: above 80 % sets a latch, below 20 %
      * resets it; the latch opens the drain and, through a Not, shuts the feed.
      */
     static Plan fillAndDrain() {
         var tank = tank();
         var feedFront = tank.front(Role.SIDE);
-        var feed = run(feedFront, Direction.WEST, 5);
-        var drain = run(tank.front(Role.LIQUID_OUTLET), Direction.NORTH, 5);
+        var feed = down(feedFront, 4);
+        var drain = run(tank.front(Role.LIQUID_OUTLET), Direction.NORTH, 4);
         var vent = run(tank.front(Role.VAPOUR_OUTLET), Direction.UP, 3);
         return new Plan(ControlYard.Example.FILL_AND_DRAIN, List.of(tank),
-                List.of(new Line("feed", feed, null, new End(feedFront.west(5), true, Fluid.WATER, WATER_SUPPLY), BORE_LARGE),
+                List.of(new Line("feed", feed, null, new End(feed.getLast().west(), true, Fluid.WATER, WATER_SUPPLY), BORE_LARGE),
                         new Line("drain", drain, null, new End(drain.getLast().north(), false, Fluid.WATER, ATMOSPHERE), BORE_LARGE),
                         new Line("vent", vent, null, new End(vent.getLast().above(), false, Fluid.NITROGEN, ATMOSPHERE), BORE_LARGE)),
-                List.of(new Fitting(feed.get(1), FittingKind.FLOW_VALVE, Direction.EAST, "feed", 4),
-                        new Fitting(feed.get(3), FittingKind.SHUTOFF, Direction.EAST, "feed shutoff", 0),
+                List.of(new Fitting(feed.get(3), FittingKind.FLOW_VALVE, Direction.EAST, "feed", 5),
+                        new Fitting(feed.get(5), FittingKind.SHUTOFF, Direction.EAST, "feed shutoff", 0),
                         new Fitting(drain.get(1), FittingKind.SHUTOFF, Direction.NORTH, "drain shutoff", 0),
-                        new Fitting(drain.get(3), FittingKind.FLOW_VALVE, Direction.NORTH, "drain", 4)),
+                        new Fitting(drain.get(3), FittingKind.FLOW_VALVE, Direction.NORTH, "drain", 5)),
                 List.of(new Probe("level", Sensor.Kind.LEVEL, null, "tank")), BOX, null, List.of());
     }
 
@@ -415,6 +448,7 @@ public final class ControlExamples {
             }
             for (var f : plan.fittings) fitting(f);
             station = YardKit.panel(plant, pad.station(), Direction.SOUTH, true);
+            ControlYard.base(level, pad.wall().below(ControlYard.PAD_WALL_BASE), ControlYard.PAD_WALL_COLUMNS, ControlYard.PAD_WALL_BASE);
             YardKit.wall(plant, pad.wall(), ControlYard.PAD_WALL_COLUMNS, ControlYard.PAD_WALL_ROWS, Direction.SOUTH);
             box = plan.box == null ? null : YardKit.panel(plant, world(plan.box), Direction.SOUTH, false);
             if (plan.beacon != null) {
