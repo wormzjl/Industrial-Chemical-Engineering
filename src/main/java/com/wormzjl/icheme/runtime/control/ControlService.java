@@ -432,11 +432,12 @@ public final class ControlService {
         committed.clear();
         // Before the first cadence nothing has started: that cadence scans every box.
         if (inputs == null) return;
-        var boxes = ControlDue.atCommit(facts.panels(), stopped(), inputs, islands, due);
+        var stops = stops();
+        var boxes = ControlDue.atCommit(facts.panels(), stops.stopped(), inputs, islands, due);
         if (boxes.isEmpty()) return;
         var ids = new HashSet<UUID>();
         for (var panel : boxes) ids.add(panel.id());
-        runControllers(inputs, readings(inputs, boxes, false), ids, false);
+        runControllers(inputs, readings(inputs, boxes, false), ids, false, stops);
     }
 
     // The alarm beacons (batch 2026-11-15-fluid-interfaces, W9): their duties are ControlAlarms'.
@@ -923,7 +924,8 @@ public final class ControlService {
         var panels = new HashSet<UUID>();
         for (var panel : facts.panels()) panels.add(panel.id());
         // A built-in controller that yields to a box (brief 7) does not run either: the set moving makes every box due.
-        var held = Set.copyOf(stopped());
+        var stops = stops();
+        var held = Set.copyOf(stops.stopped());
         boolean changed = !started || edited || busMoved || !panels.equals(knownPanels) || !held.equals(knownHeld);
         started = true;
         knownPanels = panels;
@@ -941,7 +943,7 @@ public final class ControlService {
         trends.prepare(facts.panels(), hosts::visibleHosts);
         var readings = readings(sensors, boxes, true);
         trends.sample(sensors, readings, tick);
-        runControllers(sensors, readings, ids, true);
+        runControllers(sensors, readings, ids, true, stops);
         alarms.run(sensors, readings);
         publication.publish(sensors, readings);
         alarms.publish(sensors, readings);
@@ -1265,6 +1267,23 @@ public final class ControlService {
         return stopped(facts.panels(), facts.heldPanels(), this::stillPot, hosts::hostsController);
     }
 
+    /**
+     * {@link #stopped} on the live facts with its parts, made once a cadence or a decision point and handed to
+     * {@link #runControllers} (brief 23: it was made twice): the built-in controllers {@link #reserved}, those {@link #yielding}
+     * with the box each yields to, and every panel that does not run.
+     */
+    private record Stops(Set<UUID> reserved, Map<UUID, ControlFacts.Panel> yielding, Set<UUID> stopped) {}
+
+    private Stops stops() {
+        var panels = facts.panels();
+        var reserved = reserved(panels, facts.heldPanels(), hosts::hostsController);
+        var stopped = new HashSet<>(facts.heldPanels());
+        stopped.addAll(reserved);
+        var yielding = yielding(panels, stopped, this::stillPot);
+        stopped.addAll(yielding.keySet());
+        return new Stops(reserved, yielding, stopped);
+    }
+
     /** A yielding built-in controller's status: {@code HELD BY} the box's name, else its controller id. */
     static String heldBy(ControlFacts.Panel box) {
         var name = box.settings().name();
@@ -1403,13 +1422,10 @@ public final class ControlService {
      * status (INVALID SETTINGS) and the box keeps its plans: a throw there would break the engine's round.
      */
     private void runControllers(
-            Map<UUID, ControlInput> sensors, Map<UUID, Sensor.Reading> readings, Set<UUID> due, boolean cadence) {
-        var reserved = reserved(facts.panels(), facts.heldPanels(), hosts::hostsController);
-        var stopped = new HashSet<>(facts.heldPanels());
-        stopped.addAll(reserved);
-        var yielding = yielding(facts.panels(), stopped, this::stillPot);
-        stopped.addAll(yielding.keySet());
-        var claims = claimCounts(facts.panels(), stopped, this::stillPot);
+            Map<UUID, ControlInput> sensors, Map<UUID, Sensor.Reading> readings, Set<UUID> due, boolean cadence, Stops stops) {
+        var reserved = stops.reserved();
+        var yielding = stops.yielding();
+        var claims = claimCounts(facts.panels(), stops.stopped(), this::stillPot);
         var running = new HashSet<UUID>();
         boolean scanned = false;
         for (var panel :
