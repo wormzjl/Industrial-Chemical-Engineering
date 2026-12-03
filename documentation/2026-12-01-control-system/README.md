@@ -1136,6 +1136,20 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   `control-tutorial` (Opus medium: an implementation package with a full brief; the earlier build thread had been
   idle for over nine hours), in its own worktree from the batch branch at `8cf480434`.
 
+- 2026-12-03, 10:41: owner: **"design a multiblock display screen that shows the flowsheet as well as
+  desired process parameters in world (show me the design and interaction method first)"**. Shown: a design page
+  (the wall in the world, three layouts on the shipped console sheet, the interaction, a Wall page). Owner, to the
+  layouts: **"A, others selectable"** (A, sheet and readings, is the default; B, sheet with callouts, and C,
+  panes, are chosen on the wall's page). Brief 20 written (`tmp/control-briefs/BRIEF-20.md`): a `display_panel`
+  block whose panels form a wall when they fill a rectangle (2 by 1 to 8 by 5); the wall is a console record with
+  one appended optional `wall` compound (format 7 kept); its picture is the console's own sheet painter drawn
+  into one texture a wall at 128 px a block, sent to clients that watch it, as a gauge's reading is; look and
+  right-click on the wall, all operation on the station's screen. The main thread's choices, open to veto: its
+  own station (no mirror), the sizes, look and right-click, a join of two walls refused. Corrected against the
+  design page: the sheet's letters are 6 cm tall at full zoom (readable within about 6 blocks), a readout's value
+  19 cm; a readout shows its instrument span, no normal band (the mod has no alarm limits yet). The panel's look
+  is the main thread's own package. Starts after brief 19 merges (shared files); waits for the owner's approval.
+
 ## Code areas (to change)
 
 - `runtime/control/**`, `runtime/power/**`, `runtime/instrument/Sensor`, `network/ControlNetwork`.
