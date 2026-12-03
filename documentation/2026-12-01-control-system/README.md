@@ -1203,6 +1203,14 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   Decision of the main thread, open to veto: brief 23 includes **one client run** through the bridge (the fx-bench
   method, no desktop input) for the GPU time of the wall, the console and a box's Program page, because a counting
   canvas does not measure the GPU and nothing of the wall has been seen in a client.
+- 2026-12-03, 11:30: brief 23 step 0 reported (`0cdffc83f` on `claude/control-perf-e9de6c`): no `ControlService` can be
+  built without a server (`FluidWorldAuthority` takes a `MinecraftServer`). Decisions of the main thread, open to veto:
+  the server bench is a review GameTest (`icheme_review`, batch `review-control-bench`, the soak tool's pattern: kept
+  in `tools/control-bench/`, copied in for a run, never committed under `src/`); the thread may edit
+  `runtime/instrument` for a per-host index and a store revision (same order, no saved byte); sorts by
+  `UUID.toString()` go to one unsigned comparator that keeps their order; a column with no plan allocates nothing
+  (one early return, no more work on a column's set points). The three threads share the two Gradle slots: each
+  counts the running Gradle wrapper clients before an invocation and starts only below two.
 
 ## Code areas (to change)
 
