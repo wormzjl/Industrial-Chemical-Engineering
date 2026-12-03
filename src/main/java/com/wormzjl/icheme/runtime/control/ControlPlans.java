@@ -31,7 +31,7 @@ final class ControlPlans {
      * the plans are the union of every box's last writes, in that order (a later box's write of one handle replaces an
      * earlier's, as one map of every box's writes did).
      */
-    private final Map<UUID, Map<ControlOutput, HandleWrite>> boxes = new TreeMap<>(Comparator.comparing(UUID::toString));
+    private final Map<UUID, Map<ControlOutput, HandleWrite>> boxes = new TreeMap<>(IdOrder.UUIDS);
     /**
      * By handle (control system brief 17): each set point's plan in force over its saved fact; a column's keyed on its column
      * unit ({@link #columnKey}), a converter's and a desalter's on its vessel, the handle's own host.
@@ -215,11 +215,14 @@ final class ControlPlans {
 
     /** Column unit {@code unit}'s set point plans in force, by key ({@link #columnKey}); empty for none. Immutable. */
     Map<ControlOutput, Double> columnPlans(long unit) {
-        var out = new HashMap<ControlOutput, Double>();
-        setPlans.forEach((key, value) -> {
-            if (key.kind().column() && key.host() == unit) out.put(key, value);
-        });
-        return Map.copyOf(out);
+        // A unit with no plan allocates nothing: the map is made at the first plan found (brief 23).
+        HashMap<ControlOutput, Double> out = null;
+        for (var e : setPlans.entrySet())
+            if (e.getKey().kind().column() && e.getKey().host() == unit) {
+                if (out == null) out = new HashMap<>();
+                out.put(e.getKey(), e.getValue());
+            }
+        return out == null ? Map.of() : Map.copyOf(out);
     }
 
     /** The key a column's set point handle {@code output} is planned under: its kind and index on column unit {@code unit}. */

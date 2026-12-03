@@ -188,6 +188,8 @@ public final class ControlService {
      * set points {@code saved} refuse the plans (the column runs on the saved ones: no plan in force, no line).
      */
     public Map<String, Double> columnHeld(long unit, com.wormzjl.icheme.science.plant.column.Setpoints saved) {
+        // A column with no plan: nothing held, nothing allocated (brief 23).
+        if (plans.columnPlans(unit).isEmpty()) return Map.of();
         try {
             columnSetpoints(unit, saved);
         } catch (IllegalArgumentException refused) {
