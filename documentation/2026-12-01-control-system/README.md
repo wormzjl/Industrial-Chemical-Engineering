@@ -1153,6 +1153,13 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
 - 2026-12-03, 10:42: owner, to brief 20's start: **"Yes, after brief 19"**. Brief 20's thread (Opus high, its own
   worktree) starts once brief 19 is reviewed and merged into the batch branch.
 
+- 2026-12-03, 10:46: owner, on thread starts: **"I think I have removed that requirement from general claude.md,
+  how can you automate this"** (the per-delegation approval; what remains is the app's own refusal of a start on a
+  turn the owner did not begin). So brief 20 started now, in the owner's turn, on a new thread `control-wall` (Opus
+  high, its own worktree from `f2b3bad56`), with a hold: it does not edit `en_us.json`, `tours.json` or
+  `ControlPanelMenu.java` until the main thread messages it that brief 19 is merged. Two build threads run Gradle,
+  one invocation each, 4 workers; the main thread runs none meanwhile.
+
 ## Code areas (to change)
 
 - `runtime/control/**`, `runtime/power/**`, `runtime/instrument/Sensor`, `network/ControlNetwork`.
