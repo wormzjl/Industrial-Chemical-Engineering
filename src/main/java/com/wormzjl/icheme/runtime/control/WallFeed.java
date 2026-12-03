@@ -87,13 +87,14 @@ final class WallFeed {
 
     /**
      * A cadence: each watched wall's view built once by {@code view} (null: none to send) and sent to each of its watchers; walls
-     * {@code gone} refuses are forgotten first.
+     * {@code gone} refuses are forgotten first. A view equal to the wall's cached one goes nowhere (brief 23): every watcher
+     * already holds it, from the last cadence or from its watch, and its client draws no new picture.
      */
     void publish(Predicate<UUID> gone, Function<UUID, @Nullable CompoundTag> view, Sender sender) {
         for (var wall : walls()) if (gone.test(wall)) forget(wall);
         for (var wall : walls()) {
             var built = view.apply(wall);
-            if (built == null) continue;
+            if (built == null || built.equals(cached.get(wall))) continue;
             cached.put(wall, built);
             for (var player : watchers(wall)) sender.send(player, wall, built);
         }
