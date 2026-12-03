@@ -1392,6 +1392,27 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   reader for a shaft unit's shell, at its shaft end cell (a shaft leaves its casing there) where the measurement
   over every kind, size and heading confirms it, else the corner first and then the shaft ends; saved unit
   positions do not move. The performance thread builds it with a test over every shape and a world test.
+- 2026-12-03, 14:38: the yard's first world run and its code review, and the decisions of the main thread on both
+  (open to the owner's veto). The run (*measured* by the performance thread on the batch branch plus its motor bind
+  fix `7356175ef`, 2 400 ticks after the start's end): the start passes DRIVE at tick 400 and ends at tick 6103, no
+  hold in 24 samples, the yard builds with shift 0 (`control_yard done` near tick 6700), but cable routes are
+  refused (`No free cable path`): examples 4 and 5 stop, examples 2, 3, 6, 7 and 8 leave one or two sockets out,
+  the plant's station binds 12 of 21 sockets. The review (a subagent, Opus high, read only) found eight defects,
+  three medium: (1) a valve on a north-south line has its socket one cell west, and the rigs' lines at x 4 put those
+  sockets inside the walkway the main thread asked for, where no cable may run (example 3's cutoff, example 8's
+  feed shutoff and example 7's A valves are never driven; the unit test did not model socket cells): the walkway
+  becomes x 0 to 2 and x 3 the socket and cable lane, and the unit test models every fitting's socket; (2) a chunk
+  the yard shares with the plant loses its force-load when the plant's start ends: one ledger with an owner a
+  claim; (3) a reload loses example 6's switch-on and the station's cabling, and a watch has no patience limit: the
+  limit is added, the reload case stays a known limit of the test world's jobs (open item). Low: example 6 reached
+  its guard at 554 s, not within 300 s (its switch-on level is lowered); example 7 waited 60 s for sockets that do
+  not exist; a comment on fact writes; a timed-out GameTest left its rig. All went to the wall thread, which also
+  takes `PlantBuilder`'s cable routing for this fix and proves the examples in a world. The one-hour run waits for
+  it. The performance thread's other points: the timed pairs (5 claims, about 35 minutes with the machine alone)
+  run after the long run; a console page's view built only from its page's part of the snapshot (+111 MB and 41 ms
+  a cadence for an open page on the large plant, *measured* on a shared machine) is not built in this batch and
+  stands with the wall's lean view as the review's first proposal. A read-only review of the performance thread's
+  source changes runs on a second subagent (Opus high).
 
 ## Code areas (to change)
 
