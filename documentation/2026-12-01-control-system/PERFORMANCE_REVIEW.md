@@ -4,7 +4,8 @@ Thread `control-perf` (Opus), branch `claude/control-perf-e9de6c`, 2026-12-03. B
 (server phases as the review GameTest `ControlServerBench`, client phases on the counting canvas `ControlBench`).
 Every number is *measured* unless marked *read* (from the code) or *candidate* (not run). Allocation is the
 ThreadMXBean bytes a call; CPU is thread CPU a call on a shared machine (two Gradle clients), so CPU is a guide and
-allocation the measure. No timed pair has run (step 3) and no client run (step 4): see "Not measured yet".
+allocation the measure. The timed pairs (step 3) ran with the machine alone: see "Timed pairs"; no client run (step 4):
+see "Not measured yet".
 
 Trees: *baseline* 2be1cbd3f (brief 20 merged, before any fix; no walls in the bench yet); *base* c13ed3c79 (the batch
 branch with briefs 20 and 22, no fix; the bench with 8 walls); *final* b8ba4da57 (perfs 1 to 9 on the same batch
@@ -31,7 +32,7 @@ state); *+ perf 10* 0089bc78d.
   - pixels: no fix touches client code (*read*: perfs 1 to 10 change only server classes), so the render sheets are not
     compared.
 - The biggest saving is on a large plant's open console page: 350 MB and 118 ms a cadence on the base, 120 MB and
-  41 ms on final, and nothing sent while its view stands (it sent 1.18 MB a cadence).
+  41 ms on final (timed alone: 104 and 35 ms), and nothing sent while its view stands (it sent 1.18 MB a cadence).
 - What is left is mostly not control code: 92.5 % of a settled yard cadence's allocation samples are in the fluid
   engine's presentation; on a large plant, a console page's full snapshot (7 MB of NBT) is built once a cadence for
   any open page.
@@ -124,7 +125,7 @@ is exceeded, "Made of" says what the excess is.
 | Budget (main thread) | Final | Met | Made of | Proposed budget |
 |---|---|---|---|---|
 | none: 0 bytes | 0 B (yard and large) | yes | — | as written |
-| cadence-settled follows the boxes, not the sensors: within 20 % from 400 to 4000 unwatched sensors | large, +perf 10: 7559 kB, 1.56 ms at 880 sensors (400 free); 6002 kB, 2.05 ms at 4480 (4000 free) | memory yes: it does not grow (−21 %, 1 point past the band, downward); CPU +31 %, shared machine: a timed pair decides | a cadence reads only the hosts of its due boxes, watched views, alarms and plots, no free sensor's (*read*: `ControlService.readings`), but it walks every sensor's entry without reading it (`readings`, `ControlDue.atCadence`, `alarms.run`): a *candidate* for part of the CPU rise; the memory drop is a *candidate* of run to run settling (the engine settles a little differently each run); the 4000 run's heap was 7 to 11 GB against 2 to 3 GB | as written |
+| cadence-settled follows the boxes, not the sensors: within 20 % from 400 to 4000 unwatched sensors | large, +perf 10: 7559 kB, 1.56 ms at 880 sensors (400 free); 6002 kB, 2.05 ms at 4480 (4000 free) | memory yes: it does not grow (−21 %, 1 point past the band, downward); CPU no: +31 % shared, +51 % alone (timed pair: 1.10 → 1.65 ms) | a cadence reads only the hosts of its due boxes, watched views, alarms and plots, no free sensor's (*read*: `ControlService.readings`), but it walks every sensor's entry without reading it (`readings`, `ControlDue.atCadence`, `alarms.run`): a *candidate* for part of the CPU rise; the memory drop is a *candidate* of run to run settling (the engine settles a little differently each run); the 4000 run's heap was 7 to 11 GB against 2 to 3 GB | as written |
 | cadence:yard, nothing watched: 0.5 ms, 100 kB | 0.25 ms (shared), 1635 kB (+ perf 10) | CPU yes; memory no, by 16 times | the engine's presentation under `ControlService.readings` (`IslandSets.presented`, `PipePresentation`, `ViewBuilder.view`): 92.5 % of the allocation samples, which the budget did not count; control's own sites about 1 % each | 0.5 ms and 100 kB for control's own work, plus the engine's presentation of the hosts read, budgeted in the engine's lane (today about 1.5 MB on the yard) |
 | cadence:large, nothing watched: 5 ms, 2 MB | 3.12 ms (shared), 15.5 MB | CPU yes; memory no, by 7.7 times | the same: the engine's presentation of the hosts the due boxes, beacons and plots read | 5 ms and 2 MB for control's own work, plus the engine's presentation (today about 13 MB) |
 | one open page a cadence: 1 ms, 300 kB, 16 kB sent; nothing sent when unchanged | yard: +0.11 ms, +257 kB, 0 B sent unchanged, 5.9 kB changed; large: +39 ms, +111 MB, 0 B unchanged, 1.18 MB changed | yard yes; large no | the console's full snapshot (6.98 MB of NBT, every host the console reaches) built once a cadence for any open page, and the page's view cut from it | as written; on a large plant only once a view is built from its page's part (the first proposal) |
@@ -134,6 +135,37 @@ is exceeded, "Made of" says what the excess is.
 | a wall's paint: on a new picture only, at most one each 5 s in a steady plant | once a new view (*read*; perf 9 sends none while unchanged); an unacknowledged alarm's blink repaints each second | no while an alarm blinks | the blink's off phase is a new picture | as written (the blink proposal meets it) |
 | a wall's frame: 1 draw call, 0 bytes, no upload | not measurable headless | the client run | — | as written |
 | a wall's texture: cols × rows × 128² × 4 bytes | 0.50 MB for 4 × 2 | yes | — | as written |
+
+## Timed pairs (machine alone, 2026-12-03, 18:24 to 19:01)
+
+Base c13ed3c79 (control-perf-bench-scratch) against final 99e456e71 (this branch's head, its source equal to the batch head
+0493a22a3, control-perf-after-scratch); one pair a claim, each phase 60 s warm-up and 60 s measurement, every run in a fresh
+world. No other Gradle run: the machine's Gradle client count, sampled every 5 s over the whole chain (431 samples), was
+never above 1 (the bench's own client), so no phase was void. Wall ms is the mean a call; CPU, thread CPU a call.
+
+| Claim (shared machine) | Base ms | Final ms | Change | Base → final kB | Holds |
+|---|---|---|---|---|---|
+| large, watched Tags page: 118 → 41 ms | 103.7 | 35.4 | −66 % | 356 369 → 113 765 | yes; alone 104 → 35 ms |
+| large, cadence (readings moving): 4.5 → 3.1 ms | 4.16 | 2.52 | −39 % | 19 730 → 15 110 | yes; alone 4.2 → 2.5 ms |
+| large, cadence-settled: 2.6 → 1.8 ms | 1.36 | 1.19 | −12 % | 5 744 → 6 285 | CPU a little; allocation not in this pair (below) |
+| large, decide every island: 4.1 → 2.3 ms | 3.75 | 2.15 | −43 % | 17 416 → 13 523 | yes; one island 0.20 → 0.11 ms (956 → 353 kB) |
+| yard, 8 watched walls (shared: final 1.12 ms) | 1.29 | 0.78 | −39 % | 7 879 → 3 524 | yes |
+
+| Scaling budget, final tree, cadence-settled | 400 free sensors (880) | 4000 free sensors (4480) | Change | Within 20 % |
+|---|---|---|---|---|
+| CPU ms a call | 1.10 | 1.65 | +51 % | no |
+| kB a call | 5 825 | 5 206 | −11 % | yes |
+
+- The large plant's settled cadence is not run-to-run exact (see the Summary's `bits`): the base's settled allocation
+  was 11 548 kB in its first run and 5 744 kB in this one, the final's 8 265 kB and 6 285 kB; each run starts its window
+  at another online tick (3313 and 3476 here). So the settled phase's −12 % CPU and +9 % allocation in this pair lie
+  inside the plant's spread; the claim 2.6 → 1.8 ms is not confirmed alone. The other four claims' changes are far
+  larger than that spread.
+- The scaling budget is not met on CPU: 4000 free sensors cost 0.55 ms a cadence more than 400, about 0.15 µs a free
+  sensor. *Candidate*, as read before: a cadence walks every sensor's entry without reading it (`readings`,
+  `ControlDue.atCadence`, `alarms.run`). Not built (documents only); a proposal below.
+- The bench's `decide-none` warm-up count prints negative (an int overflow of a counter of the bench, 2.4 million calls
+  a second); its measured count and times are right.
 
 ## What is left and why
 
@@ -155,6 +187,7 @@ is exceeded, "Made of" says what the excess is.
 | Cache `Measure.wrap` a frame | free | Tags page 111.9 kB a frame, 12 % over budget | client |
 | Batch the wall paint's fills | free | about 292 of 400 draw calls a paint are fill runs | client; a paint is rare |
 | `refreshColumnMembers` keyed by a revision | free | small | |
+| A cadence's sensor walks over the due and alarmed sensors only, not every entry | free | the scaling budget: +0.55 ms a cadence at 4000 free sensors, alone (+51 %) | *candidate*: the walk is the read cause, not measured apart |
 
 ## The three wall findings, after the wall's review fixes (0c9ae1876)
 
@@ -166,16 +199,11 @@ is exceeded, "Made of" says what the excess is.
 
 ## Not measured yet, and why
 
-- Timed pairs (step 3): 5 claims, one base and final pair each, about 35 minutes with the machine alone; the main
-  thread gives the window after the long run, before the final lane. The Gradle client count is sampled before and
-  after every 60 s phase; a phase with another client in it is void and run again. Every CPU time above is from a
-  shared machine.
 - The client run (step 4: GPU frame time, a wall's frame, the first screenshots): it needs the test world's yard with
   its cables (examples 4 and 5 stopped on a cable route in the first yard run) and the machine alone.
 - The wall phases on the real yard: they need the yard's cables; the bench's 8 walls stand in for them.
 - The Alarms, Equipment and Wall pages' frames: no sheet builder puts them on the counting canvas; the client run sees
   them.
-- The scaling budget's CPU: +31 % on a shared machine; it is one of the timed pairs' claims.
 
 ## The branch's review (read-only, main thread's subagent, 2026-12-03)
 
