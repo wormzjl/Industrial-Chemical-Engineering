@@ -34,7 +34,9 @@ import java.util.UUID;
 /**
  * The display wall's rules in a world (control system brief 20, step 2): panels placed and removed make, move and remove a
  * wall's record; a join of two walls is refused. Every panel's screen faces south: its columns run west to east, its origin
- * is the lowest, westmost panel.
+ * is the lowest, westmost panel. The five tests of the batch start in one tick on pads 6 cells apart, so each counts only the
+ * walls on its own pad ({@link #walls}: a rig stands at x 0 to 4, the pad's x 5 free), never another test's, and each removes
+ * its panels when it passes.
  */
 @GameTestHolder("icheme_fluid_test")
 @PrefixGameTestTemplate(false)
@@ -45,9 +47,11 @@ public final class DisplayWallGameTests {
         return FluidWorldAuthority.find(helper.getLevel().getServer()).orElseThrow().controls().facts();
     }
 
+    /** The walls whose record stands on this test's pad: x 0 to 5, y 0 to 4, z 0 to 3 from its corner (the rigs use x 0 to 4). */
     private static List<ControlFacts.Panel> walls(GameTestHelper helper) {
         var dimension = helper.getLevel().dimension().location().toString();
-        return facts(helper).panels().stream().filter(p -> p.isWall() && p.dimension().equals(dimension)).toList();
+        var pad = net.minecraft.world.level.levelgen.structure.BoundingBox.fromCorners(helper.absolutePos(BlockPos.ZERO), helper.absolutePos(new BlockPos(5, 4, 3)));
+        return facts(helper).panels().stream().filter(p -> p.isWall() && p.dimension().equals(dimension) && pad.isInside(p.position())).toList();
     }
 
     private static void panel(GameTestHelper helper, BlockPos at) {
@@ -100,6 +104,7 @@ public final class DisplayWallGameTests {
         var kept = walls.getFirst();
         helper.assertTrue(kept.id().equals(id) && kept.position().equals(origin.east(2)) && kept.wall().cols() == 3,
                 "The record follows the part with the most panels (rule 4), its revision up");
+        for (int i = 0; i < 5; i++) clear(helper, origin.east(i));
         helper.succeed();
     }
 
@@ -125,6 +130,8 @@ public final class DisplayWallGameTests {
         helper.assertFalse(ModItems.DISPLAY_PANEL.get().place(context).consumesAction(), "The joining panel must be refused");
         helper.assertTrue(level.getBlockState(gap).isAir() && item.getCount() == 1, "Nothing is placed and the item stays");
         helper.assertTrue(walls(helper).size() == 2, "No record is dropped by a refused join (rule 3)");
+        for (int i = 0; i < 5; i++) clear(helper, origin.east(i));
+        level.setBlock(gap.below(), Blocks.AIR.defaultBlockState(), 3);
         helper.succeed();
     }
 

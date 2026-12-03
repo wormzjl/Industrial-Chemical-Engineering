@@ -1536,6 +1536,15 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   that was not placed. Decision of the main thread: both live threads diagnose and fix their sets (performance
   thread 14, wall thread 3), a fix goes where the fault is and no assertion is weakened; then a second lane with
   `LANE_SINCE=0f7b11469`; the timed pairs wait until after it, and the merge waits for 159 of 159.
+- 2026-12-03, 16:48: three GameTests of the final lane at `0f7b11469` fixed (wall thread; the batch head merged first).
+  Display wall: each test counted every wall in the dimension and the five start in one tick, so the refused-join
+  test's two walls failed the split and gap tests (*read*); each now counts the walls on its own pad and removes its
+  panels (`e0998f050`). Console open: its console cell held the barrier shell the GameTest framework builds round
+  its one-cell template, so a player's placement was refused (*measured*: `minecraft:barrier`), and its edit set a
+  mass flow on a valve with no sensor selected, which `ValveSignal.select` acknowledges and leaves at its old target
+  (*measured*: "Applied", 1.0 kg/s); the console stands at (2, 2, 2) and the edit selects a flowmeter fitted on the
+  valve (`41c36834e`). `-PfluidGameTestBatches` runs named fluid batches alone (`fcf1e9819`). *Measured*: the
+  display-wall and console-open batches, 6 tests, pass together in a fresh world; production code unchanged.
 
 ## Code areas (to change)
 
