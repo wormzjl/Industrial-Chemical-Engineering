@@ -1429,6 +1429,19 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   sensors (not five), the yard's facts written on the server tick (javadoc), and every example GameTest removes its
   rig and lets its chunks go on every exit. The example GameTests are review tests (`icheme_review`), run only when
   named.
+- 2026-12-03, 15:00: the wall thread's fix for the yard's refused cables and the review's eight items merged into the
+  batch branch (`a5db36177`; the merged tree compiles; the thread's unit runs *read* in its report: 17 picked
+  classes, `ControlExamplesTest` 6, `CableTreeTest` 4, `ForcedChunksTest` 3 and the equipment gate's 26, all
+  passing; its example GameTests 1 to 8 and the yard test were still running in a world at the merge). The causes
+  it *read* from the run's log: the eleven left-out sockets were the west sockets of valves at x 4 inside the
+  walkway; examples 4 and 5 stopped because the cable was laid as a chain whose earlier leg walled in a later one
+  (the main thread's guess, a shared front cell, was wrong). The fix: the yard's cable is one tree grown from the
+  whole cable laid so far (`testworld/CableTree`, pure), the walkway stays x 0 to 3 and the rigs stand one cell
+  east; `PlantBuilder`'s routes are not edited. The review of the performance thread's source changes (a subagent,
+  Opus high, read only) found no high or medium defect and two low ones, both fixed by that thread (`76de7ffbc`:
+  the Field Guide's control trigger fires every cadence again, also when an unchanged view is not sent;
+  `561e883d0`: a port's copy follows the port when a motor's bind moves to its shaft end cell). The one-hour run
+  of the test world was released to the performance thread at 15:00, with an early check after the yard's build.
 
 ## Code areas (to change)
 
