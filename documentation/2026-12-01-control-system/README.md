@@ -1815,3 +1815,9 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   device or facing throws. *Measured*: column-dcs, column-dcs-unloaded and plant-sheet in one fresh world, 3 tests pass;
   30 picked classes pass. Open: a device page's publication catches a failure for its page (`FluidPresentation`), the
   control publication does not, so any exception in a console's snapshot stops the server.
+- 2026-12-03, 19:05: the timed pairs (performance thread, machine alone, 18:24 to 19:01; base c13ed3c79 against final
+  99e456e71, its source the batch head 0493a22a3; no phase void, the Gradle client count never above the bench's own). Large
+  plant: watched Tags page 103.7 → 35.4 ms, cadence 4.16 → 2.52, decide every island 3.75 → 2.15, cadence-settled 1.36 →
+  1.19 (inside the plant's run-to-run spread, not confirmed alone); yard, 8 watched walls 1.29 → 0.78 ms. The scaling
+  budget is not met on CPU: 400 → 4000 free sensors 1.10 → 1.65 ms (+51 %), allocation −11 %. In
+  [PERFORMANCE_REVIEW.md](PERFORMANCE_REVIEW.md), with a proposal (a cadence walks only due and alarmed sensors).
