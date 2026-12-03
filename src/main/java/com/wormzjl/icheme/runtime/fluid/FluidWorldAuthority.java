@@ -2090,13 +2090,14 @@ public final class FluidWorldAuthority implements AutoCloseable {
         // a wiring change (ControlHosts.bindMotor, DataPorts.refresh): binding on chunk load and on unit creation would miss
         // both. It reads the ledger's shaft map (one copy, as before) without ShaftTrains.units()'s second copy, in the same
         // order; only the motors act. A motor-only index belongs with the ledger's shaft accessors (machines lane, B-M1).
-        // A creative motor is a data host too (part C of PUMP_SPEED_SHUT_VALVE_REVIEW.md): its socket stands on its block.
+        // A creative motor is a data host too (part C of PUMP_SPEED_SHUT_VALVE_REVIEW.md): its socket stands on its block. A
+        // motor's structure is reached through its shell at its shaft end (ShaftParts.shell): its origin may be no cell of it.
         if(topology.onlineTick()%100==0) for(var motor:topology.shafts().values()) if(motor.kind()==com.wormzjl.icheme.science.machine.ShaftNetwork.Kind.MOTOR||motor.kind()==com.wormzjl.icheme.science.machine.ShaftNetwork.Kind.CREATIVE_MOTOR) {
             var motorLevel=server.getLevel(dimension(motor.position().dimension()));
             var pos=new BlockPos(motor.position().x(),motor.position().y(),motor.position().z());
-            if(motorLevel==null||!motorLevel.hasChunkAt(pos))continue;
-            if(motor.kind()==com.wormzjl.icheme.science.machine.ShaftNetwork.Kind.CREATIVE_MOTOR){var state=motorLevel.getBlockState(pos);if(state.getBlock() instanceof com.wormzjl.icheme.world.level.block.CreativeMotorBlock)controls().bindCreativeMotor(motorLevel,pos,state.getValue(com.wormzjl.icheme.world.level.block.CreativeMotorBlock.FACING),motor);}
-            else if(motorLevel.getBlockEntity(pos) instanceof com.wormzjl.icheme.world.level.block.entity.EquipmentShellBlockEntity cell)controls().bindMotor(cell,motor);
+            if(motorLevel==null)continue;
+            if(motor.kind()==com.wormzjl.icheme.science.machine.ShaftNetwork.Kind.CREATIVE_MOTOR){if(!motorLevel.hasChunkAt(pos))continue;var state=motorLevel.getBlockState(pos);if(state.getBlock() instanceof com.wormzjl.icheme.world.level.block.CreativeMotorBlock)controls().bindCreativeMotor(motorLevel,pos,state.getValue(com.wormzjl.icheme.world.level.block.CreativeMotorBlock.FACING),motor);}
+            else{var cell=com.wormzjl.icheme.world.level.block.ShaftParts.shell(motorLevel,motor);if(cell!=null)controls().bindMotor(cell,motor);}
         }
         // A loaded substation is bound the same way (control system brief 18): its data socket on its buffer unit, through the
         // shell of its power terminal, a cell of its service case.

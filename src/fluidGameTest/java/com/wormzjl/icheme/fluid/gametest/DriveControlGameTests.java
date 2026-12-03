@@ -322,6 +322,39 @@ public final class DriveControlGameTests {
     }
 
     /** A unit's own electric power channel's instance: as {@code ControlInput.builtIn} names it. */
+    /**
+     * A motor whose structure's origin is no cell of it binds its data socket (batch 2026-12-01-control-system): a 1400 kW
+     * motor facing south has no shell at the corner of its bounding box, where its unit is registered; the bind reaches its
+     * shell at its shaft end (ShaftParts.shell), and its socket stands on its structure. Before, it never bound, and the
+     * column test world's start stopped at its drive step.
+     */
+    @GameTest(template = "empty", timeoutTicks = 2000, batch = "drive-control-bind")
+    public static void aMotorWithNoCellAtItsOriginBindsItsDataSocket(GameTestHelper helper) {
+        var base = helper.absolutePos(BASE);
+        var plant = AssemblyGameTests.plant(helper, base, new BlockPos(-8, -3, -8), new BlockPos(16, 12, 16));
+        var world = plant.world;
+        String[] failure = {null};
+        Vessel[] motor = {null};
+        var sequence = helper.startSequence();
+        try {
+            plant.hold();
+            var design = UnitDesign.of(EquipmentShape.Kind.MOTOR);
+            var shape = EquipmentShape.designed(EquipmentShape.Kind.MOTOR, 1400, design.defaultLength(1400), EquipmentShape.Heading.SOUTH, 0, ProcessUnit.Bank.ONE);
+            if (ShapeRasterizer.layout(shape).shell().contains(new ShapeRasterizer.Cell(0, 0, 0)))
+                failure[0] = "the 1400 kW motor facing south has a shell cell at its origin: this test no longer covers a cornerless motor";
+            else motor[0] = plant.place(shape, 0, 0, 0);
+        } catch (RuntimeException e) {
+            failure[0] = "build: " + e;
+        }
+        if (failure[0] == null)
+            sequence = sequence.thenWaitUntil(() -> {
+                var u = world.shafts().unitAt(plant.position(motor[0].origin()));
+                helper.assertTrue(u != null && u.kind() == com.wormzjl.icheme.science.machine.ShaftNetwork.Kind.MOTOR, "Waiting for the motor's unit");
+                helper.assertTrue(PlantBuilder.port(plant, motor[0].origin(), CableMedium.DATA) != null, "Waiting for the motor's data socket (bound every 100 ticks)");
+            });
+        finish(helper, plant, sequence, failure);
+    }
+
     static UUID ownPower(long unit) {
         return UUID.nameUUIDFromBytes(("icheme:equipment-input:" + unit + ":electric_power").getBytes(StandardCharsets.UTF_8));
     }
