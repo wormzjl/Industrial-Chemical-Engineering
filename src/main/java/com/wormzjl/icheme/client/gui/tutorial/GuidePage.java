@@ -202,6 +202,11 @@ public final class GuidePage {
             rows = List.copyOf(rows);
         }
 
+        /** Whether the door is hidden: a wide card is open over the glass's whole width (brief 19). */
+        public boolean doorHidden() {
+            return card != null && card.card().wide();
+        }
+
         /** The scroll bar's place, right of the steps inside the glass, where they scroll. */
         public Rect barTrack() {
             return new Rect(view.right() - ScrollView.BAR, view.y(), ScrollView.BAR, view.h());
@@ -283,7 +288,7 @@ public final class GuidePage {
         public @Nullable String action(double x, double y, int offset) {
             if (help.contains(x, y)) return "help";
             if (theme.contains(x, y)) return "theme";
-            for (var key : chapters.values()) if (!key.latched() && key.rect().contains(x, y)) return key.key();
+            if (!doorHidden()) for (var key : chapters.values()) if (!key.latched() && key.rect().contains(x, y)) return key.key();
             if (card != null) {
                 for (var key : card.options()) if (key.rect().contains(x, y)) return key.key();
                 return card.back().rect().contains(x, y) ? card.back().key() : null;
@@ -306,7 +311,7 @@ public final class GuidePage {
         public @Nullable String hover(double x, double y, int offset) {
             if (help.contains(x, y)) return tr.apply(KEY + "help");
             if (theme.contains(x, y)) return themeHint;
-            for (var e : chapters.entrySet()) if (e.getValue().rect().contains(x, y)) return e.getValue().hint();
+            if (!doorHidden()) for (var e : chapters.entrySet()) if (e.getValue().rect().contains(x, y)) return e.getValue().hint();
             if (equipment != null) {
                 for (var key : equipment.keys()) if (key.rect().contains(x, y)) return key.hint();
                 return null;
@@ -335,8 +340,8 @@ public final class GuidePage {
             skin.title(c, TitleStrip.TITLE_X, TitleStrip.TITLE_Y, strip.kind());
             skin.iconKey(c, help, Skin.Icon.HELP, "help".equals(hover));
             skin.iconKey(c, theme, Skin.Icon.THEME, "theme".equals(hover));
-            door.draw(c, 0, skin);
-            for (var e : chapters.entrySet()) {
+            if (!doorHidden()) door.draw(c, 0, skin);
+            if (!doorHidden()) for (var e : chapters.entrySet()) {
                 var key = e.getValue();
                 var press = key.latched() ? Skin.Press.CURRENT : Skin.Press.REST;
                 var r = key.rect();
@@ -591,9 +596,13 @@ public final class GuidePage {
         if (in.card() != null) {
             var step = in.guide().step(in.card());
             var card = step != null && step.media() instanceof Guide.Card named ? Cards.build(named.name()) : null;
-            if (card != null)
-                return new Page(width, height, title, strip, keys.get(1), keys.get(0), themeHint, door, chapters, finished, well, view, 0, false, List.of(),
-                        card(in.card(), card, view, m, tr), null, null, null, tr);
+            if (card != null) {
+                // A wide card (brief 19) takes the glass's whole width, the door beside it hidden.
+                var cardWell = card.wide() ? wideWell(width, height) : well;
+                var cardView = card.wide() ? FilmLayout.glass(PanelSkin.LIGHT, cardWell) : view;
+                return new Page(width, height, title, strip, keys.get(1), keys.get(0), themeHint, door, chapters, finished, cardWell, cardView, 0, false, List.of(),
+                        card(in.card(), card, cardView, m, tr), null, null, null, tr);
+            }
         }
         // P5: an open equipment page in place of the steps, its texts scrolling over its keys.
         var page = in.pages() == null || in.page() == null ? null : in.pages().page(in.page());
@@ -761,8 +770,13 @@ public final class GuidePage {
         };
     }
 
-    /** An open card in the glass: the drawing above, its caption under it, the slider and Back at the foot. */
-    private static CardPlace card(String step, Card card, Rect view, Measure m, Function<String, String> tr) {
+    /** The glass a wide card takes at {@code width} by {@code height}: the page's whole width under the title strip (brief 19). */
+    public static Rect wideWell(int width, int height) {
+        return new Rect(10, TOP, width - 20, height - 8 - TOP);
+    }
+
+    /** An open card in the glass: the drawing above, its caption under it, the slider and Back at the foot (public for the card tests). */
+    public static CardPlace card(String step, Card card, Rect view, Measure m, Function<String, String> tr) {
         String backText = tr.apply(KEY + "back");
         int bw = Math.max(48, m.width(backText) + 12);
         var back = new Key("card:back", new Rect(view.right() - bw - 2, view.bottom() - KEY_H - 2, bw, KEY_H), backText, null, false);

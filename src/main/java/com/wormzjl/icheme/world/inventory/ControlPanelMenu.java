@@ -355,6 +355,11 @@ public final class ControlPanelMenu extends AbstractContainerMenu {
                 copy.put("columnReplies", replies);
             }
             com.wormzjl.icheme.network.ControlNetwork.send(server, containerId, panel, copy);
+            // The guide's control steps (brief 19): a read of the view just sent; a fault of the guide never stops the view.
+            try {
+                com.wormzjl.icheme.runtime.tutorial.TutorialTriggers.controlShown(server, copy);
+            } catch (RuntimeException ignored) {
+            }
             if (includeResults) {
                 outstandingColumnRequests -= columnReplies.size();
                 columnReplies.clear();

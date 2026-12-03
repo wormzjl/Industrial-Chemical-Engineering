@@ -1,6 +1,7 @@
 package com.wormzjl.icheme.client.gui.tutorial.cards;
 
 import com.wormzjl.icheme.client.gui.common.kit.Canvas;
+import com.wormzjl.icheme.client.gui.control.ProgramUnits;
 import com.wormzjl.icheme.client.gui.common.kit.Rect;
 import com.wormzjl.icheme.client.gui.common.kit.Skin;
 import com.wormzjl.icheme.science.display.DisplayUnit;
@@ -32,16 +33,22 @@ public interface Card {
      * What the card draws: its animation's {@code phase} (s), its {@code control} (0 to 1, already stepped), the chosen
      * {@code option} (0 with none), the last pressed hit ({@code -1}: none), the hits pressed so far, and the client's
      * temperature format (kelvin to text with its unit); P4b: its mass flow format (kg/s to text with its unit, in the
-     * client's flow time unit).
+     * client's flow time unit); control system brief 19: the client's units for a program's wire values.
      */
-    record State(double phase, double control, int option, int hit, Set<Integer> visited, DoubleFunction<String> temperature, DoubleFunction<String> massFlow) {
+    record State(double phase, double control, int option, int hit, Set<Integer> visited, DoubleFunction<String> temperature, DoubleFunction<String> massFlow,
+                 ProgramUnits units) {
         public State {
             visited = Set.copyOf(visited);
         }
 
         /** With mass flows per hour. */
         public State(double phase, double control, int option, int hit, Set<Integer> visited, DoubleFunction<String> temperature) {
-            this(phase, control, option, hit, visited, temperature, PER_HOUR);
+            this(phase, control, option, hit, visited, temperature, PER_HOUR, UNITS);
+        }
+
+        /** With a program's wire values in °C, bar and per hour. */
+        public State(double phase, double control, int option, int hit, Set<Integer> visited, DoubleFunction<String> temperature, DoubleFunction<String> massFlow) {
+            this(phase, control, option, hit, visited, temperature, massFlow, UNITS);
         }
 
         /** At rest: phase 0, the control at {@code control}, the first option, nothing pressed, °C. */
@@ -50,11 +57,11 @@ public interface Card {
         }
 
         public State withOption(int value) {
-            return new State(phase, control, value, hit, visited, temperature, massFlow);
+            return new State(phase, control, value, hit, visited, temperature, massFlow, units);
         }
 
         public State withHit(int value) {
-            return new State(phase, control, option, value, visited, temperature, massFlow);
+            return new State(phase, control, option, value, visited, temperature, massFlow, units);
         }
     }
 
@@ -80,6 +87,9 @@ public interface Card {
 
     /** Mass flows per hour: the render tool's format, and the client's default. */
     DoubleFunction<String> PER_HOUR = massFlow(DisplayUnit.FlowRateUnit.PER_HOUR);
+
+    /** A program's wire values in °C, bar and per hour: the render tool's units, and the shorter constructors' (brief 19). */
+    ProgramUnits UNITS = new ProgramUnits(DisplayUnit.TemperatureUnit.CELSIUS, DisplayUnit.PressureUnit.BAR, DisplayUnit.FlowRateUnit.PER_HOUR);
 
     /** Draws the card in {@code area} (on the HMI glass, the screens' dark palette) in {@code state}; {@code tr} gives a language key's line. */
     void draw(Canvas c, Rect area, State state, Skin skin, Function<String, String> tr);
@@ -108,6 +118,14 @@ public interface Card {
     /** P5: the equipment page place {@code hit} opens (an item id, {@code pages.json}); null for none, by default. */
     default @org.jetbrains.annotations.Nullable String link(int hit) {
         return null;
+    }
+
+    /**
+     * Whether the card takes the glass's whole width while it is open, the door beside it hidden (control system brief 19: a
+     * program's diagram); false by default.
+     */
+    default boolean wide() {
+        return false;
     }
 
     /** The slider's positions (0: continuous); a stepped slider snaps to {@code steps} evenly spaced positions from 0 to 1. */

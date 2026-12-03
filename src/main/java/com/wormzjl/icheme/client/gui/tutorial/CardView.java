@@ -62,6 +62,11 @@ public final class CardView {
         return new Card.State(phase, control, option, hit, visited, temperature, massFlow);
     }
 
+    /** What the card draws now, with the client's units for a program's wire values too (control system brief 19). */
+    public Card.State state(DoubleFunction<String> temperature, DoubleFunction<String> massFlow, com.wormzjl.icheme.client.gui.control.ProgramUnits units) {
+        return new Card.State(phase, control, option, hit, visited, temperature, massFlow, units);
+    }
+
     /** Advances the phase to now ({@code nanos}, as {@code System.nanoTime}). */
     public void advance(long nanos) {
         if (last >= 0) phase += Math.min(MAX_STEP, (nanos - last) / 1e9);
