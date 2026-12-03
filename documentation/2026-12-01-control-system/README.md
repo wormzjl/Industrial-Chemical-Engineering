@@ -1132,6 +1132,10 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   the flowsheet. An Aspen screenshot is not redistributable and is not used. It is the guide's first picture
   under the GPL: open to the owner's veto. Brief 19's sections 2 and 4.4 carry it; the start still waits.
 
+- 2026-12-03, 10:27: owner, to brief 19's start: **"Yes, start it"**. Started on a new thread
+  `control-tutorial` (Opus medium: an implementation package with a full brief; the earlier build thread had been
+  idle for over nine hours), in its own worktree from the batch branch at `8cf480434`.
+
 ## Code areas (to change)
 
 - `runtime/control/**`, `runtime/power/**`, `runtime/instrument/Sensor`, `network/ControlNetwork`.
