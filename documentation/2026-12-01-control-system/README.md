@@ -1602,6 +1602,18 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   console on a column. Back to the performance thread (the fix, a unit test of the case, the three batches
   together); then a third lane with `LANE_SINCE=a78e3ca48`. Open item for the owner: an exception in a sheet's
   build, which is display data, ends the server's tick loop.
+- 2026-12-03, 18:22: the flowsheet's column fitting fix merged (`0493a22a3`, the performance thread's `3b5d73c30`,
+  reviewed by reading) and the third lane on it (`LANE_SINCE=a78e3ca48`, 18:13 to 18:20, exit 0; output in
+  `tmp/merge-lane/head/`, the second lane's in `head-second/`), read by the main thread. `test` 30 of 763
+  classes: 224 tests, 0 failed. **GameTests: 159 of 159 pass.** Campaigns: cold 15 of 18 clean (226, 473, 514),
+  bundled 14 of 14, coking 29 of 36 (6, 246, 279, 431, 621, and 118 and 157 on the wall deadline; 157 is in the
+  held lists of the lanes of 0.38.1 and 0.38.2): over the three lanes of today no seed holds that no earlier lane
+  held, so the batch has no new hold. Across the three lanes: 4 776, 1 803 and 224 unit tests with no failure,
+  chain-100 exact in the first (not selected after: no change reaches it). Decisions of the main thread (open to
+  the owner's veto): the merge to `main` goes on these three lanes with no fourth; the control publication's
+  missing catch (an exception in a console's snapshot stops the server, where a device page's failure is caught
+  for its page in `FluidPresentation`) is left as an option for the owner, not built now. The timed pairs are
+  released to the performance thread with the machine alone.
 
 ## Code areas (to change)
 
