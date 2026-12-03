@@ -176,7 +176,8 @@ public final class ControlExamples {
             case FILL_AND_DRAIN -> fillAndDrain();
             case RATIO -> ratio();
             case CASCADE -> cascade();
-            default -> null;
+            case OVERRIDE -> override();
+            case FILTER_CHANGEOVER -> filterChangeover();
         };
     }
 
@@ -211,6 +212,61 @@ public final class ControlExamples {
                 List.of(new Fitting(cell(2, 0, 3), FittingKind.FLOW_VALVE, Direction.EAST, "hot", 2),
                         new Fitting(cell(2, 0, 7), FittingKind.FLOW_VALVE, Direction.EAST, "cold", 0)),
                 List.of(new Probe("mix", Sensor.Kind.TEMPERATURE, cell(7, 0, 5), null)), BOX, null, List.of(cell(5, 0, 4), cell(5, 0, 6), cell(5, 0, 5)));
+    }
+
+    /**
+     * 6. Override: the hot tank (1 m by 2 m, 1.83 m³) at (5, 0, 6), refilled with water at 80 °C through a flow valve at
+     * 1 kg/s; its liquid out north through a flow valve whose handle the box's Override program writes, to a tee with cold
+     * water at 2 kg/s; the mix west past a temperature probe to a void. The program holds the mix at 52.5 °C unless the tank
+     * would fall under 20 %; it is written off and switched on once the tank holds 60 %.
+     */
+    static Plan override() {
+        var tank = new Unit("tank", SMALL, cell(5, 0, 6));
+        var refillFront = tank.front(Role.SIDE);
+        var refill = run(refillFront, Direction.WEST, 3);
+        var vent = run(tank.front(Role.VAPOUR_OUTLET), Direction.UP, 3);
+        var hot = run(tank.front(Role.LIQUID_OUTLET), Direction.NORTH, 3);
+        var cold = List.of(cell(7, 0, 1), cell(6, 0, 1));
+        var mix = run(cell(6, 0, 2), Direction.WEST, 3);
+        return new Plan(ControlYard.Example.OVERRIDE, List.of(tank),
+                List.of(new Line("refill", refill, null, new End(refillFront.west(3), true, Fluid.HOT_WATER, WATER_SUPPLY), BORE_SMALL),
+                        new Line("vent", vent, null, new End(vent.getLast().above(), false, Fluid.NITROGEN, ATMOSPHERE), BORE_SMALL),
+                        new Line("hot", hot, null, null, BORE_SMALL),
+                        new Line("cold", cold, new End(cell(8, 0, 1), true, Fluid.WATER, WATER_SUPPLY), null, BORE_SMALL),
+                        new Line("mix", mix, null, new End(cell(3, 0, 2), false, Fluid.WATER, ATMOSPHERE), BORE_LARGE)),
+                List.of(new Fitting(refill.get(1), FittingKind.FLOW_VALVE, Direction.EAST, "refill", 1),
+                        new Fitting(hot.get(1), FittingKind.FLOW_VALVE, Direction.NORTH, "hot", 0),
+                        new Fitting(cell(7, 0, 1), FittingKind.FLOW_VALVE, Direction.WEST, "cold", 2)),
+                List.of(new Probe("level", Sensor.Kind.LEVEL, null, "tank"), new Probe("mix", Sensor.Kind.TEMPERATURE, cell(4, 0, 2), null)), BOX, null,
+                List.of(hot.getLast(), cell(6, 0, 1), cell(6, 0, 2)));
+    }
+
+    /**
+     * 7. Filter changeover: water at 3 bar through a flow valve at 3 kg/s past the pressure probe P1 splits to two filters, each
+     * between two automated shutoff valves, a hand valve in duty branch A; the branches meet and rise past the probe P2 to a
+     * void. The box's Filter program: P1 - P2 over 50 kPa (band 5 kPa) latches the changeover to branch B; an alarm
+     * "FILTER CHANGED".
+     */
+    static Plan filterChangeover() {
+        var supply = run(cell(4, 0, 3), Direction.SOUTH, 3);
+        var west = cells(List.of(cell(3, 0, 5)), run(cell(2, 0, 5), Direction.SOUTH, 6), List.of(cell(3, 0, 10)));
+        var east = cells(List.of(cell(5, 0, 5)), run(cell(6, 0, 5), Direction.SOUTH, 6), List.of(cell(5, 0, 10)));
+        var outlet = List.of(cell(4, 0, 10), cell(4, 1, 10));
+        return new Plan(ControlYard.Example.FILTER_CHANGEOVER, List.of(),
+                List.of(new Line("supply", supply, new End(cell(4, 0, 2), true, Fluid.WATER, WATER_SUPPLY), null, BORE_LARGE),
+                        new Line("A", west, null, null, BORE_LARGE),
+                        new Line("B", east, null, null, BORE_LARGE),
+                        new Line("outlet", outlet, null, new End(cell(4, 2, 10), false, Fluid.WATER, ATMOSPHERE), BORE_LARGE)),
+                List.of(new Fitting(cell(4, 0, 3), FittingKind.FLOW_VALVE, Direction.SOUTH, "supply", 3),
+                        new Fitting(cell(2, 0, 6), FittingKind.SHUTOFF, Direction.SOUTH, "A in", 0),
+                        new Fitting(cell(2, 0, 7), FittingKind.FILTER, Direction.SOUTH, "A filter", 0),
+                        new Fitting(cell(2, 0, 8), FittingKind.HAND_VALVE, Direction.SOUTH, "hand valve", 0),
+                        new Fitting(cell(2, 0, 9), FittingKind.SHUTOFF, Direction.SOUTH, "A out", 0),
+                        new Fitting(cell(6, 0, 6), FittingKind.SHUTOFF, Direction.SOUTH, "B in", 0),
+                        new Fitting(cell(6, 0, 7), FittingKind.FILTER, Direction.SOUTH, "B filter", 0),
+                        new Fitting(cell(6, 0, 9), FittingKind.SHUTOFF, Direction.SOUTH, "B out", 0)),
+                List.of(new Probe("P1", Sensor.Kind.PRESSURE, cell(4, 0, 4), null), new Probe("P2", Sensor.Kind.PRESSURE, cell(4, 1, 10), null)),
+                cell(7, 0, 10), null, List.of(cell(4, 0, 5), cell(3, 0, 5), cell(5, 0, 5), cell(4, 0, 10), cell(3, 0, 10), cell(5, 0, 10)));
     }
 
     /**
@@ -604,7 +660,21 @@ public final class ControlExamples {
                             Map.of("out", ControlOutput.of(valve("cold"), ControlOutput.Kind.VALVE_MASS_FLOW)));
                     YardKit.program(world, box.identity(), programFacts(set(draft, "sp", MIX), true));
                 }
-                default -> {
+                case OVERRIDE -> {
+                    var draft = ProgramTemplates.of(ProgramTemplates.Template.OVERRIDE, Map.of("level", need("level"), "temp", need("mix")),
+                            Map.of("out", ControlOutput.of(valve("hot"), ControlOutput.Kind.VALVE_MASS_FLOW)));
+                    pending = set(set(draft, "low", 20), "set", MIX);
+                    // Off until the hot tank holds 60 % (watch): a placed tank is empty, and the guard would hold its outlet shut.
+                    YardKit.program(world, box.identity(), programFacts(pending, false));
+                }
+                case FILTER_CHANGEOVER -> {
+                    var draft = ProgramTemplates.of(ProgramTemplates.Template.FILTER, Map.of("p1", need("P1"), "p2", need("P2")),
+                            Map.of("vb", ControlOutput.of(valve("B in"), ControlOutput.Kind.VALVE_SWITCH), "va", ControlOutput.of(valve("A in"), ControlOutput.Kind.VALVE_SWITCH)));
+                    draft = set(draft, "lim", 50_000);
+                    draft = withHandle(draft, "vb2", ControlOutput.of(valve("B out"), ControlOutput.Kind.VALVE_SWITCH), 420, 22, new Wire("lat", 0, "vb2", 0));
+                    draft = withHandle(draft, "va2", ControlOutput.of(valve("A out"), ControlOutput.Kind.VALVE_SWITCH), 510, 142, new Wire("inv", 0, "va2", 0));
+                    draft = with(draft, new Block.Alarm("alarm", 3, "FILTER CHANGED"), 420, 160, new Wire("lat", 0, "alarm", 0));
+                    YardKit.program(world, box.identity(), programFacts(draft, true));
                 }
             }
             var places = places();
