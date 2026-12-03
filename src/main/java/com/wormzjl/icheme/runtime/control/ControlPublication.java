@@ -39,11 +39,15 @@ final class ControlPublication {
     private final TrendStore trends;
     /** The raised alarms and their acknowledged state (brief 15). */
     private final ControlAlarms alarms;
+    /** The island that owns a device ({@code registry.owner}, as {@link ControlService#owners} wires it), null for none. */
+    private final java.util.function.LongFunction<Long> owners;
 
     ControlPublication(FluidWorldAuthority world, ControlFacts facts, ControlHosts hosts,
                        java.util.function.Function<UUID, Map<String, com.wormzjl.icheme.science.control.Signal[]>> values,
-                       java.util.function.Function<ControlOutput, ProgramRun.Put> inForce, TrendStore trends, ControlAlarms alarms) {
+                       java.util.function.Function<ControlOutput, ProgramRun.Put> inForce, TrendStore trends, ControlAlarms alarms,
+                       java.util.function.LongFunction<Long> owners) {
         this.alarms = alarms;
+        this.owners = owners;
         this.world = world;
         this.facts = facts;
         this.hosts = hosts;
@@ -750,7 +754,7 @@ final class ControlPublication {
             // the drawn instruments or the fluid world it is made from (PlantSources.key) move, or a drawn column's stored entry is
             // another object (7a). The values themselves are the key, compared with equals: no hash decides a rebuild.
             var key = List.of(facts.topologyRevision(), List.copyOf(new java.util.TreeSet<>(reached)), station.revision(), List.copyOf(listed),
-                    List.copyOf(instruments), PlantSources.key(world, reached));
+                    List.copyOf(instruments), PlantSources.key(world, owners, reached));
             var sheet = cache.get(key, PlantSources.entries(world, hosts, reached),
                     () -> {
                         var built = PlantSources.sheet(world, hosts, reached, this::label, station.places());

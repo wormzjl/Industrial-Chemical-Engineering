@@ -161,7 +161,7 @@ public final class ControlService {
         law = new ControlLaw(world, hosts, plans);
         // The alarms first (brief 15): the publication lists what they raise; their names are the publication's.
         alarms = new ControlAlarms(world::serverLevel, facts, hosts, law::raised, this::name);
-        publication = new ControlPublication(world, facts, hosts, law::values, law::inForce, trends, alarms);
+        publication = new ControlPublication(world, facts, hosts, law::values, law::inForce, trends, alarms, device -> owners.apply(device));
     }
 
     /**

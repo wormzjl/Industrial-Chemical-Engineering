@@ -522,13 +522,19 @@ final class PlantSources {
      * What the sheet of {@code reached} is made from in the fluid world, as values compared with {@code equals}: each reached
      * host and its registration's revision, and each island those hosts lie in once (its presented graph's id, every node's and
      * pipe's id and registration revision, every pipe's ends). A pipe laid, a valve fitted or a pump's law edited moves it.
+     * {@code owners} names a device's island ({@code registry.owner}): a device of an island already read is not presented
+     * again, as its presentation, the same read in the same tick, would add nothing (brief 23: one presentation an island,
+     * not one a host). A device it names no island for is presented as before.
      */
-    static List<Long> key(FluidWorldAuthority world, Set<Long> reached) {
+    static List<Long> key(FluidWorldAuthority world, LongFunction<Long> owners, Set<Long> reached) {
         var out = new ArrayList<Long>();
         var seen = new HashSet<Long>();
+        var read = new HashSet<Long>();
         for (long device : new TreeSet<>(reached)) {
             out.add(device);
             out.add(revision(world, device));
+            var owner = owners.apply(device);
+            if (owner != null && !read.add(owner)) continue;
             var snapshot = world.presentedIsland(device);
             if (snapshot == null || !seen.add(snapshot.id())) continue;
             out.add(snapshot.id());
