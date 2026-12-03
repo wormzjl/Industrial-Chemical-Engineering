@@ -74,6 +74,15 @@ state); *+ perf 10* 0089bc78d.
 | frame:tags (64 rows, 3 pages, readers named) | 7 | 111.9 kB | 12 % over the 100 kB budget: `Measure.wrap` |
 | frame:trends (8 pens of 720 points) | — | 58.5 kB | the points decoded from the view tag each frame |
 | wall:paint, 8 × 5 and 4 × 2, layouts A, B, C | about 400 (about 292 fill runs) | 340 to 350 kB | 0.11 to 0.16 ms, once a new view |
+| frame:flowsheet, 944 × 524 (sheet 20's crude unit) | 93 (13 fill runs, 12 text runs, 68 sprites) | 29.0 kB | 0.027 ms; the shown map built again each frame |
+| frame:flowsheet, 464 × 254 | 77 (6 fill runs, 3 text runs, 68 sprites) | 21.5 kB | 0.015 ms |
+| frame:program-cascade (a box's Program page, cascade template) | 6 | 9.5 kB | 0.008 ms; the diagram built once |
+| frame:program-full (every block kind) | 5 | 13.6 kB | 0.015 ms |
+| frame:control (a box's Control page, simple loop, 246 × 254) | 6 | 46.5 kB | 0.014 ms |
+
+The Alarms, Equipment and Wall pages have no sheet builder and are not on the canvas; they draw rows with the same kit
+as the Tags page, the heaviest row page measured (*candidate*: at or under Tags' 111.9 kB a frame). The Loops page is
+gone (brief 13). Every client time is from a shared machine.
 
 ## What changed, fix by fix
 
@@ -94,19 +103,22 @@ Where a fix was not measured alone, its row says which fixes the before and afte
 
 ## Budgets (section 3.3 of the brief) against final
 
-| Budget | Final | Met |
-|---|---|---|
-| none: 0 bytes | 0 B (yard and large) | yes |
-| cadence-settled follows the boxes, not the sensors: within 20 % from 400 to 4000 unwatched sensors | not measured yet | — |
-| cadence:yard, nothing watched: 0.5 ms, 100 kB | 1693 kB | no, by 17 times: 92.5 % of it is the engine's presentation under `readings`; the budget did not count it |
-| cadence:large, nothing watched: 5 ms, 2 MB | 3.12 ms (shared), 15.5 MB | CPU yes; memory no, by 7.7 times, the same cause |
-| one open page a cadence: 1 ms, 300 kB, 16 kB sent; nothing sent when unchanged | yard: +257 kB over settled, 0 B sent when unchanged, 5.9 kB when changed; large: +111 MB, 41 ms, 1.18 MB when changed | yard yes; large no (the full snapshot) |
-| one wall watch: new data only when changed, 8 kB | 0 B unchanged, about 0.5 kB a view | yes |
-| decide, one island: follows that island's boxes | yard 88 kB against 700 kB for all; large 353 kB against 13.9 MB | yes |
-| a screen's frame: 400 draw calls, 100 kB | Tags 7 draw calls, 111.9 kB; Trends 58.5 kB | Tags no by 12 % |
-| a wall's paint: on a new picture only, at most one each 5 s in a steady plant | once a new view (*read*, and perf 9 sends none while unchanged); an unacknowledged alarm's blink repaints each second | no while an alarm blinks (a visible proposal) |
-| a wall's frame: 1 draw call, 0 bytes, no upload | not measurable headless | the client run |
-| a wall's texture: cols × rows × 128² × 4 bytes | 0.50 MB for 4 × 2 | yes |
+The main thread's budgets stand as written; the last column is a proposed correction, not a replacement. Where a budget
+is exceeded, "Made of" says what the excess is.
+
+| Budget (main thread) | Final | Met | Made of | Proposed budget |
+|---|---|---|---|---|
+| none: 0 bytes | 0 B (yard and large) | yes | — | as written |
+| cadence-settled follows the boxes, not the sensors: within 20 % from 400 to 4000 unwatched sensors | large, +perf 10: 7559 kB, 1.56 ms at 880 sensors (400 free); 6002 kB, 2.05 ms at 4480 (4000 free) | memory yes: it does not grow (−21 %, 1 point past the band, downward); CPU +31 %, shared machine: a timed pair decides | a cadence reads only the hosts of its due boxes, watched views, alarms and plots, no free sensor's (*read*: `ControlService.readings`), but it walks every sensor's entry without reading it (`readings`, `ControlDue.atCadence`, `alarms.run`): a *candidate* for part of the CPU rise; the memory drop is a *candidate* of run to run settling (the engine settles a little differently each run); the 4000 run's heap was 7 to 11 GB against 2 to 3 GB | as written |
+| cadence:yard, nothing watched: 0.5 ms, 100 kB | 0.25 ms (shared), 1635 kB (+ perf 10) | CPU yes; memory no, by 16 times | the engine's presentation under `ControlService.readings` (`IslandSets.presented`, `PipePresentation`, `ViewBuilder.view`): 92.5 % of the allocation samples, which the budget did not count; control's own sites about 1 % each | 0.5 ms and 100 kB for control's own work, plus the engine's presentation of the hosts read, budgeted in the engine's lane (today about 1.5 MB on the yard) |
+| cadence:large, nothing watched: 5 ms, 2 MB | 3.12 ms (shared), 15.5 MB | CPU yes; memory no, by 7.7 times | the same: the engine's presentation of the hosts the due boxes, beacons and plots read | 5 ms and 2 MB for control's own work, plus the engine's presentation (today about 13 MB) |
+| one open page a cadence: 1 ms, 300 kB, 16 kB sent; nothing sent when unchanged | yard: +0.11 ms, +257 kB, 0 B sent unchanged, 5.9 kB changed; large: +39 ms, +111 MB, 0 B unchanged, 1.18 MB changed | yard yes; large no | the console's full snapshot (6.98 MB of NBT, every host the console reaches) built once a cadence for any open page, and the page's view cut from it | as written; on a large plant only once a view is built from its page's part (the first proposal) |
+| one wall watch: new data only when changed, 8 kB | 0 B unchanged, about 0.5 kB a view | yes | — | as written |
+| decide, one island: follows that island's boxes | yard 88 kB against 700 kB for all; large 353 kB against 13.9 MB | yes | — | as written |
+| a screen's frame: 400 draw calls, 100 kB | Tags 7 draw calls, 111.9 kB; Trends 58.5 kB; Flowsheet 93 draw calls, 29.0 kB; Program 6, 9.5 to 13.6 kB; Control 6, 46.5 kB | Tags no, by 12 %; the others yes | `Measure.wrap` of the rows' texts, every frame | as written |
+| a wall's paint: on a new picture only, at most one each 5 s in a steady plant | once a new view (*read*; perf 9 sends none while unchanged); an unacknowledged alarm's blink repaints each second | no while an alarm blinks | the blink's off phase is a new picture | as written (the blink proposal meets it) |
+| a wall's frame: 1 draw call, 0 bytes, no upload | not measurable headless | the client run | — | as written |
+| a wall's texture: cols × rows × 128² × 4 bytes | 0.50 MB for 4 × 2 | yes | — | as written |
 
 ## What is left and why
 
@@ -122,9 +134,8 @@ Where a fix was not measured alone, its row says which fixes the before and afte
 
 | Proposal | Kind | Numbers | Note |
 |---|---|---|---|
+| A view assembled only from the parts its watcher shows: a console page from its page's part of the snapshot (the Tags rows of its page, the sheet for Flowsheet), a wall from its sheet tiles, bubbles, tile words, alarms and up to 8 rows | free | Large plant: an open page +111 MB and +39 ms a cadence over a settled one (the full 7 MB snapshot); Yard, the realistic plant: an open page +257 kB and +0.11 ms, a watched wall about 228 kB and 0.11 ms a cadence (8 walls +1.8 MB, +0.87 ms). *Candidate*: about 70 % of a wall's 228 kB, most of a large page's 111 MB | main thread: not in this batch; it changes how `ControlPublication` builds for every consumer: its own brief and review after the merge |
 | An engine presentation cache per island, keyed by the accepted snapshot | free | 92.5 % of a settled cadence's samples; the cadence budgets' gap | the fluid engine's lane |
-| A console page's view from its page's part of the snapshot (the Tags rows of its page, the sheet for Flowsheet) | free | large: a page 119.5 MB a cadence, of which most is the full 7 MB snapshot (*candidate*) | a second builder to keep in step, as below |
-| A wall's view from less than a full snapshot (sheet tiles, bubbles, tile words, alarms, its up to 8 rows) | free | *candidate*: about 70 % of 228 kB a wall a cadence | main thread: not built |
 | A blink without a repaint (draw the off phase from the same picture) | visible | an unacknowledged alarm repaints a wall each second, against the budget's one paint each 5 s | the owner's choice |
 | Cache `Measure.wrap` a frame | free | Tags page 111.9 kB a frame, 12 % over budget | client |
 | Batch the wall paint's fills | free | about 292 of 400 draw calls a paint are fill runs | client; a paint is rare |
@@ -140,13 +151,16 @@ Where a fix was not measured alone, its row says which fixes the before and afte
 
 ## Not measured yet, and why
 
-- Timed pairs (step 3): they need the machine alone; the main thread gives the window after the wall thread's cable
-  fix. Every CPU time above is from a shared machine.
+- Timed pairs (step 3): 5 claims, one base and final pair each, about 35 minutes with the machine alone; the main
+  thread gives the window after the long run, before the final lane. The Gradle client count is sampled before and
+  after every 60 s phase; a phase with another client in it is void and run again. Every CPU time above is from a
+  shared machine.
 - The client run (step 4: GPU frame time, a wall's frame, the first screenshots): it needs the test world's yard with
   its cables (examples 4 and 5 stopped on a cable route in the first yard run) and the machine alone.
 - The wall phases on the real yard: they need the yard's cables; the bench's 8 walls stand in for them.
-- The scaling budget (400 to 4000 unwatched sensors) and the console pages not yet on the canvas (Loops, Alarms,
-  Flowsheet, Equipment, Wall, a box's Control and Program pages): headless; to run next.
+- The Alarms, Equipment and Wall pages' frames: no sheet builder puts them on the counting canvas; the client run sees
+  them.
+- The scaling budget's CPU: +31 % on a shared machine; it is one of the timed pairs' claims.
 
 ## Tests
 

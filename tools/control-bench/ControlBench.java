@@ -360,9 +360,227 @@ public final class ControlBench {
         }
     }
 
+    // ---- The Flowsheet page, as ControlFlowsheetPage.drawGlass and the screen draw it ----
+
+    /**
+     * One frame of the console's Flowsheet tab with nothing picked, at the window size given (944 by 524 opens the panel beside
+     * the glass): the frame's title, tabs and footer; the bubbles' shown values made again from the live rows (drawGlass does so
+     * each frame); {@code PlantGlass.draw} (the status line, the sheet by {@code SheetPainter}, the overlay's bubbles, the zoom
+     * tray, the panel's cover); the zoom keys and the find field; the panel's rows ({@code FlowsheetPanel.nothing}: the three
+     * controllers, no alarm) built and drawn. The layout, the overlay's places and the sheet state are the page's, kept between
+     * frames. The plant: the crude unit example of the render tools ({@code FlowsheetPageSheets.crude}).
+     */
+    static final class Flowsheet {
+        final DcsColumns.Frame frame = DcsColumns.frame(W + 8, H + 8);
+        final com.wormzjl.icheme.runtime.control.PlantSheet plant;
+        final Map<String, String[]> live = new HashMap<>();
+        final com.wormzjl.icheme.client.gui.flowsheet.SheetLayout layout;
+        final com.wormzjl.icheme.client.gui.control.PlantOverlay.Overlay overlay;
+        final com.wormzjl.icheme.client.gui.flowsheet.SheetState state;
+        final com.wormzjl.icheme.client.gui.flowsheet.SheetView view = new com.wormzjl.icheme.client.gui.flowsheet.SheetView();
+        final List<com.wormzjl.icheme.client.gui.control.FlowsheetPanel.Listed> controllers = new ArrayList<>();
+
+        Flowsheet() throws Exception {
+            var crude = Class.forName("FlowsheetPageSheets").getDeclaredMethod("crude", boolean.class);
+            crude.setAccessible(true);
+            Object made = crude.invoke(null, false);
+            var accessor = made.getClass().getDeclaredMethod("sheet");
+            accessor.setAccessible(true);
+            plant = (com.wormzjl.icheme.runtime.control.PlantSheet) accessor.invoke(made);
+            var sheet = com.wormzjl.icheme.client.gui.control.PlantOverlay.sheet(plant, M);
+            layout = com.wormzjl.icheme.client.gui.flowsheet.SheetLayout.of(sheet, M);
+            overlay = com.wormzjl.icheme.client.gui.control.PlantOverlay.place(layout, plant.bubbles(), b -> Math.max(M.width(b.id()), 40));
+            state = new com.wormzjl.icheme.client.gui.flowsheet.SheetState(sheet, null, null, 0, null);
+            var box = com.wormzjl.icheme.client.gui.flowsheet.SimulatorFrame.inner(com.wormzjl.icheme.client.gui.control.PlantGlass.glass(frame));
+            view.layout(box);
+            var gestures = new com.wormzjl.icheme.client.gui.control.PlantGestures(view);
+            gestures.cover(com.wormzjl.icheme.client.gui.control.PlantGlass.cover(box));
+            gestures.fit(com.wormzjl.icheme.client.gui.control.PlantOverlay.bounds(layout.bounds(), overlay));
+            int i = 0;
+            for (var b : plant.bubbles()) {
+                if (b.controller()) controllers.add(new com.wormzjl.icheme.client.gui.control.FlowsheetPanel.Listed(b.key(), b.id(), T.get("control.dcs.auto") + " 42.0 kg/s"));
+                else live.put(b.key(), new String[]{String.format(Locale.ROOT, "%.2f", 1 + i++ / 10.0), "bar"});
+            }
+        }
+
+        void frame(Counting c) {
+            c.batch(() -> draw(c));
+        }
+
+        private void draw(Counting c) {
+            SKIN.page(c, new Rect(0, 0, frame.width(), frame.height()));
+            SKIN.title(c, 10, 10, "DCS console");
+            var tabs = DcsColumns.tabs(0, T);
+            var fitted = DcsColumns.frame(frame.width() + 8, frame.height() + 8, M, T).tabs();
+            for (int i = 0; i < tabs.size(); i++)
+                SKIN.button(c, fitted.get(i), tabs.get(i).text(), tabs.get(i).latched() ? Skin.Press.CURRENT : Skin.Press.REST, false);
+            var footer = DialogColumns.footer(frame.width(), frame.height(), 2);
+            SKIN.button(c, footer.get(0), T.get("control.close"), Skin.Press.REST, false);
+            SKIN.button(c, footer.get(1), T.get("control.apply"), Skin.Press.OFF, false);
+            // drawGlass: each bubble's shown value from its live row, every frame.
+            var shown = new HashMap<String, com.wormzjl.icheme.client.gui.control.PlantOverlay.Shown>();
+            for (var b : plant.bubbles()) {
+                if (b.controller()) continue;
+                var value = live.getOrDefault(b.key(), new String[]{"\u2014", ""});
+                shown.put(b.key(), new com.wormzjl.icheme.client.gui.control.PlantOverlay.Shown((value[0] + " " + value[1]).strip(), 0));
+            }
+            var drawn = com.wormzjl.icheme.client.gui.control.PlantGlass.draw(c, SKIN, com.wormzjl.icheme.client.gui.control.PlantGlass.status(frame),
+                    T.get("control.flowsheet.status.network", plant.tiles().size(), live.size(), controllers.size()), Palette.MUTED,
+                    com.wormzjl.icheme.client.gui.control.PlantGlass.glass(frame), view,
+                    new com.wormzjl.icheme.client.gui.control.PlantGlass.Sheet(layout, state, overlay, shown), null, null, true, T);
+            var zoom = com.wormzjl.icheme.client.gui.flowsheet.SimulatorFrame.zoomKeys(drawn);
+            var keys = List.of("out", "in", "fit");
+            for (int i = 0; i < 3; i++) SKIN.softKey(c, zoom.get(i), T.get("control.flowsheet.zoom_" + keys.get(i)), false);
+            var find = com.wormzjl.icheme.client.gui.control.PlantGlass.findBox(drawn, true, 120);
+            if (find != null) SKIN.field(c, find, "", T.get("control.flowsheet.find.hint"), false);
+            var rows = com.wormzjl.icheme.client.gui.control.FlowsheetPanel.nothing(List.of(), controllers, List.of(), true, java.util.Set.of(), T);
+            var area = com.wormzjl.icheme.client.gui.control.PlantGlass.panelArea(drawn);
+            var column = Column.place(rows, area.x(), area.y(), area.w(), M, Column.Metrics.COMPACT);
+            c.clip(area);
+            column.draw(c, 0, SKIN);
+            for (var p : column.rows())
+                if (p.row() instanceof Column.Buttons b)
+                    for (var spec : b.buttons())
+                        SKIN.button(c, p.slots().get(spec.key()), spec.text(), spec.latched() ? Skin.Press.CURRENT : !spec.active() ? Skin.Press.OFF : Skin.Press.REST, false);
+            c.unclip();
+        }
+    }
+
+    // ---- A Controller box's Program page, as ControlProgramPage draws it ----
+
+    /**
+     * One frame of a box's Program page: the frame and status, the glass with its diagram, the block palette and the keys, as
+     * {@code ControlProgramPage} paints them through {@code ProgramPage}. The diagram is built once and kept, as the screen keeps
+     * it while the draft, the view, the units and the selection stand; the view is fitted at the first frame and kept. The scene
+     * is the render tools' ({@code ControlPageSheets}): {@code cascade} the Cascade template with a value on every output,
+     * {@code full} a program at the block limit.
+     */
+    static final class Program {
+        final com.wormzjl.icheme.client.gui.control.ProgramPage.Layout layout = com.wormzjl.icheme.client.gui.control.ProgramPage.layout(W + 8, H + 8);
+        final com.wormzjl.icheme.client.gui.control.ProgramDiagram diagram;
+        final com.wormzjl.icheme.client.gui.control.ProgramView view = new com.wormzjl.icheme.client.gui.control.ProgramView();
+        final com.wormzjl.icheme.client.gui.control.ProgramPage.State state;
+        final String status;
+        final int tone, family;
+        final boolean editor;
+        boolean fitted;
+
+        Program(String which) throws Exception {
+            // The render tools read their texts through HeatDiagramRender.lang, which their main sets.
+            var render = Class.forName("HeatDiagramRender");
+            var read = render.getDeclaredMethod("lang", Path.class);
+            read.setAccessible(true);
+            var lang = render.getDeclaredField("lang");
+            lang.setAccessible(true);
+            lang.set(null, read.invoke(null, Path.of("src/main/resources/assets/icheme/lang/en_us.json")));
+            var sheets = Class.forName("ControlPageSheets");
+            Object scene;
+            if (which.equals("full")) {
+                var make = sheets.getDeclaredMethod("full");
+                make.setAccessible(true);
+                scene = make.invoke(null);
+            } else {
+                var make = sheets.getDeclaredMethod("template", com.wormzjl.icheme.client.gui.control.ProgramTemplates.Template.class);
+                make.setAccessible(true);
+                scene = make.invoke(null, com.wormzjl.icheme.client.gui.control.ProgramTemplates.Template.valueOf(which.toUpperCase(Locale.ROOT)));
+            }
+            var units = sheets.getDeclaredField("UNITS");
+            units.setAccessible(true);
+            var names = sheets.getDeclaredField("NAMES");
+            names.setAccessible(true);
+            var u = (com.wormzjl.icheme.client.gui.control.ProgramUnits) units.get(null);
+            var draft = (com.wormzjl.icheme.client.gui.control.ProgramDraft) part(scene, "draft");
+            var running = (com.wormzjl.icheme.client.gui.control.ProgramDraft) part(scene, "running");
+            @SuppressWarnings("unchecked")
+            var values = (Map<String, List<com.wormzjl.icheme.client.gui.control.ProgramDiagram.Value>>) part(scene, "values");
+            editor = (Boolean) part(scene, "editor");
+            family = (Integer) part(scene, "family");
+            status = (String) part(scene, "status");
+            tone = (Integer) part(scene, "tone");
+            boolean dirty = (Boolean) part(scene, "dirty");
+            var sub = (com.wormzjl.icheme.client.gui.control.ProgramPage.Page) part(scene, "sub");
+            diagram = new com.wormzjl.icheme.client.gui.control.ProgramDiagram(new com.wormzjl.icheme.client.gui.control.ProgramDiagram.Input(draft, running, values,
+                    (com.wormzjl.icheme.client.gui.control.ProgramDiagram.Names) names.get(null), u, java.util.Set.of(), null, null), M);
+            state = new com.wormzjl.icheme.client.gui.control.ProgramPage.State(sub, editor, family, 0, dirty, false, dirty, false, true, u.temperature().symbol(),
+                    u.pressure().symbol(), u.time().unit(""), false);
+        }
+
+        static Object part(Object record, String name) throws Exception {
+            var m = record.getClass().getDeclaredMethod(name);
+            m.setAccessible(true);
+            return m.invoke(record);
+        }
+
+        void frame(Counting c) {
+            c.batch(() -> draw(c));
+        }
+
+        private void draw(Counting c) {
+            SKIN.title(c, 10, 10, "Control Box");
+            com.wormzjl.icheme.client.gui.control.ProgramPage.paintFrame(c, SKIN, M, layout, status, tone);
+            com.wormzjl.icheme.client.gui.control.ProgramPage.paintGlass(c, SKIN, M, layout, diagram, view,
+                    T.get(com.wormzjl.icheme.client.gui.control.ProgramPage.KEY + (editor ? "empty" : "empty_reader")), !fitted);
+            fitted = true;
+            com.wormzjl.icheme.client.gui.control.ProgramPage.paintPalette(c, SKIN, M, layout, editor, family, 0, null,
+                    T.get(com.wormzjl.icheme.client.gui.control.ProgramPage.KEY + "reader"), T);
+            com.wormzjl.icheme.client.gui.control.ProgramPage.paintKeys(c, SKIN, com.wormzjl.icheme.client.gui.control.ProgramPage.keys(layout, state, T));
+        }
+    }
+
+    static void call(java.lang.reflect.Method m, Object arg) {
+        try {
+            m.invoke(null, arg);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     // ---- The phases ----
 
     static void framePhase(String page) throws Exception {
+        if (page.equals("control")) {
+            // A box's Control page (the simple form): the render tools' own page on the counting canvas, its rows built every
+            // frame as the screen builds them (ControlPageSheets.simple through a GuiPrototypes.Door).
+            var render = Class.forName("HeatDiagramRender");
+            var read = render.getDeclaredMethod("lang", Path.class);
+            read.setAccessible(true);
+            var lang = render.getDeclaredField("lang");
+            lang.setAccessible(true);
+            lang.set(null, read.invoke(null, Path.of("src/main/resources/assets/icheme/lang/en_us.json")));
+            var doors = Class.forName("GuiPrototypes$Door");
+            var make = doors.getDeclaredConstructor(Canvas.class, Skin.class, int.class, int.class, boolean.class);
+            make.setAccessible(true);
+            var simple = Class.forName("ControlPageSheets").getDeclaredMethod("simple", doors);
+            simple.setAccessible(true);
+            var layout = com.wormzjl.icheme.client.gui.common.ControlColumns.layout(W + 8, H + 8, false);
+            var one = new Counting();
+            Object first = make.newInstance(one, SKIN, layout.width(), layout.height(), false);
+            one.batch(() -> call(simple, first));
+            say("frame control at %d by %d: %s", layout.width(), layout.height(), one.line());
+            var c = new Counting();
+            Object door = make.newInstance(c, SKIN, layout.width(), layout.height(), false);
+            timed("frame-control", () -> c.batch(() -> call(simple, door)));
+            return;
+        }
+        if (page.startsWith("program")) {
+            String which = page.contains("-") ? page.substring(page.indexOf('-') + 1) : "cascade";
+            var program = new Program(which);
+            var one = new Counting();
+            program.frame(one);
+            say("frame %s at %d by %d: %s", page, W, H, one.line());
+            var c = new Counting();
+            timed("frame-" + page, () -> program.frame(c));
+            return;
+        }
+        if (page.equals("flowsheet")) {
+            var sheet = new Flowsheet();
+            var one = new Counting();
+            sheet.frame(one);
+            say("frame flowsheet at %d by %d: %s", W, H, one.line());
+            var c = new Counting();
+            timed("frame-flowsheet", () -> sheet.frame(c));
+            return;
+        }
         var console = new Console(page);
         var one = new Counting();
         console.frame(one);

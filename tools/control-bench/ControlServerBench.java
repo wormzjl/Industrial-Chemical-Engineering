@@ -186,7 +186,10 @@ public final class ControlServerBench {
             } catch (Exception e) {
                 throw new IllegalStateException("control-bench.properties in the game directory: " + e);
             }
-            plant = Plant.of(settings.getProperty("plant", "yard"));
+            var named = Plant.of(settings.getProperty("plant", "yard"));
+            // free=<n>: the plant with n sensors on no controller (the scaling budget: 400 against 4000).
+            plant = settings.containsKey("free") ? new Plant(named.name() + "-free" + settings.getProperty("free"), named.loops(), named.programs(), named.consoles(),
+                    named.plotted(), named.beacons(), Integer.parseInt(settings.getProperty("free")), named.island()) : named;
             out = Path.of(settings.getProperty("out", "control-bench"));
             warm = Double.parseDouble(settings.getProperty("warm", "60"));
             measure = Double.parseDouble(settings.getProperty("measure", "60"));
