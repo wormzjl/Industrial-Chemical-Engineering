@@ -448,6 +448,9 @@ public final class EquipmentServices {
             var from = new double[] {inside[0] + n[0] * ROUND_REACH, inside[1], inside[2] + n[2] * ROUND_REACH};
             var hit = nearest(surface, from, neg(n), carrier, ROUND_REACH + .05);
             if (hit == null) continue;
+            // Outward or sideways, never toward the equipment's middle: there the lid opens between its members, where no one
+            // stands (a 0.5 m drum's legs), and the instrument cable down the shell has no face to reach it by.
+            if (n[0] * (fit.north.sizeX() / 2. - hit[0]) + n[2] * (fit.north.sizeZ() / 2. - hit[2]) > .05) continue;
             var on = fit.onSupport(hit, f, carrier);
             if (on != null) return on;
         }
