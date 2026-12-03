@@ -1588,6 +1588,20 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   one cell, so the test world's build is the long run's. The CHANGELOG's cost line takes the final tree's
   counters (settled 1 629 kB, an open page 1 900 kB, eight walls 3 508 kB a cadence; the walls' +53 kB since the
   tenth fix is not split among the 80 commits between). Next: the second lane with `LANE_SINCE=0f7b11469`.
+- 2026-12-03, 18:05: the second lane at `a78e3ca48` (`LANE_SINCE=0f7b11469`, 17:53 to 18:03, exit 0; output in
+  `tmp/merge-lane/head/`, the first lane's kept in `tmp/merge-lane/head-first/`), read by the main thread. `test`
+  274 of 763 classes and `holdGates` 1 of 11: 1 803 tests, 0 failed; the regression skipped (it loads nothing
+  that changed). Campaigns: cold 15 of 18 clean (226, 473, 514), bundled 13 of 14 (579 on the wall deadline, as
+  in the lane of 2026-12-01), coking 30 of 36 (6, 118, 246, 279, 431, 621): the first lane's seeds, no new hold.
+  **GameTests: the server stopped after about 110 of 159 tests** on a `NullPointerException` in
+  `PlantSources.tankPort` (line 409, `placed.members.get(tank).shape()`): first as the failure of
+  `arestoreddcsrunsanunloadedcolumnanditsmembers` (batch `column-dcs-unloaded`), then in the batch `column-dcs`
+  from the control publication inside the server's tick, which ended the tick loop. *Read*: a regression of
+  `2026af811`: a node that is no reservoir used to leave `tankPort` with no contact; with `nodeContact` it goes
+  on, and a node on a column's tile that is no member of it has no entry. The thread's 14 batches held no
+  console on a column. Back to the performance thread (the fix, a unit test of the case, the three batches
+  together); then a third lane with `LANE_SINCE=a78e3ca48`. Open item for the owner: an exception in a sheet's
+  build, which is display data, ends the server's tick loop.
 
 ## Code areas (to change)
 
