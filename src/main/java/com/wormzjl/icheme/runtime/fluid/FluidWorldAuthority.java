@@ -2092,7 +2092,9 @@ public final class FluidWorldAuthority implements AutoCloseable {
         // order; only the motors act. A motor-only index belongs with the ledger's shaft accessors (machines lane, B-M1).
         // A creative motor is a data host too (part C of PUMP_SPEED_SHUT_VALVE_REVIEW.md): its socket stands on its block. A
         // motor's structure is reached through its shell at its shaft end (ShaftParts.shell): its origin may be no cell of it.
-        if(topology.onlineTick()%100==0) for(var motor:topology.shafts().values()) if(motor.kind()==com.wormzjl.icheme.science.machine.ShaftNetwork.Kind.MOTOR||motor.kind()==com.wormzjl.icheme.science.machine.ShaftNetwork.Kind.CREATIVE_MOTOR) {
+        // A generator is bound the same way (control system brief 8): its data socket carries its electric power and its run and
+        // power handles.
+        if(topology.onlineTick()%100==0) for(var motor:topology.shafts().values()) if(motor.kind()==com.wormzjl.icheme.science.machine.ShaftNetwork.Kind.MOTOR||motor.kind()==com.wormzjl.icheme.science.machine.ShaftNetwork.Kind.CREATIVE_MOTOR||motor.kind()==com.wormzjl.icheme.science.machine.ShaftNetwork.Kind.GENERATOR) {
             var motorLevel=server.getLevel(dimension(motor.position().dimension()));
             var pos=new BlockPos(motor.position().x(),motor.position().y(),motor.position().z());
             if(motorLevel==null)continue;
