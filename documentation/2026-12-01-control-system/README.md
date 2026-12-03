@@ -1259,6 +1259,20 @@ Lane: flowsheet and control (`runtime/control`, the new `science/control`). Clas
   (`probes/wall_preview.py`), front, rear and grazing views; not seen in a client. The block's collision box and its
   blockstate properties are unchanged; the item shows one framed panel. The look is the main thread's choice, open
   to the owner's veto.
+- 2026-12-03, 12:55: the review of brief 20's diff (a subagent, Opus high, read only) found nine defects; all nine went
+  to the wall thread to fix before brief 21's step 1. Two are high, each ending in "Duplicate controller facts" and a
+  world that refuses to load: (1) a wall record stays on its old origin cell when that panel is broken and the rest is
+  no wall, so a Control station or a Controller box placed there registers a second record at that position; (2) a
+  panel that arrives without an item placement (`/setblock`, a structure) or beside an unloaded chunk joins two walls,
+  and the winner's record moves onto the loser's. Decisions of the main thread: a record's position is always a cell
+  that holds one of its own panels (a component that is no wall anchors its record at its lowest, then leftmost
+  panel; no special case for walls in the position index); a component holding two or more records changes none of
+  them and shows a state word until the parts are apart again. The other seven: a chunk read with no loaded check
+  in `ControlPanelMenu.stillValid` (every tick, every control menu), the face culled with its origin's section, Back
+  from a wall's station, the first watcher's view a cadence late and a watch never sent again, one memoized
+  `RenderType` for every texture target ever made, a neighbour read with no loaded check, a view sent again on every
+  watch packet. Clean by the review: saves otherwise, packet bounds, pistons and contraptions, the off-screen draw's
+  state, server-side leaks, dedicated-server safety.
 
 ## Code areas (to change)
 
