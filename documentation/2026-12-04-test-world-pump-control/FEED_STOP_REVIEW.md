@@ -72,7 +72,7 @@ Each run takes its own path, which wall timing sets: the adaptive cadence reads 
 ## 4. The chain in the client (candidate)
 
 - First, trips on stale tables while the feed warms (3.1), lengthened by slow solves at game pace (3.2): the stop from t=5 758 to 7 398.
-- Then the fired heater's island re-forms and holds for ever (3.3): from t=8 800, island 1801.
+- Then the fired heater's island re-forms and holds for ever (3.3): from t=8 800, island 1801. Section 8 finds that its replay fails on the solver's own reason, not only on cost: the hold was more than a budget miss.
 
 ## 5. Options sent to the owner (chosen: feed stop A, cycle wait E, budget miss A)
 
@@ -123,9 +123,11 @@ Follow-up for any option: why one substep of the fired heater's island costs abo
 - The save: island 1801, 17 reservoirs and 17 pipes (the fired heater's island), committed at t=8 800, online tick 38 026, next retry at 40 172 (cadence 40), `HELD: round deadline`, no carried interval.
 - Its retry at t=40 172 (slice 8 800..8 840, 8 s of process) ran 31.5 s of wall, 31.1 s of CPU, and failed for a real reason: `Substep refinement exhausted: Phase/device active-set cycle` (Newton line search stalled 7 times, active-set cycle 13 times; 20 step attempts, 7 994 backtracks, 80 230 flashes).
 - One tick (0.2 s of process) fails the same way in 29 s: the cost and the failure do not fall with the slice. Each rerun repeats its counters exactly (deterministic).
-- So at the client's 5 s budget its failure read as "round deadline". Under budget miss A its job runs to 31 s, within the 45 s limit, and holds with the solver's own reason, on the ladder. **The change does not clear island 1801**: the round-deadline text hid a solver failure (an active-set cycle on a stalled Newton search), which a hold retries unchanged unless its inputs change.
+- So at the client's 5 s budget its failure read as "round deadline". Under budget miss A its job runs to 31 s, within the 45 s limit, and holds with the solver's own reason, on the ladder. **In the replay, the change does not clear island 1801**: the round-deadline text hid a solver failure (an active-set cycle on a stalled Newton search), which a hold retries unchanged unless its inputs change.
+- Bounds of that result: the replay runs in the test harness (`EventPathWorld`, the test network model), from the saved state after about 29 000 ticks of hold, with no carried interval. Whether budget miss A would have kept 1801 from holding at its first attempt in the client (t=8 800, before the hold ladder) is open.
 - AGENTS.md: a numerical guard is a rejected trial step, never a hold. This failure is a defect of the solve on this island's state, not a capability limit.
-- The cost is the same failure seen in 3.3: about 1.5 s per step attempt here, 0.3 s per substep in run 2. Not fixed in this package (owner, 2026-12-04).
+- Cost of budget miss A on a failing island: each ladder retry now uses about 31 s of a worker (20 step attempts, 80 230 flashes) instead of 5 s.
+- Candidate, not measured: that run 1's island 1808 failed the same way. Run 5's heater island was cost only (it committed in 3.4 s once allowed, run 6); 1808 was never replayed. The cost per step attempt here is about 1.5 s, against 0.3 s per substep in run 2. Not fixed in this package (owner, 2026-12-04).
 
 Follow-ups for the owner:
 
