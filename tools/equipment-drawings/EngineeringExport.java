@@ -69,9 +69,9 @@ public class EngineeringExport {
     emit("EXCHANGER_STANDARD", s);
     emit("EXCHANGER_CROSSFLOW", s.withExchangerType(ExchangerType.CROSSFLOW));
     // The body flanges' bolts at the small shells (batch 2026-12-01-equipment-visual-refinements).
-    emit("EXCHANGER_SMALLEST", EquipmentShape.unit(kind, .5, 2, heading, 2));
+    emit("EXCHANGER_SMALLEST", EquipmentShape.unit(kind, .75, 3, heading, 2));
     emit("EXCHANGER_1M", EquipmentShape.unit(kind, 1, 3, heading, 2));
-    var small = EquipmentShape.unit(kind, .5, 2, heading, 2);
+    var small = EquipmentShape.unit(kind, .75, 3, heading, 2);
     var large = EquipmentShape.unit(kind, 2.5, 12, heading, 2);
     exchangerBypass("EXCHANGER_TUBE_PAIRED", s, EquipmentShape.ExchangerBypass.TUBE_PAIRED);
     exchangerBypass("EXCHANGER_SHELL_PAIRED", s, EquipmentShape.ExchangerBypass.SHELL_PAIRED);

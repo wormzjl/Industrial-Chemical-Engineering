@@ -554,7 +554,7 @@ public final class SizingPage {
             return new TurbineSizing.Size(duty.power(), duty.steam(), duty.exhaust());
         }
         if (size instanceof DrumSizing.Size d) return switch (field) {
-            case "diameter" -> resized(size, field, Math.clamp(Math.round((d.diameter() + .5 * by) * 2) / 2., EquipmentShape.MIN_DIAMETER, EquipmentShape.MAX_DIAMETER));
+            case "diameter" -> resized(size, field, Math.clamp(Math.round((d.diameter() + .5 * by) * 2) / 2., d.leastDiameter(), EquipmentShape.MAX_DIAMETER));
             case "length" -> resized(size, field, Math.clamp(d.length() + by, 1, (int) EquipmentShape.MAX_TANGENT_LENGTH));
             default -> null;
         };

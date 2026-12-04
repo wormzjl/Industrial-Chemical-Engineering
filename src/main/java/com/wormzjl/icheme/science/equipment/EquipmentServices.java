@@ -311,12 +311,20 @@ public final class EquipmentServices {
         double size = north.diameter(), y = CASE_CENTRE;
         int front = 5;
         double[] anchor = null, preferred = null;
+        // Further places along the equipment, tried in turn before a post: its other supports, a tower's wall further round.
+        List<double[]> further = List.of();
         Set<Material> carrier = MOUNT;
         switch (kind) {
             // A desalter on its front saddle (batch 2026-11-16-solute-reaction-system, WP6); a lying drum on its first support.
-            case DESALTER -> anchor = attempt(() -> support(surface, y, true, fit.zones));
+            case DESALTER -> {
+                further = surface.supports(y, true, fit.zones);
+                anchor = further.isEmpty() ? null : further.getFirst();
+            }
             case DRUM -> {
-                if (north.orientation().horizontal()) anchor = attempt(() -> support(surface, y, true, fit.zones));
+                if (north.orientation().horizontal()) {
+                    further = surface.supports(y, true, fit.zones);
+                    anchor = further.isEmpty() ? null : further.getFirst();
+                }
                 else {
                     double a = north.axis(), z = a + Math.min(Math.max(.6, .16 * size), .6 * size / 2);
                     carrier = north.support() > 0 ? Set.of(Material.SUPPORT) : Set.of(Material.SUPPORT, Material.SHELL, Material.HEAD);
@@ -356,7 +364,10 @@ public final class EquipmentServices {
                 carrier = Set.of(Material.STEELWORK);
                 anchor = nearest(surface, new double[] {leg[0] + 1, y, leg[2]}, new double[] {-1, 0, 0}, Set.of(Material.STEELWORK), 1.2);
             }
-            case EXCHANGER, KETTLE, COMPRESSOR, VERTICAL_HEATER, CABIN_HEATER -> anchor = attempt(() -> support(surface, y, false, fit.zones));
+            case EXCHANGER, KETTLE, COMPRESSOR, VERTICAL_HEATER, CABIN_HEATER -> {
+                further = surface.supports(y, false, fit.zones);
+                anchor = further.isEmpty() ? null : further.getFirst();
+            }
             case INDUCED_DRAFT_COOLING_TOWER -> {
                 front = 2;
                 carrier = Set.of(Material.TOWER_PANEL);
@@ -366,6 +377,14 @@ public final class EquipmentServices {
                 double a = size / 2 + .5;
                 carrier = Set.of(Material.CONCRETE);
                 anchor = attempt(() -> surface.ray(0, north.transform().point(new double[] {0, y, a + 1.5}), 1, Set.of(Material.CONCRETE)));
+                // On a large tower the wall runs on in the case's cell column past its glands' leads' reach: further round.
+                var round = new ArrayList<double[]>();
+                for (double off = 3.5; off <= 7.5; off += 2) {
+                    double at = off;
+                    var hit = attempt(() -> surface.ray(0, north.transform().point(new double[] {0, y, a + at}), 1, Set.of(Material.CONCRETE)));
+                    if (hit != null) round.add(hit);
+                }
+                further = round;
             }
             // A pump's case on its own post beside the baseplate's corner (data only).
             case PUMP, CENTRIFUGAL_COMPRESSOR -> {
@@ -415,6 +434,17 @@ public final class EquipmentServices {
                 var on = fit.onSupport(web, sign < 0 ? 2 : 3, Set.of(Material.SUPPORT));
                 if (on != null) return on;
             }
+        if (kind == EquipmentShape.Kind.AIR_COOLER) {
+            var on = legFront(fit, surface, unit);
+            if (on != null) return on;
+        }
+        // Further along the equipment: its other supports in turn (a heater's other pedestals), a tower's wall further round.
+        for (var at : further) {
+            if (at == anchor) continue;
+            var on = fit.onSupport(at, front, carrier);
+            if (on == null) on = roundSupport(fit, surface, at, front, carrier);
+            if (on != null) return on;
+        }
         if (preferred == null) {
             var n = LineGeometry.step(front);
             preferred = new double[] {n[0] > 0 ? north.sizeX() - .6 : north.sizeX() / 2., y, n[2] < 0 ? .6 : north.sizeZ() / 2.};
@@ -448,10 +478,25 @@ public final class EquipmentServices {
             var from = new double[] {inside[0] + n[0] * ROUND_REACH, inside[1], inside[2] + n[2] * ROUND_REACH};
             var hit = nearest(surface, from, neg(n), carrier, ROUND_REACH + .05);
             if (hit == null) continue;
-            // Outward or sideways, never toward the equipment's middle: there the lid opens between its members, where no one
-            // stands (a 0.5 m drum's legs), and the instrument cable down the shell has no face to reach it by.
-            if (n[0] * (fit.north.sizeX() / 2. - hit[0]) + n[2] * (fit.north.sizeZ() / 2. - hit[2]) > .05) continue;
             var on = fit.onSupport(hit, f, carrier);
+            if (on != null) return on;
+        }
+        return null;
+    }
+
+    /**
+     * An air cooler's case on its front corner leg's front face, the lid to the front, slid toward the bay until its glands
+     * stand inside the frame (owner's pick E, 2026-12-04): where a beam at the motors' level runs along the leg line through
+     * the case's cells (4 m legs under a wide bay), so that the gland facing along it has no free cell in reach.
+     */
+    private static Place legFront(Fit fit, ServiceSurface surface, ProcessUnit unit) {
+        double y = CASE_CENTRE;
+        var leg = unit.serviceAnchor;
+        var face = attempt(() -> surface.ray(2, new double[] {leg[0], y, 0}, -1, Set.of(Material.STEELWORK)));
+        if (face == null) return null;
+        double side = .01 + CASE_WIDTH / 2 + SOCKET_OUT + GLAND_TIP + .005;
+        for (double x = Math.max(face[0], side); x <= side + .2; x += .025) {
+            var on = fit.pad(new double[] {x, y, face[2]}, 2);
             if (on != null) return on;
         }
         return null;
@@ -634,7 +679,7 @@ public final class EquipmentServices {
             return null;
         }
 
-        private Place pad(double[] anchor, int front) {
+        Place pad(double[] anchor, int front) {
             var n = LineGeometry.step(front);
             for (int k = 0; STANDOFF + .01 * k <= MAX_STANDOFF + 1e-9; k++) {
                 double off = STANDOFF + .01 * k + CASE_DEPTH / 2;
@@ -889,12 +934,14 @@ public final class EquipmentServices {
     private static void legs(Mesh mesh, ServiceSurface surface, Place p, double y, double back) {
         var n = p.n();
         var behind = neg(n);
+        double stand = p.support() == null ? 0 : dot(sub(p.centre(), p.support()), n) - CASE_DEPTH / 2;
+        double far = Math.max(MAX_STANDOFF, stand) + .05;
         for (double across : new double[] {CASE_WIDTH / 2 + BRACKET_OVER - BRACKET / 2, .12, 0}) {
             var roots = new ArrayList<double[]>();
             var at = new ArrayList<Double>();
             for (double side : across == 0 ? new double[] {0} : new double[] {-across, across}) {
                 var from = p.at(-back, side, y);
-                var root = nearest(surface, from, behind, p.end() ? MACHINE_MOUNT : MOUNT, MAX_STANDOFF + .05);
+                var root = nearest(surface, from, behind, p.end() ? MACHINE_MOUNT : MOUNT, far);
                 if (root == null) break;
                 roots.add(root);
                 at.add(side);
@@ -906,6 +953,17 @@ public final class EquipmentServices {
                 var leg = p.box(-back - reach, -back, at.get(i) - BRACKET / 2, at.get(i) + BRACKET / 2, y - BRACKET / 2, y + BRACKET / 2);
                 mesh.box(lo(leg), hi(leg), ALL_FACES, Material.STEELWORK);
             }
+            return;
+        }
+        // A case standing past its member's edge (an air cooler's leg front, legFront): one leg where the member is behind it.
+        for (double side = -(CASE_WIDTH / 2 + BRACKET_OVER - BRACKET / 2); side <= CASE_WIDTH / 2 + BRACKET_OVER - BRACKET / 2 + 1e-9; side += .02) {
+            var from = p.at(-back, side, y);
+            var root = nearest(surface, from, behind, MOUNT, far);
+            if (root == null) continue;
+            double reach = dot(sub(from, root), n);
+            if (reach < 1e-4) return;
+            var leg = p.box(-back - reach, -back, side - BRACKET / 2, side + BRACKET / 2, y - BRACKET / 2, y + BRACKET / 2);
+            mesh.box(lo(leg), hi(leg), ALL_FACES, Material.STEELWORK);
             return;
         }
     }
@@ -1102,11 +1160,6 @@ public final class EquipmentServices {
             }
             throw interrupted;
         }
-    }
-
-    private static double[] support(
-            ServiceSurface surface, double height, boolean first, List<double[]> zones) {
-        return surface.support(height, first, zones);
     }
 
     /**

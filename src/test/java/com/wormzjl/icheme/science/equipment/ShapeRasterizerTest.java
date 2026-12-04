@@ -131,29 +131,29 @@ class ShapeRasterizerTest {
      * and steam), and units at their smallest, odd and largest sizes. (0.5, 5) lying puts a saddle face exactly on a cell
      * plane; (10, 60) is the report's largest vessel.
      */
-    private static final List<EquipmentShape> SHAPES = List.of(new EquipmentShape(.5, 1), new EquipmentShape(2, 3),
+    private static final List<EquipmentShape> SHAPES = List.of(new EquipmentShape(1, 1), new EquipmentShape(2, 3),
             new EquipmentShape(2.5, 2), new EquipmentShape(3, 9), new EquipmentShape(4, 5), new EquipmentShape(10, 60),
             drum(2, 3, Orientation.VERTICAL, Heading.NORTH, 4), drum(6, 10, Orientation.VERTICAL, Heading.EAST, 5),
             drum(2.5, 2, Orientation.HORIZONTAL, Heading.WEST, 1), drum(3, 9, Orientation.HORIZONTAL, Heading.NORTH, 2),
-            drum(.5, 5, Orientation.HORIZONTAL, Heading.SOUTH, 1), drum(4, 12, Orientation.HORIZONTAL, Heading.EAST, 1),
+            drum(1.5, 5, Orientation.HORIZONTAL, Heading.SOUTH, 1), drum(4, 12, Orientation.HORIZONTAL, Heading.EAST, 1),
             drum(3, 9, Orientation.HORIZONTAL, Heading.EAST, EquipmentShape.minimumBootSupport(3, 9),
                     EquipmentShape.defaultConnections(3, 9, Orientation.HORIZONTAL, EquipmentShape.minimumBootSupport(3, 9), true), true),
             // Boot drums (owner decision 2026-10-25: the outlets at the front end, the oil between the boot and the front head):
-            // a 1 m drum 6 m long (owner request: a boot from 6 m; its oil leaves the front head) and an 8 m drum 7 m long.
-            drum(1, 6, Orientation.HORIZONTAL, Heading.SOUTH, EquipmentShape.minimumBootSupport(1, 6), List.of(), true),
+            // the least lying drum 6 m long (owner request: a boot from 6 m; its oil leaves the front head) and an 8 m drum 7 m long.
+            drum(1.5, 6, Orientation.HORIZONTAL, Heading.SOUTH, EquipmentShape.minimumBootSupport(1.5, 6), List.of(), true),
             drum(8, 7, Orientation.HORIZONTAL, Heading.WEST, EquipmentShape.minimumBootSupport(8, 7),
                     EquipmentShape.defaultConnections(8, 7, Orientation.HORIZONTAL, EquipmentShape.minimumBootSupport(8, 7), true), true),
             // Bottom outlets turned (owner request 2026-10-25) to the left, the back and the right.
             drum(3, 4, Orientation.VERTICAL, Heading.NORTH, 4, EquipmentShape.defaultConnections(3, 4, Orientation.VERTICAL, 4, false, 1), false, 1),
             drum(6, 10, Orientation.VERTICAL, Heading.EAST, 5, EquipmentShape.defaultConnections(6, 10, Orientation.VERTICAL, 5, false, 2), false, 2),
-            drum(.5, 4, Orientation.VERTICAL, Heading.SOUTH, EquipmentShape.minimumSkirt(.5),
-                    EquipmentShape.defaultConnections(.5, 4, Orientation.VERTICAL, EquipmentShape.minimumSkirt(.5), false, 3), false, 3),
+            drum(1, 4, Orientation.VERTICAL, Heading.SOUTH, EquipmentShape.minimumSkirt(1),
+                    EquipmentShape.defaultConnections(1, 4, Orientation.VERTICAL, EquipmentShape.minimumSkirt(1), false, 3), false, 3),
             EquipmentShape.column(3, ColumnTrays.simple(12, 6), Heading.SOUTH, 4),
             EquipmentShape.column(1.5, new ColumnTrays(25, 13, List.of(8), List.of(26), List.of(new ColumnTrays.Pumparound(6, 4), new ColumnTrays.Pumparound(15, 13))),
                     Heading.EAST, EquipmentShape.minimumSkirt(1.5)),
             EquipmentShape.column(.5, new ColumnTrays(30, 15, List.of(8, 20), List.of(31), List.of(new ColumnTrays.Pumparound(6, 4),
                     new ColumnTrays.Pumparound(12, 10), new ColumnTrays.Pumparound(18, 16), new ColumnTrays.Pumparound(26, 24))), Heading.NORTH, EquipmentShape.minimumSkirt(.5)),
-            EquipmentShape.unit(Kind.EXCHANGER, .5, 2, Heading.NORTH, 2), EquipmentShape.unit(Kind.EXCHANGER, .75, 3, Heading.EAST, 2),
+            EquipmentShape.unit(Kind.EXCHANGER, .75, 3, Heading.NORTH, 2), EquipmentShape.unit(Kind.EXCHANGER, .75, 3, Heading.EAST, 2),
             EquipmentShape.unit(Kind.EXCHANGER, 2.5, 12, Heading.WEST, 3), EquipmentShape.unit(Kind.KETTLE, .5, 2, Heading.SOUTH, 2),
             EquipmentShape.unit(Kind.KETTLE, 2, 10, Heading.EAST, 2), EquipmentShape.unit(Kind.AIR_COOLER, 3, 6, Heading.NORTH, 5),
             EquipmentShape.unit(Kind.EJECTOR, .1, 1, Heading.NORTH, 1), EquipmentShape.unit(Kind.EJECTOR, .3, 1, Heading.EAST, 5),
@@ -673,7 +673,7 @@ class ShapeRasterizerTest {
         // and its neck's hub before its flange face. One metre less skirt is refused.
         double max = PipeSizes.MAX_OUTSIDE, port = EquipmentShape.portRadius(max);
         for (boolean column : new boolean[]{false, true})
-            for (double d = EquipmentShape.MIN_DIAMETER; d <= (column ? EquipmentShape.MAX_COLUMN_DIAMETER : EquipmentShape.MAX_DIAMETER); d += .5) {
+            for (double d = EquipmentShape.minDiameter(column ? Kind.COLUMN : Kind.DRUM, Orientation.VERTICAL); d <= (column ? EquipmentShape.MAX_COLUMN_DIAMETER : EquipmentShape.MAX_DIAMETER); d += .5) {
                 double size = d;
                 int least = EquipmentShape.minimumSkirt(d);
                 assertThrows(IllegalArgumentException.class, () -> {
@@ -738,7 +738,7 @@ class ShapeRasterizerTest {
         // largest and its clearance, on a small drum too (owner decision 2026-10-21: the hole takes the pipe's size).
         assertEquals(0, new EquipmentShape(3, 4).openingRadius());
         assertEquals(0, drum(3, 4, Orientation.HORIZONTAL, Heading.NORTH, 2).openingRadius());
-        assertEquals(EquipmentShape.portRadius(PipeSizes.MAX_OUTSIDE), drum(.5, 4, Orientation.VERTICAL, Heading.NORTH, EquipmentShape.minimumSkirt(.5)).openingRadius(), 1e-12);
+        assertEquals(EquipmentShape.portRadius(PipeSizes.MAX_OUTSIDE), drum(EquipmentShape.MIN_DRUM_DIAMETER, 4, Orientation.VERTICAL, Heading.NORTH, EquipmentShape.minimumSkirt(EquipmentShape.MIN_DRUM_DIAMETER)).openingRadius(), 1e-12);
     }
 
     @Test
@@ -786,7 +786,7 @@ class ShapeRasterizerTest {
                     assertEquals(other == q ? 2 : 0, crossings(standing, toward(standing, other, 1, 0, 1.1), toward(standing, other, r0 + .05, 0, 1.1)), at + " side " + other);
             }
         // Every skirted drum at every turn: its defaults meet nothing.
-        for (double d = EquipmentShape.MIN_DIAMETER; d <= EquipmentShape.MAX_DIAMETER; d += .5)
+        for (double d = EquipmentShape.MIN_DRUM_DIAMETER; d <= EquipmentShape.MAX_DIAMETER; d += .5)
             for (int length : new int[]{1, 2, 4, 12})
                 for (int q = 0; q < EquipmentShape.CONNECTION_SIDES; q++) {
                     int skirt = EquipmentShape.minimumSkirt(d);
@@ -862,7 +862,7 @@ class ShapeRasterizerTest {
         // Owner report 2026-10-16: the default lying drum's connection met a saddle. Every new drum's connection meets
         // nothing, and a connection put where a saddle stands moves to the nearest free station on its own side.
         for (var orientation : List.of(Orientation.VERTICAL, Orientation.HORIZONTAL))
-            for (double d = .5; d <= EquipmentShape.MAX_DIAMETER; d += .5)
+            for (double d = EquipmentShape.minDiameter(Kind.DRUM, orientation); d <= EquipmentShape.MAX_DIAMETER; d += .5)
                 for (int length = 1; length <= 24; length += length < 8 ? 1 : 4)
                     for (int support : orientation.horizontal() ? new int[]{1, 2, 3} : new int[]{0, EquipmentShape.minimumSkirt(d), EquipmentShape.defaultSupport(d, orientation)}) {
                         var drum = drum(d, length, orientation, Heading.NORTH, support);
@@ -887,7 +887,7 @@ class ShapeRasterizerTest {
         // default connections meet neither.
         int boots = 0;
         for (var orientation : List.of(Orientation.VERTICAL, Orientation.HORIZONTAL))
-            for (double d = .5; d <= EquipmentShape.MAX_DIAMETER; d += .5)
+            for (double d = EquipmentShape.minDiameter(Kind.DRUM, orientation); d <= EquipmentShape.MAX_DIAMETER; d += .5)
                 for (int length = 1; length <= 24; length += length < 8 ? 1 : 4) {
                     var plain = drum(d, length, orientation, Heading.NORTH, EquipmentShape.defaultSupport(d, orientation));
                     assertEquals(d >= .9 && (orientation.horizontal() || length >= 2), plain.manway() != null, plain.toString());
@@ -938,7 +938,7 @@ class ShapeRasterizerTest {
         // drop through block columns clear of the saddles' blocks. A drum whose saddles cannot keep the boot clear takes none.
         double saddle = EquipmentShape.SADDLE_WIDTH / 2 + .15;
         int boots = 0;
-        for (double d = EquipmentShape.MIN_DIAMETER; d <= EquipmentShape.MAX_DIAMETER; d += .5)
+        for (double d = EquipmentShape.MIN_LYING_DRUM_DIAMETER; d <= EquipmentShape.MAX_DIAMETER; d += .5)
             for (int length = 1; length <= 40; length++) {
                 var b = EquipmentShape.bootFor(d, length);
                 if (length >= 6 && d >= 1) assertNotNull(b, d + " x " + length);
@@ -990,7 +990,7 @@ class ShapeRasterizerTest {
                 var vapour = drum.nozzles().stream().filter(n -> n.role() == EquipmentShape.Role.VAPOUR_OUTLET).findFirst().orElseThrow();
                 for (var c : drum.connections()) assertTrue(vapour.base()[1] < c.station() + .5, at + " connection at " + c.station());
             }
-        assertTrue(boots > 700, boots + " boots");
+        assertTrue(boots > 650, boots + " boots");
         // Owner decision 2026-10-25 (a reflux drum's drawing: saddles 500 mm inside the tangent lines of a 4000 mm drum, the
         // boot leaning to the outlet end, its centre about a quarter of T/T from the tangent line): the 3 x 9 drum's boot
         // hangs 2.75 m from its front tangent line, its oil outlet on its head's bottom beyond the saddle at 1.875 m; the

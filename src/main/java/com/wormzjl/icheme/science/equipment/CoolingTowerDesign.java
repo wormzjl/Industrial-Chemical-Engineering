@@ -14,12 +14,13 @@ final class CoolingTowerDesign extends UnitDesign {
         // Computed in its overrides: minSize, maxSize, sizeStep, minLength, maxLength, sizeRow, lengthRow, moves.
         // Layout 2: the standard service case (K-A, batch 2026-12-01-equipment-visual-refinements).
         // Layout 5: the fan tower's basin wall flush with its casing, the service case's glands' cables reaching free cells
-        // (batch 2026-12-03-performance-mod-compat).
+        // (batch 2026-12-03-performance-mod-compat). Layout 6: a large natural-draft tower's case further round its basin wall,
+        // not on its own post (2026-12-04).
         super(new Sizes(Sizes.COMPUTED, Sizes.COMPUTED, Sizes.COMPUTED,
                 Sizes.COMPUTED, Sizes.COMPUTED,
                 0, 0,
                 Orientation.VERTICAL, null, null, null, false,
-                5));
+                6));
         this.natural=natural;
     }
     @Override public double minSize(){return natural?40:8;}
