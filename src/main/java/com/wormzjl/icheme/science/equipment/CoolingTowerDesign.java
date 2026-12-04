@@ -13,11 +13,13 @@ final class CoolingTowerDesign extends UnitDesign {
     CoolingTowerDesign(boolean natural) {
         // Computed in its overrides: minSize, maxSize, sizeStep, minLength, maxLength, sizeRow, lengthRow, moves.
         // Layout 2: the standard service case (K-A, batch 2026-12-01-equipment-visual-refinements).
+        // Layout 5: the fan tower's basin wall flush with its casing, the service case's glands' cables reaching free cells
+        // (batch 2026-12-03-performance-mod-compat).
         super(new Sizes(Sizes.COMPUTED, Sizes.COMPUTED, Sizes.COMPUTED,
                 Sizes.COMPUTED, Sizes.COMPUTED,
                 0, 0,
                 Orientation.VERTICAL, null, null, null, false,
-                4));
+                5));
         this.natural=natural;
     }
     @Override public double minSize(){return natural?40:8;}
@@ -54,12 +56,11 @@ final class CoolingTowerDesign extends UnitDesign {
         for(var face:faces){
             double[] start=face[0],along=face[1],out=face[2];double length=along[0]!=0?w:l;
             boolean air=along[0]!=0?bank.columns()>=bank.rows():bank.rows()>=bank.columns();
+            // The basin's wall flush with the casing above it (owner, 2026-12-03: "Rim flush with casing"): its face on the
+            // cell line, so the service case on it stands in the free row in front and its glands' cables reach.
             double[] from=at(start,along,0,0,out,0),to=at(start,along,length,0,out,-.1);
-            u.solids.add(ProcessUnit.Solid.box(min(from,to,rim),max(from,to,deck)));
-            double[] lip=at(start,along,-RIM,0,out,RIM),end=at(start,along,length+RIM,0,out,0);
-            u.solids.add(ProcessUnit.Solid.box(min(lip,end,0),max(lip,end,rim)));
-            panels(u,lip,along,out,length+2*RIM,0,rim,rim,Material.TOWER_PANEL);
-            u.mesh.flat(List.of(at(start,along,-RIM,rim,out,RIM),at(start,along,length+RIM,rim,out,RIM),at(start,along,length,rim,out,0),at(start,along,0,rim,out,0)),new double[]{0,1,0},Material.TOWER_PANEL);
+            u.solids.add(ProcessUnit.Solid.box(min(from,to,0),max(from,to,deck)));
+            panels(u,start,along,out,length,0,rim,rim,Material.TOWER_PANEL);
             panels(u,start,along,out,length,rim,inlet,2,air?Material.TOWER_LOUVER:Material.TOWER_PANEL);
             panels(u,start,along,out,length,inlet,deck,4,Material.TOWER_PANEL);
         }
@@ -92,7 +93,7 @@ final class CoolingTowerDesign extends UnitDesign {
             u.mouth("fan_exhaust_"+(x*bank.rows()+z),cx,cz,mouth,top);
         }
         nozzle(u,Role.HOT_WATER_INLET,w/2,t.distributorHeight(),0,2,-1,.05);
-        basinOutlet(u,w/2,l);
+        basinOutlet(u,w/2,l,.05);
         // One ladder up the end wall to the deck's corner, where the stack leaves room to step off; a rest hangs off the wall.
         double level=t.deckHeight(),station=.85;
         double[] x={1,0,0},z={0,0,1},back={-1,0,0},up={0,0,-1};
@@ -102,8 +103,6 @@ final class CoolingTowerDesign extends UnitDesign {
         u.railing(new Access.Line(new double[]{w,0,l},back,z,w),level,0);
         u.railing(new Access.Line(new double[]{0,0,l},up,back,l),level,0);
     }
-    /** The basin's rim stands this far outside the casing, m. */
-    private static final double RIM=.2;
     private static double[] at(double[] start,double[] along,double s,double y,double[] out,double off){
         return new double[]{start[0]+along[0]*s+out[0]*off,y,start[2]+along[2]*s+out[2]*off};
     }
@@ -189,14 +188,18 @@ final class CoolingTowerDesign extends UnitDesign {
         double lower=shellRadius(throat,shellScale,zthroat,b,base,base),upper=shellRadius(throat,shellScale,zthroat,b,base,base+4);
         double inletY=Math.floor(base+3.5)+.5,inletRadius=lower+(upper-lower)*(inletY-base)/4;
         nozzle(u,Role.HOT_WATER_INLET,axis,base+3.5,axis-r,2,-1,r-inletRadius+.1);
-        basinOutlet(u,axis,axis+r);
+        basinOutlet(u,axis,axis+r,-.1);
     }
     private static double shellRadius(double throat,double scale,double zthroat,double b,double base,double y){
         return scale*throat*Math.sqrt(1+DeterministicMath.pow((y-base-zthroat)/b,2));
     }
-    /** Both tower kinds draw and register their only outlet in the bottom basin wall. */
-    private static void basinOutlet(ProcessUnit u,double x,double z){
-        nozzle(u,Role.COLD_WATER_OUTLET,x,.5,z,2,1,-.1);
+    /**
+     * Both tower kinds draw and register their only outlet in the bottom basin wall, its root {@code depth} inside the wall's
+     * outer line: a fan tower's wall is flush with its casing, 0.1 m thick inside the cell line; a natural tower's basin wall
+     * stands outside its outlet's reference.
+     */
+    private static void basinOutlet(ProcessUnit u,double x,double z,double depth){
+        nozzle(u,Role.COLD_WATER_OUTLET,x,.5,z,2,1,depth);
     }
     /** The shared pipe-sized neck starts inside the wall; depth is measured inward from the external flange reference. */
     private static void nozzle(ProcessUnit u,Role role,double x,double y,double z,int axis,int sign,double depth){

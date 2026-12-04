@@ -19,7 +19,6 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
-import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import java.util.function.Predicate;
 
@@ -279,19 +278,12 @@ public final class ControlYard {
     }
 
     /**
-     * The yard beside the column test world's plant {@code rig}, its spawn at {@code spawn} and the simulator at
-     * {@code simulator}; the plant's start has ended once {@code flag} holds no chunk. A fault is logged; the plant stands and starts.
-     */
-    static void build(ServerLevel level, CrudeUnitPlant.Rig rig, ColumnTestWorld.Flag flag, BlockPos spawn, BlockPos simulator) {
-        build(level, rig, spawn, simulator, () -> flag.chunks.length == 0);
-    }
-
-    /**
      * The yard beside the plant {@code rig} (the world's, or a GameTest's): placed by the place rule, its chunks held by the yard
      * itself until its jobs end (the plant's start releases only the plant's), its blocks placed and its jobs begun;
-     * {@code startEnded} is true once the plant's start has ended. The layout, or null where the build failed (logged).
+     * nothing waits for the plant's start. The layout, or null where the build failed (logged); a fault leaves the plant
+     * standing and starting.
      */
-    public static @Nullable Layout build(ServerLevel level, CrudeUnitPlant.Rig rig, BlockPos spawn, BlockPos simulator, BooleanSupplier startEnded) {
+    public static @Nullable Layout build(ServerLevel level, CrudeUnitPlant.Rig rig, BlockPos spawn, BlockPos simulator) {
         try {
             var plantBox = Box.of(rig.plant.low, rig.plant.high);
             var meets = meets(plantBox, simulator);
@@ -303,7 +295,7 @@ public final class ControlYard {
                 sign(level, pad.sign(), pad.example().sign());
             }
             base(level, layout.wall().below(WALL_BASE), WALL_COLUMNS, WALL_BASE);
-            part(jobs, "monitoring station", () -> station = YardStation.build(rig, layout, startEnded));
+            part(jobs, "monitoring station", () -> station = YardStation.build(rig, layout));
             ControlExamples.build(level, layout, jobs);
             IChemE.LOGGER.info("control_yard built shift={} station={} wall={} box={}..{} jobs={}", layout.shift(), layout.station().toShortString(),
                     layout.wall().toShortString(), layout.yard().low().toShortString(), layout.yard().high().toShortString(), jobs.size());

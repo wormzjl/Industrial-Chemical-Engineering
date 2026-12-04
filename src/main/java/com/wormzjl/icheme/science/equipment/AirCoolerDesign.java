@@ -25,11 +25,12 @@ final class AirCoolerDesign extends UnitDesign {
         // diameters above grade, more than the half diameter of free air a forced-draft fan usually takes.
         // Computed in its overrides: minLength.
         // Layout 2: the standard service case (K-A, batch 2026-12-01-equipment-visual-refinements).
+        // Layout 4: the service case turned round its corner leg where its glands' cables reach free cells (batch 2026-12-03-performance-mod-compat).
         super(new Sizes(1.5, 6, .5,
                 Sizes.COMPUTED, ProcessUnit.MAX_BAY_LENGTH,
                 3, EquipmentShape.MAX_SUPPORT,
                 Orientation.HORIZONTAL, "bay", null, "bundle_height", true,
-                3));
+                4));
     }
 
     /** The shortest bay of width {@code size} whose fans cover {@link ProcessUnit#FAN_COVERAGE} of its bundle face. */

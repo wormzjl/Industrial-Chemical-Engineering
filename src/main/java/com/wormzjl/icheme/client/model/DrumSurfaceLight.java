@@ -84,6 +84,27 @@ public final class DrumSurfaceLight {
         return sample(origin, x, y, z, pos -> facing(BlockPos.getX(pos), BlockPos.getY(pos), BlockPos.getZ(pos), nx, ny, nz, lightAt));
     }
 
+    /** Cells read per axis around a shell cell: {@link #skin} samples a vertex's cell and its neighbour (±1), and {@link #facing} adds one more. */
+    static final int REACH = 2;
+
+    /**
+     * {@code lightAt} memoised for the cells within {@link #REACH} of {@code centre} on every axis; a cell farther out is
+     * read directly. Each axis is checked on its own, so no offset can alias another cell's slot.
+     */
+    public static LongToIntFunction cached(BlockPos centre, LongToIntFunction lightAt) {
+        int side = 2 * REACH + 1;
+        var samples = new int[side * side * side];
+        java.util.Arrays.fill(samples, -1);
+        int ox = centre.getX(), oy = centre.getY(), oz = centre.getZ();
+        return packed -> {
+            int dx = BlockPos.getX(packed) - ox, dy = BlockPos.getY(packed) - oy, dz = BlockPos.getZ(packed) - oz;
+            if (Math.abs(dx) > REACH || Math.abs(dy) > REACH || Math.abs(dz) > REACH) return lightAt.applyAsInt(packed);
+            int index = ((dx + REACH) * side + dy + REACH) * side + dz + REACH;
+            if (samples[index] == -1) samples[index] = lightAt.applyAsInt(packed);
+            return samples[index];
+        };
+    }
+
     private static int brighter(int a, int b) {
         return Math.max(a >>> 16, b >>> 16) << 16 | Math.max(a & 0xffff, b & 0xffff);
     }

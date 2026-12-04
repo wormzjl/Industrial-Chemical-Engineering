@@ -28,6 +28,13 @@ public final class EquipmentServices {
     public static final double GLAND_ROOM = .3;
     /** A socket's datum out of the case's side, the gland's reach past it and its flange's radius, m ({@link SocketGeometry#polygons}). */
     static final double SOCKET_OUT = .04, GLAND_TIP = .055, GLAND_RADIUS = .11;
+    /**
+     * A gland's lead ({@link com.wormzjl.icheme.runtime.control.DataPorts}): how many of the structure's own cells it steps
+     * through, and how far from the socket its first free cell may be, m. Past either, the cable cell falls back to the
+     * structure's own cell and no cable reaches the socket.
+     */
+    static final int LEAD_STEPS = 8;
+    static final double LEAD_REACH = 4;
     /** The gap between the case's back and a flat support, bridged by its brackets' legs, m; the most it stands off a curved one. */
     static final double STANDOFF = .03, MAX_STANDOFF = .3;
     /** The channel brackets: their height centres from the case's centre, their section, their reach past the case's sides, m. */
@@ -391,6 +398,8 @@ public final class EquipmentServices {
         if (anchor != null) {
             var on = fit.onSupport(anchor, front, carrier);
             if (on != null) return on;
+            on = roundSupport(fit, surface, anchor, front, carrier);
+            if (on != null) return on;
             if (preferred == null) preferred = anchor;
         }
         // A lying vessel in a narrow frame (its saddles' ends on the frame's sides): on a saddle's web, facing along the vessel.
@@ -425,6 +434,31 @@ public final class EquipmentServices {
         posted = fit.onPost(preferred, front);
         return posted != null ? posted : new Place(preferred, front, null);
     }
+
+    /**
+     * The case on another face of the member its anchor lies on (its other side, then its two flanks), where it holds the
+     * standard case and its glands' leads reach free cells ({@link Fit#ok}): turned round its support rather than posted
+     * off the equipment (owner, 2026-12-03, on the desalter: "it should be on the equipment").
+     */
+    private static Place roundSupport(Fit fit, ServiceSurface surface, double[] anchor, int front, Set<Material> carrier) {
+        var n0 = LineGeometry.step(front);
+        double[] inside = {anchor[0] - n0[0] * .05, anchor[1], anchor[2] - n0[2] * .05};
+        for (int f : new int[] {front ^ 1, front < 4 ? 5 : 3, front < 4 ? 4 : 2}) {
+            var n = LineGeometry.step(f);
+            var from = new double[] {inside[0] + n[0] * ROUND_REACH, inside[1], inside[2] + n[2] * ROUND_REACH};
+            var hit = nearest(surface, from, neg(n), carrier, ROUND_REACH + .05);
+            if (hit == null) continue;
+            // Outward or sideways, never toward the equipment's middle: there the lid opens between its members, where no one
+            // stands (a 0.5 m drum's legs), and the instrument cable down the shell has no face to reach it by.
+            if (n[0] * (fit.north.sizeX() / 2. - hit[0]) + n[2] * (fit.north.sizeZ() / 2. - hit[2]) > .05) continue;
+            var on = fit.onSupport(hit, f, carrier);
+            if (on != null) return on;
+        }
+        return null;
+    }
+
+    /** How far from its anchor a case turned round its support looks for the member's other faces, m. */
+    private static final double ROUND_REACH = 1.2;
 
     /** The rotating machines on the shaft trains: their case stands at their shaft end (batch 2026-12-01, case placement). */
     static boolean rotating(EquipmentShape.Kind kind) {
@@ -481,11 +515,14 @@ public final class EquipmentServices {
         return null;
     }
 
-    /** The search behind {@link #atShaftEnd} on {@code fit}'s ground: the column beside the shaft, then the next one out. */
+    /**
+     * The search behind {@link #atShaftEnd} on {@code fit}'s ground: the column beside the shaft, then the next ones out, to a
+     * large machine's base step beyond it (MotorDesign).
+     */
     private static Place shaftEnd(Fit fit, ServiceSurface surface, double[] face) {
         int side = driver(fit.north.kind()) ? 1 : -1, front = side > 0 ? 5 : 4, c = (int) Math.floor(face[0]);
         double end = face[2], reach = CASE_WIDTH / 2 + SOCKET_OUT;
-        for (int k = 1; k <= 3; k++) {
+        for (int k = 1; k <= 5; k++) {
             int col = c + side * k;
             // The gland as near the coupling face as its tip allows (its cable's first cell the one beyond the face,
             // DataPorts.create), then back along the machine up to two cells, its cable then running straight on beside the
@@ -677,23 +714,31 @@ public final class EquipmentServices {
                 int axis = Math.abs(out[0]) > .5 ? 0 : 2, sign = out[axis] > 0 ? 1 : -1;
                 double ahead = socket[axis] - .075 * sign;
                 int first = sign > 0 ? (int) Math.ceil(ahead) : (int) Math.floor(ahead) - 1;
-                for (int k = 0; k < 8; k++) {
+                boolean reached = false;
+                for (int k = 0; k < LEAD_STEPS; k++) {
                     int c = first + sign * k;
                     var cell = new double[6];
+                    double away = 0;
                     for (int a = 0; a < 3; a++) {
                         double at = a == axis ? c : Math.floor(socket[a]);
                         cell[a] = at + 1e-4;
                         cell[a + 3] = at + 1 - 1e-4;
+                        away += (at + .5 - socket[a]) * (at + .5 - socket[a]);
                     }
                     // A cell of the structure: one the equipment's polygons or the case itself reach.
                     boolean own = overlap(whole, cell);
                     for (int i = 0; i < low.size() && !own; i++) own = overlap(boxes.get(i), cell) && touches(low.get(i).positions(), cell);
-                    if (!own) break;
+                    if (!own) {
+                        reached = away <= LEAD_REACH * LEAD_REACH;
+                        break;
+                    }
                     var line = p.box(-across, across, side * CASE_WIDTH / 2, side * CASE_WIDTH / 2, -across, across);
                     line[axis] = cell[axis];
                     line[axis + 3] = cell[axis + 3];
                     parts.add(line);
                 }
+                // A lead that finds no free cell in reach ends on the structure's own cell, where no cable is laid.
+                if (!reached) return false;
             }
             for (var part : parts)
                 for (int i = 0; i < low.size(); i++)

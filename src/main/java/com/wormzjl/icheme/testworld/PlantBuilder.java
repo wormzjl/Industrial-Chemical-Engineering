@@ -643,7 +643,7 @@ public final class PlantBuilder {
             // Nor through another port's cell, which its own legs reach.
             for (var p : ports) taken.add(p.cell());
             taken.remove(ports.get(i + 1).cell());
-            var leg = cableRoute(plant, ports.get(i).cell(), ports.get(i + 1).cell(), taken);
+            var leg = cableRoute(plant, ports.get(i).cell(), ports.get(i + 1).cell(), taken, medium);
             if (!path.isEmpty()) leg.removeFirst();
             path.addAll(leg);
         }
@@ -691,6 +691,25 @@ public final class PlantBuilder {
 
     /** The shortest run of air cells from {@code from} to {@code to} inside the plant's box, past no pipe or structure and none of {@code taken}. */
     public static List<BlockPos> cableRoute(PlantBuilder plant, BlockPos from, BlockPos to, Set<BlockPos> taken) {
+        var path = route(plant, from, to, taken, null);
+        if (path == null) throw new IllegalStateException("No free cable path from " + from.toShortString() + " to " + to.toShortString());
+        return path;
+    }
+
+    /**
+     * As {@link #cableRoute(PlantBuilder, BlockPos, BlockPos, Set)}; where no run of air cells reaches {@code to}, the shortest
+     * run that may also pass through cables of {@code medium}, which {@link #lay} joins (another job's data cable laid first,
+     * such as the test world's monitoring station).
+     */
+    public static List<BlockPos> cableRoute(PlantBuilder plant, BlockPos from, BlockPos to, Set<BlockPos> taken, CableMedium medium) {
+        var path = route(plant, from, to, taken, null);
+        if (path == null) path = route(plant, from, to, taken, medium);
+        if (path == null) throw new IllegalStateException("No free cable path from " + from.toShortString() + " to " + to.toShortString());
+        return path;
+    }
+
+    /** The shortest run, through air cells and (where {@code through} is not null) cables of that medium; null where none reaches. */
+    private static @Nullable List<BlockPos> route(PlantBuilder plant, BlockPos from, BlockPos to, Set<BlockPos> taken, @Nullable CableMedium through) {
         var previous = new HashMap<BlockPos, BlockPos>();
         var queue = new ArrayDeque<BlockPos>();
         previous.put(from, from);
@@ -706,11 +725,16 @@ public final class PlantBuilder {
             for (var d : Direction.values()) {
                 var next = cell.relative(d);
                 if (previous.containsKey(next) || !plant.inside(next) || next.getY() < plant.base.getY()) continue;
-                if (!next.equals(to) && (!plant.level.getBlockState(next).isAir() || taken.contains(next) || plant.reserved.contains(next))) continue;
+                if (!next.equals(to) && (!passable(plant, next, through) || taken.contains(next) || plant.reserved.contains(next))) continue;
                 previous.put(next, cell);
                 queue.addLast(next);
             }
         }
-        throw new IllegalStateException("No free cable path from " + from.toShortString() + " to " + to.toShortString());
+        return null;
+    }
+
+    private static boolean passable(PlantBuilder plant, BlockPos cell, @Nullable CableMedium through) {
+        if (plant.level.getBlockState(cell).isAir()) return true;
+        return through != null && plant.level.getBlockEntity(cell) instanceof ConduitBlockEntity c && c.geometry() != null && c.geometry().medium() == through;
     }
 }

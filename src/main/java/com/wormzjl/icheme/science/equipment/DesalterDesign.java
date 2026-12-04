@@ -37,8 +37,11 @@ import java.util.List;
  * lying drum with its two liquid outlets; its electric field, store and salt law are later packages.
  */
 final class DesalterDesign extends UnitDesign {
-    /** The saddles' height: the shell's bottom over the ground, m. */
-    static final double SADDLE = 1;
+    /**
+     * The saddles' height: the shell's bottom over the ground, m. At 2 m the service case's row (1 to 2 m) is free under the
+     * vessel, so its glands' leads leave the saddle's cells within a cable's reach (at 1 m they ran in the shell's bottom row).
+     */
+    static final double SADDLE = 2;
     /** The tangent length above which the desalter carries a second transformer, m. */
     static final int SECOND_TRANSFORMER = 20;
     /** The saddles' width along the vessel, m: the data socket's case needs 0.28 m of web. */
@@ -54,12 +57,13 @@ final class DesalterDesign extends UnitDesign {
         // Support fixed: the design draws its own saddles SADDLE high. Layout 2: transformers in proportion (owner, 2026-11-18); 3: the FE terminal;
         // 4: the built-in control valves, the oil outlet's run across the crown (batch 2026-11-24-test-world-desalter, D5);
         // 5: the feed inlet's static mixer, tee, crude and wash valves and the wash water inlet (D7); 6: the dressed transformer
-        // and the standard service case on the front saddle, its FE feed to the transformers (batch 2026-12-01-equipment-visual-refinements).
+        // and the standard service case on the front saddle, its FE feed to the transformers (batch 2026-12-01-equipment-visual-refinements);
+        // 8: saddles 2 m high, the service case's glands reaching free cells under the vessel (batch 2026-12-03-performance-mod-compat).
         super(new Sizes(2, 5, .5,
                 6, 32,
                 0, 0,
                 Orientation.HORIZONTAL, "desalter.diameter", "desalter.length", null, false,
-                7));
+                8));
     }
 
     @Override

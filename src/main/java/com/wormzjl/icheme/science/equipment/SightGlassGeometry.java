@@ -88,7 +88,7 @@ public final class SightGlassGeometry {
                 var fastener=new Frame(side.at(Math.PI/4+Math.PI*bolt/2,Math.sqrt(2)*.72*radius,depth+.14*radius),side.axis(),reference);
                 metal.cylinder(fastener,.13*radius,0,.012*radius,12,Material.FLANGE);
                 metal.nut(fastener,.18*radius/Math.sqrt(3),.012*radius,.077*radius,6,Material.BOLT);
-                if(detail==RenderDetail.NORMAL)metal.cylinder(fastener,.045*radius,.077*radius,.092*radius,8,Material.BOLT);
+                if(detail.full())metal.cylinder(fastener,.045*radius,.077*radius,.092*radius,8,Material.BOLT);
             }
             glass.annulus(side,0,window,depth+.09*radius,SIDES,1,Material.GLASS);
             liquid.annulus(side,0,window*.995,depth+.08*radius,SIDES,1,Material.GLASS);

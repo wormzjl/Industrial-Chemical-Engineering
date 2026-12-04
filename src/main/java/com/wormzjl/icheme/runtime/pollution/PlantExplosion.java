@@ -20,30 +20,88 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.event.EventHooks;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.Optional;
 
-/** Vanilla's block rays over live and saved terrain. The partial-footprint blast acts only on one-block fluid devices. */
+/**
+ * Vanilla's block rays over live and saved terrain. The partial-footprint blast acts only on one-block fluid devices.
+ * It runs its own copy of the ray march ({@link #explode}) and is never handed to {@code Explosion.explode}, so mods
+ * that rewrite that method (Moonrise, Lithium) neither change this blast nor collide with it.
+ */
 public final class PlantExplosion extends Explosion {
     private final ServerLevel level;
     private final PlantTerrain terrain;
     private final FluidWorldAuthority world;
+    private final ExplosionDamageCalculator calculator;
 
     private PlantExplosion(ServerLevel level, Vec3 centre, float power, boolean damage, PlantTerrain terrain) {
-        super(level, null, Explosion.getDefaultDamageSource(level, null), new ExplosionDamageCalculator() {
+        this(level, centre, power, damage, terrain, resistance(terrain));
+    }
+
+    private PlantExplosion(ServerLevel level, Vec3 centre, float power, boolean damage, PlantTerrain terrain,
+            ExplosionDamageCalculator calculator) {
+        super(level, null, Explosion.getDefaultDamageSource(level, null), calculator,
+                centre.x, centre.y, centre.z, power, false, interaction(level, damage),
+                ParticleTypes.EXPLOSION, ParticleTypes.EXPLOSION_EMITTER, SoundEvents.GENERIC_EXPLODE);
+        this.level = level;
+        this.terrain = terrain;
+        this.world = FluidWorldAuthority.find(level.getServer()).orElse(null);
+        this.calculator = calculator;
+    }
+
+    private static ExplosionDamageCalculator resistance(PlantTerrain terrain) {
+        return new ExplosionDamageCalculator() {
             @Override
             public Optional<Float> getBlockExplosionResistance(
                     Explosion explosion, BlockGetter reader, BlockPos at, BlockState state, FluidState fluid) {
-                // A missing or unreadable palette is opaque. VOID_AIR returned by the mixin is only a placeholder.
+                // A missing or unreadable palette is opaque. The VOID_AIR the terrain view returns there is only a placeholder.
                 if (terrain.stateAt(at.getX(), at.getY(), at.getZ()) == null) {
                     return Optional.of(Float.POSITIVE_INFINITY);
                 }
                 return super.getBlockExplosionResistance(explosion, terrain, at, state, fluid);
             }
-        }, centre.x, centre.y, centre.z, power, false, interaction(level, damage),
-                ParticleTypes.EXPLOSION, ParticleTypes.EXPLOSION_EMITTER, SoundEvents.GENERIC_EXPLODE);
-        this.level = level;
-        this.terrain = terrain;
-        this.world = FluidWorldAuthority.find(level.getServer()).orElse(null);
+        };
+    }
+
+    /**
+     * Minecraft 1.21.1's block ray march ({@code Explosion.explode}: 16x16x16 shell of rays, strength
+     * {@code radius * (0.7..1.3)}, 0.3-block steps losing 0.225, resistance {@code (r + 0.3) * 0.3}) over {@link #rayState}
+     * instead of the level, so rays never load a chunk. Then the target filter and NeoForge's Detonate event with no
+     * entities: no game event, entity damage or knockback, as a partial blast affects devices only.
+     */
+    @Override
+    public void explode() {
+        var centre = center();
+        float radius = radius();
+        var hit = new HashSet<BlockPos>();
+        for (int j = 0; j < 16; j++) {
+            for (int k = 0; k < 16; k++) {
+                for (int l = 0; l < 16; l++) {
+                    if (j != 0 && j != 15 && k != 0 && k != 15 && l != 0 && l != 15) continue;
+                    double dx = j / 15.0F * 2.0F - 1.0F, dy = k / 15.0F * 2.0F - 1.0F, dz = l / 15.0F * 2.0F - 1.0F;
+                    double length = Math.sqrt(dx * dx + dy * dy + dz * dz);
+                    dx /= length;
+                    dy /= length;
+                    dz /= length;
+                    float strength = radius * (0.7F + level.random.nextFloat() * 0.6F);
+                    double x = centre.x, y = centre.y, z = centre.z;
+                    for (; strength > 0.0F; strength -= 0.22500001F) {
+                        var at = BlockPos.containing(x, y, z);
+                        if (!level.isInWorldBounds(at)) break;
+                        var state = rayState(at);
+                        var resistance = calculator.getBlockExplosionResistance(this, level, at, state, state.getFluidState());
+                        if (resistance.isPresent()) strength -= (resistance.get() + 0.3F) * 0.3F;
+                        if (strength > 0.0F && calculator.shouldBlockExplode(this, level, at, state, strength)) hit.add(at);
+                        x += dx * 0.3F;
+                        y += dy * 0.3F;
+                        z += dz * 0.3F;
+                    }
+                }
+            }
+        }
+        getToBlow().addAll(hit);
+        filterTargets();
+        EventHooks.onExplosionDetonate(level, this, new ArrayList<>(), radius * 2.0F);
     }
 
     private static BlockInteraction interaction(ServerLevel level, boolean damage) {
@@ -52,7 +110,7 @@ public final class PlantExplosion extends Explosion {
                 ? BlockInteraction.DESTROY_WITH_DECAY : BlockInteraction.DESTROY;
     }
 
-    /** Called by the ray's two terrain reads. Earlier ruptures in still-absent chunks are already air. */
+    /** The ray's terrain read. Earlier ruptures in still-absent chunks are already air. */
     public BlockState rayState(BlockPos at) {
         var state = terrain.getBlockState(at);
         if (state.getBlock() instanceof FluidDeviceBlock && world != null && !terrain.live(at.getX() >> 4, at.getZ() >> 4)
@@ -80,7 +138,7 @@ public final class PlantExplosion extends Explosion {
             EventHooks.onExplosionDetonate(level, blast, new ArrayList<>(), 2.0F * power);
             return;
         }
-        // The normal blast march posts Detonate on the selected positions. Protection listeners can remove targets.
+        // The ray march posts Detonate on the selected positions. Protection listeners can remove targets.
         blast.explode();
         blast.applyTargets();
     }

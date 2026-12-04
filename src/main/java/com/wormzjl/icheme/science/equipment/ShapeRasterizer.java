@@ -60,6 +60,7 @@ public final class ShapeRasterizer {
     /** Geometries by shape, the least recently used dropped past 64 or 300,000 facets (a large column holds tens of thousands, about 750 bytes each; E13). */
     private static final BoundedCache<EquipmentShape, Geometry> GEOMETRIES = new BoundedCache<>(GEOMETRY_CACHE, GEOMETRY_FACETS, g -> g.mesh.facets().size());
     private static final BoundedCache<EquipmentShape, Geometry> LOW_GEOMETRIES = new BoundedCache<>(16, GEOMETRY_FACETS, g -> g.mesh.facets().size());
+    private static final BoundedCache<EquipmentShape, Geometry> FINE_GEOMETRIES = new BoundedCache<>(16, GEOMETRY_FACETS, g -> g.mesh.facets().size());
     /**
      * Whether geometries keep their facets to draw cells ({@link #surface}, {@link #facetArea}). A dedicated server never draws:
      * once a vessel's layout is known it keeps only the cell tables, the ports and the solid test ({@link #serverOnly}).
@@ -79,6 +80,7 @@ public final class ShapeRasterizer {
         drawing = on;
         GEOMETRIES.clear();
         LOW_GEOMETRIES.clear();
+        FINE_GEOMETRIES.clear();
     }
 
     public record Cell(int x, int y, int z) {
@@ -244,6 +246,7 @@ public final class ShapeRasterizer {
     /** Low mode leaves interfaces in the chunk mesh; body and access structures use the single whole-equipment mesh. */
     public static List<Polygon> chunkSurface(CellKey key, RenderDetail detail) {
         if (detail == RenderDetail.NORMAL) return chunkSurface(key);
+        if (detail == RenderDetail.FINE) return fineSurface(key);
         var physical = geometry(key.shape());
         var rendered = geometry(key.shape(), detail);
         int[] c = cell(key);
@@ -252,6 +255,29 @@ public final class ShapeRasterizer {
         for (var facet : physical.facetsIn(at)) if (facet.part() < 0 && facet.material() == Material.GLASS)
             physical.mesh.cell(facet, c[0], c[1], c[2], out);
         addNozzles(physical, rendered, at, key.nozzles(), out);
+        return List.copyOf(out);
+    }
+
+    /**
+     * A cell's chunk surface at {@link RenderDetail#FINE}: what {@link #chunkSurface(CellKey)} draws, its rounds' sides
+     * doubled. A finer facet stands up to r(1 - cos(pi/n)) outside the normal one (6 mm on a 4 m shell) and may cross into a
+     * cell no normal facet reaches, where no block draws it: that piece is drawn by the shell cell it crosses from
+     * ({@link Geometry#finePieces}).
+     */
+    private static List<Polygon> fineSurface(CellKey key) {
+        var physical = geometry(key.shape());
+        var fine = geometry(key.shape(), RenderDetail.FINE);
+        int[] c = cell(key);
+        var at = new Cell(c[0], c[1], c[2]);
+        var out = new ArrayList<Polygon>();
+        for (var piece : fine.finePieces().getOrDefault(at, List.of())) {
+            var from = piece.from();
+            int first = out.size();
+            fine.mesh.cell(piece.facet(), from.x(), from.y(), from.z(), out);
+            if (from.equals(at)) continue;
+            for (int i = first; i < out.size(); i++) out.set(i, out.get(i).shifted(from.x() - at.x(), from.y() - at.y(), from.z() - at.z()));
+        }
+        addNozzles(physical, fine, at, key.nozzles(), out);
         return List.copyOf(out);
     }
 
@@ -279,7 +305,7 @@ public final class ShapeRasterizer {
     private static Geometry geometry(EquipmentShape shape, RenderDetail detail) {
         if (detail == RenderDetail.NORMAL) return geometry(shape);
         if (!drawing) throw new IllegalStateException("A dedicated server keeps no drawing geometry");
-        return LOW_GEOMETRIES.computeIfAbsent(shape, k -> new Geometry(k, detail));
+        return (detail == RenderDetail.FINE ? FINE_GEOMETRIES : LOW_GEOMETRIES).computeIfAbsent(shape, k -> new Geometry(k, detail));
     }
 
     public static List<Polygon> towerShell(EquipmentShape shape){
@@ -546,9 +572,10 @@ public final class ShapeRasterizer {
      * The layout revisions of the two kinds no {@link UnitDesign} draws, a drum and a column, declared as a design's are
      * ({@link UnitDesign#layoutRevision()}): 1 when declared (batch 2026-11-13-codebase-review, E20), bumped by a change
      * of their box, shell or interior cells or nozzles at any size (2 and 3: the standard service case, K-A, batch
-     * 2026-12-01-equipment-visual-refinements).
+     * 2026-12-01-equipment-visual-refinements; drum 3: the service case turned round its support where its glands' cables
+     * reach free cells, batch 2026-12-03-performance-mod-compat).
      */
-    public static final int DRUM_LAYOUT_REVISION = 2, COLUMN_LAYOUT_REVISION = 3;
+    public static final int DRUM_LAYOUT_REVISION = 3, COLUMN_LAYOUT_REVISION = 3;
 
     /**
      * The declared revision of the layout the code places for {@code shape} (owner request 2026-10-18: a placed vessel
@@ -722,6 +749,15 @@ public final class ShapeRasterizer {
     /** Total area of the vessel's facets with every nozzle unconnected, m²: what the cells' surface pieces must add up to. */
     static double facetArea(EquipmentShape shape) {
         return geometry(shape).mesh.area() + nozzleArea(shape);
+    }
+
+    /** The area a chunk draws at {@code detail} with every nozzle unconnected, m²: no moving part, no batched tower shell. */
+    static double chunkArea(EquipmentShape shape, RenderDetail detail) {
+        var g = geometry(shape, detail);
+        double total = 0;
+        for (var facet : g.mesh.facets()) if (facet.part() < 0 && !towerShell(shape, facet)) total += Mesh.area(facet.positions());
+        for (int k = 0; k < g.nozzleCells.size(); k++) total += g.nozzle(k, 0).area();
+        return total;
     }
 
     /** Area of the nozzles drawn unconnected, m². */
@@ -1757,6 +1793,45 @@ public final class ShapeRasterizer {
 
         List<Facet> facetsIn(Cell cell) {
             return facetsByCell.getOrDefault(cell, List.of());
+        }
+
+        /** A facet's piece in cell {@code from}, drawn by another cell where {@code from} draws nothing. */
+        record Piece(Facet facet, Cell from) {}
+
+        private volatile @Nullable Map<Cell, List<Piece>> finePieces;
+
+        /**
+         * A {@link RenderDetail#FINE} geometry's chunk pieces by the shell cell that draws them, as {@link #chunkSurface}
+         * takes them (no moving part, no batched tower shell): each facet's piece in a shell cell is that cell's; its piece
+         * in a cell that is no shell cell goes to a shell cell beside it the facet also reaches, else to any shell cell
+         * beside it. A piece with no shell cell beside it is not drawn.
+         */
+        Map<Cell, List<Piece>> finePieces() {
+            var out = finePieces;
+            if (out != null) return out;
+            var drawn = new HashSet<>(layout.shell());
+            var pieces = new HashMap<Cell, List<Piece>>();
+            var reached = new HashSet<Cell>();
+            int[][] steps = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
+            for (var facet : mesh.facets()) {
+                if (facet.part() >= 0 || towerShell(shape, facet)) continue;
+                reached.clear();
+                cells(facet, reached);
+                for (var cell : reached) {
+                    Cell to = drawn.contains(cell) ? cell : null;
+                    for (int pass = 0; pass < 2 && to == null; pass++)
+                        for (var s : steps) {
+                            var next = new Cell(cell.x() + s[0], cell.y() + s[1], cell.z() + s[2]);
+                            if (drawn.contains(next) && (pass == 1 || reached.contains(next))) {
+                                to = next;
+                                break;
+                            }
+                        }
+                    if (to != null) pieces.computeIfAbsent(to, k -> new ArrayList<>()).add(new Piece(facet, cell));
+                }
+            }
+            finePieces = out = Map.copyOf(pieces);
+            return out;
         }
 
         private volatile List<Moving> moving;

@@ -38,11 +38,12 @@ final class MotorDesign extends UnitDesign {
         // Layout 2: the standard service case (K-A, batch 2026-12-01-equipment-visual-refinements).
         // Layout 4: the service case at the shaft end, on the machine (batch 2026-12-01-equipment-visual-refinements, case placement).
         // Generator, also in layout 4: its terminal box on its -x side (ROTATING_TEXTURES_REVIEW.md, R3).
+        // Layout 5: a large machine's base stepped one cell wide on its case's side where the machine fills the column beside it, the case on the step (batch 2026-12-03-performance-mod-compat).
         super(new Sizes(Sizes.COMPUTED, Sizes.COMPUTED, .05,
                 1, 1,
                 0, 8,
                 Orientation.HORIZONTAL, null, null, "machine_table", true,
-                4));
+                5));
         this.generator = generator;
     }
 
@@ -180,6 +181,41 @@ final class MotorDesign extends UnitDesign {
 
     @Override
     void build(ProcessUnit u) {
+        build(u, stepped(u.shape));
+    }
+
+    /**
+     * Whether a large machine's base takes a step one cell wide on its service case's side (owner, 2026-12-03: "Base one
+     * cell wider"): where the machine (its body, terminal box or a plinth over the case's bottom) fills the cell column
+     * beside it at the case's height from its shaft end back past the cable's reach, so that the FE gland's cable lead
+     * (DataPorts) would meet no free cell within it. The case then stands on the step, beyond the machine. At grade only.
+     */
+    private boolean stepped(EquipmentShape shape) {
+        if (shape.duty().power() <= LOW_VOLTAGE || shape.support() != 0) return false;
+        var probe = ProcessUnit.of(shape, p -> build(p, false));
+        double[] end = null;
+        for (var e : probe.shaftEnds()) if (e.axis() == 2 && e.sign() > 0) end = e.face();
+        if (end == null) return false;
+        var mesh = probe.mesh();
+        int col = (int) Math.floor(end[0]) + (generator ? -1 : 1), y = (int) Math.floor(EquipmentServices.CASE_CENTRE);
+        // The case as near the coupling face as its shaft-end search puts it (EquipmentServices.shaftEnd); its FE gland faces
+        // back along the machine.
+        double reach = EquipmentServices.CASE_WIDTH / 2 + EquipmentServices.SOCKET_OUT;
+        double gland = Math.floor(end[2] + 1e-9) - reach - EquipmentServices.GLAND_TIP - .01 - reach;
+        int first = (int) Math.floor(gland + .075) - 1;
+        for (int k = 0; k < EquipmentServices.LEAD_STEPS; k++) {
+            int row = first - k;
+            if (!mesh.cell(col, y, row).isEmpty()) continue;
+            double dy = y + .5 - EquipmentServices.CASE_CENTRE, dz = row + .5 - gland;
+            return dy * dy + dz * dz > EquipmentServices.LEAD_REACH * EquipmentServices.LEAD_REACH;
+        }
+        return true;
+    }
+
+    /** A stepped base's step stands no higher than this, m: under the cell row the case and its glands' leads stand in. */
+    static final double STEP_TOP = EquipmentServices.CASE_CENTRE - EquipmentServices.CASE_HEIGHT / 2 - .2;
+
+    private void build(ProcessUnit u, boolean stepped) {
         var duty = u.shape.duty();
         double kw = duty.power(), rpm = duty.speed(), rs = ProcessUnit.shaftRadius(kw, rpm);
         int h = u.shape.support();
@@ -215,7 +251,7 @@ final class MotorDesign extends UnitDesign {
             // so the FE gland's cable lead back along the machine meets nothing (EquipmentServicesTest; the 7.1 and 8 MW frames
             // had the box on the lead).
             caseColumn = sideBox(kw) && y - .4 * r - .06 < EquipmentServices.CASE_CENTRE + EquipmentServices.CASE_HEIGHT / 2;
-            a = ProcessUnit.centre(caseColumn ? Math.max(half + .12, r + .3 * terminal + CASE_COLUMN) : half + .12);
+            a = ProcessUnit.centre(caseColumn ? Math.max(half + .12, r + .3 * terminal + CASE_COLUMN) : half + .12) + (stepped && generator ? 1 : 0);
             if (h == 0) {
                 // At grade the block rises to the base frame's beams under the feet, no posts.
                 plinth = Math.max(PLINTH, Math.min(y - r - ProcessUnit.BEAM, guarded(y, rs)) - BASEPLATE);
@@ -232,7 +268,7 @@ final class MotorDesign extends UnitDesign {
         // The frame keeps the width K-A gave it for the case beside the machine's +x side (no shaft block moves), its points
         // at the drive end: the standard service case now stands at the shaft end (EquipmentServices.atShaftEnd, batch
         // 2026-12-01-equipment-visual-refinements), its place found from the shaft end, not from the terminal box.
-        double post = a + half + .1 + EquipmentServices.PLATE + .01,
+        double post = a + half + .1 + (stepped && !generator ? 1 : 0) + EquipmentServices.PLATE + .01,
                 x = post + EquipmentServices.POST_BACK + EquipmentServices.CASE_DEPTH / 2, zc = face - .5;
         u.serviceAnchor = new double[]{x, EquipmentServices.CASE_CENTRE, zc};
         double reach = EquipmentServices.CASE_WIDTH / 2 + EquipmentServices.SOCKET_OUT + EquipmentServices.GLAND_TIP,
@@ -248,6 +284,13 @@ final class MotorDesign extends UnitDesign {
         // The baseplate and the plinth or table under it.
         double z0 = front - .2, z1 = face - .2;
         u.baseplate(a - half, a + half, floor, deck, z0, z1);
-        u.driverBase(a - half - .1, a + half + .1, z0 - .05, z1 + .1, plinth, h);
+        double x0 = a - half - .1, x1 = a + half + .1;
+        u.driverBase(x0, x1, z0 - .05, z1 + .1, plinth, h);
+        // The step one cell wide on the case's side, its far cell whole: the plinth widened where it is low, else a lower step.
+        if (stepped) {
+            double stepTop = Math.min(plinth, STEP_TOP);
+            if (generator) u.driverBase(Math.ceil(x0) - 2, x0, z0 - .05, z1 + .1, stepTop, 0);
+            else u.driverBase(x1, Math.floor(x1) + 2, z0 - .05, z1 + .1, stepTop, 0);
+        }
     }
 }

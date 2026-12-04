@@ -35,7 +35,6 @@ import net.neoforged.neoforge.client.model.pipeline.QuadBakingVertexConsumer;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.EnumSet;
 import java.util.List;
@@ -149,15 +148,8 @@ public final class EquipmentShellModel implements IDynamicBakedModel {
         var variant = variant();
         var layers = baked(variant, key);
 
-        var samples = new int[27];
-        Arrays.fill(samples, -1);
         var cursor = new BlockPos.MutableBlockPos();
-        LongToIntFunction light = packed -> {
-            int x = BlockPos.getX(packed), y = BlockPos.getY(packed), z = BlockPos.getZ(packed);
-            int index = 9 * (x - pos.getX() + 1) + 3 * (y - pos.getY() + 1) + z - pos.getZ() + 1;
-            if (samples[index] == -1) samples[index] = LevelRenderer.getLightColor(level, cursor.set(x, y, z));
-            return samples[index];
-        };
+        LongToIntFunction light = DrumSurfaceLight.cached(pos, packed -> LevelRenderer.getLightColor(level, cursor.set(packed)));
         // Every cell's facets take the light of the cells they face where one is brighter (DrumSurfaceLight.facing); a lying
         // drum's skin is lit continuously at every cell.
         var solid = DrumSurfaceLight.brighterNeighbour(pos.getX(), pos.getY(), pos.getZ(), light) ? lightFacing(layers.solid(), pos, light) : null;
@@ -255,7 +247,10 @@ public final class EquipmentShellModel implements IDynamicBakedModel {
         var variant = cached.variant();
         var sprites = variant == ShellVariant.FLAT ? this.flat : this.sprites;
         var key = cached.cell();
-        return layers(ShapeRasterizer.chunkSurface(key, detail), bake(PortMarkings.surface(key), sprites, Mesh.Material::channel, WHITE, variant),
+        // Under a shader pack the shells draw finer (RenderDetail.FINE): the pack lights each quad flat.
+        var drawn = variant == ShellVariant.FLAT && detail == com.wormzjl.icheme.science.equipment.RenderDetail.NORMAL
+                ? com.wormzjl.icheme.science.equipment.RenderDetail.FINE : detail;
+        return layers(ShapeRasterizer.chunkSurface(key, drawn), bake(PortMarkings.surface(key), sprites, Mesh.Material::channel, WHITE, variant),
                 sprites, variant, mill.of(variant), key.shape().saddles());
     }
 

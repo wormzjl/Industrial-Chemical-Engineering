@@ -23,11 +23,12 @@ final class ChimneyDesign extends UnitDesign {
     ChimneyDesign(Chimney.Form form) {
         // Computed in its overrides: minSize, maxSize, sizeStep, minLength, maxLength.
         // Layout 2: the standard service case (K-A, batch 2026-12-01-equipment-visual-refinements).
+        // Layout 4: a steel stack's service case turned round its plinth where its glands' cables reach free cells (batch 2026-12-03-performance-mod-compat).
         super(new Sizes(Sizes.COMPUTED, Sizes.COMPUTED, Sizes.COMPUTED,
                 Sizes.COMPUTED, Sizes.COMPUTED,
                 0, 0,
                 Orientation.VERTICAL, "chimney_diameter", "chimney_height", null, false,
-                3));
+                4));
         this.form = form;
     }
 

@@ -195,6 +195,17 @@ public final class Mesh {
             this(positions, uvs, normals, material, false);
         }
 
+        /** This polygon moved by whole cells, as drawn by a neighbouring cell. */
+        public Polygon shifted(int dx, int dy, int dz) {
+            var moved = positions.clone();
+            for (int i = 0; i < moved.length; i += 3) {
+                moved[i] += dx;
+                moved[i + 1] += dy;
+                moved[i + 2] += dz;
+            }
+            return new Polygon(moved, uvs, normals, material, pipework, contactLights);
+        }
+
         public Polygon(double[] positions, double[] uvs, double[] normals, Material material, boolean pipework) {
             this(positions, uvs, normals, material, pipework, null);
         }
@@ -781,7 +792,7 @@ public final class Mesh {
     /** The same cover with a specified finish on the rim of its recess. */
     void disc(Frame f, double r, double z, int n, int sign, Material material, Material rim) {
         n = detail.sides(n);
-        if (material == Material.PUMP_DISC && detail == RenderDetail.NORMAL) {
+        if (material == Material.PUMP_DISC && detail.full()) {
             // Keep the previous cover envelope: relief sits in a shallow recess, its nuts in it (nut: flush relief faces below SOLID_NUT).
             double recess = Math.min(.025, .05 * r);
             disc(f, r, z - sign * recess, n, sign, Material.PUMP_COVER);

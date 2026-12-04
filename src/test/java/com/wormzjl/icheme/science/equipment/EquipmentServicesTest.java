@@ -132,12 +132,13 @@ class EquipmentServicesTest {
         if (place.front() != (side > 0 ? 5 : 4)) return name + ": the lid faces " + place.front();
         if (data.face() != 3) return name + ": the data gland faces " + data.face() + ", not along the shaft";
         if (services.power() != null && services.power().face() != 2) return name + ": the FE gland faces " + services.power().face();
-        // The data cable's first cell (DataPorts.create): beside the shaft block, on the case's side, or up to two columns
-        // beyond where the machine's coupling end fills those; at most two cells back from the coupling face, the cells from it
-        // to the face free, so that the cable runs straight on beside the shaft.
+        // The data cable's first cell (DataPorts.create): beside the shaft block, on the case's side, or up to three columns
+        // beyond where the machine's coupling end fills those (the third on a large machine's base step, MotorDesign); at most
+        // two cells back from the coupling face, the cells from it to the face free, so that the cable runs straight on beside
+        // the shaft.
         int first = (int) Math.ceil(data.z() - .075), face = end.cell().z() + 1;
         int column = (int) Math.floor(data.x()), near = end.cell().x() + side;
-        if ((column - near) * side < 0 || (column - near) * side > 2 || first > face || first < face - 2)
+        if ((column - near) * side < 0 || (column - near) * side > 3 || first > face || first < face - 2)
             return name + ": the data cable starts in column " + column + " row " + first + ", not beside the shaft block (" + near + ", " + face + ")";
         var layout = ShapeRasterizer.layout(shape);
         int y = (int) Math.floor(data.y());
@@ -215,10 +216,23 @@ class EquipmentServicesTest {
             int axis = width, sign = out[axis] > 0 ? 1 : -1;
             double ahead = at[axis] - .075 * sign;
             int first = sign > 0 ? (int) Math.ceil(ahead) : (int) Math.floor(ahead) - 1;
+            boolean reached = false;
+            String stop = "8 shell cells";
             for (int step = 0; step < 8; step++) {
                 int row = first + sign * step;
                 var cell = new ShapeRasterizer.Cell(axis == 0 ? row : (int) Math.floor(at[0]), (int) Math.floor(at[1]), axis == 2 ? row : (int) Math.floor(at[2]));
-                if (!layout.shell().contains(cell) && !layout.interior().contains(cell)) break;
+                // DataPorts.create steps only through the casting's shell blocks; an interior block stops it, occupied.
+                if (layout.interior().contains(cell)) {
+                    stop = "interior after " + step;
+                    break;
+                }
+                if (!layout.shell().contains(cell)) {
+                    // DataPorts.create keeps the lead only to a free cell within 4 m of the socket.
+                    double dx = cell.x() + .5 - at[0], dy = cell.y() + .5 - at[1], dz = cell.z() + .5 - at[2];
+                    reached = dx * dx + dy * dy + dz * dz <= 16;
+                    stop = "free after " + step + " at " + String.format("%.2f", Math.sqrt(dx * dx + dy * dy + dz * dz)) + " m";
+                    break;
+                }
                 // From the gland's end outward: the gland and the case behind it are the case's own.
                 var line = zone.clone();
                 double tip = at[axis] + sign * .055;
@@ -229,6 +243,8 @@ class EquipmentServicesTest {
                     if (EquipmentServices.touches(p.positions(), line))
                         return name + ": " + p.material() + " on the cable's lead from the " + (k == 0 ? "data" : "FE") + " gland, in " + cell;
             }
+            // Every kind (batch 2026-12-03-performance-mod-compat: the desalter's, cooling towers', heaters', converters' and large machines' leads ran past reach).
+            if (!reached) return name + ": no free cell within 4 m on the cable's lead from the " + (k == 0 ? "data" : "FE") + " gland (" + stop + ")";
         }
         return null;
     }
@@ -273,7 +289,8 @@ class EquipmentServicesTest {
                         Set.of("pressure_top", "temperature_top", "level_body"),
                         probes.stream()
                                 .map(EquipmentInstruments.Probe::id)
-                                .collect(java.util.stream.Collectors.toSet()));
+                                .collect(java.util.stream.Collectors.toSet()),
+                        shape + " " + ShapeRasterizer.services(shape).place());
                 assertTrue(probes.stream().allMatch(EquipmentInstruments.Probe::top));
                 if (!shape.orientation().horizontal())
                     assertEquals(2, EquipmentInstruments.of(shape).reserved().size());

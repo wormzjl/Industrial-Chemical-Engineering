@@ -295,7 +295,7 @@ final class PumpDesign extends UnitDesign {
      */
     private static void barrelPump(ProcessUnit u) {
         int stages = UnitRatings.stages(u.shape.duty().head());
-        boolean fine = u.mesh.detail() == RenderDetail.NORMAL;
+        boolean fine = u.mesh.detail().full();
         var pipework = u.mesh.pipework();
         double d = u.shape.diameter(), s = ProcessUnit.pumpSuction(d), di = impeller(u, .2 + .8 * d);
         double rc = 1.05 * di, pitch = .28 * di + .03, ls = Math.max(.55 * di, s + .12), ld = Math.max(.45 * di, d + .12);
