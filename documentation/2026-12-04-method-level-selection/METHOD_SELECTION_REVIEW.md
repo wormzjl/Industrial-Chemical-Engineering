@@ -67,12 +67,38 @@ Each replay is `select --since <A>..<B> --methods <policy>` on the recorded map 
   - `pipe-reflections.csv`, a test resource in package `science/equipment`, made every class of that package a reader, which picked 441 classes. Its one reader names it in `@CsvFileSource(resources = "pipe-reflections.csv")`. Annotation strings now count as a method's strings, and the package's classes count only where no method names the file. The 0.38.4 merge's `own` fell from 380 to 324.
   - The resource matcher is cached per file, which brought `select` from 15 s back to 11.5 s.
 
+## Checks on real compiles
+
+- **Normal mode.** On the recorded map copy, three edits were each compiled (compile only), selected and reverted.
+
+  | Edit | Class-file rule | own | closure | Classes judged by their methods |
+  |---|---|---|---|---|
+  | a comment and a blank line above `EquipmentShape` (every line below moves) | 608 | 3 | 3 | `DeterministicMathSourceTest` only, which scans the source; the other 2 have no record and are judged by class files |
+  | `SimulationTime.DEFAULT_FACTOR` 4 to 5, a constant javac copies into its users | 640 | 19 | 38 | the classes that ran `IChemE.<clinit>` and `ControlExamplesTest`, both holding the copied value |
+  | the body of `FluidNetwork.pressureRatioAllowed` | 87 | 10 | 10 | exactly the 8 classes whose records hold the method |
+
+- **The known failures** are picked by the method rule itself, not by a fallback:
+  - `CoolingTowerGeometryTest` because it ran `DesalterDesign.<init>`, which changed;
+  - `GaugeAccessoriesTest` because it ran `ExchangerDesign.<init>`;
+  - `NameplateTest` because it ran an `EquipmentShape` constructor.
+  - The second lane's `printed-diff.txt` holds only a log-file lock message, so it gives no further evidence.
+- **What `closure` drops.** In the 0.39.2 replay, 127 of the 158 classes that `prior` picks through `ExchangerDesign.<init>` are dropped. Three taken at random (`DesalterMixedInletTest`, `VesselFigureTest`, `ControlMenuDeliverTest`) ran no method of `science/equipment` and import nothing from it; `ExchangerDesign` was only in an earlier class's window.
+- **The jars as built by Gradle** (`laneMethodAgentJar`):
+  - The manifest holds `Premain-Class: lane.Agent` and `Boot-Class-Path: lane-method-hits.jar`; the hits jar holds `lane/Hits.class` alone.
+  - Offline on JDK 21 with those jars, the fake suite passes, including a class run in its own loader over the platform loader, and the 5,978 classes link as without the agent.
+  - `TutorialNetworkCodecTest` and `PackagedSparseLuTest` have not run under the fixed recorder: that needs a second run, on the owner's word.
+
 ## The language file
 
 - After the change, the tutorial commit's `en_us.json` edit picks 75 classes (`closure`) or 94 (`prior`) that ran a method reading the file. Most go through test helpers that load the whole file into a `Map`: `HeatControlColumnTest.english()` (32 classes) and `SheetFixture$Texts` (17).
 - Selecting by the language key a test reads would need the recorder to see lookups in `java.util.Map` (a JDK class), or the 40 test classes that read the file to go through one recording helper (a `src/test` change). Estimate for the tutorial commit: 88 classes to about 20. Left as an owner decision; not built.
 
 ## Open items
+
+- Owner: may `TutorialNetworkCodecTest` and `PackagedSparseLuTest` run once, by name, under the fixed recorder (a second recording run)?
+- Owner: `AGENTS.md` and `rules/measurement.md` say a pass stands "until the test or something it loads changes"; with version-2 records the selection uses "something it ran or reaches". The wording is the owner's to change.
+- chain-100 (`regression`) records without the method recorder (`-PlaneMethods=false`): one class, judged by class files.
+- The tests of `left-out.txt` are in no record: a change that reaches only a left-out test's code selects its class for no run.
 
 - The owner's choice of default policy (`closure` recommended and built as the default; `prior` is the conservative one).
 - The shared map gains version-2 records only when a lane runs this `record.init.gradle` and `affected.mjs`. Until then every class is judged by class files.

@@ -80,7 +80,7 @@ for s in $steps; do
           [ -s "$OUT/junction.txt" ] && wc -l < "$OUT/junction.txt" || { rm -f "$OUT/junction.txt"; echo "   junction tests not selected: the baseline's lines stand"; }
           save test "$OUT/results";;
     regression) if step_due regression; then
-          gradle "$OUT/chain-100.gradle.txt" --no-configuration-cache fluidSolverRegression -PfluidRegressionMode=exact $(record regression); grep -iE "max deviation|differ|BUILD" "$OUT/chain-100.gradle.txt" | sed -E 's/ in [0-9]+m? ?[0-9]*s$//' | tail -4
+          gradle "$OUT/chain-100.gradle.txt" --no-configuration-cache fluidSolverRegression -PfluidRegressionMode=exact $(record regression) -PlaneMethods=false; grep -iE "max deviation|differ|BUILD" "$OUT/chain-100.gradle.txt" | sed -E 's/ in [0-9]+m? ?[0-9]*s$//' | tail -4
           save regression build/test-results/fluidSolverRegression
           else echo "== regression skipped: $(why regression)"; fi;;
     gametest) if step_due gametest; then

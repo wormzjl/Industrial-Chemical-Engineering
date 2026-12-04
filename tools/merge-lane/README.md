@@ -86,7 +86,9 @@ Batch [`2026-12-04-method-level-selection`](../../documentation/2026-12-04-metho
   - `off`: by class files, as version 1 did.
 - **What `closure` does not see:** state put into a class it reaches by code of a class it never reaches, and a shape change of a class it reads by reflection by name, loaded first by an earlier class. Both make a test's result depend on which class ran before it in its JVM.
 - **The rest by class files, as before:** a class with only a version-1 record, a record without a table at its commit, or no record. The map is re-recorded class by class as lanes run.
-- **Replays.** `select --since A..B` compares the digest tables of A and B (`affected.mjs digest --out <file>` on a compile of each, placed in the map's `methods/` folder).
+- **Replays.** `select --since A..B` compares the digest tables of A and B. Make each with `affected.mjs digest --out <file>` on a compile of that commit, and put them in the `methods/` folder of a `$LANE_MAP` copy: `save` deletes from the shared folder every table that no record names.
+- **Left out of the records:** the tests of `left-out.txt` do not run in the lane, so their methods are in no record. A change that reaches only a left-out test's code selects its class neither for the lane nor for a targeted `--tests` run; run such a class by name.
+- **chain-100** (`regression`) records without the method recorder (`-PlaneMethods=false`). It is one class, judged by class files.
 
 ### Loaded and never initialized
 
