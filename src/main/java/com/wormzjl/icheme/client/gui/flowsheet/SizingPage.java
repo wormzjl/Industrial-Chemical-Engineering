@@ -306,7 +306,7 @@ public final class SizingPage {
             if (built != null && !built.equals(p.shape())) {
                 var u = x.units();
                 String flow = number(u.time().display(built.duty().flow() / 3600)), unit = u.time().unit("m³"), head = number(built.duty().head()),
-                        discharge = SheetUnits.number(2, p.discharge()), speed = SheetUnits.number(0, com.wormzjl.icheme.science.equipment.UnitDesign.designSpeed(built));
+                        discharge = discharge(p.discharge()), speed = SheetUnits.number(0, com.wormzjl.icheme.science.equipment.UnitDesign.designSpeed(built));
                 int stages = com.wormzjl.icheme.science.equipment.design.UnitRatings.stages(built.duty().head());
                 return stages > 1 ? x.text("sizing.size.pump_duty_stages", flow, unit, head, discharge, speed, stages)
                         : x.text("sizing.size.pump_duty", flow, unit, head, discharge, speed);
@@ -315,10 +315,15 @@ public final class SizingPage {
         return sizeText(x, size);
     }
 
+    /** A pump's discharge, m: two places, three off the hundredths (0.065 and 0.08 m, batch 2026-12-04-test-world-pump-control). */
+    static String discharge(double d) {
+        return SheetUnits.number(Math.abs(d * 100 - Math.rint(d * 100)) < 1e-6 ? 2 : 3, d);
+    }
+
     /** A size in a few words: sheet 24's Size column. */
     public static String sizeText(SheetContext x, @Nullable UnitSize size) {
         String text = switch (size) {
-            case PumpSizing.Size p -> x.text("sizing.size.pump", SheetUnits.number(2, p.discharge()));
+            case PumpSizing.Size p -> x.text("sizing.size.pump", discharge(p.discharge()));
             case PumpSizing.Plunger p -> x.text("sizing.size.plunger_pump", com.wormzjl.icheme.science.equipment.UnitDesign.plungerPumpModel(p.shape()));
             case EjectorSizing.Size e -> x.text("sizing.size.ejector", SheetUnits.number(2, e.suction()));
             case com.wormzjl.icheme.science.flowsheet.sizing.VacuumPumpSizing.Size v -> x.text("sizing.size.vacuum_pump", com.wormzjl.icheme.science.equipment.UnitDesign.vacuumPumpModel(v.shape()));
@@ -630,7 +635,7 @@ public final class SizingPage {
         String unit = unit(state, sized);
         if (state.view == View.UNITS && unit != null) {
             switch (size(x, unit, sized)) {
-                case PumpSizing.Size p -> values.put(KEY + "size/discharge", SheetUnits.number(2, p.discharge()));
+                case PumpSizing.Size p -> values.put(KEY + "size/discharge", discharge(p.discharge()));
                 case PumpSizing.Plunger p -> values.put(KEY + "size/model", Integer.toString(p.model()));
                 case EjectorSizing.Size e -> values.put(KEY + "size/suction", SheetUnits.number(2, e.suction()));
                 case com.wormzjl.icheme.science.flowsheet.sizing.VacuumPumpSizing.Size v -> values.put(KEY + "size/model", Integer.toString(v.model()));

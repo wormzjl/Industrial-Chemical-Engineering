@@ -488,10 +488,9 @@ class CrudeUnitSampleTest {
         @Test
         void p102PumpsTheWashWater() {
             var unit = alone.units().get("P-102");
-            assertEquals(new PumpSizing.Size(.05), unit.size(), "the least bore");
-            assertEquals(Lamp.YELLOW, unit.rating().lamp());
-            assertSame(Limit.PUMP_RATED, unit.rating().closest().limit());
-            assertEquals(149.3, read(unit.rating(), Limit.PUMP_RATED), ONE, "over the lamp's 120 %");
+            assertEquals(new PumpSizing.Size(.065), unit.size(), "65 mm (batch 2026-12-04-test-world-pump-control, owner P2); 50 mm before, the least bore");
+            assertEquals(Lamp.GREEN, unit.rating().lamp(), "yellow before: 50 mm ran it at 149.3 %, over the lamp's 120 %");
+            assertEquals(88.3, read(unit.rating(), Limit.PUMP_RATED), ONE, "149.3 at 50 mm before");
             assertEquals(31.65, read(unit.rating(), Limit.PUMP_FLOW), TENTH);
             assertEquals(122.7, read(unit.rating(), Limit.PUMP_HEAD), ONE);
             assertEquals(40.49, read(unit.rating(), Limit.PUMP_NPSH), TENTH, "cold water at 4 bar");
