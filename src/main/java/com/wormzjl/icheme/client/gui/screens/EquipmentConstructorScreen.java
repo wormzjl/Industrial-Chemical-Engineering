@@ -804,7 +804,8 @@ public final class EquipmentConstructorScreen extends Screen {
     /** {@code value} on the vessels' 0.5 m grid, within this form's range. */
     private double vesselDiameter(double value) {
         double maximum = form.column() ? EquipmentShape.MAX_COLUMN_DIAMETER : EquipmentShape.MAX_DIAMETER;
-        return Math.max(EquipmentShape.MIN_DIAMETER, Math.min(maximum, Math.round(value * 2) / 2.0));
+        double minimum = EquipmentShape.minDiameter(form.kind(), form.orientation());
+        return Math.max(minimum, Math.min(maximum, Math.round(value * 2) / 2.0));
     }
 
     /**

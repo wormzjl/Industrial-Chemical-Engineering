@@ -9,13 +9,16 @@ import com.wormzjl.icheme.science.equipment.design.UnitRatings;
 
 import java.util.List;
 
-/** A TEMA AES shell-and-tube exchanger ({@link #build}): shell 0.5 to 2.5 m, tubes three shells to 12 m long. */
+/**
+ * A TEMA AES shell-and-tube exchanger ({@link #build}): shell 0.75 to 2.5 m, tubes three shells to 12 m long. The 0.5 m shell
+ * went (owner's pick, 2026-12-04): its one-block frame left its service case no place on the exchanger.
+ */
 final class ExchangerDesign extends UnitDesign {
     ExchangerDesign() {
         // minSupport: The shell's bottom 2 m up leaves a block under its bottom nozzles for their pipes.
         // Computed in its overrides: minLength.
         // Layout 2: the standard service case (K-A, batch 2026-12-01-equipment-visual-refinements).
-        super(new Sizes(.5, 2.5, ProcessUnit.SHELL_STEP,
+        super(new Sizes(.75, 2.5, ProcessUnit.SHELL_STEP,
                 Sizes.COMPUTED, 12,
                 2, EquipmentShape.MAX_SUPPORT,
                 Orientation.HORIZONTAL, "shell", "tubes", "shell_bottom", false,
@@ -24,7 +27,7 @@ final class ExchangerDesign extends UnitDesign {
 
     @Override
     public int minLength(double size) {
-        return Math.max(2, (int) Math.ceil(3 * size - 1e-9));
+        return (int) Math.ceil(3 * size - 1e-9);
     }
 
     @Override

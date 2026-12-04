@@ -74,7 +74,7 @@ class CrossflowEquipmentTest {
                 }
             checked++;
         }
-        assertEquals(292, checked);
+        assertEquals(248, checked);
         assertEquals(144, moved);
     }
 

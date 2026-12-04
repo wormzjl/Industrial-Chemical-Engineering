@@ -15,6 +15,16 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 
 ## [Unreleased]
 
+## [0.39.2] - 2026-12-04
+
+### Changed
+
+- Service cases off their own posts: the case search tries every clear support point before a post, a natural-draft tower's case goes further round its basin wall, an air cooler's case sits on the corner leg's front face; the least standing drum is 1 m, the least lying drum 1.5 m and the least exchanger shell 0.75 m with tubes three shells long, the sizes whose case had no room on the vessel (`d4cd0149d`, `01cd78a16`) (`2026-12-03-performance-mod-compat`).
+
+### Fixed
+
+- Four older left-out test failures: safety signs keep out of a machine's shaft block (the small centrifugal compressor); the floating-roof converter tank's slab reaches under its ladder, so a player gets on it; the exchanger help tour's reading stop; the simulator column block's condenser name clear of the reflux pump and the pumparound mark as its tag PA1 (`dca421f4e`, `f54e28450`) (`2026-12-03-performance-mod-compat`).
+
 ## [0.39.1] - 2026-12-04
 
 ### Fixed

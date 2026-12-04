@@ -632,8 +632,8 @@ class EquipmentShapeCompatTest {
         tag.putIntArray("Offsets", new int[]{3, -1, 0});tag.putIntArray("Paint", new Paint(0x123456, 0x654321).encode());
         var repairs = new ArrayList<String>();
         var design = EquipmentConstructorBlockEntity.readDesign(tag, fresh, repairs::add);
-        assertEquals(EquipmentShape.MIN_DIAMETER, design.diameter());assertEquals(new VesselPlacement(3, -1, 0), design.placement());
-        assertEquals(new Paint(0x123456, 0x654321), design.paint());assertTrue(repairs.contains("diameter 0.2 -> 0.5"), repairs.toString());
+        assertEquals(EquipmentShape.MIN_DRUM_DIAMETER, design.diameter());assertEquals(new VesselPlacement(3, -1, 0), design.placement());
+        assertEquals(new Paint(0x123456, 0x654321), design.paint());assertTrue(repairs.contains("diameter 0.2 -> 1.0"), repairs.toString());
         // A form this build no longer has: the default shape, with the saved placement and paint.
         tag.putString("Form", "pressure_cooker");repairs.clear();
         var retired = EquipmentConstructorBlockEntity.readDesign(tag, fresh, repairs::add);

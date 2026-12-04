@@ -64,7 +64,7 @@ class ConduitGeometryTest {
                     new EquipmentShape.Orientation[] {
                         EquipmentShape.Orientation.VERTICAL, EquipmentShape.Orientation.HORIZONTAL
                     })
-                for (double diameter : new double[] {.5, 2, 10})
+                for (double diameter : new double[] {EquipmentShape.minDiameter(EquipmentShape.Kind.DRUM, orientation), 2, 10})
                     for (int length : new int[] {1, 4, 12}) {
                         var s =
                                 EquipmentShape.drum(

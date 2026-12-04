@@ -102,7 +102,11 @@ final class ServiceSurface {
     }
 
     /** Outward support face with the full rear mounting footprint, optionally the first saddle. */
-    double[] support(double y, boolean first, List<double[]> clearances) {
+    /**
+     * Every clear support face at height {@code y}, each point once: the faces the equipment's supports turn to +x, the
+     * farthest first, then by z (the lowest first where {@code first}).
+     */
+    List<double[]> supports(double y, boolean first, List<double[]> clearances) {
         var choices = new ArrayList<double[]>();
         var allowed = Set.of(Material.SUPPORT, Material.STEELWORK, Material.FAN_GUARD, Material.CONCRETE);
         for (var polygon : polygons) {
@@ -153,9 +157,10 @@ final class ServiceSurface {
                     int x = Double.compare(b[0], a[0]);
                     return x != 0 ? x : Double.compare(first ? a[2] : b[2], first ? b[2] : a[2]);
                 });
-        if (choices.isEmpty())
-            throw new IllegalArgumentException("No clear native service support at height " + y);
-        return choices.getFirst();
+        var distinct = new ArrayList<double[]>();
+        for (var c : choices)
+            if (distinct.isEmpty() || Math.abs(distinct.getLast()[0] - c[0]) > 1e-6 || Math.abs(distinct.getLast()[2] - c[2]) > 1e-6) distinct.add(c);
+        return distinct;
     }
 
     static boolean clear(double[] point, List<double[]> zones) {

@@ -59,7 +59,7 @@ class StillRunFilmTest {
             for (var d : frame.dots()) {
                 if (inside(pot, d)) continue;
                 if (d.kind() == Track.Kind.HEAVY) fail("a heavy dot left the pot at " + t);
-                if (d.y() < -1.1 + 1.25) continue; // what a drum has collected
+                if (d.y() < -1.35 + 1.5) continue; // what a drum has collected (below its top inlet)
                 if (d.kind() == Track.Kind.LIGHT && Double.isNaN(light)) light = t;
                 if (d.kind() == Track.Kind.MIDDLE && Double.isNaN(middle)) middle = t;
             }

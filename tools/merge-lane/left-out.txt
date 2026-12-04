@@ -27,11 +27,11 @@ com.wormzjl.icheme.client.gui.flowsheet.UtilityRegulationTest.steamLeavesAsSatur
 com.wormzjl.icheme.science.column.v3.thermo.RegroupedCrudeTest.gameplayDrawsRetainTheCapturedPhysicalVolumeTargets  # 39 s, no failure in 15 lanes
 com.wormzjl.icheme.science.equipment.ProcessUnitTest.everyUnitsDecksAreWalkedAndLaddersClimbed  # 36 s, fails since 2026-11-23, known own task (OBSOLETE_COMPAT_REVIEW K1, K2)
 com.wormzjl.icheme.science.equipment.ProcessUnitTest.movingPartsAreTheStillOnesSetGoing  # 34 s, no failure in 17 lanes
-com.wormzjl.icheme.science.equipment.ProcessUnitTest.everyShaftEndMeetsAFreeBlockForItsShaft  # 32 s, no failure in 16 lanes
+com.wormzjl.icheme.science.equipment.ProcessUnitTest.everyShaftEndMeetsAFreeBlockForItsShaft  # 32 s, fixed 2026-12-04 (posted-case follow-up), passes by name
 com.wormzjl.icheme.science.plant.column.ColumnSolveTest.theCondensersUtilitiesOnTheDefaultColumn  # 32 s, no failure in 10 lanes
 com.wormzjl.icheme.client.gui.flowsheet.CrudeUnitSampleTest$SimulatorRunTest.theDigitsAreTheSameBesideAnotherRunAndProgressRunsInOrderAndTheLogFollowsTheLoop  # 32 s, no failure in 11 lanes
 com.wormzjl.icheme.science.column.v3.V3AqueousColumnTest.e1ARectifierFollowsMcCabeThieleOnTheKernelsOwnKValues  # 31 s, no failure in 7 lanes
-com.wormzjl.icheme.science.equipment.ProcessUnitTest.aPlayerClimbsEveryLadderAndGetsOffAtItsLanding  # 31 s, no failure in 17 lanes
+com.wormzjl.icheme.science.equipment.ProcessUnitTest.aPlayerClimbsEveryLadderAndGetsOffAtItsLanding  # 31 s, fixed 2026-12-04 (posted-case follow-up), passes by name
 com.wormzjl.icheme.science.equipment.ProcessUnitTest.everyNozzleLeavesAFreeBlockForItsPipe  # 29 s, fails since 2026-11-23, known own task (OBSOLETE_COMPAT_REVIEW K1, K2)
 com.wormzjl.icheme.science.plant.column.ColumnSolveTest.anAirThenWaterCondensersWaterTakesTheTrimsShare  # 28 s, no failure in 10 lanes
 com.wormzjl.icheme.science.flowsheet.FlowsheetAqueousColumnTest.aCrudeWithATraceOfEthanolKeepsItsSteamAndFreeWater  # 28 s, no failure in 11 lanes
@@ -105,7 +105,7 @@ com.wormzjl.icheme.science.equipment.ShapeRasterizerTest.solidMatchesTheFacetedV
 com.wormzjl.icheme.science.tutorial.StillInsideFilmTest.theFilmBuildsWithNoMinecraftClass  # 4.5 s, no failure in 11 lanes
 com.wormzjl.icheme.science.equipment.EquipmentShapeCompatTest.anySavedValueReadsToAValidShapeOrARetiredKind  # 4.5 s, no failure in 18 lanes
 com.wormzjl.icheme.science.fluid.network.PhasePortPriorityTest.aTopVentOverflowsTheLiquidOfATankFilledFullAtTenthSecondSlices  # 4.4 s, no failure in 19 lanes
-com.wormzjl.icheme.client.gui.flowsheet.ColumnBlockTest.noNoteSitsOnALineOrAPartAtAnySettingOfTheDoor  # 4.4 s, no failure in 20 lanes
+com.wormzjl.icheme.client.gui.flowsheet.ColumnBlockTest.noNoteSitsOnALineOrAPartAtAnySettingOfTheDoor  # 4.4 s, fixed 2026-12-04 (posted-case follow-up), passes by name
 com.wormzjl.icheme.runtime.fluid.ExchangerCouplingTest.aBypassHoldsTheColdOutletAfterAHotInletStep  # 4.4 s, no failure in 20 lanes
 com.wormzjl.icheme.science.column.v3.V3LiteraturePresetTest.theLiteraturePresetCarriesTrayOnesFreeWaterOverAndGradesWet  # 4.3 s, no failure in 13 lanes
 com.wormzjl.icheme.runtime.fluid.StillRuntimeTest.aLiquidStillThatIsLightingShowsNoFuelAlarm  # 4.3 s, no failure in 10 lanes
@@ -151,7 +151,7 @@ com.wormzjl.icheme.runtime.fluid.HoldClassWorldsTest.lngReachingAnEmptyTankFromA
 com.wormzjl.icheme.science.equipment.ShapeRasterizerTest.aTurnedBottomOutletTurnsItsPortAndSlots  # 2.9 s, no failure in 18 lanes
 com.wormzjl.icheme.runtime.fluid.MixedSetMergeTest.aCompoundAddedToThePackageRestatesNoIsland  # 2.9 s, no failure in 19 lanes
 com.wormzjl.icheme.runtime.fluid.RestIslandTest.generatorsThatCannotPushIntoTheirVoidsAreAtRestAndNeverSolved  # 2.9 s, no failure in 20 lanes
-com.wormzjl.icheme.client.gui.common.DeviceTourTest.everyStopStandsOnItsPageAndTheFirstOnEveryDevice  # 2.9 s, no failure in 10 lanes
+com.wormzjl.icheme.client.gui.common.DeviceTourTest.everyStopStandsOnItsPageAndTheFirstOnEveryDevice  # 2.9 s, fixed 2026-12-04 (posted-case follow-up), passes by name
 com.wormzjl.icheme.client.gui.flowsheet.FlowsheetPaletteCoverageTest.aModelledKindsTileHasAPortRule  # 2.8 s, no failure in 20 lanes
 com.wormzjl.icheme.runtime.FluidIslandCommandTest.cancellationPropagatesAndSuccessfulIdleIntervalsRemainImmutable  # 2.8 s, no failure in 19 lanes
 com.wormzjl.icheme.runtime.fluid.FluidFactsCompatTest.everyCorpusImageRebuildsFromItsFactsToItsRecordedTotals  # 2.8 s, no failure in 20 lanes

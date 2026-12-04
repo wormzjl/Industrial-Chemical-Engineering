@@ -26,11 +26,12 @@ final class AirCoolerDesign extends UnitDesign {
         // Computed in its overrides: minLength.
         // Layout 2: the standard service case (K-A, batch 2026-12-01-equipment-visual-refinements).
         // Layout 4: the service case turned round its corner leg where its glands' cables reach free cells (batch 2026-12-03-performance-mod-compat).
+        // Layout 5: on the corner leg's front face where a motor-level beam blocks the inner face's leads (owner's pick E, 2026-12-04).
         super(new Sizes(1.5, 6, .5,
                 Sizes.COMPUTED, ProcessUnit.MAX_BAY_LENGTH,
                 3, EquipmentShape.MAX_SUPPORT,
                 Orientation.HORIZONTAL, "bay", null, "bundle_height", true,
-                4));
+                5));
     }
 
     /** The shortest bay of width {@code size} whose fans cover {@link ProcessUnit#FAN_COVERAGE} of its bundle face. */

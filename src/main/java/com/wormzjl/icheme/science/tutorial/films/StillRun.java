@@ -39,12 +39,12 @@ public final class StillRun {
             FIRST = "tutorial.icheme.film.part.drum_first", SECOND = "tutorial.icheme.film.part.drum_second", SPOUT = "tutorial.icheme.film.part.spout";
     /** The receivers' liquids (RGB): the light part pale, the heavier one darker. */
     public static final int FIRST_LIQUID = 0xE8C46A, SECOND_LIQUID = 0x9A5A1E;
-    /** The drums' places (their origin), m: in front of the still, below its outlet. */
-    static final double[] DRUM_1 = {2.75, -1.1, -1.6}, DRUM_2 = {3.75, -1.1, -1.6};
-    /** A drum's inside, from its origin: low and high corners (the 0.5 m drum's shell, a hair inside). */
-    static final double[] DRUM_LO = {.28, .06, .28}, DRUM_HI = {.72, 1.2, .72};
+    /** The drums' places (their origin), m: in front of the still, a quarter metre apart, their tops 0.35 m below its outlet. */
+    static final double[] DRUM_1 = {2.75, -1.35, -1.6}, DRUM_2 = {4, -1.35, -1.6};
+    /** A drum's inside, from its origin: low and high corners (the 1 m drum's shell, a hair inside). */
+    static final double[] DRUM_LO = {.06, .12, .06}, DRUM_HI = {.94, 1.45, .94};
     /** A drum's top inlet, from its origin. */
-    static final double[] DRUM_TOP = {.5, 1.25, .5};
+    static final double[] DRUM_TOP = {.5, 1.5, .5};
     /** The share of a drum the recorded part fills when it is all in, for the picture. */
     static final double DRUM_FULL = .7;
     /** Dots: the light and middle ones that leave, the heavy ones that stay; their speed on the way, m/s. */
@@ -55,7 +55,8 @@ public final class StillRun {
     }
 
     public static EquipmentShape drum() {
-        return EquipmentShape.drum(.5, 1, EquipmentShape.Orientation.VERTICAL, EquipmentShape.Heading.NORTH, 0);
+        // The least drum (EquipmentShape.MIN_DRUM_DIAMETER): 1 m across, 1 m between tangents.
+        return EquipmentShape.drum(EquipmentShape.MIN_DRUM_DIAMETER, 1, EquipmentShape.Orientation.VERTICAL, EquipmentShape.Heading.NORTH, 0);
     }
 
     /** The recording's times the film's keys {@link #FILM} map onto: the start, the first drop, the end of the naphtha, the end of the kerosene, the run's end (the law cuts the fire). */
@@ -138,9 +139,9 @@ public final class StillRun {
         double middleFrom = STOP_2 + .5, middleGap = (STOP_4 - 2 - middleFrom) / MIDDLE_LEAVING;
         double radius = .025;
         var drumBox1 = new Track.Box(add(DRUM_1, new double[]{DRUM_LO[0] + .05, DRUM_LO[1] + .05, DRUM_LO[2] + .05}),
-                add(DRUM_1, new double[]{DRUM_HI[0] - .05, DRUM_LO[1] + .4, DRUM_HI[2] - .05}));
+                add(DRUM_1, new double[]{DRUM_HI[0] - .05, DRUM_LO[1] + .45, DRUM_HI[2] - .05}));
         var drumBox2 = new Track.Box(add(DRUM_2, new double[]{DRUM_LO[0] + .05, DRUM_LO[1] + .05, DRUM_LO[2] + .05}),
-                add(DRUM_2, new double[]{DRUM_HI[0] - .05, DRUM_LO[1] + .25, DRUM_HI[2] - .05}));
+                add(DRUM_2, new double[]{DRUM_HI[0] - .05, DRUM_LO[1] + .3, DRUM_HI[2] - .05}));
         // The camera follows the run: the fire and pot, the condenser down to the first drum, the whole still, the drums, the fire again.
         double[] whole = {(pot[0] + top2[0]) / 2 + .3, (DRUM_1[1] + neckY) / 2 + .35, (top1[2] + pot[5]) / 2};
         double[] fireBed = StillInside.fireBed(shape);

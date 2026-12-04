@@ -539,7 +539,7 @@ public final class EquipmentStructure {
                                         IntegerArgumentType.getInteger(context, "outlet"))))));
             tangentLength.then(Commands.literal(orientation.name().toLowerCase(Locale.ROOT)).then(support));
         }
-        var diameter = Commands.argument("diameter", DoubleArgumentType.doubleArg(EquipmentShape.MIN_DIAMETER, EquipmentShape.MAX_DIAMETER)).then(tangentLength);
+        var diameter = Commands.argument("diameter", DoubleArgumentType.doubleArg(EquipmentShape.MIN_DRUM_DIAMETER, EquipmentShape.MAX_DIAMETER)).then(tangentLength);
         var place = Commands.literal("place").then(Commands.argument("position", BlockPosArgument.blockPos()).then(diameter));
         // A column: diameter, tray count (feed at the middle tray) and skirt height; its feed side faces the front.
         var skirt = Commands.argument("skirt", IntegerArgumentType.integer(1, EquipmentShape.MAX_SUPPORT))

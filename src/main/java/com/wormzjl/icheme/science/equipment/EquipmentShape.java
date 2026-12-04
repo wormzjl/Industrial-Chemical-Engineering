@@ -173,6 +173,21 @@ public record EquipmentShape(Kind kind, double diameter, double tangentLength, O
             : com.wormzjl.icheme.science.fluid.network.CoolingTower.natural(diameter,tangentLength);
     }
     public static final double MIN_DIAMETER = .5, MAX_DIAMETER = 10, MAX_COLUMN_DIAMETER = 15, MAX_TANGENT_LENGTH = 64;
+    /**
+     * A standing drum's least diameter, m (owner, 2026-12-04: "make min size larger"): a 0.5 m drum's service case had no
+     * place on its skirt that an instrument cable reaches; a column keeps {@link #MIN_DIAMETER}.
+     */
+    public static final double MIN_DRUM_DIAMETER = 1;
+    /**
+     * A lying drum's least diameter, m (owner's pick, 2026-12-04): a 1 m drum on 1 m saddles fills a one-block frame, and its
+     * service case has nothing to stand on at its height.
+     */
+    public static final double MIN_LYING_DRUM_DIAMETER = 1.5;
+
+    /** The least diameter of a column, or of a drum lying or standing, m. */
+    public static double minDiameter(Kind kind, Orientation orientation) {
+        return kind == Kind.COLUMN ? MIN_DIAMETER : orientation != null && orientation.horizontal() ? MIN_LYING_DRUM_DIAMETER : MIN_DRUM_DIAMETER;
+    }
     /** The largest vessel the fluid model holds, m³. */
     public static final double MAX_VOLUME = 30_000;
     public static final int MAX_SUPPORT = 16;
@@ -734,9 +749,9 @@ public record EquipmentShape(Kind kind, double diameter, double tangentLength, O
             UnitDesign.of(kind).check(diameter, (int) tangentLength, duty);
             if (boot) throw new IllegalArgumentException("Only a lying drum has a boot");
         } else {
-            double maximum = kind == Kind.COLUMN ? MAX_COLUMN_DIAMETER : MAX_DIAMETER;
-            if (!(diameter >= MIN_DIAMETER && diameter <= maximum) || diameter * 2 != Math.rint(diameter * 2))
-                throw new IllegalArgumentException("Diameter must be 0.5 to " + (int) maximum + " m in 0.5 m steps, not " + diameter);
+            double minimum = minDiameter(kind, orientation), maximum = kind == Kind.COLUMN ? MAX_COLUMN_DIAMETER : MAX_DIAMETER;
+            if (!(diameter >= minimum && diameter <= maximum) || diameter * 2 != Math.rint(diameter * 2))
+                throw new IllegalArgumentException("Diameter must be " + minimum + " to " + (int) maximum + " m in 0.5 m steps, not " + diameter);
             if (!(tangentLength >= 1 && tangentLength <= MAX_TANGENT_LENGTH) || tangentLength != Math.rint(tangentLength))
                 throw new IllegalArgumentException("Tangent length must be 1 to 64 whole metres, not " + tangentLength);
             if (kind == Kind.COLUMN) {

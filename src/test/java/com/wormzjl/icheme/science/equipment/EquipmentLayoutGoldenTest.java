@@ -143,10 +143,10 @@ class EquipmentLayoutGoldenTest {
 
     @Test
     void foldedStationEnvelopesScaleWithTubeLength() {
-        int[] lengths = {2, 5, 9, 12};
+        int[] lengths = {3, 5, 9, 12};
         int[] spans = {2, 3, 5, 7};
         for (int i = 0; i < lengths.length; i++) {
-            var standard = EquipmentShape.unit(Kind.EXCHANGER, .5, lengths[i], Heading.NORTH, 2);
+            var standard = EquipmentShape.unit(Kind.EXCHANGER, .75, lengths[i], Heading.NORTH, 2);
             var crossflow = standard.withExchangerType(ExchangerType.CROSSFLOW);
             var tubeStation = ExchangerBypassRoute.of(standard.withExchangerBypass(ExchangerBypass.TUBE_PAIRED));
             var crossflowStation = ExchangerBypassRoute.of(crossflow.withExchangerBypass(ExchangerBypass.SHELL_PAIRED));
@@ -156,7 +156,7 @@ class EquipmentLayoutGoldenTest {
             assertFalse(tubeStation.supports().isEmpty());
             assertTrue(tubeStation.supports().stream().allMatch(cell -> cell.z() == returnSupportRow));
         }
-        var shortStandard = EquipmentShape.unit(Kind.EXCHANGER, .5, 2, Heading.NORTH, 2)
+        var shortStandard = EquipmentShape.unit(Kind.EXCHANGER, .75, 3, Heading.NORTH, 2)
                 .withExchangerBypass(ExchangerBypass.SHELL_PAIRED);
         assertStationSpan(ExchangerBypassRoute.of(shortStandard), 2);
     }
@@ -174,7 +174,7 @@ class EquipmentLayoutGoldenTest {
 
     @Test
     void minimumBypassPreviewConnectsTheValveToBothPipeFacesAtBothDetailLevels() {
-        var shape = EquipmentShape.unit(Kind.EXCHANGER, .5, 2, Heading.NORTH, 2);
+        var shape = EquipmentShape.unit(Kind.EXCHANGER, .75, 3, Heading.NORTH, 2);
         for (var side : List.of(ExchangerBypass.TUBE_PAIRED, ExchangerBypass.SHELL_PAIRED)) {
             var route = ExchangerBypassRoute.of(shape.withExchangerBypass(side));
             var valve = route.valve();
@@ -210,7 +210,7 @@ class EquipmentLayoutGoldenTest {
     static List<EquipmentShape> shapes() {
         var shapes = new ArrayList<EquipmentShape>();
         for (var orientation : List.of(Orientation.VERTICAL, Orientation.HORIZONTAL))
-            for (double diameter : sizes(EquipmentShape.MIN_DIAMETER, EquipmentShape.MAX_DIAMETER)) {
+            for (double diameter : sizes(EquipmentShape.minDiameter(Kind.DRUM, orientation), EquipmentShape.MAX_DIAMETER)) {
                 double length = Math.min(EquipmentShape.MAX_TANGENT_LENGTH, Math.rint(2 * diameter));
                 shapes.add(EquipmentShape.drum(diameter, length, orientation, Heading.NORTH, EquipmentShape.defaultSupport(diameter, orientation)));
             }
@@ -234,7 +234,7 @@ class EquipmentLayoutGoldenTest {
                 shapes.add(EquipmentShape.designed(kind, diameter, length, Heading.NORTH, ProcessUnit.defaultSupport(kind, diameter, length), ProcessUnit.Bank.ONE, 0));
             }
         }
-        for (double diameter : new double[]{.5, 1.5, 2.5}) {
+        for (double diameter : new double[]{.75, 1.5, 2.5}) {
             int length = UnitDesign.of(Kind.EXCHANGER).defaultLength(diameter);
             shapes.add(EquipmentShape.unit(Kind.EXCHANGER, diameter, length, Heading.NORTH, ProcessUnit.defaultSupport(Kind.EXCHANGER, diameter, length))
                     .withExchangerType(ExchangerType.CROSSFLOW));

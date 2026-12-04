@@ -143,7 +143,7 @@
     "stops": [
       { "anchor": "title" },
       { "anchor": "group:overview.exchanger.trim" },
-      { "anchor": "reading:outlet_temperature" },
+      { "anchor": "bypass:mixed_temperature" },
       { "anchor": "figure" },
       { "anchor": "glass" },
       { "anchor": "tab:datasheet" },
