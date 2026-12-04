@@ -346,7 +346,9 @@ public final class ColumnBlock {
             spots.put("condenser_a", new Spot(bx, cold, SheetLayout.Side.LEFT));
             spots.put("condenser_b", new Spot(bx, back, SheetLayout.Side.LEFT));
         }
-        notes.add(new Note(trimmed ? "mark.air" : "mark.condenser", "", condenser, vapour + 16, 0));
+        // The condenser's name under it, centred on the free run between the tower's vapour line and the reflux pump: the
+        // name written out (owner, 2026-12-01) is wider than the condenser. An air cooler before a trim is named "Air" under itself.
+        notes.add(trimmed ? new Note("mark.air", "", condenser, vapour + 16, 0) : new Note("mark.condenser", "", (mid + oil - 5) / 2, vapour + 16, 0));
         if (trimmed) notes.add(new Note("mark.trim", "", trim, vapour + 16, 0));
         // Its units in parallel (S3b): the count over the line into it, under the cooling water's return and clear of an ejector; the trim's over its own.
         int units = door.units().condenser();

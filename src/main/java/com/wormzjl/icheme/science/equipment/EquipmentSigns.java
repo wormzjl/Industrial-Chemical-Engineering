@@ -255,6 +255,19 @@ public final class EquipmentSigns {
                 }
                 keepOut.add(local(cell));
             }
+            // The shaft block beyond each coupling's face, where a drive shaft joins (ShapeRasterizer.shafts): its cell, as a nozzle's pipe block.
+            for (var end : unit.shaftEnds()) {
+                var v = new double[3];
+                v[end.axis()] = end.sign();
+                var face = transform.point(end.face());
+                var dir = transform.direction(v);
+                var cell = new double[6];
+                for (int a = 0; a < 3; a++) {
+                    cell[a] = Math.floor(face[a] + .5 * dir[a]);
+                    cell[a + 3] = cell[a] + 1;
+                }
+                keepOut.add(local(cell));
+            }
             var sockets = new ArrayList<SocketGeometry.Socket>();
             if (services.data() != null) sockets.add(services.data());
             if (services.power() != null) sockets.add(services.power());

@@ -3526,7 +3526,7 @@
   "gui.icheme.flowsheet.tile.unlit": "No process model yet.",
   "gui.icheme.flowsheet.mark.condenser": "Condenser",
   "gui.icheme.flowsheet.mark.reboiler": "Reboiler",
-  "gui.icheme.flowsheet.mark.pumparound": "Pumparound %s",
+  "gui.icheme.flowsheet.mark.pumparound": "PA%s",
   "gui.icheme.flowsheet.mark.steam": "Steam",
   "gui.icheme.flowsheet.mark.drum": "Drum",
   "gui.icheme.flowsheet.mark.reflux": "Reflux",
