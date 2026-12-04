@@ -2,7 +2,7 @@
 
 Labels: **measured** (seen in a log), **read** (from the code), **candidate** (not proven).
 
-Branch `claude/feed-stop-holds-361e09`. Status: the owner chose feed stop A, cycle wait E and budget miss A (2026-12-04); both built (section 6). The owner's island 1801 still holds, now on its solver's own failure (section 8).
+Branch `claude/feed-stop-holds-361e09`. Status: the owner chose feed stop A, cycle wait E and budget miss A (2026-12-04); both built (section 6). The owner's island 1801 held on its solver's own failure (section 8); the owner then asked for that fix, built in section 9. Run 1's island 1808 holds on a different defect, open (section 9.5).
 
 ## 1. The defects
 
@@ -127,10 +127,72 @@ Follow-up for any option: why one substep of the fired heater's island costs abo
 - Bounds of that result: the replay runs in the test harness (`EventPathWorld`, the test network model), from the saved state after about 29 000 ticks of hold, with no carried interval. Whether budget miss A would have kept 1801 from holding at its first attempt in the client (t=8 800, before the hold ladder) is open.
 - AGENTS.md: a numerical guard is a rejected trial step, never a hold. This failure is a defect of the solve on this island's state, not a capability limit.
 - Cost of budget miss A on a failing island: each ladder retry now uses about 31 s of a worker (20 step attempts, 80 230 flashes) instead of 5 s.
-- Candidate, not measured: that run 1's island 1808 failed the same way. Run 5's heater island was cost only (it committed in 3.4 s once allowed, run 6); 1808 was never replayed. The cost per step attempt here is about 1.5 s, against 0.3 s per substep in run 2. Not fixed in this package (owner, 2026-12-04).
+- Run 1's island 1808, replayed later (section 9.5), fails another way. Run 5's heater island was cost only (it committed in 3.4 s once allowed, run 6). The cost per step attempt here is about 1.5 s, against 0.3 s per substep in run 2. Not fixed in this package (owner, 2026-12-04).
 
 Follow-ups for the owner:
 
 - the active-set cycle on island 1801's state (a solver defect; the save copy and the scratch reproduce it in 3 minutes);
 - the heater island's cost per substep;
 - what re-formed run 1's islands at t=8 200.
+
+## 9. Island 1801's active-set cycle: mechanism and fix (owner: "Yes, fix it", 2026-12-04)
+
+Traced replay of the save copy (a temporary pass trace in `PassiveStepSolver`, removed before the commit; logs in the worktree's `tmp/active-set/`).
+
+### 9.1 What the island is, and what it should do (measured)
+
+- The fired heater's island: the crude source (14.2 bar, 396 K) through the column's feed valve (pipe 0, flow control on the column's sensor, target 161.0 kg/s), then junctions 1, 11, 2 and 12 to a splitter (node 8). Two coil passes (8, 3, 13, 4, 14, 9 and 8, 5, 15, 6, 16, 9) heat the crude to 638 K. An open valve (pipe 10) sends it from node 7 to the column's feed, a void at 2.71 bar.
+- The saved state is the open valve's profile: node 1 at 14.3 bar, node 8 at 6.7 bar. Open, the valve passes 677 kg/s, four times its target, so it must regulate.
+- The crude flashes below about 6 bar at 396 K: node 3 holds 0.3 % vapour (by moles) at 5.8 bar in the open pass.
+- Expected, and the fixed solve's accepted point: the valve throttles to 161 kg/s. The line below it falls to 4.2 bar at node 1 and 3.2 bar at node 8, and the crude flashes there, 1.5 % at node 1 and 2.7 % at node 8. The coil inlets run at 2.6 to 2.7 bar (4 % vapour), and the heater delivers 638 K two-phase crude to the column at 2.71 bar.
+
+### 9.2 What the solver did (measured, read)
+
+- Each step attempt, pass 0 (valve open) converges. Pass 1 (valve regulating) converges with nodes 1, 2, 8, 11 and 12 liquid, at 3.7 to 4.7 bar. The phase check proposes vapour at node 8 (2 %).
+- Read: the device change at pass 0 had carried pass 0's point, so the proposal pass started from the open flows (677 kg/s) on states laid out for the regulated 161 kg/s. Its starting residual was 209 on the hot nodes' rows, against 1e-13 for pass 1's own point. The phase-correction branches hand on no point.
+- The Newton stalled (residual 171) with the heater outlets pulled to 1.6 bar, under the column's 2.71 bar, and the outlet reversed (-1 563 kg/s). The solve opened the valve (once per solve). The open pass refuted node 8's vapour at 7.3 bar, and that refusal then forbade it at 3.7 bar. The next node proposed vapour, failed the same way, and the solve ended ("active-set pass=6").
+- At 0.05 s and below, the regulated pass itself failed from the open flows. The valve was opened onto a key already seen converged, and the solve threw "Phase/device active-set cycle" (18 of the 20 step attempts).
+
+### 9.3 The fix (`PassiveStepSolver.solvePasses`)
+
+- Once a pass of a solve has carried its own point (a mode change, a closure, the segments, what reaches a dry vessel), each later converged pass replaces the carry with its own point: states, transported and law flows, heads, modes. One statement after the converged point's flows are read. A solve that never carries in its passes runs exactly as before (read: the statement compares the carry with the one the passes entered with). A failed solve still restores the carry it entered with.
+- No physics assumption: the carry is a Newton start, not a booked amount, so conservation is untouched.
+- The broad form, every converged pass hands its point on, also cleared 1801 with the same counters. It failed `SlotRatioStepTest.aSettledTankTakesItsTenthOfASecondWithItsGasAndOil` (measured: iteration limit at pass 2, residual 0.0104). There a phase proposal on the step's own start began from the converged flows instead of its seeds' law flows. Why those start it worse is not diagnosed (candidate). The broad form is the alternative, open to veto.
+- `SetPointPlateauTest.aCondenserWhosePressureFollowsItsCondensingSettlesOnTheRamp` also failed on the broad form, but it is no evidence either way. Read: its `firstStart` measures `preparedPass`, the last pass built, as if it were the step's first pass. It passes on the chosen form.
+- Replay (measured): island 1801's retry (slice 8 800..8 840) commits in 3.3 s, 2 substeps of 2 accepted. One tick takes 2.9 s with 1 step attempt (before: 29 s, 20 attempts, failed). The passes go 0 open, 1 regulating, then 2 to 6 propose vapour at nodes 8, 12, 2, 11 and 1 in turn, each converging. Counters per one-tick job: 33 Newton solves, 964 backtracks, 6 653 flashes (before: 376, 7 715, 76 475). The heater's cost per substep came from this failure: the 20 refused attempts.
+- No unit test pins the fix; the save replay (`tools/load-hold/OwnerHoldScratchTest.java`) does.
+- Read: `PassOrigin` compares the carry by identity, so in a solve that has carried its own point a failed key now counts as a new start after any converged pass. The pass limit bounds it.
+- Commit `d84b81da0`.
+
+### 9.4 Not fixed
+
+- At 0.05 s and below, the regulated pass still starts from the open flows: the regulation's balance start does not converge, and the rate seed fails before every step attempt (residual 267). The replay no longer reaches it, because the 0.2 s step is accepted.
+- A refused phase (`foldedPhases`) stays refused across a valve's mode change within the solve: node 8's vapour, refused at 7.3 bar open, was forbidden at 3.7 bar regulated. Monotone by decision D39 B, which keeps the pass sequence finite. No refusal fires in the fixed replay. Candidate follow-up.
+- One node takes its vapour per pass (5 passes here).
+
+### 9.5 Run 1's island 1808 (measured; a different defect)
+
+- Replayed from `tmp/feed-stop/world-run1` (saved committed at 8 200, `HELD: round deadline`). Its retry (slice 8 200..8 245) fails in 25 s: "Newton line search stalled at residual 19.4; active-set pass=1", with "Newton iteration limit" and "Liquid root absent". One tick fails the same way. Under budget miss A it holds on that reason.
+- Its trace has no converged pass, so the fix cannot act on it (read: it acts only after a converged pass). The trace ran on the broad form, and the result stands for the chosen one. Recipe: `tools/load-hold/README.md`.
+- Its first pass starts with the coils' inlet pipes reversed (13 to 4 and 15 to 6 at -424 kg/s, where the island runs +349 kg/s) and a residual of 714. The Newton then drives the coil nodes to 45 to 53 bar. Nodes 4 and 6 hold 72.16 in the trace's amounts, 16 times their neighbours' 4.48. That is the stock every junction shows in a 1 s rate pass (candidate: their stock or their start comes from the wrong basis). Its rate seed fails at residual 703.
+- Link to 1801: not established; the mechanism differs.
+
+### 9.6 Tests and the campaign
+
+- Selection (`affected.mjs select --since HEAD` before the commit, `PassiveStepSolver`): `test` 435 classes, 2 774 tests, 0 failed; `holdGates` 89 tests, 0 failed; `fluidSolverRegression`: chain-100 against its reference, deviation 0 in every quantity (no reference moved).
+- Review GameTests by name: `review-column-test-world` passes (0 HELD, feed 159.71 kg/s); `review-operation` passes (start done at t=6 013, 0 HELD).
+- Probe at the forced 200 ms budget: no hold. Feed 0 only before the start's FED step (t=5 981), then flowing to the end (t=10 261, 159.5 kg/s, RUNNING), never UPSET. The review world's budget is back at 5 s.
+- Results that move: none read. chain-100 is exact, and the selection's tests pass unchanged. The fluid GameTests and the printed and junction lines were not run; they are left to the final lane.
+- Watch-list campaign (`lane.sh head campaign`, 8 workers, run alone). Its header names `fd080fa2e`, but the working tree held the source of `d84b81da0`, which the stamp names. Compared with the stored base lane by `compare.mjs` for cold and bundled, and by hand for coking (`compare.mjs` printed no coking section):
+
+| Campaign | Clean (base) | Refused | New holds | Fixed holds |
+|---|---|---|---|---|
+| cold | 14 of 18 (15) | 0 | 431 (E9, at tick 12 985) | none |
+| bundled | 14 of 14 (13) | 0 | none | 579 (F) |
+| coking | 30 of 36 (30) | 0 | 908 (E5, at tick 15 379); 246 moved: its E5 hold at 10 091 gone, an exception at 10 691 | 118 (F) |
+
+- The five stored lanes on these seeds: 431 ran clean to 14 158, 908 clean to 26 652, and 246 held at 10 091 in every one. 431 does not flip in them.
+- 908's held island 39: a sealed hot-liquid pocket at 197 bar beside a coking tank (pipes blocked both ways, generator lines closed, flows 0), stalled at pass 5 (residual 4 296).
+- 246's exception: `TagTransport` for carrier 16 (asphaltenes, alone), "Sparse LU rejected a singular matrix". In the game a worker exception holds the island with its failure text. This branch never touched `TagTransport`.
+- Counters: cold 61 199 Newton solves (base 66 385). Bundled 12 211 (base 10 609) does not compare, because 579 ran on past its old hold.
+- Attribution (read): the fuzz harness drives `IslandCoordinator` (7-argument settings, job limit 45 s), so budget miss A (`60a3b2e8c`) reaches it as well as the carry (`d84b81da0`). Either can move a seed's path. The campaign was due after `60a3b2e8c` and did not run then. The rules forbid replaying or bisecting a held seed. Options sent to the owner: compare the two forms on the 200-seed quick check, keep both as they are, or drop `d84b81da0` until compared.

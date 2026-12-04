@@ -81,4 +81,8 @@ saved island that reads HELD, reloads the world (`EventPathWorld`, one synchrono
 its slice and on one tick, twice each, printing wall and CPU time, the detail and the solver counters. Prints, asserts
 nothing. Copy it into `src/test/java/com/wormzjl/icheme/runtime/fluid/`, run
 `./gradlew test --tests com.wormzjl.icheme.runtime.fluid.OwnerHoldScratchTest --max-workers=4`, read the `SCRATCH` lines
-in `build/test-results/test/`, and remove the copy. Result: `FEED_STOP_REVIEW.md` section 8.
+in `build/test-results/test/`, and remove the copy. Results: `FEED_STOP_REVIEW.md` sections 8 and 9.
+
+Another save: copy the class under another name with the folder in its `Path.of(...)` changed (run 1's island 1808 was replayed
+from `tmp/feed-stop/world-run1/data`, the probe's world moved aside after its run). The class prints what the island does at
+its next retry; a pass-by-pass trace needs a temporary hook in `PassiveStepSolver`'s pass loop (the batch's was removed).
