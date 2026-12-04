@@ -8,8 +8,8 @@ Number labels: **[src]** read from a source in section 9; **[tab]** typed in fro
 
 ## 0. Summary
 
-1. Minecraft water gets a moderate hardness. The world water intake, the fluid converter and the liquid hopper now give
-   pure H2O [code]. They will give "moderately hard" water: 85 mg/kg carbonate hardness (as CaCO3), 34 mg/kg permanent
+1. Minecraft water gets a moderate hardness. In the code today, the world water intake, the fluid converter and the
+   liquid hopper all give pure H2O, with no dissolved content [code]. This plan makes them give "moderately hard" water: 85 mg/kg carbonate hardness (as CaCO3), 34 mg/kg permanent
    hardness (as CaSO4) and 110 mg/kg other dissolved salts. That is 230 mg/kg of dissolved solids and 110 mg/kg total
    hardness as CaCO3 (USGS "moderately hard" is 61 to 120 [src]).
 2. Four water tags are added: three dissolved and one suspended `sludge`. Steam leaves without them, so they concentrate
@@ -162,7 +162,8 @@ What the table shows (the trade-off the player tunes):
 ## 2. What the mod does today
 
 - **Water from Minecraft is pure.** `fluid_conversion/minecraft/water.json` gives `{"Water":1}` with no contents. The
-  hopper uses the same rule. `FluidDeviceSpec.water` (the world intake) is pure Water at 298.15 K [code].
+  hopper uses the same rule. The world water intake (`Placement.waterIntake`) takes `FluidDeviceSpec.water`'s pure
+  Water composition at 298.15 K and states no contents [code].
 - **Water tags.** Only crude-unit tags ride the water carrier today: `salt`, `ammonium`, `caustic` and
   `hydrolysable_chloride` [code]. In the tag pass a dissolved tag moves with a stream's liquid only, and in a vessel it
   strands by its `stranded` rule; `STAY` keeps it in place [code: `TagTransport.strand`].
@@ -216,7 +217,7 @@ New `solutes` records. Each has carrier `water`, class `dissolved`, stranded `st
 
 ### 3.2 Moderate water from Minecraft (D2)
 
-- The water rule's `to_icheme` and `FluidDeviceSpec.water` state `contents`:
+- The water rule's `to_icheme` and the water intake's spec (`Placement.waterIntake`) state `contents`:
 
   | Tag | mg/kg |
   |---|---|
@@ -615,7 +616,7 @@ Each package lists what it builds and the tests it adds. Test runs follow AGENTS
 1. **WP1 Water tags and sources** (data, `science/solute`).
    - Builds: the four records; `TagUnits` rows; `StockContents` hardness, TDS and conductivity; the water rule's
      `contents` and its parser; a contents path in `Converters` for the converter's and the hopper's fill (it has none
-     today; its "tags" are Forge fluid tags [code]); `FluidDeviceSpec.water` contents; the composition card rows.
+     today; its "tags" are Forge fluid tags [code]); the water intake's contents (`Placement.waterIntake`); the composition card rows.
    - Tests: `StockContentsTest`, `MaterialCatalogTest`, the conversion rules' tests, `PresetContentsTest`, and a tag-pass
      test where water boils off and the tags stay.
 2. **WP2 Scale laws** (`science/reaction`, `runtime/fluid/Reactions`, `Integrity`, `FoulingLaw`, `Pool`, `HeatCurve`).
