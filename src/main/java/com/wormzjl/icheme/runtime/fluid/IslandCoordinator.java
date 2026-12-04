@@ -239,6 +239,8 @@ public final class IslandCoordinator {
         double[][] particles;
         final Attempt attempt;
         private ProcessSolveJobs.FluidIslandSolveResult result;
+        /** A result routed past the wall budget: counted as none, kept only for its worker's timings in the island's metrics. */
+        private ProcessSolveJobs.FluidIslandSolveResult late;
         /** Why a terminal completion brought no result (the worker's failure, a cancellation), or null where it did not say. */
         private String failure;
         boolean terminal,closed,lateResult;
@@ -883,7 +885,7 @@ public final class IslandCoordinator {
         if(entry==null||!entry.attempt.equals(attempt)||entry.terminal)return;
         FluidRuntimeDiagnostics.count(FluidRuntimeDiagnostics.completionsRouted);
         entry.lateResult=nanoClock.getAsLong()-entry.admittedNanos>=settings.hardBudgetNanos;
-        entry.terminal=true;entry.result=entry.lateResult?null:result.orElse(null);entry.failure=result.isEmpty()?failure:null;
+        entry.terminal=true;entry.result=entry.lateResult?null:result.orElse(null);entry.late=entry.lateResult?result.orElse(null):null;entry.failure=result.isEmpty()?failure:null;
         completionsSincePump=true;
         if(entry.closed) {
             pending.remove(attempt.slice.requestId());var island=islands.get(attempt.islandId);
@@ -932,7 +934,8 @@ public final class IslandCoordinator {
                     island.maximumSliceTicks=island.maximumSliceTicks>=cadence/2?Integer.MAX_VALUE:island.maximumSliceTicks*2;
                 }
             }
-            island.metrics=new Metrics(island.metrics==null?1:Math.addExact(island.metrics.sequence(),1),attempt.slice.startTick(),attempt.slice.endTick(),entry.dispatchedAtTick,island.clock.snapshot().onlineTick(),outcome==null?-1:outcome.workerNanos(),outcome==null?-1:outcome.workerCpuNanos(),Math.max(0,nanoClock.getAsLong()-entry.admittedNanos),accept);
+            var timed=outcome!=null?outcome:entry.late;
+            island.metrics=new Metrics(island.metrics==null?1:Math.addExact(island.metrics.sequence(),1),attempt.slice.startTick(),attempt.slice.endTick(),entry.dispatchedAtTick,island.clock.snapshot().onlineTick(),timed==null?-1:timed.workerNanos(),timed==null?-1:timed.workerCpuNanos(),Math.max(0,nanoClock.getAsLong()-entry.admittedNanos),accept);
             if(settings.adaptive&&outcome!=null) {
                 long cpu=outcome.workerCpuNanos(),wall=outcome.workerNanos();
                 boolean cpuBound=cpu>=0&&wall>0&&cpu/(double)wall>=.75;
