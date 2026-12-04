@@ -5,11 +5,13 @@ off the islands, as the desalter is, with a built-in level, blowdown and steam-p
 a hot stream or a column pumparound. A shell boiler is fired by solid fuel, fuel or electricity. Both cooling towers get
 a makeup float valve and a blowdown valve. The batch adds a Field Guide chapter.
 
-Status: planned 2026-12-04, third revision. The plan waits for the owner's word on the simplifications S1 to S4 and the
-tower layout T1; the rest is taken, open to veto. Nothing is built.
+Status: planned 2026-12-04, third revision, reviewed. The plan waits for the owner's word on the simplifications S1 to
+S4, the tower layout T1 and the review's questions Q1 to Q6; the rest is taken, open to veto. Nothing is built.
 
 ## Documents
 
+- [STEAM_GENERATION_REVIEW.md](STEAM_GENERATION_REVIEW.md): the design review of the third revision (findings F1 to F31,
+  the premises P1 to P8 read in the code, κ against the carbonate boiling paper).
 - [STEAM_GENERATION_PLAN.md](STEAM_GENERATION_PLAN.md): the plan. It covers:
   - the physics of boiler scale, with sources;
   - the reference boiler's steady state in numbers;
@@ -57,6 +59,17 @@ tower layout T1; the rest is taken, open to veto. Nothing is built.
   - Other walls: the existing fouling resistance scaled by the stream's hardness. Towers: makeup and blowdown valves.
   - Read for it: `DesalterCut` (port pressure a fact, outlets by enthalpy, `room`), `TagTransport` (an `ATMOSPHERE`
     loss leaves dissolved tags in the basin), `ExhaustCoil`, `cooling-towers.md`, `rules/equipment.md`.
+- 2026-12-04: design review (a Fable subagent, at the owner's request), with the owner's carbonate boiling paper
+  (Najibi et al. 1997).
+  - Blockers fixed in the plan: the steam release law (a floor at the delivery pressure; it deadlocked at the set), the
+    drum's closure (it flashes), the towers' valves (no carrier on an island vessel's nozzle) and the tower's air-break
+    rule (flow enters a tower only by its spray inlet).
+  - No new valve source (the port valve, as the desalter's), no new heat law (a bath answered by the unit, a premise),
+    no facts-schema bump (sections inside schema 37); next numbers: shape fields 20, state 57, `icheme-34`.
+  - κ: the paper supports the form (a constant share, supply-limited) and brackets it; no value rests on it.
+  - Added: section 8a, implementation detail per work package; new owner questions Q1 to Q6.
+  - Checked against the code before committing: the tower air-break rule, `ControlValve.port()`, `Integrity.unitBooked`,
+    `Ports.heatRead`, the sealed `HeatLaw`, the dry junction in `TagTransport`, the format numbers, the `salt` basis.
 
 ## Code areas (planned)
 
@@ -73,6 +86,6 @@ tower layout T1; the rest is taken, open to veto. Nothing is built.
 
 ## Open items
 
-- The owner's word on S1 to S4 and T1, and any veto of section 7.3.
+- The owner's word on S1 to S4, T1 and Q1 to Q6, and any veto of section 7.3.
 - Two papers (plan section 10) to put κ on data.
 - The next package after this batch: water treatment (an ion-exchange softener).
