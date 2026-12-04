@@ -9,10 +9,12 @@ The owner saw the test world's desalter put out no products, its wash water stru
 - 2026-12-04: desalter check: probe GameTest `review-desalter-probe` (`DesalterProbeGameTests`, leaves `src` before a merge) and the owner's client log. Findings and proposals P1 to P5 in [PUMP_CONTROL_REVIEW.md](PUMP_CONTROL_REVIEW.md).
 - 2026-12-04: P1 for the test world only. The charge pump P-101 and the wash pump P-102 hold their discharge (19.5 and 16 bar) through the pump's own target, their motors on Regulate pressure over a data cable; the desalter's crude and wash valves hold the flows. The charge pump's check covers both pumps; the test world review GameTest asserts it and the desalter's wash. Tutorial: four control steps on pump control, and the building step says the column moves its own pumps. Selection since `901cc7f45`: 2 100 tests pass (translation gates left out until the translation commit). Review GameTest `review-column-test-world` passes: P-101 at 1 950.0 kPa and 159.42 kg/s, P-102 at 1 600.0 kPa and 7.97 kg/s (2 866 rpm), wash 4.96 %, salt 90 % removed.
 - 2026-12-04: `review-operation` hung (16 minutes at the heaters' fuel): its own copy of the start never laid the motors' power, which the test world's start does since 2026-12-01. It now runs the test world's start; it passes in a minute. The pumps' check waits for a report where both pumps flow (a yard probe caught the wash pump dead-headed while the charge line stood still). The probe builds the control yard: no MULTIPLE DUTIES. Selection after the last changes passes; both review worlds pass.
+- 2026-12-04: feed stop and round-deadline holds (branch `claude/feed-stop-holds-361e09`): probe `review-feed-stop-probe` at a game's pace, five runs. Measured: CLOSURE trips on stale tables shut the feed, the cycle waits up to 45 s for a slow solve, and a round-deadline hold whose cost does not fall with its slice never clears (reproduced at a forced 200 ms budget). Options sent to the owner; no fix yet. [FEED_STOP_REVIEW.md](FEED_STOP_REVIEW.md).
 
 ## Documents
 
 - [PUMP_CONTROL_REVIEW.md](PUMP_CONTROL_REVIEW.md): the desalter check, the change, its tests.
+- [FEED_STOP_REVIEW.md](FEED_STOP_REVIEW.md): the feed stop and the round-deadline holds at a game's pace, the owner's options.
 
 ## Code areas
 
