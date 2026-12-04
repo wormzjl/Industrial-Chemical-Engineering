@@ -477,6 +477,31 @@ class EquipmentShapeCompatTest {
         assertEquals("condensing_turbine", EquipmentShellBlockEntity.readShape(turbine).retired());
     }
 
+    /**
+     * The 65 and 80 mm discharges (batch 2026-12-04-test-world-pump-control, owner P2). A pump saved at 0.1 m with a rated flow
+     * of 21.2 to 54.3 m³/h, which the 0.05 m grid sized to 0.1 m, keeps its design point and reads at the bore that design point
+     * gives now: 31.5 m³/h at 65 mm, 50 at 80 mm. The read names the change, so the placed cells are stale and the structure is
+     * rebuilt (EquipmentRefresh.placedRevision). A pump saved at 0.065 or 0.08 m, and one at 0.1 m whose flow still needs it,
+     * reads as saved with no repair.
+     */
+    @Test
+    void aPumpSavedAtTheOldGridReadsAtItsDesignPointsBoreAndIsRefreshed() throws com.mojang.brigadier.exceptions.CommandSyntaxException {
+        record Case(double saved, double flow, double read) {}
+        for (var c : List.of(new Case(.1, 31.5, .065), new Case(.1, 50, .08), new Case(.1, 63, .1), new Case(.065, 35.8, .065), new Case(.08, 54, .08))) {
+            var tag = TagParser.parseTag("{Diameter:" + c.saved() + "d,Duty:{BaseSpeed:0.0d,Drive:\"FIXED\",Exhaust:0.0d,Flow:" + c.flow()
+                    + "d,Head:100.0d,Poles:2,PolytropicHead:0.0d,Power:0.0d},Front:\"north\",Kind:\"pump\",Orientation:\"horizontal\",Outlet:0,Support:0,TangentLength:1.0d}");
+            var read = EquipmentShellBlockEntity.readShape(tag);
+            assertEquals(c.read(), read.shape().diameter(), 0, c.toString());
+            assertEquals(c.flow(), read.shape().duty().flow(), 0, c + ": the design point is kept");
+            assertEquals(100, read.shape().duty().head(), 0, c.toString());
+            if (c.read() == c.saved()) assertEquals(List.of(), read.repairs(), c.toString());
+            else {
+                assertEquals(List.of("sizes " + c.saved() + " x 1.0 -> " + c.read() + " x 1.0 (its design point's)"), read.repairs(), c.toString());
+                assertEquals(EquipmentRefresh.STALE, EquipmentRefresh.placedRevision(read.shape(), true, ShapeRasterizer.layoutRevision(read.shape())), c + ": its cells are stale");
+            }
+        }
+    }
+
     /** Any saved value: the reader gives a valid shape or a retired kind, and never throws. */
     @Test
     void anySavedValueReadsToAValidShapeOrARetiredKind() {

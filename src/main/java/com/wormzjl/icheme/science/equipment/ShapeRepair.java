@@ -369,7 +369,13 @@ public final class ShapeRepair {
         var fields = new Fields(kind, front, orientation, saved.diameter(), saved.length(), saved.support(), trays, connections, saved.boot(), saved.outlet(), bank, duty);
         for (var step : LADDER) {
             try {
-                return new Read(fields.build(), null, repairs);
+                var shape = fields.build();
+                // A machine's sizes follow its design point: where that gives other sizes than the saved ones (a pump of
+                // 21.2 to 54.3 m³/h saved at 0.1 m before the 65 and 80 mm discharges, batch 2026-12-04-test-world-pump-control),
+                // the shape is not the one that placed the cells, so they are stale (EquipmentRefresh.placedRevision).
+                if (fields.duty != null && (Math.abs(shape.diameter() - fields.diameter) > 1e-9 || shape.tangentLength() != fields.length))
+                    repairs.add("sizes " + fields.diameter + " x " + fields.length + " -> " + shape.diameter() + " x " + shape.tangentLength() + " (its design point's)");
+                return new Read(shape, null, repairs);
             } catch (IllegalArgumentException | NullPointerException invalid) {
                 var next = step.apply(fields);
                 describe(fields, next, repairs);

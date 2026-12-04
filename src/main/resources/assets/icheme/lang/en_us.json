@@ -587,7 +587,7 @@
   "gui.icheme.equipment_constructor.discharge": "Discharge",
   "gui.icheme.equipment_constructor.discharge.hint": "Height of the discharge flange above the ground, 1 to 16 m",
   "gui.icheme.equipment_constructor.pump_discharge": "Discharge",
-  "gui.icheme.equipment_constructor.pump_discharge.hint": "Discharge nozzle diameter, 0.05 to 0.6 m in 0.05 m steps, the liquid at 3 m/s at the rated flow; the suction is one size larger, the impeller follows from the rated head and speed. Up to 0.4 m an overhung pump, larger a radially split one between bearings with both nozzles on top",
+  "gui.icheme.equipment_constructor.pump_discharge.hint": "Discharge nozzle diameter: 0.05, 0.065 and 0.08 m, then 0.1 to 0.6 m in 0.05 m steps, the liquid at 3 m/s at the rated flow; the suction is one size larger, the impeller follows from the rated head and speed. Up to 0.4 m an overhung pump, larger a radially split one between bearings with both nozzles on top",
   "gui.icheme.equipment_constructor.bore": "Bore",
   "gui.icheme.equipment_constructor.bore.hint": "Cylinder bore, 0.15 to 1.2 m in 0.05 m steps; the stroke, cylinders, bottles, headers and steel table follow",
   "gui.icheme.equipment_constructor.throws": "Throws",
