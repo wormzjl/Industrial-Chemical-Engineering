@@ -75,7 +75,7 @@ class GaugeAccessoriesTest {
         assertTrue(PipelineToolItem.Settings.CODEC.parse(JsonOps.INSTANCE, new com.google.gson.JsonPrimitive("invalid")).error().isPresent());
     }
     @Test void nativeReservoirSocketsStayDistinctUprightAndStableAcrossHeadingsAndSizes(){
-        for(var heading:EquipmentShape.Heading.values())for(double d:new double[]{.5,2,10}){
+        for(var heading:EquipmentShape.Heading.values())for(double d:new double[]{EquipmentShape.MIN_DRUM_DIAMETER,2,10}){
             var drum=EquipmentShape.drum(d,4,EquipmentShape.Orientation.VERTICAL,heading,0);var mounts=InstrumentHosts.reservoirMounts(drum,BlockPos.ZERO);
             assertEquals(Set.of("pressure_top","temperature_top"),mounts.stream().map(Instrument.Mount::id).collect(java.util.stream.Collectors.toSet()));
             for(var m:mounts){assertEquals(heading.name(),m.face().name());assertEquals(0,m.right().y);assertTrue(m.bounds().contains(m.centre()));}
