@@ -17,7 +17,7 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 
 ### Changed
 
-- Service cases off their own posts: the case search tries every clear support point before a post, a natural-draft tower's case goes further round its basin wall, an air cooler's case sits on the corner leg's front face; the least standing drum is 1 m, the least lying drum 1.5 m and the least exchanger shell 0.75 m with tubes three shells long, the sizes whose case had no room on the vessel (`d4cd0149d`) (`2026-12-03-performance-mod-compat`).
+- Service cases off their own posts: the case search tries every clear support point before a post, a natural-draft tower's case goes further round its basin wall, an air cooler's case sits on the corner leg's front face; the least standing drum is 1 m, the least lying drum 1.5 m and the least exchanger shell 0.75 m with tubes three shells long, the sizes whose case had no room on the vessel (`d4cd0149d`, `01cd78a16`) (`2026-12-03-performance-mod-compat`).
 
 ## [0.39.1] - 2026-12-04
 
