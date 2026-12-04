@@ -56,6 +56,38 @@ bash tools/merge-lane/lane.sh head
 - Changes to `documentation/`, `tools/`, `research/`, `*.md` at the root and `.claude/` run nothing (the campaign list covers its own tool folders and `campaign-seeds.txt`).
 - The first lane after an empty map runs and records everything.
 
+### Method-level selection
+
+Batch [`2026-12-04-method-level-selection`](../../documentation/2026-12-04-method-level-selection/README.md); owner: "make tests triggered on changed methods, not class files".
+
+- **Recording.** Every recorded test run also loads the method recorder (`method-agent/`; `-PlaneMethods=false` leaves it out).
+  - `record.init.gradle` builds two jars into `build/lane-method-agent/`: the agent, and `Hits` alone on the bootstrap class path, so that a class in a test's own loader is recorded too.
+  - The recorder puts a probe at the entry of every method of `com/wormzjl/icheme/`.
+  - A JUnit listener closes a window when a test class finishes. The window's methods, and the mod classes first loaded in it, go to `<task>-<pid>-<time>.hits` beside the load logs.
+- **What `save` stores per class that passed** (load map version 2; the fields are additive, so a version-1 reader keeps working):
+  - `methods`: its window's methods;
+  - `prior`: the windows of the classes before it in its JVM, less their own test-class methods;
+  - `loads` and `priorLoads`: the files of the classes first loaded in those windows;
+  - the lists are sorted indices into `map.methods` or `map.files`, stored as base-36 differences;
+  - the table of every method's digest at HEAD, in `methods/<commit>.json.gz` beside the map (about 1.4 MB). Tables no record names are deleted.
+- **Digests** (`methods.mjs`). A method's digest covers its flags, name, descriptor, annotations, exceptions and code. Constant-pool operands are resolved to what they name, and debug tables are left out, so comments and moved lines change nothing.
+  - A constant javac copies into a user changes the user's digest.
+  - A lambda body counts in the methods that create it.
+- **The rules for a class with a version-2 record and a table at its commit.** It runs when one of these holds:
+  - a build file changed, or a test resource that no class names (as before);
+  - its own source changed, or `DeterministicMathSourceTest` scans a changed source;
+  - one of its methods has another digest now, or is gone;
+  - one of its methods holds a string naming a changed resource or its folder (in code or in an annotation, lambdas included). It also runs when one of its methods belongs to a `readers.txt` reader, or to a class of the resource's package where no method anywhere names the file;
+  - a class it depends on changed shape (flags, supertypes, annotations, record components, fields, or its non-private instance methods): reflection and dispatch see such a change without any method changing.
+- **Which methods are its methods.** The test classes share JVMs: a static initializer or a cache filled on first use runs in the window of whichever class needed it first, and later classes use the result. `--methods` (`LANE_METHODS` in `lane.sh`) chooses:
+  - `closure` (the default): its window's methods, then the methods of earlier windows whose class it reaches, transitively. It reaches a class through its methods' classes, the classes their code names, and those classes' supertypes. For shapes it takes the classes it reaches and the classes first loaded in its window.
+  - `prior`: its window and every earlier window of its JVM; for shapes, every class loaded up to its window's end.
+  - `own`: its window only. It misses a change to an initializer an earlier class ran; it is for comparison only.
+  - `off`: by class files, as version 1 did.
+- **What `closure` does not see:** state put into a class it reaches by code of a class it never reaches, and a shape change of a class it reads by reflection by name, loaded first by an earlier class. Both make a test's result depend on which class ran before it in its JVM.
+- **The rest by class files, as before:** a class with only a version-1 record, a record without a table at its commit, or no record. The map is re-recorded class by class as lanes run.
+- **Replays.** `select --since A..B` compares the digest tables of A and B (`affected.mjs digest --out <file>` on a compile of each, placed in the map's `methods/` folder).
+
 ### Loaded and never initialized
 
 The lane also records which classes each test JVM initialized (`-Xlog:class+init`) and stores the files with one in the load set (`init`). A file that a JVM loaded and never initialized ran no code there: its classes were only named by another class's checks. `select` counts the test classes that are selected only through such files and prints the count on a `NOTE` line; they still run. Leaving them out is an owner decision, with the count of a few lanes in hand: a change to such a file's shape (its supertypes, its members' signatures) could still reach a test that reads the class by reflection.
@@ -63,7 +95,9 @@ The lane also records which classes each test JVM initialized (`-Xlog:class+init
 ## Entry points
 
 - `lane.sh`: the steps. Logs, results, the selection, the filter file, the load logs (`loads-test/`, `loads-regression/`), the printed lines (`printed.txt`), the 33 junction lines (`junction.txt`, only when the junction tests ran) and the campaign reports land in `tmp/merge-lane/<side>/`, or `$LANE_OUT/<side>`. Failed tests are listed on `FAILED` lines.
-- `affected.mjs`: `select [--explain <test class>]` prints the selection (`--since <A>..<B>` replays a past batch on today's load sets); `save <load logs> <results>...` updates the load map; `stamp <gametest|campaign> [<folder>]` records a step's run. It reads the compiled classes in `build/classes/java/` and the `slowGateClasses` list of `build.gradle`. Use `select` for a targeted run during a batch too: it names the classes for `--tests`.
+- `affected.mjs`: `select [--explain <test class>] [--methods closure|prior|own|off]` prints the selection (`--since <A>..<B>` replays a past batch on today's load sets); `save <load logs> <results>...` updates the load map and the digest tables; `stamp <gametest|campaign> [<folder>]` records a step's run; `digest [--out <file>]` writes the digest table of HEAD's compiled classes. It reads the compiled classes in `build/classes/java/` and the `slowGateClasses` list of `build.gradle`. Use `select` for a targeted run during a batch too: it names the classes for `--tests`.
+- `methods.mjs`: the per-method digests, strings and references and the class shapes that `affected.mjs` reads from the compiled classes.
+- `method-agent/`: the method recorder (`Agent`, `Probe`, `Hits`, `Windows`); `record.init.gradle` builds it.
 - `record.init.gradle`: `-PlaneTests=<file>` gives each test task its filters (lines `<task> [!]<filter>`; a line that does not parse, or a test task in the graph with no line, stops the build at configuration); `-PlaneRecord=<folder relative to the worktree>` records any test task, `-PlaneGroup` classes to a JVM.
 - `campaign-seeds.txt`: the watch seeds, one line per campaign run.
 - `left-out.txt`: the test methods the lane leaves out.
@@ -91,3 +125,4 @@ The lane also records which classes each test JVM initialized (`-Xlog:class+init
 - 2026-11-24 (batch 2026-11-23-drum-island-hold, hold trace of bundled 707 and coking 15): the campaign's harnesses hold at the game's default budget (3 s hard, 2.25 s soft, `IslandCoordinator.Settings.DEFAULT_*_BUDGET_NANOS`) instead of 2 s and 1.5 s; class F counts of lanes before and after do not compare.
 - 2026-12-01 (batch 2026-12-01-control-system, brief 5 item 25): `record.init.gradle` refuses a `-PlaneTests` file with a line that is not `<task> [!]<filter>` (a select line with its `PICK ` kept) and a run whose graph holds a test task the file has no line for, at configuration. Before, both ran the whole task: a `PICK`-prefixed file ran all 704 classes of `test`. `lane.sh` takes its tasks from the file's first column, so the guard never stops a lane.
 - 2026-12-01 (batch 2026-12-01-control-system, `dfb2981ed`): `affected.mjs` scans a changed constant's users with the comments stripped, so a constant named only in a comment selects no class.
+- 2026-12-04 (batch 2026-12-04-method-level-selection; owner: "make tests triggered on changed methods, not class files"): the method recorder, the per-method digests, load map version 2 and `select --methods`. Replayed on 8 batch merges and 3 more ranges: `closure` picks 22 % to 90 % fewer test classes than the class-file rule on the same records (39 % to 62 % on 6 of the 8 merges). Every test class that failed in the two replayed lanes is still picked.

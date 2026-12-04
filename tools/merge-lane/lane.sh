@@ -56,7 +56,7 @@ select_tests(){ [ -s "$SEL" ] && return 0
   if $force; then printf '%s\n' 'TASK test ALL' 'TASK holdGates ALL' 'TASK columnGates ALL' 'TASK equipmentGates ALL' \
       'STEP regression due --all' 'STEP gametest due --all' 'STEP campaign due --all' > "$SEL"; return 0; fi
   gradle "$OUT/classes.gradle.txt" testClasses compileFluidGameTestJava || { echo "compile failed: $OUT/classes.gradle.txt"; exit 2; }
-  node "$LANE/affected.mjs" select ${LANE_SINCE:+--since $LANE_SINCE} > "$SEL" || { echo "selection failed"; exit 2; }
+  node "$LANE/affected.mjs" select ${LANE_SINCE:+--since $LANE_SINCE} ${LANE_METHODS:+--methods $LANE_METHODS} > "$SEL" || { echo "selection failed"; exit 2; }
   grep -E '^(FULL|TASK|STEP|NOTE)' "$SEL" | cut -c1-200; }
 step_due(){ select_tests > /dev/null; grep -q "^STEP $1 due" "$SEL"; }
 why(){ grep "^STEP $1 " "$SEL" | cut -d' ' -f4-; }
