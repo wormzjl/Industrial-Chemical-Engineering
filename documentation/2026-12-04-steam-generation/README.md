@@ -5,8 +5,8 @@ off the islands, as the desalter is, with a built-in level, blowdown and steam-p
 a hot stream or a column pumparound. A shell boiler is fired by solid fuel, fuel or electricity. Both cooling towers get
 a makeup float valve and a blowdown valve. The batch adds a Field Guide chapter.
 
-Status: planned 2026-12-04, third revision, reviewed. The plan waits for the owner's word on the simplifications S1 to
-S6, the tower layout T1 and the review's questions Q1 to Q6; the rest is taken, open to veto. Nothing is built.
+Status: decided 2026-12-04. The owner took every recommendation of plan section 7 (S1 to S6, T1 A, Q1 to Q6). Ready to
+build; nothing is built.
 
 ## Documents
 
@@ -70,6 +70,7 @@ S6, the tower layout T1 and the review's questions Q1 to Q6; the rest is taken, 
   - Added: section 8a, implementation detail per work package; new owner questions Q1 to Q6.
   - Checked against the code before committing: the tower air-break rule, `ControlValve.port()`, `Integrity.unitBooked`,
     `Ports.heatRead`, the sealed `HeatLaw`, the dry junction in `TagTransport`, the format numbers, the `salt` basis.
+- 2026-12-04: the owner took every recommendation (S1 to S6, T1 A, Q1 to Q6); recorded in plan section 7.
 - 2026-12-04: bulk, surface and metal temperatures told apart (owner's question). New S5: the water fouling row picked
   by the side's hottest wall cell (`HeatSide.wallTemperature`), not the stream. New S6: a boiler's overheating judged
   on the mid-wall metal, the steel's own drop included (540 °C at R 0.00143, not 0.0016).
@@ -89,6 +90,6 @@ S6, the tower layout T1 and the review's questions Q1 to Q6; the rest is taken, 
 
 ## Open items
 
-- The owner's word on S1 to S6, T1 and Q1 to Q6, and any veto of section 7.3.
+- The build: WP1 to WP11 (plan sections 8 and 8a), on a batch branch.
 - Two papers (plan section 10) to put κ on data.
 - The next package after this batch: water treatment (an ion-exchange softener).

@@ -1,6 +1,7 @@
 # Steam generation: water hardness, boiler units, scale and tower control
 
-Status: plan for the owner, 2026-12-04, third revision (the boiler as a cut unit, no scale kinetics). Nothing built.
+Status: decided by the owner 2026-12-04: every recommendation of section 7 taken. Ready to build; nothing built.
+Third revision (the boiler as a cut unit, no scale kinetics).
 Reviewed 2026-12-04 (`STEAM_GENERATION_REVIEW.md`): the laws of section 3.3 are stated in full, premises P1 to P8 are
 read, section 7.4 holds the owner questions the review raised, and section 8a holds the detail per work package.
 
@@ -643,7 +644,17 @@ true. What the cut gives up, and why it is acceptable:
 
 ## 7. Decisions
 
-### 7.1 For the owner: physics simplifications (AGENTS.md: each with its effect in numbers)
+**The owner's decisions, 2026-12-04: every recommendation below is taken.**
+- S1 to S6: yes.
+- T1: A, two new basin nozzles with built-in valves.
+- Q1: B, the steam stated at h_g of the floor pressure. Q2: B, a kettle above its design pressure takes no heat (a
+  trip, no vent). Q3: scale at 2000 kg/m³ and 1 W/mK, κ 0.015. Q4: M1, hidden valve devices set by a built-in loop;
+  if WP7's first read finds M1's premise false, T1 B instead (a booked drain). Under M1 the MAKEUP nozzle is a
+  spray-class inlet (the tower's air-break rule). Q5: A, no descale in this batch. Q6: A, other compounds pass to the
+  steam account with a notice.
+- Section 7.3 stands as written.
+
+### 7.1 Physics simplifications (decided: all yes) (AGENTS.md: each with its effect in numbers)
 
 | # | Simplification | Effect in numbers | Recommendation |
 |---|---|---|---|
@@ -654,7 +665,7 @@ true. What the cut gives up, and why it is acceptable:
 | S5 | The water rows' cool or warm row is picked by the side's hottest wall cell, not by the stream | A hot wall under a cool stream moves to the warm row: a condenser on 30 °C water with a 70 °C wall goes 0.000175 → 0.00035 on intake water and 0.00044 → 0.00088 on tower water at 2.5 cycles (past FOULED). A side with no solved wall keeps the stream's temperature | yes: scale follows the surface |
 | S6 | A fired or electric boiler's overheating is judged on the mid-wall metal, the steel's own drop included | A furnace tube passes 540 °C at R 0.00143 (about 1450 h on the default boiler) instead of 0.0016 (about 1600 h). The fire side stands 33 K above mid-wall and is not judged. An element never passes 540 °C on scale alone (403 °C at the cap) | yes |
 
-### 7.2 For the owner: one layout choice
+### 7.2 One layout choice (decided: A)
 
 | # | Question | Options | Recommendation |
 |---|---|---|---|
@@ -680,7 +691,7 @@ true. What the cut gives up, and why it is acceptable:
   ends at 0.9 of the design pressure; design pressures 6 and 20 bar; the feed is bounded at twice the rated steam;
   the blowdown at 0.1 of it; no heat loss from a drum; the blowdown law on the tag inventory, for boilers and towers.
 
-### 7.4 For the owner: questions the review raised
+### 7.4 Questions the review raised (decided: the recommendations)
 
 | # | Question | Options and their effect in numbers | Recommendation |
 |---|---|---|---|
