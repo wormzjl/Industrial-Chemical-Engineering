@@ -294,7 +294,7 @@ islands have booked through its tick; arithmetic on the server thread):
    moves from the drum's tags to the scale. The rest stays as sludge in the drum water.
 6. Blow down by the blowdown law, into the blowdown account: drum liquid at h_f with its share of every tag and solid.
 7. Plan the next cycle: the feed target, the firing, the fuel target.
-8. Hand the wall the drum's state and the metal temperature (`Integrity.unitBooked`).
+8. Hand the wall the drum's state and the mid-wall metal temperature `T_mid` (`Integrity.unitBooked`).
 
 **Laws** (dead-beat on the unit's own contents; no PID). C is one cycle in process seconds.
 - **Capacity** `S_cap`: the rating times the firing limit, over (h_g − 440 kJ/kg). A kettle's rating is its heated area
@@ -360,12 +360,32 @@ The laws on a 5 t/h boiler with a 10 m³ drum, delivery 10 bar, header at 60 %, 
   the world's tag totals, so nothing leaves the ledger until a cleaning removes it. [premise: the ledger's door for a
   unit's tag removal; WP3 reads `WorldTopologyLedger.removeDesalter` first.]
 - The load is the scale over the heated area; R = load/(ρ_s k_s) (Q3), in steps of 5e-5.
-- Fired and electric: the heat flux is imposed, so the metal stands at `T_m = T_sat + q''_peak (1/h_boil + R)`.
-  q''_peak 200 kW/m² (furnace tube) or 100 (element) [cand], h_boil 5000 W/m²K [cand]. At R 0.0005: 320 °C; at 0.0016:
-  540 °C, carbon steel's limit [code: `Metallurgy`]; at the cap 0.002: 620 °C [calc].
+- **Three temperatures.** Along the heat path, the bulk water (the drum's T_sat, the one temperature the unit holds),
+  the surface where the water meets the scale, and the metal differ by the heat flux times each layer's resistance.
+  The example is a furnace tube at 10 bar with R 0.0005 [calc]:
+
+  ```
+    flue gas         steel wall        scale     boiling film     drum water
+                   ┃▓▓▓▓▓▓▓▓▓▓▓▓┃░░░░░░░░┃  ~ ~ ~ ~ ~ ┃
+                   ┃            ┃        ┃            ┃      bulk
+   T_fire 387 °C ──┘ T_mid 353 ─┘ T_m 320 ┘  T_s 220 ──┘      T_sat 180 °C
+   ◄──────────── heat flux q'' = 200 kW/m² ─────────────────────────
+  ```
+
+  - surface: `T_s = T_sat + q''/h_boil` (the boiling film);
+  - metal under the scale: `T_m = T_s + q'' R`;
+  - mid-wall: `T_mid = T_m + q'' t/(2 k_w)`; fire side: `T_fire = T_m + q'' t/k_w`, with t the wall's thickness and k_w
+    its conductivity, design facts.
+- **Overheating is judged on the mid-wall metal** (S6): `T_mid = T_sat + q''_peak (1/h_boil + R + t/(2 k_w))`.
+  q''_peak 200 kW/m² (furnace tube) or 100 (element) [cand]; h_boil 5000 W/m²K [cand]; a furnace tube 15 mm of carbon
+  steel at 45 W/mK [cand; k from src 4, 5]; an element sheath 1 mm at 15 W/mK [cand].
+  - Furnace tube at 10 bar: 253 °C clean, 353 °C at R 0.0005, carbon steel's 540 °C [code: `Metallurgy`] at R 0.00143,
+    653 °C at the cap 0.002 [calc]. Without the steel's own drop (the last revision), 540 °C came at R 0.0016.
+  - Element at 100 kW/m²: 203 °C clean, 403 °C at the cap [calc]. Scale alone never takes it to 540 °C under these
+    candidates; its limit is its sheath alloy's.
 - The overheating law (M8) reads a node's temperature, which for a unit is T_sat [code: `CorrosionLaw.inside`]. So
-  `Integrity.unitBooked` takes the metal temperature as one more argument, and the wall's inside rate is the larger of
-  the digest's rate and `CorrosionLaw.overheating(metal, T_m)`.
+  `Integrity.unitBooked` takes `T_mid` as one more argument, and the wall's inside rate is the larger of the digest's
+  rate and `CorrosionLaw.overheating(metal, T_mid)`.
 - Kettle: R joins the film of the bath the tube side reads (section 3.4).
 - Removal: none in this batch (Q5). The cleaning batch's acid wash (on hold) takes a scale mass as CaCO3, which this is.
 
@@ -374,7 +394,7 @@ BLOWDOWN_HELD (the blowdown line takes nothing), DRUM_PRESSURE_HIGH (above the d
 (the feed falls short), BOIL_DRY (below the low-low level: the firing is cut), NO_FUEL, NO_POWER, FLAME_OUT.
 
 **Page:** pressure (drum and delivery), level, TDS and conductivity, hardness and sludge, steam, feed and blowdown
-rates, firing, the scale (load, resistance, metal temperature); entries for the drum pressure, the delivery pressure
+rates, firing, the scale (load, resistance, the metal's mid-wall temperature); entries for the drum pressure, the delivery pressure
 and the TDS target; "Controller: <value>" under an entry a control plan holds.
 
 ### 3.4 The kettle in steam service
@@ -444,10 +464,21 @@ and the TDS target; "Controller: <value>" under an entry a control plan holds.
 
 - `FoulingLaw`'s water rows are multiplied by the stream's hardness over the intake water's 110 mg/kg. The hardness is
   read from the tags of the side's colder end node (the water arriving), per kg of its free water; `Integrity`
-  already digests both ends [code]. Everything else stays: keyed on the stream's temperature, Kern–Seaton over
-  500 h, the 5e-5 steps, the cap 0.002, the particulate part, no mass (S2).
+  already digests both ends [code]. Everything else stays: Kern–Seaton over 500 h, the 5e-5 steps, the cap 0.002, the
+  particulate part, no mass (S2).
+- **Which temperature picks the row** (S5). Today the stream's bulk temperature picks the cool or the warm row [code].
+  Scale forms at the surface: hard water scales a hot wall under a cool stream (section 1.1), and the carbonate paper's
+  rate is written in the surface temperature [src: Najibi et al. 1997]. The relay already solves each heat side's wall,
+  one temperature per cell, a slice input of the side's law (`HeatSide.wallTemperature`, `coldestWall`) [code]. S5
+  picks the row by the side's hottest wall cell where the side has a solved wall, and by the stream where it has none.
+  The wall cell is the metal between the two fouled films, a little hotter than the deposit's surface, so the key errs
+  toward the warm row.
+  - A condenser on 30 °C water with a 70 °C wall moves from the cool row to the warm row: on intake water 0.000175 to
+    0.00035; on tower water at 2.5 cycles 0.00044 to 0.00088, past FOULED [calc].
+  - With S5, a tower's exchangers whose wall passes 50 °C reach FOULED unless the cycles stay under 1.4
+    (0.0005/0.00035) [calc]: the case for the softener package.
 
-  | Water on the wall | Hardness | Cool stream (≤ 50 °C) end value | Warm stream end value |
+  | Water on the wall | Hardness | Cool row (≤ 50 °C) end value | Warm row end value |
   |---|---|---|---|
   | condensate | 0 | 0 | 0 |
   | intake water (once through) | 110 | 0.000175 (today) | 0.00035 (today) |
@@ -472,7 +503,8 @@ and the TDS target; "Controller: <value>" under an entry a control plan holds.
 - `SheetMetallurgy` also calls `FoulingLaw.asymptote` [code]. A sheet's water stream with no hardness stated takes the
   intake's 110 mg/kg, so a sheet sizes water exchangers as today.
 - Moved results: pure water no longer fouls (today 0.000175 or 0.00035); water from the intake fouls as today; tower
-  water fouls by its cycles; a side that boils dry moves from 0 to the cap times its hardness share (S3).
+  water fouls by its cycles; a side that boils dry moves from 0 to the cap times its hardness share (S3); with S5, a hot
+  wall under a cool stream moves to the warm row.
 
 ### 3.8 Cooling towers
 
@@ -618,7 +650,9 @@ true. What the cut gives up, and why it is acceptable:
 | S1 | Instant precipitation, one hardness tag: all hardness precipitates in the drum; no kinetics, no sulfate solubility | With the earlier constants: blowdown 3.95 → 3.81 % of the steam, first FOULED 504 → 491 h. The TDS reads the dissolved sulfate (0.1 g/kg at 10 bar) low, 3.6 % of 3000. κ 0.015 restores 505 h | yes |
 | S2 | Scale on other walls stays a resistance with no mass, keyed on the stream's temperature, scaled by hardness | The mass not booked is about 0.7 % of the hardness passing (100 m², 80 °C, 50 kg/s). Moved: pure water stops fouling; intake water as today; tower water by its cycles | yes |
 | S3 | A once-through boiling side ends at the cap times min(1, hardness/110) | FOULED after 144 h on intake water; never on condensate. Today such a side's end value is 0 [code], so this is a new rule. The premise is read: the hardness passes on with the steam and nothing piles up (section 3.7); the scale's mass is not taken from the stream, as in S2 | yes |
-| S4 | Towers: default TDS target 550 mg/kg (2.5 cycles); the hardness factor linear | Cool walls 0.00044 (under FOULED), warm walls 0.00088 (over). Existing tower plants, whose water was pure, foul 2.5 times today's at the default, once their blowdown is piped (T1) | yes |
+| S4 | Towers: default TDS target 550 mg/kg (2.5 cycles); the hardness factor linear | Cool walls 0.00044 (under FOULED), warm walls 0.00088 (over). Existing tower plants, whose water was pure, foul 2.5 times today's at the default, once their blowdown is piped (T1). With S5, an exchanger whose wall passes 50 °C ends at 0.00088 at the default, over FOULED | yes |
+| S5 | The water rows' cool or warm row is picked by the side's hottest wall cell, not by the stream | A hot wall under a cool stream moves to the warm row: a condenser on 30 °C water with a 70 °C wall goes 0.000175 → 0.00035 on intake water and 0.00044 → 0.00088 on tower water at 2.5 cycles (past FOULED). A side with no solved wall keeps the stream's temperature | yes: scale follows the surface |
+| S6 | A fired or electric boiler's overheating is judged on the mid-wall metal, the steel's own drop included | A furnace tube passes 540 °C at R 0.00143 (about 1450 h on the default boiler) instead of 0.0016 (about 1600 h). The fire side stands 33 K above mid-wall and is not judged. An element never passes 540 °C on scale alone (403 °C at the cap) | yes |
 
 ### 7.2 For the owner: one layout choice
 
@@ -654,7 +688,7 @@ true. What the cut gives up, and why it is acceptable:
 | Q2 | A kettle whose header takes less | A: the drum rises until T_sat nears the tube stream: 86 bar on a 300 °C stream, with DRUM_PRESSURE_HIGH only; the table must span to it. B: above its design pressure the unit takes no heat: the tube side's read answers stopped, the process stream passes uncooled, the alarm stands. It is a trip, not a relief: no steam is vented, and the table ends at 1.2 times the design pressure | B |
 | Q3 | The deposit's density and conductivity, and κ | One 505 h anchor, three deposits: the code's coke deposit 1200 kg/m³ × 1 W/mK gives κ 0.0078 (17 % of the feed's hardness on the wall); the plan's 2000 × 1 gives 0.015 (28 %); the carbonate paper's 2705 × 1.942 gives 0.110 (74 %), and with it even all the hardness takes 375 h | the plan's 2000 × 1 and κ 0.015: 1 W/mK is the code's value for every deposit, and 28 % is inside what the paper allows |
 | Q4 | The towers' valves (T1 A) | M1 hidden valve devices set by a built-in loop; M2 a port node and an account per nozzle; M3 a few lines in the step solver's port plans; or T1 B (section 8a, WP7). Under T1 A the MAKEUP nozzle also meets the tower's air-break rule: a spray-class inlet, or a change in the step solver (section 3.8) | M1 if its premise reads true, else T1 B |
-| Q5 | Scale with no cleaning in this batch | The cleaning batch is on hold and the heat page's Clean is gone. A default boiler is FOULED after 505 h and its furnace tube passes 540 °C after 1600 h [calc]. A: accept until the cleaning batch. B: a descale action in this batch | A |
+| Q5 | Scale with no cleaning in this batch | The cleaning batch is on hold and the heat page's Clean is gone. A default boiler is FOULED after 505 h and its furnace tube passes 540 °C mid-wall after about 1450 h (R 0.00143) [calc]. A: accept until the cleaning batch. B: a descale action in this batch | A |
 | Q6 | A feed that carries other compounds (blanket gas, oil) | The drum's model is water's. A: every other compound passes to the steam account in the same cycle, at the enthalpy it came with, with a notice. B: the unit takes no feed that holds more than a trace of them (LEVEL_LOW follows) | A |
 
 ## 8. Work packages
@@ -769,11 +803,16 @@ if it reads false, the package stops and reports. Paths are under `src/main/java
     on the water carrier over the node's free water, 0 for a stock with no tags. `boilsDry` is a heat side whose
     colder end's digest is wet and whose hotter end's is not.
   - `SheetMetallurgy.designFouling`: the stream's own hardness, 110 mg/kg where the sheet states none.
+  - The row's key (S5): `asymptote` takes a `keyTemperature` in place of the digest's temperature. `Integrity.evaluate`
+    passes the side's hottest wall cell, a new `HeatSide.hottestWall()` beside `coldestWall()`, where the side's law
+    is a `HeatSide` with a partner (a solved wall); else the digest's temperature. A sheet passes its stream's
+    temperature. [premise: `Integrity.evaluate` reaches the side's law in the committed graph; WP2 reads it first.]
 - **Pitfalls:** a junction's state is a relaxation state: scale the tag by the state's total over the inventory's, as
   the digest's pH read does [code: `Integrity.digest`]. `CorrosionDigest` stays as it is.
 - **Moved references:** a water side on pure water 0.000175 or 0.00035 to 0; tower water by its cycles; a side that
   boils dry 0 to the cap times its hardness share.
-- **Tests:** `FoulingEffectTest` (the four rows of section 3.7's table); `IntegrityTest` (the colder end is read; a
+- **Tests:** `FoulingEffectTest` (the four rows of section 3.7's table; a 30 °C stream on a 70 °C wall picks the warm
+  row); `IntegrityTest` (the colder end is read; a
   side that boils dry; a stock with no tags); `FoulingAndWallTest` and `FoulingStepCarryTest` where select names them;
   the sheet's class that select returns for `SheetMetallurgy`.
 
@@ -813,7 +852,8 @@ Steps, each its own commit:
 4. **New `science/fluid/network/BoilerTable`** (pure): the table of section 3.3, `closure(water, energy, volume)`,
    `releaseTo(water, energy, volume, floor)`, `energyAt(water, volume, pressure)`.
 5. **New `science/fluid/network/BoilerLaws`** (pure): `release`, `firing`, `feed`, `blowdown` (on
-   `InventoryControl.target`), `scale`, `metalTemperature`, with the constants of section 3.3.
+   `InventoryControl.target`), `scale`, `midWall` (S6: `T_sat + q'' (1/h_boil + R + t/(2 k_w))`), with the constants
+   of section 3.3.
 6. **New `runtime/fluid/BoilerCut implements IslandCoordinator.Ports`** and **`BoilerOperation`**, joined with
    `Ports.both` in `FluidWorldAuthority` beside the desalters (about line 222).
    - `ready`, `inputThrough`, `booked`, `decide`, the logs and the wakes: `DesalterCut`'s, on `UnitPorts`.
@@ -821,7 +861,7 @@ Steps, each its own commit:
    - The steam's plan: `min(cap, m/(2C))`; the blowdown's: `DesalterCut.outletRate`'s form.
    - `BoilerCut.Plans`: `pressure(id)`, `tds(id)`, `limit(id)`, NaN for none, as `DesalterCut.Plans`.
    - The cycle: section 3.3's eight steps.
-7. **`Integrity.unitBooked(id, node, model, end, metalTemperature)`**; the desalter passes 0. The node needs a
+7. **`Integrity.unitBooked(id, node, model, end, metalTemperature)`**, given `T_mid`; the desalter passes 0. The node needs a
    `FluidThermodynamics.State`, and so does a bath `Partner` (its donor is never null) [code]; a unit runs no flash
    on the server thread. So `BoilerTable` keeps the saturated liquid's State per grid row, built on the worker with
    the table, and the unit hands the row at or under the drum's temperature (a 1 K grid [cand]). [premise: what
