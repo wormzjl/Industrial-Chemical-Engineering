@@ -284,19 +284,25 @@ class EquipmentServicesTest {
                 assertTrue(
                         probes.stream().noneMatch(EquipmentInstruments.Probe::manual),
                         shape.toString());
+            // The three heads; a composition sensor's sample tap joins them where one fits (batch 2026-12-01-control-system):
+            // low on a drum's front shell, on a sphere's top platform. SampleTapTest checks the tap's place.
+            var heads =
+                    probes.stream()
+                            .filter(p -> p.quantity() != EquipmentInstruments.Quantity.COMPOSITION)
+                            .toList();
             if (shape.kind() == EquipmentShape.Kind.DRUM) {
                 assertEquals(
                         Set.of("pressure_top", "temperature_top", "level_body"),
-                        probes.stream()
+                        heads.stream()
                                 .map(EquipmentInstruments.Probe::id)
                                 .collect(java.util.stream.Collectors.toSet()),
-                        shape + " " + ShapeRasterizer.services(shape).place());
-                assertTrue(probes.stream().allMatch(EquipmentInstruments.Probe::top));
+                        shape.toString());
+                assertTrue(heads.stream().allMatch(EquipmentInstruments.Probe::top), shape.toString());
                 if (!shape.orientation().horizontal())
                     assertEquals(2, EquipmentInstruments.of(shape).reserved().size());
             }
             if (shape.kind() == EquipmentShape.Kind.SPHERE) {
-                assertEquals(3, probes.size());
+                assertEquals(3, heads.size(), shape.toString());
                 for (var p : probes)
                     assertTrue(
                             p.centre()[1] > shape.support() + shape.diameter(),
