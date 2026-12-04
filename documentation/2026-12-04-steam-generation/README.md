@@ -1,11 +1,12 @@
 # Steam generation
 
-Purpose: steam from Minecraft water. The water carries hardness and salts that scale heated walls. Boilers have a built-in
-level, blowdown and steam-pressure control. A kettle raises steam on a hot stream or a column pumparound. A shell boiler
-is fired by solid fuel, fuel or electricity. The batch adds a Field Guide chapter.
+Purpose: steam from Minecraft water. The water carries hardness and salts that scale heated walls. A boiler is a unit cut
+off the islands, as the desalter is, with a built-in level, blowdown and steam-pressure control. A kettle raises steam on
+a hot stream or a column pumparound. A shell boiler is fired by solid fuel, fuel or electricity. Both cooling towers get
+a makeup float valve and a blowdown valve. The batch adds a Field Guide chapter.
 
-Status: planned 2026-12-04. The plan waits for the owner's decisions D3, D5, D9, D11 and D12. The other ten decisions
-are taken, open to veto. Nothing is built.
+Status: planned 2026-12-04, third revision. The plan waits for the owner's word on the simplifications S1 to S4 and the
+tower layout T1; the rest is taken, open to veto. Nothing is built.
 
 ## Documents
 
@@ -48,21 +49,30 @@ are taken, open to veto. Nothing is built.
   - Decisions split: five for the owner, ten taken and open to veto.
   - Today's water fouling keys on the stream's temperature, not the wall's; the wall table compares against that.
     `BOILER_STEAM` is the first planned pressure valve.
+- 2026-12-04: third revision, on the owner's six questions (duty control, superheat, scale on all equipment, tower
+  control, instant deposition, a desalter-style cut).
+  - The boiler is a cut unit: ports at fixed boundary nodes with accounts, a cycle every 100 ticks, the steam port by
+    enthalpy at the delivery pressure. The on-island drum, its three built-in valves and the scale kinetics are gone.
+  - One hardness tag and one dissolved-salts tag; instant precipitation; κ recalibrated to 0.015.
+  - Other walls: the existing fouling resistance scaled by the stream's hardness. Towers: makeup and blowdown valves.
+  - Read for it: `DesalterCut` (port pressure a fact, outlets by enthalpy, `room`), `TagTransport` (an `ATMOSPHERE`
+    loss leaves dissolved tags in the basin), `ExhaustCoil`, `cooling-towers.md`, `rules/equipment.md`.
 
 ## Code areas (planned)
 
 - **Data:** `data/icheme/materials/solutes`, `reactions`, `fluid_conversion/minecraft/water.json`.
 - **Laws and runtime:**
-  - `science/solute`, `science/reaction`, `runtime/fluid/Reactions`, `Integrity`;
-  - `science/integrity/FoulingLaw`, `science/fluid/network/Pool`;
+  - `science/solute`, `science/integrity/FoulingLaw`;
   - `KettleDesign` and a new `SHELL_BOILER` design;
-  - a runtime boiler unit, and the still's heater pieces moved to a shared owner;
-  - `ColumnBlueprint`, `ColumnComponents`, `ColumnStarts`, `ExchangerRelay`.
+  - a boiler unit (`BoilerCut`, `BoilerOperation`, on the desalter unit's pattern), and the still's heater pieces moved
+    to a shared owner;
+  - the kettle tube side's bath law; the cooling towers' planned valves;
+  - `ColumnBlueprint`, `ColumnComponents`, the column runtime's pumparound path.
 - **Control:** `BuiltInInputs`, `ControlOutput`, `EquipmentAlarm`.
 - **Other:** the simulator's units and sizing, and the tutorial's `guide.json`, cards and pages.
 
 ## Open items
 
-- The owner's decisions D3, D5, D9, D11 and D12, and any veto of the other ten (plan section 6).
-- The papers in plan section 9, to put D3's constants on data.
+- The owner's word on S1 to S4 and T1, and any veto of section 7.3.
+- Two papers (plan section 10) to put κ on data.
 - The next package after this batch: water treatment (an ion-exchange softener).
