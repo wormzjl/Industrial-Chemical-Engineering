@@ -57,7 +57,7 @@ final class PumpDesign extends UnitDesign {
                 5));
     }
 
-    /** The discharges: 50, 65 and 80 mm, then the 0.05 m grid to 0.6 m ({@link UnitRatings#PUMP_DISCHARGES}). */
+    /** The discharges: 50, 65, 80, 100 and 125 mm, then the 0.05 m grid to 0.6 m ({@link UnitRatings#PUMP_DISCHARGES}). */
     @Override
     public List<Double> sizes() {
         return UnitRatings.PUMP_DISCHARGES;
@@ -77,7 +77,7 @@ final class PumpDesign extends UnitDesign {
         return MachineDuty.step(UnitRatings.PUMP_DISCHARGES, size, steps);
     }
 
-    /** The constructor's first pump, 0.35 m: the middle of the 0.05 m grid it offered before 65 and 80 mm joined it. */
+    /** The constructor's first pump, 0.35 m: the middle of the 0.05 m grid it offered before 65, 80 and 125 mm joined it. */
     @Override
     public double startSize() {
         return .35;

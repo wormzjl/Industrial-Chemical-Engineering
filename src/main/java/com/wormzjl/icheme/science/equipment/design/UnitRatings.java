@@ -118,14 +118,16 @@ public final class UnitRatings {
     }
 
     /**
-     * A centrifugal pump's discharges, m, smallest first: the ISO 2858 / EN 733 nominal sizes 50, 65 and 80 mm (batch
-     * 2026-12-04-test-world-pump-control, owner P2), then the 0.05 m grid from 0.1 to 0.6 m.
+     * A centrifugal pump's discharges, m, smallest first: the ISO 2858 / EN 733 nominal sizes 50, 65, 80, 100 and 125 mm (batch
+     * 2026-12-04-test-world-pump-control, owner P2 and D2), then the 0.05 m grid from 0.15 to 0.6 m.
      */
     public static final List<Double> PUMP_DISCHARGES = pumpDischarges();
 
     private static List<Double> pumpDischarges() {
         var out = new java.util.ArrayList<>(List.of(.05, .065, .08));
-        for (int k = 2; k <= 12; k++) out.add(k * 50 / 1000.0);
+        out.add(.1);
+        out.add(.125);
+        for (int k = 3; k <= 12; k++) out.add(k * 50 / 1000.0);
         return List.copyOf(out);
     }
 

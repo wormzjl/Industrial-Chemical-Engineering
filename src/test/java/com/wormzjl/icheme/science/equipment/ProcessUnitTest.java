@@ -358,9 +358,12 @@ class ProcessUnitTest {
         // inside the 0.75 to 1.33 m/s of the 0.05 m grid's pumps (0.08 m stands on the formula's half step, 2.5, rounded up).
         assertEquals(.1, ProcessUnit.pumpSuction(.065), 0);
         assertEquals(.15, ProcessUnit.pumpSuction(.08), 0);
-        assertEquals(java.util.List.of(.05, .065, .08, .1, .15, .2, .25, .3, .35, .4, .45, .5, .55, .6), UnitDesign.of(Kind.PUMP).sizes());
+        assertEquals(java.util.List.of(.05, .065, .08, .1, .125, .15, .2, .25, .3, .35, .4, .45, .5, .55, .6), UnitDesign.of(Kind.PUMP).sizes());
         assertEquals(.065, UnitDesign.of(Kind.PUMP).step(.05, 1), 0);
         assertEquals(.1, UnitDesign.of(Kind.PUMP).step(.08, 1), 0);
+        assertEquals(.125, UnitDesign.of(Kind.PUMP).step(.1, 1), 0);
+        assertEquals(.2, ProcessUnit.pumpSuction(.125), 0, "125 mm: a 0.2 m suction, 1.17 m/s");
+        assertEquals("0.125", UnitDesign.size(.125));
         assertEquals(.08, UnitDesign.of(Kind.PUMP).snap(.08), 0, "a saved 0.08 m stays");
         assertEquals(.35, UnitDesign.of(Kind.PUMP).snap(.325), 0, "halfway: the larger, as the 0.05 m grid");
         assertEquals(.35, UnitDesign.of(Kind.PUMP).startSize(), 0);
