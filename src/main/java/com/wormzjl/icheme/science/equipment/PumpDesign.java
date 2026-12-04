@@ -49,11 +49,38 @@ final class PumpDesign extends UnitDesign {
         // Layout 2: the standard service case (K-A, batch 2026-12-01-equipment-visual-refinements).
         // Layout 4: the 50 mm OH2 to 97 m (2 poles) on a thin foundation with its shaft at 0.5 m (lowShaft, same batch).
         // Layout 5: the service case at the shaft end, on the machine (batch 2026-12-01-equipment-visual-refinements, case placement).
+        // sizeStep: A notional step; the sizes are the list ({@link #sizes()}: UnitRatings.PUMP_DISCHARGES).
         super(new Sizes(ProcessUnit.SUCTION_STEP, .6, ProcessUnit.SUCTION_STEP,
                 1, 1,
                 0, 0,
                 Orientation.HORIZONTAL, "pump_discharge", null, null, true,
                 5));
+    }
+
+    /** The discharges: 50, 65 and 80 mm, then the 0.05 m grid to 0.6 m ({@link UnitRatings#PUMP_DISCHARGES}). */
+    @Override
+    public List<Double> sizes() {
+        return UnitRatings.PUMP_DISCHARGES;
+    }
+
+    /** The nearest discharge; halfway between two, the larger, as the 0.05 m grid's rounding gave (0.325 m snaps to 0.35). */
+    @Override
+    public double snap(double size) {
+        if (!Double.isFinite(size)) return minSize();
+        double best = minSize();
+        for (double d : UnitRatings.PUMP_DISCHARGES) if (Math.abs(d - size) < Math.abs(best - size) + 1e-9) best = d;
+        return best;
+    }
+
+    @Override
+    public double step(double size, int steps) {
+        return MachineDuty.step(UnitRatings.PUMP_DISCHARGES, size, steps);
+    }
+
+    /** The constructor's first pump, 0.35 m: the middle of the 0.05 m grid it offered before 65 and 80 mm joined it. */
+    @Override
+    public double startSize() {
+        return .35;
     }
 
     @Override
@@ -166,10 +193,11 @@ final class PumpDesign extends UnitDesign {
         double a = ProcessUnit.centre(base);
         // Heights. The baseplate's top stands 0.05 + 0.1 di under the scroll's bottom, so the pedestals stay short. A casing
         // that clears a thin channel baseplate on its grout and a thin foundation with the shaft on the first cell centre
-        // stands there ({@link #lowShaft}). Any other: the shaft on the lowest cell centre whose casing clears the deep
+        // stands there ({@link #lowShaft}), a 50 mm discharge only (owner A; the 65 and 80 mm casings of batch
+        // 2026-12-04-test-world-pump-control, whose motors may pass 11 kW, keep the deep baseplate). Any other: the shaft on the lowest cell centre whose casing clears the deep
         // drain-rim baseplate on a 0.15 m block; the block rises to bring the baseplate up under it.
         double low = (rv0 + rv1) / 2, reach = low + .05 + .1 * di, y, plinth;
-        if (lowShaft(reach)) {
+        if (d <= .05 + 1e-9 && lowShaft(reach)) {
             plate = THIN_PLATE;
             grout = THIN_GROUT;
             y = .5;

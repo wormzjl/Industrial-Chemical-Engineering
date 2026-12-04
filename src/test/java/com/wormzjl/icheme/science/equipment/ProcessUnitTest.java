@@ -354,6 +354,17 @@ class ProcessUnitTest {
         // 12 × 24 m 56.4 MW and a twin cell twice that at 48 m (12 × 40 m: two cells of 20 m, 93.1 MW); radiant heights from 1.5 to 2.75 diameters and 20 m at most; a heater's floor 3 m up; a pump at
         // grade.
         assertEquals(.15, ProcessUnit.pumpSuction(.1), 0);
+        // The 65 and 80 mm discharges (batch 2026-12-04-test-world-pump-control): 0.1 and 0.15 m, the suction at 1.3 and 0.85 m/s,
+        // inside the 0.75 to 1.33 m/s of the 0.05 m grid's pumps (0.08 m stands on the formula's half step, 2.5, rounded up).
+        assertEquals(.1, ProcessUnit.pumpSuction(.065), 0);
+        assertEquals(.15, ProcessUnit.pumpSuction(.08), 0);
+        assertEquals(java.util.List.of(.05, .065, .08, .1, .15, .2, .25, .3, .35, .4, .45, .5, .55, .6), UnitDesign.of(Kind.PUMP).sizes());
+        assertEquals(.065, UnitDesign.of(Kind.PUMP).step(.05, 1), 0);
+        assertEquals(.1, UnitDesign.of(Kind.PUMP).step(.08, 1), 0);
+        assertEquals(.08, UnitDesign.of(Kind.PUMP).snap(.08), 0, "a saved 0.08 m stays");
+        assertEquals(.35, UnitDesign.of(Kind.PUMP).snap(.325), 0, "halfway: the larger, as the 0.05 m grid");
+        assertEquals(.35, UnitDesign.of(Kind.PUMP).startSize(), 0);
+        assertEquals(.065, UnitRatings.pumpDischarge(31.7), 0);
         assertEquals(.55, ProcessUnit.pumpSuction(.4), 0);
         assertEquals(.95, ProcessUnit.pumpSuction(.75), 0);
         assertEquals(4771, UnitRatings.pumpFlow(.75), 1);

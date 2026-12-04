@@ -26,11 +26,7 @@ public sealed interface UnitSize permits PumpSizing.Size, PumpSizing.Plunger, Ex
 
     /** Every main size of {@code kind} the constructor offers, smallest first, each on its grid. */
     static double[] grid(EquipmentShape.Kind kind) {
-        var design = UnitDesign.of(kind);
-        int steps = (int) Math.round((design.maxSize() - design.minSize()) / design.sizeStep());
-        double[] sizes = new double[steps + 1];
-        for (int step = 0; step <= steps; step++) sizes[step] = UnitDesign.of(kind).snap(design.minSize() + step * design.sizeStep());
-        return sizes;
+        return UnitDesign.of(kind).sizes().stream().mapToDouble(Double::doubleValue).toArray();
     }
 
     /** {@code size}'s shape, null if the constructor refuses it. */

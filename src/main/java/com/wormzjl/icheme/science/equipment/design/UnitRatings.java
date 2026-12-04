@@ -4,7 +4,7 @@ import com.wormzjl.icheme.science.equipment.EquipmentShape.Kind;
 import com.wormzjl.icheme.science.equipment.MachineDuty;
 import com.wormzjl.icheme.science.equipment.ProcessUnit;
 import com.wormzjl.icheme.science.equipment.ProcessUnit.Fans;
-import com.wormzjl.icheme.science.equipment.UnitDesign;
+import java.util.List;
 
 /**
  * The datasheet and simulator ratings of the standalone units (finding E2, batch 2026-11-13-codebase-review): an
@@ -118,11 +118,25 @@ public final class UnitRatings {
     }
 
     /**
-     * A centrifugal pump's discharge, m, for rated flow {@code flow}, m³/h: liquid at 3 m/s ({@link #pumpFlow}), up onto the
-     * 0.05 m grid, 0.05 to 0.6 m.
+     * A centrifugal pump's discharges, m, smallest first: the ISO 2858 / EN 733 nominal sizes 50, 65 and 80 mm (batch
+     * 2026-12-04-test-world-pump-control, owner P2), then the 0.05 m grid from 0.1 to 0.6 m.
+     */
+    public static final List<Double> PUMP_DISCHARGES = pumpDischarges();
+
+    private static List<Double> pumpDischarges() {
+        var out = new java.util.ArrayList<>(List.of(.05, .065, .08));
+        for (int k = 2; k <= 12; k++) out.add(k * 50 / 1000.0);
+        return List.copyOf(out);
+    }
+
+    /**
+     * A centrifugal pump's discharge, m, for rated flow {@code flow}, m³/h: the smallest of {@link #PUMP_DISCHARGES} that
+     * carries it at 3 m/s ({@link #pumpFlow}), a rounding error of 50 nm kept on its size; the largest above them.
      */
     public static double pumpDischarge(double flow) {
-        return UnitDesign.upTo(Math.sqrt(4 * flow / 3600 / (3 * Math.PI)), ProcessUnit.SUCTION_STEP, ProcessUnit.SUCTION_STEP, .6);
+        double d = Math.sqrt(4 * flow / 3600 / (3 * Math.PI));
+        for (double size : PUMP_DISCHARGES) if (size >= d - 5e-8) return size;
+        return PUMP_DISCHARGES.getLast();
     }
 
     /** A pump's shaft power at its design point, kW: water at its rated flow and head, at {@link #PUMP_EFFICIENCY}. */

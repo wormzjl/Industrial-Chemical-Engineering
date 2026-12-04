@@ -256,6 +256,12 @@ class EquipmentLayoutGoldenTest {
         // "A: only the 50 mm OH2 drops"): its lowest head and the highest head step that still drops.
         for (double head : new double[]{5, 80})
             shapes.add(EquipmentShape.unit(Kind.PUMP, .05, 1, Heading.NORTH, 0).withDuty(MachineDuty.pump(com.wormzjl.icheme.science.equipment.design.UnitRatings.pumpFlow(.05), head, 2)));
+        // The 65 and 80 mm discharges (batch 2026-12-04-test-world-pump-control, owner P2) and the 100 mm they sit under, at
+        // their rated flow and 100 m, and the 65 mm at its lowest head, on the deep baseplate (only the 50 mm drops onto the
+        // thin foundation).
+        for (double d : new double[]{.065, .08, .1})
+            shapes.add(EquipmentShape.unit(Kind.PUMP, d, 1, Heading.NORTH, 0));
+        shapes.add(EquipmentShape.unit(Kind.PUMP, .065, 1, Heading.NORTH, 0).withDuty(MachineDuty.pump(com.wormzjl.icheme.science.equipment.design.UnitRatings.pumpFlow(.065), 5, 2)));
         // A desalter's default size and one long enough for its second transformer (batch 2026-11-16-solute-reaction-system, WP6).
         for (int length : new int[]{16, 24}) shapes.add(EquipmentShape.unit(Kind.DESALTER, 3.5, length, Heading.NORTH, 0));
         var turbineDesign = UnitDesign.of(Kind.GAS_TURBINE);
