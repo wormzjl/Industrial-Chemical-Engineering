@@ -2,8 +2,8 @@
 
 Status: plan for the owner, 2026-12-04. Nothing built.
 
-Number labels: **[src]** read from a source in section 9; **[tab]** steam tables (IAPWS-IF97, the same water the mod's
-`IF97` module computes); **[calc]** computed here from the laws of this plan (`tmp/steam-research/calc/table.py`, scratch);
+Number labels: **[src]** read from a source in section 9; **[tab]** typed in from standard steam tables
+(IAPWS-IF97 values), not computed by the mod's `IF97` module; **[calc]** computed here from the laws of this plan (`tmp/steam-research/calc/table.py`, scratch);
 **[cand]** a candidate constant for the owner, calibrated to a stated anchor; **[code]** read from the code.
 
 ## 0. Summary
@@ -16,14 +16,17 @@ Number labels: **[src]** read from a source in section 9; **[tab]** steam tables
    in what does not boil. This uses the existing rule that a dissolved tag rides only the liquid [code].
 3. Scale is a mass on the wall, booked from the tags with exact conservation. It is booked the way the salt and coke
    loads are booked today. There are three laws:
-   - hot water on a wall above 50 °C: the series law of Hasson;
-   - a boiling surface: the deposit is a share κ of the hardness that the evaporating liquid carries to the wall;
+   - hot water on a wall above 50 °C: the series law of Hasson, bounded by today's Kern–Seaton approach, so a
+     cooling-water exchanger stays about where it is today;
+   - a boiling surface: the deposit is a share κ of the hardness that the evaporating liquid carries to the wall, with
+     no bound short of the cap;
    - a coil that boils dry: everything that is not volatile stays on the coil.
-   The placeholder water rows of `FoulingLaw` are deleted.
+   The wall law replaces the placeholder water rows of `FoulingLaw`.
 4. A boiler is a vessel on its island with three built-in valves:
    - **feedwater**: holds the level fixed at the design height;
    - **blowdown**: holds the dissolved solids at a target (default 3000 mg/kg);
-   - **steam**: holds the drum pressure.
+   - **steam**: on a kettle it holds the drum pressure. On a fired or electric boiler the firing holds the drum, and
+     the valve keeps a floor under it.
    They are planned valves with dead-beat laws: no PID, nothing on the tick. The drum's own UV flash is the thermal model.
 5. Three heat sources feed the same boiler core:
    - **kettle (steam generator service)**: process heat in the tubes;
@@ -43,8 +46,10 @@ Number labels: **[src]** read from a source in section 9; **[tab]** steam tables
    - 2.2 g/kg of sludge in the drum;
    - 26 % of the hardness deposits;
    - FOULED (0.0005 m²K/W) after 504 process hours. The anchor is the same 500 h that surface coking uses.
-9. Fifteen owner decisions are listed in section 6, each with a recommendation. D3's constants are anchored only on game
-   targets, because the kinetic papers are paywalled. The papers to fetch are in section 9.
+9. Section 6 lists fifteen decisions. Five need the owner: D3 (the scale law and its bound), D5 (the steam valve's
+   role), D9 (superheat), D11 (cooling tower basins) and D12 (once-through coils). The other ten are taken, open to veto.
+   D3's constants are anchored only on game targets, because the kinetic papers are paywalled. Section 9 gives their
+   DOIs.
 
 ## 1. The physics
 
@@ -60,6 +65,12 @@ Number labels: **[src]** read from a source in section 9; **[tab]** steam tables
 - **Permanent (sulfate) hardness.** Above about 40 °C, calcium sulfate's solubility falls with temperature [src 1]. The
   hemihydrate correlation of Najibi [src 1] gives 0.87 g/kg at 100 °C, 0.108 at 180 °C (10 bar), 0.057 at 204 °C (17 bar)
   and 0.017 at 250 °C [calc]. It precipitates only once concentrated: "when heated and concentrated".
+- **Salt raises the sulfate solubility.** The correlation has an ionic-strength factor 10^(b z), b = −6.5832 + 0.0226 T.
+  The extracted text lost its root signs; z = √I/(1 + 1.5√I) is the probable form. At 180 °C the factor is 2.5 at 1000,
+  4.1 at 3000 and 5.5 at 5000 mg/kg of NaCl [calc]. The plan leaves the factor out, a simplification for the owner (D3).
+  Taking it in would change the default boiler as follows [calc, `tmp/steam-research/calc/ionic.py`]. The deposit
+  hardly moves, because the boiling law takes sulfate dissolved and as sludge alike. The dissolved sulfate reads
+  0.34 g/kg higher in the TDS, so the blowdown rises from 3.95 to 4.51 % of the steam and FOULED comes at 554 h, not 504.
 - **Where it deposits.** The hottest water is the layer at the heated wall, so precipitation starts there [src 1]. Boiling
   raises the salt concentration under the bubbles by orders of magnitude (the evaporating microlayer) [src 2]. A deposit
   forms when the wall's liquid evaporates and leaves its solids behind. Soluble sodium salts dissolve again when the wall
@@ -92,6 +103,16 @@ Assumptions:
 - the boiling law of section 3.3 with κ = 0.014 [cand, calibrated so that the default reaches FOULED in about 500 h];
 - the hemihydrate solubility at the drum's temperature.
 
+The balance, per kg/s of steam (`tmp/steam-research/calc/table.py`, scratch):
+- feed F = 1 + B, with B the blowdown;
+- soluble salts never deposit: c_D = F f_D / B;
+- carbonate is all sludge in the drum, and dissolved sulfate stands at its solubility s(T_drum);
+- TDS = c_D + s(T_drum); B is found by bisection so that the TDS is the target;
+- hardness in any form (sludge and dissolved, each on its own basis): F h_f = (B + κ) H, so H = F h_f / (B + κ). The
+  deposit is κ H, the boiling law with Q/h_fg taken as the steam rate. The share deposited is κ / (B + κ);
+- duty Q = (h_g − h_feed) + B (h_f − h_feed), and the bundle area A = Q / (40 kW/m²);
+- hours to FOULED = 0.0005 ρ_s k_s A / (κ H) / 3600.
+
 Every row is [calc].
 
 | Drum | Target TDS mg/kg | CoC | Blowdown % of steam | Duty lost in blowdown % | Sludge in drum g/kg | Hardness deposited % | Process hours to FOULED |
@@ -123,6 +144,9 @@ What the table shows (the trade-off the player tunes):
   ±5 K].
 - A process heat source must stand above T_sat. In a kettle, raising the drum pressure raises the pool temperature and so
   lowers the duty: Q = Σ h A (T_wall − T_sat) [code: `Pool.heat`]. That is the tube side's handle (section 3.5).
+- A kettle's drum with no pressure control limits itself: the pressure rises until T_sat nears the tube stream's
+  temperature and the duty falls toward 0. For a 300 °C stream that is about 86 bar [tab], past any LP or MP design. A
+  fired drum has no such limit: its flame stands far above any T_sat.
 - `MachineDuty.Steam` classes are superheated [code]:
 
   | Class | Pressure | Temperature | Saturation [tab] | Superheat |
@@ -216,18 +240,38 @@ side's passage or the pool's key, as `surface_coking` does.
      correlation;
    - [cand] k_v0 = 1/600 s, E_v = 60 kJ/mol. At 180 °C the half-life is about 14 s; at 60 °C, about 70 min [calc].
 2. **On a wall that heats water without boiling** (site `HEAT_SIDE`):
-   - the deposit flux is `ṁ'' = ρ_w (c_carb + max(0, c_sulf − s(T_w))) / (1/K_m + 1/K_R(T_w))`;
+   - the deposit flux is `ṁ''_d = ρ_w (c_carb + max(0, c_sulf − s(T_w))) / (1/K_m + 1/K_R(T_w))`;
    - T_w is the side's mean wall cell temperature (the relay's planned wall, [code]), from 323.15 K;
-   - [cand] K_m = 1e-4 m/s, K_R(353 K) = 4.6e-6 m/s, E = 60 kJ/mol. The anchor: moderate water on an 80 °C wall reaches
-     0.00035 m²K/W, today's warm-water end value, in 500 process hours, so a warm cooling-water exchanger keeps its present
-     fouling.
+   - **the bound** (D3): the load approaches `ṁ''_d τ` by today's Kern–Seaton step (`FoulingLaw.step`, τ =
+     `fouling.asymptoteProcessHours`, 500 h) [code]. What the step sheds returns to the stream as sludge, so the mass
+     balance stays exact. Hard scale has no removal term worth modelling [src 2]. The bound is a game simplification
+     that keeps the cooling-water exchangers of existing plants about where they are today;
+   - [cand] K_m = 1e-4 m/s, K_R(353 K) = 4.9e-6 m/s, E = 60 kJ/mol. The anchor: moderate water on an 80 °C wall tends
+     to 0.00035 m²K/W, today's warm-water end value (ρ_w 972 kg/m³ [tab]).
+
+   Moderate water on a sensible wall, from a cool condenser wall to a hot-water heater [calc,
+   `tmp/steam-research/calc/wall2.py`]:
+
+   | Wall | Today's end value, m²K/W | Bounded: end value (hours to FOULED) | Unbounded: hours to FOULED, to the cap |
+   |---|---|---|---|
+   | 40 °C | 0.000175 | 0 (below 50 °C) | never |
+   | 50 °C | 0.000175 | 0.000056 | 4496, 17986 |
+   | 60 °C | 0.00035 | 0.000107 | 2328, 9310 |
+   | 70 °C | 0.00035 | 0.000198 | 1261, 5042 |
+   | 80 °C | 0.00035 | 0.00035 | 714, 2857 |
+   | 90 °C | 0.00035 | 0.000589 (943 h) | 424, 1697 |
+   | 100 °C | 0.00035 | 0.000944 (377 h) | 265, 1060 |
+   | 120 °C | 0.00035 | 0.0020 (140 h) | 122, 489 |
+
+   Unbounded, every water wall above 50 °C ends at the cap, and only the acid wash removes it (D14, on hold).
 3. **On a boiling surface** (a pool, and a heat side whose stream boils):
    - `ṁ = κ (Q / h_fg) (c_sludge + c_carb + c_sulf)`, drawn from those tags in proportion; c is per kg of liquid water;
    - [cand] κ = 0.014, calibrated in section 1.2;
-   - soluble salts do not deposit.
+   - soluble salts do not deposit;
+   - no removal: the load grows to the cap (hard scale has no asymptote [src 2]).
 4. **Dry-out.** On a heat side whose outlet stream holds no liquid water (a once-through coil boiling to steam), every
-   water tag that its inlet brings deposits at the side. Today these tags would stall at the inlet node, because no link
-   can carry them (decision D12).
+   water tag that its inlet brings deposits at the side. What the tag pass does today with tags that no outlet link can
+   carry was not read: WP2 reads `TagTransport` first (decision D12).
 
 How the scale acts:
 - **Load.** `Integrity` books a `scaleLoad` (kg/m² of the clean wall) per heat side, and one for a pool, as it books
@@ -243,24 +287,33 @@ How the scale acts:
     mechanism.
   - Example [calc]: q''_peak 200 kW/m² [cand], h_boil 5000. At R 0.0005: 320 °C. At the cap of 0.002: 620 °C, so the
     furnace tube overheats.
-- **Deletions.** The `FoulingLaw` water rows (`WATER`, `WARM_WATER`) and their Kern–Seaton approach are deleted; the
-  particulate part stays. Pure water no longer fouls, and cool water (wall below 50 °C) no longer scales. These are moved
-  results, stated in the review.
+- **Replacements.** The `FoulingLaw` water rows (`WATER`, `WARM_WATER`) give way to the wall law; their Kern–Seaton
+  step stays as its bound. The particulate part stays. Pure water no longer fouls, a wall below 50 °C no longer scales,
+  and a wall above 80 °C scales more than today. These are moved results, stated in the review.
+- **Old deposits.** A heat side's saved `fouling` resistance (today's water placeholder) relaxes toward its new end
+  value by the same Kern–Seaton step: 0 on clean water, the particulate part where solids flow. The mod is unreleased,
+  so there is no migration (owner, 2026-11-24).
 - **Removal.** Removal is the cleaning batch's C2-A acid wash, on hold (`documentation/2026-11-29-process-cleaning/`).
   It is written for a scale mass taken as CaCO3, which this load is. No key is added (D14).
 
 ### 3.4 The boiler core (D4, D5, D6)
 
 The boiler is a vessel on its island: a kettle's shell, or a shell boiler's drum. It is not a desalter-style cycle unit.
-The drum's pressure must be the steam line's pressure, in the same solve. Three built-in control valves sit on its nozzle
-runs, built into the equipment as a firebox's fuel valve is (`sink()`, [code]). Each is a planned source the player cannot
-select (`ValveSignal.exempt`):
+The drum's pressure must be the steam line's pressure, in the same solve. Three built-in control valves sit on the runs
+at its nozzles, each a new `ValveSource` with its own placement check. The precedents [code]:
+- the gas blanketing valve, on the run into a vessel's blanket gas port, planned each step (`ValveSource.BLANKET`);
+- a converter's valve, carried by its port device in its vessel's port lane (`ValveSource.CONVERTER`);
+- the checks in `PhysicalFluidTopology` that let only the right device carry a built-in source ("Only a converter's
+  port has a converter's valve").
+
+`ValveSource.sink()` does not apply: none of the three is on the run into a sink. Each is a planned source the player
+cannot select (`ValveSignal.exempt`):
 
 | Valve | Nozzle | Law | Planned |
 |---|---|---|---|
 | Feedwater (`BOILER_LEVEL`) | FEEDWATER (a kettle's FEED) | `InventoryControl.target` on the drum's liquid volume to the fixed level: the balance flow (steam + blowdown, the mean over the interval) plus the error over the horizon | every step, from the step's start state, as the blanketing valve is |
 | Blowdown (`BOILER_BLOWDOWN`) | BLOWDOWN (a kettle's LIQUID_OUTLET) | `B = (S c_f + M (c − c_t)/τ) / (c − c_f)`, clamped from 0 to `B_max`. S is the steam mass flow, c_f the feed's and c the drum's TDS from the last committed tags, M the drum's water, τ the inventory horizon. At steady state it is the mass balance `S f/(b − f)` | per slice at dispatch (tags change once an interval) |
-| Steam (`BOILER_STEAM`) | STEAM (a kettle's VAPOUR_OUTLET) | holds the upstream (drum) pressure at P_set (D5 A) | inside the solve, an existing pressure valve |
+| Steam (`BOILER_STEAM`) | STEAM (a kettle's VAPOUR_OUTLET) | holds the upstream (drum) pressure: at P_set on a kettle, at the floor P_set − 0.5 bar on a fired or electric boiler (D5 A) | inside the solve, as a pressure valve (`pressureControl` true); its target is planned from the set point |
 
 - **Fixed level.**
   - For a kettle it is the bundle's top plus 0.1 of the shell's diameter. At this level `Pool.wetted` is 1.
@@ -274,7 +327,13 @@ select (`ValveSignal.exempt`):
     `Q = clamp(Σ out h − Σ in h + (U*(P_set) − U)/τ, 0, rating × limit)`.
   - The steam valve is then a pressure-sustaining valve at P_set − 0.5 bar [cand]. It throttles only when firing is at
     its limit and the header draws more, which keeps the drum from collapsing into carryover.
+  - The firing and the valve never hold the same pressure: two laws on one pressure leave the steam rate undetermined.
+  - The steam reaches the header at the header's pressure. Saturated drum steam throttled through the valve arrives
+    slightly superheated (section 1.3). The drum and the header stand at different temperatures; the drum's UV flash and
+    the isenthalpic valve carry the difference.
   - A kettle has no firing, so its steam valve holds P_set itself.
+  - A delivery-pressure valve (a reducing station) is D5 B. The network solver has only upstream-sustaining pressure
+    valves today (`FlowControl.PressureValve`, "Sustains upstream absolute pressure") [code].
 - **Low water.**
   - Below the low-low level (the bundle's top, or the furnace tube's top), the firing is cut and BOIL_DRY is raised; a
     kettle's tube side keeps flowing.
@@ -360,12 +419,21 @@ select (`ValveSignal.exempt`):
   | electric | 0.99 |
 
   The still's 0.45 / 0.55 / 0.90 stay the still's: an open pot firebox is not a boiler.
+- **Fuel and power at a reference rating.** 5 t/h of 10 bar steam from 105 °C feed, with 4.0 % blowdown, absorbs
+  3.26 MW [calc on tab, `tmp/steam-research/calc/wall.py`]:
+
+  | Heater | Input | Supply |
+  |---|---|---|
+  | solid | 4.35 MW | about 6.8 coal items per process hour; a coal item is 1600 burn ticks × 1.45e6 J = 2.32 GJ (`joulesPerBurnTick`) [code] |
+  | fuel | 3.84 MW | 0.077 kg/s of a 50 MJ/kg fuel |
+  | electric | 3.30 MW | the FE store |
 - **Metal temperature.** q''_peak [cand]: 200 kW/m² for the furnace tube (solid, fuel) and 100 kW/m² for the element
   sheath (electric). It sets T_m (section 3.3). A furnace tube that reaches THROUGH breaches the drum, by the vessel's
   existing failure. For an electric boiler the element is the wall that fails.
 - **Alarms:** NO_FUEL, NO_POWER, FLAME_OUT, BOIL_DRY, LEVEL_LOW, LEVEL_HIGH, LIQUID_CARRYOVER, and new HIGH_TDS (blowdown
   at `B_max` and TDS above the target plus 10 %).
 - **Feedwater** comes from the player's pump (D10). The boiler raises LEVEL_LOW when the pump cannot lift into the drum.
+  A set-flow pump in series bounds the feed valve (section 5).
 - **Pollution.** The flue goes to the stack and books releases as the fired heater's flue does. Solid fuel's ash leaves
   at SOLIDS_OUTLET.
 - **Not in this batch:**
@@ -394,7 +462,8 @@ select (`ValveSignal.exempt`):
 - **Handles** (`ControlOutput.Kind`, appended):
   - `BOILER_PRESSURE` (Pa): inside the design pressure, at least 1.2 bar;
   - `BOILER_TDS` (fraction): 500 to 5000 mg/kg;
-  - `BOILER_RUN` (1 or 0): fired and electric only.
+  - `BOILER_RUN` (1 or 0): fired and electric only;
+  - with D5 B only, `BOILER_DELIVERY` (Pa).
 
   Plans are never saved and never change the saved set points; they follow the desalter's semantics [code]. There is no
   level handle. A DCS reaches a boiler only over its data link.
@@ -422,7 +491,7 @@ Every new fact goes through `rules/saves.md`. `FORMATS.md` rows change in the sa
 ### 3.10 Simulator, constructor and drawings
 
 - The constructor builds `SHELL_BOILER` with Auto and Manual sizes. A kettle's service is a constructor choice.
-- `FlowsheetCatalog` gets `SHELL_BOILER` as MODELLED once WP7 lands, DRAWING_ONLY before it [rules/equipment.md].
+- `FlowsheetCatalog` (in the test sources, `src/test/java/.../client/gui/flowsheet/`) gets `SHELL_BOILER` as MODELLED once WP7 lands, DRAWING_ONLY before it [rules/equipment.md].
 - The sheet gets:
   - a steam generator unit: kettle in steam service, or shell boiler;
   - Must and Should rows: steam rate, pressure, area or rating, TDS target, blowdown;
@@ -455,7 +524,7 @@ Every new fact goes through `rules/saves.md`. `FORMATS.md` rows change in the sa
 
 | User | What happens with the tags | Action |
 |---|---|---|
-| Cooling tower basin | evaporation leaves the tags in the basin; dissolved solids rise without bound; warm exchanger walls scale | D11: the basin gets the boiler's blowdown law (target default 1500 mg/kg [cand], about 6 cycles) |
+| Cooling tower basin | the evaporation leaves as an ATMOSPHERE boundary, drift left out [code]. That the tags then stay in the basin, so its dissolved solids rise without bound, is a premise WP8 tests first. Warm exchanger walls scale | D11: the basin gets the boiler's blowdown law (target default 1500 mg/kg [cand], about 6 cycles) |
 | Gas turbine exhaust coil (once-through) | the feed boils dry in the coil | the dry-out rule deposits it all; fed from an intake the coil scales fast; fed from condensate it stays clean (D12) |
 | Kettle reboiler shells, still pots | oil service: none; a pot boiling water dry keeps its tags (`STAY`) | none |
 | Column steam inlets | entrained boiler water carries tags into the column; its tag split takes them | none |
@@ -482,26 +551,44 @@ Every new fact goes through `rules/saves.md`. `FORMATS.md` rows change in the sa
   not.
 - Today's `Pool.fired` refuses an active share and a negative give-back. A boiler's pot keeps those rules.
 - A kettle in pumparound service whose drum pressure moves its T_sat over the ceiling gives PUMPAROUND_SHORT, not a hold.
+- **Certificates.** A change of a slice input while an island runs ends its certificate [code: `heat-units.md`]. At
+  steady state the planned blowdown, firing and feed targets still move a little every slice. Each needs a deadband, as
+  a shaft train's speed has (`ShaftTrain.SPEED_DEADBAND`, 1e-3 of the design speed) [code], or the boiler's island never
+  certifies. The scale moves the films only by its level steps of 5e-5 m²K/W. WP3 sets the deadbands; WP4 tests that a
+  steady boiler certifies.
+- **A set-flow feed pump.** `ControlConstraints.moverBounds`: a set-flow pump (a `Mover` that is not a `Machine`)
+  bounds a flow valve in series, and a valve whose target lies above that bound cannot regulate [code]. A machine pump
+  on its curve bounds nothing. Behind a set-flow pump the level valve holds only while the pump's set flow exceeds what
+  the level asks. WP4 tests both pumps, and the page says which feeds work.
+- **The wall bound's sludge.** What the Kern–Seaton step sheds returns to the stream as `sludge` at the side, booked as
+  the reverse of a deposit, so the load and the tags stay in balance. WP2 settles the booking form.
 
-## 6. Owner decisions
+## 6. Decisions
+
+### 6.1 For the owner
 
 | # | Question | Options (effect) | Recommendation |
 |---|---|---|---|
-| D1 | Water tag set | A: carbonate, sulfate, dissolved salts, sludge. B: one hardness tag and one TDS tag; loses "scales only once concentrated" (no sulfate solubility). C: full ions (Ca, Mg, HCO3, SO4, Cl, Na, SiO2) with speciation; about 3× the work | A |
-| D2 | Moderate water | 85 / 34 / 110 mg/kg (TDS 230, hardness 110 as CaCO3) from intake, converter and hopper; untagged water stays pure | as written |
-| D3 | Scale law and constants | κ 0.014; K_R(353 K) 4.6e-6 m/s; K_m 1e-4 m/s; E 60 kJ/mol; vessel k_v0 1/600 s; scale 2000 kg/m³, 1 W/mK. Anchors: reference boiler FOULED in 500 h; 80 °C wall 0.00035 in 500 h. Deletes the water Kern–Seaton rows: pure water stops fouling, cool water stops scaling | as written; constants to be revisited when the papers of section 9 arrive |
-| D4 | Default TDS target | A: 3000 mg/kg flat. B: the ASME/ABMA band of the design pressure (2500 below 3.5 bar, 3500 to 20.7, 3000 to 31, 2500 to 41) | A |
-| D5 | "Steam pressure valve" | A: holds the drum pressure (back-pressure); the header takes what it passes. B: holds the delivery pressure (a reducing station); with a kettle the drum then rises until a fitted safety valve lifts, or without bound with none | A |
-| D6 | Fired and electric pressure control | A: firing holds P_set, the valve sustains at P_set − 0.5 bar. B: valve only, firing set by hand (the drum rises to a fitted safety valve, or without bound) | A |
-| D7 | Kettle steam service | A: a `service` field on KETTLE. B: a new kind (a second model, a second sizer) | A |
-| D8 | Fired boilers | A: one `SHELL_BOILER` kind with three heaters; grate and fluidised bed stay drawings. B: three kinds. C: make the grate boiler live now (9 MW minimum) | A |
-| D9 | Superheat | A: saturated only in this batch; MP turbines lose about 20 % work and run wet. B: a superheater coil on solid and fuel shell boilers (convection law in the flue) | A, superheat with the water-tube follow-up |
-| D10 | Feed pump | A: the player's pump, the built-in valve throttles. B: a built-in feed pump on the boiler's FE | A |
-| D11 | Cooling tower basins | A: the boiler's blowdown law on the basin in this batch (1500 mg/kg). B: towers show TDS only; the player drains | A |
-| D12 | Once-through coils | A: dry-out deposits everything (the HRSG needs condensate or treated water). B: leave tags stalled (wrong) | A |
-| D13 | Foaming carryover | A: none; Souders–Brown entrainment only. B: the gas limit × min(1, TDS_band/TDS), a game law with no quantitative source | A |
-| D14 | Scale removal | The cleaning batch's C2-A acid wash (on hold) applies to this mass unchanged; no key now. Water treatment (an ion-exchange softener on salt) is the natural next package | next package: softener |
-| D15 | Left for later | CO2 from bicarbonate into the steam (condensate corrosion through the existing CO2 law), silica, under-deposit attack, sludge settling and bottom blowdown | later |
+| D3 | Scale law, constants and the wall bound | Constants: κ 0.014; K_R(353 K) 4.9e-6 m/s; K_m 1e-4 m/s; E 60 kJ/mol; vessel k_v0 1/600 s; scale 2000 kg/m³ and 1 W/mK; sulfate solubility without the salt factor (section 1.1). Anchors: the reference boiler reaches FOULED in 500 h; an 80 °C wall tends to 0.00035. A: a sensible wall is bounded by today's Kern–Seaton step: walls up to 80 °C stay at or below today's value, a 100 °C wall reaches FOULED in 377 h (section 3.3); a boiling surface grows to the cap. B: no bound anywhere: every water wall above 50 °C grows to the cap (an 80 °C wall in 2857 h), and only the acid wash, on hold, removes it (D14) | A; the constants are revisited when the papers of section 9 arrive |
+| D5 | The steam valve's role | A: on a kettle the valve holds the drum (back-pressure). On a fired or electric boiler the firing holds the drum (D6), the valve keeps a floor at P_set − 0.5 bar, and the steam arrives at the header's pressure. Uses the solver's one pressure law. B: on a fired or electric boiler the valve reduces to a delivery set point: two set points, drum and delivery, and the delivered steam slightly superheated. Needs a downstream-pressure law in the network solver, which has none today [code]. C: a reducing valve on every boiler: a kettle's drum then floats up until T_sat nears the tube stream's temperature (about 86 bar for a 300 °C stream), past its design | A; B as its own solver package if delivery control is wanted |
+| D9 | Superheat | A: saturated steam only in this batch. An MP turbine on saturated 17 bar steam gives 16 % less work to 4.5 bar and ends about 9 % wet (section 1.3). B: a superheater coil on solid and fuel shell boilers (a convection law in the flue) | A; superheat comes with the water-tube follow-up |
+| D11 | Cooling tower basins | A premise WP8 tests first: the tags stay in the basin as its water evaporates. A: the boiler's blowdown law on the basin in this batch (1500 mg/kg [cand], about 6 cycles). B: towers show the TDS only, and the player drains | A |
+| D12 | Once-through coils | A: dry-out deposits every water tag at the side (an HRSG coil then needs condensate or treated water). B: no dry-out rule; the tags do what the tag pass does today with no outlet liquid, which was not read (WP2 reads it first) | A |
+
+### 6.2 Taken, open to veto
+
+| # | Question | Taken | Other options (effect) |
+|---|---|---|---|
+| D1 | Water tag set | Carbonate, sulfate, dissolved salts, sludge | One hardness tag and one TDS tag: loses "scales only once concentrated" (no sulfate solubility). Full ions (Ca, Mg, HCO3, SO4, Cl, Na, SiO2) with speciation: about 3× the work |
+| D2 | Moderate water | 85 / 34 / 110 mg/kg (TDS 230, hardness 110 as CaCO3) from the intake, the converter and the hopper; untagged water stays pure | USGS soft (below 61 as CaCO3) or hard (121 to 180) |
+| D4 | Default TDS target | 3000 mg/kg flat | The ASME/ABMA band of the design pressure (2500 below 3.5 bar, 3500 to 20.7, 3000 to 31, 2500 to 41) |
+| D6 | Fired and electric drum pressure | The firing holds P_set, planned per slice | The firing set by hand (a handle) and the valve holds the drum. When the header takes less than the firing makes, the drum rises to a fitted safety valve, or without bound with none |
+| D7 | Kettle steam service | A `service` field on KETTLE | A new kind: a second model and a second sizer |
+| D8 | Fired boilers | One `SHELL_BOILER` kind with three heaters; grate and fluidised bed stay drawings | Three kinds. Or the grate boiler live now (9 MW minimum) |
+| D10 | Feed pump | The player's pump; the built-in valve throttles. Behind a set-flow pump it holds only while the pump's set flow exceeds the level's need (section 5) | A built-in feed pump on the boiler's FE |
+| D13 | Foaming carryover | None; Souders–Brown entrainment only | The gas limit × min(1, TDS_band/TDS): a game law with no quantitative source |
+| D14 | Scale removal | The cleaning batch's C2-A acid wash (on hold) applies to this mass unchanged; no key now. The next package: water treatment (an ion-exchange softener) | With D3 B, every warm water wall needs the acid wash |
+| D15 | Left for later | CO2 from bicarbonate into the steam (condensate corrosion through the existing CO2 law), silica, under-deposit attack, sludge settling and bottom blowdown | |
 
 ## 7. Work packages
 
@@ -510,16 +597,19 @@ Each package lists what it builds and the tests it adds. Test runs follow AGENTS
 
 1. **WP1 Water tags and sources** (data, `science/solute`).
    - Builds: the four records; `TagUnits` rows; `StockContents` hardness, TDS and conductivity; the water rule's
-     `contents` and its parser; `FluidDeviceSpec.water` contents; the composition card rows.
+     `contents` and its parser; a contents path in `Converters` for the converter's and the hopper's fill (it has none
+     today; its "tags" are Forge fluid tags [code]); `FluidDeviceSpec.water` contents; the composition card rows.
    - Tests: `StockContentsTest`, `MaterialCatalogTest`, the conversion rules' tests, `PresetContentsTest`, and a tag-pass
      test where water boils off and the tags stay.
 2. **WP2 Scale laws** (`science/reaction`, `runtime/fluid/Reactions`, `Integrity`, `FoulingLaw`, `Pool`, `HeatCurve`).
-   - Builds: the three laws and the dry-out rule; DEPOSIT booking to `scaleLoad`; R into the levels; the pool's fouled
-     film and its checkpoint; the fired pot's metal temperature for M8; the water rows deleted.
+   - Builds: first, a read of what `TagTransport` does with water tags at a side with no outlet liquid (D12); then the
+     three laws, the wall bound with its returned sludge, and the dry-out rule; DEPOSIT booking to `scaleLoad`; R into
+     the levels; the pool's fouled film and its checkpoint; the fired pot's metal temperature for M8; the water rows
+     replaced, and the old `fouling` relaxing.
    - Tests: a pure law test against section 1.2's table; `IntegrityTest`, `FoulingEffectTest`, `ReactionsTest`,
      `HeatSideTopologyTest`, `FoulingStepCarryTest`, a pool round-trip test. The moved references are stated in the review.
 3. **WP3 Boiler control laws** (pure, `science/fluid/network` or `science/control`).
-   - Builds: level (on `InventoryControl`), blowdown, firing, and the steam valve settings.
+   - Builds: level (on `InventoryControl`), blowdown, firing, the steam valve settings, and their deadbands (section 5).
    - Tests: a drum integrator with dead time (the `InventoryControlLoopTest` pattern); the blowdown law converging to
      `S f/(b − f)`; the start-up clamp.
 4. **WP4 Kettle steam generator.**
@@ -539,7 +629,8 @@ Each package lists what it builds and the tests it adds. Test runs follow AGENTS
    - Tests: an engine test of each heater holding P_set against a header; NO FUEL and NO POWER; BOIL DRY cuts the
      firing; the still's tests unchanged.
 7. **WP7 Simulator units and sizing** for both steam generators.
-8. **WP8 Cooling tower basin blowdown** (if D11 A).
+8. **WP8 Cooling tower basin blowdown** (if D11 A). First a test that the tags stay in an evaporating basin (D11's
+   premise).
 9. **WP9 Tutorial**: chapter, `water` and `blowdown` cards, `boiler_state` criterion, pages, films, tour.
 10. **WP10 Merge preparation**: code guide (new chapter `steam-generation.md`; `integrity.md`, `solutes-reactions.md`,
     `heat-exchangers.md`, `column-run.md`), `FORMATS.md`, CHANGELOG, translation commit.
@@ -553,7 +644,7 @@ WP5 and WP6.
   cannot hold a header in the same solve.
 - **A PID or a tick controller.** Ruled out by AGENTS.md; dead-beat planned inputs serve.
 - **Keeping the water Kern–Seaton rows beside the new laws.** Two scale laws on one wall. The rows are a placeholder the
-  tags now replace.
+  tags now replace; their Kern–Seaton step stays only as the wall law's bound (D3).
 - **Settling sludge and a bottom blowdown.** Well-mixed sludge leaves with the continuous blowdown, in proportion. A
   settling law adds a second outlet and a schedule for a small difference.
 - **An electrode boiler** (power from the water's conductivity). It couples power to TDS in a way the player cannot see.
@@ -586,14 +677,18 @@ Open, read for this plan:
    2.6, porous silicate 0.17 to 0.35 W/mK. Both are secondary sources.
 6. USGS hardness classes: soft 0 to 60, moderately hard 61 to 120, hard 121 to 180 mg/L as CaCO3.
 
-Paywalled. The owner fetches them, in order of need, so that D3's constants rest on data. Search the titles; the DOIs
-are to be confirmed:
+Paywalled. The owner fetches them, in order of need, so that D3's constants rest on data. DOIs resolved on Crossref:
 
 1. Hasson, D., Avriel, M., Resnick, W., Rozenman, T., Windreich, S., "Mechanism of calcium carbonate scale deposition on
-   heat-transfer surfaces", Ind. Eng. Chem. Fundam. 7 (1968) 59–65: the CaCO3 rate constants.
+   heat-transfer surfaces", Ind. Eng. Chem. Fundam. 7 (1968) 59–65, https://doi.org/10.1021/i160025a011: the CaCO3
+   rate constants (K_m, K_R).
 2. Helalizadeh, A., Müller-Steinhagen, H., Jamialahmadi, M., "Mixed salt crystallisation fouling", Chem. Eng. Process.
-   39 (2000) 29–43: the CaCO3 and CaSO4 activation energies, convective and subcooled boiling.
+   39 (2000) 29–43, https://doi.org/10.1016/S0255-2701(99)00073-2: the CaCO3 and CaSO4 activation energies, convective
+   and subcooled boiling.
 3. Najibi, S.H., Müller-Steinhagen, H., Jamialahmadi, M., "Calcium sulphate scale formation during subcooled flow
-   boiling", Chem. Eng. Sci. 52 (1997): the boiling deposition.
-4. The ASME "Consensus on operating practices for the control of feedwater and boiler water chemistry in industrial and
+   boiling", Chem. Eng. Sci. 52 (1997) 1265–1284, https://doi.org/10.1016/S0009-2509(96)00505-2: the boiling
+   deposition (κ), and the solubility correlation with its ionic-strength term in full.
+4. "Calcium carbonate scale formation during subcooled flow boiling", J. Heat Transfer 119 (1997) 767–775,
+   https://doi.org/10.1115/1.2824181: the carbonate boiling deposition (κ).
+5. The ASME "Consensus on operating practices for the control of feedwater and boiler water chemistry in industrial and
    institutional boilers": the band table at its source.

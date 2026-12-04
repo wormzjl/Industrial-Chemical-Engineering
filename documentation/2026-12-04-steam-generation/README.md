@@ -4,7 +4,8 @@ Purpose: steam from Minecraft water. The water carries hardness and salts that s
 level, blowdown and steam-pressure control. A kettle raises steam on a hot stream or a column pumparound. A shell boiler
 is fired by solid fuel, fuel or electricity. The batch adds a Field Guide chapter.
 
-Status: planned 2026-12-04. The plan waits for the owner's decisions D1 to D15. Nothing is built.
+Status: planned 2026-12-04. The plan waits for the owner's decisions D3, D5, D9, D11 and D12; D1 to D15's other ten
+are taken, open to veto. Nothing is built.
 
 ## Documents
 
@@ -35,6 +36,16 @@ Status: planned 2026-12-04. The plan waits for the owner's decisions D1 to D15. 
   - The kinetic papers (Hasson 1968, Helalizadeh 2000, Najibi 1997) are paywalled or refused automated fetches. D3's
     constants are candidates anchored on game targets.
   - The steady-state table was computed by a scratch script in `tmp/steam-research/`.
+- 2026-12-04: plan revised after review.
+  - The sensible wall's scale is bounded by today's Kern–Seaton step (D3); its rows from 40 to 120 °C, bounded and
+    unbounded. K_R(353 K) recalibrated to 4.9e-6 m/s.
+  - The steam valve per heat source (D5): back-pressure on a kettle; on a fired boiler the firing holds the drum and the
+    valve keeps a floor. A delivery (reducing) valve needs a new solver law: the solver only sustains upstream.
+  - The built-in valves follow the blanketing and converter valve precedents, not `sink()`.
+  - Premises marked: the tower basin's tags (D11), the tag pass with no outlet liquid (D12).
+  - Added: the balance equations, the sulfate salt factor and its effect, fuel and power per heater, the certificate
+    deadbands, the set-flow pump bound, the old deposits. DOIs resolved on Crossref.
+  - Decisions split: five for the owner, ten taken and open to veto.
 
 ## Code areas (planned)
 
@@ -50,6 +61,6 @@ Status: planned 2026-12-04. The plan waits for the owner's decisions D1 to D15. 
 
 ## Open items
 
-- The owner's decisions D1 to D15 (plan section 6).
+- The owner's decisions D3, D5, D9, D11 and D12, and any veto of the other ten (plan section 6).
 - The papers in plan section 9, to put D3's constants on data.
 - The next package after this batch: water treatment (an ion-exchange softener).
