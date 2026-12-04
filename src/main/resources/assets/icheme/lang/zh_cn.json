@@ -3526,7 +3526,7 @@
   "gui.icheme.flowsheet.tile.unlit": "还没有工艺模型。",
   "gui.icheme.flowsheet.mark.condenser": "冷凝器",
   "gui.icheme.flowsheet.mark.reboiler": "再沸器",
-  "gui.icheme.flowsheet.mark.pumparound": "中段回流 %s",
+  "gui.icheme.flowsheet.mark.pumparound": "中%s",
   "gui.icheme.flowsheet.mark.steam": "蒸汽",
   "gui.icheme.flowsheet.mark.drum": "回流罐",
   "gui.icheme.flowsheet.mark.reflux": "回流",

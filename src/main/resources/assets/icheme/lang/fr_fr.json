@@ -3526,7 +3526,7 @@
   "gui.icheme.flowsheet.tile.unlit": "Pas encore de modèle de procédé.",
   "gui.icheme.flowsheet.mark.condenser": "Condenseur",
   "gui.icheme.flowsheet.mark.reboiler": "Rebouilleur",
-  "gui.icheme.flowsheet.mark.pumparound": "Reflux circulant %s",
+  "gui.icheme.flowsheet.mark.pumparound": "RC%s",
   "gui.icheme.flowsheet.mark.steam": "Vapeur",
   "gui.icheme.flowsheet.mark.drum": "Ballon",
   "gui.icheme.flowsheet.mark.reflux": "Reflux",

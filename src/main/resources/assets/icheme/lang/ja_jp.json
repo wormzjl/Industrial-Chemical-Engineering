@@ -3526,7 +3526,7 @@
   "gui.icheme.flowsheet.tile.unlit": "プロセスモデルはまだありません。",
   "gui.icheme.flowsheet.mark.condenser": "凝縮器",
   "gui.icheme.flowsheet.mark.reboiler": "リボイラー",
-  "gui.icheme.flowsheet.mark.pumparound": "ポンプアラウンド %s",
+  "gui.icheme.flowsheet.mark.pumparound": "PA%s",
   "gui.icheme.flowsheet.mark.steam": "蒸気",
   "gui.icheme.flowsheet.mark.drum": "ドラム",
   "gui.icheme.flowsheet.mark.reflux": "還流",
