@@ -622,6 +622,9 @@ public final class PassiveStepSolver {
         boolean[] openedOnFailure=new boolean[graph.pipes().size()];
         // What the next pass's start point is handed (S-03): the first pass the junctions the seeds restated; each pass consumes it.
         var passStart=new PassStart(null,false,seeded.flashRestated());
+        // The point this solve entered its passes with (the step's start: none, the committed stand-in or the previous step's
+        // end); a pass that carries another is this solve's own (see the carry after the converged point's flows).
+        final CarriedPoint entered=carry;
         for(int pass=0;pass<maximumPasses;pass++) {
             checkpoint.run();SolverDiagnostics.count(SolverDiagnostics.activeSetPasses);
             graph=emptying==null?original:PhaseActiveSet.emptyingGraph(original,emptying);emptyings=emptying==null?null:phaseSet.emptyings(original,emptying,dt);
@@ -764,6 +767,15 @@ public final class PassiveStepSolver {
                     }
                 }
             }
+            // Once a pass of this solve has carried its point (a mode change, a closure, the segments, what arrives), that point
+            // starts the passes after it, so each later converged pass replaces it with its own: a phase proposal after a flow
+            // valve's change to regulation started from the open pass's flows (677 kg/s) on states laid out for the regulated
+            // 161 kg/s, stalled with the heater's outlet reversed, and the solve repeated the open pass; island 1801 of the owner's
+            // test world held for good (batch 2026-12-04-test-world-pump-control, FEED_STOP_REVIEW.md section 9). The step's own
+            // start stands until then: a phase proposal on it starts from its seeds' law flows or the committed point, as before.
+            // Handing every converged point on failed SlotRatioStepTest's settled tank (iteration limit at pass 2); the cause is
+            // not diagnosed. A failed solve restores the carry it entered with.
+            if(carry!=entered)carry=new CarriedPoint(pipeIdentities,nodeIds,inputStates,states,rateOnly,flows.clone(),lawFlows,heads.clone(),List.copyOf(modes),taken);
             // Decision A272: one active-set change per pass, a device's mode first, then a boundary closure. A boundary
             // closure is never taken back within a solve, and a forbidden direction can be the symptom of a wrong device
             // mode, so the reversible correction comes first.

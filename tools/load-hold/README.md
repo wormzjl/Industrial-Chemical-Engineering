@@ -72,3 +72,17 @@ They print and assert nothing. The time factor is 4 and the package `icheme:refi
 
 Run: `bash tools/load-hold/reader/run.sh <checkout with build/> tmp/<name>/reader <Class> tmp/<name>/data [args]`.
 Copy the save's `data/` folder first: the game deletes a pack once two later saves no longer name it.
+
+## Owner hold readback (batch `2026-12-04-test-world-pump-control`)
+
+`OwnerHoldScratchTest.java`: loads a copy of a save's `data/` folder from `tmp/feed-stop/owner-save/data`, names every
+saved island that reads HELD, reloads the world (`EventPathWorld`, one synchronous worker, factor 4), runs ticks (up to
+4 000) until the held island (or `-Downerhold.island=<id>`) dispatches, then solves that job again with a 60 s limit on
+its slice and on one tick, twice each, printing wall and CPU time, the detail and the solver counters. Prints, asserts
+nothing. Copy it into `src/test/java/com/wormzjl/icheme/runtime/fluid/`, run
+`./gradlew test --tests com.wormzjl.icheme.runtime.fluid.OwnerHoldScratchTest --max-workers=4`, read the `SCRATCH` lines
+in `build/test-results/test/`, and remove the copy. Results: `FEED_STOP_REVIEW.md` sections 8 and 9.
+
+Another save: copy the class under another name with the folder in its `Path.of(...)` changed (run 1's island 1808 was replayed
+from `tmp/feed-stop/world-run1/data`, the probe's world moved aside after its run). The class prints what the island does at
+its next retry; a pass-by-pass trace needs a temporary hook in `PassiveStepSolver`'s pass loop (the batch's was removed).

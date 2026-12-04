@@ -75,6 +75,117 @@ public final class DesalterProbeGameTests {
                 .thenSucceed();
     }
 
+    static final String FEED_STOP_BATCH = "review-feed-stop-probe";
+
+    /**
+     * Probe (feed-stop batch 2026-12-04): the test world's start as a game runs it, unpaced and held to 20 ticks a second of
+     * wall time, with the control yard beside it; then {@code ticks} more ticks (default 4 000). Every 20 ticks: the column's
+     * phase, conditions, cycle and solve state ({@code FluidWorldAuthority#columnProbe}) and its feed valve; every change of an
+     * island's status word; every held publication with its slice and its worker's timings. Settings in
+     * {@code feed-stop-probe.properties} in the game directory: {@code ticks}, {@code paced} (default false). The wall budget is
+     * the config's {@code fluid.wallBudgetMilliseconds}. Runs only when named. Leaves {@code src} before a merge.
+     */
+    @GameTest(template = "empty", timeoutTicks = 40000, batch = FEED_STOP_BATCH)
+    public static void probeTheFeedStopAtAGamesPace(GameTestHelper helper) {
+        AssemblyGameTests.clearStartControls(helper);
+        if (!ReviewBatch.named(FEED_STOP_BATCH)) {
+            helper.succeed();
+            return;
+        }
+        var settings = new java.util.Properties();
+        try (var in = java.nio.file.Files.newBufferedReader(java.nio.file.Path.of("feed-stop-probe.properties"))) {
+            settings.load(in);
+        } catch (java.io.IOException none) {
+            // defaults
+        }
+        long after = Long.parseLong(settings.getProperty("ticks", "4000"));
+        boolean paced = Boolean.parseBoolean(settings.getProperty("paced", "false"));
+        var options = CrudeUnitPlant.review(MaterialRuntime.active());
+        var base = ColumnOperationReviewWorld.rig(helper, options).plant.base;
+        var rig = ColumnTestWorld.build(helper.getLevel(), base);
+        var world = rig.plant.world;
+        boolean[] ended = {false, false};
+        var start = new ColumnTestWorld.Start(rig, ok -> {
+            ended[0] = true;
+            ended[1] = ok;
+        }, paced);
+        ColumnTestWorld.begin(start);
+        var spawn = ColumnTestWorld.spawnPosition(rig.plant);
+        helper.assertTrue(ControlYard.build(helper.getLevel(), rig, spawn, spawn.offset(2, 0, 2)) != null, "The yard was not built (see the log)");
+        IChemE.LOGGER.info("feed_stop_probe begin paced={} after={}", paced, after);
+        world.observe((changed, timings) -> {
+            for (var island : changed) {
+                var m = timings.get(island.id());
+                if (!island.status().startsWith("HELD")) {
+                    // A costly or short accepted slice: its timings and substeps.
+                    if (m == null || m.workerNanos() < 1_000_000_000L && m.endTick() - m.startTick() > 2) continue;
+                    var res = island.lastResult().orElse(null);
+                    IChemE.LOGGER.info("feed_stop_probe t={} solved island={} slice={}..{} worker_ms={} cpu_ms={} accepted={} rejected={} status=\"{}\"", world.onlineTick(), island.id(),
+                            m.startTick(), m.endTick(), m.workerNanos() / 1_000_000L, m.workerCpuNanos() / 1_000_000L, res == null ? "-" : res.acceptedSubsteps(),
+                            res == null ? "-" : res.rejectedSubsteps(), island.status().length() > 80 ? island.status().substring(0, 80) : island.status());
+                    continue;
+                }
+                var kinds = new TreeMap<String, Integer>();
+                for (var r : island.graph().reservoirs()) {
+                    var reg = world.registrations().get(r.id());
+                    kinds.merge(reg == null ? r.kind().name() : reg.device().kind().name(), 1, Integer::sum);
+                }
+                IChemE.LOGGER.info("feed_stop_probe t={} held island={} status=\"{}\" slice={}..{} worker_ms={} cpu_ms={} dispatch_to_publication_ms={} reservoirs={} kinds={} clock={}",
+                        world.onlineTick(), island.id(), island.status(), m == null ? -1 : m.startTick(), m == null ? -1 : m.endTick(),
+                        m == null ? -1 : m.workerNanos() / 1_000_000L, m == null ? -1 : m.workerCpuNanos() / 1_000_000L, m == null ? -1 : m.dispatchToPublicationNanos() / 1_000_000L,
+                        island.graph().reservoirs().size(), kinds, island.clock());
+            }
+        });
+        long[] wall = {0}, ticks = {0}, deadline = {Long.MAX_VALUE}, next = {0};
+        var words = new HashMap<Long, String>();
+        helper.onEachTick(() -> {
+            if (!paced) {
+                // 50 ms a tick of wall time, as a game runs: sleep to the tick's due time.
+                if (wall[0] == 0) wall[0] = System.nanoTime();
+                long due = wall[0] + ++ticks[0] * 50_000_000L, now = System.nanoTime();
+                if (due > now) try {
+                    Thread.sleep((due - now) / 1_000_000L, (int) ((due - now) % 1_000_000L));
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+            long now = world.onlineTick();
+            for (var island : world.diagnosticSnapshots()) {
+                String status = island.status(), word = status.split("[:;/]", 2)[0].trim();
+                if (word.equals(words.put(island.id(), word))) continue;
+                IChemE.LOGGER.info("feed_stop_probe t={} island={} word={} status=\"{}\" committed={} reservoirs={} pipes={} carried={}", now, island.id(), word,
+                        status.length() > 160 ? status.substring(0, 160) : status, island.clock().committedTick(), island.graph().reservoirs().size(),
+                        island.graph().pipes().size(), island.lastResult().isPresent());
+            }
+            if (now < next[0]) return;
+            next[0] = now + 20;
+            var unit = world.column(rig.plant.position(rig.plant.column.origin()));
+            if (unit == null) return;
+            var view = world.columnView(rig.plant.position(rig.plant.column.origin()));
+            long valve = world.columnFeedValve(unit.id());
+            var feed = unit.station(com.wormzjl.icheme.science.plant.column.Port.FEED, 0);
+            IChemE.LOGGER.info("feed_stop_probe t={} step={} phase={} conditions={} feed_valve=\"{}\" feed_kg_s={} feed_account_mol={} {}", now, start.state(),
+                    view == null ? "-" : view.phase(), view == null ? "-" : view.conditions().stream().map(c -> c.condition().name()).toList(),
+                    valve == 0 ? "-" : world.view(valve).status(), valve == 0 ? "-" : f(world.view(valve).massFlow()),
+                    feed == null ? "-" : f(feed.account().total()), world.columnProbe(unit.id()));
+            if (view != null && !view.conditions().isEmpty() && now % 200 == 0)
+                IChemE.LOGGER.info("feed_stop_probe t={} engine=\"{}\"", now, view.engine());
+        });
+        helper.startSequence()
+                .thenWaitUntil(() -> helper.assertTrue(ended[0], "Waiting for the column test world's start: " + start.state()))
+                .thenExecute(() -> {
+                    deadline[0] = world.onlineTick() + after;
+                    IChemE.LOGGER.info("feed_stop_probe start_ended t={} ok={}", world.onlineTick(), ended[1]);
+                })
+                .thenWaitUntil(() -> helper.assertTrue(world.onlineTick() >= deadline[0], "Waiting for the probe's end"))
+                .thenExecute(() -> {
+                    world.observe(null);
+                    ControlYard.stop();
+                    rig.plant.release();
+                })
+                .thenSucceed();
+    }
+
     /** {@code vessel}'s operating point, its drive, and what its page's set point group reads. */
     private static void pump(CrudeUnitPlant.Rig rig, String what, com.wormzjl.icheme.world.level.block.EquipmentStructure.Vessel vessel, long now) {
         var world = rig.plant.world;

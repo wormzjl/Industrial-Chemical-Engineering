@@ -105,6 +105,8 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
      */
     static final class Pending {
         final DriftBands.Trigger trigger;final long tick;final com.wormzjl.icheme.science.plant.column.Setpoints setpoints;final SplitTable.Reference state;final boolean[] held;ColumnSolve.Outcome outcome;
+        /** Probe (feed-stop batch, leaves src before a merge): wall nanos at the request and at the outcome. */
+        long askedNanos=System.nanoTime(),doneNanos;
         Pending(DriftBands.Trigger trigger,long tick,com.wormzjl.icheme.science.plant.column.Setpoints setpoints,SplitTable.Reference state,boolean[] held){this.trigger=trigger;this.tick=tick;this.setpoints=setpoints;this.state=state;this.held=held;}
         long applyAt(){return tick+APPLY_TICKS;}
     }
@@ -281,6 +283,8 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
      * often {@link #portsThrough} kept a due cycle from running. Counts the tests read; never saved.
      */
     long readyWaits,throughWaits;
+    /** Probe (feed-stop batch, leaves src before a merge): the island a cycle last waited for, and that cycle's tick. */
+    long throughOwner,throughTick;
     /** Unit {@code unit}'s sour water pH at its last cycle (WP7c), NaN where none was solved or the unit has not run. */
     double sourPh(long unit){var r=runs.get(unit);return r==null?Double.NaN:r.sourPh;}
     /** Unit {@code unit}'s last cycle as {@code ColumnCycle.step} gave it (before the gases' split), or null. */
@@ -529,6 +533,16 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         return set==0?"":String.format(Locale.ROOT,flow>=10?"; cooling water %.0f kg/s, out at %.1f °C":"; cooling water %.3g kg/s, out at %.1f °C",flow,outlet-273.15);
     }
     /** The last cycle of unit {@code unit}, or null. */
+    /** Probe (feed-stop batch 2026-12-04, leaves src before a merge): unit {@code unit}'s cycle and solve state in one line. */
+    public String probe(long unit) {
+        var r=runs.get(unit);if(r==null)return "none";
+        var p=r.pending;var last=r.last;
+        return String.format(Locale.ROOT,"next_cycle=%d pending=%s asked_at=%d apply_at=%d outcome=%s solve_ms=%s wait_until=%d last_solve=%d refused=%s held_job=%s tripped=%s alpha=%s passing=%s ready_waits=%d through_waits=%d table_tick=%d solved_by=%s",
+                r.nextCycle,p==null?"-":p.trigger,p==null?-1:p.tick,p==null?-1:p.applyAt(),p==null?"-":p.outcome==null?"running":p.outcome.getClass().getSimpleName(),
+                p==null?"-":String.valueOf(((p.outcome==null?System.nanoTime():p.doneNanos)-p.askedNanos)/1_000_000L),r.waitUntil,r.lastSolve,
+                r.refused==null?"-":r.refused.trigger(),r.heldJob!=null,last==null?"-":last.tripped(),last==null?"-":String.format(Locale.ROOT,"%.3f",last.alpha()),last==null?"-":last.passing(),
+                readyWaits,throughWaits,r.tableTick,r.solvedBy)+" through_owner="+throughOwner+" through_tick="+throughTick;
+    }
     public ColumnCycle.Step last(long unit){var r=runs.get(unit);return r==null?null:r.last;}
     /**
      * The Operation tab's view of unit {@code unit} at online tick {@code now} (C7, plan section 13): a read of its run's last
@@ -1380,7 +1394,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
     /** A solve's outcome, on the server thread: a cycle waiting for it runs now. */
     private void done(Run r,Pending pending,ColumnSolve.Outcome outcome) {
         if(runs.get(r.unit)!=r||r.pending!=pending)return;
-        pending.outcome=outcome;
+        pending.outcome=outcome;pending.doneNanos=System.nanoTime();
         if(r.nextCycle<=coordinator.now()&&r.nextCycle>=pending.applyAt())due();
     }
     /** The design's own feed and steam at the set rate, on the network's axis (a start, before anything was taken). */
@@ -1416,10 +1430,10 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         for(var s:u.stations()) {
             if(s.device()==0)continue;
             Long owner=registry.owner(s.device());
-            if(owner!=null&&!coordinator.through(owner,s.port().inlet()?tick:tick-fence())){throughWaits++;return false;}
+            if(owner!=null&&!coordinator.through(owner,s.port().inlet()?tick:tick-fence())){throughWaits++;throughOwner=owner;throughTick=tick;return false;}
         }
         // The utility sides (the condenser's water, W4: the reboiler's and the pumparound coolers'), through the fence the cycle reads their transit at.
-        for(var utility:utilities(u))for(long side:sideList(u,utility)){Long owner=registry.owner(side);if(owner!=null&&!coordinator.through(owner,tick-fence())){throughWaits++;return false;}}
+        for(var utility:utilities(u))for(long side:sideList(u,utility)){Long owner=registry.owner(side);if(owner!=null&&!coordinator.through(owner,tick-fence())){throughWaits++;throughOwner=owner;throughTick=tick;return false;}}
         return true;
     }
 
@@ -1523,13 +1537,11 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         var rooms=powered(r,u,t,tick,new ColumnCycle.Rooms(room(r,u,t,Utility.CONDENSER,tick),room(r,u,t,Utility.REBOILER,tick),pas,t.airFeed(u.airSurface())))
                 .withTrays(com.wormzjl.icheme.science.integrity.ColumnWear.capacity(u.trayFouling()));
         ColumnCycle.ProductEnergy priced=(k,n)->{double e=0;var h=energy[k];for(int i=0;i<n.length;i++)e+=n[i]*h[i];return e;};
-        // A state whose solve stands refused (W2) passes a cycle that trips to the bottoms (L1): no solve of it is coming.
-        boolean refused=r.refused!=null&&feedAvailable.total()>0&&inside(r.refused,set,attempted(set,feedAvailable,steam),designDemand);
         double seconds=cycleSeconds();
-        var b=ColumnCycle.step(t,set,seconds,feedAvailable,steam,room,rooms,priced,false,refused);
+        var b=ColumnCycle.step(t,set,seconds,feedAvailable,steam,room,rooms,priced,false);
         // Rule A stays while the steam is short and its shortage inside the bands of the refused state; then rule B tries once more.
         if(r.ruleA&&(Condition.find(b.conditions(),Condition.STEAM_SHORT)==null||r.refused==null||!inside(r.refused,set,b,designDemand)))r.ruleA=false;
-        var step=r.ruleA?ColumnCycle.step(t,set,seconds,feedAvailable,steam,room,rooms,priced,true,refused):b;
+        var step=r.ruleA?ColumnCycle.step(t,set,seconds,feedAvailable,steam,room,rooms,priced,true):b;
         r.last=step;
         r.lastTable=t;
         r.lastSeconds=seconds;
@@ -1541,8 +1553,8 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         r.fans=natural>0&&!(driven>0)?(Double.isNaN(t.fans(u.airSurface(),airTaken))?Double.NaN:0):t.fans(driven,airTaken);
         r.fanPower=Double.isNaN(r.fans)?Double.NaN:com.wormzjl.icheme.science.equipment.HeatSides.fanPower(driven,r.fans);
         if(step.tripped()) {
-            // The model has no steady state for this input (a capability limit): the inlets close, a solve of the state the
-            // column was given may lift it. Where rule B's steam is short the solve is the steam's, whose refusal brings rule A;
+            // A table with no bottoms to pass the feed to (every other trip passes, ColumnCycle.step): the inlets close, a solve
+            // of the state the column was given may lift it. Where rule B's steam is short the solve is the steam's, whose refusal brings rule A;
             // else of the first band the state left, else the closure's.
             if(feedAvailable.total()>0) {
                 var given=attempted(set,feedAvailable,steam);
