@@ -1,0 +1,32 @@
+# Method-level test selection
+
+Purpose: the merge lane's test selection (`tools/merge-lane/affected.mjs select`) picks a test class by the methods it ran and that changed, not by the class files it loaded (owner, 2026-12-04: "make tests triggered on changed methods, not class files").
+
+Lane: `tools/merge-lane/` only (a documentation and tools change; no `src/`).
+
+Status: in progress since 2026-12-04 on `claude/elated-bouman-5c2b0a`.
+
+## Documents
+
+- [METHOD_SELECTION_PLAN.md](METHOD_SELECTION_PLAN.md): today's selection measured by cause, and the design (recorder, digests, map version 2, policies).
+- [METHOD_SELECTION_REVIEW.md](METHOD_SELECTION_REVIEW.md): the recording run, the replays old against new, the costs, the language file.
+
+## Code areas
+
+- `tools/merge-lane/method-agent/`: the method recorder, a Java agent with a JUnit listener.
+- `tools/merge-lane/methods.mjs`: per-method bytecode digests, class shapes, strings and references.
+- `tools/merge-lane/affected.mjs`:
+  - `save` stores each class's methods and loads per window (map version 2) and the digest table of HEAD;
+  - `select --methods closure|prior|own|off` (`LANE_METHODS` in `lane.sh`);
+  - `digest` writes the table used by replays.
+- `tools/merge-lane/record.init.gradle`: builds the agent jar and adds `-javaagent` to recorded test tasks.
+
+## Owner decisions
+
+- 2026-12-04, pending: the default policy (`closure` recommended and built as the default; `prior` is the conservative one) and whether to select `en_us.json` changes by language key (recommended: not now). Both were put to the owner with the replay numbers.
+- 2026-12-04: one recording run allowed ("Allow one run", relayed by the session that started this one). It covers the test step over the 792 classes the replays picked, with the left-out tests excluded. It runs at 8 workers only with no other Gradle invocation on the machine, else 4, and records into this worktree's `tmp/` with the shared load map untouched. A second run needs the owner's word again.
+
+## History
+
+- 2026-12-04: today's selection replayed on 8 batch merges and the tutorial commit and split by cause (plan, first section). The recorder, digests and selection were built and checked offline on JDK 21: every class links the same with and without the agent, and a fabricated record selects as designed. Digest tables were made for the 16 replay commits by compile only.
+- 2026-12-04: the one recording run: 792 classes, 5,037 tests, 2 failures caused by the recorder (tests with their own class loader). `Hits` moved to the bootstrap class path. Replays of 11 ranges old against new: `closure` picks 22 % to 90 % fewer classes, and every class that failed in the two replayed lanes is still picked. The resource rule now reads annotation strings and uses the package fallback only for unnamed files. The id lists are packed, which takes the map copy from 4.5 MB to 1.5 MB.
