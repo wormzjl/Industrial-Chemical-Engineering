@@ -4,7 +4,7 @@ Purpose: the merge lane's test selection (`tools/merge-lane/affected.mjs select`
 
 Lane: `tools/merge-lane/` only (a documentation and tools change; no `src/`).
 
-Status: in progress since 2026-12-04 on `claude/elated-bouman-5c2b0a`.
+Status: built on `claude/elated-bouman-5c2b0a` 2026-12-04 (not merged, not pushed); `closure` the default on the owner's word.
 
 ## Documents
 
@@ -23,11 +23,10 @@ Status: in progress since 2026-12-04 on `claude/elated-bouman-5c2b0a`.
 
 ## Owner decisions
 
-- 2026-12-04, pending, put to the owner with the replay numbers:
-  - the default policy (`closure` recommended and built as the default; `prior` is the conservative one);
-  - whether to select `en_us.json` changes by language key (recommended: not now);
-  - one more run, by name, of `TutorialNetworkCodecTest` and `PackagedSparseLuTest` under the fixed recorder;
-  - the wording "something it loads" in `AGENTS.md` and `rules/measurement.md`.
+- 2026-12-04: `closure` is the default policy; `own` and `prior` stay as options ("build it the way you proposed", relayed by the session that started this one).
+- 2026-12-04: no key-level selection for `en_us.json` for now; it stays an open item with its estimate (tutorial commit: 88 classes to about 20).
+- 2026-12-04: the third Gradle run during the recording (worktree `strange-kalam-f2bdb3`, the plant-monitor thread) was a race in the same minute; no action. Later runs count the Gradle runs on the whole machine just before each start.
+- Open, for the owner: one run by name of `TutorialNetworkCodecTest` and `PackagedSparseLuTest` under the fixed recorder; the wording "something it loads" in `AGENTS.md` and `rules/measurement.md`.
 - 2026-12-04: one recording run allowed ("Allow one run", relayed by the session that started this one). It covers the test step over the 792 classes the replays picked, with the left-out tests excluded. It runs at 8 workers only with no other Gradle invocation on the machine, else 4, and records into this worktree's `tmp/` with the shared load map untouched. A second run needs the owner's word again.
 
 ## History

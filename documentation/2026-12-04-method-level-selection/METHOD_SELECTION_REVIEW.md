@@ -6,7 +6,7 @@ Batch [2026-12-04-method-level-selection](README.md); design in [METHOD_SELECTIO
 
 - `select` now judges a test class by the methods it ran, when it has a version-2 record and a digest table at the record's commit. Otherwise it judges by class files, as before.
 - Replays of 8 batch merges, the tutorial `en_us.json` commit and 2 lanes with known failures, on the same records:
-  - the default policy (`closure`) picks 22 % to 90 % fewer test classes than the class-file rule; on 6 of the 8 batch merges, 39 % to 62 % fewer;
+  - the default policy (`closure`, the owner's choice of 2026-12-04) picks 22 % to 90 % fewer test classes than the class-file rule; on 6 of the 8 batch merges, 39 % to 62 % fewer;
   - every test class that failed in the replayed lanes is still picked, under every policy.
 - Recording costs:
   - test time: about 1.16 times the summed suite time, measured beside two other Gradle runs, so this is rough;
@@ -91,7 +91,7 @@ Each replay is `select --since <A>..<B> --methods <policy>` on the recorded map 
 ## The language file
 
 - After the change, the tutorial commit's `en_us.json` edit picks 75 classes (`closure`) or 94 (`prior`) that ran a method reading the file. Most go through test helpers that load the whole file into a `Map`: `HeatControlColumnTest.english()` (32 classes) and `SheetFixture$Texts` (17).
-- Selecting by the language key a test reads would need the recorder to see lookups in `java.util.Map` (a JDK class), or the 40 test classes that read the file to go through one recording helper (a `src/test` change). Estimate for the tutorial commit: 88 classes to about 20. Left as an owner decision; not built.
+- Selecting by the language key a test reads would need the recorder to see lookups in `java.util.Map` (a JDK class), or the 40 test classes that read the file to go through one recording helper (a `src/test` change). Estimate for the tutorial commit: 88 classes to about 20. Not built (owner, 2026-12-04: not now); an open item.
 
 ## Open items
 
@@ -100,6 +100,6 @@ Each replay is `select --since <A>..<B> --methods <policy>` on the recorded map 
 - chain-100 (`regression`) records without the method recorder (`-PlaneMethods=false`): one class, judged by class files.
 - The tests of `left-out.txt` are in no record: a change that reaches only a left-out test's code selects its class for no run.
 
-- The owner's choice of default policy (`closure` recommended and built as the default; `prior` is the conservative one).
+- Key-level selection for `en_us.json` (owner, 2026-12-04: not now). Estimate: the tutorial commit's 88 classes to about 20. It needs lookups in `java.util.Map` recorded, or the 40 test classes that read the file routed through one recording helper.
 - The shared map gains version-2 records only when a lane runs this `record.init.gradle` and `affected.mjs`. Until then every class is judged by class files.
 - Digest tables cost about 1.4 MB per recorded commit in the shared `logs/methods/`.

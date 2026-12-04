@@ -49,7 +49,7 @@ The other picks of each row come through their own source. A "JVM-mate" is one o
   - `prior`: the windows of the classes before it in its JVM, less those classes' own test-class methods;
   - `loads` and `priorLoads`: the files of the mod classes first loaded in those windows.
 - `select --methods` chooses which of them count:
-  - `closure` (the default): the own window, then each earlier window's method whose class the test reaches, transitively. A class is reached through the test's methods' classes, the classes their code names, and those classes' supertypes. A static initializer or lazy cache that the test reads through a class it names counts.
+  - `closure` (the default, owner 2026-12-04): the own window, then each earlier window's method whose class the test reaches, transitively. A class is reached through the test's methods' classes, the classes their code names, and those classes' supertypes. A static initializer or lazy cache that the test reads through a class it names counts.
   - `prior`: every earlier window of the JVM.
   - `own`: the window only. It misses a change in an initializer an earlier class ran, and is for comparison only.
   - `off`: class files, as in version 1.
