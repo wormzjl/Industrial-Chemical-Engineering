@@ -195,4 +195,20 @@ Traced replay of the save copy (a temporary pass trace in `PassiveStepSolver`, r
 - 908's held island 39: a sealed hot-liquid pocket at 197 bar beside a coking tank (pipes blocked both ways, generator lines closed, flows 0), stalled at pass 5 (residual 4 296).
 - 246's exception: `TagTransport` for carrier 16 (asphaltenes, alone), "Sparse LU rejected a singular matrix". In the game a worker exception holds the island with its failure text. This branch never touched `TagTransport`.
 - Counters: cold 61 199 Newton solves (base 66 385). Bundled 12 211 (base 10 609) does not compare, because 579 ran on past its old hold.
-- Attribution (read): the fuzz harness drives `IslandCoordinator` (7-argument settings, job limit 45 s), so budget miss A (`60a3b2e8c`) reaches it as well as the carry (`d84b81da0`). Either can move a seed's path. The campaign was due after `60a3b2e8c` and did not run then. The rules forbid replaying or bisecting a held seed. Options sent to the owner: compare the two forms on the 200-seed quick check, keep both as they are, or drop `d84b81da0` until compared.
+- Attribution (read): the fuzz harness drives `IslandCoordinator` (7-argument settings, job limit 45 s), so budget miss A (`60a3b2e8c`) reaches it as well as the carry (`d84b81da0`). Either can move a seed's path. The campaign was due after `60a3b2e8c` and did not run then. The rules forbid replaying or bisecting a held seed. Options sent to the owner: compare the two forms on the 200-seed quick check, keep both as they are, or drop `d84b81da0` until compared. The owner chose the comparison (section 9.7).
+- Three Gradle runs were active on the machine during this campaign (the owner's thread noted it), so a load-dependent hold in it is weak evidence.
+
+### 9.7 The two forms on the 200-seed quick check (owner: option A, 2026-12-04)
+
+Form A is `60a3b2e8c` (budget miss A alone, scratch worktree `budget-form-scratch`). Form B adds `d84b81da0`, the carry. Each ran seeds 1 to 200 on the four calls of the lane's campaign, 4 threads, with no other Gradle run active (`tmp/active-set/quick.sh`, reports in `tmp/active-set/quick-a/` and `quick-b/`; measured):
+
+| Distribution | Form A clean | Form B clean | Holds | Newton solves A / B |
+|---|---|---|---|---|
+| cold random | 200 | 200 | none | 63 999 / 64 331 |
+| bundled random | 200 | 200 | none | 27 845 / 27 843 |
+| bundled defaults | 200 | 200 | none | 5 031 / 5 031 |
+| coking random | 199 | 199 | 6 (E1) in both | 74 166 / 74 146 |
+
+- No hold differs between the forms, and refused is 0 everywhere. Coking 6 held in the stored base lane too. The counters agree to 0.6 %.
+- The comparison puts no hold on either commit, so nothing is traced (rules/measurement.md: the two smallest holds put on a commit).
+- The watch campaign's new holds lie outside seeds 1 to 200 and stay unattributed. Cold 431 is a known flip seed (it held in 17 of 23 stored lanes from 2026-11-16 to 11-24, at island 42), not traced. Coking 908 (E5) and coking 246 (an exception in `TagTransport`) were seen once, in a campaign under load. Their next run is the next final lane's.
