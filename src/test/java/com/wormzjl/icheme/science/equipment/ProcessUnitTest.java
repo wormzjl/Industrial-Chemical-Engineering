@@ -365,6 +365,10 @@ class ProcessUnitTest {
         assertEquals(.35, UnitDesign.of(Kind.PUMP).snap(.325), 0, "halfway: the larger, as the 0.05 m grid");
         assertEquals(.35, UnitDesign.of(Kind.PUMP).startSize(), 0);
         assertEquals(.065, UnitRatings.pumpDischarge(31.7), 0);
+        assertTrue(Double.isNaN(UnitRatings.pumpDischarge(Double.NaN)), "no flow, no bore: NaN, as on the 0.05 m grid");
+        assertEquals("0.065", UnitDesign.size(.065), "three places off the hundredths, not 0.07");
+        assertEquals("0.08", UnitDesign.size(.08));
+        assertEquals("0.25", UnitDesign.size(.25));
         assertEquals(.55, ProcessUnit.pumpSuction(.4), 0);
         assertEquals(.95, ProcessUnit.pumpSuction(.75), 0);
         assertEquals(4771, UnitRatings.pumpFlow(.75), 1);

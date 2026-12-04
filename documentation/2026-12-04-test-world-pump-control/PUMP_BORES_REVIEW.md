@@ -23,19 +23,28 @@ or 100 mm at 37 %. The ISO 2858 / EN 733 sizes 65 and 80 mm close the gap. P-102
 - Suction: `pumpSuction` is unchanged. 65 mm gets 0.1 m and 80 mm gets 0.15 m (the formula's half step 2.5, rounded up). Their
   suction velocities, 1.27 and 0.85 m/s, are inside the 0.75 to 1.33 m/s of the 0.05 m grid's pumps.
 - The size command (`EquipmentStructure`) takes any double from 0.05 m and validates through `snap`: no change needed.
-- Constructor hint: no key names the steps, so `en_us.json` is unchanged.
+- Text: `UnitDesign.size`, the sizing page's discharge (`SizingPage.discharge`) and the assembly column's bores printed two places,
+  so 65 mm read "0.07". Each now prints three places off the hundredths ("0.065") and every other value as before. The constructor's
+  `pump_discharge.hint` in `en_us.json` named the 0.05 m steps; it now lists 0.05, 0.065 and 0.08 m first.
 
 ## Saves
 
 The pump's size follows its design point: `ShapeRepair.Fields.build` builds a machine at `design.size(savedDuty)` and ignores the saved
-diameter. Old values keep their meaning, and 0.065 and 0.08 are newly legal values. No reader or format changed, so there is no new
-corpus image and no `FORMATS.md` row. One existing case moves:
+diameter. Old values keep their meaning, and 0.065 and 0.08 are newly legal values. One existing case moves:
 
 - A saved 0.1 m pump with a rated flow of 21.2 to 54.3 m³/h now loads at 65 or 80 mm and keeps its flow, head and poles. The constructor
   could make one: its R10 flows 25, 31.5, 40 and 50 all gave 0.1 m before. No corpus image or layout row holds one.
+- That read was silent before this change, so `EquipmentRefresh.placedRevision` (same revision 5, no repair) would have kept the 0.1 m
+  cells under a 65 or 80 mm shape. `ShapeRepair.read` now names it: where a machine's design point gives other sizes than the saved
+  ones, it adds "sizes 0.1 x 1.0 -> 0.065 x 1.0 (its design point's)". The cells then count as stale and the structure is rebuilt.
+  The rule holds for every machine with a design point.
 - 80 mm has the same cells and nozzle pipe blocks as 100 mm, so such a pump at 35.8 to 54.3 m³/h keeps every block.
 - 65 mm has the cells of 50 mm: a pump at 21.2 to 35.8 m³/h is rebuilt one block shorter, and its discharge pipe block moves from
   (1,3,1) to (1,3,0). A moved nozzle pipe block needs the owner's approval: asked (D1).
+- `EquipmentShapeCompatTest.aPumpSavedAtTheOldGridReadsAtItsDesignPointsBoreAndIsRefreshed` reads five saved pump tags, written as
+  literals in the shape-fields-19 form: 0.1 m at 31.5 m³/h (reads 65 mm), 0.1 m at 50 (80 mm), 0.1 m at 63 (stays), 0.065 m at
+  35.8 and 0.08 m at 54 (stay, no repair). This stands in for a `repairs-*.snbt` image, because that harness needs an unknown name
+  in every line. No format number or `FORMATS.md` row changes: the format is the same, and its legal values only grow.
 
 ## Layout rows
 
@@ -85,11 +94,18 @@ Selection: `affected.mjs select --since HEAD` after `testClasses` (PumpDesign is
   `solidMatchesTheFacetedVolume`, `fittedProbeRoutesQualifyAtConstructorSizeExtremesAndBothDetails` pass.
   `everyNozzleLeavesAFreeBlockForItsPipe` fails on a 1 400 kW MOTOR ("max axis 0: 2"). PUMP comes before MOTOR in `Kind`, so every pump
   size passed it first. The motor failure is outside this diff; not checked against a baseline.
+- After the reader and text changes (`--since` the docs commit; 477 `test`, 4 `holdGates`, 41 `equipmentGates` classes, without
+  `LanguageFilesTest` and `UnitTextTest` until the translation commit, with the left-out `anySavedValueReadsToAValidShapeOrARetiredKind`
+  by name): `test` 3 072, `holdGates` 47, `equipmentGates` 388 tests, 0 failures.
+- After `pumpDischarge(NaN)` returned NaN again (as `upTo` did; the list form gave 0.6) (357 `test`, 3 `holdGates`, 41 `equipmentGates` classes): `test` 2 485, `holdGates` 44, `equipmentGates` 387 tests, 0 failures.
 - Review worlds (`runReviewWorldServer`, each on a fresh `run/review-world`; the worlds were moved to `tmp/pump-bores/`):
   - `review-column-test-world`: passes. P-102 sized at 65 mm (35.8 m³/h, 118 m, 2 950 rpm), runs 7.97 kg/s at 2 916 rpm with its
     discharge at 1 597.4 kPa (set 1 600; 2 866 rpm at 50 mm before). P-101 1 950.0 kPa, 159.42 kg/s. Wash 4.96 %, salt 90.1 %
-    removed.
+    removed. The check holds a pump's discharge within 2 % of its set (`CrudeUnitPlant.pump`): 1 600.0 kPa before, 1 597.4 now
+    (−0.16 %).
   - `review-operation`: passes (1 m 53 s). P-102 at 7.97 kg/s, 1 598.6 kPa, 2 917 rpm.
+  - Both ran before the reader and text changes. A fresh world saves each pump at its design point's size, so the new repair line
+    never fires there; not rerun.
 
 ## Open
 

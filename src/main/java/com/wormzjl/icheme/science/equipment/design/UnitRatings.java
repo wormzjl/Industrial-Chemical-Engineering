@@ -135,6 +135,7 @@ public final class UnitRatings {
      */
     public static double pumpDischarge(double flow) {
         double d = Math.sqrt(4 * flow / 3600 / (3 * Math.PI));
+        if (Double.isNaN(d)) return d;
         for (double size : PUMP_DISCHARGES) if (size >= d - 5e-8) return size;
         return PUMP_DISCHARGES.getLast();
     }
