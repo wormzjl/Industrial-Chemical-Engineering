@@ -51,5 +51,6 @@ Every run that started: no ERROR line and no held network. No IChemE class in an
 - Tutorial: no change. No step, screen, key or picture names a service case's place, a saddle's height or a basin rim.
 - Translation: none; `en_us.json` unchanged.
 - Final lane at `dd07046c5`: 3 425 of 3 426 tests and the 159 GameTests pass; campaigns as the stored baseline (no new hold). Its one failure, the fan tower's outlet root outside the flush basin wall, fixed in `65626c6ab` and checked by a targeted run (owner: no second lane): `CoolingTowerGeometryTest`, `EquipmentLayoutGoldenTest`, `EquipmentServicesTest` (8 of 9: `passiveVesselsKeepManualTopInstrumentsAndAutomaticUnitsHaveNone` fails on `main` since `f8bb41a51` and is left out of the lane).
+- After the merge, `2225772aa`: that test checks the three heads and leaves the sample tap to `SampleTapTest`; `EquipmentServicesTest` 9 of 9.
 - Version: 0.39.1 (owner).
 - Tools: no tool folder made or removed; `tools/column-soak/ColumnSoakReviewWorld.java` follows `ControlYard`. The survey's scratch (`tmp/gland-reach/`) is not tracked.

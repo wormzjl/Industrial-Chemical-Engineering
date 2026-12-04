@@ -17,6 +17,8 @@ The owner's test world crashed on generation; the fix led to a compatibility che
 
 - 2026-12-04 final lane at `dd07046c5` (`main` merged in): 3 425 of 3 426 tests pass (test 467 classes, holdGates 6, equipmentGates 41); the 159 required GameTests pass; campaigns as the stored baseline (hold-report lane): cold 15 of 18 and bundled 14 of 14 clean with equal counters, coking 31 of 36 clean, its five holds all held there too (seeds 118 and 157 no longer hold). The one failure, `CoolingTowerGeometryTest.towerNozzleNecksStartInsideTheirWallsSoConnectedPipeSizesTheWholeNeck`: the fan tower's outlet root stood in the old rim lip, outside the flush wall. Fixed in `65626c6ab` (root 0.05 m inside the wall). Owner chose a targeted run over a second lane: `CoolingTowerGeometryTest` 15 of 15, `EquipmentLayoutGoldenTest` 6 of 6 (no row moved), `EquipmentServicesTest` 8 of 9 (the sample-tap test failing on `main`).
 
+- 2026-12-04 `2225772aa` (after the merge, owner: "Fix it here"): `EquipmentServicesTest.passiveVesselsKeepManualTopInstrumentsAndAutomaticUnitsHaveNone` checks a drum's and a sphere's three heads and leaves the composition sensor's sample tap (`f8bb41a51`) to `SampleTapTest`; it had failed on `main` since the tap. `EquipmentServicesTest` 9 of 9. Folded into 0.39.1, not yet pushed.
+
 ## Documents
 
 - [COMPAT_REVIEW.md](COMPAT_REVIEW.md): runs, defects, audit findings against the runs.
@@ -30,7 +32,6 @@ The owner's test world crashed on generation; the fix led to a compatibility che
 
 - D2: finer facets built (`RenderDetail.FINE`), not seen under a pack; the light still steps per facet, at half the angle (4.5 degrees on a 4 m shell).
 - D6: every kind's glands reach a free cell; still on their own post: 2 air cooler shapes, 3 vertical heater shapes, 2 natural-draft tower shapes, and the 0.5 m vertical drum and 2 exchanger shapes (these three as on `main`); converters, the electric still and substations by design. None seen in a client.
-- `EquipmentServicesTest.passiveVesselsKeepManualTopInstrumentsAndAutomaticUnitsHaveNone` fails on `main` since the drum's sample tap (`f8bb41a51`, batch 2026-12-01-control-system); not this batch's.
 - D3: MakeUp UltraFast darkens IChemE equipment; cause not checked.
 - D1 fixed in code; not yet seen in a client.
 - Audit F1 (overlay lag under Iris), F3 (rotating-part shading under a pack), F10 (ModernFix lazy models): confirmed or untested mechanisms, not fixed.
