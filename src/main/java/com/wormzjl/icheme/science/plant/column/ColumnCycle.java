@@ -248,20 +248,15 @@ public final class ColumnCycle {
      * One cycle whose duties pass at most {@code rooms} to their utilities (W4): a duty whose utility is short cuts the
      * throughput as a full outlet does, each share the room over that duty of a full take at the set feed (decision D1: a
      * short reboiler or pumparound utility cuts the feed, no solve).
+     *
+     * <p>A cycle that trips passes its feed to the bottoms ({@link #pass}, L1 of batch 2026-11-17-column-cold-feed): the table
+     * no longer splits this feed, and a real column still takes it. Every CLOSURE trip passes, whether the condenser would
+     * heat the overhead or depart from its solved duty, and whether or not a solve of the state stands refused (owner,
+     * 2026-12-04, batch 2026-12-04-test-world-pump-control: before, a departing trip on a state not refused took nothing, so
+     * the inlets shut while its solve ran). Only a table without a bottoms holds.</p>
      */
     public static Step step(SplitTable table, Setpoints setpoints, double seconds, Account feed, List<Account> steam, double[] room,
                             Rooms rooms, ProductEnergy energy, boolean ruleA) {
-        return step(table, setpoints, seconds, feed, steam, room, rooms, energy, ruleA, false);
-    }
-
-    /**
-     * One cycle as {@link #step(SplitTable, Setpoints, double, Account, List, double[], Rooms, ProductEnergy, boolean)}, on a
-     * state whose solve stands {@code refused} (W2) or not. A cycle that trips passes its feed to the bottoms (L1 of batch
-     * 2026-11-17-column-cold-feed, {@link #pass}) where the closed condenser would heat the overhead, or where the state is
-     * refused (no solve of it is coming); otherwise it holds, a solve on its way.
-     */
-    public static Step step(SplitTable table, Setpoints setpoints, double seconds, Account feed, List<Account> steam, double[] room,
-                            Rooms rooms, ProductEnergy energy, boolean ruleA, boolean refused) {
         Objects.requireNonNull(table, "table");
         Objects.requireNonNull(rooms, "rooms");
         double condenserRoom = rooms.condenser(), airFeed = rooms.airFeed();
@@ -400,11 +395,9 @@ public final class ColumnCycle {
         else if (fed > 0 && solved != 0 && Math.abs(condenser - solved) > TRIP_DEPARTURE * Math.abs(solved))
             trip = new Condition.Active(Condition.CLOSURE, departure, -1,
                     String.format(java.util.Locale.ROOT, "the condenser duty departs %.0f %% from the solved one", 100 * Math.abs(condenser - solved) / Math.abs(solved)));
-        if (trip != null && (heats || refused)) {
+        if (trip != null) {
             var passed = pass(table, steam.size(), feed, room, demand, trip.text());
             if (passed != null) return passed;
-        }
-        if (trip != null) {
             // Rule B's short steam stands beside the trip (it binds), so rule A and the steam's solve see what moved.
             var tripped = new java.util.ArrayList<Condition.Active>(List.of(trip));
             for (var c : conditions) if (c.condition() == Condition.STEAM_SHORT) tripped.add(c);

@@ -1537,13 +1537,11 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         var rooms=powered(r,u,t,tick,new ColumnCycle.Rooms(room(r,u,t,Utility.CONDENSER,tick),room(r,u,t,Utility.REBOILER,tick),pas,t.airFeed(u.airSurface())))
                 .withTrays(com.wormzjl.icheme.science.integrity.ColumnWear.capacity(u.trayFouling()));
         ColumnCycle.ProductEnergy priced=(k,n)->{double e=0;var h=energy[k];for(int i=0;i<n.length;i++)e+=n[i]*h[i];return e;};
-        // A state whose solve stands refused (W2) passes a cycle that trips to the bottoms (L1): no solve of it is coming.
-        boolean refused=r.refused!=null&&feedAvailable.total()>0&&inside(r.refused,set,attempted(set,feedAvailable,steam),designDemand);
         double seconds=cycleSeconds();
-        var b=ColumnCycle.step(t,set,seconds,feedAvailable,steam,room,rooms,priced,false,refused);
+        var b=ColumnCycle.step(t,set,seconds,feedAvailable,steam,room,rooms,priced,false);
         // Rule A stays while the steam is short and its shortage inside the bands of the refused state; then rule B tries once more.
         if(r.ruleA&&(Condition.find(b.conditions(),Condition.STEAM_SHORT)==null||r.refused==null||!inside(r.refused,set,b,designDemand)))r.ruleA=false;
-        var step=r.ruleA?ColumnCycle.step(t,set,seconds,feedAvailable,steam,room,rooms,priced,true,refused):b;
+        var step=r.ruleA?ColumnCycle.step(t,set,seconds,feedAvailable,steam,room,rooms,priced,true):b;
         r.last=step;
         r.lastTable=t;
         r.lastSeconds=seconds;
@@ -1555,8 +1553,8 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         r.fans=natural>0&&!(driven>0)?(Double.isNaN(t.fans(u.airSurface(),airTaken))?Double.NaN:0):t.fans(driven,airTaken);
         r.fanPower=Double.isNaN(r.fans)?Double.NaN:com.wormzjl.icheme.science.equipment.HeatSides.fanPower(driven,r.fans);
         if(step.tripped()) {
-            // The model has no steady state for this input (a capability limit): the inlets close, a solve of the state the
-            // column was given may lift it. Where rule B's steam is short the solve is the steam's, whose refusal brings rule A;
+            // A table with no bottoms to pass the feed to (every other trip passes, ColumnCycle.step): the inlets close, a solve
+            // of the state the column was given may lift it. Where rule B's steam is short the solve is the steam's, whose refusal brings rule A;
             // else of the first band the state left, else the closure's.
             if(feedAvailable.total()>0) {
                 var given=attempted(set,feedAvailable,steam);

@@ -154,7 +154,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
             chunks.indexStructure(origin,structure,true);nozzles.index(origin,structure,true);rememberTrim(origin,null,structure);
         });
         presentation=new FluidPresentation<>(new PresentationHost(),topology.onlineTick());
-        var settings=new IslandCoordinator.Settings(options.wallBudgetNanos(),options.wallBudgetNanos()*3/4,64,options.adaptiveCadence(),options.initialCadenceTicks(),options.certificates()).withTime(options.time());
+        var settings=new IslandCoordinator.Settings(options.wallBudgetNanos(),options.wallBudgetNanos()*3/4,64,options.adaptiveCadence(),options.initialCadenceTicks(),options.certificates()).withTime(options.time()).withJobLimit(options.jobLimitNanos());
         // Island clocks read the world's online tick: one epoch increment per tick advances every island.
         runtime=new MinecraftFluidRuntime(server,this::published,settings,topology::onlineTick);
         runtime.coordinator().onReplayed(this::replayed);

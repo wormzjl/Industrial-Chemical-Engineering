@@ -81,6 +81,8 @@ public final class FluidRuntimeDiagnostics {
      * failed, and retries at the one-tick slice deferred past the next cadence. */
     public static final LongAdder budgetHolds=new LongAdder();
     public static final LongAdder numericalHolds=new LongAdder();
+    /** Jobs still running at their round's budget, carried into a late round to commit alone (budget miss A, 2026-12-04). */
+    public static final LongAdder lateJobs=new LongAdder();
     public static final LongAdder retriesDeferred=new LongAdder();
     /** Phase holds whose fresh-solver retry reproduced the same hold: the island waits for an input change. */
     public static final LongAdder phaseHolds=new LongAdder();
@@ -116,7 +118,7 @@ public final class FluidRuntimeDiagnostics {
         map.put("queuedInputs",queuedInputs);map.put("inputReplies",inputReplies);
         map.put("certificatesRestored",certificatesRestored);map.put("certificatesDiscarded",certificatesDiscarded);
         map.put("payloadsEncoded",payloadsEncoded);map.put("payloadsReused",payloadsReused);
-        map.put("budgetHolds",budgetHolds);map.put("numericalHolds",numericalHolds);map.put("retriesDeferred",retriesDeferred);map.put("phaseHolds",phaseHolds);
+        map.put("budgetHolds",budgetHolds);map.put("numericalHolds",numericalHolds);map.put("lateJobs",lateJobs);map.put("retriesDeferred",retriesDeferred);map.put("phaseHolds",phaseHolds);
         map.put("heldEventAcceptances",heldEventAcceptances);map.put("droppedHeldTicks",droppedHeldTicks);
         map.put("topologyBatches",topologyBatches);map.put("topologyEvents",topologyEvents);map.put("compiledDevices",compiledDevices);
         map.put("realignChunks",realignChunks);map.put("realignChecked",realignChecked);map.put("realignPlaced",realignPlaced);map.put("realignRestated",realignRestated);
