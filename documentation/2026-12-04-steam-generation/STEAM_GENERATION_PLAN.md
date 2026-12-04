@@ -16,8 +16,8 @@ Number labels: **[src]** read from a source in section 9; **[tab]** typed in fro
    in what does not boil. This uses the existing rule that a dissolved tag rides only the liquid [code].
 3. Scale is a mass on the wall, booked from the tags with exact conservation. It is booked the way the salt and coke
    loads are booked today. There are three laws:
-   - hot water on a wall above 50 °C: the series law of Hasson, bounded by today's Kern–Seaton approach, so a
-     cooling-water exchanger stays about where it is today;
+   - hot water on a wall above 50 °C: the series law of Hasson, bounded by today's Kern–Seaton approach, so a water
+     exchanger ends near today's values: below them on cool walls, above them on hot walls;
    - a boiling surface: the deposit is a share κ of the hardness that the evaporating liquid carries to the wall, with
      no bound short of the cap;
    - a coil that boils dry: everything that is not volatile stays on the coil.
@@ -245,23 +245,34 @@ side's passage or the pool's key, as `surface_coking` does.
    - **the bound** (D3): the load approaches `ṁ''_d τ` by today's Kern–Seaton step (`FoulingLaw.step`, τ =
      `fouling.asymptoteProcessHours`, 500 h) [code]. What the step sheds returns to the stream as sludge, so the mass
      balance stays exact. Hard scale has no removal term worth modelling [src 2]. The bound is a game simplification
-     that keeps the cooling-water exchangers of existing plants about where they are today;
+     that keeps the water exchangers of existing plants near today's values (the table below);
+   - the consequence of the bound: a sensible wall sheds its scale by itself, over τ, once its water is clean or its wall
+     falls below 50 °C. There the acid wash is never needed;
+   - a side keeps one `scaleLoad`. While it runs sensible, the step bounds the whole load, so scale laid while the side
+     boiled also sheds toward the sensible end value once it stops boiling. Two loads per side would keep the two apart;
+     WP2 keeps one unless its tests show the difference matters;
    - [cand] K_m = 1e-4 m/s, K_R(353 K) = 4.9e-6 m/s, E = 60 kJ/mol. The anchor: moderate water on an 80 °C wall tends
-     to 0.00035 m²K/W, today's warm-water end value (ρ_w 972 kg/m³ [tab]).
+     to 0.00035 m²K/W, today's end value for water above 50 °C (ρ_w 972 kg/m³ [tab]).
+
+   Today's end value keys on the stream's temperature, not the wall's: `FoulingLaw.asymptote` reads the digest of the
+   side's node state [code]. It is 0.000175 m²K/W for water at or below 50 °C (cooling water) and 0.00035 above.
 
    Moderate water on a sensible wall, from a cool condenser wall to a hot-water heater [calc,
    `tmp/steam-research/calc/wall2.py`]:
 
-   | Wall | Today's end value, m²K/W | Bounded: end value (hours to FOULED) | Unbounded: hours to FOULED, to the cap |
-   |---|---|---|---|
-   | 40 °C | 0.000175 | 0 (below 50 °C) | never |
-   | 50 °C | 0.000175 | 0.000056 | 4496, 17986 |
-   | 60 °C | 0.00035 | 0.000107 | 2328, 9310 |
-   | 70 °C | 0.00035 | 0.000198 | 1261, 5042 |
-   | 80 °C | 0.00035 | 0.00035 | 714, 2857 |
-   | 90 °C | 0.00035 | 0.000589 (943 h) | 424, 1697 |
-   | 100 °C | 0.00035 | 0.000944 (377 h) | 265, 1060 |
-   | 120 °C | 0.00035 | 0.0020 (140 h) | 122, 489 |
+   | Wall | Bounded: end value, m²K/W (hours to FOULED) | Unbounded: hours to FOULED, to the cap |
+   |---|---|---|
+   | 40 °C | 0 (below 50 °C) | never |
+   | 50 °C | 0.000056 | 4496, 17986 |
+   | 60 °C | 0.000107 | 2328, 9310 |
+   | 70 °C | 0.000198 | 1261, 5042 |
+   | 80 °C | 0.00035 | 714, 2857 |
+   | 90 °C | 0.000589 (943 h) | 424, 1697 |
+   | 100 °C | 0.000944 (377 h) | 265, 1060 |
+   | 120 °C | 0.0020 (140 h) | 122, 489 |
+
+   Against today: cooling water (today 0.000175) ends lower on a wall below 68 °C and higher above it, twice today on
+   an 80 °C wall. Warm water (today 0.00035) ends at or below today on a wall up to 80 °C and higher above it.
 
    Unbounded, every water wall above 50 °C ends at the cap, and only the acid wash removes it (D14, on hold).
 3. **On a boiling surface** (a pool, and a heat side whose stream boils):
@@ -289,7 +300,8 @@ How the scale acts:
     furnace tube overheats.
 - **Replacements.** The `FoulingLaw` water rows (`WATER`, `WARM_WATER`) give way to the wall law; their Kern–Seaton
   step stays as its bound. The particulate part stays. Pure water no longer fouls, a wall below 50 °C no longer scales,
-  and a wall above 80 °C scales more than today. These are moved results, stated in the review.
+  and a wall above 68 °C under cooling water, or above 80 °C under warm water, ends above today's value. These are moved
+  results, stated in the review.
 - **Old deposits.** A heat side's saved `fouling` resistance (today's water placeholder) relaxes toward its new end
   value by the same Kern–Seaton step: 0 on clean water, the particulate part where solids flow. The mod is unreleased,
   so there is no migration (owner, 2026-11-24).
@@ -307,7 +319,11 @@ at its nozzles, each a new `ValveSource` with its own placement check. The prece
   port has a converter's valve").
 
 `ValveSource.sink()` does not apply: none of the three is on the run into a sink. Each is a planned source the player
-cannot select (`ValveSignal.exempt`):
+cannot select (`ValveSignal.exempt`).
+
+`BOILER_STEAM` has no precedent: every `planned()` source today is a `mass()` source, and `pressureControl()` is true
+only for `PRESSURE` [code]. It is the first planned pressure valve. WP4 adds it to both predicates and tests that
+`ControlConstraints` sees it as the one pressure valve of its series.
 
 | Valve | Nozzle | Law | Planned |
 |---|---|---|---|
@@ -332,8 +348,9 @@ cannot select (`ValveSignal.exempt`):
     slightly superheated (section 1.3). The drum and the header stand at different temperatures; the drum's UV flash and
     the isenthalpic valve carry the difference.
   - A kettle has no firing, so its steam valve holds P_set itself.
-  - A delivery-pressure valve (a reducing station) is D5 B. The network solver has only upstream-sustaining pressure
-    valves today (`FlowControl.PressureValve`, "Sustains upstream absolute pressure") [code].
+  - A delivery-pressure valve (a reducing station) is D5 B. `FlowControl.PressureValve` sustains its upstream pressure
+    ("Sustains upstream absolute pressure"), and a search of `science/fluid` and `runtime/fluid` found no downstream
+    pressure law [code].
 - **Low water.**
   - Below the low-low level (the bundle's top, or the furnace tube's top), the firing is cut and BOIL_DRY is raised; a
     kettle's tube side keeps flowing.
@@ -569,8 +586,8 @@ Every new fact goes through `rules/saves.md`. `FORMATS.md` rows change in the sa
 
 | # | Question | Options (effect) | Recommendation |
 |---|---|---|---|
-| D3 | Scale law, constants and the wall bound | Constants: κ 0.014; K_R(353 K) 4.9e-6 m/s; K_m 1e-4 m/s; E 60 kJ/mol; vessel k_v0 1/600 s; scale 2000 kg/m³ and 1 W/mK; sulfate solubility without the salt factor (section 1.1). Anchors: the reference boiler reaches FOULED in 500 h; an 80 °C wall tends to 0.00035. A: a sensible wall is bounded by today's Kern–Seaton step: walls up to 80 °C stay at or below today's value, a 100 °C wall reaches FOULED in 377 h (section 3.3); a boiling surface grows to the cap. B: no bound anywhere: every water wall above 50 °C grows to the cap (an 80 °C wall in 2857 h), and only the acid wash, on hold, removes it (D14) | A; the constants are revisited when the papers of section 9 arrive |
-| D5 | The steam valve's role | A: on a kettle the valve holds the drum (back-pressure). On a fired or electric boiler the firing holds the drum (D6), the valve keeps a floor at P_set − 0.5 bar, and the steam arrives at the header's pressure. Uses the solver's one pressure law. B: on a fired or electric boiler the valve reduces to a delivery set point: two set points, drum and delivery, and the delivered steam slightly superheated. Needs a downstream-pressure law in the network solver, which has none today [code]. C: a reducing valve on every boiler: a kettle's drum then floats up until T_sat nears the tube stream's temperature (about 86 bar for a 300 °C stream), past its design | A; B as its own solver package if delivery control is wanted |
+| D3 | Scale law, constants and the wall bound | Constants: κ 0.014; K_R(353 K) 4.9e-6 m/s; K_m 1e-4 m/s; E 60 kJ/mol; vessel k_v0 1/600 s; scale 2000 kg/m³ and 1 W/mK; sulfate solubility without the salt factor (section 1.1). Anchors: the reference boiler reaches FOULED in 500 h; an 80 °C wall tends to 0.00035. A: a sensible wall is bounded by today's Kern–Seaton step. Against today's values (which key on the stream's temperature): cooling water ends lower on walls below 68 °C and up to twice today on an 80 °C wall; warm water ends at or below today up to 80 °C; a 100 °C wall reaches FOULED in 377 h (section 3.3). A sensible wall sheds its scale by itself, over 500 h, once its water is clean or the wall falls below 50 °C, so the acid wash is never needed there. A boiling surface grows to the cap. B: no bound anywhere: every water wall above 50 °C grows to the cap (an 80 °C wall in 2857 h), and only the acid wash, on hold, removes it (D14) | A; the constants are revisited when the papers of section 9 arrive |
+| D5 | The steam valve's role | A: on a kettle the valve holds the drum (back-pressure). On a fired or electric boiler the firing holds the drum (D6), the valve keeps a floor at P_set − 0.5 bar, and the steam arrives at the header's pressure. Uses the solver's one pressure law. B: on a fired or electric boiler the valve reduces to a delivery set point: two set points, drum and delivery, and the delivered steam slightly superheated. Needs a downstream-pressure law in the network solver; none was found in `science/fluid` or `runtime/fluid` [code]. C: a reducing valve on every boiler: a kettle's drum then floats up until T_sat nears the tube stream's temperature (about 86 bar for a 300 °C stream), past its design | A; B as its own solver package if delivery control is wanted |
 | D9 | Superheat | A: saturated steam only in this batch. An MP turbine on saturated 17 bar steam gives 16 % less work to 4.5 bar and ends about 9 % wet (section 1.3). B: a superheater coil on solid and fuel shell boilers (a convection law in the flue) | A; superheat comes with the water-tube follow-up |
 | D11 | Cooling tower basins | A premise WP8 tests first: the tags stay in the basin as its water evaporates. A: the boiler's blowdown law on the basin in this batch (1500 mg/kg [cand], about 6 cycles). B: towers show the TDS only, and the player drains | A |
 | D12 | Once-through coils | A: dry-out deposits every water tag at the side (an HRSG coil then needs condensate or treated water). B: no dry-out rule; the tags do what the tag pass does today with no outlet liquid, which was not read (WP2 reads it first) | A |
@@ -614,7 +631,7 @@ Each package lists what it builds and the tests it adds. Test runs follow AGENTS
      `S f/(b − f)`; the start-up clamp.
 4. **WP4 Kettle steam generator.**
    - Builds: `service`; the built-in valves and their sources; the runtime unit (`Boilers`, planning at dispatch); the
-     view; alarms; channels and handles; the page group; the constructor choice; the model trim (main thread).
+     view; `BOILER_STEAM` as the first planned pressure valve (section 3.4); alarms; channels and handles; the page group; the constructor choice; the model trim (main thread).
    - Tests: an engine test of a kettle on a hot stream raising steam at P_set with level and TDS held; `ValveSignalTest`
      (exempt); `BuiltInInputsTest`; `ControlPlansTest`; a GameTest by name in the build thread.
 5. **WP5 Pumparound kettle.**

@@ -4,7 +4,7 @@ Purpose: steam from Minecraft water. The water carries hardness and salts that s
 level, blowdown and steam-pressure control. A kettle raises steam on a hot stream or a column pumparound. A shell boiler
 is fired by solid fuel, fuel or electricity. The batch adds a Field Guide chapter.
 
-Status: planned 2026-12-04. The plan waits for the owner's decisions D3, D5, D9, D11 and D12; D1 to D15's other ten
+Status: planned 2026-12-04. The plan waits for the owner's decisions D3, D5, D9, D11 and D12. The other ten decisions
 are taken, open to veto. Nothing is built.
 
 ## Documents
@@ -46,6 +46,8 @@ are taken, open to veto. Nothing is built.
   - Added: the balance equations, the sulfate salt factor and its effect, fuel and power per heater, the certificate
     deadbands, the set-flow pump bound, the old deposits. DOIs resolved on Crossref.
   - Decisions split: five for the owner, ten taken and open to veto.
+  - Today's water fouling keys on the stream's temperature, not the wall's; the wall table compares against that.
+    `BOILER_STEAM` is the first planned pressure valve.
 
 ## Code areas (planned)
 
