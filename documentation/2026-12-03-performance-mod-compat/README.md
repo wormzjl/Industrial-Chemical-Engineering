@@ -1,6 +1,6 @@
 # Performance mods and shader packs (2026-12-03)
 
-**Status:** in progress since 2026-12-03, branch `claude/test-world-startup-crash-c29f8a`. Not merged.
+**Status:** merged into `main` 2026-12-04 as 0.39.1 (owner's choice), branch `claude/test-world-startup-crash-c29f8a`. Not pushed.
 
 The owner's test world crashed on generation; the fix led to a compatibility check of IChemE against the popular FPS and optimisation mods and shader packs, by code audit and by dev-client runs.
 
@@ -14,6 +14,8 @@ The owner's test world crashed on generation; the fix led to a compatibility che
 - 2026-12-03 `5b6977ad1` (D2): owner chose "Finer facets under packs". `RenderDetail.FINE`: under a shader pack (the FLAT variant) a shell's rounds of 24 sides or more draw twice the sides and a head twice the bands; a finer piece in a cell no normal facet reaches is drawn by the shell cell beside it. `FineDetailTest` (area kept, facets doubled, a boot's 16 sides kept). Not seen in a client.
 
 - 2026-12-04 `e38176f21`, `1493ddc28` (D6): the cable-reach survey on every kind. The services gate now walks each gland's lead as `DataPorts.create` does (own cells and interior, 4 m reach) on every kind: 111 shapes failed (most a lead running along a wall or in a base). The owner wants no case on its own post where the equipment can hold it ("try not use individual post whenever possible"). Fixes: `EquipmentServices.roundSupport` turns the case round its support to a face whose leads reach (drums, heaters, air coolers, chimneys), outward or sideways, never toward the equipment's middle (on the 0.5 m vertical drum that turn had put the case under the shell between its legs, where the instrument cable found no face: `fittedProbeRoutesQualifyAtConstructorSizeExtremesAndBothDetails` failed, and the drum went back to its post); the induced-draft tower's basin wall flush with its casing ("Rim flush with casing"); a large motor's or generator's base one cell wider at the case's end where no free cell lies within reach of the FE gland ("Base one cell wider"); `shaftEnd` reaches 5 columns. Revisions: motor and generator 5, cooling towers 5, air cooler, vertical heater and chimney 4, drum layout 3; the layout table's rows of these kinds moved (cabin heater: terminal only). `EquipmentServicesTest` 8 of 9 and `EquipmentLayoutGoldenTest` 6 of 6 pass; `passiveVesselsKeepManualTopInstrumentsAndAutomaticUnitsHaveNone` fails on `main` too: it expects a drum's three top probes, and the control system's sample tap (`f8bb41a51`) made four; it is in `left-out.txt`, so no lane ran it since. Renders in `tmp/gland-reach/` (not tracked).
+
+- 2026-12-04 final lane at `dd07046c5` (`main` merged in): 3 425 of 3 426 tests pass (test 467 classes, holdGates 6, equipmentGates 41); the 159 required GameTests pass; campaigns as the stored baseline (hold-report lane): cold 15 of 18 and bundled 14 of 14 clean with equal counters, coking 31 of 36 clean, its five holds all held there too (seeds 118 and 157 no longer hold). The one failure, `CoolingTowerGeometryTest.towerNozzleNecksStartInsideTheirWallsSoConnectedPipeSizesTheWholeNeck`: the fan tower's outlet root stood in the old rim lip, outside the flush wall. Fixed in `65626c6ab` (root 0.05 m inside the wall). Owner chose a targeted run over a second lane: `CoolingTowerGeometryTest` 15 of 15, `EquipmentLayoutGoldenTest` 6 of 6 (no row moved), `EquipmentServicesTest` 8 of 9 (the sample-tap test failing on `main`).
 
 ## Documents
 
@@ -33,4 +35,3 @@ The owner's test world crashed on generation; the fix led to a compatibility che
 - D1 fixed in code; not yet seen in a client.
 - Audit F1 (overlay lag under Iris), F3 (rotating-part shading under a pack), F10 (ModernFix lazy models): confirmed or untested mechanisms, not fixed.
 - No client relaunch with Moonrise after the fix.
-- Merge: CHANGELOG, version, code guide (the pollution chapter's mixin mention, if any), on the owner's word.
