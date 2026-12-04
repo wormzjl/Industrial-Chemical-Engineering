@@ -1,6 +1,6 @@
 # Performance mods and shader packs (2026-12-03)
 
-**Status:** merged into `main` 2026-12-04 as 0.39.1 (owner's choice), branch `claude/test-world-startup-crash-c29f8a`. Not pushed.
+**Status:** merged into `main` 2026-12-04 as 0.39.1 (owner's choice), branch `claude/test-world-startup-crash-c29f8a`; the posted-case follow-up (`d4cd0149d`) on the branch, not merged. Not pushed.
 
 The owner's test world crashed on generation; the fix led to a compatibility check of IChemE against the popular FPS and optimisation mods and shader packs, by code audit and by dev-client runs.
 
@@ -19,6 +19,8 @@ The owner's test world crashed on generation; the fix led to a compatibility che
 
 - 2026-12-04 `2225772aa` (after the merge, owner: "Fix it here"): `EquipmentServicesTest.passiveVesselsKeepManualTopInstrumentsAndAutomaticUnitsHaveNone` checks a drum's and a sphere's three heads and leaves the composition sensor's sample tap (`f8bb41a51`) to `SampleTapTest`; it had failed on `main` since the tap. `EquipmentServicesTest` 9 of 9. Folded into 0.39.1, not yet pushed.
 
+- 2026-12-04 `d4cd0149d` (D6 follow-up, owner: "fix?" on the cases still on their own post): every case of an air cooler, vertical heater, natural-draft tower, drum and exchanger sits on the equipment. `ServiceSurface.supports` gives every clear support point and the case search tries each (another saddle, leg or pedestal) before a post; a natural-draft tower's case goes further round its basin wall (axis + 3.5 to 7.5 m); an air cooler's case sits on the corner leg's front face (owner's pick E of five, `EquipmentServices.legFront`); `roundSupport` may turn toward the middle again (`1493ddc28`'s rule served only the 0.5 m drum). The smallest drum and exchanger had no room for a case on the vessel and are removed (owner: "make min size larger", then picks): a standing drum from 1 m, a lying drum from 1.5 m (`EquipmentShape.minDiameter`), an exchanger shell from 0.75 m with tubes three shells long; the sizer, the constructor, its defaults and the shape repair read them, and the constructor's two hints say the new ranges. Revisions: air cooler 5, vertical heater 5, cabin heater 8 (its terminal one cell toward the middle), cooling towers 6; the layout table's rows of these kinds moved (the 3 by 12 m air cooler and the 7.5 m heater each lose their post cell), and its drum and exchanger samples follow the new least sizes. Corpus images `shapes-18` and `shapes-19`: the 0.5 m exchanger saved as 0.75 by 3 m. The still film's receivers are 1 m drums. A probe over the layout table's shapes and every size finds posts only on converters, substations and the electric still (by design). Selected classes pass: `EquipmentServicesTest` 9, `EquipmentLayoutGoldenTest` 6, `ShapeRasterizerTest` 41, `EquipmentShapeCompatTest` 27, `InstrumentWiringTest` 7, `ConstructorDefaultsTest` 3, `DrumSettlingTest` 6, and the rest of the 17 classes. Renders in `tmp/posted-cases/show/` (not tracked).
+
 ## Documents
 
 - [COMPAT_REVIEW.md](COMPAT_REVIEW.md): runs, defects, audit findings against the runs.
@@ -31,7 +33,7 @@ The owner's test world crashed on generation; the fix led to a compatibility che
 ## Open
 
 - D2: finer facets built (`RenderDetail.FINE`), not seen under a pack; the light still steps per facet, at half the angle (4.5 degrees on a 4 m shell).
-- D6: every kind's glands reach a free cell; still on their own post: 2 air cooler shapes, 3 vertical heater shapes, 2 natural-draft tower shapes, and the 0.5 m vertical drum and 2 exchanger shapes (these three as on `main`); converters, the electric still and substations by design. None seen in a client.
+- D6: every kind's glands reach a free cell and every case sits on the equipment, except converters, the electric still and substations (by design). None seen in a client.
 - D3: MakeUp UltraFast darkens IChemE equipment; cause not checked.
 - D1 fixed in code; not yet seen in a client.
 - Audit F1 (overlay lag under Iris), F3 (rotating-part shading under a pack), F10 (ModernFix lazy models): confirmed or untested mechanisms, not fixed.
