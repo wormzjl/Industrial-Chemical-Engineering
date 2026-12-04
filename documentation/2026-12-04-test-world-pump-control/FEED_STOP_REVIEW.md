@@ -2,7 +2,7 @@
 
 Labels: **measured** (seen in a log), **read** (from the code), **candidate** (not proven).
 
-Branch `claude/feed-stop-holds-361e09`. Status: mechanisms measured; the fixes wait for the owner's choice (section 5).
+Branch `claude/feed-stop-holds-361e09`. Status: the owner chose feed stop A, cycle wait E and budget miss A (2026-12-04); both built (section 6). The owner's island 1801 still holds, now on its solver's own failure (section 8).
 
 ## 1. The defects
 
@@ -74,7 +74,7 @@ Each run takes its own path, which wall timing sets: the adaptive cadence reads 
 - First, trips on stale tables while the feed warms (3.1), lengthened by slow solves at game pace (3.2): the stop from t=5 758 to 7 398.
 - Then the fired heater's island re-forms and holds for ever (3.3): from t=8 800, island 1801.
 
-## 5. Options sent to the owner
+## 5. Options sent to the owner (chosen: feed stop A, cycle wait E, budget miss A)
 
 Feed stop (3.1):
 
@@ -98,3 +98,37 @@ The hold (3.3):
 - **C:** a larger default budget: the same cliff, further away.
 
 Follow-up for any option: why one substep of the fired heater's island costs about 0.3 s.
+
+## 6. The change (commit `60a3b2e8c`)
+
+- **Feed stop A** (`science/plant/column/ColumnCycle.step`): every CLOSURE trip on a table with a bottoms passes the feed to the bottoms (`PASSING`), whether the condenser would heat or depart from its solved duty, with or without a refused state. The `refused` flag of `step` goes, and with it `ColumnOperation.cycle`'s test of the refused state's bands. The trip still asks its solve (the passing branch of `ColumnOperation.cycle`, the closure's trigger where no band was left). A table without a bottoms still holds. Mass and energy stay exact: the pass books the feed's own moles and energy to the bottoms, bounded by the feed held and the bottoms' room (24 cycles of design bottoms, 480 s of process).
+  - It supersedes L1's rule of batch 2026-11-17-column-cold-feed (a departing trip passed only on a refused state, `ColumnCycleTest.aRefusedStatePassesATripThatWouldNotHeatAndAnotherHolds`), now `aTripThatWouldNotHeatPassesTheFeedToTheBottoms`.
+- **Budget miss A** (`runtime/fluid/IslandCoordinator`):
+  - `fluid.wallBudgetMilliseconds` is now how long a round waits: when it ends, `closeRound` commits what is done and carries every job still running (same revision, no suspension, within its limit) into a late round of its own, without cancelling it or holding its island.
+  - The job runs on to its limit, `solver.deadlineMilliseconds` (45 s; `Settings.jobLimitNanos`, `DEFAULT_JOB_LIMIT_NANOS`, `IChemE.FluidOptions.jobLimitNanos`), which the worker's command now carries, and commits alone on the same checks.
+  - Only a job past its limit, or one that failed, holds, on the ladder as before. Its status reads `HELD: no result within the solve limit`; the "round deadline" hold and the discard of late results are gone. A late result past the limit keeps its worker's timings in the island's metrics.
+  - Counter `lateJobs` (jobs carried past their round's budget).
+- Code guide: `column-operation.md` (the pass), `runtime-engine.md` (budgets, the late round, the hold text, the new test).
+
+## 7. Tests
+
+- Selection (`affected.mjs select --since 6f55fd984`, this branch's changes; `columnGates` and `equipmentGates` none): `test` 332 classes, 2 121 tests, 0 failed; `holdGates` 5 classes, 85 tests, 0 failed. New or changed: `ColumnCycleTest.aTripThatWouldNotHeatPassesTheFeedToTheBottoms`, `IslandCoordinatorTest.aJobPastTheRoundBudgetRunsOnAndCommitsAloneWithinItsLimit` (the fixture's job limit is its round budget, so its older deadline tests keep testing the limit's closure).
+- Probe at the forced 200 ms budget (run 6, fixed code; measured): no hold (before, run 5: 15 attempts over 8 400 ticks, never cleared). The heater island's 32-tick slice at t=5 488 ran 3.4 s, 17 times the budget, and committed late. The start ended at t=5 936 (before: stopped at FED). Feed flowed from t=5 607 to the end; the column read PASSING for 48 samples during the warm-up and never UPSET.
+- Review GameTests by name (measured): `review-column-test-world` passes (no HELD, feed 159.7 kg/s, salt 90 % removed); `review-operation` passes (start done at t=6 103, no HELD). The review world's config is back at the 5 s budget.
+
+## 8. The owner's island 1801 (measured, read)
+
+`tools/load-hold/OwnerHoldScratchTest.java` loads a copy of the owner's save (`tmp/feed-stop/owner-save/data`, never the save itself), reloads its world (factor 4, one synchronous worker) and runs it until the held island dispatches, then solves that job again with a 60 s limit.
+
+- The save: island 1801, 17 reservoirs and 17 pipes (the fired heater's island), committed at t=8 800, online tick 38 026, next retry at 40 172 (cadence 40), `HELD: round deadline`, no carried interval.
+- Its retry at t=40 172 (slice 8 800..8 840, 8 s of process) ran 31.5 s of wall, 31.1 s of CPU, and failed for a real reason: `Substep refinement exhausted: Phase/device active-set cycle` (Newton line search stalled 7 times, active-set cycle 13 times; 20 step attempts, 7 994 backtracks, 80 230 flashes).
+- One tick (0.2 s of process) fails the same way in 29 s: the cost and the failure do not fall with the slice. Each rerun repeats its counters exactly (deterministic).
+- So at the client's 5 s budget its failure read as "round deadline". Under budget miss A its job runs to 31 s, within the 45 s limit, and holds with the solver's own reason, on the ladder. **The change does not clear island 1801**: the round-deadline text hid a solver failure (an active-set cycle on a stalled Newton search), which a hold retries unchanged unless its inputs change.
+- AGENTS.md: a numerical guard is a rejected trial step, never a hold. This failure is a defect of the solve on this island's state, not a capability limit.
+- The cost is the same failure seen in 3.3: about 1.5 s per step attempt here, 0.3 s per substep in run 2. Not fixed in this package (owner, 2026-12-04).
+
+Follow-ups for the owner:
+
+- the active-set cycle on island 1801's state (a solver defect; the save copy and the scratch reproduce it in 3 minutes);
+- the heater island's cost per substep;
+- what re-formed run 1's islands at t=8 200.
