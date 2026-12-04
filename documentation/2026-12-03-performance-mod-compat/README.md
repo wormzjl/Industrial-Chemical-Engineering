@@ -1,6 +1,6 @@
 # Performance mods and shader packs (2026-12-03)
 
-**Status:** merged into `main` 2026-12-04 as 0.39.1 (owner's choice), branch `claude/test-world-startup-crash-c29f8a`; the posted-case follow-up (`d4cd0149d`, `01cd78a16`) on the branch, its final lane run, not merged. Not pushed.
+**Status:** merged into `main` 2026-12-04 as 0.39.1 (owner's choice), branch `claude/test-world-startup-crash-c29f8a`; the posted-case follow-up (`d4cd0149d`, `01cd78a16`) and the four left-out fixes (`dca421f4e`) merged 2026-12-04 as 0.39.2 (owner: "merge when done"). Not pushed.
 
 The owner's test world crashed on generation; the fix led to a compatibility check of IChemE against the popular FPS and optimisation mods and shader packs, by code audit and by dev-client runs.
 
@@ -23,6 +23,8 @@ The owner's test world crashed on generation; the fix led to a compatibility che
 
 - 2026-12-04 `01cd78a16`, final lane of the follow-up at `00ad33c37` (`LANE_SINCE=dd07046c5`, `main` unmoved at `742414649`): 4 136 of 4 138 tests pass (test 579 classes, holdGates 5, equipmentGates 41); the two failures built the removed 0.5 m sizes (`GaugeAccessoriesTest`, `NameplateTest`), fixed in `01cd78a16`. The 159 required GameTests pass. Campaigns: cold 15 of 18, bundled 13 of 14, coking 30 of 36, the stored baseline's hold classes plus two `wall deadline` budget holds (bundled 579, coking 118) whose layouts hold no drum or exchanger; each replays clean, once and alone. The left-out methods of the selected classes near the change ran by name (74, besides the 17 classes run whole before): two more built the removed sizes (`ConduitGeometryTest.drumTerminalPadsTouchTheShellAndPreferFaceCentres`, `CrossflowEquipmentTest.shorterNecksOnlyLowerTheApprovedShellInletConnections`, whose recorded table loses its 44 rows of the 0.5 m shell), fixed in `01cd78a16`; four fail on `main` too and are older (`ProcessUnitTest.everyShaftEndMeetsAFreeBlockForItsShaft`: the 0.3 to 0.8 m centrifugal compressor's case post takes its shaft block; `ProcessUnitTest.aPlayerClimbsEveryLadderAndGetsOffAtItsLanding`: the fluid converter's ladders; `DeviceTourTest.everyStopStandsOnItsPageAndTheFirstOnEveryDevice`; `ColumnBlockTest.noNoteSitsOnALineOrAPartAtAnySettingOfTheDoor`), noted in `left-out.txt`. Test world (owner: "make sure the test world generates well with the modified socket location"): review GameTests `review-control-yard` (the world built as the preset builds it, the plant's start done, the monitoring cable binding all 21 plant sockets, 445 cells) and `review-column-test-world` (preset, start, stream readings, simulator case) pass. The fixed tests pass (NameplateTest, ConduitGeometryTest and CrossflowEquipmentTest methods, GaugeAccessoriesTest).
 
+- 2026-12-04 `dca421f4e`, `f54e28450` (owner: "Fix four left-out test failures found on main"): the four older left-out failures fixed. A sign plate of the small centrifugal compressor's case stood in its shaft block: signs keep out of shaft blocks (compressor layout 5). The floating-roof converter tank's ladder stood at the slab's edge, so the player stood on the ground 0.15 m under its foot: the slab reaches under its climb zone (liquid converter layout 4). The exchanger tour's reading stop names the bypass section's mixed temperature, the key since `c91090b66`. The column block's names written out ran into parts: the condenser's name centred on the free run before the reflux pump, the pumparound mark as its tag `PA1` (translations: each language's calculator tag). The shaft test counts the substation as electric. Only the compressor and liquid converter rows moved, at every size. Selection since `ebbeeab7a`: 3 533 tests pass; 14 left-out methods by name pass. Merged as 0.39.2.
+
 ## Documents
 
 - [COMPAT_REVIEW.md](COMPAT_REVIEW.md): runs, defects, audit findings against the runs.
@@ -36,7 +38,6 @@ The owner's test world crashed on generation; the fix led to a compatibility che
 
 - D2: finer facets built (`RenderDetail.FINE`), not seen under a pack; the light still steps per facet, at half the angle (4.5 degrees on a 4 m shell).
 - D6: every kind's glands reach a free cell and every case sits on the equipment, except converters, the electric still and substations (by design). The test world builds and cables in the review GameTests; none seen in a client.
-- Older left-out failures found by the follow-up (fail on `main`): the small centrifugal compressor's shaft block under its case post, the fluid converter's ladder landings, a device tour stop, a column block note.
 - D3: MakeUp UltraFast darkens IChemE equipment; cause not checked.
 - D1 fixed in code; not yet seen in a client.
 - Audit F1 (overlay lag under Iris), F3 (rotating-part shading under a pack), F10 (ModernFix lazy models): confirmed or untested mechanisms, not fixed.

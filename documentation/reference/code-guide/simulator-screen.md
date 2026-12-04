@@ -49,7 +49,7 @@ Lines at the snapshot.
 | [`SheetAutosave`](../../../src/main/java/com/wormzjl/icheme/client/gui/flowsheet/SheetAutosave.java) | The autosave's one writer (`CLIENT`), off the render thread; each file's newest sheet wins | 69 |
 | [`SheetLayout`](../../../src/main/java/com/wormzjl/icheme/client/gui/flowsheet/SheetLayout.java), [`SheetPainter`](../../../src/main/java/com/wormzjl/icheme/client/gui/flowsheet/SheetPainter.java), [`SheetView`](../../../src/main/java/com/wormzjl/icheme/client/gui/flowsheet/SheetView.java) | Boxes, ports, routes and hit tests (`at`, `grabs`, `REACH`; reads a stream's `route`); drawing (`draw`); pan and zoom | 681, 369, 76 |
 | [`Symbol`](../../../src/main/java/com/wormzjl/icheme/client/gui/flowsheet/Symbol.java), [`Tiles`](../../../src/main/java/com/wormzjl/icheme/client/gui/flowsheet/Tiles.java) | The symbol atlas (`textures/gui/flowsheet/symbols.png`); the palette's categories and tiles | 114, 161 |
-| [`ColumnBlock`](../../../src/main/java/com/wormzjl/icheme/client/gui/flowsheet/ColumnBlock.java), [`AssemblyBlock`](../../../src/main/java/com/wormzjl/icheme/client/gui/flowsheet/AssemblyBlock.java) | A column as the sheet draws it (`of(unit, door, reversed)`); a built column's assembly drawn the same way | 449, 146 |
+| [`ColumnBlock`](../../../src/main/java/com/wormzjl/icheme/client/gui/flowsheet/ColumnBlock.java), [`AssemblyBlock`](../../../src/main/java/com/wormzjl/icheme/client/gui/flowsheet/AssemblyBlock.java) | A column as the sheet draws it (`of(unit, door, reversed)`); a built column's assembly drawn the same way | 451, 146 |
 | [`SheetState`](../../../src/main/java/com/wormzjl/icheme/client/gui/flowsheet/SheetState.java) | Each unit's look, the tears, the status, `outOfDate` | 308 |
 | [`StillCurve`](../../../src/main/java/com/wormzjl/icheme/client/gui/flowsheet/StillCurve.java) | A batch still's curve on its door's Batch tab, from the run's `Report.Series` | 210 |
 | [`SimulatorTour`](../../../src/main/java/com/wormzjl/icheme/client/gui/flowsheet/SimulatorTour.java) | Where the simulator's help tours stand: each tab's tour (`simulator.materials` for the Materials tab), the anchors a stop may name ([tutorial.md](tutorial.md)) | 81 |
@@ -156,4 +156,4 @@ properties pick a sheet, count draw calls per page or set the flow basis. Probes
 - Results carry no column warm start: the first Run after opening starts the column from the learned start.
 - A stream's T and P under its name read the run's values, or a feed's set values before a run.
 
-**Snapshot:** `12fcece02`, 2026-11-29.
+**Snapshot:** `dca421f4e`, 2026-12-04.
