@@ -133,3 +133,9 @@ The largest wall still draws into a 1024×640 framebuffer. When the canvas reduc
 Twenty-eight focused non-solver checks passed. Same-resolution software renders in both themes used the archived Flowsheet and illustrative Tags and Trends data. The renders show clearer alarms, instrument labels, tag rows and trend legends. Live OpenGL rendering remains unverified.
 
 The desalter crop reported during this check shows open-end boxes on the heater and wash-pump discharge. The archived preview used the earlier capture with those destinations absent. A separate illustrative render with the current expected endpoints connects both desalter inlets, its oil outlet to the third pumparound cooler, and its brine outlet to the rundown. It verifies the drawing of those endpoints. Live endpoint publication remains unverified.
+
+## Anti-aliased wall font and locales
+
+The Tags crop showed the blocky glyph edges of Minecraft's bitmap font even at native pixel size. The in-world wall now draws an 11 px Lato Semibold TrueType face with a 12 px line height. Drawing, truncation and layout use that font's metrics. Tags fits its columns to the visible names and values when there is room. One-panel-high walls keep seven short rows. The 16×10 wall still uses a 1024×640 framebuffer.
+
+Lato 2.015 Semibold is bundled unmodified under the SIL Open Font License. Minecraft's default font is the fallback for glyphs missing from Lato, including Chinese and Japanese characters. Twenty-five focused checks passed. The same-resolution Tags previews used the packaged font, shipped messages, representative names and engineering values for English, French, Spanish, Simplified Chinese, and Japanese. All 40 names and 40 values with units fit without overlaps or missing glyphs. The CJK preview used the actual Minecraft Unicode glyphs with software interpolation. Live OpenGL rendering remains unverified.

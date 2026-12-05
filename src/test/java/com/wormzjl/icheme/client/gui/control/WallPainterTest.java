@@ -34,7 +34,10 @@ class WallPainterTest {
 
         final List<Drawn> free = new ArrayList<>();
         final ArrayDeque<Rect> clips = new ArrayDeque<>();
-        final Measure m = Measure.fixed(6);
+        final Measure m;
+
+        Recording() { this(Measure.fixed(6)); }
+        Recording(Measure m) { this.m = m; }
 
         @Override
         public Measure measure() {
@@ -135,6 +138,55 @@ class WallPainterTest {
         assertEquals(9, title.y1() - title.y0());
         assertTrue(chartLabel.y0() > title.y1());
         assertTrue(target.free.stream().filter(draw -> draw.text() != null).allMatch(draw -> draw.y1() <= 640));
+    }
+
+    @Test
+    void theLinkedWallFitsLongLocalizedTagNamesBeforeTheirValuesWhenThereIsRoom() {
+        var display = new CompoundTag();
+        var screen = new CompoundTag();
+        screen.putString("tab", "TAGS");
+        display.put("screen", screen);
+        var readings = new ListTag();
+        var row = new CompoundTag();
+        row.putString("id", "TT-102");
+        row.putString("name", "Température de sortie de la section de convection");
+        row.putString("unit", Sensor.Unit.KELVIN.name());
+        row.putDouble("value", 359);
+        readings.add(row);
+        display.put("tags", readings);
+
+        var target = new Recording();
+        WallPainter.mirror(ScaledCanvas.withNativeText(target, .5), PanelSkin.DARK, view(WallFacts.Layout.PANES, false),
+                display, 16, 10, ProgramUnits.SI, T);
+        var name = target.free.stream().filter(d -> "TT-102 Température de sortie de la section de convection".equals(d.text()))
+                .findFirst().orElseThrow();
+        var value = target.free.stream().filter(d -> "359.0 K".equals(d.text())).findFirst().orElseThrow();
+        assertEquals(name.y0(), value.y0());
+        assertTrue(name.x1() < value.x0());
+    }
+
+    @Test
+    void aOneRowWallStillFitsSevenTagsWithTheTallerFont() {
+        var display = new CompoundTag();
+        var screen = new CompoundTag();
+        screen.putString("tab", "TAGS");
+        display.put("screen", screen);
+        var readings = new ListTag();
+        for (int i = 0; i < 8; i++) {
+            var row = new CompoundTag();
+            row.putString("id", "PT-10" + i);
+            readings.add(row);
+        }
+        display.put("tags", readings);
+        var target = new Recording(new Measure() {
+            @Override public int width(String text) { return 6 * text.length(); }
+            @Override public int height() { return 12; }
+        });
+
+        WallPainter.mirror(target, PanelSkin.DARK, view(WallFacts.Layout.PANES, false), display, 2, 1, ProgramUnits.SI, T);
+        var names = target.free.stream().filter(d -> d.text() != null && d.text().startsWith("PT-")).toList();
+        assertEquals(7, names.size());
+        assertTrue(names.getLast().y1() <= WallPainter.CELL);
     }
 
     @Test

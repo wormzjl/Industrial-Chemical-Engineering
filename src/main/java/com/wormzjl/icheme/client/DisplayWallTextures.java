@@ -61,6 +61,8 @@ public final class DisplayWallTextures {
 
     /** The pixel area of the original maximum wall at full resolution. */
     private static final int TARGET_PIXEL_BUDGET = 1024 * 640;
+    private static final ResourceLocation WALL_FONT = ResourceLocation.fromNamespaceAndPath(IChemE.MOD_ID, "display_wall");
+    private static final int WALL_FONT_LINE = 12;
 
     /** A wall's picture: the view it shows (the on phase's) and the hit list drawn with it. */
     public record Picture(WallView view, List<WallPainter.Hit> hits) {}
@@ -268,7 +270,7 @@ public final class DisplayWallTextures {
         List<WallPainter.Hit> hits;
         try {
             var g = new GuiGraphics(mc, mc.renderBuffers().bufferSource());
-            var target = new TargetCanvas(new GuiCanvas(g, mc.font, 0, 0), g, h);
+            var target = new TargetCanvas(GuiCanvas.withFont(g, mc.font, WALL_FONT, WALL_FONT_LINE), g, h);
             try {
                 hits = WallPainter.mirror(paintCanvas(target, e.pixelsPerPanel), PanelSkin.DARK, view, display, e.cols, e.rows, units,
                         DisplayWallTextures::tr, e.layout);

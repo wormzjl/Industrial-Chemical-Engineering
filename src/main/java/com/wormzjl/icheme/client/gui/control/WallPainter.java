@@ -136,42 +136,57 @@ public final class WallPainter {
         }
         String title = t.get("control.dcs.tab." + tab.toLowerCase(Locale.ROOT));
         c.text(title, 6, 6, Palette.TEXT);
-        int divider = measure.height() + 9;
+        boolean tags = tab.equals("TAGS") || screen.getBoolean("picking");
+        boolean compactTags = tags && h == CELL;
+        int divider = Math.max(18, measure.height() + (compactTags ? 6 : 9));
         c.hLine(0, w, divider, Palette.LINE);
-        int body = divider + 5;
-        if (tab.equals("TAGS") || screen.getBoolean("picking")) {
-            drawTags(c, display, w, h, body, units, t);
+        int body = divider + (compactTags ? 3 : 5);
+        if (tags) {
+            drawTags(c, display, w, h, body, compactTags, units, t);
         } else if (tab.equals("TRENDS")) {
             drawTrends(c, skin, display, screen, w, h, body, units, t);
         }
         return List.of();
     }
 
-    private static void drawTags(Canvas c, CompoundTag display, int w, int h, int body, ProgramUnits units, HeatControlColumn.Texts t) {
+    private static void drawTags(Canvas c, CompoundTag display, int w, int h, int body, boolean compact,
+                                 ProgramUnits units, HeatControlColumn.Texts t) {
         var m = c.measure();
         String find = display.getString("tagFind");
         String shown = t.get("control.dcs.tags.paged", find.isEmpty() ? display.getInt("tagCount") : find,
                 display.getInt("tagPage") + 1, display.getInt("tagPages"));
         c.text(m.cut(shown, w - 12), 6, body, Palette.MUTED);
         var rows = display.getList("tags", Tag.TAG_COMPOUND);
-        int line = m.height() + 3, top = body + line + 3, perColumn = Math.max(1, (h - top) / line);
-        int minimumWidth = Math.max(236, 236 * m.height() / 9);
-        int columns = Math.max(1, w / minimumWidth), columnWidth = w / columns;
+        int line = m.height() + (compact ? 1 : 3);
+        int top = body + line + (compact ? 0 : 3), perColumn = Math.max(1, (h - top) / line);
+        int minimumWidth = Math.max(236, 236 * m.width("0123456789") / 60);
         int first = Math.clamp(display.getCompound("screen").getInt("firstTag"), 0, Math.max(0, rows.size() - 1));
+        int columns = Math.max(1, Math.min(w / minimumWidth, (rows.size() - first + perColumn - 1) / perColumn));
+        var tags = new ArrayList<TagRow>();
+        int naturalWidth = minimumWidth;
         for (int i = first; i < Math.min(first + columns * perColumn, rows.size()); i++) {
             var row = rows.getCompound(i);
             var values = WallViews.value(row, units);
             String value = row.getString("kind").equals("ALARM") && row.contains("value", Tag.TAG_DOUBLE)
                     ? t.get(row.getDouble("value") != 0 ? "control.dcs.raised" : "control.dcs.clear")
                     : String.join(" ", values).strip();
-            int col = (i - first) / perColumn * columnWidth;
-            int y = top + (i - first) % perColumn * line;
-            int valueWidth = Math.min(m.width(value), columnWidth / 2);
-            c.text(m.cut((row.getString("id") + " " + row.getString("name")).strip(), columnWidth - valueWidth - 18),
-                    col + 6, y, Palette.TEXT);
-            c.text(m.cut(value, valueWidth), col + columnWidth - valueWidth - 6, y, Palette.TEXT);
+            String name = (row.getString("id") + " " + row.getString("name")).strip();
+            int valueWidth = m.width(value);
+            tags.add(new TagRow(name, value, valueWidth));
+            naturalWidth = Math.max(naturalWidth, Math.max(m.width(name) + valueWidth + 18, 2 * valueWidth));
+        }
+        int columnWidth = Math.min(w / columns, naturalWidth);
+        for (int i = 0; i < tags.size(); i++) {
+            var tag = tags.get(i);
+            int col = i / perColumn * columnWidth;
+            int y = top + i % perColumn * line;
+            int valueWidth = Math.min(tag.valueWidth(), columnWidth / 2);
+            c.text(m.cut(tag.name(), columnWidth - valueWidth - 18), col + 6, y, Palette.TEXT);
+            c.text(m.cut(tag.value(), valueWidth), col + columnWidth - valueWidth - 6, y, Palette.TEXT);
         }
     }
+
+    private record TagRow(String name, String value, int valueWidth) {}
 
     private static void drawTrends(Canvas c, Skin skin, CompoundTag display, CompoundTag screen, int w, int h, int body,
                                    ProgramUnits units, HeatControlColumn.Texts t) {

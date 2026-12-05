@@ -1,5 +1,6 @@
 package com.wormzjl.icheme.client;
 
+import com.google.gson.JsonParser;
 import com.wormzjl.icheme.client.gui.common.kit.Canvas;
 import com.wormzjl.icheme.client.gui.common.kit.Measure;
 import com.wormzjl.icheme.client.gui.common.kit.Rect;
@@ -7,14 +8,39 @@ import com.wormzjl.icheme.client.gui.control.WallPainter;
 import com.wormzjl.icheme.science.control.WallShapes;
 import org.junit.jupiter.api.Test;
 
+import java.awt.Font;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class DisplayWallTexturesTest {
+    @Test
+    void wallFontPackagesTheEngineeringGlyphsAndKeepsMinecraftFallback() throws Exception {
+        String folder = "/assets/icheme/font/";
+        try (var definition = getClass().getResourceAsStream(folder + "display_wall.json")) {
+            assertNotNull(definition);
+            var providers = JsonParser.parseReader(new InputStreamReader(definition, StandardCharsets.UTF_8))
+                    .getAsJsonObject().getAsJsonArray("providers");
+            var first = providers.get(0).getAsJsonObject();
+            assertEquals("ttf", first.get("type").getAsString());
+            assertEquals("icheme:lato_semibold.ttf", first.get("file").getAsString());
+            var fallback = providers.get(1).getAsJsonObject();
+            assertEquals("reference", fallback.get("type").getAsString());
+            assertEquals("minecraft:default", fallback.get("id").getAsString());
+        }
+        try (var face = getClass().getResourceAsStream(folder + "lato_semibold.ttf")) {
+            assertNotNull(face);
+            var font = Font.createFont(Font.TRUETYPE_FONT, face);
+            assertEquals(-1, font.canDisplayUpTo("Débit, presión, 26.5 °C, m³/h, ΔP, µm"));
+        }
+    }
+
     @Test
     void allWallSizesKeepTheOriginalFramebufferBudget() {
         for (int cols = WallShapes.MIN_COLS; cols <= WallShapes.MAX_COLS; cols++) {
