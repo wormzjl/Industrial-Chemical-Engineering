@@ -156,7 +156,9 @@ public final class Mesh {
          * family_textures.py}): a bushing's brown glazed porcelain with its small sheds, tiled by the metre, never painted; a
          * battery cabinet's two-leaf front and a switchgear cubicle's front, each stretched once over its door.
          */
-        PORCELAIN(1, -1), BATTERY_DOOR(1, Paint.BODY), SWITCHGEAR_PANEL(1, Paint.BODY);
+        PORCELAIN(1, -1), BATTERY_DOOR(1, Paint.BODY), SWITCHGEAR_PANEL(1, Paint.BODY),
+        /** Fixed bronze finish for the conduit between the service box and the motor or transformer. */
+        SERVICE_CONDUIT(1, -1);
 
         private final double period;
         private final int channel;
@@ -794,7 +796,7 @@ public final class Mesh {
         n = detail.sides(n);
         if (material == Material.PUMP_DISC && detail.full()) {
             // Keep the previous cover envelope: relief sits in a shallow recess, its nuts in it (nut: flush relief faces below SOLID_NUT).
-            double recess = Math.min(.025, .05 * r);
+            double recess = pumpCoverInset(r);
             disc(f, r, z - sign * recess, n, sign, Material.PUMP_COVER);
             bore(f, .96 * r, Math.min(z, z - sign * recess), Math.max(z, z - sign * recess), n, rim);
             annulus(f, .96 * r, r, z, n, sign, rim);
@@ -807,6 +809,11 @@ public final class Mesh {
         var centre = f.along(z);
         add(polygon, new double[]{centre[0] - sign * f.axis[0], centre[1] - sign * f.axis[1], centre[2] - sign * f.axis[2]}, FLAT, material,
                 new Uv(centre, f.ref, r, 2 * r), new Uv(centre, f.side(), r, 2 * r));
+    }
+
+    /** The depth of the cover face behind its rim at this draw detail. */
+    double pumpCoverInset(double radius) {
+        return detail.full() ? Math.min(.025, .05 * radius) : 0;
     }
 
     /** The inside of a tube (seen from its axis), radius {@code r}, from {@code z0} to {@code z1}. */

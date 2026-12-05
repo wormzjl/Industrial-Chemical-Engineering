@@ -29,6 +29,7 @@ def palette(material,n):
  elif material=='FACTORY_SENSOR':c=np.array([199,144,56])
  elif material=='INSTRUMENT_STEEL':c=np.array([140,157,168])
  elif material=='INSTRUMENT_CONDUIT':c=np.array([108,119,125])
+ elif material=='SERVICE_CONDUIT':c=np.array([154,109,73])
  elif material in ['SIGN_W012','SIGN_W017','SIGN_W018','SIGN_W021']:c=np.array([246,180,0])
  elif material=='SIGN_M003':c=np.array([31,95,174])
  elif material=='SIGN_P003':c=np.array([200,16,46])

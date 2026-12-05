@@ -8,6 +8,66 @@ import java.util.*;
 
 class EquipmentServicesTest {
     @Test
+    void serviceConduitTurnsWithoutOverlappingTheOutsideCorner() {
+        var mesh = new Mesh();
+        EquipmentServices.tube(mesh, List.of(new double[]{-1, 0, 0}, new double[3], new double[]{0, 0, 1}), true, true);
+        assertFalse(mesh.facets().isEmpty());
+        for (var facet : mesh.facets()) {
+            var positions = Mesh.whole(facet).positions();
+            for (int i = 0; i < positions.length; i += 3)
+                assertFalse(positions[i] > .001 && positions[i + 2] < -.001, "A leg protrudes beyond the bend");
+        }
+
+        var tight = new Mesh();
+        EquipmentServices.tube(tight, List.of(new double[]{-.002, 0, 0}, new double[3], new double[]{0, 0, .002}), false, false);
+        assertFalse(tight.facets().isEmpty());
+        for (var facet : tight.facets())
+            for (double coordinate : Mesh.whole(facet).positions()) assertTrue(Double.isFinite(coordinate));
+    }
+
+    @Test
+    void desalterFeedClearsTheShellAndMeetsBothTransformers() {
+        for (int length : new int[]{6, 32}) {
+            var shape = EquipmentShape.unit(EquipmentShape.Kind.DESALTER, 5, length, EquipmentShape.Heading.NORTH, 0);
+            var services = ShapeRasterizer.services(shape);
+            var unit = ProcessUnit.of(shape);
+            var transform = shape.transform();
+            var start = transform.local(services.place().at(-EquipmentServices.CASE_DEPTH / 2 + .05,
+                    .12, EquipmentServices.CASE_HEIGHT / 2));
+            var routes = DesalterDesign.feed(shape, start, unit.feeds);
+            assertEquals(unit.feeds.size(), routes.size());
+            if (routes.size() == 2) {
+                var main = routes.getFirst();
+                var branch = routes.getLast();
+                var first = main.get(main.size() - 3);
+                var last = main.get(main.size() - 2);
+                var tee = branch.getFirst();
+                assertEquals(first[0], tee[0], 1e-9);
+                assertEquals(first[1], tee[1], 1e-9);
+                assertTrue(tee[2] > Math.min(first[2], last[2]) && tee[2] < Math.max(first[2], last[2]),
+                        "The branch must start on the main's straight run");
+                assertTrue(unit.feeds.stream().anyMatch(box -> Arrays.equals(box, branch.getLast())));
+                assertTrue(unit.feeds.stream().anyMatch(box -> Arrays.equals(box, main.getLast())));
+            }
+
+            double radius = shape.diameter() / 2;
+            double axisX = ProcessUnit.centre(radius), axisY = DesalterDesign.SADDLE + radius;
+            var conduits = services.polygons().stream().filter(p -> p.material() == Mesh.Material.SERVICE_CONDUIT).toList();
+            assertFalse(conduits.isEmpty());
+            for (var polygon : conduits) {
+                var positions = polygon.positions();
+                for (int i = 0; i < positions.length; i += 3) {
+                    int next = (i + 3) % positions.length;
+                    var a = transform.local(Arrays.copyOfRange(positions, i, i + 3));
+                    var b = transform.local(Arrays.copyOfRange(positions, next, next + 3));
+                    assertTrue(Math.hypot((a[0] + b[0]) / 2 - axisX, (a[1] + b[1]) / 2 - axisY) >= radius,
+                            "A transformer feed clips into the desalter shell");
+                }
+            }
+        }
+    }
+
+    @Test
     void supportedSizeExtremesHaveNativeServiceCarriersAndUnchangedDetailDatums() {
         var failures = new ArrayList<String>();
         for (var shape : EquipmentLayoutGoldenTest.shapes()) {

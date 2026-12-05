@@ -360,6 +360,7 @@ PIPE_SIZE = 32
 PIPE_FINISHES = {
     "pipe_mill_steel": ((122, 128, 131), 1.0, STEEL),
     "pipe_satin_paint": ((NEUTRAL,) * 3, .38, PAINT),
+    "service_conduit_bronze": ((154, 109, 73), .55, lab_finish(.52, 234)),
 }
 
 

@@ -144,7 +144,8 @@ class EquipmentTexturesTest {
         }
         // 65: the six placed features and the generator frame (ROTATING_TEXTURES_REVIEW.md), the generator's top box and
         // its round grille (GENERATOR_LOOK_REVIEW.md); 68: the substation's three (SUBSTATION_LOOK_REVIEW.md).
-        assertEquals(68, found, "the equipment shell binds each flat finish and normal map");
+        // 69 adds the bronze equipment conduit.
+        assertEquals(69, found, "the equipment shell binds each flat finish and normal map");
     }
 
     @Test

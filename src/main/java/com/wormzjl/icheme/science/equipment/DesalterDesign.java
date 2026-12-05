@@ -207,24 +207,34 @@ final class DesalterDesign extends UnitDesign {
             up.add(new double[]{start[0], rise, z});
         }
         double to = DeterministicMath.acos(Math.clamp((xw - a) / ring, -1, 1));
+        // Keep the established shell-wrap sections and their placement cells.
         int steps = Math.max(2, (int) Math.ceil((to - from) / Math.toRadians(10)));
         for (int i = 0; i <= steps; i++) {
             double phi = from + (to - from) * i / steps;
             up.add(new double[]{a + ring * DeterministicMath.cos(phi), y + ring * DeterministicMath.sin(phi), z});
         }
         double crown = up.getLast()[1];
-        var sorted = new java.util.ArrayList<>(boxes);
-        sorted.sort(java.util.Comparator.comparingDouble(b -> Math.abs(b[2] - z)));
-        var first = sorted.getFirst();
-        up.add(new double[]{xw, crown, first[2]});
-        up.add(first.clone());
-        var lines = new java.util.ArrayList<List<double[]>>();
-        lines.add(up);
-        for (int i = 1; i < sorted.size(); i++) {
-            var box = sorted.get(i);
-            lines.add(List.of(new double[]{xw, crown, first[2]}, new double[]{xw, crown, box[2]}, box.clone()));
+        var first = boxes.getFirst();
+        if (boxes.size() == 1) {
+            up.add(new double[]{xw, crown, first[2]});
+            up.add(first.clone());
+            return List.of(up);
         }
-        return lines;
+        var last = boxes.getLast();
+        if (z > Math.min(first[2], last[2]) && z < Math.max(first[2], last[2])) {
+            // The wrap enters the side of the main between the two transformers.
+            return List.of(up, List.of(first.clone(), new double[]{xw, crown, first[2]},
+                    new double[]{xw, crown, last[2]}, last.clone()));
+        }
+        if (Math.abs(first[2] - z) > Math.abs(last[2] - z)) {
+            var nearer = last;
+            last = first;
+            first = nearer;
+        }
+        // Keep the main straight through the near transformer's tee. An elbow here would miss the branch.
+        up.add(new double[]{xw, crown, last[2]});
+        up.add(last.clone());
+        return List.of(up, List.of(new double[]{xw, crown, first[2]}, first.clone()));
     }
 
     /** The FE feed's axis off the shell, m: a 50 mm conduit on 10 mm spacers. */

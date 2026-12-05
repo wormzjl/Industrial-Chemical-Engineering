@@ -223,8 +223,9 @@ final class PumpDesign extends UnitDesign {
         u.mesh.band(f, joint, joint, z1, zk, n, Material.PUMP_JOINT);
         u.mesh.disc(f, joint, zk, n, 1, Material.PUMP_DISC);
         // The bracket, windowed each side over the seal chamber, its gland and the shaft turning with its seal's collar.
-        u.bracket(f, .5 * di, rb + .03, zk, zb0, n, Material.PUMP_CASTING);
-        u.mesh.cylinder(f, .27 * di, zk, seal, n, Material.PUMP_CASTING);
+        double coverFace = zk - u.mesh.pumpCoverInset(joint);
+        u.bracket(f, .5 * di, rb + .03, coverFace, zb0, n, Material.PUMP_CASTING);
+        u.mesh.cylinder(f, .27 * di, coverFace, seal, n, Material.PUMP_CASTING);
         u.mesh.cylinder(f, .2 * di, seal, seal + .05, n, Material.FLANGE);
         u.shaft(f, shaft, new double[][]{{seal + .05, zb0}}, seal + .05 + ProcessUnit.collar(shaft) / 2);
         // The bearing housing: its oil sump, the round body finned behind it, the bolted end cover; the oiler on the sump,
@@ -233,7 +234,11 @@ final class PumpDesign extends UnitDesign {
         u.box(new double[]{a - .9 * rb, y - 1.2 * rb, zb0}, new double[]{a + .9 * rb, y + .55 * rb, sump}, Material.PUMP_CASTING, false);
         u.mesh.prism(f, rb, zb0, sump, nb, Material.PUMP_CASTING);
         u.mesh.band(f, rb, rb, sump, zb1, nb, Material.PUMP_FINS);
-        u.mesh.annulus(f, rb, rb + .03, zb0, nb, 1, Material.PUMP_CASTING);
+        // The front reaches under the shaft flats; the rear shoulder overlaps the smaller housing facets.
+        double shaftFlat = shaft * DeterministicMath.cos(Math.PI / ShaftGeometry.SIDES);
+        double housingFlat = rb * DeterministicMath.cos(Math.PI / u.mesh.detail().sides(nb));
+        u.mesh.annulus(f, shaftFlat, rb + .03, zb0, n, -1, Material.PUMP_CASTING);
+        u.mesh.annulus(f, housingFlat, rb + .03, zb0, n, 1, Material.PUMP_CASTING);
         u.mesh.disc(f, rb, zb1, nb, 1, Material.PUMP_DISC);
         double bulb = .035 + .02 * di, oiler = y - .8 * rb, xo = a + .9 * rb + .06 + bulb;
         u.pipeBox(new double[]{a + .9 * rb, oiler - .015, zb0 + .2 * lb - .015}, new double[]{xo, oiler + .015, zb0 + .2 * lb + .015}, Material.PIPE, false);
@@ -271,14 +276,14 @@ final class PumpDesign extends UnitDesign {
             u.mesh.head(p, pot, bottom + height, pot / 2, 12, Material.HEAD);
             u.mesh.annulus(p, 0, pot, bottom, 12, -1, Material.HEAD);
             u.box(new double[]{xp - .04, top, seal - .04}, new double[]{xp + .04, bottom, seal + .04}, Mesh.ALL_FACES & ~12, Material.STEELWORK, false);
-            for (double yl : new double[]{y - .02, y + .1 * di + .04})
-                pipework.cylinder(Frame.of(new double[]{0, yl, seal + .025}, 0, 1), .012, xp + pot - .01, a - .2 * di + .01, 6, Material.PIPE);
+            for (double yl : new double[]{y - .02, y + .14 * di})
+                pipework.cylinder(Frame.of(new double[]{0, yl, seal + .025}, 0, 1), .012, xp + pot - .01, a, 6, Material.PIPE);
             u.solids.add(Solid.rod(new double[]{xp, 0, seal}, 1, bottom, bottom + height, pot, pot / 2));
         }
         if (d >= .15) {
             double x1 = a + rv1 + .06, tap = (y + rv0 + neck) / 2, lowLine = y + .1 * di;
             u.line(.015, Material.PIPE, new double[]{a + .5 * d + .02, tap, zc}, new double[]{x1, tap, zc}, new double[]{x1, lowLine, zc}, new double[]{x1, lowLine, seal + .025},
-                    new double[]{a + .2 * di - .01, lowLine, seal + .025});
+                    new double[]{a, lowLine, seal + .025});
         }
         u.solids.add(Solid.rod(new double[]{a, y, 0}, 2, zs, zk, Math.max(rv1, joint), 0));
         u.solids.add(Solid.rod(new double[]{a, y, 0}, 2, zk, zb1, Math.max(rb + .03, .5 * di), 0));

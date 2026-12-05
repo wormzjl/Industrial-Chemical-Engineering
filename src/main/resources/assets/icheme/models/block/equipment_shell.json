@@ -83,6 +83,8 @@
     "valve_positioner_cover_flat": "icheme:block/valve_positioner_cover_flat",
     "instrument_steel": "icheme:block/equipment_pipe",
     "instrument_conduit": "icheme:block/instrument_conduit",
+    "service_conduit": "icheme:block/service_conduit_bronze",
+    "service_conduit_flat": "icheme:block/service_conduit_bronze_flat",
     "motor_frame": "icheme:block/motor_frame",
     "motor_shield": "icheme:block/motor_shield",
     "motor_panel": "icheme:block/motor_panel",

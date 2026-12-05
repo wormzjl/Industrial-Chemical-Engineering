@@ -161,15 +161,33 @@ public final class LineGeometry {
 
     /** A conduit lead with face-normal end legs, swept by the same fitted-line mesher as rack pipes. */
     public static List<Polygon> conduit(List<double[]> path,double outside) {
+        var mesh = new Mesh();
+        conduit(mesh, path, outside, PipeSizes.sides(outside), false);
+        return overhanging(mesh);
+    }
+
+    /** Adds a conduit directly to an equipment mesh. Its ends can be oblique to a block face. */
+    static void conduit(Mesh mesh, List<double[]> path, double outside, int sides) {
+        conduit(mesh, path, outside, sides, true);
+    }
+
+    private static void conduit(Mesh mesh, List<double[]> path, double outside, int sides, boolean equipmentEnds) {
         var points=new ArrayList<double[]>();
         for(var p:path)if(points.isEmpty()||dot(sub(p,points.getLast()),sub(p,points.getLast()))>EPS)points.add(p);
-        if(points.size()<2)return List.of();
-        var end=new End(outside,false,0,0,true);var m=new Mesh();
+        if(points.size()<2)return;
+        var end=new End(outside,false,0,0,true);
         var fitted=fitted(points,end,end,outside);
-        int a=face(neg(fitted.dirs()[0])),b=face(fitted.dirs()[fitted.dirs().length-1]);
-        if(fitted.dirs().length==1)m.prism(new Frame(fitted.points().getFirst(),fitted.dirs()[0],ref(a)),outside/2,0,fitted.lengths()[0],PipeSizes.sides(outside),Material.PIPE);
-        else line(m,fitted,a,b,outside,PipeSizes.sides(outside),false);
-        return overhanging(m);
+        var first = fitted.dirs()[0];
+        var last = fitted.dirs()[fitted.dirs().length - 1];
+        int a = face(neg(first)), b = face(last);
+        if (fitted.dirs().length == 1) {
+            var reference = equipmentEnds ? square(ref(a), first) : ref(a);
+            mesh.prism(new Frame(fitted.points().getFirst(), first, reference), outside / 2, 0, fitted.lengths()[0], sides, Material.PIPE);
+        } else if (equipmentEnds) {
+            line(mesh, fitted, a, b, outside, sides, false, neg(first), last);
+        } else {
+            line(mesh, fitted, a, b, outside, sides, false);
+        }
     }
 
     private static int face(double[] v){int axis=0;for(int k=1;k<3;k++)if(Math.abs(v[k])>Math.abs(v[axis]))axis=k;return (axis==0?4:axis==1?0:2)+(v[axis]>0?1:0);}
@@ -432,8 +450,11 @@ public final class LineGeometry {
 
     /** {@link #arm} along the line through {@code origin}, a point half a block in from face {@code i}. */
     static void arm(Mesh m, double[] origin, int i, double from, double od, End end, double[] ref, int sides, boolean closed) {
+        arm(m, new Frame(origin, step(i), ref), from, od, end, sides, closed);
+    }
+
+    private static void arm(Mesh m, Frame f, double from, double od, End end, int sides, boolean closed) {
         boolean previousRun = m.run(true);
-        var f = new Frame(origin, step(i), ref);
         double r = od / 2, z = Math.max(from, .5 - end.tail());
         double body = end.flange() ? .5 - PipeSizes.flangeThickness(end.outside()) : .5;
         if (closed && from < body - EPS) m.annulus(f, 0, r, from, sides, -1, Material.PIPE);
@@ -649,13 +670,20 @@ public final class LineGeometry {
     }
 
     private static void line(Mesh m, Fitted line, int a, int b, double od, int sides,boolean bounded) {
+        line(m, line, a, b, od, sides, bounded, step(a), step(b));
+    }
+
+    private static void line(Mesh m, Fitted line, int a, int b, double od, int sides, boolean bounded,
+            double[] axisA, double[] axisB) {
         var points = line.points();
         double[][] dirs = line.dirs();
         double[] lengths = line.lengths(), tans = line.tans();
         int legs = lengths.length;
         double r = od / 2, bend = line.bend();
-        var originA = sub(points.getFirst(), scale(step(a), .5));
-        var originB = sub(points.getLast(), scale(step(b), .5));
+        var originA = sub(points.getFirst(), scale(axisA, .5));
+        var originB = sub(points.getLast(), scale(axisB, .5));
+        var refA = square(ref(a), axisA);
+        var refB = square(ref(b), axisB);
         if (bend < 1.05 * r) {
             // Ball corners, closed straights between them, as an elbow without room for its bend.
             for (int k = 1; k < legs; k++) {
@@ -663,18 +691,18 @@ public final class LineGeometry {
                 double wall = Math.min(Math.min(Math.min(p[0], 1 - p[0]), Math.min(p[1], 1 - p[1])), Math.min(p[2], 1 - p[2]));
                 m.sphere(p, Math.min(bounded?wall:Double.POSITIVE_INFINITY, r / DeterministicMath.cos(Math.PI / sides)), sides, Material.PIPE);
             }
-            arm(m, originA, a, .5 - lengths[0], od, line.ea(), ref(a), sides, true);
+            arm(m, new Frame(originA, axisA, refA), .5 - lengths[0], od, line.ea(), sides, true);
             for (int k = 1; k < legs - 1; k++) {
                 var f = new Frame(points.get(k), dirs[k], perpendicular(dirs[k]));
                 m.annulus(f, 0, r, 0, sides, -1, Material.PIPE);
                 m.prism(f, r, 0, lengths[k], sides, Material.PIPE);
                 m.annulus(f, 0, r, lengths[k], sides, 1, Material.PIPE);
             }
-            arm(m, originB, b, .5 - lengths[legs - 1], od, line.eb(), ref(b), sides, true);
+            arm(m, new Frame(originB, axisB, refB), .5 - lengths[legs - 1], od, line.eb(), sides, true);
             return;
         }
-        double[] facets = ref(a);
-        arm(m, originA, a, .5 - lengths[0] + bend * tans[1], od, line.ea(), facets, sides, false);
+        double[] facets = refA;
+        arm(m, new Frame(originA, axisA, facets), .5 - lengths[0] + bend * tans[1], od, line.ea(), sides, false);
         for (int k = 1; k < legs; k++) {
             double[] u = dirs[k - 1], w = dirs[k];
             var inward = unit(sub(w, scale(u, dot(w, u))));
@@ -691,7 +719,11 @@ public final class LineGeometry {
             double from = bend * tans[k], to = lengths[k] - bend * tans[k + 1];
             if (k < legs - 1 && to > from + EPS) m.prism(new Frame(points.get(k), w, facets), r, from, to, sides, Material.PIPE);
         }
-        arm(m, originB, b, .5 - lengths[legs - 1] + bend * tans[legs - 1], od, line.eb(), facets, sides, false);
+        arm(m, new Frame(originB, axisB, facets), .5 - lengths[legs - 1] + bend * tans[legs - 1], od, line.eb(), sides, false);
+    }
+
+    private static double[] square(double[] reference, double[] axis) {
+        return unit(sub(reference, scale(axis, dot(reference, axis))));
     }
 
     /** A unit vector square to {@code d}. */

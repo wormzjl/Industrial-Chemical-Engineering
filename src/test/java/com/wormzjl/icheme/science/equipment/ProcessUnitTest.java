@@ -85,6 +85,23 @@ class ProcessUnitTest {
         }
     }
 
+    @Test
+    void oh2BearingShoulderHasBothFacesAboveTheShaft() {
+        var shape = EquipmentShape.unit(Kind.PUMP, .125, 1, Heading.NORTH, 0);
+        var pump = ProcessUnit.of(shape);
+        double shaftHeight = pump.shaftEnds().getFirst().face()[1];
+        for (var detail : RenderDetail.values()) {
+            var facets = pump.mesh(detail).facets();
+            var shaft = facets.stream().filter(f -> f.material() == Mesh.Material.SHAFT && f.part() >= 0)
+                    .findFirst().orElseThrow();
+            double bearingFace = shaft.max()[2];
+            for (int sign : new int[]{-1, 1})
+                assertTrue(facets.stream().anyMatch(f -> f.material() == Mesh.Material.PUMP_CASTING
+                        && Math.abs(f.min()[2] - bearingFace) < 1e-8 && sign * f.normal()[2] > .999
+                        && f.min()[1] > shaftHeight), "Missing bearing face at " + detail + " with normal " + sign);
+        }
+    }
+
     /**
      * Every size a player can choose of every unit kind, at its least second size and the lowest support, and at its most
      * too where the kind has at most nine sizes, else at its smallest and largest (2026-10-18: every kind's design is

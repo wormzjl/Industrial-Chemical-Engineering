@@ -112,6 +112,7 @@ public final class InstrumentWiring {
                     Material.SHELL,
                     Material.HEAD,
                     Material.PIPE,
+                    Material.SERVICE_CONDUIT,
                     Material.FLANGE,
                     Material.BODY_FLANGE,
                     Material.SUPPORT,
@@ -126,6 +127,7 @@ public final class InstrumentWiring {
                     Material.SHELL,
                     Material.HEAD,
                     Material.PIPE,
+                    Material.SERVICE_CONDUIT,
                     Material.CONCRETE);
 
     static Drawing build(
