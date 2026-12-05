@@ -234,9 +234,8 @@ public final class InstrumentRenderer {
             if(sensorDraft!=null)for(var mount:Sensor.mounts(host,sensorDraft)){
                 if(host.pipe()?pipeSensor==null||pipeSensor.host().identity()!=host.identity()||!pipeSensor.mount().id().equals(mount.id()):mount.centre().distanceToSqr(mc.player.getEyePosition())>64)continue;
                 boolean occupied=host.metadata().sensors().stream().anyMatch(s->s.key().mount().equals(mount.id()))||host.metadata().installed().stream().anyMatch(s->s.key().mount().equals(mount.id()))||host.pipe()&&!mount.id().equals("valve_sensor")&&host.occupied(mount);
-                boolean blocked=occupied||!InstrumentHosts.clear(mc.level,host,mount);
                 if(!occupied){drawSensor(pose,buffers,mount,camera,sensorDraft,70,!host.pipe());drawRootGhost(pose,buffers,host,mount,camera,0x779ba9,70);}
-                outline(pose,buffers,mount,camera,blocked?0xad7770:0x73a38e);
+                outline(pose,buffers,mount,camera,occupied?0xad7770:0x73a38e);
             }
             for(var dial:plan.dials) {
                 int tier=DIALS.of(dial.seen,view.pixels(DIAL,dial.mount.centre().distanceToSqr(camera)));
@@ -253,11 +252,10 @@ public final class InstrumentRenderer {
                 var mount=InstrumentHosts.BlanketValve.of(host);
                 boolean on=clicked!=null&&clicked.identity()==host.identity();
                 if(mount!=null&&(on||mount.bounds().distanceToSqr(mc.player.getEyePosition())<=64)){
-                    boolean clear=InstrumentHosts.clear(mc.level,host,mount);
                     var hit=mount.bounds().clip(mc.player.getEyePosition(),mc.player.getEyePosition().add(mc.player.getLookAngle().scale(mc.player.blockInteractionRange())));
                     boolean aimed=on||hit.isPresent()&&InstrumentHosts.reachable(mc.player,host,mount);
-                    drawBlanketValve(pose,buffers,host,camera,clear?(aimed?0x73a38e:0x779ba9):0xad7770,aimed?64:40);
-                    outline(pose,buffers,mount,camera,clear?0x73a38e:0xad7770);
+                    drawBlanketValve(pose,buffers,host,camera,aimed?0x73a38e:0x779ba9,aimed?64:40);
+                    outline(pose,buffers,mount,camera,0x73a38e);
                 }
             }
             // A pressure safety valve (same batch): on a drum's second flange or on a pipe, drawn where fitted, a ghost while its item is held.
@@ -268,33 +266,31 @@ public final class InstrumentRenderer {
                 var mount=InstrumentHosts.ReliefValve.of(host,InstrumentHosts.toward(mc.player.getLookAngle()));
                 boolean on=clicked!=null&&clicked.identity()==host.identity();
                 if(mount!=null&&(on||mount.bounds().distanceToSqr(mc.player.getEyePosition())<=64)){
-                    boolean clear=InstrumentHosts.clear(mc.level,host,mount);
                     var hit=mount.bounds().clip(mc.player.getEyePosition(),mc.player.getEyePosition().add(mc.player.getLookAngle().scale(mc.player.blockInteractionRange())));
                     boolean aimed=on||hit.isPresent()&&InstrumentHosts.reachable(mc.player,host,mount);
                     if(!host.pipe()||aimed){
-                        drawReliefValve(pose,buffers,host,mount,camera,clear?(aimed?0x73a38e:0x779ba9):0xad7770,aimed?64:40);
-                        outline(pose,buffers,mount,camera,clear?0x73a38e:0xad7770);
+                        drawReliefValve(pose,buffers,host,mount,camera,aimed?0x73a38e:0x779ba9,aimed?64:40);
+                        outline(pose,buffers,mount,camera,0x73a38e);
                     }
                 }
             }
             if(levelGauge){
                 var mount=InstrumentHosts.LevelGauge.of(host);
                 boolean on=clicked!=null&&clicked.identity()==host.identity();
-                if(mount!=null&&(on||mount.bounds().distanceToSqr(mc.player.getEyePosition())<=64)&&!host.metadata().levelGauge()){
-                    boolean clear=InstrumentHosts.clear(mc.level,host,mount);
+                if(mount!=null&&(on||mount.bounds().distanceToSqr(mc.player.getEyePosition())<=64)&&host.metadata().fitting()==null){
                     var hit=mount.bounds().clip(mc.player.getEyePosition(),mc.player.getEyePosition().add(mc.player.getLookAngle().scale(mc.player.blockInteractionRange())));
                     boolean aimed=on||hit.isPresent()&&InstrumentHosts.reachable(mc.player,host,mount);
-                    drawLevelGhost(pose,buffers,host,camera,clear?(aimed?0x73a38e:0x779ba9):0xad7770,aimed?64:40);
+                    drawLevelGhost(pose,buffers,host,camera,aimed?0x73a38e:0x779ba9,aimed?64:40);
                 }
             }
             if(draft!=null&&!host.pipe())for(var mount:host.mounts()) {
                 boolean chosen=selected!=null&&selected.host().identity()==host.identity()&&selected.mount().id().equals(mount.id());
                 if(!mount.kinds().contains(draft.kind())||!chosen&&mount.centre().distanceToSqr(mc.player.getEyePosition())>64)continue;
-                boolean blocked=host.occupied(mount)||!InstrumentHosts.clear(mc.level,host,mount);
+                boolean occupied=host.occupied(mount);
                 boolean aimed=chosen&&InstrumentHosts.installable(mc.player,host,mount);
-                int colour=blocked?0xad7770:aimed?0x73a38e:0x779ba9;
+                int colour=occupied?0xad7770:aimed?0x73a38e:0x779ba9;
                 // Occupied instruments already supply the silhouette. An outline avoids coincident ghost/model planes.
-                if(!blocked){drawGhostDial(pose,buffers,mount,camera,aimed?88:56);drawRootGhost(pose,buffers,host,mount,camera,colour,aimed?88:56);}
+                if(!occupied){drawGhostDial(pose,buffers,mount,camera,aimed?88:56);drawRootGhost(pose,buffers,host,mount,camera,colour,aimed?88:56);}
                 outline(pose,buffers,mount,camera,colour);
             }
         }

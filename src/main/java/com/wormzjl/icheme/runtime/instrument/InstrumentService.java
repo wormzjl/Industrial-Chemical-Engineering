@@ -59,7 +59,7 @@ public final class InstrumentService {
         if(selected!=null){
             host=selected.host();mount=selected.mount().id();
             if(remove){var installed=store.get(new Instrument.Key(host.identity(),mount));if(installed==null)return;instance=installed.instance();type=installed.settings().kind()==GaugeSettings.Kind.PRESSURE?Instrument.Type.PRESSURE:Instrument.Type.TEMPERATURE;}
-            else{if(host.occupied(selected.mount())||!InstrumentHosts.clear(player.level(),host,selected.mount())||host.pipe()&&occupied(host.identity()))return;settings=held.get(ModItems.GAUGE_SETTINGS.get());if(settings==null||settings.kind()!=kind)return;instance=UUID.randomUUID();type=kind==GaugeSettings.Kind.PRESSURE?Instrument.Type.PRESSURE:Instrument.Type.TEMPERATURE;}
+            else{if(host.occupied(selected.mount())||host.pipe()&&occupied(host.identity()))return;settings=held.get(ModItems.GAUGE_SETTINGS.get());if(settings==null||settings.kind()!=kind)return;instance=UUID.randomUUID();type=kind==GaugeSettings.Kind.PRESSURE?Instrument.Type.PRESSURE:Instrument.Type.TEMPERATURE;}
         }else if(fitting!=null){
             host=fitting.host();mount=fitting.mount().id();
             if(!(remove?InstrumentHosts.reachable(player,host,fitting.mount()):InstrumentHosts.installable(player,host,fitting.mount())))return;
@@ -67,7 +67,7 @@ public final class InstrumentService {
             if(remove){var old=relief?store.relief(host.identity()):store.legacy(host.identity());if(old==null)return;instance=old.instance();type=old.type();}
             else{
                 // A pipe's safety valve is its only fitting (plan section 5); a drum's stands beside its other fitting.
-                if((relief?store.relief(host.identity())!=null||host.pipe()&&occupied(host.identity()):store.legacy(host.identity())!=null)||InstrumentHosts.typeOf(fitting.mount())!=vessel||!InstrumentHosts.clear(player.level(),host,fitting.mount()))return;
+                if((relief?store.relief(host.identity())!=null||host.pipe()&&occupied(host.identity()):store.legacy(host.identity())!=null)||InstrumentHosts.typeOf(fitting.mount())!=vessel)return;
                 instance=UUID.randomUUID();type=vessel;
             }
         }else return;
@@ -84,7 +84,7 @@ public final class InstrumentService {
             if(mount==null||!mount.id().equals(p.key().mount())||!(p.install()?InstrumentHosts.installable(player,host,mount):InstrumentHosts.reachable(player,host,mount)))return;
             boolean relief=p.type()==Instrument.Type.SAFETY_VALVE;
             if(p.install()){
-                if(!held.is(item(p.type()).getItem())||!InstrumentHosts.clear(level,host,mount)||relief&&host.pipe()&&(InstrumentHosts.legacy(host.entity().getBlockState())!=null||!store.host(host.identity()).isEmpty()||!store.sensors(host.identity()).isEmpty())||store.installFitting(p)==null)return;
+                if(!held.is(item(p.type()).getItem())||relief&&host.pipe()&&(InstrumentHosts.legacy(host.entity().getBlockState())!=null||!store.host(host.identity()).isEmpty()||!store.sensors(host.identity()).isEmpty())||store.installFitting(p)==null)return;
                 // A gas blanketing valve's inlet becomes the drum's blanket gas port, one queued registry edit; a drum that refuses it keeps no valve.
                 if(mount instanceof InstrumentHosts.BlanketValve valve&&!world.blanketValve(host.identity(),valve.port())){store.removeLegacy(host.identity(),p.instance());return;}
                 // A safety valve's outlet becomes the drum's relief port, or on a pipe its outlet face, one queued registry edit.
@@ -100,7 +100,7 @@ public final class InstrumentService {
             }
         }else{
             var mount=host.mount(p.key().mount());
-            if(p.install()){if((!(held.getItem() instanceof GaugeItem gauge)||gauge.kind()!=p.settings().kind())||!p.settings().equals(held.get(ModItems.GAUGE_SETTINGS.get()))||mount==null||host.occupied(mount)||!InstrumentHosts.clear(level,host,mount)||!mount.kinds().contains(p.settings().kind())||host.pipe()&&!store.host(host.identity()).isEmpty()||!(host.pipe()?InstrumentHosts.pipeReachable(player,host):InstrumentHosts.installable(player,host,mount)))return;if(store.install(p)==null)return;if(!player.isCreative())held.shrink(1);}
+            if(p.install()){if((!(held.getItem() instanceof GaugeItem gauge)||gauge.kind()!=p.settings().kind())||!p.settings().equals(held.get(ModItems.GAUGE_SETTINGS.get()))||mount==null||host.occupied(mount)||!mount.kinds().contains(p.settings().kind())||host.pipe()&&!store.host(host.identity()).isEmpty()||!(host.pipe()?InstrumentHosts.pipeReachable(player,host):InstrumentHosts.installable(player,host,mount)))return;if(store.install(p)==null)return;if(!player.isCreative())held.shrink(1);}
             else {if(!held.is(ModItems.ACCESSORY_WRENCH.get()))return;if(p.type()==Instrument.Type.PRESSURE||p.type()==Instrument.Type.TEMPERATURE){if(mount==null||!InstrumentHosts.reachable(player,host,mount))return;var removed=store.remove(p.key(),p.instance());if(removed==null)return;refund(player,level,host.entity().getBlockPos(),item(removed));samples.remove(removed.instance());}else{if(InstrumentHosts.legacy(host.entity().getBlockState())!=p.type()||!(host.entity() instanceof com.wormzjl.icheme.world.level.block.entity.FluidDeviceBlockEntity pipe)||InstrumentHosts.PipeAccessory.of(pipe)==null||!InstrumentHosts.reachable(player,host,InstrumentHosts.PipeAccessory.of(pipe))||store.legacy(host.identity())==null||!store.legacy(host.identity()).instance().equals(p.instance())||!world.removePipeAccessory(host.identity(),plateLoss(store.legacy(host.identity()))))return;var recovered=store.removeLegacy(host.identity(),p.instance());if(recovered==null)return;recoverSensors(host.identity(),player,level,host.entity().getBlockPos(),true);clearLegacy(host);refund(player,level,host.entity().getBlockPos(),item(recovered));}}
         }
         sync(host);world.markViewDirty(host.identity());player.inventoryMenu.broadcastChanges();
@@ -128,7 +128,6 @@ public final class InstrumentService {
         if(!InstrumentHosts.installable(player,chosen,mount)&&!(pipeTap&&InstrumentHosts.pipeReachable(player,chosen))){sensorNotice(player,"reach");return;}
         var key=new Instrument.Key(chosen.identity(),mount.id());
         if(store.sensor(key)!=null||store.get(key)!=null||pipeTap&&occupied(chosen.identity())){sensorNotice(player,"occupied");return;}
-        if(!InstrumentHosts.clear(player.level(),chosen,mount)){sensorNotice(player,"blocked");return;}
         changeSensor(player,hand,chosen,mount,kind,false);
     }
     private boolean requestSensorRemoval(ServerPlayer player,InteractionHand hand){
@@ -211,7 +210,6 @@ public final class InstrumentService {
             forgetSamples(value);refund(player,player.serverLevel(),host.entity().getBlockPos(),sensorItem(value.kind()));
         }else{
             if(!(held.getItem() instanceof SensorItem item)||item.kind()!=kind)return;
-            if(!InstrumentHosts.clear(player.level(),host,mount)){sensorNotice(player,"blocked");return;}
             value=store.installSensor(key,UUID.randomUUID(),kind,store.revision(host.identity()));
             if(value==null){sensorNotice(player,"occupied");return;}
             if(!player.isCreative())held.shrink(1);

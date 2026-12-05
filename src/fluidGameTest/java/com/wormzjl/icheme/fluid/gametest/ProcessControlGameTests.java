@@ -1,37 +1,83 @@
 package com.wormzjl.icheme.fluid.gametest;
 
+import com.mojang.authlib.GameProfile;
 import com.wormzjl.icheme.registry.ModBlocks;
+import com.wormzjl.icheme.registry.ModItems;
 import com.wormzjl.icheme.runtime.fluid.FluidWorldAuthority;
 import com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology;
 import com.wormzjl.icheme.runtime.instrument.Instrument;
+import com.wormzjl.icheme.runtime.instrument.InstrumentHosts;
+import com.wormzjl.icheme.runtime.instrument.Sensor;
+import com.wormzjl.icheme.science.equipment.EquipmentShape;
+import com.wormzjl.icheme.science.equipment.Paint;
+import com.wormzjl.icheme.science.equipment.ShapeRasterizer;
 import com.wormzjl.icheme.science.fluid.network.FlowControl;
+import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler;
+import com.wormzjl.icheme.world.level.block.EquipmentStructure;
 import com.wormzjl.icheme.world.level.block.FluidDeviceBlock;
+import com.wormzjl.icheme.world.level.block.Positions;
 import com.wormzjl.icheme.world.level.block.entity.FluidDeviceBlockEntity;
+import net.minecraft.commands.arguments.EntityAnchorArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.Block;
+import net.neoforged.neoforge.common.util.FakePlayerFactory;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+import java.util.List;
+import java.util.UUID;
 
 @GameTestHolder("icheme_fluid_test")
 @PrefixGameTestTemplate(false)
 public final class ProcessControlGameTests {
     private ProcessControlGameTests(){}
-    @GameTest(template="empty",timeoutTicks=80,batch="sensor-clearance")
-    public static void instrumentClearanceChecksTheFirstCrossedCellAsWellAsTheLast(GameTestHelper helper){
-        var level=helper.getLevel();var pos=helper.absolutePos(new BlockPos(2,2,2));
-        level.setBlock(pos,ModBlocks.FLUID_PIPE.get().defaultBlockState(),3);
-        var host=com.wormzjl.icheme.runtime.instrument.InstrumentHosts.at(level,pos);
-        var obstacle=pos.west();level.setBlock(obstacle,net.minecraft.world.level.block.Blocks.STONE.defaultBlockState(),3);
-        var extent=new Instrument.Selectable(){
-            public String id(){return "clearance";}
-            public net.minecraft.world.phys.AABB bounds(){return new net.minecraft.world.phys.AABB(pos.getX()-.8,pos.getY()+.2,pos.getZ()+.2,pos.getX()+1.8,pos.getY()+.8,pos.getZ()+.8);}
-        };
-        helper.assertTrue(!com.wormzjl.icheme.runtime.instrument.InstrumentHosts.clear(level,host,extent),"First crossed cell's obstruction was skipped");
-        level.removeBlock(obstacle,false);
-        helper.assertTrue(com.wormzjl.icheme.runtime.instrument.InstrumentHosts.clear(level,host,extent),"Clear crossed cells were refused");
-        level.removeBlock(pos,false);helper.succeed();
+    @GameTest(template = "empty", timeoutTicks = 80, batch = "accessory-install")
+    public static void aVerticalDrumTakesALevelMeterWithItsTopPipeConnected(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var world = FluidWorldAuthority.find(level.getServer()).orElseThrow();
+        var origin = helper.absolutePos(new BlockPos(4, 2, 4));
+        var shape = EquipmentShape.drum(3, 3, EquipmentShape.Orientation.VERTICAL, EquipmentShape.Heading.NORTH, 0);
+        EquipmentStructure.place(level, origin, shape, Paint.DEFAULT, shape.sizeY());
+        var top = ShapeRasterizer.ports(shape).stream().filter(port -> port.dy() == 1).findFirst().orElseThrow();
+        var pipe = origin.offset(top.cell().x() + top.dx(), top.cell().y() + top.dy(), top.cell().z() + top.dz());
+        var pipeState = ModBlocks.FLUID_PIPE.get().defaultBlockState().setValue(FluidDeviceBlock.FACING, Direction.UP);
+        int faces = world.placedFaces(Positions.of(level, pipe), TopologyCompiler.Kind.PIPE, PhysicalFluidTopology.Direction.UP);
+        level.setBlock(pipe, FluidDeviceBlock.withFaces(pipeState, faces), Block.UPDATE_ALL);
+        helper.assertTrue(level.getBlockState(pipe).getValue(FluidDeviceBlock.connection(Direction.DOWN)),
+                "The test pipe must connect to the drum's top nozzle");
+
+        var node = ShapeRasterizer.fluidCell(shape);
+        var host = InstrumentHosts.at(level, origin.offset(node.x(), node.y(), node.z()));
+        var mount = Sensor.mounts(host, Sensor.Kind.LEVEL).getFirst();
+        helper.assertTrue(BlockPos.betweenClosedStream(mount.bounds()).anyMatch(pipe::equals),
+                "The top pipe must occupy a cell crossed by the level meter's preview");
+        var player = FakePlayerFactory.get(level, new GameProfile(UUID.randomUUID(), "LevelMeterFitter"));
+        player.setGameMode(GameType.SURVIVAL);
+        var meters = new ItemStack(ModItems.DIGITAL_LEVEL_METER.get(), 2);
+        player.setItemInHand(InteractionHand.MAIN_HAND, meters);
+        var eye = mount.centre().add(mount.normal().scale(1.6));
+        player.moveTo(eye.x, eye.y - player.getEyeHeight(), eye.z);
+        player.lookAt(EntityAnchorArgument.Anchor.EYES, mount.centre());
+        meters.getItem().use(level, player, InteractionHand.MAIN_HAND);
+
+        var fitted = world.instruments().sensors(host.identity());
+        helper.assertTrue(fitted.size() == 1 && fitted.getFirst().kind() == Sensor.Kind.LEVEL
+                        && fitted.getFirst().key().mount().equals(mount.id()),
+                "The digital level meter did not install beside the top pipe");
+        helper.assertTrue(meters.getCount() == 1, "Installing the meter should consume one item");
+        meters.getItem().use(level, player, InteractionHand.MAIN_HAND);
+        helper.assertTrue(world.instruments().sensors(host.identity()).equals(fitted) && meters.getCount() == 1,
+                "A second meter must not replace the first or consume an item");
+        helper.assertTrue(level.getBlockState(pipe).is(ModBlocks.FLUID_PIPE.get())
+                        && level.getBlockState(pipe).getValue(FluidDeviceBlock.connection(Direction.DOWN)),
+                "Installing the level meter changed the top pipe connection");
+        helper.succeed();
     }
     @GameTest(template="empty",timeoutTicks=80,batch="sensor-socket")
     public static void removingTheLastPipeSensorRetiresItsSocketButKeepsTheCable(GameTestHelper helper){

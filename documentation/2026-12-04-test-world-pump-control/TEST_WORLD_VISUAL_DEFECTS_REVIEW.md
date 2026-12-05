@@ -48,3 +48,11 @@ Loaded lead blocks now queue both their parent entries and their own cells. The 
 Socket discovery invalidates the next render snapshot when a host leaves, or when an equipped pipe, shell or power block's metadata changes. The live lookup still refreshes periodically as the player moves.
 
 Four headless GameTests passed across `socket-lead-cleanup` and `inline-pump-break`. They check wrench removal, a cooler with wired FE and data sockets, reloaded lead copies with and without a canonical socket, and the original pipe break. Client cache invalidation was compiled and reviewed through the existing callbacks. Visual confirmation remains open. The solver suite was outside this verification.
+
+## Accessory installation beside pipes (2026-12-05)
+
+A vertical drum's Digital Level Meter was refused because the meter's preview bounds crossed a cell occupied by the pipe on the top nozzle. The same scan appeared during accessory selection, server installation and client preview coloring.
+
+Digital sensors, analog gauges and vessel fittings now use their supported mounts and normal target, occupancy and permission rules. Adjacent blocks and pipes may share the preview's cells. The regression uses the level-meter item on a 3 m vertical drum with its top pipe connected and checks that the meter fits while its mount still accepts only one meter.
+
+The headless `accessory-install` and `sensor-socket` GameTests passed. The renderer was compiled and its placement preview was reviewed in source.

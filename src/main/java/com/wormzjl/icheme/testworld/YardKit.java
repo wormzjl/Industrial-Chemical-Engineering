@@ -99,7 +99,7 @@ public final class YardKit {
                     IChemE.LOGGER.info("control_yard sensor={} kind={} at={} mount={} instance={}", what, kind, host.toShortString(), s.key().mount(), s.instance());
                     return s.instance();
                 }
-            tried.add(m.id() + (InstrumentHosts.clear(level, h, m) ? "" : " (blocked)"));
+            tried.add(m.id());
         }
         IChemE.LOGGER.warn("control_yard sensor={} kind={} at={}: no mount took it; mounts {}", what, kind, host.toShortString(), tried);
         return null;

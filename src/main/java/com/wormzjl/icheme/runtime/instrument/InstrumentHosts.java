@@ -159,7 +159,7 @@ public final class InstrumentHosts {
     public static Selection clickedMount(net.minecraft.world.entity.player.Player player,GaugeSettings.Kind kind){
         var hit=player.pick(player.blockInteractionRange(),0,false);if(!(hit instanceof BlockHitResult b)||hit.getType()!=HitResult.Type.BLOCK)return null;
         var host=at(player.level(),b.getBlockPos());if(host==null||host.pipe())return null;var at=hit.getLocation();
-        var mount=host.mounts().stream().filter(m->m.kinds().contains(kind)&&!host.occupied(m)&&clear(player.level(),host,m)).min(Comparator.comparingDouble(m->m.centre().distanceToSqr(at))).orElse(null);
+        var mount=host.mounts().stream().filter(m->m.kinds().contains(kind)&&!host.occupied(m)).min(Comparator.comparingDouble(m->m.centre().distanceToSqr(at))).orElse(null);
         return mount==null?null:new Selection(host,mount,at.distanceTo(player.getEyePosition()));
     }
     /** The free place for a fitting of {@code type} on the vessel the player clicks ({@link #clicked}): a safety valve's outlet toward them; or null. */
@@ -175,7 +175,6 @@ public final class InstrumentHosts {
 
     public static Selection select(Collection<Host> hosts,Vec3 eye,Vec3 direction,double reach,GaugeSettings.Kind kind,boolean installedOnly){Selection best=null;Vec3 end=eye.add(direction.scale(reach));for(var h:hosts)for(var m:h.mounts){if(kind!=null&&!m.kinds().contains(kind))continue;if(installedOnly&&h.metadata().installed().stream().noneMatch(i->i.key().mount().equals(m.id())))continue;var hit=m.bounds().clip(eye,end);if(hit.isEmpty())continue;double d=hit.get().distanceTo(eye);if(best==null||d<best.distance)best=new Selection(h,m,d);}return best;}
     public static boolean reachable(net.minecraft.world.entity.player.Player player,Host host,Instrument.Selectable mount){var eye=player.getEyePosition();if(mount.bounds().distanceToSqr(eye)>player.blockInteractionRange()*player.blockInteractionRange())return false;var point=mount.bounds().clip(eye,mount.bounds().getCenter()).orElse(mount.bounds().getCenter());var hit=player.level().clip(new net.minecraft.world.level.ClipContext(eye,point,net.minecraft.world.level.ClipContext.Block.COLLIDER,net.minecraft.world.level.ClipContext.Fluid.NONE,player));return hit.getType()==HitResult.Type.MISS||hit.getLocation().distanceTo(eye)+.025>=point.distanceTo(eye);}
-    public static boolean clear(Level level,Host host,Instrument.Selectable mount){for(var pos:BlockPos.betweenClosedStream(mount.bounds()).map(BlockPos::immutable).toList()){if(!level.hasChunkAt(pos))return false;if(pos.equals(host.entity().getBlockPos())||level.getBlockState(pos).canBeReplaced())continue;var owner=at(level,pos);if(owner==null||owner.identity()!=host.identity())return false;}return true;}
     public record FittingSelection(Host host,Instrument.Selectable mount,double distance){}
     public static FittingSelection selectFitting(Collection<Host> hosts,Vec3 eye,Vec3 direction,double reach,boolean installedOnly){return selectFitting(hosts,eye,direction,reach,installedOnly,null);}
     /**
