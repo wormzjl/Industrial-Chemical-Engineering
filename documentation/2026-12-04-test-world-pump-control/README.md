@@ -40,6 +40,7 @@ The owner saw the test world's desalter put out no products, its wash water stru
 - 2026-12-05: switched the display wall to anti-aliased Lato Semibold with Minecraft's glyph fallback. Twenty-five focused checks passed, and Tags software previews covered all five bundled languages. [GUI_BATCH_REVIEW.md](GUI_BATCH_REVIEW.md#anti-aliased-wall-font-and-locales).
 - 2026-12-05: drew Tags and Trends text and trend traces directly in the world over the wall framebuffer. Twenty-four focused checks passed, and software previews covered all five bundled languages and gaps in trend data. [GUI_BATCH_REVIEW.md](GUI_BATCH_REVIEW.md#display-wall-foreground-layers).
 - 2026-12-05: switched the display wall to Minecraft's default font and kept the foreground layers. Four focused checks passed, and Tags and Trends previews covered all five languages with Force Unicode Font off and on. [GUI_BATCH_REVIEW.md](GUI_BATCH_REVIEW.md#minecraft-default-font-on-the-display-wall).
+- 2026-12-05: checked the paired crude-unit wall live with both font settings and recorded frame times. Unicode text lost thin strokes at the test position. Moving closer or returning to the standard font made the text readable. [GUI_BATCH_REVIEW.md](GUI_BATCH_REVIEW.md#live-wall-font-and-frame-times).
 
 ## Documents
 

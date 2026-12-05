@@ -153,3 +153,26 @@ Twenty-four focused checks passed across the framebuffer, wall painter and trend
 The framebuffer and foreground text now use Minecraft's default font. The wall rebuilds its cached picture and layout when the language, Force Unicode Font or Japanese Glyph Variants changes. Tags and Trends still draw their foreground text directly in the world, and trend traces still draw over the cached chart grid.
 
 Four focused checks passed, and the rebuilt mod jar contains no custom wall font. The software previews used Minecraft's default and Unicode glyphs for all five bundled languages. Both font modes showed all eight sample values with their units at 16×10 and 2×1. All sample names fit at 16×10. The 2×1 wall shortened one French name and two Spanish names with Force Unicode Font off. Compact Trends kept the legend, axis unit and gap at missing samples under both settings. Live option switching and GPU rendering remain unverified.
+
+## Live wall font and frame times
+
+The 7×4 crude-unit wall at (-3, -56, -49) was manually paired to its DCS in a copy of the December 4 test world. In English at 1920×1080, facing the wall from about 4.5 blocks, the default font drew readable Tags values and Trends labels. With Force Unicode Font on, parts of letters disappeared on both pages while the trend trace still drew. Tags became readable about 2 blocks from the wall. Switching the option off again restored the original layout and text at the same camera position. The font setting was changed in the Minecraft menu and returned to off before saving the copy.
+
+The affected screen occupied about 1052 pixels across for 896 logical pixels. At that projection, a single Unifont texel covers about 0.59 screen pixels. Minecraft's text intensity layer samples the font atlas with nearest filtering, which explains the broken strokes and their recovery at the closer position. The software preview used a larger projection. A wall-only text pass with filtered glyph sampling is a candidate for improving readability at the tested distance while using Minecraft's font.
+
+### Performance
+
+The frame probe took 15-second windows after 3 seconds of warm-up at the same fixed spectator camera, with VSync disabled on an RTX 4070 Ti. The table shows whole-client frame intervals.
+
+| View | Force Unicode Font | Median ms | p95 ms | p99 ms | Longest ms |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Unpaired | Off | 1.31 | 1.85 | 2.83 | 12.26 |
+| Tags | Off | 1.52 | 2.23 | 2.95 | 6.07 |
+| Trends | Off | 1.31 | 1.85 | 2.59 | 7.56 |
+| Trends | On | 1.32 | 1.72 | 2.52 | 11.35 |
+| Tags | On | 1.48 | 2.05 | 2.74 | 14.47 |
+| Tags after returning to Off | Off | 1.54 | 2.45 | 3.17 | 6.73 |
+
+The main wall is the only paired one in this check. Tags was 0.20–0.60 ms above the unpaired p95 across these windows. Trends stayed near the unpaired p95 with one plotted flow trace. Wall-only draw time, the setting-change frame and simultaneous updates to several walls remain unmeasured. The copied plant continued to log an existing held island during the session.
+
+For the measured Tags cost, reuse the emitted geometry for unchanged names and values across frames. The wall caches visual text order and resubmits glyphs every visible frame. For multiple linked walls, defer hidden framebuffer repaints and spread visible rebuilds across frames. Trends draws relative time from the selected span. Omitting the advancing timestamp from the wall-only view would let the current equality check skip unchanged traces. A fully populated eight-trace chart remains unmeasured. The probe was removed after the check.
