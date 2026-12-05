@@ -3,6 +3,7 @@ package com.wormzjl.icheme.client.gui.flowsheet;
 import com.wormzjl.icheme.client.gui.common.kit.Column;
 import com.wormzjl.icheme.client.gui.common.kit.Palette;
 import com.wormzjl.icheme.science.flowsheet.Flowsheet;
+import com.wormzjl.icheme.science.flowsheet.unit.CoolingTowerUnit;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -60,6 +61,10 @@ public final class SelectionColumn {
                 rows.add(Door.meter(x.text("door.approach"), read.of("approach", 1, 1), "K"));
             }
             case "cooler" -> rows.add(Door.meter(x.text("door.duty"), read.of("duty", 1e6, 2), "MW"));
+            case CoolingTowerUnit.INDUCED, CoolingTowerUnit.NATURAL -> {
+                rows.add(Door.meter(x.text("door.tower.cooled_temperature"), read.temperature(u, CoolingTowerUnit.OUTLET_TEMPERATURE), u.temperature().symbol()));
+                rows.add(Door.meter(x.text("door.duty"), read.of(CoolingTowerUnit.DUTY, 1e6, 2), "MW"));
+            }
             case "fired_heater" -> {
                 rows.add(Door.meter(x.text("door.duty"), read.of("duty", 1e6, 2), "MW"));
                 rows.add(Door.meter(x.text("door.vapour_out"), read.of("vapour", .01, 1), "%"));

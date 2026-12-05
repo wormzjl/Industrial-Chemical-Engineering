@@ -1,5 +1,6 @@
 package com.wormzjl.icheme.science.flowsheet;
 
+import com.wormzjl.icheme.science.flowsheet.unit.CoolingTowerUnit;
 import com.wormzjl.icheme.science.fluid.thermo.FluidMaterialCatalog;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
 import com.wormzjl.icheme.science.material.MaterialCatalog;
@@ -15,10 +16,10 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * The compounds a sheet runs on (batch 2026-11-04-refinery-compounds, W3; owner 2026-11-04: "The process simulator runs each sheet
- * on its own compound list, with the network's method and records"). Nothing reacts on a sheet, so a compound that no feed brings
- * stays at exactly zero everywhere on it. A sheet's list is therefore the network package's compounds that its feeds hold with a
- * non-zero amount, in the package's order: a feed's amounts by id or alias, a crystal it carries by its compound, and a line's first
- * estimate, which is a feed of its loop's first pass. Water is no package compound: every axis holds it last, as on the network. A
+ * on its own compound list, with the network's method and records"). A sheet keeps the network package's compounds its feeds
+ * or first loop estimates bring, or its units can introduce, in package order. Feeds carry amounts by id or alias, crystals by
+ * their compound, and declared crude contents can produce volatile compounds. A water cooling tower can take up nitrogen and
+ * oxygen from atmosphere. Water is no package compound: every axis holds it last, as on the network. A
  * sheet that holds no network compound runs on Nitrogen, the network's placeholder, at zero. The list is derived from the feeds
  * whenever a run needs it, never stored: it grows when a feed gains a compound and shrinks when no feed holds one any more.
  *
@@ -93,6 +94,11 @@ public final class SheetCompounds {
                 var material = catalog.solids().materials().get(solid.material());
                 if (solid.massFlow() > 0 && material != null && material.crystal() != null) held.add(material.crystal().component());
             }
+        }
+        if (sheet.units().stream().anyMatch(unit -> unit.type().equals(CoolingTowerUnit.INDUCED)
+                || unit.type().equals(CoolingTowerUnit.NATURAL))) {
+            held.add(pack.canonicalId(FluidMaterialCatalog.NITROGEN));
+            held.add(pack.canonicalId("Oxygen"));
         }
         var list = pack.components().stream().filter(held::contains).toList();
         return list.isEmpty() ? List.of(FluidMaterialCatalog.NITROGEN) : list;

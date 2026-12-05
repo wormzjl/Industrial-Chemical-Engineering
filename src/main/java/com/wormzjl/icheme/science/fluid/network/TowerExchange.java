@@ -62,9 +62,17 @@ public final class TowerExchange {
     public static Rates at(PassiveNetwork graph,int node,List<FluidThermodynamics.State> states,double[] flows,double[][] draws,FluidThermodynamics model) {
         return at(graph,node,states.get(node).temperature(),stream(graph,node,states,flows,draws,model),model);
     }
+    /** The same spray boundary for steady throughflow, with the feed state expressed per second and no stored basin. */
+    public static Rates spray(FluidThermodynamics model,CoolingTower tower,FluidThermodynamics.State feed) {
+        var inlet=feed.mass()>0?TowerTransfer.Stream.of(model,feed.mass(),null,feed,feed):TowerTransfer.Stream.none(model.componentCount());
+        return exchange(tower,feed.temperature(),inlet,model,0);
+    }
     /** {@code node}'s rates for the delivered {@code stream}, its basin at {@code basinTemperature}. */
     static Rates at(PassiveNetwork graph,int node,double basinTemperature,TowerTransfer.Stream stream,FluidThermodynamics model) {
         var basin=graph.reservoirs().get(node);var tower=basin.inventory().tower();
+        return exchange(tower,basinTemperature,stream,model,basin.empty()?0:TowerTransfer.surfaceWatt(tower,basinTemperature));
+    }
+    private static Rates exchange(CoolingTower tower,double basinTemperature,TowerTransfer.Stream stream,FluidThermodynamics model,double surfaceWatt) {
         double inlet=stream.liquidMass(),temperature=inlet>0?stream.temperature():basinTemperature;
         var prepared=TowerTransfer.prepare(model,stream);
         boolean target=tower.mode()==CoolingTower.Mode.TARGET_TEMPERATURE;
@@ -73,6 +81,6 @@ public final class TowerExchange {
         var fill=TowerTransfer.spray(model,tower,prepared,basinTemperature,speed);
         String status=target&&inlet>0&&Math.abs(fill.outletTemperature()-tower.setPoint())>.1?"TARGET_LIMIT: leaving-liquid temperature target unavailable"
             :inlet==0?"NO_SPRAY: basin surface exchange only":"RUNNING";
-        return new Rates(fill,basin.empty()?0:TowerTransfer.surfaceWatt(tower,basinTemperature),temperature,inlet,status);
+        return new Rates(fill,surfaceWatt,temperature,inlet,status);
     }
 }

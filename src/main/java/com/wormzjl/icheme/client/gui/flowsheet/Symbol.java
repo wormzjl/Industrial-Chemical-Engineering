@@ -19,8 +19,8 @@ public enum Symbol {
     HEATER(58, 88), CABIN(74, 74), DRUM(28, 60), LYING(64, 28), BOOT_DRUM(64, 28), TANK(54, 42), SPHERE(44, 44), ADSORBER(26, 60), CYCLONE(26, 60),
     COLUMN_TOP(44, 15), COLUMN_TRAY(44, 16), COLUMN_FOOT(44, 15), EJECTOR(50, 20), TURBINE(34, 34), CONDENSING(34, 34),
     REACTOR(34, 52), TRICKLE(26, 60), EBULLATED(26, 60), FCC(48, 56), COKER(44, 56), CFB(50, 60), GRATE(50, 60), FLUID_GAS(30, 60), FIXED_GAS(30, 60), COOLING_TOWER(50, 60), FLARE(20, 60),
-    // A batch still (batch 2026-11-09-batch-distiller, W7): the pot on its firebox, the helmet and swan neck. Last, so no other cell moves.
-    STILL(52, 60);
+    // A batch still (batch 2026-11-09-batch-distiller, W7): the pot on its firebox, the helmet and swan neck.
+    STILL(52, 60), INDUCED_TOWER(48, 42);
 
     /** A symbol's masks: the body takes the look's fill, the marks its stroke, the hot layer {@link #FLAME}, untinted by the look. */
     public enum Layer {

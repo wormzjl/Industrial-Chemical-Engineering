@@ -48,4 +48,12 @@ Focused client checks covered the scale and unit conversion, cursor and gaps, co
 
 Target temperature is the induced-draft tower's sole editable process setting, for cooled water leaving the fill. New induced towers begin at the existing default of 25 °C. Applying a target on an older induced tower starts regulation. Loading an existing tower preserves its saved fan setting. Both tower designs continue to show measured cooling duty, and natural draft has no process controls.
 
-The simulator's two water tower designs share one drawing-only tile with no mode selector. The separate air cooler has its own simulator model. The five focused test classes passed 37 GUI, control and palette checks. Standard and compact software previews were inspected. Live client and solver checks were outside this verification.
+At this stage the two water tower designs shared one drawing-only simulator tile. The five focused test classes passed 37 GUI, control and palette checks. Standard and compact software previews were inspected. Live client and solver checks were outside this verification.
+
+## Water cooling towers in the simulator
+
+The Heat palette offers induced-draft and natural-draft tower tiles. The induced unit starts with a 25 °C temperature target and one 10 m cell with 2 m of fill. The natural-draft unit starts at 60 m diameter and runs on passive draft. Both take geometry through their doors. Older generic tower symbols remain drawings.
+
+The simulator reuses the placed tower's spray exchange and target-speed selection. Per-component atmospheric exchange is applied to the cooled stream and carried in the sheet's mass and enthalpy balances. Nitrogen and oxygen are included when the package holds them, even for a water-only feed. The model uses steady throughflow at atmospheric pressure and keeps the placed tower's basin inventory outside the flowsheet.
+
+Compilation and 16 focused palette, layout and compound-basis checks passed. The Heat palette and both tower doors were inspected in light and dark at 790 x 524 and 464 x 254 using illustrative readings. Verification did not run the solver or a live client.

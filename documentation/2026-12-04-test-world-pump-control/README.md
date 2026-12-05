@@ -27,6 +27,7 @@ The owner saw the test world's desalter put out no products, its wash water stru
 - 2026-12-05: labeled DCS trend scales and added sample values under the pointer. [GUI_BATCH_REVIEW.md](GUI_BATCH_REVIEW.md#dcs-chart-scales-and-pointer-values).
 - 2026-12-05: made the Gradle build package the mod and its sources independently of tests. The explicit verification tasks still run their suites.
 - 2026-12-05: made temperature the only editable target for induced-draft water towers, confirmed natural draft stays passive and checked the simulator's drawing-only tower tile. [GUI_BATCH_REVIEW.md](GUI_BATCH_REVIEW.md#water-cooling-tower-controls).
+- 2026-12-05: added both water cooling tower designs to the simulator using the shared spray calculation and atmospheric balance. [GUI_BATCH_REVIEW.md](GUI_BATCH_REVIEW.md#water-cooling-towers-in-the-simulator).
 
 ## Documents
 

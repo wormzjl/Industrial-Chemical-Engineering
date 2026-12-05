@@ -9,6 +9,7 @@ import com.wormzjl.icheme.science.flowsheet.Params;
 import com.wormzjl.icheme.science.flowsheet.Port;
 import com.wormzjl.icheme.science.flowsheet.Wiring;
 import com.wormzjl.icheme.science.flowsheet.sizing.SizingFacts;
+import com.wormzjl.icheme.science.flowsheet.unit.CoolingTowerUnit;
 import com.wormzjl.icheme.science.flowsheet.unit.EjectorUnit;
 import com.wormzjl.icheme.science.flowsheet.unit.TurbineUnit;
 import java.util.ArrayDeque;
@@ -273,6 +274,9 @@ public final class SheetEditor {
                 p.addProperty("temperature", 323.15);
                 p.addProperty("duty", 1e6);
                 p.addProperty("drop", .2e5);
+            }
+            case CoolingTowerUnit.INDUCED, CoolingTowerUnit.NATURAL -> {
+                return CoolingTowerUnit.defaults(type);
             }
             case "fired_heater" -> {
                 p.addProperty("coils", "series");

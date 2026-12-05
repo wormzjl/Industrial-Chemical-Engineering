@@ -50,6 +50,7 @@ import com.wormzjl.icheme.science.flowsheet.FlowsheetFile;
 import com.wormzjl.icheme.science.flowsheet.FlowsheetRun;
 import com.wormzjl.icheme.science.flowsheet.FlowsheetSolver;
 import com.wormzjl.icheme.science.flowsheet.Params;
+import com.wormzjl.icheme.science.flowsheet.Report;
 import com.wormzjl.icheme.science.flowsheet.UnitTypes;
 import com.wormzjl.icheme.science.flowsheet.sizing.ExchangerSizing;
 import com.wormzjl.icheme.science.flowsheet.sizing.Proposal;
@@ -57,6 +58,7 @@ import com.wormzjl.icheme.science.flowsheet.sizing.SheetSizing;
 import com.wormzjl.icheme.science.flowsheet.sizing.SizingFacts;
 import com.wormzjl.icheme.science.flowsheet.sizing.UnitType;
 import com.wormzjl.icheme.science.flowsheet.unit.ColumnDoor;
+import com.wormzjl.icheme.science.flowsheet.unit.CoolingTowerUnit;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
 import com.wormzjl.icheme.science.material.MaterialCatalog;
 import com.wormzjl.icheme.science.material.MaterialRuntime;
@@ -1593,6 +1595,57 @@ public final class SimulatorRender {
         }
     }
 
+    /** Both water tower tiles and design doors, with illustrative readings supplied directly to the GUI. */
+    private static void coolingTowers(Path out) throws Exception {
+        var warmWater = new Flowsheet.Feed(308.15, 150_000, Map.of("Water", 1500.0), List.of());
+        var sheet = new Sheet()
+                .unit("CT-101", CoolingTowerUnit.INDUCED, 240, 80, SheetEditor.defaults(CoolingTowerUnit.INDUCED, SimulatorRender::columnDoor))
+                .feed("HOT-1", "CT-101", "in", warmWater, 90, 80)
+                .product("COLD-1", "CT-101", "out", 390, 80)
+                .unit("CT-102", CoolingTowerUnit.NATURAL, 240, 170, SheetEditor.defaults(CoolingTowerUnit.NATURAL, SimulatorRender::columnDoor))
+                .feed("HOT-2", "CT-102", "in", warmWater, 90, 170)
+                .product("COLD-2", "CT-102", "out", 390, 170)
+                .build();
+        var induced = new Report();
+        induced.reading(CoolingTowerUnit.FILL_TEMPERATURE, 298.15);
+        induced.reading(CoolingTowerUnit.OUTLET_TEMPERATURE, 298.25);
+        induced.reading(CoolingTowerUnit.DUTY, -1_110_000);
+        induced.reading(CoolingTowerUnit.EVAPORATION, 0.40);
+        induced.reading(CoolingTowerUnit.FAN_SPEED, 0.59);
+        induced.reading(CoolingTowerUnit.FAN_POWER, 7_200);
+        var natural = new Report();
+        natural.reading(CoolingTowerUnit.FILL_TEMPERATURE, 300.55);
+        natural.reading(CoolingTowerUnit.OUTLET_TEMPERATURE, 300.65);
+        natural.reading(CoolingTowerUnit.DUTY, -820_000);
+        natural.reading(CoolingTowerUnit.EVAPORATION, 0.30);
+        var run = new FlowsheetRun(FlowsheetRun.Status.STEADY, Map.of(),
+                Map.of("CT-101", FlowsheetRun.Outcome.SOLVED, "CT-102", FlowsheetRun.Outcome.SOLVED),
+                Map.of("CT-101", induced, "CT-102", natural), List.of(), List.of(), 0, 0, 0, 0, 0, List.of(), List.of());
+        var host = new Host(false, null);
+        var palette = scene(sheet, null, 0, host, s -> s.category = 3);
+        Door inducedDoor = unitDoor(new Scene(sheet, run, 0, host), "CT-101", 0);
+        Door naturalDoor = unitDoor(new Scene(sheet, run, 0, host), "CT-102", 0);
+        for (int[] size : new int[][]{{DW, DH}, {SimulatorFrame.LEAST_W, SimulatorFrame.LEAST_H}}) {
+            int width = size[0], height = size[1];
+            var views = new ArrayList<>(List.of(
+                    new GuiPrototypes.Prototype("Heat palette", width, height, palette),
+                    new GuiPrototypes.Prototype("Induced draft · illustrative readings", width, height, (d, skin) -> door(d, inducedDoor, true)),
+                    new GuiPrototypes.Prototype("Natural draft · illustrative readings", width, height, (d, skin) -> door(d, naturalDoor, true))));
+            boolean compact = width == SimulatorFrame.LEAST_W;
+            if (compact) views.add(new GuiPrototypes.Prototype("Induced draft · scrolled", width, height, (d, skin) -> door(d, inducedDoor, true)));
+            var titles = new ArrayList<String>();
+            var pages = new ArrayList<BufferedImage>();
+            for (var view : views) {
+                boolean end = compact && view == views.getLast();
+                for (var skin : SKINS) {
+                    titles.add(view.file() + (skin == PanelSkin.LIGHT ? " · light" : " · dark"));
+                    pages.add(GuiPrototypes.render(view, skin, end));
+                }
+            }
+            SimulatorPrototypes.grid(out, "cooling-towers-" + width + "x" + height, titles, pages);
+        }
+    }
+
     public static void main(String[] args) throws Exception {
         HeatDiagramRender.lang = HeatDiagramRender.lang(Path.of(args[0]));
         FLUIDS = fluids(InformationDetail.NORMAL);
@@ -1600,6 +1653,10 @@ public final class SimulatorRender {
         Files.createDirectories(out);
         var jar = Path.of(args.length > 2 ? args[2] : "build/moddev/artifacts/neoforge-21.1.219-client-extra-aka-minecraft-resources.jar");
         HeatDiagramRender.font = Files.exists(jar) ? HeatDiagramRender.GameFont.load(jar) : null;
+        if ("cooling-towers".equals(System.getProperty("only"))) {
+            coolingTowers(out);
+            return;
+        }
         if ("information-detail".equals(System.getProperty("only"))) {
             DETAILED_FLUIDS = fluids(InformationDetail.DETAILED);
             var sample = sample();

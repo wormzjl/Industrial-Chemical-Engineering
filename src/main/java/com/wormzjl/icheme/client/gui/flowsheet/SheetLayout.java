@@ -11,6 +11,7 @@ import com.wormzjl.icheme.science.flowsheet.Port;
 import com.wormzjl.icheme.science.flowsheet.UnitTypes;
 import com.wormzjl.icheme.science.flowsheet.Wiring;
 import com.wormzjl.icheme.science.flowsheet.unit.ColumnDoor;
+import com.wormzjl.icheme.science.flowsheet.unit.CoolingTowerUnit;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -396,6 +397,8 @@ public final class SheetLayout {
             };
             // Either end of its bank takes the stream (owner 2026-11-04), so it stands as every passage does: first end left.
             case "cooler" -> new int[]{in ? 0 : w, 8, in ? L : R};
+            case CoolingTowerUnit.INDUCED, CoolingTowerUnit.NATURAL ->
+                    in ? new int[]{0, h / 2, L} : new int[]{w, 5 * h / 6, R};
             // A cabin's convection box sits on its radiant box, narrower: its coil ends stand on the box's sides.
             case "fired_heater" -> symbol == Symbol.CABIN ? switch (id) {
                 case "convection_a" -> new int[]{16, 18, L};

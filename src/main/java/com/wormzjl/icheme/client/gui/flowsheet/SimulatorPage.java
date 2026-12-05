@@ -169,7 +169,7 @@ public final class SimulatorPage {
         if (symbol == Symbol.COLUMN_TOP) SheetPainter.columnTile(c, x, y, size[0], size[1], look);
         else SheetPainter.sprite(c, symbol, x, y, size[0], size[1], look);
         if (!slot.captions()) return;
-        var lines = m.wrap(t.get(slot.tile().name()), r.w() - 2);
+        var lines = m.wrap(t.get(slot.tile().caption()), r.w() - 2);
         int ty = r.y() + r.h() - 1 - lines.size() * 9;
         for (var line : lines) {
             c.text(line, r.x() + (r.w() - m.width(line)) / 2, ty, lit ? Palette.TEXT : SheetPainter.UNLIT.text());
