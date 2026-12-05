@@ -63,6 +63,7 @@ The owner saw the test world's desalter put out no products, its wash water stru
 - 2026-12-05: closed the OH2 pump's bearing and casing joints and corrected the built-in conduit bends at desalters and motors. [EQUIPMENT_JOINTS_REVIEW.md](EQUIPMENT_JOINTS_REVIEW.md).
 - 2026-12-05: seated the large motor's built-in conduit in a casing-mounted entry and corrected lighting along external power and data cable leads. [EQUIPMENT_JOINTS_REVIEW.md](EQUIPMENT_JOINTS_REVIEW.md#large-motor-terminal-entry) and [CABLE_SOCKET_RENDER_REVIEW.md](CABLE_SOCKET_RENDER_REVIEW.md#lighting-beside-equipment).
 - 2026-12-05: gave the large motor's cooler housing and the small motor's terminal lid dedicated paintable textures. Fifteen focused checks passed, and offline views covered five motor ratings. [EQUIPMENT_JOINTS_REVIEW.md](EQUIPMENT_JOINTS_REVIEW.md#motor-enclosure-textures).
+- 2026-12-05: matched socket leads and rack cables to the placed cables' solid block shading, addressing the dark straight section beside M-103. [CABLE_SOCKET_RENDER_REVIEW.md](CABLE_SOCKET_RENDER_REVIEW.md#directional-shade-at-the-bend).
 
 ## Documents
 

@@ -2,6 +2,7 @@ package com.wormzjl.icheme.client;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.wormzjl.icheme.IChemE;
+import com.wormzjl.icheme.client.model.ConduitModel;
 import com.wormzjl.icheme.runtime.control.*;
 import com.wormzjl.icheme.runtime.instrument.InstrumentHosts;
 import com.wormzjl.icheme.science.equipment.*;
@@ -36,8 +37,6 @@ public final class DataControlRenderer {
             ResourceLocation.fromNamespaceAndPath(IChemE.MOD_ID, "textures/misc/instrument.png");
     private static final RenderType SOLID = RenderType.entitySolid(WHITE),
             GHOST = RenderType.entityTranslucent(WHITE);
-    private static final RenderType JACKET =
-            RenderType.entityCutoutNoCull(net.minecraft.world.inventory.InventoryMenu.BLOCK_ATLAS);
     private static final float[] BAKED_CABLE_SHADE = {1, 1, 1, 1};
 
     private record PortMesh(List<Mesh.Polygon> polygons, net.minecraft.core.Direction outward) {}
@@ -70,7 +69,7 @@ public final class DataControlRenderer {
     private static final com.wormzjl.icheme.science.equipment.BoundedCache<LeadMesh, List<Mesh.Polygon>> LEADS = new com.wormzjl.icheme.science.equipment.BoundedCache<>(2048);
 
     private record CableMesh(
-            com.wormzjl.icheme.client.model.ConduitModel.Finish finish,
+            ConduitModel.Finish finish,
             List<Mesh.Polygon> polygons) {}
 
     private static final com.wormzjl.icheme.science.equipment.BoundedCache<CableMesh, List<net.minecraft.client.renderer.block.model.BakedQuad>>
@@ -302,7 +301,7 @@ public final class DataControlRenderer {
                 }
         CableLayingClient.draw(pose, buffers, camera);
         buffers.endBatch(SOLID);
-        buffers.endBatch(JACKET);
+        buffers.endBatch(ConduitModel.JACKET_LAYER);
         buffers.endBatch(GHOST);
         buffers.endBatch(RenderType.lines());
     }
@@ -372,7 +371,7 @@ public final class DataControlRenderer {
             CableMedium medium,
             LongToIntFunction light,
             int[] lightmap) {
-        var finish = com.wormzjl.icheme.client.model.ConduitModel.finish(medium);
+        var finish = ConduitModel.finish(medium);
         if (finish == null) return;
         var quads =
                 BAKED.computeIfAbsent(
@@ -382,7 +381,7 @@ public final class DataControlRenderer {
         pose.translate(shift.x, shift.y, shift.z);
         var cell = BlockPos.containing(origin);
         var offset = origin.subtract(cell.getX(), cell.getY(), cell.getZ());
-        var consumer = buffers.getBuffer(JACKET);
+        var consumer = buffers.getBuffer(ConduitModel.JACKET_LAYER);
         for (var quad : quads) {
             CableRenderLight.sampleQuad(cell, offset, quad.getVertices(), light, lightmap);
             consumer.putBulkData(pose.last(), quad, BAKED_CABLE_SHADE, 1, 1, 1, 1, lightmap,

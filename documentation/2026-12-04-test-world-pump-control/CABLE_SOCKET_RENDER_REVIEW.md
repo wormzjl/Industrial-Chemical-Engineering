@@ -11,3 +11,11 @@ The software comparison uses both cable colors with a 0.065-block setback and sl
 A socket lead can span several blocks. A single light sample taken at the socket used to shade the whole lead, even when the cable ran through brighter cells. Placed power and data leads and rack sections now sample light at each rendered vertex, with samples shared across the draw pass. The cable's material and normal shading still respond to the scene.
 
 The headless regression uses the lead mesh for both cable types and a 3.58-block span from shadow into clear sky. Near vertices keep the shadow sample and far vertices take the clear-sky sample. Seventeen focused renderer, service and layout checks passed in this follow-up.
+
+### Directional shade at the bend
+
+The M-103 cable still changed brightness at its first bend under the same sky. The lead and the bend shared baked directional shading, but the lead's entity shader multiplied it by another directional factor. On the underside that factor could be 0.40. The bend already used the solid block shader, which multiplies the baked color by the world lightmap.
+
+The socket leads, rack cables and cable blocks for both power and data now use the same solid block layer. The leads and rack sections continue to sample world light at the vertices.
+
+The focused renderer check passed for data and power. An offline comparison using the production lead and bend meshes under uniform light reproduced the dark strip and found matching directional shade at the junction with the shared shader. A headless buffer check confirmed that the block format kept the baked color, packed light and normal at each submitted vertex.
