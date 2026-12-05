@@ -15,3 +15,7 @@ The occupied-cell comparison matched the previous layouts for all 189 buildable 
 The desalter and motor service conduits use the selected warm bronze finish. The color is fixed on the conduit and the texture generator supplies both the standard sprite and its shader maps.
 
 The 2 × 6 m, 4.5 × 11 m and 5 × 32 m desalter feeds have 180, 180 and 186 conduit facets, compared with 108, 108 and 120 before. The 22 kW and 500 kW motor feeds have 132 and 168 facets, compared with 24 and 30 before. The focused model gates and the final service and texture checks passed. The reference export covered seven models at isometric, +X and −Z views.
+
+## Large motor terminal entry
+
+The large motor kept the conduit endpoint after the removal of its original terminal box. The point sat about 101 mm outside the 500 kW casing. A compact 120 mm square entry now touches the casing and encloses the existing conduit endpoint. The entry uses a muted bare-steel finish with the warm bronze conduit. Comparison against 540 motor builds matched the previous layout and cell counts. Offline views show the connection on the 500 kW and 5.6 MW frames.

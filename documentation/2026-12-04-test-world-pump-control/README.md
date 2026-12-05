@@ -61,6 +61,7 @@ The owner saw the test world's desalter put out no products, its wash water stru
 - 2026-12-05: closed visible gaps at data and power cable sockets and aligned the targeting outline with straight offset runs. [CABLE_SOCKET_RENDER_REVIEW.md](CABLE_SOCKET_RENDER_REVIEW.md).
 - 2026-12-05: enabled painting of column-owned pipes, matched equipment nozzles to their connected pipe finishes and restored fixed connector-box finishes. [PIPELINE_PAINT_REVIEW.md](PIPELINE_PAINT_REVIEW.md#column-pipes-nozzles-and-connector-boxes).
 - 2026-12-05: closed the OH2 pump's bearing and casing joints and corrected the built-in conduit bends at desalters and motors. [EQUIPMENT_JOINTS_REVIEW.md](EQUIPMENT_JOINTS_REVIEW.md).
+- 2026-12-05: seated the large motor's built-in conduit in a casing-mounted entry and corrected lighting along external power and data cable leads. [EQUIPMENT_JOINTS_REVIEW.md](EQUIPMENT_JOINTS_REVIEW.md#large-motor-terminal-entry) and [CABLE_SOCKET_RENDER_REVIEW.md](CABLE_SOCKET_RENDER_REVIEW.md#lighting-beside-equipment).
 
 ## Documents
 

@@ -8,6 +8,24 @@ import java.util.*;
 
 class EquipmentServicesTest {
     @Test
+    void largeMotorConduitEndsInsideACasingMountedEntry() {
+        for (double rating : new double[]{500, 7100}) {
+            var shape = EquipmentShape.unit(EquipmentShape.Kind.MOTOR, rating, 1, EquipmentShape.Heading.NORTH, 0);
+            var motor = ProcessUnit.of(shape);
+            for (var detail : RenderDetail.values()) {
+                var surface = new ServiceSurface(motor.mesh(detail).facets().stream().map(Mesh::whole).toList());
+                var terminal = motor.terminalBox;
+                var casing = surface.ray(0, terminal, 1, Set.of(Mesh.Material.MOTOR_PANEL));
+                var entry = surface.bounds(Set.of(Mesh.Material.BARE_STEELWORK));
+                assertEquals(casing[0], entry[0], 1e-9);
+                for (int axis = 0; axis < 3; axis++)
+                    assertTrue(entry[axis] < terminal[axis] && terminal[axis] < entry[axis + 3],
+                            "The conduit end must be inside the motor's entry at " + rating + " kW, " + detail);
+            }
+        }
+    }
+
+    @Test
     void serviceConduitTurnsWithoutOverlappingTheOutsideCorner() {
         var mesh = new Mesh();
         EquipmentServices.tube(mesh, List.of(new double[]{-1, 0, 0}, new double[3], new double[]{0, 0, 1}), true, true);

@@ -2186,8 +2186,7 @@ public final class ProcessUnit {
      * fabricated octagonal stator frame {@code across} wide and {@code length} long with banded ends, round end shields and
      * the drive-end bearing; louvres on its sides ({@link Material#MOTOR_LOUVRE} panels 10 mm proud, their hidden back
      * left out); feet on a steel base frame on posts down to {@code floor}; a top-hat
-     * air-to-air cooler with its fan cowl at the front; the terminal box on its right side ({@link #terminalBox}) with its
-     * conduit down.
+     * air-to-air cooler with its fan cowl at the front; a casing-mounted entry on its right side for the service conduit.
      */
     void largeMotor(double x, double y, double z0, double across, double length, double floor) {
         largeMotor(x, y, z0, across, length, floor, 1);
@@ -2248,11 +2247,16 @@ public final class ProcessUnit {
         mesh.prism(cowl, rf, -c0, -end, 12, Material.MOTOR_PLAIN);
         mesh.annulus(cowl, .85 * rf, rf, -end, 12, 1, Material.MOTOR_PLAIN);
         grilledFan(cowl, .85 * rf, -end, Math.min(.15, .6 * (c0 - end)), 12, PUMP_SPEED);
-        // The terminal box on its side, its conduit to the ground.
+        // Seat the built-in conduit in an entry fixed to the casing between the louvre panels.
         double zt = (z0 + z1) / 2;
         framePoints.add(new double[]{x+boxSide*(r+.4*terminal),y-.35*r+.7*terminal,zt+terminal/2});
-
         terminalBox = new double[]{x + boxSide * (r + .2 * terminal), y - .35 * r + .35 * terminal, zt};
+        double casing = x + boxSide * r, entry = terminalBox[0] + boxSide * .05;
+        double atY = terminalBox[1], halfEntry = .06;
+        int back = boxSide > 0 ? 0 : 1;
+        box(new double[]{Math.min(casing, entry), atY - halfEntry, zt - halfEntry},
+                new double[]{Math.max(casing, entry), atY + halfEntry, zt + halfEntry},
+                ALL_FACES & ~(1 << back), Material.BARE_STEELWORK, false);
     }
 
     /** A louvre panel's faces on the {@code side} (-1 or +1 along x) of a body: all but its back, which lies on the body. */
