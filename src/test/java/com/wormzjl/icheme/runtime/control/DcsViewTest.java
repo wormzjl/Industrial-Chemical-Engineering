@@ -77,26 +77,29 @@ class DcsViewTest {
     }
 
     @Test
-    void aDischargeMeterUsesPumpDirectionOnTheDcsAndKeepsRealReversalSigned() {
-        var discharge = new UUID(1, 1);
-        var passive = new UUID(1, 2);
+    void aPlainPipeShowsFlowMagnitudeAndDirectionalChannelsKeepTheirSign() {
+        var first = new UUID(1, 1);
+        var second = new UUID(1, 2);
+        var valve = new UUID(1, 3);
+        var outlet = ControlInput.builtIn(15, 15, "flow_rate", Sensor.Kind.FLOW, "MOVER:OUTLET");
         var inputs = Map.of(
-                discharge, ControlInput.installed(new Sensor.Installed(new Instrument.Key(743, "pipe_west"), discharge, 1, Sensor.Kind.FLOW)),
-                passive, ControlInput.installed(new Sensor.Installed(new Instrument.Key(744, "pipe_west"), passive, 1, Sensor.Kind.FLOW)));
-        var forward = new Sensor.Reading(discharge, Sensor.Kind.FLOW, "pipe_west", -159.42, -.18435, 0, 20, Instrument.Availability.AVAILABLE);
-        var other = new Sensor.Reading(passive, Sensor.Kind.FLOW, "pipe_west", -4, -.004, 0, 20, Instrument.Availability.AVAILABLE);
-        var controllerReadings = Map.of(discharge, forward, passive, other);
+                first, ControlInput.installed(new Sensor.Installed(new Instrument.Key(743, "pipe_west"), first, 1, Sensor.Kind.FLOW)),
+                second, ControlInput.installed(new Sensor.Installed(new Instrument.Key(744, "pipe_east"), second, 1, Sensor.Kind.FLOW)),
+                valve, ControlInput.installed(new Sensor.Installed(new Instrument.Key(745, "valve_sensor"), valve, 1, Sensor.Kind.FLOW)),
+                outlet.instance(), outlet);
+        var negativeSample = new Sensor.Reading(first, Sensor.Kind.FLOW, "pipe_west", -159.42, -.18435, 0, 20, Instrument.Availability.AVAILABLE);
+        var positiveSample = new Sensor.Reading(second, Sensor.Kind.FLOW, "pipe_east", 4, .004, 0, 20, Instrument.Availability.AVAILABLE);
+        var valveSample = new Sensor.Reading(valve, Sensor.Kind.FLOW, "valve_sensor", -5, -.005, 0, 20, Instrument.Availability.AVAILABLE);
+        var outletSample = new Sensor.Reading(outlet.instance(), Sensor.Kind.FLOW, "flow_rate", -2, -.002, 0, 20, Instrument.Availability.AVAILABLE);
+        var controllerReadings = Map.of(first, negativeSample, second, positiveSample, valve, valveSample, outlet.instance(), outletSample);
 
-        var display = DcsView.displayReadings(inputs, controllerReadings, host -> host == 743);
-        assertEquals(159.42, display.get(discharge).value());
-        assertEquals(.18435, display.get(discharge).secondary());
-        assertSame(forward, controllerReadings.get(discharge));
-        assertSame(other, display.get(passive));
-
-        var backflow = new Sensor.Reading(discharge, Sensor.Kind.FLOW, "pipe_west", 5, .005, 0, 40, Instrument.Availability.AVAILABLE);
-        var reverseDisplay = DcsView.displayReadings(inputs, Map.of(discharge, backflow), host -> host == 743);
-        assertEquals(-5, reverseDisplay.get(discharge).value());
-        assertEquals(-.005, reverseDisplay.get(discharge).secondary());
+        var display = DcsView.displayReadings(inputs, controllerReadings);
+        assertEquals(159.42, display.get(first).value());
+        assertEquals(.18435, display.get(first).secondary());
+        assertSame(negativeSample, controllerReadings.get(first));
+        assertSame(positiveSample, display.get(second));
+        assertSame(valveSample, display.get(valve));
+        assertSame(outletSample, display.get(outlet.instance()));
     }
 
     @Test
