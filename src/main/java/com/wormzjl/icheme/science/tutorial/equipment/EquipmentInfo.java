@@ -36,12 +36,10 @@ public final class EquipmentInfo {
             EquipmentShape.Kind.FIXED_BED_GASIFIER));
 
     /**
-     * Kinds that work in the world (the cooling towers as reservoirs that cool their water, the drivers on the shaft
-     * trains, the converters as a vessel with two hidden ports, the substation as a power circuit's buffer) while the
-     * process simulator draws them only (its catalog's DRAWING_ONLY).
+     * Drivers, converters and substations work in the world. Their simulator entries are drawing only.
      */
-    public static final Set<EquipmentShape.Kind> SIMULATOR_SHAPE = Set.copyOf(EnumSet.of(EquipmentShape.Kind.INDUCED_DRAFT_COOLING_TOWER,
-            EquipmentShape.Kind.NATURAL_DRAFT_COOLING_TOWER, EquipmentShape.Kind.MOTOR, EquipmentShape.Kind.GENERATOR, EquipmentShape.Kind.GEARBOX,
+    public static final Set<EquipmentShape.Kind> SIMULATOR_SHAPE = Set.copyOf(EnumSet.of(
+            EquipmentShape.Kind.MOTOR, EquipmentShape.Kind.GENERATOR, EquipmentShape.Kind.GEARBOX,
             EquipmentShape.Kind.FLUID_CONVERTER, EquipmentShape.Kind.GAS_CONVERTER, EquipmentShape.Kind.SUBSTATION));
 
     /** The ids of the mod's other items that need something to work (a {@code .needs} line beside their {@code .serves}). */

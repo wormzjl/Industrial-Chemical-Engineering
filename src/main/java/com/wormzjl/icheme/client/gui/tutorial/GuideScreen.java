@@ -40,10 +40,14 @@ public class GuideScreen extends Screen {
     /** The step the guide's own tour completes. */
     public static final String TOURED = "welcome/help";
 
-    /** The screen a tour's "Show me" came from, which a close returns to (null: none, the guide closes to the world). */
+    /** The screen a shortcut or tour opened the guide from (null: closes to the world). */
     private net.minecraft.client.gui.screens.@org.jetbrains.annotations.Nullable Screen parent;
     /** The step to show once the screen is laid out (P4b: a tour's "Show me"), or null. */
     private @org.jetbrains.annotations.Nullable String showing;
+    /** The row to reveal on the first layout, normally the next guide step. */
+    private String initialStepAnchor = "step";
+    /** Opening an item's reference is a lookup, so it does not complete the guide's introductory step. */
+    private boolean itemLookup;
     /** P5: the open equipment page (an item id), or null; the page step that opened it, reported once it is read to its end. */
     protected @org.jetbrains.annotations.Nullable String pageId;
     /** The photo open in the viewer (batch 2026-11-18-tutorial-photos), or null: the steps. */
@@ -67,6 +71,18 @@ public class GuideScreen extends Screen {
         if (GuideClient.pages().page(id) != null) {
             screen.pageId = id;
             screen.revealed = true;
+        }
+        return screen;
+    }
+
+    /** An item's existing page, a linked step in its chapter, or the guide's normal opening chapter. */
+    static GuideScreen itemGuide(String itemId, @org.jetbrains.annotations.Nullable String step, Screen parent) {
+        var screen = page(itemId);
+        screen.parent = parent;
+        screen.itemLookup = true;
+        if (screen.pageId == null && step != null && guide().step(step) != null) {
+            screen.open = step.substring(0, step.indexOf('/'));
+            screen.initialStepAnchor = "step:" + step;
         }
         return screen;
     }
@@ -145,7 +161,7 @@ public class GuideScreen extends Screen {
 
     @Override
     protected void init() {
-        GuideClient.report(OPENED);
+        if (!itemLookup) GuideClient.report(OPENED);
         if (open == null) {
             var current = GuideClient.progress().current(guide());
             open = current == null ? guide().chapters().getFirst().id() : current.substring(0, current.indexOf('/'));
@@ -158,7 +174,7 @@ public class GuideScreen extends Screen {
         }
         if (!revealed) {
             revealed = true;
-            var step = page.anchors().get("step");
+            var step = page.anchors().get(initialStepAnchor);
             if (step != null) offset = page.reveal(step, offset);
         }
     }
