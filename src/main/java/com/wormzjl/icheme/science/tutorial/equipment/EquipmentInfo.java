@@ -112,9 +112,10 @@ public final class EquipmentInfo {
         return null;
     }
 
-    /** The page lines of one of the mod's other items: its {@code .serves}, and its {@code .needs} where it needs something. */
+    /** The shared Field Guide and JEI description keys for an ordinary item. */
     public static List<String> itemPageKeys(String itemId) {
-        var serves = "tutorial.icheme.item." + itemId + ".serves";
-        return ITEMS_THAT_NEED.contains(itemId) ? List.of(serves, "tutorial.icheme.item." + itemId + ".needs") : List.of(serves);
+        var key = "tutorial.icheme.item." + itemId;
+        if (itemId.equals("pipe_laying_tool")) return List.of(key + ".serves", key + ".use");
+        return ITEMS_THAT_NEED.contains(itemId) ? List.of(key + ".serves", key + ".needs") : List.of(key + ".serves");
     }
 }

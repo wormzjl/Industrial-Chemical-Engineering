@@ -42,6 +42,8 @@ public class GuideScreen extends Screen {
 
     /** The screen a shortcut or tour opened the guide from (null: closes to the world). */
     private net.minecraft.client.gui.screens.@org.jetbrains.annotations.Nullable Screen parent;
+    /** Keep the Items view's selection and scroll position while the Chapters tab is open. */
+    private @org.jetbrains.annotations.Nullable GuideItemsScreen items;
     /** The step to show once the screen is laid out (P4b: a tour's "Show me"), or null. */
     private @org.jetbrains.annotations.Nullable String showing;
     /** The row to reveal on the first layout, normally the next guide step. */
@@ -73,6 +75,18 @@ public class GuideScreen extends Screen {
             screen.revealed = true;
         }
         return screen;
+    }
+
+    /** A chapter view reached from an item lookup. Closing it returns to the lookup's original screen. */
+    static GuideScreen lookup(Screen parent) {
+        var screen = new GuideScreen();
+        screen.parent = parent;
+        screen.itemLookup = true;
+        return screen;
+    }
+
+    void cacheItems(GuideItemsScreen items) {
+        this.items = items;
     }
 
     /** An item's existing page, a linked step in its chapter, or the guide's normal opening chapter. */
@@ -295,6 +309,15 @@ public class GuideScreen extends Screen {
 
     /** Carries out a page action. */
     protected void act(String action) {
+        if (GuidePage.ITEMS_TAB.equals(action)) {
+            if (minecraft == null) return;
+            if (parent instanceof GuideItemsScreen parentItems) minecraft.setScreen(parentItems);
+            else {
+                if (items == null) items = new GuideItemsScreen(parent, this, null);
+                minecraft.setScreen(items);
+            }
+            return;
+        }
         if (action.equals("help")) {
             help();
             return;

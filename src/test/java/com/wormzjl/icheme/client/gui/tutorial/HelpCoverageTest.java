@@ -39,7 +39,8 @@ class HelpCoverageTest {
      * hosts one for each tab and one for each Overview door layout (DeviceTour; their anchors: DeviceTourTest); the dialogs,
      * the machine page, the control panel and the constructor theirs (ScreenTours; their anchors: ScreenToursTest).
      */
-    static final Map<String, Set<String>> TOURED = Map.ofEntries(Map.entry("GuideScreen", Set.of("guide")), Map.entry("FluidDeviceScreen", devicePages()),
+    static final Map<String, Set<String>> TOURED = Map.ofEntries(Map.entry("GuideScreen", Set.of("guide")),
+            Map.entry("GuideItemsScreen", Set.of("guide.items")), Map.entry("FluidDeviceScreen", devicePages()),
             Map.entry("ProcessSimulatorScreen", Set.of("simulator.sheet", "simulator.results", "simulator.sizing", "simulator.materials", "simulator.basis")),
             Map.entry("AssemblyScreen", Set.of("assembly.structure", "assembly.operation")), Map.entry("GaugeScreen", Set.of(ScreenTours.GAUGE)),
             Map.entry("PipelineToolScreen", Set.of(ScreenTours.PIPELINE_TOOL)), Map.entry("VesselScreen", Set.of(ScreenTours.VESSEL)),

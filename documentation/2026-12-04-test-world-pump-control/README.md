@@ -49,6 +49,7 @@ The owner saw the test world's desalter put out no products, its wash water stru
 - 2026-12-05: labeled the bore-editing mode Pipe Resize in the Piping Multitool.
 - 2026-12-05: doubled running equipment loop reach and added metal footsteps to constructed equipment ladders. [EQUIPMENT_AUDIO_REVIEW.md](EQUIPMENT_AUDIO_REVIEW.md).
 - 2026-12-05: added a Field Guide hover shortcut to JEI items and updated descriptions for equipment and tools. [JEI_ITEM_HELP_REVIEW.md](JEI_ITEM_HELP_REVIEW.md).
+- 2026-12-05: added the selected split-view Items browser to the Field Guide and routed the JEI hover shortcut to it. [FIELD_GUIDE_ITEMS_REVIEW.md](FIELD_GUIDE_ITEMS_REVIEW.md).
 
 ## Documents
 

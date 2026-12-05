@@ -92,7 +92,11 @@ Flow basis: `SimulatorRender` draws in moles; add `-Dbasis=MASS` or `-Dbasis=VOL
 - `SimulatorIcons.java`: the simulator's equipment symbols as vector shapes, in three styles, drawn at any size.
 - `SimulatorSizing.java`: the Sizing tab. Its numbers come from `tools/process-simulator/sizing-sample.tsv`, which `SizingProbe` writes, so a sheet cannot drift from the probe.
 
+Use `-Donly=guide-items` with `GuiPrototypes` to render the Field Guide item browser in both themes, including wide and compact list, detail and filter states.
+
 ## History
+
+- 2026-12-05: added the approved Field Guide Items split view and its compact and scrolled renders.
 
 - 2026-12-05, batch 2026-12-04-test-world-pump-control: `CoolingOverviewRender.java` shows one target-temperature field for induced draft and measured readings for both tower designs. Run `GuiPrototypes` with `-Donly=cooling-overview-built`.
 

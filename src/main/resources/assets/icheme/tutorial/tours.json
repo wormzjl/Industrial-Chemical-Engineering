@@ -6,6 +6,15 @@
       { "anchor": "media" }
     ]
   },
+  "guide.items": {
+    "stops": [
+      { "anchor": "search" },
+      { "anchor": "category" },
+      { "anchor": "results" },
+      { "anchor": "related" },
+      { "anchor": "chapters" }
+    ]
+  },
   "fluid_device.still": {
     "film": "still_inside",
     "stops": [

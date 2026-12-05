@@ -1,7 +1,6 @@
 package com.wormzjl.icheme.client.gui.tutorial;
 
 import com.wormzjl.icheme.network.TutorialNetwork;
-import com.wormzjl.icheme.science.tutorial.equipment.ItemGuideLinks;
 import com.wormzjl.icheme.science.tutorial.guide.Guide;
 import com.wormzjl.icheme.science.tutorial.guide.GuideFile;
 import com.wormzjl.icheme.science.tutorial.guide.Progress;
@@ -52,11 +51,11 @@ public final class GuideClient {
         mc.tell(() -> mc.setScreen(GuideScreen.page(id)));
     }
 
-    /** Opens an item's equipment page or guide step, then returns to the screen that invoked the shortcut. */
+    /** Looks up an item in the catalogue. Closing it returns to the screen that invoked the shortcut. */
     public static void openItemGuide(String itemId, Screen parent) {
         var mc = net.minecraft.client.Minecraft.getInstance();
         mc.tell(() -> {
-            if (mc.screen == parent) mc.setScreen(GuideScreen.itemGuide(itemId, ItemGuideLinks.step(itemId), parent));
+            if (mc.screen == parent) mc.setScreen(new GuideItemsScreen(parent, GuideScreen.lookup(parent), itemId));
         });
     }
 

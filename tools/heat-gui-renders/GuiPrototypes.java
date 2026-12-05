@@ -96,6 +96,7 @@ public final class GuiPrototypes {
         else if (only.startsWith("equipment-constructor-heater-")) all = heaterConstructors();
         else if (only.startsWith("exchanger-overview")) all = exchangerOverviews();
         else if (only.startsWith("door-removal")) all = framed(DoorRemovalPrototypes.sheets());
+        else if (only.startsWith("guide-items")) all = GuideItemsRender.sheets();
         else all = prototypes();
         for (var p : all) {
             if (!p.file().startsWith(only)) continue;
@@ -113,6 +114,7 @@ public final class GuiPrototypes {
     static List<Prototype> prototypes() {
         // The plain device pages draw in one batch, as FluidDeviceScreen draws every page's frame.
         var out = new ArrayList<>(calculator());
+        out.addAll(GuideItemsRender.sheets());
         out.addAll(assembly());
         out.addAll(constructor());
         for (var mode : PipelineToolMode.values()) out.add(pipelineTool(mode));
