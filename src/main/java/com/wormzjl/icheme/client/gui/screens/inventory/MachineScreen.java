@@ -158,8 +158,7 @@ public final class MachineScreen extends AbstractContainerScreen<MachineMenu> im
         door.keep(this::box, (spec, slot) -> addRenderableWidget(SkinButton.of(spec, slot, this::act, MachineScreen::skin)),
                 (spec, slot) -> addRenderableWidget(RotarySwitchWidget.of(spec, slot, MachineScreen::skin, this::settingsPending, this::act)));
         signature = signature(rows);
-        // The Overview tab, latched; a drive's or a generator's Control and Program (brief 8) open its own controller
-        // (control_host), off with their hover while it may hold none (held, or a running column works its train); the theme key.
+        // The Overview tab is latched. Control opens the machine's controller when the machine can host one.
         boolean hosts = com.wormzjl.icheme.runtime.control.BuiltInHosts.drive(menu.kind());
         var tabs = FluidGuiLayout.tabs(imageWidth, hosts ? 1 + com.wormzjl.icheme.client.gui.common.DeviceTour.DOORS.size() : 1);
         var tab = tabs.getFirst();

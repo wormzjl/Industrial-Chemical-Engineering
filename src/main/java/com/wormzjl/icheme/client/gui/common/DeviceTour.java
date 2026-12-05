@@ -26,10 +26,9 @@ public final class DeviceTour {
             "datasheet", "safety_valve", "performance", "analyser");
 
     /**
-     * The tabs that open another screen instead of a page here: a valve's own controller's Control and Program (brief 7,
-     * {@code control_host}). The screen never shows them as its page, so they have no tour of their own.
+     * Control opens the device's own controller, where the player can use the simple form or edit a program.
      */
-    public static final List<String> DOORS = List.of("control", "program");
+    public static final List<String> DOORS = List.of("control");
 
     /**
      * The Overview's door layouts, by what leads the device column ({@code DeviceColumn.Input.lead}) and what the glass

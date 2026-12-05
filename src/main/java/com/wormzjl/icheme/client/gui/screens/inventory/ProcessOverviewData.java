@@ -78,8 +78,9 @@ final class ProcessOverviewData {
             var cell = port.cell();
             var at = vessel.origin().offset(cell.x(), cell.y(), cell.z());
             var face = Direction.fromDelta(port.dx(), port.dy(), port.dz());
-            if (face != null) connections.add(new Connection(port.nozzle() + "/" + face.name(),
-                    nozzles.get(port.nozzle()).role(), at, face));
+            var role = nozzles.get(port.nozzle()).role();
+            if (face != null && (kind != Kind.PUMP || role == Role.SUCTION || role == Role.DISCHARGE))
+                connections.add(new Connection(port.nozzle() + "/" + face.name(), role, at, face));
         }
         Role passageInlet = kind == Kind.KETTLE ? Role.TUBE_INLET : kind == Kind.STILL ? Role.WATER_INLET : null;
         boolean passage = connections.stream().anyMatch(port -> port.role() == passageInlet && position.equals(port.cell()));
@@ -215,7 +216,8 @@ final class ProcessOverviewData {
             sources.add(new OverviewSample(CAPTURED, CAPTURED, texts.get("overview.captured_solids"),
                     true, view != null && view.filter() != null, null));
         }
-        if (kind == Kind.PIPE || kind == Kind.VALVE || kind == Kind.DIVERTER || kind == Kind.FILTER || isSafetyValve() || isRotating()) {
+        if (kind == Kind.PIPE || kind == Kind.VALVE || kind == Kind.DIVERTER || kind == Kind.FILTER
+                || isSafetyValve() || isRotating() && kind != Kind.PUMP) {
             var stream = view == null ? null : throughFlow(view, !isRotating());
             if (!isRotating() || stream != null)
                 sources.add(new OverviewSample(THROUGHFLOW, THROUGHFLOW,
@@ -261,11 +263,22 @@ final class ProcessOverviewData {
                 if (water != condenser) continue;
             }
             var reading = readings.stream().filter(connection::matches).findFirst().orElse(null);
+            if (kind == Kind.PUMP && connection.cell() == null && readings.size() == 2)
+                reading = readings.get(connection.inlet() ? 0 : 1);
             String label = names.get("vessel.role." + connection.role().name().toLowerCase(Locale.ROOT));
             var port = publishedPort(view, connection.role(), condenser);
             boolean flowing = flowing(reading);
             String status = nozzleStatus(reading, texts);
-            if (port != null && (reading == null || !reading.sampled())) {
+            if (kind == Kind.PUMP) {
+                // One card for each physical flange, even when idle or awaiting a first sample.
+                FluidView.Port sample = null;
+                if (reading != null) {
+                    sample = connection.inlet() ? reading.entering() : reading.leaving();
+                    if (sample == null) sample = connection.inlet() ? reading.leaving() : reading.entering();
+                }
+                sources.add(new OverviewSample(connection.key(), connection.key(), label, false,
+                        reading != null && reading.sampled(), sample));
+            } else if (port != null && (reading == null || !reading.sampled())) {
                 sources.add(new OverviewSample(connection.key(), connection.key(), label, false, true, port));
                 flowing = port.massFlow() != 0;
                 status = texts.get(flowing ? "flowing" : "overview.no_flow");

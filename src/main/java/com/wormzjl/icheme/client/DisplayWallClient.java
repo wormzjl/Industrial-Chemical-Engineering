@@ -1,7 +1,6 @@
 package com.wormzjl.icheme.client;
 
 import com.wormzjl.icheme.IChemE;
-import com.wormzjl.icheme.client.gui.control.ConsoleViews;
 import com.wormzjl.icheme.client.gui.control.PlantOverlay;
 import com.wormzjl.icheme.client.gui.control.WallPainter;
 import com.wormzjl.icheme.client.gui.control.WallView;
@@ -143,24 +142,13 @@ public final class DisplayWallClient {
 
     // ---- The right-click ----
 
-    /**
-     * A right-click on panel {@code pos} at world point {@code at}: the wall's station menu opens on the server, on the
-     * Flowsheet page with the item under the click picked (the console's kept view says so to the screen), or on the Wall page
-     * when nothing is under it. False where the panel is no formed wall's.
-     */
+    /** A right-click on a formed wall opens the source DCS. */
     public static boolean use(BlockPos pos, Vec3 at) {
         var mc = Minecraft.getInstance();
         if (mc.level == null) return false;
         var panel = formed(mc.level, pos);
         if (panel == null) return false;
-        var found = found(panel, at);
-        var origin = origin(panel);
-        var pick = found == null ? null : pick(found);
-        String kind = pick == null ? found != null && found.hit().kind() == WallPainter.Kind.ALARM ? "alarm" : "" : pick.kind();
-        String tab = kind.isEmpty() ? "WALL" : "FLOWSHEET";
-        // No zoom kept: the Flowsheet page fits the sheet and centres the pick (ControlFlowsheetPage.open).
-        ConsoleViews.keep(panel.wall(), new ConsoleViews.Kept(tab, Double.NaN, Double.NaN, Double.NaN, pick));
-        ControlNetwork.openWall(origin, kind, pick == null ? "" : pick.key());
+        ControlNetwork.openWall(origin(panel), "", "");
         return true;
     }
 

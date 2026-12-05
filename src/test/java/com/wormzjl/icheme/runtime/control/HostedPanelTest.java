@@ -3,6 +3,9 @@ package com.wormzjl.icheme.runtime.control;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.wormzjl.icheme.world.level.block.RegistryRealignment;
+import com.wormzjl.icheme.runtime.fluid.HeatUnit;
+import com.wormzjl.icheme.runtime.instrument.Sensor;
+import com.wormzjl.icheme.science.equipment.HeatSides;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
@@ -22,6 +25,17 @@ import org.junit.jupiter.api.Test;
 class HostedPanelTest {
     private static final long VALVE = 20;
     private static final String WORLD = "minecraft:overworld";
+
+    @Test
+    void anAirCoolerControllerUsesTemperatureUntilItsInputIsSelected() {
+        var target = new HeatUnit.Control(HeatUnit.Mode.OUTLET_TEMPERATURE, 320.0, 0, .5);
+        var cooler = new HeatUnit(HeatSides.Unit.AIR_COOLER, HeatSides.Side.TUBE, 10, 0, target, 0);
+        var displayed = ControlPublication.displaySettings(ControlSettings.EMPTY, cooler);
+        assertEquals(Sensor.Unit.KELVIN, displayed.unit());
+        assertEquals(320.0, displayed.target());
+        var level = new ControlSettings("", false, UUID.randomUUID(), 12, Sensor.Unit.METRE, 2, ControlSettings.Action.OUTLET);
+        assertSame(level, ControlPublication.displaySettings(level, cooler));
+    }
 
     private static ControlFacts image() throws Exception {
         return ControlFacts.load(TagParser.parseTag(Files.readString(Path.of("src/test/resources/compat/control/control-7-hosted.snbt"))));

@@ -1,6 +1,7 @@
 package com.wormzjl.icheme.client.gui.control;
 
 import com.wormzjl.icheme.client.gui.common.HeatControlColumn;
+import com.wormzjl.icheme.client.gui.common.DcsColumns;
 import com.wormzjl.icheme.client.gui.common.kit.Canvas;
 import com.wormzjl.icheme.client.gui.common.kit.FlowsheetPainter;
 import com.wormzjl.icheme.client.gui.common.kit.Measure;
@@ -8,6 +9,10 @@ import com.wormzjl.icheme.client.gui.common.kit.Palette;
 import com.wormzjl.icheme.client.gui.common.kit.Rect;
 import com.wormzjl.icheme.client.gui.common.kit.Skin;
 import com.wormzjl.icheme.client.gui.flowsheet.SheetLayout;
+import com.wormzjl.icheme.client.gui.flowsheet.SheetGestures;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
+import java.util.Locale;
 import com.wormzjl.icheme.client.gui.flowsheet.SheetPainter;
 import com.wormzjl.icheme.client.gui.flowsheet.SheetState;
 import com.wormzjl.icheme.client.gui.flowsheet.SheetView;
@@ -103,6 +108,87 @@ public final class WallPainter {
             case PANES -> panes(c, skin, view, w, h, t, hits);
         }
         return hits;
+    }
+
+    /** Paints the DCS page the operator is viewing, without its interactive controls. */
+    public static List<Hit> mirror(Canvas c, Skin skin, WallView view, CompoundTag display, int cols, int rows,
+                                   ProgramUnits units, HeatControlColumn.Texts t) {
+        if (!display.contains("screen", Tag.TAG_COMPOUND)) return paint(c, skin, view, cols, rows, t);
+        var screen = display.getCompound("screen");
+        String tab = screen.getString("tab");
+        int w = cols * CELL, h = rows * CELL;
+        var measure = c.measure();
+        c.fill(0, 0, w, h, Palette.BG);
+        if (tab.equals("FLOWSHEET")) {
+            var hits = new ArrayList<Hit>();
+            int top = view.alarm().isEmpty() ? 0 : ALARM;
+            if (top > 0) c.text(measure.cut(view.alarm(), w - 12), 6, 6, Palette.RED);
+            var pick = new PlantOverlay.Pick(screen.getString("pickKind"), screen.getString("pickKey"), screen.getString("pickSlot"));
+            sheet(c, skin, view, new Rect(0, top, w, h - top), t, hits, pick);
+            return hits;
+        }
+        String title = t.get("control.dcs.tab." + tab.toLowerCase(Locale.ROOT));
+        c.text(title, 6, 6, Palette.TEXT);
+        c.hLine(0, w, 18, Palette.LINE);
+        if (tab.equals("TAGS") || screen.getBoolean("picking")) {
+            drawTags(c, display, w, h, units, t);
+        } else if (tab.equals("TRENDS")) {
+            drawTrends(c, skin, display, screen, w, h, units, t);
+        }
+        return List.of();
+    }
+
+    private static void drawTags(Canvas c, CompoundTag display, int w, int h, ProgramUnits units, HeatControlColumn.Texts t) {
+        var m = c.measure();
+        String find = display.getString("tagFind");
+        String shown = t.get("control.dcs.tags.paged", find.isEmpty() ? display.getInt("tagCount") : find,
+                display.getInt("tagPage") + 1, display.getInt("tagPages"));
+        c.text(m.cut(shown, w - 12), 6, 23, Palette.MUTED);
+        var rows = display.getList("tags", Tag.TAG_COMPOUND);
+        int line = m.height() + 3, top = 38, perColumn = Math.max(1, (h - top) / line);
+        int columns = Math.max(1, w / 236), columnWidth = w / columns;
+        int first = Math.clamp(display.getCompound("screen").getInt("firstTag"), 0, Math.max(0, rows.size() - 1));
+        for (int i = first; i < Math.min(first + columns * perColumn, rows.size()); i++) {
+            var row = rows.getCompound(i);
+            var values = WallViews.value(row, units);
+            String value = row.getString("kind").equals("ALARM") && row.contains("value", Tag.TAG_DOUBLE)
+                    ? t.get(row.getDouble("value") != 0 ? "control.dcs.raised" : "control.dcs.clear")
+                    : String.join(" ", values).strip();
+            int col = (i - first) / perColumn * columnWidth;
+            int y = top + (i - first) % perColumn * line;
+            int valueWidth = Math.min(m.width(value), columnWidth / 2);
+            c.text(m.cut((row.getString("id") + " " + row.getString("name")).strip(), columnWidth - valueWidth - 18),
+                    col + 6, y, Palette.TEXT);
+            c.text(m.cut(value, valueWidth), col + columnWidth - valueWidth - 6, y, Palette.TEXT);
+        }
+    }
+
+    private static void drawTrends(Canvas c, Skin skin, CompoundTag display, CompoundTag screen, int w, int h,
+                                   ProgramUnits units, HeatControlColumn.Texts t) {
+        var readings = display.getCompound("trends").getList("readings", Tag.TAG_COMPOUND);
+        var m = c.measure();
+        int line = m.height() + 3, columns = 2;
+        int perColumn = (readings.size() + columns - 1) / columns;
+        int legend = perColumn * line;
+        var plot = skin.well(c, new Rect(4, 23, w - 8, h - 30 - legend));
+        var points = new ArrayList<TrendPlot.Line>();
+        for (int i = 0; i < readings.size(); i++) {
+            var row = readings.getCompound(i);
+            var bits = row.getIntArray("points");
+            var values = new float[bits.length];
+            for (int j = 0; j < values.length; j++) values[j] = Float.intBitsToFloat(bits[j]);
+            int colour = DcsColumns.TREND_COLOURS.get(i % DcsColumns.TREND_COLOURS.size());
+            points.add(new TrendPlot.Line(values, colour));
+            boolean chosen = screen.hasUUID("trend") && row.hasUUID("instance") && screen.getUUID("trend").equals(row.getUUID("instance"));
+            int x = 7 + i / perColumn * (w / columns), y = h - legend - 3 + i % perColumn * line;
+            if (chosen) c.hLine(x, x + w / columns - 14, y + m.height(), colour);
+            String reading = row.getString("id");
+            if (reading.isEmpty()) reading = t.get("control.dcs.trends.gone");
+            String value = String.join(" ", WallViews.value(row, units)).strip();
+            c.text(m.cut(reading + "  " + value, w / columns - 14), x, y, colour);
+        }
+        var marks = TrendPlot.marks(screen.getInt("spanSeconds"), t);
+        TrendPlot.draw(c, plot, points, marks, -1, "", m);
     }
 
     // ---- The layouts ----
@@ -246,16 +332,28 @@ public final class WallPainter {
 
     /** The station's sheet in {@code area}, fitted to the framed part or the whole sheet; its tiles and bubbles join the hit list. */
     private static @Nullable Drawn sheet(Canvas c, Skin skin, WallView view, Rect area, HeatControlColumn.Texts t, List<Hit> hits) {
+        return sheet(c, skin, view, area, t, hits, null);
+    }
+
+    private static @Nullable Drawn sheet(Canvas c, Skin skin, WallView view, Rect area, HeatControlColumn.Texts t, List<Hit> hits,
+                                         PlantOverlay.@Nullable Pick pick) {
         if (view.plant() == null || area.w() <= 0 || area.h() <= 0) return null;
         var m = c.measure();
         var flowsheet = PlantOverlay.sheet(view.plant(), m);
         var layout = SheetLayout.of(flowsheet, m);
         var overlay = PlantOverlay.place(layout, view.plant().bubbles(), b -> Math.max(m.width(b.id()), 40));
         var v = fitted(view, area, layout, overlay);
-        SheetPainter.draw(c, layout, new SheetState(flowsheet, null, null, 0, null), v, null, null, t);
+        var selection = pick != null && pick.kind().equals("tile") ? new SheetGestures.Selection(true, pick.key()) : null;
+        SheetPainter.draw(c, layout, new SheetState(flowsheet, null, null, 0, null), v, selection, null, t);
         c.clip(area);
         var p = new FlowsheetPainter(c, (int) Math.round(v.canvasX(0)), (int) Math.round(v.canvasY(0)), v.zoom(), 1);
-        PlantOverlay.draw(c, p, overlay, view.shown(), v.zoom(), null, skin.glass());
+        boolean bubble = pick != null && (pick.kind().equals("instrument") || pick.kind().equals("controller"));
+        PlantOverlay.draw(c, p, overlay, view.shown(), v.zoom(), bubble ? pick.key() : null, skin.glass());
+        if (pick != null && pick.kind().equals("member")) {
+            var box = layout.box(pick.key());
+            var part = box == null ? null : PlantOverlay.part(box, pick.slot());
+            if (part != null) PlantGlass.frame(c, v, part.rect());
+        }
         c.unclip();
         for (var b : layout.boxes()) {
             var r = clipped(canvas(v, b.rect()), area);

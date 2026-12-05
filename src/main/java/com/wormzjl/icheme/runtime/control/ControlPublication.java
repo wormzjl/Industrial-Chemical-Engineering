@@ -31,6 +31,7 @@ final class ControlPublication {
     private final Set<ControlPanelMenu> watchers =
             Collections.newSetFromMap(new IdentityHashMap<>());
     private final Map<UUID, Published> published = new HashMap<>();
+    private final Map<UUID, DcsDisplay> displays = new HashMap<>();
     private final Map<UUID, String> status = new HashMap<>();
     /** Each box program's block outputs at its last scan ({@code ControlLaw#values}), null before its first. */
     private final java.util.function.Function<UUID, Map<String, com.wormzjl.icheme.science.control.Signal[]>> values;
@@ -217,14 +218,20 @@ final class ControlPublication {
         wallSender = Objects.requireNonNull(sender);
     }
 
-    /**
-     * Player {@code player} watches wall {@code wall}: its cached view at once, else the view in the station's last published
-     * snapshot (a read only: nothing is built); refused beyond {@link WallFeed#MAX} walls.
-     */
+    DcsDisplay display(UUID source) {
+        return displays.getOrDefault(source, DcsDisplay.DEFAULT);
+    }
+
+    void display(UUID source, DcsDisplay display) {
+        displays.put(source, display);
+    }
+
+    /** Replays the linked terminal's cached publication when a client begins watching a wall. */
     boolean watchWall(UUID player, UUID wall) {
         return walls.watch(player, wall, id -> {
-            var cached = published.get(id);
-            return cached == null || !cached.view().contains("wallView", Tag.TAG_COMPOUND) ? null : cached.view().getCompound("wallView");
+            var record = facts.panel(id);
+            var source = hosts.wallSource(record);
+            return linkedView(record, source, source == null ? null : published.get(source.id()));
         }, wallSender);
     }
 
@@ -252,13 +259,17 @@ final class ControlPublication {
         status.remove(panel);
         published.remove(panel);
         plants.remove(panel);
+        displays.remove(panel);
         walls.forget(panel);
     }
 
     /** Adds the hosts each watched menu's bus reaches: the publication shows their readings. */
     void watchedHosts(Set<Long> needed) {
         for (var menu : watchers) needed.addAll(hosts.busHosts(menu.panel()));
-        for (var wall : walls.walls()) needed.addAll(hosts.busHosts(wall));
+        for (var wall : walls.walls()) {
+            var source = hosts.wallSource(facts.panel(wall));
+            if (source != null) needed.addAll(hosts.busHosts(source.id()));
+        }
     }
 
     void publish(Map<UUID, ControlInput> sensors, Map<UUID, Sensor.Reading> readings) {
@@ -272,11 +283,11 @@ final class ControlPublication {
             if (menu.column() > 0) updateColumnView(current, menu.column());
             menu.publish(pageView(menu, current));
         }
-        // The watched walls (brief 20): one snapshot a station, shared with its open menus, and one view a wall to its watchers.
         walls.publish(id -> facts.panel(id) == null || !facts.panel(id).isWall(), id -> {
-            if (refreshed.add(id)) refresh(id, sensors, readings);
-            var cached = published.get(id);
-            return cached == null || !cached.view().contains("wallView", Tag.TAG_COMPOUND) ? null : cached.view().getCompound("wallView");
+            var wall = facts.panel(id);
+            var source = hosts.wallSource(wall);
+            if (source != null && refreshed.add(source.id())) refresh(source.id(), sensors, readings);
+            return linkedView(wall, source, source == null ? null : published.get(source.id()));
         }, wallSender);
     }
 
@@ -288,57 +299,54 @@ final class ControlPublication {
         var view = snapshot(owner, sensors, readings);
         var plant = plants.get(owner);
         published.put(owner, new Published(view, topology, selected, trends.histories(owner), trends.newest(owner), plant == null ? null : plant.sheet()));
-        // A display wall's view (brief 20), built once with the snapshot: its watchers and its Wall page read it.
-        var wall = wallView(facts.panel(owner), published.get(owner), readings);
-        if (wall != null) view.put("wallView", wall);
     }
 
-    /**
-     * A wall's view (brief 20): only what its painter reads, never the controllers' rows: its facts ({@code wall}), the plant sheet,
-     * its instruments' values and its tiles' words, the alarms, its chosen readings in order (each the Tags page's row with its loop's
-     * {@code mode}, AUTO or HAND, and its instrument's {@code span} where it has one; a reading the bus no longer reaches by its
-     * {@code instance} only) and, for the panes, the plotted readings' last 30 minutes.
-     */
-    private @Nullable CompoundTag wallView(ControlFacts.@Nullable Panel wall, @Nullable Published cached, Map<UUID, Sensor.Reading> readings) {
-        if (wall == null || !wall.isWall() || cached == null) return null;
-        var root = cached.view();
+    /** The wall displays the source DCS presentation over the last process publication. */
+    private CompoundTag linkedView(ControlFacts.Panel wall, ControlFacts.@Nullable Panel source, @Nullable Published cached) {
         var view = new CompoundTag();
-        view.put("wall", wall.wall().save());
-        for (var key : List.of("plant", "bubbles", "tileWords", "alarms"))
-            if (root.contains(key)) view.put(key, root.get(key));
-        var rows = new HashMap<UUID, CompoundTag>();
-        for (var t : root.getList("tags", Tag.TAG_COMPOUND)) {
-            var row = (CompoundTag) t;
-            if (row.hasUUID("instance")) rows.put(row.getUUID("instance"), row);
+        if (source == null || cached == null) {
+            view.putString("status", wall.wall().source() == null ? "not_linked" : source == null ? "no_link" : "waiting");
+            return view;
         }
-        var chosen = new ListTag();
-        for (var id : wall.wall().readings()) {
-            var reached = rows.get(id);
-            var row = reached == null ? new CompoundTag() : reached.copy();
-            row.putUUID("instance", id);
-            row.remove("readBy");
-            if (reached != null) {
-                var mode = loopMode(id);
-                if (!mode.isEmpty()) row.putString("mode", mode);
-                var r = readings.get(id);
-                if (r != null && r.span() > 0) row.putDouble("span", r.span());
-            }
-            chosen.add(row);
+        var active = display(source.id());
+        var root = cached.view();
+        view.put("screen", active.screen());
+        view.putUUID("source", source.id());
+        // Keep the physical size and facing. Framing comes from the DCS viewport.
+        var shape = wall.wall();
+        view.put("wall", WallFacts.of(shape.facing(), shape.cols(), shape.rows())
+                .set(WallFacts.Layout.SHEET_READINGS, "", List.of(), active.frame()).save());
+        if (active.tab() == DcsView.Tab.FLOWSHEET) {
+            for (var key : List.of("plant", "bubbles", "tileWords", "alarms"))
+                if (root.contains(key)) view.put(key, root.get(key));
         }
-        view.put("readings", chosen);
-        if (wall.wall().layout() == WallFacts.Layout.PANES)
-            view.put("trends", DcsView.trends(root.getList("trendInfo", Tag.TAG_COMPOUND), cached.history(), cached.trendTick(), DcsView.Span.THIRTY_MINUTES));
+        if (active.tab() == DcsView.Tab.TAGS || active.picking())
+            DcsView.page(view, root.getList("tags", Tag.TAG_COMPOUND), active.kind(), active.find(), active.page());
+        if (active.tab() == DcsView.Tab.TRENDS) {
+            var trends = DcsView.trends(root.getList("trendInfo", Tag.TAG_COMPOUND), cached.history(), cached.trendTick(), active.span());
+            view.put("trends", trends);
+        }
         return view;
     }
 
-    /** The mode of the loop that reads {@code reading}: HAND where its controller holds a hand value, AUTO where it runs, else none. */
-    private String loopMode(UUID reading) {
-        for (var p : facts.panels()) {
-            if (p.dcs() || !reading.equals(p.settings().sensor())) continue;
-            if (p.holdsHand()) return "HAND";
-            if (p.settings().enabled()) return "AUTO";
+    private void wallLinks(ControlPanelMenu menu, CompoundTag view) {
+        var source = facts.panel(menu.panel());
+        if (source == null || !menu.localDcs()) return;
+        var rows = new ListTag();
+        for (var id : new TreeSet<>(hosts.reached(source.id()))) {
+            var wall = facts.panel(id);
+            if (wall == null || !wall.isWall() || facts.heldPanel(id) || !wall.dimension().equals(source.dimension())) continue;
+            var row = new CompoundTag();
+            row.putUUID("id", id);
+            row.putLong("position", wall.position().asLong());
+            row.putLong("revision", wall.revision());
+            row.putBoolean("linked", source.id().equals(wall.wall().source()));
+            rows.add(row);
         }
-        return "";
+        int pages = pageCount(rows, 12);
+        view.putInt("displayPages", pages);
+        view.putInt("displayPage", Math.min(menu.devicePage(), pages - 1));
+        view.put("wallLinks", page(rows, menu.devicePage(), 12, null));
     }
 
     /**
@@ -440,18 +448,10 @@ final class ControlPublication {
         return row;
     }
 
-    private static CompoundTag pageView(ControlPanelMenu menu, Published cached) {
+    private CompoundTag pageView(ControlPanelMenu menu, Published cached) {
         var root = cached.view();
-        var view = without(root, "controllers", "tags", "trendInfo", "trendRevision", "plant", "bubbles", "tileWords", "wallView");
-        // A display wall's screen (brief 20): the Wall tab shows only where the view says the station is a wall; its page the
-        // wall's view and the station's revision, the base of its edit.
-        if (root.contains("wallView", Tag.TAG_COMPOUND)) {
-            view.putBoolean("isWall", true);
-            if (menu.dcsTab() == DcsView.Tab.WALL) {
-                view.put("wallView", root.getCompound("wallView"));
-                view.putLong("wallRevision", root.getLong("trendRevision"));
-            }
-        }
+        var view = without(root, "controllers", "tags", "trendInfo", "trendRevision", "plant", "bubbles", "tileWords");
+        if (menu.dcsTab() == DcsView.Tab.WALL) wallLinks(menu, view);
         // The Flowsheet page (brief 13): the plant sheet and its instruments' values only while it shows; the recorded readings
         // (instance and ID) and the console's revision, the base of Record's and of a place's edit; a picked recorded reading's last
         // 30 minutes as the Trends page's form.
@@ -498,7 +498,7 @@ final class ControlPublication {
         }
         // A console's Tags page (brief 10): filtered and paged here from the cached list, only while the page is shown, or while
         // the Trends page's reading picker, which is the Tags table, is open (brief 11).
-        if (menu.dcs() && (menu.dcsTab() == DcsView.Tab.TAGS || (menu.dcsTab() == DcsView.Tab.TRENDS || menu.dcsTab() == DcsView.Tab.WALL) && menu.picking()))
+        if (menu.dcs() && (menu.dcsTab() == DcsView.Tab.TAGS || menu.dcsTab() == DcsView.Tab.TRENDS && menu.picking()))
             DcsView.page(view, root.getList("tags", Tag.TAG_COMPOUND), menu.tagKind(), menu.tagFind(), menu.tagPage());
         // Its Trends page (brief 11): the chosen readings' points over the menu's span, from the histories cached at the cadence.
         if (menu.dcs() && menu.dcsTab() == DcsView.Tab.TRENDS)
@@ -686,6 +686,16 @@ final class ControlPublication {
         return list;
     }
 
+    static ControlSettings displaySettings(ControlSettings settings, @Nullable HeatUnit heat) {
+        if (heat == null || heat.unit() != HeatSides.Unit.AIR_COOLER || settings.sensor() != null)
+            return settings;
+        // Until an input is chosen, the cooler's own temperature target supplies the unit and value.
+        var control = heat.control();
+        double target = control.mode() == HeatUnit.Mode.OUTLET_TEMPERATURE ? control.target() : 313.15;
+        return new ControlSettings(settings.name(), settings.enabled(), null, settings.output(),
+                Sensor.Unit.KELVIN, target, settings.action(), settings.hand());
+    }
+
     private CompoundTag snapshot(
             UUID owner,
             Map<UUID, ControlInput> sensors,
@@ -740,6 +750,11 @@ final class ControlPublication {
         for (var p : visible) {
             // A box's saved record: its settings and, where it holds one, its program's saved form ("program").
             var row = p.save();
+            var hostedDevice = p.hosted() ? world.registrations().get(p.host()) : null;
+            if (hostedDevice != null) {
+                var shown = displaySettings(p.settings(), hostedDevice.device().heat());
+                if (shown != p.settings()) row.put("settings", shown.save());
+            }
             row.putString("status", status.getOrDefault(p.id(), "WAITING"));
             row.putString("controllerId", p.hosted() ? label(p.host()) : controllerId(p.id()));
             // The handle the law resolves for the box's settings, by kind: "Open as diagram" draws the form's loop on it. Absent

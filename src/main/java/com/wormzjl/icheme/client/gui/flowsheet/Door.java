@@ -1,6 +1,7 @@
 package com.wormzjl.icheme.client.gui.flowsheet;
 
 import com.wormzjl.icheme.client.gui.common.CalculatorColumn;
+import com.wormzjl.icheme.client.gui.common.ComponentSearch;
 import com.wormzjl.icheme.client.gui.common.kit.Canvas;
 import com.wormzjl.icheme.client.gui.common.kit.Column;
 import com.wormzjl.icheme.client.gui.common.kit.Palette;
@@ -73,9 +74,18 @@ public record Door(String title, List<Column.Button> tabs, int tab, String statu
      *
      * @param latched a key's position
      */
-    public record Slot(String key, Rect rect, String text, @Nullable String hint, boolean button, boolean latched) {
+    public record Slot(String key, Rect rect, String text, @Nullable String hint, boolean button, boolean latched,
+                       @Nullable List<ComponentSearch.Option> choices) {
+        public Slot(String key, Rect rect, String text, @Nullable String hint, boolean button, boolean latched) {
+            this(key, rect, text, hint, button, latched, null);
+        }
+
         public static Slot entry(String key, Rect rect, String text, @Nullable String hint) {
             return new Slot(key, rect, text, hint, false, false);
+        }
+
+        public static Slot picker(String key, Rect rect, String hint, List<ComponentSearch.Option> choices) {
+            return new Slot(key, rect, "", hint, false, false, List.copyOf(choices));
         }
 
         public static Slot key(String key, Rect rect, String text, boolean latched) {
@@ -95,6 +105,7 @@ public record Door(String title, List<Column.Button> tabs, int tab, String statu
         public int index, stream, tray;
         /** The glass's own scroll, where the page's glass scrolls ({@link Glass#scroll}); a change of tab takes it back to the top. */
         public final ScrollView glass = new ScrollView();
+        final FeedMixture mixture = new FeedMixture();
         /** What a key just did, which the door's status says until its next change of tab. */
         public @Nullable String said;
 

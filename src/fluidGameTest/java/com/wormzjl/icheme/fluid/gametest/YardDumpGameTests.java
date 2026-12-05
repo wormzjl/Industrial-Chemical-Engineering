@@ -1,10 +1,12 @@
 package com.wormzjl.icheme.fluid.gametest;
 
+import com.wormzjl.icheme.runtime.fluid.FluidWorldAuthority;
 import com.wormzjl.icheme.science.material.MaterialRuntime;
 import com.wormzjl.icheme.testworld.ColumnTestWorld;
 import com.wormzjl.icheme.testworld.ControlYard;
 import com.wormzjl.icheme.testworld.CrudeUnitPlant;
 import com.wormzjl.icheme.world.inventory.ControlPanelMenu;
+import com.wormzjl.icheme.world.level.block.entity.DisplayPanelBlockEntity;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -20,8 +22,8 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * Probe (posted-case follow-up, monitor review): builds the test world's control yard as {@link ControlYardGameTests} does and
- * writes what each station's Flowsheet page and each display wall receive to {@code dumps/} in the run folder. Runs only when
- * named: {@code ./gradlew runReviewWorldServer -PreviewBatch=review-yard-dump}. Leaves {@code src} before a merge.
+ * writes the stations' Flowsheets and the terminal menus opened at their linked walls to {@code dumps/} in the run folder.
+ * Runs only when named: {@code ./gradlew runReviewWorldServer -PreviewBatch=review-yard-dump}. Leaves {@code src} before a merge.
  */
 @GameTestHolder("icheme_review")
 @PrefixGameTestTemplate(false)
@@ -63,12 +65,12 @@ public final class YardDumpGameTests {
                 .thenWaitUntil(() -> helper.assertTrue(ended[0], "Waiting for the column test world's start: " + start.state()))
                 .thenWaitUntil(() -> helper.assertFalse(ControlYard.busy(), "Waiting for the yard's jobs"))
                 .thenExecute(() -> {
-                    station(level, watches, "main-station", layout.station());
-                    wall(level, watches, "main-wall", layout.wall());
+                    var main = station(level, watches, "main-station", layout.station());
+                    wall(level, watches, "main-wall", layout.wall(), main);
                     for (int i = 0; i < layout.pads().size(); i++) {
                         var pad = layout.pads().get(i);
-                        station(level, watches, "pad" + i + "-station", pad.station());
-                        wall(level, watches, "pad" + i + "-wall", pad.wall());
+                        var operator = station(level, watches, "pad" + i + "-station", pad.station());
+                        wall(level, watches, "pad" + i + "-wall", pad.wall(), operator);
                     }
                     opened[0] = helper.getTick();
                 })
@@ -99,17 +101,26 @@ public final class YardDumpGameTests {
                 .thenSucceed();
     }
 
-    private static void station(net.minecraft.server.level.ServerLevel level, List<Watch> watches, String name, BlockPos pos) {
+    private static ControlLoopGameTests.ViewCapture station(net.minecraft.server.level.ServerLevel level, List<Watch> watches,
+                                                           String name, BlockPos pos) {
         var capture = ControlLoopGameTests.operator(level, pos);
         ControlPanelMenu.open(capture.player, pos);
         watches.add(new Watch(name, capture, "plant"));
+        return capture;
     }
 
-    private static void wall(net.minecraft.server.level.ServerLevel level, List<Watch> watches, String name, BlockPos origin) {
+    private static void wall(net.minecraft.server.level.ServerLevel level, List<Watch> watches, String name, BlockPos origin,
+                             ControlLoopGameTests.ViewCapture operator) {
+        if (level.getBlockEntity(origin) instanceof DisplayPanelBlockEntity panel && panel.origin()
+                && operator.player.containerMenu instanceof ControlPanelMenu terminal) {
+            var controls = FluidWorldAuthority.find(level.getServer()).orElseThrow().controls();
+            var record = controls.facts().panel(panel.wall());
+            if (record != null) controls.linkWall(terminal, 1, record.id(), record.revision(), true);
+        }
         var capture = ControlLoopGameTests.operator(level, origin);
         capture.player.moveTo(origin.getX() + .5, origin.getY(), origin.getZ() + 2.5);
         ControlPanelMenu.openWall(capture.player, origin, "", "");
-        watches.add(new Watch(name, capture, "wallView"));
+        watches.add(new Watch(name, capture, "plant"));
     }
 
     /** The data of the latest view that carries {@code key}, else null. */

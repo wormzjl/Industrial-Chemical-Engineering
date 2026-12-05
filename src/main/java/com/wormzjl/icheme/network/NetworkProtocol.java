@@ -56,7 +56,7 @@ package com.wormzjl.icheme.network;
  */
 public final class NetworkProtocol {
     /** The version every registrar of the mod carries. */
-    public static final String VERSION = "icheme-33";
+    public static final String VERSION = "icheme-34";
 
     private NetworkProtocol() {
     }

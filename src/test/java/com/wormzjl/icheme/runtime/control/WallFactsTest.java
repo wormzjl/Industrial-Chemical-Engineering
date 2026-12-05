@@ -4,6 +4,10 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.wormzjl.icheme.network.ControlNetwork;
 import com.wormzjl.icheme.runtime.instrument.Sensor;
+import com.wormzjl.icheme.science.equipment.ConduitGeometry;
+import com.wormzjl.icheme.science.display.DisplayUnit.FlowRateUnit;
+import com.wormzjl.icheme.science.display.DisplayUnit.PressureUnit;
+import com.wormzjl.icheme.science.display.DisplayUnit.TemperatureUnit;
 import io.netty.buffer.Unpooled;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -12,6 +16,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.TagParser;
 import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.world.phys.Vec3;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -53,6 +58,76 @@ class WallFactsTest {
         assertEquals(List.of(PRESSURE, LEVEL), loaded.readings(), "the order chosen");
         assertEquals("SHEET_CALLOUTS", set.save().getString("layout"), "by name");
         assertEquals("SOUTH", set.save().getString("facing"), "by name");
+    }
+
+    @Test
+    void olderWallsHaveNoSourceAndAnExplicitBindingSurvivesSaveAndReshape() {
+        UUID console = new UUID(9, 1);
+        var original = wall(WallFacts.of(Direction.SOUTH, 2, 1));
+        assertNull(ControlFacts.Panel.load(original.save()).wall().source());
+        var linked = original.linkWall(console);
+        assertEquals(original.revision() + 1, linked.revision());
+        assertEquals(linked, ControlFacts.Panel.load(linked.save()));
+        assertEquals(console, linked.wall().shaped(3, 2).source());
+        assertFalse(linked.linkWall(null).wall().save().contains("source"));
+
+        var damaged = linked.wall().save();
+        damaged.putString("source", console.toString());
+        assertThrows(IllegalArgumentException.class, () -> WallFacts.load(damaged));
+    }
+
+    @Test
+    void noTerminalIsImplicitAndOnlyTheSavedTerminalIsReturnedWhileOnTheBus() {
+        UUID first = new UUID(9, 1), second = new UUID(9, 2);
+        var facts = new ControlFacts();
+        var firstTerminal = new ControlFacts.Panel(first, DIM, new BlockPos(1, 0, 0), true, 0, ControlSettings.EMPTY, null);
+        var secondTerminal = new ControlFacts.Panel(second, DIM, new BlockPos(2, 0, -1), true, 0, ControlSettings.EMPTY, null);
+        var screen = wall(WallFacts.of(Direction.SOUTH, 2, 1));
+        facts.panel(firstTerminal);
+        facts.panel(secondTerminal);
+        facts.panel(screen);
+        var cell = new BlockPos(2, 0, 0);
+        var site = new DataBus.Site(DIM, cell, 0);
+        var geometry = new ConduitGeometry.Key(0, 0);
+        var endpoints = Map.of(Direction.WEST, first, Direction.NORTH, second, Direction.EAST, WALL);
+        for (var face : endpoints.keySet()) {
+            UUID id = endpoints.get(face);
+            var owner = facts.panel(id).position();
+            facts.port(new DataPort(id, DataPort.Kind.DCS, 0, DIM, owner, Vec3.atCenterOf(owner), cell, face, 0, 0));
+            geometry = geometry.connect(face.ordinal(), 0, 0);
+        }
+        facts.cable(new DataBus.Cable(site, geometry, 0, endpoints));
+        var hosts = new ControlHosts(null, facts);
+        assertTrue(hosts.canLinkWall(firstTerminal, screen));
+        assertTrue(hosts.canLinkWall(secondTerminal, screen));
+        assertNull(hosts.wallSource(screen));
+
+        var linked = screen.linkWall(second);
+        assertEquals(secondTerminal, hosts.wallSource(linked));
+        facts.holdPanel(second, true);
+        assertNull(hosts.wallSource(linked), "A different terminal on the bus does not take over");
+        facts.holdPanel(second, false);
+        facts.hold(site, true);
+        assertNull(hosts.wallSource(linked));
+        assertEquals(second, linked.wall().source(), "A split does not erase the player's selection");
+        facts.hold(site, false);
+        assertEquals(secondTerminal, hosts.wallSource(linked));
+    }
+
+    @Test
+    void terminalLinkAndViewportMessagesRoundTrip() {
+        var link = new ControlNetwork.WallLink(8, 4, WALL, 11, true);
+        var buf = new RegistryFriendlyByteBuf(Unpooled.buffer(), RegistryAccess.EMPTY);
+        ControlNetwork.WallLink.CODEC.encode(buf, link);
+        assertEquals(link, ControlNetwork.WallLink.CODEC.decode(buf));
+        var display = new DcsDisplay(DcsView.Tab.TRENDS, DcsView.TagKind.LEVEL, "drum", 2, DcsView.Span.TWO_HOURS,
+                true, LEVEL, new WallFacts.View(-50, 80, 500, 700), "instrument", LEVEL.toString(), "", 15,
+                TemperatureUnit.CELSIUS, PressureUnit.PASCAL, FlowRateUnit.PER_SECOND);
+        var change = new ControlNetwork.DcsViewport(8, display);
+        ControlNetwork.DcsViewport.CODEC.encode(buf, change);
+        assertEquals(change, ControlNetwork.DcsViewport.CODEC.decode(buf));
+        assertThrows(IllegalArgumentException.class, () -> new WallFacts.View(Integer.MIN_VALUE, 0, 100, 100));
+        buf.release();
     }
 
     @Test

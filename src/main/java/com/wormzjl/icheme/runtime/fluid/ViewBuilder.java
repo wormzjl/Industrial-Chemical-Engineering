@@ -287,6 +287,7 @@ final class ViewBuilder {
         var mappings=registration.device().actuator()?PipePresentation.actuatorMappings(registration.device(),snapshot.graph()):authority.registry.pipeViews(id);
         var history=new ArrayList<PipeTransfer>();double flow=0;Double devicePressureChange=null;String status=deviceSolveStatus(snapshot.status());
         FluidView.Reading dischargeReading=null;
+        PassiveNetwork.Pipe pumpRun=null;
         // Decision D54: a placed tank holds nothing until something fills it.
         if(empty)status="EMPTY: holds nothing / "+status;
         if(snapshot.lastResult().isPresent()) {
@@ -300,6 +301,7 @@ final class ViewBuilder {
                 // A control valve's trim (batch 2026-11-16-fouling-corrosion): ERODED TRIM, or TRIM FAILED while it stands open.
                 if(pipe.control() instanceof FlowControl.ControlValve){var trim=authority.health.trimStatus(id);if(!trim.isEmpty())status+=" / "+trim;}
                 if(pipe.control() instanceof FlowControl.Mover mover) {
+                    if (mover.liquid()) pumpRun=pipe;
                     var observed=ix.observation(pipe.id());
                     if (observed!=null) {
                         // Built movers start the hydraulic run at their suction cell. Read at the physical outlet's datum.
@@ -365,6 +367,10 @@ final class ViewBuilder {
         double seconds=snapshot.lastResult().map(PassiveIntervalSolver.Result::advancedSeconds).orElse(0.0);
         var view=new FluidView(id,registration.revision(),snapshot.clock().committedTick(),authority.topology.onlineTick(),status,state,flow,history,devicePressureChange,
                 seconds,routes,filter);
+        var installed = active == null ? registration.device() : active.device();
+        if (registration.device().hydraulicKind() == TopologyCompiler.Kind.PUMP
+                && installed.control() instanceof FlowControl.Mover mover && mover.liquid())
+            view=view.withBoundaryNozzles(pumpNozzles(installed,ix,pumpRun,state,dischargeReading));
         if(registration.device().kind()==TopologyCompiler.Kind.RESERVOIR&&nodeIndex>=0) {
             var result=snapshot.lastResult().orElse(null);
             var contacts=authority.registry.tankContacts(id);
@@ -588,6 +594,43 @@ final class ViewBuilder {
                     : TankOutlets.unavailable(contact, authority.registry.nozzleAttached(device, contact)));
         }
         return view.withBoundaryNozzles(nozzles);
+    }
+
+    /** A pump's accepted transport has one donor per direction and no inventory between its two flanges. */
+    private List<FluidView.VesselNozzle> pumpNozzles(PhysicalFluidTopology.Device device,
+            FluidWorldAuthority.ViewIndex index, PassiveNetwork.Pipe run, FluidView.State suctionState,
+            FluidView.Reading dischargeReading) {
+        var suction = pumpContact(device, false);
+        var discharge = pumpContact(device, true);
+        if (suction == null || discharge == null) return List.of();
+        boolean suctionConnected = authority.registry.nozzleAttached(device, suction);
+        boolean dischargeConnected = authority.registry.nozzleAttached(device, discharge);
+        if (run == null || !suctionConnected || !dischargeConnected)
+            return List.of(TankOutlets.unavailable(suction, suctionConnected), TankOutlets.unavailable(discharge, dischargeConnected));
+        var transport = TankOutlets.nozzleSample(suction, true, PassiveNetwork.PhasePort.BULK, run.first(), index,
+                run, false, authority.contentsAxis, authority.componentNames);
+        Double suctionPressure = suctionState == null ? null : suctionState.pressure();
+        Double dischargePressure = dischargeReading == null ? null : dischargeReading.pressure();
+        return List.of(
+                new FluidView.VesselNozzle(suction.cell(), suction.direction(), true, transport.sampled(),
+                        pumpPort(transport.leaving(), suctionPressure), pumpPort(transport.entering(), suctionPressure)),
+                new FluidView.VesselNozzle(discharge.cell(), discharge.direction(), true, transport.sampled(),
+                        pumpPort(transport.entering(), dischargePressure), pumpPort(transport.leaving(), dischargePressure)));
+    }
+
+    private static PhysicalFluidTopology.Contact pumpContact(PhysicalFluidTopology.Device device, boolean discharge) {
+        if (device.ports().isEmpty())
+            return new PhysicalFluidTopology.Contact(device.position(), discharge ? device.facing() : PhysicalFluidTopology.opposite(device.facing()));
+        var role = discharge ? PhysicalFluidTopology.ConnectionRole.DISCHARGE : PhysicalFluidTopology.ConnectionRole.SUCTION;
+        for (var port : device.ports())
+            if (port.role() == role) return new PhysicalFluidTopology.Contact(port.cell(), port.face());
+        return null;
+    }
+
+    private static FluidView.Port pumpPort(FluidView.Port sample, Double pressure) {
+        if (sample == null) return null;
+        return new FluidView.Port(sample.role(), sample.temperature(), pressure, sample.massFlow(),
+                sample.phaseMoles(), sample.phaseVolumes(), sample.solids(), sample.contents());
     }
 
     /** Device {@code id}'s wall as its Integrity group shows it, or null for a device whose wall is not booked. */

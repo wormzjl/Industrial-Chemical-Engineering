@@ -50,7 +50,10 @@ public final class DisplayWallRenderer implements BlockEntityRenderer<DisplayPan
         if (texture == null) {
             var mc = Minecraft.getInstance();
             boolean linked = mc.level != null && panel.dataPort() != null && DataControlRenderer.connected(mc.level, panel.dataPort());
-            words(pose, buffers, facing, cols, rows, Component.translatable(linked ? "gui.icheme.control.wall.waiting" : "gui.icheme.control.wall.no_link").getString());
+            var received = DisplayWallViews.get(panel.getBlockPos());
+            String status = received == null ? "" : received.view().getString("status");
+            if (status.isEmpty()) status = linked ? "waiting" : "no_link";
+            words(pose, buffers, facing, cols, rows, Component.translatable("gui.icheme.control.wall." + status).getString());
             return;
         }
         var r = DisplayWallClient.right(facing);

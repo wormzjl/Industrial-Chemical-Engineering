@@ -75,6 +75,27 @@ class ProcessOverviewDataTest {
         assertFalse(missing.sources().getFirst().sampled());
     }
 
+    @Test
+    void aPumpShowsItsTwoFlangesWithTheirOwnAcceptedConditions() {
+        var componentRates = new double[][]{{0}, {20}, {0}};
+        var volumeRates = new double[]{0, .01, 0};
+        var suction = new FluidView.Port("BULK", 300.0, 160000.0, .36, componentRates, volumeRates);
+        var discharge = new FluidView.Port("BULK", 300.0, 420000.0, .36, componentRates, volumeRates);
+        var cell = new PhysicalFluidTopology.Position("minecraft:overworld", 0, 0, 0);
+        var accepted = view(2, List.of(new PipeTransfer(7, vapor(4, 40), vapor(0, 0)))).withBoundaryNozzles(List.of(
+                new FluidView.VesselNozzle(cell, PhysicalFluidTopology.Direction.WEST, true, true, suction, null),
+                new FluidView.VesselNozzle(cell, PhysicalFluidTopology.Direction.EAST, true, true, null, discharge)));
+        var model = ProcessOverviewData.of(TopologyCompiler.Kind.PUMP);
+        var sources = model.view(menu(TopologyCompiler.Kind.PUMP, accepted), null, null, Double.NaN, KEYS, KEYS).sources();
+        assertEquals(List.of("SUCTION", "DISCHARGE"), sources.stream().map(OverviewSample::key).toList());
+        assertEquals(160000.0, sources.getFirst().port().pressure().doubleValue());
+        assertEquals(420000.0, sources.getLast().port().pressure().doubleValue());
+
+        var waiting = model.view(null, null, null, Double.NaN, KEYS, KEYS).sources();
+        assertEquals(2, waiting.size());
+        assertTrue(waiting.stream().noneMatch(OverviewSample::sampled));
+    }
+
     private static PipeTransfer.Stream vapor(double mass, double moles) {
         return new PipeTransfer.Stream(mass, new double[][]{{0}, {0}, {moles}}, new double[]{0, 0, moles * .01});
     }

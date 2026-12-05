@@ -17,12 +17,16 @@ import com.wormzjl.icheme.client.gui.control.WallPainter;
 import com.wormzjl.icheme.client.gui.control.WallView;
 import com.wormzjl.icheme.client.gui.control.WallViews;
 import com.wormzjl.icheme.world.level.block.entity.DisplayPanelBlockEntity;
+import com.wormzjl.icheme.science.display.DisplayUnit.FlowRateUnit;
+import com.wormzjl.icheme.science.display.DisplayUnit.PressureUnit;
+import com.wormzjl.icheme.science.display.DisplayUnit.TemperatureUnit;
 
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.ResourceManager;
@@ -121,7 +125,12 @@ public final class DisplayWallTextures {
     /** The texture of the wall at {@code origin}'s picture, null before its first view. */
     public static @Nullable ResourceLocation texture(BlockPos origin) {
         var e = ENTRIES.get(origin);
-        return e == null || e.picture == null ? null : e.location;
+        return e == null || e.picture == null || hasStatus(origin) ? null : e.location;
+    }
+
+    private static boolean hasStatus(BlockPos origin) {
+        var received = DisplayWallViews.get(origin);
+        return received != null && received.view().contains("status");
     }
 
     /** Frees the wall at {@code origin}'s target (render thread). */
@@ -144,32 +153,44 @@ public final class DisplayWallTextures {
             return;
         }
         boolean off = Util.getMillis() / 1000 % 2 == 1;
-        String units = units().toString(), language = mc.getLanguageManager().getSelected();
+        String language = mc.getLanguageManager().getSelected();
         for (var origin : new HashSet<>(ENTRIES.keySet())) if (DisplayWallViews.get(origin) == null) free(origin);
         for (var origin : DisplayWallViews.origins()) {
             if (!(mc.level.getBlockEntity(origin) instanceof DisplayPanelBlockEntity panel) || !panel.origin()) continue;
             var received = DisplayWallViews.get(origin);
             if (received == null) continue;
+            if (received.view().contains("status")) {
+                free(origin);
+                continue;
+            }
             var e = ENTRIES.get(origin);
             if (e != null && (e.cols != panel.cols() || e.rows != panel.rows())) {
                 free(origin);
                 e = null;
             }
             if (e == null) ENTRIES.put(origin, e = new Entry(origin, panel.cols(), panel.rows()));
+            ProgramUnits displayUnits = units(received.view());
+            String units = displayUnits.toString();
             if (e.serial == received.serial() && e.units.equals(units) && e.language.equals(language) && (!e.blinks || e.off == off)) continue;
-            var view = WallViews.of(received.view(), null, units(), DisplayWallTextures::tr);
+            var view = WallViews.of(received.view(), null, displayUnits, DisplayWallTextures::tr);
             e.serial = received.serial();
             e.units = units;
             e.language = language;
             e.off = off;
             e.blinks = blinks(view);
-            var hits = draw(e, e.blinks && off ? acknowledged(view) : view);
+            var hits = draw(e, e.blinks && off ? acknowledged(view) : view, received.view(), displayUnits);
             e.picture = new Picture(view, hits);
         }
     }
 
-    private static ProgramUnits units() {
-        return new ProgramUnits(ClientConfig.temperature(), ClientConfig.pressure(), ClientConfig.flowTime());
+    private static ProgramUnits units(CompoundTag display) {
+        var screen = display.getCompound("screen");
+        try {
+            return new ProgramUnits(TemperatureUnit.valueOf(screen.getString("temperatureUnit")),
+                    PressureUnit.valueOf(screen.getString("pressureUnit")), FlowRateUnit.valueOf(screen.getString("flowUnit")));
+        } catch (IllegalArgumentException missing) {
+            return ProgramUnits.SI;
+        }
     }
 
     private static String tr(String key, Object... args) {
@@ -198,7 +219,7 @@ public final class DisplayWallTextures {
      * Draws {@code view} on {@code e}'s target: the target bound with its own viewport, an orthographic projection of its size
      * as the GUI's, the painter through a {@code GuiGraphics} on the game font, then the main target and the projection back.
      */
-    private static List<WallPainter.Hit> draw(Entry e, WallView view) {
+    private static List<WallPainter.Hit> draw(Entry e, WallView view, CompoundTag display, ProgramUnits units) {
         var mc = Minecraft.getInstance();
         int w = e.cols * WallPainter.CELL, h = e.rows * WallPainter.CELL;
         var projection = new Matrix4f(RenderSystem.getProjectionMatrix());
@@ -215,7 +236,7 @@ public final class DisplayWallTextures {
         try {
             var g = new GuiGraphics(mc, mc.renderBuffers().bufferSource());
             var canvas = new TargetCanvas(new GuiCanvas(g, mc.font, 0, 0), g, h);
-            hits = WallPainter.paint(canvas, PanelSkin.DARK, view, e.cols, e.rows, DisplayWallTextures::tr);
+            hits = WallPainter.mirror(canvas, PanelSkin.DARK, view, display, e.cols, e.rows, units, DisplayWallTextures::tr);
             g.flush();
             canvas.done();
         } finally {

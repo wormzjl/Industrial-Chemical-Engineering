@@ -596,8 +596,18 @@ class DeviceColumnTest {
                 false, null, null, DeviceColumn.sensors(choices, edit, t), phases("volume", false), meters(readings));
     }
 
+    @Test
+    void aHostedLevelInputIsShownWithoutOfferingItAsADirectValveInput() {
+        var texts = new HeatControlColumnTest.Recording();
+        var linked = (Column.Group) DeviceColumn.sensors(List.of(), "LT-41", true, texts).getFirst();
+        assertEquals(List.of("Controller input · LT-41"), linked.rows().stream()
+                .map(row -> ((Column.Paragraph) row).text()).toList());
+        var disconnected = (Column.Group) DeviceColumn.sensors(List.of(), null, true, texts).getFirst();
+        assertEquals("No direct-control sensor linked", ((Column.Paragraph) disconnected.rows().getFirst()).text());
+    }
+
     /**
-     * The control valve's Sensor group (batch 2026-11-16-review-plant-sizing, owner's pick A): "No sensor linked" alone where
+     * The direct valve's Sensor group shows "No direct-control sensor linked" alone where
      * none is; else None and each linked sensor as a mark, the selected one marked, None while none is. An editor's choices
      * act, a reader's do not. It leads the valve's column, before its set point; it fits the door at every width, its words
      * whole and its boxes in line; the readings move no widget under it; and a flow valve's page with three sensors still fits
@@ -617,7 +627,7 @@ class DeviceColumnTest {
                 assertEquals("Sensor", group.title(), what + ": the Sensor group leads");
                 if (st.count() == 0) {
                     assertEquals(1, group.rows().size(), what);
-                    assertEquals("No sensor linked", ((Column.Paragraph) group.rows().getFirst()).text(), what);
+                    assertEquals("No direct-control sensor linked", ((Column.Paragraph) group.rows().getFirst()).text(), what);
                 } else {
                     var choices = group.rows().stream().map(r -> (Column.Choice) r).toList();
                     assertEquals(List.of("None", "FT-0012 / FLOW", "PT-0007 / PRESSURE", "FT-0015 / FLOW"), choices.stream().map(Column.Choice::title).toList(), what);

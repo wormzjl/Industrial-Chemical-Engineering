@@ -23,10 +23,12 @@ import java.util.*;
  * <li>{@code title}: at most {@link #TITLE} characters, empty by default;</li>
  * <li>{@code readings}: at most {@link #READINGS} distinct reading ids in the order chosen, written only when not empty;</li>
  * <li>{@code view}: absent for "Fit all", else four ints, the framed rectangle of the sheet in design px (x, y, width,
- * height).</li>
+ * height);</li>
+ * <li>{@code source}: the explicit DCS terminal UUID, absent until selected at a terminal.</li>
  * </ul>
  */
-public record WallFacts(Direction facing, int cols, int rows, Layout layout, String title, List<UUID> readings, View view) {
+public record WallFacts(Direction facing, int cols, int rows, Layout layout, String title, List<UUID> readings, View view,
+                        @org.jetbrains.annotations.Nullable UUID source) {
     /** The layouts (owner, 2026-12-03: "A, others selectable"; A the default). */
     public enum Layout { SHEET_READINGS, SHEET_CALLOUTS, PANES }
 
@@ -34,7 +36,7 @@ public record WallFacts(Direction facing, int cols, int rows, Layout layout, Str
     public record View(int x, int y, int width, int height) {
         public View {
             if (width <= 0 || height <= 0 || width > ControlFacts.Panel.REACH || height > ControlFacts.Panel.REACH
-                    || Math.abs(x) > ControlFacts.Panel.REACH || Math.abs(y) > ControlFacts.Panel.REACH)
+                    || x < -ControlFacts.Panel.REACH || x > ControlFacts.Panel.REACH || y < -ControlFacts.Panel.REACH || y > ControlFacts.Panel.REACH)
                 throw new IllegalArgumentException("Invalid wall view");
         }
     }
@@ -54,6 +56,14 @@ public record WallFacts(Direction facing, int cols, int rows, Layout layout, Str
             throw new IllegalArgumentException("Invalid display wall");
     }
 
+    public WallFacts(Direction facing, int cols, int rows, Layout layout, String title, List<UUID> readings, View view) {
+        this(facing, cols, rows, layout, title, readings, view, null);
+    }
+
+    public WallFacts linked(@org.jetbrains.annotations.Nullable UUID terminal) {
+        return new WallFacts(facing, cols, rows, layout, title, readings, view, terminal);
+    }
+
     /** A new wall's facts: its shape, the default layout, no title, no reading, the whole sheet. */
     public static WallFacts of(Direction facing, int cols, int rows) {
         return new WallFacts(facing, cols, rows, Layout.SHEET_READINGS, "", List.of(), null);
@@ -61,12 +71,12 @@ public record WallFacts(Direction facing, int cols, int rows, Layout layout, Str
 
     /** These facts with the shape {@code cols} by {@code rows}. */
     public WallFacts shaped(int cols, int rows) {
-        return new WallFacts(facing, cols, rows, layout, title, readings, view);
+        return new WallFacts(facing, cols, rows, layout, title, readings, view, source);
     }
 
     /** These facts with the operator's settings: layout, title, readings and view. */
     public WallFacts set(Layout nextLayout, String nextTitle, List<UUID> nextReadings, View nextView) {
-        return new WallFacts(facing, cols, rows, nextLayout, nextTitle, nextReadings, nextView);
+        return new WallFacts(facing, cols, rows, nextLayout, nextTitle, nextReadings, nextView, source);
     }
 
     /** The wall's rectangle with its origin at {@code origin}. */
@@ -87,16 +97,19 @@ public record WallFacts(Direction facing, int cols, int rows, Layout layout, Str
             t.put("readings", list);
         }
         if (view != null) t.putIntArray("view", new int[] {view.x(), view.y(), view.width(), view.height()});
+        if (source != null) t.putUUID("source", source);
         return t;
     }
 
-    /** A saved compound; {@code readings} and {@code view} are its only optional keys; anything else is damage. */
+    /** Reads a saved wall, including walls created before terminals could be linked. */
     public static WallFacts load(CompoundTag t) {
         var keys = new HashSet<>(t.getAllKeys());
         keys.remove("readings");
         keys.remove("view");
+        keys.remove("source");
         if (!keys.equals(FIELDS) || !t.contains("facing", Tag.TAG_STRING) || !t.contains("cols", Tag.TAG_INT) || !t.contains("rows", Tag.TAG_INT)
                 || !t.contains("layout", Tag.TAG_STRING) || !t.contains("title", Tag.TAG_STRING)
+                || t.contains("source") && !t.hasUUID("source")
                 || t.contains("readings") && !t.contains("readings", Tag.TAG_LIST)
                 || t.contains("view") && (!t.contains("view", Tag.TAG_INT_ARRAY) || t.getIntArray("view").length != 4))
             throw new IllegalArgumentException("Damaged display wall facts");
@@ -125,6 +138,7 @@ public record WallFacts(Direction facing, int cols, int rows, Layout layout, Str
             var v = t.getIntArray("view");
             view = new View(v[0], v[1], v[2], v[3]);
         }
-        return new WallFacts(facing, t.getInt("cols"), t.getInt("rows"), layout, t.getString("title"), readings, view);
+        return new WallFacts(facing, t.getInt("cols"), t.getInt("rows"), layout, t.getString("title"), readings, view,
+                t.hasUUID("source") ? t.getUUID("source") : null);
     }
 }

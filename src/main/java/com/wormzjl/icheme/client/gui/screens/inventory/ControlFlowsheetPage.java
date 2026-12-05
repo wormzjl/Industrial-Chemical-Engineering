@@ -16,6 +16,8 @@ import com.wormzjl.icheme.client.gui.control.TrendPlot;
 import com.wormzjl.icheme.client.gui.flowsheet.SheetLayout;
 import com.wormzjl.icheme.client.gui.flowsheet.SheetState;
 import com.wormzjl.icheme.client.gui.flowsheet.SheetView;
+import com.wormzjl.icheme.runtime.control.ControlFacts;
+import com.wormzjl.icheme.runtime.control.WallFacts;
 import com.wormzjl.icheme.client.gui.flowsheet.SimulatorFrame;
 import com.wormzjl.icheme.runtime.control.PlantBubbles;
 import com.wormzjl.icheme.runtime.control.PlantSheet;
@@ -230,10 +232,41 @@ final class ControlFlowsheetPage {
         gestures.entry(PlantGlass.findBox(view.box(), panel, FIND_W));
     }
 
+    private @Nullable WallFacts.View restoredFrame;
+
+    void restoreDisplay(@Nullable WallFacts.View frame, PlantOverlay.@Nullable Pick pick) {
+        restoredFrame = frame;
+        restore(new com.wormzjl.icheme.client.gui.control.ConsoleViews.Kept("FLOWSHEET", Double.NaN, 0, 0, pick));
+    }
+
+    @Nullable WallFacts.View displayFrame() {
+        if (!opened || view.box().w() == 0) return null;
+        var box = view.box();
+        int limit = ControlFacts.Panel.REACH;
+        int width = box.w() - (wide || picked != null ? PlantGlass.cover(box) : 0);
+        return new WallFacts.View(
+                (int) Math.clamp(Math.round(view.designX(box.x())), -limit, limit),
+                (int) Math.clamp(Math.round(view.designY(box.y())), -limit, limit),
+                (int) Math.clamp(Math.round(width / view.zoom()), 1, limit),
+                (int) Math.clamp(Math.round(box.h() / view.zoom()), 1, limit));
+    }
+
     /** The first view, once a canvas and a plant are both there: fitted in a wide window, else at zoom 1 on the plant's first tile. */
     private void open() {
         if (opened || layout == null || plant.tiles().isEmpty() || view.box().w() == 0) return;
         opened = true;
+        if (restoredFrame != null) {
+            var frame = restoredFrame;
+            restoredFrame = null;
+            kept = null;
+            var box = view.box();
+            int width = box.w() - (wide || picked != null ? PlantGlass.cover(box) : 0);
+            double zoom = Math.clamp(Math.min((double) width / frame.width(), (double) box.h() / frame.height()),
+                    SheetView.LEAST, SheetView.MOST);
+            view.restore(zoom, (width - frame.width() * zoom) / 2 - frame.x() * zoom,
+                    (box.h() - frame.height() * zoom) / 2 - frame.y() * zoom);
+            return;
+        }
         // As the console was left (brief 14, 6.3).
         if (kept != null) {
             var k = kept;

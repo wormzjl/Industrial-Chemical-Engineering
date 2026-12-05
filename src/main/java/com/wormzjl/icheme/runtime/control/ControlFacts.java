@@ -106,6 +106,12 @@ public final class ControlFacts extends SavedData {
             return new Panel(id, dimension, position, dcs, revision, settings, program, host, trends, places, Objects.requireNonNull(next));
         }
 
+        /** This wall with an updated terminal binding, one revision on. */
+        public Panel linkWall(@org.jetbrains.annotations.Nullable UUID terminal) {
+            return new Panel(id, dimension, position, dcs, Math.addExact(revision, 1), settings, program, host, trends, places,
+                    wall.linked(terminal));
+        }
+
         /** A panel with no tile places. */
         public Panel(UUID id, String dimension, BlockPos position, boolean dcs, long revision, ControlSettings settings, ProgramFacts program, long host,
                      List<UUID> trends) {

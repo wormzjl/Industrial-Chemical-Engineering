@@ -228,8 +228,12 @@ public final class FluidNetwork {
             // A crystal (owner decision D23) is made of a component of the axis, wherever the view shows solids.
             if(view.state()!=null)requireCrystalAxis(view.state().solids(),components);
             if(view.pipeInfo()!=null)requireCrystalAxis(view.pipeInfo().contents().solids(),components);
-            if (kind != TopologyCompiler.Kind.GENERATOR && kind != TopologyCompiler.Kind.VOID && !view.boundaryNozzles().isEmpty())
-                throw new IllegalArgumentException("Only a source or sink lists boundary nozzles");
+            if (!view.boundaryNozzles().isEmpty()) {
+                if (kind == TopologyCompiler.Kind.PUMP && view.boundaryNozzles().size() != 2)
+                    throw new IllegalArgumentException("Pump nozzle data needs one suction and one discharge");
+                if (kind != TopologyCompiler.Kind.GENERATOR && kind != TopologyCompiler.Kind.VOID && kind != TopologyCompiler.Kind.PUMP)
+                    throw new IllegalArgumentException("This device does not publish nozzle data");
+            }
             for (var nozzle : view.boundaryNozzles()) {
                 requireNozzleStreamAxis(nozzle.entering(), components);
                 requireNozzleStreamAxis(nozzle.leaving(), components);
@@ -262,16 +266,17 @@ public final class FluidNetwork {
     /**
      * A valve's opening and its controller's words; {@code sensors} the sensors linked to a control valve that takes a
      * selection (ValveSignal.choices), null for one that takes none (equipment or a running column works it).
+     * {@code controllerSensor} is the linked input of a controller loop, displayed separately from the direct choices.
      */
     /** A valve's screen data; {@code reserved}: a running column works it now, so its own controller waits (brief 8; display data). */
-    public record ValveData(boolean configured,double opening,String status,List<ValveSensor> sensors,boolean reserved){
-        public ValveData(boolean configured,double opening,String status,List<ValveSensor> sensors){this(configured,opening,status,sensors,false);}
+    public record ValveData(boolean configured,double opening,String status,List<ValveSensor> sensors,boolean reserved,String controllerSensor){
+        public ValveData(boolean configured,double opening,String status,List<ValveSensor> sensors){this(configured,opening,status,sensors,false,null);}
         /** This data with {@code reserved}. */
-        public ValveData reserved(boolean value){return new ValveData(configured,opening,status,sensors,value);}
+        public ValveData reserved(boolean value){return new ValveData(configured,opening,status,sensors,value,controllerSensor);}
         /** The status a control valve with no signal reads: no sensor selected, or the selected one not linked. */
         public static final String NO_SIGNAL="NO SIGNAL";
         public ValveData(boolean configured,double opening,String status){this(configured,opening,status,null);}
-        public ValveData{if(!Double.isFinite(opening)||opening<0||opening>1)throw new IllegalArgumentException("Invalid opening");Objects.requireNonNull(status);if(sensors!=null){sensors=List.copyOf(sensors);if(sensors.size()>64)throw new IllegalArgumentException("Too many valve sensors");}}
+        public ValveData{if(!Double.isFinite(opening)||opening<0||opening>1)throw new IllegalArgumentException("Invalid opening");Objects.requireNonNull(status);if(sensors!=null){sensors=List.copyOf(sensors);if(sensors.size()>64)throw new IllegalArgumentException("Too many valve sensors");}if(controllerSensor!=null&&controllerSensor.length()>192)throw new IllegalArgumentException("Controller sensor label too long");}
         /** Whether this valve has no signal. */
         public boolean noSignal(){return NO_SIGNAL.equals(status);}
     }
@@ -508,7 +513,8 @@ public final class FluidNetwork {
         if(state==null||!(record.device().control() instanceof FlowControl.ControlValve law)||com.wormzjl.icheme.runtime.control.ValveSignal.exempt(law))return state;
         var sensors=com.wormzjl.icheme.runtime.control.ValveSignal.choices(world,record.device().id()).stream().limit(64)
             .map(c->new ValveSensor(c.sensor().instance(),c.label(),c.sensor().kind(),c.position()!=null,c.position()==null?0:c.position().asLong(),c.mount(),c.equipment())).toList();
-        return new ValveData(state.configured(),state.opening(),state.status(),sensors);
+        var controllerSensor=world.controls().valveSensorLabel(record.device().id());
+        return new ValveData(state.configured(),state.opening(),state.status(),sensors,false,controllerSensor);
     }
     /** A valve's opening and its controller's words, as its screen reads them; a control valve with no sensor selected, or one not linked, reads NO SIGNAL and stands open. */
     private static ValveData valveState(FluidWorldAuthority world,WorldTopologyLedger.Registration record,FluidView view){

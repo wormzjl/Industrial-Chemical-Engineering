@@ -232,14 +232,15 @@ class ProgramPanelColumnTest {
             var l = ProgramPage.layout(size[0], size[1]);
             var keys = ProgramPage.keys(l, new ProgramPage.State(ProgramPage.Page.PROGRAM, true, 0, 0, false, false, false, false, true, "°C", "kPa", "/h", true), texts);
             assertEquals(List.of("page:overview", "page:simple", "page:program"), keys.subList(0, 3).stream().map(ProgramPage.Key::key).toList());
-            assertEquals("Control", keys.get(1).text(), "the simple form is named Control");
+            assertEquals("Simple", keys.get(1).text(), "the hosted screen names the two control methods");
+            assertEquals("Program", keys.get(2).text());
             var box = ProgramPage.keys(l, new ProgramPage.State(ProgramPage.Page.PROGRAM, true, 0, 0, false, false, false, false, true, "°C", "kPa", "/h"), texts);
             assertEquals("page:simple", box.getFirst().key(), "a control box has no Overview");
         }
         var simple = ProgramPage.simpleKeys(true, false, null, false, texts);
         var row = (Column.Buttons) simple.getFirst();
         assertEquals(List.of("page:overview", "page:simple", "page:program"), row.buttons().stream().map(Column.Button::key).toList());
-        assertTrue(row.buttons().get(1).latched(), "Control is the page shown");
+        assertTrue(row.buttons().get(1).latched(), "Simple is the page shown");
         var box = (Column.Buttons) ProgramPage.simpleKeys(false, false, null, false, texts).getFirst();
         assertEquals(List.of("page:simple", "page:program"), box.buttons().stream().map(Column.Button::key).toList());
     }

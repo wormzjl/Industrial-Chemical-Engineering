@@ -39,6 +39,7 @@ public final class FluidDeviceMenu extends AbstractContainerMenu {
     private long converterSequence;
     private FluidNetwork.MenuData clientData;
     private FluidNetwork.StaticData staticData;
+    private boolean receivedLiveData;
     private final List<FluidPresentation.Reply> replies=new ArrayList<>();
     /** The client's menu: shows the last state delivered for this device, if this session has one, until its first bucket. */
     public FluidDeviceMenu(int id,Inventory inventory,RegistryFriendlyByteBuf buffer) {
@@ -79,12 +80,14 @@ public final class FluidDeviceMenu extends AbstractContainerMenu {
     /** The server player this menu belongs to, or null on the client. */
     public ServerPlayer serverPlayer(){return serverPlayer;}
     public FluidNetwork.MenuData clientData(){return clientData;}
+    /** Whether this menu has accepted a snapshot of its own, possibly replayed by the server. */
+    public boolean receivedLiveData(){return receivedLiveData;}
     /** Client: the static payload of a bucket; the live payload that follows it is joined with it. */
     public void acceptStatic(FluidNetwork.StaticData data){staticData=data;}
     /** Client: the live snapshot of a bucket. */
     public void acceptLive(FluidNetwork.LiveData live) {
         if(staticData==null)return;
-        var data=FluidNetwork.MenuData.of(staticData,live);clientData=data;FluidNetwork.remember(identity,data);
+        var data=FluidNetwork.MenuData.of(staticData,live);clientData=data;receivedLiveData=true;FluidNetwork.remember(identity,data);
     }
     /** Client-thread request identity, shared across successive screens. */
     public long nextCommand(){return ++commandSequence;}

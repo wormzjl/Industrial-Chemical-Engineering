@@ -2,6 +2,7 @@ package com.wormzjl.icheme.client.gui.screens.inventory;
 
 import com.wormzjl.icheme.client.ClientConfig;
 import com.wormzjl.icheme.client.gui.common.CalculatorColumn;
+import com.wormzjl.icheme.client.gui.common.ComponentDropdown;
 import com.wormzjl.icheme.client.gui.common.DialogColumns;
 import com.wormzjl.icheme.client.gui.common.FluidGuiLayout;
 import com.wormzjl.icheme.client.gui.common.HeatControlColumn;
@@ -121,6 +122,7 @@ public final class ProcessSimulatorScreen extends Screen implements MenuAccess<P
     private @Nullable Flowsheet rateSheet, seenSheet;
     private int changedAt;
     private final Map<String, SkinField> entries = new HashMap<>();
+    private @Nullable ComponentDropdown feedPicker;
     /** An entry's edit ended (a click elsewhere, another entry, Enter): the next frame shows what the sheet took. */
     private boolean committed;
     /** True while the widgets are built again: the game clears the focus then, which ends no edit. */
@@ -392,6 +394,7 @@ public final class ProcessSimulatorScreen extends Screen implements MenuAccess<P
         });
         frame = new SimulatorFrame(width, height, font.width(title));
         entries.clear();
+        feedPicker = null;
         var x = context();
         if (tab == SimulatorFrame.Tab.SIZING && !SizingPage.open(x) || tab == SimulatorFrame.Tab.METALLURGY && !com.wormzjl.icheme.client.gui.flowsheet.MaterialsPage.open(x)) tab = SimulatorFrame.Tab.FLOWSHEET;
         var shown = shownDoor(x);
@@ -545,6 +548,13 @@ public final class ProcessSimulatorScreen extends Screen implements MenuAccess<P
         }
         for (var slot : shown.glass().slots(SimulatorFrame.inner(DoorFrame.glass(shown, w, h)))) {
             var at = slot.rect().moved(left, top);
+            if (slot.choices() != null) {
+                var picker = new ComponentDropdown(font, at.x(), at.y(), at.w(), top + h - 50 - at.y(),
+                        slot.choices(), "", query -> {}, choice -> shown.actions().entry(slot.key(), Integer.toString(choice)));
+                picker.setHint(Component.literal(slot.hint()));
+                feedPicker = addRenderableWidget(picker);
+                continue;
+            }
             if (slot.button()) {
                 add(new Column.Button(slot.key(), slot.text(), !slot.latched(), slot.hint(), slot.latched()), at);
                 continue;
@@ -629,7 +639,12 @@ public final class ProcessSimulatorScreen extends Screen implements MenuAccess<P
         text.append(gestures.selected()).append(gestures.naming() == null ? "" : gestures.naming().target()).append(category).append(resultsState.view).append(host.running() == null).append(editor.canUndo()).append(editor.canRedo()).append(SimulatorPage.runDue(x, host));
         text.append(x.units()).append(x.informationDetail());
         if (shown != null) for (var rows : shown.columns()) text.append(rows.size()).append(SimulatorPage.keys(rows));
-        if (shown != null) text.append(shown.glass().slots(new Rect(0, 0, 400, 400)).stream().map(Door.Slot::key).toList());
+        if (shown != null) {
+            var glass = shown.glass();
+            var box = SimulatorFrame.inner(DoorFrame.glass(shown, doorWidth(), doorHeight()));
+            text.append(glass.slots(box).stream().map(Door.Slot::key).toList());
+            if (glass.scroll() != null) text.append(glass.scroll().offset());
+        }
         if (tab == SimulatorFrame.Tab.SIZING) {
             text.append(sizingState.view).append(sizingState.unit).append(sizingState.line).append(sizingState.path).append(SimulatorPage.keys(SizingPage.rows(x, sizingState)));
             // A new rating's sizes fill the entries, but not under the player's hands: the next rebuild after typing takes them.
@@ -1001,6 +1016,7 @@ public final class ProcessSimulatorScreen extends Screen implements MenuAccess<P
 
     @Override public boolean mouseClicked(double x, double y, int button) {
         if (tour.mouseClicked(font, width, height, x, y)) return true;
+        if (feedPicker != null && feedPicker.popupClick(x, y, button)) return true;
         SkinField.clickOutside(this, x, y);
         if (dialog != Dialog.NONE) {
             var list = dialog.lists() ? listing(context()) : null;
@@ -1054,12 +1070,14 @@ public final class ProcessSimulatorScreen extends Screen implements MenuAccess<P
     }
 
     @Override public boolean mouseDragged(double x, double y, int button, double dx, double dy) {
+        if (feedPicker != null && feedPicker.popupDrag(y)) return true;
         if (door != null) return kit.drag(y - doorTop()) || doorView.glass.drag(y - doorTop()) || super.mouseDragged(x, y, button, dx, dy);
         gestures.drag(x, y);
         return true;
     }
 
     @Override public boolean mouseReleased(double x, double y, int button) {
+        if (feedPicker != null) feedPicker.popupRelease();
         kit.release();
         doorView.glass.release();
         if (door == null && dialog == Dialog.NONE) gestures.release(x, y, button);
@@ -1072,6 +1090,7 @@ public final class ProcessSimulatorScreen extends Screen implements MenuAccess<P
 
     @Override public boolean mouseScrolled(double x, double y, double dx, double dy) {
         if (tour.isOpen()) return true;
+        if (feedPicker != null && feedPicker.popupScroll(x, y, dy)) return true;
         if (door != null) {
             if (kit.wheel(x - doorLeft(), y - doorTop(), dy)) return true;
             // The glass's own view, where the page's glass scrolls (D44): laid out where the glass last drew.
@@ -1092,6 +1111,8 @@ public final class ProcessSimulatorScreen extends Screen implements MenuAccess<P
 
     @Override public boolean keyPressed(int key, int scan, int modifiers) {
         if (tour.keyPressed(key)) return true;
+        if (key == GLFW.GLFW_KEY_ESCAPE && feedPicker != null && feedPicker.isFocused()
+                && feedPicker.keyPressed(key, scan, modifiers)) return true;
         if (key == GLFW.GLFW_KEY_ESCAPE) {
             if (dialog != Dialog.NONE) {
                 dialog = Dialog.NONE;
@@ -1153,6 +1174,7 @@ public final class ProcessSimulatorScreen extends Screen implements MenuAccess<P
             draw(g, context, drawn, mx, my);
             super.render(g, mx, my, partial);
         });
+        if (!touring && feedPicker != null) feedPicker.renderSuggestions(g, mouseX, mouseY);
         if (touring) tour.render(g, font, width, height, mouseX, mouseY);
         else KitDoor.hint(g, font, hovered, mouseX, mouseY);
     }

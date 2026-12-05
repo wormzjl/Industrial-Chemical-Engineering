@@ -602,6 +602,27 @@ public final class ControlService {
         return plans.valve(valve) != null;
     }
 
+    /** The input of a controller's valve plan, or its linked Simple loop selection while the first plan is pending. */
+    public @org.jetbrains.annotations.Nullable String valveSensorLabel(long valve) {
+        if (inputs == null) return null;
+        var plan = plans.valve(valve);
+        if (plan != null) {
+            var active = inputs.get(plan.sensor());
+            return inputPresent(active) && (active.host() == valve || hosts.connectedHosts(valve).contains(active.host()))
+                    ? active.label(facts) : null;
+        }
+
+        var panel = facts.panel(ControlFacts.hosted(valve));
+        if (panel == null || panel.program() != null || !panel.settings().enabled() || panel.settings().output() != valve)
+            return null;
+        var selected = inputs.get(panel.settings().sensor());
+        return inputPresent(selected) && hosts.wired(panel.id(), selected.host()) ? selected.label(facts) : null;
+    }
+
+    private boolean inputPresent(ControlInput input) {
+        return input != null && (input.physical() == null || world.instruments().sensors(input.host()).contains(input.physical()));
+    }
+
     /** Connected physical host IDs, independent of chunk loading and menu subscriptions. */
     /** Shaft unit {@code unit}'s controller's order in force, or null: its own settings act (brief 8). */
     public DriveOrder order(long unit) {
@@ -833,6 +854,37 @@ public final class ControlService {
      * A display wall's own settings (brief 20, section 4.4): its layout, title, chosen readings and framed part ({@code view},
      * null for "Fit all"). Queued as the wall's own edit and answered at the cadence as a trend edit is ({@link #wallRefusal}).
      */
+    public ControlFacts.@org.jetbrains.annotations.Nullable Panel wallSource(UUID wall) {
+        return hosts.wallSource(facts.panel(wall));
+    }
+
+    public DcsDisplay display(UUID source) {
+        return publication.display(source);
+    }
+
+    public void display(ControlPanelMenu menu, DcsDisplay display) {
+        if (!menu.dcs() || !menu.stillValid(menu.player()) || display.tab() == DcsView.Tab.WALL) return;
+        publication.display(menu.panel(), display);
+    }
+
+    public void linkWall(ControlPanelMenu menu, long sequence, UUID id, long revision, boolean linked) {
+        if (!menu.commands().begin(sequence)) return;
+        var source = facts.panel(menu.panel());
+        var wall = facts.panel(id);
+        String result = ColumnCommands.CHANGED;
+        if (menu.canEdit() && menu.localDcs() && hosts.canLinkWall(source, wall) && wall.revision() == revision
+                && menu.player().level().mayInteract(menu.player(), wall.position())
+                && (linked || source.id().equals(wall.wall().source()))) {
+            UUID next = linked ? source.id() : null;
+            if (!Objects.equals(next, wall.wall().source())) {
+                wall = wall.linkWall(next);
+                facts.panel(wall);
+            }
+            result = ColumnCommands.APPLIED;
+        }
+        menu.commands().answer(sequence, wall == null ? -1 : wall.revision(), result);
+    }
+
     public void wall(ControlPanelMenu menu, long sequence, long revision, WallFacts.Layout layout, String title, List<UUID> readings,
                      WallFacts.View view) {
         admit(new Edit(menu, sequence, menu.panel(), revision, null, null, null, null, null, false, new WallSet(layout, title, readings, view)));

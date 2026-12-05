@@ -7,6 +7,8 @@ Use `-Donly=operation-outlet-limit` for a distillate outlet limit at standard an
 
 Use `-Donly=process-equipment-overview-remaining-` to render the kettle pool and tubes, still pot and condenser, steam ejector, one-block reservoir, inline filter, control valve, diverter, instrumented pipe and pipe safety valve. Each sheet shows the shared Overview components with illustrative data in both themes. The compact sheets show both Diagram and Readings. Use `tmp/remaining-overview/renders` for output.
 
+Use `-Donly=process-equipment-overview-pump` to render the pump's suction and discharge composition cards and their distinct pressures at standard and compact sizes. The second pair brings the discharge card into view.
+
 The 0.22.0 equipment-protection follow-up (`efa22cfe`, 2026-11-07) adds `equipment-constructor-removal` to `GuiPrototypes.java`: the shared constructor builder with its physical target and Deconstruct action, in both themes and at both scroll positions. Use `-Donly=equipment-constructor-removal` with the existing prototype recipe; output belongs in an indexed worktree `tmp/` folder.
 
 Purpose: software renders of IChemE screens so their layout can be judged offline.

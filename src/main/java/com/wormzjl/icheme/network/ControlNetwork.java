@@ -187,6 +187,39 @@ public final class ControlNetwork {
         }
     }
 
+    public record WallLink(int menu, long sequence, UUID wall, long revision, boolean linked) implements CustomPacketPayload {
+        public static final Type<WallLink> TYPE = ControlNetwork.type("control_wall_link");
+        public static final StreamCodec<RegistryFriendlyByteBuf, WallLink> CODEC = StreamCodec.of(
+                (b, p) -> {
+                    b.writeVarInt(p.menu);
+                    b.writeVarLong(p.sequence);
+                    b.writeUUID(p.wall);
+                    b.writeVarLong(p.revision);
+                    b.writeBoolean(p.linked);
+                },
+                b -> new WallLink(b.readVarInt(), b.readVarLong(), b.readUUID(), b.readVarLong(), b.readBoolean()));
+
+        @Override
+        public Type<WallLink> type() {
+            return TYPE;
+        }
+    }
+
+    public record DcsViewport(int menu, com.wormzjl.icheme.runtime.control.DcsDisplay display) implements CustomPacketPayload {
+        public static final Type<DcsViewport> TYPE = ControlNetwork.type("control_dcs_viewport");
+        public static final StreamCodec<RegistryFriendlyByteBuf, DcsViewport> CODEC = StreamCodec.of(
+                (b, p) -> {
+                    b.writeVarInt(p.menu);
+                    p.display.write(b);
+                },
+                b -> new DcsViewport(b.readVarInt(), com.wormzjl.icheme.runtime.control.DcsDisplay.read(b)));
+
+        @Override
+        public Type<DcsViewport> type() {
+            return TYPE;
+        }
+    }
+
     /**
      * The display walls a client watches (control system brief 20, section 4.3): the origins of the walls to watch, at most
      * {@link #MAX} (the nearest formed walls it sees), and those to drop. Display only: no protocol number.
@@ -697,17 +730,17 @@ public final class ControlNetwork {
                             && menu.containerId == p.menu)
                         FluidWorldAuthority.find(player.server).ifPresent(w -> w.controls().trends(menu, p.sequence, p.revision, p.readings));
                 });
-        // A display wall's own settings (brief 20, icheme-33): queued as a trend edit is.
-        r.playToServer(
-                WallEdit.TYPE,
-                WallEdit.CODEC,
-                (p, c) -> {
-                    if (c.player() instanceof ServerPlayer player
-                            && player.containerMenu instanceof ControlPanelMenu menu
-                            && menu.containerId == p.menu)
-                        FluidWorldAuthority.find(player.server)
-                                .ifPresent(w -> w.controls().wall(menu, p.sequence, p.revision, p.layout, p.title, p.readings, p.view));
-                });
+        r.playToServer(WallLink.TYPE, WallLink.CODEC, (p, c) -> {
+            if (c.player() instanceof ServerPlayer player
+                    && player.containerMenu instanceof ControlPanelMenu menu && menu.containerId == p.menu)
+                FluidWorldAuthority.find(player.server)
+                        .ifPresent(w -> w.controls().linkWall(menu, p.sequence, p.wall, p.revision, p.linked));
+        });
+        r.playToServer(DcsViewport.TYPE, DcsViewport.CODEC, (p, c) -> {
+            if (c.player() instanceof ServerPlayer player
+                    && player.containerMenu instanceof ControlPanelMenu menu && menu.containerId == p.menu)
+                FluidWorldAuthority.find(player.server).ifPresent(w -> w.controls().display(menu, p.display));
+        });
         // A console's Open page and Back (brief 14): checked at receipt; Open from the console's own menu, Back from any screen.
         r.playToServer(
                 ConsoleOpen.TYPE,
@@ -938,6 +971,14 @@ public final class ControlNetwork {
     public static void wall(int menu, long sequence, long revision, com.wormzjl.icheme.runtime.control.WallFacts.Layout layout, String title,
                             List<UUID> readings, com.wormzjl.icheme.runtime.control.WallFacts.View view) {
         PacketDistributor.sendToServer(new WallEdit(menu, sequence, revision, layout, title, readings, view));
+    }
+
+    public static void linkWall(int menu, long sequence, UUID wall, long revision, boolean linked) {
+        PacketDistributor.sendToServer(new WallLink(menu, sequence, wall, revision, linked));
+    }
+
+    public static void display(int menu, com.wormzjl.icheme.runtime.control.DcsDisplay display) {
+        PacketDistributor.sendToServer(new DcsViewport(menu, display));
     }
 
     /** The walls this client watches from now (brief 20): {@code watch} added, {@code drop} let go. */

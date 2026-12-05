@@ -84,9 +84,16 @@ public final class DeviceColumn {
      * screen leads the valve's column with it, before its set points.
      */
     public static List<Column.Row> sensors(List<SensorChoice> choices, boolean canEdit, HeatControlColumn.Texts t) {
+        return sensors(choices, null, canEdit, t);
+    }
+
+    public static List<Column.Row> sensors(List<SensorChoice> choices, @Nullable String controllerSensor,
+                                           boolean canEdit, HeatControlColumn.Texts t) {
         var rows = new ArrayList<Column.Row>();
-        if (choices.isEmpty()) rows.add(new Column.Paragraph(t.get("sensor_unlinked"), Palette.WARN, t.get("sensor_unlinked.hint")));
-        else {
+        if (controllerSensor != null) rows.add(new Column.Paragraph(t.get("sensor_controller", controllerSensor), Palette.TEXT, null));
+        if (choices.isEmpty()) {
+            if (controllerSensor == null) rows.add(new Column.Paragraph(t.get("sensor_unlinked"), Palette.WARN, t.get("sensor_unlinked.hint")));
+        } else {
             boolean none = choices.stream().noneMatch(SensorChoice::selected);
             rows.add(new Column.Choice(t.get("sensor_none"), t.get("sensor_none.hint"), none, canEdit ? SENSOR_NONE : null));
             for (var c : choices) rows.add(new Column.Choice(c.label(), c.hint(), c.selected(), canEdit ? c.key() : null));

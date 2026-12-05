@@ -104,7 +104,8 @@ public final class FluidWorldAuthority implements AutoCloseable {
     /** Engine-owned presentation: loaded devices and open menus, updated on their island's bucket only. */
     final FluidPresentation<com.wormzjl.icheme.world.inventory.FluidDeviceMenu> presentation;
     /** Complete immutable snapshots from the last bucket; bounded by loaded/open devices, never player replies. */
-    private final Map<Long,com.wormzjl.icheme.network.FluidNetwork.MenuData> publishedMenuData=new HashMap<>();
+    private record PublishedMenu(com.wormzjl.icheme.network.FluidNetwork.MenuData data,long controlTopology) {}
+    private final Map<Long,PublishedMenu> publishedMenuData=new HashMap<>();
     /** The requested world-space displays, their watchers and what each last published (code base review R8, R9). */
     private final Displays displays=new Displays(this);
     /** What a placed, changed or removed device does to the ledger (code base review R8). */
@@ -2592,7 +2593,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
      */
     public java.util.function.LongFunction<FluidView> viewer(){owned();var islands=new HashMap<Long,IslandCoordinator.Snapshot>();return id->{owned();return views.view(id,islands);};}
     /** The view last published for device {@code id}'s page (cached at its presentation; brief 13's plant sheet reads its words), or null where none is. Builds nothing. */
-    public @org.jetbrains.annotations.Nullable FluidView publishedView(long id){owned();var data=publishedMenuData.get(id);return data==null?null:data.view();}
+    public @org.jetbrains.annotations.Nullable FluidView publishedView(long id){owned();var menu=publishedMenuData.get(id);return menu==null?null:menu.data().view();}
     /** Vessel {@code id}'s state and geometry as {@link #view} shows them, or null where it shows none, without building the view. */
     public @org.jetbrains.annotations.Nullable LevelRead levelRead(long id){owned();return views.levelRead(id);}
     /**
@@ -2776,11 +2777,17 @@ public final class FluidWorldAuthority implements AutoCloseable {
             var record=registrations().get(device);
             if(record!=null&&(record.device().kind()==TopologyCompiler.Kind.PIPE||record.device().filter()||record.device().kind()==TopologyCompiler.Kind.VOID)&&view.pipeInfo()==null)
                 view=view.withPipeInfo(FluidView.PipeInfo.empty(componentNames.size()));
-            if(record!=null)publishedMenuData.put(device,com.wormzjl.icheme.network.FluidNetwork.snapshot(FluidWorldAuthority.this,record,view));
+            if(record!=null){
+                var data=com.wormzjl.icheme.network.FluidNetwork.snapshot(FluidWorldAuthority.this,record,view);
+                publishedMenuData.put(device,new PublishedMenu(data,controlFacts.topologyRevision()));
+            }
             return view;
         }
         public long replay(com.wormzjl.icheme.world.inventory.FluidDeviceMenu menu,long device){
-            var data=publishedMenuData.get(device);if(data==null)return -1;
+            var cached=publishedMenuData.get(device);if(cached==null)return -1;
+            var data=cached.data();
+            // A pending bucket will publish new link information after a cable edit. Replaying the old choices would misstate the wiring.
+            if(data.valve()!=null&&data.valve().sensors()!=null&&cached.controlTopology()!=controlFacts.topologyRevision())return -1;
             com.wormzjl.icheme.network.FluidNetwork.deliver(menu,true,data,List.of());
             return data.view().inputRevision();
         }
@@ -2823,8 +2830,8 @@ public final class FluidWorldAuthority implements AutoCloseable {
         }
         public void failed(long device,RuntimeException failure){IChemE.LOGGER.error("fluid_presentation device={} status=FAILED detail=The view could not be presented at its bucket",device,failure);}
         public void deliver(com.wormzjl.icheme.world.inventory.FluidDeviceMenu menu,long device,boolean withStatic,FluidView view,List<FluidPresentation.Reply> replies) {
-            var data=publishedMenuData.get(device);
-            if(data!=null)com.wormzjl.icheme.network.FluidNetwork.deliver(menu,withStatic,data,replies);
+            var cached=publishedMenuData.get(device);
+            if(cached!=null)com.wormzjl.icheme.network.FluidNetwork.deliver(menu,withStatic,cached.data(),replies);
         }
     }
     /** The world side of {@link PhysicalRegistry}: the runtime's islands, players for recoveries, and what a commit changes here. */
