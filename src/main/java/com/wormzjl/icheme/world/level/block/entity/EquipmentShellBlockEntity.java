@@ -56,6 +56,9 @@ import java.util.WeakHashMap;
 public final class EquipmentShellBlockEntity extends ModelledBlockEntity implements com.wormzjl.icheme.runtime.instrument.Instrument.Holder, FluidView.Receiver {
     /** Model data read by the shell model while the chunk is meshed. */
     public static final ModelProperty<ShapeRasterizer.CellKey> CELL = new ModelProperty<>();
+    public static final ModelProperty<Integer> NOZZLE_PAINT = new ModelProperty<>();
+    public static final int FIRST_NOZZLE_TINT = 2;
+    private static final int[] BARE_NOZZLES = {};
     /** A saved cell or box beyond this many cells along any side is corrupt (the largest unit is under 100). */
     private static final int MAX_CELL = 512;
     /** The cell's tag for the layout it was placed by (batch 2026-11-13-codebase-review, E20): {@link ShapeRasterizer#layoutRevision}. */
@@ -63,6 +66,9 @@ public final class EquipmentShellBlockEntity extends ModelledBlockEntity impleme
     private @Nullable EquipmentShape shape;
     private int cellX, cellY, cellZ;
     private long nozzles;
+    /** Connected line finishes from the update tag, with two channels per local nozzle slot. */
+    private int[] nozzleFinishes = BARE_NOZZLES;
+    private int nozzlePaintMask;
     /** The vessel's paint, the same on every cell; the client tints the cell's painted parts with it. */
     private Paint paint = Paint.DEFAULT;
     /**
@@ -491,6 +497,15 @@ public final class EquipmentShellBlockEntity extends ModelledBlockEntity impleme
         return paint;
     }
 
+    public int nozzleFinish(int index) {
+        return index >= 0 && index < nozzleFinishes.length ? nozzleFinishes[index] : Paint.BARE;
+    }
+
+    /** Which nozzle channels use the painted sprite rather than the default finish. */
+    public int nozzlePaintMask() {
+        return nozzlePaintMask;
+    }
+
     /** The structure's name, empty when it has none. */
     public String name() {
         return name;
@@ -577,6 +592,11 @@ public final class EquipmentShellBlockEntity extends ModelledBlockEntity impleme
         shape = null;
         key = null;
         paint = Paint.DEFAULT;
+        nozzleFinishes = tag.contains("NozzleFinishes", net.minecraft.nbt.Tag.TAG_INT_ARRAY)
+                ? tag.getIntArray("NozzleFinishes") : BARE_NOZZLES;
+        nozzlePaintMask = 0;
+        for (int i = 0; i < nozzleFinishes.length; i++)
+            if (nozzleFinishes[i] != Paint.BARE) nozzlePaintMask |= 1 << i;
         name = DeviceNames.read(tag, "equipment_compat at=" + worldPosition.toShortString());
         layoutRevision = EquipmentRefresh.STALE;
         box = new int[3];
@@ -871,6 +891,10 @@ public final class EquipmentShellBlockEntity extends ModelledBlockEntity impleme
     public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
         var tag = new CompoundTag();instruments.write(tag);
         write(tag);
+        if (level instanceof ServerLevel server) {
+            var finishes = EquipmentStructure.nozzleFinishes(server, this);
+            if (finishes.length != 0) tag.putIntArray("NozzleFinishes", finishes);
+        }
         if(identity!=0)tag.putLong("FluidIdentity",identity);
         // A weeping wall (batch 2026-11-16-fouling-corrosion, WP4): presentation only, never saved.
         if (!weeps.isEmpty()) tag.putBoolean("Weeping", true);
@@ -889,6 +913,8 @@ public final class EquipmentShellBlockEntity extends ModelledBlockEntity impleme
 
     @Override
     public ModelData getModelData() {
-        return key == null ? ModelData.EMPTY : ModelData.of(CELL, key);
+        if (key == null) return ModelData.EMPTY;
+        if (nozzlePaintMask == 0) return ModelData.of(CELL, key);
+        return ModelData.builder().with(CELL, key).with(NOZZLE_PAINT, nozzlePaintMask).build();
     }
 }

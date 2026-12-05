@@ -1932,6 +1932,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
 
     /**
      * Repaints the pipe or rack lane under a tool hit, or the same physical run a line resize follows.
+     * A running column can own the flow through a pipe while its finish remains editable.
      * Returns the number selected (including pipes already painted), zero on a miss, -1 above {@link #LINE_LIMIT},
      * or {@link #PAINT_REFUSED} if a target cannot be edited or its loaded copy and registration disagree.
      */
@@ -1969,7 +1970,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
         for (var device : line) {
             var pos = device.position();
             var cell = new BlockPos(pos.x(), pos.y(), pos.z());
-            if (device.held() || device.suspended() || !LinePlacement.editable(player, cell)
+            if (device.held() || !LinePlacement.editable(player, cell)
                     || !player.mayUseItemAt(cell, face, tool)) return PAINT_REFUSED;
             var copy = level.getBlockEntity(cell);
             if (copy instanceof FluidDeviceBlockEntity pipe && !pipe.isRemoved() && pipe.fluidIdentity() == device.id()

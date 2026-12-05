@@ -65,8 +65,15 @@ public final class EquipmentClient {
      */
     @SubscribeEvent
     public static void registerBlockColours(RegisterColorHandlersEvent.Block event) {
-        event.register((state, level, position, tint) -> Paint.tint((level != null && position != null
-                && level.getBlockEntity(position) instanceof EquipmentShellBlockEntity shell ? shell.paint() : Paint.DEFAULT).colour(tint)), ModBlocks.EQUIPMENT_SHELL.get());
+        event.register((state, level, position, tint) -> {
+            var shell = level != null && position != null && level.getBlockEntity(position) instanceof EquipmentShellBlockEntity found
+                    ? found : null;
+            if (tint >= EquipmentShellBlockEntity.FIRST_NOZZLE_TINT) {
+                int paint = shell == null ? Paint.BARE : shell.nozzleFinish(tint - EquipmentShellBlockEntity.FIRST_NOZZLE_TINT);
+                return paint == Paint.BARE ? -1 : Paint.tint(paint);
+            }
+            return Paint.tint((shell == null ? Paint.DEFAULT : shell.paint()).colour(tint));
+        }, ModBlocks.EQUIPMENT_SHELL.get());
         // A painted laid line (batch 2026-10-26-pipe-laying-system): a pipe's tinted quads take the paint of their channel
         // (its pipe the primary, its flanges the secondary), a rack's those of the lane whose option is half the tint
         // index, the low bit the channel. Only painted parts bake tinted quads.

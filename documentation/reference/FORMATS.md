@@ -93,4 +93,6 @@ Protocol version `icheme-27` is batch `2026-11-16-solute-reaction-system`'s, on 
 
 `icheme-17` appends fluid molar flow (mol/s) and mass flow (kg/s) to each available composition state. NaN denotes unknown flow. A reported rate of zero denotes a known zero flow.
 
+The equipment shell's block-entity update tag can carry `NozzleFinishes`, an int array of primary and secondary line colors per local nozzle slot. It is derived from the neighboring line finish and omitted when all channels are bare. An omitted array gives every slot its equipment finish. The array is presentation only and is absent from the saved shell tag.
+
 Sixteen registrars in ten classes, one version. A new payload joins one of them; a new registrar gets a row here. `icheme-2` (batch 2026-11-15-pollution-system, WP9): the pollution map's request (`Request`: a boolean, the map opened or closed) and answer (`Answer`: the dimension, a denied flag, then at most 4096 columns of chunk x, chunk z and four index bytes, the nearest first; `MapColumns`). `icheme-7` (batch 2026-11-17-three-phase-separator; `icheme-6` is held by another batch): a vessel's view carries what its outlets carry beside their own phase (`FluidView.Tank.carried`: water in oil, oil in water, liquid in gas, each null where that law does not act; the whole null where none acts).

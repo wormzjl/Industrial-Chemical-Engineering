@@ -59,10 +59,7 @@ class PaintTest {
                 // The pumps' and motors' baked sprites (batch 2026-11-03-rotating-machinery): painted, as their machines are.
                 Mesh.Material.PUMP_CASTING, Mesh.Material.PUMP_VOLUTE, Mesh.Material.PUMP_FINS, Mesh.Material.PUMP_JOINT, Mesh.Material.PUMP_DISC, Mesh.Material.PUMP_COVER,
                 Mesh.Material.MOTOR_FRAME, Mesh.Material.MOTOR_SHIELD, Mesh.Material.MOTOR_PANEL, Mesh.Material.GENERATOR_PANEL, Mesh.Material.MOTOR_PLAIN,
-                // An equipment's own service case and its cover (batch 2026-11-06-simulator-sizing, 616fe7a1c): painted as the
-                // equipment it is mounted on, as a motor's terminal box is.
-                Mesh.Material.SERVICE_CASE, Mesh.Material.SERVICE_COVER,
-                Mesh.Material.INSTRUMENT_JUNCTION_COVER, Mesh.Material.STACK_SAMPLING_COVER,
+                Mesh.Material.STACK_SAMPLING_COVER, Mesh.Material.STACK_SAMPLING_CASE,
                 Mesh.Material.TURBINE_CASING, Mesh.Material.TURBINE_CASTING,
                 // A large motor's louvres (batch 2026-11-15-equipment-visual-design): painted as its panels are.
                 Mesh.Material.MOTOR_LOUVRE,

@@ -211,7 +211,10 @@ public final class FluidDeviceBlockEntity extends ModelledBlockEntity implements
 
     /** Takes the finish already written by the server to the registry, including a deliberate return to bare steel. */
     public void applyLinePaint(WorldTopologyLedger.LinePaint finish) {
-        if (level instanceof ServerLevel && copyPaint(finish)) sync();
+        if (level instanceof ServerLevel && copyPaint(finish)) {
+            sync();
+            EquipmentStructure.refreshNozzleFinishesBeside(level, worldPosition);
+        }
     }
 
     private boolean copyPaint(WorldTopologyLedger.LinePaint finish) {

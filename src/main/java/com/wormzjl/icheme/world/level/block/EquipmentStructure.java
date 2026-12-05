@@ -24,6 +24,7 @@ import com.wormzjl.icheme.science.equipment.UnitDesign;
 import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler;
 import com.wormzjl.icheme.world.level.block.entity.EquipmentShellBlockEntity;
 import com.wormzjl.icheme.world.level.block.entity.FluidDeviceBlockEntity;
+import com.wormzjl.icheme.world.level.block.entity.PipeRackBlockEntity;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.coordinates.BlockPosArgument;
@@ -392,8 +393,67 @@ public final class EquipmentStructure {
         for (var port : ShapeRasterizer.ports(shell.shape()))
             if (port.cell().equals(cell)) {
                 refreshNozzles(level, new Vessel(shell.origin(), shell.shape()));
+                for (var at : ShapeRasterizer.ports(shell.shape()))
+                    if (at.cell().equals(cell)) refreshNozzleFinish(level, shell, at);
                 return;
             }
+    }
+
+    /** Notify only the shell cells which draw the nozzles beside a repainted pipe or rack lane. */
+    public static void refreshNozzleFinishesBeside(Level level, BlockPos position) {
+        if (level.isClientSide()) return;
+        for (var direction : Direction.values()) {
+            var at = position.relative(direction);
+            if (!level.isLoaded(at) || !(level.getBlockEntity(at) instanceof EquipmentShellBlockEntity shell)) continue;
+            var port = shell.port(direction.getOpposite());
+            if (port != null) refreshNozzleFinish(level, shell, port);
+        }
+    }
+
+    private static void refreshNozzleFinish(Level level, EquipmentShellBlockEntity shell, ShapeRasterizer.Port port) {
+        var origin = shell.origin();
+        for (var cell : ShapeRasterizer.nozzleCells(shell.shape(), port.nozzle())) {
+            var at = origin.offset(cell.x(), cell.y(), cell.z());
+            if (level.isLoaded(at) && level.getBlockEntity(at) instanceof EquipmentShellBlockEntity part && origin.equals(part.origin())) {
+                var state = part.getBlockState();
+                level.sendBlockUpdated(at, state, state, Block.UPDATE_CLIENTS);
+            }
+        }
+    }
+
+    /** Paint in the update tag is derived from the connected lines, in local nozzle slot order. */
+    public static int[] nozzleFinishes(Level level, EquipmentShellBlockEntity shell) {
+        var key = shell.key();
+        if (key == null || !ShapeRasterizer.hasNozzles(key)) return new int[0];
+        var indices = ShapeRasterizer.nozzleIndices(key);
+        var colours = new int[2 * indices.length];
+        var ports = ShapeRasterizer.ports(key.shape());
+        boolean painted = false;
+        for (int slot = 0; slot < indices.length; slot++) {
+            var line = nozzleLine(level, shell.origin(), ports.get(indices[slot]));
+            int primary = line == null ? Paint.BARE : line.primary();
+            int secondary = line == null ? Paint.BARE : line.secondary();
+            colours[2 * slot + Paint.BODY] = primary;
+            colours[2 * slot + Paint.STRUCTURE] = secondary;
+            painted |= primary != Paint.BARE || secondary != Paint.BARE;
+        }
+        return painted ? colours : new int[0];
+    }
+
+    private static WorldTopologyLedger.@Nullable LinePaint nozzleLine(Level level, BlockPos origin, ShapeRasterizer.Port port) {
+        var at = origin.offset(port.cell().x() + port.dx(), port.cell().y() + port.dy(), port.cell().z() + port.dz());
+        var towards = Direction.fromDelta(-port.dx(), -port.dy(), -port.dz());
+        if (towards == null || !level.isLoaded(at)) return null;
+        if (level.getBlockEntity(at) instanceof FluidDeviceBlockEntity pipe) {
+            var state = pipe.getBlockState();
+            if (state.getBlock() instanceof FluidDeviceBlock block && block.kind() == TopologyCompiler.Kind.PIPE
+                    && state.getValue(FluidDeviceBlock.connection(towards)))
+                return new WorldTopologyLedger.LinePaint(pipe.paint(), pipe.secondary());
+        } else if (level.getBlockEntity(at) instanceof PipeRackBlockEntity rack) {
+            var lane = rack.joinedCentredLane(towards);
+            if (lane != null) return new WorldTopologyLedger.LinePaint(lane.paint(), lane.secondary());
+        }
+        return null;
     }
 
     /**

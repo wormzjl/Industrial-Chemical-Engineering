@@ -1,5 +1,7 @@
 package com.wormzjl.icheme.world.level.block.entity;
 
+import com.wormzjl.icheme.world.level.block.EquipmentStructure;
+
 import com.wormzjl.icheme.world.level.block.LinePieces;
 
 import com.wormzjl.icheme.IChemE;
@@ -278,6 +280,7 @@ public final class PipeRackBlockEntity extends ModelledBlockEntity implements Li
         if (changed) {
             lanes = List.copyOf(next);
             sync();
+            EquipmentStructure.refreshNozzleFinishesBeside(level, worldPosition);
         }
     }
 
@@ -413,6 +416,7 @@ public final class PipeRackBlockEntity extends ModelledBlockEntity implements Li
             var neighbour = level.getBlockEntity(at);
             if (neighbour instanceof FluidDeviceBlockEntity pipe) pipe.refreshGeometry(pipe.bore(), false);
             else if (neighbour instanceof PipeRackBlockEntity rack && rack.refreshDrawn()) rack.sync();
+            else if (neighbour instanceof EquipmentShellBlockEntity) EquipmentStructure.refreshNozzlesAt(level, at);
         }
     }
 
@@ -472,6 +476,16 @@ public final class PipeRackBlockEntity extends ModelledBlockEntity implements Li
     /** Server: the lane meeting {@code direction}'s neighbour through that face, if one has a joint there. */
     public @Nullable Lane laneTowards(Direction direction) {
         for (var lane : lanes) if ((lane.joints >> direction.ordinal() & 1) != 0) return lane;
+        return null;
+    }
+
+    /** A centered rack lane whose drawn joint reaches the adjacent nozzle. */
+    public @Nullable Lane joinedCentredLane(Direction direction) {
+        int face = direction.ordinal();
+        for (int i = 0; i < lanes.size() && i < joined.length; i++) {
+            var lane = lanes.get(i);
+            if ((joined[i] & 1 << face) != 0 && (points(lane) >>> (10 * face) & 0x3ff) == 0) return lane;
+        }
         return null;
     }
 

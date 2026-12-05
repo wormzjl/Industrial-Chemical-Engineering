@@ -245,16 +245,24 @@ public final class ShapeRasterizer {
 
     /** Low mode leaves interfaces in the chunk mesh; body and access structures use the single whole-equipment mesh. */
     public static List<Polygon> chunkSurface(CellKey key, RenderDetail detail) {
-        if (detail == RenderDetail.NORMAL) return chunkSurface(key);
-        if (detail == RenderDetail.FINE) return fineSurface(key);
+        var out = new ArrayList<>(chunkBodySurface(key, detail));
+        visitNozzleSurface(key, detail, (slot, polygons) -> out.addAll(polygons));
+        return List.copyOf(out);
+    }
+
+    /** Chunk facets other than the nozzles, which may each use a different connected line's finish. */
+    public static List<Polygon> chunkBodySurface(CellKey key, RenderDetail detail) {
+        if (detail == RenderDetail.NORMAL) {
+            int[] c = cell(key);
+            return bodySurface(key.shape(), c[0], c[1], c[2], false, true);
+        }
+        if (detail == RenderDetail.FINE) return fineBodySurface(key);
         var physical = geometry(key.shape());
-        var rendered = geometry(key.shape(), detail);
         int[] c = cell(key);
         var at = new Cell(c[0], c[1], c[2]);
         var out = new ArrayList<Polygon>();
         for (var facet : physical.facetsIn(at)) if (facet.part() < 0 && facet.material() == Material.GLASS)
             physical.mesh.cell(facet, c[0], c[1], c[2], out);
-        addNozzles(physical, rendered, at, key.nozzles(), out);
         return List.copyOf(out);
     }
 
@@ -264,8 +272,7 @@ public final class ShapeRasterizer {
      * cell no normal facet reaches, where no block draws it: that piece is drawn by the shell cell it crosses from
      * ({@link Geometry#finePieces}).
      */
-    private static List<Polygon> fineSurface(CellKey key) {
-        var physical = geometry(key.shape());
+    private static List<Polygon> fineBodySurface(CellKey key) {
         var fine = geometry(key.shape(), RenderDetail.FINE);
         int[] c = cell(key);
         var at = new Cell(c[0], c[1], c[2]);
@@ -277,7 +284,6 @@ public final class ShapeRasterizer {
             if (from.equals(at)) continue;
             for (int i = first; i < out.size(); i++) out.set(i, out.get(i).shifted(from.x() - at.x(), from.y() - at.y(), from.z() - at.z()));
         }
-        addNozzles(physical, fine, at, key.nozzles(), out);
         return List.copyOf(out);
     }
 
@@ -294,12 +300,41 @@ public final class ShapeRasterizer {
         return List.copyOf(out);
     }
 
+    /** Shape nozzle indices for a cell, in the same slot order as its draw data. */
+    public static int[] nozzleIndices(CellKey key) {
+        return geometry(key.shape()).reaching(new Cell(key.x(), key.y(), key.z())).clone();
+    }
+
+    /** The clipped geometry of one of the nozzles reaching this cell. */
+    public static List<Polygon> nozzleSurface(CellKey key, RenderDetail detail, int slot) {
+        var cell = new Cell(key.x(), key.y(), key.z());
+        var rendered = geometry(key.shape(), detail);
+        var polygons = new ArrayList<Polygon>();
+        addNozzle(rendered, cell, geometry(key.shape()).reaching(cell)[slot], code(key.nozzles(), slot), polygons);
+        return List.copyOf(polygons);
+    }
+
+    /** Visits each nozzle's clipped polygons with its index among the nozzles reaching this cell. */
+    public static void visitNozzleSurface(CellKey key, RenderDetail detail, BiConsumer<Integer, List<Polygon>> visitor) {
+        var cell = new Cell(key.x(), key.y(), key.z());
+        var reaching = geometry(key.shape()).reaching(cell);
+        if (reaching.length == 0) return;
+        var rendered = geometry(key.shape(), detail);
+        for (int slot = 0; slot < reaching.length; slot++) {
+            var polygons = new ArrayList<Polygon>();
+            addNozzle(rendered, cell, reaching[slot], code(key.nozzles(), slot), polygons);
+            visitor.accept(slot, polygons);
+        }
+    }
+
     private static void addNozzles(Geometry physical, Geometry rendered, Cell cell, long codes, List<Polygon> out) {
         var reaching = physical.reaching(cell);
-        for (int j = 0; j < reaching.length; j++) {
-            var nozzle = rendered.nozzle(reaching[j], code(codes, j));
-            for (var facet : nozzle.facets()) nozzle.cell(facet, cell.x(), cell.y(), cell.z(), out);
-        }
+        for (int j = 0; j < reaching.length; j++) addNozzle(rendered, cell, reaching[j], code(codes, j), out);
+    }
+
+    private static void addNozzle(Geometry rendered, Cell cell, int nozzleIndex, int code, List<Polygon> out) {
+        var nozzle = rendered.nozzle(nozzleIndex, code);
+        for (var facet : nozzle.facets()) nozzle.cell(facet, cell.x(), cell.y(), cell.z(), out);
     }
 
     private static Geometry geometry(EquipmentShape shape, RenderDetail detail) {
@@ -737,13 +772,19 @@ public final class ShapeRasterizer {
         return surface(shape,x,y,z,codes,moving,false);
     }
     private static List<Polygon> surface(EquipmentShape shape, int x, int y, int z, long codes, boolean moving,boolean batchTower) {
+        var out = bodySurface(shape, x, y, z, moving, batchTower);
+        var g = geometry(shape);
+        addNozzles(g, g, new Cell(x, y, z), codes, out);
+        return List.copyOf(out);
+    }
+
+    private static List<Polygon> bodySurface(EquipmentShape shape, int x, int y, int z, boolean moving, boolean batchTower) {
         if (!drawing) throw new IllegalStateException("A dedicated server keeps no surfaces");
         var g = geometry(shape);
         var out = new ArrayList<Polygon>();
         var cell = new Cell(x, y, z);
         for (var facet : g.facetsIn(cell)) if ((moving || facet.part() < 0)&&(!batchTower||!towerShell(shape,facet))) g.mesh.cell(facet, x, y, z, out);
-        addNozzles(g, g, cell, codes, out);
-        return List.copyOf(out);
+        return out;
     }
 
     /** Total area of the vessel's facets with every nozzle unconnected, m²: what the cells' surface pieces must add up to. */

@@ -59,6 +59,7 @@ The owner saw the test world's desalter put out no products, its wash water stru
 
 - 2026-12-05: fixed hidden display-wall notices, moved DCS selection to each wall, defaulted all nine test-world pairs, and gave each full-block wall one rear service panel. [DISPLAY_WALL_SOURCE_REVIEW.md](DISPLAY_WALL_SOURCE_REVIEW.md).
 - 2026-12-05: closed visible gaps at data and power cable sockets and aligned the targeting outline with straight offset runs. [CABLE_SOCKET_RENDER_REVIEW.md](CABLE_SOCKET_RENDER_REVIEW.md).
+- 2026-12-05: enabled painting of column-owned pipes, matched equipment nozzles to their connected pipe finishes and restored fixed connector-box finishes. [PIPELINE_PAINT_REVIEW.md](PIPELINE_PAINT_REVIEW.md#column-pipes-nozzles-and-connector-boxes).
 
 ## Documents
 

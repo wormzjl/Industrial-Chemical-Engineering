@@ -119,7 +119,8 @@ public final class InstrumentWiring {
                     Material.FAN_GUARD,
                     Material.CONCRETE,
                     Material.GRATING,
-                    Material.SERVICE_CASE);
+                    Material.SERVICE_CASE,
+                    Material.STACK_SAMPLING_CASE);
     private static final Set<Material> PROCESS =
             Set.of(
                     Material.SHELL,

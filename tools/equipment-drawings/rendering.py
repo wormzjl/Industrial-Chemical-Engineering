@@ -33,7 +33,7 @@ def palette(material,n):
  elif material=='SIGN_M003':c=np.array([31,95,174])
  elif material=='SIGN_P003':c=np.array([200,16,46])
  elif material=='SERVICE_COVER':c=np.array([170,180,185])
- elif material=='SERVICE_CASE':c=np.array([145,157,165])
+ elif material in ('SERVICE_CASE','STACK_SAMPLING_CASE'):c=np.array([145,157,165])
  elif material=='INSTRUMENT_JUNCTION_COVER':c=np.array([170,177,180])
  elif material=='STACK_SAMPLING_COVER':c=np.array([182,188,190])
  elif material=='HEAT_RECOVERY_PANEL':c=np.array([179,186,190])

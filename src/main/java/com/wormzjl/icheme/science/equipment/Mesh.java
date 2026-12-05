@@ -68,8 +68,8 @@ public final class Mesh {
         MOTOR_FRAME(1, Paint.BODY), MOTOR_SHIELD(1, Paint.BODY), MOTOR_PANEL(1, Paint.BODY), GENERATOR_PANEL(1, Paint.BODY), MOTOR_PLAIN(1, Paint.BODY),
         /** Fixed shaft role markings, independent of the equipment's paint. */
         SHAFT_INPUT(1, -1), SHAFT_OUTPUT(1, -1),
-        /** Equipment service cabinets and the protected, equipment-owned instrument raceway finish. */
-        SERVICE_CASE(1,Paint.BODY), SERVICE_COVER(1,Paint.BODY), INSTRUMENT_STEEL(1,-1), INSTRUMENT_CONDUIT(1,-1),
+        /** Service connector boxes and instrument raceways keep their own finishes. */
+        SERVICE_CASE(1, -1), SERVICE_COVER(1, -1), INSTRUMENT_STEEL(1, -1), INSTRUMENT_CONDUIT(1, -1),
         /**
          * A batch still's own finishes (batch 2026-11-09-batch-distiller), unpainted, baked by {@code tools/still-sprites}
          * and tiled by the metre. Its process vessels and lines go by its heater's tier: riveted copper sheet and drawn
@@ -95,7 +95,7 @@ public final class Mesh {
         TURBINE_END_COVER(1, -1),
         BARE_STEELWORK(1, -1),
         /** Dedicated outward faces of equipment enclosures. */
-        INSTRUMENT_JUNCTION_COVER(1, Paint.BODY), STACK_SAMPLING_COVER(1, Paint.BODY),
+        INSTRUMENT_JUNCTION_COVER(1, -1), STACK_SAMPLING_COVER(1, Paint.BODY), STACK_SAMPLING_CASE(1, Paint.BODY),
         VALVE_POSITIONER_COVER(1, -1),
         /** Insulated heat-recovery jacketing and its removable access hatches. */
         HEAT_RECOVERY_PANEL(1, -1), HEAT_RECOVERY_HATCH(1, -1),

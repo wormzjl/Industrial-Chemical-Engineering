@@ -1784,10 +1784,10 @@ final class PrimeMoverDesign extends UnitDesign {
         double wallX = x + halfWidth, bottom = foundation + .63, top = bottom + .89;
         double cabinetZ = portZ;
         mesh.box(new double[]{wallX - .01, bottom, cabinetZ - .32}, new double[]{wallX + .26, top, cabinetZ + .32},
-                Mesh.ALL_FACES & ~1, Material.SERVICE_CASE);
-        mesh.boxWithCover(new double[]{wallX + .26, bottom + .04, cabinetZ - .29},
-                new double[]{wallX + .292, top - .04, cabinetZ + .29}, Mesh.ALL_FACES & ~1, 1,
-                Material.STACK_SAMPLING_COVER);
+                Mesh.ALL_FACES & ~1, Material.STACK_SAMPLING_CASE);
+        mesh.box(new double[]{wallX + .26, bottom + .04, cabinetZ - .29},
+                new double[]{wallX + .292, top - .04, cabinetZ + .29}, Mesh.ALL_FACES & ~1,
+                Material.STACK_SAMPLING_CASE, 1, Material.STACK_SAMPLING_COVER);
         mesh.box(new double[]{wallX + .29, bottom + .42, cabinetZ - .21}, new double[]{wallX + .324, bottom + .56, cabinetZ - .13},
                 Mesh.ALL_FACES & ~1, Material.INSTRUMENT_STEEL);
 

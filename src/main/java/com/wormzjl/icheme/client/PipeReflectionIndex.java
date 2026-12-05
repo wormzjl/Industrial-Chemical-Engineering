@@ -4,7 +4,6 @@ import com.wormzjl.icheme.client.model.FluidDeviceModel;
 import com.wormzjl.icheme.client.model.PipeRackModel;
 import com.wormzjl.icheme.client.model.PipeSurface;
 import com.wormzjl.icheme.client.model.ReflectionMesh;
-import com.wormzjl.icheme.science.equipment.ShapeRasterizer;
 import com.wormzjl.icheme.world.level.block.entity.EquipmentShellBlockEntity;
 import com.wormzjl.icheme.world.level.block.entity.FluidDeviceBlockEntity;
 import com.wormzjl.icheme.world.level.block.entity.ModelledBlockEntity;
@@ -111,7 +110,7 @@ public final class PipeReflectionIndex {
             sources = rack.lanes().isEmpty() ? List.of() : List.copyOf(PipeRackModel.lineLooks(rack.getModelData()));
         } else if (entity instanceof EquipmentShellBlockEntity shell) {
             var key = shell.key();
-            sources = key != null && ShapeRasterizer.hasNozzles(key) ? List.of(new PipeSurface.Nozzle(key)) : List.of();
+            sources = key == null ? List.of() : PipeSurface.nozzles(key, shell.nozzlePaintMask());
         } else {
             return;
         }
