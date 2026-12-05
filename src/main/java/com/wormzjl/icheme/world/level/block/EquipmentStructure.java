@@ -9,8 +9,10 @@ import com.wormzjl.icheme.registry.ModBlocks;
 import com.wormzjl.icheme.runtime.fluid.FluidWorldAuthority;
 import com.wormzjl.icheme.runtime.fluid.WorldTopologyLedger;
 import com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology;
+import com.wormzjl.icheme.runtime.power.PowerNetwork;
 import com.wormzjl.icheme.science.equipment.ColumnTrays;
 import com.wormzjl.icheme.science.equipment.EquipmentRefresh;
+import com.wormzjl.icheme.science.equipment.EquipmentServices;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
 import com.wormzjl.icheme.science.equipment.ExchangerBypassRoute;
 import com.wormzjl.icheme.science.equipment.HeatSides;
@@ -457,11 +459,20 @@ public final class EquipmentStructure {
             if (level instanceof ServerLevel server) com.wormzjl.icheme.runtime.assembly.AssemblyService.removed(server, vessel);
             if (level instanceof ServerLevel server) com.wormzjl.icheme.runtime.assembly.AssemblyService.dismantled(server, vessel);
             if(level instanceof ServerLevel server&&vessel.shape().kind()==EquipmentShape.Kind.COLUMN){var c=ShapeRasterizer.layout(vessel.shape()).controller();if(level.getBlockEntity(vessel.origin().offset(c.x(),c.y(),c.z())) instanceof EquipmentShellBlockEntity cell&&cell.instruments().dataPort()!=null)FluidWorldAuthority.find(server.getServer()).ifPresent(w->w.controls().removeHost(cell.instruments().dataPort().host()));}
-            if (level instanceof ServerLevel server && vessel.shape().fluidDevice()) StructureRegistration.unregister(server, vessel);
+            if (level instanceof ServerLevel server && vessel.shape().fluidDevice()) {
+                FluidWorldAuthority.find(server.getServer()).ifPresent(world ->
+                        heldAtNodes(world, server, vessel).forEach(world.controls()::removeHost));
+                StructureRegistration.unregister(server, vessel);
+            }
             if (level instanceof ServerLevel server && vessel.shape().kind() == EquipmentShape.Kind.SUBSTATION) StructureRegistration.forgetBuffer(server, vessel);
             if (level instanceof ServerLevel server) EquipmentBypass.remove(server, vessel, refundBypass);
             if (level instanceof ServerLevel server) record(server, vessel.origin(), null, null, com.wormzjl.icheme.science.equipment.DeviceName.NONE);
             if (UnitDesign.shafted(vessel.shape().kind())) ShaftParts.remove(level, vessel.origin());
+            if (level instanceof ServerLevel server && EquipmentServices.powered(vessel.shape())) {
+                var terminal = ShapeRasterizer.terminal(vessel.shape());
+                if (terminal != null)
+                    PowerNetwork.removed(server, vessel.origin().offset(terminal.x(), terminal.y(), terminal.z()));
+            }
             var layout = ShapeRasterizer.layout(vessel.shape());
             for (var list : java.util.List.of(layout.shell(), layout.interior()))
                 for (var cell : list) {

@@ -359,8 +359,6 @@ public final class FluidDeviceBlockEntity extends ModelledBlockEntity implements
     private void released() {
         com.wormzjl.icheme.runtime.instrument.InstrumentHosts.unloaded(this);
         if (level != null && level.isClientSide()) {
-            if (instruments.dataPort() != null || instruments.powerPort() != null)
-                com.wormzjl.icheme.client.DataControlRenderer.pipeSocketUnloaded(level);
             CLIENT_GLASSES.remove(this);
             CLIENT_OPEN_ENDS.remove(this);
             CLIENT_EXCHANGER_PORTS.remove(this);

@@ -467,7 +467,14 @@ public final class PipeRackBlockEntity extends ModelledBlockEntity implements Li
         super.onLoad();LinePieces.clientCopy(this,pieces);
         if (level != null && level.isClientSide()) CLIENT_RACKS.add(this);
         if (level instanceof ServerLevel serverLevel) FluidWorldAuthority.find(serverLevel.getServer()).ifPresent(this::bind);
-        if(level instanceof ServerLevel serverLevel)FluidWorldAuthority.find(serverLevel.getServer()).ifPresent(w->w.controls().loaded(this));
+        if (level instanceof ServerLevel serverLevel) {
+            FluidWorldAuthority.find(serverLevel.getServer()).ifPresent(w -> w.controls().loaded(this));
+            // A saved lead copy can outlive the lane whose cable used to feed it.
+            for (var piece : pieces)
+                if (piece.parent().cell().equals(worldPosition)
+                        && piece.parent().dimension().equals(level.dimension().location().toString()))
+                    LinePieces.queue(serverLevel.getServer(), piece.parent());
+        }
     }
 
     @Override

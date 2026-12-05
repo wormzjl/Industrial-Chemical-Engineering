@@ -39,4 +39,12 @@ After a socket host is removed, its connector and short lead should go with it. 
 
 Full block breaks of in-line pumps and compressors and removal of the Creative Power source both call the server's native terminal cleanup. The confirmed gap in R1 and R2 is the lifecycle of native ports, and R3 concerns rebuildable lead copies. The remaining observations are from source review. No client or server session was run for this follow-up.
 
-The native cleanup can be called when a fitting or structure is explicitly removed while preserving the cable record. Saved lead blocks need their own loaded cells reconciled after their parents are rebuilt. The renderer can invalidate its snapshot when any socket host leaves.
+### Follow-up fixes (2026-12-05)
+
+Removing a wired in-line mover with the Accessory Wrench retires its saved FE socket and clears the surviving pipe's socket metadata before the normal sync. Dismantling powered equipment retires its FE socket at the terminal cell and drops the data hosts for registered equipment nodes, including multi-device units. Both paths keep the laid cable and its saved endpoint. Chunk unload and layout refresh use their existing paths.
+
+Loaded lead blocks now queue both their parent entries and their own cells. The structural pass rebuilds all affected entries before publishing copies or reconciling occupied cells, so a surviving lead can keep a shared cell. Rack blocks also queue parents from their saved copies, including a lane that has since gone. This repairs stale copies when the canonical cable or socket has already gone. Older socket records that still describe a connection are left to the authoritative host cleanup.
+
+Socket discovery invalidates the next render snapshot when a host leaves, or when an equipped pipe, shell or power block's metadata changes. The live lookup still refreshes periodically as the player moves.
+
+Four headless GameTests passed across `socket-lead-cleanup` and `inline-pump-break`. They check wrench removal, a cooler with wired FE and data sockets, reloaded lead copies with and without a canonical socket, and the original pipe break. Client cache invalidation was compiled and reviewed through the existing callbacks. Visual confirmation remains open. The solver suite was outside this verification.

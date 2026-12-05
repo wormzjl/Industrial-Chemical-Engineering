@@ -3,6 +3,7 @@ package com.wormzjl.icheme.runtime.instrument;
 import com.wormzjl.icheme.registry.ModItems;
 import com.wormzjl.icheme.runtime.fluid.*;
 import com.wormzjl.icheme.network.FluidNetwork;
+import com.wormzjl.icheme.runtime.power.PowerNetwork;
 import com.wormzjl.icheme.world.item.*;
 import com.wormzjl.icheme.world.level.block.FluidDeviceBlock;
 import net.minecraft.core.*;
@@ -327,7 +328,25 @@ public final class InstrumentService {
     /** The orifice plate's bore ratio on pipe {@code host}, or 0 where it carries none. */
     public double orificeRatio(long host){var f=store.legacy(host);return f!=null&&f.type()==Instrument.Type.ORIFICE?f.ratio():0;}
     public void recoverLegacy(long host,Level level,BlockPos position){var old=store.legacy(host);if(old!=null&&store.removeLegacy(host,old.instance())!=null){refund(null,level,position,item(old));bind(world.instrumentHost(host));}}
-    private static void clearLegacy(InstrumentHosts.Host host){var e=host.entity();var s=e.getBlockState().setValue(FluidDeviceBlock.SIGHT_GLASS,false).setValue(FluidDeviceBlock.SHUTOFF,FluidDeviceBlock.Shutoff.NONE).setValue(FluidDeviceBlock.PRESSURE_CONTROL,false).setValue(FluidDeviceBlock.INLINE_FILTER,false).setValue(FluidDeviceBlock.INLINE_MOVER,FluidDeviceBlock.InlineMover.NONE);s=FluidDeviceBlock.connectedState(s,e.getLevel(),e.getBlockPos());e.getLevel().setBlock(e.getBlockPos(),s,Block.UPDATE_ALL);if(e instanceof com.wormzjl.icheme.world.level.block.entity.FluidDeviceBlockEntity pipe)pipe.refreshGeometry(pipe.bore(),true);}
+    private static void clearLegacy(InstrumentHosts.Host host) {
+        var entity = host.entity();
+        var level = entity.getLevel();
+        var pos = entity.getBlockPos();
+        var old = entity.getBlockState();
+        var state = old.setValue(FluidDeviceBlock.SIGHT_GLASS, false)
+                .setValue(FluidDeviceBlock.SHUTOFF, FluidDeviceBlock.Shutoff.NONE)
+                .setValue(FluidDeviceBlock.PRESSURE_CONTROL, false)
+                .setValue(FluidDeviceBlock.INLINE_FILTER, false)
+                .setValue(FluidDeviceBlock.INLINE_MOVER, FluidDeviceBlock.InlineMover.NONE);
+        state = FluidDeviceBlock.connectedState(state, level, pos);
+        if (level.setBlock(pos, state, Block.UPDATE_ALL)
+                && FluidDeviceBlock.hasMover(old) && level instanceof ServerLevel serverLevel) {
+            PowerNetwork.removed(serverLevel, pos);
+            host.metadata().powerPort(null);
+        }
+        if (entity instanceof com.wormzjl.icheme.world.level.block.entity.FluidDeviceBlockEntity pipe)
+            pipe.refreshGeometry(pipe.bore(), true);
+    }
     public static ItemStack item(Instrument.Installed i){var stack=item(i.settings().kind()==GaugeSettings.Kind.PRESSURE?Instrument.Type.PRESSURE:Instrument.Type.TEMPERATURE);stack.set(ModItems.GAUGE_SETTINGS.get(),i.settings());return stack;}
     public static ItemStack item(Instrument.Type type){return new ItemStack(switch(type){case LEVEL_GAUGE->ModItems.LIQUID_LEVEL_GAUGE.get();case BLANKET_VALVE->ModItems.GAS_BLANKETING_VALVE.get();case SAFETY_VALVE->ModItems.PRESSURE_SAFETY_VALVE.get();case PRESSURE->ModItems.PRESSURE_GAUGE.get();case TEMPERATURE->ModItems.TEMPERATURE_GAUGE.get();case SIGHT_GLASS->ModItems.PIPELINE_SIGHT_GLASS.get();case SHUTOFF->ModItems.PIPELINE_SHUTOFF_VALVE.get();case CHECK->ModItems.PIPELINE_CHECK_VALVE.get();case PRESSURE_VALVE->ModItems.PRESSURE_CONTROL_VALVE.get();case FILTER->ModItems.INLINE_FILTER.get();case PUMP->ModItems.FLUID_PUMP.get();case COMPRESSOR->ModItems.FLUID_COMPRESSOR.get();case ORIFICE->ModItems.ORIFICE_PLATE.get();case ACTUATED_VALVE->ModItems.AUTOMATED_SHUTOFF_VALVE.get();});}
     /** The item a fitting record refunds: an orifice plate keeps its bore ratio. */

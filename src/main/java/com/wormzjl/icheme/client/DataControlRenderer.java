@@ -43,7 +43,7 @@ public final class DataControlRenderer {
     private static RenderDetail detail = RenderDetail.NORMAL;
 
     /**
-     * The ports drawn, gathered every {@link #HOST_TICKS} ticks, on a new level, or when a pipe with a socket leaves.
+     * The ports drawn, gathered every {@link #HOST_TICKS} ticks, on a new level, or after socket-host changes.
      * Each keeps its frustum box, so a frame tests the boxes and draws.
      */
     private static final int HOST_TICKS = 5;
@@ -86,15 +86,15 @@ public final class DataControlRenderer {
     private DataControlRenderer() {}
 
     public static <T extends net.minecraft.world.level.block.entity.BlockEntity & DataPort.Owner> void loaded(T box) {
-        PANELS.add(box);
+        if (PANELS.add(box)) socketsChanged(box.getLevel());
     }
 
     public static void unloaded(net.minecraft.world.level.block.entity.BlockEntity box) {
-        PANELS.remove(box);
+        if (PANELS.remove(box)) socketsChanged(box.getLevel());
     }
 
-    /** Gather live sockets again as soon as a pipe with a socket is removed or unloaded. */
-    public static void pipeSocketUnloaded(Level level) {
+    /** Gather live sockets on the next draw after the active level's socket hosts change. */
+    public static void socketsChanged(Level level) {
         if (shownIn == level) shownIn = null;
     }
 
@@ -103,11 +103,11 @@ public final class DataControlRenderer {
             Collections.newSetFromMap(new WeakHashMap<>());
 
     public static void loaded(PollutionMonitorBlockEntity monitor) {
-        MONITORS.add(monitor);
+        if (MONITORS.add(monitor)) socketsChanged(monitor.getLevel());
     }
 
     public static void unloaded(PollutionMonitorBlockEntity monitor) {
-        MONITORS.remove(monitor);
+        if (MONITORS.remove(monitor)) socketsChanged(monitor.getLevel());
     }
 
     public static Map<UUID, DataPort> ports(Level level, Vec3 centre, double radius) {

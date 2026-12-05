@@ -27,18 +27,45 @@ public final class InstrumentHosts {
     private static final Object INDEX_LOCK=new Object();
     public static void loaded(BlockEntity be){
         com.wormzjl.icheme.runtime.power.PowerNetwork.loaded(be);
-        if(be.getLevel()==null||!(be instanceof FluidDeviceBlockEntity pipe&&pipe.getBlockState().getBlock() instanceof FluidDeviceBlock block&&(block.kind()==TopologyCompiler.Kind.PIPE||block.kind()==TopologyCompiler.Kind.DIVERTER_VALVE)||be instanceof EquipmentShellBlockEntity shell&&shell.shape()!=null&&(shell.fluidIdentity()>0||shell.instruments().dataPort()!=null||shell.instruments().powerPort()!=null)||be instanceof CreativePowerBlockEntity))return;
+        var level = be.getLevel();
+        if (level == null) return;
+        if (!(be instanceof FluidDeviceBlockEntity pipe && pipe.getBlockState().getBlock() instanceof FluidDeviceBlock block
+                && (block.kind() == TopologyCompiler.Kind.PIPE || block.kind() == TopologyCompiler.Kind.DIVERTER_VALVE)
+                || be instanceof EquipmentShellBlockEntity shell && shell.shape() != null
+                && (shell.fluidIdentity() > 0 || shell.instruments().dataPort() != null || shell.instruments().powerPort() != null)
+                || be instanceof CreativePowerBlockEntity)) {
+            if (level.isClientSide() && be instanceof EquipmentShellBlockEntity) unloaded(be);
+            return;
+        }
         double extent=2;
         if(be instanceof EquipmentShellBlockEntity shell){var s=shell.shape();extent=Math.sqrt((double)s.sizeX()*s.sizeX()+(double)s.sizeY()*s.sizeY()+(double)s.sizeZ()*s.sizeZ())+2;}
+        boolean hasSocket = be instanceof Instrument.Holder h
+                && (h.instruments().dataPort() != null || h.instruments().powerPort() != null);
+        boolean hadEquipment;
         // The index and its equipped subset are published together; callers inspect hosts outside the lock.
         synchronized(INDEX_LOCK){
-            LOADED.computeIfAbsent(be.getLevel(),l->new HashMap<>()).put(be.getBlockPos().immutable(),extent);
-            var equipped=INSTALLED.computeIfAbsent(be.getLevel(),l->new HashMap<>());
-            if(be instanceof Instrument.Holder h&&(!h.instruments().installed().isEmpty()||!h.instruments().sensors().isEmpty()||h.instruments().dataPort()!=null||h.instruments().powerPort()!=null||h.instruments().fitting()!=null||h.instruments().safetyValve()))equipped.put(be.getBlockPos().immutable(),extent);else equipped.remove(be.getBlockPos());
+            LOADED.computeIfAbsent(level,l->new HashMap<>()).put(be.getBlockPos().immutable(),extent);
+            var equipped=INSTALLED.computeIfAbsent(level,l->new HashMap<>());
+            hadEquipment = equipped.containsKey(be.getBlockPos());
+            if(be instanceof Instrument.Holder h&&(!h.instruments().installed().isEmpty()||!h.instruments().sensors().isEmpty()||hasSocket||h.instruments().fitting()!=null||h.instruments().safetyValve()))equipped.put(be.getBlockPos().immutable(),extent);else equipped.remove(be.getBlockPos());
         }
+        if (level.isClientSide() && (hasSocket || hadEquipment))
+            com.wormzjl.icheme.client.DataControlRenderer.socketsChanged(level);
     }
     private static Map<BlockPos,Double> loaded(Level level,boolean installed){synchronized(INDEX_LOCK){return Map.copyOf((installed?INSTALLED:LOADED).getOrDefault(level,Map.of()));}}
-    public static void unloaded(BlockEntity be){synchronized(INDEX_LOCK){var set=LOADED.get(be.getLevel());if(set!=null)set.remove(be.getBlockPos());var equipped=INSTALLED.get(be.getLevel());if(equipped!=null)equipped.remove(be.getBlockPos());}}
+    public static void unloaded(BlockEntity be) {
+        var level = be.getLevel();
+        if (level == null) return;
+        boolean hadEquipment;
+        synchronized (INDEX_LOCK) {
+            var set = LOADED.get(level);
+            if (set != null) set.remove(be.getBlockPos());
+            var equipped = INSTALLED.get(level);
+            hadEquipment = equipped != null && equipped.remove(be.getBlockPos()) != null;
+        }
+        if (level.isClientSide() && hadEquipment)
+            com.wormzjl.icheme.client.DataControlRenderer.socketsChanged(level);
+    }
     public static List<com.wormzjl.icheme.runtime.control.DataPort> dataPorts(Level level,Vec3 centre,double radius){
         var result=new ArrayList<com.wormzjl.icheme.runtime.control.DataPort>();
         for(var entry:loaded(level,true).entrySet()){

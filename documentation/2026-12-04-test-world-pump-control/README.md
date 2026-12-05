@@ -17,6 +17,7 @@ The owner saw the test world's desalter put out no products, its wash water stru
 - 2026-12-04: the thread branches merged into the batch branch on the owner's word ("Yes, merge both"): `claude/feed-stop-holds-361e09` (up to `f48fd382e`), then `claude/pump-bores-328ba2` (up to `55469d8f8`). Only this README and `documentation/INDEX.md` conflicted; both sides were kept. No test run on the merge (owner rule 2026-11-18).
 - 2026-12-05: in-line pump socket and lead cleanup, induced-draft rotor collision cells and client-level nameplate ownership. The focused pump GameTest, fan-drop, layout and refresh tests pass. [TEST_WORLD_VISUAL_DEFECTS_REVIEW.md](TEST_WORLD_VISUAL_DEFECTS_REVIEW.md).
 - 2026-12-05: reviewed related socket and lead removal paths. Found the Accessory Wrench and constructed equipment teardown gaps, stale lead blocks on load and a brief socket render delay for other hosts. [TEST_WORLD_VISUAL_DEFECTS_REVIEW.md](TEST_WORLD_VISUAL_DEFECTS_REVIEW.md#related-removal-paths).
+- 2026-12-05: fixed the four socket and lead cleanup gaps. Four focused GameTests pass, including wrench removal, wired cooler dismantling, saved lead copies and the original pipe break. [TEST_WORLD_VISUAL_DEFECTS_REVIEW.md](TEST_WORLD_VISUAL_DEFECTS_REVIEW.md#follow-up-fixes-2026-12-05).
 
 ## Documents
 
