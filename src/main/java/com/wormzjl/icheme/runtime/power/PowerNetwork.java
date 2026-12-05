@@ -76,7 +76,7 @@ public final class PowerNetwork {
         }
     }
 
-    /** The block replacement hook calls this. Chunk unloads leave the source and its wires in place. */
+    /** A broken native terminal loses its sockets. Cable runs and terminals in unloaded chunks stay registered. */
     public static void removed(ServerLevel level, BlockPos pos) {
         var network = of(level.getServer());
         network.owned();
@@ -86,7 +86,7 @@ public final class PowerNetwork {
             var facts = world.controls().facts();
             facts.creativePower(at, false);
             for (var port : facts.ports().values())
-                if (port.kind() == DataPort.Kind.POWER_OUTPUT && at.equals(site(port)))
+                if (port.kind().power() && at.equals(site(port)))
                     facts.removePort(port.id());
         });
     }

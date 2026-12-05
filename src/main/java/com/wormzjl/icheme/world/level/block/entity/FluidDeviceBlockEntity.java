@@ -354,12 +354,21 @@ public final class FluidDeviceBlockEntity extends ModelledBlockEntity implements
         }
     }
     @Override public void onChunkUnloaded(){super.onChunkUnloaded();released();}
-    @Override public void setRemoved(){super.setRemoved();com.wormzjl.icheme.runtime.instrument.InstrumentHosts.unloaded(this);if(level!=null&&level.isClientSide())com.wormzjl.icheme.client.InstrumentRenderer.forget(worldPosition);released();}
+    @Override public void setRemoved(){super.setRemoved();released();}
     /** Unloaded or removed: publications stop marking this device. */
     private void released() {
         com.wormzjl.icheme.runtime.instrument.InstrumentHosts.unloaded(this);
-        if(level!=null&&level.isClientSide())com.wormzjl.icheme.client.InstrumentRenderer.forget(worldPosition);
-        if(level!=null&&level.isClientSide()){CLIENT_GLASSES.remove(this);CLIENT_OPEN_ENDS.remove(this);CLIENT_EXCHANGER_PORTS.remove(this);CLIENT_NAMED.remove(this);com.wormzjl.icheme.client.SightGlassRenderer.forget(worldPosition);com.wormzjl.icheme.client.MoverSounds.forget(this);}
+        if (level != null && level.isClientSide()) {
+            if (instruments.dataPort() != null || instruments.powerPort() != null)
+                com.wormzjl.icheme.client.DataControlRenderer.pipeSocketUnloaded(level);
+            CLIENT_GLASSES.remove(this);
+            CLIENT_OPEN_ENDS.remove(this);
+            CLIENT_EXCHANGER_PORTS.remove(this);
+            CLIENT_NAMED.remove(this);
+            com.wormzjl.icheme.client.InstrumentRenderer.forget(worldPosition);
+            com.wormzjl.icheme.client.SightGlassRenderer.forget(worldPosition);
+            com.wormzjl.icheme.client.MoverSounds.forget(this);
+        }
         if(identity!=0&&level instanceof ServerLevel serverLevel&&serverLevel.getServer().isSameThread())FluidWorldAuthority.find(serverLevel.getServer()).ifPresent(world->world.deviceUnloaded(identity));
     }
     /** The engine's bucket hands over this device's view (the authority checked the identity); the block entity keeps it for server-side readers. */

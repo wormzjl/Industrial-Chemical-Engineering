@@ -85,6 +85,33 @@ class CoolingTowerGeometryTest {
             assertTrue(unit.mesh().facets().stream().noneMatch(f->f.material()==Mesh.Material.STEELWORK&&f.min()[1]==0),width+" m: no post stands away from the tower");
         }
     }
+
+    @Test void eachFanStopsAPlayerFallingBetweenTheBlades() {
+        for (int width : new int[]{8, 14}) for (var heading : List.of(EquipmentShape.Heading.NORTH, EquipmentShape.Heading.EAST)) {
+            var bank = new TowerBank(2, 2);
+            var shape = EquipmentShape.unit(EquipmentShape.Kind.INDUCED_DRAFT_COOLING_TOWER, width, 2, heading, 0)
+                    .withTowerBank(bank);
+            var tower = shape.coolingTower();
+            var transform = shape.transform();
+            var walk = PlayerWalk.in(shape);
+            double deck = tower.deckHeight() + Access.DECK;
+            double rotorTop = deck + .25 * (tower.height() - deck) + .45;
+            double reach = tower.fanRadius() - 1;
+            for (int column = 0; column < bank.columns(); column++) for (int row = 0; row < bank.rows(); row++) {
+                double cx = (column + .5) * width;
+                double cz = (row + .5) * width;
+                double first = .5 - Math.ceil(reach);
+                for (double dx = first; dx <= reach; dx += 1) for (double dz = first; dz <= reach; dz += 1) {
+                    if (dx * dx + dz * dz > reach * reach) continue;
+                    var player = walk.copy();
+                    player.p = transform.point(new double[]{cx + dx, tower.height() + .5, cz + dz});
+                    for (int tick = 0; tick < 30 && !player.onGround; tick++) player.tick(new double[3], false);
+                    assertEquals(rotorTop, player.p[1], .125, width + " m " + heading + " at " + (cx + dx) + ", " + (cz + dz));
+                }
+            }
+        }
+    }
+
     /** Shell, stack and fan retain 200 polygons/cell; the shared service housing has its own bounded budget. */
     @Test void aFanCellDrawsWithinItsPolygonBudget(){
         var access=java.util.EnumSet.of(Mesh.Material.HANDRAIL,Mesh.Material.STEELWORK);

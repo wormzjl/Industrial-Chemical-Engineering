@@ -574,7 +574,13 @@ public final class ControlFacts extends SavedData {
     }
 
     private void leadChanged(DataPort port) {
-        if (port != null) lineChanges.accept(new DataBus.Site(port.dimension(), port.cell(), 0));
+        if (port == null) return;
+        lineChanges.accept(new DataBus.Site(port.dimension(), port.cell(), 0));
+        for (int lane = 1; lane <= com.wormzjl.icheme.science.equipment.RackGeometry.OPTIONS; lane++) {
+            var site = new DataBus.Site(port.dimension(), port.cell(), lane);
+            var cable = cables.get(site);
+            if (cable != null && cable.endpoints().containsValue(port.id())) lineChanges.accept(site);
+        }
     }
 
     public void cable(DataBus.Cable cable) {

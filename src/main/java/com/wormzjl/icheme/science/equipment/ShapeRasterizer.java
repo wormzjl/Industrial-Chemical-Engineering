@@ -1696,8 +1696,9 @@ public final class ShapeRasterizer {
 
         /**
          * Shell cells: every cell a facet or a nozzle reaches, a drum's fluid node, which carries its identity even where
-         * nothing is drawn, and every cell a ladder's climb zone reaches ({@link #climbCells}). The other cells inside the vessel are interior, a hollow skirt's too: its collision stays a
-         * full cylinder, so nothing spawns or is placed inside it, and the cells showing its inside are shell cells.
+         * nothing is drawn, every cell a ladder's climb zone reaches ({@link #climbCells}), and cells carrying explicitly
+         * marked collision solids. The other cells inside the vessel are interior, including a hollow skirt's solid
+         * cylinder, so nothing spawns or is placed inside it.
          */
         private Layout buildLayout() {
             int sx = shape.sizeX(), sy = shape.sizeY(), sz = shape.sizeZ();
@@ -1715,10 +1716,11 @@ public final class ShapeRasterizer {
             for (var nozzle : nozzleCells) cells.addAll(nozzle);
             if (fluidCell != null) cells.add(fluidCell);
             climbCells(cells);
+            if (unit != null) for (var solid : unit.shellSolids) solidCells(solid, cells);
             var shellCells = new ArrayList<Cell>();
             var interiorCells = new ArrayList<Cell>();
             if(shape.kind().coolingTower()) {
-                // Towers contain air, not a closed process volume. Visit occupied surface cells only.
+                // Towers have no closed process volume. Visit only the cells that carry drawing or collision.
                 shellCells.addAll(cells.stream().filter(c->c.x()>=0&&c.x()<sx&&c.y()>=0&&c.y()<sy&&c.z()>=0&&c.z()<sz)
                     .sorted(java.util.Comparator.comparingInt(Cell::x).thenComparingInt(Cell::y).thenComparingInt(Cell::z)).toList());
                 return new Layout(shape,shellCells,List.of());
@@ -1734,6 +1736,36 @@ public final class ShapeRasterizer {
                         }
                     }
             return new Layout(shape, shellCells, interiorCells);
+        }
+
+        /** Place a carrier cell if the solid fills a voxel at the same resolution used for block collision. */
+        private void solidCells(ProcessUnit.Solid solid, Set<Cell> out) {
+            // The frame turns by quarter turns and translates by whole blocks, preserving the sample lattice.
+            var min = solid.min();
+            var max = solid.max();
+            for (int x = floor(min[0]); x < ceil(max[0]); x++)
+                for (int y = floor(min[1]); y < ceil(max[1]); y++)
+                    for (int z = floor(min[2]); z < ceil(max[2]); z++) {
+                        var p = transform.point(new double[]{x + .5, y + .5, z + .5});
+                        var cell = new Cell(floor(p[0]), floor(p[1]), floor(p[2]));
+                        if (!out.contains(cell) && samplesSolid(solid, x, y, z)) out.add(cell);
+                    }
+        }
+
+        private static boolean samplesSolid(ProcessUnit.Solid solid, int x, int y, int z) {
+            int s = SOLID_RESOLUTION;
+            var point = new double[3];
+            for (int a = 0; a < s; a++) {
+                point[0] = x + (a + .5) / s;
+                for (int b = 0; b < s; b++) {
+                    point[1] = y + (b + .5) / s;
+                    for (int c = 0; c < s; c++) {
+                        point[2] = z + (c + .5) / s;
+                        if (solid.contains(point)) return true;
+                    }
+                }
+            }
+            return false;
         }
 
         /** A column's or a heater's ladders; none on other shapes. */

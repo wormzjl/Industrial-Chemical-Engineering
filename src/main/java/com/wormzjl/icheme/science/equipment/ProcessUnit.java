@@ -482,6 +482,14 @@ public final class ProcessUnit {
     /** The mesh being drawn: the cached unit drops it once built; {@link #mesh()} draws the facets again. */
     Mesh mesh;
     final List<Solid> solids = new ArrayList<>(), volumes = new ArrayList<>();
+    /** Solids that need blocks to carry their collision even where no facet reaches. */
+    final List<Solid> shellSolids = new ArrayList<>();
+
+    void shellSolid(Solid solid) {
+        solids.add(solid);
+        shellSolids.add(solid);
+    }
+
     /** The moving parts, by the index their facets carry ({@link Mesh#part}). */
     final List<Motion> motions = new ArrayList<>();
     /** A unit's ladders. */

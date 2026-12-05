@@ -340,17 +340,20 @@ public sealed class FluidDeviceBlock extends BaseEntityBlock {
         else super.onBlockExploded(state,level,position,explosion);
     }
     @Override protected void onRemove(BlockState state,Level level,BlockPos position,BlockState replacement,boolean moved) {
-        if(!registered&&state.getBlock()!=replacement.getBlock()&&level instanceof ServerLevel serverLevel)FluidWorldAuthority.find(serverLevel.getServer()).ifPresent(world->{
-            var p = Positions.of(level,position);
-            world.at(p).ifPresent(r -> {
-                long id = r.device().id();
-                boolean drops = !(level.getBlockEntity(position) instanceof com.wormzjl.icheme.runtime.instrument.Instrument.Holder h)
-                        || h.instruments().recoverOnBreak();
-                world.instruments().recover(id,level,position,com.wormzjl.icheme.runtime.instrument.InstrumentHosts.legacy(state),drops);
-                if (com.wormzjl.icheme.runtime.pollution.BurstPipes.marked(serverLevel,position)) world.removeRupturedDevice(p,id);
-                else world.remove(id);
+        if(!registered&&state.getBlock()!=replacement.getBlock()&&level instanceof ServerLevel serverLevel){
+            if (hasMover(state)) com.wormzjl.icheme.runtime.power.PowerNetwork.removed(serverLevel, position);
+            FluidWorldAuthority.find(serverLevel.getServer()).ifPresent(world->{
+                var p = Positions.of(level,position);
+                world.at(p).ifPresent(r -> {
+                    long id = r.device().id();
+                    boolean drops = !(level.getBlockEntity(position) instanceof com.wormzjl.icheme.runtime.instrument.Instrument.Holder h)
+                            || h.instruments().recoverOnBreak();
+                    world.instruments().recover(id,level,position,com.wormzjl.icheme.runtime.instrument.InstrumentHosts.legacy(state),drops);
+                    if (com.wormzjl.icheme.runtime.pollution.BurstPipes.marked(serverLevel,position)) world.removeRupturedDevice(p,id);
+                    else world.remove(id);
+                });
             });
-        });
+        }
         super.onRemove(state,level,position,replacement,moved);
     }
     @Override protected InteractionResult useWithoutItem(BlockState state,Level level,BlockPos position,Player player,BlockHitResult hit) {

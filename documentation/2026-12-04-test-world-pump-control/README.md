@@ -15,12 +15,14 @@ The owner saw the test world's desalter put out no products, its wash water stru
 - 2026-12-04: P2 built ([PUMP_BORES_REVIEW.md](PUMP_BORES_REVIEW.md)): pump discharges 65 and 80 mm join the series (ISO 2858 / EN 733); the wash pump P-102 sizes to 65 mm at 88 % of rated (50 mm at 149 % before). Four layout rows added, none moved. Selection passes (one intended sample change, the reflection sums); both review worlds pass with the 65 mm wash pump. A saved 0.1 m pump whose design point now gives 65 or 80 mm reads at that bore with its duty kept, and the read names it, so its cells refresh. D1 and D2 answered the same day.
 - 2026-12-04: owner D1 "Re-derive size" (a saved pump reads at its design point's bore; the 65 mm discharge pipe block move from (1,3,1) to (1,3,0) approved) and D2 "Add 125 mm": 125 mm added (132.5 m³/h, suction 0.2 m), on the cells of 100 and 150 mm; every duty from 15 to 159 m³/h now has a casing in band. Selection and `review-column-test-world` pass. The low shaft stays 50 mm only (my call, open to veto).
 - 2026-12-04: the thread branches merged into the batch branch on the owner's word ("Yes, merge both"): `claude/feed-stop-holds-361e09` (up to `f48fd382e`), then `claude/pump-bores-328ba2` (up to `55469d8f8`). Only this README and `documentation/INDEX.md` conflicted; both sides were kept. No test run on the merge (owner rule 2026-11-18).
+- 2026-12-05: in-line pump socket and lead cleanup, induced-draft rotor collision cells and client-level nameplate ownership. The focused pump GameTest, fan-drop, layout and refresh tests pass. [TEST_WORLD_VISUAL_DEFECTS_REVIEW.md](TEST_WORLD_VISUAL_DEFECTS_REVIEW.md).
 
 ## Documents
 
 - [PUMP_CONTROL_REVIEW.md](PUMP_CONTROL_REVIEW.md): the desalter check, the change, its tests.
 - [FEED_STOP_REVIEW.md](FEED_STOP_REVIEW.md): the feed stop and the round-deadline holds at a game's pace, the owner's options.
 - [PUMP_BORES_REVIEW.md](PUMP_BORES_REVIEW.md): P2 and D2, the 65, 80 and 125 mm pump bores.
+- [TEST_WORLD_VISUAL_DEFECTS_REVIEW.md](TEST_WORLD_VISUAL_DEFECTS_REVIEW.md): in-line pump break, induced-draft fan collision and nameplate lifetime.
 
 ## Code areas
 

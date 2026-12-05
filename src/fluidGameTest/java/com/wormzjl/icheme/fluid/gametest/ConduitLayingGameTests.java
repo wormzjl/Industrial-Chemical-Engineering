@@ -17,6 +17,7 @@ import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.*;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.*;
 import net.neoforged.neoforge.client.model.data.*;
@@ -177,6 +178,42 @@ public final class ConduitLayingGameTests {
     @GameTest(template = "empty", timeoutTicks = 500, batch = "power-stub")
     public static void anExistingPowerStubCanBeAttachedWithoutReplacingIt(GameTestHelper helper) {
         exercise(helper, CableMedium.POWER, true);
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100, batch = "inline-pump-break")
+    public static void breakingAnInlinePumpRemovesItsLeadAndKeepsTheCable(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var facts = FluidWorldAuthority.find(level.getServer()).orElseThrow().controls().facts();
+        var centre = helper.absolutePos(new BlockPos(3, 3, 3));
+        var pipe = ModBlocks.FLUID_PIPE.get().defaultBlockState()
+                .setValue(FluidDeviceBlock.FACING, Direction.EAST);
+        level.setBlock(centre.west(), pipe, Block.UPDATE_ALL);
+        level.setBlock(centre.east(), pipe, Block.UPDATE_ALL);
+        level.setBlock(centre, FluidPumpStartupGameTests.inlinePump(Direction.EAST), Block.UPDATE_ALL);
+        var pump = (FluidDeviceBlockEntity) level.getBlockEntity(centre);
+        helper.startSequence().thenWaitUntil(() -> helper.assertTrue(pump.instruments().powerPort() != null,
+                "Waiting for the in-line pump's power socket")).thenExecute(() -> {
+            var port = pump.instruments().powerPort();
+            var site = new DataBus.Site(port.dimension(), port.cell(), 0);
+            level.setBlock(site.cell(), ModBlocks.POWER_CABLE.get().defaultBlockState(), Block.UPDATE_ALL);
+            var wire = (ConduitBlockEntity) level.getBlockEntity(site.cell());
+            var key = new ConduitGeometry.Key(0, 0, CableMedium.POWER)
+                    .connect(port.face().ordinal(), port.u(), port.v());
+            var cable = new DataBus.Cable(site, key, 0, Map.of(port.face(), port.id()));
+            wire.configure(cable);
+            LinePieces.flush(level.getServer());
+            var piece = new LinePieces.Piece(port, site);
+            helper.assertTrue(LinePieces.visible(level).contains(piece), "The wired pump must have a lead before it breaks");
+
+            helper.assertTrue(level.destroyBlock(centre, false), "The pump did not break");
+            LinePieces.flush(level.getServer());
+            helper.assertTrue(level.getBlockState(centre).isAir(), "A block remains where the pump broke");
+            helper.assertTrue(facts.port(port.id()) == null, "The broken pump's electrical socket is still registered");
+            helper.assertTrue(!LinePieces.visible(level).contains(piece), "The broken pump's lead is still drawn");
+            helper.assertTrue(cable.equals(facts.cable(site)), "Breaking the pump changed the cable");
+            helper.assertTrue(level.getBlockState(centre.west()).is(pipe.getBlock())
+                    && level.getBlockState(centre.east()).is(pipe.getBlock()), "Breaking the pump removed adjacent pipes");
+        }).thenSucceed();
     }
 
     @GameTest(template = "empty", timeoutTicks = 500, batch = "data-direct")

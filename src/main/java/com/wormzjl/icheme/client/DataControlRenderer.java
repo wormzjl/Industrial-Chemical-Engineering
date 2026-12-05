@@ -43,9 +43,8 @@ public final class DataControlRenderer {
     private static RenderDetail detail = RenderDetail.NORMAL;
 
     /**
-     * The ports drawn, gathered every {@link #HOST_TICKS} ticks or on a new level, as the instrument renderer gathers its hosts
-     * (finding C13, batch 2026-11-13-codebase-review): a port placed or removed shows up to 5 ticks late. Each keeps its
-     * frustum box, so a frame tests the boxes and draws.
+     * The ports drawn, gathered every {@link #HOST_TICKS} ticks, on a new level, or when a pipe with a socket leaves.
+     * Each keeps its frustum box, so a frame tests the boxes and draws.
      */
     private static final int HOST_TICKS = 5;
 
@@ -92,6 +91,11 @@ public final class DataControlRenderer {
 
     public static void unloaded(net.minecraft.world.level.block.entity.BlockEntity box) {
         PANELS.remove(box);
+    }
+
+    /** Gather live sockets again as soon as a pipe with a socket is removed or unloaded. */
+    public static void pipeSocketUnloaded(Level level) {
+        if (shownIn == level) shownIn = null;
     }
 
     /** The loaded pollution monitors (WP10): their sockets are drawn and aimed at as the controllers' are. */
