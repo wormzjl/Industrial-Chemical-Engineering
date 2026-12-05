@@ -6,6 +6,7 @@ import com.wormzjl.icheme.IChemE;
 import com.wormzjl.icheme.client.model.FluidDeviceModel;
 import com.wormzjl.icheme.network.FluidNetwork;
 import com.wormzjl.icheme.registry.ModItems;
+import com.wormzjl.icheme.runtime.instrument.InstrumentHosts;
 import com.wormzjl.icheme.science.equipment.DesalterPlantPorts;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
 import com.wormzjl.icheme.science.equipment.ExchangerPlantPorts;
@@ -67,13 +68,13 @@ public final class PipeLayingClient {
     private static final RenderType TYPE = RenderType.entityTranslucentCull(InventoryMenu.BLOCK_ATLAS);
     private static final int GHOST = 0xB0D8FF, ALPHA = 140;
 
-    private record Start(PipeAnchor.Click click, PipeAnchor anchor) {
+    private record Start(LineTarget target, PipeAnchor anchor) {
     }
 
     /** The route to the aimed click, or why there is none; its ghost cells, and how they are laid when found. */
-    private record Plan(PipeAnchor.Click end, @Nullable PipeAnchor anchor, PipeRoute.Result route, @Nullable Component refusal,
+    private record Plan(LineTarget end, @Nullable PipeAnchor anchor, PipeRoute.Result route, @Nullable Component refusal,
                         @Nullable LineLayout layout, List<Junction> junctions) {
-        private Plan(PipeAnchor.Click end, @Nullable PipeAnchor anchor, PipeRoute.Result route, @Nullable Component refusal, @Nullable LineLayout layout) {
+        private Plan(LineTarget end, @Nullable PipeAnchor anchor, PipeRoute.Result route, @Nullable Component refusal, @Nullable LineLayout layout) {
             this(end, anchor, route, refusal, layout, List.of());
         }
     }
@@ -90,28 +91,34 @@ public final class PipeLayingClient {
     private static @Nullable Slot slot;
     private static final LineToolMarkers markers=new LineToolMarkers();
     private static List<ConnectionMarkers.Mark> exchangerMarks = List.of();
-    private static final LineToolSession<PipeAnchor.Click,Start,Plan> SESSION=new LineToolSession<>(new LineToolSession.Adapter<>(){
-        public PipeAnchor.Click aimed(){return PipeLayingClient.aimed(Minecraft.getInstance());}
-        public BlockPos cell(PipeAnchor.Click click){return click.clicked();}
-        public LineToolSession.Selected<Start> select(PipeAnchor.Click click){
-            var mc=Minecraft.getInstance();double outside=PipeSizes.outside(settingsDiameter(mc.player));
-            var resolved=PipeAnchor.resolve(mc.level,click,outside);
-            var reason=resolved.anchor()==null?resolved.refusal():resolved.anchor().refuses(outside);
-            return reason==null?new LineToolSession.Selected<>(new Start(click,resolved.anchor()),null):new LineToolSession.Selected<>(null,LineLaying.refusal(reason));
+    private static final LineToolSession<LineTarget,Start,Plan> SESSION=new LineToolSession<>(new LineToolSession.Adapter<>(){
+        public LineTarget aimed(){return PipeLayingClient.aimed(Minecraft.getInstance());}
+        public BlockPos cell(LineTarget target){return target.clicked();}
+        public LineToolSession.Selected<Start> select(LineTarget target){
+            var mc=Minecraft.getInstance();
+            var settings=LineProfile.FLUID.settings(held(mc.player));
+            var resolved=LineAnchors.resolve(mc.level,target,settings);
+            var anchor=resolved.anchor()==null?null:resolved.anchor().placement();
+            var reason=anchor==null?resolved.refusal():anchor.refuses(settings.outside());
+            return reason==null?new LineToolSession.Selected<>(new Start(target,anchor),null):new LineToolSession.Selected<>(null,LineLaying.refusal(reason));
         }
-        public Plan plan(Start selected,PipeAnchor.Click end){var mc=Minecraft.getInstance();return PipeLayingClient.plan(mc.level,end,settingsDiameter(mc.player),selected);}
-        public boolean same(PipeAnchor.Click a,PipeAnchor.Click b){var mc=Minecraft.getInstance();return PipeLayingClient.same(mc.level,a,b,PipeSizes.outside(settingsDiameter(mc.player)));}
+        public Plan plan(Start selected,LineTarget end){var mc=Minecraft.getInstance();return PipeLayingClient.plan(mc.level,end,settingsDiameter(mc.player),selected);}
+        public boolean same(LineTarget a,LineTarget b){
+            if(a.port()!=null||b.port()!=null)return a.equals(b);
+            var mc=Minecraft.getInstance();
+            return PipeLayingClient.same(mc.level,a.click(),b.click(),PipeSizes.outside(settingsDiameter(mc.player)));
+        }
         public Component refusal(Plan plan){return plan.refusal();}
         public Component started(Start selected){return LineLaying.message("started",LineLaying.describe(selected.anchor()));}
         public Component hud(Start selected,Plan plan){var p=Minecraft.getInstance().player;return plan==null?LineLaying.message("hud.aim",LineLaying.describe(selected.anchor())):LineToolSession.routeHud(selected.anchor(),plan.anchor(),plan.route(),settingsDiameter(p),p.getAbilities().instabuild,null);}
-        public void show(LineToolSession.View<PipeAnchor.Click,Start,Plan> view){project(view);}
+        public void show(LineToolSession.View<LineTarget,Start,Plan> view){project(view);}
         public void message(Component message){var p=Minecraft.getInstance().player;if(p!=null)say(p,message);}
-        public boolean removable(PipeAnchor.Click click){return PipeLayingClient.removable(Minecraft.getInstance().level,click)!=null;}
-        public void dismantle(boolean offHand,PipeAnchor.Click click){LineToolSession.command(offHand,LineLaying.Action.DISMANTLE,LineTarget.of(click),LineTarget.of(click),List.of(),List.of());}
+        public boolean removable(LineTarget target){return target.port()==null&&PipeLayingClient.removable(Minecraft.getInstance().level,target.click())!=null;}
+        public void dismantle(boolean offHand,LineTarget target){LineToolSession.command(offHand,LineLaying.Action.DISMANTLE,target,target,List.of(),List.of());}
         public void settings(boolean offHand){FluidNetwork.openPipeLaying(offHand);}
-        public void lay(boolean offHand,PipeAnchor.Click click,Start selected,PipeAnchor.Click end,Plan plan){LineToolSession.command(offHand,LineLaying.Action.LAY,LineTarget.of(click),LineTarget.of(end),plan.route().cells().stream().map(PipeAnchor::block).toList(),plan.route().options());}
+        public void lay(boolean offHand,LineTarget target,Start selected,LineTarget end,Plan plan){LineToolSession.command(offHand,LineLaying.Action.LAY,target,end,plan.route().cells().stream().map(PipeAnchor::block).toList(),plan.route().options());}
     });
-    static LineToolSession<PipeAnchor.Click,Start,Plan> session(){return SESSION;}
+    static LineToolSession<LineTarget,Start,Plan> session(){return SESSION;}
 
     private PipeLayingClient() {
     }
@@ -121,16 +128,19 @@ public final class PipeLayingClient {
     }
 
 
-    private static void project(LineToolSession.View<PipeAnchor.Click,Start,Plan> view){
+    private static void project(LineToolSession.View<LineTarget,Start,Plan> view){
         var mc=Minecraft.getInstance();var player=mc.player;
         start=view.start();plan=view.plan();
         if(plan!=null&&view.refusal()!=null)plan=new Plan(plan.end,plan.anchor,plan.route,view.refusal(),plan.layout,plan.junctions);
         if(player==null||mc.level==null||!holding(player)||mc.screen!=null){start=null;plan=null;slot=null;exchangerMarks=List.of();markers.clear();return;}
-        var hit=view.hovered();double outside=PipeSizes.outside(settingsDiameter(player));
+        var target=view.hovered();
+        var valve=target==null?null:InstrumentHosts.valvePort(mc.level,target);
+        var hit=target==null||target.port()!=null?null:target.click();
+        double outside=PipeSizes.outside(settingsDiameter(player));
         markers.begin();
         if(start!=null){
             markers.box(START_SLOT,new AABB(start.anchor.cell()),START_COLOUR,LineToolMarkers.BOLD);
-            if(view.refusal()!=null&&hit!=null){markers.line(ROUTE_SLOT,start.anchor.cell().getCenter(),(plan!=null&&plan.anchor!=null?plan.anchor.cell():hit.clicked()).getCenter(),REFUSED_COLOUR,LineToolMarkers.BOLD);}
+            if(view.refusal()!=null&&target!=null){markers.line(ROUTE_SLOT,start.anchor.cell().getCenter(),(plan!=null&&plan.anchor!=null?plan.anchor.cell():valve!=null?valve.pipeCell():target.clicked()).getCenter(),REFUSED_COLOUR,LineToolMarkers.BOLD);}
         }
         var removed=start==null&&player.isShiftKeyDown()&&hit!=null?removable(mc.level,hit):null;
         for(int i=0;removed!=null&&i<REMOVE_SLOTS.length&&i<removed.size();i++){markers.box(REMOVE_SLOTS[i],removed.get(i),REFUSED_COLOUR,LineToolMarkers.BOLD);}
@@ -138,6 +148,13 @@ public final class PipeLayingClient {
         boolean routeRefused=view.refusal()!=null;
         slot=hit!=null&&!player.isShiftKeyDown()&&(start==null||plan==null||routeRefused)?slot(mc.level,hit,outside,routeRefused):null;
         ports(mc.level,player);openEnds(mc.level,player);freeSlots(mc.level,hit);
+        if (valve != null) {
+            var point = valve.centre().subtract(Vec3.atLowerCornerOf(valve.cell()));
+            var resolved = LineAnchors.resolve(mc.level, target, LineProfile.FLUID.settings(held(player)));
+            markers.box("icheme:accessory_port",
+                    square(valve.cell(), valve.face(), new double[]{point.x, point.y, point.z}, valve.radius()),
+                    resolved.anchor() == null ? REFUSED_COLOUR : START_COLOUR);
+        }
         if (hit != null && !player.isShiftKeyDown()) {
             var mark = exchangerMark(mc.level, hit);
             if (mark != null) {
@@ -156,7 +173,14 @@ public final class PipeLayingClient {
      * unless the block it hits is that rack and the hit is on a lane; else the block it hits. The tier point is sent just
      * under the beams' top, where no lane resting on them is picked.
      */
-    private static @Nullable PipeAnchor.Click aimed(Minecraft mc){return LayingToolAim.aimed(mc,PipeLayingClient::onLane);}
+    private static @Nullable LineTarget aimed(Minecraft mc) {
+        if (mc.player != null && !mc.player.isShiftKeyDown()) {
+            var valve = InstrumentHosts.aimValvePort(mc.player);
+            if (valve != null) return valve.target();
+        }
+        var click = LayingToolAim.aimed(mc, PipeLayingClient::onLane);
+        return click == null ? null : LineTarget.of(click);
+    }
 
     /** Whether {@code click} lands on a lane of {@code rack}. */
     private static boolean onLane(PipeRackBlockEntity rack, @Nullable PipeAnchor.Click click) {
@@ -208,16 +232,19 @@ public final class PipeLayingClient {
     }
 
     /** The route from the start to {@code end}, searched now on this thread within the search limits. */
-    private static Plan plan(Level level, PipeAnchor.Click end, double diameter, Start selected) {
-        var design=LineLaying.search(level,LineTarget.of(selected.click()),LineTarget.of(end),LineProfile.FLUID.settings(held(Minecraft.getInstance().player)));
+    private static Plan plan(Level level, LineTarget end, double diameter, Start selected) {
+        var design=LineLaying.search(level,selected.target(),end,LineProfile.FLUID.settings(held(Minecraft.getInstance().player)));
         var layout=design.layout();var shown=new ArrayList<Junction>();
         if(layout!=null)for(var edit:layout.hosts()){
             var host=edit.before();
             if(host.lane()>0&&level.getBlockEntity(host.cell()) instanceof PipeRackBlockEntity rack)
                 shown.add(new Junction(host.cell(),RackGeometry.lane(rack.frame(),new RackGeometry.Lane(host.lane()-1,RackGeometry.width(PipeSizes.drawn(host.bore())),host.arms(),edit.joints(),PipeSizes.code(PipeSizes.outside(host.bore()))))));
             else if(level.getBlockEntity(host.cell()) instanceof FluidDeviceBlockEntity pipe){
+                var outlet = pipe.instruments().reliefFace();
+                int drawFaces = outlet == null ? edit.changedFaces() : edit.changedFaces() & ~(1 << outlet.ordinal());
+                if (drawFaces == 0) continue;
                 var after=FluidDeviceModel.blockKey(pipe.getBlockState(),pipe.getModelData());
-                for(int face=0;face<6;face++)if((edit.changedFaces()&1<<face)!=0){int packed=(int)(edit.points()>>10*face)&1023;int u=packed&31,v=packed>>5&31;after=after.withConnection(face,PipeSizes.code(PipeSizes.outside(diameter)),u>=16?u-32:u,v>=16?v-32:v);}
+                for(int face=0;face<6;face++)if((drawFaces&1<<face)!=0){int packed=(int)(edit.points()>>10*face)&1023;int u=packed&31,v=packed>>5&31;after=after.withConnection(face,PipeSizes.code(PipeSizes.outside(diameter)),u>=16?u-32:u,v>=16?v-32:v);}
                 shown.add(new Junction(host.cell(),LineGeometry.polygons(after)));
             }
         }

@@ -6,8 +6,10 @@ import com.wormzjl.icheme.world.item.GaugeSettings;
 import com.wormzjl.icheme.world.level.block.*;
 import com.wormzjl.icheme.world.level.block.entity.*;
 import net.minecraft.core.*;
+import net.minecraft.util.Mth;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.*;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
@@ -80,6 +82,121 @@ public final class InstrumentHosts {
             if(level.getBlockEntity(pos) instanceof Instrument.Holder holder)for(var port:holder.powerPorts())if(port.centre().distanceToSqr(centre)<=radius*radius)result.add(port);
         }return List.copyOf(result);
     }
+
+    /** A fitted valve's fluid flange. Its cell may be outside the host's blocks. */
+    public record ValvePort(UUID id, Instrument.Type type, BlockPos owner, BlockPos cell,
+                            Direction face, Vec3 centre, double radius) {
+        public LineTarget target() {
+            return new LineTarget(id, owner, face, new Vec3(.5, .5, .5), 0);
+        }
+
+        public BlockPos pipeCell() {
+            return cell.relative(face);
+        }
+
+        public int point() {
+            var offset = centre.subtract(cell.getCenter());
+            double[] coordinates = {offset.x, offset.y, offset.z};
+            int axis = face.getAxis().ordinal();
+            int u = Mth.clamp((int) Math.round(coordinates[(axis + 1) % 3] / LineGeometry.OFFSET), -16, 15);
+            int v = Mth.clamp((int) Math.round(coordinates[(axis + 2) % 3] / LineGeometry.OFFSET), -16, 15);
+            return (int) LineGeometry.Key.offsets(0, u, v);
+        }
+    }
+
+    public static List<ValvePort> valvePorts(Level level, Vec3 centre, double radius) {
+        var ports = new ArrayList<ValvePort>();
+        for (var entry : loaded(level, true).entrySet()) {
+            var position = entry.getKey();
+            double reach = radius + entry.getValue();
+            if (position.getCenter().distanceToSqr(centre) > reach * reach || !level.hasChunkAt(position))
+                continue;
+            if (!(level.getBlockEntity(position) instanceof Instrument.Holder holder)
+                    || !holder.instruments().safetyValve() && !holder.instruments().blanketValve())
+                continue;
+            var host = at(level, position);
+            if (host == null) continue;
+            for (var type : List.of(Instrument.Type.SAFETY_VALVE, Instrument.Type.BLANKET_VALVE)) {
+                var port = valvePort(host, type);
+                if (port != null && port.centre().distanceToSqr(centre) <= radius * radius)
+                    ports.add(port);
+            }
+        }
+        return ports;
+    }
+
+    public static ValvePort valvePort(Level level, LineTarget target) {
+        if (target.port() == null || target.lane() != 0) return null;
+        var host = at(level, target.clicked());
+        if (host == null || !host.entity().getBlockPos().equals(target.clicked())) return null;
+        for (var fitting : new Instrument.Fitting[]{host.metadata().relief(), host.metadata().fitting()}) {
+            if (fitting == null || !fitting.instance().equals(target.port())) continue;
+            var port = valvePort(host, fitting.type());
+            return port != null && port.face() == target.face() ? port : null;
+        }
+        return null;
+    }
+
+    public static ValvePort valvePort(Level level, BlockPos cell, Direction face) {
+        for (var port : valvePorts(level, cell.getCenter(), 1))
+            if (port.cell().equals(cell) && port.face() == face) return port;
+        return null;
+    }
+
+    public static ValvePort aimValvePort(Level level, Vec3 eye, Vec3 look, double reach) {
+        ValvePort aimed = null;
+        double nearest = reach;
+        for (var port : valvePorts(level, eye, reach + .15)) {
+            var outward = Vec3.atLowerCornerOf(port.face().getNormal());
+            double angle = look.dot(outward);
+            if (angle >= -1e-6) continue;
+            double distance = port.centre().subtract(eye).dot(outward) / angle;
+            if (distance < 0 || distance > nearest) continue;
+            double radius = port.radius() + .02;
+            if (eye.add(look.scale(distance)).distanceToSqr(port.centre()) <= radius * radius) {
+                aimed = port;
+                nearest = distance;
+            }
+        }
+        return aimed;
+    }
+
+    public static ValvePort aimValvePort(Player player) {
+        var eye = player.getEyePosition();
+        double reach = player.blockInteractionRange();
+        var hit = player.pick(reach, 1, false);
+        if (hit.getType() == HitResult.Type.BLOCK)
+            reach = Math.min(reach, hit.getLocation().distanceTo(eye) + .001);
+        return aimValvePort(player.level(), eye, player.getViewVector(1), reach);
+    }
+
+    private static ValvePort valvePort(Host host, Instrument.Type type) {
+        var owner = host.entity().getBlockPos();
+        if (type == Instrument.Type.SAFETY_VALVE && host.metadata().safetyValve()) {
+            var valve = ReliefValve.of(host);
+            if (valve == null) return null;
+            return new ValvePort(host.metadata().relief().instance(), type, owner,
+                    valve.port() == null ? owner : block(valve.port()),
+                    Direction.valueOf(valve.face().name()), valve.centre(), valve.radius());
+        }
+        if (type == Instrument.Type.BLANKET_VALVE && host.metadata().blanketValve()) {
+            var valve = BlanketValve.of(host);
+            if (valve != null)
+                return new ValvePort(host.metadata().fitting().instance(), type, owner, block(valve.port()),
+                        Direction.valueOf(valve.port().face().name()), valve.centre(), valve.radius());
+        }
+        return null;
+    }
+
+    private static BlockPos block(com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology.Port port) {
+        var cell = port.cell();
+        return new BlockPos(cell.x(), cell.y(), cell.z());
+    }
+
+    private static Vec3 worldPoint(BlockPos origin, double[] local) {
+        return Vec3.atLowerCornerOf(origin).add(local[0], local[1], local[2]);
+    }
+
     public static List<Host> nearby(Level level,Vec3 centre,double radius){return nearby(level,centre,radius,false);}
     public static List<Host> nearby(Level level,Vec3 centre,double radius,boolean installedOnly){
         var result=new LinkedHashMap<Long,Host>();
@@ -227,7 +344,7 @@ public final class InstrumentHosts {
      * A pressure safety valve (batch 2026-11-11-gas-blanketing): its bounds, and its outlet: on a drum the relief port it gives
      * the drum ({@code port}), on a pipe the face it leaves by ({@code face}).
      */
-    public record ReliefValve(AABB bounds,com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology.Port port,com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology.Direction face) implements Instrument.Selectable {
+    public record ReliefValve(AABB bounds,com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology.Port port,com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology.Direction face,Vec3 centre,double radius) implements Instrument.Selectable {
         @Override public String id(){return "safety_valve";}
         /** A fitted valve, its outlet out of its registration's face; on a host without one, the valve as fitted with the default face. */
         public static ReliefValve of(Host host){return of(host,null);}
@@ -247,16 +364,23 @@ public final class InstrumentHosts {
             var position=new com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology.Position(level.dimension().location().toString(),origin.getX()+cell[0],origin.getY()+cell[1],origin.getZ()+cell[2]);
             var direction=com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology.Direction.valueOf(Direction.fromDelta(face[0],face[1],face[2]).name());
             return new ReliefValve(new AABB(b[0],b[1],b[2],b[3],b[4],b[5]).move(origin).inflate(.008),
-                    new com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology.Port(position,direction,com.wormzjl.icheme.science.fluid.network.PassiveNetwork.PhasePort.VAPOR,com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology.ConnectionRole.RELIEF),direction);
+                    new com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology.Port(position,direction,com.wormzjl.icheme.science.fluid.network.PassiveNetwork.PhasePort.VAPOR,com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology.ConnectionRole.RELIEF),direction,
+                    worldPoint(origin,place.outletCentre()),place.outletRadius());
         }
         /** The valve on {@code pipe}, its outlet out of {@code face} (null: {@link #outletFace}); null where that face is not a free side across the pipe. */
         static ReliefValve onPipe(FluidDeviceBlockEntity pipe,Direction face){
-            var state=pipe.getBlockState();int mask=FluidDeviceBlock.connectionMask(state);
-            var axis=pipeAxis(mask,state.getValue(FluidDeviceBlock.FACING));
+            int mask=runFaces(pipe);
+            var axis=pipeAxis(mask,pipe.getBlockState().getValue(FluidDeviceBlock.FACING));
             if(face==null)face=outletFace(mask,axis);if(face==null||face.getAxis()==axis||face.getAxis()==Direction.Axis.Y||(mask&1<<face.ordinal())!=0)return null;
             var place=ReliefValveGeometry.onPipe(face.getAxis().ordinal(),face.getAxisDirection().getStep(),axis.ordinal(),PipeSizes.outside(pipe.bore()));
             var b=place.bounds();
-            return new ReliefValve(new AABB(b[0],b[1],b[2],b[3],b[4],b[5]).move(pipe.getBlockPos()).inflate(.008),null,com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology.Direction.valueOf(face.name()));
+            return new ReliefValve(new AABB(b[0],b[1],b[2],b[3],b[4],b[5]).move(pipe.getBlockPos()).inflate(.008),null,com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology.Direction.valueOf(face.name()),
+                    worldPoint(pipe.getBlockPos(),place.outletCentre()),place.outletRadius());
+        }
+        public static int runFaces(FluidDeviceBlockEntity pipe) {
+            int mask = FluidDeviceBlock.connectionMask(pipe.getBlockState());
+            var outlet = pipe.instruments().reliefFace();
+            return pipe.instruments().safetyValve() && outlet != null ? mask & ~(1 << outlet.ordinal()) : mask;
         }
         /** A pipe's axis: that of its first connection, or its facing's on a pipe without one. */
         public static Direction.Axis pipeAxis(int mask,Direction facing){for(var d:Direction.values())if((mask&1<<d.ordinal())!=0)return d.getAxis();return facing.getAxis();}
@@ -271,7 +395,7 @@ public final class InstrumentHosts {
     /** The type of the fitting {@link #vesselFitting} places, or null. */
     public static Instrument.Type vesselType(Host host){return LevelGauge.of(host)!=null?Instrument.Type.LEVEL_GAUGE:BlanketValve.of(host)!=null?Instrument.Type.BLANKET_VALVE:null;}
     /** A drum's gas blanketing valve (batch 2026-11-11-gas-blanketing): its bounds, and the port its gas inlet gives the drum. */
-    public record BlanketValve(AABB bounds,com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology.Port port) implements Instrument.Selectable {
+    public record BlanketValve(AABB bounds,com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology.Port port,Vec3 centre,double radius) implements Instrument.Selectable {
         @Override public String id(){return "blanket_valve";}
         public static BlanketValve of(Host host){
             if(!(host.entity() instanceof EquipmentShellBlockEntity shell)||shell.shape()==null||shell.getLevel()==null)return null;
@@ -283,7 +407,8 @@ public final class InstrumentHosts {
             var position=new com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology.Position(level.dimension().location().toString(),origin.getX()+cell[0],origin.getY()+cell[1],origin.getZ()+cell[2]);
             var direction=com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology.Direction.valueOf(Direction.fromDelta(face[0],face[1],face[2]).name());
             return new BlanketValve(new AABB(b[0],b[1],b[2],b[3],b[4],b[5]).move(origin).inflate(.008),
-                    new com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology.Port(position,direction,com.wormzjl.icheme.science.fluid.network.PassiveNetwork.PhasePort.VAPOR,com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology.ConnectionRole.BLANKET));
+                    new com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology.Port(position,direction,com.wormzjl.icheme.science.fluid.network.PassiveNetwork.PhasePort.VAPOR,com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology.ConnectionRole.BLANKET),
+                    worldPoint(origin,place.inletCentre()),place.inletRadius());
         }
     }
     /** Full accessory bounds shared by install ghosts, hover and wrench validation. */

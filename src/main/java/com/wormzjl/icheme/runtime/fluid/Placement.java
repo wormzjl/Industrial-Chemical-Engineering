@@ -1,5 +1,6 @@
 package com.wormzjl.icheme.runtime.fluid;
 
+import com.wormzjl.icheme.science.equipment.PipeRoute;
 import com.wormzjl.icheme.science.fluid.network.*;
 import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler;
 import com.wormzjl.icheme.science.material.*;
@@ -26,7 +27,10 @@ final class Placement {
     int drawnFaces(PhysicalFluidTopology.Position position){
         var record=authority.topology.latestAt(position);
         if(record==null||!record.device().position().equals(position)||!record.device().ports().isEmpty())return -1;
-        return PhysicalFluidTopology.builtFaces(this::latestDevice,record.device(),authority.nozzles::faces);
+        int faces=PhysicalFluidTopology.builtFaces(this::latestDevice,record.device(),authority.nozzles::faces);
+        // The valve draws this end of the joint. The adjoining pipe still draws its own end.
+        var reliefFace=record.spec().reliefFace();
+        return reliefFace==null?faces:faces&~(1<<reliefFace.ordinal());
     }
     /**
      * The faces a block of {@code kind} placed at {@code position} facing {@code facing} will draw joined once registered:
@@ -34,7 +38,12 @@ final class Placement {
      */
     int placedFaces(PhysicalFluidTopology.Position position,TopologyCompiler.Kind kind,PhysicalFluidTopology.Direction facing){
         var placed=PhysicalFluidTopology.Device.builder(Long.MAX_VALUE,position,kind,facing,new PipeResistance.Geometry(1,.05,PipeResistance.DEFAULT_ROUGHNESS_METRES,0),new FlowControl.Passive()).generatorEnabled(kind!=TopologyCompiler.Kind.GENERATOR).build();
-        return PhysicalFluidTopology.builtFaces(p->p.equals(position)?placed:latestDevice(p),placed,authority.nozzles::faces);
+        var branches=pipeReliefBranches(placed);
+        return PhysicalFluidTopology.builtFaces(p->{
+            if(p.equals(position))return placed;
+            var branch=branches.get(p);
+            return branch==null?latestDevice(p):branch.device();
+        },placed,authority.nozzles::faces);
     }
     private PhysicalFluidTopology.Device latestDevice(PhysicalFluidTopology.Position position){var record=authority.topology.latestAt(position);return record==null?null:record.device();}
     /**
@@ -94,7 +103,46 @@ final class Placement {
         // A reservoir is placed empty (decision D54): of its settings only the capacity means anything.
         if(kind==TopologyCompiler.Kind.RESERVOIR)spec=new FluidDeviceSpec(authority.options.volume(),298.15,com.wormzjl.icheme.science.fluid.solver.PhaseLayout.AMBIENT_PRESSURE,spec.composition());
         var record=new WorldTopologyLedger.Registration(device,spec,0);
-        authority.submit(List.of(new WorldTopologyLedger.Edit(id,record)),Math.addExact(id,1));return record;
+        var edits=new ArrayList<WorldTopologyLedger.Edit>();
+        edits.add(new WorldTopologyLedger.Edit(id,record));
+        for(var branch:pipeReliefBranches(device).values())edits.add(new WorldTopologyLedger.Edit(branch.device().id(),branch));
+        authority.submit(edits,Math.addExact(id,1));return record;
+    }
+
+    /** Outlets on laid pipes that take a branch when this plain pipe is placed by hand. */
+    private Map<PhysicalFluidTopology.Position,WorldTopologyLedger.Registration> pipeReliefBranches(PhysicalFluidTopology.Device pipe) {
+        if(!plainPipe(pipe))return Map.of();
+        var branches=new LinkedHashMap<PhysicalFluidTopology.Position,WorldTopologyLedger.Registration>();
+        for(var direction:PhysicalFluidTopology.Direction.values()) {
+            var cell=pipe.position().offset(direction);
+            var record=authority.topology.latestAt(cell);
+            var face=PhysicalFluidTopology.opposite(direction);
+            if(record==null||record.spec().reliefFace()!=face)continue;
+            var branch=withReliefBranch(record.device(),face,pipe);
+            if(branch!=record.device())branches.put(cell,new WorldTopologyLedger.Registration(branch,record.spec(),Math.addExact(record.revision(),1)));
+        }
+        return branches;
+    }
+
+    private static boolean plainPipe(PhysicalFluidTopology.Device pipe) {
+        return pipe.kind()==TopologyCompiler.Kind.PIPE&&pipe.ports().isEmpty()&&pipe.position().lane()==0
+                &&!pipe.actuator()&&!pipe.filter()&&pipe.cutoff()==PhysicalFluidTopology.Cutoff.NONE;
+    }
+
+    /** The built branch is a pipe joint. There is no change when the new joint cannot meet an ordinary pipe. */
+    private PhysicalFluidTopology.Device withReliefBranch(PhysicalFluidTopology.Device host,PhysicalFluidTopology.Direction face,PhysicalFluidTopology.Device outlet) {
+        if(!plainPipe(host)||host.jointAt(face)||outlet==null||outlet.kind()!=TopologyCompiler.Kind.PIPE||outlet.position().lane()!=0||!outlet.ports().isEmpty())return host;
+        int joints=PipeRoute.hostJoints(host.joints(),1<<face.ordinal(),false);
+        if(joints<0)return host;
+        var branch=host.withJoints(joints);
+        if(!branch.mechanicallyJoins(outlet,host.position(),face))return host;
+        if(host.transitionPipe()&&!branch.transitionPipe()){
+            for(var contact:host.mechanicalContacts()) {
+                var neighbor=PhysicalFluidTopology.across(this::latestDevice,device->device,host,contact.cell(),contact.direction());
+                if(neighbor!=null&&neighbor.slots()>0&&host.mechanicallyJoins(neighbor,contact.cell(),contact.direction()))return host;
+            }
+        }
+        return branch;
     }
     /**
      * Registers a gas intake at {@code position} (batch 2026-11-15-fluid-interfaces, W2): a generator that is the atmosphere,
@@ -279,13 +327,14 @@ final class Placement {
     }
     /**
      * Fits a pressure safety valve on pipe {@code id}, its outlet leaving through {@code face}, or removes it ({@code face}
-     * null), as one queued ledger event. The pipe's other faces stay joined as a plain pipe's. False for a device that is no
-     * plain pipe: a pipe carrying a fitting, a rack lane, or a pipe with ports.
+     * null), as one queued ledger event. A compatible outlet pipe adds a joint to the host. The built joint stays when
+     * the valve is removed. False for a device that is no plain pipe: a pipe carrying a fitting, a rack lane, or a pipe with ports.
      */
     boolean pipeRelief(long id,PhysicalFluidTopology.Direction face) {
         var record=authority.registrations().get(id);if(record==null)return false;var d=record.device();
         if(d.kind()!=TopologyCompiler.Kind.PIPE||!d.ports().isEmpty()||d.slots()>0||face!=null&&(d.actuator()||d.filter()||d.cutoff()!=PhysicalFluidTopology.Cutoff.NONE))return false;
-        authority.edit(id,record.revision(),d,record.spec().withRelief(face==null?0:FluidDeviceSpec.DEFAULT_RELIEF,face));
+        var device=face==null?d:withReliefBranch(d,face,latestDevice(d.position().offset(face)));
+        authority.edit(id,record.revision(),device,record.spec().withRelief(face==null?0:FluidDeviceSpec.DEFAULT_RELIEF,face));
         return true;
     }
     /** Sets a fitted pressure safety valve's set pressure, Pa absolute, as a queued ledger event; false for a device without one or a pressure it does not take ({@link FluidDeviceSpec#reliefTakes}). */

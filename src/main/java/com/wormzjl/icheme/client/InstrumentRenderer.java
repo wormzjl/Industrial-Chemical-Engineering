@@ -644,7 +644,7 @@ public final class InstrumentRenderer {
         if(host.entity() instanceof com.wormzjl.icheme.world.level.block.entity.EquipmentShellBlockEntity shell){var out=net.minecraft.core.Direction.valueOf(mount.face().name());faces=com.wormzjl.icheme.science.equipment.ShapeRasterizer.reliefValve(shell.shape(),out.getAxis().ordinal(),out.getAxisDirection().getStep());origin=shell.origin();}
         else if(host.entity() instanceof com.wormzjl.icheme.world.level.block.entity.FluidDeviceBlockEntity pipe){
             var face=net.minecraft.core.Direction.valueOf(mount.face().name());var state=pipe.getBlockState();
-            var axis=InstrumentHosts.ReliefValve.pipeAxis(com.wormzjl.icheme.world.level.block.FluidDeviceBlock.connectionMask(state),state.getValue(com.wormzjl.icheme.world.level.block.FluidDeviceBlock.FACING));
+            var axis=InstrumentHosts.ReliefValve.pipeAxis(InstrumentHosts.ReliefValve.runFaces(pipe),state.getValue(com.wormzjl.icheme.world.level.block.FluidDeviceBlock.FACING));
             faces=com.wormzjl.icheme.science.equipment.ShapeRasterizer.reliefValveOnPipe(face.getAxis().ordinal(),face.getAxisDirection().getStep(),axis.ordinal(),com.wormzjl.icheme.science.equipment.PipeSizes.outside(pipe.bore()));origin=pipe.getBlockPos();
         }else return;
         var consumer=buffers.getBuffer(alpha==255?TYPE:GHOST);

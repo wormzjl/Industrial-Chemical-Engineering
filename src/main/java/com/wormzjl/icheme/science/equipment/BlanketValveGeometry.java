@@ -96,6 +96,14 @@ public record BlanketValveGeometry(double[] foot, double centre, double seat, in
         };
     }
 
+    public double[] inletCentre() {
+        return new double[] {foot[0], seat, foot[2]};
+    }
+
+    public double inletRadius() {
+        return .02 + .05 * scale + .06 * scale;
+    }
+
     /** Draws the valve into {@code mesh}, in the box frame. */
     void build(Mesh mesh) {
         double k = scale, pipe = .02 + .05 * k;
@@ -103,7 +111,7 @@ public record BlanketValveGeometry(double[] foot, double centre, double seat, in
         // The nozzle from under the drum's skin to the inlet's face, its flange on the drum and the inlet flange.
         mesh.cylinder(up, pipe, foot[1] - .45, seat, 12, Material.PIPE);
         mesh.cylinder(up, pipe + .05 * k, foot[1], foot[1] + .04 * k, 16, Material.FLANGE);
-        mesh.cylinder(up, pipe + .06 * k, seat - .05 * k, seat, 16, Material.FLANGE);
+        mesh.cylinder(up, inletRadius(), seat - .05 * k, seat, 16, Material.FLANGE);
         // The body, and the diaphragm actuator lying to its side: bonnet, two dished cases on a bolted rim, spring case.
         double[] body = {foot[0], centre, foot[2]};
         mesh.sphere(body, .11 * k, 12, Material.VALVE_BODY);

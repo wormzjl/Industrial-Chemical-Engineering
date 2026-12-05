@@ -2,11 +2,13 @@ package com.wormzjl.icheme.world.level.block;
 
 import com.wormzjl.icheme.registry.ModBlocks;
 import com.wormzjl.icheme.runtime.fluid.*;
+import com.wormzjl.icheme.runtime.instrument.InstrumentHosts;
 import com.wormzjl.icheme.science.equipment.*;
 import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler;
 import com.wormzjl.icheme.world.level.block.entity.*;
 
 import net.minecraft.core.*;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 
@@ -66,6 +68,14 @@ final class FluidLineBackend implements LineBackend {
             return List.of();
         }
         var state = pipe.getBlockState();
+        int joints = pipe.joints();
+        if (level instanceof ServerLevel server) {
+            var registered = FluidWorldAuthority.find(server.getServer())
+                    .flatMap(world -> world.at(Positions.of(level, cell)))
+                    .orElse(null);
+            if (registered != null && registered.device().id() == pipe.fluidIdentity())
+                joints = registered.device().joints();
+        }
         int faces = 0;
         for (var face : Direction.values())
             if (FluidDeviceBlock.face(state, face)) faces |= 1 << face.ordinal();
@@ -75,13 +85,13 @@ final class FluidLineBackend implements LineBackend {
                         0,
                         pipe.fluidIdentity(),
                         pipe.bore(),
-                        pipe.joints(),
+                        joints,
                         0,
                         pipe.lineOffsets(),
                         state.getValue(FluidDeviceBlock.FACING).ordinal(),
                         faces,
                         !FluidDeviceBlock.hasFitting(state),
-                        pipe.joints() == 63,
+                        joints == 63,
                         !FluidDeviceBlock.hasFitting(state)
                                 && pipe.instruments().installed().isEmpty(),
                         true));
@@ -95,6 +105,13 @@ final class FluidLineBackend implements LineBackend {
     }
 
     public PortResult socket(Level level, LineTarget target, LineProfile.Settings settings) {
+        if (target.port() != null) {
+            var valve = InstrumentHosts.valvePort(level, target);
+            if (valve == null) return new PortResult(true, null, PipeAnchor.Refusal.DEVICE_FACE);
+            var socket = new Socket(null, valve.cell(), valve.centre(), valve.pipeCell(),
+                    valve.face().getOpposite(), valve.point(), null);
+            return new PortResult(true, socket, null);
+        }
         var state = level.getBlockState(target.clicked());
         var next = target.clicked().relative(target.face());
         var entity = level.getBlockEntity(target.clicked());

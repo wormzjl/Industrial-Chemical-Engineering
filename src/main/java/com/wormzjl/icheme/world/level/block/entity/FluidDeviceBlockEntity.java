@@ -2,8 +2,10 @@ package com.wormzjl.icheme.world.level.block.entity;
 
 import com.wormzjl.icheme.registry.ModBlockEntities;
 import com.wormzjl.icheme.runtime.fluid.*;
+import com.wormzjl.icheme.runtime.instrument.InstrumentHosts;
 import com.wormzjl.icheme.science.equipment.LineGeometry;
 import com.wormzjl.icheme.science.equipment.PipeSizes;
+import com.wormzjl.icheme.science.equipment.RackGeometry;
 import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler;
 import com.wormzjl.icheme.world.inventory.FluidDeviceMenu;
 import com.wormzjl.icheme.world.level.block.EquipmentStructure;
@@ -318,8 +320,19 @@ public final class FluidDeviceBlockEntity extends ModelledBlockEntity implements
         for(var direction:Direction.values()) {
             int code=0;boolean flanged=false;
             if(getBlockState().getValue(FluidDeviceBlock.connection(direction))&&level.isLoaded(worldPosition.relative(direction))) {
-                var neighbour=level.getBlockEntity(worldPosition.relative(direction));
-                if(neighbour instanceof FluidDeviceBlockEntity other) {
+                var opposite = direction.getOpposite();
+                var cell = worldPosition.relative(direction);
+                var neighbour = level.getBlockEntity(cell);
+                var valve = pipe && (neighbour == null
+                        || neighbour instanceof FluidDeviceBlockEntity other && other.instruments().reliefFace() == opposite
+                        || neighbour instanceof EquipmentShellBlockEntity shell && shell.nozzleFacing(opposite) == null)
+                        ? InstrumentHosts.valvePort(level, cell, opposite) : null;
+                if (valve != null) {
+                    code = PipeSizes.code(PipeSizes.outside(bore));
+                    flanged = true;
+                    var point = RackGeometry.steps(valve.point());
+                    offsets |= LineGeometry.Key.offsets(direction.ordinal(), point[0], point[1]);
+                } else if(neighbour instanceof FluidDeviceBlockEntity other) {
                     boolean otherPipe=other.kind()==TopologyCompiler.Kind.PIPE;
                     // A pipe meets the next pipe's size (for its reducer), welded except at accessory fittings. At equipment both sides flange at the
                     // pipe's size, whatever it is (owner request 2026-10-21: nozzles and their flanges follow the pipe

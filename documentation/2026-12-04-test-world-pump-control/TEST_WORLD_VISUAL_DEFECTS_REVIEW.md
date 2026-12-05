@@ -64,3 +64,11 @@ The accessory install helper still reused the wrench's line-of-sight check. A so
 The audit traced the six digital sensor items, both analog gauges, the liquid-level gauge, the blanketing and pressure safety valves, and the nine standard in-line fitting items. The in-line items use the clicked pipe and projected topology to check occupancy and connection-axis compatibility. Vessel valve geometry reserves actual flanges and distinct port positions in the authored shape. Those are mount compatibility rules.
 
 Four focused headless GameTests passed. They covered the nine standard in-line items beside solid blocks, both analog gauges with a block across the preview ray, the pipe safety valve through both selection paths, and the vertical drum's digital level meter with its top connection. The client previews compiled. Verification did not run solver tests or a dev client.
+
+## Pipe connections at fitted valves
+
+The pipe-laying tool now targets the pressure safety valve's discharge flange and the gas blanketing valve's supply flange. The drum already registered both fluid ports. Targeting previously looked only at permanent equipment nozzles and pipe blocks, so it could miss fitted flanges in otherwise empty cells. A connection request identifies the actual fitted valve and uses that flange's cell, face and centre for the first pipe.
+
+On a pipe-mounted PSV, laying the discharge pipe or hand-placing it beside the outlet records the branch as part of the plumbing. The valve draws the outlet arm and the neighboring pipe follows the flange centre. Removing the valve from a pipe leaves any built branch as an ordinary pipe junction.
+
+Three headless `accessory-pipe-ports` GameTests passed. They cover targeting and laying from the drum PSV, laying to the blanketing inlet, laying and hand placement at a pipe-mounted PSV, flange alignment, and exclusion of stale valve targets after removal and replacement. Live client rendering was left unverified. Solver tests were outside this run.
