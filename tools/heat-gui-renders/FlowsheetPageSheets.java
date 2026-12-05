@@ -26,6 +26,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.DoubleUnaryOperator;
 
 /**
  * The DCS's Flowsheet page as shipped (batch 2026-12-01-control-system, brief 13 step 7): the plant of sheet 16 (the bundled crude
@@ -44,7 +45,7 @@ final class FlowsheetPageSheets {
     static final int[][] SIZES = {{944, 524}, {464, 254}, {320, 240}};
     static final HeatControlColumn.Texts T = ControlPageSheets.TEXTS;
     static final List<String> CASES = List.of("nothing", "controller", "instrument", "equipment", "column", "member", "valve", "placeholder", "forty", "refusal",
-            "hand", "hand-state", "alarms", "acknowledged", "connections");
+            "hand", "hand-state", "alarms", "acknowledged", "connections", "instrument-hover");
 
     static void render(Path out) throws Exception {
         for (var size : SIZES) {
@@ -52,10 +53,11 @@ final class FlowsheetPageSheets {
             var f = DcsColumns.frame(size[0] + 8, size[1] + 8);
             for (var which : CASES)
                 SimulatorPrototypes.both(out, "16-shipped-flowsheet-" + which + "-" + px, f.width(), f.height(), (d, s) -> page(d, f, which),
-                        "Sheet 16, shipped: Flowsheet at " + px + ", " + switch (which) {
+                        (which.equals("instrument-hover") ? "Flowsheet at " + px + ", " : "Sheet 16, shipped: Flowsheet at " + px + ", ") + switch (which) {
                             case "nothing" -> "nothing picked";
                             case "controller" -> "a controller picked (LIC-0107)";
-                            case "instrument" -> "an instrument picked, recorded, with its trend (LT-0107 in alarm)";
+                            case "instrument" -> "a recorded instrument picked";
+                            case "instrument-hover" -> "chart hover";
                             case "equipment" -> "an equipment picked (P-101)";
                             case "column" -> "a column picked, with Open page (T-101)";
                             case "member" -> "a column's member picked (the reflux pump, unit 1 of 2)";
@@ -211,6 +213,8 @@ final class FlowsheetPageSheets {
 
     /** The page with {@code which} picked, as {@code ControlPanelScreen} draws its Flowsheet tab. */
     static void page(GuiPrototypes.Door d, DcsColumns.Frame f, String which) {
+        boolean trendHover = which.equals("instrument-hover");
+        if (trendHover) which = "instrument";
         var plant = switch (which) {
             case "forty" -> forty();
             case "connections" -> connections();
@@ -276,21 +280,27 @@ final class FlowsheetPageSheets {
         var area = PlantGlass.panelArea(drawn);
         var values = Map.of("hold:lic", "60.0", "out:lic", "3.42");
         var column = Column.place(rows, area.x(), area.y(), area.w(), d.m, Column.Metrics.COMPACT);
+        var scroll = new ScrollView();
+        scroll.layout(area, PlantGlass.panelBar(drawn), column.bounds().h());
+        var trendGap = which.equals("instrument") ? DcsColumns.gaps(column).getFirst().rect() : null;
+        if (trendHover && trendGap != null) scroll.scrollTo(trendGap.bottom() + 5 - area.bottom());
         d.c.clip(area);
-        DcsSheets.column(d, rows, area.x(), area.y(), area.w(), values);
-        if (which.equals("instrument")) {
-            var gaps = DcsColumns.gaps(column);
-            if (!gaps.isEmpty()) {
-                var well = d.skin.well(d.c, gaps.getFirst().rect());
-                TrendPlot.draw(d.c, well, List.of(new TrendPlot.Line(trend(), DcsColumns.TREND_COLOURS.getFirst())), TrendPlot.marks(1800, T), -1, "", d.m);
-            }
+        DcsSheets.column(d, rows, area.x(), area.y() - scroll.offset(), area.w(), values);
+        if (trendGap != null) {
+            var well = d.skin.well(d.c, scroll.onScreen(trendGap));
+            var points = trend();
+            var pens = List.of(new TrendPlot.Line(points, DcsColumns.TREND_COLOURS.getFirst(), "LT-0107", "%", DoubleUnaryOperator.identity(), List.of()));
+            var plot = TrendPlot.layout(well, pens, d.m);
+            int cursor = 108;
+            var range = TrendPlot.range(points);
+            int mouseX = TrendPlot.x(plot.area(), cursor, points.length);
+            int mouseY = TrendPlot.y(plot.area(), points[cursor], range[0], range[1]);
+            var hover = trendHover && area.contains(mouseX, mouseY) ? plot.hover(mouseX, mouseY, 0) : null;
+            plot.draw(d.c, TrendPlot.marks(1800, T), 0, hover,
+                    hover == null ? "" : TrendPlot.compactAgo(TrendPlot.age(cursor, points.length, 1800), T), area);
         }
         d.c.unclip();
-        if (column.bounds().h() > area.h()) {
-            var bar = new ScrollView();
-            bar.layout(area, PlantGlass.panelBar(drawn), column.bounds().h());
-            bar.drawBar(d.c, d.skin);
-        }
+        scroll.drawBar(d.c, d.skin);
     }
 
     /** A level rising into its high alarm over the last 30 minutes, one point each 10 s. */

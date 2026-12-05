@@ -614,6 +614,7 @@ class DcsColumnsTest {
         assertEquals("1 minute 1 second ago", com.wormzjl.icheme.client.gui.control.TrendPlot.ago(61, texts));
         assertEquals("12 minutes ago", com.wormzjl.icheme.client.gui.control.TrendPlot.ago(720, texts));
         assertEquals("1 hour 20 minutes ago", com.wormzjl.icheme.client.gui.control.TrendPlot.ago(4800, texts));
+        assertEquals("11 min 50 s ago", com.wormzjl.icheme.client.gui.control.TrendPlot.compactAgo(710, texts));
         assertEquals(Set.of(), texts.missing);
     }
 }

@@ -10,11 +10,16 @@ import com.wormzjl.icheme.client.gui.common.kit.Rect;
 import com.wormzjl.icheme.runtime.control.PlantBubbles;
 import com.wormzjl.icheme.runtime.control.PlantSheet;
 import com.wormzjl.icheme.runtime.control.WallFacts;
+import com.wormzjl.icheme.runtime.instrument.Sensor;
+import com.wormzjl.icheme.science.display.DisplayUnit.PressureUnit;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
 import org.junit.jupiter.api.Test;
 
 /** The display wall's painter (control system brief 20, step 4): what it draws stays inside the wall, the hit list, the bar, the zoom. */
@@ -90,6 +95,36 @@ class WallPainterTest {
         var shown = Map.of("lt", new PlantOverlay.Shown("81.0 %", alarm ? 2 : 0), "pt", new PlantOverlay.Shown("9.60 bar", 0));
         return new WallView("CRUDE UNIT 1 WITH A TITLE OF 32", layout, plant(), shown, readouts, alarm ? "1 alarm not acknowledged: LT-0001 LEVEL HIGH" : "",
                 alarms, List.of(new TrendPlot.Line(trend, 0xFF79D6CE)), null);
+    }
+
+    @Test
+    void theSmallLinkedWallShowsTheSelectedTrendScaleInDisplayUnits() {
+        var display = new CompoundTag();
+        var screen = new CompoundTag();
+        screen.putString("tab", "TRENDS");
+        screen.putInt("spanSeconds", 1800);
+        var picked = UUID.randomUUID();
+        screen.putUUID("trend", picked);
+        display.put("screen", screen);
+        var trend = new CompoundTag();
+        var pens = new ListTag();
+        for (int i = 0; i < 8; i++) {
+            var reading = new CompoundTag();
+            reading.putString("id", "PT-10" + i);
+            reading.putString("unit", Sensor.Unit.ABSOLUTE_PASCAL.name());
+            if (i == 1) reading.putUUID("instance", picked);
+            reading.putIntArray("points", new int[]{Float.floatToIntBits(100_000f), Float.floatToIntBits(200_000f)});
+            pens.add(reading);
+        }
+        trend.put("readings", pens);
+        display.put("trends", trend);
+        var c = new Recording();
+        var units = new ProgramUnits(ProgramUnits.SI.temperature(), PressureUnit.BAR, ProgramUnits.SI.time());
+        assertTrue(WallPainter.mirror(c, PanelSkin.DARK, view(WallFacts.Layout.PANES, false), display, 2, 1, units, T).isEmpty());
+        var texts = c.free.stream().map(Recording.Drawn::text).filter(java.util.Objects::nonNull).toList();
+        assertTrue(texts.contains("2  PT-101 (bar)"));
+        assertTrue(texts.containsAll(List.of("1", "2")));
+        assertFalse(texts.contains("200000"));
     }
 
     @Test

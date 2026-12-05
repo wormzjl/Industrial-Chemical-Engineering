@@ -94,6 +94,8 @@ Flow basis: `SimulatorRender` draws in moles; add `-Dbasis=MASS` or `-Dbasis=VOL
 
 ## History
 
+- 2026-12-05: the DCS Trends and picked instrument previews draw the chart scale and a sample's hover value through the shipped TrendPlot. The `instrument-hover` case scrolls the Flowsheet panel to show the chart at compact sizes.
+
 - 2026-12-02, batch 2026-12-01-control-system, brief 18: `GuiPrototypes.substationPages` (`-Donly=substation`, the class path with gson as for the vessel renders) draws the substation's page as shipped (`SubstationColumn`): charging, empty (NO POWER), a 630 MW one at its rating (OVER CAPACITY) and before the first view, at 790 by 524, 464 by 254 and 304 by 224 (the 320 by 240 window, scrolled to its end too), both themes.
 - 2026-10-28: written for the heat GUI task. First as SVG; changed to PNG because the in-app browser cannot open local files and PNGs can be read directly. Utility lines drawn after the parts, as the screen does (the kettle's bundle and weir lie inside the drum). Font 9 px, the game font's height; the kettle's bundle moved under the drum's label.
 - 2026-10-28, batch 2026-10-28-gui-toolkit: renders whole Control pages at 464 by 254 px (as shown and scrolled to the end) through the shipped code: `HeatFlowsheet` and `HeatControlColumn` on the GUI kit (`Column`, `ScrollView`, `FlowsheetPainter`) on a Java2D canvas. Its own copy of the drawing code is gone. It runs with only the mod's classes, which checks that those classes hold no Minecraft classes.

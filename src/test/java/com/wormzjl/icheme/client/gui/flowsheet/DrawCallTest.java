@@ -281,8 +281,9 @@ class DrawCallTest {
             lines.add(new com.wormzjl.icheme.client.gui.control.TrendPlot.Line(points, 0xFF000000 | l * 0x101010));
         }
         var c = new Counting();
-        com.wormzjl.icheme.client.gui.control.TrendPlot.draw(c, new Rect(5, 91, 614, 140), lines, List.of("2 hours ago", "80 min", "40 min", "now"), 120,
-                "1 hour ago", SheetFixture.M);
+        var box = new Rect(5, 91, 614, 140);
+        var plot = com.wormzjl.icheme.client.gui.control.TrendPlot.layout(box, lines, SheetFixture.M);
+        plot.draw(c, List.of("2 hours ago", "80 min", "40 min", "now"), 0, plot.hover(300, 130, 0), "1 hour ago", box);
         assertTrue(c.fills > 8 * 240, c.fills + " fills");
         assertTrue(c.draws() <= 2, c.draws() + " draw calls (" + c.fills + " fills)");
     }

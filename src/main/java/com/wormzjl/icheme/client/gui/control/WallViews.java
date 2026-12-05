@@ -94,10 +94,7 @@ public final class WallViews {
         if (layout == WallFacts.Layout.PANES && view.contains("trends", Tag.TAG_COMPOUND)) {
             int i = 0;
             for (var r : view.getCompound("trends").getList("readings", Tag.TAG_COMPOUND)) {
-                var bits = ((CompoundTag) r).getIntArray("points");
-                var points = new float[bits.length];
-                for (int k = 0; k < bits.length; k++) points[k] = Float.intBitsToFloat(bits[k]);
-                trends.add(new TrendPlot.Line(points, DcsColumns.TREND_COLOURS.get(i++ % DcsColumns.TREND_COLOURS.size())));
+                trends.add(TrendReadings.line((CompoundTag) r, DcsColumns.TREND_COLOURS.get(i++ % DcsColumns.TREND_COLOURS.size()), u, t));
             }
         }
         Rect framed = f == null || f.view() == null ? null : new Rect(f.view().x(), f.view().y(), f.view().width(), f.view().height());

@@ -38,13 +38,13 @@ final class DcsSheets {
                     String at = end ? "-end" : "";
                     SimulatorPrototypes.both(out, "13-shipped-trends-" + which + "-" + px + at, f.width(), f.height(), (d, s) -> trends(d, f, which, end),
                             "Sheet 13, shipped: Trends at " + px + ", " + switch (which) {
-                                case "four" -> "four readings over 30 minutes, the cursor 11 minutes 50 seconds back, a gap in line 2";
+                                case "four" -> "scale and hover";
                                 case "empty" -> "two readings just chosen: no history yet";
                                 case "reader" -> "four readings for a player who may not build here";
                                 case "none" -> "no reading chosen";
                                 default -> "Add a reading: the Tags rows as the picker, line 1's reading muted";
-                            } + (end ? ", scrolled to its end" : ""), List.of(
-                                    "Each line on its own scale, its number at its oldest point; the table under the plot in the lines' colours; Remove takes the row pressed last (row 3 here)."));
+                            } + (end ? ", scrolled" : ""), List.of(
+                                    "The y-axis follows the selected reading. The pointer shows a recorded value and its sample time."));
                 }
         }
         for (var size : SIZES) {
@@ -215,7 +215,7 @@ final class DcsSheets {
             double now = sample.shown().applyAsDouble(sample.si().applyAsDouble(1));
             pens.add(new DcsColumns.Pen(sample.id(), sample.name(), number(now) + " " + sample.unit(), true, at,
                     range == null ? "—" : number(sample.shown().applyAsDouble(range[0])), range == null ? "—" : number(sample.shown().applyAsDouble(range[1])), sample.on()));
-            lines.add(new TrendPlot.Line(points, DcsColumns.TREND_COLOURS.get(i)));
+            lines.add(new TrendPlot.Line(points, DcsColumns.TREND_COLOURS.get(i), sample.id(), sample.unit(), sample.shown(), List.of()));
         }
         if (which.equals("picker")) {
             var list = new ArrayList<>(page("full").tags());
@@ -242,9 +242,19 @@ final class DcsSheets {
                 DcsColumns.plotHeight(f.height()), area.w(), d.m, T);
         var column = door(d, f, List.of(area), List.of(rows), new HashMap<>(), end).getFirst();
         var gaps = DcsColumns.gaps(column);
-        d.c.clip(new Rect(area.x() - 2, area.y(), area.w() + 4, area.h()));
-        var plot = d.skin.well(d.c, gaps.get(0).rect());
-        TrendPlot.draw(d.c, plot, lines, TrendPlot.marks(1800, T), cursor, cursor < 0 ? "" : TrendPlot.ago(TrendPlot.age(cursor, n, 1800), T), d.m);
+        var viewport = new Rect(area.x() - 2, area.y(), area.w() + 4, area.h());
+        d.c.clip(viewport);
+        var plot = TrendPlot.layout(d.skin.well(d.c, gaps.get(0).rect()), lines, d.m);
+        int pen = Math.max(0, selected);
+        TrendPlot.Hover hover = null;
+        if (cursor >= 0) {
+            var points = lines.get(pen).points();
+            var range = TrendPlot.range(points);
+            int mouseX = TrendPlot.x(plot.area(), cursor, n);
+            int mouseY = TrendPlot.y(plot.area(), points[cursor], range[0], range[1]);
+            if (viewport.contains(mouseX, mouseY)) hover = plot.hover(mouseX, mouseY, selected);
+        }
+        plot.draw(d.c, TrendPlot.marks(1800, T), selected, hover, hover == null ? "" : TrendPlot.ago(TrendPlot.age(cursor, n, 1800), T), viewport);
         var box = d.skin.well(d.c, gaps.get(1).rect());
         edges("trends " + which + " " + f.width() + "x" + f.height(), table, box, d);
         DcsColumns.draw(d.c, table, box, 0, selected);

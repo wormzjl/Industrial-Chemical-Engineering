@@ -21,7 +21,7 @@ public final class FlowsheetPanel {
     private FlowsheetPanel() {}
 
     /** The panel's width ({@code SimulatorFrame.panel}) and the trend well's height inside it. */
-    public static final int WIDTH = 182, TREND = 56;
+    public static final int WIDTH = 182, TREND = 68;
     /** The most readings an equipment's panel lists before "and n more". */
     public static final int READINGS = 8;
 

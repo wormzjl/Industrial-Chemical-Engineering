@@ -167,28 +167,29 @@ public final class WallPainter {
                                    ProgramUnits units, HeatControlColumn.Texts t) {
         var readings = display.getCompound("trends").getList("readings", Tag.TAG_COMPOUND);
         var m = c.measure();
-        int line = m.height() + 3, columns = 2;
+        int line = m.height() + (h == CELL ? 1 : 3), columns = 2;
         int perColumn = (readings.size() + columns - 1) / columns;
         int legend = perColumn * line;
         var plot = skin.well(c, new Rect(4, 23, w - 8, h - 30 - legend));
         var points = new ArrayList<TrendPlot.Line>();
+        int selected = -1;
         for (int i = 0; i < readings.size(); i++) {
             var row = readings.getCompound(i);
-            var bits = row.getIntArray("points");
-            var values = new float[bits.length];
-            for (int j = 0; j < values.length; j++) values[j] = Float.intBitsToFloat(bits[j]);
             int colour = DcsColumns.TREND_COLOURS.get(i % DcsColumns.TREND_COLOURS.size());
-            points.add(new TrendPlot.Line(values, colour));
+            points.add(TrendReadings.line(row, colour, units, t));
             boolean chosen = screen.hasUUID("trend") && row.hasUUID("instance") && screen.getUUID("trend").equals(row.getUUID("instance"));
             int x = 7 + i / perColumn * (w / columns), y = h - legend - 3 + i % perColumn * line;
-            if (chosen) c.hLine(x, x + w / columns - 14, y + m.height(), colour);
+            if (chosen) {
+                selected = i;
+                c.hLine(x, x + w / columns - 14, y + m.height(), colour);
+            }
             String reading = row.getString("id");
             if (reading.isEmpty()) reading = t.get("control.dcs.trends.gone");
             String value = String.join(" ", WallViews.value(row, units)).strip();
             c.text(m.cut(reading + "  " + value, w / columns - 14), x, y, colour);
         }
         var marks = TrendPlot.marks(screen.getInt("spanSeconds"), t);
-        TrendPlot.draw(c, plot, points, marks, -1, "", m);
+        TrendPlot.layout(plot, points, m).draw(c, marks, selected, null, "", plot);
     }
 
     // ---- The layouts ----
@@ -275,7 +276,7 @@ public final class WallPainter {
         // pane keeps the time lines and draws no mark.
         var marks = TrendPlot.marks(1800, t);
         if (m.width(marks.getFirst()) + m.width(marks.getLast()) + 8 > well.w()) marks = java.util.Collections.nCopies(marks.size(), "");
-        TrendPlot.draw(c, well, view.trends(), marks, -1, "", m);
+        TrendPlot.layout(well, view.trends(), m).draw(c, marks, -1, null, "", well);
         if (!view.readouts().isEmpty()) readouts(c, new Rect(left + 3, h / 2 + 1, w - left - 6, h - h / 2 - 4), view.readouts(), hits);
     }
 

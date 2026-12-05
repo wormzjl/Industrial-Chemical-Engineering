@@ -24,6 +24,7 @@ The owner saw the test world's desalter put out no products, its wash water stru
 - 2026-12-05: decoupled the Unicode font setting from the client's GUI scale, including Auto and the Video Settings limit. [TEST_WORLD_VISUAL_DEFECTS_REVIEW.md](TEST_WORLD_VISUAL_DEFECTS_REVIEW.md#gui-scale-and-the-unicode-font).
 - 2026-12-05: updated simulator feed composition and solids, equipment control navigation and readings, and the links between DCS terminals and display walls. [GUI_BATCH_REVIEW.md](GUI_BATCH_REVIEW.md).
 - 2026-12-05: fixed missing DCS pipeline connections, physical nozzle selection and obstructed automatic routes. Eight focused classes passed. [GUI_BATCH_REVIEW.md](GUI_BATCH_REVIEW.md#dcs-pipeline-connections).
+- 2026-12-05: labeled DCS trend scales and added sample values under the pointer. [GUI_BATCH_REVIEW.md](GUI_BATCH_REVIEW.md#dcs-chart-scales-and-pointer-values).
 
 ## Documents
 

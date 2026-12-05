@@ -7,6 +7,7 @@ import com.wormzjl.icheme.network.AssemblyNetwork;
 import com.wormzjl.icheme.network.ControlNetwork;
 import com.wormzjl.icheme.client.gui.control.ProgramUnits;
 import com.wormzjl.icheme.client.gui.control.TrendPlot;
+import com.wormzjl.icheme.client.gui.control.TrendReadings;
 import com.wormzjl.icheme.client.gui.control.PlantOverlay;
 import com.wormzjl.icheme.science.control.Dimension;
 import com.wormzjl.icheme.runtime.control.*;
@@ -50,18 +51,19 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
     private boolean picking;
     // The Trends page as the last view gave it and the console's revision; the readings last sent while their edits wait
     // (null with none waiting), the edits waiting, the answer to the last refused one; the table's row pressed last; the
-    // point under the pointer (read each frame, outside the signature); the plot's and the table's glass as last drawn.
+    // point under the pointer (read each frame, outside the signature); the table's glass as last drawn.
     private CompoundTag trendView = new CompoundTag();
     private long trendRevision;
     private @org.jetbrains.annotations.Nullable List<UUID> trendDraft;
     private final Set<Long> submittedTrends = new HashSet<>();
     private String trendReply = "";
     private int selectedTrend = -1, trendCursor = -1;
-    private @org.jetbrains.annotations.Nullable Rect plotBox, trendBox, tagBox;
+    private @org.jetbrains.annotations.Nullable Rect trendBox, tagBox;
     private DcsColumns.Table trendTable;
     private CompoundTag pensFor;
     private ProgramUnits pensUnits;
     private List<DcsColumns.Pen> pens = List.of();
+    private List<TrendPlot.Line> trendLines = List.of();
     private boolean open;
     private String find = "";
     /** The readings the console records, as the Flowsheet page's view gives them (brief 13). */
@@ -1051,13 +1053,17 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
         var u = units();
         if (pensFor == trendView && u.equals(pensUnits)) return pens;
         var out = new ArrayList<DcsColumns.Pen>();
+        var lines = new ArrayList<TrendPlot.Line>();
         for (var r : tags(trendView, "readings")) {
+            var colours = DcsColumns.TREND_COLOURS;
+            var line = TrendReadings.line(r, colours.get(lines.size() % colours.size()), u, T);
+            lines.add(line);
             var dim = dimension(r.getString("unit"));
             boolean state = r.getString("kind").equals("ALARM"), has = r.contains("value", Tag.TAG_DOUBLE);
             java.util.function.DoubleFunction<String> text = v -> state ? tr(v != 0 ? "control.dcs.raised" : "control.dcs.clear")
                     : (ProgramUnits.number(u.display(v, dim)) + " " + u.symbol(dim)).strip();
             var at = new ArrayList<String>();
-            for (float v : points(r)) at.add(Float.isNaN(v) ? null : text.apply(v));
+            for (float v : line.points()) at.add(Float.isNaN(v) ? null : text.apply(v));
             String least = !r.contains("least") ? "—" : state ? text.apply(r.getFloat("least")) : ProgramUnits.number(u.display(r.getFloat("least"), dim));
             String most = !r.contains("most") ? "—" : state ? text.apply(r.getFloat("most")) : ProgramUnits.number(u.display(r.getFloat("most"), dim));
             String on = r.getString("on");
@@ -1068,15 +1074,8 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
         pensFor = trendView;
         pensUnits = u;
         pens = List.copyOf(out);
+        trendLines = List.copyOf(lines);
         return pens;
-    }
-
-    /** A plotted reading's points, oldest first, in SI; {@code NaN} a gap. */
-    private static float[] points(CompoundTag r) {
-        var bits = r.getIntArray("points");
-        var out = new float[bits.length];
-        for (int i = 0; i < bits.length; i++) out[i] = Float.intBitsToFloat(bits[i]);
-        return out;
     }
 
     /** Sends the console's readings {@code readings} (brief 11): pending until the server's answer, further edits taken meanwhile. */
@@ -2011,13 +2010,12 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
             hovered = program.draw(canvas, x - leftPos, y - topPos);
             return;
         }
-        // The point under the pointer on the plot, read each frame: the cursor and the table's At the cursor follow it.
+        int mx = x - leftPos, my = y - topPos;
         boolean trends = menu.dcs() && tab == DcsView.Tab.TRENDS && !picking;
-        int points = pens().isEmpty() ? 0 : pens().getFirst().at().size();
-        trendCursor = trends && plotBox != null && door.view().viewport().contains(x - leftPos, y - topPos)
-                ? TrendPlot.pointAt(plotBox, points, x - leftPos, y - topPos) : -1;
-        door.placeAll(rows(), GuiCanvas.measure(font));
-        hovered = door.draw(canvas, skin(), x - leftPos, y - topPos);
+        if (!trends) trendCursor = -1;
+        var measure = GuiCanvas.measure(font);
+        door.placeAll(rows(), measure);
+        hovered = door.draw(canvas, skin(), mx, my);
         boolean tagsTable = menu.dcs() && (tab == DcsView.Tab.TAGS || picking);
         tagBox = null;
         if (tagsTable && table != null && !door.columns().isEmpty()) {
@@ -2043,25 +2041,33 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
         if (sheetPage() && picked != null && picked.kind().equals("instrument") && !door.columns().isEmpty()) {
             var gaps = DcsColumns.gaps(door.column());
             if (!gaps.isEmpty()) {
-                canvas.clip(door.view().viewport());
-                flowsheet.drawTrend(canvas, skin().well(canvas, door.view().onScreen(gaps.getFirst().rect())), GuiCanvas.measure(font), T);
+                var viewport = door.view().viewport();
+                canvas.clip(viewport);
+                var well = skin().well(canvas, door.view().onScreen(gaps.getFirst().rect()));
+                flowsheet.drawTrend(canvas, well, viewport, mx, my, units(), measure, T);
                 canvas.unclip();
             }
         }
-        plotBox = trendBox = null;
+        trendBox = null;
         if (trends && trendTable != null && !door.columns().isEmpty()) {
             var gaps = DcsColumns.gaps(door.column());
             if (gaps.size() == 2) {
-                var m = GuiCanvas.measure(font);
-                canvas.clip(door.view().viewport());
-                plotBox = skin().well(canvas, door.view().onScreen(gaps.get(0).rect()));
-                var lines = new ArrayList<TrendPlot.Line>();
-                var readings = tags(trendView, "readings");
-                for (int i = 0; i < readings.size(); i++)
-                    lines.add(new TrendPlot.Line(points(readings.get(i)), DcsColumns.TREND_COLOURS.get(i % DcsColumns.TREND_COLOURS.size())));
-                int seconds = DcsColumns.SPAN_SECONDS.get(span.ordinal());
-                TrendPlot.draw(canvas, plotBox, lines, TrendPlot.marks(seconds, T), trendCursor,
-                        trendCursor < 0 ? "" : TrendPlot.ago(TrendPlot.age(trendCursor, points, seconds), T), m);
+                var viewport = door.view().viewport();
+                canvas.clip(viewport);
+                var well = skin().well(canvas, door.view().onScreen(gaps.get(0).rect()));
+                var plot = TrendPlot.layout(well, trendLines, measure);
+                var hover = viewport.contains(mx, my) ? plot.hover(mx, my, selectedTrend) : null;
+                int sample = hover == null ? -1 : hover.sample();
+                if (sample != trendCursor) {
+                    // Cursor values change no column widths or row heights.
+                    trendCursor = sample;
+                    trendTable = trendTable(sample, measure);
+                }
+                int seconds = trendView.getInt("seconds");
+                if (seconds <= 0) seconds = DcsColumns.SPAN_SECONDS.get(span.ordinal());
+                int points = trendLines.isEmpty() ? 0 : trendLines.getFirst().points().length;
+                String age = hover == null ? "" : TrendPlot.ago(TrendPlot.age(sample, points, seconds), T);
+                plot.draw(canvas, TrendPlot.marks(seconds, T), selectedTrend, hover, age, viewport);
                 trendBox = skin().well(canvas, door.view().onScreen(gaps.get(1).rect()));
                 DcsColumns.draw(canvas, trendTable, trendBox, 0, selectedTrend);
                 canvas.unclip();

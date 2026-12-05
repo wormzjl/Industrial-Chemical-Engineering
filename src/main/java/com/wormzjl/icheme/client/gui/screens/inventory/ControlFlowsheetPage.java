@@ -12,7 +12,9 @@ import com.wormzjl.icheme.client.gui.control.FlowsheetPanel;
 import com.wormzjl.icheme.client.gui.control.PlantGestures;
 import com.wormzjl.icheme.client.gui.control.PlantGlass;
 import com.wormzjl.icheme.client.gui.control.PlantOverlay;
+import com.wormzjl.icheme.client.gui.control.ProgramUnits;
 import com.wormzjl.icheme.client.gui.control.TrendPlot;
+import com.wormzjl.icheme.client.gui.control.TrendReadings;
 import com.wormzjl.icheme.client.gui.flowsheet.SheetLayout;
 import com.wormzjl.icheme.client.gui.flowsheet.SheetState;
 import com.wormzjl.icheme.client.gui.flowsheet.SheetView;
@@ -901,15 +903,18 @@ final class ControlFlowsheetPage {
     }
 
     /** The picked recorded reading's last 30 minutes in {@code well}, the panel's trend gap. */
-    void drawTrend(Canvas c, Rect well, Measure m, HeatControlColumn.Texts t) {
+    void drawTrend(Canvas c, Rect well, Rect viewport, int mx, int my, ProgramUnits units, Measure m, HeatControlColumn.Texts t) {
         var trend = pickTrend;
         if (trend == null || picked == null || !trend.hasUUID("pick") || !trend.getUUID("pick").toString().equals(picked.key())) return;
         var readings = trend.getList("readings", Tag.TAG_COMPOUND);
         if (readings.isEmpty()) return;
-        var bits = ((CompoundTag) readings.getFirst()).getIntArray("points");
-        var points = new float[bits.length];
-        for (int i = 0; i < bits.length; i++) points[i] = Float.intBitsToFloat(bits[i]);
-        TrendPlot.draw(c, well, List.of(new TrendPlot.Line(points, DcsColumns.TREND_COLOURS.getFirst())), TrendPlot.marks(DcsColumns.SPAN_SECONDS.get(1), t), -1, "", m);
+        var line = TrendReadings.line(readings.getCompound(0), DcsColumns.TREND_COLOURS.getFirst(), units, t);
+        var plot = TrendPlot.layout(well, List.of(line), m);
+        var hover = viewport.contains(mx, my) ? plot.hover(mx, my, 0) : null;
+        int seconds = trend.getInt("seconds");
+        if (seconds <= 0) seconds = DcsColumns.SPAN_SECONDS.get(1);
+        String age = hover == null ? "" : TrendPlot.compactAgo(TrendPlot.age(hover.sample(), line.points().length, seconds), t);
+        plot.draw(c, TrendPlot.marks(seconds, t), 0, hover, age, viewport);
     }
 
     /** The zoom keys' places in their tray over the canvas {@code box}: out, in, fit. */

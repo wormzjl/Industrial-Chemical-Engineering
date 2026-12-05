@@ -35,3 +35,11 @@ Retained fittings resolve pipe faces through the registered physical joins, incl
 The console and linked wall use the named nozzle even when the schematic's usual inlet or outlet direction differs. Their automatic lines look for a route around symbols in the way. This applies to lines between visible nozzles on the DCS.
 
 Eight focused classes passed across the initial run and the recheck, covering 63 tests in total. The new flowsheet fixture was previewed in light and dark at standard and compact sizes. Test and GameTest sources compiled. Solver tests and a live Minecraft session were outside this verification.
+
+## DCS chart scales and pointer values
+
+The vertical scale is labeled with the reading's tag, colour and display unit. The selected reading supplies the scale while the pointer is off the chart. With no selection, the first reading with a signal supplies it. Each reading keeps its own range, so the chart can show quantities in different units. A flat reading has one labeled level, and alarm readings use their state labels.
+
+Hovering over either the Trends chart or the Flowsheet instrument chart shows the nearest trace's sample at the cursor time. The crosshair and the Trends table use the same sample. Gaps remain unavailable. The Flowsheet chart uses shorter time labels so the value and sample time fit in the panel. A linked wall shows the selected scale as part of its mirrored Trends view.
+
+Focused client checks covered the scale and unit conversion, cursor and gaps, compact panels and the smallest linked wall, and the plot's draw budget. The charts were inspected in both themes at 464×254 and 320×240. Live client and solver checks were outside this verification.
