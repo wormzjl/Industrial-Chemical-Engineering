@@ -55,6 +55,8 @@ The owner saw the test world's desalter put out no products, its wash water stru
 
 - 2026-12-05: wired the generated reflux and pumparound drives to their pumps and set each to regulate modeled head. [COLUMN_PUMP_HEAD_REVIEW.md](COLUMN_PUMP_HEAD_REVIEW.md).
 
+- 2026-12-05: verified on a fresh column test world that all four pump-to-motor pairs had shaft and DATA links, and the running motors corrected modeled head to their targets. [COLUMN_PUMP_HEAD_REVIEW.md](COLUMN_PUMP_HEAD_REVIEW.md#fresh-test-world-check-2026-12-05).
+
 ## Documents
 
 - [COLUMN_PUMP_HEAD_REVIEW.md](COLUMN_PUMP_HEAD_REVIEW.md) records wiring, head targets and verification.

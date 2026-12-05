@@ -17,4 +17,19 @@ The column still chooses its circulation and books the same rated shaft load by 
 
 ## Verification
 
-Forty existing GUI, shaft and cable checks passed. A separate regression passed for startup without an island sample, transition to rated flow and speed reduction at half flow. It books a held casing directly and submits no fluid solve. The motor preview was inspected in both themes. Fresh test-world startup and in-game operation remain unverified.
+Forty existing GUI, shaft and cable checks passed. A separate regression passed for startup without an island sample, transition to rated flow and speed reduction at half flow. It books a held casing directly and submits no fluid solve. The motor preview was inspected in both themes.
+
+## Fresh test-world check, 2026-12-05
+
+A fresh `IChemE column test` world was generated on `b3fbdf389` through the dev client. Startup reached its feed condition and completed at online tick 5,896. The shaft-list command recorded each drive's speed before feed and after the column loaded the pumps. The later sample showed every drive running with positive shaft power. The world was saved and the client closed.
+
+The saved checkpoint at tick 6,881 showed a running column and a separate driver on the same shaft train and DATA circuit as each casing. All four drives were enabled in `REGULATE_HEAD`. The checkpoint stores the input head and previous RPM at the last speed correction. Inverting the existing pump curve recovers the flow at that correction. Evaluating the pump curve at the saved RPM and that same flow gives the head after correction.
+
+| Pump | Pump / motor ID | Startup RPM | Loaded RPM | Shaft load | Modeled flow at last correction | Head before → after correction | Rated head |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Reflux | 5 / 1736 | 1,364 | 1,479 | 39.4 kW | 306.5 m³/h | 34.248 → 34.023 m | 34.023 m |
+| Pumparound 1 | 6 / 1738 | 909 | 957 | 34.8 kW | 520.0 m³/h | 12.584 → 14.097 m | 14.097 m |
+| Pumparound 2 | 9 / 1740 | 818 | 865 | 53.6 kW | 741.8 m³/h | 14.342 → 16.225 m | 16.225 m |
+| Pumparound 3 | 12 / 1742 | 1,091 | 1,171 | 24.1 kW | 439.7 m³/h | 11.731 → 13.787 m | 13.787 m |
+
+This verifies the generated links and the speed response to the column's modeled circulation. The after-correction head is reconstructed from game state and the pump curve. The model supplies no independent suction or discharge pressure reading for these internal loops.
