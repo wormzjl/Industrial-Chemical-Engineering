@@ -25,3 +25,18 @@ Both nameplate loops now require the entity to belong to the active `ClientLevel
 ## Verification
 
 The in-line pump GameTest and the fan-drop, equipment layout and refresh tests passed. The dependency selection also completed with 3,215 regular tests, 54 hold-gate tests and 388 equipment-gate tests passing, with the repository's existing exclusions. That selection was broader than the defects required because it included tests loading shared classes. The solver sources and tests received no changes.
+
+## Related removal paths
+
+After a socket host is removed, its connector and short lead should go with it. The laid cable is a separate player-built part and keeps its saved endpoint. These paths were reviewed in source at `dff17840a`.
+
+| Finding | Trigger | What can remain | Owning code |
+| --- | --- | --- | --- |
+| R1 | Use the Accessory Wrench on a wired in-line pump or compressor | The fitting leaves the pipe. The power refresh clears the block entity's socket copy and leaves the registered port that still supplies the lead geometry. | `InstrumentService.java:330`, `FluidDeviceBlock.java:342`, `PowerNetwork.java:111` |
+| R2 | Break or deconstruct wired equipment, such as an electric motor, generator, cooler, or substation | The structure and its machine registrations leave. Its registered FE socket can still supply a short lead in the empty space. | `EquipmentShellBlock.java:204`, `EquipmentDeconstruction.java:118`, `EquipmentStructure.java:453`, `PowerPorts.java:33`, `LinePieces.java:213` |
+| R3 | Load a saved lead block after its cable or port was removed | If the lead's cell was unloaded during cleanup, its saved copy can still draw and collide. Loading it queues the parent cable. When the index has no prior lead and there is no valid replacement, its cell is absent from the list to reconcile. The same gap applies to a stale copy first read after restarting. | `LinePieceBlockEntity.java:55`, `LinePieceBlockEntity.java:91`, `LinePieces.java:213`, `LinePieces.java:240` |
+| R4 | Remove another host whose socket was already in the render snapshot | Controller, Creative Motor, alarm, monitor, Creative Power and shell sockets can draw for up to five client ticks. Their removal updates discovery while the current render snapshot survives to its next refresh. | `DataControlRenderer.java:92`, `DataControlRenderer.java:109`, `DataControlRenderer.java:146`, `DataControlRenderer.java:248`, `EquipmentShellBlockEntity.java:315`, `CreativePowerBlockEntity.java:47` |
+
+Full block breaks of in-line pumps and compressors and removal of the Creative Power source both call the server's native terminal cleanup. The confirmed gap in R1 and R2 is the lifecycle of native ports, and R3 concerns rebuildable lead copies. The remaining observations are from source review. No client or server session was run for this follow-up.
+
+The native cleanup can be called when a fitting or structure is explicitly removed while preserving the cable record. Saved lead blocks need their own loaded cells reconciled after their parents are rebuilt. The renderer can invalidate its snapshot when any socket host leaves.
