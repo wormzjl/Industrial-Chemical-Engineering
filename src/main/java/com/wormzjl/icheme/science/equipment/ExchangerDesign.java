@@ -64,14 +64,14 @@ final class ExchangerDesign extends UnitDesign {
         double channel = .5 * d + .2, zn = Math.ceil(.08 + channel / 2 - .5) + .5;
         double c0 = zn - channel / 2 - .08, ch1 = zn + channel / 2, s0 = ch1 + .1, s1 = s0 + .95 * u.shape.tangentLength(), end = s1 + .1;
         var f = new Frame(new double[]{a, y, 0}, new double[]{0, 0, 1}, new double[]{0, 1, 0});
-        u.mesh.ring(f, 0, rim, c0, c0 + .08, n, 3, Material.BODY_FLANGE);
+        u.mesh.ring(f, 0, rim, c0, c0 + .08, n, 3, Material.FLANGE);
         u.mesh.bolts(f, d, r, rim, c0, -1, bolts, Material.BOLT);
         u.mesh.prism(f, r, c0 + .08, ch1, n, Material.SHELL);
-        u.mesh.ring(f, r, rim, ch1, s0, n, 3, Material.BODY_FLANGE);
+        u.mesh.ring(f, r, rim, ch1, s0, n, 3, Material.FLANGE);
         u.mesh.bolts(f, d, r, rim, ch1, -1, bolts, Material.BOLT);
         u.mesh.bolts(f, d, r, rim, s0, 1, bolts, Material.BOLT);
         u.mesh.prism(f, r, s0, s1, n, Material.SHELL);
-        u.mesh.ring(f, r, tail, s1, end, n, 3, Material.BODY_FLANGE);
+        u.mesh.ring(f, r, tail, s1, end, n, 3, Material.FLANGE);
         u.mesh.bolts(f, d, r, tail, s1, -1, bolts, Material.BOLT);
         u.mesh.bolts(f, d, r, tail, end, 1, bolts, Material.BOLT);
         u.mesh.head(f, r, end, d / 4, n, Material.HEAD);

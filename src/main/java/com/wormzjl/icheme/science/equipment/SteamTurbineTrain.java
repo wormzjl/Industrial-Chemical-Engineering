@@ -300,8 +300,8 @@ final class SteamTurbineTrain {
                 m.hoop(f, r, r + .025 * d, z - w, z + w, n, Material.TURBINE_CASTING);
             }
             for (int side = -1; side <= 1; side += 2) {
-                ProcessUnit.ledge(m, a, side, zh, rb, zb, rb, shaft - th / 2, shaft + th / 2, flange, true, false, Material.CLADDING);
-                ProcessUnit.ledge(m, a, side, zb, rb, zc, rf, shaft - th / 2, shaft + th / 2, flange, false, true, Material.CLADDING);
+                ProcessUnit.flangeLedge(m, a, side, zh, rb, zb, rb, shaft - th / 2, shaft + th / 2, flange, true, false);
+                ProcessUnit.flangeLedge(m, a, side, zb, rb, zc, rf, shaft - th / 2, shaft + th / 2, flange, false, true);
             }
             u.box(new double[]{a - .2 * d, base, zh + beltLength() / 4}, new double[]{a + .2 * d, shaft - rb, zh + .75 * beltLength()}, Material.TURBINE_CASTING, true);
             u.solids.add(ProcessUnit.Solid.rod(new double[]{a, shaft, 0}, 2, zh, zc, rf, 0));
@@ -350,8 +350,9 @@ final class SteamTurbineTrain {
         for (int side = -1; side <= 1; side += 2) {
             for (int k = 0; k <= last; k++) {
                 double s = z0 + barrelStart[k], t = z0 + barrelEnd[k], rk = barrelRadius[k];
-                ProcessUnit.ledge(m, a, side, s, rk, t, rk, shaft - th / 2, shaft + th / 2, e, k == 0, k == last, k == last ? Material.TURBINE_CASTING : Material.CLADDING);
-                if (k < last) ProcessUnit.ledge(m, a, side, t, rk, z0 + barrelStart[k + 1], barrelRadius[k + 1], shaft - th / 2, shaft + th / 2, e, false, false, Material.CLADDING);
+                ProcessUnit.flangeLedge(m, a, side, s, rk, t, rk, shaft - th / 2, shaft + th / 2, e, k == 0, k == last);
+                if (k < last) ProcessUnit.flangeLedge(m, a, side, t, rk, z0 + barrelStart[k + 1], barrelRadius[k + 1],
+                        shaft - th / 2, shaft + th / 2, e, false, false);
             }
             if (d >= 1) {
                 int studs = (int) Math.floor((ze - zh) / .3);
@@ -417,7 +418,7 @@ final class SteamTurbineTrain {
             m.flat(cap, new double[]{0, 0, z == c1 ? -1 : 1}, Material.DUCT);
         }
         for (int side = -1; side <= 1; side += 2) {
-            ProcessUnit.ledge(m, a, side, z1, half, z2, half, shaft - th / 2, shaft + th / 2, e, true, true, Material.DUCT);
+            ProcessUnit.flangeLedge(m, a, side, z1, half, z2, half, shaft - th / 2, shaft + th / 2, e, true, true);
             // The side wall's stiffening ribs, evenly spaced: silhouette parts, no more than this count.
             int ribs = Math.max(1, (int) Math.round((z2 - z1) / (.5 * d)) - 1);
             double w = (.02 + .01 * d) / 2, x0 = side < 0 ? a - half - .06 * d : a + half, x1 = side < 0 ? a - half : a + half + .06 * d;

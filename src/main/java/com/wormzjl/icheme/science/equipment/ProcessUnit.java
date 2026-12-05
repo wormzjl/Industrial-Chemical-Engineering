@@ -899,7 +899,7 @@ public final class ProcessUnit {
      * A pump's casting nozzle along box axis {@code axis} towards {@code sign} through {@code centre} (its {@code axis}
      * coordinate unused), from its casting's end at station {@code from} to its connection face at {@code face}, of bore
      * {@code bore}. Where the line runs {@link #PAIR_RUN} or more, the pump's own flange is bolted to the line's on a gasket
-     * at the casting (a flange pair: its rim {@code PUMP_JOINT}, its faces {@code PUMP_DISC}) and the line goes on from
+     * at the casting (a flange pair with its own finish) and the line goes on from
      * there at its connected size, reduced at the pair; otherwise the neck blends from the casting's {@code root} into the
      * line, whose flange at the face is the pump's. The casting's end is closed and {@code root} lies inside it, so the neck rises from it
      * with no seam whatever its facets.
@@ -913,9 +913,9 @@ public final class ProcessUnit {
             var f = Frame.of(axisLine, axis, 1);
             int n = sides(2 * r);
             var flangeMesh = mesh.pipework();
-            flangeMesh.band(f, r, r, Math.min(from, to), Math.max(from, to), n, Material.PUMP_JOINT);
-            flangeMesh.disc(f, r, from, n, -sign, Material.PUMP_DISC);
-            flangeMesh.disc(f, r, to, n, sign, Material.PUMP_DISC);
+            flangeMesh.band(f, r, r, Math.min(from, to), Math.max(from, to), n, Material.PUMP_FLANGE_RIM);
+            flangeMesh.disc(f, r, from, n, -sign, Material.PUMP_FLANGE_DISC, Material.FLANGE);
+            flangeMesh.disc(f, r, to, n, sign, Material.PUMP_FLANGE_DISC, Material.FLANGE);
             solids.add(Solid.rod(axisLine, axis, Math.min(from, to), Math.max(from, to), r, 0));
             at[axis] = to - sign * .01;
             root = bore / 2;
@@ -1922,20 +1922,20 @@ public final class ProcessUnit {
      * top, underside and outer face, and the end faces asked for (a cone's flange is a slanted hexahedron). The kit's: a
      * steam turbine's and a gas turbine's casings both carry it.
      */
-    static void ledge(Mesh m, double a, int side, double za, double ra, double zb, double rb, double y0, double y1, double out, boolean startCap, boolean endCap,
-                              Material material) {
+    static void flangeLedge(Mesh m, double a, int side, double za, double ra, double zb, double rb, double y0, double y1,
+                            double out, boolean startCap, boolean endCap) {
         double[][] in = {{a + side * (ra - .03), za}, {a + side * (rb - .03), zb}}, ex = {{a + side * (ra + out), za}, {a + side * (rb + out), zb}};
         for (double y : new double[]{y0, y1})
             m.flat(List.of(new double[]{in[0][0], y, za}, new double[]{ex[0][0], y, za}, new double[]{ex[1][0], y, zb}, new double[]{in[1][0], y, zb}),
-                    new double[]{0, y == y1 ? 1 : -1, 0}, material);
+                    new double[]{0, y == y1 ? 1 : -1, 0}, Material.FLANGE);
         m.flat(List.of(new double[]{ex[0][0], y0, za}, new double[]{ex[1][0], y0, zb}, new double[]{ex[1][0], y1, zb}, new double[]{ex[0][0], y1, za}), new double[]{side, 0, 0},
-                material);
+                Material.FLANGE);
         if (startCap)
             m.flat(List.of(new double[]{in[0][0], y0, za}, new double[]{ex[0][0], y0, za}, new double[]{ex[0][0], y1, za}, new double[]{in[0][0], y1, za}), new double[]{0, 0, -1},
-                    material);
+                    Material.FLANGE);
         if (endCap)
             m.flat(List.of(new double[]{in[1][0], y0, zb}, new double[]{ex[1][0], y0, zb}, new double[]{ex[1][0], y1, zb}, new double[]{in[1][0], y1, zb}), new double[]{0, 0, 1},
-                    material);
+                    Material.FLANGE);
     }
     /**
      * A prime mover's load shaft along z at (x, y) from {@code z0} to {@code z1} (batch 2026-11-10-prime-movers): a spool

@@ -359,9 +359,9 @@ final class PumpDesign extends UnitDesign {
         u.mesh.cylinder(f, .5 * rf, zhb, zh0, n, Material.PUMP_CASTING);
         u.mesh.disc(f, rhd, zh0, n, -1, Material.PUMP_DISC);
         u.mesh.band(f, rhd, rhd, zh0, zj, n, Material.PUMP_JOINT);
-        u.mesh.annulus(f, rhd, rf, zj, n, -1, Material.PUMP_CASTING);
-        u.mesh.band(f, rf, rf, zj, z0, n, Material.PUMP_JOINT);
-        u.mesh.annulus(f, rc, rf, z0, n, 1, Material.PUMP_CASTING);
+        u.mesh.annulus(f, rhd, rf, zj, n, -1, Material.FLANGE);
+        u.mesh.band(f, rf, rf, zj, z0, n, Material.PUMP_FLANGE_RIM);
+        u.mesh.annulus(f, rc, rf, z0, n, 1, Material.FLANGE);
         u.mesh.band(f, rc, rc, z0, z1, n, Material.PUMP_CASTING);
         u.mesh.frustum(f, rc, re, z1, z1 + .35 * le, n, Material.PUMP_CASTING);
         u.mesh.band(f, re, re, z1 + .35 * le, zk, n, Material.PUMP_CASTING);

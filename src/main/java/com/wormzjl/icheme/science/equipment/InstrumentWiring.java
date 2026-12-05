@@ -114,7 +114,6 @@ public final class InstrumentWiring {
                     Material.PIPE,
                     Material.SERVICE_CONDUIT,
                     Material.FLANGE,
-                    Material.BODY_FLANGE,
                     Material.SUPPORT,
                     Material.STEELWORK,
                     Material.FAN_GUARD,
@@ -689,7 +688,7 @@ public final class InstrumentWiring {
         for (var poly : carriers) {
             var v = poly.positions();
             boolean canCarryBadge = switch (poly.material()) {
-                case PIPE, FLANGE, BODY_FLANGE -> true;
+                case PIPE, FLANGE -> true;
                 default -> false;
             };
             double standoff = canCarryBadge ? FLOW_BADGE_STANDOFF : SURFACE_STANDOFF;

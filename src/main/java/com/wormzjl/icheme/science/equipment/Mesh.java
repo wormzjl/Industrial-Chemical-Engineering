@@ -99,8 +99,6 @@ public final class Mesh {
         VALVE_POSITIONER_COVER(1, -1),
         /** Insulated heat-recovery jacketing and its removable access hatches. */
         HEAT_RECOVERY_PANEL(1, -1), HEAT_RECOVERY_HATCH(1, -1),
-        /** A flange that samples the shell's paint finish and remains a fitting for surface routing. */
-        BODY_FLANGE(4, Paint.BODY),
         /**
          * The automated shutoff valve's package (batch 2026-12-01-equipment-visual-refinements, {@code tools/pbr-textures/
          * actuator_textures.py}), unpainted: the rack-and-pinion body stretched round its eight faces ({@link Mesh#band}), a
@@ -145,7 +143,7 @@ public final class Mesh {
          * crosshead doors; a cabinet's door; a valve body's flow arrow ({@link Mesh#band}). All but the fins are stretched
          * once over their face.
          */
-        GEARBOX_FINS(1, Paint.BODY), GEARBOX_FLANGE(1, Paint.BODY), GEARBOX_COVER(1, Paint.BODY), COMPRESSOR_DOOR(1, Paint.BODY),
+        GEARBOX_FINS(1, Paint.BODY), GEARBOX_FLANGE(1, -1), GEARBOX_COVER(1, Paint.BODY), COMPRESSOR_DOOR(1, Paint.BODY),
         CABINET_DOOR(1, Paint.BODY), VALVE_ARROW(1, Paint.BODY),
         /** Each face of a generator's top box, stretched once: its folded rim, pressed stiffeners, bolt row (GENERATOR_LOOK_REVIEW.md). */
         GENERATOR_BOX(1, Paint.BODY),
@@ -160,7 +158,9 @@ public final class Mesh {
         /** Fixed bronze finish for the conduit between the service box and the motor or transformer. */
         SERVICE_CONDUIT(1, -1),
         /** Covers for the motor's cooler casing and the small frame's terminal box, fitted once to each face. */
-        MOTOR_COOLER_TOP(1, Paint.BODY), MOTOR_COOLER_CASE(1, Paint.BODY), MOTOR_TERMINAL_COVER(1, Paint.BODY);
+        MOTOR_COOLER_TOP(1, Paint.BODY), MOTOR_COOLER_CASE(1, Paint.BODY), MOTOR_TERMINAL_COVER(1, Paint.BODY),
+        /** Fixed finishes for the studded and gasketed pump flange, using the existing joint and cover relief. */
+        PUMP_FLANGE_RIM(1, -1), PUMP_FLANGE_DISC(1, -1), PUMP_FLANGE_COVER(1, -1);
 
         private final double period;
         private final int channel;
@@ -184,7 +184,13 @@ public final class Mesh {
 
         /** The texture variable a model JSON names this material's sprite with. */
         public String texture() {
-            return (this == BODY_FLANGE ? SHELL : this).name().toLowerCase(Locale.ROOT);
+            var sprite = switch (this) {
+                case PUMP_FLANGE_RIM -> PUMP_JOINT;
+                case PUMP_FLANGE_DISC -> PUMP_DISC;
+                case PUMP_FLANGE_COVER -> PUMP_COVER;
+                default -> this;
+            };
+            return sprite.name().toLowerCase(Locale.ROOT);
         }
     }
 
@@ -796,10 +802,11 @@ public final class Mesh {
     /** The same cover with a specified finish on the rim of its recess. */
     void disc(Frame f, double r, double z, int n, int sign, Material material, Material rim) {
         n = detail.sides(n);
-        if (material == Material.PUMP_DISC && detail.full()) {
+        if ((material == Material.PUMP_DISC || material == Material.PUMP_FLANGE_DISC) && detail.full()) {
             // Keep the previous cover envelope: relief sits in a shallow recess, its nuts in it (nut: flush relief faces below SOLID_NUT).
             double recess = pumpCoverInset(r);
-            disc(f, r, z - sign * recess, n, sign, Material.PUMP_COVER);
+            var cover = material == Material.PUMP_FLANGE_DISC ? Material.PUMP_FLANGE_COVER : Material.PUMP_COVER;
+            disc(f, r, z - sign * recess, n, sign, cover);
             bore(f, .96 * r, Math.min(z, z - sign * recess), Math.max(z, z - sign * recess), n, rim);
             annulus(f, .96 * r, r, z, n, sign, rim);
             var outward = new double[]{sign * f.axis[0], sign * f.axis[1], sign * f.axis[2]};

@@ -930,8 +930,8 @@ final class PrimeMoverDesign extends UnitDesign {
         double x = casing.origin()[0], y = casing.origin()[1];
         double start = body.station(from), end = body.station(to);
         for (int side : new int[]{-1, 1})
-            ProcessUnit.ledge(mesh, x, side, start, body.radiusAt(start), end, body.radiusAt(end),
-                    y - thickness / 2, y + thickness / 2, width, true, to < 1, Material.TURBINE_CASTING);
+            ProcessUnit.flangeLedge(mesh, x, side, start, body.radiusAt(start), end, body.radiusAt(end),
+                    y - thickness / 2, y + thickness / 2, width, true, to < 1);
     }
 
     /** The exposed ledge end beyond a casing step's polygonal rim, one convex face on each side of the shaft height. */
@@ -947,7 +947,7 @@ final class PrimeMoverDesign extends UnitDesign {
             double edgeY = y + vertical * halfThickness;
             mesh.flat(List.of(new double[]{atShaft, y, z}, new double[]{outer, y, z},
                     new double[]{outer, edgeY, z}, new double[]{atEdge, edgeY, z}),
-                    new double[]{0, 0, 1}, Material.TURBINE_CASTING);
+                    new double[]{0, 0, 1}, Material.FLANGE);
         }
     }
 
@@ -1440,8 +1440,8 @@ final class PrimeMoverDesign extends UnitDesign {
             if (endsAtStep)
                 u.mesh.annulus(along, nextRadius, run.endRadius(), run.end(), casingSides, 1, Material.TURBINE_CASTING);
             for (int side = -1; side <= 1; side += 2) {
-                ProcessUnit.ledge(u.mesh, ax, side, start, run.radiusAt(start), run.end(), run.endRadius(),
-                        ys - th / 2, ys + th / 2, e, startCap, last, Material.TURBINE_CASTING);
+                ProcessUnit.flangeLedge(u.mesh, ax, side, start, run.radiusAt(start), run.end(), run.endRadius(),
+                        ys - th / 2, ys + th / 2, e, startCap, last);
                 if (endsAtStep)
                     splitLedgeStepCap(u.mesh, along, run, side, casingSides, th / 2, e);
                 int studs = Math.max(1, (int) Math.floor((run.end() - start) / .35));

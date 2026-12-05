@@ -24,7 +24,7 @@ public interface PipeSurface {
         @Override
         public ReflectionMesh mesh(RenderDetail detail) {
             return ReflectionMesh.of(ShapeRasterizer.nozzleSurface(cell, detail, slot), material -> {
-                int channel = nozzlePaintChannel(material);
+                int channel = paintChannel(material);
                 return channel >= 0 && (painted >> channel & 1) != 0 ? ReflectionClass.PAINT : ReflectionClass.of(material);
             });
         }
@@ -50,10 +50,6 @@ public interface PipeSurface {
             case FLANGE -> Paint.STRUCTURE;
             default -> -1;
         };
-    }
-
-    static int nozzlePaintChannel(Mesh.Material material) {
-        return material == Mesh.Material.BODY_FLANGE ? Paint.STRUCTURE : paintChannel(material);
     }
 
     private static @Nullable ReflectionClass finish(Mesh.Material material, int painted, boolean fittings) {

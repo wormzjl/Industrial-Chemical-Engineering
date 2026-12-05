@@ -54,7 +54,7 @@ class ReflectionClassTest {
     void eachMaterialUsesItsOwnFinish() {
         var painted = EnumSet.of(Mesh.Material.SHELL, Mesh.Material.HEAD, Mesh.Material.SUPPORT, Mesh.Material.HEATER, Mesh.Material.MACHINE, Mesh.Material.MOTOR,
                 Mesh.Material.AC_HEADER, Mesh.Material.PUMP_JOINT, Mesh.Material.MOTOR_FRAME, Mesh.Material.MOTOR_PLAIN,
-                Mesh.Material.HANDRAIL, Mesh.Material.BODY_FLANGE, Mesh.Material.DUCT, Mesh.Material.CONVEYOR, Mesh.Material.FAN_HOUSING,
+                Mesh.Material.HANDRAIL, Mesh.Material.PUMP_FLANGE_RIM, Mesh.Material.DUCT, Mesh.Material.CONVEYOR, Mesh.Material.FAN_HOUSING,
                 Mesh.Material.BURNER, Mesh.Material.CABINET, Mesh.Material.TRANSFORMER, Mesh.Material.CABINET_DOOR, Mesh.Material.GENERATOR_PANEL,
                 Mesh.Material.GENERATOR_BOX, Mesh.Material.GENERATOR_GRILLE, Mesh.Material.BATTERY_DOOR, Mesh.Material.SWITCHGEAR_PANEL);
         var cast = EnumSet.of(Mesh.Material.PUMP_CASTING, Mesh.Material.PUMP_VOLUTE, Mesh.Material.PUMP_FINS,
@@ -93,7 +93,7 @@ class ReflectionClassTest {
             assertEquals(albedo.getHeight(), specular.getHeight(), sprite);
             int smoothness = switch (m) {
                 case PIPE, FLANGE, BOLT -> 104;
-                case PUMP_JOINT -> 115;
+                case PUMP_JOINT, PUMP_FLANGE_RIM -> 115;
                 default -> type.labSmoothness();
             };
             for (int y = 0; y < specular.getHeight(); y++)
@@ -104,7 +104,7 @@ class ReflectionClassTest {
             checked++;
         }
         // 25: the turbine casting left the pump's plain casting sprite for its own relief (TEXTURE_FAMILIES_REVIEW.md).
-        assertEquals(25, checked, "every plain material, including the flange that shares the shell sprite");
+        assertEquals(25, checked, "every plain material, including the unpainted flange rim that shares the pump joint sprite");
     }
 
     @Test

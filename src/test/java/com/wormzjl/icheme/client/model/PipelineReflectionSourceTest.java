@@ -111,6 +111,25 @@ class PipelineReflectionSourceTest {
         assertFans(end, nozzle, ReflectionClass::of);
     }
 
+    @ParameterizedTest
+    @EnumSource(RenderDetail.class)
+    void exchangerNozzleFlangesUseSteelUntilItsPipeFlangesArePainted(RenderDetail detail) {
+        var shape = EquipmentShape.unit(EquipmentShape.Kind.EXCHANGER, 2, 6, EquipmentShape.Heading.NORTH, 2);
+        var port = ShapeRasterizer.ports(shape).getFirst();
+        var cell = port.cell();
+        var outside = new double[shape.nozzles().size()];
+        outside[port.nozzle()] = .4;
+        var connected = ShapeRasterizer.key(shape, cell.x(), cell.y(), cell.z(), ShapeRasterizer.cellCodes(shape, cell, outside));
+        int slot = Arrays.binarySearch(ShapeRasterizer.nozzleIndices(connected), port.nozzle());
+        assertTrue(slot >= 0);
+        var polygons = ShapeRasterizer.nozzleSurface(connected, detail, slot);
+        assertTrue(polygons.stream().anyMatch(polygon -> polygon.material() == Mesh.Material.FLANGE));
+        assertTrue(polygons.stream().allMatch(polygon -> polygon.material().channel() == -1));
+        assertFans(polygons, new PipeSurface.FinishedNozzle(connected, slot, 0).mesh(detail), ReflectionClass::of);
+        var painted = new PipeSurface.FinishedNozzle(connected, slot, 1 << Paint.STRUCTURE).mesh(detail);
+        assertFans(polygons, painted, material -> material == Mesh.Material.FLANGE ? ReflectionClass.PAINT : ReflectionClass.of(material));
+    }
+
     private static FluidDeviceModel.LineLook line(SightGlassGeometry.Key key, boolean sightGlass, Shutoff valve, int painted) {
         return new FluidDeviceModel.LineLook(key, sightGlass, valve, false, false, Kind.PIPE, painted, "");
     }

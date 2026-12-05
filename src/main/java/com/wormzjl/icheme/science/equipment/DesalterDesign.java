@@ -258,7 +258,7 @@ final class DesalterDesign extends UnitDesign {
         double neck = .3 * k, flange = BUSHING_HALF * k, thick = .06 * k;
         int sides = ProcessUnit.sides(2 * flange);
         u.mesh.prism(up, neck, top - .05, t0 - thick, sides, Material.SHELL);
-        u.mesh.ring(up, neck, flange, t0 - thick, t0, sides, 1, Material.BODY_FLANGE);
+        u.mesh.ring(up, neck, flange, t0 - thick, t0, sides, 1, Material.FLANGE);
         u.mesh.bolts(up, 2 * neck, neck, flange, t0 - thick, -1, 8, Material.BOLT);
         u.solids.add(ProcessUnit.span(new double[]{a - flange, top - .05, z - flange}, new double[]{a + flange, t0, z + flange}));
         // The skid and the tank, the cover's rim 30 mm proud along the sides (the tank's ends stay on the old box's).

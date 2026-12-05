@@ -24,6 +24,12 @@ Five headless GameTests passed. The new fixture used the same item for single-pi
 
 Paint mode accepts a physical pipe owned by a running column when its loaded copy and registration agree and the player may edit it. Paint writes the existing line paint fact and preserves the process registration.
 
-Each equipment nozzle derives its finish from the line that actually joins it. The neck follows the primary paint, and the flange follows the secondary paint. Each channel returns to its equipment finish when bare or disconnected. Connector cases, connector doors and instrument junction covers use their dedicated textures without equipment paint.
+Each equipment nozzle derives its finish from the line that actually joins it. The neck follows the primary paint, and the flange follows the secondary paint. Bare or disconnected nozzle flanges use their steel finish. Connector cases, connector doors and instrument junction covers use their dedicated textures without equipment paint.
 
 Three headless GameTests passed. They cover ordinary paint, a pipe owned by a zero-feed column, and the finish published to the client after pipe placement, repainting and removal. Another 115 focused paint, texture, layout, wiring, geometry and reflection checks passed. The offline comparison uses production meshes and game textures for a column, an exchanger and both connector box styles.
+
+## Equipment flange finishes
+
+The shell-and-tube exchanger's cover plate, body rings and nozzle flanges took the exchanger's body paint. The cover and body rings now use steel, and the nozzle flanges use the same default and connected-pipe paint channels as other equipment nozzles. The desalter heater flange, gearbox and turbine split flanges, and pump flange pairs also use fixed finishes. The pump flange pairs retain their gasket and fastener details.
+
+Thirty-two focused paint, reflection and equipment layout checks passed. The offline exchanger comparison matched all checked surface areas and bounds and showed the bare flange against a steel elbow. An independently painted connection retained its own neck and flange colors. The steel texture's shorter repeat increased the exported exchanger mesh from 2,999 to 3,072 polygons through tiling.

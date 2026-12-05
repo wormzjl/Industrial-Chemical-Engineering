@@ -54,7 +54,7 @@ class PaintTest {
 
     @Test
     void bodyAndStructureMaterialsArePaintedTheRestKeepTheirColours() {
-        var body = EnumSet.of(Mesh.Material.SHELL, Mesh.Material.HEAD, Mesh.Material.CLADDING, Mesh.Material.BODY_FLANGE, Mesh.Material.MACHINE, Mesh.Material.AC_RING,
+        var body = EnumSet.of(Mesh.Material.SHELL, Mesh.Material.HEAD, Mesh.Material.CLADDING, Mesh.Material.MACHINE, Mesh.Material.AC_RING,
                 Mesh.Material.AC_HEADER, Mesh.Material.AC_PLENUM, Mesh.Material.HEATER, Mesh.Material.TOWER_PANEL, Mesh.Material.TOWER_LOUVER, Mesh.Material.TOWER_STACK,
                 // The pumps' and motors' baked sprites (batch 2026-11-03-rotating-machinery): painted, as their machines are.
                 Mesh.Material.PUMP_CASTING, Mesh.Material.PUMP_VOLUTE, Mesh.Material.PUMP_FINS, Mesh.Material.PUMP_JOINT, Mesh.Material.PUMP_DISC, Mesh.Material.PUMP_COVER,
@@ -68,7 +68,7 @@ class PaintTest {
                 Mesh.Material.DUCT, Mesh.Material.CONVEYOR, Mesh.Material.FAN_HOUSING, Mesh.Material.BURNER, Mesh.Material.CABINET,
                 Mesh.Material.TRANSFORMER, Mesh.Material.GEARBOX_CASING, Mesh.Material.COMPRESSOR_FRAME, Mesh.Material.VALVE_BODY,
                 // Features placed once on their part (ROTATING_TEXTURES_REVIEW.md): body paint, as the parts they sit on.
-                Mesh.Material.GEARBOX_FINS, Mesh.Material.GEARBOX_FLANGE, Mesh.Material.GEARBOX_COVER, Mesh.Material.COMPRESSOR_DOOR,
+                Mesh.Material.GEARBOX_FINS, Mesh.Material.GEARBOX_COVER, Mesh.Material.COMPRESSOR_DOOR,
                 Mesh.Material.CABINET_DOOR, Mesh.Material.VALVE_ARROW, Mesh.Material.GENERATOR_BOX,
                 Mesh.Material.GENERATOR_GRILLE,
                 // The substation's doors: body paint, as the cabinets they close.
