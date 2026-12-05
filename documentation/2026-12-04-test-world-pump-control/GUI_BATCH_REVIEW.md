@@ -288,3 +288,7 @@ Focused fixtures check the physical pipe and receiver, valve setting, oil circui
 The later exchanger, column and heater screenshots show panel backing through partially covered sprite pixels. GUI sprite blending wrote fragment opacity over the framebuffer opacity. The screen then sampled that target as a translucent texture, so the backing showed through. Sprite compositing now preserves the opacity under each mark. This addresses the strokes inside the equipment symbols in addition to the previous blank-label fixes.
 
 The rebuilt Minecraft client displayed the linked screen in a disposable copy of the latest test world. A close straight-on capture showed the HX-0016 baffles, column trays, and both heater symbols. The sampled symbol interiors contained none of the wall backing's RGB value. The copied world was saved and the verification client closed.
+
+## DCS pipe drag indicator
+
+The drag indicator passed flowsheet coordinates to a drawing method that takes canvas pixels. It now uses the same drawing method as the pipe route, so both receive the current pan and zoom. The focused drawing test checks both segment orientations with nonzero pan and fractional zoom above and below 1. All 13 tests in `DrawCallTest` passed. The software render shows a vertical and horizontal drag in the light and dark themes.

@@ -85,7 +85,7 @@ public final class PlantGlass {
                 if (streamMove.pill() != null) frame(c, view, streamMove.pill());
                 var segment = streamMove.segment();
                 if (segment.length == 4)
-                    p.line(segment[0], segment[1], segment[2], segment[3], com.wormzjl.icheme.client.gui.common.kit.Palette.ACCENT);
+                    p.wire(segment, false, false, Palette.ACCENT);
             } else if (moving != null) {
                 var b = layout.box(moving.tile());
                 if (b != null) {
