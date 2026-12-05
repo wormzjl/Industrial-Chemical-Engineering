@@ -147,3 +147,9 @@ On the linked wall, Tags and Trends capture text and sample positions during the
 The wall's 11 px TrueType face now samples its glyph atlas at twice that density. Minecraft's glyph fallback still supplies Chinese and Japanese characters. Layout and visual text order are cached at repaint. The foreground draws through the game's shared buffers and depth testing.
 
 Twenty-four focused checks passed across the framebuffer, wall painter and trends. At a simulated 2× projection, software previews kept eight complete tag values and all 18 label placements in each of the five bundled languages. The Trends preview drew two runs with a gap at the missing sample. Live sharpness, occlusion and rendering cost remain unverified.
+
+## Minecraft default font on the display wall
+
+The framebuffer and foreground text now use Minecraft's default font. The wall rebuilds its cached picture and layout when the language, Force Unicode Font or Japanese Glyph Variants changes. Tags and Trends still draw their foreground text directly in the world, and trend traces still draw over the cached chart grid.
+
+Four focused checks passed, and the rebuilt mod jar contains no custom wall font. The software previews used Minecraft's default and Unicode glyphs for all five bundled languages. Both font modes showed all eight sample values with their units at 16×10 and 2×1. All sample names fit at 16×10. The 2×1 wall shortened one French name and two Spanish names with Force Unicode Font off. Compact Trends kept the legend, axis unit and gap at missing samples under both settings. Live option switching and GPU rendering remain unverified.

@@ -5,12 +5,9 @@ import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.locale.Language;
 import net.minecraft.network.chat.FormattedText;
 import net.minecraft.network.chat.Style;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.util.FormattedCharSequence;
-import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 
 /**
@@ -21,25 +18,13 @@ import org.joml.Matrix4f;
 public final class GuiCanvas implements Canvas {
     private final GuiGraphics g;
     private final Font font;
-    private final Style style;
     private final Measure measure;
     private final int originX, originY;
 
     public GuiCanvas(GuiGraphics g, Font font, int originX, int originY) {
-        this(g, font, originX, originY, Style.EMPTY, measure(font));
-    }
-
-    /** Draws and measures a resource-pack font on this canvas alone, with its own line height. */
-    public static GuiCanvas withFont(GuiGraphics g, Font font, ResourceLocation fontId, int lineHeight) {
-        var style = Style.EMPTY.withFont(fontId);
-        return new GuiCanvas(g, font, 0, 0, style, measureOf(font, style, lineHeight));
-    }
-
-    private GuiCanvas(GuiGraphics g, Font font, int originX, int originY, Style style, Measure measure) {
         this.g = g;
         this.font = font;
-        this.style = style;
-        this.measure = measure;
+        this.measure = measure(font);
         this.originX = originX;
         this.originY = originY;
     }
@@ -68,31 +53,31 @@ public final class GuiCanvas implements Canvas {
     public static Measure measure(Font font) {
         var last = measured;
         if (last != null && last.font() == font) return last.measure();
-        var made = measureOf(font, Style.EMPTY, font.lineHeight);
+        var made = measureOf(font);
         measured = new FontMeasure(font, made);
         return made;
     }
 
-    private static Measure measureOf(Font font, Style style, int lineHeight) {
+    private static Measure measureOf(Font font) {
         return new Measure() {
             @Override
             public int width(String text) {
-                return style == Style.EMPTY ? font.width(text) : font.width(styledText(text, style));
+                return font.width(text);
             }
 
             @Override
             public int height() {
-                return lineHeight;
+                return font.lineHeight;
             }
 
             @Override
             public String cut(String text, int width) {
-                return font.getSplitter().plainHeadByWidth(text, Math.max(0, width), style);
+                return font.plainSubstrByWidth(text, Math.max(0, width));
             }
 
             @Override
             public List<String> wrap(String text, int width) {
-                var lines = font.getSplitter().splitLines(text, Math.max(1, width), style).stream().map(FormattedText::getString).toList();
+                var lines = font.getSplitter().splitLines(text, Math.max(1, width), Style.EMPTY).stream().map(FormattedText::getString).toList();
                 return lines.isEmpty() ? List.of("") : lines;
             }
         };
@@ -101,10 +86,6 @@ public final class GuiCanvas implements Canvas {
     @Override
     public Measure measure() {
         return measure;
-    }
-
-    private static FormattedCharSequence styledText(String text, Style style) {
-        return Language.getInstance().getVisualOrder(FormattedText.of(text, style));
     }
 
     /** Tells the batch about a fill at these pose coordinates, in screen pixels: what waits under it goes out first. */
@@ -124,48 +105,37 @@ public final class GuiCanvas implements Canvas {
 
     @Override
     public void text(String text, int x, int y, int argb) {
-        var styled = style == Style.EMPTY ? null : styledText(text, style);
         // Outside a batch a text draws at once: no pose copy and no closure (C20).
         if (!HELD.open()) {
             HELD.textNow();
-            drawText(text, styled, x, y, argb);
+            g.drawString(font, text, x, y, argb, false);
             return;
         }
-        hold(textWidth(text, styled), x, y, 1, () -> drawText(text, styled, x, y, argb));
+        hold(text, x, y, 1, () -> g.drawString(font, text, x, y, argb, false));
     }
 
     @Override
     public void text(String text, float x, float y, float scale, int argb) {
-        var styled = style == Style.EMPTY ? null : styledText(text, style);
         if (!HELD.open()) {
             HELD.textNow();
             g.pose().pushPose();
             g.pose().translate(x, y, 0);
             g.pose().scale(scale, scale, 1);
-            drawText(text, styled, 0, 0, argb);
+            g.drawString(font, text, 0, 0, argb, false);
             g.pose().popPose();
             return;
         }
-        hold(textWidth(text, styled), x, y, scale, () -> {
+        hold(text, x, y, scale, () -> {
             g.pose().translate(x, y, 0);
             g.pose().scale(scale, scale, 1);
-            drawText(text, styled, 0, 0, argb);
+            g.drawString(font, text, 0, 0, argb, false);
         });
     }
 
-    private int textWidth(String text, @Nullable FormattedCharSequence styled) {
-        return styled == null ? font.width(text) : font.width(styled);
-    }
-
-    private void drawText(String text, @Nullable FormattedCharSequence styled, int x, int y, int argb) {
-        if (styled == null) g.drawString(font, text, x, y, argb, false);
-        else g.drawString(font, styled, x, y, argb, false);
-    }
-
     /** A text waits in a batch, under the pose it was drawn in, until what follows would cover it or the batch ends. */
-    private void hold(int textWidth, float x, float y, float scale, Runnable draw) {
+    private void hold(String text, float x, float y, float scale, Runnable draw) {
         var m = new Matrix4f(g.pose().last().pose());
-        float x1 = x + textWidth * scale, y1 = y + measure.height() * scale;
+        float x1 = x + font.width(text) * scale, y1 = y + font.lineHeight * scale;
         HELD.text(m.m00() * x + m.m30(), m.m11() * y + m.m31(), m.m00() * x1 + m.m30(), m.m11() * y1 + m.m31(), () -> {
             g.pose().pushPose();
             g.pose().last().pose().set(m);

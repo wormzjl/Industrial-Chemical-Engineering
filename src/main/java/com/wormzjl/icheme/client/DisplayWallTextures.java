@@ -33,7 +33,6 @@ import net.minecraft.locale.Language;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FormattedText;
-import net.minecraft.network.chat.Style;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.util.FormattedCharSequence;
@@ -67,17 +66,17 @@ public final class DisplayWallTextures {
 
     /** The pixel area of the original maximum wall at full resolution. */
     private static final int TARGET_PIXEL_BUDGET = 1024 * 640;
-    static final ResourceLocation WALL_FONT = ResourceLocation.fromNamespaceAndPath(IChemE.MOD_ID, "display_wall");
-    private static final int WALL_FONT_LINE = 12;
-    private static final Style WALL_STYLE = Style.EMPTY.withFont(WALL_FONT);
 
     /** A wall's picture: the on-phase view, hit list and foreground drawn with the framebuffer. */
     public record Picture(WallView view, List<WallPainter.Hit> hits, WallDetails details, List<FormattedCharSequence> labelGlyphs) {
         Picture(WallView view, List<WallPainter.Hit> hits, WallDetails details) {
             this(view, hits, details, details.labels().stream()
-                    .map(label -> Language.getInstance().getVisualOrder(FormattedText.of(label.text(), WALL_STYLE))).toList());
+                    .map(label -> Language.getInstance().getVisualOrder(FormattedText.of(label.text()))).toList());
         }
     }
+
+    /** Vanilla can switch active glyph providers without reloading resources. */
+    private record FontSettings(String language, boolean unicode, boolean japaneseVariants) {}
 
     /** One wall's target and what it was last drawn from. */
     private static final class Entry {
@@ -86,7 +85,8 @@ public final class DisplayWallTextures {
         final WallPainter.LayoutCache layout = new WallPainter.LayoutCache();
         final int cols, rows, pixelsPerPanel;
         long serial = -1;
-        String units = "", language = "";
+        String units = "";
+        @Nullable FontSettings fontSettings;
         boolean off, blinks;
         @Nullable Picture picture;
 
@@ -195,7 +195,8 @@ public final class DisplayWallTextures {
             return;
         }
         boolean off = Util.getMillis() / 1000 % 2 == 1;
-        String language = mc.getLanguageManager().getSelected();
+        var fontSettings = new FontSettings(mc.getLanguageManager().getSelected(), mc.options.forceUnicodeFont().get(),
+                mc.options.japaneseGlyphVariants().get());
         for (var origin : new HashSet<>(ENTRIES.keySet())) if (DisplayWallViews.get(origin) == null) free(origin);
         for (var origin : DisplayWallViews.origins()) {
             if (!(mc.level.getBlockEntity(origin) instanceof DisplayPanelBlockEntity panel) || !panel.origin()) continue;
@@ -213,17 +214,17 @@ public final class DisplayWallTextures {
             if (e == null) ENTRIES.put(origin, e = new Entry(origin, panel.cols(), panel.rows()));
             ProgramUnits displayUnits = units(received.view());
             String units = displayUnits.toString();
-            boolean languageChanged = !e.language.equals(language);
-            boolean viewChanged = e.serial != received.serial() || !e.units.equals(units) || languageChanged;
+            boolean fontChanged = !fontSettings.equals(e.fontSettings);
+            boolean viewChanged = e.serial != received.serial() || !e.units.equals(units) || fontChanged;
             var previous = e.picture;
             if (!viewChanged && previous != null && (!e.blinks || e.off == off)) continue;
-            if (languageChanged) e.layout.clear();
+            if (fontChanged) e.layout.clear();
             var view = viewChanged || previous == null ? WallViews.of(received.view(), null, displayUnits, DisplayWallTextures::tr) : previous.view();
             boolean blinks = blinks(view);
             var picture = draw(e, view, received.view(), displayUnits, blinks && off);
             e.serial = received.serial();
             e.units = units;
-            e.language = language;
+            e.fontSettings = fontSettings;
             e.off = off;
             e.blinks = blinks;
             e.picture = picture;
@@ -284,7 +285,7 @@ public final class DisplayWallTextures {
         List<WallPainter.Hit> hits;
         try {
             var g = new GuiGraphics(mc, mc.renderBuffers().bufferSource());
-            var target = new TargetCanvas(GuiCanvas.withFont(g, mc.font, WALL_FONT, WALL_FONT_LINE), g, new Rect(0, 0, w, h), details);
+            var target = new TargetCanvas(GuiCanvas.of(g, mc.font), g, new Rect(0, 0, w, h), details);
             try {
                 hits = WallPainter.mirror(paintCanvas(target, e.pixelsPerPanel), PanelSkin.DARK, blinkOff ? acknowledged(view) : view,
                         display, e.cols, e.rows, units, DisplayWallTextures::tr, e.layout, details == null ? null : details::stroke);
