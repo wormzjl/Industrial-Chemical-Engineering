@@ -464,6 +464,8 @@ public final class GuiPrototypes {
         return List.of(
                 machinePage("machine-motor", MachineColumnSamples.sample(MachineColumn.Kind.MOTOR, true, true, MachineColumn.Mode.SPEED, false, t), "M-101", "RUNNING",
                         Map.of("speed", "100"), motorPlate, true),
+                machinePage("machine-motor-head", MachineColumnSamples.sample(MachineColumn.Kind.MOTOR, true, true, MachineColumn.Mode.HEAD, false, t), "M-101", "RUNNING",
+                        Map.of(), motorPlate, true),
                 machinePage("machine-motor-tripped", MachineColumnSamples.sample(MachineColumn.Kind.MOTOR, true, false, MachineColumn.Mode.SPEED, true, t), "M-102", "TRIPPED: OVERLOAD",
                         Map.of(), List.of(new String[]{mt("rating"), "30.0 kW"}, new String[]{mt("poles"), "2"}, new String[]{mt("drive"), mt("drive.fixed")},
                                 new String[]{mt("rated_speed"), "2950 rpm"}), true),

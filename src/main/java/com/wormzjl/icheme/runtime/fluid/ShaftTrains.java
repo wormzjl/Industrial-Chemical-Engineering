@@ -6,6 +6,8 @@ import com.wormzjl.icheme.science.fluid.network.PassiveIntervalSolver;
 import com.wormzjl.icheme.science.fluid.network.PassiveNetwork;
 import com.wormzjl.icheme.science.fluid.network.PassiveStepSolver;
 import com.wormzjl.icheme.science.fluid.network.ShaftPlan;
+import com.wormzjl.icheme.science.machine.CentrifugalPump;
+import com.wormzjl.icheme.science.machine.SpeedControl;
 import com.wormzjl.icheme.science.machine.ShaftNetwork;
 import com.wormzjl.icheme.science.machine.ShaftTrain;
 import com.wormzjl.icheme.science.machine.SteamTurbine;
@@ -182,6 +184,15 @@ public final class ShaftTrains implements IslandCoordinator.Shafts {
 
         static Duty frame(double flow, double pressure, double setFlow, double setPressure, com.wormzjl.icheme.science.machine.PositiveDisplacement law, double head, double suction) {
             return new Duty(flow, pressure, setFlow, setPressure, null, law, head, Double.NaN, suction, Double.NaN, Double.NaN, Double.NaN);
+        }
+
+        /** A held member has no hydraulic slice. Its head is the casing's curve at the column's modeled flow. */
+        static Duty columnPump(CentrifugalPump pump, double flow, double speed) {
+            return machine(flow, Double.NaN, 0, 0, pump, Double.NaN, Double.NaN, Double.NaN, Double.NaN, speed, Double.NaN);
+        }
+
+        double pumpHead(CentrifugalPump pump) {
+            return density > 0 ? head / (density * CentrifugalPump.GRAVITY) : pump.head(flow, speed);
         }
 
         double flow() { return flow; }
@@ -1107,12 +1118,19 @@ public final class ShaftTrains implements IslandCoordinator.Shafts {
      * drawing from its own store as at any step. True when the train's driver turns with nothing tripped ({@code NO POWER}
      * included); false with no train, a faulted one, or a driver that stands.
      */
-    public boolean held(long device, double shaftPower) {
+    public boolean held(long device, double shaftPower, double volumeFlow) {
         Long unit = unitOfDevice.get(device);
         Long key = unit == null ? null : trainOf.get(unit);
         var run = key == null ? null : runs.get(key);
         if (run == null) return false;
         run.power(unit, Math.max(0, shaftPower));
+        var registration = topology.active().get(device);
+        if (registration != null && registration.device().control() instanceof FlowControl.Machine machine
+                && machine.law() instanceof CentrifugalPump pump) {
+            run.duty(unit, Duty.columnPump(pump, volumeFlow, share(device)));
+        } else {
+            run.duty(unit, null);
+        }
         run.booked = true;
         long now = coordinator.now();
         if (run.stepped != now) {
@@ -1224,7 +1242,23 @@ public final class ShaftTrains implements IslandCoordinator.Shafts {
         if((d.kind()==ShaftNetwork.Kind.MOTOR||d.kind()==ShaftNetwork.Kind.CREATIVE_MOTOR)&&own.mode()!=ShaftTrain.Mode.SPEED) {
             var regulated=regulated(d,train);var casing=regulated.casing();
             automatic=regulated.word();
-            if(automatic==null) {
+            if (automatic == null && own.mode() == ShaftTrain.Mode.REGULATE_HEAD) {
+                var registration = topology.active().get(casing.fluid());
+                var sample = run.duty(casing.id());
+                run.measured = Double.NaN;
+                run.target = Double.NaN;
+                if (registration != null && registration.device().control() instanceof FlowControl.Machine machine
+                        && machine.law() instanceof CentrifugalPump pump) {
+                    run.target = pump.ratedHead();
+                    // Until the first booking, start on the shutoff curve so the pump can make its first duty sample.
+                    double flow = sample == null ? 0 : sample.flow();
+                    if (sample != null) run.measured = sample.pumpHead(pump);
+                    var member = train.driven().stream().filter(part -> part.id() == casing.id()).findFirst().orElseThrow();
+                    requestedRpm = SpeedControl.requiredHeadSpeed(pump, flow, run.target) * casing.designSpeed() / member.ratio();
+                } else {
+                    automatic = "NO DUTY TARGET";
+                }
+            } else if(automatic==null) {
                 var sample=run.duty(casing.id());boolean flow=own.mode()==ShaftTrain.Mode.REGULATE_FLOW;
                 run.measured=sample==null?Double.NaN:flow?sample.flow():sample.pressure();
                 boolean ordered=order!=null&&order.mode()!=null;

@@ -232,6 +232,8 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         List<com.wormzjl.icheme.science.fluid.network.HeatCurve> curves=List.of(),curvesBefore=List.of();
         /** Draw-tray oil compositions sampled by the accepted solve, for display only. */
         List<OperationView.Composition> pumparoundCompositions=List.of();
+        /** Organic suction densities from the accepted table, reflux first, then the pumparound draws. */
+        double[] pumpDensities = new double[0];
         /** The draw curves in force with the table at {@code tick}. */
         List<com.wormzjl.icheme.science.fluid.network.HeatCurve> curvesAt(long tick){return before!=null&&tick<applied?curvesBefore:curves;}
         /**
@@ -321,11 +323,12 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         boolean fans(long side,double fans,long tick);
         /**
          * Pump {@code mover} ran at {@code share} of its rated duty until {@code tick}: books its rated shaft power times the
-         * share on its train (a casing) or its own store (an in-line pump); whether its driver gives power for the next cycle.
+         * share on the train or store. The modeled suction volume flow is in m³/s, or NaN when the column has no estimate.
+         * Returns whether its driver gives power for the next cycle.
          */
-        boolean pump(long mover,double share,long tick);
+        boolean pump(long mover,double share,double volumeFlow,long tick);
         /** No power to book: every member runs free, as before W5. */
-        Power NONE=new Power(){public boolean needed(){return false;}public double surface(long side){return 0;}public boolean fans(long side,double fans,long tick){return true;}public boolean pump(long mover,double share,long tick){return true;}};
+        Power NONE=new Power(){public boolean needed(){return false;}public double surface(long side){return 0;}public boolean fans(long side,double fans,long tick){return true;}public boolean pump(long mover,double share,double volumeFlow,long tick){return true;}};
     }
     private Power power=Power.NONE;
     /** Where this world's column members draw their power. */
@@ -1241,6 +1244,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
             boolean first=r.table==null;
             r.before=r.table;r.table=s.table();r.curvesBefore=r.curves;r.curves=s.drawCurves();r.enthalpy=s.enthalpy();r.seed=s.seed();r.probes=probes(s.inspection(),s.table());r.rebuildProbes=false;r.tableTick=p.tick;r.applied=tick;r.solvedCondenser=s.solvedCondenser();r.solvedBy=p.trigger;r.warm=s.route().contains("warm");
             r.pumparoundCompositions=pumparoundCompositions(s.inspection());
+            r.pumpDensities = u.members().none() ? new double[0] : pumpDensities(s.inspection());
             r.routed=s.note().isEmpty()?null:new Condition.Active(Condition.FEED_WATER_ROUTED,s.note());
             r.advisories=s.advisories().stream().map(a->new Condition.Active(Condition.ADVISORY,a)).toList();
             r.refused=null;r.retried=false;r.frozen=null;
@@ -1452,15 +1456,56 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         // Each pump books its rated shaft power at the last cycle's share; one whose driver gives none stops the cycle.
         double share=r.last==null||r.last.tripped()?0:r.last.alpha();
         var stopped=new ArrayList<Integer>();
-        if(!pumps(u.members().reflux(),share,tick))stopped.add(ColumnUnit.Members.REFLUX_PUMP);
-        for(int j=0;j<u.members().pumparounds().size();j++)if(!pumps(u.members().pumparound(j),share,tick))stopped.add(ColumnUnit.Members.pumparoundPump(j));
+        if (!pumps(u.members().reflux(), share, refluxVolumeFlow(r), tick)) stopped.add(ColumnUnit.Members.REFLUX_PUMP);
+        for (int j = 0; j < u.members().pumparounds().size(); j++) {
+            var modeled = share > 0 ? drawStream(r, u, t, Utility.pumparound(j), tick) : null;
+            double density = j + 1 < r.pumpDensities.length ? r.pumpDensities[j + 1] : Double.NaN;
+            double flow = share <= 0 ? 0 : modeled == null ? Double.NaN : modeled.massFlow() / density;
+            if (!pumps(u.members().pumparound(j), share, flow, tick)) stopped.add(ColumnUnit.Members.pumparoundPump(j));
+        }
         double natural=Math.min(u.airSurface(),surface(u,unpowered));
         if(!(natural>0)&&stopped.isEmpty())return rooms;
         return rooms.withPower(natural>0?t.airFeed(u.airSurface()-natural,natural):rooms.airFeed(),natural>0,stopped.stream().mapToInt(Integer::intValue).toArray());
     }
-    /** Whether every one of a member's pumps gives power, each booked at {@code share} until {@code tick}. */
-    private boolean pumps(List<Long> movers,double share,long tick) {
-        boolean all=true;for(long p:movers)all&=power.pump(p,share,tick);
+    /** The pump is upstream of the distillate tee, so it handles both condensate returned and product withdrawn. */
+    private double refluxVolumeFlow(Run run) {
+        if (run.last == null || run.last.tripped() || !(run.last.feedMoles() > 0)) return 0;
+        if (run.probes == null || run.pumpDensities.length == 0 || run.lastTable == null) return Double.NaN;
+        int distillate = run.lastTable.product(Port.DISTILLATE, 0);
+        double product = distillate < 0 ? 0 : mass(run.last.products().get(distillate).moles());
+        double condensate = run.probes.refluxPerFeed() * run.last.feedMoles() + product;
+        return condensate / (run.lastSeconds * run.pumpDensities[0]);
+    }
+
+    /** A pump at the condenser and one at each draw use the accepted organic liquid without a new flash. */
+    private double[] pumpDensities(@Nullable V3ColumnInspection inspection) {
+        if (thermo == null || inspection == null) return new double[0];
+        var input = inspection.input();
+        var basis = input.componentBasis();
+        var densities = new double[1 + input.pumparounds().size()];
+        for (int i = 0; i < densities.length; i++) {
+            var node = inspection.nodes().get(i == 0 ? 0 : input.pumparounds().get(i - 1).drawTray());
+            densities[i] = Double.NaN;
+            if (!(node.liquidMolPerSecond() > 0)) continue;
+            var oil = new double[axis.size()];
+            for (int c = 0; c < basis.componentCount(); c++) {
+                int k = axis.indexOf(basis.componentId(c));
+                if (k >= 0) oil[k] += node.liquidFractions().get(c);
+            }
+            if (Arrays.stream(oil).sum() > 0) {
+                var empty = new double[oil.length];
+                var liquid = thermo.state(node.temperatureKelvin(), node.pressurePascal(), empty, oil, empty);
+                densities[i] = thermo.liquidPhaseDensity(liquid, FluidThermodynamics.State.LIQUID);
+            }
+        }
+        return densities;
+    }
+
+    /** Each pump books power. Only a single casing can be assigned the loop's whole modeled circulation. */
+    private boolean pumps(List<Long> movers,double share,double volumeFlow,long tick) {
+        boolean all = true;
+        double perPump = movers.size() == 1 ? volumeFlow : Double.NaN;
+        for (long mover : movers) all &= power.pump(mover, share, perPump, tick);
         return all;
     }
     /** The bare tube of {@code u}'s fan sides in {@code sides}, m². */

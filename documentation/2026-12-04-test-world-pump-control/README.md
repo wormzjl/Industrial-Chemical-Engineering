@@ -53,8 +53,11 @@ The owner saw the test world's desalter put out no products, its wash water stru
 
 - 2026-12-05: audited help across 14 GUI screens, updated stale tours and linked the current markers to the relevant lessons and equipment references. [GUI_TUTORIAL_AUDIT_REVIEW.md](GUI_TUTORIAL_AUDIT_REVIEW.md).
 
+- 2026-12-05: wired the generated reflux and pumparound drives to their pumps and set each to regulate modeled head. [COLUMN_PUMP_HEAD_REVIEW.md](COLUMN_PUMP_HEAD_REVIEW.md).
+
 ## Documents
 
+- [COLUMN_PUMP_HEAD_REVIEW.md](COLUMN_PUMP_HEAD_REVIEW.md) records wiring, head targets and verification.
 - [GUI_TUTORIAL_AUDIT_REVIEW.md](GUI_TUTORIAL_AUDIT_REVIEW.md) covers GUI marker coverage, updated walkthroughs and guide destinations.
 - [PIPELINE_PAINT_REVIEW.md](PIPELINE_PAINT_REVIEW.md) covers the Paint mode and verification.
 - [PUMP_CONTROL_REVIEW.md](PUMP_CONTROL_REVIEW.md): the desalter check, the change, its tests.

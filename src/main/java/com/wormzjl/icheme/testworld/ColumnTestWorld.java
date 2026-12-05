@@ -247,8 +247,10 @@ public final class ColumnTestWorld {
     /**
      * The rig's start in its GameTest's order ({@code ColumnOperationReviewWorld.aCrudeColumnRuns}), one step a tick at most:
      * the valves installed; 20 ticks; every nozzle joined; the column's multistructure checked complete ({@link
-     * CrudeUnitPlant.Rig#complete}, before anything is started: owner, 2026-12-01); the motors' power cables laid ({@link CrudeUnitPlant.Rig#motorsWired}) and the charge pump's train compiled, then the charge and wash pumps' targets set and their drives regulating them
-     * ({@link CrudeUnitPlant.Rig#holdCharge}), the heaters at their design set points ({@link CrudeUnitPlant.Rig#light}: a
+     * CrudeUnitPlant.Rig#complete}, before anything is started: owner, 2026-12-01); the motors' power cables laid
+     * ({@link CrudeUnitPlant.Rig#motorsWired}); the reflux and pumparound motors linked to their pumps and set to regulate
+     * head ({@link CrudeUnitPlant.Rig#prepareColumnDrives}); the charge pump's train compiled and the charge and wash
+     * pumps' targets set ({@link CrudeUnitPlant.Rig#holdCharge}); the heaters at their design set points ({@link CrudeUnitPlant.Rig#light}: a
      * built fired heater fires at 300 °C until then, owner 2026-11-25), the plant validated complete and the column started
      * ({@link CrudeUnitPlant.Rig#start}), then the charge drive started and the crude opened ({@link CrudeUnitPlant.Rig#openCrude}):
      * the column's inlet is never closed (owner, 2026-11-26), so the line behind the desalter runs to the tower from the
@@ -315,7 +317,7 @@ public final class ColumnTestWorld {
                         if (waited % 20 == 1 && rig.complete()) next(Step.DRIVE);
                     }
                     case DRIVE -> {
-                        if (rig.motorsWired() && rig.chargeDriven()) {
+                        if (rig.motorsWired() && rig.chargeDriven() && rig.prepareColumnDrives()) {
                             rig.holdCharge(failure);
                             if (failure[0] == null) rig.light(failure);
                             // The column before the crude: its feed line stands open to the tower from the first tick.

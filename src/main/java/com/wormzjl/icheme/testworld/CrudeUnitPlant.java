@@ -7,12 +7,16 @@ import com.wormzjl.icheme.registry.ModBlocks;
 import com.wormzjl.icheme.runtime.ProcessSolveServices;
 import com.wormzjl.icheme.runtime.assembly.AssemblyService;
 import com.wormzjl.icheme.runtime.assembly.AssemblyStore;
+import com.wormzjl.icheme.runtime.control.DataPort;
 import com.wormzjl.icheme.runtime.fluid.FluidDeviceSpec;
+import com.wormzjl.icheme.runtime.fluid.ShaftTrains;
+import com.wormzjl.icheme.runtime.fluid.ShaftUnit;
 import com.wormzjl.icheme.science.plant.column.OperationView;
 import com.wormzjl.icheme.science.column.v3.V3ColumnInput;
 import com.wormzjl.icheme.science.column.v3.V3PumparoundSpec;
 import com.wormzjl.icheme.science.column.v3.V3SideDrawSpec;
 import com.wormzjl.icheme.science.column.v3.V3SteamFeedSpec;
+import com.wormzjl.icheme.science.equipment.CableMedium;
 import com.wormzjl.icheme.science.equipment.ColumnComponents;
 import com.wormzjl.icheme.science.equipment.ColumnDesign;
 import com.wormzjl.icheme.science.equipment.ColumnDesignSpecs;
@@ -50,6 +54,7 @@ import com.wormzjl.icheme.science.flowsheet.unit.FiredHeaterUnit;
 import com.wormzjl.icheme.science.fluid.network.PipeResistance;
 import com.wormzjl.icheme.science.fluid.thermo.FluidMaterialCatalog;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
+import com.wormzjl.icheme.science.machine.ShaftTrain;
 import com.wormzjl.icheme.science.material.MaterialAxis;
 import com.wormzjl.icheme.science.material.MaterialCatalog;
 import com.wormzjl.icheme.science.material.MaterialRuntime;
@@ -943,6 +948,7 @@ public final class CrudeUnitPlant {
         /** The sized plant's motors' power sources, one a motor in {@link #motors}' order; empty where the plant wires none. */
         public final List<BlockPos> motorSources = new ArrayList<>();
         private boolean motorsWired;
+        private boolean columnDriveCablesLaid;
         public Vessel kettle;
         /** The feed line's last pipe where the feed comes from upstream units the caller builds ({@link #layout(boolean)}). */
         public BlockPos feedLine;
@@ -1542,10 +1548,50 @@ public final class CrudeUnitPlant {
         }
 
         /** The data socket of drive {@code unit} (a motor's or a creative motor's, its shaft unit the host), or null before its bind. */
-        private @Nullable com.wormzjl.icheme.runtime.control.DataPort drivePort(long unit) {
+        private @Nullable DataPort drivePort(long unit) {
             for (var p : plant.world.controls().facts().ports().values())
-                if (p.host() == unit && p.kind().medium() == com.wormzjl.icheme.science.equipment.CableMedium.DATA) return p;
+                if (p.host() == unit && p.kind().medium() == CableMedium.DATA) return p;
             return null;
+        }
+
+        private record ColumnPumpDrive(long pump, ShaftUnit driver, DataPort drivePort, DataPort pumpPort) {}
+
+        /**
+         * Prepares the sized plant's reflux and pumparound motors. The shafts already join each motor to its pump.
+         * Lay the pairs' data cables after the FE cables, then wait for the control network to see them before arming
+         * the motors in head regulation. The startup of smaller rigs with creative drives is left to their callers.
+         */
+        public boolean prepareColumnDrives() {
+            if (motorSources.isEmpty()) return true;
+
+            var drives = new ArrayList<ColumnPumpDrive>();
+            for (var pump : pumps) {
+                if (pump == chargePump) continue;
+                long fluid = fluidId(pump);
+                var driver = plant.world.shafts().driverOf(fluid);
+                if (driver == null) return false;
+                var from = drivePort(driver.id());
+                var to = PlantBuilder.port(plant, pump.origin(), CableMedium.DATA);
+                if (from == null || to == null) return false;
+                drives.add(new ColumnPumpDrive(fluid, driver, from, to));
+            }
+
+            if (!columnDriveCablesLaid) {
+                for (var drive : drives) PlantBuilder.lay(plant, List.of(drive.drivePort(), drive.pumpPort()), CableMedium.DATA);
+                columnDriveCablesLaid = true;
+            }
+            var controls = plant.world.controls();
+            for (var drive : drives)
+                if (!controls.connectedHosts(drive.driver().id()).contains(drive.pump())) return false;
+
+            for (var drive : drives) {
+                var driver = drive.driver();
+                var settings = driver.settings();
+                plant.world.shafts().queue(new ShaftTrains.Configure(driver.id(), new ShaftUnit.Settings(
+                        true, ShaftTrain.Mode.REGULATE_HEAD, settings.setPoint(), settings.powerLimit(), settings.ratio())));
+                IChemE.LOGGER.info("review_operation column pump={} driver={} mode={}", drive.pump(), driver.id(), ShaftTrain.Mode.REGULATE_HEAD);
+            }
+            return true;
         }
 
         /**
@@ -1556,8 +1602,8 @@ public final class CrudeUnitPlant {
          * the test world's pumps are controlled, not set at a speed) the charge and wash pumps hold their discharge at the
          * sheet's targets, {@link #CHARGE_PRESSURE} and {@link #WASH_PRESSURE}, and the desalter's crude and wash valves hold the
          * flows (D7): a flow loop on a pump would fight the valve in series with it, which is the desalter's own and which the
-         * drive's trim does not see. The column's reflux and pumparound pumps are its members: the column moves their flows and
-         * only books their power on their drives, so they keep the drive's default.
+         * drive's trim does not see. The column's reflux and pumparound pumps are prepared separately by
+         * {@link #prepareColumnDrives}.
          */
         public void holdCharge(String[] failure) {
             if (chargePump == null) return;

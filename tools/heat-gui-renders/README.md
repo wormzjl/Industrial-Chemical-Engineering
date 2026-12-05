@@ -92,6 +92,8 @@ Flow basis: `SimulatorRender` draws in moles; add `-Dbasis=MASS` or `-Dbasis=VOL
 - `SimulatorIcons.java`: the simulator's equipment symbols as vector shapes, in three styles, drawn at any size.
 - `SimulatorSizing.java`: the Sizing tab. Its numbers come from `tools/process-simulator/sizing-sample.tsv`, which `SizingProbe` writes, so a sheet cannot drift from the probe.
 
+Use `-Donly=machine-motor-head` to render the motor’s Head setting in light and dark themes, including its scrolled readings.
+
 Use `-Donly=guide-items` with `GuiPrototypes` to render the Field Guide item browser in both themes, including wide and compact list, detail and filter states.
 
 ## History

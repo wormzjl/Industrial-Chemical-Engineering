@@ -5,12 +5,14 @@ import com.wormzjl.icheme.runtime.ProcessSolveJobs;
 import com.wormzjl.icheme.science.equipment.MachineDuty;
 import com.wormzjl.icheme.science.fluid.network.*;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
+import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler;
 import com.wormzjl.icheme.science.machine.CentrifugalPump;
 import com.wormzjl.icheme.science.machine.ElectricStore;
 import com.wormzjl.icheme.science.machine.ShaftNetwork;
 import com.wormzjl.icheme.science.machine.ShaftTrain;
 import com.wormzjl.icheme.science.machine.SteamTurbine;
 import java.util.*;
+import java.util.function.LongFunction;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -114,23 +116,59 @@ class DriveOrderTest {
     private Pump pump(ShaftUnit.Settings own, double setFlow) {
         var rig = new Rig();
         var ledger = new WorldTopologyLedger(WorldTopologyLedger.Snapshot.empty(EventPathWorld.CATALOG));
-        long first = ledger.reserve(3);
-        ledger.shaft(new ShaftUnit(first, ShaftNetwork.Kind.MOTOR, cell(0), 0, List.of(new ShaftUnit.End(cell(0), 1, 0, 0, true)), 0,
-                11e3, 2950, 2, MachineDuty.Drive.VARIABLE, own, NONE, null));
-        ledger.shaft(ShaftUnit.shaft(first + 1, cell(1), 0));
-        ledger.shaft(new ShaftUnit(first + 2, ShaftNetwork.Kind.CASING, cell(2), 0, List.of(new ShaftUnit.End(cell(2), -1, 0, 0, false)), 1,
-                0, 2950, 0, MachineDuty.Drive.FIXED, ShaftUnit.Settings.DEFAULT, NONE, null));
-        var trains = new ShaftTrains(ledger, device -> device == 1 ? 1L : null, rig.coordinator);
-        rig.coordinator.shafts(trains);
-        var order = new DriveOrder[1];
-        trains.host(host(first, order));
+        var pump = pumpTrain(rig, ledger, own, device -> device == 1 ? 1L : null);
         var supply = water(101325);
         double rho = supply.mass() / supply.volume(), rise = PUMP.rise(.008, .8, rho, supply.pressure(), 1.4);
         var line = new PassiveNetwork(List.of(new PassiveNetwork.Reservoir(1, 0, supply, PassiveNetwork.NodeKind.GENERATOR),
                 new PassiveNetwork.Reservoir(2, 0, water(101325 + rise), PassiveNetwork.NodeKind.VOID)),
                 List.of(new PassiveNetwork.Pipe(10, 0, 1, FAT, new FlowControl.Machine(PUMP, 0, true, setFlow, 0))));
         rig.coordinator.register(new IslandCoordinator.Snapshot(1, 0, line, new IslandClock.Snapshot(0, 0, 0, 100), Optional.empty(), "READY"), model);
+        return pump;
+    }
+
+    private Pump pumpTrain(Rig rig, WorldTopologyLedger ledger, ShaftUnit.Settings own, LongFunction<Long> islandOf) {
+        long first = ledger.reserve(3);
+        ledger.shaft(new ShaftUnit(first, ShaftNetwork.Kind.MOTOR, cell(0), 0, List.of(new ShaftUnit.End(cell(0), 1, 0, 0, true)), 0,
+                11e3, 2950, 2, MachineDuty.Drive.VARIABLE, own, NONE, null));
+        ledger.shaft(ShaftUnit.shaft(first + 1, cell(1), 0));
+        ledger.shaft(new ShaftUnit(first + 2, ShaftNetwork.Kind.CASING, cell(2), 0, List.of(new ShaftUnit.End(cell(2), -1, 0, 0, false)), 1,
+                0, 2950, 0, MachineDuty.Drive.FIXED, ShaftUnit.Settings.DEFAULT, NONE, null));
+        var trains = new ShaftTrains(ledger, islandOf, rig.coordinator);
+        rig.coordinator.shafts(trains);
+        var order = new DriveOrder[1];
+        trains.host(host(first, order));
         return new Pump(rig, trains, ledger, first, order);
+    }
+
+    @Test
+    void aHeldPumpStartsAndItsMotorHoldsRatedHeadAsFlowChanges() {
+        var rig = new Rig();
+        var empty = WorldTopologyLedger.Snapshot.empty(EventPathWorld.CATALOG);
+        var casing = PhysicalFluidTopology.Device.builder(1, cell(2), TopologyCompiler.Kind.PIPE, PhysicalFluidTopology.Direction.EAST,
+                FAT, new FlowControl.Machine(PUMP, 0, true, 0, 0)).build();
+        var registered = new WorldTopologyLedger.Registration(casing, EventPathWorld.nitrogen(), 0);
+        var ledger = new WorldTopologyLedger(new WorldTopologyLedger.Snapshot(0, 2, Map.of(1L, registered), List.of(),
+                empty.constructed(), empty.destroyed(), empty.basis()));
+        var head = new ShaftUnit.Settings(true, ShaftTrain.Mode.REGULATE_HEAD, 0, 0, 0);
+        var pump = pumpTrain(rig, ledger, head, device -> null);
+        var motor = pump.motor();
+        pump.trains().decide();
+        var start = pump.trains().view(motor);
+        assertEquals(PUMP.ratedHead(), PUMP.head(0, start.speed() / 2950), 1e-8, "starts from the shutoff curve");
+
+        rig.epoch[0]++;
+        assertTrue(pump.trains().held(1, 1000, PUMP.ratedFlow()));
+        var loaded = pump.trains().view(motor);
+        assertEquals(2950, loaded.speed(), 1e-8, "rated flow needs rated speed");
+        assertEquals(1000, loaded.demand(), 1e-8, "the column still books its shaft load");
+
+        rig.epoch[0]++;
+        double halfFlow = PUMP.ratedFlow() / 2;
+        assertTrue(pump.trains().held(1, 500, halfFlow));
+        var reduced = pump.trains().view(motor);
+        assertTrue(reduced.speed() < loaded.speed());
+        assertEquals(PUMP.ratedHead(), PUMP.head(halfFlow, reduced.speed() / 2950), 1e-8);
+        assertTrue(rig.attempts.isEmpty(), "held pump control needs no fluid solve");
     }
 
     /** Sets the order and marks the train fresh, as {@code FluidWorldAuthority.controlInputsChanged} does. */

@@ -2,6 +2,8 @@ package com.wormzjl.icheme.science.machine;
 
 import com.wormzjl.icheme.science.math.DeterministicMath;
 
+import java.util.function.DoubleUnaryOperator;
+
 /**
  * The drivers' speed laws (batch 2026-11-03-rotating-machinery, plan section 4.1). A driver sets its speed once per slice
  * from what the last slices measured, never inside a Newton: the heat units' controller pattern. Speeds are shares of the
@@ -61,19 +63,28 @@ public final class SpeedControl {
     /** Invert one finite speed line at the requested duty, rather than ramping through multiple controller slices. */
     public static double requiredSpeed(MachineLaw law,double flow,double head,double density,double pressure,double k,double lowest,double highest) {
         if(!(flow>=0)||!(density>0)||!(pressure>0)||!Double.isFinite(flow+head+density+pressure))return Double.NaN;
-        double low=lowest,high=highest;
-        if(law.rise(flow,low,density,pressure,k)>=head)return low;
-        if(law.rise(flow,high,density,pressure,k)<=head)return high;
-        for(int i=0;i<40;i++){double middle=(low+high)/2;if(law.rise(flow,middle,density,pressure,k)<head)low=middle;else high=middle;}
-        return (low+high)/2;
+        return speedFor(head, lowest, highest, speed -> law.rise(flow, speed, density, pressure, k));
     }
     public static double requiredSpeed(PositiveDisplacement law,double flow,double head,double lowest,double highest) {
         if(!(flow>=0)||!Double.isFinite(flow+head))return Double.NaN;
-        double low=lowest,high=highest;
-        if(law.rise(flow,low)>=head)return low;
-        if(law.rise(flow,high)<=head)return high;
-        for(int i=0;i<40;i++){double middle=(low+high)/2;if(law.rise(flow,middle)<head)low=middle;else high=middle;}
-        return (low+high)/2;
+        return speedFor(head, lowest, highest, speed -> law.rise(flow, speed));
+    }
+
+    /** Speed share that gives the requested head in metres at this suction volume flow. */
+    public static double requiredHeadSpeed(CentrifugalPump pump, double flow, double head) {
+        if (!(flow >= 0) || !(head > 0) || !Double.isFinite(flow + head)) return Double.NaN;
+        return speedFor(head, Motor.LOWEST_SPEED, REGULATED_TOP, speed -> pump.head(flow, speed));
+    }
+
+    private static double speedFor(double target, double low, double high, DoubleUnaryOperator atSpeed) {
+        if (atSpeed.applyAsDouble(low) >= target) return low;
+        if (atSpeed.applyAsDouble(high) <= target) return high;
+        for (int i = 0; i < 40; i++) {
+            double middle = (low + high) / 2;
+            if (atSpeed.applyAsDouble(middle) < target) low = middle;
+            else high = middle;
+        }
+        return (low + high) / 2;
     }
     /** The highest speed share a regulating drive asks of its machine's curve: its design speed (owner, 2026-11-18, option A of
      * PUMP_SPEED_SHUT_VALVE_REVIEW.md; a 2950 rpm pump was held at 1.017 by the motor's 3000 rpm). At the bound the drive stands
