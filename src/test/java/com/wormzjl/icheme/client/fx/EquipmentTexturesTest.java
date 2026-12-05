@@ -37,15 +37,17 @@ class EquipmentTexturesTest {
             Map.entry("gearbox_fins", 64), Map.entry("gearbox_flange", 64), Map.entry("gearbox_cover", 64), Map.entry("compressor_door", 64),
             Map.entry("cabinet_door", 64), Map.entry("valve_arrow", 128), Map.entry("generator_panel", 64), Map.entry("generator_box", 64),
             Map.entry("generator_grille", 64),
+            Map.entry("motor_cooler_top", 64), Map.entry("motor_cooler_case", 64), Map.entry("motor_terminal_cover", 32),
             // The substation's (batch 2026-12-01-control-system, SUBSTATION_LOOK_REVIEW.md).
             Map.entry("porcelain", 64), Map.entry("battery_door", 64), Map.entry("switchgear_panel", 64));
-    /** The relief sprites that are not square: their height (the flange's edge is one flange deep, the arrow's band half its round). */
-    private static final Map<String, Integer> HEIGHT = Map.of("gearbox_flange", 16, "valve_arrow", 64);
+    /** Heights for the relief sprites that are not square. */
+    private static final Map<String, Integer> HEIGHT =
+            Map.of("gearbox_flange", 16, "valve_arrow", 64, "motor_cooler_top", 128, "motor_cooler_case", 32);
     /** The families' painted sprites: neutral grey, so the player's paint tints them. */
     private static final String[] FAMILIES = {"duct", "conveyor", "fan_housing", "fan_guard", "burner", "cabinet", "transformer",
             "gearbox_casing", "turbine_casting", "compressor_frame", "valve_body", "gearbox_fins", "gearbox_flange", "gearbox_cover",
             "compressor_door", "cabinet_door", "valve_arrow", "generator_panel", "generator_box", "generator_grille",
-            "battery_door", "switchgear_panel"};
+            "battery_door", "switchgear_panel", "motor_cooler_top", "motor_cooler_case", "motor_terminal_cover"};
     /**
      * The mean colour of each changed baked sprite before the relief (2026-11-15, eada8e57d), per channel; the relief
      * nut's darker on purpose (owner 2026-11-15, R-W4: "Darken the relief nut?" "yes"; BOLT_FACE_MEAN of the tool).
@@ -144,8 +146,8 @@ class EquipmentTexturesTest {
         }
         // 65: the six placed features and the generator frame (ROTATING_TEXTURES_REVIEW.md), the generator's top box and
         // its round grille (GENERATOR_LOOK_REVIEW.md); 68: the substation's three (SUBSTATION_LOOK_REVIEW.md).
-        // 69 adds the bronze equipment conduit.
-        assertEquals(69, found, "the equipment shell binds each flat finish and normal map");
+        // 69 adds the bronze equipment conduit; 72 includes the motor coolers and terminal covers.
+        assertEquals(72, found, "the equipment shell binds each flat finish and normal map");
     }
 
     @Test

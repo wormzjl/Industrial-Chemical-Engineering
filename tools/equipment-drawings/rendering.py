@@ -21,6 +21,8 @@ def palette(material,n):
  elif material=='FE':c=np.array([231,135,57])
  elif material in ['DISPLAY','OPENING']:c=np.array([50,68,77])
  elif material=='MOTOR_LOUVRE':c=np.array([98,112,120])
+ elif material in ('MOTOR_COOLER_TOP','MOTOR_TERMINAL_COVER'):c=np.array([165,172,176])
+ elif material=='MOTOR_COOLER_CASE':c=np.array([147,155,161])
  elif material=='BRACKET':c=np.array([68,134,162])
  elif material=='COVER':c=np.array([96,179,212])
  elif material=='CABLE_DATA':c=np.array([57,175,190])

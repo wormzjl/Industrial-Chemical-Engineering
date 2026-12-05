@@ -61,8 +61,8 @@ class PaintTest {
                 Mesh.Material.MOTOR_FRAME, Mesh.Material.MOTOR_SHIELD, Mesh.Material.MOTOR_PANEL, Mesh.Material.GENERATOR_PANEL, Mesh.Material.MOTOR_PLAIN,
                 Mesh.Material.STACK_SAMPLING_COVER, Mesh.Material.STACK_SAMPLING_CASE,
                 Mesh.Material.TURBINE_CASING, Mesh.Material.TURBINE_CASTING,
-                // A large motor's louvres (batch 2026-11-15-equipment-visual-design): painted as its panels are.
-                Mesh.Material.MOTOR_LOUVRE,
+                // Motor louvres, cooler housing and terminal cover match the motors they sit on.
+                Mesh.Material.MOTOR_LOUVRE, Mesh.Material.MOTOR_COOLER_TOP, Mesh.Material.MOTOR_COOLER_CASE, Mesh.Material.MOTOR_TERMINAL_COVER,
                 // The families split from the machine and cladding sprites (batch 2026-12-01-equipment-visual-refinements,
                 // TEXTURE_FAMILIES_REVIEW.md): body paint, as the sites they took over.
                 Mesh.Material.DUCT, Mesh.Material.CONVEYOR, Mesh.Material.FAN_HOUSING, Mesh.Material.BURNER, Mesh.Material.CABINET,

@@ -1574,7 +1574,9 @@ public final class ProcessUnit {
             return;
         }
         double y = o[1];
-        motorBox(f, across, terminal, terminal + .55 * r, y + r - .02, y + 1.45 * r, -.35 * r, .35 * r, Material.MOTOR_PLAIN, false);
+        var terminalCover = shape.kind() == EquipmentShape.Kind.MOTOR ? Material.MOTOR_TERMINAL_COVER : null;
+        motorBox(f, across, terminal, terminal + .55 * r, y + r - .02, y + 1.45 * r, -.35 * r, .35 * r,
+                Material.MOTOR_PLAIN, false, terminalCover);
         double tc = terminal + .275 * r;
         terminalBox = new double[]{o[0] + tc * ax[0], y + 1.215 * r, o[2] + tc * ax[2]};
         if (full) {
@@ -1614,10 +1616,18 @@ public final class ProcessUnit {
      * else turned with it; {@code solid}: the box round it collides.
      */
     private void motorBox(Frame f, double[] across, double a0, double a1, double y0, double y1, double w0, double w1, Material material, boolean solid) {
+        motorBox(f, across, a0, a1, y0, y1, w0, w1, material, solid, null);
+    }
+
+    private void motorBox(Frame f, double[] across, double a0, double a1, double y0, double y1, double w0, double w1,
+                          Material material, boolean solid, @org.jetbrains.annotations.Nullable Material lid) {
         double[] o = f.origin(), ax = f.axis();
         double[] p = {o[0] + a0 * ax[0] + w0 * across[0], y0, o[2] + a0 * ax[2] + w0 * across[2]}, q = {o[0] + a1 * ax[0] + w1 * across[0], y1, o[2] + a1 * ax[2] + w1 * across[2]};
         if (Math.abs(ax[0]) == 1 || Math.abs(ax[2]) == 1) {
-            box(new double[]{Math.min(p[0], q[0]), y0, Math.min(p[2], q[2])}, new double[]{Math.max(p[0], q[0]), y1, Math.max(p[2], q[2])}, material, solid);
+            double[] lo = {Math.min(p[0], q[0]), y0, Math.min(p[2], q[2])};
+            double[] hi = {Math.max(p[0], q[0]), y1, Math.max(p[2], q[2])};
+            mesh.box(lo, hi, ALL_FACES, material, lid == null ? -1 : 3, lid);
+            if (solid) solids.add(Solid.box(lo.clone(), hi.clone()));
             return;
         }
         double am = (a0 + a1) / 2, wm = (w0 + w1) / 2;
@@ -2236,7 +2246,10 @@ public final class ProcessUnit {
         }
         // The top-hat cooler: its box with louvred sides and tube-plate ends, the fan cowl at its front end.
         double cool = .6 * r, c0 = z0 + .12 * length, c1 = z1 - .12 * length;
-        box(new double[]{x - .75 * r, y + r - .02, c0}, new double[]{x + .75 * r, y + r + cool, c1}, Material.MOTOR_PANEL, true);
+        double[] coolerLo = {x - .75 * r, y + r - .02, c0};
+        double[] coolerHi = {x + .75 * r, y + r + cool, c1};
+        mesh.fittedBox(coolerLo, coolerHi, Material.MOTOR_COOLER_CASE, Material.MOTOR_COOLER_TOP);
+        solids.add(Solid.box(coolerLo.clone(), coolerHi.clone()));
         volumes.add(Solid.box(new double[]{x - .75 * r + .05, y + r, c0 + .05}, new double[]{x + .75 * r - .05, y + r + cool - .05, c1 - .05}));
         for (int side = -1; side <= 1; side += 2) {
             double xf = x + side * .75 * r, xo = xf + side * .01;

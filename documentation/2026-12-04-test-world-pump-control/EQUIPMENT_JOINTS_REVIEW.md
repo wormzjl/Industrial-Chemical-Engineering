@@ -19,3 +19,9 @@ The 2 × 6 m, 4.5 × 11 m and 5 × 32 m desalter feeds have 180, 180 and 186 con
 ## Large motor terminal entry
 
 The large motor kept the conduit endpoint after the removal of its original terminal box. The point sat about 101 mm outside the 500 kW casing. A compact 120 mm square entry now touches the casing and encloses the existing conduit endpoint. The entry uses a muted bare-steel finish with the warm bronze conduit. Comparison against 540 motor builds matched the previous layout and cell counts. Offline views show the connection on the 500 kW and 5.6 MW frames.
+
+## Motor enclosure textures
+
+The large motor's cooler has a dedicated ribbed lid and folded casing panels. Each face uses a single fitted sprite. The small motor's terminal-box lid has a gasket seam and recessed corner screws. These finishes take the motor's body paint and have baked and LabPBR variants.
+
+The texture, paint and layout checks passed all 15 cases. We inspected the isometric, +X and −Z reference views and painted renders at 0.75 kW, 250 kW, 450 kW, 5.6 MW and 20 MW. The existing layout baselines still match.

@@ -62,10 +62,11 @@ The owner saw the test world's desalter put out no products, its wash water stru
 - 2026-12-05: enabled painting of column-owned pipes, matched equipment nozzles to their connected pipe finishes and restored fixed connector-box finishes. [PIPELINE_PAINT_REVIEW.md](PIPELINE_PAINT_REVIEW.md#column-pipes-nozzles-and-connector-boxes).
 - 2026-12-05: closed the OH2 pump's bearing and casing joints and corrected the built-in conduit bends at desalters and motors. [EQUIPMENT_JOINTS_REVIEW.md](EQUIPMENT_JOINTS_REVIEW.md).
 - 2026-12-05: seated the large motor's built-in conduit in a casing-mounted entry and corrected lighting along external power and data cable leads. [EQUIPMENT_JOINTS_REVIEW.md](EQUIPMENT_JOINTS_REVIEW.md#large-motor-terminal-entry) and [CABLE_SOCKET_RENDER_REVIEW.md](CABLE_SOCKET_RENDER_REVIEW.md#lighting-beside-equipment).
+- 2026-12-05: gave the large motor's cooler housing and the small motor's terminal lid dedicated paintable textures. Fifteen focused checks passed, and offline views covered five motor ratings. [EQUIPMENT_JOINTS_REVIEW.md](EQUIPMENT_JOINTS_REVIEW.md#motor-enclosure-textures).
 
 ## Documents
 
-- [EQUIPMENT_JOINTS_REVIEW.md](EQUIPMENT_JOINTS_REVIEW.md) covers the pump bearing and seal assembly and the desalter and motor conduit feeds.
+- [EQUIPMENT_JOINTS_REVIEW.md](EQUIPMENT_JOINTS_REVIEW.md) covers the pump bearing and seal assembly, the desalter and motor conduit feeds, and motor enclosure finishes.
 - [CABLE_SOCKET_RENDER_REVIEW.md](CABLE_SOCKET_RENDER_REVIEW.md) records the saved endpoint measurements and checks for both cable types.
 - [DISPLAY_WALL_SOURCE_REVIEW.md](DISPLAY_WALL_SOURCE_REVIEW.md) covers the text depth fault and the wall’s DCS source selection.
 - [COLUMN_PUMP_HEAD_REVIEW.md](COLUMN_PUMP_HEAD_REVIEW.md) records wiring, head targets and verification.

@@ -158,7 +158,9 @@ public final class Mesh {
          */
         PORCELAIN(1, -1), BATTERY_DOOR(1, Paint.BODY), SWITCHGEAR_PANEL(1, Paint.BODY),
         /** Fixed bronze finish for the conduit between the service box and the motor or transformer. */
-        SERVICE_CONDUIT(1, -1);
+        SERVICE_CONDUIT(1, -1),
+        /** Covers for the motor's cooler casing and the small frame's terminal box, fitted once to each face. */
+        MOTOR_COOLER_TOP(1, Paint.BODY), MOTOR_COOLER_CASE(1, Paint.BODY), MOTOR_TERMINAL_COVER(1, Paint.BODY);
 
         private final double period;
         private final int channel;
@@ -1050,6 +1052,15 @@ public final class Mesh {
 
     /** A box of {@code material} whose face {@code coverFace} (a face bit's index) carries the whole {@code cover} sprite upright: a service case, a sign plate. */
     void box(double[] lo, double[] hi, int faces, Material material, int coverFace, Material cover) {
+        box(lo, hi, faces, material, coverFace, cover, false);
+    }
+
+    /** A box with one whole sprite on each face and a separate lid on +Y. */
+    void fittedBox(double[] lo, double[] hi, Material casing, Material lid) {
+        box(lo, hi, ALL_FACES, casing, 3, lid, true);
+    }
+
+    private void box(double[] lo, double[] hi, int faces, Material material, int coverFace, Material cover, boolean fitAllFaces) {
         for (int axis = 0; axis < 3; axis++)
             for (int side = 0; side < 2; side++) {
                 int face = 2 * axis + side;
@@ -1067,9 +1078,10 @@ public final class Mesh {
                 }
                 var outward = new double[3];
                 outward[axis] = side == 0 ? -1 : 1;
-                if (face == coverFace) {
-                    var axes = BOX_UVS[cover.ordinal()][projection(outward)];
-                    flat(polygon, outward, cover, coverCoordinate(lo, hi, axes[0]), coverCoordinate(lo, hi, axes[1]));
+                if (fitAllFaces || face == coverFace) {
+                    var finish = face == coverFace ? cover : material;
+                    var axes = BOX_UVS[finish.ordinal()][projection(outward)];
+                    flat(polygon, outward, finish, coverCoordinate(lo, hi, axes[0]), coverCoordinate(lo, hi, axes[1]));
                 } else {
                     flat(polygon, outward, material);
                 }
