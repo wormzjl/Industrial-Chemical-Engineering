@@ -56,7 +56,7 @@ import java.util.Map;
 /**
  * The display walls' pictures (control system brief 20, section 4.3): one {@link TextureTarget} a wall whose view this client
  * holds, drawn by {@link WallPainter} through the game's {@code GuiGraphics} and font at 128 logical pixels per panel.
- * Tags and Trends also capture their text and data traces for direct world rendering.
+ * The mirrored pages capture their text for direct world rendering. Trends also captures its data traces.
  * Large walls lower the target's pixel density to stay within the same area budget. Each target keeps its flowsheet
  * layout between repaints. A new view, changed display settings, a resource reload,
  * a wall resize or an unacknowledged alarm's blink redraws the picture (1 s on, 1 s off: in the off phase a bubble or a
@@ -118,6 +118,14 @@ public final class DisplayWallTextures {
     /** Keeps layout and hit coordinates logical while retaining one framebuffer pixel for a thin pipe or chart line. */
     static Canvas paintCanvas(Canvas target, int pixelsPerPanel) {
         return pixelsPerPanel == WallPainter.CELL ? target : ScaledCanvas.withNativeText(target, (double) pixelsPerPanel / WallPainter.CELL);
+    }
+
+    /** Keep mirrored labels out of the downsampled picture where their full glyph area fits the active clip. */
+    static @Nullable WallDetails.Capture foregroundCapture(String page, int pixelsPerPanel) {
+        return switch (page) {
+            case "FLOWSHEET", "TAGS", "TRENDS" -> new WallDetails.Capture(pixelsPerPanel);
+            default -> null;
+        };
     }
 
     /** Linear sampling at a distance and sharp pixel edges up close, with no mip levels. */
@@ -327,7 +335,7 @@ public final class DisplayWallTextures {
         var mc = Minecraft.getInstance();
         int w = e.cols * e.pixelsPerPanel, h = e.rows * e.pixelsPerPanel;
         String page = display.getCompound("screen").getString("tab");
-        var details = page.equals("TAGS") || page.equals("TRENDS") ? new WallDetails.Capture(e.pixelsPerPanel) : null;
+        var details = foregroundCapture(page, e.pixelsPerPanel);
         var projection = new Matrix4f(RenderSystem.getProjectionMatrix());
         var sorting = RenderSystem.getVertexSorting();
         var modelView = RenderSystem.getModelViewStack();

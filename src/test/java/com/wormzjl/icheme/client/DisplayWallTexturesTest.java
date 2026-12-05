@@ -15,6 +15,8 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -63,7 +65,8 @@ class DisplayWallTexturesTest {
 
     @Test
     void foregroundLabelsKeepTheirLogicalSizeAndClippedTextStaysInTheFramebuffer() {
-        var detail = new WallDetails.Capture(64);
+        var detail = DisplayWallTextures.foregroundCapture("FLOWSHEET", 64);
+        assertNotNull(detail);
         var font = Measure.fixed(6);
         var clip = new Rect(5, 8, 45, 20);
         assertTrue(detail.label("PT-1", 8, 10, 1, 0xffeeeeee, font, clip));
@@ -74,6 +77,13 @@ class DisplayWallTexturesTest {
         var picture = detail.finish();
         assertEquals(List.of(new WallDetails.Label("PT-1", 16, 20, 2, 0xffeeeeee)), picture.labels());
         assertEquals(List.of(new WallDetails.Stroke(20, 40, 24, 52, 2, 0xff35c5a5)), picture.strokes());
+    }
+
+    @Test
+    void otherMirroredPagesStillUseTheForeground() {
+        assertNotNull(DisplayWallTextures.foregroundCapture("TAGS", 128));
+        assertNotNull(DisplayWallTextures.foregroundCapture("TRENDS", 128));
+        assertNull(DisplayWallTextures.foregroundCapture("", 128));
     }
 
     @Test

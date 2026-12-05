@@ -218,3 +218,11 @@ The selected stream's route panel offers Undo, Redo and Reset route. Ctrl+Z and 
 Compilation passed. The scoped run passed 89 of 90 checks, including every new check. The Chinese simulator door check reported three furnace labels already missing from the branch's Chinese language file. The compact geometry follow-up passed both stream detail checks. The scope covered DCS and GUI behavior and the control protocol, with solver cases excluded.
 
 The software previews exercised stream selection, the compact Details button, readings, composition, route controls and both empty states at 320 × 240, 464 × 254 and 944 × 524 in the light and dark themes. The previews use illustrative values. In-game behavior remains unverified.
+
+## Flowsheet text on the display wall
+
+The owner reported broken glyphs around the column and its instruments on the wall's mirrored Flowsheet, including straight on. The Flowsheet drew small glyphs with nearest sampling into the same texture as its pipes and equipment. Fractional glyph sizes could lose thin strokes during that first rasterization. The 1:1 front-on replay reproduced the damage at the texture's original size.
+
+The mirrored Flowsheet now captures labels for the wall text pass shared with Tags and Trends. The pass uses Minecraft's selected font and cached glyph geometry, with coverage filtering for small text at game frame resolution. A label that meets an active clip edge is drawn into the framebuffer so the scissor clips it. The diagram draws into its cached target on the scheduled repaint.
+
+Compilation and seven focused wall checks passed. The existing offline OpenGL probe passed pixel readback for color and intensity glyph atlases. A separate software replay of the bundled crude-unit Flowsheet used the shipped layout and Minecraft font assets. At 1:1 front-on, it reduced dropped glyph pixels in all five bundled languages with Force Unicode Font off and on. A dropped pixel had at least 12.5% integrated reference coverage and less than 3.5% coverage in the replay. English went from 1,581 to 556 with Unicode off and from 1,074 to 675 with it on. The fixture showed no transferred labels covered by later opaque fills. At 75% front-on, overall coverage error fell in all ten cases, with mixed results on dropped pixels. The live wall render remains unverified.
