@@ -17,3 +17,11 @@ The test-world generator now sets the matching DCS as the default on the main wa
 ## Verification
 
 Compilation and 84 focused display, control, layout and guide checks passed. The existing generated-yard GameTest fixture compiled with assertions for all nine default pairings. The software depth preview uses the same wall glass sprite and native Minecraft bitmap glyphs. The backing covers the notice at the old depths and leaves it legible at the new depths. The picker was reviewed at regular and compact sizes in both themes. The full-block model was rendered from the front and rear. All sixteen facing and join conditions select one model per panel. At 1 × 1, 2 × 1, 7 × 4 and 16 × 10, each wall selects one rear assembly in every facing. Live Minecraft rendering and a fresh generated yard with the new defaults remain unverified.
+
+## Pairing during test-world generation
+
+The latest development save has eight example screens with no source UUID. Its registered data cables connect each screen to its own terminal. This is consistent with the generator attempting the initial pairing before the data network could resolve every route.
+
+During generation, the designated source is paired as soon as the cable is reachable. If the first attempt finds the cable network still settling, the initial choice is retried at the ordinary control publication cadence. A player edit takes precedence. The English interface, Field Guide, and new yard sign call the assembly a display screen.
+
+Read-only inspection of the latest saved cable graph confirmed the intended path for all nine screens. The generated-yard fixture has assertions for all nine sources. It was compiled for this change.

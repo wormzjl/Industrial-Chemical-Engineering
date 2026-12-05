@@ -85,6 +85,12 @@ class PlantSheetTest {
         assertTrue(sheet.streams().stream().noneMatch(stream -> stream.from().isOpen() || stream.to().isOpen()));
         assertEquals(List.of("V-1", "V-2"), sheet.streams().stream().filter(s -> s.to().tile().equals("tee:-1")).map(s -> s.from().tile()).sorted().toList());
         assertEquals(List.of("V-3", "V-4"), sheet.streams().stream().filter(s -> s.from().tile().equals("tee:-1:out")).map(s -> s.to().tile()).sorted().toList());
+        var moved = PlantSheet.build(specs, List.of(new PlantSheet.Island(nodes, runs)), Map.of("tee:-1", new ControlFacts.Place(840, 126),
+                "c", new ControlFacts.Place(480, 84), "d", new ControlFacts.Place(600, 224)));
+        var splitter = moved.tiles().stream().filter(t -> t.id().equals("tee:-1:out")).findFirst().orElseThrow();
+        assertEquals(896, splitter.x(), "the default splitter remains east of an explicitly placed mixer");
+        assertEquals(154, splitter.y(), "two arranged neighbours use the midpoint of their rows");
+        assertEquals(sheet.streams(), moved.streams());
     }
 
     @Test
@@ -167,6 +173,37 @@ class PlantSheetTest {
         var mixing = List.of(tile(1, "p"), tile(2, "q"), PlantSheet.Node.fold(-1), tile(3, "a"));
         var into = List.of(new PlantSheet.Run(1, 0, 2, "out", null, 1), new PlantSheet.Run(2, 1, 2, "out", null, 1), new PlantSheet.Run(3, 2, 3, null, "in", 1));
         assertEquals("P-0007.out>tee:-1.in/1 P-0008.out>tee:-1.in/2 tee:-1.out>V-0001.in", text(PlantSheet.build(two, List.of(new PlantSheet.Island(mixing, into)))));
+    }
+
+    @Test
+    void anAutomaticTeeFollowsMovedNeighboursAndKeepsAnExplicitPlace() {
+        var specs = List.of(pump("p", "P-0007"), drum("a", "V-0001", 50), drum("b", "V-0002", 100));
+        var nodes = List.of(tile(1, "p"), PlantSheet.Node.fold(-1), tile(2, "a"), tile(3, "b"));
+        var runs = List.of(new PlantSheet.Run(1, 0, 1, "out", null, 1), new PlantSheet.Run(2, 1, 2, null, "in", 1),
+                new PlantSheet.Run(3, 1, 3, null, "in", 1));
+        var islands = List.of(new PlantSheet.Island(nodes, runs));
+        var world = PlantSheet.build(specs, islands);
+        var worldTee = world.tiles().stream().filter(t -> t.id().equals("tee:-1")).findFirst().orElseThrow();
+        assertEquals(602, worldTee.x());
+        assertEquals(0, worldTee.y());
+        assertFalse(worldTee.placed());
+
+        var places = new java.util.HashMap<>(Map.of("p", new ControlFacts.Place(14, 28), "a", new ControlFacts.Place(154, 98),
+                "b", new ControlFacts.Place(154, 294)));
+        var moved = PlantSheet.build(specs, islands, places);
+        var movedTee = moved.tiles().stream().filter(t -> t.id().equals("tee:-1")).findFirst().orElseThrow();
+        assertEquals(112, movedTee.x());
+        assertEquals(98, movedTee.y(), "the far end does not pull the junction away from the middle row");
+        assertFalse(movedTee.placed());
+
+        places.put("tee:-1", new ControlFacts.Place(35, 63));
+        var pinned = PlantSheet.build(specs, islands, places);
+        var pinnedTee = pinned.tiles().stream().filter(t -> t.id().equals("tee:-1")).findFirst().orElseThrow();
+        assertEquals(35, pinnedTee.x());
+        assertEquals(63, pinnedTee.y());
+        assertTrue(pinnedTee.placed());
+        assertEquals(world.streams(), moved.streams());
+        assertEquals(world.streams(), pinned.streams());
     }
 
     @Test

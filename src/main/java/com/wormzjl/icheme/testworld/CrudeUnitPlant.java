@@ -913,6 +913,8 @@ public final class CrudeUnitPlant {
         public BlockPos chargeEnd;
         /** The charge pump ({@link Options#preheat}), or null; its drive regulates its discharge pressure with a desalter, else its flow ({@link #holdCharge}). */
         public Vessel chargePump;
+        /** The crude-to-residue exchanger at the end of the preheat train, or null without preheat. */
+        public Vessel residueExchanger;
         /** The desalter and the wash pump ({@link Preheat#desalting}), or null; the wash pump's drive regulates its discharge pressure as the charge pump's ({@link #holdCharge}). */
         public Vessel desalter, washPump;
         /** The wash water's generator, or null. */
@@ -1019,7 +1021,7 @@ public final class CrudeUnitPlant {
             if (preheat != null) {
                 chargePump = plant.place(preheat.chargePump(), preheat.chargePumpAt().getX(), 0, preheat.chargePumpAt().getZ());
                 this.chargePump = chargePump;
-                exchanger = plant.place(preheat.exchanger(), preheat.exchangerAt().getX(), 0, preheat.exchangerAt().getZ());
+                exchanger = residueExchanger = plant.place(preheat.exchanger(), preheat.exchangerAt().getX(), 0, preheat.exchangerAt().getZ());
                 for (var at : preheat.heatersAt()) heaters.add(plant.place(preheat.heater(), at.getX(), 0, at.getZ()));
                 heater = heaters.getFirst();
                 pumps.add(chargePump);

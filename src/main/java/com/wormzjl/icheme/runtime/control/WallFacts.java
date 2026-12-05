@@ -24,7 +24,7 @@ import java.util.*;
  * <li>{@code readings}: at most {@link #READINGS} distinct reading ids in the order chosen, written only when not empty;</li>
  * <li>{@code view}: absent for "Fit all", else four ints, the framed rectangle of the sheet in design px (x, y, width,
  * height);</li>
- * <li>{@code source}: the explicit DCS terminal UUID, absent until selected at a terminal.</li>
+ * <li>{@code source}: the screen's selected DCS terminal UUID, absent while unpaired.</li>
  * </ul>
  */
 public record WallFacts(Direction facing, int cols, int rows, Layout layout, String title, List<UUID> readings, View view,

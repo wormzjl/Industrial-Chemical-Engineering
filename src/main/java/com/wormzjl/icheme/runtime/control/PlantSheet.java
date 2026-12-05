@@ -8,6 +8,7 @@ import com.wormzjl.icheme.science.flowsheet.UnitTypes;
 import com.wormzjl.icheme.science.flowsheet.sizing.UnitType;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -621,7 +622,7 @@ public record PlantSheet(List<Tile> tiles, List<Stream> streams, int hidden, Lis
 
         /**
          * The tiles with their places (5.2): the player's where saved; else the lowest device's x and z, 12 design px a block from
-         * the least x and z of the drawn tiles, snapped to 14 px; a tee at the middle of the tiles it joins.
+         * the least x and z of the drawn tiles, snapped to 14 px. An automatic tee follows its neighbours on the sheet.
          */
         List<Tile> tiles(Map<String, ControlFacts.Place> places) {
             int minX = Integer.MAX_VALUE, minZ = Integer.MAX_VALUE;
@@ -630,37 +631,58 @@ public record PlantSheet(List<Tile> tiles, List<Stream> streams, int hidden, Lis
                     minX = Math.min(minX, s.x());
                     minZ = Math.min(minZ, s.z());
                 }
-            var world = new HashMap<String, double[]>();
-            for (var s : specs.values()) if (!tees.contains(s.key())) world.put(s.key(), new double[]{s.x(), s.z()});
+            int x0 = minX == Integer.MAX_VALUE ? 0 : minX, z0 = minZ == Integer.MAX_VALUE ? 0 : minZ;
+            var positions = new HashMap<String, SheetPosition>();
             for (var s : specs.values()) {
-                if (!tees.contains(s.key())) continue;
-                double x = 0, z = 0;
-                int n = 0;
-                for (var k : neighbours.getOrDefault(s.key(), List.of())) {
-                    var w = world.get(k);
-                    if (w == null) continue;
-                    x += w[0];
-                    z += w[1];
-                    n++;
-                }
-                world.put(s.key(), n == 0 ? new double[]{minX == Integer.MAX_VALUE ? 0 : minX, minZ == Integer.MAX_VALUE ? 0 : minZ} : new double[]{x / n, z / n});
-                String mixer = mixerBefore.get(s.key());
-                if (mixer != null) {
-                    var upstream = world.get(mixer);
-                    var downstream = world.get(s.key());
-                    downstream[0] = Math.max(downstream[0], upstream[0] + 4.0 * SNAP / BLOCK);
+                var place = places.get(s.key());
+                if (place != null) {
+                    positions.put(s.key(), new SheetPosition(place.x(), place.y()));
+                } else if (!tees.contains(s.key())) {
+                    positions.put(s.key(), new SheetPosition((s.x() - (double) x0) * BLOCK, (s.z() - (double) z0) * BLOCK));
                 }
             }
-            int x0 = minX == Integer.MAX_VALUE ? 0 : minX, z0 = minZ == Integer.MAX_VALUE ? 0 : minZ;
+            for (var s : specs.values()) {
+                if (positions.containsKey(s.key())) continue;
+                var adjacent = neighbours.getOrDefault(s.key(), List.of());
+                var heights = new double[adjacent.size()];
+                double x = 0, y = 0;
+                int n = 0;
+                boolean arranged = false;
+                for (var k : adjacent) {
+                    var position = positions.get(k);
+                    if (position == null) continue;
+                    x += position.x();
+                    y += position.y();
+                    heights[n] = position.y();
+                    n++;
+                    arranged |= places.containsKey(k);
+                }
+                if (n > 0) {
+                    x /= n;
+                    y /= n;
+                    if (arranged) {
+                        // An equipment symbol's origin can be far above its nozzle. An outlying origin
+                        // should not pull a junction away from the rows shared by the other neighbours.
+                        Arrays.sort(heights, 0, n);
+                        y = (heights[(n - 1) / 2] + heights[n / 2]) / 2;
+                    }
+                }
+                var upstream = positions.get(mixerBefore.get(s.key()));
+                if (upstream != null) x = Math.max(x, upstream.x() + 4 * SNAP);
+                positions.put(s.key(), new SheetPosition(x, y));
+            }
             var out = new ArrayList<Tile>();
             for (var s : specs.values()) {
                 var place = places.get(s.key());
-                var w = world.get(s.key());
-                int x = place != null ? place.x() : snap((w[0] - x0) * BLOCK), y = place != null ? place.y() : snap((w[1] - z0) * BLOCK);
+                var position = positions.get(s.key());
+                int x = place != null ? place.x() : snap(position.x());
+                int y = place != null ? place.y() : snap(position.y());
                 out.add(new Tile(s.id(), s.key(), s.name(), s.kind().type(), s.kind().variant(), s.params(), s.hosts(), s.state(), x, y, place != null, s.parts()));
             }
             return out;
         }
+
+        private record SheetPosition(double x, double y) {}
     }
 
     static int snap(double px) {

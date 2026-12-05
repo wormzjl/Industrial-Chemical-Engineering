@@ -230,9 +230,7 @@ final class YardStation implements ControlYard.Job {
         if (column != null) readings.put(COLUMN_DP, YardKit.builtIn(column, "differential_pressure"));
         var desalter = rig.desalter == null ? null : PlantBuilder.port(rig.plant, rig.desalter.origin(), CableMedium.DATA);
         if (desalter != null) readings.put(DESALTER_INTERFACE, YardKit.builtIn(desalter, "interface"));
-        var units = new ArrayList<BlockPos>();
-        for (var v : rig.plant.structures) units.add(v.origin());
-        var places = YardKit.arrange(YardKit.plan(units, Map.of()));
+        var places = arrangement(rig);
         YardKit.console(site, station.identity(), pick(TRENDS), places, streamNames());
         YardKit.wallSettings(world, wall, station.identity(), WallFacts.Layout.SHEET_READINGS, TITLE, pick(WALL), places);
         var named = new ArrayList<String>();
@@ -307,10 +305,25 @@ final class YardStation implements ControlYard.Job {
         return joined == 2;
     }
 
-    /** The station's arrangement for a test: what {@link #facts} writes, from the plant's units. */
+    /** The generated console's process arrangement, in design pixels. Folded column members retain their underlying places. */
     static Map<String, ControlFacts.Place> arrangement(CrudeUnitPlant.Rig rig) {
         var units = new ArrayList<BlockPos>();
         for (var v : rig.plant.structures) units.add(v.origin());
-        return YardKit.arrange(YardKit.plan(units, Map.of()));
+        var places = YardKit.arrange(YardKit.plan(units, Map.of()));
+        if (rig.heaters.isEmpty() || rig.plant.column == null) return places;
+        // The crude enters at the upper left. Keep the startup heater and wash branch with the desalter
+        // between the pumparound connections. The bottoms exchanger and parallel charge heaters sit below.
+        place(places, rig.plant.column, 420, 14);
+        place(places, rig.chargePump, 210, 112);
+        place(places, rig.startupHeater, 56, 105);
+        place(places, rig.desalter, 196, 224);
+        place(places, rig.washPump, 70, 238);
+        place(places, rig.residueExchanger, 112, 350);
+        for (int i = 0; i < rig.heaters.size(); i++) place(places, rig.heaters.get(i), 266, 280 + i * 98);
+        return places;
+    }
+
+    private static void place(Map<String, ControlFacts.Place> places, @Nullable Vessel unit, int x, int y) {
+        if (unit != null) places.put(YardKit.key(unit.origin()), new ControlFacts.Place(x, y));
     }
 }

@@ -230,3 +230,19 @@ The first foreground replay recovered strokes but left small Unicode labels dim.
 The mirrored Flowsheet also sizes its labels up by as much as 25% to the native font size. Fixed labels use the space available inside their existing diagram shapes. The instrument layout reserves room for a long reading, then reuses that geometry across publications.
 
 Compilation and 40 focused wall, layout, and drawing checks passed. The offline OpenGL probe verified color and intensity atlases, partial opacity for a one-texel stroke, and isolation from neighboring glyphs. The straight-on software replay used the bundled crude-unit layout and Minecraft font assets in all five bundled languages with Force Unicode Font off and on. It compares the same label geometry at 1:1 and at 75% of the framebuffer size. A dropped pixel has at least 12.5% integrated reference coverage and less than 3.5% coverage in the replay. The live wall render remains unverified.
+
+## Compact column DCS arrangement
+
+The generated station previously placed equipment on the diagram using the world plan. Physical clearances pushed the heaters far apart and put the bottoms exchanger well below the column. Automatic junctions also used physical coordinates when equipment had a saved schematic position.
+
+The main station now groups the charge pump and preheat connection above the desalter and wash branch. The bottoms exchanger and the two parallel charge heaters sit near the column feed. The column's overhead equipment and pumparound loops remain inside its equipment frame. Automatic junctions follow their neighbors' schematic positions and use the middle neighboring row when those positions are arranged. Explicit junction positions stay authoritative.
+
+Fresh test worlds receive this arrangement and the DCS defaults for the feeds, products and utilities. The generated names include Crude feed, Naphtha, Kerosene, Diesel, Gas oil, Residue, and the condenser water supply and return. The latest development save predated the stream defaults and had no stored names. The owner confirmed fresh generation is sufficient.
+
+## Desalter and third pumparound connection
+
+The first spacing preview used stale topology and showed an open end at the third pumparound tube inlet. The latest development save contains the direct compiled pipe from the desalter's oil outlet to that inlet. Its saved column assembly identifies that exchanger as PA3, and the main terminal's data cable reaches the desalter.
+
+The same save contains the other three desalter routes. The startup heater feeds the crude inlet, the wash pump feeds the wash inlet, and the brine outlet runs to a sink.
+
+The current presentation regression compiles the desalter oil nozzle and third pumparound cooler, then checks that the DCS draws exactly one stream between the two named ports. It exercises the topology compiler and the presentation code without advancing the plant.

@@ -13,19 +13,24 @@ import com.wormzjl.icheme.science.assembly.Blueprint;
 import com.wormzjl.icheme.science.assembly.ColumnBlueprint;
 import com.wormzjl.icheme.fluid.support.FluidTestSupport;
 import com.wormzjl.icheme.runtime.fluid.DesalterCut;
+import com.wormzjl.icheme.runtime.fluid.HeatUnit;
 import com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology;
 import com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology.ConnectionRole;
 import com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology.Contact;
 import com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology.Device;
 import com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology.Direction;
 import com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology.Position;
+import com.wormzjl.icheme.science.equipment.ColumnComponents;
+import com.wormzjl.icheme.science.equipment.ColumnTrays;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
+import com.wormzjl.icheme.science.equipment.HeatSides;
 import com.wormzjl.icheme.science.fluid.network.FlowControl;
 import com.wormzjl.icheme.science.fluid.network.PassiveNetwork;
 import com.wormzjl.icheme.science.fluid.network.PassiveNetwork.PhasePort;
 import com.wormzjl.icheme.science.fluid.network.PipeResistance;
 import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind;
 import com.wormzjl.icheme.science.flowsheet.Params;
+import com.wormzjl.icheme.science.flowsheet.unit.ColumnDoor;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -206,6 +211,79 @@ class PlantSourcesTest {
             assertEquals(ports.get(i), onVessel.port());
             assertTrue((i < 2 ? stream.from() : stream.to()).isOpen());
         }
+    }
+
+    @Test
+    void aDesaltersCompiledOilOutletConnectsToTheThirdPumparoundTubeInlet() {
+        var dim = "minecraft:overworld";
+        var east = Direction.EAST;
+        var west = Direction.WEST;
+        var geometry = new PipeResistance.Geometry(1, .05, .000045, 0);
+        var passive = new FlowControl.Passive();
+        var desalterAt = new Position(dim, 0, 0, 0);
+        var tubeIn = new Position(dim, 2, 0, 0);
+        var tubeOut = new Position(dim, 3, 0, 0);
+        long vessel = 1, cooler = 3, sink = 5;
+        long oil = DesalterCut.identity(vessel, DesalterCut.Nozzle.OIL, true);
+        var devices = List.of(
+                Device.builder(vessel, desalterAt, Kind.RESERVOIR, east, geometry, passive)
+                        .ports(List.of(new PhysicalFluidTopology.Port(desalterAt, east, PhasePort.BOOT_HC))).build(),
+                Device.builder(2, new Position(dim, 1, 0, 0), Kind.PIPE, east, geometry, passive).build(),
+                Device.builder(cooler, tubeIn, Kind.HEAT_SIDE, east, HeatSides.tubePassage(.5, 2), passive)
+                        .ports(List.of(new PhysicalFluidTopology.Port(tubeIn, west, PhasePort.BULK, ConnectionRole.INLET),
+                                new PhysicalFluidTopology.Port(tubeOut, east, PhasePort.BULK, ConnectionRole.OUTLET)))
+                        .heat(new HeatUnit(HeatSides.Unit.EXCHANGER, HeatSides.Side.TUBE, 450, 0)).build(),
+                Device.builder(4, new Position(dim, 4, 0, 0), Kind.PIPE, east, geometry, passive).build(),
+                Device.builder(sink, new Position(dim, 5, 0, 0), Kind.VOID, east, geometry, passive).build());
+        var model = FluidTestSupport.networkModel();
+        var ambient = model.initialNitrogenCharge(1, 298.15, 101_325, () -> {});
+        var boundaries = Map.of(oil, new PassiveNetwork.Reservoir(oil, 0, ambient, PassiveNetwork.NodeKind.GENERATOR),
+                sink, new PassiveNetwork.Reservoir(sink, 0, ambient, PassiveNetwork.NodeKind.VOID));
+        var valve = FlowControl.ControlValve.port();
+        var cut = Map.of(vessel, List.of(new PhysicalFluidTopology.OutletValve(PhasePort.BULK, 0, valve, true),
+                new PhysicalFluidTopology.OutletValve(PhasePort.BULK, 1, valve, true),
+                new PhysicalFluidTopology.OutletValve(PhasePort.BOOT_HC, valve),
+                new PhysicalFluidTopology.OutletValve(PhasePort.BOOT_WATER, valve)));
+        var compiled = PhysicalFluidTopology.compile(devices, boundaries, Map.of(), ambient, Set.of(), Map.of(), Set.of(), Map.of(), cut);
+        assertEquals(1, compiled.islands().size());
+        var graph = compiled.islands().getFirst().graph();
+        assertTrue(graph.reservoirs().stream().anyMatch(node -> node.id() == oil));
+        assertTrue(graph.reservoirs().stream().noneMatch(node -> node.id() == vessel));
+
+        var pump = ColumnComponents.Pump.STANDARD;
+        var condenser = ColumnComponents.Condenser.EXCHANGER;
+        var trays = new ColumnTrays(20, 10, List.of(), List.of(),
+                List.of(new ColumnTrays.Pumparound(6, 4), new ColumnTrays.Pumparound(11, 9), new ColumnTrays.Pumparound(16, 14)),
+                new ColumnComponents(condenser, pump, List.of(pump, pump, pump), false, false));
+        var params = ColumnDoor.drawn(trays);
+        var slot = ColumnBlueprint.pumparoundCooler(3);
+        var inlet = PlantKinds.column(slot, EquipmentShape.Role.TUBE_INLET, params, condenser);
+        var outlet = PlantKinds.column(slot, EquipmentShape.Role.TUBE_OUTLET, params, condenser);
+        assertEquals("pa/3/a", inlet);
+        assertEquals("pa/3/b", outlet);
+        var nodes = new ArrayList<PlantSheet.Node>();
+        for (var reservoir : graph.reservoirs()) {
+            long id = reservoir.id();
+            if (id == sink) nodes.add(PlantSheet.Node.open(id, PlantSheet.SINK + "Rundown"));
+            else if (id == oil) nodes.add(PlantSources.desalterNode(id, Map.of(vessel, "desalter")));
+            else nodes.add(PlantSheet.Node.fold(id));
+        }
+        var runs = new ArrayList<PlantSheet.Run>();
+        for (var pipe : graph.pipes()) {
+            if (pipe.id() == PhysicalFluidTopology.sideIdentity(cooler)) {
+                nodes.set(pipe.first(), new PlantSheet.Node(nodes.get(pipe.first()).id(), "tower", inlet, ""));
+                nodes.set(pipe.second(), new PlantSheet.Node(nodes.get(pipe.second()).id(), "tower", outlet, ""));
+            } else {
+                runs.add(new PlantSheet.Run(pipe.id(), pipe.first(), pipe.second(), null, null, Double.NaN));
+            }
+        }
+        var desalter = new PlantSheet.Spec("desalter", "D-1", "", PlantKinds.structure(EquipmentShape.Kind.DESALTER, true, null),
+                Params.none(), List.of(vessel), "", 0, 0);
+        var column = new PlantSheet.Spec("tower", "T-1", "", PlantKinds.COLUMN, params, List.of(cooler), "", 20, 0);
+        var sheet = PlantSheet.build(List.of(desalter, column), List.of(new PlantSheet.Island(nodes, runs)));
+        var feeds = sheet.streams().stream().filter(stream -> stream.to().equals(new PlantSheet.End("T-1", "pa/3/a", ""))).toList();
+        assertEquals(1, feeds.size(), "one line reaches the cooler inlet");
+        assertEquals(new PlantSheet.End("D-1", "oil", ""), feeds.getFirst().from(), "the feed comes from the desalter nozzle");
     }
 
     @Test

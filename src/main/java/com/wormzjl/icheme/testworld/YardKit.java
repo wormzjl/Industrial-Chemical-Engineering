@@ -268,9 +268,7 @@ public final class YardKit {
         var kept = readings.stream().distinct().limit(WallFacts.READINGS).toList();
         var edited = p.edit(p.settings(), p.program(), p.trends(), places);
         world.controls().facts().panel(edited.withWall(edited.wall().set(layout, title, kept, null)));
-        if (world.controls().linkGeneratedWall(id, source))
-            IChemE.LOGGER.info("control_yard wall={} source={} paired", id, source);
-        else IChemE.LOGGER.warn("control_yard wall={} could not pair with station={}", id, source);
+        world.controls().pairGeneratedScreen(id, source);
     }
 
     /** Box {@code id}'s settings, its program dropped, one revision on. */
