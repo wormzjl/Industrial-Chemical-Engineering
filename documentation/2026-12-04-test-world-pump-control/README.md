@@ -32,6 +32,7 @@ The owner saw the test world's desalter put out no products, its wash water stru
 - 2026-12-05: wired convection to radiant on all four furnaces in the two bundled crude-unit examples. [GUI_BATCH_REVIEW.md](GUI_BATCH_REVIEW.md#bundled-furnace-examples).
 - 2026-12-05: traced the linked display wall's repaint and server publication paths and checked the saved test-world evidence. [GUI_BATCH_REVIEW.md](GUI_BATCH_REVIEW.md#test-world-display-wall-lag).
 - 2026-12-05: enabled display wall batching and cached its routed Flowsheet layout. Nineteen focused tests passed, and software replay matched cached and fresh output. [GUI_BATCH_REVIEW.md](GUI_BATCH_REVIEW.md#draw-batching-and-layout-reuse).
+- 2026-12-05: audited test-world generation against the batch. The physical plant remains compatible, and generated display guidance and simulator case topology have follow-up items. [GUI_BATCH_REVIEW.md](GUI_BATCH_REVIEW.md#test-world-generation-audit).
 
 ## Documents
 
