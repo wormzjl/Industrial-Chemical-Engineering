@@ -125,7 +125,7 @@ public final class InstrumentService {
         if(chosen==null||mount==null){sensorNotice(player,"unsupported");return;}
         if(!permission(player,chosen,player.getItemInHand(hand)))return;
         boolean pipeTap=chosen.pipe()&&mount.id().startsWith("pipe_");
-        if(!InstrumentHosts.installable(player,chosen,mount)&&!(pipeTap&&InstrumentHosts.pipeReachable(player,chosen))){sensorNotice(player,"reach");return;}
+        if(!InstrumentHosts.installable(player,chosen,mount)){sensorNotice(player,"reach");return;}
         var key=new Instrument.Key(chosen.identity(),mount.id());
         if(store.sensor(key)!=null||store.get(key)!=null||pipeTap&&occupied(chosen.identity())){sensorNotice(player,"occupied");return;}
         changeSensor(player,hand,chosen,mount,kind,false);
@@ -168,7 +168,8 @@ public final class InstrumentService {
         var mount=Sensor.mounts(host,sensor.kind()).stream().filter(m->m.id().equals(key.mount())).findFirst().orElse(null);
         if(mount==null||!permission(player,host,ItemStack.EMPTY))return "message.icheme.sensor.channels.reach";
         boolean pipeTap=host.pipe()&&mount.id().startsWith("pipe_");
-        if(!InstrumentHosts.installable(player,host,mount)&&!(pipeTap&&InstrumentHosts.pipeReachable(player,host)))return "message.icheme.sensor.channels.reach";
+        if(!InstrumentHosts.reachable(player,host,mount)&&!InstrumentHosts.clickedVessel(player,host)
+                &&!(pipeTap&&InstrumentHosts.pipeReachable(player,host)))return "message.icheme.sensor.channels.reach";
         Sensor.Installed value;
         try{value=store.channels(key,instance,channels);}catch(IllegalArgumentException refused){return "message.icheme.sensor.channels.invalid";}
         if(value==null)return "message.icheme.sensor.channels.changed";

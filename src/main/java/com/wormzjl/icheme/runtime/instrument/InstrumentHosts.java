@@ -147,13 +147,26 @@ public final class InstrumentHosts {
      * 2026-11-28-engine-equipment-tweaks): a drum's top flange or a tall column's gauge stands out of reach of the ground.
      */
     public static Host clicked(net.minecraft.world.entity.player.Player player){
-        var hit=player.pick(player.blockInteractionRange(),0,false);if(!(hit instanceof BlockHitResult b)||hit.getType()!=HitResult.Type.BLOCK)return null;
-        var host=at(player.level(),b.getBlockPos());return host==null||host.pipe()?null:host;
+        var host = clickedHost(player);
+        return host == null || host.pipe() ? null : host;
     }
-    /** Whether the player may install on {@code mount} of {@code host}: the place in reach and sight ({@link #reachable}), or a click on that vessel ({@link #clicked}). */
-    public static boolean installable(net.minecraft.world.entity.player.Player player,Host host,Instrument.Selectable mount){
-        if(reachable(player,host,mount))return true;if(host.pipe())return false;
-        var on=clicked(player);return on!=null&&on.identity()==host.identity();
+
+    private static Host clickedHost(net.minecraft.world.entity.player.Player player) {
+        var hit = player.pick(player.blockInteractionRange(), 0, false);
+        return hit instanceof BlockHitResult block && hit.getType() == HitResult.Type.BLOCK
+                ? at(player.level(), block.getBlockPos()) : null;
+    }
+
+    static boolean clickedVessel(net.minecraft.world.entity.player.Player player, Host host) {
+        if (host.pipe()) return false;
+        var clicked = clicked(player);
+        return clicked != null && clicked.identity() == host.identity();
+    }
+
+    /** Installation can use the selected mount within reach or the targeted host, including a vessel clicked from below. */
+    public static boolean installable(net.minecraft.world.entity.player.Player player, Host host, Instrument.Selectable mount) {
+        if (inReach(player, mount)) return true;
+        return host.pipe() ? pipeReachable(player, host) : clickedVessel(player, host);
     }
     /** The free place for a gauge of {@code kind} on the vessel the player clicks ({@link #clicked}), the one nearest the click, or null. */
     public static Selection clickedMount(net.minecraft.world.entity.player.Player player,GaugeSettings.Kind kind){
@@ -162,9 +175,9 @@ public final class InstrumentHosts {
         var mount=host.mounts().stream().filter(m->m.kinds().contains(kind)&&!host.occupied(m)).min(Comparator.comparingDouble(m->m.centre().distanceToSqr(at))).orElse(null);
         return mount==null?null:new Selection(host,mount,at.distanceTo(player.getEyePosition()));
     }
-    /** The free place for a fitting of {@code type} on the vessel the player clicks ({@link #clicked}): a safety valve's outlet toward them; or null. */
+    /** The fitting's mount on the clicked host: a safety valve can also go on a pipe, with its outlet toward the player. */
     public static FittingSelection clickedFitting(net.minecraft.world.entity.player.Player player,Instrument.Type type){
-        var host=clicked(player);if(host==null||type==null)return null;
+        var host=type==Instrument.Type.SAFETY_VALVE?clickedHost(player):clicked(player);if(host==null||type==null)return null;
         var mount=type==Instrument.Type.SAFETY_VALVE?ReliefValve.of(host,toward(player.getLookAngle())):vesselFitting(host,type);
         return mount==null?null:new FittingSelection(host,mount,mount.bounds().getCenter().distanceTo(player.getEyePosition()));
     }
@@ -174,7 +187,11 @@ public final class InstrumentHosts {
     public static Instrument.Mount equipmentMount(EquipmentInstruments.Probe probe,BlockPos origin){var p=probe.centre();var tap=probe.tap();var n=probe.normal();return new Instrument.Mount(probe.id(),new Vec3(origin.getX()+p[0],origin.getY()+p[1],origin.getZ()+p[2]),Direction.values()[probe.face()],probe.quantity()==EquipmentInstruments.Quantity.COMPOSITION?Set.of():Set.of(probe.quantity()==EquipmentInstruments.Quantity.TEMPERATURE?GaugeSettings.Kind.TEMPERATURE:GaugeSettings.Kind.PRESSURE),probe.id().equals("pressure_top"),new Vec3(origin.getX()+tap[0],origin.getY()+tap[1],origin.getZ()+tap[2]),probe.top(),probe.depth(),new Vec3(n[0],n[1],n[2]));}
 
     public static Selection select(Collection<Host> hosts,Vec3 eye,Vec3 direction,double reach,GaugeSettings.Kind kind,boolean installedOnly){Selection best=null;Vec3 end=eye.add(direction.scale(reach));for(var h:hosts)for(var m:h.mounts){if(kind!=null&&!m.kinds().contains(kind))continue;if(installedOnly&&h.metadata().installed().stream().noneMatch(i->i.key().mount().equals(m.id())))continue;var hit=m.bounds().clip(eye,end);if(hit.isEmpty())continue;double d=hit.get().distanceTo(eye);if(best==null||d<best.distance)best=new Selection(h,m,d);}return best;}
-    public static boolean reachable(net.minecraft.world.entity.player.Player player,Host host,Instrument.Selectable mount){var eye=player.getEyePosition();if(mount.bounds().distanceToSqr(eye)>player.blockInteractionRange()*player.blockInteractionRange())return false;var point=mount.bounds().clip(eye,mount.bounds().getCenter()).orElse(mount.bounds().getCenter());var hit=player.level().clip(new net.minecraft.world.level.ClipContext(eye,point,net.minecraft.world.level.ClipContext.Block.COLLIDER,net.minecraft.world.level.ClipContext.Fluid.NONE,player));return hit.getType()==HitResult.Type.MISS||hit.getLocation().distanceTo(eye)+.025>=point.distanceTo(eye);}
+    private static boolean inReach(net.minecraft.world.entity.player.Player player, Instrument.Selectable mount) {
+        double reach = player.blockInteractionRange();
+        return mount.bounds().distanceToSqr(player.getEyePosition()) <= reach * reach;
+    }
+    public static boolean reachable(net.minecraft.world.entity.player.Player player,Host host,Instrument.Selectable mount){if(!inReach(player,mount))return false;var eye=player.getEyePosition();var point=mount.bounds().clip(eye,mount.bounds().getCenter()).orElse(mount.bounds().getCenter());var hit=player.level().clip(new net.minecraft.world.level.ClipContext(eye,point,net.minecraft.world.level.ClipContext.Block.COLLIDER,net.minecraft.world.level.ClipContext.Fluid.NONE,player));return hit.getType()==HitResult.Type.MISS||hit.getLocation().distanceTo(eye)+.025>=point.distanceTo(eye);}
     public record FittingSelection(Host host,Instrument.Selectable mount,double distance){}
     public static FittingSelection selectFitting(Collection<Host> hosts,Vec3 eye,Vec3 direction,double reach,boolean installedOnly){return selectFitting(hosts,eye,direction,reach,installedOnly,null);}
     /**
@@ -269,7 +286,7 @@ public final class InstrumentHosts {
                     new com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology.Port(position,direction,com.wormzjl.icheme.science.fluid.network.PassiveNetwork.PhasePort.VAPOR,com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology.ConnectionRole.BLANKET));
         }
     }
-    /** Full accessory bounds shared by install ghosts, clearance, hover and wrench validation. */
+    /** Full accessory bounds shared by install ghosts, hover and wrench validation. */
     public record LevelGauge(AABB bounds) implements Instrument.Selectable {
         private static final Map<EquipmentShape,AABB> BOUNDS=new ConcurrentHashMap<>();
         @Override public String id(){return "tank_level";}

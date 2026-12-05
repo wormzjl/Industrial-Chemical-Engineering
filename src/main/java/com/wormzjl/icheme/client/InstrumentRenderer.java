@@ -215,7 +215,8 @@ public final class InstrumentRenderer {
         var selected=draft==null?null:InstrumentHosts.select(hosts,mc.player.getEyePosition(),mc.player.getLookAngle(),mc.player.blockInteractionRange(),draft.kind(),false);
         // A click on a vessel installs at its place out of reach too (InstrumentHosts.installable): the place it would take shows aimed.
         if(draft!=null&&selected==null)selected=InstrumentHosts.clickedMount(mc.player,draft.kind());
-        var clicked=levelGauge||blanketValve||reliefValve?InstrumentHosts.clicked(mc.player):null;
+        var clicked=levelGauge||blanketValve?InstrumentHosts.clicked(mc.player):null;
+        var clickedRelief=reliefValve?InstrumentHosts.clickedFitting(mc.player,Instrument.Type.SAFETY_VALVE):null;
         // A pipe shows a sensor's ghost only on the tap a click would take, on the pipe aimed at (owner, 2026-12-01: the
         // ghosts on every pipe in reach were everywhere); equipment keeps its ghosts within 8 m.
         var pipeSensor=sensorDraft==null?null:InstrumentHosts.pipeSensor(mc.player,sensorDraft);
@@ -253,7 +254,7 @@ public final class InstrumentRenderer {
                 boolean on=clicked!=null&&clicked.identity()==host.identity();
                 if(mount!=null&&(on||mount.bounds().distanceToSqr(mc.player.getEyePosition())<=64)){
                     var hit=mount.bounds().clip(mc.player.getEyePosition(),mc.player.getEyePosition().add(mc.player.getLookAngle().scale(mc.player.blockInteractionRange())));
-                    boolean aimed=on||hit.isPresent()&&InstrumentHosts.reachable(mc.player,host,mount);
+                    boolean aimed=on||hit.isPresent();
                     drawBlanketValve(pose,buffers,host,camera,aimed?0x73a38e:0x779ba9,aimed?64:40);
                     outline(pose,buffers,mount,camera,0x73a38e);
                 }
@@ -264,10 +265,10 @@ public final class InstrumentRenderer {
                 if(mount!=null&&frustum.isVisible(mount.bounds())&&view.pixels(.4,mount.bounds().getCenter().distanceToSqr(camera))>=3)drawReliefValve(pose,buffers,host,mount,camera,-1,255);
             }else if(reliefValve&&(!host.pipe()||host.metadata().installed().isEmpty()&&host.metadata().sensors().isEmpty()&&InstrumentHosts.legacy(host.entity().getBlockState())==null)){
                 var mount=InstrumentHosts.ReliefValve.of(host,InstrumentHosts.toward(mc.player.getLookAngle()));
-                boolean on=clicked!=null&&clicked.identity()==host.identity();
+                boolean on=clickedRelief!=null&&clickedRelief.host().identity()==host.identity();
                 if(mount!=null&&(on||mount.bounds().distanceToSqr(mc.player.getEyePosition())<=64)){
                     var hit=mount.bounds().clip(mc.player.getEyePosition(),mc.player.getEyePosition().add(mc.player.getLookAngle().scale(mc.player.blockInteractionRange())));
-                    boolean aimed=on||hit.isPresent()&&InstrumentHosts.reachable(mc.player,host,mount);
+                    boolean aimed=on||hit.isPresent();
                     if(!host.pipe()||aimed){
                         drawReliefValve(pose,buffers,host,mount,camera,aimed?0x73a38e:0x779ba9,aimed?64:40);
                         outline(pose,buffers,mount,camera,0x73a38e);
@@ -279,7 +280,7 @@ public final class InstrumentRenderer {
                 boolean on=clicked!=null&&clicked.identity()==host.identity();
                 if(mount!=null&&(on||mount.bounds().distanceToSqr(mc.player.getEyePosition())<=64)&&host.metadata().fitting()==null){
                     var hit=mount.bounds().clip(mc.player.getEyePosition(),mc.player.getEyePosition().add(mc.player.getLookAngle().scale(mc.player.blockInteractionRange())));
-                    boolean aimed=on||hit.isPresent()&&InstrumentHosts.reachable(mc.player,host,mount);
+                    boolean aimed=on||hit.isPresent();
                     drawLevelGhost(pose,buffers,host,camera,aimed?0x73a38e:0x779ba9,aimed?64:40);
                 }
             }

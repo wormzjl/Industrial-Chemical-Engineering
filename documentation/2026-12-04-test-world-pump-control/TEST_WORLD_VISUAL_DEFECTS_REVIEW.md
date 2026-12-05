@@ -56,3 +56,11 @@ A vertical drum's Digital Level Meter was refused because the meter's preview bo
 Digital sensors, analog gauges and vessel fittings now use their supported mounts and normal target, occupancy and permission rules. Adjacent blocks and pipes may share the preview's cells. The regression uses the level-meter item on a 3 m vertical drum with its top pipe connected and checks that the meter fits while its mount still accepts only one meter.
 
 The headless `accessory-install` and `sensor-socket` GameTests passed. The renderer was compiled and its placement preview was reviewed in source.
+
+### Follow-up audit of accessory items
+
+The accessory install helper still reused the wrench's line-of-sight check. A solid block on that ray could veto an already selected mount. Installation now uses mount distance or the ordinary click on its host. A pipe-mounted pressure safety valve also accepts a direct pipe click, and the preview uses the same mount selection. Wrench removal and sensor channel editing use their previous rules.
+
+The audit traced the six digital sensor items, both analog gauges, the liquid-level gauge, the blanketing and pressure safety valves, and the nine standard in-line fitting items. The in-line items use the clicked pipe and projected topology to check occupancy and connection-axis compatibility. Vessel valve geometry reserves actual flanges and distinct port positions in the authored shape. Those are mount compatibility rules.
+
+Four focused headless GameTests passed. They covered the nine standard in-line items beside solid blocks, both analog gauges with a block across the preview ray, the pipe safety valve through both selection paths, and the vertical drum's digital level meter with its top connection. The client previews compiled. Verification did not run solver tests or a dev client.
