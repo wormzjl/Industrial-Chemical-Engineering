@@ -34,7 +34,7 @@ import java.util.function.Predicate;
  * <pre>
  *   [8][3][2][1]  WWWWWWW  [4][5][6][7]   S - 10: the main wall, screen south, on a base 4 blocks high; the pads' south edges
  *                 .......                 S - 9 to S - 5: open floor, nothing between the station and the wall
- *                    C                    S - 4: the Control station, its front to the south
+ *                    C s                  S - 4: the Control station and its display guide, facing south
  *                    o                    S - 3: the operator's spot, facing north
  *                    S                    the spawn
  *   -----------------------               S + 4: the plant's north edge
@@ -58,6 +58,7 @@ public final class ControlYard {
 
     /** A sign line's width in the game's font, px (a sign's {@code MAX_TEXT_LINE_WIDTH}), and the most characters a line holds. */
     public static final int SIGN_WIDTH = 90, SIGN_CHARACTERS = 15;
+    static final List<String> DISPLAY_GUIDE = List.of("At each DCS", "Open Displays", "Select the wall", "Use this DCS");
     /** The pad's size, blocks west to east and north to south, and the gap between pads and beside the main wall. */
     public static final int PAD_WIDTH = 9, PAD_DEPTH = 12, GAP = 3;
     /** The main wall's size in panels, and the pads' walls'. */
@@ -192,6 +193,11 @@ public final class ControlYard {
             return pads.get(example.ordinal());
         }
 
+        /** The display-pairing sign beside the main DCS. */
+        public BlockPos displayGuide() {
+            return station.east();
+        }
+
         /** The chunks the yard spans. */
         public List<ChunkPos> chunks() {
             var out = new ArrayList<ChunkPos>();
@@ -294,6 +300,7 @@ public final class ControlYard {
                 floor(level, pad.box());
                 sign(level, pad.sign(), pad.example().sign());
             }
+            sign(level, layout.displayGuide(), DISPLAY_GUIDE);
             base(level, layout.wall().below(WALL_BASE), WALL_COLUMNS, WALL_BASE);
             part(jobs, "monitoring station", () -> station = YardStation.build(rig, layout));
             ControlExamples.build(level, layout, jobs);

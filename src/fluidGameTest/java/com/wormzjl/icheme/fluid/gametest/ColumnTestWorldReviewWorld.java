@@ -6,6 +6,7 @@ import com.wormzjl.icheme.science.flowsheet.Flowsheet;
 import com.wormzjl.icheme.science.flowsheet.FlowsheetFile;
 import com.wormzjl.icheme.science.flowsheet.FlowsheetRun;
 import com.wormzjl.icheme.science.flowsheet.SheetBody;
+import com.wormzjl.icheme.science.flowsheet.Wiring;
 import com.wormzjl.icheme.science.flowsheet.unit.ColumnDoor;
 import com.wormzjl.icheme.science.flowsheet.unit.ColumnUnit;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
@@ -241,6 +242,14 @@ public final class ColumnTestWorldReviewWorld {
         var charge = sheet.streams().stream().filter(stream -> stream.id().equals(CrudeUnitPlant.CHARGE)).findFirst().orElseThrow();
         helper.assertTrue(charge.from().unit().equals(CrudeUnitPlant.HEATER) && charge.to().equals(new Flowsheet.End(tower.id(), ColumnUnit.FEED)),
                 "The fired heater does not feed the simulator's column");
+        var wired = Wiring.roles(sheet);
+        for (var heater : java.util.List.of(CrudeUnitPlant.HEATER, "H-102")) {
+            String crossover = heater + " preheat";
+            var stream = wired.streams().stream().filter(line -> line.id().equals(crossover)).findFirst()
+                    .orElseThrow(() -> new IllegalStateException("The simulator is missing " + crossover));
+            helper.assertTrue(new Flowsheet.End(heater, "convection_out").equals(stream.from())
+                    && new Flowsheet.End(heater, "radiant_in").equals(stream.to()), "The simulator's crossover is miswired: " + crossover);
+        }
         var model = FluidThermodynamics.forNetwork(MaterialRuntime.active(), sheet.basis().packageId());
         var results = SimulatorResults.read(body.results(), sheet, model);
         helper.assertTrue(results != null && results.sheet().equals(sheet) && results.run().status() == FlowsheetRun.Status.STEADY,

@@ -99,3 +99,13 @@ The yard cables its nine displays to the corresponding stations but writes stand
 The simulator placed at spawn gets the generator's own sized sheet and matching steady results. H-101 and H-102 in that sheet still have one aggregate passage each, even though the separate examples opened from the simulator have two. If the spawned sheet should demonstrate the new connections, produce a separate matching solved case without changing the plant's sizing and startup reference. The CDU sample exporter's write option currently takes the aggregate sheet from the generator, so it would overwrite the bundled example with the old ports. Preserve the split topology on that export path before using it to regenerate the example.
 
 This was a source audit. No world was generated and no solver tests ran.
+
+## Test-world pairing guide and CDU furnace ports
+
+A sign beside the main DCS directs players to open **Displays** at each terminal, select its wall and choose **Use this DCS**. The yard still places the cables ahead of time. Players choose each wall's source, and the demo signs keep their individual instructions. Existing saves retain their generated yard.
+
+The spawn simulator and the CDU exporter expand H-101 and H-102 into separate convection and radiant passages. Each crossover carries convection outlet to radiant inlet. The convection targets match the bundled CDU example at 260 °C and 100 °C. The physical plant still uses the same sizing inputs, outputs and build sequence.
+
+The exporter writes the unsized split sheet. The spawn simulator retains the existing sizing facts and uses the physical sizing result as a warm start for one run of the split sheet. It stores matching steady results when they fit. If the run does not reach steady state, the split sheet remains available to open and run.
+
+Seven focused non-solver checks passed. They cover the yard sign's placement and text fit, the CDU sheet's round trip against the bundled example, and preservation of sizing facts and the original sizing sheet. The exporter and fresh-world review tests compiled. A fresh-world build and steady convergence of the split sheet remain unverified.

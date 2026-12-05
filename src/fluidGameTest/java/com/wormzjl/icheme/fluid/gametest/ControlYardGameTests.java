@@ -13,6 +13,7 @@ import com.wormzjl.icheme.world.level.block.entity.ControlPanelBlockEntity;
 import com.wormzjl.icheme.world.level.block.entity.DisplayPanelBlockEntity;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.world.level.block.entity.SignBlockEntity;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -22,8 +23,8 @@ import java.util.UUID;
 /**
  * The control yard's monitoring station on the column test world's plant (batch 2026-12-01-control-system, brief 21, step 2):
  * the plant built and started as the world starts it, the yard built after it; once the start and the yard's jobs have ended,
- * the Control station plots three readings of the plant and holds the sheet's arrangement, the 7 by 4 wall shows "CRUDE UNIT"
- * with its eight readings on the station's arrangement, and every reading is on a host the station's and the wall's cable reaches.
+ * the Control station plots three readings of the plant and holds the sheet's arrangement. Its 7 by 4 wall awaits manual
+ * pairing, and the station's cable reaches the display and the hosts of its readings.
  *
  * <p>Runs only when named: {@code ./gradlew runReviewWorldServer -PreviewBatch=review-control-yard}.
  */
@@ -98,9 +99,11 @@ public final class ControlYardGameTests {
         helper.assertTrue(wall != null && wall.isWall() && wall.wall().cols() == ControlYard.WALL_COLUMNS && wall.wall().rows() == ControlYard.WALL_ROWS,
                 "The main wall is 7 by 4");
         var w = wall.wall();
+        helper.assertTrue(w.source() == null, "The generated wall awaits pairing at the DCS");
+        helper.assertTrue(level.getBlockEntity(layout.displayGuide()) instanceof SignBlockEntity, "Missing display-pairing guide beside the DCS");
         helper.assertTrue(w.layout() == WallFacts.Layout.SHEET_READINGS && "CRUDE UNIT".equals(w.title()) && w.view() == null,
-                "The wall shows layout A, \"CRUDE UNIT\", Fit all: " + w.layout() + " \"" + w.title() + "\" " + w.view());
-        helper.assertTrue(w.readings().size() == WallFacts.READINGS, "The wall shows eight readings: " + w.readings());
+                "The wall retains its stored layout, title and view: " + w.layout() + " \"" + w.title() + "\" " + w.view());
+        helper.assertTrue(w.readings().size() == WallFacts.READINGS, "The wall retains eight stored readings: " + w.readings());
         helper.assertTrue(wall.places().equals(station.places()), "The wall takes the station's arrangement");
         // Every reading on a socket the station's cable reaches, the wall's too.
         var ports = new HashMap<UUID, DataPort>();

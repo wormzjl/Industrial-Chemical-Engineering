@@ -29,6 +29,7 @@ import com.wormzjl.icheme.science.flowsheet.FlowsheetEngine;
 import com.wormzjl.icheme.science.flowsheet.FlowsheetFile;
 import com.wormzjl.icheme.science.flowsheet.FlowsheetRun;
 import com.wormzjl.icheme.science.flowsheet.FlowsheetSolver;
+import com.wormzjl.icheme.science.flowsheet.Params;
 import com.wormzjl.icheme.science.flowsheet.RevisionNotice;
 import com.wormzjl.icheme.science.flowsheet.SheetBody;
 import com.wormzjl.icheme.science.flowsheet.sizing.ColumnSizing;
@@ -45,6 +46,7 @@ import com.wormzjl.icheme.science.flowsheet.sizing.UnitSize;
 import com.wormzjl.icheme.science.flowsheet.sizing.UnitType;
 import com.wormzjl.icheme.science.flowsheet.unit.ColumnDoor;
 import com.wormzjl.icheme.science.flowsheet.unit.ColumnUnit;
+import com.wormzjl.icheme.science.flowsheet.unit.FiredHeaterUnit;
 import com.wormzjl.icheme.science.fluid.network.PipeResistance;
 import com.wormzjl.icheme.science.fluid.thermo.FluidMaterialCatalog;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
@@ -268,7 +270,7 @@ public final class CrudeUnitPlant {
             simulatorCase = simulatorCase.clone();
         }
 
-        /** The case before Size all as a sheet file ({@code FlowsheetFile.write}, stamped on the catalog's data): the bundled example "Crude unit (CDU)" is this file. */
+        /** The unsized simulator sheet with explicit furnace crossovers, exported as the bundled "Crude unit (CDU)" example. */
         @Override
         public byte[] sheetFile() {
             return sheetFile.clone();
@@ -525,18 +527,71 @@ public final class CrudeUnitPlant {
                 input.stageCount(), flood == null ? "none" : String.format(Locale.ROOT, "%.1f", flood.value()), condenser.shells(),
                 String.format(Locale.ROOT, "%.3f", run.reports().get(TOWER).readings().getOrDefault("condenser", Double.NaN) / 1e6), bores);
         double diameter = ColumnDesign.builtDiameter(columnSize.diameter());
-        var caseSheet = RevisionNotice.stamped(all.sheet(), catalog);
-        var caseBytes = FlowsheetFile.write(caseSheet);
-        double seconds = all.run().passes().stream().mapToDouble(FlowsheetRun.Pass::seconds).sum();
-        var results = new SimulatorHost.Finished(caseSheet, all.run(), seconds, null, Map.of(network, caseSheet.basis().revision()));
-        var simulatorCase = SheetBody.pack(caseBytes, SimulatorResults.fitted(results, caseSheet, caseBytes));
-        var designSpecs = SheetSizing.designs(caseSheet, sized).stream()
+        var physicalSheet = RevisionNotice.stamped(all.sheet(), catalog);
+        var designSpecs = SheetSizing.designs(physicalSheet, sized).stream()
                 .filter(sent -> sent.tag().equals(TOWER) && sent.column() != null)
                 .findFirst().orElseThrow(() -> new IllegalStateException("The review plant's column has no sized design"))
                 .column().trays().designSpecs();
+        var example = FlowsheetFile.write(RevisionNotice.stamped(simulatorSheet(sheet), catalog));
+        var simulatorCase = simulatorCase(simulatorSheet(physicalSheet), all.run(), thermo);
         return new SizedPlant(withDiameter(input, diameter), diameter, condenser.shape(), condenser.shells(), receiver.shape(), refluxPump, coolers, pumps, bores, lines,
                 chargePump, exchanger.shape(), heater.shape(), heater.count(), fuel(heaterDuty), chargeSetFlow, desalter, washPump,
-                startup.shape(), fuel(startupCold * 1e6 / DesignBasis.DEFAULT.designFlow()), FlowsheetFile.write(RevisionNotice.stamped(sheet, catalog)), designSpecs, simulatorCase);
+                startup.shape(), fuel(startupCold * 1e6 / DesignBasis.DEFAULT.designFlow()), example, designSpecs, simulatorCase);
+    }
+
+    /** The player-facing CDU sheet, with the legacy sizing case's furnace connections expanded into drawn crossovers. */
+    static Flowsheet simulatorSheet(Flowsheet sizingSheet) {
+        var units = new ArrayList<Flowsheet.Unit>(sizingSheet.units().size());
+        for (var unit : sizingSheet.units()) {
+            boolean startup = STARTUP_HEATER.equals(unit.id());
+            if (!startup && !HEATER.equals(unit.id())) {
+                units.add(unit);
+                continue;
+            }
+            var params = unit.params().json().deepCopy();
+            params.addProperty(FiredHeaterUnit.COILS, "apart");
+            params.addProperty("convection_temperature", startup ? 373.15 : 533.15);
+            units.add(new Flowsheet.Unit(unit.id(), unit.type(), unit.name(), unit.x(), unit.y(), new Params(params), unit.unknown()));
+        }
+        var streams = new ArrayList<Flowsheet.Stream>(sizingSheet.streams().size() + 2);
+        for (var stream : sizingSheet.streams()) {
+            var from = stream.from();
+            var to = stream.to();
+            if (from != null && isCduHeater(from.unit())) {
+                var outlet = new Flowsheet.End(from.unit(), "radiant_b", from.unknown());
+                streams.add(new Flowsheet.Stream(stream.id(), stream.name(), outlet, to, stream.feed(), stream.route(), stream.unknown()));
+            } else if (to != null && isCduHeater(to.unit())) {
+                String heater = to.unit();
+                boolean startup = STARTUP_HEATER.equals(heater);
+                // H-102 is fed from the right on the drawing. Keep its external feed clear of the crossover on the left.
+                var inlet = new Flowsheet.End(heater, startup ? "convection_b" : "convection_a", to.unknown());
+                streams.add(new Flowsheet.Stream(stream.id(), stream.name(), from, inlet, stream.feed(), stream.route(), stream.unknown()));
+                String crossover = heater + " preheat";
+                var route = startup ? List.of(new Flowsheet.Point(75, 150), new Flowsheet.Point(75, 196)) : List.<Flowsheet.Point>of();
+                streams.add(new Flowsheet.Stream(crossover, crossover, new Flowsheet.End(heater, startup ? "convection_a" : "convection_b"),
+                        new Flowsheet.End(heater, "radiant_a"), null, route, new com.google.gson.JsonObject()));
+            } else {
+                streams.add(stream);
+            }
+        }
+        return new Flowsheet(sizingSheet.basis(), units, streams, sizingSheet.settings(), sizingSheet.sizing(), sizingSheet.unknown());
+    }
+
+    private static boolean isCduHeater(String unit) {
+        return HEATER.equals(unit) || STARTUP_HEATER.equals(unit);
+    }
+
+    /** Saves results only from the split sheet. A display case without a steady result still opens as an editable sheet. */
+    private static byte[] simulatorCase(Flowsheet sheet, FlowsheetRun sizedRun, FlowThermo thermo) {
+        var bytes = FlowsheetFile.write(sheet);
+        var run = FlowsheetEngine.run(sheet, thermo.catalog(), thermo.checkpoint(), sizedRun, FlowsheetSolver.Progress.NONE);
+        if (run.status() != FlowsheetRun.Status.STEADY) {
+            IChemE.LOGGER.warn("column_test_world simulator case={} {}", run.status(), run.log());
+            return SheetBody.pack(bytes, new byte[0]);
+        }
+        double seconds = run.passes().stream().mapToDouble(FlowsheetRun.Pass::seconds).sum();
+        var results = new SimulatorHost.Finished(sheet, run, seconds, null, Map.of(sheet.basis().packageId(), sheet.basis().revision()));
+        return SheetBody.pack(bytes, SimulatorResults.fitted(results, sheet, bytes));
     }
 
     /**
