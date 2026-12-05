@@ -6,6 +6,7 @@ import com.wormzjl.icheme.client.gui.common.HeatControlColumn;
 import com.wormzjl.icheme.client.gui.common.kit.Measure;
 import com.wormzjl.icheme.science.equipment.ColumnComponents;
 import com.wormzjl.icheme.science.flowsheet.Flowsheet;
+import com.wormzjl.icheme.science.flowsheet.FlowsheetFile;
 import com.wormzjl.icheme.science.flowsheet.FlowsheetSolver;
 import com.wormzjl.icheme.science.flowsheet.Params;
 import com.wormzjl.icheme.science.flowsheet.unit.ColumnDoor;
@@ -14,11 +15,13 @@ import com.wormzjl.icheme.science.material.MaterialCatalog;
 import com.wormzjl.icheme.science.material.MaterialRuntime;
 import java.io.IOException;
 import java.io.InputStreamReader;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
 
@@ -90,11 +93,21 @@ final class SheetFixture {
     }
 
     /**
-     * The design sheets' crude unit: the bundled example a player opens (owner 2026-11-04, "Crude unit (CDU)"), so the sample gates run the
-     * sheet players get. V-101 sets 2.80 bar, not the design sheets' 2.72, so its path keeps a spare (S4c).
+     * The bundled Crude unit (CDU) as it opens in the simulator. Numerical checks on the original aggregate
+     * furnace specification use the explicit single-passage example.
      */
     static Flowsheet sample() {
         return example("crude_unit");
+    }
+
+    /** The original bundled design, with aggregate furnace passages, for its recorded numerical regressions. */
+    static Flowsheet singlePassExample(String stem) {
+        var resource = "/flowsheet-baselines/" + stem + ".json";
+        try (var in = Objects.requireNonNull(SheetFixture.class.getResourceAsStream(resource), resource)) {
+            return FlowsheetFile.read(in.readAllBytes());
+        } catch (IOException failure) {
+            throw new UncheckedIOException(failure);
+        }
     }
 
     /**
@@ -102,7 +115,10 @@ final class SheetFixture {
      * before the test world's crude unit, with the medium crude's chloride on its feed, became it (batch 2026-11-24-test-world-desalter).
      */
     static Flowsheet plainSample() {
-        var sheet = sample();
+        return plainCrude(sample());
+    }
+
+    static Flowsheet plainCrude(Flowsheet sheet) {
         var streams = new java.util.ArrayList<Flowsheet.Stream>();
         for (var s : sheet.streams()) {
             if (s.feed() != null && s.feed().crude() != null) {

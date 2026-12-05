@@ -159,9 +159,10 @@
       "x": 230,
       "y": 290,
       "params": {
-        "coils": "series",
+        "coils": "apart",
         "target": "outlet",
         "temperature": 638.15,
+        "convection_temperature": 533.15,
         "radiant_drop": 5.1e5,
         "convection_drop": 2.5e5
       }
@@ -184,9 +185,10 @@
       "x": 110,
       "y": 130,
       "params": {
-        "coils": "series",
+        "coils": "apart",
         "target": "outlet",
         "temperature": 403.15,
+        "convection_temperature": 373.15,
         "radiant_drop": 106000.0,
         "convection_drop": 134000.0
       }
@@ -277,15 +279,37 @@
       },
       "to": {
         "unit": "H-102",
-        "port": "a"
+        "port": "convection_b"
       }
+    },
+    {
+      "id": "H-102 preheat",
+      "name": "H-102 preheat",
+      "from": {
+        "unit": "H-102",
+        "port": "convection_a"
+      },
+      "to": {
+        "unit": "H-102",
+        "port": "radiant_a"
+      },
+      "route": [
+        {
+          "x": 75,
+          "y": 150
+        },
+        {
+          "x": 75,
+          "y": 196
+        }
+      ]
     },
     {
       "id": "desalter feed",
       "name": "desalter feed",
       "from": {
         "unit": "H-102",
-        "port": "b"
+        "port": "radiant_b"
       },
       "to": {
         "unit": "V-101",
@@ -360,7 +384,19 @@
       },
       "to": {
         "unit": "H-101",
-        "port": "a"
+        "port": "convection_a"
+      }
+    },
+    {
+      "id": "H-101 preheat",
+      "name": "H-101 preheat",
+      "from": {
+        "unit": "H-101",
+        "port": "convection_b"
+      },
+      "to": {
+        "unit": "H-101",
+        "port": "radiant_a"
       }
     },
     {
@@ -368,7 +404,7 @@
       "name": "charge",
       "from": {
         "unit": "H-101",
-        "port": "b"
+        "port": "radiant_b"
       },
       "to": {
         "unit": "T-101",

@@ -1704,6 +1704,34 @@ public final class SimulatorRender {
         }
     }
 
+    /** The two bundled crude sheets and a closer view of each furnace's connections, before a run. */
+    private static void bundledFurnaces(Path out) throws Exception {
+        var builtIn = examples();
+        var host = new Host(false, null);
+        for (var stem : List.of("crude_unit", "small_crude_unit")) {
+            var example = builtIn.stream().filter(e -> e.stem().equals(stem)).findFirst().orElseThrow();
+            var drawn = example.sheet();
+            if (drawn == null) throw new IllegalStateException(stem + " does not read: " + example.refused());
+
+            var titles = new ArrayList<String>();
+            var views = new ArrayList<BiConsumer<GuiPrototypes.Door, Skin>>();
+            titles.add(T.get("flowsheet.example." + stem));
+            views.add(scene(drawn, null, 0, host, nothing()));
+            for (var unit : drawn.units()) {
+                if (!unit.type().equals("fired_heater")) continue;
+                titles.add(unit.name());
+                views.add(scene(drawn, null, 0, host, s -> {
+                    var furnace = s.editor.layout().box(unit.id()).rect();
+                    s.view.fit(new Rect(furnace.x() - 48, furnace.y() - 24, furnace.w() + 96, furnace.h() + 48));
+                }));
+            }
+            for (int[] size : new int[][]{{DW, DH}, {SimulatorFrame.LEAST_W, SimulatorFrame.LEAST_H}}) {
+                var name = "bundled-furnaces-" + stem + "-" + size[0] + "x" + size[1];
+                grid(out, name, size[0], size[1], titles, views);
+            }
+        }
+    }
+
     public static void main(String[] args) throws Exception {
         HeatDiagramRender.lang = HeatDiagramRender.lang(Path.of(args[0]));
         FLUIDS = fluids(InformationDetail.NORMAL);
@@ -1711,6 +1739,10 @@ public final class SimulatorRender {
         Files.createDirectories(out);
         var jar = Path.of(args.length > 2 ? args[2] : "build/moddev/artifacts/neoforge-21.1.219-client-extra-aka-minecraft-resources.jar");
         HeatDiagramRender.font = Files.exists(jar) ? HeatDiagramRender.GameFont.load(jar) : null;
+        if ("bundled-furnaces".equals(System.getProperty("only"))) {
+            bundledFurnaces(out);
+            return;
+        }
         if ("furnace-ports".equals(System.getProperty("only"))) {
             furnacePorts(out);
             return;

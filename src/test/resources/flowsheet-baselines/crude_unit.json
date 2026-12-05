@@ -1,0 +1,469 @@
+{
+  "format": 2,
+  "basis": {
+    "package": "icheme:refinery",
+    "revision": "method=model:pr78,ideal-gas:fit,missing-interactions:zero,pressure-pascal:1000..2000000,liquid-mixture:eccc-cut-pair-r1,liquid-particles:luo-gu-mooney-excess-r1;properties=icheme:tjl20_methane@tjl20-methane-spine-r4,icheme:tjl19_ethane@tjl19-dwsim-10.2.3-r2,icheme:tjl19_propane@tjl19-dwsim-10.2.3-r2,icheme:tjl19_isobutane@tjl19-dwsim-10.2.3-r1,icheme:tjl19_n_butane@tjl19-dwsim-10.2.3-r1,icheme:tjl19_isopentane@tjl19-dwsim-10.2.3-r1,icheme:tjl19_n_pentane@tjl19-dwsim-10.2.3-r1,icheme:crude_pc01@crude-regrouped-r1,icheme:crude_pc02@crude-regrouped-r1,icheme:crude_pc03@crude-regrouped-r1,icheme:crude_pc04@crude-regrouped-r1,icheme:crude_pc05@crude-regrouped-r1,icheme:crude_pc06@crude-regrouped-r1,icheme:crude_pc07@crude-regrouped-r1,icheme:crude_pc08@crude-regrouped-r1,icheme:crude_pc09@crude-regrouped-r1,icheme:crude_pc10@crude-regrouped-r1,icheme:crude_pc11@crude-regrouped-r1,icheme:crude_pc12@crude-regrouped-r1,icheme:chemsep_ammonia@chemsep-8.3-dwsim-10.2.5-r1,icheme:chemsep_hydrogen_chloride@chemsep-8.3-dwsim-10.2.5-r1;interactions=icheme:tjl20@tjl20-frozen-kij-r1;water=icheme:water@water-iapws95-shomate-r4;viscosity=icheme:tjl20_methane/liquid@dwsim-viscosity-api-r1,icheme:tjl20_methane/vapor@dwsim-viscosity-api-ambient-r2,icheme:tjl19_ethane/liquid@dwsim-viscosity-api-r1,icheme:tjl19_ethane/vapor@dwsim-viscosity-api-ambient-r2,icheme:tjl19_propane/liquid@dwsim-viscosity-api-r1,icheme:tjl19_propane/vapor@dwsim-viscosity-api-ambient-r2,icheme:tjl19_isobutane/liquid@dwsim-viscosity-api-r2,icheme:tjl19_isobutane/vapor@dwsim-viscosity-api-ambient-r2,icheme:tjl19_n_butane/liquid@dwsim-viscosity-api-r1,icheme:tjl19_n_butane/vapor@dwsim-viscosity-api-ambient-r2,icheme:tjl19_isopentane/liquid@dwsim-viscosity-api-r2,icheme:tjl19_isopentane/vapor@dwsim-viscosity-api-ambient-r2,icheme:tjl19_n_pentane/liquid@dwsim-viscosity-api-r1,icheme:tjl19_n_pentane/vapor@dwsim-viscosity-api-ambient-r2,icheme:crude_pc01/liquid@twu-1985-d341-r1,icheme:crude_pc01/vapor@dwsim-viscosity-api-ambient-r2,icheme:crude_pc02/liquid@twu-1985-d341-r1,icheme:crude_pc02/vapor@dwsim-viscosity-api-ambient-r2,icheme:crude_pc03/liquid@twu-1985-d341-r1,icheme:crude_pc03/vapor@dwsim-viscosity-api-ambient-r2,icheme:crude_pc04/liquid@twu-1985-d341-r1,icheme:crude_pc04/vapor@dwsim-viscosity-api-ambient-r2,icheme:crude_pc05/liquid@twu-1985-d341-r1,icheme:crude_pc05/vapor@dwsim-viscosity-api-ambient-r2,icheme:crude_pc06/liquid@twu-1985-d341-r1,icheme:crude_pc06/vapor@dwsim-viscosity-api-ambient-r2,icheme:crude_pc07/liquid@twu-1985-d341-r1,icheme:crude_pc07/vapor@dwsim-viscosity-api-ambient-r2,icheme:crude_pc08/liquid@twu-1985-d341-r1,icheme:crude_pc08/vapor@crude-regrouped-r1-vapor,icheme:crude_pc09/liquid@twu-1985-d341-r1,icheme:crude_pc09/vapor@crude-regrouped-r1-vapor,icheme:crude_pc10/liquid@twu-1985-d341-r1,icheme:crude_pc10/vapor@crude-regrouped-r1-vapor,icheme:crude_pc11/liquid@twu-1985-d341-r1,icheme:crude_pc11/vapor@crude-regrouped-r1-vapor,icheme:crude_pc12/liquid@twu-1985-d341-r1,icheme:crude_pc12/vapor@crude-regrouped-r1-vapor,icheme:chemsep_ammonia/liquid@chemsep-8.3-dwsim-10.2.5-r1,icheme:chemsep_ammonia/vapor@chemsep-8.3-dwsim-10.2.5-r1,icheme:chemsep_hydrogen_chloride/liquid@chemsep-8.3-dwsim-10.2.5-r1,icheme:chemsep_hydrogen_chloride/vapor@chemsep-8.3-dwsim-10.2.5-r1,icheme:water/liquid@iapws-sr6-2011-viscosity-r1;critical-volume=icheme:tjl20_methane@coolprop-8.0.0-critical-r1,icheme:tjl19_ethane@chemsep-8.3-vc-r1,icheme:tjl19_propane@chemsep-8.3-vc-r1,icheme:tjl19_isobutane@chemsep-8.3-vc-r1,icheme:tjl19_n_butane@chemsep-8.3-vc-r1,icheme:tjl19_isopentane@chemsep-8.3-vc-r1,icheme:tjl19_n_pentane@chemsep-8.3-vc-r1,icheme:crude_pc01@rackett-standard-density-r1,icheme:crude_pc02@rackett-standard-density-r1,icheme:crude_pc03@rackett-standard-density-r1,icheme:crude_pc04@rackett-standard-density-r1,icheme:crude_pc05@rackett-standard-density-r1,icheme:crude_pc06@rackett-standard-density-r1,icheme:crude_pc07@rackett-standard-density-r1,icheme:crude_pc08@rackett-standard-density-r1,icheme:crude_pc09@rackett-standard-density-r1,icheme:crude_pc10@rackett-standard-density-r1,icheme:crude_pc11@rackett-standard-density-r1,icheme:crude_pc12@rackett-standard-density-r1,icheme:chemsep_ammonia@chemsep-8.3-vc-r1,icheme:chemsep_hydrogen_chloride@chemsep-8.3-vc-r1;ice=icheme:crystal_ice_ih@crystal-ice-ih-r1;fluid-data=conditional_solute_log_tables@dwsim-conditional-solute-ambient-v2,liquid_volume_reference_points@chemsep-8.3-tr07-r1,liquid_volume_reference_points@coolprop-8.0.0-liquid-calibration-r1",
+    "components": [
+      "Methane",
+      "Ethane",
+      "Propane",
+      "Isobutane",
+      "N-butane",
+      "Isopentane",
+      "N-pentane",
+      "crude_pc01",
+      "crude_pc02",
+      "crude_pc03",
+      "crude_pc04",
+      "crude_pc05",
+      "crude_pc06",
+      "crude_pc07",
+      "crude_pc08",
+      "crude_pc09",
+      "crude_pc10",
+      "crude_pc11",
+      "crude_pc12",
+      "Nitrogen",
+      "Hydrogen",
+      "HydrogenSulfide",
+      "CarbonMonoxide",
+      "Oxygen",
+      "Ammonia",
+      "SulfurDioxide",
+      "CarbonylSulfide",
+      "Ethylene",
+      "Propylene",
+      "Butene-1",
+      "Isobutene",
+      "Cis-2-butene",
+      "Trans-2-butene",
+      "Butadiene",
+      "N-hexane",
+      "Cyclohexane",
+      "Benzene",
+      "Toluene",
+      "Ethylbenzene",
+      "O-xylene",
+      "M-xylene",
+      "P-xylene",
+      "MethylMercaptan",
+      "EthylMercaptan",
+      "CarbonDioxide",
+      "Ethanol",
+      "Argon",
+      "Neon",
+      "Helium",
+      "Krypton",
+      "Xenon",
+      "HydrogenChloride",
+      "Water"
+    ]
+  },
+  "units": [
+    {
+      "id": "T-101",
+      "type": "column",
+      "name": "T-101",
+      "x": 372,
+      "y": 20,
+      "params": {
+        "assay": "icheme:medium_crude",
+        "stages": 40,
+        "feed_stage": 37,
+        "top_pressure": 250000.0,
+        "stage_drop": 0.0,
+        "diameter": 8.0,
+        "condenser": "EXCHANGER",
+        "condenser_temperature": 332.15,
+        "reflux": 4.17,
+        "reboiler_duty": 0.0,
+        "draws": [
+          {
+            "id": "1",
+            "tray": 10,
+            "flow": 143.96618123618978
+          },
+          {
+            "id": "2",
+            "tray": 18,
+            "flow": 132.35605700018303
+          },
+          {
+            "id": "3",
+            "tray": 28,
+            "flow": 51.11071630764947
+          }
+        ],
+        "steam": [
+          {
+            "id": "1",
+            "stage": 41,
+            "flow": 330.70742728373403,
+            "temperature": 533.15
+          }
+        ],
+        "pumparounds": [
+          {
+            "id": "1",
+            "return_tray": 8,
+            "draw_tray": 10,
+            "duty": -1.3093341597836321E7,
+            "split": "UNIFORM"
+          },
+          {
+            "id": "2",
+            "return_tray": 16,
+            "draw_tray": 18,
+            "duty": -2.1011905824410513E7,
+            "split": "UNIFORM"
+          },
+          {
+            "id": "3",
+            "return_tray": 26,
+            "draw_tray": 28,
+            "duty": -1.3238439005543655E7,
+            "split": "UNIFORM"
+          }
+        ]
+      }
+    },
+    {
+      "id": "P-101",
+      "type": "pump",
+      "name": "P-101",
+      "x": 60,
+      "y": 60,
+      "params": {
+        "target": "outlet",
+        "pressure": 1950000.0
+      }
+    },
+    {
+      "id": "E-101",
+      "type": "exchanger",
+      "name": "E-101",
+      "x": 130,
+      "y": 330,
+      "params": {
+        "target": "outlet",
+        "side": "shell",
+        "temperature": 473.15,
+        "tube_drop": 0.5e5,
+        "shell_drop": 0.3e5
+      }
+    },
+    {
+      "id": "H-101",
+      "type": "fired_heater",
+      "name": "H-101",
+      "x": 230,
+      "y": 290,
+      "params": {
+        "coils": "series",
+        "target": "outlet",
+        "temperature": 638.15,
+        "radiant_drop": 5.1e5,
+        "convection_drop": 2.5e5
+      }
+    },
+    {
+      "id": "P-102",
+      "type": "pump",
+      "name": "P-102",
+      "x": 130,
+      "y": 250,
+      "params": {
+        "target": "outlet",
+        "pressure": 1600000.0
+      }
+    },
+    {
+      "id": "H-102",
+      "type": "fired_heater",
+      "name": "H-102",
+      "x": 110,
+      "y": 130,
+      "params": {
+        "coils": "series",
+        "target": "outlet",
+        "temperature": 403.15,
+        "radiant_drop": 106000.0,
+        "convection_drop": 134000.0
+      }
+    },
+    {
+      "id": "V-101",
+      "type": "desalter",
+      "name": "V-101",
+      "x": 250,
+      "y": 189,
+      "params": {
+        "pressure_mode": "set",
+        "pressure": 1421019.656463519
+      }
+    }
+  ],
+  "streams": [
+    {
+      "id": "CRUDE",
+      "name": "CRUDE",
+      "to": {
+        "unit": "P-101",
+        "port": "in"
+      },
+      "feed": {
+        "temperature": 298.15,
+        "pressure": 150000.0,
+        "amounts": {
+          "Methane": 2.484331824052762,
+          "Ethane": 5.301883743134286,
+          "Propane": 13.557686201117136,
+          "Isobutane": 6.857214383989879,
+          "N-butane": 15.085871644777733,
+          "Isopentane": 11.60058992439216,
+          "N-pentane": 14.91504418850421,
+          "crude_pc01": 47.408751023718324,
+          "crude_pc02": 87.35160689056457,
+          "crude_pc03": 92.60611965467268,
+          "crude_pc04": 88.1300229105713,
+          "crude_pc05": 77.3150483396575,
+          "crude_pc06": 63.88839538456183,
+          "crude_pc07": 56.34874577965046,
+          "crude_pc08": 50.99679789100965,
+          "crude_pc09": 39.588868218246354,
+          "crude_pc10": 20.96319589255257,
+          "crude_pc11": 10.203146953245708,
+          "crude_pc12": 5.7300422215561735
+        },
+        "crude": {
+          "label": "icheme:medium_crude",
+          "targets": {
+            "salt": 7.583029999999999E-5,
+            "hydrolysable_chloride": 1.5169699999999998E-5
+          }
+        }
+      }
+    },
+    {
+      "id": "crude 1",
+      "name": "crude 1",
+      "from": {
+        "unit": "P-101",
+        "port": "out"
+      },
+      "to": {
+        "unit": "T-101",
+        "port": "pa/1/a"
+      }
+    },
+    {
+      "id": "crude 2",
+      "name": "crude 2",
+      "from": {
+        "unit": "T-101",
+        "port": "pa/1/b"
+      },
+      "to": {
+        "unit": "T-101",
+        "port": "pa/2/a"
+      }
+    },
+    {
+      "id": "crude 3",
+      "name": "crude 3",
+      "from": {
+        "unit": "T-101",
+        "port": "pa/2/b"
+      },
+      "to": {
+        "unit": "H-102",
+        "port": "a"
+      }
+    },
+    {
+      "id": "desalter feed",
+      "name": "desalter feed",
+      "from": {
+        "unit": "H-102",
+        "port": "b"
+      },
+      "to": {
+        "unit": "V-101",
+        "port": "in"
+      }
+    },
+    {
+      "id": "desalted crude",
+      "name": "desalted crude",
+      "from": {
+        "unit": "V-101",
+        "port": "oil"
+      },
+      "to": {
+        "unit": "T-101",
+        "port": "pa/3/a"
+      }
+    },
+    {
+      "id": "WASH WATER",
+      "name": "WASH WATER",
+      "to": {
+        "unit": "P-102",
+        "port": "in"
+      },
+      "feed": {
+        "temperature": 298.15,
+        "pressure": 400000.0,
+        "amounts": {
+          "Water": 442.4648252695893
+        }
+      }
+    },
+    {
+      "id": "wash",
+      "name": "wash",
+      "from": {
+        "unit": "P-102",
+        "port": "out"
+      },
+      "to": {
+        "unit": "V-101",
+        "port": "wash"
+      }
+    },
+    {
+      "id": "BRINE",
+      "name": "BRINE",
+      "from": {
+        "unit": "V-101",
+        "port": "brine"
+      }
+    },
+    {
+      "id": "crude 4",
+      "name": "crude 4",
+      "from": {
+        "unit": "T-101",
+        "port": "pa/3/b"
+      },
+      "to": {
+        "unit": "E-101",
+        "port": "tube_a"
+      }
+    },
+    {
+      "id": "crude 5",
+      "name": "crude 5",
+      "from": {
+        "unit": "E-101",
+        "port": "tube_b"
+      },
+      "to": {
+        "unit": "H-101",
+        "port": "a"
+      }
+    },
+    {
+      "id": "charge",
+      "name": "charge",
+      "from": {
+        "unit": "H-101",
+        "port": "b"
+      },
+      "to": {
+        "unit": "T-101",
+        "port": "feed"
+      }
+    },
+    {
+      "id": "bottoms",
+      "name": "bottoms",
+      "from": {
+        "unit": "T-101",
+        "port": "bottoms"
+      },
+      "to": {
+        "unit": "E-101",
+        "port": "shell_a"
+      }
+    },
+    {
+      "id": "RESIDUE",
+      "name": "RESIDUE",
+      "from": {
+        "unit": "E-101",
+        "port": "shell_b"
+      }
+    },
+    {
+      "id": "STEAM",
+      "name": "STEAM",
+      "to": {
+        "unit": "T-101",
+        "port": "steam/1"
+      },
+      "feed": {
+        "temperature": 533.15,
+        "pressure": 500000.0,
+        "amounts": {
+          "Water": 330.70742728373403
+        }
+      }
+    },
+    {
+      "id": "OFFGAS",
+      "name": "OFFGAS",
+      "from": {
+        "unit": "T-101",
+        "port": "overhead"
+      }
+    },
+    {
+      "id": "NAPHTHA",
+      "name": "NAPHTHA",
+      "from": {
+        "unit": "T-101",
+        "port": "distillate"
+      }
+    },
+    {
+      "id": "WATER",
+      "name": "WATER",
+      "from": {
+        "unit": "T-101",
+        "port": "water"
+      }
+    },
+    {
+      "id": "KERO",
+      "name": "KERO",
+      "from": {
+        "unit": "T-101",
+        "port": "draw/1"
+      }
+    },
+    {
+      "id": "DIESEL",
+      "name": "DIESEL",
+      "from": {
+        "unit": "T-101",
+        "port": "draw/2"
+      }
+    },
+    {
+      "id": "AGO",
+      "name": "AGO",
+      "from": {
+        "unit": "T-101",
+        "port": "draw/3"
+      }
+    }
+  ],
+  "settings": {
+    "flow_tolerance": 1.0E-4,
+    "temperature_tolerance": 0.01,
+    "max_passes": 30,
+    "lowest_factor": -5.0,
+    "highest_factor": 0.0
+  }
+}

@@ -19,7 +19,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * The bundled "Small crude unit" (batch 2026-11-12-tutorial-system, P4, owner's choice of candidate C, variation 1;
+ * The original "Small crude unit" with single-passage furnaces (batch 2026-11-12-tutorial-system, P4, owner's choice of candidate C, variation 1;
  * {@code SMALL_COLUMN_CANDIDATES_REVIEW.md}), a slow gate: the crude unit at 1/64 on the 14-tray small tower runs steady with its
  * audit accepted, makes the barrel's shares by mass, and after Size all is short of no limit and of no 20 % spare but the known
  * line S-6. Its "larger than needed" lamps are the catalogue's smallest pump and shell at 10 m³/h, each named here: a catalogue
@@ -51,7 +51,7 @@ class SmallCrudeUnitTest {
 
     @BeforeAll
     static void runAndSizeTheSmallUnit() {
-        sheet = SheetFixture.example("small_crude_unit");
+        sheet = SheetFixture.singlePassExample("small_crude_unit");
         run = FlowsheetRuns.run(sheet, SheetFixture.CATALOG, () -> {
         });
         thermo = new FlowThermo(SheetFixture.FLUIDS.model(), SheetFixture.CATALOG, SheetFixture.NETWORK, () -> {

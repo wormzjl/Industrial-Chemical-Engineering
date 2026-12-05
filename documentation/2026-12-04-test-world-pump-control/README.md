@@ -29,6 +29,7 @@ The owner saw the test world's desalter put out no products, its wash water stru
 - 2026-12-05: made temperature the only editable target for induced-draft water towers, confirmed natural draft stays passive and checked the simulator's drawing-only tower tile. [GUI_BATCH_REVIEW.md](GUI_BATCH_REVIEW.md#water-cooling-tower-controls).
 - 2026-12-05: added both water cooling tower designs to the simulator using the shared spray calculation and atmospheric balance. [GUI_BATCH_REVIEW.md](GUI_BATCH_REVIEW.md#water-cooling-towers-in-the-simulator).
 - 2026-12-05: exposed the radiant and convection connections directly on new simulator furnaces and retired selectable fixed-duty equipment modes. [GUI_BATCH_REVIEW.md](GUI_BATCH_REVIEW.md#simulator-furnace-connections-and-duty-modes).
+- 2026-12-05: wired convection to radiant on all four furnaces in the two bundled crude-unit examples. [GUI_BATCH_REVIEW.md](GUI_BATCH_REVIEW.md#bundled-furnace-examples).
 
 ## Documents
 

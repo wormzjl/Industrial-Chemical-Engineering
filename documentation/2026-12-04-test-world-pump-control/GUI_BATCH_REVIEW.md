@@ -65,3 +65,11 @@ New furnaces expose two reversible connection pairs on the sheet, one for each c
 Removed selectable fixed-duty modes from the simulator furnace, cooler, exchanger, kettle, drum and storage tank. Exchangers and kettles still accept area, and column duties remain process specifications. Existing series furnaces retain their connections, including those in the bundled sheets. Saved fixed duties remain active and display as read-only until a supported setting is selected.
 
 Compilation and 32 focused editor, port, layout and GUI checks passed. The standard and compact furnace previews use illustrative readings and cover both wiring arrangements. Solver tests and a live client were outside this verification.
+
+## Bundled furnace examples
+
+The Crude unit (CDU) and Small crude unit each use a visible preheat stream from convection outlet to radiant inlet at H-101 and H-102. Each example keeps its existing feed and product stream IDs, final targets, firing limits and specified coil pressure drops.
+
+The CDU's convection targets are 260 °C for the charge furnace and 100 °C for the startup heater. The Small crude unit uses 275 °C for the charge furnace and 140 °C for boiler feedwater preheat. These intermediate settings are design estimates. The old single-passage input sheets remain in test fixtures for the existing numeric regression references. The packaged sheets have fresh loading and port checks. Numerical results for the new wiring still need a solver run.
+
+Eleven focused checks passed for example loading, coil wiring, the tutorial map and the tutorial stream path. The bundled sheet previews were inspected at the standard and compact sizes.

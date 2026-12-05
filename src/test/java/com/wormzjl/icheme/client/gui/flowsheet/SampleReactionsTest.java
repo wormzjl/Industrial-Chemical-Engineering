@@ -60,7 +60,8 @@ final class SampleReactionsTest {
     }
 
     private static final class Sample {
-        static final Flowsheet SHEET = sample(SheetFixture.sample(), Map.of("hydrolysable_chloride", HYDROLYSABLE));
+        static final Flowsheet SINGLE_PASS = SheetFixture.singlePassExample("crude_unit");
+        static final Flowsheet SHEET = sample(SINGLE_PASS, Map.of("hydrolysable_chloride", HYDROLYSABLE));
         static final FlowsheetRun RUN = FlowsheetRuns.run(SHEET, SheetFixture.CATALOG, () -> {
         });
     }
@@ -210,8 +211,9 @@ final class SampleReactionsTest {
         // The cost by the run's checkpoint: once per flash and once per equation-of-state evaluation.
         var short_ = new java.util.concurrent.atomic.AtomicLong();
         var long_ = new java.util.concurrent.atomic.AtomicLong();
-        var plain = steady(FlowsheetRuns.run(SheetFixture.plainSample(), SheetFixture.CATALOG, short_::incrementAndGet));
-        var longer = steady(FlowsheetRuns.run(sample(SheetFixture.plainSample(), Map.of()), SheetFixture.CATALOG, long_::incrementAndGet));
+        var plainSheet = SheetFixture.plainCrude(SheetFixture.singlePassExample("crude_unit"));
+        var plain = steady(FlowsheetRuns.run(plainSheet, SheetFixture.CATALOG, short_::incrementAndGet));
+        var longer = steady(FlowsheetRuns.run(sample(plainSheet, Map.of()), SheetFixture.CATALOG, long_::incrementAndGet));
         System.out.printf(Locale.ROOT, "WP8c longer list: passes %d without a crude, %d with; checkpoint calls %d and %d (%.3f)%n", passes(plain), passes(longer), short_.get(), long_.get(), (double) long_.get() / short_.get());
         double worst = 0;
         for (var id : plain.streams().keySet()) {

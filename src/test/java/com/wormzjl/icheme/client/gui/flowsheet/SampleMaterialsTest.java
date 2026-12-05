@@ -37,10 +37,11 @@ final class SampleMaterialsTest {
     });
     private static final TagModel TAGS = MODEL.tagModel();
     private static final List<String> OVERHEAD = List.of("OFFGAS", "NAPHTHA", "WATER");
+    private static final Flowsheet SINGLE_PASS = SheetFixture.singlePassExample("crude_unit");
 
     /** The sample with a crude of {@code factors} and the hydrolysable chloride on its feed, {@code extra} mol/s typed on it, and a drum on its sour water (WP9 P6: the tutorial recorder's, one builder for both). */
     private static Flowsheet sample(Map<String, Double> factors, Map<String, Double> extra) {
-        return CrudeContentsRecorder.sample(factors, extra);
+        return CrudeContentsRecorder.sample(SINGLE_PASS, factors, extra);
     }
 
     private record Rated(Flowsheet sheet, FlowsheetRun run, SheetMetallurgy.Rows rows, List<ColumnParts.Read> spots) {
@@ -71,7 +72,7 @@ final class SampleMaterialsTest {
 
     private static final class Sample {
         static final Rated BASE = rated(sample(Map.of(), Map.of()));
-        static final Rated PLAIN = rated(SheetFixture.plainSample());
+        static final Rated PLAIN = rated(SheetFixture.plainCrude(SINGLE_PASS));
     }
 
     private static String table(Rated r) {
@@ -106,7 +107,7 @@ final class SampleMaterialsTest {
 
     /** Test 1: a stream without tags is read on the standard's static contents, to the bit. */
     @Test void aStreamWithoutTagsKeepsTheStaticDigest() {
-        var plain = FlowsheetRuns.run(SheetFixture.plainSample(), SheetFixture.CATALOG, () -> {
+        var plain = FlowsheetRuns.run(SheetFixture.plainCrude(SINGLE_PASS), SheetFixture.CATALOG, () -> {
         });
         assertEquals(FlowsheetRun.Status.STEADY, plain.status());
         MaterialRuntime.with(SheetFixture.CATALOG, SheetFixture.NETWORK, () -> {

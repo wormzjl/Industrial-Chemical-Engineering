@@ -52,7 +52,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * The {@code crude_unit} sample on a real steady run, the slow gates of batch 2026-11-02-process-simulator that read it: the
+ * The original {@code crude_unit} with single-passage furnaces on a real steady run, the slow gates of batch 2026-11-02-process-simulator that read it: the
  * runner ({@link SimulatorRunTest}), S1's lines ({@link LineSizingSampleTest}), S2's units ({@link UnitSizingSampleTest}), S3's
  * column ({@link ColumnSizingSampleTest}) and S4a's Size all ({@link SizeAllSampleTest}). One class since batch
  * 2026-11-11-aqueous-solvents ({@code TEST_DUPLICATES_REVIEW.md}, item 2): the five each solved the sample cold in a JVM of
@@ -61,7 +61,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class CrudeUnitSampleTest {
     /** The sample, solved once, cold, on the caller with no progress, counting its checkpoints: what every other run here must equal. */
     private static final class Sample {
-        static final Flowsheet SHEET = SheetFixture.sample();
+        static final Flowsheet SHEET = SheetFixture.singlePassExample("crude_unit");
         /** How many checkpoints {@link #RUN} met: a cold run's. */
         static final AtomicInteger COLD = new AtomicInteger();
         static final FlowsheetRun RUN = com.wormzjl.icheme.science.flowsheet.FlowsheetRuns.run(SHEET, SheetFixture.CATALOG, COLD::incrementAndGet);

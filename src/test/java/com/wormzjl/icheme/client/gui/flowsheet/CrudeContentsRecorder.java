@@ -38,7 +38,10 @@ public final class CrudeContentsRecorder {
 
     /** The sample crude unit with the medium crude of {@code factors} and its hydrolysable chloride on its feed, {@code extra} mol/s typed on it, and a drum on its sour water. */
     public static Flowsheet sample(Map<String, Double> factors, Map<String, Double> extra) {
-        var sheet = SheetFixture.sample();
+        return sample(SheetFixture.sample(), factors, extra);
+    }
+
+    static Flowsheet sample(Flowsheet sheet, Map<String, Double> factors, Map<String, Double> extra) {
         var streams = new ArrayList<Flowsheet.Stream>();
         for (var s : sheet.streams()) {
             if (s.id().equals("CRUDE")) {
