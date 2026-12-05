@@ -18,7 +18,6 @@ import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.phys.AABB;
-import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 
 /**
@@ -34,8 +33,8 @@ public final class DisplayWallRenderer implements BlockEntityRenderer<DisplayPan
     public static final double FRONT = .5 / 16;
     /** The words' scale on the picture's px. */
     private static final float WORDS = 3;
-    /** Outward offsets on the picture's px. Traces sit between the background and the labels. */
-    private static final float TRACE_DEPTH = .25f, LABEL_DEPTH = .5f;
+    /** The trace's outward offset, between the background and the labels. */
+    private static final float TRACE_DEPTH = .25f;
 
     public DisplayWallRenderer(BlockEntityRendererProvider.Context context) {
     }
@@ -75,11 +74,11 @@ public final class DisplayWallRenderer implements BlockEntityRenderer<DisplayPan
         v.addVertex(m, x1, y1, z1).setColor(255, 255, 255, 255).setUv(1, 1).setLight(LightTexture.FULL_BRIGHT);
         v.addVertex(m, x0, y1, z0).setColor(255, 255, 255, 255).setUv(0, 1).setLight(LightTexture.FULL_BRIGHT);
 
-        var picture = DisplayWallTextures.picture(pos);
+        var picture = DisplayWallTextures.foreground(pos);
         if (picture == null || (picture.details().strokes().isEmpty() && picture.details().labels().isEmpty())) return;
         var camera = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
         double distance = (camera.x - pos.getX() - .5) * n.getX() + (camera.z - pos.getZ() - .5) * n.getZ();
-        if (distance > front + LABEL_DEPTH / WallPainter.CELL) drawDetails(picture, m, buffers, facing, rows);
+        if (distance > front + WallText.DEPTH / WallPainter.CELL) drawDetails(picture, m, buffers, facing, rows);
     }
 
     private static void drawDetails(DisplayWallTextures.Picture picture, Matrix4f pose, MultiBufferSource buffers,
@@ -91,16 +90,7 @@ public final class DisplayWallRenderer implements BlockEntityRenderer<DisplayPan
             var vertices = buffers.getBuffer(RenderType.textBackground());
             for (var stroke : details.strokes()) drawTrace(vertices, transform, stroke);
         }
-        var labels = details.labels();
-        var glyphs = picture.labelGlyphs();
-        var font = Minecraft.getInstance().font;
-        var labelPose = new Matrix4f();
-        for (int i = 0; i < labels.size(); i++) {
-            var label = labels.get(i);
-            labelPose.set(transform).translate(label.x(), label.y(), LABEL_DEPTH).scale(label.scale(), label.scale(), 1);
-            font.drawInBatch(glyphs.get(i), 0, 0, label.colour(), false, labelPose, buffers,
-                    Font.DisplayMode.NORMAL, 0, LightTexture.FULL_BRIGHT);
-        }
+        picture.text().draw(transform, buffers);
     }
 
     /** A square cap closes the joins between segments and keeps a single sample visible. */
@@ -150,10 +140,7 @@ public final class DisplayWallRenderer implements BlockEntityRenderer<DisplayPan
     public AABB getRenderBoundingBox(DisplayPanelBlockEntity panel) {
         var pos = panel.getBlockPos();
         if (!panel.origin()) return new AABB(pos);
-        var r = DisplayWallClient.right(panel.getBlockState().getValue(DisplayPanelBlock.FACING));
-        var far = Vec3.atLowerCornerOf(pos).add(r.scale(panel.cols() - 1)).add(0, panel.rows() - 1, 0);
-        var near = Vec3.atLowerCornerOf(pos);
-        return new AABB(Math.min(near.x, far.x), near.y, Math.min(near.z, far.z), Math.max(near.x, far.x) + 1, far.y + 1, Math.max(near.z, far.z) + 1);
+        return DisplayWallClient.bounds(pos, panel.getBlockState().getValue(DisplayPanelBlock.FACING), panel.cols(), panel.rows());
     }
 
     /** The face is the origin's alone: drawn while any of the wall's render box is seen, not only the origin's section. */

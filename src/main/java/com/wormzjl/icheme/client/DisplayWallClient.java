@@ -13,6 +13,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
@@ -97,6 +98,14 @@ public final class DisplayWallClient {
         var n = facing.getNormal();
         return Vec3.atCenterOf(origin).add(r.scale((cols - 1) / 2.0)).add(0, (rows - 1) / 2.0, 0)
                 .add(n.getX() * SCREEN, 0, n.getZ() * SCREEN);
+    }
+
+    /** The whole formed wall, including its origin cell and the rows above it. */
+    static AABB bounds(BlockPos origin, Direction facing, int cols, int rows) {
+        var near = Vec3.atLowerCornerOf(origin);
+        var far = near.add(right(facing).scale(cols - 1)).add(0, rows - 1, 0);
+        return new AABB(Math.min(near.x, far.x), near.y, Math.min(near.z, far.z),
+                Math.max(near.x, far.x) + 1, far.y + 1, Math.max(near.z, far.z) + 1);
     }
 
     /** Whether {@code eye} stands in front of the wall's face (its screen faces it). */

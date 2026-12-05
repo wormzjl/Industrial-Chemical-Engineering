@@ -19,6 +19,7 @@ import com.wormzjl.icheme.client.gui.control.WallDetails;
 import com.wormzjl.icheme.client.gui.control.WallPainter;
 import com.wormzjl.icheme.client.gui.control.WallView;
 import com.wormzjl.icheme.client.gui.control.WallViews;
+import com.wormzjl.icheme.world.level.block.DisplayPanelBlock;
 import com.wormzjl.icheme.world.level.block.entity.DisplayPanelBlockEntity;
 import com.wormzjl.icheme.science.display.DisplayUnit.FlowRateUnit;
 import com.wormzjl.icheme.science.display.DisplayUnit.PressureUnit;
@@ -27,25 +28,27 @@ import com.wormzjl.icheme.science.display.DisplayUnit.TemperatureUnit;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.core.BlockPos;
-import net.minecraft.locale.Language;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.FormattedText;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.ResourceManager;
-import net.minecraft.util.FormattedCharSequence;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.RenderFrameEvent;
+import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 
 import java.util.ArrayDeque;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -59,6 +62,7 @@ import java.util.Map;
  * a wall resize or an unacknowledged alarm's blink redraws the picture (1 s on, 1 s off: in the off phase a bubble or a
  * readout of an alarm not acknowledged draws as an acknowledged one). The drawing runs at the start of a frame
  * ({@code RenderFrameEvent.Pre}), outside the level's rendering, on the render thread; so do the targets' making and freeing.
+ * At most one visible wall is repainted per frame, and other walls keep their last picture while they wait.
  */
 @EventBusSubscriber(modid = IChemE.MOD_ID, value = Dist.CLIENT)
 public final class DisplayWallTextures {
@@ -68,15 +72,16 @@ public final class DisplayWallTextures {
     private static final int TARGET_PIXEL_BUDGET = 1024 * 640;
 
     /** A wall's picture: the on-phase view, hit list and foreground drawn with the framebuffer. */
-    public record Picture(WallView view, List<WallPainter.Hit> hits, WallDetails details, List<FormattedCharSequence> labelGlyphs) {
-        Picture(WallView view, List<WallPainter.Hit> hits, WallDetails details) {
-            this(view, hits, details, details.labels().stream()
-                    .map(label -> Language.getInstance().getVisualOrder(FormattedText.of(label.text()))).toList());
-        }
-    }
+    public record Picture(WallView view, List<WallPainter.Hit> hits, WallDetails details, WallText text) {}
 
     /** Vanilla can switch active glyph providers without reloading resources. */
     private record FontSettings(String language, boolean unicode, boolean japaneseVariants) {}
+
+    /** Visibility from the last completed level render, available before the next frame starts. */
+    private record Visibility(ClientLevel level, Vec3 eye, Frustum frustum) {}
+
+    private record Repaint(DisplayPanelBlockEntity panel, DisplayWallViews.Received received, @Nullable Entry entry,
+                           boolean focused, double distance) {}
 
     /** One wall's target and what it was last drawn from. */
     private static final class Entry {
@@ -84,9 +89,7 @@ public final class DisplayWallTextures {
         final ResourceLocation location;
         final WallPainter.LayoutCache layout = new WallPainter.LayoutCache();
         final int cols, rows, pixelsPerPanel;
-        long serial = -1;
-        String units = "";
-        @Nullable FontSettings fontSettings;
+        long serial = -1, fontGeneration = -1;
         boolean off, blinks;
         @Nullable Picture picture;
 
@@ -149,11 +152,20 @@ public final class DisplayWallTextures {
     }
 
     private static final Map<BlockPos, Entry> ENTRIES = new HashMap<>();
+    private static @Nullable Visibility visibility;
+    private static @Nullable FontSettings activeFont;
+    private static long fontGeneration;
 
     /** The picture of the wall at {@code origin}, null before its first view. */
     public static @Nullable Picture picture(BlockPos origin) {
         var e = ENTRIES.get(origin);
         return e == null ? null : e.picture;
+    }
+
+    /** During a font change, a queued wall can keep its background while waiting for valid atlas coordinates. */
+    static @Nullable Picture foreground(BlockPos origin) {
+        var e = ENTRIES.get(origin);
+        return e != null && e.fontGeneration == fontGeneration ? e.picture : null;
     }
 
     /** The texture of the wall at {@code origin}'s picture, null before its first view. */
@@ -177,29 +189,52 @@ public final class DisplayWallTextures {
     public static void clear() {
         for (var e : ENTRIES.values()) e.free();
         ENTRIES.clear();
+        visibility = null;
+        activeFont = null;
     }
 
     /** Invalidates font-dependent layout on the client thread after a resource reload. */
     static void reloaded() {
-        for (var entry : ENTRIES.values()) {
-            entry.layout.clear();
-            entry.serial = -1;
-        }
+        fontGeneration++;
+    }
+
+    @SubscribeEvent
+    public static void worldRendered(RenderLevelStageEvent event) {
+        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_LEVEL) return;
+        var level = Minecraft.getInstance().level;
+        if (level != null) visibility = new Visibility(level, event.getCamera().getPosition(), event.getFrustum());
     }
 
     @SubscribeEvent
     public static void frame(RenderFrameEvent.Pre event) {
         var mc = Minecraft.getInstance();
-        if (mc.level == null) {
+        var level = mc.level;
+        if (level == null) {
             if (!ENTRIES.isEmpty()) clear();
             return;
         }
         boolean off = Util.getMillis() / 1000 % 2 == 1;
         var fontSettings = new FontSettings(mc.getLanguageManager().getSelected(), mc.options.forceUnicodeFont().get(),
                 mc.options.japaneseGlyphVariants().get());
-        for (var origin : new HashSet<>(ENTRIES.keySet())) if (DisplayWallViews.get(origin) == null) free(origin);
+        if (!fontSettings.equals(activeFont)) {
+            activeFont = fontSettings;
+            fontGeneration++;
+        }
+        ENTRIES.entrySet().removeIf(entry -> {
+            if (DisplayWallViews.get(entry.getKey()) != null) return false;
+            entry.getValue().free();
+            return true;
+        });
+        var visible = visibility;
+        if (visible == null || visible.level() != level) return;
+        BlockPos focus = null;
+        if (mc.hitResult instanceof BlockHitResult hit && hit.getType() == HitResult.Type.BLOCK) {
+            var panel = DisplayWallClient.formed(level, hit.getBlockPos());
+            if (panel != null) focus = DisplayWallClient.origin(panel);
+        }
+        Repaint next = null;
         for (var origin : DisplayWallViews.origins()) {
-            if (!(mc.level.getBlockEntity(origin) instanceof DisplayPanelBlockEntity panel) || !panel.origin()) continue;
+            if (!(level.getBlockEntity(origin) instanceof DisplayPanelBlockEntity panel) || !panel.origin()) continue;
             var received = DisplayWallViews.get(origin);
             if (received == null) continue;
             if (received.view().contains("status")) {
@@ -211,24 +246,44 @@ public final class DisplayWallTextures {
                 free(origin);
                 e = null;
             }
-            if (e == null) ENTRIES.put(origin, e = new Entry(origin, panel.cols(), panel.rows()));
-            ProgramUnits displayUnits = units(received.view());
-            String units = displayUnits.toString();
-            boolean fontChanged = !fontSettings.equals(e.fontSettings);
-            boolean viewChanged = e.serial != received.serial() || !e.units.equals(units) || fontChanged;
-            var previous = e.picture;
-            if (!viewChanged && previous != null && (!e.blinks || e.off == off)) continue;
-            if (fontChanged) e.layout.clear();
-            var view = viewChanged || previous == null ? WallViews.of(received.view(), null, displayUnits, DisplayWallTextures::tr) : previous.view();
-            boolean blinks = blinks(view);
-            var picture = draw(e, view, received.view(), displayUnits, blinks && off);
-            e.serial = received.serial();
-            e.units = units;
-            e.fontSettings = fontSettings;
-            e.off = off;
-            e.blinks = blinks;
-            e.picture = picture;
+            if (e != null && e.picture != null && e.serial == received.serial() && e.fontGeneration == fontGeneration
+                    && (!e.blinks || e.off == off)) continue;
+            var facing = panel.getBlockState().getValue(DisplayPanelBlock.FACING);
+            int cols = panel.cols(), rows = panel.rows();
+            if (!DisplayWallClient.faces(visible.eye(), origin, facing, cols, rows)
+                    || !visible.frustum().isVisible(DisplayWallClient.bounds(origin, facing, cols, rows))) continue;
+            boolean focused = origin.equals(focus);
+            double distance = DisplayWallClient.centre(origin, facing, cols, rows).distanceToSqr(visible.eye());
+            if (next == null || takesPriority(focused, distance, next.focused(), next.distance()))
+                next = new Repaint(panel, received, e, focused, distance);
         }
+        if (next != null) repaint(next, off);
+    }
+
+    static boolean takesPriority(boolean focused, double distance, boolean previousFocused, double previousDistance) {
+        return focused != previousFocused ? focused : distance < previousDistance;
+    }
+
+    private static void repaint(Repaint next, boolean off) {
+        var panel = next.panel();
+        var received = next.received();
+        var e = next.entry();
+        if (e == null) {
+            var origin = panel.getBlockPos();
+            ENTRIES.put(origin, e = new Entry(origin, panel.cols(), panel.rows()));
+        }
+        boolean fontChanged = e.fontGeneration != fontGeneration;
+        if (fontChanged) e.layout.clear();
+        var displayUnits = units(received.view());
+        var previous = e.picture;
+        var view = fontChanged || e.serial != received.serial() || previous == null
+                ? WallViews.of(received.view(), null, displayUnits, DisplayWallTextures::tr) : previous.view();
+        boolean blinks = blinks(view);
+        e.picture = draw(e, view, received.view(), displayUnits, blinks && off, fontChanged ? null : previous);
+        e.serial = received.serial();
+        e.fontGeneration = fontGeneration;
+        e.off = off;
+        e.blinks = blinks;
     }
 
     private static ProgramUnits units(CompoundTag display) {
@@ -267,7 +322,8 @@ public final class DisplayWallTextures {
      * Draws {@code view} on {@code e}'s target: the target bound with its own viewport, an orthographic projection in framebuffer
      * pixels, the painter through a {@code GuiGraphics} on the game font, then the main target and the projection back.
      */
-    private static Picture draw(Entry e, WallView view, CompoundTag display, ProgramUnits units, boolean blinkOff) {
+    private static Picture draw(Entry e, WallView view, CompoundTag display, ProgramUnits units, boolean blinkOff,
+                                @Nullable Picture previous) {
         var mc = Minecraft.getInstance();
         int w = e.cols * e.pixelsPerPanel, h = e.rows * e.pixelsPerPanel;
         String page = display.getCompound("screen").getString("tab");
@@ -298,7 +354,10 @@ public final class DisplayWallTextures {
             RenderSystem.setProjectionMatrix(projection, sorting);
             mc.getMainRenderTarget().bindWrite(true);
         }
-        return new Picture(view, hits, details == null ? WallDetails.EMPTY : details.finish());
+        var foreground = details == null ? WallDetails.EMPTY : details.finish();
+        var text = previous != null && foreground.labels().equals(previous.details().labels())
+                ? previous.text() : WallText.capture(foreground.labels());
+        return new Picture(view, hits, foreground, text);
     }
 
     /**

@@ -74,6 +74,15 @@ class DisplayWallTexturesTest {
         assertEquals(List.of(new WallDetails.Stroke(20, 40, 24, 52, 2, 0xff35c5a5)), picture.strokes());
     }
 
+    @Test
+    void repaintPrefersTheFocusedWallAndThenTheNearestWall() {
+        assertTrue(DisplayWallTextures.takesPriority(true, 25, false, 4));
+        assertFalse(DisplayWallTextures.takesPriority(false, 4, true, 25));
+        assertTrue(DisplayWallTextures.takesPriority(false, 4, false, 25));
+        assertFalse(DisplayWallTextures.takesPriority(false, 25, false, 4));
+        assertFalse(DisplayWallTextures.takesPriority(false, 4, false, 4));
+    }
+
     private record Text(String text, float x, float y, float scale) {}
 
     private record Recording(List<Rect> fills, List<Rect> clips, List<Text> texts) implements Canvas {
