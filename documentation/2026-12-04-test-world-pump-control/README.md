@@ -21,6 +21,7 @@ The owner saw the test world's desalter put out no products, its wash water stru
 - 2026-12-05: removed the accessory clearance scan from installation and previews. The Digital Level Meter fits a vertical drum beside its top pipe, and the occupied mount still refuses a second meter. Focused `accessory-install` and `sensor-socket` GameTests pass. [TEST_WORLD_VISUAL_DEFECTS_REVIEW.md](TEST_WORLD_VISUAL_DEFECTS_REVIEW.md#accessory-installation-beside-pipes-2026-12-05).
 - 2026-12-05: audited the remaining accessory items, separated mount reach from the wrench's sight check and enabled direct pipe clicks for the pressure safety valve. Four focused install GameTests pass, including all nine in-line fitting items. [TEST_WORLD_VISUAL_DEFECTS_REVIEW.md](TEST_WORLD_VISUAL_DEFECTS_REVIEW.md#follow-up-audit-of-accessory-items).
 - 2026-12-05: made the PSV outlet and blanketing valve inlet pipe-laying endpoints and aligned adjoining pipes with their flanges. Three focused GameTests pass. [TEST_WORLD_VISUAL_DEFECTS_REVIEW.md](TEST_WORLD_VISUAL_DEFECTS_REVIEW.md#pipe-connections-at-fitted-valves).
+- 2026-12-05: decoupled the Unicode font setting from the client's GUI scale, including Auto and the Video Settings limit. [TEST_WORLD_VISUAL_DEFECTS_REVIEW.md](TEST_WORLD_VISUAL_DEFECTS_REVIEW.md#gui-scale-and-the-unicode-font).
 
 ## Documents
 

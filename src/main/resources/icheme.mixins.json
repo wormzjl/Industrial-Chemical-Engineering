@@ -4,5 +4,6 @@
   "package": "com.wormzjl.icheme.mixin",
   "compatibilityLevel": "JAVA_21",
   "mixins": ["EquipmentChunkMixin"],
+  "client": ["GuiScaleMixin"],
   "injectors": {"defaultRequire": 1}
 }

@@ -72,3 +72,11 @@ The pipe-laying tool now targets the pressure safety valve's discharge flange an
 On a pipe-mounted PSV, laying the discharge pipe or hand-placing it beside the outlet records the branch as part of the plumbing. The valve draws the outlet arm and the neighboring pipe follows the flange centre. Removing the valve from a pipe leaves any built branch as an ordinary pipe junction.
 
 Three headless `accessory-pipe-ports` GameTests passed. They cover targeting and laying from the drum PSV, laying to the blanketing inlet, laying and hand placement at a pipe-mounted PSV, flange alignment, and exclusion of stale valve targets after removal and replacement. Live client rendering was left unverified. Solver tests were outside this run.
+
+## GUI scale and the Unicode font
+
+Minecraft's window calculation rounded an odd GUI scale up to the next even number with Force Unicode Font enabled. At a 1280 × 720 framebuffer, for example, Auto selected 3 with the setting disabled and 4 with it enabled. Both the display resize path and the scale limit in Video Settings called the same calculation.
+
+The client mixin makes that calculation use the selected GUI scale and the framebuffer dimensions in either font mode. The font option still reloads the fonts through Minecraft's normal path.
+
+The project compiled, and inspection of the compiled mixin and packaged configuration confirmed the target method descriptor and client-only registration. The live font toggle was left unverified.
