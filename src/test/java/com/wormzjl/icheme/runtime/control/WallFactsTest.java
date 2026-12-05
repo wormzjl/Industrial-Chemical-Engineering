@@ -68,7 +68,9 @@ class WallFactsTest {
         var linked = original.linkWall(console);
         assertEquals(original.revision() + 1, linked.revision());
         assertEquals(linked, ControlFacts.Panel.load(linked.save()));
-        assertEquals(console, linked.wall().shaped(3, 2).source());
+        var expanded = linked.wall().shaped(16, 10);
+        assertEquals(console, expanded.source());
+        assertEquals(expanded, WallFacts.load(expanded.save()));
         assertFalse(linked.linkWall(null).wall().save().contains("source"));
 
         var damaged = linked.wall().save();
@@ -155,8 +157,8 @@ class WallFactsTest {
                 List.of(), Map.of(), facts), "a box is no wall");
         assertThrows(IllegalArgumentException.class, () -> WallFacts.of(Direction.UP, 2, 1), "a wall stands upright");
         assertThrows(IllegalArgumentException.class, () -> WallFacts.of(Direction.SOUTH, 1, 1), "too small");
-        assertThrows(IllegalArgumentException.class, () -> WallFacts.of(Direction.SOUTH, 9, 1), "too wide");
-        assertThrows(IllegalArgumentException.class, () -> WallFacts.of(Direction.SOUTH, 8, 6), "too high");
+        assertThrows(IllegalArgumentException.class, () -> WallFacts.of(Direction.SOUTH, 17, 1), "too wide");
+        assertThrows(IllegalArgumentException.class, () -> WallFacts.of(Direction.SOUTH, 16, 11), "too high");
         assertThrows(IllegalArgumentException.class, () -> facts.set(WallFacts.Layout.PANES, "x".repeat(33), List.of(), null), "a long title");
         assertThrows(IllegalArgumentException.class, () -> facts.set(WallFacts.Layout.PANES, "", List.of(LEVEL, LEVEL), null), "a reading twice");
         var nine = new ArrayList<UUID>();

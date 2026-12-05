@@ -38,7 +38,7 @@ import java.util.UUID;
  * </ol>
  */
 public final class WallShapes {
-    public static final int MIN_COLS = 2, MIN_ROWS = 1, MAX_COLS = 8, MAX_ROWS = 5;
+    public static final int MIN_COLS = 2, MIN_ROWS = 1, MAX_COLS = 16, MAX_ROWS = 10;
     /** The most panels a fill gathers into one component: no larger component can be a wall. */
     public static final int FILL_LIMIT = 256;
 

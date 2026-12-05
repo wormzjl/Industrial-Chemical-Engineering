@@ -10,6 +10,7 @@ import com.wormzjl.icheme.client.gui.common.kit.GuiCanvas;
 import com.wormzjl.icheme.client.gui.common.kit.Measure;
 import com.wormzjl.icheme.client.gui.common.kit.PanelSkin;
 import com.wormzjl.icheme.client.gui.common.kit.Rect;
+import com.wormzjl.icheme.client.gui.common.kit.ScaledCanvas;
 import com.wormzjl.icheme.client.gui.common.kit.Sprite;
 import com.wormzjl.icheme.client.gui.control.PlantOverlay;
 import com.wormzjl.icheme.client.gui.control.ProgramUnits;
@@ -46,8 +47,9 @@ import java.util.Map;
 
 /**
  * The display walls' pictures (control system brief 20, section 4.3): one {@link TextureTarget} a wall whose view this client
- * holds, {@code cols × 128} by {@code rows × 128} px, drawn by {@link WallPainter} through the game's {@code GuiGraphics} and
- * font. Each target keeps its flowsheet layout between repaints. A new view, changed display settings, a resource reload,
+ * holds, drawn by {@link WallPainter} through the game's {@code GuiGraphics} and font at 128 logical pixels per panel.
+ * Large walls lower the target's pixel density to stay within the same area budget. Each target keeps its flowsheet
+ * layout between repaints. A new view, changed display settings, a resource reload,
  * a wall resize or an unacknowledged alarm's blink redraws the picture (1 s on, 1 s off: in the off phase a bubble or a
  * readout of an alarm not acknowledged draws as an acknowledged one). The drawing runs at the start of a frame
  * ({@code RenderFrameEvent.Pre}), outside the level's rendering, on the render thread; so do the targets' making and freeing.
@@ -55,6 +57,9 @@ import java.util.Map;
 @EventBusSubscriber(modid = IChemE.MOD_ID, value = Dist.CLIENT)
 public final class DisplayWallTextures {
     private DisplayWallTextures() {}
+
+    /** The pixel area of the original maximum wall at full resolution. */
+    private static final int TARGET_PIXEL_BUDGET = 1024 * 640;
 
     /** A wall's picture: the view it shows (the on phase's) and the hit list drawn with it. */
     public record Picture(WallView view, List<WallPainter.Hit> hits) {}
@@ -64,7 +69,7 @@ public final class DisplayWallTextures {
         final TextureTarget target;
         final ResourceLocation location;
         final WallPainter.LayoutCache layout = new WallPainter.LayoutCache();
-        final int cols, rows;
+        final int cols, rows, pixelsPerPanel;
         long serial = -1;
         String units = "", language = "";
         boolean off, blinks;
@@ -73,7 +78,8 @@ public final class DisplayWallTextures {
         Entry(BlockPos origin, int cols, int rows) {
             this.cols = cols;
             this.rows = rows;
-            target = new TextureTarget(cols * WallPainter.CELL, rows * WallPainter.CELL, false, Minecraft.ON_OSX);
+            pixelsPerPanel = targetPixelsPerPanel(cols, rows);
+            target = new TextureTarget(cols * pixelsPerPanel, rows * pixelsPerPanel, false, Minecraft.ON_OSX);
             target.setFilterMode(GlConst.GL_LINEAR);
             // One fixed location an origin, registered again on a new target: RenderType.text keeps one render type a location.
             location = ResourceLocation.fromNamespaceAndPath(IChemE.MOD_ID,
@@ -85,6 +91,16 @@ public final class DisplayWallTextures {
             Minecraft.getInstance().getTextureManager().release(location);
             target.destroyBuffers();
         }
+    }
+
+    /** The largest whole pixel density that fits the target budget, equal on both axes. */
+    static int targetPixelsPerPanel(int cols, int rows) {
+        return Math.min(WallPainter.CELL, (int) Math.sqrt(TARGET_PIXEL_BUDGET / ((long) cols * rows)));
+    }
+
+    /** Keeps layout and hit coordinates logical while retaining one framebuffer pixel for a thin pipe or chart line. */
+    static Canvas paintCanvas(Canvas target, int pixelsPerPanel) {
+        return pixelsPerPanel == WallPainter.CELL ? target : new ScaledCanvas(target, 0, 0, (double) pixelsPerPanel / WallPainter.CELL);
     }
 
     /** A target's colour texture under a resource location, so a render type can bind it; always linear, no mip levels. */
@@ -230,12 +246,12 @@ public final class DisplayWallTextures {
     }
 
     /**
-     * Draws {@code view} on {@code e}'s target: the target bound with its own viewport, an orthographic projection of its size
-     * as the GUI's, the painter through a {@code GuiGraphics} on the game font, then the main target and the projection back.
+     * Draws {@code view} on {@code e}'s target: the target bound with its own viewport, an orthographic projection in framebuffer
+     * pixels, the painter through a {@code GuiGraphics} on the game font, then the main target and the projection back.
      */
     private static List<WallPainter.Hit> draw(Entry e, WallView view, CompoundTag display, ProgramUnits units) {
         var mc = Minecraft.getInstance();
-        int w = e.cols * WallPainter.CELL, h = e.rows * WallPainter.CELL;
+        int w = e.cols * e.pixelsPerPanel, h = e.rows * e.pixelsPerPanel;
         var projection = new Matrix4f(RenderSystem.getProjectionMatrix());
         var sorting = RenderSystem.getVertexSorting();
         var modelView = RenderSystem.getModelViewStack();
@@ -249,11 +265,12 @@ public final class DisplayWallTextures {
         List<WallPainter.Hit> hits;
         try {
             var g = new GuiGraphics(mc, mc.renderBuffers().bufferSource());
-            var canvas = new TargetCanvas(new GuiCanvas(g, mc.font, 0, 0), g, h);
+            var target = new TargetCanvas(new GuiCanvas(g, mc.font, 0, 0), g, h);
             try {
-                hits = WallPainter.mirror(canvas, PanelSkin.DARK, view, display, e.cols, e.rows, units, DisplayWallTextures::tr, e.layout);
+                hits = WallPainter.mirror(paintCanvas(target, e.pixelsPerPanel), PanelSkin.DARK, view, display, e.cols, e.rows, units,
+                        DisplayWallTextures::tr, e.layout);
             } finally {
-                canvas.done();
+                target.done();
             }
         } finally {
             modelView.popMatrix();
@@ -332,7 +349,7 @@ public final class DisplayWallTextures {
             GuiCanvas.drawOut(g);
             var top = clips.peek();
             if (top == null) RenderSystem.disableScissor();
-            else RenderSystem.enableScissor(top.x(), height - top.bottom(), Math.max(0, top.w()), Math.max(0, top.h()));
+            else RenderSystem.enableScissor(top.x(), height - top.bottom(), top.w(), top.h());
         }
 
         void done() {

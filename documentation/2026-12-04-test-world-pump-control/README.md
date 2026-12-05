@@ -34,6 +34,7 @@ The owner saw the test world's desalter put out no products, its wash water stru
 - 2026-12-05: enabled display wall batching and cached its routed Flowsheet layout. Nineteen focused tests passed, and software replay matched cached and fresh output. [GUI_BATCH_REVIEW.md](GUI_BATCH_REVIEW.md#draw-batching-and-layout-reuse).
 - 2026-12-05: audited test-world generation against the batch. The physical plant remains compatible, and generated display guidance and simulator case topology have follow-up items. [GUI_BATCH_REVIEW.md](GUI_BATCH_REVIEW.md#test-world-generation-audit).
 - 2026-12-05: added the yard's manual display-pairing sign and split both CDU furnaces in the spawn simulator and exporter. The physical design still comes from the original sizing case. Seven focused checks passed. [GUI_BATCH_REVIEW.md](GUI_BATCH_REVIEW.md#test-world-pairing-guide-and-cdu-furnace-ports).
+- 2026-12-05: expanded display wall rectangles to 2–16 columns and 1–10 rows. Larger walls use a bounded framebuffer. Twenty-six focused checks and the software renders passed. [GUI_BATCH_REVIEW.md](GUI_BATCH_REVIEW.md#larger-display-wall-rectangles).
 
 ## Documents
 

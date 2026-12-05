@@ -5062,7 +5062,7 @@
   "tutorial.icheme.guide.control.filter": "A filter's high pressure drop latches the changeover to the standby filter, until you press Reset.",
   "tutorial.icheme.guide.control.compensated": "A tray temperature shows composition at one pressure only. Let its set point follow the column's pressure along a straight line.",
   "tutorial.icheme.guide.control.console": "A Control station shows every controller, reading and alarm on its data network. Its {faceplate:faceplate} switches Hand and Auto, and Trends plots readings.",
-  "tutorial.icheme.guide.control.wall": "Display panels filling a rectangle form a {display_wall:display wall}, its own Control station on the data network. Right-click it to open its pages.",
+  "tutorial.icheme.guide.control.wall": "Build a {display_wall:display wall} from a filled rectangle of panels, 2–16 wide and 1–10 high. Connect it by data cable and choose its source under Displays at a Control station. Right-click the wall to open the linked station.",
   "tutorial.icheme.guide.control.alarm": "An alarm lights its beacon and heads the Control station's alarm list until you press Acknowledge.",
   "tutorial.icheme.guide.control.setpoints": "A program can also write a column's, a converter's or a desalter's set points. Their pages then show Controller: with the value in force.",
   "tutorial.icheme.guide.control.analyser": "A Composition Sensor on a sample tap or pipe reads what is inside. Each of its four {channel:channels} is one number for a program.",

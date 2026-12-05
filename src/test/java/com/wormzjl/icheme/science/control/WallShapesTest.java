@@ -51,13 +51,14 @@ class WallShapesTest {
     }
 
     @Test
-    void sizesFromTwoByOneToEightByFive() {
+    void sizesFromTwoByOneToSixteenByTen() {
         assertEquals(State.WALL, WallShapes.components(block(SOUTH, 0, 0, 0, 2, 1)).getFirst().state());
         assertEquals(State.WALL, WallShapes.components(block(SOUTH, 0, 0, 0, 8, 5)).getFirst().state());
+        assertEquals(State.WALL, WallShapes.components(block(SOUTH, 0, 0, 0, 16, 10)).getFirst().state());
         assertEquals(State.TOO_SMALL, WallShapes.components(block(SOUTH, 0, 0, 0, 1, 1)).getFirst().state());
         assertEquals(State.TOO_SMALL, WallShapes.components(block(SOUTH, 0, 0, 0, 1, 3)).getFirst().state());
-        assertEquals(State.TOO_LARGE, WallShapes.components(block(SOUTH, 0, 0, 0, 9, 1)).getFirst().state());
-        assertEquals(State.TOO_LARGE, WallShapes.components(block(SOUTH, 0, 0, 0, 2, 6)).getFirst().state());
+        assertEquals(State.TOO_LARGE, WallShapes.components(block(SOUTH, 0, 0, 0, 17, 1)).getFirst().state());
+        assertEquals(State.TOO_LARGE, WallShapes.components(block(SOUTH, 0, 0, 0, 2, 11)).getFirst().state());
         var l = without(block(SOUTH, 0, 0, 0, 3, 2), new Panel(2, 1, 0, SOUTH));
         assertEquals(State.NOT_A_RECTANGLE, WallShapes.components(l).getFirst().state());
     }
@@ -105,10 +106,14 @@ class WallShapesTest {
         assertEquals(rect, held.components().getFirst().next());
         assertEquals(Set.of(), held.moved());
         assertEquals(Set.of(), held.removed());
-        // Too large: the record stays.
-        var large = WallShapes.resolve(List.of(new Wall(A, new Rect(SOUTH, 0, 64, 0, 8, 1))), block(SOUTH, 0, 64, 0, 9, 1));
-        assertEquals(State.TOO_LARGE, large.components().getFirst().component().state());
-        assertEquals(new Rect(SOUTH, 0, 64, 0, 8, 1), large.components().getFirst().next());
+        var large = WallShapes.resolve(List.of(new Wall(A, rect)), block(SOUTH, 0, 64, 0, 16, 10));
+        var maximum = new Rect(SOUTH, 0, 64, 0, 16, 10);
+        assertEquals(A, large.components().getFirst().record());
+        assertEquals(maximum, large.components().getFirst().next());
+        // Too large: the record stays at the last valid dimensions.
+        var oversized = WallShapes.resolve(List.of(new Wall(A, maximum)), block(SOUTH, 0, 64, 0, 17, 10));
+        assertEquals(State.TOO_LARGE, oversized.components().getFirst().component().state());
+        assertEquals(maximum, oversized.components().getFirst().next());
     }
 
     @Test

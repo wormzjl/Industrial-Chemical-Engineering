@@ -109,3 +109,11 @@ The spawn simulator and the CDU exporter expand H-101 and H-102 into separate co
 The exporter writes the unsized split sheet. The spawn simulator retains the existing sizing facts and uses the physical sizing result as a warm start for one run of the split sheet. It stores matching steady results when they fit. If the run does not reach steady state, the split sheet remains available to open and run.
 
 Seven focused non-solver checks passed. They cover the yard sign's placement and text fit, the CDU sheet's round trip against the bundled example, and preservation of sizing facts and the original sizing sheet. The exporter and fresh-world review tests compiled. A fresh-world build and steady convergence of the split sheet remain unverified.
+
+## Larger display wall rectangles
+
+Display walls now form from 2–16 columns and 1–10 rows of connected, coplanar panels with the same facing. Extending an existing wall keeps its record and explicitly selected DCS. The guide lists the size range and explains how to connect the wall and pair it from the terminal.
+
+Walls use the existing content layout at 128 logical pixels per panel. Physical framebuffer density falls when needed to stay within the original 655,360-pixel budget. The 16×10 wall uses 1024×640 at 64 physical pixels per panel. The scaled canvas keeps one-pixel pipes and chart strokes visible and applies the same conversion to clips. The hit list stays in logical coordinates. Smaller text has fewer physical pixels at the largest sizes.
+
+Twenty-six focused non-solver checks passed across formation, wall facts and rendering geometry. A software render of the yard's mirrored Flowsheet at 8×5 and 16×10 kept thin pipe runs visible and matched pixels and hit lists on fresh and cached paints in both themes. Live OpenGL rendering and world placement remain unverified.
