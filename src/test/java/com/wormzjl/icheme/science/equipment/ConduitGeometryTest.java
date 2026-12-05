@@ -303,13 +303,55 @@ class ConduitGeometryTest {
         for (var medium : CableMedium.values()) {
             var n = new double[] {1, 0, 0};
             assertTrue(ConduitGeometry.lead(n, new double[] {-.02, 0, 0}, n, medium).isEmpty());
-            var end = new double[] {.2, 0, 0};
-            var expected =
-                    LineGeometry.conduit(java.util.List.of(new double[3], end), medium.outside());
-            var actual = ConduitGeometry.lead(n, end, n, medium);
-            assertEquals(expected.size(), actual.size());
-            for (int i = 0; i < actual.size(); i++)
-                assertArrayEquals(expected.get(i).positions(), actual.get(i).positions());
+            for (double distance : new double[] {.065, .2}) {
+                var end = new double[] {distance, 0, 0};
+                var expected =
+                        LineGeometry.conduit(java.util.List.of(new double[3], end), medium.outside());
+                var actual = ConduitGeometry.lead(n, end, n, medium);
+                assertEquals(expected.size(), actual.size());
+                for (int i = 0; i < actual.size(); i++)
+                    assertArrayEquals(expected.get(i).positions(), actual.get(i).positions());
+            }
+        }
+    }
+
+    @Test
+    void shortOffsetLeadMeetsThePlacedConduitFace() {
+        var outward = new double[] {1, 0, 0};
+        var entry = new double[] {.065, .0153, 0};
+        for (var medium : CableMedium.values()) {
+            var polygons = ConduitGeometry.lead(outward, entry, outward, medium);
+            assertFalse(polygons.isEmpty());
+            boolean reachesEntry = false;
+            for (var polygon : polygons) {
+                var positions = polygon.positions();
+                for (int i = 0; i < positions.length; i += 3) {
+                    assertTrue(positions[i] <= entry[0] + 1e-9);
+                    if (Math.abs(positions[i] - entry[0]) < 1e-9) reachesEntry = true;
+                }
+            }
+            assertTrue(reachesEntry);
+        }
+    }
+
+    @Test
+    void socketOpeningIsRecessedBehindTheIdentificationRing() {
+        for (var medium : CableMedium.values()) {
+            var ring = medium == CableMedium.DATA ? Mesh.Material.GUARD : Mesh.Material.ACTUATOR;
+            for (boolean compact : new boolean[] {false, true}) {
+                var polygons =
+                        SocketGeometry.polygons(
+                                new double[3], new double[] {1, 0, 0},
+                                false, medium, RenderDetail.NORMAL, compact);
+                var darkFaces =
+                        polygons.stream().filter(p -> p.material() == Mesh.Material.OPENING).toList();
+                assertFalse(darkFaces.isEmpty());
+                for (var p : darkFaces)
+                    for (int i = 0; i < p.positions().length; i += 3)
+                        assertEquals(SocketGeometry.CABLE_SEAT, p.positions()[i], 1e-9);
+                assertTrue(polygons.stream().anyMatch(
+                        p -> p.material() == ring && p.positions()[0] > SocketGeometry.CABLE_SEAT));
+            }
         }
     }
 

@@ -187,11 +187,15 @@ public final class ConduitGeometry {
     public static List<double[]> leadPoints(double[] outward, double[] end, double[] entering) {
         double along = dot(end, outward);
         var lateral = sub(end, scale(outward, along));
+        double offsetSquared = dot(lateral, lateral);
         boolean parallel = dot(outward, entering) > .99;
-        if (parallel && along <= .08 && dot(lateral, lateral) < .025 * .025)
-            return List.of(); // The placed line already enters the gland.
-        if (parallel && along > 0 && dot(lateral, lateral) < 1e-12)
-            return List.of(new double[3], end.clone());
+        if (parallel && offsetSquared < .025 * .025) {
+            if (along <= SocketGeometry.GLAND_FRONT) return List.of();
+            if (offsetSquared < 1e-12) return List.of(new double[3], end.clone());
+            // Join a slightly offset entry with a slant between two face-normal legs.
+            var leg = scale(outward, Math.min(.18, along / 4));
+            return List.of(new double[3], leg, sub(end, leg), end.clone());
+        }
         double tail = parallel ? Math.min(.18, Math.max(0, .4 * along)) : .18;
         var p = scale(outward, tail);
         var q = sub(end, scale(entering, tail));
