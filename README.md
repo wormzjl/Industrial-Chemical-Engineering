@@ -27,18 +27,18 @@ Build the mod with Java 21 using the Gradle wrapper:
 ./gradlew build
 ```
 
-The build runs every test, including the slow gates. The wrapper can provision the Java 21 toolchain. Mod jars are written to `build/libs/`.
+This packages the mod and its sources in `build/libs/`. The wrapper can provision the Java 21 toolchain. Tests run through the separate verification tasks below.
 
-Run the quick test suite (about a minute) with:
+Run the quick test suite with:
 
 ```text
 ./gradlew test
 ```
 
-Run the slow gate tests as well, as before a merge, with:
+Run the quick suite and the slow gates together with:
 
 ```text
-./gradlew test slowGates
+./gradlew check
 ```
 
 Runtime sources, resources, the Gradle wrapper, regression tests and their fixtures are tracked. The bundled Transformer weights and their model card under `src/main/resources/data/icheme/neural/` are required runtime/provenance assets and stay in the repository. The server defaults to learned-first initialization with classical fallback; experimental models are not required to build or run the mod.

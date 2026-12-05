@@ -543,7 +543,7 @@ def equipmentGates = gateGroup('equipment', 'science/equipment',
          'assets/icheme/textures/block/pump_casting.png', 'assets/icheme/textures/block/equipment_steelwork.png'])
 
 // The slow gates (3 s or more each): the everyday `test` leaves them out and `holdGates` runs them. `slowGates` runs those
-// and the gate groups; `check` (so `build`) and the final lane run it with `test`.
+// and the gate groups. The `check` task and the final lane run those groups with `test`.
 def slowGateClasses = ['runtime.fluid.HoldClassWorldsTest', 'runtime.fluid.JunctionSeedingGateTest', 'runtime.fluid.IslandSchedulerTest',
         'runtime.fluid.ExtremeTopologyIslandTest', 'science.flowsheet.FlowsheetColumnTest', 'science.flowsheet.ColumnEjectorTest',
         'client.gui.flowsheet.CrudeUnitSampleTest', 'client.gui.flowsheet.UtilityRegulationTest',
@@ -576,6 +576,12 @@ def slowGates = tasks.register('slowGates') {
     dependsOn holdGates, columnGates, equipmentGates
 }
 tasks.named('check') { dependsOn slowGates }
+
+// Keep packaging independent of verification. The Java plugin normally makes build depend on both tasks.
+tasks.named('build') {
+    description = 'Assembles the mod artifacts.'
+    setDependsOn([tasks.named('assemble')])
+}
 
 tasks.named('wrapper', Wrapper).configure {
     distributionType = Wrapper.DistributionType.BIN

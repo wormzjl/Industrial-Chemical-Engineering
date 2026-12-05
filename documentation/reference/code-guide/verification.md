@@ -59,6 +59,8 @@ The load map is `tools/merge-lane/logs/load-map.json.gz` in the main checkout (g
 
 ## Laws and constants
 
+`gradlew build` and `gradlew assemble` package the mod, including metadata generation and the material index check. The explicit `check` task runs the quick suite and slow gates.
+
 | Task | What it runs | Use |
 |---|---|---|
 | `test` | `src/test` but `**/fluid/benchmark/**`, `science/column/v3/**`, `science/equipment/**` and the slow gate classes; depends on `compileFluidGameTestJava` and on `jar` (`-Dfluid.modJar`, read by `PackagedSparseLuTest`) | `--tests` for what a change reaches |
