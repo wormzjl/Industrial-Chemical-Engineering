@@ -64,7 +64,10 @@ final class ExchangerDesign extends UnitDesign {
         double channel = .5 * d + .2, zn = Math.ceil(.08 + channel / 2 - .5) + .5;
         double c0 = zn - channel / 2 - .08, ch1 = zn + channel / 2, s0 = ch1 + .1, s1 = s0 + .95 * u.shape.tangentLength(), end = s1 + .1;
         var f = new Frame(new double[]{a, y, 0}, new double[]{0, 0, 1}, new double[]{0, 1, 0});
-        u.mesh.ring(f, 0, rim, c0, c0 + .08, n, 3, Material.FLANGE);
+        // The cover matches the shell inside the bolt circle. Its outer flange keeps the steel finish.
+        u.mesh.hoop(f, r, rim, c0, c0 + .08, n, Material.FLANGE);
+        u.mesh.annulus(f, 0, r, c0, n, -1, Material.SHELL);
+        u.mesh.annulus(f, 0, r, c0 + .08, n, 1, Material.SHELL);
         u.mesh.bolts(f, d, r, rim, c0, -1, bolts, Material.BOLT);
         u.mesh.prism(f, r, c0 + .08, ch1, n, Material.SHELL);
         u.mesh.ring(f, r, rim, ch1, s0, n, 3, Material.FLANGE);

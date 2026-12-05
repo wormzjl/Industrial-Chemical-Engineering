@@ -30,6 +30,8 @@ Three headless GameTests passed. They cover ordinary paint, a pipe owned by a ze
 
 ## Equipment flange finishes
 
-The shell-and-tube exchanger's cover plate, body rings and nozzle flanges took the exchanger's body paint. The cover and body rings now use steel, and the nozzle flanges use the same default and connected-pipe paint channels as other equipment nozzles. The desalter heater flange, gearbox and turbine split flanges, and pump flange pairs also use fixed finishes. The pump flange pairs retain their gasket and fastener details.
+The shell-and-tube exchanger's end cover keeps the body paint inside the shell diameter, with steel on the outer bolt ring. Its other body rings use steel too, and the nozzle flanges use the same default and connected-pipe paint channels as other equipment nozzles. The desalter heater flange, gearbox and turbine split flanges, and pump flange pairs also use fixed finishes. The pump flange pairs retain their gasket and fastener details.
 
 Thirty-two focused paint, reflection and equipment layout checks passed. The offline exchanger comparison matched all checked surface areas and bounds and showed the bare flange against a steel elbow. An independently painted connection retained its own neck and flange colors. The steel texture's shorter repeat increased the exported exchanger mesh from 2,999 to 3,072 polygons through tiling.
+
+The revised cover matches the original face area and bolt and nozzle geometry. The painted close-up shows the continuous steel outer ring. The equipment layout gate passed, and the four reference models show the revision at small, standard, crossflow and large paired sizes.
