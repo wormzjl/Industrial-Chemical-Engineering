@@ -51,7 +51,7 @@ public final class FxSounds {
     static final int EASE=40,FADE=10;
     /** A knock at one place plays once per publication: a repeat within this many ticks is the same one. */
     static final long KNOCK_TICKS=120;
-    /** A flare at its rated heat, its pilots, dB (plan section 4.5: a flare's roar reaches about 64 blocks at its rating). */
+    /** A flare at its rated heat and its pilots, in dB. */
     static final double FLARE_ROAR=120,FLARE_PILOT=85;
     /** A still's burner or firebox at its rating, its boiling pot, dB. */
     static final double STILL_FIRE=88,POT_BOIL=72;
@@ -165,7 +165,7 @@ public final class FxSounds {
         }
         /** Dropped from the choice: it fades out and stops. */
         void fade(){fading=true;aimVolume=0;stepVolume=Math.max(volume/FADE,1e-3f);}
-        /** Starts silent and eases in (the sound engine would drop it otherwise). */
+        /** Starts silent and eases in. Minecraft fixes attenuation from the sample at playback start. */
         @Override public boolean canStartSilent(){return true;}
         @Override public void tick() {
             started=true;

@@ -47,6 +47,7 @@ The owner saw the test world's desalter put out no products, its wash water stru
 - 2026-12-05: combined laying, resizing and painting in the Piping Multitool. Paint also applies to assembled equipment. [PIPELINE_PAINT_REVIEW.md](PIPELINE_PAINT_REVIEW.md).
 
 - 2026-12-05: labeled the bore-editing mode Pipe Resize in the Piping Multitool.
+- 2026-12-05: doubled running equipment loop reach and added metal footsteps to constructed equipment ladders. [EQUIPMENT_AUDIO_REVIEW.md](EQUIPMENT_AUDIO_REVIEW.md).
 
 ## Documents
 

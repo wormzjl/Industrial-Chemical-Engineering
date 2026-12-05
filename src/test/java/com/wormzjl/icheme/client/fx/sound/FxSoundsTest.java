@@ -1,5 +1,8 @@
 package com.wormzjl.icheme.client.fx.sound;
 
+import com.google.gson.JsonParser;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.*;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
@@ -27,7 +30,7 @@ class FxSoundsTest {
     }
 
     @Test void atMostTwelvePlayTheLoudestAtTheListener() {
-        // Twenty loops of their own kinds (no merging), 0 to 19 blocks away, all within their 16-block reach but the last three.
+        // Twenty loops of their own kinds (no merging), 0 to 19 blocks away, all within the equipment loop radius.
         var emitters=new ArrayList<SoundBudget.Emitter>();
         for(int i=0;i<20;i++)emitters.add(at("k"+i,i,i,95));
         var chosen=SoundBudget.choose(SoundBudget.merge(emitters),0,64,0,Set.of());
@@ -35,10 +38,29 @@ class FxSoundsTest {
         for(int i=0;i<SoundBudget.LOOPS;i++)assertEquals(i,chosen.get(i).anchor(),"nearest, so loudest, first");
         var faint=SoundBudget.choose(SoundBudget.merge(List.of(at("valve_gas",1,15,40))),0,64,0,Set.of());
         assertEquals(List.of(),faint,"heard below 30 dB: not played");
-        var far=SoundBudget.choose(SoundBudget.merge(List.of(at("valve_gas",1,20,95))),0,64,0,Set.of());
-        assertEquals(List.of(),far,"beyond its reach of 16 blocks (95 dB, volume 0.18)");
-        assertEquals(1,SoundBudget.choose(SoundBudget.merge(List.of(at("flare_roar",1,25,120))),0,64,0,Set.of()).size(),"120 dB reaches 28 blocks");
-        assertEquals(List.of(),SoundBudget.choose(SoundBudget.merge(List.of(at("flare_roar",1,40,120))),0,64,0,Set.of()),"but not 40");
+    }
+
+    @Test void runningEquipmentLoopsUseTheSameRadiusInTheBudgetAndSoundAssets() throws Exception {
+        var catalog = JsonParser.parseString(Files.readString(Path.of("src/main/resources/assets/icheme/sounds.json")))
+                .getAsJsonObject();
+        var extended = catalog.entrySet().stream().filter(event -> event.getValue().getAsJsonObject()
+                .getAsJsonArray("sounds").get(0).getAsJsonObject().has("attenuation_distance")).toList();
+        assertFalse(extended.isEmpty());
+        for (var event : extended) {
+            String kind = event.getKey();
+            for (var sample : event.getValue().getAsJsonObject().getAsJsonArray("sounds")) {
+                assertEquals(32, sample.getAsJsonObject().get("attenuation_distance").getAsInt(), kind);
+            }
+            var inside = SoundBudget.merge(List.of(at(kind, 1, 31.9, 95)));
+            var edge = SoundBudget.merge(List.of(at(kind, 1, 32, 95)));
+            assertEquals(1, SoundBudget.choose(inside, 0, 64, 0, Set.of()).size(), kind);
+            assertTrue(SoundBudget.choose(edge, 0, 64, 0, Set.of()).isEmpty(), kind);
+        }
+        var ventsAndMachines = Set.of("valve_gas", "pump_running", "fan_whoosh", "flare_roar", "engine_running");
+        assertTrue(extended.stream().map(Map.Entry::getKey).collect(java.util.stream.Collectors.toSet()).containsAll(ventsAndMachines));
+        for (var kind : List.of("alarm_horn", "wall_weep", "pipe_knock", "valve_turn", "engine_start_air")) {
+            assertTrue(extended.stream().noneMatch(event -> event.getKey().equals(kind)), kind);
+        }
     }
 
     @Test void aPlayingLoopKeepsItsPlaceUnlessARivalIs3dBLouder() {
@@ -64,7 +86,7 @@ class FxSoundsTest {
         // Owner 2026-11-10, "too loud": full gain at 110 dB, so a 1 MPa valve (104 dB) plays at half.
         assertEquals(1,SoundBudget.volume(110),1e-6);
         assertEquals(.5,SoundBudget.volume(104),.01);
-        assertEquals(3,SoundBudget.volume(130),1e-6,"48 blocks of reach");
+        assertEquals(3,SoundBudget.volume(130),1e-6);
         assertEquals(.316,SoundBudget.volume(100),1e-3);
         assertEquals(3,SoundBudget.volume(150),1e-6,"at most 3");
         assertEquals(0,SoundBudget.volume(Double.NaN));
