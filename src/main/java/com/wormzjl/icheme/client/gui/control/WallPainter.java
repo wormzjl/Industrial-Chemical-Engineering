@@ -128,7 +128,7 @@ public final class WallPainter {
         c.fill(0, 0, w, h, Palette.BG);
         if (tab.equals("FLOWSHEET")) {
             var hits = new ArrayList<Hit>();
-            int top = view.alarm().isEmpty() ? 0 : ALARM;
+            int top = view.alarm().isEmpty() ? 0 : Math.max(ALARM, measure.height() + 11);
             if (top > 0) c.text(measure.cut(view.alarm(), w - 12), 6, 6, Palette.RED);
             var pick = new PlantOverlay.Pick(screen.getString("pickKind"), screen.getString("pickKey"), screen.getString("pickSlot"));
             sheet(c, skin, view, new Rect(0, top, w, h - top), t, hits, pick, cache);
@@ -136,24 +136,27 @@ public final class WallPainter {
         }
         String title = t.get("control.dcs.tab." + tab.toLowerCase(Locale.ROOT));
         c.text(title, 6, 6, Palette.TEXT);
-        c.hLine(0, w, 18, Palette.LINE);
+        int divider = measure.height() + 9;
+        c.hLine(0, w, divider, Palette.LINE);
+        int body = divider + 5;
         if (tab.equals("TAGS") || screen.getBoolean("picking")) {
-            drawTags(c, display, w, h, units, t);
+            drawTags(c, display, w, h, body, units, t);
         } else if (tab.equals("TRENDS")) {
-            drawTrends(c, skin, display, screen, w, h, units, t);
+            drawTrends(c, skin, display, screen, w, h, body, units, t);
         }
         return List.of();
     }
 
-    private static void drawTags(Canvas c, CompoundTag display, int w, int h, ProgramUnits units, HeatControlColumn.Texts t) {
+    private static void drawTags(Canvas c, CompoundTag display, int w, int h, int body, ProgramUnits units, HeatControlColumn.Texts t) {
         var m = c.measure();
         String find = display.getString("tagFind");
         String shown = t.get("control.dcs.tags.paged", find.isEmpty() ? display.getInt("tagCount") : find,
                 display.getInt("tagPage") + 1, display.getInt("tagPages"));
-        c.text(m.cut(shown, w - 12), 6, 23, Palette.MUTED);
+        c.text(m.cut(shown, w - 12), 6, body, Palette.MUTED);
         var rows = display.getList("tags", Tag.TAG_COMPOUND);
-        int line = m.height() + 3, top = 38, perColumn = Math.max(1, (h - top) / line);
-        int columns = Math.max(1, w / 236), columnWidth = w / columns;
+        int line = m.height() + 3, top = body + line + 3, perColumn = Math.max(1, (h - top) / line);
+        int minimumWidth = Math.max(236, 236 * m.height() / 9);
+        int columns = Math.max(1, w / minimumWidth), columnWidth = w / columns;
         int first = Math.clamp(display.getCompound("screen").getInt("firstTag"), 0, Math.max(0, rows.size() - 1));
         for (int i = first; i < Math.min(first + columns * perColumn, rows.size()); i++) {
             var row = rows.getCompound(i);
@@ -170,14 +173,14 @@ public final class WallPainter {
         }
     }
 
-    private static void drawTrends(Canvas c, Skin skin, CompoundTag display, CompoundTag screen, int w, int h,
+    private static void drawTrends(Canvas c, Skin skin, CompoundTag display, CompoundTag screen, int w, int h, int body,
                                    ProgramUnits units, HeatControlColumn.Texts t) {
         var readings = display.getCompound("trends").getList("readings", Tag.TAG_COMPOUND);
         var m = c.measure();
         int line = m.height() + (h == CELL ? 1 : 3), columns = 2;
         int perColumn = (readings.size() + columns - 1) / columns;
         int legend = perColumn * line;
-        var plot = skin.well(c, new Rect(4, 23, w - 8, h - 30 - legend));
+        var plot = skin.well(c, new Rect(4, body, w - 8, h - body - 7 - legend));
         var points = new ArrayList<TrendPlot.Line>();
         int selected = -1;
         for (int i = 0; i < readings.size(); i++) {

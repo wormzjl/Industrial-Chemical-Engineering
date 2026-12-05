@@ -31,7 +31,7 @@ class DisplayWallTexturesTest {
 
     @Test
     void reducedDensityScalesClipsAndKeepsThinLinesVisible() {
-        var target = new Recording(new ArrayList<>(), new ArrayList<>());
+        var target = new Recording(new ArrayList<>(), new ArrayList<>(), new ArrayList<>());
         assertSame(target, DisplayWallTextures.paintCanvas(target, 128));
         var wall = DisplayWallTextures.paintCanvas(target, 64);
         wall.clip(new Rect(0, 0, 2048, 1280));
@@ -46,7 +46,20 @@ class DisplayWallTexturesTest {
                 new Rect(4, 6, 1, 5), new Rect(5, 6, 1, 5)), target.fills());
     }
 
-    private record Recording(List<Rect> fills, List<Rect> clips) implements Canvas {
+    @Test
+    void reducedDensityUsesNativeFontMetricsAndPixelAlignedGlyphs() {
+        var target = new Recording(new ArrayList<>(), new ArrayList<>(), new ArrayList<>());
+        var wall = DisplayWallTextures.paintCanvas(target, 64);
+        assertEquals(36, wall.measure().width("123"));
+        assertEquals(18, wall.measure().height());
+        assertEquals("12", wall.measure().cut("123", 35));
+        wall.text("123", 17.5f, 23.25f, 1, 0);
+        assertEquals(List.of(new Text("123", 8, 11, 1)), target.texts());
+    }
+
+    private record Text(String text, float x, float y, float scale) {}
+
+    private record Recording(List<Rect> fills, List<Rect> clips, List<Text> texts) implements Canvas {
         @Override public Measure measure() { return Measure.fixed(6); }
 
         @Override public void fill(int x0, int y0, int x1, int y1, int argb) {
@@ -54,7 +67,7 @@ class DisplayWallTexturesTest {
         }
 
         @Override public void text(String text, int x, int y, int argb) {}
-        @Override public void text(String text, float x, float y, float scale, int argb) {}
+        @Override public void text(String text, float x, float y, float scale, int argb) { texts.add(new Text(text, x, y, scale)); }
         @Override public void clip(Rect area) { clips.add(area); }
         @Override public void unclip() {}
     }

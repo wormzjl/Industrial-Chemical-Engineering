@@ -7,6 +7,7 @@ import com.wormzjl.icheme.client.gui.common.kit.Canvas;
 import com.wormzjl.icheme.client.gui.common.kit.Measure;
 import com.wormzjl.icheme.client.gui.common.kit.PanelSkin;
 import com.wormzjl.icheme.client.gui.common.kit.Rect;
+import com.wormzjl.icheme.client.gui.common.kit.ScaledCanvas;
 import com.wormzjl.icheme.runtime.control.PlantBubbles;
 import com.wormzjl.icheme.runtime.control.PlantSheet;
 import com.wormzjl.icheme.runtime.control.WallFacts;
@@ -125,6 +126,15 @@ class WallPainterTest {
         assertTrue(texts.contains("2  PT-101 (bar)"));
         assertTrue(texts.containsAll(List.of("1", "2")));
         assertFalse(texts.contains("200000"));
+
+        var target = new Recording();
+        var nativeText = ScaledCanvas.withNativeText(target, .5);
+        WallPainter.mirror(nativeText, PanelSkin.DARK, view(WallFacts.Layout.PANES, false), display, 16, 10, units, T);
+        var title = target.free.stream().filter(draw -> "control.dcs.tab.trends".equals(draw.text())).findFirst().orElseThrow();
+        var chartLabel = target.free.stream().filter(draw -> "2  PT-101 (bar)".equals(draw.text())).findFirst().orElseThrow();
+        assertEquals(9, title.y1() - title.y0());
+        assertTrue(chartLabel.y0() > title.y1());
+        assertTrue(target.free.stream().filter(draw -> draw.text() != null).allMatch(draw -> draw.y1() <= 640));
     }
 
     @Test

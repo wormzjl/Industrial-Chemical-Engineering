@@ -125,3 +125,11 @@ The archived yard wall carried a pipe from the residue exchanger's tube outlet, 
 The CDU preheat pipe between the first two pumparound coolers joined two physical nozzles on the same column tile. The sheet builder had classified every same-tile run as internal and discarded the pipe. It now retains external runs between distinct exposed ports on a column or fired heater. Both furnace designs show all four coil ports and keep the physical convection-to-radiant crossover. The automatic route and presentation changes apply to the console and its linked wall.
 
 Thirty-three focused non-solver tests passed. In the archived yard replay, the line from HX-0016's tube outlet retained both endpoints and detoured around the column. None of the archived runs crossed an unrelated equipment rectangle after the change. The archive predates the first endpoint fix. A separate fixture verified the restored pumparound crossover and the four furnace anchors. The game-test sources compiled, and current live publication remains unverified.
+
+## Display wall text clarity
+
+The largest wall still draws into a 1024×640 framebuffer. When the canvas reduces geometry to fit that target, glyphs draw at their native pixel sizes and start on whole framebuffer pixels. The layout uses matching font measurements for tag columns, trend axes and legends, and instrument label spacing. The wall texture uses nearest magnification for sharper strokes close up and linear minification at a distance.
+
+Twenty-eight focused non-solver checks passed. Same-resolution software renders in both themes used the archived Flowsheet and illustrative Tags and Trends data. The renders show clearer alarms, instrument labels, tag rows and trend legends. Live OpenGL rendering remains unverified.
+
+The desalter crop reported during this check shows open-end boxes on the heater and wash-pump discharge. The archived preview used the earlier capture with those destinations absent. A separate illustrative render with the current expected endpoints connects both desalter inlets, its oil outlet to the third pumparound cooler, and its brine outlet to the rundown. It verifies the drawing of those endpoints. Live endpoint publication remains unverified.

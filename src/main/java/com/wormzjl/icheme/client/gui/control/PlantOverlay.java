@@ -370,6 +370,7 @@ public final class PlantOverlay {
             for (var sig : overlay.signals()) p.wire(sig.points(), sig.arrow(), true, SIGNAL);
             boolean dots = zoom < DOTS, ids = zoom >= IDS;
             int r = dots ? Math.max(2, p.px(3)) : Math.max(5, p.px(9));
+            int rowOffset = Math.max(5, (int) Math.ceil(p.lineHeight() / (2 * zoom)));
             if (!dots)
                 for (var b : overlay.bubbles())
                     if (!b.bubble().controller())
@@ -391,7 +392,8 @@ public final class PlantOverlay {
                     var value = shown.getOrDefault(bubble.key(), new Shown("", 0)).value();
                     if (ids || !value.isEmpty()) {
                         float fs = p.fontScale(), lh = p.lineHeight();
-                        int top = p.y(b.y() + (ids ? -5 : 0)), bottom = p.y(b.y() + (value.isEmpty() ? -5 : ids ? 5 : 0));
+                        int top = p.y(b.y() - (ids ? rowOffset : 0));
+                        int bottom = p.y(b.y() + (value.isEmpty() ? -rowOffset : ids ? rowOffset : 0));
                         int w = (int) Math.ceil(Math.max(ids ? c.measure().width(bubble.id()) : 0, c.measure().width(value)) * fs);
                         int lx = p.x(b.label().x());
                         c.fill(lx - 1, (int) Math.floor(top - lh / 2 + fs) - 1, lx + w + 1, (int) Math.ceil(bottom + lh / 2 + fs) + 1, glass);
@@ -404,9 +406,9 @@ public final class PlantOverlay {
                 var value = shown.getOrDefault(bubble.key(), new Shown("", 0));
                 if (p.labels()) p.label(bubble.letters(), b.x(), b.y(), .5f, look(bubble, shown, good, alarm, acknowledged, loop).text());
                 int lx = b.label().x();
-                if (ids) p.label(bubble.id(), lx, b.y() - 5, 0f, com.wormzjl.icheme.client.gui.common.kit.Palette.MUTED);
+                if (ids) p.label(bubble.id(), lx, b.y() - rowOffset, 0f, com.wormzjl.icheme.client.gui.common.kit.Palette.MUTED);
                 if (!value.value().isEmpty())
-                    p.label(value.value(), lx, b.y() + (ids ? 5 : 0), 0f, value.tone() >= 2 ? 0xFFFF8A80 : value.tone() == 1 ? com.wormzjl.icheme.client.gui.common.kit.Palette.MUTED
+                    p.label(value.value(), lx, b.y() + (ids ? rowOffset : 0), 0f, value.tone() >= 2 ? 0xFFFF8A80 : value.tone() == 1 ? com.wormzjl.icheme.client.gui.common.kit.Palette.MUTED
                             : com.wormzjl.icheme.client.gui.common.kit.Palette.ACCENT);
             }
         });

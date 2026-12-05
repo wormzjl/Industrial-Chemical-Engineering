@@ -2,6 +2,7 @@ package com.wormzjl.icheme.client;
 
 import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.platform.GlConst;
+import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.VertexSorting;
 import com.wormzjl.icheme.IChemE;
@@ -80,7 +81,6 @@ public final class DisplayWallTextures {
             this.rows = rows;
             pixelsPerPanel = targetPixelsPerPanel(cols, rows);
             target = new TextureTarget(cols * pixelsPerPanel, rows * pixelsPerPanel, false, Minecraft.ON_OSX);
-            target.setFilterMode(GlConst.GL_LINEAR);
             // One fixed location an origin, registered again on a new target: RenderType.text keeps one render type a location.
             location = ResourceLocation.fromNamespaceAndPath(IChemE.MOD_ID,
                     String.format(Locale.ROOT, "display_wall/%d_%d_%d", origin.getX(), origin.getY(), origin.getZ()));
@@ -100,10 +100,10 @@ public final class DisplayWallTextures {
 
     /** Keeps layout and hit coordinates logical while retaining one framebuffer pixel for a thin pipe or chart line. */
     static Canvas paintCanvas(Canvas target, int pixelsPerPanel) {
-        return pixelsPerPanel == WallPainter.CELL ? target : new ScaledCanvas(target, 0, 0, (double) pixelsPerPanel / WallPainter.CELL);
+        return pixelsPerPanel == WallPainter.CELL ? target : ScaledCanvas.withNativeText(target, (double) pixelsPerPanel / WallPainter.CELL);
     }
 
-    /** A target's colour texture under a resource location, so a render type can bind it; always linear, no mip levels. */
+    /** Linear sampling at a distance and sharp pixel edges up close, with no mip levels. */
     private static final class Target extends AbstractTexture {
         private final TextureTarget target;
 
@@ -118,7 +118,10 @@ public final class DisplayWallTextures {
 
         @Override
         public void setFilter(boolean blur, boolean mipmap) {
-            super.setFilter(true, false);
+            RenderSystem.assertOnRenderThreadOrInit();
+            bind();
+            GlStateManager._texParameter(GlConst.GL_TEXTURE_2D, GlConst.GL_TEXTURE_MIN_FILTER, GlConst.GL_LINEAR);
+            GlStateManager._texParameter(GlConst.GL_TEXTURE_2D, GlConst.GL_TEXTURE_MAG_FILTER, GlConst.GL_NEAREST);
         }
 
         @Override

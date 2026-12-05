@@ -223,9 +223,10 @@ public final class TrendPlot {
                 scales.add(scale);
                 if (scale != null) for (var tick : scale.ticks()) width = Math.max(width, m.width(tick.text()));
             }
-            ruler = width > 0 && width + 8 <= box.w() - 52 && box.h() >= 2 * m.height() + BOTTOM + 8;
-            area = ruler ? new Area(box.x() + width + 8, box.y() + m.height() + 7, box.right() - RIGHT, box.bottom() - BOTTOM)
-                    : Area.of(box);
+            int bottom = Math.max(BOTTOM, m.height() + 4);
+            ruler = width > 0 && width + 8 <= box.w() - 52 && box.h() >= 2 * m.height() + bottom + 8;
+            area = new Area(box.x() + (ruler ? width + 8 : LEFT), box.y() + (ruler ? m.height() + 7 : TOP),
+                    box.right() - RIGHT, box.bottom() - bottom);
         }
 
         public Area area() {
