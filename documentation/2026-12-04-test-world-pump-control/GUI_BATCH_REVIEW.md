@@ -273,6 +273,18 @@ The latest generated plant served as one physical cross-check. Recompiling its s
 
 The equipment renders also exposed overlapping automatic boundary labels above and below adjacent nozzles. The DCS spaces these labels into separate rows. Explicit stream positions still apply.
 
-One separate physical-topology issue remains. A desalter can accept a relief fitting, but the cut desalter only compiles its four process nozzles. The DCS needs a compiled connection before it can show that relief line.
+The audit found a separate physical-topology issue. A desalter could accept a relief fitting, but the cut desalter only compiled its four process nozzles.
 
 Compilation and 54 focused non-solver checks passed. Software renders verified the tank, both towers, the cabin heater, and both still condenser options in both themes. The in-game display screen has yet to be checked with this build.
+
+## Desalter relief connection
+
+A fitted and piped desalter PSV now compiles as a separate closed relief branch using its existing nozzle and pressure-valve setting. The DCS and its linked display anchor that branch at the desalter's PSV port. The prescribed vessel pressure stays below the threshold and the relief branch gives no fluid. The four process nozzle identities and saved material accounts are unchanged. A saved checkpoint with an already piped PSV queues a rebuild only for the affected desalter.
+
+Focused fixtures check the physical pipe and receiver, valve setting, oil circuit independence, removal, checkpoint rebuild, and the DCS path to a flare. Compilation and 38 focused checks passed. The PSV connection was verified with the topology and DCS fixtures.
+
+## Opacity of equipment symbols on the display screen
+
+The later exchanger, column and heater screenshots show panel backing through partially covered sprite pixels. GUI sprite blending wrote fragment opacity over the framebuffer opacity. The screen then sampled that target as a translucent texture, so the backing showed through. Sprite compositing now preserves the opacity under each mark. This addresses the strokes inside the equipment symbols in addition to the previous blank-label fixes.
+
+The rebuilt Minecraft client displayed the linked screen in a disposable copy of the latest test world. A close straight-on capture showed the HX-0016 baffles, column trays, and both heater symbols. The sampled symbol interiors contained none of the wall backing's RGB value. The copied world was saved and the verification client closed.

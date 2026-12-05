@@ -379,12 +379,12 @@ public final class SheetLayout {
                 case "water_b" -> new int[]{w / 2, 0, T};
                 default -> new int[]{w, stacked(portGroupIndex(ports, "cut/", id), cuts(ports), h), R};
             };
-            // A desalter (WP6 P5a): the crude in at the left, its wash water below it (D7), the oil off the crown, the brine from
-            // the bottom.
+            // Crude and wash enter the left, oil and relief leave the crown, and brine leaves the bottom.
             case "desalter" -> switch (id) {
                 case "in" -> new int[]{0, h / 2, L};
                 case "wash" -> new int[]{0, 3 * h / 4, L};
                 case "oil" -> new int[]{w / 2, 0, T};
+                case RELIEF -> new int[]{3 * w / 4, 0, T};
                 default -> new int[]{w / 2, h, B};
             };
             case "drum", "storage_tank" -> switch (id) {

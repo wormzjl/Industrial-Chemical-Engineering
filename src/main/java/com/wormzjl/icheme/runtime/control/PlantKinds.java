@@ -212,6 +212,7 @@ public final class PlantKinds {
                 case WATER -> "wash";
                 case LIQUID_OUTLET -> "oil";
                 case BOOT_DRAIN -> "brine";
+                case RELIEF -> "relief";
                 default -> null;
             };
             case "exchanger" -> switch (role) {
@@ -359,6 +360,7 @@ public final class PlantKinds {
                 case "relief", "overflow" -> Port.Direction.OUT;
                 default -> null;
             };
+            case "desalter" -> port.equals("relief") ? Port.Direction.OUT : null;
             case "fired_heater" -> port.equals("fuel") ? Port.Direction.IN : null;
             case "batch_still" -> switch (port) {
                 case "fuel", "water_a" -> Port.Direction.IN;

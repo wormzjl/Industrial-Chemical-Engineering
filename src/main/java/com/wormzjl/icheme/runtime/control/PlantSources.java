@@ -223,9 +223,12 @@ final class PlantSources {
         var ordered = new TreeSet<>(devices);
         var nodes = new LinkedHashSet<>(ordered);
         for (long device : ordered) {
-            if (DesalterCut.cut(world.registrations().get(device)))
+            var record = world.registrations().get(device);
+            if (DesalterCut.cut(record)) {
                 for (var nozzle : DesalterCut.Nozzle.values())
                     nodes.add(DesalterCut.identity(device, nozzle, true));
+                if (record.device().reliefPort() != null) nodes.add(DesalterCut.reliefPort(device));
+            }
         }
         return nodes;
     }
@@ -461,6 +464,11 @@ final class PlantSources {
     }
 
     static PlantSheet.@Nullable Node desalterNode(long id, Map<Long, String> tileOf) {
+        long relief = DesalterCut.reliefOwner(id);
+        if (relief > 0) {
+            String tile = tileOf.get(relief);
+            return tile == null ? PlantSheet.Node.open(id, "") : new PlantSheet.Node(id, tile, "relief", "");
+        }
         var cut = DesalterCut.port(id);
         if (cut == null) return null;
         String tile = tileOf.get(cut.desalter());

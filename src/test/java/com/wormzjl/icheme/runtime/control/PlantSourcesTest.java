@@ -1,11 +1,16 @@
 package com.wormzjl.icheme.runtime.control;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.wormzjl.icheme.client.PortColours;
+import com.wormzjl.icheme.client.gui.common.kit.Measure;
+import com.wormzjl.icheme.client.gui.control.PlantOverlay;
+import com.wormzjl.icheme.client.gui.flowsheet.SheetLayout;
 import com.wormzjl.icheme.science.assembly.AssemblyReport;
 import com.wormzjl.icheme.science.assembly.AssemblyReport.SlotReport;
 import com.wormzjl.icheme.science.assembly.AssemblyReport.State;
@@ -310,6 +315,41 @@ class PlantSourcesTest {
             assertEquals(ports.get(i), onVessel.port());
             assertTrue((i < 2 ? stream.from() : stream.to()).isOpen());
         }
+    }
+
+    @Test
+    void aDesaltersSeparateReliefNodeDrawsFromItsSafetyValveToTheFlare() {
+        long reliefId = DesalterCut.reliefPort(1);
+        var reliefNode = PlantSources.desalterNode(reliefId, Map.of(1L, "desalter"));
+        assertEquals(new PlantSheet.Node(reliefId, "desalter", "relief", ""), reliefNode);
+        assertEquals(PlantSheet.Node.open(reliefId, ""), PlantSources.desalterNode(reliefId, Map.of()));
+
+        var vessel = new PlantSheet.Spec("desalter", "D-1", "", PlantKinds.structure(EquipmentShape.Kind.DESALTER, true, null),
+                Params.none(), List.of(1L), "", 0, 0);
+        var flare = new PlantSheet.Spec("flare", "FL-1", "", PlantKinds.structure(EquipmentShape.Kind.FLARE_STACK, false, null),
+                Params.none(), List.of(2L), "", 18, 0);
+        var island = new PlantSheet.Island(List.of(PlantSheet.Node.fold(-99), reliefNode, new PlantSheet.Node(2, "flare", "in", "")),
+                List.of(new PlantSheet.Run(100, 1, 0, null, null, Double.NaN),
+                        new PlantSheet.Run(101, 0, 2, null, null, Double.NaN)));
+        var plant = PlantSheet.build(List.of(vessel, flare), List.of(island));
+        assertEquals(1, plant.streams().size());
+        var stream = plant.streams().getFirst();
+        assertEquals(new PlantSheet.End("D-1", "relief", ""), stream.from());
+        assertEquals(new PlantSheet.End("FL-1", "in", ""), stream.to());
+
+        var layout = PlantOverlay.layout(plant, Measure.fixed(6));
+        var relief = layout.place("D-1", "relief");
+        var oil = layout.place("D-1", "oil");
+        assertNotNull(relief);
+        assertNotNull(oil);
+        assertTrue(relief.held());
+        assertEquals(PortColours.VAPOUR, relief.rgb());
+        assertEquals(SheetLayout.Side.TOP, relief.side());
+        assertTrue(relief.x() > oil.x());
+        assertArrayEquals(new int[]{relief.x(), relief.y()}, layout.line(stream.id()).at(true));
+        var uncabled = PlantOverlay.layout(PlantSheet.build(List.of(vessel), List.of()), Measure.fixed(6));
+        assertNull(uncabled.place("D-1", "relief"));
+        assertNull(SheetLayout.of(layout.sheet(), Measure.fixed(6)).place("D-1", "relief"));
     }
 
     @Test

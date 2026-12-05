@@ -73,6 +73,7 @@ The owner saw the test world's desalter put out no products, its wash water stru
 - 2026-12-05: kept all three HX-0016 splitter legs, added its generated Residue label, made DCS arrows track accepted flow, and removed empty label backgrounds. [Verification](GUI_BATCH_REVIEW.md#hx-0016-connections-live-arrows-and-dark-strokes).
 - 2026-12-05: skipped empty equipment tags in the shared renderer, including the tag above automatic junctions. [Software comparison](GUI_BATCH_REVIEW.md#unnamed-junction-labels).
 - 2026-12-05: audited the shared DCS connection rules and fixed physical nozzle and inline fitting mapping across equipment. [Connection rules](GUI_BATCH_REVIEW.md#connection-rules-for-built-equipment).
+- 2026-12-05: connected the desalter relief outlet in the physical graph and DCS and corrected opacity when compositing equipment symbols. [Relief connection](GUI_BATCH_REVIEW.md#desalter-relief-connection) · [Display opacity](GUI_BATCH_REVIEW.md#opacity-of-equipment-symbols-on-the-display-screen).
 
 ## Documents
 

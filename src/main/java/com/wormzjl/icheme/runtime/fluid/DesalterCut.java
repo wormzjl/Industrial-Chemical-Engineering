@@ -53,6 +53,7 @@ public final class DesalterCut implements IslandCoordinator.Ports {
     /** A planned mass within this share of the one a reader read leaves its plan where it stands (no wake). */
     static final double DEADBAND=com.wormzjl.icheme.science.fluid.network.PassiveStepSolver.VALVE_DEADBAND;
     private static final long BASE=Long.MIN_VALUE/128;
+    private static final long RELIEF_BASE=BASE/2;
 
     /**
      * The compiled node of desalter {@code desalter}'s {@code nozzle}: its line's end ({@code far}). The vessel's side ({@code far}
@@ -72,6 +73,10 @@ public final class DesalterCut implements IslandCoordinator.Ports {
         long x=node-BASE;if(x%2!=0)return null;
         return new Port(x/8,Nozzle.values()[(int)(x%8)/2],true);
     }
+    /** A fitted safety outlet's boundary is separate from the four process accounts. */
+    public static long reliefPort(long desalter){return RELIEF_BASE+desalter;}
+    /** The desalter owning this safety outlet boundary, or zero for another node. */
+    public static long reliefOwner(long node){return node>RELIEF_BASE&&node<RELIEF_BASE/2?node-RELIEF_BASE:0;}
     /** Whether {@code r} is a desalter unit: a vessel with grids (option O-a (a1): every one; one with no set takes nothing). */
     public static boolean cut(WorldTopologyLedger.Registration r){return r!=null&&r.device().kind()==TopologyCompiler.Kind.RESERVOIR&&r.spec().gridArea()>0;}
     /** The pressure a port node stands at, Pa: its vessel's set {@code set} (the ambient where it has none). */
@@ -94,6 +99,14 @@ public final class DesalterCut implements IslandCoordinator.Ports {
                 var p=new Port(d.id(),nozzle,true);
                 var state=com.wormzjl.icheme.science.fluid.network.NetworkReduction.ambient(model,pressure(set));
                 stock.put(p.id(),new PassiveNetwork.Reservoir(p.id(),port.cell().y(),state,p.kind()));
+            }
+            var relief=d.reliefPort();
+            if(relief!=null&&r.spec().relief()>0) {
+                // The vessel runs at the prescribed pressure. Its pressure safety valve stays closed in this model.
+                long id=reliefPort(d.id());
+                double guardedPressure=Math.min(pressure(set),Math.nextDown(r.spec().relief()));
+                var state=com.wormzjl.icheme.science.fluid.network.NetworkReduction.ambient(model,guardedPressure);
+                stock.put(id,new PassiveNetwork.Reservoir(id,relief.cell().y(),state,PassiveNetwork.NodeKind.GENERATOR));
             }
         }
     }
