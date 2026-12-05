@@ -233,11 +233,37 @@ final class YardStation implements ControlYard.Job {
         var units = new ArrayList<BlockPos>();
         for (var v : rig.plant.structures) units.add(v.origin());
         var places = YardKit.arrange(YardKit.plan(units, Map.of()));
-        YardKit.console(world, station.identity(), pick(TRENDS), places);
+        YardKit.console(site, station.identity(), pick(TRENDS), places, streamNames());
         YardKit.wallSettings(world, wall, station.identity(), WallFacts.Layout.SHEET_READINGS, TITLE, pick(WALL), places);
         var named = new ArrayList<String>();
         for (var name : WALL) named.add(name + "=" + (readings.containsKey(name) ? readings.get(name) : "none"));
         IChemE.LOGGER.info("control_yard station={} wall={} readings {}", station.identity(), wall, String.join(", ", named));
+    }
+
+    private Map<BlockPos, String> streamNames() {
+        var names = new LinkedHashMap<BlockPos, String>();
+        rig.ends.forEach((line, at) -> names.put(at, switch (line) {
+            case "feed", CrudeUnitPlant.CRUDE -> CRUDE_FEED;
+            case "distillate" -> NAPHTHA;
+            case "draw1" -> KEROSENE;
+            case "draw2" -> DIESEL;
+            case "draw3" -> GAS_OIL;
+            case "offgas" -> "Offgas";
+            case "water" -> "Overhead water";
+            case "steam1" -> "Stripping steam";
+            case "fuel startup" -> "Startup fuel gas";
+            case CrudeUnitPlant.RESIDUE -> RESIDUE;
+            case CrudeUnitPlant.WASH_WATER -> "Wash water";
+            case CrudeUnitPlant.BRINE -> "Brine";
+            default -> {
+                if (line.startsWith("steam")) yield "Stripping steam " + line.substring("steam".length());
+                if (line.startsWith("fuel")) yield "Fuel gas " + line.substring("fuel".length());
+                yield YardKit.lineLabel(line);
+            }
+        }));
+        rig.utilities.forEach((at, line) -> names.put(at,
+                YardKit.lineLabel(line) + (rig.sinks.contains(at) ? " return" : " supply")));
+        return names;
     }
 
     private List<UUID> pick(List<String> names) {

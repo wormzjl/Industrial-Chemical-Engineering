@@ -59,10 +59,8 @@ public final class PlantOverlay {
                 sizing = sizing.with(t.id(), new SizingFacts.UnitFacts(SizingFacts.Mode.FIXED, t.variant(), null, null, new JsonObject(), new JsonObject()));
         }
         var streams = new ArrayList<Flowsheet.Stream>();
-        for (var s : plant.streams()) {
-            String name = !s.from().isOpen() || s.from().name().isEmpty() ? s.to().name() : s.from().name();
-            streams.add(new Flowsheet.Stream(s.id(), name, end(s.from()), end(s.to()), null, List.of(), new JsonObject()));
-        }
+        for (var s : plant.streams())
+            streams.add(new Flowsheet.Stream(s.id(), s.name(), end(s.from()), end(s.to()), null, s.route(), new JsonObject()));
         var basis = new Flowsheet.Basis("plant", "", List.of());
         var sheet = new Flowsheet(basis, units, streams, FlowsheetSolver.Settings.DEFAULT, sizing, new JsonObject());
         return separate(sheet, plant, m);
@@ -313,7 +311,7 @@ public final class PlantOverlay {
      */
     public record Pick(String kind, String key, String slot) {}
 
-    /** What a press at design ({@code x}, {@code y}) picks at {@code zoom}: a bubble first, then a column's part that holds a member, then a tile; null for none. */
+    /** Pick live overlays before the shared sheet's equipment and streams. */
     public static @Nullable Pick pick(SheetLayout layout, Overlay overlay, PlantSheet plant, double x, double y, double zoom) {
         for (int i = overlay.bubbles().size() - 1; i >= 0; i--) {
             var b = overlay.bubbles().get(i);
@@ -330,7 +328,13 @@ public final class PlantOverlay {
             }
         var hit = layout.at(x, y, zoom);
         if (hit != null && hit.unit() != null) return new Pick("tile", hit.unit(), "");
+        if (hit != null && hit.stream() != null)
+            for (var stream : plant.streams()) if (stream.id().equals(hit.stream())) return pick(stream);
         return null;
+    }
+
+    public static Pick pick(PlantSheet.Stream stream) {
+        return new Pick("stream", stream.id(), stream.key());
     }
 
     /**

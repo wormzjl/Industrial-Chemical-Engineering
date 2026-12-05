@@ -8,6 +8,7 @@ import com.wormzjl.icheme.runtime.control.ControlFacts;
 import com.wormzjl.icheme.runtime.control.ControlSettings;
 import com.wormzjl.icheme.runtime.control.DataBus;
 import com.wormzjl.icheme.runtime.control.DataPort;
+import com.wormzjl.icheme.runtime.control.PlantSheet;
 import com.wormzjl.icheme.runtime.control.ProgramFacts;
 import com.wormzjl.icheme.runtime.control.WallFacts;
 import com.wormzjl.icheme.runtime.fluid.FluidWorldAuthority;
@@ -238,11 +239,22 @@ public final class YardKit {
         return p;
     }
 
-    /** A Control station's or a wall's chosen readings (its Trends) and its tile places, one revision on. */
-    static void console(FluidWorldAuthority world, UUID id, List<UUID> trends, Map<String, ControlFacts.Place> places) {
+    /** The generated station's trends, tile places and stream names from its registered sources and sinks. */
+    static void console(PlantBuilder plant, UUID id, List<UUID> trends, Map<String, ControlFacts.Place> places,
+                        Map<BlockPos, String> names) {
+        var world = plant.world;
         var p = panelFacts(world, id);
         var kept = trends.stream().distinct().limit(ControlFacts.Panel.TRENDS).toList();
-        world.controls().facts().panel(p.edit(p.settings(), p.program(), kept, places));
+        var defaults = new LinkedHashMap<String, String>();
+        for (var e : names.entrySet())
+            world.at(plant.position(e.getKey())).ifPresentOrElse(
+                    boundary -> defaults.put(PlantSheet.boundaryKey(boundary.device().id()), e.getValue()),
+                    () -> IChemE.LOGGER.warn("control_yard station={} stream={} at={}: no registered boundary", id, e.getValue(), e.getKey().toShortString()));
+        world.controls().facts().panel(p.edit(p.settings(), p.program(), kept, places).withStreamDefaults(defaults));
+    }
+
+    static String lineLabel(String line) {
+        return Character.toUpperCase(line.charAt(0)) + line.substring(1);
     }
 
     /**

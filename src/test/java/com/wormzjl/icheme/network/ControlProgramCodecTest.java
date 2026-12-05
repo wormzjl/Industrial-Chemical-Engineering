@@ -2,6 +2,7 @@ package com.wormzjl.icheme.network;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import com.wormzjl.icheme.runtime.control.ControlFacts;
 import io.netty.buffer.Unpooled;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.nbt.CompoundTag;
@@ -9,6 +10,7 @@ import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 
 import java.util.UUID;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /** The Program page's payloads (batch 2026-12-01-control-system, brief 5): each round-trips on {@code icheme-32}. */
@@ -27,7 +29,7 @@ class ControlProgramCodecTest {
 
     @Test
     void theProgramEditAndThePressRoundTrip() {
-        assertEquals("icheme-35", NetworkProtocol.VERSION);
+        assertEquals("icheme-36", NetworkProtocol.VERSION);
         var program = new CompoundTag();
         program.putBoolean("enabled", true);
         program.putString("marker", "kept as sent: the server checks it");
@@ -66,5 +68,15 @@ class ControlProgramCodecTest {
     void aBoxSelectionRoundTrips() {
         var select = new ControlNetwork.BoxSelect(7, new UUID(3, 4));
         assertEquals(select, roundTrip(ControlNetwork.BoxSelect.CODEC, select));
+    }
+
+    @Test
+    void aDcsStreamEditRoundTripsItsSingleFacet() {
+        for (var edit : List.of(
+                new ControlNetwork.StreamEdit(7, 3, 5, "open:10", "Crude charge", null),
+                new ControlNetwork.StreamEdit(7, 4, 5, "wire:14", null, List.of(new ControlFacts.Place(-28, 42))),
+                new ControlNetwork.StreamEdit(7, 5, 5, "wire:14", null, List.of()))) {
+            assertEquals(edit, roundTrip(ControlNetwork.StreamEdit.CODEC, edit));
+        }
     }
 }

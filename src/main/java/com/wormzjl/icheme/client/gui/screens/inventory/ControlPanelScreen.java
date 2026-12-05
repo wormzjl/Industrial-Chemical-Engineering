@@ -182,6 +182,17 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
         }
 
         @Override
+        public void routeStream(long sequence, com.wormzjl.icheme.runtime.control.PlantSheet.Stream stream,
+                                List<com.wormzjl.icheme.science.flowsheet.Flowsheet.Point> route) {
+            ControlNetwork.routeStream(menu.containerId, sequence, trendRevision, stream, route);
+        }
+
+        @Override
+        public void renameStream(long sequence, String key, String name) {
+            ControlNetwork.renameStream(menu.containerId, sequence, trendRevision, key, name);
+        }
+
+        @Override
         public void consoleOpen(long sequence, String tile, String part, int unit) {
             // The console to return to, kept until the player leaves the pages it leads to (brief 14, 6.3).
             com.wormzjl.icheme.client.gui.control.ConsoleReturn.remember(menu.pos(), menu.panel());
@@ -1444,21 +1455,37 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
         if (help != null) addRenderableWidget(help);
     }
 
-    /** The Flowsheet page's zoom keys in their tray and its find entry (no server call: the client holds the plant). */
+    private @Nullable SkinField streamName;
+
+    /** The Flowsheet page's zoom keys, find entry and inline stream name editor. */
     private void sheetWidgets() {
         var box = sheetBox();
         var keys = ControlFlowsheetPage.zoomButtons(T);
         var at = ControlFlowsheetPage.zoomKeys(box);
         for (int i = 0; i < keys.size(); i++) addRenderableWidget(SkinButton.of(keys.get(i), at.get(i).moved(leftPos, topPos), this::act, ControlPanelScreen::skin));
         var at2 = com.wormzjl.icheme.client.gui.control.PlantGlass.findBox(box, sheetPanel(), ControlFlowsheetPage.FIND_W);
-        if (at2 == null) return;
-        var r = at2.moved(leftPos, topPos);
-        var entry = new SkinField(font, r.x(), r.y(), r.w(), r.h(), Component.literal(tr("control.dcs.find")), ControlPanelScreen::skin);
-        entry.setMaxLength(DcsView.FIND_LIMIT);
-        entry.setHint(Component.literal(tr("control.flowsheet.find.hint")));
-        entry.setValue(flowsheet.find());
-        entry.setResponder(flowsheet::typed);
-        addRenderableWidget(entry);
+        if (at2 != null) {
+            var r = at2.moved(leftPos, topPos);
+            var entry = new SkinField(font, r.x(), r.y(), r.w(), r.h(), Component.literal(tr("control.dcs.find")), ControlPanelScreen::skin);
+            entry.setMaxLength(DcsView.FIND_LIMIT);
+            entry.setHint(Component.literal(tr("control.flowsheet.find.hint")));
+            entry.setValue(flowsheet.find());
+            entry.setResponder(flowsheet::typed);
+            addRenderableWidget(entry);
+        }
+        streamName = null;
+        var name = flowsheet.nameBox();
+        if (name != null) {
+            var r = name.moved(leftPos, topPos);
+            var field = new SkinField(font, r.x(), r.y(), r.w(), r.h(),
+                    Component.literal(tr("control.flowsheet.stream.rename")), ControlPanelScreen::skin);
+            field.setMaxLength(com.wormzjl.icheme.runtime.control.ControlFacts.StreamStyle.MAX_NAME);
+            field.setValue(flowsheet.draftName());
+            field.setResponder(flowsheet::draftName);
+            streamName = field;
+            addRenderableWidget(field);
+            setFocused(field);
+        }
     }
 
     private String signature() {
@@ -2116,6 +2143,8 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
     @Override
     public boolean mouseClicked(double x, double y, int button) {
         if (tour.mouseClicked(font, width, height, x, y)) return true;
+        if (sheetPage() && streamName != null && !streamName.isMouseOver(x, y))
+            flowsheet.finishName(true, GuiCanvas.measure(font));
         SkinField.clickOutside(this, x, y);
         if (page.equals("program")) {
             // The page's own parts first (the glass, the tiles, the panel's choices); its widgets through the screen.
@@ -2205,13 +2234,14 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
     public boolean mouseReleased(double x, double y, int button) {
         if (page.equals("program")) program.mouseReleased();
         door.release();
-        if (sheetPage() && flowsheet.release(x - leftPos, y - topPos, GuiCanvas.measure(font))) return true;
+        if (sheetPage() && button == 0 && flowsheet.release(x - leftPos, y - topPos, net.minecraft.Util.getMillis(), GuiCanvas.measure(font))) return true;
         return super.mouseReleased(x, y, button);
     }
 
     @Override
     public boolean mouseScrolled(double x, double y, double h, double v) {
         if (page.equals("program")) return tour.isOpen() || program.mouseScrolled(x - leftPos, y - topPos, v) || super.mouseScrolled(x, y, h, v);
+        if (sheetPage() && streamName != null) return true;
         if (sheetPage() && !tour.isOpen() && !(sheetPanel() && com.wormzjl.icheme.client.gui.flowsheet.SimulatorFrame.panel(sheetBox()).contains(x - leftPos, y - topPos))
                 && flowsheet.wheel(v, x - leftPos, y - topPos)) return true;
         return DoorInput.wheel(tour, door, x, y, leftPos, topPos, v) || super.mouseScrolled(x, y, h, v);
@@ -2224,7 +2254,13 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
 
     @Override
     public boolean keyPressed(int key, int scan, int mods) {
-        return tour.keyPressed(key) || ProcessUi.textKeyPressed(this, key, scan, mods)
+        if (tour.keyPressed(key)) return true;
+        if (sheetPage() && streamName != null) {
+            if (key == org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE) return flowsheet.finishName(false, GuiCanvas.measure(font));
+            if (key == org.lwjgl.glfw.GLFW.GLFW_KEY_ENTER || key == org.lwjgl.glfw.GLFW.GLFW_KEY_KP_ENTER)
+                return flowsheet.finishName(true, GuiCanvas.measure(font));
+        }
+        return ProcessUi.textKeyPressed(this, key, scan, mods)
                 || page.equals("program") && program.keyPressed(key) || super.keyPressed(key, scan, mods);
     }
 }

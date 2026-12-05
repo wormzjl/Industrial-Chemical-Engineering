@@ -192,3 +192,17 @@ FT-0001 is the crude-feed meter on the charge pump's discharge into the first pr
 An ordinary pipe is bidirectional. Tags, Trends, flowsheet bubbles and linked walls now show the mass or volume flow magnitude for standalone pipe flowmeters. The archived FT-0001 sample displays 159.42 kg/s. Valve-integral and equipment-port channels carry their own directional reference and keep their signed display. Controllers and alarms receive the raw sensor reading. The presentation change applies to existing test-world meters.
 
 All ten checks in the focused DCS presentation class passed. They cover both pipe sample signs, the signed valve and equipment channels, and preservation of the controller input. The corrected reading in a live test world remains unverified.
+## DCS stream editing and simulator parity
+
+The DCS Flowsheet now picks open boundary boxes, stream labels and pipe segments through the simulator's hit tests. Dragging a boundary box sets its diagram position and keeps automatic obstacle routing. Dragging a segment makes a visual route with the equipment ports held in place. Double-clicking a stream opens the inline name field. A named stream also appears in Find, and the shared painter draws its selection.
+
+The console saves the name and route as independent edits. They follow the physical stream key across publications, including reversals in the drawn direction. A blank name restores the default. Generated test-world consoles seed feed, product and utility names from the registered endpoints, including Naphtha, Kerosene, Diesel, Gas oil and Residue. A linked display wall uses the same published sheet.
+
+The 130 focused checks covered GUI layout, shared routing, the saved stream fields and wire codecs. Offline renders exercised the moved and renamed outlet at compact and wide console sizes in both themes and in the wall mirror.
+
+| Remaining GUI difference | Code to reuse | Work still needed |
+|---|---|---|
+| Simulator shows specific port names and the attached stream on hover | `SheetLayout.at` and the neutral port label parts of `SimulatorPage` and `StreamDoors` | Add DCS hovers for the physical equipment ports and keep simulator-only wiring actions out of them. |
+| Simulator opens a stream detail view with solved composition and conditions | `Column`, display-unit formatting and `ContentsTable` | Bind them to valid cached measurements for that physical pipe. Draw unavailable readings when the station has no sample. |
+| Simulator can undo layout edits | `StreamRoutes` plus the existing route selection and painter | Store compact DCS layout revisions and undo only cosmetic edits, with shared-station conflict handling. |
+| Simulator creates, deletes and reconnects units and streams and runs design tools | Shared painter and layout, which both already use | DCS derives its connections from the built plant. Keep topology edits and design solves on the simulator or the physical build tools. |

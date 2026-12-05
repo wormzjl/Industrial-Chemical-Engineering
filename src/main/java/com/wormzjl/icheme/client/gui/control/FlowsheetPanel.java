@@ -25,6 +25,14 @@ public final class FlowsheetPanel {
     /** The most readings an equipment's panel lists before "and n more". */
     public static final int READINGS = 8;
 
+    public static List<Column.Row> stream(String name, boolean editable, HeatControlColumn.Texts t) {
+        var rows = new ArrayList<Column.Row>();
+        if (!name.isEmpty()) rows.add(new Column.Paragraph(name, Palette.MUTED));
+        if (editable) rows.add(new Column.Buttons(List.of(new Column.Button("stream:rename",
+                t.get("control.flowsheet.stream.rename"), true, t.get("control.flowsheet.stream.rename.hint")))));
+        return List.of(new Column.Group(t.get("control.flowsheet.stream"), t.get("control.flowsheet.stream.hint"), rows));
+    }
+
     /**
      * An active alarm: its instrument's key and ID (a program alarm's: its controller's), its words; (brief 15) its alarm id,
      * whether it is acknowledged, and what a press picks ({@code pick:instrument:<key>}, a program alarm's {@code

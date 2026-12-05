@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
+import com.wormzjl.icheme.science.flowsheet.Flowsheet;
 import com.wormzjl.icheme.science.flowsheet.Params;
 import com.wormzjl.icheme.science.flowsheet.unit.ColumnDoor;
 import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler;
@@ -12,6 +13,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.DataOutputStream;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 import net.minecraft.nbt.NbtIo;
 import org.junit.jupiter.api.Test;
@@ -44,6 +46,32 @@ class PlantSheetTest {
 
     static String end(PlantSheet.End e) {
         return e.isOpen() ? "(" + e.name() + ")" : e.tile() + "." + e.port();
+    }
+
+    @Test
+    void boundaryNameAndRouteFollowItsPhysicalEndWhenFlowReverses() {
+        var specs = List.of(drum("a", "V-1", 0));
+        var nodes = List.of(port(1, "a", "free"), PlantSheet.Node.fold(-4), PlantSheet.Node.open(5, ""));
+        String key = PlantSheet.boundaryKey(5);
+        var styles = Map.of(key, new ControlFacts.StreamStyle("Default feed", "Crude charge",
+                List.of(new ControlFacts.Place(14, 28), new ControlFacts.Place(42, 56))));
+        var forward = new PlantSheet.Island(nodes, List.of(new PlantSheet.Run(91, 0, 1, null, null, 1),
+                new PlantSheet.Run(18, 1, 2, null, null, 1)));
+        var backward = new PlantSheet.Island(nodes, List.of(new PlantSheet.Run(91, 0, 1, null, null, -1),
+                new PlantSheet.Run(18, 1, 2, null, null, -1)));
+        var outward = PlantSheet.build(specs, List.of(forward), Map.of(), styles);
+        var inward = PlantSheet.build(specs, List.of(backward), Map.of(), styles);
+        var out = outward.streams().getFirst();
+        var in = inward.streams().getFirst();
+        assertEquals("18", in.id());
+        assertEquals("91", out.id());
+        assertEquals(key, out.key());
+        assertEquals(out.key(), in.key());
+        assertEquals("Crude charge", in.name());
+        assertEquals("Default feed", in.defaultName());
+        assertEquals(List.of(new Flowsheet.Point(14, 28), new Flowsheet.Point(42, 56)), in.route());
+        assertEquals(in.route().reversed(), out.route());
+        assertEquals(out, PlantSheet.load(outward.save()).streams().getFirst());
     }
 
     @Test

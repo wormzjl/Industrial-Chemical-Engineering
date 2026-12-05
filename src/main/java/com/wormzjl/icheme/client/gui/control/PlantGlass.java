@@ -43,7 +43,14 @@ public final class PlantGlass {
     }
 
     /** What the glass draws: the sheet laid out, its state, the bubbles placed and what they show. */
-    public record Sheet(SheetLayout layout, SheetState state, PlantOverlay.Overlay overlay, Map<String, PlantOverlay.Shown> shown) {}
+    public record StreamMove(@Nullable Rect pill, int[] segment) {}
+
+    public record Sheet(SheetLayout layout, SheetState state, PlantOverlay.Overlay overlay, Map<String, PlantOverlay.Shown> shown,
+                        @Nullable StreamMove streamMove) {
+        public Sheet(SheetLayout layout, SheetState state, PlantOverlay.Overlay overlay, Map<String, PlantOverlay.Shown> shown) {
+            this(layout, state, overlay, shown, null);
+        }
+    }
 
     /**
      * Draws the status line ({@code status} in tone {@code tone}) in {@code statusLine} and the glass in {@code glass}, the view laid
@@ -57,7 +64,11 @@ public final class PlantGlass {
         view.layout(box);
         if (sheet != null) {
             var layout = sheet.layout();
-            var selected = picked != null && picked.kind().equals("tile") ? new SheetGestures.Selection(true, picked.key()) : null;
+            var selected = picked == null ? null : switch (picked.kind()) {
+                case "tile" -> new SheetGestures.Selection(true, picked.key());
+                case "stream" -> new SheetGestures.Selection(false, picked.key());
+                default -> null;
+            };
             SheetPainter.draw(c, layout, sheet.state(), view, selected, null, t);
             c.clip(box);
             var p = new FlowsheetPainter(c, (int) Math.round(view.canvasX(0)), (int) Math.round(view.canvasY(0)), view.zoom(), 1);
@@ -68,7 +79,13 @@ public final class PlantGlass {
                 var part = b == null ? null : PlantOverlay.part(b, picked.slot());
                 if (part != null) frame(c, view, part.rect());
             }
-            if (moving != null) {
+            var streamMove = sheet.streamMove();
+            if (streamMove != null) {
+                if (streamMove.pill() != null) frame(c, view, streamMove.pill());
+                var segment = streamMove.segment();
+                if (segment.length == 4)
+                    p.line(segment[0], segment[1], segment[2], segment[3], com.wormzjl.icheme.client.gui.common.kit.Palette.ACCENT);
+            } else if (moving != null) {
                 var b = layout.box(moving.tile());
                 if (b != null) {
                     var r = b.rect();

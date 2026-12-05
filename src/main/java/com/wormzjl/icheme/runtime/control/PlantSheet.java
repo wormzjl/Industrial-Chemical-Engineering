@@ -1,6 +1,7 @@
 package com.wormzjl.icheme.runtime.control;
 
 import com.google.gson.JsonParser;
+import com.wormzjl.icheme.science.flowsheet.Flowsheet;
 import com.wormzjl.icheme.science.flowsheet.Params;
 import com.wormzjl.icheme.science.flowsheet.Port;
 import com.wormzjl.icheme.science.flowsheet.UnitTypes;
@@ -141,8 +142,32 @@ public record PlantSheet(List<Tile> tiles, List<Stream> streams, int hidden, Lis
         }
     }
 
-    /** A stream from upstream to downstream, identified by its compiled pipe and drawing leg, or by the tee for a stub. */
-    public record Stream(String id, End from, End to, long pipe) {
+    /**
+     * A stream from upstream to downstream. Its drawn id follows the leading pipe; its presentation key
+     * and canonical route orientation stay with the physical stream when its direction reverses.
+     */
+    public record Stream(String id, End from, End to, long pipe, String key, String name, String defaultName,
+                         List<Flowsheet.Point> route, boolean routeReversed) {
+        public Stream {
+            route = List.copyOf(route);
+        }
+
+        public Stream(String id, End from, End to, long pipe) {
+            this(id, from, to, pipe, id, boundaryName(from, to), boundaryName(from, to), List.of(), false);
+        }
+
+        public Stream withPresentation(String name, List<Flowsheet.Point> route) {
+            return new Stream(id, from, to, pipe, key, name, defaultName, route, routeReversed);
+        }
+
+        private static String boundaryName(End from, End to) {
+            return !from.isOpen() || from.name().isEmpty() ? to.name() : from.name();
+        }
+    }
+
+    /** The presentation key of an unambiguous boundary reservoir, also used by generated worlds to seed names. */
+    public static String boundaryKey(long node) {
+        return "open:" + node;
     }
 
     /**
@@ -199,6 +224,11 @@ public record PlantSheet(List<Tile> tiles, List<Stream> streams, int hidden, Lis
 
     /** The sheet of {@code specs} over {@code islands}, the player's {@code places} over the default rule. */
     public static PlantSheet build(List<Spec> specs, List<Island> islands, Map<String, ControlFacts.Place> places) {
+        return build(specs, islands, places, Map.of());
+    }
+
+    public static PlantSheet build(List<Spec> specs, List<Island> islands, Map<String, ControlFacts.Place> places,
+                                   Map<String, ControlFacts.StreamStyle> styles) {
         var bySpec = new LinkedHashMap<String, Spec>();
         var ordered = new ArrayList<>(specs);
         ordered.sort(Comparator.comparing(Spec::id).thenComparing(Spec::key));
@@ -208,7 +238,7 @@ public record PlantSheet(List<Tile> tiles, List<Stream> streams, int hidden, Lis
             if (bySpec.size() == MAX_TILES) hidden++;
             else bySpec.put(spec.key(), spec);
         }
-        var builder = new Builder(bySpec);
+        var builder = new Builder(bySpec, styles);
         for (var island : islands) builder.island(island);
         hidden += builder.hidden;
         return new PlantSheet(builder.tiles(places), builder.streams, hidden, List.of(), builder.streamOf, builder.inner);
@@ -220,6 +250,7 @@ public record PlantSheet(List<Tile> tiles, List<Stream> streams, int hidden, Lis
 
     private static final class Builder {
         final Map<String, Spec> specs;
+        final Map<String, ControlFacts.StreamStyle> styles;
         final Set<String> tees = new HashSet<>();
         final Map<String, List<String>> neighbours = new HashMap<>();
         final Map<String, String> mixerBefore = new HashMap<>();
@@ -228,8 +259,9 @@ public record PlantSheet(List<Tile> tiles, List<Stream> streams, int hidden, Lis
         final Map<Long, Inner> inner = new HashMap<>();
         int hidden;
 
-        Builder(Map<String, Spec> specs) {
+        Builder(Map<String, Spec> specs, Map<String, ControlFacts.StreamStyle> styles) {
             this.specs = specs;
+            this.styles = styles;
         }
 
         /** A walked chain's end: a tile key and port (port null: the tile at no model port), a tee's node, or open with a name. */
@@ -380,8 +412,8 @@ public record PlantSheet(List<Tile> tiles, List<Stream> streams, int hidden, Lis
                 // A run at a tee no drawn tile reaches through tees: neither drawn nor counted.
                 if (c.a().tee() >= 0 && !joined.contains(c.a().tee()) || c.b().tee() >= 0 && !joined.contains(c.b().tee())) continue;
                 // A tile met at no model port: the stream ends open there.
-                if (c.a().key() != null && c.a().port() == null) c = new Chain(new Raw(null, null, "", -1), c.b(), c.pipes(), c.flow());
-                if (c.b().key() != null && c.b().port() == null) c = new Chain(c.a(), new Raw(null, null, "", -1), c.pipes(), c.flow());
+                if (c.a().key() != null && c.a().port() == null) c = new Chain(new Raw(null, null, "", -1, c.a().node()), c.b(), c.pipes(), c.flow());
+                if (c.b().key() != null && c.b().port() == null) c = new Chain(c.a(), new Raw(null, null, "", -1, c.b().node()), c.pipes(), c.flow());
                 if (c.a().open() && c.b().open()) continue;
                 // Directions: the roles first (from an outlet to an inlet; a source's run leaves it, a sink's enters it), then the
                 // flow when the sheet is built, then the lower id to the higher.
@@ -487,6 +519,11 @@ public record PlantSheet(List<Tile> tiles, List<Stream> streams, int hidden, Lis
                 neighbour(key, tile);
             }
             resolved.addAll(added);
+            var boundaryUses = new HashMap<Long, Integer>();
+            for (var c : resolved) {
+                if (c.a().open()) boundaryUses.merge(c.a().node(), 1, Integer::sum);
+                if (c.b().open()) boundaryUses.merge(c.b().node(), 1, Integer::sum);
+            }
             for (var c : resolved) {
                 if (streams.size() == MAX_STREAMS) {
                     hidden++;
@@ -496,12 +533,45 @@ public record PlantSheet(List<Tile> tiles, List<Stream> streams, int hidden, Lis
                 // A tee's stub: its tee's key and the port it leaves the tee by, so an unrelated tee moves no id.
                 boolean atA = c.a().key() != null && tees.contains(c.a().key());
                 String id = pipe != null ? pipe.streamId() : (atA ? c.a().key() + ":" + c.a().port() : c.b().key() + ":" + c.b().port());
-                streams.add(new Stream(id, end(c.a()), end(c.b()), pipe == null ? 0 : pipe.id()));
+                streams.add(stream(c, id, pipe == null ? 0 : pipe.id(), boundaryUses));
                 for (var p : c.pipes()) {
                     if (p.leg() == 0) streamOf.put(p.id(), id);
                     else streamOf.putIfAbsent(p.id(), id);
                 }
             }
+        }
+
+        /** Give a boundary its reservoir's identity; parallel leads to that reservoir keep distinct routes. */
+        private Stream stream(Chain c, String id, long pipe, Map<Long, Integer> boundaryUses) {
+            var from = end(c.a());
+            var to = end(c.b());
+            var boundary = c.a().open() ? c.a() : c.b().open() ? c.b() : null;
+            String boundaryKey = boundary == null || boundary.node() == 0 ? "" : boundaryKey(boundary.node());
+            String key;
+            if (!boundaryKey.isEmpty() && boundaryUses.get(boundary.node()) == 1) {
+                key = boundaryKey;
+            } else if (c.pipes().isEmpty()) {
+                key = "stub:" + id;
+            } else {
+                var canonical = c.pipes().stream().min(Comparator.comparingLong(Run::id).thenComparingInt(Run::leg)).orElseThrow();
+                key = "wire:" + canonical.streamId();
+            }
+            var style = styles.getOrDefault(key, ControlFacts.StreamStyle.EMPTY);
+            String fallback = style.defaultName();
+            if (fallback.isEmpty() && !boundaryKey.isEmpty()) {
+                fallback = styles.getOrDefault(boundaryKey, ControlFacts.StreamStyle.EMPTY).defaultName();
+            }
+            if (fallback.isEmpty()) fallback = Stream.boundaryName(from, to);
+            String name = style.name().isEmpty() ? fallback : style.name();
+            // The open pill is always first in the canonical route. For a connected line, choose by physical tile and port.
+            boolean reversed = boundary != null ? c.b().open() : anchor(c.a()).compareTo(anchor(c.b())) > 0;
+            var route = reversed ? style.route().reversed() : style.route();
+            return new Stream(id, from, to, pipe, key, name, fallback,
+                    route.stream().map(point -> new Flowsheet.Point(point.x(), point.y())).toList(), reversed);
+        }
+
+        private static String anchor(Raw end) {
+            return end.key() + ":" + end.port();
         }
 
         /** The column and heater symbols can each show a physical pipe between two of their exposed nozzles. */
@@ -629,6 +699,13 @@ public record PlantSheet(List<Tile> tiles, List<Stream> streams, int hidden, Lis
             end(q, "from", stream.from());
             end(q, "to", stream.to());
             if (stream.pipe() != 0) q.putLong("pipe", stream.pipe());
+            if (!stream.key().equals(stream.id())) q.putString("key", stream.key());
+            if (!stream.name().equals(Stream.boundaryName(stream.from(), stream.to()))) q.putString("name", stream.name());
+            if (!stream.defaultName().equals(Stream.boundaryName(stream.from(), stream.to()))) q.putString("defaultName", stream.defaultName());
+            if (!stream.route().isEmpty())
+                q.putIntArray("route", ControlFacts.StreamStyle.saveRoute(stream.route().stream()
+                        .map(p -> new ControlFacts.Place(p.x(), p.y())).toList()));
+            if (stream.routeReversed()) q.putBoolean("routeReversed", true);
             s.add(q);
         }
         root.put("streams", s);
@@ -675,7 +752,14 @@ public record PlantSheet(List<Tile> tiles, List<Stream> streams, int hidden, Lis
         var streams = new ArrayList<Stream>();
         for (var e : root.getList("streams", Tag.TAG_COMPOUND)) {
             var q = (CompoundTag) e;
-            streams.add(new Stream(q.getString("id"), end(q.getCompound("from")), end(q.getCompound("to")), q.getLong("pipe")));
+            var from = end(q.getCompound("from"));
+            var to = end(q.getCompound("to"));
+            String id = q.getString("id"), fallback = Stream.boundaryName(from, to);
+            streams.add(new Stream(id, from, to, q.getLong("pipe"), q.contains("key") ? q.getString("key") : id,
+                    q.contains("name") ? q.getString("name") : fallback,
+                    q.contains("defaultName") ? q.getString("defaultName") : fallback,
+                    ControlFacts.StreamStyle.loadRoute(q.getIntArray("route")).stream().map(p -> new Flowsheet.Point(p.x(), p.y())).toList(),
+                    q.getBoolean("routeReversed")));
         }
         return new PlantSheet(tiles, streams, root.getInt("hidden"), PlantBubbles.load(root.getList("bubbles", Tag.TAG_COMPOUND)), Map.of(), Map.of());
     }

@@ -78,7 +78,12 @@ public final class ControlService {
      * switches off keeps its output where its last write put it.
      */
     private record Edit(ControlPanelMenu menu, long sequence, UUID id, long revision, ControlSettings settings, Change program,
-                        String press, List<UUID> trends, PlaceEdit place, boolean holdOutput, WallSet wall) {
+                        String press, List<UUID> trends, PlaceEdit place, boolean holdOutput, WallSet wall, StreamEdit stream) {
+        Edit(ControlPanelMenu menu, long sequence, UUID id, long revision, ControlSettings settings, Change program, String press,
+             List<UUID> trends, PlaceEdit place, boolean holdOutput, WallSet wall) {
+            this(menu, sequence, id, revision, settings, program, press, trends, place, holdOutput, wall, null);
+        }
+
         Edit(ControlPanelMenu menu, long sequence, UUID id, long revision, ControlSettings settings, Change program, String press,
              List<UUID> trends, PlaceEdit place, boolean holdOutput) {
             this(menu, sequence, id, revision, settings, program, press, trends, place, holdOutput, null);
@@ -94,7 +99,7 @@ public final class ControlService {
 
         /** A console's own edit: its chosen readings, a tile's place or a display wall's settings. */
         boolean console() {
-            return trends != null || place != null || wall != null;
+            return trends != null || place != null || wall != null || stream != null;
         }
     }
 
@@ -113,6 +118,9 @@ public final class ControlService {
     /** A tile's place edit (brief 13): its key and place, or the key alone ({@code place} null) to give it back to the default. */
     record PlaceEdit(String key, ControlFacts.Place place) {}
 
+    /** One independent name or route change, including its reset value (empty name or route). */
+    record StreamEdit(String key, String name, List<ControlFacts.Place> route) {}
+
     /** The answer to a console's trend edit with more readings than a console plots (brief 11). */
     public static final String TOO_MANY_READINGS = "TOO MANY READINGS";
 
@@ -123,32 +131,37 @@ public final class ControlService {
      * A box's latest valid intent in one cadence (brief 3): its settings form (null: as saved) and, where a program edit set it,
      * its program (null: none, the simple form). The edits of one box in a cadence fold into one: each facet keeps its latest.
      */
-    record Intent(ControlSettings settings, boolean programSet, ProgramFacts program, List<UUID> trends, List<PlaceEdit> places, WallSet wall) {
-        static final Intent NONE = new Intent(null, false, null, null, List.of(), null);
+    record Intent(ControlSettings settings, boolean programSet, ProgramFacts program, List<UUID> trends, List<PlaceEdit> places,
+                  WallSet wall, Map<String, ControlFacts.StreamStyle> streams) {
+        static final Intent NONE = new Intent(null, false, null, null, List.of(), null, null);
 
         Intent settings(ControlSettings next) {
-            return new Intent(next, programSet, program, trends, places, wall);
+            return new Intent(next, programSet, program, trends, places, wall, streams);
         }
 
         Intent program(ProgramFacts next) {
-            return new Intent(settings, true, next, trends, places, wall);
+            return new Intent(settings, true, next, trends, places, wall, streams);
         }
 
         /** A console's chosen readings (brief 11): {@code next}, in the order chosen. */
         Intent trends(List<UUID> next) {
-            return new Intent(settings, programSet, program, List.copyOf(next), places, wall);
+            return new Intent(settings, programSet, program, List.copyOf(next), places, wall, streams);
         }
 
         /** A console's tile place (brief 13), after the cadence's earlier ones. */
         Intent place(PlaceEdit next) {
             var all = new ArrayList<>(places);
             all.add(next);
-            return new Intent(settings, programSet, program, trends, List.copyOf(all), wall);
+            return new Intent(settings, programSet, program, trends, List.copyOf(all), wall, streams);
         }
 
         /** A display wall's settings (brief 20): the latest of the cadence. */
         Intent wall(WallSet next) {
-            return new Intent(settings, programSet, program, trends, places, Objects.requireNonNull(next));
+            return new Intent(settings, programSet, program, trends, places, Objects.requireNonNull(next), streams);
+        }
+
+        Intent streams(Map<String, ControlFacts.StreamStyle> next) {
+            return new Intent(settings, programSet, program, trends, places, wall, next);
         }
 
         /** Box {@code panel} after this intent, one revision on. */
@@ -156,7 +169,7 @@ public final class ControlService {
             var nextPlaces = panel.places();
             for (var p : places) nextPlaces = ControlFacts.Panel.placed(nextPlaces, p.key(), p.place());
             var out = panel.edit(settings != null ? settings : panel.settings(), programSet ? program : panel.program(),
-                    trends != null ? trends : panel.trends(), nextPlaces);
+                    trends != null ? trends : panel.trends(), nextPlaces, streams != null ? streams : panel.streams());
             return wall == null || !out.isWall() ? out : out.withWall(out.wall().set(wall.layout(), wall.title(), wall.readings(), wall.view()));
         }
 
@@ -918,6 +931,17 @@ public final class ControlService {
         admit(new Edit(menu, sequence, menu.panel(), revision, null, null, null, null, new PlaceEdit(key, reset ? null : new ControlFacts.Place(x, y)), false));
     }
 
+    /** Queue a stream's label or route for its console's next presentation. */
+    public void stream(ControlPanelMenu menu, long sequence, long revision, String key, String name, List<ControlFacts.Place> route) {
+        if (!ControlFacts.StreamStyle.validKey(key) || !(name == null
+                ? ControlFacts.StreamStyle.validRoute(route) : route == null && ControlFacts.StreamStyle.validName(name))) {
+            if (menu.commands().begin(sequence)) menu.commands().answer(sequence, -1, ColumnCommands.CHANGED);
+            return;
+        }
+        admit(new Edit(menu, sequence, menu.panel(), revision, null, null, null, null, null, false, null,
+                new StreamEdit(key, name, route == null ? null : List.copyOf(route))));
+    }
+
     /** Queues {@code edit}, or answers it at once: CHANGED where its menu may not edit that box, BUSY where the queue is full. */
     private void admit(Edit edit) {
         var menu = edit.menu();
@@ -1152,6 +1176,19 @@ public final class ControlService {
             }
             var prior = accepted.settings(edit.id());
             if (prior == null) prior = Intent.NONE;
+            if (edit.stream() != null) {
+                var stream = edit.stream();
+                var sheet = publication.sheet(panel.id());
+                if (panel.isWall() || sheet == null || sheet.streams().stream().noneMatch(line -> line.key().equals(stream.key()))) {
+                    commands.answer(edit.sequence(), panel.revision(), ColumnCommands.CHANGED);
+                    continue;
+                }
+                var before = prior.streams() == null ? panel.streams() : prior.streams();
+                var after = ControlFacts.Panel.styled(before, stream.key(), stream.name(), stream.route());
+                if (after.size() > ControlFacts.Panel.STREAM_STYLES) commands.answer(edit.sequence(), panel.revision(), ColumnCommands.BUSY);
+                else accepted.accept(edit.id(), panel.revision(), commands, edit.sequence(), prior.streams(after));
+                continue;
+            }
             if (edit.place() != null) {
                 accepted.accept(edit.id(), panel.revision(), commands, edit.sequence(), prior.place(edit.place()));
                 continue;

@@ -787,10 +787,23 @@ public final class ControlExamples {
             }
             var places = places();
             var trends = new ArrayList<UUID>(readings.values());
-            YardKit.console(world, station.identity(), trends, places);
+            YardKit.console(plant, station.identity(), trends, places, streamNames());
             var layout = plan.example == ControlYard.Example.FILL_AND_DRAIN ? WallFacts.Layout.PANES : WallFacts.Layout.SHEET_READINGS;
             YardKit.wallSettings(world, wall, station.identity(), layout, plan.example.title, trends, places);
             IChemE.LOGGER.info("control_yard example={} station={} wall={} readings={}", plan.example.number, station.identity(), wall, readings.keySet());
+        }
+
+        private Map<BlockPos, String> streamNames() {
+            var names = new LinkedHashMap<BlockPos, String>();
+            for (var line : plan.lines) {
+                var label = YardKit.lineLabel(line.name);
+                if (line.start != null && line.finish != null) {
+                    names.put(world(line.start.at), label + (line.start.supply ? " supply" : " outlet"));
+                    names.put(world(line.finish.at), label + (line.finish.supply ? " supply" : " outlet"));
+                } else if (line.start != null) names.put(world(line.start.at), label);
+                else if (line.finish != null) names.put(world(line.finish.at), label);
+            }
+            return names;
         }
 
         /** The station's arrangement: the vessels, the fittings and the ends at their plan places. */

@@ -898,7 +898,7 @@ final class ControlPublication {
                     List.copyOf(instruments), PlantSources.key(world, owners, reached));
             var sheet = cache.get(key, PlantSources.entries(world, hosts, reached),
                     () -> {
-                        var built = PlantSources.sheet(world, hosts, reached, this::label, station.places());
+                        var built = PlantSources.sheet(world, hosts, reached, this::label, station.places(), station.streams());
                         return built.with(PlantBubbles.of(built, instruments, listed, world::pipeIds));
                     });
             root.put("plant", sheet.save());

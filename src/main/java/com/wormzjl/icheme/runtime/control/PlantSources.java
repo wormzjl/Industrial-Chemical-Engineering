@@ -111,7 +111,7 @@ final class PlantSources {
     }
 
     static PlantSheet sheet(FluidWorldAuthority world, ControlHosts hosts, Set<Long> visible, LongFunction<String> label,
-                            Map<String, ControlFacts.Place> places) {
+                            Map<String, ControlFacts.Place> places, Map<String, ControlFacts.StreamStyle> styles) {
         var tiles = new LinkedHashMap<String, Placed>();
         var tileOf = new HashMap<Long, String>();
         var memberOrigins = new HashSet<Long>();
@@ -211,7 +211,7 @@ final class PlantSources {
         var specs = new ArrayList<PlantSheet.Spec>();
         for (var t : tiles.values())
             specs.add(new PlantSheet.Spec(t.key, t.id, t.name, t.kind, t.params, t.devices, t.state, t.x, t.z, parts(t, label)));
-        return PlantSheet.build(specs, islands, places);
+        return PlantSheet.build(specs, islands, places, styles);
     }
 
     /** A desalter's external lines have their own island owners, one for each connected nozzle. */

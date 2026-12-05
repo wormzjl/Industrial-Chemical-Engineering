@@ -4,8 +4,11 @@ import com.wormzjl.icheme.IChemE;
 import com.wormzjl.icheme.runtime.control.ColumnCommands;
 import com.wormzjl.icheme.runtime.control.ConsoleOpens;
 import com.wormzjl.icheme.runtime.control.ConverterCommands;
+import com.wormzjl.icheme.runtime.control.ControlFacts;
 import com.wormzjl.icheme.runtime.control.ControlSettings;
+import com.wormzjl.icheme.runtime.control.PlantSheet;
 import com.wormzjl.icheme.runtime.fluid.FluidWorldAuthority;
+import com.wormzjl.icheme.science.flowsheet.Flowsheet;
 import com.wormzjl.icheme.world.inventory.AlarmBeaconMenu;
 import com.wormzjl.icheme.world.inventory.ControlPanelMenu;
 
@@ -363,6 +366,52 @@ public final class ControlNetwork {
 
         @Override
         public Type<TilePlace> type() {
+            return TYPE;
+        }
+    }
+
+    /** One stream label or canonical route edit. An empty value gives that part back to its default. */
+    public record StreamEdit(int menu, long sequence, long revision, String key, String name, List<ControlFacts.Place> route)
+            implements CustomPacketPayload {
+        public static final Type<StreamEdit> TYPE = ControlNetwork.type("control_stream");
+        public static final StreamCodec<RegistryFriendlyByteBuf, StreamEdit> CODEC =
+                StreamCodec.of((b, p) -> {
+                    b.writeVarInt(p.menu());
+                    b.writeVarLong(p.sequence());
+                    b.writeVarLong(p.revision());
+                    b.writeUtf(p.key(), ControlFacts.Panel.KEY_LENGTH);
+                    b.writeBoolean(p.name() != null);
+                    if (p.name() != null) {
+                        b.writeUtf(p.name(), ControlFacts.StreamStyle.MAX_NAME);
+                    } else {
+                        b.writeVarInt(p.route().size());
+                        for (var point : p.route()) {
+                            b.writeVarInt(point.x());
+                            b.writeVarInt(point.y());
+                        }
+                    }
+                }, b -> {
+                    int menu = b.readVarInt();
+                    long sequence = b.readVarLong(), revision = b.readVarLong();
+                    String key = b.readUtf(ControlFacts.Panel.KEY_LENGTH);
+                    if (b.readBoolean()) {
+                        return new StreamEdit(menu, sequence, revision, key, b.readUtf(ControlFacts.StreamStyle.MAX_NAME), null);
+                    }
+                    int count = Wire.count(b, ControlFacts.StreamStyle.MAX_ROUTE, 2, "stream route point");
+                    var route = new ArrayList<ControlFacts.Place>(count);
+                    for (int i = 0; i < count; i++) route.add(new ControlFacts.Place(b.readVarInt(), b.readVarInt()));
+                    return new StreamEdit(menu, sequence, revision, key, null, route);
+                });
+
+        public StreamEdit {
+            if ((name == null) == (route == null) || route != null && route.size() > ControlFacts.StreamStyle.MAX_ROUTE) {
+                throw new IllegalArgumentException("Invalid stream edit");
+            }
+            if (route != null) route = List.copyOf(route);
+        }
+
+        @Override
+        public Type<StreamEdit> type() {
             return TYPE;
         }
     }
@@ -794,6 +843,16 @@ public final class ControlNetwork {
                         FluidWorldAuthority.find(player.server).ifPresent(w -> w.controls().place(menu, p.sequence, p.revision, p.key, p.reset, p.x, p.y));
                 });
         r.playToServer(
+                StreamEdit.TYPE,
+                StreamEdit.CODEC,
+                (p, c) -> {
+                    if (c.player() instanceof ServerPlayer player
+                            && player.containerMenu instanceof ControlPanelMenu menu
+                            && menu.containerId == p.menu())
+                        FluidWorldAuthority.find(player.server).ifPresent(w ->
+                                w.controls().stream(menu, p.sequence(), p.revision(), p.key(), p.name(), p.route()));
+                });
+        r.playToServer(
                 Browse.TYPE,
                 Browse.CODEC,
                 (p, c) -> {
@@ -999,6 +1058,16 @@ public final class ControlNetwork {
     /** A tile's place on a console's plant sheet (brief 13), sent when a drag ends; {@code reset} gives it back to the default rule. */
     public static void place(int menu, long sequence, long revision, String key, boolean reset, int x, int y) {
         PacketDistributor.sendToServer(new TilePlace(menu, sequence, revision, key, reset, x, y));
+    }
+
+    public static void renameStream(int menu, long sequence, long revision, String key, String name) {
+        PacketDistributor.sendToServer(new StreamEdit(menu, sequence, revision, key, name.strip(), null));
+    }
+
+    public static void routeStream(int menu, long sequence, long revision, PlantSheet.Stream stream, List<Flowsheet.Point> route) {
+        var canonical = stream.routeReversed() ? route.reversed() : route;
+        PacketDistributor.sendToServer(new StreamEdit(menu, sequence, revision, stream.key(), null,
+                canonical.stream().map(p -> new ControlFacts.Place(p.x(), p.y())).toList()));
     }
 
     /**

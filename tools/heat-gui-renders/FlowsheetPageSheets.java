@@ -5,7 +5,9 @@ import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind;
 import com.wormzjl.icheme.client.gui.common.DialogColumns;
 import com.wormzjl.icheme.client.gui.common.HeatControlColumn;
 import com.wormzjl.icheme.client.gui.common.kit.Column;
+import com.wormzjl.icheme.client.gui.common.kit.Measure;
 import com.wormzjl.icheme.client.gui.common.kit.Palette;
+import com.wormzjl.icheme.client.gui.common.kit.PanelSkin;
 import com.wormzjl.icheme.client.gui.common.kit.Rect;
 import com.wormzjl.icheme.client.gui.common.kit.ScrollView;
 import com.wormzjl.icheme.client.gui.common.kit.Skin;
@@ -13,13 +15,18 @@ import com.wormzjl.icheme.client.gui.control.FlowsheetPanel;
 import com.wormzjl.icheme.client.gui.control.PlantGestures;
 import com.wormzjl.icheme.client.gui.control.PlantGlass;
 import com.wormzjl.icheme.client.gui.control.PlantOverlay;
+import com.wormzjl.icheme.client.gui.control.ProgramUnits;
 import com.wormzjl.icheme.client.gui.control.TrendPlot;
+import com.wormzjl.icheme.client.gui.control.WallPainter;
+import com.wormzjl.icheme.client.gui.control.WallView;
 import com.wormzjl.icheme.client.gui.flowsheet.SheetLayout;
 import com.wormzjl.icheme.client.gui.flowsheet.SheetState;
 import com.wormzjl.icheme.client.gui.flowsheet.SheetView;
 import com.wormzjl.icheme.client.gui.flowsheet.SimulatorFrame;
 import com.wormzjl.icheme.runtime.control.PlantBubbles;
 import com.wormzjl.icheme.runtime.control.PlantSheet;
+import com.wormzjl.icheme.runtime.control.WallFacts;
+import com.wormzjl.icheme.science.flowsheet.Flowsheet;
 import com.wormzjl.icheme.science.flowsheet.Params;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -27,6 +34,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.DoubleUnaryOperator;
+import net.minecraft.nbt.CompoundTag;
 
 /**
  * The DCS's Flowsheet page as shipped (batch 2026-12-01-control-system, brief 13 step 7): the plant of sheet 16 (the bundled crude
@@ -45,34 +53,49 @@ final class FlowsheetPageSheets {
     static final int[][] SIZES = {{944, 524}, {464, 254}, {320, 240}};
     static final HeatControlColumn.Texts T = ControlPageSheets.TEXTS;
     static final List<String> CASES = List.of("nothing", "controller", "instrument", "equipment", "column", "member", "valve", "placeholder", "forty", "refusal",
-            "hand", "hand-state", "alarms", "acknowledged", "connections", "instrument-hover");
+            "hand", "hand-state", "alarms", "acknowledged", "connections", "instrument-hover", "streams");
 
     static void render(Path out) throws Exception {
         for (var size : SIZES) {
             String px = size[0] + "x" + size[1];
             var f = DcsColumns.frame(size[0] + 8, size[1] + 8);
-            for (var which : CASES)
+            for (var which : CASES) {
+                String caption = switch (which) {
+                    case "streams" -> "DCS streams at " + px;
+                    case "instrument-hover" -> "Flowsheet at " + px + ", chart hover";
+                    default -> "Sheet 16, shipped: Flowsheet at " + px + ", " + switch (which) {
+                        case "nothing" -> "nothing picked";
+                        case "controller" -> "a controller picked (LIC-0107)";
+                        case "instrument" -> "a recorded instrument picked";
+                        case "equipment" -> "an equipment picked (P-101)";
+                        case "column" -> "a column picked, with Open page (T-101)";
+                        case "member" -> "a column's member picked (the reflux pump, unit 1 of 2)";
+                        case "valve" -> "a column's valve picked (the reflux valve, a fitting)";
+                        case "placeholder" -> "a placeholder tile picked (a column not assembled)";
+                        case "refusal" -> "Open page refused: its area is not loaded (P-101)";
+                        case "hand" -> "brief 15: a controller in Hand, its output held at 3.42 kg/s, with Release (LIC-0107)";
+                        case "hand-state" -> "brief 15: a shutoff valve's controller in Hand, Closed or Open (XIC-0108)";
+                        case "alarms" -> "brief 15: nothing picked, three alarms: one not acknowledged, one acknowledged, a program alarm";
+                        case "acknowledged" -> "brief 15: an instrument in an acknowledged alarm (PT-0011, No power)";
+                        case "connections" -> "pipe and vessel connections";
+                        default -> "a plant of 40 tiles, fitted";
+                    };
+                };
                 SimulatorPrototypes.both(out, "16-shipped-flowsheet-" + which + "-" + px, f.width(), f.height(), (d, s) -> page(d, f, which),
-                        (which.equals("instrument-hover") ? "Flowsheet at " + px + ", " : "Sheet 16, shipped: Flowsheet at " + px + ", ") + switch (which) {
-                            case "nothing" -> "nothing picked";
-                            case "controller" -> "a controller picked (LIC-0107)";
-                            case "instrument" -> "a recorded instrument picked";
-                            case "instrument-hover" -> "chart hover";
-                            case "equipment" -> "an equipment picked (P-101)";
-                            case "column" -> "a column picked, with Open page (T-101)";
-                            case "member" -> "a column's member picked (the reflux pump, unit 1 of 2)";
-                            case "valve" -> "a column's valve picked (the reflux valve, a fitting)";
-                            case "placeholder" -> "a placeholder tile picked (a column not assembled)";
-                            case "refusal" -> "Open page refused: its area is not loaded (P-101)";
-                            case "hand" -> "brief 15: a controller in Hand, its output held at 3.42 kg/s, with Release (LIC-0107)";
-                            case "hand-state" -> "brief 15: a shutoff valve's controller in Hand, Closed or Open (XIC-0108)";
-                            case "alarms" -> "brief 15: nothing picked, three alarms: one not acknowledged, one acknowledged, a program alarm";
-                            case "acknowledged" -> "brief 15: an instrument in an acknowledged alarm (PT-0011, No power)";
-                            case "connections" -> "pipe and vessel connections";
-                            default -> "a plant of 40 tiles, fitted";
-                        }, List.of(which.equals("connections") ? "DCS pipe routing and separate blanketing, process vapor and relief nozzles."
+                        caption, List.of(which.equals("connections") ? "DCS pipe routing and separate blanketing, process vapor and relief nozzles."
                                 : "Drawn by the shipped PlantOverlay, PlantGlass and FlowsheetPanel on the crude unit example as a PlantSheet. Names and values are illustrative."));
+            }
         }
+        int cols = 5, rows = 3;
+        SimulatorPrototypes.single(out, "16-shipped-flowsheet-streams-wall", cols * WallPainter.CELL, rows * WallPainter.CELL, (d, s) -> {
+            var plant = products(d.m);
+            var view = new WallView("Crude unit", WallFacts.Layout.SHEET_READINGS, plant.sheet(), plant.shown(), List.of(), "", List.of(), List.of(), null);
+            var display = new CompoundTag();
+            var screen = new CompoundTag();
+            screen.putString("tab", "FLOWSHEET");
+            display.put("screen", screen);
+            WallPainter.mirror(d.c, PanelSkin.DARK, view, display, cols, rows, ProgramUnits.SI, T);
+        }, "The linked wall mirrors the named and moved products", List.of("Drawn through the shipped Flowsheet mirror."));
         // Brief 14: a valve's page opened from the console, Back to console in its footer, at the design size and the smallest window.
         for (var size : new int[][]{{464, 254}, {320, 240}}) {
             String px = size[0] + "x" + size[1];
@@ -167,6 +190,27 @@ final class FlowsheetPageSheets {
         };
     }
 
+    /** A close view of named product streams and the diesel outlet after a schematic edit. */
+    private static Plant products(Measure measure) {
+        var base = crude(false).sheet();
+        var column = base.tiles().stream().filter(t -> t.id().equals("T-101")).findFirst().orElseThrow();
+        var labels = Map.of("NAPHTHA", "Naphtha", "KERO", "Kerosene", "DIESEL", "Diesel product", "AGO", "Gas oil");
+        var streams = new ArrayList<>(base.streams().stream()
+                .filter(s -> labels.containsKey(s.id())).map(s -> s.withPresentation(labels.get(s.id()), List.of())).toList());
+        var layout = PlantOverlay.layout(new PlantSheet(List.of(column), streams, 0), measure);
+        var outlet = layout.line("DIESEL").end();
+        streams.replaceAll(s -> s.id().equals("DIESEL") ? s.withPresentation(s.name(),
+                List.of(new Flowsheet.Point(PlantGestures.snap(outlet.x() + 70), PlantGestures.snap(outlet.y())))) : s);
+        var bubbles = List.of(
+                instrument("FT-0005", "Naphtha flow", new PlantBubbles.Anchor("", "NAPHTHA", "", "")),
+                instrument("FT-0006", "Kerosene flow", new PlantBubbles.Anchor("", "KERO", "", "")),
+                instrument("FT-0007", "Diesel flow", new PlantBubbles.Anchor("", "DIESEL", "", "")),
+                instrument("FT-0008", "Gas oil flow", new PlantBubbles.Anchor("", "AGO", "", "")));
+        var shown = Map.of("FT-0005", new PlantOverlay.Shown("562 kg/min", 0), "FT-0006", new PlantOverlay.Shown("1108 kg/min", 0),
+                "FT-0007", new PlantOverlay.Shown("655 kg/min", 0), "FT-0008", new PlantOverlay.Shown("453 kg/min", 0));
+        return new Plant(new PlantSheet(List.of(column), streams, 0, bubbles, Map.of(), Map.of()), shown);
+    }
+
     static PlantBubbles.Bubble instrument(String id, String name, PlantBubbles.Anchor at) {
         return new PlantBubbles.Bubble(id, id, false, id.substring(0, id.indexOf('-')), name, at, List.of(), List.of());
     }
@@ -218,6 +262,7 @@ final class FlowsheetPageSheets {
         var plant = switch (which) {
             case "forty" -> forty();
             case "connections" -> connections();
+            case "streams" -> products(d.m);
             default -> crude(which.equals("placeholder"));
         };
         // Brief 15: in the alarm cases PT-0011 is in an acknowledged alarm (the red ring, no fill).
@@ -234,9 +279,10 @@ final class FlowsheetPageSheets {
             case "member" -> new PlantOverlay.Pick("member", "T-101", "reflux_pump:0");
             case "valve" -> new PlantOverlay.Pick("member", "T-101", "reflux_valve:0");
             case "placeholder" -> new PlantOverlay.Pick("tile", "T-201", "");
+            case "streams" -> PlantOverlay.pick(plant.sheet().streams().stream().filter(s -> s.id().equals("DIESEL")).findFirst().orElseThrow());
             default -> null;
         };
-        boolean wide = d.w + 8 >= 600, panel = wide || picked != null, editor = true;
+        boolean wide = d.w + 8 >= 600, panel = wide || picked != null && !picked.kind().equals("stream"), editor = true;
         // The frame: the title, the tabs (Flowsheet latched), Close and Apply (primary while a controller's faceplate shows).
         d.skin.title(d.c, 10, 10, "DCS console");
         var tabs = DcsColumns.tabs(0, T);
@@ -257,7 +303,12 @@ final class FlowsheetPageSheets {
         if (wide || which.equals("connections")) gestures.fit(PlantOverlay.bounds(layout.bounds(), overlay));
         else {
             double[] at = point(layout, overlay, picked != null ? picked : new PlantOverlay.Pick("tile", plant.sheet().tiles().getFirst().id(), ""));
-            if (at != null) gestures.centre(at[0], at[1]);
+            if (at != null) {
+                if (which.equals("streams")) {
+                    view.zoom(.75, box.x() + box.w() / 2.0, box.y() + box.h() / 2.0);
+                    gestures.centre(at[0] - 36, at[1] - 26);
+                } else gestures.centre(at[0], at[1]);
+            }
         }
         var state = new SheetState(sheet, null, null, 0, null);
         String reply = which.equals("refusal") ? T.get("control.console.unloaded") : "";
@@ -311,6 +362,10 @@ final class FlowsheetPageSheets {
     }
 
     static double[] point(SheetLayout layout, PlantOverlay.Overlay overlay, PlantOverlay.Pick p) {
+        if (p.kind().equals("stream")) {
+            var line = layout.line(p.key());
+            return new double[]{line.end().x(), line.end().y()};
+        }
         if (p.kind().equals("instrument") || p.kind().equals("controller"))
             for (var b : overlay.bubbles()) if (b.bubble().key().equals(p.key())) return new double[]{b.x(), b.y()};
         var box = layout.box(p.key());
@@ -336,6 +391,7 @@ final class FlowsheetPageSheets {
                         : T.get("control.flowsheet.status.instrument", "LT-0107", "81.0 %");
                 case "controller" -> T.get("control.flowsheet.status.controller", "LIC-0107", "Column bottom level");
                 case "member" -> T.get("control.flowsheet.status.member", p.slot().startsWith("reflux_valve") ? "CV-0014" : "P-0011", "T-101");
+                case "stream" -> plant.streams().stream().filter(s -> s.key().equals(p.slot())).findFirst().orElseThrow().name();
                 default -> {
                     var t = plant.tiles().stream().filter(x -> x.id().equals(p.key())).findFirst().orElseThrow();
                     yield T.get("control.flowsheet.status.tile", (t.id() + " " + t.name()).strip());
@@ -407,6 +463,7 @@ final class FlowsheetPageSheets {
                     List.of("LT-0107", "TT-0102", "FT-0101"), T);
         }
         return switch (p.kind()) {
+            case "stream" -> FlowsheetPanel.stream(plant.streams().stream().filter(s -> s.key().equals(p.slot())).findFirst().orElseThrow().name(), editor, T);
             case "controller" -> FlowsheetPanel.controller(lic(), editor, null, d.m, T);
             case "instrument" -> FlowsheetPanel.instrument("LT-0107 Column bottom level", "81.0", "%", T.get("control.dcs.quality.available"), T.get("control.alarm.level_high"),
                     T.get("control.flowsheet.where", "T-101"), true, false, editor, List.of("LIC-0107"), d.m, T);

@@ -13,6 +13,7 @@ import com.wormzjl.icheme.runtime.control.PlantSheet;
 import com.wormzjl.icheme.science.equipment.ColumnComponents;
 import com.wormzjl.icheme.science.equipment.ColumnTrays;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
+import com.wormzjl.icheme.science.flowsheet.Flowsheet;
 import com.wormzjl.icheme.science.flowsheet.Params;
 import com.wormzjl.icheme.science.flowsheet.Port;
 import com.wormzjl.icheme.science.flowsheet.unit.ColumnDoor;
@@ -58,6 +59,36 @@ class PlantOverlayTest {
         assertNotNull(layout.line("8").end(), "an open end is a pill");
         assertNotNull(layout.line("9").start());
         assertNotNull(layout.place("COL-0010", "distillate"));
+    }
+
+    @Test
+    void aMovedAndRenamedOutletKeepsItsNozzleAndRoutesAroundEquipment() {
+        var source = tile("V-0001", PlantKinds.structure(EquipmentShape.Kind.DRUM, false, null),
+                Params.none(), List.of(1L), 40, 100, true, List.of());
+        var outlet = new PlantSheet.Stream("8", new PlantSheet.End(source.id(), "oil", ""), PlantSheet.End.open("Oil"), 8);
+        var before = PlantOverlay.layout(new PlantSheet(List.of(source), List.of(outlet), 0), M);
+        var nozzle = before.place(source.id(), "oil");
+        var blocker = new PlantSheet.Tile("FLARE", "FLARE", "", "flare", null,
+                Params.none(), List.of(2L), "", nozzle.x() + 1, 115, true, List.of());
+        int movedX = 280, movedY = nozzle.y();
+        var moved = outlet.withPresentation("Oil to storage", List.of(new Flowsheet.Point(movedX, movedY)));
+        var plant = new PlantSheet(List.of(source, blocker), List.of(moved), 0);
+        var layout = PlantOverlay.layout(plant, M);
+        var drawn = layout.line(moved.id());
+
+        assertArrayEquals(new int[]{nozzle.x(), nozzle.y()}, drawn.at(true));
+        assertEquals(movedX, drawn.end().x());
+        assertEquals(movedY, drawn.end().y());
+        assertEquals("Oil to storage", drawn.end().text());
+        assertEquals(PlantOverlay.pick(moved), PlantOverlay.pick(layout, new PlantOverlay.Overlay(List.of(), List.of()),
+                plant, movedX, movedY, 1));
+        var box = layout.box(blocker.id()).rect();
+        assertTrue(box.y() < movedY && movedY < box.bottom(), "the straight path would hit the flare");
+        int[] points = drawn.points();
+        boolean detour = false;
+        for (int i = 1; i < points.length; i += 2)
+            if (points[i] <= box.y() || points[i] >= box.bottom()) detour = true;
+        assertTrue(detour, "moving the pill must keep the automatic route active");
     }
 
     @Test

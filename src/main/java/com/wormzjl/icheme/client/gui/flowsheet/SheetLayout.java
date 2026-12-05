@@ -525,7 +525,7 @@ public final class SheetLayout {
             route.add(new int[]{trailX, b.y()});
         }
         int[] points = points(a, b, route);
-        if (physicalPorts && stream.route().isEmpty()) {
+        if (physicalPorts && route.isEmpty()) {
             var source = from == null ? start.rect() : boxes.get(from.unit()).rect();
             var destination = to == null ? end.rect() : boxes.get(to.unit()).rect();
             points = DcsPipeRoute.around(points, a, source, b, destination, obstacles);

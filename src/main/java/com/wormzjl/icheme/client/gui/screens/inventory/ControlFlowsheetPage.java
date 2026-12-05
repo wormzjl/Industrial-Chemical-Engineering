@@ -16,13 +16,16 @@ import com.wormzjl.icheme.client.gui.control.ProgramUnits;
 import com.wormzjl.icheme.client.gui.control.TrendPlot;
 import com.wormzjl.icheme.client.gui.control.TrendReadings;
 import com.wormzjl.icheme.client.gui.flowsheet.SheetLayout;
+import com.wormzjl.icheme.client.gui.flowsheet.SheetGestures;
 import com.wormzjl.icheme.client.gui.flowsheet.SheetState;
 import com.wormzjl.icheme.client.gui.flowsheet.SheetView;
+import com.wormzjl.icheme.client.gui.flowsheet.StreamRoutes;
 import com.wormzjl.icheme.runtime.control.ControlFacts;
 import com.wormzjl.icheme.runtime.control.WallFacts;
 import com.wormzjl.icheme.client.gui.flowsheet.SimulatorFrame;
 import com.wormzjl.icheme.runtime.control.PlantBubbles;
 import com.wormzjl.icheme.runtime.control.PlantSheet;
+import com.wormzjl.icheme.science.flowsheet.Flowsheet;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -65,6 +68,10 @@ final class ControlFlowsheetPage {
 
         /** Sends a tile's place (control_place). */
         void place(long sequence, String key, int x, int y);
+
+        void routeStream(long sequence, PlantSheet.Stream stream, List<Flowsheet.Point> route);
+
+        void renameStream(long sequence, String key, String name);
 
         /** A live value row's value and unit in the client's units; the value "—" with no signal. */
         String[] reading(CompoundTag live);
@@ -115,6 +122,23 @@ final class ControlFlowsheetPage {
     /** Places sent and not yet in the plant, by tile key; the sequences waiting for their answer. */
     private final Map<String, int[]> local = new HashMap<>();
     private final Map<Long, String> submitted = new HashMap<>();
+    private final Map<Long, StreamEdit> streamEdits = new java.util.LinkedHashMap<>();
+    private List<PlantSheet.Stream> shownStreams = List.of();
+    private @Nullable StreamDrag streamDrag;
+    private @Nullable String renameKey, lastStreamClick;
+    private String draftName = "";
+    private long lastStreamClickAt;
+
+    private record StreamDrag(PlantSheet.Stream stream, SheetLayout.Line line, SheetLayout.Hit hit) {}
+
+    private record StreamEdit(String key, @Nullable String name, @Nullable List<Flowsheet.Point> route, boolean reversed) {
+        PlantSheet.Stream show(PlantSheet.Stream stream) {
+            if (!key.equals(stream.key())) return stream;
+            var points = route == null ? stream.route() : reversed == stream.routeReversed() ? route : route.reversed();
+            String label = name == null ? stream.name() : name.isEmpty() ? stream.defaultName() : name;
+            return stream.withPresentation(label, points);
+        }
+    }
     /** Acknowledge keys pressed and not yet answered (brief 15), by sequence: each reads Pending and stays live. */
     private final Map<Long, String> acknowledging = new HashMap<>();
     private PlantOverlay.@Nullable Pick picked;
@@ -179,7 +203,11 @@ final class ControlFlowsheetPage {
             if (l != null && t.placed() && t.x() == l[0] && t.y() == l[1] && !submitted.containsValue(t.key())) local.remove(t.key());
         }
         build(m);
-        if (picked != null && !stands(picked)) picked = null;
+        if (picked != null && picked.kind().equals("stream")) {
+            var stream = stream(picked.slot());
+            picked = stream == null ? null : PlantOverlay.pick(stream);
+        } else if (picked != null && !stands(picked)) picked = null;
+        if (renameKey != null && stream(renameKey) == null) renameKey = null;
         if (wanted != null) want(wanted);
         // The kept pick, once the plant is there: a pick that names a tile no longer drawn falls back to nothing picked.
         if (kept != null && kept.pick() != null && picked == null && stands(kept.pick())) pick(kept.pick(), false);
@@ -200,7 +228,13 @@ final class ControlFlowsheetPage {
             var l = local.get(t.key());
             tiles.add(l == null ? t : new PlantSheet.Tile(t.id(), t.key(), t.name(), t.type(), t.variant(), t.params(), t.hosts(), t.state(), l[0], l[1], true, t.parts()));
         }
-        layout = PlantOverlay.layout(new PlantSheet(tiles, plant.streams(), plant.hidden()), m);
+        var streams = new ArrayList<PlantSheet.Stream>(plant.streams().size());
+        for (var stream : plant.streams()) {
+            for (var edit : streamEdits.values()) stream = edit.show(stream);
+            streams.add(stream);
+        }
+        shownStreams = List.copyOf(streams);
+        layout = PlantOverlay.layout(new PlantSheet(tiles, shownStreams, plant.hidden()), m);
         state = new SheetState(layout.sheet(), null, null, 0, null);
         overlay = PlantOverlay.place(layout, plant.bubbles(), b -> Math.max(m.width(b.id()), 40));
     }
@@ -209,13 +243,14 @@ final class ControlFlowsheetPage {
         return switch (p.kind()) {
             case "instrument", "controller" -> bubble(p.key()) != null;
             case "member" -> part(p) != null;
+            case "stream" -> stream(p.slot()) != null;
             default -> tile(p.key()) != null;
         };
     }
 
     /** Whether the panel shows: always at {@link #WIDE} px and more, else while something is picked. */
     boolean panel(int width) {
-        return width >= WIDE || picked != null;
+        return width >= WIDE || picked != null && !picked.kind().equals("stream");
     }
 
     /** The view laid out over the canvas {@code box} of a window {@code wide} or not; opened once the plant is there. */
@@ -300,11 +335,12 @@ final class ControlFlowsheetPage {
 
     // ---- Input ----
 
-    /** A press at ({@code x}, {@code y}) on the canvas: an editor's press on a tile may move it; any other press may pan or pick. */
+    /** A press on equipment, a stream pill or a line can start a layout edit. */
     boolean press(double x, double y) {
         if (layout == null || !view.box().contains(x, y)) return false;
         String tile = null;
         int tx = 0, ty = 0;
+        streamDrag = null;
         if (host.mayBuild()) {
             var p = pickAt(x, y);
             var b = p != null && p.kind().equals("tile") ? layout.box(p.key()) : null;
@@ -312,6 +348,23 @@ final class ControlFlowsheetPage {
                 tile = p.key();
                 tx = b.unit().x();
                 ty = b.unit().y();
+            }
+            if (p != null && p.kind().equals("stream")) {
+                var hit = layout.at(view.designX(x), view.designY(y), view.zoom());
+                var line = layout.line(p.key());
+                var stream = stream(p.slot());
+                if (stream != null && line != null && hit != null && hit.kind() == SheetLayout.Kind.PILL) {
+                    var pill = hit.start() ? line.start() : line.end();
+                    if (pill != null && !pill.lost()) {
+                        streamDrag = new StreamDrag(stream, line, hit);
+                        tile = stream.key();
+                        tx = pill.x();
+                        ty = pill.y();
+                    }
+                } else if (stream != null && line != null && hit != null && hit.kind() == SheetLayout.Kind.LINE) {
+                    streamDrag = new StreamDrag(stream, line, hit);
+                    tile = stream.key();
+                }
             }
         }
         gestures.press(x, y, tile, tx, ty);
@@ -324,12 +377,32 @@ final class ControlFlowsheetPage {
         return true;
     }
 
-    /** The press ends: a click picks what lies there (nothing: the pick clears); a moved tile's place is sent and shown at once. */
-    boolean release(double x, double y, Measure m) {
+    /** The press ends with a selection or an optimistic layout edit. */
+    boolean release(double x, double y, long now, Measure m) {
         var r = gestures.release(x, y);
+        var drag = streamDrag;
+        streamDrag = null;
         if (r == null) return false;
         if (r.click()) {
-            pick(pickAt(x, y), false);
+            var picked = pickAt(x, y);
+            String key = picked != null && picked.kind().equals("stream") ? picked.slot() : null;
+            boolean twice = key != null && key.equals(lastStreamClick) && now - lastStreamClickAt <= SheetGestures.DOUBLE_CLICK_MS;
+            lastStreamClick = twice ? null : key;
+            lastStreamClickAt = now;
+            pick(picked, false);
+            if (twice && host.mayBuild()) beginRename();
+            return true;
+        }
+        lastStreamClick = null;
+        if (drag != null) {
+            var route = movedRoute(drag, r.px(), r.py());
+            if (route == null || route.equals(drag.stream().route())
+                    || route.size() > com.wormzjl.icheme.runtime.control.ControlFacts.StreamStyle.MAX_ROUTE) return true;
+            long sequence = host.nextSequence();
+            streamEdits.put(sequence, new StreamEdit(drag.stream().key(), null, route, drag.stream().routeReversed()));
+            host.routeStream(sequence, drag.stream(), route);
+            reply = "";
+            build(m);
             return true;
         }
         var t = tile(r.tile());
@@ -340,6 +413,80 @@ final class ControlFlowsheetPage {
         host.place(sequence, t.key(), r.px(), r.py());
         reply = "";
         build(m);
+        return true;
+    }
+
+    private static @Nullable List<Flowsheet.Point> movedRoute(StreamDrag drag, int x, int y) {
+        if (drag.hit().kind() == SheetLayout.Kind.PILL)
+            return StreamRoutes.movePill(drag.line(), drag.hit().start(), x, y);
+        int i = drag.hit().segment() * 2;
+        var points = drag.line().points();
+        boolean horizontal = points[i + 1] == points[i + 3];
+        int dx = horizontal ? 0 : x, dy = horizontal ? y : 0;
+        if (dx == 0 && dy == 0) return null;
+        return StreamRoutes.moveSegment(drag.line(), drag.hit().segment(), dx, dy, points);
+    }
+
+    private @Nullable PlantGlass.StreamMove streamMove() {
+        var drag = streamDrag;
+        var moved = gestures.moving();
+        if (drag == null || moved == null) return null;
+        if (drag.hit().kind() == SheetLayout.Kind.PILL) {
+            var pill = drag.hit().start() ? drag.line().start() : drag.line().end();
+            if (pill == null) return null;
+            var r = pill.rect();
+            return new PlantGlass.StreamMove(r.moved(moved.x() - pill.x(), moved.y() - pill.y()), new int[0]);
+        }
+        int i = drag.hit().segment() * 2;
+        var p = drag.line().points();
+        boolean horizontal = p[i + 1] == p[i + 3];
+        int dx = horizontal ? 0 : moved.x(), dy = horizontal ? moved.y() : 0;
+        return new PlantGlass.StreamMove(null, new int[]{p[i] + dx, p[i + 1] + dy, p[i + 2] + dx, p[i + 3] + dy});
+    }
+
+    private void beginRename() {
+        if (!host.mayBuild() || picked == null || !picked.kind().equals("stream")) return;
+        var stream = stream(picked.slot());
+        if (stream == null) return;
+        renameKey = stream.key();
+        draftName = stream.name();
+        host.rebuild();
+    }
+
+    @Nullable Rect nameBox() {
+        var stream = renameKey == null ? null : stream(renameKey);
+        var line = stream == null || layout == null ? null : layout.line(stream.id());
+        if (line == null) return null;
+        var pill = line.start() != null ? line.start() : line.end();
+        var r = pill == null ? layout.name(line) : pill.rect();
+        var room = gestures.room();
+        int w = Math.min(110, room.w()), h = 15;
+        int x = Math.clamp((int) view.canvasX(r.x()), room.x(), Math.max(room.x(), room.right() - w));
+        int y = Math.clamp((int) view.canvasY(r.y()) - 2, room.y(), Math.max(room.y(), room.bottom() - h));
+        return new Rect(x, y, w, h);
+    }
+
+    String draftName() {
+        return draftName;
+    }
+
+    void draftName(String text) {
+        draftName = text;
+    }
+
+    boolean finishName(boolean save, Measure m) {
+        if (renameKey == null) return false;
+        var stream = stream(renameKey);
+        renameKey = null;
+        String name = draftName.strip();
+        if (save && host.mayBuild() && stream != null && !name.equals(stream.name())) {
+            long sequence = host.nextSequence();
+            streamEdits.put(sequence, new StreamEdit(stream.key(), name, null, false));
+            host.renameStream(sequence, stream.key(), name);
+            reply = "";
+            build(m);
+        }
+        host.rebuild();
         return true;
     }
 
@@ -363,6 +510,11 @@ final class ControlFlowsheetPage {
 
     /** A place's answer: a refusal takes the tile back and says why on the status line. True where the sequence was a place's. */
     boolean answer(long sequence, String text, boolean applied, Measure m) {
+        if (streamEdits.remove(sequence) != null) {
+            if (!applied) reply = text.startsWith("control.") ? host.text(text) : text;
+            build(m);
+            return true;
+        }
         // Open page's or Add controller's refusal (brief 14): its line, translated where it is one of the console's.
         // An Acknowledge's answer (brief 15): its key reads as before; the next view shows the alarms' state.
         if (acknowledging.remove(sequence) != null) {
@@ -410,6 +562,12 @@ final class ControlFlowsheetPage {
     private double @Nullable [] point(PlantOverlay.Pick p) {
         if (layout == null) return null;
         switch (p.kind()) {
+            case "stream" -> {
+                var line = layout.line(p.key());
+                if (line == null) return null;
+                var pill = line.start() != null ? line.start() : line.end();
+                return pill == null ? new double[]{line.midX(), line.midY()} : new double[]{pill.x(), pill.y()};
+            }
             case "instrument", "controller" -> {
                 for (var b : overlay.bubbles()) if (b.bubble().key().equals(p.key())) return new double[]{b.x(), b.y()};
                 return null;
@@ -459,6 +617,7 @@ final class ControlFlowsheetPage {
         }
         for (var b : plant.bubbles())
             if (holds(b.id(), text) || holds(b.name(), text)) return new PlantOverlay.Pick(b.controller() ? "controller" : "instrument", b.key(), "");
+        for (var stream : shownStreams) if (holds(stream.name(), text)) return PlantOverlay.pick(stream);
         return null;
     }
 
@@ -471,6 +630,10 @@ final class ControlFlowsheetPage {
      * {@code previous}, {@code next}, {@code column}, {@code back}, {@code record}, {@code page}. False for any other key.
      */
     boolean act(String key, Data d) {
+        if (key.equals("stream:rename")) {
+            beginRename();
+            return true;
+        }
         if (key.startsWith("zoom:")) {
             gestures.key(key.substring(5), layout == null ? null : PlantOverlay.bounds(layout.bounds(), overlay));
             return true;
@@ -612,6 +775,10 @@ final class ControlFlowsheetPage {
             return FlowsheetPanel.nothing(alarms, listed, recorded, editor, pending, t);
         }
         switch (p.kind()) {
+            case "stream" -> {
+                var stream = stream(p.slot());
+                return stream == null ? List.of() : FlowsheetPanel.stream(stream.name(), editor, t);
+            }
             case "controller" -> {
                 var face = face(d, p.key());
                 var b = bubble(p.key());
@@ -783,6 +950,11 @@ final class ControlFlowsheetPage {
         return null;
     }
 
+    private PlantSheet.@Nullable Stream stream(String key) {
+        for (var stream : shownStreams) if (stream.key().equals(key)) return stream;
+        return null;
+    }
+
     private PlantSheet.@Nullable Tile hostTile(long host) {
         for (var t : plant.tiles()) if (t.hosts().contains(host)) return t;
         return null;
@@ -797,7 +969,7 @@ final class ControlFlowsheetPage {
 
     /** What decides the panel's rows and widgets: the pick, the unit, the rows' kinds and keys (no value, no cursor, no drag). */
     String signature(Data d, boolean narrow, Measure m, HeatControlColumn.Texts t) {
-        var sb = new StringBuilder().append(picked).append(':').append(unit).append(':').append(narrow).append(':');
+        var sb = new StringBuilder().append(picked).append(':').append(unit).append(':').append(narrow).append(':').append(renameKey).append(':');
         shape(rows(d, narrow, m, t), sb);
         return sb.toString();
     }
@@ -827,6 +999,10 @@ final class ControlFlowsheetPage {
         var p = picked;
         if (p != null) {
             switch (p.kind()) {
+                case "stream" -> {
+                    var stream = stream(p.slot());
+                    if (stream != null) return stream.name().isEmpty() ? host.text("control.flowsheet.stream") : stream.name();
+                }
                 case "instrument" -> {
                     var b = bubble(p.key());
                     var row = b == null ? null : live.get(b.key());
@@ -897,7 +1073,7 @@ final class ControlFlowsheetPage {
                     if (a.hasUUID("instance") && a.getUUID("instance").toString().equals(b.key())) alarm = a.getBoolean("acknowledged") ? 3 : 2;
                 shown.put(b.key(), new PlantOverlay.Shown((value[0] + " " + value[1]).strip(), alarm > 0 ? alarm : value[0].equals("—") ? 1 : 0));
             }
-            sheet = new PlantGlass.Sheet(layout, state, overlay, shown);
+            sheet = new PlantGlass.Sheet(layout, state, overlay, shown, streamMove());
         }
         PlantGlass.draw(c, skin, statusLine, status(d), statusTone(d), glass, view, sheet, picked, gestures.moving(), panel, t);
     }

@@ -42,18 +42,22 @@ public final class ControlFacts extends SavedData {
             long host,
             List<UUID> trends,
             Map<String, Place> places,
-            WallFacts wall) {
+            WallFacts wall,
+            Map<String, StreamStyle> streams) {
         private static final Set<String> FIELDS = Set.of("id", "dimension", "position", "dcs", "revision", "settings");
         /** The most readings a console plots (brief 11). */
         public static final int TRENDS = 8;
         /** The most tile places a console keeps (brief 13): a key with no tile stays, the oldest dropped past this. */
         public static final int PLACES = 512;
+        /** The most stream labels and routes a console keeps. */
+        public static final int STREAM_STYLES = 512;
         /** A tile key's longest form and a place's largest coordinate (design px) on the plant sheet. */
         public static final int KEY_LENGTH = 96, REACH = 1 << 20;
 
         public Panel {
             trends = trends == null ? List.of() : List.copyOf(trends);
             places = places == null ? Map.of() : java.util.Collections.unmodifiableMap(new LinkedHashMap<>(places));
+            streams = streams == null ? Map.of() : java.util.Collections.unmodifiableMap(new LinkedHashMap<>(streams));
             Objects.requireNonNull(id);
             Objects.requireNonNull(dimension);
             Objects.requireNonNull(position);
@@ -75,9 +79,16 @@ public final class ControlFacts extends SavedData {
                     || places.size() > PLACES
                     || places.entrySet().stream().anyMatch(e -> e.getKey().isBlank() || e.getKey().length() > KEY_LENGTH || e.getValue() == null
                             || Math.abs(e.getValue().x()) > REACH || Math.abs(e.getValue().y()) > REACH)
+                    || (!dcs || wall != null) && !streams.isEmpty() || streams.size() > STREAM_STYLES
+                    || streams.entrySet().stream().anyMatch(e -> !StreamStyle.validKey(e.getKey()) || e.getValue() == null || e.getValue().empty())
                     // A display wall (brief 20) is a console of its own: no box, no built-in controller.
                     || wall != null && (!dcs || host != 0))
                 throw new IllegalArgumentException("Invalid control panel");
+        }
+
+        public Panel(UUID id, String dimension, BlockPos position, boolean dcs, long revision, ControlSettings settings, ProgramFacts program,
+                     long host, List<UUID> trends, Map<String, Place> places, WallFacts wall) {
+            this(id, dimension, position, dcs, revision, settings, program, host, trends, places, wall, Map.of());
         }
 
         /** A panel that is no display wall. */
@@ -98,18 +109,18 @@ public final class ControlFacts extends SavedData {
 
         /** This display wall moved to origin {@code origin} with facts {@code next} (its shape followed its panels), one revision on. */
         public Panel moved(BlockPos origin, WallFacts next) {
-            return new Panel(id, dimension, origin, dcs, Math.addExact(revision, 1), settings, program, host, trends, places, Objects.requireNonNull(next));
+            return new Panel(id, dimension, origin, dcs, Math.addExact(revision, 1), settings, program, host, trends, places, Objects.requireNonNull(next), streams);
         }
 
         /** This display wall with facts {@code next} at the same revision: the caller's edit counts the revision ({@code ControlService.Intent}). */
         public Panel withWall(WallFacts next) {
-            return new Panel(id, dimension, position, dcs, revision, settings, program, host, trends, places, Objects.requireNonNull(next));
+            return new Panel(id, dimension, position, dcs, revision, settings, program, host, trends, places, Objects.requireNonNull(next), streams);
         }
 
         /** This wall with an updated terminal binding, one revision on. */
         public Panel linkWall(@org.jetbrains.annotations.Nullable UUID terminal) {
             return new Panel(id, dimension, position, dcs, Math.addExact(revision, 1), settings, program, host, trends, places,
-                    wall.linked(terminal));
+                    wall.linked(terminal), streams);
         }
 
         /** A panel with no tile places. */
@@ -167,7 +178,35 @@ public final class ControlFacts extends SavedData {
 
         /** This panel with settings, program, chosen readings and tile places {@code nextPlaces}, one revision on. */
         public Panel edit(ControlSettings next, ProgramFacts nextProgram, List<UUID> nextTrends, Map<String, Place> nextPlaces) {
-            return new Panel(id, dimension, position, dcs, Math.addExact(revision, 1), next, nextProgram, host, nextTrends, nextPlaces, wall);
+            return edit(next, nextProgram, nextTrends, nextPlaces, streams);
+        }
+
+        public Panel edit(ControlSettings next, ProgramFacts nextProgram, List<UUID> nextTrends, Map<String, Place> nextPlaces,
+                          Map<String, StreamStyle> nextStreams) {
+            return new Panel(id, dimension, position, dcs, Math.addExact(revision, 1), next, nextProgram, host, nextTrends, nextPlaces, wall, nextStreams);
+        }
+
+        /** Seed generated boundary names without overwriting a player's choices or previously seeded names. */
+        public Panel withStreamDefaults(Map<String, String> defaults) {
+            var out = new LinkedHashMap<>(streams);
+            defaults.forEach((key, name) -> {
+                var style = out.getOrDefault(key, StreamStyle.EMPTY);
+                if (style.defaultName().isEmpty() && !name.isEmpty()) {
+                    out.put(key, new StreamStyle(name, style.name(), style.route()));
+                }
+            });
+            return out.equals(streams) ? this : edit(settings, program, trends, places, out);
+        }
+
+        /** An edit is local to one stream. Preserve the other facet and retain saved edits if a line is absent from the current scan. */
+        static Map<String, StreamStyle> styled(Map<String, StreamStyle> styles, String key, String name, List<Place> route) {
+            var before = styles.getOrDefault(key, StreamStyle.EMPTY);
+            var after = new StreamStyle(before.defaultName(), name == null ? before.name() : name, route == null ? before.route() : route);
+            if (after.equals(before)) return styles;
+            var out = new LinkedHashMap<>(styles);
+            if (after.empty()) out.remove(key);
+            else out.put(key, after);
+            return out;
         }
 
         /**
@@ -212,13 +251,27 @@ public final class ControlFacts extends SavedData {
                 }
                 t.put("places", list);
             }
+            if (!streams.isEmpty()) {
+                var list = new ListTag();
+                for (var entry : streams.entrySet()) {
+                    var q = new CompoundTag();
+                    q.putString("key", entry.getKey());
+                    var style = entry.getValue();
+                    if (!style.defaultName().isEmpty()) q.putString("defaultName", style.defaultName());
+                    if (!style.name().isEmpty()) q.putString("name", style.name());
+                    if (!style.route().isEmpty()) q.putIntArray("route", StreamStyle.saveRoute(style.route()));
+                    list.add(q);
+                }
+                t.put("streamStyles", list);
+            }
             if (wall != null) t.put("wall", wall.save());
             return t;
         }
 
         /**
          * A panel's saved tag; {@code program}, {@code host}, {@code trends} (brief 11: a console's chosen readings, absent for
-         * none), {@code places} (brief 13: a console's tile places, oldest first, absent for none), {@code wall} (brief 20: a
+         * none), {@code places} (brief 13: a console's tile places, oldest first, absent for none), {@code streamStyles} (a
+         * console's stream labels and routes, absent for none), {@code wall} (brief 20: a
          * display wall's facts, {@link WallFacts}, absent on every other panel) and {@code cells} (read by
          * {@link ControlFacts#load}) are its only optional keys.
          */
@@ -228,6 +281,7 @@ public final class ControlFacts extends SavedData {
             keys.remove("host");
             keys.remove("trends");
             keys.remove("places");
+            keys.remove("streamStyles");
             keys.remove("cells");
             keys.remove("wall");
             if (!keys.equals(FIELDS)
@@ -241,6 +295,7 @@ public final class ControlFacts extends SavedData {
                     || t.contains("host") && !t.contains("host", 4)
                     || t.contains("trends") && !t.contains("trends", 9)
                     || t.contains("places") && !t.contains("places", 9)
+                    || t.contains("streamStyles") && !t.contains("streamStyles", 9)
                     || t.contains("cells") && !t.contains("cells", 9)
                     || t.contains("wall") && !t.contains("wall", 10))
                 throw new IllegalArgumentException("Damaged control panel facts");
@@ -255,7 +310,26 @@ public final class ControlFacts extends SavedData {
                     t.getLong("host"),
                     loadTrends(t),
                     loadPlaces(t),
-                    t.contains("wall") ? WallFacts.load(t.getCompound("wall")) : null);
+                    t.contains("wall") ? WallFacts.load(t.getCompound("wall")) : null,
+                    loadStreamStyles(t));
+        }
+
+        private static Map<String, StreamStyle> loadStreamStyles(CompoundTag t) {
+            if (!t.contains("streamStyles")) return Map.of();
+            var list = t.getList("streamStyles", Tag.TAG_COMPOUND);
+            if (list.isEmpty() || list.size() > STREAM_STYLES) throw new IllegalArgumentException("Damaged control stream styles");
+            var out = new LinkedHashMap<String, StreamStyle>();
+            for (var entry : list) {
+                var q = (CompoundTag) entry;
+                if (!Set.of("key", "name", "defaultName", "route").containsAll(q.getAllKeys()) || !q.contains("key", Tag.TAG_STRING)
+                        || q.contains("name") && (!q.contains("name", Tag.TAG_STRING) || q.getString("name").isEmpty())
+                        || q.contains("defaultName") && (!q.contains("defaultName", Tag.TAG_STRING) || q.getString("defaultName").isEmpty())
+                        || q.contains("route") && (!q.contains("route", Tag.TAG_INT_ARRAY) || q.getIntArray("route").length == 0))
+                    throw new IllegalArgumentException("Damaged control stream style");
+                var style = new StreamStyle(q.getString("defaultName"), q.getString("name"), StreamStyle.loadRoute(q.getIntArray("route")));
+                if (style.empty() || out.put(q.getString("key"), style) != null) throw new IllegalArgumentException("Damaged control stream style");
+            }
+            return out;
         }
 
         /** A console's tile places: absent for none; saved only where not empty, so an empty or mistyped list is damage. */
@@ -289,6 +363,52 @@ public final class ControlFacts extends SavedData {
 
     /** A tile's place on a console's plant sheet (brief 13), design px. */
     public record Place(int x, int y) {
+    }
+
+    /** A stream's generated name, player override and route in its stable orientation, in design pixels. */
+    public record StreamStyle(String defaultName, String name, List<Place> route) {
+        public static final int MAX_NAME = 48, MAX_ROUTE = 64;
+        static final StreamStyle EMPTY = new StreamStyle("", "", List.of());
+
+        public StreamStyle {
+            if (!validName(defaultName) || !validName(name) || !validRoute(route)) {
+                throw new IllegalArgumentException("Invalid control stream style");
+            }
+            route = List.copyOf(route);
+        }
+
+        boolean empty() {
+            return defaultName.isEmpty() && name.isEmpty() && route.isEmpty();
+        }
+
+        static boolean validKey(String key) {
+            return key != null && !key.isBlank() && key.length() <= Panel.KEY_LENGTH;
+        }
+
+        static boolean validName(String name) {
+            return name != null && name.length() <= MAX_NAME && name.equals(name.strip()) && name.chars().noneMatch(Character::isISOControl);
+        }
+
+        static boolean validRoute(List<Place> route) {
+            return route != null && route.size() <= MAX_ROUTE && route.stream().allMatch(point -> point != null
+                    && Math.abs((long) point.x()) <= Panel.REACH && Math.abs((long) point.y()) <= Panel.REACH);
+        }
+
+        static int[] saveRoute(List<Place> route) {
+            var coords = new int[2 * route.size()];
+            for (int i = 0; i < route.size(); i++) {
+                coords[2 * i] = route.get(i).x();
+                coords[2 * i + 1] = route.get(i).y();
+            }
+            return coords;
+        }
+
+        static List<Place> loadRoute(int[] coords) {
+            if (coords.length > 2 * MAX_ROUTE || coords.length % 2 != 0) throw new IllegalArgumentException("Invalid control stream route");
+            var route = new ArrayList<Place>(coords.length / 2);
+            for (int i = 0; i < coords.length; i += 2) route.add(new Place(coords[i], coords[i + 1]));
+            return List.copyOf(route);
+        }
     }
 
     /** The identity of device {@code host}'s own controller (brief 7): one a host, the same in every world. */
