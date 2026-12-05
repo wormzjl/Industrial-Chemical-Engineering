@@ -12,6 +12,7 @@ import com.wormzjl.icheme.science.equipment.EquipmentShape;
 import com.wormzjl.icheme.science.equipment.HeatSides;
 import com.wormzjl.icheme.science.equipment.ShapeRasterizer;
 import com.wormzjl.icheme.science.fluid.network.FlowControl;
+import com.wormzjl.icheme.science.fluid.network.PassiveNetwork;
 import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler;
 import com.wormzjl.icheme.science.flowsheet.Params;
 import com.wormzjl.icheme.science.flowsheet.unit.ColumnDoor;
@@ -190,7 +191,7 @@ final class PlantSources {
             var record = world.registrations().get(host);
             if (record == null) continue;
             var device = record.device();
-            var kind = PlantKinds.device(device.kind(), device.control());
+            var kind = inlineTileKind(device);
             if (kind == null || kind.pill()) continue;
             // A fitting of a COMPLETE column's assembly is inside the column's tile.
             if (columnAt(tiles, position(device.position())) != null) continue;
@@ -291,6 +292,11 @@ final class PlantSources {
                                             Map<Long, String> tileOf, Set<Long> visible, LongFunction<String> label) {
         var graph = snapshot.graph();
         var reservoirs = graph.reservoirs();
+        var registrations = world.registrations();
+        LongFunction<PhysicalFluidTopology.Device> registered = id -> {
+            var record = registrations.get(id);
+            return record == null ? null : record.device();
+        };
         var nodes = new ArrayList<PlantSheet.Node>();
         for (var r : reservoirs) {
             long id = r.id();
@@ -324,23 +330,16 @@ final class PlantSources {
         for (int i = 0; i < pipes.size(); i++) {
             var pipe = pipes.get(i);
             long id = pipe.id();
+            long a = reservoirs.get(pipe.first()).id(), b = reservoirs.get(pipe.second()).id();
+            if (id < 0 && combustionPassage(registered.apply(a), b)) continue;
+            if (fittingPassage(nodes, pipe, tiles, tileOf, registered)) continue;
             // A heat side's own pipe is inside its tile: its ends are the tile's ports (a column's member's by the block's table).
             String side = id < 0 ? tileOf.get(id - HEAT_SIDE_PIPE) : null;
             if (side != null) {
                 var placed = tiles.get(side);
-                long device = id - HEAT_SIDE_PIPE;
-                var heat = world.registrations().get(device).device().heat();
-                var member = placed.column() ? placed.members.get(device) : null;
-                var shape = placed.column() ? member == null ? null : member.shape() : placed.shape;
-                String in = null, out = null;
-                if (heat != null && shape != null)
-                    for (var d : HeatSides.of(shape))
-                        if (d.side() == heat.side()) {
-                            in = port(placed, device, d.inlet(), 1);
-                            out = port(placed, device, d.outlet(), 1);
-                        }
-                portNode(nodes, pipe.first(), side, in);
-                portNode(nodes, pipe.second(), side, out);
+                var device = registered.apply(id - HEAT_SIDE_PIPE);
+                portNode(nodes, pipe.first(), side, heatPort(placed, device, PhysicalFluidTopology.ConnectionRole.INLET));
+                portNode(nodes, pipe.second(), side, heatPort(placed, device, PhysicalFluidTopology.ConnectionRole.OUTLET));
                 continue;
             }
             // An in-line device's pipe is inside its tile: its ends are the tile's ports; a column's valve's both ends its block port.
@@ -364,12 +363,82 @@ final class PlantSources {
                 }
             }
             double flow = last != null && i < last.length ? last[i] : Double.NaN;
-            long a = reservoirs.get(pipe.first()).id(), b = reservoirs.get(pipe.second()).id();
             var run = new PlantSheet.Run(id, pipe.first(), pipe.second(), tankPort(world, a, id, b, tiles, tileOf),
                     tankPort(world, b, id, a, tiles, tileOf), flow);
             addDiverterLegs(nodes, runs, run, world.pipeDiverters(snapshot.id(), id), tileOf);
         }
         return new PlantSheet.Island(nodes, runs);
+    }
+
+    static PlantKinds.@Nullable Kind inlineTileKind(PhysicalFluidTopology.Device device) {
+        return PlantKinds.device(device.filter() ? TopologyCompiler.Kind.FILTER : device.kind(), device.control());
+    }
+
+    /** A buffered burner's firebox is internal. Its physical fuel supply pipe still ends at the unit's fuel port. */
+    static boolean combustionPassage(PhysicalFluidTopology.@Nullable Device receiver, long outlet) {
+        return receiver != null && receiver.bufferedBurner() && outlet == PhysicalFluidTopology.burnerSinkIdentity(receiver.id());
+    }
+
+    /** Replaces a filter's or ejector's internal pipe with its two terminals on the schematic. */
+    static boolean fittingPassage(List<PlantSheet.Node> nodes, PassiveNetwork.Pipe pipe, Map<String, Placed> tiles,
+                                  Map<Long, String> tileOf, LongFunction<PhysicalFluidTopology.Device> registered) {
+        long id = pipe.id();
+        if (id >= 0) return false;
+        var filter = passageOwner(id, PhysicalFluidTopology.filterIdentity(0), registered);
+        if (filter != null && filter.filter()) {
+            var key = tileOf.get(filter.id());
+            var column = columnAt(tiles, position(filter.position()));
+            if (column != null) {
+                var part = column.fittings.get(position(filter.position()));
+                String block = part == null ? null : PlantKinds.column(part, null, column.params, condenser(column));
+                portNode(nodes, pipe.first(), column.key, block, slot(part));
+                portNode(nodes, pipe.second(), column.key, block, slot(part));
+                return false; // Keep the passage in the column's inner runs for its instrument markers.
+            }
+            fittingEnd(nodes, pipe.first(), key, "a", null);
+            fittingEnd(nodes, pipe.second(), key, "b", null);
+            return true;
+        }
+        var ejector = passageOwner(id, PhysicalFluidTopology.ejectorIdentity(0), registered);
+        var inlet = EquipmentShape.Role.SUCTION;
+        if (ejector == null || ejector.kind() != TopologyCompiler.Kind.EJECTOR) {
+            ejector = passageOwner(id, PhysicalFluidTopology.motiveIdentity(0), registered);
+            inlet = EquipmentShape.Role.MOTIVE;
+        }
+        if (ejector == null || ejector.kind() != TopologyCompiler.Kind.EJECTOR) return false;
+        var key = tileOf.get(ejector.id());
+        var placed = key == null ? null : tiles.get(key);
+        var slot = placed == null ? null : slot(placed.slotOf.get(ejector.id()));
+        fittingEnd(nodes, pipe.first(), key, placed == null ? null : port(placed, ejector.id(), inlet, 1), slot);
+        fittingEnd(nodes, pipe.second(), key, placed == null ? null : port(placed, ejector.id(), EquipmentShape.Role.DISCHARGE, 1), slot);
+        return true;
+    }
+
+    private static PhysicalFluidTopology.@Nullable Device passageOwner(long pipe, long base,
+                                                                         LongFunction<PhysicalFluidTopology.Device> registered) {
+        long device = pipe - base;
+        return device > 0 ? registered.apply(device) : null;
+    }
+
+    private static void fittingEnd(List<PlantSheet.Node> nodes, int index, @Nullable String key, @Nullable String port, @Nullable String slot) {
+        if (key == null) nodes.set(index, PlantSheet.Node.open(nodes.get(index).id(), ""));
+        else portNode(nodes, index, key, port, slot);
+    }
+
+    /** Defined sides share a model port for their nozzles. Other sides take their real inlet or outlet contact. */
+    static @Nullable String heatPort(Placed placed, PhysicalFluidTopology.@Nullable Device device, PhysicalFluidTopology.ConnectionRole end) {
+        if (device == null || device.heat() == null) return null;
+        var member = placed.column() ? placed.members.get(device.id()) : null;
+        var shape = placed.column() ? member == null ? null : member.shape() : placed.shape;
+        if (shape != null) {
+            for (var side : HeatSides.of(shape))
+                if (side.side() == device.heat().side())
+                    return port(placed, device.id(), end == PhysicalFluidTopology.ConnectionRole.INLET ? side.inlet() : side.outlet(), 1);
+        }
+        for (var nozzle : device.ports())
+            if (nozzle.role() == end)
+                return tilePort(placed, device.id(), new PhysicalFluidTopology.Contact(nozzle.cell(), nozzle.face()), device);
+        return null;
     }
 
     /** A diverter is a bend in the compiled pipe. Split only the drawing at the visible valve's two active ports. */
@@ -429,6 +498,7 @@ final class PlantSources {
             var member = placed.members.get(device);
             return member == null ? null : PlantKinds.column(member.slot(), role, placed.params, condenser(placed));
         }
+        if (placed.shape != null) return PlantKinds.port(placed.shape, role, ordinal);
         if (placed.kind.placeholder()) return PlantKinds.placeholder(role);
         return PlantKinds.port(placed.kind.type(), role, ordinal);
     }

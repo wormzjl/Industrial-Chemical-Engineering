@@ -19,11 +19,16 @@ import com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology.ConnectionRole;
 import com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology.Contact;
 import com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology.Device;
 import com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology.Direction;
+import com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology.Port;
 import com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology.Position;
+import com.wormzjl.icheme.science.equipment.BatchStillOptions;
 import com.wormzjl.icheme.science.equipment.ColumnComponents;
 import com.wormzjl.icheme.science.equipment.ColumnTrays;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
 import com.wormzjl.icheme.science.equipment.HeatSides;
+import com.wormzjl.icheme.science.equipment.ShapeRasterizer;
+import com.wormzjl.icheme.science.equipment.TurbineExhaustLayout;
+import com.wormzjl.icheme.science.equipment.UnitDesign;
 import com.wormzjl.icheme.science.fluid.network.FlowControl;
 import com.wormzjl.icheme.science.fluid.network.PassiveNetwork;
 import com.wormzjl.icheme.science.fluid.network.PassiveNetwork.PhasePort;
@@ -31,6 +36,7 @@ import com.wormzjl.icheme.science.fluid.network.PipeResistance;
 import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind;
 import com.wormzjl.icheme.science.flowsheet.Params;
 import com.wormzjl.icheme.science.flowsheet.unit.ColumnDoor;
+import com.wormzjl.icheme.science.machine.SteamEjector;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -44,6 +50,9 @@ import org.junit.jupiter.api.Test;
  * are fittings, the parts with a fitting's device and label, and a mover's state word.
  */
 class PlantSourcesTest {
+    private static final Position ORIGIN = new Position("minecraft:overworld", 0, 0, 0);
+    private static final PipeResistance.Geometry PASSAGE = new PipeResistance.Geometry(1, .05, .000045, 0);
+
     /** A report: the tower at origin 100 and a receiver at 200 (units, in its members), a distillate valve at position 300 (a fitting). */
     static AssemblyReport report() {
         var slots = List.of(new SlotReport(ColumnBlueprint.COLUMN, State.OK, 100, AssemblyReport.NONE, ""),
@@ -81,6 +90,96 @@ class PlantSourcesTest {
         assertEquals("failed", PlantSources.word(true, 0, "", ""), "a failed pump is not on");
         assertEquals("no_power", PlantSources.word(true, .8, "NO POWER", ""));
         assertEquals("no_driver", PlantSources.word(true, .8, "", "NO DRIVER"));
+    }
+
+    @Test
+    void aFittedFilterUsesBothPortsWithoutShowingItsInternalPipe() {
+        var filter = Device.builder(41, ORIGIN, Kind.PIPE, Direction.EAST, PASSAGE, new FlowControl.Passive()).inlineFilter(true).build();
+        var kind = PlantSources.inlineTileKind(filter);
+        assertEquals("filter", kind.type());
+        var pipe = new PassiveNetwork.Pipe(PhysicalFluidTopology.filterIdentity(41), 0, 1, PASSAGE);
+        var nodes = new ArrayList<>(List.of(PlantSheet.Node.fold(41), PlantSheet.Node.fold(-1)));
+        var placed = new PlantSources.Placed("filter", "F-41", "", kind, Params.none(), null, ORIGIN, 0, 0, "");
+        assertTrue(PlantSources.fittingPassage(nodes, pipe, Map.of("filter", placed), Map.of(41L, "filter"), Map.of(41L, filter)::get));
+        assertEquals(new PlantSheet.Node(41, "filter", "a", ""), nodes.getFirst());
+        assertEquals(new PlantSheet.Node(-1, "filter", "b", ""), nodes.getLast());
+        assertTrue(PlantSources.fittingPassage(nodes, pipe, Map.of(), Map.of(), Map.of(41L, filter)::get));
+        assertEquals(List.of(PlantSheet.Node.open(41, ""), PlantSheet.Node.open(-1, "")), nodes);
+        assertFalse(PlantSources.fittingPassage(nodes, new PassiveNetwork.Pipe(41, 0, 1, PASSAGE), Map.of(), Map.of(), Map.of(41L, filter)::get));
+
+        var column = new PlantSources.Placed("column", "T-1", "", PlantKinds.COLUMN, Params.none(), null, ORIGIN, 0, 0, "");
+        column.report = report();
+        column.footprint = Set.of(PlantSources.position(ORIGIN));
+        assertFalse(PlantSources.fittingPassage(nodes, pipe, Map.of("column", column), Map.of(), Map.of(41L, filter)::get));
+        assertEquals(List.of(new PlantSheet.Node(41, "column", null, ""), new PlantSheet.Node(-1, "column", null, "")), nodes);
+    }
+
+    @Test
+    void anEjectorUsesThreeExternalPortsWithoutShowingItsInternalJunction() {
+        var control = new FlowControl.Ejector(new SteamEjector(.05));
+        var ejector = Device.builder(42, ORIGIN, Kind.EJECTOR, Direction.EAST, PASSAGE, control).ports(List.of(
+                new Port(ORIGIN, Direction.WEST, PhasePort.BULK, ConnectionRole.SUCTION),
+                new Port(ORIGIN, Direction.EAST, PhasePort.BULK, ConnectionRole.DISCHARGE),
+                new Port(new Position(ORIGIN.dimension(), 0, 1, 0), Direction.UP, PhasePort.BULK, ConnectionRole.INLET))).build();
+        var placed = new PlantSources.Placed("ejector", "EJ-42", "", PlantSources.inlineTileKind(ejector), Params.none(), null, ORIGIN, 0, 0, "");
+        var body = new PassiveNetwork.Pipe(PhysicalFluidTopology.ejectorIdentity(42), 0, 1, PASSAGE);
+        var motive = new PassiveNetwork.Pipe(PhysicalFluidTopology.motiveIdentity(42), 2, 1, PASSAGE);
+        var nodes = new ArrayList<>(List.of(PlantSheet.Node.fold(42), PlantSheet.Node.fold(-1), PlantSheet.Node.fold(-2)));
+        for (var pipe : List.of(body, motive))
+            assertTrue(PlantSources.fittingPassage(nodes, pipe, Map.of("ejector", placed), Map.of(42L, "ejector"), Map.of(42L, ejector)::get));
+        assertEquals(List.of(new PlantSheet.Node(42, "ejector", "suction", ""), new PlantSheet.Node(-1, "ejector", "discharge", ""),
+                new PlantSheet.Node(-2, "ejector", "motive", "")), nodes);
+        for (var pipe : List.of(body, motive))
+            assertTrue(PlantSources.fittingPassage(nodes, pipe, Map.of(), Map.of(), Map.of(42L, ejector)::get));
+        assertEquals(List.of(PlantSheet.Node.open(42, ""), PlantSheet.Node.open(-1, ""), PlantSheet.Node.open(-2, "")), nodes);
+    }
+
+    @Test
+    void gasTurbineRecoveryAndStillWaterUseTheirRegisteredNozzles() {
+        var turbine = EquipmentShape.unit(EquipmentShape.Kind.GAS_TURBINE, UnitDesign.of(EquipmentShape.Kind.GAS_TURBINE).sizes().getFirst(),
+                TurbineExhaustLayout.PACKAGE_RECOVERY, EquipmentShape.Heading.NORTH, 0);
+        var still = EquipmentShape.unit(EquipmentShape.Kind.BATCH_STILL, 500, 1, EquipmentShape.Heading.NORTH, 0)
+                .withStill(new BatchStillOptions(BatchStillOptions.Heater.ELECTRIC, BatchStillOptions.Condenser.BUILT_IN, 0));
+        assertHeatPorts(turbine, new HeatUnit(HeatSides.Unit.PRIME_MOVER, HeatSides.Side.EXHAUST, 1, 0),
+                EquipmentShape.Role.FEEDWATER, EquipmentShape.Role.STEAM, "feedwater", "steam");
+        assertHeatPorts(still, new HeatUnit(HeatSides.Unit.STILL, HeatSides.Side.WATER, 1, 0),
+                EquipmentShape.Role.WATER_INLET, EquipmentShape.Role.WATER_OUTLET, "water_a", "water_b");
+    }
+
+    @Test
+    void aBufferedBurnerKeepsItsRealFuelInletAndOmitsItsFireboxPassage() {
+        var kind = EquipmentShape.Kind.CABIN_HEATER;
+        var design = UnitDesign.of(kind);
+        double width = design.minSize();
+        int length = design.defaultLength(width);
+        var shape = EquipmentShape.unit(kind, width, length, EquipmentShape.Heading.NORTH, design.minSupport(width, length));
+        var fuel = registeredPort(shape, EquipmentShape.Role.FUEL, ConnectionRole.VESSEL);
+        var receiver = Device.builder(52, ORIGIN, Kind.RESERVOIR, Direction.EAST, PASSAGE, FlowControl.ControlValve.burner())
+                .ports(List.of(fuel)).heat(new HeatUnit(HeatSides.Unit.FIRED_HEATER, HeatSides.Side.BURNER, 1, 51)).build();
+        var placed = new PlantSources.Placed("heater", "H-52", "", PlantKinds.structure(shape), PlantKinds.params(shape), shape, ORIGIN, 0, 0, "");
+        assertEquals("fuel", PlantSources.tilePort(placed, 52, new Contact(fuel.cell(), fuel.face()), receiver));
+        assertTrue(PlantSources.combustionPassage(receiver, PhysicalFluidTopology.burnerSinkIdentity(52)));
+        assertFalse(PlantSources.combustionPassage(receiver, 53));
+        assertFalse(PlantSources.combustionPassage(receiver, PhysicalFluidTopology.burnerSinkIdentity(53)));
+    }
+
+    private static void assertHeatPorts(EquipmentShape shape, HeatUnit heat, EquipmentShape.Role inRole, EquipmentShape.Role outRole,
+                                        String inlet, String outlet) {
+        var in = registeredPort(shape, inRole, ConnectionRole.INLET);
+        var out = registeredPort(shape, outRole, ConnectionRole.OUTLET);
+        var device = Device.builder(48, in.cell(), Kind.HEAT_SIDE, in.face(), PASSAGE, new FlowControl.Passive())
+                .ports(List.of(in, out)).heat(heat).build();
+        var placed = new PlantSources.Placed("unit", "UNIT-48", "", PlantKinds.structure(shape), PlantKinds.params(shape), shape, ORIGIN, 0, 0, "");
+        assertEquals(inlet, PlantSources.heatPort(placed, device, ConnectionRole.INLET));
+        assertEquals(outlet, PlantSources.heatPort(placed, device, ConnectionRole.OUTLET));
+    }
+
+    private static Port registeredPort(EquipmentShape shape, EquipmentShape.Role role, ConnectionRole end) {
+        var nozzles = shape.nozzles();
+        var port = ShapeRasterizer.ports(shape).stream().filter(p -> nozzles.get(p.nozzle()).role() == role).findFirst().orElseThrow();
+        var cell = new Position(ORIGIN.dimension(), port.cell().x(), port.cell().y(), port.cell().z());
+        var face = net.minecraft.core.Direction.fromDelta(port.dx(), port.dy(), port.dz());
+        return new Port(cell, Direction.valueOf(face.name()), PhasePort.BULK, end);
     }
 
     /**

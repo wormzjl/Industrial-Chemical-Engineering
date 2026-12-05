@@ -256,3 +256,23 @@ The console and linked display screen draw each external arrow from the signed f
 The short gaps and stray dark strokes in the two screenshots match the opaque backgrounds of empty stream labels. The shared renderer now skips those backgrounds. Named labels and equipment outlines still draw through the same layers.
 
 The new test-world save showed an idle split and later reported 166.23 kg/s from HX-0016, with 84.35 kg/s and 81.88 kg/s flowing to the heaters. Compilation and 59 focused non-solver checks passed across the sheet builder, stream readings, shared drawing code, and display screen cache. Live rendering on the rebuilt client has yet to be checked.
+
+## Unnamed junction labels
+
+The next screenshot shows a narrow dark mark directly above the splitter. Its color matches the label background. Automatic junctions have an empty equipment tag, which previously reached the same background painter through the equipment path. The shared label placement code now skips empty and whitespace-only text.
+
+The software comparison used the same HX-0016 circuit from the latest saved topology in both runs. In each theme, exactly 18 pixels changed, all in the two-pixel-wide background above the splitter. The focused drawing fixture includes an unnamed junction, unnamed streams, and named equipment.
+
+## Connection rules for built equipment
+
+The DCS now uses the installed nozzle inventory where vessel and equipment options change which ports exist. Floating-roof tank bottom connections and overflow have separate anchors. Drum side nozzles keep their individual positions, and connected blanketing and relief lines have their own anchors. Both cooling towers reuse their existing symbols with the actual hot-water inlet and cold-water outlet.
+
+Heater fuel, still condenser water and vapour, and gas turbine recovery lines use their physical nozzle contacts. The DCS hides a burner's virtual sink because it is internal to the unit. Inline pump tiles use the pump symbol, and inline filters and ejectors use the terminals of their compiled passages. For an ejector the suction, motive and discharge remain distinct.
+
+The latest generated plant served as one physical cross-check. Recompiling its saved geometry recovered all 113 pipe IDs and all 21 assembly slots were OK. The fuel feeds to all three installed heaters existed in the save. The shared fixtures cover built equipment options beyond that save and check the DCS anchors separately.
+
+The equipment renders also exposed overlapping automatic boundary labels above and below adjacent nozzles. The DCS spaces these labels into separate rows. Explicit stream positions still apply.
+
+One separate physical-topology issue remains. A desalter can accept a relief fitting, but the cut desalter only compiles its four process nozzles. The DCS needs a compiled connection before it can show that relief line.
+
+Compilation and 54 focused non-solver checks passed. Software renders verified the tank, both towers, the cabin heater, and both still condenser options in both themes. The in-game display screen has yet to be checked with this build.

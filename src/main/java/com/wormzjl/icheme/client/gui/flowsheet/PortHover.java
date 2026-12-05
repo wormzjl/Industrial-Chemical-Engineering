@@ -5,6 +5,7 @@ import com.wormzjl.icheme.science.flowsheet.Flowsheet;
 import com.wormzjl.icheme.science.flowsheet.FlowsheetFailure;
 import com.wormzjl.icheme.science.flowsheet.Port;
 import com.wormzjl.icheme.science.flowsheet.UnitTypes;
+import com.wormzjl.icheme.science.flowsheet.unit.CoolingTowerUnit;
 import java.util.ArrayList;
 import org.jetbrains.annotations.Nullable;
 
@@ -32,7 +33,7 @@ public final class PortHover {
         String role = passage == null ? place.port() : free || Boolean.TRUE.equals(wiring.isInlet(unit.id(), place.port()))
                 ? passage.in() : passage.out();
         String label = free ? texts.get(PORT + "either", name(texts, passage.in()), Door.lower(name(texts, passage.out())))
-                : plant ? physicalName(texts, role, box.placeholder()) : name(texts, role);
+                : plant ? physicalName(texts, unit.type(), role, box.placeholder()) : name(texts, role);
         var lines = new ArrayList<String>();
         lines.add(plant && unit.name().isBlank() ? label : texts.get(PORT + "hover", unit.name(), label));
         boolean both = plant || passage != null;
@@ -69,8 +70,21 @@ public final class PortHover {
         };
     }
 
-    private static String physicalName(Texts texts, String role, boolean placeholder) {
+    private static String physicalName(Texts texts, String type, String role, boolean placeholder) {
         if (role.equals("blanket") || role.equals("relief")) return texts.get("fluid.accessory." + role);
+        if (type.equals(CoolingTowerUnit.INDUCED) || type.equals(CoolingTowerUnit.NATURAL))
+            return texts.get("vessel.role." + (role.equals("in") ? "hot_water_inlet" : "cold_water_outlet"));
+        var vesselRole = switch (role) {
+            case "water_a" -> "water_inlet";
+            case "water_b" -> "water_outlet";
+            case "vapour" -> "vapour_outlet";
+            case "overflow" -> "overflow";
+            default -> null;
+        };
+        if (vesselRole != null) return texts.get("vessel.role." + vesselRole);
+        int slash = role.indexOf('/');
+        if (slash > 0 && (placeholder || role.startsWith("side/") || role.startsWith("bottom/")))
+            return physicalName(texts, type, role.substring(0, slash), true) + " " + role.substring(slash + 1);
         String key = placeholder ? "vessel.role." + role : PORT + role;
         String label = placeholder ? texts.get(key) : name(texts, role);
         if (!label.equals(key) && !label.equals("gui.icheme." + key)) return label;

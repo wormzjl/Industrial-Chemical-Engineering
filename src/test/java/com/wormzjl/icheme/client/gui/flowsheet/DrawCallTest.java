@@ -174,20 +174,20 @@ class DrawCallTest {
     }
 
     @Test
-    void anUnnamedDcsStreamDrawsNoPlateOverNearbyPipes() {
+    void unnamedDcsStreamsAndJunctionsDrawNoLabelPlates() {
         var units = List.of(new Flowsheet.Unit("P-101", "pump", "P-101", 18, 40, Params.none()),
+                new Flowsheet.Unit("tee:5", "splitter", "", 116, 40, Params.none()),
                 new Flowsheet.Unit("P-102", "pump", "P-102", 210, 40, Params.none()));
-        var from = new Flowsheet.End("P-101", "out");
-        var to = new Flowsheet.End("P-102", "in");
+        var inlet = new Flowsheet.Stream("supply", "", new Flowsheet.End("P-101", "out"), new Flowsheet.End("tee:5", "in"), null);
         var view = new SheetView();
         view.layout(new Rect(0, 0, 300, 125));
-        for (String name : List.of("", "Crude charge")) {
-            var stream = new Flowsheet.Stream("charge", name, from, to, null);
-            var sheet = new Flowsheet(SheetFixture.basis(), units, List.of(stream), FlowsheetSolver.Settings.DEFAULT);
+        for (String name : List.of("", "   ", "Crude charge")) {
+            var stream = new Flowsheet.Stream("charge", name, new Flowsheet.End("tee:5", "out/1"), new Flowsheet.End("P-102", "in"), null);
+            var sheet = new Flowsheet(SheetFixture.basis(), units, List.of(inlet, stream), FlowsheetSolver.Settings.DEFAULT);
             var layout = SheetLayout.forPlant(sheet, SheetFixture.M);
             var canvas = new Counting();
             SheetPainter.draw(canvas, layout, new SheetState(sheet, null, null, 0, null), view, null, null, new SheetFixture.Texts());
-            assertEquals(name.isEmpty() ? 2 : 3, canvas.labelPlates, "two unit tags and a plate only when the stream has a name");
+            assertEquals(name.isBlank() ? 2 : 3, canvas.labelPlates, "only named units and streams get a label plate");
         }
     }
 

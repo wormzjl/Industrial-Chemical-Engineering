@@ -161,6 +161,28 @@ class SheetLayoutTest {
     }
 
     @Test
+    void dcsBoundaryLabelsOnNearbyVerticalPortsHaveSeparateRows() {
+        var exchanger = new Flowsheet.Unit("hx", "exchanger", "HX-101", 40, 40, Params.none());
+        var inlet = new Flowsheet.Stream("a", "Shell water inlet", null, new Flowsheet.End("hx", "shell_a"), null);
+        var outlet = new Flowsheet.Stream("b", "Shell water return", new Flowsheet.End("hx", "shell_b"), null, null);
+        var layout = SheetLayout.forPlant(new Flowsheet(SheetFixture.basis(), List.of(exchanger), List.of(inlet, outlet),
+                FlowsheetSolver.Settings.DEFAULT), SheetFixture.M);
+        var first = layout.line("a").start();
+        var second = layout.line("b").end();
+        assertFalse(first.rect().overlaps(second.rect()));
+        assertTrue(second.y() > first.y(), "an automatic label moves away from the exchanger");
+
+        var point = new Flowsheet.Point(first.x(), first.y());
+        var manual = new Flowsheet.Stream("a", "Shell water inlet", null, new Flowsheet.End("hx", "shell_a"), null,
+                List.of(point), new JsonObject());
+        var withManual = SheetLayout.forPlant(new Flowsheet(SheetFixture.basis(), List.of(exchanger), List.of(manual, outlet),
+                FlowsheetSolver.Settings.DEFAULT), SheetFixture.M);
+        assertEquals(point.x(), withManual.line("a").start().x());
+        assertEquals(point.y(), withManual.line("a").start().y());
+        assertFalse(withManual.line("a").start().rect().overlaps(withManual.line("b").end().rect()));
+    }
+
+    @Test
     void aStreamWithBothEndsOpenOnOnePointIsOnePill() {
         var streams = List.of(new Flowsheet.Stream("a", "A", null, null, SheetFixture.water(1), List.of(new Flowsheet.Point(50, 50)), new JsonObject()),
                 new Flowsheet.Stream("b", "B", null, null, null, List.of(new Flowsheet.Point(50, 90)), new JsonObject()));

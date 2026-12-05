@@ -13,7 +13,12 @@ import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler;
 import com.wormzjl.icheme.science.flowsheet.Params;
 import com.wormzjl.icheme.science.flowsheet.Port;
 import com.wormzjl.icheme.science.flowsheet.sizing.UnitType;
+import com.wormzjl.icheme.science.flowsheet.unit.CoolingTowerUnit;
 import com.wormzjl.icheme.science.flowsheet.unit.FiredHeaterUnit;
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.HashSet;
+import java.util.List;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -25,6 +30,8 @@ import org.jetbrains.annotations.Nullable;
  * symbol to {@code Tiles.symbol}.
  */
 public final class PlantKinds {
+    private static final String PHYSICAL_PORTS = "physicalPorts";
+
     private PlantKinds() {}
 
     /** A creative source's and a creative sink's type: a stream pill, as a player's sheet draws its feed and product. */
@@ -71,6 +78,8 @@ public final class PlantKinds {
             case EXCHANGER -> new Kind("exchanger", null, "EXCHANGER");
             case KETTLE -> new Kind("kettle", null, "KETTLE");
             case AIR_COOLER -> new Kind("cooler", UnitType.AIR_COOLER, "AIR_COOLER");
+            case INDUCED_DRAFT_COOLING_TOWER -> new Kind(CoolingTowerUnit.INDUCED, null, "INDUCED_TOWER");
+            case NATURAL_DRAFT_COOLING_TOWER -> new Kind(CoolingTowerUnit.NATURAL, null, "COOLING_TOWER");
             case VERTICAL_HEATER -> new Kind("fired_heater", UnitType.VERTICAL_HEATER, "HEATER");
             case CABIN_HEATER -> new Kind("fired_heater", UnitType.CABIN_HEATER, "CABIN");
             case DESALTER -> new Kind("desalter", null, "LYING");
@@ -89,14 +98,29 @@ public final class PlantKinds {
             case GAS_TURBINE -> new Kind("gas_turbine", null, "TURBINE");
             // A substation stands on a power circuit, no process line: no tile, as a motor (control system brief 18).
             case MOTOR, GENERATOR, GEARBOX, SUBSTATION -> null;
-            // Reactors, the cyclone, boilers, gasifiers, cooling towers, the adsorber, the converters: no model on a sheet yet.
+            // Reactors, the cyclone, boilers, gasifiers, the adsorber and the converters have no simulator model.
             default -> Kind.PLACEHOLDER;
         };
     }
 
     /** The params a structure's model needs to show its physical ports. A COMPLETE column's door comes from its assembly. */
     public static Params params(EquipmentShape shape) {
-        return params(shape.kind());
+        var params = params(shape.kind());
+        switch (shape.kind()) {
+            case DRUM, TANK, SPHERE, BATCH_STILL, VERTICAL_HEATER, CABIN_HEATER, GAS_TURBINE -> {
+                var ports = new JsonArray();
+                var seen = new HashSet<String>();
+                var counts = new EnumMap<EquipmentShape.Role, Integer>(EquipmentShape.Role.class);
+                for (var nozzle : shape.nozzles()) {
+                    var role = nozzle.role();
+                    var id = port(shape, role, counts.merge(role, 1, Integer::sum));
+                    if (id != null && seen.add(id)) ports.add(id);
+                }
+                params.json().add(PHYSICAL_PORTS, ports);
+            }
+            default -> {}
+        }
+        return params;
     }
 
     static Params params(EquipmentShape.Kind kind) {
@@ -126,7 +150,8 @@ public final class PlantKinds {
             case PIPE -> switch (control) {
                 case FlowControl.Pump p -> new Kind("pump", UnitType.CENTRIFUGAL_PUMP, "PUMP");
                 case FlowControl.Compressor c -> new Kind("compressor", UnitType.PISTON, "COMPRESSOR");
-                case FlowControl.Machine m -> new Kind("compressor", UnitType.PISTON, "COMPRESSOR");
+                case FlowControl.Machine m -> m.liquid() ? new Kind("pump", UnitType.CENTRIFUGAL_PUMP, "PUMP")
+                        : new Kind("compressor", UnitType.PISTON, "COMPRESSOR");
                 case FlowControl.Ejector e -> new Kind("ejector", null, "EJECTOR");
                 case FlowControl.Valve v -> new Kind("valve", null, "VALVE");
                 case null, default -> null;
@@ -159,12 +184,20 @@ public final class PlantKinds {
         return new Params(json);
     }
 
-    /**
-     * The model port a structure's nozzle of {@code role} meets, the {@code ordinal}-th of its role on the shape (from 1), or null
-     * where the model has none (the run then ends open at the tile): a heater's fuel line; a still's vapour, water and
-     * fuel. A tower's nozzle meets no block port (7a): a COMPLETE column's runs meet {@link #column}, a placeholder's {@link
-     * #placeholder}.
-     */
+    /** A built nozzle's port, preserving the ordinal of separate vessel or placeholder nozzles. */
+    public static @Nullable String port(EquipmentShape shape, EquipmentShape.Role role, int ordinal) {
+        var kind = structure(shape);
+        if (kind == null) return null;
+        if (kind.placeholder()) return placeholder(role, ordinal);
+        if (shape.kind() == EquipmentShape.Kind.DRUM && role == EquipmentShape.Role.SIDE) return "side/" + ordinal;
+        if (shape.kind() == EquipmentShape.Kind.TANK) {
+            if (role == EquipmentShape.Role.BOTTOM) return "bottom/" + ordinal;
+            if (role == EquipmentShape.Role.OVERFLOW) return "overflow";
+        }
+        return port(kind.type(), role, ordinal);
+    }
+
+    /** The model or DCS-only port a structure's nozzle of this role and ordinal meets. */
     public static @Nullable String port(String type, EquipmentShape.Role role, int ordinal) {
         return switch (type) {
             case "drum", "storage_tank" -> switch (role) {
@@ -201,11 +234,17 @@ public final class PlantKinds {
                 case PROCESS_OUTLET -> "b";
                 default -> null;
             };
+            case CoolingTowerUnit.INDUCED, CoolingTowerUnit.NATURAL -> switch (role) {
+                case HOT_WATER_INLET -> "in";
+                case COLD_WATER_OUTLET -> "out";
+                default -> null;
+            };
             case "fired_heater" -> switch (role) {
                 case CONVECTION_INLET -> "convection_a";
                 case CONVECTION_OUTLET -> "convection_b";
                 case RADIANT_INLET -> "radiant_a";
                 case RADIANT_OUTLET -> "radiant_b";
+                case FUEL -> "fuel";
                 default -> null;
             };
             case "pump", "compressor", "vacuum_pump", "steam_turbine" -> switch (role) {
@@ -222,8 +261,12 @@ public final class PlantKinds {
             case "batch_still" -> switch (role) {
                 case CHARGE -> "charge";
                 case VENT -> "vent";
+                case VAPOUR_OUTLET -> "vapour";
                 case DRAIN -> "residue";
                 case DISTILLATE -> ordinal == 1 ? "cut/1" : null;
+                case WATER_INLET -> "water_a";
+                case WATER_OUTLET -> "water_b";
+                case FUEL -> "fuel";
                 default -> null;
             };
             case "flare" -> role == EquipmentShape.Role.FLARE_GAS ? "in" : null;
@@ -289,12 +332,39 @@ public final class PlantKinds {
         return role.name().toLowerCase(java.util.Locale.ROOT);
     }
 
-    /** Installed vessel connections shown in the DCS in addition to the stock model ports. */
+    public static String placeholder(EquipmentShape.Role role, int ordinal) {
+        return ordinal == 1 ? placeholder(role) : placeholder(role) + "/" + ordinal;
+    }
+
+    /** Exact nozzle inventory where the simulator model has different process abstractions. */
+    public static @Nullable List<Port> physicalPorts(String type, Params params) {
+        if (!params.json().has(PHYSICAL_PORTS)) return null;
+        var ports = new ArrayList<Port>();
+        for (var entry : params.json().getAsJsonArray(PHYSICAL_PORTS)) {
+            String id = entry.getAsString();
+            var direction = auxiliaryPortDirection(type, id);
+            if (direction == null) direction = id.equals("in") || id.equals("charge") || id.equals("feedwater")
+                    || id.equals("convection_a") || id.equals("radiant_a") || id.startsWith("side/") || id.equals("bottom/1")
+                    ? Port.Direction.IN : Port.Direction.OUT;
+            ports.add(new Port(id, direction, false));
+        }
+        return ports;
+    }
+
+    /** Connected DCS-only ports with a fixed role, in addition to the stock model ports. */
     public static Port.@Nullable Direction auxiliaryPortDirection(String type, String port) {
-        if (!type.equals("drum") && !type.equals("storage_tank")) return null;
-        return switch (port) {
-            case "blanket" -> Port.Direction.IN;
-            case "relief" -> Port.Direction.OUT;
+        return switch (type) {
+            case "", "drum", "storage_tank" -> switch (port) {
+                case "blanket" -> Port.Direction.IN;
+                case "relief", "overflow" -> Port.Direction.OUT;
+                default -> null;
+            };
+            case "fired_heater" -> port.equals("fuel") ? Port.Direction.IN : null;
+            case "batch_still" -> switch (port) {
+                case "fuel", "water_a" -> Port.Direction.IN;
+                case "vapour", "water_b" -> Port.Direction.OUT;
+                default -> null;
+            };
             default -> null;
         };
     }

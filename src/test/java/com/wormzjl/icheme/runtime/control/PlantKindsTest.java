@@ -6,13 +6,17 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.gson.JsonObject;
+import com.wormzjl.icheme.client.gui.common.kit.Measure;
+import com.wormzjl.icheme.client.gui.control.PlantOverlay;
 import com.wormzjl.icheme.client.gui.flowsheet.Tiles;
 import com.wormzjl.icheme.science.assembly.Blueprint;
 import com.wormzjl.icheme.science.assembly.ColumnBlueprint;
+import com.wormzjl.icheme.science.equipment.BatchStillOptions;
 import com.wormzjl.icheme.science.equipment.ColumnComponents;
 import com.wormzjl.icheme.science.equipment.ColumnTrays;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
 import com.wormzjl.icheme.science.fluid.network.FlowControl;
+import com.wormzjl.icheme.science.fluid.network.CoolingTower;
 import com.wormzjl.icheme.science.fluid.network.PassiveNetwork;
 import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler;
 import com.wormzjl.icheme.science.flowsheet.Flowsheet;
@@ -20,6 +24,9 @@ import com.wormzjl.icheme.science.flowsheet.Params;
 import com.wormzjl.icheme.science.flowsheet.UnitTypes;
 import com.wormzjl.icheme.science.flowsheet.sizing.SizingFacts;
 import com.wormzjl.icheme.science.flowsheet.unit.ColumnDoor;
+import com.wormzjl.icheme.science.flowsheet.unit.PrimeMoverUnit;
+import com.wormzjl.icheme.science.machine.CentrifugalPump;
+import com.wormzjl.icheme.science.machine.PrimeMover;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.HashSet;
@@ -89,6 +96,7 @@ class PlantKindsTest {
                         var port = PlantKinds.port(kind.type(), role, ordinal);
                         if (port == null) continue;
                         ports++;
+                    if (PlantKinds.auxiliaryPortDirection(kind.type(), port) != null && !shown.contains(port)) continue;
                         assertTrue(shown.contains(port), built + " " + role + " " + ordinal + " gives " + port + ", not in " + shown);
                     }
                 assertTrue(ports > 0, built + " meets at least one port");
@@ -107,6 +115,70 @@ class PlantKindsTest {
         assertEquals("convection_b", PlantKinds.port("fired_heater", EquipmentShape.Role.CONVECTION_OUTLET, 1));
         assertEquals("radiant_a", PlantKinds.port("fired_heater", EquipmentShape.Role.RADIANT_INLET, 1));
         assertEquals("radiant_b", PlantKinds.port("fired_heater", EquipmentShape.Role.RADIANT_OUTLET, 1));
+    }
+
+    @Test
+    void theDcsShowsTheActualNozzlesOfBuiltVesselsHeatersAndCoolingTowers() {
+        var heading = EquipmentShape.Heading.NORTH;
+        var tank = EquipmentShape.storage(EquipmentShape.Kind.TANK, 12, 8, heading, 0);
+        var drum = EquipmentShape.drum(3, 6, EquipmentShape.Orientation.VERTICAL, heading, 4,
+                List.of(new EquipmentShape.Connection(1, 5, 0), new EquipmentShape.Connection(1, 6, 0)));
+        var induced = EquipmentShape.unit(EquipmentShape.Kind.INDUCED_DRAFT_COOLING_TOWER, 8, 2, heading, 0);
+        var natural = EquipmentShape.unit(EquipmentShape.Kind.NATURAL_DRAFT_COOLING_TOWER, 40, CoolingTower.naturalHeight(40), heading, 0);
+
+        assertEquals(Set.of("bottom/1", "bottom/2", "overflow"), drawnPorts(tank));
+        assertTrue(drawnPorts(drum).containsAll(Set.of("side/1", "side/2")));
+        var blanket = new PlantSheet.Stream("blanket", PlantSheet.End.open("Nitrogen"), new PlantSheet.End("unit", "blanket", ""), 51);
+        var relief = new PlantSheet.Stream("relief", new PlantSheet.End("unit", "relief", ""), PlantSheet.End.open("Flare"), 52);
+        var fitted = drawnPorts(drum, List.of(blanket, relief));
+        assertTrue(fitted.containsAll(Set.of("side/1", "side/2", "blanket", "relief", "gas")));
+        for (var tower : List.of(induced, natural)) {
+            assertEquals(Set.of("in", "out"), drawnPorts(tower));
+            assertEquals("in", PlantKinds.port(tower, EquipmentShape.Role.HOT_WATER_INLET, 1));
+            assertEquals("out", PlantKinds.port(tower, EquipmentShape.Role.COLD_WATER_OUTLET, 1));
+        }
+        for (var heater : List.of(EquipmentShape.unit(EquipmentShape.Kind.VERTICAL_HEATER, 2.5, 4, heading, 3),
+                EquipmentShape.unit(EquipmentShape.Kind.CABIN_HEATER, 4, 6, heading, 3),
+                EquipmentShape.unit(EquipmentShape.Kind.CABIN_HEATER, 12, 48, heading, 3)))
+            assertEquals(Set.of("convection_a", "convection_b", "radiant_a", "radiant_b", "fuel"), drawnPorts(heater));
+    }
+
+    @Test
+    void stillWaterFuelAndVapourPortsFollowTheInstalledOptions() {
+        var still = EquipmentShape.unit(EquipmentShape.Kind.BATCH_STILL, 500, 1, EquipmentShape.Heading.NORTH, 0);
+        assertEquals(Set.of("charge", "residue", "cut/1", "vent", "water_a", "water_b"), drawnPorts(still));
+        var liquidFired = still.withStill(still.still().withHeater(BatchStillOptions.Heater.LIQUID));
+        assertEquals(Set.of("charge", "residue", "cut/1", "vent", "water_a", "water_b", "fuel"), drawnPorts(liquidFired));
+        var externalCondenser = liquidFired.withStill(liquidFired.still().withCondenser(BatchStillOptions.Condenser.NONE));
+        assertEquals(Set.of("charge", "residue", "vapour", "fuel"), drawnPorts(externalCondenser));
+    }
+
+    @Test
+    void aGasTurbineShowsTheSteamCoilPortsOnlyWhenTheCoilIsInstalled() {
+        assertEquals(Set.of("fuel"), drawnPorts(PrimeMoverUnit.shape(PrimeMover.Family.GAS_TURBINE, 1, false)));
+        assertEquals(Set.of("fuel", "feedwater", "steam"), drawnPorts(PrimeMoverUnit.shape(PrimeMover.Family.GAS_TURBINE, 1, true)));
+    }
+
+    private static Set<String> drawnPorts(EquipmentShape shape) {
+        return drawnPorts(shape, List.of());
+    }
+
+    private static Set<String> drawnPorts(EquipmentShape shape, List<PlantSheet.Stream> streams) {
+        var kind = PlantKinds.structure(shape);
+        assertNotNull(kind);
+        var tile = new PlantSheet.Tile("unit", "unit", "", kind.type(), kind.variant(), PlantKinds.params(shape),
+                List.of(1L), "", 0, 0, true, List.of());
+        var layout = PlantOverlay.layout(new PlantSheet(List.of(tile), streams, 0), Measure.fixed(6));
+        var box = layout.box("unit");
+        assertNotNull(box);
+        assertTrue(!box.placeholder());
+        var positions = new HashSet<List<Integer>>();
+        var ids = new HashSet<String>();
+        for (var port : box.places()) {
+            assertTrue(positions.add(List.of(port.x(), port.y())), shape.kind() + " overlaps another port at " + port.port());
+            assertTrue(ids.add(port.port()));
+        }
+        return ids;
     }
 
     @Test
@@ -179,6 +251,8 @@ class PlantKindsTest {
                 assertEquals(kind.symbol(), symbol(kind, params), device + " " + control);
             }
         assertEquals(PlantKinds.device(TopologyCompiler.Kind.PIPE, new FlowControl.Pump(1, 1, true)).type(), "pump");
+        assertEquals("pump", PlantKinds.device(TopologyCompiler.Kind.PIPE,
+                new FlowControl.Machine(new CentrifugalPump(.01, 20, .8, 1500), 1, true)).type());
         assertEquals(PlantKinds.device(TopologyCompiler.Kind.PIPE, new FlowControl.PressureValve(1e5)).type(), "valve");
         assertNull(PlantKinds.device(TopologyCompiler.Kind.PIPE, new FlowControl.Passive()));
         types.add("mixer");

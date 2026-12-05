@@ -358,6 +358,7 @@ public final class FlowsheetPainter {
         var placed = new java.util.ArrayList<Placed>();
         for (int i = 0; i < lines.size(); i++) {
             String text = lines.get(i);
+            if (text.isBlank()) continue;
             float w = c.measure().width(text) * fs, left = x(x) - w * anchor, top = y(y) - h / 2 + fs + down + i * h;
             var box = new Rect((int) Math.floor(left) - 1, (int) Math.floor(top) - 1, (int) Math.ceil(w) + 2, (int) Math.ceil(h));
             for (var t : taken) if (t.overlaps(box)) return java.util.List.of();

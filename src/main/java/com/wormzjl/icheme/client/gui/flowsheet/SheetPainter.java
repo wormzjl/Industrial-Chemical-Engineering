@@ -105,7 +105,7 @@ public final class SheetPainter {
         });
         if (selected != null && !selected.unit()) ends(p, layout.line(selected.id()));
         for (var line : layout.lines()) {
-            if (line.stream().id().equals(hidden) || !line.hasName() || line.stream().name().isBlank() || !p.labels()) continue;
+            if (line.stream().id().equals(hidden) || !line.hasName() || !p.labels()) continue;
             boolean tear = state.tear(line.stream().id());
             p.tag(line.stream().name(), line.nameX(), line.nameY(), .5f, tear ? Palette.ACCENT : Palette.MUTED, PLATE);
         }
@@ -199,7 +199,7 @@ public final class SheetPainter {
         if (ringed) p.canvas().outline(p.x(r.x()) - 3, p.y(r.y()) - 3, p.px(r.w()) + 6, p.px(r.h()) + 6, Palette.TEXT);
         if (!p.labels()) return;
         for (var mark : box.marks()) p.tag(t.get("flowsheet." + mark.key(), mark.argument()), mark.x(), mark.y(), .5f, Palette.TEXT, PLATE);
-        if (box.column()) {
+        if (box.column() && !box.unit().name().isBlank()) {
             int room = Math.max(2, p.px(5)), x0 = p.x(box.tagX()) - room, y0 = p.y(box.tagY() - 6);
             int w = (int) Math.ceil(p.canvas().measure().width(box.unit().name()) * p.fontScale()) + 2 * room;
             int h = Math.max(4, p.px(12));
