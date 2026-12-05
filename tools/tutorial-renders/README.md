@@ -106,7 +106,7 @@ a look in the game, from the worktree root: `git apply tools/tutorial-renders/fi
   screen's two tours stop by stop (`tour-assembly-structure.png`, `tour-assembly-operation.png`, the pages as
   GuiPrototypes and OperationPrototypes draw them, the anchors from `AssemblyTour`), `card-limit.png`, `guide-building.png`
   and `guide-start.png`; the film `unit_build` through `-PtutorialFilms=unit_build`.
-- 2026-12-05: the coverage preview uses the current DCS Displays and Program layouts, the five Piping Multitool modes and the dedicated equipment Overview tours. The solute preview uses the Electric Desalter tour.
+- 2026-12-05: the coverage preview uses the current display wall source picker and Program layouts, the five Piping Multitool modes and the dedicated equipment Overview tours. The solute preview uses the Electric Desalter tour.
 - 2026-11-13, P6: `CoverageRender.java` (run by `renderTutorialGuide -PtutorialGuideOnly=p6`): one sheet a help tour P6
   added, `tour-<page>.png` (and `-dark` for `fluid_device.vessel` and `control.loop`), stop by stop on the variants the
   tour gates check (`DeviceTourTest.samples`, `ScreenToursTest`'s builders), the page drawn from the anchor maps. The

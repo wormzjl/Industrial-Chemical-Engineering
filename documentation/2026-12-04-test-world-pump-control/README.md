@@ -57,8 +57,11 @@ The owner saw the test world's desalter put out no products, its wash water stru
 
 - 2026-12-05: verified on a fresh column test world that all four pump-to-motor pairs had shaft and DATA links, and the running motors corrected modeled head to their targets. [COLUMN_PUMP_HEAD_REVIEW.md](COLUMN_PUMP_HEAD_REVIEW.md#fresh-test-world-check-2026-12-05).
 
+- 2026-12-05: fixed hidden display-wall notices, moved DCS selection to each wall, defaulted all nine test-world pairs, and gave each full-block wall one rear service panel. [DISPLAY_WALL_SOURCE_REVIEW.md](DISPLAY_WALL_SOURCE_REVIEW.md).
+
 ## Documents
 
+- [DISPLAY_WALL_SOURCE_REVIEW.md](DISPLAY_WALL_SOURCE_REVIEW.md) covers the text depth fault and the wall’s DCS source selection.
 - [COLUMN_PUMP_HEAD_REVIEW.md](COLUMN_PUMP_HEAD_REVIEW.md) records wiring, head targets and verification.
 - [GUI_TUTORIAL_AUDIT_REVIEW.md](GUI_TUTORIAL_AUDIT_REVIEW.md) covers GUI marker coverage, updated walkthroughs and guide destinations.
 - [PIPELINE_PAINT_REVIEW.md](PIPELINE_PAINT_REVIEW.md) covers the Paint mode and verification.

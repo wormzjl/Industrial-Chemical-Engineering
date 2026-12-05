@@ -29,8 +29,8 @@ import org.joml.Matrix4f;
  * The render box is the whole wall.
  */
 public final class DisplayWallRenderer implements BlockEntityRenderer<DisplayPanelBlockEntity> {
-    /** How far in front of the screens the face is drawn, blocks: half a model pixel. */
-    public static final double FRONT = .5 / 16;
+    /** Lift the picture one logical pixel off the block face to keep its depth separate from the glass. */
+    public static final double FRONT = 1.0 / WallPainter.CELL;
     /** The words' scale on the picture's px. */
     private static final float WORDS = 3;
     /** The trace's outward offset, between the background and the labels. */
@@ -110,21 +110,29 @@ public final class DisplayWallRenderer implements BlockEntityRenderer<DisplayPan
     /** {@code text} at the middle of a face of {@code cols} by {@code rows} panels, on the picture's px. */
     private static void words(PoseStack pose, MultiBufferSource buffers, Direction facing, int cols, int rows, String text) {
         var font = Minecraft.getInstance().font;
-        pose.pushPose();
-        pose.last().pose().mul(face(facing, rows));
-        float scale = WORDS * Math.min(1, cols * WallPainter.CELL / (WORDS * Math.max(1, font.width(text)) + 16f));
-        pose.translate(cols * WallPainter.CELL / 2f, rows * WallPainter.CELL / 2f, 0);
-        pose.scale(scale, scale, 1);
-        font.drawInBatch(text, -font.width(text) / 2f, -font.lineHeight / 2f, 0xffeaf1f5, false, pose.last().pose(), buffers,
-                Font.DisplayMode.POLYGON_OFFSET, 0xff1a1d20, LightTexture.FULL_BRIGHT);
-        pose.popPose();
+        int width = font.width(text), height = font.lineHeight;
+        float scale = WORDS * Math.min(1, cols * WallPainter.CELL / (WORDS * Math.max(1, width) + 16f));
+        float halfWidth = width / 2f, halfHeight = height / 2f;
+        float padding = 1;
+        var status = new Matrix4f(pose.last().pose()).mul(face(facing, rows))
+                .translate(cols * WallPainter.CELL / 2f, rows * WallPainter.CELL / 2f, 0).scale(scale, scale, 1);
+        // Minecraft's font background sits at positive Z, which points toward the viewer on a wall. Draw the backing behind the glyphs.
+        var backing = buffers.getBuffer(RenderType.textBackground());
+        int colour = 0xff1a1d20;
+        backing.addVertex(status, -halfWidth - padding, -halfHeight - padding, 0).setColor(colour).setLight(LightTexture.FULL_BRIGHT);
+        backing.addVertex(status, -halfWidth - padding, halfHeight, 0).setColor(colour).setLight(LightTexture.FULL_BRIGHT);
+        backing.addVertex(status, halfWidth + padding, halfHeight, 0).setColor(colour).setLight(LightTexture.FULL_BRIGHT);
+        backing.addVertex(status, halfWidth + padding, -halfHeight - padding, 0).setColor(colour).setLight(LightTexture.FULL_BRIGHT);
+        status.translate(0, 0, WallText.DEPTH);
+        font.drawInBatch(text, -halfWidth, -halfHeight, 0xffeaf1f5, false, status, buffers,
+                Font.DisplayMode.NORMAL, 0, LightTexture.FULL_BRIGHT);
     }
 
     /**
      * From the origin cell's corner to the face's picture px: x to the viewer's right, y down, z toward the viewer (a mirror,
      * as a sign's text frame), {@link WallPainter#CELL} px a block, the top-left corner of a face {@code rows} high.
      */
-    private static Matrix4f face(Direction facing, int rows) {
+    static Matrix4f face(Direction facing, int rows) {
         var r = DisplayWallClient.right(facing);
         var n = facing.getNormal();
         double front = DisplayWallClient.SCREEN + FRONT;

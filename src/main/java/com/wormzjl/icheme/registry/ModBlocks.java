@@ -54,10 +54,10 @@ public final class ModBlocks {
     public static final DeferredBlock<com.wormzjl.icheme.world.level.block.PollutionMonitorBlock> POLLUTION_MONITOR=BLOCKS.registerBlock("pollution_monitor",
             com.wormzjl.icheme.world.level.block.PollutionMonitorBlock::new,BlockBehaviour.Properties.of().mapColor(MapColor.METAL).strength(2).sound(SoundType.METAL).noOcclusion()
                     .lightLevel(com.wormzjl.icheme.world.level.block.PollutionMonitorBlock::light));
-    // A display panel (control system brief 20): one cell of a display wall, a cabinet 4 px deep with its screen.
+    // A display panel (control system brief 20): one full-block cabinet of a display wall.
     public static final DeferredBlock<com.wormzjl.icheme.world.level.block.DisplayPanelBlock> DISPLAY_PANEL=BLOCKS.registerBlock("display_panel",
             com.wormzjl.icheme.world.level.block.DisplayPanelBlock::new,BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_BLACK).strength(2).sound(SoundType.METAL)
-                    .pushReaction(net.minecraft.world.level.material.PushReaction.BLOCK).noOcclusion());
+                    .pushReaction(net.minecraft.world.level.material.PushReaction.BLOCK));
     private static DeferredBlock<com.wormzjl.icheme.world.level.block.ControlPanelBlock> controlPanel(String name){return BLOCKS.registerBlock(name,
             com.wormzjl.icheme.world.level.block.ControlPanelBlock::new,BlockBehaviour.Properties.of().mapColor(MapColor.METAL).strength(3).sound(SoundType.METAL).noOcclusion());}
     // A pipe rack (batch 2026-10-26-pipe-laying-system): a thin frame, so light and the faces behind it show through; its shape follows its lanes.

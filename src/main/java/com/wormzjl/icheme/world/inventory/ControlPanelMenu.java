@@ -155,7 +155,7 @@ public final class ControlPanelMenu extends AbstractContainerMenu {
     }
 
     public boolean canEdit() {
-        if (player.containerMenu != this || !stillValid(player) || !player.mayBuild() || !player.level().mayInteract(player, pos))
+        if (wallSettings() || player.containerMenu != this || !stillValid(player) || !player.mayBuild() || !player.level().mayInteract(player, pos))
             return false;
         if (!(player instanceof ServerPlayer server) || !(player.level().getBlockEntity(pos) instanceof DisplayPanelBlockEntity wall))
             return true;
@@ -169,6 +169,15 @@ public final class ControlPanelMenu extends AbstractContainerMenu {
 
     public boolean localDcs() {
         return dcs && remoteDisplay == null;
+    }
+
+    public boolean wallSettings() {
+        return dcs && remoteDisplay != null && remoteDisplay.tab() == DcsView.Tab.WALL;
+    }
+
+    public boolean canEditWall() {
+        return wallSettings() && player.containerMenu == this && stillValid(player) && player.mayBuild()
+                && player.level().mayInteract(player, pos);
     }
 
     public DcsDisplay remoteDisplay() {
@@ -275,7 +284,7 @@ public final class ControlPanelMenu extends AbstractContainerMenu {
         if (player.containerMenu instanceof ControlPanelMenu menu) world.controls().watch(menu);
     }
 
-    /** Opens the DCS selected for the wall, with reach measured from the wall. */
+    /** Opens the linked DCS or the wall's own settings, with reach measured from the wall. */
     public static void openWall(ServerPlayer player, BlockPos origin, String kind, String key) {
         if (player.isSpectator() || !player.level().hasChunkAt(origin)
                 || !(player.level().getBlockEntity(origin) instanceof DisplayPanelBlockEntity panel) || !panel.origin()) return;
@@ -283,28 +292,28 @@ public final class ControlPanelMenu extends AbstractContainerMenu {
         if (distance > player.blockInteractionRange() + wallDiagonal(panel) + 1) return;
         var world = FluidWorldAuthority.find(player.server).orElse(null);
         if (world == null) return;
-        var source = world.controls().wallSource(panel.wall());
-        if (source == null) {
-            var wall = world.controls().facts().panel(panel.wall());
-            if (wall != null && wall.isWall()) player.displayClientMessage(Component.translatable(
-                    wall.wall().source() == null ? "gui.icheme.control.wall.not_linked" : "gui.icheme.control.wall.no_link"), true);
-            return;
-        }
-        var display = world.controls().display(source.id());
+        var wall = world.controls().facts().panel(panel.wall());
+        if (wall == null || !wall.isWall() || !wall.position().equals(origin)
+                || !wall.dimension().equals(player.level().dimension().location().toString())
+                || world.controls().facts().heldPanel(wall.id())) return;
+        var source = world.controls().wallSource(wall.id());
+        boolean settings = source == null || "settings".equals(kind);
+        UUID owner = settings ? wall.id() : source.id();
+        var display = settings ? DcsDisplay.WALL_SETTINGS : world.controls().display(owner);
         double reach = FluidDeviceMenu.reach(0, distance);
         player.openMenu(
                 new SimpleMenuProvider((i, inv, p) -> {
-                    var menu = new ControlPanelMenu(i, inv, origin, source.id(), true, 0, reach);
+                    var menu = new ControlPanelMenu(i, inv, origin, owner, true, 0, reach);
                     menu.restoreDisplay(display);
                     return menu;
-                }, Component.translatable("block.icheme.dcs")),
+                }, Component.translatable(settings ? "gui.icheme.control.wall.screen" : "block.icheme.dcs")),
                 b -> {
                     b.writeBlockPos(origin);
-                    b.writeUUID(source.id());
+                    b.writeUUID(owner);
                     b.writeBoolean(true);
                     display.write(b);
                 });
-        if (player.containerMenu instanceof ControlPanelMenu menu && menu.panel.equals(source.id())) world.controls().watch(menu);
+        if (player.containerMenu instanceof ControlPanelMenu menu && menu.panel.equals(owner)) world.controls().watch(menu);
     }
 
     /** A wall's diagonal, blocks: how far its farthest panel stands from its origin. */
@@ -334,10 +343,19 @@ public final class ControlPanelMenu extends AbstractContainerMenu {
         if (p.isSpectator() || !p.level().hasChunkAt(pos)
                 || !(p.level().getBlockEntity(pos) instanceof com.wormzjl.icheme.world.level.block.entity.DisplayPanelBlockEntity panel)
                 || !panel.origin() || remoteDisplay == null) return false;
+        if (wallSettings() && !this.panel.equals(panel.wall())) return false;
         if (!(p instanceof ServerPlayer server)) return p.canInteractWithBlock(pos, 4 + wallDiagonal(panel));
-        return p.distanceToSqr(pos.getCenter()) <= reach * reach && FluidWorldAuthority.find(server.server)
-                .map(world -> world.controls().wallSource(panel.wall()))
-                .filter(source -> source.id().equals(this.panel)).isPresent();
+        if (p.distanceToSqr(pos.getCenter()) > reach * reach) return false;
+        var world = FluidWorldAuthority.find(server.server).orElse(null);
+        if (world == null) return false;
+        var controls = world.controls();
+        if (!wallSettings()) {
+            var source = controls.wallSource(panel.wall());
+            return source != null && source.id().equals(this.panel);
+        }
+        var wall = controls.facts().panel(this.panel);
+        return wall != null && wall.isWall() && wall.position().equals(pos)
+                && wall.dimension().equals(p.level().dimension().location().toString()) && !controls.facts().heldPanel(wall.id());
     }
 
     public boolean dcs() {

@@ -52,8 +52,8 @@ public final class DisplayWallClient {
     public static final double WATCH_REACH = 48, KEEP_REACH = 96;
     /** How near a wall must be for the look line, blocks. */
     public static final double LOOK_REACH = 8;
-    /** How far in front of its cell's centre a panel's screen lies, blocks: the cabinet stands at the back of its cell. */
-    public static final double SCREEN = .5 - DisplayPanelBlock.DEPTH / 16;
+    /** The display is on the front face of the full block. */
+    public static final double SCREEN = .5;
 
     private static final Set<DisplayPanelBlockEntity> PANELS = Collections.newSetFromMap(new WeakHashMap<>());
     private static final Set<BlockPos> WATCHING = new LinkedHashSet<>();
@@ -151,13 +151,13 @@ public final class DisplayWallClient {
 
     // ---- The right-click ----
 
-    /** A right-click on a formed wall opens the source DCS. */
-    public static boolean use(BlockPos pos, Vec3 at) {
+    /** A right-click opens the source DCS or the wall's settings. Sneaking always requests settings. */
+    public static boolean use(BlockPos pos, boolean settings) {
         var mc = Minecraft.getInstance();
         if (mc.level == null) return false;
         var panel = formed(mc.level, pos);
         if (panel == null) return false;
-        ControlNetwork.openWall(origin(panel), "", "");
+        ControlNetwork.openWall(origin(panel), settings ? "settings" : "", "");
         return true;
     }
 

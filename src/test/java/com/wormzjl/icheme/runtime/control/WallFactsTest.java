@@ -103,8 +103,15 @@ class WallFactsTest {
         assertTrue(hosts.canLinkWall(firstTerminal, screen));
         assertTrue(hosts.canLinkWall(secondTerminal, screen));
         assertNull(hosts.wallSource(screen));
+        var options = ControlPublication.wallSettingsView(facts, hosts, WALL, 0);
+        var rows = options.getList("wallLinks", 10);
+        assertFalse(options.getBoolean("wallLinked"));
+        assertEquals(Set.of(first, second), Set.of(rows.getCompound(0).getUUID("id"), rows.getCompound(1).getUUID("id")));
+        assertTrue(rows.getCompound(0).getBoolean("reachable"));
+        assertTrue(rows.getCompound(1).getBoolean("reachable"));
 
         var linked = screen.linkWall(second);
+        facts.panel(linked);
         assertEquals(secondTerminal, hosts.wallSource(linked));
         facts.holdPanel(second, true);
         assertNull(hosts.wallSource(linked), "A different terminal on the bus does not take over");
@@ -112,16 +119,31 @@ class WallFactsTest {
         facts.hold(site, true);
         assertNull(hosts.wallSource(linked));
         assertEquals(second, linked.wall().source(), "A split does not erase the player's selection");
+        var disconnected = ControlPublication.wallSettingsView(facts, hosts, WALL, 0);
+        assertTrue(disconnected.getBoolean("wallLinked"));
+        assertEquals(linked.revision(), disconnected.getLong("wallRevision"));
+        var disconnectedRows = disconnected.getList("wallLinks", 10);
+        assertEquals(1, disconnectedRows.size(), "the saved choice remains available for unlinking");
+        var selected = disconnectedRows.getCompound(0);
+        assertEquals(second, selected.getUUID("id"));
+        assertTrue(selected.getBoolean("linked"));
+        assertFalse(selected.getBoolean("reachable"));
         facts.hold(site, false);
         assertEquals(secondTerminal, hosts.wallSource(linked));
     }
 
     @Test
     void terminalLinkAndViewportMessagesRoundTrip() {
-        var link = new ControlNetwork.WallLink(8, 4, WALL, 11, true);
+        UUID terminal = new UUID(0, 20);
+        var link = new ControlNetwork.WallLink(8, 4, terminal, 11, true);
         var buf = new RegistryFriendlyByteBuf(Unpooled.buffer(), RegistryAccess.EMPTY);
         ControlNetwork.WallLink.CODEC.encode(buf, link);
         assertEquals(link, ControlNetwork.WallLink.CODEC.decode(buf));
+        var unlink = new ControlNetwork.WallLink(8, 5, WALL, 12, false);
+        ControlNetwork.WallLink.CODEC.encode(buf, unlink);
+        assertEquals(unlink, ControlNetwork.WallLink.CODEC.decode(buf));
+        DcsDisplay.WALL_SETTINGS.write(buf);
+        assertEquals(DcsView.Tab.WALL, DcsDisplay.read(buf).tab());
         var display = new DcsDisplay(DcsView.Tab.TRENDS, DcsView.TagKind.LEVEL, "drum", 2, DcsView.Span.TWO_HOURS,
                 true, LEVEL, new WallFacts.View(-50, 80, 500, 700), "instrument", LEVEL.toString(), "", 15,
                 TemperatureUnit.CELSIUS, PressureUnit.PASCAL, FlowRateUnit.PER_SECOND);

@@ -234,7 +234,7 @@ final class YardStation implements ControlYard.Job {
         for (var v : rig.plant.structures) units.add(v.origin());
         var places = YardKit.arrange(YardKit.plan(units, Map.of()));
         YardKit.console(world, station.identity(), pick(TRENDS), places);
-        YardKit.wallSettings(world, wall, WallFacts.Layout.SHEET_READINGS, TITLE, pick(WALL), places);
+        YardKit.wallSettings(world, wall, station.identity(), WallFacts.Layout.SHEET_READINGS, TITLE, pick(WALL), places);
         var named = new ArrayList<String>();
         for (var name : WALL) named.add(name + "=" + (readings.containsKey(name) ? readings.get(name) : "none"));
         IChemE.LOGGER.info("control_yard station={} wall={} readings {}", station.identity(), wall, String.join(", ", named));

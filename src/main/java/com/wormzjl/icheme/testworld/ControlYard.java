@@ -58,7 +58,7 @@ public final class ControlYard {
 
     /** A sign line's width in the game's font, px (a sign's {@code MAX_TEXT_LINE_WIDTH}), and the most characters a line holds. */
     public static final int SIGN_WIDTH = 90, SIGN_CHARACTERS = 15;
-    static final List<String> DISPLAY_GUIDE = List.of("At each DCS", "Open Displays", "Select the wall", "Use this DCS");
+    static final List<String> DISPLAY_GUIDE = List.of("Linked on build", "Use wall → DCS", "Sneak + use", "Pick or unlink");
     /** The pad's size, blocks west to east and north to south, and the gap between pads and beside the main wall. */
     public static final int PAD_WIDTH = 9, PAD_DEPTH = 12, GAP = 3;
     /** The main wall's size in panels, and the pads' walls'. */

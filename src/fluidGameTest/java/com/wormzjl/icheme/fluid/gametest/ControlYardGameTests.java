@@ -23,8 +23,8 @@ import java.util.UUID;
 /**
  * The control yard's monitoring station on the column test world's plant (batch 2026-12-01-control-system, brief 21, step 2):
  * the plant built and started as the world starts it, the yard built after it; once the start and the yard's jobs have ended,
- * the Control station plots three readings of the plant and holds the sheet's arrangement. Its 7 by 4 wall awaits manual
- * pairing, and the station's cable reaches the display and the hosts of its readings.
+ * the Control station plots three readings of the plant and holds the sheet's arrangement. Each display wall is paired
+ * with its own station, and the monitoring station's cable reaches the hosts of its readings.
  *
  * <p>Runs only when named: {@code ./gradlew runReviewWorldServer -PreviewBatch=review-control-yard}.
  */
@@ -99,8 +99,17 @@ public final class ControlYardGameTests {
         helper.assertTrue(wall != null && wall.isWall() && wall.wall().cols() == ControlYard.WALL_COLUMNS && wall.wall().rows() == ControlYard.WALL_ROWS,
                 "The main wall is 7 by 4");
         var w = wall.wall();
-        helper.assertTrue(w.source() == null, "The generated wall awaits pairing at the DCS");
+        helper.assertTrue(station.id().equals(w.source()), "The generated wall is paired with the monitoring station");
         helper.assertTrue(level.getBlockEntity(layout.displayGuide()) instanceof SignBlockEntity, "Missing display-pairing guide beside the DCS");
+        for (var pad : layout.pads()) {
+            var source = level.getBlockEntity(pad.station());
+            var display = level.getBlockEntity(pad.wall());
+            helper.assertTrue(source instanceof ControlPanelBlockEntity && display instanceof DisplayPanelBlockEntity,
+                    "Missing console or display for " + pad.example());
+            var pair = rig.plant.world.controls().wallSource(((DisplayPanelBlockEntity) display).wall());
+            helper.assertTrue(pair != null && pair.id().equals(((ControlPanelBlockEntity) source).identity()),
+                    "The display is not paired with its own console for " + pad.example());
+        }
         helper.assertTrue(w.layout() == WallFacts.Layout.SHEET_READINGS && "CRUDE UNIT".equals(w.title()) && w.view() == null,
                 "The wall retains its stored layout, title and view: " + w.layout() + " \"" + w.title() + "\" " + w.view());
         helper.assertTrue(w.readings().size() == WallFacts.READINGS, "The wall retains eight stored readings: " + w.readings());

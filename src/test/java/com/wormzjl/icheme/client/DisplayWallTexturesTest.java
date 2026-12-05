@@ -6,6 +6,8 @@ import com.wormzjl.icheme.client.gui.common.kit.Rect;
 import com.wormzjl.icheme.client.gui.control.WallDetails;
 import com.wormzjl.icheme.client.gui.control.WallPainter;
 import com.wormzjl.icheme.science.control.WallShapes;
+import net.minecraft.core.Direction;
+import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -72,6 +74,19 @@ class DisplayWallTexturesTest {
         var picture = detail.finish();
         assertEquals(List.of(new WallDetails.Label("PT-1", 16, 20, 2, 0xffeeeeee)), picture.labels());
         assertEquals(List.of(new WallDetails.Stroke(20, 40, 24, 52, 2, 0xff35c5a5)), picture.strokes());
+    }
+
+    @Test
+    void theDisplayAndItsLettersAreInFrontOfTheFullBlockForEveryFacing() {
+        for (var facing : Direction.Plane.HORIZONTAL) {
+            var face = DisplayWallRenderer.face(facing, 4);
+            var backdrop = face.transformPosition(new Vector3f(7 * WallPainter.CELL / 2f, 2 * WallPainter.CELL, 0));
+            var glyph = face.transformPosition(new Vector3f(7 * WallPainter.CELL / 2f, 2 * WallPainter.CELL, WallText.DEPTH));
+            var normal = new Vector3f(facing.getStepX(), 0, facing.getStepZ());
+            double distance = backdrop.sub(.5f, 0, .5f, new Vector3f()).dot(normal);
+            assertEquals(.5 + DisplayWallRenderer.FRONT, distance, 1e-6, facing.name());
+            assertEquals(WallText.DEPTH / WallPainter.CELL, glyph.sub(backdrop, new Vector3f()).dot(normal), 1e-6);
+        }
     }
 
     @Test

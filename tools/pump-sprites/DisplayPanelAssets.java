@@ -4,102 +4,45 @@ import java.awt.image.BufferedImage;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
 import javax.imageio.ImageIO;
 
 /**
- * The display panel's look (batch 2026-12-01-control-system, the display wall of brief 20): one module of a control-room
- * video wall, in the workstation finish of {@code ControlAssets}. Facing north: the glass at z 12, the steel cabinet behind
- * it, and on its back two mounting rails that run on from panel to panel, a service hatch, louvres, an ID plate and a
- * cable gland. A slim trim frames each edge with no neighbour panel, 1 px proud of the glass, so it covers the edge of
- * the wall's picture (drawn half a pixel in front of the glass); the wall's lower right corner carries a status lamp.
- * References: control-room and exhibition video walls (rear-projection cubes with hairline seams in a slim frame; LCD
- * arrays on rack uprights); the cue list is in the tool's README.
- *
- * <p>Writes six sprites (each a multiple of 16 px a side, so the block atlas keeps its mip levels), the base model, the four trim models, the corner lamp, the item model, and the corner lamp's
- * entries of the blockstate (the block's own entries stay as they are).
+ * One full block of a control-room video wall. The flush north face uses the glass sprite and the other faces use
+ * steel. The lower-left panel, as viewed from the front, shows the rear service hatch, vents and cable gland.
+ * The rear details are part of one texture so the casing remains inside its block.
  */
 public final class DisplayPanelAssets {
     private static final int GASKET = 0x354249, EDGE = 0xA5AEAF, HIGHLIGHT = 0xEFF1EE, SHADOW = 0x7E898D, AMBER = 0xC3AD69;
     private static final int GLASS = 0x0A1216, SEAM = 0x04080A, SHEEN = 0x0F1B21, TRIM = 0x2B3237, TRIM_LIGHT = 0x4C575D;
-    /** The screen's plane and the cabinet's back, model px (the block's {@code DEPTH} is 4). */
-    private static final double SCREEN = 12, BODY = 15.5, BACK = 16;
-    /** A trim's width and how far it stands before the glass. */
-    private static final double TRIM_WIDTH = .5, PROUD = 1;
-
     private DisplayPanelAssets() {}
 
-    static Map<String, String> textures() {
-        var paths = new LinkedHashMap<String, String>();
-        paths.put("particle", "icheme:block/pump_casting");
-        paths.put("case", "icheme:block/pump_casting");
-        paths.put("metal", "icheme:block/equipment_steelwork");
-        paths.put("glass", "icheme:block/display_panel_glass");
-        paths.put("rear", "icheme:block/display_panel_rear");
-        paths.put("hatch", "icheme:block/display_panel_hatch");
-        paths.put("trim", "icheme:block/display_panel_trim");
-        paths.put("lamp", "icheme:block/display_panel_lamp");
-        paths.put("rail", "icheme:block/display_panel_rail");
-        return paths;
-    }
-
-    /** A box whose faces take the texture at its own size (no stretching), {@code skip} faces left out. */
-    private static ConstructorAssets.Box box(String name, double x, double y, double z, double X, double Y, double Z, String texture, String... skip) {
-        var box = ConstructorAssets.box(name, x, y, z, X, Y, Z, texture);
-        box.faces().put("north", new ConstructorAssets.Face(texture, new double[]{0, 0, X - x, Y - y}));
-        box.faces().put("south", new ConstructorAssets.Face(texture, new double[]{0, 0, X - x, Y - y}));
-        box.faces().put("east", new ConstructorAssets.Face(texture, new double[]{0, 0, Z - z, Y - y}));
-        box.faces().put("west", new ConstructorAssets.Face(texture, new double[]{0, 0, Z - z, Y - y}));
-        box.faces().put("up", new ConstructorAssets.Face(texture, new double[]{0, 0, X - x, Z - z}));
-        box.faces().put("down", new ConstructorAssets.Face(texture, new double[]{0, 0, X - x, Z - z}));
-        for (var face : skip) box.faces().remove(face);
-        return box;
-    }
-
-    static List<ConstructorAssets.Box> base() {
-        var boxes = new ArrayList<ConstructorAssets.Box>();
-        var body = box("cabinet, glass to the north", 0, 0, SCREEN, 16, 16, BODY, "trim");
-        body.faces().put("north", new ConstructorAssets.Face("glass"));
-        body.faces().put("south", new ConstructorAssets.Face("rear"));
-        boxes.add(body);
-        // Hat-section rails: at the same x on every panel, so they run on up a wall's back as its rack uprights.
-        boxes.add(rail("mounting rail, the viewer's right from behind", 3));
-        boxes.add(rail("mounting rail, the viewer's left from behind", 11.5));
-        var hatch = box("service hatch", 5.5, 4, BODY, 10.5, 12, BODY + .3, "case", "north");
-        // The hatch's 20 by 32 texels stand in a 32 by 32 sprite (every sprite a multiple of 16, for the atlas's mip levels).
-        hatch.faces().put("south", new ConstructorAssets.Face("hatch", new double[]{0, 0, 10, 16}));
-        boxes.add(hatch);
-        return boxes;
-    }
-
-    /** A rack upright 1.5 px wide: its 6 by 64 texels stand in a 16 by 64 sprite. */
-    private static ConstructorAssets.Box rail(String name, double x) {
-        var rail = box(name, x, 0, BODY, x + 1.5, 16, BACK, "rail", "north");
-        rail.faces().put("south", new ConstructorAssets.Face("rail", new double[]{0, 0, 6, 16}));
-        for (var side : List.of("east", "west")) rail.faces().put(side, new ConstructorAssets.Face("rail", new double[]{0, 0, 2, 16}));
-        for (var end : List.of("up", "down")) rail.faces().put(end, new ConstructorAssets.Face("rail", new double[]{8, 0, 14, 2}));
-        return rail;
-    }
-
-    /** The trim of edge {@code edge} (the viewer's left, right, up or down of a screen facing north). */
-    static List<ConstructorAssets.Box> trim(String edge) {
-        double front = SCREEN - PROUD;
-        return List.of(switch (edge) {
-            case "left" -> box("trim, the viewer's left edge", 16 - TRIM_WIDTH, 0, front, 16, 16, SCREEN, "trim", "south");
-            case "right" -> box("trim, the viewer's right edge", 0, 0, front, TRIM_WIDTH, 16, SCREEN, "trim", "south");
-            case "up" -> box("trim, the viewer's up edge", 0, 16 - TRIM_WIDTH, front, 16, 16, SCREEN, "trim", "south");
-            case "down" -> box("trim, the viewer's down edge", 0, 0, front, 16, TRIM_WIDTH, SCREEN, "trim", "south");
-            default -> throw new IllegalArgumentException(edge);
-        });
-    }
-
-    /** The status lamp on the lower trim at the wall's lower right corner. */
-    static List<ConstructorAssets.Box> lamp() {
-        var lamp = box("status lamp", 1.2, .1, SCREEN - PROUD - .08, 1.8, .4, SCREEN - PROUD, "trim", "south");
-        lamp.faces().put("north", new ConstructorAssets.Face("lamp", new double[]{0, 0, 8, 4}));
-        return List.of(lamp);
+    /** A flush screen on the north face and one matching rear per panel variant. */
+    private static String model(String rear) {
+        return """
+                {
+                  "parent": "minecraft:block/block",
+                  "textures": {
+                    "particle": "icheme:block/pump_casting",
+                    "glass": "icheme:block/display_panel_glass",
+                    "rear": "%s",
+                    "case": "icheme:block/display_panel_trim"
+                  },
+                  "elements": [
+                    {
+                      "from": [0, 0, 0],
+                      "to": [16, 16, 16],
+                      "faces": {
+                        "north": { "texture": "#glass", "cullface": "north" },
+                        "east": { "texture": "#case", "cullface": "east" },
+                        "south": { "texture": "#rear", "cullface": "south" },
+                        "west": { "texture": "#case", "cullface": "west" },
+                        "up": { "texture": "#case", "cullface": "up" },
+                        "down": { "texture": "#case", "cullface": "down" }
+                      }
+                    }
+                  ]
+                }
+                """.formatted(rear);
     }
 
     private static void rect(Graphics2D g, int x, int y, int w, int h, int colour) { ConstructorAssets.rect(g, x, y, w, h, colour); }
@@ -156,23 +99,26 @@ public final class DisplayPanelAssets {
             // Lifting eye pad over it and an earth stud under it.
             rect(g, 4, 10, 4, 4, EDGE); rect(g, 5, 11, 2, 2, GASKET);
             rect(g, 4, 40, 4, 4, 0x8C7A3C); rect(g, 5, 41, 2, 2, 0x4A3F1E);
-            // Cable gland and a fan grille, the viewer's right from behind.
-            g.setColor(new Color(GASKET)); g.fillOval(54, 37, 8, 8);
-            g.setColor(new Color(EDGE)); g.drawOval(54, 37, 7, 7);
-            g.setColor(new Color(0x1B2327)); g.fillOval(56, 39, 4, 4);
+            // A fan grille, the viewer's right from behind.
             rect(g, 54, 12, 8, 14, GASKET);
             for (int y = 14; y < 25; y += 3) rect(g, 55, y, 6, 1, 0x9AA9AB);
+            var rail = railSprite();
+            for (int x : new int[]{12, 46}) g.drawImage(rail, x, 0, x + 6, 64, 0, 0, 6, 64, null);
+            g.drawImage(hatch(steel), 22, 16, 42, 48, 0, 0, 20, 32, null);
+            // The rear data socket is centred on the block face.
+            g.setColor(new Color(GASKET)); g.fillOval(28, 28, 8, 8);
+            g.setColor(new Color(EDGE)); g.drawOval(28, 28, 7, 7);
+            g.setColor(new Color(0x1B2327)); g.fillOval(30, 30, 4, 4);
         } finally { g.dispose(); }
         return image;
     }
 
-    /** The service hatch, 5 by 8 model px: a framed cover, two quarter-turn latches, a recessed pull and a warning mark. */
+    /** The service hatch, 5 by 8 model px: a framed cover, two quarter-turn latches and a warning mark. */
     private static BufferedImage hatch(BufferedImage steel) {
         var image = painted(steel, 32, 32); var g = image.createGraphics();
         try {
             frame(g, 0, 0, 20, 32, HIGHLIGHT, SHADOW); frame(g, 2, 2, 16, 28, EDGE, GASKET);
             for (int y : new int[]{5, 24}) { rect(g, 14, y, 3, 3, GASKET); rect(g, 15, y, 1, 3, 0xD1D8D5); }
-            rect(g, 6, 13, 8, 5, GASKET); rect(g, 7, 14, 6, 1, 0x1B2327); rect(g, 7, 16, 6, 1, 0x9AA9AB);
             rect(g, 6, 6, 1, 1, AMBER); rect(g, 5, 7, 3, 2, AMBER); rect(g, 4, 9, 5, 1, AMBER); rect(g, 6, 8, 1, 1, 0x3B3320);
             for (int y = 22; y < 28; y += 2) rect(g, 4, y, 8, 1, 0x526169);
         } finally { g.dispose(); }
@@ -191,13 +137,6 @@ public final class DisplayPanelAssets {
         return image;
     }
 
-    /** The lamp's 8 by 4 texels in the corner of a 16 by 16 sprite. */
-    private static BufferedImage lampSprite() {
-        var image = new BufferedImage(16, 16, BufferedImage.TYPE_INT_RGB); var g = image.createGraphics();
-        try { rect(g, 0, 0, 16, 16, 0x1C3A2A); rect(g, 1, 1, 6, 2, 0x58E38A); rect(g, 2, 1, 3, 1, 0xC8FFDC); } finally { g.dispose(); }
-        return image;
-    }
-
     /** A slotted rack upright: a lit arris, a shaded one, a slot every 2 model px; its end's plain steel beside it. */
     private static BufferedImage railSprite() {
         var image = new BufferedImage(16, 64, BufferedImage.TYPE_INT_RGB); var g = image.createGraphics();
@@ -209,46 +148,45 @@ public final class DisplayPanelAssets {
         return image;
     }
 
-    /** Adds the corner lamp's four entries to the blockstate where they are not there yet; the block's own entries stay. */
-    private static String withLamp(String blockstate) {
-        if (blockstate.contains("display_panel_lamp")) return blockstate;
-        var entries = new StringBuilder();
+    /** Selects the service assembly only on the lower-left panel, as viewed from the front. */
+    private static String blockstate() {
+        var parts = new ArrayList<String>();
         String[] facings = {"north", "east", "south", "west"};
-        for (int i = 0; i < 4; i++)
-            entries.append(",\n    {\n      \"when\": {\n        \"facing\": \"").append(facings[i])
-                    .append("\",\n        \"right\": \"false\",\n        \"down\": \"false\"\n      },\n      \"apply\": {\n        \"model\": \"icheme:block/display_panel_lamp\",\n        \"y\": ")
-                    .append(90 * i).append("\n      }\n    }");
-        int end = blockstate.lastIndexOf(']');
-        int last = blockstate.lastIndexOf('}', end);
-        // The file's own line ends (a CRLF working copy stays CRLF).
-        String added = blockstate.contains("\r\n") ? entries.toString().replace("\n", "\r\n") : entries.toString();
-        return blockstate.substring(0, last + 1) + added + blockstate.substring(last + 1);
+        for (int i = 0; i < facings.length; i++) {
+            String facing = facings[i];
+            int rotation = 90 * i;
+            parts.add(part(facing, false, false, "display_panel_origin", rotation));
+            // These cases partition every other panel and never layer one cube over another.
+            parts.add(part(facing, true, null, "display_panel", rotation));
+            parts.add(part(facing, false, true, "display_panel", rotation));
+        }
+        return "{\n  \"multipart\": [\n" + String.join(",\n", parts) + "\n  ]\n}\n";
+    }
+
+    private static String part(String facing, boolean left, Boolean down, String model, int rotation) {
+        String downCondition = down == null ? "" : ", \"down\": \"" + down + "\"";
+        return """
+                    {
+                      "when": { "facing": "%s", "left": "%s"%s },
+                      "apply": { "model": "icheme:block/%s", "y": %d }
+                    }""".formatted(facing, left, downCondition, model, rotation).indent(4).stripTrailing();
     }
 
     public static void main(String[] args) throws Exception {
         var assets = Path.of(args[0]);
         var texture = assets.resolve("textures/block");
         var steel = ImageIO.read(texture.resolve("pump_casting.png").toFile());
-        var images = new LinkedHashMap<String, BufferedImage>();
-        images.put("display_panel_glass", glass());
-        images.put("display_panel_rear", rear(steel));
-        images.put("display_panel_hatch", hatch(steel));
-        images.put("display_panel_trim", trimSprite());
-        images.put("display_panel_lamp", lampSprite());
-        images.put("display_panel_rail", railSprite());
-        for (var entry : images.entrySet()) ImageIO.write(entry.getValue(), "png", texture.resolve(entry.getKey() + ".png").toFile());
+        ImageIO.write(glass(), "png", texture.resolve("display_panel_glass.png").toFile());
+        ImageIO.write(rear(steel), "png", texture.resolve("display_panel_rear.png").toFile());
+        ImageIO.write(trimSprite(), "png", texture.resolve("display_panel_trim.png").toFile());
         var models = assets.resolve("models/block");
-        Files.writeString(models.resolve("display_panel.json"), ConstructorAssets.model(textures(), base()));
-        for (var edge : List.of("left", "right", "up", "down"))
-            Files.writeString(models.resolve("display_panel_bezel_" + edge + ".json"), ConstructorAssets.model(textures(), trim(edge)));
-        Files.writeString(models.resolve("display_panel_lamp.json"), ConstructorAssets.model(textures(), lamp()));
-        // The item: one panel alone, framed on every edge, with its lamp.
-        var item = new ArrayList<>(base());
-        for (var edge : List.of("left", "right", "up", "down")) item.addAll(trim(edge));
-        item.addAll(lamp());
-        Files.writeString(models.resolve("display_panel_item.json"), ConstructorAssets.model(textures(), item));
-        Files.writeString(assets.resolve("models/item/display_panel.json"), "{\n  \"parent\": \"icheme:block/display_panel_item\"\n}\n");
-        var blockstate = assets.resolve("blockstates/display_panel.json");
-        Files.writeString(blockstate, withLamp(Files.readString(blockstate)));
+        Files.writeString(models.resolve("display_panel.json"), model("icheme:block/pump_casting"));
+        Files.writeString(models.resolve("display_panel_origin.json"), model("icheme:block/display_panel_rear"));
+        Files.writeString(assets.resolve("models/item/display_panel.json"), """
+                {
+                  "parent": "icheme:block/display_panel_origin"
+                }
+                """);
+        Files.writeString(assets.resolve("blockstates/display_panel.json"), blockstate());
     }
 }

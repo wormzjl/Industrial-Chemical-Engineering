@@ -212,7 +212,7 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
         }
     });
 
-    /** The local terminal's display wall choices. */
+    /** The wall's source settings. */
     private final ControlWallPage wallPage = new ControlWallPage(new ControlWallPage.Host() {
         @Override
         public boolean mayBuild() {
@@ -225,8 +225,13 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
         }
 
         @Override
-        public void link(long sequence, UUID wall, long revision, boolean linked) {
-            ControlNetwork.linkWall(menu.containerId, sequence, wall, revision, linked);
+        public UUID wall() {
+            return menu.panel();
+        }
+
+        @Override
+        public void link(long sequence, UUID target, long revision, boolean linked) {
+            ControlNetwork.linkWall(menu.containerId, sequence, target, revision, linked);
         }
 
         @Override
@@ -244,11 +249,12 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
 
     /** Whether a console shows one of its own pages under its tabs: neither a controller's own pages nor a unit's page (brief 16: its tour). */
     private boolean consolePage() {
-        return menu.dcs() && !dcsForm() && !dcsUnit();
+        return menu.dcs() && !menu.wallSettings() && !dcsForm() && !dcsUnit();
     }
 
     private @Nullable String tourPage() {
-        if (consolePage()) return menu.localDcs() && tab == DcsView.Tab.WALL ? ScreenTours.WALL : ScreenTours.CONSOLE;
+        if (menu.wallSettings()) return ScreenTours.WALL;
+        if (consolePage()) return ScreenTours.CONSOLE;
         return tourReady() ? ScreenTours.control(page) : null;
     }
 
@@ -273,15 +279,14 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
             var selector = OperationColumn.dcsSelectorSlot(door.columns());
             return selector == null ? null : TourAnchors.reveal(door.view(), selector, reveal).moved(leftPos, topPos);
         }
+        if (menu.wallSettings()) {
+            if (door.columns().isEmpty()) return null;
+            if (key.equals("wall:link")) return revealConsoleRow(ScreenTours.wallLink(door.column()), reveal);
+            var rect = ScreenTours.wall(imageWidth, title.getString(), GuiCanvas.measure(font), door.view().viewport()).get(key);
+            return rect == null ? null : rect.moved(leftPos, topPos);
+        }
         if (consolePage()) {
             if (this.frame == null) return null;
-            if (menu.localDcs() && tab == DcsView.Tab.WALL) {
-                if (key.equals("displays:link"))
-                    return revealConsoleRow(door.columns().isEmpty() ? null : ScreenTours.wallLink(door.column()), reveal);
-                var places = ScreenTours.displays(frame.tabs().getLast(), door.view().viewport());
-                var rect = places.get(key);
-                return rect == null ? null : rect.moved(leftPos, topPos);
-            }
             if (key.equals("trend_plot") && tab == DcsView.Tab.TRENDS && !picking && !door.columns().isEmpty())
                 return revealConsoleRow(ScreenTours.trendPlot(door.column()), reveal);
             boolean sheet = sheetPage();
@@ -348,9 +353,13 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
         imageWidth = menu.dcs() ? 464 : 246;
         imageHeight = 390;
         inventoryLabelY = 1000;
+        if (menu.wallSettings()) {
+            tab = DcsView.Tab.WALL;
+            return;
+        }
         var remote = menu.remoteDisplay();
         if (remote != null) {
-            tab = remote.tab();
+            tab = remote.tab() == DcsView.Tab.WALL ? DcsView.Tab.FLOWSHEET : remote.tab();
             kind = sentKind = remote.kind().ordinal();
             find = sentFind = remote.find();
             requestedTagPage = remote.page();
@@ -367,6 +376,7 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
         if (kept != null) {
             try {
                 tab = DcsView.Tab.valueOf(kept.tab());
+                if (tab == DcsView.Tab.WALL) tab = DcsView.Tab.FLOWSHEET;
             } catch (IllegalArgumentException unknown) {
                 tab = DcsView.Tab.FLOWSHEET;
             }
@@ -1232,6 +1242,11 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
         if (sequence == menu.sequence()) return;
         sequence = menu.sequence();
         var view = menu.snapshot();
+        if (menu.wallSettings()) {
+            wallPage.receive(view);
+            receiveCommandResults();
+            return;
+        }
         controllers = tags(view, "controllers");
         alarms = tags(view, "alarms");
         columns = tags(view, "columns");
@@ -1271,7 +1286,6 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
         if (view.contains("recorded", Tag.TAG_LIST)) recordedList = tags(view, "recorded");
         if (view.contains("trendRevision", Tag.TAG_LONG)) trendRevision = view.getLong("trendRevision");
         if (menu.dcs()) flowsheet.receive(view, GuiCanvas.measure(font));
-        if (menu.localDcs()) wallPage.receive(view);
         if (view.contains("tagTotal")) {
             tagTotal = view.getInt("tagTotal");
             tagSilent = view.getInt("tagSilent");
@@ -1309,7 +1323,8 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
         if (!menu.dcs() && com.wormzjl.icheme.client.gui.control.ConsoleReturn.console() != null && hostedPage()) layout = ControlColumns.backRoom(layout);
         if (menu.dcs()) {
             // A console follows the window in whole faceplate columns (brief 10); its tour reads the frame as a layout.
-            frame = DcsColumns.frame(width, height, menu.localDcs(), GuiCanvas.measure(font), T);
+            frame = menu.wallSettings() ? DcsColumns.wallSettings(width, height)
+                    : DcsColumns.frame(width, height, GuiCanvas.measure(font), T);
             layout = new ControlColumns.Layout(frame.width(), frame.height(), false, null, List.of(frame.wide()), frame.bar());
         }
         if (page.equals("program")) {
@@ -1346,8 +1361,8 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
                                 SkinButton.of(spec, slot, this::act, ControlPanelScreen::skin)),
                 (spec, slot) -> addRenderableWidget(RotarySwitchWidget.of(spec, slot, ControlPanelScreen::skin,
                         () -> loopPending(selectorLoop(spec)), this::act)));
-        if (menu.dcs()) {
-            var tabs = DcsColumns.tabs(tab.ordinal(), menu.localDcs(), T);
+        if (menu.dcs() && !menu.wallSettings()) {
+            var tabs = DcsColumns.tabs(tab.ordinal(), T);
             for (int i = 0; i < tabs.size(); i++)
                 addRenderableWidget(SkinButton.of(tabs.get(i), frame.tabs().get(i).moved(leftPos, topPos), this::act, ControlPanelScreen::skin));
         }
@@ -1406,14 +1421,14 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
                                 b -> apply(),
                                 ControlPanelScreen::skin)
                         .primary(true);
-        boolean consolePage = menu.dcs() && !dcsForm() && !dcsUnit();
+        boolean consolePage = consolePage();
         var pickedNow = flowsheet.picked();
         apply.active = menu.player().mayBuild() && (consolePage ? tab == DcsView.Tab.FLOWSHEET && pickedNow != null && pickedNow.kind().equals("controller")
                 : page.equals("converter") ? converterTag() != null
                 : page.equals("column")
                 ? operation != null && operation.editable()
                 : draft() != null && !page.equals("controllers"));
-        addRenderableWidget(apply);
+        if (!menu.wallSettings()) addRenderableWidget(apply);
         addTourHelp();
         door.place(leftPos, topPos);
         signature = signature();
@@ -1447,6 +1462,7 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
     }
 
     private String signature() {
+        if (menu.wallSettings()) return wallPage.signature() + ":" + menu.player().mayBuild();
         var d = draft();
         return controllerPage
                 + "/"
@@ -1503,8 +1519,7 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
                 + "/" + (page.equals("program") ? program.signature() : ControlProgramPage.runs(selected()) + ":" + program.simpleNote())
                 + "/" + (menu.dcs() ? tab + ":" + open + ":" + kind + ":" + requestedTagPage + ":" + tagPage + ":" + tagPages
                         + ":" + (sheetPage() ? sheetPanel() + ":" + flowsheet.signature(sheetData(), width < ControlFlowsheetPage.WIDE, GuiCanvas.measure(font), T) : "") + ":" + (tab == DcsView.Tab.TAGS || picking ? tagShape() : "")
-                        + ":" + (tab == DcsView.Tab.TRENDS ? trendShape() : "")
-                        + (tab == DcsView.Tab.WALL ? ":" + wallPage.signature() : "") : "");
+                        + ":" + (tab == DcsView.Tab.TRENDS ? trendShape() : "") : "");
     }
 
     private static List<Object> converterFields(CompoundTag view) {
@@ -1745,9 +1760,9 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
      * and push key; false for any other key. Hand and Auto are that controller's settings edit, sent at once.
      */
     private boolean dcsAct(String key) {
+        if (menu.wallSettings()) return wallPage.act(key);
         if (key.startsWith("tab:")) {
             tab = DcsView.Tab.valueOf(key.substring(4).toUpperCase(Locale.ROOT));
-            if (tab == DcsView.Tab.WALL) requestedDevicePage = 0;
             sentDisplay = null;
             open = false;
             picking = false;
@@ -1767,7 +1782,6 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
             }
             if (flowsheet.act(key, sheetData())) return true;
         }
-        if (tab == DcsView.Tab.WALL && wallPage.act(key)) return true;
         if (key.startsWith("trends:span:")) {
             span = DcsView.Span.of(Integer.parseInt(key.substring(12)));
             browse();

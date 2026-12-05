@@ -415,9 +415,9 @@
   "control.wall": {
     "show": "control/wall",
     "stops": [
-      {"anchor": "tab:displays"},
-      {"anchor": "displays:list"},
-      {"anchor": "displays:link"}
+      {"anchor": "title"},
+      {"anchor": "wall:list"},
+      {"anchor": "wall:link"}
     ]
   },
   "constructor.choose": {

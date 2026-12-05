@@ -121,7 +121,7 @@ public final class ScreenTours {
      * lacks is skipped, as every tour skips one; the tour switches no tab.
      */
     public static final String CONSOLE = "control.console";
-    /** Source pairing on the DCS terminal's Displays page. */
+    /** Source pairing on the wall's settings screen. */
     public static final String WALL = "control.wall";
 
     /**
@@ -141,17 +141,20 @@ public final class ScreenTours {
         return out;
     }
 
-    /** The Displays tab and its visible list of walls. */
-    public static Map<String, Rect> displays(Rect tab, Rect list) {
-        return Map.of("tab:displays", tab, "displays:list", list);
+    /** The wall settings' title and scrolling source list. */
+    public static Map<String, Rect> wall(int width, String title, Measure m, Rect list) {
+        return Map.of("title", plate(title, titleRoom(width), m), "wall:list", list);
     }
 
-    /** The first link or unlink control, absent when the list is empty or the player is a reader. */
+    /** The first source choice or, when there is no other source, the unlink control. */
     public static @Nullable Rect wallLink(Column column) {
+        Rect unlink = null;
         for (var row : column.rows())
-            for (var slot : row.slots().entrySet())
+            for (var slot : row.slots().entrySet()) {
                 if (slot.getKey().startsWith("wall:link:")) return slot.getValue();
-        return null;
+                if (slot.getKey().equals("wall:unlink")) unlink = slot.getValue();
+            }
+        return unlink;
     }
 
     /** The chart's first gap, above the reading table on the Trends page. */

@@ -789,7 +789,7 @@ public final class ControlExamples {
             var trends = new ArrayList<UUID>(readings.values());
             YardKit.console(world, station.identity(), trends, places);
             var layout = plan.example == ControlYard.Example.FILL_AND_DRAIN ? WallFacts.Layout.PANES : WallFacts.Layout.SHEET_READINGS;
-            YardKit.wallSettings(world, wall, layout, plan.example.title, trends, places);
+            YardKit.wallSettings(world, wall, station.identity(), layout, plan.example.title, trends, places);
             IChemE.LOGGER.info("control_yard example={} station={} wall={} readings={}", plan.example.number, station.identity(), wall, readings.keySet());
         }
 

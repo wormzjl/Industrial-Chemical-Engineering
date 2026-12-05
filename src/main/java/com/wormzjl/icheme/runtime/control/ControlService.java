@@ -498,6 +498,17 @@ public final class ControlService {
         walls.loaded(panel);
     }
 
+    /** Initial binding for a generated wall whose terminal and data cable have been placed. */
+    public boolean linkGeneratedWall(UUID wallId, UUID sourceId) {
+        var wall = facts.panel(wallId);
+        if (wall == null || !wall.isWall()) return false;
+        var current = wall.wall().source();
+        if (current != null) return current.equals(sourceId);
+        if (!hosts.canLinkWall(facts.panel(sourceId), wall)) return false;
+        facts.panel(wall.linkWall(sourceId));
+        return true;
+    }
+
     public void removePanel(UUID id) {
         facts.removePanel(id);
         law.forget(id);
@@ -863,26 +874,28 @@ public final class ControlService {
     }
 
     public void display(ControlPanelMenu menu, DcsDisplay display) {
-        if (!menu.dcs() || !menu.stillValid(menu.player()) || display.tab() == DcsView.Tab.WALL) return;
+        if (!menu.dcs() || menu.wallSettings() || !menu.stillValid(menu.player()) || display.tab() == DcsView.Tab.WALL) return;
         publication.display(menu.panel(), display);
     }
 
-    public void linkWall(ControlPanelMenu menu, long sequence, UUID id, long revision, boolean linked) {
-        if (!menu.commands().begin(sequence)) return;
-        var source = facts.panel(menu.panel());
-        var wall = facts.panel(id);
+    /** Changes the display's own source selection without changing its DCS or the process. */
+    public void linkWall(ControlPanelMenu menu, long sequence, UUID source, long revision, boolean linked) {
+        var commands = menu.commands();
+        if (!commands.begin(sequence)) return;
+        var wall = facts.panel(menu.panel());
         String result = ColumnCommands.CHANGED;
-        if (menu.canEdit() && menu.localDcs() && hosts.canLinkWall(source, wall) && wall.revision() == revision
-                && menu.player().level().mayInteract(menu.player(), wall.position())
-                && (linked || source.id().equals(wall.wall().source()))) {
-            UUID next = linked ? source.id() : null;
+        if (menu.canEditWall() && wall != null && wall.isWall() && commands.matches(wall.id(), revision, wall.revision())
+                && (linked ? hosts.canLinkWall(facts.panel(source), wall) : wall.id().equals(source))) {
+            UUID next = linked ? source : null;
             if (!Objects.equals(next, wall.wall().source())) {
+                long before = wall.revision();
                 wall = wall.linkWall(next);
                 facts.panel(wall);
+                commands.advanced(wall.id(), before, wall.revision());
             }
             result = ColumnCommands.APPLIED;
         }
-        menu.commands().answer(sequence, wall == null ? -1 : wall.revision(), result);
+        commands.answer(sequence, wall == null ? -1 : wall.revision(), result);
     }
 
     public void wall(ControlPanelMenu menu, long sequence, long revision, WallFacts.Layout layout, String title, List<UUID> readings,
@@ -1046,7 +1059,11 @@ public final class ControlService {
     public void browse(ControlPanelMenu menu, int controllers, int devices, DcsView.Tab tab, DcsView.TagKind kind, String find, int tagPage,
                        DcsView.Span span, boolean picking, UUID pick, String pickTile, String pickSlot) {
         menu.browse(controllers, devices);
-        menu.dcs(tab, kind, find, tagPage, span, picking, pick);
+        if (menu.wallSettings()) {
+            publication.replay(menu);
+            return;
+        }
+        menu.dcs(tab == DcsView.Tab.WALL ? DcsView.Tab.FLOWSHEET : tab, kind, find, tagPage, span, picking, pick);
         menu.pickEquipment(pickTile, pickSlot);
         publication.replay(menu);
     }

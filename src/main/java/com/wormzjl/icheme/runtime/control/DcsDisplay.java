@@ -13,10 +13,15 @@ import java.util.UUID;
 public record DcsDisplay(DcsView.Tab tab, DcsView.TagKind kind, String find, int page, DcsView.Span span, boolean picking,
                          @Nullable UUID trend, @Nullable WallFacts.View frame, String pickKind, String pickKey, String pickSlot,
                          int firstTag, TemperatureUnit temperature, PressureUnit pressure, FlowRateUnit flow) {
-    public static final DcsDisplay DEFAULT = new DcsDisplay(DcsView.Tab.FLOWSHEET, DcsView.TagKind.ALL, "", 0,
-            DcsView.Span.FIVE_MINUTES, false, null, null, "", "", "", 0,
-            TemperatureUnit.KELVIN, PressureUnit.PASCAL, FlowRateUnit.PER_SECOND);
+    public static final DcsDisplay DEFAULT = initial(DcsView.Tab.FLOWSHEET);
+    /** Marks the wall's own menu in the existing control-panel opening data. Never a terminal viewport. */
+    public static final DcsDisplay WALL_SETTINGS = initial(DcsView.Tab.WALL);
     private static final int KEY = 128, PICK_KIND = 16;
+
+    private static DcsDisplay initial(DcsView.Tab tab) {
+        return new DcsDisplay(tab, DcsView.TagKind.ALL, "", 0, DcsView.Span.FIVE_MINUTES, false, null, null, "", "", "", 0,
+                TemperatureUnit.KELVIN, PressureUnit.PASCAL, FlowRateUnit.PER_SECOND);
+    }
 
     public DcsDisplay {
         find = DcsView.find(find);

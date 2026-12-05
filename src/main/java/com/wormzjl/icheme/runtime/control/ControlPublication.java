@@ -200,6 +200,10 @@ final class ControlPublication {
     }
 
     void replay(ControlPanelMenu menu) {
+        if (menu.wallSettings()) {
+            menu.replay(wallSettingsView(facts, hosts, menu.panel(), menu.devicePage()));
+            return;
+        }
         var cached = published.get(menu.panel());
         if (cached != null) menu.replay(pageView(menu, cached));
     }
@@ -265,7 +269,8 @@ final class ControlPublication {
 
     /** Adds the hosts each watched menu's bus reaches: the publication shows their readings. */
     void watchedHosts(Set<Long> needed) {
-        for (var menu : watchers) needed.addAll(hosts.busHosts(menu.panel()));
+        for (var menu : watchers)
+            if (!menu.wallSettings()) needed.addAll(hosts.busHosts(menu.panel()));
         for (var wall : walls.walls()) {
             var source = hosts.wallSource(facts.panel(wall));
             if (source != null) needed.addAll(hosts.busHosts(source.id()));
@@ -278,6 +283,10 @@ final class ControlPublication {
         var refreshed = new HashSet<UUID>();
         for (var menu : watchers) {
             var owner = menu.panel();
+            if (menu.wallSettings()) {
+                menu.publish(wallSettingsView(facts, hosts, owner, menu.devicePage()));
+                continue;
+            }
             if (refreshed.add(owner)) refresh(owner, sensors, readings, displayReadings);
             var current = published.get(owner);
             if (menu.column() > 0) updateColumnView(current, menu.column());
@@ -330,24 +339,38 @@ final class ControlPublication {
         return view;
     }
 
-    private void wallLinks(ControlPanelMenu menu, CompoundTag view) {
-        var source = facts.panel(menu.panel());
-        if (source == null || !menu.localDcs()) return;
+    /** The display's wiring options use topology facts and need no process publication. */
+    static CompoundTag wallSettingsView(ControlFacts facts, ControlHosts hosts, UUID wallId, int requestedPage) {
+        var view = new CompoundTag();
+        var wall = facts.panel(wallId);
+        if (wall == null || !wall.isWall() || facts.heldPanel(wallId)) return view;
+        var selected = wall.wall().source();
+        var candidates = new TreeSet<>(hosts.reached(wallId));
+        if (selected != null) candidates.add(selected);
         var rows = new ListTag();
-        for (var id : new TreeSet<>(hosts.reached(source.id()))) {
-            var wall = facts.panel(id);
-            if (wall == null || !wall.isWall() || facts.heldPanel(id) || !wall.dimension().equals(source.dimension())) continue;
+        for (var id : candidates) {
+            var terminal = facts.panel(id);
+            if (terminal == null || !terminal.dcs() || terminal.isWall() || terminal.hosted()
+                    || !terminal.dimension().equals(wall.dimension())) continue;
+            boolean linked = id.equals(selected);
+            boolean reachable = hosts.canLinkWall(terminal, wall);
+            if (!reachable && !linked) continue;
             var row = new CompoundTag();
             row.putUUID("id", id);
-            row.putLong("position", wall.position().asLong());
+            row.putLong("position", terminal.position().asLong());
+            row.putString("name", terminal.settings().name());
             row.putLong("revision", wall.revision());
-            row.putBoolean("linked", source.id().equals(wall.wall().source()));
+            row.putBoolean("linked", linked);
+            row.putBoolean("reachable", reachable);
             rows.add(row);
         }
         int pages = pageCount(rows, 12);
+        view.putLong("wallRevision", wall.revision());
+        view.putBoolean("wallLinked", selected != null);
         view.putInt("displayPages", pages);
-        view.putInt("displayPage", Math.min(menu.devicePage(), pages - 1));
-        view.put("wallLinks", page(rows, menu.devicePage(), 12, null));
+        view.putInt("displayPage", Math.min(requestedPage, pages - 1));
+        view.put("wallLinks", page(rows, requestedPage, 12, row -> row.getBoolean("linked")));
+        return view;
     }
 
     /**
@@ -452,7 +475,6 @@ final class ControlPublication {
     private CompoundTag pageView(ControlPanelMenu menu, Published cached) {
         var root = cached.view();
         var view = without(root, "controllers", "tags", "trendInfo", "trendRevision", "plant", "bubbles", "tileWords");
-        if (menu.dcsTab() == DcsView.Tab.WALL) wallLinks(menu, view);
         // The Flowsheet page (brief 13): the plant sheet and its instruments' values only while it shows; the recorded readings
         // (instance and ID) and the console's revision, the base of Record's and of a place's edit; a picked recorded reading's last
         // 30 minutes as the Trends page's form.

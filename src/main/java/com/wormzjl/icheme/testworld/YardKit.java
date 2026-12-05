@@ -247,14 +247,18 @@ public final class YardKit {
 
     /**
      * Wall {@code id}'s settings: {@code layout}, {@code title}, {@code readings} (at most 8), "Fit all"; its tile places
-     * {@code places}; one revision on.
+     * {@code places}, then the terminal that this example's wall mirrors.
      */
-    static void wallSettings(FluidWorldAuthority world, UUID id, WallFacts.Layout layout, String title, List<UUID> readings, Map<String, ControlFacts.Place> places) {
+    static void wallSettings(FluidWorldAuthority world, UUID id, UUID source, WallFacts.Layout layout, String title,
+                             List<UUID> readings, Map<String, ControlFacts.Place> places) {
         var p = panelFacts(world, id);
         if (!p.isWall()) throw new IllegalStateException("Panel " + id + " is no display wall");
         var kept = readings.stream().distinct().limit(WallFacts.READINGS).toList();
         var edited = p.edit(p.settings(), p.program(), p.trends(), places);
         world.controls().facts().panel(edited.withWall(edited.wall().set(layout, title, kept, null)));
+        if (world.controls().linkGeneratedWall(id, source))
+            IChemE.LOGGER.info("control_yard wall={} source={} paired", id, source);
+        else IChemE.LOGGER.warn("control_yard wall={} could not pair with station={}", id, source);
     }
 
     /** Box {@code id}'s settings, its program dropped, one revision on. */

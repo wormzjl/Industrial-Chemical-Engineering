@@ -187,13 +187,14 @@ public final class ControlNetwork {
         }
     }
 
-    public record WallLink(int menu, long sequence, UUID wall, long revision, boolean linked) implements CustomPacketPayload {
+    /** The source DCS chosen from a wall's menu. Unlink names the wall itself. */
+    public record WallLink(int menu, long sequence, UUID source, long revision, boolean linked) implements CustomPacketPayload {
         public static final Type<WallLink> TYPE = ControlNetwork.type("control_wall_link");
         public static final StreamCodec<RegistryFriendlyByteBuf, WallLink> CODEC = StreamCodec.of(
                 (b, p) -> {
                     b.writeVarInt(p.menu);
                     b.writeVarLong(p.sequence);
-                    b.writeUUID(p.wall);
+                    b.writeUUID(p.source);
                     b.writeVarLong(p.revision);
                     b.writeBoolean(p.linked);
                 },
@@ -279,9 +280,8 @@ public final class ControlNetwork {
     }
 
     /**
-     * A right-click on a display wall (brief 20, section 4.3): the wall's origin, and what the hit list found under the click:
-     * {@code kind} ({@code tile}, {@code instrument}, {@code controller}, {@code alarm}, empty for nothing) and its key. The
-     * server opens the wall's station menu ({@code ControlPanelMenu.openWall}).
+     * A right-click on a display wall: the origin and the hit kind and key, or {@code settings} for a sneak-right-click.
+     * The server opens the wall's settings or the linked terminal ({@link ControlPanelMenu#openWall}).
      */
     public record WallOpen(BlockPos origin, String kind, String key) implements CustomPacketPayload {
         public static final int MAX_KIND = 16;
@@ -732,9 +732,9 @@ public final class ControlNetwork {
                 });
         r.playToServer(WallLink.TYPE, WallLink.CODEC, (p, c) -> {
             if (c.player() instanceof ServerPlayer player
-                    && player.containerMenu instanceof ControlPanelMenu menu && menu.containerId == p.menu)
+                    && player.containerMenu instanceof ControlPanelMenu menu && menu.containerId == p.menu && menu.wallSettings())
                 FluidWorldAuthority.find(player.server)
-                        .ifPresent(w -> w.controls().linkWall(menu, p.sequence, p.wall, p.revision, p.linked));
+                        .ifPresent(w -> w.controls().linkWall(menu, p.sequence, p.source, p.revision, p.linked));
         });
         r.playToServer(DcsViewport.TYPE, DcsViewport.CODEC, (p, c) -> {
             if (c.player() instanceof ServerPlayer player
@@ -750,6 +750,7 @@ public final class ControlNetwork {
                             && player.containerMenu instanceof ControlPanelMenu menu
                             && menu.containerId == p.menu
                             && menu.dcs()
+                            && !menu.wallSettings()
                             && menu.stillValid(player))
                         FluidWorldAuthority.find(player.server).ifPresent(w -> w.controls().consoleOpen(player, menu, p.sequence, p.tile, p.part, p.unit));
                 });
@@ -761,6 +762,7 @@ public final class ControlNetwork {
                             && player.containerMenu instanceof ControlPanelMenu menu
                             && menu.containerId == p.menu
                             && menu.dcs()
+                            && !menu.wallSettings()
                             && menu.stillValid(player))
                         FluidWorldAuthority.find(player.server).ifPresent(w -> w.controls().consoleController(menu, p.sequence, p.host));
                 });
@@ -772,6 +774,7 @@ public final class ControlNetwork {
                             && player.containerMenu instanceof ControlPanelMenu menu
                             && menu.containerId == p.menu
                             && menu.dcs()
+                            && !menu.wallSettings()
                             && menu.stillValid(player))
                         FluidWorldAuthority.find(player.server).ifPresent(w -> w.controls().acknowledge(menu, p.sequence, p.alarm.orElse(null), p.alarm.isEmpty()));
                 });
@@ -819,6 +822,7 @@ public final class ControlNetwork {
                             && player.containerMenu instanceof ControlPanelMenu menu
                             && menu.containerId == p.menu
                             && menu.dcs()
+                            && !menu.wallSettings()
                             && menu.stillValid(player))
                         FluidWorldAuthority.find(player.server).ifPresent(w -> w.controls().selectColumn(menu, p.host));
                 });
@@ -874,6 +878,7 @@ public final class ControlNetwork {
                             && player.containerMenu instanceof ControlPanelMenu menu
                             && menu.containerId == p.menu
                             && menu.dcs()
+                            && !menu.wallSettings()
                             && menu.stillValid(player))
                         FluidWorldAuthority.find(player.server).ifPresent(w -> w.controls().selectBox(menu, p.box));
                 });
@@ -973,8 +978,8 @@ public final class ControlNetwork {
         PacketDistributor.sendToServer(new WallEdit(menu, sequence, revision, layout, title, readings, view));
     }
 
-    public static void linkWall(int menu, long sequence, UUID wall, long revision, boolean linked) {
-        PacketDistributor.sendToServer(new WallLink(menu, sequence, wall, revision, linked));
+    public static void linkWall(int menu, long sequence, UUID source, long revision, boolean linked) {
+        PacketDistributor.sendToServer(new WallLink(menu, sequence, source, revision, linked));
     }
 
     public static void display(int menu, com.wormzjl.icheme.runtime.control.DcsDisplay display) {

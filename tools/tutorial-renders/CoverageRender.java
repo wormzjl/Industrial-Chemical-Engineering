@@ -72,7 +72,7 @@ final class CoverageRender {
         for (var page : ScreenTours.CONTROL_PAGES) add(tours, ScreenTours.control(page), ScreenToursTest.control(page, w, h, m), "Control station", false);
         // Brief 16: the DCS console's pages, each stop on the page that shows it.
         add(tours, ScreenTours.CONSOLE, ScreenToursTest.console(w, h, m), "DCS console", false);
-        add(tours, ScreenTours.WALL, ScreenToursTest.wall(w, h, m), "DCS Displays", false);
+        add(tours, ScreenTours.WALL, ScreenToursTest.wall(w, h, m), "Display wall settings", false);
         for (var page : ScreenTours.Constructor.values()) {
             String title = page == ScreenTours.Constructor.CHOOSE ? GuideRender.tr.apply("gui.icheme.equipment_constructor.title_short")
                     : page == ScreenTours.Constructor.DESIGN_COLUMN || page == ScreenTours.Constructor.TEMPLATES ? "Distillation column" : "Vertical drum";
@@ -144,7 +144,7 @@ final class CoverageRender {
             // The constructor's title key reads Change on a design page and Back on the others.
             if (constructor && !tour.startsWith("constructor.design")) labels.put("title_key", GuideRender.tr.apply("gui.icheme.equipment_constructor.back"));
             if (tour.equals("control.controllers")) labels.put("controller_list", GuideRender.tr.apply("gui.icheme.control.back"));
-            if (tour.equals(ScreenTours.CONSOLE)) labels.put("tabs", "Flowsheet      Tags      Trends      Displays");
+            if (tour.equals(ScreenTours.CONSOLE)) labels.put("tabs", "Flowsheet      Tags      Trends");
             tours.computeIfAbsent(tour, k -> new ArrayList<>()).add(new Page(v.name(), v.width(), v.height(), v.frame(), v.door(), v.viewBottom(), help,
                     theme ? TitleStrip.keys(v.width(), 2).get(0) : null, labels, "gui.icheme."));
         }
@@ -193,6 +193,7 @@ final class CoverageRender {
             String key = e.getKey();
             var r = e.getValue();
             if (key.equals(anchor)) lit = r;
+            if (key.equals("wall:list") || key.equals("wall:link")) continue;
             // Apply stands over Copy where a tank shows both (the screen adds Apply last).
             if (key.equals("copy") && p.frame().containsKey("apply")) continue;
             if (key.equals("title")) skin.title(c, r.x() + 4, r.y() + 4, c.measure().cut(p.labels().getOrDefault("title", "Title"), r.w() - 8));

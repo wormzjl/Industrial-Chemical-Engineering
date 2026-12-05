@@ -3,6 +3,7 @@ package com.wormzjl.icheme.client.gui.common;
 import com.wormzjl.icheme.client.gui.common.ConstructorColumn.Category;
 import com.wormzjl.icheme.client.gui.common.ConstructorColumn.Equipment;
 import com.wormzjl.icheme.client.gui.control.ProgramPage;
+import com.wormzjl.icheme.client.gui.control.WallColumns;
 import com.wormzjl.icheme.client.gui.common.kit.Column;
 import com.wormzjl.icheme.client.gui.common.kit.Measure;
 import com.wormzjl.icheme.client.gui.common.kit.Palette;
@@ -22,6 +23,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
 import java.util.function.BiFunction;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -269,26 +272,24 @@ public class ScreenToursTest {
         return out;
     }
 
-    /** The terminal's Displays page: empty, or showing an editor's Link button and a reader's linked wall. */
+    /** The wall settings for an editor or a reader, with or without a reachable terminal. */
     public static List<Variant> wall(int w, int h, Measure m) {
         var out = new ArrayList<Variant>();
-        var f = DcsColumns.frame(w, h, true, m, T);
+        var f = DcsColumns.wallSettings(w, h);
         var area = f.wide();
         var viewport = new Rect(area.x() - 2, area.y(), area.w() + 4, area.h());
+        var reachable = new WallColumns.Source(new UUID(0, 1), "Crude unit DCS", "20, 64, -20", false, true);
         for (boolean editor : new boolean[]{true, false}) {
             for (boolean reached : new boolean[]{true, false}) {
-                var rows = new ArrayList<Column.Row>();
-                if (!reached) rows.add(new Column.Paragraph(T.get("control.wall.no_displays"), Palette.MUTED));
-                else if (editor) rows.add(new Column.Group("20, 64, -20", null, List.of(
-                        new Column.Buttons(List.of(new Column.Button("wall:link:123", T.get("control.wall.link"), true, null))))));
-                else rows.add(new Column.Group("20, 64, -20", null, List.of(new Column.Line(T.get("control.wall.linked"), Palette.MUTED))));
+                var rows = WallColumns.sources(new WallColumns.Sources(editor, false, reached ? List.of(reachable) : List.of(),
+                        0, 1, Set.of(), false, false), area.w(), m, T);
                 var column = Column.place(rows, area.x(), area.y(), area.w(), m, Column.Metrics.COMPACT);
-                var anchors = new LinkedHashMap<>(ScreenTours.displays(f.tabs().getLast(), viewport));
+                var anchors = new LinkedHashMap<>(ScreenTours.wall(f.width(), T.get("control.wall.screen"), m, viewport));
                 var link = ScreenTours.wallLink(column);
-                if (link != null) anchors.put("displays:link", link);
+                if (link != null) anchors.put("wall:link", link);
                 assertEquals(reached && editor, link != null);
-                out.add(new Variant("displays " + (editor ? "editor" : "reader") + (reached ? " linked" : " empty"), f.width(), f.height(),
-                        anchors, List.of(column), area.bottom()));
+                out.add(new Variant("wall settings " + (editor ? "editor" : "reader") + (reached ? " source available" : " no source"),
+                        f.width(), f.height(), anchors, List.of(column), area.bottom()));
             }
         }
         return out;
@@ -422,7 +423,7 @@ public class ScreenToursTest {
             assertNotNull(v.at("tabs"), v.name() + ": the tabs stand on every page");
     }
 
-    /** The Displays tour stands in the DCS at the smallest window and the reference size. */
+    /** The wall settings tour stands at the smallest window and the reference size. */
     @Test
     void theWallPagesTourStands() {
         var sizes = new ArrayList<List<Variant>>();
