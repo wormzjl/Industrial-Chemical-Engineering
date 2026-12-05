@@ -331,11 +331,13 @@ class GuideCoverageTest {
                     default -> {
                     }
                 }
+        var pages = PageFile.load();
         for (var tour : TourFile.load().values()) {
             if (tour.film() != null) assertNotNull(Films.build(tour.film()), tour.page());
-            if (tour.show() != null) assertNotNull(guide.step(tour.show()), tour.page() + " shows " + tour.show());
+            if (tour.referencePage() != null) assertNotNull(pages.page(tour.referencePage()), tour.page());
+            else if (tour.show() != null) assertNotNull(guide.step(tour.show()), tour.page() + " shows " + tour.show());
         }
-        for (var page : PageFile.load().pages().values()) if (page.film() != null) assertNotNull(Films.build(page.film()), page.id());
+        for (var page : pages.pages().values()) if (page.film() != null) assertNotNull(Films.build(page.film()), page.id());
     }
 
     /**

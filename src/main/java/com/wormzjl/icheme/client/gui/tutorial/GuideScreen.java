@@ -131,16 +131,14 @@ public class GuideScreen extends Screen {
         super(Component.translatable(GuidePage.KEY + "title"));
     }
 
-    /**
-     * The guide open at {@code step}'s chapter with its card shown (a film's step opens its film), returning to {@code parent}
-     * when it closes (batch 2026-11-12-tutorial-system, P4b: the simulator sheet tour's last stop). A step that is not in the
-     * guide opens the guide as it stands.
-     */
+    /** A linked step selected in its chapter, with its media open when it has any. */
     public static GuideScreen showing(String step, net.minecraft.client.gui.screens.@org.jetbrains.annotations.Nullable Screen parent) {
         var screen = new GuideScreen();
         screen.parent = parent;
+        screen.itemLookup = true;
         if (guide().step(step) != null) {
             screen.open = step.substring(0, step.indexOf('/'));
+            screen.initialStepAnchor = "step:" + step;
             screen.showing = step;
         }
         return screen;

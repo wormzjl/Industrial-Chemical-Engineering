@@ -176,17 +176,17 @@ final class SoluteRender {
         HeatDiagramRender.grid(out.resolve("solute-page-desalter.png"), titles, images);
     }
 
-    /** The vessel Overview tour (the desalter's screen), as CoverageRender draws it, light and dark. */
+    /** The desalter Overview tour, as CoverageRender draws it, light and dark. */
     static void vesselTour(Path out) throws Exception {
         var m = CoverageRender.measure();
         var pages = new ArrayList<CoverageRender.Page>();
         for (var s : DeviceTourTest.samples()) {
-            if (!s.page().equals("fluid_device.vessel")) continue;
+            if (!s.page().equals("fluid_device.desalter")) continue;
             pages.add(CoverageRender.device(s, 464, 254, m));
             if (DeviceTourTest.panes(s, 304, 224).containsKey("overview:readings")) pages.add(CoverageRender.device(s, 304, 224, m));
         }
-        var tour = TourFile.load().get("fluid_device.vessel");
-        CoverageRender.sheet(out, "fluid_device.vessel", tour, pages, PanelSkin.LIGHT, "-solute");
-        CoverageRender.sheet(out, "fluid_device.vessel", tour, pages, PanelSkin.DARK, "-solute-dark");
+        var tour = TourFile.load().get("fluid_device.desalter");
+        CoverageRender.sheet(out, "fluid_device.desalter", tour, pages, PanelSkin.LIGHT, "-solute");
+        CoverageRender.sheet(out, "fluid_device.desalter", tour, pages, PanelSkin.DARK, "-solute-dark");
     }
 }

@@ -2,6 +2,7 @@ package com.wormzjl.icheme.science.tutorial.guide;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.wormzjl.icheme.science.tutorial.equipment.EquipmentInfo;
 import com.wormzjl.icheme.science.tutorial.films.Films;
 
 import java.io.IOException;
@@ -14,8 +15,8 @@ import java.util.Map;
 
 /**
  * Reads the help tours, {@code assets/icheme/tutorial/tours.json}: page name to {@code {"film": name?, "stops": [{"anchor":
- * key, "wait": bool?}], "show": step?}}. A client asset, so no compatibility work; it refuses an unknown field, an unknown film,
- * a step to show that the guide does not hold, and a tour of more than {@link Tour#MAX_STOPS} stops.
+ * key, "wait": bool?}], "show": target?}}. Each target names a guide step or a reference page. An unknown destination
+ * or a tour of more than {@link Tour#MAX_STOPS} stops is refused.
  */
 public final class TourFile {
     public static final String PATH = "/assets/icheme/tutorial/tours.json";
@@ -52,7 +53,14 @@ public final class TourFile {
             String film = t.has("film") ? t.get("film").getAsString() : null;
             if (film != null && !films.test(film)) throw new IllegalArgumentException("Unknown film: " + film);
             String show = t.has("show") ? t.get("show").getAsString() : null;
-            if (show != null && !steps.test(show)) throw new IllegalArgumentException("Unknown step to show: " + show);
+            if (show != null && show.startsWith(Tour.PAGE_TARGET)) {
+                // PageFile requires an entry for every equipment kind and admits its declared special item pages.
+                String id = show.substring(Tour.PAGE_TARGET.length());
+                if (EquipmentInfo.kindOf(id) == null && !PageFile.ITEMS.contains(id))
+                    throw new IllegalArgumentException("Unknown reference page to show: " + id);
+            } else if (show != null && !steps.test(show)) {
+                throw new IllegalArgumentException("Unknown step to show: " + show);
+            }
             var stops = new ArrayList<Tour.Stop>();
             for (var element : t.getAsJsonArray("stops")) {
                 var s = GuideFile.object(element, "stop of " + e.getKey());

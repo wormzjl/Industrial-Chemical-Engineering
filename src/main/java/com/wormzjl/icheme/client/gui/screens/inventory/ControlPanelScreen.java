@@ -240,35 +240,50 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
     private record ConverterSubmission(long target, ConverterUnit.Mode mode, long generation, Set<String> fields) {}
     /** The page's help tour (batch 2026-11-12-tutorial-system, P6), opened by the ? key at the title row's right; none before the first view. */
     private final com.wormzjl.icheme.client.gui.tutorial.TourHost tour = new com.wormzjl.icheme.client.gui.tutorial.TourHost(
-            () -> consolePage() ? ScreenTours.CONSOLE : tourReady() ? ScreenTours.control(page) : null, this::anchor);
+            this::tourPage, this::anchor);
 
     /** Whether a console shows one of its own pages under its tabs: neither a controller's own pages nor a unit's page (brief 16: its tour). */
     private boolean consolePage() {
         return menu.dcs() && !dcsForm() && !dcsUnit();
     }
 
+    private @Nullable String tourPage() {
+        if (consolePage()) return menu.localDcs() && tab == DcsView.Tab.WALL ? ScreenTours.WALL : ScreenTours.CONSOLE;
+        return tourReady() ? ScreenTours.control(page) : null;
+    }
+
     /** Whether the page shows what its tour points at: a loop's pages a selected controller, a column's its view, a converter's its tag. */
     private boolean tourReady() {
-        // A console's tour covers a controller's own pages and a unit's page, which stand where a box's do.
-        if (menu.dcs() && !dcsForm() && !dcsUnit()) return false;
         return switch (page) {
             case "controllers" -> true;
             case "column" -> operation != null;
             case "converter" -> converterTag() != null;
-            case "program" -> false;
+            case "program" -> selected() != null;
             default -> draft() != null;
         };
     }
 
     /** A tour's anchor on the screen: the title, the list key, Close or Apply, else a door row's widget or group (ScreenTours.controlFrame). */
     private com.wormzjl.icheme.client.gui.common.kit.Rect anchor(String key, boolean reveal) {
+        if (page.equals("program")) {
+            var rect = program.tourAnchor(key);
+            return rect == null ? null : rect.moved(leftPos, topPos);
+        }
         if (page.equals("column") && key.equals("start")) {
             var selector = OperationColumn.dcsSelectorSlot(door.columns());
             return selector == null ? null : TourAnchors.reveal(door.view(), selector, reveal).moved(leftPos, topPos);
         }
         if (consolePage()) {
-            // The console's tour (brief 16): its tabs, the sheet and its panel where the Flowsheet page shows them, else the door's rows.
             if (this.frame == null) return null;
+            if (menu.localDcs() && tab == DcsView.Tab.WALL) {
+                if (key.equals("displays:link"))
+                    return revealConsoleRow(door.columns().isEmpty() ? null : ScreenTours.wallLink(door.column()), reveal);
+                var places = ScreenTours.displays(frame.tabs().getLast(), door.view().viewport());
+                var rect = places.get(key);
+                return rect == null ? null : rect.moved(leftPos, topPos);
+            }
+            if (key.equals("trend_plot") && tab == DcsView.Tab.TRENDS && !picking && !door.columns().isEmpty())
+                return revealConsoleRow(ScreenTours.trendPlot(door.column()), reveal);
             boolean sheet = sheetPage();
             var places = ScreenTours.console(this.frame.tabs(), sheet ? sheetBox() : null,
                     sheet && sheetPanel() ? com.wormzjl.icheme.client.gui.control.PlantGlass.panelArea(sheetBox()) : null);
@@ -278,6 +293,10 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
         if (key.equals("page") && !door.columns().isEmpty())
             return com.wormzjl.icheme.client.gui.common.TourAnchors.reveal(door.view(), ScreenTours.page(door.columns()), reveal).moved(leftPos, topPos);
         return com.wormzjl.icheme.client.gui.tutorial.TourHost.resolve(frame.get(key), door, key, reveal, ControlPanelScreen::tr, leftPos, topPos);
+    }
+
+    private @Nullable Rect revealConsoleRow(@Nullable Rect rect, boolean reveal) {
+        return rect == null ? null : TourAnchors.reveal(door.view(), rect, reveal).moved(leftPos, topPos);
     }
 
     private static final class Draft {
@@ -1304,6 +1323,7 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
                 return;
             }
             program.init(leftPos, topPos);
+            addTourHelp();
             signature = signature();
             return;
         }
@@ -1394,8 +1414,7 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
                 ? operation != null && operation.editable()
                 : draft() != null && !page.equals("controllers"));
         addRenderableWidget(apply);
-        var help = tour.key(ScreenTours.help(imageWidth).moved(leftPos, topPos), ControlPanelScreen::skin);
-        if (help != null) addRenderableWidget(help);
+        addTourHelp();
         door.place(leftPos, topPos);
         signature = signature();
         // A kept tab other than the Flowsheet is told to the server once, so its first view is that tab's.
@@ -1403,6 +1422,11 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
             tellKept = false;
             browse();
         }
+    }
+
+    private void addTourHelp() {
+        var help = tour.key(ScreenTours.help(imageWidth).moved(leftPos, topPos), ControlPanelScreen::skin);
+        if (help != null) addRenderableWidget(help);
     }
 
     /** The Flowsheet page's zoom keys in their tray and its find entry (no server call: the client holds the plant). */

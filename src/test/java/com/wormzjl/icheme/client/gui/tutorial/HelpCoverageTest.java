@@ -7,8 +7,14 @@ import com.wormzjl.icheme.client.gui.common.HeatControlColumn;
 import com.wormzjl.icheme.client.gui.common.StillDoor;
 import com.wormzjl.icheme.client.gui.common.kit.Column;
 import com.wormzjl.icheme.client.gui.common.FluidGuiLayout;
+import com.wormzjl.icheme.client.gui.common.CalculatorColumn;
+import com.wormzjl.icheme.client.gui.flowsheet.SimulatorFrame;
+import com.wormzjl.icheme.client.gui.flowsheet.SimulatorTour;
 import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind;
+import com.wormzjl.icheme.science.tutorial.guide.GuideFile;
+import com.wormzjl.icheme.science.tutorial.guide.PageFile;
 import com.wormzjl.icheme.science.tutorial.guide.Tour;
+import com.wormzjl.icheme.world.item.PipelineToolMode;
 import com.wormzjl.icheme.science.tutorial.guide.TourFile;
 import org.junit.jupiter.api.Test;
 
@@ -41,9 +47,10 @@ class HelpCoverageTest {
      */
     static final Map<String, Set<String>> TOURED = Map.ofEntries(Map.entry("GuideScreen", Set.of("guide")),
             Map.entry("GuideItemsScreen", Set.of("guide.items")), Map.entry("FluidDeviceScreen", devicePages()),
-            Map.entry("ProcessSimulatorScreen", Set.of("simulator.sheet", "simulator.results", "simulator.sizing", "simulator.materials", "simulator.basis")),
+            Map.entry("ProcessSimulatorScreen", simulatorPages()),
             Map.entry("AssemblyScreen", Set.of("assembly.structure", "assembly.operation")), Map.entry("GaugeScreen", Set.of(ScreenTours.GAUGE)),
-            Map.entry("PipelineToolScreen", Set.of(ScreenTours.PIPELINE_TOOL)), Map.entry("VesselScreen", Set.of(ScreenTours.VESSEL)),
+            Map.entry("PipelineToolScreen", java.util.Arrays.stream(PipelineToolMode.values()).map(ScreenTours::pipelineTool)
+                    .collect(java.util.stream.Collectors.toSet())), Map.entry("VesselScreen", Set.of(ScreenTours.VESSEL)),
             Map.entry("MachineScreen", Set.of(ScreenTours.MACHINE)), Map.entry("SubstationScreen", Set.of(ScreenTours.SUBSTATION)),
             Map.entry("AlarmBeaconScreen", Set.of(ScreenTours.ALARM_BEACON)),
             Map.entry("ControlPanelScreen", java.util.stream.Stream.concat(ScreenTours.CONTROL_PAGES.stream().map(ScreenTours::control), java.util.stream.Stream.of(ScreenTours.CONSOLE, ScreenTours.WALL))
@@ -51,6 +58,16 @@ class HelpCoverageTest {
             Map.entry("EquipmentConstructorScreen", java.util.Arrays.stream(ScreenTours.Constructor.values()).map(ScreenTours.Constructor::page).collect(java.util.stream.Collectors.toSet())));
     /** The screens that need no tour: a film is itself the help, and its three keys (Back, Next, Close) are the film player's standard ones. */
     static final Set<String> EXEMPT = Set.of("FilmScreen");
+
+    private static Set<String> simulatorPages() {
+        var pages = new TreeSet<String>();
+        for (var tab : SimulatorFrame.Tab.values()) pages.add(SimulatorTour.page(tab));
+        pages.add(SimulatorTour.UNIT_PAGE);
+        pages.add(SimulatorTour.STREAM_PAGE);
+        for (int tab = 0; tab < 3; tab++) pages.add(SimulatorTour.feedPage(tab));
+        for (int tab = 0; tab < CalculatorColumn.Page.values().length; tab++) pages.add(SimulatorTour.columnPage(tab));
+        return pages;
+    }
 
     /** The fluid device screen's tours: each tab's, and the Overview's for each door layout. */
     private static Set<String> devicePages() {
@@ -74,6 +91,21 @@ class HelpCoverageTest {
             assertTrue(tour.stops().size() <= Tour.MAX_STOPS, tour.page());
             for (int i = 0; i < tour.stops().size(); i++) assertNotNull(GuidePageTest.english().apply(tour.key(i)));
         }
+    }
+
+    @Test
+    void authoredHelpDestinationsResolve() {
+        var guide = GuideFile.load();
+        var tours = TourFile.load(guide);
+        var pages = PageFile.load(tours::containsKey);
+        for (var tour : tours.values()) {
+            if (tour.referencePage() != null) assertNotNull(pages.page(tour.referencePage()), tour.page());
+            else if (tour.show() != null) assertNotNull(guide.step(tour.show()), tour.page());
+        }
+        assertEquals("control/wall", tours.get(ScreenTours.WALL).show());
+        assertEquals("control/program", tours.get(ScreenTours.control("program")).show());
+        assertEquals("equipment_natural_draft_cooling_tower", tours.get("fluid_device.natural_tower").referencePage());
+        assertEquals("building/lines", tours.get(ScreenTours.pipelineTool(PipelineToolMode.PAINT)).show());
     }
 
     /** The stills the page can show: each heater, with and without a column, a condenser or not. */

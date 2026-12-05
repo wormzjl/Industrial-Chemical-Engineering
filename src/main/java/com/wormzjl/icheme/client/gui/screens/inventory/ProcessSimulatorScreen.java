@@ -35,11 +35,14 @@ import com.wormzjl.icheme.client.gui.flowsheet.SimulatorFrame;
 import com.wormzjl.icheme.client.gui.flowsheet.SimulatorHost;
 import com.wormzjl.icheme.client.gui.flowsheet.SimulatorPage;
 import com.wormzjl.icheme.client.gui.flowsheet.SimulatorRunner;
+import com.wormzjl.icheme.client.gui.flowsheet.SimulatorTour;
 import com.wormzjl.icheme.client.gui.flowsheet.SizingGlass;
 import com.wormzjl.icheme.client.gui.flowsheet.SizingPage;
 import com.wormzjl.icheme.client.gui.flowsheet.StreamDoors;
 import com.wormzjl.icheme.client.gui.flowsheet.StreamProps;
 import com.wormzjl.icheme.client.gui.flowsheet.UnitDoors;
+import com.wormzjl.icheme.client.gui.tutorial.GuideClient;
+import com.wormzjl.icheme.client.gui.tutorial.TourHost;
 import com.wormzjl.icheme.network.ProcessSimulatorNetwork;
 import com.wormzjl.icheme.science.column.v3.V3ColumnInput;
 import com.wormzjl.icheme.science.column.v3.V3ColumnPresets;
@@ -108,8 +111,7 @@ public final class ProcessSimulatorScreen extends Screen implements MenuAccess<P
     private final StreamProps.Fluids fluids;
     private final KitDoor kit = new KitDoor();
     /** The page's help tour (batch 2026-11-12-tutorial-system, P4b), opened by the ? key left of the theme key; finishing the sheet tab's completes the guide's reading step of what a flowsheet is. */
-    private final com.wormzjl.icheme.client.gui.tutorial.TourHost tour = new com.wormzjl.icheme.client.gui.tutorial.TourHost(() -> com.wormzjl.icheme.client.gui.flowsheet.SimulatorTour.page(this.tab), this::tourAnchor,
-            () -> this.tab == SimulatorFrame.Tab.FLOWSHEET ? () -> com.wormzjl.icheme.client.gui.tutorial.GuideClient.report(com.wormzjl.icheme.client.gui.flowsheet.SimulatorTour.SHEET_STEP) : null);
+    private final TourHost tour = new TourHost(this::tourPage, this::tourAnchor, this::tourFinished);
     private final ResultsPage.State resultsState = new ResultsPage.State();
     private final SizingPage.State sizingState = new SizingPage.State();
     /** The Materials tab's pick (batch 2026-11-16-fouling-corrosion, WP6). */
@@ -318,8 +320,7 @@ public final class ProcessSimulatorScreen extends Screen implements MenuAccess<P
     @Override public void removed() {
         super.removed();
         autosave();
-        host.close();
-
+        if (!tour.presenting()) host.close();
     }
 
     @Override public void tick() {
@@ -445,12 +446,29 @@ public final class ProcessSimulatorScreen extends Screen implements MenuAccess<P
         if (key != null) addRenderableWidget(key);
     }
 
-    /**
-     * A tour's anchor on the screen: a frame key or a named area (SimulatorTour.frame), else a door row's widget, the door
-     * scrolled to show it first where {@code reveal}; null where this tab has none (the stop is skipped).
-     */
+    private @Nullable String tourPage() {
+        if (dialog != Dialog.NONE) return null;
+        if (door == null) return SimulatorTour.page(tab);
+        var shown = built == null ? null : built.door();
+        if (shown == null) return null;
+        if (shown.calculator()) return SimulatorTour.columnPage(shown.tab());
+        if (door.unit()) return SimulatorTour.UNIT_PAGE;
+        return StreamDoors.isFeed(editor.stream(door.id())) ? SimulatorTour.feedPage(shown.tab()) : SimulatorTour.STREAM_PAGE;
+    }
+
+    private @Nullable Runnable tourFinished() {
+        return door == null && tab == SimulatorFrame.Tab.FLOWSHEET ? () -> GuideClient.report(SimulatorTour.SHEET_STEP) : null;
+    }
+
+    /** Resolve the frame or the live door row and scroll the row into view when the tour requests it. */
     private @org.jetbrains.annotations.Nullable Rect tourAnchor(String key, boolean reveal) {
-        if (dialog != Dialog.NONE || door != null) return null;
+        if (dialog != Dialog.NONE) return null;
+        if (door != null) {
+            var shown = built == null ? null : built.door();
+            if (shown == null) return null;
+            var frameAnchor = SimulatorTour.editorFrame(shown, doorWidth(), doorHeight(), GuiCanvas.measure(font)).get(key);
+            return TourHost.resolve(frameAnchor, kit, key, reveal, ProcessSimulatorScreen::lang, doorLeft(), doorTop());
+        }
         var x = context();
         var at = com.wormzjl.icheme.client.gui.flowsheet.SimulatorTour.frame(frame, tab, width, SimulatorPage.frameKeys(x, tab, frame, host, editor)).get(key);
         if (at != null) return at;
@@ -533,6 +551,7 @@ public final class ProcessSimulatorScreen extends Screen implements MenuAccess<P
     private void doorWidgets(Door shown) {
         int w = doorWidth(), h = doorHeight(), left = doorLeft(), top = doorTop();
         themeKey(CalculatorColumn.theme(w).moved(left, top));
+        helpKey(SimulatorTour.editorHelp(w).moved(left, top));
         var tabs = DoorFrame.tabs(shown, w);
         for (int i = 0; i < shown.tabs().size(); i++) add(shown.tabs().get(i), tabs.get(i).moved(left, top));
         var m = GuiCanvas.measure(font);
@@ -1070,6 +1089,7 @@ public final class ProcessSimulatorScreen extends Screen implements MenuAccess<P
     }
 
     @Override public boolean mouseDragged(double x, double y, int button, double dx, double dy) {
+        if (tour.isOpen()) return true;
         if (feedPicker != null && feedPicker.popupDrag(y)) return true;
         if (door != null) return kit.drag(y - doorTop()) || doorView.glass.drag(y - doorTop()) || super.mouseDragged(x, y, button, dx, dy);
         gestures.drag(x, y);

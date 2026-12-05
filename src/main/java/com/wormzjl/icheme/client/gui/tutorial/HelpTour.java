@@ -34,6 +34,7 @@ public final class HelpTour {
     private @Nullable Tour tour;
     private Resolver resolver = (a, reveal) -> null;
     private int stop;
+    private boolean presenting;
     private @Nullable Runnable onFinished;
     /** The open stop's layout and what it was laid out for (code review finding 4): the stop, the screen's size, its control's rectangle, the language. */
     private @Nullable TourLayout laid;
@@ -168,16 +169,31 @@ public final class HelpTour {
         return true;
     }
 
-    /** The last stop's "Show me": the page's film, or a guide step's card or film in the guide; either returns to this screen when it closes. */
+    /** Opens the related film, step or reference page, with this screen as the return destination. */
     private void show() {
         var film = tour == null ? null : tour.film();
         var step = tour == null ? null : tour.show();
+        var reference = tour == null ? null : tour.referencePage();
         var mc = Minecraft.getInstance();
         Screen here = mc.screen;
         var scene = film == null ? null : Films.build(film);
+        Screen destination;
+        if (scene != null) destination = new FilmScreen(scene, here, null);
+        else if (reference != null && here != null) destination = GuideScreen.itemGuide(reference, null, here);
+        else if (step != null && reference == null) destination = GuideScreen.showing(step, here);
+        else return;
+
         close();
-        if (scene != null) mc.setScreen(new FilmScreen(scene, here, null));
-        else if (step != null) mc.setScreen(GuideScreen.showing(step, here));
+        presenting = true;
+        try {
+            mc.setScreen(destination);
+        } finally {
+            presenting = false;
+        }
+    }
+
+    boolean presenting() {
+        return presenting;
     }
 
     /** A key while open: Left back, Right or Enter on, Escape closes; every other key is taken too. */

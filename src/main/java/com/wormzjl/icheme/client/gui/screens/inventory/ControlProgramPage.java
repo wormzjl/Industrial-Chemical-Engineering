@@ -2,6 +2,7 @@ package com.wormzjl.icheme.client.gui.screens.inventory;
 
 import com.wormzjl.icheme.client.ClientConfig;
 import com.wormzjl.icheme.client.gui.common.HeatControlColumn;
+import com.wormzjl.icheme.client.gui.common.ScreenTours;
 import com.wormzjl.icheme.client.gui.common.kit.Canvas;
 import com.wormzjl.icheme.client.gui.common.kit.Column;
 import com.wormzjl.icheme.client.gui.common.kit.GuiCanvas;
@@ -359,6 +360,10 @@ final class ControlProgramPage {
         boolean draft = b().dirty() || running() == null && !editor().draft().nodes().isEmpty();
         return new ProgramPage.State(sub, editing(), family, first, editor().canUndo(), editor().canRedo(), draft, session.applying(), runs(row),
                 u.temperature().symbol(), u.pressure().symbol(), u.time().unit(""), row.getLong("host") != 0);
+    }
+
+    @Nullable Rect tourAnchor(String key) {
+        return ScreenTours.program(layout, state(), TEXTS).get(key);
     }
 
     /** Builds the page's widgets at {@code left}, {@code top}: the frame's keys, the panel's or the list's widgets. */

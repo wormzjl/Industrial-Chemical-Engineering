@@ -49,7 +49,8 @@ public final class PipelineToolScreen extends AbstractContainerScreen<PipelineTo
     private @Nullable SkinButton bare, save;
     private @Nullable String hovered;
     /** The page's help tour (batch 2026-11-12-tutorial-system, P6), opened by the ? key at the title row's right. */
-    private final com.wormzjl.icheme.client.gui.tutorial.TourHost tour = new com.wormzjl.icheme.client.gui.tutorial.TourHost(() -> ScreenTours.PIPELINE_TOOL, this::anchor);
+    private final com.wormzjl.icheme.client.gui.tutorial.TourHost tour = new com.wormzjl.icheme.client.gui.tutorial.TourHost(
+            () -> ScreenTours.pipelineTool(mode), this::anchor);
 
     public PipelineToolScreen(PipelineToolMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, title);

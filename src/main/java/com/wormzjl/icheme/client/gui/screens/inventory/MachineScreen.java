@@ -70,7 +70,8 @@ public final class MachineScreen extends AbstractContainerScreen<MachineMenu> im
     private @Nullable String hovered;
     private String signature = "";
     /** The page's help tour (batch 2026-11-12-tutorial-system, P6), opened by the ? key left of the theme key. */
-    private final com.wormzjl.icheme.client.gui.tutorial.TourHost tour = new com.wormzjl.icheme.client.gui.tutorial.TourHost(() -> ScreenTours.MACHINE, this::anchor);
+    private final com.wormzjl.icheme.client.gui.tutorial.TourHost tour = new com.wormzjl.icheme.client.gui.tutorial.TourHost(() -> ScreenTours.MACHINE, this::anchor)
+            .withRelatedPage(() -> ScreenTours.machineReference(menu.kind()));
 
     /** A tour's anchor on the screen: the title, the tab, the display, the glass, the footer's keys, else a door row's widget or group (ScreenTours.machine). */
     private @Nullable Rect anchor(String key, boolean reveal) {

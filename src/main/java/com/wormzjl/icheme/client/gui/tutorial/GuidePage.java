@@ -268,6 +268,7 @@ public final class GuidePage {
             out.put("theme", theme);
             var group = door.rows().getFirst().rect();
             out.put("chapters", new Rect(group.x(), group.y(), group.w(), group.h() - Column.GROUP_GAP));
+            out.put(ITEMS_TAB, navigation.items().rect());
             for (var e : chapters.entrySet()) out.put(e.getKey(), e.getValue().rect());
             Row current = null;
             Key media = null;

@@ -27,7 +27,11 @@ public final class StreamDoors {
 
     public static Door door(SheetContext x, String id, Door.View view) {
         var stream = x.editor().stream(id);
-        return stream.feed() != null && stream.from() == null ? feed(x, stream, view) : product(x, stream, view);
+        return isFeed(stream) ? feed(x, stream, view) : product(x, stream, view);
+    }
+
+    public static boolean isFeed(@Nullable Flowsheet.Stream stream) {
+        return stream != null && stream.feed() != null && stream.from() == null;
     }
 
     /**

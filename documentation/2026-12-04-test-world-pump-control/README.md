@@ -51,8 +51,11 @@ The owner saw the test world's desalter put out no products, its wash water stru
 - 2026-12-05: added a Field Guide hover shortcut to JEI items and updated descriptions for equipment and tools. [JEI_ITEM_HELP_REVIEW.md](JEI_ITEM_HELP_REVIEW.md).
 - 2026-12-05: added the selected split-view Items browser to the Field Guide and routed the JEI hover shortcut to it. [FIELD_GUIDE_ITEMS_REVIEW.md](FIELD_GUIDE_ITEMS_REVIEW.md).
 
+- 2026-12-05: audited help across 14 GUI screens, updated stale tours and linked the current markers to the relevant lessons and equipment references. [GUI_TUTORIAL_AUDIT_REVIEW.md](GUI_TUTORIAL_AUDIT_REVIEW.md).
+
 ## Documents
 
+- [GUI_TUTORIAL_AUDIT_REVIEW.md](GUI_TUTORIAL_AUDIT_REVIEW.md) covers GUI marker coverage, updated walkthroughs and guide destinations.
 - [PIPELINE_PAINT_REVIEW.md](PIPELINE_PAINT_REVIEW.md) covers the Paint mode and verification.
 - [PUMP_CONTROL_REVIEW.md](PUMP_CONTROL_REVIEW.md): the desalter check, the change, its tests.
 - [FEED_STOP_REVIEW.md](FEED_STOP_REVIEW.md): the feed stop and the round-deadline holds at a game's pace, the owner's options.

@@ -27,6 +27,7 @@ import com.wormzjl.icheme.science.equipment.HeatSides.Side;
 import com.wormzjl.icheme.science.equipment.HeatSides.Unit;
 import com.wormzjl.icheme.science.fluid.network.CoolingTower;
 import com.wormzjl.icheme.science.material.MaterialRuntime;
+import com.wormzjl.icheme.science.tutorial.equipment.EquipmentInfo;
 import com.wormzjl.icheme.world.level.block.EquipmentStructure;
 import com.wormzjl.icheme.world.level.block.FluidDeviceBlock;
 import com.wormzjl.icheme.world.level.block.entity.EquipmentShellBlockEntity;
@@ -127,6 +128,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     private List<Choice> choices=List.of();
     /** Equipment datasheet (page 5), from the client's synced cells (VesselScreen.sheet); null for one-block devices. */
     private com.wormzjl.icheme.client.gui.common.DialogColumns.Sheet datasheet;
+    private @Nullable EquipmentShape.Kind equipmentKind;
 
     private VesselOverviewData vesselOverview;
     private VesselOverviewData.Overview vesselModel;
@@ -199,7 +201,8 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     private TitleStrip.Strip strip(){return TitleStrip.placeKeys(imageWidth,FluidGuiLayout.titleKeys(imageWidth,tourPage()!=null).size(),title.getString(),GuiCanvas.measure(font));}
     // The help tour (batch 2026-11-12-tutorial-system, P1; P6: every page has one): a ? key beside the theme key. The tour
     // changes no widget and is not in the signature, so a rebuild under it keeps it at its stop.
-    private final com.wormzjl.icheme.client.gui.tutorial.TourHost tour=new com.wormzjl.icheme.client.gui.tutorial.TourHost(this::tourPage,this::anchor);
+    private final com.wormzjl.icheme.client.gui.tutorial.TourHost tour=new com.wormzjl.icheme.client.gui.tutorial.TourHost(this::tourPage,this::anchor)
+            .withRelatedPage(this::tourReference);
     private List<String> tabIds=List.of();private List<Page> tabPages=List.of();
     /** Whether a running column works this valve now, disabling the device's controller door. */
     private boolean valveReserved;
@@ -214,20 +217,30 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         if(menu.clientData()==null&&!hasEquipmentOverview())return null;int i=tabPages.indexOf(page);
         var name=DeviceTour.page(i<0?"overview":tabIds.get(i),layout());return com.wormzjl.icheme.client.gui.tutorial.HelpTour.of(name)!=null?name:null;
     }
+
+    private @Nullable String tourReference() {
+        if (equipmentKind == null || (page != Page.OVERVIEW && page != Page.DATASHEET && page != Page.PERFORMANCE)) return null;
+        return EquipmentInfo.itemId(equipmentKind);
+    }
+
     /** The Overview's door layout (DeviceTour.Layout), by what leads the device column (deviceInput) and what the glass draws. */
     private DeviceTour.Layout layout(){
         var data=menu.clientData();
+        if (boundaryKind == BoundaryFigure.Kind.GENERATOR) return DeviceTour.Layout.GENERATOR;
         if(boundaryKind!=null)return DeviceTour.Layout.BOUNDARY;
         if(airCooler())return DeviceTour.Layout.COOLER;
         if(furnace())return DeviceTour.Layout.FURNACE;
         if(exchanger())return DeviceTour.Layout.EXCHANGER;
-        if (coolingOverview != null) return DeviceTour.Layout.TOWER;
+        if (coolingOverview != null) return coolingKind == EquipmentShape.Kind.NATURAL_DRAFT_COOLING_TOWER
+                ? DeviceTour.Layout.NATURAL_TOWER : DeviceTour.Layout.TOWER;
+        if (equipmentKind == EquipmentShape.Kind.DESALTER || desalterSets() != null) return DeviceTour.Layout.DESALTER;
         if (curve()) return DeviceTour.Layout.PUMP_CURVE;
         if (processOverview != null) return processOverview.tourLayout(data == null ? null : data.view());
         if(converter()!=null)return DeviceTour.Layout.CONVERTER;
         var s=still();
         if(s!=null)return s.stages()>0&&s.condenser()?DeviceTour.Layout.STILL_COLUMN:DeviceTour.Layout.STILL;
-        if(tower())return DeviceTour.Layout.TOWER;if(heat()!=null)return DeviceTour.Layout.HEAT;
+        if (tower()) return inducedTower() ? DeviceTour.Layout.TOWER : DeviceTour.Layout.NATURAL_TOWER;
+        if(heat()!=null)return DeviceTour.Layout.HEAT;
         return data == null ? DeviceTour.Layout.VESSEL : switch(data.kind()) {
             case PUMP, COMPRESSOR -> DeviceTour.Layout.MOVER;
             case VALVE -> DeviceTour.Layout.VALVE;
@@ -316,6 +329,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         }
         if(processOverview!=null&&processOverview.isRotating())overviewShowReadings=true;
         var kind = vessel == null ? null : vessel.shape().kind();
+        equipmentKind = kind;
         if (kind != null && CoolingOverview.supports(kind)) {
             setCooling(kind, vessel);
         }

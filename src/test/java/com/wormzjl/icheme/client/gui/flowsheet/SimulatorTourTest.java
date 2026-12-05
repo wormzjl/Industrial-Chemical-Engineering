@@ -1,12 +1,17 @@
 package com.wormzjl.icheme.client.gui.flowsheet;
 
+import com.wormzjl.icheme.client.gui.common.CalculatorColumn;
+import com.wormzjl.icheme.client.gui.common.FluidGuiLayout;
+import com.wormzjl.icheme.client.gui.common.TourAnchors;
 import com.wormzjl.icheme.client.gui.common.kit.Column;
 import com.wormzjl.icheme.client.gui.common.kit.Rect;
 import com.wormzjl.icheme.science.tutorial.guide.Guide;
 import com.wormzjl.icheme.science.tutorial.guide.GuideFile;
+import com.wormzjl.icheme.science.tutorial.guide.Tour;
 import com.wormzjl.icheme.science.tutorial.guide.TourFile;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -63,6 +68,55 @@ class SimulatorTourTest {
                         assertTrue(r.w() > 0 && r.h() > 0 && r.x() >= 0 && r.y() >= 0 && r.right() <= size[0] && r.bottom() <= size[1], tab + ": " + stop.anchor() + " on the panel: " + r);
                     }
                 }
+        }
+    }
+
+    @Test
+    void editorToursPointAtTheControlsTheirEditorsPlace() {
+        var tours = TourFile.load();
+        for (var x : contexts()) {
+            var feed = x.editor().sheet().streams().stream().filter(StreamDoors::isFeed).findFirst().orElseThrow();
+            var column = x.editor().sheet().units().stream().filter(unit -> unit.type().equals("column")).findFirst().orElseThrow();
+            var pump = x.editor().sheet().units().stream().filter(unit -> unit.type().equals("pump")).findFirst().orElseThrow();
+            var wired = x.editor().sheet().streams().stream().filter(stream -> stream.from() != null && stream.to() != null).findFirst().orElseThrow();
+            var product = x.editor().sheet().streams().stream().filter(stream -> stream.from() != null && stream.to() == null).findFirst().orElseThrow();
+            assertEditorAnchors(UnitDoors.door(x, pump.id(), new Door.View()), SimulatorTour.UNIT_PAGE, tours);
+            assertEditorAnchors(StreamDoors.door(x, wired.id(), new Door.View()), SimulatorTour.STREAM_PAGE, tours);
+            assertEditorAnchors(StreamDoors.door(x, product.id(), new Door.View()), SimulatorTour.STREAM_PAGE, tours);
+            var view = new Door.View();
+            for (int tab = 0; tab < 3; tab++) {
+                view.tab = tab;
+                assertEditorAnchors(StreamDoors.door(x, feed.id(), view), SimulatorTour.feedPage(tab), tours);
+            }
+            for (var page : CalculatorColumn.Page.values()) {
+                view.tab = page.ordinal();
+                assertEditorAnchors(ColumnDoors.door(x, column.id(), view), SimulatorTour.columnPage(view.tab), tours);
+            }
+        }
+    }
+
+    private static void assertEditorAnchors(Door door, String page, Map<String, Tour> tours) {
+        var tour = tours.get(page);
+        assertNotNull(tour, page);
+        for (var size : SIZES) {
+            int width = FluidGuiLayout.imageWidth(size[0]), height = FluidGuiLayout.imageHeight(size[1]);
+            var frame = SimulatorTour.editorFrame(door, width, height, SheetFixture.M);
+            var areas = DoorFrame.areas(door, width, height);
+            var rows = DoorFrame.columns(door, width);
+            var columns = new ArrayList<Column>();
+            for (int i = 0; i < rows.size(); i++) {
+                var area = areas.get(i);
+                columns.add(Column.place(rows.get(i), area.x(), area.y(), area.w(), SheetFixture.M, Column.Metrics.COMPACT));
+            }
+            for (var stop : tour.stops()) {
+                var anchor = stop.anchor();
+                var rect = frame.get(anchor);
+                if (rect == null) rect = TourAnchors.find(anchor, columns, key -> key);
+                assertNotNull(rect, page + ": " + anchor + " at width " + width);
+                assertTrue(rect.w() > 0 && rect.h() > 0, page + ": " + anchor);
+            }
+            assertFalse(SimulatorTour.editorHelp(width).overlaps(CalculatorColumn.theme(width)));
+            assertFalse(SimulatorTour.editorHelp(width).overlaps(frame.get("title")));
         }
     }
 

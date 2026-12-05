@@ -1,6 +1,9 @@
 package com.wormzjl.icheme.client.gui.flowsheet;
 
+import com.wormzjl.icheme.client.gui.common.CalculatorColumn;
+import com.wormzjl.icheme.client.gui.common.TitleStrip;
 import com.wormzjl.icheme.client.gui.common.kit.Column;
+import com.wormzjl.icheme.client.gui.common.kit.Measure;
 import com.wormzjl.icheme.client.gui.common.kit.Rect;
 
 import java.util.LinkedHashMap;
@@ -15,6 +18,7 @@ import java.util.Map;
  * and the gate checks every stop against it.
  */
 public final class SimulatorTour {
+    public static final String UNIT_PAGE = "simulator.unit", STREAM_PAGE = "simulator.stream";
     /** The guide step the sheet tour's last stop shows: chapter 4's card. */
     public static final String SHOWN_STEP = "simulator/balance";
     /** The step the sheet page's tour completes: the reading step of what a flowsheet is. */
@@ -34,6 +38,37 @@ public final class SimulatorTour {
             case METALLURGY -> "materials";
             case BASIS -> "basis";
         };
+    }
+
+    /** A feed editor's three tabs, in the same order as StreamDoors. */
+    public static String feedPage(int tab) {
+        return "simulator.feed_" + switch (tab) {
+            case 0 -> "overview";
+            case 1 -> "composition";
+            case 2 -> "solids";
+            default -> throw new IllegalArgumentException("Unknown feed tab " + tab);
+        };
+    }
+
+    /** The simulator column calculator follows the shared column page order. */
+    public static String columnPage(int tab) {
+        return "simulator.column_" + CalculatorColumn.Page.values()[tab].key();
+    }
+
+    public static Rect editorHelp(int width) {
+        return TitleStrip.keys(width, 2).getLast();
+    }
+
+    /** Tabs, glass and footer in editor coordinates. The live scrolling door supplies the remaining anchors. */
+    public static Map<String, Rect> editorFrame(Door door, int width, int height, Measure measure) {
+        var anchors = new LinkedHashMap<String, Rect>();
+        anchors.put("title", DoorFrame.title(door, width, measure).plate());
+        var tabs = DoorFrame.tabs(door, width);
+        for (int i = 0; i < door.tabs().size(); i++) anchors.put(door.tabs().get(i).key(), tabs.get(i));
+        var footer = DoorFrame.footer(door, width, height, measure);
+        for (int i = 0; i < door.footer().size(); i++) anchors.put(door.footer().get(i).key(), footer.get(i + 1));
+        anchors.put("glass", DoorFrame.glass(door, width, height));
+        return anchors;
     }
 
     /** The door's width on {@code tab}; 0 on the sheet tab, which has none. */

@@ -124,7 +124,7 @@ public class DeviceTourTest {
             out.add(new Sample("exchanger" + who, "overview", DeviceTour.Layout.EXCHANGER, List.of("overview", "datasheet"),
                     edit, false, w -> device(exchangerPane, w)));
             var natural = CoolingOverview.rows(EquipmentShape.Kind.NATURAL_DRAFT_COOLING_TOWER, tankMeters, null, null, null, T);
-            out.add(new Sample("natural tower" + who, "overview", DeviceTour.Layout.TOWER, coolingTabs, false, false,
+            out.add(new Sample("natural tower" + who, "overview", DeviceTour.Layout.NATURAL_TOWER, coolingTabs, false, false,
                     w -> device(natural, w)));
             for (boolean target : new boolean[]{true, false}) {
                 var fanControls = new DeviceColumn.TowerControl(edit, target, "25.0", "°C");
@@ -205,14 +205,18 @@ public class DeviceTourTest {
             var tank = input(Kind.RESERVOIR, edit, false, DeviceColumn.Valve.NONE, null, false, level, null, List.of(), phases(), meters("temperature", "top_pressure", "mass"), null, null);
             var tankTabs = List.of("overview", "outlets", "datasheet");
             out.add(overview("tank" + who, DeviceTour.Layout.VESSEL, tankTabs, edit, true, tank));
+            var desalterControls = DeviceColumn.desalterControls(new DeviceColumn.DesalterControls("1400", "0.45", "167", "5"), edit, "kPa", T);
+            var desalter = VesselOverview.desalter(tankMeters, desalterControls, "0.45", List.of(), null, null, T);
+            out.add(new Sample("desalter" + who, "overview", DeviceTour.Layout.DESALTER, overview, edit, false,
+                    w -> device(desalter, w)));
             for (var tab : List.of("outlets", "datasheet"))
                 out.add(new Sample("tank " + tab + who, tab, DeviceTour.Layout.VESSEL, tankTabs, edit, true, w -> List.of()));
             var generator = plain(Kind.GENERATOR, edit, true);
             var feedTabs = edit ? List.of("overview", "composition", "solids") : overview;
-            out.add(new Sample("feed" + who, "overview", DeviceTour.Layout.BOUNDARY, feedTabs, edit, false,
+            out.add(new Sample("feed" + who, "overview", DeviceTour.Layout.GENERATOR, feedTabs, edit, false,
                     w -> device(BoundaryOverview.rows(generator, null, T), w)));
             if (edit) for (var tab : List.of("composition", "solids"))
-                out.add(new Sample("feed " + tab, tab, DeviceTour.Layout.VESSEL, feedTabs, true, false, w -> List.of()));
+                out.add(new Sample("feed " + tab, tab, DeviceTour.Layout.GENERATOR, feedTabs, true, false, w -> List.of()));
             out.add(overview("filter" + who, DeviceTour.Layout.FILTER, overview, edit, false, input(Kind.FILTER, edit, false, DeviceColumn.Valve.NONE, null, true, null, null, List.of(), phases(),
                     meters("throughput", "filter_load", "captured"), null, null)));
             var boundary = plain(Kind.VOID, edit, false);
@@ -251,8 +255,8 @@ public class DeviceTourTest {
 
     private static VesselOverview.Layout overview(DeviceTour.Layout layout, int width, int height) {
         return switch (layout) {
-            case BOUNDARY -> BoundaryOverview.layout(width, height);
-            case COOLER, TOWER -> CoolingOverview.layout(width, height);
+            case BOUNDARY, GENERATOR -> BoundaryOverview.layout(width, height);
+            case COOLER, TOWER, NATURAL_TOWER -> CoolingOverview.layout(width, height);
             case FURNACE -> FurnaceOverview.layout(width, height);
             case EXCHANGER -> ExchangerOverview.layout(width, height);
             case MOVER, PUMP_CURVE, PRIME_MOVER -> RotatingOverview.layout(width, height);

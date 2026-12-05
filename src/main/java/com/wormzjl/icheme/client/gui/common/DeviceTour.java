@@ -37,8 +37,8 @@ public final class DeviceTour {
      * pipe, a process boundary, and every other device (tanks, vessels, filters).
      */
     public enum Layout {
-        STILL, STILL_COLUMN, STILL_CONDENSER, CONVERTER, TOWER, COOLER, FURNACE, EXCHANGER, KETTLE, HEAT,
-        PUMP_CURVE, MOVER, PRIME_MOVER, VALVE, DIVERTER, PIPE, EJECTOR, FILTER, VESSEL, BOUNDARY;
+        STILL, STILL_COLUMN, STILL_CONDENSER, CONVERTER, TOWER, NATURAL_TOWER, COOLER, FURNACE, EXCHANGER, KETTLE, HEAT,
+        PUMP_CURVE, MOVER, PRIME_MOVER, VALVE, DIVERTER, PIPE, EJECTOR, FILTER, VESSEL, DESALTER, BOUNDARY, GENERATOR;
 
         public String key() {
             return name().toLowerCase(Locale.ROOT);
