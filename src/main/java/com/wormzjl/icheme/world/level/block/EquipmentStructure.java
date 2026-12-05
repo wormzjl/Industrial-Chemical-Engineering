@@ -125,6 +125,42 @@ public final class EquipmentStructure {
         return true;
     }
 
+    /** Repaints a registered machine from any of its shell cells, after checking its whole shell is loaded and editable. */
+    public static boolean repaint(ServerPlayer player, BlockPos position, int primary, int secondary) {
+        if (!Paint.line(primary) || !Paint.line(secondary) || !player.mayBuild() || player.isSpectator()
+                || !player.canInteractWithBlock(position, 1.0) || !LinePlacement.editable(player, position)) return false;
+        var level = player.serverLevel();
+        if (!(level.getBlockEntity(position) instanceof EquipmentShellBlockEntity clicked)) return false;
+        var shape = clicked.shape();
+        var origin = clicked.origin();
+        if (shape == null || origin == null || clicked.stale()) return false;
+        var world = FluidWorldAuthority.find(level.getServer()).orElse(null);
+        if (world == null) return false;
+        var at = Positions.of(level, origin);
+        var held = world.structure(at);
+        if (held == null || !held.shape().equals(shape)) return false;
+
+        var layout = ShapeRasterizer.layout(shape);
+        var shells = new ArrayList<EquipmentShellBlockEntity>(layout.shell().size());
+        for (var cell : layout.shell()) {
+            var cellPos = origin.offset(cell.x(), cell.y(), cell.z());
+            if (!LinePlacement.editable(player, cellPos)
+                    || !(level.getBlockEntity(cellPos) instanceof EquipmentShellBlockEntity shell)
+                    || !ours(shell, origin, shape) || shell.stale()) return false;
+            shells.add(shell);
+        }
+        if (!shells.contains(clicked)) return false;
+
+        var paint = new Paint(primary == Paint.BARE ? Paint.DEFAULT.body() : primary,
+                secondary == Paint.BARE ? Paint.DEFAULT.structure() : secondary);
+        if (!paint.equals(held.paint())) {
+            world.structure(at, new WorldTopologyLedger.Structure(held.shape(), paint, held.text(), held.name(),
+                    held.bypassPipes(), held.bypassMeter(), held.bypassSupports()));
+        }
+        for (var shell : shells) shell.repaint(paint);
+        return true;
+    }
+
     /**
      * {@link #place(ServerLevel, BlockPos, EquipmentShape, Paint, int)}, every cell named {@code name} (N1: an imported
      * design's tag). A whole structure built with no name takes its default plant tag ({@link #defaultName}): the next

@@ -1,6 +1,7 @@
 package com.wormzjl.icheme.world.level.block;
 
 import com.wormzjl.icheme.registry.ModItems;
+import com.wormzjl.icheme.world.item.PipeLayingToolItem;
 import com.wormzjl.icheme.runtime.fluid.FluidWorldAuthority;
 import com.wormzjl.icheme.science.equipment.*;
 
@@ -190,6 +191,7 @@ public final class LineLaying {
         var hand = request.offHand() ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
         var tool = player.getItemInHand(hand);
         if (!tool.is(ModItems.PIPE_LAYING_TOOL.get())
+                || PipeLayingToolItem.mode(tool).editing()
                 || LineProfile.of(tool) != request.profile()
                 || player.isSpectator()
                 || !player.mayBuild()

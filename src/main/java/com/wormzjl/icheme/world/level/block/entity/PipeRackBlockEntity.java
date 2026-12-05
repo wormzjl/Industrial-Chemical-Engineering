@@ -6,6 +6,7 @@ import com.wormzjl.icheme.IChemE;
 import com.wormzjl.icheme.registry.ModBlockEntities;
 import com.wormzjl.icheme.runtime.fluid.FluidWorldAuthority;
 import com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology;
+import com.wormzjl.icheme.runtime.fluid.WorldTopologyLedger;
 import com.wormzjl.icheme.science.equipment.Paint;
 import com.wormzjl.icheme.science.equipment.PipeRoute;
 import com.wormzjl.icheme.science.equipment.PipeSizes;
@@ -261,6 +262,23 @@ public final class PipeRackBlockEntity extends ModelledBlockEntity implements Li
         var next = new ArrayList<>(lanes);
         next.removeIf(lane -> lane.identity == identity);
         setLanes(next, null);
+    }
+
+    /** Takes the selected lanes' registry finish, keeping every lane's dimensions and drawn joins. */
+    public void applyLinePaint(Set<Long> identities, WorldTopologyLedger.LinePaint finish) {
+        if (!(level instanceof ServerLevel)) return;
+        var next = new ArrayList<>(lanes);
+        boolean changed = false;
+        for (int i = 0; i < lanes.size(); i++) {
+            var lane = lanes.get(i);
+            if (!identities.contains(lane.identity) || (lane.paint == finish.primary() && lane.secondary == finish.secondary())) continue;
+            next.set(i, lane.painted(finish.primary(), finish.secondary()));
+            changed = true;
+        }
+        if (changed) {
+            lanes = List.copyOf(next);
+            sync();
+        }
     }
 
     private void setLanes(List<Lane> next, int @Nullable [] nextJoined) {

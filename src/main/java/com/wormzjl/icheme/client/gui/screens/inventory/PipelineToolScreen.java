@@ -16,8 +16,10 @@ import com.wormzjl.icheme.client.gui.common.kit.SkinField;
 import com.wormzjl.icheme.network.FluidNetwork;
 import com.wormzjl.icheme.science.equipment.Paint;
 import com.wormzjl.icheme.world.inventory.PipelineToolMenu;
-import com.wormzjl.icheme.world.item.PipelineToolItem;
+import com.wormzjl.icheme.world.item.PipeLayingToolItem;
+import com.wormzjl.icheme.world.item.PipelineToolMode;
 import java.util.List;
+import java.util.Locale;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.EditBox;
@@ -30,11 +32,8 @@ import org.jetbrains.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
 
 /**
- * The pipeline tools' settings on a panel door (batch 2026-10-28-gui-toolkit, GUI_REVIEW.md order 2); all displayed data
- * comes from the opening menu, without process requests. Both tools set the bore; the laying tool also sets the paints
- * of the lines it lays (batch 2026-10-26-pipe-laying-system): a primary for the pipe and a secondary for the flanges,
- * the edited one latched on the channel selector and picked as on the equipment constructor's Paint page, from its
- * palette, as RRGGBB, or bare steel.
+ * The Pipe Resize tool's settings on a panel door. The opening menu supplies the saved mode, bore and paints without
+ * process requests. The bore and the two paint channels are kept as drafts when the player switches modes.
  */
 public final class PipelineToolScreen extends AbstractContainerScreen<PipelineToolMenu> {
     private static final int WIDTH = 230;
@@ -45,7 +44,7 @@ public final class PipelineToolScreen extends AbstractContainerScreen<PipelineTo
     private final int[] paints = new int[2];
     /** The channel the palette, the custom field and bare steel edit. */
     private int channel = Paint.BODY;
-    private boolean data,power;
+    private PipelineToolMode mode;
     private @Nullable EditBox custom;
     private @Nullable SkinButton bare, save;
     private @Nullable String hovered;
@@ -59,7 +58,7 @@ public final class PipelineToolScreen extends AbstractContainerScreen<PipelineTo
         bore = Double.toString(menu.initialSettings().diameter());
         paints[Paint.BODY] = menu.initialPaint();
         paints[Paint.STRUCTURE] = menu.initialSecondary();
-        data=menu.initialData();power=menu.initialPower();
+        mode = menu.initialMode();
     }
 
     private static Skin skin() {
@@ -71,7 +70,8 @@ public final class PipelineToolScreen extends AbstractContainerScreen<PipelineTo
     }
 
     private List<Column.Row> rows(boolean valid) {
-        return DialogColumns.pipelineTool(new DialogColumns.PipelineTool(menu.paints(), channel, paints[channel] == Paint.BARE, valid,data,power), PipelineToolScreen::tr);
+        var draft = new DialogColumns.PipelineTool(mode, channel, paints[channel] == Paint.BARE, valid);
+        return DialogColumns.pipelineTool(draft, PipelineToolScreen::tr);
     }
 
     @Override
@@ -148,10 +148,11 @@ public final class PipelineToolScreen extends AbstractContainerScreen<PipelineTo
     }
 
     private void act(String key) {
-        if(key.startsWith("mode:")){
-            data=key.equals("mode:data");power=key.equals("mode:power");
+        if (key.startsWith("mode:")) {
+            mode = PipelineToolMode.valueOf(key.substring(5).toUpperCase(Locale.ROOT));
+            door.reset();
             rebuildWidgets();
-        }else if (key.startsWith("channel:")) {
+        } else if (key.startsWith("channel:")) {
             channel = Integer.parseInt(key.substring(8));
             rebuildWidgets();
         } else if (key.equals("bare")) paint(Paint.BARE);
@@ -176,17 +177,22 @@ public final class PipelineToolScreen extends AbstractContainerScreen<PipelineTo
         parsed = null;
         try {
             double value = Double.parseDouble(bore.trim());
-            if (PipelineToolItem.Settings.valid(value)) parsed = value;
+            if (PipeLayingToolItem.Settings.valid(value)) parsed = value;
         } catch (NumberFormatException invalid) {
             // Incomplete text is a normal editing state; retain it until the player enters a valid value.
         }
-        if (save != null) save.active = data || power || parsed != null;
+        if (save != null) save.active = canSave();
+    }
+
+    private boolean canSave() {
+        return !mode.usesBore() || parsed != null;
     }
 
     private void save() {
         validate();
-        if (parsed == null&&!data&&!power) return;
-        FluidNetwork.savePipelineTool(menu.containerId, parsed==null?menu.initialSettings().diameter():parsed, menu.paints() ? paints[Paint.BODY] : Paint.BARE, menu.paints() ? paints[Paint.STRUCTURE] : Paint.BARE,data,power);
+        if (!canSave()) return;
+        double diameter = parsed == null ? menu.initialSettings().diameter() : parsed;
+        FluidNetwork.savePipelineTool(menu.containerId, diameter, paints[Paint.BODY], paints[Paint.STRUCTURE], mode);
         onClose();
     }
 

@@ -5,8 +5,10 @@ import com.wormzjl.icheme.client.gui.common.kit.Column;
 import com.wormzjl.icheme.client.gui.common.kit.Measure;
 import com.wormzjl.icheme.client.gui.common.kit.Palette;
 import com.wormzjl.icheme.client.gui.common.kit.Rect;
+import com.wormzjl.icheme.world.item.PipelineToolMode;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -73,40 +75,40 @@ public final class DialogColumns {
 
     // ---- The pipeline tools ----
 
-    /** A pipeline tool: whether it paints (the laying tool); the channel edited (0 the primary, 1 the secondary) and whether it is bare steel; whether the bore draft is a size. */
-    public record PipelineTool(boolean paints, int channel, boolean bare, boolean valid,boolean data,boolean power) {
-        public boolean conduit(){return data||power;}
-        public PipelineTool(boolean paints,int channel,boolean bare,boolean valid,boolean data){this(paints,channel,bare,valid,data,false);}
-        public PipelineTool(boolean paints,int channel,boolean bare,boolean valid){this(paints,channel,bare,valid,false,false);}
-    }
+    /** The current settings page and the draft of its selected paint channel and bore. */
+    public record PipelineTool(PipelineToolMode mode, int channel, boolean bare, boolean valid) {}
 
     /** The palette's rows under the channel selector, and a swatch's height and the gap between two (PaintSwatch). */
     public static final int SWATCH_ROWS = 2, SWATCH = 16, SWATCH_GAP = 4;
 
     /**
-     * The pipeline tools' settings: the Size (the bore); the laying tool's Paint (the channel's selector, the palette,
-     * a custom colour, bare steel); then the warning while the bore is not a size. Keys: the fields {@code bore} and
-     * {@code custom}; the buttons {@code channel:0}, {@code channel:1} and {@code bare}. The palette's swatches sit in
-     * the Paint group's gap ({@link #palette}).
+     * The Pipe Resize tool's line and editing modes. Pipe and Resize use the bore. Pipe and Paint use the channel
+     * selector, palette, custom colour and bare steel. The bore warning comes after the widgets.
      */
     public static List<Column.Row> pipelineTool(PipelineTool in, HeatControlColumn.Texts t) {
         var rows = new ArrayList<Column.Row>();
-        if(in.paints()) rows.add(new Column.Group(t.get("pipeline_tool.mode"),null,List.of(new Column.Buttons(List.of(
-                position("mode:pipe",t.get("pipeline_tool.mode.pipe"),!in.conduit(),t.get("pipeline_tool.mode.pipe.hint")),
-                position("mode:data",t.get("pipeline_tool.mode.data"),in.data(),t.get("pipeline_tool.mode.data.hint")),
-                position("mode:power",t.get("pipeline_tool.mode.power"),in.power(),t.get("pipeline_tool.mode.power.hint")))))));
-        if(!in.conduit()) rows.add(new Column.Group(t.get("pipeline_tool.size"), null,
+        rows.add(new Column.Buttons(List.of(mode(PipelineToolMode.PIPE, in.mode(), t), mode(PipelineToolMode.DATA, in.mode(), t),
+                mode(PipelineToolMode.POWER, in.mode(), t))));
+        rows.add(new Column.Buttons(List.of(mode(PipelineToolMode.RESIZE, in.mode(), t), mode(PipelineToolMode.PAINT, in.mode(), t))));
+        if (in.mode().usesBore()) rows.add(new Column.Group(t.get("pipeline_tool.size"), null,
                 List.of(new Column.Field("bore", t.get("pipeline_tool.bore"), "m", t.get("pipeline_tool.bore.hint")))));
-        if (in.paints()&&!in.conduit())
-            rows.add(new Column.Group(t.get("pipeline_tool.paint"), t.get("pipeline_tool.paint.hint"), List.of(
+        if (in.mode().usesPaint()) {
+            String paint = in.mode() == PipelineToolMode.PIPE ? "pipeline_tool.paint" : "pipeline_tool.repaint";
+            rows.add(new Column.Group(t.get("pipeline_tool.paint"), t.get(paint + ".hint"), List.of(
                     new Column.Buttons(List.of(
-                            position("channel:0", t.get("pipeline_tool.paint.primary"), in.channel() == 0, t.get("pipeline_tool.paint.primary.hint")),
-                            position("channel:1", t.get("pipeline_tool.paint.secondary"), in.channel() == 1, t.get("pipeline_tool.paint.secondary.hint")))),
+                            position("channel:0", t.get("pipeline_tool.paint.primary"), in.channel() == 0, t.get(paint + ".primary.hint")),
+                            position("channel:1", t.get("pipeline_tool.paint.secondary"), in.channel() == 1, t.get(paint + ".secondary.hint")))),
                     new Column.Gap(SWATCH_ROWS * (SWATCH + SWATCH_GAP)),
                     new Column.Field("custom", t.get("pipeline_tool.paint.custom"), "RGB", t.get("pipeline_tool.paint.custom.hint")),
-                    new Column.Buttons(List.of(position("bare", t.get("pipeline_tool.paint.bare"), in.bare(), t.get("pipeline_tool.paint.bare.hint")))))));
-        if (!in.valid()&&!in.conduit()) rows.add(new Column.Line(t.get("pipeline_tool.invalid"), Palette.WARN));
+                    new Column.Buttons(List.of(position("bare", t.get("pipeline_tool.paint.bare"), in.bare(), t.get(paint + ".bare.hint")))))));
+        }
+        if (!in.valid() && in.mode().usesBore()) rows.add(new Column.Line(t.get("pipeline_tool.invalid"), Palette.WARN));
         return rows;
+    }
+
+    private static Column.Button mode(PipelineToolMode mode, PipelineToolMode current, HeatControlColumn.Texts t) {
+        String suffix = mode.name().toLowerCase(Locale.ROOT), key = "pipeline_tool.mode." + suffix;
+        return position("mode:" + suffix, t.get(key), mode == current, t.get(key + ".hint"));
     }
 
     /** The {@code count} swatches' places in the palette's gap of {@code column}, in {@link #SWATCH_ROWS} rows across its width; none without one. */

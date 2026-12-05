@@ -10,6 +10,7 @@ import com.wormzjl.icheme.testworld.PlantBuilder;
 import com.wormzjl.icheme.world.level.block.*;
 import com.wormzjl.icheme.world.level.block.entity.*;
 
+import com.wormzjl.icheme.world.item.PipelineToolMode;
 import net.minecraft.core.*;
 import net.minecraft.gametest.framework.*;
 import net.minecraft.nbt.CompoundTag;
@@ -275,11 +276,7 @@ public final class ConduitLayingGameTests {
             for (int x = 0; x <= 6; x++)
                 level.setBlock(owner.east(x), Blocks.AIR.defaultBlockState(), 3);
             var tool = new ItemStack(ModItems.PIPE_LAYING_TOOL.get());
-            tool.set(
-                    medium == CableMedium.POWER
-                            ? ModItems.PIPE_LAYING_POWER.get()
-                            : ModItems.PIPE_LAYING_DATA.get(),
-                    true);
+            tool.set(ModItems.PIPE_LAYING_MODE.get(), medium == CableMedium.POWER ? PipelineToolMode.POWER : PipelineToolMode.DATA);
             player.setItemInHand(InteractionHand.MAIN_HAND, tool);
             var item =
                     (medium == CableMedium.POWER ? ModItems.POWER_CABLE : ModItems.DATA_CABLE)
@@ -495,13 +492,9 @@ public final class ConduitLayingGameTests {
             if (kind == 0)
                 tool.set(
                         ModItems.PIPE_LAYING_SETTINGS.get(),
-                        new com.wormzjl.icheme.world.item.PipelineToolItem.Settings(.1));
+                        new com.wormzjl.icheme.world.item.PipeLayingToolItem.Settings(.1));
             else
-                tool.set(
-                        kind == 1
-                                ? ModItems.PIPE_LAYING_DATA.get()
-                                : ModItems.PIPE_LAYING_POWER.get(),
-                        true);
+                tool.set(ModItems.PIPE_LAYING_MODE.get(), kind == 1 ? PipelineToolMode.DATA : PipelineToolMode.POWER);
             var item =
                     (kind == 0
                                     ? ModItems.FLUID_PIPE
@@ -809,11 +802,7 @@ public final class ConduitLayingGameTests {
                         level, new GameProfile(UUID.randomUUID(), "ConduitPlacement"));
         player.setGameMode(GameType.CREATIVE);
         var tool = new ItemStack(ModItems.PIPE_LAYING_TOOL.get());
-        tool.set(
-                medium == CableMedium.POWER
-                        ? ModItems.PIPE_LAYING_POWER.get()
-                        : ModItems.PIPE_LAYING_DATA.get(),
-                true);
+        tool.set(ModItems.PIPE_LAYING_MODE.get(), medium == CableMedium.POWER ? PipelineToolMode.POWER : PipelineToolMode.DATA);
         player.setItemInHand(InteractionHand.MAIN_HAND, tool);
         var placed = new ArrayList<BlockPos>();
         boolean[] laid = {false}, broken = {false};

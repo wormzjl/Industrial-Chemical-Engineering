@@ -60,7 +60,7 @@ final class CoverageRender {
         }
         // The dialogs, the datasheet and the machine.
         add(tours, ScreenTours.GAUGE, ScreenToursTest.gauge(246 - 20, m), "Pressure gauge", false);
-        add(tours, ScreenTours.PIPELINE_TOOL, ScreenToursTest.pipelineTool(230 - 20, m), "Pipe Laying Tool", false);
+        add(tours, ScreenTours.PIPELINE_TOOL, ScreenToursTest.pipelineTool(230 - 20, m), "Pipe Resize", false);
         add(tours, ScreenTours.VESSEL, ScreenToursTest.vessel(400, 250, m), "Vertical drum", false);
         add(tours, ScreenTours.MACHINE, ScreenToursTest.machine(w, h, m), "Motor", true);
         for (var page : ScreenTours.CONTROL_PAGES) add(tours, ScreenTours.control(page), ScreenToursTest.control(page, w, h, m), "Control station", false);

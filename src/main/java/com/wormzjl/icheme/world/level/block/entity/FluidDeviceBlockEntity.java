@@ -192,11 +192,6 @@ public final class FluidDeviceBlockEntity extends ModelledBlockEntity implements
         sync();
     }
     /**
-     * Server: the line's paint as the registry holds it, which this block keeps a copy of to draw (registry first, batch
-     * 2026-11-03-save-corruption). A painted block whose line the registry holds bare teaches it its paint: a world saved
-     * before the registry held paint, or a block registered from what it holds. Whether the copy changed.
-     */
-    /**
      * Server: the device's name as the registry holds it, as {@link #restatePaint} does for paint. A named block whose
      * device the registry holds unnamed teaches it its name: a world saved before the registry held names. Whether the
      * copy changed.
@@ -207,11 +202,23 @@ public final class FluidDeviceBlockEntity extends ModelledBlockEntity implements
         if(held.equals(name))return false;
         name=held;return true;
     }
+    /** On bind, a painted block teaches the registry a paint only where the registry has none. */
     private boolean restatePaint(FluidWorldAuthority world,long id) {
         var held=world.linePaint(id);
         if(held==null){if(paint!=com.wormzjl.icheme.science.equipment.Paint.BARE||secondary!=com.wormzjl.icheme.science.equipment.Paint.BARE)world.paint(id,paint,secondary);return false;}
-        if(held.primary()==paint&&held.secondary()==secondary)return false;
-        paint=held.primary();secondary=held.secondary();return true;
+        return copyPaint(held);
+    }
+
+    /** Takes the finish already written by the server to the registry, including a deliberate return to bare steel. */
+    public void applyLinePaint(WorldTopologyLedger.LinePaint finish) {
+        if (level instanceof ServerLevel && copyPaint(finish)) sync();
+    }
+
+    private boolean copyPaint(WorldTopologyLedger.LinePaint finish) {
+        if (finish.primary() == paint && finish.secondary() == secondary) return false;
+        paint = finish.primary();
+        secondary = finish.secondary();
+        return true;
     }
     /**
      * Server: binds registered device {@code d} at this block, or marks it loaded when already bound; either way the block

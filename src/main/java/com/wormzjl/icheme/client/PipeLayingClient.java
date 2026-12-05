@@ -124,7 +124,7 @@ public final class PipeLayingClient {
     }
 
     public static boolean holding(LocalPlayer player) {
-        return LayingToolAim.holding(player)&&!PipeLayingToolItem.conduit(LayingToolAim.held(player));
+        return LineToolSession.laying(player) && !PipeLayingToolItem.conduit(held(player));
     }
 
 
@@ -441,11 +441,12 @@ public final class PipeLayingClient {
     @SubscribeEvent
     public static void render(RenderLevelStageEvent event) {
         if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_PARTICLES) return;
+        var mc = Minecraft.getInstance();
+        if (mc.player == null || !holding(mc.player)) return;
         ConnectionMarkers.labels(event, exchangerMarks);
         var shown = start != null && plan != null && plan.refusal == null ? plan : null;
         var aimed = slot;
-        var mc = Minecraft.getInstance();
-        if (mc.player == null || shown == null && aimed == null) return;
+        if (shown == null && aimed == null) return;
         var sprite = mc.getModelManager().getAtlas(InventoryMenu.BLOCK_ATLAS).getSprite(PLATE);
         var camera = event.getCamera().getPosition();
         var pose = event.getPoseStack();

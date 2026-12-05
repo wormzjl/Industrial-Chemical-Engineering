@@ -3,8 +3,9 @@ package com.wormzjl.icheme.registry;
 import com.wormzjl.icheme.IChemE;
 import com.wormzjl.icheme.runtime.instrument.Instrument;
 import com.wormzjl.icheme.world.item.GaugeSettings;
+import com.wormzjl.icheme.world.item.PipeLayingToolItem;
 import com.wormzjl.icheme.world.item.PipelineFittingItem;
-import com.wormzjl.icheme.world.item.PipelineToolItem;
+import com.wormzjl.icheme.world.item.PipelineToolMode;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.world.item.BlockItem;
@@ -17,25 +18,27 @@ public final class ModItems {
     /** Persistent item settings, synchronized through the ordinary inventory protocol. */
     private static final DeferredRegister<DataComponentType<?>> COMPONENTS =
             DeferredRegister.create(Registries.DATA_COMPONENT_TYPE, IChemE.MOD_ID);
-    public static final DeferredHolder<DataComponentType<?>, DataComponentType<PipelineToolItem.Settings>> PIPELINE_TOOL_SETTINGS =
-            COMPONENTS.register("pipeline_tool_settings", () -> DataComponentType.<PipelineToolItem.Settings>builder()
-                    .persistent(PipelineToolItem.Settings.CODEC).networkSynchronized(PipelineToolItem.Settings.STREAM_CODEC).build());
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<GaugeSettings>> GAUGE_SETTINGS = COMPONENTS.register("gauge_settings", () -> DataComponentType.<GaugeSettings>builder().persistent(GaugeSettings.CODEC).networkSynchronized(GaugeSettings.STREAM_CODEC).build());
-    /** The pipe laying tool's settings (batch 2026-10-26-pipe-laying-system): the bore it lays, as the sizing tool's. */
-    public static final DeferredHolder<DataComponentType<?>, DataComponentType<PipelineToolItem.Settings>> PIPE_LAYING_SETTINGS =
-            COMPONENTS.register("pipe_laying_settings", () -> DataComponentType.<PipelineToolItem.Settings>builder()
-                    .persistent(PipelineToolItem.Settings.CODEC).networkSynchronized(PipelineToolItem.Settings.STREAM_CODEC).build());
-    /** The primary paint the laying tool's lines take (their pipe), 0xRRGGBB; absent: bare steel ({@link com.wormzjl.icheme.science.equipment.Paint#BARE}). */
+    /** The bore in metres used for laying or resizing. */
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<PipeLayingToolItem.Settings>> PIPE_LAYING_SETTINGS =
+            COMPONENTS.register("pipe_laying_settings", () -> DataComponentType.<PipeLayingToolItem.Settings>builder()
+                    .persistent(PipeLayingToolItem.Settings.CODEC).networkSynchronized(PipeLayingToolItem.Settings.STREAM_CODEC).build());
+    /** The tool's primary paint, 0xRRGGBB; absent: bare steel ({@link com.wormzjl.icheme.science.equipment.Paint#BARE}). */
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<Integer>> PIPE_LAYING_PAINT = linePaint("pipe_laying_paint");
-    /** The secondary paint (their flanges), 0xRRGGBB or bare; absent: the primary paint, as the flanges took before it existed. */
+    /** The tool's secondary paint, 0xRRGGBB or bare; absent: the primary paint, as the flanges took before it existed. */
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<Integer>> PIPE_LAYING_SECONDARY = linePaint("pipe_laying_secondary");
-    /** Absent on existing tools: pipe mode. Pipe sizes and paints remain stored while laying data cables. */
-    public static final DeferredHolder<DataComponentType<?>,DataComponentType<Boolean>> PIPE_LAYING_DATA = COMPONENTS.register("pipe_laying_data",
-            ()->DataComponentType.<Boolean>builder().persistent(com.mojang.serialization.Codec.BOOL)
-                    .networkSynchronized(net.minecraft.network.codec.ByteBufCodecs.BOOL).build());
-
-    public static final DeferredHolder<DataComponentType<?>,DataComponentType<Boolean>> PIPE_LAYING_POWER = COMPONENTS.register("pipe_laying_power",
-            ()->DataComponentType.<Boolean>builder().persistent(com.mojang.serialization.Codec.BOOL).networkSynchronized(net.minecraft.network.codec.ByteBufCodecs.BOOL).build());
+    /** Absent by default: lay fluid pipe. The persisted names are independent of the wire enum order. */
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<PipelineToolMode>> PIPE_LAYING_MODE =
+            COMPONENTS.register("pipe_laying_mode", () -> DataComponentType.<PipelineToolMode>builder()
+                    .persistent(com.mojang.serialization.Codec.STRING.comapFlatMap(name -> {
+                        try {
+                            return com.mojang.serialization.DataResult.success(PipelineToolMode.valueOf(name));
+                        } catch (IllegalArgumentException unknown) {
+                            return com.mojang.serialization.DataResult.error(() -> "Unknown pipe tool mode: " + name);
+                        }
+                    }, PipelineToolMode::name))
+                    .networkSynchronized(net.minecraft.network.codec.StreamCodec.of(
+                            (buffer, mode) -> buffer.writeEnum(mode), buffer -> buffer.readEnum(PipelineToolMode.class))).build());
     /** An orifice plate's bore ratio (batch 2026-11-15-fluid-interfaces, W6): 0.20 to 0.80 in steps of 0.05; absent: 0.50. */
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<Double>> ORIFICE_SETTINGS = COMPONENTS.register("orifice_settings",
             () -> DataComponentType.<Double>builder().persistent(com.mojang.serialization.Codec.DOUBLE.validate(beta -> com.wormzjl.icheme.science.fluid.network.Orifice.valid(beta)
@@ -86,10 +89,8 @@ public final class ModItems {
     public static final DeferredItem<BlockItem> CREATIVE_POWER=ITEMS.registerSimpleBlockItem("creative_power",ModBlocks.CREATIVE_POWER);
     public static final DeferredItem<BlockItem> CREATIVE_MOTOR=ITEMS.registerSimpleBlockItem("creative_motor",ModBlocks.CREATIVE_MOTOR);
     public static final DeferredItem<net.minecraft.world.item.Item> FLUID_DEBUGGER=ITEMS.registerSimpleItem("fluid_debugger",new net.minecraft.world.item.Item.Properties().stacksTo(1));
-    public static final DeferredItem<PipelineToolItem> PIPELINE_TOOL =
-            ITEMS.registerItem("pipeline_tool", PipelineToolItem::new);
-    public static final DeferredItem<com.wormzjl.icheme.world.item.PipeLayingToolItem> PIPE_LAYING_TOOL =
-            ITEMS.registerItem("pipe_laying_tool", com.wormzjl.icheme.world.item.PipeLayingToolItem::new);
+    public static final DeferredItem<PipeLayingToolItem> PIPE_LAYING_TOOL =
+            ITEMS.registerItem("pipe_laying_tool", PipeLayingToolItem::new);
     public static final DeferredItem<PipelineFittingItem> PIPELINE_SIGHT_GLASS=fitting("pipeline_sight_glass",Instrument.Type.SIGHT_GLASS);
     public static final DeferredItem<PipelineFittingItem> PIPELINE_SHUTOFF_VALVE=fitting("pipeline_shutoff_valve",Instrument.Type.SHUTOFF);
     public static final DeferredItem<PipelineFittingItem> PIPELINE_CHECK_VALVE=fitting("pipeline_check_valve",Instrument.Type.CHECK);

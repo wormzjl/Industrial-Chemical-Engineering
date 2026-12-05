@@ -7,7 +7,7 @@ import com.wormzjl.icheme.runtime.fluid.FluidWorldAuthority;
 import com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology;
 import com.wormzjl.icheme.runtime.fluid.WorldTopologyLedger;
 import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler;
-import com.wormzjl.icheme.world.item.PipelineToolItem;
+import com.wormzjl.icheme.world.item.PipeLayingToolItem;
 import com.wormzjl.icheme.world.level.block.FluidDeviceBlock;
 import com.wormzjl.icheme.world.level.block.PipeAnchor;
 import com.wormzjl.icheme.world.level.block.LineLaying;
@@ -74,7 +74,7 @@ public final class PipeLayingGameTests {
         player.setGameMode(GameType.SURVIVAL);
         player.setPos(west.getX() + 2.5, west.getY(), west.getZ() - 1.5);
         var tool = new ItemStack(ModItems.PIPE_LAYING_TOOL.get());
-        tool.set(ModItems.PIPE_LAYING_SETTINGS.get(), new PipelineToolItem.Settings(.1));
+        tool.set(ModItems.PIPE_LAYING_SETTINGS.get(), new PipeLayingToolItem.Settings(.1));
         player.setItemInHand(InteractionHand.MAIN_HAND, tool);
         player.getInventory().add(new ItemStack(ModItems.FLUID_PIPE.get(), 3));
         try {
@@ -151,7 +151,7 @@ public final class PipeLayingGameTests {
         player.setGameMode(GameType.SURVIVAL);
         player.setPos(west.getX() + 2.5, west.getY(), west.getZ() - 1.5);
         var tool = new ItemStack(ModItems.PIPE_LAYING_TOOL.get());
-        tool.set(ModItems.PIPE_LAYING_SETTINGS.get(), new PipelineToolItem.Settings(.1));
+        tool.set(ModItems.PIPE_LAYING_SETTINGS.get(), new PipeLayingToolItem.Settings(.1));
         // A painted tool: its lines take the paints, the pipes and lanes they end at keep theirs.
         tool.set(ModItems.PIPE_LAYING_PAINT.get(), SKY_BLUE);
         tool.set(ModItems.PIPE_LAYING_SECONDARY.get(), FLAME_RED);
@@ -274,7 +274,7 @@ public final class PipeLayingGameTests {
         player.setGameMode(GameType.SURVIVAL);
         player.setPos(cell.getX() + .5, cell.getY(), cell.getZ() - 1.5);
         var tool = new ItemStack(ModItems.PIPE_LAYING_TOOL.get());
-        tool.set(ModItems.PIPE_LAYING_SETTINGS.get(), new PipelineToolItem.Settings(.1));
+        tool.set(ModItems.PIPE_LAYING_SETTINGS.get(), new PipeLayingToolItem.Settings(.1));
         player.setItemInHand(InteractionHand.MAIN_HAND, tool);
         player.getInventory().add(new ItemStack(ModItems.FLUID_PIPE.get(), 1));
         // Two ticks on, the placing update has gone out: whatever is queued after the lay, the lay queued.

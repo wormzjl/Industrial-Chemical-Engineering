@@ -42,6 +42,7 @@ import com.wormzjl.icheme.science.equipment.UnitDesign;
 import com.wormzjl.icheme.science.equipment.VesselPlacement;
 import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind;
 import com.wormzjl.icheme.science.integrity.Metallurgy;
+import com.wormzjl.icheme.world.item.PipelineToolMode;
 import java.awt.image.BufferedImage;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -114,7 +115,8 @@ public final class GuiPrototypes {
         var out = new ArrayList<>(calculator());
         out.addAll(assembly());
         out.addAll(constructor());
-        out.addAll(List.of(pipelineTool(), gauge(), thermometer(), vessel(), unit()));
+        for (var mode : PipelineToolMode.values()) out.add(pipelineTool(mode));
+        out.addAll(List.of(gauge(), thermometer(), vessel(), unit()));
         out.addAll(alarmBeacons());
         out.addAll(OperationPrototypes.operation());
         out.addAll(EquipmentOverviewPrototypes.sheets());
@@ -1100,11 +1102,12 @@ public final class GuiPrototypes {
             d.skin.button(d.c, slots.get(i), texts[i], texts.length == 2 && i == 1 ? Skin.Press.PRIMARY : Skin.Press.REST, false);
     }
 
-    static Prototype pipelineTool() {
-        var tallest = DialogColumns.pipelineTool(new DialogColumns.PipelineTool(true, 0, false, false), DIALOG);
-        return new Prototype("pipeline-tool", 230, dialogHeight(tallest, 230), (d, s) -> {
-            d.skin.title(d.c, 10, 10, "Pipe laying tool");
-            var column = d.column(DialogColumns.pipelineTool(new DialogColumns.PipelineTool(true, 0, false, true), DIALOG), 10, DialogColumns.TOP, d.w - 20,
+    static Prototype pipelineTool(PipelineToolMode mode) {
+        var tallest = DialogColumns.pipelineTool(new DialogColumns.PipelineTool(mode, 0, false, false), DIALOG);
+        String file = mode == PipelineToolMode.PIPE ? "pipeline-tool" : "pipeline-tool-" + mode.name().toLowerCase(java.util.Locale.ROOT);
+        return new Prototype(file, 230, dialogHeight(tallest, 230), (d, s) -> {
+            d.skin.title(d.c, 10, 10, "Pipe Resize");
+            var column = d.column(DialogColumns.pipelineTool(new DialogColumns.PipelineTool(mode, 0, false, true), DIALOG), 10, DialogColumns.TOP, d.w - 20,
                     Map.of("bore", "0.150", "custom", "A1A1A0"));
             // The palette as PaintSwatch draws it: the edited colour outlined in white.
             var swatches = DialogColumns.palette(column, Paint.PALETTE.size());

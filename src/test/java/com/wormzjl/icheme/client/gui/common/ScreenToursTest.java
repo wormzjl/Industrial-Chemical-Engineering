@@ -11,6 +11,7 @@ import com.wormzjl.icheme.science.plant.column.OperationView;
 import com.wormzjl.icheme.science.display.DisplayUnit;
 import com.wormzjl.icheme.science.equipment.VesselPlacement.Form;
 import com.wormzjl.icheme.science.tutorial.guide.TourFile;
+import com.wormzjl.icheme.world.item.PipelineToolMode;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -89,15 +90,12 @@ public class ScreenToursTest {
         return out;
     }
 
-    /** The pipeline tools' variants: the laying tool laying pipe (first), the sizing tool, a bare secondary, a data cable. */
+    /** All five Pipe Resize modes, laying a fluid pipe first. */
     public static List<Variant> pipelineTool(int door, Measure m) {
         var out = new ArrayList<Variant>();
-        var names = List.of("laying pipe", "sizing", "bare secondary", "data cable");
-        var tools = List.of(new DialogColumns.PipelineTool(true, 0, false, true), new DialogColumns.PipelineTool(false, 0, false, true),
-                new DialogColumns.PipelineTool(true, 1, true, false), new DialogColumns.PipelineTool(true, 0, false, true, true));
-        for (int i = 0; i < tools.size(); i++) {
-            var tool = tools.get(i);
-            out.add(dialog(names.get(i), 230, door, DialogColumns.pipelineTool(tool, T), tool.paints() ? "Pipe Laying Tool" : "Pipe Sizing Tool", List.of("cancel", "save"), m));
+        for (var mode : PipelineToolMode.values()) {
+            var tool = new DialogColumns.PipelineTool(mode, 0, false, true);
+            out.add(dialog(mode.name(), 230, door, DialogColumns.pipelineTool(tool, T), "Pipe Resize", List.of("cancel", "save"), m));
         }
         return out;
     }

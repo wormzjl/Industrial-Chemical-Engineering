@@ -53,10 +53,11 @@ package com.wormzjl.icheme.network;
  * set point's index ({@code index} in the program edit's saved form and in the view's handle and Outputs rows).
  * {@code icheme-33} (batch 2026-12-01-control-system, brief 20): a display wall's own settings ({@code control_wall}: menu,
  * sequence, revision, layout, title, readings, framed part) and a right-click on a wall ({@code control_wall_open}: origin, kind, key).</p>
+ * {@code icheme-35} carries the Pipe Resize's mode in its menu opening data and settings packet.
  */
 public final class NetworkProtocol {
     /** The version every registrar of the mod carries. */
-    public static final String VERSION = "icheme-34";
+    public static final String VERSION = "icheme-35";
 
     private NetworkProtocol() {
     }

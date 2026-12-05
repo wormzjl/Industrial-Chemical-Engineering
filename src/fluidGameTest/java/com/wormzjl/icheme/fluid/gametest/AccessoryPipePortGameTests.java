@@ -9,7 +9,7 @@ import com.wormzjl.icheme.runtime.instrument.InstrumentHosts;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
 import com.wormzjl.icheme.science.equipment.Paint;
 import com.wormzjl.icheme.science.equipment.ShapeRasterizer;
-import com.wormzjl.icheme.world.item.PipelineToolItem;
+import com.wormzjl.icheme.world.item.PipeLayingToolItem;
 import com.wormzjl.icheme.world.level.block.EquipmentStructure;
 import com.wormzjl.icheme.world.level.block.FluidDeviceBlock;
 import com.wormzjl.icheme.world.level.block.LineAnchors;
@@ -185,7 +185,7 @@ public final class AccessoryPipePortGameTests {
 
     private static ItemStack equipPipeTool(ServerPlayer player) {
         var tool = new ItemStack(ModItems.PIPE_LAYING_TOOL.get());
-        tool.set(ModItems.PIPE_LAYING_SETTINGS.get(), new PipelineToolItem.Settings(.05));
+        tool.set(ModItems.PIPE_LAYING_SETTINGS.get(), new PipeLayingToolItem.Settings(.05));
         player.setItemInHand(InteractionHand.MAIN_HAND, tool);
         if (player.getInventory().countItem(ModItems.FLUID_PIPE.get()) < 4)
             player.getInventory().add(new ItemStack(ModItems.FLUID_PIPE.get(), 12));

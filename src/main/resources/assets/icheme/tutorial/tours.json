@@ -287,7 +287,7 @@
   "pipeline_tool.settings": {
     "stops": [
       { "anchor": "title" },
-      { "anchor": "mode:pipe" },
+      { "anchor": "mode:resize" },
       { "anchor": "bore" },
       { "anchor": "channel:0" },
       { "anchor": "custom" },

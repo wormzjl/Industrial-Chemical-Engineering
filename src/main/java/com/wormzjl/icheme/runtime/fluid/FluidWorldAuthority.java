@@ -3,6 +3,7 @@ package com.wormzjl.icheme.runtime.fluid;
 import com.wormzjl.icheme.science.equipment.TurbineExhaustLayout;
 import com.wormzjl.icheme.science.equipment.ShapeRasterizer;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
+import com.wormzjl.icheme.science.equipment.Paint;
 import com.wormzjl.icheme.IChemE;
 import com.wormzjl.icheme.science.fluid.network.*;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
@@ -17,14 +18,22 @@ import com.wormzjl.icheme.world.level.block.EquipmentStructure;
 import com.wormzjl.icheme.world.level.block.ExchangerPipeConnection;
 import com.wormzjl.icheme.world.level.block.EquipmentShellBlock;
 import com.wormzjl.icheme.world.level.block.FluidDeviceBlock;
+import com.wormzjl.icheme.world.level.block.LinePlacement;
+import com.wormzjl.icheme.world.level.block.PipeRackBlock;
+import com.wormzjl.icheme.world.level.block.Positions;
 import com.wormzjl.icheme.world.level.block.entity.EquipmentShellBlockEntity;
 import com.wormzjl.icheme.world.level.block.entity.FluidDeviceBlockEntity;
+import com.wormzjl.icheme.world.level.block.entity.PipeRackBlockEntity;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
 import java.util.*;
 
 /** Server-owned hydraulic authority. Chunk events bind placed devices; engine buckets publish process presentation. */
@@ -1916,8 +1925,79 @@ public final class FluidWorldAuthority implements AutoCloseable {
         owned();var u=column(master);if(u==null)return;
         columns.stop(u.id(),true,edits->submit(edits,topology.nextIdentity()));data.setDirty();
     }
-    /** The most pipes one line resize changes; a longer line is refused whole. */
+    /** The most pipes one pipeline-tool action changes; a longer line is refused whole. */
     public static final int LINE_LIMIT=4096;
+    /** A paint request refused before changing any device or rack lane. */
+    public static final int PAINT_REFUSED = -2;
+
+    /**
+     * Repaints the pipe or rack lane under a tool hit, or the same physical run a line resize follows.
+     * Returns the number selected (including pipes already painted), zero on a miss, -1 above {@link #LINE_LIMIT},
+     * or {@link #PAINT_REFUSED} if a target cannot be edited or its loaded copy and registration disagree.
+     */
+    public int repaintPipe(ServerPlayer player, BlockPos at, Direction face, Vec3 hit, ItemStack tool,
+                           boolean wholeLine, int primary, int secondary) {
+        owned();
+        if (closed || player.server != server || !player.mayBuild() || player.isSpectator()
+                || !Paint.line(primary) || !Paint.line(secondary) || !LinePlacement.editable(player, at)
+                || !player.mayUseItemAt(at, face, tool)) return PAINT_REFUSED;
+        var level = player.serverLevel();
+        var position = Positions.of(level, at);
+        long identity;
+        var clicked = level.getBlockEntity(at);
+        if (clicked instanceof FluidDeviceBlockEntity pipe && pipe.getBlockState().getBlock() instanceof FluidDeviceBlock block
+                && block.kind() == TopologyCompiler.Kind.PIPE) {
+            identity = pipe.fluidIdentity();
+        } else if (clicked instanceof PipeRackBlockEntity rack && rack.getBlockState().getBlock() instanceof PipeRackBlock) {
+            var pick = rack.pick(hit.x - at.getX(), hit.y - at.getY(), hit.z - at.getZ());
+            if (pick.lane() < 0) return 0;
+            var lane = rack.lanes().get(pick.lane());
+            position = new PhysicalFluidTopology.Position(position.dimension(), at.getX(), at.getY(), at.getZ(), lane.option() + 1);
+            identity = lane.identity();
+        } else return 0;
+        var start = topology.latestAt(position);
+        if (start == null || start.device().id() != identity || start.device().kind() != TopologyCompiler.Kind.PIPE)
+            return PAINT_REFUSED;
+        var line = wholeLine ? PhysicalFluidTopology.line(p -> {
+            var record = topology.latestAt(p);
+            return record == null ? null : record.device();
+        }, start.device(), LINE_LIMIT) : List.of(start.device());
+        if (line == null) return -1;
+
+        var pipes = new ArrayList<FluidDeviceBlockEntity>();
+        var racks = new LinkedHashMap<PipeRackBlockEntity, Set<Long>>();
+        for (var device : line) {
+            var pos = device.position();
+            var cell = new BlockPos(pos.x(), pos.y(), pos.z());
+            if (device.held() || device.suspended() || !LinePlacement.editable(player, cell)
+                    || !player.mayUseItemAt(cell, face, tool)) return PAINT_REFUSED;
+            var copy = level.getBlockEntity(cell);
+            if (copy instanceof FluidDeviceBlockEntity pipe && !pipe.isRemoved() && pipe.fluidIdentity() == device.id()
+                    && pipe.getBlockState().getBlock() instanceof FluidDeviceBlock && pipe.standsFor(device)) {
+                pipes.add(pipe);
+            } else if (copy instanceof PipeRackBlockEntity rack && !rack.isRemoved() && pos.lane() > 0 && !device.port()
+                    && rack.getBlockState().getBlock() instanceof PipeRackBlock
+                    && rack.lanes().stream().anyMatch(lane -> lane.identity() == device.id() && lane.option() + 1 == pos.lane())) {
+                var frame = topology.rack(device.id());
+                if (frame != null && !frame.equals(PipeRackBlock.frame(rack.getBlockState()))) return PAINT_REFUSED;
+                racks.computeIfAbsent(rack, ignored -> new HashSet<>()).add(device.id());
+            } else return PAINT_REFUSED;
+        }
+
+        var paint = new WorldTopologyLedger.LinePaint(primary, secondary);
+        var saved = paint.bare() ? null : paint;
+        boolean changed = false;
+        for (var device : line) {
+            if (Objects.equals(topology.paint(device.id()), saved)) continue;
+            topology.paint(device.id(), saved);
+            changed = true;
+        }
+        if (changed) data.setDirty();
+        for (var pipe : pipes) pipe.applyLinePaint(paint);
+        racks.forEach((rack, lanes) -> rack.applyLinePaint(lanes, paint));
+        return line.size();
+    }
+
     /** Resizes the pipe line through pipe {@code id} as one event: see {@link PhysicalRegistry#resizeLine}. */
     public int resizeLine(long id,double diameter,java.util.function.ToDoubleFunction<PhysicalFluidTopology.Device> largest) {
         return resizeLine(id,diameter,largest,(event,pipes,stepped)->{});
