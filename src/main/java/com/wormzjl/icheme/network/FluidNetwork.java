@@ -927,6 +927,15 @@ public final class FluidNetwork {
                 edited(current.speed(), baseline.speed(), asked.speed()), edited(current.setPoint(), baseline.setPoint(), asked.setPoint()));
     }
 
+    /** Only the leaving-water target can be edited. A saved manual speed still belongs to the existing specification. */
+    static CoolingTower towerTarget(CoolingTower current, CoolingTower asked) {
+        if (current.draft() != CoolingTower.Draft.INDUCED)
+            throw new IllegalArgumentException("Natural-draft cooling towers are passive.");
+        if (asked.mode() != CoolingTower.Mode.TARGET_TEMPERATURE)
+            throw new IllegalArgumentException("Induced-draft cooling towers require a temperature target.");
+        return current.withControl(CoolingTower.Mode.TARGET_TEMPERATURE, current.speed(), asked.setPoint());
+    }
+
     private static StillControls mergeStill(StillControls current, StillControls baseline, StillControls asked) {
         if (asked == null || baseline == null || current == null) return edited(current, baseline, asked);
         boolean refluxEdited = asked.closed() != baseline.closed() || asked.reflux() != baseline.reflux();
@@ -1031,9 +1040,9 @@ public final class FluidNetwork {
                 }
                 if(still!=null)break;
                 if(spec.tower()==null||controls.tower==null)throw new IllegalArgumentException("Reservoir contents are conserved; only cooling tower controls can be edited.");
-                var t=controls.tower;
-                world.model().domain().requireInputTemperature(t.setPoint());
-                spec=spec.withTower(spec.tower().withControl(t.mode(),t.speed(),t.setPoint()));
+                var tower = towerTarget(spec.tower(), controls.tower);
+                world.model().domain().requireInputTemperature(tower.setPoint());
+                spec=spec.withTower(tower);
             }
             // A heat side's passage is its unit's datasheet; a fired heater's burners switch and fire to its set point
             // (batch 2026-10-27-heat-exchanger-design; the edit moves both coils, FluidWorldAuthority.edit). An

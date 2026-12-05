@@ -43,3 +43,9 @@ The vertical scale is labeled with the reading's tag, colour and display unit. T
 Hovering over either the Trends chart or the Flowsheet instrument chart shows the nearest trace's sample at the cursor time. The crosshair and the Trends table use the same sample. Gaps remain unavailable. The Flowsheet chart uses shorter time labels so the value and sample time fit in the panel. A linked wall shows the selected scale as part of its mirrored Trends view.
 
 Focused client checks covered the scale and unit conversion, cursor and gaps, compact panels and the smallest linked wall, and the plot's draw budget. The charts were inspected in both themes at 464×254 and 320×240. Live client and solver checks were outside this verification.
+
+## Water cooling tower controls
+
+Target temperature is the induced-draft tower's sole editable process setting, for cooled water leaving the fill. New induced towers begin at the existing default of 25 °C. Applying a target on an older induced tower starts regulation. Loading an existing tower preserves its saved fan setting. Both tower designs continue to show measured cooling duty, and natural draft has no process controls.
+
+The simulator's two water tower designs share one drawing-only tile with no mode selector. The separate air cooler has its own simulator model. The five focused test classes passed 37 GUI, control and palette checks. Standard and compact software previews were inspected. Live client and solver checks were outside this verification.

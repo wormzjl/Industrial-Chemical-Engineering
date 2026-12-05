@@ -487,15 +487,18 @@ public final class DeviceColumn {
         return List.of(new Column.Group(t.get("accessory.relief.group"), null, rows));
     }
 
-    /** A fan tower's control: manual speed or a leaving-water target. A natural tower has none. */
-    public static List<Column.Row> towerControl(boolean fans, boolean target, boolean canEdit, String temperatureUnit, HeatControlColumn.Texts t) {
-        if (!fans) return List.of();
-        String targetHint = t.get("tower_auto.hint");
-        return List.of(group(t.get("tower_control"),
-                new Column.Buttons(List.of(new Column.Button("tower:manual", t.get("tower_manual"), canEdit, null, !target, false),
-                        new Column.Button("tower:auto", t.get("tower_auto"), canEdit, targetHint, target, false))),
-                new Column.Field(target ? "towerTemperature" : "towerSpeed", t.get(target ? "tower_temperature" : "tower_speed"),
-                        target ? temperatureUnit : "%", target ? targetHint : null)));
+    public record TowerControl(boolean canEdit, boolean targetActive, String setPoint, String temperatureUnit) {}
+
+    /** A fan tower regulates the temperature leaving its fill. A natural-draft tower has no control. */
+    public static List<Column.Row> towerControl(@Nullable TowerControl control, HeatControlColumn.Texts t) {
+        if (control == null) return List.of();
+        String label = t.get("tower_auto");
+        String hint = t.get(control.targetActive() ? "tower_auto.hint"
+                : control.canEdit() ? "tower_target_enable.hint" : "tower_target_inactive.hint");
+        Column.Row target = control.canEdit() ? new Column.Field("towerTemperature", label, control.temperatureUnit(), hint)
+                : new Column.Reading("reading:tower_target", label, control.targetActive() ? control.setPoint() : "—",
+                        control.temperatureUnit(), hint);
+        return List.of(group(t.get("heat_group.control"), target));
     }
     static List<Column.Row> settings(Input in, HeatControlColumn.Texts t) {
         if(in.fixedDuty()!=null)return List.of(new Column.Group(t.get("inline.rating"),null,List.of(new Column.Paragraph(in.fixedDuty(),Palette.TEXT))));

@@ -114,15 +114,19 @@ class CoolingOverviewTest {
         assertEquals(List.of("heat_group.control", "overview.cooling.thermal", "overview.cooling.basin", "device_group.readings",
                 "heat_acting.fans"), auto.stream().map(Column.Group.class::cast).map(Column.Group::title).toList());
         assertEquals(List.of("towerTemperature"), fields(auto));
-        assertEquals(List.of("tower:manual", "tower:auto"), choices(auto).stream().map(Column.Choice::action).toList());
-        var temperatureMode = choices(auto).getLast();
-        assertTrue(temperatureMode.selected());
-        assertEquals("tower_auto", temperatureMode.title());
-        assertEquals("tower_auto.hint", temperatureMode.hint());
-        var setpoint = assertInstanceOf(Column.Field.class, group(auto, "heat_group.control").rows().getLast());
-        assertEquals("tower_temperature", setpoint.label());
+        assertTrue(choices(auto).isEmpty());
+        var setpoint = assertInstanceOf(Column.Field.class, group(auto, "heat_group.control").rows().getFirst());
+        assertEquals("tower_auto", setpoint.label());
         assertEquals("tower_auto.hint", setpoint.hint());
+        assertEquals("K", setpoint.unit());
         assertEquals("48.0", reading(auto, "reading:fan_speed_actual").value());
+
+        var reader = towerRows(induced, tower(induced, 8), false, true, KEYS);
+        assertTrue(fields(reader).isEmpty());
+        var target = reading(reader, "reading:tower_target");
+        assertEquals("tower_auto", target.label());
+        assertEquals("299.0", target.value());
+        assertEquals("K", target.unit());
 
         var passive = towerRows(natural, tower(natural, 8), true, true, KEYS);
         assertTrue(choices(passive).isEmpty());
@@ -136,14 +140,21 @@ class CoolingOverviewTest {
     void towerReadingsDistinguishAcceptedZeroFromUnavailableSamples() {
         var induced = Kind.INDUCED_DRAFT_COOLING_TOWER;
         var stopped = tower(induced, 0);
-        var manual = towerRows(induced, stopped, true, false, KEYS);
-        assertEquals(List.of("towerSpeed"), fields(manual));
-        assertEquals("—", reading(manual, "reading:inlet_temperature").value());
-        assertEquals("—", reading(manual, "reading:fill_outlet_temperature").value());
-        assertEquals("300.0", reading(manual, "reading:tower_basin_temperature").value());
-        assertEquals("50.0", reading(manual, "reading:basin_fill").value());
-        assertEquals("0.0", reading(manual, "reading:inlet_flow").value());
-        assertEquals("0.0", reading(manual, "reading:outlet_flow").value());
+        var legacy = towerRows(induced, stopped, true, false, KEYS);
+        assertEquals(List.of("towerTemperature"), fields(legacy));
+        assertTrue(choices(legacy).isEmpty());
+        var setpoint = assertInstanceOf(Column.Field.class, group(legacy, "heat_group.control").rows().getFirst());
+        assertEquals("tower_target_enable.hint", setpoint.hint());
+        var legacyReader = towerRows(induced, stopped, false, false, KEYS);
+        var inactive = reading(legacyReader, "reading:tower_target");
+        assertEquals("—", inactive.value());
+        assertEquals("tower_target_inactive.hint", inactive.hint());
+        assertEquals("—", reading(legacy, "reading:inlet_temperature").value());
+        assertEquals("—", reading(legacy, "reading:fill_outlet_temperature").value());
+        assertEquals("300.0", reading(legacy, "reading:tower_basin_temperature").value());
+        assertEquals("50.0", reading(legacy, "reading:basin_fill").value());
+        assertEquals("0.0", reading(legacy, "reading:inlet_flow").value());
+        assertEquals("0.0", reading(legacy, "reading:outlet_flow").value());
 
         var geometryOnly = WAITING.withTank(stopped.tank()).withOutlets(stopped.outlets());
         var waiting = towerRows(induced, geometryOnly, true, false, KEYS);
@@ -262,7 +273,8 @@ class CoolingOverviewTest {
     }
 
     private static List<Column.Row> towerRows(Kind kind, FluidView view, boolean edit, boolean target, HeatControlColumn.Texts texts) {
-        return CoolingOverview.rows(kind, meters(kind, view, texts), null, new CoolingOverview.TowerControls(edit, target, "K"), null, texts);
+        var control = kind == Kind.INDUCED_DRAFT_COOLING_TOWER ? new DeviceColumn.TowerControl(edit, target, "299.0", "K") : null;
+        return CoolingOverview.rows(kind, meters(kind, view, texts), null, control, null, texts);
     }
 
     private static Column.Group group(List<Column.Row> rows, String title) {

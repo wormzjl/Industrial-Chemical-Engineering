@@ -127,9 +127,9 @@ public class DeviceTourTest {
             out.add(new Sample("natural tower" + who, "overview", DeviceTour.Layout.TOWER, coolingTabs, false, false,
                     w -> device(natural, w)));
             for (boolean target : new boolean[]{true, false}) {
-                var fanControls = new CoolingOverview.TowerControls(edit, target, "°C");
+                var fanControls = new DeviceColumn.TowerControl(edit, target, "25.0", "°C");
                 var rows = CoolingOverview.rows(EquipmentShape.Kind.INDUCED_DRAFT_COOLING_TOWER, tankMeters, null, fanControls, null, T);
-                out.add(new Sample("induced tower" + who, "overview", DeviceTour.Layout.TOWER, coolingTabs, edit, false,
+                out.add(new Sample((target ? "induced tower" : "legacy induced tower") + who, "overview", DeviceTour.Layout.TOWER, coolingTabs, edit, false,
                         w -> device(rows, w)));
             }
             for (var c : HeatControlColumnTest.cases()) {
@@ -365,13 +365,13 @@ public class DeviceTourTest {
         assertTrue(editColumn.slots().containsKey("reading:throughput"));
     }
 
-    /** A stop whose row the device lacks is skipped: a natural-draft tower has no fan keys, a reader no entries. */
+    /** A stop whose row the device lacks is skipped: a natural-draft tower has no target, a reader no entries. */
     @Test
     void aStopWhoseRowIsAbsentIsSkipped() {
         var natural = samples().stream().filter(s -> s.name().equals("natural tower reader")).findFirst().orElseThrow();
         assertNull(at(natural, "group:heat_group.control", 464, 238));
-        assertNull(at(natural, "tower:manual", 464, 238));
-        assertNull(at(natural, "towerSpeed", 464, 238));
+        assertNull(at(natural, "towerTemperature", 464, 238));
+        assertNull(at(natural, "reading:tower_target", 464, 238));
         assertNotNull(at(natural, "status", 464, 238));
         Map<String, Rect> frame = DeviceTour.frame(464, 238, List.of("overview"), "overview", false, false, false);
         assertFalse(frame.containsKey("apply"), "a reader's footer has no Apply");

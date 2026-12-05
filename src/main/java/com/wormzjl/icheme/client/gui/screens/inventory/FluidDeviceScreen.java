@@ -382,11 +382,11 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         if(exchanger()&&page==Page.OVERVIEW)return acceptedTrim != null || controllable();
         if(coolingOverview!=null){
             return page==Page.OVERVIEW&&(airCooler()&&controllable()
-                    ||coolingKind==EquipmentShape.Kind.INDUCED_DRAFT_COOLING_TOWER&&tower())
+                    ||inducedTower())
                     ||page==Page.OVERVIEW&&(blanket()||relief());
         }
         // A desalter's set points are sent with Apply (batch 2026-11-24-test-world-desalter, D3; found missing 2026-12-01).
-        return (data.kind()!=TopologyCompiler.Kind.RESERVOIR||blanket()||relief()||still()!=null||converter()!=null||desalterSets()!=null)
+        return (data.kind()!=TopologyCompiler.Kind.RESERVOIR||inducedTower()||blanket()||relief()||still()!=null||converter()!=null||desalterSets()!=null)
                 &&data.kind()!=TopologyCompiler.Kind.FILTER
                 &&(data.kind()!=TopologyCompiler.Kind.HEAT_SIDE||page==Page.OVERVIEW&&controllable());
     }
@@ -399,8 +399,8 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     private boolean controllable(){var data=menu.clientData();return data!=null&&data.controls().heat()!=null;}
     /** The control mode as drafted, OFF while the switch stands at Off; the set points, low limit and bypass are drafts in {@link #fields}. */
     private HeatUnit.Mode heatMode=HeatUnit.Mode.OFF;
-    private boolean towerAuto;
     private boolean tower(){return menu.clientData()!=null&&menu.clientData().controls().tower()!=null;}
+    private boolean inducedTower(){return tower()&&menu.clientData().controls().tower().draft()==CoolingTower.Draft.INDUCED;}
     // A batch still's pot (batch 2026-11-09-batch-distiller, W6): its Firing, Reflux valve and Fuel lead its door column
     // (StillDoor), its readings join the meters; the switches and set points are drafts until Apply.
     // A fluid converter's process vessel (batch 2026-11-12-fluid-conversion, W5): its Mode, Rate and Alarm levels lead its door
@@ -634,9 +634,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
             fields.put("wash_ratio",new NumericDraft(100*c.desalter().washRatio()));
         }
         fields.put("volumeFlow",new NumericDraft(c.volumeFlow(),flowRateUnit));fields.put("maximumAddedPressure",new NumericDraft(c.maximumAddedPressure(),pressureUnit));
-        if(c.tower()!=null){
-            towerAuto=c.tower().mode()==com.wormzjl.icheme.science.fluid.network.CoolingTower.Mode.TARGET_TEMPERATURE;
-            fields.put("towerSpeed",new NumericDraft(c.tower().speed()*100));
+        if(c.tower()!=null&&c.tower().draft()==CoolingTower.Draft.INDUCED){
             fields.put("towerTemperature",new NumericDraft(c.tower().setPoint(),temperatureUnit));
         }
         fields.put("maximumPressureRatio",new NumericDraft(c.maximumPressureRatio()));fields.put("massFlow",new NumericDraft(c.massFlow(),flowRateUnit));
@@ -1012,10 +1010,17 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         if (sendTrim(!action.equals("trim:manual"))) rebuild();
     }
 
-    private com.wormzjl.icheme.science.fluid.network.CoolingTower towerControl(){
-        if(!tower())return null;var t=menu.clientData().controls().tower();
-        return t.withControl(towerAuto?com.wormzjl.icheme.science.fluid.network.CoolingTower.Mode.TARGET_TEMPERATURE:com.wormzjl.icheme.science.fluid.network.CoolingTower.Mode.FAN_SPEED,
-            fields.get("towerSpeed").value()/100,fields.get("towerTemperature").si());
+    private @Nullable CoolingTower towerControl() {
+        if (!inducedTower()) return null;
+        var tower = menu.clientData().controls().tower();
+        return tower.withControl(CoolingTower.Mode.TARGET_TEMPERATURE, tower.speed(), fields.get("towerTemperature").si());
+    }
+
+    private DeviceColumn.@Nullable TowerControl towerControlRows() {
+        if (!inducedTower()) return null;
+        var tower = menu.clientData().controls().tower();
+        return new DeviceColumn.TowerControl(canEdit(), tower.mode() == CoolingTower.Mode.TARGET_TEMPERATURE,
+                DeviceMeters.value(temperatureUnit.display(tower.setPoint())), temperatureUnit.symbol());
     }
     /** A controllable heat side's control as drafted (W4), null for another device: the set point of its mode (K, or the
      * ratio), the low limit (blank for none) and the manual share: an exchanger side's bypass in %. An air cooler holds
@@ -1686,7 +1691,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         var opening=data.valve()==null?null:new DeviceColumn.Opening(data.valve().opening(),data.valve().noSignal()?"":data.valve().status());
         String junction=pipe()&&view.pipeInfo().junction()?tr("junction",view.pipeInfo().connections().size()):null;
         // A paired heat side leads with its side selector.
-        var lead=converter()!=null?hopper()?ConverterDoor.plant(converterInput(),FluidDeviceScreen::tr,false):ConverterDoor.rows(converterInput(),FluidDeviceScreen::tr):still()!=null?StillDoor.rows(stillInput(),FluidDeviceScreen::tr):tower()?DeviceColumn.towerControl(menu.clientData().controls().tower().draft()==com.wormzjl.icheme.science.fluid.network.CoolingTower.Draft.INDUCED,towerAuto,canEdit(),temperatureUnit.symbol(),FluidDeviceScreen::tr):heat()!=null?HeatControlColumn.sideSelector(controlInput(),FluidDeviceScreen::tr)
+        var lead=converter()!=null?hopper()?ConverterDoor.plant(converterInput(),FluidDeviceScreen::tr,false):ConverterDoor.rows(converterInput(),FluidDeviceScreen::tr):still()!=null?StillDoor.rows(stillInput(),FluidDeviceScreen::tr):tower()?DeviceColumn.towerControl(towerControlRows(),FluidDeviceScreen::tr):heat()!=null?HeatControlColumn.sideSelector(controlInput(),FluidDeviceScreen::tr)
             :sensors!=null&&menu.receivedLiveData()?DeviceColumn.sensors(sensorChoices(sensors),data.valve().controllerSensor(),canEdit()&&!fixed(),FluidDeviceScreen::tr):List.<Column.Row>of();
         var m=deviceMeters();var input=new DeviceColumn.Input(data.kind(),canEdit()&&!fixed(),switchable(),powerOn,pressureUnit.symbol(),temperatureUnit.symbol(),flowRateUnit.suffix(),valve,opening,
             view.filter()!=null&&!view.filter().captured().empty(),m.level(),junction,lead,boundaryKind==null&&processOverview==null?m.phases():null,m.meters(),m.drive(),m.power(),m.suction())
@@ -2019,9 +2024,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
             var meters = metersFor(data, null);
             var air = airCooler() && controllable()
                     ? new CoolingOverview.AirControls(canEdit(), powerOn, temperatureUnit.symbol()) : null;
-            var tower = coolingKind == EquipmentShape.Kind.INDUCED_DRAFT_COOLING_TOWER && tower()
-                    ? new CoolingOverview.TowerControls(canEdit(), towerAuto, temperatureUnit.symbol()) : null;
-            return CoolingOverview.rows(coolingKind, meters, air, tower,
+            return CoolingOverview.rows(coolingKind, meters, air, towerControlRows(),
                     meters.wall(FluidDeviceScreen::assemblyText), FluidDeviceScreen::tr);
         }
         if (boundaryKind != null) {
@@ -2119,7 +2122,6 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
             if(action.startsWith("converter_mode:"))converterDraft.change();
             else if(!action.equals("phase_basis"))generalDraft.change();
             switch(action){
-                case "tower:manual","tower:auto"->towerAuto=action.endsWith(":auto");
                 case "phase_basis"->phaseBasis=preferredPhaseBasis=phaseBasis.next();
                 case "power:off","power:on"->powerOn=action.endsWith(":on");
                 case "valve:mass"->valveSource=com.wormzjl.icheme.science.fluid.network.FlowControl.ValveSource.MASS_FLOW;

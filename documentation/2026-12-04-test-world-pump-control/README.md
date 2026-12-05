@@ -26,6 +26,7 @@ The owner saw the test world's desalter put out no products, its wash water stru
 - 2026-12-05: fixed missing DCS pipeline connections, physical nozzle selection and obstructed automatic routes. Eight focused classes passed. [GUI_BATCH_REVIEW.md](GUI_BATCH_REVIEW.md#dcs-pipeline-connections).
 - 2026-12-05: labeled DCS trend scales and added sample values under the pointer. [GUI_BATCH_REVIEW.md](GUI_BATCH_REVIEW.md#dcs-chart-scales-and-pointer-values).
 - 2026-12-05: made the Gradle build package the mod and its sources independently of tests. The explicit verification tasks still run their suites.
+- 2026-12-05: made temperature the only editable target for induced-draft water towers, confirmed natural draft stays passive and checked the simulator's drawing-only tower tile. [GUI_BATCH_REVIEW.md](GUI_BATCH_REVIEW.md#water-cooling-tower-controls).
 
 ## Documents
 

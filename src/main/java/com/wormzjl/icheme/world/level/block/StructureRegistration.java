@@ -6,6 +6,7 @@ import com.wormzjl.icheme.runtime.fluid.FluidWorldAuthority;
 import com.wormzjl.icheme.runtime.fluid.HeatUnit;
 import com.wormzjl.icheme.runtime.fluid.WorldTopologyLedger;
 import com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology;
+import com.wormzjl.icheme.science.fluid.network.CoolingTower;
 import com.wormzjl.icheme.science.fluid.network.PassiveNetwork;
 import com.wormzjl.icheme.runtime.fluid.FluidDeviceSpec;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
@@ -134,7 +135,12 @@ final class StructureRegistration {
             return;
         }
         FluidWorldAuthority.find(level.getServer()).ifPresent(world -> {
-            var record = world.placeVessel(Positions.of(level, node), ports(level, vessel), vessel.shape().volume(), vessel.shape().levelHeight(), open(vessel), vessel.shape().fluidGeometry(),vessel.shape().kind().coolingTower()?vessel.shape().coolingTower():null,vessel.shape().gridArea(),vessel.shape().operatingPressure(),vessel.shape().feedRate(),vessel.shape().washRatio());
+            var shape = vessel.shape();
+            var tower = shape.kind().coolingTower() ? shape.coolingTower() : null;
+            if (tower != null && tower.draft() == CoolingTower.Draft.INDUCED)
+                tower = tower.withControl(CoolingTower.Mode.TARGET_TEMPERATURE, tower.speed(), tower.setPoint());
+            var record = world.placeVessel(Positions.of(level, node), ports(level, vessel), shape.volume(), shape.levelHeight(),
+                    open(vessel), shape.fluidGeometry(), tower, shape.gridArea(), shape.operatingPressure(), shape.feedRate(), shape.washRatio());
             if (level.getBlockEntity(node) instanceof EquipmentShellBlockEntity entity) entity.bindIdentity(record.device().id());
         });
     }
