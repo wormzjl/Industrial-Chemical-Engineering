@@ -1,10 +1,16 @@
 package com.wormzjl.icheme.client.gui.flowsheet;
 
+import com.wormzjl.icheme.science.flowsheet.FlowThermo;
 import com.wormzjl.icheme.science.flowsheet.Flowsheet;
 import com.wormzjl.icheme.science.flowsheet.FlowsheetSolver;
+import com.wormzjl.icheme.science.flowsheet.Passage;
+import com.wormzjl.icheme.science.flowsheet.Passages;
 import com.wormzjl.icheme.science.flowsheet.Port;
+import com.wormzjl.icheme.science.flowsheet.WiredUnit;
 import com.wormzjl.icheme.science.flowsheet.unit.ColumnDoor;
+import com.wormzjl.icheme.science.flowsheet.unit.FiredHeaterUnit;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 
@@ -31,7 +37,7 @@ final class PassageEndsTest {
     }
 
     @Test void aFreeEndTakesAStreamEitherWayAndStandsWhereItIsDrawn() {
-        for (var type : List.of("valve", "filter", "cooler", "fired_heater")) {
+        for (var type : List.of("valve", "filter", "cooler")) {
             var editor = empty();
             var id = editor.addUnit(type, 100, 100);
             var a = place(editor, id, "a");
@@ -45,10 +51,11 @@ final class PassageEndsTest {
         }
     }
 
-    /** The owner's case: a feed on the heater's right end. Its left end becomes the outlet. */
-    @Test void aFeedLandsOnTheRightEndAndTheLeftEndBecomesTheOutlet() {
+    /** A legacy heater's aggregate passage stays reversible and its saved ends keep their roles. */
+    @Test void aLegacyHeaterFeedOnTheRightMakesTheLeftTheOutlet() {
         var editor = empty();
         var heater = editor.addUnit("fired_heater", 200, 100);
+        assertTrue(editor.set(heater, FiredHeaterUnit.COILS, "series", null));
         var feed = editor.addFeed(400, 120);
         assertTrue(editor.reconnect(feed, false, place(editor, heater, "b"), 0, 0), () -> "landed: " + editor.refusal());
         assertEquals(new Flowsheet.End(heater, "b"), editor.stream(feed).to());
@@ -65,6 +72,52 @@ final class PassageEndsTest {
         assertEquals(SheetEditor.PASSAGE, editor.refusal().key());
         var product = editor.addProduct(0, 160);
         assertTrue(editor.reconnect(product, true, a, 0, 0), () -> "the outlet end takes the product: " + editor.refusal());
+    }
+
+    @Test void aNewHeaterCanConnectItsConvectionOutletToItsRadiantInlet() {
+        var editor = empty();
+        var heater = editor.addUnit("fired_heater", 200, 100);
+        assertEquals(List.of(Passage.named("convection"), Passage.named("radiant")),
+                new FiredHeaterUnit().passages(editor.unit(heater).params()));
+        for (var section : List.of("convection", "radiant")) {
+            assertTrue(editor.either(place(editor, heater, section + "_a")));
+            assertTrue(editor.either(place(editor, heater, section + "_b")));
+        }
+
+        var feed = editor.addFeed(0, 100);
+        assertTrue(editor.reconnect(feed, false, place(editor, heater, "convection_a"), 0, 0));
+        var intercoil = editor.addStream(place(editor, heater, "convection_b"), place(editor, heater, "radiant_a"), 0, 0);
+        assertNotNull(intercoil);
+        var product = editor.addProduct(450, 160);
+        assertTrue(editor.reconnect(product, true, place(editor, heater, "radiant_b"), 0, 0));
+
+        var streams = editor.roles().streams();
+        assertEquals(new Flowsheet.End(heater, "convection_in"), streams.get(0).to());
+        assertEquals(new Flowsheet.End(heater, "convection_out"), streams.get(1).from());
+        assertEquals(new Flowsheet.End(heater, "radiant_in"), streams.get(1).to());
+        assertEquals(new Flowsheet.End(heater, "radiant_out"), streams.get(2).from());
+        var wire = editor.layout().line(intercoil);
+        assertNull(wire.start());
+        assertNull(wire.end());
+        var box = editor.layout().box(heater).rect();
+        int[] route = wire.points();
+        assertTrue(route.length >= 12, "opposite-side connections route around the furnace");
+        assertTrue(route[5] < box.y() || route[5] > box.bottom());
+        assertEquals(route[5], route[7], "cross the furnace's width outside its symbol");
+    }
+
+    @Test void eitherCoilCanSupplyTheOnlyProcessPassage() {
+        var defaults = SheetEditor.defaults("fired_heater", SheetFixture::column);
+        var thermo = new FlowThermo(SheetFixture.FLUIDS.model(), SheetFixture.CATALOG, SheetFixture.NETWORK, () -> {});
+        var heater = new FiredHeaterUnit();
+        for (var section : List.of("convection", "radiant")) {
+            var wired = new WiredUnit("heater", defaults, Map.of(section + "_in", "feed", section + "_out", "product"),
+                    thermo, Passages.TYPED, WiredUnit.Utilities.NONE, null);
+            var calculations = heater.calculations(wired);
+            assertEquals(1, calculations.size());
+            assertEquals(List.of("feed"), calculations.getFirst().reads());
+            assertEquals(List.of("product"), calculations.getFirst().writes());
+        }
     }
 
     /** Where nothing decides, the stream leaves the end it is drawn out of (owner 2026-11-04, "product"). */

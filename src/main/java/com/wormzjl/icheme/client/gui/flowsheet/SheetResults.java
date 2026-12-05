@@ -36,10 +36,15 @@ public record SheetResults(Flowsheet sheet, FlowsheetRun run) {
         return run.reports().get(calculation);
     }
 
-    /** A reading of a unit, the first of its parts that has it, or NaN. */
+    /** A reading of a unit, the first of its parts that has it, or NaN. Fired heater duty adds both coils. */
     public double reading(String unit, String key) {
         var whole = run.reports().get(unit);
         if (whole != null && whole.readings().containsKey(key)) return whole.readings().get(key);
+        if (key.equals("duty")) {
+            double radiant = part(unit, "radiant", key);
+            double convection = part(unit, "convection", key);
+            if (Double.isFinite(radiant) && Double.isFinite(convection)) return radiant + convection;
+        }
         for (var id : ids(unit)) {
             var report = run.reports().get(id);
             if (report != null && report.readings().containsKey(key)) return report.readings().get(key);
@@ -47,7 +52,7 @@ public record SheetResults(Flowsheet sheet, FlowsheetRun run) {
         return Double.NaN;
     }
 
-    /** Every reading of a unit, its own report's first, then its parts' in the run's order (a key the first holds stays its). */
+    /** Every reading of a unit, its own report first, then its parts' in run order, with total duty for a split furnace. */
     public java.util.Map<String, Double> readings(String unit) {
         var out = new java.util.LinkedHashMap<String, Double>();
         var whole = run.reports().get(unit);
@@ -56,6 +61,7 @@ public record SheetResults(Flowsheet sheet, FlowsheetRun run) {
             var report = run.reports().get(id);
             if (report != null) report.readings().forEach(out::putIfAbsent);
         }
+        if (out.containsKey("duty")) out.put("duty", reading(unit, "duty"));
         return out;
     }
 

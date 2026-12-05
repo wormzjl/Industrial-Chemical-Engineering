@@ -740,8 +740,11 @@ public final class SimulatorRender {
         var defaults = (java.util.function.Function<String, Params>) type -> SheetEditor.defaults(type, () -> null);
         block(d, d.well(new Rect(5, 5, w, h)), "Heat exchanger", List.of("Bypass and ratio lines stay inside the block."), "E-101", "exchanger", defaults.apply("exchanger"), w / 2 - 32, 90);
         block(d, d.well(new Rect(5 + w + gap, 5, w, h)), "Kettle", List.of("Gas and liquid outlets, a tube side for the heat."), "E-102", "kettle", defaults.apply("kettle"), w / 2 - 35, 90);
-        block(d, d.well(new Rect(5, 5 + h + gap, w, h)), "Fired heater, coils in series", List.of("One pair: the sample's H-101."), "H-101", "fired_heater", defaults.apply("fired_heater"), w / 2 - 29, 56);
-        block(d, d.well(new Rect(5 + w + gap, 5 + h + gap, w, h)), "Fired heater, coils apart", List.of("Two pairs."), "H-102", "fired_heater", edited(defaults.apply("fired_heater"), j -> j.addProperty("coils", "apart")), w / 2 - 29, 56);
+        var heater = defaults.apply("fired_heater");
+        block(d, d.well(new Rect(5, 5 + h + gap, w, h)), "Legacy fired heater", List.of("A saved series passage."), "H-101", "fired_heater",
+                edited(heater, j -> j.addProperty("coils", "series")), w / 2 - 29, 56);
+        block(d, d.well(new Rect(5 + w + gap, 5 + h + gap, w, h)), "Fired heater", List.of("Separate convection and radiant ports."), "H-102", "fired_heater",
+                heater, w / 2 - 29, 56);
     }
 
     private static void opened(Path out) throws Exception {
@@ -1646,6 +1649,61 @@ public final class SimulatorRender {
         }
     }
 
+    /** The furnace's two possible connections and its Design door, with illustrative readings. */
+    private static void furnacePorts(Path out) throws Exception {
+        String heater = "H-101";
+        var settings = edited(SheetEditor.defaults("fired_heater", SimulatorRender::columnDoor), j -> j.addProperty("limit", 10e6));
+        var series = new Sheet()
+                .unit(heater, "fired_heater", 210, 100, settings)
+                .feed("CRUDE", heater, "convection_a", crude(423.15, 850_000), 106, 120)
+                .line("PREHEAT", heater, "convection_b", heater, "radiant_a")
+                .product("CHARGE", heater, "radiant_b", 343, 142)
+                .build();
+
+        var steam = new Flowsheet.Feed(453.15, 660_000, Map.of("Water", 160.0), List.of());
+        var separate = new Sheet()
+                .unit(heater, "fired_heater", 210, 100, settings)
+                .feed("STEAM", heater, "convection_a", steam, 106, 120)
+                .product("SUPERHEAT", heater, "convection_b", 343, 120)
+                .feed("CRUDE", heater, "radiant_a", crude(453.15, 820_000), 106, 166)
+                .product("CHARGE", heater, "radiant_b", 343, 142)
+                .build();
+
+        var convection = new Report();
+        convection.reading("duty", 2_100_000);
+        var radiant = new Report();
+        radiant.reading("duty", 4_600_000);
+        radiant.reading("vapour", 0.15);
+        String convectionId = heater + "/convection", radiantId = heater + "/radiant";
+        var run = new FlowsheetRun(FlowsheetRun.Status.STEADY, Map.of(),
+                Map.of(convectionId, FlowsheetRun.Outcome.SOLVED, radiantId, FlowsheetRun.Outcome.SOLVED),
+                Map.of(convectionId, convection, radiantId, radiant), List.of(), List.of(), 0, 0, 0, 0, 0, List.of(), List.of());
+        var host = new Host(false, null);
+        var seriesView = scene(series, null, 0, host, s -> s.category = 3);
+        var separateView = scene(separate, null, 0, host, s -> s.category = 3);
+        var design = unitDoor(new Scene(series, run, 0, host), heater, 0);
+
+        for (int[] size : new int[][]{{DW, DH}, {SimulatorFrame.LEAST_W, SimulatorFrame.LEAST_H}}) {
+            int width = size[0], height = size[1];
+            var views = new ArrayList<>(List.of(
+                    new GuiPrototypes.Prototype("Series through a sheet stream", width, height, seriesView),
+                    new GuiPrototypes.Prototype("Separate convection and radiant circuits", width, height, separateView),
+                    new GuiPrototypes.Prototype("Furnace Design · illustrative readings", width, height, (d, s) -> door(d, design, true))));
+            boolean compact = width == SimulatorFrame.LEAST_W;
+            if (compact) views.add(new GuiPrototypes.Prototype("Furnace Design · scrolled", width, height, (d, s) -> door(d, design, true)));
+            var titles = new ArrayList<String>();
+            var pages = new ArrayList<BufferedImage>();
+            for (var view : views) {
+                boolean end = compact && view == views.getLast();
+                for (var skin : SKINS) {
+                    titles.add(view.file() + (skin == PanelSkin.LIGHT ? " · light" : " · dark"));
+                    pages.add(GuiPrototypes.render(view, skin, end));
+                }
+            }
+            SimulatorPrototypes.grid(out, "furnace-ports-" + width + "x" + height, titles, pages);
+        }
+    }
+
     public static void main(String[] args) throws Exception {
         HeatDiagramRender.lang = HeatDiagramRender.lang(Path.of(args[0]));
         FLUIDS = fluids(InformationDetail.NORMAL);
@@ -1653,6 +1711,10 @@ public final class SimulatorRender {
         Files.createDirectories(out);
         var jar = Path.of(args.length > 2 ? args[2] : "build/moddev/artifacts/neoforge-21.1.219-client-extra-aka-minecraft-resources.jar");
         HeatDiagramRender.font = Files.exists(jar) ? HeatDiagramRender.GameFont.load(jar) : null;
+        if ("furnace-ports".equals(System.getProperty("only"))) {
+            furnacePorts(out);
+            return;
+        }
         if ("cooling-towers".equals(System.getProperty("only"))) {
             coolingTowers(out);
             return;

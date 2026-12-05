@@ -333,7 +333,7 @@ class SimulatorColumnsTest {
     void eachKindHasItsSetPoints() {
         var kinds = new java.util.LinkedHashMap<String, List<String>>();
         kinds.put("valve", List.of("set/target/outlet", "set/target/drop", "drop"));
-        kinds.put("exchanger", List.of("set/target/outlet", "set/target/duty", "set/target/area", "set/side/tube", "set/side/shell", "tube_drop", "shell_drop"));
+        kinds.put("exchanger", List.of("set/target/outlet", "set/target/area", "set/side/tube", "set/side/shell", "tube_drop", "shell_drop"));
         kinds.put("mixer", List.of("inlets", "inlets-", "inlets+"));
         kinds.put("splitter", List.of("set/mode/shares", "set/mode/flows", "add_outlet"));
         var x = context(new SheetFixture.Texts(), false);

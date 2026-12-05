@@ -23,6 +23,7 @@ import com.wormzjl.icheme.science.flowsheet.sizing.AirCoolerSizing;
 import com.wormzjl.icheme.science.flowsheet.sizing.ExchangerSizing;
 import com.wormzjl.icheme.science.flowsheet.sizing.HeaterSizing;
 import com.wormzjl.icheme.science.flowsheet.sizing.UnitSize;
+import com.wormzjl.icheme.science.flowsheet.unit.FiredHeaterUnit;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -43,7 +44,10 @@ final class UnitGlass {
     /** The shipped drawing of an exchanger's or a heater's assembly, read from the unit's streams. */
     static Door.Glass heat(SheetContext x, Flowsheet.Unit unit, HeatSides.Unit kind, HeatSides.Side side) {
         return (c, skin, box) -> {
-            var drawing = new HeatFlowsheet(HeatDiagram.of(kind, side, ExchangerBlueprint.Design.NONE), HeatDiagram.roles(kind, side));
+            boolean separate = kind == HeatSides.Unit.FIRED_HEATER && FiredHeaterUnit.separateCoils(unit.params());
+            var diagram = separate ? HeatDiagram.furnace() : HeatDiagram.of(kind, side, ExchangerBlueprint.Design.NONE);
+            var highlighted = separate ? List.<String>of() : HeatDiagram.roles(kind, side);
+            var drawing = new HeatFlowsheet(diagram, highlighted);
             drawing.fit(box.x(), box.y(), box.w(), box.h());
             drawing.draw(c, data(x, unit));
         };
@@ -51,7 +55,7 @@ final class UnitGlass {
 
     private static Flowsheet.@Nullable Stream role(SheetContext x, Flowsheet.Unit unit, String role) {
         String id = unit.id();
-        boolean apart = unit.type().equals("fired_heater") && x.editor().unit(id).params().text("coils", "series").equals("apart");
+        boolean apart = unit.type().equals("fired_heater") && FiredHeaterUnit.separateCoils(unit.params());
         return switch (role) {
             case "TUBE_INLET" -> x.into(id, "tube_in");
             case "TUBE_OUTLET" -> x.outOf(id, "tube_out");
@@ -71,7 +75,15 @@ final class UnitGlass {
         return new HeatFlowsheet.Data() {
             @Override public String value(HeatDiagram.Value value) {
                 for (var source : value.sources()) {
-                    if (value.show() == HeatDiagram.Show.DUTY) return results == null ? "" : SheetUnits.megawatts(Math.abs(results.reading(unit.id(), "duty"))) + " MW";
+                    if (value.show() == HeatDiagram.Show.DUTY) {
+                        if (results == null) return "";
+                        double duty = switch (source) {
+                            case "coil:CONVECTION" -> coilDuty(x, results, unit.id(), "convection", "radiant");
+                            case "coil:RADIANT" -> coilDuty(x, results, unit.id(), "radiant", "convection");
+                            default -> results.reading(unit.id(), "duty");
+                        };
+                        return Double.isFinite(duty) ? SheetUnits.megawatts(Math.abs(duty)) + " MW" : "";
+                    }
                     if (!source.startsWith("port:")) continue;
                     var props = x.props(role(x, unit, source.substring(5).split(":")[0]));
                     if (props == null) continue;
@@ -89,6 +101,12 @@ final class UnitGlass {
                 return x.t().get(HeatDiagram.KEY.substring("gui.icheme.".length()) + text.key(), text.args().toArray());
             }
         };
+    }
+
+    /** A lone coil reports on the unit itself. Two wired coils report separately. */
+    private static double coilDuty(SheetContext x, SheetResults results, String unit, String coil, String other) {
+        if (x.into(unit, coil + "_in") != null && x.into(unit, other + "_in") == null) return results.reading(unit, "duty");
+        return results.part(unit, coil, "duty");
     }
 
     /** The streams side by side: their properties, one column a stream, as many as the glass holds. */

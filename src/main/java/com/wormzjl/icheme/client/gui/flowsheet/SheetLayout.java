@@ -510,6 +510,20 @@ public final class SheetLayout {
             end = new Pill(stream.id(), stream.name(), false, endAt[0], endAt[1], w, false, !openEnd, routed);
             b = edge(end, towardsA);
         }
+        if (!physicalPorts && route.isEmpty() && from != null && to != null && from.unit().equals(to.unit())
+                && a.side().across() && b.side().across() && a.side() != b.side()) {
+            var box = boxes.get(from.unit()).rect();
+            int above = (a.y() - box.y()) + (b.y() - box.y());
+            int below = (box.bottom() - a.y()) + (box.bottom() - b.y());
+            // The top lead also clears the equipment tag.
+            int turnY = above + STUB <= below ? box.y() - 2 * STUB : box.bottom() + STUB;
+            int leadX = a.side() == Side.LEFT ? box.x() - STUB : box.right() + STUB;
+            int trailX = b.side() == Side.LEFT ? box.x() - STUB : box.right() + STUB;
+            route.add(new int[]{leadX, a.y()});
+            route.add(new int[]{leadX, turnY});
+            route.add(new int[]{trailX, turnY});
+            route.add(new int[]{trailX, b.y()});
+        }
         int[] points = points(a, b, route);
         if (physicalPorts && stream.route().isEmpty() && from != null && to != null) {
             var source = boxes.get(from.unit());

@@ -57,3 +57,11 @@ The Heat palette offers induced-draft and natural-draft tower tiles. The induced
 The simulator reuses the placed tower's spray exchange and target-speed selection. Per-component atmospheric exchange is applied to the cooled stream and carried in the sheet's mass and enthalpy balances. Nitrogen and oxygen are included when the package holds them, even for a water-only feed. The model uses steady throughflow at atmospheric pressure and keeps the placed tower's basin inventory outside the flowsheet.
 
 Compilation and 16 focused palette, layout and compound-basis checks passed. The Heat palette and both tower doors were inspected in light and dark at 790 x 524 and 464 x 254 using illustrative readings. Verification did not run the solver or a live client.
+
+## Simulator furnace connections and duty modes
+
+New furnaces expose two reversible connection pairs on the sheet, one for each coil. Either coil can have its own feed and product. A stream drawn between the coils runs them in series and is routed around the furnace. Both use the existing temperature calculations, individual pressure drops and one shared firing limit. The furnace summary shows the combined duty. The diagram identifies the duty of each coil.
+
+Removed selectable fixed-duty modes from the simulator furnace, cooler, exchanger, kettle, drum and storage tank. Exchangers and kettles still accept area, and column duties remain process specifications. Existing series furnaces retain their connections, including those in the bundled sheets. Saved fixed duties remain active and display as read-only until a supported setting is selected.
+
+Compilation and 32 focused editor, port, layout and GUI checks passed. The standard and compact furnace previews use illustrative readings and cover both wiring arrangements. Solver tests and a live client were outside this verification.

@@ -16,57 +16,74 @@ import com.wormzjl.icheme.science.flowsheet.WiredUnit;
 import java.util.List;
 
 /**
- * A fired heater (batch 2026-11-02-process-simulator, plan sections 3.2 and 3.11): target Outlet or Duty, with a duty limit, for
- * the fuel stays off the sheet. Its coils in series are one pair. Set apart, the convection coil is a second pair with its own
- * target, so steam can superheat there, and what it takes counts against the limit first. A coil at the limit falls short of its
- * outlet, as a real one does at full fire, and one set below its inlet passes the stream, as with the fire out; each says so.
- * The drops are typed until it has a size; then the coils' law gives them at the run's flow (sizing plan section 3.11, D19).
+ * A fired heater's convection and radiant coils have separate stream connections and temperature targets. They can run alone
+ * or together. The convection coil's heat counts toward the shared firing limit first when both run. Existing single-passage
+ * sheets and saved duty targets keep their specifications. For every passage the pressure drop is typed until the heater has a
+ * size, after which the passage law sets it at the run's flow (sizing plan section 3.11, D19).
  */
 public final class FiredHeaterUnit implements UnitModel {
     private static final String CONVECTION_IN = "convection_in", CONVECTION_OUT = "convection_out", RADIANT_IN = "radiant_in", RADIANT_OUT = "radiant_out";
     /** The passages, by the door's drops: both coils in series, or each set apart. */
     public static final String COILS = "coils", CONVECTION_DROP = "convection_drop", RADIANT_DROP = "radiant_drop";
 
-    private static boolean apart(Params params) {
-        return params.text("coils", "series").equals("apart");
+    /** Whether the sheet draws each coil's ends. Existing sheets may still represent both coils with one passage. */
+    public static boolean separateCoils(Params params) {
+        return params.text(COILS, "series").equals("apart");
     }
 
     @Override public List<Port> ports(Params params) {
-        if (apart(params)) return List.of(Port.optionalIn(CONVECTION_IN), Port.out(CONVECTION_OUT), Port.in(RADIANT_IN), Port.out(RADIANT_OUT));
+        if (separateCoils(params)) return List.of(Port.optionalIn(CONVECTION_IN), Port.out(CONVECTION_OUT), Port.optionalIn(RADIANT_IN), Port.out(RADIANT_OUT));
         return List.of(Port.in("in"), Port.out("out"));
     }
 
     @Override public List<Passage> passages(Params params) {
-        return apart(params) ? List.of(Passage.named("convection"), Passage.named("radiant")) : List.of(Passage.THROUGH);
+        return separateCoils(params) ? List.of(Passage.named("convection"), Passage.named("radiant")) : List.of(Passage.THROUGH);
     }
 
     @Override public List<Calculation> calculations(WiredUnit u) {
         var p = u.params();
         double limit = p.number("limit", Double.POSITIVE_INFINITY);
-        if (!apart(p)) {
+        if (!separateCoils(p)) {
             return List.of(u.through("in", "out", (board, report) -> radiant(u, board, report, "in", "out", limit, COILS, p.number(RADIANT_DROP, 0) + p.number(CONVECTION_DROP, 0), 0)));
         }
-        if (u.wire(CONVECTION_IN) == null) {
-            if (u.wire(CONVECTION_OUT) != null) throw new FlowsheetFailure("unit.free_inlet", CONVECTION_IN);
+        boolean hasConvection = u.wire(CONVECTION_IN) != null;
+        boolean hasRadiant = u.wire(RADIANT_IN) != null;
+        if (!hasConvection && u.wire(CONVECTION_OUT) != null) throw new FlowsheetFailure("unit.free_inlet", CONVECTION_IN);
+        if (!hasRadiant && (u.wire(RADIANT_OUT) != null || !hasConvection)) throw new FlowsheetFailure("unit.free_inlet", RADIANT_IN);
+        if (!hasConvection) {
             return List.of(u.through(RADIANT_IN, RADIANT_OUT, (board, report) -> radiant(u, board, report, RADIANT_IN, RADIANT_OUT, limit, RADIANT_DROP, p.number(RADIANT_DROP, 0), 0)));
         }
+        if (!hasRadiant) {
+            return List.of(u.through(CONVECTION_IN, CONVECTION_OUT, (board, report) -> convection(u, board, report, limit)));
+        }
+
         String taken = u.part("taken");
-        var convection = new Calculation(u.part("convection"), u.id(), List.of(u.wire(CONVECTION_IN)), List.of(u.out(CONVECTION_OUT)), List.of(), List.of(taken), Calculation.Kind.STEP, (board, report) -> {
-            var in = board.stream(u.wire(CONVECTION_IN));
-            var out = in.empty() ? in : fire(u, report, in, p.text("convection_target", "outlet"), "convection_temperature", "convection_duty", limit, CONVECTION_DROP, p.number(CONVECTION_DROP, 0));
-            // The heat side's records (WP8c): an unsized convection coil set apart is the Auto heater's whose convection share
-            // carries this coil's heat.
-            if (!in.empty()) out = react(u, report, in, out, CONVECTION_DROP, (out.enthalpy() - in.enthalpy()) / (1 - com.wormzjl.icheme.science.equipment.design.UnitRatings.RADIANT_SHARE));
-            u.write(board, report, CONVECTION_OUT, out);
-            board.link(taken, in.empty() ? 0 : out.enthalpy() - in.enthalpy());
-            report.reading("duty", in.empty() ? 0 : out.enthalpy() - in.enthalpy());
-        });
+        var convection = new Calculation(u.part("convection"), u.id(), List.of(u.wire(CONVECTION_IN)), List.of(u.out(CONVECTION_OUT)), List.of(), List.of(taken), Calculation.Kind.STEP,
+                (board, report) -> board.link(taken, convection(u, board, report, limit)));
         var radiant = new Calculation(u.part("radiant"), u.id(), List.of(u.wire(RADIANT_IN)), List.of(u.out(RADIANT_OUT)), List.of(taken), List.of(), Calculation.Kind.STEP, (board, report) -> {
             var in = board.stream(u.wire(RADIANT_IN));
             if (in.empty()) board.stream(u.out(RADIANT_OUT), in);
             else radiant(u, board, report, RADIANT_IN, RADIANT_OUT, limit - board.link(taken), RADIANT_DROP, p.number(RADIANT_DROP, 0), board.link(taken));
         });
         return List.of(convection, radiant);
+    }
+
+    /** Fires the convection coil and returns the heat it absorbed from the shared firing budget. */
+    private static double convection(WiredUnit u, Board board, Report report, double limit) {
+        var in = board.stream(u.wire(CONVECTION_IN));
+        if (in.empty()) {
+            u.write(board, report, CONVECTION_OUT, in);
+            report.reading("duty", 0);
+            return 0;
+        }
+        var p = u.params();
+        var out = fire(u, report, in, p.text("convection_target", "outlet"), "convection_temperature", "convection_duty", limit, CONVECTION_DROP, p.number(CONVECTION_DROP, 0));
+        // The heat side's records (WP8c) size the whole Auto heater from the convection share of its duty.
+        out = react(u, report, in, out, CONVECTION_DROP, (out.enthalpy() - in.enthalpy()) / (1 - com.wormzjl.icheme.science.equipment.design.UnitRatings.RADIANT_SHARE));
+        double absorbed = out.enthalpy() - in.enthalpy();
+        u.write(board, report, CONVECTION_OUT, out);
+        report.reading("duty", absorbed);
+        return absorbed;
     }
 
     /**

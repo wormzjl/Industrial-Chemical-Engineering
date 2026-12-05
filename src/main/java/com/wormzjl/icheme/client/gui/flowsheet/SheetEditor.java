@@ -11,6 +11,7 @@ import com.wormzjl.icheme.science.flowsheet.Wiring;
 import com.wormzjl.icheme.science.flowsheet.sizing.SizingFacts;
 import com.wormzjl.icheme.science.flowsheet.unit.CoolingTowerUnit;
 import com.wormzjl.icheme.science.flowsheet.unit.EjectorUnit;
+import com.wormzjl.icheme.science.flowsheet.unit.FiredHeaterUnit;
 import com.wormzjl.icheme.science.flowsheet.unit.TurbineUnit;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -264,7 +265,6 @@ public final class SheetEditor {
                 p.addProperty("target", "outlet");
                 p.addProperty("side", "tube");
                 p.addProperty("temperature", 323.15);
-                p.addProperty("duty", 1e6);
                 p.addProperty("area", 100);
                 p.addProperty("tube_drop", .3e5);
                 p.addProperty("shell_drop", .3e5);
@@ -272,22 +272,17 @@ public final class SheetEditor {
             case "cooler" -> {
                 p.addProperty("target", "outlet");
                 p.addProperty("temperature", 323.15);
-                p.addProperty("duty", 1e6);
                 p.addProperty("drop", .2e5);
             }
             case CoolingTowerUnit.INDUCED, CoolingTowerUnit.NATURAL -> {
                 return CoolingTowerUnit.defaults(type);
             }
             case "fired_heater" -> {
-                p.addProperty("coils", "series");
-                p.addProperty("target", "outlet");
+                p.addProperty(FiredHeaterUnit.COILS, "apart");
                 p.addProperty("temperature", 573.15);
-                p.addProperty("duty", 1e7);
-                p.addProperty("radiant_drop", .5e5);
-                p.addProperty("convection_drop", .3e5);
-                p.addProperty("convection_target", "outlet");
                 p.addProperty("convection_temperature", 473.15);
-                p.addProperty("convection_duty", 5e6);
+                p.addProperty(FiredHeaterUnit.RADIANT_DROP, .5e5);
+                p.addProperty(FiredHeaterUnit.CONVECTION_DROP, .3e5);
             }
             case "pump", "compressor" -> {
                 p.addProperty("target", "rise");
@@ -319,7 +314,6 @@ public final class SheetEditor {
     private static void heat(JsonObject p) {
         p.addProperty("heat", "none");
         p.addProperty("temperature", 298.15);
-        p.addProperty("duty", 0);
     }
 
     private Set<String> names() {

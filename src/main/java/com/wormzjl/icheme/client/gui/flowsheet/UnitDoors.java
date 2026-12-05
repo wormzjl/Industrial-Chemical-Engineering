@@ -24,6 +24,7 @@ import com.wormzjl.icheme.science.flowsheet.sizing.ExchangerSizing;
 import com.wormzjl.icheme.science.flowsheet.sizing.HeaterSizing;
 import com.wormzjl.icheme.science.flowsheet.sizing.UnitSize;
 import com.wormzjl.icheme.science.flowsheet.unit.CoolingTowerUnit;
+import com.wormzjl.icheme.science.flowsheet.unit.FiredHeaterUnit;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -271,10 +272,10 @@ public final class UnitDoors {
                 r.readings(Door.meter(x.text("door.temperature"), Reader.of(x, id).temperature(u), u.temperature().symbol()), Door.meter(x.text("door.pressure"), Reader.of(x, id).pressure(u), u.pressure().symbol()));
             }
             case "exchanger", "kettle" -> {
-                r.group("target", r.choice("target", "outlet", "outlet", "duty", "area"), r.choice("side", "shell", "tube", "shell"));
+                r.group("target", r.choice("target", "outlet", "outlet", "area"), r.choice("side", "shell", "tube", "shell"));
                 String target = r.text("target", "outlet");
                 r.group("set_point", switch (target) {
-                    case "duty" -> r.entry("duty", x.text("door.duty"), Quantity.MEGAWATT);
+                    case "duty" -> savedDuty(r, "duty");
                     case "area" -> r.entry("area", x.text("door.area"), Quantity.PLAIN);
                     default -> r.entry("temperature", x.text("door.outlet"), Quantity.TEMPERATURE);
                 });
@@ -286,21 +287,19 @@ public final class UnitDoors {
                 if (unit.type().equals("exchanger") && view.tab == 0) glass = UnitGlass.heat(x, unit, HeatSides.Unit.EXCHANGER, HeatSides.Side.TUBE);
             }
             case "cooler" -> {
-                r.group("target", r.choice("target", "outlet", "outlet", "duty"));
-                r.group("set_point", r.text("target", "outlet").equals("duty") ? r.entry("duty", x.text("door.duty"), Quantity.MEGAWATT) : r.entry("temperature", x.text("door.outlet"), Quantity.TEMPERATURE));
+                r.group("set_point", temperatureTarget(r, "target", "temperature", "duty"));
                 if (sized(x, unit)) r.group("drops_flow", drop(r, x, "drop", "door.drop"));
                 else r.group("drops", r.entry("drop", x.text("door.drop"), Quantity.PRESSURE));
                 r.readings(Door.meter(x.text("door.duty"), r.reading("duty", 1e6, 2), "MW"));
             }
             case CoolingTowerUnit.INDUCED, CoolingTowerUnit.NATURAL -> coolingTower(r);
             case "fired_heater" -> {
-                r.group("coils", r.choice("coils", "series", "series", "apart"));
-                r.group("target", r.choice("target", "outlet", "outlet", "duty"));
-                boolean apart = r.text("coils", "series").equals("apart");
-                r.group("set_point", r.text("target", "outlet").equals("duty") ? r.entry("duty", x.text("door.duty"), Quantity.MEGAWATT) : r.entry("temperature", x.text("door.coil_outlet"), Quantity.TEMPERATURE), r.entry("limit", x.text("door.limit"), Quantity.MEGAWATT));
-                if (apart) r.group("convection", r.choice("convection_target", "outlet", "outlet", "duty"), r.text("convection_target", "outlet").equals("duty") ? r.entry("convection_duty", x.text("door.duty"), Quantity.MEGAWATT) : r.entry("convection_temperature", x.text("door.outlet"), Quantity.TEMPERATURE));
+                boolean separate = FiredHeaterUnit.separateCoils(unit.params());
+                r.group(separate ? "radiant" : "set_point", temperatureTarget(r, "target", "temperature", "duty"));
+                if (separate) r.group("convection", temperatureTarget(r, "convection_target", "convection_temperature", "convection_duty"));
+                r.group("firing", r.entry("limit", x.text("door.limit"), Quantity.MEGAWATT));
                 if (!sized(x, unit)) r.group("drops", r.entry("radiant_drop", x.text("door.radiant"), Quantity.PRESSURE), r.entry("convection_drop", x.text("door.convection"), Quantity.PRESSURE));
-                else if (apart) r.group("drops_flow", drop(r, x, "radiant_drop", "door.radiant"), drop(r, x, "convection_drop", "door.convection"));
+                else if (separate) r.group("drops_flow", drop(r, x, "radiant_drop", "door.radiant"), drop(r, x, "convection_drop", "door.convection"));
                 else r.group("drops_flow", drop(r, x, "coils", "door.coils"));
                 r.readings(Door.meter(x.text("door.duty"), r.reading("duty", 1e6, 2), "MW"), Door.meter(x.text("door.vapour_out"), r.reading("vapour", .01, 1), "%"));
                 if (view.tab == 0) glass = UnitGlass.heat(x, unit, HeatSides.Unit.FIRED_HEATER, HeatSides.Side.RADIANT);
@@ -372,11 +371,23 @@ public final class UnitDoors {
     private static void heat(Rows r) {
         var x = r.x;
         var rows = new ArrayList<Column.Row>();
-        rows.add(r.choice("heat", "none", "none", "temperature", "duty"));
+        rows.add(r.choice("heat", "none", "none", "temperature"));
         String heat = r.text("heat", "none");
         if (heat.equals("temperature")) rows.add(r.entry("temperature", x.text("door.temperature"), Quantity.TEMPERATURE));
-        if (heat.equals("duty")) rows.add(r.entry("duty", x.text("door.duty"), Quantity.MEGAWATT));
+        if (heat.equals("duty")) rows.add(savedDuty(r, "duty"));
         r.group("heat", rows.toArray(Column.Row[]::new));
+    }
+
+    /** A saved duty can still run until the player switches to outlet temperature. */
+    private static Column.Row[] temperatureTarget(Rows r, String target, String temperature, String duty) {
+        if (!r.text(target, "outlet").equals("duty"))
+            return new Column.Row[]{r.entry(temperature, r.x.text("door.outlet_temperature"), Quantity.TEMPERATURE)};
+        var change = Door.position("set/" + target + "/outlet", r.x.text("door.use_temperature"), false);
+        return new Column.Row[]{savedDuty(r, duty), new Column.Buttons(List.of(change))};
+    }
+
+    private static Column.Reading savedDuty(Rows r, String field) {
+        return Door.meter(field + "_saved", r.x.text("door.saved_duty"), SheetUnits.megawatts(r.number(field)), "MW");
     }
 
     /** Whether the unit holds a size the constructor builds, whose law the run reads for its drops ({@code SizedPassages.of}). */

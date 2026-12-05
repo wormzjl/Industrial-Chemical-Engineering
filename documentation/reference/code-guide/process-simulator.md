@@ -104,8 +104,8 @@ at the snapshot. "pp" = package-private.
   `FlowsheetCompiler` hands it to the unit (`WiredUnit.Utilities`), whose utility calculation writes the feed at the
   flow its duty needs (note `flow.set_by`) ([simulator-units.md](simulator-units.md)).
 - **Ports and passages.** A unit's ports are the roles its calculations read (`UnitModel.ports`). A passage that works
-  either way (`UnitModel.passages`): the valve, the filter, the cooler and the series heater (`a`, `b`); the apart
-  heater's two coils (`convection_a`, `_b`, `radiant_a`, `_b`); the exchanger's tube and shell sides; the kettle's
+  either way (`UnitModel.passages`): the valve, filter, cooler, and a saved single-passage heater (`a`, `b`);
+  a new heater's two coils (`convection_a`, `_b`, `radiant_a`, `_b`); the exchanger's tube and shell sides; the kettle's
   tubes; in the column only the heat members' utility sides (`condenser_a`, `_b`, `reboiler_a`, `_b`, `pa/<id>/a`,
   `b`). Fixed: machines, the mixer, the splitter, vessels, the column's process ports, stripping steam and placeholders.
   `Wiring`: an end that is a stream's `to` is the inlet, one that is a `from` the outlet, and the other end takes the
