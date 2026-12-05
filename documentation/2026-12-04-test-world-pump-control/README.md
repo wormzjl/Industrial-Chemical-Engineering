@@ -44,7 +44,9 @@ The owner saw the test world's desalter put out no products, its wash water stru
 - 2026-12-05: filtered subpixel wall glyphs, cached text vertices and limited framebuffer repaints to one visible wall per frame. Five focused checks passed, and the software replay covered all bundled languages in both font modes. [GUI_BATCH_REVIEW.md](GUI_BATCH_REVIEW.md#filtered-wall-glyphs-and-paced-repaints).
 - 2026-12-05: traced the negative crude-feed reading and referenced DCS meter readings to the pump discharge on mover runs. [GUI_BATCH_REVIEW.md](GUI_BATCH_REVIEW.md#crude-feed-flow-sign-on-the-dcs).
 - 2026-12-05: made standalone pipe flow readings direction-neutral on the DCS and its linked walls. [GUI_BATCH_REVIEW.md](GUI_BATCH_REVIEW.md#crude-feed-flow-sign-on-the-dcs).
-- 2026-12-05: combined laying, resizing and painting in Pipe Resize. Paint also applies to assembled equipment. [PIPELINE_PAINT_REVIEW.md](PIPELINE_PAINT_REVIEW.md).
+- 2026-12-05: combined laying, resizing and painting in the Piping Multitool. Paint also applies to assembled equipment. [PIPELINE_PAINT_REVIEW.md](PIPELINE_PAINT_REVIEW.md).
+
+- 2026-12-05: labeled the bore-editing mode Pipe Resize in the Piping Multitool.
 
 ## Documents
 

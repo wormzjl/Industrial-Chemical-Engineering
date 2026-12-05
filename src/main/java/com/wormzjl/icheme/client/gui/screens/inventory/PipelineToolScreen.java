@@ -32,7 +32,7 @@ import org.jetbrains.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
 
 /**
- * The Pipe Resize tool's settings on a panel door. The opening menu supplies the saved mode, bore and paints without
+ * The Piping Multitool settings on a panel door. The opening menu supplies the saved mode, bore and paints without
  * process requests. The bore and the two paint channels are kept as drafts when the player switches modes.
  */
 public final class PipelineToolScreen extends AbstractContainerScreen<PipelineToolMenu> {

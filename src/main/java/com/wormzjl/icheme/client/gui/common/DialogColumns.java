@@ -82,7 +82,7 @@ public final class DialogColumns {
     public static final int SWATCH_ROWS = 2, SWATCH = 16, SWATCH_GAP = 4;
 
     /**
-     * The Pipe Resize tool's line and editing modes. Pipe and Resize use the bore. Pipe and Paint use the channel
+     * The Piping Multitool's line and editing modes. Pipe and Resize use the bore. Pipe and Paint use the channel
      * selector, palette, custom colour and bare steel. The bore warning comes after the widgets.
      */
     public static List<Column.Row> pipelineTool(PipelineTool in, HeatControlColumn.Texts t) {

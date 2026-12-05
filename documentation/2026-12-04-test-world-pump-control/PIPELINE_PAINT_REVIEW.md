@@ -1,11 +1,11 @@
-# Pipe Resize
+# Piping Multitool
 
-The former laying item is named Pipe Resize. Hold it and Shift-right-click in the air to open settings. Choose a mode and save. The tool stores its bore and both colors when switching modes.
+The former laying item is named Piping Multitool. Hold it and Shift-right-click in the air to open settings. Choose a mode and save. The tool stores its bore and both colors when switching modes.
 
 | Mode | Interaction |
 |---|---|
 | Pipe, Data cable, Power | Select the two endpoints to lay a line. |
-| Resize | Right-click a pipe to resize that section. Shift-right-click a pipe to resize its run. |
+| Pipe Resize | Right-click a pipe to resize that section. Shift-right-click a pipe to resize its run. |
 | Paint | Right-click a pipe or rack lane to paint it. Shift-right-click to paint its run. Right-click any shell block to paint the whole assembled machine. |
 
 Primary paint controls the pipe or equipment body. Secondary paint controls flanges or structural steel. Bare steel removes pipe paint and restores the default finish of the corresponding equipment channel.

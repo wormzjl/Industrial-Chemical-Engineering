@@ -1,6 +1,6 @@
 package com.wormzjl.icheme.world.item;
 
-/** The operation selected in the Pipe Resize settings. */
+/** The operation selected in the Piping Multitool settings. */
 public enum PipelineToolMode {
     PIPE, DATA, POWER, RESIZE, PAINT;
 

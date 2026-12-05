@@ -1106,7 +1106,7 @@ public final class GuiPrototypes {
         var tallest = DialogColumns.pipelineTool(new DialogColumns.PipelineTool(mode, 0, false, false), DIALOG);
         String file = mode == PipelineToolMode.PIPE ? "pipeline-tool" : "pipeline-tool-" + mode.name().toLowerCase(java.util.Locale.ROOT);
         return new Prototype(file, 230, dialogHeight(tallest, 230), (d, s) -> {
-            d.skin.title(d.c, 10, 10, "Pipe Resize");
+            d.skin.title(d.c, 10, 10, "Piping Multitool");
             var column = d.column(DialogColumns.pipelineTool(new DialogColumns.PipelineTool(mode, 0, false, true), DIALOG), 10, DialogColumns.TOP, d.w - 20,
                     Map.of("bore", "0.150", "custom", "A1A1A0"));
             // The palette as PaintSwatch draws it: the edited colour outlined in white.

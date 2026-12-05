@@ -90,12 +90,12 @@ public class ScreenToursTest {
         return out;
     }
 
-    /** All five Pipe Resize modes, laying a fluid pipe first. */
+    /** All five Piping Multitool modes, laying a fluid pipe first. */
     public static List<Variant> pipelineTool(int door, Measure m) {
         var out = new ArrayList<Variant>();
         for (var mode : PipelineToolMode.values()) {
             var tool = new DialogColumns.PipelineTool(mode, 0, false, true);
-            out.add(dialog(mode.name(), 230, door, DialogColumns.pipelineTool(tool, T), "Pipe Resize", List.of("cancel", "save"), m));
+            out.add(dialog(mode.name(), 230, door, DialogColumns.pipelineTool(tool, T), "Piping Multitool", List.of("cancel", "save"), m));
         }
         return out;
     }
