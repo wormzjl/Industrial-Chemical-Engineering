@@ -207,8 +207,8 @@ public final class SheetLayout {
             if (claims(stream.to(), Port.Direction.IN, live) && claimed.add("i " + stream.to().unit() + " " + stream.to().port())) held.add(new Live(stream.to().unit(), stream.to().port()));
         }
         for (var unit : sheet.units()) boxes.put(unit.id(), box(unit, live.get(unit.id()), held, wiring));
-        // A column's frame includes the open space between its parts.
-        var obstacles = physicalPorts ? boxes.values().stream().filter(box -> !box.column()).map(Box::rect).toList() : List.<Rect>of();
+        // The painter fills a column's whole frame, including the space between its parts.
+        var obstacles = physicalPorts ? boxes.values().stream().map(Box::rect).toList() : List.<Rect>of();
         int free = 0;
         for (var stream : sheet.streams()) lines.put(stream.id(), line(stream, free++, obstacles));
     }
@@ -461,7 +461,7 @@ public final class SheetLayout {
     // ---- Lines ----
 
     /** Where a line ends: a point, the side it leaves by. */
-    private record Anchor(int x, int y, Side side) {
+    record Anchor(int x, int y, Side side) {
     }
 
     private @Nullable Place live(@Nullable Flowsheet.End end, Port.Direction direction) {
@@ -525,10 +525,10 @@ public final class SheetLayout {
             route.add(new int[]{trailX, b.y()});
         }
         int[] points = points(a, b, route);
-        if (physicalPorts && stream.route().isEmpty() && from != null && to != null) {
-            var source = boxes.get(from.unit());
-            var destination = boxes.get(to.unit());
-            points = DcsPipeRoute.around(points, from, source.rect(), to, destination.rect(), obstacles);
+        if (physicalPorts && stream.route().isEmpty()) {
+            var source = from == null ? start.rect() : boxes.get(from.unit()).rect();
+            var destination = to == null ? end.rect() : boxes.get(to.unit()).rect();
+            points = DcsPipeRoute.around(points, a, source, b, destination, obstacles);
         }
         int[] name = name(points, stream.name());
         return new Line(stream, points, start, end, start == null && end == null, name[0], name[1], name[2], name[3]);

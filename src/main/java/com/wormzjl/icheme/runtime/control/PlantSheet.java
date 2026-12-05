@@ -321,11 +321,10 @@ public record PlantSheet(List<Tile> tiles, List<Stream> streams, int hidden, Lis
             try {
                 for (var p : model.ports(spec.params()))
                     if (p.id().equals(port)) return p.direction() == Port.Direction.IN ? 1 : -1;
-                // A passage's ends: its first end takes the flow in, its second sends it out, for a column's block (its a and
-                // b, 7a) and for an in-line device whose ends are named from its facing (a valve, a filter: PlantKinds.end), its
-                // design direction. A reversed flow shows as the flow's sign on the stream, not as a turned stream.
+                // A passage's ends take their design direction on a column, a fired heater or an inline device with ends
+                // named from its facing. A reversed flow shows as the flow's sign on the stream.
                 String type = spec.kind().type();
-                boolean directed = type.equals("column") || PlantKinds.end(type, true, 1) != null;
+                boolean directed = type.equals("column") || type.equals("fired_heater") || PlantKinds.end(type, true, 1) != null;
                 for (var p : model.passages(spec.params())) {
                     if (p.a().equals(port)) return directed ? 1 : 0;
                     if (p.b().equals(port)) return directed ? -1 : 0;
@@ -372,8 +371,7 @@ public record PlantSheet(List<Tile> tiles, List<Stream> streams, int hidden, Lis
             var joined = joined(chains);
             var directed = new ArrayList<Chain>();
             for (var c : chains) {
-                // A run inside one tile is no stream: a column's footprint, a heater's crossover, a valve's two ends.
-                if (c.a().key() != null && Objects.equals(c.a().key(), c.b().key())) {
+                if (insideTile(c)) {
                     for (var pipe : c.pipes())
                         inner.put(pipe.id(), new Inner(specs.get(c.a().key()).id(), c.a().node(), c.b().node(), slotOf.getOrDefault(c.a().node(), ""),
                                 slotOf.getOrDefault(c.b().node(), "")));
@@ -504,6 +502,16 @@ public record PlantSheet(List<Tile> tiles, List<Stream> streams, int hidden, Lis
                     else streamOf.putIfAbsent(p.id(), id);
                 }
             }
+        }
+
+        /** The column and heater symbols can each show a physical pipe between two of their exposed nozzles. */
+        private boolean insideTile(Chain chain) {
+            var from = chain.a();
+            var to = chain.b();
+            if (from.key() == null || !from.key().equals(to.key())) return false;
+            String type = specs.get(from.key()).kind().type();
+            boolean externalPorts = type.equals("column") || type.equals("fired_heater");
+            return !externalPorts || from.port() == null || to.port() == null || from.port().equals(to.port());
         }
 
         void addTee(String key, String type, int runs) {

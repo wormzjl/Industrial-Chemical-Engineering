@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
 import com.wormzjl.icheme.science.flowsheet.Params;
+import com.wormzjl.icheme.science.flowsheet.unit.ColumnDoor;
 import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler;
 import java.io.ByteArrayOutputStream;
 import java.io.DataOutputStream;
@@ -70,6 +71,31 @@ class PlantSheetTest {
         assertEquals(0, sheet.hidden());
         assertEquals(List.of("10", "11", "12"), sheet.streams().stream().map(PlantSheet.Stream::id).toList());
         assertEquals(10L, sheet.streams().getFirst().pipe());
+    }
+
+    @Test
+    void externalRunsBetweenTheColumnsPumparoundsAndTheFurnacesCoilsStayConnected() {
+        var column = new PlantSheet.Spec("column", "T-101", "", PlantKinds.COLUMN, ColumnDoor.drawn(PlantKindsTest.ASSEMBLED),
+                List.of(2L, 3L, 4L, 5L, 10L), "", 10, 0);
+        var kind = EquipmentShape.Kind.VERTICAL_HEATER;
+        var heater = new PlantSheet.Spec("heater", "H-101", "", PlantKinds.structure(kind, false, null),
+                PlantKinds.params(kind), List.of(6L, 7L, 8L, 9L), "", 20, 0);
+        var nodes = List.of(port(1, "pump", "out"), port(2, "column", "pa/1/a"), port(3, "column", "pa/1/b"),
+                port(4, "column", "pa/2/a"), port(5, "column", "pa/2/b"), port(6, "heater", "convection_a"),
+                port(7, "heater", "convection_b"), port(8, "heater", "radiant_a"), port(9, "heater", "radiant_b"),
+                port(10, "column", "feed"), PlantSheet.Node.fold(-1));
+        var runs = List.of(new PlantSheet.Run(30, 0, 1, null, null, Double.NaN),
+                new PlantSheet.Run(31, 3, 10, null, null, Double.NaN),
+                new PlantSheet.Run(32, 10, 2, null, null, Double.NaN),
+                new PlantSheet.Run(33, 4, 5, null, null, Double.NaN),
+                new PlantSheet.Run(34, 7, 6, null, null, Double.NaN),
+                new PlantSheet.Run(35, 8, 9, null, null, Double.NaN));
+        var sheet = PlantSheet.build(List.of(pump("pump", "P-101"), column, heater), List.of(new PlantSheet.Island(nodes, runs)));
+
+        assertEquals("P-101.out>T-101.pa/1/a T-101.pa/1/b>T-101.pa/2/a T-101.pa/2/b>H-101.convection_a "
+                + "H-101.convection_b>H-101.radiant_a H-101.radiant_b>T-101.feed", text(sheet));
+        assertEquals(sheet.streamOf().get(31L), sheet.streamOf().get(32L));
+        assertTrue(sheet.inner().isEmpty());
     }
 
     @Test

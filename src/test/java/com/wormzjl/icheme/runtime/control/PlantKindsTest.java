@@ -55,10 +55,6 @@ class PlantKindsTest {
         return out;
     }
 
-    static Params params(String type) {
-        return Params.none();
-    }
-
     /** The symbol {@code kind} draws as: {@code Tiles.symbol} of a unit of its type, the sizing holding its variant as FIXED. */
     static String symbol(PlantKinds.Kind kind, Params params) {
         var unit = new Flowsheet.Unit("U1", kind.type(), "", 0, 0, params, new JsonObject());
@@ -85,7 +81,7 @@ class PlantKindsTest {
                     assertNull(kind.symbol(), built + ": a placeholder names no symbol");
                     continue;
                 }
-                var params = params(kind.type());
+                var params = PlantKinds.params(built);
                 var shown = shown(kind.type(), params);
                 int ports = 0;
                 for (var role : EquipmentShape.Role.values())
@@ -101,6 +97,16 @@ class PlantKindsTest {
         assertEquals(EnumSet.of(EquipmentShape.Kind.MOTOR, EquipmentShape.Kind.GENERATOR, EquipmentShape.Kind.GEARBOX, EquipmentShape.Kind.SUBSTATION), none,
                 "only shaft units and the substation, which stand on no process line, are no tile");
         System.out.println("PLACEHOLDER KINDS " + placeholders);
+    }
+
+    @Test
+    void bothFurnaceDesignsGiveEachCoilItsOwnPhysicalNozzles() {
+        for (var kind : List.of(EquipmentShape.Kind.VERTICAL_HEATER, EquipmentShape.Kind.CABIN_HEATER))
+            assertEquals(Set.of("convection_a", "convection_b", "radiant_a", "radiant_b"), shown("fired_heater", PlantKinds.params(kind)));
+        assertEquals("convection_a", PlantKinds.port("fired_heater", EquipmentShape.Role.CONVECTION_INLET, 1));
+        assertEquals("convection_b", PlantKinds.port("fired_heater", EquipmentShape.Role.CONVECTION_OUTLET, 1));
+        assertEquals("radiant_a", PlantKinds.port("fired_heater", EquipmentShape.Role.RADIANT_INLET, 1));
+        assertEquals("radiant_b", PlantKinds.port("fired_heater", EquipmentShape.Role.RADIANT_OUTLET, 1));
     }
 
     @Test

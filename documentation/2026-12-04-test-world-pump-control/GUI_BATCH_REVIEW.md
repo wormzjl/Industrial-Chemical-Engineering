@@ -117,3 +117,11 @@ Display walls now form from 2–16 columns and 1–10 rows of connected, coplana
 Walls use the existing content layout at 128 logical pixels per panel. Physical framebuffer density falls when needed to stay within the original 655,360-pixel budget. The 16×10 wall uses 1024×640 at 64 physical pixels per panel. The scaled canvas keeps one-pixel pipes and chart strokes visible and applies the same conversion to clips. The hit list stays in logical coordinates. Smaller text has fewer physical pixels at the largest sizes.
 
 Twenty-six focused non-solver checks passed across formation, wall facts and rendering geometry. A software render of the yard's mirrored Flowsheet at 8×5 and 16×10 kept thin pipe runs visible and matched pixels and hit lists on fresh and cached paints in both themes. Live OpenGL rendering and world placement remain unverified.
+
+## DCS pipe routing and external crossovers
+
+The archived yard wall carried a pipe from the residue exchanger's tube outlet, HX-0016, to a junction. Its route passed behind the opaque column frame. Automatic DCS routes now avoid the column frame and apply the same rule to runs that start or end at a boundary. Inset equipment nozzles can keep their straight leads out of the symbol.
+
+The CDU preheat pipe between the first two pumparound coolers joined two physical nozzles on the same column tile. The sheet builder had classified every same-tile run as internal and discarded the pipe. It now retains external runs between distinct exposed ports on a column or fired heater. Both furnace designs show all four coil ports and keep the physical convection-to-radiant crossover. The automatic route and presentation changes apply to the console and its linked wall.
+
+Thirty-three focused non-solver tests passed. In the archived yard replay, the line from HX-0016's tube outlet retained both endpoints and detoured around the column. None of the archived runs crossed an unrelated equipment rectangle after the change. The archive predates the first endpoint fix. A separate fixture verified the restored pumparound crossover and the four furnace anchors. The game-test sources compiled, and current live publication remains unverified.

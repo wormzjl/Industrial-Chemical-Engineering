@@ -7,6 +7,7 @@ import com.wormzjl.icheme.science.flowsheet.Flowsheet;
 import com.wormzjl.icheme.science.flowsheet.FlowsheetSolver;
 import com.wormzjl.icheme.science.flowsheet.Params;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -55,6 +56,90 @@ class DcsPipeRouteTest {
         assertFalse(crosses(dcs.line("pipe").points(), obstruction));
         assertArrayEquals(simulator.line("pipe").at(true), dcs.line("pipe").at(true));
         assertArrayEquals(simulator.line("pipe").at(false), dcs.line("pipe").at(false));
+    }
+
+    @Test
+    void theOpaqueColumnFrameDoesNotHideASeparatePipeline() {
+        var original = sheet(40, 920, List.of());
+        var units = new ArrayList<>(original.units());
+        units.add(new Flowsheet.Unit("column", "column", "T-101", 300, 40, SheetFixture.column()));
+        var sheet = new Flowsheet(original.basis(), units, original.streams(), original.settings());
+        var simulator = SheetLayout.of(sheet, MEASURE);
+        var dcs = SheetLayout.forPlant(sheet, MEASURE);
+        var frame = dcs.box("column").rect();
+
+        assertTrue(crosses(simulator.line("pipe").points(), frame));
+        assertFalse(crosses(dcs.line("pipe").points(), frame));
+        assertArrayEquals(simulator.line("pipe").at(true), dcs.line("pipe").at(true));
+        assertArrayEquals(simulator.line("pipe").at(false), dcs.line("pipe").at(false));
+    }
+
+    @Test
+    void externalPumparoundCrossoversReturnToTheSameColumnOnTheirNamedPorts() {
+        var unit = new Flowsheet.Unit("column", "column", "T-101", 300, 40, SheetFixture.column());
+        var from = new Flowsheet.End(unit.id(), "pa/1/b");
+        var to = new Flowsheet.End(unit.id(), "pa/2/a");
+        var pipe = new Flowsheet.Stream("crossover", "", from, to, null);
+        var dcs = SheetLayout.forPlant(new Flowsheet(SheetFixture.basis(), List.of(unit), List.of(pipe), FlowsheetSolver.Settings.DEFAULT), MEASURE);
+        var line = dcs.line(pipe.id());
+        var outlet = dcs.place(from.unit(), from.port());
+        var inlet = dcs.place(to.unit(), to.port());
+        int[] points = line.points();
+
+        assertNotEquals(outlet.y(), inlet.y());
+        assertArrayEquals(new int[]{outlet.x(), outlet.y()}, line.at(true));
+        assertArrayEquals(new int[]{inlet.x(), inlet.y()}, line.at(false));
+        assertTrue(points[2] < outlet.x() && points[3] == outlet.y());
+        assertTrue(points[points.length - 4] < inlet.x() && points[points.length - 3] == inlet.y());
+        assertFalse(crosses(points, dcs.box(unit.id()).rect()));
+    }
+
+    @Test
+    void anOpenBoundaryLineAlsoRoutesPastEquipment() {
+        var original = sheet(40, 280, List.of());
+        var source = original.units().getFirst();
+        var originalLayout = SheetLayout.of(original, MEASURE);
+        for (boolean fromBoundary : List.of(false, true)) {
+            String portId = fromBoundary ? "in" : "oil";
+            int nozzleX = originalLayout.place(source.id(), portId).x();
+            int obstructionX = nozzleX + (fromBoundary ? -Symbol.FLARE.w - 1 : 1);
+            var obstruction = new Flowsheet.Unit("flare", "flare", "Flare", obstructionX, 115, Params.none());
+            var port = new Flowsheet.End(source.id(), portId);
+            var pipe = new Flowsheet.Stream("boundary", "Boundary", fromBoundary ? null : port, fromBoundary ? port : null, null);
+            var sheet = new Flowsheet(original.basis(), List.of(source, obstruction), List.of(pipe), original.settings());
+            var simulator = SheetLayout.of(sheet, MEASURE);
+            var dcs = SheetLayout.forPlant(sheet, MEASURE);
+            var line = dcs.line(pipe.id());
+            var box = dcs.box(obstruction.id()).rect();
+
+            assertTrue(crosses(simulator.line(pipe.id()).points(), box));
+            assertFalse(crosses(line.points(), box));
+            assertArrayEquals(simulator.line(pipe.id()).at(true), line.at(true));
+            assertArrayEquals(simulator.line(pipe.id()).at(false), line.at(false));
+        }
+    }
+
+    @Test
+    void anInsetFurnaceNozzleLeavesItsSymbolBeforeTheExternalCrossoverTurns() {
+        var params = new JsonObject();
+        params.addProperty("coils", "apart");
+        var unit = new Flowsheet.Unit("heater", "fired_heater", "H-101", 300, 40, new Params(params));
+        var from = new Flowsheet.End(unit.id(), "convection_b");
+        var to = new Flowsheet.End(unit.id(), "radiant_a");
+        var stream = new Flowsheet.Stream("crossover", "", from, to, null);
+        var dcs = SheetLayout.forPlant(new Flowsheet(SheetFixture.basis(), List.of(unit), List.of(stream), FlowsheetSolver.Settings.DEFAULT), MEASURE);
+        var line = dcs.line(stream.id());
+        var outlet = dcs.place(from.unit(), from.port());
+        var inlet = dcs.place(to.unit(), to.port());
+        var heater = dcs.box(unit.id()).rect();
+        int[] points = line.points();
+
+        assertTrue(outlet.x() < heater.right(), "The convection outlet is inset into the drawing's rectangular bounds");
+        assertArrayEquals(new int[]{outlet.x(), outlet.y()}, line.at(true));
+        assertArrayEquals(new int[]{inlet.x(), inlet.y()}, line.at(false));
+        assertTrue(points[2] >= heater.right() && points[3] == outlet.y());
+        assertTrue(points[points.length - 4] < heater.x() && points[points.length - 3] == inlet.y());
+        assertFalse(crosses(Arrays.copyOfRange(points, 2, points.length - 2), heater));
     }
 
     @Test

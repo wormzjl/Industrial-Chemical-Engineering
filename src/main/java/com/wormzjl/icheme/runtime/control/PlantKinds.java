@@ -13,6 +13,7 @@ import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler;
 import com.wormzjl.icheme.science.flowsheet.Params;
 import com.wormzjl.icheme.science.flowsheet.Port;
 import com.wormzjl.icheme.science.flowsheet.sizing.UnitType;
+import com.wormzjl.icheme.science.flowsheet.unit.FiredHeaterUnit;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -93,9 +94,16 @@ public final class PlantKinds {
         };
     }
 
-    /** The params a structure's model needs for its ports: none for every structure kind; a COMPLETE column's door is its sources'. */
+    /** The params a structure's model needs to show its physical ports. A COMPLETE column's door comes from its assembly. */
     public static Params params(EquipmentShape shape) {
-        return Params.none();
+        return params(shape.kind());
+    }
+
+    static Params params(EquipmentShape.Kind kind) {
+        var json = new JsonObject();
+        if (kind == EquipmentShape.Kind.VERTICAL_HEATER || kind == EquipmentShape.Kind.CABIN_HEATER)
+            json.addProperty(FiredHeaterUnit.COILS, "apart");
+        return new Params(json);
     }
 
     /**
@@ -153,7 +161,7 @@ public final class PlantKinds {
 
     /**
      * The model port a structure's nozzle of {@code role} meets, the {@code ordinal}-th of its role on the shape (from 1), or null
-     * where the model has none (the run then ends open at the tile): a heater's crossover and fuel; a still's vapour, water and
+     * where the model has none (the run then ends open at the tile): a heater's fuel line; a still's vapour, water and
      * fuel. A tower's nozzle meets no block port (7a): a COMPLETE column's runs meet {@link #column}, a placeholder's {@link
      * #placeholder}.
      */
@@ -193,10 +201,11 @@ public final class PlantKinds {
                 case PROCESS_OUTLET -> "b";
                 default -> null;
             };
-            // The process enters the convection coil and leaves the radiant one; the crossover between them is inside the tile.
             case "fired_heater" -> switch (role) {
-                case CONVECTION_INLET -> "a";
-                case RADIANT_OUTLET -> "b";
+                case CONVECTION_INLET -> "convection_a";
+                case CONVECTION_OUTLET -> "convection_b";
+                case RADIANT_INLET -> "radiant_a";
+                case RADIANT_OUTLET -> "radiant_b";
                 default -> null;
             };
             case "pump", "compressor", "vacuum_pump", "steam_turbine" -> switch (role) {
