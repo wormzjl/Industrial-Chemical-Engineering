@@ -309,7 +309,7 @@ public final class WallPainter {
         if (view.plant() == null) return null;
         var area = sheetArea(view, cols * CELL, rows * CELL);
         if (area.w() <= 0 || area.h() <= 0) return null;
-        var layout = SheetLayout.of(PlantOverlay.sheet(view.plant(), m), m);
+        var layout = PlantOverlay.layout(view.plant(), m);
         var overlay = PlantOverlay.place(layout, view.plant().bubbles(), b -> Math.max(m.width(b.id()), 40));
         return new Placement(area, fitted(view, area, layout, overlay));
     }
@@ -339,12 +339,11 @@ public final class WallPainter {
                                          PlantOverlay.@Nullable Pick pick) {
         if (view.plant() == null || area.w() <= 0 || area.h() <= 0) return null;
         var m = c.measure();
-        var flowsheet = PlantOverlay.sheet(view.plant(), m);
-        var layout = SheetLayout.of(flowsheet, m);
+        var layout = PlantOverlay.layout(view.plant(), m);
         var overlay = PlantOverlay.place(layout, view.plant().bubbles(), b -> Math.max(m.width(b.id()), 40));
         var v = fitted(view, area, layout, overlay);
         var selection = pick != null && pick.kind().equals("tile") ? new SheetGestures.Selection(true, pick.key()) : null;
-        SheetPainter.draw(c, layout, new SheetState(flowsheet, null, null, 0, null), v, selection, null, t);
+        SheetPainter.draw(c, layout, new SheetState(layout.sheet(), null, null, 0, null), v, selection, null, t);
         c.clip(area);
         var p = new FlowsheetPainter(c, (int) Math.round(v.canvasX(0)), (int) Math.round(v.canvasY(0)), v.zoom(), 1);
         boolean bubble = pick != null && (pick.kind().equals("instrument") || pick.kind().equals("controller"));

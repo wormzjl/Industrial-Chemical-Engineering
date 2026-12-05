@@ -3,6 +3,7 @@ package com.wormzjl.icheme.client.gui.flowsheet;
 import com.wormzjl.icheme.client.PortColours;
 import com.wormzjl.icheme.client.gui.common.kit.Measure;
 import com.wormzjl.icheme.client.gui.common.kit.Rect;
+import com.wormzjl.icheme.runtime.control.PlantKinds;
 import com.wormzjl.icheme.science.flowsheet.Flowsheet;
 import com.wormzjl.icheme.science.flowsheet.FlowsheetFailure;
 import com.wormzjl.icheme.science.flowsheet.Passage;
@@ -36,6 +37,8 @@ public final class SheetLayout {
     public static final int PITCH = 14, END = 17, SLICES = 14;
     /** The room a column's plate leaves round its name. */
     private static final int PLATE_ROOM = 5;
+    private static final String BLANKET = "blanket", RELIEF = "relief";
+    private static final List<String> ACCESSORY_PORTS = List.of(BLANKET, RELIEF);
     /** How many canvas pixels off a thing a click still finds it. */
     public static final double REACH = 3;
 
@@ -131,16 +134,22 @@ public final class SheetLayout {
     private final Map<String, Box> boxes = new LinkedHashMap<>();
     private final Map<String, Line> lines = new LinkedHashMap<>();
     private final Measure m;
+    private final boolean physicalPorts;
 
-    private SheetLayout(Flowsheet sheet, Measure m) {
+    private SheetLayout(Flowsheet sheet, Measure m, boolean physicalPorts) {
         this.sheet = sheet;
         this.m = m;
+        this.physicalPorts = physicalPorts;
+        place();
     }
 
     public static SheetLayout of(Flowsheet sheet, Measure m) {
-        var layout = new SheetLayout(sheet, m);
-        layout.place();
-        return layout;
+        return new SheetLayout(sheet, m, false);
+    }
+
+    /** A DCS reads the actual connected nozzle, even if its model assigns it the opposite direction. */
+    public static SheetLayout forPlant(Flowsheet sheet, Measure m) {
+        return new SheetLayout(sheet, m, true);
     }
 
     public Flowsheet sheet() {
@@ -189,32 +198,51 @@ public final class SheetLayout {
         var claimed = new HashSet<String>();
         var live = new HashMap<String, List<Port>>();
         var wiring = Wiring.of(sheet);
-        for (var unit : sheet.units()) live.put(unit.id(), ports(unit, wiring));
+        var accessoryEnds = physicalPorts ? accessoryEnds() : Set.<Live>of();
+        for (var unit : sheet.units()) live.put(unit.id(), ports(unit, wiring, accessoryEnds));
         // A port holds one stream, as in the compiler: the first that names it.
         for (var stream : sheet.streams()) {
             if (claims(stream.from(), Port.Direction.OUT, live) && claimed.add("o " + stream.from().unit() + " " + stream.from().port())) held.add(new Live(stream.from().unit(), stream.from().port()));
             if (claims(stream.to(), Port.Direction.IN, live) && claimed.add("i " + stream.to().unit() + " " + stream.to().port())) held.add(new Live(stream.to().unit(), stream.to().port()));
         }
         for (var unit : sheet.units()) boxes.put(unit.id(), box(unit, live.get(unit.id()), held, wiring));
+        // A column's frame includes the open space between its parts.
+        var obstacles = physicalPorts ? boxes.values().stream().filter(box -> !box.column()).map(Box::rect).toList() : List.<Rect>of();
         int free = 0;
-        for (var stream : sheet.streams()) lines.put(stream.id(), line(stream, held, free++));
+        for (var stream : sheet.streams()) lines.put(stream.id(), line(stream, free++, obstacles));
     }
 
-    private static boolean claims(@Nullable Flowsheet.End end, Port.Direction direction, Map<String, List<Port>> live) {
+    private Set<Live> accessoryEnds() {
+        var ends = new HashSet<Live>();
+        for (var stream : sheet.streams()) {
+            var from = stream.from();
+            var to = stream.to();
+            if (from != null && ACCESSORY_PORTS.contains(from.port())) ends.add(new Live(from.unit(), from.port()));
+            if (to != null && ACCESSORY_PORTS.contains(to.port())) ends.add(new Live(to.unit(), to.port()));
+        }
+        return ends;
+    }
+
+    private boolean claims(@Nullable Flowsheet.End end, Port.Direction direction, Map<String, List<Port>> live) {
         if (end == null || !live.containsKey(end.unit())) return false;
-        return live.get(end.unit()).stream().anyMatch(port -> port.id().equals(end.port()) && port.direction() == direction);
+        return live.get(end.unit()).stream().anyMatch(port -> port.id().equals(end.port()) && accepts(port.direction(), direction));
+    }
+
+    private boolean accepts(Port.Direction model, Port.Direction stream) {
+        return physicalPorts || model == stream;
     }
 
     /**
      * A unit's ports as the sheet shows them: its model's, each passage's two ends in place of its roles, each end in the direction
      * the streams give it ({@link Wiring}); or, for a unit that cannot say, what its streams name, as its placeholder keeps them.
      */
-    private List<Port> ports(Flowsheet.Unit unit, Wiring wiring) {
+    private List<Port> ports(Flowsheet.Unit unit, Wiring wiring, Set<Live> accessoryEnds) {
         var model = UnitTypes.model(unit.type());
         if (model != null) try {
             var roles = model.ports(unit.params());
             var passages = model.passages(unit.params());
-            return passages.isEmpty() ? roles : shown(unit, roles, passages, wiring);
+            var ports = passages.isEmpty() ? roles : shown(unit, roles, passages, wiring);
+            return accessoryEnds.isEmpty() ? ports : withAccessoryPorts(unit, ports, accessoryEnds);
         } catch (FlowsheetFailure noPorts) {
             // A placeholder keeps what its streams name.
         }
@@ -225,6 +253,19 @@ public final class SheetLayout {
             if (stream.from() != null && stream.from().unit().equals(unit.id()) && seen.add("o" + stream.from().port())) kept.add(Port.out(stream.from().port()));
         }
         return kept;
+    }
+
+    private static List<Port> withAccessoryPorts(Flowsheet.Unit unit, List<Port> ports, Set<Live> connected) {
+        var supplemental = new ArrayList<Port>();
+        for (var id : ACCESSORY_PORTS) {
+            if (!connected.contains(new Live(unit.id(), id))) continue;
+            var direction = PlantKinds.auxiliaryPortDirection(unit.type(), id);
+            if (direction != null) supplemental.add(new Port(id, direction, false));
+        }
+        if (supplemental.isEmpty()) return ports;
+        var all = new ArrayList<>(ports);
+        all.addAll(supplemental);
+        return all;
     }
 
     /** {@code roles} with each passage's two ends where its inlet role stood: each end the inlet or the outlet as the wiring says, with that role's flags. */
@@ -281,7 +322,8 @@ public final class SheetLayout {
     }
 
     private Place place(Flowsheet.Unit unit, Port port, int x, int y, Side side, Set<Live> held) {
-        return new Place(unit.id(), port.id(), port.direction(), port.required(), x, y, side, rgb(port.id()), held.contains(new Live(unit.id(), port.id())));
+        int colour = physicalPorts && ACCESSORY_PORTS.contains(port.id()) ? PortColours.VAPOUR : rgb(port.id());
+        return new Place(unit.id(), port.id(), port.direction(), port.required(), x, y, side, colour, held.contains(new Live(unit.id(), port.id())));
     }
 
     private static Side side(int index) {
@@ -333,7 +375,9 @@ public final class SheetLayout {
             };
             case "drum", "storage_tank" -> switch (id) {
                 case "in" -> new int[]{0, h / 2, L};
+                case BLANKET -> new int[]{w / 4, 0, T};
                 case "gas" -> new int[]{w / 2, 0, T};
+                case RELIEF -> new int[]{3 * w / 4, 0, T};
                 case "oil" -> new int[]{w, h / 2, R};
                 default -> new int[]{w / 2, h, B};
             };
@@ -420,14 +464,14 @@ public final class SheetLayout {
     private @Nullable Place live(@Nullable Flowsheet.End end, Port.Direction direction) {
         if (end == null) return null;
         var place = place(end.unit(), end.port());
-        return place != null && place.direction() == direction ? place : null;
+        return place != null && accepts(place.direction(), direction) ? place : null;
     }
 
     private int pillWidth(String text) {
         return Math.max(PILL_LEAST, m.width(text) + PILL_PAD);
     }
 
-    private Line line(Flowsheet.Stream stream, Set<Live> held, int order) {
+    private Line line(Flowsheet.Stream stream, int order, List<Rect> obstacles) {
         var route = new ArrayList<int[]>();
         for (var point : stream.route()) route.add(new int[]{point.x(), point.y()});
         var from = live(stream.from(), Port.Direction.OUT);
@@ -464,6 +508,11 @@ public final class SheetLayout {
             b = edge(end, towardsA);
         }
         int[] points = points(a, b, route);
+        if (physicalPorts && stream.route().isEmpty() && from != null && to != null) {
+            var source = boxes.get(from.unit());
+            var destination = boxes.get(to.unit());
+            points = DcsPipeRoute.around(points, from, source.rect(), to, destination.rect(), obstacles);
+        }
         int[] name = name(points, stream.name());
         return new Line(stream, points, start, end, start == null && end == null, name[0], name[1], name[2], name[3]);
     }
@@ -589,9 +638,19 @@ public final class SheetLayout {
     /** What lies at design point ({@code x}, {@code y}), or null: port, pill, name, unit, line, within {@link #REACH} canvas pixels at {@code zoom}. */
     public @Nullable Hit at(double x, double y, double zoom) {
         double reach = REACH / zoom;
-        for (var box : boxes.values())
-            for (var place : box.places())
-                if (Math.abs(x - place.x()) <= PORT / 2.0 + reach && Math.abs(y - place.y()) <= PORT / 2.0 + reach) return new Hit(Kind.PORT, place, place.unit(), null, 0, false);
+        Place nearest = null;
+        double nearestDistance = Double.POSITIVE_INFINITY;
+        for (var box : boxes.values()) for (var place : box.places()) {
+            double dx = x - place.x(), dy = y - place.y();
+            if (!(Math.abs(dx) <= PORT / 2.0 + reach && Math.abs(dy) <= PORT / 2.0 + reach)) continue;
+            if (!physicalPorts) return new Hit(Kind.PORT, place, place.unit(), null, 0, false);
+            // At low zoom adjacent nozzles can both be under the pointer. Pick the one nearest the pointer.
+            double distance = dx * dx + dy * dy;
+            if (distance >= nearestDistance) continue;
+            nearest = place;
+            nearestDistance = distance;
+        }
+        if (nearest != null) return new Hit(Kind.PORT, nearest, nearest.unit(), null, 0, false);
         for (var line : lines.values())
             for (var pill : new Pill[]{line.start(), line.end()})
                 if (pill != null && pill.rect().contains(x, y)) return new Hit(Kind.PILL, null, null, pill.stream(), 0, pill.start());

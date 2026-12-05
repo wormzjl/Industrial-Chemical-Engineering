@@ -44,7 +44,7 @@ final class FlowsheetPageSheets {
     static final int[][] SIZES = {{944, 524}, {464, 254}, {320, 240}};
     static final HeatControlColumn.Texts T = ControlPageSheets.TEXTS;
     static final List<String> CASES = List.of("nothing", "controller", "instrument", "equipment", "column", "member", "valve", "placeholder", "forty", "refusal",
-            "hand", "hand-state", "alarms", "acknowledged");
+            "hand", "hand-state", "alarms", "acknowledged", "connections");
 
     static void render(Path out) throws Exception {
         for (var size : SIZES) {
@@ -66,8 +66,10 @@ final class FlowsheetPageSheets {
                             case "hand-state" -> "brief 15: a shutoff valve's controller in Hand, Closed or Open (XIC-0108)";
                             case "alarms" -> "brief 15: nothing picked, three alarms: one not acknowledged, one acknowledged, a program alarm";
                             case "acknowledged" -> "brief 15: an instrument in an acknowledged alarm (PT-0011, No power)";
+                            case "connections" -> "pipe and vessel connections";
                             default -> "a plant of 40 tiles, fitted";
-                        }, List.of("Drawn by the shipped PlantOverlay, PlantGlass and FlowsheetPanel on the crude unit example as a PlantSheet. Names and values are illustrative."));
+                        }, List.of(which.equals("connections") ? "DCS pipe routing and separate blanketing, process vapor and relief nozzles."
+                                : "Drawn by the shipped PlantOverlay, PlantGlass and FlowsheetPanel on the crude unit example as a PlantSheet. Names and values are illustrative."));
         }
         // Brief 14: a valve's page opened from the console, Back to console in its footer, at the design size and the smallest window.
         for (var size : new int[][]{{464, 254}, {320, 240}}) {
@@ -189,15 +191,35 @@ final class FlowsheetPageSheets {
         return new Plant(new PlantSheet(tiles, streams, 0), Map.of());
     }
 
+    static Plant connections() {
+        var tiles = List.of(
+                new PlantSheet.Tile("P-101", "P-101", "", "pump", null, Params.none(), List.of(1L), "", 24, 28, true, List.of()),
+                new PlantSheet.Tile("P-102", "P-102", "", "pump", null, Params.none(), List.of(2L), "", 224, 28, true, List.of()),
+                new PlantSheet.Tile("V-101", "V-101", "", "drum", null, Params.none(), List.of(3L), "", 125, 145, true, List.of()),
+                new PlantSheet.Tile("V-102", "V-102", "", "drum", null, Params.none(), List.of(4L), "", 30, 82, true, List.of()),
+                new PlantSheet.Tile("V-103", "V-103", "", "drum", null, Params.none(), List.of(5L), "", 140, 80, true, List.of()),
+                new PlantSheet.Tile("V-104", "V-104", "", "drum", null, Params.none(), List.of(6L), "", 250, 82, true, List.of()));
+        var streams = List.of(
+                new PlantSheet.Stream("1", new PlantSheet.End("P-102", "out", ""), new PlantSheet.End("P-101", "in", ""), 1),
+                new PlantSheet.Stream("2", new PlantSheet.End("V-102", "gas", ""), new PlantSheet.End("V-101", "blanket", ""), 2),
+                new PlantSheet.Stream("3", new PlantSheet.End("V-101", "gas", ""), new PlantSheet.End("V-103", "in", ""), 3),
+                new PlantSheet.Stream("4", new PlantSheet.End("V-101", "relief", ""), new PlantSheet.End("V-104", "in", ""), 4));
+        return new Plant(new PlantSheet(tiles, streams, 0), Map.of());
+    }
+
     // ---- The page ----
 
     /** The page with {@code which} picked, as {@code ControlPanelScreen} draws its Flowsheet tab. */
     static void page(GuiPrototypes.Door d, DcsColumns.Frame f, String which) {
-        var plant = which.equals("forty") ? forty() : crude(which.equals("placeholder"));
+        var plant = switch (which) {
+            case "forty" -> forty();
+            case "connections" -> connections();
+            default -> crude(which.equals("placeholder"));
+        };
         // Brief 15: in the alarm cases PT-0011 is in an acknowledged alarm (the red ring, no fill).
         if (which.equals("alarms") || which.equals("acknowledged")) plant.shown().put("PT-0011", new PlantOverlay.Shown("0.00 bar", 3));
-        var sheet = PlantOverlay.sheet(plant.sheet(), d.m);
-        var layout = SheetLayout.of(sheet, d.m);
+        var layout = PlantOverlay.layout(plant.sheet(), d.m);
+        var sheet = layout.sheet();
         var overlay = PlantOverlay.place(layout, plant.sheet().bubbles(), b -> Math.max(d.m.width(b.id()), 40));
         var picked = switch (which) {
             case "controller", "hand", "hand-state" -> new PlantOverlay.Pick("controller", "LIC-0107", "");
@@ -228,7 +250,7 @@ final class FlowsheetPageSheets {
         var gestures = new PlantGestures(view);
         gestures.cover(panel ? PlantGlass.cover(box) : 0);
         gestures.entry(PlantGlass.findBox(box, panel, 120));
-        if (wide) gestures.fit(PlantOverlay.bounds(layout.bounds(), overlay));
+        if (wide || which.equals("connections")) gestures.fit(PlantOverlay.bounds(layout.bounds(), overlay));
         else {
             double[] at = point(layout, overlay, picked != null ? picked : new PlantOverlay.Pick("tile", plant.sheet().tiles().getFirst().id(), ""));
             if (at != null) gestures.centre(at[0], at[1]);

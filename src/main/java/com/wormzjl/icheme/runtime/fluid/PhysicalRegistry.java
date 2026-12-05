@@ -53,6 +53,8 @@ public final class PhysicalRegistry {
     private final Map<Long,Map<Long,PhysicalFluidTopology.Contact>> tankContacts=new HashMap<>();
     /** Per-island contacts survive a recompile of a different island sharing the same fixed boundary. */
     private final Map<Long, Map<PhysicalFluidTopology.BoundaryEnd, PhysicalFluidTopology.Contact>> boundaryContacts = new HashMap<>();
+    /** Compiled diverter locations for plant-sheet drawing, by island and pipe. */
+    private final Map<Long,Map<Long,List<PhysicalFluidTopology.DiverterWaypoint>>> pipeDiverters=new HashMap<>();
     /** Each owned device's island; for a fixed boundary (a generator or a void), the lowest of its islands. */
     private final Map<Long,Long> owners=new HashMap<>();
     /** Each cut desalter's port node, the island that holds it (batch 2026-11-24-test-world-desalter). */
@@ -200,6 +202,7 @@ public final class PhysicalRegistry {
             if(ids.size()!=1)throw new IllegalStateException("Saved topology and hydraulic ownership disagree");
             long saved=ids.getFirst();if(members.containsKey(saved))throw new IllegalStateException("Saved topology and hydraulic ownership disagree");
             if (!island.boundaryContacts().isEmpty()) boundaryContacts.put(saved, island.boundaryContacts());
+            if(!island.pipeDiverters().isEmpty())pipeDiverters.put(saved,island.pipeDiverters());
             var devices=island.physicalIds().stream().sorted().toList();members.put(saved,devices);for(long id:devices)bind(id,saved);
             for(var node:graph.reservoirs())if(DesalterCut.port(node.id())!=null)portOwners.put(node.id(),saved);
             // A checkpoint does not carry the flowmeter taps: the restored island takes the ones compiled here.
@@ -405,6 +408,10 @@ public final class PhysicalRegistry {
 
     PhysicalFluidTopology.Contact boundaryContact(long island, long device, long pipe) {
         return boundaryContacts.getOrDefault(island, Map.of()).get(new PhysicalFluidTopology.BoundaryEnd(device, pipe));
+    }
+
+    List<PhysicalFluidTopology.DiverterWaypoint> pipeDiverters(long island,long pipe) {
+        return pipeDiverters.getOrDefault(island,Map.of()).getOrDefault(pipe,List.of());
     }
 
     /** A fitted pipe may be shut or may stop at a dead end before reaching a compiled connection. */
@@ -648,6 +655,7 @@ public final class PhysicalRegistry {
         }
         var replacements=new ArrayList<IslandCoordinator.Replacement>();var replacementMembers=new LinkedHashMap<Long,List<Long>>();long nextId=topology.nextIdentity();
         var replacementContacts = new HashMap<Long, Map<PhysicalFluidTopology.BoundaryEnd, PhysicalFluidTopology.Contact>>();
+        var replacementDiverters=new HashMap<Long,Map<Long,List<PhysicalFluidTopology.DiverterWaypoint>>>();
         var replacementPorts=new HashMap<Long,Long>();
         for(var island:compiled.islands())if(island.physicalIds().stream().anyMatch(selected::contains)) {
             // A fixed boundary the compile left alone (no connection in the part it compiled) keeps any island of it the
@@ -669,6 +677,7 @@ public final class PhysicalRegistry {
             long id=nextId++;replacements.add(new IslandCoordinator.Replacement(id,PassiveNetwork.mintJunctions(IslandSets.onto(island.graph(),model,own,origins),own),own,held,restatedHere));replacementMembers.put(id,island.physicalIds().stream().sorted().toList());
             for(var node:island.graph().reservoirs())if(DesalterCut.port(node.id())!=null)replacementPorts.put(node.id(),id);
             if (!island.boundaryContacts().isEmpty()) replacementContacts.put(id, island.boundaryContacts());
+            if(!island.pipeDiverters().isEmpty())replacementDiverters.put(id,island.pipeDiverters());
         }
         var eventIds=new LinkedHashSet<UUID>();for(var event:events)eventIds.add(event.id());
         var preparation=topology.applyBatch(List.copyOf(eventIds),constructed,destroyed,weights,model.tagModel(),nextId);
@@ -687,6 +696,8 @@ public final class PhysicalRegistry {
             portOwners.values().removeIf(affected::contains);portOwners.putAll(replacementPorts);
             affected.forEach(boundaryContacts::remove);
             boundaryContacts.putAll(replacementContacts);
+            affected.forEach(pipeDiverters::remove);
+            pipeDiverters.putAll(replacementDiverters);
             for(var record:removedRecords)chunkRemove(record);for(var record:addedRecords)chunkAdd(record);
             var recompiled=new HashSet<>(component.keySet());recompiled.removeAll(removedDevices);
             host.committed(Set.copyOf(removedDevices),Set.copyOf(recompiled));

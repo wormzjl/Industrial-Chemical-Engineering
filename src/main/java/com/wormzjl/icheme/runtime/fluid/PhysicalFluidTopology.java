@@ -428,7 +428,7 @@ public final class PhysicalFluidTopology {
          * (VAPOR), {@code DOWN} the bottom outlet (LIQUID), a horizontal face the side outlet (BULK); every other end
          * (generator, void, junction, actuator, filter) BULK.
          */
-        PassiveNetwork.PhasePort portAt(Position cell,Direction face) {
+        public PassiveNetwork.PhasePort portAt(Position cell,Direction face) {
             if(kind!=TopologyCompiler.Kind.RESERVOIR)return PassiveNetwork.PhasePort.BULK;
             for(var port:ports)if(port.face==face&&port.cell.equals(cell))return port.port;
             return face==Direction.UP?PassiveNetwork.PhasePort.VAPOR:face==Direction.DOWN?PassiveNetwork.PhasePort.LIQUID:PassiveNetwork.PhasePort.BULK;
@@ -442,9 +442,17 @@ public final class PhysicalFluidTopology {
     /** A physical device at one end of a compiled pipe. Both ends may be boundary devices. */
     record BoundaryEnd(long device, long pipe) {}
 
-    public record Island(Set<Long> physicalIds, PassiveNetwork graph, Optional<String> error, Map<BoundaryEnd, Contact> boundaryContacts) {
+    /** A diverter folded into a pipe, measured from the compiled pipe's first node toward its second. */
+    public record DiverterWaypoint(long device,double fraction,boolean firstFacesInlet,int outlet) {}
+
+    public record Island(Set<Long> physicalIds, PassiveNetwork graph, Optional<String> error, Map<BoundaryEnd, Contact> boundaryContacts,
+                         Map<Long,List<DiverterWaypoint>> pipeDiverters) {
         public Island(Set<Long> physicalIds, PassiveNetwork graph, Optional<String> error) {
             this(physicalIds, graph, error, Map.of());
+        }
+
+        public Island(Set<Long> physicalIds, PassiveNetwork graph, Optional<String> error, Map<BoundaryEnd, Contact> boundaryContacts) {
+            this(physicalIds, graph, error, boundaryContacts, Map.of());
         }
 
         public Island {
@@ -452,6 +460,13 @@ public final class PhysicalFluidTopology {
             Objects.requireNonNull(graph);
             Objects.requireNonNull(error);
             boundaryContacts = Map.copyOf(boundaryContacts);
+            if(pipeDiverters.isEmpty())pipeDiverters=Map.of();
+            else {
+                var sortedDiverters=new HashMap<Long,List<DiverterWaypoint>>();
+                pipeDiverters.forEach((id,waypoints)->sortedDiverters.put(id,waypoints.stream()
+                        .sorted(Comparator.comparingDouble(DiverterWaypoint::fraction).thenComparingLong(DiverterWaypoint::device)).toList()));
+                pipeDiverters=Map.copyOf(sortedDiverters);
+            }
         }
     }
     /**
@@ -501,6 +516,13 @@ public final class PhysicalFluidTopology {
         if(from.kind!=TopologyCompiler.Kind.PIPE||!from.ports.isEmpty())return null;
         for(int lane=1;lane<=RACK_PLACES;lane++){var candidate=at.apply(next.withLane(lane));if(candidate!=null&&device.apply(candidate).jointAt(back))return candidate;}
         return null;
+    }
+    /** The identity of the device the compiled topology joins across this contact, or null. */
+    public static <R> Long connectedDevice(java.util.function.Function<Position,R> at,java.util.function.Function<R,Device> device,Device from,Contact contact) {
+        var record=across(at,device,from,contact.cell(),contact.direction());
+        if(record==null)return null;
+        var other=device.apply(record);
+        return from.joins(other,contact.cell(),contact.direction())?other.id():null;
     }
     private record Point(double x,double y,double z) {}
     /** Whether {@code device}'s pressure safety valve's outlet leaves {@code cell} towards {@code face}: a vessel's relief port, or a pipe's outlet face. */
@@ -679,7 +701,9 @@ public final class PhysicalFluidTopology {
     public static Compiled compile(Collection<Device> devices,Map<Long,PassiveNetwork.Reservoir> boundaryStates,Map<Long,InlineFilter> filterStock,com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics.State idleSeed,Set<Long> flowmeters,Map<Long,Relief> reliefs,Set<Long> closedSides,Map<Long,Integer> fouling,Map<Long,List<OutletValve>> outlets) {
         var physical=new TreeMap<Long,Device>();var positions=new HashMap<Position,Device>();var points=new HashMap<Long,Point>();
         var nodes=new ArrayList<TopologyCompiler.Node>();var links=new ArrayList<TopologyCompiler.Link>();var linkOwner=new HashMap<Long,Long>();
+        boolean hasDiverters=false;
         for(var d:devices) {
+            hasDiverters|=d.kind==TopologyCompiler.Kind.DIVERTER_VALVE;
             if(physical.putIfAbsent(d.id,d)!=null)throw new IllegalArgumentException("Duplicate physical identity or position");
             for(var cell:d.cells())if(positions.putIfAbsent(cell,d)!=null)throw new IllegalArgumentException("Duplicate physical identity or position");
             var p=d.position;points.put(d.id,new Point(p.x,p.y,p.z));
@@ -803,6 +827,7 @@ public final class PhysicalFluidTopology {
             }
             var pipes=new ArrayList<PassiveNetwork.Pipe>();int islandIndex=islands.size();var positiveFilterEdges=new HashMap<Long,Set<Long>>();var motiveEdges=new HashMap<Long,Set<Long>>();
             var boundaryContacts = new HashMap<BoundaryEnd, Contact>();
+            Map<Long,List<DiverterWaypoint>> pipeDiverters=hasDiverters?new HashMap<>():Map.of();
             for(var run:runsOf.get(group)) {
                 // A passive return to the same zero-holdup node has no driving pressure or owned stock.
                 if(run.first()==run.second()){for(var segment:run.segments())diagnostics.put(linkOwner.get(segment.linkId()),"NO FLOW: passive return loop");continue;}
@@ -928,6 +953,7 @@ public final class PhysicalFluidTopology {
                         if(end!=null&&end.kind==TopologyCompiler.Kind.RESERVOIR)contacts.computeIfAbsent(end.id,k->new HashMap<>()).put(pipeId,tankContacts.get(endLink.id()));
                     }
                 }
+                if(hasDiverters)mapDiverters(pipeDiverters,run,byLink,linkDirections,physical,pipes,firstPipe,a,b);
                 // Each end of the run on a device's own junction moves there, whatever law the run carries: the run's pipe at that end.
                 ownJunction(start,startLink,run.first(),endPipe(pipes,firstPipe,a),points,outletLinks,motiveLinks,positiveFilterEdges,motiveEdges);
                 ownJunction(end,endLink,run.second(),endPipe(pipes,firstPipe,b),points,outletLinks,motiveLinks,positiveFilterEdges,motiveEdges);
@@ -1027,7 +1053,7 @@ public final class PhysicalFluidTopology {
                 }
                 if(!measurementPoints.isEmpty())pipes.set(p,pipe.withObservationPoints(measurementPoints));
             }
-            islands.add(new Island(ids, new PassiveNetwork(reservoirs, pipes), error, boundaryContacts));
+            islands.add(new Island(ids, new PassiveNetwork(reservoirs, pipes), error, boundaryContacts, pipeDiverters));
         }
         for(var d:physical.values())if(d.kind==TopologyCompiler.Kind.PIPE&&!views.containsKey(d.id))diagnostics.putIfAbsent(d.id,"NO FLOW: unconnected pipe");
         // An unconnected filter still owns its cake. Equal fixed property ports have exactly zero flow
@@ -1214,6 +1240,42 @@ public final class PhysicalFluidTopology {
         return own>0?new PipeResistance.Geometry(half.length(),half.diameter(),half.roughness(),half.minorLoss()+own,half.channels()):half;
     }
     private static PipeResistance.Geometry scaled(PipeResistance.Geometry g,double fraction){return new PipeResistance.Geometry(g.length()*fraction,g.diameter(),g.roughness(),g.minorLoss()*fraction,g.channels());}
+
+    /** Records the diverter nodes a run folded. A split run's physical midpoint divides its waypoints between the generated pipes. */
+    private static void mapDiverters(Map<Long,List<DiverterWaypoint>> result,TopologyCompiler.Run run,Map<Long,TopologyCompiler.Link> links,
+                                     Map<Long,Direction> directions,Map<Long,Device> physical,List<PassiveNetwork.Pipe> pipes,int firstPipe,
+                                     int firstNode,int secondNode) {
+        boolean split=pipes.size()>firstPipe+1;
+        var first=pipes.get(firstPipe);
+        var second=split?pipes.get(firstPipe+1):first;
+        if(split&&first.first()!=firstNode&&first.second()!=firstNode){
+            var swap=first;
+            first=second;
+            second=swap;
+        }
+        double total=run.segments().stream().mapToDouble(s->s.geometry().length()).sum();
+        double distance=0;
+        for(var segment:run.segments()) {
+            distance+=segment.geometry().length();
+            var link=links.get(segment.linkId());
+            long next=segment.forward()?link.second():link.first();
+            var device=physical.get(next);
+            if(next==run.second()||device==null||device.kind!=TopologyCompiler.Kind.DIVERTER_VALVE)continue;
+            double fraction=distance/total;
+            boolean firstHalf=!split||fraction<=.5;
+            var pipe=firstHalf?first:second;
+            boolean forward=firstHalf?pipe.first()==firstNode:pipe.second()==secondNode;
+            if(split)fraction=firstHalf?fraction*2:(fraction-.5)*2;
+            if(!forward)fraction=1-fraction;
+            var direction=directions.get(segment.linkId());
+            if(direction==null)continue;
+            var entering=segment.forward()?opposite(direction):direction;
+            boolean firstFacesInlet=(entering==device.facing)==forward;
+            var waypoint=new DiverterWaypoint(next,fraction,firstFacesInlet,diverterOutlet(device.facing,device.joints));
+            result.computeIfAbsent(pipe.id(),id->new ArrayList<>()).add(waypoint);
+        }
+    }
+
     private static void mapViews(Map<Long,List<View>> views,TopologyCompiler.Run run,Map<Long,Long> owners,Map<Long,Direction> linkDirections,Map<Long,Device> physical,int island,long pipe,boolean forward) {mapViews(views,run,owners,linkDirections,physical,island,pipe,forward,false);}
     private static void mapViews(Map<Long,List<View>> views,TopologyCompiler.Run run,Map<Long,Long> owners,Map<Long,Direction> linkDirections,Map<Long,Device> physical,int island,long pipe,boolean forward,boolean split) {
         double total=run.segments().stream().mapToDouble(s->s.geometry().length()).sum(),cursor=0;var spans=new LinkedHashMap<Long,double[]>();

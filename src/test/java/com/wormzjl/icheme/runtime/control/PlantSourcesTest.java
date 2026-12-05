@@ -12,14 +12,26 @@ import com.wormzjl.icheme.science.assembly.AssemblyReport.State;
 import com.wormzjl.icheme.science.assembly.Blueprint;
 import com.wormzjl.icheme.science.assembly.ColumnBlueprint;
 import com.wormzjl.icheme.fluid.support.FluidTestSupport;
+import com.wormzjl.icheme.runtime.fluid.DesalterCut;
 import com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology;
+import com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology.ConnectionRole;
+import com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology.Contact;
+import com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology.Device;
+import com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology.Direction;
+import com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology.Position;
+import com.wormzjl.icheme.science.equipment.EquipmentShape;
 import com.wormzjl.icheme.science.fluid.network.FlowControl;
 import com.wormzjl.icheme.science.fluid.network.PassiveNetwork;
+import com.wormzjl.icheme.science.fluid.network.PassiveNetwork.PhasePort;
 import com.wormzjl.icheme.science.fluid.network.PipeResistance;
 import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind;
+import com.wormzjl.icheme.science.flowsheet.Params;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -82,11 +94,12 @@ class PlantSourcesTest {
                 {3L, Kind.PIPE, new FlowControl.Pump(.001, 300_000)}, {4L, Kind.PIPE, new FlowControl.Passive()},
                 {5L, Kind.PIPE, FlowControl.ControlValve.unconfigured()}, {6L, Kind.PIPE, new FlowControl.Passive()},
                 {7L, Kind.VOID, new FlowControl.Passive()}};
-        var at = new HashMap<PhysicalFluidTopology.Position, Long>();
+        var at = new HashMap<Position, Device>();
         for (int i = 0; i < line.length; i++) {
             var position = new PhysicalFluidTopology.Position("minecraft:overworld", i, 0, 0);
-            devices.add(PhysicalFluidTopology.Device.builder((long) line[i][0], position, (Kind) line[i][1], east, geometry, (FlowControl) line[i][2]).build());
-            at.put(position, (long) line[i][0]);
+            var device = Device.builder((long) line[i][0], position, (Kind) line[i][1], east, geometry, (FlowControl) line[i][2]).build();
+            devices.add(device);
+            at.put(position, device);
         }
         var boundaries = new HashMap<Long, PassiveNetwork.Reservoir>();
         boundaries.put(1L, new PassiveNetwork.Reservoir(1, 0, model.initialNitrogenCharge(1, 298.15, 101_325, () -> {})));
@@ -112,7 +125,9 @@ class PlantSourcesTest {
                     assertNotNull(compiled.tankContacts().get(1L).get(pipe.id()), "the drum's end is the compiler's");
                     continue;
                 }
-                var contact = PlantSources.nodeContact(byId.get(node), pipe.id(), other, at::get, pipeIds);
+                var device = byId.get(node);
+                var contact = PlantSources.nodeContact(device, pipe.id(), other,
+                        endContact -> PhysicalFluidTopology.connectedDevice(at::get, Function.identity(), device, endContact), pipeIds);
                 assertNotNull(contact, "stream " + pipe.id() + " found no end at node " + node);
                 // The pump's and the valve's upstream end faces west (towards the drum), the downstream end east.
                 var expected = other < node ? PhysicalFluidTopology.Direction.WEST : east;
@@ -122,6 +137,124 @@ class PlantSourcesTest {
             }
         }
         assertEquals(4, found, "two ends at the pump and two at the valve");
+    }
+
+    @Test
+    void aNearbyPipeFaceDoesNotStealTheRunFromTheConnectedRackLane() {
+        var at = new Position("minecraft:overworld", 0, 0, 0);
+        var geometry = new PipeResistance.Geometry(1, .05, .000045, 0);
+        var transition = Device.builder(1, at, Kind.PIPE, Direction.EAST, geometry, new FlowControl.Passive())
+                .joints(1 << Direction.WEST.ordinal() | 1 << Direction.EAST.ordinal()).build();
+        var nearby = Device.builder(2, new Position(at.dimension(), -1, 0, 0), Kind.PIPE, Direction.NORTH, geometry, new FlowControl.Passive())
+                .joints(1 << Direction.NORTH.ordinal() | 1 << Direction.SOUTH.ordinal()).build();
+        var rack = Device.builder(3, new Position(at.dimension(), 1, 0, 0, 1), Kind.PIPE, Direction.EAST, geometry, new FlowControl.Passive())
+                .joints(1 << Direction.WEST.ordinal() | 1 << Direction.EAST.ordinal()).slots(1).build();
+        var byCell = Map.of(nearby.position(), nearby, rack.position(), rack);
+        var contact = PlantSources.nodeContact(transition, 44, 8,
+                face -> PhysicalFluidTopology.connectedDevice(byCell::get, Function.identity(), transition, face), id -> List.of(44L));
+        assertEquals(new Contact(at, Direction.EAST), contact);
+    }
+
+    @Test
+    void aVesselUsesTheRealFaceAndKeepsSafetyPortsSeparate() {
+        var origin = new Position("minecraft:overworld", 0, 0, 0);
+        var geometry = new PipeResistance.Geometry(1, .05, .000045, 0);
+        var kind = PlantKinds.device(Kind.RESERVOIR, null);
+        var bare = Device.builder(1, origin, Kind.RESERVOIR, Direction.EAST, geometry, new FlowControl.Passive()).build();
+        var plain = new PlantSources.Placed("a", "V-1", "", kind, Params.none(), null, null, 0, 0, "");
+        assertEquals("gas", PlantSources.tilePort(plain, 1, new Contact(origin, Direction.UP), bare));
+        assertEquals("in", PlantSources.tilePort(plain, 1, new Contact(origin, Direction.NORTH), bare));
+        assertEquals("oil", PlantSources.tilePort(plain, 1, new Contact(origin, Direction.DOWN), bare));
+
+        var crown = new Position(origin.dimension(), 0, 10, 0);
+        var fitted = Device.builder(1, origin, Kind.RESERVOIR, Direction.EAST, geometry, new FlowControl.Passive())
+                .ports(List.of(new PhysicalFluidTopology.Port(crown, Direction.NORTH, PhasePort.VAPOR, ConnectionRole.BLANKET),
+                        new PhysicalFluidTopology.Port(crown, Direction.SOUTH, PhasePort.VAPOR, ConnectionRole.RELIEF),
+                        new PhysicalFluidTopology.Port(crown, Direction.UP, PhasePort.VAPOR))).build();
+        var shape = EquipmentShape.drum(2, 6, EquipmentShape.Orientation.VERTICAL, EquipmentShape.Heading.NORTH, 0);
+        var constructed = new PlantSources.Placed("a", "V-1", "", kind, Params.none(), shape, origin, 0, 0, "");
+        for (var vessel : List.of(plain, constructed)) {
+            assertEquals("blanket", PlantSources.tilePort(vessel, 1, new Contact(crown, Direction.NORTH), fitted));
+            assertEquals("relief", PlantSources.tilePort(vessel, 1, new Contact(crown, Direction.SOUTH), fitted));
+        }
+        assertEquals("gas", PlantSources.tilePort(plain, 1, new Contact(crown, Direction.UP), fitted));
+    }
+
+    @Test
+    void aDesaltersFourCutLinesMeetTheirOwnNozzles() {
+        var kind = PlantKinds.structure(EquipmentShape.Kind.DESALTER, true, null);
+        var vessel = new PlantSheet.Spec("a", "D-1", "", kind, Params.none(), List.of(1L), "", 0, 0);
+        var ports = List.of("in", "wash", "oil", "brine");
+        var islands = new ArrayList<PlantSheet.Island>();
+        for (var nozzle : DesalterCut.Nozzle.values()) {
+            long id = DesalterCut.identity(1, nozzle, true);
+            var endpoint = PlantSources.desalterNode(id, Map.of(1L, "a"));
+            assertNotNull(endpoint);
+            assertEquals(ports.get(nozzle.ordinal()), endpoint.port());
+            assertEquals(PlantSheet.Node.open(id, ""), PlantSources.desalterNode(id, Map.of()));
+            assertNull(PlantSources.desalterNode(DesalterCut.identity(1, nozzle, false), Map.of(1L, "a")));
+            var boundary = PlantSheet.Node.open(10 + nozzle.ordinal(), nozzle.inlet ? PlantSheet.SOURCE : PlantSheet.SINK);
+            islands.add(new PlantSheet.Island(List.of(endpoint, boundary),
+                    List.of(new PlantSheet.Run(100 + nozzle.ordinal(), 0, 1, null, null, Double.NaN))));
+        }
+        var sheet = PlantSheet.build(List.of(vessel), islands);
+        assertEquals(4, sheet.streams().size());
+        for (int i = 0; i < ports.size(); i++) {
+            var stream = sheet.streams().get(i);
+            var onVessel = i < 2 ? stream.to() : stream.from();
+            assertEquals("D-1", onVessel.tile());
+            assertEquals(ports.get(i), onVessel.port());
+            assertTrue((i < 2 ? stream.from() : stream.to()).isOpen());
+        }
+    }
+
+    @Test
+    void aCompiledPipeTurnsThroughTheDivertersSelectedOutlet() {
+        var origin = new Position("minecraft:overworld", 0, 0, 0);
+        String dim = origin.dimension();
+        var geometry = new PipeResistance.Geometry(1, .05, .000045, 0);
+        var passive = new FlowControl.Passive();
+        var inlet = Direction.WEST;
+        var devices = List.of(
+                Device.builder(1, origin, Kind.RESERVOIR, Direction.EAST, geometry, passive).build(),
+                Device.builder(2, new Position(dim, 1, 0, 0), Kind.PIPE, Direction.EAST, geometry, passive).build(),
+                Device.builder(3, new Position(dim, 2, 0, 0), Kind.DIVERTER_VALVE, inlet, geometry, passive)
+                        .joints(PhysicalFluidTopology.diverterJoints(inlet, 2)).build(),
+                Device.builder(4, new Position(dim, 2, 0, -1), Kind.PIPE, Direction.NORTH, geometry, passive).build(),
+                Device.builder(5, new Position(dim, 2, 0, -2), Kind.RESERVOIR, Direction.NORTH, geometry, passive).build());
+        var model = FluidTestSupport.networkModel();
+        var charge = model.initialNitrogenCharge(1, 298.15, 101_325, () -> {});
+        var compiled = PhysicalFluidTopology.compile(devices, Map.of(1L, new PassiveNetwork.Reservoir(1, 0, charge),
+                5L, new PassiveNetwork.Reservoir(5, 0, charge)));
+        var island = compiled.islands().getFirst();
+        var pipe = island.graph().pipes().getFirst();
+        assertEquals(1, island.graph().pipes().size(), "the graph still has one physical pipe");
+        var waypoints = island.pipeDiverters().get(pipe.id());
+        assertNotNull(waypoints);
+        assertEquals(1, waypoints.size());
+        assertEquals(3, waypoints.getFirst().device());
+        assertEquals(2, waypoints.getFirst().outlet());
+        assertEquals(island.graph().reservoirs().get(pipe.first()).id() == 1, waypoints.getFirst().firstFacesInlet());
+
+        var drum = PlantKinds.device(Kind.RESERVOIR, null);
+        var diverter = PlantKinds.device(Kind.DIVERTER_VALVE, null);
+        var specs = List.of(new PlantSheet.Spec("feed", "V-1", "", drum, Params.none(), List.of(1L), "", 0, 0),
+                new PlantSheet.Spec("product", "V-5", "", drum, Params.none(), List.of(5L), "", 2, -2),
+                new PlantSheet.Spec("valve", "XV-3", "", diverter, PlantKinds.diverter(), List.of(3L), "", 2, 0));
+        var nodes = new ArrayList<>(island.graph().reservoirs().stream()
+                .map(node -> new PlantSheet.Node(node.id(), node.id() == 1 ? "feed" : "product", node.id() == 1 ? "oil" : "in", ""))
+                .toList());
+        var runs = new ArrayList<PlantSheet.Run>();
+        var run = new PlantSheet.Run(pipe.id(), pipe.first(), pipe.second(), null, null, Double.NaN);
+        PlantSources.addDiverterLegs(nodes, runs, run, waypoints, Map.of(3L, "valve"));
+        var sheet = PlantSheet.build(specs, List.of(new PlantSheet.Island(nodes, runs)));
+        assertEquals(2, sheet.streams().size());
+        assertEquals(2, sheet.streams().stream().map(PlantSheet.Stream::id).distinct().count());
+        assertTrue(sheet.streams().stream().allMatch(stream -> stream.pipe() == pipe.id()));
+        assertTrue(sheet.streams().stream().anyMatch(stream -> stream.from().tile().equals("V-1")
+                && stream.to().equals(new PlantSheet.End("XV-3", "in", ""))));
+        assertTrue(sheet.streams().stream().anyMatch(stream -> stream.from().equals(new PlantSheet.End("XV-3", "out/3", ""))
+                && stream.to().tile().equals("V-5")));
     }
 
     /**

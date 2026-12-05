@@ -46,6 +46,19 @@ class PlantSheetTest {
     }
 
     @Test
+    void aCrossKeepsBothInletsAndBothOutletsPointingTheRightWay() {
+        var specs = List.of(drum("a", "V-1", 0), drum("b", "V-2", 10), drum("c", "V-3", 40), drum("d", "V-4", 50));
+        var nodes = List.of(port(1, "a", "oil"), port(2, "b", "oil"), PlantSheet.Node.fold(-1), port(3, "c", "in"), port(4, "d", "in"));
+        var runs = List.of(new PlantSheet.Run(11, 0, 2, null, null, 1), new PlantSheet.Run(12, 1, 2, null, null, 1),
+                new PlantSheet.Run(13, 2, 3, null, null, 1), new PlantSheet.Run(14, 2, 4, null, null, 1));
+        var sheet = PlantSheet.build(specs, List.of(new PlantSheet.Island(nodes, runs)));
+        assertEquals(5, sheet.streams().size(), "four physical lines and the connector between the two symbols");
+        assertTrue(sheet.streams().stream().noneMatch(stream -> stream.from().isOpen() || stream.to().isOpen()));
+        assertEquals(List.of("V-1", "V-2"), sheet.streams().stream().filter(s -> s.to().tile().equals("tee:-1")).map(s -> s.from().tile()).sorted().toList());
+        assertEquals(List.of("V-3", "V-4"), sheet.streams().stream().filter(s -> s.from().tile().equals("tee:-1:out")).map(s -> s.to().tile()).sorted().toList());
+    }
+
+    @Test
     void streamsRunTileToTileFromAnOutletToAnInletAndASinkTakesItsRun() {
         var nodes = List.of(tile(1, "p"), tile(2, "d"), port(3, "v", "a"), port(4, "v", "b"), PlantSheet.Node.open(5, PlantSheet.SINK + "Sink 1"));
         // The pump's run is listed from the drum's end: the roles turn it.

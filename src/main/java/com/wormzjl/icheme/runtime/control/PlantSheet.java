@@ -141,7 +141,7 @@ public record PlantSheet(List<Tile> tiles, List<Stream> streams, int hidden, Lis
         }
     }
 
-    /** A stream, from its upstream end to its downstream end: its id (its compiled pipe's id as text), that pipe (0 for a tee's stub). */
+    /** A stream from upstream to downstream, identified by its compiled pipe and drawing leg, or by the tee for a stub. */
     public record Stream(String id, End from, End to, long pipe) {
     }
 
@@ -180,7 +180,14 @@ public record PlantSheet(List<Tile> tiles, List<Stream> streams, int hidden, Lis
      * end is a tile's node (null otherwise, or where the nozzle has no model port), and its last published mass flow, positive
      * from {@code first} to {@code second} (NaN where none).
      */
-    public record Run(long id, int first, int second, @Nullable String firstPort, @Nullable String secondPort, double flow) {
+    public record Run(long id, int first, int second, @Nullable String firstPort, @Nullable String secondPort, double flow, int leg) {
+        public Run(long id, int first, int second, @Nullable String firstPort, @Nullable String secondPort, double flow) {
+            this(id, first, second, firstPort, secondPort, flow, 0);
+        }
+
+        String streamId() {
+            return leg == 0 ? Long.toString(id) : id + ":" + leg;
+        }
     }
 
     /** One island's compiled graph. */
@@ -215,6 +222,7 @@ public record PlantSheet(List<Tile> tiles, List<Stream> streams, int hidden, Lis
         final Map<String, Spec> specs;
         final Set<String> tees = new HashSet<>();
         final Map<String, List<String>> neighbours = new HashMap<>();
+        final Map<String, String> mixerBefore = new HashMap<>();
         final List<Stream> streams = new ArrayList<>();
         final Map<Long, String> streamOf = new HashMap<>();
         final Map<Long, Inner> inner = new HashMap<>();
@@ -236,7 +244,7 @@ public record PlantSheet(List<Tile> tiles, List<Stream> streams, int hidden, Lis
         }
 
         /** A walked chain: its two ends, its pipes in walk order, its flow along the walk (its first run's). */
-        record Chain(Raw a, Raw b, List<Long> pipes, double flow) {
+        record Chain(Raw a, Raw b, List<Run> pipes, double flow) {
             Chain reversed() {
                 return new Chain(b, a, pipes.reversed(), -flow);
             }
@@ -264,7 +272,7 @@ public record PlantSheet(List<Tile> tiles, List<Stream> streams, int hidden, Lis
                 if (!terminal[start]) continue;
                 for (int r : byNode.getOrDefault(start, List.of())) {
                     if (visited.contains(r)) continue;
-                    var pipes = new ArrayList<Long>();
+                    var pipes = new ArrayList<Run>();
                     int at = start, run = r;
                     var first = island.runs().get(r);
                     double flow = first.first() == start ? first.flow() : -first.flow();
@@ -273,7 +281,7 @@ public record PlantSheet(List<Tile> tiles, List<Stream> streams, int hidden, Lis
                     while (true) {
                         visited.add(run);
                         var x = island.runs().get(run);
-                        pipes.add(x.id());
+                        pipes.add(x);
                         int next = x.first() == at ? x.second() : x.first();
                         if (terminal[next] || next == start) {
                             b = raw(nodes, next, x.first() == next ? x.firstPort() : x.secondPort(), tee);
@@ -306,6 +314,8 @@ public record PlantSheet(List<Tile> tiles, List<Stream> streams, int hidden, Lis
         int sense(@Nullable String key, @Nullable String port) {
             if (key == null || port == null) return 0;
             var spec = specs.get(key);
+            var auxiliary = spec == null ? null : PlantKinds.auxiliaryPortDirection(spec.kind().type(), port);
+            if (auxiliary != null) return auxiliary == Port.Direction.IN ? 1 : -1;
             var model = spec == null ? null : UnitTypes.model(spec.kind().type());
             if (model == null) return 0;
             try {
@@ -364,8 +374,8 @@ public record PlantSheet(List<Tile> tiles, List<Stream> streams, int hidden, Lis
             for (var c : chains) {
                 // A run inside one tile is no stream: a column's footprint, a heater's crossover, a valve's two ends.
                 if (c.a().key() != null && Objects.equals(c.a().key(), c.b().key())) {
-                    for (long pipe : c.pipes())
-                        inner.put(pipe, new Inner(specs.get(c.a().key()).id(), c.a().node(), c.b().node(), slotOf.getOrDefault(c.a().node(), ""),
+                    for (var pipe : c.pipes())
+                        inner.put(pipe.id(), new Inner(specs.get(c.a().key()).id(), c.a().node(), c.b().node(), slotOf.getOrDefault(c.a().node(), ""),
                                 slotOf.getOrDefault(c.b().node(), "")));
                     continue;
                 }
@@ -395,6 +405,7 @@ public record PlantSheet(List<Tile> tiles, List<Stream> streams, int hidden, Lis
                 if (c.b().tee() >= 0 && c.b().tee() != c.a().tee()) atTee.computeIfAbsent(c.b().tee(), k -> new ArrayList<>()).add(i);
             }
             var resolved = new ArrayList<>(directed);
+            var added = new ArrayList<Chain>();
             for (var entry : atTee.entrySet()) {
                 int node = entry.getKey();
                 var list = entry.getValue();
@@ -403,8 +414,30 @@ public record PlantSheet(List<Tile> tiles, List<Stream> streams, int hidden, Lis
                     if (resolved.get(i).b().tee() == node) in++;
                     if (resolved.get(i).a().tee() == node) out++;
                 }
-                String type = out == 1 && in > 1 ? "mixer" : "splitter";
                 String key = TEE + nodes.get(node).id();
+                if (in > 1 && out > 1) {
+                    // Both sides branch. A mixer and splitter preserve each run's direction through the one physical junction.
+                    String splitter = key + ":out";
+                    addTee(key, "mixer", in + 1);
+                    addTee(splitter, "splitter", out + 1);
+                    mixerBefore.put(splitter, key);
+                    int inlet = 0, outlet = 0;
+                    for (int i : list) {
+                        var c = resolved.get(i);
+                        if (c.b().tee() == node) {
+                            var end = new Raw(key, PlantKinds.end("mixer", true, ++inlet), "", -1);
+                            resolved.set(i, new Chain(c.a(), end, c.pipes(), c.flow()));
+                            neighbour(key, c.a().key());
+                        } else {
+                            var end = new Raw(splitter, PlantKinds.end("splitter", false, ++outlet), "", -1);
+                            resolved.set(i, new Chain(end, c.b(), c.pipes(), c.flow()));
+                            neighbour(splitter, c.b().key());
+                        }
+                    }
+                    added.add(teeStub(new Raw(key, "out", "", -1), new Raw(splitter, "in", "", -1)));
+                    continue;
+                }
+                String type = out == 1 && in > 1 ? "mixer" : "splitter";
                 addTee(key, type, list.size());
                 int branch = 0;
                 boolean trunkTaken = false;
@@ -430,7 +463,6 @@ public record PlantSheet(List<Tile> tiles, List<Stream> streams, int hidden, Lis
                 if (c.a().key() != null && !tees.contains(c.a().key())) onPort.computeIfAbsent(c.a().key() + "\u0000" + c.a().port(), k -> new ArrayList<>()).add(i);
                 if (c.b().key() != null && !tees.contains(c.b().key())) onPort.computeIfAbsent(c.b().key() + "\u0000" + c.b().port(), k -> new ArrayList<>()).add(i);
             }
-            var added = new ArrayList<Chain>();
             for (var entry : onPort.entrySet()) {
                 var list = entry.getValue();
                 if (list.size() < 2) continue;
@@ -462,12 +494,15 @@ public record PlantSheet(List<Tile> tiles, List<Stream> streams, int hidden, Lis
                     hidden++;
                     continue;
                 }
-                long pipe = c.pipes().isEmpty() ? 0 : c.pipes().getFirst();
+                var pipe = c.pipes().isEmpty() ? null : c.pipes().getFirst();
                 // A tee's stub: its tee's key and the port it leaves the tee by, so an unrelated tee moves no id.
                 boolean atA = c.a().key() != null && tees.contains(c.a().key());
-                String id = pipe != 0 ? Long.toString(pipe) : (atA ? c.a().key() + ":" + c.a().port() : c.b().key() + ":" + c.b().port());
-                streams.add(new Stream(id, end(c.a()), end(c.b()), pipe));
-                for (long p : c.pipes()) streamOf.put(p, id);
+                String id = pipe != null ? pipe.streamId() : (atA ? c.a().key() + ":" + c.a().port() : c.b().key() + ":" + c.b().port());
+                streams.add(new Stream(id, end(c.a()), end(c.b()), pipe == null ? 0 : pipe.id()));
+                for (var p : c.pipes()) {
+                    if (p.leg() == 0) streamOf.put(p.id(), id);
+                    else streamOf.putIfAbsent(p.id(), id);
+                }
             }
         }
 
@@ -520,6 +555,12 @@ public record PlantSheet(List<Tile> tiles, List<Stream> streams, int hidden, Lis
                     n++;
                 }
                 world.put(s.key(), n == 0 ? new double[]{minX == Integer.MAX_VALUE ? 0 : minX, minZ == Integer.MAX_VALUE ? 0 : minZ} : new double[]{x / n, z / n});
+                String mixer = mixerBefore.get(s.key());
+                if (mixer != null) {
+                    var upstream = world.get(mixer);
+                    var downstream = world.get(s.key());
+                    downstream[0] = Math.max(downstream[0], upstream[0] + 4.0 * SNAP / BLOCK);
+                }
             }
             int x0 = minX == Integer.MAX_VALUE ? 0 : minX, z0 = minZ == Integer.MAX_VALUE ? 0 : minZ;
             var out = new ArrayList<Tile>();

@@ -25,3 +25,13 @@ This branch uses protocol `icheme-34` for the new display binding and viewport c
 ## Verification
 
 The nine focused test classes covered 117 GUI, control and packet checks. The two classes with updated label assertions passed on recheck. Five headless display-wall GameTests passed. The pump preview was inspected in both themes at standard and compact sizes. Solver tests and a live development client were outside this run.
+
+## DCS pipeline connections
+
+The captured main-station snapshot contains the desalter tile (`RESERVOIR #24`) with zero streams referencing it. Each of its four nozzle lines has its own compiled boundary node and can lie in a different island. The DCS now reads those islands and maps the boundary nodes to crude, wash water, oil and brine on the same tile.
+
+Retained fittings resolve pipe faces through the registered physical joins, including rack transitions. Standalone drums use the compiled face's phase port. The installed blanketing inlet and pressure-relief outlet have distinct named anchors, separate from the process-vapor nozzle. A diverter's compiled run contributes its inlet and selected outlet to the drawing. At a junction with several inlets and outlets, a connected mixer and splitter preserve the pipe directions and their ports.
+
+The console and linked wall use the named nozzle even when the schematic's usual inlet or outlet direction differs. Their automatic lines look for a route around symbols in the way. This applies to lines between visible nozzles on the DCS.
+
+Eight focused classes passed across the initial run and the recheck, covering 63 tests in total. The new flowsheet fixture was previewed in light and dark at standard and compact sizes. Test and GameTest sources compiled. Solver tests and a live Minecraft session were outside this verification.

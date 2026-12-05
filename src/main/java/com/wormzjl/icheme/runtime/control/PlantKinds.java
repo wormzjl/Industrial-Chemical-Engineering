@@ -11,6 +11,7 @@ import com.wormzjl.icheme.science.fluid.network.FlowControl;
 import com.wormzjl.icheme.science.fluid.network.PassiveNetwork;
 import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler;
 import com.wormzjl.icheme.science.flowsheet.Params;
+import com.wormzjl.icheme.science.flowsheet.Port;
 import com.wormzjl.icheme.science.flowsheet.sizing.UnitType;
 import org.jetbrains.annotations.Nullable;
 
@@ -277,6 +278,16 @@ public final class PlantKinds {
     /** A placeholder's port (a tower that is not assembled, a kind with no model): named by the nozzle's role. */
     public static String placeholder(EquipmentShape.Role role) {
         return role.name().toLowerCase(java.util.Locale.ROOT);
+    }
+
+    /** Installed vessel connections shown in the DCS in addition to the stock model ports. */
+    public static Port.@Nullable Direction auxiliaryPortDirection(String type, String port) {
+        if (!type.equals("drum") && !type.equals("storage_tank")) return null;
+        return switch (port) {
+            case "blanket" -> Port.Direction.IN;
+            case "relief" -> Port.Direction.OUT;
+            default -> null;
+        };
     }
 
     /** The model port a vessel block's (a drum with no structure) phase port meets: its bulk port the inlet, the rest by phase. */

@@ -2620,16 +2620,24 @@ public final class FluidWorldAuthority implements AutoCloseable {
     /** Island {@code island} as a presentation reads it, on the world list (V2 stage 5): every view, display and wire vector
      * stays on the network package's whole list whatever the island carries. */
     IslandCoordinator.Snapshot presentation(long island){return onWorldList(island,runtime.coordinator().presentation(island));}
-    /** Device {@code device}'s island as last presented, or null where it lies in none: a DCS's plant sheet (batch 2026-12-01-control-system, brief 13). */
-    public IslandCoordinator.Snapshot presentedIsland(long device){owned();Long owner=registry.owner(device);return owner==null?null:presentation(owner);}
-    /** Device {@code device}'s island as it is stored, on its own list, or null where it lies in none: its graph's identities and
+    /** A device or desalter nozzle's island as last presented, or null where it lies in none: a DCS's plant sheet. */
+    public IslandCoordinator.Snapshot presentedIsland(long node){owned();Long owner=sheetIslandOwner(node);return owner==null?null:presentation(owner);}
+    /** A device or desalter nozzle's island as stored, or null where it lies in none: its graph's identities and
      * pipe ends are the presented graph's ({@link #presentedIsland}), with nothing materialised or padded (brief 23: a DCS's
      * plant-sheet key reads only these). */
-    public IslandCoordinator.Snapshot islandShape(long device){owned();Long owner=registry.owner(device);return owner==null?null:runtime.coordinator().observe(owner);}
+    public IslandCoordinator.Snapshot islandShape(long node){owned();Long owner=sheetIslandOwner(node);return owner==null?null:runtime.coordinator().observe(owner);}
+    private Long sheetIslandOwner(long node){return node<0?registry.portOwner(node):registry.owner(node);}
+    /** The compiled topology's neighbor across a connected physical contact. */
+    public Long connectedDevice(PhysicalFluidTopology.Device device,PhysicalFluidTopology.Contact contact){
+        owned();
+        return PhysicalFluidTopology.connectedDevice(topology::activeAt,WorldTopologyLedger.Registration::device,device,contact);
+    }
     /** Tank {@code tank}'s compiled pipes and the nozzle cell and outward face each meets it at (brief 13's plant sheet). */
     public Map<Long,PhysicalFluidTopology.Contact> tankContacts(long tank){owned();return registry.tankContacts(tank);}
     /** The compiled pipes device {@code device} lies on (brief 13: where a sensor on a pipe stands on the plant sheet). */
     public List<Long> pipeIds(long device){owned();var out=new ArrayList<Long>();for(var v:registry.pipeViews(device))out.add(v.pipeId());return out;}
+    /** Diverter valves folded into a compiled pipe, ordered from the pipe's first node toward the second. */
+    public List<PhysicalFluidTopology.DiverterWaypoint> pipeDiverters(long island,long pipe){owned();return registry.pipeDiverters(island,pipe);}
     private IslandCoordinator.Snapshot onWorldList(long island,IslandCoordinator.Snapshot snapshot){return IslandSets.presented(snapshot,runtime.coordinator().model(island),model);}
     /** {@code islands} caches island reads, so one bucket reads each island once however many of its devices it presents. */
     /**

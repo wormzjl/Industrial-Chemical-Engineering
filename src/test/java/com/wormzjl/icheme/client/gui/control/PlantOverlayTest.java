@@ -14,6 +14,7 @@ import com.wormzjl.icheme.science.equipment.ColumnComponents;
 import com.wormzjl.icheme.science.equipment.ColumnTrays;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
 import com.wormzjl.icheme.science.flowsheet.Params;
+import com.wormzjl.icheme.science.flowsheet.Port;
 import com.wormzjl.icheme.science.flowsheet.unit.ColumnDoor;
 import java.util.ArrayList;
 import java.util.List;
@@ -57,6 +58,100 @@ class PlantOverlayTest {
         assertNotNull(layout.line("8").end(), "an open end is a pill");
         assertNotNull(layout.line("9").start());
         assertNotNull(layout.place("COL-0010", "distillate"));
+    }
+
+    @Test
+    void aPhysicalPipeStaysOnItsNamedNozzlesWhenItsArrowDisagreesWithTheModel() {
+        var drum = PlantKinds.structure(EquipmentShape.Kind.DRUM, true, null);
+        var cooler = PlantKinds.structure(EquipmentShape.Kind.AIR_COOLER, true, null);
+        var a = tile("V-0001", drum, Params.none(), List.of(1L), 0, 0, true, List.of());
+        var b = tile("V-0002", drum, Params.none(), List.of(2L), 280, 0, true, List.of());
+        var bank = tile("AC-0003", cooler, Params.none(), List.of(3L), 560, 0, true, List.of());
+        var rigid = new PlantSheet.Stream("71", new PlantSheet.End(a.id(), "oil", ""), new PlantSheet.End(b.id(), "oil", ""), 71);
+        var flexible = new PlantSheet.Stream("72", new PlantSheet.End(a.id(), "in", ""), new PlantSheet.End(bank.id(), "b", ""), 72);
+        var opposed = new PlantSheet.Stream("73", new PlantSheet.End(b.id(), "gas", ""), new PlantSheet.End(bank.id(), "a", ""), 73);
+        var unknown = new PlantSheet.Stream("74", new PlantSheet.End(a.id(), "gas", ""), new PlantSheet.End(bank.id(), "missing", ""), 74);
+        var plant = new PlantSheet(List.of(a, b, bank), List.of(rigid, flexible, opposed, unknown), 0);
+
+        var layout = PlantOverlay.layout(plant, M);
+        assertPipeEnds(layout, rigid);
+        assertPipeEnds(layout, flexible);
+        assertPipeEnds(layout, opposed);
+        assertTrue(layout.line(unknown.id()).end().lost(), "a genuinely missing nozzle stays a lost end");
+
+        var simulator = SheetLayout.of(layout.sheet(), M);
+        assertTrue(simulator.line(rigid.id()).end().lost(), "the simulator still checks its model direction");
+        assertTrue(simulator.line(flexible.id()).start().lost());
+        assertTrue(simulator.line(opposed.id()).end().lost(), "the simulator still assigns opposite passage roles");
+    }
+
+    private static void assertPipeEnds(SheetLayout layout, PlantSheet.Stream stream) {
+        var line = layout.line(stream.id());
+        assertNull(line.start());
+        assertNull(line.end());
+        var start = layout.place(stream.from().tile(), stream.from().port());
+        var end = layout.place(stream.to().tile(), stream.to().port());
+        assertTrue(start.held());
+        assertTrue(end.held());
+        assertArrayEquals(new int[]{start.x(), start.y()}, line.at(true));
+        assertArrayEquals(new int[]{end.x(), end.y()}, line.at(false));
+    }
+
+    @Test
+    void fittedVesselAuxiliaryNozzlesHaveTheirOwnCrownConnections() {
+        var drum = PlantKinds.structure(EquipmentShape.Kind.DRUM, true, null);
+        var sphere = PlantKinds.structure(EquipmentShape.Kind.SPHERE, false, null);
+        for (var kind : List.of(drum, sphere)) {
+            var vessel = tile("V-0010", kind, Params.none(), List.of(10L), 0, 0, true, List.of());
+            var unused = tile("V-0020", kind, Params.none(), List.of(20L), 140, 0, true, List.of());
+            var ordinary = new PlantSheet.Stream("81", new PlantSheet.End(vessel.id(), "gas", ""), PlantSheet.End.open("Process gas"), 81);
+            var blanket = new PlantSheet.Stream("82", PlantSheet.End.open("Nitrogen"), new PlantSheet.End(vessel.id(), "blanket", ""), 82);
+            var relief = new PlantSheet.Stream("83", new PlantSheet.End(vessel.id(), "relief", ""), PlantSheet.End.open("Flare"), 83);
+            var plant = new PlantSheet(List.of(vessel, unused), List.of(ordinary, blanket, relief), 0);
+            var layout = PlantOverlay.layout(plant, M);
+            var gas = layout.place(vessel.id(), "gas");
+            var input = layout.place(vessel.id(), "blanket");
+            var output = layout.place(vessel.id(), "relief");
+
+            assertEquals(Port.Direction.IN, input.direction());
+            assertEquals(Port.Direction.OUT, output.direction());
+            assertTrue(input.held() && output.held() && gas.held());
+            assertEquals(SheetLayout.Side.TOP, input.side());
+            assertEquals(SheetLayout.Side.TOP, output.side());
+            assertTrue(input.x() < gas.x() && gas.x() < output.x());
+            assertArrayEquals(new int[]{gas.x(), gas.y()}, layout.line(ordinary.id()).at(true));
+            assertArrayEquals(new int[]{input.x(), input.y()}, layout.line(blanket.id()).at(false));
+            assertArrayEquals(new int[]{output.x(), output.y()}, layout.line(relief.id()).at(true));
+            assertEquals(input, layout.at(input.x(), input.y(), .2).place());
+            assertEquals(gas, layout.at(gas.x(), gas.y(), .2).place());
+            assertEquals(output, layout.at(output.x(), output.y(), .2).place());
+            assertNull(layout.place(unused.id(), "blanket"));
+            assertNull(layout.place(unused.id(), "relief"));
+
+            var simulator = SheetLayout.of(layout.sheet(), M);
+            assertNull(simulator.place(vessel.id(), "blanket"));
+            assertNull(simulator.place(vessel.id(), "relief"));
+        }
+    }
+
+    @Test
+    void zoomedOutSelectionPicksTheActualPipeNozzleBesideAnEarlierTile() {
+        var drum = PlantKinds.structure(EquipmentShape.Kind.DRUM, true, null);
+        var source = tile("V-0001", drum, Params.none(), List.of(1L), 0, 0, true, List.of());
+        int outletX = PlantOverlay.layout(new PlantSheet(List.of(source), List.of(), 0), M).place(source.id(), "oil").x();
+        var adjacent = tile("V-0002", drum, Params.none(), List.of(2L), outletX + 8, 0, true, List.of());
+        var target = tile("V-0003", drum, Params.none(), List.of(3L), 280, 100, true, List.of());
+        var run = new PlantSheet.Stream("74", new PlantSheet.End(source.id(), "oil", ""), new PlantSheet.End(target.id(), "in", ""), 74);
+        var plant = new PlantSheet(List.of(adjacent, source, target), List.of(run), 0);
+        var layout = PlantOverlay.layout(plant, M);
+
+        var outlet = layout.place(source.id(), "oil");
+        var inlet = layout.place(target.id(), "in");
+        assertArrayEquals(new int[]{outlet.x(), outlet.y()}, layout.line(run.id()).at(true));
+        assertArrayEquals(new int[]{inlet.x(), inlet.y()}, layout.line(run.id()).at(false));
+        assertEquals(outlet, layout.at(outlet.x(), outlet.y(), .2).place());
+        assertEquals(new PlantOverlay.Pick("tile", source.id(), ""),
+                PlantOverlay.pick(layout, new PlantOverlay.Overlay(List.of(), List.of()), plant, outlet.x(), outlet.y(), .2));
     }
 
     @Test

@@ -387,8 +387,8 @@ public final class ControlBench {
             var accessor = made.getClass().getDeclaredMethod("sheet");
             accessor.setAccessible(true);
             plant = (com.wormzjl.icheme.runtime.control.PlantSheet) accessor.invoke(made);
-            var sheet = com.wormzjl.icheme.client.gui.control.PlantOverlay.sheet(plant, M);
-            layout = com.wormzjl.icheme.client.gui.flowsheet.SheetLayout.of(sheet, M);
+            layout = com.wormzjl.icheme.client.gui.control.PlantOverlay.layout(plant, M);
+            var sheet = layout.sheet();
             overlay = com.wormzjl.icheme.client.gui.control.PlantOverlay.place(layout, plant.bubbles(), b -> Math.max(M.width(b.id()), 40));
             state = new com.wormzjl.icheme.client.gui.flowsheet.SheetState(sheet, null, null, 0, null);
             var box = com.wormzjl.icheme.client.gui.flowsheet.SimulatorFrame.inner(com.wormzjl.icheme.client.gui.control.PlantGlass.glass(frame));

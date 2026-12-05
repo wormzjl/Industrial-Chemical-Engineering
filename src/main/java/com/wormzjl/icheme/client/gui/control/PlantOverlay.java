@@ -68,6 +68,10 @@ public final class PlantOverlay {
         return separate(sheet, plant, m);
     }
 
+    public static SheetLayout layout(PlantSheet plant, Measure m) {
+        return SheetLayout.forPlant(sheet(plant, m), m);
+    }
+
     private static Flowsheet.@Nullable End end(PlantSheet.End e) {
         return e.isOpen() ? null : new Flowsheet.End(e.tile(), e.port(), new JsonObject());
     }

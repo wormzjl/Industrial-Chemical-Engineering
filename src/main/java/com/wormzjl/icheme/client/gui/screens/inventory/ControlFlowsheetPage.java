@@ -198,9 +198,8 @@ final class ControlFlowsheetPage {
             var l = local.get(t.key());
             tiles.add(l == null ? t : new PlantSheet.Tile(t.id(), t.key(), t.name(), t.type(), t.variant(), t.params(), t.hosts(), t.state(), l[0], l[1], true, t.parts()));
         }
-        var sheet = PlantOverlay.sheet(new PlantSheet(tiles, plant.streams(), plant.hidden()), m);
-        layout = SheetLayout.of(sheet, m);
-        state = new SheetState(sheet, null, null, 0, null);
+        layout = PlantOverlay.layout(new PlantSheet(tiles, plant.streams(), plant.hidden()), m);
+        state = new SheetState(layout.sheet(), null, null, 0, null);
         overlay = PlantOverlay.place(layout, plant.bubbles(), b -> Math.max(m.width(b.id()), 40));
     }
 
