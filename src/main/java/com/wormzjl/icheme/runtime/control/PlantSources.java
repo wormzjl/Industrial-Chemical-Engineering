@@ -203,15 +203,18 @@ final class PlantSources {
         // The islands the tiles lie in, each once.
         var islands = new ArrayList<PlantSheet.Island>();
         var seen = new HashSet<Long>();
+        var pipeNodes = new HashMap<Long, Long>();
         for (long device : islandNodes(world, tileOf.keySet())) {
             var snapshot = world.presentedIsland(device);
             if (snapshot == null || !seen.add(snapshot.id())) continue;
-            islands.add(island(world, snapshot, tiles, tileOf, visible, label));
+            var island = island(world, snapshot, tiles, tileOf, visible, label);
+            islands.add(island);
+            for (var run : island.runs()) pipeNodes.put(run.id(), device);
         }
         var specs = new ArrayList<PlantSheet.Spec>();
         for (var t : tiles.values())
             specs.add(new PlantSheet.Spec(t.key, t.id, t.name, t.kind, t.params, t.devices, t.state, t.x, t.z, parts(t, label)));
-        return PlantSheet.build(specs, islands, places, styles);
+        return PlantSheet.build(specs, islands, places, styles).withPipeNodes(pipeNodes);
     }
 
     /** A desalter's external lines have their own island owners, one for each connected nozzle. */

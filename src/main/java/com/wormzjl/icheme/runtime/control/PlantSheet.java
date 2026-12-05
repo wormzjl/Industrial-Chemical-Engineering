@@ -40,9 +40,10 @@ import org.jetbrains.annotations.Nullable;
  * @param bubbles  its instruments and controllers (5.3)
  * @param streamOf each compiled pipe a drawn stream folds, to that stream's id: where a sensor on a pipe stands (server only)
  * @param inner    each compiled pipe inside one tile (a column's footprint) with the two nodes its run joins (server only)
+ * @param pipeNodes a physical device on each stream pipe's island, used to look up accepted data (server only)
  */
 public record PlantSheet(List<Tile> tiles, List<Stream> streams, int hidden, List<PlantBubbles.Bubble> bubbles, Map<Long, String> streamOf,
-                         Map<Long, Inner> inner) {
+                         Map<Long, Inner> inner, Map<Long, Long> pipeNodes) {
     public static final int MAX_TILES = 256, MAX_STREAMS = 512;
     /** The default place's scale (design px a block) and its snap, {@code SheetLayout.PITCH}. */
     public static final int BLOCK = 12, SNAP = 14;
@@ -56,10 +57,20 @@ public record PlantSheet(List<Tile> tiles, List<Stream> streams, int hidden, Lis
         bubbles = List.copyOf(bubbles);
         streamOf = Map.copyOf(streamOf);
         inner = Map.copyOf(inner);
+        pipeNodes = Map.copyOf(pipeNodes);
+    }
+
+    public PlantSheet(List<Tile> tiles, List<Stream> streams, int hidden, List<PlantBubbles.Bubble> bubbles,
+                      Map<Long, String> streamOf, Map<Long, Inner> inner) {
+        this(tiles, streams, hidden, bubbles, streamOf, inner, Map.of());
     }
 
     public PlantSheet(List<Tile> tiles, List<Stream> streams, int hidden) {
         this(tiles, streams, hidden, List.of(), Map.of(), Map.of());
+    }
+
+    PlantSheet withPipeNodes(Map<Long, Long> nodes) {
+        return new PlantSheet(tiles, streams, hidden, bubbles, streamOf, inner, nodes);
     }
 
     /**
@@ -95,12 +106,12 @@ public record PlantSheet(List<Tile> tiles, List<Stream> streams, int hidden, Lis
             out.add(new Tile(t.id(), t.key(), w.contains("name") ? w.getString("name") : t.name(), t.type(), t.variant(), t.params(), t.hosts(),
                     w.contains("state") ? w.getString("state") : t.state(), t.x(), t.y(), t.placed(), parts));
         }
-        return new PlantSheet(out, streams, hidden, bubbles, streamOf, inner);
+        return new PlantSheet(out, streams, hidden, bubbles, streamOf, inner, pipeNodes);
     }
 
     /** This sheet with {@code bubbles}, and what they did not draw counted. */
     public PlantSheet with(PlantBubbles.Result bubbles) {
-        return new PlantSheet(tiles, streams, hidden + bubbles.hidden(), bubbles.bubbles(), streamOf, inner);
+        return new PlantSheet(tiles, streams, hidden + bubbles.hidden(), bubbles.bubbles(), streamOf, inner, pipeNodes);
     }
 
     /**

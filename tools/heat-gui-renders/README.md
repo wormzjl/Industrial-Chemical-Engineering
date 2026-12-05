@@ -45,6 +45,17 @@ java -Duser.language=en -Djava.awt.headless=true -cp "build/classes/java/main;bu
 
 After `./gradlew compileJava compileTestJava` (the machine pages take `MachineColumnSamples` from the test classes). It writes one sheet per screen to `tmp/gui-prototypes/`, both doors side by side: the fluid device pages (pump, generator, valve, tank), the column calculator, the assembly, the equipment constructor, the pipeline tool, the gauge and the vessel datasheet.
 
+The DCS Flowsheet and linked wall previews use the game's NBT classes. From PowerShell after `testClasses`, use the libraries listed in ModDevGradle's generated `build/moddev/clientLegacyClasspath.txt`. These commands draw offline, including the live stream panel and its composition table.
+
+```powershell
+$libraries = (Get-Content build/moddev/clientLegacyClasspath.txt) -join ';'
+$classpath = "build/classes/java/main;build/classes/java/test;build/resources/main;build/moddev/artifacts/neoforge-21.1.219-merged.jar;$libraries"
+$out = 'tmp/dcs-flowsheet-renders'
+New-Item -ItemType Directory -Force "$out/classes" | Out-Null
+javac -cp $classpath -sourcepath tools/heat-gui-renders -d "$out/classes" tools/heat-gui-renders/ControlPrototypes.java
+java '-Donly=dcs-flowsheet' '-Djava.awt.headless=true' '-Duser.language=en' -cp "$out/classes;$classpath" ControlPrototypes src/main/resources/assets/icheme/lang/en_us.json "$out/renders"
+```
+
 The process simulator's design sheets (`SimulatorPrototypes.java`, batch 2026-11-02-process-simulator, numbers from `tools/process-simulator/SampleFlowsheetProbe.java` and `LoopProbe.java`; finished sheets go to the main checkout's `research/2026-11-02-process-simulator/renders/`):
 
 ```bash
@@ -222,3 +233,4 @@ Use `-Donly=guide-items` with `GuiPrototypes` to render the Field Guide item bro
 - 2026-12-05, batch 2026-12-04-test-world-pump-control: `SimulatorRender -Donly=furnace-ports` draws two separately fed coils, a drawn stream between the coils, and the furnace Design door in light and dark at 790 x 524 and 464 x 254. It uses illustrative readings and draws the compact door's scrolled end.
 - 2026-12-05, batch 2026-12-04-test-world-pump-control: `SimulatorRender -Donly=bundled-furnaces` opens the packaged Crude unit and Small crude unit and draws each full sheet and both furnace connections in both themes at 790 x 524 and 464 x 254. The preview reads the example resources directly and skips flowsheet execution.
 - 2026-12-05, batch 2026-12-04-test-world-pump-control: `ControlPrototypes -Donly=dcs-flowsheet` draws four named column products, a moved and selected diesel outlet, the wide Rename stream button, and a linked wall's mirrored flowsheet. The console views use both themes at 944 x 524, 464 x 254 and 320 x 240.
+- 2026-12-05, batch 2026-12-04-test-world-pump-control: The same command draws the selected stream's live readings and route controls (`stream-live`), the composition table at the end of the panel (`stream-composition`), and the two empty states (`stream-no-flow`, `stream-unavailable`). The compact renders open the stream panel and include its Back button. Values are illustrative and require no running plant.

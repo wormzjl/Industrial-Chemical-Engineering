@@ -29,7 +29,7 @@ class ControlProgramCodecTest {
 
     @Test
     void theProgramEditAndThePressRoundTrip() {
-        assertEquals("icheme-36", NetworkProtocol.VERSION);
+        assertEquals("icheme-37", NetworkProtocol.VERSION);
         var program = new CompoundTag();
         program.putBoolean("enabled", true);
         program.putString("marker", "kept as sent: the server checks it");
@@ -62,6 +62,8 @@ class ControlProgramCodecTest {
         assertEquals(browse, roundTrip(ControlNetwork.Browse.CODEC, browse));
         assertEquals(new ControlNetwork.Browse(7, 2, 1, 0, 0, "", 0, 0, false), roundTrip(ControlNetwork.Browse.CODEC, new ControlNetwork.Browse(7, 2, 1)));
         assertEquals(32, new ControlNetwork.Browse(7, 0, 0, 1, 0, "x".repeat(40), 0, 0, false).find().length());
+        var stream = new ControlNetwork.Browse(7, 2, 1, 0, 0, "", 0, 0, false, null, "", "", "wire:17");
+        assertEquals(stream, roundTrip(ControlNetwork.Browse.CODEC, stream));
     }
 
     @Test
@@ -75,7 +77,9 @@ class ControlProgramCodecTest {
         for (var edit : List.of(
                 new ControlNetwork.StreamEdit(7, 3, 5, "open:10", "Crude charge", null),
                 new ControlNetwork.StreamEdit(7, 4, 5, "wire:14", null, List.of(new ControlFacts.Place(-28, 42))),
-                new ControlNetwork.StreamEdit(7, 5, 5, "wire:14", null, List.of()))) {
+                new ControlNetwork.StreamEdit(7, 5, 5, "wire:14", null, List.of()),
+                new ControlNetwork.StreamEdit(7, 6, 5, "wire:14", null, List.of(), List.of(new ControlFacts.Place(-28, 42))),
+                new ControlNetwork.StreamEdit(7, 7, 5, "wire:14", null, List.of(new ControlFacts.Place(-28, 42)), List.of()))) {
             assertEquals(edit, roundTrip(ControlNetwork.StreamEdit.CODEC, edit));
         }
     }

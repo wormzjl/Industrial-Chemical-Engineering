@@ -1,7 +1,10 @@
 package com.wormzjl.icheme.client.gui.screens.inventory;
 
 import com.wormzjl.icheme.client.gui.common.DcsColumns;
+import com.wormzjl.icheme.client.gui.common.CompositionTable;
+import com.wormzjl.icheme.client.gui.common.DcsStreamDetails;
 import com.wormzjl.icheme.client.gui.common.HeatControlColumn;
+import com.wormzjl.icheme.client.gui.common.ProcessUi;
 import com.wormzjl.icheme.client.gui.common.kit.Canvas;
 import com.wormzjl.icheme.client.gui.common.kit.Column;
 import com.wormzjl.icheme.client.gui.common.kit.Measure;
@@ -9,6 +12,7 @@ import com.wormzjl.icheme.client.gui.common.kit.Palette;
 import com.wormzjl.icheme.client.gui.common.kit.Rect;
 import com.wormzjl.icheme.client.gui.common.kit.Skin;
 import com.wormzjl.icheme.client.gui.control.FlowsheetPanel;
+import com.wormzjl.icheme.client.gui.control.DcsRouteHistory;
 import com.wormzjl.icheme.client.gui.control.PlantGestures;
 import com.wormzjl.icheme.client.gui.control.PlantGlass;
 import com.wormzjl.icheme.client.gui.control.PlantOverlay;
@@ -18,6 +22,7 @@ import com.wormzjl.icheme.client.gui.control.TrendReadings;
 import com.wormzjl.icheme.client.gui.flowsheet.SheetLayout;
 import com.wormzjl.icheme.client.gui.flowsheet.SheetGestures;
 import com.wormzjl.icheme.client.gui.flowsheet.SheetState;
+import com.wormzjl.icheme.client.gui.flowsheet.PortHover;
 import com.wormzjl.icheme.client.gui.flowsheet.SheetView;
 import com.wormzjl.icheme.client.gui.flowsheet.StreamRoutes;
 import com.wormzjl.icheme.runtime.control.ControlFacts;
@@ -26,6 +31,7 @@ import com.wormzjl.icheme.client.gui.flowsheet.SimulatorFrame;
 import com.wormzjl.icheme.runtime.control.PlantBubbles;
 import com.wormzjl.icheme.runtime.control.PlantSheet;
 import com.wormzjl.icheme.science.flowsheet.Flowsheet;
+import com.wormzjl.icheme.science.material.MaterialRuntime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -69,12 +75,14 @@ final class ControlFlowsheetPage {
         /** Sends a tile's place (control_place). */
         void place(long sequence, String key, int x, int y);
 
-        void routeStream(long sequence, PlantSheet.Stream stream, List<Flowsheet.Point> route);
+        void routeStream(long sequence, PlantSheet.Stream stream, List<Flowsheet.Point> route, @Nullable List<Flowsheet.Point> expectedRoute);
 
         void renameStream(long sequence, String key, String name);
 
         /** A live value row's value and unit in the client's units; the value "—" with no signal. */
         String[] reading(CompoundTag live);
+
+        ProgramUnits units();
 
         String text(String key, Object... args);
 
@@ -109,6 +117,14 @@ final class ControlFlowsheetPage {
     private @Nullable SheetState state;
     private PlantOverlay.Overlay overlay = new PlantOverlay.Overlay(List.of(), List.of());
     private Map<String, CompoundTag> live = Map.of();
+    private @Nullable CompoundTag streamTag;
+    private String sampledStream = "";
+    private DcsStreamDetails.Sample sample = DcsStreamDetails.Sample.UNAVAILABLE;
+    private @Nullable DetailsLayout detailsLayout;
+    private boolean streamDetailsOpen;
+
+    private record DetailsLayout(DcsStreamDetails.Sample sample, ProgramUnits units,
+                                 Measure measure, DcsStreamDetails.View view) {}
     private @Nullable CompoundTag pickTrend;
     /** The view's {@code pickReadings}: the picked equipment's own channels and instruments (5.4), null where none came. */
     private @Nullable CompoundTag pickReadings;
@@ -123,6 +139,7 @@ final class ControlFlowsheetPage {
     private final Map<String, int[]> local = new HashMap<>();
     private final Map<Long, String> submitted = new HashMap<>();
     private final Map<Long, StreamEdit> streamEdits = new java.util.LinkedHashMap<>();
+    private final DcsRouteHistory routeHistory = new DcsRouteHistory();
     private List<PlantSheet.Stream> shownStreams = List.of();
     private @Nullable StreamDrag streamDrag;
     private @Nullable String renameKey, lastStreamClick;
@@ -166,6 +183,11 @@ final class ControlFlowsheetPage {
         return p != null && p.kind().equals("member") && !pickedTile().isEmpty() ? p.slot() : "";
     }
 
+    String pickedStream() {
+        var p = picked;
+        return p != null && p.kind().equals("stream") ? p.slot() : "";
+    }
+
     PlantOverlay.@Nullable Pick picked() {
         return picked;
     }
@@ -186,6 +208,12 @@ final class ControlFlowsheetPage {
         var values = new HashMap<String, CompoundTag>();
         for (var t : view.getList("bubbles", Tag.TAG_COMPOUND)) values.put(((CompoundTag) t).getString("key"), (CompoundTag) t);
         live = values;
+        var sampled = view.contains("pickStream", Tag.TAG_COMPOUND) ? view.getCompound("pickStream") : null;
+        if (!java.util.Objects.equals(streamTag, sampled)) {
+            streamTag = sampled;
+            sampledStream = sampled == null ? "" : sampled.getString("key");
+            sample = sampled == null ? DcsStreamDetails.Sample.UNAVAILABLE : decodeStream(sampled);
+        }
         pickTrend = view.contains("pickTrend", Tag.TAG_COMPOUND) ? view.getCompound("pickTrend") : null;
         pickReadings = view.contains("pickReadings", Tag.TAG_COMPOUND) ? view.getCompound("pickReadings") : null;
         pickOutputs = view.contains("pickOutputs", Tag.TAG_LIST) ? view.getList("pickOutputs", Tag.TAG_COMPOUND) : null;
@@ -214,6 +242,30 @@ final class ControlFlowsheetPage {
         open();
     }
 
+    private static DcsStreamDetails.Sample decodeStream(CompoundTag tag) {
+        var quality = switch (tag.getString("quality")) {
+            case "AVAILABLE" -> DcsStreamDetails.Quality.AVAILABLE;
+            case "NO_FLOW" -> DcsStreamDetails.Quality.NO_FLOW;
+            default -> DcsStreamDetails.Quality.UNAVAILABLE;
+        };
+        if (quality == DcsStreamDetails.Quality.UNAVAILABLE) return DcsStreamDetails.Sample.UNAVAILABLE;
+        var parts = new ArrayList<DcsStreamDetails.Component>();
+        for (var element : tag.getList("composition", Tag.TAG_COMPOUND)) {
+            var part = (CompoundTag) element;
+            String id = part.getString("component");
+            double fraction = number(part, "moleFraction");
+            if (!id.isEmpty() && fraction > 0 && fraction <= 1) parts.add(new DcsStreamDetails.Component(id, fraction));
+        }
+        return new DcsStreamDetails.Sample(quality, number(tag, "massFlow"), number(tag, "molarFlow"),
+                number(tag, "temperature"), number(tag, "pressure"), parts);
+    }
+
+    private static double number(CompoundTag tag, String key) {
+        if (!tag.contains(key, Tag.TAG_ANY_NUMERIC)) return Double.NaN;
+        double number = tag.getDouble(key);
+        return Double.isFinite(number) ? number : Double.NaN;
+    }
+
     /** Picks reading {@code key} (a Tags or Trends row pressed), now where the plant holds it, else once the next plant arrives. */
     void want(String key) {
         wanted = key;
@@ -234,6 +286,7 @@ final class ControlFlowsheetPage {
             streams.add(stream);
         }
         shownStreams = List.copyOf(streams);
+        routeHistory.reconcile(this::canonicalRoute);
         layout = PlantOverlay.layout(new PlantSheet(tiles, shownStreams, plant.hidden()), m);
         state = new SheetState(layout.sheet(), null, null, 0, null);
         overlay = PlantOverlay.place(layout, plant.bubbles(), b -> Math.max(m.width(b.id()), 40));
@@ -250,7 +303,14 @@ final class ControlFlowsheetPage {
 
     /** Whether the panel shows: always at {@link #WIDE} px and more, else while something is picked. */
     boolean panel(int width) {
-        return width >= WIDE || picked != null && !picked.kind().equals("stream");
+        return width >= WIDE || picked != null && (!picked.kind().equals("stream") || streamDetailsOpen);
+    }
+
+    static @Nullable Rect detailsBox(Rect box, @Nullable Rect find) {
+        var zoom = SimulatorFrame.zoomTray(box);
+        int left = zoom.right() + 6;
+        int right = find == null ? box.right() - 5 : find.x() - 5;
+        return right - left < 40 ? null : new Rect(left, box.y() + 5, Math.min(58, right - left), 15);
     }
 
     /** The view laid out over the canvas {@code box} of a window {@code wide} or not; opened once the plant is there. */
@@ -396,13 +456,13 @@ final class ControlFlowsheetPage {
         lastStreamClick = null;
         if (drag != null) {
             var route = movedRoute(drag, r.px(), r.py());
-            if (route == null || route.equals(drag.stream().route())
-                    || route.size() > com.wormzjl.icheme.runtime.control.ControlFacts.StreamStyle.MAX_ROUTE) return true;
-            long sequence = host.nextSequence();
-            streamEdits.put(sequence, new StreamEdit(drag.stream().key(), null, route, drag.stream().routeReversed()));
-            host.routeStream(sequence, drag.stream(), route);
-            reply = "";
-            build(m);
+            if (route != null && route.size() <= ControlFacts.StreamStyle.MAX_ROUTE) {
+                var stream = stream(drag.stream().key());
+                if (stream != null && canonical(stream).equals(canonical(drag.stream()))) {
+                    var canonical = drag.stream().routeReversed() ? route.reversed() : route;
+                    moveRoute(stream, canonical, false, m);
+                }
+            }
             return true;
         }
         var t = tile(r.tile());
@@ -425,6 +485,53 @@ final class ControlFlowsheetPage {
         int dx = horizontal ? 0 : x, dy = horizontal ? y : 0;
         if (dx == 0 && dy == 0) return null;
         return StreamRoutes.moveSegment(drag.line(), drag.hit().segment(), dx, dy, points);
+    }
+
+    private static List<Flowsheet.Point> canonical(PlantSheet.Stream stream) {
+        return stream.routeReversed() ? stream.route().reversed() : stream.route();
+    }
+
+    private @Nullable List<Flowsheet.Point> canonicalRoute(String key) {
+        var stream = stream(key);
+        return stream == null ? null : canonical(stream);
+    }
+
+    private void moveRoute(PlantSheet.Stream stream, List<Flowsheet.Point> route, boolean guard, Measure m) {
+        if (!host.mayBuild()) return;
+        var before = canonical(stream);
+        if (before.equals(route)) return;
+        long sequence = host.nextSequence();
+        routeHistory.move(sequence, new DcsRouteHistory.Edit(stream.key(), before, route));
+        submitRoute(sequence, stream, route, guard ? before : null, m);
+    }
+
+    private void submitRoute(long sequence, PlantSheet.Stream stream, List<Flowsheet.Point> canonical,
+                             @Nullable List<Flowsheet.Point> expected, Measure m) {
+        var drawn = stream.routeReversed() ? canonical.reversed() : canonical;
+        streamEdits.put(sequence, new StreamEdit(stream.key(), null, drawn, stream.routeReversed()));
+        host.routeStream(sequence, stream, drawn, expected);
+        reply = "";
+        build(m);
+    }
+
+    boolean routeHistory(boolean redo, Measure m) {
+        if (!host.mayBuild() || (redo ? !routeHistory.canRedo() : !routeHistory.canUndo())) return false;
+        long sequence = host.nextSequence();
+        var edit = redo ? routeHistory.redo(sequence) : routeHistory.undo(sequence);
+        if (edit == null) return false;
+        var stream = stream(edit.stream());
+        if (stream == null) {
+            routeHistory.answer(sequence, false);
+            return false;
+        }
+        submitRoute(sequence, stream, edit.after(), edit.before(), m);
+        return true;
+    }
+
+    List<Column.Row> routeActions(PlantSheet.Stream stream, HeatControlColumn.Texts t) {
+        return host.mayBuild()
+                ? FlowsheetPanel.routeActions(routeHistory.canUndo(), routeHistory.canRedo(), !stream.route().isEmpty(), t)
+                : List.of();
     }
 
     private @Nullable PlantGlass.StreamMove streamMove() {
@@ -511,6 +618,7 @@ final class ControlFlowsheetPage {
     /** A place's answer: a refusal takes the tile back and says why on the status line. True where the sequence was a place's. */
     boolean answer(long sequence, String text, boolean applied, Measure m) {
         if (streamEdits.remove(sequence) != null) {
+            routeHistory.answer(sequence, applied);
             if (!applied) reply = text.startsWith("control.") ? host.text(text) : text;
             build(m);
             return true;
@@ -546,6 +654,7 @@ final class ControlFlowsheetPage {
     private void pick(PlantOverlay.@Nullable Pick p, boolean show) {
         // The server follows the pick: a reading's trend, an equipment's readings.
         boolean tell = !java.util.Objects.equals(picked, p);
+        if (tell) streamDetailsOpen = false;
         picked = p;
         unit = 0;
         reply = "";
@@ -629,7 +738,22 @@ final class ControlFlowsheetPage {
      * The panel's keys and the zoom keys: {@code zoom:out|in|fit}, {@code pick:<kind>:<key>} (a controller by its key or its ID),
      * {@code previous}, {@code next}, {@code column}, {@code back}, {@code record}, {@code page}. False for any other key.
      */
-    boolean act(String key, Data d) {
+    boolean act(String key, Data d, Measure m) {
+        if (key.equals("route:undo") || key.equals("route:redo")) {
+            routeHistory(key.equals("route:redo"), m);
+            return true;
+        }
+        if (key.equals("route:reset")) {
+            var stream = picked != null && picked.kind().equals("stream") ? stream(picked.slot()) : null;
+            if (stream != null) moveRoute(stream, List.of(), true, m);
+            return true;
+        }
+        if (key.equals("stream:details") && !pickedStream().isEmpty()) {
+            streamDetailsOpen = true;
+            cover();
+            host.rebuild();
+            return true;
+        }
         if (key.equals("stream:rename")) {
             beginRename();
             return true;
@@ -690,6 +814,12 @@ final class ControlFlowsheetPage {
                 return true;
             }
             case "back" -> {
+                if (streamDetailsOpen && !pickedStream().isEmpty()) {
+                    streamDetailsOpen = false;
+                    cover();
+                    host.rebuild();
+                    return true;
+                }
                 pick(null, false);
                 return true;
             }
@@ -777,7 +907,14 @@ final class ControlFlowsheetPage {
         switch (p.kind()) {
             case "stream" -> {
                 var stream = stream(p.slot());
-                return stream == null ? List.of() : FlowsheetPanel.stream(stream.name(), editor, t);
+                if (stream == null) return List.of();
+                var details = details(m, t);
+                var rows = new ArrayList<Column.Row>();
+                rows.add(details.readings());
+                rows.addAll(FlowsheetPanel.stream(stream.name(), editor, t));
+                rows.addAll(routeActions(stream, t));
+                rows.add(details.contents());
+                return rows;
             }
             case "controller" -> {
                 var face = face(d, p.key());
@@ -824,6 +961,30 @@ final class ControlFlowsheetPage {
                 return rows;
             }
         }
+    }
+
+    private DcsStreamDetails.View details(Measure measure, HeatControlColumn.Texts t) {
+        var matched = sampledStream.equals(pickedStream()) ? sample : DcsStreamDetails.Sample.UNAVAILABLE;
+        var units = host.units();
+        var last = detailsLayout;
+        if (last != null && last.sample().equals(matched) && last.units().equals(units) && last.measure() == measure) return last.view();
+        var catalog = MaterialRuntime.active();
+        var details = DcsStreamDetails.of(matched, units, PlantGlass.panelArea(view.box()).w(), measure, t,
+                id -> ProcessUi.materialName(catalog.name(id)), CompositionTable.componentOrder(catalog));
+        detailsLayout = new DetailsLayout(matched, units, measure, details);
+        return details;
+    }
+
+    void drawComposition(Canvas canvas, Rect box, Measure measure, HeatControlColumn.Texts t) {
+        var composition = details(measure, t).composition();
+        if (composition != null) composition.draw(canvas, box);
+    }
+
+    @Nullable String portHover(double x, double y, HeatControlColumn.Texts t) {
+        if (layout == null || renameKey != null || gestures.mode() != PlantGestures.Mode.NONE
+                || !gestures.room().contains(x, y)) return null;
+        var hit = layout.at(view.designX(x), view.designY(y), view.zoom());
+        return hit == null || hit.kind() != SheetLayout.Kind.PORT ? null : PortHover.plant(layout, hit.place(), t);
     }
 
     /**
@@ -979,6 +1140,7 @@ final class ControlFlowsheetPage {
             sb.append(r.getClass().getSimpleName()).append(',');
             if (r instanceof Column.Buttons b) for (var k : b.buttons()) sb.append(k.key()).append(k.text()).append(k.active()).append(k.latched()).append(';');
             if (r instanceof Column.Field f) sb.append(f.key()).append(f.unit());
+            if (r instanceof Column.Gap gap) sb.append(gap.height());
             if (r instanceof Column.Choice c) sb.append(c.action()).append(c.colour());
             // A Hand position's selector (brief 15): its keys and which position is latched.
             if (r instanceof Column.Selector s)

@@ -371,7 +371,8 @@ public final class ControlNetwork {
     }
 
     /** One stream label or canonical route edit. An empty value gives that part back to its default. */
-    public record StreamEdit(int menu, long sequence, long revision, String key, String name, List<ControlFacts.Place> route)
+    public record StreamEdit(int menu, long sequence, long revision, String key, String name, List<ControlFacts.Place> route,
+                             List<ControlFacts.Place> expectedRoute)
             implements CustomPacketPayload {
         public static final Type<StreamEdit> TYPE = ControlNetwork.type("control_stream");
         public static final StreamCodec<RegistryFriendlyByteBuf, StreamEdit> CODEC =
@@ -384,11 +385,9 @@ public final class ControlNetwork {
                     if (p.name() != null) {
                         b.writeUtf(p.name(), ControlFacts.StreamStyle.MAX_NAME);
                     } else {
-                        b.writeVarInt(p.route().size());
-                        for (var point : p.route()) {
-                            b.writeVarInt(point.x());
-                            b.writeVarInt(point.y());
-                        }
+                        writeRoute(b, p.route());
+                        b.writeBoolean(p.expectedRoute() != null);
+                        if (p.expectedRoute() != null) writeRoute(b, p.expectedRoute());
                     }
                 }, b -> {
                     int menu = b.readVarInt();
@@ -397,17 +396,37 @@ public final class ControlNetwork {
                     if (b.readBoolean()) {
                         return new StreamEdit(menu, sequence, revision, key, b.readUtf(ControlFacts.StreamStyle.MAX_NAME), null);
                     }
-                    int count = Wire.count(b, ControlFacts.StreamStyle.MAX_ROUTE, 2, "stream route point");
-                    var route = new ArrayList<ControlFacts.Place>(count);
-                    for (int i = 0; i < count; i++) route.add(new ControlFacts.Place(b.readVarInt(), b.readVarInt()));
-                    return new StreamEdit(menu, sequence, revision, key, null, route);
+                    var route = readRoute(b);
+                    var expectedRoute = b.readBoolean() ? readRoute(b) : null;
+                    return new StreamEdit(menu, sequence, revision, key, null, route, expectedRoute);
                 });
 
+        private static void writeRoute(RegistryFriendlyByteBuf b, List<ControlFacts.Place> points) {
+            b.writeVarInt(points.size());
+            for (var point : points) {
+                b.writeVarInt(point.x());
+                b.writeVarInt(point.y());
+            }
+        }
+
+        private static List<ControlFacts.Place> readRoute(RegistryFriendlyByteBuf b) {
+            int count = Wire.count(b, ControlFacts.StreamStyle.MAX_ROUTE, 2, "stream route point");
+            var route = new ArrayList<ControlFacts.Place>(count);
+            for (int i = 0; i < count; i++) route.add(new ControlFacts.Place(b.readVarInt(), b.readVarInt()));
+            return route;
+        }
+
+        public StreamEdit(int menu, long sequence, long revision, String key, String name, List<ControlFacts.Place> route) {
+            this(menu, sequence, revision, key, name, route, null);
+        }
+
         public StreamEdit {
-            if ((name == null) == (route == null) || route != null && route.size() > ControlFacts.StreamStyle.MAX_ROUTE) {
+            if ((name == null) == (route == null) || route != null && route.size() > ControlFacts.StreamStyle.MAX_ROUTE
+                    || expectedRoute != null && (route == null || expectedRoute.size() > ControlFacts.StreamStyle.MAX_ROUTE)) {
                 throw new IllegalArgumentException("Invalid stream edit");
             }
             if (route != null) route = List.copyOf(route);
+            if (expectedRoute != null) expectedRoute = List.copyOf(expectedRoute);
         }
 
         @Override
@@ -442,10 +461,10 @@ public final class ControlNetwork {
      * {@code DcsView.FIND_LIMIT} characters) and page (brief 10); the Trends page's span ({@code DcsView.Span} ordinal; anything
      * else reads as 5 minutes) and whether its reading picker is open (brief 11); the Flowsheet page's picked reading, and its
      * picked equipment: a tile's key (at most {@link TilePlace#MAX_KEY} characters) and a column part's slot (at most
-     * {@link #MAX_SLOT}), empty for none (brief 13). A box's and the alarm beacon's menus read the first two.
+     * {@link #MAX_SLOT}), or a stable stream key. Each pick is empty for none. A box's and the alarm beacon's menus read the first two.
      */
     public record Browse(int menu, int controllers, int devices, int tab, int kind, String find, int tagPage, int span, boolean picking, UUID pick,
-                         String pickTile, String pickSlot)
+                         String pickTile, String pickSlot, String pickStream)
             implements CustomPacketPayload {
         public static final int MAX_SLOT = 48;
 
@@ -457,10 +476,16 @@ public final class ControlNetwork {
             this(menu, controllers, devices, tab, kind, find, tagPage, span, picking, null, "", "");
         }
 
+        public Browse(int menu, int controllers, int devices, int tab, int kind, String find, int tagPage, int span, boolean picking,
+                      UUID pick, String pickTile, String pickSlot) {
+            this(menu, controllers, devices, tab, kind, find, tagPage, span, picking, pick, pickTile, pickSlot, "");
+        }
+
         public Browse {
             find = com.wormzjl.icheme.runtime.control.DcsView.find(find);
             pickTile = pickTile == null || pickTile.length() > TilePlace.MAX_KEY ? "" : pickTile;
             pickSlot = pickSlot == null || pickSlot.length() > MAX_SLOT || pickTile.isEmpty() ? "" : pickSlot;
+            pickStream = pickStream == null || pickStream.length() > TilePlace.MAX_KEY ? "" : pickStream;
         }
 
         public static final Type<Browse> TYPE = ControlNetwork.type("control_browse");
@@ -482,10 +507,12 @@ public final class ControlNetwork {
                             // Its picked equipment (brief 13): a tile's key and a part's slot, empty for none.
                             b.writeUtf(p.pickTile, TilePlace.MAX_KEY);
                             b.writeUtf(p.pickSlot, MAX_SLOT);
+                            b.writeUtf(p.pickStream, TilePlace.MAX_KEY);
                         },
                         b -> new Browse(b.readVarInt(), b.readVarInt(), b.readVarInt(), b.readVarInt(), b.readVarInt(),
                                 b.readUtf(com.wormzjl.icheme.runtime.control.DcsView.FIND_LIMIT * 4), b.readVarInt(), b.readVarInt(), b.readBoolean(),
-                                b.readBoolean() ? b.readUUID() : null, b.readUtf(TilePlace.MAX_KEY), b.readUtf(MAX_SLOT)));
+                                b.readBoolean() ? b.readUUID() : null, b.readUtf(TilePlace.MAX_KEY), b.readUtf(MAX_SLOT),
+                                b.readUtf(TilePlace.MAX_KEY)));
 
         @Override
         public Type<Browse> type() {
@@ -850,7 +877,7 @@ public final class ControlNetwork {
                             && player.containerMenu instanceof ControlPanelMenu menu
                             && menu.containerId == p.menu())
                         FluidWorldAuthority.find(player.server).ifPresent(w ->
-                                w.controls().stream(menu, p.sequence(), p.revision(), p.key(), p.name(), p.route()));
+                                w.controls().stream(menu, p.sequence(), p.revision(), p.key(), p.name(), p.route(), p.expectedRoute()));
                 });
         r.playToServer(
                 Browse.TYPE,
@@ -864,7 +891,7 @@ public final class ControlNetwork {
                             if (menu.dcs())
                                 w.controls().browse(menu, p.controllers, p.devices, com.wormzjl.icheme.runtime.control.DcsView.Tab.of(p.tab),
                                         com.wormzjl.icheme.runtime.control.DcsView.TagKind.of(p.kind), p.find, p.tagPage,
-                                        com.wormzjl.icheme.runtime.control.DcsView.Span.of(p.span), p.picking, p.pick, p.pickTile, p.pickSlot);
+                                        com.wormzjl.icheme.runtime.control.DcsView.Span.of(p.span), p.picking, p.pick, p.pickTile, p.pickSlot, p.pickStream);
                             else w.controls().browse(menu, p.controllers, p.devices);
                         });
                     else if (c.player() instanceof ServerPlayer player
@@ -1064,10 +1091,13 @@ public final class ControlNetwork {
         PacketDistributor.sendToServer(new StreamEdit(menu, sequence, revision, key, name.strip(), null));
     }
 
-    public static void routeStream(int menu, long sequence, long revision, PlantSheet.Stream stream, List<Flowsheet.Point> route) {
+    /** Adds an optional prior route in canonical order for an undo, redo or reset. */
+    public static void routeStream(int menu, long sequence, long revision, PlantSheet.Stream stream, List<Flowsheet.Point> route,
+                                   List<Flowsheet.Point> expectedRoute) {
         var canonical = stream.routeReversed() ? route.reversed() : route;
         PacketDistributor.sendToServer(new StreamEdit(menu, sequence, revision, stream.key(), null,
-                canonical.stream().map(p -> new ControlFacts.Place(p.x(), p.y())).toList()));
+                canonical.stream().map(p -> new ControlFacts.Place(p.x(), p.y())).toList(),
+                expectedRoute == null ? null : expectedRoute.stream().map(p -> new ControlFacts.Place(p.x(), p.y())).toList()));
     }
 
     /**
@@ -1144,7 +1174,12 @@ public final class ControlNetwork {
     /** As {@link #browse(int, int, int, int, int, String, int, int, boolean, UUID)}, with the picked equipment's tile key and part slot. */
     public static void browse(int menu, int controllers, int devices, int tab, int kind, String find, int tagPage, int span, boolean picking, UUID pick,
                               String pickTile, String pickSlot) {
-        PacketDistributor.sendToServer(new Browse(menu, controllers, devices, tab, kind, find, tagPage, span, picking, pick, pickTile, pickSlot));
+        browse(menu, controllers, devices, tab, kind, find, tagPage, span, picking, pick, pickTile, pickSlot, "");
+    }
+
+    public static void browse(int menu, int controllers, int devices, int tab, int kind, String find, int tagPage, int span, boolean picking, UUID pick,
+                              String pickTile, String pickSlot, String pickStream) {
+        PacketDistributor.sendToServer(new Browse(menu, controllers, devices, tab, kind, find, tagPage, span, picking, pick, pickTile, pickSlot, pickStream));
     }
 
     public static void sendAlarm(ServerPlayer p, int menu, UUID alarm, CompoundTag data) {

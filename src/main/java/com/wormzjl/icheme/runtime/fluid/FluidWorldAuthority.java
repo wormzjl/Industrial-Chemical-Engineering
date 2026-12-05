@@ -2703,6 +2703,12 @@ public final class FluidWorldAuthority implements AutoCloseable {
     IslandCoordinator.Snapshot presentation(long island){return onWorldList(island,runtime.coordinator().presentation(island));}
     /** A device or desalter nozzle's island as last presented, or null where it lies in none: a DCS's plant sheet. */
     public IslandCoordinator.Snapshot presentedIsland(long node){owned();Long owner=sheetIslandOwner(node);return owner==null?null:presentation(owner);}
+    /** The committed graph and measurements on the world component list, with no certified preview. */
+    public IslandCoordinator.Snapshot acceptedIsland(long node) {
+        owned();
+        Long owner = sheetIslandOwner(node);
+        return owner == null ? null : onWorldList(owner, runtime.coordinator().observe(owner));
+    }
     /** A device or desalter nozzle's island as stored, or null where it lies in none: its graph's identities and
      * pipe ends are the presented graph's ({@link #presentedIsland}), with nothing materialised or padded (brief 23: a DCS's
      * plant-sheet key reads only these). */

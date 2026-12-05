@@ -1,4 +1,5 @@
 import com.wormzjl.icheme.client.gui.common.DcsColumns;
+import com.wormzjl.icheme.client.gui.common.DcsStreamDetails;
 import com.wormzjl.icheme.client.gui.common.DeviceColumn;
 import com.wormzjl.icheme.client.gui.common.FluidGuiLayout;
 import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind;
@@ -26,10 +27,14 @@ import com.wormzjl.icheme.client.gui.flowsheet.SimulatorFrame;
 import com.wormzjl.icheme.runtime.control.PlantBubbles;
 import com.wormzjl.icheme.runtime.control.PlantSheet;
 import com.wormzjl.icheme.runtime.control.WallFacts;
+import com.wormzjl.icheme.science.display.DisplayUnit.FlowRateUnit;
+import com.wormzjl.icheme.science.display.DisplayUnit.PressureUnit;
+import com.wormzjl.icheme.science.display.DisplayUnit.TemperatureUnit;
 import com.wormzjl.icheme.science.flowsheet.Flowsheet;
 import com.wormzjl.icheme.science.flowsheet.Params;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -53,7 +58,14 @@ final class FlowsheetPageSheets {
     static final int[][] SIZES = {{944, 524}, {464, 254}, {320, 240}};
     static final HeatControlColumn.Texts T = ControlPageSheets.TEXTS;
     static final List<String> CASES = List.of("nothing", "controller", "instrument", "equipment", "column", "member", "valve", "placeholder", "forty", "refusal",
-            "hand", "hand-state", "alarms", "acknowledged", "connections", "instrument-hover", "streams");
+            "hand", "hand-state", "alarms", "acknowledged", "connections", "instrument-hover", "streams", "stream-live", "stream-composition",
+            "stream-no-flow", "stream-unavailable");
+    private static final ProgramUnits STREAM_UNITS = new ProgramUnits(TemperatureUnit.CELSIUS, PressureUnit.BAR, FlowRateUnit.PER_MINUTE);
+    private static final DcsStreamDetails.Sample DIESEL = new DcsStreamDetails.Sample(DcsStreamDetails.Quality.AVAILABLE,
+            655.0 / 60, 46.93, 539.35, 325_000, List.of(new DcsStreamDetails.Component("Dodecane", .20),
+                    new DcsStreamDetails.Component("Hexadecane", .49), new DcsStreamDetails.Component("Eicosane", .31)));
+    private static final DcsStreamDetails.Sample NO_FLOW = new DcsStreamDetails.Sample(DcsStreamDetails.Quality.NO_FLOW,
+            0, 0, Double.NaN, Double.NaN, List.of());
 
     static void render(Path out) throws Exception {
         for (var size : SIZES) {
@@ -62,6 +74,10 @@ final class FlowsheetPageSheets {
             for (var which : CASES) {
                 String caption = switch (which) {
                     case "streams" -> "DCS streams at " + px;
+                    case "stream-live" -> "DCS stream readings and route actions at " + px;
+                    case "stream-composition" -> "DCS stream composition at " + px;
+                    case "stream-no-flow" -> "DCS stream with no flow at " + px;
+                    case "stream-unavailable" -> "DCS stream with readings unavailable at " + px;
                     case "instrument-hover" -> "Flowsheet at " + px + ", chart hover";
                     default -> "Sheet 16, shipped: Flowsheet at " + px + ", " + switch (which) {
                         case "nothing" -> "nothing picked";
@@ -88,7 +104,7 @@ final class FlowsheetPageSheets {
         }
         int cols = 5, rows = 3;
         SimulatorPrototypes.single(out, "16-shipped-flowsheet-streams-wall", cols * WallPainter.CELL, rows * WallPainter.CELL, (d, s) -> {
-            var plant = products(d.m);
+            var plant = products(d.m, "655 kg/min");
             var view = new WallView("Crude unit", WallFacts.Layout.SHEET_READINGS, plant.sheet(), plant.shown(), List.of(), "", List.of(), List.of(), null);
             var display = new CompoundTag();
             var screen = new CompoundTag();
@@ -191,7 +207,7 @@ final class FlowsheetPageSheets {
     }
 
     /** A close view of named product streams and the diesel outlet after a schematic edit. */
-    private static Plant products(Measure measure) {
+    private static Plant products(Measure measure, String dieselReading) {
         var base = crude(false).sheet();
         var column = base.tiles().stream().filter(t -> t.id().equals("T-101")).findFirst().orElseThrow();
         var labels = Map.of("NAPHTHA", "Naphtha", "KERO", "Kerosene", "DIESEL", "Diesel product", "AGO", "Gas oil");
@@ -207,7 +223,7 @@ final class FlowsheetPageSheets {
                 instrument("FT-0007", "Diesel flow", new PlantBubbles.Anchor("", "DIESEL", "", "")),
                 instrument("FT-0008", "Gas oil flow", new PlantBubbles.Anchor("", "AGO", "", "")));
         var shown = Map.of("FT-0005", new PlantOverlay.Shown("562 kg/min", 0), "FT-0006", new PlantOverlay.Shown("1108 kg/min", 0),
-                "FT-0007", new PlantOverlay.Shown("655 kg/min", 0), "FT-0008", new PlantOverlay.Shown("453 kg/min", 0));
+                "FT-0007", new PlantOverlay.Shown(dieselReading, 0), "FT-0008", new PlantOverlay.Shown("453 kg/min", 0));
         return new Plant(new PlantSheet(List.of(column), streams, 0, bubbles, Map.of(), Map.of()), shown);
     }
 
@@ -259,10 +275,14 @@ final class FlowsheetPageSheets {
     static void page(GuiPrototypes.Door d, DcsColumns.Frame f, String which) {
         boolean trendHover = which.equals("instrument-hover");
         if (trendHover) which = "instrument";
+        boolean streamDetailsOpen = which.startsWith("stream-");
+        boolean productStreams = streamDetailsOpen || which.equals("streams");
         var plant = switch (which) {
             case "forty" -> forty();
             case "connections" -> connections();
-            case "streams" -> products(d.m);
+            case "streams", "stream-live", "stream-composition" -> products(d.m, "655 kg/min");
+            case "stream-no-flow" -> products(d.m, "0 kg/min");
+            case "stream-unavailable" -> products(d.m, "—");
             default -> crude(which.equals("placeholder"));
         };
         // Brief 15: in the alarm cases PT-0011 is in an acknowledged alarm (the red ring, no fill).
@@ -279,10 +299,11 @@ final class FlowsheetPageSheets {
             case "member" -> new PlantOverlay.Pick("member", "T-101", "reflux_pump:0");
             case "valve" -> new PlantOverlay.Pick("member", "T-101", "reflux_valve:0");
             case "placeholder" -> new PlantOverlay.Pick("tile", "T-201", "");
-            case "streams" -> PlantOverlay.pick(plant.sheet().streams().stream().filter(s -> s.id().equals("DIESEL")).findFirst().orElseThrow());
+            case "streams", "stream-live", "stream-composition", "stream-no-flow", "stream-unavailable" ->
+                    PlantOverlay.pick(plant.sheet().streams().stream().filter(s -> s.id().equals("DIESEL")).findFirst().orElseThrow());
             default -> null;
         };
-        boolean wide = d.w + 8 >= 600, panel = wide || picked != null && !picked.kind().equals("stream"), editor = true;
+        boolean wide = d.w + 8 >= 600, panel = wide || picked != null && (!productStreams || streamDetailsOpen), editor = true;
         // The frame: the title, the tabs (Flowsheet latched), Close and Apply (primary while a controller's faceplate shows).
         d.skin.title(d.c, 10, 10, "DCS console");
         var tabs = DcsColumns.tabs(0, T);
@@ -304,7 +325,7 @@ final class FlowsheetPageSheets {
         else {
             double[] at = point(layout, overlay, picked != null ? picked : new PlantOverlay.Pick("tile", plant.sheet().tiles().getFirst().id(), ""));
             if (at != null) {
-                if (which.equals("streams")) {
+                if (productStreams) {
                     view.zoom(.75, box.x() + box.w() / 2.0, box.y() + box.h() / 2.0);
                     gestures.centre(at[0] - 36, at[1] - 26);
                 } else gestures.centre(at[0], at[1]);
@@ -324,17 +345,38 @@ final class FlowsheetPageSheets {
         for (int i = 0; i < 3; i++) d.skin.softKey(d.c, zoom.get(i), T.get("control.flowsheet.zoom_" + keys.get(i)), false);
         var find = PlantGlass.findBox(drawn, panel, 120);
         if (find != null) d.skin.field(d.c, find, "", T.get("control.flowsheet.find.hint"), false);
+        if (productStreams && !panel) {
+            int left = SimulatorFrame.zoomTray(drawn).right() + 6;
+            int right = find == null ? drawn.right() - 5 : find.x() - 5;
+            if (right - left >= 40) d.skin.button(d.c, new Rect(left, drawn.y() + 5, Math.min(58, right - left), 15),
+                    T.get("control.flowsheet.stream.details"), Skin.Press.REST, false);
+        }
         if (!panel) return;
         var rows = new ArrayList<Column.Row>();
         if (!wide) rows.add(FlowsheetPanel.back(T));
-        rows.addAll(panelRows(plant.sheet(), plant.shown(), picked, editor, d, which));
         var area = PlantGlass.panelArea(drawn);
+        var details = productStreams ? streamDetails(which, d.m, area.w()) : null;
+        if (details != null) rows.add(details.readings());
+        rows.addAll(panelRows(plant.sheet(), plant.shown(), picked, editor, d, which));
+        if (details != null) {
+            rows.addAll(FlowsheetPanel.routeActions(true, true, true, T));
+            rows.add(details.contents());
+        }
         var values = Map.of("hold:lic", "60.0", "out:lic", "3.42");
         var column = Column.place(rows, area.x(), area.y(), area.w(), d.m, Column.Metrics.COMPACT);
         var scroll = new ScrollView();
         scroll.layout(area, PlantGlass.panelBar(drawn), column.bounds().h());
         var trendGap = which.equals("instrument") ? DcsColumns.gaps(column).getFirst().rect() : null;
         if (trendHover && trendGap != null) scroll.scrollTo(trendGap.bottom() + 5 - area.bottom());
+        if (which.equals("stream-no-flow") || which.equals("stream-unavailable")) {
+            var status = details.readings().rows().getLast();
+            column.rows().stream().filter(row -> row.row() == status).findFirst()
+                    .ifPresent(row -> scroll.scrollTo(row.rect().bottom() + 5 - area.bottom()));
+        }
+        var composition = details == null ? null : details.composition();
+        var compositionGap = composition == null ? null : DcsColumns.gaps(column).getFirst().rect();
+        if (which.equals("stream-composition") && compositionGap != null)
+            scroll.scrollTo(compositionGap.bottom() + 5 - area.bottom());
         d.c.clip(area);
         DcsSheets.column(d, rows, area.x(), area.y() - scroll.offset(), area.w(), values);
         if (trendGap != null) {
@@ -350,8 +392,23 @@ final class FlowsheetPageSheets {
             plot.draw(d.c, TrendPlot.marks(1800, T), 0, hover,
                     hover == null ? "" : TrendPlot.compactAgo(TrendPlot.age(cursor, points.length, 1800), T), area);
         }
+        if (compositionGap != null) {
+            var slot = scroll.onScreen(compositionGap);
+            if (slot.bottom() > area.y() && slot.y() < area.bottom()) composition.draw(d.c, d.skin.well(d.c, slot));
+        }
         d.c.unclip();
         scroll.drawBar(d.c, d.skin);
+    }
+
+    private static DcsStreamDetails.View streamDetails(String which, Measure measure, int width) {
+        var sample = switch (which) {
+            case "stream-live", "stream-composition" -> DIESEL;
+            case "stream-no-flow" -> NO_FLOW;
+            default -> DcsStreamDetails.Sample.UNAVAILABLE;
+        };
+        // The game's translatable components unescape %% even when they have no arguments.
+        HeatControlColumn.Texts translations = (key, args) -> args.length == 0 ? T.get(key).replace("%%", "%") : T.get(key, args);
+        return DcsStreamDetails.of(sample, STREAM_UNITS, width, measure, translations, name -> name, Comparator.naturalOrder());
     }
 
     /** A level rising into its high alarm over the last 30 minutes, one point each 10 s. */

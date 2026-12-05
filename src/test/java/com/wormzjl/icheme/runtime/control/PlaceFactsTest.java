@@ -114,4 +114,18 @@ class PlaceFactsTest {
         assertEquals(changed, ControlFacts.Panel.load(changed.save()));
         assertFalse(console(Map.of()).save().contains("streamStyles"));
     }
+
+    @Test
+    void aGuardedRouteEditComparesTheQueuedRouteAndAllowsAnIndependentRename() {
+        String stream = "wire:14";
+        var original = List.of(new ControlFacts.Place(-28, 42));
+        var styles = ControlFacts.Panel.styled(Map.of(), stream, "Diesel", original);
+        var reset = new ControlService.StreamEdit(stream, null, List.of(), original);
+        assertTrue(reset.matches(styles));
+        var renamed = ControlFacts.Panel.styled(styles, stream, "Diesel product", null);
+        assertTrue(reset.matches(renamed));
+        var moved = ControlFacts.Panel.styled(renamed, stream, null, List.of(new ControlFacts.Place(14, 42)));
+        assertFalse(reset.matches(moved));
+        assertTrue(new ControlService.StreamEdit(stream, null, original, List.of()).matches(Map.of()));
+    }
 }

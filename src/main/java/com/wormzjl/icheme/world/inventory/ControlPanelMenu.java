@@ -90,7 +90,7 @@ public final class ControlPanelMenu extends AbstractContainerMenu {
     }
 
     /** The Flowsheet page's picked equipment (brief 13): a tile's key, and a column part's slot; empty for none. */
-    private String pickTile = "", pickSlot = "";
+    private String pickTile = "", pickSlot = "", pickStream = "";
 
     public String pickTile() {
         return pickTile;
@@ -103,6 +103,15 @@ public final class ControlPanelMenu extends AbstractContainerMenu {
     public void pickEquipment(String tile, String slot) {
         pickTile = tile == null ? "" : tile;
         pickSlot = slot == null || pickTile.isEmpty() ? "" : slot;
+    }
+
+    /** The Flowsheet page's selected stream, by its stable drawing key, empty for none. */
+    public String pickStream() {
+        return pickStream;
+    }
+
+    public void pickStream(String stream) {
+        pickStream = stream == null ? "" : stream;
     }
 
     public com.wormzjl.icheme.runtime.control.DcsView.Tab dcsTab() {

@@ -200,9 +200,21 @@ The console saves the name and route as independent edits. They follow the physi
 
 The 130 focused checks covered GUI layout, shared routing, the saved stream fields and wire codecs. Offline renders exercised the moved and renamed outlet at compact and wide console sizes in both themes and in the wall mirror.
 
-| Remaining GUI difference | Code to reuse | Work still needed |
+| GUI difference identified in the audit | Code to reuse | Follow-up |
 |---|---|---|
 | Simulator shows specific port names and the attached stream on hover | `SheetLayout.at` and the neutral port label parts of `SimulatorPage` and `StreamDoors` | Add DCS hovers for the physical equipment ports and keep simulator-only wiring actions out of them. |
 | Simulator opens a stream detail view with solved composition and conditions | `Column`, display-unit formatting and `ContentsTable` | Bind them to valid cached measurements for that physical pipe. Draw unavailable readings when the station has no sample. |
 | Simulator can undo layout edits | `StreamRoutes` plus the existing route selection and painter | Store compact DCS layout revisions and undo only cosmetic edits, with shared-station conflict handling. |
 | Simulator creates, deletes and reconnects units and streams and runs design tools | Shared painter and layout, which both already use | DCS derives its connections from the built plant. Keep topology edits and design solves on the simulator or the physical build tools. |
+
+## DCS port hovers, live stream readings and route history
+
+Hovering an equipment port shows its name and connected stream. The DCS uses the simulator's port hit test and tooltip formatter, with connections matched at either physical end of a stream. An open port is labeled Unconnected.
+
+Selecting a stream shows readouts in the wide console's side panel. On the compact console, select the stream and open Details. The panel shows mass flow, molar flow, temperature, pressure and the transported fluid's mole composition when available. It uses the simulator's unit formatting and component table. Readings describe the most recent accepted interval at the drawn stream's representative physical pipe. Confirmed zero flow and unavailable readings have distinct states. A new selection can wait for the next normal publication.
+
+The selected stream's route panel offers Undo, Redo and Reset route. Ctrl+Z and Ctrl+Y step through the console session's route edits. Reset restores automatic diagram routing, including the default position of an open end, and can itself be undone. The server compares the stored route before applying a history action. A changed route invalidates history for that stream and preserves edits to its name.
+
+Compilation passed. The scoped run passed 89 of 90 checks, including every new check. The Chinese simulator door check reported three furnace labels already missing from the branch's Chinese language file. The compact geometry follow-up passed both stream detail checks. The scope covered DCS and GUI behavior and the control protocol, with solver cases excluded.
+
+The software previews exercised stream selection, the compact Details button, readings, composition, route controls and both empty states at 320 × 240, 464 × 254 and 944 × 524 in the light and dark themes. The previews use illustrative values. In-game behavior remains unverified.

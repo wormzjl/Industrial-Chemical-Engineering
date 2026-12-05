@@ -33,6 +33,15 @@ public final class FlowsheetPanel {
         return List.of(new Column.Group(t.get("control.flowsheet.stream"), t.get("control.flowsheet.stream.hint"), rows));
     }
 
+    public static List<Column.Row> routeActions(boolean undo, boolean redo, boolean reset, HeatControlColumn.Texts t) {
+        return List.of(new Column.Group(t.get("control.flowsheet.route"), null, List.of(
+                new Column.Buttons(List.of(
+                        new Column.Button("route:undo", t.get("flowsheet.frame.undo"), undo, t.get("control.flowsheet.route.undo.hint")),
+                        new Column.Button("route:redo", t.get("flowsheet.frame.redo"), redo, t.get("control.flowsheet.route.redo.hint")))),
+                new Column.Buttons(List.of(new Column.Button("route:reset", t.get("control.flowsheet.route.reset"), reset,
+                        t.get("control.flowsheet.route.reset.hint")))))));
+    }
+
     /**
      * An active alarm: its instrument's key and ID (a program alarm's: its controller's), its words; (brief 15) its alarm id,
      * whether it is acknowledged, and what a press picks ({@code pick:instrument:<key>}, a program alarm's {@code

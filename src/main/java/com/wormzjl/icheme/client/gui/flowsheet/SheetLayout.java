@@ -132,6 +132,7 @@ public final class SheetLayout {
     }
 
     private final Flowsheet sheet;
+    private final Wiring wiring;
     private final Map<String, Box> boxes = new LinkedHashMap<>();
     private final Map<String, Line> lines = new LinkedHashMap<>();
     private final Measure m;
@@ -139,6 +140,7 @@ public final class SheetLayout {
 
     private SheetLayout(Flowsheet sheet, Measure m, boolean physicalPorts) {
         this.sheet = sheet;
+        this.wiring = Wiring.of(sheet);
         this.m = m;
         this.physicalPorts = physicalPorts;
         place();
@@ -155,6 +157,10 @@ public final class SheetLayout {
 
     public Flowsheet sheet() {
         return sheet;
+    }
+
+    Wiring wiring() {
+        return wiring;
     }
 
     public List<Box> boxes() {
@@ -198,7 +204,6 @@ public final class SheetLayout {
         var held = new HashSet<Live>();
         var claimed = new HashSet<String>();
         var live = new HashMap<String, List<Port>>();
-        var wiring = Wiring.of(sheet);
         var accessoryEnds = physicalPorts ? accessoryEnds() : Set.<Live>of();
         for (var unit : sheet.units()) live.put(unit.id(), ports(unit, wiring, accessoryEnds));
         // A port holds one stream, as in the compiler: the first that names it.

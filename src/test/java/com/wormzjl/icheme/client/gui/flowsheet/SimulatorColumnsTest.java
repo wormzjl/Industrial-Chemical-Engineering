@@ -376,6 +376,22 @@ class SimulatorColumnsTest {
     }
 
     @Test
+    void livePortHoversNameThePhysicalConnectionEvenWhenItFlowsBackward() {
+        var fixture = SheetFixture.line();
+        var reverse = new Flowsheet.Stream("s", "Return oil", new Flowsheet.End("q", "out"),
+                new Flowsheet.End("p", "out"), null);
+        var unnamed = new Flowsheet.Stream("f", "", null, new Flowsheet.End("q", "in"), null);
+        var sheet = new Flowsheet(fixture.basis(), fixture.units(), List.of(reverse, unnamed), fixture.settings());
+        var layout = SheetLayout.forPlant(sheet, SheetFixture.M);
+        var texts = new SheetFixture.Texts();
+
+        assertEquals("P-101, Outlet\nHolds Return oil.", PortHover.plant(layout, layout.place("p", "out"), texts));
+        assertEquals("P-102, Inlet\nConnected stream", PortHover.plant(layout, layout.place("q", "in"), texts));
+        assertEquals("P-101, Inlet\nUnconnected", PortHover.plant(layout, layout.place("p", "in"), texts));
+        assertEquals(Set.of(), texts.missing);
+    }
+
+    @Test
     void everyTileAndCategoryHasItsName() {
         var texts = new SheetFixture.Texts();
         for (var category : Tiles.CATEGORIES) {

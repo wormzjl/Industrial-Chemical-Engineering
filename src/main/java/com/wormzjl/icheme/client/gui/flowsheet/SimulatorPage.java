@@ -8,10 +8,6 @@ import com.wormzjl.icheme.client.gui.common.kit.KitDoor;
 import com.wormzjl.icheme.client.gui.common.kit.Palette;
 import com.wormzjl.icheme.client.gui.common.kit.Rect;
 import com.wormzjl.icheme.client.gui.common.kit.Skin;
-import com.wormzjl.icheme.science.flowsheet.Flowsheet;
-import com.wormzjl.icheme.science.flowsheet.FlowsheetFailure;
-import com.wormzjl.icheme.science.flowsheet.Port;
-import com.wormzjl.icheme.science.flowsheet.UnitTypes;
 import java.util.ArrayList;
 import java.util.List;
 import org.jetbrains.annotations.Nullable;
@@ -302,42 +298,8 @@ public final class SimulatorPage {
     }
 
     /** A port's hover (plan section 3.11): its full name, the stream it holds, what happens if it stays free. */
-    public static String portHover(SheetContext x, SheetLayout.Place place) {
-        var unit = x.editor().unit(place.unit());
-        var lines = new ArrayList<String>();
-        // A passage end reads as the role it plays: the one its stream gives it, or both while none does.
-        var wiring = x.editor().wiring(null);
-        var passage = wiring.passage(unit.id(), place.port());
-        boolean free = passage != null && wiring.free(unit.id(), place.port());
-        String role = passage == null ? place.port() : free || Boolean.TRUE.equals(wiring.isInlet(unit.id(), place.port())) ? passage.in() : passage.out();
-        String name = free ? x.text("port.either", StreamDoors.portName(x, passage.in()), Door.lower(StreamDoors.portName(x, passage.out()))) : StreamDoors.portName(x, role);
-        lines.add(x.text("port.hover", unit.name(), name));
-        for (var stream : x.editor().sheet().streams()) {
-            var ends = passage != null ? new Flowsheet.End[]{stream.from(), stream.to()} : new Flowsheet.End[]{place.direction() == Port.Direction.OUT ? stream.from() : stream.to()};
-            for (var end : ends) if (end != null && end.unit().equals(unit.id()) && end.port().equals(place.port())) lines.add(x.text("port.holds", stream.name()));
-        }
-        var port = port(unit, role);
-        if (port != null) lines.add(x.text(left(port)));
-        return String.join("\n", lines);
-    }
-
-    private static String left(Port port) {
-        if (port.direction() == Port.Direction.OUT) return "port.left_open";
-        if (port.required()) return "port.left_required";
-        boolean nothing = port.id().startsWith("in/") || port.id().startsWith("steam/") || port.id().equals("convection_in");
-        return nothing ? "port.left_empty" : "port.left_utility";
-    }
-
-    /** The unit's port, or null: a removed type's, or a removed row's. */
-    private static @Nullable Port port(Flowsheet.Unit unit, String id) {
-        var model = UnitTypes.model(unit.type());
-        if (model == null) return null;
-        try {
-            for (var port : model.ports(unit.params())) if (port.id().equals(id)) return port;
-        } catch (FlowsheetFailure noPorts) {
-            return null;
-        }
-        return null;
+    public static @Nullable String portHover(SheetContext x, SheetLayout.Place place) {
+        return PortHover.simulator(x.editor().layout(), place, x.t());
     }
 
     /** Draws the page the screen stands on; returns the hover. */

@@ -21,7 +21,8 @@ import java.util.function.Predicate;
 final class ControlPublication {
     /** A cached publication; a console's plotted histories copied at its cadence with the online tick of their newest sample (brief 11). */
     /** A console's snapshot with what its pages read: the topology it was built at, the columns' views, the trend histories, and its plant sheet (null for none). */
-    private record Published(CompoundTag view, long topology, Map<Long, byte[]> columns, Map<UUID, float[]> history, long trendTick, @Nullable PlantSheet sheet) {}
+    private record Published(CompoundTag view, long topology, Map<Long, byte[]> columns, Map<UUID, float[]> history, long trendTick,
+                             @Nullable PlantSheet sheet, Map<String, CompoundTag> streams) {}
 
     private final FluidWorldAuthority world;
     private final ControlFacts facts;
@@ -281,6 +282,7 @@ final class ControlPublication {
         // Publication is only built for active requests. Opening a menu only replays this cache.
         watchers.removeIf(m -> !m.stillValid(m.player()) || m.player().containerMenu != m);
         var refreshed = new HashSet<UUID>();
+        var streamIslands = new HashMap<Long, Optional<IslandCoordinator.Snapshot>>();
         for (var menu : watchers) {
             var owner = menu.panel();
             if (menu.wallSettings()) {
@@ -290,6 +292,7 @@ final class ControlPublication {
             if (refreshed.add(owner)) refresh(owner, sensors, readings, displayReadings);
             var current = published.get(owner);
             if (menu.column() > 0) updateColumnView(current, menu.column());
+            if (menu.dcs() && menu.dcsTab() == DcsView.Tab.FLOWSHEET) updateStream(current, menu.pickStream(), streamIslands);
             menu.publish(pageView(menu, current));
         }
         walls.publish(id -> facts.panel(id) == null || !facts.panel(id).isWall(), id -> {
@@ -308,7 +311,21 @@ final class ControlPublication {
         var selected = previous != null && previous.topology() == topology ? previous.columns() : new HashMap<Long, byte[]>();
         var view = snapshot(owner, sensors, readings, displayReadings);
         var plant = plants.get(owner);
-        published.put(owner, new Published(view, topology, selected, trends.histories(owner), trends.newest(owner), plant == null ? null : plant.sheet()));
+        published.put(owner, new Published(view, topology, selected, trends.histories(owner), trends.newest(owner),
+                plant == null ? null : plant.sheet(), new HashMap<>()));
+    }
+
+    /** Sample only requested streams during publication. Opening and browsing replay the resulting cached tag. */
+    private void updateStream(Published current, String key, Map<Long, Optional<IslandCoordinator.Snapshot>> islands) {
+        var sheet = current.sheet();
+        if (sheet == null || key.isEmpty() || current.streams().containsKey(key)) return;
+        for (var stream : sheet.streams()) {
+            if (!stream.key().equals(key)) continue;
+            var node = sheet.pipeNodes().get(stream.pipe());
+            var island = node == null ? null : islands.computeIfAbsent(node, id -> Optional.ofNullable(world.acceptedIsland(id))).orElse(null);
+            current.streams().put(key, PlantStreamDetails.sample(stream, island, world.components(), world.molecularWeights()));
+            return;
+        }
     }
 
     /** The wall displays the source DCS presentation over the last process publication. */
@@ -482,6 +499,8 @@ final class ControlPublication {
             if (root.contains("plant")) view.put("plant", root.getCompound("plant"));
             if (root.contains("bubbles")) view.put("bubbles", root.getList("bubbles", Tag.TAG_COMPOUND));
             if (root.contains("tileWords")) view.put("tileWords", root.getList("tileWords", Tag.TAG_COMPOUND));
+            var stream = cached.streams().get(menu.pickStream());
+            if (stream != null) view.put("pickStream", stream);
             var recorded = new ListTag();
             for (var t : root.getList("trendInfo", Tag.TAG_COMPOUND)) {
                 var info = (CompoundTag) t;

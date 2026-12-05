@@ -167,6 +167,11 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
         }
 
         @Override
+        public ProgramUnits units() {
+            return ControlPanelScreen.units();
+        }
+
+        @Override
         public List<UUID> recorded() {
             return plotted();
         }
@@ -183,8 +188,9 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
 
         @Override
         public void routeStream(long sequence, com.wormzjl.icheme.runtime.control.PlantSheet.Stream stream,
-                                List<com.wormzjl.icheme.science.flowsheet.Flowsheet.Point> route) {
-            ControlNetwork.routeStream(menu.containerId, sequence, trendRevision, stream, route);
+                                List<com.wormzjl.icheme.science.flowsheet.Flowsheet.Point> route,
+                                @Nullable List<com.wormzjl.icheme.science.flowsheet.Flowsheet.Point> expectedRoute) {
+            ControlNetwork.routeStream(menu.containerId, sequence, trendRevision, stream, route, expectedRoute);
         }
 
         @Override
@@ -1167,7 +1173,8 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
             sentFind = find;
             boolean sheet = tab == DcsView.Tab.FLOWSHEET;
             ControlNetwork.browse(menu.containerId, requestedControllerPage, requestedDevicePage, tab.ordinal(), kind, find, requestedTagPage, span.ordinal(), picking,
-                    pickedReading(), sheet ? flowsheet.pickedTile() : "", sheet ? flowsheet.pickedSlot() : "");
+                    pickedReading(), sheet ? flowsheet.pickedTile() : "", sheet ? flowsheet.pickedSlot() : "",
+                    sheet ? flowsheet.pickedStream() : "");
         }
         else ControlNetwork.browse(menu.containerId, requestedControllerPage, requestedDevicePage);
     }
@@ -1464,6 +1471,14 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
         var at = ControlFlowsheetPage.zoomKeys(box);
         for (int i = 0; i < keys.size(); i++) addRenderableWidget(SkinButton.of(keys.get(i), at.get(i).moved(leftPos, topPos), this::act, ControlPanelScreen::skin));
         var at2 = com.wormzjl.icheme.client.gui.control.PlantGlass.findBox(box, sheetPanel(), ControlFlowsheetPage.FIND_W);
+        if (!sheetPanel() && !flowsheet.pickedStream().isEmpty()) {
+            var details = ControlFlowsheetPage.detailsBox(box, at2);
+            if (details != null) {
+                var action = new Column.Button("stream:details", tr("control.flowsheet.stream.details"), true,
+                        tr("control.flowsheet.stream.details.hint"));
+                addRenderableWidget(SkinButton.of(action, details.moved(leftPos, topPos), this::act, ControlPanelScreen::skin));
+            }
+        }
         if (at2 != null) {
             var r = at2.moved(leftPos, topPos);
             var entry = new SkinField(font, r.x(), r.y(), r.w(), r.h(), Component.literal(tr("control.dcs.find")), ControlPanelScreen::skin);
@@ -1807,7 +1822,7 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
                 }
                 return true;
             }
-            if (flowsheet.act(key, sheetData())) return true;
+            if (flowsheet.act(key, sheetData(), GuiCanvas.measure(font))) return true;
         }
         if (key.startsWith("trends:span:")) {
             span = DcsView.Span.of(Integer.parseInt(key.substring(12)));
@@ -2081,6 +2096,7 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
         var measure = GuiCanvas.measure(font);
         door.placeAll(rows(), measure);
         hovered = door.draw(canvas, skin(), mx, my);
+        if (sheetPage() && hovered == null && !overWidget(x, y)) hovered = flowsheet.portHover(mx, my, T);
         boolean tagsTable = menu.dcs() && (tab == DcsView.Tab.TAGS || picking);
         tagBox = null;
         if (tagsTable && table != null && !door.columns().isEmpty()) {
@@ -2111,6 +2127,18 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
                 var well = skin().well(canvas, door.view().onScreen(gaps.getFirst().rect()));
                 flowsheet.drawTrend(canvas, well, viewport, mx, my, units(), measure, T);
                 canvas.unclip();
+            }
+        }
+        if (sheetPage() && sheetPanel() && !flowsheet.pickedStream().isEmpty() && !door.columns().isEmpty()) {
+            var gaps = DcsColumns.gaps(door.column());
+            if (!gaps.isEmpty()) {
+                var viewport = door.view().viewport();
+                var slot = door.view().onScreen(gaps.getFirst().rect());
+                if (slot.bottom() > viewport.y() && slot.y() < viewport.bottom()) {
+                    canvas.clip(viewport);
+                    flowsheet.drawComposition(canvas, skin().well(canvas, slot), measure, T);
+                    canvas.unclip();
+                }
             }
         }
         trendBox = null;
@@ -2259,6 +2287,10 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
             if (key == org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE) return flowsheet.finishName(false, GuiCanvas.measure(font));
             if (key == org.lwjgl.glfw.GLFW.GLFW_KEY_ENTER || key == org.lwjgl.glfw.GLFW.GLFW_KEY_KP_ENTER)
                 return flowsheet.finishName(true, GuiCanvas.measure(font));
+        }
+        if (sheetPage() && !(getFocused() instanceof net.minecraft.client.gui.components.EditBox) && hasControlDown()) {
+            if (key == org.lwjgl.glfw.GLFW.GLFW_KEY_Z && flowsheet.routeHistory(false, GuiCanvas.measure(font))) return true;
+            if (key == org.lwjgl.glfw.GLFW.GLFW_KEY_Y && flowsheet.routeHistory(true, GuiCanvas.measure(font))) return true;
         }
         return ProcessUi.textKeyPressed(this, key, scan, mods)
                 || page.equals("program") && program.keyPressed(key) || super.keyPressed(key, scan, mods);

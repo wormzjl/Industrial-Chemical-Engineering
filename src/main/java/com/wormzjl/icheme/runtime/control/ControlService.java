@@ -119,7 +119,11 @@ public final class ControlService {
     record PlaceEdit(String key, ControlFacts.Place place) {}
 
     /** One independent name or route change, including its reset value (empty name or route). */
-    record StreamEdit(String key, String name, List<ControlFacts.Place> route) {}
+    record StreamEdit(String key, String name, List<ControlFacts.Place> route, List<ControlFacts.Place> expectedRoute) {
+        boolean matches(Map<String, ControlFacts.StreamStyle> styles) {
+            return expectedRoute == null || expectedRoute.equals(styles.getOrDefault(key, ControlFacts.StreamStyle.EMPTY).route());
+        }
+    }
 
     /** The answer to a console's trend edit with more readings than a console plots (brief 11). */
     public static final String TOO_MANY_READINGS = "TOO MANY READINGS";
@@ -932,14 +936,17 @@ public final class ControlService {
     }
 
     /** Queue a stream's label or route for its console's next presentation. */
-    public void stream(ControlPanelMenu menu, long sequence, long revision, String key, String name, List<ControlFacts.Place> route) {
+    public void stream(ControlPanelMenu menu, long sequence, long revision, String key, String name, List<ControlFacts.Place> route,
+                       List<ControlFacts.Place> expectedRoute) {
         if (!ControlFacts.StreamStyle.validKey(key) || !(name == null
-                ? ControlFacts.StreamStyle.validRoute(route) : route == null && ControlFacts.StreamStyle.validName(name))) {
+                ? ControlFacts.StreamStyle.validRoute(route) && (expectedRoute == null || ControlFacts.StreamStyle.validRoute(expectedRoute))
+                : route == null && expectedRoute == null && ControlFacts.StreamStyle.validName(name))) {
             if (menu.commands().begin(sequence)) menu.commands().answer(sequence, -1, ColumnCommands.CHANGED);
             return;
         }
         admit(new Edit(menu, sequence, menu.panel(), revision, null, null, null, null, null, false, null,
-                new StreamEdit(key, name, route == null ? null : List.copyOf(route))));
+                new StreamEdit(key, name, route == null ? null : List.copyOf(route),
+                        expectedRoute == null ? null : List.copyOf(expectedRoute))));
     }
 
     /** Queues {@code edit}, or answers it at once: CHANGED where its menu may not edit that box, BUSY where the queue is full. */
@@ -1081,7 +1088,7 @@ public final class ControlService {
      * whether its picker is open (brief 11); then a replay of cached data.
      */
     public void browse(ControlPanelMenu menu, int controllers, int devices, DcsView.Tab tab, DcsView.TagKind kind, String find, int tagPage,
-                       DcsView.Span span, boolean picking, UUID pick, String pickTile, String pickSlot) {
+                       DcsView.Span span, boolean picking, UUID pick, String pickTile, String pickSlot, String pickStream) {
         menu.browse(controllers, devices);
         if (menu.wallSettings()) {
             publication.replay(menu);
@@ -1089,6 +1096,7 @@ public final class ControlService {
         }
         menu.dcs(tab == DcsView.Tab.WALL ? DcsView.Tab.FLOWSHEET : tab, kind, find, tagPage, span, picking, pick);
         menu.pickEquipment(pickTile, pickSlot);
+        menu.pickStream(pickStream);
         publication.replay(menu);
     }
 
@@ -1184,6 +1192,10 @@ public final class ControlService {
                     continue;
                 }
                 var before = prior.streams() == null ? panel.streams() : prior.streams();
+                if (!stream.matches(before)) {
+                    commands.answer(edit.sequence(), panel.revision(), ColumnCommands.CHANGED);
+                    continue;
+                }
                 var after = ControlFacts.Panel.styled(before, stream.key(), stream.name(), stream.route());
                 if (after.size() > ControlFacts.Panel.STREAM_STYLES) commands.answer(edit.sequence(), panel.revision(), ColumnCommands.BUSY);
                 else accepted.accept(edit.id(), panel.revision(), commands, edit.sequence(), prior.streams(after));

@@ -67,6 +67,7 @@ The owner saw the test world's desalter put out no products, its wash water stru
 - 2026-12-05: switched the exchanger and other equipment flanges to fixed finishes and retained independently painted pipe connections. Thirty-two focused checks passed. [PIPELINE_PAINT_REVIEW.md](PIPELINE_PAINT_REVIEW.md#equipment-flange-finishes).
 - 2026-12-05: refined the exchanger cover so the center takes the shell paint and the outer bolt ring uses steel. [PIPELINE_PAINT_REVIEW.md](PIPELINE_PAINT_REVIEW.md#equipment-flange-finishes).
 - 2026-12-05: made DCS stream names and routes editable, seeded the test-world console labels, and reviewed simulator GUI reuse. [GUI_BATCH_REVIEW.md](GUI_BATCH_REVIEW.md#dcs-stream-editing-and-simulator-parity).
+- 2026-12-05: added port hovers, live stream readings and route undo, redo and reset to DCS using shared simulator GUI code. [GUI_BATCH_REVIEW.md](GUI_BATCH_REVIEW.md#dcs-port-hovers-live-stream-readings-and-route-history).
 
 ## Documents
 
