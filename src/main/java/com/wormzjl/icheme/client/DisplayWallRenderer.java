@@ -1,6 +1,8 @@
 package com.wormzjl.icheme.client;
 
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.wormzjl.icheme.client.gui.control.WallDetails;
 import com.wormzjl.icheme.client.gui.control.WallPainter;
 import com.wormzjl.icheme.science.control.WallShapes;
 import com.wormzjl.icheme.world.level.block.DisplayPanelBlock;
@@ -22,8 +24,8 @@ import org.joml.Matrix4f;
 /**
  * A display wall's face in the world (control system brief 20, section 4.3), drawn by its origin panel: one quad over the
  * whole wall, {@link #FRONT} in front of the panels' screens, with the wall's picture ({@link DisplayWallTextures}), full
- * bright with no shading ({@code RenderType.text}: its shader multiplies by the light map only, where
- * {@code entityTranslucentEmissive}'s shades by the normal). Before the first view the words "NO DATA LINK" (no cable at the
+ * bright with no shading ({@code RenderType.text}). Labels and trend traces can draw directly in front of that quad at the
+ * game's render resolution. Before the first view the words "NO DATA LINK" (no cable at the
  * wall's socket) or "WAITING". A panel of a group that forms no wall shows the group's state on its lower-left panel.
  * The render box is the whole wall.
  */
@@ -32,6 +34,8 @@ public final class DisplayWallRenderer implements BlockEntityRenderer<DisplayPan
     public static final double FRONT = .5 / 16;
     /** The words' scale on the picture's px. */
     private static final float WORDS = 3;
+    /** Outward offsets on the picture's px. Traces sit between the background and the labels. */
+    private static final float TRACE_DEPTH = .25f, LABEL_DEPTH = .5f;
 
     public DisplayWallRenderer(BlockEntityRendererProvider.Context context) {
     }
@@ -46,11 +50,12 @@ public final class DisplayWallRenderer implements BlockEntityRenderer<DisplayPan
             return;
         }
         int cols = panel.cols(), rows = panel.rows();
-        var texture = DisplayWallTextures.texture(panel.getBlockPos());
+        var pos = panel.getBlockPos();
+        var texture = DisplayWallTextures.texture(pos);
         if (texture == null) {
             var mc = Minecraft.getInstance();
             boolean linked = mc.level != null && panel.dataPort() != null && DataControlRenderer.connected(mc.level, panel.dataPort());
-            var received = DisplayWallViews.get(panel.getBlockPos());
+            var received = DisplayWallViews.get(pos);
             String status = received == null ? "" : received.view().getString("status");
             if (status.isEmpty()) status = linked ? "waiting" : "no_link";
             words(pose, buffers, facing, cols, rows, Component.translatable("gui.icheme.control.wall." + status).getString());
@@ -69,6 +74,47 @@ public final class DisplayWallRenderer implements BlockEntityRenderer<DisplayPan
         v.addVertex(m, x1, y0, z1).setColor(255, 255, 255, 255).setUv(1, 0).setLight(LightTexture.FULL_BRIGHT);
         v.addVertex(m, x1, y1, z1).setColor(255, 255, 255, 255).setUv(1, 1).setLight(LightTexture.FULL_BRIGHT);
         v.addVertex(m, x0, y1, z0).setColor(255, 255, 255, 255).setUv(0, 1).setLight(LightTexture.FULL_BRIGHT);
+
+        var picture = DisplayWallTextures.picture(pos);
+        if (picture == null || (picture.details().strokes().isEmpty() && picture.details().labels().isEmpty())) return;
+        var camera = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
+        double distance = (camera.x - pos.getX() - .5) * n.getX() + (camera.z - pos.getZ() - .5) * n.getZ();
+        if (distance > front + LABEL_DEPTH / WallPainter.CELL) drawDetails(picture, m, buffers, facing, rows);
+    }
+
+    private static void drawDetails(DisplayWallTextures.Picture picture, Matrix4f pose, MultiBufferSource buffers,
+                                    Direction facing, int rows) {
+        var details = picture.details();
+        var transform = new Matrix4f(pose).mul(face(facing, rows));
+        if (!details.strokes().isEmpty()) {
+            // Text background's untextured quads share the wall's full-bright lighting and distance fog.
+            var vertices = buffers.getBuffer(RenderType.textBackground());
+            for (var stroke : details.strokes()) drawTrace(vertices, transform, stroke);
+        }
+        var labels = details.labels();
+        var glyphs = picture.labelGlyphs();
+        var font = Minecraft.getInstance().font;
+        var labelPose = new Matrix4f();
+        for (int i = 0; i < labels.size(); i++) {
+            var label = labels.get(i);
+            labelPose.set(transform).translate(label.x(), label.y(), LABEL_DEPTH).scale(label.scale(), label.scale(), 1);
+            font.drawInBatch(glyphs.get(i), 0, 0, label.colour(), false, labelPose, buffers,
+                    Font.DisplayMode.NORMAL, 0, LightTexture.FULL_BRIGHT);
+        }
+    }
+
+    /** A square cap closes the joins between segments and keeps a single sample visible. */
+    private static void drawTrace(VertexConsumer vertices, Matrix4f pose, WallDetails.Stroke stroke) {
+        float dx = stroke.x1() - stroke.x0(), dy = stroke.y1() - stroke.y0();
+        float length = (float) Math.sqrt(dx * dx + dy * dy), half = stroke.width() / 2;
+        float capX = length == 0 ? half : dx * half / length, capY = length == 0 ? 0 : dy * half / length;
+        float x0 = stroke.x0() - capX, y0 = stroke.y0() - capY;
+        float x1 = stroke.x1() + capX, y1 = stroke.y1() + capY;
+        int colour = stroke.colour();
+        vertices.addVertex(pose, x0 + capY, y0 - capX, TRACE_DEPTH).setColor(colour).setLight(LightTexture.FULL_BRIGHT);
+        vertices.addVertex(pose, x0 - capY, y0 + capX, TRACE_DEPTH).setColor(colour).setLight(LightTexture.FULL_BRIGHT);
+        vertices.addVertex(pose, x1 - capY, y1 + capX, TRACE_DEPTH).setColor(colour).setLight(LightTexture.FULL_BRIGHT);
+        vertices.addVertex(pose, x1 + capY, y1 - capX, TRACE_DEPTH).setColor(colour).setLight(LightTexture.FULL_BRIGHT);
     }
 
     /** {@code text} at the middle of a face of {@code cols} by {@code rows} panels, on the picture's px. */

@@ -161,6 +161,34 @@ class TrendPlotTest {
     }
 
     @Test
+    void theSeparateTraceLayerPreservesRunsGapsAndPlotLabels() {
+        int blue = 0xFF5AA9E6, green = 0xFF1D9E75;
+        var samples = new float[]{0, 0, 0, 2, Float.NaN, 1};
+        var layout = TrendPlot.layout(BOX, List.of(new TrendPlot.Line(samples, blue), new TrendPlot.Line(new float[]{4}, green)), M);
+        var marks = List.of("5 min", "now");
+        var raster = new Recording();
+        var layered = new Recording();
+        record Stroke(float x0, float y0, float x1, float y1, float width, int colour) {}
+        var strokes = new ArrayList<Stroke>();
+        layout.draw(raster, marks, 0, null, "", BOX);
+        layout.draw(layered, marks, 0, null, "", BOX,
+                (x0, y0, x1, y1, width, colour) -> strokes.add(new Stroke(x0, y0, x1, y1, width, colour)));
+
+        var area = layout.area();
+        float bottom = area.y1() + 0.5f, top = area.y0() + 0.5f, right = area.x1() + 0.5f;
+        float flatEnd = TrendPlot.x(area, 2, samples.length) + 0.5f, peak = TrendPlot.x(area, 3, samples.length) + 0.5f;
+        float isolated = TrendPlot.y(area, 1, 0, 2) + 0.5f, flat = TrendPlot.y(area, 4, 4, 4) + 0.5f;
+        assertEquals(List.of(new Stroke(area.x0() + 0.5f, bottom, flatEnd, bottom, 1, blue),
+                new Stroke(flatEnd, bottom, peak, top, 1, blue),
+                new Stroke(right, isolated, right, isolated, 1, blue),
+                new Stroke(right, flat, right, flat, 1, green)), strokes);
+        assertTrue(raster.fills.stream().anyMatch(f -> f[4] == blue && f[0] >= area.x0()));
+        assertTrue(layered.fills.stream().noneMatch(f -> (f[4] == blue || f[4] == green) && f[0] >= area.x0()));
+        assertEquals(raster.texts, layered.texts);
+        for (int i = 0; i < raster.textAt.size(); i++) assertArrayEquals(raster.textAt.get(i), layered.textAt.get(i));
+    }
+
+    @Test
     void theRulerAndHoverIdentifyThePenInItsDisplayUnits() {
         var pressure = new TrendPlot.Line(new float[]{100_000, 125_000, 200_000}, 0xFF1D9E75, "PT-101", "bar", pa -> pa / 100_000, List.of());
         var temperature = new TrendPlot.Line(new float[]{273.15f, 348.15f, 373.15f}, 0xFFEF9F27, "TT-101", "°C",

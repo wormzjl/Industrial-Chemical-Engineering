@@ -120,6 +120,12 @@ public final class WallPainter {
     /** Paints a mirrored page, reusing the plant layout and bubble geometry where they still describe the current snapshot. */
     public static List<Hit> mirror(Canvas c, Skin skin, WallView view, CompoundTag display, int cols, int rows,
                                   ProgramUnits units, HeatControlColumn.Texts t, @Nullable LayoutCache cache) {
+        return mirror(c, skin, view, display, cols, rows, units, t, cache, null);
+    }
+
+    /** Can send the Trends data strokes to a separate foreground layer while drawing the grid on the canvas. */
+    public static List<Hit> mirror(Canvas c, Skin skin, WallView view, CompoundTag display, int cols, int rows,
+                                  ProgramUnits units, HeatControlColumn.Texts t, @Nullable LayoutCache cache, TrendPlot.@Nullable Trace trace) {
         if (!display.contains("screen", Tag.TAG_COMPOUND)) return paint(c, skin, view, cols, rows, t);
         var screen = display.getCompound("screen");
         String tab = screen.getString("tab");
@@ -144,7 +150,7 @@ public final class WallPainter {
         if (tags) {
             drawTags(c, display, w, h, body, compactTags, units, t);
         } else if (tab.equals("TRENDS")) {
-            drawTrends(c, skin, display, screen, w, h, body, units, t);
+            drawTrends(c, skin, display, screen, w, h, body, units, t, trace);
         }
         return List.of();
     }
@@ -189,7 +195,7 @@ public final class WallPainter {
     private record TagRow(String name, String value, int valueWidth) {}
 
     private static void drawTrends(Canvas c, Skin skin, CompoundTag display, CompoundTag screen, int w, int h, int body,
-                                   ProgramUnits units, HeatControlColumn.Texts t) {
+                                   ProgramUnits units, HeatControlColumn.Texts t, TrendPlot.@Nullable Trace trace) {
         var readings = display.getCompound("trends").getList("readings", Tag.TAG_COMPOUND);
         var m = c.measure();
         int line = m.height() + (h == CELL ? 1 : 3), columns = 2;
@@ -214,7 +220,7 @@ public final class WallPainter {
             c.text(m.cut(reading + "  " + value, w / columns - 14), x, y, colour);
         }
         var marks = TrendPlot.marks(screen.getInt("spanSeconds"), t);
-        TrendPlot.layout(plot, points, m).draw(c, marks, selected, null, "", plot);
+        TrendPlot.layout(plot, points, m).draw(c, marks, selected, null, "", plot, trace);
     }
 
     // ---- The layouts ----

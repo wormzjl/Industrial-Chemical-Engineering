@@ -4,6 +4,7 @@ import com.google.gson.JsonParser;
 import com.wormzjl.icheme.client.gui.common.kit.Canvas;
 import com.wormzjl.icheme.client.gui.common.kit.Measure;
 import com.wormzjl.icheme.client.gui.common.kit.Rect;
+import com.wormzjl.icheme.client.gui.control.WallDetails;
 import com.wormzjl.icheme.client.gui.control.WallPainter;
 import com.wormzjl.icheme.science.control.WallShapes;
 import org.junit.jupiter.api.Test;
@@ -15,6 +16,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -30,6 +32,8 @@ class DisplayWallTexturesTest {
             var first = providers.get(0).getAsJsonObject();
             assertEquals("ttf", first.get("type").getAsString());
             assertEquals("icheme:lato_semibold.ttf", first.get("file").getAsString());
+            assertEquals(11f, first.get("size").getAsFloat());
+            assertEquals(2f, first.get("oversample").getAsFloat());
             var fallback = providers.get(1).getAsJsonObject();
             assertEquals("reference", fallback.get("type").getAsString());
             assertEquals("minecraft:default", fallback.get("id").getAsString());
@@ -81,6 +85,21 @@ class DisplayWallTexturesTest {
         assertEquals("12", wall.measure().cut("123", 35));
         wall.text("123", 17.5f, 23.25f, 1, 0);
         assertEquals(List.of(new Text("123", 8, 11, 1)), target.texts());
+    }
+
+    @Test
+    void foregroundLabelsKeepTheirLogicalSizeAndClippedTextStaysInTheFramebuffer() {
+        var detail = new WallDetails.Capture(64);
+        var font = Measure.fixed(6);
+        var clip = new Rect(5, 8, 45, 20);
+        assertTrue(detail.label("PT-1", 8, 10, 1, 0xffeeeeee, font, clip));
+        assertFalse(detail.label("PT-2", 28, 10, 1, 0xffeeeeee, font, clip));
+        assertFalse(detail.label("PT-3", 8, 23, 1, 0xffeeeeee, font, clip));
+        detail.stroke(20, 40, 24, 52, 1, 0xff35c5a5);
+
+        var picture = detail.finish();
+        assertEquals(List.of(new WallDetails.Label("PT-1", 16, 20, 2, 0xffeeeeee)), picture.labels());
+        assertEquals(List.of(new WallDetails.Stroke(20, 40, 24, 52, 2, 0xff35c5a5)), picture.strokes());
     }
 
     private record Text(String text, float x, float y, float scale) {}

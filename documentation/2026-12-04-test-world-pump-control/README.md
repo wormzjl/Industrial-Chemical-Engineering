@@ -38,6 +38,7 @@ The owner saw the test world's desalter put out no products, its wash water stru
 - 2026-12-05: followed up on incorrect pipeline connections on the DCS and linked wall. External connections between exposed column ports and furnace coils are kept, and the pipe router accounts for the column frame and boundary runs. Thirty-three focused checks passed. [GUI_BATCH_REVIEW.md](GUI_BATCH_REVIEW.md#dcs-pipe-routing-and-external-crossovers).
 - 2026-12-05: improved display-wall text at the existing framebuffer resolution. The reduced-density canvas keeps native glyph sizes, and layout reserves room for the text. Twenty-eight focused checks passed. [GUI_BATCH_REVIEW.md](GUI_BATCH_REVIEW.md#display-wall-text-clarity).
 - 2026-12-05: switched the display wall to anti-aliased Lato Semibold with Minecraft's glyph fallback. Twenty-five focused checks passed, and Tags software previews covered all five bundled languages. [GUI_BATCH_REVIEW.md](GUI_BATCH_REVIEW.md#anti-aliased-wall-font-and-locales).
+- 2026-12-05: drew Tags and Trends text and trend traces directly in the world over the wall framebuffer. Twenty-four focused checks passed, and software previews covered all five bundled languages and gaps in trend data. [GUI_BATCH_REVIEW.md](GUI_BATCH_REVIEW.md#display-wall-foreground-layers).
 
 ## Documents
 

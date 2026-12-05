@@ -139,3 +139,11 @@ The desalter crop reported during this check shows open-end boxes on the heater 
 The Tags crop showed the blocky glyph edges of Minecraft's bitmap font even at native pixel size. The in-world wall now draws an 11 px Lato Semibold TrueType face with a 12 px line height. Drawing, truncation and layout use that font's metrics. Tags fits its columns to the visible names and values when there is room. One-panel-high walls keep seven short rows. The 16×10 wall still uses a 1024×640 framebuffer.
 
 Lato 2.015 Semibold is bundled unmodified under the SIL Open Font License. Minecraft's default font is the fallback for glyphs missing from Lato, including Chinese and Japanese characters. Twenty-five focused checks passed. The same-resolution Tags previews used the packaged font, shipped messages, representative names and engineering values for English, French, Spanish, Simplified Chinese, and Japanese. All 40 names and 40 values with units fit without overlaps or missing glyphs. The CJK preview used the actual Minecraft Unicode glyphs with software interpolation. Live OpenGL rendering remains unverified.
+
+## Display wall foreground layers
+
+On the linked wall, Tags and Trends capture text and sample positions during the normal repaint. The wall renderer draws those details directly at the game's render resolution. Trend traces are continuous between finite adjacent samples, with gaps at missing readings. A chart's grid and background and the Flowsheet still use the wall's cached texture. Text that intersects a clip edge uses the same framebuffer scissor as before. The 16×10 wall keeps its 1024×640 framebuffer.
+
+The wall's 11 px TrueType face now samples its glyph atlas at twice that density. Minecraft's glyph fallback still supplies Chinese and Japanese characters. Layout and visual text order are cached at repaint. The foreground draws through the game's shared buffers and depth testing.
+
+Twenty-four focused checks passed across the framebuffer, wall painter and trends. At a simulated 2× projection, software previews kept eight complete tag values and all 18 label placements in each of the five bundled languages. The Trends preview drew two runs with a gap at the missing sample. Live sharpness, occlusion and rendering cost remain unverified.

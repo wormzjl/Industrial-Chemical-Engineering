@@ -132,7 +132,10 @@ class WallPainterTest {
 
         var target = new Recording();
         var nativeText = ScaledCanvas.withNativeText(target, .5);
-        WallPainter.mirror(nativeText, PanelSkin.DARK, view(WallFacts.Layout.PANES, false), display, 16, 10, units, T);
+        var details = new WallDetails.Capture(64);
+        WallPainter.mirror(nativeText, PanelSkin.DARK, view(WallFacts.Layout.PANES, false), display, 16, 10, units, T,
+                null, details::stroke);
+        assertEquals(8, details.finish().strokes().size());
         var title = target.free.stream().filter(draw -> "control.dcs.tab.trends".equals(draw.text())).findFirst().orElseThrow();
         var chartLabel = target.free.stream().filter(draw -> "2  PT-101 (bar)".equals(draw.text())).findFirst().orElseThrow();
         assertEquals(9, title.y1() - title.y0());

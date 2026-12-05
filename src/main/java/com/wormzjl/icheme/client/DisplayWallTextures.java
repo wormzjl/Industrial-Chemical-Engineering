@@ -15,6 +15,7 @@ import com.wormzjl.icheme.client.gui.common.kit.ScaledCanvas;
 import com.wormzjl.icheme.client.gui.common.kit.Sprite;
 import com.wormzjl.icheme.client.gui.control.PlantOverlay;
 import com.wormzjl.icheme.client.gui.control.ProgramUnits;
+import com.wormzjl.icheme.client.gui.control.WallDetails;
 import com.wormzjl.icheme.client.gui.control.WallPainter;
 import com.wormzjl.icheme.client.gui.control.WallView;
 import com.wormzjl.icheme.client.gui.control.WallViews;
@@ -28,10 +29,14 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.core.BlockPos;
+import net.minecraft.locale.Language;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.FormattedText;
+import net.minecraft.network.chat.Style;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.ResourceManager;
+import net.minecraft.util.FormattedCharSequence;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -49,6 +54,7 @@ import java.util.Map;
 /**
  * The display walls' pictures (control system brief 20, section 4.3): one {@link TextureTarget} a wall whose view this client
  * holds, drawn by {@link WallPainter} through the game's {@code GuiGraphics} and font at 128 logical pixels per panel.
+ * Tags and Trends also capture their text and data traces for direct world rendering.
  * Large walls lower the target's pixel density to stay within the same area budget. Each target keeps its flowsheet
  * layout between repaints. A new view, changed display settings, a resource reload,
  * a wall resize or an unacknowledged alarm's blink redraws the picture (1 s on, 1 s off: in the off phase a bubble or a
@@ -61,11 +67,17 @@ public final class DisplayWallTextures {
 
     /** The pixel area of the original maximum wall at full resolution. */
     private static final int TARGET_PIXEL_BUDGET = 1024 * 640;
-    private static final ResourceLocation WALL_FONT = ResourceLocation.fromNamespaceAndPath(IChemE.MOD_ID, "display_wall");
+    static final ResourceLocation WALL_FONT = ResourceLocation.fromNamespaceAndPath(IChemE.MOD_ID, "display_wall");
     private static final int WALL_FONT_LINE = 12;
+    private static final Style WALL_STYLE = Style.EMPTY.withFont(WALL_FONT);
 
-    /** A wall's picture: the view it shows (the on phase's) and the hit list drawn with it. */
-    public record Picture(WallView view, List<WallPainter.Hit> hits) {}
+    /** A wall's picture: the on-phase view, hit list and foreground drawn with the framebuffer. */
+    public record Picture(WallView view, List<WallPainter.Hit> hits, WallDetails details, List<FormattedCharSequence> labelGlyphs) {
+        Picture(WallView view, List<WallPainter.Hit> hits, WallDetails details) {
+            this(view, hits, details, details.labels().stream()
+                    .map(label -> Language.getInstance().getVisualOrder(FormattedText.of(label.text(), WALL_STYLE))).toList());
+        }
+    }
 
     /** One wall's target and what it was last drawn from. */
     private static final class Entry {
@@ -208,13 +220,13 @@ public final class DisplayWallTextures {
             if (languageChanged) e.layout.clear();
             var view = viewChanged || previous == null ? WallViews.of(received.view(), null, displayUnits, DisplayWallTextures::tr) : previous.view();
             boolean blinks = blinks(view);
-            var hits = draw(e, blinks && off ? acknowledged(view) : view, received.view(), displayUnits);
+            var picture = draw(e, view, received.view(), displayUnits, blinks && off);
             e.serial = received.serial();
             e.units = units;
             e.language = language;
             e.off = off;
             e.blinks = blinks;
-            e.picture = new Picture(view, hits);
+            e.picture = picture;
         }
     }
 
@@ -254,9 +266,11 @@ public final class DisplayWallTextures {
      * Draws {@code view} on {@code e}'s target: the target bound with its own viewport, an orthographic projection in framebuffer
      * pixels, the painter through a {@code GuiGraphics} on the game font, then the main target and the projection back.
      */
-    private static List<WallPainter.Hit> draw(Entry e, WallView view, CompoundTag display, ProgramUnits units) {
+    private static Picture draw(Entry e, WallView view, CompoundTag display, ProgramUnits units, boolean blinkOff) {
         var mc = Minecraft.getInstance();
         int w = e.cols * e.pixelsPerPanel, h = e.rows * e.pixelsPerPanel;
+        String page = display.getCompound("screen").getString("tab");
+        var details = page.equals("TAGS") || page.equals("TRENDS") ? new WallDetails.Capture(e.pixelsPerPanel) : null;
         var projection = new Matrix4f(RenderSystem.getProjectionMatrix());
         var sorting = RenderSystem.getVertexSorting();
         var modelView = RenderSystem.getModelViewStack();
@@ -270,10 +284,10 @@ public final class DisplayWallTextures {
         List<WallPainter.Hit> hits;
         try {
             var g = new GuiGraphics(mc, mc.renderBuffers().bufferSource());
-            var target = new TargetCanvas(GuiCanvas.withFont(g, mc.font, WALL_FONT, WALL_FONT_LINE), g, h);
+            var target = new TargetCanvas(GuiCanvas.withFont(g, mc.font, WALL_FONT, WALL_FONT_LINE), g, new Rect(0, 0, w, h), details);
             try {
-                hits = WallPainter.mirror(paintCanvas(target, e.pixelsPerPanel), PanelSkin.DARK, view, display, e.cols, e.rows, units,
-                        DisplayWallTextures::tr, e.layout);
+                hits = WallPainter.mirror(paintCanvas(target, e.pixelsPerPanel), PanelSkin.DARK, blinkOff ? acknowledged(view) : view,
+                        display, e.cols, e.rows, units, DisplayWallTextures::tr, e.layout, details == null ? null : details::stroke);
             } finally {
                 target.done();
             }
@@ -283,7 +297,7 @@ public final class DisplayWallTextures {
             RenderSystem.setProjectionMatrix(projection, sorting);
             mc.getMainRenderTarget().bindWrite(true);
         }
-        return hits;
+        return new Picture(view, hits, details == null ? WallDetails.EMPTY : details.finish());
     }
 
     /**
@@ -292,13 +306,15 @@ public final class DisplayWallTextures {
     private static final class TargetCanvas implements Canvas {
         private final Canvas c;
         private final GuiGraphics g;
-        private final int height;
+        private final Rect bounds;
+        private final @Nullable WallDetails.Capture details;
         private final ArrayDeque<Rect> clips = new ArrayDeque<>();
 
-        TargetCanvas(Canvas c, GuiGraphics g, int height) {
+        TargetCanvas(Canvas c, GuiGraphics g, Rect bounds, @Nullable WallDetails.Capture details) {
             this.c = c;
             this.g = g;
-            this.height = height;
+            this.bounds = bounds;
+            this.details = details;
         }
 
         @Override
@@ -313,12 +329,18 @@ public final class DisplayWallTextures {
 
         @Override
         public void text(String text, int x, int y, int argb) {
-            c.text(text, x, y, argb);
+            if (!captureText(text, x, y, 1, argb)) c.text(text, x, y, argb);
         }
 
         @Override
         public void text(String text, float x, float y, float scale, int argb) {
-            c.text(text, x, y, scale, argb);
+            if (!captureText(text, x, y, scale, argb)) c.text(text, x, y, scale, argb);
+        }
+
+        private boolean captureText(String text, float x, float y, float scale, int argb) {
+            if (details == null) return false;
+            var clip = clips.peek();
+            return details.label(text, x, y, scale, argb, measure(), clip == null ? bounds : clip);
         }
 
         @Override
@@ -334,12 +356,10 @@ public final class DisplayWallTextures {
         @Override
         public void clip(Rect area) {
             var top = clips.peek();
-            if (top != null) {
-                int x0 = Math.max(top.x(), area.x()), y0 = Math.max(top.y(), area.y());
-                int x1 = Math.min(top.right(), area.right()), y1 = Math.min(top.bottom(), area.bottom());
-                area = new Rect(x0, y0, Math.max(0, x1 - x0), Math.max(0, y1 - y0));
-            }
-            clips.push(area);
+            if (top == null) top = bounds;
+            int x0 = Math.max(top.x(), area.x()), y0 = Math.max(top.y(), area.y());
+            int x1 = Math.min(top.right(), area.right()), y1 = Math.min(top.bottom(), area.bottom());
+            clips.push(new Rect(x0, y0, Math.max(0, x1 - x0), Math.max(0, y1 - y0)));
             apply();
         }
 
@@ -354,7 +374,7 @@ public final class DisplayWallTextures {
             GuiCanvas.drawOut(g);
             var top = clips.peek();
             if (top == null) RenderSystem.disableScissor();
-            else RenderSystem.enableScissor(top.x(), height - top.bottom(), top.w(), top.h());
+            else RenderSystem.enableScissor(top.x(), bounds.h() - top.bottom(), top.w(), top.h());
         }
 
         void done() {

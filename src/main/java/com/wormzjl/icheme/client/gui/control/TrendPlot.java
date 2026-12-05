@@ -23,6 +23,12 @@ import org.jetbrains.annotations.Nullable;
 public final class TrendPlot {
     private TrendPlot() {}
 
+    /** Draws a sample segment in plot coordinates. Coincident endpoints draw a single point. */
+    @FunctionalInterface
+    public interface Trace {
+        void draw(float x0, float y0, float x1, float y1, float width, int colour);
+    }
+
     /** A reading's samples in SI, oldest first, with its own display conversion or two alarm state labels. */
     public record Line(float[] points, int colour, String id, String unit, DoubleUnaryOperator display, List<String> states) {
         public Line(float[] points, int colour) {
@@ -273,13 +279,19 @@ public final class TrendPlot {
         }
 
         public void draw(Canvas c, List<String> marks, int preferred, @Nullable Hover hover, String cursorTime, Rect visible) {
+            draw(c, marks, preferred, hover, cursorTime, visible, null);
+        }
+
+        /** Lets a non-interactive display draw the samples on its own layer. */
+        public void draw(Canvas c, List<String> marks, int preferred, @Nullable Hover hover, String cursorTime, Rect visible,
+                         @Nullable Trace trace) {
             if (area.x1() <= area.x0() || area.y1() - area.y0() < m.height()) return;
             int active = active(hover == null ? preferred : hover.pen());
             int cursor = hover == null ? -1 : hover.sample();
             int x = cursor < 0 ? -1 : TrendPlot.x(area, cursor, points);
             var hint = hover == null ? null : hint(hover, x, cursorTime, visible);
             c.batch(() -> {
-                var numbers = drawLines(c, area, lines, scales, marks);
+                var numbers = drawLines(c, area, lines, scales, marks, hover == null ? trace : null);
                 if (ruler && active >= 0) c.vLine(area.x0() - 2, area.y0() - 1, area.y1() + 1, lines.get(active).colour());
                 if (x >= 0) {
                     c.vLine(x, area.y0() - 1, area.y1() + 1, Palette.TEXT);
@@ -376,7 +388,7 @@ public final class TrendPlot {
         return BigDecimal.valueOf(value).setScale(decimals, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString();
     }
 
-    private static int[][] drawLines(Canvas c, Area a, List<Line> lines, List<Scale> scales, List<String> marks) {
+    private static int[][] drawLines(Canvas c, Area a, List<Line> lines, List<Scale> scales, List<String> marks, @Nullable Trace trace) {
         for (int i = 0; i <= LEVELS; i++)
             c.hLine(a.x0(), a.x1(), a.y0() + (a.y1() - a.y0()) * i / LEVELS, i == LEVELS ? Palette.LINE : GRID);
         int n = marks.size();
@@ -386,6 +398,10 @@ public final class TrendPlot {
             var line = lines.get(l);
             var scale = scales.get(l);
             if (scale == null) continue;
+            if (trace != null) {
+                numbers[l] = drawTrace(trace, a, line, scale);
+                continue;
+            }
             int lastX = Integer.MIN_VALUE, lastY = 0;
             var p = line.points();
             for (int i = 0; i < p.length; i++) {
@@ -409,6 +425,40 @@ public final class TrendPlot {
             }
         }
         return numbers;
+    }
+
+    private static int @Nullable [] drawTrace(Trace trace, Area a, Line line, Scale scale) {
+        int[] first = null;
+        int startX = 0, startY = 0, lastX = 0, lastY = 0;
+        boolean open = false;
+        var samples = line.points();
+        for (int i = 0; i < samples.length; i++) {
+            if (!Float.isFinite(samples[i])) {
+                if (open) stroke(trace, startX, startY, lastX, lastY, line.colour());
+                open = false;
+                continue;
+            }
+            int px = x(a, i, samples.length), py = y(a, line.plotValue(samples[i]), scale.least(), scale.most());
+            if (first == null) first = new int[] {px, py};
+            if (!open) {
+                startX = px;
+                startY = py;
+                open = true;
+            } else if (startY != lastY || py != lastY) {
+                // Flush the preceding segment when the line changes height. Flat runs stay one segment.
+                if (startX != lastX || startY != lastY) stroke(trace, startX, startY, lastX, lastY, line.colour());
+                startX = lastX;
+                startY = lastY;
+            }
+            lastX = px;
+            lastY = py;
+        }
+        if (open) stroke(trace, startX, startY, lastX, lastY, line.colour());
+        return first;
+    }
+
+    private static void stroke(Trace trace, int x0, int y0, int x1, int y1, int colour) {
+        trace.draw(x0 + 0.5f, y0 + 0.5f, x1 + 0.5f, y1 + 0.5f, 1.0f, colour);
     }
 
     private static void drawMarks(Canvas c, Area a, List<Line> lines, List<String> marks, int[][] numbers, @Nullable Rect hint, Measure m) {
