@@ -58,6 +58,7 @@ public final class WallPainter {
     public static final int LINE_READOUT = 11;
     /** Room round a fitted sheet, canvas px. */
     private static final int ROOM = 6;
+    private static final double MIRROR_LABEL_SCALE = 1.25;
     private static final int TRACK = 0xFF2C3A43;
 
     /** What a drawn item is. */
@@ -137,7 +138,7 @@ public final class WallPainter {
             int top = view.alarm().isEmpty() ? 0 : Math.max(ALARM, measure.height() + 11);
             if (top > 0) c.text(measure.cut(view.alarm(), w - 12), 6, 6, Palette.RED);
             var pick = new PlantOverlay.Pick(screen.getString("pickKind"), screen.getString("pickKey"), screen.getString("pickSlot"));
-            sheet(c, skin, view, new Rect(0, top, w, h - top), t, hits, pick, cache);
+            sheet(c, skin, view, new Rect(0, top, w, h - top), t, hits, pick, cache, MIRROR_LABEL_SCALE);
             return hits;
         }
         String title = t.get("control.dcs.tab." + tab.toLowerCase(Locale.ROOT));
@@ -341,7 +342,7 @@ public final class WallPainter {
         if (view.plant() == null) return null;
         var area = sheetArea(view, cols * CELL, rows * CELL);
         if (area.w() <= 0 || area.h() <= 0) return null;
-        var geometry = geometry(view.plant(), m);
+        var geometry = geometry(view.plant(), m, 1);
         return new Placement(area, fitted(view, area, geometry.layout(), geometry.overlay()));
     }
 
@@ -365,7 +366,7 @@ public final class WallPainter {
 
         Geometry resolve(PlantSheet current, Measure measure) {
             if (geometry == null || !current.equals(plant)) {
-                geometry = geometry(current, measure);
+                geometry = geometry(current, measure, MIRROR_LABEL_SCALE);
                 plant = current;
             }
             return geometry;
@@ -379,9 +380,13 @@ public final class WallPainter {
 
     record Geometry(SheetLayout layout, PlantOverlay.Overlay overlay) {}
 
-    private static Geometry geometry(PlantSheet plant, Measure measure) {
+    private static Geometry geometry(PlantSheet plant, Measure measure, double labelScale) {
         var layout = PlantOverlay.layout(plant, measure);
-        var overlay = PlantOverlay.place(layout, plant.bubbles(), b -> Math.max(measure.width(b.id()), 40));
+        // Budget room for a long reading before fitting the mirrored view, without moving labels on each sample.
+        int readingWidth = labelScale > 1 ? Math.max(40, measure.width("-0000.0 kg/min") + 2) : 40;
+        var overlay = PlantOverlay.place(layout, plant.bubbles(),
+                b -> (int) Math.ceil(Math.max(measure.width(b.id()), readingWidth) * labelScale),
+                (int) Math.ceil(PlantOverlay.H * labelScale));
         return new Geometry(layout, overlay);
     }
 
@@ -390,22 +395,22 @@ public final class WallPainter {
 
     /** The station's sheet in {@code area}, fitted to the framed part or the whole sheet; its tiles and bubbles join the hit list. */
     private static @Nullable Drawn sheet(Canvas c, Skin skin, WallView view, Rect area, HeatControlColumn.Texts t, List<Hit> hits) {
-        return sheet(c, skin, view, area, t, hits, null, null);
+        return sheet(c, skin, view, area, t, hits, null, null, 1);
     }
 
     private static @Nullable Drawn sheet(Canvas c, Skin skin, WallView view, Rect area, HeatControlColumn.Texts t, List<Hit> hits,
-                                         PlantOverlay.@Nullable Pick pick, @Nullable LayoutCache cache) {
+                                         PlantOverlay.@Nullable Pick pick, @Nullable LayoutCache cache, double labelScale) {
         var plant = view.plant();
         if (plant == null || area.w() <= 0 || area.h() <= 0) return null;
         var measure = c.measure();
-        var geometry = cache == null ? geometry(plant, measure) : cache.resolve(plant, measure);
+        var geometry = cache == null ? geometry(plant, measure, labelScale) : cache.resolve(plant, measure);
         var layout = geometry.layout();
         var overlay = geometry.overlay();
         var v = fitted(view, area, layout, overlay);
         var selection = pick != null && pick.kind().equals("tile") ? new SheetGestures.Selection(true, pick.key()) : null;
-        SheetPainter.draw(c, layout, new SheetState(layout.sheet(), null, null, 0, null), v, selection, null, t);
+        SheetPainter.draw(c, layout, new SheetState(layout.sheet(), null, null, 0, null), v, selection, null, t, null, labelScale);
         c.clip(area);
-        var p = new FlowsheetPainter(c, (int) Math.round(v.canvasX(0)), (int) Math.round(v.canvasY(0)), v.zoom(), 1);
+        var p = new FlowsheetPainter(c, (int) Math.round(v.canvasX(0)), (int) Math.round(v.canvasY(0)), v.zoom(), labelScale);
         boolean bubble = pick != null && (pick.kind().equals("instrument") || pick.kind().equals("controller"));
         PlantOverlay.draw(c, p, overlay, view.shown(), v.zoom(), bubble ? pick.key() : null, skin.glass());
         if (pick != null && pick.kind().equals("member")) {

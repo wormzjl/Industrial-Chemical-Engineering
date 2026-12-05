@@ -53,10 +53,16 @@ public final class SheetPainter {
      */
     public static void draw(Canvas c, SheetLayout layout, SheetState state, SheetView view, SheetGestures.@Nullable Selection selected, SheetGestures.@Nullable Overlay overlay, HeatControlColumn.Texts t,
                             @Nullable Function<Flowsheet.Stream, @Nullable List<String>> conditions) {
+        draw(c, layout, state, view, selected, overlay, t, conditions, 1);
+    }
+
+    /** Draws the same diagram with proportionally larger labels for the wall display. */
+    public static void draw(Canvas c, SheetLayout layout, SheetState state, SheetView view, SheetGestures.@Nullable Selection selected, SheetGestures.@Nullable Overlay overlay, HeatControlColumn.Texts t,
+                            @Nullable Function<Flowsheet.Stream, @Nullable List<String>> conditions, double labelScale) {
         var box = view.box();
         c.clip(box);
         grid(c, view);
-        var p = new FlowsheetPainter(c, (int) Math.round(view.canvasX(0)), (int) Math.round(view.canvasY(0)), view.zoom(), 1);
+        var p = new FlowsheetPainter(c, (int) Math.round(view.canvasX(0)), (int) Math.round(view.canvasY(0)), view.zoom(), labelScale);
         String hidden = overlay == null ? null : overlay.hidden();
         for (var line : layout.lines()) {
             if (line.stream().id().equals(hidden) || line.points().length < 4) continue;
@@ -163,7 +169,9 @@ public final class SheetPainter {
         if (!p.labels()) return;
         for (var mark : box.marks()) p.tag(t.get("flowsheet." + mark.key(), mark.argument()), mark.x(), mark.y(), .5f, Palette.TEXT, PLATE);
         if (box.column()) {
-            int room = Math.max(2, p.px(5)), x0 = p.x(box.tagX()) - room, y0 = p.y(box.tagY() - 6), w = (int) Math.ceil(p.canvas().measure().width(box.unit().name()) * p.fontScale()) + 2 * room, h = Math.max(4, p.px(12));
+            int room = Math.max(2, p.px(5)), x0 = p.x(box.tagX()) - room, y0 = p.y(box.tagY() - 6);
+            int w = (int) Math.ceil(p.canvas().measure().width(box.unit().name()) * p.fontScale()) + 2 * room;
+            int h = Math.max(4, p.px(12));
             p.canvas().fill(x0, y0, x0 + w, y0 + h, PLATE);
             p.canvas().outline(x0, y0, w, h, frame(tone, look));
             p.tag(box.unit().name(), box.tagX(), box.tagY(), 0f, tone == SheetState.Tone.WARNING ? Palette.WARN : Palette.TEXT, 0);

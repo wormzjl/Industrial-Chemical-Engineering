@@ -87,6 +87,15 @@ class DisplayWallTexturesTest {
     }
 
     @Test
+    void glyphCoverageBoundsKeepTheLastTexelButExcludeTheAtlasGutter() {
+        int packed = WallText.packGlyphBounds(173.01f / 256, 249.01f / 256, 185.99f / 256, 255.99f / 256);
+        assertEquals(173, packed & 255);
+        assertEquals(185, packed >>> 8 & 255);
+        assertEquals(249, packed >>> 16 & 255);
+        assertEquals(255, packed >>> 24);
+    }
+
+    @Test
     void theDisplayAndItsLettersAreInFrontOfTheFullBlockForEveryFacing() {
         for (var facing : Direction.Plane.HORIZONTAL) {
             var face = DisplayWallRenderer.face(facing, 4);

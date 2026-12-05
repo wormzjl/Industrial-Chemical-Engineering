@@ -81,4 +81,15 @@ class FlowsheetPainterTest {
         p.label("Air", 10, 10, 1, Palette.TEXT);
         assertEquals(10 - 18, c.texts.getLast().x(), 1e-6, "anchored at its right");
     }
+
+    @Test
+    void enlargedWallLabelsUseTheSpaceAvailableInsideFixedPills() {
+        var c = new Recording();
+        var p = new FlowsheetPainter(c, 0, 0, .75, 1.25);
+        assertTrue(p.fitted("Shell", 100, 50, 44, Palette.TEXT));
+        assertEquals(.9375f, c.texts.getLast().scale());
+        assertTrue(p.fitted("Shell", 100, 50, 36, Palette.TEXT));
+        assertEquals(25f / 30, c.texts.getLast().scale(), 1e-6f);
+        assertFalse(p.fitted("Shell", 100, 50, 30, Palette.TEXT));
+    }
 }

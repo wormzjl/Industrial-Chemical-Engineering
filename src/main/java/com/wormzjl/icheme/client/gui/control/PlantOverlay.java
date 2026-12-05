@@ -151,6 +151,12 @@ public final class PlantOverlay {
      * Where none is free, the candidate that overlaps least. A label that crosses a line (a stream's or a column frame's edge) is {@code backed}: it draws on the glass's colour. Then the signal lines.
      */
     public static Overlay place(SheetLayout layout, List<PlantBubbles.Bubble> bubbles, java.util.function.ToIntFunction<PlantBubbles.Bubble> labelWidth) {
+        return place(layout, bubbles, labelWidth, H);
+    }
+
+    /** Places instrument labels with the line height reserved by the presentation. */
+    static Overlay place(SheetLayout layout, List<PlantBubbles.Bubble> bubbles,
+                         java.util.function.ToIntFunction<PlantBubbles.Bubble> labelWidth, int labelHeight) {
         var blocked = new ArrayList<Rect>();
         for (var b : layout.boxes()) {
             if (b.column() && b.block() != null) {
@@ -190,7 +196,7 @@ public final class PlantOverlay {
                         default -> anchor.y() + anchor.h() / 2;
                     };
                     var box = new Rect(cx - W / 2, cy - H / 2, W, H);
-                    var label = new Rect(box.right() + GAP, box.y(), lw, H);
+                    var label = new Rect(box.right() + GAP, cy - labelHeight / 2, lw, labelHeight);
                     var p = new Placed(bubble, cx, cy, box, label, anchor.x() + anchor.w() / 2, anchor.y() + anchor.h() / 2, lw > 0 && crosses(label, layout));
                     long area = overlap(box, blocked) + (lw > 0 ? overlap(label, blocked) : 0);
                     if (area == 0) chosen = p;

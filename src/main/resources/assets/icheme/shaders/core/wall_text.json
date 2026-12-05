@@ -1,5 +1,5 @@
 {
-    "vertex": "rendertype_text",
+    "vertex": "icheme:wall_text",
     "fragment": "icheme:wall_text",
     "samplers": [
         { "name": "Sampler0" },

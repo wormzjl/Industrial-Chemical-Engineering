@@ -271,8 +271,15 @@ public final class FlowsheetPainter {
 
     /** A label centred on design point ({@code x}, {@code y}), drawn only if it fits {@code width} design units; whether it was drawn. */
     public boolean fitted(String text, int x, int y, int width, int colour) {
-        if (c.measure().width(text) * fontScale() > width * scale - 2) return false;
-        label(text, x, y, 0.5f, colour);
+        float fs = fontScale();
+        int textWidth = c.measure().width(text);
+        double room = width * scale - 2;
+        if (textWidth * fs > room) {
+            // A display wall can enlarge free labels while keeping narrow, fixed tags readable at their ordinary size.
+            if (font <= 1 || textWidth * Math.clamp(scale, MIN_FONT, 1.0) > room) return false;
+            fs = (float) (room / textWidth);
+        }
+        label(text, x, y, 0.5f, colour, fs);
         return true;
     }
 
@@ -286,7 +293,10 @@ public final class FlowsheetPainter {
 
     /** A label at design point ({@code x}, {@code y}), its anchor 0 at its left, 0.5 its centre, 1 its right. */
     public void label(String text, int x, int y, float anchor, int colour) {
-        float fs = fontScale();
+        label(text, x, y, anchor, colour, fontScale());
+    }
+
+    private void label(String text, int x, int y, float anchor, int colour, float fs) {
         float w = c.measure().width(text) * fs;
         c.text(text, x(x) - w * anchor, y(y) - c.measure().height() * fs / 2 + fs, fs, colour);
     }
