@@ -42,6 +42,7 @@ The owner saw the test world's desalter put out no products, its wash water stru
 - 2026-12-05: switched the display wall to Minecraft's default font and kept the foreground layers. Four focused checks passed, and Tags and Trends previews covered all five languages with Force Unicode Font off and on. [GUI_BATCH_REVIEW.md](GUI_BATCH_REVIEW.md#minecraft-default-font-on-the-display-wall).
 - 2026-12-05: checked the paired crude-unit wall live with both font settings and recorded frame times. Unicode text lost thin strokes at the test position. Moving closer or returning to the standard font made the text readable. [GUI_BATCH_REVIEW.md](GUI_BATCH_REVIEW.md#live-wall-font-and-frame-times).
 - 2026-12-05: filtered subpixel wall glyphs, cached text vertices and limited framebuffer repaints to one visible wall per frame. Five focused checks passed, and the software replay covered all bundled languages in both font modes. [GUI_BATCH_REVIEW.md](GUI_BATCH_REVIEW.md#filtered-wall-glyphs-and-paced-repaints).
+- 2026-12-05: traced the negative crude-feed reading and referenced DCS meter readings to the pump discharge on mover runs. [GUI_BATCH_REVIEW.md](GUI_BATCH_REVIEW.md#crude-feed-flow-sign-on-the-dcs).
 
 ## Documents
 

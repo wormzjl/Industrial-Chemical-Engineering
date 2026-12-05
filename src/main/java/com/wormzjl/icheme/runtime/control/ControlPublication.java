@@ -272,13 +272,13 @@ final class ControlPublication {
         }
     }
 
-    void publish(Map<UUID, ControlInput> sensors, Map<UUID, Sensor.Reading> readings) {
+    void publish(Map<UUID, ControlInput> sensors, Map<UUID, Sensor.Reading> readings, Map<UUID, Sensor.Reading> displayReadings) {
         // Publication is only built for active requests. Opening a menu only replays this cache.
         watchers.removeIf(m -> !m.stillValid(m.player()) || m.player().containerMenu != m);
         var refreshed = new HashSet<UUID>();
         for (var menu : watchers) {
             var owner = menu.panel();
-            if (refreshed.add(owner)) refresh(owner, sensors, readings);
+            if (refreshed.add(owner)) refresh(owner, sensors, readings, displayReadings);
             var current = published.get(owner);
             if (menu.column() > 0) updateColumnView(current, menu.column());
             menu.publish(pageView(menu, current));
@@ -286,17 +286,18 @@ final class ControlPublication {
         walls.publish(id -> facts.panel(id) == null || !facts.panel(id).isWall(), id -> {
             var wall = facts.panel(id);
             var source = hosts.wallSource(wall);
-            if (source != null && refreshed.add(source.id())) refresh(source.id(), sensors, readings);
+            if (source != null && refreshed.add(source.id())) refresh(source.id(), sensors, readings, displayReadings);
             return linkedView(wall, source, source == null ? null : published.get(source.id()));
         }, wallSender);
     }
 
     /** Builds station {@code owner}'s snapshot and caches it with its columns' views, histories and plant sheet. */
-    private void refresh(UUID owner, Map<UUID, ControlInput> sensors, Map<UUID, Sensor.Reading> readings) {
+    private void refresh(UUID owner, Map<UUID, ControlInput> sensors, Map<UUID, Sensor.Reading> readings,
+                         Map<UUID, Sensor.Reading> displayReadings) {
         var previous = published.get(owner);
         long topology = facts.topologyRevision();
         var selected = previous != null && previous.topology() == topology ? previous.columns() : new HashMap<Long, byte[]>();
-        var view = snapshot(owner, sensors, readings);
+        var view = snapshot(owner, sensors, readings, displayReadings);
         var plant = plants.get(owner);
         published.put(owner, new Published(view, topology, selected, trends.histories(owner), trends.newest(owner), plant == null ? null : plant.sheet()));
     }
@@ -699,7 +700,8 @@ final class ControlPublication {
     private CompoundTag snapshot(
             UUID owner,
             Map<UUID, ControlInput> sensors,
-            Map<UUID, Sensor.Reading> readings) {
+            Map<UUID, Sensor.Reading> readings,
+            Map<UUID, Sensor.Reading> displayReadings) {
         var root = new CompoundTag();
         var controllers = new ListTag();
         var station = facts.panel(owner);
@@ -723,7 +725,7 @@ final class ControlPublication {
         var holders = holders(facts.panels(), ControlService.stopped(facts.panels(), facts.heldPanels(), stillPot, hosts::hostsController), stillPot);
         // Who reads each tag, for a console's Tags page (brief 10): once a snapshot, from the facts.
         var readBy = station.dcs() ? DcsView.readBy(facts.panels(), this::name) : Map.<UUID, List<String>>of();
-        if (station.dcs() && !station.trends().isEmpty()) root.put("trendInfo", trendInfo(station, sensors, readings));
+        if (station.dcs() && !station.trends().isEmpty()) root.put("trendInfo", trendInfo(station, sensors, displayReadings));
         // The console's revision, the base of its Trends page's edit (brief 11).
         if (station.dcs()) root.putLong("trendRevision", station.revision());
         // The pickers' bases, once a snapshot (brief 23): every input with its label, sorted by label, and every output a loop
@@ -844,7 +846,7 @@ final class ControlPublication {
         if (station.dcs()) {
             columns(root, owner);
             converters(root, owner);
-            root.put("tags", tags(owner, sensors, readings, readBy));
+            root.put("tags", tags(owner, sensors, displayReadings, readBy));
             // The plant sheet (brief 13): built again only when the topology, what the bus reaches (the reached hosts and the
             // console's revision, which its places move) or a drawn column's stored assembly entry moves (7a), from cached data.
             var reached = hosts.visibleHosts(owner);
@@ -902,7 +904,7 @@ final class ControlPublication {
                 if (b.controller()) continue;
                 var row = new CompoundTag();
                 row.putString("key", b.key());
-                var r = readings.get(UUID.fromString(b.key()));
+                var r = displayReadings.get(UUID.fromString(b.key()));
                 if (r != null) {
                     row.putDouble("value", r.value());
                     row.putString("unit", r.unit().name());

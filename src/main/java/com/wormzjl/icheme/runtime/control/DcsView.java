@@ -10,6 +10,7 @@ import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
 
 import java.util.*;
+import java.util.function.LongPredicate;
 
 /**
  * A DCS console's pages (batch 2026-12-01-control-system, brief 10): its tabs, a controller's faceplate data ({@code face}) and
@@ -23,6 +24,22 @@ public final class DcsView {
     public static final int TAG_PAGE = 64;
     /** The find text's bound, characters. */
     public static final int FIND_LIMIT = 32;
+
+    /** The DCS uses the mover's discharge direction for plain flowmeters on that run. */
+    static Map<UUID, Sensor.Reading> displayReadings(Map<UUID, ControlInput> inputs, Map<UUID, Sensor.Reading> readings,
+                                                     LongPredicate opposesDischarge) {
+        var display = readings;
+        for (var reading : readings.values()) {
+            if (reading.kind() != Sensor.Kind.FLOW || !reading.mount().startsWith("pipe_")
+                    || (reading.value() == 0 && reading.secondary() == 0)) continue;
+            var input = inputs.get(reading.instance());
+            if (input == null || input.physical() == null || !opposesDischarge.test(input.host())) continue;
+            if (display == readings) display = new HashMap<>(readings);
+            display.put(reading.instance(), new Sensor.Reading(reading.instance(), reading.kind(), reading.mount(),
+                    -reading.value(), -reading.secondary(), reading.span(), reading.tick(), reading.availability()));
+        }
+        return display;
+    }
 
     /** A console's tabs, in order; Flowsheet first. Pages not built (Handles, Power) have no tab. Wall only on a display wall (brief 20). */
     public enum Tab {

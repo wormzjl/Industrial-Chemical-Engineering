@@ -2,6 +2,7 @@ package com.wormzjl.icheme.runtime.control;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import com.wormzjl.icheme.runtime.instrument.Instrument;
 import com.wormzjl.icheme.runtime.instrument.Sensor;
 import com.wormzjl.icheme.science.control.Block;
 import com.wormzjl.icheme.science.control.Dimension;
@@ -73,6 +74,29 @@ class DcsViewTest {
         unsampled.putUUID("id", new UUID(1, 1));
         unsampled.putString("unit", "METRE");
         assertFalse(DcsView.loopFace(unsampled, null).contains("reads"), "an input with no reading yet");
+    }
+
+    @Test
+    void aDischargeMeterUsesPumpDirectionOnTheDcsAndKeepsRealReversalSigned() {
+        var discharge = new UUID(1, 1);
+        var passive = new UUID(1, 2);
+        var inputs = Map.of(
+                discharge, ControlInput.installed(new Sensor.Installed(new Instrument.Key(743, "pipe_west"), discharge, 1, Sensor.Kind.FLOW)),
+                passive, ControlInput.installed(new Sensor.Installed(new Instrument.Key(744, "pipe_west"), passive, 1, Sensor.Kind.FLOW)));
+        var forward = new Sensor.Reading(discharge, Sensor.Kind.FLOW, "pipe_west", -159.42, -.18435, 0, 20, Instrument.Availability.AVAILABLE);
+        var other = new Sensor.Reading(passive, Sensor.Kind.FLOW, "pipe_west", -4, -.004, 0, 20, Instrument.Availability.AVAILABLE);
+        var controllerReadings = Map.of(discharge, forward, passive, other);
+
+        var display = DcsView.displayReadings(inputs, controllerReadings, host -> host == 743);
+        assertEquals(159.42, display.get(discharge).value());
+        assertEquals(.18435, display.get(discharge).secondary());
+        assertSame(forward, controllerReadings.get(discharge));
+        assertSame(other, display.get(passive));
+
+        var backflow = new Sensor.Reading(discharge, Sensor.Kind.FLOW, "pipe_west", 5, .005, 0, 40, Instrument.Availability.AVAILABLE);
+        var reverseDisplay = DcsView.displayReadings(inputs, Map.of(discharge, backflow), host -> host == 743);
+        assertEquals(-5, reverseDisplay.get(discharge).value());
+        assertEquals(-.005, reverseDisplay.get(discharge).secondary());
     }
 
     @Test

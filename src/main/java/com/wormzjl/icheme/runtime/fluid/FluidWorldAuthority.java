@@ -2496,6 +2496,24 @@ public final class FluidWorldAuthority implements AutoCloseable {
      * where none is booked (IslandCoordinator.transported). A read of cached state: it never wakes or advances an island. */
     public IslandCoordinator.Transported transported(long id){owned();Long owner=registry.owner(id);if(owner==null)return null;return runtime.coordinator().transported(owner,id).orElse(null);}
     public InstrumentReading instrumentAt(PhysicalFluidTopology.Position position){owned();var r=at(position).orElse(null);return r==null?null:instrumentPipeReading(r.device().id());}
+    /** Whether a plain meter's run order disagrees with the direction away from a mover's discharge. */
+    public boolean meterOpposesMoverDischarge(long host) {
+        owned();
+        PhysicalFluidTopology.View tap = null;
+        for (var view : registry.pipeViews(host)) {
+            if (!Double.isFinite(view.tap())) continue;
+            if (tap != null) return false;
+            tap = view;
+        }
+        if (tap == null || tap.forward()) return false;
+        var owner = registry.owner(host);
+        if (owner == null) return false;
+        var result = runtime.coordinator().lastResult(owner).orElse(null);
+        if (result == null) return false;
+        for (var pipe : result.graph().pipes())
+            if (pipe.id() == tap.pipeId()) return pipe.control() instanceof FlowControl.Mover;
+        return false;
+    }
     /** The accepted mover inlet/outlet, using the same node-to-stream reduction as heat-unit nozzles. */
     public FluidView.Port instrumentMoverPort(long id,boolean outlet){
         owned();Long owner=registry.owner(id);if(owner==null)return null;var snapshot=presentation(owner);var result=snapshot.lastResult().orElse(null);if(result==null)return null;

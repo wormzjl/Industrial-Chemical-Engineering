@@ -1102,11 +1102,12 @@ public final class ControlService {
         // A console's plotted readings (brief 11): rings in line with the facts, their hosts read, one sample before the publication.
         trends.prepare(facts.panels(), hosts::visibleHosts);
         var readings = readings(sensors, boxes, true);
-        trends.sample(sensors, readings, tick);
+        var displayReadings = DcsView.displayReadings(sensors, readings, world::meterOpposesMoverDischarge);
+        trends.sample(sensors, displayReadings, tick);
         runControllers(sensors, readings, ids, true, stops);
         alarms.run(sensors, readings);
         publication.retainWalls(this::keepsWatching);
-        publication.publish(sensors, readings);
+        publication.publish(sensors, readings, displayReadings);
         alarms.publish(sensors, readings);
     }
 
