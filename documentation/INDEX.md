@@ -14,7 +14,7 @@ Status words:
 
 | Batch | Purpose | Status |
 |---|---|---|
-| [2026-12-04-test-world-pump-control/](2026-12-04-test-world-pump-control/README.md) | Test world and DCS fixes, simulator towers and furnace examples, Gradle packaging | In progress since 2026-12-04 |
+| [2026-12-04-test-world-pump-control/](2026-12-04-test-world-pump-control/README.md) | Test world and DCS fixes, wall lag review, simulator equipment, Gradle packaging | In progress since 2026-12-04 |
 | [2026-12-03-performance-mod-compat/](2026-12-03-performance-mod-compat/README.md) | Test world crash fix; compatibility with FPS and optimisation mods and shader packs, by audit and dev-client runs; Moonrise crash, main display wall, desalter cable reach (2 m saddles), finer shells under packs, service case cable reach on every kind, cases off their own posts | Merged into `main` 2026-12-04 as 0.39.1 and 0.39.2 (posted-case follow-up, four left-out fixes), not pushed |
 | [2026-12-03-single-use-tools/](2026-12-03-single-use-tools/README.md) | Single-use tool folders removed from `tools/` (75 of 200) | Merged into `main` 2026-12-03 (documentation only) |
 | [2026-12-01-control-system/](2026-12-01-control-system/README.md) | One control system: tags, handles and block programs; a composition sensor, a substation, a Program page | Merged into `main` 2026-12-03 as 0.39.0 (`2924945ec`, not pushed): briefs 1 to 25, three lanes (159 of 159 GameTests, no new hold), a test world run of 72 000 ticks; nothing seen in a client; open: the search law on slow processes (cascade, override), no catch in the control publication, the desalter's data gland, the scaling budget's CPU, the client run of the performance task |
