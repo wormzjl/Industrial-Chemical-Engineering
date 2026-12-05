@@ -176,6 +176,32 @@ class PlantSheetTest {
     }
 
     @Test
+    void aStalledExchangerAndTwoInletsKeepAllThreeSplitterLegs() {
+        var exchanger = new PlantSheet.Spec("hx", "HX-0016", "", PlantKinds.structure(EquipmentShape.Kind.EXCHANGER, false, null),
+                Params.none(), List.of(16L), "", 0, 0);
+        var specs = List.of(exchanger, drum("a", "V-1", 10), drum("b", "V-2", 20));
+        var nodes = List.of(port(18, "a", "in"), port(21, "b", "in"), PlantSheet.Node.fold(-1), port(16, "hx", "tube_b"));
+        var runs = List.of(new PlantSheet.Run(2, 0, 2, null, null, 0), new PlantSheet.Run(3, 1, 2, null, null, 0),
+                new PlantSheet.Run(1, 3, 2, null, null, 0));
+        var sheet = PlantSheet.build(specs, List.of(new PlantSheet.Island(nodes, runs)));
+        assertEquals("tee:-1.out/1>V-1.in tee:-1.out/2>V-2.in HX-0016.tube_b>tee:-1.in", text(sheet));
+        assertEquals(Map.of("1", true, "2", false, "3", false), sheet.pipeForward());
+    }
+
+    @Test
+    void aReversedChainSamplesItsFirstDrawnPipeAndKeepsTheRouteWhenFlowReverses() {
+        var specs = List.of(drum("a", "V-1", 0), drum("b", "V-2", 10));
+        var nodes = List.of(port(1, "a", "in"), PlantSheet.Node.fold(-1), port(2, "b", "oil"));
+        var runs = List.of(new PlantSheet.Run(17, 0, 1, null, null, 0), new PlantSheet.Run(18, 1, 2, null, null, 0));
+        var sheet = PlantSheet.build(specs, List.of(new PlantSheet.Island(nodes, runs))).withPipeNodes(Map.of(18L, 2L));
+        assertEquals("V-2.oil>V-1.in", text(sheet));
+        assertEquals(Map.of("18", false), sheet.pipeForward());
+        assertEquals(1, PlantStreamDetails.flowDirections(sheet, node -> Map.of(18L, -1)).getByte("18"));
+        assertEquals(-1, PlantStreamDetails.flowDirections(sheet, node -> Map.of(18L, 1)).getByte("18"));
+        assertTrue(PlantStreamDetails.flowDirections(sheet, node -> Map.of()).isEmpty());
+    }
+
+    @Test
     void anAutomaticTeeFollowsMovedNeighboursAndKeepsAnExplicitPlace() {
         var specs = List.of(pump("p", "P-0007"), drum("a", "V-0001", 50), drum("b", "V-0002", 100));
         var nodes = List.of(tile(1, "p"), PlantSheet.Node.fold(-1), tile(2, "a"), tile(3, "b"));

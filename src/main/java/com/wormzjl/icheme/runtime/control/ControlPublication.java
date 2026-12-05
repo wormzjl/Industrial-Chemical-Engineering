@@ -283,13 +283,14 @@ final class ControlPublication {
         watchers.removeIf(m -> !m.stillValid(m.player()) || m.player().containerMenu != m);
         var refreshed = new HashSet<UUID>();
         var streamIslands = new HashMap<Long, Optional<IslandCoordinator.Snapshot>>();
+        var pipeDirections = new HashMap<Long, Map<Long, Integer>>();
         for (var menu : watchers) {
             var owner = menu.panel();
             if (menu.wallSettings()) {
                 menu.publish(wallSettingsView(facts, hosts, owner, menu.devicePage()));
                 continue;
             }
-            if (refreshed.add(owner)) refresh(owner, sensors, readings, displayReadings);
+            if (refreshed.add(owner)) refresh(owner, sensors, readings, displayReadings, pipeDirections);
             var current = published.get(owner);
             if (menu.column() > 0) updateColumnView(current, menu.column());
             if (menu.dcs() && menu.dcsTab() == DcsView.Tab.FLOWSHEET) updateStream(current, menu.pickStream(), streamIslands);
@@ -298,21 +299,24 @@ final class ControlPublication {
         walls.publish(id -> facts.panel(id) == null || !facts.panel(id).isWall(), id -> {
             var wall = facts.panel(id);
             var source = hosts.wallSource(wall);
-            if (source != null && refreshed.add(source.id())) refresh(source.id(), sensors, readings, displayReadings);
+            if (source != null && refreshed.add(source.id())) refresh(source.id(), sensors, readings, displayReadings, pipeDirections);
             return linkedView(wall, source, source == null ? null : published.get(source.id()));
         }, wallSender);
     }
 
     /** Builds station {@code owner}'s snapshot and caches it with its columns' views, histories and plant sheet. */
     private void refresh(UUID owner, Map<UUID, ControlInput> sensors, Map<UUID, Sensor.Reading> readings,
-                         Map<UUID, Sensor.Reading> displayReadings) {
+                         Map<UUID, Sensor.Reading> displayReadings, Map<Long, Map<Long, Integer>> pipeDirections) {
         var previous = published.get(owner);
         long topology = facts.topologyRevision();
         var selected = previous != null && previous.topology() == topology ? previous.columns() : new HashMap<Long, byte[]>();
         var view = snapshot(owner, sensors, readings, displayReadings);
         var plant = plants.get(owner);
+        var sheet = plant == null ? null : plant.sheet();
+        if (sheet != null) view.put("flowDirections", PlantStreamDetails.flowDirections(sheet, node ->
+                pipeDirections.computeIfAbsent(node, id -> PlantStreamDetails.pipeDirections(world.islandShape(id)))));
         published.put(owner, new Published(view, topology, selected, trends.histories(owner), trends.newest(owner),
-                plant == null ? null : plant.sheet(), new HashMap<>()));
+                sheet, new HashMap<>()));
     }
 
     /** Sample only requested streams during publication. Opening and browsing replay the resulting cached tag. */
@@ -344,7 +348,7 @@ final class ControlPublication {
         view.put("wall", WallFacts.of(shape.facing(), shape.cols(), shape.rows())
                 .set(WallFacts.Layout.SHEET_READINGS, "", List.of(), active.frame()).save());
         if (active.tab() == DcsView.Tab.FLOWSHEET) {
-            for (var key : List.of("plant", "bubbles", "tileWords", "alarms"))
+            for (var key : List.of("plant", "bubbles", "tileWords", "alarms", "flowDirections"))
                 if (root.contains(key)) view.put(key, root.get(key));
         }
         if (active.tab() == DcsView.Tab.TAGS || active.picking())
@@ -491,7 +495,7 @@ final class ControlPublication {
 
     private CompoundTag pageView(ControlPanelMenu menu, Published cached) {
         var root = cached.view();
-        var view = without(root, "controllers", "tags", "trendInfo", "trendRevision", "plant", "bubbles", "tileWords");
+        var view = without(root, "controllers", "tags", "trendInfo", "trendRevision", "plant", "bubbles", "tileWords", "flowDirections");
         // The Flowsheet page (brief 13): the plant sheet and its instruments' values only while it shows; the recorded readings
         // (instance and ID) and the console's revision, the base of Record's and of a place's edit; a picked recorded reading's last
         // 30 minutes as the Trends page's form.
@@ -499,6 +503,7 @@ final class ControlPublication {
             if (root.contains("plant")) view.put("plant", root.getCompound("plant"));
             if (root.contains("bubbles")) view.put("bubbles", root.getList("bubbles", Tag.TAG_COMPOUND));
             if (root.contains("tileWords")) view.put("tileWords", root.getList("tileWords", Tag.TAG_COMPOUND));
+            if (root.contains("flowDirections")) view.put("flowDirections", root.getCompound("flowDirections"));
             var stream = cached.streams().get(menu.pickStream());
             if (stream != null) view.put("pickStream", stream);
             var recorded = new ListTag();

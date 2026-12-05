@@ -4,11 +4,14 @@ import com.wormzjl.icheme.client.gui.common.kit.Canvas;
 import com.wormzjl.icheme.client.gui.common.kit.FlowsheetPainter;
 import com.wormzjl.icheme.client.gui.common.kit.HeldDraws;
 import com.wormzjl.icheme.client.gui.common.kit.Measure;
+import com.wormzjl.icheme.client.gui.common.kit.Palette;
 import com.wormzjl.icheme.client.gui.common.kit.PanelSkin;
 import com.wormzjl.icheme.client.gui.common.kit.Rect;
 import com.wormzjl.icheme.client.gui.common.kit.Sprite;
 import com.wormzjl.icheme.science.flowsheet.Flowsheet;
 import com.wormzjl.icheme.science.flowsheet.FlowsheetSolver;
+import com.wormzjl.icheme.science.flowsheet.Params;
+import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -23,7 +26,8 @@ class DrawCallTest {
     /** Counts draw calls as the game makes them ({@link HeldDraws}, as {@code GuiCanvas} holds a batch's texts and sprites). */
     private static final class Counting implements Canvas {
         final HeldDraws held = new HeldDraws();
-        int fills, texts;
+        final List<Integer> arrowColumns = new ArrayList<>();
+        int fills, texts, labelPlates;
 
         int draws() {
             return held.draws();
@@ -48,6 +52,8 @@ class DrawCallTest {
         @Override
         public void fill(int x0, int y0, int x1, int y1, int argb) {
             fills++;
+            if (argb == SheetPainter.PLATE) labelPlates++;
+            if (argb == Palette.MUTED && x1 - x0 == 1 && y1 - y0 > 1) arrowColumns.add(x0);
             held.fill(Math.min(x0, x1), Math.min(y0, y1), Math.max(x0, x1), Math.max(y0, y1));
         }
 
@@ -165,6 +171,50 @@ class DrawCallTest {
         SheetPainter.draw(c, layout, new SheetState(sheet, null, null, 0, null), view, null, null, new SheetFixture.Texts());
         System.out.println("sample sheet: " + c.draws() + " draw calls, " + c.fills + " fills");
         assertTrue(c.draws() <= SAMPLE_BUDGET, c.draws() + " draw calls (" + c.fills + " fills) against " + SAMPLE_BUDGET);
+    }
+
+    @Test
+    void anUnnamedDcsStreamDrawsNoPlateOverNearbyPipes() {
+        var units = List.of(new Flowsheet.Unit("P-101", "pump", "P-101", 18, 40, Params.none()),
+                new Flowsheet.Unit("P-102", "pump", "P-102", 210, 40, Params.none()));
+        var from = new Flowsheet.End("P-101", "out");
+        var to = new Flowsheet.End("P-102", "in");
+        var view = new SheetView();
+        view.layout(new Rect(0, 0, 300, 125));
+        for (String name : List.of("", "Crude charge")) {
+            var stream = new Flowsheet.Stream("charge", name, from, to, null);
+            var sheet = new Flowsheet(SheetFixture.basis(), units, List.of(stream), FlowsheetSolver.Settings.DEFAULT);
+            var layout = SheetLayout.forPlant(sheet, SheetFixture.M);
+            var canvas = new Counting();
+            SheetPainter.draw(canvas, layout, new SheetState(sheet, null, null, 0, null), view, null, null, new SheetFixture.Texts());
+            assertEquals(name.isEmpty() ? 2 : 3, canvas.labelPlates, "two unit tags and a plate only when the stream has a name");
+        }
+    }
+
+    @Test
+    void liveHeadsFollowTheObservedDirectionWhileTheRouteStaysInPlace() {
+        var units = List.of(new Flowsheet.Unit("P-101", "pump", "P-101", 18, 40, Params.none()),
+                new Flowsheet.Unit("P-102", "pump", "P-102", 210, 40, Params.none()));
+        var stream = new Flowsheet.Stream("charge", "", new Flowsheet.End("P-101", "out"), new Flowsheet.End("P-102", "in"), null);
+        var sheet = new Flowsheet(SheetFixture.basis(), units, List.of(stream), FlowsheetSolver.Settings.DEFAULT);
+        var layout = SheetLayout.forPlant(sheet, SheetFixture.M);
+        var view = new SheetView();
+        view.layout(new Rect(0, 0, 300, 125));
+        var state = new SheetState(sheet, null, null, 0, null);
+        for (int sign : new int[]{1, 0, -1}) {
+            var canvas = new Counting();
+            SheetPainter.draw(canvas, layout, state, view, null, null, new SheetFixture.Texts(), null, 1,
+                    id -> id.equals("charge") ? sign : 0, null);
+            if (sign == 0) assertTrue(canvas.arrowColumns.isEmpty());
+            else {
+                assertFalse(canvas.arrowColumns.isEmpty());
+                assertTrue(canvas.arrowColumns.stream().allMatch(x -> sign > 0 ? x > 125 : x < 125));
+            }
+        }
+        var simulator = new Counting();
+        SheetPainter.draw(simulator, layout, state, view, null, null, new SheetFixture.Texts());
+        assertFalse(simulator.arrowColumns.isEmpty());
+        assertTrue(simulator.arrowColumns.stream().allMatch(x -> x > 125));
     }
 
     /**

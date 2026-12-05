@@ -6,7 +6,9 @@ import com.wormzjl.icheme.client.gui.common.kit.Rect;
 import com.wormzjl.icheme.client.gui.control.WallDetails;
 import com.wormzjl.icheme.client.gui.control.WallPainter;
 import com.wormzjl.icheme.science.control.WallShapes;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.nbt.CompoundTag;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
@@ -84,6 +86,40 @@ class DisplayWallTexturesTest {
         assertNotNull(DisplayWallTextures.foregroundCapture("TAGS", 128));
         assertNotNull(DisplayWallTextures.foregroundCapture("TRENDS", 128));
         assertNull(DisplayWallTextures.foregroundCapture("", 128));
+    }
+
+    @Test
+    void flowReversalDoesNotInvalidateTheCachedScreenPicture() {
+        var origin = new BlockPos(100, 20, -100);
+        try {
+            var picture = new CompoundTag();
+            picture.putString("plant", "same plant");
+            var signs = new CompoundTag();
+            signs.putByte("charge", (byte) 1);
+            picture.put("flowDirections", signs);
+            DisplayWallViews.accept(origin, picture, 100);
+            var first = DisplayWallViews.get(origin);
+            assertNotNull(first);
+            assertEquals(1, first.flowDirections().getByte("charge"));
+            assertFalse(first.view().contains("flowDirections"));
+
+            var reverse = picture.copy();
+            reverse.getCompound("flowDirections").putByte("charge", (byte) -1);
+            DisplayWallViews.accept(origin, reverse, 200);
+            var next = DisplayWallViews.get(origin);
+            assertNotNull(next);
+            assertEquals(first.serial(), next.serial());
+            assertEquals(-1, next.flowDirections().getByte("charge"));
+            assertEquals(1, picture.getCompound("flowDirections").getByte("charge"));
+
+            reverse.putString("plant", "new plant");
+            DisplayWallViews.accept(origin, reverse, 300);
+            var changed = DisplayWallViews.get(origin);
+            assertNotNull(changed);
+            assertTrue(changed.serial() > next.serial());
+        } finally {
+            DisplayWallViews.forget(origin);
+        }
     }
 
     @Test

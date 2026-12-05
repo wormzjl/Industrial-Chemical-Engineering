@@ -4,7 +4,10 @@ import com.wormzjl.icheme.runtime.fluid.IslandCoordinator.Snapshot;
 import com.wormzjl.icheme.science.fluid.network.PassiveStepSolver.PipeObservation;
 import com.wormzjl.icheme.science.fluid.network.PipeTransfer;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.function.LongFunction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import org.jetbrains.annotations.Nullable;
@@ -12,6 +15,47 @@ import org.jetbrains.annotations.Nullable;
 /** Live DCS data from an accepted physical pipe's observation and transport, in SI. */
 final class PlantStreamDetails {
     private PlantStreamDetails() {}
+
+    /** Pipe directions in the accepted interval's compiled orientation. Zero and unavailable samples carry no arrow. */
+    static Map<Long, Integer> pipeDirections(@Nullable Snapshot snapshot) {
+        var result = snapshot == null ? null : snapshot.lastResult().orElse(null);
+        if (result == null) return Map.of();
+        var graph = result.graph();
+        var pipes = graph.pipes();
+        var flows = result.averageMassFlows();
+        record Flow(long first, long second, int direction) {}
+        var accepted = new HashMap<Long, Flow>();
+        for (int i = 0; i < Math.min(pipes.size(), flows.length); i++) {
+            double flow = flows[i];
+            if (!Double.isFinite(flow) || flow == 0) continue;
+            var pipe = pipes.get(i);
+            accepted.put(pipe.id(), new Flow(graph.reservoirs().get(pipe.first()).id(),
+                    graph.reservoirs().get(pipe.second()).id(), flow > 0 ? 1 : -1));
+        }
+        var current = snapshot.graph();
+        var directions = new HashMap<Long, Integer>();
+        for (var pipe : current.pipes()) {
+            var flow = accepted.get(pipe.id());
+            if (flow == null) continue;
+            long first = current.reservoirs().get(pipe.first()).id(), second = current.reservoirs().get(pipe.second()).id();
+            if (first == flow.first() && second == flow.second()) directions.put(pipe.id(), flow.direction());
+            else if (first == flow.second() && second == flow.first()) directions.put(pipe.id(), -flow.direction());
+        }
+        return directions;
+    }
+
+    /** Signs along each drawn route. Synthetic junction stubs have no representative pipe. */
+    static CompoundTag flowDirections(PlantSheet sheet, LongFunction<Map<Long, Integer>> sample) {
+        var out = new CompoundTag();
+        for (var stream : sheet.streams()) {
+            var node = sheet.pipeNodes().get(stream.pipe());
+            var forward = sheet.pipeForward().get(stream.id());
+            if (node == null || forward == null) continue;
+            int direction = sample.apply(node).getOrDefault(stream.pipe(), 0);
+            if (direction != 0) out.putByte(stream.id(), (byte) (forward ? direction : -direction));
+        }
+        return out;
+    }
 
     static CompoundTag sample(PlantSheet.Stream stream, @Nullable Snapshot snapshot,
                               List<String> components, List<Double> weights) {

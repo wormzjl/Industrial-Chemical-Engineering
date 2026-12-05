@@ -38,6 +38,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.ToIntFunction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
@@ -117,6 +118,7 @@ final class ControlFlowsheetPage {
     private @Nullable SheetState state;
     private PlantOverlay.Overlay overlay = new PlantOverlay.Overlay(List.of(), List.of());
     private Map<String, CompoundTag> live = Map.of();
+    private ToIntFunction<String> flowDirections = id -> 0;
     private @Nullable CompoundTag streamTag;
     private String sampledStream = "";
     private DcsStreamDetails.Sample sample = DcsStreamDetails.Sample.UNAVAILABLE;
@@ -208,6 +210,7 @@ final class ControlFlowsheetPage {
         var values = new HashMap<String, CompoundTag>();
         for (var t : view.getList("bubbles", Tag.TAG_COMPOUND)) values.put(((CompoundTag) t).getString("key"), (CompoundTag) t);
         live = values;
+        flowDirections = view.getCompound("flowDirections")::getByte;
         var sampled = view.contains("pickStream", Tag.TAG_COMPOUND) ? view.getCompound("pickStream") : null;
         if (!java.util.Objects.equals(streamTag, sampled)) {
             streamTag = sampled;
@@ -1235,7 +1238,7 @@ final class ControlFlowsheetPage {
                     if (a.hasUUID("instance") && a.getUUID("instance").toString().equals(b.key())) alarm = a.getBoolean("acknowledged") ? 3 : 2;
                 shown.put(b.key(), new PlantOverlay.Shown((value[0] + " " + value[1]).strip(), alarm > 0 ? alarm : value[0].equals("—") ? 1 : 0));
             }
-            sheet = new PlantGlass.Sheet(layout, state, overlay, shown, streamMove());
+            sheet = new PlantGlass.Sheet(layout, state, overlay, shown, streamMove(), flowDirections);
         }
         PlantGlass.draw(c, skin, statusLine, status(d), statusTone(d), glass, view, sheet, picked, gestures.moving(), panel, t);
     }

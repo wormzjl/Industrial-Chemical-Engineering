@@ -14,6 +14,7 @@ import com.wormzjl.icheme.client.gui.flowsheet.SheetView;
 import com.wormzjl.icheme.client.gui.flowsheet.SimulatorFrame;
 import com.wormzjl.icheme.client.gui.flowsheet.SimulatorPage;
 import java.util.Map;
+import java.util.function.ToIntFunction;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -46,9 +47,9 @@ public final class PlantGlass {
     public record StreamMove(@Nullable Rect pill, int[] segment) {}
 
     public record Sheet(SheetLayout layout, SheetState state, PlantOverlay.Overlay overlay, Map<String, PlantOverlay.Shown> shown,
-                        @Nullable StreamMove streamMove) {
+                        @Nullable StreamMove streamMove, ToIntFunction<String> flowDirections) {
         public Sheet(SheetLayout layout, SheetState state, PlantOverlay.Overlay overlay, Map<String, PlantOverlay.Shown> shown) {
-            this(layout, state, overlay, shown, null);
+            this(layout, state, overlay, shown, null, id -> 0);
         }
     }
 
@@ -69,7 +70,7 @@ public final class PlantGlass {
                 case "stream" -> new SheetGestures.Selection(false, picked.key());
                 default -> null;
             };
-            SheetPainter.draw(c, layout, sheet.state(), view, selected, null, t);
+            SheetPainter.draw(c, layout, sheet.state(), view, selected, null, t, null, 1, sheet.flowDirections(), null);
             c.clip(box);
             var p = new FlowsheetPainter(c, (int) Math.round(view.canvasX(0)), (int) Math.round(view.canvasY(0)), view.zoom(), 1);
             boolean bubble = picked != null && (picked.kind().equals("instrument") || picked.kind().equals("controller"));

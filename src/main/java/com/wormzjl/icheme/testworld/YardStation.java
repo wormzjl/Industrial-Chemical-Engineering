@@ -261,6 +261,12 @@ final class YardStation implements ControlYard.Job {
         }));
         rig.utilities.forEach((at, line) -> names.put(at,
                 YardKit.lineLabel(line) + (rig.sinks.contains(at) ? " return" : " supply")));
+        if (rig.residueExchanger != null && rig.ends.containsKey(CrudeUnitPlant.RESIDUE)) {
+            var outlet = EquipmentShape.Role.SHELL_OUTLET;
+            var valve = PlantBuilder.front(rig.residueExchanger, outlet).relative(PlantBuilder.out(rig.residueExchanger, outlet));
+            // The standalone rundown valve is off the data bus, so the visible shell line ends there.
+            if (rig.plant.valves.containsKey(valve)) names.put(valve, RESIDUE);
+        }
         return names;
     }
 

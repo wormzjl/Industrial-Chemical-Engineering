@@ -21,6 +21,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.ToIntFunction;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -127,6 +128,13 @@ public final class WallPainter {
     /** Can send the Trends data strokes to a separate foreground layer while drawing the grid on the canvas. */
     public static List<Hit> mirror(Canvas c, Skin skin, WallView view, CompoundTag display, int cols, int rows,
                                   ProgramUnits units, HeatControlColumn.Texts t, @Nullable LayoutCache cache, TrendPlot.@Nullable Trace trace) {
+        return mirror(c, skin, view, display, cols, rows, units, t, cache, trace, null);
+    }
+
+    /** Collects the Flowsheet's heads for a live overlay when the presentation is cached in a framebuffer. */
+    public static List<Hit> mirror(Canvas c, Skin skin, WallView view, CompoundTag display, int cols, int rows,
+                                  ProgramUnits units, HeatControlColumn.Texts t, @Nullable LayoutCache cache, TrendPlot.@Nullable Trace trace,
+                                  SheetPainter.@Nullable HeadCapture arrows) {
         if (!display.contains("screen", Tag.TAG_COMPOUND)) return paint(c, skin, view, cols, rows, t);
         var screen = display.getCompound("screen");
         String tab = screen.getString("tab");
@@ -138,7 +146,8 @@ public final class WallPainter {
             int top = view.alarm().isEmpty() ? 0 : Math.max(ALARM, measure.height() + 11);
             if (top > 0) c.text(measure.cut(view.alarm(), w - 12), 6, 6, Palette.RED);
             var pick = new PlantOverlay.Pick(screen.getString("pickKind"), screen.getString("pickKey"), screen.getString("pickSlot"));
-            sheet(c, skin, view, new Rect(0, top, w, h - top), t, hits, pick, cache, MIRROR_LABEL_SCALE);
+            sheet(c, skin, view, new Rect(0, top, w, h - top), t, hits, pick, cache, MIRROR_LABEL_SCALE,
+                    display.getCompound("flowDirections")::getByte, arrows);
             return hits;
         }
         String title = t.get("control.dcs.tab." + tab.toLowerCase(Locale.ROOT));
@@ -395,11 +404,12 @@ public final class WallPainter {
 
     /** The station's sheet in {@code area}, fitted to the framed part or the whole sheet; its tiles and bubbles join the hit list. */
     private static @Nullable Drawn sheet(Canvas c, Skin skin, WallView view, Rect area, HeatControlColumn.Texts t, List<Hit> hits) {
-        return sheet(c, skin, view, area, t, hits, null, null, 1);
+        return sheet(c, skin, view, area, t, hits, null, null, 1, id -> 0, null);
     }
 
     private static @Nullable Drawn sheet(Canvas c, Skin skin, WallView view, Rect area, HeatControlColumn.Texts t, List<Hit> hits,
-                                         PlantOverlay.@Nullable Pick pick, @Nullable LayoutCache cache, double labelScale) {
+                                         PlantOverlay.@Nullable Pick pick, @Nullable LayoutCache cache, double labelScale,
+                                         ToIntFunction<String> directions, SheetPainter.@Nullable HeadCapture arrows) {
         var plant = view.plant();
         if (plant == null || area.w() <= 0 || area.h() <= 0) return null;
         var measure = c.measure();
@@ -408,7 +418,7 @@ public final class WallPainter {
         var overlay = geometry.overlay();
         var v = fitted(view, area, layout, overlay);
         var selection = pick != null && pick.kind().equals("tile") ? new SheetGestures.Selection(true, pick.key()) : null;
-        SheetPainter.draw(c, layout, new SheetState(layout.sheet(), null, null, 0, null), v, selection, null, t, null, labelScale);
+        SheetPainter.draw(c, layout, new SheetState(layout.sheet(), null, null, 0, null), v, selection, null, t, null, labelScale, directions, arrows);
         c.clip(area);
         var p = new FlowsheetPainter(c, (int) Math.round(v.canvasX(0)), (int) Math.round(v.canvasY(0)), v.zoom(), labelScale);
         boolean bubble = pick != null && (pick.kind().equals("instrument") || pick.kind().equals("controller"));

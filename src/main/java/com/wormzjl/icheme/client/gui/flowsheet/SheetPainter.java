@@ -11,6 +11,7 @@ import com.wormzjl.icheme.science.assembly.ColumnBlueprint;
 import com.wormzjl.icheme.science.flowsheet.Flowsheet;
 import java.util.List;
 import java.util.function.Function;
+import java.util.function.ToIntFunction;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -59,6 +60,13 @@ public final class SheetPainter {
     /** Draws the same diagram with proportionally larger labels for the wall display. */
     public static void draw(Canvas c, SheetLayout layout, SheetState state, SheetView view, SheetGestures.@Nullable Selection selected, SheetGestures.@Nullable Overlay overlay, HeatControlColumn.Texts t,
                             @Nullable Function<Flowsheet.Stream, @Nullable List<String>> conditions, double labelScale) {
+        draw(c, layout, state, view, selected, overlay, t, conditions, labelScale, null, null);
+    }
+
+    /** A live display may draw only observed heads, or collect each head for a separate rendering pass. */
+    public static void draw(Canvas c, SheetLayout layout, SheetState state, SheetView view, SheetGestures.@Nullable Selection selected, SheetGestures.@Nullable Overlay overlay, HeatControlColumn.Texts t,
+                            @Nullable Function<Flowsheet.Stream, @Nullable List<String>> conditions, double labelScale,
+                            @Nullable ToIntFunction<String> directions, @Nullable HeadCapture capture) {
         var box = view.box();
         c.clip(box);
         grid(c, view);
@@ -68,7 +76,8 @@ public final class SheetPainter {
             if (line.stream().id().equals(hidden) || line.points().length < 4) continue;
             p.wire(line.points(), false, false, colour(line, state, selected));
         }
-        for (var box1 : layout.boxes()) unit(p, layout, box1, state, selected, t);
+        boolean schematicHeads = directions == null && capture == null;
+        for (var box1 : layout.boxes()) unit(p, box1, state, selected, t, schematicHeads);
         for (var box1 : layout.boxes())
             for (var place : box1.places()) {
                 boolean free = overlay != null && overlay.freed() != null && overlay.freed().equals(place);
@@ -81,13 +90,22 @@ public final class SheetPainter {
         c.batch(() -> {
             for (var line : layout.lines()) {
                 if (line.stream().id().equals(hidden) || line.points().length < 4) continue;
-                int back = line.end() == null && p.labels() ? Math.max(2, p.px(SheetLayout.PORT / 2)) + 2 : 1;
-                p.head(line.points(), back, colour(line, state, selected));
+                String id = line.stream().id();
+                int colour = colour(line, state, selected);
+                if (capture != null) {
+                    var forward = head(p, line, false);
+                    if (forward != null) capture.add(id, 1, forward, box, colour);
+                    var reverse = head(p, line, true);
+                    if (reverse != null) capture.add(id, -1, reverse, box, colour);
+                } else {
+                    int direction = directions == null ? 1 : directions.applyAsInt(id);
+                    if (direction != 0) p.drawHead(head(p, line, direction < 0), colour);
+                }
             }
         });
         if (selected != null && !selected.unit()) ends(p, layout.line(selected.id()));
         for (var line : layout.lines()) {
-            if (line.stream().id().equals(hidden) || !line.hasName() || !p.labels()) continue;
+            if (line.stream().id().equals(hidden) || !line.hasName() || line.stream().name().isBlank() || !p.labels()) continue;
             boolean tear = state.tear(line.stream().id());
             p.tag(line.stream().name(), line.nameX(), line.nameY(), .5f, tear ? Palette.ACCENT : Palette.MUTED, PLATE);
         }
@@ -99,6 +117,18 @@ public final class SheetPainter {
         if (conditions != null && p.labels()) conditions(p, layout, hidden, conditions);
         if (overlay != null) overlay(p, overlay, t);
         c.unclip();
+    }
+
+    /** Where a live head stands depends on the route and its end geometry, not on the current rate. */
+    @FunctionalInterface
+    public interface HeadCapture {
+        void add(String stream, int direction, FlowsheetPainter.Arrow head, Rect clip, int colour);
+    }
+
+    private static FlowsheetPainter.@Nullable Arrow head(FlowsheetPainter p, SheetLayout.Line line, boolean reverse) {
+        var pill = reverse ? line.start() : line.end();
+        int back = pill == null && p.labels() ? Math.max(2, p.px(SheetLayout.PORT / 2)) + 2 : 1;
+        return p.arrow(line.points(), back, reverse);
     }
 
     /** Each stream's lines under its name or its pill, after every pill is held against them; one batch. */
@@ -157,12 +187,13 @@ public final class SheetPainter {
         });
     }
 
-    private static void unit(FlowsheetPainter p, SheetLayout layout, SheetLayout.Box box, SheetState state, SheetGestures.@Nullable Selection selected, HeatControlColumn.Texts t) {
+    private static void unit(FlowsheetPainter p, SheetLayout.Box box, SheetState state, SheetGestures.@Nullable Selection selected, HeatControlColumn.Texts t,
+                             boolean schematicHeads) {
         var r = box.rect();
         var tone = state.tone(box.unit().id());
         var look = look(tone);
         if (box.placeholder()) placeholder(p, box, t);
-        else if (box.column()) block(p, box, tone, look, t);
+        else if (box.column()) block(p, box.block(), frame(tone, look), tone == SheetState.Tone.SOLVED, look, slot -> look, t, schematicHeads);
         else sprite(p.canvas(), box.symbol(), p.ox() + r.x() * p.scale(), p.oy() + r.y() * p.scale(), r.w() * p.scale(), r.h() * p.scale(), look);
         boolean ringed = tone == SheetState.Tone.ACTIVE || selected != null && selected.unit() && selected.id().equals(box.unit().id());
         if (ringed) p.canvas().outline(p.x(r.x()) - 3, p.y(r.y()) - 3, p.px(r.w()) + 6, p.px(r.h()) + 6, Palette.TEXT);
@@ -183,20 +214,18 @@ public final class SheetPainter {
     }
 
     /**
-     * A column's frame and what it holds (decision D23). Amber and teal are a solved block's; any other tone takes them all, so a greyed or failed block reads as one. Too small for labels, the frame, the
-     * tower, its coolers, drum, pumps and pipes stay; valves, a pump's motor, a cooler's coil, the tee and arrows go, for they would only blot.
-     */
-    private static void block(FlowsheetPainter p, SheetLayout.Box box, SheetState.Tone tone, Look look, HeatControlColumn.Texts t) {
-        block(p, box.block(), frame(tone, look), tone == SheetState.Tone.SOLVED, look, slot -> look, t);
-    }
-
-    /**
      * A column block on its own, each part in the look {@code looks} gives its slot and the tower in the column's (N1: the assembly
      * screen draws the built column as the sheet does, each part by its check). The frame in {@code frame}; amber and teal lines
      * where {@code solved}, else in {@code look}'s stroke.
      */
     public static void block(FlowsheetPainter p, ColumnBlock block, int frame, boolean solved, Look look, java.util.function.Function<com.wormzjl.icheme.science.assembly.Blueprint.Slot, Look> looks,
                              HeatControlColumn.Texts t) {
+        block(p, block, frame, solved, look, looks, t, true);
+    }
+
+    private static void block(FlowsheetPainter p, ColumnBlock block, int frame, boolean solved, Look look,
+                              Function<com.wormzjl.icheme.science.assembly.Blueprint.Slot, Look> looks,
+                              HeatControlColumn.Texts t, boolean schematicHeads) {
         var c = p.canvas();
         var f = block.frame();
         int x0 = p.x(f.x()), y0 = p.y(f.y()), x1 = p.x(f.right()), y1 = p.y(f.bottom());
@@ -209,7 +238,7 @@ public final class SheetPainter {
                 case COLD -> solved ? Palette.ACCENT : look.stroke();
                 case PRODUCT -> Palette.MUTED;
             };
-            p.wire(pipe.points(), pipe.arrow() && fine, false, colour);
+            p.wire(pipe.points(), schematicHeads && pipe.arrow() && fine, false, colour);
         }
         var half = new FlowsheetPainter(c, p.ox(), p.oy(), p.scale() / 2, 1);
         var tower = block.tower();

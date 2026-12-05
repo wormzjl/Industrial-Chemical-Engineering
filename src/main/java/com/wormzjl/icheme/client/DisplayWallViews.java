@@ -2,6 +2,7 @@ package com.wormzjl.icheme.client;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.HashMap;
@@ -14,14 +15,23 @@ import java.util.Map;
 public final class DisplayWallViews {
     private DisplayWallViews() {}
 
-    /** A received view, the online tick it was published at, and its arrival's serial (a new picture to draw). */
-    public record Received(CompoundTag view, long tick, long serial) {}
+    /** A received picture and its serial, with live arrow data that can change without a new picture. */
+    public record Received(CompoundTag view, long tick, long serial, CompoundTag flowDirections) {}
 
     private static final Map<BlockPos, Received> VIEWS = new HashMap<>();
     private static long serial;
 
     public static void accept(BlockPos origin, CompoundTag view, long tick) {
-        VIEWS.put(origin.immutable(), new Received(view, tick, ++serial));
+        var directions = view.getCompound("flowDirections");
+        var picture = view;
+        if (view.contains("flowDirections", Tag.TAG_COMPOUND)) {
+            picture = new CompoundTag();
+            for (String key : view.getAllKeys())
+                if (!key.equals("flowDirections")) picture.put(key, view.get(key));
+        }
+        var old = VIEWS.get(origin);
+        long pictureSerial = old != null && old.view().equals(picture) ? old.serial() : ++serial;
+        VIEWS.put(origin.immutable(), new Received(picture, tick, pictureSerial, directions));
     }
 
     public static @Nullable Received get(BlockPos origin) {

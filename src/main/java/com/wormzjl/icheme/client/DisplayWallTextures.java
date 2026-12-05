@@ -176,6 +176,13 @@ public final class DisplayWallTextures {
         return e != null && e.fontGeneration == fontGeneration ? e.picture : null;
     }
 
+    /** A changed plant must be painted before its signs are used with the arrow positions. */
+    static @Nullable CompoundTag flowDirections(BlockPos origin) {
+        var e = ENTRIES.get(origin);
+        var received = DisplayWallViews.get(origin);
+        return e != null && received != null && e.serial == received.serial() ? received.flowDirections() : null;
+    }
+
     /** The texture of the wall at {@code origin}'s picture, null before its first view. */
     public static @Nullable ResourceLocation texture(BlockPos origin) {
         var e = ENTRIES.get(origin);
@@ -352,7 +359,8 @@ public final class DisplayWallTextures {
             var target = new TargetCanvas(GuiCanvas.of(g, mc.font), g, new Rect(0, 0, w, h), details);
             try {
                 hits = WallPainter.mirror(paintCanvas(target, e.pixelsPerPanel), PanelSkin.DARK, blinkOff ? acknowledged(view) : view,
-                        display, e.cols, e.rows, units, DisplayWallTextures::tr, e.layout, details == null ? null : details::stroke);
+                        display, e.cols, e.rows, units, DisplayWallTextures::tr, e.layout, details == null ? null : details::stroke,
+                        details == null ? null : details::arrow);
             } finally {
                 target.done();
             }

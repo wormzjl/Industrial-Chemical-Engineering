@@ -246,3 +246,13 @@ The first spacing preview used stale topology and showed an open end at the thir
 The same save contains the other three desalter routes. The startup heater feeds the crude inlet, the wash pump feeds the wash inlet, and the brine outlet runs to a sink.
 
 The current presentation regression compiles the desalter oil nozzle and third pumparound cooler, then checks that the DCS draws exactly one stream between the two named ports. It exercises the topology compiler and the presentation code without advancing the plant.
+
+## HX-0016 connections, live arrows and dark strokes
+
+The saved HX-0016 tube outlet feeds the split to both charge heaters. At the zero-flow checkpoint, the flowsheet assigned all three runs to the splitter's two outlet ports. The third run became an open pill in the shared layout. The sheet now assigns a run to the splitter's inlet even when the available direction hints all point away from it. The two known heater inlets stay on its branches. On the shell side, the saved residue line passes through a standalone valve outside the DCS data bus. New test worlds put the Residue default on that visible end as well as on the final sink.
+
+The console and linked display screen draw each external arrow from the signed flow on the stream's representative pipe over the last accepted interval. Zero and unavailable flow hide the arrow. The column's schematic internal pipes have no live arrows. The publication passes the signs separately from the schematic layout so flow reversals can use the existing positions, routes, and screen background.
+
+The short gaps and stray dark strokes in the two screenshots match the opaque backgrounds of empty stream labels. The shared renderer now skips those backgrounds. Named labels and equipment outlines still draw through the same layers.
+
+The new test-world save showed an idle split and later reported 166.23 kg/s from HX-0016, with 84.35 kg/s and 81.88 kg/s flowing to the heaters. Compilation and 59 focused non-solver checks passed across the sheet builder, stream readings, shared drawing code, and display screen cache. Live rendering on the rebuilt client has yet to be checked.

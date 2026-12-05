@@ -70,6 +70,7 @@ The owner saw the test world's desalter put out no products, its wash water stru
 - 2026-12-05: added port hovers, live stream readings and route undo, redo and reset to DCS using shared simulator GUI code. [GUI_BATCH_REVIEW.md](GUI_BATCH_REVIEW.md#dcs-port-hovers-live-stream-readings-and-route-history).
 - 2026-12-05: moved mirrored Flowsheet labels to the Minecraft-font foreground pass, enlarged them where they fit, and improved small-glyph coverage and contrast. [GUI_BATCH_REVIEW.md](GUI_BATCH_REVIEW.md#flowsheet-text-on-the-display-wall).
 - 2026-12-05: grouped the generated column DCS by process flow, moved automatic junctions with placed tiles, and made generated display screens retry default pairing. [Arrangement and stream names](GUI_BATCH_REVIEW.md#compact-column-dcs-arrangement) · [Screen pairing](DISPLAY_WALL_SOURCE_REVIEW.md#pairing-during-test-world-generation).
+- 2026-12-05: kept all three HX-0016 splitter legs, added its generated Residue label, made DCS arrows track accepted flow, and removed empty label backgrounds. [Verification](GUI_BATCH_REVIEW.md#hx-0016-connections-live-arrows-and-dark-strokes).
 
 ## Documents
 

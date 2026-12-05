@@ -118,18 +118,33 @@ public final class FlowsheetPainter {
      * A filled head on the end of the line through design points {@code p}, pointing along its last run, six design px deep (at
      * least four), its tip {@code back} canvas px before the last point: drawn after what stands on that point, so nothing covers it.
      */
-    public void head(int[] p, int back, int colour) {
-        if (p.length < 4) return;
-        int n = p.length, ex = x(p[n - 2]), ey = y(p[n - 1]), dx = Integer.signum(ex - x(p[n - 4])), dy = Integer.signum(ey - y(p[n - 3]));
-        if (dx == 0 && dy == 0) return;
-        int depth = Math.max(4, px(6)), tx = ex - dx * back, ty = ey - dy * back;
-        c.batch(() -> {
+    /** A head at either end of the same route, in canvas pixels. */
+    public @Nullable Arrow arrow(int[] points, int back, boolean reverse) {
+        if (points.length < 4) return null;
+        int end = reverse ? 0 : points.length - 2;
+        int next = end + (reverse ? 2 : -2);
+        int ex = x(points[end]), ey = y(points[end + 1]);
+        int dx = Integer.signum(ex - x(points[next])), dy = Integer.signum(ey - y(points[next + 1]));
+        return dx == 0 && dy == 0 ? null : new Arrow(ex - dx * back, ey - dy * back, dx, dy, Math.max(4, px(6)));
+    }
+
+    public void drawHead(@Nullable Arrow arrow, int colour) {
+        if (arrow != null) c.batch(() -> arrow.fill((x0, y0, x1, y1) -> c.fill(x0, y0, x1, y1, colour)));
+    }
+
+    @FunctionalInterface
+    public interface Fill {
+        void rect(int x0, int y0, int x1, int y1);
+    }
+
+    public record Arrow(int x, int y, int dx, int dy, int depth) {
+        public void fill(Fill fill) {
             for (int k = 0; k < depth; k++) {
-                int bx = tx - dx * k, by = ty - dy * k;
-                if (dx != 0) c.fill(bx, by - k, bx + 1, by + k + 1, colour);
-                else c.fill(bx - k, by, bx + k + 1, by + 1, colour);
+                int bx = x - dx * k, by = y - dy * k;
+                if (dx != 0) fill.rect(bx, by - k, bx + 1, by + k + 1);
+                else fill.rect(bx - k, by, bx + k + 1, by + 1);
             }
-        });
+        }
     }
 
     /** A straight line between canvas points, one pixel wide, at any slope. */

@@ -16,9 +16,11 @@ import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.core.Direction;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.phys.AABB;
 import org.joml.Matrix4f;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * A display wall's face in the world (control system brief 20, section 4.3), drawn by its origin panel: one quad over the
@@ -75,14 +77,17 @@ public final class DisplayWallRenderer implements BlockEntityRenderer<DisplayPan
         v.addVertex(m, x0, y1, z0).setColor(255, 255, 255, 255).setUv(0, 1).setLight(LightTexture.FULL_BRIGHT);
 
         var picture = DisplayWallTextures.foreground(pos);
-        if (picture == null || (picture.details().strokes().isEmpty() && picture.details().labels().isEmpty())) return;
+        if (picture == null) return;
+        var details = picture.details();
+        if (details.strokes().isEmpty() && details.labels().isEmpty() && details.arrows().isEmpty()) return;
         var camera = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
         double distance = (camera.x - pos.getX() - .5) * n.getX() + (camera.z - pos.getZ() - .5) * n.getZ();
-        if (distance > front + WallText.DEPTH / WallPainter.CELL) drawDetails(picture, m, buffers, facing, rows);
+        if (distance > front + WallText.DEPTH / WallPainter.CELL)
+            drawDetails(picture, m, buffers, facing, rows, details.arrows().isEmpty() ? null : DisplayWallTextures.flowDirections(pos));
     }
 
     private static void drawDetails(DisplayWallTextures.Picture picture, Matrix4f pose, MultiBufferSource buffers,
-                                    Direction facing, int rows) {
+                                    Direction facing, int rows, @Nullable CompoundTag directions) {
         var details = picture.details();
         var transform = new Matrix4f(pose).mul(face(facing, rows));
         if (!details.strokes().isEmpty()) {
@@ -90,7 +95,22 @@ public final class DisplayWallRenderer implements BlockEntityRenderer<DisplayPan
             var vertices = buffers.getBuffer(RenderType.textBackground());
             for (var stroke : details.strokes()) drawTrace(vertices, transform, stroke);
         }
+        if (directions != null && !directions.isEmpty()) {
+            var vertices = buffers.getBuffer(RenderType.textBackground());
+            for (var arrow : details.arrows())
+                if (directions.getByte(arrow.stream()) == arrow.direction()) drawArrow(vertices, transform, arrow);
+        }
         picture.text().draw(transform, buffers);
+    }
+
+    private static void drawArrow(VertexConsumer vertices, Matrix4f pose, WallDetails.Arrow arrow) {
+        int colour = arrow.colour();
+        for (var row : arrow.rows()) {
+            vertices.addVertex(pose, row.x(), row.y(), TRACE_DEPTH).setColor(colour).setLight(LightTexture.FULL_BRIGHT);
+            vertices.addVertex(pose, row.x(), row.bottom(), TRACE_DEPTH).setColor(colour).setLight(LightTexture.FULL_BRIGHT);
+            vertices.addVertex(pose, row.right(), row.bottom(), TRACE_DEPTH).setColor(colour).setLight(LightTexture.FULL_BRIGHT);
+            vertices.addVertex(pose, row.right(), row.y(), TRACE_DEPTH).setColor(colour).setLight(LightTexture.FULL_BRIGHT);
+        }
     }
 
     /** A square cap closes the joins between segments and keeps a single sample visible. */
