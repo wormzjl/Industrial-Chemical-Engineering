@@ -47,8 +47,8 @@ import java.util.Map;
 /**
  * The display walls' pictures (control system brief 20, section 4.3): one {@link TextureTarget} a wall whose view this client
  * holds, {@code cols × 128} by {@code rows × 128} px, drawn by {@link WallPainter} through the game's {@code GuiGraphics} and
- * font. A picture is drawn again only when a new view arrived, the client's units or language changed, the wall's size
- * changed, or the blink phase flipped while an alarm is not acknowledged (1 s on, 1 s off: in the off phase a bubble or a
+ * font. Each target keeps its flowsheet layout between repaints. A new view, changed display settings, a resource reload,
+ * a wall resize or an unacknowledged alarm's blink redraws the picture (1 s on, 1 s off: in the off phase a bubble or a
  * readout of an alarm not acknowledged draws as an acknowledged one). The drawing runs at the start of a frame
  * ({@code RenderFrameEvent.Pre}), outside the level's rendering, on the render thread; so do the targets' making and freeing.
  */
@@ -63,6 +63,7 @@ public final class DisplayWallTextures {
     private static final class Entry {
         final TextureTarget target;
         final ResourceLocation location;
+        final WallPainter.LayoutCache layout = new WallPainter.LayoutCache();
         final int cols, rows;
         long serial = -1;
         String units = "", language = "";
@@ -145,6 +146,14 @@ public final class DisplayWallTextures {
         ENTRIES.clear();
     }
 
+    /** Invalidates font-dependent layout on the client thread after a resource reload. */
+    static void reloaded() {
+        for (var entry : ENTRIES.values()) {
+            entry.layout.clear();
+            entry.serial = -1;
+        }
+    }
+
     @SubscribeEvent
     public static void frame(RenderFrameEvent.Pre event) {
         var mc = Minecraft.getInstance();
@@ -171,14 +180,19 @@ public final class DisplayWallTextures {
             if (e == null) ENTRIES.put(origin, e = new Entry(origin, panel.cols(), panel.rows()));
             ProgramUnits displayUnits = units(received.view());
             String units = displayUnits.toString();
-            if (e.serial == received.serial() && e.units.equals(units) && e.language.equals(language) && (!e.blinks || e.off == off)) continue;
-            var view = WallViews.of(received.view(), null, displayUnits, DisplayWallTextures::tr);
+            boolean languageChanged = !e.language.equals(language);
+            boolean viewChanged = e.serial != received.serial() || !e.units.equals(units) || languageChanged;
+            var previous = e.picture;
+            if (!viewChanged && previous != null && (!e.blinks || e.off == off)) continue;
+            if (languageChanged) e.layout.clear();
+            var view = viewChanged || previous == null ? WallViews.of(received.view(), null, displayUnits, DisplayWallTextures::tr) : previous.view();
+            boolean blinks = blinks(view);
+            var hits = draw(e, blinks && off ? acknowledged(view) : view, received.view(), displayUnits);
             e.serial = received.serial();
             e.units = units;
             e.language = language;
             e.off = off;
-            e.blinks = blinks(view);
-            var hits = draw(e, e.blinks && off ? acknowledged(view) : view, received.view(), displayUnits);
+            e.blinks = blinks;
             e.picture = new Picture(view, hits);
         }
     }
@@ -236,9 +250,11 @@ public final class DisplayWallTextures {
         try {
             var g = new GuiGraphics(mc, mc.renderBuffers().bufferSource());
             var canvas = new TargetCanvas(new GuiCanvas(g, mc.font, 0, 0), g, h);
-            hits = WallPainter.mirror(canvas, PanelSkin.DARK, view, display, e.cols, e.rows, units, DisplayWallTextures::tr);
-            g.flush();
-            canvas.done();
+            try {
+                hits = WallPainter.mirror(canvas, PanelSkin.DARK, view, display, e.cols, e.rows, units, DisplayWallTextures::tr, e.layout);
+            } finally {
+                canvas.done();
+            }
         } finally {
             modelView.popMatrix();
             RenderSystem.applyModelViewMatrix();
@@ -249,8 +265,7 @@ public final class DisplayWallTextures {
     }
 
     /**
-     * The game's canvas on a target: draws at once (no batch), and clips with the GL scissor in the target's own px, since
-     * {@code GuiGraphics}' scissor works in the window's.
+     * Batches the target's draws through the GUI canvas. Its GL scissor uses target pixels instead of window pixels.
      */
     private static final class TargetCanvas implements Canvas {
         private final Canvas c;
@@ -290,6 +305,11 @@ public final class DisplayWallTextures {
         }
 
         @Override
+        public void batch(Runnable body) {
+            c.batch(body);
+        }
+
+        @Override
         public void clip(Rect area) {
             var top = clips.peek();
             if (top != null) {
@@ -308,16 +328,21 @@ public final class DisplayWallTextures {
         }
 
         private void apply() {
-            g.flush();
+            // A batch can be holding text and sprites. Emit them under the old clip before changing it.
+            GuiCanvas.drawOut(g);
             var top = clips.peek();
             if (top == null) RenderSystem.disableScissor();
             else RenderSystem.enableScissor(top.x(), height - top.bottom(), Math.max(0, top.w()), Math.max(0, top.h()));
         }
 
         void done() {
-            if (!clips.isEmpty()) {
-                clips.clear();
-                RenderSystem.disableScissor();
+            try {
+                g.flush();
+            } finally {
+                if (!clips.isEmpty()) {
+                    clips.clear();
+                    RenderSystem.disableScissor();
+                }
             }
         }
     }

@@ -16,6 +16,7 @@ import java.util.Locale;
 import com.wormzjl.icheme.client.gui.flowsheet.SheetPainter;
 import com.wormzjl.icheme.client.gui.flowsheet.SheetState;
 import com.wormzjl.icheme.client.gui.flowsheet.SheetView;
+import com.wormzjl.icheme.runtime.control.PlantSheet;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -112,7 +113,13 @@ public final class WallPainter {
 
     /** Paints the DCS page the operator is viewing, without its interactive controls. */
     public static List<Hit> mirror(Canvas c, Skin skin, WallView view, CompoundTag display, int cols, int rows,
-                                   ProgramUnits units, HeatControlColumn.Texts t) {
+                                  ProgramUnits units, HeatControlColumn.Texts t) {
+        return mirror(c, skin, view, display, cols, rows, units, t, null);
+    }
+
+    /** Paints a mirrored page, reusing the plant layout and bubble geometry where they still describe the current snapshot. */
+    public static List<Hit> mirror(Canvas c, Skin skin, WallView view, CompoundTag display, int cols, int rows,
+                                  ProgramUnits units, HeatControlColumn.Texts t, @Nullable LayoutCache cache) {
         if (!display.contains("screen", Tag.TAG_COMPOUND)) return paint(c, skin, view, cols, rows, t);
         var screen = display.getCompound("screen");
         String tab = screen.getString("tab");
@@ -124,7 +131,7 @@ public final class WallPainter {
             int top = view.alarm().isEmpty() ? 0 : ALARM;
             if (top > 0) c.text(measure.cut(view.alarm(), w - 12), 6, 6, Palette.RED);
             var pick = new PlantOverlay.Pick(screen.getString("pickKind"), screen.getString("pickKey"), screen.getString("pickSlot"));
-            sheet(c, skin, view, new Rect(0, top, w, h - top), t, hits, pick);
+            sheet(c, skin, view, new Rect(0, top, w, h - top), t, hits, pick, cache);
             return hits;
         }
         String title = t.get("control.dcs.tab." + tab.toLowerCase(Locale.ROOT));
@@ -310,9 +317,8 @@ public final class WallPainter {
         if (view.plant() == null) return null;
         var area = sheetArea(view, cols * CELL, rows * CELL);
         if (area.w() <= 0 || area.h() <= 0) return null;
-        var layout = PlantOverlay.layout(view.plant(), m);
-        var overlay = PlantOverlay.place(layout, view.plant().bubbles(), b -> Math.max(m.width(b.id()), 40));
-        return new Placement(area, fitted(view, area, layout, overlay));
+        var geometry = geometry(view.plant(), m);
+        return new Placement(area, fitted(view, area, geometry.layout(), geometry.overlay()));
     }
 
     /** The view that fits the framed part, else the whole sheet with its bubbles, in {@code area}, centred. */
@@ -328,20 +334,49 @@ public final class WallPainter {
         return v;
     }
 
+    /** One wall's design-space geometry. Clear this when its font metrics change. */
+    public static final class LayoutCache {
+        private @Nullable PlantSheet plant;
+        private @Nullable Geometry geometry;
+
+        Geometry resolve(PlantSheet current, Measure measure) {
+            if (geometry == null || !current.equals(plant)) {
+                geometry = geometry(current, measure);
+                plant = current;
+            }
+            return geometry;
+        }
+
+        public void clear() {
+            plant = null;
+            geometry = null;
+        }
+    }
+
+    record Geometry(SheetLayout layout, PlantOverlay.Overlay overlay) {}
+
+    private static Geometry geometry(PlantSheet plant, Measure measure) {
+        var layout = PlantOverlay.layout(plant, measure);
+        var overlay = PlantOverlay.place(layout, plant.bubbles(), b -> Math.max(measure.width(b.id()), 40));
+        return new Geometry(layout, overlay);
+    }
+
     /** What a drawn sheet laid out: for the callouts. */
     private record Drawn(SheetLayout layout, PlantOverlay.Overlay overlay, SheetView view) {}
 
     /** The station's sheet in {@code area}, fitted to the framed part or the whole sheet; its tiles and bubbles join the hit list. */
     private static @Nullable Drawn sheet(Canvas c, Skin skin, WallView view, Rect area, HeatControlColumn.Texts t, List<Hit> hits) {
-        return sheet(c, skin, view, area, t, hits, null);
+        return sheet(c, skin, view, area, t, hits, null, null);
     }
 
     private static @Nullable Drawn sheet(Canvas c, Skin skin, WallView view, Rect area, HeatControlColumn.Texts t, List<Hit> hits,
-                                         PlantOverlay.@Nullable Pick pick) {
-        if (view.plant() == null || area.w() <= 0 || area.h() <= 0) return null;
-        var m = c.measure();
-        var layout = PlantOverlay.layout(view.plant(), m);
-        var overlay = PlantOverlay.place(layout, view.plant().bubbles(), b -> Math.max(m.width(b.id()), 40));
+                                         PlantOverlay.@Nullable Pick pick, @Nullable LayoutCache cache) {
+        var plant = view.plant();
+        if (plant == null || area.w() <= 0 || area.h() <= 0) return null;
+        var measure = c.measure();
+        var geometry = cache == null ? geometry(plant, measure) : cache.resolve(plant, measure);
+        var layout = geometry.layout();
+        var overlay = geometry.overlay();
         var v = fitted(view, area, layout, overlay);
         var selection = pick != null && pick.kind().equals("tile") ? new SheetGestures.Selection(true, pick.key()) : null;
         SheetPainter.draw(c, layout, new SheetState(layout.sheet(), null, null, 0, null), v, selection, null, t);

@@ -128,6 +128,49 @@ class WallPainterTest {
     }
 
     @Test
+    void theMirrorReusesGeometryAcrossLiveSnapshots() {
+        var display = new CompoundTag();
+        var screen = new CompoundTag();
+        screen.putString("tab", "FLOWSHEET");
+        display.put("screen", screen);
+        var clear = view(WallFacts.Layout.SHEET_READINGS, false);
+        var alarm = view(WallFacts.Layout.SHEET_READINGS, true);
+        assertNotSame(clear.plant(), alarm.plant());
+        assertEquals(clear.plant(), alarm.plant());
+
+        var cache = new WallPainter.LayoutCache();
+        var canvas = new Recording();
+        var first = WallPainter.mirror(canvas, PanelSkin.DARK, clear, display, 7, 4, ProgramUnits.SI, T, cache);
+        var geometry = cache.resolve(clear.plant(), canvas.measure());
+        var next = WallPainter.mirror(canvas, PanelSkin.DARK, alarm, display, 7, 4, ProgramUnits.SI, T, cache);
+
+        assertSame(geometry, cache.resolve(alarm.plant(), canvas.measure()));
+        assertNotEquals(first, next, "the alarm line moves the sheet and hit boxes");
+        assertEquals(WallPainter.mirror(new Recording(), PanelSkin.DARK, alarm, display, 7, 4, ProgramUnits.SI, T), next);
+    }
+
+    @Test
+    void theMirroredLayoutFollowsPlantAndFontChanges() {
+        var cache = new WallPainter.LayoutCache();
+        var first = plant();
+        var measure = Measure.fixed(6);
+        var initial = cache.resolve(first, measure);
+        var tiles = new ArrayList<>(first.tiles());
+        var tile = tiles.getFirst();
+        tiles.set(0, new PlantSheet.Tile(tile.id(), tile.key(), tile.name(), tile.type(), tile.variant(), tile.params(), tile.hosts(),
+                tile.state(), tile.x() + 200, tile.y(), true, tile.parts()));
+        var moved = new PlantSheet(tiles, first.streams(), first.hidden(), first.bubbles(), first.streamOf(), first.inner());
+        var relocated = cache.resolve(moved, measure);
+
+        assertNotSame(initial, relocated);
+        assertNotEquals(initial.layout().box(tile.id()).rect(), relocated.layout().box(tile.id()).rect());
+        cache.clear();
+        var remeasured = cache.resolve(moved, Measure.fixed(12));
+        assertNotSame(relocated, remeasured);
+        assertTrue(remeasured.overlay().bubbles().getFirst().label().w() > relocated.overlay().bubbles().getFirst().label().w());
+    }
+
+    @Test
     void everyItemStaysInsideTheWallAtEachSize() {
         for (var size : SIZES)
             for (var layout : WallFacts.Layout.values())
