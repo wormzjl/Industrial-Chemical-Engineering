@@ -98,6 +98,18 @@ class HeldIslandCapturesTest {
         assertTrue(junctions.stream().noneMatch(n->n.inventory().placeholder()),"every junction has taken what reached it");
     }
 
+    /** Island 1808 again, cut without island 1796, so its coil exchanger reads its partner side stopped (STOPPED_PARTNER_REVIEW.md):
+     * the side moves no heat, the feed valve's change from its open pass (674 kg/s, the outlet valve choked on a law flow of 6 686)
+     * to regulation at 63.40 kg/s found no converged regulated balance, and the regulated pass started on the outlet's plateau and
+     * held at every step size. Each law flow past its cap now starts at its transported flow (PassiveStepSolver.offPlateau). */
+    @Test void heaterSolvesWithItsExchangerPartnerStopped() throws IOException {
+        var world=reload("run1-1808-stopped");
+        var after=retry(world,1808);
+        assertEquals(0,ExchangerCoupling.heat(after.lastResult().orElseThrow(),-4611686018427387888L),"the exchanger's crude side moves no heat");
+        assertEquals(63.404,flow(after,-72057594037927740L,13),.0634,"the feed runs at the feed valve's target");
+        assertTrue(flow(after,-715,19)>0&&flow(after,-717,22)>0,"both coils run forward");
+    }
+
     /** Island 2056, the owner's naphtha tank (HOLD_2056_REVIEW.md): the pass loop counted the start's regime though the closure
      * solved it with its trace vapour folded, and refused the tank's own split as a phase cycle at every retry (form A,
      * commit aac489ad4). The open tank keeps its oil, water and the trace of vapour its equilibrium holds. */
