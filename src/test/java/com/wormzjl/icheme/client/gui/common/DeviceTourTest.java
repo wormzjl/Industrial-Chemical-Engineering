@@ -129,7 +129,7 @@ public class DeviceTourTest {
             for (boolean target : new boolean[]{true, false}) {
                 var fanControls = new DeviceColumn.TowerControl(edit, target, "25.0", "°C");
                 var rows = CoolingOverview.rows(EquipmentShape.Kind.INDUCED_DRAFT_COOLING_TOWER, tankMeters, null, fanControls, null, T);
-                out.add(new Sample((target ? "induced tower" : "legacy induced tower") + who, "overview", DeviceTour.Layout.TOWER, coolingTabs, edit, false,
+                out.add(new Sample((target ? "induced tower" : "induced tower with its target off") + who, "overview", DeviceTour.Layout.TOWER, coolingTabs, edit, false,
                         w -> device(rows, w)));
             }
             for (var c : HeatControlColumnTest.cases()) {
