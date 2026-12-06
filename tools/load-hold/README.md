@@ -1,7 +1,8 @@
 # load-hold
 
 Scratch tests and readers for held islands and saved worlds, run as tests, never committed under `src/test`: the review
-world's readbacks, the motor hold's replay, `reader/` (save readers without Gradle) and the hold gates' capture writer.
+world's readbacks, the motor hold's replay, `reader/` (save readers without Gradle), the hold gates' capture writer and the
+stopped-partner replay.
 
 Run a scratch test: copy it into `src/test/java/com/wormzjl/icheme/runtime/fluid/`, then
 `./gradlew test --tests com.wormzjl.icheme.runtime.fluid.<Class> --max-workers=4`, read the `SCRATCH` lines (or the class's
@@ -39,7 +40,7 @@ factor and the wall budget among them) and the unsolvable island, which the repl
 - 2026-12-04: `OwnerHoldScratchTest`, the owner's held island replayed from a save copy (batch `2026-12-04-test-world-pump-control`).
 - 2026-12-06: `HeldCaptureScratchTest`, the hold gates' capture writer, replacing `OwnerHoldScratchTest` (same batch, `HOLD_2056_REVIEW.md` section 10).
 - 2026-12-06: `StoppedPartnerScratchTest` and `stall-report.patch`, island 1808 with its exchanger's partner side not moving (same batch, `STOPPED_PARTNER_REVIEW.md`).
-- 2026-12-06: merge preparation: `LoadHoldScratchTest`, `StoppedPartnerScratchTest` and `stall-report.patch` removed as single-use (section "Removed").
+- 2026-12-07: merge preparation: `LoadHoldScratchTest` removed as single-use (section "Removed"); `StoppedPartnerScratchTest` and `stall-report.patch` kept, as the writer of the tracked capture `run1-1808-stopped`.
 
 ## The motor hold's replay (batch `2026-12-01-fouling-step-cold-restart`)
 
@@ -103,11 +104,8 @@ into the gate; the capture writer above prints the retry's outcome.
 
 ## Removed
 
-Removed 2026-12-06 in the merge preparation of batch `2026-12-04-test-world-pump-control` as single-use (their runs done and
-written up). Restore one with `git show 8338d8b1a:tools/load-hold/<file>`.
+Removed 2026-12-06 in the merge preparation of batch `2026-12-04-test-world-pump-control` as single-use (its run done and
+written up). Restore it with `git show 8338d8b1a:tools/load-hold/<file>`.
 
 - `LoadHoldScratchTest.java`: the crude island's round-deadline hold (batch `2026-11-16-review-plant-sizing`, `LOAD_HOLD_REVIEW.md`);
   that hold no longer exists (budget miss A, `FEED_STOP_REVIEW.md`), and it decoded island 1402 at offsets of an old pack.
-- `StoppedPartnerScratchTest.java` and `stall-report.patch`: island 1808 with its exchanger's partner side not moving, and the
-  `STALL_DEBUG` prints it was traced with (`STOPPED_PARTNER_REVIEW.md`); the G2' fix and its hold gate
-  `heaterSolvesWithItsExchangerPartnerStopped` replaced them. The patch applied to the solver before G2' (`1f14ed818`).

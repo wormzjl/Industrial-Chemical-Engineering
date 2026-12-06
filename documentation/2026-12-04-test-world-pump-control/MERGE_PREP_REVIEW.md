@@ -10,7 +10,7 @@ optimization, then merge to main", version 0.40.0. Branch `claude/merge-prep-040
 - CHANGELOG `[Unreleased]`: one line per batch of work since main's 0.39.2 (`8efd36f9f`), under Added, Changed and Fixed;
   the three lines already there (DCS values, KubeJS switch, alarm sound) kept word for word. No line for thread D.
 - Probes out of `src`: the feed-stop probe (`0aa65bf7b`) and the two probe GameTests removed. Nothing moved to `tools/`.
-- `tools/` cleanup: three single-use files of `tools/load-hold/` removed; no folder removed.
+- `tools/` cleanup: `tools/load-hold/LoadHoldScratchTest.java` removed as single-use; no folder removed.
 - Code guide: 38 chapters updated in `8ec9cf589`, snapshot `940246337`.
 - Tutorial: five English lines corrected; no step, advancement, film or glossary term added.
 - Translation commit: zh_cn, fr_fr, es_es and ja_jp brought up to en_us.
@@ -56,15 +56,14 @@ Every `tools/` folder this batch or the merged Codex work added to or used was c
 `custom-equipment-rendering-poc`, `agent-guard`. All are writers, renderers, lane tools or readers that run again; none
 meets the single-use rule. `pipe-rack-reflection-probe` was already removed by the equipment review.
 
-`tools/load-hold/`, removed in `338e7e8ea` (restore with `git show 8338d8b1a:tools/load-hold/<file>`):
+`tools/load-hold/`: `LoadHoldScratchTest.java` removed in `338e7e8ea` (restore with
+`git show 8338d8b1a:tools/load-hold/LoadHoldScratchTest.java`): the round-deadline hold, which budget miss A removed; it decoded
+an old pack at fixed offsets. `StoppedPartnerScratchTest.java` and `stall-report.patch` were removed in the same commit and
+put back in the next: the scratch test wrote the tracked gate capture `run1-1808-stopped`, which
+`src/test/resources/fluid/held/README.md` names by path, so it is a fixture writer and stays (it needs the patch's `STALL_DEBUG`).
 
-- `LoadHoldScratchTest.java`: the round-deadline hold, which budget miss A removed; it decoded an old pack at fixed offsets.
-- `StoppedPartnerScratchTest.java` and `stall-report.patch`: the stopped-partner trace; the G2' fix and the hold gate
-  `heaterSolvesWithItsExchangerPartnerStopped` replace them. `src/test/resources/fluid/held/README.md` still names the
-  scratch test as the capture's origin; that is provenance, left as it is (a change there makes `select` pick everything).
-
-Kept in `load-hold/`: `HeldCaptureScratchTest` (the hold gates' capture writer), `reader/`, the two run-2 readbacks and the
-motor hold replay (each takes another save). `tools/INDEX.md` row and the folder README updated. No folder went to the
+Kept in `load-hold/`: `HeldCaptureScratchTest` (the hold gates' capture writer), the stopped-partner replay, `reader/`, the
+two run-2 readbacks and the motor hold replay (each takes another save). `tools/INDEX.md` row and the folder README updated. No folder went to the
 "Removed folders" list.
 
 ## 4. Code guide
