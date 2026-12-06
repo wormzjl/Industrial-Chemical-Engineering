@@ -33,6 +33,7 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 - A level hold behind a `Min` or `Max` select, or straight on its valve's mass-flow handle, runs the engine's level law and answers in kg/s by the valve pipe's density (`a16012623`, `39dec1673`); control example 6's mix probe moved so all eight sockets cable, and a setup fault fails the test at once (`d69377c90`) (`2026-12-04-test-world-pump-control`).
 - Every client call in common code goes through `ClientHooks`, guarded by `ClientBoundaryTest` (`3bed0be69`) (`2026-12-04-test-world-pump-control`).
 - Dev runs: KubeJS's local web server is off by default; every run writes `"enabled": false` into its `kubejs/config/web_server.json` before the game starts, `-PkubejsWebServer=true` turns it on (build only; the mod is unchanged).
+- Client rendering: socket leads and rack cables are baked into their host cell's chunk mesh with their light, instead of drawn quad by quad every frame (69 % of the test client's Render-thread Java samples went there), and an equipment shape's box size is worked out once instead of every frame (`09dc8cc38`, `fc5677519`) (`2026-12-04-test-world-pump-control`).
 
 ### Fixed
 
