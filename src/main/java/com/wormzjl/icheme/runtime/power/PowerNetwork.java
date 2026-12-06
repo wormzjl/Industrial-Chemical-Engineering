@@ -78,15 +78,25 @@ public final class PowerNetwork {
 
     /** A broken native terminal loses its sockets. Cable runs and terminals in unloaded chunks stay registered. */
     public static void removed(ServerLevel level, BlockPos pos) {
+        removed(level, List.of(pos));
+        FluidWorldAuthority.find(level.getServer())
+                .ifPresent(world -> world.controls().facts().creativePower(site(level, pos), false));
+    }
+
+    /**
+     * The power sockets owned by any of {@code cells} leave, in one pass over the sockets: a structure removed whole,
+     * whose shape cannot say which cell held its terminal. Cable runs stay registered.
+     */
+    public static void removed(ServerLevel level, Collection<BlockPos> cells) {
         var network = of(level.getServer());
         network.owned();
-        var at = site(level, pos);
-        network.pending.remove(at);
+        var sites = new HashSet<DataBus.Site>();
+        for (var pos : cells) sites.add(site(level, pos));
+        network.pending.removeAll(sites);
         FluidWorldAuthority.find(level.getServer()).ifPresent(world -> {
             var facts = world.controls().facts();
-            facts.creativePower(at, false);
             for (var port : facts.ports().values())
-                if (port.kind().power() && at.equals(site(port)))
+                if (port.kind().power() && sites.contains(site(port)))
                     facts.removePort(port.id());
         });
     }
