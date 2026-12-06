@@ -30,7 +30,7 @@ class FxSoundsTest {
     }
 
     @Test void atMostTwelvePlayTheLoudestAtTheListener() {
-        // Twenty loops of their own kinds (no merging), 0 to 19 blocks away, all within the equipment loop radius.
+        // Twenty loops of their own kinds (no merging), 0 to 19 blocks away; an unlisted kind plays within the default 16 blocks.
         var emitters=new ArrayList<SoundBudget.Emitter>();
         for(int i=0;i<20;i++)emitters.add(at("k"+i,i,i,95));
         var chosen=SoundBudget.choose(SoundBudget.merge(emitters),0,64,0,Set.of());
@@ -40,27 +40,34 @@ class FxSoundsTest {
         assertEquals(List.of(),faint,"heard below 30 dB: not played");
     }
 
+    /**
+     * A budget loop starts silent, so the sound engine takes its radius from the asset's attenuation_distance (16 where
+     * the asset sets none). The budget selects each kind within that same radius: every listed kind against its asset,
+     * and every asset with an attenuation_distance listed.
+     */
     @Test void runningEquipmentLoopsUseTheSameRadiusInTheBudgetAndSoundAssets() throws Exception {
         var catalog = JsonParser.parseString(Files.readString(Path.of("src/main/resources/assets/icheme/sounds.json")))
                 .getAsJsonObject();
-        var extended = catalog.entrySet().stream().filter(event -> event.getValue().getAsJsonObject()
-                .getAsJsonArray("sounds").get(0).getAsJsonObject().has("attenuation_distance")).toList();
-        assertFalse(extended.isEmpty());
-        for (var event : extended) {
-            String kind = event.getKey();
-            for (var sample : event.getValue().getAsJsonObject().getAsJsonArray("sounds")) {
-                assertEquals(32, sample.getAsJsonObject().get("attenuation_distance").getAsInt(), kind);
+        var kinds = new TreeSet<>(SoundBudget.listedKinds());
+        for (var event : catalog.entrySet())
+            if (event.getValue().getAsJsonObject().getAsJsonArray("sounds").get(0).getAsJsonObject().has("attenuation_distance"))
+                assertTrue(kinds.contains(event.getKey()), event.getKey() + " sets a radius the budget does not list");
+        for (String kind : kinds) {
+            assertTrue(catalog.has(kind), kind + " has a sound asset");
+            int radius = SoundBudget.radius(kind);
+            for (var sample : catalog.getAsJsonObject(kind).getAsJsonArray("sounds")) {
+                var s = sample.getAsJsonObject();
+                assertEquals(radius, s.has("attenuation_distance") ? s.get("attenuation_distance").getAsInt() : 16, kind);
             }
-            var inside = SoundBudget.merge(List.of(at(kind, 1, 31.9, 95)));
-            var edge = SoundBudget.merge(List.of(at(kind, 1, 32, 95)));
+            var inside = SoundBudget.merge(List.of(at(kind, 1, radius - .1, 95)));
+            var edge = SoundBudget.merge(List.of(at(kind, 1, radius, 95)));
             assertEquals(1, SoundBudget.choose(inside, 0, 64, 0, Set.of()).size(), kind);
             assertTrue(SoundBudget.choose(edge, 0, 64, 0, Set.of()).isEmpty(), kind);
         }
-        var ventsAndMachines = Set.of("valve_gas", "pump_running", "fan_whoosh", "flare_roar", "engine_running");
-        assertTrue(extended.stream().map(Map.Entry::getKey).collect(java.util.stream.Collectors.toSet()).containsAll(ventsAndMachines));
-        for (var kind : List.of("alarm_horn", "wall_weep", "pipe_knock", "valve_turn", "engine_start_air")) {
-            assertTrue(extended.stream().noneMatch(event -> event.getKey().equals(kind)), kind);
-        }
+        assertEquals(32, SoundBudget.radius("pump_running"));
+        assertEquals(48, SoundBudget.radius("alarm_horn"), "the horn carries as far as its fixed-range event");
+        assertEquals(16, SoundBudget.radius("wall_weep"));
+        assertEquals(48, SoundBudget.reach(130), 1e-4, "the horn's watch reach meets its radius");
     }
 
     @Test void aPlayingLoopKeepsItsPlaceUnlessARivalIs3dBLouder() {

@@ -133,7 +133,7 @@
   },
   "alarm_horn": {
     "subtitle": "subtitles.icheme.alarm_horn",
-    "sounds": [{ "name": "icheme:alarm_horn", "stream": false }]
+    "sounds": [{ "name": "icheme:alarm_horn", "stream": false, "attenuation_distance": 48 }]
   },
   "pipe_burst_gas": {
     "subtitle": "subtitles.icheme.pipe_burst",
