@@ -109,6 +109,7 @@ The owner saw the test world's desalter put out no products, its wash water stru
 - 2026-12-06: lightened generated equipment supports and the pipe rack frame. [Supporting steelwork](PIPELINE_PAINT_REVIEW.md#lighter-supporting-steelwork).
 - 2026-12-06: matched casing flanges and end-cover rings to their equipment's body paint. [Body paint on casing flanges](PIPELINE_PAINT_REVIEW.md#body-paint-on-casing-flanges).
 - 2026-12-06: island 1808 fixed by form A (`2b0903dd3`; review FEED_STOP_REVIEW.md section 10). A converged balance now hands the pass loop its own law flows. Measured cause: the balance read the coils' two-phase crude at 197 to 202 kg/m³, the restated states at 161 to 166, and near 187 kg/m³ the 5 m fall cancels the 9.18 kPa rise, so the balance's +303 kg/s was re-read as −424. The owner had parked it ("note the hold and let it be dealt with in a later session"), but the park reached the thread after the build; the owner then said "merge it" (merge `7e74a3621`). 1808's and 1801's replays commit; selection 2 728 tests and hold gates 89 pass; chain-100 moves at round-off only (3.9e-15 relative); `review-column-test-world` 19 of 19, 0 HELD; quick check: same holds; campaign: cold 473, bundled 579 and coking 118 fixed, coking 908 held before form A too, 0 refused.
+- 2026-12-06: hold 2056 from the owner's hold report of 2026-12-04 (owner: "diagnose a new hold in the test world reports", then "Yes, build A"). An open naphtha rundown tank, built by the owner, was refused as a false phase cycle: the vessel pass loop keyed its cycle test on the start state, while its closure solves the start with the sub-share vapour folded, so the seed of a converged own split (vapour 1.89e-6, above the 1e-6 share) was refused as a repeat. Fix `aac489ad4`: the loop keys on the layout it closes (`Closure.laidOut`), and a layout closed twice still throws. Owner: "add what was failed here to hold test cases": `HeldIslandCapturesTest` in `holdGates` replays islands 1801, 1808 and 2056 from cut captures (`src/test/resources/fluid/held/`, 252, 51 and 32 KB), 3 tests in 8.8 s. Merged at `c1592d8e0` (owner: "Yes, merge it"). [HOLD_2056_REVIEW.md](HOLD_2056_REVIEW.md).
 
 ## Documents
 
@@ -121,6 +122,7 @@ The owner saw the test world's desalter put out no products, its wash water stru
 - [PIPELINE_PAINT_REVIEW.md](PIPELINE_PAINT_REVIEW.md) covers the Paint mode and verification.
 - [PUMP_CONTROL_REVIEW.md](PUMP_CONTROL_REVIEW.md): the desalter check, the change, its tests.
 - [FEED_STOP_REVIEW.md](FEED_STOP_REVIEW.md): the feed stop and the round-deadline holds at a game's pace, the owner's options.
+- [HOLD_2056_REVIEW.md](HOLD_2056_REVIEW.md): hold 2056 (the open tank's false phase cycle), its fix, and the hold gates from the captures.
 - [PUMP_BORES_REVIEW.md](PUMP_BORES_REVIEW.md): P2 and D2, the 65, 80 and 125 mm pump bores.
 - [TEST_WORLD_VISUAL_DEFECTS_REVIEW.md](TEST_WORLD_VISUAL_DEFECTS_REVIEW.md): in-line pump break, induced-draft fan collision and nameplate lifetime.
 
@@ -138,6 +140,7 @@ The owner saw the test world's desalter put out no products, its wash water stru
 - Island 1808: fixed by form A, merged (see History, 2026-12-06). Left open from it: the no-history tie rule in `staticDrive` still starts a pass after an unconverged balance, or in `startPoint`'s fallback to `lawFlows`, where it can pick the column against the balance's last iterate (FEED_STOP_REVIEW.md section 10, question a).
 - Owner decision open: a junction buffer removed by a topology edit leaves the ledger unbooked, while its later refill is booked as MINT (about 100 to 600 kg per junction on a crude line). Option A: keep D46 and document only. Option B: book the removal. Not chosen.
 - Watch-list hold coking 908 (island 39, a sealed hot-liquid pocket at 197 bar beside a coking tank): new in both campaigns since `d84b81da0`, before and after form A; not traced. Cold 431 is a known flip seed. The final lane runs them.
+- Candidate defect, found while cutting the 1808 capture: with a coil exchanger's partner side read "stopped", island 1808 still holds (line search stalled at residual 112.39). A player can make that state by stopping the other side. Diagnosis in session "Heater island holds when an exchanger partner stops" (HOLD_2056_REVIEW.md section 10).
 - `everyNozzleLeavesAFreeBlockForItsPipe` fails on a 1 400 kW motor, outside the pump-bores diff (pump-bores review).
 - Nothing of this batch seen in a game client since the change.
 - Merge: translation commit, code guide (test world and tutorial chapters; the feed-stop thread updated column-operation, fluid-step and runtime-engine), CHANGELOG, version; the probes `DesalterProbeGameTests` and `YardDumpGameTests` leave `src`; the tooling cleanup sorts `tools/load-hold/`.
