@@ -3,6 +3,7 @@ package com.wormzjl.icheme.client;
 import com.wormzjl.icheme.IChemE;
 import com.wormzjl.icheme.world.level.block.EquipmentInteriorBlock;
 import com.wormzjl.icheme.world.level.block.EquipmentShellBlock;
+import com.wormzjl.icheme.world.level.block.PipeRackBlock;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.level.block.SoundType;
@@ -72,7 +73,8 @@ public final class EquipmentLadderSounds {
         var state = player.level().getBlockState(pos);
         var block = state.getBlock();
         // Let vanilla handle steps if a data pack adds this block to the climbable tag.
-        return !state.is(BlockTags.CLIMBABLE) && (block instanceof EquipmentShellBlock || block instanceof EquipmentInteriorBlock);
+        return !state.is(BlockTags.CLIMBABLE)
+                && (block instanceof EquipmentShellBlock || block instanceof EquipmentInteriorBlock || block instanceof PipeRackBlock);
     }
 
     @SubscribeEvent

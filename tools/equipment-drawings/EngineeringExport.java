@@ -267,9 +267,8 @@ public class EngineeringExport {
     if (rackSeam(neighbourLane) == (face ^ 1)) spans.add(neighbourLane);
     if (rackSeam(bays.get(below.adjacent(face))) == (face ^ 1)) headroom |= 1 << face;
    }
-   RackGeometry.Neighbours neighbours = face -> bays.containsKey(bay.adjacent(face)) ? plain : null;
-   var above = bay.adjacent(1);
-   RackGeometry.Neighbours upperNeighbours = face -> bays.containsKey(above.adjacent(face)) ? plain : null;
+   var neighbours = rackNeighbours(bays, bay, plain);
+   var upperNeighbours = rackNeighbours(bays, bay.adjacent(1), plain);
    int steel = RackGeometry.gridSteel(neighbours, upperNeighbours, bay.x(), bay.z(), 0);
    var rack = RackGeometry.framed(plain, steel, RackGeometry.beam(plain, own));
    appendRackPolygons(scene, bay, RackGeometry.polygons(rack, own, spans, headroom));
@@ -288,6 +287,20 @@ public class EngineeringExport {
   data.put("power", false);
   data.put("builtIn", false);
   finish(id, data);
+ }
+
+ private static RackGeometry.Neighbours rackNeighbours(Map<RackBay, RackGeometry.Lane> bays, RackBay origin, RackGeometry.Rack rack) {
+  return new RackGeometry.Neighbours() {
+   @Override
+   public RackGeometry.Rack rack(int face) {
+    return bays.containsKey(origin.adjacent(face)) ? rack : null;
+   }
+
+   @Override
+   public RackGeometry.Rack diagonal(int first, int second) {
+    return bays.containsKey(origin.adjacent(first).adjacent(second)) ? rack : null;
+   }
+  };
  }
 
  private static int rackSeam(RackGeometry.Lane lane) {

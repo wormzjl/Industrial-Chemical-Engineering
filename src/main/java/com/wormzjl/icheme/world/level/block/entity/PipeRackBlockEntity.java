@@ -657,26 +657,11 @@ public final class PipeRackBlockEntity extends ModelledBlockEntity implements Li
 
     /** The drawn steel bits from the loaded neighbours ({@link RackGeometry#steel}); a neighbour in an unloaded chunk keeps its bit. */
     private int steel() {
-        var around = loadedNeighbours(worldPosition);
+        var around = PipeRackBlock.neighbours(level, worldPosition);
         var rack = rack();
-        return rack.grid() ? RackGeometry.gridSteel(around, loadedNeighbours(worldPosition.above()),
+        return rack.grid() ? RackGeometry.gridSteel(around, PipeRackBlock.neighbours(level, worldPosition.above()),
                 worldPosition.getX(), worldPosition.getZ(), frame)
                 : RackGeometry.steel(around, rack, along(), frame);
-    }
-
-    private RackGeometry.Neighbours loadedNeighbours(BlockPos centre) {
-        var loaded = PipeRackBlock.neighbours(level, centre);
-        return new RackGeometry.Neighbours() {
-            @Override
-            public RackGeometry.Rack rack(int face) {
-                return loaded.rack(face);
-            }
-
-            @Override
-            public boolean known(int face) {
-                return level.isLoaded(centre.relative(Direction.values()[face]));
-            }
-        };
     }
 
     /**

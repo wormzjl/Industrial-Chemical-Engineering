@@ -92,9 +92,9 @@ public final class RackGeometry {
     public static final int BENT_BACK = 1, BENT_FRONT = 2, STACKED = 4, LEFT_JOINED = 8, RIGHT_JOINED = 16, GROUNDED = 32, END_BACK = 64, END_FRONT = 128, RISING = 256,
             TOWER = 512;
     private static final int LEGACY_STEEL = 1023, GRID_JOIN_SHIFT = 10, GRID_JOINS = 63 << GRID_JOIN_SHIFT;
-    private static final int GRID_BENT_X = 1 << 16, GRID_BENT_Z = 1 << 17;
-    private static final int GRID_UPPER_SHIFT = 18;
-    private static final int GRID_STEEL = GRID_JOINS | GRID_BENT_X | GRID_BENT_Z | 15 << GRID_UPPER_SHIFT;
+    private static final int GRID_BENT_SHIFT = 16, GRID_UPPER_SHIFT = 20;
+    private static final int GRID_INTERIOR_POST = 1 << 24;
+    private static final int GRID_STEEL = GRID_JOINS | 15 << GRID_BENT_SHIFT | 15 << GRID_UPPER_SHIFT | GRID_INTERIOR_POST;
     public static final int STEEL = LEGACY_STEEL | GRID_STEEL;
     /** The canonical faces a block face is to a rack cell. */
     static final int FRONT = 0, BACK = 1, LEFT = 2, RIGHT = 3, TOP = 4, BOTTOM = 5;
@@ -162,6 +162,10 @@ public final class RackGeometry {
 
         private boolean gridJoined(int face) {
             return (steel & 1 << (GRID_JOIN_SHIFT + face)) != 0;
+        }
+
+        private boolean gridBent(int face) {
+            return (steel & 1 << (GRID_BENT_SHIFT + face - 2)) != 0;
         }
 
         private boolean upperEdge(int face) {
@@ -389,6 +393,15 @@ public final class RackGeometry {
         /** The rack beyond face {@code face} (its facing and corner), or null where none stands. */
         Rack rack(int face);
 
+        /** The tile completing the square across two horizontal faces, if it exists. */
+        default @Nullable Rack diagonal(int first, int second) {
+            return null;
+        }
+
+        default boolean diagonalKnown(int first, int second) {
+            return true;
+        }
+
         /** Whether what stands beyond {@code face} is known: false in an unloaded chunk, where the steel keeps what it drew. */
         default boolean known(int face) {
             return true;
@@ -522,8 +535,19 @@ public final class RackGeometry {
                 steel |= bit(above, face, 1 << (GRID_UPPER_SHIFT + face - 2), previous,
                         neighbour -> neighbour == null || !neighbour.grid());
         }
-        if (Math.floorMod(x, 2) == 1) steel |= GRID_BENT_X;
-        if (Math.floorMod(z, 2) == 1) steel |= GRID_BENT_Z;
+        // At an even world coordinate, both joined cells draw their half of the same station.
+        int xFace = (x & 1) == 0 ? 4 : 5;
+        int zFace = (z & 1) == 0 ? 2 : 3;
+        int bentX = 1 << (GRID_BENT_SHIFT + xFace - 2), bentZ = 1 << (GRID_BENT_SHIFT + zFace - 2);
+        if ((steel & 1 << (GRID_JOIN_SHIFT + xFace)) != 0) steel |= bentX;
+        if ((steel & 1 << (GRID_JOIN_SHIFT + zFace)) != 0) steel |= bentZ;
+        if ((steel & (bentX | bentZ)) == (bentX | bentZ)) {
+            if (!around.diagonalKnown(xFace, zFace)) steel |= previous & GRID_INTERIOR_POST;
+            else {
+                var other = around.diagonal(xFace, zFace);
+                if (other != null && other.grid()) steel |= GRID_INTERIOR_POST;
+            }
+        }
         return steel;
     }
 
@@ -1577,24 +1601,36 @@ public final class RackGeometry {
 
             boolean front = !rack.gridJoined(rack.front()), back = !rack.gridJoined(rack.back());
             boolean left = !rack.gridJoined(rack.left()), right = !rack.gridJoined(rack.right());
-            boolean bentX = (rack.steel & GRID_BENT_X) != 0 && !(left && right);
-            boolean bentZ = (rack.steel & GRID_BENT_Z) != 0 && !(front && back);
+            boolean westBent = rack.gridBent(rack.left()), eastBent = rack.gridBent(rack.right());
+            boolean southBent = rack.gridBent(rack.back()), northBent = rack.gridBent(rack.front());
             double cap = rack.gridJoined(1) ? 32 : GRID_TOP;
             boolean grounded = !rack.gridJoined(0);
 
-            if (back) gridPanel(true, false, left, right, bentX, cap, grounded, clearance);
-            if (front) gridPanel(true, true, left, right, bentX, cap, grounded, clearance);
-            if (left) gridPanel(false, false, back, front, bentZ, cap, grounded, clearance);
-            if (right) gridPanel(false, true, back, front, bentZ, cap, grounded, clearance);
+            if (back) gridPanel(true, false, left, right, westBent, eastBent, cap, grounded, clearance);
+            if (front) gridPanel(true, true, left, right, westBent, eastBent, cap, grounded, clearance);
+            if (left) gridPanel(false, false, back, front, southBent, northBent, cap, grounded, clearance);
+            if (right) gridPanel(false, true, back, front, southBent, northBent, cap, grounded, clearance);
 
             if (rack.gridJoined(1)) transferFrame(left, right, back, front, grounded, clearance);
             gridSleepers(lanes, spanning, clearance);
 
-            // Each bent crosses the width of every bay on its row. The inner panels have no columns or diagonal steel.
-            if (bentX) gridGirder(false, back ? GRID_FLANGE : 0, front ? 32 - GRID_FLANGE : 32, 16, clearance);
-            if (bentZ) {
-                gridGirder(true, left ? GRID_FLANGE : 0, bentX ? 16 - GRID_FLANGE / 2 : right ? 32 - GRID_FLANGE : 32, 16, clearance);
-                if (bentX) gridGirder(true, 16 + GRID_FLANGE / 2, right ? 32 - GRID_FLANGE : 32, 16, clearance);
+            double u = westBent ? 0 : 32, w = southBent ? 0 : 32;
+            boolean interior = (rack.steel & GRID_INTERIOR_POST) != 0 && gridPost(u, w, cap - PLATE, grounded, clearance);
+            if (interior) {
+                // Four clipped quarters form the plate where the girders meet the column.
+                member(Math.max(0, u - COLUMN / 2), Math.min(32, u + COLUMN / 2), cap - PLATE, cap,
+                        Math.max(0, w - COLUMN / 2), Math.min(32, w + COLUMN / 2), Material.STEELWORK);
+            }
+            if (westBent || eastBent) {
+                double start = back ? GRID_FLANGE : interior && southBent ? COLUMN / 2 : 0;
+                double end = front ? 32 - GRID_FLANGE : interior && northBent ? 32 - COLUMN / 2 : 32;
+                gridGirder(false, start, end, u, clearance);
+            }
+            // Without a post, the girder on the X boundary continues through the crossing.
+            if (southBent || northBent) {
+                double start = left ? GRID_FLANGE : westBent ? GRID_FLANGE / 2 : 0;
+                double end = right ? 32 - GRID_FLANGE : eastBent ? 32 - GRID_FLANGE / 2 : 32;
+                gridGirder(true, start, end, w, clearance);
             }
         }
 
@@ -1613,14 +1649,20 @@ public final class RackGeometry {
             boolean upperLeft = rack.upperEdge(rack.left()), upperRight = rack.upperEdge(rack.right());
             boolean upperFront = rack.upperEdge(rack.front()), upperBack = rack.upperEdge(rack.back());
             double near = COLUMN / 2, far = 32 - near;
-            if (upperLeft && upperBack && !(left && back)) gridPost(near, near, 32, grounded, clearance);
-            if (upperLeft && upperFront && !(left && front)) gridPost(near, far, 32, grounded, clearance);
-            if (upperRight && upperBack && !(right && back)) gridPost(far, near, 32, grounded, clearance);
-            if (upperRight && upperFront && !(right && front)) gridPost(far, far, 32, grounded, clearance);
-            if (upperBack && !back) gridGirder(true, upperLeft ? COLUMN : 0, upperRight ? 32 - COLUMN : 32, near, clearance);
-            if (upperFront && !front) gridGirder(true, upperLeft ? COLUMN : 0, upperRight ? 32 - COLUMN : 32, far, clearance);
-            if (upperLeft && !left) gridGirder(false, upperBack ? COLUMN : 0, upperFront ? 32 - COLUMN : 32, near, clearance);
-            if (upperRight && !right) gridGirder(false, upperBack ? COLUMN : 0, upperFront ? 32 - COLUMN : 32, far, clearance);
+            boolean westBent = rack.gridBent(rack.left()), eastBent = rack.gridBent(rack.right());
+            boolean southBent = rack.gridBent(rack.back()), northBent = rack.gridBent(rack.front());
+            if (upperLeft && upperBack && !(left && (back || southBent) || back && westBent))
+                gridPost(near, near, 32, grounded, clearance);
+            if (upperLeft && upperFront && !(left && (front || northBent) || front && westBent))
+                gridPost(near, far, 32, grounded, clearance);
+            if (upperRight && upperBack && !(right && (back || southBent) || back && eastBent))
+                gridPost(far, near, 32, grounded, clearance);
+            if (upperRight && upperFront && !(right && (front || northBent) || front && eastBent))
+                gridPost(far, far, 32, grounded, clearance);
+            if (upperBack && !back && !southBent) gridGirder(true, upperLeft ? COLUMN : 0, upperRight ? 32 - COLUMN : 32, near, clearance);
+            if (upperFront && !front && !northBent) gridGirder(true, upperLeft ? COLUMN : 0, upperRight ? 32 - COLUMN : 32, far, clearance);
+            if (upperLeft && !left && !westBent) gridGirder(false, upperBack ? COLUMN : 0, upperFront ? 32 - COLUMN : 32, near, clearance);
+            if (upperRight && !right && !eastBent) gridGirder(false, upperBack ? COLUMN : 0, upperFront ? 32 - COLUMN : 32, far, clearance);
         }
 
         /** A low cross rail and pipe shoes under laid runs. The widest pipe clears the rail by 1/64 m. */
@@ -1663,55 +1705,68 @@ public final class RackGeometry {
             return true;
         }
 
-        private void gridPanel(boolean across, boolean high, boolean first, boolean last, boolean bent,
-                               double cap, boolean grounded, List<double[]> clearance) {
-            double edge = high ? 32 - COLUMN / 2 : COLUMN / 2;
-            if (across && first) gridPost(COLUMN / 2, edge, cap, grounded, clearance);
-            if (across && last) gridPost(32 - COLUMN / 2, edge, cap, grounded, clearance);
-            boolean middle = bent && gridPost(across ? 16 : edge, across ? edge : 16, cap, grounded, clearance);
-            // A pipe through the panel can occupy the normal column position. Frame the opening at its sides.
-            if (!middle && !clear(clearance, panelBox(across, 0, 32, 0, cap, edge - COLUMN / 2, edge + COLUMN / 2))) {
-                double low = COLUMN / 2, far = 32 - low;
-                if (!first) first = gridPost(across ? low : edge, across ? edge : low, cap, grounded, clearance);
-                if (!last) last = gridPost(across ? far : edge, across ? edge : far, cap, grounded, clearance);
+        private void gridPanel(boolean across, boolean high, boolean first, boolean last,
+                               boolean nearBent, boolean farBent, double cap, boolean grounded,
+                               List<double[]> clearance) {
+            double half = COLUMN / 2;
+            double edge = high ? 32 - half : half;
+            double near = first ? half : 0, far = last ? 32 - half : 32;
+            boolean nearPost = panelPost(across, near, edge, first, nearBent, cap, grounded, clearance);
+            boolean farPost = panelPost(across, far, edge, last, farBent, cap, grounded, clearance);
+            // A pipe can occupy the scheduled post. The jambs can use the other block seams beside the opening.
+            if ((!nearPost || !farPost) && !clear(clearance, panelBox(across, 0, 32, 0, cap, edge - half, edge + half))) {
+                if (!first && !nearBent) nearPost = panelPost(across, near, edge, false, true, cap, grounded, clearance);
+                if (!last && !farBent) farPost = panelPost(across, far, edge, false, true, cap, grounded, clearance);
             }
-            double begin = first ? COLUMN : 0, end = last ? 32 - COLUMN : 32;
-            if (middle) {
-                gridGirder(across, begin, 16 - COLUMN / 2, edge, clearance);
-                gridGirder(across, 16 + COLUMN / 2, end, edge, clearance);
-                gridKnee(across, 16 - COLUMN / 2, 7, edge, clearance);
-                gridKnee(across, 16 + COLUMN / 2, 25, edge, clearance);
-            } else {
-                gridGirder(across, begin, end, edge, clearance);
-                if (first) gridKnee(across, COLUMN, 13, edge, clearance);
-                if (last) gridKnee(across, 32 - COLUMN, 19, edge, clearance);
-            }
+            double begin = nearPost ? near + half : 0, end = farPost ? far - half : 32;
+            gridGirder(across, begin, end, edge, clearance);
+            if (nearPost) gridKnee(across, begin, begin + 11, edge, clearance);
+            if (farPost) gridKnee(across, end, end - 11, edge, clearance);
+        }
+
+        private boolean panelPost(boolean across, double station, double edge, boolean corner, boolean bent,
+                                  double cap, boolean grounded, List<double[]> clearance) {
+            if (!corner && !bent) return false;
+            double u = across ? station : edge, w = across ? edge : station;
+            // The other panel at an exterior corner owns its post.
+            double half = COLUMN / 2;
+            if (!across && corner)
+                return clear(clearance, RackGeometry.box(rack, u - half, u + half, grounded ? 2.75 : 0, cap, w - half, w + half));
+            return gridPost(u, w, cap, grounded, clearance);
         }
 
         private boolean gridPost(double u, double w, double cap, boolean grounded, List<double[]> clearance) {
             double u0 = u - COLUMN / 2, u1 = u + COLUMN / 2;
             double w0 = w - COLUMN / 2, w1 = w + COLUMN / 2;
+            double a = Math.max(0, u0), b = Math.min(32, u1);
+            double c = Math.max(0, w0), d = Math.min(32, w1);
             double pad = grounded ? 2.75 : 0, start = pad + PLATE;
-            if (!clear(clearance, RackGeometry.box(rack, u0, u1, start, cap, w0, w1))) return false;
-            box(u0, u0 + FLANGE, start, cap, w0, w1);
-            box(u1 - FLANGE, u1, start, cap, w0, w1);
-            box(u0 + FLANGE, u1 - FLANGE, start, cap, w - .5, w + .5);
-            solid(u0, u1, start, cap, w0, w1);
+            if (!clear(clearance, RackGeometry.box(rack, a, b, start, cap, c, d))) return false;
+            gridPostPiece(u0, u0 + FLANGE, start, cap, w0, w1);
+            gridPostPiece(u1 - FLANGE, u1, start, cap, w0, w1);
+            gridPostPiece(u0 + FLANGE, u1 - FLANGE, start, cap, w - .5, w + .5);
+            solid(a, b, start, cap, c, d);
             double pu0 = Math.max(0, u0 - .6), pu1 = Math.min(32, u1 + .6);
             double pw0 = Math.max(0, w0 - .6), pw1 = Math.min(32, w1 + .6);
             if (grounded && clear(clearance, RackGeometry.box(rack, pu0, pu1, 0, pad, pw0, pw1)))
                 member(pu0, pu1, 0, pad, pw0, pw1, Material.CONCRETE);
             if (clear(clearance, RackGeometry.box(rack, pu0, pu1, pad, start, pw0, pw1))) {
                 member(pu0, pu1, pad, start, pw0, pw1, Material.STEELWORK);
-            } else if (clear(clearance, RackGeometry.box(rack, u0, u1, pad, start, w0, w1))) {
-                member(u0, u1, pad, start, w0, w1, Material.STEELWORK);
+            } else if (clear(clearance, RackGeometry.box(rack, a, b, pad, start, c, d))) {
+                member(a, b, pad, start, c, d, Material.STEELWORK);
             }
             return true;
         }
 
+        private void gridPostPiece(double u0, double u1, double y0, double y1, double w0, double w1) {
+            double a = Math.max(0, u0), b = Math.min(32, u1);
+            double c = Math.max(0, w0), d = Math.min(32, w1);
+            if (a < b && c < d) box(a, b, y0, y1, c, d);
+        }
+
         /** Trims the full I-section at a crossing so that the web and both flanges end on the same plane. */
         private void gridGirder(boolean across, double begin, double end, double centre, List<double[]> clearance) {
-            double near = centre - GRID_FLANGE / 2, far = centre + GRID_FLANGE / 2;
+            double near = Math.max(0, centre - GRID_FLANGE / 2), far = Math.min(32, centre + GRID_FLANGE / 2);
             var bounds = panelBox(across, begin, end, GRID_GIRDER_BOTTOM, GRID_TOP, near, far);
             var gaps = new ArrayList<double[]>();
             for (var line : clearance) {
@@ -1732,7 +1787,8 @@ public final class RackGeometry {
         private void gridGirderSection(boolean across, double begin, double end, double centre, double near, double far) {
             if (end - begin < FLANGE) return;
             panelMember(across, begin, end, GRID_GIRDER_BOTTOM, GRID_GIRDER_BOTTOM + FLANGE, near, far);
-            panelMember(across, begin, end, GRID_GIRDER_BOTTOM + FLANGE, GRID_TOP - FLANGE, centre - .48, centre + .48);
+            panelMember(across, begin, end, GRID_GIRDER_BOTTOM + FLANGE, GRID_TOP - FLANGE,
+                    Math.max(0, centre - .48), Math.min(32, centre + .48));
             panelMember(across, begin, end, GRID_TOP - FLANGE, GRID_TOP, near, far);
         }
 

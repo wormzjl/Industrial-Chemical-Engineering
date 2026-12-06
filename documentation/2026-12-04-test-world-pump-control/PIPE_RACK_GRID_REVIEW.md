@@ -45,3 +45,13 @@ The 138 selected rack, line, reflection, layout and shape checks passed. The bro
 
 
 The stacking and ordinary-routing headless scenarios passed. The isolated wide-pipe scenario passed after fixing the initial headroom snapshot for newly placed upper racks. It verifies obstruction in each upper cell, reservation of upper air, the block-placement veto, addition of both upper rack frames, a separate lower pipe, and release of the upper pair on dismantling. The wide pipe retains one fluid registration per segment.
+
+## Block seams, interior columns and climbable sides
+
+Intermediate frames sit on even world block seams on both axes. Each adjacent bay contributes half of the section at a shared seam. At an interior girder crossing surrounded by four bays, each contributes a quarter of a column with a cap plate. The quarters form one column through the aligned tiers down to its footing. The outer steel finishes flush with the rack bounds, and the frame adds steel automatically as the rack grows. Columns and transfer steel give way to the reserved two-tier opening around a wide pipe, including where the opening crosses a structural seam.
+
+Players can climb the exposed grid rack sides using vanilla ladder movement and the existing metal footsteps. The climbing check continues on the next tier. Bay interiors and shared sides stay clear for movement.
+
+The matched native-mesh views of a five-by-four footprint show the supports on the integer seams, including the interior columns at (2, 2) and (4, 2). An additional render places the two-tier opening across an interior column station. The header remains above the opening, and both pipes fit on the lower tier.
+
+The 89 selected geometry, route, layout and line-contract checks passed. Five dedicated Minecraft server scenarios passed for inside routing, upper-tier placement, wide-pipe clearance, ladder contact across tiers, and adding and removing the interior column's collision when placing and removing the fourth bay. Visual checks used the native-mesh renders. Ladder audio was not checked in a graphical client.

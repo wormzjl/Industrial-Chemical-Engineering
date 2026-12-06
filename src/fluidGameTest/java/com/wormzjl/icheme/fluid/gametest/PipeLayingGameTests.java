@@ -31,6 +31,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.context.UseOnContext;
@@ -40,6 +41,8 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.Shapes;
+import net.minecraft.world.phys.shapes.BooleanOp;
 import net.neoforged.neoforge.common.util.FakePlayerFactory;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -309,6 +312,78 @@ public final class PipeLayingGameTests {
         } finally {
             for (int tier = 2; tier >= 0; tier--) level.removeBlock(base.above(tier), false);
         }
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100, batch = "rack-grid-climbing")
+    public static void exposedRackSidesClimbFromOutsideAndThroughStackedBays(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var base = helper.absolutePos(new BlockPos(2, 1, 2));
+        var upper = base.above();
+        var joined = base.east();
+        var support = ModBlocks.PIPE_RACK.get().defaultBlockState();
+        level.setBlock(base, support, 3);
+        level.setBlock(upper, support, 3);
+        level.setBlock(joined, support, 3);
+        var player = FakePlayerFactory.get(level, new GameProfile(UUID.randomUUID(), "RackClimbTest"));
+        player.setGameMode(GameType.SURVIVAL);
+        try {
+            player.setPos(base.getX() - .45, base.getY() + .4, base.getZ() + .06);
+            player.move(MoverType.SELF, new Vec3(.3, 0, 0));
+            helper.assertTrue(player.horizontalCollision && player.blockPosition().equals(base.west())
+                            && player.onClimbable() && player.getLastClimbablePos().orElseThrow().equals(base),
+                    "The player should catch the exposed rack while pressing against its post from outside");
+            double outside = player.getX();
+            player.setPos(outside, upper.getY(), base.getZ() + .06);
+            helper.assertTrue(player.onClimbable() && player.getLastClimbablePos().orElseThrow().equals(upper),
+                    "Climbing should continue at the next rack tier");
+            player.setPos(outside, upper.getY() + 1, base.getZ() + .06);
+            helper.assertTrue(!player.onClimbable(), "Climbing should end above the rack");
+
+            player.setPos(base.getX() + .98, base.getY() + .4, base.getZ() + .5);
+            helper.assertTrue(!player.onClimbable(), "The shared edge between adjacent racks is not a ladder");
+            player.setPos(base.getX() + .5, base.getY() + .4, base.getZ() + .5);
+            helper.assertTrue(!player.onClimbable(), "The centre of the bay is not a ladder");
+            player.setPos(base.getX() - .6, base.getY() + .4, base.getZ() + .5);
+            helper.assertTrue(!player.onClimbable(), "The player must stay within reach of the exposed side");
+            helper.succeed();
+        } finally {
+            level.removeBlock(upper, false);
+            level.removeBlock(joined, false);
+            level.removeBlock(base, false);
+        }
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100, batch = "rack-grid-center")
+    public static void completingTheRackCrossingAddsAnInteriorPost(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var origin = helper.absolutePos(new BlockPos(3, 1, 3));
+        var seam = new BlockPos((origin.getX() + 1) & ~1, origin.getY(), (origin.getZ() + 1) & ~1);
+        var northwest = seam.north().west();
+        var occupied = List.of(northwest, seam.north(), seam.west());
+        var support = ModBlocks.PIPE_RACK.get().defaultBlockState();
+        for (var bay : occupied) level.setBlock(bay, support, 3);
+        // The center of this quarter-post lies below either girder, inside the northwest cell.
+        var quarter = Shapes.box(.95, .45, .95, .99, .55, .99);
+        helper.startSequence()
+                .thenIdle(1)
+                .thenExecute(() -> {
+                    helper.assertTrue(!Shapes.joinIsNotEmpty(support.getCollisionShape(level, northwest), quarter, BooleanOp.AND),
+                            "A crossing with one bay missing should leave the interior corner open");
+                    level.setBlock(seam, support, 3);
+                })
+                .thenIdle(1)
+                .thenExecute(() -> {
+                    helper.assertTrue(Shapes.joinIsNotEmpty(support.getCollisionShape(level, northwest), quarter, BooleanOp.AND),
+                            "The fourth rack should redraw the diagonal bay and add its quarter of the interior post");
+                    level.removeBlock(seam, false);
+                })
+                .thenIdle(1)
+                .thenExecute(() -> {
+                    helper.assertTrue(!Shapes.joinIsNotEmpty(support.getCollisionShape(level, northwest), quarter, BooleanOp.AND),
+                            "Removing the fourth rack should clear the supported corner again");
+                    for (var bay : occupied) level.removeBlock(bay, false);
+                })
+                .thenSucceed();
     }
 
     @GameTest(template = "empty", timeoutTicks = 100, batch = "rack-grid-routing")

@@ -3,9 +3,11 @@ package com.wormzjl.icheme.science.equipment;
 import com.wormzjl.icheme.science.equipment.PipeRoute.Cell;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeSet;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -35,12 +37,13 @@ class PipeRackGeometryTest {
     private static final double SMALL = PipeSizes.outsideOf(PipeSizes.code(.0625)), SIX = PipeSizes.outsideOf(PipeSizes.code(.17));
     private static final Cell O = new Cell(0, 0, 0);
     private static final RackGeometry.Rack GRID = new RackGeometry.Rack(RackGeometry.GRID_FACING, RackGeometry.GRID);
+    private static final double COLUMN = 3.75 / 32, HALF_COLUMN = COLUMN / 2;
 
     @Test
     void gridRackSharesSteelAndSlicesWidePipeOverTheJoinedSeam() {
         var grid = GRID;
-        var alone = RackGeometry.framed(grid, RackGeometry.steel(face -> null, grid, 0, 0), RackGeometry.BEAM_TOP);
-        var joined = RackGeometry.framed(grid, RackGeometry.steel(face -> face == 4 ? grid : null, grid, 0, 0), RackGeometry.BEAM_TOP);
+        var alone = gridFrame(0, 1, 0);
+        var joined = gridFrame(1 << WEST, 1, 0);
         assertTrue(RackGeometry.members(joined).size() < RackGeometry.members(alone).size());
         int code = PipeSizes.code(.95);
         int width = RackGeometry.width(PipeSizes.outsideOf(code));
@@ -54,19 +57,85 @@ class PipeRackGeometryTest {
     }
 
     @Test
-    void gridGirdersSpanJoinedBaysAndBentsRepeatBelowTheNextTier() {
-        int row = 1 << WEST | 1 << EAST | 1 << 1;
-        var openBay = RackGeometry.members(gridFrame(row, 2, 0));
-        assertGridGirder(openBay, 0, 0, 1, 1.875 / 32);
-
-        for (int x : new int[]{1, 3}) {
-            var bent = RackGeometry.members(gridFrame(row, x, 0));
-            assertGridGirder(bent, 2, 3.75 / 32, 1 - 3.75 / 32, .5);
-            assertTrue(bent.stream().anyMatch(box -> box[0] < .5 && box[3] > .5 && box[1] < .125 && box[4] == 1),
-                    "The bent at " + x + " does not carry the tier above");
+    void bothHalvesOfABentMeetOnTheIntegerSeamBelowTheNextTier() {
+        for (int axis : new int[]{0, 2}) {
+            int negative = axis == 0 ? WEST : NORTH;
+            int joined = 1 << negative | 1 << (negative ^ 1) | 1 << 1;
+            for (int seam : new int[]{-2, 2}) {
+                var before = RackGeometry.members(gridRowFrame(joined, axis, seam - 1));
+                var after = RackGeometry.members(gridRowFrame(joined, axis, seam));
+                var beforePosts = facadePosts(before, axis);
+                var afterPosts = facadePosts(after, axis);
+                assertEquals(1, beforePosts.size(), "One half post before the station");
+                assertEquals(1, afterPosts.size(), "One half post after the station");
+                var first = beforePosts.getFirst();
+                var second = afterPosts.getFirst();
+                assertEquals(seam - HALF_COLUMN, seam - 1 + first[axis], 1e-9);
+                assertEquals(seam, seam - 1 + first[axis + 3], 1e-9);
+                assertEquals(seam, seam + second[axis], 1e-9);
+                assertEquals(seam + HALF_COLUMN, seam + second[axis + 3], 1e-9);
+                assertGridGirder(before, axis ^ 2, 1 - HALF_COLUMN, 1);
+                assertGridGirder(after, axis ^ 2, 0, HALF_COLUMN);
+            }
         }
-        assertFalse(openBay.stream().anyMatch(box -> box[0] < .5 && box[3] > .5 && box[5] - box[2] > .5),
-                "The bay between the bents also has a transverse girder");
+    }
+
+    @Test
+    void theCentralColumnJoinsFourQuarterPostsAtEachTier() {
+        var world = twoTierGrid();
+        for (int tier = 0; tier < 2; tier++) {
+            double volume = 0, bottom = Double.NaN;
+            for (var cell : world.keySet()) {
+                if (cell.y() != tier) continue;
+                var corner = stationQuarter(cell, 0, 1);
+                var parts = RackGeometry.members(gridFrame(world, cell)).stream()
+                        .filter(box -> box[0] == corner[0] && box[2] == corner[2] && box[3] == corner[3]
+                                && box[5] == corner[5] && box[4] > 26.5 / 32)
+                        .sorted(Comparator.comparingDouble(box -> box[1])).toList();
+                assertEquals(2, parts.size(), cell + " has one quarter of the shaft and one top plate");
+                var shaft = parts.getFirst();
+                var plate = parts.getLast();
+                if (Double.isNaN(bottom)) bottom = shaft[1];
+                assertEquals(bottom, shaft[1], 1e-9, cell + " starts at the same height as its other quarters");
+                assertTrue(shaft[1] < .125, "The shaft reaches the floor of its tier");
+                assertEquals(shaft[4], plate[1], 1e-9, "The plate sits on the shaft without a gap or overlap");
+                assertEquals(1, plate[4], 1e-9, "The column meets the tier boundary");
+                for (var box : parts) volume += (box[3] - box[0]) * (box[4] - box[1]) * (box[5] - box[2]);
+            }
+            assertEquals(COLUMN * COLUMN * (1 - bottom), volume, 1e-9, "The four quarters occupy one column");
+        }
+
+        var northWest = new Cell(1, 0, 1);
+        world.remove(northWest.step(EAST).step(SOUTH));
+        world.remove(northWest.step(EAST).step(SOUTH).step(1));
+        var openCorner = stationQuarter(northWest, .125, 26.5 / 32);
+        assertFalse(RackGeometry.members(gridFrame(world, northWest)).stream().anyMatch(box -> overlaps(box, openCorner)),
+                "The cardinal neighbors alone cannot create an interior column");
+    }
+
+    @Test
+    void theTwoTierPortalClearsTheCentralColumnAtTheCrossing() {
+        var world = twoTierGrid();
+        int code = PipeSizes.code(.95);
+        var aim = RackGeometry.aim(GRID, List.of(), .95, new double[]{.2, .5, .8}, 1 << WEST);
+        assertNotNull(aim);
+        var pipe = new RackGeometry.Lane(aim.option(), RackGeometry.width(PipeSizes.outsideOf(code)), 3 << NORTH, 0, code);
+        for (var cell : world.keySet()) {
+            var rack = gridFrame(world, cell);
+            boolean owner = cell.x() == 2;
+            if (cell.y() == 0) {
+                var members = RackGeometry.members(rack, owner ? List.of(pipe) : List.of(), owner ? List.of() : List.of(pipe));
+                var opening = stationQuarter(cell, .125, 1);
+                assertFalse(members.stream().anyMatch(box -> overlaps(box, opening)), cell + " has no column through the lower portal");
+            } else {
+                var members = RackGeometry.members(rack, List.of(), List.of(), 1 << (owner ? WEST : EAST));
+                double headerBottom = 26.5 / 32;
+                var opening = stationQuarter(cell, 0, headerBottom);
+                var header = stationQuarter(cell, headerBottom, 1);
+                assertFalse(members.stream().anyMatch(box -> overlaps(box, opening)), cell + " has no column through the upper portal");
+                assertTrue(members.stream().anyMatch(box -> overlaps(box, header)), cell + " still has a header over the opening");
+            }
+        }
     }
 
     @Test
@@ -74,22 +143,35 @@ class PipeRackGeometryTest {
         for (int axis : new int[]{0, 2}) {
             int negative = axis == 0 ? WEST : NORTH;
             int positive = negative ^ 1;
-            int wall = axis == 0 ? 2 : 0;
             for (int origin : new int[]{-3, -2, 0, 1}) {
                 for (int length = 1; length <= 7; length++) {
-                    var posts = new ArrayList<Double>();
+                    var stations = new TreeSet<Double>();
                     for (int i = 0; i < length; i++) {
                         int neighbours = (i > 0 ? 1 << negative : 0) | (i + 1 < length ? 1 << positive : 0) | 1 << 1;
                         int position = origin + i;
-                        var rack = gridFrame(neighbours, axis == 0 ? position : 0, axis == 2 ? position : 0);
-                        for (var box : RackGeometry.members(rack))
-                            if (box[1] < .125 && box[4] == 1 && box[wall] == 0)
-                                posts.add(position + (box[axis] + box[axis + 3]) / 2);
+                        var posts = facadePosts(RackGeometry.members(gridRowFrame(neighbours, axis, position)), axis);
+                        for (var post : posts) {
+                            double low = post[axis], high = post[axis + 3];
+                            if (low == 0 && high == HALF_COLUMN && i > 0) {
+                                stations.add((double) position);
+                            } else if (low == 1 - HALF_COLUMN && high == 1 && i + 1 < length) {
+                                stations.add(position + 1.0);
+                            } else {
+                                assertTrue(i == 0 && low == 0 && high == COLUMN
+                                                || i + 1 == length && low == 1 - COLUMN && high == 1,
+                                        "Only a terminal bay has a full-width post, flush with the outside edge");
+                                stations.add(position + (low + high) / 2);
+                            }
+                        }
                     }
-                    posts.sort(Double::compareTo);
-                    assertTrue(posts.size() >= 2);
-                    for (int i = 1; i < posts.size(); i++)
-                        assertTrue(posts.get(i) - posts.get(i - 1) <= 2 + 1e-9, "Unsupported span along " + axis + ": " + posts);
+                    assertTrue(stations.size() >= 2);
+                    assertEquals(origin + HALF_COLUMN, stations.first(), 1e-9);
+                    assertEquals(origin + length - HALF_COLUMN, stations.last(), 1e-9);
+                    double previous = stations.first();
+                    for (double station : stations) {
+                        assertTrue(station - previous <= 2 + 1e-9, "Unsupported span along " + axis + ": " + stations);
+                        previous = station;
+                    }
                 }
             }
         }
@@ -154,16 +236,49 @@ class PipeRackGeometryTest {
         return RackGeometry.framed(GRID, steel, RackGeometry.BEAM_TOP);
     }
 
-    private static void assertGridGirder(List<double[]> members, int along, double begin, double end, double centre) {
+    private static RackGeometry.Rack gridRowFrame(int neighbours, int axis, int position) {
+        return gridFrame(neighbours, axis == 0 ? position : 0, axis == 2 ? position : 0);
+    }
+
+    private static Map<Cell, RackGeometry.Rack> twoTierGrid() {
+        var world = new HashMap<Cell, RackGeometry.Rack>();
+        for (int y = 0; y < 2; y++)
+            for (int x = 1; x <= 2; x++)
+                for (int z = 1; z <= 2; z++) world.put(new Cell(x, y, z), GRID);
+        return world;
+    }
+
+    private static RackGeometry.Rack gridFrame(Map<Cell, RackGeometry.Rack> world, Cell cell) {
+        int steel = RackGeometry.gridSteel(around(world, cell), around(world, cell.step(1)), cell.x(), cell.z(), 0);
+        return RackGeometry.framed(GRID, steel, RackGeometry.BEAM_TOP);
+    }
+
+    private static double[] stationQuarter(Cell cell, double lowY, double highY) {
+        double lowX = (cell.x() & 1) == 0 ? 0 : 1 - HALF_COLUMN;
+        double lowZ = (cell.z() & 1) == 0 ? 0 : 1 - HALF_COLUMN;
+        return new double[]{lowX, lowY, lowZ, lowX + HALF_COLUMN, highY, lowZ + HALF_COLUMN};
+    }
+
+    private static boolean overlaps(double[] first, double[] second) {
+        for (int axis = 0; axis < 3; axis++)
+            if (first[axis + 3] <= second[axis] || second[axis + 3] <= first[axis]) return false;
+        return true;
+    }
+
+    private static List<double[]> facadePosts(List<double[]> members, int axis) {
+        return members.stream().filter(box -> box[1] < .125 && box[4] == 1 && box[axis ^ 2] == 0).toList();
+    }
+
+    private static void assertGridGirder(List<double[]> members, int along, double crossLow, double crossHigh) {
         int across = along ^ 2;
-        var section = members.stream().filter(box -> Math.abs(box[along] - begin) < 1e-9 && Math.abs(box[along + 3] - end) < 1e-9
-                && box[across] < centre && box[across + 3] > centre && box[1] >= 26.5 / 32 && box[4] <= 1).toList();
+        var section = members.stream().filter(box -> box[along] == COLUMN && box[along + 3] == 1 - COLUMN
+                && box[across] >= crossLow && box[across + 3] <= crossHigh && box[1] >= 26.5 / 32 && box[4] <= 1).toList();
         assertEquals(3, section.size(), "A grid girder has two flanges and a web");
         double bottom = section.stream().mapToDouble(box -> box[1]).min().orElseThrow();
         double top = section.stream().mapToDouble(box -> box[4]).max().orElseThrow();
         assertEquals(5.5 / 32, top - bottom, 1e-9, "Girder section depth");
-        assertEquals(2, section.stream().filter(box -> Math.abs(box[across + 3] - box[across] - 3.75 / 32) < 1e-9).count(),
-                "The flanges are wider than the web");
+        assertEquals(2, section.stream().filter(box -> box[across] == crossLow && box[across + 3] == crossHigh).count(),
+                "The two half-flanges extend from the seam to the edge of the section");
     }
 
     private static void assertGridOpening(RackGeometry.Rack rack, List<RackGeometry.Lane> own,
@@ -1001,7 +1116,17 @@ class PipeRackGeometryTest {
     }
 
     private static RackGeometry.Neighbours around(Map<Cell, RackGeometry.Rack> world, Cell cell) {
-        return face -> world.get(cell.step(face));
+        return new RackGeometry.Neighbours() {
+            @Override
+            public RackGeometry.Rack rack(int face) {
+                return world.get(cell.step(face));
+            }
+
+            @Override
+            public RackGeometry.Rack diagonal(int first, int second) {
+                return world.get(cell.step(first).step(second));
+            }
+        };
     }
 
     /** The world after placing a rack at {@code cell} looking {@code look}: its shape decided from what stands there, nothing reshaped (J1). */
