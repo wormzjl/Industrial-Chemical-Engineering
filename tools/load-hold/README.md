@@ -1,17 +1,11 @@
 # load-hold
 
-Scratch test of the crude island's round-deadline hold (batch `2026-11-16-review-plant-sizing`, `LOAD_HOLD_REVIEW.md`).
-Run as a test, never committed under `src/test`.
+Scratch tests and readers for held islands and saved worlds, run as tests, never committed under `src/test`: the review
+world's readbacks, the motor hold's replay, `reader/` (save readers without Gradle) and the hold gates' capture writer.
 
-- `LoadHoldScratchTest.java`: loads a copy of a world's fluid checkpoint from `tmp/load-hold/world/data` (the `data/`
-  folder of a save), reloads it into `EventPathWorld` at factor 4, runs ticks and prints each job's solver counters;
-  decodes island 1402 from an older pack (offsets of `fluid-3.pack` hard-coded) and runs it beside the other islands;
-  solves the island's first job from the committed interval and fresh, with the pump's speed stepped, and with
-  rebuilt but equal graphs. Prints, asserts nothing.
-
-Run: copy it into `src/test/java/com/wormzjl/icheme/runtime/fluid/`, then
-`./gradlew test --tests com.wormzjl.icheme.runtime.fluid.LoadHoldScratchTest --max-workers=4`, read the `SCRATCH` lines
-of `build/test-results/test/TEST-com.wormzjl.icheme.runtime.fluid.LoadHoldScratchTest.xml`, and remove the copy.
+Run a scratch test: copy it into `src/test/java/com/wormzjl/icheme/runtime/fluid/`, then
+`./gradlew test --tests com.wormzjl.icheme.runtime.fluid.<Class> --max-workers=4`, read the `SCRATCH` lines (or the class's
+own prefix) of `build/test-results/test/TEST-com.wormzjl.icheme.runtime.fluid.<Class>.xml`, and remove the copy.
 
 ## The review world's readbacks (batch `2026-11-27-port-lines-and-desalter-unit`)
 
@@ -45,6 +39,7 @@ factor and the wall budget among them) and the unsolvable island, which the repl
 - 2026-12-04: `OwnerHoldScratchTest`, the owner's held island replayed from a save copy (batch `2026-12-04-test-world-pump-control`).
 - 2026-12-06: `HeldCaptureScratchTest`, the hold gates' capture writer, replacing `OwnerHoldScratchTest` (same batch, `HOLD_2056_REVIEW.md` section 10).
 - 2026-12-06: `StoppedPartnerScratchTest` and `stall-report.patch`, island 1808 with its exchanger's partner side not moving (same batch, `STOPPED_PARTNER_REVIEW.md`).
+- 2026-12-06: merge preparation: `LoadHoldScratchTest`, `StoppedPartnerScratchTest` and `stall-report.patch` removed as single-use (section "Removed").
 
 ## The motor hold's replay (batch `2026-12-01-fouling-step-cold-restart`)
 
@@ -54,7 +49,7 @@ for another) dispatches, and prints that job's inputs (node states, pipe control
 real wall budget with the worker's time and the solver counters, and the job again with the desalter outlet's first credit
 scaled (0.25 to 1.0, with its rate and bound) at two slices. `-Dmotorhold.caps=true` adds the job solved under
 residual-evaluation caps with no clock, at its slice and at one tick. The `test` task passes no `-D` to its JVM: change the
-two defaults in the copy. Prints, asserts nothing. Run as `LoadHoldScratchTest`.
+two defaults in the copy. Prints, asserts nothing. Run as above.
 
 ## Readers without Gradle (batch `2026-12-01-fouling-step-cold-restart`)
 
@@ -106,12 +101,13 @@ retry and solved that job again with a 60 s limit, printing time and counters (`
 Restore it with `git show 2ef2f3778:tools/load-hold/OwnerHoldScratchTest.java`. The reload and the run to the retry moved
 into the gate; the capture writer above prints the retry's outcome.
 
-## The stopped-partner replay (batch `2026-12-04-test-world-pump-control`)
+## Removed
 
-`StoppedPartnerScratchTest.java` reloads the `run1-1808` hold-gate capture, runs it to island 1808's retry, writes the capture cut without island 1796 to `tmp/stopped-partner/cut-1808/`, then solves the retry's job traced with the coil exchanger's partner still (flow 0), and again with its own read. (The first run's form also replayed the cut and a stopped and an absent partner; see the review.) `stall-report.patch` is a temporary patch with `STALL_DEBUG` prints:
-- `PassiveStepSolver`: each coupled side's plan; each solve's balance; each pass's start, modes and phases; each failure and the branch the chain took; each converged pass's device change; at the final failure, the twelve largest weighted residual rows, every node's state and every pipe's law flow.
-- `StepEquations`: each valve's start flow, column densities and `columnFromFirst` branch.
-- `StartSeeds`: each start point's source.
-- `BalanceStart`: whether the balance converged, and each valve's law flow and its balance and restated columns.
+Removed 2026-12-06 in the merge preparation of batch `2026-12-04-test-world-pump-control` as single-use (their runs done and
+written up). Restore one with `git show 8338d8b1a:tools/load-hold/<file>`.
 
-Apply it with `git apply tools/load-hold/stall-report.patch`, copy the test into `src/test/java/com/wormzjl/icheme/runtime/fluid/`, run `./gradlew --offline test --tests com.wormzjl.icheme.runtime.fluid.StoppedPartnerScratchTest --max-workers=4`, read the `SCRATCH` lines of the test's XML, then remove the copy and `git checkout -- src/main`. A junction's layout rows are its mixing rows, then continuity (kg/s), enthalpy and normalization (`PhaseLayout.junctionRows`).
+- `LoadHoldScratchTest.java`: the crude island's round-deadline hold (batch `2026-11-16-review-plant-sizing`, `LOAD_HOLD_REVIEW.md`);
+  that hold no longer exists (budget miss A, `FEED_STOP_REVIEW.md`), and it decoded island 1402 at offsets of an old pack.
+- `StoppedPartnerScratchTest.java` and `stall-report.patch`: island 1808 with its exchanger's partner side not moving, and the
+  `STALL_DEBUG` prints it was traced with (`STOPPED_PARTNER_REVIEW.md`); the G2' fix and its hold gate
+  `heaterSolvesWithItsExchangerPartnerStopped` replaced them. The patch applied to the solver before G2' (`1f14ed818`).
