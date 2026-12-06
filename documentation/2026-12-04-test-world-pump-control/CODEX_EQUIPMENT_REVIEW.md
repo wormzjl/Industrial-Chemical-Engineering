@@ -243,7 +243,8 @@ This review's runs, all at the branch head unless stated:
 - Layout: the all-size sweep (1,368 shapes) at the head against the Codex tip: no cell, box, nozzle or stamp change; only the six L1 revisions.
 - Drawings: the 243 scenes of every constructor kind parse identical to the Codex tip except generator feeds (`PIPE` to `SERVICE_CONDUIT`, M4) and the grate boiler and substation (+18 facets each, M6). Rack scenes: steel identical; `PIPE_RACK_GRID_OPENING` gains its grid flanges (R4).
 - Corpus: `FluidFactsCompatTest` and `PipeLineCompatTest` with `schema-37-grid` and `rack-3-grid`.
-- Not run: the final lane (the batch's), the `reflection-render` tool after its move to the test classes, an in-game check.
+- Not run: the final lane (the batch's), an in-game check.
+- `reflection-render` run once without Gradle against the test classes (README run line): five scenes, two views each, no missing class.
 
 Lane candidates: none. Every Codex-added test in this area with a recorded time ran under 0.04 s; the costly rack tests (`PipeRackGeometryTest#everyLaneStaysInItsBlockAndClearOfTheSteel`, 14 s, and `#everyFlangeStandsClearOfTheSteel`, 4.6 s) are older and already on `left-out.txt`. Times of the other Codex-added tests were not kept: a later filtered run replaced the result files.
 
