@@ -15,7 +15,7 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
- * Probe (test world desalter check, 2026-12-04): builds and starts the column test world's plant as {@link ColumnTestWorldReviewWorld}
+ * Probe (test world desalter check, 2026-12-04): builds and starts the column test world's plant as {@code tools/column-soak/ColumnTestWorldReviewWorld} does
  * does, then logs every 200 online ticks the charge and wash pumps (operating point, drive, what their pages read), the islands
  * of the key devices, and every island that enters or leaves a hold (its size and substeps). The control yard stands beside
  * it, as the preset builds it, so the pumps' drives regulate with the yard's data cable on their sockets. Runs only when named:
