@@ -315,7 +315,6 @@
       {"anchor": "snap:on"},
       {"anchor": "channel:0"},
       {"anchor": "custom"},
-      {"anchor": "bare"},
       {"anchor": "save"}
     ]
   },

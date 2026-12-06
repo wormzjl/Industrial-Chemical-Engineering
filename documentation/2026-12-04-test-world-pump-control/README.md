@@ -67,6 +67,7 @@ The owner saw the test world's desalter put out no products, its wash water stru
 - 2026-12-05: added the selected split-view Items browser to the Field Guide and routed the JEI hover shortcut to it. [FIELD_GUIDE_ITEMS_REVIEW.md](FIELD_GUIDE_ITEMS_REVIEW.md).
 
 - 2026-12-05: audited help across 14 GUI screens, updated stale tours and linked the current markers to the relevant lessons and equipment references. [GUI_TUTORIAL_AUDIT_REVIEW.md](GUI_TUTORIAL_AUDIT_REVIEW.md).
+- 2026-12-06: fixed the constructor opening crash by bringing the Pipe tour back within the shared catalog limit. [GUI_TUTORIAL_AUDIT_REVIEW.md](GUI_TUTORIAL_AUDIT_REVIEW.md#constructor-opening-crash).
 
 - 2026-12-05: wired the generated reflux and pumparound drives to their pumps and set each to regulate modeled head. [COLUMN_PUMP_HEAD_REVIEW.md](COLUMN_PUMP_HEAD_REVIEW.md).
 
