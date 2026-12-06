@@ -243,7 +243,8 @@ final class StirredReactorDesign extends UnitDesign {
         u.box(new double[]{a + rb + .12, mid - box, a - .7 * box}, new double[]{a + rb + .12 + 1.6 * box, mid + box, a + .7 * box}, Material.ACTUATOR, false);
         u.mesh.cylinder(Frame.of(new double[]{a + rb + .12 + .8 * box, mid + box, a}, 2, 1), .45 * box, -1.1 * box, 1.1 * box, 12, Material.ACTUATOR);
         u.solids.add(ProcessUnit.Solid.rod(new double[]{a, 0, a}, 1, b0, p.yj, rb, 0));
-        u.nozzles.add(new Nozzle(Role.LIQUID_OUTLET, new double[]{a, b0 + .03, a}, 1, -1, b0 + .03 - y0, p.usualValve, 0));
+        u.rootedNozzle(new Nozzle(Role.LIQUID_OUTLET, new double[]{a, b0 + .03, a}, 1, -1, b0 + .03 - y0, p.usualValve, 0),
+                v / 2 + .01, Material.PIPE);
     }
 
     /**
@@ -278,13 +279,13 @@ final class StirredReactorDesign extends UnitDesign {
         }
         double out = rj + .25, fl = PipeSizes.flange(most) / 2;
         int sides = ProcessUnit.sides(most);
-        double[] bend = {a, row, a + sz * out};
-        u.line(rr, Material.PIPE, role, new double[]{a, y, a + sz * (rj - .03)}, new double[]{a, y, a + sz * out}, bend);
+        double[] start = {a, y, a + sz * (rj - .03)}, turn = {a, y, a + sz * out}, bend = {a, row, a + sz * out};
+        u.line(rr, Material.PIPE, role, start, turn, bend);
+        u.pipeSolid(rr, start, turn, bend);
         u.mesh.pipework(role).sphere(bend, 1.05 * rr, sides, Material.PIPE);
         u.mesh.pipework().cylinder(Frame.of(new double[]{a, y, a}, 2, sz), fl, rj + .06, rj + .12, sides, Material.FLANGE);
         double face = sz < 0 ? Math.floor(a - out - .25) : Math.ceil(a + out + .25);
-        u.nozzles.add(new Nozzle(role, bend, 2, sz, Math.abs(face - bend[2]), usual, 0));
-        u.solids.add(ProcessUnit.Solid.rod(new double[]{a, 0, a + sz * out}, 1, Math.min(y, row), Math.max(y, row), rr, 0));
+        u.rootedNozzle(new Nozzle(role, bend, 2, sz, Math.abs(face - bend[2]), usual, 0), rr, Material.PIPE);
     }
 
     /**
@@ -328,11 +329,12 @@ final class StirredReactorDesign extends UnitDesign {
                 var spool = u.mesh.pipework(roles[k]);
                 spool.prism(f, rr, surface - .08, surface + .12, sides, Material.PIPE);
                 pipework.cylinder(f, fl, surface + .12, surface + .2, sides, Material.FLANGE);
-                double[] bend = {a + corners[k][0], rise, a + corners[k][1]};
-                u.line(rr, Material.PIPE, roles[k], new double[]{hx, surface + .2, hz}, new double[]{hx, rise, hz}, bend);
+                double[] turn = {hx, rise, hz}, bend = {a + corners[k][0], rise, a + corners[k][1]};
+                u.line(rr, Material.PIPE, roles[k], new double[]{hx, surface + .2, hz}, turn, bend);
+                u.pipeSolid(rr, turn, bend);
                 spool.sphere(bend, 1.05 * rr, sides, Material.PIPE);
                 u.solids.add(ProcessUnit.Solid.rod(new double[]{hx, 0, hz}, 1, surface, rise, fl, 0));
-                u.nozzles.add(new Nozzle(roles[k], bend, 1, 1, face - rise, usual[k], 0));
+                u.rootedNozzle(new Nozzle(roles[k], bend, 1, 1, face - rise, usual[k], 0), rr, Material.PIPE);
                 taken.add(new double[]{hx, hz, fl});
             }
         }

@@ -1,6 +1,6 @@
 # Equipment pipe joint and collision review
 
-Status on 2026-12-06. The twin-cell cabin heater fix passed the focused geometry checks. Findings for other equipment come from the source review.
+Status on 2026-12-06. The cabin heater fix and the corrections identified in the wider review are implemented on the batch branch.
 
 ## Cabin heater
 
@@ -10,7 +10,7 @@ The two radiant nozzles start inside their respective headers and taper to the c
 
 ## Nozzle joints on other equipment
 
-| Equipment | Risk found in the model |
+| Equipment | Joint corrected |
 | --- | --- |
 | Reciprocating compressor | Both process ports can begin at full connected diameter on fixed suction and discharge headers. The headers already have collision. |
 | Vertical and cabin heaters | The separate fuel connections start inside narrow burner headers. A wide fuel nozzle can extend beyond the header. |
@@ -30,7 +30,7 @@ The air cooler, steam turbine, centrifugal compressor, and pump casing ports alr
 
 ## Collision on other equipment
 
-| Equipment | Visible pipework with missing or partial collision |
+| Equipment | Pipework given collision |
 | --- | --- |
 | Batch still | Vapour gooseneck to the condenser and the swan-neck used without the condenser. |
 | Stirred reactor | Horizontal leg of the offset jacket spool and diagonal runs of the small-vessel head spools. Their vertical legs already collide. |
@@ -40,4 +40,8 @@ The air cooler, steam turbine, centrifugal compressor, and pump casing ports alr
 | Air cooler | Short inlet risers to the manifold. The transverse manifolds and their other main stubs already have collision. |
 | Industrial engine | Charge-air crossover and the exhaust branches to the turbocharger. The main exhaust manifold already collides. |
 
-For each nozzle joint, seat the root inside the fixed pipe or fitting and carry the transition out to the existing connection diameter and flange. The reducer starts 0.01 m outward of the nozzle base, so an end-to-end joint needs an overlap behind that point. For collision, use solids derived from the exposed pipe runs, preserving access space and the equipment's placed cells. The review distinguishes exposed process lines from small instrument and service details. The other equipment findings remain open.
+The corrected joints seat their roots inside the carrier and taper to the diameter at the existing flange. End-to-end connections use a 0.02 m overlap behind the nozzle base. Each correction retains the original maximum nozzle footprint and packed bore slots, which are read back from equipment saves. The reducer length scales with the diameter change and shares its radius calculation with the flow markings and collision.
+
+The collision changes use fitted cylinders for straight runs, including diagonal sections, and quarter-torus turns for smooth pipework. Small selected tubes have enough width to meet a sample on the existing eighth-block grid.
+
+The focused geometry gate passed all 20 checks. The same placement golden data still applies. The checks include the supported neck sizes and flange faces for 15 equipment kinds, the cabin heater collision and seams, flow markings, and fine detail. The pipe reflection source checks also passed during implementation. Fresh software renders show the compressor discharge, still condenser outlet, and adsorber regeneration inlet with 0.50 m connected nozzles.

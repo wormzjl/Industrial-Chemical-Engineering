@@ -239,8 +239,8 @@ final class CabinHeaterDesign extends UnitDesign {
             u.nozzles.add(ProcessUnit.front(Role.RADIANT_OUTLET, a, yOut, zm, feed));
         }
         double zFuel = zHeader + .03, fuel = .3;
-        u.nozzles.add(new Nozzle(Role.FUEL, new double[]{a, yFuel, zFuel}, 2, -1, zFuel - Math.floor(zs - ProcessUnit.NECK),
-                ColumnStructure.size(.05 + .003 * duty, fuel), 0));
+        u.rootedNozzle(new Nozzle(Role.FUEL, new double[]{a, yFuel, zFuel}, 2, -1, zFuel - Math.floor(zs - ProcessUnit.NECK),
+                ColumnStructure.size(.05 + .003 * duty, fuel), 0), .85 * pipe, Material.PIPE);
         // The walkways and ladders of each eave wall: the hearth walkway; on walls 6 m or more a side walkway under the
         // eaves, reached from the hearth walkway by one side-step ladder however long (owner 2026-12-01: no walkway
         // between, "one 10m ladder"); the convection walkway from it. Peep doors over each walkway in every bay but where a

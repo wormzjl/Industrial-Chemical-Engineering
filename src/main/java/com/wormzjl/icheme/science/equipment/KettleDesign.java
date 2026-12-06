@@ -7,6 +7,7 @@ import com.wormzjl.icheme.science.equipment.Mesh.Frame;
 import com.wormzjl.icheme.science.equipment.Mesh.Material;
 import com.wormzjl.icheme.science.equipment.ProcessUnit.Solid;
 import com.wormzjl.icheme.science.equipment.design.UnitRatings;
+import com.wormzjl.icheme.science.math.DeterministicMath;
 
 import java.util.List;
 
@@ -76,22 +77,35 @@ final class KettleDesign extends UnitDesign {
         u.fluidPoint = new double[]{a, y - rk + .01, s1 - .25};
 
         double tube = Math.min(PipeSizes.MAX_OUTSIDE, .4 * db), liquid = Math.min(PipeSizes.MAX_OUTSIDE, db / 2), vapour = Math.min(PipeSizes.MAX_OUTSIDE, dk / 2), flange = PipeSizes.flange(liquid);
-        u.nozzles.add(ProcessUnit.radial(Role.TUBE_INLET, a, y, rb, nb, zn, 1, ColumnStructure.size(.25 * db, tube)));
-        u.nozzles.add(ProcessUnit.radial(Role.TUBE_OUTLET, a, y, rb, nb, zn, -1, ColumnStructure.size(.15 * db, tube)));
+        shellNozzle(u, ProcessUnit.radial(Role.TUBE_INLET, a, y, rb, nb, zn, 1, ColumnStructure.size(.25 * db, tube)), rb, nb);
+        shellNozzle(u, ProcessUnit.radial(Role.TUBE_OUTLET, a, y, rb, nb, zn, -1, ColumnStructure.size(.15 * db, tube)), rb, nb);
         // The feed near the cone, two rows at least behind the channel's outlet (one free block between pipes).
         double zFeed = Math.max(Math.ceil(s0 + flange / 2 + .1 - .5) + .5, zn + 2);
-        u.nozzles.add(ProcessUnit.radial(Role.FEED, a, y, rk, n, zFeed, -1, ColumnStructure.size(.15 * db, liquid)));
-        u.nozzles.add(ProcessUnit.radial(Role.VAPOUR_OUTLET, a, y, rk, n, Math.floor((s0 + s1) / 2) + .5, 1, ColumnStructure.size(.3 * dk, vapour)));
+        shellNozzle(u, ProcessUnit.radial(Role.FEED, a, y, rk, n, zFeed, -1, ColumnStructure.size(.15 * db, liquid)), rk, n);
+        shellNozzle(u, ProcessUnit.radial(Role.VAPOUR_OUTLET, a, y, rk, n, Math.floor((s0 + s1) / 2) + .5, 1,
+                ColumnStructure.size(.3 * dk, vapour)), rk, n);
         // The product: low on the back head, at the lowest cell centre 0.3 m over the shell's bottom, its default size
         // within 0.85 of the head's radius from the axis; its neck rooted under the head where a pipe's largest neck's
         // edge meets it (owner decision 2026-10-21: a 1 m pipe has a 1 m root).
         double yP = Math.ceil(u.shape.support() + .3 - .5) + .5, e = y - yP, depth = dk / 4;
         double od = Math.min(liquid, 2 * (.85 * rk - Math.abs(e)));
         double edge = (Math.abs(e) + PipeSizes.MAX_OUTSIDE / 2) / rk, under = depth * Math.sqrt(Math.max(0, 1 - edge * edge)), start = s1 + under - .03;
-        u.nozzles.add(new Nozzle(Role.LIQUID_OUTLET, new double[]{a, yP, start}, 2, 1, Math.ceil(s1 + depth + ProcessUnit.NECK) - start,
-                ColumnStructure.size(.15 * db, od), 0));
+        var product = new Nozzle(Role.LIQUID_OUTLET, new double[]{a, yP, start}, 2, 1, Math.ceil(s1 + depth + ProcessUnit.NECK) - start,
+                ColumnStructure.size(.15 * db, od), 0);
+        if (edge > 1)
+            u.rootedNozzle(product, product.defaultOd() / 2, Material.PIPE);
+        else
+            u.nozzles.add(product);
         double w = ProcessUnit.saddleWidth(rk), length = s1 - s0;
         u.saddle(ProcessUnit.saddleAt(s0 + .2 * length, w, s0, s1, zFeed), a, y, rk, w, 0);
         u.saddle(ProcessUnit.saddleAt(s1 - .2 * length, w, s0, s1, zFeed), a, y, rk, w, 0);
+    }
+
+    /** Below a pipe's largest diameter, join the nozzle to the channel or shell at its design radius. */
+    private static void shellNozzle(ProcessUnit u, Nozzle nozzle, double radius, int sides) {
+        if (radius * DeterministicMath.cos(Math.PI / sides) < PipeSizes.MAX_OUTSIDE / 2)
+            u.rootedNozzle(nozzle, nozzle.defaultOd() / 2, Material.PIPE);
+        else
+            u.nozzles.add(nozzle);
     }
 }

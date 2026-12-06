@@ -170,23 +170,23 @@ public final class PortMarkings {
     /** A stencil lies on one conical facet, with its flow axis following that facet's slope. */
     private static void reducerBand(Mesh mesh, EquipmentShape shape, int k, int code, Mesh.Frame frame,
                                     ProcessUnit.NozzleRoot root, double od, int sides, double end, double longest, int sign) {
-        double to = root.end(shape.nozzles().get(k).length(), od), low = .01 + MARGIN, high = Math.min(to, end);
+        double to = root.end(shape.nozzles().get(k).length(), od), low = root.start() + MARGIN, high = Math.min(to, end);
         if (high <= low) return;
-        double slope = (od / 2 - root.radius()) / (to - .01), apothem = DeterministicMath.cos(Math.PI / sides);
+        double slope = (od / 2 - root.radius()) / (to - root.start()), apothem = DeterministicMath.cos(Math.PI / sides);
         double incline = slope * apothem, scale = Math.sqrt(1 + incline * incline);
         double span = Math.min(high - low, longest / scale);
         if (span * scale < SHORTEST) return;
         if (slope > 0) low = high - span;
         else high = low + span;
-        double station = (low + high) / 2, radius = root.radius() + slope * (station - .01);
-        double narrow = Math.min(root.radius() + slope * (low - .01), root.radius() + slope * (high - .01));
+        double station = (low + high) / 2, radius = root.radiusAt(station, to, od);
+        double narrow = Math.min(root.radiusAt(low, to, od), root.radiusAt(high, to, od));
         double width = Math.min(.82 * 2 * narrow * DeterministicMath.sin(Math.PI / sides), .6 * span * scale);
         for (int side = 0; side < 4; side++) {
             var radial = normal(frame, frame.side(), side * sides / 4 + .5, sides);
             boolean hidden = false;
             for (double s = low; s <= high + 1e-9; s += STEP) {
                 var point = frame.along(s);
-                double r = root.radius() + slope * (s - .01);
+                double r = root.radiusAt(s, to, od);
                 for (int a = 0; a < 3; a++) point[a] += (r + .01) * radial[a];
                 if (ShapeRasterizer.hides(shape, k, code, point)) { hidden = true; break; }
             }
@@ -213,8 +213,7 @@ public final class PortMarkings {
         for (var facet : badge.facets()) for (var p : facet.positions()) {
             double s = (p[nozzle.axis()] - nozzle.base()[nozzle.axis()]) * nozzle.sign();
             double radius = od / 2, squared = 0;
-            if (root != null && s >= .01 && s < root.end(nozzle.length(), od))
-                radius = root.radius() + (radius - root.radius()) * (s - .01) / (root.end(nozzle.length(), od) - .01);
+            if (root != null) radius = root.radiusAt(s, root.end(nozzle.length(), od), od);
             for (int a = 0; a < 3; a++) if (a != nozzle.axis()) squared += (p[a] - nozzle.base()[a]) * (p[a] - nozzle.base()[a]);
             var q = p.clone();
             for (int a = 0; a < 3; a++) if (a != nozzle.axis()) q[a] = nozzle.base()[a] + (p[a] - nozzle.base()[a]) * (radius + .01) / Math.sqrt(squared);

@@ -221,7 +221,7 @@ final class PrimeMoverDesign extends UnitDesign {
         u.mesh.cylinder(c, .55 * r, .25 * r, .75 * r, n, Material.AC_FINS);
         double xc = tx + sg * 1.05 * r;
         double turn = y - 1.55 * r, inlet = xc + sg * 1.15 * r;
-        u.smoothPipe(.37 * r, 10, new double[]{xc, y - .50 * r, z}, new double[]{xc, turn, z},
+        u.smoothSolidPipe(.37 * r, 10, new double[]{xc, y - .50 * r, z}, new double[]{xc, turn, z},
                 new double[]{inlet, turn, z}, new double[]{inlet, block, z});
         double x0 = Math.min(tx - .95 * r, xc + sg * .75 * r), x1 = Math.max(tx + .95 * r, xc + sg * .75 * r);
         x0 = Math.min(x0, tx + sg * .95 * r);
@@ -478,10 +478,10 @@ final class PrimeMoverDesign extends UnitDesign {
             pipework.cylinder(header, rm, zb0 + .12, zb1 - .12, sides, Material.PIPE);
             u.solids.add(Solid.rod(header.origin(), 2, zb0 + .12, zb1 - .12, rm, 0));
             if (twin) {
-                u.smoothPipe(.82 * rm, sides, new double[]{mx, my, zt - .24 * width}, new double[]{mx, my, zt},
+                u.smoothSolidPipe(.82 * rm, sides, new double[]{mx, my, zt - .24 * width}, new double[]{mx, my, zt},
                         new double[]{mx, exhaustInlet, zt});
             } else {
-                u.smoothPipe(.70 * rm, sides, new double[]{mx, my, zt}, new double[]{mx, exhaustInlet, zt},
+                u.smoothSolidPipe(.70 * rm, sides, new double[]{mx, my, zt}, new double[]{mx, exhaustInlet, zt},
                         new double[]{tx, exhaustInlet, zt});
             }
         }

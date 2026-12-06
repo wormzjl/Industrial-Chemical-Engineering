@@ -30,6 +30,47 @@ import static org.junit.jupiter.api.Assertions.*;
  */
 class ProcessUnitTest {
     @Test
+    void fixedPipeReducersKeepTheirConnectedFlangeFaces() {
+        var reviewed = EnumSet.of(Kind.COMPRESSOR, Kind.VERTICAL_HEATER, Kind.CABIN_HEATER, Kind.BATCH_STILL,
+                Kind.ADSORBER, Kind.STIRRED_REACTOR, Kind.DESALTER, Kind.CYCLONE, Kind.GRATE_BOILER,
+                Kind.TRICKLE_BED_REACTOR, Kind.EBULLATED_BED_REACTOR, Kind.DELAYED_COKER, Kind.EJECTOR, Kind.EXCHANGER, Kind.KETTLE);
+        var checked = EnumSet.noneOf(Kind.class);
+        for (var shape : EquipmentLayoutGoldenTest.shapes()) {
+            if (!reviewed.contains(shape.kind())) continue;
+            var nozzles = shape.nozzles();
+            for (var port : ShapeRasterizer.ports(shape)) {
+                int index = port.nozzle();
+                var root = ShapeRasterizer.nozzleRoot(shape, index);
+                if (root == null || !root.keepFootprint()) continue;
+                checked.add(shape.kind());
+                var nozzle = nozzles.get(index);
+                var cell = port.cell();
+                var face = shape.transform().point(nozzle.face());
+                for (double outside : new double[]{PipeSizes.MIN_OUTSIDE, nozzle.defaultOd(), PipeSizes.MAX_OUTSIDE}) {
+                    var diameters = new double[nozzles.size()];
+                    diameters[index] = outside;
+                    double od = PipeSizes.outsideOf(PipeSizes.code(outside));
+                    double end = root.end(nozzle.length(), od);
+                    String joint = shape.kind() + " " + nozzle.role() + " diameter " + shape.diameter() + " pipe " + od;
+                    assertTrue(end > root.start() && end < nozzle.length() - PipeSizes.flangeThickness(od), joint);
+                    assertEquals(root.radius(), root.radiusAt(root.start(), end, od), 1e-9, joint);
+                    assertEquals(od / 2, root.radiusAt(end, end, od), 1e-9, joint);
+                    var key = ShapeRasterizer.key(shape, cell.x(), cell.y(), cell.z(), ShapeRasterizer.cellCodes(shape, cell, diameters));
+                    var slots = ShapeRasterizer.nozzleIndices(key);
+                    int slot = java.util.stream.IntStream.range(0, slots.length).filter(i -> slots[i] == index).findFirst().orElseThrow();
+                    int axis = port.dx() != 0 ? 0 : port.dy() != 0 ? 1 : 2;
+                    double plane = face[axis] - (axis == 0 ? cell.x() : axis == 1 ? cell.y() : cell.z());
+                    assertTrue(ShapeRasterizer.nozzleSurface(key, RenderDetail.NORMAL, slot).stream()
+                            .filter(polygon -> polygon.material() == Mesh.Material.FLANGE)
+                            .anyMatch(polygon -> java.util.stream.IntStream.range(0, polygon.size())
+                                    .allMatch(i -> Math.abs(polygon.positions()[3 * i + axis] - plane) < 1e-7)), joint);
+                }
+            }
+        }
+        assertEquals(reviewed, checked);
+    }
+
+    @Test
     void cabinHeaterRadiantNozzlesStartInsideTheirHeadersAtConnectedSizes() {
         for (var heading : List.of(Heading.NORTH, Heading.WEST)) {
             var shape = EquipmentShape.unit(Kind.CABIN_HEATER, 4, 25, heading, 3);

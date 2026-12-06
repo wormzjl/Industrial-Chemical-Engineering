@@ -366,6 +366,9 @@ public final class ProcessUnit {
 
     // ---- Collision parts --------------------------------------------------------------------------------------------
 
+    // The collision grid samples voxel centres. Thin tubes must reach one even when centred on two voxel boundaries.
+    private static final double MIN_TUBE_COLLISION_RADIUS = Math.sqrt(2) / (2 * ShapeRasterizer.SOLID_RESOLUTION);
+
     /**
      * A solid part in the frame: an axis-aligned box ({@code radius} 0), or a cylinder along frame axis {@code axis}
      * between {@code lo} and {@code hi} on it, its radius going from {@code radius} at {@code lo} to {@code radiusHi} at
@@ -374,10 +377,10 @@ public final class ProcessUnit {
      * {@code inner} and cut to the angles [from, to] (counter-clockwise from +x towards +z about a vertical axis; from = to:
      * whole), a deck's ring; or a box turned any way ({@code axis} -2): its {@code centre} and three orthogonal half-extent
      * vectors, nine numbers in {@code extents} (a wound stair's tread or fence, {@link Access.WoundStair}).
-     * A swept elbow is a horizontal torus clipped to one quadrant by its bounds.
+     * An angled tube or a quarter-torus elbow carries its own solid test within those bounds.
      */
     record Solid(double[] min, double[] max, int axis, double[] centre, double radius, double radiusHi, double lo, double hi, double headLo, double headHi,
-                         double inner, double from, double to, double[] extents, @Nullable SweptElbow elbow) {
+                         double inner, double from, double to, double[] extents, @Nullable PipeVolume pipe) {
         static Solid box(double[] min, double[] max) {
             return new Solid(min, max, -1, null, 0, 0, 0, 0, 0, 0, 0, 0, 0, null, null);
         }
@@ -394,15 +397,36 @@ public final class ProcessUnit {
                     new double[]{ex[0], ex[1], ex[2], ey[0], ey[1], ey[2], ez[0], ez[1], ez[2]}, null);
         }
 
-        /** A horizontal quarter-torus, with its end radii on the frame's two horizontal block axes. */
+        /** A quarter-torus whose end radii and plane normal lie along block axes. */
         static Solid sweptElbow(Frame frame, double bend, double radius) {
             var centre = frame.origin();
             var outward = plus(frame.ref(), frame.side());
             var corner = plus(centre, scale(outward, bend + radius));
-            double[] min = {Math.min(centre[0], corner[0]), centre[1] - radius, Math.min(centre[2], corner[2])};
-            double[] max = {Math.max(centre[0], corner[0]), centre[1] + radius, Math.max(centre[2], corner[2])};
+            var min = new double[3];
+            var max = new double[3];
+            for (int a = 0; a < 3; a++) {
+                double axial = Math.abs(frame.axis()[a]) * radius;
+                min[a] = Math.min(centre[a], corner[a]) - axial;
+                max[a] = Math.max(centre[a], corner[a]) + axial;
+            }
             return new Solid(min, max, -1, null, 0, 0, 0, 0, 0, 0, 0, 0, 0, null,
-                    new SweptElbow(centre, bend, radius));
+                    new SweptElbow(centre, frame.axis(), bend, radius));
+        }
+
+        /** A straight tube with square ends, for a pipe that may run off the block axes. */
+        static Solid tube(double[] start, double[] end, double radius) {
+            var span = sub(end, start);
+            double length = Math.sqrt(dot(span, span));
+            var direction = scale(span, 1 / length);
+            var min = new double[3];
+            var max = new double[3];
+            for (int a = 0; a < 3; a++) {
+                double radial = radius * Math.sqrt(Math.max(0, 1 - direction[a] * direction[a]));
+                min[a] = Math.min(start[a], end[a]) - radial;
+                max[a] = Math.max(start[a], end[a]) + radial;
+            }
+            return new Solid(min, max, -1, null, 0, 0, 0, 0, 0, 0, 0, 0, 0, null,
+                    new StraightTube(start, direction, length, radius));
         }
 
         /** A ring about the vertical line through (x, z), from {@code inner} to {@code outer} out and {@code lo} to {@code hi} up, over the angles [from, to]. */
@@ -452,12 +476,12 @@ public final class ProcessUnit {
                 a[k] = Math.max(a[k], low[k]);
                 b[k] = Math.min(b[k], high[k]);
             }
-            return new Solid(a, b, axis, centre, radius, radiusHi, lo, hi, headLo, headHi, inner, from, to, extents, elbow);
+            return new Solid(a, b, axis, centre, radius, radiusHi, lo, hi, headLo, headHi, inner, from, to, extents, pipe);
         }
 
         boolean contains(double[] p) {
             for (int a = 0; a < 3; a++) if (p[a] < min[a] || p[a] > max[a]) return false;
-            if (elbow != null) return elbow.contains(p);
+            if (pipe != null) return pipe.contains(p);
             if (axis == -2) {
                 double dx = p[0] - centre[0], dy = p[1] - centre[1], dz = p[2] - centre[2];
                 for (int e = 0; e < 9; e += 3) {
@@ -491,11 +515,24 @@ public final class ProcessUnit {
         }
     }
 
-    private record SweptElbow(double[] centre, double bend, double radius) {
-        boolean contains(double[] p) {
+    private sealed interface PipeVolume permits StraightTube, SweptElbow {
+        boolean contains(double[] p);
+    }
+
+    private record StraightTube(double[] start, double[] direction, double length, double radius) implements PipeVolume {
+        public boolean contains(double[] p) {
+            double x = p[0] - start[0], y = p[1] - start[1], z = p[2] - start[2];
+            double along = x * direction[0] + y * direction[1] + z * direction[2];
+            return along >= 0 && along <= length && x * x + y * y + z * z - along * along <= radius * radius;
+        }
+    }
+
+    private record SweptElbow(double[] centre, double[] axis, double bend, double radius) implements PipeVolume {
+        public boolean contains(double[] p) {
             double x = p[0] - centre[0], y = p[1] - centre[1], z = p[2] - centre[2];
-            double radial = Math.sqrt(x * x + z * z) - bend;
-            return radial * radial + y * y <= radius * radius;
+            double across = x * axis[0] + y * axis[1] + z * axis[2];
+            double radial = Math.sqrt(Math.max(0, x * x + y * y + z * z - across * across)) - bend;
+            return radial * radial + across * across <= radius * radius;
         }
     }
 
@@ -633,9 +670,14 @@ public final class ProcessUnit {
     final Map<Integer, Sleeve> sleeves = new HashMap<>();
 
     /** A casting blend or pipe reducer, optionally with a visible bore on the bare flange. */
-    record NozzleRoot(double radius, double maxLength, double maxHub, Material material, boolean openWhenUnconnected) {
+    record NozzleRoot(double radius, double maxLength, double maxHub, Material material, boolean openWhenUnconnected,
+                      double start, boolean keepFootprint) {
         NozzleRoot {
             Objects.requireNonNull(material);
+        }
+
+        NozzleRoot(double radius, double maxLength, double maxHub, Material material, boolean openWhenUnconnected) {
+            this(radius, maxLength, maxHub, material, openWhenUnconnected, .01, false);
         }
 
         NozzleRoot(double radius, double maxLength, double maxHub, Material material) {
@@ -652,8 +694,25 @@ public final class ProcessUnit {
 
         double end(double length, double outside) {
             double hub = Math.min(PipeSizes.hub(outside), maxHub);
-            return .01 + Math.min(maxLength, length - PipeSizes.flangeThickness(outside) - hub - .01);
+            double blend = keepFootprint ? Math.min(maxLength, Math.max(.04, 1.5 * Math.abs(outside / 2 - radius))) : maxLength;
+            return start + Math.min(blend, length - PipeSizes.flangeThickness(outside) - hub - start);
         }
+
+        double radiusAt(double station, double end, double outside) {
+            if (end <= start) return station <= start ? radius : outside / 2;
+            return radius + (outside / 2 - radius) * Math.clamp((station - start) / (end - start), 0, 1);
+        }
+    }
+
+    /** Join a fixed equipment pipe to the connected size, with the root overlapping the fixed pipe. */
+    void rootedNozzle(Nozzle nozzle, double rootRadius, Material material) {
+        rootedNozzle(nozzle, rootRadius, material, -.02);
+    }
+
+    /** Start inside the receiving part at a station along the existing nozzle axis. */
+    void rootedNozzle(Nozzle nozzle, double rootRadius, Material material, double start) {
+        nozzleRoots.put(nozzles.size(), new NozzleRoot(rootRadius, .42, Double.POSITIVE_INFINITY, material, false, start, true));
+        nozzles.add(nozzle);
     }
 
     /**
@@ -1694,6 +1753,21 @@ public final class ProcessUnit {
         }
     }
 
+    /** Collision for a fixed drawn line with straight spans and round corners. */
+    void pipeSolid(double radius, double[]... points) {
+        double solidRadius = Math.max(radius, MIN_TUBE_COLLISION_RADIUS);
+        for (int k = 0; k + 1 < points.length; k++) {
+            var delta = sub(points[k + 1], points[k]);
+            if (dot(delta, delta) < 1e-12) continue;
+            solids.add(Solid.tube(points[k], points[k + 1], solidRadius));
+            if (k > 0) {
+                var corner = points[k];
+                double r = 1.05 * solidRadius;
+                solids.add(Solid.rod(corner, 1, corner[1], corner[1], r, r, r));
+            }
+        }
+    }
+
     /** A horizontal U-shaped header with two solid tangent elbows and open ends. */
     void sweptHeader(double radius, Material material, @Nullable Role finish, double[] start, double[] firstCorner,
                      double[] secondCorner, double[] end) {
@@ -1757,6 +1831,10 @@ public final class ProcessUnit {
         pipe(mesh.pipework(), radius, sides, Material.PIPE, false, true, points);
     }
 
+    void smoothSolidPipe(double radius, int sides, double[]... points) {
+        pipe(mesh.pipework(), radius, sides, Material.PIPE, true, true, points);
+    }
+
     private void pipe(Mesh drawing, double r, int sides, Material material, boolean solid, boolean smoothElbows, double[]... points) {
         var p = legs(points);
         double od = 2 * r, bend = Math.max(.15, od);
@@ -1774,8 +1852,14 @@ public final class ProcessUnit {
             int axis = Math.abs(dir[0]) > .5 ? 0 : Math.abs(dir[1]) > .5 ? 1 : 2;
             var ref = new double[3];
             ref[(axis + 1) % 3] = 1;
-            prism(drawing, new Frame(a, dir, ref), r, cut[k] - reach[k], length - cut[k + 1] + reach[k + 1], sides, material);
+            var frame = new Frame(a, dir, ref);
+            prism(drawing, frame, r, cut[k] - reach[k], length - cut[k + 1] + reach[k + 1], sides, material);
             if (!solid) continue;
+            if (smoothElbows) {
+                if (length - cut[k + 1] > cut[k] + 1e-9)
+                    pipeSolid(r, frame.along(cut[k]), frame.along(length - cut[k + 1]));
+                continue;
+            }
             var origin = a.clone();
             origin[axis] = 0;
             double sign = Math.signum(dir[axis]), s0 = a[axis] - sign * (k == 0 ? 0 : r), s1 = b[axis] + sign * (k + 2 == m ? 0 : r);
@@ -1785,8 +1869,10 @@ public final class ProcessUnit {
             var d0 = unit(sub(p[k], p[k - 1]));
             var d1 = unit(sub(p[k + 1], p[k]));
             var frame = new Frame(plus(p[k], plus(scale(d0, -cut[k]), scale(d1, cut[k]))), cross(d0, d1), neg(d1));
-            if (smoothElbows) drawing.torus(frame, cut[k], r, 0, Math.PI / 2, 3, sides, material);
-            else drawing.bend(frame, cut[k], r, 0, Math.PI / 2, segments, sides, false, material);
+            if (smoothElbows) {
+                drawing.torus(frame, cut[k], r, 0, Math.PI / 2, 3, sides, material);
+                if (solid) solids.add(Solid.sweptElbow(frame, cut[k], Math.max(r, MIN_TUBE_COLLISION_RADIUS)));
+            } else drawing.bend(frame, cut[k], r, 0, Math.PI / 2, segments, sides, false, material);
         }
     }
 

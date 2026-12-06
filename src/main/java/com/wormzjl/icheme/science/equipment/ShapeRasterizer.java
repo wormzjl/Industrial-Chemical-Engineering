@@ -1095,7 +1095,10 @@ public final class ShapeRasterizer {
                 var nozzle = nozzles.get(k);
                 var cells = new HashSet<Cell>();
                 // Every cell the largest pipe's nozzle reaches: a nozzle takes any pipe.
-                var largest = nozzle(k, PipeSizes.code(PipeSizes.MAX_OUTSIDE));
+                int largestCode = PipeSizes.code(PipeSizes.MAX_OUTSIDE);
+                var root = unit != null ? unit.nozzleRoots.get(k) : null;
+                // Keep the existing shell cells and the packed bore slot of every nozzle in saved structures.
+                var largest = root != null && root.keepFootprint() ? buildNozzle(k, largestCode, null) : nozzle(k, largestCode);
                 for (var facet : largest.facets()) cells(facet, cells);
                 nozzleCells.add(Set.copyOf(cells));
                 for (var cell : cells) byCell.computeIfAbsent(cell, c -> new ArrayList<>()).add(k);
@@ -1671,64 +1674,67 @@ public final class ShapeRasterizer {
          * Built once per size.
          */
         Mesh nozzle(int k, int code) {
-            return nozzleMeshes.computeIfAbsent(k * 128 + code, key -> {
-                var nozzle = nozzles.get(k);
-                double od = code == 0 ? nozzle.defaultOd() : PipeSizes.outsideOf(code);
-                var m = new Mesh(detail);
-                m.transform(transform);
-                var pipework = m.pipework();
-                var dir = nozzle.direction();
-                var ref = new double[3];
-                ref[(nozzle.axis() + 1) % 3] = 1;
-                var f = new Frame(nozzle.base(), dir, ref);
-                double r = od / 2, flange = PipeSizes.flange(od) / 2, t = PipeSizes.flangeThickness(od), hub = PipeSizes.hub(od), length = nozzle.length();
-                double hubR = PipeSizes.hubOutside(od) / 2;
-                int sides = PipeSizes.sides(od);
-                // A unit's fixed casting ends 0.01 m ahead of the nozzle base. Blend its root into the connected neck and
-                // close the casting around a smaller neck; the outer neck and flange keep the pipe's size.
-                double taper = length - t - hub, neckStart = 0;
-                var root = unit != null ? unit.nozzleRoots.get(k) : null;
-                if (root != null) {
-                    var neck = root.material() == Material.PIPE ? pipework : m;
-                    double end = root.end(length, od);
-                    neck.frustum(f, root.radius(), r, .01, end, sides, root.material());
-                    if (root.radius() > r) neck.annulus(f, r, root.radius(), .01, sides, 1, root.material());
-                    neckStart = end;
-                    taper = Math.max(taper, end);
-                }
-                // The neck's taper into the flange: a weld-neck hub.
-                if (taper > neckStart) pipework.prism(f, r, neckStart, taper, sides, Material.PIPE);
-                pipework.frustum(f, r, hubR, taper, length - t, sides, Material.PIPE);
-                m.annulus(f, hubR, flange, length - t, sides, -1, Material.FLANGE);
-                m.flangeBolts(f, od, hubR, flange, length - t, -1, Material.BOLT);
-                m.prism(f, flange, length - t, length, sides, Material.FLANGE);
-                if (code == 0 && root != null && root.openWhenUnconnected()) {
-                    double bore = .86 * r;
-                    m.annulus(f, bore, flange, length, sides, 1, Material.FLANGE);
-                    pipework.bore(f, bore, neckStart, length, sides, Material.OPENING);
-                    pipework.disc(f, bore, neckStart, sides, 1, Material.OPENING);
-                } else {
-                    m.annulus(f, 0, flange, length, sides, 1, Material.FLANGE);
-                }
-                if (nozzle.hasRiser()) {
-                    // Back from the neck's start: a straight run, the elbow (bend radius 1 D of the line drawn) and the riser
-                    // into the vessel, a pipe's largest behind the neck's start: up into a head at its pole, or down into a
-                    // crown (owner request 2026-10-16: the line from the drum's bottom to its port follows the pipe; owner
-                    // decision 2026-10-21: a 1 m pipe has a 1 m root).
-                    int side = nozzle.riserSide();
-                    double bend = od, run = PipeSizes.MAX_OUTSIDE - bend, lift = nozzle.base()[1] + side * bend;
-                    var away = new double[]{0, -side, 0};
-                    pipework.prism(f, r, -run, 0, sides, Material.PIPE);
-                    var corner = new double[]{nozzle.base()[0] - dir[0] * run, lift, nozzle.base()[2] - dir[2] * run};
-                    pipework.torus(new Frame(corner, cross(away, neg(dir)), away), bend, r, 0, Math.PI / 2, 6, sides, Material.PIPE);
-                    var foot = new double[]{corner[0] - dir[0] * bend, lift, corner[2] - dir[2] * bend};
-                    pipework.prism(new Frame(foot, new double[]{0, side, 0}, dir), r, 0, side * (nozzle.riser() - lift), sides, Material.PIPE);
-                }
-                if (nozzle.hasRiser() && nozzle.riserSide() > 0 && hollow && openingRadius > 0) skirtPort(m, r);
-                var sleeve = unit != null ? unit.sleeves.get(k) : null;
-                if (sleeve != null) sleeve(m, f, sleeve, r);
-                return m;
-            });
+            return nozzleMeshes.computeIfAbsent(k * 128 + code,
+                    key -> buildNozzle(k, code, unit != null ? unit.nozzleRoots.get(k) : null));
+        }
+
+        private Mesh buildNozzle(int k, int code, ProcessUnit.@Nullable NozzleRoot root) {
+            var nozzle = nozzles.get(k);
+            double od = code == 0 ? nozzle.defaultOd() : PipeSizes.outsideOf(code);
+            var m = new Mesh(detail);
+            m.transform(transform);
+            var pipework = m.pipework();
+            var dir = nozzle.direction();
+            var ref = new double[3];
+            ref[(nozzle.axis() + 1) % 3] = 1;
+            var f = new Frame(nozzle.base(), dir, ref);
+            double r = od / 2, flange = PipeSizes.flange(od) / 2, t = PipeSizes.flangeThickness(od), hub = PipeSizes.hub(od), length = nozzle.length();
+            double hubR = PipeSizes.hubOutside(od) / 2;
+            int sides = PipeSizes.sides(od);
+            // A unit's fixed casting ends 0.01 m ahead of the nozzle base. Blend its root into the connected neck and
+            // close the casting around a smaller neck; the outer neck and flange keep the pipe's size.
+            double taper = length - t - hub, neckStart = 0;
+            if (root != null) {
+                var neck = root.material() == Material.PIPE ? pipework : m;
+                double end = root.end(length, od);
+                neck.frustum(f, root.radius(), r, root.start(), end, sides, root.material());
+                if (root.radius() > r && !root.keepFootprint())
+                    neck.annulus(f, r, root.radius(), root.start(), sides, 1, root.material());
+                neckStart = end;
+                taper = Math.max(taper, end);
+            }
+            // The neck's taper into the flange: a weld-neck hub.
+            if (taper > neckStart) pipework.prism(f, r, neckStart, taper, sides, Material.PIPE);
+            pipework.frustum(f, r, hubR, taper, length - t, sides, Material.PIPE);
+            m.annulus(f, hubR, flange, length - t, sides, -1, Material.FLANGE);
+            m.flangeBolts(f, od, hubR, flange, length - t, -1, Material.BOLT);
+            m.prism(f, flange, length - t, length, sides, Material.FLANGE);
+            if (code == 0 && root != null && root.openWhenUnconnected()) {
+                double bore = .86 * r;
+                m.annulus(f, bore, flange, length, sides, 1, Material.FLANGE);
+                pipework.bore(f, bore, neckStart, length, sides, Material.OPENING);
+                pipework.disc(f, bore, neckStart, sides, 1, Material.OPENING);
+            } else {
+                m.annulus(f, 0, flange, length, sides, 1, Material.FLANGE);
+            }
+            if (nozzle.hasRiser()) {
+                // Back from the neck's start: a straight run, the elbow (bend radius 1 D of the line drawn) and the riser
+                // into the vessel, a pipe's largest behind the neck's start: up into a head at its pole, or down into a
+                // crown (owner request 2026-10-16: the line from the drum's bottom to its port follows the pipe; owner
+                // decision 2026-10-21: a 1 m pipe has a 1 m root).
+                int side = nozzle.riserSide();
+                double bend = od, run = PipeSizes.MAX_OUTSIDE - bend, lift = nozzle.base()[1] + side * bend;
+                var away = new double[]{0, -side, 0};
+                pipework.prism(f, r, -run, 0, sides, Material.PIPE);
+                var corner = new double[]{nozzle.base()[0] - dir[0] * run, lift, nozzle.base()[2] - dir[2] * run};
+                pipework.torus(new Frame(corner, cross(away, neg(dir)), away), bend, r, 0, Math.PI / 2, 6, sides, Material.PIPE);
+                var foot = new double[]{corner[0] - dir[0] * bend, lift, corner[2] - dir[2] * bend};
+                pipework.prism(new Frame(foot, new double[]{0, side, 0}, dir), r, 0, side * (nozzle.riser() - lift), sides, Material.PIPE);
+            }
+            if (nozzle.hasRiser() && nozzle.riserSide() > 0 && hollow && openingRadius > 0) skirtPort(m, r);
+            var sleeve = unit != null ? unit.sleeves.get(k) : null;
+            if (sleeve != null) sleeve(m, f, sleeve, r);
+            return m;
         }
 
         /**
@@ -1789,8 +1795,9 @@ public final class ShapeRasterizer {
             var root = unit != null ? unit.nozzleRoots.get(k) : null;
             if (root != null) {
                 double end = root.end(length, od);
-                if (s >= 0 && s <= end) {
-                    double r = root.radius() + (radius - root.radius()) * (Math.max(.01, s) - .01) / (end - .01);
+                if (s < (root.keepFootprint() ? root.start() : 0)) return false;
+                if (s <= end) {
+                    double r = root.radiusAt(s, end, od);
                     return rho2 <= r * r;
                 }
             }

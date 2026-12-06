@@ -322,7 +322,7 @@ final class BatchStillDesign extends UnitDesign {
         double[] base = {x, y, .3};
         if (rq > 0) u.pipe(pr, p.line(), true, base, new double[]{x, y, z - rq + .05});
         else u.pipe(pr, p.line(), true, base, new double[]{x, y, z - .6 * r}, new double[]{x, p.cylinder() + .8 * p.d() / 4 - .01, z - .6 * r});
-        u.nozzles.add(ProcessUnit.end(Role.CHARGE, base, 2, -1, 2 * pr));
+        u.rootedNozzle(ProcessUnit.end(Role.CHARGE, base, 2, -1, 2 * pr), pr, p.line());
     }
 
     /** The drain from the pot's bottom, down inside the setting or skirt, then straight back on the pot's line to the flange at the back, low. */
@@ -330,7 +330,7 @@ final class BatchStillDesign extends UnitDesign {
         double x = StillPlan.POT_X, z = StillPlan.POT_Z, r = p.d() / 2, pr = .03 + .01 * p.d();
         double[] base = {x, .5, 2.7};
         u.pipe(pr, p.line(), true, new double[]{x, p.bottom() + .01, z + .4 * r}, new double[]{x, .5, z + .4 * r}, base);
-        u.nozzles.add(ProcessUnit.end(Role.DRAIN, base, 2, 1, 2 * pr));
+        u.rootedNozzle(ProcessUnit.end(Role.DRAIN, base, 2, 1, 2 * pr), pr, p.line());
     }
 
     /**
@@ -377,20 +377,22 @@ final class BatchStillDesign extends UnitDesign {
         u.solids.add(Solid.rod(new double[]{cx, yk, 0}, 2, ch0, ch1, rk + .025, 0));
         u.round(new double[]{cx, yk, 0}, 2, sz0, sz1, rk);
         double yg = p.gooseneck();
-        u.line(ra, 12, p.line(), new double[]{x, neck - .02, z}, new double[]{x, yg, z}, new double[]{cx, yg, z}, new double[]{cx, yk + rk - .02, z});
+        double[][] arm = {{x, neck - .02, z}, {x, yg, z}, {cx, yg, z}, {cx, yk + rk - .02, z}};
+        u.line(ra, 12, p.line(), arm);
+        u.pipeSolid(ra, arm);
         // Cooling water in at the cold front end, from under its channel a row under the condenser (a free block from the
         // vent's flange a row over it), out at the back end.
         double wr = .03 + .01 * d, yw = yk - 1;
         u.pipe(wr, Material.PIPE, true, Role.WATER_INLET, new double[]{cx, yk - .9 * rk, .5},
                 new double[]{cx, yw, .5}, new double[]{cx, yw, .3});
-        u.nozzles.add(ProcessUnit.end(Role.WATER_INLET, new double[]{cx, yw, .3}, 2, -1, 2 * wr));
+        u.rootedNozzle(ProcessUnit.end(Role.WATER_INLET, new double[]{cx, yw, .3}, 2, -1, 2 * wr), wr, Material.PIPE);
         u.pipe(wr, Material.PIPE, true, Role.WATER_OUTLET, new double[]{cx, yk, ch1}, new double[]{cx, yk, 2.7});
-        u.nozzles.add(ProcessUnit.end(Role.WATER_OUTLET, new double[]{cx, yk, 2.7}, 2, 1, 2 * wr));
+        u.rootedNozzle(ProcessUnit.end(Role.WATER_OUTLET, new double[]{cx, yk, 2.7}, 2, 1, 2 * wr), wr, Material.PIPE);
         // The vent from the cold end's channel straight up on its block's centre line, its flange on the condenser's row's
         // top (owner, 2026-11-10: the riser to the row above stuck out).
         double vr = .015 + .005 * d, lr = .015 + .005 * d, zv = .5, yt = yk + .2;
         u.pipe(vr, p.line(), true, new double[]{cx, yk + .9 * rk - .02, zv}, new double[]{cx, yt, zv});
-        u.nozzles.add(ProcessUnit.end(Role.VENT, new double[]{cx, yt, zv}, 1, 1, 2 * vr));
+        u.rootedNozzle(ProcessUnit.end(Role.VENT, new double[]{cx, yt, zv}, 1, 1, 2 * vr), vr, p.line());
         double rs = .02 + .01 * d, rg = 1.8 * rs, rp = .07 + .04 * d, yr1 = yk - rk - .1, yr0 = yr1 - .3;
         if (column) {
             // The reflux pot under the cold end, the condensate straight down into it.
@@ -422,7 +424,7 @@ final class BatchStillDesign extends UnitDesign {
         }
         sightGlass(u, new double[]{cx, .78, zc}, new double[]{0, 1, 0}, rg, .15, p.line());
         u.mark("spout", new double[]{cx - rg, .78, zc - rg}, new double[]{cx + rg, .93, zc + rg});
-        u.nozzles.add(ProcessUnit.end(Role.DISTILLATE, new double[]{cx, .5, .3}, 2, -1, 2 * rs));
+        u.rootedNozzle(ProcessUnit.end(Role.DISTILLATE, new double[]{cx, .5, .3}, 2, -1, 2 * rs), rs, p.line());
         // The stand: a saddle near each end of the shell, clear of its girth hoops and the condensate outlet at the cold end;
         // under each a cross beam, its top just under the shell and over the reflux pot, on two legs 0.3 m either side.
         double yb = yk - rk - .05, xl = cx - .3, xr = cx + .3;
@@ -443,10 +445,12 @@ final class BatchStillDesign extends UnitDesign {
     /** A pot still without a condenser: its swan neck over to the vapour flange on the left face, on a post in the left column. */
     private static void stillVapour(ProcessUnit u, StillPlan p) {
         double x = StillPlan.POT_X, z = StillPlan.POT_Z, ra = p.arm(), yv = StillPlan.rowAtLeast(p.helmetTop() + .1);
-        u.line(ra, 12, p.line(), new double[]{x, p.helmetTop() - .02, z}, new double[]{x, yv + .15, z}, new double[]{x + .35, yv + .17, z},
-                new double[]{StillPlan.SPOUT_X + .2, yv, z});
+        double[] outlet = {StillPlan.SPOUT_X + .2, yv, z};
+        double[][] arm = {{x, p.helmetTop() - .02, z}, {x, yv + .15, z}, {x + .35, yv + .17, z}, outlet};
+        u.line(ra, 12, p.line(), arm);
+        u.pipeSolid(ra, arm);
         u.post(StillPlan.SPOUT_X, z, 0, yv - ra - .01, .06, true);
-        u.nozzles.add(ProcessUnit.end(Role.VAPOUR_OUTLET, new double[]{StillPlan.SPOUT_X + .2, yv, z}, 0, 1, 2 * ra));
+        u.rootedNozzle(ProcessUnit.end(Role.VAPOUR_OUTLET, outlet, 0, 1, 2 * ra), ra, p.line());
     }
 
     /** A still's column on the pot, a porthole on the front of each stage; its condenser is {@link #stillCondenser}'s. */

@@ -236,6 +236,7 @@ final class AirCoolerDesign extends UnitDesign {
             for (int i = 0; i < columns; i++) {
                 var f = Frame.of(new double[]{x0 + (i + .5) * bw, 0, zIn}, 1, 1);
                 u.mesh.prism(f, stub / 2, high, ym, ProcessUnit.sides(stub), Material.PIPE);
+                u.pipeSolid(stub / 2, f.along(high), f.along(ym));
                 u.mesh.ring(f, stub / 2, PipeSizes.flange(stub) / 2, high, high + .03, ProcessUnit.sides(stub), 3, Material.FLANGE);
                 u.mesh.flangeBolts(f, stub, stub / 2, PipeSizes.flange(stub) / 2, high + .03, 1, Material.BOLT);
             }

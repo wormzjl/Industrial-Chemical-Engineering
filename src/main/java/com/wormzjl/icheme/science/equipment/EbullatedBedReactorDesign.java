@@ -269,8 +269,10 @@ final class EbullatedBedReactorDesign extends UnitDesign {
         plenumLine(u, a, xF, a, yB, shell, odc, PORT_ROW);
         pipework.sphere(new double[]{xF, PORT_ROW, a}, .55 * odc, ProcessUnit.sides(odc), Material.PIPE);
         double corner = skirt + EquipmentShape.BASE_RING + .15, zFeed = Math.floor(a - corner), zH2 = Math.ceil(a + corner);
-        u.nozzles.add(new Nozzle(Role.FEED, new double[]{xF, PORT_ROW, a}, 2, -1, a - zFeed, PipeSizes.od(odF, .1, odF), 0));
-        u.nozzles.add(new Nozzle(Role.HYDROGEN, new double[]{xF, PORT_ROW, a}, 2, 1, zH2 - a, PipeSizes.od(odH, .1, odH), 0));
+        u.rootedNozzle(new Nozzle(Role.FEED, new double[]{xF, PORT_ROW, a}, 2, -1, a - zFeed, PipeSizes.od(odF, .1, odF), 0),
+                odF / 2, Material.PIPE);
+        u.rootedNozzle(new Nozzle(Role.HYDROGEN, new double[]{xF, PORT_ROW, a}, 2, 1, zH2 - a, PipeSizes.od(odH, .1, odH), 0),
+                odH / 2, Material.PIPE);
 
         // ---- The withdrawal vessel at grade to the left, as near the skirt as its line's sleeve keeps off the openings.
         double dv = catalystVessel(d), rv = dv / 2, tv = catalystVesselLength(d);
@@ -346,7 +348,8 @@ final class EbullatedBedReactorDesign extends UnitDesign {
         double p = Math.min(PipeSizes.MAX_OUTSIDE, .12 * d);
         var run = topNozzle(u, a, a, yT + wall, p, deck);
         double zEff = Math.floor(a - wall - TOP_DECK - .05);
-        u.nozzles.add(new Nozzle(Role.EFFLUENT, new double[]{a, run[0], run[1]}, 2, -1, run[1] - zEff, PipeSizes.od(.12 * d, .1, p), 0));
+        u.rootedNozzle(new Nozzle(Role.EFFLUENT, new double[]{a, run[0], run[1]}, 2, -1, run[1] - zEff, PipeSizes.od(.12 * d, .1, p), 0),
+                p / 2, Material.PIPE);
         u.davit(a, a, -3 * Math.PI / 4, wall + .6, deck, Math.max(deck + 3, run[0] + p / 2 + 1.4), -.2);
 
         // ---- The catalyst addition vessel on legs on the top head behind the nozzle (clear of its flanges, on a cell

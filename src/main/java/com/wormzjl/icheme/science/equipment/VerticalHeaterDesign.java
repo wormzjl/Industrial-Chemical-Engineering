@@ -204,8 +204,8 @@ final class VerticalHeaterDesign extends UnitDesign {
         u.nozzles.add(ProcessUnit.radialSide(Role.RADIANT_OUTLET, a, floor + .5, a, r, n, -1, feed));
         // The ring's front: a burner's riser where there is an odd number, else the chord between two.
         double zFuel = a - circle * (burners % 2 == 1 ? 1 : DeterministicMath.cos(Math.PI / burners)) + .03, fuel = .3;
-        u.nozzles.add(new Nozzle(Role.FUEL, new double[]{a, yFuel, zFuel}, 2, -1, zFuel - Math.floor(a - r - ProcessUnit.NECK),
-                ColumnStructure.size(.05 + .003 * duty, fuel), 0));
+        u.rootedNozzle(new Nozzle(Role.FUEL, new double[]{a, yFuel, zFuel}, 2, -1, zFuel - Math.floor(a - r - ProcessUnit.NECK),
+                ColumnStructure.size(.05 + .003 * duty, fuel), 0), .85 * pipe, Material.PIPE);
     }
 
     /** A girder from leg p to leg q, {x, z} each, from {@code low} to {@code high}, between the legs' casings ({@code depth} across). */

@@ -332,13 +332,14 @@ final class DesalterDesign extends UnitDesign {
         double zTee = zMix + 1, zCrude = zTee + 1, xWash = a + 1;
         double crudePlane = Math.ceil(zCrude + ValveGeometry.pressureBodySize(od)[1] + VALVE_GAP + PipeSizes.hub(od) + PipeSizes.flangeThickness(od) - 1e-9);
         double washPlane = Math.ceil(xWash + ValveGeometry.pressureBodySize(washOd)[1] + VALVE_GAP + PipeSizes.hub(washOd) + PipeSizes.flangeThickness(washOd) - 1e-9);
+        double ball = .6 * od;
         u.nozzles.add(new Nozzle(Role.FEED, new double[]{a, at, start}, 2, 1, crudePlane - start, od, 0));
-        u.nozzles.add(new Nozzle(Role.WATER, new double[]{a, at, zTee}, 0, 1, washPlane - a, washOd, 0));
+        u.rootedNozzle(new Nozzle(Role.WATER, new double[]{a, at, zTee}, 0, 1, washPlane - a, washOd, 0),
+                Math.min(washOd / 2, .8 * ball), Material.PIPE);
         staticMixer(u, a, at, zMix, od);
         new Valve(new double[]{a, at, zCrude}, od, 3).draw(u);
         new Valve(new double[]{xWash, at, zTee}, washOd, 5).draw(u);
         // The tee: a ball where the wash branch meets the feed line.
-        double ball = .6 * od;
         u.mesh.pipework().sphere(new double[]{a, at, zTee}, ball, ProcessUnit.sides(2 * ball), Material.PIPE);
         u.solids.add(ProcessUnit.span(new double[]{a - ball, at - ball, zTee - ball}, new double[]{a + ball, at + ball, zTee + ball}));
     }
