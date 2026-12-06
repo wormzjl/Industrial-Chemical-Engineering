@@ -14,6 +14,7 @@ commit of this review that settles it; "D<n> A" gives the decision taken (number
 
 | file:line | severity | what is wrong | evidence | state |
 |---|---|---|---|---|
+| `ControlExamplesGameTests#theOverrideGuardHoldsTheTankAtItsLowLevel` (`control-example-6`) | defect (open) | Before the Codex work the example ran and failed its hold (hot 1.2 kg/s against a 0.625 kg/s refill). From `29fbdd532` its rig never gets the example's facts (`Waiting for the example's facts`, box OFF). | measured: by-name runs at `dff17840a^`, `29fbdd532` and this branch | open; commit not bisected |
 | `src/test/resources/flowsheet-baselines/*.json`, `SheetFixture.singlePassExample` | defect (coverage) / rule breach (results that move) | `24039c38d` split the furnace coils of both bundled example sheets and moved the five numeric tests (CrudeUnitSample, SmallCrudeUnit, SmallUnitRecording, SampleMaterials, SampleReactions) onto byte copies (modulo CRLF) of the old sheets. No test runs the sheets players open; moved references were not stated. `tools/tutorial-recordings/SmallUnit.java` records from the new sheet, so its own test will fail at the next re-recording. | read: `diff --strip-trailing-cr` of the baselines and `dff17840a^`'s examples is empty | D1 A: one solver run of the bundled sheets, references restated |
 | `science/flowsheet/unit/FiredHeaterUnit.java:51-58` | physics decision | Either coil may run alone; convection-only fires against the whole firing limit, a real convection section takes about 30 % (`UnitRatings.RADIANT_SHARE = 0.7`) and no heater runs with dry radiant tubes. | read | D2 A: radiant-only allowed; convection-only refused (`unit.free_inlet` on `radiant_in`) |
 | `UnitDoors.java:272-391`, `SheetEditor.java:265-285`, `Tiles.java:20,79` | decision | Fixed-duty modes removed from six simulator units and the furnace's series/apart choice removed with no owner ruling found; saved ones still run through code marked "legacy" (and a hidden legacy tower tile). | read | D3 A: removals accepted; legacy read paths deleted |
@@ -471,7 +472,9 @@ changed tests cost about 25 s in all, none over 4.3 s.
 
 The five classes read the bundled sheets again (`SheetFixture.sample()` and `example(stem)`);
 `src/test/resources/flowsheet-baselines/` and `SheetFixture.singlePassExample` are deleted. One capture run of the
-bundled sheets logged every assertion without stopping: 782,647 assertions held to their tolerances (the split coils give the
+bundled sheets, run twice, logged every assertion without stopping. The first run covered all five classes: 782,516
+assertions held. The second covered `CrudeUnitSampleTest` and `SampleReactionsTest` with the heater reads per coil:
+782,647 held to their tolerances (the split coils give the
 same heater duty, outlet and column), and these moved:
 
 | Test, reference | Old (coils in series) | New (coils set apart) | Bound | Why |
@@ -497,6 +500,8 @@ The capture also found a defect in the split heater, fixed under owner choice A 
   the heat both coils take. Fired at the convection coil's own outlet, as first ruled, the estimate read 70.84 MW, giving
   61.3 m³ coils. That outlet stands 5.1 bar above the radiant coil's on the sample, and less of the charge flashes there.
   The flash runs only for an unsized heater whose stream carries tags.
+  Limit: the estimate is the heater's duty only when the convection coil feeds the radiant coil directly. A convection coil
+  on another service gets its own stream fired to the radiant set outlet, and its Auto size is then only an estimate.
   `SampleReactionsTest#anUnsizedConvectionCoilReactsInTheSizedHeatersCoil` holds the run's convection residence to the
   stored size's 71.5 m³ coil. The two assertions that caught the defect stand as written: "stored Auto size = Auto rule"
   and "complete in the heater ≥ 1 − 1e-6".
@@ -523,7 +528,8 @@ re-recording.
   - the equipment thread's four, failing at the Codex tip and fixed on its branch: `EquipmentPipeReflectionTest`,
     `ReflectionSkySamplesTest`, `EquipmentTexturesTest`, `DeterministicMathSourceTest`;
   - `SimulatorColumnsTest#everyDoorFitsAtEveryWidthInChinese`, waiting for the translation commit (three door keys).
-- Heap event: test executor 12 ran out of its 1 GB heap during `UnitFilmsTest`, leaving 15 classes unrun; all 15 passed
+- In the FULL run, test executor 44 stopped with no cause in the log and left 20 classes unrun (run by name since, all
+  pass). Earlier, test executor 12 ran out of its 1 GB heap during `UnitFilmsTest`, leaving 15 classes unrun; all 15 passed
   by name afterwards, and `UnitFilmsTest` passed alone (no change since the tip to the film, its sheet, `UnitMap` or the
   test; stored mean 1.0 s, max 4.3 s).
 - Failing before this review and fixed here: `LayeringTest` (`ElectricStore` reading `SimulationTime`, from main's
@@ -531,12 +537,19 @@ re-recording.
   (cooling-tower sizing).
 - Renders: `GuiPrototypes` and `HeatDiagramRender`, 266 sheets byte-identical before and after the no-behaviour commits.
 - GameTests by name: `display-wall` 5/5; `review-control-yard` and `review-yard-dump` pass (18 required tests each
-  run). `control-example-1` to `-8`: 6 pass. `control-example-5` (the cascade hunts between its limits, last mix 325.98 K)
-  and `control-example-6` (the override guard never gets the example's facts) fail. They fail the same way at the base
-  `29fbdd532`, with byte-identical last messages, so the failures are older than this review (follow-up).
+  run). `control-example-1` to `-8`: 6 pass, two fail. Both were run by name at the base `29fbdd532` and before the Codex work
+  (`dff17840a^`):
+  - `control-example-5`, the cascade: it hunts between its limits and times out at mix 325.98 K. Identical at both
+    commits, to the last digit, so it is older than the Codex work (follow-up).
+  - `control-example-6`, the override guard: at `29fbdd532` and on this branch the rig never gets the example's facts.
+    Before the Codex work it got them, ran, and timed out on its hold: level 18.97 %, but the hot flow at 1.2 kg/s and not
+    the 0.625 kg/s refill. The failure is older; its mode changed inside the Codex range (open finding, commit not
+    bisected).
 - The by-name run after D1 was FULL: `affected.mjs select` falls back to every test when a test resource that no class
   names changes, and the two deleted `flowsheet-baselines/*.json` are such resources (test 776/776, hold 11/11, column
-  88/88, equipment 41/41). Its failures: the equipment thread's four; the three translation-waiting tests; and
+  88/88, equipment 41/41). Its failures: the equipment thread's four; `LanguageFilesTest` and `SimulatorColumnsTest`'s
+  Chinese widths, waiting for the translation commit; `UnitTextTest`, whose `en_us` generator display lines (182 > 180
+  at 100 to 400 MW) fail the same way before the Codex work, so it is old and no translation fixes it; and
   `SampleReactionsTest` lines 124, 177 and 217, new, from the pressure of the first fix, settled by `9bc445e13`. Test
   executor 44 crashed and left 20 classes unrun; they were run by name with the tests that load `FiredHeaterUnit`
   (1508 tests, 2 failures, both expected: `DeterministicMathSourceTest`, which names `EquipmentServices.java` `Math.hypot`, the equipment thread's, and `SimulatorColumnsTest`'s Chinese widths).
