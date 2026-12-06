@@ -332,6 +332,10 @@ public final class PipeLayingGameTests {
             helper.assertTrue(player.horizontalCollision && player.blockPosition().equals(base.west())
                             && player.onClimbable() && player.getLastClimbablePos().orElseThrow().equals(base),
                     "The player should catch the exposed rack while pressing against its post from outside");
+            // The same place without pushing into the post (walking or sprinting past): no ladder, so no slowdown and the fall is kept.
+            player.horizontalCollision = false;
+            helper.assertTrue(!player.onClimbable(), "Beside the rack without pushing into it, the player is not on a ladder");
+            player.horizontalCollision = true;
             double outside = player.getX();
             player.setPos(outside, upper.getY(), base.getZ() + .06);
             helper.assertTrue(player.onClimbable() && player.getLastClimbablePos().orElseThrow().equals(upper),

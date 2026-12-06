@@ -42,15 +42,16 @@ import org.jetbrains.annotations.Nullable;
 import java.util.Locale;
 
 /**
- * A pipe rack support. New supports have the same geometry regardless of how the player looks. Neighbours join the
- * steel at the open seams while the laid lanes stay at their recorded positions. Existing racks keep their saved
- * facing and shape, which locate their lanes. A rack supporting lines has to be cleared before it can be mined.
+ * A pipe rack support. Every new support is a grid bay, the same whatever the player's look; neighbours join the steel
+ * at the open seams while the laid lanes stay at their recorded positions. Racks of the directional shapes (straight,
+ * corner, tee, vertical) come only from saved worlds and the registry's realignment ({@link #stateFor}); they keep their
+ * saved facing and shape, which locate their lanes, and still draw and collide. A rack supporting lines has to be
+ * cleared before it can be mined.
  */
 public final class PipeRackBlock extends BaseEntityBlock {
     public static final MapCodec<PipeRackBlock> CODEC = simpleCodec(PipeRackBlock::new);
     public static final DirectionProperty FACING = BlockStateProperties.HORIZONTAL_FACING;
     public static final EnumProperty<Shape> SHAPE = EnumProperty.create("shape", Shape.class);
-    private static final double CLIMB_INSIDE = .125, CLIMB_GAP = .0625;
 
     /** A rack cell's shape, in {@link RackGeometry}'s order. Saved by name: new shapes go last. */
     public enum Shape implements StringRepresentable {
@@ -116,7 +117,7 @@ public final class PipeRackBlock extends BaseEntityBlock {
         var grid = new RackGeometry.Rack(RackGeometry.GRID_FACING, RackGeometry.GRID);
         var anchor = PipeRackAnchors.prospective(level, position);
         return RackGeometry.framed(grid, RackGeometry.gridSteel(neighbours(level, position), neighbours(level, position.above()),
-                position.getX() - anchor.x(), position.getZ() - anchor.z(), 0), RackGeometry.BEAM_TOP);
+                position.getX() - anchor.x(), position.getZ() - anchor.z(), 0, 0), RackGeometry.BEAM_TOP);
     }
 
     /** The racks next to {@code position}, as {@link RackGeometry} sees them. */
@@ -185,23 +186,26 @@ public final class PipeRackBlock extends BaseEntityBlock {
         return LinePieces.shape(level, position, shape);
     }
 
-    /** The player may use the exposed steel beside their feet without being inside the bay. */
+    /** The player climbs an exposed face of the bay its feet are in while it pushes into it ({@link RackGeometry#climbs}). */
     @Override
     public boolean isLadder(BlockState state, LevelReader level, BlockPos position, LivingEntity entity) {
         if (!(entity instanceof Player player) || state.getValue(SHAPE) != Shape.GRID
                 || position.getY() != player.blockPosition().getY()) return false;
         for (var face : Direction.Plane.HORIZONTAL)
-            if (reachesFace(player, position, face) && exposed(level, position.relative(face))) return true;
+            if (climbs(player, position, face) && exposed(level, position.relative(face))) return true;
         return false;
     }
 
-    /** Vanilla checks the cell containing the feet. A flush post can stop the player in the cell next to it. */
+    /**
+     * Vanilla checks the cell containing the feet. A flush post can stop the player in the cell next to it: the bay whose
+     * exposed face the player pushes into from beside it, or null.
+     */
     public static @Nullable BlockPos ladderBeside(Player player) {
         var level = player.level();
         var feet = player.blockPosition();
         for (var toward : Direction.Plane.HORIZONTAL) {
             var rack = feet.relative(toward);
-            if (reachesFace(player, rack, toward.getOpposite()) && level.hasChunkAt(rack)
+            if (climbs(player, rack, toward.getOpposite()) && level.hasChunkAt(rack)
                     && grid(level.getBlockState(rack)) && exposed(level, feet)) return rack;
         }
         return null;
@@ -215,13 +219,14 @@ public final class PipeRackBlock extends BaseEntityBlock {
         return state.getBlock() instanceof PipeRackBlock && state.getValue(SHAPE) == Shape.GRID;
     }
 
-    private static boolean reachesFace(Player player, BlockPos rack, Direction face) {
+    /** Whether {@code player} climbs face {@code face} of the bay at {@code rack}: in reach and pushing into it. */
+    private static boolean climbs(Player player, BlockPos rack, Direction face) {
         boolean eastWest = face.getAxis() == Direction.Axis.X;
         int outward = face.getStepX() + face.getStepZ();
         double across = eastWest ? player.getZ() - rack.getZ() : player.getX() - rack.getX();
         double from = eastWest ? player.getX() - rack.getX() : player.getZ() - rack.getZ();
         double distance = outward > 0 ? from - 1 : -from;
-        return across >= 0 && across < 1 && distance >= -CLIMB_INSIDE && distance <= player.getBbWidth() / 2 + CLIMB_GAP;
+        return RackGeometry.climbs(across, distance, player.getBbWidth(), player.horizontalCollision);
     }
 
     @Override

@@ -17,7 +17,14 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.WeakHashMap;
 
-/** Shared horizontal station origin for the steelwork of each face-connected grid rack. */
+/**
+ * Shared horizontal station origin for the steelwork of each face-connected grid rack: the least X and Z of its loaded
+ * bays and of the anchors they hold. Each bay saves its anchor ({@link PipeRackBlockEntity#writeAnchor}), so a bay
+ * keeps its stations while the rest of its rack is unloaded, and removing bays never moves them; extending the rack to
+ * the west or north does. A bay saved before the anchor starts from its own position, so its rack's origin comes from
+ * its loaded part, as before. The girder alignments ({@link RackGeometry#gridAlignments}) are not saved: they come from
+ * the loaded bays.
+ */
 public final class PipeRackAnchors {
     public record Anchor(int x, int z) {}
 
@@ -81,19 +88,12 @@ public final class PipeRackAnchors {
             for (int i = 0; i < component.size(); i++) {
                 var rack = component.get(i);
                 var position = rack.getBlockPos();
-                x = Math.min(x, position.getX());
-                z = Math.min(z, position.getZ());
+                // A bay's own anchor carries the origin of the bays beyond it that are not loaded.
+                x = Math.min(x, Math.min(position.getX(), rack.gridAnchor().x()));
+                z = Math.min(z, Math.min(position.getZ(), rack.gridAnchor().z()));
                 for (var direction : directions) {
                     var next = position.relative(direction);
-                    if (!level.isLoaded(next)) {
-                        // Keep the prior origin across a known join until the other side can be read.
-                        if (rack.frame().gridJoined(direction.ordinal())) {
-                            x = Math.min(x, rack.gridAnchor().x());
-                            z = Math.min(z, rack.gridAnchor().z());
-                        }
-                        continue;
-                    }
-                    if (!visited.add(next.asLong())) continue;
+                    if (!level.isLoaded(next) || !visited.add(next.asLong())) continue;
                     var nextRack = gridAt(level, next);
                     if (nextRack != null) component.add(nextRack);
                 }

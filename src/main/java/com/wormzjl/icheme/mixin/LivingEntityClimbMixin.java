@@ -12,7 +12,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import java.util.Optional;
 
-/** An exposed rack post can be climbed from the neighboring block. */
+/** An exposed grid rack face can be climbed from the neighbouring block while the player pushes into it ({@link PipeRackBlock#ladderBeside}). */
 @Mixin(LivingEntity.class)
 public abstract class LivingEntityClimbMixin {
     @Shadow private Optional<BlockPos> lastClimbablePos;

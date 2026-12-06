@@ -93,7 +93,8 @@ class PipeMillChunkModelTest {
             var left = new RackGeometry.Lane(RackGeometry.option(0, RackGeometry.TIER), 1, RUN, RUN, PipeSizes.code(.125));
             var right = new RackGeometry.Lane(rightOption, 1, RUN, RUN, PipeSizes.code(.125));
             var clear = List.of(Paint.BARE, Paint.BARE);
-            var drawn = new PipeRackBlockEntity.Drawn(frame, List.of(left, right), clear, clear, 0);
+            var lanes = List.of(left, right);
+            var drawn = new PipeRackBlockEntity.Drawn(frame, lanes, clear, clear, 0, lanes, List.of(), 0, List.of());
             var data = ModelData.of(PipeRackBlockEntity.DRAWN, drawn);
             var firstPosition = new BlockPos.MutableBlockPos(FIRST.getX(), FIRST.getY(), FIRST.getZ());
             var firstData = model.getModelData(null, firstPosition, null, data);
@@ -113,7 +114,7 @@ class PipeMillChunkModelTest {
             assertEquals(leftColours.size(), rightColours.size());
             assertNotEquals(leftColours, rightColours);
 
-            var painted = new PipeRackBlockEntity.Drawn(frame, drawn.lanes(), List.of(Paint.BARE, PAINT), clear, 0);
+            var painted = new PipeRackBlockEntity.Drawn(frame, drawn.lanes(), List.of(Paint.BARE, PAINT), clear, 0, drawn.lanes(), List.of(), 0, List.of());
             var paintedData = model.getModelData(null, FIRST, null, ModelData.of(PipeRackBlockEntity.DRAWN, painted));
             assertTint(model.getQuads(rack, paintedData, true), atlas.get("pipe_satin_paint"), 2 * rightOption + Paint.BODY);
         }
