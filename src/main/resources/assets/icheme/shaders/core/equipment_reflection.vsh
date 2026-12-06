@@ -3,7 +3,7 @@
 #moj_import <fog.glsl>
 
 // The equipment reflection pass (batch 2026-11-18-equipment-reflections; EquipmentReflectionRenderer packs the vertices).
-// BLOCK layout, repacked: Position = m from the region corner; Color = contact light (r) and sky light (a), both 0 to 1;
+// BLOCK layout, repacked: Position = m from the region corner; Color = contact light (r), environment blur (g), sky light (a);
 // UV0 = head-on sheen and grazing gain; UV2 = the highlight's power and its strength x 100; Normal = the smooth
 // normal (world axes: the mesh is only translated).
 in vec3 Position;

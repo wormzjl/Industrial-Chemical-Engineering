@@ -53,3 +53,18 @@ The brushed preview used the existing bare aluminum texture on jacketing and tig
 New refinery and control-yard fluid pipes use the same aluminum-gray `#CED1CF` body finish and bare-steel flange finish. The generator records the paint on each pipe after placement binds its registration, then updates the pipe and its connected nozzles through the ordinary paint path. The color uses the existing satin-painted pipe texture.
 
 The single `refinery-pipe-paint` headless fixture covers the saved paint, the pipe's client update and the connected nozzle's published body and flange colors. The software render compares the finishes on the same elbow and flanges using the game's geometry and sprites.
+
+## Native metal reflections
+
+The native pass distinguishes aluminum jacketing from exposed steel, satin paint, copper, painted cast surfaces and galvanized grating. The material controls the width of a neutral sky, horizon and ground reflection plus the width and strength of the celestial highlight. Both contributions use the same bounded blend over the original surface. Skylight, contact shade, weather, distance and fog continue to scale the reflection. The existing indexed region buffer carries blur in its green color byte. The vertex format, draw batches, paint and LabPBR texture assignments stay as before.
+
+Captured three paired views in a freshly generated `IChemE Metal Reflection Check` world at fixed daylight, with the old and updated shaders loaded in the same 1920 × 1080 native client. The update gives the jacket a broader silver band and brings out the shape of the steel hardware, with a subtle difference from across the yard. Scratch captures and the matching camera commands are in `tmp/metal-reflection-live/`. The old-shader pack restores the two changed material tuples to the values in `fc0d956dd`.
+
+The RTX 4070 Ti timing used 5 s warm-up and 12 s sample windows for each shader and camera, with v-sync off. OpenGL timestamps bracketed the render stage containing the reflection draw, including the stage's other handlers.
+
+| Camera | Previous GPU stage p50 / p95 (ms) | Updated GPU stage p50 / p95 (ms) | Previous / updated whole-frame GPU p95 (ms) |
+| --- | ---: | ---: | ---: |
+| Refinery overview | 0.0983 / 0.1075 | 0.0891 / 0.0983 | 0.88 / 0.89 |
+| Column and pipe elbow | 0.0932 / 0.0983 | 0.0881 / 0.0952 | 0.87 / 0.86 |
+
+The in-game shader compiled and the final software render and reflection law tests passed. The texture, vertex packing and pipeline source checks also passed. The wider checks reported an existing `wall_text` registry expectation mismatch and 12 equipment geometry-count mismatches. This task preserves the shader inventory, equipment geometry, and finish classification read by those assertions.

@@ -3,7 +3,7 @@
 Software renders of the equipment reflection pass (batch `2026-11-18-equipment-reflections`): a drum (2 x 6 m), a
 column (2 m, 12 trays), an exchanger (1.5 m) and the smallest pump, each from two views (azimuth 35 degrees, 22 up;
 azimuth 215 degrees, 8 up), side by side as the chunk mesh draws them today (directional shade plus the baked sheen 0.2)
-and with the pass (shade without the sheen plus `ReflectionLaw.added`). The renderer uses the production table and law
+and with the pass (shade without the sheen, composited through `ReflectionLaw.sample`). The renderer uses the production table and law
 (`client/model/ReflectionClass`, `ReflectionLaw`) and the drawn body (`ShapeRasterizer.renderBody`), so the picture and
 the shader share one source. The booted drum preview uses the contact shadow where its neck meets the barrel in both looks.
 

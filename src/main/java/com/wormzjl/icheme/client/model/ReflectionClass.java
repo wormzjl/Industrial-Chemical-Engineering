@@ -7,36 +7,39 @@ import java.util.EnumMap;
 import java.util.Map;
 
 /**
- * Equipment surface finishes for the native satin pass and LabPBR textures. The native shader uses the grey sheen
- * share and highlight parameters. Shader packs use independent roughness and F0 channels written by
+ * Equipment surface finishes for the native satin pass and LabPBR textures. The native shader uses the sheen share,
+ * highlight and environment blur. Shader packs use independent roughness and F0 channels written by
  * {@code tools/pbr-textures/equipment_textures.py} and checked by {@code ReflectionClassTest}.
  */
 public enum ReflectionClass {
     /** Satin paint on shells, covers, frames and safety yellow handrails. */
-    PAINT(.11, .24, 36, .24, .40, 13),
+    PAINT(.11, .24, 36, .24, .68, .40, 13),
     /** Bare steel on equipment bodies, pipework and hardware. */
-    STEEL(.37, .24, 22, .32, .47, 230),
+    STEEL(.37, .24, 42, .42, .34, .47, 230),
     /** Metal insulation jacketing with a broad, soft highlight. */
-    CLADDING(.37, .24, 22, .32, .55, 232),
+    CLADDING(.42, .20, 24, .29, .57, .55, 232),
     /** Weathered hot-dip galvanised grating. LabPBR uses iron as its nearest metal ID. */
-    GALVANISED(.07, .12, 15, .10, .70, 230),
+    GALVANISED(.07, .12, 15, .10, .85, .70, 230),
     /** Painted cast housings, volutes and their cast fins. */
-    CAST(.08, .16, 18, .16, .62, 13),
-    /** Drawn copper tubing, with the same neutral satin sheen as steel in the native pass. */
-    COPPER(.37, .24, 22, .32, .47, 234);
+    CAST(.08, .16, 18, .16, .74, .62, 13),
+    /** Drawn copper tubing, with a soft neutral highlight in the native pass. */
+    COPPER(.37, .24, 22, .32, .47, .47, 234);
 
     /** Head-on sheen share and the maximum extra share toward grazing angles. */
     public final double sheen, grazingGain;
     /** The highlight's power and strength. */
     public final double exponent, strength;
+    private final int environmentBlur;
     private final double roughness;
     private final int labF0;
 
-    ReflectionClass(double sheen, double grazingGain, double exponent, double strength, double roughness, int labF0) {
+    ReflectionClass(double sheen, double grazingGain, double exponent, double strength, double environmentBlur,
+                    double roughness, int labF0) {
         this.sheen = sheen;
         this.grazingGain = grazingGain;
         this.exponent = exponent;
         this.strength = strength;
+        this.environmentBlur = (int) Math.round(255 * environmentBlur);
         this.roughness = roughness;
         this.labF0 = labF0;
     }
@@ -70,6 +73,11 @@ public enum ReflectionClass {
     /** The class of {@code material}, or null where the pass draws nothing (concrete, brick, glass, tower panels, guards, ...). */
     public static @Nullable ReflectionClass of(Mesh.Material material) {
         return CLASSES.get(material);
+    }
+
+    /** The environment blur stored in the green byte of the native reflection vertices. */
+    public int environmentBlur() {
+        return environmentBlur;
     }
 
     /** LabPBR 1.3 perceptual smoothness, 0 to 255, from {@code 1 - sqrt(roughness)}. */

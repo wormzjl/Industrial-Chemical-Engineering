@@ -242,9 +242,8 @@ public final class ReflectionRender {
                     double[] c = {base[0] * sh, base[1] * sh, base[2] * sh};
                     if (pass && type != null) {
                         double[] v = unit(new double[]{eye[0] - p[0], eye[1] - p[1], eye[2] - p[2]});
-                        double add = ReflectionLaw.added(n, v, type, ReflectionLaw.HORIZON, light, 1, contact, 1);
-                        double kept = ReflectionLaw.kept(n, v, type, 1, contact, 1);
-                        for (int i = 0; i < 3; i++) c[i] = c[i] * kept + add;
+                        var blend = ReflectionLaw.sample(n, v, type, ReflectionLaw.HORIZON, light, 1, contact, 1);
+                        for (int i = 0; i < 3; i++) c[i] = c[i] * blend.kept() + blend.added();
                     }
                     image.setRGB(px, py, rgb(c));
                 }

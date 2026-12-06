@@ -28,14 +28,14 @@ class ReflectionClassTest {
 
     @Test
     void theClassesUseTheSatinFinishTable() {
-        // Head-on sheen, grazing gain, highlight power and strength, LabPBR smoothness and F0.
+        // Head-on sheen, grazing gain, highlight power and strength, environment blur byte, LabPBR smoothness and F0.
         double[][] table = {
-                {.11, .24, 36, .24, 94, 13},
-                {.37, .24, 22, .32, 80, 230},
-                {.37, .24, 22, .32, 66, 232},
-                {.07, .12, 15, .10, 42, 230},
-                {.08, .16, 18, .16, 54, 13},
-                {.37, .24, 22, .32, 80, 234}
+                {.11, .24, 36, .24, 173, 94, 13},
+                {.37, .24, 42, .42, 87, 80, 230},
+                {.42, .20, 24, .29, 145, 66, 232},
+                {.07, .12, 15, .10, 217, 42, 230},
+                {.08, .16, 18, .16, 189, 54, 13},
+                {.37, .24, 22, .32, 120, 80, 234}
         };
         var classes = ReflectionClass.values();
         assertEquals(table.length, classes.length);
@@ -45,8 +45,9 @@ class ReflectionClassTest {
             assertEquals(table[i][1], type.grazingGain, type.name());
             assertEquals(table[i][2], type.exponent, type.name());
             assertEquals(table[i][3], type.strength, type.name());
-            assertEquals((int) table[i][4], type.labSmoothness(), type.name());
-            assertEquals((int) table[i][5], type.labF0(), type.name());
+            assertEquals((int) table[i][4], type.environmentBlur(), type.name());
+            assertEquals((int) table[i][5], type.labSmoothness(), type.name());
+            assertEquals((int) table[i][6], type.labF0(), type.name());
         }
     }
 

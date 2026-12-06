@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.*;
 /** The neutral satin lighting and its weather, view and distance response. */
 class ReflectionLawTest {
     private static final double E = 1e-4;
+    private static final double[] NOON = ReflectionLaw.celestial(0, 0);
 
     @Test
     void theHighlightFollowsTheMirrorDirection() {
@@ -17,7 +18,7 @@ class ReflectionLawTest {
         double a = Math.toRadians(10);
         double[] offAxis = {Math.sin(a), Math.cos(a), 0};
         assertEquals(0.13831, ReflectionLaw.highlight(offAxis, up, paint.exponent, paint.strength), E);
-        assertEquals(0.22850, ReflectionLaw.highlight(offAxis, up, steel.exponent, steel.strength), E);
+        assertEquals(0.22081, ReflectionLaw.highlight(offAxis, up, steel.exponent, steel.strength), E);
         assertEquals(0, ReflectionLaw.highlight(new double[]{0, -1, 0}, up, steel.exponent, steel.strength));
         assertArrayEquals(new double[]{0, 1, 0}, ReflectionLaw.reflect(new double[]{0, 1, 0}, up), E);
         double s = Math.sqrt(.5);
@@ -46,38 +47,49 @@ class ReflectionLawTest {
     @Test
     void paintRetainsItsTintAtTheSilhouette() {
         double[] face = {0, 0, 1}, tangent = {1, 0, 0};
-        assertEquals(.89, ReflectionLaw.kept(face, face, ReflectionClass.PAINT, 1, 1, 1), E);
-        assertEquals(.65, ReflectionLaw.kept(face, tangent, ReflectionClass.PAINT, 1, 1, 1), E);
+        assertEquals(.89, sample(face, face, ReflectionClass.PAINT).kept(), E);
+        assertEquals(.65, sample(face, tangent, ReflectionClass.PAINT).kept(), E);
         double[] halfway = {Math.sqrt(.75), 0, .5};
-        assertEquals(.86, ReflectionLaw.kept(face, halfway, ReflectionClass.PAINT, 1, 1, 1), E);
-        assertTrue(ReflectionLaw.kept(face, tangent, ReflectionClass.GALVANISED, 1, 1, 1) > .8);
+        assertEquals(.86, sample(face, halfway, ReflectionClass.PAINT).kept(), E);
+        assertTrue(sample(face, tangent, ReflectionClass.GALVANISED).kept() > .8);
     }
 
     @Test
     void jacketHasADirectionalBandFromAboveAndBelow() {
         double a = Math.toRadians(40), base = 196 / 255.0 * .8;
-        double[] wall = {0, 0, 1}, noon = ReflectionLaw.celestial(0, 0);
+        double[] wall = {0, 0, 1};
         double[] above = {0, Math.sin(a), Math.cos(a)}, below = {0, -Math.sin(a), Math.cos(a)};
-        var jacket = ReflectionClass.CLADDING;
-        double up = base * ReflectionLaw.kept(wall, above, jacket, 1, 1, 1)
-                + ReflectionLaw.added(wall, above, jacket, ReflectionLaw.HORIZON, noon, 1, 1, 1);
-        double down = base * ReflectionLaw.kept(wall, below, jacket, 1, 1, 1)
-                + ReflectionLaw.added(wall, below, jacket, ReflectionLaw.HORIZON, noon, 1, 1, 1);
-        assertEquals(.49485, up, E);
-        assertEquals(.69144, down, E);
+        var upperView = sample(wall, above, ReflectionClass.CLADDING);
+        var lowerView = sample(wall, below, ReflectionClass.CLADDING);
+        assertEquals(.51626, base * upperView.kept() + upperView.added(), E);
+        assertEquals(.72200, base * lowerView.kept() + lowerView.added(), E);
     }
 
     @Test
     void horizonBrightnessAndStrengthScaleTheNeutralLight() {
-        double[] n = {0, 0, 1}, noon = ReflectionLaw.celestial(0, 0);
+        double[] n = {0, 0, 1};
         var paint = ReflectionClass.PAINT;
-        double one = ReflectionLaw.added(n, n, paint, ReflectionLaw.HORIZON, noon, 1, 1, 1);
-        assertEquals(.08270, one, E);
-        assertEquals(2 * one, ReflectionLaw.added(n, n, paint, ReflectionLaw.HORIZON, noon, 1, 2, 1), E);
-        assertEquals(0, ReflectionLaw.added(n, n, paint, new double[3], noon, 1, 1, 1), E);
-        assertEquals(0, ReflectionLaw.added(n, n, paint, ReflectionLaw.HORIZON, noon, 0, 1, 1), E);
-        assertEquals(1, ReflectionLaw.kept(n, n, paint, 0, 1, 1), E);
-        assertEquals(0, ReflectionLaw.added(n, n, paint, ReflectionLaw.HORIZON, noon, 1, 1, 0), E);
-        assertEquals(1, ReflectionLaw.kept(n, n, paint, 1, 1, 0), E);
+        double one = sample(n, n, paint).added();
+        assertTrue(one > 0);
+        assertEquals(2 * one, ReflectionLaw.sample(n, n, paint, ReflectionLaw.HORIZON, NOON, 1, 2, 1).added(), E);
+        assertEquals(0, ReflectionLaw.sample(n, n, paint, new double[3], NOON, 1, 1, 1).added(), E);
+        var clear = new ReflectionLaw.Blend(0, 1);
+        assertEquals(clear, ReflectionLaw.sample(n, n, paint, ReflectionLaw.HORIZON, NOON, 0, 1, 1));
+        assertEquals(clear, ReflectionLaw.sample(n, n, paint, ReflectionLaw.HORIZON, NOON, 1, 1, 0));
+    }
+
+    @Test
+    void aSunHighlightOverWhiteStaysWithinTheFramebufferRange() {
+        double[] up = {0, 1, 0}, white = {1, 1, 1};
+        for (var finish : ReflectionClass.values()) {
+            var sun = ReflectionLaw.sample(up, up, finish, white, NOON, 1, 1, 1);
+            var shade = ReflectionLaw.sample(up, up, finish, white, NOON, .6, 1, 1);
+            assertTrue(sun.added() > shade.added(), finish.name());
+            assertTrue(sun.added() + sun.kept() <= 1 + E, finish.name());
+        }
+    }
+
+    private static ReflectionLaw.Blend sample(double[] normal, double[] view, ReflectionClass finish) {
+        return ReflectionLaw.sample(normal, view, finish, ReflectionLaw.HORIZON, NOON, 1, 1, 1);
     }
 }

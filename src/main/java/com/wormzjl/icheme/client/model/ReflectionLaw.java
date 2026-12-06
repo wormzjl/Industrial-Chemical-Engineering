@@ -6,8 +6,8 @@ package com.wormzjl.icheme.client.model;
  * uniforms, and {@code tools/reflection-render} draws the sheets with these methods. No Minecraft class.
  *
  * <p>The finish blends a bounded share of neutral light over the painted or bare surface. The reflected direction
- * samples a soft sky, horizon and side light in world space. Fog brightness sets their level for the time and weather.
- * A separate broad sun or moon highlight follows the celestial direction.
+ * samples a sky, horizon and ground in world space at the material's blur. Fog brightness sets their level for
+ * the time and weather. A separate sun or moon highlight follows the celestial direction.
  */
 public final class ReflectionLaw {
     /** The preview's horizon colour; in the game the fog colour takes its place. */
@@ -37,12 +37,14 @@ public final class ReflectionLaw {
     }
 
     /** Broad neutral lighting bands, sampled by the world-space reflection direction. */
-    private static double surround(double[] r, double[] horizon) {
-        double sky = smoothstep(-.50, .56, r[1]);
-        double band = (r[1] - .27) / .30;
-        double side = Math.max(0, .45 * r[0] + .89 * r[2]);
-        double brightness = LUMA_R * horizon[0] + LUMA_G * horizon[1] + LUMA_B * horizon[2];
-        return brightness * (.17 + .52 * sky + .17 * Math.exp(-band * band) + .44 * side * side * side);
+    private static double surround(double[] r, double[] horizon, double blur) {
+        double spread = .19 + .56 * blur;
+        double sky = smoothstep(-spread, spread, r[1]);
+        double band = 1 - smoothstep(0, spread + .23, Math.abs(r[1] - .16));
+        double side = .45 * r[0] + .89 * r[2];
+        double sideBand = smoothstep(.15 + .40 * blur, 1, side * side);
+        double luma = LUMA_R * horizon[0] + LUMA_G * horizon[1] + LUMA_B * horizon[2];
+        return Math.max(0, Math.min(1, luma * (.39 + .42 * sky + .34 * band + (.34 - .18 * blur) * sideBand)));
     }
 
     /** The highlight: {@code max(R.L, 0)^n s}. */
@@ -79,23 +81,23 @@ public final class ReflectionLaw {
     }
 
     /**
-     * What the pass adds at one fragment, linear 0 to 1, the same in every channel: the unit normal {@code n}, the unit
-     * direction to the eye {@code v}, the surface's {@code type}, the {@code horizon} colour, the light {@link #celestial},
-     * the fragment's sky light 0 to 1, the configured {@code strength} and the {@link #fade}.
+     * Premultiplied reflection at one fragment from the unit normal {@code n}, the unit direction to the eye {@code v},
+     * the finish, horizon colour, {@link #celestial} light, and sky light. {@code strength} includes the contact shading
+     * used by the caller. The same neutral light is added to every colour channel.
      */
-    public static double added(double[] n, double[] v, ReflectionClass type, double[] horizon, double[] light, double skyLight, double strength, double fade) {
+    public static Blend sample(double[] n, double[] v, ReflectionClass type, double[] horizon, double[] light,
+                               double skyLight, double strength, double fade) {
         double cos = n[0] * v[0] + n[1] * v[1] + n[2] * v[2];
         double[] r = reflect(v, n);
-        double h = highlight(r, light, type.exponent, type.strength) * light[3] * smoothstep(HIGHLIGHT_SKY_FROM, HIGHLIGHT_SKY_TO, skyLight);
-        return (surround(r, horizon) * sheen(type, cos) + h) * skyLight * strength * fade;
+        double highlight = highlight(r, light, type.exponent, type.strength) * light[3]
+                * smoothstep(HIGHLIGHT_SKY_FROM, HIGHLIGHT_SKY_TO, skyLight);
+        double scale = skyLight * strength * fade;
+        double reflected = Math.min(sheen(type, cos) * scale, 1);
+        double direct = (1 - reflected) * highlight * Math.min(scale, 1);
+        return new Blend(surround(r, horizon, type.environmentBlur() / 255.0) * reflected + direct,
+                1 - (reflected + direct));
     }
 
-    /**
-     * The share of the chunk mesh's colour the pass keeps at one fragment: {@code 1 - F x skyLight x strength x fade},
-     * at least 0 (the shader's alpha is the sheen's share, clamped by the framebuffer). The arguments as {@link #added}.
-     */
-    public static double kept(double[] n, double[] v, ReflectionClass type, double skyLight, double strength, double fade) {
-        double cos = n[0] * v[0] + n[1] * v[1] + n[2] * v[2];
-        return 1 - Math.min(1, sheen(type, cos) * skyLight * strength * fade);
-    }
+    /** Added reflection and the share of the original surface colour the blend keeps. */
+    public record Blend(double added, double kept) {}
 }
