@@ -23,14 +23,14 @@ import org.junit.jupiter.api.Test;
  */
 class AlarmAcknowledgementTest {
     private static final String WORLD = "minecraft:overworld";
-    private static final UUID BOX = new UUID(0, 2), BEACON = new UUID(0, 5), CONSOLE = new UUID(0, 6);
-    private static final long HOST = 10;
+    static final UUID BOX = new UUID(0, 2), BEACON = new UUID(0, 5), CONSOLE = new UUID(0, 6);
+    static final long HOST = 10;
     private static final ControlInput NO_FUEL = ControlInput.builtIn(HOST, HOST, "alarm_no_fuel", Sensor.Kind.ALARM, "ALARM:NO_FUEL");
     private static final ControlInput NO_POWER = ControlInput.builtIn(HOST, HOST, "alarm_no_power", Sensor.Kind.ALARM, "ALARM:NO_POWER");
     private static final ControlInput GAS = ControlInput.builtIn(HOST, 0, "alarm_gas", Sensor.Kind.ALARM, BuiltInInputs.GAS_ALARM);
 
     /** The program image (host 10's sensor socket and the box on one cable) with a beacon's socket and a console's on it. */
-    private static ControlFacts bus(AlarmSettings beacon) throws Exception {
+    static ControlFacts bus(AlarmSettings beacon) throws Exception {
         var tag = TagParser.parseTag(Files.readString(Path.of("src/test/resources/compat/control/control-7-program.snbt")));
         var cables = tag.getList("cables", 10);
         var ports = tag.getList("ports", 10);

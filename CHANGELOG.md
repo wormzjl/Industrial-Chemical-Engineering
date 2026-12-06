@@ -15,6 +15,8 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 
 ## [Unreleased]
 
+- Alarm beacon: its sound is chosen per beacon on its screen from eight industrial alarms (a console beeper, three sounder-table tones and four CC0 recordings), with a preview; the motor siren by default. The old horn is removed. Protocol `icheme-40` (`2026-12-04-test-world-pump-control`, ported from `2026-12-04-owner-jobs`).
+
 ## [0.39.2] - 2026-12-04
 
 ### Changed

@@ -34,7 +34,8 @@ public final class SoundBudget {
                 "flare_pilot","burner_roar","fire_draught","pot_boil","valve_gas","valve_liquid","valve_cavitating","valve_flashing",
                 "ejector_jet","fan_whoosh","water_fall","gear_whine","transformer_hum"))
             radius.put(kind,32);
-        radius.put("alarm_horn",48);
+        for(var sound:com.wormzjl.icheme.runtime.control.AlarmSound.values())
+            radius.put(sound.asset(),48);
         radius.put("wall_weep",DEFAULT_RADIUS);
         return Map.copyOf(radius);
     }

@@ -65,7 +65,8 @@ class FxSoundsTest {
             assertTrue(SoundBudget.choose(edge, 0, 64, 0, Set.of()).isEmpty(), kind);
         }
         assertEquals(32, SoundBudget.radius("pump_running"));
-        assertEquals(48, SoundBudget.radius("alarm_horn"), "the horn carries as far as its fixed-range event");
+        for (var sound : com.wormzjl.icheme.runtime.control.AlarmSound.values())
+            assertEquals(48, SoundBudget.radius(sound.asset()), "the horn carries as far as its fixed-range event");
         assertEquals(16, SoundBudget.radius("wall_weep"));
         assertEquals(48, SoundBudget.reach(130), 1e-4, "the horn's watch reach meets its radius");
     }

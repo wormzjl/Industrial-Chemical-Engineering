@@ -4,6 +4,7 @@ import com.mojang.authlib.GameProfile;
 import com.wormzjl.icheme.registry.ModBlocks;
 import com.wormzjl.icheme.registry.ModItems;
 import com.wormzjl.icheme.runtime.control.AlarmSettings;
+import com.wormzjl.icheme.runtime.control.AlarmSound;
 import com.wormzjl.icheme.runtime.control.DataBus;
 import com.wormzjl.icheme.runtime.fluid.FluidDeviceSpec;
 import com.wormzjl.icheme.runtime.fluid.FluidWorldAuthority;
@@ -31,7 +32,8 @@ import java.util.*;
  * generator through a flowmeter to a void, the meter's socket cabled to a standing beacon set ABOVE half the line's free
  * flow. The beacon's block state is ACTIVE (lit, block light 12) at a cadence once wired, ACKNOWLEDGED after a hand's
  * acknowledgement, and CLEAR once its threshold is set above the flow (the signal falls below the threshold less its
- * band). The test removes every block, cable and fact it made.
+ * band). The settings choose the bell (owner jobs, 2026-12-04): the block entity's display copy, which the clients' horn plays, names
+ * it once the cadence has drawn the beacon. The test removes every block, cable and fact it made.
  */
 @GameTestHolder("icheme_fluid_test")
 @PrefixGameTestTemplate(false)
@@ -89,15 +91,19 @@ public final class AlarmBeaconGameTests {
                 free[0] = flow;
                 cables.addAll(ControlLoopGameTests.wire(level, world, List.of(beacon.dataPort(), ControlLoopGameTests.port(level, meter))));
                 var facts = world.controls().facts();
-                // The settings as a fact (a screen's Apply queues the same edit): ABOVE half the free flow.
+                // The settings as a fact (a screen's Apply queues the same edit): ABOVE half the free flow, sounding the bell.
+                helper.assertTrue(beacon.sound() == AlarmSound.DEFAULT, "A new beacon names the default sound: " + beacon.sound());
                 facts.alarm(facts.alarm(alarm).edit(new AlarmSettings("FAL-1", true, AlarmSettings.Source.INPUT, flowmeter[0].instance(),
-                        Sensor.Unit.KILOGRAM_PER_SECOND, AlarmSettings.Comparison.ABOVE, free[0] / 2)));
+                        Sensor.Unit.KILOGRAM_PER_SECOND, AlarmSettings.Comparison.ABOVE, free[0] / 2, AlarmSound.BELL)));
                 phase[0] = 1;
                 helper.assertTrue(false, "Waiting for the cadence to decide the beacon");
             }
             if (phase[0] == 1) {
                 helper.assertTrue(shown == AlarmBeaconBlock.Shown.ACTIVE, "Waiting for ACTIVE: " + shown);
                 helper.assertTrue(level.getBlockState(beaconAt).getLightEmission() == AlarmBeaconBlock.LIGHT, "An active beacon lights its cell");
+                helper.assertTrue(beacon.sound() == AlarmSound.BELL, "The drawn beacon names its settings' sound: " + beacon.sound());
+                helper.assertTrue(beacon.getUpdateTag(level.registryAccess()).getString("Sound").equals("BELL"), "The update tag carries the sound to the clients");
+                helper.assertFalse(beacon.saveWithoutMetadata(level.registryAccess()).contains("Sound"), "The block entity never saves the sound");
                 world.controls().acknowledge(alarm);
                 phase[0] = 2;
                 helper.assertTrue(false, "Waiting for the cadence to take the acknowledgement");

@@ -131,9 +131,37 @@
     "subtitle": "subtitles.icheme.valve_turn",
     "sounds": [{ "name": "icheme:valve_turn", "stream": false }]
   },
-  "alarm_horn": {
-    "subtitle": "subtitles.icheme.alarm_horn",
-    "sounds": [{ "name": "icheme:alarm_horn", "stream": false, "attenuation_distance": 48 }]
+  "alarm_beeper": {
+    "subtitle": "subtitles.icheme.alarm_beeper",
+    "sounds": [{ "name": "icheme:alarm_beeper", "stream": false, "attenuation_distance": 48 }]
+  },
+  "alarm_din_sweep": {
+    "subtitle": "subtitles.icheme.alarm_din_sweep",
+    "sounds": [{ "name": "icheme:alarm_din_sweep", "stream": false, "attenuation_distance": 48 }]
+  },
+  "alarm_slow_whoop": {
+    "subtitle": "subtitles.icheme.alarm_slow_whoop",
+    "sounds": [{ "name": "icheme:alarm_slow_whoop", "stream": false, "attenuation_distance": 48 }]
+  },
+  "alarm_intermittent": {
+    "subtitle": "subtitles.icheme.alarm_intermittent",
+    "sounds": [{ "name": "icheme:alarm_intermittent", "stream": false, "attenuation_distance": 48 }]
+  },
+  "alarm_workshop": {
+    "subtitle": "subtitles.icheme.alarm_workshop",
+    "sounds": [{ "name": "icheme:alarm_workshop", "stream": false, "attenuation_distance": 48 }]
+  },
+  "alarm_motor_siren": {
+    "subtitle": "subtitles.icheme.alarm_motor_siren",
+    "sounds": [{ "name": "icheme:alarm_motor_siren", "stream": false, "attenuation_distance": 48 }]
+  },
+  "alarm_crane_buzzer": {
+    "subtitle": "subtitles.icheme.alarm_crane_buzzer",
+    "sounds": [{ "name": "icheme:alarm_crane_buzzer", "stream": false, "attenuation_distance": 48 }]
+  },
+  "alarm_bell": {
+    "subtitle": "subtitles.icheme.alarm_bell",
+    "sounds": [{ "name": "icheme:alarm_bell", "stream": false, "attenuation_distance": 48 }]
   },
   "pipe_burst_gas": {
     "subtitle": "subtitles.icheme.pipe_burst",

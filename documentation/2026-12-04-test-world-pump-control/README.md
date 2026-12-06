@@ -6,6 +6,7 @@ The owner saw the test world's desalter put out no products, its wash water stru
 
 ## History
 
+- 2026-12-06: the alarm beacon's sound, ported from the plant-monitor branch (`3635ce3e5`; owner: "Alarm sounds, selectable in alarm's GUI" still applies): each beacon chooses one of eight sounds on its screen, with a preview, the motor siren by default; the old horn removed; `sound` appended to the alarm's settings; protocol `icheme-40` (38 and 39 were already taken); `SoundBudget` gives each alarm sound 48 blocks. [Alarm sound review](ALARM_SOUND_REVIEW.md)
 - 2026-12-06: every remaining client call from common code (ten classes) moved behind `ClientHooks`; `ClientBoundaryTest` guards the boundary; 207 picks and 9 dedicated-server GameTests pass. [Client hooks review](CLIENT_HOOKS_REVIEW.md)
 - 2026-12-06: updated the modeling skill with the reported-defect workflow, focused verification, current finish rules and audio reuse. [Modeling skill review](MODELING_SKILL_REVIEW.md#follow-up)
 - 2026-12-06: reviewed the modeling skill against this batch’s render, joint and collision fixes. [Modeling skill review](MODELING_SKILL_REVIEW.md).
@@ -143,6 +144,7 @@ The owner saw the test world's desalter put out no products, its wash water stru
 - [STOPPED_PARTNER_REVIEW.md](STOPPED_PARTNER_REVIEW.md): island 1808 with its exchanger's partner side not moving; the heater island's failure, the trace and the G2' fix with its evidence.
 - [CONTROL_EXAMPLE_6_REVIEW.md](CONTROL_EXAMPLE_6_REVIEW.md): control example 6's changed failure (the mix probe's socket on the tee, 7 of 8 sockets cabled, the message masked) and the options.
 - [CLIENT_HOOKS_REVIEW.md](CLIENT_HOOKS_REVIEW.md): every client call from common code behind `ClientHooks`, and `ClientBoundaryTest`.
+- [ALARM_SOUND_REVIEW.md](ALARM_SOUND_REVIEW.md): the alarm beacon's sound chosen on its screen, ported from the plant-monitor branch; what was merged by hand, renders, tests.
 
 ## Code areas
 
