@@ -63,8 +63,13 @@ Read with jdeps on the compiled classes (`jdeps -verbose:class`, after `testClas
   `equipmentGates` 28; `columnGates` and the regression none; no FULL line). Run with `record.init.gradle -PlaneTests`,
   `--max-workers 4`: 1 093 tests in 138 result files, 0 failures. `ClientBoundaryTest` 2 of 2.
 - Dedicated server: `runFluidGameTestServer -PfluidGameTestBatches=display-wall,pollution_monitor,integrity_drum,shaft-trains,hosted-valve`
-  (a `gameTestServer` run, dist `DEDICATED_SERVER`, placing display panels, a pollution monitor, equipment shells, fluid
-  devices and a shaft train): all 9 required tests passed, no class refused for its dist. Game folder `run/fluid-gametest-client-hooks`.
+  (a `gameTestServer` run, dist `DEDICATED_SERVER`; their test files name display panels, the pollution monitor, equipment
+  shells, fluid devices and the shaft train): all 9 required tests passed, no class refused for its dist. The guarded
+  calls were not reached on a server before either, so this shows no regression, not the boundary; the boundary's proof
+  is `ClientBoundaryTest` and the jdeps read. Select's own `STEP gametest due` (the whole GameTest run) was not run.
+- `ClientBoundaryTest` gained a synthetic case (each kind of reference found, the allowed ones passed) and bans
+  `com.mojang.blaze3d`; `tools/merge-lane/readers.txt` runs it on any change under `src/main/java`, since it loads no
+  production class. Second select `--since 2455f252d`: 17 picks (16 `test`, `HeldIslandCapturesTest`): 46 tests, 45 pass; `ClientBoundaryTest` failed on `mixin/GuiScaleMixin` (blaze3d `Window`), a mixin of the `client` list in `icheme.mixins.json`. The test now counts that list as client side; `ClientBoundaryTest` alone: 3 of 3.
 
 ## Open
 
@@ -73,3 +78,6 @@ Read with jdeps on the compiled classes (`jdeps -verbose:class`, after `testClas
 - Whether JEI instantiates `IChemEJeiPlugin` on a dedicated server was not checked; it names client types and stays
   listed as a client integration class.
 - `CreateCompat:49` keeps its dist-gated reference; a hook cannot serve it because it runs before client setup.
+- Nothing here was seen in a game client: the client side of each hook is checked by reading only.
+- `LayeringTest` was not picked although `ClientHooks` (root layer) now imports `world` block entities; no rule
+  constrains the root layer, and it was not run.

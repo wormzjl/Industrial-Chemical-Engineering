@@ -20,7 +20,8 @@ import java.util.stream.Stream;
  * through {@link ClientHooks} (code guide, client-rendering.md). It reads the sources of {@code src/main/java} as text
  * (comments, strings and text blocks stripped by {@link LayeringTest#stripJava}) and loads no production class.
  *
- * <p>The client side is the package {@code client} and the client classes of the integrations ({@link #CLIENT_COMPAT}).
+ * <p>The client side is the package {@code client}, the client classes of the integrations ({@link #CLIENT_COMPAT}) and
+ * the client mixins ({@code icheme.mixins.json}'s {@code client} list).
  * A common class may not name {@code net.minecraft.client}, {@code net.neoforged.neoforge.client} (its model data
  * excepted: NeoForge ships it on both sides), a type of the {@code client} package, or a client integration class.
  * The exceptions are named, each with its reason.
@@ -127,7 +128,24 @@ class ClientBoundaryTest {
     }
 
     private static boolean clientSide(String file) {
-        return file.startsWith("client/") || CLIENT_COMPAT.contains(file) || packetHandler(file);
+        return file.startsWith("client/") || CLIENT_COMPAT.contains(file) || packetHandler(file) || CLIENT_MIXINS.contains(file);
+    }
+
+    /** The mixins of {@code icheme.mixins.json}'s {@code client} list: Mixin applies them on the client only. */
+    private static final Set<String> CLIENT_MIXINS = clientMixins();
+
+    private static Set<String> clientMixins() {
+        try {
+            var json = Files.readString(Path.of("src/main/resources/icheme.mixins.json"));
+            var list = Pattern.compile("\"client\"\\s*:\\s*\\[([^\\]]*)]").matcher(json);
+            if (!list.find()) return Set.of();
+            var names = Pattern.compile("\"([A-Za-z_]\\w*)\"").matcher(list.group(1));
+            var out = new java.util.HashSet<String>();
+            while (names.find()) out.add("mixin/" + names.group(1) + ".java");
+            return Set.copyOf(out);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     /** The client-bound packet handlers of {@code network}: NeoForge's lambdas, run only on the client's side. */
