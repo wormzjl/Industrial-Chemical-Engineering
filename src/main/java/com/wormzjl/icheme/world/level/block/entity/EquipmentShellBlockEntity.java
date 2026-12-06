@@ -234,8 +234,8 @@ public final class EquipmentShellBlockEntity extends ModelledBlockEntity impleme
      * them, a floating-roof tank's node cell for the client that draws its roof, and a nozzle's cell for the laying tool.
      */
     private void trackMoving() {
-        if(level!=null&&level.isClientSide())com.wormzjl.icheme.client.MoverSounds.track(this);
-        if(level!=null&&level.isClientSide())com.wormzjl.icheme.client.DriverSounds.track(this);if(level!=null&&level.isClientSide())com.wormzjl.icheme.client.fx.state.ProcessStates.track(this);
+        if(level!=null&&level.isClientSide())com.wormzjl.icheme.ClientHooks.client().moverTracked(this);
+        if(level!=null&&level.isClientSide())com.wormzjl.icheme.ClientHooks.client().shellTracked(this);
         moving = new int[0];
         CLIENT_MOVING.remove(this);
         CLIENT_TANKS.remove(this);
@@ -313,22 +313,22 @@ public final class EquipmentShellBlockEntity extends ModelledBlockEntity impleme
 
     @Override
     public void setRemoved() {
-        super.setRemoved();com.wormzjl.icheme.runtime.instrument.InstrumentHosts.unloaded(this);if(level!=null&&level.isClientSide())com.wormzjl.icheme.client.InstrumentRenderer.forget(worldPosition);
+        super.setRemoved();com.wormzjl.icheme.runtime.instrument.InstrumentHosts.unloaded(this);if(level!=null&&level.isClientSide())com.wormzjl.icheme.ClientHooks.client().instrumentsForgotten(worldPosition);
         released();
     }
 
     /** Unloaded or removed: publications stop marking the drum; the client stops moving its parts. */
     private void released() {
         com.wormzjl.icheme.runtime.instrument.InstrumentHosts.unloaded(this);
-        if(level!=null&&level.isClientSide())com.wormzjl.icheme.client.InstrumentRenderer.forget(worldPosition);
-        if(level!=null&&level.isClientSide())com.wormzjl.icheme.client.MoverSounds.forget(this);
-        if(level!=null&&level.isClientSide())com.wormzjl.icheme.client.DriverSounds.forget(this);if(level!=null&&level.isClientSide())com.wormzjl.icheme.client.fx.state.ProcessStates.forget(this);
+        if(level!=null&&level.isClientSide())com.wormzjl.icheme.ClientHooks.client().instrumentsForgotten(worldPosition);
+        if(level!=null&&level.isClientSide())com.wormzjl.icheme.ClientHooks.client().moverForgotten(this);
+        if(level!=null&&level.isClientSide())com.wormzjl.icheme.ClientHooks.client().shellForgotten(this);
         CLIENT_MOVING.remove(this);
         CLIENT_TANKS.remove(this);
         CLIENT_PORTS.remove(this);
         CLIENT_NAMED.remove(this);
         leaveStructure();
-        if (level != null && level.isClientSide()) com.wormzjl.icheme.client.WallWeeps.forget(this);
+        if (level != null && level.isClientSide()) com.wormzjl.icheme.ClientHooks.client().weepsForgotten(this);
         if (level != null) FloatingRoofs.of(level).remove(worldPosition);
         if (identity != 0 && level instanceof ServerLevel serverLevel && serverLevel.getServer().isSameThread())
             FluidWorldAuthority.find(serverLevel.getServer()).ifPresent(world -> world.deviceUnloaded(identity));
@@ -906,8 +906,8 @@ public final class EquipmentShellBlockEntity extends ModelledBlockEntity impleme
         trackMoving();
         trackRoof();
         if (level != null && level.isClientSide()) {
-            if (weeping) com.wormzjl.icheme.client.WallWeeps.track(this);
-            else com.wormzjl.icheme.client.WallWeeps.forget(this);
+            if (weeping) com.wormzjl.icheme.ClientHooks.client().weepsTracked(this);
+            else com.wormzjl.icheme.ClientHooks.client().weepsForgotten(this);
         }
     }
 

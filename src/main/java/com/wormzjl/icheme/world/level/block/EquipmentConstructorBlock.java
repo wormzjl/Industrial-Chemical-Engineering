@@ -1,7 +1,6 @@
 package com.wormzjl.icheme.world.level.block;
 
 import com.mojang.serialization.MapCodec;
-import com.wormzjl.icheme.client.EquipmentClient;
 import com.wormzjl.icheme.world.level.block.entity.EquipmentConstructorBlockEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -103,7 +102,7 @@ public final class EquipmentConstructorBlock extends BaseEntityBlock {
     /** The screen is client-only and edits a local draft; the server hears of it only when the player saves or builds. */
     @Override
     protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos position, Player player, BlockHitResult hit) {
-        if (level.isClientSide() && level.getBlockEntity(position) instanceof EquipmentConstructorBlockEntity) EquipmentClient.openConstructor(position);
+        if (level.isClientSide() && level.getBlockEntity(position) instanceof EquipmentConstructorBlockEntity) com.wormzjl.icheme.ClientHooks.client().openConstructor(position);
         return InteractionResult.sidedSuccess(level.isClientSide());
     }
 }

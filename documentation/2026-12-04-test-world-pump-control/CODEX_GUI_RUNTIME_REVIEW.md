@@ -49,7 +49,7 @@ commit of this review that settles it; "D<n> A" gives the decision taken (number
 | `ProcessOverviewData.java:82,220,266,272` | isolated patch | Four pump-only cases; line 266 picks suction by list position. | read | open |
 | `StreamDoors.java:277`, `fluid.invalid_solid` | defect (text) | Asks for a "relative mass share" where the simulator takes kg/s. Changes player text: for the owner with D3. | read | open |
 | `SheetLayout.java` (15 `physicalPorts` branches) | duplication | DCS-only routing, hit testing and colours as flags in the simulator's layout. | read | open (design) |
-| `InstrumentHosts` `loaded`/`unloaded` | nit (side safety) | Common code calls the client-only `DataControlRenderer`, guarded by `isClientSide()` only. | read | parent: through the client proxy |
+| `InstrumentHosts` `loaded`/`unloaded` | nit (side safety) | Common code calls the client-only `DataControlRenderer`, guarded by `isClientSide()` only. | read | done: `ClientHooks` (CLIENT_HOOKS_REVIEW.md) |
 | `HelpTour.java:181-184` | nit | "Show me" does nothing for a tour with a reference page and no current screen. | read | open |
 | wire `icheme-35` | nit | `REGULATE_HEAD` (`b3fbdf389`) and the meaning of `control_wall_link`'s UUID (`61d7f50c1`) changed with no bump; covered by later bumps in the same unreleased batch. | read | no action |
 | `fluidGameTest/ColumnTestWorldReviewWorld` | review tool in `src` | A review world run only by name. Moved to `tools/column-soak/` with its run command (parent ruling); `verification.md` row updated. | read | done |
@@ -348,11 +348,7 @@ gives each moved reference with its old and new value and bound.
 - **`InstrumentHosts`.** Common code no longer names `DataControlRenderer`: a `socketsChanged` hook, set in
   `IChemEClient`'s client setup. `AlarmBeaconBlockEntity`, `ControlPanelBlockEntity` and
   `DisplayPanelBlock` use the same pattern: one `ClientHooks` holder in common code, `client/ClientHookCalls` installed
-  in `IChemEClient`'s client setup, named in `client-rendering.md`. Open, for a follow-up batch (parent): common-code
-  classes that still call client classes behind `isClientSide()`: `CreativeMotorBlockEntity` (4 calls),
-  `DisplayPanelBlockEntity` (6), `PollutionMonitorBlockEntity` (3), `EquipmentShellBlockEntity` (about 10),
-  `FluidDeviceBlockEntity` (about 7), `FluidDeviceBlock` (3), `FieldGuideItem` (1), `EquipmentInfoItem` (1). The
-  client-bound packet lambdas in `network/*` are NeoForge's pattern and stay.
+  in `IChemEClient`'s client setup, named in `client-rendering.md`. The remaining common-code client calls (ten classes) moved behind `ClientHooks` on 2026-12-06, guarded by `ClientBoundaryTest`: [CLIENT_HOOKS_REVIEW.md](CLIENT_HOOKS_REVIEW.md). The client-bound packet lambdas in `network/*` are NeoForge's pattern and stay.
 - **B5 A.** `CoolingTower.induced` starts in target mode (298.15 K) and the record refuses an induced tower in any other
   mode; the forcings at registration, in the sheet unit and in `FluidNetwork.towerTarget` are gone, with the manual
   fan arms of `TowerExchange`, `TankDisplay` and the Overview. Game paths unchanged: registration already set the
