@@ -84,8 +84,8 @@ public final class PipeLayingToolItem extends Item {
         boolean equipment = repainting && block instanceof EquipmentShellBlock;
         if (!pipe && !equipment && !(repainting && block instanceof PipeRackBlock))
             return line ? configure(player, context.getHand()) : InteractionResult.PASS;
-        var settings = stack.get(ModItems.PIPE_LAYING_SETTINGS.get());
-        if (settings == null || !player.mayBuild() || player.isSpectator() || !level.mayInteract(player, pos))
+        var settings = stack.getOrDefault(ModItems.PIPE_LAYING_SETTINGS.get(), Settings.DEFAULT);
+        if (!player.mayBuild() || player.isSpectator() || !level.mayInteract(player, pos))
             return InteractionResult.FAIL;
         if (repainting) {
             if (player instanceof ServerPlayer serverPlayer) paint(serverPlayer, stack, context, equipment, line);
@@ -155,8 +155,7 @@ public final class PipeLayingToolItem extends Item {
     }
 
     private static InteractionResult configure(Player player, InteractionHand hand) {
-        if (player.isSpectator() || player.getItemInHand(hand).get(ModItems.PIPE_LAYING_SETTINGS.get()) == null)
-            return InteractionResult.FAIL;
+        if (player.isSpectator()) return InteractionResult.FAIL;
         if (player instanceof ServerPlayer serverPlayer) PipelineToolMenu.open(serverPlayer, hand);
         return InteractionResult.sidedSuccess(player.level().isClientSide());
     }
@@ -164,14 +163,8 @@ public final class PipeLayingToolItem extends Item {
     @Override
     public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
         var mode = mode(stack);
-        var name = switch (mode) {
-            case PIPE -> "gui.icheme.pipeline_tool.mode.pipe";
-            case DATA -> "gui.icheme.pipeline_tool.mode.data";
-            case POWER -> "gui.icheme.pipeline_tool.mode.power";
-            case RESIZE -> "gui.icheme.pipeline_tool.mode.resize";
-            case PAINT -> "gui.icheme.pipeline_tool.paint";
-        };
-        tooltip.add(Component.translatable(name).withStyle(ChatFormatting.AQUA));
+        tooltip.add(Component.translatable("gui.icheme.pipeline_tool.mode." + mode.name().toLowerCase(java.util.Locale.ROOT))
+                .withStyle(ChatFormatting.AQUA));
         if (mode.usesBore()) {
             var settings = stack.getOrDefault(ModItems.PIPE_LAYING_SETTINGS.get(), Settings.DEFAULT);
             String bore = mode == PipelineToolMode.RESIZE ? "item.icheme.pipeline_tool.target" : "item.icheme.pipe_laying_tool.size";

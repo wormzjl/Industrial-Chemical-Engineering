@@ -2,7 +2,7 @@
 
 Purpose: offline software renders of pipe racks and transition pipes, drawn from the same polygons the chunk models use (`RackGeometry.polygons`, `RackGeometry.lane`, `LineGeometry.polygons`), with the mod's sprites. These renders judged the drawing work of W3, W4 and the layered rack (R4) without a dev client.
 
-Batch: `documentation/2026-10-26-pipe-laying-system/`. No code in a tracked path. The rasteriser is adapted from `tools/storage-vessel-renders/StorageRender`.
+Batches: `documentation/2026-10-26-pipe-laying-system/`, `documentation/2026-12-04-test-world-pump-control/` (rack exit and spool scenes). No code in a tracked path. The rasteriser is adapted from `tools/storage-vessel-renders/StorageRender`.
 
 ## How to run
 
@@ -12,7 +12,7 @@ From the worktree root, after `./gradlew compileJava processResources`:
 bash tools/pipe-laying-renders/render.sh [out dir]
 ```
 
-The default output is `build/tmp/pipe-laying-render/`. The script compiles `PipeLayingRender.java` against `build/classes/java/main` and renders the layered rack scenes `tier`, `exits`, `lowered`, `corner`, `widths` and `stacked`. Every lane passes `RackGeometry.fits` before it is drawn, or the scene stops. The `left` and `right` views look along a run (end-on): `java ... PipeLayingRender tier <prefix> left`.
+The default output is `build/tmp/pipe-laying-render/`. The script compiles `PipeLayingRender.java` against `build/classes/java/main` and renders the layered rack scenes `tier`, `exits`, `lowered`, `corner`, `widths` and `stacked`, and the grid-rack scenes `rack-exit-step` and `rack-flanges`. Every lane passes `RackGeometry.fits` before it is drawn, or the scene stops. The `left` and `right` views look along a run (end-on): `java ... PipeLayingRender tier <prefix> left`.
 
 ## Entry points
 
@@ -58,5 +58,6 @@ The default output is `build/tmp/pipe-laying-render/`. The script compiles `Pipe
 - 2026-10-26 (sturdy frame, owner: "Structure needs to look more sturdy"; no mod code change): `proposed` and `junctionFrame` made heavier (RACK_FRAME_PLAN 3a), with doubled bents (`sturdyBents`, `ends`) and junction columns at the outer corners only. `-Dclash`, `-Dexits` and `Montage.java` (before/after sheets) were added. Clash check: no sample inside steel in proposal t1, t2, the clash rig, tee, corner, cross and wide.
 - 2026-10-26 (commit 527ba706, junction model and sturdy frame built in the mod): the scenes draw the mod's own steel (`RackGeometry.polygons`, `steelwork`) and tee lanes; `proposed`, `junctionFrame`, `sturdyBents`, `ends`, the harness `box`, `bar` and `column`, and `-Dparts` removed. `grid` places each cell by `RackGeometry.placed`. Clash check: no sample inside steel in 13 scenes (proposal t1, t2, the clash rig, the four junctions, `tier`, `exits`, `lowered`, `corner`, `widths`, `stacked`).
 - 2026-10-26 (commits 84da49e5 and 3f6a39e6, rack flanges and slot aim): lanes are drawn with their spool pairs (`lanes` helper, `RackGeometry.spool` at the cell's coordinate along its run); new `flanges` scene, `FlangeProbe.java` and `Crop.java`. Clash check on `flanges`: no sample inside steel of 2.5 million. Renders `renders-2026-10-26/flanges-*.png` (iso, both run ends, the 20" variant).
+- 2026-12-06 (commit 4bf17738e, batch 2026-12-04-test-world-pump-control): `rack-exit-step` and `rack-flanges` scenes added for the tangent rack-exit bend and the grid-rack spool pairs (CODEX_EQUIPMENT_REVIEW).
 
 Large files (AGENTS.md, batch 2026-11-15-tools-large-files): the 63 images, Gradle results, worlds and other large files of this folder are git-ignored here; their copies are in the main checkout's `research/tools/pipe-laying-renders/`, at the same relative paths.

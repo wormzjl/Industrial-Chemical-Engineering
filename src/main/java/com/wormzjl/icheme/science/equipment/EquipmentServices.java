@@ -1110,7 +1110,7 @@ public final class EquipmentServices {
             var end = points.getLast();
             points.set(last, plus(end, scale(unit(sub(end, points.get(last - 1))), FEED)));
         }
-        LineGeometry.conduit(mesh, points, 2 * FEED, 6);
+        LineGeometry.tube(mesh, points, 2 * FEED, 6, Material.PIPE);
     }
 
     /** Keep the shell wrap's original sections. The last arc leg feeds the fitted turn onto the crown. */

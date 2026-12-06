@@ -1784,12 +1784,12 @@ public final class ProcessUnit {
 
     /** Draws a fitted tube with tangent bends and the equipment line's existing material. */
     void roundedTube(double r, int sides, Material material, double[]... points) {
-        LineGeometry.conduit(mesh.pipework(), List.of(points), 2 * r, sides, material);
+        LineGeometry.tube(mesh.pipework(), List.of(points), 2 * r, sides, material);
     }
 
     /** A fixed pipe with tangent bends and the usual conservative collision rods. */
     void roundedPipe(double r, Material material, Role finish, double[]... points) {
-        LineGeometry.conduit(mesh.pipework(finish), List.of(points), 2 * r, PipeSizes.sides(2 * r), material);
+        LineGeometry.tube(mesh.pipework(finish), List.of(points), 2 * r, PipeSizes.sides(2 * r), material);
         var path = legs(points);
         for (int k = 0; k + 1 < path.length; k++) {
             var axis = unit(sub(path[k + 1], path[k]));

@@ -12,10 +12,13 @@ public enum LineProfile {
     DATA,
     POWER;
 
+    /** The line the tool lays in its mode; the edit modes act on pipes, so they read as {@link #FLUID}. */
     public static LineProfile of(ItemStack tool) {
-        return PipeLayingToolItem.power(tool)
-                ? POWER
-                : PipeLayingToolItem.data(tool) ? DATA : FLUID;
+        return switch (PipeLayingToolItem.mode(tool)) {
+            case DATA -> DATA;
+            case POWER -> POWER;
+            case PIPE, RESIZE, PAINT -> FLUID;
+        };
     }
 
     public CableMedium medium() {

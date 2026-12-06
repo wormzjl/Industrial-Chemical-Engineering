@@ -303,7 +303,7 @@ final class StirredReactorDesign extends UnitDesign {
         var first = plus(turn, scale(along, lift - trim));
         var last = plus(base, scale(along, lift + trim));
         var tangent = plus(base, scale(along, lift + reach));
-        LineGeometry.conduit(u.mesh.pipework(nozzle.role()), List.of(start, first, last, tangent),
+        LineGeometry.tube(u.mesh.pipework(nozzle.role()), List.of(start, first, last, tangent),
                 2 * radius, PipeSizes.sides(2 * radius), Material.PIPE);
         u.rootedNozzle(nozzle, radius, Material.PIPE, -.02, lift + reach);
     }

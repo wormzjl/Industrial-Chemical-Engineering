@@ -180,21 +180,16 @@ public final class LineGeometry {
     /** A conduit lead with face-normal end legs, swept by the same fitted-line mesher as rack pipes. */
     public static List<Polygon> conduit(List<double[]> path,double outside) {
         var mesh = new Mesh();
-        conduit(mesh, path, outside, PipeSizes.sides(outside), false, Material.PIPE);
+        sweep(mesh, path, outside, PipeSizes.sides(outside), false, Material.PIPE);
         return overhanging(mesh);
     }
 
-    /** Adds a conduit directly to an equipment mesh. Its ends can be oblique to a block face. */
-    static void conduit(Mesh mesh, List<double[]> path, double outside, int sides) {
-        conduit(mesh, path, outside, sides, Material.PIPE);
+    /** Adds an equipment tube or conduit to an equipment mesh, with the same fitted sweep; its ends can be oblique to a block face. */
+    static void tube(Mesh mesh, List<double[]> path, double outside, int sides, Material material) {
+        sweep(mesh, path, outside, sides, true, material);
     }
 
-    /** An equipment tube with the same fitted sweep and its own surface material. */
-    static void conduit(Mesh mesh, List<double[]> path, double outside, int sides, Material material) {
-        conduit(mesh, path, outside, sides, true, material);
-    }
-
-    private static void conduit(Mesh mesh, List<double[]> path, double outside, int sides, boolean equipmentEnds, Material material) {
+    private static void sweep(Mesh mesh, List<double[]> path, double outside, int sides, boolean obliqueEnds, Material material) {
         var points=new ArrayList<double[]>();
         for(var p:path)if(points.isEmpty()||dot(sub(p,points.getLast()),sub(p,points.getLast()))>EPS)points.add(p);
         if(points.size()<2)return;
@@ -204,9 +199,9 @@ public final class LineGeometry {
         var last = fitted.dirs()[fitted.dirs().length - 1];
         int a = face(neg(first)), b = face(last);
         if (fitted.dirs().length == 1) {
-            var reference = equipmentEnds ? square(ref(a), first) : ref(a);
+            var reference = obliqueEnds ? square(ref(a), first) : ref(a);
             mesh.prism(new Frame(fitted.points().getFirst(), first, reference), outside / 2, 0, fitted.lengths()[0], sides, material);
-        } else if (equipmentEnds) {
+        } else if (obliqueEnds) {
             line(mesh, fitted, a, b, outside, sides, false, neg(first), last, material);
         } else {
             line(mesh, fitted, a, b, outside, sides, false);
