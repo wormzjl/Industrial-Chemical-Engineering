@@ -42,14 +42,42 @@ All 159 GameTests passed at the last full run (`head-0391-followup`, 2026-12-04,
 | `dataLayingBindsItsControllerAndMotor` (`data-direct`) | "No route between sockets" | `LinePlacement.search` between the source's and the motor's socket anchors found no route; the anchors resolved and the socket aim passed before it. |
 
 - Candidates, not verified: the two cleanup waits share `PlantBuilder.removed()` (a device, a structure controller, a registration inside the plant, or an assembly entry still there); the commits since the last pass include pump cleanup and fan collision (`dff17840a`), pipe and conduit routing near connections (`1b39bff98`), rack grids (`3c9b380d1`, `5ddacc8fa`) and retired-kind removal (`3d87c2406`). Which one, if any, is not known.
-- Not done: no fix, no rerun (main thread's decision).
+- Not done in the lane: no fix, no rerun. The follow-up below found and fixed the causes.
 
 ## Findings
 
 | id | what | status |
 |---|---|---|
-| L1 | chain-100 exact moves on 40 values at round-off | known (FEED_STOP_REVIEW.md 10.4); reference re-capture left to the main thread |
-| L2 | `dense-fluid-plunger`: the plant does not leave after the test | new, open |
-| L3 | `electric-cooler`: the plant or its shaft parts do not leave | new, open |
-| L4 | `data-direct`: no route between the source and motor sockets | new, open |
+| L1 | chain-100 exact moves on 40 values at round-off | re-recorded `f9b0b7f6e`; exact passes |
+| L2 | `dense-fluid-plunger`: the plant does not leave after the test | fixed `80696cc63` (another test's pipe) |
+| L3 | `electric-cooler`: the plant or its shaft parts do not leave | fixed `80696cc63` (another test's pipe) |
+| L4 | `data-direct`: no route between the source and motor sockets | fixed `9a345a0bf` |
 | L5 | coking 908 (E5) holds | known watch-list hold, open |
+
+## Follow-up: L1 to L4 (2026-12-07)
+
+On the main thread's request, in the same worktree. Nothing was bisected. Two whole GameTest runs with a temporary probe (in `PlantBuilder.removed()`, `ElectricGameTests.finish` and the data-direct route) named what was left; the probe was reverted before the fixes, so no probe code was committed. One batch alone could not show L2 and L3: their leftovers come from earlier batches.
+
+**L4, `data-direct`** (the cause, read from the probe and the code):
+- Expected: a data cable lays from the controller to the 1 MW motor's data socket, as the power variants of the same test do.
+- What happened: `LinePlacement.checkLeads` refused the motor's lead with "occupied" at the motor's own shell cell, so `search` returned BLOCKED.
+  - The socket sits 6.5 cm inside the casting, and the cable enters 12.5 mm off its axis.
+  - `1fadb61ba` made `ConduitGeometry.leadPoints` draw a short slant for such an entry. Before, a lead under 8 cm long had no points and was never checked.
+  - The slant's swept box (radius 3/32 m) reached 3.5 mm below the room `checkLeads` leaves round the socket point (0.1025 m), into the casting.
+- Fix `9a345a0bf`: the room in its own casting (`LinePlacement.gland`) spans the lead's points within 8 cm out and 2.5 cm off its axis of the socket, inflated as before. A lead further out is checked as before. The routing and the test layout are unchanged.
+
+**L2 and L3, the cleanup waits** (measured by the probe):
+- `PlantBuilder.removed()` waits until no registration lies inside the plant's bounds, which reach 16 to 28 blocks beyond its own cell, into its neighbours.
+- In each case the registration left was a PIPE whose block still stood, the west end of a straight run, with nothing else round it:
+  - the plunger's: registration 2815, 3 blocks up, left by the `accessory-item-install` tests (`976567e48`, 12-05), which ran just before it and removed none of their pipes, walls or drum;
+  - the cooler's: registration 3645, 5 blocks up, left by `AccessoryPipePortGameTests.pipeReliefOutlet` (`3cb4e46fb`, 12-05), which left its host run. The batch's two drum tests also left their laid pipes.
+- The plants themselves left nothing. The rule broken is the GameTests' own: a test removes everything it registers.
+- Fix `80696cc63`: those tests remove their pipes, walls, supports and drums (in `finally` where the test already used one).
+- In the first probe run, `data-direct`'s motor, left when that test failed, also stood in the cooler's bounds. That was a result of L4.
+
+**L1, chain-100**: re-recorded as `verification-campaigns.md` prescribes (`-PfluidRegressionCapture=true`) for the reviewed move of island 1808's form A (`2b0903dd3`), which the CHANGELOG now names. The values are those above: 40 at round-off, largest 3.929e-15 relative in moles, 1.705e-13 K, 3.3e-16 in phase fraction, 4.2e-12 relative in flow. The bound is `NEWTON_TOLERANCE` 1e-9 relative. Commit `f9b0b7f6e`.
+
+**Runs after the fixes** (no second lane):
+- chain-100 exact (`fluidSolverRegression`, `FluidSolverRegressionTest`): max deviation 0 on every quantity, pass.
+- `select --since a08e15f05`: `test` 3 classes (`McpGameplayRegressionTest`, `PressureValveContinuationTest`, `LineContractTest`), 11 tests, pass; `fluidSolverRegression` 1 (the exact run above); the gametest step due; campaign not due; no FULL line.
+- The fluid GameTests whole, in a fresh world (run id `l1-l4-verify`): **all 180 required tests passed**, the three batches of L2 to L4 among them. They are run whole rather than as three batches by name because L2 and L3 appear only beside the batches that ran before them.
