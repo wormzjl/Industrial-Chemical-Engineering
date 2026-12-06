@@ -244,6 +244,30 @@ def prepareMcpControlMod = tasks.register('prepareMcpControlMod', Copy) {
 }
 tasks.matching { it.name == 'runMcpClient' }.configureEach { dependsOn prepareMcpControlMod }
 
+// KubeJS (an optional mod in every dev run) starts a local web server on port 61423 unless kubejs/config/web_server.json
+// in the run's game directory says "enabled": false. Every run writes false there before the game starts and keeps the
+// file's other keys; -PkubejsWebServer=true writes true instead.
+def kubejsWebServer = providers.gradleProperty('kubejsWebServer').map { it != 'false' }.getOrElse(false)
+tasks.withType(net.neoforged.moddevgradle.internal.RunGameTask).configureEach {
+    def webServerConfig = gameDirectory.file('kubejs/config/web_server.json')
+    doFirst {
+        def file = webServerConfig.get().asFile
+        def settings = [:]
+        if (file.isFile()) {
+            try {
+                settings = new groovy.json.JsonSlurper().parse(file) as Map
+            } catch (Exception ignored) {
+                // An unreadable file is replaced; KubeJS writes its other keys again at start.
+            }
+        }
+        if (settings.enabled != kubejsWebServer) {
+            settings.enabled = kubejsWebServer
+            file.parentFile.mkdirs()
+            file.text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(settings))
+        }
+    }
+}
+
 dependencies {
     // EJML 0.44's sparse LU is the reference of the fluid solver's own LU (UpLookingLu, derived from it): the parity gate
     // UpLookingLuParityTest alone needs it. The mod neither ships nor loads it.

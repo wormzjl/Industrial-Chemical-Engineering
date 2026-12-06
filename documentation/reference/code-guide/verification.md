@@ -79,7 +79,7 @@ The load map is `tools/merge-lane/logs/load-map.json.gz` in the main checkout (g
 | `verifyMaterialIndex` | `materials-index.json` lists each bundled material file once; `processResources` depends on it | Automatic |
 | `generateModMetadata` | Expands `neoforge.mods.toml` from the templates | Automatic |
 
-Other switches: `-PtestForks` (forks per test task), `-PwithoutCreate` (the optional mods out of the dev and test runtimes), `-PwithIris`, `-PwithDh` (optional render mods in the dev runs). `tools/development.gradle` holds the offline research tasks (neural data, V3 probes); a fresh clone builds without it.
+Other switches: `-PtestForks` (forks per test task), `-PwithoutCreate` (the optional mods out of the dev and test runtimes), `-PwithIris`, `-PwithDh` (optional render mods in the dev runs), `-PkubejsWebServer` (KubeJS's local web server on: every dev run otherwise writes `"enabled": false` into its game directory's `kubejs/config/web_server.json` before the game starts, keeping the file's other keys, so KubeJS opens no port 61423). `tools/development.gradle` holds the offline research tasks (neural data, V3 probes); a fresh clone builds without it.
 
 ## Formats
 

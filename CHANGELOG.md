@@ -15,6 +15,7 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 
 ## [Unreleased]
 
+- Dev runs: KubeJS's local web server is off by default; every run writes `"enabled": false` into its `kubejs/config/web_server.json` before the game starts, `-PkubejsWebServer=true` turns it on (build only; the mod is unchanged).
 - Alarm beacon: its sound is chosen per beacon on its screen from eight industrial alarms (a console beeper, three sounder-table tones and four CC0 recordings), with a preview; the motor siren by default. The old horn is removed. Protocol `icheme-40` (`2026-12-04-test-world-pump-control`, ported from `2026-12-04-owner-jobs`).
 
 ## [0.39.2] - 2026-12-04
