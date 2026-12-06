@@ -44,7 +44,7 @@ Tank 1838 (node 7), at the interval start's refresh (`PassiveIntervalSolver.solv
    - The crossing and the tank's own split (line 74, `close` from a start holding the gas, which is above the share, so nothing pre-folds) converge in LGA with 0.643 mol, 1.89e-6. It is above the share, so it is not refused (line 78), and the check returns that seed (line 80). The record stays 0 (line 86).
 3. Pass 1, `passes` line 236: `seen` already holds "LGA", the regime of pass 0's start, whose closure never ran in LGA because `close` folded it first. The loop throws "Inventory equilibrium phase cycle" before it closes the seed. The seed is itself a converged closure in LGA. Read: `close` line 348 returns a state already within `CLOSURE` as it is, so pass 1 would most likely have returned it.
 4. Neither the A85 record nor D38 C sends the gas back. The phase check proposes it correctly, and the tank's own split confirms it. The regime key counts a layout the closure never solved. The fold inside `close` is not visible to the key in `passes`.
-5. Every retry starts from the same committed state, the same restatement and the same inventory, so the cycle repeats for ever (16 retries, each failing within about 5 ms).
+5. Every retry starts from the same committed state, the same restatement and the same inventory, so the cycle repeats for ever (16 retries).
 
 ## 4. A guard or a capability limit?
 
@@ -91,13 +91,17 @@ Classed by the campaign classifier's rules (`tools/phase-ports-probes/hold-fuzz/
 
 All in `InventoryEquilibrium` (read and built):
 - `laidOut(model, state, inventory)` states the WPD-2 pre-fold once: a phase under `VANISHING_SHARE` (`FluidThermodynamics.nothing(state, rigid, open)`) is folded by `model.folded`; a state with nothing under the share comes back as it is. `close` calls it in place of its inline fold.
-- `Closure.laidOut(start)` returns the layout the closure's `close` solves. Its default is the start as it is. The vessel's own closure (`solve`) returns `InventoryEquilibrium.laidOut(model, start, inventory)`. `VesselCrystals.JointClosure` keeps the default, because its `close` does not pre-fold.
+- `Closure.laidOut(start)` returns the layout the closure's `close` solves. Its default is the start as it is. The vessel's own closure (`solve`) returns `InventoryEquilibrium.laidOut(model, start, inventory)`. `VesselCrystals.JointClosure` keeps the default, because its `close` does not pre-fold. These are the only two `Closure` implementations and the only two `passes` callers in `src/main` (read).
 - `passes` keys `seen` on `regime(closure.laidOut(state))`. For tank 1838, pass 0 keys LA (the layout `close` solves) and pass 1 keys LGA, which closes and returns.
-- A layout closed twice still throws "Inventory equilibrium phase cycle".
-- Which solves it reaches (read): only a vessel closure whose pass starts with a phase under the share. There, the folded layout is now counted where the unfolded start was counted before. A pass that comes back to the folded layout now throws one pass earlier, and a pass that comes back to the unfolded layout now goes on.
+- A layout closed twice still throws "Inventory equilibrium phase cycle" (read; no test asserts this throw).
+- Which solves it reaches (read): only a vessel closure whose pass starts with a phase under the share. There, the folded layout is now counted where the unfolded start was counted before.
+  - A later pass whose start lays out to that folded layout now throws. Before, that layout was closed a second time, and that close could have returned.
+  - A later pass that starts in the unfolded layout, as tank 1838's seed did, now closes.
 - New test: `OpenTankTraceVapourTest`.
 
 ## 8. Results
+
+Base: every run below is on `2b0903dd3` (island 1808's form A, parked unmerged) plus this change. `aac489ad4` touches only `InventoryEquilibrium.java` and the new test. Its path, the interval start's refresh, comes before any balance (read), so it does not depend on form A. Hold 2056's fix alone on the batch branch was not run: chain-100 exact there is inferred, not measured.
 
 1. Unit test, `OpenTankTraceVapourTest` (measured):
    - The tank is the save's: island 2056's 27 compounds, the inventory at full precision, started from the exchange's TP flash at its T and P.
@@ -109,16 +113,18 @@ All in `InventoryEquilibrium` (read and built):
 3. chain-100 (measured): no reference moved by this change.
    - The deviation line and every non-timing counter are identical to the run of `2b0903dd3` (FEED_STOP_REVIEW.md section 10).
    - Exact mode fails only by island 1808's round-off move, already stated there: moles 3.929e-15 relative (node 50, moles[15], 11.303629404655327 to 11.303629404655283); temperature 1.705e-13 K (node 6); phase fraction 3.331e-16 (node 42); flow 4.218e-12 relative (pipe 13, 5.97e-15 kg/s against an allowance of 3.14e-8 kg/s).
-4. One replay of the save on `aac489ad4` (measured, `tmp/hold-2056/replay-after-lines.txt`): island 2056 retries the interval 85 858 to 85 878, which is accepted (advance SOLVED, worker 183 ms). Status SOLVING.
+4. One replay of the save on `aac489ad4` (measured, `tmp/hold-2056/replay-after-lines.txt`): island 2056 retries the interval 85 858 to 85 878, which is accepted (advance SOLVED). Status SOLVING.
 5. 200-seed quick check (measured; `rules/measurement.md` calls for it because the change reaches other solves' paths, section 7):
    - The form of `aac489ad4` against the stored check of today's form (`2b0903dd3`, `tmp/active-set/quick-c/`), on the lane's four campaign calls.
    - Cold random 200/200 clean, bundled random 200/200, bundled defaults 200/200, coking random 199/200 (seed 6, E1, as before).
    - refused = 0 in all 800 seeds. The hold classes are the same.
    - Every counter is equal, among them newtonSolves (63 611, 27 747, 4 976, 73 929), activeSetPasses, phaseSeeds and phaseRefusals. No outcome moved on these seeds.
+   - The check does not count closures that start with a phase under the share. So it does not show that the direction in section 7 that can now throw was reached.
    - No campaign: it is not in the owner's evidence list.
 
 ## 9. Findings (no fix built)
 
 - **F1 (measured; cause a candidate).** The exchange's TP flash and the vessel closure disagree at the same T and P: 0.339 against 0.643 mol of vapour, and 5.6 kJ in U (5.6e-7 relative). The trace phase lies at the 1e-6 level, where the TP flash's tolerance may decide it (candidate). After the fix, it is not on the hold's path.
 - **F2 (read; not reached by hold 2056).** In `passes`' failure branch, `closure.iterate(state, failure.lastVariables())` decodes the failed Newton's variables on the layout of the unfolded `state`. When `close` pre-folded, its Newton ran on the folded layout, so the decode reads the variables against the wrong phases. Hold 2056's closure converged, so this branch never ran. A fix would decode on `closure.laidOut(state)`. It is left as an option for the owner.
+
 
