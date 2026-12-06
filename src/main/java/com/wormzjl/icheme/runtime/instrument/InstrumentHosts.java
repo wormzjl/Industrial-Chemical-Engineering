@@ -205,7 +205,7 @@ public final class InstrumentHosts {
         return null;
     }
 
-    private static BlockPos block(com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology.Port port) {
+    static BlockPos block(com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology.Port port) {
         var cell = port.cell();
         return new BlockPos(cell.x(), cell.y(), cell.z());
     }

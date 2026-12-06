@@ -122,8 +122,7 @@ public final class InstrumentService {
     }
 
     private static BlockPos valvePipe(PhysicalFluidTopology.Port port) {
-        var cell = port.cell();
-        return new BlockPos(cell.x(), cell.y(), cell.z()).relative(Direction.valueOf(port.face().name()));
+        return InstrumentHosts.block(port).relative(Direction.valueOf(port.face().name()));
     }
 
     private static void refreshValvePipe(ServerLevel level, BlockPos position) {

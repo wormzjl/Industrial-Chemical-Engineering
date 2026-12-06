@@ -156,10 +156,7 @@ public final class EquipmentStructure {
         var fresh = IChemE.defaultPaint();
         var paint = new Paint(primary == Paint.BARE ? fresh.body() : primary,
                 secondary == Paint.BARE ? fresh.structure() : secondary);
-        if (!paint.equals(held.paint())) {
-            world.structure(at, new WorldTopologyLedger.Structure(held.shape(), paint, held.text(), held.name(),
-                    held.bypassPipes(), held.bypassMeter(), held.bypassSupports()));
-        }
+        if (!paint.equals(held.paint())) world.structure(at, held.withPaint(paint));
         for (var shell : shells) shell.repaint(paint);
         return true;
     }

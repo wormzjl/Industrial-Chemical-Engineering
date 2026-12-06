@@ -202,7 +202,7 @@ public final class FluidDeviceBlockEntity extends ModelledBlockEntity implements
         if(held.equals(name))return false;
         name=held;return true;
     }
-    /** On bind, a painted block teaches the registry a paint only where the registry has none. */
+    /** On bind, the block takes the registry's paint; a painted block teaches the registry its paint only where the registry has none. */
     private boolean restatePaint(FluidWorldAuthority world,long id) {
         var held=world.linePaint(id);
         if(held==null){if(paint!=com.wormzjl.icheme.science.equipment.Paint.BARE||secondary!=com.wormzjl.icheme.science.equipment.Paint.BARE)world.paint(id,paint,secondary);return false;}
