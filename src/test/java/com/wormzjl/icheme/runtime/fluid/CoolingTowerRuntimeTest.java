@@ -43,8 +43,8 @@ class CoolingTowerRuntimeTest {
     }
     private static FluidDeviceSpec water(double temperature,double pressure){return new FluidDeviceSpec(1,temperature,pressure,FluidDeviceSpec.water(EventPathWorld.CATALOG).composition());}
 
-    @Test void aPumpedLoopKeepsUpWithItsIntervalsInEveryFanMode(){
-        for(var control:List.of(CoolingTower.induced(8,2,1,1),CoolingTower.induced(8,2,1,1).withControl(CoolingTower.Mode.TARGET_TEMPERATURE,1,303))){
+    @Test void aPumpedLoopKeepsUpWithItsIntervalsAtAColdAndAWarmTarget(){
+        for(var control:List.of(CoolingTower.induced(8,2,1,1),CoolingTower.induced(8,2,1,1).withSetPoint(303))){
             var w=new EventPathWorld();w.runTo(20);
             long id=tower(w,control,new PhysicalFluidTopology.Port(at(1,0,0),NORTH,PassiveNetwork.PhasePort.SPRAY),new PhysicalFluidTopology.Port(at(0,0,2),WEST,PassiveNetwork.PhasePort.SPRAY),new PhysicalFluidTopology.Port(at(1,0,4),SOUTH,PassiveNetwork.PhasePort.LIQUID));
             w.place(-1,0,2,Kind.PIPE,WEST,.05);w.place(-2,0,2,Kind.GENERATOR,WEST,water(320,400000),.05);
@@ -53,7 +53,7 @@ class CoolingTowerRuntimeTest {
             w.place(4,0,5,Kind.PIPE,EAST,.1);w.place(5,0,5,Kind.PIPE,EAST,.1);
             for(int z=4;z>=-1;z--)w.place(5,0,z,Kind.PIPE,NORTH,.1);
             for(int x=4;x>=1;x--)w.place(x,0,-1,Kind.PIPE,WEST,.1);
-            w.runTo(2400);w.assertKeptUp(control.mode()+" loop");
+            w.runTo(2400);w.assertKeptUp(control.setPoint()+" K loop");
             var snapshot=w.coordinator.observe(w.registry.owner(id));var last=snapshot.lastResult().orElseThrow();var rates=last.towers().get(id);
             // Built with the basin empty: the seed gas in the line leaves by the spray inlet and the pump primes.
             int pump=java.util.stream.IntStream.range(0,snapshot.graph().pipes().size()).filter(e->snapshot.graph().pipes().get(e).control() instanceof FlowControl.Pump).findFirst().orElseThrow();
@@ -76,25 +76,22 @@ class CoolingTowerRuntimeTest {
         w.runTo(600);w.assertKeptUp("pumped hydrocarbon");
         var snapshot=w.coordinator.observe(w.registry.owner(id));
         var rates=snapshot.lastResult().orElseThrow().towers().get(id);
-        assertEquals("RUNNING",rates.status());assertTrue(rates.massLoss()>0,"it leaves with the air: "+rates);
+        assertFalse(rates.status().startsWith("NO_SPRAY"),"it sprays: "+rates);assertTrue(rates.massLoss()>0,"it leaves with the air: "+rates);
     }
 
     @Test void anEmptyBasinPublishesItsFansThroughTheScheduledDisplay(){
-        for(var mode:CoolingTower.Mode.values()){
-            var tower=CoolingTower.induced(8,2,1,1).withControl(mode,1,298.15);
-            var empty=PassiveNetwork.emptyVessel(1,0,tower.basinVolume(),CoolingTower.BASIN_DEPTH,true,model);
-            var node=new PassiveNetwork.Reservoir(1,0,empty.state(),empty.kind(),empty.inventory().withTower(tower));
-            var result=new PassiveIntervalSolver(model).solve(new PassiveNetwork(List.of(node),List.of()),1,PassiveIntervalSolver.Settings.defaults(),()->{});
-            var rates=result.towers().get(1L);assertNotNull(rates);
-            assertEquals(mode==CoolingTower.Mode.FAN_SPEED?1:0,rates.fill().speed());
-            assertEquals(0,rates.massLoss());
-            if(mode==CoolingTower.Mode.FAN_SPEED)assertTrue(rates.fill().fanPowerWatt()>0);
-            var view=new FluidView(1,0,0,0,"EMPTY",null,0,List.of()).withTank(new FluidView.Tank(CoolingTower.BASIN_DEPTH,true,0,0,tower.basinVolume(),null,null))
-                .withTower(new FluidView.Tower(tower,rates));
-            var display=TankDisplay.of(view,model.components(),model.molecularWeights(),EventPathWorld.CATALOG,
-                com.wormzjl.icheme.science.fluid.thermo.FluidMaterialCatalog.networkPackage(EventPathWorld.CATALOG));
-            assertEquals(rates.fill().speed(),display.fanSpeed());assertEquals(0,display.level());
-        }
+        var tower=CoolingTower.induced(8,2,1,1);
+        var empty=PassiveNetwork.emptyVessel(1,0,tower.basinVolume(),CoolingTower.BASIN_DEPTH,true,model);
+        var node=new PassiveNetwork.Reservoir(1,0,empty.state(),empty.kind(),empty.inventory().withTower(tower));
+        var result=new PassiveIntervalSolver(model).solve(new PassiveNetwork(List.of(node),List.of()),1,PassiveIntervalSolver.Settings.defaults(),()->{});
+        var rates=result.towers().get(1L);assertNotNull(rates);
+        assertEquals(0,rates.fill().speed(),"no spray: the fans have no fill temperature to hold");
+        assertEquals(0,rates.massLoss());
+        var view=new FluidView(1,0,0,0,"EMPTY",null,0,List.of()).withTank(new FluidView.Tank(CoolingTower.BASIN_DEPTH,true,0,0,tower.basinVolume(),null,null))
+            .withTower(new FluidView.Tower(tower,rates));
+        var display=TankDisplay.of(view,model.components(),model.molecularWeights(),EventPathWorld.CATALOG,
+            com.wormzjl.icheme.science.fluid.thermo.FluidMaterialCatalog.networkPackage(EventPathWorld.CATALOG));
+        assertEquals(rates.fill().speed(),display.fanSpeed());assertEquals(0,display.level());
     }
 
     @Test void populatedBasinAndAcceptedAtmosphericReadingsSurviveAnExactCheckpoint(){

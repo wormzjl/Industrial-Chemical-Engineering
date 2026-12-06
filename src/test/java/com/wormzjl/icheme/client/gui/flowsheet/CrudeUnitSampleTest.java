@@ -52,7 +52,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * The original {@code crude_unit} with single-passage furnaces on a real steady run, the slow gates of batch 2026-11-02-process-simulator that read it: the
+ * The bundled {@code crude_unit}, its heaters' coils set apart and crossed over on the sheet, on a real steady run, the slow gates of batch 2026-11-02-process-simulator that read it: the
  * runner ({@link SimulatorRunTest}), S1's lines ({@link LineSizingSampleTest}), S2's units ({@link UnitSizingSampleTest}), S3's
  * column ({@link ColumnSizingSampleTest}) and S4a's Size all ({@link SizeAllSampleTest}). One class since batch
  * 2026-11-11-aqueous-solvents ({@code TEST_DUPLICATES_REVIEW.md}, item 2): the five each solved the sample cold in a JVM of
@@ -61,12 +61,29 @@ import static org.junit.jupiter.api.Assertions.*;
 class CrudeUnitSampleTest {
     /** The sample, solved once, cold, on the caller with no progress, counting its checkpoints: what every other run here must equal. */
     private static final class Sample {
-        static final Flowsheet SHEET = SheetFixture.singlePassExample("crude_unit");
+        static final Flowsheet SHEET = SheetFixture.sample();
         /** How many checkpoints {@link #RUN} met: a cold run's. */
         static final AtomicInteger COLD = new AtomicInteger();
         static final FlowsheetRun RUN = com.wormzjl.icheme.science.flowsheet.FlowsheetRuns.run(SHEET, SheetFixture.CATALOG, COLD::incrementAndGet);
         static final FlowThermo THERMO = new FlowThermo(SheetFixture.FLUIDS.model(), SheetFixture.CATALOG, SheetFixture.NETWORK, () -> {
         });
+    }
+
+    /** A fired heater's duty, both coils (W). */
+    private static double heaterDuty(FlowsheetRun run, String heater) {
+        return new SheetResults(Sample.SHEET, run).reading(heater, "duty");
+    }
+
+    /** The vapour share at a fired heater's outlet, its radiant coil's. */
+    private static double radiantVapour(FlowsheetRun run, String heater) {
+        return new SheetResults(Sample.SHEET, run).part(heater, "radiant", "vapour");
+    }
+
+    /** The notes of both coils of a fired heater. */
+    private static List<Note> heaterNotes(FlowsheetRun run, String heater) {
+        var notes = new ArrayList<Note>();
+        for (var coil : List.of("/convection", "/radiant")) notes.addAll(run.reports().get(heater + coil).notes());
+        return notes;
     }
 
     /** The sample's sizing pass at the default entries. */
@@ -377,11 +394,12 @@ class CrudeUnitSampleTest {
                 new Probe("crude 1", Service.LIQUID, .3, Limit.LIQUID_SPEED, .243), new Probe("crude 2", Service.LIQUID, .3, Limit.LIQUID_SPEED, .201),
                 // D7 (batch 2026-11-24-test-world-desalter, "S1 two ports"): M-101 and "warmed crude" gone; "desalter feed" runs
                 // from H-102 into V-101's crude inlet and carries no wash water (0.094 before, with it).
-                new Probe("crude 3", Service.LIQUID, .35, Limit.LIQUID_SPEED, .086),
+                new Probe("crude 3", Service.LIQUID, .35, Limit.LIQUID_SPEED, .086), new Probe("H-102 preheat", Service.LIQUID, .35, Limit.LIQUID_SPEED, .086),
                 new Probe("desalter feed", Service.LIQUID, .35, Limit.LIQUID_SPEED, .086), new Probe("desalted crude", Service.LIQUID, .35, Limit.LIQUID_SPEED, .086),
                 new Probe("WASH WATER", Service.SUCTION_COLD, .15, Limit.SUCTION_COLD_SPEED, .016), new Probe("wash", Service.WATER, .1, Limit.WATER_SPEED, .123),
                 new Probe("BRINE", Service.WATER, .1, Limit.WATER_SPEED, .114), new Probe("crude 4", Service.LIQUID, .35, Limit.LIQUID_SPEED, .085),
-                new Probe("crude 5", Service.LIQUID, .35, Limit.LIQUID_SPEED, .087), new Probe("charge", Service.TWO_PHASE, .6, Limit.TWO_PHASE_MOMENTUM, .085),
+                new Probe("crude 5", Service.LIQUID, .35, Limit.LIQUID_SPEED, .087), new Probe("H-101 preheat", Service.TWO_PHASE, .35, Limit.TWO_PHASE_MOMENTUM, .161),
+                new Probe("charge", Service.TWO_PHASE, .6, Limit.TWO_PHASE_MOMENTUM, .085),
                 new Probe("bottoms", Service.DRAW, .45, Limit.DRAW_SPEED, .010), new Probe("RESIDUE", Service.LIQUID, .25, Limit.LIQUID_SPEED, .187),
                 new Probe("STEAM", Service.STEAM_SUPERHEATED, .3, Limit.STEAM_SUPERHEATED_SPEED, .096), new Probe("OFFGAS", Service.GAS, .2, Limit.GAS_DROP, .072),
                 new Probe("NAPHTHA", Service.LIQUID, .1, Limit.LIQUID_SPEED, .185), new Probe("WATER", Service.WATER, .075, Limit.WATER_DROP, .286),
@@ -617,8 +635,8 @@ class CrudeUnitSampleTest {
             var unit = alone.units().get("H-102");
             assertNull(unit.size());
             assertEquals(Lamp.NONE, unit.rating().lamp());
-            assertEquals(0, run.reports().get("H-102").readings().get("duty"), 1e-3);
-            assertTrue(run.reports().get("H-102").notes().stream().anyMatch(note -> note.key().equals("heater.cools")), () -> run.reports().get("H-102").notes().toString());
+            assertEquals(0, heaterDuty(run, "H-102"), 1e-3);
+            assertTrue(heaterNotes(run, "H-102").stream().anyMatch(note -> note.key().equals("heater.cools")), () -> heaterNotes(run, "H-102").toString());
             assertTrue(run.streams().get("crude 3").temperature() > com.wormzjl.icheme.testworld.CrudeUnitPlant.STARTUP_OUTLET);
         }
 
@@ -645,7 +663,7 @@ class CrudeUnitSampleTest {
 
         @Test
         void everyLineStandsSizedInSheetOrder() {
-            assertEquals(sheet.streams().stream().map(Flowsheet.Stream::id).toList(), alone.lines().keySet().stream().limit(21).toList(), "the block's member lines come after (22 before M-101 left the sample)");
+            assertEquals(sheet.streams().stream().map(Flowsheet.Stream::id).toList(), alone.lines().keySet().stream().limit(23).toList(), "the block's member lines come after (21 with the heaters' coils in series; 22 before M-101 left the sample)");
             assertEquals(.6, alone.lines().get("charge").size().bore());
             assertEquals(Lamp.GREEN, alone.lines().get("charge").rating().lamp());
         }
@@ -872,7 +890,7 @@ class CrudeUnitSampleTest {
                     wrong.add(row[0] + ": " + line.line().service() + " " + line.size() + " " + text(line.rating()));
             }
             assertTrue(wrong.isEmpty(), String.join("\n", wrong));
-            assertEquals(31, sized.lines().size(), "21 sheet lines and 10 members (22 and 10 before M-101 left the sample)");
+            assertEquals(33, sized.lines().size(), "23 sheet lines and 10 members (31 with the heaters' coils in series, before the crossovers H-101 preheat and H-102 preheat; 22 and 10 before M-101 left the sample)");
         }
 
         @Test
@@ -1063,8 +1081,8 @@ class CrudeUnitSampleTest {
             var before = run.streams();
             var after = all.run().streams();
             System.out.printf(Locale.ROOT, "RUN\tcharge %.3f -> %.3f bar\tcharge %.2f -> %.2f C\tH-101 %.3f -> %.3f MW\tvapour %.4f -> %.4f\tstatus %s passes %d%n", before.get("charge").pressure() / 1e5,
-                    after.get("charge").pressure() / 1e5, before.get("charge").temperature() - 273.15, after.get("charge").temperature() - 273.15, run.reports().get("H-101").readings().get("duty") / 1e6,
-                    all.run().reports().get("H-101").readings().get("duty") / 1e6, run.reports().get("H-101").readings().get("vapour"), all.run().reports().get("H-101").readings().get("vapour"),
+                    after.get("charge").pressure() / 1e5, before.get("charge").temperature() - 273.15, after.get("charge").temperature() - 273.15, heaterDuty(run, "H-101") / 1e6,
+                    heaterDuty(all.run(), "H-101") / 1e6, radiantVapour(run, "H-101"), radiantVapour(all.run(), "H-101"),
                     all.run().status(), all.run().loops().isEmpty() ? 0 : all.run().loops().get(0).passes());
             all.run().reports().forEach((id, report) -> report.readings().forEach((key, value) -> {
                 if (key.endsWith("drop") || key.equals("coils")) System.out.printf(Locale.ROOT, "SIZED\t%s\t%s\t%.4f bar%n", id, key, value / 1e5);
@@ -1086,24 +1104,28 @@ class CrudeUnitSampleTest {
         @Test
         void p101sPathEndsAtTheDesalter() {
             var path = path(proposal, "P-101");
-            String[] items = {"crude 1", "T-101/pa 1 cooler", "crude 2", "T-101/pa 2 cooler", "crude 3", "H-102", "desalter feed"};
+            String[] items = {"crude 1", "T-101/pa 1 cooler", "crude 2", "T-101/pa 2 cooler", "crude 3", "H-102", "H-102 preheat", "H-102", "desalter feed"};
             // H-102's coils lose their typed 0.5 and 0.3 bar: no size, and no fire, but the crude still passes them.
             // D7: "warmed crude" (0.043) gone with M-101; "desalter feed" 0.047 with the wash water, 0.043 without.
             // H-102's coils at their built drops: 0.80 before WP6 (i) of batch 2026-11-27-port-lines-and-desalter-unit).
-            double[] lost = {.121, .582, .101, .557, .043, 2.40, .043};
+            // Coils set apart (review D1 of batch 2026-12-04-test-world-pump-control): convection 1.34, the crossover 0.043, radiant
+            // 1.06; 2.40 for both coils as one step while they stood in series.
+            double[] lost = {.121, .582, .101, .557, .043, 1.34, .043, 1.06, .043};
             assertEquals(List.of(items), path.steps().stream().map(PressurePath.Step::item).toList());
             for (int i = 0; i < lost.length; i++) assertEquals(lost[i], path.steps().get(i).lost(), HUNDREDTH, items[i]);
-            assertEquals(3.85, path.lost(), HUNDREDTH, "2.25 before H-102's coils took their built drops (WP6 (i) of batch 2026-11-27-port-lines-and-desalter-unit); 2.29 before M-101 left the sample");
+            assertEquals(3.89, path.lost(), HUNDREDTH, "3.85 before the crossover H-102 preheat (0.043) stood between the coils (review D1 of batch 2026-12-04-test-world-pump-control); 2.25 before H-102's coils took their built drops (WP6 (i) of batch 2026-11-27-port-lines-and-desalter-unit); 2.29 before M-101 left the sample");
             assertEquals(19.50, path.from(), HUNDREDTH, "18.80 before P-101 took its 20 % spare at 19.5 bar (WP7 step 1 of batch 2026-11-27-port-lines-and-desalter-unit); 16.00 before the charge pump's outlet rose to 18.8 bar (WP6 (i) of batch 2026-11-27-port-lines-and-desalter-unit)");
             assertTrue(path.set(), "V-101 holds its own set (WP6 (i) of batch 2026-11-27-port-lines-and-desalter-unit): the path ended at its free inlet before");
             assertNull(path.taker());
             var on = path(proposal, "V-101");
-            String[] onward = {"desalted crude", "T-101/pa 3 cooler", "crude 4", "E-101", "crude 5", "H-101", "charge"};
+            String[] onward = {"desalted crude", "T-101/pa 3 cooler", "crude 4", "E-101", "crude 5", "H-101", "H-101 preheat", "H-101", "charge"};
             // H-101 0.763 and the charge 0.034 before V-101 held its set in the typed-drop run, 99 kPa under its old remainder (WP6 (i) of batch 2026-11-27-port-lines-and-desalter-unit): more of the charge flashes in its coils.
-            double[] onwardLost = {.043, .361, .043, .143, .043, .870, .042};
+            // Coils set apart (review D1 of batch 2026-12-04-test-world-pump-control): convection 0.220, the two-phase crossover 0.080,
+            // radiant 0.832, each coil's law at its own flow and outlet; 0.870 for both coils as one step while they stood in series.
+            double[] onwardLost = {.043, .361, .043, .143, .043, .220, .080, .832, .042};
             assertEquals(List.of(onward), on.steps().stream().map(PressurePath.Step::item).toList());
             for (int i = 0; i < onwardLost.length; i++) assertEquals(onwardLost[i], on.steps().get(i).lost(), HUNDREDTH, onward[i]);
-            assertEquals(1.54, on.lost(), HUNDREDTH, "1.43 before V-101 held its set in the typed-drop run, 99 kPa under its old remainder (WP6 (i) of batch 2026-11-27-port-lines-and-desalter-unit)");
+            assertEquals(1.81, on.lost(), HUNDREDTH, "1.54 while H-101's coils stood in series (review D1 of batch 2026-12-04-test-world-pump-control); 1.43 before V-101 held its set in the typed-drop run, 99 kPa under its old remainder (WP6 (i) of batch 2026-11-27-port-lines-and-desalter-unit)");
             assertTrue(on.set());
             assertEquals("T-101", on.end());
             assertEquals(2.69, on.to(), HUNDREDTH, "the column's feed tray; 2.68 before V-101 held its set in the typed-drop run, 99 kPa under its old remainder (WP6 (i) of batch 2026-11-27-port-lines-and-desalter-unit)");
@@ -1144,12 +1166,12 @@ class CrudeUnitSampleTest {
             assertEquals(FlowsheetRun.Status.STEADY, all.run().status());
             assertEquals(6.11, before.get("charge").pressure() / 1e5, HUNDREDTH, "7.10 before V-101 held its set in the typed-drop run, 99 kPa under its old remainder (WP6 (i) of batch 2026-11-27-port-lines-and-desalter-unit)");
             assertEquals(13.13, after.get("charge").pressure() / 1e5, .15, "the sized units lose less than the doors' typed drops");
-            assertEquals(75.21, run.reports().get("H-101").readings().get("duty") / 1e6, HUNDREDTH, "75.22 before (heat: P-101's extra 15.4 kW of shaft work at 19.5 bar warms the crude 0.040 K ahead of V-101, WP7 step 1 of batch 2026-11-27-port-lines-and-desalter-unit); 74.35 before V-101 held its set in the typed-drop run, 99 kPa under its old remainder (WP6 (i) of batch 2026-11-27-port-lines-and-desalter-unit)");
-            assertEquals(70.66, all.run().reports().get("H-101").readings().get("duty") / 1e6, .1);
+            assertEquals(75.21, heaterDuty(run, "H-101") / 1e6, HUNDREDTH, "75.22 before (heat: P-101's extra 15.4 kW of shaft work at 19.5 bar warms the crude 0.040 K ahead of V-101, WP7 step 1 of batch 2026-11-27-port-lines-and-desalter-unit); 74.35 before V-101 held its set in the typed-drop run, 99 kPa under its old remainder (WP6 (i) of batch 2026-11-27-port-lines-and-desalter-unit)");
+            assertEquals(70.66, heaterDuty(all.run(), "H-101") / 1e6, .1);
             assertEquals(365.0, before.get("charge").temperature() - 273.15, .1);
             assertEquals(365.0, after.get("charge").temperature() - 273.15, .1, "H-101's set outlet");
-            assertEquals(.624, run.reports().get("H-101").readings().get("vapour"), HUNDREDTH, "0.586 before V-101 held its set in the typed-drop run, 99 kPa under its old remainder (WP6 (i) of batch 2026-11-27-port-lines-and-desalter-unit)");
-            assertEquals(.384, all.run().reports().get("H-101").readings().get("vapour"), HUNDREDTH, "less of it flashes at the higher pressure");
+            assertEquals(.624, radiantVapour(run, "H-101"), HUNDREDTH, "0.586 before V-101 held its set in the typed-drop run, 99 kPa under its old remainder (WP6 (i) of batch 2026-11-27-port-lines-and-desalter-unit)");
+            assertEquals(.384, radiantVapour(all.run(), "H-101"), HUNDREDTH, "less of it flashes at the higher pressure");
         }
 
         /** Nothing is sized twice: every Auto item holds the size Size all proposed, and that is the size its rating reads. */

@@ -19,6 +19,11 @@ public final class ValveSizing {
         @Override public @Nullable EquipmentShape shape() {
             return null;
         }
+
+        /** The bore is the inlet line's. */
+        @Override public boolean fact() {
+            return false;
+        }
     }
 
     /**

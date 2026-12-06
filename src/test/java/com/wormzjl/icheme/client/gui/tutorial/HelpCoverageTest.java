@@ -11,8 +11,6 @@ import com.wormzjl.icheme.client.gui.common.CalculatorColumn;
 import com.wormzjl.icheme.client.gui.flowsheet.SimulatorFrame;
 import com.wormzjl.icheme.client.gui.flowsheet.SimulatorTour;
 import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind;
-import com.wormzjl.icheme.science.tutorial.guide.GuideFile;
-import com.wormzjl.icheme.science.tutorial.guide.PageFile;
 import com.wormzjl.icheme.science.tutorial.guide.Tour;
 import com.wormzjl.icheme.world.item.PipelineToolMode;
 import com.wormzjl.icheme.science.tutorial.guide.TourFile;
@@ -91,21 +89,6 @@ class HelpCoverageTest {
             assertTrue(tour.stops().size() <= Tour.MAX_STOPS, tour.page());
             for (int i = 0; i < tour.stops().size(); i++) assertNotNull(GuidePageTest.english().apply(tour.key(i)));
         }
-    }
-
-    @Test
-    void authoredHelpDestinationsResolve() {
-        var guide = GuideFile.load();
-        var tours = TourFile.load(guide);
-        var pages = PageFile.load(tours::containsKey);
-        for (var tour : tours.values()) {
-            if (tour.referencePage() != null) assertNotNull(pages.page(tour.referencePage()), tour.page());
-            else if (tour.show() != null) assertNotNull(guide.step(tour.show()), tour.page());
-        }
-        assertEquals("control/wall", tours.get(ScreenTours.WALL).show());
-        assertEquals("control/program", tours.get(ScreenTours.control("program")).show());
-        assertEquals("equipment_natural_draft_cooling_tower", tours.get("fluid_device.natural_tower").referencePage());
-        assertEquals("building/lines", tours.get(ScreenTours.pipelineTool(PipelineToolMode.PAINT)).show());
     }
 
     /** The stills the page can show: each heater, with and without a column, a condenser or not. */

@@ -969,7 +969,7 @@ public final class RegistryFirstGameTests {
                 && wire.cable().endpoints().equals(fact.endpoints());
     }
 
-    /** A creative motor at {@code motor} facing east, and shafts along X at {@code line}, placed as a player places them. */
+    /** A rack run turning a corner: a straight bay facing east at {@code straight}, the corner bay and a straight bay facing south at {@code turned}. */
     private static void placeRackCorner(ServerLevel level, BlockPos straight, BlockPos corner, BlockPos turned) {
         var rack = ModBlocks.PIPE_RACK.get().defaultBlockState().setValue(PipeRackBlock.SHAPE, PipeRackBlock.Shape.STRAIGHT);
         level.setBlock(straight, rack.setValue(PipeRackBlock.FACING, Direction.EAST), 3);
@@ -977,6 +977,7 @@ public final class RegistryFirstGameTests {
         level.setBlock(turned, rack.setValue(PipeRackBlock.FACING, Direction.SOUTH), 3);
     }
 
+    /** A creative motor at {@code motor} facing east, and shafts along X at {@code line}, placed as a player places them. */
     private static void shaftLine(ServerLevel level, BlockPos motor, List<BlockPos> line) {
         level.setBlock(motor, ModBlocks.CREATIVE_MOTOR.get().defaultBlockState().setValue(CreativeMotorBlock.FACING, Direction.EAST), 3);
         for (var at : line) level.setBlock(at, ModBlocks.SHAFT.get().defaultBlockState().setValue(ShaftBlock.AXIS, Direction.Axis.X), 3);

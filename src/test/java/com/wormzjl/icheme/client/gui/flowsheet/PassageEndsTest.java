@@ -51,8 +51,8 @@ final class PassageEndsTest {
         }
     }
 
-    /** A legacy heater's aggregate passage stays reversible and its saved ends keep their roles. */
-    @Test void aLegacyHeaterFeedOnTheRightMakesTheLeftTheOutlet() {
+    /** A heater with its coils in series has one passage, which stays reversible, and its saved ends keep their roles. */
+    @Test void aSeriesHeaterFeedOnTheRightMakesTheLeftTheOutlet() {
         var editor = empty();
         var heater = editor.addUnit("fired_heater", 200, 100);
         assertTrue(editor.set(heater, FiredHeaterUnit.COILS, "series", null));
@@ -106,18 +106,20 @@ final class PassageEndsTest {
         assertEquals(route[5], route[7], "cross the furnace's width outside its symbol");
     }
 
-    @Test void eitherCoilCanSupplyTheOnlyProcessPassage() {
+    /** The radiant coil may be the only process passage; the convection coil may not, so its inlet is optional and the radiant one required (owner D2 A). */
+    @Test void theRadiantCoilCanSupplyTheOnlyProcessPassage() {
         var defaults = SheetEditor.defaults("fired_heater", SheetFixture::column);
         var thermo = new FlowThermo(SheetFixture.FLUIDS.model(), SheetFixture.CATALOG, SheetFixture.NETWORK, () -> {});
         var heater = new FiredHeaterUnit();
-        for (var section : List.of("convection", "radiant")) {
-            var wired = new WiredUnit("heater", defaults, Map.of(section + "_in", "feed", section + "_out", "product"),
-                    thermo, Passages.TYPED, WiredUnit.Utilities.NONE, null);
-            var calculations = heater.calculations(wired);
-            assertEquals(1, calculations.size());
-            assertEquals(List.of("feed"), calculations.getFirst().reads());
-            assertEquals(List.of("product"), calculations.getFirst().writes());
-        }
+        var wired = new WiredUnit("heater", defaults, Map.of("radiant_in", "feed", "radiant_out", "product"),
+                thermo, Passages.TYPED, WiredUnit.Utilities.NONE, null);
+        var calculations = heater.calculations(wired);
+        assertEquals(1, calculations.size());
+        assertEquals(List.of("feed"), calculations.getFirst().reads());
+        assertEquals(List.of("product"), calculations.getFirst().writes());
+        var inlets = heater.ports(defaults).stream().filter(port -> port.direction() == Port.Direction.IN).toList();
+        assertEquals(List.of("convection_in", "radiant_in"), inlets.stream().map(Port::id).toList());
+        assertEquals(List.of(false, true), inlets.stream().map(Port::required).toList());
     }
 
     /** Where nothing decides, the stream leaves the end it is drawn out of (owner 2026-11-04, "product"). */

@@ -81,12 +81,9 @@ public final class DeviceColumn {
      * A control valve's Sensor group (batch 2026-11-16-review-plant-sizing, owner's pick A of VALVE_SENSOR_REVIEW.md: "The
      * control valve needs to select sensor first in order to function"): None, then each sensor physically linked to the
      * valve, a mark on the selected one; "No sensor linked" where none is. An editor's choices act, a reader's do not. The
-     * screen leads the valve's column with it, before its set points.
+     * screen leads the valve's column with it, before its set points. With {@code controllerSensor}, the input of the
+     * valve's hosted controller leads the group, and no direct sensor is missing.
      */
-    public static List<Column.Row> sensors(List<SensorChoice> choices, boolean canEdit, HeatControlColumn.Texts t) {
-        return sensors(choices, null, canEdit, t);
-    }
-
     public static List<Column.Row> sensors(List<SensorChoice> choices, @Nullable String controllerSensor,
                                            boolean canEdit, HeatControlColumn.Texts t) {
         var rows = new ArrayList<Column.Row>();
@@ -487,17 +484,15 @@ public final class DeviceColumn {
         return List.of(new Column.Group(t.get("accessory.relief.group"), null, rows));
     }
 
-    public record TowerControl(boolean canEdit, boolean targetActive, String setPoint, String temperatureUnit) {}
+    public record TowerControl(boolean canEdit, String setPoint, String temperatureUnit) {}
 
     /** A fan tower regulates the temperature leaving its fill. A natural-draft tower has no control. */
     public static List<Column.Row> towerControl(@Nullable TowerControl control, HeatControlColumn.Texts t) {
         if (control == null) return List.of();
         String label = t.get("tower_auto");
-        String hint = t.get(control.targetActive() ? "tower_auto.hint"
-                : control.canEdit() ? "tower_target_enable.hint" : "tower_target_inactive.hint");
+        String hint = t.get("tower_auto.hint");
         Column.Row target = control.canEdit() ? new Column.Field("towerTemperature", label, control.temperatureUnit(), hint)
-                : new Column.Reading("reading:tower_target", label, control.targetActive() ? control.setPoint() : "—",
-                        control.temperatureUnit(), hint);
+                : new Column.Reading("reading:tower_target", label, control.setPoint(), control.temperatureUnit(), hint);
         return List.of(group(t.get("heat_group.control"), target));
     }
     static List<Column.Row> settings(Input in, HeatControlColumn.Texts t) {

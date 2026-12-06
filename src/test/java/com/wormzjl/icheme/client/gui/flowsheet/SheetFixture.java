@@ -6,7 +6,6 @@ import com.wormzjl.icheme.client.gui.common.HeatControlColumn;
 import com.wormzjl.icheme.client.gui.common.kit.Measure;
 import com.wormzjl.icheme.science.equipment.ColumnComponents;
 import com.wormzjl.icheme.science.flowsheet.Flowsheet;
-import com.wormzjl.icheme.science.flowsheet.FlowsheetFile;
 import com.wormzjl.icheme.science.flowsheet.FlowsheetSolver;
 import com.wormzjl.icheme.science.flowsheet.Params;
 import com.wormzjl.icheme.science.flowsheet.unit.ColumnDoor;
@@ -15,13 +14,11 @@ import com.wormzjl.icheme.science.material.MaterialCatalog;
 import com.wormzjl.icheme.science.material.MaterialRuntime;
 import java.io.IOException;
 import java.io.InputStreamReader;
-import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
 
@@ -92,23 +89,11 @@ final class SheetFixture {
         return new Flowsheet.Stream(id, id, from == null ? null : new Flowsheet.End(from, fromPort), to == null ? null : new Flowsheet.End(to, toPort), feed);
     }
 
-    /**
-     * The bundled Crude unit (CDU) as it opens in the simulator. Numerical checks on the original aggregate
-     * furnace specification use the explicit single-passage example.
-     */
+    /** The bundled Crude unit (CDU) as it opens in the simulator, its heaters' coils set apart and crossed over on the sheet. */
     static Flowsheet sample() {
         return example("crude_unit");
     }
 
-    /** The original bundled design, with aggregate furnace passages, for its recorded numerical regressions. */
-    static Flowsheet singlePassExample(String stem) {
-        var resource = "/flowsheet-baselines/" + stem + ".json";
-        try (var in = Objects.requireNonNull(SheetFixture.class.getResourceAsStream(resource), resource)) {
-            return FlowsheetFile.read(in.readAllBytes());
-        } catch (IOException failure) {
-            throw new UncheckedIOException(failure);
-        }
-    }
 
     /**
      * The sample with its crude feed stating no crude (no Crude block: no salt, the cuts' default contents), as the sample stood

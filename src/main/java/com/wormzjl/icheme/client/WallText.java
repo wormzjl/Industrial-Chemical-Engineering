@@ -4,8 +4,10 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import com.mojang.blaze3d.vertex.VertexFormatElement;
-import com.wormzjl.icheme.IChemE;
-import com.wormzjl.icheme.client.fx.FxCompat;
+import com.wormzjl.icheme.client.fx.FxGuard;
+import com.wormzjl.icheme.client.fx.FxPath;
+import com.wormzjl.icheme.client.fx.FxShaderProgram;
+import com.wormzjl.icheme.client.fx.FxShaders;
 import com.wormzjl.icheme.client.gui.control.WallDetails;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
@@ -18,26 +20,23 @@ import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
-import net.minecraft.client.renderer.ShaderInstance;
 import net.minecraft.locale.Language;
 import net.minecraft.network.chat.FormattedText;
-import net.minecraft.resources.ResourceLocation;
-import net.neoforged.api.distmarker.Dist;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
-import net.neoforged.neoforge.client.event.RegisterShadersEvent;
-import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
-/** Native font glyphs laid out once for a wall picture, drawn at the game's frame resolution. */
-@EventBusSubscriber(modid = IChemE.MOD_ID, value = Dist.CLIENT)
+/**
+ * Native font glyphs laid out once for a wall picture, drawn at the game's frame resolution. On the SHADER path of
+ * {@link FxShaderProgram#WALL_TEXT} (its switch {@code wall_text_shader}, the effects mode, no shader pack) through
+ * {@code icheme:wall_text}, registered by {@link FxShaders}; otherwise, or once {@link #GUARD} opens, through Minecraft's own
+ * text render types.
+ */
 public final class WallText {
     /** The foreground's distance out from the background, in logical wall pixels. */
     static final float DEPTH = .5f;
     private static final int ATLAS_SIZE = 256;
-    // Append the glyph bounds after the vanilla attributes so their indices also work with the vanilla text shader.
-    private static final VertexFormat FILTERED_FORMAT = VertexFormat.builder()
+    /** {@code icheme:wall_text}'s vertices. The glyph bounds follow the vanilla attributes, so their indices also work with the vanilla text shader. */
+    public static final VertexFormat FORMAT = VertexFormat.builder()
             .add("Position", VertexFormatElement.POSITION)
             .add("Color", VertexFormatElement.COLOR)
             .add("UV0", VertexFormatElement.UV0)
@@ -46,7 +45,8 @@ public final class WallText {
             .build();
     private static final Map<RenderType, RenderType> FILTERED = new IdentityHashMap<>();
     private static final WallText EMPTY = new WallText(List.of());
-    private static @Nullable ShaderInstance shader;
+    /** A failure in the shader's setup puts every wall's text on Minecraft's text shader until the game restarts. */
+    private static final FxGuard GUARD = FxGuard.effect("wall_text");
 
     private record GlyphVertex(float x, float y, float z, int colour, float u, float v, int light) {}
     private record Batch(RenderType vanilla, RenderType filtered, List<GlyphVertex> vertices, int[] bounds) {}
@@ -57,17 +57,9 @@ public final class WallText {
         this.batches = batches;
     }
 
-    @SubscribeEvent
-    public static void register(RegisterShadersEvent event) {
-        shader = null;
+    /** Resources reloaded: the font's render types may be new ones. */
+    static void reloaded() {
         FILTERED.clear();
-        var id = ResourceLocation.fromNamespaceAndPath(IChemE.MOD_ID, "wall_text");
-        try {
-            event.registerShader(new ShaderInstance(event.getResourceProvider(), id, FILTERED_FORMAT),
-                    loaded -> shader = loaded);
-        } catch (Exception | LinkageError failure) {
-            IChemE.LOGGER.warn("Display wall text shader did not load; display walls use Minecraft's text shader", failure);
-        }
     }
 
     static WallText capture(List<WallDetails.Label> labels) {
@@ -93,8 +85,7 @@ public final class WallText {
 
     void draw(Matrix4f pose, MultiBufferSource buffers) {
         if (batches.isEmpty()) return;
-        var iris = FxCompat.iris();
-        boolean filter = shader != null && !iris.packInUse() && iris.known();
+        boolean filter = !GUARD.disabled() && FxShaders.path(FxShaderProgram.WALL_TEXT) == FxPath.SHADER;
         var position = new Vector3f();
         for (var batch : batches) {
             var sink = buffers.getBuffer(filter ? batch.filtered() : batch.vanilla());
@@ -139,18 +130,23 @@ public final class WallText {
 
     private static RenderType filtered(RenderType vanilla) {
         // Keep the glyph atlas, blending, depth and fog state of the native text pass.
-        return new RenderType("icheme_wall_text", FILTERED_FORMAT, vanilla.mode(), vanilla.bufferSize(),
+        return new RenderType("icheme_wall_text", FORMAT, vanilla.mode(), vanilla.bufferSize(),
                 vanilla.affectsCrumbling(), vanilla.sortOnUpload(), () -> {
                     vanilla.setupRenderState();
-                    var wallShader = shader;
-                    if (wallShader == null) return;
-                    var active = RenderSystem.getShader();
-                    boolean intensity = active == GameRenderer.getRendertypeTextIntensityShader();
-                    if (intensity || active == GameRenderer.getRendertypeTextShader()) {
-                        wallShader.safeGetUniform("GlyphIntensity").set(intensity ? 1 : 0);
-                        RenderSystem.setShader(() -> wallShader);
-                    }
+                    GUARD.run(WallText::useShader);
                 }, vanilla::clearRenderState) {};
+    }
+
+    /** Replaces the vanilla text shader that the setup chose; without the wall shader, or on a failure, the vanilla one stays. */
+    private static void useShader() {
+        var wallShader = FxShaders.shader(FxShaderProgram.WALL_TEXT);
+        if (wallShader == null) return;
+        var active = RenderSystem.getShader();
+        boolean intensity = active == GameRenderer.getRendertypeTextIntensityShader();
+        if (intensity || active == GameRenderer.getRendertypeTextShader()) {
+            wallShader.safeGetUniform("GlyphIntensity").set(intensity ? 1 : 0);
+            RenderSystem.setShader(() -> wallShader);
+        }
     }
 
     /** Captures the standard position, colour, UV and light attributes submitted by baked glyphs. */

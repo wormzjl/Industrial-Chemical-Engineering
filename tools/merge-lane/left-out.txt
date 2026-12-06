@@ -13,13 +13,13 @@
 # failed in the owner's full lane on 0.38.0 (its check read an emptied bag's ambient state as what it holds; fixed with it).
 # Upkeep: a test on this list that fails in a run leaves the list. A test joins it when a batch's new tests would take
 # the lane past 8 minutes: the costliest test that never failed in the archived lanes first (README.md, "The tests left out").
-com.wormzjl.icheme.science.flowsheet.FlowsheetColumnTest.aFurnaceOnADutyClosesColdAsFromAFirstEstimate  # 236 s, no failure in 19 lanes
+com.wormzjl.icheme.science.flowsheet.FlowsheetColumnTest.aFurnaceAtItsLimitClosesColdAsFromAFirstEstimate  # 236 s, no failure in 19 lanes (renamed by D3/B5, batch 2026-12-04-test-world-pump-control)
 com.wormzjl.icheme.science.flowsheet.FlowsheetColumnTest.aPumparoundOnAStreamOfItsOwnTakesItsDutyFromIt  # 156 s, no failure in 20 lanes
 com.wormzjl.icheme.science.column.v3.V3TrayHydraulicsColumnTest.aSlowControlPublishesTheSameProfileAsAnUnboundedOne  # 72 s, no failure in 6 lanes
 com.wormzjl.icheme.client.gui.tutorial.HelpCoverageTest.everyAnchorOfTheStillsTourStandsOnItsPageAtEveryWidth  # 72 s, no failure in 10 lanes
 com.wormzjl.icheme.client.gui.flowsheet.CrudeUnitSampleTest$ColumnSizingSampleTest.aReboiledColumnTakesAKettle  # 60 s, no failure in 11 lanes
 com.wormzjl.icheme.client.gui.flowsheet.UtilityRegulationTest.aChangedDutyMovesTheWater  # 56 s, no failure in 21 lanes
-com.wormzjl.icheme.science.flowsheet.FlowsheetColumnTest.aFurnaceOnAFixedDutyCloses  # 55 s, no failure in 20 lanes
+com.wormzjl.icheme.science.flowsheet.FlowsheetColumnTest.aFurnaceAtItsFiringLimitCloses  # 55 s, no failure in 20 lanes (renamed by D3/B5, batch 2026-12-04-test-world-pump-control)
 com.wormzjl.icheme.science.column.v3.V3TrayHydraulicsColumnTest.theCorrectionsOfTheShippedColumnsSpendFarLessThanTheirBudget  # 50 s, no failure in 6 lanes
 com.wormzjl.icheme.science.equipment.ShapeRasterizerTest.everyStorageSizeIsWalkedAndKeepsItsPipesApart  # 42 s, no failure in 18 lanes
 com.wormzjl.icheme.client.gui.flowsheet.CrudeUnitSampleTest$ColumnSizingSampleTest.aNewDiameterMovesTheProcessOnlyThroughTheColumn  # 41 s, no failure in 11 lanes
@@ -71,7 +71,7 @@ com.wormzjl.icheme.runtime.fluid.TracePhaseFoldTest.waterThroughATankHoldingACru
 com.wormzjl.icheme.science.flowsheet.ColumnEjectorTest.theMotivePortClosesFreeAndWired  # 8.6 s, no failure in 21 lanes
 com.wormzjl.icheme.runtime.fluid.HoldClassWorldsTest.aLiquidTraceAtATanksBottomPortLeavesItsDropLineAGasColumn  # 8.4 s, no failure in 20 lanes
 com.wormzjl.icheme.runtime.fluid.IslandSchedulerTest.idleIslandsCostNothingPerTickAtOneHundredOrAThousand  # 8.3 s, no failure in 20 lanes
-com.wormzjl.icheme.runtime.fluid.CoolingTowerRuntimeTest.aPumpedLoopKeepsUpWithItsIntervalsInEveryFanMode  # 8.2 s, no failure in 20 lanes
+com.wormzjl.icheme.runtime.fluid.CoolingTowerRuntimeTest.aPumpedLoopKeepsUpWithItsIntervalsAtAColdAndAWarmTarget  # 8.2 s, no failure in 20 lanes (renamed by D3/B5, batch 2026-12-04-test-world-pump-control)
 com.wormzjl.icheme.science.column.v3.V3TrayHydraulicsColumnTest.theDefaultPresetPublishesItsMarchedProfileAfterOneCorrection  # 8.0 s, no failure in 15 lanes
 com.wormzjl.icheme.science.column.v3.V3StageContinuationTest.theWetLiteraturePresetItselfNeverEntersTheFullBudgetSweep  # 7.6 s, no failure in 14 lanes
 com.wormzjl.icheme.science.equipment.ProcessUnitTest.fanRingsKeepApartInsideThePlenum  # 7.4 s, no failure in 17 lanes

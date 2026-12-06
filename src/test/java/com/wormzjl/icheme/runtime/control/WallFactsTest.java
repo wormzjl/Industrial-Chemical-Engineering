@@ -3,7 +3,6 @@ package com.wormzjl.icheme.runtime.control;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.wormzjl.icheme.network.ControlNetwork;
-import com.wormzjl.icheme.runtime.instrument.Sensor;
 import com.wormzjl.icheme.science.equipment.ConduitGeometry;
 import com.wormzjl.icheme.science.display.DisplayUnit.FlowRateUnit;
 import com.wormzjl.icheme.science.display.DisplayUnit.PressureUnit;
@@ -28,8 +27,8 @@ import org.junit.jupiter.api.Test;
 
 /**
  * A display wall's facts (batch 2026-12-01-control-system, brief 20, step 3): the appended compound {@code wall} of a console's
- * panel saved and loaded, absent on every other panel; the corpus image; the wall edit's refusals and its one revision; the
- * message's codec.
+ * panel saved and loaded, absent on every other panel; the corpus image; the terminal link; a trend edit or a move keeps the
+ * wall; the link and viewport messages' codecs.
  */
 class WallFactsTest {
     private static final String DIM = "minecraft:overworld";
@@ -61,7 +60,7 @@ class WallFactsTest {
     }
 
     @Test
-    void olderWallsHaveNoSourceAndAnExplicitBindingSurvivesSaveAndReshape() {
+    void olderWallsHaveNoSourceAndAnExplicitBindingSurvivesSaveAndReshape() throws Exception {
         UUID console = new UUID(9, 1);
         var original = wall(WallFacts.of(Direction.SOUTH, 2, 1));
         assertNull(ControlFacts.Panel.load(original.save()).wall().source());
@@ -72,6 +71,8 @@ class WallFactsTest {
         assertEquals(console, expanded.source());
         assertEquals(expanded, WallFacts.load(expanded.save()));
         assertFalse(linked.linkWall(null).wall().save().contains("source"));
+        var image = ControlFacts.load(TagParser.parseTag(Files.readString(Path.of("src/test/resources/compat/control/control-7-wall-source.snbt"))));
+        assertEquals(new UUID(0, 9), image.panel(WALL).wall().source(), "the corpus image of a paired wall");
 
         var damaged = linked.wall().save();
         damaged.putString("source", console.toString());
@@ -213,62 +214,16 @@ class WallFactsTest {
     }
 
     @Test
-    void theEditRefusesWhatTheFactsCannotHoldAndAnUnreachedReading() {
-        var level = ControlInput.builtIn(10, 10, "level", Sensor.Kind.LEVEL, "");
-        var pressure = ControlInput.builtIn(11, 11, "pressure", Sensor.Kind.PRESSURE, "");
-        Map<UUID, ControlInput> sensors = Map.of(LEVEL, level, PRESSURE, pressure);
-        var showing = wall(WallFacts.of(Direction.SOUTH, 2, 1).set(WallFacts.Layout.SHEET_READINGS, "", List.of(LEVEL), null));
-        Set<Long> visible = Set.of(10L);
-        var ok = new ControlService.WallSet(WallFacts.Layout.PANES, "CRUDE UNIT 1", List.of(LEVEL), null);
-        assertNull(ControlService.wallRefusal(showing, ok, sensors, visible));
-        assertEquals(ColumnCommands.NO_DATA_LINK, ControlService.wallRefusal(showing,
-                new ControlService.WallSet(WallFacts.Layout.PANES, "", List.of(LEVEL, PRESSURE), null), sensors, visible), "host 11 not reached");
-        assertNull(ControlService.wallRefusal(wall(WallFacts.of(Direction.SOUTH, 2, 1).set(WallFacts.Layout.PANES, "", List.of(PRESSURE), null)),
-                new ControlService.WallSet(WallFacts.Layout.PANES, "", List.of(PRESSURE), null), sensors, Set.of()), "a reading shown stays");
-        assertEquals(ProgramRun.INVALID_SETTINGS, ControlService.wallRefusal(showing,
-                new ControlService.WallSet(WallFacts.Layout.PANES, "", List.of(LEVEL, LEVEL), null), sensors, visible), "a reading twice");
-        assertEquals(ProgramRun.INVALID_SETTINGS, ControlService.wallRefusal(showing,
-                new ControlService.WallSet(WallFacts.Layout.PANES, "x".repeat(33), List.of(), null), sensors, visible), "a long title");
-        var nine = new ArrayList<UUID>(List.of(LEVEL));
-        for (int i = 0; i < 8; i++) nine.add(new UUID(1, i));
-        assertEquals(ControlService.TOO_MANY_READINGS, ControlService.wallRefusal(showing,
-                new ControlService.WallSet(WallFacts.Layout.PANES, "", nine, null), sensors, visible), "a ninth");
-        var console = new ControlFacts.Panel(new UUID(0, 9), DIM, BlockPos.ZERO, true, 0, ControlSettings.EMPTY);
-        assertEquals(ColumnCommands.CHANGED, ControlService.wallRefusal(console, ok, sensors, visible), "a console is no wall");
-    }
-
-    @Test
-    void theIntentSetsTheWallInOneRevisionAndKeepsItsShape() {
+    void aTrendEditOrAMoveKeepsTheWall() {
         var before = wall(WallFacts.of(Direction.SOUTH, 3, 2));
-        var view = new WallFacts.View(0, 0, 200, 100);
-        var after = ControlService.Intent.NONE.wall(new ControlService.WallSet(WallFacts.Layout.PANES, "T", List.of(LEVEL), view))
-                .trends(List.of(PRESSURE)).apply(before);
+        var after = ControlService.Intent.NONE.trends(List.of(PRESSURE)).apply(before);
         assertEquals(before.revision() + 1, after.revision());
-        assertEquals(new WallFacts(Direction.SOUTH, 3, 2, WallFacts.Layout.PANES, "T", List.of(LEVEL), view), after.wall());
         assertEquals(List.of(PRESSURE), after.trends());
-        assertEquals(before.wall(), ControlService.Intent.NONE.trends(List.of(LEVEL)).apply(before).wall(), "a trend edit keeps the wall");
+        assertEquals(before.wall(), after.wall(), "a trend edit keeps the wall");
         // A move keeps the operator's facts and counts one revision.
         var moved = before.moved(new BlockPos(2, 0, 0), before.wall().shaped(4, 2));
         assertEquals(before.revision() + 1, moved.revision());
         assertEquals(new BlockPos(2, 0, 0), moved.position());
         assertEquals(4, moved.wall().cols());
-    }
-
-    @Test
-    void theMessageRoundTripsAndRefusesALongList() {
-        var buf = new RegistryFriendlyByteBuf(Unpooled.buffer(), RegistryAccess.EMPTY);
-        var sent = new ControlNetwork.WallEdit(7, 42, 5, WallFacts.Layout.SHEET_CALLOUTS, "CRUDE UNIT 1", List.of(PRESSURE, LEVEL),
-                new WallFacts.View(-3, 4, 50, 60));
-        ControlNetwork.WallEdit.CODEC.encode(buf, sent);
-        assertEquals(sent, ControlNetwork.WallEdit.CODEC.decode(buf));
-        var fit = new RegistryFriendlyByteBuf(Unpooled.buffer(), RegistryAccess.EMPTY);
-        var all = new ControlNetwork.WallEdit(7, 43, 5, WallFacts.Layout.PANES, "", List.of(), null);
-        ControlNetwork.WallEdit.CODEC.encode(fit, all);
-        assertEquals(all, ControlNetwork.WallEdit.CODEC.decode(fit));
-        var many = new ArrayList<UUID>();
-        for (int i = 0; i <= ControlNetwork.WallEdit.MAX_READINGS; i++) many.add(new UUID(2, i));
-        var big = new RegistryFriendlyByteBuf(Unpooled.buffer(), RegistryAccess.EMPTY);
-        ControlNetwork.WallEdit.CODEC.encode(big, new ControlNetwork.WallEdit(7, 44, 5, WallFacts.Layout.PANES, "", many, null));
-        assertThrows(RuntimeException.class, () -> ControlNetwork.WallEdit.CODEC.decode(big));
     }
 }

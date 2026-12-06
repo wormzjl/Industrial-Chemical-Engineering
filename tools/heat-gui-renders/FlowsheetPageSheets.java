@@ -26,7 +26,6 @@ import com.wormzjl.icheme.client.gui.flowsheet.SheetView;
 import com.wormzjl.icheme.client.gui.flowsheet.SimulatorFrame;
 import com.wormzjl.icheme.runtime.control.PlantBubbles;
 import com.wormzjl.icheme.runtime.control.PlantSheet;
-import com.wormzjl.icheme.runtime.control.WallFacts;
 import com.wormzjl.icheme.science.display.DisplayUnit.FlowRateUnit;
 import com.wormzjl.icheme.science.display.DisplayUnit.PressureUnit;
 import com.wormzjl.icheme.science.display.DisplayUnit.TemperatureUnit;
@@ -105,7 +104,7 @@ final class FlowsheetPageSheets {
         int cols = 5, rows = 3;
         SimulatorPrototypes.single(out, "16-shipped-flowsheet-streams-wall", cols * WallPainter.CELL, rows * WallPainter.CELL, (d, s) -> {
             var plant = products(d.m, "655 kg/min");
-            var view = new WallView("Crude unit", WallFacts.Layout.SHEET_READINGS, plant.sheet(), plant.shown(), List.of(), "", List.of(), List.of(), null);
+            var view = new WallView(plant.sheet(), plant.shown(), "", null);
             var display = new CompoundTag();
             var screen = new CompoundTag();
             screen.putString("tab", "FLOWSHEET");
@@ -125,7 +124,7 @@ final class FlowsheetPageSheets {
     static void devicePage(GuiPrototypes.Door d) {
         var choices = List.of(new DeviceColumn.SensorChoice("FT-0012 / FLOW", null, true, "sensor:12"));
         var in = new DeviceColumn.Input(Kind.VALVE, true, false, true, "bar", "°C", "/h", DeviceColumn.Valve.MASS_FLOW, new DeviceColumn.Opening(.42, "FIC-0101"),
-                false, null, null, DeviceColumn.sensors(choices, true, GuiPrototypes.TEXTS), GuiPrototypes.phases("volume", 0, 1, 0, 0),
+                false, null, null, DeviceColumn.sensors(choices, null, true, GuiPrototypes.TEXTS), GuiPrototypes.phases("volume", 0, 1, 0, 0),
                 List.of(GuiPrototypes.meter("temperature", "38.0", "°C"), GuiPrototypes.meter("inlet_pressure", "6.20", "bar"), GuiPrototypes.meter("throughput", "151.2", "t/h")));
         d.name("FV-0031", true);
         GuiPrototypes.device(d, in, Map.of());

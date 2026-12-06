@@ -16,12 +16,12 @@ public final class DisplayWallViews {
     private DisplayWallViews() {}
 
     /** A received picture and its serial, with live arrow data that can change without a new picture. */
-    public record Received(CompoundTag view, long tick, long serial, CompoundTag flowDirections) {}
+    public record Received(CompoundTag view, long serial, CompoundTag flowDirections) {}
 
     private static final Map<BlockPos, Received> VIEWS = new HashMap<>();
     private static long serial;
 
-    public static void accept(BlockPos origin, CompoundTag view, long tick) {
+    public static void accept(BlockPos origin, CompoundTag view) {
         var directions = view.getCompound("flowDirections");
         var picture = view;
         if (view.contains("flowDirections", Tag.TAG_COMPOUND)) {
@@ -31,7 +31,7 @@ public final class DisplayWallViews {
         }
         var old = VIEWS.get(origin);
         long pictureSerial = old != null && old.view().equals(picture) ? old.serial() : ++serial;
-        VIEWS.put(origin.immutable(), new Received(picture, tick, pictureSerial, directions));
+        VIEWS.put(origin.immutable(), new Received(picture, pictureSerial, directions));
     }
 
     public static @Nullable Received get(BlockPos origin) {

@@ -67,7 +67,7 @@ class TrendPlotTest {
 
     @Test
     void eachLineTakesItsOwnScaleAndAFlatLineStandsAtMidHeight() {
-        var a = TrendPlot.Area.of(BOX);
+        var a = TrendPlot.layout(BOX, List.of(), M).area();
         assertEquals(a.y1(), TrendPlot.y(a, 50, 50, 60), "the least at the bottom level");
         assertEquals(a.y0(), TrendPlot.y(a, 60, 50, 60), "the most at the top level");
         assertEquals(a.y0(), TrendPlot.y(a, 5.5f, 3.5f, 5.5f), "another line's most at the same top");
@@ -80,7 +80,7 @@ class TrendPlotTest {
 
     @Test
     void noTwoNumbersOrMarksCoverEachOther() {
-        var a = TrendPlot.Area.of(BOX);
+        var a = TrendPlot.layout(BOX, List.of(), M).area();
         // Three lines starting at the same place (their least), as lines on their own scales often do.
         var numbers = new int[][] {{a.x0(), a.y1()}, {a.x0(), a.y1()}, null, {a.x0(), a.y1() - 3}};
         var places = TrendPlot.numberPlaces(a, numbers, M);
@@ -93,7 +93,7 @@ class TrendPlotTest {
                         || Math.abs(p[2] - q[2]) >= 9, "numbers " + (p[0] + 1) + " and " + (q[0] + 1) + " cover each other");
             }
         // A narrow plot keeps the oldest mark and now, and drops a third that would run into them.
-        var narrow = TrendPlot.Area.of(new Rect(5, 91, 200, 96));
+        var narrow = TrendPlot.layout(new Rect(5, 91, 200, 96), List.of(), M).area();
         var marks = List.of("30 minutes ago", "20 min", "10 min", "now");
         var kept = TrendPlot.markPlaces(narrow, marks, M);
         assertEquals(0, kept.getFirst()[0]);

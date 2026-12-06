@@ -143,6 +143,117 @@ class PlantKindsTest {
             assertEquals(Set.of("convection_a", "convection_b", "radiant_a", "radiant_b", "fuel"), drawnPorts(heater));
     }
 
+    /** The direction {@code physicalPorts} gives port {@code id} of a tile of {@code type} with {@code params}. */
+    private static com.wormzjl.icheme.science.flowsheet.Port.Direction direction(String type, Params params, String id) {
+        var ports = PlantKinds.physicalPorts(type, params);
+        assertNotNull(ports);
+        return ports.stream().filter(p -> p.id().equals(id)).findFirst().orElseThrow(() -> new AssertionError(id + " not in " + ports)).direction();
+    }
+
+    @Test
+    void aBuiltNozzleTakesItsDirectionFromItsRoleAndATanksBottomNozzlesAgree() {
+        var in = com.wormzjl.icheme.science.flowsheet.Port.Direction.IN;
+        var out = com.wormzjl.icheme.science.flowsheet.Port.Direction.OUT;
+        // D12: a tank's bottom nozzles share one role, filled and drawn alike; unconnected, its phase rule (it draws the liquid
+        // first) makes each an outlet, bottom/2 as bottom/1.
+        var tank = EquipmentShape.storage(EquipmentShape.Kind.TANK, 12, 8, EquipmentShape.Heading.NORTH, 0);
+        var tankParams = PlantKinds.params(tank);
+        assertEquals(out, direction("storage_tank", tankParams, "bottom/1"));
+        assertEquals(out, direction("storage_tank", tankParams, "bottom/2"));
+        assertEquals(out, direction("storage_tank", tankParams, "overflow"));
+        // A fired heater's coils and fuel by their roles.
+        var heater = PlantKinds.params(EquipmentShape.unit(EquipmentShape.Kind.CABIN_HEATER, 4, 6, EquipmentShape.Heading.NORTH, 3));
+        assertEquals(in, direction("fired_heater", heater, "convection_a"));
+        assertEquals(out, direction("fired_heater", heater, "convection_b"));
+        assertEquals(in, direction("fired_heater", heater, "radiant_a"));
+        assertEquals(out, direction("fired_heater", heater, "radiant_b"));
+        assertEquals(in, direction("fired_heater", heater, "fuel"));
+        // The role table and the fixed DCS-only ports agree wherever both name a port.
+        for (var built : EquipmentShape.Kind.values()) {
+            var kind = PlantKinds.structure(built, false, DESIGNED);
+            if (kind == null || kind.placeholder()) continue;
+            for (var role : EquipmentShape.Role.values()) {
+                var port = PlantKinds.port(kind.type(), role, 1);
+                var fixed = port == null ? null : PlantKinds.auxiliaryPortDirection(kind.type(), port);
+                if (fixed == null || role.inlet() == null) continue;
+                assertEquals(Boolean.valueOf(fixed == in), role.inlet(), built + " " + role + " at " + port);
+            }
+        }
+        // A tank's overflow, named by its shape: the fixed port and the role both say outlet.
+        assertEquals("overflow", PlantKinds.port(tank, EquipmentShape.Role.OVERFLOW, 1));
+        assertEquals(out, PlantKinds.auxiliaryPortDirection("storage_tank", "overflow"));
+        assertEquals(Boolean.FALSE, EquipmentShape.Role.OVERFLOW.inlet());
+    }
+
+    @Test
+    void everyBuiltNozzlePortItsModelDeclaresPointsTheModelsWay() {
+        // D12: the sheet orients a stream by the model's ports (PlantSheet.sense), so a nozzle's role must agree with them.
+        var heading = EquipmentShape.Heading.NORTH;
+        var still = EquipmentShape.unit(EquipmentShape.Kind.BATCH_STILL, 500, 1, heading, 0);
+        var fired = still.withStill(still.still().withHeater(BatchStillOptions.Heater.LIQUID));
+        var shapes = List.of(
+                EquipmentShape.drum(3, 6, EquipmentShape.Orientation.VERTICAL, heading, 4,
+                        List.of(new EquipmentShape.Connection(1, 5, 0), new EquipmentShape.Connection(1, 6, 0))),
+                EquipmentShape.storage(EquipmentShape.Kind.TANK, 12, 8, heading, 0),
+                EquipmentShape.storage(EquipmentShape.Kind.SPHERE, 8, 1, heading, 2),
+                still, fired, fired.withStill(fired.still().withCondenser(BatchStillOptions.Condenser.NONE)),
+                EquipmentShape.unit(EquipmentShape.Kind.VERTICAL_HEATER, 2.5, 4, heading, 3),
+                EquipmentShape.unit(EquipmentShape.Kind.CABIN_HEATER, 4, 6, heading, 3),
+                PrimeMoverUnit.shape(PrimeMover.Family.GAS_TURBINE, 1, false),
+                PrimeMoverUnit.shape(PrimeMover.Family.GAS_TURBINE, 1, true));
+        for (var shape : shapes) {
+            var kind = PlantKinds.structure(shape);
+            assertNotNull(kind);
+            var params = PlantKinds.used(PlantKinds.params(shape), java.util.Map.of());
+            var model = UnitTypes.model(kind.type());
+            assertNotNull(model);
+            var declared = new java.util.HashMap<String, com.wormzjl.icheme.science.flowsheet.Port.Direction>();
+            for (var port : model.ports(params)) declared.put(port.id(), port.direction());
+            if (kind.type().equals("fired_heater"))
+                for (var passage : model.passages(params)) {
+                    declared.put(passage.a(), com.wormzjl.icheme.science.flowsheet.Port.Direction.IN);
+                    declared.put(passage.b(), com.wormzjl.icheme.science.flowsheet.Port.Direction.OUT);
+                }
+            var ports = PlantKinds.physicalPorts(kind.type(), params);
+            assertNotNull(ports);
+            for (var port : ports) {
+                var expected = declared.get(port.id());
+                if (expected != null) assertEquals(expected, port.direction(), shape.kind() + " " + port.id());
+            }
+        }
+        assertEquals(com.wormzjl.icheme.science.flowsheet.Port.Direction.OUT,
+                direction("gas_turbine", PlantKinds.params(PrimeMoverUnit.shape(PrimeMover.Family.GAS_TURBINE, 1, true)), "steam"),
+                "a gas turbine's coil sends its steam out");
+    }
+
+    @Test
+    void aDrumSideNozzleUsedAsAnOutletDrawsAsAnOutlet() {
+        var heading = EquipmentShape.Heading.NORTH;
+        var drum = EquipmentShape.drum(3, 6, EquipmentShape.Orientation.VERTICAL, heading, 4,
+                List.of(new EquipmentShape.Connection(1, 5, 0), new EquipmentShape.Connection(1, 6, 0)));
+        var specs = List.of(new PlantSheet.Spec("d", "V-1", "", PlantKinds.structure(drum), PlantKinds.params(drum), List.of(1L), "", 0, 0),
+                new PlantSheet.Spec("p", "P-1", "", PlantKinds.structure(EquipmentShape.Kind.PUMP, false, null), Params.none(), List.of(7L), "", 10, 0));
+        // D12: side/1 feeds the pump's suction, an inlet by its role, so the stream leaves the drum there; no flow is published.
+        var nodes = List.of(new PlantSheet.Node(1, "d", "side/1", ""), new PlantSheet.Node(2, "p", null, ""));
+        var sheet = PlantSheet.build(specs, List.of(new PlantSheet.Island(nodes, List.of(new PlantSheet.Run(10, 0, 1, null, "in", Double.NaN)))));
+        var stream = sheet.streams().getFirst();
+        assertEquals("V-1", stream.from().tile());
+        assertEquals("side/1", stream.from().port());
+        var tile = sheet.tiles().stream().filter(t -> t.key().equals("d")).findFirst().orElseThrow();
+        var out = com.wormzjl.icheme.science.flowsheet.Port.Direction.OUT;
+        assertEquals(out, direction(tile.type(), tile.params(), "side/1"), "the side nozzle used as an outlet draws as one");
+        assertEquals(com.wormzjl.icheme.science.flowsheet.Port.Direction.IN, direction(tile.type(), tile.params(), "side/2"),
+                "an unconnected side nozzle keeps its bulk role's default, an inlet");
+        // The same nozzle filled from a source draws as an inlet.
+        var fed = PlantSheet.build(specs.subList(0, 1), List.of(new PlantSheet.Island(List.of(new PlantSheet.Node(1, "d", "side/1", ""),
+                PlantSheet.Node.open(5, PlantSheet.SOURCE + "Feed")), List.of(new PlantSheet.Run(11, 1, 0, null, null, Double.NaN)))));
+        var fedTile = fed.tiles().getFirst();
+        assertEquals(com.wormzjl.icheme.science.flowsheet.Port.Direction.IN, direction(fedTile.type(), fedTile.params(), "side/1"));
+        // The direction survives the sheet's wire form.
+        var loaded = PlantSheet.load(sheet.save()).tiles().stream().filter(t -> t.key().equals("d")).findFirst().orElseThrow();
+        assertEquals(out, direction(loaded.type(), loaded.params(), "side/1"));
+    }
+
     @Test
     void stillWaterFuelAndVapourPortsFollowTheInstalledOptions() {
         var still = EquipmentShape.unit(EquipmentShape.Kind.BATCH_STILL, 500, 1, EquipmentShape.Heading.NORTH, 0);

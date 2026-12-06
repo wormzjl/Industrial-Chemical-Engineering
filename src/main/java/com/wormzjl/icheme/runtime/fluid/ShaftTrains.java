@@ -186,11 +186,17 @@ public final class ShaftTrains implements IslandCoordinator.Shafts {
             return new Duty(flow, pressure, setFlow, setPressure, null, law, head, Double.NaN, suction, Double.NaN, Double.NaN, Double.NaN);
         }
 
-        /** A held member has no hydraulic slice. Its head is the casing's curve at the column's modeled flow. */
+        /**
+         * A held member has no hydraulic slice. Its head is reconstructed, not measured: the casing's own curve at the
+         * column's modeled flow and the speed share (no density, so {@link #pumpHead} reads the curve). Head regulation on it
+         * holds the rated head on that curve (owner decision D5 A of the Codex GUI/runtime review); no discharge pressure
+         * of the loop enters it.
+         */
         static Duty columnPump(CentrifugalPump pump, double flow, double speed) {
             return machine(flow, Double.NaN, 0, 0, pump, Double.NaN, Double.NaN, Double.NaN, Double.NaN, speed, Double.NaN);
         }
 
+        /** The head, m: measured from the booked rise on its density; a held member's ({@link #columnPump}) reconstructed from its curve. */
         double pumpHead(CentrifugalPump pump) {
             return density > 0 ? head / (density * CentrifugalPump.GRAVITY) : pump.head(flow, speed);
         }
@@ -1250,6 +1256,8 @@ public final class ShaftTrains implements IslandCoordinator.Shafts {
                 if (registration != null && registration.device().control() instanceof FlowControl.Machine machine
                         && machine.law() instanceof CentrifugalPump pump) {
                     run.target = pump.ratedHead();
+                    // The head read back: a booked slice's rise over its density, or for a held column casing a value
+                    // reconstructed from the same curve (Duty.columnPump), not measured; it meets the target once the speed does.
                     // Until the first booking, start on the shutoff curve so the pump can make its first duty sample.
                     double flow = sample == null ? 0 : sample.flow();
                     if (sample != null) run.measured = sample.pumpHead(pump);

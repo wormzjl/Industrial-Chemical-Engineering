@@ -262,25 +262,24 @@ class DeviceColumnTest {
     void aTowersControlFitsTheDoorAtEverySupportedWidth() {
         var texts = new HeatControlColumnTest.Recording();
         assertTrue(DeviceColumn.towerControl(null, texts).isEmpty());
-        for (boolean target : new boolean[]{false, true})
-            for (boolean edit : new boolean[]{false, true}) {
-                var rows = DeviceColumn.towerControl(new DeviceColumn.TowerControl(edit, target, "299.0", "K"), texts);
-                var control = assertInstanceOf(Column.Group.class, rows.getFirst());
-                assertEquals(1, rows.size());
-                assertEquals(1, control.rows().size());
-                if (edit) assertEquals("towerTemperature", assertInstanceOf(Column.Field.class, control.rows().getFirst()).key());
-                else assertEquals("reading:tower_target", assertInstanceOf(Column.Reading.class, control.rows().getFirst()).key());
-                for (int width = 300; width <= 790; width += 7) {
-                    var column = Column.place(rows, 10, 74, FluidGuiLayout.side(width) - 10, M, Column.Metrics.COMPACT);
-                    for (var p : column.rows()) {
-                        assertTrue(p.rect().right() <= column.bounds().right(), "a row at " + width);
-                        for (var t : p.texts()) assertTrue(M.width(t) <= p.rect().w(), "a text cut at " + width + ": " + t);
-                        for (var slot : p.slots().values()) assertTrue(slot.inside(p.rect()) && slot.w() >= 40, "a box at " + width + ": " + slot);
-                    }
-                    column.slots();
-                    assertInLine(column, "tower at " + width);
+        for (boolean edit : new boolean[]{false, true}) {
+            var rows = DeviceColumn.towerControl(new DeviceColumn.TowerControl(edit, "299.0", "K"), texts);
+            var control = assertInstanceOf(Column.Group.class, rows.getFirst());
+            assertEquals(1, rows.size());
+            assertEquals(1, control.rows().size());
+            if (edit) assertEquals("towerTemperature", assertInstanceOf(Column.Field.class, control.rows().getFirst()).key());
+            else assertEquals("reading:tower_target", assertInstanceOf(Column.Reading.class, control.rows().getFirst()).key());
+            for (int width = 300; width <= 790; width += 7) {
+                var column = Column.place(rows, 10, 74, FluidGuiLayout.side(width) - 10, M, Column.Metrics.COMPACT);
+                for (var p : column.rows()) {
+                    assertTrue(p.rect().right() <= column.bounds().right(), "a row at " + width);
+                    for (var t : p.texts()) assertTrue(M.width(t) <= p.rect().w(), "a text cut at " + width + ": " + t);
+                    for (var slot : p.slots().values()) assertTrue(slot.inside(p.rect()) && slot.w() >= 40, "a box at " + width + ": " + slot);
                 }
+                column.slots();
+                assertInLine(column, "tower at " + width);
             }
+        }
         for (var key : List.of("inlet_temperature", "tower_basin_temperature", "bottom_pressure.hint", "tower_cooling_duty", "tower_return", "tower_evaporation", "tower_other_losses", "fan_power", "tower_speed")) texts.get(key);
         assertEquals(Set.of(), texts.missing);
     }
@@ -600,7 +599,7 @@ class DeviceColumnTest {
     /** A control valve's page led by its Sensor group, as FluidDeviceScreen builds it: {@code valve} the set point the selection shows. */
     private static DeviceColumn.Input sensorValve(boolean edit, List<DeviceColumn.SensorChoice> choices, DeviceColumn.Valve valve, int readings, HeatControlColumn.Texts t) {
         return new DeviceColumn.Input(Kind.VALVE, edit, false, true, "kPa", "°C", "/min", valve, new DeviceColumn.Opening(choices.stream().anyMatch(DeviceColumn.SensorChoice::selected) ? .42 : 1, ""),
-                false, null, null, DeviceColumn.sensors(choices, edit, t), phases("volume", false), meters(readings));
+                false, null, null, DeviceColumn.sensors(choices, null, edit, t), phases("volume", false), meters(readings));
     }
 
     @Test

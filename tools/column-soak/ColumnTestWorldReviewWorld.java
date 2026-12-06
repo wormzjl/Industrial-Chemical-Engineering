@@ -38,7 +38,8 @@ import java.util.LinkedHashMap;
  * ({@link CrudeUnitPlant.Rig#fed}). After 1600 online ticks more the charge and wash pumps hold their discharge targets, the
  * desalter takes its wash water ({@link #assertPumpsAndWash}) and the column's feed still carries the charge ({@link #FEED_SHARE}).
  *
- * <p>Runs only when named: {@code ./gradlew runReviewWorldServer -PreviewBatch=review-column-test-world}.
+ * <p>Kept in {@code tools/column-soak/}; copy it into {@code src/fluidGameTest/java/com/wormzjl/icheme/fluid/gametest/}, then run
+ * {@code ./gradlew runReviewWorldServer -PreviewBatch=review-column-test-world} (README).
  */
 @GameTestHolder("icheme_review")
 @PrefixGameTestTemplate(false)

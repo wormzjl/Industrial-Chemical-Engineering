@@ -41,7 +41,7 @@ public final class Proposal {
 
     /**
      * {@code sheet} with every Auto item at {@code proposal}'s size: a column's door at its diameter and at its Auto members' counts
-     * (S3b), every other size a fact; a Fixed item stays as the player keeps it. Facts of an item the sheet no longer holds go. A
+     * (S3b), every size that is a fact ({@link UnitSize#fact}) kept; a Fixed item stays as the player keeps it. Facts of an item the sheet no longer holds go. A
      * copy: {@code sheet} is unchanged.
      */
     public static Flowsheet applied(Flowsheet sheet, Sized proposal) {
@@ -54,7 +54,7 @@ public final class Proposal {
         for (var entry : proposal.units().entrySet()) {
             var held = facts.unit(entry.getKey());
             var size = entry.getValue().size();
-            if (held.mode() == SizingFacts.Mode.AUTO && !(size instanceof ColumnSizing.Size) && !(size instanceof ValveSizing.Size)) facts = facts.with(entry.getKey(), held.with(size));
+            if (held.mode() == SizingFacts.Mode.AUTO && (size == null || size.fact())) facts = facts.with(entry.getKey(), held.with(size));
         }
         for (var entry : proposal.lines().entrySet()) {
             var held = facts.line(entry.getKey());

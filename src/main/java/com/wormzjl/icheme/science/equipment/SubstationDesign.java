@@ -89,7 +89,7 @@ final class SubstationDesign extends UnitDesign {
     @Override
     public Line held(EquipmentShape shape) {
         double kw = shape.diameter();
-        return new Line("substation.rating", sizeText(kw), whole(com.wormzjl.icheme.science.machine.ElectricStore.bufferMinutes()));
+        return new Line("substation.rating", sizeText(kw), whole(bufferMinutes()));
     }
 
     @Override
@@ -310,5 +310,10 @@ final class SubstationDesign extends UnitDesign {
                 for (double zc : new double[]{z0, z1})
                     u.box(new double[]{xc - .06, top - .12, zc - .06}, new double[]{xc + .06, top + .04, zc + .06}, Material.STEELWORK, false);
         }
+    }
+
+    /** The play minutes a substation's buffer carries its rated power: {@code ElectricStore.BUFFER_TICKS} in play seconds. */
+    static double bufferMinutes() {
+        return com.wormzjl.icheme.science.fluid.SimulationTime.playSeconds(com.wormzjl.icheme.science.machine.ElectricStore.BUFFER_TICKS) / 60;
     }
 }

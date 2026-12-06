@@ -18,13 +18,12 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class DisplayWallTexturesTest {
     @Test
-    void allWallSizesKeepTheOriginalFramebufferBudget() {
+    void everyWallSizeKeepsTheFramebufferBudgetAtTheLargestDensity() {
         for (int cols = WallShapes.MIN_COLS; cols <= WallShapes.MAX_COLS; cols++) {
             for (int rows = WallShapes.MIN_ROWS; rows <= WallShapes.MAX_ROWS; rows++) {
                 int density = DisplayWallTextures.targetPixelsPerPanel(cols, rows);
@@ -82,13 +81,6 @@ class DisplayWallTexturesTest {
     }
 
     @Test
-    void otherMirroredPagesStillUseTheForeground() {
-        assertNotNull(DisplayWallTextures.foregroundCapture("TAGS", 128));
-        assertNotNull(DisplayWallTextures.foregroundCapture("TRENDS", 128));
-        assertNull(DisplayWallTextures.foregroundCapture("", 128));
-    }
-
-    @Test
     void flowReversalDoesNotInvalidateTheCachedScreenPicture() {
         var origin = new BlockPos(100, 20, -100);
         try {
@@ -97,7 +89,7 @@ class DisplayWallTexturesTest {
             var signs = new CompoundTag();
             signs.putByte("charge", (byte) 1);
             picture.put("flowDirections", signs);
-            DisplayWallViews.accept(origin, picture, 100);
+            DisplayWallViews.accept(origin, picture);
             var first = DisplayWallViews.get(origin);
             assertNotNull(first);
             assertEquals(1, first.flowDirections().getByte("charge"));
@@ -105,7 +97,7 @@ class DisplayWallTexturesTest {
 
             var reverse = picture.copy();
             reverse.getCompound("flowDirections").putByte("charge", (byte) -1);
-            DisplayWallViews.accept(origin, reverse, 200);
+            DisplayWallViews.accept(origin, reverse);
             var next = DisplayWallViews.get(origin);
             assertNotNull(next);
             assertEquals(first.serial(), next.serial());
@@ -113,7 +105,7 @@ class DisplayWallTexturesTest {
             assertEquals(1, picture.getCompound("flowDirections").getByte("charge"));
 
             reverse.putString("plant", "new plant");
-            DisplayWallViews.accept(origin, reverse, 300);
+            DisplayWallViews.accept(origin, reverse);
             var changed = DisplayWallViews.get(origin);
             assertNotNull(changed);
             assertTrue(changed.serial() > next.serial());
@@ -145,12 +137,9 @@ class DisplayWallTexturesTest {
     }
 
     @Test
-    void repaintPrefersTheFocusedWallAndThenTheNearestWall() {
-        assertTrue(DisplayWallTextures.takesPriority(true, 25, false, 4));
-        assertFalse(DisplayWallTextures.takesPriority(false, 4, true, 25));
-        assertTrue(DisplayWallTextures.takesPriority(false, 4, false, 25));
-        assertFalse(DisplayWallTextures.takesPriority(false, 25, false, 4));
-        assertFalse(DisplayWallTextures.takesPriority(false, 4, false, 4));
+    void detailsStopWhereTheDepthBufferCanNoLongerHoldTheTracesInFrontOfThePicture() {
+        // sqrt(1/512 block x 0.05 block x 2^24) = sqrt(1638.4): the traces' gap at the 24-bit depth step.
+        assertEquals(40.48, DisplayWallRenderer.DETAIL_REACH, .01);
     }
 
     private record Text(String text, float x, float y, float scale) {}

@@ -37,11 +37,11 @@ class FluidControlEditsTest {
 
     @Test
     void anInducedTowerAcceptsOnlyItsTemperatureTarget() {
-        var saved = CoolingTower.induced(10, 2, 2, 1).withControl(CoolingTower.Mode.FAN_SPEED, .4, 298.15);
-        var requested = CoolingTower.induced(12, 3, 1, 1).withControl(CoolingTower.Mode.TARGET_TEMPERATURE, .8, 301.15);
-        var accepted = FluidNetwork.towerTarget(saved, requested);
-        assertEquals(saved.withControl(CoolingTower.Mode.TARGET_TEMPERATURE, .4, 301.15), accepted);
-        assertThrows(IllegalArgumentException.class, () -> FluidNetwork.towerTarget(accepted, saved));
+        var saved = CoolingTower.induced(10, 2, 2, 1);
+        var requested = CoolingTower.induced(12, 3, 1, 1).withSetPoint(301.15);
+        assertEquals(saved.withSetPoint(301.15), FluidNetwork.towerTarget(saved, requested), "only the target moves, never the geometry");
+        assertThrows(IllegalArgumentException.class, () -> CoolingTower.induced(10, 2, 2, 1).withControl(CoolingTower.Mode.FAN_SPEED, .4, 298.15),
+                "a fan tower has no manual fan speed");
         assertThrows(IllegalArgumentException.class, () -> FluidNetwork.towerTarget(CoolingTower.natural(60), requested));
     }
 

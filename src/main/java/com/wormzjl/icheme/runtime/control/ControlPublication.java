@@ -327,7 +327,7 @@ final class ControlPublication {
             if (!stream.key().equals(key)) continue;
             var node = sheet.pipeNodes().get(stream.pipe());
             var island = node == null ? null : islands.computeIfAbsent(node, id -> Optional.ofNullable(world.acceptedIsland(id))).orElse(null);
-            current.streams().put(key, PlantStreamDetails.sample(stream, island, world.components(), world.molecularWeights()));
+            current.streams().put(key, PlantStreamDetails.sample(stream, island, world.components()));
             return;
         }
     }
@@ -380,7 +380,6 @@ final class ControlPublication {
             row.putUUID("id", id);
             row.putLong("position", terminal.position().asLong());
             row.putString("name", terminal.settings().name());
-            row.putLong("revision", wall.revision());
             row.putBoolean("linked", linked);
             row.putBoolean("reachable", reachable);
             rows.add(row);
@@ -733,14 +732,17 @@ final class ControlPublication {
         return list;
     }
 
+    /**
+     * The settings an air cooler's own controller shows: until an input is chosen, the cooler's own outlet-temperature target
+     * supplies the unit and value. A cooler in another mode has no temperature target, so the controller's own settings show, as
+     * any controller's with no input does (D10: no invented target).
+     */
     static ControlSettings displaySettings(ControlSettings settings, @Nullable HeatUnit heat) {
-        if (heat == null || heat.unit() != HeatSides.Unit.AIR_COOLER || settings.sensor() != null)
+        if (heat == null || heat.unit() != HeatSides.Unit.AIR_COOLER || settings.sensor() != null
+                || heat.control().mode() != HeatUnit.Mode.OUTLET_TEMPERATURE)
             return settings;
-        // Until an input is chosen, the cooler's own temperature target supplies the unit and value.
-        var control = heat.control();
-        double target = control.mode() == HeatUnit.Mode.OUTLET_TEMPERATURE ? control.target() : 313.15;
         return new ControlSettings(settings.name(), settings.enabled(), null, settings.output(),
-                Sensor.Unit.KELVIN, target, settings.action(), settings.hand());
+                Sensor.Unit.KELVIN, heat.control().target(), settings.action(), settings.hand());
     }
 
     private CompoundTag snapshot(

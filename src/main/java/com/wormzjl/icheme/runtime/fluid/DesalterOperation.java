@@ -53,7 +53,7 @@ public final class DesalterOperation {
     /** The temperature a first table starts from, K, where no table was solved before: the job's guess only. */
     static final double GUESS=380;
     /** The notices a unit's status names. */
-    public static final String NO_SET="NO SET PRESSURE",TABLE_REFUSED="TABLE REFUSED",BRINE_HELD="BRINE HELD",OVERFULL="OVERFULL";
+    public static final String NO_SET="NO SET PRESSURE",TABLE_REFUSED="TABLE REFUSED",BRINE_HELD="BRINE HELD",OVERFULL="OVERFULL",SET_REFUSED="SET PRESSURE REFUSED";
 
     /** Where the tables are solved: on a worker, the outcome handed back on the server thread (null: the worker did not finish it). */
     public interface Solves {
@@ -315,13 +315,16 @@ public final class DesalterOperation {
         if(!DesalterCut.cut(reg))return;
         var spec=reg.spec();var geometry=spec.geometry();double capacity=geometry.capacity(),set=cut.pressureSet(r.unit,spec),C=time().seconds(CYCLE_TICKS);
         var notices=new ArrayList<String>();for(var x:r.notices)if(x.startsWith(TABLE_REFUSED))notices.add(x);
+        // A pressure set the safety valve refuses (DesalterCut.pressureSet): a controller's plan, the stored set acting; or the stored set, none acting. Named here.
+        var refusal=cut.pressureRefusal(r.unit,spec);if(refusal!=null)notices.add(SET_REFUSED+": "+refusal);
         var c=cut.unit(r.unit).contents();
         double[] n=c.account().moles().clone();double energy=c.account().energy();var solids=c.solids();
         TagSet held=tagged()?cut.tagsOf(c):null;
         var t=r.table;
         r.field=0;
-        // A unit with no set pressure takes nothing until the player sets one (option O-a (a1)).
-        if(!(set>0)){notices.add(NO_SET+": the vessel takes nothing until it has a set pressure");r.notices=List.copyOf(notices);r.oilIn=r.oilOut=r.waterIn=r.waterOut=0;return;}
+        // A unit with no set pressure takes nothing until the player sets one (option O-a (a1)); one whose set the safety valve
+        // refuses likewise, its refusal named above.
+        if(!(set>0)){if(refusal==null)notices.add(NO_SET+": the vessel takes nothing until it has a set pressure");r.notices=List.copyOf(notices);r.oilIn=r.oilOut=r.waterIn=r.waterOut=0;return;}
 
         // 1-2. The inlets as of the tick, times the oil account's room. No cap by the vessel's room (a correction to the plan's
         // "while filling, at most the volume room", measured at the build: read at every cycle, the brine's draw left that room

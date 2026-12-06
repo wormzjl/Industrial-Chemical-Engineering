@@ -97,11 +97,10 @@ class PlaceFactsTest {
     }
 
     @Test
-    void streamDefaultsAndOverridesPersistAndLayoutEditsStayIndependent() throws Exception {
+    void streamNamesPersistAndLayoutEditsStayIndependent() throws Exception {
         var image = ControlFacts.load(TagParser.parseTag(Files.readString(Path.of("src/test/resources/compat/control/control-7-streams.snbt"))));
         var before = image.panel(CONSOLE);
         var stored = before.streams().get("open:10");
-        assertEquals("Crude charge", stored.defaultName());
         assertEquals("Feed 1", stored.name());
         assertEquals(List.of(new ControlFacts.Place(14, -28), new ControlFacts.Place(56, 70)), stored.route());
 
@@ -109,8 +108,8 @@ class PlaceFactsTest {
         var moved = ControlFacts.Panel.styled(renamed, "open:10", null, List.of(new ControlFacts.Place(56, 42)));
         var changed = ControlService.Intent.NONE.streams(moved).apply(before);
         assertEquals(before.revision() + 1, changed.revision());
-        assertEquals(new ControlFacts.StreamStyle("Crude charge", "", List.of(new ControlFacts.Place(56, 42))), changed.streams().get("open:10"));
-        assertEquals(changed, changed.withStreamDefaults(Map.of("open:10", "Don't overwrite")));
+        // A reset keeps only the route: the stream shows its device label again.
+        assertEquals(new ControlFacts.StreamStyle("", List.of(new ControlFacts.Place(56, 42))), changed.streams().get("open:10"));
         assertEquals(changed, ControlFacts.Panel.load(changed.save()));
         assertFalse(console(Map.of()).save().contains("streamStyles"));
     }

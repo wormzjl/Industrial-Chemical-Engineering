@@ -85,6 +85,11 @@ public class GuideScreen extends Screen {
         return screen;
     }
 
+    /** Whether opening this screen completes the guide's opening step: every way in except an item lookup, a tour's "Show me" included. */
+    boolean completesOpening() {
+        return !itemLookup;
+    }
+
     void cacheItems(GuideItemsScreen items) {
         this.items = items;
     }
@@ -135,7 +140,6 @@ public class GuideScreen extends Screen {
     public static GuideScreen showing(String step, net.minecraft.client.gui.screens.@org.jetbrains.annotations.Nullable Screen parent) {
         var screen = new GuideScreen();
         screen.parent = parent;
-        screen.itemLookup = true;
         if (guide().step(step) != null) {
             screen.open = step.substring(0, step.indexOf('/'));
             screen.initialStepAnchor = "step:" + step;
@@ -173,7 +177,7 @@ public class GuideScreen extends Screen {
 
     @Override
     protected void init() {
-        if (!itemLookup) GuideClient.report(OPENED);
+        if (completesOpening()) GuideClient.report(OPENED);
         if (open == null) {
             var current = GuideClient.progress().current(guide());
             open = current == null ? guide().chapters().getFirst().id() : current.substring(0, current.indexOf('/'));

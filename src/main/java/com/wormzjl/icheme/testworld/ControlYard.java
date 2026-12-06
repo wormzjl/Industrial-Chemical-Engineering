@@ -82,25 +82,22 @@ public final class ControlYard {
      * to try. {@code east}: east of the main wall; {@code slot}: 0 next to the wall, outward.
      */
     public enum Example {
-        LEVEL_HOLD(1, "Level hold", List.of("Level hold"), List.of("Change the", "feed valve:", "level holds"), false, 0),
-        PRESSURE_HOLD(2, "Pressure hold", List.of("Pressure hold"), List.of("Change the", "feed valve:", "2 bar holds"), false, 1),
-        HIGH_LEVEL_CUTOFF(3, "High-level cutoff", List.of("High-level cutoff"), List.of("Fills, then", "shuts. Press", "Reset in box"), false, 2),
-        RATIO(4, "Ratio", List.of("Ratio"), List.of("Change valve", "A: B follows", "at 0.25"), true, 0),
-        CASCADE(5, "Cascade", List.of("Cascade"), List.of("Change the", "hot valve:", "cold follows"), true, 1),
-        OVERRIDE(6, "Override", List.of("Override"), List.of("Wait: a low", "tank wins", "over heat"), true, 2),
-        FILTER_CHANGEOVER(7, "Filter changeover", List.of("Filter", "changeover"), List.of("Close hand", "valve: swaps"), true, 3),
-        FILL_AND_DRAIN(8, "Fill and drain cycle", List.of("Fill and drain", "cycle"), List.of("Watch the", "trend"), false, 3);
+        LEVEL_HOLD(1, List.of("Level hold"), List.of("Change the", "feed valve:", "level holds"), false, 0),
+        PRESSURE_HOLD(2, List.of("Pressure hold"), List.of("Change the", "feed valve:", "2 bar holds"), false, 1),
+        HIGH_LEVEL_CUTOFF(3, List.of("High-level cutoff"), List.of("Fills, then", "shuts. Press", "Reset in box"), false, 2),
+        RATIO(4, List.of("Ratio"), List.of("Change valve", "A: B follows", "at 0.25"), true, 0),
+        CASCADE(5, List.of("Cascade"), List.of("Change the", "hot valve:", "cold follows"), true, 1),
+        OVERRIDE(6, List.of("Override"), List.of("Wait: a low", "tank wins", "over heat"), true, 2),
+        FILTER_CHANGEOVER(7, List.of("Filter", "changeover"), List.of("Close hand", "valve: swaps"), true, 3),
+        FILL_AND_DRAIN(8, List.of("Fill and drain", "cycle"), List.of("Watch the", "trend"), false, 3);
 
         public final int number;
-        /** The wall's title and the log's name. */
-        public final String title;
         public final List<String> name, hints;
         public final boolean east;
         public final int slot;
 
-        Example(int number, String title, List<String> name, List<String> hints, boolean east, int slot) {
+        Example(int number, List<String> name, List<String> hints, boolean east, int slot) {
             this.number = number;
-            this.title = title;
             this.name = name;
             this.hints = hints;
             this.east = east;

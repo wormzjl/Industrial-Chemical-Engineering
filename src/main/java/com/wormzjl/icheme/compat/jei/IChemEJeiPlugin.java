@@ -2,7 +2,7 @@ package com.wormzjl.icheme.compat.jei;
 
 import com.mojang.datafixers.util.Either;
 import com.wormzjl.icheme.IChemE;
-import com.wormzjl.icheme.client.gui.tutorial.GuideClient;
+import com.wormzjl.icheme.ClientHooks;
 import com.wormzjl.icheme.registry.ModFluids;
 import com.wormzjl.icheme.registry.ModItems;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
@@ -10,7 +10,6 @@ import com.wormzjl.icheme.science.fluid.conversion.ConversionRule;
 import com.wormzjl.icheme.science.fluid.conversion.ConversionRules;
 import com.wormzjl.icheme.science.fluid.conversion.ConversionRuntime;
 import com.wormzjl.icheme.science.tutorial.equipment.EquipmentInfo;
-import com.wormzjl.icheme.world.item.EquipmentInfoItem;
 import mezz.jei.api.IModPlugin;
 import mezz.jei.api.JeiPlugin;
 import mezz.jei.api.constants.VanillaTypes;
@@ -83,7 +82,7 @@ public final class IChemEJeiPlugin implements IModPlugin {
         for (var item : BuiltInRegistries.ITEM) {
             var id = BuiltInRegistries.ITEM.getKey(item);
             if (!id.getNamespace().equals(IChemE.MOD_ID)) continue;
-            List<String> keys = item instanceof EquipmentInfoItem info ? EquipmentInfo.pageKeys(info.kind()) : EquipmentInfo.itemPageKeys(id.getPath());
+            List<String> keys = EquipmentInfo.descriptionKeys(id.getPath());
             var lines = new Component[keys.size()];
             for (int i = 0; i < lines.length; i++) lines[i] = Component.translatable(keys.get(i));
             registration.addIngredientInfo(item, lines);
@@ -135,17 +134,18 @@ public final class IChemEJeiPlugin implements IModPlugin {
     }
 
     private static void guideKey(ScreenEvent.KeyPressed.Pre event) {
-        if (GuideClient.KEY.matches(event.getKeyCode(), event.getScanCode()) && openGuide(event.getScreen())) event.setCanceled(true);
+        if (ClientHooks.client().guideKey(event.getKeyCode(), event.getScanCode()) && openGuide(event.getScreen())) event.setCanceled(true);
     }
 
     private static void guideMouse(ScreenEvent.MouseButtonPressed.Pre event) {
-        if (GuideClient.KEY.matchesMouse(event.getButton()) && openGuide(event.getScreen())) event.setCanceled(true);
+        if (ClientHooks.client().guideMouse(event.getButton()) && openGuide(event.getScreen())) event.setCanceled(true);
     }
 
     private static boolean openGuide(Screen screen) {
         var item = guideTarget(screen);
         if (item == null) return false;
-        GuideClient.openItemGuide(BuiltInRegistries.ITEM.getKey(item.getItem()).getPath(), screen);
+        // The target is on the open screen (guideTarget), which the guide returns to.
+        ClientHooks.client().openItemGuide(BuiltInRegistries.ITEM.getKey(item.getItem()).getPath());
         return true;
     }
 
@@ -154,15 +154,16 @@ public final class IChemEJeiPlugin implements IModPlugin {
         if (stack.isEmpty() || !BuiltInRegistries.ITEM.getKey(stack.getItem()).getNamespace().equals(IChemE.MOD_ID)) return;
         var item = guideTarget(Minecraft.getInstance().screen);
         if (item == null || !ItemStack.isSameItemSameComponents(stack, item)) return;
-        event.getTooltipElements().add(Either.left(Component.translatable("tutorial.icheme.jei.open_guide",
-                GuideClient.KEY.getTranslatedKeyMessage()).withStyle(ChatFormatting.GRAY)));
+        var key = ClientHooks.client().guideKeyName();
+        if (key == null) return;
+        event.getTooltipElements().add(Either.left(Component.translatable("tutorial.icheme.jei.open_guide", key).withStyle(ChatFormatting.GRAY)));
     }
 
     /** Resolve only a visible JEI ingredient, in the order the overlay and recipe GUI are drawn. */
     private static @Nullable ItemStack guideTarget(@Nullable Screen screen) {
         var jei = runtime;
         var mc = Minecraft.getInstance();
-        if (jei == null || screen == null || screen != mc.screen || mc.player == null || GuideClient.KEY.isUnbound()) return null;
+        if (jei == null || screen == null || screen != mc.screen || mc.player == null || ClientHooks.client().guideKeyName() == null) return null;
         var ingredients = jei.getIngredientListOverlay();
         if (ingredients.hasKeyboardFocus() || textFocused(screen)) return null;
         var recipes = jei.getRecipesGui();

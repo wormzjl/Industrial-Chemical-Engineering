@@ -319,7 +319,9 @@ the scheduled snapshot, with no process command.
 a member pump whose casing's train has no driver refuses Start (`ColumnPower.undriven`, `Refusal.NO_DRIVER`). Each
 cycle (`powered`) each fan side books its fans over the span that ran at the last speed and says whether it has power
 (banks without power hold natural draught: `airFeed(powered, natural)`, NO_POWER of member 0); each pump books its rated
-shaft power (`InlineMovers.ratedShaftPower`) times the last cycle's share; a pump without power gives NO_POWER with
+shaft power on the liquid it pumps (`InlineMovers.ratedShaftPower(mover, density)`, the loop's organic density from
+`pumpDensities`; none yet: the 1000 kg/m³ design liquid) times the last cycle's share, n parallel casings each taking
+1/n of the loop's flow; a pump without power gives NO_POWER with
 share 0. With the setting off, or `Members.NONE`, nothing books.
 
 **Time factor.** A cycle is `CYCLE_TICKS` online ticks and advances `cycleSeconds()` of process time; every per-cycle

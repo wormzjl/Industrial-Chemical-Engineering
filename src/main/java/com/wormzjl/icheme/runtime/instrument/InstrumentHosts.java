@@ -52,7 +52,7 @@ public final class InstrumentHosts {
             if(be instanceof Instrument.Holder h&&(!h.instruments().installed().isEmpty()||!h.instruments().sensors().isEmpty()||hasSocket||h.instruments().fitting()!=null||h.instruments().safetyValve()))equipped.put(be.getBlockPos().immutable(),extent);else equipped.remove(be.getBlockPos());
         }
         if (level.isClientSide() && (hasSocket || hadEquipment))
-            com.wormzjl.icheme.client.DataControlRenderer.socketsChanged(level);
+            com.wormzjl.icheme.ClientHooks.client().socketsChanged(level);
         // A pipe at a fitted valve's flange takes its offset from this index, so one that loaded first is refreshed now.
         if (level instanceof net.minecraft.server.level.ServerLevel server && be instanceof EquipmentShellBlockEntity shell
                 && (shell.instruments().safetyValve() || shell.instruments().blanketValve())) {
@@ -83,7 +83,7 @@ public final class InstrumentHosts {
             hadEquipment = equipped != null && equipped.remove(be.getBlockPos()) != null;
         }
         if (level.isClientSide() && hadEquipment)
-            com.wormzjl.icheme.client.DataControlRenderer.socketsChanged(level);
+            com.wormzjl.icheme.ClientHooks.client().socketsChanged(level);
     }
     public static List<com.wormzjl.icheme.runtime.control.DataPort> dataPorts(Level level,Vec3 centre,double radius){
         var result=new ArrayList<com.wormzjl.icheme.runtime.control.DataPort>();

@@ -69,7 +69,7 @@ class EquipmentNetworkCodecTest {
         // icheme-29: without the heat page's Clean and the column's CLEAN action (batch 2026-11-28-engine-equipment-tweaks).
         // icheme-30: the two together (main 0.37.3 merged into batch 2026-11-27-port-lines-and-desalter-unit).
         // icheme-32: a control box's program edit and push press (batch 2026-12-01-control-system, brief 5), a handle's index (brief 17).
-        assertEquals("icheme-38", NetworkProtocol.VERSION);
+        assertEquals("icheme-39", NetworkProtocol.VERSION);
         var request = new EquipmentNetwork.Deconstruct(AT, AT.north(5), 12345, 99, new VesselPlacement(4, -3, 2));
         assertEquals(request, roundTrip(EquipmentNetwork.Deconstruct.STREAM_CODEC, request));
 
@@ -77,7 +77,6 @@ class EquipmentNetworkCodecTest {
 
     /** The removal group's Repair and its structure state (batch 2026-11-16-fouling-corrosion, WP4, still icheme-5). */
     @Test void repairAndStructureStateRoundTrip() {
-        assertEquals("icheme-38", NetworkProtocol.VERSION);
         var repair = new EquipmentNetwork.Repair(AT, AT.north(5), -778, 12, new VesselPlacement(4, 2, -1));
         assertEquals(repair, roundTrip(EquipmentNetwork.Repair.STREAM_CODEC, repair));
         // RepairAnswer carries a Component, as DeconstructAnswer does: its codec needs the game's bootstrap, so it is not round-tripped here.

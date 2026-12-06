@@ -11,7 +11,6 @@ import com.wormzjl.icheme.runtime.control.ControlSettings;
 import com.wormzjl.icheme.runtime.control.DataPort;
 import com.wormzjl.icheme.runtime.control.ProgramFacts;
 import com.wormzjl.icheme.runtime.control.ValveSignal;
-import com.wormzjl.icheme.runtime.control.WallFacts;
 import com.wormzjl.icheme.runtime.fluid.FluidDeviceSpec;
 import com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology;
 import com.wormzjl.icheme.runtime.instrument.Instrument;
@@ -54,7 +53,7 @@ import java.util.UUID;
  * example is a {@link Plan}, pure: its vessels, its lines of pipes in pad cells, its fittings and its sensors, so a unit test
  * checks the cells without a world. The world builds the plan at once; its job then waits for the valves' commit, fits the
  * sensors and the valves' own flowmeters with their set flows, cables the network, and writes the facts a player's screens
- * would queue: a valve's own controller, a box's program, a beacon's settings, the station's trends and the wall's settings.
+ * would queue: a valve's own controller, a box's program, a beacon's settings, the station's trends and the wall's pairing.
  * Vessels are placed empty (D54) and fill from their own feed.
  *
  * <p>Sized for the default time factor ({@code SimulationTime.DEFAULT_FACTOR}, 4: a second of play is 4 process seconds,
@@ -720,7 +719,7 @@ public final class ControlExamples {
             return phase == Phase.WATCH && pending == null;
         }
 
-        /** The facts of section 4: the example's control, then the station's trends and arrangement and the wall's settings. */
+        /** The facts of section 4: the example's control, then the station's trends and arrangement and the wall's pairing. */
         private void facts(UUID wall) {
             var world = plant.world;
             var dimension = plant.level.dimension().location().toString();
@@ -789,8 +788,7 @@ public final class ControlExamples {
             var places = places();
             var trends = new ArrayList<UUID>(readings.values());
             YardKit.console(plant, station.identity(), trends, places, streamNames());
-            var layout = plan.example == ControlYard.Example.FILL_AND_DRAIN ? WallFacts.Layout.PANES : WallFacts.Layout.SHEET_READINGS;
-            YardKit.wallSettings(world, wall, station.identity(), layout, plan.example.title, trends, places);
+            YardKit.pairWall(world, wall, station.identity());
             IChemE.LOGGER.info("control_yard example={} station={} wall={} readings={}", plan.example.number, station.identity(), wall, readings.keySet());
         }
 

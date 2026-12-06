@@ -14,7 +14,7 @@ public record DcsDisplay(DcsView.Tab tab, DcsView.TagKind kind, String find, int
                          @Nullable UUID trend, @Nullable WallFacts.View frame, String pickKind, String pickKey, String pickSlot,
                          int firstTag, TemperatureUnit temperature, PressureUnit pressure, FlowRateUnit flow) {
     public static final DcsDisplay DEFAULT = initial(DcsView.Tab.FLOWSHEET);
-    /** Marks the wall's own menu in the existing control-panel opening data. Never a terminal viewport. */
+    /** Marks a display wall's source menu in the control-panel opening data. Never a terminal viewport. */
     public static final DcsDisplay WALL_SETTINGS = initial(DcsView.Tab.WALL);
     private static final int KEY = 128, PICK_KIND = 16;
 

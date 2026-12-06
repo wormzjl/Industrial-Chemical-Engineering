@@ -154,7 +154,7 @@ class DesalterControlsTest {
             public double feed(long x) { return plan[2]; }
             public double ratio(long x) { return plan[3]; }
         });
-        // No plan: the spec's sets. A plan outside a range: its bound.
+        // No plan: the spec's sets. A plan outside a range: its bound. A pressure plan a fitted safety valve refuses: the spec's set.
         assertEquals(spec.controlPressure(), w.cut.pressureSet(id, spec));
         assertEquals(spec.interfaceSet(), w.cut.interfaceSet(id, spec));
         assertEquals(spec.feedSet(), w.cut.feedSet(id, spec));
@@ -162,7 +162,7 @@ class DesalterControlsTest {
         plan[0] = 1;
         assertEquals(FluidDeviceSpec.MIN_RELIEF, w.cut.pressureSet(id, spec), "the pressure valve's least");
         plan[0] = 2e6;
-        assertEquals(Math.nextDown(1.2e6), w.cut.pressureSet(id, spec.withRelief(1.2e6, null)), "below a fitted safety valve's set");
+        assertEquals(spec.controlPressure(), w.cut.pressureSet(id, spec.withRelief(1.2e6, null)), "above a fitted safety valve's set: refused");
         plan[1] = spec.geometry().height();
         assertEquals(Math.nextDown(.9 * spec.geometry().height()), w.cut.interfaceSet(id, spec), "inside the vessel's range");
         assertTrue(spec.interfaceTakes(w.cut.interfaceSet(id, spec)));
@@ -215,5 +215,133 @@ class DesalterControlsTest {
         assertFalse(fit.reliefTakes(control), "an edit down to the control set is refused");
         assertFalse(fit.reliefTakes(control - 1000), "and one below it");
         assertTrue(fit.reliefTakes(control + 1000), "an edit above it is taken");
+    }
+
+    /**
+     * D7 A of the Codex GUI/runtime review: a controller's pressure plan at or above a fitted safety valve's set is refused
+     * at its read, as a column's refused plan is. The vessel keeps its own set, the page holds no pressure, the unit's status
+     * names the refusal and the stored set stays. A plan below the valve's set then acts and the notice goes.
+     */
+    @Test
+    void aPressurePlanAtOrAboveTheSafetyValvesSetIsRefusedAndTheStoredSetStays() {
+        var w = new EventPathWorld();
+        w.runTo(100);
+        long id = DesalterOperationTest.desalter(w, .05, 14e5, 20, .05, 14e5);
+        var record = w.registry.registrations().get(id);
+        double relief = Placement.fittedRelief(record.spec());
+        assertTrue(relief > DesalterOperationTest.SET, "the valve's set stands above the unit's: " + relief);
+        w.registry.submit(List.of(new WorldTopologyLedger.Edit(id, new WorldTopologyLedger.Registration(record.device(),
+                record.spec().withRelief(relief, null), record.revision() + 1))), w.ledger.nextIdentity(), null);
+        double[] plan = {relief};
+        w.cut.controlPlans(new DesalterCut.Plans() {
+            public double pressure(long x) { return plan[0]; }
+            public double interfaceHeight(long x) { return Double.NaN; }
+            public double feed(long x) { return Double.NaN; }
+            public double ratio(long x) { return Double.NaN; }
+        });
+        w.runTo(20000);
+        var spec = w.registry.registrations().get(id).spec();
+        assertEquals(relief, spec.relief(), 0, "the valve stays fitted");
+        assertEquals(DesalterOperationTest.SET, w.cut.pressureSet(id, spec), "a plan at the valve's set is refused: the vessel's own set acts");
+        assertNull(w.cut.held(id, spec), "a refused plan holds nothing");
+        var reading = w.cut.operation().reading(id);
+        assertEquals(DesalterOperationTest.SET, reading.pressure(), DesalterOperationTest.SET * 1e-9, "the vessel at its own set");
+        assertTrue(reading.notices().stream().anyMatch(n -> n.startsWith(DesalterOperation.SET_REFUSED)), "the refusal is named: " + reading.notices());
+        assertEquals(DesalterOperationTest.SET, spec.controlPressure(), "the stored set stays");
+        plan[0] = .5 * (DesalterOperationTest.SET + relief);
+        w.runTo(w.ledger.onlineTick() + 8000);
+        reading = w.cut.operation().reading(id);
+        assertEquals(plan[0], reading.pressure(), plan[0] * 1e-9, "a plan below the valve's set acts");
+        assertTrue(reading.notices().stream().noneMatch(n -> n.startsWith(DesalterOperation.SET_REFUSED)), "the notice goes: " + reading.notices());
+        assertEquals(plan[0], w.cut.held(id, spec).pressure().doubleValue(), "the page holds the plan");
+        assertEquals(DesalterOperationTest.SET, w.registry.registrations().get(id).spec().controlPressure(), "the stored set still stays");
+        DesalterCutTest.keptUp(w, "a desalter with a refused pressure plan");
+    }
+
+    /**
+     * D7 B of the Codex GUI/runtime review, at the source: a structure's re-registration onto a rebuilt shape
+     * ({@code StructureRegistration.refresh}) keeps the fitted safety valve and takes the shape's operating pressure, which is
+     * the set in force where the player set none. A design can put it at or above the kept valve: a valve fitted on the
+     * default 1.2 MPa starts at 1.32 MPa, and a sheet's or the constructor's shape may run at 1.5 MPa. That operating pressure
+     * is refused and the former one stays, so the stored set lies below the valve's; one below the valve's is taken, as is any
+     * where the valve is not kept or the player's set stands.
+     */
+    @Test
+    void aRebuiltDesalterNeverStoresASetAtOrAboveTheSafetyValveItKeeps() {
+        double design = com.wormzjl.icheme.science.equipment.EquipmentShape.DEFAULT_OPERATING_PRESSURE;
+        var former = FluidDeviceSpec.nitrogen(EventPathWorld.CATALOG).withGridArea(20).withDesalter(design, 0, 0);
+        double relief = Placement.fittedRelief(former);
+        assertEquals(1.32e6, relief, 1e-6, "fitted at 1.1 times the default 1.2 MPa");
+        var fitted = former.withRelief(relief, null);
+        double refreshed = FluidDeviceSpec.refreshedOperatingPressure(fitted, 1.5e6, relief);
+        assertEquals(design, refreshed, "a rebuilt shape at 1.5 MPa, above the kept valve: refused, the former stays");
+        var stored = fitted.withDesalter(refreshed, fitted.desalterPressure(), 0);
+        assertTrue(stored.controlPressure() < stored.relief(), "the stored set lies below the valve's: " + stored.controlPressure());
+        assertEquals(stored.controlPressure(), DesalterCut.storedSet(stored), "and is in force");
+        assertEquals(design, FluidDeviceSpec.refreshedOperatingPressure(fitted, relief, relief), "one at the valve's set: refused");
+        assertEquals(1.25e6, FluidDeviceSpec.refreshedOperatingPressure(fitted, 1.25e6, relief), "one below it: taken");
+        assertEquals(1.5e6, FluidDeviceSpec.refreshedOperatingPressure(fitted, 1.5e6, 0), "the valve not kept (no room on the new layout): taken");
+        var set = fitted.withDesalter(design, 1.1e6, 0);
+        assertEquals(1.5e6, FluidDeviceSpec.refreshedOperatingPressure(set, 1.5e6, relief), "the player's set stands: the design pressure is taken");
+        assertEquals(1.1e6, set.withDesalter(1.5e6, 1.1e6, 0).controlPressure(), "and the player's set stays in force");
+    }
+
+    /**
+     * D7 B of the Codex GUI/runtime review: a stored set at or above a fitted safety valve's set that still reaches the cycle
+     * (written here past the edits' checks, as a save from before the rule holds it) is refused as a controller's plan is,
+     * and the boundary's clamp is gone. No set is in force: the unit takes nothing, its status names the refusal (not NO SET
+     * PRESSURE), its contents stand still and its accounts clamp nothing. The valve's outlet, piped to a void at the ambient,
+     * is in an island with the safety outlet's boundary, whose pressure lies below the valve's set, and its run passes
+     * nothing: the boundary gives no mass and the void takes none.
+     */
+    @Test
+    void aStoredSetAtOrAboveTheSafetyValvesSetIsRefusedAndTheOutletPassesNothing() {
+        var w = new EventPathWorld();
+        w.runTo(100);
+        long id = DesalterOperationTest.desalter(w, .05, 14e5, 20, .05, 14e5);
+        var place = com.wormzjl.icheme.science.equipment.ReliefValveGeometry.of(DesalterOperationTest.SMALL);
+        assertNotNull(place, "the desalter's flange takes a safety valve");
+        int[] c = place.cell(), f = place.face();
+        var face = java.util.Arrays.stream(PhysicalFluidTopology.Direction.values()).filter(d -> d.x == f[0] && d.y == f[1] && d.z == f[2]).findFirst().orElseThrow();
+        var record = w.registry.registrations().get(id);
+        var ports = new ArrayList<>(record.device().ports());
+        ports.add(new PhysicalFluidTopology.Port(DesalterOperationTest.at(c[0], c[1], c[2]), face, com.wormzjl.icheme.science.fluid.network.PassiveNetwork.PhasePort.VAPOR,
+                PhysicalFluidTopology.ConnectionRole.RELIEF));
+        double relief = .9 * DesalterOperationTest.SET;
+        w.registry.submit(List.of(new WorldTopologyLedger.Edit(id, new WorldTopologyLedger.Registration(
+                record.device().withPlacement(record.device().position(), ports), record.spec().withRelief(relief, null), record.revision() + 1))), w.ledger.nextIdentity(), null);
+        long pipe = w.place(c[0] + f[0], c[1] + f[1], c[2] + f[2], com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind.PIPE, PhysicalFluidTopology.Direction.NORTH, .05);
+        w.place(c[0] + 2 * f[0], c[1] + 2 * f[1], c[2] + 2 * f[2], com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind.VOID, PhysicalFluidTopology.Direction.NORTH,
+                new FluidDeviceSpec(1, 298.15, 101325, FluidDeviceSpec.nitrogen(EventPathWorld.CATALOG).composition()), .05);
+        w.runTo(10000);
+        var before = w.cut.unit(id).contents().account().moles().clone();
+        w.runTo(20000);
+        var spec = w.registry.registrations().get(id).spec();
+        assertEquals(relief, spec.relief(), 0, "the valve stays fitted");
+        assertEquals(DesalterOperationTest.SET, spec.controlPressure(), "the stored set stays as saved");
+        assertEquals(0, DesalterCut.storedSet(spec), "the stored set is refused");
+        assertEquals(0, w.cut.pressureSet(id, spec), "no set is in force");
+        var reading = w.cut.operation().reading(id);
+        assertTrue(reading.notices().stream().anyMatch(n -> n.startsWith(DesalterOperation.SET_REFUSED)), "the refusal is named: " + reading.notices());
+        assertTrue(reading.notices().stream().noneMatch(n -> n.startsWith(DesalterOperation.NO_SET)), "as the refusal, not as no set: " + reading.notices());
+        assertArrayEquals(before, w.cut.unit(id).contents().account().moles(), 0, "the unit takes and credits nothing");
+        for (var nozzle : List.of(DesalterCut.Nozzle.CRUDE, DesalterCut.Nozzle.WASH)) {
+            double fed = DesalterOperationTest.flow(w, id, nozzle);
+            assertTrue(Double.isNaN(fed) || Math.abs(fed) <= 1e-9, nozzle + " takes nothing: " + fed);
+        }
+        Long line = w.registry.owner(pipe);
+        assertNotNull(line, "the valve's outlet line is in an island");
+        var island = w.coordinator.snapshots().stream().filter(x -> x.id() == line).findFirst().orElseThrow();
+        long outlet = DesalterCut.reliefPort(id);
+        var boundary = island.graph().reservoirs().stream().filter(n -> n.id() == outlet).findFirst().orElseThrow(() -> new AssertionError("the safety outlet's boundary is in the line's island"));
+        assertEquals(DesalterCut.NO_SET, boundary.state().pressure(), 1e-6, "the boundary at the ambient, below the valve's set (no clamp to just under it)");
+        assertTrue(island.lastResult().isPresent(), "the outlet line's island solves: " + island.status());
+        double carried = 0;
+        for (double m : island.lastResult().get().averageMassFlows()) carried = Math.max(carried, Math.abs(m));
+        System.out.println("DESALTER_STORED_REFUSED relief=" + relief + " boundary=" + boundary.state().pressure() + " carried=" + carried + " status=" + island.status() + " notices=" + reading.notices());
+        assertEquals(0, carried, 1e-9, "the valve's run passes nothing: no mass given, none taken");
+        assertTrue(w.held.isEmpty(), "no hold: " + w.held);
+        assertEquals(0, w.cut.overdrawn(), "no account overdrawn");
+        DesalterCutTest.keptUp(w, "a desalter whose stored set the safety valve refuses");
     }
 }

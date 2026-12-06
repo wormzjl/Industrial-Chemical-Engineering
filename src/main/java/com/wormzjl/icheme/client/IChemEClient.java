@@ -27,6 +27,12 @@ public final class IChemEClient {
         event.register(ModMenus.PIPELINE_TOOL.get(), com.wormzjl.icheme.client.gui.screens.inventory.PipelineToolScreen::new);
     }
 
+    /** Common code reaches client-only classes through {@link com.wormzjl.icheme.ClientHooks}, so a dedicated server never loads them. */
+    @SubscribeEvent
+    public static void setup(net.neoforged.fml.event.lifecycle.FMLClientSetupEvent event) {
+        com.wormzjl.icheme.ClientHooks.install(new ClientHookCalls());
+    }
+
     /** The display wall's face, drawn by its origin panel (control system brief 20). */
     @SubscribeEvent
     public static void registerRenderers(net.neoforged.neoforge.client.event.EntityRenderersEvent.RegisterRenderers event) {

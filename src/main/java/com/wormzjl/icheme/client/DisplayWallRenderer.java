@@ -37,6 +37,17 @@ public final class DisplayWallRenderer implements BlockEntityRenderer<DisplayPan
     private static final float WORDS = 3;
     /** The trace's outward offset, between the background and the labels. */
     private static final float TRACE_DEPTH = .25f;
+    /**
+     * The farthest distance, blocks, at which the depth buffer still keeps the details in front of the picture. Minecraft
+     * projects with a near plane n = 0.05 block ({@code GameRenderer.getProjectionMatrix}) and a far plane hundreds of
+     * blocks out, so the window depth at eye depth z is d = 1 - n/z and dd/dz = n/z^2. A 24-bit depth buffer resolves
+     * steps of 2^-24 in d: two surfaces a gap g apart stay apart while g >= z^2 / (n 2^24), out to z = sqrt(g n 2^24). The
+     * smallest gap is the traces' and arrows' {@link #TRACE_DEPTH}, 0.25 logical px = 1/512 block: 40.5 blocks (the labels'
+     * {@link WallText#DEPTH}, 1/256 block, alone would give 57.2). Face-on at the centre of the view; an oblique look
+     * lengthens the gap along the ray. Measured to the face's farthest corner, which bounds every fragment's eye depth.
+     * Farther away only the picture draws, without the labels and traces kept out of it for the foreground.
+     */
+    static final double DETAIL_REACH = Math.sqrt(TRACE_DEPTH / WallPainter.CELL * .05 * (1 << 24));
 
     public DisplayWallRenderer(BlockEntityRendererProvider.Context context) {
     }
@@ -81,8 +92,12 @@ public final class DisplayWallRenderer implements BlockEntityRenderer<DisplayPan
         var details = picture.details();
         if (details.strokes().isEmpty() && details.labels().isEmpty() && details.arrows().isEmpty()) return;
         var camera = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
-        double distance = (camera.x - pos.getX() - .5) * n.getX() + (camera.z - pos.getZ() - .5) * n.getZ();
-        if (distance > front + WallText.DEPTH / WallPainter.CELL)
+        double cx = camera.x - pos.getX(), cy = camera.y - pos.getY(), cz = camera.z - pos.getZ();
+        double distance = (cx - .5) * n.getX() + (cz - .5) * n.getZ();
+        // The face lies in one plane, so the largest offset on each axis gives its farthest corner.
+        double fx = Math.max(Math.abs(cx - x0), Math.abs(cx - x1)), fy = Math.max(Math.abs(cy - y0), Math.abs(cy - y1)),
+                fz = Math.max(Math.abs(cz - z0), Math.abs(cz - z1));
+        if (distance > front + WallText.DEPTH / WallPainter.CELL && fx * fx + fy * fy + fz * fz <= DETAIL_REACH * DETAIL_REACH)
             drawDetails(picture, m, buffers, facing, rows, details.arrows().isEmpty() ? null : DisplayWallTextures.flowDirections(pos));
     }
 

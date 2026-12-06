@@ -29,16 +29,17 @@ class ProcessOverviewDataTest {
         assertEquals(Kind.STILL, ProcessOverviewData.still().view(null, null, null, Double.NaN, KEYS, KEYS).figure().kind());
     }
 
+    /** 4 kg forward and 2 kg back over 2 s: the meter's net 1 kg/s and 10 mol/s, not the 3 kg/s that passed. */
     @Test
-    void divertingPipeShowsPublishedTransportInBothDirectionsAndDoesNotClaimPortConditions() {
+    void divertingPipeShowsTheNetTransportOfAReversingIntervalAndDoesNotClaimPortConditions() {
         var transfer = new PipeTransfer(7, vapor(4, 40), vapor(2, 20));
         var data = menu(TopologyCompiler.Kind.PIPE,
                 view(2, List.of(transfer)).withPipeInfo(FluidView.PipeInfo.empty(1)));
         var model = ProcessOverviewData.of(TopologyCompiler.Kind.DIVERTER_VALVE).view(data, null, "East", Double.NaN, KEYS, KEYS);
         var source = model.sources().getFirst();
         assertTrue(source.sampled());
-        assertEquals(3, source.port().massFlow());
-        assertEquals(30, source.port().phaseMoles()[2][0]);
+        assertEquals(1, source.port().massFlow());
+        assertEquals(10, source.port().phaseMoles()[2][0]);
         assertNull(source.port().temperature());
         assertNull(source.port().pressure());
         assertEquals("East", model.figure().runningValue());

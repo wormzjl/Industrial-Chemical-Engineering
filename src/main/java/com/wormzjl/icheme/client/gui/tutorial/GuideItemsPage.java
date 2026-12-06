@@ -52,11 +52,9 @@ public final class GuideItemsPage {
             return Math.max(0, contentHeight - rect.h());
         }
 
+        /** The bar's thumb at {@code offset}, as the screen's {@link ScrollView} draws it; none without a bar. */
         public @Nullable Rect thumb(int offset) {
-            if (track == null) return null;
-            int size = Math.min(track.h(), Math.max(18, track.h() * track.h() / contentHeight));
-            int y = track.y() + (track.h() - size) * Math.clamp(offset, 0, maxOffset()) / maxOffset();
-            return new Rect(track.x(), y, track.w(), size);
+            return track == null ? null : ScrollView.thumb(track, contentHeight, offset);
         }
 
         private int bounded(int offset) {
@@ -181,7 +179,7 @@ public final class GuideItemsPage {
             return Map.copyOf(anchors);
         }
 
-        public @Nullable String action(double x, double y, int listOffset, int detailOffset) {
+        public @Nullable String action(double x, double y, int listOffset) {
             if (category != null && category.rect().contains(x, y)) return category.action();
             if (popup != null) {
                 for (var option : popup.options()) if (option.rect().contains(x, y)) return option.action();

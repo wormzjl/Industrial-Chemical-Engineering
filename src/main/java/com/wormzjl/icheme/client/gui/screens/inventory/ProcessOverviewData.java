@@ -337,8 +337,10 @@ final class ProcessOverviewData {
                 if (transfer.pipeId() != suction) continue;
                 // This accepted transport is from the suction node to the mixer.
                 var state = view.state();
-                return stream(role.name(), transfer.forward(), null, view.intervalSeconds(),
-                        state == null ? null : state.temperature(), state == null ? null : state.pressure());
+                var passed = transfer.forward();
+                return stream(role.name(), passed, null, view.intervalSeconds(),
+                        state == null ? null : state.temperature(), state == null ? null : state.pressure(),
+                        passed.massKg(), java.util.Arrays.stream(passed.componentMoles()).sum());
             }
         }
         return null;
@@ -388,17 +390,22 @@ final class ProcessOverviewData {
         if (transport == null || transport.connections().isEmpty()) {
             if (isDiverter() && view.pipeHistory().size() == 1) {
                 var flow = view.pipeHistory().getFirst();
-                return stream(THROUGHFLOW, flow.forward(), flow.reverse(), seconds, null, null);
+                return stream(THROUGHFLOW, flow.forward(), flow.reverse(), seconds, null, null, Math.abs(flow.netMassKg()), Math.abs(flow.netMoles()));
             }
             return null;
         }
         var reading = withLineConditions ? transport.reading() : null;
         return stream(THROUGHFLOW, transport.contents(), null, seconds, reading == null ? null : reading.temperature(),
-                reading == null ? null : reading.pressure());
+                reading == null ? null : reading.pressure(), transport.netMassKg(), transport.netMoles());
     }
 
+    /**
+     * The stream through the unit over the interval: its flows the net transport a meter reads ({@code netMass} kg and
+     * {@code netMoles} mol, D11), its composition and phase split all that passed either way ({@code contents} plus
+     * {@code reverse}).
+     */
     private static FluidView.Port stream(String role, PipeTransfer.Stream contents, @Nullable PipeTransfer.Stream reverse, double seconds,
-                                         @Nullable Double temperature, @Nullable Double pressure) {
+                                         @Nullable Double temperature, @Nullable Double pressure, double netMass, double netMoles) {
         var moles = contents.phaseMoles();
         var volumes = contents.phaseVolumes();
         double mass = contents.massKg();
@@ -414,10 +421,14 @@ final class ProcessOverviewData {
             }
             solids = solids.plus(reverse.solids());
         }
+        double grossMoles = 0;
+        for (var phase : moles) for (double n : phase) grossMoles += n;
+        // Scaled to the net totals, the gross split keeps its fractions.
+        double moleScale = grossMoles > 0 ? netMoles / grossMoles / seconds : 0, massScale = mass > 0 ? netMass / mass / seconds : 0;
         for (int phase = 0; phase < moles.length; phase++) {
-            for (int component = 0; component < moles[phase].length; component++) moles[phase][component] /= seconds;
-            volumes[phase] /= seconds;
+            for (int component = 0; component < moles[phase].length; component++) moles[phase][component] *= moleScale;
+            volumes[phase] *= massScale;
         }
-        return new FluidView.Port(role, temperature, pressure, mass / seconds, moles, volumes, solids.scale(1 / seconds));
+        return new FluidView.Port(role, temperature, pressure, netMass / seconds, moles, volumes, solids.scale(massScale));
     }
 }

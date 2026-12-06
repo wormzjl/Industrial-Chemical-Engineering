@@ -77,7 +77,7 @@ public final class TowerExchange {
         var prepared=TowerTransfer.prepare(model,stream);
         boolean target=tower.mode()==CoolingTower.Mode.TARGET_TEMPERATURE;
         // Fans without power stand (W5, fanLimit 0): the tower runs on its stack draught alone.
-        double speed=tower.fanSpeed(!target?tower.speed():inlet>0&&tower.fanLimit()>0?TowerTransfer.targetSpeed(model,tower,prepared,basinTemperature):0);
+        double speed=tower.fanSpeed(target&&inlet>0&&tower.fanLimit()>0?TowerTransfer.targetSpeed(model,tower,prepared,basinTemperature):0);
         var fill=TowerTransfer.spray(model,tower,prepared,basinTemperature,speed);
         String status=target&&inlet>0&&Math.abs(fill.outletTemperature()-tower.setPoint())>.1?"TARGET_LIMIT: leaving-liquid temperature target unavailable"
             :inlet==0?"NO_SPRAY: basin surface exchange only":"RUNNING";

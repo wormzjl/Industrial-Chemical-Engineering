@@ -19,10 +19,10 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * The original "Small crude unit" with single-passage furnaces (batch 2026-11-12-tutorial-system, P4, owner's choice of candidate C, variation 1;
+ * The bundled "Small crude unit", its heaters' coils set apart and crossed over on the sheet (batch 2026-11-12-tutorial-system, P4, owner's choice of candidate C, variation 1;
  * {@code SMALL_COLUMN_CANDIDATES_REVIEW.md}), a slow gate: the crude unit at 1/64 on the 14-tray small tower runs steady with its
  * audit accepted, makes the barrel's shares by mass, and after Size all is short of no limit and of no 20 % spare but the known
- * line S-6. Its "larger than needed" lamps are the catalogue's smallest pump and shell at 10 m³/h, each named here: a catalogue
+ * lines S-6 and H-101 preheat. Its "larger than needed" lamps are the catalogue's smallest pump and shell at 10 m³/h, each named here: a catalogue
  * change that greens one, or a new one, fails a line here, never passes silently.
  */
 class SmallCrudeUnitTest {
@@ -30,10 +30,12 @@ class SmallCrudeUnitTest {
     private static final double OVERHEAD = .18, MIDDLE = .35, BOTTOMS = .47, POINT = .01;
 
     /**
-     * The known real fail: S-6, H-101's outlet to V-101, two-phase at 2.7 m/s in the 0.1 m bore Size all keeps, under the 3 m/s
-     * the two-phase rule asks.
+     * The known real fails: S-6, H-101's outlet to V-101, two-phase at 2.7 m/s in the 0.1 m bore Size all keeps, under the 3 m/s
+     * the two-phase rule asks; and H-101 preheat, the crossover from the convection coil to the radiant coil, two-phase under the
+     * same 3 m/s (S-6 alone while the coils stood in series and the crossover was inside the heater, before review D1 of batch
+     * 2026-12-04-test-world-pump-control).
      */
-    private static final Set<String> SHORT = Set.of("line S-6 TWO_PHASE_SPEED");
+    private static final Set<String> SHORT = Set.of("line S-6 TWO_PHASE_SPEED", "line H-101 preheat TWO_PHASE_SPEED");
 
     /** The catalogue's smallest units, larger than 10 m³/h needs: yellow, kept as they are (owner, D4: a tutorial sentence says why). */
     private static final Set<String> LARGER = Set.of(
@@ -51,7 +53,7 @@ class SmallCrudeUnitTest {
 
     @BeforeAll
     static void runAndSizeTheSmallUnit() {
-        sheet = SheetFixture.singlePassExample("small_crude_unit");
+        sheet = SheetFixture.example("small_crude_unit");
         run = FlowsheetRuns.run(sheet, SheetFixture.CATALOG, () -> {
         });
         thermo = new FlowThermo(SheetFixture.FLUIDS.model(), SheetFixture.CATALOG, SheetFixture.NETWORK, () -> {

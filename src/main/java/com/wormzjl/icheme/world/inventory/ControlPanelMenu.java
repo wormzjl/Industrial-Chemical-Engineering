@@ -294,7 +294,7 @@ public final class ControlPanelMenu extends AbstractContainerMenu {
     }
 
     /** Opens the linked DCS or the wall's own settings, with reach measured from the wall. */
-    public static void openWall(ServerPlayer player, BlockPos origin, String kind, String key) {
+    public static void openWall(ServerPlayer player, BlockPos origin, String kind) {
         if (player.isSpectator() || !player.level().hasChunkAt(origin)
                 || !(player.level().getBlockEntity(origin) instanceof DisplayPanelBlockEntity panel) || !panel.origin()) return;
         double distance = Math.sqrt(player.distanceToSqr(origin.getCenter()));

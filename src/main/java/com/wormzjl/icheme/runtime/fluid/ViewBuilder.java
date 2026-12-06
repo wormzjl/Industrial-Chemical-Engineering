@@ -92,7 +92,8 @@ final class ViewBuilder {
      * in it at rest, both marked still. Null where the pipe has no observation yet.
      */
     private @org.jetbrains.annotations.Nullable FluidView.Reading lineReading(long id,FluidView view) {
-        boolean moving=view.pipeInfo().connections().stream().anyMatch(c->c.massRateKgPerSecond()>0);
+        // Fluid passed: a net flow, or a reversal that may balance to none (the connections' rates are net, D11).
+        boolean moving=view.pipeInfo().changedDirection()||view.pipeInfo().connections().stream().anyMatch(c->c.massRateKgPerSecond()>0);
         FluidView.Reading now;
         if(view.state()!=null)now=new FluidView.Reading(view.state().temperature(),view.state().pressure(),moving);
         else {

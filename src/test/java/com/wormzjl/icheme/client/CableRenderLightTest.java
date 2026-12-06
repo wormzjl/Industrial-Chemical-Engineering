@@ -13,7 +13,7 @@ import java.util.function.LongToIntFunction;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-class DataControlRendererTest {
+class CableRenderLightTest {
     @Test
     void bothCableMediaLeaveTheSocketsShadowAndTakeLightFromTheirOwnCells() {
         var cell = new BlockPos(-35, 68, -19);

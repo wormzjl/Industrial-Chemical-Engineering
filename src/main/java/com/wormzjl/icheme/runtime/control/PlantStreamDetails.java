@@ -58,7 +58,7 @@ final class PlantStreamDetails {
     }
 
     static CompoundTag sample(PlantSheet.Stream stream, @Nullable Snapshot snapshot,
-                              List<String> components, List<Double> weights) {
+                              List<String> components) {
         long pipe = stream.pipe();
         if (pipe == 0 || snapshot == null) return unavailable(stream.key());
         var result = snapshot.lastResult().orElse(null);
@@ -70,21 +70,26 @@ final class PlantStreamDetails {
             var reading = result.observations().stream().filter(row -> row.pipe() == pipe).findFirst().orElse(null);
             var transfer = result.pipeTransfers().stream().filter(row -> row.pipeId() == pipe).findFirst().orElse(null);
             var flow = result.averageMassFlows();
-            return sample(stream.key(), snapshot.clock().committedTick(), result.advancedSeconds(),
-                    i < flow.length ? flow[i] : Double.NaN, reading, transfer, components, weights);
+            return sample(stream.key(), result.advancedSeconds(),
+                    i < flow.length ? flow[i] : Double.NaN, reading, transfer, components);
         }
         return unavailable(stream.key());
     }
 
-    static CompoundTag sample(String key, long tick, double seconds, double acceptedFlow,
+    /**
+     * A stream's sample over the accepted interval of {@code seconds}: its mass and molar flow as a meter on the pipe reads them, the
+     * magnitude of the net transport ({@link PipeTransfer#netMassKg}, {@link PipeTransfer#netMoles}, as the pipe's own page shows
+     * it), so a flow that reverses within the interval counts once; its composition from all the fluid that passed either way;
+     * pressure on the donor side and temperature while it flows.
+     */
+    static CompoundTag sample(String key, double seconds, double acceptedFlow,
                               @Nullable PipeObservation reading, @Nullable PipeTransfer transfer,
-                              List<String> components, List<Double> weights) {
+                              List<String> components) {
         var out = new CompoundTag();
         double mass = Math.abs(acceptedFlow);
         if (transfer != null && seconds > 0 && Double.isFinite(seconds)) {
-            // A pipe has no permanent flow direction. Use the gross interval, as the physical pipe's own page does.
-            mass = (transfer.forward().massKg() + transfer.reverse().massKg()) / seconds;
-            transport(out, transfer, seconds, components, weights);
+            mass = Math.abs(transfer.netMassKg()) / seconds;
+            transport(out, transfer, seconds, components);
         }
         if (Double.isFinite(mass)) out.putDouble("massFlow", mass);
         if (reading != null) {
@@ -94,7 +99,6 @@ final class PlantStreamDetails {
                 out.putDouble("temperature", reading.temperature());
         }
         if (!out.isEmpty()) {
-            out.putLong("tick", tick);
             out.putString("quality", mass == 0 ? "NO_FLOW" : "AVAILABLE");
         } else {
             out.putString("quality", "UNAVAILABLE");
@@ -104,19 +108,15 @@ final class PlantStreamDetails {
     }
 
     private static void transport(CompoundTag out, PipeTransfer transfer, double seconds,
-                                  List<String> components, List<Double> weights) {
+                                  List<String> components) {
         var forward = transfer.forward().componentMoles();
         var reverse = transfer.reverse().componentMoles();
-        if (forward.length != components.size() || reverse.length != components.size() || weights.size() != components.size()) return;
-        double totalMoles = 0, fluidMass = 0;
-        for (int c = 0; c < forward.length; c++) {
-            double moles = forward[c] + reverse[c];
-            totalMoles += moles;
-            fluidMass += moles * weights.get(c);
-        }
-        double molarFlow = totalMoles / seconds;
+        if (forward.length != components.size() || reverse.length != components.size()) return;
+        double totalMoles = 0;
+        for (int c = 0; c < forward.length; c++) totalMoles += forward[c] + reverse[c];
+        double molarFlow = Math.abs(transfer.netMoles()) / seconds;
         if (Double.isFinite(molarFlow)) out.putDouble("molarFlow", molarFlow);
-        if (!(totalMoles > 0) || !Double.isFinite(totalMoles) || !(fluidMass > 0) || !Double.isFinite(fluidMass)) return;
+        if (!(totalMoles > 0) || !Double.isFinite(totalMoles)) return;
         var rows = new ListTag();
         for (int c = 0; c < forward.length; c++) {
             double moles = forward[c] + reverse[c];
@@ -124,7 +124,6 @@ final class PlantStreamDetails {
             var row = new CompoundTag();
             row.putString("component", components.get(c));
             row.putDouble("moleFraction", moles / totalMoles);
-            row.putDouble("massFraction", moles * weights.get(c) / fluidMass);
             rows.add(row);
         }
         out.put("composition", rows);

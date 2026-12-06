@@ -186,22 +186,14 @@ public final class ControlFacts extends SavedData {
             return new Panel(id, dimension, position, dcs, Math.addExact(revision, 1), next, nextProgram, host, nextTrends, nextPlaces, wall, nextStreams);
         }
 
-        /** Seed generated boundary names without overwriting a player's choices or previously seeded names. */
-        public Panel withStreamDefaults(Map<String, String> defaults) {
-            var out = new LinkedHashMap<>(streams);
-            defaults.forEach((key, name) -> {
-                var style = out.getOrDefault(key, StreamStyle.EMPTY);
-                if (style.defaultName().isEmpty() && !name.isEmpty()) {
-                    out.put(key, new StreamStyle(name, style.name(), style.route()));
-                }
-            });
-            return out.equals(streams) ? this : edit(settings, program, trends, places, out);
-        }
-
-        /** An edit is local to one stream. Preserve the other facet and retain saved edits if a line is absent from the current scan. */
-        static Map<String, StreamStyle> styled(Map<String, StreamStyle> styles, String key, String name, List<Place> route) {
+        /**
+         * An edit is local to one stream: {@code name} or {@code route} null keeps that facet, an empty name gives the stream back
+         * to its device label. Saved edits are kept if a line is absent from the current scan. A player's rename and a generated
+         * world's stream names both write here.
+         */
+        public static Map<String, StreamStyle> styled(Map<String, StreamStyle> styles, String key, String name, List<Place> route) {
             var before = styles.getOrDefault(key, StreamStyle.EMPTY);
-            var after = new StreamStyle(before.defaultName(), name == null ? before.name() : name, route == null ? before.route() : route);
+            var after = new StreamStyle(name == null ? before.name() : name, route == null ? before.route() : route);
             if (after.equals(before)) return styles;
             var out = new LinkedHashMap<>(styles);
             if (after.empty()) out.remove(key);
@@ -257,7 +249,6 @@ public final class ControlFacts extends SavedData {
                     var q = new CompoundTag();
                     q.putString("key", entry.getKey());
                     var style = entry.getValue();
-                    if (!style.defaultName().isEmpty()) q.putString("defaultName", style.defaultName());
                     if (!style.name().isEmpty()) q.putString("name", style.name());
                     if (!style.route().isEmpty()) q.putIntArray("route", StreamStyle.saveRoute(style.route()));
                     list.add(q);
@@ -321,12 +312,11 @@ public final class ControlFacts extends SavedData {
             var out = new LinkedHashMap<String, StreamStyle>();
             for (var entry : list) {
                 var q = (CompoundTag) entry;
-                if (!Set.of("key", "name", "defaultName", "route").containsAll(q.getAllKeys()) || !q.contains("key", Tag.TAG_STRING)
+                if (!Set.of("key", "name", "route").containsAll(q.getAllKeys()) || !q.contains("key", Tag.TAG_STRING)
                         || q.contains("name") && (!q.contains("name", Tag.TAG_STRING) || q.getString("name").isEmpty())
-                        || q.contains("defaultName") && (!q.contains("defaultName", Tag.TAG_STRING) || q.getString("defaultName").isEmpty())
                         || q.contains("route") && (!q.contains("route", Tag.TAG_INT_ARRAY) || q.getIntArray("route").length == 0))
                     throw new IllegalArgumentException("Damaged control stream style");
-                var style = new StreamStyle(q.getString("defaultName"), q.getString("name"), StreamStyle.loadRoute(q.getIntArray("route")));
+                var style = new StreamStyle(q.getString("name"), StreamStyle.loadRoute(q.getIntArray("route")));
                 if (style.empty() || out.put(q.getString("key"), style) != null) throw new IllegalArgumentException("Damaged control stream style");
             }
             return out;
@@ -365,20 +355,20 @@ public final class ControlFacts extends SavedData {
     public record Place(int x, int y) {
     }
 
-    /** A stream's generated name, player override and route in its stable orientation, in design pixels. */
-    public record StreamStyle(String defaultName, String name, List<Place> route) {
+    /** A stream's name (empty: its device label) and route in its stable orientation, in design pixels. */
+    public record StreamStyle(String name, List<Place> route) {
         public static final int MAX_NAME = 48, MAX_ROUTE = 64;
-        static final StreamStyle EMPTY = new StreamStyle("", "", List.of());
+        static final StreamStyle EMPTY = new StreamStyle("", List.of());
 
         public StreamStyle {
-            if (!validName(defaultName) || !validName(name) || !validRoute(route)) {
+            if (!validName(name) || !validRoute(route)) {
                 throw new IllegalArgumentException("Invalid control stream style");
             }
             route = List.copyOf(route);
         }
 
         boolean empty() {
-            return defaultName.isEmpty() && name.isEmpty() && route.isEmpty();
+            return name.isEmpty() && route.isEmpty();
         }
 
         static boolean validKey(String key) {

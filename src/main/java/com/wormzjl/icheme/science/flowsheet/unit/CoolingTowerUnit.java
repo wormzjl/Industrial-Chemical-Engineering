@@ -68,6 +68,23 @@ public final class CoolingTowerUnit implements UnitModel {
     }
 
     private CoolingTower specification(Params params, FlowThermo thermo) {
+        var tower = geometry(induced, params);
+        if (!induced) return tower;
+        double target = params.number(TEMPERATURE, DEFAULT_TEMPERATURE);
+        try {
+            thermo.model().domain().requireInputTemperature(target);
+            return tower.withSetPoint(target);
+        } catch (IllegalArgumentException invalid) {
+            throw new FlowsheetFailure("unit.setting", TEMPERATURE);
+        }
+    }
+
+    /**
+     * The tower the tile's parameters build: an induced-draft bank of cells (cell width, fill depth, columns, rows) or a
+     * natural-draft shell (base diameter, its height 1.3 times that), at the world's default set point. The run cools on it, and
+     * the sizing sends it to the constructor as it stands. Throws {@link FlowsheetFailure} for a geometry the world refuses.
+     */
+    public static CoolingTower geometry(boolean induced, Params params) {
         if (!induced) {
             double diameter = params.number(DIAMETER, DEFAULT_DIAMETER);
             try {
@@ -78,18 +95,10 @@ public final class CoolingTowerUnit implements UnitModel {
         }
         double width = params.number(CELL_WIDTH, DEFAULT_CELL_WIDTH), depth = params.number(FILL_DEPTH, DEFAULT_FILL_DEPTH);
         int columns = whole(params, COLUMNS, DEFAULT_COLUMNS), rows = whole(params, ROWS, DEFAULT_ROWS);
-        CoolingTower tower;
         try {
-            tower = CoolingTower.induced(width, depth, columns, rows);
+            return CoolingTower.induced(width, depth, columns, rows);
         } catch (IllegalArgumentException invalid) {
             throw new FlowsheetFailure("cooling_tower.geometry");
-        }
-        double target = params.number(TEMPERATURE, DEFAULT_TEMPERATURE);
-        try {
-            thermo.model().domain().requireInputTemperature(target);
-            return tower.withControl(CoolingTower.Mode.TARGET_TEMPERATURE, tower.speed(), target);
-        } catch (IllegalArgumentException invalid) {
-            throw new FlowsheetFailure("unit.setting", TEMPERATURE);
         }
     }
 

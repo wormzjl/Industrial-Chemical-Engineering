@@ -160,18 +160,23 @@ public record PlantSheet(List<Tile> tiles, List<Stream> streams, int hidden, Lis
      * A stream from upstream to downstream. Its drawn id follows the leading pipe; its presentation key
      * and canonical route orientation stay with the physical stream when its direction reverses.
      */
-    public record Stream(String id, End from, End to, long pipe, String key, String name, String defaultName,
+    public record Stream(String id, End from, End to, long pipe, String key, String name,
                          List<Flowsheet.Point> route, boolean routeReversed) {
         public Stream {
             route = List.copyOf(route);
         }
 
         public Stream(String id, End from, End to, long pipe) {
-            this(id, from, to, pipe, id, boundaryName(from, to), boundaryName(from, to), List.of(), false);
+            this(id, from, to, pipe, id, boundaryName(from, to), List.of(), false);
         }
 
         public Stream withPresentation(String name, List<Flowsheet.Point> route) {
-            return new Stream(id, from, to, pipe, key, name, defaultName, route, routeReversed);
+            return new Stream(id, from, to, pipe, key, name, route, routeReversed);
+        }
+
+        /** The device label a stream shows with no name of its own, the one a reset returns to. */
+        public String defaultName() {
+            return boundaryName(from, to);
         }
 
         private static String boundaryName(End from, End to) {
@@ -585,16 +590,11 @@ public record PlantSheet(List<Tile> tiles, List<Stream> streams, int hidden, Lis
                 key = "wire:" + canonical.streamId();
             }
             var style = styles.getOrDefault(key, ControlFacts.StreamStyle.EMPTY);
-            String fallback = style.defaultName();
-            if (fallback.isEmpty() && !boundaryKey.isEmpty()) {
-                fallback = styles.getOrDefault(boundaryKey, ControlFacts.StreamStyle.EMPTY).defaultName();
-            }
-            if (fallback.isEmpty()) fallback = Stream.boundaryName(from, to);
-            String name = style.name().isEmpty() ? fallback : style.name();
+            String name = style.name().isEmpty() ? Stream.boundaryName(from, to) : style.name();
             // The open pill is always first in the canonical route. For a connected line, choose by physical tile and port.
             boolean reversed = boundary != null ? c.b().open() : anchor(c.a()).compareTo(anchor(c.b())) > 0;
             var route = reversed ? style.route().reversed() : style.route();
-            return new Stream(id, from, to, pipe, key, name, fallback,
+            return new Stream(id, from, to, pipe, key, name,
                     route.stream().map(point -> new Flowsheet.Point(point.x(), point.y())).toList(), reversed);
         }
 
@@ -687,13 +687,20 @@ public record PlantSheet(List<Tile> tiles, List<Stream> streams, int hidden, Lis
                 if (upstream != null) x = Math.max(x, upstream.x() + 4 * SNAP);
                 positions.put(s.key(), new SheetPosition(x, y));
             }
+            // A nozzle its role leaves to the plant (a drum's side, a tank's bottom) points the way its drawn stream runs (D12).
+            var used = new HashMap<String, Map<String, Port.Direction>>();
+            for (var stream : streams) {
+                if (!stream.from().isOpen()) used.computeIfAbsent(stream.from().tile(), k -> new HashMap<>()).put(stream.from().port(), Port.Direction.OUT);
+                if (!stream.to().isOpen()) used.computeIfAbsent(stream.to().tile(), k -> new HashMap<>()).put(stream.to().port(), Port.Direction.IN);
+            }
             var out = new ArrayList<Tile>();
             for (var s : specs.values()) {
                 var place = places.get(s.key());
                 var position = positions.get(s.key());
                 int x = place != null ? place.x() : snap(position.x());
                 int y = place != null ? place.y() : snap(position.y());
-                out.add(new Tile(s.id(), s.key(), s.name(), s.kind().type(), s.kind().variant(), s.params(), s.hosts(), s.state(), x, y, place != null, s.parts()));
+                var params = PlantKinds.used(s.params(), used.getOrDefault(s.id(), Map.of()));
+                out.add(new Tile(s.id(), s.key(), s.name(), s.kind().type(), s.kind().variant(), params, s.hosts(), s.state(), x, y, place != null, s.parts()));
             }
             return out;
         }
@@ -750,7 +757,6 @@ public record PlantSheet(List<Tile> tiles, List<Stream> streams, int hidden, Lis
             if (stream.pipe() != 0) q.putLong("pipe", stream.pipe());
             if (!stream.key().equals(stream.id())) q.putString("key", stream.key());
             if (!stream.name().equals(Stream.boundaryName(stream.from(), stream.to()))) q.putString("name", stream.name());
-            if (!stream.defaultName().equals(Stream.boundaryName(stream.from(), stream.to()))) q.putString("defaultName", stream.defaultName());
             if (!stream.route().isEmpty())
                 q.putIntArray("route", ControlFacts.StreamStyle.saveRoute(stream.route().stream()
                         .map(p -> new ControlFacts.Place(p.x(), p.y())).toList()));
@@ -806,7 +812,6 @@ public record PlantSheet(List<Tile> tiles, List<Stream> streams, int hidden, Lis
             String id = q.getString("id"), fallback = Stream.boundaryName(from, to);
             streams.add(new Stream(id, from, to, q.getLong("pipe"), q.contains("key") ? q.getString("key") : id,
                     q.contains("name") ? q.getString("name") : fallback,
-                    q.contains("defaultName") ? q.getString("defaultName") : fallback,
                     ControlFacts.StreamStyle.loadRoute(q.getIntArray("route")).stream().map(p -> new Flowsheet.Point(p.x(), p.y())).toList(),
                     q.getBoolean("routeReversed")));
         }

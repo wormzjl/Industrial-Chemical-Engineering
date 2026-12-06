@@ -322,13 +322,15 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         /** Fan side {@code side} ran its fans at {@code fans} of full speed until {@code tick}: books it; whether its store has power. */
         boolean fans(long side,double fans,long tick);
         /**
-         * Pump {@code mover} ran at {@code share} of its rated duty until {@code tick}: books its rated shaft power times the
-         * share on the train or store. The modeled suction volume flow is in m³/s, or NaN when the column has no estimate.
-         * Returns whether its driver gives power for the next cycle.
+         * Pump {@code mover} ran at {@code share} of its rated duty until {@code tick}: books its rated shaft power on the
+         * liquid it pumps times the share on the train or store. {@code volumeFlow} is the casing's suction volume flow, m³/s:
+         * its equal share of the loop's modeled circulation among the loop's parallel casings ({@link #pumps}), or NaN when the
+         * column has no estimate. {@code density} is the loop's organic suction liquid's, kg/m³ ({@code Run.pumpDensities}),
+         * or NaN with none: the rating's design water then. Returns whether its driver gives power for the next cycle.
          */
-        boolean pump(long mover,double share,double volumeFlow,long tick);
+        boolean pump(long mover,double share,double volumeFlow,double density,long tick);
         /** No power to book: every member runs free, as before W5. */
-        Power NONE=new Power(){public boolean needed(){return false;}public double surface(long side){return 0;}public boolean fans(long side,double fans,long tick){return true;}public boolean pump(long mover,double share,double volumeFlow,long tick){return true;}};
+        Power NONE=new Power(){public boolean needed(){return false;}public double surface(long side){return 0;}public boolean fans(long side,double fans,long tick){return true;}public boolean pump(long mover,double share,double volumeFlow,double density,long tick){return true;}};
     }
     private Power power=Power.NONE;
     /** Where this world's column members draw their power. */
@@ -833,20 +835,29 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         var input=inspection.input();var basis=input.componentBasis();
         var samples=new ArrayList<OperationView.Composition>();
         for(var pa:input.pumparounds()) {
-            var tray=inspection.nodes().get(pa.drawTray());var moles=new double[axis.size()];
-            if(tray.liquidMolPerSecond()>0) {
-                for(int c=0;c<basis.componentCount();c++) {
-                    int k=axis.indexOf(basis.componentId(c));
-                    if(k>=0&&!SplitTable.WATER.equals(axis.get(k)))moles[k]+=tray.liquidFractions().get(c);
-                }
-            }
-            var fractions=fractions(axis,weights,moles);
+            var tray=inspection.nodes().get(pa.drawTray());
+            var fractions=fractions(axis,weights,organicLiquid(tray,basis));
             var phases=fractions.isEmpty()?List.<OperationView.PhaseShare>of()
                     :List.of(new OperationView.PhaseShare(OperationView.FluidPhase.ORGANIC,1,1,fractions));
             var state=new OperationView.StreamState(tray.temperatureKelvin(),tray.pressurePascal(),OperationView.ReadingSource.SOLVED,phases);
             samples.add(new OperationView.Composition(OperationView.CompositionKind.PUMPAROUND_DRAW,samples.size(),fractions,state));
         }
         return List.copyOf(samples);
+    }
+
+    /**
+     * The accepted organic liquid at {@code node}, mole fractions on the world axis with the free water left out (it settles
+     * in the draw's or the receiver's boot and is not pumped with the oil); all zero where the node has no liquid. The one
+     * reading the draw compositions and the pumps' suction densities share.
+     */
+    private double[] organicLiquid(V3ColumnInspection.Node node,com.wormzjl.icheme.science.column.v3.V3ComponentBasis basis) {
+        var oil=new double[axis.size()];
+        if(!(node.liquidMolPerSecond()>0))return oil;
+        for(int c=0;c<basis.componentCount();c++) {
+            int k=axis.indexOf(basis.componentId(c));
+            if(k>=0&&!SplitTable.WATER.equals(axis.get(k)))oil[k]+=node.liquidFractions().get(c);
+        }
+        return oil;
     }
 
     /** A single cooler can report its modeled process outlet against the same draw the cooler used. */
@@ -1444,8 +1455,8 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
     /**
      * {@code rooms} with the members' power for the cycle at {@code tick} (W5, {@code MEMBER_POWER_NOTE.md}): each fan side
      * books its fans over the span that just ran (its last speed, 0 where it had no power), then says whether its store has
-     * power; banks without hold their surface at natural draught. Each pump books its rated shaft power at the last cycle's
-     * share; one without power stops the cycle (NO_POWER, share 0). With machines that need no power, or no members, as it was.
+     * power; banks without hold their surface at natural draught. Each pump books its rated shaft power on its loop's liquid at
+     * the last cycle's share; one without power stops the cycle (NO_POWER, share 0). With machines that need no power, or no members, as it was.
      */
     private ColumnCycle.Rooms powered(Run r,ColumnUnit u,SplitTable t,long tick,ColumnCycle.Rooms rooms) {
         if(!power.needed()||u.members().none()){r.unpoweredFans.clear();return rooms;}
@@ -1453,15 +1464,16 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         var unpowered=new HashSet<Long>();
         for(long side:u.members().fans())if(!power.fans(side,r.unpoweredFans.contains(side)?0:last,tick))unpowered.add(side);
         r.unpoweredFans.clear();r.unpoweredFans.addAll(unpowered);
-        // Each pump books its rated shaft power at the last cycle's share; one whose driver gives none stops the cycle.
+        // Each pump books its rated shaft power on its loop's liquid at the last cycle's share; one whose driver gives none stops the cycle.
         double share=r.last==null||r.last.tripped()?0:r.last.alpha();
         var stopped=new ArrayList<Integer>();
-        if (!pumps(u.members().reflux(), share, refluxVolumeFlow(r), tick)) stopped.add(ColumnUnit.Members.REFLUX_PUMP);
+        double reflux = r.pumpDensities.length > 0 ? r.pumpDensities[0] : Double.NaN;
+        if (!pumps(power, u.members().reflux(), share, refluxVolumeFlow(r), reflux, tick)) stopped.add(ColumnUnit.Members.REFLUX_PUMP);
         for (int j = 0; j < u.members().pumparounds().size(); j++) {
             var modeled = share > 0 ? drawStream(r, u, t, Utility.pumparound(j), tick) : null;
             double density = j + 1 < r.pumpDensities.length ? r.pumpDensities[j + 1] : Double.NaN;
             double flow = share <= 0 ? 0 : modeled == null ? Double.NaN : modeled.massFlow() / density;
-            if (!pumps(u.members().pumparound(j), share, flow, tick)) stopped.add(ColumnUnit.Members.pumparoundPump(j));
+            if (!pumps(power, u.members().pumparound(j), share, flow, density, tick)) stopped.add(ColumnUnit.Members.pumparoundPump(j));
         }
         double natural=Math.min(u.airSurface(),surface(u,unpowered));
         if(!(natural>0)&&stopped.isEmpty())return rooms;
@@ -1477,7 +1489,10 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         return condensate / (run.lastSeconds * run.pumpDensities[0]);
     }
 
-    /** A pump at the condenser and one at each draw use the accepted organic liquid without a new flash. */
+    /**
+     * A pump at the condenser and one at each draw use the accepted organic liquid ({@link #organicLiquid}, the free water
+     * left out as the draw compositions leave it) without a new flash.
+     */
     private double[] pumpDensities(@Nullable V3ColumnInspection inspection) {
         if (thermo == null || inspection == null) return new double[0];
         var input = inspection.input();
@@ -1486,12 +1501,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         for (int i = 0; i < densities.length; i++) {
             var node = inspection.nodes().get(i == 0 ? 0 : input.pumparounds().get(i - 1).drawTray());
             densities[i] = Double.NaN;
-            if (!(node.liquidMolPerSecond() > 0)) continue;
-            var oil = new double[axis.size()];
-            for (int c = 0; c < basis.componentCount(); c++) {
-                int k = axis.indexOf(basis.componentId(c));
-                if (k >= 0) oil[k] += node.liquidFractions().get(c);
-            }
+            var oil = organicLiquid(node, basis);
             if (Arrays.stream(oil).sum() > 0) {
                 var empty = new double[oil.length];
                 var liquid = thermo.state(node.temperatureKelvin(), node.pressurePascal(), empty, oil, empty);
@@ -1501,11 +1511,16 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         return densities;
     }
 
-    /** Each pump books power. Only a single casing can be assigned the loop's whole modeled circulation. */
-    private boolean pumps(List<Long> movers,double share,double volumeFlow,long tick) {
+    /**
+     * Each of a loop's pumps books power on {@code power}. The casings stand in parallel on one loop (owner decision D6 A
+     * of the Codex GUI/runtime review): each takes an equal share of the loop's modeled circulation {@code loopFlow}, m³/s,
+     * so their flows sum to the loop's. NaN stays NaN: with no estimate, {@link Power#pump} falls back on the casing's rating.
+     * Each pumps the loop's liquid: {@code density}, kg/m³ (NaN: none), reaches every casing whole.
+     */
+    static boolean pumps(Power power,List<Long> movers,double share,double loopFlow,double density,long tick) {
         boolean all = true;
-        double perPump = movers.size() == 1 ? volumeFlow : Double.NaN;
-        for (long mover : movers) all &= power.pump(mover, share, perPump, tick);
+        double perPump = loopFlow / movers.size();
+        for (long mover : movers) all &= power.pump(mover, share, perPump, density, tick);
         return all;
     }
     /** The bare tube of {@code u}'s fan sides in {@code sides}, m². */

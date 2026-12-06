@@ -155,7 +155,7 @@ public final class GuideItemsScreen extends Screen {
             refreshCatalog();
             place();
         }
-        String hover = tour.isOpen() ? null : page.action(mouseX - left, mouseY - top, listScroll.offset(), detailScroll.offset());
+        String hover = tour.isOpen() ? null : page.action(mouseX - left, mouseY - top, listScroll.offset());
         var canvas = new GuiCanvas(g, font, left, top);
         g.pose().pushPose();
         g.pose().translate(left, top, 0);
@@ -189,7 +189,7 @@ public final class GuideItemsScreen extends Screen {
         if (button != 0) return super.mouseClicked(mouseX, mouseY, button);
         SkinField.clickOutside(this, mouseX, mouseY);
         double x = mouseX - left, y = mouseY - top;
-        String action = page.action(x, y, listScroll.offset(), detailScroll.offset());
+        String action = page.action(x, y, listScroll.offset());
         if (action != null) {
             act(action);
             return true;

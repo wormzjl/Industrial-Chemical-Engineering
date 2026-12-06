@@ -483,17 +483,28 @@ public record FluidView(long identity,long inputRevision,long committedTick,long
             if(!Double.isFinite(massFlow)||!Double.isFinite(moleFlow)||drawn<NONE||drawn>2||!Double.isFinite(head)||head<0)throw new IllegalArgumentException("Invalid tank outlet");
         }
     }
-    /** Nonnegative interval transport; a junction counts outgoing material once. A void aggregates incoming rates
-     * from independent islands as one second of transport (intervalSeconds = 1), never its dummy boundary inventory. */
-    public record PipeInfo(PipeTransfer.Stream contents,List<PipeConnection> connections,boolean junction,boolean changedDirection,Reading reading){
+    /**
+     * Nonnegative interval transport; a junction counts outgoing material once. A void aggregates incoming rates from
+     * independent islands as one second of transport (intervalSeconds = 1), never its dummy boundary inventory. {@code contents}
+     * is all the fluid that passed either way (composition, phases); {@code netMassKg} and {@code netMoles} are what a flow meter
+     * reads over the interval (D11, {@link PipeTransfer#netMassKg}): equal to the contents' where nothing ran backward.
+     */
+    public record PipeInfo(PipeTransfer.Stream contents,List<PipeConnection> connections,boolean junction,boolean changedDirection,Reading reading,
+                           double netMassKg,double netMoles){
         public PipeInfo(PipeTransfer.Stream contents,List<PipeConnection> connections,boolean junction,boolean changedDirection){this(contents,connections,junction,changedDirection,null);}
+        /** Transport in one direction only: the net is all of {@code contents}. */
+        public PipeInfo(PipeTransfer.Stream contents,List<PipeConnection> connections,boolean junction,boolean changedDirection,Reading reading){
+            this(contents,connections,junction,changedDirection,reading,contents.massKg(),Arrays.stream(contents.componentMoles()).sum());
+        }
         public PipeInfo {
             Objects.requireNonNull(contents);connections=List.copyOf(connections);
             if(connections.size()>12||connections.stream().map(PipeConnection::pipeId).distinct().count()!=connections.size())
                 throw new IllegalArgumentException("Invalid pipe inspection connections");
+            if(!Double.isFinite(netMassKg)||netMassKg<0||!Double.isFinite(netMoles)||netMoles<0)throw new IllegalArgumentException("Invalid pipe net transport");
         }
         public static PipeInfo empty(int components){return new PipeInfo(new PipeTransfer.Stream(0,new double[3][components],new double[3]),List.of(),false,false);}
-        public PipeInfo withReading(Reading value){return new PipeInfo(contents,connections,junction,changedDirection,value);}
+        public PipeInfo withReading(Reading value){return new PipeInfo(contents,connections,junction,changedDirection,value,netMassKg,netMoles);}
+        public PipeInfo withConnections(List<PipeConnection> value){return new PipeInfo(contents,value,junction,changedDirection,reading,netMassKg,netMoles);}
     }
     /**
      * A hydraulic observation. A pipe carries its line-gauge temperature and pressure at the block. A mover carries the

@@ -119,7 +119,7 @@ public final class YardDumpGameTests {
         }
         var capture = ControlLoopGameTests.operator(level, origin);
         capture.player.moveTo(origin.getX() + .5, origin.getY(), origin.getZ() + 2.5);
-        ControlPanelMenu.openWall(capture.player, origin, "", "");
+        ControlPanelMenu.openWall(capture.player, origin, "");
         watches.add(new Watch(name, capture, "plant"));
     }
 

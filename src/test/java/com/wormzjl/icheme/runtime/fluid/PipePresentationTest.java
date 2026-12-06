@@ -73,6 +73,7 @@ class PipePresentationTest {
             var info=PipePresentation.inspect(center,accepted,compiled.pipeViews().get(100L),result.pipeTransfers(),result.advancedSeconds(),model.components().size());
             assertTrue(info.junction());assertEquals(count,info.connections().size());
             assertEquals(outgoing,info.contents().massKg(),1e-12,"do not add inbound and outbound twice");
+            assertEquals(outgoing,info.netMassKg(),Math.max(1e-8,outgoing*1e-7),"no connection reverses: the net outflow is what left");
             assertTrue(info.contents().componentMoles()[MaterialTestBasis.NITROGEN]>0);
             assertTrue(info.connections().stream().allMatch(c->Double.isFinite(c.velocityMetresPerSecond())&&c.velocityMetresPerSecond()>0));
         }
@@ -92,6 +93,23 @@ class PipePresentationTest {
         var mixed=PipePresentation.inspect(center,graph,mappings,List.of(new PipeTransfer(9,moved(1,.25,0),moved(2,.5,MaterialTestBasis.NITROGEN))),2,model.components().size());
         assertTrue(mixed.changedDirection());assertEquals(3,mixed.contents().massKg());assertTrue(mixed.contents().componentMoles()[0]>0);
         assertTrue(mixed.contents().componentMoles()[MaterialTestBasis.NITROGEN]>0);
+    }
+    @Test void aPipesFlowIsTheNetTransportAMeterReadsAndItsCompositionAllThatPassed(){
+        var a=device(1,-1,0,0,Kind.GENERATOR);var b=device(2,1,0,0,Kind.VOID);var center=device(100,0,0,0,Kind.PIPE);
+        var graph=new PassiveNetwork(List.of(boundary(a,150000,0),boundary(b,101325,0)),List.of(new PassiveNetwork.Pipe(9,0,1,BORE)));
+        var mappings=List.of(new PhysicalFluidTopology.View(0,9,true));double weight=model.molecularWeights()[0];
+        // 3 kg forward and 1 kg back over 2 s: the meter reads 2 kg over the interval, 1 kg/s forward; composition from all 4 kg.
+        var reversing=PipePresentation.inspect(center,graph,mappings,List.of(new PipeTransfer(9,moved(3,.75,0),moved(1,.25,0))),2,model.components().size());
+        assertEquals(2,reversing.netMassKg(),1e-12);assertEquals(2/weight,reversing.netMoles(),1e-9);
+        assertEquals(1,reversing.connections().getFirst().massRateKgPerSecond(),1e-12);assertFalse(reversing.connections().getFirst().reverse());
+        assertEquals(4,reversing.contents().massKg(),1e-12);assertTrue(reversing.changedDirection());
+        // The same net as the DCS stream sample computes it.
+        var transfer=new PipeTransfer(9,moved(3,.75,0),moved(1,.25,0));
+        assertEquals(transfer.netMassKg(),reversing.netMassKg(),1e-12);assertEquals(transfer.netMoles(),reversing.netMoles(),1e-9);
+        // Balanced: fluid passed both ways, but no flow.
+        var balanced=PipePresentation.inspect(center,graph,mappings,List.of(new PipeTransfer(9,moved(1,.25,0),moved(1,.25,0))),2,model.components().size());
+        assertEquals(0,balanced.netMassKg(),1e-12);assertEquals(0,balanced.netMoles(),1e-12);
+        assertEquals(0,balanced.connections().getFirst().massRateKgPerSecond(),1e-12);assertEquals(2,balanced.contents().massKg(),1e-12);
     }
     @Test void anUnsolvedPipeHasZeroTransportButStillHasAPressureReading(){
         var a=device(1,-1,0,0,Kind.GENERATOR);var b=device(2,1,0,0,Kind.VOID);var center=device(100,0,0,0,Kind.PIPE);
