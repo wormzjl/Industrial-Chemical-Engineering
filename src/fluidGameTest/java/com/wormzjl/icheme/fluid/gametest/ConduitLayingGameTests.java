@@ -65,12 +65,11 @@ public final class ConduitLayingGameTests {
                     var state = level.getBlockState(at);
                     var selection = state.getShape(level, at);
                     var collision = state.getCollisionShape(level, at);
-                    var expected =
-                            LineShapes.shape(
-                                    key.joints(),
-                                    5,
-                                    PipeSizes.code(medium.outside()),
-                                    key.offsets());
+                    // A centred conduit collides as the shared pipe shape of its bore; an offset one as the boxes of its
+                    // own drawn line (an offset two-ended run is a swept bend, ConduitBend).
+                    var expected = offset == 0
+                            ? LineShapes.shape(key.joints(), 5, PipeSizes.code(medium.outside()), key.offsets())
+                            : boxes(ConduitGeometry.boxes(key));
                     helper.assertTrue(
                             !collision.isEmpty(),
                             "Conduit physical collision is disabled: " + medium);
@@ -85,10 +84,17 @@ public final class ConduitLayingGameTests {
                                     collision,
                                     expected,
                                     net.minecraft.world.phys.shapes.BooleanOp.NOT_SAME),
-                            "Conduit bypassed shared pipe shape: " + medium);
+                            "Conduit collision is not its line's shape: " + medium + " joints " + joints + " offset " + offset);
                     level.removeBlock(at, false);
                 }
         helper.succeed();
+    }
+
+    private static net.minecraft.world.phys.shapes.VoxelShape boxes(List<double[]> boxes) {
+        var shape = net.minecraft.world.phys.shapes.Shapes.empty();
+        for (var b : boxes)
+            shape = net.minecraft.world.phys.shapes.Shapes.or(shape, net.minecraft.world.phys.shapes.Shapes.box(b[0], b[1], b[2], b[3], b[4], b[5]));
+        return shape;
     }
 
     @GameTest(template = "empty", timeoutTicks = 100, batch = "conduit-hand-placement")

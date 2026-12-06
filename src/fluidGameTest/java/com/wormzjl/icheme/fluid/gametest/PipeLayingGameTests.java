@@ -358,33 +358,37 @@ public final class PipeLayingGameTests {
     }
 
     @GameTest(template = "empty", timeoutTicks = 100, batch = "rack-grid-center")
-    public static void completingTheRackCrossingAddsAnInteriorPost(GameTestHelper helper) {
+    public static void aSharedRackCornerStandsOnAPostOnlyWhileItIsAnInsideCorner(GameTestHelper helper) {
         var level = helper.getLevel();
-        var origin = helper.absolutePos(new BlockPos(3, 1, 3));
-        var seam = new BlockPos((origin.getX() + 1) & ~1, origin.getY(), (origin.getZ() + 1) & ~1);
-        var northwest = seam.north().west();
-        var occupied = List.of(northwest, seam.north(), seam.west());
+        var northwest = helper.absolutePos(new BlockPos(3, 1, 3));
+        BlockPos east = northwest.east(), south = northwest.south(), fourth = northwest.south().east();
+        var occupied = List.of(northwest, east, south);
         var support = ModBlocks.PIPE_RACK.get().defaultBlockState();
         for (var bay : occupied) level.setBlock(bay, support, 3);
-        // The center of this quarter-post lies below either girder, inside the northwest cell.
-        var quarter = Shapes.box(.95, .45, .95, .99, .55, .99);
+        // The corner the four bays share: the north-west bay's south-east corner. Posts stand at the rack's corners and
+        // every two blocks from its anchor (the least X and Z), so the north-west bay's own north-west corner always has one.
+        var shared = Shapes.box(.95, .45, .95, .99, .55, .99);
+        var outer = Shapes.box(.01, .45, .01, .05, .55, .05);
         helper.startSequence()
                 .thenIdle(1)
                 .thenExecute(() -> {
-                    helper.assertTrue(!Shapes.joinIsNotEmpty(support.getCollisionShape(level, northwest), quarter, BooleanOp.AND),
-                            "A crossing with one bay missing should leave the interior corner open");
-                    level.setBlock(seam, support, 3);
+                    var shape = support.getCollisionShape(level, northwest);
+                    helper.assertTrue(Shapes.joinIsNotEmpty(shape, outer, BooleanOp.AND), "The rack's outer corner stands on a post");
+                    // Two joined bays without their diagonal: their girders meet at the inside corner on a re-entrant post.
+                    helper.assertTrue(Shapes.joinIsNotEmpty(shape, shared, BooleanOp.AND), "An inside corner of three bays stands on a post");
+                    level.setBlock(fourth, support, 3);
                 })
                 .thenIdle(1)
                 .thenExecute(() -> {
-                    helper.assertTrue(Shapes.joinIsNotEmpty(support.getCollisionShape(level, northwest), quarter, BooleanOp.AND),
-                            "The fourth rack should redraw the diagonal bay and add its quarter of the interior post");
-                    level.removeBlock(seam, false);
+                    // Two bays wide, the shared corner is mid-span: the girders cross there within two blocks of the outer posts.
+                    helper.assertTrue(!Shapes.joinIsNotEmpty(support.getCollisionShape(level, northwest), shared, BooleanOp.AND),
+                            "The shared corner of a two-by-two rack is mid-span, with no post");
+                    level.removeBlock(fourth, false);
                 })
                 .thenIdle(1)
                 .thenExecute(() -> {
-                    helper.assertTrue(!Shapes.joinIsNotEmpty(support.getCollisionShape(level, northwest), quarter, BooleanOp.AND),
-                            "Removing the fourth rack should clear the supported corner again");
+                    helper.assertTrue(Shapes.joinIsNotEmpty(support.getCollisionShape(level, northwest), shared, BooleanOp.AND),
+                            "Removing the fourth bay puts the inside corner back on its post");
                     for (var bay : occupied) level.removeBlock(bay, false);
                 })
                 .thenSucceed();
