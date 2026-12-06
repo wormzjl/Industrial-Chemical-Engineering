@@ -44,6 +44,7 @@ factor and the wall budget among them) and the unsolvable island, which the repl
 - 2026-12-01: `MotorHoldScratchTest`, the motor hold's replay (same batch, `MOTOR_FEED_HOLD_REVIEW.md`).
 - 2026-12-04: `OwnerHoldScratchTest`, the owner's held island replayed from a save copy (batch `2026-12-04-test-world-pump-control`).
 - 2026-12-06: `HeldCaptureScratchTest`, the hold gates' capture writer, replacing `OwnerHoldScratchTest` (same batch, `HOLD_2056_REVIEW.md` section 10).
+- 2026-12-06: `StoppedPartnerScratchTest` and `stall-report.patch`, island 1808 with its exchanger's partner side not moving (same batch, `STOPPED_PARTNER_REVIEW.md`).
 
 ## The motor hold's replay (batch `2026-12-01-fouling-step-cold-restart`)
 
@@ -104,3 +105,7 @@ It replaced `OwnerHoldScratchTest.java`, the owner hold readback. That class rel
 retry and solved that job again with a 60 s limit, printing time and counters (`FEED_STOP_REVIEW.md` sections 8 to 10).
 Restore it with `git show 2ef2f3778:tools/load-hold/OwnerHoldScratchTest.java`. The reload and the run to the retry moved
 into the gate; the capture writer above prints the retry's outcome.
+
+## The stopped-partner replay (batch `2026-12-04-test-world-pump-control`)
+
+`StoppedPartnerScratchTest.java` reloads the `run1-1808` hold-gate capture, runs it to island 1808's retry (case A), cuts island 1796 out of it (case B, written to `tmp/stopped-partner/cut-1808/`), runs that to the retry, then solves A's job again with the coil exchanger's read replaced by a still, a stopped and an absent partner. `stall-report.patch` is a temporary patch of `PassiveStepSolver` (`STALL_DEBUG`): it prints each coupled side's plan in `couple`, and at a pass's final failure the twelve largest weighted residual rows (node and layout row, or pipe), every node's state and every pipe's law flow. Apply it with `git apply tools/load-hold/stall-report.patch`, copy the test into `src/test/java/com/wormzjl/icheme/runtime/fluid/`, run `./gradlew --offline test --tests com.wormzjl.icheme.runtime.fluid.StoppedPartnerScratchTest --max-workers=4`, read the `SCRATCH` lines of the test's XML, then remove the copy and `git checkout --` the solver. A junction's layout rows are its mixing rows, then continuity (kg/s), enthalpy and normalization (`PhaseLayout.junctionRows`).

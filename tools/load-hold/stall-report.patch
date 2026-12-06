@@ -1,0 +1,51 @@
+diff --git a/src/main/java/com/wormzjl/icheme/science/fluid/network/PassiveStepSolver.java b/src/main/java/com/wormzjl/icheme/science/fluid/network/PassiveStepSolver.java
+index c0cd2ae8c..50a01754d 100644
+--- a/src/main/java/com/wormzjl/icheme/science/fluid/network/PassiveStepSolver.java
++++ b/src/main/java/com/wormzjl/icheme/science/fluid/network/PassiveStepSolver.java
+@@ -719,6 +719,7 @@ public final class PassiveStepSolver {
+                 // kg/s started from the old plan's flows and stalled with its void line reversed): the open pass may hand it back
+                 // to regulation from its own point or the balance's, a new start for its key (PassRecord).
+                 if(changedSeeds==null&&DeviceModes.openFailedRegulators(original,modes,openedOnFailure))continue;
++                if(changedSeeds==null&&STALL_DEBUG)stallReport(equations,failure.lastVariables(),graph,pass,dt);
+                 if(changedSeeds==null)throw new SparseNewton.Nonconvergence(failure.getMessage()+"; active-set pass="+pass,failure.lastVariables(),failure.phaseHold());
+                 seeds=changedSeeds;continue;
+             }
+@@ -1858,6 +1859,29 @@ public final class PassiveStepSolver {
+      * ratio times the other side's flow as read. A target within {@link #VALVE_DEADBAND} of the valve's stands, so a steady
+      * plant keeps its graph.
+      */
++    // SCRATCH DEBUG (stopped-partner review): remove before commit.
++    public static volatile boolean STALL_DEBUG=false;
++    static void dbg(String s){System.out.println("SCRATCH "+s);}
++    static void sides(String label,PassiveNetwork g){for(var p:g.pipes())if(p.heat() instanceof HeatSide h)dbg(label+" side pipe="+p.id()+" "+g.reservoirs().get(p.first()).id()+"->"+g.reservoirs().get(p.second()).id()+" coupled="+h.coupled()+" partner="+h.partner()+" area="+h.area()+" routing="+h.routing()+" bypass="+h.bypass()+" giveBack="+h.giveBack()+" active="+h.active()+" wall="+java.util.Arrays.toString(h.wall())+" ua="+h.conductance()+" control="+h.control());}
++    void stallReport(StepEquations eq,double[] x,PassiveNetwork g,int pass,double dt) {
++        dbg("STALL pass="+pass+" dt="+dt+" size="+eq.size());
++        double[] f;try{f=eq.residual(x);}catch(RuntimeException e){dbg("residual threw "+e);return;}
++        Integer[] rows=new Integer[f.length];for(int i=0;i<f.length;i++)rows[i]=i;
++        double[] w=new double[f.length];for(int i=0;i<f.length;i++){double[] one=new double[f.length];one[i]=f[i];w[i]=eq.residualNorm(one);}
++        java.util.Arrays.sort(rows,(a,b)->Double.compare(w[b],w[a]));
++        for(int k=0;k<Math.min(12,rows.length);k++){int r=rows[k];dbg("  row "+r+" weighted="+w[r]+" raw="+f[r]+" x="+x[r]+" at "+where(eq,g,r));}
++        var states=eq.states(x);
++        for(int i=0;i<g.reservoirs().size();i++){var n=g.reservoirs().get(i);var st=states.get(i);var s0=n.state();
++            dbg(String.format(java.util.Locale.ROOT,"  node %d id=%d %s T0=%.3f T=%.3f P0=%.1f P=%.1f m0=%.6g m=%.6g",i,n.id(),n.kind(),s0.temperature(),st.temperature(),s0.pressure(),st.pressure(),s0.mass(),st.mass()));}
++        for(int e=0;e<g.pipes().size();e++){var p=g.pipes().get(e);dbg("  pipe "+e+" id="+p.id()+" "+p.first()+"->"+p.second()+" flow="+x[eq.edgeOffset+e]+" control="+p.control().getClass().getSimpleName()+" heat="+(p.heat()==null?null:p.heat().getClass().getSimpleName()));}
++        sides("  STALL",g);
++    }
++    static String where(StepEquations eq,PassiveNetwork g,int r){
++        if(r>=eq.edgeOffset&&r<eq.edgeOffset+g.pipes().size()){var p=g.pipes().get(r-eq.edgeOffset);return "edge "+(r-eq.edgeOffset)+" pipe "+p.id();}
++        if(r>=eq.edgeOffset)return "control/filter/weir row";
++        int best=-1;for(int i=0;i<g.reservoirs().size();i++)if(eq.offsets[i]<=r&&(best<0||eq.offsets[i]>=eq.offsets[best])&&eq.layout[i]!=null)best=i;
++        return best<0?"?":"node "+best+" id="+g.reservoirs().get(best).id()+" "+g.reservoirs().get(best).kind()+" local "+(r-eq.offsets[best])+" of "+eq.layout[best].size();
++    }
+     public PassiveNetwork couple(PassiveNetwork graph,Map<Long,ExchangerRelay.Read> reads,double[] flows,double seconds,Runnable checkpoint) {
+         // The curves this call has sampled, by their inputs: a request with the same inputs takes the same curve.
+         var curves=new HashMap<CurveRequest,HeatCurve>();
+@@ -1947,7 +1971,7 @@ public final class PassiveStepSolver {
+             if(pipes==null)pipes=new ArrayList<>(graph.pipes());
+             pipes.set(e,pipe.withHeat(planned));
+         }
+-        return pipes==null?graph:new PassiveNetwork(graph.reservoirs(),pipes,graph.scheduledTransfers());
++        {var out=pipes==null?graph:new PassiveNetwork(graph.reservoirs(),pipes,graph.scheduledTransfers());if(STALL_DEBUG){dbg("COUPLE seconds="+seconds+" flowsKnown="+known+" reads="+reads.keySet());for(var e:reads.entrySet()){var r=e.getValue();dbg("COUPLE read "+e.getKey()+" stopped="+r.stopped()+" partner="+(r.partner()==null?null:("T="+r.partner().donor().temperature()+" P="+r.partner().donor().pressure()+" m="+r.partner().massFlow()))+" due="+r.transitDue()+" pSec="+r.partnerSeconds()+" sitOut="+r.sitOut()+" op="+r.operation()+" rate="+r.heatRate()+" ceil="+r.ceiling());}sides("COUPLE",out);}return out;}
+     }
+     /** The exchanger valve's target {@link #paired} set last: the passage leg's part, or its open target; and whether that leg
+      * regulates. */
