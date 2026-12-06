@@ -16,6 +16,35 @@ class LineGeometryTest {
     private static final double[] SIZES = {1 / 16.0, .15, .4, PipeSizes.MAX_OUTSIDE, PipeSizes.MAX_LINE_OUTSIDE};
 
     @Test
+    void inlineMoverDischargeRimEndsInsideTheUpperScroll() {
+        for (boolean compressor : new boolean[]{false, true}) for (int facing : new int[]{NORTH, EAST}) {
+            var frame = new Mesh.Frame(new double[]{.5, .5, .5}, new double[]{0, 1, 0}, LineGeometry.step(facing));
+            for (int code = PipeSizes.code(PipeSizes.MIN_OUTSIDE); code <= PipeSizes.code(PipeSizes.MAX_LINE_OUTSIDE); code++) {
+                double od = PipeSizes.outsideOf(code);
+                double radius = Math.max(compressor ? .15 : .12, (compressor ? .78 : .72) * od + .04);
+                boolean boundary = InlineMoverGeometry.boundaryJoints(code);
+                double thickness = PipeSizes.flangeThickness(od);
+                double flange = boundary ? .5 : Math.min(.16 + .40 * od, .5 - 2 * thickness - .015);
+                double root = flange - thickness - (boundary ? .04 : 0);
+                double axial = Math.min(boundary ? root - .02 : .25, .96 * radius);
+                double low = Math.max(-.39, -Math.max(1.10 * radius, .65 * od));
+                double lid = Math.max(.57 * radius, .53 * od);
+                var mesh = new Mesh();
+                InlineMoverGeometry.flowPassage(mesh, frame, root, axial, radius, low, od, false, 20);
+                var facets = mesh.facets();
+                for (var facet : facets.subList(facets.size() - 40, facets.size())) for (var vertex : facet.positions()) {
+                    var delta = Mesh.sub(vertex, frame.origin());
+                    // The scroll's top section narrows to 98% of the starting ellipse before the lid.
+                    double along = Mesh.dot(delta, frame.ref()) / (.98 * axial);
+                    double side = Mesh.dot(delta, frame.side()) / (.98 * .83 * radius);
+                    assertTrue(along * along + side * side < .97 && delta[1] > .05 * radius && delta[1] < lid - .02,
+                            "The end of the cast passage must stay under the scroll surface at outside diameter " + od);
+                }
+            }
+        }
+    }
+
+    @Test
     void junctionPreviewKeepsTheHostSizeFlangesAndOtherFacePoints() {
         var before = key(Kind.PIPE, EAST, .4, new int[]{WEST, EAST}, .15, 1 << EAST, true);
         before = new Key(before.kind(), before.facing(), before.connections(), before.outside(), before.faces(),

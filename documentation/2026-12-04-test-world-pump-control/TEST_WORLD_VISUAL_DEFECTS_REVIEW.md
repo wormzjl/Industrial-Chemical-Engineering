@@ -71,6 +71,14 @@ The pipe-laying tool now targets the pressure safety valve's discharge flange an
 
 On a pipe-mounted PSV, laying the discharge pipe or hand-placing it beside the outlet records the branch as part of the plumbing. The valve draws the outlet arm and the neighboring pipe follows the flange centre. Removing the valve from a pipe leaves any built branch as an ordinary pipe junction.
 
+## In-line pump discharge casting
+
+The loose curved strip beside the outlet was the exposed end of the discharge passage. The old passage kept nearly the full pipe radius while curving sideways past the pump body.
+
+The discharge passage now tapers and ends inside the upper scroll. The in-line compressor shares the correction. The pipe-facing ring, flange positions, and saved pipe geometry are unchanged.
+
+The line-geometry tests passed. The new regression checks that the last section stays inside the scroll at every supported drawn pipe diameter on both in-line movers and along both pipe axes. A fresh software comparison used the previous and current pump meshes at the same camera and a drawn outside diameter near 0.8 m. It reproduced the original strip and showed the repaired outlet.
+
 Three headless `accessory-pipe-ports` GameTests passed. They cover targeting and laying from the drum PSV, laying to the blanketing inlet, laying and hand placement at a pipe-mounted PSV, flange alignment, and exclusion of stale valve targets after removal and replacement. Live client rendering was left unverified. Solver tests were outside this run.
 
 ## GUI scale and the Unicode font
