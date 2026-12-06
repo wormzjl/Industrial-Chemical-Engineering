@@ -128,7 +128,12 @@ The owner saw the test world's desalter put out no products, its wash water stru
 ## Open
 
 - P3 (the pump page says when its targets are unused) and the charge pump's 194 m in one stage at 900 rpm: not started.
-- Island 1808 (coil inlets reversed in its start): a separate defect, not started.
+- Island 1808, parked for a later session (owner, 2026-12-06: "note the hold and let it be dealt with in a later session"):
+  - Mechanism, read in the code: on a start with no carried point, `BalanceStart.balanceStart` hands the pass loop law flows recomputed by `solver.lawFlow`, not the converged balance's own flows. Coil inlets 13→4 and 15→6 then start at −424 kg/s against the balance's +272 kg/s. Six junctions are never taken, and the first pass drives the coils to 45 to 53 bar ("liquid root absent").
+  - The two candidate causes are not yet separated: (i) the net's densities from before its last restatement; (ii) the no-history tie rule in `staticDrive`.
+  - Fix chosen, not built: form A. A converged balance hands its own unsaturated flows to the start. Form B, a special case, was rejected.
+  - The untested work in progress is on `claude/island-1808-form-a`. The design and the evidence plan are in FEED_STOP_REVIEW.md section 10, on `claude/feed-stop-holds-361e09`.
+- Owner decision open: a junction buffer removed by a topology edit leaves the ledger unbooked, while its later refill is booked as MINT (about 100 to 600 kg per junction on a crude line). Option A: keep D46 and document only. Option B: book the removal. Not chosen.
 - Watch-list holds coking 908 and coking 246: seen once under load, above the quick check's seeds, unattributed; cold 431 a known flip seed. The final lane runs them.
 - `everyNozzleLeavesAFreeBlockForItsPipe` fails on a 1 400 kW motor, outside the pump-bores diff (pump-bores review).
 - Nothing of this batch seen in a game client since the change.
