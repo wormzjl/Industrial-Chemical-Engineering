@@ -285,7 +285,8 @@ final class DelayedCokerDrums {
         cap(u, new double[]{p.xd[0], yr, p.zCut}, 0, -1, CUT_OD);
         u.rootedNozzle(ProcessUnit.end(Role.VAPOUR_OUTLET, new double[]{xa, yv, p.zVapour}, 0, -1, PipeSizes.od(p.vapourOd, .1, p.vapourOd)),
                 p.vapourOd / 2, Material.PIPE);
-        // Preserve the quench neck's axis and face above the vapour header.
+        // The quench's neck rooted under the header's crown where a pipe's largest neck's edge meets it (owner decision
+        // 2026-10-21: a 1 m pipe has a 1 m root).
         double rv = p.vapourOd / 2, big = PipeSizes.MAX_OUTSIDE / 2, qs = Math.sqrt(Math.max(0, rv * rv - big * big)) - .03, qFace = Math.ceil(yv + rv + ProcessUnit.NECK);
         u.rootedNozzle(new Nozzle(Role.QUENCH, new double[]{xq, yv + qs, p.zVapour}, 1, 1, qFace - yv - qs, QUENCH_OD, 0), QUENCH_OD / 2, Material.PIPE);
         u.rootedNozzle(ProcessUnit.end(Role.BLOWDOWN, new double[]{p.x1 - LINE_END, yv, p.zBlow}, 0, 1, PipeSizes.od(p.blowdownOd, .1, p.blowdownOd)),

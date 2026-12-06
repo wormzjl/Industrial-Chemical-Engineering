@@ -240,7 +240,7 @@ final class TrickleBedReactorDesign extends UnitDesign {
         }
         var fittings = new ArrayList<double[]>();
         double riserRadius = rq / 2;
-        int riserSides = riserRadius < .05 ? 6 : 12;
+        int riserSides = ProcessUnit.tubeSides(riserRadius);
         for (int k = 1; k <= risers; k++) {
             double t = t0 + spread * (k - 1) * step, y = quench[k - 1];
             double[] foot = around(a, a, rr, t, yh), bend = around(a, a, rr, t, y), into = around(a, a, wall - .05, t, y);

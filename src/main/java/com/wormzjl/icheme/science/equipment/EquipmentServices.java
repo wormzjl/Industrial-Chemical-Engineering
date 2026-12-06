@@ -254,13 +254,15 @@ public final class EquipmentServices {
             var other = place.at(0, -ds * side, 0);
             power = new SocketGeometry.Socket(other[0], other[1], other[2], face(scale(s, -ds)), false);
         }
-        feeds(mesh, north, unit, place);
+        // Motor and desalter feeds are bronze service conduit; the others stay steel pipe.
+        var feed = north.kind() == EquipmentShape.Kind.MOTOR || north.kind() == EquipmentShape.Kind.DESALTER
+                ? Material.SERVICE_CONDUIT : Material.PIPE;
+        feeds(mesh, north, unit, place, feed);
         // The instruments' cable enters the case's back low on its data side (the wiring's no-top-entry rule).
         var entry = place.at(-CASE_DEPTH / 2, ds * .09, -CASE_HEIGHT / 2 + .07);
         var body = place.box(-CASE_DEPTH / 2, CASE_DEPTH / 2, -CASE_WIDTH / 2, CASE_WIDTH / 2, -CASE_HEIGHT / 2, CASE_HEIGHT / 2);
         var enclosure = new Enclosure(Arrays.copyOfRange(body, 0, 3), Arrays.copyOfRange(body, 3, 6), place.front());
-        boolean bronzeFeed = north.kind() == EquipmentShape.Kind.MOTOR || north.kind() == EquipmentShape.Kind.DESALTER;
-        return finish(enclosure, data, power, mesh, fromNorth, entry, place, bronzeFeed);
+        return finish(enclosure, data, power, mesh, fromNorth, entry, place);
     }
 
     /** Whether {@code shape} carries a service case: every kind with a data or FE socket. */
@@ -972,9 +974,9 @@ public final class EquipmentServices {
     /**
      * The feed from the case's back to the machine it serves: a motor's or generator's terminal box; a turbine's governor
      * housing, a still's terminal box, a converter's cabinet; a desalter's transformers, through the case's top at the back
-     * and over the shell ({@link DesalterDesign#feed}).
+     * and over the shell ({@link DesalterDesign#feed}). The feed is drawn in {@code feed}.
      */
-    private static void feeds(Mesh mesh, EquipmentShape north, ProcessUnit unit, Place p) {
+    private static void feeds(Mesh mesh, EquipmentShape north, ProcessUnit unit, Place p, Material feed) {
         if (unit == null) return;
         var t = north.transform();
         switch (north.kind()) {
@@ -986,19 +988,19 @@ public final class EquipmentServices {
                     boolean caseEnd = Arrays.equals(start, line.getFirst());
                     boolean transformerStart = unit.feeds.stream().anyMatch(box -> Arrays.equals(box, line.getFirst()));
                     boolean transformerEnd = unit.feeds.stream().anyMatch(box -> Arrays.equals(box, line.getLast()));
-                    if (caseEnd) shellFeedTube(mesh, points, transformerEnd);
-                    else tube(mesh, points, transformerStart, transformerEnd);
+                    if (caseEnd) shellFeedTube(mesh, points, transformerEnd, feed);
+                    else tube(mesh, points, transformerStart, transformerEnd, feed);
                     desalterFeedSupports(mesh, north, line, start[2], caseEnd, transformerEnd);
                 }
             }
-            case MOTOR, GENERATOR -> run(mesh, p, t.point(unit.terminalBox), unit.terminalFromBelow);
+            case MOTOR, GENERATOR -> run(mesh, p, t.point(unit.terminalBox), unit.terminalFromBelow, feed);
             // A substation's feed into its kiosk's end wall.
-            case SUBSTATION -> run(mesh, p, t.point(unit.terminalBox));
+            case SUBSTATION -> run(mesh, p, t.point(unit.terminalBox), false, feed);
             case STEAM_TURBINE, BATCH_STILL, FLUID_CONVERTER, GAS_CONVERTER -> {
                 var b = unit.serviceHousing;
                 var lo = t.point(Arrays.copyOfRange(b, 0, 3));
                 var hi = t.point(Arrays.copyOfRange(b, 3, 6));
-                run(mesh, p, new double[] {(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2});
+                run(mesh, p, new double[] {(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2}, false, feed);
             }
             default -> {}
         }
@@ -1035,17 +1037,13 @@ public final class EquipmentServices {
         }
     }
 
-    /** A conduit from the case's back to {@code target}, by the first free route ({@link #run(Mesh, Place, double[], boolean)}). */
-    private static void run(Mesh mesh, Place p, double[] target) {
-        run(mesh, p, target, false);
-    }
-
     /**
      * A conduit from the case's back, high on its FE side, to {@code target}: straight back, then behind the case, under it
      * or over it to the target's station and across to it, the first of these that stays out of both glands' room. Where
-     * {@code fromBelow} (a gland plate under a terminal box) it runs under, below the target, and rises into it.
+     * {@code fromBelow} (a gland plate under a terminal box) it runs under, below the target, and rises into it. The
+     * conduit is drawn in {@code material}.
      */
-    private static void run(Mesh mesh, Place p, double[] target, boolean fromBelow) {
+    private static void run(Mesh mesh, Place p, double[] target, boolean fromBelow, Material material) {
         var offset = sub(target, p.centre());
         double fs = -p.dataSide(), side = dot(offset, p.s()), ahead = dot(offset, p.n()), back = -CASE_DEPTH / 2 - FEED_OUT, up = target[1] - p.centre()[1];
         double over = Math.max(up, CASE_HEIGHT / 2 + HOOD + .15), under = Math.min(fromBelow ? up - .2 : up, -CASE_HEIGHT / 2 - .15);
@@ -1075,7 +1073,7 @@ public final class EquipmentServices {
         }
         var points = new ArrayList<>(start);
         points.addAll(chosen);
-        tube(mesh, points, true, true);
+        tube(mesh, points, true, true, material);
     }
 
     /** Whether the segment from {@code a} to {@code b} passes through the box {x0, y0, z0, x1, y1, z1}. */
@@ -1095,8 +1093,8 @@ public final class EquipmentServices {
         return true;
     }
 
-    /** Sweep the conduit through its bends. Only ends entering equipment overlap their mounting face. */
-    static void tube(Mesh mesh, List<double[]> path, boolean insetStart, boolean insetEnd) {
+    /** Sweep the conduit through its bends, in {@code material}. Only ends entering equipment overlap their mounting face. */
+    static void tube(Mesh mesh, List<double[]> path, boolean insetStart, boolean insetEnd, Material material) {
         var points = new ArrayList<double[]>(path.size());
         for (var point : path)
             if (points.isEmpty() || SurfaceSection.distance(points.getLast(), point) > 1e-4) points.add(point);
@@ -1110,11 +1108,14 @@ public final class EquipmentServices {
             var end = points.getLast();
             points.set(last, plus(end, scale(unit(sub(end, points.get(last - 1))), FEED)));
         }
-        LineGeometry.tube(mesh, points, 2 * FEED, 6, Material.PIPE);
+        LineGeometry.tube(mesh, points, 2 * FEED, 6, material);
     }
 
-    /** Keep the shell wrap's original sections. The last arc leg feeds the fitted turn onto the crown. */
-    private static void shellFeedTube(Mesh mesh, List<double[]> points, boolean transformerEnd) {
+    /**
+     * The shell wrap is drawn leg by leg as straight prisms so its cells match the layout. The last arc leg feeds the
+     * fitted turn onto the crown.
+     */
+    private static void shellFeedTube(Mesh mesh, List<double[]> points, boolean transformerEnd, Material material) {
         int approach = points.size() - (transformerEnd ? 4 : 2);
         for (int i = 1; i <= approach; i++) {
             var a = points.get(i - 1);
@@ -1124,9 +1125,9 @@ public final class EquipmentServices {
             var axis = scale(span, 1 / length);
             var ref = Math.abs(axis[1]) < .9 ? new double[] {0, 1, 0} : new double[] {1, 0, 0};
             ref = unit(sub(ref, scale(axis, dot(axis, ref))));
-            mesh.prism(new Frame(a, axis, ref), FEED, -FEED, length + FEED, 6, Material.PIPE);
+            mesh.prism(new Frame(a, axis, ref), FEED, -FEED, length + FEED, 6, material);
         }
-        tube(mesh, points.subList(approach, points.size()), true, transformerEnd);
+        tube(mesh, points.subList(approach, points.size()), true, transformerEnd, material);
     }
 
     private static double[] lo(double[] box) {
@@ -1148,8 +1149,7 @@ public final class EquipmentServices {
             Mesh mesh,
             Transform turn,
             double[] entry,
-            Place place,
-            boolean bronzeFeed) {
+            Place place) {
         var a = turn.point(enclosure.low);
         var b = turn.point(enclosure.high);
         var turned =
@@ -1157,10 +1157,7 @@ public final class EquipmentServices {
                         new double[] {Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.min(a[2], b[2])},
                         new double[] {Math.max(a[0], b[0]), Math.max(a[1], b[1]), Math.max(a[2], b[2])},
                         face(turn.direction(LineGeometry.step(enclosure.face))));
-        var polygons = mesh.facets().stream().map(Mesh::whole).map(p -> {
-            if (!bronzeFeed || p.material() != Material.PIPE) return p;
-            return new Polygon(p.positions(), p.uvs(), p.normals(), Material.SERVICE_CONDUIT, p.pipework(), p.contactLights());
-        }).toList();
+        var polygons = mesh.facets().stream().map(Mesh::whole).toList();
         return new Plan(
                 List.of(turned),
                 turn(data, turn),

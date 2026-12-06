@@ -28,7 +28,7 @@ class EquipmentServicesTest {
     @Test
     void serviceConduitTurnsWithoutOverlappingTheOutsideCorner() {
         var mesh = new Mesh();
-        EquipmentServices.tube(mesh, List.of(new double[]{-1, 0, 0}, new double[3], new double[]{0, 0, 1}), true, true);
+        EquipmentServices.tube(mesh, List.of(new double[]{-1, 0, 0}, new double[3], new double[]{0, 0, 1}), true, true, Mesh.Material.PIPE);
         assertFalse(mesh.facets().isEmpty());
         for (var facet : mesh.facets()) {
             var positions = Mesh.whole(facet).positions();
@@ -37,7 +37,7 @@ class EquipmentServicesTest {
         }
 
         var tight = new Mesh();
-        EquipmentServices.tube(tight, List.of(new double[]{-.002, 0, 0}, new double[3], new double[]{0, 0, .002}), false, false);
+        EquipmentServices.tube(tight, List.of(new double[]{-.002, 0, 0}, new double[3], new double[]{0, 0, .002}), false, false, Mesh.Material.PIPE);
         assertFalse(tight.facets().isEmpty());
         for (var facet : tight.facets())
             for (double coordinate : Mesh.whole(facet).positions()) assertTrue(Double.isFinite(coordinate));

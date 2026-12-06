@@ -172,7 +172,12 @@ public record ReliefValveGeometry(double[] foot, int up, int upSign, int side, i
     }
 
     public double outletRadius() {
-        return .02 + .04 * scale + .06 * scale;
+        return pipeRadius() + .06 * scale;
+    }
+
+    /** The inlet nozzle's radius. */
+    private double pipeRadius() {
+        return .02 + .04 * scale;
     }
 
     /** The accessory's bounds, {@code minX, minY, minZ, maxX, maxY, maxZ}: selection, clearance and hover. */
@@ -184,7 +189,7 @@ public record ReliefValveGeometry(double[] foot, int up, int upSign, int side, i
 
     /** Draws the valve into {@code mesh}, in the frame of {@link #foot}; {@code skin} is how far below the foot its inlet nozzle starts (into the host's wall). */
     void build(Mesh mesh, double skin) {
-        double k = scale, pipe = .02 + .04 * k, body = body(), cap = Math.min(Math.abs(top - foot[up]) - .01 * k, body + .27 * k);
+        double k = scale, pipe = pipeRadius(), body = body(), cap = Math.min(Math.abs(top - foot[up]) - .01 * k, body + .27 * k);
         // The inlet nozzle on the centre line, its flange on the host, up to the body.
         var inlet = Frame.of(at(0, 0, 0), up, upSign);
         mesh.cylinder(inlet, pipe, -skin, body, 12, Material.PIPE);

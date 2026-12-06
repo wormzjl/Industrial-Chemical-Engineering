@@ -207,7 +207,7 @@ final class DesalterDesign extends UnitDesign {
             up.add(new double[]{start[0], rise, z});
         }
         double to = DeterministicMath.acos(Math.clamp((xw - a) / ring, -1, 1));
-        // Keep the established shell-wrap sections and their placement cells.
+        // The wrap keeps one straight leg per 10 degrees or less of arc, so its cells match the layout.
         int steps = Math.max(2, (int) Math.ceil((to - from) / Math.toRadians(10)));
         for (int i = 0; i <= steps; i++) {
             double phi = from + (to - from) * i / steps;

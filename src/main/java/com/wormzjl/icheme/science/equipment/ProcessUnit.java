@@ -744,6 +744,23 @@ public final class ProcessUnit {
         nozzles.add(nozzle);
     }
 
+    /** A {@link #radialNozzle(Nozzle, double, int, double, double)} rooted at the nozzle's default size, from 0.02 m inside the body. */
+    void radialNozzle(Nozzle nozzle, double shellRadius, int sides) {
+        radialNozzle(nozzle, shellRadius, sides, nozzle.defaultOd() / 2, -.02);
+    }
+
+    /**
+     * A radial nozzle on a round body of circumradius {@code shellRadius} and {@code sides} sides. Where the body's flat is
+     * narrower than the largest connected pipe, the neck is rooted inside the body ({@link #rootedNozzle(Nozzle, double,
+     * Material, double)}, root radius {@code rootRadius} from {@code start}); otherwise the nozzle stands on the body.
+     */
+    void radialNozzle(Nozzle nozzle, double shellRadius, int sides, double rootRadius, double start) {
+        if (shellRadius * DeterministicMath.cos(Math.PI / sides) < PipeSizes.MAX_OUTSIDE / 2)
+            rootedNozzle(nozzle, rootRadius, Material.PIPE, start);
+        else
+            nozzles.add(nozzle);
+    }
+
     /**
      * A nozzle's sleeve through a closed skirt (owner decision 2026-10-21: "Skirt hole needs to adapt to the size of the
      * pipe to max 1m"): the skirt round the vertical axis, {@code fromAxis} from the nozzle's base back to that axis along
@@ -1637,18 +1654,24 @@ public final class ProcessUnit {
      * horizontal, along a box axis or not) it carries its terminal box on top and stands on its feet and a pedestal down to
      * {@code floor}, its shaft's end {@code shaft} round at the drive end; standing (the axis vertical: an agitator's or a
      * fan's drive on its gearbox) it sits on its mounting flange at {@code z0}, its fins all round and its terminal box on
-     * the front (frame -z).
+     * the front (frame -z). A lying motor's terminal-box lid is plain.
      */
     void motor(Frame f, double r, double z0, double z1, double shaft, double floor, MotorDetail detail) {
+        motor(f, r, z0, z1, shaft, floor, detail, null);
+    }
+
+    /** A {@link #motor(Frame, double, double, double, double, double, MotorDetail)} whose lying terminal box has the lid {@code terminalCover}, or a plain lid where null. */
+    void motor(Frame f, double r, double z0, double z1, double shaft, double floor, MotorDetail detail, @Nullable Material terminalCover) {
         double fin = detail == MotorDetail.PLAIN ? .03 : .025 + .06 * r;
-        motor(f, r, fin, z0, z1 - .18 * (z1 - z0), z1, sides(2 * r), shaft, floor, detail);
+        motor(f, r, fin, z0, z1 - .18 * (z1 - z0), z1, sides(2 * r), shaft, floor, detail, terminalCover);
     }
 
     /**
      * A {@link #motor(Frame, double, double, double, double, double, MotorDetail)} with its axial fins {@code fin} high,
      * its fan cowl from {@code cowl} to {@code z1} and {@code n} sides (a pump's motor, proportioned to its pump).
      */
-    private void motor(Frame f, double r, double fin, double z0, double cowl, double z1, int n, double shaft, double floor, MotorDetail detail) {
+    private void motor(Frame f, double r, double fin, double z0, double cowl, double z1, int n, double shaft, double floor, MotorDetail detail,
+                       @Nullable Material terminalCover) {
         double[] o = f.origin().clone(), ax = f.axis(), ref = f.ref(), side = f.side();
         boolean standing = Math.abs(ax[1]) > .5, full = detail == MotorDetail.FULL;
         // The motor's top (up, or the front when standing) and its right across it.
@@ -1685,7 +1708,6 @@ public final class ProcessUnit {
             return;
         }
         double y = o[1];
-        var terminalCover = shape.kind() == EquipmentShape.Kind.MOTOR ? Material.MOTOR_TERMINAL_COVER : null;
         motorBox(f, across, terminal, terminal + .55 * r, y + r - .02, y + 1.45 * r, -.35 * r, .35 * r,
                 Material.MOTOR_PLAIN, false, terminalCover);
         double tc = terminal + .275 * r;
@@ -1731,7 +1753,7 @@ public final class ProcessUnit {
     }
 
     private void motorBox(Frame f, double[] across, double a0, double a1, double y0, double y1, double w0, double w1,
-                          Material material, boolean solid, @org.jetbrains.annotations.Nullable Material lid) {
+                          Material material, boolean solid, @Nullable Material lid) {
         double[] o = f.origin(), ax = f.axis();
         double[] p = {o[0] + a0 * ax[0] + w0 * across[0], y0, o[2] + a0 * ax[2] + w0 * across[2]}, q = {o[0] + a1 * ax[0] + w1 * across[0], y1, o[2] + a1 * ax[2] + w1 * across[2]};
         if (Math.abs(ax[0]) == 1 || Math.abs(ax[2]) == 1) {
@@ -1758,7 +1780,7 @@ public final class ProcessUnit {
 
     /** A line of radius {@code r} through {@code points}, a ball at each bend (a seal's flush tube); legs of no length are skipped. */
     void line(double r, Material material, double[]... points) {
-        line(r, r < .05 ? 6 : 12, material, points);
+        line(r, tubeSides(r), material, points);
     }
 
     /** A {@link #line(double, Material, double[]...)} of {@code sides} sides: a drawn line in any direction that does not collide. */
@@ -1767,7 +1789,7 @@ public final class ProcessUnit {
     }
 
     void line(double r, Material material, @Nullable Role finish, double[]... points) {
-        line(finish == null ? mesh.pipework() : mesh.pipework(finish), r, r < .05 ? 6 : 12, material, points);
+        line(finish == null ? mesh.pipework() : mesh.pipework(finish), r, tubeSides(r), material, points);
     }
 
     private static void line(Mesh drawing, double r, int sides, Material material, double[]... points) {
@@ -3683,6 +3705,9 @@ public final class ProcessUnit {
 
     // ---- Line fittings ----------------------------------------------------------------------------------------------
 
+    /** The thickness of a line valve's flanges ({@link #valve}). */
+    static final double VALVE_FLANGE = .04;
+
     /**
      * A control valve on a vertical line of radius {@code r} at (x, y, z): a cast body between two flanges, its yoke out
      * along the horizontal unit vector {@code out} to the diaphragm actuator (a quench valve station, an actuated ball
@@ -3693,8 +3718,8 @@ public final class ProcessUnit {
         var up = Frame.of(new double[]{x, 0, z}, 1, 1);
         double body = 1.6 * r + .03, fr = Math.max(body + .02, PipeSizes.flange(2 * r) / 2), cap = .1 + r;
         pipework.cylinder(up, body, y - body, y + body, 12, Material.VALVE_BODY);
-        pipework.cylinder(up, fr, y - body - .04, y - body, 12, Material.FLANGE);
-        pipework.cylinder(up, fr, y + body, y + body + .04, 12, Material.FLANGE);
+        pipework.cylinder(up, fr, y - body - VALVE_FLANGE, y - body, 12, Material.FLANGE);
+        pipework.cylinder(up, fr, y + body, y + body + VALVE_FLANGE, 12, Material.FLANGE);
         double[] c0 = {x + out[0] * body, y, z + out[2] * body}, c1 = {x + out[0] * (body + .25), y, z + out[2] * (body + .25)};
         mesh.bar(c0, c1, .04, new double[]{0, 1, 0}, Material.ACTUATOR);
         var f = new Frame(c1, out, new double[]{0, 1, 0});
@@ -3704,7 +3729,7 @@ public final class ProcessUnit {
         double[] far = {c1[0] + out[0] * .16, y, c1[2] + out[2] * .16};
         solids.add(span(new double[]{Math.min(c0[0], far[0]) - cap * Math.abs(out[2]), y - cap, Math.min(c0[2], far[2]) - cap * Math.abs(out[0])},
                 new double[]{Math.max(c0[0], far[0]) + cap * Math.abs(out[2]), y + cap, Math.max(c0[2], far[2]) + cap * Math.abs(out[0])}));
-        return y + body + .04;
+        return y + body + VALVE_FLANGE;
     }
 
     /**
@@ -3802,5 +3827,10 @@ public final class ProcessUnit {
 
     static int sides(double od) {
         return Math.max(12, PipeSizes.sides(od));
+    }
+
+    /** The sides of a built-in tube of radius {@code r}: 6 under 0.05 m, else 12 (a {@link TubeSupport} on it takes the same). */
+    static int tubeSides(double r) {
+        return r < .05 ? 6 : 12;
     }
 }

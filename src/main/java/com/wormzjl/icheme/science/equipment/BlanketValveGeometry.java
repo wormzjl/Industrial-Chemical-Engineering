@@ -101,12 +101,17 @@ public record BlanketValveGeometry(double[] foot, double centre, double seat, in
     }
 
     public double inletRadius() {
-        return .02 + .05 * scale + .06 * scale;
+        return pipeRadius() + .06 * scale;
+    }
+
+    /** The nozzle's radius. */
+    private double pipeRadius() {
+        return .02 + .05 * scale;
     }
 
     /** Draws the valve into {@code mesh}, in the box frame. */
     void build(Mesh mesh) {
-        double k = scale, pipe = .02 + .05 * k;
+        double k = scale, pipe = pipeRadius();
         var up = Frame.of(new double[] {foot[0], 0, foot[2]}, 1, 1);
         // The nozzle from under the drum's skin to the inlet's face, its flange on the drum and the inlet flange.
         mesh.cylinder(up, pipe, foot[1] - .45, seat, 12, Material.PIPE);
