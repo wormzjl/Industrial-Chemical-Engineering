@@ -79,6 +79,9 @@ class HeldIslandCapturesTest {
         var after=retry(world,1801);
         assertEquals(8840,after.clock().committedTick(),"the slice 8 800 to 8 840 commits whole");
         assertEquals(8.0,after.lastResult().orElseThrow().advancedSeconds(),1e-9,"8 s of process at factor 4");
+        // The desalter's outlet plan feeds the heater 161.0 kg/s (the whole world's retry: 161.009); a capture without the
+        // desalter's facts or its nozzle logs fed 0 or 338.7 kg/s and committed too.
+        assertEquals(161.009,flow(after,-72057594037927740L,13),.161,"the feed runs at the desalter's planned outlet rate");
     }
 
     /** Island 1808, probe run 1's fired heater (FEED_STOP_REVIEW.md section 10): its first pass started with both coil inlets

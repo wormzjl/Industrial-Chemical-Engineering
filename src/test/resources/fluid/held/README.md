@@ -7,7 +7,7 @@ How a capture is made:
 - The whole saved world is reloaded as a server starts it (`EventPathWorld`, one synchronous worker, factor 4), and run to the online tick before the held island's retry.
 - Kept: the held island; the islands that hold its exchangers' partner sides (their state is the read the retry takes); and the cut desalter of any port node among them. For that desalter, the vessel's registration, the unit's accounts and its live nozzle logs are kept; its outlet plan reads the logs back to the island's committed tick.
 - The world facts are cut to those devices.
-- Each capture's retry gives the same port plans, exchanger reads and flows as the whole world's retry on the same code.
+- Each capture's retry gives the same port plans, exchanger reads, flows and committed node states as the whole world's retry on the same code.
 - A format change that drops these captures' state turns the gate's `EXACT` load check red: write the capture again from the save copy (`tmp/` of the batch's worktree, git-ignored), or retire the case.
 
 | Folder | Source (a copy, never the player's save) | Island, saved state | Kept | Bytes (core + gzipped pack) |
