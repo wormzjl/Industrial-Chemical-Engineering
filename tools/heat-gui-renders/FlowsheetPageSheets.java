@@ -26,7 +26,6 @@ import com.wormzjl.icheme.client.gui.flowsheet.SheetView;
 import com.wormzjl.icheme.client.gui.flowsheet.SimulatorFrame;
 import com.wormzjl.icheme.runtime.control.PlantBubbles;
 import com.wormzjl.icheme.runtime.control.PlantSheet;
-import com.wormzjl.icheme.runtime.control.WallFacts;
 import com.wormzjl.icheme.science.display.DisplayUnit.FlowRateUnit;
 import com.wormzjl.icheme.science.display.DisplayUnit.PressureUnit;
 import com.wormzjl.icheme.science.display.DisplayUnit.TemperatureUnit;
@@ -105,7 +104,7 @@ final class FlowsheetPageSheets {
         int cols = 5, rows = 3;
         SimulatorPrototypes.single(out, "16-shipped-flowsheet-streams-wall", cols * WallPainter.CELL, rows * WallPainter.CELL, (d, s) -> {
             var plant = products(d.m, "655 kg/min");
-            var view = new WallView("Crude unit", WallFacts.Layout.SHEET_READINGS, plant.sheet(), plant.shown(), List.of(), "", List.of(), List.of(), null);
+            var view = new WallView(plant.sheet(), plant.shown(), "", null);
             var display = new CompoundTag();
             var screen = new CompoundTag();
             screen.putString("tab", "FLOWSHEET");

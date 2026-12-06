@@ -10,7 +10,6 @@ import com.wormzjl.icheme.runtime.control.DataBus;
 import com.wormzjl.icheme.runtime.control.DataPort;
 import com.wormzjl.icheme.runtime.control.PlantSheet;
 import com.wormzjl.icheme.runtime.control.ProgramFacts;
-import com.wormzjl.icheme.runtime.control.WallFacts;
 import com.wormzjl.icheme.runtime.fluid.FluidWorldAuthority;
 import com.wormzjl.icheme.runtime.instrument.InstrumentHosts;
 import com.wormzjl.icheme.runtime.instrument.Sensor;
@@ -49,7 +48,7 @@ import java.util.UUID;
 /**
  * The control yard's tools ({@link ControlYard}, {@link ControlExamples}): sensors fitted as a player fits them, the data sockets
  * of pipes, units and panels, Control stations, controller boxes and display walls placed as a player places them, and the facts
- * a player's screens would write: a station's trends and arrangement, a wall's settings, a box's settings or program, a valve's
+ * a player's screens would write: a station's trends and arrangement, a wall's pairing, a box's settings or program, a valve's
  * own controller. The facts are written directly into the control facts on the server tick, by the yard's jobs: not through
  * the queued-edit path a screen uses ({@code ControlService.Intent}, applied at the cadence). Each write is what an applied
  * edit leaves, one revision on with nothing computed; the engine reads it at its next cadence. A test world's builder only.
@@ -257,17 +256,11 @@ public final class YardKit {
         return Character.toUpperCase(line.charAt(0)) + line.substring(1);
     }
 
-    /**
-     * Wall {@code id}'s settings: {@code layout}, {@code title}, {@code readings} (at most 8), "Fit all"; its tile places
-     * {@code places}, then the terminal that this example's wall mirrors.
-     */
-    static void wallSettings(FluidWorldAuthority world, UUID id, UUID source, WallFacts.Layout layout, String title,
-                             List<UUID> readings, Map<String, ControlFacts.Place> places) {
+    /** Wall {@code id}'s tile places {@code places}, then the terminal {@code source} that this example's wall mirrors. */
+    static void pairWall(FluidWorldAuthority world, UUID id, UUID source, Map<String, ControlFacts.Place> places) {
         var p = panelFacts(world, id);
         if (!p.isWall()) throw new IllegalStateException("Panel " + id + " is no display wall");
-        var kept = readings.stream().distinct().limit(WallFacts.READINGS).toList();
-        var edited = p.edit(p.settings(), p.program(), p.trends(), places);
-        world.controls().facts().panel(edited.withWall(edited.wall().set(layout, title, kept, null)));
+        world.controls().facts().panel(p.edit(p.settings(), p.program(), p.trends(), places));
         world.controls().pairGeneratedScreen(id, source);
     }
 

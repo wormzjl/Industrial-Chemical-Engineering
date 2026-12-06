@@ -53,6 +53,8 @@ package com.wormzjl.icheme.network;
  * set point's index ({@code index} in the program edit's saved form and in the view's handle and Outputs rows).
  * {@code icheme-33} (batch 2026-12-01-control-system, brief 20): a display wall's own settings ({@code control_wall}: menu,
  * sequence, revision, layout, title, readings, framed part) and a right-click on a wall ({@code control_wall_open}: origin, kind, key).</p>
+ * {@code icheme-34} adds a display wall's DCS source ({@code control_wall_link}) and the terminal's viewport
+ * ({@code control_dcs_viewport}); the wall's own settings ({@code control_wall}) leave.
  * {@code icheme-35} carries the Piping Multitool's mode in its menu opening data and settings packet.
  * {@code icheme-36} adds a DCS stream's label or route edit ({@code control_stream}).
  * {@code icheme-37} lets a DCS browse request select a stream and a stream route edit require an expected route.

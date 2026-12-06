@@ -2,7 +2,6 @@ package com.wormzjl.icheme.fluid.gametest;
 
 import com.wormzjl.icheme.runtime.control.DataBus;
 import com.wormzjl.icheme.runtime.control.DataPort;
-import com.wormzjl.icheme.runtime.control.WallFacts;
 import com.wormzjl.icheme.science.equipment.CableMedium;
 import com.wormzjl.icheme.science.material.MaterialRuntime;
 import com.wormzjl.icheme.testworld.ColumnTestWorld;
@@ -110,11 +109,8 @@ public final class ControlYardGameTests {
             helper.assertTrue(pair != null && pair.id().equals(((ControlPanelBlockEntity) source).identity()),
                     "The display is not paired with its own console for " + pad.example());
         }
-        helper.assertTrue(w.layout() == WallFacts.Layout.SHEET_READINGS && "CRUDE UNIT".equals(w.title()) && w.view() == null,
-                "The wall retains its stored layout, title and view: " + w.layout() + " \"" + w.title() + "\" " + w.view());
-        helper.assertTrue(w.readings().size() == WallFacts.READINGS, "The wall retains eight stored readings: " + w.readings());
         helper.assertTrue(wall.places().equals(station.places()), "The wall takes the station's arrangement");
-        // Every reading on a socket the station's cable reaches, the wall's too.
+        // Every reading on a socket the station's cable reaches.
         var ports = new HashMap<UUID, DataPort>();
         for (var e : facts.ports().entrySet()) if (e.getValue().kind().medium() == CableMedium.DATA) ports.put(e.getKey(), e.getValue());
         var bus = new DataBus(facts.cables(), ports, CableMedium.DATA);
@@ -122,7 +118,6 @@ public final class ControlYardGameTests {
         var wallPort = facts.port(wall.id());
         helper.assertTrue(stationPort != null && wallPort != null && bus.connected(stationPort.id(), wallPort.id()), "The wall is not on the station's cable");
         var readings = new java.util.LinkedHashSet<UUID>(station.trends());
-        readings.addAll(w.readings());
         for (var reading : readings) {
             var port = portOf(rig, ports, reading);
             helper.assertTrue(port != null, "Reading " + reading + " is on no data socket");

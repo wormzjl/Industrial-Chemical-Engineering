@@ -115,10 +115,9 @@ public final class FlowsheetPainter {
     }
 
     /**
-     * A filled head on the end of the line through design points {@code p}, pointing along its last run, six design px deep (at
-     * least four), its tip {@code back} canvas px before the last point: drawn after what stands on that point, so nothing covers it.
+     * A filled head at the last point of design route {@code points} (its first with {@code reverse}), pointing along that end's
+     * run, its tip {@code back} canvas px before the end, in canvas pixels; null for a route of one point.
      */
-    /** A head at either end of the same route, in canvas pixels. */
     public @Nullable Arrow arrow(int[] points, int back, boolean reverse) {
         if (points.length < 4) return null;
         int end = reverse ? 0 : points.length - 2;

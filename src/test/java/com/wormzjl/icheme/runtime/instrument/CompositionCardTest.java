@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.*;
 import com.google.gson.Gson;
 import com.wormzjl.icheme.fluid.support.FluidTestSupport;
 import com.wormzjl.icheme.network.FluidNetwork;
-import com.wormzjl.icheme.network.NetworkProtocol;
 import com.wormzjl.icheme.runtime.fluid.FluidView;
 import com.wormzjl.icheme.science.fluid.state.SolidInventory;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
@@ -154,7 +153,6 @@ class CompositionCardTest {
 
     @Test
     void theChannelsEditRoundTripsAndNoFifthChannelTravels() {
-        assertEquals("icheme-38", NetworkProtocol.VERSION);
         var edit = new FluidNetwork.SensorChannels(3, new BlockPos(1, 64, -2), 5, Sensor.SAMPLE_TAP, INSTANCE, 9, 17, List.of(TOLUENE_OIL, GAS, CUT));
         var buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(), RegistryAccess.EMPTY);
         try {

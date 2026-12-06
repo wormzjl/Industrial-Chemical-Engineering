@@ -162,8 +162,7 @@ public final class DataPorts {
 
     /**
      * A display wall's one socket (control system brief 20): a console's ({@code DCS}) on face {@code face} of the panel at
-     * {@code owner}, whose screen faces {@code facing}; never the screen. Side sockets stand in the rear quarter of the cell so their
-     * existing cable positions are preserved.
+     * {@code owner}, whose screen faces {@code facing}; never the screen. Side sockets stand in the rear quarter of the cell.
      */
     public static DataPort wall(Level level, BlockPos owner, Direction facing, Direction face, UUID identity) {
         if (face == facing) throw new IllegalArgumentException("A display wall's socket is never on its screen");

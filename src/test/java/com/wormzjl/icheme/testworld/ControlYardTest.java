@@ -90,7 +90,6 @@ final class ControlYardTest {
             assertTrue(lines.size() <= 4, e + ": a sign has four lines");
             for (var line : lines) assertTrue(ControlYard.signWidth(line) <= ControlYard.SIGN_WIDTH, e + ": \"" + line + "\" is " + ControlYard.signWidth(line) + " px");
             for (var line : e.hints) assertTrue(line.length() <= ControlYard.SIGN_CHARACTERS, e + ": \"" + line + "\"");
-            assertTrue(e.title.length() <= 32, e + ": a wall's title");
         }
         assertTrue(ControlYard.DISPLAY_GUIDE.size() <= 4, "the pairing guide: a sign has four lines");
         for (var line : ControlYard.DISPLAY_GUIDE) {

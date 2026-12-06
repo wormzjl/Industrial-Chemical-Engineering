@@ -59,8 +59,8 @@ import java.util.Map;
  * The mirrored pages capture their text for direct world rendering. Trends also captures its data traces.
  * Large walls lower the target's pixel density to stay within the same area budget. Each target keeps its flowsheet
  * layout between repaints. A new view, changed display settings, a resource reload,
- * a wall resize or an unacknowledged alarm's blink redraws the picture (1 s on, 1 s off: in the off phase a bubble or a
- * readout of an alarm not acknowledged draws as an acknowledged one). The drawing runs at the start of a frame
+ * a wall resize or an unacknowledged alarm's blink redraws the picture (1 s on, 1 s off: in the off phase a bubble of an
+ * alarm not acknowledged draws as an acknowledged one). The drawing runs at the start of a frame
  * ({@code RenderFrameEvent.Pre}), outside the level's rendering, on the render thread; so do the targets' making and freeing.
  * At most one visible wall is repainted per frame, and other walls keep their last picture while they wait.
  */
@@ -292,7 +292,7 @@ public final class DisplayWallTextures {
         var displayUnits = units(received.view());
         var previous = e.picture;
         var view = fontChanged || e.serial != received.serial() || previous == null
-                ? WallViews.of(received.view(), null, displayUnits, DisplayWallTextures::tr) : previous.view();
+                ? WallViews.of(received.view(), displayUnits, DisplayWallTextures::tr) : previous.view();
         boolean blinks = blinks(view);
         e.picture = draw(e, view, received.view(), displayUnits, blinks && off, fontChanged ? null : previous);
         e.serial = received.serial();
@@ -315,22 +315,18 @@ public final class DisplayWallTextures {
         return Component.translatable("gui.icheme." + key, args).getString();
     }
 
-    /** Whether something in {@code view} blinks: a bubble or a readout of an alarm not acknowledged. */
+    /** Whether something in {@code view} blinks: a bubble of an alarm not acknowledged. */
     static boolean blinks(WallView view) {
         for (var s : view.shown().values()) if (s.tone() == 2) return true;
-        for (var r : view.readouts()) if (r.tone() == 2) return true;
         return false;
     }
 
-    /** {@code view} with its bubbles and readouts of an alarm not acknowledged drawn as acknowledged ones: the blink's off phase. */
+    /** {@code view} with its bubbles of an alarm not acknowledged drawn as acknowledged ones: the blink's off phase. */
     static WallView acknowledged(WallView view) {
         var shown = new HashMap<String, PlantOverlay.Shown>();
         for (var e : view.shown().entrySet())
             shown.put(e.getKey(), e.getValue().tone() == 2 ? new PlantOverlay.Shown(e.getValue().value(), 3) : e.getValue());
-        var readouts = new java.util.ArrayList<WallView.Readout>();
-        for (var r : view.readouts())
-            readouts.add(r.tone() == 2 ? new WallView.Readout(r.key(), r.tag(), r.mode(), r.name(), r.value(), r.unit(), r.fraction(), 3) : r);
-        return new WallView(view.title(), view.layout(), view.plant(), shown, readouts, view.alarm(), view.alarms(), view.trends(), view.framed());
+        return new WallView(view.plant(), shown, view.alarm(), view.framed());
     }
 
     /**

@@ -101,7 +101,7 @@ public record WallFacts(Direction facing, int cols, int rows, Layout layout, Str
         return t;
     }
 
-    /** Reads a saved wall, including walls created before terminals could be linked. */
+    /** Reads a saved wall; one with no {@code source} is unpaired. */
     public static WallFacts load(CompoundTag t) {
         var keys = new HashSet<>(t.getAllKeys());
         keys.remove("readings");

@@ -265,11 +265,11 @@ public final class FluidNetwork {
     /** A sensor a control valve's screen lists: its instance, its label ("FT-0012 / FLOW"), its kind, and where it is ({@code position} 0 with {@code located} false where unknown). */
     public record ValveSensor(java.util.UUID id,String label,com.wormzjl.icheme.runtime.instrument.Sensor.Kind kind,boolean located,long position,boolean mount,long equipment){public ValveSensor{Objects.requireNonNull(id);Objects.requireNonNull(label);Objects.requireNonNull(kind);if(label.length()>64)throw new IllegalArgumentException("Sensor label too long");}}
     /**
-     * A valve's opening and its controller's words; {@code sensors} the sensors linked to a control valve that takes a
-     * selection (ValveSignal.choices), null for one that takes none (equipment or a running column works it).
-     * {@code controllerSensor} is the linked input of a controller loop, displayed separately from the direct choices.
+     * A valve's screen data: its opening and its controller's words; {@code sensors} the sensors linked to a control valve that
+     * takes a selection (ValveSignal.choices), null for one that takes none (equipment or a running column works it);
+     * {@code reserved}: a running column works it now, so its own controller waits (brief 8; display data);
+     * {@code controllerSensor} the linked input of its hosted controller's loop, shown apart from the direct choices.
      */
-    /** A valve's screen data; {@code reserved}: a running column works it now, so its own controller waits (brief 8; display data). */
     public record ValveData(boolean configured,double opening,String status,List<ValveSensor> sensors,boolean reserved,String controllerSensor){
         public ValveData(boolean configured,double opening,String status,List<ValveSensor> sensors){this(configured,opening,status,sensors,false,null);}
         /** This data with {@code reserved}. */

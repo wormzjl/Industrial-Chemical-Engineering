@@ -61,11 +61,7 @@ public final class TrendPlot {
     public static final int GRID = 0xFF2C3A43;
 
     /** The plotting area inside box {@code box}: the lines run from {@code x0} (oldest) to {@code x1} (now), {@code y0} (most) to {@code y1} (least). */
-    public record Area(int x0, int y0, int x1, int y1) {
-        public static Area of(Rect box) {
-            return new Area(box.x() + LEFT, box.y() + TOP, box.right() - RIGHT, box.bottom() - BOTTOM);
-        }
-    }
+    public record Area(int x0, int y0, int x1, int y1) {}
 
     /** The x of point {@code i} of {@code points}. */
     public static int x(Area a, int i, int points) {

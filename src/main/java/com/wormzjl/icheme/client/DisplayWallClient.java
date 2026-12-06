@@ -161,14 +161,12 @@ public final class DisplayWallClient {
         return true;
     }
 
-    /** What the Flowsheet page picks for a hit list item: a tile, a reading's or a controller's bubble; null for an alarm line. */
-    static PlantOverlay.@Nullable Pick pick(Found found) {
+    /** What the Flowsheet page picks for a hit list item: a tile, a reading's or a controller's bubble. */
+    static PlantOverlay.Pick pick(Found found) {
         var hit = found.hit();
         return switch (hit.kind()) {
             case TILE -> new PlantOverlay.Pick("tile", hit.key(), "");
             case BUBBLE -> new PlantOverlay.Pick(controller(found.view(), hit.key()) ? "controller" : "instrument", hit.key(), "");
-            case READOUT -> new PlantOverlay.Pick("instrument", hit.key(), "");
-            case ALARM -> hit.key().isEmpty() ? null : new PlantOverlay.Pick("instrument", hit.key(), "");
         };
     }
 
@@ -180,7 +178,7 @@ public final class DisplayWallClient {
 
     // ---- The look line ----
 
-    /** What the look line says of an item: a tile's name, a bubble's tag and value, a readout's, an alarm's line. */
+    /** What the look line says of an item: a tile's name, a bubble's tag and value. */
     static String line(WallView view, WallPainter.Hit hit) {
         return switch (hit.kind()) {
             case TILE -> {
@@ -194,15 +192,6 @@ public final class DisplayWallClient {
                         if (b.key().equals(hit.key())) tag = b.controller() ? b.id() + "  " + b.name() : b.id();
                 var shown = view.shown().get(hit.key());
                 yield shown == null || shown.value().isEmpty() ? tag : tag + "  " + shown.value();
-            }
-            case READOUT -> {
-                for (var r : view.readouts())
-                    if (r.key().equals(hit.key())) yield (r.tag() + "  " + r.value() + " " + r.unit()).strip();
-                yield hit.key();
-            }
-            case ALARM -> {
-                if (!hit.key().isEmpty()) for (var a : view.alarms()) if (a.key().equals(hit.key())) yield a.line();
-                yield view.alarm();
             }
         };
     }

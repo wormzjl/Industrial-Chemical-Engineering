@@ -4,7 +4,6 @@ import com.wormzjl.icheme.IChemE;
 import com.wormzjl.icheme.registry.ModBlocks;
 import com.wormzjl.icheme.runtime.control.ControlFacts;
 import com.wormzjl.icheme.runtime.control.DataPort;
-import com.wormzjl.icheme.runtime.control.WallFacts;
 import com.wormzjl.icheme.runtime.instrument.Sensor;
 import com.wormzjl.icheme.science.equipment.CableMedium;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
@@ -29,18 +28,17 @@ import java.util.UUID;
  * runs, not in the middle of a running plant. The cable is laid once the sockets bind, whether or not the plant's start
  * runs: the start's own cables ({@code PlantBuilder.lay}) run through free cells and join a data cable they meet, and the
  * cells where its motors' power cables end are kept free of this cable ({@link #startPowerEnds}), the one place a power cable
- * would replace it. Then the station's arrangement and trends and the wall's settings are written.
+ * would replace it. Then the station's arrangement and trends are written and the wall paired.
  */
 final class YardStation implements ControlYard.Job {
     /** Online ticks the station waits for its sockets to bind, then cables what is bound. */
     static final int PATIENCE = 600;
-    /** The readings, in the wall's order: the sensors' names (the log's; a sensor holds no name) and the column's and desalter's channels. */
+    /** The readings the log names, in order: the sensors' names (the log's; a sensor holds no name) and the column's and desalter's channels. */
     static final String CRUDE_FEED = "Crude feed", HEATER_OUTLET = "Heater outlet", COLUMN_TOP = "Column top", COLUMN_DP = "Column differential pressure",
             REFLUX_DRUM = "Reflux drum", DESALTER_INTERFACE = "Desalter interface", NAPHTHA = "Naphtha", KEROSENE = "Kerosene", DIESEL = "Diesel",
             GAS_OIL = "Gas oil", RESIDUE = "Residue";
     static final List<String> WALL = List.of(CRUDE_FEED, HEATER_OUTLET, COLUMN_TOP, COLUMN_DP, REFLUX_DRUM, DESALTER_INTERFACE, NAPHTHA, RESIDUE);
     static final List<String> TRENDS = List.of(CRUDE_FEED, HEATER_OUTLET, COLUMN_TOP);
-    static final String TITLE = "CRUDE UNIT";
 
     private enum Phase { PORTS, FACTS }
 
@@ -232,7 +230,7 @@ final class YardStation implements ControlYard.Job {
         if (desalter != null) readings.put(DESALTER_INTERFACE, YardKit.builtIn(desalter, "interface"));
         var places = arrangement(rig);
         YardKit.console(site, station.identity(), pick(TRENDS), places, streamNames());
-        YardKit.wallSettings(world, wall, station.identity(), WallFacts.Layout.SHEET_READINGS, TITLE, pick(WALL), places);
+        YardKit.pairWall(world, wall, station.identity(), places);
         var named = new ArrayList<String>();
         for (var name : WALL) named.add(name + "=" + (readings.containsKey(name) ? readings.get(name) : "none"));
         IChemE.LOGGER.info("control_yard station={} wall={} readings {}", station.identity(), wall, String.join(", ", named));

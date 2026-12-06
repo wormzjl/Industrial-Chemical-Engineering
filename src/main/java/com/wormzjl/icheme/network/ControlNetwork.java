@@ -124,72 +124,6 @@ public final class ControlNetwork {
         }
     }
 
-    /**
-     * A console's chosen readings (control system brief 11): the menu, a request sequence, the console's revision and the
-     * list in the order chosen. The decoder takes at most {@link #MAX_READINGS}; the server refuses more than a console plots.
-     */
-    /**
-     * A display wall's own settings (control system brief 20, section 4.4, {@code icheme-33}): its layout, title, chosen
-     * readings and framed part of the sheet ({@code view}, null for "Fit all"), queued as the wall's own edit
-     * ({@code ControlService.wall}). The decoder takes at most {@link #MAX_READINGS} readings and a title of {@link #MAX_TITLE}
-     * characters; the server answers past the facts' limits itself.
-     */
-    public record WallEdit(int menu, long sequence, long revision, com.wormzjl.icheme.runtime.control.WallFacts.Layout layout, String title,
-                           List<UUID> readings, com.wormzjl.icheme.runtime.control.WallFacts.View view) implements CustomPacketPayload {
-        public static final int MAX_READINGS = 16, MAX_TITLE = 64;
-        public static final Type<WallEdit> TYPE = ControlNetwork.type("control_wall");
-        public static final StreamCodec<RegistryFriendlyByteBuf, WallEdit> CODEC =
-                StreamCodec.of(
-                        (b, p) -> {
-                            b.writeVarInt(p.menu);
-                            b.writeVarLong(p.sequence);
-                            b.writeVarLong(p.revision);
-                            b.writeVarInt(p.layout.ordinal());
-                            b.writeUtf(p.title, MAX_TITLE);
-                            b.writeVarInt(p.readings.size());
-                            for (var reading : p.readings) b.writeUUID(reading);
-                            b.writeBoolean(p.view != null);
-                            if (p.view != null) {
-                                b.writeVarInt(p.view.x());
-                                b.writeVarInt(p.view.y());
-                                b.writeVarInt(p.view.width());
-                                b.writeVarInt(p.view.height());
-                            }
-                        },
-                        b -> {
-                            int menu = b.readVarInt();
-                            long sequence = b.readVarLong(), revision = b.readVarLong();
-                            int layout = b.readVarInt();
-                            var layouts = com.wormzjl.icheme.runtime.control.WallFacts.Layout.values();
-                            if (layout < 0 || layout >= layouts.length) throw new io.netty.handler.codec.DecoderException("Unknown wall layout: " + layout);
-                            String title = b.readUtf(MAX_TITLE);
-                            int count = b.readVarInt();
-                            if (count < 0 || count > MAX_READINGS) throw new io.netty.handler.codec.DecoderException("Too many wall readings: " + count);
-                            var readings = new java.util.ArrayList<UUID>(count);
-                            for (int i = 0; i < count; i++) readings.add(b.readUUID());
-                            com.wormzjl.icheme.runtime.control.WallFacts.View view = null;
-                            if (b.readBoolean()) {
-                                try {
-                                    view = new com.wormzjl.icheme.runtime.control.WallFacts.View(b.readVarInt(), b.readVarInt(), b.readVarInt(), b.readVarInt());
-                                } catch (IllegalArgumentException invalid) {
-                                    throw new io.netty.handler.codec.DecoderException("Invalid wall view");
-                                }
-                            }
-                            return new WallEdit(menu, sequence, revision, layouts[layout], title, readings, view);
-                        });
-
-        public WallEdit {
-            java.util.Objects.requireNonNull(layout);
-            java.util.Objects.requireNonNull(title);
-            readings = List.copyOf(readings);
-        }
-
-        @Override
-        public Type<WallEdit> type() {
-            return TYPE;
-        }
-    }
-
     /** The source DCS chosen from a wall's menu. Unlink names the wall itself. */
     public record WallLink(int menu, long sequence, UUID source, long revision, boolean linked) implements CustomPacketPayload {
         public static final Type<WallLink> TYPE = ControlNetwork.type("control_wall_link");
@@ -310,6 +244,10 @@ public final class ControlNetwork {
         }
     }
 
+    /**
+     * A console's chosen readings (control system brief 11): the menu, a request sequence, the console's revision and the
+     * list in the order chosen. The decoder takes at most {@link #MAX_READINGS}; the server refuses more than a console plots.
+     */
     public record TrendEdit(int menu, long sequence, long revision, List<UUID> readings) implements CustomPacketPayload {
         /** The most readings the decoder takes: the server answers past {@code ControlFacts.Panel.TRENDS} itself. */
         public static final int MAX_READINGS = 16;
@@ -1056,12 +994,6 @@ public final class ControlNetwork {
     /** A console's chosen readings (brief 11), in the order chosen. */
     public static void trends(int menu, long sequence, long revision, List<UUID> readings) {
         PacketDistributor.sendToServer(new TrendEdit(menu, sequence, revision, readings));
-    }
-
-    /** A display wall's own settings (brief 20): its layout, title, readings in order and framed part (null: "Fit all"). */
-    public static void wall(int menu, long sequence, long revision, com.wormzjl.icheme.runtime.control.WallFacts.Layout layout, String title,
-                            List<UUID> readings, com.wormzjl.icheme.runtime.control.WallFacts.View view) {
-        PacketDistributor.sendToServer(new WallEdit(menu, sequence, revision, layout, title, readings, view));
     }
 
     public static void linkWall(int menu, long sequence, UUID source, long revision, boolean linked) {
