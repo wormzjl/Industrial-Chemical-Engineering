@@ -65,7 +65,7 @@ A brief is complete without the conversation. It holds, in this order:
 3. The scope by file or package, and what is outside it (who owns that).
 4. The AGENTS.md sections and skills that bind the task, by name.
 5. What is already established (with the document that holds it) and what is ruled out.
-6. For code: each step with its files, classes and methods; the physics or logic it rests on with the expected numbers; the pitfalls; the exact test commands and what each proves.
+6. For code: each step with its files, classes and methods; the physics or logic it rests on with the expected numbers; the pitfalls; the exact test commands and what each proves. Tests run only the classes `affected.mjs select --since <last pass, else the thread's start>` picks, through `-PlaneTests`; a `FULL` line is reported, not run (`rules/measurement.md`, "No repeated tests"). Name the start commit.
 7. What done looks like, and the output's format.
 8. For a sub-thread: what it waits on, how long, and the reporting cadence.
 

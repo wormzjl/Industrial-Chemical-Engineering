@@ -36,12 +36,16 @@ This file holds the core of each subject. The full rules are in `documentation/r
 ## Gradle, measurement and verification
 
 - At most two Gradle invocations run at a time on the machine, each in its own worktree; the second uses at most 4 worker threads. Never run a test suite while a dev client is running.
-- Every test run names its test classes with `--tests` (tasks `test`, `holdGates`, `columnGates`, `equipmentGates`). Take the classes from `node tools/merge-lane/affected.mjs select` (after `testClasses`), never a hand list or a package tree. `check`, `slowGates` and whole test tasks are the final lane's alone. `build` and `assemble` package the mod independently of tests.
-- No repeated tests. A pass stands until the test or something it loads changes. Read stored results first (`build/test-results`, the lane's output, the batch review). Before a run, list the files changed since the last pass and run only the tests that can load them:
+- Every test run, in every thread, runs only the classes `affected.mjs select` picks (tasks `test`, `holdGates`, `columnGates`, `equipmentGates`):
+  - After `testClasses`, run `node tools/merge-lane/affected.mjs select --since <commit of your last pass, else your start commit>` with the batch branch's `tools/merge-lane`.
+  - Strip `PICK ` from its `PICK` lines and run them with `--init-script tools/merge-lane/record.init.gradle -PlaneTests=<file>` and the tasks they name. Never a hand list, a package tree or a whole task.
+  - No `PICK` line: no run. A `FULL` line: no run; report it to the main thread.
+  - `check`, `slowGates` and whole test tasks are the final lane's alone. `build` and `assemble` package the mod independently of tests.
+- No repeated tests. A pass stands until the test or something it ran or loaded changes. Read stored results first (`build/test-results`, the lane's output, the batch review). Before a run, list the files changed since the last pass:
   - Documents, `tools/`, comments, `AGENTS.md`, `CHANGELOG.md`: no test run.
   - A test removed, or test code left without a user removed: `compileTestJava` only.
   - A test added or edited: that test class.
-  - Production code: the tests of the changed classes and the gates that name the rule.
+  - Production code: the classes `select` picks.
 - Do not force a result again: no `--rerun-tasks`, `--no-build-cache`, `cleanTest` or deleted `build/`.
 - Never run a test with its fix or rule disabled to prove the fix. A held seed is replayed once, alone, in the lane.
 - The final lane (`bash tools/merge-lane/lane.sh head`) runs once per batch, when the code is final. No second lane, no full suite and no campaign of more than 200 seeds unless the owner asks; never propose one.

@@ -87,6 +87,11 @@ Batch [`2026-12-04-method-level-selection`](../../documentation/2026-12-04-metho
 - **What `closure` does not see:** state put into a class it reaches by code of a class it never reaches, and a shape change of a class it reads by reflection by name, loaded first by an earlier class. Both make a test's result depend on which class ran before it in its JVM.
 - **The rest by class files, as before:** a class with only a version-1 record, a record without a table at its commit, or no record. The map is re-recorded class by class as lanes run.
 - **Replays.** `select --since A..B` compares the digest tables of A and B. Make each with `affected.mjs digest --out <file>` on a compile of that commit, and put them in the `methods/` folder of a `$LANE_MAP` copy: `save` deletes from the shared folder every table that no record names.
+- **A thread's runs:** `select --since <its last pass, else its start>` (`rules/measurement.md`, "No repeated tests").
+  - Every record counts as made at that commit.
+  - The method rules apply only where a digest table of that commit is kept; elsewhere the class files decide.
+  - A method can be added after a record was made and before that commit. It is in no record, so a later change to it does not pick the class.
+  - The final lane judges each record from its own commit, so it covers that change.
 - **Left out of the records:** the tests of `left-out.txt` do not run in the lane, so their methods are in no record. A change that reaches only a left-out test's code selects its class neither for the lane nor for a targeted `--tests` run; run such a class by name.
 - **chain-100** (`regression`) records without the method recorder (`-PlaneMethods=false`). It is one class, judged by class files.
 

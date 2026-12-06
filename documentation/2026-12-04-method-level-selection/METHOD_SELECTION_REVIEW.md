@@ -95,8 +95,8 @@ Each replay is `select --since <A>..<B> --methods <policy>` on the recorded map 
 
 ## Open items
 
-- Owner: may `TutorialNetworkCodecTest` and `PackagedSparseLuTest` run once, by name, under the fixed recorder (a second recording run)?
-- Owner: `AGENTS.md` and `rules/measurement.md` say a pass stands "until the test or something it loads changes"; with version-2 records the selection uses "something it ran or reaches". The wording is the owner's to change.
+- Closed 2026-12-06 (owner: "allow the two recorder runs"): `TutorialNetworkCodecTest` 3 of 3 and `PackagedSparseLuTest` 1 of 1 pass under the fixed recorder; their windows hold 2,043 and 62 methods outside the test class, the own-loader `ServerSide` and the jar's `SparseLuSolver` among them.
+- Closed 2026-12-06: `AGENTS.md` and `rules/measurement.md` say a pass stands until something the test "ran or loaded" changes, and every thread takes its classes from `select --since` (owner: "any future tests in sub-threads needs to use this procedure").
 - chain-100 (`regression`) records without the method recorder (`-PlaneMethods=false`): one class, judged by class files.
 - The tests of `left-out.txt` are in no record: a change that reaches only a left-out test's code selects its class for no run.
 

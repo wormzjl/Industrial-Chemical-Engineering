@@ -25,13 +25,21 @@ The full rules of the `AGENTS.md` section "Gradle, measurement and verification"
 
 ### No repeated tests
 
-- A pass stands until the test or something it loads changes. Read stored results first (`build/test-results`, the lane's output, the batch review); if they answer the question, do not run.
-- Before every test run, list the files changed since the last pass and run only the tests that can load them. If there are none, do not run.
+- A pass stands until the test or something it ran or loaded changes. Read stored results first (`build/test-results`, the lane's output, the batch review); if they answer the question, do not run.
+- Before every test run, list the files changed since the last pass. If there are none, do not run.
   - Documents, `tools/`, comments, `AGENTS.md`, `CHANGELOG.md`: no test run.
   - A test removed, or test code left without a user removed: `compileTestJava` only. Prove the removal from the test names in the stored results.
   - A test added or edited: that test class.
-  - Production code: the tests of the changed classes and the gates that name the rule.
-- Take the test classes from `node tools/merge-lane/affected.mjs select` (after `testClasses`), not from a hand list. A `--tests` filter names test classes, never a package tree (`*`, `*Test`, `com.wormzjl.icheme.<package>.*`).
+  - Production code: the classes `select` picks.
+- Every thread, the main thread and every sub-thread, takes its test classes from the selection, never from a hand list:
+  1. After `testClasses`, run `node tools/merge-lane/affected.mjs select --since <commit>`, with the batch branch's `tools/merge-lane`.
+     - `<commit>` is the commit of the thread's last passing run, else the commit it started from.
+     - The selection picks a class by the methods it ran where the load map holds its method record, else by the files it loaded (`tools/merge-lane/README.md`, "The selection" and "Method-level selection").
+  2. Write its `PICK` lines, with `PICK ` stripped, to a file.
+  3. Run `./gradlew --init-script tools/merge-lane/record.init.gradle -PlaneTests=<file> <the tasks the lines name>`, with the worker limit above.
+  4. With no `PICK` line, do not run.
+  5. With a `FULL` line, do not run: the selection cannot map a change. A sub-thread reports it to the main thread at once.
+- A `--tests` filter names test classes, never a package tree (`*`, `*Test`, `com.wormzjl.icheme.<package>.*`).
 - Do not run a whole task to confirm a fix, between commits, or after a cleanup or an archive. Gradle reruns a whole task when one of its files changes, so narrow every run with `--tests`.
 - Do not force a result again: no `--rerun-tasks`, `--no-build-cache`, `cleanTest` or deleted `build/`. An up-to-date or restored task counts as run. The one exception is a replay this file asks for (a wall-clock budget hold): `--rerun` on that one filtered test task.
 - `tools/agent-guard` blocks the commands this section forbids; its README lists them.
