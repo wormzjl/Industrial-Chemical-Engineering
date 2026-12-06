@@ -125,7 +125,7 @@ final class FlowsheetPageSheets {
     static void devicePage(GuiPrototypes.Door d) {
         var choices = List.of(new DeviceColumn.SensorChoice("FT-0012 / FLOW", null, true, "sensor:12"));
         var in = new DeviceColumn.Input(Kind.VALVE, true, false, true, "bar", "°C", "/h", DeviceColumn.Valve.MASS_FLOW, new DeviceColumn.Opening(.42, "FIC-0101"),
-                false, null, null, DeviceColumn.sensors(choices, true, GuiPrototypes.TEXTS), GuiPrototypes.phases("volume", 0, 1, 0, 0),
+                false, null, null, DeviceColumn.sensors(choices, null, true, GuiPrototypes.TEXTS), GuiPrototypes.phases("volume", 0, 1, 0, 0),
                 List.of(GuiPrototypes.meter("temperature", "38.0", "°C"), GuiPrototypes.meter("inlet_pressure", "6.20", "bar"), GuiPrototypes.meter("throughput", "151.2", "t/h")));
         d.name("FV-0031", true);
         GuiPrototypes.device(d, in, Map.of());

@@ -47,15 +47,8 @@ final class GuideItemsRender {
 
     private static GuideItemsPage.Item item(String id, String name, String related) {
         var kind = EquipmentInfo.kindOf(id);
-        var keys = kind == null ? EquipmentInfo.itemPageKeys(id) : EquipmentInfo.pageKeys(kind);
-        var lines = keys.stream().map(key -> {
-            var heading = switch (key.substring(key.lastIndexOf('.') + 1)) {
-                case "serves" -> "function";
-                case "needs" -> "needs";
-                case "use" -> "use";
-                case "place" -> "place";
-                default -> null;
-            };
+        var lines = EquipmentInfo.descriptionKeys(id).stream().map(key -> {
+            var heading = EquipmentInfo.heading(key);
             return new GuideItemsPage.Line(heading == null ? null : tr(KEY + heading), tr(key));
         }).toList();
         return new GuideItemsPage.Item(id, tr(name), kind != null, lines, related == null ? null : tr(related));

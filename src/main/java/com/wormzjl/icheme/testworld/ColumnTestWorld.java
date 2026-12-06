@@ -189,8 +189,7 @@ public final class ColumnTestWorld {
         level.getChunk(at.getX() >> 4, at.getZ() >> 4);
         int ground = level.getHeight(Heightmap.Types.WORLD_SURFACE, at.getX(), at.getZ());
         var base = new BlockPos(at.getX(), ground, at.getZ());
-        var layout = options.layout();
-        var rig = new CrudeUnitPlant.Rig(refineryBuilder(level, base, layout.below(), layout.above()), options);
+        var rig = CrudeUnitPlant.rig(level, base, options);
         rig.build();
         IChemE.LOGGER.info("column_test_world built origin={} devices={} structures={} box={}..{}", base.toShortString(), rig.plant.devices.size(), rig.plant.structures.size(),
                 rig.plant.low.toShortString(), rig.plant.high.toShortString());

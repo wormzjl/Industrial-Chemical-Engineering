@@ -39,8 +39,8 @@ class GuideItemsPageTest {
         assertTrue(page.detail().maxOffset() > 0);
         var last = page.itemRow("item_23").moved(0, -page.list().maxOffset());
         assertTrue(last.inside(page.list().rect()));
-        assertEquals("item:item_23", action(page, last, page.list().maxOffset(), 0));
-        assertEquals("related", action(page, page.anchors().get("related"), page.list().maxOffset(), page.detail().maxOffset()));
+        assertEquals("item:item_23", action(page, last, page.list().maxOffset()));
+        assertEquals("related", action(page, page.anchors().get("related"), page.list().maxOffset()));
         assertNull(page.anchors().get("back"));
     }
 
@@ -55,8 +55,8 @@ class GuideItemsPageTest {
         assertNull(detail.search());
         assertNull(detail.list());
         assertNotNull(detail.detail());
-        assertEquals("back", action(detail, detail.anchors().get("back"), 0, detail.detail().maxOffset()));
-        assertEquals("chapters", action(detail, detail.anchors().get("chapters"), 0, 0));
+        assertEquals("back", action(detail, detail.anchors().get("back"), 0));
+        assertEquals("chapters", action(detail, detail.anchors().get("chapters"), 0));
     }
 
     @Test
@@ -67,7 +67,7 @@ class GuideItemsPageTest {
             var key = "category:" + category.id();
             var button = page.anchors().get(key);
             assertTrue(button.inside(bounds));
-            assertEquals(key, action(page, button, page.list().maxOffset(), 0));
+            assertEquals(key, action(page, button, page.list().maxOffset()));
         }
         var wide = place(456, 246, SELECTED, false);
         for (var stop : TourFile.load().get("guide.items").stops())
@@ -79,7 +79,7 @@ class GuideItemsPageTest {
         return GuideItemsPage.place(in, width, height, FONT, GuidePageTest.english());
     }
 
-    private static String action(GuideItemsPage.Page page, Rect rect, int listOffset, int detailOffset) {
-        return page.action(rect.x() + rect.w() / 2.0, rect.y() + rect.h() / 2.0, listOffset, detailOffset);
+    private static String action(GuideItemsPage.Page page, Rect rect, int listOffset) {
+        return page.action(rect.x() + rect.w() / 2.0, rect.y() + rect.h() / 2.0, listOffset);
     }
 }

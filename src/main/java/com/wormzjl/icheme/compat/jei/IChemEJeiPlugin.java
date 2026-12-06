@@ -10,7 +10,6 @@ import com.wormzjl.icheme.science.fluid.conversion.ConversionRule;
 import com.wormzjl.icheme.science.fluid.conversion.ConversionRules;
 import com.wormzjl.icheme.science.fluid.conversion.ConversionRuntime;
 import com.wormzjl.icheme.science.tutorial.equipment.EquipmentInfo;
-import com.wormzjl.icheme.world.item.EquipmentInfoItem;
 import mezz.jei.api.IModPlugin;
 import mezz.jei.api.JeiPlugin;
 import mezz.jei.api.constants.VanillaTypes;
@@ -83,7 +82,7 @@ public final class IChemEJeiPlugin implements IModPlugin {
         for (var item : BuiltInRegistries.ITEM) {
             var id = BuiltInRegistries.ITEM.getKey(item);
             if (!id.getNamespace().equals(IChemE.MOD_ID)) continue;
-            List<String> keys = item instanceof EquipmentInfoItem info ? EquipmentInfo.pageKeys(info.kind()) : EquipmentInfo.itemPageKeys(id.getPath());
+            List<String> keys = EquipmentInfo.descriptionKeys(id.getPath());
             var lines = new Component[keys.size()];
             for (int i = 0; i < lines.length; i++) lines[i] = Component.translatable(keys.get(i));
             registration.addIngredientInfo(item, lines);

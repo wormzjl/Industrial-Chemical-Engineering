@@ -600,7 +600,7 @@ class DeviceColumnTest {
     /** A control valve's page led by its Sensor group, as FluidDeviceScreen builds it: {@code valve} the set point the selection shows. */
     private static DeviceColumn.Input sensorValve(boolean edit, List<DeviceColumn.SensorChoice> choices, DeviceColumn.Valve valve, int readings, HeatControlColumn.Texts t) {
         return new DeviceColumn.Input(Kind.VALVE, edit, false, true, "kPa", "°C", "/min", valve, new DeviceColumn.Opening(choices.stream().anyMatch(DeviceColumn.SensorChoice::selected) ? .42 : 1, ""),
-                false, null, null, DeviceColumn.sensors(choices, edit, t), phases("volume", false), meters(readings));
+                false, null, null, DeviceColumn.sensors(choices, null, edit, t), phases("volume", false), meters(readings));
     }
 
     @Test

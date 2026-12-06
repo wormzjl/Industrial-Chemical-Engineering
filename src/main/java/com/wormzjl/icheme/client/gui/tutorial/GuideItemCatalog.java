@@ -55,7 +55,7 @@ final class GuideItemCatalog {
             if (!id.getNamespace().equals(IChemE.MOD_ID) || (hideCrude && item == ModFluids.CRUDE_OIL_BUCKET.get())) continue;
             var path = id.getPath();
             boolean reference = item instanceof EquipmentInfoItem;
-            var keys = item instanceof EquipmentInfoItem info ? EquipmentInfo.pageKeys(info.kind()) : EquipmentInfo.itemPageKeys(path);
+            var keys = EquipmentInfo.descriptionKeys(path);
             var lines = keys.stream().map(key -> new Line(heading(key), Component.translatable(key).getString())).toList();
             var icon = item.getDefaultInstance();
             String page = pages.page(path) == null ? null : path;
@@ -80,11 +80,8 @@ final class GuideItemCatalog {
     }
 
     private static String heading(String key) {
-        if (key.endsWith(".serves")) return KEY + "function";
-        if (key.endsWith(".needs")) return KEY + "needs";
-        if (key.endsWith(".use")) return KEY + "use";
-        if (key.endsWith(".place")) return KEY + "place";
-        return "";
+        var heading = EquipmentInfo.heading(key);
+        return heading == null ? "" : KEY + heading;
     }
 
     private static Category category(Item item, String id) {

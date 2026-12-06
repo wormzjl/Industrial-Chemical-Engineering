@@ -81,12 +81,9 @@ public final class DeviceColumn {
      * A control valve's Sensor group (batch 2026-11-16-review-plant-sizing, owner's pick A of VALVE_SENSOR_REVIEW.md: "The
      * control valve needs to select sensor first in order to function"): None, then each sensor physically linked to the
      * valve, a mark on the selected one; "No sensor linked" where none is. An editor's choices act, a reader's do not. The
-     * screen leads the valve's column with it, before its set points.
+     * screen leads the valve's column with it, before its set points. With {@code controllerSensor}, the input of the
+     * valve's hosted controller leads the group, and no direct sensor is missing.
      */
-    public static List<Column.Row> sensors(List<SensorChoice> choices, boolean canEdit, HeatControlColumn.Texts t) {
-        return sensors(choices, null, canEdit, t);
-    }
-
     public static List<Column.Row> sensors(List<SensorChoice> choices, @Nullable String controllerSensor,
                                            boolean canEdit, HeatControlColumn.Texts t) {
         var rows = new ArrayList<Column.Row>();

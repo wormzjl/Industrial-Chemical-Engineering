@@ -54,16 +54,13 @@ public final class SheetPainter {
      */
     public static void draw(Canvas c, SheetLayout layout, SheetState state, SheetView view, SheetGestures.@Nullable Selection selected, SheetGestures.@Nullable Overlay overlay, HeatControlColumn.Texts t,
                             @Nullable Function<Flowsheet.Stream, @Nullable List<String>> conditions) {
-        draw(c, layout, state, view, selected, overlay, t, conditions, 1);
+        draw(c, layout, state, view, selected, overlay, t, conditions, 1, null, null);
     }
 
-    /** Draws the same diagram with proportionally larger labels for the wall display. */
-    public static void draw(Canvas c, SheetLayout layout, SheetState state, SheetView view, SheetGestures.@Nullable Selection selected, SheetGestures.@Nullable Overlay overlay, HeatControlColumn.Texts t,
-                            @Nullable Function<Flowsheet.Stream, @Nullable List<String>> conditions, double labelScale) {
-        draw(c, layout, state, view, selected, overlay, t, conditions, labelScale, null, null);
-    }
-
-    /** A live display may draw only observed heads, or collect each head for a separate rendering pass. */
+    /**
+     * The same diagram for a live display: labels {@code labelScale} times larger (the wall), only observed heads
+     * ({@code directions}), or each head collected for a separate rendering pass ({@code capture}).
+     */
     public static void draw(Canvas c, SheetLayout layout, SheetState state, SheetView view, SheetGestures.@Nullable Selection selected, SheetGestures.@Nullable Overlay overlay, HeatControlColumn.Texts t,
                             @Nullable Function<Flowsheet.Stream, @Nullable List<String>> conditions, double labelScale,
                             @Nullable ToIntFunction<String> directions, @Nullable HeadCapture capture) {

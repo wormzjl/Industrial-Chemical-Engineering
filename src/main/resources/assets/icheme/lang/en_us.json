@@ -3789,7 +3789,6 @@
   "gui.icheme.flowsheet.door.add_component": "Add a component",
   "gui.icheme.flowsheet.door.add_solid": "Add a solid",
   "gui.icheme.flowsheet.door.component": "Component",
-  "gui.icheme.flowsheet.door.amount": "Amount",
   "gui.icheme.flowsheet.door.solve_alone": "Solve alone",
   "gui.icheme.flowsheet.door.solve_no_stream": "This column has no stream yet. Run the sheet, or give its feed line a flow.",
   "gui.icheme.flowsheet.door.locked": "Not while a run is going, or on a sheet you only read.",

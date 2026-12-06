@@ -111,7 +111,7 @@ public final class CrudeUnitPlant {
      * and the column test world ({@link ColumnTestWorld}) build through. The ground in the box must be clear.
      */
     public static Rig rig(net.minecraft.server.level.ServerLevel level, BlockPos base, Options options) {
-        return new Rig(new PlantBuilder(level, base, options.layout().below(), options.layout().above()), options);
+        return new Rig(ColumnTestWorld.refineryBuilder(level, base, options.layout().below(), options.layout().above()), options);
     }
 
     /**

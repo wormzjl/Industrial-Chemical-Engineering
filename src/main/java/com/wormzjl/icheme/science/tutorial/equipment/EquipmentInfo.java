@@ -1,6 +1,7 @@
 package com.wormzjl.icheme.science.tutorial.equipment;
 
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.EnumSet;
@@ -110,6 +111,23 @@ public final class EquipmentInfo {
     public static EquipmentShape.Kind kindOf(String itemId) {
         for (var kind : EquipmentShape.Kind.values()) if (itemId(kind).equals(itemId)) return kind;
         return null;
+    }
+
+    /** The description keys the Field Guide's Items tab and JEI show for the item {@code itemId}: a reference item's page, else its own lines. */
+    public static List<String> descriptionKeys(String itemId) {
+        var kind = kindOf(itemId);
+        return kind == null ? itemPageKeys(itemId) : pageKeys(kind);
+    }
+
+    /** The heading a description line stands under ({@code function}, {@code needs}, {@code use}, {@code place}), or null for none. */
+    public static @Nullable String heading(String key) {
+        return switch (key.substring(key.lastIndexOf('.') + 1)) {
+            case "serves" -> "function";
+            case "needs" -> "needs";
+            case "use" -> "use";
+            case "place" -> "place";
+            default -> null;
+        };
     }
 
     /** The shared Field Guide and JEI description keys for an ordinary item. */
