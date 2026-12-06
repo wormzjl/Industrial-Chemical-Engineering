@@ -15,6 +15,8 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 
 ## [Unreleased]
 
+## [0.40.0] - 2026-12-07
+
 ### Added
 
 - Test world pump control: the charge pump P-101 and the wash pump P-102 hold their discharge (19.5 and 16 bar) through the pump's own target with their motors on Regulate pressure over a data cable, and the desalter's crude and wash valves hold the flows; the generated reflux and pumparound drives regulate their pumps' head; the tutorial's control chapter teaches pump control in four steps (pump, drive, decide, status) and says the column moves its own pumps (`b7d48aafa`, `2a9c68043`, `b3fbdf389`) (`2026-12-04-test-world-pump-control`).
