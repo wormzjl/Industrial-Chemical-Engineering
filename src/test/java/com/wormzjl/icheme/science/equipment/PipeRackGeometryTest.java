@@ -155,9 +155,13 @@ class PipeRackGeometryTest {
         var northWest = new Cell(1, 0, 1);
         world.remove(northWest.step(EAST).step(SOUTH));
         world.remove(northWest.step(EAST).step(SOUTH).step(1));
-        var openCorner = stationQuarter(northWest, .125, 26.5 / 32);
-        assertFalse(RackGeometry.members(gridFrame(world, northWest)).stream().anyMatch(box -> overlaps(box, openCorner)),
-                "The cardinal neighbors alone cannot create an interior column");
+        var corner = new double[]{1 - COLUMN, .125, 1 - COLUMN, 1, 26.5 / 32, 1};
+        var cornerPosts = RackGeometry.members(gridFrame(world, northWest)).stream()
+                .filter(box -> box[1] < .125 && box[4] == 1 && overlaps(box, corner)).toList();
+        assertEquals(1, cornerPosts.size(), "The reentrant corner carries one full shaft on the inside bay");
+        var post = cornerPosts.getFirst();
+        assertEquals(COLUMN, post[3] - post[0], 1e-9);
+        assertEquals(COLUMN, post[5] - post[2], 1e-9);
     }
 
     @Test
@@ -196,7 +200,7 @@ class PipeRackGeometryTest {
                     for (int i = 0; i < length; i++) {
                         int neighbours = (i > 0 ? 1 << negative : 0) | (i + 1 < length ? 1 << positive : 0) | 1 << 1;
                         int position = origin + i;
-                        var posts = facadePosts(RackGeometry.members(gridRowFrame(neighbours, axis, position)), axis);
+                        var posts = facadePosts(RackGeometry.members(gridRowFrame(neighbours, axis, position - origin)), axis);
                         for (var post : posts) {
                             double low = post[axis], high = post[axis + 3];
                             if (low == 0 && high == HALF_COLUMN && i > 0) {
@@ -242,12 +246,17 @@ class PipeRackGeometryTest {
 
     @Test
     void aSetbackPlacesTransferSteelBelowTheUpperPostsAndSleepsTheLine() {
-        var interior = gridFrame(63, 2, 2);
-        var above = RackGeometry.gridSteel(face -> GRID, face -> face == WEST || face == NORTH ? null : GRID, 2, 2, 0);
+        var complete = new RackGeometry.Neighbours() {
+            @Override public RackGeometry.Rack rack(int face) { return GRID; }
+            @Override public RackGeometry.Rack diagonal(int first, int second) { return GRID; }
+        };
+        var interior = RackGeometry.framed(GRID, RackGeometry.gridSteel(complete, complete, 2, 2, 0), RackGeometry.BEAM_TOP);
+        var above = RackGeometry.gridSteel(complete, face -> face == WEST || face == NORTH ? null : GRID, 2, 2, 0);
         var setback = RackGeometry.framed(GRID, above, RackGeometry.BEAM_TOP);
-        assertFalse(RackGeometry.members(interior).stream().anyMatch(box -> box[1] < .125));
+        assertFalse(RackGeometry.members(interior).stream()
+                .anyMatch(box -> box[0] == 0 && box[2] == 0 && box[3] == COLUMN && box[5] == COLUMN && box[1] < .125));
         assertTrue(RackGeometry.members(setback).stream()
-                .anyMatch(box -> box[0] == 0 && box[2] == 0 && box[1] < .125 && box[4] == 1),
+                .anyMatch(box -> box[0] == 0 && box[2] == 0 && box[3] == COLUMN && box[5] == COLUMN && box[1] < .125 && box[4] == 1),
                 "A lower interior bay carries the outside post of a narrower upper tier");
 
         var pipe = laid(GRID, 0, .25, 3 << NORTH);
@@ -258,18 +267,22 @@ class PipeRackGeometryTest {
     }
 
     @Test
-    void aWideSeamUsesOneTwoTierOpeningWithAHeaderAboveIt() {
+    void aWideSeamKeepsSpareLowerSteelAndReservesTheTierAbove() {
         int code = PipeSizes.code(.95);
         var aim = RackGeometry.aim(GRID, List.of(), .95, new double[]{.2, .5, .8}, 1 << WEST);
         var pipe = new RackGeometry.Lane(aim.option(), RackGeometry.width(PipeSizes.outsideOf(code)),
                 3 << NORTH, 0, code);
         var owner = gridFrame(1 << WEST | 1 << 1, 2, 2);
         var borrowed = gridFrame(1 << EAST | 1 << 1, 3, 2);
-        for (var steel : List.of(RackGeometry.members(owner, List.of(pipe), List.of()),
-                RackGeometry.members(borrowed, List.of(), List.of(pipe)))) {
-            assertFalse(steel.stream().anyMatch(box -> box[0] < .5 && box[3] > .5 && box[4] > .125),
-                    "The mid-tier beam must not divide the tall opening");
-        }
+        var pipeBounds = RackGeometry.envelope(owner, pipe).getFirst();
+        assertFalse(RackGeometry.members(owner, List.of(pipe), List.of()).stream().anyMatch(box -> overlaps(box, pipeBounds)));
+        var companionBounds = pipeBounds.clone();
+        companionBounds[0] += 1;
+        companionBounds[3] += 1;
+        var companionSteel = RackGeometry.members(borrowed, List.of(), List.of(pipe));
+        assertFalse(companionSteel.stream().anyMatch(box -> overlaps(box, companionBounds)));
+        assertTrue(companionSteel.stream().anyMatch(box -> box[0] < .5 && box[3] > .5 && box[1] >= 26.5 / 32),
+                "The lower frame retains its beam where the wide pipe leaves room");
         for (int side : new int[]{WEST, EAST}) {
             var roof = gridFrame(1 << side | 1, 2, 2);
             var steel = RackGeometry.members(roof, List.of(), List.of(), 1 << side);

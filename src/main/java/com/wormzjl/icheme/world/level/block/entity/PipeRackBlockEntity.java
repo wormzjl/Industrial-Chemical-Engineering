@@ -15,6 +15,7 @@ import com.wormzjl.icheme.science.equipment.PipeRoute;
 import com.wormzjl.icheme.science.equipment.PipeSizes;
 import com.wormzjl.icheme.science.equipment.RackGeometry;
 import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler;
+import com.wormzjl.icheme.world.level.block.PipeRackAnchors;
 import com.wormzjl.icheme.world.level.block.PipeRackBlock;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -168,11 +169,27 @@ public final class PipeRackBlockEntity extends ModelledBlockEntity implements Li
     /** The steel of a rack alone on the ground: a whole bent at each end, on pedestals. The item and a cell whose neighbours are not read yet draw it. */
     public static final int BARE = RackGeometry.BENT_BACK | RackGeometry.BENT_FRONT | RackGeometry.END_BACK | RackGeometry.END_FRONT | RackGeometry.GROUNDED;
     /** The drawn steel bits ({@link RackGeometry#STEEL}). */
-    private int frame = BARE;
+    private int frame;
+    /** Derived from the connected bays. The client receives it for placement previews. */
+    private volatile PipeRackAnchors.Anchor gridAnchor;
+    private boolean gridAnchorChanged;
     private @Nullable VoxelShape shape;
 
     public PipeRackBlockEntity(BlockPos position, BlockState state) {
         super(ModBlockEntities.PIPE_RACK.get(), position, state);
+        frame = PipeRackBlock.rack(state).grid() ? 0 : BARE;
+        gridAnchor = new PipeRackAnchors.Anchor(position.getX(), position.getZ());
+    }
+
+    public PipeRackAnchors.Anchor gridAnchor() {
+        return gridAnchor;
+    }
+
+    /** Server thread, before any bay in this component publishes its rebuilt frame. */
+    public void cacheGridAnchor(PipeRackAnchors.Anchor anchor) {
+        if (gridAnchor.equals(anchor)) return;
+        gridAnchor = anchor;
+        gridAnchorChanged = true;
     }
 
     public List<Lane> lanes() {
@@ -622,10 +639,19 @@ public final class PipeRackBlockEntity extends ModelledBlockEntity implements Li
 
     /** Server: redraws the drawn state from the loaded neighbours ({@link #refreshDrawn}) and sends it to the clients when it changed. */
     public void redraw() {
+        redraw(true);
+    }
+
+    /** A rack topology change can affect distant steel. Publish only the bays whose snapshot changed. */
+    public void redrawGridComponent() {
+        redraw(false);
+    }
+
+    private void redraw(boolean notifyFlangeCandidates) {
         var previousJoined = joined;
         if (!refreshDrawn()) {
             // A neighbor's changed clearance can affect a flange without changing the rack's steel or pipe joins.
-            if (level instanceof ServerLevel && hasGridFlangeCandidate())
+            if (notifyFlangeCandidates && level instanceof ServerLevel && hasGridFlangeCandidate())
                 level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 2);
             return;
         }
@@ -642,7 +668,7 @@ public final class PipeRackBlockEntity extends ModelledBlockEntity implements Li
      * (batch 2026-11-09-drawn-connections, {@link FluidWorldAuthority#drawnFaces}), the network's own rule with the face
      * points the lanes saved, whether or not the neighbour's chunk is loaded; a lane with no registration meets nothing.
      * Before the world's authority opens, the lanes keep what they showed. And the steel from the loaded neighbours
-     * ({@link RackGeometry#steel}, along the run counted in world coordinates). True when anything changed.
+     * ({@link RackGeometry#steel}, with grid stations relative to their connected bays). True when anything changed.
      */
     private boolean refreshDrawn() {
         if (!(level instanceof ServerLevel server) || !server.getServer().isSameThread()) return false;
@@ -653,7 +679,9 @@ public final class PipeRackBlockEntity extends ModelledBlockEntity implements Li
             next[i] = world == null ? i < joined.length ? joined[i] : 0 : Math.max(world.drawnFaces(position(lanes.get(i).option)), 0);
         int drawn = steel();
         int clearance = rack().grid() ? heldHeadroom(level, worldPosition) : 0;
-        if (Arrays.equals(next, joined) && drawn == frame && spanning.equals(spans) && headroom == clearance) return false;
+        if (!gridAnchorChanged && Arrays.equals(next, joined) && drawn == frame && spanning.equals(spans) && headroom == clearance)
+            return false;
+        gridAnchorChanged = false;
         joined = next;
         frame = drawn;
         spanning = spans;
@@ -667,7 +695,7 @@ public final class PipeRackBlockEntity extends ModelledBlockEntity implements Li
         var around = PipeRackBlock.neighbours(level, worldPosition);
         var rack = rack();
         return rack.grid() ? RackGeometry.gridSteel(around, PipeRackBlock.neighbours(level, worldPosition.above()),
-                worldPosition.getX(), worldPosition.getZ(), frame)
+                worldPosition.getX() - gridAnchor.x(), worldPosition.getZ() - gridAnchor.z(), frame)
                 : RackGeometry.steel(around, rack, along(), frame);
     }
 
@@ -709,6 +737,7 @@ public final class PipeRackBlockEntity extends ModelledBlockEntity implements Li
         if (level instanceof ServerLevel serverLevel) FluidWorldAuthority.find(serverLevel.getServer()).ifPresent(this::bind);
         if (level instanceof ServerLevel serverLevel) {
             if (rack().grid()) {
+                PipeRackAnchors.changed(serverLevel, worldPosition);
                 redraw();
                 if (!spanning.isEmpty() || lanes.stream().anyMatch(lane -> RackGeometry.seamSide(lane.option) >= 0))
                     redrawHeadroom();
@@ -780,6 +809,10 @@ public final class PipeRackBlockEntity extends ModelledBlockEntity implements Li
         int[] readJoined = null;
         if (tag.contains("Joined", Tag.TAG_INT_ARRAY) && tag.getIntArray("Joined").length == read.size()) readJoined = tag.getIntArray("Joined");
         if (tag.contains("Frame", Tag.TAG_INT)) frame = tag.getInt("Frame") & RackGeometry.STEEL;
+        if (tag.contains("GridAnchor", Tag.TAG_LONG)) {
+            long anchor = tag.getLong("GridAnchor");
+            gridAnchor = new PipeRackAnchors.Anchor(BlockPos.getX(anchor), BlockPos.getZ(anchor));
+        }
         setLanes(new ArrayList<>(read), readJoined);
     }
 
@@ -838,6 +871,10 @@ public final class PipeRackBlockEntity extends ModelledBlockEntity implements Li
         writeCables(tag);tag.put("LinePieces",LinePieces.save(pieces));
         tag.putIntArray("Joined", joined.clone());
         tag.putInt("Frame", frame);
+        if (rack().grid()) {
+            var anchor = gridAnchor;
+            tag.putLong("GridAnchor", BlockPos.asLong(anchor.x(), 0, anchor.z()));
+        }
         if (!spanning.isEmpty()) tag.put("Spanning", write(spanning, new CompoundTag()));
         int clearance = wideHeadroom();
         if (clearance != 0) tag.putInt("Headroom", clearance);

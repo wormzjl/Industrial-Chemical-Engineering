@@ -114,8 +114,9 @@ public final class PipeRackBlock extends BaseEntityBlock {
     /** The frame of a new support beside the racks visible here. Also used by collision during placement. */
     public static RackGeometry.Rack gridFrame(BlockGetter level, BlockPos position) {
         var grid = new RackGeometry.Rack(RackGeometry.GRID_FACING, RackGeometry.GRID);
+        var anchor = PipeRackAnchors.prospective(level, position);
         return RackGeometry.framed(grid, RackGeometry.gridSteel(neighbours(level, position), neighbours(level, position.above()),
-                position.getX(), position.getZ(), 0), RackGeometry.BEAM_TOP);
+                position.getX() - anchor.x(), position.getZ() - anchor.z(), 0), RackGeometry.BEAM_TOP);
     }
 
     /** The racks next to {@code position}, as {@link RackGeometry} sees them. */
@@ -223,6 +224,12 @@ public final class PipeRackBlock extends BaseEntityBlock {
         return across >= 0 && across < 1 && distance >= -CLIMB_INSIDE && distance <= player.getBbWidth() / 2 + CLIMB_GAP;
     }
 
+    @Override
+    protected void onPlace(BlockState state, Level level, BlockPos position, BlockState previous, boolean moved) {
+        super.onPlace(state, level, position, previous, moved);
+        if (level instanceof ServerLevel server && grid(state) && !grid(previous)) PipeRackAnchors.changed(server, position);
+    }
+
     /** When a neighbour changes, redraw the steel and the joins without relocating any lanes. */
     @Override
     protected BlockState updateShape(BlockState state, Direction direction, BlockState neighbour, LevelAccessor level, BlockPos position, BlockPos neighbourPosition) {
@@ -294,5 +301,6 @@ public final class PipeRackBlock extends BaseEntityBlock {
             rack.removeSpanningLanes();
         }
         super.onRemove(state, level, position, replacement, moved);
+        if (level instanceof ServerLevel server && grid(state) && !grid(replacement)) PipeRackAnchors.changed(server, position);
     }
 }

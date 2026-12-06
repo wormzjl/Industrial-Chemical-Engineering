@@ -55,3 +55,14 @@ Players can climb the exposed grid rack sides using vanilla ladder movement and 
 The matched native-mesh views of a five-by-four footprint show the supports on the integer seams, including the interior columns at (2, 2) and (4, 2). An additional render places the two-tier opening across an interior column station. The header remains above the opening, and both pipes fit on the lower tier.
 
 The 89 selected geometry, route, layout and line-contract checks passed. Five dedicated Minecraft server scenarios passed for inside routing, upper-tier placement, wide-pipe clearance, ladder contact across tiers, and adding and removing the interior column's collision when placing and removing the fourth bay. Visual checks used the native-mesh renders. Ladder audio was not checked in a graphical client.
+
+
+## Branched frames and wide pipe openings
+
+Both screenshots use a seven-bay rack with one side branch. The two exposed sides of each inside corner used separate offset half-posts, so the beams looked interrupted even above empty bays. Each inside corner now has one capped column. It sits within the shared bay, and both perimeter girders meet it. The perimeter posts also have caps over their H sections.
+
+The two-block support spacing starts from the minimum X and Z of the connected rack footprint. Vertically connected bays share the origin, so the stations line up across tiers. Placement, removal and chunk loads queue a rebuild of the affected loaded components. Each bay caches the result. A live connection into an unloaded chunk retains the last known origin until the neighbor becomes available. After a restart, a section planned before its remote bays load can align again when those bays join the loaded component.
+
+The lower opening now clears the placed wide pipe and its end flanges. Girders outside that clearance remain in place, and clear cut ends can gain supporting jambs on their retained side. The full width of the tier above remains reserved and carries a header when upper racks are placed.
+
+The software comparison replays the photographed branch and its 800 mm pipe. Six native drawings compiled and rendered. The focused geometry checks exercised 16 inside-corner orientations and station parities, both wide-pipe axes at the maximum bore, flange clearance, and the reserved upper opening. The occupied eight-block frames kept their outside supports within two blocks. Moving the five-tier frame and its origin together produced identical cell-local steel and continuous tier joints. The running test world stayed open during this work, so the graphical client and runtime placement sequence remain unverified.

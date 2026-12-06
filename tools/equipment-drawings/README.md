@@ -122,11 +122,11 @@ The software rasterizer uses neutral engineering material colours and approximat
 
 ### Pipe rack references
 
-`-Only PIPE_RACK` selects four native references. The aligned reference stacks two levels with identical footprints and shows the automatic two-block support spacing. The empty reference has joined bays and a partial upper tier. The regular reference has two parallel lower runs and a transverse upper run. The wide reference shows a maximum-size line and a smaller flanking line on the lower tier of a two-bay-wide, two-tier-high opening. The scenes use a north-oriented grid and draw the two parts of each seam lane in their respective bays.
+`-Only PIPE_RACK` selects six native references. The aligned reference stacks two levels with identical footprints and shows the automatic two-block support spacing. The empty reference has joined bays and a partial upper tier. The regular reference has two parallel lower runs and a transverse upper run. The wide reference shows a maximum-size line and a smaller flanking line on the lower tier of a two-bay-wide, two-tier-high opening. The junction and opening references use the branched seven-bay footprint, empty and with an 800 mm seam pipe. The scenes use a north-oriented grid and draw the two parts of each seam lane in their respective bays.
 
 ```powershell
 ./tools/equipment-drawings/update.ps1 -Only PIPE_RACK -OutputDirectory tmp/equipment-drawings/rack-reference
-python tools/equipment-drawings/textured.py src/main/resources/assets/icheme/models/block/pipe_rack.json tmp/equipment-drawings/rack-reference/textured tmp/equipment-drawings/rack-reference/geometry PIPE_RACK_GRID_ALIGNED PIPE_RACK_GRID_EMPTY PIPE_RACK_GRID_REGULAR PIPE_RACK_GRID_WIDE
+python tools/equipment-drawings/textured.py src/main/resources/assets/icheme/models/block/pipe_rack.json tmp/equipment-drawings/rack-reference/textured tmp/equipment-drawings/rack-reference/geometry PIPE_RACK_GRID_ALIGNED PIPE_RACK_GRID_EMPTY PIPE_RACK_GRID_REGULAR PIPE_RACK_GRID_WIDE PIPE_RACK_GRID_JUNCTION PIPE_RACK_GRID_OPENING
 ```
 
 ### Reviewed interface proposal (historical)

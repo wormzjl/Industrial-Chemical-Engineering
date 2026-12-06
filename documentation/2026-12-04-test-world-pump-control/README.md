@@ -6,6 +6,7 @@ The owner saw the test world's desalter put out no products, its wash water stru
 
 ## History
 
+- 2026-12-06: joined inside rack corners, anchored the two-block support pitch to the rack footprint and fitted lower steel around wide pipes. [Branched frames and wide pipe openings](PIPE_RACK_GRID_REVIEW.md#branched-frames-and-wide-pipe-openings).
 - 2026-12-06: removed the alternating texture and shading seam from straight laid pipes. Offline checks covered 522 bore, axis and detail combinations. [Straight pipe brightness steps](PIPELINE_PAINT_REVIEW.md#brightness-steps-on-straight-pipe-runs).
 - 2026-12-06: extended connected pipe finishes onto exposed equipment runs with one source port and replaced the overlapping joints on the twin-cell cabin heater with continuous elbows. [PIPELINE_PAINT_REVIEW.md](PIPELINE_PAINT_REVIEW.md#connected-equipment-pipework-and-heater-elbows).
 - 2026-12-06: added fitted heater header collision and closed the oversized radiant nozzle openings. The focused geometry, port marking, and layout checks passed. [EQUIPMENT_PIPE_JOINTS_REVIEW.md](EQUIPMENT_PIPE_JOINTS_REVIEW.md) records the review of other equipment.

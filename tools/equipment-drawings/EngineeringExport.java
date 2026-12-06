@@ -250,6 +250,18 @@ public class EngineeringExport {
    wide.put(new RackBay(0, 0, z), rackLane(0, .25, alongZ, joined));
   }
   rackGrid("PIPE_RACK_GRID_WIDE", wide, Map.of("lanes", "Maximum-size run and a flanking line on the lower tier", "opening", "Two bays wide and two tiers high"));
+
+  var junction = new LinkedHashMap<RackBay, RackGeometry.Lane>();
+  for (int z = -14; z <= -12; z++) {
+   junction.put(new RackBay(-34, 0, z), null);
+   junction.put(new RackBay(-33, 0, z), null);
+  }
+  junction.put(new RackBay(-32, 0, -13), null);
+  rackGrid("PIPE_RACK_GRID_JUNCTION", junction, Map.of("bay arrangement", "Seven bays with a one-bay branch"));
+  var opening = new LinkedHashMap<>(junction);
+  opening.put(new RackBay(-34, 0, -12), rackLane(RackGeometry.seamLane(2, .8).option(), .8, alongX, 1 << 5));
+  opening.put(new RackBay(-33, 0, -12), rackLane(RackGeometry.seamLane(2, .8).option(), .8, alongX, 1 << 4));
+  rackGrid("PIPE_RACK_GRID_OPENING", opening, Map.of("bay arrangement", "Branched rack", "lanes", "800 mm seam pipe"));
  }
 
  private static void addRackBays(Map<RackBay, RackGeometry.Lane> bays, int y, int startZ, int sizeX, int sizeZ) {
@@ -267,6 +279,8 @@ public class EngineeringExport {
   if (!selected.isEmpty() && !selected.contains(id) && !selected.contains("PIPE_RACK")) return;
   var plain = new RackGeometry.Rack(RackGeometry.GRID_FACING, RackGeometry.GRID);
   var scene = new ArrayList<Mesh.Polygon>();
+  int originX = bays.keySet().stream().mapToInt(RackBay::x).min().orElseThrow();
+  int originZ = bays.keySet().stream().mapToInt(RackBay::z).min().orElseThrow();
   for (var entry : bays.entrySet()) {
    var bay = entry.getKey();
    var lane = entry.getValue();
@@ -282,7 +296,7 @@ public class EngineeringExport {
    }
    var neighbours = rackNeighbours(bays, bay, plain);
    var upperNeighbours = rackNeighbours(bays, bay.adjacent(1), plain);
-   int steel = RackGeometry.gridSteel(neighbours, upperNeighbours, bay.x(), bay.z(), 0);
+   int steel = RackGeometry.gridSteel(neighbours, upperNeighbours, bay.x() - originX, bay.z() - originZ, 0);
    var rack = RackGeometry.framed(plain, steel, RackGeometry.beam(plain, own));
    appendRackPolygons(scene, bay, RackGeometry.polygons(rack, own, spans, headroom));
    if (lane != null) {
