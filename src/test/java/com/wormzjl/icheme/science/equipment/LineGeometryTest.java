@@ -16,6 +16,23 @@ class LineGeometryTest {
     private static final double[] SIZES = {1 / 16.0, .15, .4, PipeSizes.MAX_OUTSIDE, PipeSizes.MAX_LINE_OUTSIDE};
 
     @Test
+    void rackExitKeepsThePortionOfItsOffsetSweepInTheNextCell() {
+        int code = PipeSizes.code(.8);
+        long faces = (long) code << (7 * WEST) | (long) code << (7 * EAST);
+        var transition = new Key(Kind.PIPE, EAST, 3 << WEST, code, faces, 0, false, Key.offsets(EAST, 0, -5));
+        for (var detail : RenderDetail.values()) {
+            var mesh = LineGeometry.mesh(transition, detail);
+            assertEquals(LineGeometry.overhanging(mesh).size(), LineGeometry.polygons(transition, detail).size());
+            assertTrue(LineGeometry.connectionPolygons(transition, detail).stream().anyMatch(polygon -> {
+                double[] xyz = polygon.positions();
+                for (int i = 2; i < xyz.length; i += 3)
+                    if (xyz[i] < -.05) return true;
+                return false;
+            }));
+        }
+    }
+
+    @Test
     void anOffCentreTurnUsesOneOffsetWhenFullDiameterBendsFit() {
         int code = PipeSizes.code(CableMedium.OUTSIDE);
         var key = new Key(Kind.PIPE, SOUTH, 1 << WEST | 1 << SOUTH, code, 0, 0, false, Key.offsets(WEST, -6, 0));

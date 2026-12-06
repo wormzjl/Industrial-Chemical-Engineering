@@ -69,6 +69,22 @@ class PipeRackGeometryTest {
     }
 
     @Test
+    void wideBlindFlangeCanTouchTheFloorAndTheNextBayEndPlane() {
+        for (int seam : new int[]{WEST, NORTH}) {
+            int face = seam == WEST ? SOUTH : EAST;
+            var open = RackGeometry.seamLane(seam, .8);
+            var lane = new RackGeometry.Lane(open.option(), open.width(), open.arms(), 1 << (face ^ 1), open.outside());
+            double[] floor = {-1, -1, -1, 2, 0, 2};
+            double[] nextBeam = face == EAST ? new double[]{1, .4, 0, 2, .8, 1} : new double[]{0, .4, 1, 1, .8, 2};
+            assertEquals(1 << face, RackGeometry.gridFlanges(GRID, lane, 1, 1, 1, List.of(floor, nextBeam)).blind());
+
+            nextBeam[LineGeometry.axis(face)] -= 1 / 32.0;
+            assertEquals(0, RackGeometry.gridFlanges(GRID, lane, 1, 1, 1, List.of(floor, nextBeam)).blind(),
+                    "A beam that actually enters the flange region still obstructs it");
+        }
+    }
+
+    @Test
     void gridWideSpoolUsesTheCompleteNormalFlangeAcrossTheSeam() {
         var rack = gridFrame(3 << WEST | 3 << NORTH, 2, 0);
         var aim = RackGeometry.aim(rack, List.of(), .95, new double[]{.2, 0, .8}, 1 << WEST);
@@ -101,6 +117,50 @@ class PipeRackGeometryTest {
         assertTrue(RackGeometry.envelope(grid, lane).getFirst()[0] < 0);
         assertFalse(RackGeometry.laneSlice(grid, lane, false, RenderDetail.NORMAL, 0, 0).isEmpty());
         assertFalse(RackGeometry.laneSlice(grid, lane, false, RenderDetail.NORMAL, -1, 0).isEmpty());
+    }
+
+    @Test
+    void perimeterGirderContinuesStraightPastAOneBayBranch() {
+        for (int face : new int[]{WEST, EAST, NORTH, SOUTH}) {
+            int across = LineGeometry.axis(face), along = across ^ 2;
+            boolean high = (face & 1) == 1;
+            var main = new Cell(high ? 1 : 2, 0, high ? 1 : 2);
+            var branch = main.step(face);
+            int direction = across == 0 ? NORTH : WEST;
+            var before = main.step(direction);
+            var after = main.step(direction ^ 1);
+            var world = Map.of(main, GRID, branch, GRID, before, GRID, after, GRID);
+            double edge = high ? 1 - COLUMN : 0;
+            for (var cell : List.of(before, main, after)) {
+                assertTrue(RackGeometry.members(gridFrame(world, cell)).stream().anyMatch(box ->
+                                box[1] >= 26.5 / 32 && box[along] < .5 && box[along + 3] > .5
+                                        && box[across] == edge && box[across + 3] == edge + COLUMN),
+                        "The three girder spans share the same perimeter footprint");
+            }
+            assertFalse(RackGeometry.members(gridFrame(world, branch)).stream().anyMatch(box ->
+                            box[1] >= 26.5 / 32 && box[along] < .5 && box[along + 3] > .5
+                                    && (high ? box[across] == 0 : box[across + 3] == 1)),
+                    "The branch shares that girder without drawing another half");
+        }
+    }
+
+    @Test
+    void branchPerimeterContinuesThroughTheEntireSharedGirder() {
+        for (int face : new int[]{EAST, SOUTH}) {
+            int along = LineGeometry.axis(face), across = along ^ 2;
+            int acrossFace = face == EAST ? SOUTH : EAST;
+            var first = face == EAST ? new Cell(0, 0, 1) : new Cell(1, 0, 0);
+            var second = first.step(face);
+            var branch = second.step(face);
+            var world = Map.of(first, GRID, second, GRID, branch, GRID,
+                    first.step(acrossFace), GRID, second.step(acrossFace), GRID);
+            for (var cell : List.of(first, second, branch)) {
+                assertTrue(RackGeometry.members(gridFrame(world, cell)).stream().anyMatch(box ->
+                                box[1] >= 26.5 / 32 && box[along] < .5 && box[along + 3] > .5
+                                        && box[across] == 1 - COLUMN && box[across + 3] == 1),
+                        "The inset above the branch continues through both bays on the common seam");
+            }
+        }
     }
 
     @Test
@@ -367,7 +427,8 @@ class PipeRackGeometryTest {
     }
 
     private static RackGeometry.Rack gridFrame(Map<Cell, RackGeometry.Rack> world, Cell cell) {
-        int steel = RackGeometry.gridSteel(around(world, cell), around(world, cell.step(1)), cell.x(), cell.z(), 0);
+        int alignment = RackGeometry.gridAlignments(world.keySet(), 0, 0).getOrDefault(cell, 0);
+        int steel = RackGeometry.gridSteel(around(world, cell), around(world, cell.step(1)), cell.x(), cell.z(), 0, alignment);
         return RackGeometry.framed(GRID, steel, RackGeometry.BEAM_TOP);
     }
 

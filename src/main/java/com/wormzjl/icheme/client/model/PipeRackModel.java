@@ -81,6 +81,9 @@ public final class PipeRackModel implements IDynamicBakedModel {
     private record Look(RackGeometry.Rack rack, List<LineLook> lanes, List<RackGeometry.Lane> occupied,
                         List<RackGeometry.Lane> spanning, int headroom, boolean millFinish) {}
 
+    private static final Look ITEM_LOOK = new Look(new RackGeometry.Rack(RackGeometry.GRID_FACING, RackGeometry.GRID),
+            List.of(), List.of(), List.of(), 0, false);
+
     private final TextureAtlasSprite[][] paintedSprites;
     private final PipeMillSprites millSprites;
     private final TextureAtlasSprite particle;
@@ -108,16 +111,20 @@ public final class PipeRackModel implements IDynamicBakedModel {
     public List<BakedQuad> getQuads(@Nullable BlockState state, @Nullable Direction side, RandomSource random, ModelData data, @Nullable RenderType renderType) {
         if (side != null) return List.of();
         var bare = state != null && state.getBlock() instanceof PipeRackBlock ? PipeRackBlock.rack(state)
-                : new RackGeometry.Rack(RackGeometry.GRID_FACING, RackGeometry.GRID);
+                : ITEM_LOOK.rack();
         return getQuads(bare, data, state != null);
     }
 
     List<BakedQuad> getQuads(RackGeometry.Rack bare, ModelData data, boolean placed) {
-        var drawn = data.get(PipeRackBlockEntity.DRAWN);
         var position = placed ? data.get(PipeMillFinish.POSITION) : null;
-        var key = drawn == null ? new Look(RackGeometry.framed(bare, PipeRackBlockEntity.BARE, RackGeometry.BEAM_TOP), List.of(), List.of(), List.of(), 0, false)
-                : new Look(drawn.rack(), lineLooks(drawn), drawn.occupied(),
-                        drawn.spanning().stream().map(PipeRackBlockEntity.DrawnSpan::lane).toList(), drawn.headroom(), position != null);
+        var key = ITEM_LOOK;
+        if (placed) {
+            var drawn = data.get(PipeRackBlockEntity.DRAWN);
+            key = drawn == null
+                    ? new Look(RackGeometry.framed(bare, PipeRackBlockEntity.BARE, RackGeometry.BEAM_TOP), List.of(), List.of(), List.of(), 0, false)
+                    : new Look(drawn.rack(), lineLooks(drawn), drawn.occupied(),
+                            drawn.spanning().stream().map(PipeRackBlockEntity.DrawnSpan::lane).toList(), drawn.headroom(), position != null);
+        }
         var cached = quads.get(key);
         if (cached == null) {
             if (quads.size() >= CACHE) quads.clear();

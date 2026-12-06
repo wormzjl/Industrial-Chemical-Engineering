@@ -1,9 +1,13 @@
 package com.wormzjl.icheme.science.equipment;
 
+import com.wormzjl.icheme.science.equipment.PipeRoute.Cell;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.function.Predicate;
 
 import static com.wormzjl.icheme.science.equipment.Mesh.*;
@@ -96,8 +100,12 @@ public final class RackGeometry {
     private static final int GRID_INTERIOR_POST = 1 << 24, GRID_ABOVE_SHIFT = 25;
     // The grid and directional frames have separate masks. The grid uses the low bits for its four corner joints.
     private static final int GRID_REENTRANT = 0xff, REENTRANT_POST = 1, REENTRANT_BEAM = 2;
+    private static final int GRID_Z_ALIGNMENT_SHIFT = 8, GRID_X_ALIGNMENT_SHIFT = 29;
+    private static final int BENT_ALONG_PERIMETER = 1, BENT_IN_NEIGHBOUR = 2;
+    private static final int SOUTH = 3, EAST = 5;
     private static final int GRID_STEEL = GRID_JOINS | 15 << GRID_BENT_SHIFT | 15 << GRID_UPPER_SHIFT
-            | GRID_INTERIOR_POST | 15 << GRID_ABOVE_SHIFT | GRID_REENTRANT;
+            | GRID_INTERIOR_POST | 15 << GRID_ABOVE_SHIFT | GRID_REENTRANT
+            | 3 << GRID_X_ALIGNMENT_SHIFT | 3 << GRID_Z_ALIGNMENT_SHIFT;
     public static final int STEEL = LEGACY_STEEL | GRID_STEEL;
     /** The canonical faces a block face is to a rack cell. */
     static final int FRONT = 0, BACK = 1, LEFT = 2, RIGHT = 3, TOP = 4, BOTTOM = 5;
@@ -174,6 +182,10 @@ public final class RackGeometry {
 
         private int reentrant(boolean east, boolean north) {
             return steel >> cornerShift(east, north) & 3;
+        }
+
+        private int bentAlignment(int acrossAxis) {
+            return steel >> (acrossAxis == 0 ? GRID_X_ALIGNMENT_SHIFT : GRID_Z_ALIGNMENT_SHIFT) & 3;
         }
 
         private boolean upperEdge(int face) {
@@ -538,6 +550,10 @@ public final class RackGeometry {
 
     /** The exposed perimeter above tells the supporting tier where it needs transfer steel. */
     public static int gridSteel(Neighbours around, Neighbours above, int x, int z, int previous) {
+        return gridSteel(around, above, x, z, previous, 0);
+    }
+
+    public static int gridSteel(Neighbours around, Neighbours above, int x, int z, int previous, int alignment) {
         int steel = 0;
         for (int face = 0; face < 6; face++)
             steel |= bit(around, face, 1 << (GRID_JOIN_SHIFT + face), previous,
@@ -558,8 +574,10 @@ public final class RackGeometry {
         int xFace = (x & 1) == 0 ? 4 : 5;
         int zFace = (z & 1) == 0 ? 2 : 3;
         int bentX = 1 << (GRID_BENT_SHIFT + xFace - 2), bentZ = 1 << (GRID_BENT_SHIFT + zFace - 2);
-        if ((steel & 1 << (GRID_JOIN_SHIFT + xFace)) != 0) steel |= bentX;
-        if ((steel & 1 << (GRID_JOIN_SHIFT + zFace)) != 0) steel |= bentZ;
+        if ((steel & 1 << (GRID_JOIN_SHIFT + xFace)) != 0)
+            steel |= bentX | (alignment & 3 << GRID_X_ALIGNMENT_SHIFT);
+        if ((steel & 1 << (GRID_JOIN_SHIFT + zFace)) != 0)
+            steel |= bentZ | (alignment & 3 << GRID_Z_ALIGNMENT_SHIFT);
         if ((steel & (bentX | bentZ)) == (bentX | bentZ)) {
             if (!around.diagonalKnown(xFace, zFace)) steel |= previous & GRID_INTERIOR_POST;
             else {
@@ -581,6 +599,39 @@ public final class RackGeometry {
             else if (xJoined != zJoined && diagonalJoined) steel |= REENTRANT_BEAM << shift;
         }
         return steel;
+    }
+
+    /** Pick one centreline for each continuous shared girder that meets a perimeter rail. */
+    public static Map<Cell, Integer> gridAlignments(Set<Cell> bays, int originX, int originZ) {
+        var alignments = new HashMap<Cell, Integer>();
+        for (int across : new int[]{EAST, SOUTH}) {
+            int along = across == EAST ? SOUTH : EAST;
+            int shift = across == EAST ? GRID_X_ALIGNMENT_SHIFT : GRID_Z_ALIGNMENT_SHIFT;
+            for (var start : bays) {
+                int coordinate = across == EAST ? start.x() - originX : start.z() - originZ;
+                if ((coordinate & 1) == 0 || !bays.contains(start.step(across))) continue;
+                var before = start.step(along ^ 1);
+                if (bays.contains(before) && bays.contains(before.step(across))) continue;
+
+                var after = start.step(along);
+                while (bays.contains(after) && bays.contains(after.step(across))) after = after.step(along);
+                int perimeter = perimeterSide(bays, before, across) | perimeterSide(bays, after, across);
+                if (perimeter == 0 || perimeter == 3) continue;
+
+                int here = perimeter == 1 ? BENT_ALONG_PERIMETER : BENT_IN_NEIGHBOUR;
+                int other = perimeter == 1 ? BENT_IN_NEIGHBOUR : BENT_ALONG_PERIMETER;
+                for (var at = start; !at.equals(after); at = at.step(along)) {
+                    alignments.merge(at, here << shift, (x, z) -> x | z);
+                    alignments.merge(at.step(across), other << shift, (x, z) -> x | z);
+                }
+            }
+        }
+        return alignments;
+    }
+
+    private static int perimeterSide(Set<Cell> bays, Cell cell, int across) {
+        boolean here = bays.contains(cell), other = bays.contains(cell.step(across));
+        return here == other ? 0 : here ? 1 : 2;
     }
 
     private static int cornerShift(boolean east, boolean north) {
@@ -1271,14 +1322,17 @@ public final class RackGeometry {
 
     private static boolean flangeClears(double[] centre, int axis, double radius, double reach, List<double[]> obstacles) {
         for (var obstacle : obstacles) {
-            if (obstacle[axis] >= centre[axis] + reach + EPS || obstacle[axis + 3] <= centre[axis] - reach - EPS) continue;
+            if (obstacle[axis] >= centre[axis] + reach - EPS || obstacle[axis + 3] <= centre[axis] - reach + EPS) continue;
             double distance = 0;
             for (int radial = 0; radial < 3; radial++) {
                 if (radial == axis) continue;
                 double gap = Math.max(0, Math.max(obstacle[radial] - centre[radial], centre[radial] - obstacle[radial + 3]));
                 distance += gap * gap;
             }
-            if (distance < (radius + CLEARANCE) * (radius + CLEARANCE)) return false;
+            // A horizontal flange may sit flush on the supporting floor. Keep clearance to obstacles above it.
+            boolean floor = axis != 1 && obstacle[1] < 0 && Math.abs(obstacle[4]) <= EPS;
+            double required = floor ? radius : radius + CLEARANCE;
+            if (distance + EPS < required * required) return false;
         }
         return true;
     }
@@ -1798,17 +1852,20 @@ public final class RackGeometry {
 
             double u = westBent ? 0 : 32, w = southBent ? 0 : 32;
             boolean interior = (rack.steel & GRID_INTERIOR_POST) != 0 && gridPost(u, w, cap, grounded, clearance);
-            if (westBent || eastBent) {
+            int xAlignment = rack.bentAlignment(0), zAlignment = rack.bentAlignment(2);
+            if ((westBent || eastBent) && xAlignment != BENT_IN_NEIGHBOUR) {
                 int side = eastBent ? 1 : 0;
                 double start = back || (cornerPosts & 1 << side) != 0 ? GRID_FLANGE : interior && southBent ? COLUMN / 2 : 0;
                 double end = front || (cornerPosts & 1 << (side + 2)) != 0 ? 32 - GRID_FLANGE : interior && northBent ? 32 - COLUMN / 2 : 32;
-                gridGirder(false, start, end, u, clearance);
+                double rail = xAlignment == BENT_ALONG_PERIMETER ? (westBent ? COLUMN / 2 : 32 - COLUMN / 2) : u;
+                gridGirder(false, start, end, rail, clearance);
             }
-            if (southBent || northBent) {
+            if ((southBent || northBent) && zAlignment != BENT_IN_NEIGHBOUR) {
                 int side = northBent ? 2 : 0;
                 double start = left || (cornerPosts & 1 << side) != 0 ? GRID_FLANGE : westBent ? GRID_FLANGE / 2 : 0;
                 double end = right || (cornerPosts & 1 << (side + 1)) != 0 ? 32 - GRID_FLANGE : eastBent ? 32 - GRID_FLANGE / 2 : 32;
-                gridGirder(true, start, end, w, clearance);
+                double rail = zAlignment == BENT_ALONG_PERIMETER ? (southBent ? COLUMN / 2 : 32 - COLUMN / 2) : w;
+                gridGirder(true, start, end, rail, clearance);
             }
         }
 

@@ -89,3 +89,16 @@ The drawn frame includes the four neighboring upper-bay joins. These are compute
 The older model moved the lower outside post about 0.124 blocks along the run to clear a wide blind flange. It carried the upper post on a shallow seat. The new model keeps both posts on the same footprint and recesses a capped wide end when its flange would reach the end post's footing. The 0.95 m case recedes by about 0.152 blocks. The body, cap, clearance, collision and selection use the same tip across both bays. Connected ends still meet at their block faces, and route planning keeps its full connection envelope.
 
 The outside I-section keeps its normal line and depth. Its inside edge clears the circular flange where needed. The intermediate opening across the two bays stays clear. The checks cover both pipe axes, aligned column footprints, blind and spool flange clearance, and the geometry at capped and joined ends. The final side and end views show aligned pillars and a clear intermediate opening. Steel polygons fell from 1,188 to 1,176. The rack geometry gate passed, followed by the two focused flange checks after the last spool clearance adjustment.
+
+
+## Rack exit surface, blind flange, and branch girder
+
+The saved 0.80 m run uses a north seam rack lane beside an ordinary pipe. At the rack exit, the end of the ordinary pipe is offset by five 1/32-block steps and its swept surface overhangs the next cell by 0.0547 blocks. The old diameter rule clipped 22 surface polygons at the block edge. Off-centre pipes now keep the parts of their actual mesh outside the owning cell, including the connection mesh.
+
+The east blind flange on the same rack was rejected by its contact with the grass floor and the end plane of a neighboring beam. The fitting check now allows a horizontal flange to touch the grade plane and treats a shared axial plane as contact. A flange that penetrates an obstacle still fails the fit check.
+
+At the one-bay branch, the shared girder followed the central seam while the adjacent perimeter rail was inset 1.875/32 blocks. The rack component now gives each connected girder run one centreline. The perimeter offset carries through every shared bay along the run, including the perpendicular crossing that connects to the branch. A shared run with opposite continuations uses the middle of the seam.
+
+The inventory model now uses an isolated grid bay and the standard block item transform. Its frame has four corner posts, continuous perimeter girders and one-block dimensions. The old preview mask reused directional-rack flags and hid one corner of the grid frame.
+
+All 74 focused geometry checks passed. The saved layout verified the east blind flange at grade and reproduced the exit transition for the offline render. A geometry check found all four corner posts in the inventory model.

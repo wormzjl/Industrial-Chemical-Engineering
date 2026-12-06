@@ -281,6 +281,9 @@ public class EngineeringExport {
   var scene = new ArrayList<Mesh.Polygon>();
   int originX = bays.keySet().stream().mapToInt(RackBay::x).min().orElseThrow();
   int originZ = bays.keySet().stream().mapToInt(RackBay::z).min().orElseThrow();
+  var positions = new HashSet<PipeRoute.Cell>();
+  for (var bay : bays.keySet()) positions.add(new PipeRoute.Cell(bay.x(), bay.y(), bay.z()));
+  var alignments = RackGeometry.gridAlignments(positions, originX, originZ);
   for (var entry : bays.entrySet()) {
    var bay = entry.getKey();
    var lane = entry.getValue();
@@ -296,7 +299,8 @@ public class EngineeringExport {
    }
    var neighbours = rackNeighbours(bays, bay, plain);
    var upperNeighbours = rackNeighbours(bays, bay.adjacent(1), plain);
-   int steel = RackGeometry.gridSteel(neighbours, upperNeighbours, bay.x() - originX, bay.z() - originZ, 0);
+   int alignment = alignments.getOrDefault(new PipeRoute.Cell(bay.x(), bay.y(), bay.z()), 0);
+   int steel = RackGeometry.gridSteel(neighbours, upperNeighbours, bay.x() - originX, bay.z() - originZ, 0, alignment);
    var rack = RackGeometry.framed(plain, steel, RackGeometry.beam(plain, own));
    appendRackPolygons(scene, bay, RackGeometry.polygons(rack, own, spans, headroom));
    if (lane != null) {

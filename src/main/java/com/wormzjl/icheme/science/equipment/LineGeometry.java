@@ -111,19 +111,26 @@ public final class LineGeometry {
     public static List<Polygon> polygons(Key key) { return polygons(key, RenderDetail.NORMAL); }
     public static List<Polygon> polygons(Key key, RenderDetail detail) {
         if(key.kind()==Kind.VALVE)return ValveGeometry.pressure(key,false,detail);
-        if(key.kind()==Kind.FILTER||beyond(key))return overhanging(mesh(key,detail));
-        return mesh(key,detail).cell(0, 0, 0);
+        var mesh = mesh(key, detail);
+        return key.kind() == Kind.FILTER ? overhanging(mesh) : kept(mesh, key);
     }
 
-    /**
-     * Whether the block draws a line larger than a nozzle takes, its own or one met at a face: its flanges and fittings
-     * reach past the block (owner 2026-11-28), so they are kept whole, each piece in the cell it lies in.
-     */
-    /** {@code mesh} as the block of {@code key} keeps it: within its cell, or whole where it draws a line past a nozzle's largest ({@link #beyond}). */
+    /** Keep any portions of an off-centre pipe that extend into a neighboring cell. */
     static List<Polygon> kept(Mesh mesh, Key key) {
-        return beyond(key) ? overhanging(mesh) : mesh.cell(0, 0, 0);
+        return keepsOverhang(mesh, key) ? overhanging(mesh) : mesh.cell(0, 0, 0);
     }
 
+    private static boolean keepsOverhang(Mesh mesh, Key key) {
+        if (beyond(key)) return true;
+        if (key.kind() != Kind.PIPE || key.offsets() == 0) return false;
+        var bounds = mesh.bounds();
+        if (bounds == null) return false;
+        for (int axis = 0; axis < 3; axis++)
+            if (bounds[axis] < -EPS || bounds[axis + 3] > 1 + EPS) return true;
+        return false;
+    }
+
+    /** Flanges and fittings on either end of an oversized line may extend past the block edge. */
     static boolean beyond(Key key) {
         int nozzle = PipeSizes.code(PipeSizes.MAX_OUTSIDE);
         if (key.outside() > nozzle) return true;
@@ -134,7 +141,7 @@ public final class LineGeometry {
     /** The same clipped polygons as a stand-alone device's model, restricted to its actual line connections. */
     public static List<Polygon> connectionPolygons(Key key, RenderDetail detail) {
         var mesh = mesh(key, detail);
-        if (key.kind() == Kind.VALVE || key.kind() == Kind.FILTER || beyond(key)) return overhanging(mesh, true);
+        if (key.kind() == Kind.VALVE || key.kind() == Kind.FILTER || keepsOverhang(mesh, key)) return overhanging(mesh, true);
         return connectionCell(mesh, 0, 0, 0);
     }
 

@@ -173,6 +173,7 @@ public final class PipeRackBlockEntity extends ModelledBlockEntity implements Li
     /** Derived from the connected bays. The client receives it for placement previews. */
     private volatile PipeRackAnchors.Anchor gridAnchor;
     private boolean gridAnchorChanged;
+    private int gridAlignment;
     private @Nullable VoxelShape shape;
 
     public PipeRackBlockEntity(BlockPos position, BlockState state) {
@@ -186,7 +187,8 @@ public final class PipeRackBlockEntity extends ModelledBlockEntity implements Li
     }
 
     /** Server thread, before any bay in this component publishes its rebuilt frame. */
-    public void cacheGridAnchor(PipeRackAnchors.Anchor anchor) {
+    public void cacheGridLayout(PipeRackAnchors.Anchor anchor, int alignment) {
+        gridAlignment = alignment;
         if (gridAnchor.equals(anchor)) return;
         gridAnchor = anchor;
         gridAnchorChanged = true;
@@ -695,7 +697,7 @@ public final class PipeRackBlockEntity extends ModelledBlockEntity implements Li
         var around = PipeRackBlock.neighbours(level, worldPosition);
         var rack = rack();
         return rack.grid() ? RackGeometry.gridSteel(around, PipeRackBlock.neighbours(level, worldPosition.above()),
-                worldPosition.getX() - gridAnchor.x(), worldPosition.getZ() - gridAnchor.z(), frame)
+                worldPosition.getX() - gridAnchor.x(), worldPosition.getZ() - gridAnchor.z(), frame, gridAlignment)
                 : RackGeometry.steel(around, rack, along(), frame);
     }
 

@@ -1,5 +1,7 @@
 package com.wormzjl.icheme.world.level.block;
 
+import com.wormzjl.icheme.science.equipment.PipeRoute.Cell;
+import com.wormzjl.icheme.science.equipment.RackGeometry;
 import com.wormzjl.icheme.world.level.block.entity.PipeRackBlockEntity;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import net.minecraft.core.BlockPos;
@@ -11,6 +13,7 @@ import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.WeakHashMap;
 
@@ -96,7 +99,16 @@ public final class PipeRackAnchors {
                 }
             }
             var anchor = new Anchor(x, z);
-            for (var rack : component) rack.cacheGridAnchor(anchor);
+            var bays = new HashSet<Cell>();
+            for (var rack : component) {
+                var pos = rack.getBlockPos();
+                bays.add(new Cell(pos.getX(), pos.getY(), pos.getZ()));
+            }
+            var alignments = RackGeometry.gridAlignments(bays, x, z);
+            for (var rack : component) {
+                var pos = rack.getBlockPos();
+                rack.cacheGridLayout(anchor, alignments.getOrDefault(new Cell(pos.getX(), pos.getY(), pos.getZ()), 0));
+            }
             for (var rack : component) rack.redrawGridComponent();
         }
     }

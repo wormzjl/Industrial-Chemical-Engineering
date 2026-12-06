@@ -47,6 +47,8 @@ python tools/equipment-drawings/update.py --only PUMP,EXCHANGER --sprites
 
 `-Only` / `--only` accepts scene IDs (such as `PUMP_OH2`, `PUMP_BB2`, `EXCHANGER_STANDARD`, `EXCHANGER_CROSSFLOW`, `LENGTHWISE_BOOT`, `MOTOR_SMALL`) or native equipment-kind names. Omit it for all references. Crosswise drums use the same native geometry turned to another heading. Scene sizes and variants are defined in `EngineeringExport.java`; add relevant min/max sizes or other variants there when a model change needs them. These references are not an exhaustive constructor-size sweep.
 
+The PIPE_RACK_GRID_JUNCTION, PIPE_RACK_GRID_OPENING and PIPE_RACK_GRID_WIDE scenes use the same connected-bay girder layout as the placed rack.
+
 ## Exchanger connection proposal
 
 Draw the proposed two-valve station and its four labelled connection faces from a fresh export of the bare shells and native control valve. Use the same Python interpreter for both commands. The export directory must be new.
