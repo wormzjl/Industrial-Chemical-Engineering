@@ -165,8 +165,10 @@ final class CabinHeaterDesign extends UnitDesign {
                 }
             }
             double cross = .06 + .008 * w, yCross = Math.floor(y1 - 1.2) + .5, zCross = ze + ProcessUnit.HEADER_BOX + .35;
-            u.line(cross, Material.CLADDING, new double[]{ac + out, yCross, ze + ProcessUnit.HEADER_BOX - .05}, new double[]{ac + out, yCross, zCross}, new double[]{ac - out, yCross, zCross},
-                    new double[]{ac - out, yCross, ze + ProcessUnit.HEADER_BOX - .05});
+            double rearFace = ze + ProcessUnit.HEADER_BOX - .05;
+            u.sweptHeader(cross, Material.CLADDING, null, new double[]{ac + out, yCross, rearFace},
+                    new double[]{ac + out, yCross, zCross}, new double[]{ac - out, yCross, zCross},
+                    new double[]{ac - out, yCross, rearFace});
         }
         if (cells == 2) u.mesh.flat(List.of(new double[]{a - gap / 2, yr, zs}, new double[]{a + gap / 2, yr, zs}, new double[]{a + gap / 2, yr, ze}, new double[]{a - gap / 2, yr, ze}),
                 new double[]{0, -1, 0}, Material.HEATER);
@@ -221,8 +223,14 @@ final class CabinHeaterDesign extends UnitDesign {
             u.nozzles.add(ProcessUnit.front(Role.RADIANT_OUTLET, a - out, yOut, zIn, feed));
         } else {
             double manifold = feed / 2 + .05, zm = zs - ProcessUnit.HEADER_BOX - manifold - .1, face = zs - ProcessUnit.HEADER_BOX;
-            for (double[] ends : new double[][]{{cellX[0] + out, cellX[1] - out, yIn}, {cellX[0] - out, cellX[1] + out, yOut}})
-                u.line(manifold, Material.PIPE, new double[]{ends[0], ends[2], face}, new double[]{ends[0], ends[2], zm}, new double[]{ends[1], ends[2], zm}, new double[]{ends[1], ends[2], face});
+            double inletLeft = cellX[0] + out, inletRight = cellX[1] - out;
+            double outletLeft = cellX[0] - out, outletRight = cellX[1] + out;
+            u.sweptHeader(manifold, Material.PIPE, Role.RADIANT_INLET, new double[]{inletLeft, yIn, face},
+                    new double[]{inletLeft, yIn, zm}, new double[]{inletRight, yIn, zm},
+                    new double[]{inletRight, yIn, face});
+            u.sweptHeader(manifold, Material.PIPE, Role.RADIANT_OUTLET, new double[]{outletLeft, yOut, face},
+                    new double[]{outletLeft, yOut, zm}, new double[]{outletRight, yOut, zm},
+                    new double[]{outletRight, yOut, face});
             u.nozzles.add(ProcessUnit.front(Role.RADIANT_INLET, a, yIn, zm, feed));
             u.nozzles.add(ProcessUnit.front(Role.RADIANT_OUTLET, a, yOut, zm, feed));
         }

@@ -212,10 +212,10 @@ final class CompressorDesign extends UnitDesign {
         // suction bottles, the inlet on top of its middle; the discharge header from both discharge bottles' front heads,
         // the outlet at the front of its middle.
         double xl = a - c.out(), xr = a + c.out(), zh = Math.ceil(lo + .1 + hs / 2 - .5) + .5, yh = Math.ceil(ysb + ds / 2 + .2 + hs / 2 - .5) + .5, into = ysb + .3 * ds;
-        u.header(hs, new double[]{xl, into, zh}, new double[]{xl, yh, zh}, new double[]{xr, yh, zh}, new double[]{xr, into, zh});
+        u.header(hs, Role.SUCTION, new double[]{xl, into, zh}, new double[]{xl, yh, zh}, new double[]{xr, yh, zh}, new double[]{xr, into, zh});
         u.nozzles.add(ProcessUnit.radial(Role.SUCTION, a, yh, hs / 2, ProcessUnit.sides(hs), zh, 1, ColumnStructure.size(hs, hs)));
         double head = lo - .7 * depth;
-        u.header(hd, new double[]{xl, ydb, head}, new double[]{xl, ydb, zd}, new double[]{xr, ydb, zd}, new double[]{xr, ydb, head});
+        u.header(hd, Role.DISCHARGE, new double[]{xl, ydb, head}, new double[]{xl, ydb, zd}, new double[]{xr, ydb, zd}, new double[]{xr, ydb, head});
         double start = zd + .03, face = Math.floor(zd - hd / 2 - ProcessUnit.NECK);
         u.nozzles.add(new Nozzle(Role.DISCHARGE, new double[]{a, ydb, start}, 2, -1, start - face, ColumnStructure.size(hd, hd), 0));
         // The shaft end uses the pumps' coupling and guard. A large torque-sized hub needs a shelf below the table top

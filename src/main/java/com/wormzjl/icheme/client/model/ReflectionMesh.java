@@ -82,13 +82,13 @@ public final class ReflectionMesh {
     /** The mesh of {@code shape} at {@code detail}. */
     public static ReflectionMesh of(EquipmentShape shape, RenderDetail detail) {
         var builder = new Builder(ReflectionClass::of, shape.saddles());
-        ShapeRasterizer.visitBodyTiles(shape, detail, true, material -> ReflectionClass.of(material) != null, builder::addFace);
+        ShapeRasterizer.visitPlacedBodyTiles(shape, detail, material -> ReflectionClass.of(material) != null, builder::addFace);
         return builder.build();
     }
 
     /** The polygons the pass draws on {@code shape}. */
     public static List<Mesh.Polygon> polygons(EquipmentShape shape, RenderDetail detail) {
-        return ShapeRasterizer.renderBody(shape, detail).stream().filter(p -> ReflectionClass.of(p.material()) != null).toList();
+        return ShapeRasterizer.renderPlacedBody(shape, detail).stream().filter(p -> ReflectionClass.of(p.material()) != null).toList();
     }
 
     /** Tiled triangle fans for callers without the source facet boundaries. */

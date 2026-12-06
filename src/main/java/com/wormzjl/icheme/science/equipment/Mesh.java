@@ -1,6 +1,7 @@
 package com.wormzjl.icheme.science.equipment;
 
 import com.wormzjl.icheme.science.math.DeterministicMath;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -467,7 +468,7 @@ public final class Mesh {
      * fixed pipe run or its fittings (such as a line, elbow or reducer of {@link ProcessUnit}).
      */
     record Facet(List<double[]> positions, double[] normal, double[] min, double[] max, Shading shading, Material material,
-                 TextureCoordinate u, TextureCoordinate v, int part, boolean run) {
+                 TextureCoordinate u, TextureCoordinate v, int part, boolean run, EquipmentShape.@Nullable Role finish) {
     }
 
     /** Whole facet for a large static mesh, with one sprite tile per facet and the same smooth normals. */
@@ -535,6 +536,7 @@ public final class Mesh {
     private final List<Facet> facets;
     private Mesh pipework;
     private boolean run;
+    private EquipmentShape.@Nullable Role finish;
 
     private final RenderDetail detail;
 
@@ -555,6 +557,15 @@ public final class Mesh {
             pipework.pipework = pipework;
         }
         return pipework;
+    }
+
+    /** Draw a fixed pipe run whose finish is supplied by a single nozzle of the given role. */
+    Mesh pipework(EquipmentShape.Role finish) {
+        var pipe = new Mesh(detail, drawing);
+        pipe.run = true;
+        pipe.pipework = pipe;
+        pipe.finish = finish;
+        return pipe;
     }
 
     /** The transform applied to everything added from now on. */
@@ -626,7 +637,7 @@ public final class Mesh {
             worldU = projection[0];
             worldV = projection[1];
         }
-        facets.add(new Facet(List.copyOf(positions), facing, min, max, shading.map(transform), material, worldU, worldV, drawing.part, run));
+        facets.add(new Facet(List.copyOf(positions), facing, min, max, shading.map(transform), material, worldU, worldV, drawing.part, run, finish));
     }
 
     /**
@@ -650,7 +661,8 @@ public final class Mesh {
                 }
             }
             facets.add(new Facet(List.copyOf(positions), transform.direction(f.normal()), min, max, shadings.computeIfAbsent(f.shading(), s -> s.map(transform)), f.material(),
-                    uvs.computeIfAbsent(f.u(), u -> u.map(transform)), uvs.computeIfAbsent(f.v(), v -> v.map(transform)), f.part(), f.run() || run));
+                    uvs.computeIfAbsent(f.u(), u -> u.map(transform)), uvs.computeIfAbsent(f.v(), v -> v.map(transform)),
+                    f.part(), f.run() || run, finish != null ? finish : f.finish()));
         }
     }
 

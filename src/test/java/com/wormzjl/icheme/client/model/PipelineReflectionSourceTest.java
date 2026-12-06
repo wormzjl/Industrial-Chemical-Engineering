@@ -130,6 +130,49 @@ class PipelineReflectionSourceTest {
         assertFans(polygons, painted, material -> material == Mesh.Material.FLANGE ? ReflectionClass.PAINT : ReflectionClass.of(material));
     }
 
+    @ParameterizedTest
+    @EnumSource(RenderDetail.class)
+    void twinHeaterManifoldsUseTheirOwnNozzleFinishBeyondTheNozzleCells(RenderDetail detail) {
+        var heater = EquipmentShape.unit(EquipmentShape.Kind.CABIN_HEATER, 4, 25, EquipmentShape.Heading.EAST, 3);
+        var nozzles = heater.nozzles();
+        var ports = ShapeRasterizer.ports(heater);
+        int inlet = ports.stream().filter(port -> nozzles.get(port.nozzle()).role() == EquipmentShape.Role.RADIANT_INLET)
+                .findFirst().orElseThrow().nozzle();
+        int outlet = ports.stream().filter(port -> nozzles.get(port.nozzle()).role() == EquipmentShape.Role.RADIANT_OUTLET)
+                .findFirst().orElseThrow().nozzle();
+
+        assertManifoldFinish(heater, inlet, outlet, detail);
+        assertManifoldFinish(heater, outlet, inlet, detail);
+    }
+
+    private static void assertManifoldFinish(EquipmentShape heater, int nozzle, int other, RenderDetail detail) {
+        var physicalCells = ShapeRasterizer.nozzleCells(heater, nozzle);
+        var finishCells = ShapeRasterizer.nozzleFinishCells(heater, nozzle);
+        var otherFinishCells = ShapeRasterizer.nozzleFinishCells(heater, other);
+        assertTrue(finishCells.containsAll(physicalCells), "the finish still reaches the nozzle itself");
+        var cell = finishCells.stream()
+                .filter(at -> !physicalCells.contains(at) && !otherFinishCells.contains(at))
+                .findFirst().orElseThrow(() -> new AssertionError("no manifold cell specific to nozzle " + nozzle));
+
+        var key = ShapeRasterizer.key(heater, cell.x(), cell.y(), cell.z());
+        assertTrue(ShapeRasterizer.hasNozzles(key), "the finish is drawn even without a connected bore");
+        var slots = ShapeRasterizer.nozzleIndices(key);
+        int slot = java.util.stream.IntStream.range(0, slots.length).filter(index -> slots[index] == nozzle)
+                .findFirst().orElseThrow();
+        assertFalse(Arrays.stream(slots).anyMatch(index -> index == other), "the other radiant stream cannot color this cell");
+
+        var polygons = ShapeRasterizer.nozzleSurface(key, detail, slot);
+        assertTrue(polygons.stream().anyMatch(polygon -> polygon.material() == Mesh.Material.PIPE && polygon.pipework()));
+        var body = ShapeRasterizer.chunkBodySurface(key, detail);
+        assertFalse(polygons.stream().anyMatch(pipe -> body.stream().anyMatch(part -> samePolygon(pipe, part))),
+                "the body layer must not draw a second copy of the manifold");
+
+        var bare = PipeSurface.nozzles(key, 0).getFirst().mesh(detail);
+        assertFans(ShapeRasterizer.nozzleSurface(key, detail), bare, ReflectionClass::of);
+        var painted = PipeSurface.nozzles(key, 1 << (2 * slot + Paint.BODY)).get(slot).mesh(detail);
+        assertFans(polygons, painted, material -> material == Mesh.Material.PIPE ? ReflectionClass.PAINT : ReflectionClass.of(material));
+    }
+
     private static FluidDeviceModel.LineLook line(SightGlassGeometry.Key key, boolean sightGlass, Shutoff valve, int painted) {
         return new FluidDeviceModel.LineLook(key, sightGlass, valve, false, false, Kind.PIPE, painted, "");
     }

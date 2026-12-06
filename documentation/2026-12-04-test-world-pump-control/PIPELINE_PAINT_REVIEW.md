@@ -99,3 +99,13 @@ The exchanger's front cover ring and the other two casing rings use the shell's 
 Nozzle flanges and pipe connections retain their independent finishes. Separate bolts and gaskets keep their materials. Existing equipment draws the new casing finish from its saved body paint. The equipment layout gate passed without reference changes.
 
 Fresh software captures compare the generated silver-gray and custom-blue exchanger finishes at normal and low detail. The kettle, desalter, and gearbox were also rendered in custom blue. The focused paint, reflection, pipeline connection, and layout checks passed.
+
+## Connected equipment pipework and heater elbows
+
+An exposed run with one defined source port uses that port's pipe finish. Each twin-cell cabin heater radiant header follows its own connection. The compressor suction and discharge headers, stirred reactor jacket and head branches, batch still condenser water lines, and the adsorber feed header and individual port tails use the same rule. Flanges at actual pipe connections keep the connected line's flange finish. Internal tubing, insulation and fittings shared by multiple ports keep their authored materials.
+
+Cells carrying these runs use the same nozzle finish update and reflection path as the nozzle itself. The pipe surface uses the laid line's satin paint or bare mill steel, including the world-position tone. Repaint and connection changes notify the affected shell cells. Bore codes, port placement, and saved paint records keep their existing meanings.
+
+The two front radiant headers and rear insulated crossover on the twin-cell cabin heater use quarter-circle elbows with matching end rings. The previous overlapping spheres left a jagged visible seam and a bulge at the corner.
+
+The pipeline reflection and mill chunk model tests passed. The new regression verifies independent heater header finishes and no duplicate polygons at all three render detail levels. The equipment layout golden and fine detail gates passed without changes to the reference data. The close-up uses freshly exported heater geometry and the packaged satin sprite. This check was offline.

@@ -1,5 +1,7 @@
 package com.wormzjl.icheme.science.equipment;
 
+import org.jetbrains.annotations.Nullable;
+
 import com.wormzjl.icheme.science.equipment.EquipmentShape.Kind;
 import com.wormzjl.icheme.science.equipment.EquipmentShape.Nozzle;
 import com.wormzjl.icheme.science.equipment.EquipmentShape.Orientation;
@@ -1645,29 +1647,65 @@ public final class ProcessUnit {
         solids.add(Solid.box(min, max));
     }
 
-    /** A line of radius {@code r} through {@code points}, a ball at each bend (a seal's flush tube, a heater's insulated crossover); legs of no length are skipped. */
+    /** A line of radius {@code r} through {@code points}, a ball at each bend (a seal's flush tube); legs of no length are skipped. */
     void line(double r, Material material, double[]... points) {
         line(r, r < .05 ? 6 : 12, material, points);
     }
 
     /** A {@link #line(double, Material, double[]...)} of {@code sides} sides: a drawn line in any direction that does not collide. */
     void line(double r, int sides, Material material, double[]... points) {
-        boolean was = mesh.run(true);
+        line(mesh.pipework(), r, sides, material, points);
+    }
+
+    void line(double r, Material material, @Nullable Role finish, double[]... points) {
+        line(finish == null ? mesh.pipework() : mesh.pipework(finish), r, r < .05 ? 6 : 12, material, points);
+    }
+
+    private static void line(Mesh drawing, double r, int sides, Material material, double[]... points) {
         for (int k = 0; k + 1 < points.length; k++) {
             var along = sub(points[k + 1], points[k]);
             double length = Math.sqrt(dot(along, along));
             if (length < 1e-6) continue;
             var dir = unit(along);
             var ref = Math.abs(dir[1]) < .9 ? new double[]{0, 1, 0} : new double[]{1, 0, 0};
-            mesh.prism(new Frame(points[k], dir, unit(cross(dir, ref))), r, 0, length, sides, material);
-            if (k > 0) mesh.sphere(points[k], r * 1.05, sides, material);
+            drawing.prism(new Frame(points[k], dir, unit(cross(dir, ref))), r, 0, length, sides, material);
+            if (k > 0) drawing.sphere(points[k], r * 1.05, sides, material);
         }
-        mesh.run(was);
+    }
+
+    /** A horizontal U-shaped header with two tangent elbows and open ends. */
+    void sweptHeader(double radius, Material material, @Nullable Role finish, double[] start, double[] firstCorner,
+                     double[] secondCorner, double[] end) {
+        Mesh drawing = finish == null ? mesh.pipework() : mesh.pipework(finish);
+        // The two end legs have only one elbow each, so the bend can use nearly the whole leg.
+        // Keep the centreline radius larger than the tube radius so the inside of the bend stays smooth.
+        double bend = radius + .05;
+        int sides = 12;
+        double[][] points = {start, firstCorner, secondCorner, end};
+        double[] cut = {0, bend, bend, 0};
+        double[] up = {0, 1, 0};
+        for (int k = 0; k + 1 < points.length; k++) {
+            var along = sub(points[k + 1], points[k]);
+            double length = Math.sqrt(dot(along, along));
+            drawing.prism(new Frame(points[k], scale(along, 1 / length), up), radius,
+                    cut[k], length - cut[k + 1], sides, material);
+        }
+        for (int k = 1; k + 1 < points.length; k++) {
+            var incoming = unit(sub(points[k], points[k - 1]));
+            var outgoing = unit(sub(points[k + 1], points[k]));
+            var centre = plus(points[k], plus(scale(incoming, -bend), scale(outgoing, bend)));
+            var frame = new Frame(centre, cross(incoming, outgoing), neg(outgoing));
+            drawing.torus(frame, bend, radius, 0, Math.PI / 2, 4, sides, material);
+        }
     }
 
     /** A {@link #pipe(double, int, Material, boolean, double[]...)} with a pipe's facets ({@link PipeSizes#sides}). */
     void pipe(double r, Material material, boolean solid, double[]... points) {
         pipe(r, PipeSizes.sides(2 * r), material, solid, points);
+    }
+
+    void pipe(double r, Material material, boolean solid, Role finish, double[]... points) {
+        pipe(mesh.pipework(finish), r, PipeSizes.sides(2 * r), material, solid, false, points);
     }
 
     /**
@@ -1680,7 +1718,7 @@ public final class ProcessUnit {
      * its ends by r (a hose inside a derrick, a moving part, does not collide).
      */
     void pipe(double r, int sides, Material material, boolean solid, double[]... points) {
-        pipe(r, sides, material, solid, false, points);
+        pipe(mesh.pipework(), r, sides, material, solid, false, points);
     }
 
     /** A burner header with open branches and tangent elbows. The eight-sided straight and bend end rings coincide. */
@@ -1690,11 +1728,10 @@ public final class ProcessUnit {
 
     /** A visual pipe run with tangent elbows and matching straight and bend end rings. */
     void smoothPipe(double radius, int sides, double[]... points) {
-        pipe(radius, sides, Material.PIPE, false, true, points);
+        pipe(mesh.pipework(), radius, sides, Material.PIPE, false, true, points);
     }
 
-    private void pipe(double r, int sides, Material material, boolean solid, boolean smoothElbows, double[]... points) {
-        boolean was = mesh.run(true);
+    private void pipe(Mesh drawing, double r, int sides, Material material, boolean solid, boolean smoothElbows, double[]... points) {
         var p = legs(points);
         double od = 2 * r, bend = Math.max(.15, od);
         int m = p.length, segments = od > .2 ? 3 : 2;
@@ -1711,7 +1748,7 @@ public final class ProcessUnit {
             int axis = Math.abs(dir[0]) > .5 ? 0 : Math.abs(dir[1]) > .5 ? 1 : 2;
             var ref = new double[3];
             ref[(axis + 1) % 3] = 1;
-            prism(new Frame(a, dir, ref), r, cut[k] - reach[k], length - cut[k + 1] + reach[k + 1], sides, material);
+            prism(drawing, new Frame(a, dir, ref), r, cut[k] - reach[k], length - cut[k + 1] + reach[k + 1], sides, material);
             if (!solid) continue;
             var origin = a.clone();
             origin[axis] = 0;
@@ -1722,10 +1759,9 @@ public final class ProcessUnit {
             var d0 = unit(sub(p[k], p[k - 1]));
             var d1 = unit(sub(p[k + 1], p[k]));
             var frame = new Frame(plus(p[k], plus(scale(d0, -cut[k]), scale(d1, cut[k]))), cross(d0, d1), neg(d1));
-            if (smoothElbows) mesh.torus(frame, cut[k], r, 0, Math.PI / 2, 3, sides, material);
-            else mesh.bend(frame, cut[k], r, 0, Math.PI / 2, segments, sides, false, material);
+            if (smoothElbows) drawing.torus(frame, cut[k], r, 0, Math.PI / 2, 3, sides, material);
+            else drawing.bend(frame, cut[k], r, 0, Math.PI / 2, segments, sides, false, material);
         }
-        mesh.run(was);
     }
 
     /**
@@ -1765,14 +1801,18 @@ public final class ProcessUnit {
      * cell face is cut once more in every cell it crosses; from the cut on its tiles fall on cell faces.
      */
     void prism(Frame f, double r, double z0, double z1, int n, Material material) {
+        prism(mesh, f, r, z0, z1, n, material);
+    }
+
+    private static void prism(Mesh drawing, Frame f, double r, double z0, double z1, int n, Material material) {
         double[] axis = f.axis(), o = f.origin();
         int a = Math.abs(axis[0]) > .5 ? 0 : Math.abs(axis[1]) > .5 ? 1 : 2;
         double s = axis[a], period = material.period(), lo = Math.min(z0, z1), hi = Math.max(z0, z1), w = o[a] + lo * s;
         double aligned = s > 0 ? Math.ceil(w / period - 1e-9) * period : Math.floor(w / period + 1e-9) * period, cut = (aligned - o[a]) * s;
         if (hi - lo > period && cut > lo + 1e-6 && cut < hi - 1e-6) {
-            mesh.prism(f, r, lo, cut, n, material);
-            mesh.prism(f, r, cut, hi, n, material);
-        } else mesh.prism(f, r, lo, hi, n, material);
+            drawing.prism(f, r, lo, cut, n, material);
+            drawing.prism(f, r, cut, hi, n, material);
+        } else drawing.prism(f, r, lo, hi, n, material);
     }
 
     /** A prism along z from {@code z0} to {@code z1} whose section is the convex polygon {@code outline} of (x, y) points, both ends drawn. */
@@ -2171,8 +2211,12 @@ public final class ProcessUnit {
      * and enters the last; it collides as drawn.
      */
     void header(double od, double[]... points) {
+        header(od, null, points);
+    }
+
+    void header(double od, @Nullable Role finish, double[]... points) {
         double r = od / 2;
-        line(r, Material.PIPE, points);
+        line(r, Material.PIPE, finish, points);
         for (int k = 0; k + 1 < points.length; k++) {
             double[] p = points[k], q = points[k + 1];
             int axis = p[0] != q[0] ? 0 : p[1] != q[1] ? 1 : 2;

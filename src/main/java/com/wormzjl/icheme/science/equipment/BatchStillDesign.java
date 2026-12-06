@@ -381,9 +381,10 @@ final class BatchStillDesign extends UnitDesign {
         // Cooling water in at the cold front end, from under its channel a row under the condenser (a free block from the
         // vent's flange a row over it), out at the back end.
         double wr = .03 + .01 * d, yw = yk - 1;
-        u.pipe(wr, Material.PIPE, true, new double[]{cx, yk - .9 * rk, .5}, new double[]{cx, yw, .5}, new double[]{cx, yw, .3});
+        u.pipe(wr, Material.PIPE, true, Role.WATER_INLET, new double[]{cx, yk - .9 * rk, .5},
+                new double[]{cx, yw, .5}, new double[]{cx, yw, .3});
         u.nozzles.add(ProcessUnit.end(Role.WATER_INLET, new double[]{cx, yw, .3}, 2, -1, 2 * wr));
-        u.pipe(wr, Material.PIPE, true, new double[]{cx, yk, ch1}, new double[]{cx, yk, 2.7});
+        u.pipe(wr, Material.PIPE, true, Role.WATER_OUTLET, new double[]{cx, yk, ch1}, new double[]{cx, yk, 2.7});
         u.nozzles.add(ProcessUnit.end(Role.WATER_OUTLET, new double[]{cx, yk, 2.7}, 2, 1, 2 * wr));
         // The vent from the cold end's channel straight up on its block's centre line, its flange on the condenser's row's
         // top (owner, 2026-11-10: the riser to the row above stuck out).

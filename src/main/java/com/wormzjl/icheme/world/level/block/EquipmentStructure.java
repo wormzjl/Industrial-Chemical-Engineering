@@ -399,7 +399,7 @@ public final class EquipmentStructure {
             }
     }
 
-    /** Notify only the shell cells which draw the nozzles beside a repainted pipe or rack lane. */
+    /** Notify the shell cells whose finish comes from a repainted pipe or rack lane. */
     public static void refreshNozzleFinishesBeside(Level level, BlockPos position) {
         if (level.isClientSide()) return;
         for (var direction : Direction.values()) {
@@ -412,7 +412,7 @@ public final class EquipmentStructure {
 
     private static void refreshNozzleFinish(Level level, EquipmentShellBlockEntity shell, ShapeRasterizer.Port port) {
         var origin = shell.origin();
-        for (var cell : ShapeRasterizer.nozzleCells(shell.shape(), port.nozzle())) {
+        for (var cell : ShapeRasterizer.nozzleFinishCells(shell.shape(), port.nozzle())) {
             var at = origin.offset(cell.x(), cell.y(), cell.z());
             if (level.isLoaded(at) && level.getBlockEntity(at) instanceof EquipmentShellBlockEntity part && origin.equals(part.origin())) {
                 var state = part.getBlockState();

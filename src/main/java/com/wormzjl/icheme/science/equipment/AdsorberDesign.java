@@ -435,8 +435,8 @@ final class AdsorberDesign extends UnitDesign {
         double usualMain = PipeSizes.od(.1 * d, .05, p.main), usualRegen = PipeSizes.od(.06 * d, .05, p.regen);
         double vent = PipeSizes.od(.05 * d, .05, .25), usualVent = PipeSizes.od(.04 * d, .05, vent);
         // Feed.
-        u.pipe(rm, Material.PIPE, true, new double[]{xa, yh, e0}, new double[]{xa, yh, e1 - .12});
-        cap(u, xa, yh, e0, rm, -1);
+        u.pipe(rm, Material.PIPE, true, Role.FEED, new double[]{xa, yh, e0}, new double[]{xa, yh, e1 - .12});
+        cap(u.mesh.pipework(Role.FEED), xa, yh, e0, rm, -1);
         var blind = Frame.of(new double[]{xa, yh, 0}, 2, 1);
         double fl = PipeSizes.flange(p.main) / 2;
         int nf = ProcessUnit.sides(2 * fl);
@@ -448,34 +448,34 @@ final class AdsorberDesign extends UnitDesign {
         // Regeneration outlet and vent.
         lagged(u, xb, yh, e0 + .35, e1 - .1, rg);
         u.reducer(new double[]{xb, yh, e0 + .35}, MINUS_Z, rg, vent / 2, .25, PipeSizes.sides(Math.max(2 * rg, vent)), Material.PIPE, true);
-        u.pipe(vent / 2, Material.PIPE, true, new double[]{xb, yh, e0}, new double[]{xb, yh, e0 + .1});
-        cap(u, xb, yh, e0, vent / 2, -1);
-        u.pipe(rg, Material.PIPE, true, new double[]{xb, yh, e1 - .1}, new double[]{xb, yh, e1});
-        cap(u, xb, yh, e1, rg, 1);
+        u.pipe(vent / 2, Material.PIPE, true, Role.VENT, new double[]{xb, yh, e0}, new double[]{xb, yh, e0 + .1});
+        cap(u.mesh.pipework(Role.VENT), xb, yh, e0, vent / 2, -1);
+        u.pipe(rg, Material.PIPE, true, Role.REGENERATION_OUTLET, new double[]{xb, yh, e1 - .1}, new double[]{xb, yh, e1});
+        cap(u.mesh.pipework(Role.REGENERATION_OUTLET), xb, yh, e1, rg, 1);
         u.nozzles.add(new Nozzle(Role.VENT, new double[]{xb, yh, e0 + .03}, 2, -1, e0 + .03, usualVent, 0));
         u.nozzles.add(new Nozzle(Role.REGENERATION_OUTLET, new double[]{xb, yh, e1 - .03}, 2, 1, END + .03, usualRegen, 0));
         // Product and drain.
         u.pipe(rm, Material.PIPE, true, new double[]{xc, yb, e0}, new double[]{xc, yb, e1 - .35});
-        cap(u, xc, yb, e0, rm, -1);
+        cap(pipework, xc, yb, e0, rm, -1);
         u.reducer(new double[]{xc, yb, e1 - .35}, Z, rm, .05, .25, PipeSizes.sides(2 * rm), Material.PIPE, true);
-        u.pipe(.05, Material.PIPE, true, new double[]{xc, yb, e1 - .1}, new double[]{xc, yb, e1});
-        cap(u, xc, yb, e1, .05, 1);
+        u.pipe(.05, Material.PIPE, true, Role.DRAIN, new double[]{xc, yb, e1 - .1}, new double[]{xc, yb, e1});
+        cap(u.mesh.pipework(Role.DRAIN), xc, yb, e1, .05, 1);
         u.nozzles.add(new Nozzle(Role.PRODUCT, new double[]{xc, yb, e0 + .03}, 2, -1, e0 + .03, usualMain, 0));
         u.nozzles.add(new Nozzle(Role.DRAIN, new double[]{xc, yb, e1 - .03}, 2, 1, END + .03, .05, 0));
         // Regeneration inlet and nitrogen.
         lagged(u, xd, yb, e0 + .35, e1 - .1, rg);
         u.reducer(new double[]{xd, yb, e0 + .35}, MINUS_Z, rg, .05, .25, PipeSizes.sides(2 * rg), Material.PIPE, true);
-        u.pipe(.05, Material.PIPE, true, new double[]{xd, yb, e0}, new double[]{xd, yb, e0 + .1});
-        cap(u, xd, yb, e0, .05, -1);
-        u.pipe(rg, Material.PIPE, true, new double[]{xd, yb, e1 - .1}, new double[]{xd, yb, e1});
-        cap(u, xd, yb, e1, rg, 1);
+        u.pipe(.05, Material.PIPE, true, Role.NITROGEN, new double[]{xd, yb, e0}, new double[]{xd, yb, e0 + .1});
+        cap(u.mesh.pipework(Role.NITROGEN), xd, yb, e0, .05, -1);
+        u.pipe(rg, Material.PIPE, true, Role.REGENERATION_INLET, new double[]{xd, yb, e1 - .1}, new double[]{xd, yb, e1});
+        cap(u.mesh.pipework(Role.REGENERATION_INLET), xd, yb, e1, rg, 1);
         u.nozzles.add(new Nozzle(Role.NITROGEN, new double[]{xd, yb, e0 + .03}, 2, -1, e0 + .03, .05, 0));
         u.nozzles.add(new Nozzle(Role.REGENERATION_INLET, new double[]{xd, yb, e1 - .03}, 2, 1, END + .03, usualRegen, 0));
     }
 
     /** A header's end face at z, facing {@code sign} along z, with the pipe's facets ({@link PipeSizes#sides}, as the kit's {@link ProcessUnit#pipe}). */
-    private static void cap(ProcessUnit u, double x, double y, double z, double r, int sign) {
-        u.mesh.pipework().annulus(Frame.of(new double[]{x, y, 0}, 2, 1), 0, r, z, PipeSizes.sides(2 * r), sign, Material.PIPE);
+    private static void cap(Mesh pipework, double x, double y, double z, double r, int sign) {
+        pipework.annulus(Frame.of(new double[]{x, y, 0}, 2, 1), 0, r, z, PipeSizes.sides(2 * r), sign, Material.PIPE);
     }
 
     /** A lagged header along z from z0 to z1 (its pipe of radius r under the lagging), its ends closed; with a pipe's facets. */

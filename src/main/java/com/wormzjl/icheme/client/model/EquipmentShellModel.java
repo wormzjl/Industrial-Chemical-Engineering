@@ -76,7 +76,7 @@ public final class EquipmentShellModel implements IDynamicBakedModel {
     /** The flat variant's sprites ({@link ShellVariant#FLAT}). */
     private final TextureAtlasSprite[] flat;
     private final TextureAtlasSprite paintedPipe, paintedFlange;
-    private final MillSprites mill;
+    private final MillSprites mill, satin;
     private final TextureAtlasSprite particle;
     private final com.wormzjl.icheme.science.equipment.RenderDetail detail;
     /** Rebuilt with the model on every resource reload, since quads embed atlas coordinates. Meshing threads share them. */
@@ -92,12 +92,13 @@ public final class EquipmentShellModel implements IDynamicBakedModel {
     private static volatile @Nullable Active current;
 
     private EquipmentShellModel(TextureAtlasSprite[] sprites, TextureAtlasSprite[] flat, TextureAtlasSprite paintedPipe,
-            TextureAtlasSprite paintedFlange, MillSprites mill, TextureAtlasSprite particle) {
+            TextureAtlasSprite paintedFlange, MillSprites mill, MillSprites satin, TextureAtlasSprite particle) {
         this.sprites = sprites;
         this.flat = flat;
         this.paintedPipe = paintedPipe;
         this.paintedFlange = paintedFlange;
         this.mill = mill;
+        this.satin = satin;
         detail = com.wormzjl.icheme.client.ClientConfig.renderDetail();
         this.particle = particle;
         current = new Active(sprites, flat, mill, detail);
@@ -176,13 +177,13 @@ public final class EquipmentShellModel implements IDynamicBakedModel {
         var base = renderType == null ? layers.all() : current && lit.solid() != null ? lit.solid() : layers.solid();
         var skin = current && lit.skin() != null ? lit.skin() : layers.skin();
         var millSprite = mill.of(variant);
-        boolean milled = !layers.mill().isEmpty() && millSprite != null;
+        boolean milled = !layers.mill().isEmpty();
         if (skin.isEmpty() && !milled) return base;
         // One list per request: the cell's quads, then its drum skin, then its mill pipework toned by world position.
         var out = new ArrayList<BakedQuad>(base.size() + skin.size() + (milled ? layers.mill().size() : 0));
         out.addAll(base);
         out.addAll(skin);
-        if (milled) PipeMillFinish.shadeInto(layers.mill(), data.get(PipeMillFinish.POSITION), millSprite, null, out);
+        if (milled) PipeMillFinish.shadeInto(layers.mill(), data.get(PipeMillFinish.POSITION), millSprite, satin.of(variant), out);
         return Collections.unmodifiableList(out);
     }
 
@@ -268,6 +269,7 @@ public final class EquipmentShellModel implements IDynamicBakedModel {
         var pipework = new ArrayList<BakedQuad>();
         var skin = new ArrayList<BakedQuad>();
         var variant = drawn.variant();
+        var satinSprite = satin.of(variant);
         boolean horizontalDrum = drawn.cell().shape().saddles();
         for (var polygon : ShapeRasterizer.chunkBodySurface(drawn.cell(), detail)) {
             var material = polygon.material();
@@ -284,9 +286,13 @@ public final class EquipmentShellModel implements IDynamicBakedModel {
                 var material = polygon.material();
                 int channel = PipeSurface.paintChannel(material);
                 if (channel >= 0 && (drawn.nozzlePaint() >> (channelBase + channel) & 1) != 0) {
-                    var sprite = channel == Paint.BODY ? paintedPipe : paintedFlange;
                     int tint = EquipmentShellBlockEntity.FIRST_NOZZLE_TINT + channelBase + channel;
-                    bakePolygon(solids, polygon, sprite, tint, 0xffffff, variant);
+                    if (channel == Paint.BODY && satinSprite != null) {
+                        bakePolygon(pipework, polygon, satinSprite, tint, 0xffffff, variant);
+                    } else {
+                        var sprite = channel == Paint.BODY ? paintedPipe : paintedFlange;
+                        bakePolygon(solids, polygon, sprite, tint, 0xffffff, variant);
+                    }
                 } else if (millSprite != null && millPipe(polygon)) {
                     bakePolygon(pipework, polygon, millSprite, material.channel(), 0xffffff, variant);
                 } else {
@@ -538,12 +544,15 @@ public final class EquipmentShellModel implements IDynamicBakedModel {
         @Override
         public BakedModel bake(IGeometryBakingContext context, ModelBaker baker, Function<Material, TextureAtlasSprite> sprites, ModelState state, ItemOverrides overrides) {
             var baked = sprites(context, sprites);
-            var mill = context.hasMaterial("pipe_mill_steel") ? sprites.apply(context.getMaterial("pipe_mill_steel")) : null;
+            var line = PipeMillSprites.load(context, sprites);
+            var mill = line.bare();
             var millFlat = context.hasMaterial("pipe_mill_steel_flat") ? sprites.apply(context.getMaterial("pipe_mill_steel_flat")) : mill;
+            var satin = line.painted();
+            var satinFlat = context.hasMaterial("pipe_satin_paint_flat") ? sprites.apply(context.getMaterial("pipe_satin_paint_flat")) : satin;
             var paintedPipe = sprites.apply(context.getMaterial("painted_pipe"));
             var paintedFlange = sprites.apply(context.getMaterial("painted_flange"));
             return new EquipmentShellModel(baked, flatSprites(context, sprites, baked), paintedPipe, paintedFlange,
-                    new MillSprites(mill, millFlat), sprites.apply(context.getMaterial("particle")));
+                    new MillSprites(mill, millFlat), new MillSprites(satin, satinFlat), sprites.apply(context.getMaterial("particle")));
         }
     }
 }
