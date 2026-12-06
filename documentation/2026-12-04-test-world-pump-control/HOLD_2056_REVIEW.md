@@ -56,7 +56,19 @@ All three belong in the vessel closure's pass loop, `InventoryEquilibrium.passes
 - **B.** Return the phase check's seed without a further pass when it is a converged own split. It removes the extra pass, but changes what the loop's last word is for every vessel.
 - **C.** Write a phase the pre-fold removed into the A85 record, so the TP answer may not propose it again within the solve: the hysteresis the comment at `close` line 341 describes ("comes back only through the outer phase check"). The tank is then stated LA for this interval and gains the gas at the next one. This rests on an assumption the physics does not force (the equilibrium share, 1.9e-6, is above 1e-6), so it is the owner's choice.
 
-Tests a fix would need: a unit test of `InventoryEquilibrium.solve` on this tank's inventory and committed state (both in section 2), expecting LGA; the selected tests and hold gates by `affected.mjs`; a replay of this save.
+The parent thread agrees with the mechanism and picks A. It asked the owner (2026-12-06), who had asked for a diagnosis only. Nothing is built until the owner answers.
+
+Build notes for A (the parent's design):
+- The pre-fold is stated once. `Closure` gets a method that returns the layout its `close` will solve. Its default returns the state unchanged. The vessel's own closure returns the state folded by `FluidThermodynamics.nothing(state, rigid, open)`, the fold `close` runs today (lines 343 and 344). `close` calls that method instead of its inline fold, and `passes` keys `seen` on its result.
+- The crystal refresh's joint closure (`VesselCrystals.JointClosure.close`) lays out its start as it is, with no pre-fold (read), so it keeps the default.
+- A true cycle, a layout actually solved twice, still throws.
+
+Evidence plan for A:
+1. A unit test from section 2's tank: the committed LGA state at vapour share 9.99e-7 with the inventory's U. It must return LGA with about 0.643 mol of vapour. The replay of this review is the before; the test is never run with the fix disabled.
+2. The selected tests and the hold gates (`affected.mjs`).
+3. chain-100.
+4. One replay of this save.
+5. Whether the change reaches other solves' paths decides the 200-seed comparison (`rules/measurement.md`).
 
 ## 6. The session's earlier holds (from the report alone; the islands no longer exist)
 
