@@ -115,7 +115,9 @@ still lists as changed (41, 4, 2, 15) are the reviewed lines whose translation s
 dropped status word in a translated line (the older misses are untouched). No old term left (display wall, the old pipe tool
 names) in any language. New coinages for the owner's review: "Piping Multitool" as 管道多功能工具, Multioutil de tuyauterie,
 Multiherramienta de tuberías, 配管マルチツール; the eight alarm sound names. `LanguageFilesTest` and `UnitTextTest` were not run
-(the final lane runs them).
+(the final lane runs them). `width.js`: of the delta, only `gui.icheme.vessel.port.*`, `vessel.kind.exchanger.crossflow` and
+`equipment_constructor.pump_discharge.hint` fall under `UnitTextTest`'s prefixes; the vessel lines keep their old width in
+every language and the hint is a wrapped tooltip.
 
 ## 7. Tests
 
@@ -127,10 +129,16 @@ Multiherramienta de tuberías, 配管マルチツール; the eight alarm sound n
 In pass 2 a test JVM crashed in the C2 compiler (`Internal Error (type.cpp:1283)`, while compiling `Stills::arrive`, code
 this branch did not change); the 91 classes it had not run were run once more alone and passed. The crash log is in the
 worktree's `tmp/merge-prep/`. No GameTest was run: no GameTest batch's code changed (the removed probes were run only by name).
-`select` printed no `FULL` line. Logs and PICK files: the worktree's `tmp/merge-prep/` (not tracked).
+`select` printed no `FULL` line. Pass 1 printed `STEP gametest due` and `STEP campaign due` (the removed probe GameTests and
+`ColumnOperation` changed since main): the final lane runs them. The tutorial's tests in pass 2: `GuideFileTest` 10,
+`GuideCoverageTest` 11, `TutorialTextTest` 5, all pass. After the documents: `select --since 889588345` picks only the 21
+classes with no load set, which pass 2 ran; no run. Logs and PICK files: the worktree's `tmp/merge-prep/` (not tracked).
 
 ## 8. Before the merge commit
 
 - `git ls-files -i -c --exclude-standard`: nothing.
+- Open, English: `gui.icheme.control.flowsheet.record.hint` and `.recorded.hint` still say "display wall" where the
+  rest of en_us says "display screen"; not changed here (an en_us change needs another translation and test pass).
+- After thread D merges, the guide's line counts for D's classes go stale: rerun `node tools/code-guide/map.mjs --check`.
 - Left for the main thread: thread D's merge and its CHANGELOG line, the final lane, `mod_version` 0.40.0, the version
   heading, the merge to main.
