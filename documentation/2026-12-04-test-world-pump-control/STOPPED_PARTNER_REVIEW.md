@@ -152,3 +152,19 @@ Commit `1f14ed818`. G2 as first written (each law flow brought back through `uns
    - `equipmentGates`: 419 tests, 3 failed. All are known left-out failures (`left-out.txt`: K1, K2 since 2026-11-23): `CrossflowEquipmentTest.constructorCorpusKeepsBuiltAndDormantConfigurations`, and `ProcessUnitTest.everyUnitsDecksAreWalkedAndLaddersClimbed` and `everyNozzleLeavesAFreeBlockForItsPipe`.
 6. **chain-100 exact:** 40 differences at round-off. The largest are moles 3.929e-15 relative (node 50, moles[15], 11.303629404655327 to 11.303629404655283), temperature 1.705e-13 K (node 6) and flow 4.218e-12 relative (pipe 13, 6.0e-15 kg/s against a controller allowance of 3.1e-8). These are the same 40 values and the same maxima `FEED_STOP_REVIEW.md` section 10 records for form A (`2b0903dd3`), whose reference was not captured again. So no reference moved by G2' (bound: identical maxima to all printed digits).
 7. **Rule breach (measured):** the by-name rerun of item 5 (11 s, 4 workers) started while two other Gradle runs were active (worktrees `pump-bores-328ba2` and `codex-equip-base-scratch`, each with a fluid GameTest server; no dev client). The count was taken beside the run instead of before it. Three runs overlapped for those 11 s.
+
+8. **200-seed comparison** (`rules/measurement.md` quick check: four campaign calls, seeds 1-200, 4 threads, one after the other; today's form at `6128045e4` in the scratch worktree `g2-base-scratch`, G2' at `320757c6a`):
+
+   | Distribution | Today's form, clean | G2', clean | Counters | Seed lines |
+   |---|---|---|---|---|
+   | cold random | 200 of 200 | 200 of 200 | identical | identical |
+   | bundled random | 200 of 200 | 200 of 200 | identical | identical |
+   | bundled defaults | 200 of 200 | 200 of 200 | identical | identical |
+   | coking random | 199 of 200 | 199 of 200 | identical | identical |
+
+   The one hold is coking seed 6 in both forms, class E1 (interval-start rate pass does not converge). Seed 6 is on the coking watch list already. The counters (Newton solves and iterations, Jacobian builds, step attempts) agree to the last digit in all four runs, and so does every seed line except its time. So no campaign seed reaches the path G2' changes, a flow valve whose regulated balance fails with a line past its cap. G2' is the chosen form: it fixes 1808 and changes nothing these 800 seeds run.
+9. **Watch-list campaign for G2'** (`lane.sh head campaign` at `320757c6a`, 8 workers, the only Gradle run on the machine, no dev client): cold random 16 clean of 18 (holds 226, 514), bundled random 14 of 14, bundled defaults not run (no watch seed), coking random 30 of 36 (holds 6, 246, 279, 431, 621, 908). The campaign stored for this line of commits (`control-perf-e9de6c`, `tmp/merge-lane-1808/head`, at `f1e411d1b`, whose `src/main` is today's form's) has the same holds, the same seed lines except their times and the same counters to the last digit in all three runs. So G2' moves no watched seed. Every holding seed is on the watch list already; the list does not change. The lane did not stamp the campaign (uncommitted documentation changes in the worktree while it ran).
+
+### 7.3 Result
+
+G2' takes the regulated pass's start off the plateau after an unconverged regulated balance, and after a converged one. 1808 now commits with the partner still, stopped or live, and the new gate holds the stopped case. chain-100, the 800 seeds of the quick check and the watch list are unchanged against today's form. The pre-existing failures named in item 5 are not this change's. Nothing merged or pushed.
