@@ -1,6 +1,6 @@
 # Island 2056: "Inventory equilibrium phase cycle" (review, 2026-12-06)
 
-Status: form A built (`aac489ad4`), not merged; evidence in section 8 (2026-12-06).
+Status: form A built (`aac489ad4`), not merged; evidence in section 8. Hold gates for islands 1801, 1808 and 2056 added (section 10) (2026-12-06).
 
 Labels: **measured** (seen in a log or a print), **read** (from the code), **candidate** (not proven).
 
@@ -127,4 +127,54 @@ Base: every run below is on `2b0903dd3` (island 1808's form A, parked unmerged) 
 - **F1 (measured; cause a candidate).** The exchange's TP flash and the vessel closure disagree at the same T and P: 0.339 against 0.643 mol of vapour, and 5.6 kJ in U (5.6e-7 relative). The trace phase lies at the 1e-6 level, where the TP flash's tolerance may decide it (candidate). After the fix, it is not on the hold's path.
 - **F2 (read; not reached by hold 2056).** In `passes`' failure branch, `closure.iterate(state, failure.lastVariables())` decodes the failed Newton's variables on the layout of the unfolded `state`. When `close` pre-folded, its Newton ran on the folded layout, so the decode reads the variables against the wrong phases. Hold 2056's closure converged, so this branch never ran. A fix would decode on `closure.laidOut(state)`. It is left as an option for the owner.
 
+## 10. Hold gates from the captures (owner, 2026-12-06: "add what was failed here to hold test cases")
+
+The gate is `HeldIslandCapturesTest` (`runtime/fluid`). It is in `slowGateClasses`, so `holdGates` runs it. Each test reloads its capture as a server starts, runs the world to the held island's retry, and asserts that the island commits its slice with no hold. Then it checks one physical outcome. `OpenTankTraceVapourTest` (the closure alone, section 8) stays beside it.
+
+| Test | Island, hold, fix | Physical check | Cost (measured) |
+|---|---|---|---|
+| `heaterIslandCommitsItsSlice` | 1801, active-set cycle, `d84b81da0` | the slice 8 800 to 8 840 commits whole, 8 s of process | 2.836 s |
+| `heaterCoilsRunForwardAndEveryJunctionTakesCrude` | 1808, reversed start flows, `2b0903dd3` | both coil inlets (junction −715 to 19, −717 to 22) run forward; none of the 15 junctions is still a placeholder | 5.121 s |
+| `openTankKeepsItsTraceVapour` | 2056, false phase cycle, `aac489ad4` | tank 1838 holds oil, water and 0.643 mol of vapour (±1 %) | 0.238 s |
+
+The costs come from the stored result of the run by name (`build/test-results/holdGates/`); the class takes 8.197 s.
+
+### 10.1 The captures (measured)
+
+- Each fixture, `src/test/resources/fluid/held/<name>/`, is written with the save's own codec: the core record and the pack, gzipped. Its README gives the provenance. They were written by `tools/load-hold/HeldCaptureScratchTest.java` from the save copies in the worktree's `tmp/`.
+- The save's own island alone did not serve. A job reads inputs that other islands leave:
+  - The cut desalter's outlet plan reads its account and its nozzle logs back to the island's committed tick. With the logs left out, 1801's feed ran at 338.7 kg/s instead of 161.0.
+  - An exchanger side reads its partner. 1808's coil side 16 reads island 1796's donor (541 K, 96.5 kPa). Without island 1796 the read says stopped, and the retry held: "Newton line search stalled at residual 112.39; active-set pass=5", in 33 s.
+- So each capture is taken from the whole world, run to the tick before the retry. It keeps the held island, the islands that hold its exchangers' partner sides, and the cut desalter of a port node among them, with its live logs. The world facts are cut to those devices.
+- Check: on this branch (`2ef2f3778` with the gate), the whole world's retry and the capture's retry give the same port plans, exchanger reads and flows for all three islands.
+
+| Capture | Kept | Bytes: core + gzipped pack (raw pack) |
+|---|---|---|
+| `owner-1801` | islands 1801 and 1792 (a partner, steady, no flow); desalter 24 with 452 log entries | 2 784 + 249 608 (504 706) |
+| `run1-1808` | islands 1808 and 1796 (a partner); desalter 24 with 126 log entries | 2 364 + 48 777 (233 091) |
+| `report-2056` | island 2056 alone | 2 668 + 29 180 (81 216) |
+
+- 1801's capture is 252 KB, over the guide of about 200 KB. The bulk is desalter 24's 452 log entries, which its outlet plan reads back to 1801's committed tick, 31 000 ticks behind the world, and the two islands' 609 pipe blocks. Trimming the logs changes the plan, so they are kept. Owner's choice: accept the size, or drop the 1801 case (1808's capture is the same heater).
+- A format change that drops the captures' state turns the gate's `EXACT` load check red. Then the capture is written again from its save copy, or the case is retired.
+
+### 10.2 Evidence (measured)
+
+- The gate by name (`holdGates --tests ...HeldIslandCapturesTest`): 3 tests, 0 failed.
+- Selection (`affected.mjs select --since HEAD`, after `testClasses`): `holdGates` 1/12, which is this class. Nothing it loads changed after that run, so the pass stands.
+- The selection also picks `test` 110/764 and `equipmentGates` 1/41. These are string matches of its resource rule: the core file's name is `FluidCheckpointStore`'s `icheme_fluid_core`, and a file sits under `/fluid/`, where `PressureValveContinuationTest` reads `/fluid/pressure-valve-continuation.json`. None of those tests reads `/fluid/held/`, so they were not run (AGENTS.md: only tests that can load the change). The batch's final lane will pick them once.
+- No gate was run with a fix disabled.
+- Lane cost: 8.2 s of test time, in one `holdGates` class (one fork), against the 8-minute ceiling. Nothing needs to move to `left-out.txt`.
+
+### 10.3 The other holds
+
+1887, 1888, 2050 and 2051 (section 6): no capture, not a gate.
+
+### 10.4 Tools
+
+- `tools/load-hold/` is not single-use. `HoldReport` in `src/main` names it, and its readers serve each hold report.
+- `OwnerHoldScratchTest.java` is replaced by `HeldCaptureScratchTest.java`, the capture writer, which runs again for each new hold gate. Its reload and its run to the retry moved into the gate. `2ef2f3778` is the last commit that holds `OwnerHoldScratchTest.java`.
+
+### 10.5 Finding (measured; not traced, not fixed)
+
+With island 1796 left out, the partner read said stopped, and 1808's retry held. It held at residual 112.38990189234026 in three cuts that differed in the desalter's logs (as saved, or live at the retry), and at 186.47 with the logs empty. A stopped partner exchanger is a state a player can make, for instance by stopping the other side. The hold is a solver failure (line search stalled), not a capability limit, so it is a candidate defect of the heater island. Form A covers the world as it stood.
 
