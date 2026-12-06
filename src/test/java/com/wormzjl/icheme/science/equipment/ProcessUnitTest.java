@@ -30,6 +30,83 @@ import static org.junit.jupiter.api.Assertions.*;
  */
 class ProcessUnitTest {
     @Test
+    void cabinHeaterRadiantNozzlesStartInsideTheirHeadersAtConnectedSizes() {
+        for (var heading : List.of(Heading.NORTH, Heading.WEST)) {
+            var shape = EquipmentShape.unit(Kind.CABIN_HEATER, 4, 25, heading, 3);
+            var transform = shape.transform();
+            var nozzles = shape.nozzles();
+            for (int index = 0; index < nozzles.size(); index++) {
+                var nozzle = nozzles.get(index);
+                if (nozzle.role() != Role.RADIANT_INLET && nozzle.role() != Role.RADIANT_OUTLET) continue;
+                var base = nozzle.base();
+                double headerApothem = (nozzle.defaultOd() / 2 + .05) * Math.cos(Math.PI / 12);
+                for (double outside : new double[]{0, PipeSizes.MIN_OUTSIDE, PipeSizes.MAX_OUTSIDE}) {
+                    var diameters = new double[nozzles.size()];
+                    diameters[index] = outside;
+                    int verticesAtRoot = 0, verticesAtFlange = 0;
+                    for (var cell : ShapeRasterizer.nozzleCells(shape, index)) {
+                        var key = ShapeRasterizer.key(shape, cell.x(), cell.y(), cell.z(), ShapeRasterizer.cellCodes(shape, cell, diameters));
+                        var slots = ShapeRasterizer.nozzleIndices(key);
+                        for (int slot = 0; slot < slots.length; slot++) if (slots[slot] == index) {
+                            for (var polygon : ShapeRasterizer.nozzleSurface(key, RenderDetail.NORMAL, slot)) {
+                                var coords = polygon.positions();
+                                for (int i = 0; i < coords.length; i += 3) {
+                                    var point = transform.local(new double[]{coords[i] + cell.x(), coords[i + 1] + cell.y(), coords[i + 2] + cell.z()});
+                                    double along = base[2] - point[2];
+                                    if (polygon.material() == Mesh.Material.PIPE && Math.abs(along - .01) < 1e-7) {
+                                        assertTrue(Math.hypot(point[1] - base[1], .01) < headerApothem,
+                                                nozzle.role() + " root protrudes from the header at OD " + outside);
+                                        verticesAtRoot++;
+                                    }
+                                    if (polygon.material() == Mesh.Material.FLANGE && Math.abs(along - nozzle.length()) < 1e-7)
+                                        verticesAtFlange++;
+                                }
+                            }
+                        }
+                    }
+                    assertTrue(verticesAtRoot > 0, "There must be a neck starting inside the header");
+                    assertTrue(verticesAtFlange > 0, "The flange must still meet the pipe at its block face");
+                }
+            }
+        }
+    }
+
+    @Test
+    void cabinHeaterRadiantHeadersHaveFittedCollision() {
+        var shape = EquipmentShape.unit(Kind.CABIN_HEATER, 12, 48, Heading.EAST, 3);
+        var transform = shape.transform();
+        var facets = ProcessUnit.of(shape).mesh().facets();
+        for (var nozzle : shape.nozzles()) {
+            if (nozzle.role() != Role.RADIANT_INLET && nozzle.role() != Role.RADIANT_OUTLET) continue;
+            var base = nozzle.base();
+            assertCollidesAt(shape, transform.point(new double[]{base[0] + .75, base[1], base[2]}));
+
+            var bent = facets.stream().filter(f -> f.finish() == nozzle.role() && f.shading() instanceof Mesh.Torus)
+                    .findFirst().orElseThrow();
+            var torus = (Mesh.Torus) bent.shading();
+            var centre = torus.centre();
+            var first = bent.positions().getFirst();
+            var second = bent.positions().getLast();
+            double dx = (first[0] + second[0]) / 2 - centre[0], dz = (first[2] + second[2]) / 2 - centre[2];
+            double scale = torus.bend() / Math.hypot(dx, dz);
+            assertCollidesAt(shape, transform.point(new double[]{centre[0] + scale * dx, centre[1], centre[2] + scale * dz}));
+        }
+        var inlet = shape.nozzles().stream().filter(n -> n.role() == Role.RADIANT_INLET).findFirst().orElseThrow().base();
+        var air = transform.point(new double[]{inlet[0] + .75, inlet[1] + .6, inlet[2]});
+        assertFalse(ShapeRasterizer.inside(shape, air[0], air[1], air[2]), "Keep the air around the header clear");
+    }
+
+    private static void assertCollidesAt(EquipmentShape shape, double[] point) {
+        var cell = new ShapeRasterizer.Cell(Mesh.floor(point[0]), Mesh.floor(point[1]), Mesh.floor(point[2]));
+        assertTrue(ShapeRasterizer.layout(shape).shell().contains(cell), "The header must collide in an existing shell cell");
+        int res = ShapeRasterizer.SOLID_RESOLUTION;
+        int x = Mesh.floor(res * (point[0] - cell.x())), y = Mesh.floor(res * (point[1] - cell.y())), z = Mesh.floor(res * (point[2] - cell.z()));
+        var boxes = ShapeRasterizer.solid(ShapeRasterizer.key(shape, cell.x(), cell.y(), cell.z()));
+        assertTrue(boxes.stream().anyMatch(box -> x >= box.x0() && x < box.x1() && y >= box.y0() && y < box.y1()
+                && z >= box.z0() && z < box.z1()), "The header surface must have a collision box at its centreline");
+    }
+
+    @Test
     void cabinHeaterGirdersLeaveTheConcreteLegFacesExposed() {
         for (int length : List.of(6, 48)) {
             var shape = EquipmentShape.unit(Kind.CABIN_HEATER, length == 6 ? 4 : 12, length, Heading.NORTH, 3);

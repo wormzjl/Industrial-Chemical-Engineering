@@ -231,7 +231,11 @@ final class CabinHeaterDesign extends UnitDesign {
             u.sweptHeader(manifold, Material.PIPE, Role.RADIANT_OUTLET, new double[]{outletLeft, yOut, face},
                     new double[]{outletLeft, yOut, zm}, new double[]{outletRight, yOut, zm},
                     new double[]{outletRight, yOut, face});
+            // The neck must begin inside the fixed header even when the connected line is wider than it.
+            var root = new ProcessUnit.NozzleRoot(feed / 2, manifold, Double.POSITIVE_INFINITY, Material.PIPE);
+            u.nozzleRoots.put(u.nozzles.size(), root);
             u.nozzles.add(ProcessUnit.front(Role.RADIANT_INLET, a, yIn, zm, feed));
+            u.nozzleRoots.put(u.nozzles.size(), root);
             u.nozzles.add(ProcessUnit.front(Role.RADIANT_OUTLET, a, yOut, zm, feed));
         }
         double zFuel = zHeader + .03, fuel = .3;

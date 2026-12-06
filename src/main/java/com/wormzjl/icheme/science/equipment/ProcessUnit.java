@@ -374,11 +374,12 @@ public final class ProcessUnit {
      * {@code inner} and cut to the angles [from, to] (counter-clockwise from +x towards +z about a vertical axis; from = to:
      * whole), a deck's ring; or a box turned any way ({@code axis} -2): its {@code centre} and three orthogonal half-extent
      * vectors, nine numbers in {@code extents} (a wound stair's tread or fence, {@link Access.WoundStair}).
+     * A swept elbow is a horizontal torus clipped to one quadrant by its bounds.
      */
     record Solid(double[] min, double[] max, int axis, double[] centre, double radius, double radiusHi, double lo, double hi, double headLo, double headHi,
-                         double inner, double from, double to, double[] extents) {
+                         double inner, double from, double to, double[] extents, @Nullable SweptElbow elbow) {
         static Solid box(double[] min, double[] max) {
-            return new Solid(min, max, -1, null, 0, 0, 0, 0, 0, 0, 0, 0, 0, null);
+            return new Solid(min, max, -1, null, 0, 0, 0, 0, 0, 0, 0, 0, 0, null, null);
         }
 
         /** A box turned any way: its centre and three orthogonal half-extent vectors. */
@@ -390,7 +391,18 @@ public final class ProcessUnit {
                 max[a] += h;
             }
             return new Solid(min, max, -2, centre.clone(), 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                    new double[]{ex[0], ex[1], ex[2], ey[0], ey[1], ey[2], ez[0], ez[1], ez[2]});
+                    new double[]{ex[0], ex[1], ex[2], ey[0], ey[1], ey[2], ez[0], ez[1], ez[2]}, null);
+        }
+
+        /** A horizontal quarter-torus, with its end radii on the frame's two horizontal block axes. */
+        static Solid sweptElbow(Frame frame, double bend, double radius) {
+            var centre = frame.origin();
+            var outward = plus(frame.ref(), frame.side());
+            var corner = plus(centre, scale(outward, bend + radius));
+            double[] min = {Math.min(centre[0], corner[0]), centre[1] - radius, Math.min(centre[2], corner[2])};
+            double[] max = {Math.max(centre[0], corner[0]), centre[1] + radius, Math.max(centre[2], corner[2])};
+            return new Solid(min, max, -1, null, 0, 0, 0, 0, 0, 0, 0, 0, 0, null,
+                    new SweptElbow(centre, bend, radius));
         }
 
         /** A ring about the vertical line through (x, z), from {@code inner} to {@code outer} out and {@code lo} to {@code hi} up, over the angles [from, to]. */
@@ -398,13 +410,13 @@ public final class ProcessUnit {
             var whole = cone(new double[]{x, 0, z}, 1, lo, hi, outer, outer, 0);
             // A full turn is whole: its two half-planes meet on one line, where both tests read rounding noise.
             if (to - from >= 2 * Math.PI - 1e-9) from = to = 0;
-            return new Solid(whole.min, whole.max, 1, whole.centre, outer, outer, lo, hi, 0, 0, inner, from, to, null);
+            return new Solid(whole.min, whole.max, 1, whole.centre, outer, outer, lo, hi, 0, 0, inner, from, to, null, null);
         }
 
         /** Thin tapered shell; its inner radius follows its outer radius at every height. */
         static Solid hollowCone(double x,double z,double lo,double hi,double r0,double r1,double wall) {
             var outer=cone(new double[]{x,0,z},1,lo,hi,r0,r1,0);
-            return new Solid(outer.min,outer.max,1,outer.centre,r0,r1,lo,hi,0,0,r0-wall,0,0,null);
+            return new Solid(outer.min, outer.max, 1, outer.centre, r0, r1, lo, hi, 0, 0, r0 - wall, 0, 0, null, null);
         }
 
         static Solid rod(double[] centre, int axis, double lo, double hi, double radius, double headHi) {
@@ -430,7 +442,7 @@ public final class ProcessUnit {
             }
             min[axis] = lo - headLo;
             max[axis] = hi + headHi;
-            return new Solid(min, max, axis, centre, radius, radiusHi, lo, hi, headLo, headHi, 0, 0, 0, null);
+            return new Solid(min, max, axis, centre, radius, radiusHi, lo, hi, headLo, headHi, 0, 0, 0, null, null);
         }
 
         /** This solid cut to the box from {@code low} to {@code high}. */
@@ -440,11 +452,12 @@ public final class ProcessUnit {
                 a[k] = Math.max(a[k], low[k]);
                 b[k] = Math.min(b[k], high[k]);
             }
-            return new Solid(a, b, axis, centre, radius, radiusHi, lo, hi, headLo, headHi, inner, from, to, extents);
+            return new Solid(a, b, axis, centre, radius, radiusHi, lo, hi, headLo, headHi, inner, from, to, extents, elbow);
         }
 
         boolean contains(double[] p) {
             for (int a = 0; a < 3; a++) if (p[a] < min[a] || p[a] > max[a]) return false;
+            if (elbow != null) return elbow.contains(p);
             if (axis == -2) {
                 double dx = p[0] - centre[0], dy = p[1] - centre[1], dz = p[2] - centre[2];
                 for (int e = 0; e < 9; e += 3) {
@@ -475,6 +488,14 @@ public final class ProcessUnit {
             }
             double out = (s - hi) / headHi;
             return headHi > 0 && out * out + rho2 / (radiusHi * radiusHi) <= 1;
+        }
+    }
+
+    private record SweptElbow(double[] centre, double bend, double radius) {
+        boolean contains(double[] p) {
+            double x = p[0] - centre[0], y = p[1] - centre[1], z = p[2] - centre[2];
+            double radial = Math.sqrt(x * x + z * z) - bend;
+            return radial * radial + y * y <= radius * radius;
         }
     }
 
@@ -1673,7 +1694,7 @@ public final class ProcessUnit {
         }
     }
 
-    /** A horizontal U-shaped header with two tangent elbows and open ends. */
+    /** A horizontal U-shaped header with two solid tangent elbows and open ends. */
     void sweptHeader(double radius, Material material, @Nullable Role finish, double[] start, double[] firstCorner,
                      double[] secondCorner, double[] end) {
         Mesh drawing = finish == null ? mesh.pipework() : mesh.pipework(finish);
@@ -1687,8 +1708,12 @@ public final class ProcessUnit {
         for (int k = 0; k + 1 < points.length; k++) {
             var along = sub(points[k + 1], points[k]);
             double length = Math.sqrt(dot(along, along));
-            drawing.prism(new Frame(points[k], scale(along, 1 / length), up), radius,
-                    cut[k], length - cut[k + 1], sides, material);
+            var direction = scale(along, 1 / length);
+            drawing.prism(new Frame(points[k], direction, up), radius, cut[k], length - cut[k + 1], sides, material);
+            int axis = Math.abs(direction[0]) > .5 ? 0 : 2;
+            double from = points[k][axis] + direction[axis] * cut[k];
+            double to = points[k + 1][axis] - direction[axis] * cut[k + 1];
+            solids.add(Solid.rod(points[k], axis, Math.min(from, to), Math.max(from, to), radius, 0));
         }
         for (int k = 1; k + 1 < points.length; k++) {
             var incoming = unit(sub(points[k], points[k - 1]));
@@ -1696,6 +1721,7 @@ public final class ProcessUnit {
             var centre = plus(points[k], plus(scale(incoming, -bend), scale(outgoing, bend)));
             var frame = new Frame(centre, cross(incoming, outgoing), neg(outgoing));
             drawing.torus(frame, bend, radius, 0, Math.PI / 2, 4, sides, material);
+            solids.add(Solid.sweptElbow(frame, bend, radius));
         }
     }
 
