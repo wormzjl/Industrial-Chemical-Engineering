@@ -7,11 +7,11 @@ Up: [code guide](README.md). The tasks and the final lane: [verification.md](ver
 - You need the test class that pins a rule, or the `--tests` filter and task that reach it.
 - You change a facts schema, a shape field, a saved NBT tag, an enum constant or a layout, and must add a corpus image or update the layout table (AGENTS.md, "Saves and data formats").
 - A GameTest fails, finds a leftover from another test, or a GameTest world must be fresh.
-- A structural gate fails: `LayeringTest`, `FormatsTableTest`, `EngineDigestTest`, `DeterministicMathSourceTest`, `LanguageFilesTest`.
+- A structural gate fails: `LayeringTest`, `ClientBoundaryTest`, `FormatsTableTest`, `EngineDigestTest`, `DeterministicMathSourceTest`, `LanguageFilesTest`.
 
 ## What it does
 
-The tests live under [`src/test/java/com/wormzjl/icheme/`](../../../src/test/java/com/wormzjl/icheme/), one package per production package they pin, and the GameTests under [`src/fluidGameTest/java/com/wormzjl/icheme/fluid/gametest/`](../../../src/fluidGameTest/java/com/wormzjl/icheme/fluid/gametest/). Unit tests run without a Minecraft server but with its classes on the class path, so codecs and NBT round-trip for real. Save compatibility is held by gates that read checked-in old saves under `src/test/resources/compat/` (never player worlds). Structural gates read the sources as text: the layer imports, the formats table, the math facade.
+The tests live under [`src/test/java/com/wormzjl/icheme/`](../../../src/test/java/com/wormzjl/icheme/), one package per production package they pin, and the GameTests under [`src/fluidGameTest/java/com/wormzjl/icheme/fluid/gametest/`](../../../src/fluidGameTest/java/com/wormzjl/icheme/fluid/gametest/). Unit tests run without a Minecraft server but with its classes on the class path, so codecs and NBT round-trip for real. Save compatibility is held by gates that read checked-in old saves under `src/test/resources/compat/` (never player worlds). Structural gates read the sources as text: the layer imports, the client boundary, the formats table, the math facade.
 
 ## Class map
 
@@ -19,16 +19,18 @@ The test packages and which task runs them. Paths under `src/test/java/com/wormz
 
 | Package | Pins | Task |
 |---|---|---|
-| root | `LayeringTest` (the import rules between the top-level layers, read from the sources), `FormatsTableTest` (every constant `FORMATS.md` names has the value it states) | `test` |
+| root | `LayeringTest` (the import rules between the top-level layers, read from the sources), `ClientBoundaryTest` (no common class names a client class), `FormatsTableTest` (every constant `FORMATS.md` names has the value it states) | `test` |
 | `science/column/v3/**` | The V3 column: residuals and Jacobian, initializers and neural seeds, side draws, pumparounds, steam, hydraulics, water ([column-v3.md](column-v3.md)) | `columnGates` |
 | `science/equipment` | Geometry, layouts, designs, saved shapes ([equipment-geometry.md](equipment-geometry.md), [equipment-designs.md](equipment-designs.md), [equipment-structure.md](equipment-structure.md)) | `equipmentGates` |
 | `science/fluid/**` | The network step, laws, solver, thermo port, topology, transport, conversion, `DeterministicMath` ([fluid-step.md](fluid-step.md), [fluid-laws.md](fluid-laws.md)) | `test`, `fluidScienceTest` |
 | `science/thermo/**` | The kernel, the equilibrium engine (`phase/`, `EngineDigestTest`), water, the qualification families `G3F*`, `G4F*`, `G5F*` (`qualification/`), the Helmholtz oracle (`reference/`) ([equilibrium-engine.md](equilibrium-engine.md), [thermo-kernel.md](thermo-kernel.md), [materials.md](materials.md)) | `test` |
 | `science/material`, `science/math` | The catalog, packages, revisions, assays; the math helpers | `test` |
+| `science/solute`, `science/reaction`, `science/combustion`, `science/integrity`, `science/pollution`, `science/control` | Solutes and salts, reactions, burners and combustion mechanisms, wall fouling, corrosion and erosion, the pollution field, control programs and laws | `test` |
 | `science/machine`, `science/plant/**`, `science/assembly`, `science/flowsheet/**`, `science/tutorial/**` | Machine laws; the running column and the port arithmetic; assemblies; the process simulator and its sizing; the tutorial | `test` (the slow flowsheet classes in `holdGates`) |
-| `runtime/**` | The engine, islands, scheduler, certificates, checkpoints, facts, presentation, heat coupling, columns and stills in the world, instruments, control, power ([runtime-engine.md](runtime-engine.md), [runtime-saves.md](runtime-saves.md)) | `test`, `fluidRuntimeTest`; slow classes in `holdGates` |
+| `runtime/**` | The engine, islands, scheduler, certificates, checkpoints, facts, presentation, heat coupling, columns and stills in the world, instruments, control, power, pollution; held islands from players' captures (`HeldIslandCapturesTest`) ([runtime-engine.md](runtime-engine.md), [runtime-saves.md](runtime-saves.md)) | `test`, `fluidRuntimeTest`; slow classes in `holdGates` |
+| `testworld` | The column test world: the crude unit's sheets (`CrudeUnitSimulatorSheetTest`), the builder's cable routes, the control yard, its examples and cable tree, the forced chunks, the desalter's inlet ([verification.md](verification.md), [wired-control-power.md](wired-control-power.md)) | `test` |
 | `network` | The wire codecs (column, inspection, equipment, assembly, tutorial) | `test` |
-| `world/level/block/**` | Sent designs, names, pipe and rack NBT, floating roofs | `test` |
+| `world/**` | Sent designs, names, pipe and rack NBT, floating roofs; items and menus | `test` |
 | `client/**` | The GUI kit and builders, the simulator's screen, the tutorial's screens, effects, LOD ([client-kit.md](client-kit.md)) | `test`; slow flowsheet classes in `holdGates` |
 | `fluid/benchmark`, `fluid/support` | `FluidSolverRegressionTest` and its harness; shared test helpers | `fluidSolverRegression`; helpers |
 
@@ -36,7 +38,7 @@ Test overlays outside `data/` keep every other test on the game's catalog: `Pilo
 
 ## Main flow
 
-To prove a change: list the files changed since the last pass and the tests that load them (the lane's `affected.mjs select` does this from recorded load sets; [verification.md](verification.md)); run those with `--tests` in their task; read `build/test-results/<task>/` first, since a stored pass stands.
+To prove a change: read `build/test-results/<task>/` first, since a stored pass stands; then run `affected.mjs select --since <last pass>`, which picks the test classes from their recorded methods and load sets, and run its `PICK` lines in the tasks they name ([verification.md](verification.md)). The filter tables below say which classes pin an area; they are no run list.
 
 ## Contracts
 
@@ -44,6 +46,7 @@ To prove a change: list the files changed since the last pass and the tests that
 
 | Gate | Rule | How to read a failure |
 |---|---|---|
+| `ClientBoundaryTest` | No common class of `src/main/java` names `net.minecraft.client`, `net.neoforged.neoforge.client` (its model data excepted), a type of the `client` package, a client integration class or a client mixin; a common class reaches the client through `ClientHooks`; the exceptions are named in the test with their reasons. Every `src/main/java` change selects it (`readers.txt`) | Route the call through `ClientHooks` ([client-rendering.md](client-rendering.md)) |
 | `LayeringTest` | A layer never imports or names by full name a type of a layer it may not (`science` imports nothing from `runtime`, `world`, `network`, `client`, …); package rules inside layers; a rule never leaves the test | Move the reference to the layer it belongs to; `node tools/code-guide/map.mjs` prints the matrix |
 | `FormatsTableTest` | Every constant `documentation/reference/FORMATS.md` names (`Class#FIELD`) has the stated value | Change the code and the row together |
 | `EngineDigestTest` (`science/thermo/phase`) | About 430 TP, PH, UV and onset requests on nine engines, one line of raw bits each, equal to `src/test/resources/thermo/engine-digest.txt` | A moved line is a moved result; record only with `ICHEME_ENGINE_DIGEST_RECORD=true` on a reviewed move |
@@ -54,20 +57,24 @@ To prove a change: list the files changed since the last pass and the tests that
 
 | Corpus under `src/test/resources/compat/` | Reader | Holds |
 |---|---|---|
-| `fluid/schema-<n>/`, `steam-v2/`, `compound-basis/`, `island-sets/`, `removed-movers/` | `FluidFactsCompatTest` | One fluid checkpoint per facts schema; worlds under an old steam model, a renamed package, two compound lists, removed movers |
+| `fluid/schema-<n>/`, `fluid/schema-<n>-<case>/` | `FluidFactsCompatTest` | The fluid checkpoint of the baseline facts schema (37), and cases of it: `buffers`, `grid` (lines on the grid rack) |
 | `equipment/shapes-<n>.snbt`, `repairs-exchanger-types.snbt` | `EquipmentShapeCompatTest` (`equipmentGates`) | Saved shell tags per shape-field revision; the exchanger-type repairs |
 | `layouts/layouts.txt`, `layouts/crossflow-pipes.txt` | `EquipmentLayoutGoldenTest`, `CrossflowEquipmentTest` (`equipmentGates`) | What reference shapes place; the one file a change rewrites, after review |
 | `constructor/designs-<n>.snbt` | `CrossflowEquipmentTest` | Constructor drafts |
 | `accessories/schema-<n>.snbt` | `AccessoryStoreCompatTest` | The accessory store per facts schema |
-| `pipes/pipe-<n>.snbt`, `racks/rack-<n>.snbt` | `PipeLineCompatTest` | Pipe joints and paints, rack lane copies |
+| `pipes/pipe-<n>.snbt`, `racks/rack-<n>[-grid].snbt` | `PipeLineCompatTest` | Pipe joints and paints, rack lane copies, the grid rack |
 | `line-pieces/` | `LineContractTest` | Lead copies |
-| `control/`, `control-blocks/` | `ControlSystemTest`, `DcsConsoleGameTests` | Controller and DCS facts |
+| `control/control-<n>-<case>.snbt` | `ControlSystemTest` and the facts tests of `runtime/control` (`AlarmSoundTest`, `AlarmSettingsTest`, `HandFactsTest`, `ProgramFactsTest`, …) | Control facts per schema: alarms and their sound, hand, hosted controllers, places, power, programs, sensors, set points, streams, trends, walls and their source |
+| `control-blocks/` | `DcsConsoleGameTests` | A DCS block's saved tag |
+| `pollution/pollution-<n>[-damaged].snbt` | `PollutionStoreCorpusTest` | The pollution store per schema |
 | `simulator/designs-<n>.snbt` | `SentDesignTagsTest` | A simulator block's sent designs |
 | `names/names-1.snbt` | `DeviceNamesCompatTest` | Device names |
 | `presets/` | `V3ClientPresetsTest`, `V3ColumnTemplateTest` | Old template schemas |
 | `flowsheet/format-<n>*.json` | `FlowsheetFileTest`, `WiringTest` | Sheet files of the current format |
 
 `.gitattributes` stores `compat/**/*.dat` and `*.bin` as binary and `*.snbt` as `-text`; `src/test/resources/science/thermo/coolprop/**` is `-text` so its README's SHA-256 stay verifiable.
+
+**Held-island captures** (`src/test/resources/fluid/held/<name>/`, its README): each folder is a held island cut out of a player's or a probe run's save with the save's own codec (the core record and gzipped packs), with the islands that hold its exchangers' partner sides and the cut desalter of a port node among them. `HeldIslandCapturesTest` (a slow gate class: `holdGates --tests '*HeldIslandCapturesTest'`) reloads each as a server starts it (one synchronous worker, factor 4), asserts it loads on the `EXACT` route, runs it to the retry, asserts the island commits its slice with no hold, and checks one physical outcome. `tools/load-hold/HeldCaptureScratchTest.java` writes a capture. A format change that drops the captures' state fails the `EXACT` check: write the capture again from the save copy, or retire the case.
 
 **GameTests** (source set `fluidGameTest`, its own mod `icheme_fluid_test`, `FluidTestMod`; never in the production jar). Namespaces: `icheme_fluid_test` and `icheme_dense_test` (`DenseFluidGameTests`, its own `empty` template; both in `runFluidGameTestServer`, the lane's step), `icheme_column_test` (`ProcessSimulatorGameTests`, `runColumnGameTestServer`), `icheme_review` (review worlds, not gates), `icheme_fluid_benchmark` (`FluidServerBenchmark`). The fluid namespace's classes:
 
@@ -83,8 +90,17 @@ To prove a change: list the files changed since the last pass and the tests that
 | `AssemblyGameTests`, `ColumnOperationGameTests`, `TutorialUnitGameTests` | Assemblies validated and reverted; a column runs in its plant, a DCS runs it; the guide's small tower at its design feed |
 | `ControlLoopGameTests`, `LevelLoopGameTests`, `ReliefFlareGameTests`, `ProcessControlGameTests`, `ConverterGameTests` | A flow loop; level loops on the control cadence; relief to a flare; a valve's fitting across a refresh; converters both ways |
 | `ShaftTrainGameTests`, `ElectricGameTests`, `PumpHealthGameTests`, `CreateCouplingGameTests`, `CoolingTowerGameTests` | Shaft trains, FE stores, pump wear and repair, a Create coupling (passes at once without Create), a tower bank |
+| `HostedValveGameTests`, `DriveControlGameTests`, `HeatMoverControlGameTests`, `ValveSignalGameTests`, `ControlProgramGameTests`, `ControlHandGameTests` | A valve's, a drive's, a generator's, a heat side's and an in-line pump's own controllers; a valve regulates only on a linked, selected sensor; a box's saved program; Hand and Acknowledge |
+| `ConsoleOpenGameTests`, `PlantSheetGameTests`, `DisplayWallGameTests`, `AlarmBeaconGameTests`, `CompositionSensorGameTests` | A console opens a unit's page; the Flowsheet page's plant sheet; the display wall's record; the alarm beacon; the composition sensor |
+| `AccessoryInstallGameTests` (batch `accessory-item-install`), `AccessoryPipePortGameTests` (`accessory-pipe-ports`), `SocketLeadCleanupGameTests` (`socket-lead-cleanup`) | Inline fittings, a pipe safety valve and gauges installed beside pipes and solid blocks; relief outlets and blanketing inlets anchor and join laid pipes; removal and dismantling detach leads, loaded lead copies follow their sockets |
+| `PipelinePaintGameTests` (`pipeline-paint`, `nozzle-paint`), `RefineryPipePaintGameTests` (`refinery-pipe-paint`) | Paint on selected pipes and a shell, on a pipe a column's flow owns, on each connected nozzle; the generated refinery pipe and its nozzle |
+| `ExchangerChunkGameTests`, `SecondaryNodeBindingGameTests`, `StillFuelGameTests`, `UnloadedWaterIntakeGameTests`, `UnloadedPollutionGameTests` | Unloaded chunks: an exchanger's valve released by a remote edit, a shell side bound alone, a still's fuel, an intake's pool, a blast on unloaded equipment |
+| `CrudeOilGameTests`, `GasIntakeGameTests`, `LiquidHopperGameTests`, `WaterIntakeOutfallGameTests`, `DefaultNameGameTests`, `IntegrityGameTests` | The crude oil fluid; the gas intake; the liquid hopper; the water intake and outfall; default plant tags; breached walls |
+| `GroundPollutionGameTests`, `PollutionBlastGameTests`, `PollutionBreachGameTests`, `PollutionEffectsGameTests`, `PollutionMeterGameTests`, `PollutionMonitorGameTests` | The ground store; ignition and blasts; a blast breaching equipment; the effects pass; the meter; the monitor |
 
-Helpers: `TankCharge`, `FluidContentionProbe`, `EquipmentTestCleanup`, `EquipmentPermissionChecks`, `LayingTestCommands`, `ReviewBatch`.
+Namespace `icheme_review` (`runReviewWorldServer`; `-PreviewBatch=…` runs only the named batches, and some tests, the control yard's and examples' among them, run only when named): `ColumnReviewWorld`, `ColumnOperationReviewWorld`, `ColumnFailureModesReviewWorld`, `HeatExchangerReviewWorld`, `ExchangerRestartReviewWorld`, `ControlYardGameTests`, `ControlExamplesGameTests`.
+
+Helpers: `TankCharge`, `FluidContentionProbe`, `EquipmentTestCleanup`, `EquipmentPermissionChecks`, `LayingTestCommands`, `FixtureChunks`, `FluidGameTestBatches`, `ReviewBatch`.
 
 ## Laws and constants
 
@@ -97,7 +113,7 @@ The corpus images are old saves of the formats in [FORMATS.md](../FORMATS.md); a
 
 ## Tests and gates
 
-Filters that reach a change, by area (run in the task named; narrow to the changed classes' tests):
+The classes that pin each area, by task (a run takes only what `select` picks):
 
 | Area | Filter |
 |---|---|
@@ -116,4 +132,4 @@ Filters that reach a change, by area (run in the task named; narrow to the chang
 - A test that edits a structure cell goes through `EquipmentPermissionChecks`; plain writes are refused by the protection.
 - Benchmark worlds must be fresh: `prepareFluidBenchmark` refuses an existing one.
 
-**Snapshot:** `093d4ff96`, 2026-11-24.
+**Snapshot:** `940246337`, 2026-12-06.

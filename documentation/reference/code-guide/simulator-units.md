@@ -18,7 +18,7 @@ Each tile of the sheet has a `UnitModel` here: its ports (the roles its calculat
 the calculations a wired unit gives the run. Each unit closes its own mass and energy balance on the world's own laws
 where the world has the device: the pump's and compressor's closures, the steam turbine's shaft power, the ejector's
 correlation, the vacuum pump's curve, the flare's and chimney's laws, the prime mover's Willans line, the batch still's
-law. The column is one BLOCK calculation that calls the world's V3 solver, with one calculation per heat side. A heat
+law, the cooling tower's spray exchange. The column is one BLOCK calculation that calls the world's V3 solver, with one calculation per heat side. A heat
 side whose inlet is a sheet feed of water alone sets that feed's flow, as a plant's controller opens its valve.
 
 ## Class map
@@ -35,8 +35,8 @@ snapshot. "pp" = package-private.
 | [`ExchangerUnit`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/unit/ExchangerUnit.java) | An exchanger or kettle reboiler, specified by outlet temperature on one side or by area; a saved duty mode is refused (`unit.setting target`). | 204 |
 | [`ExchangerRating`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/unit/ExchangerRating.java) | A counterflow exchanger on the world's two heat curves: the surface a duty needs and the duty a surface gives; `Side.fouled(rf)`, a side at a design deposit | 128 |
 | [`CoolerUnit`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/unit/CoolerUnit.java) | Outlet temperature target, the coolant in at 25 °C. Air or Water is a sizing type only. A saved duty mode is refused (`unit.setting target`). | 79 |
-| [`CoolingTowerUnit`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/unit/CoolingTowerUnit.java) | Induced-draft and passive natural-draft tower tiles. The shared spray exchange determines component losses, outlet conditions and heat released to atmosphere. The induced unit takes a temperature target. | 162 |
-| [`FiredHeaterUnit`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/unit/FiredHeaterUnit.java) | Radiant and convection coils, apart (the convection coil optional, `radiant_in` required: a convection-only heater is refused with `unit.free_inlet`) or in series (one passage: an internal sizing form, kept for the test world's sizing sheet and the fallback sheet; the door offers no series-or-apart choice), outlet temperature targets with a shared firing limit; a saved duty target is refused (`unit.setting`). Unsized, each coil reacts in the Auto heater's coil of the whole duty: the convection coil takes it as its inlet fired to the radiant set outlet at the radiant coil's outlet (its own outlet less the radiant coil's typed drop), which is the heater's duty through a direct crossover. | 150 |
+| [`CoolingTowerUnit`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/unit/CoolingTowerUnit.java) | The two tower tiles, `INDUCED` (`induced_draft_cooling_tower`: cell width, fill depth, columns, rows and a target temperature, 298.15 K by default) and `NATURAL` (`natural_draft_cooling_tower`: the base diameter, passive); `geometry(induced, params)` builds the world's `CoolingTower` from the tile; `defaults(type)` | 171 |
+| [`FiredHeaterUnit`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/unit/FiredHeaterUnit.java) | Radiant and convection coils, each fired to an outlet temperature within one shared firing limit (`limit`). `coils` `apart` (what a new tile gets): four ports, the convection coil optional, `radiant_in` required. `coils` absent or `series`: one passage `in`, `out`. `separateCoils(params)` | 150 |
 | [`MoverUnit`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/unit/MoverUnit.java) | A pump or a compressor on the world's closures (`FlowControl.Pump`, `Compressor`), target Outlet or Rise; a Pump tile sized as a plunger pump (`Passages.pumpType`) on its isentropic work; the proposed driver (`driver`, `POLES`) | 108 |
 | [`TurbineUnit`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/unit/TurbineUnit.java) | A steam turbine: steam in, exhaust out at the door's pressure (`EXHAUST_PRESSURE` by default), shaft power out of the sheet by `FlowControl.Turbine.shaftPower` | 72 |
 | [`EjectorUnit`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/unit/EjectorUnit.java) | A steam ejector set as one tile: ports `SUCTION`, `MOTIVE`, `DISCHARGE`; `DISCHARGE_PRESSURE`, `MOTIVE_PRESSURE`, `STEAM_SHARE`; the suction's gas by `EjectorLaw.gasAsAir`; `motive` (also the column's vacuum rule) | 114 |
@@ -130,6 +130,23 @@ The column block, the one unit with more than one calculation:
 - **Vessels** (`VesselUnit`): a drum stands at its inlet's pressure; a storage liquid a roof stores stands at ambient and
   its dissolved gas leaves by the Gas outlet, any other at the higher of ambient and its bubble pressure, never above
   the inlet.
+- **Heat targets.** The exchanger, kettle, cooler and fired heater take an outlet temperature, the exchanger and kettle
+  also an area; a vessel's `heat` is `none` or `temperature`. A sheet whose `target`, `convection_target` or `heat` names
+  anything else (a duty) fails `unit.setting`.
+- **Fired heater** (`FiredHeaterUnit`): set apart, the convection coil fires first and its heat (the link `taken`) comes off
+  the limit before the radiant coil fires. A wired convection outlet with no convection inlet fails `unit.free_inlet`. A
+  coil at the limit falls short and warns `heater.limit`; one set below its inlet passes the stream and warns
+  `heater.cools`. Unsized, the heat side's records react in the Auto heater's coils of the whole duty: the convection coil
+  counts its inlet fired to the radiant set point at its own outlet pressure less the radiant typed drop.
+- **Cooling towers** (`CoolingTowerUnit`): one calculation, steady throughflow with no basin. The world's
+  `TowerExchange.spray` on the tile's `CoolingTower` gives each compound's loss to the air and the energy exchanged; the
+  outlet leaves at `CoolingTower.PRESSURE` at the feed's enthalpy less that energy, solids kept. The mass and enthalpy that
+  leave are booked on the sheet's boundary (`report.leaves`). Readings `duty` (negative), `evaporation`,
+  `fill_temperature`, `outlet_temperature`, and on an induced tower `fan_power` and `fan_speed`. A target the tower cannot
+  reach warns `cooling_tower.target_limit`; a feed that leaves whole to the air warns `cooling_tower.no_liquid` (with
+  solids it fails `cooling_tower.no_carrier`); a geometry the world refuses fails `cooling_tower.geometry`. Tags split
+  between the retained liquid and the vented moles by `PhaseSplit`. A sheet with a tower also carries nitrogen and oxygen
+  (`SheetCompounds`, [process-simulator.md](process-simulator.md)).
 - **Refusals.** Each unit refuses what the world's device refuses, as a `FlowsheetFailure` whose note key the solver
   shows.
 
@@ -156,6 +173,8 @@ A unit's settings are the file's `Params` ([process-simulator.md](process-simula
 | The column with water | `ColumnBlockSolve`, `ColumnWater` | `FlowsheetAqueousColumnTest` (`theEthanolRectifierExampleRunsOnTheNetworkPackage`, on the bundled catalog) |
 | The batch still | `BatchStillUnit`, `StillBatch` | `BatchStillUnitTest` (`aNaphthaWithItsDissolvedWaterIsOneLiquidAndBoils`) |
 | The release pressures a storage vessel reads | `VesselUnit`, `FlowThermo` | `ReleasePressureTest` |
+| A fired heater's coils | `FiredHeaterUnit` | `PassageEndsTest`, `SampleReactionsTest` (`anUnsizedConvectionCoilReactsInTheSizedHeatersCoil`), `FlowsheetExamplesTest` |
+| A cooling tower tile | `CoolingTowerUnit`, `SheetCompounds` | `CoolingTowerCompoundsTest`, `SheetSizingTest` (`aCoolingTowerIsSizedAtItsTilesGeometry`) |
 
 ## Traps
 
@@ -167,4 +186,4 @@ A unit's settings are the file's `Params` ([process-simulator.md](process-simula
 - `TopologyCompiler.Kind.TURBINE` maps to the turbine tile; `MOTOR`, `GENERATOR` and `GEARBOX` stand on it as
   DRAWING_ONLY and size nothing (`FlowsheetCatalog.DRIVER`). The diverter valve is the splitter.
 
-**Snapshot:** `bfb1f9b4c`, 2026-11-30.
+**Snapshot:** `940246337`, 2026-12-06.

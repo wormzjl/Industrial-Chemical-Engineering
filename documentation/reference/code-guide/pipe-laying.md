@@ -4,13 +4,13 @@ Up: [code guide](README.md). Related: [equipment geometry](equipment-geometry.md
 
 ## Contract and ownership
 
-The Piping Multitool lays in Pipe, Data cable or Power mode; Pipe Resize and Paint are ordinary item interactions of `PipeLayingToolItem.onItemUseFirst` (`LineToolSession.laying` passes them to the item, `LineLaying` refuses an edit mode; flow in [instrument accessories](instrument-accessories.md)). The three laying modes share the interaction state machine, targeting, route search, spatial admission, immutable layout, server command, inventory/permission checks, collision/picking, open-end marks and structural refresh. `PipeLayingClient` and `CableLayingClient` are domain adapters, not independent placement engines. `LineLaying` also holds the common refusal/message vocabulary; there is one server command engine for the three modes.
+The Piping Multitool lays in Pipe, Data cable or Power mode. The mode is the item component `pipe_laying_mode` (`PipelineToolMode`; absent: `PIPE`) and changes only in the tool settings (`PipelineToolMenu`, `PipelineToolScreen`). Pipe Resize and Paint are ordinary item interactions of `PipeLayingToolItem.onItemUseFirst` (`LineToolSession.laying` passes them to the item, `LineLaying` refuses an edit mode; flow in [instrument accessories](instrument-accessories.md)). The three laying modes share the interaction state machine, targeting, route search, spatial admission, immutable layout, server command, inventory/permission checks, collision/picking, open-end marks and structural refresh. `PipeLayingClient` and `CableLayingClient` are domain adapters, not independent placement engines. `LineLaying` also holds the common refusal/message vocabulary; there is one server command engine for the three modes.
 
 | Decision | Owner | Domain adapter |
 |---|---|---|
 | Use key, start/end, cancel, replan, refusal, one request in flight | `client/LineToolSession` | `PipeLayingClient` / `CableLayingClient` provide selection and presentation |
 | Target face/lane/parent, socket hit, marks and HUD feedback | `LineSelection`, `LayingToolAim`, `LinePortTarget`, `LineToolMarkers` (one begin/box/line/end frame for both clients), `LineToolSession.routeHud` | Fluid assembly colours; DATA/FE socket catalogues |
-| Profile, material, diameter, finish and rack preference | `LineProfile` | Fluid bore and paint, with per-tool Snap to Pipe Rack. Each cable medium uses a 0.125 m diameter and the standard rack preference. |
+| Profile, material, diameter, finish and rack preference | `LineProfile` | Fluid bore and paint, with per-tool Snap to Pipe Rack (item component `pipe_laying_snap_to_rack`; absent: on). Each cable medium uses a 0.125 m diameter and the standard rack preference. |
 | Resolve clicks and retained hosts | `LineAnchors`, `PipeAnchor`, `LineBackend` | Nozzle/device faces vs UUID data/power sockets |
 | Client search and server acceptance | `LineLaying`, `LinePlacement`, `PipeRoute` | Neither backend may search or bypass admission |
 | Final cells, arms, face points, host edits and bindings | `LineLayout` | `LineBackend` supplies existing host/socket facts |
@@ -123,10 +123,11 @@ Wire protocols have no save migration. Corpus images under `compat/pipes`, `comp
 - Saved pipe/rack facts: `PipeLineCompatTest`, `PhysicalFluidTopologyTest`, `FluidFactsCompatTest`; cable/port connectivity: `CableConnectionsTest`, `ControlSystemTest`.
 - Fresh-world `ConduitLayingGameTests`: collision/picking, hand placement, parallel lines, stale rack targets, power/data and existing-stub attachment, structure/lead refusal, loaded cells, atomic ordinary refusal, endpoint families and live mesh invalidation.
 - Existing `PipeLayingGameTests`: fluid tank/rack paths, inventory refusal, dismantling/refund, open-end reconnection, update packets and column nozzle size. Keep these bodies once; filtered registrar calls them without copying tests.
+- Paint mode on pipes, rack lanes and shells: `PipelinePaintGameTests`, `RefineryPipePaintGameTests`. Valve flanges as laying targets: `AccessoryPipePortGameTests`. The grid rack's saved anchor and seam lanes: corpus image `compat/racks/rack-3-grid.snbt` (`PipeLineCompatTest`).
 - `ProcessControlGameTests`: last-sensor socket retirement retains the cable. `CreativePowerGameTests`: six-sided source connections. DCS identity/upper/lower collision: `DcsConsoleGameTests`.
 
 Change workflow in `LineToolSession`, command/admission in `LineLaying`/`LinePlacement`, retained geometry/host edits in `LineLayout`, physical lead lifecycle in `LinePieces`, and only medium facts in the backend. Calling a shared helper while a second class owns the same decision is not consolidation. Software meshes cannot prove live chunk sync; dedicated-server tests and owner acceptance cover that boundary.
 
 Offline render/probe tools live under `tools/pipe-laying-renders`, `tools/pipe-laying-system` and `tools/simulator-sizing`; generated evidence remains local.
 
-**Snapshot:** `1da737731`, 2026-12-01 (the last commit this chapter was checked against). Earlier snapshots and batch notes: [HISTORY.md](HISTORY.md).
+**Snapshot:** `940246337`, 2026-12-06 (the last commit this chapter was checked against). Earlier snapshots and batch notes: [HISTORY.md](HISTORY.md).
