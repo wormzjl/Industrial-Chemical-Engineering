@@ -1696,10 +1696,10 @@ public final class ShapeRasterizer {
             double taper = length - t - hub, neckStart = 0;
             if (root != null) {
                 var neck = root.material() == Material.PIPE ? pipework : m;
-                double end = root.end(length, od);
-                neck.frustum(f, root.radius(), r, root.start(), end, sides, root.material());
+                double end = root.drawEnd(length, od);
+                neck.frustum(f, root.radius(), r, root.drawStart(), end, sides, root.material());
                 if (root.radius() > r && !root.keepFootprint())
-                    neck.annulus(f, r, root.radius(), root.start(), sides, 1, root.material());
+                    neck.annulus(f, r, root.radius(), root.drawStart(), sides, 1, root.material());
                 neckStart = end;
                 taper = Math.max(taper, end);
             }

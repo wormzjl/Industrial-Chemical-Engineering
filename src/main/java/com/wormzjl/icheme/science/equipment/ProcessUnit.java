@@ -671,9 +671,14 @@ public final class ProcessUnit {
 
     /** A casting blend or pipe reducer, optionally with a visible bore on the bare flange. */
     record NozzleRoot(double radius, double maxLength, double maxHub, Material material, boolean openWhenUnconnected,
-                      double start, boolean keepFootprint) {
+                      double start, boolean keepFootprint, double drawStart) {
         NozzleRoot {
             Objects.requireNonNull(material);
+        }
+
+        NozzleRoot(double radius, double maxLength, double maxHub, Material material, boolean openWhenUnconnected,
+                   double start, boolean keepFootprint) {
+            this(radius, maxLength, maxHub, material, openWhenUnconnected, start, keepFootprint, start);
         }
 
         NozzleRoot(double radius, double maxLength, double maxHub, Material material, boolean openWhenUnconnected) {
@@ -693,14 +698,33 @@ public final class ProcessUnit {
         }
 
         double end(double length, double outside) {
+            return end(length, outside, start);
+        }
+
+        double drawEnd(double length, double outside) {
+            double end = end(length, outside, drawStart);
+            if (drawStart == start) return end;
+            // A swept root can reach closer to the flange. Reserve a short reducer out of the straight neck there.
+            return Math.max(end, Math.min(drawStart + .04, length - PipeSizes.flangeThickness(outside)));
+        }
+
+        private double end(double length, double outside, double from) {
             double hub = Math.min(PipeSizes.hub(outside), maxHub);
             double blend = keepFootprint ? Math.min(maxLength, Math.max(.04, 1.5 * Math.abs(outside / 2 - radius))) : maxLength;
-            return start + Math.min(blend, length - PipeSizes.flangeThickness(outside) - hub - start);
+            return from + Math.min(blend, length - PipeSizes.flangeThickness(outside) - hub - from);
         }
 
         double radiusAt(double station, double end, double outside) {
-            if (end <= start) return station <= start ? radius : outside / 2;
-            return radius + (outside / 2 - radius) * Math.clamp((station - start) / (end - start), 0, 1);
+            return radiusAt(station, end, outside, start);
+        }
+
+        double drawRadiusAt(double station, double end, double outside) {
+            return radiusAt(station, end, outside, drawStart);
+        }
+
+        private double radiusAt(double station, double end, double outside, double from) {
+            if (end <= from) return station <= from ? radius : outside / 2;
+            return radius + (outside / 2 - radius) * Math.clamp((station - from) / (end - from), 0, 1);
         }
     }
 
@@ -711,7 +735,12 @@ public final class ProcessUnit {
 
     /** Start inside the receiving part at a station along the existing nozzle axis. */
     void rootedNozzle(Nozzle nozzle, double rootRadius, Material material, double start) {
-        nozzleRoots.put(nozzles.size(), new NozzleRoot(rootRadius, .42, Double.POSITIVE_INFINITY, material, false, start, true));
+        rootedNozzle(nozzle, rootRadius, material, start, start);
+    }
+
+    /** Keep the root's collision envelope when the fixed pipe reaches a later drawing station. */
+    void rootedNozzle(Nozzle nozzle, double rootRadius, Material material, double start, double drawStart) {
+        nozzleRoots.put(nozzles.size(), new NozzleRoot(rootRadius, .42, Double.POSITIVE_INFINITY, material, false, start, true, drawStart));
         nozzles.add(nozzle);
     }
 
@@ -3657,9 +3686,9 @@ public final class ProcessUnit {
     /**
      * A control valve on a vertical line of radius {@code r} at (x, y, z): a cast body between two flanges, its yoke out
      * along the horizontal unit vector {@code out} to the diaphragm actuator (a quench valve station, an actuated ball
-     * valve); body and actuator collide.
+     * valve); body and actuator collide. Returns the top flange height for the pipe leaving it.
      */
-    void valve(double x, double y, double z, double r, double[] out) {
+    double valve(double x, double y, double z, double r, double[] out) {
         var pipework = mesh.pipework();
         var up = Frame.of(new double[]{x, 0, z}, 1, 1);
         double body = 1.6 * r + .03, fr = Math.max(body + .02, PipeSizes.flange(2 * r) / 2), cap = .1 + r;
@@ -3675,6 +3704,7 @@ public final class ProcessUnit {
         double[] far = {c1[0] + out[0] * .16, y, c1[2] + out[2] * .16};
         solids.add(span(new double[]{Math.min(c0[0], far[0]) - cap * Math.abs(out[2]), y - cap, Math.min(c0[2], far[2]) - cap * Math.abs(out[0])},
                 new double[]{Math.max(c0[0], far[0]) + cap * Math.abs(out[2]), y + cap, Math.max(c0[2], far[2]) + cap * Math.abs(out[0])}));
+        return y + body + .04;
     }
 
     /**

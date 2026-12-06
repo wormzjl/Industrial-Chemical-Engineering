@@ -98,6 +98,7 @@ public final class Mesh {
         /** Dedicated outward faces of equipment enclosures. */
         INSTRUMENT_JUNCTION_COVER(1, -1), STACK_SAMPLING_COVER(1, Paint.BODY), STACK_SAMPLING_CASE(1, Paint.BODY),
         VALVE_POSITIONER_COVER(1, -1),
+        DESALTER_OIL_IN(1, -1), DESALTER_WATER_IN(1, -1), DESALTER_OIL_OUT(1, -1), DESALTER_BRINE_OUT(1, -1),
         /** Insulated heat-recovery jacketing and its removable access hatches. */
         HEAT_RECOVERY_PANEL(1, -1), HEAT_RECOVERY_HATCH(1, -1),
         /**

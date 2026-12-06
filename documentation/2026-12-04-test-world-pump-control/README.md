@@ -13,6 +13,7 @@ The owner saw the test world's desalter put out no products, its wash water stru
 - 2026-12-06: simplified off-center conduit turns and improved the approach to connected ends for newly laid lines and generated cables. [PIPE_ROUTING_REVIEW.md](PIPE_ROUTING_REVIEW.md).
 - 2026-12-06: replaced the jog on offset motor feeds with continuous curves in placed data and power conduits. Both saved bends were rendered and 69 geometry checks passed. [PIPE_ROUTING_REVIEW.md](PIPE_ROUTING_REVIEW.md#continuous-bends-on-existing-conduits).
 - 2026-12-06: corrected tight rack-exit and equipment tubing bends and added normal rack flange fittings. [PIPE_ROUTING_REVIEW.md](PIPE_ROUTING_REVIEW.md#tight-pipe-elbows-and-rack-flanges).
+- 2026-12-06: corrected stirred reactor nozzle bends, trickle-bed quench risers, the desalter wash valve connection and all four desalter valve labels. [EQUIPMENT_PIPE_JOINTS_REVIEW.md](EQUIPMENT_PIPE_JOINTS_REVIEW.md#reactor-connections-and-the-desalter-wash-valve).
 - 2026-12-06: added direction-neutral rack grids, wide pipes across two joined bays, and a per-tool Snap to Pipe Rack setting. [PIPE_RACK_GRID_REVIEW.md](PIPE_RACK_GRID_REVIEW.md).
 - 2026-12-06: enabled stacking from the open rack bay and kept routes inside connected grid bays where a lane fits. [PIPE_RACK_GRID_REVIEW.md](PIPE_RACK_GRID_REVIEW.md#stacking-and-routing-from-open-bays).
 - 2026-12-06: modeled aligned rack tiers with I-section girders, post braces, transfer frames and pipe seats. [PIPE_RACK_GRID_REVIEW.md](PIPE_RACK_GRID_REVIEW.md#aligned-steel-frame).

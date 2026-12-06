@@ -159,8 +159,8 @@ final class DesalterDesign extends UnitDesign {
         // The two built-in control valves at their lines' default sizes: the pressure valve on the oil outlet's run across
         // the crown, midway between its elbow and its face flange; the interface valve on the brine neck.
         double oilOd = oil.defaultOd(), oilFace = oil.face()[0] - PipeSizes.hub(oilOd) - PipeSizes.flangeThickness(oilOd);
-        new Valve(new double[]{(a + oilOd + oilFace) / 2, oil.base()[1], oil.base()[2]}, oilOd, 5).draw(u);
-        brineValve(brine, y, r, depth, z0).draw(u);
+        new Valve(new double[]{(a + oilOd + oilFace) / 2, oil.base()[1], oil.base()[2]}, oilOd, 5).draw(u, Material.DESALTER_OIL_OUT);
+        brineValve(brine, y, r, depth, z0).draw(u, Material.DESALTER_BRINE_OUT);
 
         // The transformers on bushing housings on the crown, each with its radiators on its east side and its LV terminal box
         // on its west side.
@@ -337,8 +337,8 @@ final class DesalterDesign extends UnitDesign {
         u.rootedNozzle(new Nozzle(Role.WATER, new double[]{a, at, zTee}, 0, 1, washPlane - a, washOd, 0),
                 Math.min(washOd / 2, .8 * ball), Material.PIPE);
         staticMixer(u, a, at, zMix, od);
-        new Valve(new double[]{a, at, zCrude}, od, 3).draw(u);
-        new Valve(new double[]{xWash, at, zTee}, washOd, 5).draw(u);
+        new Valve(new double[]{a, at, zCrude}, od, 3).draw(u, Material.DESALTER_OIL_IN);
+        new Valve(new double[]{xWash, at, zTee}, washOd, 5).draw(u, Material.DESALTER_WATER_IN);
         // The tee: a ball where the wash branch meets the feed line.
         u.mesh.pipework().sphere(new double[]{a, at, zTee}, ball, ProcessUnit.sides(2 * ball), Material.PIPE);
         u.solids.add(ProcessUnit.span(new double[]{a - ball, at - ball, zTee - ball}, new double[]{a + ball, at + ball, zTee + ball}));
@@ -385,10 +385,10 @@ final class DesalterDesign extends UnitDesign {
             return new Mesh.Transform(Mesh.Transform.IDENTITY.matrix(), new double[]{centre[0] - .5, centre[1] - .5, centre[2] - .5});
         }
 
-        void draw(ProcessUnit u) {
+        void draw(ProcessUnit u, Material cover) {
             var was = u.mesh.transform();
             u.mesh.transform(was.after(place()));
-            ValveGeometry.pressureOnPipe(u.mesh, key());
+            ValveGeometry.pressureOnPipe(u.mesh, key(), cover);
             // Its data gland on the positioner (D6, O9): the desalter's one data port carries the valve's channels.
             ValveGeometry.gland(u.mesh, key());
             u.mesh.transform(was);

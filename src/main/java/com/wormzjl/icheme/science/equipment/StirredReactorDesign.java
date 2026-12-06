@@ -280,12 +280,32 @@ final class StirredReactorDesign extends UnitDesign {
         double out = rj + .25, fl = PipeSizes.flange(most) / 2;
         int sides = ProcessUnit.sides(most);
         double[] start = {a, y, a + sz * (rj - .03)}, turn = {a, y, a + sz * out}, bend = {a, row, a + sz * out};
-        u.line(rr, Material.PIPE, role, start, turn, bend);
         u.pipeSolid(rr, start, turn, bend);
-        u.mesh.pipework(role).sphere(bend, 1.05 * rr, sides, Material.PIPE);
         u.mesh.pipework().cylinder(Frame.of(new double[]{a, y, a}, 2, sz), fl, rj + .06, rj + .12, sides, Material.FLANGE);
         double face = sz < 0 ? Math.floor(a - out - .25) : Math.ceil(a + out + .25);
-        u.rootedNozzle(new Nozzle(role, bend, 2, sz, Math.abs(face - bend[2]), usual, 0), rr, Material.PIPE);
+        offsetNozzle(u, new Nozzle(role, bend, 2, sz, Math.abs(face - bend[2]), usual, 0), rr, start, turn);
+    }
+
+    /** Fit the two elbows between parallel legs. A short offset uses two arcs with no straight between them. */
+    private static void offsetNozzle(ProcessUnit u, Nozzle nozzle, double radius, double[] start, double[] turn) {
+        var along = nozzle.direction();
+        var base = nozzle.base();
+        var offset = sub(base, turn);
+        double shift = Math.sqrt(dot(offset, offset));
+        double bendRadius = radius + .015;
+        double cosine = Math.max(0, 1 - shift / (2 * bendRadius));
+        double sine = Math.sqrt(1 - cosine * cosine);
+        double reach = bendRadius * sine;
+        double trim = reach - reach / (1 + cosine);
+        // Keep large head bends high above the deck while leaving room to taper into the nozzle flange.
+        double rootRoom = nozzle.length() - PipeSizes.flangeThickness(PipeSizes.MAX_OUTSIDE) - .04 - reach;
+        double lift = nozzle.axis() == 1 ? Math.max(0, Math.min(reach - .15, rootRoom)) : 0;
+        var first = plus(turn, scale(along, lift - trim));
+        var last = plus(base, scale(along, lift + trim));
+        var tangent = plus(base, scale(along, lift + reach));
+        LineGeometry.conduit(u.mesh.pipework(nozzle.role()), List.of(start, first, last, tangent),
+                2 * radius, PipeSizes.sides(2 * radius), Material.PIPE);
+        u.rootedNozzle(nozzle, radius, Material.PIPE, -.02, lift + reach);
     }
 
     /**
@@ -330,11 +350,10 @@ final class StirredReactorDesign extends UnitDesign {
                 spool.prism(f, rr, surface - .08, surface + .12, sides, Material.PIPE);
                 pipework.cylinder(f, fl, surface + .12, surface + .2, sides, Material.FLANGE);
                 double[] turn = {hx, rise, hz}, bend = {a + corners[k][0], rise, a + corners[k][1]};
-                u.line(rr, Material.PIPE, roles[k], new double[]{hx, surface + .2, hz}, turn, bend);
                 u.pipeSolid(rr, turn, bend);
-                spool.sphere(bend, 1.05 * rr, sides, Material.PIPE);
                 u.solids.add(ProcessUnit.Solid.rod(new double[]{hx, 0, hz}, 1, surface, rise, fl, 0));
-                u.rootedNozzle(new Nozzle(roles[k], bend, 1, 1, face - rise, usual[k], 0), rr, Material.PIPE);
+                offsetNozzle(u, new Nozzle(roles[k], bend, 1, 1, face - rise, usual[k], 0), rr,
+                        new double[]{hx, surface + .2, hz}, turn);
                 taken.add(new double[]{hx, hz, fl});
             }
         }

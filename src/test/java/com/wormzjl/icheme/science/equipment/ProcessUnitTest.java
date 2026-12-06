@@ -229,6 +229,56 @@ class ProcessUnitTest {
     }
 
     @Test
+    void eachDesalterValveHasItsOwnUnpaintedStreamLabel() {
+        var shape = EquipmentShape.unit(Kind.DESALTER, 4.5, 11, Heading.NORTH, 0);
+        var facets = ProcessUnit.of(shape).mesh().facets();
+        for (var label : EnumSet.of(Mesh.Material.DESALTER_OIL_IN, Mesh.Material.DESALTER_WATER_IN,
+                Mesh.Material.DESALTER_OIL_OUT, Mesh.Material.DESALTER_BRINE_OUT)) {
+            assertEquals(-1, label.channel(), label.name());
+            assertEquals(1, facets.stream().filter(facet -> facet.material() == label).count(), label.name());
+        }
+    }
+
+    @Test
+    void theSmallStirredReactorHeadSpoolsHaveTangentBends() {
+        var reactor = EquipmentShape.unit(Kind.STIRRED_REACTOR, 1, 1, Heading.NORTH, 1);
+        for (var detail : RenderDetail.values()) {
+            var mesh = ProcessUnit.of(reactor).mesh(detail);
+            for (var role : EnumSet.of(Role.FEED, Role.VAPOUR_OUTLET, Role.VENT, Role.NITROGEN)) {
+                var spool = mesh.facets().stream().filter(facet -> facet.finish() == role).toList();
+                assertTrue(spool.stream().anyMatch(facet -> facet.shading() instanceof Mesh.Torus), role.toString());
+                assertFalse(spool.stream().anyMatch(facet -> facet.shading() instanceof Mesh.Sphere), role.toString());
+            }
+        }
+    }
+
+    @Test
+    void quenchRisersSweepIntoTheShellAtEachInjection() {
+        var kind = Kind.TRICKLE_BED_REACTOR;
+        for (double diameter : new double[]{1, 5}) {
+            for (int beds = 1; beds <= 4; beds++) {
+                int support = ProcessUnit.minSupport(kind, diameter, beds);
+                double tangent = support + TrickleBedReactorDesign.tangentLength(diameter, beds);
+                double top = TrickleBedReactorDesign.topZone(diameter);
+                double quench = TrickleBedReactorDesign.quenchZone(diameter);
+                for (int outlet : new int[]{0, 1}) {
+                    var reactor = EquipmentShape.unit(kind, diameter, beds, Heading.NORTH, support, ProcessUnit.Bank.ONE, outlet);
+                    var pipes = ProcessUnit.of(reactor).mesh().facets().stream()
+                            .filter(facet -> facet.material() == Mesh.Material.PIPE).map(Mesh.Facet::shading).distinct().toList();
+                    for (int riser = 1; riser <= Math.max(1, beds - 1); riser++) {
+                        double height = beds == 1 ? Math.min(tangent - top / 2, Math.floor(tangent) - .8)
+                                : tangent - top - riser * TrickleBedReactorDesign.bed(diameter) - (riser - .5) * quench;
+                        assertTrue(pipes.stream().anyMatch(s -> s instanceof Mesh.Torus bend
+                                && Math.abs(bend.centre()[1] + bend.bend() - height) < 1e-6), reactor + " riser " + riser);
+                        assertFalse(pipes.stream().anyMatch(s -> s instanceof Mesh.Sphere sphere
+                                && Math.abs(sphere.centre()[1] - height) < 1e-6), reactor + " riser " + riser);
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
     void builtInEquipmentTubesUseFittedElbows() {
         var pump = EquipmentShape.unit(Kind.PUMP, .15, 1, Heading.NORTH, 0)
                 .withDuty(MachineDuty.pump(UnitRatings.pumpFlow(.15), 100, 2));
@@ -1733,17 +1783,25 @@ class ProcessUnitTest {
             switch (nozzle.role()) {
                 case LIQUID_OUTLET -> {
                     double od = oil.defaultOd(), face = oil.face()[0] - PipeSizes.hub(od) - PipeSizes.flangeThickness(od);
-                    parts.addAll(drawn(shape, new DesalterDesign.Valve(new double[]{(a + od + face) / 2, oil.base()[1], oil.base()[2]}, od, 5)::draw));
+                    var valve = new DesalterDesign.Valve(new double[]{(a + od + face) / 2, oil.base()[1], oil.base()[2]}, od, 5);
+                    parts.addAll(drawn(shape, u -> valve.draw(u, Mesh.Material.DESALTER_OIL_OUT)));
                 }
-                case BOOT_DRAIN -> parts.addAll(drawn(shape, java.util.Objects.requireNonNull(DesalterDesign.brineValve(brine, y, r, depth, 1e9))::draw));
+                case BOOT_DRAIN -> {
+                    var valve = java.util.Objects.requireNonNull(DesalterDesign.brineValve(brine, y, r, depth, 1e9));
+                    parts.addAll(drawn(shape, u -> valve.draw(u, Mesh.Material.DESALTER_BRINE_OUT)));
+                }
                 case FEED -> {
                     double od = feed.defaultOd(), ball = .6 * od;
-                    parts.addAll(drawn(shape, new DesalterDesign.Valve(new double[]{a, at, zTee + 1}, od, 3)::draw));
+                    var valve = new DesalterDesign.Valve(new double[]{a, at, zTee + 1}, od, 3);
+                    parts.addAll(drawn(shape, u -> valve.draw(u, Mesh.Material.DESALTER_OIL_IN)));
                     parts.addAll(drawn(shape, u -> DesalterDesign.staticMixer(u, a, at, zTee - 1, od)));
                     parts.add(ProcessUnit.span(new double[]{a - ball, at - ball, zTee - ball}, new double[]{a + ball, at + ball, zTee + ball}));
                     branches.add(water);
                 }
-                case WATER -> parts.addAll(drawn(shape, new DesalterDesign.Valve(new double[]{a + 1, at, zTee}, water.defaultOd(), 5)::draw));
+                case WATER -> {
+                    var valve = new DesalterDesign.Valve(new double[]{a + 1, at, zTee}, water.defaultOd(), 5);
+                    parts.addAll(drawn(shape, u -> valve.draw(u, Mesh.Material.DESALTER_WATER_IN)));
+                }
                 default -> {
                     return OwnLine.NONE;
                 }

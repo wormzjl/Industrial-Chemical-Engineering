@@ -423,6 +423,26 @@ class LineGeometryTest {
     }
 
     @Test
+    void anEquipmentValveUsesTheInlineShouldersAroundTheEquipmentPipe() {
+        double outside = .25;
+        var key = key(Kind.VALVE, EAST, outside, new int[]{WEST, EAST}, 0, 0, false);
+        double halfLength = ValveGeometry.pressureBodySize(outside)[1];
+        for (var detail : RenderDetail.values()) {
+            var mesh = new Mesh(detail);
+            ValveGeometry.pressureOnPipe(mesh, key, Material.DESALTER_WATER_IN);
+            assertEquals(1, mesh.facets().stream().filter(facet -> facet.material() == Material.DESALTER_WATER_IN).count());
+            for (double side : new double[]{.5 - halfLength, .5 + halfLength}) {
+                assertTrue(mesh.facets().stream().anyMatch(facet -> facet.material() == Material.FLANGE
+                        && facet.positions().size() > 4
+                        && facet.positions().stream().allMatch(p -> Math.abs(p[0] - side) < 1e-9)),
+                        "The standard casting shoulder must close around a reduced equipment pipe");
+            }
+            assertTrue(ValveGeometry.pressure(key, true, detail).stream().anyMatch(p -> p.material() == Material.OPENING),
+                    "A valve used as a slide-over fitting retains its bore");
+        }
+    }
+
+    @Test
     void anOffsetRackExitUsesTangentBendsWhenTheDirectPathFits() {
         int code = 14; // 0.21875 m OD, west rack rim 11/32 m below the centered south rim.
         var key = new Key(Kind.PIPE, SOUTH, 1 << WEST | 1 << SOUTH, code,

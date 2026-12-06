@@ -83,3 +83,17 @@ The level gauge and large gas-turbine bearing-oil tubes already carry clips. Exc
 Native comparison renders retained every original polygon in the representative scenes. The added geometry per mount is 22, 28 or 46 steel facets for four-, six- or twelve-sided sections, plus two fastener faces. The BB5 fittings follow its auxiliary pipework detail level. All 111 selected equipment geometry, layout, saved-shape, desalter-port and conduit checks passed.
 
 The native drawing tool exported 21 reference scenes. Inspection covered isometric and both side views at the supported size extremes, and both AE-35 exhaust packages.
+
+## Reactor connections and the desalter wash valve
+
+The stirred reactor's jacket offsets and small-head nozzle spools use the shared tangent sweep. The reducer drawing and flow arrows start where each sweep meets the existing nozzle. The radius is set by the fixed tube and the available offset. The original collision envelope and registered cells are retained, including the cell swept by the 3.4 m reactor's raised vapour bend. A direct comparison matched the layout of all 165 supported stirred-reactor configurations.
+
+The trickle-bed quench risers use tangent sweeps into the reactor shell. At the multi-bed risers the sweep starts on the upper valve flange, leaving a straight leg below the valve. The intentional branch cores at the lower header remain.
+
+The desalter drawing uses the general pressure-control valve casting. The built-in mounting used its slide-over bore, designed around a 0.25 m valve body on the reported desalter. The wash-water pipe was drawn at 7/64 m OD. The 0.22 m opening in the casting was visible around the smaller pipe. The built-in valve now uses the inline casting shoulders and joins the nozzle geometry drawn by the equipment. Valve position, valve settings, nozzle position and pipe diameter are preserved.
+
+Four fixed positioner cover textures identify oil in, water in, oil out and brine out. The oil connections use the same amber as the desalter's tool markers, while wash water and brine use cyan. The covers retain the normal positioner mesh and have matching ordinary and LabPBR textures.
+
+The native geometry comparison at the sampled sizes changed the stirred reactor's pipework from 1,122 to 786 facets and the four-bed reactor's from 888 to 1,032. The four desalter cover labels replace the existing cover faces. The closed built-in valve shoulders remove the bore faces and use one disc per shoulder.
+
+Forty-four focused geometry, marking, rasterizer and layout tests passed. Native drawings covered both stirred-reactor sizes, the single-bed and mirrored four-bed trickle-bed configurations, and the small attached desalter pipe. The player-facing model checks used offline renders.

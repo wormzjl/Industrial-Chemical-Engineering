@@ -239,16 +239,24 @@ final class TrickleBedReactorDesign extends UnitDesign {
             u.solids.add(Solid.ring(a, a, yh - q / 2, yh + q / 2, rr - q / 2, rr + q / 2, from - q / 2 / rr, to + q / 2 / rr));
         }
         var fittings = new ArrayList<double[]>();
+        double riserRadius = rq / 2;
+        int riserSides = riserRadius < .05 ? 6 : 12;
         for (int k = 1; k <= risers; k++) {
             double t = t0 + spread * (k - 1) * step, y = quench[k - 1];
             double[] foot = around(a, a, rr, t, yh), bend = around(a, a, rr, t, y), into = around(a, a, wall - .05, t, y);
-            u.line(rq / 2, Material.PIPE, foot, bend, into);
             if (k > 1) pipework.sphere(foot, .52 * q, nq, Material.PIPE);
-            u.mesh.ring(new Frame(around(a, a, wall + .04, t, y), outward(t), UP), rq / 2, PipeSizes.flange(rq) / 2 + .02, 0, .08, 12, 3, Material.FLANGE);
-            u.solids.add(Solid.rod(new double[]{foot[0], 0, foot[2]}, 1, yh, y, rq / 2, 0));
-            u.solids.add(Solid.ring(a, a, y - rq / 2, y + rq / 2, wall - .05, rr + rq / 2, t - rq / 2 / wall, t + rq / 2 / wall));
+            u.mesh.ring(new Frame(around(a, a, wall + .04, t, y), outward(t), UP), riserRadius, PipeSizes.flange(rq) / 2 + .02, 0, .08, 12, 3, Material.FLANGE);
+            u.solids.add(Solid.rod(new double[]{foot[0], 0, foot[2]}, 1, yh, y, riserRadius, 0));
+            u.solids.add(Solid.ring(a, a, y - riserRadius, y + riserRadius, wall - .05, rr + riserRadius, t - riserRadius / wall, t + riserRadius / wall));
             fittings.add(new double[]{y - .2, y + .2});
-            if (beds > 1) u.valve(foot[0], wanted.get(beds - 1 - k) + Access.DECK + .8, foot[2], rq / 2, outward(t));
+            double[] start = foot;
+            if (beds > 1) {
+                double flangeTop = u.valve(foot[0], wanted.get(beds - 1 - k) + Access.DECK + .8, foot[2], riserRadius, outward(t));
+                start = new double[]{foot[0], flangeTop, foot[2]};
+                u.line(riserRadius, riserSides, Material.PIPE, foot, start);
+            }
+            // The upper spool starts at the valve flange, limiting the bend to the clearance above it.
+            u.roundedTube(riserRadius, riserSides, Material.PIPE, start, bend, into);
         }
         if (beds == 1 && yh - PORT_ROW >= 1.2) u.valve(port[0], (PORT_ROW + yh) / 2, port[2], q / 2, facing);
 
