@@ -254,9 +254,11 @@ public final class EquipmentServices {
             var other = place.at(0, -ds * side, 0);
             power = new SocketGeometry.Socket(other[0], other[1], other[2], face(scale(s, -ds)), false);
         }
-        // Motor and desalter feeds are bronze service conduit; the others stay steel pipe.
-        var feed = north.kind() == EquipmentShape.Kind.MOTOR || north.kind() == EquipmentShape.Kind.DESALTER
-                ? Material.SERVICE_CONDUIT : Material.PIPE;
+        // Motor, generator and desalter feeds are bronze service conduit; the others stay steel pipe.
+        var feed = switch (north.kind()) {
+            case MOTOR, GENERATOR, DESALTER -> Material.SERVICE_CONDUIT;
+            default -> Material.PIPE;
+        };
         feeds(mesh, north, unit, place, feed);
         // The instruments' cable enters the case's back low on its data side (the wiring's no-top-entry rule).
         var entry = place.at(-CASE_DEPTH / 2, ds * .09, -CASE_HEIGHT / 2 + .07);

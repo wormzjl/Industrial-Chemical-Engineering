@@ -26,6 +26,20 @@ class EquipmentServicesTest {
     }
 
     @Test
+    void motorGeneratorAndDesalterFeedsAreBronzeConduitAndOtherFeedsSteel() {
+        var bronze = EnumSet.of(EquipmentShape.Kind.MOTOR, EquipmentShape.Kind.GENERATOR, EquipmentShape.Kind.DESALTER);
+        var seen = EnumSet.noneOf(EquipmentShape.Kind.class);
+        for (var shape : EquipmentLayoutGoldenTest.shapes()) {
+            var services = ShapeRasterizer.services(shape);
+            if (services.power() == null) continue;
+            boolean conduit = services.polygons().stream().anyMatch(p -> p.material() == Mesh.Material.SERVICE_CONDUIT);
+            assertEquals(bronze.contains(shape.kind()), conduit, shape.toString());
+            seen.add(shape.kind());
+        }
+        assertTrue(seen.containsAll(bronze), "The golden shapes hold every bronze-fed kind: " + seen);
+    }
+
+    @Test
     void serviceConduitTurnsWithoutOverlappingTheOutsideCorner() {
         var mesh = new Mesh();
         EquipmentServices.tube(mesh, List.of(new double[]{-1, 0, 0}, new double[3], new double[]{0, 0, 1}), true, true, Mesh.Material.PIPE);
