@@ -109,6 +109,8 @@ Use `-Donly=guide-items` with `GuiPrototypes` to render the Field Guide item bro
 
 ## History
 
+- 2026-12-06, batch 2026-12-04-test-world-pump-control (the alarm sound port): `GuiPrototypes.alarmBeaconWindow` draws the alarm beacon's screen at the heights that 464 by 254 and 320 by 240 windows give it (`alarm-beacon-sound-464x254`, `alarm-beacon-sound-320x240`), at the top and scrolled to the Sound group, in both themes. Run `-Donly=alarm-beacon -Dfocus=Sound` with Gson on the class path; `alarm-beacon-sound` shows the full column.
+
 - 2026-12-05: added the approved Field Guide Items split view and its compact and scrolled renders.
 
 - 2026-12-05, batch 2026-12-04-test-world-pump-control: `CoolingOverviewRender.java` shows one target-temperature field for induced draft and measured readings for both tower designs. Run `GuiPrototypes` with `-Donly=cooling-overview-built`.
