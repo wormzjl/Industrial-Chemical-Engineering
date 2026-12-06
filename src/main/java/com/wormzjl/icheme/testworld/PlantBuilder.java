@@ -103,6 +103,7 @@ public final class PlantBuilder {
     private boolean removing;
     public final FluidWorldAuthority world;
     public final BlockPos base, low, high;
+    private final Paint equipmentPaint;
     public final List<Vessel> structures = new ArrayList<>();
     public final LinkedHashSet<BlockPos> devices = new LinkedHashSet<>();
     public final Set<BlockPos> reserved = new HashSet<>();
@@ -124,11 +125,16 @@ public final class PlantBuilder {
      * {@code base} in the same box; nothing of the plant reads a GameTest's helper.
      */
     public PlantBuilder(ServerLevel level, BlockPos base, BlockPos below, BlockPos above) {
+        this(level, base, below, above, Paint.DEFAULT);
+    }
+
+    PlantBuilder(ServerLevel level, BlockPos base, BlockPos below, BlockPos above, Paint equipmentPaint) {
         this.level = level;
         world = FluidWorldAuthority.find(level.getServer()).orElseThrow();
         this.base = base;
         low = base.offset(below);
         high = base.offset(above);
+        this.equipmentPaint = equipmentPaint;
     }
 
     /** Holds the plant's chunks loaded while it is built and checked: a claim of the test world's ledger ({@link ForcedChunks}). */
@@ -307,7 +313,7 @@ public final class PlantBuilder {
 
     public Vessel place(EquipmentShape shape, int dx, int dy, int dz) {
         var origin = base.offset(dx, dy, dz);
-        EquipmentStructure.place(level, origin, shape, Paint.DEFAULT, Integer.MAX_VALUE);
+        EquipmentStructure.place(level, origin, shape, equipmentPaint, Integer.MAX_VALUE);
         var vessel = new Vessel(origin, shape);
         structures.add(vessel);
         for (var p : ShapeRasterizer.ports(shape)) reserved.add(origin.offset(p.cell().x() + p.dx(), p.cell().y() + p.dy(), p.cell().z() + p.dz()));

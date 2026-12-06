@@ -4,6 +4,7 @@ import com.google.gson.JsonElement;
 import com.mojang.serialization.JsonOps;
 import com.wormzjl.icheme.IChemE;
 import com.wormzjl.icheme.registry.ModBlocks;
+import com.wormzjl.icheme.science.equipment.Paint;
 import com.wormzjl.icheme.science.material.MaterialRuntime;
 import com.wormzjl.icheme.world.level.block.ProcessSimulatorBlock;
 import com.wormzjl.icheme.world.level.block.entity.ProcessSimulatorBlockEntity;
@@ -53,6 +54,9 @@ import java.util.function.Consumer;
  */
 public final class ColumnTestWorld {
     private ColumnTestWorld() {}
+
+    /** Pale equipment bodies and neutral gray support steel for the refinery and its control yard. */
+    static final Paint EQUIPMENT_PAINT = new Paint(0xE4E4DA, 0x889091);
 
     /** The preset's key. */
     public static final ResourceKey<WorldPreset> PRESET = ResourceKey.create(Registries.WORLD_PRESET, ResourceLocation.fromNamespaceAndPath(com.wormzjl.icheme.IChemE.MOD_ID, "column_test"));
@@ -183,7 +187,7 @@ public final class ColumnTestWorld {
         level.getChunk(at.getX() >> 4, at.getZ() >> 4);
         int ground = level.getHeight(Heightmap.Types.WORLD_SURFACE, at.getX(), at.getZ());
         var base = new BlockPos(at.getX(), ground, at.getZ());
-        var rig = CrudeUnitPlant.rig(level, base, options);
+        var rig = CrudeUnitPlant.rig(level, base, options, EQUIPMENT_PAINT);
         rig.build();
         IChemE.LOGGER.info("column_test_world built origin={} devices={} structures={} box={}..{}", base.toShortString(), rig.plant.devices.size(), rig.plant.structures.size(),
                 rig.plant.low.toShortString(), rig.plant.high.toShortString());

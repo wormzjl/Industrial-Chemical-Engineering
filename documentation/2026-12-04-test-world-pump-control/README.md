@@ -75,6 +75,7 @@ The owner saw the test world's desalter put out no products, its wash water stru
 - 2026-12-05: audited the shared DCS connection rules and fixed physical nozzle and inline fitting mapping across equipment. [Connection rules](GUI_BATCH_REVIEW.md#connection-rules-for-built-equipment).
 - 2026-12-05: connected the desalter relief outlet in the physical graph and DCS and corrected opacity when compositing equipment symbols. [Relief connection](GUI_BATCH_REVIEW.md#desalter-relief-connection) · [Display opacity](GUI_BATCH_REVIEW.md#opacity-of-equipment-symbols-on-the-display-screen).
 - 2026-12-05: aligned the DCS pipe drag indicator with the panned and zoomed route. [Drag indicator](GUI_BATCH_REVIEW.md#dcs-pipe-drag-indicator).
+- 2026-12-06: applied one brighter equipment paint scheme to new test refineries and their control yards. [Shared test-world paint](PIPELINE_PAINT_REVIEW.md#shared-test-world-equipment-paint).
 
 ## Documents
 

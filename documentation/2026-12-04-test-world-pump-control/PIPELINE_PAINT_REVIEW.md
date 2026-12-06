@@ -35,3 +35,9 @@ The shell-and-tube exchanger's end cover keeps the body paint inside the shell d
 Thirty-two focused paint, reflection and equipment layout checks passed. The offline exchanger comparison matched all checked surface areas and bounds and showed the bare flange against a steel elbow. An independently painted connection retained its own neck and flange colors. The steel texture's shorter repeat increased the exported exchanger mesh from 2,999 to 3,072 polygons through tiling.
 
 The revised cover matches the original face area and bolt and nozzle geometry. The painted close-up shows the continuous steel outer ring. The equipment layout gate passed, and the four reference models show the revision at small, standard, crossflow and large paired sizes.
+
+## Shared test-world equipment paint
+
+New column test worlds use one scheme for the refinery and the control-yard demonstrations. Equipment bodies use pale silver-gray `#E4E4DA` and the painted structure channel uses neutral gray `#889091`. The existing paint channels distinguish the shell and painted cladding from the supports and skirts. Flanges, fasteners, and other fixed finishes use their own materials. Existing equipment keeps the paint recorded at placement.
+
+The software comparison reads the palette from the compiled generator and draws the current column, fired heater, exchanger and pump meshes with the game's sprites. `ControlExamplesTest` passed all seven checks.
