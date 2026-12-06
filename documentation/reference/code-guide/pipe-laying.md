@@ -4,7 +4,7 @@ Up: [code guide](README.md). Related: [equipment geometry](equipment-geometry.md
 
 ## Contract and ownership
 
-The Piping Multitool selects Pipe, Data cable or Power. These modes share the interaction state machine, targeting, route search, spatial admission, immutable layout, server command, inventory/permission checks, collision/picking, open-end marks and structural refresh. `PipeLayingClient` and `CableLayingClient` are domain adapters, not independent placement engines. `LineLaying` also holds the common refusal/message vocabulary; there is one server command engine for the three modes.
+The Piping Multitool lays in Pipe, Data cable or Power mode; Pipe Resize and Paint are ordinary item interactions of `PipeLayingToolItem.onItemUseFirst` (`LineToolSession.laying` passes them to the item, `LineLaying` refuses an edit mode; flow in [instrument accessories](instrument-accessories.md)). The three laying modes share the interaction state machine, targeting, route search, spatial admission, immutable layout, server command, inventory/permission checks, collision/picking, open-end marks and structural refresh. `PipeLayingClient` and `CableLayingClient` are domain adapters, not independent placement engines. `LineLaying` also holds the common refusal/message vocabulary; there is one server command engine for the three modes.
 
 | Decision | Owner | Domain adapter |
 |---|---|---|
@@ -21,7 +21,7 @@ The Piping Multitool selects Pipe, Data cable or Power. These modes share the in
 
 Metallic pipe arms, elbows, reducers, tees, spool flanges, inline fittings and fluid rack lanes share the equipment satin renderer. The renderer reads the same geometry keys as the chunk model. [Client rendering](client-rendering.md) covers paint, lighting and invalidation.
 
-A centred 90-degree elbow fits a circular sweep between its two ends. Where an off-center turn needs an offset, the fitter prefers a single offset that can take a bend radius of at least one pipe diameter. Wide flanged elbows shorten the drawn weld neck to keep the curve tangent to both legs. The flange face and its mating diameter stay at the block boundary. If the first off-center curves are too tight, the mesher tries tangent bends on the direct offset before using the compact corner. Oversized legacy lines taper within the fitting where a full-width bend cannot fit in one block.
+A centred 90-degree elbow fits a circular sweep between its two ends. Where an off-center turn needs an offset, the fitter prefers a single offset that can take a bend radius of at least one pipe diameter. Wide flanged elbows shorten the drawn weld neck to keep the curve tangent to both legs. The flange face and its mating diameter stay at the block boundary. If the first off-center curves are too tight, the mesher tries tangent bends on the direct offset before using the compact corner. A straight run draws one strip through the cell, split only at a spool, with its texture phase anchored to the block. Lines wider than a full-width bend allows taper within the fitting where a full-width bend cannot fit in one block.
 
 An offset two-ended plain data or power conduit uses `ConduitBend` when its swept profile fits inside the cell and meets the bend-radius limit. The curve shares its centerline with the shape used for picking and removal previews. The face points and collar axes come from the saved connection. Conduits that need a tighter fit and displaced rack lanes use the fitted pipe mesh.
 
