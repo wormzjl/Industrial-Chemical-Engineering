@@ -64,10 +64,12 @@ package com.wormzjl.icheme.network;
  * each {@code wallLinks} row's {@code revision}, and a picked stream's ({@code pickStream}) {@code tick} and composition
  * {@code massFraction}; its flows are now the net transport. The wall's own settings payload ({@code control_wall},
  * {@code WallEdit}) was removed in the same batch. A built vessel's plant-sheet tile names each nozzle port's direction.
+ * {@code icheme-40} carries an alarm beacon's horn sound ({@code AlarmSound}, by name) in {@code alarm_edit}'s settings and the
+ * beacon's settings view.
  */
 public final class NetworkProtocol {
     /** The version every registrar of the mod carries. */
-    public static final String VERSION = "icheme-39";
+    public static final String VERSION = "icheme-40";
 
     private NetworkProtocol() {
     }

@@ -1146,7 +1146,30 @@ public final class GuiPrototypes {
                 alarmBeacon("alarm-beacon", new com.wormzjl.icheme.client.gui.common.AlarmColumns.View(true, false, "LT-0012 / LEVEL", false, true, "%", "ACTIVE", "84.2", "%", true, ""),
                         Map.of("name", "DRUM HIGH LEVEL", "threshold", "80")),
                 alarmBeacon("alarm-beacon-any", new com.wormzjl.icheme.client.gui.common.AlarmColumns.View(true, true, "", false, true, "m", "CLEAR", "", "", true, ""),
-                        Map.of("name", "HEATER TRIP")));
+                        Map.of("name", "HEATER TRIP")),
+                // The horn's sound (owner jobs, 2026-12-04): the evacuation sweep chosen, amber until Apply's answer.
+                alarmBeacon("alarm-beacon-sound", new com.wormzjl.icheme.client.gui.common.AlarmColumns.View(true, false, "LT-0012 / LEVEL", false, true, "%", "CLEAR",
+                                "12.0", "%", true, "", com.wormzjl.icheme.runtime.control.AlarmSound.DIN_SWEEP, true),
+                        Map.of("name", "DRUM HIGH LEVEL", "threshold", "80")),
+                alarmBeaconWindow("alarm-beacon-sound-464x254", 254), alarmBeaconWindow("alarm-beacon-sound-320x240", 240));
+    }
+
+    /**
+     * The beacon's screen as a window of height {@code window} shows it (batch 2026-12-04-test-world-pump-control, the alarm sound
+     * port): {@code AlarmBeaconScreen}'s height, min(300, window − 8), its column in a scrolled view; the scrolled frames go to
+     * {@code -Dfocus=Sound}'s group, the evacuation sweep chosen and amber.
+     */
+    static Prototype alarmBeaconWindow(String name, int window) {
+        var view = new com.wormzjl.icheme.client.gui.common.AlarmColumns.View(true, false, "LT-0012 / LEVEL", false, true, "%", "CLEAR",
+                "12.0", "%", true, "", com.wormzjl.icheme.runtime.control.AlarmSound.DIN_SWEEP, true);
+        var rows = com.wormzjl.icheme.client.gui.common.AlarmColumns.rows(view, ALARM_TEXT);
+        int h = Math.min(300, window - 8);
+        return new Prototype(name, 246, h, (d, s) -> {
+            d.skin.title(d.c, 10, 10, "Alarm beacon AL-0A1B2C3D");
+            doorColumn(d, rows, new Rect(10, DialogColumns.TOP, d.w - 20, d.h - DialogColumns.TOP - DialogColumns.FOOTER),
+                    Map.of("name", "DRUM HIGH LEVEL", "threshold", "80"), name);
+            d.skin.button(d.c, DialogColumns.footer(d.w, d.h, 1).get(0), "Apply", Skin.Press.PRIMARY, false);
+        }, true);
     }
 
     static Prototype gauge() {

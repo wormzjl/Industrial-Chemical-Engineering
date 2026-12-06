@@ -2,6 +2,8 @@ package com.wormzjl.icheme.client.gui.common;
 
 import com.wormzjl.icheme.client.gui.common.kit.Column;
 import com.wormzjl.icheme.client.gui.common.kit.Measure;
+import com.wormzjl.icheme.client.gui.common.kit.Palette;
+import com.wormzjl.icheme.runtime.control.AlarmSound;
 
 import java.util.*;
 
@@ -13,7 +15,8 @@ import static org.junit.jupiter.api.Assertions.*;
  * The alarm beacon's door (batch 2026-11-15-fluid-interfaces, W9, plan section 5.3): every text it names has its English
  * line; each mode fits the door at full width and narrowed for its bar, boxes and units in line; the condition and its
  * threshold show only for an input that is not an alarm channel; the drafts' positions are latched; a widget keeps its
- * slot while the status and the reading change.
+ * slot while the status and the reading change; the horn's eight sounds are choices with their full labels, the chosen one amber
+ * while it waits for Apply (owner jobs, 2026-12-04).
  */
 public class AlarmColumnsTest {
     private static final Measure M = Measure.fixed(6);
@@ -29,6 +32,7 @@ public class AlarmColumnsTest {
         out.put("any alarm", new AlarmColumns.View(true, true, "", false, true, "m", "NO_SIGNAL", "", "", false, ""));
         out.put("off", new AlarmColumns.View(false, false, "", false, true, "m", "OFF", "", "", true, ""));
         out.put("waiting", new AlarmColumns.View(false, false, "", false, true, "m", "WAITING", "", "", true, "…"));
+        out.put("sound pending", new AlarmColumns.View(true, false, "LT-0012 / LEVEL", false, true, "%", "CLEAR", "12.0", "%", true, "", AlarmSound.DIN_SWEEP, true));
         return out;
     }
 
@@ -122,6 +126,36 @@ public class AlarmColumnsTest {
         assertEquals(List.of("back", "inputs:prev", "inputs:next"), List.copyOf(page.keySet()));
         assertFalse(page.get("inputs:prev").active());
         assertTrue(page.get("inputs:next").active());
+    }
+
+    private static List<Column.Choice> sounds(List<? extends Column.Row> rows) {
+        var out = new ArrayList<Column.Choice>();
+        for (var row : rows) {
+            if (row instanceof Column.Group g) out.addAll(sounds(g.rows()));
+            if (row instanceof Column.Choice c && c.action() != null && c.action().startsWith(AlarmColumns.SOUND)) out.add(c);
+        }
+        return out;
+    }
+
+    /** Every mode lists the eight sounds in order, the chosen one marked; amber only while the choice waits for Apply. */
+    @Test
+    void theSoundsAreChoicesWithTheChosenOneAmberWhilePending() {
+        var t = new HeatControlColumnTest.Recording("gui.icheme.");
+        for (var e : views().entrySet()) {
+            var choices = sounds(AlarmColumns.rows(e.getValue(), t::get));
+            assertEquals(Arrays.stream(AlarmSound.values()).map(s -> AlarmColumns.SOUND + s.name()).toList(), choices.stream().map(Column.Choice::action).toList(), e.getKey());
+            assertEquals(List.of(e.getValue().sound()), Arrays.stream(AlarmSound.values()).filter(s -> choices.get(s.ordinal()).selected()).toList(), e.getKey());
+        }
+        var pending = sounds(AlarmColumns.rows(views().get("sound pending"), t::get));
+        assertEquals(Palette.WARN, pending.get(AlarmSound.DIN_SWEEP.ordinal()).colour(), "the waiting choice is amber");
+        assertTrue(pending.stream().filter(c -> !c.selected()).allMatch(c -> c.colour() == 0));
+        var applied = sounds(AlarmColumns.rows(views().get("level above"), t::get));
+        assertTrue(applied.get(AlarmSound.MOTOR_SIREN.ordinal()).selected() && applied.get(AlarmSound.MOTOR_SIREN.ordinal()).colour() == 0, "the default, applied");
+        assertEquals("Evacuation sweep (DIN)", pending.get(AlarmSound.DIN_SWEEP.ordinal()).title(), "the full label");
+        // A reader hears a sound but chooses none: the same choices, the hover says so.
+        var reader = sounds(AlarmColumns.rows(views().get("level above"), false, t::get));
+        assertEquals(8, reader.size());
+        assertEquals(t.get("alarm_beacon.sound.listen"), reader.getFirst().hint());
     }
 
     private static Column.Selector selector(List<Column.Row> rows) {

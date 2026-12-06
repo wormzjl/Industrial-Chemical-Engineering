@@ -174,8 +174,11 @@ public final class ModBlocks {
     public static final DeferredHolder<SoundEvent,SoundEvent> EJECTOR_JET=loop("ejector_jet");
     /** A hand valve's quarter turn at the click, a one-shot (owner 2026-11-10: tools/process-sounds/valve_turn_candidates.py). */
     public static final DeferredHolder<SoundEvent,SoundEvent> VALVE_TURN=loop("valve_turn");
-    /** The alarm beacon's horn (W9, decision A8): a loop, heard to about 48 blocks. */
-    public static final DeferredHolder<SoundEvent,SoundEvent> ALARM_HORN=SOUNDS.register("alarm_horn",()->SoundEvent.createFixedRangeEvent(ResourceLocation.fromNamespaceAndPath(IChemE.MOD_ID,"alarm_horn"),48));
+    /**
+     * The alarm beacon's horn sounds (W9, decision A8; owner jobs 2026-12-04: one a beacon chooses, {@link com.wormzjl.icheme.runtime.control.AlarmSound}):
+     * loops, each heard to about 48 blocks, by sound.
+     */
+    public static final java.util.Map<com.wormzjl.icheme.runtime.control.AlarmSound,DeferredHolder<SoundEvent,SoundEvent>> ALARM_SOUNDS=alarmSounds();
     /** A pipe a blast destroyed (batch 2026-11-15-pollution-system, WP6a; tools/process-sounds/pipe_burst_synth.py): the rupture, then a gas hiss, a liquid gush or nothing. One-shots. */
     public static final DeferredHolder<SoundEvent,SoundEvent> PIPE_BURST_GAS=loop("pipe_burst_gas"),PIPE_BURST_LIQUID=loop("pipe_burst_liquid"),PIPE_BURST_EMPTY=loop("pipe_burst_empty");
     /**
@@ -186,6 +189,11 @@ public final class ModBlocks {
             METER_TICK_FAST=loop("meter_tick_fast");
     /** The fixed pollution monitor's horn (WP10): a 2 s one-shot, played at the block every 2 s while its lamp is red (tools/process-sounds/gas_alarm_synth.py). */
     public static final DeferredHolder<SoundEvent,SoundEvent> GAS_ALARM=loop("gas_alarm");
+    private static java.util.Map<com.wormzjl.icheme.runtime.control.AlarmSound,DeferredHolder<SoundEvent,SoundEvent>> alarmSounds(){
+        var out=new java.util.EnumMap<com.wormzjl.icheme.runtime.control.AlarmSound,DeferredHolder<SoundEvent,SoundEvent>>(com.wormzjl.icheme.runtime.control.AlarmSound.class);
+        for(var s:com.wormzjl.icheme.runtime.control.AlarmSound.values())out.put(s,SOUNDS.register(s.asset(),()->SoundEvent.createFixedRangeEvent(ResourceLocation.fromNamespaceAndPath(IChemE.MOD_ID,s.asset()),48)));
+        return java.util.Collections.unmodifiableMap(out);
+    }
     private static DeferredHolder<SoundEvent,SoundEvent> loop(String name){return SOUNDS.register(name,()->SoundEvent.createVariableRangeEvent(ResourceLocation.fromNamespaceAndPath(IChemE.MOD_ID,name)));}
 
     private ModBlocks() {

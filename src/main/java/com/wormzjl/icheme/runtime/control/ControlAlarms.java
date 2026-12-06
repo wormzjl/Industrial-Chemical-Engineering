@@ -31,7 +31,9 @@ final class ControlAlarms {
     static final int PAGE = 64;
 
     private sealed interface Request permits Edit, Acknowledgement, ConsoleAcknowledgement {}
-    private record Edit(AlarmBeaconMenu menu, long sequence, UUID id, long revision, AlarmSettings settings) implements Request {}
+    /** A beacon screen's settings form: the answers go to its menu's {@code commands}. */
+    private record Edit(com.wormzjl.icheme.world.inventory.ControlMenuCommands commands, long sequence, UUID id, long revision, AlarmSettings settings)
+            implements Request {}
     private record Acknowledgement(UUID id, Consumer<Boolean> outcome) implements Request {}
     /** An operator's acknowledgement at a console (brief 15): alarm {@code alarm}, or every one it lists (null). */
     private record ConsoleAcknowledgement(ControlPanelMenu menu, long sequence, @Nullable UUID alarm) implements Request {}
@@ -212,6 +214,8 @@ final class ControlAlarms {
         if (!port.equals(facts.port(alarm.id()))) facts.port(port);
         facts.alarm(alarm);
         if (!alarm.id().equals(beacon.identity()) || !port.equals(beacon.dataPort())) beacon.bind(alarm.id(), port);
+        // The horn's sound at once, on the block entity in hand: a loading chunk may not be found by draw's lookup yet.
+        beacon.show(alarm.settings().sound());
         draw(alarm);
     }
 
@@ -237,15 +241,23 @@ final class ControlAlarms {
     }
 
     void edit(AlarmBeaconMenu menu, long sequence, UUID id, long revision, AlarmSettings settings) {
-        var commands = menu.commands();
+        edit(menu.commands(), menu.alarm().equals(id) && menu.canEdit(), sequence, id, revision, settings);
+    }
+
+    /**
+     * A settings form for beacon {@code id} from a screen whose answers go to {@code commands}, {@code editor} where its player may
+     * edit that beacon: queued, applied at the cadence ({@link #applyEdits}); answered CHANGED at once for no beacon or no editor,
+     * BUSY where the queue is full.
+     */
+    void edit(com.wormzjl.icheme.world.inventory.ControlMenuCommands commands, boolean editor, long sequence, UUID id, long revision, AlarmSettings settings) {
         if (!commands.begin(sequence)) return;
         var alarm = facts.alarm(id);
-        if (alarm == null || !menu.alarm().equals(id) || !menu.canEdit()) {
+        if (alarm == null || !editor) {
             commands.answer(sequence, alarm == null ? -1 : alarm.revision(), ColumnCommands.CHANGED);
         } else if (requests.size() >= 4096) {
             commands.answer(sequence, alarm.revision(), ColumnCommands.BUSY);
         } else {
-            requests.addLast(new Edit(menu, sequence, id, revision, settings));
+            requests.addLast(new Edit(commands, sequence, id, revision, settings));
         }
     }
 
@@ -290,7 +302,7 @@ final class ControlAlarms {
             }
             var edit = (Edit) request;
             var alarm = facts.alarm(edit.id());
-            var commands = edit.menu().commands();
+            var commands = edit.commands();
             if (alarm == null || !commands.matches(edit.id(), edit.revision(), alarm.revision())) {
                 commands.answer(edit.sequence(), alarm == null ? -1 : alarm.revision(), ColumnCommands.CHANGED);
                 continue;
@@ -410,7 +422,10 @@ final class ControlAlarms {
         return status.getOrDefault(id, AlarmLaw.Status.OFF);
     }
 
-    /** Replay a cached decision on a matching block in an already loaded chunk. */
+    /**
+     * Replay a cached decision on a matching block in an already loaded chunk, and the horn's sound its settings name (owner jobs,
+     * 2026-12-04: display data on the block entity, sent to the clients with its update tag only when it changes).
+     */
     private void draw(ControlFacts.Alarm alarm) {
         var level = levels.apply(alarm.dimension());
         var pos = alarm.position();
@@ -420,6 +435,7 @@ final class ControlAlarms {
         if (!state.is(ModBlocks.ALARM_BEACON.get())
                 || !(chunk.getBlockEntity(pos) instanceof AlarmBeaconBlockEntity beacon)
                 || !beacon.identity().equals(alarm.id())) return;
+        beacon.show(alarm.settings().sound());
         var lamp = drawn(status(alarm.id()));
         if (state.getValue(AlarmBeaconBlock.STATE) != lamp)
             level.setBlock(pos, state.setValue(AlarmBeaconBlock.STATE, lamp), Block.UPDATE_ALL);
