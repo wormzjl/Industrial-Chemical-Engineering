@@ -52,7 +52,7 @@ class ClientBoundaryTest {
 
     private static final Pattern CLIENT_TYPE = Pattern.compile("com\\.wormzjl\\.icheme\\.(client(?:\\.[a-z_]\\w*)*\\.[A-Z]\\w*|client\\.\\*|client(?:\\.[a-z_]\\w*)*\\.\\*)");
     private static final Pattern VANILLA_CLIENT = Pattern.compile("net\\.minecraft\\.client\\.");
-    private static final Pattern NEOFORGE_CLIENT = Pattern.compile("net\\.neoforged\\.neoforge\\.client\\.(?!model\\.data\\.)");
+    private static final Pattern NEOFORGE_CLIENT = Pattern.compile("net\\.neoforged\\.neoforge\\.client\\.(?!model\\.data\\.)|com\\.mojang\\.blaze3d\\.");
     private static final Pattern COMPAT_NAME = Pattern.compile("\\b(CreateCompatClient|CreateCouplingRenderer|CuriosRespiratorClient|IChemEJeiPlugin)\\b");
 
     @Test
@@ -61,19 +61,46 @@ class ClientBoundaryTest {
         for (var entry : sources().entrySet()) {
             var file = entry.getKey();
             if (clientSide(file) || ALLOWED_FILES.containsKey(file)) continue;
-            var lines = entry.getValue().split("\n", -1);
-            for (int i = 0; i < lines.length; i++) {
-                var line = lines[i];
-                if (VANILLA_CLIENT.matcher(line).find() || NEOFORGE_CLIENT.matcher(line).find()) violations.add(file + ":" + (i + 1) + " " + line.strip());
-                var client = CLIENT_TYPE.matcher(line);
-                while (client.find())
-                    if (!NEUTRAL.containsKey(client.group(1))) violations.add(file + ":" + (i + 1) + " " + client.group());
-                var compat = COMPAT_NAME.matcher(line);
-                if (compat.find()) violations.add(file + ":" + (i + 1) + " " + compat.group());
-            }
+            violations.addAll(violations(file, entry.getValue()));
         }
         if (!violations.isEmpty())
             fail("common classes name client classes; route them through ClientHooks:\n  " + String.join("\n  ", violations));
+    }
+
+    /** The scan finds each kind of client reference and passes the allowed ones. */
+    @Test
+    void theScanFindsEachKindOfClientReference() {
+        var source = LayeringTest.stripJava(String.join("\n",
+                "import com.wormzjl.icheme.client.DataControlRenderer;",
+                "import com.wormzjl.icheme.client.gui.*;",
+                "import net.minecraft.client.Minecraft;",
+                "import net.neoforged.neoforge.client.event.ScreenEvent;",
+                "import net.neoforged.neoforge.client.model.data.ModelData;",
+                "import com.mojang.blaze3d.vertex.PoseStack;",
+                "class A { void f() { com.wormzjl.icheme.client.MoverSounds.track(this); }",
+                "  void g() { CreateCompatClient.register(null); }",
+                "  Object c = com.wormzjl.icheme.client.ClientConfig.SPEC;",
+                "  void h() { com.wormzjl.icheme.ClientHooks.client().openGuide(); }",
+                "  // com.wormzjl.icheme.client.WallWeeps.track(this);",
+                "  String s = \"net.minecraft.client.Minecraft\"; }"));
+        var found = violations("x/A.java", source);
+        assertTrue(found.size() == 7, "seven: a client import, a wildcard, vanilla, a NeoForge event, blaze3d, a full-name call and a"
+                + " client integration class; not the model data, the neutral class, the hook, the comment or the string: " + found);
+    }
+
+    private static java.util.List<String> violations(String file, String stripped) {
+        var out = new ArrayList<String>();
+        var lines = stripped.split("\n", -1);
+        for (int i = 0; i < lines.length; i++) {
+            var line = lines[i];
+            if (VANILLA_CLIENT.matcher(line).find() || NEOFORGE_CLIENT.matcher(line).find()) out.add(file + ":" + (i + 1) + " " + line.strip());
+            var client = CLIENT_TYPE.matcher(line);
+            while (client.find())
+                if (!NEUTRAL.containsKey(client.group(1))) out.add(file + ":" + (i + 1) + " " + client.group());
+            var compat = COMPAT_NAME.matcher(line);
+            if (compat.find()) out.add(file + ":" + (i + 1) + " " + compat.group());
+        }
+        return out;
     }
 
     /** The neutral classes, and the client classes they import in turn, name no Minecraft or NeoForge client class. */
