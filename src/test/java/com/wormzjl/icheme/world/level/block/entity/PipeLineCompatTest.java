@@ -3,6 +3,7 @@ package com.wormzjl.icheme.world.level.block.entity;
 import com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology;
 import com.wormzjl.icheme.science.equipment.Paint;
 import com.wormzjl.icheme.science.equipment.RackGeometry;
+import com.wormzjl.icheme.world.level.block.PipeRackAnchors;
 import com.wormzjl.icheme.world.level.block.entity.PipeRackBlockEntity.Lane;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.TagParser;
@@ -21,7 +22,8 @@ import static org.junit.jupiter.api.Assertions.*;
  *
  * <p>The pipe rack's saved lane copies (plan 8 and RACK_LAYERS_PLAN RD9): read by name, validated, a damaged or
  * repeated lane dropped with the others kept (the ledger's registration, the fact, restores it at the next load), and
- * every corpus image under {@code compat/racks/} still reads to what it was saved with.</p>
+ * every corpus image under {@code compat/racks/} still reads to what it was saved with; {@code rack-3-grid} holds both
+ * seam lanes (options 15 and 16, five and six positions) and a grid bay's saved anchor.</p>
  */
 class PipeLineCompatTest {
     private static final Path PIPES = Path.of("src/test/resources/compat/pipes"), RACKS = Path.of("src/test/resources/compat/racks");
@@ -86,6 +88,11 @@ class PipeLineCompatTest {
         return List.of(new Lane(41, RackGeometry.option(0, RackGeometry.TIER), 1, 1 << WEST | 1 << EAST, 1 << WEST | 1 << EAST, .1),
                 new Lane(42, RackGeometry.option(1, RackGeometry.TIER), 2, 1 << WEST | 1 << UP, 1 << WEST, .25, 0x2271B3, 0xA72920),
                 new Lane(43, RackGeometry.crossing(RackGeometry.ABOVE), 1, 1 << NORTH | 1 << SOUTH, 0, .05));
+    }
+
+    /** The lanes and the grid bay's anchor, null where none is saved. */
+    static String describe(List<Lane> lanes, PipeRackAnchors.Anchor anchor) {
+        return describe(lanes) + (anchor == null ? "" : "anchor " + anchor.x() + "," + anchor.z() + "; ");
     }
 
     static String describe(List<Lane> lanes) {
@@ -175,15 +182,24 @@ class PipeLineCompatTest {
             Files.write(written, List.of(entry.toString()), StandardCharsets.UTF_8);
             fail("No corpus image of rack format " + PipeRackBlockEntity.FORMAT + ": copy " + written.toAbsolutePath() + " to " + current);
         }
+        int seams = 0, anchors = 0;
         try (var files = Files.list(RACKS)) {
             for (var file : files.sorted().toList())
                 for (var line : Files.readAllLines(file, StandardCharsets.UTF_8)) {
                     if (line.isBlank()) continue;
                     var entry = TagParser.parseTag(line);
-                    var loaded = PipeRackBlockEntity.read(entry.getCompound("Saved"));
-                    assertEquals(entry.getString("Expected"), describe(loaded), file.toString());
-                    assertEquals(entry.getString("Expected"), describe(PipeRackBlockEntity.read(PipeRackBlockEntity.write(loaded, new CompoundTag()))), file + " saved again");
+                    var saved = entry.getCompound("Saved");
+                    var loaded = PipeRackBlockEntity.read(saved);
+                    var anchor = PipeRackBlockEntity.readAnchor(saved);
+                    assertEquals(entry.getString("Expected"), describe(loaded, anchor), file.toString());
+                    var again = PipeRackBlockEntity.write(loaded, new CompoundTag());
+                    if (anchor != null) PipeRackBlockEntity.writeAnchor(anchor, again);
+                    assertEquals(entry.getString("Expected"), describe(PipeRackBlockEntity.read(again), PipeRackBlockEntity.readAnchor(again)), file + " saved again");
+                    for (var lane : loaded) if (RackGeometry.seamSide(lane.option()) >= 0) seams |= 1 << lane.option();
+                    if (anchor != null) anchors++;
                 }
         }
+        assertEquals(3 << 15, seams, "the corpus holds both seam lanes (rack-3-grid)");
+        assertTrue(anchors > 0, "the corpus holds a grid bay's saved anchor (rack-3-grid)");
     }
 }

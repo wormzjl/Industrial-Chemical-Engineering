@@ -13,6 +13,11 @@ final class TubeSupport {
         return radius * DeterministicMath.cos(Math.PI / mesh.detail().sides(sides));
     }
 
+    /** Half the base plate's length along a tube of {@code radius}, for a caller that seats the plate. */
+    static double footHalfLength(double radius) {
+        return .027 * radius / .015;
+    }
+
     /** The frame matches the tube's profile; the normal points from the mounting face toward its axis. */
     static void draw(Mesh mesh, Frame tube, double radius, int sides, double[] normal, double clearance) {
         double size = radius / .015;

@@ -7,7 +7,6 @@ import com.wormzjl.icheme.world.level.block.PipeRackBlock;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.level.block.SoundType;
-import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -15,19 +14,22 @@ import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 import org.jetbrains.annotations.Nullable;
 
-/** Gives the local player a footstep while climbing an equipment ladder's position-dependent climb zone. */
+/**
+ * Gives the local player a footstep while climbing an equipment ladder's position-dependent climb zone, up or down, at
+ * vanilla's ladder cadence ({@code Entity.move}): the climb adds 0.6 × |Δy| a tick to a running distance, and a step plays
+ * each time that distance passes the next whole number, one step per 1/0.6 ≈ 1.67 blocks. Client only: the step plays
+ * through {@code LocalPlayer.playSound}, so only the climbing player hears it.
+ */
 @EventBusSubscriber(modid = IChemE.MOD_ID, value = Dist.CLIENT)
 public final class EquipmentLadderSounds {
-    /** Play about every two rungs, with a short minimum gap between sounds. */
-    private static final double STEP_DISTANCE = .5;
-    private static final int STEP_GAP = 5;
-    /** The rolling ladder rises at most .3 blocks per tick. A jump or a position correction can be larger. */
+    /** Vanilla's step distance per block moved. */
+    private static final double STEP_SHARE = .6;
+    /** The rolling ladder moves at most .3 blocks per tick. A jump, a fall or a position correction can be larger. */
     private static final double MAX_RISE = .32;
 
     private static @Nullable LocalPlayer climber;
-    private static @Nullable Vec3 previousPosition;
-    private static int previousTick, lastStepTick;
-    private static double distance;
+    /** The running step distance and the value at which the next step plays, as vanilla's {@code moveDist} and {@code nextStep}. */
+    private static double distance, nextStep = 1;
 
     private EquipmentLadderSounds() {}
 
@@ -36,31 +38,20 @@ public final class EquipmentLadderSounds {
         if (!(event.getEntity() instanceof LocalPlayer player)) return;
         if (player != climber) {
             climber = player;
-            previousPosition = null;
-            lastStepTick = player.tickCount - STEP_GAP;
+            distance = 0;
+            nextStep = 1;
         }
 
         // This event sees player movement before the separate client tick hook lifts players with a floating roof.
-        double rise = player.getY() - player.yo;
-        var input = player.input;
-        boolean climbingInput = input.jumping || input.forwardImpulse != 0 || input.leftImpulse != 0;
-        if (!climbingInput || rise <= 0 || rise > MAX_RISE || !player.isAlive() || player.isSilent()
+        double climb = Math.abs(player.getY() - player.yo);
+        if (climb == 0 || climb > MAX_RISE || !player.isAlive() || player.isSilent()
                 || player.onGround() || player.isPassenger() || player.getAbilities().flying || player.isFallFlying()
-                || player.isInWater() || !onEquipmentLadder(player)) {
-            previousPosition = null;
-            return;
-        }
+                || player.isInWater() || !onEquipmentLadder(player)) return;
 
-        // The old coordinates are captured at tick start. A position update between player ticks breaks the climb.
-        if (previousPosition == null || previousTick + 1 != player.tickCount
-                || previousPosition.x != player.xo || previousPosition.y != player.yo || previousPosition.z != player.zo) distance = 0;
-        previousPosition = player.position();
-        previousTick = player.tickCount;
-        distance = Math.min(STEP_DISTANCE, distance + rise);
-        if (distance < STEP_DISTANCE || player.tickCount - lastStepTick < STEP_GAP) return;
+        distance += STEP_SHARE * climb;
+        if (distance <= nextStep) return;
 
-        distance = 0;
-        lastStepTick = player.tickCount;
+        nextStep = (int) distance + 1;
         var metal = SoundType.METAL;
         player.playSound(metal.getStepSound(), metal.getVolume() * .15F, metal.getPitch());
     }
@@ -80,6 +71,5 @@ public final class EquipmentLadderSounds {
     @SubscribeEvent
     public static void logout(ClientPlayerNetworkEvent.LoggingOut event) {
         climber = null;
-        previousPosition = null;
     }
 }

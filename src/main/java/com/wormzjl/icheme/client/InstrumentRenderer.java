@@ -235,8 +235,8 @@ public final class InstrumentRenderer {
             if(sensorDraft!=null)for(var mount:Sensor.mounts(host,sensorDraft)){
                 if(host.pipe()?pipeSensor==null||pipeSensor.host().identity()!=host.identity()||!pipeSensor.mount().id().equals(mount.id()):mount.centre().distanceToSqr(mc.player.getEyePosition())>64)continue;
                 boolean occupied=host.metadata().sensors().stream().anyMatch(s->s.key().mount().equals(mount.id()))||host.metadata().installed().stream().anyMatch(s->s.key().mount().equals(mount.id()))||host.pipe()&&!mount.id().equals("valve_sensor")&&host.occupied(mount);
-                if(!occupied){drawSensor(pose,buffers,mount,camera,sensorDraft,70,!host.pipe());drawRootGhost(pose,buffers,host,mount,camera,0x779ba9,70);}
-                outline(pose,buffers,mount,camera,occupied?0xad7770:0x73a38e);
+                if(!occupied){drawSensor(pose,buffers,mount,camera,sensorDraft,70,!host.pipe());drawRootGhost(pose,buffers,host,mount,camera,GHOST_IDLE,70);}
+                outline(pose,buffers,mount,camera,occupied||InstrumentHosts.obstructed(mc.level,host,mount)?GHOST_BLOCKED:GHOST_AIMED);
             }
             for(var dial:plan.dials) {
                 int tier=DIALS.of(dial.seen,view.pixels(DIAL,dial.mount.centre().distanceToSqr(camera)));
@@ -253,10 +253,9 @@ public final class InstrumentRenderer {
                 var mount=InstrumentHosts.BlanketValve.of(host);
                 boolean on=clicked!=null&&clicked.identity()==host.identity();
                 if(mount!=null&&(on||mount.bounds().distanceToSqr(mc.player.getEyePosition())<=64)){
-                    var hit=mount.bounds().clip(mc.player.getEyePosition(),mc.player.getEyePosition().add(mc.player.getLookAngle().scale(mc.player.blockInteractionRange())));
-                    boolean aimed=on||hit.isPresent();
-                    drawBlanketValve(pose,buffers,host,camera,aimed?0x73a38e:0x779ba9,aimed?64:40);
-                    outline(pose,buffers,mount,camera,0x73a38e);
+                    var ghost=ghost(mc.player,host,mount,on);
+                    drawBlanketValve(pose,buffers,host,camera,ghost.tint(),ghost.alpha());
+                    outline(pose,buffers,mount,camera,ghost.outline());
                 }
             }
             // A pressure safety valve (same batch): on a drum's second flange or on a pipe, drawn where fitted, a ghost while its item is held.
@@ -267,11 +266,10 @@ public final class InstrumentRenderer {
                 var mount=InstrumentHosts.ReliefValve.of(host,InstrumentHosts.toward(mc.player.getLookAngle()));
                 boolean on=clickedRelief!=null&&clickedRelief.host().identity()==host.identity();
                 if(mount!=null&&(on||mount.bounds().distanceToSqr(mc.player.getEyePosition())<=64)){
-                    var hit=mount.bounds().clip(mc.player.getEyePosition(),mc.player.getEyePosition().add(mc.player.getLookAngle().scale(mc.player.blockInteractionRange())));
-                    boolean aimed=on||hit.isPresent();
-                    if(!host.pipe()||aimed){
-                        drawReliefValve(pose,buffers,host,mount,camera,aimed?0x73a38e:0x779ba9,aimed?64:40);
-                        outline(pose,buffers,mount,camera,0x73a38e);
+                    var ghost=ghost(mc.player,host,mount,on);
+                    if(!host.pipe()||ghost.pointed()){
+                        drawReliefValve(pose,buffers,host,mount,camera,ghost.tint(),ghost.alpha());
+                        outline(pose,buffers,mount,camera,ghost.outline());
                     }
                 }
             }
@@ -279,17 +277,17 @@ public final class InstrumentRenderer {
                 var mount=InstrumentHosts.LevelGauge.of(host);
                 boolean on=clicked!=null&&clicked.identity()==host.identity();
                 if(mount!=null&&(on||mount.bounds().distanceToSqr(mc.player.getEyePosition())<=64)&&host.metadata().fitting()==null){
-                    var hit=mount.bounds().clip(mc.player.getEyePosition(),mc.player.getEyePosition().add(mc.player.getLookAngle().scale(mc.player.blockInteractionRange())));
-                    boolean aimed=on||hit.isPresent();
-                    drawLevelGhost(pose,buffers,host,camera,aimed?0x73a38e:0x779ba9,aimed?64:40);
+                    var ghost=ghost(mc.player,host,mount,on);
+                    drawLevelGhost(pose,buffers,host,camera,ghost.tint(),ghost.alpha());
                 }
             }
             if(draft!=null&&!host.pipe())for(var mount:host.mounts()) {
                 boolean chosen=selected!=null&&selected.host().identity()==host.identity()&&selected.mount().id().equals(mount.id());
                 if(!mount.kinds().contains(draft.kind())||!chosen&&mount.centre().distanceToSqr(mc.player.getEyePosition())>64)continue;
                 boolean occupied=host.occupied(mount);
-                boolean aimed=chosen&&InstrumentHosts.installable(mc.player,host,mount);
-                int colour=occupied?0xad7770:aimed?0x73a38e:0x779ba9;
+                boolean blocked=!occupied&&InstrumentHosts.obstructed(mc.level,host,mount);
+                boolean aimed=chosen&&!blocked&&InstrumentHosts.aimed(mc.player,host,mount);
+                int colour=occupied||blocked?GHOST_BLOCKED:aimed?GHOST_AIMED:GHOST_IDLE;
                 // Occupied instruments already supply the silhouette. An outline avoids coincident ghost/model planes.
                 if(!occupied){drawGhostDial(pose,buffers,mount,camera,aimed?88:56);drawRootGhost(pose,buffers,host,mount,camera,colour,aimed?88:56);}
                 outline(pose,buffers,mount,camera,colour);
@@ -303,6 +301,23 @@ public final class InstrumentRenderer {
         flushWiring(event,pose,buffers,camera);
         buffers.endBatch(TYPE);buffers.endBatch(GHOST);buffers.endBatch(RenderType.lines());
         com.wormzjl.icheme.client.fx.FxStats.add(com.wormzjl.icheme.client.fx.FxStats.Counter.WIRING_NS,System.nanoTime()-started);
+    }
+    /** Placement ghost colours: free, aimed where the server would install, blocked where a solid block crosses the place or it is occupied. */
+    private static final int GHOST_IDLE=0x779ba9,GHOST_AIMED=0x73a38e,GHOST_BLOCKED=0xad7770;
+    /** A fitting's placement ghost: whether the player points at it, its tint and alpha, and its outline's colour. */
+    private record Ghost(boolean pointed,int tint,int alpha,int outline){}
+    /**
+     * The placement ghost of fitting {@code mount} on {@code host}, by the server's install rule
+     * ({@link InstrumentHosts#installable}): blocked where a solid block crosses it ({@link InstrumentHosts#obstructed}),
+     * aimed where the player points at it or clicks its host ({@code clicked}) and {@link InstrumentHosts#aimed} holds, free
+     * otherwise.
+     */
+    private static Ghost ghost(net.minecraft.world.entity.player.Player player,InstrumentHosts.Host host,Instrument.Selectable mount,boolean clicked){
+        var eye=player.getEyePosition();
+        boolean pointed=clicked||mount.bounds().clip(eye,eye.add(player.getLookAngle().scale(player.blockInteractionRange()))).isPresent();
+        if(InstrumentHosts.obstructed(player.level(),host,mount))return new Ghost(pointed,GHOST_BLOCKED,pointed?64:40,GHOST_BLOCKED);
+        boolean aimed=pointed&&InstrumentHosts.aimed(player,host,mount);
+        return new Ghost(pointed,aimed?GHOST_AIMED:GHOST_IDLE,aimed?64:40,GHOST_AIMED);
     }
     private static void drawRootGhost(PoseStack pose,MultiBufferSource buffers,InstrumentHosts.Host host,Instrument.Mount mount,Vec3 camera,int colour,int alpha){
         if(!(host.entity() instanceof com.wormzjl.icheme.world.level.block.entity.EquipmentShellBlockEntity shell))return;

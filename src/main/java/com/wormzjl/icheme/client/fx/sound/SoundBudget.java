@@ -18,9 +18,30 @@ public final class SoundBudget {
     public static final double HYSTERESIS=3;
     /** A loop heard below this level at the listener is not played, dB. */
     public static final double AUDIBLE=30;
-    /** Matches the running equipment samples' attenuation_distance in sounds.json. */
-    static final int EQUIPMENT_REACH = 32;
+    /** The radius of a loop whose asset sets no {@code attenuation_distance}: Minecraft's default, blocks. */
+    static final int DEFAULT_RADIUS = 16;
+    /**
+     * Each loop's playback radius, blocks: its asset's {@code attenuation_distance} in sounds.json. A loop starts silent,
+     * so the sound engine fixes its range from the asset alone ({@link #volume}); a kind not listed has the default 16.
+     */
+    private static final Map<String,Integer> RADIUS = radii();
     private SoundBudget(){}
+
+    private static Map<String,Integer> radii() {
+        var radius=new HashMap<String,Integer>();
+        for(var kind:List.of("pump_running","compressor_running","plunger_pump_running","pump_cavitation","pump_gas","motor_running",
+                "generator_running","turbine_running","engine_running","engine_running_medium","gas_turbine_running","flare_roar",
+                "flare_pilot","burner_roar","fire_draught","pot_boil","valve_gas","valve_liquid","valve_cavitating","valve_flashing",
+                "ejector_jet","fan_whoosh","water_fall","gear_whine","transformer_hum"))
+            radius.put(kind,32);
+        radius.put("alarm_horn",48);
+        radius.put("wall_weep",DEFAULT_RADIUS);
+        return Map.copyOf(radius);
+    }
+    /** The playback radius of loop {@code kind}, blocks: its asset's attenuation distance. */
+    static int radius(String kind){return RADIUS.getOrDefault(kind,DEFAULT_RADIUS);}
+    /** The kinds the radius table lists. */
+    static Set<String> listedKinds(){return RADIUS.keySet();}
 
     /** One sounding source: its loop ({@code kind}), its place, its sound power level, dB, and its loop's pitch; {@code id} names it (its position). */
     public record Emitter(String kind,long id,double x,double y,double z,double level,double pitch) {
@@ -61,17 +82,14 @@ public final class SoundBudget {
     /**
      * The groups to play for a listener at ({@code x}, {@code y}, {@code z}): the {@link #LOOPS} loudest there, those
      * {@code playing} (by {@link Group#key}) counted {@link #HYSTERESIS} dB louder, none heard below {@link #AUDIBLE} dB
-     * or beyond the loop's playback radius. Loudest first.
+     * or beyond the loop's playback radius ({@link #radius}). Loudest first.
      */
     public static List<Group> choose(List<Group> groups,double x,double y,double z,Set<String> playing) {
         record Ranked(Group group,double score){}
         var ranked=new ArrayList<Ranked>();
         for(var g:groups) {
             double heard=g.heard(x,y,z),dx=g.x()-x,dy=g.y()-y,dz=g.z()-z;
-            double radius = switch (g.kind()) {
-                case "alarm_horn", "wall_weep" -> reach(g.level());
-                default -> EQUIPMENT_REACH;
-            };
+            double radius=radius(g.kind());
             if(heard<AUDIBLE||dx*dx+dy*dy+dz*dz>=radius*radius)continue;
             ranked.add(new Ranked(g,heard+(playing.contains(g.key())?HYSTERESIS:0)));
         }
@@ -94,6 +112,6 @@ public final class SoundBudget {
     }
     /** The level whose volume is {@code gain} (gain at most 1): 110 + 20 log10 gain, dB; for a mover's or driver's casing gain. */
     public static double level(double gain){return gain>0?FULL+20*Math.log10(Math.min(gain,1)):Double.NEGATIVE_INFINITY;}
-    /** The default volume-based radius used for selecting alarm horns and wall leaks, in blocks. */
+    /** The reach of a one-shot played at {@code level}, 16 × its volume, blocks; the alarm horn's 130 dB gives its 48-block watch reach. */
     public static double reach(double level){return 16*Math.max(1,volume(level));}
 }

@@ -152,12 +152,11 @@ public final class EquipmentStructure {
         }
         if (!shells.contains(clicked)) return false;
 
-        var paint = new Paint(primary == Paint.BARE ? Paint.DEFAULT.body() : primary,
-                secondary == Paint.BARE ? Paint.DEFAULT.structure() : secondary);
-        if (!paint.equals(held.paint())) {
-            world.structure(at, new WorldTopologyLedger.Structure(held.shape(), paint, held.text(), held.name(),
-                    held.bypassPipes(), held.bypassMeter(), held.bypassSupports()));
-        }
+        // Bare gives back the finish a new machine is built with.
+        var fresh = IChemE.defaultPaint();
+        var paint = new Paint(primary == Paint.BARE ? fresh.body() : primary,
+                secondary == Paint.BARE ? fresh.structure() : secondary);
+        if (!paint.equals(held.paint())) world.structure(at, held.withPaint(paint));
         for (var shell : shells) shell.repaint(paint);
         return true;
     }

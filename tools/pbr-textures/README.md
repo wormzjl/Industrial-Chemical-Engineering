@@ -70,7 +70,7 @@ colours, the neutral painted sprites and the shell model's `<material>_flat` key
 
 The same run reads the plain sprites in `PLAIN` from `src/main/resources/assets/icheme/textures/block/`. Each
 gets a copy as `<name>_flat.png`, a flat `<name>_flat_n.png` (128, 128, AO 255, height 255) and a uniform
-`<name>_flat_s.png`. The roughness of each equipment finish comes from `ReflectionClass`.
+`<name>_flat_s.png`. The roughness of each equipment finish is the table below; `LabFinish` (in `src/test`) holds the same values and `ReflectionClassTest` checks the maps against it.
 
 | Finish | Roughness | Encoded smoothness | LabPBR green channel |
 | --- | --- | --- | --- |
@@ -125,7 +125,7 @@ cp tmp/turbine-relief/*.png src/main/resources/assets/icheme/textures/block/
 
 `enclosure_textures.py` generates 64 × 64 sprites for the plain equipment case, service door, instrument junction lid,
 stack sampler door and valve positioner cover, with LabPBR companions for the equipment shell. The desalter's positioner
-covers use fixed amber oil and cyan water labels in both rendering paths. It also generates baked
+covers carry pipe-marker bands, amber for oil and cyan for water, with a flow arrow into a vessel wall (inlet) or out of it (outlet) and no words, in both rendering paths. It also generates baked
 textures for the local controller case and service door and the pollution monitor case. Door artwork is mapped across
 the outward face once. The stack sampler latch is modeled separately.
 

@@ -973,7 +973,7 @@ final class PrimeMoverDesign extends UnitDesign {
         double from = body.station(.15), to = body.station(.53), standOff = body.radiusAt(to) + .13 * rc;
         double station = (from + to) / 2, tubeRadius = .021 * rc;
         // The casing tapers under the foot. Seat its whole width into the narrower end.
-        double footHalf = .027 * tubeRadius / .015;
+        double footHalf = TubeSupport.footHalfLength(tubeRadius);
         double shell = Math.min(body.radiusAt(station - footHalf), body.radiusAt(station + footHalf));
         double seat = TubeSupport.seatingRadius(mesh, shell, casingSides) - .004 * rc;
         int sides = mesh.detail() == RenderDetail.LOW ? 4 : 6;

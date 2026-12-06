@@ -1,13 +1,11 @@
 package com.wormzjl.icheme.science.equipment;
 
-import com.wormzjl.icheme.science.equipment.EquipmentShape.Nozzle;
 import com.wormzjl.icheme.science.equipment.EquipmentShape.Orientation;
 import com.wormzjl.icheme.science.equipment.EquipmentShape.Role;
 import com.wormzjl.icheme.science.equipment.Mesh.Frame;
 import com.wormzjl.icheme.science.equipment.Mesh.Material;
 import com.wormzjl.icheme.science.equipment.ProcessUnit.Solid;
 import com.wormzjl.icheme.science.equipment.design.UnitRatings;
-import com.wormzjl.icheme.science.math.DeterministicMath;
 
 import java.util.List;
 
@@ -84,8 +82,8 @@ final class ExchangerDesign extends UnitDesign {
         u.round(a, y, c0, end, r);
 
         double tube = Math.min(PipeSizes.MAX_OUTSIDE, .4 * d), shellOd = Math.min(PipeSizes.MAX_OUTSIDE, d / 2), flange = PipeSizes.flange(shellOd);
-        shellNozzle(u, ProcessUnit.radial(Role.TUBE_INLET, a, y, r, n, zn, -1, ColumnStructure.size(.25 * d, tube)), r, n);
-        shellNozzle(u, ProcessUnit.radial(Role.TUBE_OUTLET, a, y, r, n, zn, 1, ColumnStructure.size(.25 * d, tube)), r, n);
+        u.radialNozzle(ProcessUnit.radial(Role.TUBE_INLET, a, y, r, n, zn, -1, ColumnStructure.size(.25 * d, tube)), r, n);
+        u.radialNozzle(ProcessUnit.radial(Role.TUBE_OUTLET, a, y, r, n, zn, 1, ColumnStructure.size(.25 * d, tube)), r, n);
         // The shell nozzles near the tubesheets, two rows at least behind the channel's (one free block between pipes).
         double zIn = Math.max(Math.floor(s1 - flange / 2 - .1 - .5) + .5, zn + 2), zOut = Math.max(Math.ceil(s0 + flange / 2 + .1 - .5) + .5, zn + 2);
         var layout=u.shape.exchangerType().layout();
@@ -93,19 +91,12 @@ final class ExchangerDesign extends UnitDesign {
             // TEMA X-shell: distribution and collection are internal; the outer pressure shell stays cylindrical.
             zIn=zOut=Math.max(zn+2,Math.floor((s0+s1)/2)+.5);
         }
-        shellNozzle(u, ProcessUnit.radial(Role.SHELL_INLET, a, y, r, n, zIn, 1, ColumnStructure.size(.3 * d, shellOd)), r, n);
-        shellNozzle(u, ProcessUnit.radial(Role.SHELL_OUTLET, a, y, r, n, zOut, -1, ColumnStructure.size(.3 * d, shellOd)), r, n);
+        u.radialNozzle(ProcessUnit.radial(Role.SHELL_INLET, a, y, r, n, zIn, 1, ColumnStructure.size(.3 * d, shellOd)), r, n);
+        u.radialNozzle(ProcessUnit.radial(Role.SHELL_OUTLET, a, y, r, n, zOut, -1, ColumnStructure.size(.3 * d, shellOd)), r, n);
         // The saddles a fifth of the shell in from its ends, off the pipe blocks under the tube inlet and the shell outlet.
         double w = ProcessUnit.saddleWidth(r), length = s1 - s0;
         u.saddle(ProcessUnit.saddleAt(s0 + .2 * length, w, s0, s1, zn, zOut), a, y, r, w, 0);
         u.saddle(ProcessUnit.saddleAt(s1 - .2 * length, w, s0, s1, zn, zOut), a, y, r, w, 0);
     }
 
-    /** A small shell needs an inset neck where the largest connected pipe extends beyond its width. */
-    private static void shellNozzle(ProcessUnit u, Nozzle nozzle, double radius, int sides) {
-        if (radius * DeterministicMath.cos(Math.PI / sides) < PipeSizes.MAX_OUTSIDE / 2)
-            u.rootedNozzle(nozzle, nozzle.defaultOd() / 2, Material.PIPE);
-        else
-            u.nozzles.add(nozzle);
-    }
 }

@@ -28,13 +28,13 @@ public final class PhysicalFluidTopology {
         public Position withLane(int value){return value==lane?this:new Position(dimension,x,y,z,value);}
     }
     /** A rack lane's places (options) in its cell, and its widest width in positions (RACK_LAYERS_PLAN, RD10). */
-    public static final int RACK_PLACES=14,RACK_WIDTH=4;
+    public static final int RACK_PLACES=RackGeometry.PLACES,RACK_WIDTH=4;
     /**
      * The saved place of a running column's port in its cell (batch 2026-10-28-column-operation, plan 4.2): 15,
      * one past the original rack lanes. A port stands in the cell inside a boundary valve, beside the suspended device there, and meets the valve
      * alone ({@link #across}).
      */
-    public static final int PORT_LANE=15;
+    public static final int PORT_LANE=RackGeometry.PORT_LANE;
     /** Whether a rack lane of number lane (option + 1) may be slots positions wide: a tier lane within its four positions, a crossing one wide. */
     public static boolean laneFits(int lane,int slots) {
         if (!RackGeometry.isRackLane(lane)) return false;

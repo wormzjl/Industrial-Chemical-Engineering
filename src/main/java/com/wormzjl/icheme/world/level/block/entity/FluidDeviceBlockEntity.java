@@ -202,7 +202,7 @@ public final class FluidDeviceBlockEntity extends ModelledBlockEntity implements
         if(held.equals(name))return false;
         name=held;return true;
     }
-    /** On bind, a painted block teaches the registry a paint only where the registry has none. */
+    /** On bind, the block takes the registry's paint; a painted block teaches the registry its paint only where the registry has none. */
     private boolean restatePaint(FluidWorldAuthority world,long id) {
         var held=world.linePaint(id);
         if(held==null){if(paint!=com.wormzjl.icheme.science.equipment.Paint.BARE||secondary!=com.wormzjl.icheme.science.equipment.Paint.BARE)world.paint(id,paint,secondary);return false;}
@@ -211,16 +211,15 @@ public final class FluidDeviceBlockEntity extends ModelledBlockEntity implements
 
     /** Takes the finish already written by the server to the registry, including a deliberate return to bare steel. */
     public void applyLinePaint(WorldTopologyLedger.LinePaint finish) {
-        if (level instanceof ServerLevel && copyPaint(finish)) {
-            sync();
-            EquipmentStructure.refreshNozzleFinishesBeside(level, worldPosition);
-        }
+        if (level instanceof ServerLevel && copyPaint(finish)) sync();
     }
 
+    /** The one place the drawn copy changes: the joined nozzles take their finish from it, so they are told here. */
     private boolean copyPaint(WorldTopologyLedger.LinePaint finish) {
         if (finish.primary() == paint && finish.secondary() == secondary) return false;
         paint = finish.primary();
         secondary = finish.secondary();
+        if (level instanceof ServerLevel) EquipmentStructure.refreshNozzleFinishesBeside(level, worldPosition);
         return true;
     }
     /**

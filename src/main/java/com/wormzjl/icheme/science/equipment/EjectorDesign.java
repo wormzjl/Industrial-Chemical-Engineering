@@ -6,7 +6,6 @@ import com.wormzjl.icheme.science.equipment.EquipmentShape.Role;
 import com.wormzjl.icheme.science.equipment.Mesh.Frame;
 import com.wormzjl.icheme.science.equipment.Mesh.Material;
 import com.wormzjl.icheme.science.equipment.ProcessUnit.Solid;
-import com.wormzjl.icheme.science.math.DeterministicMath;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -72,12 +71,8 @@ final class EjectorDesign extends UnitDesign {
         u.solids.add(Solid.rod(new double[]{a, 0, a}, 1, chest, top, .225 * s, 0));
         u.round(a, a, chamber, chest, rc, 1);
         var suctionNozzle = ProcessUnit.radialSide(Role.SUCTION, a, row + .5, a, rc, n, -1, s);
-        if (rc * DeterministicMath.cos(Math.PI / n) < PipeSizes.MAX_OUTSIDE / 2) {
-            // Seat the root on the casing axis where the full-size radial seat would pass behind a narrow chamber.
-            u.rootedNozzle(suctionNozzle, .5 * rc, Material.PIPE, .03);
-        } else {
-            u.nozzles.add(suctionNozzle);
-        }
+        // Seat the root on the casing axis where the full-size radial seat would pass behind a narrow chamber.
+        u.radialNozzle(suctionNozzle, rc, n, .5 * rc, .03);
         // The motive inlet's flange on the block face over the steam chest, and at least two rows over the suction's (one
         // free block between their pipes): a small ejector's stub runs up to it.
         double motive = Math.max(PipeSizes.MIN_OUTSIDE, .45 * s), motiveFace = Math.max(Math.ceil(top + ProcessUnit.NECK), row + 2);

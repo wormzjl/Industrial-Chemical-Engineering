@@ -82,7 +82,7 @@ class PipeRouteTest {
     @Test
     void wideRunReservesFourBaysButOnlyOneRouteLanePerSegment() {
         var grid = new RackGeometry.Rack(NORTH, RackGeometry.GRID);
-        int seam = RackGeometry.aim(grid, List.of(), .95, new double[]{.2, 0, .95}, 1 << WEST).option();
+        int seam = RackGeometry.aim(grid, List.of(), .95, new double[]{.2, 0, .95}, 1 << WEST, List.of()).option();
         var rooms = new HashMap<Cell, Room>();
         var cells = List.of(O, new Cell(0, 0, 1), new Cell(0, 0, 2));
         for (var cell : cells) {
@@ -111,7 +111,7 @@ class PipeRouteTest {
     @Test
     void aWideRouteCannotUseItsOwnHeadroomAgain() {
         var grid = new RackGeometry.Rack(NORTH, RackGeometry.GRID);
-        int seam = RackGeometry.aim(grid, List.of(), .95, new double[]{.2, 0, .95}, 1 << WEST).option();
+        int seam = RackGeometry.aim(grid, List.of(), .95, new double[]{.2, 0, .95}, 1 << WEST, List.of()).option();
         var approach = O.step(SOUTH);
         var aboveApproach = approach.step(UP);
         var above = O.step(UP);
@@ -135,7 +135,7 @@ class PipeRouteTest {
         var grid = new RackGeometry.Rack(NORTH, RackGeometry.GRID);
         var flank = O.step(WEST);
         int arms = 3 << NORTH;
-        int seam = RackGeometry.aim(grid, List.of(), .95, new double[]{.2, 0, .95}, 1 << WEST).option();
+        int seam = RackGeometry.aim(grid, List.of(), .95, new double[]{.2, 0, .95}, 1 << WEST, List.of()).option();
         var wide = new RackGeometry.Lane(seam, RackGeometry.width(PipeSizes.drawn(.95)), arms, 0, PipeSizes.code(.95));
         var wideEnd = new End(O, -1, -1, seam, SOUTH, NORTH);
         for (int position : new int[]{0, 3}) {

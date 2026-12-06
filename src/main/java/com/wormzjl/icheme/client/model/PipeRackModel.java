@@ -121,7 +121,7 @@ public final class PipeRackModel implements IDynamicBakedModel {
         if (placed) {
             var drawn = data.get(PipeRackBlockEntity.DRAWN);
             key = drawn == null
-                    ? new Look(RackGeometry.framed(bare, PipeRackBlockEntity.BARE, RackGeometry.BEAM_TOP), List.of(), List.of(), List.of(), 0, false)
+                    ? new Look(RackGeometry.framed(bare, RackGeometry.bareSteel(bare), RackGeometry.BEAM_TOP), List.of(), List.of(), List.of(), 0, false)
                     : new Look(drawn.rack(), lineLooks(drawn), drawn.occupied(),
                             drawn.spanning().stream().map(PipeRackBlockEntity.DrawnSpan::lane).toList(), drawn.headroom(), position != null);
         }

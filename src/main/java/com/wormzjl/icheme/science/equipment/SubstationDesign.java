@@ -198,8 +198,8 @@ final class SubstationDesign extends UnitDesign {
         u.box(new double[]{x - .5 * lc - 2.5 * relay, lid + .04, zc - 1.6 * rc - 2.5 * relay}, new double[]{x - .5 * lc + 2.5 * relay, lid + .04 + 5 * relay, zc - 1.6 * rc + 2.5 * relay}, Material.CABINET, false);
         double xb = x + hl + rim + 2.5 * relay, breather = Math.min(skid + .9, top - .3);
         double breatherTube = .6 * relay;
-        int tubeSides = breatherTube < .05 ? 6 : 12;
-        u.line(breatherTube, tubeSides, Material.PIPE,
+        int tubeSides = ProcessUnit.tubeSides(breatherTube);
+        u.roundedTube(breatherTube, tubeSides, Material.PIPE,
                 new double[]{x + lc, yc, zc}, new double[]{xb, yc, zc}, new double[]{xb, breather + .3, zc});
         u.mesh.cylinder(Frame.of(new double[]{xb, 0, zc}, 1, 1), 2 * relay, breather, breather + .3, 8, Material.ACTUATOR);
         TubeSupport.draw(u.mesh, Frame.of(new double[]{xb, (breather + .3 + top) / 2, zc}, 1, 1),

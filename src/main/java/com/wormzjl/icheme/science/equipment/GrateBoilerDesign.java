@@ -796,7 +796,7 @@ final class GrateBoilerDesign extends UnitDesign {
             // The drain down from the rear lower header to the ground behind the furnace, clear of the trough.
             double xd = Math.floor(fx0 + 1.5) + .5, zd = Math.max(Math.ceil(zt + tw / 2 + .15), Math.ceil(zb)) + .5, yh = yL + .15;
             double[][] drain = {{xd, yh, zb - .05}, {xd, yh, zd}, {xd, 1.3, zd}};
-            u.line(.035, Material.PIPE, drain);
+            u.roundedTube(.035, ProcessUnit.tubeSides(.035), Material.PIPE, drain);
             u.pipeSolid(.035, drain);
             u.rootedNozzle(ProcessUnit.end(Role.DRAIN, drain[2], 1, -1, .05), .03, Material.PIPE);
             // The start-up burner on the front wall over the conveyor, its windbox and register.

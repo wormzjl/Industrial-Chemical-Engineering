@@ -1097,7 +1097,7 @@ public final class ShapeRasterizer {
                 // Every cell the largest pipe's nozzle reaches: a nozzle takes any pipe.
                 int largestCode = PipeSizes.code(PipeSizes.MAX_OUTSIDE);
                 var root = unit != null ? unit.nozzleRoots.get(k) : null;
-                // Keep the existing shell cells and the packed bore slot of every nozzle in saved structures.
+                // A keepFootprint root takes no cells: the nozzle's cells and packed bore slot come from its root-less largest neck.
                 var largest = root != null && root.keepFootprint() ? buildNozzle(k, largestCode, null) : nozzle(k, largestCode);
                 for (var facet : largest.facets()) cells(facet, cells);
                 nozzleCells.add(Set.copyOf(cells));

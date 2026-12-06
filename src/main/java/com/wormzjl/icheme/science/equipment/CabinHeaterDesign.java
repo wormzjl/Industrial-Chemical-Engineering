@@ -23,12 +23,12 @@ final class CabinHeaterDesign extends UnitDesign {
         // Layout 2: the standard service case (K-A, batch 2026-12-01-equipment-visual-refinements); 3: the safety signs;
         // 4: the narrow convection walkway and its gable landing on posts behind the back end; 5: the front galleries;
         // 6: the back galleries; 7: no walkway between the hearth's and the eaves'; 8: the service case may turn toward the
-        // heater's middle again (2026-12-04).
+        // heater's middle again (2026-12-04); 9: the smoothed header elbows (c5dd69268, batch 2026-12-04-test-world-pump-control).
         super(new Sizes(4, 12, 1,
                 Sizes.COMPUTED, 2 * ProcessUnit.MAX_CABIN_CELL,
                 3, EquipmentShape.MAX_SUPPORT,
                 Orientation.HORIZONTAL, "radiant_width", null, "heater_floor", false,
-                8));
+                9));
     }
 
     @Override
@@ -322,8 +322,8 @@ final class CabinHeaterDesign extends UnitDesign {
             var ahead = forward.get((side + 1) / 2);
             u.platform(new Access.Line(new double[]{wallX, 0, start}, along, outward, length + .6), floor, walk, !ahead.contains(floor), false,
                     zGrade - Access.WALK_THROUGH - start, zGrade + Access.WALK_THROUGH - start);
-            if (ahead.contains(floor)) toFront(u, wallX, side, walk, floor, zBack, start);
-            toFront(u, wallX, side, walk, floor, start + length + .6, zRing);
+            if (ahead.contains(floor)) toFront(u, wallX, side, walk, false, floor, zBack, start);
+            toFront(u, wallX, side, walk, false, floor, start + length + .6, zRing);
             // The climb from grade up the walkway's outer edge.
             double zRest = Math.min(zGrade, zGrade - in * 1.2) - .6;
             u.climb(new Access.Line(new double[]{wallX + side * walk, 0, zRest}, along, outward, 2.4), 0, floor + Access.DECK, zGrade - zRest);
@@ -339,10 +339,10 @@ final class CabinHeaterDesign extends UnitDesign {
                 boolean front = ahead.contains(walkways.get(i)), ring = i == count - 1;
                 u.platform(new Access.Line(new double[]{wallX, 0, from}, along, outward, to - from), walkways.get(i), walk, from == closed && !front,
                         to == closed && !ring);
-                if (ring) toFront(u, wallX, side, walk, walkways.get(i), to == closed ? to : zl + .55, zRing);
+                if (ring) toFront(u, wallX, side, walk, false, walkways.get(i), to == closed ? to : zl + .55, zRing);
                 // On to the front gallery: from its closed front end, or from beside its ladder at the front (the climber
                 // steps off either way).
-                if (front) toFront(u, wallX, side, walk, walkways.get(i), zBack, from == closed ? from : zl - .55);
+                if (front) toFront(u, wallX, side, walk, false, walkways.get(i), zBack, from == closed ? from : zl - .55);
                 u.ladder(wallX + side * Access.STANDOFF, zl, outward, Access.STANDOFF, top + Access.DECK, walkways.get(i) + Access.DECK + Access.LANDING, false);
                 top = walkways.get(i);
             }
@@ -353,7 +353,7 @@ final class CabinHeaterDesign extends UnitDesign {
             double back = zRing;
             u.platform(new Access.Line(new double[]{edge, 0, zs}, along, outward, length), convection, ROOF_WALK,
                     Access.ALL_PARTS | Access.NARROW | Access.NARROW_SIDE, !ahead.contains(convection), false);
-            if (ahead.contains(convection)) toFront(u, edge, side, ROOF_WALK, convection, zs - ProcessUnit.HEADER_BOX, zs);
+            if (ahead.contains(convection)) toFront(u, edge, side, ROOF_WALK, true, convection, zs - ProcessUnit.HEADER_BOX, zs);
             u.platform(new Access.Line(new double[]{edge, 0, ze}, along, outward, back - ze), convection, ROOF_WALK,
                     Access.RAILED | Access.WALL_EDGE | Access.NARROW | Access.NARROW_SIDE, false, true);
             if (side == gable) {
@@ -474,11 +474,10 @@ final class CabinHeaterDesign extends UnitDesign {
     /**
      * A walkway's piece {@code width} out from the wall line at {@code x} towards {@code side}, at {@code level}, from a
      * front gallery's back edge {@code from} to the walkway's front end {@code to}: open at both ends, railed on both edges
-     * (in front of the end wall nothing stands at its inner edge).
+     * (in front of the end wall nothing stands at its inner edge). A {@code roof} piece runs from the convection walkway.
      */
-    private static void toFront(ProcessUnit u, double x, int side, double width, int level, double from, double to) {
+    private static void toFront(ProcessUnit u, double x, int side, double width, boolean roof, int level, double from, double to) {
         double[] along = {0, 0, 1};
-        boolean roof = width == ROOF_WALK;
         // The convection header is inset from the casing. Let the inner guard follow that
         // recess so the player's shoulder clears it when coming along the side walkway.
         double extra = roof ? 1.0 / ShapeRasterizer.SOLID_RESOLUTION : 0;

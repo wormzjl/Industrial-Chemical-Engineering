@@ -284,6 +284,8 @@ public class EngineeringExport {
   var positions = new HashSet<PipeRoute.Cell>();
   for (var bay : bays.keySet()) positions.add(new PipeRoute.Cell(bay.x(), bay.y(), bay.z()));
   var alignments = RackGeometry.gridAlignments(positions, originX, originZ);
+  // Each bay's frame, lines, spans and headroom first, so that a lane's flanges can read the bays round it.
+  var frames = new LinkedHashMap<RackBay, RackGeometry.FlangeBay>();
   for (var entry : bays.entrySet()) {
    var bay = entry.getKey();
    var lane = entry.getValue();
@@ -301,13 +303,21 @@ public class EngineeringExport {
    var upperNeighbours = rackNeighbours(bays, bay.adjacent(1), plain);
    int alignment = alignments.getOrDefault(new PipeRoute.Cell(bay.x(), bay.y(), bay.z()), 0);
    int steel = RackGeometry.gridSteel(neighbours, upperNeighbours, bay.x() - originX, bay.z() - originZ, 0, alignment);
-   var rack = RackGeometry.framed(plain, steel, RackGeometry.beam(plain, own));
-   appendRackPolygons(scene, bay, RackGeometry.polygons(rack, own, spans, headroom));
-   if (lane != null) {
-    boolean spool = RackGeometry.spool(rack, lane, (lane.arms() & 1 << 2) == 0 ? bay.x() : bay.z());
-    appendRackPolygons(scene, bay, RackGeometry.laneSlice(rack, lane, spool, RenderDetail.NORMAL, 0, 0));
+   frames.put(bay, new RackGeometry.FlangeBay(RackGeometry.framed(plain, steel, RackGeometry.beam(plain, own)), own, List.copyOf(spans), headroom));
+  }
+  for (var entry : frames.entrySet()) {
+   var bay = entry.getKey();
+   var frame = entry.getValue();
+   var rack = frame.rack();
+   appendRackPolygons(scene, bay, RackGeometry.polygons(rack, frame.lanes(), frame.spanning(), frame.headroom()));
+   for (var lane : frame.lanes()) {
+    // A grid lane carries no directional spool; its spools and blind flanges are the game's grid flanges.
+    appendRackPolygons(scene, bay, RackGeometry.laneSlice(rack, lane, false, RenderDetail.NORMAL, 0, 0));
+    var flanges = RackGeometry.gridFlanges(frame, lane, bay.x(), bay.y(), bay.z(), rackSurroundings(frames, bay));
+    if (!flanges.equals(RackGeometry.GridFlanges.NONE))
+     appendRackPolygons(scene, bay, RackGeometry.gridFlangePolygons(rack, lane, flanges, RenderDetail.NORMAL));
    }
-   for (var span : spans) {
+   for (var span : frame.spanning()) {
     var offset = LineGeometry.step(RackGeometry.seamSide(span.option()));
     appendRackPolygons(scene, bay, RackGeometry.laneSlice(rack, span, false, RenderDetail.NORMAL, (int) offset[0], (int) offset[2]));
    }
@@ -332,6 +342,47 @@ public class EngineeringExport {
     return bays.containsKey(origin.adjacent(first).adjacent(second)) ? rack : null;
    }
   };
+ }
+
+ /**
+  * What stands round {@code bay} in a drawing, as the game's grid flanges read a world: the other bays, each colliding as
+  * its block entity's shape does (its steel, its lanes' boxes, the part of a seam lane spanning into it), and the ground
+  * under the lowest tier as a full block.
+  */
+ private static RackGeometry.Surroundings rackSurroundings(Map<RackBay, RackGeometry.FlangeBay> frames, RackBay bay) {
+  return new RackGeometry.Surroundings() {
+   @Override
+   public List<double[]> collisions(int dx, int dy, int dz) {
+    var at = new RackBay(bay.x() + dx, bay.y() + dy, bay.z() + dz);
+    var other = frames.get(at);
+    if (other == null) return at.y() < 0 ? List.of(new double[]{dx, dy, dz, dx + 1, dy + 1, dz + 1}) : List.of();
+    var out = new ArrayList<double[]>();
+    for (var box : rackCollision(other)) out.add(new double[]{box[0] + dx, box[1] + dy, box[2] + dz, box[3] + dx, box[4] + dy, box[5] + dz});
+    return out;
+   }
+
+   @Override
+   public RackGeometry.FlangeBay bay(int dx, int dz) {
+    return frames.get(new RackBay(bay.x() + dx, bay.y(), bay.z() + dz));
+   }
+  };
+ }
+
+ /** A bay's collision boxes as {@code PipeRackBlockEntity.shape} builds them, without cables. */
+ private static List<double[]> rackCollision(RackGeometry.FlangeBay bay) {
+  var plain = new RackGeometry.Rack(RackGeometry.GRID_FACING, RackGeometry.GRID);
+  var out = new ArrayList<>(RackGeometry.members(bay.rack(), bay.lanes(), bay.spanning(), bay.headroom()));
+  for (var lane : bay.lanes()) out.addAll(RackGeometry.boxes(bay.rack(), lane));
+  for (var lane : bay.spanning()) {
+   var step = LineGeometry.step(RackGeometry.seamSide(lane.option()));
+   for (var box : RackGeometry.drawnEnvelope(plain, lane)) {
+    double x0 = Math.max(0, box[0] - step[0]), z0 = Math.max(0, box[2] - step[2]);
+    double x1 = Math.min(1, box[3] - step[0]), z1 = Math.min(1, box[5] - step[2]);
+    double y0 = Math.max(0, box[1]), y1 = Math.min(1, box[4]);
+    if (x0 < x1 && y0 < y1 && z0 < z1) out.add(new double[]{x0, y0, z0, x1, y1, z1});
+   }
+  }
+  return out;
  }
 
  private static int rackSeam(RackGeometry.Lane lane) {

@@ -58,12 +58,13 @@ final class DesalterDesign extends UnitDesign {
         // 4: the built-in control valves, the oil outlet's run across the crown (batch 2026-11-24-test-world-desalter, D5);
         // 5: the feed inlet's static mixer, tee, crude and wash valves and the wash water inlet (D7); 6: the dressed transformer
         // and the standard service case on the front saddle, its FE feed to the transformers (batch 2026-12-01-equipment-visual-refinements);
-        // 8: saddles 2 m high, the service case's glands reaching free cells under the vessel (batch 2026-12-03-performance-mod-compat).
+        // 8: saddles 2 m high, the service case's glands reaching free cells under the vessel (batch 2026-12-03-performance-mod-compat);
+        // 9: the FE conduit's tube-support straps (1e59a7275, batch 2026-12-04-test-world-pump-control).
         super(new Sizes(2, 5, .5,
                 6, 32,
                 0, 0,
                 Orientation.HORIZONTAL, "desalter.diameter", "desalter.length", null, false,
-                8));
+                9));
     }
 
     @Override
@@ -207,7 +208,7 @@ final class DesalterDesign extends UnitDesign {
             up.add(new double[]{start[0], rise, z});
         }
         double to = DeterministicMath.acos(Math.clamp((xw - a) / ring, -1, 1));
-        // Keep the established shell-wrap sections and their placement cells.
+        // The wrap keeps one straight leg per 10 degrees or less of arc, so its cells match the layout.
         int steps = Math.max(2, (int) Math.ceil((to - from) / Math.toRadians(10)));
         for (int i = 0; i <= steps; i++) {
             double phi = from + (to - from) * i / steps;

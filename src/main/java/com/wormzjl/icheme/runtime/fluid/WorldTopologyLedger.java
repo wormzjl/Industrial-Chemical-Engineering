@@ -246,6 +246,7 @@ public final class WorldTopologyLedger {
         }
         /** This record named {@code next}; its text is kept. */
         public Structure withName(String next){return next.equals(name)?this:new Structure(shape,paint,text,next,bypassPipes,bypassMeter,bypassSupports);}
+        public Structure withPaint(com.wormzjl.icheme.science.equipment.Paint next){return next.equals(paint)?this:new Structure(shape,next,text,name,bypassPipes,bypassMeter,bypassSupports);}
     }
     public record Snapshot(long onlineTick,long nextIdentity,Map<Long,Registration> active,List<Event> events,
                            MaterialTotal constructed,MaterialTotal destroyed,FluidBasis basis,Map<UUID,RecoveredSolid> recoveries,Restated restated,

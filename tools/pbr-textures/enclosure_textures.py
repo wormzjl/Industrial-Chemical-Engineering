@@ -107,38 +107,28 @@ def stack_sampler():
     return face
 
 
-# Upright bitmap lettering stays crisp when the covers' sprites are sampled with nearest filtering.
-POSITIONER_LETTERS = {
-    "A": ("0110", "1001", "1001", "1111", "1001", "1001"),
-    "B": ("1110", "1001", "1110", "1001", "1001", "1110"),
-    "E": ("1111", "1000", "1110", "1000", "1000", "1111"),
-    "I": ("1111", "0110", "0110", "0110", "0110", "1111"),
-    "L": ("1000", "1000", "1000", "1000", "1000", "1111"),
-    "N": ("1001", "1101", "1101", "1011", "1011", "1001"),
-    "O": ("0110", "1001", "1001", "1001", "1001", "0110"),
-    "R": ("1110", "1001", "1001", "1110", "1010", "1001"),
-    "T": ("1111", "0110", "0110", "0110", "0110", "0110"),
-    "U": ("1001", "1001", "1001", "1001", "1001", "0110"),
-    "W": ("10001", "10001", "10101", "10101", "11011", "10001"),
-}
 # Match DesalterPlantPorts.OIL and .WATER.
 OIL_MARKING = (230, 172, 104)
 WATER_MARKING = (118, 203, 210)
 
 
-def positioner_legend(face, word, top):
-    glyphs = [POSITIONER_LETTERS[letter] for letter in word]
-    width = 2 * (sum(len(rows[0]) for rows in glyphs) + len(glyphs) - 1)
-    left = (SIZE - width) // 2
-    for rows in glyphs:
-        for dy, row in enumerate(rows):
-            for dx, bit in enumerate(row):
-                if bit == "1":
-                    x, y = left + 2 * dx, top + 2 * dy
-                    for py in (y, y + 1):
-                        for px in (x, x + 1):
-                            face.base[py][px] = (21, 29, 32)
-        left += 2 * (len(rows[0]) + 1)
+def flow_mark(face, inward, top):
+    """A pipe-marker arrow in the band's inner area, into a vessel wall (inlet) or out of it (outlet)."""
+    ink = (21, 29, 32)
+    mid = top + 7
+
+    def fill(x0, y0, x1, y1):
+        for y in range(y0, y1):
+            for x in range(x0, x1):
+                face.base[y][x] = ink
+
+    wall, tail, tip = (48, 12, 45) if inward else (13, 19, 52)
+    fill(wall, top + 2, wall + 3, top + 13)
+    fill(tail, mid - 1, tip - 7, mid + 2)
+    # The head: a triangle 9 texels tall narrowing to a point at the tip.
+    for k in range(8):
+        half = 4 - 4 * k // 7
+        fill(tip - 8 + k, mid - half, tip - 7 + k, mid + half + 1)
 
 
 def positioner_cover(marker=None):
@@ -146,12 +136,13 @@ def positioner_cover(marker=None):
     face.raised((3, 3, 61, 61), 1.5, 132, GASKET, 10)
     face.raised((5, 5, 59, 59), 5, 208, radius=9, bevel=3)
     if marker is not None:
-        stream, direction, colour = marker
-        # Split the label above and below the cable gland that the model mounts at the centre.
-        for top, word in ((8, stream), (41, direction)):
+        inward, colour = marker
+        # A stream-coloured pipe-marker band above and below the cable gland that the model mounts at the centre, each
+        # with the flow arrow: into the vessel wall for an inlet, out of it for an outlet. No words.
+        for top in (8, 41):
             face.raised((5, top, 59, top + 15), 5.6, (43, 48, 49), PAINT, 2)
             face.raised((6, top + 1, 58, top + 14), 6.1, colour, PAINT, 1)
-            positioner_legend(face, word, top + 2)
+            flow_mark(face, inward, top + 1)
         for x in (12, 52):
             screw(face, x, 32, 5)
         return face
@@ -216,13 +207,13 @@ def main():
         ("valve_positioner_cover", positioner_cover(), (3.5, 4)),
     ):
         write_face(out, name, face, texel, pbr=True)
-    for name, stream, direction, colour in (
-        ("desalter_oil_in", "OIL", "IN", OIL_MARKING),
-        ("desalter_water_in", "WATER", "IN", WATER_MARKING),
-        ("desalter_oil_out", "OIL", "OUT", OIL_MARKING),
-        ("desalter_brine_out", "BRINE", "OUT", WATER_MARKING),
+    for name, inward, colour in (
+        ("desalter_oil_in", True, OIL_MARKING),
+        ("desalter_water_in", True, WATER_MARKING),
+        ("desalter_oil_out", False, OIL_MARKING),
+        ("desalter_brine_out", False, WATER_MARKING),
     ):
-        write_face(out, name, positioner_cover((stream, direction, colour)), (3.5, 4), pbr=True)
+        write_face(out, name, positioner_cover((inward, colour)), (3.5, 4), pbr=True)
     for name, face, texel in (
         ("local_controller_case", controller_case(), (8, 10)),
         ("local_controller_service", controller_service(), (8, 10)),

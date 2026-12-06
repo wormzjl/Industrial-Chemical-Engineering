@@ -424,6 +424,8 @@ public final class EquipmentShellModel implements IDynamicBakedModel {
             Mesh.Material.CLADDING, Mesh.Material.SUPPORT,
             Mesh.Material.HEATER, Mesh.Material.MACHINE, Mesh.Material.MOTOR, Mesh.Material.AC_HEADER, Mesh.Material.PUMP_CASTING, Mesh.Material.PUMP_VOLUTE,
             Mesh.Material.PUMP_FINS, Mesh.Material.PUMP_JOINT, Mesh.Material.PUMP_FLANGE_RIM, Mesh.Material.MOTOR_FRAME, Mesh.Material.MOTOR_PLAIN,
+            // The terminal lid, painted like the motor box it sits on.
+            Mesh.Material.MOTOR_TERMINAL_COVER,
             Mesh.Material.TURBINE_CASING, Mesh.Material.TURBINE_CASTING,
             // The families split from the machine and cladding sprites keep their sheen (TEXTURE_FAMILIES_REVIEW.md).
             Mesh.Material.DUCT, Mesh.Material.CONVEYOR, Mesh.Material.FAN_HOUSING, Mesh.Material.BURNER, Mesh.Material.CABINET,

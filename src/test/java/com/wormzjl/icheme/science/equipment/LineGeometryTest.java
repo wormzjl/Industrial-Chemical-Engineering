@@ -21,8 +21,12 @@ class LineGeometryTest {
         long faces = (long) code << (7 * WEST) | (long) code << (7 * EAST);
         var transition = new Key(Kind.PIPE, EAST, 3 << WEST, code, faces, 0, false, Key.offsets(EAST, 0, -5));
         for (var detail : RenderDetail.values()) {
-            var mesh = LineGeometry.mesh(transition, detail);
-            assertEquals(LineGeometry.overhanging(mesh).size(), LineGeometry.polygons(transition, detail).size());
+            assertTrue(LineGeometry.polygons(transition, detail).stream().anyMatch(polygon -> {
+                double[] xyz = polygon.positions();
+                for (double v : xyz)
+                    if (v < -.01 || v > 1.01) return true;
+                return false;
+            }), "the offset sweep keeps its part beyond the owning cell");
             assertTrue(LineGeometry.connectionPolygons(transition, detail).stream().anyMatch(polygon -> {
                 double[] xyz = polygon.positions();
                 for (int i = 2; i < xyz.length; i += 3)

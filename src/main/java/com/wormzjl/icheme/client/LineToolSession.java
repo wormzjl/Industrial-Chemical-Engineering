@@ -311,8 +311,9 @@ public final class LineToolSession<C, S, P> {
                 && !PipeLayingToolItem.mode(LayingToolAim.held(player)).editing();
     }
 
+    /** The session's mode code: the ordinal of the line the held tool lays (0 is a fluid pipe). */
     private static int mode(net.minecraft.world.item.ItemStack held) {
-        return PipeLayingToolItem.power(held) ? 2 : PipeLayingToolItem.data(held) ? 1 : 0;
+        return com.wormzjl.icheme.world.level.block.LineProfile.of(held).ordinal();
     }
 
     private static Context context(Minecraft mc, int mode) {

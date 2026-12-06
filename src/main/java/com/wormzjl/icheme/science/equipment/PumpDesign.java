@@ -415,7 +415,7 @@ final class PumpDesign extends UnitDesign {
         }
         // The balance line, from the head's rim up over the barrel on the -x side and into the suction neck; its flanged joints.
         double rl = .02 + .04 * d, xb = a - .5 * rf, yb = y + rf + .1, zm = zh0 + th / 2;
-        u.roundedTube(rl, rl < .05 ? 6 : 12, Material.PIPE, new double[]{a - .47 * rf, y + .82 * rf, zm}, new double[]{xb, yb, zm}, new double[]{xb, yb, zs}, new double[]{a - .25 * s, yb, zs});
+        u.roundedTube(rl, ProcessUnit.tubeSides(rl), Material.PIPE, new double[]{a - .47 * rf, y + .82 * rf, zm}, new double[]{xb, yb, zm}, new double[]{xb, yb, zs}, new double[]{a - .25 * s, yb, zs});
         if (fine) for (double zq : new double[]{zm + .3, zs - .35})
             pipework.cylinder(Frame.of(new double[]{xb, yb, 0}, 2, 1), 2.3 * rl, zq, zq + .05, 8, Material.FLANGE);
         // The drains: two stubs from the barrel's underside on the -x side down to a header along the baseplate, a hand valve

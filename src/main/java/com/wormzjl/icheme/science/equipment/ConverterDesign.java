@@ -44,11 +44,12 @@ final class ConverterDesign extends UnitDesign {
         // Layout 2: the standard service case (K-A, batch 2026-12-01-equipment-visual-refinements). A liquid converter's
         // layout 3: its process tank from 4 m is the floating-roof tank (same batch); layout 4: the slab reaches under that
         // tank's ladder (batch 2026-12-03-performance-mod-compat, posted-case follow-up).
+        // Layout 5 (liquid) and 3 (gas): the closed service conduit joints (34a2b899b, batch 2026-12-04-test-world-pump-control).
         super(new Sizes(1, 20, 1,
                 2, 24,
                 0, 0,
                 Orientation.VERTICAL, "converter.diameter", null, null, false,
-                gas ? 2 : 4));
+                gas ? 3 : 5));
         this.gas = gas;
     }
 

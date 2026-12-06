@@ -122,7 +122,7 @@ class FluidFactsCompatTest {
         // Facts schema 15: the build facts, the laid pipe painted on one side, the rack lane on both, and a drum's shape and paint.
         var registered=world.registry.registrations().values();
         long laid=registered.stream().filter(x->x.device().position().lane()==0&&x.device().joints()!=PhysicalFluidTopology.ALL_FACES).findFirst().orElseThrow().device().id();
-        long lane=registered.stream().filter(x->x.device().position().lane()!=0&&x.device().position().lane()<=PhysicalFluidTopology.RACK_PLACES).findFirst().orElseThrow().device().id();
+        long lane=registered.stream().filter(x->rackLane(x.device().position())).findFirst().orElseThrow().device().id();
         world.ledger.paint(laid,new WorldTopologyLedger.LinePaint(0x2271B3,Paint.BARE));
         world.ledger.paint(lane,new WorldTopologyLedger.LinePaint(0xE25303,0xF7B500));
         world.ledger.structure(new PhysicalFluidTopology.Position(EventPathWorld.DIM,60,64,0),WorldTopologyLedger.Structure.of(
@@ -164,7 +164,28 @@ class FluidFactsCompatTest {
         desalterUnit(world);
         towerLane(world);
         substation(world);
+        gridSeamLanes(world);
         world.runTo(world.ledger.onlineTick()+20);return world;
+    }
+    /** A rack lane's position: a lane number that is not a running column's port ({@code PORT_LANE}), seam lanes 16 and 17 included. */
+    private static boolean rackLane(PhysicalFluidTopology.Position position) {
+        return position.lane()!=0&&position.lane()!=PhysicalFluidTopology.PORT_LANE;
+    }
+    /**
+     * Fluid facts schema 37, appended (batch 2026-12-04-test-world-pump-control, the grid rack): a 0.95 m line on six
+     * positions in the north–south seam (option 15, registry lane 16) and a 0.8 m line on five in the east–west seam
+     * (option 16, registry lane 17), each with its rack frame, whose shape {@code GRID} is saved by name with the north
+     * basis. The image {@code schema-37-grid} holds them.
+     */
+    private static void gridSeamLanes(EventPathWorld world) {
+        var grid=new RackGeometry.Rack(RackGeometry.GRID_FACING,RackGeometry.GRID);
+        var frame=new WorldTopologyLedger.RackFrame(Direction.NORTH,WorldTopologyLedger.RackShape.GRID);
+        var wide=RackGeometry.seamLane(Direction.WEST.ordinal(),PipeSizes.drawn(PipeSizes.MAX_LINE_BORE));
+        long northSouth=world.placeLane(10,70,10,wide.option()+1,wide.width(),RackGeometry.points(grid,wide),Direction.NORTH,PipeSizes.MAX_LINE_BORE,wide.arms());
+        world.ledger.rack(northSouth,frame);
+        var smaller=RackGeometry.seamLane(Direction.NORTH.ordinal(),PipeSizes.drawn(.8));
+        long eastWest=world.placeLane(10,70,14,smaller.option()+1,smaller.width(),RackGeometry.points(grid,smaller),Direction.EAST,.8,smaller.arms());
+        world.ledger.rack(eastWest,frame);
     }
     /**
      * Fluid facts schema 37, appended (batch 2026-12-01-control-system, brief 18): a 2.5 MW substation's buffer unit at its
@@ -1328,6 +1349,8 @@ class FluidFactsCompatTest {
     }
 
     private static final Path CORPUS=Path.of("src/test/resources/compat/fluid");
+    /** The newest corpus image: this build's facts schema with every section and name appended to it so far (the grid rack's, last). */
+    private static final String NEWEST="schema-37-grid";
     /** A package label for hand-written facts rows. */
     private static final String CORPUS_PACKAGE="icheme:tjl20_methane_nitrogen";
     /** A batch still's facts (schema 16) survive an exact load and a facts-only rebuild, every field as saved. */
@@ -1574,17 +1597,19 @@ class FluidFactsCompatTest {
      * facts-schema change adds one); when it is missing the test writes it under {@code build/compat/fluid/} to be copied
      * into the corpus. A section appended to the current schema adds an image beside it and leaves it as it was (rules/saves.md:
      * a facts change adds a corpus image): {@code schema-37-buffers} holds the buffer units (control system brief 18), and
-     * {@code schema-37}, written before them, reads none.
+     * {@code schema-37}, written before them, reads none; {@code schema-37-grid} holds a grid rack's seam lanes (registry
+     * lanes 16 and 17) and its frame {@code GRID}. The newest image ({@link #NEWEST}) must exist.
      */
     @Test void everyCorpusImageRebuildsFromItsFactsToItsRecordedTotals() throws IOException {
-        var current=CORPUS.resolve("schema-"+FluidFacts.SCHEMA);
+        assertTrue(NEWEST.equals("schema-"+FluidFacts.SCHEMA)||NEWEST.startsWith("schema-"+FluidFacts.SCHEMA+"-"),"the newest corpus image "+NEWEST+" is of facts schema "+FluidFacts.SCHEMA);
+        var current=CORPUS.resolve(NEWEST);
         if(!Files.isDirectory(current)) {
-            var written=Path.of("build/compat/fluid/schema-"+FluidFacts.SCHEMA);
+            var written=Path.of("build/compat/fluid/"+NEWEST);
             // Schema 37 (batch 2026-11-16-solute-reaction-system): the corpus world, its salted tank, its still's tagged head and its
             // column's tagged feed station (schema 36's image is the exchanger bypass fixture); written again by batch
             // 2026-11-26-desalter-unit with its desalter unit, its accounts and contents with salt.
             write(image(corpusWorld()),written);
-            fail("No corpus image of facts schema "+FluidFacts.SCHEMA+": copy "+written.toAbsolutePath()+" to "+current);
+            fail("No corpus image "+NEWEST+" of facts schema "+FluidFacts.SCHEMA+": copy "+written.toAbsolutePath()+" to "+current);
         }
         try(var images=Files.list(CORPUS)) {
             for(var folder:images.sorted().toList()) {
@@ -1596,7 +1621,7 @@ class FluidFactsCompatTest {
                 printRestated(folder.getFileName().toString(),image,rebuilt);
                 assertEquals(Integer.parseInt(expected.getProperty("registrations")),ledger.active().size(),folder+": registrations");
                 assertEquals(Long.parseLong(expected.getProperty("laid","0")),ledger.active().values().stream().filter(r->r.device().joints()!=PhysicalFluidTopology.ALL_FACES).count(),folder+": laid pipes");
-                assertEquals(Long.parseLong(expected.getProperty("lanes","0")),ledger.active().values().stream().filter(r->r.device().position().lane()!=0&&r.device().position().lane()<=PhysicalFluidTopology.RACK_PLACES).count(),folder+": rack lanes");
+                assertEquals(Long.parseLong(expected.getProperty("lanes","0")),ledger.active().values().stream().filter(r->rackLane(r.device().position())).count(),folder+": rack lanes");
                 assertEquals(Long.parseLong(expected.getProperty("shaped","0")),shaped(ledger),folder+": shaped vessels");
                 assertEquals(Long.parseLong(expected.getProperty("controlValves","0")),controlValves(ledger),folder+": control valves");
                 assertEquals(expected.getProperty("heatSides",""),heatSides(ledger),folder+": heat sides");
@@ -1638,7 +1663,7 @@ class FluidFactsCompatTest {
         var loaded=load(image,key->key.on(model),CATALOG);var props=new Properties();
         props.setProperty("registrations",Integer.toString(loaded.world().orElseThrow().active().size()));
         props.setProperty("laid",Long.toString(loaded.world().orElseThrow().active().values().stream().filter(r->r.device().joints()!=PhysicalFluidTopology.ALL_FACES).count()));
-        props.setProperty("lanes",Long.toString(loaded.world().orElseThrow().active().values().stream().filter(r->r.device().position().lane()!=0&&r.device().position().lane()<=PhysicalFluidTopology.RACK_PLACES).count()));
+        props.setProperty("lanes",Long.toString(loaded.world().orElseThrow().active().values().stream().filter(r->rackLane(r.device().position())).count()));
         props.setProperty("shaped",Long.toString(shaped(loaded.world().orElseThrow())));
         props.setProperty("controlValves",Long.toString(controlValves(loaded.world().orElseThrow())));
         props.setProperty("heatSides",heatSides(loaded.world().orElseThrow()));
@@ -1735,8 +1760,9 @@ class FluidFactsCompatTest {
     /** The build facts survive an exact load and a load from facts alone (batch 2026-11-03-save-corruption). */
     @Test void buildFactsSurviveBothExactAndFactsOnlyLoads() {
         var world=corpusWorld();var builds=world.ledger.snapshot().builds();var saved=image(world);
-        assertEquals(2,builds.paints().size());assertEquals(1,builds.structures().size());assertEquals(2,builds.racks().size());
+        assertEquals(2,builds.paints().size());assertEquals(1,builds.structures().size());assertEquals(4,builds.racks().size());
         assertTrue(builds.racks().containsValue(new WorldTopologyLedger.RackFrame(Direction.NORTH,WorldTopologyLedger.RackShape.VERTICAL)),"a vertical rack's frame");
+        assertTrue(builds.racks().containsValue(new WorldTopologyLedger.RackFrame(Direction.NORTH,WorldTopologyLedger.RackShape.GRID)),"a grid rack's frame");
         for(var restored:List.of(load(saved,key->model,CATALOG),load(edited(saved,tag->tag.putInt("StateFormat",Integer.MAX_VALUE)),key->model,CATALOG)))
             assertEquals(builds,restored.world().orElseThrow().builds(),restored.route().toString());
     }
