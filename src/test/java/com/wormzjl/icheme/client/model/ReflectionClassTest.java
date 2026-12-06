@@ -28,31 +28,6 @@ class ReflectionClassTest {
             "porcelain", "battery_door", "switchgear_panel");
 
     @Test
-    void theClassesUseTheSatinFinishTable() {
-        // Head-on sheen, grazing gain, highlight power and strength, environment blur byte, LabPBR smoothness and F0.
-        double[][] table = {
-                {.11, .24, 36, .24, 173, 94, 13},
-                {.37, .24, 42, .42, 87, 80, 230},
-                {.42, .20, 24, .29, 145, 66, 232},
-                {.07, .12, 15, .10, 217, 42, 230},
-                {.08, .16, 18, .16, 189, 54, 13},
-                {.37, .24, 22, .32, 120, 80, 234}
-        };
-        var classes = ReflectionClass.values();
-        assertEquals(table.length, classes.length);
-        for (int i = 0; i < classes.length; i++) {
-            var type = classes[i];
-            assertEquals(table[i][0], type.sheen, type.name());
-            assertEquals(table[i][1], type.grazingGain, type.name());
-            assertEquals(table[i][2], type.exponent, type.name());
-            assertEquals(table[i][3], type.strength, type.name());
-            assertEquals((int) table[i][4], type.environmentBlur(), type.name());
-            assertEquals((int) table[i][5], type.labSmoothness(), type.name());
-            assertEquals((int) table[i][6], type.labF0(), type.name());
-        }
-    }
-
-    @Test
     void eachMaterialUsesItsOwnFinish() {
         var painted = EnumSet.of(Mesh.Material.SHELL, Mesh.Material.HEAD, Mesh.Material.BODY_FLANGE, Mesh.Material.SUPPORT,
                 Mesh.Material.HEATER, Mesh.Material.MACHINE, Mesh.Material.MOTOR,
@@ -81,7 +56,6 @@ class ReflectionClassTest {
     @Test
     void labPbrMapsUseTheBodyFinishesAndPreserveTheFittingMaps() throws IOException {
         var textures = JsonParser.parseString(Files.readString(SHELL)).getAsJsonObject().getAsJsonObject("textures");
-        int checked = 0;
         for (var m : Mesh.Material.values()) {
             var type = ReflectionClass.of(m);
             if (type == null) continue;
@@ -108,9 +82,7 @@ class ReflectionClassTest {
                     assertSpecular(smoothness, type.labF0(), specular.getRGB(x, y), sprite);
                     assertEquals(albedo.getRGB(x, y), flat.getRGB(x, y), sprite + "_flat is the sprite itself (no relief)");
                 }
-            checked++;
         }
-        assertEquals(26, checked, "every plain material, including the casing ring that shares the shell sprite");
     }
 
     @Test

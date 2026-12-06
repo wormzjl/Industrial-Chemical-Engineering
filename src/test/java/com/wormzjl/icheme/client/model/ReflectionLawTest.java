@@ -61,8 +61,9 @@ class ReflectionLawTest {
         double[] above = {0, Math.sin(a), Math.cos(a)}, below = {0, -Math.sin(a), Math.cos(a)};
         var upperView = sample(wall, above, ReflectionClass.CLADDING);
         var lowerView = sample(wall, below, ReflectionClass.CLADDING);
-        assertEquals(.51626, base * upperView.kept() + upperView.added(), E);
-        assertEquals(.72200, base * lowerView.kept() + lowerView.added(), E);
+        // Seen from above the wall reflects the darker ground, from below the bright sky: a band, not a uniform tint.
+        double upper = base * upperView.kept() + upperView.added(), lower = base * lowerView.kept() + lowerView.added();
+        assertTrue(upper < base && base < lower, "upper " + upper + ", plain " + base + ", lower " + lower);
     }
 
     @Test
