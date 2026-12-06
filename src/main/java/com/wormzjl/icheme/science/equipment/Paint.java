@@ -38,6 +38,8 @@ public record Paint(int body, int structure) {
             new Swatch("5015", 0x2271B3), new Swatch("5010", 0x0E4C92), new Swatch("6011", 0x587246), new Swatch("6005", 0x2F4538));
     /** RAL 9006 white aluminium on RAL 7031 blue grey steel: an aluminium-painted vessel on a primed and painted skirt. */
     public static final Paint DEFAULT = new Paint(0xA1A1A0, 0x5B686D);
+    /** The constructor's built-in paint on new designs, before any configuration or player choice. */
+    public static final Paint CONSTRUCTION_DEFAULT = new Paint(DEFAULT.body(), 0xA6ADAE);
     /**
      * A laid line's paint when it has none (batch 2026-10-26-pipe-laying-system): bare steel, the look of every pipe
      * before lines could be painted. A line has a primary paint (its pipe) and a secondary one (its flanges), each

@@ -28,7 +28,7 @@ Paths under [`src/main/java/com/wormzjl/icheme/science/equipment/`](../../../src
 | `PipeSizes` | Drawn OD from bore, flanges, Class 150 bolting, `code` (the nozzle code), `drawn`, `MIN_OUTSIDE`, `MAX_OUTSIDE`, `MAX_BORE` (0.8 m, a machine's nozzle), `MAX_LINE_BORE` and `MAX_LINE_OUTSIDE` (0.95 m, a line), `lineFlange` (uncut above 0.8 m) | 127 |
 | `NozzlePorts` | The one rule for a pipe meeting a nozzle: `at(shape, x, y, z, dx, dy, dz)`, the port at that flange cell and outward step, and `front(port)`, the pipe block in front; used by the shell cell, the assembly walk, the column start and the fluid world's `StructureNozzles` | 30 |
 | `NozzleBore` | The largest pipe a nozzle takes: `largest`, `fits`, `proposed`, `clear`; `STEP`, `SURFACE`; cached, never saved | 149 |
-| `Paint` | Body and structure colours, the RAL swatches, `DEFAULT`, `tint`, a laid line's single colours or `BARE`, `line` | 104 |
+| `Paint` | Body and structure colours, the RAL swatches, the common construction palette (`CONSTRUCTION_DEFAULT`), fallback paint (`DEFAULT`), `tint`, a laid line's single colours or `BARE`, `line` | 106 |
 | `VesselPlacement` | The box origin from the constructor (`forward`, `right`, `up`); `Form`; `front` | 109 |
 | `PortMarkings` | Which way a stream passes each nozzle (`Flow` IN, OUT, NONE; `flow(kind, role)`), the pass-through `partner`, and the word-free arrows (`surface`, `fitting`, `fittingOverhanging`; `SHORTEST`) | 337 |
 | `BoundedCache` | The one cache of the equipment: a count and a weight bound, second-chance eviction, hits without a monitor | 165 |

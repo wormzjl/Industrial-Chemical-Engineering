@@ -158,11 +158,11 @@ public final class IChemE {
         EQUIPMENT_PRIMARY_COLOUR = builder
                 .comment("Primary colour of new equipment designs as #RRGGBB: shell, heads, cladding and unit casings.",
                         "Built-in: RAL 9006 white aluminium. The constructor's Paint page changes it per design.")
-                .define("primaryColour", Paint.hex(Paint.DEFAULT.body()), Paint::isHex);
+                .define("primaryColour", Paint.hex(Paint.CONSTRUCTION_DEFAULT.body()), Paint::isHex);
         EQUIPMENT_SECONDARY_COLOUR = builder
                 .comment("Secondary colour of new equipment designs as #RRGGBB: skirts, saddles and steelwork.",
-                        "Built-in: RAL 7031 blue grey.")
-                .define("secondaryColour", Paint.hex(Paint.DEFAULT.structure()), Paint::isHex);
+                        "Built-in: light steel grey (" + Paint.hex(Paint.CONSTRUCTION_DEFAULT.structure()) + ").")
+                .define("secondaryColour", Paint.hex(Paint.CONSTRUCTION_DEFAULT.structure()), Paint::isHex);
         EQUIPMENT_SHEEN = builder
                 .comment("Metallic sheen of round equipment bodies, 0 to 0.4: a fixed highlight baked over their shade (0: none).",
                         "It is a vertex colour, so it costs nothing per frame and shows under Sodium and Iris shader packs too.",

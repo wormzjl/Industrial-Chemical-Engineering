@@ -87,7 +87,9 @@ public final class ClientConfig {
                 .defineInRange("lod_scale", 1.0, RenderLod.LEAST_SCALE, RenderLod.MOST_SCALE);
         EQUIPMENT_PAINTS = builder.comment("Constructor body and structure colours by player account: UUID:#RRGGBB:#RRGGBB. Remembered when the Paint page is edited.")
                 .defineListAllowEmpty("paint_schemes", List.<String>of(),
-                        () -> new UUID(0, 0) + ":#A1A1A0:#5B686D", EquipmentPaints::valid);
+                        () -> new UUID(0, 0) + ":" + Paint.hex(Paint.CONSTRUCTION_DEFAULT.body())
+                                + ":" + Paint.hex(Paint.CONSTRUCTION_DEFAULT.structure()),
+                        EquipmentPaints::valid);
         builder.pop();
         builder.comment("Flames, smoke, plumes, the instrument wiring's relief and the equipment's reflections, and every shader of the mod: each shader has its own switch below (batches 2026-11-10-custom-shader-system, 2026-11-18-equipment-reflections). A shader switched off, or under a shader pack, gives its effect the compatible drawing, never nothing. Drawing only: the server's process calculations never read these. Changes take effect on the next frame unless a line says otherwise.").push("effects");
         EFFECTS_MODE = builder.comment("The master switch. AUTO picks the path each frame: the mod's own shaders without a shader pack (each where its switch below is on), vanilla render types under one. COMPATIBLE never uses the mod's own shaders (use it if another mod conflicts with them). OFF draws no flames, smoke or plumes, and no reflections or wiring relief; sounds stay.")

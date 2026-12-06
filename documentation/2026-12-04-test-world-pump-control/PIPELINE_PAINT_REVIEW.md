@@ -92,6 +92,8 @@ The pipe rack model gives its beams, braces, legs and steel foot plates a dedica
 
 The focused texture and control-yard tests passed. The before-and-after software preview uses freshly exported column, fired heater, and pipe rack meshes with the actual model textures.
 
+The construction default now uses the same `#A6ADAE` for skirts, saddles and steelwork. Fresh constructor drafts and the Paint page's Default button read the common config. Placed equipment and saved drafts use their stored paint, and remembered account palettes still apply. The worktree's local common config was updated from its previous stock color. All 24 selected paint, preference and constructor codec checks passed.
+
 ## Body paint on casing flanges
 
 The exchanger's front cover ring and the other two casing rings use the shell's body paint. The same finish applies to the kettle cover and shell joint, desalter bushing flange, cyclone casing joint, still ring, and fixed-bed gasifier casing joint. Casing joints on pumps, compressors, gearboxes, turbines, and other rotating equipment use their adjacent casing materials. The body-flange material keeps the original flange tiling and uses the shell sprites in both rendering paths.
