@@ -70,7 +70,8 @@ public final class PipeRackModel implements IDynamicBakedModel {
         }
     }
 
-    private record Look(RackGeometry.Rack rack, List<LineLook> lanes, List<RackGeometry.Lane> occupied, boolean millFinish) {}
+    private record Look(RackGeometry.Rack rack, List<LineLook> lanes, List<RackGeometry.Lane> occupied,
+                        List<RackGeometry.Lane> spanning, int headroom, boolean millFinish) {}
 
     private final TextureAtlasSprite[][] paintedSprites;
     private final PipeMillSprites millSprites;
@@ -106,8 +107,9 @@ public final class PipeRackModel implements IDynamicBakedModel {
     List<BakedQuad> getQuads(RackGeometry.Rack bare, ModelData data, boolean placed) {
         var drawn = data.get(PipeRackBlockEntity.DRAWN);
         var position = placed ? data.get(PipeMillFinish.POSITION) : null;
-        var key = drawn == null ? new Look(RackGeometry.framed(bare, PipeRackBlockEntity.BARE, RackGeometry.BEAM_TOP), List.of(), List.of(), false)
-                : new Look(drawn.rack(), lineLooks(drawn), drawn.occupied(), position != null);
+        var key = drawn == null ? new Look(RackGeometry.framed(bare, PipeRackBlockEntity.BARE, RackGeometry.BEAM_TOP), List.of(), List.of(), List.of(), 0, false)
+                : new Look(drawn.rack(), lineLooks(drawn), drawn.occupied(),
+                        drawn.spanning().stream().map(PipeRackBlockEntity.DrawnSpan::lane).toList(), drawn.headroom(), position != null);
         var cached = quads.get(key);
         if (cached == null) {
             if (quads.size() >= CACHE) quads.clear();
@@ -140,7 +142,7 @@ public final class PipeRackModel implements IDynamicBakedModel {
      * its painted channels with the neutral sprites, tinted by twice its option plus the channel.
      */
     private List<BakedQuad> bake(Look look) {
-        var out = new ArrayList<>(EquipmentShellModel.bake(RackGeometry.polygons(look.rack, look.occupied), paintedSprites[0], false));
+        var out = new ArrayList<>(EquipmentShellModel.bake(RackGeometry.polygons(look.rack, look.occupied, look.spanning, look.headroom), paintedSprites[0], false));
         for (var line : look.lanes) {
             int painted = line.painted();
             var millPipe = look.millFinish ? millSprites.forPaint(painted) : null;

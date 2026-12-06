@@ -14,6 +14,7 @@ The owner saw the test world's desalter put out no products, its wash water stru
 - 2026-12-06: replaced the jog on offset motor feeds with continuous curves in placed data and power conduits. Both saved bends were rendered and 69 geometry checks passed. [PIPE_ROUTING_REVIEW.md](PIPE_ROUTING_REVIEW.md#continuous-bends-on-existing-conduits).
 - 2026-12-06: added direction-neutral rack grids, wide pipes across two joined bays, and a per-tool Snap to Pipe Rack setting. [PIPE_RACK_GRID_REVIEW.md](PIPE_RACK_GRID_REVIEW.md).
 - 2026-12-06: enabled stacking from the open rack bay and kept routes inside connected grid bays where a lane fits. [PIPE_RACK_GRID_REVIEW.md](PIPE_RACK_GRID_REVIEW.md#stacking-and-routing-from-open-bays).
+- 2026-12-06: modeled aligned rack tiers with I-section girders, post braces, transfer frames and pipe seats. [PIPE_RACK_GRID_REVIEW.md](PIPE_RACK_GRID_REVIEW.md#aligned-steel-frame).
 - 2026-12-06: added a casing-foot saddle and strap to the OH2 seal-flush tube. The comparison uses P-105's saved model. [EQUIPMENT_PIPE_JOINTS_REVIEW.md](EQUIPMENT_PIPE_JOINTS_REVIEW.md#oh2-seal-flush-tube-support).
 - 2026-12-06: reused the tube fixture at skid, slab, wall, casing and shield mounts across the audited designs. The 111 selected equipment checks passed. [EQUIPMENT_PIPE_JOINTS_REVIEW.md](EQUIPMENT_PIPE_JOINTS_REVIEW.md#fixtures-on-other-equipment).
 - 2026-12-06: made the test world's light steel grey the construction default for supporting steelwork. [PIPELINE_PAINT_REVIEW.md](PIPELINE_PAINT_REVIEW.md#lighter-supporting-steelwork).

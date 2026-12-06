@@ -178,7 +178,8 @@ public record PipeAnchor(Kind kind, BlockPos cell, @Nullable Direction joint, @N
         // A rack cell takes the line as a lane: whether it has room for it is the route's to say.
         var rack = level.getBlockEntity(anchor.cell) instanceof PipeRackBlockEntity present ? present : null;
         boolean rackCell = rack != null;
-        if (!rackCell && !free(level, anchor.cell)) return new Resolved(null, Refusal.OCCUPIED);
+        if (rackCell ? PipeRackBlockEntity.seamHeadroomReserved(level, anchor.cell) : !free(level, anchor.cell))
+            return new Resolved(null, Refusal.OCCUPIED);
         if (rackCell && (anchor.kind == Kind.DEVICE || anchor.kind == Kind.NOZZLE)) return new Resolved(null, Refusal.OCCUPIED);
         // A pipe into a rack, or a lane out to the next rack, makes the end cell a lane: no wider than a rack takes.
         int maxWidth = rackCell && rack.rack().grid() ? RackGeometry.GRID_MAX_WIDTH : RackGeometry.MAX_WIDTH;
@@ -223,28 +224,50 @@ public record PipeAnchor(Kind kind, BlockPos cell, @Nullable Direction joint, @N
     /** The slot on {@code rack}'s tier that a click at cell-local {@code local} aims at, for a line of {@code outside} ({@link RackGeometry#aim}). */
     public static @Nullable RackGeometry.Aim aimed(PipeRackBlockEntity rack, Vec3 local, double outside) {
         var level = rack.getLevel();
-        int seams = rack.rack().grid() && level != null ? availableSeams(level, rack.getBlockPos()) : 0;
-        if (rack.hasSpanningLane()) return null;
-        return RackGeometry.aim(rack.rack(), rack.layingLanes(), outside, new double[]{local.x, local.y, local.z}, seams);
+        if (level != null && PipeRackBlockEntity.seamHeadroomReserved(level, rack.getBlockPos()))
+            return null;
+        int seams = rack.rack().grid() && level != null ? availableSeams(level, rack.getBlockPos(), outside) : 0;
+        return RackGeometry.aim(rack.rack(), rack.layingLanes(), outside, new double[]{local.x, local.y, local.z},
+                seams, rack.spanningLanes());
     }
 
-    private static int availableSeams(Level level, BlockPos at) {
+    private static int availableSeams(Level level, BlockPos at, double outside) {
         int mask = 0;
+        boolean exact = RackGeometry.width(PipeSizes.outsideOf(PipeSizes.code(outside))) > RackGeometry.MAX_WIDTH;
         for (var direction : new Direction[]{Direction.NORTH, Direction.WEST}) {
             var side = at.relative(direction);
             if (level.hasChunkAt(side) && level.getWorldBorder().isWithinBounds(side)
                     && level.getBlockEntity(side) instanceof PipeRackBlockEntity neighbour
-                    && neighbour.rack().grid() && neighbour.layingLanes().isEmpty()
-                    && !neighbour.hasSpanningLane() && LinePieces.at(level, side).isEmpty()) {
+                    && neighbour.rack().grid() && !PipeRackBlockEntity.seamHeadroomReserved(level, side)
+                    && LinePieces.at(level, side).isEmpty() && seamHeadroom(level, at, direction.ordinal())
+                    && (!exact || RackGeometry.clearsCompanion(neighbour.rack(),
+                            RackGeometry.seamLane(direction.ordinal(), outside), neighbour.layingLanes(), neighbour.spanningLanes()))) {
                 mask |= 1 << direction.ordinal();
             }
         }
         return mask;
     }
 
+    /** The two bays above a proposed wide seam must stay clear across the whole opening. */
+    public static boolean seamHeadroom(Level level, BlockPos owner, int side) {
+        var upper = owner.above();
+        return clearHeadroom(level, upper) && clearHeadroom(level, upper.relative(Direction.values()[side]));
+    }
+
+    private static boolean clearHeadroom(Level level, BlockPos position) {
+        if (level.isOutsideBuildHeight(position) || !level.hasChunkAt(position)
+                || !level.getWorldBorder().isWithinBounds(position)
+                || PipeRackBlockEntity.seamHeadroomReserved(level, position)
+                || !LinePieces.at(level, position).isEmpty()) return false;
+        if (level.getBlockState(position).canBeReplaced()) return true;
+        return level.getBlockEntity(position) instanceof PipeRackBlockEntity rack
+                && rack.rack().grid() && rack.layingLanes().isEmpty() && !rack.hasSpanningLane();
+    }
+
     /** A cell a line may take: loaded, inside the world and replaceable (air, plants, fluids). */
     public static boolean free(Level level, BlockPos cell) {
-        return level.hasChunkAt(cell) && !level.isOutsideBuildHeight(cell) && level.getWorldBorder().isWithinBounds(cell) && level.getBlockState(cell).canBeReplaced();
+        return level.hasChunkAt(cell) && !level.isOutsideBuildHeight(cell) && level.getWorldBorder().isWithinBounds(cell)
+                && level.getBlockState(cell).canBeReplaced() && !PipeRackBlockEntity.seamHeadroomReserved(level, cell);
     }
 
     /**
@@ -258,11 +281,12 @@ public record PipeAnchor(Kind kind, BlockPos cell, @Nullable Direction joint, @N
             public PipeRoute.Room room(PipeRoute.Cell cell) {
                 position.set(cell.x(), cell.y(), cell.z());
                 if (level.hasChunkAt(position) && level.getBlockEntity(position) instanceof PipeRackBlockEntity rack) {
-                    if (rack.hasSpanningLane()) return PipeRoute.Room.BLOCKED;
+                    if (PipeRackBlockEntity.seamHeadroomReserved(level, position))
+                        return PipeRoute.Room.BLOCKED;
                     var room = rack.room();
                     if (!rack.rack().grid()) return room;
-                    int seams = availableSeams(level, position);
-                    return PipeRoute.Room.rack(room.rack(), room.lanes(), room.faces(), seams);
+                    int seams = availableSeams(level, position, 0);
+                    return PipeRoute.Room.rack(room.rack(), room.lanes(), room.faces(), seams, rack.spanningLanes());
                 }
                 return free(level, position) ? PipeRoute.Room.FREE : PipeRoute.Room.BLOCKED;
             }

@@ -111,7 +111,8 @@ public final class PipeRackBlock extends BaseEntityBlock {
     /** The frame of a new support beside the racks visible here. Also used by collision during placement. */
     public static RackGeometry.Rack gridFrame(BlockGetter level, BlockPos position) {
         var grid = new RackGeometry.Rack(RackGeometry.GRID_FACING, RackGeometry.GRID);
-        return RackGeometry.framed(grid, RackGeometry.steel(neighbours(level, position), grid, 0, 0), RackGeometry.BEAM_TOP);
+        return RackGeometry.framed(grid, RackGeometry.gridSteel(neighbours(level, position), neighbours(level, position.above()),
+                position.getX(), position.getZ(), 0), RackGeometry.BEAM_TOP);
     }
 
     /** The racks next to {@code position}, as {@link RackGeometry} sees them. */
@@ -160,6 +161,8 @@ public final class PipeRackBlock extends BaseEntityBlock {
     protected BlockState updateShape(BlockState state, Direction direction, BlockState neighbour, LevelAccessor level, BlockPos position, BlockPos neighbourPosition) {
         if (level instanceof ServerLevel server) server.getServer().execute(() -> {
             if (server.getBlockEntity(position) instanceof PipeRackBlockEntity rack) rack.redraw();
+            if (direction.getAxis().isHorizontal() && server.getBlockEntity(position.below()) instanceof PipeRackBlockEntity support)
+                support.redraw();
         });
         return super.updateShape(state, direction, neighbour, level, position, neighbourPosition);
     }

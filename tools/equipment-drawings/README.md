@@ -120,6 +120,15 @@ The default book draws actual `ShapeRasterizer` meshes. It does not apply unimpl
 
 The software rasterizer uses neutral engineering material colours and approximate lighting. It does not reproduce the Minecraft texture atlas. For a texture/finish change, supplement the updated sheet with the relevant existing asset-render workflow in [simulator-sizing](../simulator-sizing/README.md), [pump-sprites](../pump-sprites/README.md) or the subsystem's renderer. Record texture/render evidence alongside the sheet. Live lighting/chunk checks still follow `AGENTS.md` and require an owner-requested client check.
 
+### Pipe rack references
+
+`-Only PIPE_RACK` selects four native references. The aligned reference stacks two levels with identical footprints and shows the automatic two-block support spacing. The empty reference has joined bays and a partial upper tier. The regular reference has two parallel lower runs and a transverse upper run. The wide reference shows a maximum-size line and a smaller flanking line on the lower tier of a two-bay-wide, two-tier-high opening. The scenes use a north-oriented grid and draw the two parts of each seam lane in their respective bays.
+
+```powershell
+./tools/equipment-drawings/update.ps1 -Only PIPE_RACK -OutputDirectory tmp/equipment-drawings/rack-reference
+python tools/equipment-drawings/textured.py src/main/resources/assets/icheme/models/block/pipe_rack.json tmp/equipment-drawings/rack-reference/textured tmp/equipment-drawings/rack-reference/geometry PIPE_RACK_GRID_ALIGNED PIPE_RACK_GRID_EMPTY PIPE_RACK_GRID_REGULAR PIPE_RACK_GRID_WIDE
+```
+
 ### Reviewed interface proposal (historical)
 
 The approved revision M is implemented in the native `EquipmentServices`, `EquipmentInstruments` and `InstrumentWiring` owners. The default export reads those owners, includes fitted manual mount options for review, and adds service close-ups and cable approach examples. `proposals/` preserves the separately labelled historical proposal; it must not be overlaid again on the implemented native meshes. Start with a fresh native run containing the reference IDs below (do not reuse copied geometry after a game-source change):

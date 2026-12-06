@@ -26,3 +26,22 @@ Selecting two empty grid bays searches through the connected rack grid first. Th
 
 
 The affected line-contract, rack geometry and routing tests passed. The three isolated headless scenarios also passed. A rack item placed two tiers in succession through the open center, clicks at the outside edges of adjacent bays laid a direct two-cell pipe, and the 0.95 m seam still supported placement and removal. The graphical client was not launched.
+
+
+## Aligned steel frame
+
+The new frame uses H-section columns on base plates and concrete piers, 5.5/32 m deep perimeter girders, diagonal knee braces, and cross girders and columns at a maximum two-block pitch. Matching tier footprints share column positions, with bracing at every one-block tier. The rack supplies these members automatically as its footprint grows. At a setback, the lower tier carries the exposed upper perimeter with transfer beams and additional posts.
+
+Lay-in geometry keeps the current rack lanes and pipe joint positions. The shared frame generator cuts clearance for local lines and the companion half of a wide seam pipe. Low sleepers and pipe shoes appear under occupied horizontal runs. The pipe shoes bear against the modeled underside. Primary framing and supports are included in block collision, and knee braces retain the rack's drawing-only treatment.
+
+A wide seam pipe uses a two-wide by two-high framed opening. The top pair is reserved for headroom. The lower pair can carry other lines where they clear both halves of the wide pipe. Players can place rack frames around the opening. An upper frame carries the header over the wide pipe, leaving the mid-tier crossbeam out.
+
+The native equipment drawing scenes compare matched aligned tiers and also exercise a stepped upper footprint, ordinary horizontal runs and the widest seam pipe inside its two-tier opening.
+
+
+The aligned and wide comparisons use matching camera, scale and geometry between renders. The 5-by-4 aligned fixture's native mesh grows from 1,128 to 2,904 polygons, mostly in the steelwork. The frame continues to use the chunk model cache.
+
+The 138 selected rack, line, reflection, layout and shape checks passed. The broader ProcessUnit check also reported three failures involving the fluid converter's ladder, the reactor and boiler nozzles, and the large motor envelope. Those equipment models are outside this review.
+
+
+The stacking and ordinary-routing headless scenarios passed. The isolated wide-pipe scenario passed after fixing the initial headroom snapshot for newly placed upper racks. It verifies obstruction in each upper cell, reservation of upper air, the block-placement veto, addition of both upper rack frames, a separate lower pipe, and release of the upper pair on dismantling. The wide pipe retains one fluid registration per segment.

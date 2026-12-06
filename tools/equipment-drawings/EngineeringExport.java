@@ -181,6 +181,7 @@ public class EngineeringExport {
   extra("FILTER_LARGE",LineGeometry.filterPolygons(wide),false,false);
   // The largest basket strainer (300 mm) and the tee strainer above it (owner 2026-12-01: "Tee strainer"), to the largest line.
   for(var size:new double[][]{{.3,0},{.9,1}}){var key=new LineGeometry.Key(com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind.PIPE,5,48,PipeSizes.code(PipeSizes.outside(size[0])),0,0,false);extra(size[1]==0?"FILTER_BASKET_LARGEST":"FILTER_HUGE",LineGeometry.filterPolygons(key),false,false);}
+  rackGrids();
   for(boolean level:new boolean[]{false,true}){var sensor=new ArrayList<Mesh.Polygon>();for(var q:InstrumentGeometry.transmitter(level)){var v=q.vertices();double[] uv=new double[v.length/3*2],n=new double[v.length];sensor.add(new Mesh.Polygon(v,uv,n,Mesh.Material.MACHINE));}extra(level?"LEVEL_SENSOR_HOUSING":"SENSOR_HOUSING",sensor,false,false);}
   var instrumentAssets=new LinkedHashMap<String,Object>();
   for(boolean thermometer:new boolean[]{false,true})instrumentAssets.put(thermometer?"temperature_connection":"pressure_connection",InstrumentGeometry.connection(new double[]{0,-.4,0},true,thermometer).stream().map(q->Map.of("v",q.vertices(),"colour",q.colour())).toList());
@@ -191,6 +192,112 @@ public class EngineeringExport {
   if(entries.isEmpty())throw new IllegalArgumentException("No equipment matched "+selected);
   Files.writeString(out.resolve("manifest.json"),gson.toJson(Map.of("snapshot",snapshot,"profile","native-current-model","heading",heading.name(),"units","m; one Minecraft block = one metre","entries",entries,"excluded",excluded)));
  }
+
+ private record RackBay(int x, int y, int z) {
+  RackBay adjacent(int face) {
+   var step = LineGeometry.step(face);
+   return new RackBay(x + (int) step[0], y + (int) step[1], z + (int) step[2]);
+  }
+ }
+
+ private static void rackGrids() throws Exception {
+  var aligned = new LinkedHashMap<RackBay, RackGeometry.Lane>();
+  addRackBays(aligned, 0, 0, 5, 4);
+  addRackBays(aligned, 1, 0, 5, 4);
+  rackGrid("PIPE_RACK_GRID_ALIGNED", aligned, Map.of("bay arrangement", "Two aligned 5 by 4 tiers"));
+
+  var empty = new LinkedHashMap<RackBay, RackGeometry.Lane>();
+  addRackBays(empty, 0, 0, 3, 4);
+  addRackBays(empty, 1, 1, 2, 3);
+  rackGrid("PIPE_RACK_GRID_EMPTY", empty, Map.of("bay arrangement", "3 by 4 base, 2 by 3 upper tier"));
+
+  var regular = new LinkedHashMap<RackBay, RackGeometry.Lane>();
+  addRackBays(regular, 0, 0, 3, 4);
+  addRackBays(regular, 1, 1, 3, 2);
+  int alongZ = (1 << 2) | (1 << 3), alongX = (1 << 4) | (1 << 5);
+  for (int z = 0; z < 4; z++) {
+   int joined = (z > 0 ? 1 << 2 : 0) | (z < 3 ? 1 << 3 : 0);
+   regular.put(new RackBay(0, 0, z), rackLane(1, .25, alongZ, joined));
+   regular.put(new RackBay(2, 0, z), rackLane(0, .6, alongZ, joined));
+  }
+  for (int x = 0; x < 3; x++) {
+   int joined = (x > 0 ? 1 << 4 : 0) | (x < 2 ? 1 << 5 : 0);
+   regular.put(new RackBay(x, 1, 2), rackLane(RackGeometry.POSITIONS + 1, .12, alongX, joined));
+  }
+  rackGrid("PIPE_RACK_GRID_REGULAR", regular, Map.of("lanes", "Two lower runs and one transverse upper run"));
+
+  var wide = new LinkedHashMap<RackBay, RackGeometry.Lane>();
+  addRackBays(wide, 0, 0, 2, 4);
+  addRackBays(wide, 1, 0, 2, 4);
+  int westSeam = java.util.stream.IntStream.range(0, RackGeometry.OPTIONS)
+    .filter(option -> RackGeometry.seamSide(option) == 4).findFirst().orElseThrow();
+  for (int z = 0; z < 4; z++) {
+   int joined = (z > 0 ? 1 << 2 : 0) | (z < 3 ? 1 << 3 : 0);
+   wide.put(new RackBay(1, 0, z), rackLane(westSeam, PipeSizes.MAX_LINE_OUTSIDE, alongZ, joined));
+   wide.put(new RackBay(0, 0, z), rackLane(0, .25, alongZ, joined));
+  }
+  rackGrid("PIPE_RACK_GRID_WIDE", wide, Map.of("lanes", "Maximum-size run and a flanking line on the lower tier", "opening", "Two bays wide and two tiers high"));
+ }
+
+ private static void addRackBays(Map<RackBay, RackGeometry.Lane> bays, int y, int startZ, int sizeX, int sizeZ) {
+  for (int z = startZ; z < startZ + sizeZ; z++) {
+   for (int x = 0; x < sizeX; x++) bays.put(new RackBay(x, y, z), null);
+  }
+ }
+
+ private static RackGeometry.Lane rackLane(int option, double outside, int arms, int joined) {
+  int size = PipeSizes.code(outside);
+  return new RackGeometry.Lane(option, RackGeometry.width(PipeSizes.outsideOf(size)), arms, joined, size);
+ }
+
+ private static void rackGrid(String id, Map<RackBay, RackGeometry.Lane> bays, Map<String, String> parameters) throws Exception {
+  if (!selected.isEmpty() && !selected.contains(id) && !selected.contains("PIPE_RACK")) return;
+  var plain = new RackGeometry.Rack(RackGeometry.GRID_FACING, RackGeometry.GRID);
+  var scene = new ArrayList<Mesh.Polygon>();
+  for (var entry : bays.entrySet()) {
+   var bay = entry.getKey();
+   var lane = entry.getValue();
+   var own = lane == null ? List.<RackGeometry.Lane>of() : List.of(lane);
+   var spans = new ArrayList<RackGeometry.Lane>();
+   var below = bay.adjacent(0);
+   int lowerSeam = rackSeam(bays.get(below));
+   int headroom = lowerSeam < 0 ? 0 : 1 << lowerSeam;
+   for (int face = 2; face < 6; face++) {
+    var neighbourLane = bays.get(bay.adjacent(face));
+    if (rackSeam(neighbourLane) == (face ^ 1)) spans.add(neighbourLane);
+    if (rackSeam(bays.get(below.adjacent(face))) == (face ^ 1)) headroom |= 1 << face;
+   }
+   RackGeometry.Neighbours neighbours = face -> bays.containsKey(bay.adjacent(face)) ? plain : null;
+   var above = bay.adjacent(1);
+   RackGeometry.Neighbours upperNeighbours = face -> bays.containsKey(above.adjacent(face)) ? plain : null;
+   int steel = RackGeometry.gridSteel(neighbours, upperNeighbours, bay.x(), bay.z(), 0);
+   var rack = RackGeometry.framed(plain, steel, RackGeometry.beam(plain, own));
+   appendRackPolygons(scene, bay, RackGeometry.polygons(rack, own, spans, headroom));
+   if (lane != null) {
+    boolean spool = RackGeometry.spool(rack, lane, (lane.arms() & 1 << 2) == 0 ? bay.x() : bay.z());
+    appendRackPolygons(scene, bay, RackGeometry.laneSlice(rack, lane, spool, RenderDetail.NORMAL, 0, 0));
+   }
+   for (var span : spans) {
+    var offset = LineGeometry.step(RackGeometry.seamSide(span.option()));
+    appendRackPolygons(scene, bay, RackGeometry.laneSlice(rack, span, false, RenderDetail.NORMAL, (int) offset[0], (int) offset[2]));
+   }
+  }
+  var data = base(id, scene);
+  data.put("kind", "PIPE_RACK");
+  data.put("parameters", parameters);
+  data.put("power", false);
+  data.put("builtIn", false);
+  finish(id, data);
+ }
+
+ private static int rackSeam(RackGeometry.Lane lane) {
+  return lane == null ? -1 : RackGeometry.seamSide(lane.option());
+ }
+
+ private static void appendRackPolygons(List<Mesh.Polygon> scene, RackBay bay, List<Mesh.Polygon> polygons) {
+  for (var polygon : polygons) scene.add(polygon.shifted(bay.x(), bay.y(), bay.z()));
+ }
+
  static void exchangerBypass(String id, EquipmentShape shape, EquipmentShape.ExchangerBypass bypass) throws Exception {
   var configured = shape.withExchangerBypass(bypass);
   emit(id, configured, 0, RenderDetail.NORMAL);

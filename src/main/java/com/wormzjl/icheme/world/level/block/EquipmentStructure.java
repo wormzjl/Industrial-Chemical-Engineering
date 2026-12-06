@@ -228,6 +228,8 @@ public final class EquipmentStructure {
             throw new IllegalStateException("Cell " + position.toShortString() + " is outside the loaded world");
         if (player != null && !LinePlacement.editable(player, position))
             throw new IllegalStateException("Cell " + position.toShortString() + " is protected");
+        if (PipeRackBlockEntity.seamHeadroomReserved(level, position))
+            throw new IllegalStateException(LineLaying.message("occupied", position.toShortString()).getString());
         var state = level.getBlockState(position);
         if (!state.canBeReplaced())
             throw new IllegalStateException("Cell " + position.toShortString() + " is occupied by " + state.getBlock().getName().getString());

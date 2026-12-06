@@ -52,15 +52,26 @@ public final class PipeRoute {
         }
     }
 
+    /** Cells occupied by one chosen route segment, starting with its owner. A wide seam takes two cells across and two high. */
+    public static List<Cell> footprint(Cell owner, int option) {
+        int side = RackGeometry.seamSide(option);
+        if (side < 0) return List.of(owner);
+        var flank = owner.step(side);
+        return List.of(owner, flank, owner.step(1), flank.step(1));
+    }
+
     /** What a cell offers a route. */
     public enum Admit {FREE, RACK, BLOCKED}
 
-    /** A cell as the route sees it: free, blocked, or a rack cell with its frame, its lanes, and the faces they have joints on (a bit per face). */
-    public record Room(Admit admit, RackGeometry.Rack rack, List<RackGeometry.Lane> lanes, int faces, int seams) {
-        public static final Room FREE = new Room(Admit.FREE, null, List.of(), 0, 0), BLOCKED = new Room(Admit.BLOCKED, null, List.of(), 0, 0);
+    /** A free, blocked, or rack cell. Spanning lanes retain the lane geometry of their owner in the adjacent bay. */
+    public record Room(Admit admit, RackGeometry.Rack rack, List<RackGeometry.Lane> lanes, int faces, int seams,
+                       List<RackGeometry.Lane> spanning) {
+        public static final Room FREE = new Room(Admit.FREE, null, List.of(), 0, 0, List.of()),
+                BLOCKED = new Room(Admit.BLOCKED, null, List.of(), 0, 0, List.of());
 
         public Room {
             lanes = List.copyOf(lanes);
+            spanning = List.copyOf(spanning);
             if (admit == Admit.RACK && rack == null) throw new IllegalArgumentException("A rack room without its frame");
         }
 
@@ -69,7 +80,12 @@ public final class PipeRoute {
         }
 
         public static Room rack(RackGeometry.Rack rack, List<RackGeometry.Lane> lanes, int faces, int seams) {
-            return new Room(Admit.RACK, rack, lanes, faces, seams);
+            return rack(rack, lanes, faces, seams, List.of());
+        }
+
+        public static Room rack(RackGeometry.Rack rack, List<RackGeometry.Lane> lanes, int faces, int seams,
+                                List<RackGeometry.Lane> spanning) {
+            return new Room(Admit.RACK, rack, lanes, faces, seams, spanning);
         }
     }
 
@@ -168,8 +184,12 @@ public final class PipeRoute {
             return new Line(od, RackGeometry.width(od), code);
         }
 
+        boolean wide() {
+            return width > RackGeometry.MAX_WIDTH;
+        }
+
         boolean racked(Room room) {
-            return width <= RackGeometry.MAX_WIDTH || room.rack.grid() && room.seams != 0 && width <= RackGeometry.GRID_MAX_WIDTH;
+            return !wide() || room.rack.grid() && room.seams != 0 && width <= RackGeometry.GRID_MAX_WIDTH;
         }
     }
 
@@ -205,7 +225,7 @@ public final class PipeRoute {
         var line = Line.of(outside);
         var rooms = new HashMap<Cell, Room>();
         Function<Cell, Room> room = cell -> rooms.computeIfAbsent(cell, c -> {
-            var available = admitted(space.room(c), line);
+            var available = admitted(space, c, line);
             if (gridOnly && (available.admit != Admit.RACK || !available.rack.grid())) return Room.BLOCKED;
             return available;
         });
@@ -226,9 +246,9 @@ public final class PipeRoute {
             if (arms[0] == arms[1]) return Result.refused(Refusal.SAME_FACE);
             if (!on(start.joint, arms) || !on(end.joint, arms)) return Result.refused(Refusal.BLOCKED);
             int startOptions = entering(startRoom, heading ^ 1, start.point < 0 ? null : new int[]{start.point}, line) & aimed(start, true);
-            int options = finishing(startRoom, startOptions & aimed(end, true), arms[0], arms[1], end, line);
+            int options = finishing(startRoom, startOptions & aimed(end, true), arms[0], arms[1], end, line, space);
             if (startRoom.admit == Admit.RACK && options == 0) return Result.refused(Refusal.END_OCCUPIED);
-            return new Result(cells, choose(cells, List.of(options), start, heading, end, line, room), null);
+            return new Result(cells, choose(cells, List.of(options), start, heading, end, line, room, space), null);
         }
         int lowX = Math.min(start.cell.x, end.cell.x) - limits.margin, highX = Math.max(start.cell.x, end.cell.x) + limits.margin;
         int lowY = Math.min(start.cell.y, end.cell.y) - limits.margin, highY = Math.max(start.cell.y, end.cell.y) + limits.margin;
@@ -264,7 +284,7 @@ public final class PipeRoute {
                 }
                 Collections.reverse(cells);
                 Collections.reverse(options);
-                var chosen = choose(cells, options, start, heading, end, line, room);
+                var chosen = choose(cells, options, start, heading, end, line, room, space);
                 if (blocked(cells, chosen, start, heading, end, outside, space) < 0)
                     return new Result(cells, chosen, null);
                 continue;
@@ -280,7 +300,7 @@ public final class PipeRoute {
                 if (node.parent == null && (start.bay ? face != node.heading : start.through >= 0 && face != start.through)) continue;
                 var next = node.cell.step(face);
                 if (next.x < lowX || next.x > highX || next.y < lowY || next.y > highY || next.z < lowZ || next.z > highZ) continue;
-                if (holds(node, next) || node.cell.equals(approach) && !next.equals(end.cell)) continue;
+                if (!line.wide() && holds(node, next) || node.cell.equals(approach) && !next.equals(end.cell)) continue;
                 if (node.length + 1 > limits.cells) {
                     capped = true;
                     continue;
@@ -292,7 +312,7 @@ public final class PipeRoute {
                 if (lane && !rack && (here.faces >> face & 1) != 0) continue;
                 if (!lane && rack && (there.faces >> (face ^ 1) & 1) != 0) continue;
                 // The lane here leaves through this face; the next rack takes the options that meet one left on the face.
-                int leaving = lane ? leaving(here, node.options, entry, face, line) : 0;
+                int leaving = lane ? leaving(node.cell, here, node.options, entry, face, line, space) : 0;
                 if (lane && !rack) leaving = clearApproach(leaving, next, room);
                 if (lane && leaving == 0) continue;
                 boolean last = next.equals(end.cell);
@@ -301,9 +321,10 @@ public final class PipeRoute {
                 if (rack) {
                     options = entering(there, face ^ 1, lane ? points(here, leaving, face, line) : null, line);
                     if (!lane) options = clearApproach(options, node.cell, room);
-                    if (last) options = finishing(there, options, face ^ 1, end.exit(face ^ 1), end, line);
+                    if (last) options = finishing(there, options, face ^ 1, end.exit(face ^ 1), end, line, space);
                     if (options == 0) continue;
                 }
+                if (line.wide() && overlapsFootprint(node, next, options)) continue;
                 boolean turn = face != node.heading;
                 double g = node.g + (snapToPipeRack && rack && RackGeometry.along(there.rack, face ^ 1) ? RACK_STEP : STEP) + (turn ? ELBOW : 0) + (face < 2 ? VERTICAL : 0)
                         + (snapToPipeRack && lane != rack ? TRANSITION : 0);
@@ -335,9 +356,43 @@ public final class PipeRoute {
         return false;
     }
 
-    /** A wide line needs a grid bay with an available companion. */
-    private static Room admitted(Room room, Line line) {
-        return room.admit == Admit.RACK && !line.racked(room) ? Room.BLOCKED : room;
+    /**
+     * A wide line has at most one rack option for a given entry face. Its reserved cells cannot be used by another
+     * segment on the same route, even when that segment would otherwise fit its own room.
+     */
+    private static boolean overlapsFootprint(Node node, Cell next, int options) {
+        var proposed = footprint(next, options == 0 ? -1 : Integer.numberOfTrailingZeros(options));
+        for (var at = node; at != null; at = at.parent) {
+            if (at.options == 0) {
+                if (proposed.contains(at.cell)) return true;
+            } else {
+                for (var occupied : footprint(at.cell, Integer.numberOfTrailingZeros(at.options)))
+                    if (proposed.contains(occupied)) return true;
+            }
+        }
+        return false;
+    }
+
+    /** A wide line needs a grid bay with an available companion and headroom above both. */
+    private static Room admitted(Space space, Cell cell, Line line) {
+        var room = space.room(cell);
+        if (room.admit != Admit.RACK) return room;
+        if (!line.racked(room)) return Room.BLOCKED;
+        if (!line.wide()) return room;
+        var above = cell.step(1);
+        if (!headroom(space.room(above))) return Room.BLOCKED;
+        int seams = room.seams;
+        for (int remaining = seams; remaining != 0; remaining &= remaining - 1) {
+            int side = Integer.numberOfTrailingZeros(remaining);
+            if (!headroom(space.room(above.step(side)))) seams &= ~(1 << side);
+        }
+        if (seams == 0) return Room.BLOCKED;
+        return seams == room.seams ? room : Room.rack(room.rack, room.lanes, room.faces, seams, room.spanning);
+    }
+
+    private static boolean headroom(Room room) {
+        return room.admit == Admit.FREE
+                || room.admit == Admit.RACK && room.rack.grid() && room.lanes.isEmpty() && room.spanning.isEmpty();
     }
 
     /** The options an end allows, a bit each: its aimed option, or any. */
@@ -375,10 +430,10 @@ public final class PipeRoute {
     }
 
     /** The options among {@code options} whose lane, entering through {@code entry} and leaving through {@code exit}, suits and fits the cell. */
-    private static int leaving(Room room, int options, int entry, int exit, Line line) {
+    private static int leaving(Cell cell, Room room, int options, int entry, int exit, Line line, Space space) {
         int out = 0;
         for (int option = 0; option < RackGeometry.OPTIONS; option++)
-            if ((options >> option & 1) != 0 && fits(room, option, 1 << entry | 1 << exit, line)) out |= 1 << option;
+            if ((options >> option & 1) != 0 && fits(cell, room, option, 1 << entry | 1 << exit, line, space)) out |= 1 << option;
         return out;
     }
 
@@ -402,15 +457,21 @@ public final class PipeRoute {
                 && RackGeometry.open(room.rack, room.lanes, option, line.width, line.outside);
     }
 
-    private static boolean fits(Room room, int option, int arms, Line line) {
-        if (!open(room, option, line)) return false;
-        return RackGeometry.valid(room.rack, option, line.width, arms) && RackGeometry.fits(room.rack, room.lanes, new RackGeometry.Lane(option, line.width, arms, 0, line.code));
+    private static boolean fits(Cell cell, Room room, int option, int arms, Line line, Space space) {
+        if (!open(room, option, line) || !RackGeometry.valid(room.rack, option, line.width, arms)) return false;
+        var lane = new RackGeometry.Lane(option, line.width, arms, 0, line.code);
+        if (!RackGeometry.fits(room.rack, room.lanes, lane) || !RackGeometry.clearsSpanning(room.rack, lane, room.spanning)) return false;
+        int side = RackGeometry.seamSide(option);
+        if (side < 0) return true;
+        var companion = space.room(cell.step(side));
+        return companion.admit == Admit.RACK && companion.rack.grid()
+                && RackGeometry.clearsCompanion(companion.rack, lane, companion.lanes, companion.spanning);
     }
 
     /** The end cell's options: those of the end's aimed slot, or any, running from {@code entry} to {@code exit} and meeting the end's point on its joint. */
-    private static int finishing(Room room, int options, int entry, int exit, End end, Line line) {
+    private static int finishing(Room room, int options, int entry, int exit, End end, Line line, Space space) {
         if (room.admit != Admit.RACK || exit == entry) return 0;
-        int out = leaving(room, options & aimed(end, false), entry, exit, line);
+        int out = leaving(end.cell, room, options & aimed(end, false), entry, exit, line, space);
         if (end.point >= 0)
             for (int option = 0; option < RackGeometry.OPTIONS; option++)
                 if ((out >> option & 1) != 0 && RackGeometry.point(room.rack, option, line.width, line.outside, end.joint) != end.point) out &= ~(1 << option);
@@ -460,7 +521,8 @@ public final class PipeRoute {
      * sideways step after the portion, else the last one before it; then the fewest level changes, above before below.
      * Earlier cells keep the fewest level changes.
      */
-    private static List<Integer> choose(List<Cell> cells, List<Integer> states, End start, int heading, End end, Line line, Function<Cell, Room> room) {
+    private static List<Integer> choose(List<Cell> cells, List<Integer> states, End start, int heading, End end, Line line,
+                                        Function<Cell, Room> room, Space space) {
         int n = cells.size();
         var ends = ends(cells, start, heading, end);
         var out = new ArrayList<Integer>(Collections.nCopies(n, -1));
@@ -471,7 +533,7 @@ public final class PipeRoute {
             while (first > 0 && room.apply(cells.get(first - 1)).admit == Admit.RACK) first--;
             int towards = towards(cells, ends, first, last, lastRoom.rack, start, heading, end);
             int chosen = -1;
-            int options = leaving(lastRoom, states.get(last), ends[last][0], ends[last][1], line);
+            int options = leaving(cells.get(last), lastRoom, states.get(last), ends[last][0], ends[last][1], line, space);
             int preferred = last == n - 1 && end.bay ? end.option : -1;
             if (preferred >= 0 && (options & 1 << preferred) != 0) {
                 chosen = preferred;
@@ -484,7 +546,7 @@ public final class PipeRoute {
                 var here = room.apply(cells.get(i));
                 var after = room.apply(cells.get(i + 1));
                 int meet = RackGeometry.point(after.rack, out.get(i + 1), line.width, line.outside, ends[i + 1][0]);
-                int candidates = leaving(here, states.get(i), ends[i][0], ends[i][1], line), pick = -1;
+                int candidates = leaving(cells.get(i), here, states.get(i), ends[i][0], ends[i][1], line, space), pick = -1;
                 for (int option = 0; option < RackGeometry.OPTIONS; option++)
                     if ((candidates >> option & 1) != 0 && RackGeometry.point(here.rack, option, line.width, line.outside, ends[i][1]) == meet
                             && (pick < 0 || RackGeometry.level(option) < RackGeometry.level(pick))) pick = option;
@@ -681,16 +743,18 @@ public final class PipeRoute {
         Room before = null;
         var footprint = new HashSet<>(cells);
         for (int i = 0; i < cells.size(); i++) {
-            var room = admitted(space.room(cells.get(i)), line);
+            var cell = cells.get(i);
+            var room = admitted(space, cell, line);
             int option = options.get(i);
             boolean lane = option >= 0;
             if (room.admit == Admit.BLOCKED || lane != (room.admit == Admit.RACK)) return i;
             if (i == 0 && !on(start.joint, ends[0]) || i == cells.size() - 1 && !on(end.joint, ends[i])) return i;
             if (lane) {
-                if (!fits(room, option, 1 << ends[i][0] | 1 << ends[i][1], line)) return i;
+                if (!fits(cell, room, option, 1 << ends[i][0] | 1 << ends[i][1], line, space)) return i;
                 int seam = RackGeometry.seamSide(option);
                 if (seam >= 0) {
-                    if (!footprint.add(cells.get(i).step(seam))) return i;
+                    for (var occupied : footprint(cell, option))
+                        if (!occupied.equals(cell) && !footprint.add(occupied)) return i;
                     for (int j : new int[]{i - 1, i + 1}) {
                         if (j < 0 || j >= cells.size() || options.get(j) >= 0) continue;
                         var side = cells.get(j).step(seam);

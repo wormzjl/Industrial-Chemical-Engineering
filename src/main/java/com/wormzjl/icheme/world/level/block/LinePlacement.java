@@ -1,12 +1,16 @@
 package com.wormzjl.icheme.world.level.block;
 
+import com.wormzjl.icheme.IChemE;
 import com.wormzjl.icheme.science.equipment.PipeRoute;
 import com.wormzjl.icheme.science.equipment.RackGeometry;
+import com.wormzjl.icheme.world.level.block.entity.PipeRackBlockEntity;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -15,6 +19,9 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.BooleanOp;
 import net.minecraft.world.phys.shapes.Shapes;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.level.BlockEvent;
 
 import java.util.*;
 import java.util.function.Consumer;
@@ -24,6 +31,7 @@ import java.util.function.Supplier;
  * Common spatial plan, preview checks and server transaction. Fluid/control registration stays with
  * its adapter.
  */
+@EventBusSubscriber(modid = IChemE.MOD_ID)
 public final class LinePlacement {
     private LinePlacement() {}
 
@@ -219,6 +227,8 @@ public final class LinePlacement {
                             || level.isOutsideBuildHeight(pos)
                             || !level.getWorldBorder().isWithinBounds(pos))
                         return LineLaying.message("anchor.outside");
+                    if (PipeRackBlockEntity.seamHeadroomReserved(level, pos))
+                        return LineLaying.message("occupied", pos.toShortString());
                     var state = level.getBlockState(pos);
                     if (state.canBeReplaced()) continue;
                     if (state.getBlock() instanceof LinePieceBlock
@@ -290,7 +300,8 @@ public final class LinePlacement {
             int seam = RackGeometry.seamSide(plan.options().get(i));
             if (seam < 0) continue;
             var side = Direction.values()[seam];
-            cells.add(plan.path().get(i).relative(side));
+            for (var cell : PipeRoute.footprint(PipeAnchor.cell(plan.path().get(i)), plan.options().get(i)))
+                cells.add(PipeAnchor.block(cell));
             if (i > 0 && plan.options().get(i - 1) < 0) cells.add(plan.path().get(i - 1).relative(side));
             if (i + 1 < plan.options().size() && plan.options().get(i + 1) < 0) cells.add(plan.path().get(i + 1).relative(side));
         }
@@ -298,7 +309,9 @@ public final class LinePlacement {
             if (anchor == null || anchor.host() == null) continue;
             cells.add(anchor.host());
             int seam = RackGeometry.seamSide(anchor.hostLane() - 1);
-            if (seam >= 0) cells.add(anchor.host().relative(Direction.values()[seam]));
+            if (seam >= 0)
+                for (var cell : PipeRoute.footprint(PipeAnchor.cell(anchor.host()), anchor.hostLane() - 1))
+                    cells.add(PipeAnchor.block(cell));
         }
         for (var lead : plan.leads()) {
             cells.add(lead.owner());
@@ -351,6 +364,31 @@ public final class LinePlacement {
                 && level.mayInteract(player, pos)
                 && !player.blockActionRestricted(
                         level, pos, player.gameMode.getGameModeForPlayer());
+    }
+
+    /** A vanilla placement may frame a clearance bay with grid steel, but may not fill it. */
+    @SubscribeEvent
+    public static void protectSeamHeadroom(BlockEvent.EntityPlaceEvent event) {
+        if (!(event.getLevel() instanceof ServerLevel level)) return;
+        BlockPos blocked = null;
+        if (event instanceof BlockEvent.EntityMultiPlaceEvent multi) {
+            for (var snapshot : multi.getReplacedBlockSnapshots()) {
+                if (!fillsSeamHeadroom(level, snapshot.getPos())) continue;
+                blocked = snapshot.getPos();
+                break;
+            }
+        } else if (fillsSeamHeadroom(level, event.getPos())) blocked = event.getPos();
+        if (blocked == null) return;
+        event.setCanceled(true);
+        if (event.getEntity() instanceof Player player)
+            player.displayClientMessage(LineLaying.message("occupied", blocked.toShortString()), true);
+    }
+
+    private static boolean fillsSeamHeadroom(ServerLevel level, BlockPos position) {
+        var state = level.getBlockState(position);
+        return !state.canBeReplaced()
+                && !(state.getBlock() instanceof PipeRackBlock && PipeRackBlock.rack(state).grid())
+                && PipeRackBlockEntity.seamHeadroomReserved(level, position);
     }
 
     public static boolean take(ServerPlayer player, Item material, int count) {

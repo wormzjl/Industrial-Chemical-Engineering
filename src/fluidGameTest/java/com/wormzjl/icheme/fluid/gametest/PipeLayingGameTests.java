@@ -32,9 +32,12 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.util.FakePlayerFactory;
@@ -364,6 +367,12 @@ public final class PipeLayingGameTests {
         player.getInventory().add(new ItemStack(ModItems.FLUID_PIPE.get()));
         try {
             var click = new PipeAnchor.Click(owner, Direction.UP, new Vec3(.3, .5, .1));
+            for (var upper : List.of(owner.above(), flank.above())) {
+                level.setBlock(upper, Blocks.STONE.defaultBlockState(), 3);
+                helper.assertTrue(PipeAnchor.resolve(level, click, PipeSizes.outside(bore)).anchor() == null,
+                        "A solid in either upper cell must obstruct a wide pipe");
+                level.removeBlock(upper, false);
+            }
             var resolved = PipeAnchor.resolve(level, click, PipeSizes.outside(bore));
             var anchor = resolved.anchor();
             helper.assertTrue(anchor != null && anchor.aim() != null
@@ -377,17 +386,56 @@ public final class PipeLayingGameTests {
             var installed = ownerRack.lanes().getFirst();
             helper.assertTrue(ownerRack.lanes().size() == 1 && flankRack.lanes().isEmpty() && flankRack.hasSpanningLane(),
                     "The wide pipe did not reserve the neighboring support");
-            helper.assertTrue(PipeAnchor.resolve(level, new PipeAnchor.Click(flank, Direction.UP, new Vec3(.5, .5, .1)),
-                    PipeSizes.drawn(.1)).anchor() == null, "Another pipe could claim a support already occupied by the span");
+            var rooms = PipeAnchor.space(level);
+            var hand = InteractionHand.MAIN_HAND;
+            var stone = new ItemStack(Items.STONE, 2);
+            var framing = new ItemStack(ModItems.PIPE_RACK.get(), 2);
+            for (var lower : List.of(owner, flank)) {
+                var upper = lower.above();
+                helper.assertTrue(PipeRackBlockEntity.seamHeadroomReserved(level, upper)
+                                && rooms.room(PipeAnchor.cell(upper)).admit() == PipeRoute.Admit.BLOCKED,
+                        "The wide pipe must reserve both upper bays while they are empty");
+                var hit = new BlockHitResult(Vec3.atBottomCenterOf(upper), Direction.UP, lower, false);
+                player.setItemInHand(hand, stone);
+                stone.useOn(new UseOnContext(player, hand, hit));
+                helper.assertTrue(level.isEmptyBlock(upper), "A solid block filled the reserved headroom");
+                player.setItemInHand(hand, framing);
+                var framed = framing.useOn(new UseOnContext(player, hand, hit));
+                helper.assertTrue(framed.consumesAction() && level.getBlockState(upper).is(ModBlocks.PIPE_RACK.get())
+                                && rooms.room(PipeAnchor.cell(upper)).admit() == PipeRoute.Admit.BLOCKED,
+                        "An empty grid rack should frame the opening without offering a lane");
+            }
+            var upperOwner = (PipeRackBlockEntity) level.getBlockEntity(owner.above());
+            var upperFlank = (PipeRackBlockEntity) level.getBlockEntity(flank.above());
+            helper.assertTrue(upperOwner.wideHeadroom() == (1 << Direction.WEST.ordinal())
+                            && upperFlank.wideHeadroom() == (1 << Direction.EAST.ordinal()),
+                    "The two upper frames do not show the shared opening");
+            double small = .05;
+            var spareClick = new PipeAnchor.Click(flank, Direction.UP, new Vec3(.15, .5, .1));
+            var spare = PipeAnchor.resolve(level, spareClick, PipeSizes.outside(small)).anchor();
+            helper.assertTrue(spare != null && spare.aim() != null, "The spare lower side must remain available");
+            tool.set(ModItems.PIPE_LAYING_SETTINGS.get(), new PipeLayingToolItem.Settings(small));
+            player.setItemInHand(hand, tool);
+            player.getInventory().add(new ItemStack(ModItems.FLUID_PIPE.get()));
+            var spareRefused = LayingTestCommands.lay(player, hand, spareClick, spareClick, List.of(flank), List.of(spare.aim().option()));
+            helper.assertTrue(spareRefused == null && flankRack.lanes().size() == 1 && flankRack.hasSpanningLane(),
+                    "A small pipe could not occupy the spare lower rack space: " + spareRefused);
+            tool.set(ModItems.PIPE_LAYING_SETTINGS.get(), new PipeLayingToolItem.Settings(bore));
             var fromFlank = new PipeAnchor.Click(flank, Direction.UP, new Vec3(.95, .5, .5));
             var removed = LayingTestCommands.dismantle(player, InteractionHand.MAIN_HAND, fromFlank);
             helper.assertTrue(removed == null, "The wide pipe could not be dismantled from the neighboring support: " + removed);
             helper.assertTrue(ownerRack.lanes().isEmpty() && !flankRack.hasSpanningLane()
                     && !world.registrations().containsKey(installed.identity()), "Dismantling left a rack lane or span behind");
+            helper.assertTrue(upperOwner.wideHeadroom() == 0 && upperFlank.wideHeadroom() == 0
+                            && rooms.room(PipeAnchor.cell(owner.above())).admit() == PipeRoute.Admit.RACK
+                            && rooms.room(PipeAnchor.cell(flank.above())).admit() == PipeRoute.Admit.RACK,
+                    "Dismantling did not release both upper bays");
             helper.assertTrue(level.getBlockState(owner).is(ModBlocks.PIPE_RACK.get()) && level.getBlockState(flank).is(ModBlocks.PIPE_RACK.get())
                     && player.getInventory().countItem(ModItems.FLUID_PIPE.get()) == 1, "Dismantling should keep both supports and return one pipe");
             helper.succeed();
         } finally {
+            level.removeBlock(owner.above(), false);
+            level.removeBlock(flank.above(), false);
             level.removeBlock(owner, false);
             level.removeBlock(flank, false);
         }
