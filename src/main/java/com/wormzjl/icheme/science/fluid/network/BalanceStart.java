@@ -42,7 +42,7 @@ final class BalanceStart {
      * open connection at the balanced ends, the passive connections the one-way law closes, the device modes it decided, whether
      * it converged, which junctions it stated (an unknown or an anchored one; the others keep the state they came with), and
      * the receivers of the unknowns no source drives ({@link BalanceNet#rests}), which only the mint states. */
-    record Start(PassiveNetwork graph,double[] lawFlows,boolean[] closed,List<FlowControl.Mode> modes,boolean converged,boolean[] stated,double[][] rests) {
+    record Start(PassiveNetwork graph,double[] lawFlows,boolean[] closed,List<FlowControl.Mode> modes,boolean converged,boolean[] stated,double[][] rests,double[] transported) {
         /** The rest pressure of junction {@code node} on its state {@code state} ({@link BalanceNet#rests}): its lowest receiver's
          * end pressure and the head from it, on that state's density; NaN for a junction some source drives. */
         double rest(int node,FluidThermodynamics.State state) {
@@ -228,7 +228,7 @@ final class BalanceStart {
             current=next;
             if(!moved)break;
         }
-        double[] law=new double[edges];boolean[] closed=new boolean[edges];
+        double[] law=new double[edges],transported=new double[edges];boolean[] closed=new boolean[edges];
         for(int e=0;e<edges;e++) {
             var pipe=current.pipes().get(e);
             if(boundaryClosed[e]||modes.get(e)==FlowControl.Mode.CLOSED||modes.get(e)==FlowControl.Mode.INLET_WRONG_PHASE)continue;
@@ -241,7 +241,7 @@ final class BalanceStart {
             // crude at 197 to 202 kg/m3 and carried +303 kg/s; the restated states read 161 to 166, under the 187 kg/m3 at which
             // the fall lifts that rise, and gave -424 kg/s. The junctions those flows leave took nothing, and the first pass
             // started from nitrogen buffers under crude seeds at residual 714 and held (FEED_STOP_REVIEW.md section 10).
-            else if(converged)law[e]=net.lawFlow(e,net.endAt(e,0,p),net.endAt(e,1,p));
+            else if(converged){law[e]=net.lawFlow(e,net.endAt(e,0,p),net.endAt(e,1,p));transported[e]=net.flow(e,net.endAt(e,0,p),net.endAt(e,1,p));}
             else {
                 // An unconverged balance's last iterate balances nothing: each connection's law on the restated ends, and a valve
                 // whose flow or opening the balance states starts at what the balance gave it, not at its pipe's unthrottled law.
@@ -260,7 +260,9 @@ final class BalanceStart {
         }
         boolean[] stated=new boolean[current.reservoirs().size()];
         for(int i=0;i<stated.length;i++)stated[i]=current.reservoirs().get(i).junction()&&(net.unknown[i]>=0||!Double.isNaN(net.anchor[i]));
-        return new Start(current,law,closed,List.copyOf(modes),converged,stated,net.rests);
+        // Where the balance did not converge, or a connection's law flow is not its own root, the transported flow is the law flow.
+        for(int e=0;e<edges;e++)if(!converged||net.suctionLimited[e]||closed[e])transported[e]=law[e];
+        return new Start(current,law,closed,List.copyOf(modes),converged,stated,net.rests,transported);
     }
     /** The balance of one island on its start states (decision D12's one-way estimate promoted, with every connection's mode): the junction pressures
      * at which every junction's net inflow vanishes, and the junctions' upwind mixtures at those pressures. */
