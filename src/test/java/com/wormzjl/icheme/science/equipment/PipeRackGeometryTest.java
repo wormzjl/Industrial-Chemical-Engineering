@@ -291,6 +291,32 @@ class PipeRackGeometryTest {
         }
     }
 
+    @Test
+    void wideFlangeUsesOneOffsetPostAndTransfersItsUpperCorner() {
+        for (int side : new int[]{WEST, NORTH}) {
+            int across = side == WEST ? 0 : 2;
+            int along = across ^ 2;
+            int forward = side == WEST ? SOUTH : EAST;
+            var owner = side == WEST ? new Cell(2, 0, 1) : new Cell(1, 0, 2);
+            var world = twoTierGrid();
+            var rack = gridFrame(world, owner);
+            var open = RackGeometry.seamLane(side, .95);
+            var lane = new RackGeometry.Lane(open.option(), open.width(), open.arms(), 1 << forward, open.outside());
+            var steel = RackGeometry.members(rack, List.of(lane), List.of());
+            var seat = steel.stream().filter(box -> box[along] == 0 && box[along + 3] > COLUMN
+                    && box[along + 3] < .25 && box[across] == 1 - COLUMN && box[across + 3] == 1
+                    && box[1] > .9 && box[4] == 1).findFirst().orElseThrow();
+            assertTrue(steel.stream().anyMatch(box -> box[4] - box[1] > .7
+                    && box[across] == seat[across] && Math.abs(box[along] - seat[along + 3]) < 1e-9),
+                    "The upper corner bears on the relocated lower post through the seat");
+
+            var companion = gridFrame(world, owner.step(side));
+            var companionSteel = RackGeometry.members(companion, List.of(), List.of(lane));
+            assertFalse(companionSteel.stream().anyMatch(box -> box[4] - box[1] > .7 && box[across] > .5),
+                    "The short crossbeam uses the existing outside post");
+        }
+    }
+
     private static RackGeometry.Rack gridFrame(int neighbours, int x, int z) {
         int steel = RackGeometry.gridSteel(face -> (neighbours & 1 << face) != 0 ? GRID : null, x, z, 0);
         return RackGeometry.framed(GRID, steel, RackGeometry.BEAM_TOP);

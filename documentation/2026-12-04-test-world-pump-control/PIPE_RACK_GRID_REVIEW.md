@@ -66,3 +66,12 @@ The two-block support spacing starts from the minimum X and Z of the connected r
 The lower opening now clears the placed wide pipe and its end flanges. Girders outside that clearance remain in place, and clear cut ends can gain supporting jambs on their retained side. The full width of the tier above remains reserved and carries a header when upper racks are placed.
 
 The software comparison replays the photographed branch and its 800 mm pipe. Six native drawings compiled and rendered. The focused geometry checks exercised 16 inside-corner orientations and station parities, both wide-pipe axes at the maximum bore, flange clearance, and the reserved upper opening. The occupied eight-block frames kept their outside supports within two blocks. Moving the five-tier frame and its origin together produced identical cell-local steel and continuous tier joints. The running test world stayed open during this work, so the graphical client and runtime placement sequence remain unverified.
+
+
+## Pillar arrangement at wide openings
+
+In the branched rack, the two new jambs projected next to the branch's existing post. In the stacked rack, the end flange and the pipe body put their jambs on different lines. When a cut transverse girder reaches an existing post at the opposite end, it now keeps an overhang of at most one block. That is half the normal two-block supported span. Longer runs and cut ends without a bearing still get a jamb where it fits. Short fragments smaller than a column section are omitted at those transverse cuts.
+
+A blind flange can occupy the lower corner beneath an upper pillar. The lower post now moves inward along the outside beam and carries the upper pillar on a shallow transfer seat. The seat checks against the flange's circular clearance. The normal station farther down the row carries the other end of the span, so the frame can omit the intermediate fallback half-posts.
+
+Re-exported and inspected the isometric and both side views of the branched and stacked racks. The branched rack's steel polygons fell from 678 to 624, and the stacked rack's fell from 1,512 to 1,284. All 45 checks in the rack geometry equipment gate passed, including the clearance and transfer-seat assertions for both wide-pipe axes. Verification was offline.
