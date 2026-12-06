@@ -2,12 +2,10 @@ package com.wormzjl.icheme.client.gui.flowsheet;
 
 import com.google.gson.JsonObject;
 import com.wormzjl.icheme.client.gui.common.ConstructorColumn;
-import com.wormzjl.icheme.client.gui.common.kit.Column;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
 import com.wormzjl.icheme.science.flowsheet.Flowsheet;
 import com.wormzjl.icheme.science.flowsheet.FlowsheetRun;
 import com.wormzjl.icheme.science.flowsheet.FlowsheetSolver;
-import com.wormzjl.icheme.science.flowsheet.Params;
 import com.wormzjl.icheme.science.flowsheet.Report;
 import com.wormzjl.icheme.science.flowsheet.UnitTypes;
 import com.wormzjl.icheme.science.flowsheet.unit.CoolingTowerUnit;
@@ -96,57 +94,6 @@ class FlowsheetPaletteCoverageTest {
         var named = new HashSet<String>(List.of("mixer", "splitter"));
         for (var entry : entries()) named.add(entry.tile());
         for (var tile : Tiles.all()) assertTrue(named.contains(tile.type()), tile.type() + " stands for no kind");
-    }
-
-    @Test
-    void aLegacyCoolingTowerKeepsItsTypeOutsideThePalette() {
-        var legacy = Tiles.tile("cooling_tower");
-        assertNotNull(legacy);
-        assertFalse(legacy.lit());
-        assertFalse(Tiles.all().contains(legacy));
-        assertNull(UnitTypes.model(legacy.type()));
-        var unit = new Flowsheet.Unit("tower", legacy.type(), "CT-101", 140, 70, Params.none());
-        var outlet = new Flowsheet.Stream("return", "RETURN", new Flowsheet.End(unit.id(), "out"),
-                null, null, List.of(new Flowsheet.Point(350, 70)), new JsonObject());
-        var sheet = new Flowsheet(SheetFixture.basis(), List.of(unit), List.of(outlet), FlowsheetSolver.Settings.DEFAULT);
-        var box = SheetLayout.of(sheet, SheetFixture.M).box(unit.id());
-        assertTrue(box.placeholder());
-        assertEquals(List.of("out"), box.places().stream().map(SheetLayout.Place::port).toList());
-    }
-
-    @Test
-    void equipmentDoesNotOfferDutyModesButCanLeaveASavedDuty() {
-        for (var type : List.of("exchanger", "kettle", "cooler", "fired_heater", "drum", "storage_tank")) {
-            boolean vessel = type.equals("drum") || type.equals("storage_tank");
-            var mode = vessel ? "heat" : "target";
-            var settings = SheetEditor.defaults(type, SheetFixture::column).json().deepCopy();
-            settings.addProperty(mode, "duty");
-            settings.addProperty("duty", 2.5e6);
-            var unit = new Flowsheet.Unit("u", type, "U-101", 100, 60, new Params(settings));
-            var editor = SheetFixture.editor(new Flowsheet(SheetFixture.basis(), List.of(unit), List.of(), FlowsheetSolver.Settings.DEFAULT));
-            var texts = new SheetFixture.Texts();
-            var x = new SheetContext(editor, new SheetState(editor.sheet(), null, null, 0, null), SheetUnits.DEFAULT, texts,
-                    texts.measure, SheetFixture.FLUIDS, SimulatorHost.NONE, List.of());
-            var door = UnitDoors.door(x, unit.id(), new Door.View());
-            var slots = Column.place(door.columns().getFirst(), 10, 74, 180, texts.measure, Column.Metrics.COMPACT).slots();
-            assertFalse(slots.containsKey("set/" + mode + "/duty"), type);
-            assertFalse(slots.containsKey("duty"), type);
-            assertEquals("duty", editor.unit(unit.id()).params().text(mode, ""), type);
-            var next = vessel ? "temperature" : "outlet";
-            assertTrue(slots.containsKey("set/" + mode + "/" + next), type);
-            door.actions().button("set/" + mode + "/" + next);
-            assertEquals(next, editor.unit(unit.id()).params().text(mode, ""), type);
-            assertEquals(2.5e6, editor.unit(unit.id()).params().number("duty"), type);
-            door = UnitDoors.door(x, unit.id(), new Door.View());
-            assertTrue(door.values().containsKey("temperature"), type);
-            if (type.equals("fired_heater")) {
-                assertTrue(door.values().containsKey("convection_temperature"));
-                slots = Column.place(door.columns().getFirst(), 10, 74, 180, texts.measure, Column.Metrics.COMPACT).slots();
-                assertFalse(slots.containsKey("set/coils/series"));
-                assertFalse(slots.containsKey("set/convection_target/duty"));
-            }
-            assertTrue(texts.missing.isEmpty(), texts.missing.toString());
-        }
     }
 
     @Test

@@ -15,7 +15,7 @@ import java.util.List;
 
 /**
  * A drum or a storage tank (batch 2026-11-02-process-simulator, plan section 3.2): a flash with one outlet per phase and heat
- * none, temperature or duty. A drum stands at its inlet's pressure less a drop, or at a set pressure. A storage tile needs no
+ * none or a temperature; a saved sheet that names any other heat is refused. A drum stands at its inlet's pressure less a drop, or at a set pressure. A storage tile needs no
  * type to run: a liquid a floating roof stores ({@link com.wormzjl.icheme.science.flowsheet.FlowThermo#roofStores}: its vapour
  * pressure at equal vapour and liquid volumes at most 0.766 bar) stands at ambient, and the gas it held dissolved leaves by
  * the Gas outlet; any other is a sphere's, held unflashed at the higher of ambient and its bubble pressure. It cannot stand
@@ -35,6 +35,8 @@ public final class VesselUnit implements UnitModel {
     }
 
     @Override public List<Calculation> calculations(WiredUnit u) {
+        String heat = u.params().text("heat", "none");
+        if (!heat.equals("none") && !heat.equals("temperature")) throw new FlowsheetFailure("unit.setting", "heat");
         return List.of(u.calculation(List.of(u.wire("in")), List.of(u.out(GAS), u.out(OIL), u.out(WATER)), (board, report) -> {
             var in = board.stream(u.wire("in"));
             if (in.empty()) {
@@ -43,12 +45,7 @@ public final class VesselUnit implements UnitModel {
             }
             double pressure = pressure(u, in);
             if (!(pressure > 0)) throw new FlowsheetFailure("unit.pressure");
-            var held = switch (u.params().text("heat", "none")) {
-                case "none" -> u.thermo().heated(in, 0, pressure);
-                case "temperature" -> u.thermo().atTemperature(in, u.params().number("temperature"), pressure);
-                case "duty" -> u.thermo().heated(in, u.params().number("duty"), pressure);
-                default -> throw new FlowsheetFailure("unit.setting", "heat");
-            };
+            var held = heat.equals("temperature") ? u.thermo().atTemperature(in, u.params().number("temperature"), pressure) : u.thermo().heated(in, 0, pressure);
             report.duty(held.enthalpy() - in.enthalpy());
             report.reading("duty", held.enthalpy() - in.enthalpy());
             report.reading("temperature", held.temperature());

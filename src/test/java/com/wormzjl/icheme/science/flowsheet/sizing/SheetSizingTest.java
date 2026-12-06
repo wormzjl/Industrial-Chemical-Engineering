@@ -140,6 +140,41 @@ final class SheetSizingTest {
         assertFalse(parts.containsKey(ColumnBlueprint.FEED_VALVE), "a fitting with no designer sizing");
     }
 
+    /**
+     * A cooling tower is sized at its tile's own geometry, the tower the run cooled on: an induced bank of 12 m cells, 3 m of fill,
+     * 3 columns by 2 rows, and a 70 m natural shell 91 m high (1.3 times). Send to block stores that tower, and Size all writes no
+     * fact for it; a geometry the world refuses sizes nothing.
+     */
+    @Test
+    void aCoolingTowerIsSizedAtItsTilesGeometry() {
+        var inducedParams = new Params(JsonParser.parseString("{\"cell_width\":12,\"fill_depth\":3,\"columns\":3,\"rows\":2,\"temperature\":300}").getAsJsonObject());
+        var naturalParams = new Params(JsonParser.parseString("{\"diameter\":70}").getAsJsonObject());
+        var induced = SheetSizing.Sizing.tower(true, inducedParams);
+        var natural = SheetSizing.Sizing.tower(false, naturalParams);
+        assertEquals(new CoolingTowerSizing.Size(EquipmentShape.Kind.INDUCED_DRAFT_COOLING_TOWER, 12, 3, new com.wormzjl.icheme.science.equipment.TowerBank(3, 2)), induced.size());
+        assertEquals(new CoolingTowerSizing.Size(EquipmentShape.Kind.NATURAL_DRAFT_COOLING_TOWER, 70, 91, com.wormzjl.icheme.science.equipment.TowerBank.ONE), natural.size());
+        assertEquals(Lamp.GREEN, induced.rating().lamp(), "the constructor builds it");
+        assertNull(SheetSizing.Sizing.tower(true, new Params(JsonParser.parseString("{\"cell_width\":9}").getAsJsonObject())), "an odd cell width is refused");
+
+        var sheet = new Flowsheet(new Flowsheet.Basis(PACKAGE, "test", AXIS), List.of(
+                new Flowsheet.Unit("fan", com.wormzjl.icheme.science.flowsheet.unit.CoolingTowerUnit.INDUCED, "CT-101", 0, 0, inducedParams),
+                new Flowsheet.Unit("shell", com.wormzjl.icheme.science.flowsheet.unit.CoolingTowerUnit.NATURAL, "CT-102", 0, 0, naturalParams)), List.of(), FlowsheetSolver.Settings.DEFAULT);
+        var units = new LinkedHashMap<String, SheetSizing.SizedUnit>();
+        units.put("fan", induced);
+        units.put("shell", natural);
+        var proposal = new SheetSizing.Sized(Map.of(), units, List.of());
+        var sent = SheetSizing.designs(sheet, proposal);
+        assertEquals(2, sent.size());
+        var fan = sent.get(0).shape();
+        assertEquals(EquipmentShape.Kind.INDUCED_DRAFT_COOLING_TOWER, fan.kind());
+        assertEquals(com.wormzjl.icheme.science.flowsheet.unit.CoolingTowerUnit.geometry(true, inducedParams), fan.coolingTower(), "the tower the run cooled on");
+        assertEquals(new com.wormzjl.icheme.science.equipment.TowerBank(3, 2), fan.towerBank());
+        assertEquals(com.wormzjl.icheme.science.flowsheet.unit.CoolingTowerUnit.geometry(false, naturalParams), sent.get(1).shape().coolingTower());
+        var applied = Proposal.applied(sheet, proposal).sizing();
+        assertNull(applied.unit("fan").size(), "a tower's size is no fact");
+        assertNull(applied.unit("shell").size(), "a tower's size is no fact");
+    }
+
     private static double[] dryCrude() {
         var crude = com.wormzjl.icheme.science.material.TiaJuanaTestCatalog.worldCrude();
         crude[WATER] = 0;
@@ -479,16 +514,17 @@ final class SheetSizingTest {
         assertNotNull(sized.units().get("T").rating().reading(Limit.TANK_HOLD));
     }
 
+    /** Each heater fires at its 30 MW limit, short of an 800 K outlet; set apart, the convection coil's heat comes out of the same 30 MW. */
     @Test void aHeatersCoilsSetApartShareOneDuty() {
-        var series = new Sheet().unit("H", "fired_heater", "{\"coils\":\"series\",\"target\":\"duty\",\"duty\":3e7}").feed("oil", "H", "a", 400, 20e5, scaled(DRY_CRUDE, 300)).product("out", "H", "b").sized();
+        var series = new Sheet().unit("H", "fired_heater", "{\"coils\":\"series\",\"temperature\":800,\"limit\":3e7}").feed("oil", "H", "a", 400, 20e5, scaled(DRY_CRUDE, 300)).product("out", "H", "b").sized();
         assertEquals(33, series.units().get("H").rating().reading(Limit.HEATER_DUTY).low(), 1e-6, "110 % of 30 MW");
-        var apart = new Sheet().unit("H", "fired_heater", "{\"coils\":\"apart\",\"target\":\"duty\",\"duty\":2e7,\"convection_target\":\"duty\",\"convection_duty\":1e7}")
+        var apart = new Sheet().unit("H", "fired_heater", "{\"coils\":\"apart\",\"temperature\":800,\"convection_temperature\":600,\"limit\":3e7}")
                 .feed("oil", "H", "radiant_a", 400, 20e5, scaled(DRY_CRUDE, 300)).feed("steam", "H", "convection_a", 450, 5e5, pure(WATER, 100)).product("hot", "H", "radiant_b").product("superheat", "H", "convection_b").sized();
         assertEquals(33, apart.units().get("H").rating().reading(Limit.HEATER_DUTY).low(), 1e-6);
     }
 
     @Test void anExchangerAndAKettleStandOnTheirStreams() {
-        var sized = new Sheet().unit("E", "exchanger", "{\"target\":\"outlet\",\"side\":\"shell\",\"temperature\":360}").unit("K", "kettle", "{\"target\":\"duty\",\"side\":\"shell\",\"duty\":2e6}")
+        var sized = new Sheet().unit("E", "exchanger", "{\"target\":\"outlet\",\"side\":\"shell\",\"temperature\":360}").unit("K", "kettle", "{\"target\":\"outlet\",\"side\":\"shell\",\"temperature\":390}")
                 .feed("hot", "E", "shell_a", 420, 8e5, scaled(DRY_CRUDE, 300)).feed("water", "E", "tube_a", 303, 4e5, pure(WATER, 10000)).product("hot out", "E", "shell_b").product("water out", "E", "tube_b")
                 .feed("steam", "K", "tube_a", 470, 15e5, pure(WATER, 150)).feed("boil", "K", "feed", 380, 2e5, pure(WATER, 80)).product("cond", "K", "tube_b").product("vapour", "K", "gas").product("rest", "K", "liquid").sized();
         var exchanger = sized.units().get("E");

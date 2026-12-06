@@ -928,13 +928,11 @@ public final class FluidNetwork {
                 edited(current.speed(), baseline.speed(), asked.speed()), edited(current.setPoint(), baseline.setPoint(), asked.setPoint()));
     }
 
-    /** Only the leaving-water target can be edited. A saved manual speed still belongs to the existing specification. */
+    /** Only a fan tower's leaving-water target can be edited. */
     static CoolingTower towerTarget(CoolingTower current, CoolingTower asked) {
         if (current.draft() != CoolingTower.Draft.INDUCED)
             throw new IllegalArgumentException("Natural-draft cooling towers are passive.");
-        if (asked.mode() != CoolingTower.Mode.TARGET_TEMPERATURE)
-            throw new IllegalArgumentException("Induced-draft cooling towers require a temperature target.");
-        return current.withControl(CoolingTower.Mode.TARGET_TEMPERATURE, current.speed(), asked.setPoint());
+        return current.withSetPoint(asked.setPoint());
     }
 
     private static StillControls mergeStill(StillControls current, StillControls baseline, StillControls asked) {
@@ -1025,7 +1023,7 @@ public final class FluidNetwork {
                     if(!(ratio<=com.wormzjl.icheme.science.equipment.EquipmentShape.MAX_WASH_RATIO))throw new IllegalArgumentException("Wash ratio outside the wash valve's range");
                     spec=spec.withDesalter(spec.operatingPressure(),set==spec.controlPressure()?spec.desalterPressure():set,height==spec.interfaceSet()?spec.interfaceHeight():height)
                             .withDesalterFeed(spec.designFeed(),spec.designRatio(),feed==spec.feedSet()?spec.feedRate():feed,ratio==spec.ratioSet()?spec.washRatio():ratio);
-                    if(spec.relief()>0&&!(spec.relief()>spec.controlPressure()))throw new IllegalArgumentException("The pressure control set must lie below the safety valve's set pressure");
+                    if(spec.refusesSet(spec.controlPressure()))throw new IllegalArgumentException("The pressure control set must lie below the safety valve's set pressure");
                     if(!(spec.blanket()>0||spec.relief()>0))break;
                 }
                 // A batch still's pot (W6): its firing and reflux valve, a fact its islands read at their next slice.

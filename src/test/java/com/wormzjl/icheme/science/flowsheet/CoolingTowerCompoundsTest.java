@@ -20,11 +20,11 @@ class CoolingTowerCompoundsTest {
         var basis = new Flowsheet.Basis(network, "", compounds);
         var inlet = new Flowsheet.Stream("warm", "Warm water", null, new Flowsheet.End("T", "in"),
                 new Flowsheet.Feed(308.15, 101_325, Map.of("Water", 5.0), List.of()));
-        for (String type : List.of(CoolingTowerUnit.INDUCED, CoolingTowerUnit.NATURAL, "cooling_tower")) {
+        for (String type : List.of(CoolingTowerUnit.INDUCED, CoolingTowerUnit.NATURAL)) {
             var tower = new Flowsheet.Unit("T", type, "T", 0, 0, Params.none());
             var sheet = new Flowsheet(basis, List.of(tower), List.of(inlet), FlowsheetSolver.Settings.DEFAULT);
             var actual = SheetCompounds.of(sheet, catalog);
-            assertEquals(type.equals("cooling_tower") ? List.of("Nitrogen") : air, actual, type);
+            assertEquals(air, actual, type);
             assertFalse(actual.contains("Water"), "Water stays on the separate water axis.");
         }
     }

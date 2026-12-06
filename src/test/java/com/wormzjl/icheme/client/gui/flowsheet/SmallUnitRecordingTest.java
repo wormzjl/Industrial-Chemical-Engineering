@@ -15,8 +15,8 @@ import static org.junit.jupiter.api.Assertions.*;
 /**
  * Chapter 4's recording (batch 2026-11-12-tutorial-system, P4b), a slow gate (holdGates: two cold runs of the small unit):
  * both runs are steady, what goes in comes out (the three products make the crude), the bundled run makes the shares
- * {@code SmallCrudeUnitTest} names, the lowered heater gives less heat and less of the light product, and the original
- * single-passage sheet gives the file to 1e-9.
+ * {@code SmallCrudeUnitTest} names, the lowered heater gives less heat and less of the light product, and the sheet of
+ * {@code flowsheet-baselines}, its heaters' coils in series, gives the file to 1e-9.
  */
 class SmallUnitRecordingTest {
     @Test

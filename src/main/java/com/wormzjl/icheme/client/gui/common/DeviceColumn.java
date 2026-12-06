@@ -484,17 +484,15 @@ public final class DeviceColumn {
         return List.of(new Column.Group(t.get("accessory.relief.group"), null, rows));
     }
 
-    public record TowerControl(boolean canEdit, boolean targetActive, String setPoint, String temperatureUnit) {}
+    public record TowerControl(boolean canEdit, String setPoint, String temperatureUnit) {}
 
     /** A fan tower regulates the temperature leaving its fill. A natural-draft tower has no control. */
     public static List<Column.Row> towerControl(@Nullable TowerControl control, HeatControlColumn.Texts t) {
         if (control == null) return List.of();
         String label = t.get("tower_auto");
-        String hint = t.get(control.targetActive() ? "tower_auto.hint"
-                : control.canEdit() ? "tower_target_enable.hint" : "tower_target_inactive.hint");
+        String hint = t.get("tower_auto.hint");
         Column.Row target = control.canEdit() ? new Column.Field("towerTemperature", label, control.temperatureUnit(), hint)
-                : new Column.Reading("reading:tower_target", label, control.targetActive() ? control.setPoint() : "—",
-                        control.temperatureUnit(), hint);
+                : new Column.Reading("reading:tower_target", label, control.setPoint(), control.temperatureUnit(), hint);
         return List.of(group(t.get("heat_group.control"), target));
     }
     static List<Column.Row> settings(Input in, HeatControlColumn.Texts t) {

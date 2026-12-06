@@ -211,7 +211,7 @@ final class CoolingOverviewRender {
         } else if (sample.view().tower().specification().draft() == CoolingTower.Draft.INDUCED) {
             var spec = sample.view().tower().specification();
             var setPoint = temperature(spec.setPoint(), units);
-            tower = new DeviceColumn.TowerControl(editor, spec.mode() == CoolingTower.Mode.TARGET_TEMPERATURE, setPoint, unit);
+            tower = new DeviceColumn.TowerControl(editor, setPoint, unit);
             drafts = Map.of("towerTemperature", setPoint);
         }
         var rows = CoolingOverview.rows(sample.equipment(), meters, air, tower, null, GuiPrototypes.TEXTS);

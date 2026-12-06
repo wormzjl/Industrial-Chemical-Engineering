@@ -27,6 +27,8 @@ public record CoolingTower(Draft draft, double width, double fillDepth, double h
         if (columns < 1 || columns > 8 || rows < 1 || rows > 2 || speed < 0 || speed > 1 || setPoint <= 0 || !(fanLimit >= 0 && fanLimit <= 1))
             throw new IllegalArgumentException("Cooling tower setting outside its range");
         if (draft == Draft.INDUCED) {
+            // A fan tower regulates the temperature leaving its fill (owner B5 A): it has no manual fan speed.
+            if (mode != Mode.TARGET_TEMPERATURE) throw new IllegalArgumentException("A fan tower holds a leaving-water temperature target");
             // 8 m is the narrowest cell whose fan leaves a railed walkway round its bell mouth.
             if (width < 8 || width > 14 || width % 2 != 0 || fillDepth < 1 || fillDepth > 3 || fillDepth != Math.rint(fillDepth) || height != fanHeight(width, fillDepth))
                 throw new IllegalArgumentException("A fan cell is 8–14 m wide with 1–3 m fill");
@@ -34,7 +36,7 @@ public record CoolingTower(Draft draft, double width, double fillDepth, double h
             throw new IllegalArgumentException("A natural tower is 40–80 m across, with height 1.3 times its diameter");
     }
     public static CoolingTower induced(double width, double fill, int columns, int rows) {
-        return new CoolingTower(Draft.INDUCED, width, fill, fanHeight(width, fill), columns, rows, Mode.FAN_SPEED, 1, 298.15);
+        return new CoolingTower(Draft.INDUCED, width, fill, fanHeight(width, fill), columns, rows, Mode.TARGET_TEMPERATURE, 1, 298.15);
     }
     public static CoolingTower natural(double diameter, double height) {
         return new CoolingTower(Draft.NATURAL, diameter, 2, height, 1, 1, Mode.FAN_SPEED, 0, 298.15);
@@ -69,6 +71,10 @@ public record CoolingTower(Draft draft, double width, double fillDepth, double h
     public double fanRadius() { return FAN_RATIO * width / 2; }
     public CoolingTower withControl(Mode mode, double speed, double setPoint) {
         return new CoolingTower(draft, width, fillDepth, height, columns, rows, mode, speed, setPoint, fanLimit);
+    }
+    /** This tower with its leaving-water target at {@code value}, K. */
+    public CoolingTower withSetPoint(double value) {
+        return withControl(mode, speed, value);
     }
     /** This tower with its fans held at most at {@code value} of full speed (W5's dispatch input). */
     public CoolingTower withFanLimit(double value) {

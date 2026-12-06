@@ -126,12 +126,9 @@ public class DeviceTourTest {
             var natural = CoolingOverview.rows(EquipmentShape.Kind.NATURAL_DRAFT_COOLING_TOWER, tankMeters, null, null, null, T);
             out.add(new Sample("natural tower" + who, "overview", DeviceTour.Layout.NATURAL_TOWER, coolingTabs, false, false,
                     w -> device(natural, w)));
-            for (boolean target : new boolean[]{true, false}) {
-                var fanControls = new DeviceColumn.TowerControl(edit, target, "25.0", "°C");
-                var rows = CoolingOverview.rows(EquipmentShape.Kind.INDUCED_DRAFT_COOLING_TOWER, tankMeters, null, fanControls, null, T);
-                out.add(new Sample((target ? "induced tower" : "induced tower with its target off") + who, "overview", DeviceTour.Layout.TOWER, coolingTabs, edit, false,
-                        w -> device(rows, w)));
-            }
+            var fanControls = new DeviceColumn.TowerControl(edit, "25.0", "°C");
+            var fanRows = CoolingOverview.rows(EquipmentShape.Kind.INDUCED_DRAFT_COOLING_TOWER, tankMeters, null, fanControls, null, T);
+            out.add(new Sample("induced tower" + who, "overview", DeviceTour.Layout.TOWER, coolingTabs, edit, false, w -> device(fanRows, w)));
             for (var c : HeatControlColumnTest.cases()) {
                 if (c.in().canEdit() != edit) continue;
                 if (c.in().heat().unit().equals("FIRED_HEATER")) {

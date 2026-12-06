@@ -544,7 +544,7 @@ public final class CrudeUnitPlant {
                 startup.shape(), fuel(startupCold * 1e6 / DesignBasis.DEFAULT.designFlow()), example, designSpecs, simulatorCase);
     }
 
-    /** The player-facing CDU sheet, with the legacy sizing case's furnace connections expanded into drawn crossovers. */
+    /** The player-facing CDU sheet: the sizing sheet with each heater's coils set apart and the convection outlet crossed over to the radiant inlet. */
     static Flowsheet simulatorSheet(Flowsheet sizingSheet) {
         var units = new ArrayList<Flowsheet.Unit>(sizingSheet.units().size());
         for (var unit : sizingSheet.units()) {

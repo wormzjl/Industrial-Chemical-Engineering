@@ -230,15 +230,11 @@ final class FlowsheetUnitsTest {
         assertEquals(.5, run.streams().get("water").solids().massKg(), 1e-12);
     }
 
-    @Test void aDrumHeatsToATemperatureOrByADuty() {
+    @Test void aDrumHeatsToATemperature() {
         var set = closes(sheet().unit("D", "drum", "{\"pressure_mode\":\"set\",\"pressure\":2e5,\"heat\":\"temperature\",\"temperature\":450}")
                 .feed("in", "D", "in", feed(350, 3e5, WET_CRUDE, 100)).product("gas", "D", "gas").product("oil", "D", "oil").product("water", "D", "water").run());
         assertEquals(450, reading(set, "D", "temperature"), 1e-9);
         assertEquals(2e5, reading(set, "D", "pressure"), 1e-6);
-        double duty = reading(set, "D", "duty");
-        var back = closes(sheet().unit("D", "drum", "{\"pressure_mode\":\"set\",\"pressure\":2e5,\"heat\":\"duty\",\"duty\":" + duty + "}")
-                .feed("in", "D", "in", feed(350, 3e5, WET_CRUDE, 100)).product("gas", "D", "gas").product("oil", "D", "oil").product("water", "D", "water").run());
-        assertEquals(450, reading(back, "D", "temperature"), 1e-3, "the same duty reaches the same temperature");
     }
 
     @Test void aStorageTileHoldsAmbientUnderARoofAndItsBubblePressureInASphere() {
@@ -378,7 +374,7 @@ final class FlowsheetUnitsTest {
     }
 
     /**
-     * C2: air and tower water come in at 25 °C, so a Cooler's outlet or duty target below it stops there and says so, as does an
+     * C2: air and tower water come in at 25 °C, so a Cooler's outlet target below it stops there and says so, as does an
      * exchanger's set side against a free side; a free side that heats stays as it is.
      */
     @Test void aCoolerStopsAtItsCoolant() {
@@ -386,10 +382,6 @@ final class FlowsheetUnitsTest {
                 .feed("in", "A", "a", feed(360, 3e5, PURE_WATER, 100)).product("out", "A", "b").run());
         assertEquals(298.15, outlet.streams().get("out").temperature(), 1e-9);
         assertTrue(logged(outlet, "cooler.coolant"));
-        var duty = closes(sheet().unit("A", "cooler", "{\"target\":\"duty\",\"duty\":1e9}")
-                .feed("in", "A", "a", feed(360, 3e5, PURE_WATER, 100)).product("out", "A", "b").run());
-        assertEquals(298.15, duty.streams().get("out").temperature(), 1e-9);
-        assertEquals(duty.streams().get("in").enthalpy() - duty.streams().get("out").enthalpy(), reading(duty, "A", "duty"), 1e-3);
         var held = closes(sheet().unit("A", "cooler", "{\"temperature\":303.15}")
                 .feed("in", "A", "a", feed(360, 3e5, PURE_WATER, 100)).product("out", "A", "b").run());
         assertEquals(303.15, held.streams().get("out").temperature(), 1e-9);
@@ -432,6 +424,48 @@ final class FlowsheetUnitsTest {
                 .product("hot steam", "H", "convection_b").product("hot crude", "H", "radiant_b").run());
         assertEquals(600, limited.streams().get("hot steam").temperature(), 1e-9, "the convection coil takes its share first");
         assertEquals(crude / 2, reading(limited, "H/radiant", "duty"), 1e-3 * crude);
+    }
+
+    /** Coils set apart: the radiant coil runs alone, with its own drop, while the convection coil stands unwired (owner D2 A). */
+    @Test void aHeatersRadiantCoilRunsAlone() {
+        var run = closes(sheet().unit("H", "fired_heater", "{\"coils\":\"apart\",\"temperature\":640,\"radiant_drop\":5.1e5,\"convection_drop\":2.5e5}")
+                .feed("crude", "H", "radiant_a", feed(500, 30e5, WET_CRUDE, 100)).product("hot crude", "H", "radiant_b").run());
+        assertEquals(640, run.streams().get("hot crude").temperature(), 1e-9);
+        assertEquals(30e5 - 5.1e5, run.streams().get("hot crude").pressure(), 1e-6, "the radiant coil's drop alone");
+    }
+
+    /** Coils set apart: a convection coil with no radiant coil is refused, on the radiant inlet it lacks (owner D2 A). */
+    @Test void aHeatersConvectionCoilAloneIsRefusedOnItsRadiantInlet() {
+        var run = sheet().unit("H", "fired_heater", "{\"coils\":\"apart\",\"convection_temperature\":600,\"temperature\":640}")
+                .feed("steam", "H", "convection_a", feed(460, 10e5, PURE_WATER, 100)).product("hot steam", "H", "convection_b").run();
+        assertEquals(FlowsheetRun.Status.FAILED, run.status());
+        assertEquals(FlowsheetRun.Outcome.FAILED, run.outcomes().get("H"));
+        assertTrue(notes(run).anyMatch(note -> note.key().equals("unit.free_inlet") && note.arguments().equals(List.of("radiant_in"))), () -> "log " + run.log());
+    }
+
+    /** The fixed-duty modes are gone: a saved sheet that names one is refused on the setting that holds it, not run on another. */
+    @Test void aSavedDutyModeIsRefusedOnItsSetting() {
+        var hot = feed(400, 5e5, PURE_WATER, 100);
+        var sheets = Map.of(
+                "target", List.of(sheet().unit("U", "exchanger", "{\"target\":\"duty\",\"side\":\"shell\",\"duty\":1e5}").feed("in", "U", "shell_a", hot).product("out", "U", "shell_b"),
+                        sheet().unit("U", "kettle", "{\"target\":\"duty\",\"side\":\"shell\",\"duty\":1e5}").feed("in", "U", "feed", hot).product("gas", "U", "gas").product("liquid", "U", "liquid"),
+                        sheet().unit("U", "cooler", "{\"target\":\"duty\",\"duty\":1e5}").feed("in", "U", "a", hot).product("out", "U", "b"),
+                        sheet().unit("U", "fired_heater", "{\"target\":\"duty\",\"duty\":1e5}").feed("in", "U", "a", hot).product("out", "U", "b")),
+                "convection_target", List.of(sheet().unit("U", "fired_heater", "{\"coils\":\"apart\",\"temperature\":450,\"convection_target\":\"duty\",\"convection_duty\":1e5}")
+                        .feed("in", "U", "radiant_a", hot).product("out", "U", "radiant_b")),
+                "heat", List.of(sheet().unit("U", "drum", "{\"heat\":\"duty\",\"duty\":1e5}").feed("in", "U", "in", hot).product("gas", "U", "gas").product("oil", "U", "oil").product("water", "U", "water"),
+                        sheet().unit("U", "storage_tank", "{\"heat\":\"duty\",\"duty\":1e5}").feed("in", "U", "in", hot).product("gas", "U", "gas").product("oil", "U", "oil").product("water", "U", "water")));
+        sheets.forEach((setting, list) -> {
+            for (var sheet : list) {
+                var run = sheet.run();
+                assertEquals(FlowsheetRun.Status.FAILED, run.status(), setting);
+                assertTrue(notes(run).anyMatch(note -> note.key().equals("unit.setting") && note.arguments().equals(List.of(setting))), () -> setting + ": log " + run.log());
+            }
+        });
+    }
+
+    private static java.util.stream.Stream<Note> notes(FlowsheetRun run) {
+        return java.util.stream.Stream.concat(run.log().stream(), run.reports().values().stream().flatMap(report -> report.notes().stream()));
     }
 
     @Test void aPumpIsTheWorldsClosure() {
@@ -746,16 +780,19 @@ final class FlowsheetUnitsTest {
         }
     }
 
-    /** Cooled by a refrigerant's cold side, as no air or tower water can take water under 25 °C (C2). */
+    /**
+     * Cooled by a refrigerant's cold side, as no air or tower water can take water under 25 °C (C2): the nitrogen set from 110 to
+     * 118 K takes some 1.2 MW, which the water gives on its enthalpy, well past the 0.2 MW that brings it to 273 K.
+     */
     @Test void waterColdEnoughToFreezeStaysALiquidStandIn() {
-        var run = closes(sheet().unit("E", "exchanger", "{\"target\":\"duty\",\"side\":\"shell\",\"duty\":-1.2e6}")
+        var run = closes(sheet().unit("E", "exchanger", "{\"side\":\"tube\",\"temperature\":118}")
                 .feed("in", "E", "shell_a", feed(300, 5e5, PURE_WATER, 100)).product("out", "E", "shell_b")
                 .feed("cold", "E", "tube_a", feed(110, 5e5, NITROGEN, 5000)).product("cold out", "E", "tube_b").run());
         assertTrue(run.streams().get("out").temperature() < 273, "no ice on a stream (D23): the energy still closes");
     }
 
     @Test void aRecycleThroughTheOtherSideCloses() {
-        var run = closes(sheet().unit("M", "mixer", "{}").unit("E", "exchanger", "{\"target\":\"duty\",\"side\":\"shell\",\"duty\":1e5}").unit("S", "splitter", "{\"outlets\":[{\"id\":\"back\",\"share\":0.5},{\"id\":\"on\"}]}")
+        var run = closes(sheet().unit("M", "mixer", "{}").unit("E", "exchanger", "{\"side\":\"shell\",\"temperature\":340}").unit("S", "splitter", "{\"outlets\":[{\"id\":\"back\",\"share\":0.5},{\"id\":\"on\"}]}")
                 .feed("feed", "M", "in/1", feed(330, 5e5, PURE_WATER, 100)).line("mixed", "M", "out", "E", "shell_a").line("hot", "E", "shell_b", "S", "in")
                 .line("back", "S", "out/back", "M", "in/2").product("product", "S", "out/on").run());
         assertEquals(100, run.streams().get("product").total(), 1e-2, "at steady state what enters leaves");

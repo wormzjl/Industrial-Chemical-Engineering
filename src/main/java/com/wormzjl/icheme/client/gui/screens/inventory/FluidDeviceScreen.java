@@ -1027,14 +1027,13 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     private @Nullable CoolingTower towerControl() {
         if (!inducedTower()) return null;
         var tower = menu.clientData().controls().tower();
-        return tower.withControl(CoolingTower.Mode.TARGET_TEMPERATURE, tower.speed(), fields.get("towerTemperature").si());
+        return tower.withSetPoint(fields.get("towerTemperature").si());
     }
 
     private DeviceColumn.@Nullable TowerControl towerControlRows() {
         if (!inducedTower()) return null;
         var tower = menu.clientData().controls().tower();
-        return new DeviceColumn.TowerControl(canEdit(), tower.mode() == CoolingTower.Mode.TARGET_TEMPERATURE,
-                DeviceMeters.value(temperatureUnit.display(tower.setPoint())), temperatureUnit.symbol());
+        return new DeviceColumn.TowerControl(canEdit(), DeviceMeters.value(temperatureUnit.display(tower.setPoint())), temperatureUnit.symbol());
     }
     /** A controllable heat side's control as drafted (W4), null for another device: the set point of its mode (K, or the
      * ratio), the low limit (blank for none) and the manual share: an exchanger side's bypass in %. An air cooler holds

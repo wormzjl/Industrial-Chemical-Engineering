@@ -17,7 +17,6 @@ import org.jetbrains.annotations.Nullable;
  */
 public final class Tiles {
     public static final String KEY = "flowsheet.", FEED = "feed", PRODUCT = "product";
-    private static final Tile LEGACY_COOLING_TOWER = new Tile("cooling_tower", Symbol.COOLING_TOWER, false);
 
     /** A tile: its stable type, its symbol, whether it has a process model. */
     public record Tile(String type, Symbol symbol, boolean lit) {
@@ -76,7 +75,6 @@ public final class Tiles {
 
     /** The tile of {@code type}, or null: a removed type has none. */
     public static @Nullable Tile tile(String type) {
-        if (LEGACY_COOLING_TOWER.type().equals(type)) return LEGACY_COOLING_TOWER;
         for (var tile : all()) if (tile.type().equals(type)) return tile;
         return null;
     }

@@ -17,15 +17,16 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * A heat exchanger or a kettle reboiler (batch 2026-11-02-process-simulator, plan section 3.2): target Outlet, Duty or Area. An
- * outlet or a duty names a {@code side}, and that side solves alone, so the graph splits and a loop through the other side is
- * no loop of this unit's. The duty reaches the other side as a link. A free pair's inlet leaves the heat to a utility: one that
- * cools is tower water at 25 °C, so it stops the set side there ({@link CoolerUnit#coolant}, C2). Area needs
+ * A heat exchanger or a kettle reboiler (batch 2026-11-02-process-simulator, plan section 3.2): target Outlet or Area; a saved
+ * sheet that names any other target is refused. An outlet names a {@code side}, and that side solves alone, so the graph splits
+ * and a loop through the other side is no loop of this unit's. The duty reaches the other side as a link. A free pair's inlet
+ * leaves the heat to a utility: one that cools is tower water at 25 °C, so it stops the set side there ({@link CoolerUnit#coolant},
+ * C2). Area needs
  * both inlets, so it is one calculation. A rating reads both inlets afterwards, and says the surface the duty needs and whether
  * the heat crosses. A kettle's shell boils its feed and has a gas and a liquid outlet. The drops are typed until the unit has a
  * size; then each side's comes from its law at the run's flow (sizing plan section 3.11, D19). A kettle's pool has no law.
  *
- * <p>Sign: {@code duty} and the link are the heat into the named side.
+ * <p>Sign: the link is the heat into the named side.
  */
 public final class ExchangerUnit implements UnitModel {
     private static final String TUBE_IN = "tube_in", TUBE_OUT = "tube_out", TUBE = "tube", SHELL = "shell";
@@ -67,7 +68,7 @@ public final class ExchangerUnit implements UnitModel {
             if (tube == null || shell == null) throw new FlowsheetFailure("exchanger.area_pair");
             return List.of(area(u, tube, shell));
         }
-        if (!target.equals("outlet") && !target.equals("duty")) throw new FlowsheetFailure("unit.setting", "target");
+        if (!target.equals("outlet")) throw new FlowsheetFailure("unit.setting", "target");
         boolean onTube = u.params().text("side", SHELL).equals(TUBE);
         if ((onTube ? tube : shell) == null) throw new FlowsheetFailure("exchanger.set_side");
         String link = u.part("heat");
@@ -75,7 +76,7 @@ public final class ExchangerUnit implements UnitModel {
         boolean both = tube != null && shell != null;
         calculations.add(new Calculation(u.part(onTube ? TUBE : SHELL), u.id(), List.of(onTube ? tube : shell), outlets(u, onTube), List.of(), both ? List.of(link) : List.of(), Calculation.Kind.STEP, (board, report) -> {
             var in = board.stream(onTube ? tube : shell);
-            var out = set(u, target, onTube, in, !both, report);
+            var out = set(u, onTube, in, !both, report);
             write(u, board, report, onTube, in, out, Double.NaN);
             double heat = in.empty() ? 0 : out.enthalpy() - in.enthalpy();
             if (both) board.link(link, heat);
@@ -103,16 +104,16 @@ public final class ExchangerUnit implements UnitModel {
     }
 
     /**
-     * The set side's outlet. Against a free side that cools it, tower water at 25 °C, an outlet or a duty past the water stops there
-     * and says so (C2); a free side that heats is out of this model's scope and gives what is asked.
+     * The set side's outlet at its outlet temperature. Against a free side that cools it, tower water at 25 °C, an outlet past the
+     * water stops there and says so (C2); a free side that heats is out of this model's scope and gives what is asked.
      */
-    private static FlowStream set(WiredUnit u, String target, boolean tube, FlowStream in, boolean free, Report report) {
+    private static FlowStream set(WiredUnit u, boolean tube, FlowStream in, boolean free, Report report) {
         if (in.empty()) return in;
         double pressure = pressure(u, tube, in, report);
         var thermo = u.thermo();
-        if (!free) return target.equals("outlet") ? thermo.atTemperature(in, u.params().number("temperature"), pressure) : thermo.heated(in, u.params().number("duty"), pressure);
-        var cooled = target.equals("outlet") ? CoolerUnit.coolant(thermo, in, thermo.atTemperature(in, u.params().number("temperature"), pressure))
-                : CoolerUnit.removing(thermo, in, -u.params().number("duty"), pressure);
+        var out = thermo.atTemperature(in, u.params().number("temperature"), pressure);
+        if (!free) return out;
+        var cooled = CoolerUnit.coolant(thermo, in, out);
         if (cooled.capped()) report.note(Note.warning(u.id(), "cooler.coolant"));
         return cooled.stream();
     }

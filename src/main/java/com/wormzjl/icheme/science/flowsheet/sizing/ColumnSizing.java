@@ -60,6 +60,11 @@ public final class ColumnSizing {
             return shape;
         }
 
+        /** The diameter is the door's. */
+        @Override public boolean fact() {
+            return false;
+        }
+
         /** The height over grade of stage {@code k}'s liquid (1 the top tray, the tray count plus 1 the sump), m: the skirt and the tray's place on the shell. */
         public double level(int k) {
             return EquipmentShape.minimumSkirt(diameter) + layout.trayHeight(diameter, k);

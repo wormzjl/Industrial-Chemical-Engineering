@@ -122,20 +122,17 @@ class HeatUnitPowerTest {
         amounts[amounts.length - 1] *= scale;
         var state = model.flashTP(308.15, 101325, amounts, () -> {
         });
-        for (var mode : CoolingTower.Mode.values()) {
-            var set = tower.withControl(mode, 1, 298.15);
-            var inventory = new PassiveNetwork.Inventory(set.basinVolume(), PhaseLayout.totalAmounts(state), state.internalEnergy(), state.solids(), CoolingTower.BASIN_DEPTH, true).withTower(set);
-            var graph = new PassiveNetwork(List.of(new PassiveNetwork.Reservoir(1, 0, state, PassiveNetwork.NodeKind.RESERVOIR, inventory)), List.of());
-            var cut = ShaftPlan.apply(graph, Map.of(1L, new ShaftPlan(ShaftPlan.Kind.FANS, 0)));
-            assertEquals(0, cut.reservoirs().getFirst().inventory().tower().fanLimit());
-            assertEquals(set, cut.reservoirs().getFirst().inventory().tower().facts(), "its mode and set speed are kept");
-            var result = new PassiveIntervalSolver(model).solve(cut, 1, PassiveIntervalSolver.Settings.defaults(), () -> {
-            });
-            var rates = result.towers().get(1L);
-            assertEquals(0, rates.fill().speed(), mode + ": the fans stand");
-            assertEquals(0, rates.fill().fanPowerWatt(), mode + ": and draw nothing");
-            assertEquals(0, ElectricStores.towerDraw(set, rates.fill().speed()));
-        }
+        var inventory = new PassiveNetwork.Inventory(tower.basinVolume(), PhaseLayout.totalAmounts(state), state.internalEnergy(), state.solids(), CoolingTower.BASIN_DEPTH, true).withTower(tower);
+        var graph = new PassiveNetwork(List.of(new PassiveNetwork.Reservoir(1, 0, state, PassiveNetwork.NodeKind.RESERVOIR, inventory)), List.of());
+        var cut = ShaftPlan.apply(graph, Map.of(1L, new ShaftPlan(ShaftPlan.Kind.FANS, 0)));
+        assertEquals(0, cut.reservoirs().getFirst().inventory().tower().fanLimit());
+        assertEquals(tower, cut.reservoirs().getFirst().inventory().tower().facts(), "its facts are kept");
+        var result = new PassiveIntervalSolver(model).solve(cut, 1, PassiveIntervalSolver.Settings.defaults(), () -> {
+        });
+        var rates = result.towers().get(1L);
+        assertEquals(0, rates.fill().speed(), "the fans stand");
+        assertEquals(0, rates.fill().fanPowerWatt(), "and draw nothing");
+        assertEquals(0, ElectricStores.towerDraw(tower, rates.fill().speed()));
         assertTrue(ElectricStores.towerDraw(tower, 1) > tower.fanPower(1), "full fans draw their power over the fan motors");
     }
 }

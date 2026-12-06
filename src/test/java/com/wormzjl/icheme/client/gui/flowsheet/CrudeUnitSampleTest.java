@@ -52,7 +52,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * The original {@code crude_unit} with single-passage furnaces on a real steady run, the slow gates of batch 2026-11-02-process-simulator that read it: the
+ * The {@code crude_unit} of {@code flowsheet-baselines}, its heaters' coils in series, on a real steady run, the slow gates of batch 2026-11-02-process-simulator that read it: the
  * runner ({@link SimulatorRunTest}), S1's lines ({@link LineSizingSampleTest}), S2's units ({@link UnitSizingSampleTest}), S3's
  * column ({@link ColumnSizingSampleTest}) and S4a's Size all ({@link SizeAllSampleTest}). One class since batch
  * 2026-11-11-aqueous-solvents ({@code TEST_DUPLICATES_REVIEW.md}, item 2): the five each solved the sample cold in a JVM of

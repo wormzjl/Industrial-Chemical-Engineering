@@ -92,15 +92,12 @@ final class SheetFixture {
         return new Flowsheet.Stream(id, id, from == null ? null : new Flowsheet.End(from, fromPort), to == null ? null : new Flowsheet.End(to, toPort), feed);
     }
 
-    /**
-     * The bundled Crude unit (CDU) as it opens in the simulator. Numerical checks on the original aggregate
-     * furnace specification use the explicit single-passage example.
-     */
+    /** The bundled Crude unit (CDU) as it opens in the simulator, its heaters' coils set apart and crossed over on the sheet. */
     static Flowsheet sample() {
         return example("crude_unit");
     }
 
-    /** The original bundled design, with aggregate furnace passages, for its recorded numerical regressions. */
+    /** The sheet {@code stem} of {@code flowsheet-baselines}, its heaters' coils in series, which the recorded numerical regressions read. */
     static Flowsheet singlePassExample(String stem) {
         var resource = "/flowsheet-baselines/" + stem + ".json";
         try (var in = Objects.requireNonNull(SheetFixture.class.getResourceAsStream(resource), resource)) {
