@@ -31,12 +31,16 @@ import java.util.UUID;
  * <li>Handles before the scan, in program order: the first that holds closes the handle for this scan and is its status:
  * {@link #MISSING_DEVICE} (no registration and no column loop), {@link #OUTPUT_RESERVED}, {@link #NO_DATA_LINK},
  * {@link #NO_SUCH_HANDLE} (the host no longer offers that handle).</li>
- * <li>Holds: a {@code Hold} whose pv is wired straight from a {@code Tag} and whose output goes only to one open
+ * <li>Holds: a {@code Hold} whose pv is wired straight from a {@code Tag} and whose output reaches only one open
  * {@code Handle}, where the tag's kind is one the simple form regulates ({@link ControlLaw#regulated}) and
  * {@link ControlOutputs#resolve} on that sensor, device and the settings the pair stands for gives that very handle, is a
  * native pair: the engine's law ({@link HoldLaws}) after the simple form's remaining checks, each a refusal
- * of the hold. Every other hold runs {@link SearchLaw#LAW} on its own cells; a hold whose only handle is closed does not
- * run.</li>
+ * of the hold. A level also pairs with its valve's mass-flow handle (its law answers a volume flow, which the valve takes as
+ * its target). The output reaches its handle straight, or through {@code Min} and {@code Max} blocks only on a control
+ * valve's handle (an override): a select compares its inputs in one unit, so there the law's answer is put in the hold's own
+ * dimension, a flow in the other flow unit by the density in the valve's pipe ({@link #NO_DENSITY} where there is none), and
+ * the handle's write names the handle as any other hold's does. Every other hold runs {@link SearchLaw#LAW} on its own cells;
+ * a hold whose only handle is closed does not run.</li>
  * <li>One scan on the box's cells, over the process seconds since the box's last scan (0 at its first).</li>
  * <li>Writes, each open handle: a good signal through {@link ControlLaw#write}, the rule both forms share (a native pair's
  * valve as the simple form's; any other valve write of its handle's own source, a negative or non-finite target refused as
@@ -54,6 +58,8 @@ final class ProgramRun {
             NO_DATA_LINK = "NO DATA LINK", NO_SUCH_HANDLE = "NO SUCH HANDLE", NOT_SAME_PROCESS = "NOT SAME PROCESS",
             UNIT_UNAVAILABLE = "UNIT UNAVAILABLE",
             SELECT_FLOW_OR_LEVEL = "SELECT FLOW OR LEVEL", INVALID_SETTINGS = "INVALID SETTINGS", NO_SIGNAL = "NO SIGNAL",
+            // A native answer behind a select that needs the valve pipe's density to reach the hold's unit, with none there.
+            NO_DENSITY = "NO DENSITY",
             OUTPUT_CONFLICT = "OUTPUT CONFLICT", LAST_SETPOINT = " · LAST SETPOINT",
             // Brief 9: an exchanger side with no bypass; a fitted bypass whose valves or ties are not in place (the trim's word).
             NO_BYPASS_FITTED = "NO BYPASS FITTED", BYPASS_CONTROL_UNAVAILABLE = "BYPASS CONTROL UNAVAILABLE";
@@ -97,6 +103,11 @@ final class ProgramRun {
 
         /** The plan in force for handle {@code output} (as the simple form keeps it as its last setpoint), or null. */
         Put inForce(ControlOutput output);
+
+        /** The fluid's density, kg/m³, in the pipe of valve {@code host} at its island's last solve; NaN where none is known. */
+        default double density(long host) {
+            return Double.NaN;
+        }
     }
 
     /** A plan put again: the handle it is kept under and its write. */
@@ -125,9 +136,15 @@ final class ProgramRun {
         return facts.block(block) instanceof Block.Push ? memory.with(block, new double[] {1}) : null;
     }
 
-    /** A native pair: its tag, sensor and reading, the reading's unit for the tag, its handle, device, column unit and action. */
+    /**
+     * A native pair: its tag, sensor and reading, the reading's unit for the tag, its handle, device, column unit and action, and
+     * whether its hold's output goes straight to the handle (else through {@code Min} and {@code Max} blocks).
+     */
     private record Pair(Block.Tag tag, ControlInput sensor, Sensor.Reading reading, Sensor.Unit unit, ControlOutput output,
-                        PhysicalFluidTopology.Device device, long column, ControlSettings.Action action) {}
+                        PhysicalFluidTopology.Device device, long column, ControlSettings.Action action, boolean straight) {}
+
+    /** The one {@code Handle} a hold's output reaches, and whether straight (no {@code Min} or {@code Max} on the way). */
+    private record Reach(Block.Handle handle, boolean straight) {}
 
     /** A program edit's refusal where two of its handles hold one claim (a valve's flow and its pressure; one set point twice). */
     static final String OUTPUT_WRITTEN_TWICE = "OUTPUT WRITTEN TWICE";
@@ -247,11 +264,12 @@ final class ProgramRun {
         var shut = new HashMap<String, String>();
         for (int i = 0; i < blocks.size(); i++)
             if (blocks.get(i) instanceof Block.Hold hold) {
-                var handle = soleHandle(facts, hold);
-                if (handle == null) continue;
+                var reach = reach(facts, hold);
+                if (reach == null) continue;
+                var handle = reach.handle();
                 if (closed.containsKey(handle.id())) shut.put(hold.id(), closed.get(handle.id()));
                 else {
-                    var pair = pair(plant, compiled, i, facts.handles().get(handle.id()), sensors, readings);
+                    var pair = pair(plant, compiled, i, facts.handles().get(handle.id()), reach.straight(), sensors, readings);
                     if (pair != null) pairs.put(hold.id(), pair);
                 }
             }
@@ -282,7 +300,7 @@ final class ProgramRun {
         }, memory, seconds);
         // 5. Writes.
         var byHandle = new HashMap<ControlOutput, Pair>();
-        for (var pair : pairs.values()) byHandle.put(pair.output(), pair);
+        for (var pair : pairs.values()) if (pair.straight()) byHandle.put(pair.output(), pair);
         var writes = new LinkedHashMap<ControlOutput, HandleWrite>();
         boolean held = false, invalid = false, bad = false;
         String firstClosed = null;
@@ -342,24 +360,56 @@ final class ProgramRun {
         return null;
     }
 
-    /** The one Handle block {@code hold}'s output is wired to and nowhere else, or null. */
-    private static Block.Handle soleHandle(ProgramFacts facts, Block.Hold hold) {
+    /**
+     * The one Handle block {@code hold}'s output reaches, straight or through {@code Min} and {@code Max} blocks only, or null:
+     * every wire on the way leads to a select or to that handle, and every select's output leads on.
+     */
+    private static Reach reach(ProgramFacts facts, Block.Hold hold) {
         Block.Handle only = null;
-        int wires = 0;
-        for (var wire : facts.program().wires())
-            if (wire.from().equals(hold.id())) {
+        boolean straight = true;
+        var from = new java.util.ArrayDeque<String>(List.of(hold.id()));
+        var seen = new java.util.HashSet<String>();
+        while (!from.isEmpty()) {
+            var id = from.poll();
+            if (!seen.add(id)) continue;
+            int wires = 0;
+            for (var wire : facts.program().wires()) {
+                if (!wire.from().equals(id)) continue;
                 wires++;
-                only = facts.block(wire.to()) instanceof Block.Handle h ? h : null;
+                switch (facts.block(wire.to())) {
+                    case Block.Handle h -> {
+                        if (only != null && !only.id().equals(h.id())) return null;
+                        only = h;
+                    }
+                    case Block.Min m -> {
+                        straight = false;
+                        from.add(m.id());
+                    }
+                    case Block.Max m -> {
+                        straight = false;
+                        from.add(m.id());
+                    }
+                    case null, default -> {
+                        return null;
+                    }
+                }
             }
-        return wires == 1 ? only : null;
+            if (wires == 0) return null;
+        }
+        return only == null ? null : new Reach(only, straight);
     }
 
-    /** The native pair of the hold at {@code hold} in the program and its handle {@code output}, or null where it is none. */
-    private static Pair pair(Plant plant, ProgramCompiler.Compiled compiled, int hold, ControlOutput output,
+    /**
+     * The native pair of the hold at {@code hold} in the program and its handle {@code output}, which its output reaches
+     * {@code straight} or through selects, or null where it is none.
+     */
+    private static Pair pair(Plant plant, ProgramCompiler.Compiled compiled, int hold, ControlOutput output, boolean straight,
                              Map<UUID, ControlInput> sensors, Map<UUID, Sensor.Reading> readings) {
         var pv = compiled.sources().get(hold).get(0);
         if (pv.delayed() || !(compiled.program().blocks().get(pv.block()) instanceof Block.Tag tag)) return null;
         if (output.kind() == ControlOutput.Kind.VALVE_SWITCH || output.kind() == ControlOutput.Kind.DIVERTER_OUTLET) return null;
+        // Behind a select only a control valve's set point: its answer can be put in the hold's unit (nativeHold).
+        if (!straight && !valveSetPoint(output.kind())) return null;
         var sensor = sensors.get(tag.tag());
         var reading = readings.get(tag.tag());
         var unit = reading == null ? null : unit(reading, tag.dimension());
@@ -370,7 +420,7 @@ final class ProgramRun {
         if (shaft != null) {
             var stands = new ControlSettings("", false, sensor.instance(), output.host(), unit, 0, ControlSettings.Action.OUTLET);
             return output.equals(ControlOutputs.drive(stands, sensor, shaft))
-                    ? new Pair(tag, sensor, reading, unit, output, null, 0, ControlSettings.Action.OUTLET) : null;
+                    ? new Pair(tag, sensor, reading, unit, output, null, 0, ControlSettings.Action.OUTLET, straight) : null;
         }
         // A pair is native only where the simple form's law regulates the tag's kind; any other tag (a composition, a power,
         // an index, an alarm) is held by the search law on any handle (brief 6: a still's reflux held by a composition).
@@ -387,8 +437,18 @@ final class ProgramRun {
             default -> ControlSettings.Action.OUTLET;
         };
         var stands = new ControlSettings("", false, sensor.instance(), host, unit, 0, action);
-        return output.equals(ControlOutputs.resolve(stands, sensor, device, column))
-                ? new Pair(tag, sensor, reading, unit, output, device, column, action) : null;
+        var resolved = ControlOutputs.resolve(stands, sensor, device, column);
+        // A level's law answers its valve's volume flow; the same valve's mass-flow handle takes that answer as well.
+        boolean levelOnMass = sensor.kind() == Sensor.Kind.LEVEL && output.kind() == ControlOutput.Kind.VALVE_MASS_FLOW
+                && ControlOutput.of(host, ControlOutput.Kind.VALVE_VOLUME_FLOW).equals(resolved);
+        return output.equals(resolved) || levelOnMass
+                ? new Pair(tag, sensor, reading, unit, output, device, column, action, straight) : null;
+    }
+
+    /** A control valve's flow or pressure set point: the handles whose native answer a select may compare. */
+    private static boolean valveSetPoint(ControlOutput.Kind kind) {
+        return kind == ControlOutput.Kind.VALVE_MASS_FLOW || kind == ControlOutput.Kind.VALVE_VOLUME_FLOW
+                || kind == ControlOutput.Kind.VALVE_PRESSURE;
     }
 
     /**
@@ -418,8 +478,26 @@ final class ProgramRun {
         } catch (IllegalArgumentException refused) {
             return Scan.Regulated.refusal(INVALID_SETTINGS, block.out());
         }
-        return plant.nativeLaw(key(panel, block.id()), settings, sensor, pair.reading(), pair.output(), pair.column())
+        var answer = plant.nativeLaw(key(panel, block.id()), settings, sensor, pair.reading(), pair.output(), pair.column())
                 .hold(block, pv, sp, cells);
+        return pair.straight() ? answer : inHoldUnit(plant, host, block, answer);
+    }
+
+    /**
+     * A native answer behind a select, in hold {@code block}'s own dimension, which the select compares: a mass flow and a volume
+     * flow turn into each other by the density in valve {@code host}'s pipe ({@link #NO_DENSITY} where none is known); an answer
+     * already in that dimension, or refused, stays.
+     */
+    private static Scan.Regulated inHoldUnit(Plant plant, long host, Block.Hold block, Scan.Regulated answer) {
+        var out = answer.out();
+        if (answer.refused() || !out.good() || out.dimension() == block.out()) return answer;
+        boolean toMass = out.dimension() == Dimension.VOLUME_FLOW && block.out() == Dimension.MASS_FLOW;
+        boolean toVolume = out.dimension() == Dimension.MASS_FLOW && block.out() == Dimension.VOLUME_FLOW;
+        if (!toMass && !toVolume) return answer;
+        double density = plant.density(host);
+        if (!(density > 0) || !Double.isFinite(density)) return Scan.Regulated.refusal(NO_DENSITY, block.out());
+        double value = toMass ? out.value() * density : out.value() / density;
+        return new Scan.Regulated(Signal.of(value, block.out()), answer.status(), false);
     }
 
     /** Tag {@code tag} in dimension {@code asked}, as box {@code panel} reads it. */

@@ -2586,13 +2586,14 @@ public final class FluidWorldAuthority implements AutoCloseable {
     public boolean removePipeAccessory(long id){owned();return registry.removePipeAccessory(id);}
     /** {@link #removePipeAccessory(long)}, the pipe's minor loss less {@code plate} (an orifice plate's K): see {@link PhysicalRegistry#removePipeAccessory(long,double)}. */
     public boolean removePipeAccessory(long id,double plate){owned();return registry.removePipeAccessory(id,plate);}
-    public record InstrumentReading(double pressure,double temperature,boolean flowing,double massFlow,Double volumeFlow){public InstrumentReading(double pressure,double temperature,boolean flowing){this(pressure,temperature,flowing,0,0.0);}}
+    /** A pipe instrument's reading; {@code density}, kg/m³, the fluid's in the observed pipe (NaN where none is known). */
+    public record InstrumentReading(double pressure,double temperature,boolean flowing,double massFlow,Double volumeFlow,double density){public InstrumentReading(double pressure,double temperature,boolean flowing){this(pressure,temperature,flowing,0,0.0,Double.NaN);}}
     /** A pipe's instrument reading: its observations in its island's last solved interval, which carry no compound amounts, so
      * they are read as stored, with no island snapshot, preview or world-list padding (code base review R1). */
     public InstrumentReading instrumentPipeReading(long id){owned();Long owner=registry.owner(id);if(owner==null)return null;var r=registrations().get(id);if(r==null)return null;var last=runtime.coordinator().lastResult(owner);if(last.isEmpty())return null;
         for(var observed:last.get().observations())for(var sample:observed.flowSamples())if(sample.host()==id)
-            return new InstrumentReading(sample.pressure(),observed.temperature(),observed.flowing(),sample.massFlow(),sample.volumeFlow());
-        for(var mapping:registry.pipeViews(id)){if(!Double.isFinite(mapping.tap()))continue;for(var observed:last.get().observations())if(observed.pipe()==mapping.pipeId())return new InstrumentReading(observed.pressure(mapping.tap(),r.device().position().y(),!mapping.forward()),observed.temperature(),observed.flowing(),observed.massFlow()*(mapping.forward()?1:-1),observed.density()>0?observed.massFlow()/observed.density()*(mapping.forward()?1:-1):0);}return null;}
+            return new InstrumentReading(sample.pressure(),observed.temperature(),observed.flowing(),sample.massFlow(),sample.volumeFlow(),observed.density()>0?observed.density():Double.NaN);
+        for(var mapping:registry.pipeViews(id)){if(!Double.isFinite(mapping.tap()))continue;for(var observed:last.get().observations())if(observed.pipe()==mapping.pipeId())return new InstrumentReading(observed.pressure(mapping.tap(),r.device().position().y(),!mapping.forward()),observed.temperature(),observed.flowing(),observed.massFlow()*(mapping.forward()?1:-1),observed.density()>0?observed.massFlow()/observed.density()*(mapping.forward()?1:-1):0,observed.density()>0?observed.density():Double.NaN);}return null;}
     /** The volume actuator {@code id}'s controlled pipes carried, as its island booked it, through the tick a view shows; null
      * where none is booked (IslandCoordinator.transported). A read of cached state: it never wakes or advances an island. */
     public IslandCoordinator.Transported transported(long id){owned();Long owner=registry.owner(id);if(owner==null)return null;return runtime.coordinator().transported(owner,id).orElse(null);}

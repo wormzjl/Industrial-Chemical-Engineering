@@ -127,6 +127,34 @@ Option A in more detail:
 - **Pitfall: the reach of the rule.** The widened native-pair rule applies to every program that puts a select block before a handle.
 - **Not covered:** the cascade (example 5) is a slow process, not an integrating one. Option A does not touch it.
 
+### Built: option A (owner: "Yes, build A", 2026-12-06)
+
+What changed:
+
+- **`ProgramRun.reach`** replaces `soleHandle`. It returns the one handle a hold's output reaches, straight or through `Min` and `Max` blocks only. The rule that a hold whose handle is closed does not run now covers a hold behind a select too.
+- **`ProgramRun.pair`:**
+  - behind a select, a hold is a native pair only on a control valve's flow or pressure handle;
+  - a level also pairs with its valve's mass-flow handle (`ControlOutputs.resolve` gives the volume-flow one).
+- **`ProgramRun.inHoldUnit`:** behind a select, the law's answer is put in the hold's own dimension. A volume flow and a mass flow turn into each other by the density in the valve's pipe. Where no density is known the hold is refused with NO DENSITY. The write names the handle, as any other hold's write does. Straight pairs are unchanged.
+- **`Plant.density`** (`ControlLaw`): the new `density` component of `FluidWorldAuthority.InstrumentReading`, the observed pipe's fluid density.
+
+Measured (`tmp/example6/a-gametest.log`, one by-name run):
+
+- `theOverrideGuardHoldsTheTankAtItsLowLevel` passes.
+- The trace:
+  - the program came on at 35.7 %;
+  - the main hold held 1.5 kg/s, at its limit, down to 23 %;
+  - the mix overshot to 326.6 K and the main hold came off its limit for two cadences;
+  - from 21.2 % the guard led and brought the level to 20.00 % with hot 0.626 kg/s in 6 cadences;
+  - the mix was then at 320.5 K and still cooling toward 46.2 °C (319.4 K).
+
+The model's 3 cadences left out the main hold's swing.
+
+Open:
+
+- **Limits on the Program page.** A native hold ignores its limits, as straight native pairs already did. The guard's limits read 0 to 1.5 kg/s, but its output can show above 1.5 kg/s while the main hold leads, because the `Min` takes the lower value.
+- **Example 5.** The cascade's limit cycle stays.
+
 A finding beside it, read in the code: a player who aims at the taps above a level pipe, rather than at the pipe itself, also gets the west tap, from any side. Only a click on the pipe applies the facing rule.
 
 ## Evidence
@@ -134,5 +162,6 @@ A finding beside it, read in the code: a player who aims at the taps above a lev
 - Runs:
   - `dff17840a^` and `29fbdd532`: the GUI review thread's logs (worktree `codex-review-gui-runtime-0a1e8a`, `tmp/codex-gui-review/precodex-gt.log`, `base-gt.log`, `gt2.log`).
   - The merged branch: one by-name run, `tmp/example6/run.log` in this worktree.
+  - The guard's hold: the trace `tmp/example6/c2-gametest.log`; the models `tmp/example6/sim.mjs`, `sim-nolag.mjs` and `inventory-sim.mjs`; option A's run `tmp/example6/a-gametest.log`.
 - Code read: `ControlExamplesGameTests.Run`, `ControlExamples.Rig.step`, `ControlExamples.Rig.watch`, `YardKit.fit`, `YardKit.cable`, `DataPorts` (pipe sensor socket), and `6f1821f09`.
 - Vanilla code read: `GameTestSequence` and `GameTestInfo` (NeoForge 21.1.219 sources).
