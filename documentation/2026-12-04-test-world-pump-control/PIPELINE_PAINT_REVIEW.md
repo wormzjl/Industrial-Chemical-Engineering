@@ -68,3 +68,18 @@ The RTX 4070 Ti timing used 5 s warm-up and 12 s sample windows for each shader 
 | Column and pipe elbow | 0.0932 / 0.0983 | 0.0881 / 0.0952 | 0.87 / 0.86 |
 
 The in-game shader compiled and the final software render and reflection law tests passed. The texture, vertex packing and pipeline source checks also passed. The wider checks reported an existing `wall_text` registry expectation mismatch and 12 equipment geometry-count mismatches. This task preserves the shader inventory, equipment geometry, and finish classification read by those assertions.
+
+## Cached pipe rack probe trial
+
+A six-block straight pipe rack beside the column carried one laid pale-gray line with bare-steel end flanges. It was built in the `IChemE Metal Reflection Check` scratch save, with rack cells x=15 through 20 at y=−58, z=−4, and reservoirs at x=13 and 23. Six 90° in-game captures from (18.5, −56.18, −3.5) were baked into one 384 × 128 reflection atlas. The native pass samples one of three blurred levels inside a seven-block radius. The experiment held the pipe and flange finishes and used an 85% probe blend at the center.
+
+The exposed flange shifts slightly between lighter and darker facets in the matched close-up. The probe makes little difference to the satin-painted pipe. Across the two rack views, the effect is difficult to distinguish at normal viewing distance. The photos, atlas and detailed timing output are in `tmp/pipe-rack-probe/`. The texture is captured once and stays fixed to that scene and daylight.
+
+The paired check used one native Minecraft 1.21.1 client, 1920 × 1080, RTX 4070 Ti, fixed lighting, V-sync off, and two 12 s windows per camera with 5 s warm-up each. Both settings used the same shader and camera. The measured GPU stage contains the reflection pass and the other handlers at that stage.
+
+| View | Reflection stage GPU median, off → on (ms) | Reflection stage GPU p95, off → on (ms) | Whole-frame GPU p95, off → on (ms) |
+| --- | ---: | ---: | ---: |
+| West side | 0.0420 → 0.0440 | 0.0829 → 0.0840 | 1.68 → 1.58 |
+| East side | 0.0737 → 0.0737 | 0.0870 → 0.0799 | 2.86 → 2.88 |
+
+The baker's orientation, octahedral mapping and constant-radiance self-checks passed. The client compiled and rendered the experimental shader, then saved the rack world. The shader and attachment are retained as a [dev-client tool](../../tools/pipe-rack-reflection-probe/README.md). The comparison measures sampling a baked probe. A runtime capture system would need its own capture-frame measurement.

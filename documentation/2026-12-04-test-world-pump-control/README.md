@@ -79,6 +79,7 @@ The owner saw the test world's desalter put out no products, its wash water stru
 - 2026-12-06: compared the shared paint, brushed aluminum and satin steel in a fresh Minecraft test world. [In-game finish comparison](PIPELINE_PAINT_REVIEW.md#in-game-metal-finish-comparison).
 - 2026-12-06: gave new refinery and control-yard pipes an aluminum-gray finish with bare steel flanges. [Generated pipe color](PIPELINE_PAINT_REVIEW.md#generated-refinery-pipe-color).
 - 2026-12-06: separated native reflection finishes and compared the original and updated shaders in a fresh test world. [Native metal reflections](PIPELINE_PAINT_REVIEW.md#native-metal-reflections).
+- 2026-12-06: compared one cached reflection probe on a pipe rack from two in-game views and measured its GPU cost. [Pipe rack probe trial](PIPELINE_PAINT_REVIEW.md#cached-pipe-rack-probe-trial).
 
 ## Documents
 
