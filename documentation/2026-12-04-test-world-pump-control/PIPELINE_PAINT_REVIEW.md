@@ -41,3 +41,9 @@ The revised cover matches the original face area and bolt and nozzle geometry. T
 New column test worlds use one scheme for the refinery and the control-yard demonstrations. Equipment bodies use pale silver-gray `#E4E4DA` and the painted structure channel uses neutral gray `#889091`. The existing paint channels distinguish the shell and painted cladding from the supports and skirts. Flanges, fasteners, and other fixed finishes use their own materials. Existing equipment keeps the paint recorded at placement.
 
 The software comparison reads the palette from the compiled generator and draws the current column, fired heater, exchanger and pump meshes with the game's sprites. `ControlExamplesTest` passed all seven checks.
+
+## In-game metal finish comparison
+
+Compared the generated paint, brushed aluminum and satin steel in a fresh IChemE column test world in Minecraft 1.21.1. The native IChemE reflection pass supplied the lighting response. All three finishes used the same equipment, two camera positions and fixed daylight. The preview packs reloaded separately, and both were disabled before saving the test world.
+
+The brushed preview used the existing bare aluminum texture on jacketing and tightened the reflection highlight. It gave the column a clearer silver highlight and a darker flank. Its temporary shader also adjusted bare steel and copper because they share the native highlight parameters for cladding. Satin steel retained the painted texture and gave a broader highlight to painted surfaces and exposed metal. It remained closer to glossy paint. The proposed finish is brushed aluminum on jacketing, alongside the existing light paint on casings.
