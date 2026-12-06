@@ -166,13 +166,6 @@ public final class PipeRackBlockEntity extends ModelledBlockEntity implements Li
     private void writeCables(CompoundTag tag){var list=new ListTag();cables.forEach(c->list.add(c.save()));tag.put("DataCables",list);}
     public RackGeometry.Lane cableLane(com.wormzjl.icheme.runtime.control.DataBus.Cable cable){return new RackGeometry.Lane(cable.site().lane()-1,RackGeometry.width(cable.geometry().medium().outside()),cable.arms(),cable.geometry().joints(),PipeSizes.code(cable.geometry().medium().outside()));}
     private int[] joined = new int[0];
-    /** The steel of a directional rack alone on the ground: a whole bent at each end, on pedestals. */
-    public static final int BARE = RackGeometry.BENT_BACK | RackGeometry.BENT_FRONT | RackGeometry.END_BACK | RackGeometry.END_FRONT | RackGeometry.GROUNDED;
-
-    /** The steel a cell of {@code rack}'s shape draws before its neighbours are read: a lone grid bay's, else {@link #BARE}. */
-    public static int bareSteel(RackGeometry.Rack rack) {
-        return rack.grid() ? 0 : BARE;
-    }
     /** The drawn steel bits ({@link RackGeometry#STEEL}). */
     private int frame;
     /** The X and Z origin of the connected bays' stations ({@link PipeRackAnchors}): saved, and sent for placement previews. */
@@ -183,7 +176,7 @@ public final class PipeRackBlockEntity extends ModelledBlockEntity implements Li
 
     public PipeRackBlockEntity(BlockPos position, BlockState state) {
         super(ModBlockEntities.PIPE_RACK.get(), position, state);
-        frame = bareSteel(PipeRackBlock.rack(state));
+        frame = RackGeometry.bareSteel(PipeRackBlock.rack(state));
         gridAnchor = new PipeRackAnchors.Anchor(position.getX(), position.getZ());
     }
 

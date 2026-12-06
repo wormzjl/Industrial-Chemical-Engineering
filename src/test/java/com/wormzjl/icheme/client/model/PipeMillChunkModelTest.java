@@ -88,7 +88,7 @@ class PipeMillChunkModelTest {
         try (var atlas = new Atlas()) {
             var model = new PipeRackModel.Geometry().bake(atlas.context, material -> atlas.sprites.get(material.texture()), detail);
             var rack = new RackGeometry.Rack(NORTH, RackGeometry.STRAIGHT);
-            var frame = RackGeometry.framed(rack, PipeRackBlockEntity.BARE, RackGeometry.BEAM_TOP);
+            var frame = RackGeometry.framed(rack, RackGeometry.BARE, RackGeometry.BEAM_TOP);
             int rightOption = RackGeometry.option(3, RackGeometry.TIER);
             var left = new RackGeometry.Lane(RackGeometry.option(0, RackGeometry.TIER), 1, RUN, RUN, PipeSizes.code(.125));
             var right = new RackGeometry.Lane(rightOption, 1, RUN, RUN, PipeSizes.code(.125));

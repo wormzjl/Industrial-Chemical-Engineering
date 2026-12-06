@@ -118,6 +118,14 @@ public final class RackGeometry {
      */
     public static final int BENT_BACK = 1, BENT_FRONT = 2, STACKED = 4, LEFT_JOINED = 8, RIGHT_JOINED = 16, GROUNDED = 32, END_BACK = 64, END_FRONT = 128, RISING = 256,
             TOWER = 512;
+
+    /** The steel of a directional rack alone on the ground: a whole bent at each end, on pedestals. */
+    public static final int BARE = BENT_BACK | BENT_FRONT | END_BACK | END_FRONT | GROUNDED;
+
+    /** The steel a cell of {@code rack}'s shape draws before its neighbours are read: a lone grid bay's, else {@link #BARE}. */
+    public static int bareSteel(Rack rack) {
+        return rack.grid() ? 0 : BARE;
+    }
     private static final int DIRECTIONAL_STEEL = 1023, GRID_JOIN_SHIFT = 10, GRID_JOINS = 63 << GRID_JOIN_SHIFT;
     private static final int GRID_BENT_SHIFT = 16, GRID_UPPER_SHIFT = 20;
     private static final int GRID_INTERIOR_POST = 1 << 24, GRID_ABOVE_SHIFT = 25;

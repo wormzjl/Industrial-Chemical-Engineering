@@ -1,7 +1,6 @@
 package com.wormzjl.icheme.science.equipment;
 
 import com.wormzjl.icheme.science.equipment.PipeRoute.Cell;
-import com.wormzjl.icheme.world.level.block.entity.PipeRackBlockEntity;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -111,7 +110,7 @@ class PipeRackGeometryTest {
     @Test
     void aPlacedGridBayWithoutModelDataDrawsAllFourCornerPosts() {
         // The frame the model draws before the block entity's model data arrives.
-        var members = RackGeometry.members(RackGeometry.framed(GRID, PipeRackBlockEntity.bareSteel(GRID), RackGeometry.BEAM_TOP));
+        var members = RackGeometry.members(RackGeometry.framed(GRID, RackGeometry.bareSteel(GRID), RackGeometry.BEAM_TOP));
         for (double x : new double[]{0, 1 - COLUMN})
             for (double z : new double[]{0, 1 - COLUMN}) {
                 var corner = new double[]{x, .125, z, x + COLUMN, 26.5 / 32, z + COLUMN};
