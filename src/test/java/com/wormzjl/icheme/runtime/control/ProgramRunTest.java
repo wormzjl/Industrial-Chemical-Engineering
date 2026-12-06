@@ -562,12 +562,13 @@ class ProgramRunTest {
         var wires = List.of(new Wire("level", 0, "hold", 0), new Wire("low", 0, "hold", 1), new Wire("hold", 0, "out", 0));
         var box = new Box(facts(blocks, wires, Map.of("out", MASS)), LEVEL);
         box.plant.law = (block, pv, sp, cells) -> Scan.Regulated.of(Signal.of(DRAIN, Dimension.VOLUME_FLOW));
+        box.plant.density = HOT_WATER;
         box.read(LEVEL, .5, 21);
         var result = box.scan();
         assertEquals(ProgramRun.CONTROLLING, result.status());
         assertEquals(1, box.plant.natives.size());
-        // Straight, the law's volume flow is the valve's target, as the simple form's level loop writes it.
-        assertEquals(ControlLaw.write(MASS, DRAIN, Dimension.VOLUME_FLOW, box.plant.device(VALVE), LEVEL.instance(), 7, 0).write(),
+        // Straight, the law's volume flow in kg/s is the valve's mass target, written as a native pair's: its sensor's identity.
+        assertEquals(ControlLaw.write(MASS, DRAIN * HOT_WATER, Dimension.MASS_FLOW, box.plant.device(VALVE), LEVEL.instance(), 7, 0).write(),
                 result.writes().get(MASS));
     }
 

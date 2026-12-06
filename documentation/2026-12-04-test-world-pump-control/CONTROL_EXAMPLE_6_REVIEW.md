@@ -133,9 +133,11 @@ What changed:
 
 - **`ProgramRun.reach`** replaces `soleHandle`. It returns the one handle a hold's output reaches, straight or through `Min` and `Max` blocks only. The rule that a hold whose handle is closed does not run now covers a hold behind a select too.
 - **`ProgramRun.pair`:**
-  - behind a select, a hold is a native pair only on a control valve's flow or pressure handle;
-  - a level also pairs with its valve's mass-flow handle (`ControlOutputs.resolve` gives the volume-flow one).
-- **`ProgramRun.inHoldUnit`:** behind a select, the law's answer is put in the hold's own dimension. A volume flow and a mass flow turn into each other by the density in the valve's pipe. Where no density is known the hold is refused with NO DENSITY. The write names the handle, as any other hold's write does. Straight pairs are unchanged.
+  - behind a select, a hold is a native pair only on a control valve's flow or pressure handle, and the write names the handle, as any other hold's write does;
+  - a level also pairs with its valve's mass-flow handle (`ControlOutputs.resolve` gives the volume-flow one), straight or behind a select.
+- **`ProgramRun.inHoldUnit`:** behind a select, and for a level on a mass-flow handle, the law's answer is put in the hold's own dimension. A volume flow and a mass flow turn into each other by the density in the valve's pipe. Where no density is known the hold is refused with NO DENSITY. Other straight pairs are unchanged.
+  - Why the straight level case converts too: the plan in force takes its handle kind from the valve law's source (`ControlOutputs.valveKind`). A volume target on a mass-flow handle would be filed under the volume-flow handle.
+  - No program in the repository has a straight level hold on a mass-flow handle. The Override template is the only one with a select.
 - **`Plant.density`** (`ControlLaw`): the new `density` component of `FluidWorldAuthority.InstrumentReading`, the observed pipe's fluid density.
 
 Measured (`tmp/example6/a-gametest.log`, one by-name run):
@@ -150,8 +152,11 @@ Measured (`tmp/example6/a-gametest.log`, one by-name run):
 
 The model's 3 cadences left out the main hold's swing.
 
+Not rerun after the straight-case follow-up: example 6's GameTest, whose path (behind a select) did not change; its unit-test picks were rerun.
+
 Open:
 
+- **The trace's guard columns.** `guard_out`, `guard_prev_out` and `guard_prev_pv` read the search law's cells, which a native guard leaves empty (NaN).
 - **Limits on the Program page.** A native hold ignores its limits, as straight native pairs already did. The guard's limits read 0 to 1.5 kg/s, but its output can show above 1.5 kg/s while the main hold leads, because the `Min` takes the lower value.
 - **Example 5.** The cascade's limit cycle stays.
 

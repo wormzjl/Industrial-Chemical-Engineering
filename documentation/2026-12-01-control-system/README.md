@@ -1651,6 +1651,8 @@ say "compiled only" or "never run", the three lanes of 2026-12-03 ran every requ
 - The search law assumes a response within one scan. Example 5 (cascade) runs from limit to limit in a cycle of
   about 13 cadences and example 6 (override) winds up; no law or template was changed. Options: a hold that steps
   only on a settled reading; a hold that tracks what was applied. Their two GameTests are review tests run by name.
+  Example 6 fixed on 2026-12-06 in batch 2026-12-04-test-world-pump-control (`CONTROL_EXAMPLE_6_REVIEW.md`): a level
+  hold behind a select now runs the engine's level law; example 5 stays open.
 - An exception in a console's snapshot stops the server: the control publication has no catch, where a device
   page's failure is caught for its page (`FluidPresentation`). Found by the second lane; the null that showed it is
   fixed (`3b5d73c30`), the catch is not built.

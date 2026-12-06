@@ -35,11 +35,11 @@ import java.util.UUID;
  * {@code Handle}, where the tag's kind is one the simple form regulates ({@link ControlLaw#regulated}) and
  * {@link ControlOutputs#resolve} on that sensor, device and the settings the pair stands for gives that very handle, is a
  * native pair: the engine's law ({@link HoldLaws}) after the simple form's remaining checks, each a refusal
- * of the hold. A level also pairs with its valve's mass-flow handle (its law answers a volume flow, which the valve takes as
- * its target). The output reaches its handle straight, or through {@code Min} and {@code Max} blocks only on a control
- * valve's handle (an override): a select compares its inputs in one unit, so there the law's answer is put in the hold's own
- * dimension, a flow in the other flow unit by the density in the valve's pipe ({@link #NO_DENSITY} where there is none), and
- * the handle's write names the handle as any other hold's does. Every other hold runs {@link SearchLaw#LAW} on its own cells;
+ * of the hold. The output reaches its handle straight, or through {@code Min} and {@code Max} blocks only on a control
+ * valve's handle (an override), where the handle's write names the handle as any other hold's does. A level also pairs with
+ * its valve's mass-flow handle, where its law's volume flow does not fit. Behind a select (which compares its inputs in one
+ * unit) and on that mass-flow handle, the law's answer is put in the hold's own dimension, a flow in the other flow unit by
+ * the density in the valve's pipe ({@link #NO_DENSITY} where there is none). Every other hold runs {@link SearchLaw#LAW} on its own cells;
  * a hold whose only handle is closed does not run.</li>
  * <li>One scan on the box's cells, over the process seconds since the box's last scan (0 at its first).</li>
  * <li>Writes, each open handle: a good signal through {@link ControlLaw#write}, the rule both forms share (a native pair's
@@ -137,11 +137,13 @@ final class ProgramRun {
     }
 
     /**
-     * A native pair: its tag, sensor and reading, the reading's unit for the tag, its handle, device, column unit and action, and
-     * whether its hold's output goes straight to the handle (else through {@code Min} and {@code Max} blocks).
+     * A native pair: its tag, sensor and reading, the reading's unit for the tag, its handle, device, column unit and action;
+     * whether its hold's output goes straight to the handle (else through {@code Min} and {@code Max} blocks); and whether the
+     * law's answer is put in the hold's own dimension (behind a select, or a level on a mass-flow handle).
      */
     private record Pair(Block.Tag tag, ControlInput sensor, Sensor.Reading reading, Sensor.Unit unit, ControlOutput output,
-                        PhysicalFluidTopology.Device device, long column, ControlSettings.Action action, boolean straight) {}
+                        PhysicalFluidTopology.Device device, long column, ControlSettings.Action action, boolean straight,
+                        boolean holdUnit) {}
 
     /** The one {@code Handle} a hold's output reaches, and whether straight (no {@code Min} or {@code Max} on the way). */
     private record Reach(Block.Handle handle, boolean straight) {}
@@ -420,7 +422,7 @@ final class ProgramRun {
         if (shaft != null) {
             var stands = new ControlSettings("", false, sensor.instance(), output.host(), unit, 0, ControlSettings.Action.OUTLET);
             return output.equals(ControlOutputs.drive(stands, sensor, shaft))
-                    ? new Pair(tag, sensor, reading, unit, output, null, 0, ControlSettings.Action.OUTLET, straight) : null;
+                    ? new Pair(tag, sensor, reading, unit, output, null, 0, ControlSettings.Action.OUTLET, straight, !straight) : null;
         }
         // A pair is native only where the simple form's law regulates the tag's kind; any other tag (a composition, a power,
         // an index, an alarm) is held by the search law on any handle (brief 6: a still's reflux held by a composition).
@@ -438,11 +440,11 @@ final class ProgramRun {
         };
         var stands = new ControlSettings("", false, sensor.instance(), host, unit, 0, action);
         var resolved = ControlOutputs.resolve(stands, sensor, device, column);
-        // A level's law answers its valve's volume flow; the same valve's mass-flow handle takes that answer as well.
+        // A level's law answers its valve's volume flow; the same valve's mass-flow handle takes it in kg/s (nativeHold).
         boolean levelOnMass = sensor.kind() == Sensor.Kind.LEVEL && output.kind() == ControlOutput.Kind.VALVE_MASS_FLOW
                 && ControlOutput.of(host, ControlOutput.Kind.VALVE_VOLUME_FLOW).equals(resolved);
         return output.equals(resolved) || levelOnMass
-                ? new Pair(tag, sensor, reading, unit, output, device, column, action, straight) : null;
+                ? new Pair(tag, sensor, reading, unit, output, device, column, action, straight, !straight || levelOnMass) : null;
     }
 
     /** A control valve's flow or pressure set point: the handles whose native answer a select may compare. */
@@ -480,11 +482,12 @@ final class ProgramRun {
         }
         var answer = plant.nativeLaw(key(panel, block.id()), settings, sensor, pair.reading(), pair.output(), pair.column())
                 .hold(block, pv, sp, cells);
-        return pair.straight() ? answer : inHoldUnit(plant, host, block, answer);
+        return pair.holdUnit() ? inHoldUnit(plant, host, block, answer) : answer;
     }
 
     /**
-     * A native answer behind a select, in hold {@code block}'s own dimension, which the select compares: a mass flow and a volume
+     * A native answer in hold {@code block}'s own dimension (behind a select, which compares it; a level's on a mass-flow handle,
+     * whose plan in force is a mass flow): a mass flow and a volume
      * flow turn into each other by the density in valve {@code host}'s pipe ({@link #NO_DENSITY} where none is known); an answer
      * already in that dimension, or refused, stays.
      */
