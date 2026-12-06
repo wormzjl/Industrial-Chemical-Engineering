@@ -2,8 +2,10 @@ package com.wormzjl.icheme.world.level.block.entity;
 
 import com.wormzjl.icheme.registry.ModBlockEntities;
 import com.wormzjl.icheme.runtime.fluid.*;
+import com.wormzjl.icheme.runtime.instrument.InstrumentHosts;
 import com.wormzjl.icheme.science.equipment.LineGeometry;
 import com.wormzjl.icheme.science.equipment.PipeSizes;
+import com.wormzjl.icheme.science.equipment.RackGeometry;
 import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler;
 import com.wormzjl.icheme.world.inventory.FluidDeviceMenu;
 import com.wormzjl.icheme.world.level.block.EquipmentStructure;
@@ -62,7 +64,7 @@ public final class FluidDeviceBlockEntity extends ModelledBlockEntity implements
 
     private void trackOpenEnds() {
         if (level == null || !level.isClientSide()) return;
-        com.wormzjl.icheme.client.MoverSounds.track(this);
+        com.wormzjl.icheme.ClientHooks.client().moverTracked(this);
         if (openEnds() != 0) CLIENT_OPEN_ENDS.add(this); else CLIENT_OPEN_ENDS.remove(this);
         if (clientExchangerConnection > 0) CLIENT_EXCHANGER_PORTS.add(this); else CLIENT_EXCHANGER_PORTS.remove(this);
         if (!name.isEmpty() && nameable()) CLIENT_NAMED.add(this); else CLIENT_NAMED.remove(this);
@@ -89,7 +91,7 @@ public final class FluidDeviceBlockEntity extends ModelledBlockEntity implements
         if(level!=null&&!level.isClientSide())level.invalidateCapabilities(worldPosition);
         if(level!=null&&level.isClientSide()) {
             if(FluidDeviceBlock.hasSightGlass(state))CLIENT_GLASSES.add(this);else CLIENT_GLASSES.remove(this);
-            if(before&&!FluidDeviceBlock.hasSightGlass(state))com.wormzjl.icheme.client.SightGlassRenderer.forget(worldPosition);
+            if(before&&!FluidDeviceBlock.hasSightGlass(state))com.wormzjl.icheme.ClientHooks.client().sightGlassForgotten(worldPosition);
             trackOpenEnds();
         }
     }
@@ -190,11 +192,6 @@ public final class FluidDeviceBlockEntity extends ModelledBlockEntity implements
         sync();
     }
     /**
-     * Server: the line's paint as the registry holds it, which this block keeps a copy of to draw (registry first, batch
-     * 2026-11-03-save-corruption). A painted block whose line the registry holds bare teaches it its paint: a world saved
-     * before the registry held paint, or a block registered from what it holds. Whether the copy changed.
-     */
-    /**
      * Server: the device's name as the registry holds it, as {@link #restatePaint} does for paint. A named block whose
      * device the registry holds unnamed teaches it its name: a world saved before the registry held names. Whether the
      * copy changed.
@@ -205,11 +202,25 @@ public final class FluidDeviceBlockEntity extends ModelledBlockEntity implements
         if(held.equals(name))return false;
         name=held;return true;
     }
+    /** On bind, the block takes the registry's paint; a painted block teaches the registry its paint only where the registry has none. */
     private boolean restatePaint(FluidWorldAuthority world,long id) {
         var held=world.linePaint(id);
         if(held==null){if(paint!=com.wormzjl.icheme.science.equipment.Paint.BARE||secondary!=com.wormzjl.icheme.science.equipment.Paint.BARE)world.paint(id,paint,secondary);return false;}
-        if(held.primary()==paint&&held.secondary()==secondary)return false;
-        paint=held.primary();secondary=held.secondary();return true;
+        return copyPaint(held);
+    }
+
+    /** Takes the finish already written by the server to the registry, including a deliberate return to bare steel. */
+    public void applyLinePaint(WorldTopologyLedger.LinePaint finish) {
+        if (level instanceof ServerLevel && copyPaint(finish)) sync();
+    }
+
+    /** The one place the drawn copy changes: the joined nozzles take their finish from it, so they are told here. */
+    private boolean copyPaint(WorldTopologyLedger.LinePaint finish) {
+        if (finish.primary() == paint && finish.secondary() == secondary) return false;
+        paint = finish.primary();
+        secondary = finish.secondary();
+        if (level instanceof ServerLevel) EquipmentStructure.refreshNozzleFinishesBeside(level, worldPosition);
+        return true;
     }
     /**
      * Server: binds registered device {@code d} at this block, or marks it loaded when already bound; either way the block
@@ -248,7 +259,7 @@ public final class FluidDeviceBlockEntity extends ModelledBlockEntity implements
     }
     @Override public void onLoad() {
         super.onLoad();com.wormzjl.icheme.runtime.instrument.InstrumentHosts.loaded(this);
-        if(level!=null&&level.isClientSide()&&FluidDeviceBlock.hasSightGlass(getBlockState())){com.wormzjl.icheme.client.SightGlassRenderer.forget(worldPosition);CLIENT_GLASSES.add(this);}
+        if(level!=null&&level.isClientSide()&&FluidDeviceBlock.hasSightGlass(getBlockState())){com.wormzjl.icheme.ClientHooks.client().sightGlassForgotten(worldPosition);CLIENT_GLASSES.add(this);}
         trackOpenEnds();
         if(!(level instanceof ServerLevel serverLevel))return;
         FluidWorldAuthority.find(serverLevel.getServer()).ifPresent(world->{
@@ -318,8 +329,19 @@ public final class FluidDeviceBlockEntity extends ModelledBlockEntity implements
         for(var direction:Direction.values()) {
             int code=0;boolean flanged=false;
             if(getBlockState().getValue(FluidDeviceBlock.connection(direction))&&level.isLoaded(worldPosition.relative(direction))) {
-                var neighbour=level.getBlockEntity(worldPosition.relative(direction));
-                if(neighbour instanceof FluidDeviceBlockEntity other) {
+                var opposite = direction.getOpposite();
+                var cell = worldPosition.relative(direction);
+                var neighbour = level.getBlockEntity(cell);
+                var valve = pipe && (neighbour == null
+                        || neighbour instanceof FluidDeviceBlockEntity other && other.instruments().reliefFace() == opposite
+                        || neighbour instanceof EquipmentShellBlockEntity shell && shell.nozzleFacing(opposite) == null)
+                        ? InstrumentHosts.valvePort(level, cell, opposite) : null;
+                if (valve != null) {
+                    code = PipeSizes.code(PipeSizes.outside(bore));
+                    flanged = true;
+                    var point = RackGeometry.steps(valve.point());
+                    offsets |= LineGeometry.Key.offsets(direction.ordinal(), point[0], point[1]);
+                } else if(neighbour instanceof FluidDeviceBlockEntity other) {
                     boolean otherPipe=other.kind()==TopologyCompiler.Kind.PIPE;
                     // A pipe meets the next pipe's size (for its reducer), welded except at accessory fittings. At equipment both sides flange at the
                     // pipe's size, whatever it is (owner request 2026-10-21: nozzles and their flanges follow the pipe
@@ -354,12 +376,19 @@ public final class FluidDeviceBlockEntity extends ModelledBlockEntity implements
         }
     }
     @Override public void onChunkUnloaded(){super.onChunkUnloaded();released();}
-    @Override public void setRemoved(){super.setRemoved();com.wormzjl.icheme.runtime.instrument.InstrumentHosts.unloaded(this);if(level!=null&&level.isClientSide())com.wormzjl.icheme.client.InstrumentRenderer.forget(worldPosition);released();}
+    @Override public void setRemoved(){super.setRemoved();released();}
     /** Unloaded or removed: publications stop marking this device. */
     private void released() {
         com.wormzjl.icheme.runtime.instrument.InstrumentHosts.unloaded(this);
-        if(level!=null&&level.isClientSide())com.wormzjl.icheme.client.InstrumentRenderer.forget(worldPosition);
-        if(level!=null&&level.isClientSide()){CLIENT_GLASSES.remove(this);CLIENT_OPEN_ENDS.remove(this);CLIENT_EXCHANGER_PORTS.remove(this);CLIENT_NAMED.remove(this);com.wormzjl.icheme.client.SightGlassRenderer.forget(worldPosition);com.wormzjl.icheme.client.MoverSounds.forget(this);}
+        if (level != null && level.isClientSide()) {
+            CLIENT_GLASSES.remove(this);
+            CLIENT_OPEN_ENDS.remove(this);
+            CLIENT_EXCHANGER_PORTS.remove(this);
+            CLIENT_NAMED.remove(this);
+            com.wormzjl.icheme.ClientHooks.client().instrumentsForgotten(worldPosition);
+            com.wormzjl.icheme.ClientHooks.client().sightGlassForgotten(worldPosition);
+            com.wormzjl.icheme.ClientHooks.client().moverForgotten(this);
+        }
         if(identity!=0&&level instanceof ServerLevel serverLevel&&serverLevel.getServer().isSameThread())FluidWorldAuthority.find(serverLevel.getServer()).ifPresent(world->world.deviceUnloaded(identity));
     }
     /** The engine's bucket hands over this device's view (the authority checked the identity); the block entity keeps it for server-side readers. */
@@ -428,7 +457,7 @@ public final class FluidDeviceBlockEntity extends ModelledBlockEntity implements
     @Override protected void clientGeometryChanged(){com.wormzjl.icheme.runtime.instrument.InstrumentHosts.loaded(this);trackOpenEnds();}
     public long lineOffsets(){return offsets;}
     /**
-     * Model data: whether a hand is turning this valve ({@link com.wormzjl.icheme.client.ValveTurns}), so the model leaves
+     * Model data: whether a hand is turning this valve (the client's {@code ValveTurns}), so the model leaves
      * its lever or actuator out of the chunk mesh and the turn draws it per frame. Client only; absent at rest.
      */
     public static final ModelProperty<Boolean> APART = new ModelProperty<>();
@@ -443,7 +472,7 @@ public final class FluidDeviceBlockEntity extends ModelledBlockEntity implements
         // The exposed arm remains visible before a plant line is laid.
         int endFlanges = pairedTerminal ? terminalFaces : terminalFaces & ~FluidDeviceBlock.connectionMask(getBlockState());
         var drawn=new Drawn(bore,packed,flanged | endFlanges,spoolEnd(),offsets,paint,secondary,terminalFaces,stationFoot,clientExchangerConnection);
-        if(level!=null&&level.isClientSide()&&com.wormzjl.icheme.client.ValveTurns.CLIENT.apart(worldPosition.asLong()))
+        if(level!=null&&level.isClientSide()&&com.wormzjl.icheme.ClientHooks.client().valveApart(worldPosition))
             return ModelData.builder().with(DRAWN,drawn).with(APART,true).build();
         return ModelData.of(DRAWN,drawn);
     }

@@ -115,21 +115,35 @@ public final class FlowsheetPainter {
     }
 
     /**
-     * A filled head on the end of the line through design points {@code p}, pointing along its last run, six design px deep (at
-     * least four), its tip {@code back} canvas px before the last point: drawn after what stands on that point, so nothing covers it.
+     * A filled head at the last point of design route {@code points} (its first with {@code reverse}), pointing along that end's
+     * run, its tip {@code back} canvas px before the end, in canvas pixels; null for a route of one point.
      */
-    public void head(int[] p, int back, int colour) {
-        if (p.length < 4) return;
-        int n = p.length, ex = x(p[n - 2]), ey = y(p[n - 1]), dx = Integer.signum(ex - x(p[n - 4])), dy = Integer.signum(ey - y(p[n - 3]));
-        if (dx == 0 && dy == 0) return;
-        int depth = Math.max(4, px(6)), tx = ex - dx * back, ty = ey - dy * back;
-        c.batch(() -> {
+    public @Nullable Arrow arrow(int[] points, int back, boolean reverse) {
+        if (points.length < 4) return null;
+        int end = reverse ? 0 : points.length - 2;
+        int next = end + (reverse ? 2 : -2);
+        int ex = x(points[end]), ey = y(points[end + 1]);
+        int dx = Integer.signum(ex - x(points[next])), dy = Integer.signum(ey - y(points[next + 1]));
+        return dx == 0 && dy == 0 ? null : new Arrow(ex - dx * back, ey - dy * back, dx, dy, Math.max(4, px(6)));
+    }
+
+    public void drawHead(@Nullable Arrow arrow, int colour) {
+        if (arrow != null) c.batch(() -> arrow.fill((x0, y0, x1, y1) -> c.fill(x0, y0, x1, y1, colour)));
+    }
+
+    @FunctionalInterface
+    public interface Fill {
+        void rect(int x0, int y0, int x1, int y1);
+    }
+
+    public record Arrow(int x, int y, int dx, int dy, int depth) {
+        public void fill(Fill fill) {
             for (int k = 0; k < depth; k++) {
-                int bx = tx - dx * k, by = ty - dy * k;
-                if (dx != 0) c.fill(bx, by - k, bx + 1, by + k + 1, colour);
-                else c.fill(bx - k, by, bx + k + 1, by + 1, colour);
+                int bx = x - dx * k, by = y - dy * k;
+                if (dx != 0) fill.rect(bx, by - k, bx + 1, by + k + 1);
+                else fill.rect(bx - k, by, bx + k + 1, by + 1);
             }
-        });
+        }
     }
 
     /** A straight line between canvas points, one pixel wide, at any slope. */
@@ -271,8 +285,15 @@ public final class FlowsheetPainter {
 
     /** A label centred on design point ({@code x}, {@code y}), drawn only if it fits {@code width} design units; whether it was drawn. */
     public boolean fitted(String text, int x, int y, int width, int colour) {
-        if (c.measure().width(text) * fontScale() > width * scale - 2) return false;
-        label(text, x, y, 0.5f, colour);
+        float fs = fontScale();
+        int textWidth = c.measure().width(text);
+        double room = width * scale - 2;
+        if (textWidth * fs > room) {
+            // A display wall can enlarge free labels while keeping narrow, fixed tags readable at their ordinary size.
+            if (font <= 1 || textWidth * Math.clamp(scale, MIN_FONT, 1.0) > room) return false;
+            fs = (float) (room / textWidth);
+        }
+        label(text, x, y, 0.5f, colour, fs);
         return true;
     }
 
@@ -286,7 +307,10 @@ public final class FlowsheetPainter {
 
     /** A label at design point ({@code x}, {@code y}), its anchor 0 at its left, 0.5 its centre, 1 its right. */
     public void label(String text, int x, int y, float anchor, int colour) {
-        float fs = fontScale();
+        label(text, x, y, anchor, colour, fontScale());
+    }
+
+    private void label(String text, int x, int y, float anchor, int colour, float fs) {
         float w = c.measure().width(text) * fs;
         c.text(text, x(x) - w * anchor, y(y) - c.measure().height() * fs / 2 + fs, fs, colour);
     }
@@ -333,6 +357,7 @@ public final class FlowsheetPainter {
         var placed = new java.util.ArrayList<Placed>();
         for (int i = 0; i < lines.size(); i++) {
             String text = lines.get(i);
+            if (text.isBlank()) continue;
             float w = c.measure().width(text) * fs, left = x(x) - w * anchor, top = y(y) - h / 2 + fs + down + i * h;
             var box = new Rect((int) Math.floor(left) - 1, (int) Math.floor(top) - 1, (int) Math.ceil(w) + 2, (int) Math.ceil(h));
             for (var t : taken) if (t.overlaps(box)) return java.util.List.of();

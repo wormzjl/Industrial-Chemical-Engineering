@@ -22,7 +22,7 @@ import java.util.regex.Pattern;
  * with the mod's sprites, back faces culled.
  *
  * <p>Args: {@code scene outPrefix [views]}; scenes {@code tier}, {@code exits}, {@code lowered}, {@code corner},
- * {@code widths}, {@code stacked}, {@code tower} and {@code preview} (see the README). Views as StorageRender: front, back, left, right, top, iso, iso2,
+ * {@code widths}, {@code stacked} and {@code tower} (see the README). Views as StorageRender: front, back, left, right, top, iso, iso2,
  * iso3, low. Run from the worktree root.
  */
 public class PipeLayingRender {
@@ -65,17 +65,6 @@ public class PipeLayingRender {
         highZ = Math.max(highZ, z + 1);
     }
 
-    /** Polygons drawn as the placement preview draws them: translucent in {@code rgb}. */
-    private static void ghost(int x, int y, int z, List<Mesh.Polygon> polygons, int rgb) {
-        var added = new ArrayList<Triangle>();
-        for (var polygon : polygons) add(added, polygon, x, y, z);
-        for (var t : added) TRIANGLES.add(new Triangle(t.p(), t.uv(), t.normal(), t.material(), rgb));
-        lowX = Math.min(lowX, x);
-        lowZ = Math.min(lowZ, z);
-        highX = Math.max(highX, x + 1);
-        highZ = Math.max(highZ, z + 1);
-    }
-
     /** A rack lane on {@code position} at {@code level}, of size {@code code}, with these arms, joined where {@code joined}. */
     private static RackGeometry.Lane lane(int position, int level, int code, int arms, int joined) {
         return new RackGeometry.Lane(RackGeometry.option(position, level), RackGeometry.width(PipeSizes.outsideOf(code)), arms, joined, code);
@@ -88,7 +77,14 @@ public class PipeLayingRender {
 
     /** A rack cell's lanes as the chunk model draws them, each with its spool pair where {@link RackGeometry#spool} puts one, {@code along} blocks along the run. */
     private static void lanes(RackGeometry.Rack frame, List<RackGeometry.Lane> lanes, int x, int y, int z, int along) {
-        for (var lane : lanes) place(x, y, z, RackGeometry.lane(frame, lane, RackGeometry.spool(frame, lane, along)));
+        for (var lane : lanes) {
+            place(x, y, z, RackGeometry.lane(frame, lane, RackGeometry.spool(frame, lane, along)));
+            if (frame.grid()) {
+                var obstacles = RackGeometry.flangeObstacles(frame, lanes, List.of(), 0, lane, null);
+                var flanges = RackGeometry.gridFlanges(frame, lane, x, y, z, obstacles);
+                place(x, y, z, RackGeometry.gridFlangePolygons(frame, lane, flanges, RenderDetail.NORMAL));
+            }
+        }
     }
 
     /** A rack cell's steel as the chunk model draws it ({@link RackGeometry#polygons}), its members kept for -Dclash. */
@@ -126,41 +122,6 @@ public class PipeLayingRender {
         }
         int facing = joints == 0 ? EAST : Integer.numberOfTrailingZeros(joints);
         place(x, y, z, LineGeometry.polygons(new Key(Kind.PIPE, facing, joints, code, faces, 0, false, offsets)));
-    }
-
-    /**
-     * A group of bare racks from a layout: levels split by '/', rows (z) by ';', one character per cell along x: N, S, E,
-     * W a rack placed looking that way (lower case: sneaking), '.' none. Placed in reading order, levels first, each shaped
-     * once by {@link RackGeometry#placed} and framed by {@link RackGeometry#steel}, as the block and its entity do in a
-     * world. Returns the frames by cell.
-     */
-    private static Map<String, RackGeometry.Rack> grid(String layout) {
-        int[][] steps = {{0, -1, 0}, {0, 1, 0}, {0, 0, -1}, {0, 0, 1}, {-1, 0, 0}, {1, 0, 0}};
-        var shaped = new java.util.LinkedHashMap<String, RackGeometry.Rack>();
-        var levels = layout.split("/");
-        for (int y = 0; y < levels.length; y++) {
-            var rows = levels[y].split(";");
-            for (int z = 0; z < rows.length; z++)
-                for (int x = 0; x < rows[z].length(); x++) {
-                    char c = rows[z].charAt(x);
-                    int look = "..NSWE".indexOf(Character.toUpperCase(c));
-                    if (look < 2) continue;
-                    int[] at = {x, y, z};
-                    RackGeometry.Neighbours around = face -> shaped.get((at[0] + steps[face][0]) + "," + (at[1] + steps[face][1]) + "," + (at[2] + steps[face][2]));
-                    shaped.put(x + "," + y + "," + z, RackGeometry.placed(around, look, Character.isLowerCase(c)));
-                }
-        }
-        var out = new java.util.TreeMap<String, RackGeometry.Rack>();
-        for (var e : shaped.entrySet()) {
-            var at = Arrays.stream(e.getKey().split(",")).mapToInt(Integer::parseInt).toArray();
-            RackGeometry.Neighbours around = face -> shaped.get((at[0] + steps[face][0]) + "," + (at[1] + steps[face][1]) + "," + (at[2] + steps[face][2]));
-            var rack = e.getValue();
-            int along = rack.facing() >= 4 ? at[0] : at[2];
-            var frame = RackGeometry.framed(rack, RackGeometry.steel(around, rack, along, 0), RackGeometry.BEAM_TOP);
-            out.put(e.getKey(), frame);
-            frame(frame, List.of(), at[0], at[1], at[2]);
-        }
-        return out;
     }
 
     /**
@@ -491,33 +452,6 @@ public class PipeLayingRender {
         }
     }
 
-    /**
-     * The placement preview (owner D4) as the client draws it, beside what stands: at x 0 a level look on the ground (a
-     * horizontal rack facing east); at x 3 a steep look (a tower facing east); at x 6 a tower three blocks tall, built,
-     * and the preview of the next block on it (the tower goes on, whatever the look); at x 9 a cell the rack cannot take,
-     * red. Each preview's steel from its neighbours, its row's bars and its marks (position 0 and the facing's arrow).
-     */
-    private static void preview() {
-        var world = new java.util.HashMap<String, RackGeometry.Rack>();
-        for (int y = 0; y < 3; y++) world.put("6," + y + ",0", new RackGeometry.Rack(EAST, RackGeometry.VERTICAL));
-        for (int y = 0; y < 3; y++) cell(world, 6, y, 0);
-        int[][] at = {{0, 0}, {3, 0}, {6, 3}, {9, 0}};
-        boolean[] steep = {false, true, false, true};
-        for (int i = 0; i < at.length; i++) {
-            int x = at[i][0], y = at[i][1];
-            var shape = RackGeometry.placed(around(world, x, y, 0), EAST, steep[i], false);
-            world.put(x + "," + y + ",0", shape);
-            var frame = framed(world, x, y, 0, List.of());
-            world.remove(x + "," + y + ",0");
-            var preview = RackGeometry.preview(frame);
-            boolean refused = i == 3;
-            int red = 0xFF5555;
-            ghost(x, y, 0, preview.frame(), refused ? red : 0xB0D8FF);
-            ghost(x, y, 0, preview.row(), refused ? red : 0xE6F2FF);
-            ghost(x, y, 0, preview.marks(), refused ? red : 0xFFB020);
-        }
-    }
-
     private static Meet meet(int face, RackGeometry.Rack rack, RackGeometry.Lane lane) {
         return new Meet(face, rack, lane);
     }
@@ -538,10 +472,6 @@ public class PipeLayingRender {
             case "junctions" -> junctions(System.getProperty("junction", "tee"));
             case "proposal" -> proposal(Integer.getInteger("tiers", 2));
             case "flanges" -> flanges();
-            case "grid" -> {
-                // The layout in -Dlayout (see grid()); each cell's frame printed.
-                grid(System.getProperty("layout")).forEach((cell, frame) -> System.out.println(cell + " " + frame));
-            }
             case "tier" -> {
                 // A run facing east, x 0 to 3: 2" on position 0, 6" on 1, 14" on 2 and 3, each resting on the beams (P2).
                 for (int x = 0; x < 4; x++) {
@@ -628,8 +558,28 @@ public class PipeLayingRender {
                     pipe(x + 1, 1, 2, code, j(WEST));
                 }
             }
+            case "rack-exit-step" -> {
+                int code = 14;
+                var grid = new RackGeometry.Rack(NORTH, RackGeometry.GRID);
+                var world = Map.of("-1,0,0", grid, "-1,0,-1", grid);
+                var turn = new RackGeometry.Lane(2, 2, j(NORTH, EAST), j(NORTH, EAST), code);
+                var lead = new RackGeometry.Lane(2, 2, j(NORTH, SOUTH), j(SOUTH), code);
+                cell(world, -1, 0, -1, lead);
+                cell(world, -1, 0, 0, turn);
+                pipe(0, 0, 0, code, j(SOUTH, WEST), meet(WEST, grid, turn));
+                pipe(0, 0, 1, code, j(NORTH));
+            }
+            case "rack-flanges" -> {
+                var grid = new RackGeometry.Rack(NORTH, RackGeometry.GRID);
+                var world = Map.of("5,0,0", grid, "6,0,0", grid, "7,0,0", grid);
+                int straight = j(WEST, EAST);
+                int code = PipeSizes.code(.36);
+                int width = RackGeometry.width(PipeSizes.outsideOf(code));
+                cell(world, 5, 0, 0, new RackGeometry.Lane(2, width, straight, j(EAST), code));
+                cell(world, 6, 0, 0, new RackGeometry.Lane(2, width, straight, straight, code));
+                cell(world, 7, 0, 0, new RackGeometry.Lane(2, width, straight, j(WEST), code));
+            }
             case "tower" -> tower(c2, c4, c6);
-            case "preview" -> preview();
             default -> throw new IllegalArgumentException("No scene " + scene);
         }
         if (CLASH) clashes();

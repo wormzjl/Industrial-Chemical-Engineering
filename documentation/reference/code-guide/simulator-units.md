@@ -18,7 +18,7 @@ Each tile of the sheet has a `UnitModel` here: its ports (the roles its calculat
 the calculations a wired unit gives the run. Each unit closes its own mass and energy balance on the world's own laws
 where the world has the device: the pump's and compressor's closures, the steam turbine's shaft power, the ejector's
 correlation, the vacuum pump's curve, the flare's and chimney's laws, the prime mover's Willans line, the batch still's
-law. The column is one BLOCK calculation that calls the world's V3 solver, with one calculation per heat side. A heat
+law, the cooling tower's spray exchange. The column is one BLOCK calculation that calls the world's V3 solver, with one calculation per heat side. A heat
 side whose inlet is a sheet feed of water alone sets that feed's flow, as a plant's controller opens its valve.
 
 ## Class map
@@ -32,10 +32,11 @@ snapshot. "pp" = package-private.
 | `ColumnBlockSolve` (pp) | The block's own solve: the feed flashed to the feed tray's solved pressure (`FEED_ROUNDS`), water by `ColumnWater.onAxis`, the products back through the world's flash, the condenser duty as the closure on its own streams (`ColumnSolve.closure`), the steam CHECK; the inlets' solids (particles to the bottoms, crystals melted), the frozen test; keeps the last state and leaves it on its report | 550 |
 | [`ColumnDoor`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/unit/ColumnDoor.java) | The column's door as a sheet holds it (record; `of`): the calculator's Column page less the feed; nested `Draw`, `Steam`, `Pumparound`, the vacuum choice | 305 |
 | `ColumnSides` (pp) | The sheet sides of the column's heat pairs: the condenser's, the kettle's and each pumparound cooler's utility side, a regulated side's feed and its rules | 148 |
-| [`ExchangerUnit`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/unit/ExchangerUnit.java) | An exchanger or a kettle reboiler, target Outlet, Duty or Area; an outlet or a duty names a side | 203 |
+| [`ExchangerUnit`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/unit/ExchangerUnit.java) | An exchanger or kettle reboiler, specified by outlet temperature on one side or by area; a saved duty mode is refused (`unit.setting target`). | 204 |
 | [`ExchangerRating`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/unit/ExchangerRating.java) | A counterflow exchanger on the world's two heat curves: the surface a duty needs and the duty a surface gives; `Side.fouled(rf)`, a side at a design deposit | 128 |
-| [`CoolerUnit`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/unit/CoolerUnit.java) | Target Outlet or Duty, the coolant in at 25 °C; Air or Water is a sizing type only | 90 |
-| [`FiredHeaterUnit`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/unit/FiredHeaterUnit.java) | Target Outlet or Duty, with a duty limit (the fuel stays off the sheet); series or apart coils | 125 |
+| [`CoolerUnit`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/unit/CoolerUnit.java) | Outlet temperature target, the coolant in at 25 °C. Air or Water is a sizing type only. A saved duty mode is refused (`unit.setting target`). | 79 |
+| [`CoolingTowerUnit`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/unit/CoolingTowerUnit.java) | The two tower tiles, `INDUCED` (`induced_draft_cooling_tower`: cell width, fill depth, columns, rows and a target temperature, 298.15 K by default) and `NATURAL` (`natural_draft_cooling_tower`: the base diameter, passive); `geometry(induced, params)` builds the world's `CoolingTower` from the tile; `defaults(type)` | 171 |
+| [`FiredHeaterUnit`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/unit/FiredHeaterUnit.java) | Radiant and convection coils, each fired to an outlet temperature within one shared firing limit (`limit`). `coils` `apart` (what a new tile gets): four ports, the convection coil optional, `radiant_in` required. `coils` absent or `series`: one passage `in`, `out`. `separateCoils(params)` | 150 |
 | [`MoverUnit`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/unit/MoverUnit.java) | A pump or a compressor on the world's closures (`FlowControl.Pump`, `Compressor`), target Outlet or Rise; a Pump tile sized as a plunger pump (`Passages.pumpType`) on its isentropic work; the proposed driver (`driver`, `POLES`) | 108 |
 | [`TurbineUnit`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/unit/TurbineUnit.java) | A steam turbine: steam in, exhaust out at the door's pressure (`EXHAUST_PRESSURE` by default), shaft power out of the sheet by `FlowControl.Turbine.shaftPower` | 72 |
 | [`EjectorUnit`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/unit/EjectorUnit.java) | A steam ejector set as one tile: ports `SUCTION`, `MOTIVE`, `DISCHARGE`; `DISCHARGE_PRESSURE`, `MOTIVE_PRESSURE`, `STEAM_SHARE`; the suction's gas by `EjectorLaw.gasAsAir`; `motive` (also the column's vacuum rule) | 114 |
@@ -45,7 +46,7 @@ snapshot. "pp" = package-private.
 | [`ChimneyUnit`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/unit/ChimneyUnit.java) | A chimney: the stream leaves to the atmosphere through the stack (`Chimney.draft`) | 70 |
 | [`BatchStillUnit`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/unit/BatchStillUnit.java) | A batch still as the steady sheet sees it: one batch a cycle, each cut, the vent and the residue as cycle-averaged flows | 340 |
 | [`StillBatch`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/unit/StillBatch.java) | One batch, start to end, on the world's law (`BatchStill.step`): the recorded points, `Finish` (`SETTLED` among them) | 262 |
-| [`VesselUnit`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/unit/VesselUnit.java) | A drum or a storage tank: a flash with one outlet per phase, heat none, temperature or duty | 84 |
+| [`VesselUnit`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/unit/VesselUnit.java) | A drum or storage tank: a flash with one outlet per phase, optionally held at a set temperature; a saved duty mode is refused (`unit.setting heat`). | 81 |
 | [`DesalterUnit`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/unit/DesalterUnit.java) | An electric desalter: crude in through `in` and its wash water through its own optional port `wash` (a crude that carries its wash water leaves it unwired), the two joined at the vessel's pressure (`feed`; a wash water below it is noted, `desalter.wash`, as its valve cannot pass it), oil and brine out, liquid-full at the crude's pressure less a drop or a set pressure; the door's `diameter` and `length` (`shape`, the constructor's 3.5 by 16 m by default) and `field` (on by default). The field draws `DesalterField.power` at the vessel's temperature (settled to 1e-9 in at most 6 flashes), which enters the liquid as the unit's duty; with the field off or gas in the vessel (a notice) no power and `NO_FIELD` drops. The oil carries the water its layer does not settle and the brine the oil its water layer does not (`Separation.carried` on `DesalterField.numbers`); gas leaves with the oil; the water's ions with the brine. The salt law at entry (`Desalting.removal`) at the unit's own N and W (`washRatio`, the law's free water over the oil): the oil's `salt` and `hydrolysable_chloride` lose `X_salt` and `X_hyd` to the brine's water, kg for kg (`land`); readings `chloride_in`, `chloride_removed`, `salt_removed` | 221 |
 | [`ValveUnit`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/unit/ValveUnit.java) | A control valve, isenthalpic to a set outlet or a set drop | 35 |
 | [`MixerUnit`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/unit/MixerUnit.java) | Adds amounts and enthalpy at the lowest inlet pressure, warning if they differ | 59 |
@@ -129,6 +130,23 @@ The column block, the one unit with more than one calculation:
 - **Vessels** (`VesselUnit`): a drum stands at its inlet's pressure; a storage liquid a roof stores stands at ambient and
   its dissolved gas leaves by the Gas outlet, any other at the higher of ambient and its bubble pressure, never above
   the inlet.
+- **Heat targets.** The exchanger, kettle, cooler and fired heater take an outlet temperature, the exchanger and kettle
+  also an area; a vessel's `heat` is `none` or `temperature`. A sheet whose `target`, `convection_target` or `heat` names
+  anything else (a duty) fails `unit.setting`.
+- **Fired heater** (`FiredHeaterUnit`): set apart, the convection coil fires first and its heat (the link `taken`) comes off
+  the limit before the radiant coil fires. A wired convection outlet with no convection inlet fails `unit.free_inlet`. A
+  coil at the limit falls short and warns `heater.limit`; one set below its inlet passes the stream and warns
+  `heater.cools`. Unsized, the heat side's records react in the Auto heater's coils of the whole duty: the convection coil
+  counts its inlet fired to the radiant set point at its own outlet pressure less the radiant typed drop.
+- **Cooling towers** (`CoolingTowerUnit`): one calculation, steady throughflow with no basin. The world's
+  `TowerExchange.spray` on the tile's `CoolingTower` gives each compound's loss to the air and the energy exchanged; the
+  outlet leaves at `CoolingTower.PRESSURE` at the feed's enthalpy less that energy, solids kept. The mass and enthalpy that
+  leave are booked on the sheet's boundary (`report.leaves`). Readings `duty` (negative), `evaporation`,
+  `fill_temperature`, `outlet_temperature`, and on an induced tower `fan_power` and `fan_speed`. A target the tower cannot
+  reach warns `cooling_tower.target_limit`; a feed that leaves whole to the air warns `cooling_tower.no_liquid` (with
+  solids it fails `cooling_tower.no_carrier`); a geometry the world refuses fails `cooling_tower.geometry`. Tags split
+  between the retained liquid and the vented moles by `PhaseSplit`. A sheet with a tower also carries nitrogen and oxygen
+  (`SheetCompounds`, [process-simulator.md](process-simulator.md)).
 - **Refusals.** Each unit refuses what the world's device refuses, as a `FlowsheetFailure` whose note key the solver
   shows.
 
@@ -155,6 +173,8 @@ A unit's settings are the file's `Params` ([process-simulator.md](process-simula
 | The column with water | `ColumnBlockSolve`, `ColumnWater` | `FlowsheetAqueousColumnTest` (`theEthanolRectifierExampleRunsOnTheNetworkPackage`, on the bundled catalog) |
 | The batch still | `BatchStillUnit`, `StillBatch` | `BatchStillUnitTest` (`aNaphthaWithItsDissolvedWaterIsOneLiquidAndBoils`) |
 | The release pressures a storage vessel reads | `VesselUnit`, `FlowThermo` | `ReleasePressureTest` |
+| A fired heater's coils | `FiredHeaterUnit` | `PassageEndsTest`, `SampleReactionsTest` (`anUnsizedConvectionCoilReactsInTheSizedHeatersCoil`), `FlowsheetExamplesTest` |
+| A cooling tower tile | `CoolingTowerUnit`, `SheetCompounds` | `CoolingTowerCompoundsTest`, `SheetSizingTest` (`aCoolingTowerIsSizedAtItsTilesGeometry`) |
 
 ## Traps
 
@@ -166,4 +186,4 @@ A unit's settings are the file's `Params` ([process-simulator.md](process-simula
 - `TopologyCompiler.Kind.TURBINE` maps to the turbine tile; `MOTOR`, `GENERATOR` and `GEARBOX` stand on it as
   DRAWING_ONLY and size nothing (`FlowsheetCatalog.DRIVER`). The diverter valve is the splitter.
 
-**Snapshot:** `bfb1f9b4c`, 2026-11-30.
+**Snapshot:** `940246337`, 2026-12-06.

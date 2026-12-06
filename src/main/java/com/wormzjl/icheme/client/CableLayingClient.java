@@ -502,14 +502,13 @@ public final class CableLayingClient {
                             refused ? 0xff5555 : medium().colour(),
                             135);
                     if (!refused)
-                        DataControlRenderer.drawLead(
+                        DataControlRenderer.drawLeadGhost(
                                 pose,
                                 buffers,
                                 camera,
                                 DataControlRenderer.ports(
                                                 mc.level, mc.player.position(), 96, medium())
-                                        .get(hovered.port()),
-                                true);
+                                        .get(hovered.port()));
                 }
             }
             if (!mc.player.isShiftKeyDown()
@@ -578,7 +577,7 @@ public final class CableLayingClient {
                             DataControlRenderer.ports(mc.level, mc.player.position(), 96, medium())
                                     .get(click.port());
                     if (port != null)
-                        DataControlRenderer.drawLead(pose, buffers, camera, port, true);
+                        DataControlRenderer.drawLeadGhost(pose, buffers, camera, port);
                 }
             }
         for (var wire : hostGhost) {

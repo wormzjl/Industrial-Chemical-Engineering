@@ -1083,8 +1083,8 @@ public final class ControlServerBench {
                 bytes += size;
                 if (keep) kept.add(view);
             } else if (payload instanceof ControlNetwork.WallDisplay wall) {
-                // The origin and the tick as at most 8 and 10 bytes; the view as NBT.
-                size = 8 + 10 + nbtBytes(wall.view());
+                // The origin as at most 8 bytes; the view as NBT.
+                size = 8 + nbtBytes(wall.view());
                 views++;
                 bytes += size;
             }

@@ -2,6 +2,8 @@ package com.wormzjl.icheme.runtime.fluid;
 
 import com.wormzjl.icheme.fluid.support.FluidTestSupport;
 import com.wormzjl.icheme.science.equipment.HeatSides;
+import com.wormzjl.icheme.science.equipment.PipeSizes;
+import com.wormzjl.icheme.science.equipment.RackGeometry;
 import com.wormzjl.icheme.science.fluid.network.*;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
 import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind;
@@ -621,11 +623,51 @@ class PhysicalFluidTopologyTest {
         assertThrows(IllegalArgumentException.class,()->lane(1,0,0,2,1,PhysicalFluidTopology.ALL_FACES),"automatic joints");
         assertThrows(IllegalArgumentException.class,()->lane(1,0,0,0,0,ALONG_X,1),"points without a lane");
         assertThrows(IllegalArgumentException.class,()->lane(1,0,0,2,1,ALONG_X,1L<<60),"points past the six faces");
-        assertThrows(IllegalArgumentException.class,()->new PhysicalFluidTopology.Position("minecraft:overworld",0,0,0,PhysicalFluidTopology.PORT_LANE+1));
+        assertThrows(IllegalArgumentException.class,()->new PhysicalFluidTopology.Position("minecraft:overworld",0,0,0,RackGeometry.OPTIONS+1));
         // The place past the rack lanes is a running column's port (batch 2026-10-28-column-operation): no lane stands there.
         assertThrows(IllegalArgumentException.class,()->lane(1,0,0,PhysicalFluidTopology.PORT_LANE,1,ALONG_X),"a lane on a column port's place");
         var copied=lane(1,0,0,14,1,ALONG_X).withGeometry(new PipeResistance.Geometry(1,.1,.000045,0));
         assertEquals(1,copied.slots());assertEquals(14,copied.position().lane());assertEquals(14*8+1,copied.point(WEST));
+    }
+
+    @Test void sharedRackPipesOwnOnlyTheirRegisteredCellAndKeepTheirFacePoints() {
+        var grid = new RackGeometry.Rack(RackGeometry.GRID_FACING, RackGeometry.GRID);
+        for (int option = 0; option < RackGeometry.OPTIONS; option++) {
+            int side = RackGeometry.seamSide(option);
+            if (side < 0) continue;
+            var along = side == NORTH.ordinal() ? EAST : SOUTH;
+            var back = side == NORTH.ordinal() ? WEST : NORTH;
+            int arms = 1 << along.ordinal() | 1 << back.ordinal();
+            int laneId = option + 1;
+            for (double bore : new double[]{.8, .95}) {
+                int code = PipeSizes.code(PipeSizes.outside(bore));
+                int width = RackGeometry.width(PipeSizes.outsideOf(code));
+                var rackLane = new RackGeometry.Lane(option, width, arms, arms, code);
+                long points = RackGeometry.points(grid, rackLane);
+                var first = sharedLane(81, 0, 0, laneId, along, bore, width, arms, points);
+                var second = sharedLane(82, along.x, along.z, laneId, back, bore, width, arms, points);
+                assertEquals(Set.of(first.position()), first.cells());
+                assertEquals(1 << along.ordinal(), drawn(List.of(first, second), first.id()));
+                assertEquals(1 << back.ordinal(), drawn(List.of(first, second), second.id()));
+                assertThrows(IllegalArgumentException.class, () -> first.withJoints(arms | 1 << UP.ordinal()));
+                assertThrows(IllegalArgumentException.class, () -> sharedLane(83, 0, 0, laneId, along,
+                        bore, width - 1, arms, points));
+
+                var record = new WorldTopologyLedger.Registration(first, FluidDeviceSpec.nitrogen(EventPathWorld.CATALOG), 0);
+                var bytes = FluidFacts.events(List.of(new WorldTopologyLedger.Event(UUID.randomUUID(), 12,
+                        List.of(new WorldTopologyLedger.Edit(first.id(), record)), Set.of(first.id()))));
+                assertEquals(record, FluidFacts.events(bytes, 0, bytes.length).getFirst().edits().getFirst().replacement());
+            }
+        }
+        assertEquals(15, PhysicalFluidTopology.PORT_LANE);
+        assertFalse(RackGeometry.isRackLane(PhysicalFluidTopology.PORT_LANE));
+    }
+
+    private static PhysicalFluidTopology.Device sharedLane(long id, int x, int z, int lane,
+            PhysicalFluidTopology.Direction facing, double bore, int slots, int joints, long points) {
+        return PhysicalFluidTopology.Device.builder(id, new PhysicalFluidTopology.Position("minecraft:overworld", x, 0, z, lane), Kind.PIPE,
+                facing, new PipeResistance.Geometry(1, bore, .000045, 0), new FlowControl.Passive())
+                .slots(slots).joints(joints).points(points).build();
     }
 
     /** Facts schema 2 writes the joints after the revision; the schema-1 corpus image (no joints field) reads every face. */

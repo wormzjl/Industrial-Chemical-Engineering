@@ -134,7 +134,10 @@ final class StructureRegistration {
             return;
         }
         FluidWorldAuthority.find(level.getServer()).ifPresent(world -> {
-            var record = world.placeVessel(Positions.of(level, node), ports(level, vessel), vessel.shape().volume(), vessel.shape().levelHeight(), open(vessel), vessel.shape().fluidGeometry(),vessel.shape().kind().coolingTower()?vessel.shape().coolingTower():null,vessel.shape().gridArea(),vessel.shape().operatingPressure(),vessel.shape().feedRate(),vessel.shape().washRatio());
+            var shape = vessel.shape();
+            var tower = shape.kind().coolingTower() ? shape.coolingTower() : null;
+            var record = world.placeVessel(Positions.of(level, node), ports(level, vessel), shape.volume(), shape.levelHeight(),
+                    open(vessel), shape.fluidGeometry(), tower, shape.gridArea(), shape.operatingPressure(), shape.feedRate(), shape.washRatio());
             if (level.getBlockEntity(node) instanceof EquipmentShellBlockEntity entity) entity.bindIdentity(record.device().id());
         });
     }
@@ -687,7 +690,9 @@ final class StructureRegistration {
                 engine || vessel.shape().kind().mover() || vessel.shape().kind() == EquipmentShape.Kind.FLARE_STACK || vessel.shape().kind().chimney() ? spec : new FluidDeviceSpec(vessel.shape().volume(), spec.temperature(), spec.pressure(), spec.composition(), spec.solids(), vessel.shape().levelHeight(), open(vessel), vessel.shape().fluidGeometry(),spec.tower(), valve == null ? 0 : spec.blanket(), relief == null ? 0 : spec.relief(), null).withBreached(spec.breached()).withMetallurgy(vessel.shape().material()).withContents(spec.contents()).withGridArea(vessel.shape().gridArea())
                         // A desalter's controls (batch 2026-11-24-test-world-desalter): its shape's operating pressure, and the
                         // player's set points kept (an interface set the new size no longer takes reads the default again).
-                        .withDesalter(vessel.shape().operatingPressure(), spec.desalterPressure(), spec.interfaceHeight() < .9 * vessel.shape().levelHeight() ? spec.interfaceHeight() : 0)
+                        // An operating pressure that would stand as the set at or above the safety valve kept is refused: the
+                        // former one stays (FluidDeviceSpec.refreshedOperatingPressure).
+                        .withDesalter(FluidDeviceSpec.refreshedOperatingPressure(spec, vessel.shape().operatingPressure(), relief == null ? 0 : spec.relief()), spec.desalterPressure(), spec.interfaceHeight() < .9 * vessel.shape().levelHeight() ? spec.interfaceHeight() : 0)
                         .withDesalterFeed(vessel.shape().feedRate(), vessel.shape().washRatio(), spec.feedRate(), spec.washRatio()));
         if (oldNode != null && !oldNode.equals(node) && level.getBlockEntity(oldNode) instanceof EquipmentShellBlockEntity old && old.fluidIdentity() == device.id()) old.releaseIdentity();
         if (level.getBlockEntity(node) instanceof EquipmentShellBlockEntity entity && entity.fluidIdentity() != device.id()) entity.bindIdentity(device.id());

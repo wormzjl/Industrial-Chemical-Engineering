@@ -253,17 +253,21 @@ final class ProcessEquipmentOverviewRender {
         var state = new FluidView.State(101325, 298.15, .817, 817, new double[]{0, .817, 0},
                 new double[][]{{0}, {817 / weights.getFirst()}, {0}}, SolidInventory.EMPTY, 1.571);
         var inventory = VesselComposition.inventory(state, components, weights);
-        var stream = VesselComposition.stream(new double[][]{{0}, {95}, {0}}, null, null, components, weights);
+        var suction = VesselComposition.stream(new double[][]{{0}, {95}, {0}}, 298.15, 180_000.0, components, weights);
+        var discharge = VesselComposition.stream(new double[][]{{0}, {95}, {0}}, 298.15, 904_000.0, components, weights);
         var cards = List.of(
-                OperationReadouts.vesselCard("primary", t.get(converter ? "overview.process_inventory" : "throughput"),
-                        converter, converter ? inventory : stream, null, units, GuiPrototypes.DIALOG, x -> x, String::compareTo, places.compact()),
-                OperationReadouts.vesselCard("out", t.get("overview.process.outlet"), false, null, null,
+                OperationReadouts.vesselCard("primary", converter ? t.get("overview.process_inventory") : GuiPrototypes.DIALOG.get("vessel.role.suction"),
+                        converter, converter ? inventory : suction, null, units, GuiPrototypes.DIALOG, x -> x, String::compareTo, places.compact()),
+                OperationReadouts.vesselCard("out", converter ? t.get("overview.process.outlet") : GuiPrototypes.DIALOG.get("vessel.role.discharge"),
+                        false, converter ? null : discharge, null,
                         units, GuiPrototypes.DIALOG, x -> x, String::compareTo, places.compact()));
         var layout = CompositionCard.layout(cards, table.w(), d.m, places.compact() || CompositionCard.compactFor(table.w()));
         var scroll = new ScrollView();
         scroll.layout(bounds, bounds.right() - ScrollView.BAR, layout.height());
         d.c.clip(bounds);
-        layout.draw(d.c, table, 0, d.m, d.skin, null);
+        if (d.end && !converter) scroll.scrollTo(layout.headerOffset("out", bounds.h()));
+        else if (d.end) scroll.scrollTo(scroll.max());
+        layout.draw(d.c, table, scroll.offset(), d.m, d.skin, null);
         d.c.unclip();
         scroll.drawBar(d.c, d.skin);
         d.footer(2, t.get("close"), t.get("apply"), units.mass() ? "Mass" : "Mole", "°C", "kPa", "/min");

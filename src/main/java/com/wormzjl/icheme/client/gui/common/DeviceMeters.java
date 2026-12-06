@@ -276,10 +276,10 @@ public record DeviceMeters(Data data,@Nullable FluidView.Port port,PhaseRatioBas
         var view=data.view();
         if(view.pipeInfo()!=null){
             if(view.intervalSeconds()<=0)return Double.NaN;
-            var stream=view.pipeInfo().contents();
-            if(mass)return flowRateUnit.display(stream.massKg()/view.intervalSeconds());
-            double moles=0;for(var phase:stream.phaseMoles())for(double amount:phase)moles+=amount;
-            return flowRateUnit.display(moles/1000/view.intervalSeconds());
+            // What a meter on the pipe reads: the net transport (D11), as the DCS stream sample shows it.
+            var info=view.pipeInfo();
+            if(mass)return flowRateUnit.display(info.netMassKg()/view.intervalSeconds());
+            return flowRateUnit.display(info.netMoles()/1000/view.intervalSeconds());
         }
         if(tank())return flowRateUnit.display(mass?view.outlets().stream().mapToDouble(com.wormzjl.icheme.runtime.fluid.FluidView.Outlet::massFlow).sum():view.outlets().stream().mapToDouble(com.wormzjl.icheme.runtime.fluid.FluidView.Outlet::moleFlow).sum()/1000);
         double flow=view.massFlow()*(data.kind()==TopologyCompiler.Kind.VOID?-1:1);

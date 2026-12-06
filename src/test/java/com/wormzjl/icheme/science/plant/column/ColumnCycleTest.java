@@ -354,11 +354,13 @@ class ColumnCycleTest {
     }
 
     /**
-     * L1: a trip whose condenser would not heat (the closure departs from the solved one) passes only on a state whose solve
-     * stands refused; otherwise it holds as before, a solve on its way.
+     * A trip whose condenser would not heat (the closure departs from the solved one) passes the feed to the bottoms as a
+     * heating trip does, refused state or not (owner, 2026-12-04, batch 2026-12-04-test-world-pump-control; it supersedes
+     * L1's rule of 2026-11-17 that only a refused state passed such a trip and any other held, so the inlets shut while its
+     * solve ran). A state that runs inside its table runs as before.
      */
     @Test
-    void aRefusedStatePassesATripThatWouldNotHeatAndAnotherHolds() {
+    void aTripThatWouldNotHeatPassesTheFeedToTheBottoms() {
         var table = table();
         var at = ColumnCycle.step(table, setpoints(), 5, FEED, List.of(STEAM), OPEN, (k, n) -> energy(table, k, n), false);
         double solved = at.solvedCondenser();
@@ -367,17 +369,17 @@ class ColumnCycleTest {
         assertEquals(1, at.alpha());
         double colder = FEED.energy() + 2 * (at.condenser() - solved) - 1.4 * Math.abs(solved);
         var feed = new Account(FEED.moles(), colder);
-        var holds = ColumnCycle.step(table, setpoints(), 5, feed, List.of(STEAM), OPEN, ColumnCycle.Rooms.NONE, (k, n) -> energy(table, k, n), false, false);
-        assertTrue(holds.tripped(), holds.conditions().toString());
-        assertTrue(holds.binding().text().startsWith("the condenser duty departs"), holds.binding().text());
-        assertEquals(0, holds.feedMoles(), "a trip holds: a solve is on its way");
-        var passes = ColumnCycle.step(table, setpoints(), 5, feed, List.of(STEAM), OPEN, ColumnCycle.Rooms.NONE, (k, n) -> energy(table, k, n), false, true);
+        var passes = ColumnCycle.step(table, setpoints(), 5, feed, List.of(STEAM), OPEN, ColumnCycle.Rooms.NONE, (k, n) -> energy(table, k, n), false);
+        assertFalse(passes.tripped(), passes.conditions().toString());
         assertTrue(passes.passing(), passes.conditions().toString());
-        assertEquals(holds.binding().text(), Condition.find(passes.conditions(), Condition.PASSING).text(), "the trip's text");
-        assertEquals(500, passes.feedMoles(), 1e-12);
-        assertEquals(passes.feed().energy(), passes.products().get(4).energy(), 0);
-        // A refused state that runs inside its table runs as before.
-        var runs = ColumnCycle.step(table, setpoints(), 5, FEED, List.of(STEAM), OPEN, ColumnCycle.Rooms.NONE, (k, n) -> energy(table, k, n), false, true);
+        assertTrue(Condition.find(passes.conditions(), Condition.PASSING).text().startsWith("the condenser duty departs"), passes.conditions().toString());
+        assertEquals(500, passes.feedMoles(), 1e-12, "the set demand, 100 mol/s over 5 s");
+        assertArrayEquals(passes.feed().moles(), passes.products().get(4).moles(), 0, "every taken mole to the bottoms");
+        assertEquals(passes.feed().energy(), passes.products().get(4).energy(), 0, "at the feed's own energy");
+        assertEquals(0, passes.steam().getFirst().total(), 0, "no steam is taken");
+        assertEquals(0, passes.condenser(), 0);
+        // A state that runs inside its table runs as before.
+        var runs = ColumnCycle.step(table, setpoints(), 5, FEED, List.of(STEAM), OPEN, ColumnCycle.Rooms.NONE, (k, n) -> energy(table, k, n), false);
         assertFalse(runs.passing());
         assertEquals(at.condenser(), runs.condenser(), 0);
         assertEquals(at.conditions(), runs.conditions());
@@ -405,7 +407,7 @@ class ColumnCycleTest {
             steam = steam.plus(new Account(new double[] {0, 0, 0, s}, -2.3e5 * s));
             double[] room = new double[table.products().size()];
             java.util.Arrays.fill(room, cycle % 89 == 0 ? 50 : 1e9);
-            var step = ColumnCycle.step(table, setpoints(), 5, feed, List.of(steam), room, ColumnCycle.Rooms.NONE, (k, n) -> energy(table, k, n), cycle % 7 == 0, cycle % 5 == 0);
+            var step = ColumnCycle.step(table, setpoints(), 5, feed, List.of(steam), room, ColumnCycle.Rooms.NONE, (k, n) -> energy(table, k, n), cycle % 7 == 0);
             if (step.passing()) passed++;
             else if (!step.tripped() && step.feedMoles() > 0) ran++;
             for (int i = 0; i < 4; i++) in[i] += step.feed().moles()[i] + step.steam().getFirst().moles()[i];

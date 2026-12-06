@@ -28,6 +28,7 @@ public final class TourHost implements DoorInput.Overlay {
     private final Supplier<@Nullable String> page;
     private final HelpTour.Resolver resolver;
     private final Supplier<@Nullable Runnable> finished;
+    private Supplier<@Nullable String> relatedPage = () -> null;
 
     /** A host for the page {@code page} names (null: no tour), its anchors from {@code resolver}. */
     public TourHost(Supplier<@Nullable String> page, HelpTour.Resolver resolver) {
@@ -56,10 +57,26 @@ public final class TourHost implements DoorInput.Overlay {
         return tour.isOpen();
     }
 
+    /** Uses the current equipment reference when the tour has no fixed destination. */
+    public TourHost withRelatedPage(Supplier<@Nullable String> page) {
+        relatedPage = page;
+        return this;
+    }
+
     /** Opens the page's tour at its first stop the page shows. */
     public void open() {
         var t = tour();
-        if (t != null) tour.open(t, resolver, finished.get());
+        if (t == null) return;
+        if (!t.shows()) {
+            var id = relatedPage.get();
+            if (id != null && GuideClient.pages().page(id) != null) t = t.withReferencePage(id);
+        }
+        tour.open(t, resolver, finished.get());
+    }
+
+    /** The owner screen is handing control to this tour's linked guide or film. */
+    public boolean presenting() {
+        return tour.presenting();
     }
 
     public void close() {

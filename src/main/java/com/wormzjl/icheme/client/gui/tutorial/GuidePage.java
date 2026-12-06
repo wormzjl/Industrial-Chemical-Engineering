@@ -39,6 +39,7 @@ import java.util.function.Function;
  */
 public final class GuidePage {
     public static final String KEY = Guide.KEY;
+    public static final String CHAPTERS_TAB = "section:chapters", ITEMS_TAB = "section:items";
     public static final int DESIGN_WIDTH = 464, DESIGN_HEIGHT = 254;
     /** The door's and the glass's top; a mark's side; the room between a step's mark and its text; between two steps. */
     public static final int TOP = DialogColumns.TOP, MARK = 8, MARK_GAP = 6, STEP_GAP = 8, KEY_H = Column.WIDGET, KEY_GAP = Column.BUTTON_GAP;
@@ -191,8 +192,40 @@ public final class GuidePage {
     /** An option key's width beyond its word. */
     public static final int OPTION_PAD = 8;
 
+    /** The title and section tabs shared by Chapters and Items. */
+    public record Navigation(TitleStrip.Strip strip, Key chapters, Key items) {
+        public @Nullable String action(double x, double y) {
+            if (!chapters.latched() && chapters.rect().contains(x, y)) return CHAPTERS_TAB;
+            if (!items.latched() && items.rect().contains(x, y)) return ITEMS_TAB;
+            return null;
+        }
+
+        public void draw(Canvas c, Skin skin, @Nullable String hover) {
+            skin.title(c, TitleStrip.TITLE_X, TitleStrip.TITLE_Y, strip.kind());
+            skin.button(c, chapters.rect(), chapters.text(), chapters.latched() ? Skin.Press.CURRENT : Skin.Press.REST,
+                    CHAPTERS_TAB.equals(hover));
+            skin.button(c, items.rect(), items.text(), items.latched() ? Skin.Press.CURRENT : Skin.Press.REST,
+                    ITEMS_TAB.equals(hover));
+        }
+    }
+
+    public static Navigation navigation(int width, Measure m, Function<String, String> tr, boolean itemsOpen) {
+        String title = tr.apply(KEY + "title");
+        String chapters = tr.apply(KEY + "items.chapters"), items = tr.apply(KEY + "items.title");
+        int chaptersWidth = Math.max(69, m.width(chapters) + 12), itemsWidth = Math.max(50, m.width(items) + 12);
+        int gap = Column.BUTTON_GAP;
+        int helpX = TitleStrip.keys(width, 2).get(1).x();
+        int titleRight = TitleStrip.TITLE_X + m.width(title) + 4;
+        int x = Math.min(Math.max(83, titleRight + TitleStrip.GAP), helpX - gap - chaptersWidth - gap - itemsWidth);
+        var strip = TitleStrip.place(width, width - 10 - x, title, m);
+        var chaptersRect = new Rect(x, TitleStrip.TOP, chaptersWidth, TitleStrip.HEIGHT);
+        var itemsRect = new Rect(chaptersRect.right() + gap, TitleStrip.TOP, itemsWidth, TitleStrip.HEIGHT);
+        return new Navigation(strip, new Key(CHAPTERS_TAB, chaptersRect, chapters, null, !itemsOpen),
+                new Key(ITEMS_TAB, itemsRect, items, null, itemsOpen));
+    }
+
     /** The page as placed. */
-    public record Page(int width, int height, String title, TitleStrip.Strip strip, Rect help, Rect theme, String themeHint,
+    public record Page(int width, int height, String title, Navigation navigation, Rect help, Rect theme, String themeHint,
                        Column door, Map<String, Key> chapters, Map<String, Boolean> finished, Rect well, Rect view, int content, boolean bar,
                        List<Row> rows, @Nullable CardPlace card, @Nullable EquipmentPlace equipment, @Nullable PhotoRow photoRow, @Nullable PhotoPlace photo,
                        Function<String, String> tr) {
@@ -200,6 +233,10 @@ public final class GuidePage {
             chapters = java.util.Collections.unmodifiableMap(new LinkedHashMap<>(chapters));
             finished = Map.copyOf(finished);
             rows = List.copyOf(rows);
+        }
+
+        public TitleStrip.Strip strip() {
+            return navigation.strip();
         }
 
         /** Whether the door is hidden: a wide card is open over the glass's whole width (brief 19). */
@@ -226,11 +263,12 @@ public final class GuidePage {
          */
         public Map<String, Rect> anchors() {
             var out = new LinkedHashMap<String, Rect>();
-            out.put("title", strip.plate());
+            out.put("title", strip().plate());
             out.put("help", help);
             out.put("theme", theme);
             var group = door.rows().getFirst().rect();
             out.put("chapters", new Rect(group.x(), group.y(), group.w(), group.h() - Column.GROUP_GAP));
+            out.put(ITEMS_TAB, navigation.items().rect());
             for (var e : chapters.entrySet()) out.put(e.getKey(), e.getValue().rect());
             Row current = null;
             Key media = null;
@@ -288,6 +326,8 @@ public final class GuidePage {
         public @Nullable String action(double x, double y, int offset) {
             if (help.contains(x, y)) return "help";
             if (theme.contains(x, y)) return "theme";
+            var section = navigation.action(x, y);
+            if (section != null) return section;
             if (!doorHidden()) for (var key : chapters.values()) if (!key.latched() && key.rect().contains(x, y)) return key.key();
             if (card != null) {
                 for (var key : card.options()) if (key.rect().contains(x, y)) return key.key();
@@ -337,7 +377,7 @@ public final class GuidePage {
          */
         public void draw(Canvas c, Skin skin, int offset, @Nullable String hover, Card.State state) {
             skin.page(c, new Rect(0, 0, width, height));
-            skin.title(c, TitleStrip.TITLE_X, TitleStrip.TITLE_Y, strip.kind());
+            navigation.draw(c, skin, hover);
             skin.iconKey(c, help, Skin.Icon.HELP, "help".equals(hover));
             skin.iconKey(c, theme, Skin.Icon.THEME, "theme".equals(hover));
             if (!doorHidden()) door.draw(c, 0, skin);
@@ -569,7 +609,7 @@ public final class GuidePage {
     /** The page of a panel {@code width} by {@code height}, its texts from {@code tr} (language key to line). */
     public static Page place(Input in, int width, int height, Measure m, Function<String, String> tr, String themeHint) {
         String title = tr.apply(KEY + "title");
-        var strip = TitleStrip.placeKeys(width, 2, title, m);
+        var navigation = navigation(width, m, tr, false);
         var keys = TitleStrip.keys(width, 2);
         var current = in.progress().current(in.guide());
         // The door: the chapters under their plate, one push button each, the open one latched.
@@ -600,7 +640,7 @@ public final class GuidePage {
                 // A wide card (brief 19) takes the glass's whole width, the door beside it hidden.
                 var cardWell = card.wide() ? wideWell(width, height) : well;
                 var cardView = card.wide() ? FilmLayout.glass(PanelSkin.LIGHT, cardWell) : view;
-                return new Page(width, height, title, strip, keys.get(1), keys.get(0), themeHint, door, chapters, finished, cardWell, cardView, 0, false, List.of(),
+                return new Page(width, height, title, navigation, keys.get(1), keys.get(0), themeHint, door, chapters, finished, cardWell, cardView, 0, false, List.of(),
                         card(in.card(), card, cardView, m, tr), null, null, null, tr);
             }
         }
@@ -609,7 +649,7 @@ public final class GuidePage {
         if (page != null) {
             var e = equipment(in.pages(), page, view, m, tr, ScrollView.BAR);
             int content = textHeight(e.texts(), e.text());
-            return new Page(width, height, title, strip, keys.get(1), keys.get(0), themeHint, door, chapters, finished, well, e.text(), content, content > e.text().h(),
+            return new Page(width, height, title, navigation, keys.get(1), keys.get(0), themeHint, door, chapters, finished, well, e.text(), content, content > e.text().h(),
                     List.of(), null, e, null, null, tr);
         }
         // Batch 2026-11-18-tutorial-photos: the chapter's photos, as the manifest knows them.
@@ -622,7 +662,7 @@ public final class GuidePage {
         Photos.Photo shown = null;
         for (var p : photos) if (p.id().equals(in.photo())) shown = p;
         if (shown != null)
-            return new Page(width, height, title, strip, keys.get(1), keys.get(0), themeHint, door, chapters, finished, well, view, 0, false, List.of(), null, null, null,
+            return new Page(width, height, title, navigation, keys.get(1), keys.get(0), themeHint, door, chapters, finished, well, view, 0, false, List.of(), null, null, null,
                     viewer(shown, photos, view, m, tr), tr);
         var first = photos.isEmpty() ? null : photos.getFirst();
         var photoRow = first == null ? null : photoRow(first, view.x() + 2, view.w() - 4, view.y(), m, tr);
@@ -636,7 +676,7 @@ public final class GuidePage {
             rows = rows(in, chapter, current, view.x() + 2, view.w() - 6 - ScrollView.BAR, y0, m, tr);
             content = height(rows, view);
         }
-        return new Page(width, height, title, strip, keys.get(1), keys.get(0), themeHint, door, chapters, finished, well, view, content, bar, rows, null, null, photoRow,
+        return new Page(width, height, title, navigation, keys.get(1), keys.get(0), themeHint, door, chapters, finished, well, view, content, bar, rows, null, null, photoRow,
                 null, tr);
     }
 

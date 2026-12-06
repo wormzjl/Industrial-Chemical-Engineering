@@ -1,5 +1,7 @@
 package com.wormzjl.icheme.runtime.fluid;
 
+import com.wormzjl.icheme.science.equipment.PipeSizes;
+import com.wormzjl.icheme.science.equipment.RackGeometry;
 import com.wormzjl.icheme.science.fluid.network.*;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
 import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler;
@@ -53,6 +55,8 @@ public final class PhysicalRegistry {
     private final Map<Long,Map<Long,PhysicalFluidTopology.Contact>> tankContacts=new HashMap<>();
     /** Per-island contacts survive a recompile of a different island sharing the same fixed boundary. */
     private final Map<Long, Map<PhysicalFluidTopology.BoundaryEnd, PhysicalFluidTopology.Contact>> boundaryContacts = new HashMap<>();
+    /** Compiled diverter locations for plant-sheet drawing, by island and pipe. */
+    private final Map<Long,Map<Long,List<PhysicalFluidTopology.DiverterWaypoint>>> pipeDiverters=new HashMap<>();
     /** Each owned device's island; for a fixed boundary (a generator or a void), the lowest of its islands. */
     private final Map<Long,Long> owners=new HashMap<>();
     /** Each cut desalter's port node, the island that holds it (batch 2026-11-24-test-world-desalter). */
@@ -187,9 +191,11 @@ public final class PhysicalRegistry {
         var active=topology.active();
         for(var entry:stock.entrySet()){var r=active.get(entry.getKey());if(r!=null&&r.device().fixed()){fixedStates.put(entry.getKey(),entry.getValue());fixedModels.put(entry.getKey(),stockModels.get(entry.getKey()));}}
         addBurnerSinks(active.values(),stock,model);DesalterCut.boundaries(active.values(),stock,model);
+        var devices=active.values().stream().map(WorldTopologyLedger.Registration::device).toList();
         // A disconnected filter's ports stand at the ambient (NetworkReduction.ambient), as an empty vessel does.
-        var compiled=PhysicalFluidTopology.compile(active.values().stream().map(WorldTopologyLedger.Registration::device).toList(),stock,cakes,
-                com.wormzjl.icheme.science.fluid.network.NetworkReduction.ambient(model),flowmeters,reliefs(active.values()),closedSides(active.values()),fouling(active.values()),outlets(active.values()));
+        var ambient=com.wormzjl.icheme.science.fluid.network.NetworkReduction.ambient(model);
+        var reliefs=reliefs(active.values());var closed=closedSides(active.values());var deposits=fouling(active.values());var outlets=outlets(active.values());
+        var compiled=PhysicalFluidTopology.compile(devices,stock,cakes,ambient,flowmeters,reliefs,closed,deposits,outlets);
         diagnostics.putAll(compiled.diagnostics());pipeViews.putAll(compiled.pipeViews());tankContacts.putAll(compiled.tankContacts());
         for(var island:compiled.islands()) {
             var graph=island.graph();
@@ -200,8 +206,9 @@ public final class PhysicalRegistry {
             if(ids.size()!=1)throw new IllegalStateException("Saved topology and hydraulic ownership disagree");
             long saved=ids.getFirst();if(members.containsKey(saved))throw new IllegalStateException("Saved topology and hydraulic ownership disagree");
             if (!island.boundaryContacts().isEmpty()) boundaryContacts.put(saved, island.boundaryContacts());
-            var devices=island.physicalIds().stream().sorted().toList();members.put(saved,devices);for(long id:devices)bind(id,saved);
-            for(var node:graph.reservoirs())if(DesalterCut.port(node.id())!=null)portOwners.put(node.id(),saved);
+            if(!island.pipeDiverters().isEmpty())pipeDiverters.put(saved,island.pipeDiverters());
+            var membersOfIsland=island.physicalIds().stream().sorted().toList();members.put(saved,membersOfIsland);for(long id:membersOfIsland)bind(id,saved);
+            for(var node:graph.reservoirs())if(desalterPortOwner(node.id())!=0)portOwners.put(node.id(),saved);
             // A checkpoint does not carry the flowmeter taps: the restored island takes the ones compiled here.
             var taps=new HashMap<Long,List<PassiveNetwork.Pipe.ObservationPoint>>();
             for(var pipe:graph.pipes())if(!pipe.observationPoints().isEmpty())taps.put(pipe.id(),pipe.observationPoints());
@@ -277,12 +284,23 @@ public final class PhysicalRegistry {
         var start=registrations().get(id);if(start==null||start.device().kind()!=TopologyCompiler.Kind.PIPE)return 0;
         var line=PhysicalFluidTopology.line(p->{var r=topology.latestAt(p);return r==null?null:r.device();},start.device(),limit);
         if(line==null)return -1;
-        int width=com.wormzjl.icheme.science.equipment.RackGeometry.width(com.wormzjl.icheme.science.equipment.PipeSizes.drawn(diameter));
+        int width=RackGeometry.width(PipeSizes.drawn(diameter));
         for(var pipe:line)if(pipe.slots()>0&&pipe.slots()<width)return LANE_TOO_NARROW;
         var edits=new ArrayList<WorldTopologyLedger.Edit>();int stepped=0;
         for(var pipe:line) {
             double bore=Math.min(diameter,largest.applyAsDouble(pipe));if(bore<diameter-1e-9)stepped++;
             var g=pipe.geometry();if(g.diameter()==bore)continue;
+            var frame = topology.rack(pipe.id());
+            if (frame != null && frame.shape() == WorldTopologyLedger.RackShape.GRID) {
+                // A resize may only release clearance, and must keep the original face joints and support footprint.
+                int size = PipeSizes.code(PipeSizes.outside(bore));
+                int slots = RackGeometry.width(PipeSizes.outsideOf(size));
+                if (bore > g.diameter() || slots != pipe.slots()) return LANE_TOO_NARROW;
+                var grid = new RackGeometry.Rack(RackGeometry.GRID_FACING, RackGeometry.GRID);
+                var lane = new RackGeometry.Lane(pipe.position().lane() - 1, slots,
+                        RackGeometry.arms(pipe.joints(), pipe.facing().ordinal()), pipe.joints(), size);
+                if (RackGeometry.points(grid, lane) != pipe.points()) return LANE_TOO_NARROW;
+            }
             var r=registrations().get(pipe.id());var resized=pipe.withGeometry(new PipeResistance.Geometry(g.length(),bore,g.roughness(),g.minorLoss(),g.channels()));
             edits.add(new WorldTopologyLedger.Edit(pipe.id(),new WorldTopologyLedger.Registration(resized,r.spec(),Math.addExact(r.revision(),1))));
         }
@@ -360,17 +378,21 @@ public final class PhysicalRegistry {
     public Optional<WorldTopologyLedger.Registration> at(PhysicalFluidTopology.Position position){return Optional.ofNullable(topology.latestAt(position));}
     /** The island that owns a device, or null; for a generator or a void in several islands, the lowest of them. */
     public Long owner(long device){return owners.get(device);}
-    /** The island that holds a cut desalter's port node ({@link DesalterCut#port}), or null. */
+    /** The island that holds a cut desalter's process or safety outlet boundary, or null. */
     public Long portOwner(long node){return portOwners.get(node);}
+    private static long desalterPortOwner(long node) {
+        var process=DesalterCut.port(node);
+        return process==null?DesalterCut.reliefOwner(node):process.desalter();
+    }
     /**
      * {@code islands} with every island of each desalter unit one of them holds a port node of: the unit's vessel is no
-     * node, so its four port islands are one connected component of the registry through it, and an event that changes one
-     * of them recompiles all four (batch 2026-11-24-test-world-desalter, the island cut; batch 2026-11-26-desalter-unit).
+     * node, so its port islands are one connected component of the registry through it, and an event that changes one
+     * of them recompiles them together (batch 2026-11-24-test-world-desalter, the island cut; batch 2026-11-26-desalter-unit).
      */
     private Set<Long> withCutGroups(Set<Long> islands) {
         if(portOwners.isEmpty())return islands;
         var groups=new HashMap<Long,Set<Long>>();
-        for(var e:portOwners.entrySet()){long d=DesalterCut.port(e.getKey()).desalter();groups.computeIfAbsent(d,x->new HashSet<>()).add(e.getValue());}
+        for(var e:portOwners.entrySet()){long d=desalterPortOwner(e.getKey());groups.computeIfAbsent(d,x->new HashSet<>()).add(e.getValue());}
         var out=new HashSet<>(islands);
         for(boolean grew=true;grew;){grew=false;for(var group:groups.values())if(!out.containsAll(group)&&group.stream().anyMatch(out::contains)){out.addAll(group);grew=true;}}
         return out;
@@ -405,6 +427,10 @@ public final class PhysicalRegistry {
 
     PhysicalFluidTopology.Contact boundaryContact(long island, long device, long pipe) {
         return boundaryContacts.getOrDefault(island, Map.of()).get(new PhysicalFluidTopology.BoundaryEnd(device, pipe));
+    }
+
+    List<PhysicalFluidTopology.DiverterWaypoint> pipeDiverters(long island,long pipe) {
+        return pipeDiverters.getOrDefault(island,Map.of()).getOrDefault(pipe,List.of());
     }
 
     /** A fitted pipe may be shut or may stop at a dead end before reaching a compiled connection. */
@@ -648,6 +674,7 @@ public final class PhysicalRegistry {
         }
         var replacements=new ArrayList<IslandCoordinator.Replacement>();var replacementMembers=new LinkedHashMap<Long,List<Long>>();long nextId=topology.nextIdentity();
         var replacementContacts = new HashMap<Long, Map<PhysicalFluidTopology.BoundaryEnd, PhysicalFluidTopology.Contact>>();
+        var replacementDiverters=new HashMap<Long,Map<Long,List<PhysicalFluidTopology.DiverterWaypoint>>>();
         var replacementPorts=new HashMap<Long,Long>();
         for(var island:compiled.islands())if(island.physicalIds().stream().anyMatch(selected::contains)) {
             // A fixed boundary the compile left alone (no connection in the part it compiled) keeps any island of it the
@@ -667,8 +694,9 @@ public final class PhysicalRegistry {
             var own=model.island(compounds);
             var restatedHere=new HashSet<Long>();if(!restated.isEmpty())for(var pipe:island.graph().pipes())if(restated.contains(pipe.id()))restatedHere.add(pipe.id());
             long id=nextId++;replacements.add(new IslandCoordinator.Replacement(id,PassiveNetwork.mintJunctions(IslandSets.onto(island.graph(),model,own,origins),own),own,held,restatedHere));replacementMembers.put(id,island.physicalIds().stream().sorted().toList());
-            for(var node:island.graph().reservoirs())if(DesalterCut.port(node.id())!=null)replacementPorts.put(node.id(),id);
+            for(var node:island.graph().reservoirs())if(desalterPortOwner(node.id())!=0)replacementPorts.put(node.id(),id);
             if (!island.boundaryContacts().isEmpty()) replacementContacts.put(id, island.boundaryContacts());
+            if(!island.pipeDiverters().isEmpty())replacementDiverters.put(id,island.pipeDiverters());
         }
         var eventIds=new LinkedHashSet<UUID>();for(var event:events)eventIds.add(event.id());
         var preparation=topology.applyBatch(List.copyOf(eventIds),constructed,destroyed,weights,model.tagModel(),nextId);
@@ -687,6 +715,8 @@ public final class PhysicalRegistry {
             portOwners.values().removeIf(affected::contains);portOwners.putAll(replacementPorts);
             affected.forEach(boundaryContacts::remove);
             boundaryContacts.putAll(replacementContacts);
+            affected.forEach(pipeDiverters::remove);
+            pipeDiverters.putAll(replacementDiverters);
             for(var record:removedRecords)chunkRemove(record);for(var record:addedRecords)chunkAdd(record);
             var recompiled=new HashSet<>(component.keySet());recompiled.removeAll(removedDevices);
             host.committed(Set.copyOf(removedDevices),Set.copyOf(recompiled));

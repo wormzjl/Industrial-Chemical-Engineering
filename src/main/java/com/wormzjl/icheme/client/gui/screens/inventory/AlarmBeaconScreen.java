@@ -17,6 +17,7 @@ import com.wormzjl.icheme.client.gui.common.kit.SkinButton;
 import com.wormzjl.icheme.client.gui.common.kit.SkinField;
 import com.wormzjl.icheme.network.ControlNetwork;
 import com.wormzjl.icheme.runtime.control.AlarmSettings;
+import com.wormzjl.icheme.runtime.control.AlarmSound;
 import com.wormzjl.icheme.runtime.control.ColumnCommands;
 import com.wormzjl.icheme.runtime.instrument.Sensor;
 import com.wormzjl.icheme.science.display.DisplayUnit;
@@ -38,8 +39,10 @@ import org.lwjgl.glfw.GLFW;
 /**
  * An alarm beacon's settings (batch 2026-11-15-fluid-interfaces, W9, plan section 5.3) on a panel door, as a controller's:
  * Name, Off and On, the Source, the Condition and Threshold in the player's display unit, the Input chosen from the paged
- * inputs on its cable, and the Status with the reading. Opening it replays the last published view (no view yet: it
- * waits for the next publication); Apply queues the settings as an engine event, answered at the next publication.
+ * inputs on its cable, the horn's Sound and the Status with the reading. Opening it replays the last published view (no view
+ * yet: it waits for the next publication); Apply queues the settings as an engine event, answered at the next publication. A press
+ * on a sound plays it once here, as a preview, and chooses it (owner jobs, 2026-12-04): the choice is part of the settings Apply
+ * sends, amber until the published settings hold it.
  */
 public final class AlarmBeaconScreen extends AbstractContainerScreen<AlarmBeaconMenu> {
     private static final int WIDTH = 246, HEIGHT = 300;
@@ -50,8 +53,12 @@ public final class AlarmBeaconScreen extends AbstractContainerScreen<AlarmBeacon
         boolean enabled, anyAlarm, above = true;
         @Nullable UUID sensor;
         Sensor.Unit unit = Sensor.Unit.METRE;
+        AlarmSound sound = AlarmSound.DEFAULT;
         long revision = -1;
     }
+
+    /** A preview's volume: the horn is loud (130 dB at the beacon); a preview is heard as at a few blocks. */
+    private static final float PREVIEW = .6f;
 
     private final KitDoor door = new KitDoor();
     private final com.wormzjl.icheme.client.gui.tutorial.TourHost tour =
@@ -66,6 +73,8 @@ public final class AlarmBeaconScreen extends AbstractContainerScreen<AlarmBeacon
     private boolean dirty, choosing;
     private String reply = "", signature = "";
     private @Nullable String hovered;
+    /** The sound playing as a preview, stopped by the next press and at close. */
+    private net.minecraft.client.resources.sounds.@Nullable SoundInstance preview;
 
     public AlarmBeaconScreen(AlarmBeaconMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, title);
@@ -178,6 +187,7 @@ public final class AlarmBeaconScreen extends AbstractContainerScreen<AlarmBeacon
         d.unit = s.unit();
         d.above = s.comparison() == AlarmSettings.Comparison.ABOVE;
         d.threshold = ProcessUi.number(display(s.unit()).display(s.threshold()));
+        d.sound = s.sound();
         d.revision = revision;
         return d;
     }
@@ -189,7 +199,8 @@ public final class AlarmBeaconScreen extends AbstractContainerScreen<AlarmBeacon
         String reading = view.contains("value") ? ProcessUi.number(display(readingUnit).display(view.getDouble("value"))) : "";
         boolean channel = publishedSettings.source() == AlarmSettings.Source.ANY_ALARM || readingUnit == Sensor.Unit.STATE;
         return new AlarmColumns.View(draft.enabled, draft.anyAlarm, in == null ? "" : in.getString("label"), alarmChannel(), draft.above,
-                symbol(draft.unit), status, reading, channel ? "" : symbol(readingUnit), view.getBoolean("onBus"), submitted.isEmpty() ? reply : "…");
+                symbol(draft.unit), status, reading, channel ? "" : symbol(readingUnit), view.getBoolean("onBus"), submitted.isEmpty() ? reply : "…",
+                draft.sound, draft.sound != publishedSettings.sound());
     }
 
     private boolean canEdit() {
@@ -272,6 +283,13 @@ public final class AlarmBeaconScreen extends AbstractContainerScreen<AlarmBeacon
         } else if (key.equals("back")) {
             choosing = false;
             door.reset();
+        } else if (key.startsWith(AlarmColumns.SOUND)) {
+            // A sound (2026-12-04): heard once at once; an editor's press chooses it for the next Apply.
+            var sound = AlarmSound.named(key.substring(AlarmColumns.SOUND.length()));
+            listen(sound);
+            if (!canEdit() || sound == draft.sound) return;
+            changed();
+            draft.sound = sound;
         } else if (key.startsWith("inputs:")) {
             int lastPage = Math.max(0, view.getInt("inputPages") - 1);
             int direction = key.endsWith("next") ? 1 : -1;
@@ -294,6 +312,23 @@ public final class AlarmBeaconScreen extends AbstractContainerScreen<AlarmBeacon
             }
         }
         rebuildWidgets();
+    }
+
+    /** Plays {@code sound} once here, as a preview: the last preview stops first. Local only; nothing goes to the server. */
+    private void listen(AlarmSound sound) {
+        var manager = net.minecraft.client.Minecraft.getInstance().getSoundManager();
+        if (preview != null) manager.stop(preview);
+        preview = new net.minecraft.client.resources.sounds.SimpleSoundInstance(com.wormzjl.icheme.client.AlarmBeaconSounds.event(sound),
+                net.minecraft.sounds.SoundSource.BLOCKS, PREVIEW, 1, net.minecraft.util.RandomSource.create(), false, 0,
+                net.minecraft.client.resources.sounds.SoundInstance.Attenuation.NONE, 0, 0, 0, true);
+        manager.play(preview);
+    }
+
+    @Override
+    public void removed() {
+        if (preview != null) net.minecraft.client.Minecraft.getInstance().getSoundManager().stop(preview);
+        preview = null;
+        super.removed();
     }
 
     /** Chooses an input: a level in % of its span, any other in its primary unit; the threshold starts at its reading. */
@@ -322,7 +357,8 @@ public final class AlarmBeaconScreen extends AbstractContainerScreen<AlarmBeacon
         try {
             double threshold = draft.anyAlarm ? 0 : display(draft.unit).si(Double.parseDouble(draft.threshold.replace(",", "").strip()));
             var settings = new AlarmSettings(draft.name, draft.enabled, draft.anyAlarm ? AlarmSettings.Source.ANY_ALARM : AlarmSettings.Source.INPUT,
-                    draft.anyAlarm ? null : draft.sensor, draft.unit, draft.above ? AlarmSettings.Comparison.ABOVE : AlarmSettings.Comparison.BELOW, threshold);
+                    draft.anyAlarm ? null : draft.sensor, draft.unit, draft.above ? AlarmSettings.Comparison.ABOVE : AlarmSettings.Comparison.BELOW, threshold,
+                    draft.sound);
             long request = ++requestSequence;
             submitted.put(request, generation);
             reply = "";

@@ -33,9 +33,10 @@ final class ReflectionVertexBuffer implements AutoCloseable {
         seen.defaultReturnValue(-1);
     }
 
-    /** Sky light uses the alpha byte and contact light uses the red byte. */
+    /** Sky light uses alpha, contact light red and environment blur green. */
     void add(float x, float y, float z, float nx, float ny, float nz, byte surface, int skyAlpha, int contactLight) {
-        int color = (skyAlpha << 24) | (contactLight << 16) | 0x0000FFFF;
+        var material = CLASSES[surface];
+        int color = (skyAlpha << 24) | (contactLight << 16) | (material.environmentBlur() << 8) | 0xFF;
         var key = new Vertex(Float.floatToRawIntBits(x), Float.floatToRawIntBits(y), Float.floatToRawIntBits(z),
                 normalByte(nx) | (normalByte(ny) << 8) | (normalByte(nz) << 16), surface, color);
         int index = seen.size();
@@ -47,7 +48,6 @@ final class ReflectionVertexBuffer implements AutoCloseable {
             maxX = Math.max(maxX, x);
             maxY = Math.max(maxY, y);
             maxZ = Math.max(maxZ, z);
-            var material = CLASSES[surface];
             int uv2 = (int) material.exponent | ((int) Math.round(material.strength * 100) << 16);
             vertices.addVertex(x, y, z, color, (float) material.sheen, (float) material.grazingGain, 0, uv2, nx, ny, nz);
         } else {

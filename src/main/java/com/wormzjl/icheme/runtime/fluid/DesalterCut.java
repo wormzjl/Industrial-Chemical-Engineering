@@ -53,6 +53,7 @@ public final class DesalterCut implements IslandCoordinator.Ports {
     /** A planned mass within this share of the one a reader read leaves its plan where it stands (no wake). */
     static final double DEADBAND=com.wormzjl.icheme.science.fluid.network.PassiveStepSolver.VALVE_DEADBAND;
     private static final long BASE=Long.MIN_VALUE/128;
+    private static final long RELIEF_BASE=BASE/2;
 
     /**
      * The compiled node of desalter {@code desalter}'s {@code nozzle}: its line's end ({@code far}). The vessel's side ({@code far}
@@ -72,6 +73,10 @@ public final class DesalterCut implements IslandCoordinator.Ports {
         long x=node-BASE;if(x%2!=0)return null;
         return new Port(x/8,Nozzle.values()[(int)(x%8)/2],true);
     }
+    /** A fitted safety outlet's boundary is separate from the four process accounts. */
+    public static long reliefPort(long desalter){return RELIEF_BASE+desalter;}
+    /** The desalter owning this safety outlet boundary, or zero for another node. */
+    public static long reliefOwner(long node){return node>RELIEF_BASE&&node<RELIEF_BASE/2?node-RELIEF_BASE:0;}
     /** Whether {@code r} is a desalter unit: a vessel with grids (option O-a (a1): every one; one with no set takes nothing). */
     public static boolean cut(WorldTopologyLedger.Registration r){return r!=null&&r.device().kind()==TopologyCompiler.Kind.RESERVOIR&&r.spec().gridArea()>0;}
     /** The pressure a port node stands at, Pa: its vessel's set {@code set} (the ambient where it has none). */
@@ -87,13 +92,24 @@ public final class DesalterCut implements IslandCoordinator.Ports {
      */
     static void boundaries(Collection<WorldTopologyLedger.Registration> records,Map<Long,PassiveNetwork.Reservoir> stock,FluidThermodynamics model) {
         for(var r:records) {
-            if(!cut(r))continue;var d=r.device();double set=r.spec().controlPressure();
+            if(!cut(r))continue;var d=r.device();double set=storedSet(r.spec());
             var seen=new EnumMap<PassiveNetwork.PhasePort,Integer>(PassiveNetwork.PhasePort.class);
             for(var port:d.ports()) {
                 int index=seen.merge(port.port(),1,Integer::sum)-1;var nozzle=Nozzle.of(port.port(),index);if(nozzle==null)continue;
                 var p=new Port(d.id(),nozzle,true);
                 var state=com.wormzjl.icheme.science.fluid.network.NetworkReduction.ambient(model,pressure(set));
                 stock.put(p.id(),new PassiveNetwork.Reservoir(p.id(),port.cell().y(),state,p.kind()));
+            }
+            var relief=d.reliefPort();
+            if(relief!=null&&r.spec().relief()>0) {
+                // The vessel runs at the prescribed pressure. Its pressure safety valve stays closed in this model: its node
+                // stands at the stored set in force, which no writer leaves at or above the valve's set (FluidDeviceSpec.setRefused:
+                // a valve edit, a structure's re-registration) and which storedSet refuses where one still does (the ambient
+                // then, below every valve's least set). Its run is a branch forbidden both ways besides (PhysicalFluidTopology,
+                // the cut desalter's relief): it passes nothing, and no stated pressure here asks it to.
+                long id=reliefPort(d.id());
+                var state=com.wormzjl.icheme.science.fluid.network.NetworkReduction.ambient(model,pressure(set));
+                stock.put(id,new PassiveNetwork.Reservoir(id,relief.cell().y(),state,PassiveNetwork.NodeKind.GENERATOR));
             }
         }
     }
@@ -146,17 +162,50 @@ public final class DesalterCut implements IslandCoordinator.Ports {
     private static final Plans NO_PLANS=new Plans(){public double pressure(long id){return Double.NaN;}public double interfaceHeight(long id){return Double.NaN;}public double feed(long id){return Double.NaN;}public double ratio(long id){return Double.NaN;}};
     private Plans controlPlans=NO_PLANS;
     public void controlPlans(Plans value){controlPlans=Objects.requireNonNull(value);}
-    /** Desalter {@code id}'s pressure control set in force, Pa: a plan inside the valve's range and below a fitted safety valve's set, else its spec's. */
-    double pressureSet(long id,FluidDeviceSpec spec){double p=controlPlans.pressure(id);if(!(p>0))return spec.controlPressure();p=Math.clamp(p,FluidDeviceSpec.MIN_RELIEF,FluidDeviceSpec.MAX_RELIEF);return spec.relief()>0?Math.min(p,Math.nextDown(spec.relief())):p;}
+    /**
+     * The pressure control set a desalter's {@code spec} holds in force, Pa: its stored set (the player's, else its design
+     * operating pressure, {@link FluidDeviceSpec#controlPressure}) unless a fitted safety valve refuses it (owner decision D7
+     * of the Codex GUI/runtime review, {@link FluidDeviceSpec#setRefused}: the valve stays a closed branch, so the vessel never
+     * runs at its set); 0 for none. No writer stores a refused set; one that still reaches the cycle (a save from before the
+     * rule) holds none, so the unit takes nothing and its cycle names why ({@link #pressureRefusal}). Its port nodes stand at
+     * it ({@link #boundaries}).
+     */
+    static double storedSet(FluidDeviceSpec spec){double p=spec.controlPressure();return p>0&&!spec.refusesSet(p)?p:0;}
+    /**
+     * Desalter {@code id}'s pressure control set in force, Pa: a controller's plan, held inside the control valve's range,
+     * else its {@link #storedSet}. A plan the safety valve refuses, as the stored set is refused, leaves the stored set in
+     * force and the unit's cycle names it ({@link #pressureRefusal}), as a column's refused plan keeps its saved set points.
+     */
+    double pressureSet(long id,FluidDeviceSpec spec){double p=plannedPressure(id);return p>0&&!spec.refusesSet(p)?p:storedSet(spec);}
+    /** Desalter {@code id}'s planned pressure set inside the control valve's range, Pa; NaN for no plan. */
+    private double plannedPressure(long id){double p=controlPlans.pressure(id);return p>0?Math.clamp(p,FluidDeviceSpec.MIN_RELIEF,FluidDeviceSpec.MAX_RELIEF):Double.NaN;}
+    /**
+     * Why desalter {@code id}'s pressure set in force is not the one asked (a notice of its unit's status), or null where
+     * none is refused: a controller's plan, the stored set, or both, at or above the safety valve's set ({@link #pressureSet}).
+     */
+    String pressureRefusal(long id,FluidDeviceSpec spec){
+        double p=plannedPressure(id),s=spec.controlPressure(),r=spec.relief();
+        if(p>0&&!spec.refusesSet(p))return null;
+        boolean plan=p>0,stored=s>0&&spec.refusesSet(s);
+        var f=java.util.Locale.ROOT;
+        if(plan&&!stored)return String.format(f,"a controller's plan of %.0f kPa stands at or above the safety valve's set of %.0f kPa; the vessel's own set of %.0f kPa kept",p/1000,r/1000,s/1000);
+        if(!stored)return null;
+        return (plan?String.format(f,"a controller's plan of %.0f kPa and the vessel's own set of %.0f kPa stand",p/1000,s/1000):String.format(f,"the vessel's own set of %.0f kPa stands",s/1000))
+                +String.format(f," at or above the safety valve's set of %.0f kPa; the vessel takes nothing until its set lies below the valve's",r/1000);
+    }
     /** Desalter {@code id}'s interface height in force, m: a plan inside the vessel's range ({@link FluidDeviceSpec#interfaceTakes}), else its spec's. */
     double interfaceSet(long id,FluidDeviceSpec spec){double h=controlPlans.interfaceHeight(id);return h>0?Math.min(h,Math.nextDown(.9*spec.geometry().height())):spec.interfaceSet();}
     /** Desalter {@code id}'s crude feed in force, kg/s: a plan of 0 to the crude valve's most, else its spec's. */
     double feedSet(long id,FluidDeviceSpec spec){double f=controlPlans.feed(id);return f>=0?Math.min(f,com.wormzjl.icheme.science.equipment.EquipmentShape.MAX_FEED_RATE):spec.feedSet();}
     /** Desalter {@code id}'s wash ratio in force: a plan of 0 to the wash valve's most, else its spec's. */
     double ratioSet(long id,FluidDeviceSpec spec){double w=controlPlans.ratio(id);return w>=0?Math.min(w,com.wormzjl.icheme.science.equipment.EquipmentShape.MAX_WASH_RATIO):spec.ratioSet();}
-    /** What a control loop holds of desalter {@code id}'s sets while its plans stand, each the value in force as above (brief 17: its page's lines); null for none. */
+    /**
+     * What a control loop holds of desalter {@code id}'s sets while its plans stand, each the value in force as above (brief
+     * 17: its page's lines); null for none. A refused pressure plan holds nothing: the spec's set acts.
+     */
     FluidView.DesalterHeld held(long id,FluidDeviceSpec spec){
-        return FluidView.DesalterHeld.of(controlPlans.pressure(id)>0?pressureSet(id,spec):null,controlPlans.interfaceHeight(id)>0?interfaceSet(id,spec):null,
+        double p=plannedPressure(id);
+        return FluidView.DesalterHeld.of(p>0&&!spec.refusesSet(p)?p:null,controlPlans.interfaceHeight(id)>0?interfaceSet(id,spec):null,
                 controlPlans.feed(id)>=0?feedSet(id,spec):null,controlPlans.ratio(id)>=0?ratioSet(id,spec):null);
     }
     /** Components given beyond what an account held (logged OVERDRAWN): 0 in a sound run. */
@@ -330,7 +379,7 @@ public final class DesalterCut implements IslandCoordinator.Ports {
         if(!p.generator()) {
             // An inlet's void: its valve takes the crude set (the wash its ratio of the crude account's arrivals) times its room.
             double target=0;
-            if(cut(r)&&r.spec().controlPressure()>0) {
+            if(cut(r)&&pressureSet(d,r.spec())>0) {
                 var spec=r.spec();
                 if(p.nozzle==Nozzle.CRUDE)target=feedSet(d,spec)*room(island,new Key(d,Nozzle.CRUDE),s,dt);
                 else {

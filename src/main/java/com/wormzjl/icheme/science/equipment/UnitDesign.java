@@ -570,6 +570,8 @@ public abstract class UnitDesign {
     /** A size on a 0.25 m or 0.1 m grid: one decimal where it has one, two where it has two (0.75). */
     public static String size(double value) {
         double tenths = value * 10;
-        return Math.abs(tenths - Math.rint(tenths)) < 1e-6 ? number(value) : String.format(Locale.ROOT, "%.2f", value);
+        if (Math.abs(tenths - Math.rint(tenths)) < 1e-6) return number(value);
+        // Off the hundredths, three places: a 65 mm pump's discharge reads 0.065, not 0.07 (batch 2026-12-04-test-world-pump-control).
+        return String.format(Locale.ROOT, Math.abs(value * 100 - Math.rint(value * 100)) < 1e-6 ? "%.2f" : "%.3f", value);
     }
 }

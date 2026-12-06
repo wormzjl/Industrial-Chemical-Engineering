@@ -52,7 +52,7 @@ class ReflectionVertexBufferTest {
                 var type = v.material();
                 indexed.add(v.x(), -2, 16, v.nx(), .5f, 1, (byte) type.ordinal(), v.skyAlpha(), v.contactLight());
                 sequential.addVertex(v.x(), -2, 16)
-                        .setColor(v.contactLight(), 255, 255, v.skyAlpha())
+                        .setColor(v.contactLight(), type.environmentBlur(), 255, v.skyAlpha())
                         .setUv((float) type.sheen, (float) type.grazingGain)
                         .setUv2((int) type.exponent, (int) Math.round(type.strength * 100))
                         .setNormal(v.nx(), .5f, 1);

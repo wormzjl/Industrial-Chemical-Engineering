@@ -209,7 +209,7 @@ final class GrateBoilerDesign extends UnitDesign {
             rs = .5 + .03 * w;
             // The steam drum's line on a cell centre high enough that its side lines at a pipe's largest pass over the drum
             // deck's rail (owner decision 2026-10-21: a 1 m pipe has a 1 m root, other components give way).
-            yS = Math.ceil(yR + Access.DECK + Access.FENCE + .05 + PipeSizes.MAX_OUTSIDE / 2 - .5) + .5;
+            yS = Math.ceil(yR + Access.DECK + Access.OVER_RAIL + .05 + PipeSizes.MAX_OUTSIDE / 2 - .5) + .5;
         }
 
         void run() {
@@ -564,6 +564,11 @@ final class GrateBoilerDesign extends UnitDesign {
             }
             var header = Frame.of(new double[]{fx1 + .17, feedwaterHeight(), 0}, 2, 1);
             u.mesh.pipework().cylinder(header, .12, zb + .3, zb + dp - .3, 12, Material.PIPE);
+            u.solids.add(ProcessUnit.Solid.rod(header.origin(), 2, zb + .3, zb + dp - .3, .12, 0));
+            for (double fraction : new double[]{.2, .8}) {
+                var clip = new Frame(header.along(zb + .3 + fraction * (dp - .6)), header.axis(), header.ref());
+                TubeSupport.draw(u.mesh, clip, .12, 12, new double[]{1, 0, 0}, .17);
+            }
         }
 
         /** A back-pass unit's drum's line along x over the back pass: a cell centre. */
@@ -783,14 +788,17 @@ final class GrateBoilerDesign extends UnitDesign {
                 u.nozzles.add(ProcessUnit.radial(Role.STEAM, xs, yS, rs, n, zs, 1, ColumnStructure.size(steam, .6)));
                 // The feedwater's default size no larger than the economiser's inlet header it leaves (0.24 m).
                 double yf = feedwaterHeight(), bx = fx1 + .17, face = Math.ceil(fx1 + STAY + ProcessUnit.NECK);
-                u.nozzles.add(new Nozzle(Role.FEEDWATER, new double[]{bx, yf, zs}, 0, 1, face - bx, ColumnStructure.size(fw, .24), 0));
+                u.rootedNozzle(new Nozzle(Role.FEEDWATER, new double[]{bx, yf, zs}, 0, 1, face - bx,
+                        ColumnStructure.size(fw, .24), 0), .1, Material.PIPE);
                 double base = fx1 - .4 - .05;
                 u.nozzles.add(new Nozzle(Role.BLOWDOWN, new double[]{base, yS, zs}, 0, 1, blowdownFace() - base, blow, 0));
             }
             // The drain down from the rear lower header to the ground behind the furnace, clear of the trough.
             double xd = Math.floor(fx0 + 1.5) + .5, zd = Math.max(Math.ceil(zt + tw / 2 + .15), Math.ceil(zb)) + .5, yh = yL + .15;
-            u.line(.035, Material.PIPE, new double[]{xd, yh, zb - .05}, new double[]{xd, yh, zd}, new double[]{xd, 1.3, zd});
-            u.nozzles.add(ProcessUnit.end(Role.DRAIN, new double[]{xd, 1.3, zd}, 1, -1, .05));
+            double[][] drain = {{xd, yh, zb - .05}, {xd, yh, zd}, {xd, 1.3, zd}};
+            u.roundedTube(.035, ProcessUnit.tubeSides(.035), Material.PIPE, drain);
+            u.pipeSolid(.035, drain);
+            u.rootedNozzle(ProcessUnit.end(Role.DRAIN, drain[2], 1, -1, .05), .03, Material.PIPE);
             // The start-up burner on the front wall over the conveyor, its windbox and register.
             double yb = Math.floor(fuelBase + 1.5) + .5, xb = Math.floor(fx0 + 1) + .5;
             u.box(new double[]{xb - .4, yb - .4, zf - .4}, new double[]{xb + .4, yb + .4, zf}, Mesh.ALL_FACES & ~32, Material.BURNER, true);

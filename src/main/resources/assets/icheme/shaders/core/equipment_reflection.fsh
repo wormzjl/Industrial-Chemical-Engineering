@@ -1,6 +1,6 @@
 #version 150
 
-// Matches ReflectionLaw.added and kept. RGB adds neutral light and alpha sets how much of the chunk colour it replaces.
+// Its Java twin is ReflectionLawMirror.sample (src/test). RGB is premultiplied, and alpha is the share of the chunk colour it replaces.
 
 uniform float FogStart;
 uniform float FogEnd;
@@ -28,11 +28,14 @@ void main() {
     vec3 v = normalize(-position);
     float c = clamp(dot(n, v), 0.0, 1.0);
     vec3 r = reflect(-v, n);
-    float sky = smoothstep(-0.50, 0.56, r.y);
-    float band = (r.y - 0.27) / 0.30;
-    float side = max(0.0, dot(r.xz, vec2(0.45, 0.89)));
-    float brightness = dot(Horizon, vec3(0.2126, 0.7152, 0.0722));
-    float surround = brightness * (0.17 + 0.52 * sky + 0.17 * exp(-band * band) + 0.44 * side * side * side);
+    float blur = tint.g;
+    float spread = 0.19 + 0.56 * blur;
+    float sky = smoothstep(-spread, spread, r.y);
+    float band = 1.0 - smoothstep(0.0, spread + 0.23, abs(r.y - 0.16));
+    float side = dot(r.xz, vec2(0.45, 0.89));
+    float sideBand = smoothstep(0.15 + 0.40 * blur, 1.0, side * side);
+    float luma = dot(Horizon, vec3(0.2126, 0.7152, 0.0722));
+    float surround = clamp(luma * (0.39 + 0.42 * sky + 0.34 * band + (0.34 - 0.18 * blur) * sideBand), 0.0, 1.0);
     float m = 1.0 - c;
     float sheen = surface.x + surface.y * m * m * m;
     float skyLight = tint.a;
@@ -41,6 +44,7 @@ void main() {
     // As linear_fog mixes the terrain towards the fog colour, the reflection fades by the same share.
     float fog = vertexDistance <= FogStart ? 0.0 : (vertexDistance < FogEnd ? smoothstep(FogStart, FogEnd, vertexDistance) : 1.0);
     float scale = skyLight * tint.r * Strength * fade * (1.0 - fog * FogColor.a);
-    float added = (surround * sheen + highlight) * scale;
-    fragColor = vec4(vec3(added), min(sheen * scale, 1.0));
+    float reflected = min(sheen * scale, 1.0);
+    float direct = (1.0 - reflected) * highlight * min(scale, 1.0);
+    fragColor = vec4(vec3(surround * reflected + direct), reflected + direct);
 }

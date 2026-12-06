@@ -4,7 +4,6 @@ import com.wormzjl.icheme.IChemE;
 import com.wormzjl.icheme.registry.ModBlocks;
 import com.wormzjl.icheme.runtime.control.ControlFacts;
 import com.wormzjl.icheme.runtime.control.DataPort;
-import com.wormzjl.icheme.runtime.control.WallFacts;
 import com.wormzjl.icheme.runtime.instrument.Sensor;
 import com.wormzjl.icheme.science.equipment.CableMedium;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
@@ -29,18 +28,17 @@ import java.util.UUID;
  * runs, not in the middle of a running plant. The cable is laid once the sockets bind, whether or not the plant's start
  * runs: the start's own cables ({@code PlantBuilder.lay}) run through free cells and join a data cable they meet, and the
  * cells where its motors' power cables end are kept free of this cable ({@link #startPowerEnds}), the one place a power cable
- * would replace it. Then the station's arrangement and trends and the wall's settings are written.
+ * would replace it. Then the station's arrangement and trends are written and the wall paired.
  */
 final class YardStation implements ControlYard.Job {
     /** Online ticks the station waits for its sockets to bind, then cables what is bound. */
     static final int PATIENCE = 600;
-    /** The readings, in the wall's order: the sensors' names (the log's; a sensor holds no name) and the column's and desalter's channels. */
+    /** The readings the log names, in order: the sensors' names (the log's; a sensor holds no name) and the column's and desalter's channels. */
     static final String CRUDE_FEED = "Crude feed", HEATER_OUTLET = "Heater outlet", COLUMN_TOP = "Column top", COLUMN_DP = "Column differential pressure",
             REFLUX_DRUM = "Reflux drum", DESALTER_INTERFACE = "Desalter interface", NAPHTHA = "Naphtha", KEROSENE = "Kerosene", DIESEL = "Diesel",
             GAS_OIL = "Gas oil", RESIDUE = "Residue";
     static final List<String> WALL = List.of(CRUDE_FEED, HEATER_OUTLET, COLUMN_TOP, COLUMN_DP, REFLUX_DRUM, DESALTER_INTERFACE, NAPHTHA, RESIDUE);
     static final List<String> TRENDS = List.of(CRUDE_FEED, HEATER_OUTLET, COLUMN_TOP);
-    static final String TITLE = "CRUDE UNIT";
 
     private enum Phase { PORTS, FACTS }
 
@@ -230,14 +228,44 @@ final class YardStation implements ControlYard.Job {
         if (column != null) readings.put(COLUMN_DP, YardKit.builtIn(column, "differential_pressure"));
         var desalter = rig.desalter == null ? null : PlantBuilder.port(rig.plant, rig.desalter.origin(), CableMedium.DATA);
         if (desalter != null) readings.put(DESALTER_INTERFACE, YardKit.builtIn(desalter, "interface"));
-        var units = new ArrayList<BlockPos>();
-        for (var v : rig.plant.structures) units.add(v.origin());
-        var places = YardKit.arrange(YardKit.plan(units, Map.of()));
-        YardKit.console(world, station.identity(), pick(TRENDS), places);
-        YardKit.wallSettings(world, wall, WallFacts.Layout.SHEET_READINGS, TITLE, pick(WALL), places);
+        var places = arrangement(rig);
+        YardKit.console(site, station.identity(), pick(TRENDS), places, streamNames());
+        YardKit.pairWall(world, wall, station.identity());
         var named = new ArrayList<String>();
         for (var name : WALL) named.add(name + "=" + (readings.containsKey(name) ? readings.get(name) : "none"));
         IChemE.LOGGER.info("control_yard station={} wall={} readings {}", station.identity(), wall, String.join(", ", named));
+    }
+
+    private Map<BlockPos, String> streamNames() {
+        var names = new LinkedHashMap<BlockPos, String>();
+        rig.ends.forEach((line, at) -> names.put(at, switch (line) {
+            case "feed", CrudeUnitPlant.CRUDE -> CRUDE_FEED;
+            case "distillate" -> NAPHTHA;
+            case "draw1" -> KEROSENE;
+            case "draw2" -> DIESEL;
+            case "draw3" -> GAS_OIL;
+            case "offgas" -> "Offgas";
+            case "water" -> "Overhead water";
+            case "steam1" -> "Stripping steam";
+            case "fuel startup" -> "Startup fuel gas";
+            case CrudeUnitPlant.RESIDUE -> RESIDUE;
+            case CrudeUnitPlant.WASH_WATER -> "Wash water";
+            case CrudeUnitPlant.BRINE -> "Brine";
+            default -> {
+                if (line.startsWith("steam")) yield "Stripping steam " + line.substring("steam".length());
+                if (line.startsWith("fuel")) yield "Fuel gas " + line.substring("fuel".length());
+                yield YardKit.lineLabel(line);
+            }
+        }));
+        rig.utilities.forEach((at, line) -> names.put(at,
+                YardKit.lineLabel(line) + (rig.sinks.contains(at) ? " return" : " supply")));
+        if (rig.residueExchanger != null && rig.ends.containsKey(CrudeUnitPlant.RESIDUE)) {
+            var outlet = EquipmentShape.Role.SHELL_OUTLET;
+            var valve = PlantBuilder.front(rig.residueExchanger, outlet).relative(PlantBuilder.out(rig.residueExchanger, outlet));
+            // The standalone rundown valve is off the data bus, so the visible shell line ends there.
+            if (rig.plant.valves.containsKey(valve)) names.put(valve, RESIDUE);
+        }
+        return names;
     }
 
     private List<UUID> pick(List<String> names) {
@@ -281,10 +309,25 @@ final class YardStation implements ControlYard.Job {
         return joined == 2;
     }
 
-    /** The station's arrangement for a test: what {@link #facts} writes, from the plant's units. */
+    /** The generated console's process arrangement, in design pixels. Folded column members retain their underlying places. */
     static Map<String, ControlFacts.Place> arrangement(CrudeUnitPlant.Rig rig) {
         var units = new ArrayList<BlockPos>();
         for (var v : rig.plant.structures) units.add(v.origin());
-        return YardKit.arrange(YardKit.plan(units, Map.of()));
+        var places = YardKit.arrange(YardKit.plan(units, Map.of()));
+        if (rig.heaters.isEmpty() || rig.plant.column == null) return places;
+        // The crude enters at the upper left. Keep the startup heater and wash branch with the desalter
+        // between the pumparound connections. The bottoms exchanger and parallel charge heaters sit below.
+        place(places, rig.plant.column, 420, 14);
+        place(places, rig.chargePump, 210, 112);
+        place(places, rig.startupHeater, 56, 105);
+        place(places, rig.desalter, 196, 224);
+        place(places, rig.washPump, 70, 238);
+        place(places, rig.residueExchanger, 112, 350);
+        for (int i = 0; i < rig.heaters.size(); i++) place(places, rig.heaters.get(i), 266, 280 + i * 98);
+        return places;
+    }
+
+    private static void place(Map<String, ControlFacts.Place> places, @Nullable Vessel unit, int x, int y) {
+        if (unit != null) places.put(YardKit.key(unit.origin()), new ControlFacts.Place(x, y));
     }
 }

@@ -1,6 +1,7 @@
 package com.wormzjl.icheme.science.equipment;
 
 import com.wormzjl.icheme.science.math.DeterministicMath;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -68,8 +69,8 @@ public final class Mesh {
         MOTOR_FRAME(1, Paint.BODY), MOTOR_SHIELD(1, Paint.BODY), MOTOR_PANEL(1, Paint.BODY), GENERATOR_PANEL(1, Paint.BODY), MOTOR_PLAIN(1, Paint.BODY),
         /** Fixed shaft role markings, independent of the equipment's paint. */
         SHAFT_INPUT(1, -1), SHAFT_OUTPUT(1, -1),
-        /** Equipment service cabinets and the protected, equipment-owned instrument raceway finish. */
-        SERVICE_CASE(1,Paint.BODY), SERVICE_COVER(1,Paint.BODY), INSTRUMENT_STEEL(1,-1), INSTRUMENT_CONDUIT(1,-1),
+        /** Service connector boxes and instrument raceways keep their own finishes. */
+        SERVICE_CASE(1, -1), SERVICE_COVER(1, -1), INSTRUMENT_STEEL(1, -1), INSTRUMENT_CONDUIT(1, -1),
         /**
          * A batch still's own finishes (batch 2026-11-09-batch-distiller), unpainted, baked by {@code tools/still-sprites}
          * and tiled by the metre. Its process vessels and lines go by its heater's tier: riveted copper sheet and drawn
@@ -95,12 +96,11 @@ public final class Mesh {
         TURBINE_END_COVER(1, -1),
         BARE_STEELWORK(1, -1),
         /** Dedicated outward faces of equipment enclosures. */
-        INSTRUMENT_JUNCTION_COVER(1, Paint.BODY), STACK_SAMPLING_COVER(1, Paint.BODY),
+        INSTRUMENT_JUNCTION_COVER(1, -1), STACK_SAMPLING_COVER(1, Paint.BODY), STACK_SAMPLING_CASE(1, Paint.BODY),
         VALVE_POSITIONER_COVER(1, -1),
+        DESALTER_OIL_IN(1, -1), DESALTER_WATER_IN(1, -1), DESALTER_OIL_OUT(1, -1), DESALTER_BRINE_OUT(1, -1),
         /** Insulated heat-recovery jacketing and its removable access hatches. */
         HEAT_RECOVERY_PANEL(1, -1), HEAT_RECOVERY_HATCH(1, -1),
-        /** A flange that samples the shell's paint finish and remains a fitting for surface routing. */
-        BODY_FLANGE(4, Paint.BODY),
         /**
          * The automated shutoff valve's package (batch 2026-12-01-equipment-visual-refinements, {@code tools/pbr-textures/
          * actuator_textures.py}), unpainted: the rack-and-pinion body stretched round its eight faces ({@link Mesh#band}), a
@@ -156,7 +156,15 @@ public final class Mesh {
          * family_textures.py}): a bushing's brown glazed porcelain with its small sheds, tiled by the metre, never painted; a
          * battery cabinet's two-leaf front and a switchgear cubicle's front, each stretched once over its door.
          */
-        PORCELAIN(1, -1), BATTERY_DOOR(1, Paint.BODY), SWITCHGEAR_PANEL(1, Paint.BODY);
+        PORCELAIN(1, -1), BATTERY_DOOR(1, Paint.BODY), SWITCHGEAR_PANEL(1, Paint.BODY),
+        /** Fixed bronze finish for the conduit between the service box and the motor or transformer. */
+        SERVICE_CONDUIT(1, -1),
+        /** Covers for the motor's cooler casing and the small frame's terminal box, fitted once to each face. */
+        MOTOR_COOLER_TOP(1, Paint.BODY), MOTOR_COOLER_CASE(1, Paint.BODY), MOTOR_TERMINAL_COVER(1, Paint.BODY),
+        /** Fixed finishes for the studded and gasketed pump flange, using the existing joint and cover relief. */
+        PUMP_FLANGE_RIM(1, -1), PUMP_FLANGE_DISC(1, -1), PUMP_FLANGE_COVER(1, -1),
+        /** A casing joint or end-cover ring. It keeps the flange's tiling and uses the shell's painted sprite. */
+        BODY_FLANGE(1, Paint.BODY);
 
         private final double period;
         private final int channel;
@@ -180,7 +188,13 @@ public final class Mesh {
 
         /** The texture variable a model JSON names this material's sprite with. */
         public String texture() {
-            return (this == BODY_FLANGE ? SHELL : this).name().toLowerCase(Locale.ROOT);
+            var sprite = switch (this) {
+                case PUMP_FLANGE_RIM -> PUMP_JOINT;
+                case PUMP_FLANGE_DISC -> PUMP_DISC;
+                case PUMP_FLANGE_COVER -> PUMP_COVER;
+                default -> this;
+            };
+            return sprite.name().toLowerCase(Locale.ROOT);
         }
     }
 
@@ -455,7 +469,7 @@ public final class Mesh {
      * fixed pipe run or its fittings (such as a line, elbow or reducer of {@link ProcessUnit}).
      */
     record Facet(List<double[]> positions, double[] normal, double[] min, double[] max, Shading shading, Material material,
-                 TextureCoordinate u, TextureCoordinate v, int part, boolean run) {
+                 TextureCoordinate u, TextureCoordinate v, int part, boolean run, EquipmentShape.@Nullable Role finish) {
     }
 
     /** Whole facet for a large static mesh, with one sprite tile per facet and the same smooth normals. */
@@ -523,6 +537,7 @@ public final class Mesh {
     private final List<Facet> facets;
     private Mesh pipework;
     private boolean run;
+    private EquipmentShape.@Nullable Role finish;
 
     private final RenderDetail detail;
 
@@ -543,6 +558,15 @@ public final class Mesh {
             pipework.pipework = pipework;
         }
         return pipework;
+    }
+
+    /** Draw a fixed pipe run whose finish is supplied by a single nozzle of the given role. */
+    Mesh pipework(EquipmentShape.Role finish) {
+        var pipe = new Mesh(detail, drawing);
+        pipe.run = true;
+        pipe.pipework = pipe;
+        pipe.finish = finish;
+        return pipe;
     }
 
     /** The transform applied to everything added from now on. */
@@ -614,7 +638,7 @@ public final class Mesh {
             worldU = projection[0];
             worldV = projection[1];
         }
-        facets.add(new Facet(List.copyOf(positions), facing, min, max, shading.map(transform), material, worldU, worldV, drawing.part, run));
+        facets.add(new Facet(List.copyOf(positions), facing, min, max, shading.map(transform), material, worldU, worldV, drawing.part, run, finish));
     }
 
     /**
@@ -638,7 +662,8 @@ public final class Mesh {
                 }
             }
             facets.add(new Facet(List.copyOf(positions), transform.direction(f.normal()), min, max, shadings.computeIfAbsent(f.shading(), s -> s.map(transform)), f.material(),
-                    uvs.computeIfAbsent(f.u(), u -> u.map(transform)), uvs.computeIfAbsent(f.v(), v -> v.map(transform)), f.part(), f.run() || run));
+                    uvs.computeIfAbsent(f.u(), u -> u.map(transform)), uvs.computeIfAbsent(f.v(), v -> v.map(transform)),
+                    f.part(), f.run() || run, finish != null ? finish : f.finish()));
         }
     }
 
@@ -716,24 +741,30 @@ public final class Mesh {
 
     /** The side of a frustum from radius {@code r0} at {@code z0} to {@code r1} at {@code z1}, lit as a cone. */
     void frustum(Frame f, double r0, double r1, double z0, double z1, int n, Material material) {
-        frustum(f, r0, r1, z0, z1, n, material, null);
+        var along = new Uv(f.along(Math.min(z0, z1)), f.axis, 0, material.period());
+        frustum(f, r0, r1, z0, z1, n, material, along, false);
+    }
+
+    /** Straight pipe in the cell's forward frame. A spool or end fitting can shorten it without moving its texture. */
+    void straightPipe(Frame f, double radius, double z0, double z1, int sides) {
+        var along = new Uv(f.along(-.5), f.axis, 0, Material.PIPE.period());
+        frustum(f, radius, radius, z0, z1, sides, Material.PIPE, along, false);
     }
 
     /** One casing atlas spans the diffuser to the inlet collar. The even angular grid puts a facet edge at the seam. */
     void casingFrustum(Frame f, double r0, double r1, double z0, double z1, int sides, double casingStart, double casingEnd) {
         var axial = new Uv(f.along(casingStart), f.axis, 0, casingEnd - casingStart);
-        frustum(f, r0, r1, z0, z1, sides, Material.TURBINE_CASING, axial);
+        frustum(f, r0, r1, z0, z1, sides, Material.TURBINE_CASING, axial, true);
     }
 
-    private void frustum(Frame f, double r0, double r1, double z0, double z1, int n, Material material, Uv casingAxial) {
+    private void frustum(Frame f, double r0, double r1, double z0, double z1, int n, Material material, Uv along, boolean casing) {
         n = detail.sides(n);
         if (z1 < z0) {
-            frustum(f, r1, r0, z1, z0, n, material, casingAxial);
+            frustum(f, r1, r0, z1, z0, n, material, along, casing);
             return;
         }
         double chord = 2 * Math.max(r0, r1) * DeterministicMath.sin(Math.PI / n), slope = (r0 - r1) / Math.max(EPS, z1 - z0);
         Shading shading = r0 == r1 ? new Radial(f.origin, f.axis) : new Cone(f.origin, f.axis, slope);
-        var along = new Uv(f.along(z0), f.axis, 0, material.period());
         double rWide = Math.max(r0, r1), zWide = r0 >= r1 ? z0 : z1;
         for (int i = 0; i < n; i++) {
             double a0 = 2 * Math.PI * i / n, a1 = 2 * Math.PI * (i + 1) / n;
@@ -748,7 +779,7 @@ public final class Mesh {
             } else polygon.add(f.along(z1));
             if (r0 <= EPS) polygon.remove(1);
             if (polygon.size() < 3) continue;
-            if (casingAxial == null) {
+            if (!casing) {
                 var w0 = f.at(a0, rWide, zWide);
                 var around = new Uv(w0, neg(unit(sub(f.at(a1, rWide, zWide), w0))), -i * chord, material.period());
                 add(polygon, f.along((z0 + z1) / 2), shading, material, around, along);
@@ -757,7 +788,7 @@ public final class Mesh {
                 double middleV = turn < .5 ? .5 - turn : 1.5 - turn;
                 var radial = sub(f.at(mid, 1, 0), f.origin);
                 var angular = new CasingAngle(f.origin, radial, cross(f.axis, radial), middleV);
-                add(polygon, f.along((z0 + z1) / 2), shading, material, casingAxial, angular);
+                add(polygon, f.along((z0 + z1) / 2), shading, material, along, angular);
             }
         }
     }
@@ -792,10 +823,11 @@ public final class Mesh {
     /** The same cover with a specified finish on the rim of its recess. */
     void disc(Frame f, double r, double z, int n, int sign, Material material, Material rim) {
         n = detail.sides(n);
-        if (material == Material.PUMP_DISC && detail.full()) {
+        if ((material == Material.PUMP_DISC || material == Material.PUMP_FLANGE_DISC) && detail.full()) {
             // Keep the previous cover envelope: relief sits in a shallow recess, its nuts in it (nut: flush relief faces below SOLID_NUT).
-            double recess = Math.min(.025, .05 * r);
-            disc(f, r, z - sign * recess, n, sign, Material.PUMP_COVER);
+            double recess = pumpCoverInset(r);
+            var cover = material == Material.PUMP_FLANGE_DISC ? Material.PUMP_FLANGE_COVER : Material.PUMP_COVER;
+            disc(f, r, z - sign * recess, n, sign, cover);
             bore(f, .96 * r, Math.min(z, z - sign * recess), Math.max(z, z - sign * recess), n, rim);
             annulus(f, .96 * r, r, z, n, sign, rim);
             var outward = new double[]{sign * f.axis[0], sign * f.axis[1], sign * f.axis[2]};
@@ -807,6 +839,11 @@ public final class Mesh {
         var centre = f.along(z);
         add(polygon, new double[]{centre[0] - sign * f.axis[0], centre[1] - sign * f.axis[1], centre[2] - sign * f.axis[2]}, FLAT, material,
                 new Uv(centre, f.ref, r, 2 * r), new Uv(centre, f.side(), r, 2 * r));
+    }
+
+    /** The depth of the cover face behind its rim at this draw detail. */
+    double pumpCoverInset(double radius) {
+        return detail.full() ? Math.min(.025, .05 * radius) : 0;
     }
 
     /** The inside of a tube (seen from its axis), radius {@code r}, from {@code z0} to {@code z1}. */
@@ -1043,6 +1080,15 @@ public final class Mesh {
 
     /** A box of {@code material} whose face {@code coverFace} (a face bit's index) carries the whole {@code cover} sprite upright: a service case, a sign plate. */
     void box(double[] lo, double[] hi, int faces, Material material, int coverFace, Material cover) {
+        box(lo, hi, faces, material, coverFace, cover, false);
+    }
+
+    /** A box with one whole sprite on each face and a separate lid on +Y. */
+    void fittedBox(double[] lo, double[] hi, Material casing, Material lid) {
+        box(lo, hi, ALL_FACES, casing, 3, lid, true);
+    }
+
+    private void box(double[] lo, double[] hi, int faces, Material material, int coverFace, Material cover, boolean fitAllFaces) {
         for (int axis = 0; axis < 3; axis++)
             for (int side = 0; side < 2; side++) {
                 int face = 2 * axis + side;
@@ -1060,9 +1106,10 @@ public final class Mesh {
                 }
                 var outward = new double[3];
                 outward[axis] = side == 0 ? -1 : 1;
-                if (face == coverFace) {
-                    var axes = BOX_UVS[cover.ordinal()][projection(outward)];
-                    flat(polygon, outward, cover, coverCoordinate(lo, hi, axes[0]), coverCoordinate(lo, hi, axes[1]));
+                if (fitAllFaces || face == coverFace) {
+                    var finish = face == coverFace ? cover : material;
+                    var axes = BOX_UVS[finish.ordinal()][projection(outward)];
+                    flat(polygon, outward, finish, coverCoordinate(lo, hi, axes[0]), coverCoordinate(lo, hi, axes[1]));
                 } else {
                     flat(polygon, outward, material);
                 }

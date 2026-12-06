@@ -9,7 +9,9 @@ import com.wormzjl.icheme.science.flowsheet.Params;
 import com.wormzjl.icheme.science.flowsheet.Port;
 import com.wormzjl.icheme.science.flowsheet.Wiring;
 import com.wormzjl.icheme.science.flowsheet.sizing.SizingFacts;
+import com.wormzjl.icheme.science.flowsheet.unit.CoolingTowerUnit;
 import com.wormzjl.icheme.science.flowsheet.unit.EjectorUnit;
+import com.wormzjl.icheme.science.flowsheet.unit.FiredHeaterUnit;
 import com.wormzjl.icheme.science.flowsheet.unit.TurbineUnit;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -263,7 +265,6 @@ public final class SheetEditor {
                 p.addProperty("target", "outlet");
                 p.addProperty("side", "tube");
                 p.addProperty("temperature", 323.15);
-                p.addProperty("duty", 1e6);
                 p.addProperty("area", 100);
                 p.addProperty("tube_drop", .3e5);
                 p.addProperty("shell_drop", .3e5);
@@ -271,19 +272,17 @@ public final class SheetEditor {
             case "cooler" -> {
                 p.addProperty("target", "outlet");
                 p.addProperty("temperature", 323.15);
-                p.addProperty("duty", 1e6);
                 p.addProperty("drop", .2e5);
             }
+            case CoolingTowerUnit.INDUCED, CoolingTowerUnit.NATURAL -> {
+                return CoolingTowerUnit.defaults(type);
+            }
             case "fired_heater" -> {
-                p.addProperty("coils", "series");
-                p.addProperty("target", "outlet");
+                p.addProperty(FiredHeaterUnit.COILS, "apart");
                 p.addProperty("temperature", 573.15);
-                p.addProperty("duty", 1e7);
-                p.addProperty("radiant_drop", .5e5);
-                p.addProperty("convection_drop", .3e5);
-                p.addProperty("convection_target", "outlet");
                 p.addProperty("convection_temperature", 473.15);
-                p.addProperty("convection_duty", 5e6);
+                p.addProperty(FiredHeaterUnit.RADIANT_DROP, .5e5);
+                p.addProperty(FiredHeaterUnit.CONVECTION_DROP, .3e5);
             }
             case "pump", "compressor" -> {
                 p.addProperty("target", "rise");
@@ -315,7 +314,6 @@ public final class SheetEditor {
     private static void heat(JsonObject p) {
         p.addProperty("heat", "none");
         p.addProperty("temperature", 298.15);
-        p.addProperty("duty", 0);
     }
 
     private Set<String> names() {
@@ -571,11 +569,8 @@ public final class SheetEditor {
     private Flowsheet.Stream routed(Flowsheet.Stream stream) {
         var line = layout().line(stream.id());
         if (line == null) return stream;
-        var route = new ArrayList<>(stream.route());
-        boolean bothOnOne = stream.from() == null && stream.to() == null && route.size() == 1;
-        if (stream.from() == null && route.isEmpty() && line.start() != null) route.add(new Flowsheet.Point(line.start().x(), line.start().y()));
-        if (stream.to() == null && (route.isEmpty() || stream.from() == null && route.size() == 1 && !bothOnOne) && line.end() != null) route.add(new Flowsheet.Point(line.end().x(), line.end().y()));
-        return new Flowsheet.Stream(stream.id(), stream.name(), stream.from(), stream.to(), stream.feed(), route, stream.unknown());
+        return new Flowsheet.Stream(stream.id(), stream.name(), stream.from(), stream.to(), stream.feed(),
+                StreamRoutes.withPills(stream, line), stream.unknown());
     }
 
     /**
@@ -608,15 +603,10 @@ public final class SheetEditor {
 
     /** Moves a stream's pill to the point. */
     public boolean movePill(String id, boolean start, int x, int y, @Nullable String key) {
-        var stream = stream(id);
-        if (stream == null) return false;
         var line = layout().line(id);
-        var pill = line == null ? null : start ? line.start() : line.end();
-        // A lost end's pill stands by its unit: nothing in the file says where.
-        if (pill == null || pill.lost()) return false;
-        var route = new ArrayList<>(routed(stream).route());
-        int at = start || route.size() == 1 ? 0 : route.size() - 1;
-        route.set(at, new Flowsheet.Point(x, y, route.get(at).unknown()));
+        if (line == null) return false;
+        var route = StreamRoutes.movePill(line, start, x, y);
+        if (route == null) return false;
         return apply(withStream(id, s -> new Flowsheet.Stream(s.id(), s.name(), s.from(), s.to(), s.feed(), route, s.unknown())), key);
     }
 
@@ -625,28 +615,10 @@ public final class SheetEditor {
      * on an end gets a new corner there, so the port or pill stays.
      */
     public boolean moveSegment(String id, int segment, int dx, int dy, int @Nullable [] from, @Nullable String key) {
-        var stream = stream(id);
         var line = layout().line(id);
-        if (stream == null || line == null) return false;
-        int[] p = from != null ? from : line.points();
-        int n = p.length / 2;
-        if (segment < 0 || segment >= n - 1) return false;
-        var corners = new ArrayList<int[]>();
-        for (int i = 0; i < n; i++) {
-            boolean moved = i == segment || i == segment + 1;
-            if (moved && i == 0) corners.add(new int[]{p[0], p[1]});
-            corners.add(moved ? new int[]{p[2 * i] + dx, p[2 * i + 1] + dy} : new int[]{p[2 * i], p[2 * i + 1]});
-            if (moved && i == n - 1) corners.add(new int[]{p[2 * i], p[2 * i + 1]});
-        }
-        var old = routed(stream).route();
-        var route = new ArrayList<Flowsheet.Point>();
-        if (stream.from() == null && !old.isEmpty()) route.add(old.getFirst());
-        for (int i = 1; i < corners.size() - 1; i++) {
-            int at = route.size();
-            var kept = at < old.size() ? old.get(at).unknown() : new JsonObject();
-            route.add(new Flowsheet.Point(corners.get(i)[0], corners.get(i)[1], kept));
-        }
-        if (stream.to() == null && !old.isEmpty()) route.add(old.getLast());
+        if (line == null) return false;
+        var route = StreamRoutes.moveSegment(line, segment, dx, dy, from);
+        if (route == null) return false;
         return apply(withStream(id, s -> new Flowsheet.Stream(s.id(), s.name(), s.from(), s.to(), s.feed(), route, s.unknown())), key);
     }
 

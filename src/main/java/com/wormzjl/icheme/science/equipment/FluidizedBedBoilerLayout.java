@@ -251,13 +251,13 @@ final class FluidizedBedBoilerLayout {
             double z = zF + WALL + s + t * (d - 2 * s);
             var f = Frame.of(new double[]{0, yb, z}, 0, 1);
             u.mesh.cylinder(f, rb, x, x + .55, 12, Material.BURNER);
-            u.mesh.hoop(f, rb, rb + .04, x + .2, x + .3, 12, Material.FLANGE);
+            u.mesh.hoop(f, rb, rb + .04, x + .2, x + .3, 12, Material.BURNER);
             u.mesh.pipework().cylinder(f, .08, x + .55, x + .75, 8, Material.PIPE);
             u.solids.add(Solid.rod(new double[]{0, yb, z}, 0, x, x + .75, rb + .04, 0));
-            u.line(pipe, Material.PIPE, new double[]{x + .75, yb, z}, new double[]{header, yb, z}, new double[]{header, yh, z});
+            u.roundedTube(pipe, 12, Material.PIPE, new double[]{x + .75, yb, z}, new double[]{header, yb, z}, new double[]{header, yh, z});
         }
         double z1 = zF + WALL + s + .7 * (d - 2 * s);
-        u.line(pipe, Material.PIPE, new double[]{header, yh, z1}, new double[]{header, yh, zF - .2}, new double[]{fuelX(), yh, zF - .2});
+        u.roundedTube(pipe, 12, Material.PIPE, new double[]{header, yh, z1}, new double[]{header, yh, zF - .2}, new double[]{fuelX(), yh, zF - .2});
     }
 
     /** The fuel nozzle's x in front of the furnace: the cell centre a quarter of a metre either side of the left wall's plane, clear of the corner column. */
@@ -753,6 +753,9 @@ final class FluidizedBedBoilerLayout {
         // The drain from the right lower header down to grade.
         double rh = .15 + .004 * w, xd = a - hx - rh, zd = zF + Math.ceil(s - .4) + .5;
         u.line(.04, Material.PIPE, new double[]{xd, g + rh, zd}, new double[]{xd, .5, zd});
+        for (double fraction : new double[]{.28, .72})
+            TubeSupport.draw(u.mesh, Frame.of(new double[]{xd, g - fraction * hw, zd}, 1, 1),
+                    .04, 6, new double[]{-1, 0, 0}, rh);
         u.nozzles.add(ProcessUnit.end(Role.DRAIN, new double[]{xd + .03, .5, zd}, 0, -1, .05));
         u.nozzles.add(ProcessUnit.front(Role.FUEL, fuelX(), g + 2.5, zF - .2, .08));
         double zb = zF - binAt, roof = chutes > 1 ? binTop() + 1 : binTop();

@@ -622,6 +622,9 @@ public final class PassiveStepSolver {
         boolean[] openedOnFailure=new boolean[graph.pipes().size()];
         // What the next pass's start point is handed (S-03): the first pass the junctions the seeds restated; each pass consumes it.
         var passStart=new PassStart(null,false,seeded.flashRestated());
+        // The point this solve entered its passes with (the step's start: none, the committed stand-in or the previous step's
+        // end); a pass that carries another is this solve's own (see the carry after the converged point's flows).
+        final CarriedPoint entered=carry;
         for(int pass=0;pass<maximumPasses;pass++) {
             checkpoint.run();SolverDiagnostics.count(SolverDiagnostics.activeSetPasses);
             graph=emptying==null?original:PhaseActiveSet.emptyingGraph(original,emptying);emptyings=emptying==null?null:phaseSet.emptyings(original,emptying,dt);
@@ -764,6 +767,15 @@ public final class PassiveStepSolver {
                     }
                 }
             }
+            // Once a pass of this solve has carried its point (a mode change, a closure, the segments, what arrives), that point
+            // starts the passes after it, so each later converged pass replaces it with its own: a phase proposal after a flow
+            // valve's change to regulation started from the open pass's flows (677 kg/s) on states laid out for the regulated
+            // 161 kg/s, stalled with the heater's outlet reversed, and the solve repeated the open pass; island 1801 of the owner's
+            // test world held for good (batch 2026-12-04-test-world-pump-control, FEED_STOP_REVIEW.md section 9). The step's own
+            // start stands until then: a phase proposal on it starts from its seeds' law flows or the committed point, as before.
+            // Handing every converged point on failed SlotRatioStepTest's settled tank (iteration limit at pass 2); the cause is
+            // not diagnosed. A failed solve restores the carry it entered with.
+            if(carry!=entered)carry=new CarriedPoint(pipeIdentities,nodeIds,inputStates,states,rateOnly,flows.clone(),lawFlows,heads.clone(),List.copyOf(modes),taken);
             // Decision A272: one active-set change per pass, a device's mode first, then a boundary closure. A boundary
             // closure is never taken back within a solve, and a forbidden direction can be the symptom of a wrong device
             // mode, so the reversible correction comes first.
@@ -817,24 +829,29 @@ public final class PassiveStepSolver {
             // An unconverged balance states no point of the island (VALVE_HOLD_TRACE.md of batch 2026-11-16-review-plant-sizing,
             // option C3: one left at 1 kPa behind a one-way inlet started that inlet 8.5 times past its reverse cap and the pass
             // never took a step): the regulated pass then starts from this pass's own flows, as every other change does (below),
-            // and where that fails too the failure goes to the failure branch like any other. After any device change the next pass
+            // each law flow past its cap at its transported flow ({@link #offPlateau}), and where that fails too the failure goes to the
+            // failure branch like any other. After any device change the next pass
             // is laid out for what its flows deliver, the changed connection at the flow its new mode states (owner, 2026-11-25,
             // option (v1) of batch 2026-11-24-test-world-desalter, {@link StartSeeds#changedArrivals}, brought by batch
             // 2026-11-27-port-lines-and-desalter-unit); a placeholder that takes what they bring stands as that from here ({@link #adopt}).
+            // The law flows the next pass starts from: this pass's own; after a flow valve's change to regulation, each connection
+            // whose law flow stands past its cap starts at its transported flow, off the plateau ({@link #offPlateau}).
+            double[] startLaw=lawFlows;
             if(deviceChange>=0&&deviceNext==FlowControl.Mode.VALVE_REGULATING&&graph.pipes().get(deviceChange).control() instanceof FlowControl.Valve valve&&!valve.pressureControl()) {
                 var regulated=balance.balanceStart(graph,new ArrayList<>(modes),boundaryClosed,keep,checkpoint);
                 if(regulated.converged()){
-                    balanceLawFlows=regulated.lawFlows();var laid=seeding.changedArrivals(graph,states,balanceLawFlows,-1,modes,boundaryClosed,dt,checkpoint);
+                    balanceLawFlows=offPlateau(regulated.lawFlows(),regulated.transported());var laid=seeding.changedArrivals(graph,states,balanceLawFlows,-1,modes,boundaryClosed,dt,checkpoint);
                     seeds=laid.states();passStart=new PassStart(null,true,laid.flashRestated());
                     if(laid.graph()!=null){if(taken==null)taken=new boolean[original.reservoirs().size()];original=adopt(original,graph,laid,inputStates,taken,takes);}
                     carry=carry.withModes(List.copyOf(modes));continue;
                 }
+                startLaw=offPlateau(lawFlows,flows);
             }
             if(changed){
                 seeds=states;
-                if(deviceChange>=0){var laid=seeding.changedArrivals(graph,states,lawFlows,deviceChange,modes,boundaryClosed,dt,checkpoint);seeds=laid.states();if(laid.flashRestated()!=null)passStart=new PassStart(null,false,laid.flashRestated());
+                if(deviceChange>=0){var laid=seeding.changedArrivals(graph,states,startLaw,deviceChange,modes,boundaryClosed,dt,checkpoint);seeds=laid.states();if(laid.flashRestated()!=null)passStart=new PassStart(null,false,laid.flashRestated());
                     if(laid.graph()!=null){if(taken==null)taken=new boolean[original.reservoirs().size()];original=adopt(original,graph,laid,inputStates,taken,takes);}}
-                carry=new CarriedPoint(pipeIdentities,nodeIds,inputStates,states,rateOnly,flows.clone(),lawFlows,heads.clone(),List.copyOf(modes),taken);continue;
+                carry=new CarriedPoint(pipeIdentities,nodeIds,inputStates,states,rateOnly,flows.clone(),startLaw,heads.clone(),List.copyOf(modes),taken);continue;
             }
             // Decision D11: the phase-port segments this pass froze must be the ones its own converged flows land in
             // (which phases a port draws at its capacity and which one carries the rest); otherwise the pass is solved
@@ -1448,6 +1465,25 @@ public final class PassiveStepSolver {
      * valve); a regulating valve states its own flow or pressure and is not saturated.
      */
     static final double CAP_EXPONENT=8;
+    /**
+     * The start law flows of a flow valve's regulated pass (batch 2026-12-04-test-world-pump-control, STOPPED_PARTNER_REVIEW.md
+     * section 7): {@code law}, each connection's law flow as handed over (the open pass's own where the regulated balance did not
+     * converge, VALVE_HOLD_TRACE.md option C3; the regulated balance's where it did), except that a connection whose law flow
+     * stands past its cap starts at its {@code transported} flow. A start value only. Under {@link #saturated} a law flow stands
+     * past its cap exactly where it exceeds its transported flow 2^(1/8) times, so no cap is needed here. On the plateau the law
+     * flow's slope is nil (1.1e-9 at ten caps), so the Newton step to a far lower target crosses zero and lands further out:
+     * island 1808 of the test world, whose outlet valve the open pass choked at 674.02 kg/s on a law flow of 6 686, started its
+     * regulated pass there for a target of 63.40 kg/s, went to -3 285 kg/s out of the column's void and held at every step size.
+     * Started at a law flow of 674 it carries 618 kg/s at a slope of 0.46. Not {@link #unsaturated}: that inverts the saturation,
+     * and at the cap its floor gives 5.62 caps, still on the plateau.
+     */
+    static double[] offPlateau(double[] law,double[] transported) {
+        double[] start=law.clone();
+        for(int i=0;i<start.length;i++)if(Math.abs(law[i])>PAST_CAP*Math.abs(transported[i]))start[i]=transported[i];
+        return start;
+    }
+    /** {@code 2^(1/8)}: the ratio of a law flow at its cap to its transported flow under {@link #saturated}. */
+    static final double PAST_CAP=DeterministicMath.pow(2,1/CAP_EXPONENT);
     /** The transported flow of the law's flow {@code qLaw} under the cap {@code qCap}; {@code qLaw} itself without a cap. */
     static double saturated(double qLaw,double qCap) {
         if(!(qCap>0)||!(qCap<Double.POSITIVE_INFINITY))return qLaw;

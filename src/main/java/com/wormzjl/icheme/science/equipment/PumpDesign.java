@@ -49,11 +49,38 @@ final class PumpDesign extends UnitDesign {
         // Layout 2: the standard service case (K-A, batch 2026-12-01-equipment-visual-refinements).
         // Layout 4: the 50 mm OH2 to 97 m (2 poles) on a thin foundation with its shaft at 0.5 m (lowShaft, same batch).
         // Layout 5: the service case at the shaft end, on the machine (batch 2026-12-01-equipment-visual-refinements, case placement).
+        // sizeStep: A notional step; the sizes are the list ({@link #sizes()}: UnitRatings.PUMP_DISCHARGES).
         super(new Sizes(ProcessUnit.SUCTION_STEP, .6, ProcessUnit.SUCTION_STEP,
                 1, 1,
                 0, 0,
                 Orientation.HORIZONTAL, "pump_discharge", null, null, true,
                 5));
+    }
+
+    /** The discharges: 50, 65, 80, 100 and 125 mm, then the 0.05 m grid to 0.6 m ({@link UnitRatings#PUMP_DISCHARGES}). */
+    @Override
+    public List<Double> sizes() {
+        return UnitRatings.PUMP_DISCHARGES;
+    }
+
+    /** The nearest discharge; halfway between two, the larger, as the 0.05 m grid's rounding gave (0.325 m snaps to 0.35). */
+    @Override
+    public double snap(double size) {
+        if (!Double.isFinite(size)) return minSize();
+        double best = minSize();
+        for (double d : UnitRatings.PUMP_DISCHARGES) if (Math.abs(d - size) < Math.abs(best - size) + 1e-9) best = d;
+        return best;
+    }
+
+    @Override
+    public double step(double size, int steps) {
+        return MachineDuty.step(UnitRatings.PUMP_DISCHARGES, size, steps);
+    }
+
+    /** The constructor's first pump, 0.35 m: the middle of the 0.05 m grid it offered before 65, 80 and 125 mm joined it. */
+    @Override
+    public double startSize() {
+        return .35;
     }
 
     @Override
@@ -135,8 +162,9 @@ final class PumpDesign extends UnitDesign {
      * coupling under a half-round guard on a block face, where a shaft block joins the driver (batch
      * 2026-11-03-rotating-machinery, owner decision D4). The casing stands on its centreline feet on short pedestals (API
      * 610 allows no foot under the bearing housing). From 0.1 m a seal pot (API 682 plans 52/53) stands on its stand beside
-     * the bracket, from 0.15 m a plan 11 flush line runs from the discharge neck to the gland. The baseplate's drain-rim
-     * deck stands on a grout line on a chamfered concrete block, which rises to bring the baseplate up under the casing:
+     * the bracket, from 0.15 m a plan 11 flush line runs from the discharge neck to the gland, clamped to the casing foot.
+     * The baseplate's drain-rim deck stands on a grout line on a chamfered concrete block, which rises to bring the
+     * baseplate up under the casing:
      * the shaft's height is the suction line's. The 50 mm OH2 whose casing clears a thin channel baseplate on a thin
      * foundation stands with its shaft at 0.5 m on them instead ({@link #lowShaft}). Where a line runs {@link ProcessUnit#PAIR_RUN} or more from the pump to its block face,
      * the pump's flange and the line's meet at the casting ({@link ProcessUnit#pumpNozzle}). The fins, rib, studs, rims and channels
@@ -166,10 +194,11 @@ final class PumpDesign extends UnitDesign {
         double a = ProcessUnit.centre(base);
         // Heights. The baseplate's top stands 0.05 + 0.1 di under the scroll's bottom, so the pedestals stay short. A casing
         // that clears a thin channel baseplate on its grout and a thin foundation with the shaft on the first cell centre
-        // stands there ({@link #lowShaft}). Any other: the shaft on the lowest cell centre whose casing clears the deep
+        // stands there ({@link #lowShaft}), a 50 mm discharge only (owner A; the 65 and 80 mm casings of batch
+        // 2026-12-04-test-world-pump-control, whose motors may pass 11 kW, keep the deep baseplate). Any other: the shaft on the lowest cell centre whose casing clears the deep
         // drain-rim baseplate on a 0.15 m block; the block rises to bring the baseplate up under it.
         double low = (rv0 + rv1) / 2, reach = low + .05 + .1 * di, y, plinth;
-        if (lowShaft(reach)) {
+        if (d <= .05 + 1e-9 && lowShaft(reach)) {
             plate = THIN_PLATE;
             grout = THIN_GROUT;
             y = .5;
@@ -195,8 +224,9 @@ final class PumpDesign extends UnitDesign {
         u.mesh.band(f, joint, joint, z1, zk, n, Material.PUMP_JOINT);
         u.mesh.disc(f, joint, zk, n, 1, Material.PUMP_DISC);
         // The bracket, windowed each side over the seal chamber, its gland and the shaft turning with its seal's collar.
-        u.bracket(f, .5 * di, rb + .03, zk, zb0, n, Material.PUMP_CASTING);
-        u.mesh.cylinder(f, .27 * di, zk, seal, n, Material.PUMP_CASTING);
+        double coverFace = zk - u.mesh.pumpCoverInset(joint);
+        u.bracket(f, .5 * di, rb + .03, coverFace, zb0, n, Material.PUMP_CASTING);
+        u.mesh.cylinder(f, .27 * di, coverFace, seal, n, Material.PUMP_CASTING);
         u.mesh.cylinder(f, .2 * di, seal, seal + .05, n, Material.FLANGE);
         u.shaft(f, shaft, new double[][]{{seal + .05, zb0}}, seal + .05 + ProcessUnit.collar(shaft) / 2);
         // The bearing housing: its oil sump, the round body finned behind it, the bolted end cover; the oiler on the sump,
@@ -205,7 +235,11 @@ final class PumpDesign extends UnitDesign {
         u.box(new double[]{a - .9 * rb, y - 1.2 * rb, zb0}, new double[]{a + .9 * rb, y + .55 * rb, sump}, Material.PUMP_CASTING, false);
         u.mesh.prism(f, rb, zb0, sump, nb, Material.PUMP_CASTING);
         u.mesh.band(f, rb, rb, sump, zb1, nb, Material.PUMP_FINS);
-        u.mesh.annulus(f, rb, rb + .03, zb0, nb, 1, Material.PUMP_CASTING);
+        // The front reaches under the shaft flats; the rear shoulder overlaps the smaller housing facets.
+        double shaftFlat = shaft * DeterministicMath.cos(Math.PI / ShaftGeometry.SIDES);
+        double housingFlat = rb * DeterministicMath.cos(Math.PI / u.mesh.detail().sides(nb));
+        u.mesh.annulus(f, shaftFlat, rb + .03, zb0, n, -1, Material.PUMP_CASTING);
+        u.mesh.annulus(f, housingFlat, rb + .03, zb0, n, 1, Material.PUMP_CASTING);
         u.mesh.disc(f, rb, zb1, nb, 1, Material.PUMP_DISC);
         double bulb = .035 + .02 * di, oiler = y - .8 * rb, xo = a + .9 * rb + .06 + bulb;
         u.pipeBox(new double[]{a + .9 * rb, oiler - .015, zb0 + .2 * lb - .015}, new double[]{xo, oiler + .015, zb0 + .2 * lb + .015}, Material.PIPE, false);
@@ -214,9 +248,10 @@ final class PumpDesign extends UnitDesign {
         // The shaft end: the half coupling under its guard, the driver joined by a shaft block beyond the face.
         u.coupling(a, y, zb1, coupling, 1, rs, top, ProcessUnit.shown(u.shape.duty().speed()), EquipmentShape.ShaftEnd.Role.DRIVEN_INPUT);
         // The casing's centreline feet near its cover on their short pedestals.
+        double footTop = y + .02;
         for (int side = -1; side <= 1; side += 2) {
             double inner = a + side * rh, outer = a + side * (rv1 + .1), px = a + side * (rv1 + .02);
-            u.box(new double[]{Math.min(inner, outer), y - .06, zc}, new double[]{Math.max(inner, outer), y + .02, zk}, Material.PUMP_CASTING, false);
+            u.box(new double[]{Math.min(inner, outer), y - .06, zc}, new double[]{Math.max(inner, outer), footTop, zk}, Material.PUMP_CASTING, false);
             u.box(new double[]{px - .07, top, zc + .02}, new double[]{px + .07, y - .06, zk - .02}, Mesh.ALL_FACES & ~12, Material.STEELWORK, false);
         }
         // The cast discharge: a throat of about 1.2 DN square turning round into the neck, 0.12 + 0.2 d over the crown.
@@ -243,14 +278,20 @@ final class PumpDesign extends UnitDesign {
             u.mesh.head(p, pot, bottom + height, pot / 2, 12, Material.HEAD);
             u.mesh.annulus(p, 0, pot, bottom, 12, -1, Material.HEAD);
             u.box(new double[]{xp - .04, top, seal - .04}, new double[]{xp + .04, bottom, seal + .04}, Mesh.ALL_FACES & ~12, Material.STEELWORK, false);
-            for (double yl : new double[]{y - .02, y + .1 * di + .04})
-                pipework.cylinder(Frame.of(new double[]{0, yl, seal + .025}, 0, 1), .012, xp + pot - .01, a - .2 * di + .01, 6, Material.PIPE);
+            for (double yl : new double[]{y - .02, y + .14 * di})
+                pipework.cylinder(Frame.of(new double[]{0, yl, seal + .025}, 0, 1), .012, xp + pot - .01, a, 6, Material.PIPE);
             u.solids.add(Solid.rod(new double[]{xp, 0, seal}, 1, bottom, bottom + height, pot, pot / 2));
         }
         if (d >= .15) {
             double x1 = a + rv1 + .06, tap = (y + rv0 + neck) / 2, lowLine = y + .1 * di;
-            u.line(.015, Material.PIPE, new double[]{a + .5 * d + .02, tap, zc}, new double[]{x1, tap, zc}, new double[]{x1, lowLine, zc}, new double[]{x1, lowLine, seal + .025},
-                    new double[]{a + .2 * di - .01, lowLine, seal + .025});
+            double tubeRadius = .015;
+            int tubeSides = 6;
+            u.roundedTube(tubeRadius, tubeSides, Material.PIPE,
+                    new double[]{a + .5 * d + .02, tap, zc}, new double[]{x1, tap, zc},
+                    new double[]{x1, lowLine, zc}, new double[]{x1, lowLine, seal + .025},
+                    new double[]{a, lowLine, seal + .025});
+            TubeSupport.draw(u.mesh, Frame.of(new double[]{x1, lowLine, zc + .065}, 2, 1),
+                    tubeRadius, tubeSides, new double[]{0, 1, 0}, lowLine - footTop);
         }
         u.solids.add(Solid.rod(new double[]{a, y, 0}, 2, zs, zk, Math.max(rv1, joint), 0));
         u.solids.add(Solid.rod(new double[]{a, y, 0}, 2, zk, zb1, Math.max(rb + .03, .5 * di), 0));
@@ -374,7 +415,7 @@ final class PumpDesign extends UnitDesign {
         }
         // The balance line, from the head's rim up over the barrel on the -x side and into the suction neck; its flanged joints.
         double rl = .02 + .04 * d, xb = a - .5 * rf, yb = y + rf + .1, zm = zh0 + th / 2;
-        u.line(rl, Material.PIPE, new double[]{a - .47 * rf, y + .82 * rf, zm}, new double[]{xb, yb, zm}, new double[]{xb, yb, zs}, new double[]{a - .25 * s, yb, zs});
+        u.roundedTube(rl, ProcessUnit.tubeSides(rl), Material.PIPE, new double[]{a - .47 * rf, y + .82 * rf, zm}, new double[]{xb, yb, zm}, new double[]{xb, yb, zs}, new double[]{a - .25 * s, yb, zs});
         if (fine) for (double zq : new double[]{zm + .3, zs - .35})
             pipework.cylinder(Frame.of(new double[]{xb, yb, 0}, 2, 1), 2.3 * rl, zq, zq + .05, 8, Material.FLANGE);
         // The drains: two stubs from the barrel's underside on the -x side down to a header along the baseplate, a hand valve
@@ -383,8 +424,11 @@ final class PumpDesign extends UnitDesign {
         double[] drains = {z0 + .3 * (z1 - z0), z0 + .68 * (z1 - z0)};
         if (fine) {
             for (double z : drains)
-                u.line(.02, Material.PIPE, new double[]{a - .6 * rc, y - .78 * rc, z}, new double[]{a - .6 * rc, yh, z}, new double[]{xh, yh, z});
+                u.roundedTube(.02, 6, Material.PIPE, new double[]{a - .6 * rc, y - .78 * rc, z}, new double[]{a - .6 * rc, yh, z}, new double[]{xh, yh, z});
             u.line(.025, Material.PIPE, new double[]{xh, yh, drains[0] - .3}, new double[]{xh, yh, drains[1] + .3});
+            for (double z : new double[]{drains[0] + .10, drains[1] - .10})
+                TubeSupport.draw(u.mesh, Frame.of(new double[]{xh, yh, z}, 2, 1),
+                        .025, 6, new double[]{0, 1, 0}, yh - top);
             for (double z : new double[]{drains[0] - .16, drains[1] + .16}) handValve(u, xh, yh, z);
         }
         // The brackets, the seal chambers and their glands at both ends; the shaft through them.
@@ -434,8 +478,12 @@ final class PumpDesign extends UnitDesign {
         if (fine) u.line(.015, Material.PIPE, new double[]{xc, top + .3, zc - .03}, new double[]{xc, yl, zc - .03}, new double[]{xc, yl, zc}, new double[]{xc, y - .5 * rt, zc}, new double[]{a + .7 * rt, y - .5 * rt, zc});
         if (fine) u.line(.015, Material.PIPE, new double[]{xc, yl, zc}, new double[]{xc, yl, zdh}, new double[]{xc, y - .5 * rb, zdh}, new double[]{a + .7 * rb, y - .5 * rb, zdh});
         // The pump's suction from the reservoir, along the baseplate.
-        if (fine && tank > top + .1 && cz1 - cz0 > .4)
-            u.line(.02, Material.PIPE, new double[]{xc, top + .08, zc + .34}, new double[]{xc, top + .08, cz0 + .1}, new double[]{a + .7 * rc, top + .08, cz0 + .1});
+        if (fine && tank > top + .1 && cz1 - cz0 > .4) {
+            double suctionRun = (zc + .34 + cz0 + .1) / 2;
+            u.roundedTube(.02, 6, Material.PIPE, new double[]{xc, top + .08, zc + .34}, new double[]{xc, top + .08, cz0 + .1}, new double[]{a + .7 * rc, top + .08, cz0 + .1});
+            TubeSupport.draw(u.mesh, Frame.of(new double[]{xc, top + .08, suctionRun}, 2, 1),
+                    .02, 6, new double[]{0, 1, 0}, .08);
+        }
         // The shaft end: the half coupling under its guard, the driver joined by a shaft block beyond the face.
         u.coupling(a, y, zb1, face, 1, rs, top, ProcessUnit.shown(u.shape.duty().speed()), EquipmentShape.ShaftEnd.Role.DRIVEN_INPUT);
         // The baseplate on its grout line and chamfered plinth, both to the coupling's face.

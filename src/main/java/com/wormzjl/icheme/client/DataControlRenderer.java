@@ -34,18 +34,13 @@ public final class DataControlRenderer {
             ResourceLocation.fromNamespaceAndPath(IChemE.MOD_ID, "textures/misc/instrument.png");
     private static final RenderType SOLID = RenderType.entitySolid(WHITE),
             GHOST = RenderType.entityTranslucent(WHITE);
-    private static final RenderType JACKET =
-            RenderType.entityCutoutNoCull(net.minecraft.world.inventory.InventoryMenu.BLOCK_ATLAS);
 
-    private record PortMesh(List<Mesh.Polygon> polygons, net.minecraft.core.Direction outward) {}
-
-    private static final com.wormzjl.icheme.science.equipment.BoundedCache<DataPort, PortMesh> PORTS = new com.wormzjl.icheme.science.equipment.BoundedCache<>(2048);
+    private static final com.wormzjl.icheme.science.equipment.BoundedCache<DataPort, List<Mesh.Polygon>> PORTS = new com.wormzjl.icheme.science.equipment.BoundedCache<>(2048);
     private static RenderDetail detail = RenderDetail.NORMAL;
 
     /**
-     * The ports drawn, gathered every {@link #HOST_TICKS} ticks or on a new level, as the instrument renderer gathers its hosts
-     * (finding C13, batch 2026-11-13-codebase-review): a port placed or removed shows up to 5 ticks late. Each keeps its
-     * frustum box, so a frame tests the boxes and draws.
+     * The ports drawn, gathered every {@link #HOST_TICKS} ticks, on a new level, or after socket-host changes.
+     * Each keeps its frustum box, so a frame tests the boxes and draws.
      */
     private static final int HOST_TICKS = 5;
 
@@ -55,43 +50,29 @@ public final class DataControlRenderer {
     private static long shownAt = Long.MIN_VALUE;
     private static Level shownIn;
 
-    private record RackCable(
-            RackGeometry.Rack rack,
-            RackGeometry.Lane lane,
-            ConduitGeometry.Key geometry,
-            boolean marked) {}
-
-    private static final com.wormzjl.icheme.science.equipment.BoundedCache<RackCable, List<Mesh.Polygon>> CABLES = new com.wormzjl.icheme.science.equipment.BoundedCache<>(2048);
-
     private record LeadMesh(Direction outward, Vec3 end, CableMedium medium) {}
 
+    /** The laying tool's lead ghost; placed leads and rack cables are in their host cell's chunk model (CableBake). */
     private static final com.wormzjl.icheme.science.equipment.BoundedCache<LeadMesh, List<Mesh.Polygon>> LEADS = new com.wormzjl.icheme.science.equipment.BoundedCache<>(2048);
 
-    private record CableMesh(
-            com.wormzjl.icheme.client.model.ConduitModel.Finish finish,
-            List<Mesh.Polygon> polygons) {}
-
-    private static final com.wormzjl.icheme.science.equipment.BoundedCache<CableMesh, List<net.minecraft.client.renderer.block.model.BakedQuad>>
-            BAKED = new com.wormzjl.icheme.science.equipment.BoundedCache<>(2048);
-
-    /**
-     * Level of detail (batch 2026-11-09-lod-rendering, A3): a gland while its 0.15 m covers 2 px (58 m at 1080 lines),
-     * a lead or a rack's cables while a conduit's outside covers a pixel (96 m), each also in view.
-     */
+    /** Level of detail (batch 2026-11-09-lod-rendering, A3): a gland while its 0.15 m covers 2 px (58 m at 1080 lines), also in view. */
     private static final double GLAND = .15;
 
-    private static final RenderLod.Tiers<UUID> GLANDS = new RenderLod.Tiers<>(2),
-            LEADS_SEEN = new RenderLod.Tiers<>(1);
-    private static final RenderLod.Tiers<BlockPos> RACKS = new RenderLod.Tiers<>(1);
+    private static final RenderLod.Tiers<UUID> GLANDS = new RenderLod.Tiers<>(2);
 
     private DataControlRenderer() {}
 
     public static <T extends net.minecraft.world.level.block.entity.BlockEntity & DataPort.Owner> void loaded(T box) {
-        PANELS.add(box);
+        if (PANELS.add(box)) socketsChanged(box.getLevel());
     }
 
     public static void unloaded(net.minecraft.world.level.block.entity.BlockEntity box) {
-        PANELS.remove(box);
+        if (PANELS.remove(box)) socketsChanged(box.getLevel());
+    }
+
+    /** Gather live sockets on the next draw after the active level's socket hosts change. */
+    public static void socketsChanged(Level level) {
+        if (shownIn == level) shownIn = null;
     }
 
     /** The loaded pollution monitors (WP10): their sockets are drawn and aimed at as the controllers' are. */
@@ -99,11 +80,11 @@ public final class DataControlRenderer {
             Collections.newSetFromMap(new WeakHashMap<>());
 
     public static void loaded(PollutionMonitorBlockEntity monitor) {
-        MONITORS.add(monitor);
+        if (MONITORS.add(monitor)) socketsChanged(monitor.getLevel());
     }
 
     public static void unloaded(PollutionMonitorBlockEntity monitor) {
-        MONITORS.remove(monitor);
+        if (MONITORS.remove(monitor)) socketsChanged(monitor.getLevel());
     }
 
     public static Map<UUID, DataPort> ports(Level level, Vec3 centre, double radius) {
@@ -247,49 +228,10 @@ public final class DataControlRenderer {
             if (GLANDS.of(port.id(), view.pixels(GLAND, at.distanceToSqr(camera))) != 0
                     || !frustum.isVisible(seen.box())) continue;
             var mesh = PORTS.computeIfAbsent(port, p -> portMesh(mc.level, p));
-            draw(pose, buffers, camera, port.centre(), mesh.polygons(), 0, 255);
+            draw(pose, buffers, camera, port.centre(), mesh, 0, 255);
         }
-        for (var piece : com.wormzjl.icheme.world.level.block.LinePieces.visible(mc.level)) {
-            var port = piece.port();
-            double d2 = port.centre().distanceToSqr(camera);
-            if (d2 < 96 * 96
-                    && LEADS_SEEN.of(port.id(), view.pixels(ConduitGeometry.OUTSIDE, d2)) == 0
-                    && frustum.isVisible(new AABB(port.centre(), port.cablePoint()).inflate(.2)))
-                drawLead(pose, buffers, camera, port, false);
-        }
-        for (var rack : PipeRackBlockEntity.clientRacks())
-            if (rack.getLevel() == mc.level
-                    && rack.getBlockPos().getCenter().distanceToSqr(camera) < 96 * 96
-                    && RACKS.of(
-                                    rack.getBlockPos(),
-                                    view.pixels(
-                                            ConduitGeometry.OUTSIDE,
-                                            rack.getBlockPos().getCenter().distanceToSqr(camera)))
-                            == 0
-                    && frustum.isVisible(new AABB(rack.getBlockPos()).inflate(.5)))
-                for (var cable : rack.cables()) {
-                    var at = rack.getBlockPos();
-                    var key =
-                            new RackCable(
-                                    rack.rack(),
-                                    rack.cableLane(cable),
-                                    cable.geometry(),
-                                    ConduitGeometry.markedAt(at.getX(), at.getY(), at.getZ()));
-                    drawCable(
-                            pose,
-                            buffers,
-                            camera,
-                            Vec3.atLowerCornerOf(at),
-                            CABLES.computeIfAbsent(
-                                    key,
-                                    k ->
-                                            ConduitGeometry.lane(
-                                                    k.rack(), k.lane(), k.geometry(), k.marked())),
-                            cable.geometry().medium());
-                }
         CableLayingClient.draw(pose, buffers, camera);
         buffers.endBatch(SOLID);
-        buffers.endBatch(JACKET);
         buffers.endBatch(GHOST);
         buffers.endBatch(RenderType.lines());
     }
@@ -298,7 +240,7 @@ public final class DataControlRenderer {
      * A socket's gland, drawn around the origin. It sits on a junction box unless it is the
      * equipment's own service-case socket, which the plan draws without one.
      */
-    private static PortMesh portMesh(Level level, DataPort port) {
+    private static List<Mesh.Polygon> portMesh(Level level, DataPort port) {
         var out = port.outward();
         var medium = port.kind().medium();
         boolean box = false;
@@ -312,74 +254,25 @@ public final class DataControlRenderer {
                         box = socket.junctionBox();
         }
         var outward = new double[] {out.getStepX(), out.getStepY(), out.getStepZ()};
-        return new PortMesh(
-                SocketGeometry.polygons(new double[] {0, 0, 0}, outward, box, medium, detail, compact), out);
+        return SocketGeometry.polygons(new double[] {0, 0, 0}, outward, box, medium, detail, compact);
     }
 
     /**
      * The ghost and the placed line include the same short connection from the socket to its route
      * entry.
      */
-    public static void drawLead(
-            PoseStack pose, MultiBufferSource buffers, Vec3 camera, DataPort port, boolean ghost) {
+    public static void drawLeadGhost(
+            PoseStack pose, MultiBufferSource buffers, Vec3 camera, DataPort port) {
         if (port == null) return;
-        var outward = port.face().getOpposite();
-        var end = port.cablePoint().subtract(port.centre());
-        var polygons =
-                LEADS.computeIfAbsent(
-                        new LeadMesh(outward, end, port.kind().medium()),
-                        k ->
-                                ConduitGeometry.lead(
-                                        new double[] {
-                                            outward.getStepX(),
-                                            outward.getStepY(),
-                                            outward.getStepZ()
-                                        },
-                                        new double[] {end.x, end.y, end.z},
-                                        new double[] {
-                                            outward.getStepX(),
-                                            outward.getStepY(),
-                                            outward.getStepZ()
-                                        },
-                                        k.medium()));
-        if (ghost)
-            draw(
-                    pose,
-                    buffers,
-                    camera,
-                    port.centre(),
-                    polygons,
-                    port.kind().medium().colour(),
-                    135);
-        else drawCable(pose, buffers, camera, port.centre(), polygons, port.kind().medium());
+        draw(pose, buffers, camera, port.centre(), lead(port), port.kind().medium().colour(), 135);
     }
 
-    /**
-     * Rack lanes, connector leads and chunk-baked conduit blocks use the same painted-metal finish.
-     */
-    private static void drawCable(
-            PoseStack pose,
-            MultiBufferSource buffers,
-            Vec3 camera,
-            Vec3 origin,
-            List<Mesh.Polygon> polygons,
-            CableMedium medium) {
-        var finish = com.wormzjl.icheme.client.model.ConduitModel.finish(medium);
-        if (finish == null) return;
-        var quads =
-                BAKED.computeIfAbsent(
-                        new CableMesh(finish, polygons), k -> k.finish().bake(k.polygons()));
-        var shift = origin.subtract(camera);
-        pose.pushPose();
-        pose.translate(shift.x, shift.y, shift.z);
-        int light =
-                LevelRenderer.getLightColor(
-                        Minecraft.getInstance().level, BlockPos.containing(origin));
-        var consumer = buffers.getBuffer(JACKET);
-        for (var quad : quads)
-            consumer.putBulkData(
-                    pose.last(), quad, 1, 1, 1, 1, light, OverlayTexture.NO_OVERLAY, true);
-        pose.popPose();
+    private static List<Mesh.Polygon> lead(DataPort port) {
+        var outward = port.face().getOpposite();
+        var end = port.cablePoint().subtract(port.centre());
+        return LEADS.computeIfAbsent(
+                new LeadMesh(outward, end, port.kind().medium()),
+                k -> com.wormzjl.icheme.client.model.CableBake.leadPolygons(k.outward(), k.end(), k.medium()));
     }
 
     public static void draw(

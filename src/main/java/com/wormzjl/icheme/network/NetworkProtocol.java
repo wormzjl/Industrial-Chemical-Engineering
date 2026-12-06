@@ -53,10 +53,23 @@ package com.wormzjl.icheme.network;
  * set point's index ({@code index} in the program edit's saved form and in the view's handle and Outputs rows).
  * {@code icheme-33} (batch 2026-12-01-control-system, brief 20): a display wall's own settings ({@code control_wall}: menu,
  * sequence, revision, layout, title, readings, framed part) and a right-click on a wall ({@code control_wall_open}: origin, kind, key).</p>
+ * {@code icheme-34} adds a display wall's DCS source ({@code control_wall_link}) and the terminal's viewport
+ * ({@code control_dcs_viewport}); the wall's own settings ({@code control_wall}) leave.
+ * {@code icheme-35} carries the Piping Multitool's mode in its menu opening data and settings packet.
+ * {@code icheme-36} adds a DCS stream's label or route edit ({@code control_stream}).
+ * {@code icheme-37} lets a DCS browse request select a stream and a stream route edit require an expected route.
+ * {@code icheme-38} carries the Piping Multitool's rack preference in its menu opening data and settings packet.
+ * {@code icheme-39} drops the unread fields of the display wall's payloads and views: the key of {@code control_wall_open},
+ * the online tick of {@code control_wall_display},
+ * each {@code wallLinks} row's {@code revision}, and a picked stream's ({@code pickStream}) {@code tick} and composition
+ * {@code massFraction}; its flows are now the net transport. The wall's own settings payload ({@code control_wall},
+ * {@code WallEdit}) was removed in the same batch. A built vessel's plant-sheet tile names each nozzle port's direction.
+ * {@code icheme-40} carries an alarm beacon's horn sound ({@code AlarmSound}, by name) in {@code alarm_edit}'s settings and the
+ * beacon's settings view.
  */
 public final class NetworkProtocol {
     /** The version every registrar of the mod carries. */
-    public static final String VERSION = "icheme-33";
+    public static final String VERSION = "icheme-40";
 
     private NetworkProtocol() {
     }

@@ -342,7 +342,7 @@ final class ControlPageSheets {
         d.status("Regulating", Palette.MUTED);
         // The valve's own Sensor group lists what ValveSignal.choices sends: its pressure probes and flowmeters, "<label> / <KIND>".
         // None is selected: the valve's own law stands open and its own controller (Auto) holds the level through its plan.
-        var lead = DeviceColumn.sensors(List.of(new DeviceColumn.SensorChoice("FT-0021 / FLOW", null, false, DeviceColumn.SENSOR_KEY + FLOW)), true, GuiPrototypes.TEXTS);
+        var lead = DeviceColumn.sensors(List.of(new DeviceColumn.SensorChoice("FT-0021 / FLOW", null, false, DeviceColumn.SENSOR_KEY + FLOW)), null, true, GuiPrototypes.TEXTS);
         var in = new DeviceColumn.Input(TopologyCompiler.Kind.VALVE, true, false, true, "bar", "°C", "/s", DeviceColumn.Valve.UNCONFIGURED,
                 new DeviceColumn.Opening(0.43, "CONTROLLING"), false, null, null, lead, null,
                 List.of(GuiPrototypes.meter("temperature", "64.6", "°C"), GuiPrototypes.meter("throughput", "3.42", "kg/s")), null, null);

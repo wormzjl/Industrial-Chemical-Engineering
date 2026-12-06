@@ -55,7 +55,13 @@ public final class ConduitGeometry {
     }
 
     public static List<Polygon> polygons(Key key, boolean marked) {
-        var body = LineGeometry.conduit(key.joints(), key.offsets(), key.medium().outside());
+        return polygons(key, marked, true);
+    }
+
+    static List<Polygon> polygons(Key key, boolean marked, boolean plainConduit) {
+        double outside = key.medium().outside();
+        var bend = plainConduit ? ConduitBend.fit(key.joints(), key.offsets(), outside) : null;
+        var body = LineGeometry.conduit(key.joints(), key.offsets(), outside, bend);
         var out = new ArrayList<>(finish(body));
         int drawn = key.joints();
         if (drawn == 0) drawn = 48;
@@ -124,7 +130,7 @@ public final class ConduitGeometry {
             RackGeometry.Rack rack, RackGeometry.Lane lane, Key geometry, boolean marked) {
         var actual = laneKey(rack, lane, geometry);
         return displaced(rack, lane, geometry)
-                ? polygons(actual, marked)
+                ? polygons(actual, marked, false)
                 : lane(rack, lane, geometry.medium(), marked);
     }
 
@@ -155,7 +161,7 @@ public final class ConduitGeometry {
     public static List<double[]> laneBoxes(
             RackGeometry.Rack rack, RackGeometry.Lane lane, Key geometry) {
         return displaced(rack, lane, geometry)
-                ? boxes(laneKey(rack, lane, geometry))
+                ? fittedBoxes(laneKey(rack, lane, geometry))
                 : RackGeometry.boxes(rack, lane);
     }
 
@@ -187,11 +193,15 @@ public final class ConduitGeometry {
     public static List<double[]> leadPoints(double[] outward, double[] end, double[] entering) {
         double along = dot(end, outward);
         var lateral = sub(end, scale(outward, along));
+        double offsetSquared = dot(lateral, lateral);
         boolean parallel = dot(outward, entering) > .99;
-        if (parallel && along <= .08 && dot(lateral, lateral) < .025 * .025)
-            return List.of(); // The placed line already enters the gland.
-        if (parallel && along > 0 && dot(lateral, lateral) < 1e-12)
-            return List.of(new double[3], end.clone());
+        if (parallel && offsetSquared < .025 * .025) {
+            if (along <= SocketGeometry.GLAND_FRONT) return List.of();
+            if (offsetSquared < 1e-12) return List.of(new double[3], end.clone());
+            // Join a slightly offset entry with a slant between two face-normal legs.
+            var leg = scale(outward, Math.min(.18, along / 4));
+            return List.of(new double[3], leg, sub(end, leg), end.clone());
+        }
         double tail = parallel ? Math.min(.18, Math.max(0, .4 * along)) : .18;
         var p = scale(outward, tail);
         var q = sub(end, scale(entering, tail));
@@ -344,8 +354,13 @@ public final class ConduitGeometry {
         }
     }
 
-    /** The shared pipe selection envelope, also used by removal previews. */
+    /** The drawn conduit envelope, also used by removal previews. */
     public static List<double[]> boxes(Key key) {
+        var bend = ConduitBend.fit(key.joints(), key.offsets(), key.medium().outside());
+        return bend == null ? fittedBoxes(key) : bend.boxes();
+    }
+
+    private static List<double[]> fittedBoxes(Key key) {
         return LineSelection.boxes(
                 key.joints(), 5, PipeSizes.code(key.medium().outside()), key.offsets());
     }

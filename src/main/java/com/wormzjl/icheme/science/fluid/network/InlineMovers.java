@@ -45,18 +45,34 @@ public final class InlineMovers {
         };
     }
 
+    /** The design liquid a rating is made on, kg/m³: water. A set-flow pump's rise limit is set for it ({@link FlowControl.Pump#riseLimit}). */
+    public static final double DESIGN_LIQUID_DENSITY = 1000;
+
     /**
-     * A mover's rated shaft power, W, a design figure shown before any slice exists ({@link #ratedDraw}; a held column pump
-     * books it, W5 of batch 2026-11-10-column-failure-modes): a machine's law at its rated flow and full speed, another mover's
-     * {@link #shaftPower} at its set flow and its rise limit, on the design fluids: water at 1000 kg/m³, or dry air at 1 bar
-     * and 300 K, whose heat capacity ratio is 1.4 (no wet share).
+     * A mover's rated shaft power, W, a design figure shown before any slice exists ({@link #ratedDraw}): a machine's law at
+     * its rated flow and full speed, another mover's {@link #shaftPower} at its set flow and its rise limit, on the design
+     * fluids: water at {@link #DESIGN_LIQUID_DENSITY}, or dry air at 1 bar and 300 K, whose heat capacity ratio is 1.4 (no
+     * wet share).
      */
     public static double ratedShaftPower(FlowControl.Mover mover) {
-        if (mover instanceof FlowControl.Machine machine) {
-            double rho = machine.liquid() ? 1000 : 100000 / (287.05 * 300);
-            return machine.law().shaftPower(machine.law().ratedFlow(), 1, rho, 100000, 1.4);
-        }
-        double rho = mover.liquid() ? 1000 : 1.161;
-        return shaftPower(mover, mover.requestedVolumeFlow() * rho, mover.riseLimit(rho, 100000, 1000, 1.4), rho, 100000, 1.4, 1);
+        return rated(mover, mover.liquid() ? DESIGN_LIQUID_DENSITY : mover instanceof FlowControl.Machine ? 100000 / (287.05 * 300) : 1.161);
+    }
+
+    /**
+     * A liquid mover's rated shaft power, W, on the liquid it pumps, of density {@code density} kg/m³ (a held column pump
+     * books it, W5 of batch 2026-11-10-column-failure-modes; owner decision D5 of the Codex GUI/runtime review): its rating
+     * read on that liquid, at the same rated point, flow and head. A centrifugal pump's {@code P_r = ρ g Q_r H_r / η} scales
+     * with the density ({@link com.wormzjl.icheme.science.machine.CentrifugalPump#ratedShaftPower}), {@code ρ / 1000} of its
+     * figure on water, as a set-flow pump's head on what it is fed does. With no density (NaN, none yet) or for a gas mover:
+     * {@link #ratedShaftPower(FlowControl.Mover)}, on the design fluid.
+     */
+    public static double ratedShaftPower(FlowControl.Mover mover, double density) {
+        return mover.liquid() && density > 0 ? rated(mover, density) : ratedShaftPower(mover);
+    }
+
+    /** The rated point's shaft power on fluid of density {@code rho}, kg/m³, at 1 bar and a heat capacity ratio of 1.4. */
+    private static double rated(FlowControl.Mover mover, double rho) {
+        if (mover instanceof FlowControl.Machine machine) return machine.law().shaftPower(machine.law().ratedFlow(), 1, rho, 100000, 1.4);
+        return shaftPower(mover, mover.requestedVolumeFlow() * rho, mover.riseLimit(rho, 100000, DESIGN_LIQUID_DENSITY, 1.4), rho, 100000, 1.4, 1);
     }
 }

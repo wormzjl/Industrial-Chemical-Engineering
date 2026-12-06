@@ -21,9 +21,26 @@ public final class FlowsheetPanel {
     private FlowsheetPanel() {}
 
     /** The panel's width ({@code SimulatorFrame.panel}) and the trend well's height inside it. */
-    public static final int WIDTH = 182, TREND = 56;
+    public static final int WIDTH = 182, TREND = 68;
     /** The most readings an equipment's panel lists before "and n more". */
     public static final int READINGS = 8;
+
+    public static List<Column.Row> stream(String name, boolean editable, HeatControlColumn.Texts t) {
+        var rows = new ArrayList<Column.Row>();
+        if (!name.isEmpty()) rows.add(new Column.Paragraph(name, Palette.MUTED));
+        if (editable) rows.add(new Column.Buttons(List.of(new Column.Button("stream:rename",
+                t.get("control.flowsheet.stream.rename"), true, t.get("control.flowsheet.stream.rename.hint")))));
+        return List.of(new Column.Group(t.get("control.flowsheet.stream"), t.get("control.flowsheet.stream.hint"), rows));
+    }
+
+    public static List<Column.Row> routeActions(boolean undo, boolean redo, boolean reset, HeatControlColumn.Texts t) {
+        return List.of(new Column.Group(t.get("control.flowsheet.route"), null, List.of(
+                new Column.Buttons(List.of(
+                        new Column.Button("route:undo", t.get("flowsheet.frame.undo"), undo, t.get("control.flowsheet.route.undo.hint")),
+                        new Column.Button("route:redo", t.get("flowsheet.frame.redo"), redo, t.get("control.flowsheet.route.redo.hint")))),
+                new Column.Buttons(List.of(new Column.Button("route:reset", t.get("control.flowsheet.route.reset"), reset,
+                        t.get("control.flowsheet.route.reset.hint")))))));
+    }
 
     /**
      * An active alarm: its instrument's key and ID (a program alarm's: its controller's), its words; (brief 15) its alarm id,

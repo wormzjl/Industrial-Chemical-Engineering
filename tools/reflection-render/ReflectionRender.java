@@ -26,9 +26,9 @@ import java.util.regex.Pattern;
 /**
  * Software renders of the equipment reflection pass (batch 2026-11-18-equipment-reflections): a drum, a column, a
  * 4 m column, an exchanger and a pump, each from above and from below, as the chunk mesh draws them without the pass
- * (shade and baked sheen) and with it (shade without sheen times {@link ReflectionLaw#kept}, plus {@link ReflectionLaw#added}
- * with the classes of {@link ReflectionClass}): the production law
- * and table, not a copy. Colours: each material's sprite mean from the shell model JSON, painted ones in the default
+ * (shade and baked sheen) and with it (shade without sheen times {@link ReflectionLawMirror.Blend#kept}, plus
+ * {@link ReflectionLawMirror.Blend#added} with the classes of {@link ReflectionClass}): the production table and the
+ * shader's Java twin in the test sources, not a copy. Colours: each material's sprite mean from the shell model JSON, painted ones in the default
  * paint (RAL 9006 body, RAL 7031 structure). Sky: the law's preview constants at noon-like daylight, the sun at 44 degrees
  * in the east. Lightmap full, no fog, no textures, no nozzles (the pass draws none).
  *
@@ -242,9 +242,8 @@ public final class ReflectionRender {
                     double[] c = {base[0] * sh, base[1] * sh, base[2] * sh};
                     if (pass && type != null) {
                         double[] v = unit(new double[]{eye[0] - p[0], eye[1] - p[1], eye[2] - p[2]});
-                        double add = ReflectionLaw.added(n, v, type, ReflectionLaw.HORIZON, light, 1, contact, 1);
-                        double kept = ReflectionLaw.kept(n, v, type, 1, contact, 1);
-                        for (int i = 0; i < 3; i++) c[i] = c[i] * kept + add;
+                        var blend = ReflectionLawMirror.sample(n, v, type, ReflectionLawMirror.HORIZON, light, 1, contact, 1);
+                        for (int i = 0; i < 3; i++) c[i] = c[i] * blend.kept() + blend.added();
                     }
                     image.setRGB(px, py, rgb(c));
                 }

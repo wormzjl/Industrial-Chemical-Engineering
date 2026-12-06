@@ -6,6 +6,7 @@ import com.wormzjl.icheme.world.item.PipeLayingToolItem;
 import com.wormzjl.icheme.world.level.block.*;
 
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.phys.Vec3;
@@ -304,8 +305,15 @@ public final class LineToolSession<C, S, P> {
     private static LineToolSession<?, ?, ?> active;
     private static int activeMode = -1;
 
+    /** The modes whose clicks are handled here; edit modes use the item's normal interaction. */
+    static boolean laying(LocalPlayer player) {
+        return LayingToolAim.holding(player)
+                && !PipeLayingToolItem.mode(LayingToolAim.held(player)).editing();
+    }
+
+    /** The session's mode code: the ordinal of the line the held tool lays (0 is a fluid pipe). */
     private static int mode(net.minecraft.world.item.ItemStack held) {
-        return PipeLayingToolItem.power(held) ? 2 : PipeLayingToolItem.data(held) ? 1 : 0;
+        return com.wormzjl.icheme.world.level.block.LineProfile.of(held).ordinal();
     }
 
     private static Context context(Minecraft mc, int mode) {
@@ -335,7 +343,7 @@ public final class LineToolSession<C, S, P> {
         if (!event.isUseItem()
                 || mc.player == null
                 || mc.level == null
-                || !LayingToolAim.holding(mc.player)) return;
+                || !laying(mc.player)) return;
         if (mc.player.getItemInHand(event.getHand()) != LayingToolAim.held(mc.player)) return;
         event.setCanceled(true);
         event.setSwingHand(false);
@@ -359,7 +367,7 @@ public final class LineToolSession<C, S, P> {
             activeMode = -1;
             return;
         }
-        boolean holding = mc.player != null && mc.level != null && LayingToolAim.holding(mc.player);
+        boolean holding = laying(mc.player);
         AssemblyToolClient.watch(mc.player, holding && mode(LayingToolAim.held(mc.player)) == 0);
         if (!holding) {
             if (active != null) active.deactivate();

@@ -10,6 +10,7 @@ import com.wormzjl.icheme.testworld.PlantBuilder;
 import com.wormzjl.icheme.world.level.block.*;
 import com.wormzjl.icheme.world.level.block.entity.*;
 
+import com.wormzjl.icheme.world.item.PipelineToolMode;
 import net.minecraft.core.*;
 import net.minecraft.gametest.framework.*;
 import net.minecraft.nbt.CompoundTag;
@@ -17,6 +18,7 @@ import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.*;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.*;
 import net.neoforged.neoforge.client.model.data.*;
@@ -63,12 +65,11 @@ public final class ConduitLayingGameTests {
                     var state = level.getBlockState(at);
                     var selection = state.getShape(level, at);
                     var collision = state.getCollisionShape(level, at);
-                    var expected =
-                            LineShapes.shape(
-                                    key.joints(),
-                                    5,
-                                    PipeSizes.code(medium.outside()),
-                                    key.offsets());
+                    // A centred conduit collides as the shared pipe shape of its bore; an offset one as the boxes of its
+                    // own drawn line (an offset two-ended run is a swept bend, ConduitBend).
+                    var expected = offset == 0
+                            ? LineShapes.shape(key.joints(), 5, PipeSizes.code(medium.outside()), key.offsets())
+                            : boxes(ConduitGeometry.boxes(key));
                     helper.assertTrue(
                             !collision.isEmpty(),
                             "Conduit physical collision is disabled: " + medium);
@@ -83,10 +84,17 @@ public final class ConduitLayingGameTests {
                                     collision,
                                     expected,
                                     net.minecraft.world.phys.shapes.BooleanOp.NOT_SAME),
-                            "Conduit bypassed shared pipe shape: " + medium);
+                            "Conduit collision is not its line's shape: " + medium + " joints " + joints + " offset " + offset);
                     level.removeBlock(at, false);
                 }
         helper.succeed();
+    }
+
+    private static net.minecraft.world.phys.shapes.VoxelShape boxes(List<double[]> boxes) {
+        var shape = net.minecraft.world.phys.shapes.Shapes.empty();
+        for (var b : boxes)
+            shape = net.minecraft.world.phys.shapes.Shapes.or(shape, net.minecraft.world.phys.shapes.Shapes.box(b[0], b[1], b[2], b[3], b[4], b[5]));
+        return shape;
     }
 
     @GameTest(template = "empty", timeoutTicks = 100, batch = "conduit-hand-placement")
@@ -179,6 +187,42 @@ public final class ConduitLayingGameTests {
         exercise(helper, CableMedium.POWER, true);
     }
 
+    @GameTest(template = "empty", timeoutTicks = 100, batch = "inline-pump-break")
+    public static void breakingAnInlinePumpRemovesItsLeadAndKeepsTheCable(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var facts = FluidWorldAuthority.find(level.getServer()).orElseThrow().controls().facts();
+        var centre = helper.absolutePos(new BlockPos(3, 3, 3));
+        var pipe = ModBlocks.FLUID_PIPE.get().defaultBlockState()
+                .setValue(FluidDeviceBlock.FACING, Direction.EAST);
+        level.setBlock(centre.west(), pipe, Block.UPDATE_ALL);
+        level.setBlock(centre.east(), pipe, Block.UPDATE_ALL);
+        level.setBlock(centre, FluidPumpStartupGameTests.inlinePump(Direction.EAST), Block.UPDATE_ALL);
+        var pump = (FluidDeviceBlockEntity) level.getBlockEntity(centre);
+        helper.startSequence().thenWaitUntil(() -> helper.assertTrue(pump.instruments().powerPort() != null,
+                "Waiting for the in-line pump's power socket")).thenExecute(() -> {
+            var port = pump.instruments().powerPort();
+            var site = new DataBus.Site(port.dimension(), port.cell(), 0);
+            level.setBlock(site.cell(), ModBlocks.POWER_CABLE.get().defaultBlockState(), Block.UPDATE_ALL);
+            var wire = (ConduitBlockEntity) level.getBlockEntity(site.cell());
+            var key = new ConduitGeometry.Key(0, 0, CableMedium.POWER)
+                    .connect(port.face().ordinal(), port.u(), port.v());
+            var cable = new DataBus.Cable(site, key, 0, Map.of(port.face(), port.id()));
+            wire.configure(cable);
+            LinePieces.flush(level.getServer());
+            var piece = new LinePieces.Piece(port, site);
+            helper.assertTrue(LinePieces.visible(level).contains(piece), "The wired pump must have a lead before it breaks");
+
+            helper.assertTrue(level.destroyBlock(centre, false), "The pump did not break");
+            LinePieces.flush(level.getServer());
+            helper.assertTrue(level.getBlockState(centre).isAir(), "A block remains where the pump broke");
+            helper.assertTrue(facts.port(port.id()) == null, "The broken pump's electrical socket is still registered");
+            helper.assertTrue(!LinePieces.visible(level).contains(piece), "The broken pump's lead is still drawn");
+            helper.assertTrue(cable.equals(facts.cable(site)), "Breaking the pump changed the cable");
+            helper.assertTrue(level.getBlockState(centre.west()).is(pipe.getBlock())
+                    && level.getBlockState(centre.east()).is(pipe.getBlock()), "Breaking the pump removed adjacent pipes");
+        }).thenSucceed();
+    }
+
     @GameTest(template = "empty", timeoutTicks = 500, batch = "data-direct")
     public static void dataLayingBindsItsControllerAndMotor(GameTestHelper helper) {
         exercise(helper, CableMedium.DATA, false);
@@ -238,11 +282,7 @@ public final class ConduitLayingGameTests {
             for (int x = 0; x <= 6; x++)
                 level.setBlock(owner.east(x), Blocks.AIR.defaultBlockState(), 3);
             var tool = new ItemStack(ModItems.PIPE_LAYING_TOOL.get());
-            tool.set(
-                    medium == CableMedium.POWER
-                            ? ModItems.PIPE_LAYING_POWER.get()
-                            : ModItems.PIPE_LAYING_DATA.get(),
-                    true);
+            tool.set(ModItems.PIPE_LAYING_MODE.get(), medium == CableMedium.POWER ? PipelineToolMode.POWER : PipelineToolMode.DATA);
             player.setItemInHand(InteractionHand.MAIN_HAND, tool);
             var item =
                     (medium == CableMedium.POWER ? ModItems.POWER_CABLE : ModItems.DATA_CABLE)
@@ -397,7 +437,7 @@ public final class ConduitLayingGameTests {
         level.setBlock(at, ModBlocks.PIPE_RACK.get().defaultBlockState(), 3);
         var rack = (PipeRackBlockEntity) level.getBlockEntity(at);
         for (var medium : CableMedium.values()) {
-            int arms = RackGeometry.runs(rack.rack());
+            int arms = 1 << Direction.NORTH.ordinal() | 1 << Direction.SOUTH.ordinal();
             var lane =
                     new RackGeometry.Lane(
                             0,
@@ -458,13 +498,9 @@ public final class ConduitLayingGameTests {
             if (kind == 0)
                 tool.set(
                         ModItems.PIPE_LAYING_SETTINGS.get(),
-                        new com.wormzjl.icheme.world.item.PipelineToolItem.Settings(.1));
+                        new com.wormzjl.icheme.world.item.PipeLayingToolItem.Settings(.1));
             else
-                tool.set(
-                        kind == 1
-                                ? ModItems.PIPE_LAYING_DATA.get()
-                                : ModItems.PIPE_LAYING_POWER.get(),
-                        true);
+                tool.set(ModItems.PIPE_LAYING_MODE.get(), kind == 1 ? PipelineToolMode.DATA : PipelineToolMode.POWER);
             var item =
                     (kind == 0
                                     ? ModItems.FLUID_PIPE
@@ -772,11 +808,7 @@ public final class ConduitLayingGameTests {
                         level, new GameProfile(UUID.randomUUID(), "ConduitPlacement"));
         player.setGameMode(GameType.CREATIVE);
         var tool = new ItemStack(ModItems.PIPE_LAYING_TOOL.get());
-        tool.set(
-                medium == CableMedium.POWER
-                        ? ModItems.PIPE_LAYING_POWER.get()
-                        : ModItems.PIPE_LAYING_DATA.get(),
-                true);
+        tool.set(ModItems.PIPE_LAYING_MODE.get(), medium == CableMedium.POWER ? PipelineToolMode.POWER : PipelineToolMode.DATA);
         player.setItemInHand(InteractionHand.MAIN_HAND, tool);
         var placed = new ArrayList<BlockPos>();
         boolean[] laid = {false}, broken = {false};

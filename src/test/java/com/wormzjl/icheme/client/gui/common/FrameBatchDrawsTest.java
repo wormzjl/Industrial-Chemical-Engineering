@@ -9,6 +9,7 @@ import com.wormzjl.icheme.client.gui.common.kit.Rect;
 import com.wormzjl.icheme.client.gui.common.kit.RotarySwitch;
 import com.wormzjl.icheme.client.gui.common.kit.Skin;
 import com.wormzjl.icheme.client.gui.common.kit.Sprite;
+import com.wormzjl.icheme.world.item.PipelineToolMode;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -105,7 +106,7 @@ class FrameBatchDrawsTest {
                 new DialogColumns.Size("volume", "18.8", "m³", false));
         var screens = List.of(
                 new Screen("gauge", 246, 254, DialogColumns.gauge(new DialogColumns.Gauge(true, List.of("Pa", "kPa", "bar", "MPa"), 2, true, true), t), 2),
-                new Screen("pipeline tool", 246, 254, DialogColumns.pipelineTool(new DialogColumns.PipelineTool(true, 0, false, true, false, false), t), 2),
+                new Screen("pipeline tool", 246, 254, DialogColumns.pipelineTool(new DialogColumns.PipelineTool(PipelineToolMode.PIPE, 0, false, true), t), 2),
                 new Screen("vessel", 464, 254, DialogColumns.vessel(sizes, false, false, t), 1),
                 new Screen("machine", 464, 254, MachineColumn.rows(MachineColumnSamples.sample(MachineColumn.Kind.MOTOR, true, true, MachineColumn.Mode.SPEED, false, t), t), 0));
         var report = new ArrayList<String>();

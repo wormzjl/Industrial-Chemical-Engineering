@@ -3,7 +3,17 @@
     "stops": [
       { "anchor": "chapters" },
       { "anchor": "step" },
-      { "anchor": "media" }
+      { "anchor": "media" },
+      { "anchor": "section:items" }
+    ]
+  },
+  "guide.items": {
+    "stops": [
+      { "anchor": "search" },
+      { "anchor": "category" },
+      { "anchor": "results" },
+      { "anchor": "related" },
+      { "anchor": "chapters" }
     ]
   },
   "fluid_device.still": {
@@ -43,6 +53,7 @@
     ]
   },
   "simulator.results": {
+    "show": "simulator/run",
     "stops": [
       { "anchor": "view/0" },
       { "anchor": "view/1" },
@@ -52,6 +63,7 @@
     ]
   },
   "simulator.sizing": {
+    "show": "simulator/size",
     "stops": [
       { "anchor": "size_all" },
       { "anchor": "glass" },
@@ -60,6 +72,7 @@
     ]
   },
   "simulator.materials": {
+    "show": "simulator/materials",
     "stops": [
       { "anchor": "glass" },
       { "anchor": "status" },
@@ -75,6 +88,7 @@
     ]
   },
   "assembly.structure": {
+    "show": "building/parts",
     "stops": [
       { "anchor": "drawing" },
       { "anchor": "list" },
@@ -85,6 +99,7 @@
     ]
   },
   "assembly.operation": {
+    "show": "start/go",
     "stops": [
       { "anchor": "start" },
       { "anchor": "readout:basic_info" },
@@ -107,6 +122,7 @@
     ]
   },
   "fluid_device.tower": {
+    "show": "page:equipment_induced_draft_cooling_tower",
     "stops": [
       { "anchor": "title" },
       { "anchor": "figure" },
@@ -118,6 +134,7 @@
     ]
   },
   "fluid_device.cooler": {
+    "show": "page:equipment_air_cooler",
     "stops": [
       { "anchor": "title" },
       { "anchor": "figure" },
@@ -140,6 +157,7 @@
     ]
   },
   "fluid_device.exchanger": {
+    "show": "building/loop",
     "stops": [
       { "anchor": "title" },
       { "anchor": "group:overview.exchanger.trim" },
@@ -184,6 +202,7 @@
     ]
   },
   "fluid_device.valve": {
+    "show": "control/valve",
     "stops": [
       { "anchor": "title" },
       { "anchor": "group:device_group.valve" },
@@ -194,6 +213,7 @@
     ]
   },
   "fluid_device.pipe": {
+    "show": "building/lines",
     "stops": [
       { "anchor": "title" },
       { "anchor": "diameter" },
@@ -240,6 +260,7 @@
     ]
   },
   "fluid_device.connections": {
+    "show": "building/lines",
     "stops": [
       { "anchor": "glass" },
       { "anchor": "units" },
@@ -259,6 +280,7 @@
     ]
   },
   "fluid_device.analyser": {
+    "show": "control/analyser",
     "stops": [
       { "anchor": "channels" },
       { "anchor": "glass" },
@@ -285,14 +307,15 @@
     ]
   },
   "pipeline_tool.settings": {
+    "show": "building/lines",
     "stops": [
-      { "anchor": "title" },
-      { "anchor": "mode:pipe" },
-      { "anchor": "bore" },
-      { "anchor": "channel:0" },
-      { "anchor": "custom" },
-      { "anchor": "bare" },
-      { "anchor": "save" }
+      {"anchor": "title"},
+      {"anchor": "mode:pipe"},
+      {"anchor": "bore"},
+      {"anchor": "snap:on"},
+      {"anchor": "channel:0"},
+      {"anchor": "custom"},
+      {"anchor": "save"}
     ]
   },
   "vessel.datasheet": {
@@ -316,6 +339,7 @@
     ]
   },
   "substation.overview": {
+    "show": "control/reserve",
     "stops": [
       { "anchor": "title" },
       { "anchor": "group:substation.readings" },
@@ -323,6 +347,7 @@
     ]
   },
   "control.loop": {
+    "show": "control/loop",
     "stops": [
       { "anchor": "group:control.settings" },
       { "anchor": "on" },
@@ -334,6 +359,7 @@
     ]
   },
   "control.input": {
+    "show": "control/valve",
     "stops": [
       { "anchor": "group:control.input" },
       { "anchor": "devices:next" },
@@ -341,6 +367,7 @@
     ]
   },
   "control.output": {
+    "show": "control/loop",
     "stops": [
       { "anchor": "group:control.output" },
       { "anchor": "devices:next" },
@@ -348,6 +375,7 @@
     ]
   },
   "control.controllers": {
+    "show": "control/box",
     "stops": [
       { "anchor": "group:control.controllers" },
       { "anchor": "group:control.alarms" },
@@ -355,6 +383,7 @@
     ]
   },
   "control.column": {
+    "show": "start/go",
     "stops": [
       { "anchor": "page" },
       { "anchor": "start" },
@@ -362,6 +391,7 @@
     ]
   },
   "control.converter": {
+    "show": "start/crude",
     "stops": [
       { "anchor": "page" },
       { "anchor": "group:fluid.converter_group.mode" },
@@ -371,26 +401,27 @@
     ]
   },
   "control.console": {
+    "show": "control/console",
     "stops": [
-      { "anchor": "tabs" },
-      { "anchor": "sheet" },
-      { "anchor": "panel" },
-      { "anchor": "group:control.dcs.find" },
-      { "anchor": "trends:span:0" },
-      { "anchor": "trends:add" }
+      {"anchor": "tabs"},
+      {"anchor": "sheet"},
+      {"anchor": "panel"},
+      {"anchor": "group:control.dcs.find"},
+      {"anchor": "trends:span:0"},
+      {"anchor": "trends:add"},
+      {"anchor": "trend_plot"}
     ]
   },
   "control.wall": {
+    "show": "control/wall",
     "stops": [
-      { "anchor": "glass" },
-      { "anchor": "group:control.wall.layout" },
-      { "anchor": "group:control.wall.readings" },
-      { "anchor": "wall:add" },
-      { "anchor": "group:control.wall.title" },
-      { "anchor": "group:control.wall.view" }
+      {"anchor": "title"},
+      {"anchor": "wall:list"},
+      {"anchor": "wall:link"}
     ]
   },
   "constructor.choose": {
+    "show": "building/site",
     "stops": [
       { "anchor": "group:equipment_constructor.group.equipment" },
       { "anchor": "import" },
@@ -409,6 +440,7 @@
     ]
   },
   "constructor.design_column": {
+    "show": "building/tower",
     "stops": [
       { "anchor": "glass" },
       { "anchor": "import" },
@@ -433,12 +465,14 @@
     ]
   },
   "constructor.imports": {
+    "show": "simulator/send",
     "stops": [
       { "anchor": "group:equipment_constructor.group.imports" },
       { "anchor": "title_key" }
     ]
   },
   "alarm_beacon.settings": {
+    "show": "control/alarm",
     "stops": [
       { "anchor": "group:alarm_beacon.settings" },
       { "anchor": "name" },
@@ -486,6 +520,7 @@
     ]
   },
   "fluid_device.diverter": {
+    "show": "still/switch",
     "stops": [
       { "anchor": "title" },
       { "anchor": "figure" },
@@ -494,6 +529,7 @@
     ]
   },
   "fluid_device.ejector": {
+    "show": "page:equipment_ejector",
     "stops": [
       { "anchor": "title" },
       { "anchor": "figure" },
@@ -503,12 +539,164 @@
     ]
   },
   "fluid_device.filter": {
+    "show": "control/filter",
     "stops": [
       { "anchor": "title" },
       { "anchor": "recover" },
       { "anchor": "figure" },
       { "anchor": "glass" },
       { "anchor": "status" }
+    ]
+  },
+  "control.program": {
+    "show": "control/program",
+    "stops": [
+      {"anchor": "page:program"},
+      {"anchor": "program:diagram"},
+      {"anchor": "program:blocks"},
+      {"anchor": "templates"},
+      {"anchor": "use"},
+      {"anchor": "apply"},
+      {"anchor": "page:simple"}
+    ]
+  },
+  "fluid_device.natural_tower": {
+    "show": "page:equipment_natural_draft_cooling_tower",
+    "stops": [
+      {"anchor": "title"},
+      {"anchor": "figure"},
+      {"anchor": "glass"},
+      {"anchor": "overview:readings"},
+      {"anchor": "group:overview.cooling.thermal"},
+      {"anchor": "group:overview.cooling.basin"},
+      {"anchor": "status"}
+    ]
+  },
+  "fluid_device.desalter": {
+    "show": "page:equipment_desalter",
+    "stops": [
+      {"anchor": "title"},
+      {"anchor": "figure"},
+      {"anchor": "glass"},
+      {"anchor": "overview:readings"},
+      {"anchor": "group:device_group.desalter_controls"},
+      {"anchor": "reading:interface"},
+      {"anchor": "status"}
+    ]
+  },
+  "fluid_device.generator": {
+    "show": "still/charge",
+    "stops": [
+      {"anchor": "title"},
+      {"anchor": "power:on"},
+      {"anchor": "group:heat_group.set_point"},
+      {"anchor": "tab:composition"},
+      {"anchor": "tab:solids"},
+      {"anchor": "glass"},
+      {"anchor": "status"}
+    ]
+  },
+  "pipeline_tool.settings.data": {
+    "show": "building/lines",
+    "stops": [
+      {"anchor": "title"},
+      {"anchor": "mode:data"},
+      {"anchor": "save"}
+    ]
+  },
+  "pipeline_tool.settings.power": {
+    "show": "building/lines",
+    "stops": [
+      {"anchor": "title"},
+      {"anchor": "mode:power"},
+      {"anchor": "save"}
+    ]
+  },
+  "pipeline_tool.settings.resize": {
+    "show": "building/lines",
+    "stops": [
+      {"anchor": "title"},
+      {"anchor": "mode:resize"},
+      {"anchor": "bore"},
+      {"anchor": "save"}
+    ]
+  },
+  "pipeline_tool.settings.paint": {
+    "show": "building/lines",
+    "stops": [
+      {"anchor": "title"},
+      {"anchor": "mode:paint"},
+      {"anchor": "channel:0"},
+      {"anchor": "custom"},
+      {"anchor": "bare"},
+      {"anchor": "save"}
+    ]
+  },
+  "simulator.unit": {
+    "show": "simulator/sheet",
+    "stops": [
+      {"anchor": "title"},
+      {"anchor": "glass"}
+    ]
+  },
+  "simulator.stream": {
+    "show": "simulator/run",
+    "stops": [
+      {"anchor": "title"},
+      {"anchor": "glass"}
+    ]
+  },
+  "simulator.feed_overview": {
+    "show": "crude/contents",
+    "stops": [
+      {"anchor": "temperature"},
+      {"anchor": "flow"},
+      {"anchor": "tab/1"},
+      {"anchor": "tab/2"}
+    ]
+  },
+  "simulator.feed_composition": {
+    "show": "crude/contents",
+    "stops": [
+      {"anchor": "glass"},
+      {"anchor": "mole_basis"},
+      {"anchor": "templates"},
+      {"anchor": "paste"}
+    ]
+  },
+  "simulator.feed_solids": {
+    "stops": [
+      {"anchor": "glass"},
+      {"anchor": "tab/1"}
+    ]
+  },
+  "simulator.column_column": {
+    "show": "tower/compare",
+    "stops": [
+      {"anchor": "glass"},
+      {"anchor": "add:draw"},
+      {"anchor": "tab/3"},
+      {"anchor": "solve"}
+    ]
+  },
+  "simulator.column_feed": {
+    "stops": [
+      {"anchor": "glass"},
+      {"anchor": "tab/0"}
+    ]
+  },
+  "simulator.column_results": {
+    "show": "start/products",
+    "stops": [
+      {"anchor": "glass"},
+      {"anchor": "view:profiles"}
+    ]
+  },
+  "simulator.column_equipment": {
+    "show": "simulator/send",
+    "stops": [
+      {"anchor": "glass"},
+      {"anchor": "save_design"}
     ]
   }
 }

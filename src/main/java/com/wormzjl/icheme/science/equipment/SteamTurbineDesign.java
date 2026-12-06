@@ -368,7 +368,8 @@ final class SteamTurbineDesign extends UnitDesign {
                 m.frustum(axis, r0, r, z1, z2, n, Material.CLADDING);
                 m.annulus(axis, 0, r, z2, n, 1, Material.CLADDING);
                 for (int side = -1; side <= 1; side += 2)
-                    ProcessUnit.ledge(m, a, side, z1, r0, z2, r, shaft - th / 2, shaft + th / 2, .05 * d, true, true, Material.CLADDING);
+                    ProcessUnit.flangeLedge(m, a, side, z1, r0, z2, r, shaft - th / 2, shaft + th / 2, .05 * d, true, true,
+                            Material.CLADDING);
                 u.solids.add(ProcessUnit.Solid.rod(new double[]{a, shaft, 0}, 2, z1, z2, r, 0));
                 u.box(new double[]{a - .3 * d, base, z1 + .1 * d}, new double[]{a + .3 * d, shaft, z2 - .1 * d}, Material.GEARBOX_CASING, true);
                 inletTop = shaft + r0 + (r - r0) * (zin - z1) / (z2 - z1);

@@ -10,6 +10,7 @@ import com.wormzjl.icheme.science.equipment.*;
 import com.wormzjl.icheme.world.level.block.*;
 import com.wormzjl.icheme.world.level.block.entity.CreativePowerBlockEntity;
 
+import com.wormzjl.icheme.world.item.PipelineToolMode;
 import net.minecraft.core.*;
 import net.minecraft.gametest.framework.*;
 import net.minecraft.world.InteractionHand;
@@ -42,7 +43,7 @@ public final class CreativePowerGameTests {
         var player = FakePlayerFactory.get(level, new GameProfile(UUID.randomUUID(), "RfOmni"));
         player.setGameMode(GameType.CREATIVE);
         var tool = new ItemStack(ModItems.PIPE_LAYING_TOOL.get());
-        tool.set(ModItems.PIPE_LAYING_POWER.get(), true);
+        tool.set(ModItems.PIPE_LAYING_MODE.get(), PipelineToolMode.POWER);
         player.setItemInHand(InteractionHand.MAIN_HAND, tool);
         helper.startSequence()
                 .thenWaitUntil(

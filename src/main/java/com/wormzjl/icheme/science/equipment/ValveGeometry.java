@@ -271,16 +271,19 @@ public final class ValveGeometry {
         var mesh=new Mesh(detail);pressureBody(mesh,key,accessory);
         double half=pressureHalf(PipeSizes.outsideOf(key.outside()));
         var arrows=PortMarkings.fitting(LineGeometry.kept(mesh,key),key.facing(),-.42*half,.42*half,Math.PI/4);
-        pressureTop(mesh,key,accessory);var out=new ArrayList<>(LineGeometry.overhanging(mesh));out.addAll(arrows);
+        pressureTop(mesh,key,accessory,Material.VALVE_POSITIONER_COVER);var out=new ArrayList<>(LineGeometry.overhanging(mesh));out.addAll(arrows);
         return List.copyOf(out);
     }
     /** A placed pressure-control valve block's casting, into the line's mesh. */
-    static void pressure(Mesh mesh,LineGeometry.Key key){pressureBody(mesh,key,false);pressureTop(mesh,key,false);}
+    static void pressure(Mesh mesh,LineGeometry.Key key){pressureBody(mesh,key,false);pressureTop(mesh,key,false,Material.VALVE_POSITIONER_COVER);}
     /**
-     * The casting on a host pipe, its bore open, into {@code mesh} at the mesh's transform, which places the unit cell
-     * (batch 2026-11-24-test-world-desalter, D5: an equipment's built-in control valve, {@code DesalterDesign}).
+     * The normal pressure-control casting built into equipment. The equipment draws and sizes the two pipe necks,
+     * so use the inline model's closed shoulders past the necks and omit its separate pipe arms.
      */
-    static void pressureOnPipe(Mesh mesh,LineGeometry.Key key){pressureBody(mesh,key,true);pressureTop(mesh,key,true);}
+    static void pressureOnPipe(Mesh mesh, LineGeometry.Key key, Material cover) {
+        pressureBody(mesh, key, false);
+        pressureTop(mesh, key, true, cover);
+    }
     /**
      * The casting's outline seen across its line, m from the line's axis: pairs of a height along the stem (the body's
      * underside negative) and the half extent along the line there, from the body's underside to the actuator's cap.
@@ -331,7 +334,7 @@ public final class ValveGeometry {
         if(hole>0)mesh.bore(frame,hole,-h,h,sides,Material.OPENING);
     }
 
-    private static void pressureTop(Mesh mesh,LineGeometry.Key key,boolean accessory) {
+    private static void pressureTop(Mesh mesh, LineGeometry.Key key, boolean accessory, Material cover) {
         double od=PipeSizes.outsideOf(key.outside()),r=pressureRadius(od),h=pressureHalf(od);
         int axis=key.facing()&~1;var run=LineGeometry.step(axis|1);var stem=stem(key.facing());var f=new Frame(CENTRE,stem,run);
         double bonnet=Math.max(.075,.19*od),yoke=Math.max(.22,.42*od)+.14,casing=Math.min(.96,Math.max(.34,.30+.75*od));
@@ -367,7 +370,7 @@ public final class ValveGeometry {
         for(int i=0;i<4;i++)bar(mesh,plus(CENTRE,plus(scale(stem,seat+.18+((i&1)==0?-.10:.10)),scale(run,(i&2)==0?-.04:.04))),normal,stem,.02,.02,plate+PLATE,plate+PLATE+STANDOFF,0,Material.BOLT);
         var positioner=new Frame(plus(CENTRE,plus(scale(stem,seat+.18),scale(normal,shift))),normal,run);
         positioner(mesh,positioner,.12,.13,.03,.20,.03,Material.SERVICE_CASE);
-        positioner(mesh,positioner,.109,.119,.20,.209,.025,Material.VALVE_POSITIONER_COVER);
+        positioner(mesh,positioner,.109,.119,.20,.209,.025,cover);
         // The feedback lever from the stem's coupling to the positioner's back, outside the plate.
         double lever=seat+.20*yoke;
         mesh.bar(plus(CENTRE,plus(scale(stem,lever),scale(run,Math.max(.013,.035*od)))),plus(CENTRE,plus(scale(stem,lever),plus(scale(normal,plate+PLATE+STANDOFF),scale(run,.075)))),.012,stem,Material.FLANGE);
@@ -395,7 +398,7 @@ public final class ValveGeometry {
             }
         }
         mesh.flat(rear, neg(frame.axis()), Material.SERVICE_CASE);
-        if (frontMaterial == Material.VALVE_POSITIONER_COVER) {
+        if (frontMaterial != Material.SERVICE_CASE) {
             mesh.flat(face, frame.axis(), frontMaterial,
                     new Uv(frontCentre, frame.ref(), width, 2 * width),
                     new Uv(frontCentre, vertical, height, 2 * height));

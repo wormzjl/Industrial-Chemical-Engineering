@@ -30,6 +30,146 @@ import static org.junit.jupiter.api.Assertions.*;
  */
 class ProcessUnitTest {
     @Test
+    void fixedPipeReducersKeepTheirConnectedFlangeFaces() {
+        var checked = EnumSet.noneOf(Kind.class);
+        for (var shape : EquipmentLayoutGoldenTest.shapes()) {
+            // Only a designed shape's unit has nozzle roots; skip the rest before building their geometry.
+            if (!shape.designed() || ProcessUnit.of(shape).nozzleRoots.values().stream()
+                    .noneMatch(ProcessUnit.NozzleRoot::keepFootprint)) continue;
+            var nozzles = shape.nozzles();
+            for (var port : ShapeRasterizer.ports(shape)) {
+                int index = port.nozzle();
+                var root = ShapeRasterizer.nozzleRoot(shape, index);
+                if (root == null || !root.keepFootprint()) continue;
+                checked.add(shape.kind());
+                var nozzle = nozzles.get(index);
+                var cell = port.cell();
+                var face = shape.transform().point(nozzle.face());
+                for (double outside : new double[]{PipeSizes.MIN_OUTSIDE, nozzle.defaultOd(), PipeSizes.MAX_OUTSIDE}) {
+                    var diameters = new double[nozzles.size()];
+                    diameters[index] = outside;
+                    double od = PipeSizes.outsideOf(PipeSizes.code(outside));
+                    double end = root.end(nozzle.length(), od);
+                    String joint = shape.kind() + " " + nozzle.role() + " diameter " + shape.diameter() + " pipe " + od;
+                    assertTrue(end > root.start() && end < nozzle.length() - PipeSizes.flangeThickness(od), joint);
+                    var key = ShapeRasterizer.key(shape, cell.x(), cell.y(), cell.z(), ShapeRasterizer.cellCodes(shape, cell, diameters));
+                    var slots = ShapeRasterizer.nozzleIndices(key);
+                    int slot = java.util.stream.IntStream.range(0, slots.length).filter(i -> slots[i] == index).findFirst().orElseThrow();
+                    int axis = port.dx() != 0 ? 0 : port.dy() != 0 ? 1 : 2;
+                    double plane = face[axis] - (axis == 0 ? cell.x() : axis == 1 ? cell.y() : cell.z());
+                    assertTrue(ShapeRasterizer.nozzleSurface(key, RenderDetail.NORMAL, slot).stream()
+                            .filter(polygon -> polygon.material() == Mesh.Material.FLANGE)
+                            .anyMatch(polygon -> java.util.stream.IntStream.range(0, polygon.size())
+                                    .allMatch(i -> Math.abs(polygon.positions()[3 * i + axis] - plane) < 1e-7)), joint);
+                }
+            }
+        }
+        assertFalse(checked.isEmpty(), "No golden shape has a rooted nozzle");
+    }
+
+    @Test
+    void cabinHeaterRadiantNozzlesStartInsideTheirHeadersAtConnectedSizes() {
+        for (var heading : List.of(Heading.NORTH, Heading.WEST)) {
+            var shape = EquipmentShape.unit(Kind.CABIN_HEATER, 4, 25, heading, 3);
+            var transform = shape.transform();
+            var nozzles = shape.nozzles();
+            for (int index = 0; index < nozzles.size(); index++) {
+                var nozzle = nozzles.get(index);
+                if (nozzle.role() != Role.RADIANT_INLET && nozzle.role() != Role.RADIANT_OUTLET) continue;
+                var base = nozzle.base();
+                double headerApothem = (nozzle.defaultOd() / 2 + .05) * Math.cos(Math.PI / 12);
+                for (double outside : new double[]{0, PipeSizes.MIN_OUTSIDE, PipeSizes.MAX_OUTSIDE}) {
+                    var diameters = new double[nozzles.size()];
+                    diameters[index] = outside;
+                    int verticesAtRoot = 0, verticesAtFlange = 0;
+                    for (var cell : ShapeRasterizer.nozzleCells(shape, index)) {
+                        var key = ShapeRasterizer.key(shape, cell.x(), cell.y(), cell.z(), ShapeRasterizer.cellCodes(shape, cell, diameters));
+                        var slots = ShapeRasterizer.nozzleIndices(key);
+                        for (int slot = 0; slot < slots.length; slot++) if (slots[slot] == index) {
+                            for (var polygon : ShapeRasterizer.nozzleSurface(key, RenderDetail.NORMAL, slot)) {
+                                var coords = polygon.positions();
+                                for (int i = 0; i < coords.length; i += 3) {
+                                    var point = transform.local(new double[]{coords[i] + cell.x(), coords[i + 1] + cell.y(), coords[i + 2] + cell.z()});
+                                    double along = base[2] - point[2];
+                                    if (polygon.material() == Mesh.Material.PIPE && Math.abs(along - .01) < 1e-7) {
+                                        assertTrue(Math.hypot(point[1] - base[1], .01) < headerApothem,
+                                                nozzle.role() + " root protrudes from the header at OD " + outside);
+                                        verticesAtRoot++;
+                                    }
+                                    if (polygon.material() == Mesh.Material.FLANGE && Math.abs(along - nozzle.length()) < 1e-7)
+                                        verticesAtFlange++;
+                                }
+                            }
+                        }
+                    }
+                    assertTrue(verticesAtRoot > 0, "There must be a neck starting inside the header");
+                    assertTrue(verticesAtFlange > 0, "The flange must still meet the pipe at its block face");
+                }
+            }
+        }
+    }
+
+    @Test
+    void cabinHeaterRadiantHeadersHaveFittedCollision() {
+        var shape = EquipmentShape.unit(Kind.CABIN_HEATER, 12, 48, Heading.EAST, 3);
+        var transform = shape.transform();
+        var facets = ProcessUnit.of(shape).mesh().facets();
+        for (var nozzle : shape.nozzles()) {
+            if (nozzle.role() != Role.RADIANT_INLET && nozzle.role() != Role.RADIANT_OUTLET) continue;
+            var base = nozzle.base();
+            assertCollidesAt(shape, transform.point(new double[]{base[0] + .75, base[1], base[2]}));
+
+            var bent = facets.stream().filter(f -> f.finish() == nozzle.role() && f.shading() instanceof Mesh.Torus)
+                    .findFirst().orElseThrow();
+            var torus = (Mesh.Torus) bent.shading();
+            var centre = torus.centre();
+            var first = bent.positions().getFirst();
+            var second = bent.positions().getLast();
+            double dx = (first[0] + second[0]) / 2 - centre[0], dz = (first[2] + second[2]) / 2 - centre[2];
+            double scale = torus.bend() / Math.hypot(dx, dz);
+            assertCollidesAt(shape, transform.point(new double[]{centre[0] + scale * dx, centre[1], centre[2] + scale * dz}));
+        }
+        var inlet = shape.nozzles().stream().filter(n -> n.role() == Role.RADIANT_INLET).findFirst().orElseThrow().base();
+        var air = transform.point(new double[]{inlet[0] + .75, inlet[1] + .6, inlet[2]});
+        assertFalse(ShapeRasterizer.inside(shape, air[0], air[1], air[2]), "Keep the air around the header clear");
+    }
+
+    private static void assertCollidesAt(EquipmentShape shape, double[] point) {
+        var cell = new ShapeRasterizer.Cell(Mesh.floor(point[0]), Mesh.floor(point[1]), Mesh.floor(point[2]));
+        assertTrue(ShapeRasterizer.layout(shape).shell().contains(cell), "The header must collide in an existing shell cell");
+        int res = ShapeRasterizer.SOLID_RESOLUTION;
+        int x = Mesh.floor(res * (point[0] - cell.x())), y = Mesh.floor(res * (point[1] - cell.y())), z = Mesh.floor(res * (point[2] - cell.z()));
+        var boxes = ShapeRasterizer.solid(ShapeRasterizer.key(shape, cell.x(), cell.y(), cell.z()));
+        assertTrue(boxes.stream().anyMatch(box -> x >= box.x0() && x < box.x1() && y >= box.y0() && y < box.y1()
+                && z >= box.z0() && z < box.z1()), "The header surface must have a collision box at its centreline");
+    }
+
+    @Test
+    void playerCanWalkIntoBothFrontGalleriesFromTheCabinHeaterRoof() {
+        // The 11 m twin-cell heater in the test world. Replay the approach beside the casing.
+        var shape = EquipmentShape.unit(Kind.CABIN_HEATER, 11, 45, Heading.NORTH, 3);
+        double savedSide = 11.38156284692743;
+        double deck = 18 + Access.DECK;
+        for (double x : new double[]{savedSide, 29 - savedSide}) {
+            var player = PlayerWalk.in(shape);
+            player.p = new double[]{x, deck, 5.78058915007135};
+            player.onGround = true;
+            for (int tick = 0; tick < 30 && player.p[2] > 2.9; tick++)
+                player.tick(new double[]{0, 0, -1}, false);
+            assertTrue(player.p[2] <= 2.9, "The rail stopped the player at " + player.blocker);
+            assertEquals(deck, player.p[1], 1e-9, "The side deck and gallery meet at the same walking level");
+
+            // Keep walking into the gallery and turn around the header box without climbing.
+            double start = player.p[0], step = x < 14.5 ? 1 : -1;
+            player.v = new double[3];
+            for (int tick = 0; tick < 20 && (player.p[0] - start) * step < .9; tick++)
+                player.tick(new double[]{step, 0, 0}, false);
+            assertTrue((player.p[0] - start) * step >= .9, "The turn is blocked by " + player.blocker);
+            assertEquals(deck, player.p[1], 1e-9);
+        }
+    }
+
+    @Test
     void cabinHeaterGirdersLeaveTheConcreteLegFacesExposed() {
         for (int length : List.of(6, 48)) {
             var shape = EquipmentShape.unit(Kind.CABIN_HEATER, length == 6 ? 4 : 12, length, Heading.NORTH, 3);
@@ -82,6 +222,44 @@ class ProcessUnitTest {
     private record Vertex(long x, long y, long z) {
         static Vertex at(double[] p) {
             return new Vertex(Math.round(p[0] * 1e7), Math.round(p[1] * 1e7), Math.round(p[2] * 1e7));
+        }
+    }
+
+    @Test
+    void eachDesalterValveHasItsOwnUnpaintedStreamLabel() {
+        var shape = EquipmentShape.unit(Kind.DESALTER, 4.5, 11, Heading.NORTH, 0);
+        var facets = ProcessUnit.of(shape).mesh().facets();
+        for (var label : EnumSet.of(Mesh.Material.DESALTER_OIL_IN, Mesh.Material.DESALTER_WATER_IN,
+                Mesh.Material.DESALTER_OIL_OUT, Mesh.Material.DESALTER_BRINE_OUT))
+            assertEquals(1, facets.stream().filter(facet -> facet.material() == label).count(), label.name());
+    }
+
+    @Test
+    void builtInStillTubesAreDrawnAsRunsWithTheirFinish() {
+        var still = EquipmentShape.unit(Kind.BATCH_STILL, 500, 1, Heading.NORTH, 0)
+                .withStill(new BatchStillOptions(BatchStillOptions.Heater.SOLID, BatchStillOptions.Condenser.BUILT_IN, 5));
+        for (var detail : RenderDetail.values()) {
+            var stillTubing = ProcessUnit.of(still).mesh(detail).facets();
+            assertTrue(stillTubing.stream().anyMatch(face -> face.material() == Mesh.Material.COPPER_LINE
+                    && face.run()), "Copper condenser and reflux pipes");
+            assertTrue(stillTubing.stream().anyMatch(face -> face.finish() == Role.WATER_INLET), "Cooling inlet keeps its pipe finish");
+        }
+    }
+
+    @Test
+    void oh2BearingShoulderHasBothFacesAboveTheShaft() {
+        var shape = EquipmentShape.unit(Kind.PUMP, .125, 1, Heading.NORTH, 0);
+        var pump = ProcessUnit.of(shape);
+        double shaftHeight = pump.shaftEnds().getFirst().face()[1];
+        for (var detail : RenderDetail.values()) {
+            var facets = pump.mesh(detail).facets();
+            var shaft = facets.stream().filter(f -> f.material() == Mesh.Material.SHAFT && f.part() >= 0)
+                    .findFirst().orElseThrow();
+            double bearingFace = shaft.max()[2];
+            for (int sign : new int[]{-1, 1})
+                assertTrue(facets.stream().anyMatch(f -> f.material() == Mesh.Material.PUMP_CASTING
+                        && Math.abs(f.min()[2] - bearingFace) < 1e-8 && sign * f.normal()[2] > .999
+                        && f.min()[1] > shaftHeight), "Missing bearing face at " + detail + " with normal " + sign);
         }
     }
 
@@ -354,6 +532,24 @@ class ProcessUnitTest {
         // 12 × 24 m 56.4 MW and a twin cell twice that at 48 m (12 × 40 m: two cells of 20 m, 93.1 MW); radiant heights from 1.5 to 2.75 diameters and 20 m at most; a heater's floor 3 m up; a pump at
         // grade.
         assertEquals(.15, ProcessUnit.pumpSuction(.1), 0);
+        // The 65 and 80 mm discharges (batch 2026-12-04-test-world-pump-control): 0.1 and 0.15 m, the suction at 1.3 and 0.85 m/s,
+        // inside the 0.75 to 1.33 m/s of the 0.05 m grid's pumps (0.08 m stands on the formula's half step, 2.5, rounded up).
+        assertEquals(.1, ProcessUnit.pumpSuction(.065), 0);
+        assertEquals(.15, ProcessUnit.pumpSuction(.08), 0);
+        assertEquals(java.util.List.of(.05, .065, .08, .1, .125, .15, .2, .25, .3, .35, .4, .45, .5, .55, .6), UnitDesign.of(Kind.PUMP).sizes());
+        assertEquals(.065, UnitDesign.of(Kind.PUMP).step(.05, 1), 0);
+        assertEquals(.1, UnitDesign.of(Kind.PUMP).step(.08, 1), 0);
+        assertEquals(.125, UnitDesign.of(Kind.PUMP).step(.1, 1), 0);
+        assertEquals(.2, ProcessUnit.pumpSuction(.125), 0, "125 mm: a 0.2 m suction, 1.17 m/s");
+        assertEquals("0.125", UnitDesign.size(.125));
+        assertEquals(.08, UnitDesign.of(Kind.PUMP).snap(.08), 0, "a saved 0.08 m stays");
+        assertEquals(.35, UnitDesign.of(Kind.PUMP).snap(.325), 0, "halfway: the larger, as the 0.05 m grid");
+        assertEquals(.35, UnitDesign.of(Kind.PUMP).startSize(), 0);
+        assertEquals(.065, UnitRatings.pumpDischarge(31.7), 0);
+        assertTrue(Double.isNaN(UnitRatings.pumpDischarge(Double.NaN)), "no flow, no bore: NaN, as on the 0.05 m grid");
+        assertEquals("0.065", UnitDesign.size(.065), "three places off the hundredths, not 0.07");
+        assertEquals("0.08", UnitDesign.size(.08));
+        assertEquals("0.25", UnitDesign.size(.25));
         assertEquals(.55, ProcessUnit.pumpSuction(.4), 0);
         assertEquals(.95, ProcessUnit.pumpSuction(.75), 0);
         assertEquals(4771, UnitRatings.pumpFlow(.75), 1);
@@ -1529,17 +1725,25 @@ class ProcessUnitTest {
             switch (nozzle.role()) {
                 case LIQUID_OUTLET -> {
                     double od = oil.defaultOd(), face = oil.face()[0] - PipeSizes.hub(od) - PipeSizes.flangeThickness(od);
-                    parts.addAll(drawn(shape, new DesalterDesign.Valve(new double[]{(a + od + face) / 2, oil.base()[1], oil.base()[2]}, od, 5)::draw));
+                    var valve = new DesalterDesign.Valve(new double[]{(a + od + face) / 2, oil.base()[1], oil.base()[2]}, od, 5);
+                    parts.addAll(drawn(shape, u -> valve.draw(u, Mesh.Material.DESALTER_OIL_OUT)));
                 }
-                case BOOT_DRAIN -> parts.addAll(drawn(shape, java.util.Objects.requireNonNull(DesalterDesign.brineValve(brine, y, r, depth, 1e9))::draw));
+                case BOOT_DRAIN -> {
+                    var valve = java.util.Objects.requireNonNull(DesalterDesign.brineValve(brine, y, r, depth, 1e9));
+                    parts.addAll(drawn(shape, u -> valve.draw(u, Mesh.Material.DESALTER_BRINE_OUT)));
+                }
                 case FEED -> {
                     double od = feed.defaultOd(), ball = .6 * od;
-                    parts.addAll(drawn(shape, new DesalterDesign.Valve(new double[]{a, at, zTee + 1}, od, 3)::draw));
+                    var valve = new DesalterDesign.Valve(new double[]{a, at, zTee + 1}, od, 3);
+                    parts.addAll(drawn(shape, u -> valve.draw(u, Mesh.Material.DESALTER_OIL_IN)));
                     parts.addAll(drawn(shape, u -> DesalterDesign.staticMixer(u, a, at, zTee - 1, od)));
                     parts.add(ProcessUnit.span(new double[]{a - ball, at - ball, zTee - ball}, new double[]{a + ball, at + ball, zTee + ball}));
                     branches.add(water);
                 }
-                case WATER -> parts.addAll(drawn(shape, new DesalterDesign.Valve(new double[]{a + 1, at, zTee}, water.defaultOd(), 5)::draw));
+                case WATER -> {
+                    var valve = new DesalterDesign.Valve(new double[]{a + 1, at, zTee}, water.defaultOd(), 5);
+                    parts.addAll(drawn(shape, u -> valve.draw(u, Mesh.Material.DESALTER_WATER_IN)));
+                }
                 default -> {
                     return OwnLine.NONE;
                 }

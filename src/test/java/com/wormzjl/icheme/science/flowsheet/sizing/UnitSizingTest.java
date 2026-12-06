@@ -125,6 +125,27 @@ final class UnitSizingTest {
             assertEquals(d, UnitRatings.pumpDischarge(UnitRatings.pumpFlow(d)), 1e-12, d + " m");
     }
 
+    /**
+     * The 65 and 80 mm discharges (batch 2026-12-04-test-world-pump-control, owner P2): the test world's wash duty, 31.7 m³/h,
+     * takes 65 mm at 88.5 % of its 35.8 m³/h (50 mm ran it at 149 %, 100 mm at 37 %). Every duty from 15 to 159 m³/h (125 mm, owner D2, closes 101.8 to 133.6) now finds a
+     * casing inside API 610's 70 to 120 %; the boundaries of 65 and 80 mm fall where their bands and the 20 % spare put them.
+     */
+    @Test void theIntermediateBoresKeepEverySmallDutyInsideItsRatedBand() {
+        var wash = PumpSizing.auto(new PumpSizing.Load(31.7, 71, 204.5, null));
+        assertEquals(new PumpSizing.Size(.065), wash.size());
+        assertEquals(Lamp.GREEN, wash.rating().lamp());
+        assertEquals(88.5, wash.rating().reading(Limit.PUMP_RATED).value(), .1);
+        // flow, m³/h -> the bore Auto takes: 50 mm to 25 m³/h, 65 mm from 26 (with its spare) to 36, 80 mm from 40 to 55, 100 mm from 60.
+        double[][] picks = {{22, .05}, {25, .05}, {26, .065}, {36, .065}, {38, .065}, {40, .08}, {50, .08}, {55, .08}, {60, .1}, {90, .1}, {95, .125}, {130, .125}, {135, .15}};
+        for (var pick : picks)
+            assertEquals(new PumpSizing.Size(pick[1]), PumpSizing.auto(new PumpSizing.Load(pick[0], 71, 204.5, null)).size(), pick[0] + " m³/h");
+        for (double flow = 15; flow <= 159; flow += .5) {
+            var choice = PumpSizing.auto(new PumpSizing.Load(flow, 71, 204.5, null));
+            assertEquals(Lamp.GREEN, choice.rating().lamp(), flow + " m³/h at " + choice.size());
+            assertTrue(choice.rating().reading(Limit.PUMP_RATED).met(), flow + " m³/h at " + choice.size());
+        }
+    }
+
     @Test void aPumpsWorldLimitsAreRed() {
         var size = new PumpSizing.Size(.3);
         // At 52 times its rated flow the pump's NPSH3 is the closest row; the world's flow row is red too.

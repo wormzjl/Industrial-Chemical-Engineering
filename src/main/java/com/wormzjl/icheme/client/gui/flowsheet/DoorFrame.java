@@ -1,8 +1,10 @@
 package com.wormzjl.icheme.client.gui.flowsheet;
 
 import com.wormzjl.icheme.client.gui.common.CalculatorColumn;
+import com.wormzjl.icheme.client.gui.common.TitleStrip;
 import com.wormzjl.icheme.client.gui.common.kit.Canvas;
 import com.wormzjl.icheme.client.gui.common.kit.Column;
+import com.wormzjl.icheme.client.gui.common.kit.Measure;
 import com.wormzjl.icheme.client.gui.common.kit.Rect;
 import com.wormzjl.icheme.client.gui.common.kit.Skin;
 import com.wormzjl.icheme.client.gui.common.FluidGuiLayout;
@@ -15,6 +17,11 @@ import java.util.List;
  */
 public final class DoorFrame {
     private DoorFrame() {
+    }
+
+    /** The title text and its bounds beside the theme and help keys. */
+    public static TitleStrip.Strip title(Door door, int width, Measure measure) {
+        return TitleStrip.placeKeys(width, 2, door.title(), measure);
     }
 
     public static List<Rect> tabs(Door door, int w) {
@@ -80,7 +87,7 @@ public final class DoorFrame {
     /** Draws what lies under the widgets; returns the glass's inner box. */
     public static Rect back(Canvas c, Skin skin, Door door, int w, int h) {
         skin.page(c, new Rect(0, 0, w, h));
-        skin.title(c, 10, 10, door.title());
+        skin.title(c, TitleStrip.TITLE_X, TitleStrip.TITLE_Y, title(door, w, c.measure()).kind());
         skin.status(c, status(door, w), c.measure().cut(door.status(), status(door, w).w() - 4), door.tone());
         Rect box;
         if (door.calculator()) {

@@ -15,8 +15,8 @@ import static org.junit.jupiter.api.Assertions.*;
 /**
  * Chapter 4's recording (batch 2026-11-12-tutorial-system, P4b), a slow gate (holdGates: two cold runs of the small unit):
  * both runs are steady, what goes in comes out (the three products make the crude), the bundled run makes the shares
- * {@code SmallCrudeUnitTest} names, the lowered heater gives less heat and less of the light product, and a rerun of the
- * simulator gives the file to 1e-9.
+ * {@code SmallCrudeUnitTest} names, the lowered heater gives less heat and less of the light product, and the bundled
+ * sheet, its heaters' coils set apart, gives the file to 1e-9.
  */
 class SmallUnitRecordingTest {
     @Test
@@ -47,7 +47,8 @@ class SmallUnitRecordingTest {
         try (var in = SmallUnitRecordingTest.class.getResourceAsStream(SmallUnitData.PATH)) {
             recorded = JsonParser.parseReader(new InputStreamReader(Objects.requireNonNull(in), StandardCharsets.UTF_8));
         }
-        same("", recorded, JsonParser.parseString(SmallUnitRecorder.toJson(SmallUnitRecorder.record())));
+        var sheet = SheetFixture.example(SmallUnitRecorder.EXAMPLE);
+        same("", recorded, JsonParser.parseString(SmallUnitRecorder.toJson(SmallUnitRecorder.record(sheet))));
     }
 
     private static void same(String at, JsonElement a, JsonElement b) {

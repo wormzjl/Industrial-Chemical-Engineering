@@ -89,7 +89,7 @@ final class SubstationDesign extends UnitDesign {
     @Override
     public Line held(EquipmentShape shape) {
         double kw = shape.diameter();
-        return new Line("substation.rating", sizeText(kw), whole(com.wormzjl.icheme.science.machine.ElectricStore.bufferMinutes()));
+        return new Line("substation.rating", sizeText(kw), whole(bufferMinutes()));
     }
 
     @Override
@@ -197,8 +197,13 @@ final class SubstationDesign extends UnitDesign {
         u.line(relay, Material.PIPE, new double[]{x - .5 * lc, lid, zc - 1.6 * rc}, new double[]{x - .5 * lc, yc - .2 * rc, zc - 1.6 * rc}, new double[]{x - .5 * lc, yc - .2 * rc, zc - .9 * rc});
         u.box(new double[]{x - .5 * lc - 2.5 * relay, lid + .04, zc - 1.6 * rc - 2.5 * relay}, new double[]{x - .5 * lc + 2.5 * relay, lid + .04 + 5 * relay, zc - 1.6 * rc + 2.5 * relay}, Material.CABINET, false);
         double xb = x + hl + rim + 2.5 * relay, breather = Math.min(skid + .9, top - .3);
-        u.line(.6 * relay, Material.PIPE, new double[]{x + lc, yc, zc}, new double[]{xb, yc, zc}, new double[]{xb, breather + .3, zc});
+        double breatherTube = .6 * relay;
+        int tubeSides = ProcessUnit.tubeSides(breatherTube);
+        u.roundedTube(breatherTube, tubeSides, Material.PIPE,
+                new double[]{x + lc, yc, zc}, new double[]{xb, yc, zc}, new double[]{xb, breather + .3, zc});
         u.mesh.cylinder(Frame.of(new double[]{xb, 0, zc}, 1, 1), 2 * relay, breather, breather + .3, 8, Material.ACTUATOR);
+        TubeSupport.draw(u.mesh, Frame.of(new double[]{xb, (breather + .3 + top) / 2, zc}, 1, 1),
+                breatherTube, tubeSides, new double[]{1, 0, 0}, xb - (x + hl));
         // The marshalling cabinet on the -x end wall, its door outward.
         double cw = .25 * q + .15, ch = .35 * q + .3, cd = .2 * q + .1, cy = Math.min(skid + .25 * height, 1.0);
         u.mesh.box(new double[]{x - hl - cd, cy, z - cw}, new double[]{x - hl, cy + ch, z + cw}, Mesh.ALL_FACES & ~2, Material.CABINET, 0, Material.CABINET_DOOR);
@@ -305,5 +310,10 @@ final class SubstationDesign extends UnitDesign {
                 for (double zc : new double[]{z0, z1})
                     u.box(new double[]{xc - .06, top - .12, zc - .06}, new double[]{xc + .06, top + .04, zc + .06}, Material.STEELWORK, false);
         }
+    }
+
+    /** The play minutes a substation's buffer carries its rated power: {@code ElectricStore.BUFFER_TICKS} in play seconds. */
+    static double bufferMinutes() {
+        return com.wormzjl.icheme.science.fluid.SimulationTime.playSeconds(com.wormzjl.icheme.science.machine.ElectricStore.BUFFER_TICKS) / 60;
     }
 }

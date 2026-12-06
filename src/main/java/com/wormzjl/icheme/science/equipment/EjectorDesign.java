@@ -64,20 +64,23 @@ final class EjectorDesign extends UnitDesign {
         u.mesh.frustum(f, throat, rc, 3.8 * s, 6 * s, n, Material.MACHINE);
         u.mesh.prism(f, rc, 6 * s, 7.5 * s, n, Material.MACHINE);
         u.mesh.annulus(f, .225 * s, rc, 7.5 * s, n, 1, Material.MACHINE);
-        u.mesh.ring(f, .225 * s, .3 * s, 7.5 * s, 7.58 * s, n, 3, Material.FLANGE);
+        u.mesh.ring(f, .225 * s, .3 * s, 7.5 * s, 7.58 * s, n, 3, Material.MACHINE);
         u.mesh.flangeBolts(f, .45 * s, .225 * s, .3 * s, 7.58 * s, 1, Material.BOLT);
         u.mesh.cylinder(f, .225 * s, 7.5 * s, 8.3 * s, n, Material.MACHINE);
         u.solids.add(Solid.rod(new double[]{a, 0, a}, 1, exit, chest, rc, 0));
         u.solids.add(Solid.rod(new double[]{a, 0, a}, 1, chest, top, .225 * s, 0));
         u.round(a, a, chamber, chest, rc, 1);
-        u.nozzles.add(ProcessUnit.radialSide(Role.SUCTION, a, row + .5, a, rc, n, -1, s));
+        var suctionNozzle = ProcessUnit.radialSide(Role.SUCTION, a, row + .5, a, rc, n, -1, s);
+        // Seat the root on the casing axis where the full-size radial seat would pass behind a narrow chamber.
+        u.radialNozzle(suctionNozzle, rc, n, .5 * rc, .03);
         // The motive inlet's flange on the block face over the steam chest, and at least two rows over the suction's (one
         // free block between their pipes): a small ejector's stub runs up to it.
         double motive = Math.max(PipeSizes.MIN_OUTSIDE, .45 * s), motiveFace = Math.max(Math.ceil(top + ProcessUnit.NECK), row + 2);
-        u.nozzles.add(new Nozzle(Role.MOTIVE, new double[]{a, top - .03, a}, 1, 1, motiveFace - top + .03,
-                ColumnStructure.size(.3 * s, motive), 0));
+        u.rootedNozzle(new Nozzle(Role.MOTIVE, new double[]{a, top - .03, a}, 1, 1, motiveFace - top + .03,
+                ColumnStructure.size(.3 * s, motive), 0), .2 * s, Material.PIPE);
         double discharge = Math.max(PipeSizes.MIN_OUTSIDE, 2 * outlet);
-        u.nozzles.add(new Nozzle(Role.DISCHARGE, new double[]{a, exit + .03, a}, 1, -1, exit + .03 - h, discharge, 0));
+        u.rootedNozzle(new Nozzle(Role.DISCHARGE, new double[]{a, exit + .03, a}, 1, -1, exit + .03 - h, discharge, 0),
+                .75 * outlet, Material.PIPE);
         double postTop = top + .3, bar = .14, clamp = exit + 3.4 * s;
         if (small) {
             // One post in the cell behind (the suction's pipe leaves in front, the discharge's below, the motive's above),

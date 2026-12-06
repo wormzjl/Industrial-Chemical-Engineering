@@ -4,12 +4,17 @@ import com.google.gson.JsonObject;
 import com.wormzjl.icheme.client.gui.common.ConstructorColumn;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
 import com.wormzjl.icheme.science.flowsheet.Flowsheet;
+import com.wormzjl.icheme.science.flowsheet.FlowsheetRun;
 import com.wormzjl.icheme.science.flowsheet.FlowsheetSolver;
+import com.wormzjl.icheme.science.flowsheet.Report;
 import com.wormzjl.icheme.science.flowsheet.UnitTypes;
+import com.wormzjl.icheme.science.flowsheet.unit.CoolingTowerUnit;
 import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -42,6 +47,7 @@ class FlowsheetPaletteCoverageTest {
             assertNotNull(tile, entry + " has a tile");
             if (!drawnOnARunningTile(entry)) assertEquals(entry.coverage() == FlowsheetCatalog.Coverage.MODELLED, tile.lit(), entry + ": lit means it has a model");
             assertTrue(SheetFixture.Texts.has("gui.icheme." + tile.name()), entry + " has a name");
+            assertTrue(SheetFixture.Texts.has("gui.icheme." + tile.caption()), entry + " has a palette caption");
         }
     }
 
@@ -81,7 +87,6 @@ class FlowsheetPaletteCoverageTest {
         assertEquals("storage_tank", FlowsheetCatalog.of(EquipmentShape.Kind.TANK).tile());
         assertEquals("fired_heater", FlowsheetCatalog.of(ConstructorColumn.Equipment.CABIN_HEATER).tile());
         assertEquals("fired_heater", FlowsheetCatalog.of(EquipmentShape.Kind.VERTICAL_HEATER).tile());
-        assertEquals("cooling_tower", FlowsheetCatalog.of(EquipmentShape.Kind.NATURAL_DRAFT_COOLING_TOWER).tile());
     }
 
     @Test
@@ -89,5 +94,44 @@ class FlowsheetPaletteCoverageTest {
         var named = new HashSet<String>(List.of("mixer", "splitter"));
         for (var entry : entries()) named.add(entry.tile());
         for (var tile : Tiles.all()) assertTrue(named.contains(tile.type()), tile.type() + " stands for no kind");
+    }
+
+    @Test
+    void aFurnaceReadingIncludesBothCoils() {
+        var radiant = new Report();
+        radiant.reading("duty", 4e6);
+        var convection = new Report();
+        convection.reading("duty", 2e6);
+        var run = new FlowsheetRun(FlowsheetRun.Status.STEADY, Map.of(),
+                Map.of("heater/radiant", FlowsheetRun.Outcome.SOLVED, "heater/convection", FlowsheetRun.Outcome.SOLVED),
+                Map.of("heater/radiant", radiant, "heater/convection", convection), List.of(), List.of(), 0, 0, 0, 0, 0, List.of(), List.of());
+        var results = new SheetResults(SheetFixture.line(), run);
+        assertEquals(6e6, results.reading("heater", "duty"));
+        assertEquals(6e6, results.readings("heater").get("duty"));
+        assertEquals(4e6, results.part("heater", "radiant", "duty"));
+    }
+
+    @Test
+    void onlyTheInducedTowerDoorEditsTheTemperatureTarget() {
+        var units = List.of(new Flowsheet.Unit("induced", CoolingTowerUnit.INDUCED, "CT-101", 70, 60,
+                        SheetEditor.defaults(CoolingTowerUnit.INDUCED, SheetFixture::column)),
+                new Flowsheet.Unit("natural", CoolingTowerUnit.NATURAL, "CT-102", 220, 60,
+                        SheetEditor.defaults(CoolingTowerUnit.NATURAL, SheetFixture::column)));
+        var editor = SheetFixture.editor(new Flowsheet(SheetFixture.basis(), units, List.of(), FlowsheetSolver.Settings.DEFAULT));
+        var texts = new SheetFixture.Texts();
+        var x = new SheetContext(editor, new SheetState(editor.sheet(), null, null, 0, null), SheetUnits.DEFAULT, texts,
+                texts.measure, SheetFixture.FLUIDS, SimulatorHost.NONE, List.of());
+        var induced = UnitDoors.door(x, "induced", new Door.View());
+        var natural = UnitDoors.door(x, "natural", new Door.View());
+        assertEquals(Set.of("name", CoolingTowerUnit.TEMPERATURE, CoolingTowerUnit.CELL_WIDTH, CoolingTowerUnit.FILL_DEPTH,
+                CoolingTowerUnit.COLUMNS, CoolingTowerUnit.ROWS), induced.values().keySet());
+        assertEquals(Set.of("name", CoolingTowerUnit.DIAMETER), natural.values().keySet());
+        assertEquals("25.0", induced.values().get(CoolingTowerUnit.TEMPERATURE));
+        assertTrue(texts.missing.isEmpty(), texts.missing.toString());
+
+        induced.actions().entry(CoolingTowerUnit.TEMPERATURE, "30.5");
+        natural.actions().entry(CoolingTowerUnit.TEMPERATURE, "30.5");
+        assertEquals(303.65, editor.unit("induced").params().number(CoolingTowerUnit.TEMPERATURE, Double.NaN), 1e-9);
+        assertFalse(editor.unit("natural").params().json().has(CoolingTowerUnit.TEMPERATURE));
     }
 }

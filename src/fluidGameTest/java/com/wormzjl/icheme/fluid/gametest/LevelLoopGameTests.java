@@ -641,8 +641,7 @@ public final class LevelLoopGameTests {
         var why = new ArrayList<String>();
         for (var m : Sensor.mounts(h, kind)) {
             if (mount != null && !mount.equals(m.id())) continue;
-            why.add(m.id() + " at " + m.centre() + (InstrumentHosts.clear(level, h, m) ? "" : " blocked by "
-                    + BlockPos.betweenClosedStream(m.bounds()).filter(p -> !level.getBlockState(p).canBeReplaced() && !p.equals(host)).map(p -> p.toShortString() + "=" + level.getBlockState(p).getBlock()).toList()));
+            why.add(m.id() + " at " + m.centre());
             var eye = m.centre().add(m.normal().scale(1.6));
             fitter.moveTo(eye.x, eye.y - fitter.getEyeHeight(), eye.z);
             fitter.lookAt(EntityAnchorArgument.Anchor.EYES, m.centre());

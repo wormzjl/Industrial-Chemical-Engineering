@@ -2,6 +2,7 @@ package com.wormzjl.icheme.runtime.control;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import com.wormzjl.icheme.runtime.instrument.Instrument;
 import com.wormzjl.icheme.runtime.instrument.Sensor;
 import com.wormzjl.icheme.science.control.Block;
 import com.wormzjl.icheme.science.control.Dimension;
@@ -73,6 +74,32 @@ class DcsViewTest {
         unsampled.putUUID("id", new UUID(1, 1));
         unsampled.putString("unit", "METRE");
         assertFalse(DcsView.loopFace(unsampled, null).contains("reads"), "an input with no reading yet");
+    }
+
+    @Test
+    void aPlainPipeShowsFlowMagnitudeAndDirectionalChannelsKeepTheirSign() {
+        var first = new UUID(1, 1);
+        var second = new UUID(1, 2);
+        var valve = new UUID(1, 3);
+        var outlet = ControlInput.builtIn(15, 15, "flow_rate", Sensor.Kind.FLOW, "MOVER:OUTLET");
+        var inputs = Map.of(
+                first, ControlInput.installed(new Sensor.Installed(new Instrument.Key(743, "pipe_west"), first, 1, Sensor.Kind.FLOW)),
+                second, ControlInput.installed(new Sensor.Installed(new Instrument.Key(744, "pipe_east"), second, 1, Sensor.Kind.FLOW)),
+                valve, ControlInput.installed(new Sensor.Installed(new Instrument.Key(745, "valve_sensor"), valve, 1, Sensor.Kind.FLOW)),
+                outlet.instance(), outlet);
+        var negativeSample = new Sensor.Reading(first, Sensor.Kind.FLOW, "pipe_west", -159.42, -.18435, 0, 20, Instrument.Availability.AVAILABLE);
+        var positiveSample = new Sensor.Reading(second, Sensor.Kind.FLOW, "pipe_east", 4, .004, 0, 20, Instrument.Availability.AVAILABLE);
+        var valveSample = new Sensor.Reading(valve, Sensor.Kind.FLOW, "valve_sensor", -5, -.005, 0, 20, Instrument.Availability.AVAILABLE);
+        var outletSample = new Sensor.Reading(outlet.instance(), Sensor.Kind.FLOW, "flow_rate", -2, -.002, 0, 20, Instrument.Availability.AVAILABLE);
+        var controllerReadings = Map.of(first, negativeSample, second, positiveSample, valve, valveSample, outlet.instance(), outletSample);
+
+        var display = DcsView.displayReadings(inputs, controllerReadings);
+        assertEquals(159.42, display.get(first).value());
+        assertEquals(.18435, display.get(first).secondary());
+        assertSame(negativeSample, controllerReadings.get(first));
+        assertSame(positiveSample, display.get(second));
+        assertSame(valveSample, display.get(valve));
+        assertSame(outletSample, display.get(outlet.instance()));
     }
 
     @Test

@@ -23,6 +23,8 @@ import com.wormzjl.icheme.science.flowsheet.sizing.AirCoolerSizing;
 import com.wormzjl.icheme.science.flowsheet.sizing.ExchangerSizing;
 import com.wormzjl.icheme.science.flowsheet.sizing.HeaterSizing;
 import com.wormzjl.icheme.science.flowsheet.sizing.UnitSize;
+import com.wormzjl.icheme.science.flowsheet.unit.CoolingTowerUnit;
+import com.wormzjl.icheme.science.flowsheet.unit.FiredHeaterUnit;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -37,7 +39,7 @@ import org.jetbrains.annotations.Nullable;
 public final class UnitDoors {
     /** How an entry reads a setting. */
     enum Quantity {
-        PRESSURE, TEMPERATURE, MEGAWATT, PLAIN,
+        PRESSURE, TEMPERATURE, MEGAWATT, PLAIN, LENGTH,
         /** A volume stored in m³, shown in litres; a time stored in s, shown in hours; a share stored 0 to 1, shown in percent. */
         LITRES, HOURS, PERCENT
     }
@@ -69,22 +71,30 @@ public final class UnitDoors {
         }
 
         double number(String field) {
+            return number(field, Double.NaN);
+        }
+
+        private double number(String field, double fallback) {
             try {
-                return unit.params().number(field, Double.NaN);
+                return unit.params().number(field, fallback);
             } catch (FlowsheetFailure wrongKind) {
                 return Double.NaN;
             }
         }
 
         Column.Field entry(String field, String label, Quantity quantity) {
-            double value = number(field);
+            return entry(field, label, quantity, Double.NaN);
+        }
+
+        Column.Field entry(String field, String label, Quantity quantity, double fallback) {
+            double value = number(field, fallback);
             var u = x.units();
             entries.put(field, quantity);
             values.put(field, Double.isNaN(value) ? "" : switch (quantity) {
                 case PRESSURE -> u.p(value);
                 case TEMPERATURE -> u.t(value);
                 case MEGAWATT -> SheetUnits.megawatts(value);
-                case PLAIN -> trim(value);
+                case PLAIN, LENGTH -> trim(value);
                 case LITRES -> trim(1000 * value);
                 case HOURS -> trim(value / 3600);
                 case PERCENT -> trim(100 * value);
@@ -129,6 +139,7 @@ public final class UnitDoors {
             case TEMPERATURE -> u.temperature().symbol();
             case MEGAWATT -> "MW";
             case PLAIN -> field.equals("area") ? "m²" : field.equals("tip") ? "m" : "";
+            case LENGTH -> "m";
             case LITRES -> "L";
             case HOURS -> "h";
             case PERCENT -> "%";
@@ -172,6 +183,36 @@ public final class UnitDoors {
 
     private static String trim(double value) {
         return value == Math.rint(value) ? Long.toString((long) value) : SheetUnits.number(2, value);
+    }
+
+    private static void coolingTower(Rows r) {
+        var x = r.x;
+        var units = x.units();
+        boolean induced = r.unit.type().equals(CoolingTowerUnit.INDUCED);
+        var defaults = CoolingTowerUnit.defaults(r.unit.type());
+        if (induced) {
+            r.group("set_point", r.entry(CoolingTowerUnit.TEMPERATURE, x.text("door.tower.target_temperature"), Quantity.TEMPERATURE,
+                    defaults.number(CoolingTowerUnit.TEMPERATURE, Double.NaN)));
+            r.group("geometry",
+                    r.entry(CoolingTowerUnit.CELL_WIDTH, x.text("door.tower.cell_width"), Quantity.LENGTH, defaults.number(CoolingTowerUnit.CELL_WIDTH, Double.NaN)),
+                    r.entry(CoolingTowerUnit.FILL_DEPTH, x.text("door.tower.fill_depth"), Quantity.LENGTH, defaults.number(CoolingTowerUnit.FILL_DEPTH, Double.NaN)),
+                    r.entry(CoolingTowerUnit.COLUMNS, x.text("door.tower.columns"), Quantity.PLAIN, defaults.number(CoolingTowerUnit.COLUMNS, Double.NaN)),
+                    r.entry(CoolingTowerUnit.ROWS, x.text("door.tower.rows"), Quantity.PLAIN, defaults.number(CoolingTowerUnit.ROWS, Double.NaN)));
+        } else {
+            r.group("geometry", r.entry(CoolingTowerUnit.DIAMETER, x.text("door.diameter"), Quantity.LENGTH,
+                    defaults.number(CoolingTowerUnit.DIAMETER, Double.NaN)));
+        }
+        var readings = new ArrayList<Column.Row>();
+        readings.add(Door.meter(x.text("door.tower.fill_temperature"),
+                Reader.of(x, r.unit.id()).temperature(units, CoolingTowerUnit.FILL_TEMPERATURE), units.temperature().symbol()));
+        readings.add(Door.meter(x.text("door.duty"), r.reading(CoolingTowerUnit.DUTY, 1e6, 2), "MW"));
+        readings.add(Door.meter(x.text("door.tower.evaporation"),
+                r.reading(CoolingTowerUnit.EVAPORATION, 1 / units.time().display(1), 2), units.time().unit("kg")));
+        if (induced) {
+            readings.add(Door.meter(x.text("door.tower.fan_speed"), r.reading(CoolingTowerUnit.FAN_SPEED, .01, 1), "%"));
+            readings.add(Door.meter(x.text("door.tower.fan_power"), r.reading(CoolingTowerUnit.FAN_POWER, 1e3, 1), "kW"));
+        }
+        r.readings(readings.toArray(Column.Row[]::new));
     }
 
     /** The door of {@code id}, whose type has a door here: every lit unit but the column, which {@link ColumnDoors} builds. */
@@ -231,10 +272,9 @@ public final class UnitDoors {
                 r.readings(Door.meter(x.text("door.temperature"), Reader.of(x, id).temperature(u), u.temperature().symbol()), Door.meter(x.text("door.pressure"), Reader.of(x, id).pressure(u), u.pressure().symbol()));
             }
             case "exchanger", "kettle" -> {
-                r.group("target", r.choice("target", "outlet", "outlet", "duty", "area"), r.choice("side", "shell", "tube", "shell"));
+                r.group("target", r.choice("target", "outlet", "outlet", "area"), r.choice("side", "shell", "tube", "shell"));
                 String target = r.text("target", "outlet");
                 r.group("set_point", switch (target) {
-                    case "duty" -> r.entry("duty", x.text("door.duty"), Quantity.MEGAWATT);
                     case "area" -> r.entry("area", x.text("door.area"), Quantity.PLAIN);
                     default -> r.entry("temperature", x.text("door.outlet"), Quantity.TEMPERATURE);
                 });
@@ -246,20 +286,19 @@ public final class UnitDoors {
                 if (unit.type().equals("exchanger") && view.tab == 0) glass = UnitGlass.heat(x, unit, HeatSides.Unit.EXCHANGER, HeatSides.Side.TUBE);
             }
             case "cooler" -> {
-                r.group("target", r.choice("target", "outlet", "outlet", "duty"));
-                r.group("set_point", r.text("target", "outlet").equals("duty") ? r.entry("duty", x.text("door.duty"), Quantity.MEGAWATT) : r.entry("temperature", x.text("door.outlet"), Quantity.TEMPERATURE));
+                r.group("set_point", outletTemperature(r, "temperature"));
                 if (sized(x, unit)) r.group("drops_flow", drop(r, x, "drop", "door.drop"));
                 else r.group("drops", r.entry("drop", x.text("door.drop"), Quantity.PRESSURE));
                 r.readings(Door.meter(x.text("door.duty"), r.reading("duty", 1e6, 2), "MW"));
             }
+            case CoolingTowerUnit.INDUCED, CoolingTowerUnit.NATURAL -> coolingTower(r);
             case "fired_heater" -> {
-                r.group("coils", r.choice("coils", "series", "series", "apart"));
-                r.group("target", r.choice("target", "outlet", "outlet", "duty"));
-                boolean apart = r.text("coils", "series").equals("apart");
-                r.group("set_point", r.text("target", "outlet").equals("duty") ? r.entry("duty", x.text("door.duty"), Quantity.MEGAWATT) : r.entry("temperature", x.text("door.coil_outlet"), Quantity.TEMPERATURE), r.entry("limit", x.text("door.limit"), Quantity.MEGAWATT));
-                if (apart) r.group("convection", r.choice("convection_target", "outlet", "outlet", "duty"), r.text("convection_target", "outlet").equals("duty") ? r.entry("convection_duty", x.text("door.duty"), Quantity.MEGAWATT) : r.entry("convection_temperature", x.text("door.outlet"), Quantity.TEMPERATURE));
+                boolean separate = FiredHeaterUnit.separateCoils(unit.params());
+                r.group(separate ? "radiant" : "set_point", outletTemperature(r, "temperature"));
+                if (separate) r.group("convection", outletTemperature(r, "convection_temperature"));
+                r.group("firing", r.entry("limit", x.text("door.limit"), Quantity.MEGAWATT));
                 if (!sized(x, unit)) r.group("drops", r.entry("radiant_drop", x.text("door.radiant"), Quantity.PRESSURE), r.entry("convection_drop", x.text("door.convection"), Quantity.PRESSURE));
-                else if (apart) r.group("drops_flow", drop(r, x, "radiant_drop", "door.radiant"), drop(r, x, "convection_drop", "door.convection"));
+                else if (separate) r.group("drops_flow", drop(r, x, "radiant_drop", "door.radiant"), drop(r, x, "convection_drop", "door.convection"));
                 else r.group("drops_flow", drop(r, x, "coils", "door.coils"));
                 r.readings(Door.meter(x.text("door.duty"), r.reading("duty", 1e6, 2), "MW"), Door.meter(x.text("door.vapour_out"), r.reading("vapour", .01, 1), "%"));
                 if (view.tab == 0) glass = UnitGlass.heat(x, unit, HeatSides.Unit.FIRED_HEATER, HeatSides.Side.RADIANT);
@@ -331,11 +370,15 @@ public final class UnitDoors {
     private static void heat(Rows r) {
         var x = r.x;
         var rows = new ArrayList<Column.Row>();
-        rows.add(r.choice("heat", "none", "none", "temperature", "duty"));
+        rows.add(r.choice("heat", "none", "none", "temperature"));
         String heat = r.text("heat", "none");
         if (heat.equals("temperature")) rows.add(r.entry("temperature", x.text("door.temperature"), Quantity.TEMPERATURE));
-        if (heat.equals("duty")) rows.add(r.entry("duty", x.text("door.duty"), Quantity.MEGAWATT));
         r.group("heat", rows.toArray(Column.Row[]::new));
+    }
+
+    /** A coil's or a cooler's set point: the outlet temperature that {@code field} holds. */
+    private static Column.Row outletTemperature(Rows r, String field) {
+        return r.entry(field, r.x.text("door.outlet_temperature"), Quantity.TEMPERATURE);
     }
 
     /** Whether the unit holds a size the constructor builds, whose law the run reads for its drops ({@code SizedPassages.of}). */
@@ -469,7 +512,7 @@ public final class UnitDoors {
             case PRESSURE -> u.pressure().si(value);
             case TEMPERATURE -> u.temperature().si(value);
             case MEGAWATT -> value * 1e6;
-            case PLAIN -> value;
+            case PLAIN, LENGTH -> value;
             case LITRES -> value / 1000;
             case HOURS -> value * 3600;
             case PERCENT -> value / 100;

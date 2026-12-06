@@ -19,7 +19,7 @@ These classes state what a connection or a vessel does, for the step to assemble
 
 ## Class map
 
-Under `src/main/java/com/wormzjl/icheme/science/fluid/`. Lines at `979e92dea`.
+Under `src/main/java/com/wormzjl/icheme/science/fluid/`. Lines at the snapshot.
 
 | Class | Role | Lines |
 |---|---|---|
@@ -32,8 +32,8 @@ Under `src/main/java/com/wormzjl/icheme/science/fluid/`. Lines at `979e92dea`.
 | [`network/VesselGeometry`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/VesselGeometry.java) | A vessel's `Form`, cumulative condensed volume, height from volume, boot datum and stacked-phase `head` | 132 |
 | [`network/OpenVessel`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/OpenVessel.java) | An open vessel's releases over a step: vent, overflow band, spill (`releases`, `releasing`, `overflows`, `releasesAll`, `releaseShare`, `condensedVolume`, `topVolume`) | 189 |
 | [`network/GasBlanket`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/GasBlanket.java) | A closed vessel's blanketing valve: the pad's mass target per step (`plan`, `inflows`) and the vent (`releases`, `ventPressure`), one law `gap` for both | 173 |
-| [`network/InlineFilter`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/InlineFilter.java) | A filter's cake and its energy, owned by a pipe: capacity, clean resistance | 21 |
-| [`network/InlineMovers`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/InlineMovers.java) | An in-line pump's or compressor's `FlowControl.Machine` from its bore (`design`) and the shaft power its driver pays (`shaftPower`, `ratedShaftPower`, `ratedDraw`) | 62 |
+| [`network/InlineFilter`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/InlineFilter.java) | A filter's cake and its energy, owned by a pipe: capacity, clean resistance | 20 |
+| [`network/InlineMovers`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/InlineMovers.java) | An in-line pump's or compressor's `FlowControl.Machine` from its bore (`design`) and the shaft power its driver pays (`shaftPower`, `ratedShaftPower`, `ratedDraw`). `ratedShaftPower(mover)` is on the design fluids: water at `DESIGN_LIQUID_DENSITY` (1000 kg/m³), or dry air; `ratedShaftPower(mover, density)` reads a liquid mover's rated point on the liquid it pumps (a centrifugal pump's ρ g Q_r H_r / η scales with ρ), the design fluid with no density | 78 |
 | [`network/ShaftPlan`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/ShaftPlan.java) | A slice input to one connection by device identity (`Kind`), applied at dispatch (`apply`); `TRIM` (a failed control valve trim stands open) | 213 |
 | [`network/PortPlan`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/PortPlan.java) | One slice's plan of a running column's or still's port: `node`, `valve`, `massTarget`, an outlet's `temperature` and `moles`; `COLUMN_SENSOR` | 53 |
 | [`network/HeatLaw`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/HeatLaw.java) | The sealed heat law of a connection's passage | 54 |
@@ -43,21 +43,21 @@ Under `src/main/java/com/wormzjl/icheme/science/fluid/`. Lines at `979e92dea`.
 | [`network/ConvectionCoil`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/ConvectionCoil.java) | A fired heater's convection coil on the radiant coil's flue gas; `stackTemperature` | 61 |
 | [`network/ExhaustCoil`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/ExhaustCoil.java) | A gas turbine's counterflow steam coil designed to its pinch (`PINCH`, `APPROACH`), cold with the turbine stopped (`COLD`) | 67 |
 | [`network/HeatCurve`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/HeatCurve.java) | One side's enthalpy-temperature-film curve at one composition and pressure, fixed for a step; `Films`, the liquid film of viscosity, conductivity and heat capacity (`liquidResistance`) | 536 |
-| [`network/ExchangerRelay`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/ExchangerRelay.java) | The relay between an exchanger's two sides in two islands: `Read` (`column`, `heating`, `gives`), `Partner`, `Operation` (`bypass`, `feed`, `column`); `Conductance`, the unit's UA ([heat-exchangers.md](heat-exchangers.md)); `mixing`, a fitted bypass's share | 550 |
-| [`network/HeatControl`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/HeatControl.java) | A heat side's built-in controller: dead-beat effort on the side's own law between slices or steps | 83 |
+| [`network/ExchangerRelay`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/ExchangerRelay.java) | The relay between an exchanger's two sides in two islands: `Read` (`column`, `heating`, `gives`), `Partner`, `Operation` (`bypass`, `feed`, `column`); `Conductance`, the unit's UA ([heat-exchangers.md](heat-exchangers.md)); `mixing`, a fitted bypass's share | 549 |
+| [`network/HeatControl`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/HeatControl.java) | A heat side's built-in controller: dead-beat effort on the side's own law between slices or steps | 82 |
 | [`network/HeatRouting`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/HeatRouting.java) | Routes through a shared wall; crossflow walls on canonical row and column coordinates | 112 |
 | [`network/CrossflowHeat`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/CrossflowHeat.java) | A two-pass tube bundle against a shell mixed between crossflow rows | 123 |
 | [`network/Pool`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/Pool.java) | A vessel's heated pool on its inventory: a kettle's pool around its tubes, or a still's fired pot (`fired`); `Head` | 128 |
 | [`network/Burners`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/Burners.java) | A fired heater's fuel and combustion air from its radiant duty; `Fuel` | 101 |
 | [`network/Flare`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/Flare.java) | A flare's combustion and rating by component amounts and formulas: `FLAME_LIMIT`, `stableVelocity`, `limit`, soot; a burnt liquid's soot share and its unburnt share by viscosity (`liquidSoot`, `unburnt`) | 242 |
 | [`network/Chimney`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/Chimney.java) | A chimney's sizing, exit velocity, opacity and `Status`, shared with the simulator and the constructor; `Form` | 167 |
-| [`network/CoolingTower`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/CoolingTower.java) | A water cooling tower's geometry and operating facts; `fanLimit` a dispatch input | 90 |
+| [`network/CoolingTower`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/CoolingTower.java) | A water cooling tower's geometry and operating facts (a fan tower holds a leaving-water temperature target, `TARGET_TEMPERATURE`); `withSetPoint`; `fanLimit` a dispatch input | 96 |
 | [`network/Air`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/Air.java) | A gas intake's air: dry air (N2, O2, Ar, CO2 314 ppm, Ne, He, Kr, Xe) wetted to 50 % relative humidity at 25 °C (`wet`) | 49 |
 | [`network/TowerTransfer`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/TowerTransfer.java) | Merkel rating of a tower's fill, draft, evaporation; `Calibration`; `exhaust` | 540 |
-| [`network/TowerExchange`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/TowerExchange.java) | The atmospheric boundary common to the Newton, the booking and the presentation | 78 |
+| [`network/TowerExchange`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/TowerExchange.java) | The atmospheric boundary common to the Newton, the booking and the presentation; `spray`, the same boundary for a steady throughflow with no basin | 86 |
 | [`transport/MixtureViscosity`](../../../src/main/java/com/wormzjl/icheme/science/fluid/transport/MixtureViscosity.java) | Log-mixing liquid and Wilke vapour viscosity with continuation; the supercritical slot rule (`liquidSource`); the dense-fluid residual (`residual`, `jossiStielThodos`, `dense`) and its onset (`reducedDensity`, `denseOnset`, `DENSE_ONSET`, `DENSE_FULL`, `smoothstep`); `revision` | 357 |
-| [`transport/SlurryTransport`](../../../src/main/java/com/wormzjl/icheme/science/fluid/transport/SlurryTransport.java) | Krieger-Dougherty viscosity, settling and deposition speed; `BED_FLUX`, `deposits`, `depositionVelocityLimit`; `Settings` (the solid defaults); `SLUSH_FRACTION` | 135 |
-| [`transport/SolidMobility`](../../../src/main/java/com/wormzjl/icheme/science/fluid/transport/SolidMobility.java) | Whether a connection may carry a donor's solids: `Reason`, `Outlet`, `closable`, `monitored` | 126 |
+| [`transport/SlurryTransport`](../../../src/main/java/com/wormzjl/icheme/science/fluid/transport/SlurryTransport.java) | Krieger-Dougherty viscosity, settling and deposition speed; `BED_FLUX`, `deposits`, `depositionVelocityLimit`; `Settings` (the solid defaults); `SLUSH_FRACTION` | 134 |
+| [`transport/SolidMobility`](../../../src/main/java/com/wormzjl/icheme/science/fluid/transport/SolidMobility.java) | Whether a connection may carry a donor's solids: `Reason`, `Outlet`, `closable`, `monitored` | 125 |
 | [`conversion/ConversionRule`](../../../src/main/java/com/wormzjl/icheme/science/fluid/conversion/ConversionRule.java) | One Forge fluid rule: id, revision, priority, fluid or `#tag`, `Phase`; `ToIChemE`, `ToForge`; typed `Reason` and `Refusal`; `toJson` (names resolved) and `RESOLVED`, for the client | 211 |
 | [`conversion/ConversionRules`](../../../src/main/java/com/wormzjl/icheme/science/fluid/conversion/ConversionRules.java) | The rules in priority order: `forward`, `reverse` (with `HYSTERESIS`), `parse` | 130 |
 | [`conversion/ConversionLaws`](../../../src/main/java/com/wormzjl/icheme/science/fluid/conversion/ConversionLaws.java) | Litres to moles and back: `perLitre`, `fractions`, `LITRES_PER_M3` | 67 |
@@ -163,4 +163,4 @@ The devices' controls, valve sources and heat laws are written by the runtime's 
 - **`ScheduledTransfer` has no runtime producer** since the desalter became a unit; see [fluid-interval.md](fluid-interval.md).
 - **`InlineMovers`' fixed duty** (liquid at 2 m/s and 25 m, gas at 10 m/s and ratio 1.5 at 300 K, in `InlineMachines`) is a game design value, not a universal rating.
 
-**Snapshot:** `bfb1f9b4c`, 2026-11-30.
+**Snapshot:** `940246337`, 2026-12-06.

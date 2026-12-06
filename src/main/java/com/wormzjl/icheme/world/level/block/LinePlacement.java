@@ -1,10 +1,16 @@
 package com.wormzjl.icheme.world.level.block;
 
+import com.wormzjl.icheme.IChemE;
 import com.wormzjl.icheme.science.equipment.PipeRoute;
+import com.wormzjl.icheme.science.equipment.RackGeometry;
+import com.wormzjl.icheme.world.level.block.entity.PipeRackBlockEntity;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -13,6 +19,9 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.BooleanOp;
 import net.minecraft.world.phys.shapes.Shapes;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.level.BlockEvent;
 
 import java.util.*;
 import java.util.function.Consumer;
@@ -22,6 +31,7 @@ import java.util.function.Supplier;
  * Common spatial plan, preview checks and server transaction. Fluid/control registration stays with
  * its adapter.
  */
+@EventBusSubscriber(modid = IChemE.MOD_ID)
 public final class LinePlacement {
     private LinePlacement() {}
 
@@ -82,6 +92,12 @@ public final class LinePlacement {
      */
     public static PipeRoute.Result search(
             Level level, PipeAnchor start, PipeAnchor end, double outside, List<Lead> leads) {
+        return search(level, start, end, outside, leads, true);
+    }
+
+    public static PipeRoute.Result search(
+            Level level, PipeAnchor start, PipeAnchor end, double outside, List<Lead> leads,
+            boolean snapToPipeRack) {
         if (PipeAnchor.refuses(start, end, outside) != null || checkLeads(level, leads) != null)
             return new PipeRoute.Result(List.of(), List.of(), PipeRoute.Refusal.BLOCKED);
         return PipeRoute.search(
@@ -90,7 +106,8 @@ public final class LinePlacement {
                 end.end(),
                 outside,
                 space(level, leads),
-                PipeRoute.Limits.DEFAULT);
+                PipeRoute.Limits.DEFAULT,
+                snapToPipeRack);
     }
 
     public static Component check(
@@ -210,6 +227,8 @@ public final class LinePlacement {
                             || level.isOutsideBuildHeight(pos)
                             || !level.getWorldBorder().isWithinBounds(pos))
                         return LineLaying.message("anchor.outside");
+                    if (PipeRackBlockEntity.seamHeadroomReserved(level, pos))
+                        return LineLaying.message("occupied", pos.toShortString());
                     var state = level.getBlockState(pos);
                     if (state.canBeReplaced()) continue;
                     if (state.getBlock() instanceof LinePieceBlock
@@ -254,21 +273,26 @@ public final class LinePlacement {
                                             BooleanOp.ONLY_FIRST);
                     }
                     if (own)
-                        occupied =
-                                Shapes.join(
-                                        occupied,
-                                        Shapes.create(
-                                                new AABB(lead.socket(), lead.socket())
-                                                        .inflate(
-                                                                Math.max(
-                                                                        .09,
-                                                                        lead.outside() / 2 + .04))),
-                                        BooleanOp.ONLY_FIRST);
+                        occupied = Shapes.join(occupied, Shapes.create(gland(lead)), BooleanOp.ONLY_FIRST);
                     if (Shapes.joinIsNotEmpty(
                             occupied, Shapes.create(box.deflate(1e-6)), BooleanOp.AND))
                         return LineLaying.message("occupied", pos.toShortString());
                 }
         return null;
+    }
+
+    /** How far from its socket a lead still lies in its own gland: 8 cm out and 2.5 cm off its axis. */
+    private static final double SEATED = Math.hypot(.08, .025);
+
+    /**
+     * The room a lead has inside its own casting: round the socket and along the lead's points that lie in its gland
+     * ({@link #SEATED}). A lead that enters slightly off-centre slants there ({@code ConduitGeometry.leadPoints}); that
+     * slant stays inside the gland and is not a clash.
+     */
+    private static AABB gland(Lead lead) {
+        var box = new AABB(lead.socket(), lead.socket());
+        for (var p : lead.points()) if (p.distanceTo(lead.socket()) <= SEATED) box = box.minmax(new AABB(p, p));
+        return box.inflate(Math.max(.09, lead.outside() / 2 + .04));
     }
 
     /**
@@ -277,8 +301,23 @@ public final class LinePlacement {
      */
     public static Set<BlockPos> touched(Plan plan) {
         var cells = new HashSet<BlockPos>(plan.path());
-        for (var anchor : new PipeAnchor[] {plan.start(), plan.end()})
-            if (anchor != null && anchor.host() != null) cells.add(anchor.host());
+        for (int i = 0; i < plan.options().size(); i++) {
+            int seam = RackGeometry.seamSide(plan.options().get(i));
+            if (seam < 0) continue;
+            var side = Direction.values()[seam];
+            for (var cell : PipeRoute.footprint(PipeAnchor.cell(plan.path().get(i)), plan.options().get(i)))
+                cells.add(PipeAnchor.block(cell));
+            if (i > 0 && plan.options().get(i - 1) < 0) cells.add(plan.path().get(i - 1).relative(side));
+            if (i + 1 < plan.options().size() && plan.options().get(i + 1) < 0) cells.add(plan.path().get(i + 1).relative(side));
+        }
+        for (var anchor : new PipeAnchor[] {plan.start(), plan.end()}) {
+            if (anchor == null || anchor.host() == null) continue;
+            cells.add(anchor.host());
+            int seam = RackGeometry.seamSide(anchor.hostLane() - 1);
+            if (seam >= 0)
+                for (var cell : PipeRoute.footprint(PipeAnchor.cell(anchor.host()), anchor.hostLane() - 1))
+                    cells.add(PipeAnchor.block(cell));
+        }
         for (var lead : plan.leads()) {
             cells.add(lead.owner());
             cells.add(lead.entry());
@@ -330,6 +369,31 @@ public final class LinePlacement {
                 && level.mayInteract(player, pos)
                 && !player.blockActionRestricted(
                         level, pos, player.gameMode.getGameModeForPlayer());
+    }
+
+    /** A vanilla placement may frame a clearance bay with grid steel, but may not fill it. */
+    @SubscribeEvent
+    public static void protectSeamHeadroom(BlockEvent.EntityPlaceEvent event) {
+        if (!(event.getLevel() instanceof ServerLevel level)) return;
+        BlockPos blocked = null;
+        if (event instanceof BlockEvent.EntityMultiPlaceEvent multi) {
+            for (var snapshot : multi.getReplacedBlockSnapshots()) {
+                if (!fillsSeamHeadroom(level, snapshot.getPos())) continue;
+                blocked = snapshot.getPos();
+                break;
+            }
+        } else if (fillsSeamHeadroom(level, event.getPos())) blocked = event.getPos();
+        if (blocked == null) return;
+        event.setCanceled(true);
+        if (event.getEntity() instanceof Player player)
+            player.displayClientMessage(LineLaying.message("occupied", blocked.toShortString()), true);
+    }
+
+    private static boolean fillsSeamHeadroom(ServerLevel level, BlockPos position) {
+        var state = level.getBlockState(position);
+        return !state.canBeReplaced()
+                && !(state.getBlock() instanceof PipeRackBlock && PipeRackBlock.rack(state).grid())
+                && PipeRackBlockEntity.seamHeadroomReserved(level, position);
     }
 
     public static boolean take(ServerPlayer player, Item material, int count) {

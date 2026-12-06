@@ -42,6 +42,7 @@ import com.wormzjl.icheme.science.equipment.UnitDesign;
 import com.wormzjl.icheme.science.equipment.VesselPlacement;
 import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind;
 import com.wormzjl.icheme.science.integrity.Metallurgy;
+import com.wormzjl.icheme.world.item.PipelineToolMode;
 import java.awt.image.BufferedImage;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -95,6 +96,7 @@ public final class GuiPrototypes {
         else if (only.startsWith("equipment-constructor-heater-")) all = heaterConstructors();
         else if (only.startsWith("exchanger-overview")) all = exchangerOverviews();
         else if (only.startsWith("door-removal")) all = framed(DoorRemovalPrototypes.sheets());
+        else if (only.startsWith("guide-items")) all = GuideItemsRender.sheets();
         else all = prototypes();
         for (var p : all) {
             if (!p.file().startsWith(only)) continue;
@@ -112,9 +114,11 @@ public final class GuiPrototypes {
     static List<Prototype> prototypes() {
         // The plain device pages draw in one batch, as FluidDeviceScreen draws every page's frame.
         var out = new ArrayList<>(calculator());
+        out.addAll(GuideItemsRender.sheets());
         out.addAll(assembly());
         out.addAll(constructor());
-        out.addAll(List.of(pipelineTool(), gauge(), thermometer(), vessel(), unit()));
+        for (var mode : PipelineToolMode.values()) out.add(pipelineTool(mode));
+        out.addAll(List.of(gauge(), thermometer(), vessel(), unit()));
         out.addAll(alarmBeacons());
         out.addAll(OperationPrototypes.operation());
         out.addAll(EquipmentOverviewPrototypes.sheets());
@@ -460,6 +464,8 @@ public final class GuiPrototypes {
         return List.of(
                 machinePage("machine-motor", MachineColumnSamples.sample(MachineColumn.Kind.MOTOR, true, true, MachineColumn.Mode.SPEED, false, t), "M-101", "RUNNING",
                         Map.of("speed", "100"), motorPlate, true),
+                machinePage("machine-motor-head", MachineColumnSamples.sample(MachineColumn.Kind.MOTOR, true, true, MachineColumn.Mode.HEAD, false, t), "M-101", "RUNNING",
+                        Map.of(), motorPlate, true),
                 machinePage("machine-motor-tripped", MachineColumnSamples.sample(MachineColumn.Kind.MOTOR, true, false, MachineColumn.Mode.SPEED, true, t), "M-102", "TRIPPED: OVERLOAD",
                         Map.of(), List.of(new String[]{mt("rating"), "30.0 kW"}, new String[]{mt("poles"), "2"}, new String[]{mt("drive"), mt("drive.fixed")},
                                 new String[]{mt("rated_speed"), "2950 rpm"}), true),
@@ -1100,11 +1106,12 @@ public final class GuiPrototypes {
             d.skin.button(d.c, slots.get(i), texts[i], texts.length == 2 && i == 1 ? Skin.Press.PRIMARY : Skin.Press.REST, false);
     }
 
-    static Prototype pipelineTool() {
-        var tallest = DialogColumns.pipelineTool(new DialogColumns.PipelineTool(true, 0, false, false), DIALOG);
-        return new Prototype("pipeline-tool", 230, dialogHeight(tallest, 230), (d, s) -> {
-            d.skin.title(d.c, 10, 10, "Pipe laying tool");
-            var column = d.column(DialogColumns.pipelineTool(new DialogColumns.PipelineTool(true, 0, false, true), DIALOG), 10, DialogColumns.TOP, d.w - 20,
+    static Prototype pipelineTool(PipelineToolMode mode) {
+        var tallest = DialogColumns.pipelineTool(new DialogColumns.PipelineTool(mode, 0, false, false), DIALOG);
+        String file = mode == PipelineToolMode.PIPE ? "pipeline-tool" : "pipeline-tool-" + mode.name().toLowerCase(java.util.Locale.ROOT);
+        return new Prototype(file, 230, dialogHeight(tallest, 230), (d, s) -> {
+            d.skin.title(d.c, 10, 10, "Piping Multitool");
+            var column = d.column(DialogColumns.pipelineTool(new DialogColumns.PipelineTool(mode, 0, false, true), DIALOG), 10, DialogColumns.TOP, d.w - 20,
                     Map.of("bore", "0.150", "custom", "A1A1A0"));
             // The palette as PaintSwatch draws it: the edited colour outlined in white.
             var swatches = DialogColumns.palette(column, Paint.PALETTE.size());
@@ -1139,7 +1146,30 @@ public final class GuiPrototypes {
                 alarmBeacon("alarm-beacon", new com.wormzjl.icheme.client.gui.common.AlarmColumns.View(true, false, "LT-0012 / LEVEL", false, true, "%", "ACTIVE", "84.2", "%", true, ""),
                         Map.of("name", "DRUM HIGH LEVEL", "threshold", "80")),
                 alarmBeacon("alarm-beacon-any", new com.wormzjl.icheme.client.gui.common.AlarmColumns.View(true, true, "", false, true, "m", "CLEAR", "", "", true, ""),
-                        Map.of("name", "HEATER TRIP")));
+                        Map.of("name", "HEATER TRIP")),
+                // The horn's sound (owner jobs, 2026-12-04): the evacuation sweep chosen, amber until Apply's answer.
+                alarmBeacon("alarm-beacon-sound", new com.wormzjl.icheme.client.gui.common.AlarmColumns.View(true, false, "LT-0012 / LEVEL", false, true, "%", "CLEAR",
+                                "12.0", "%", true, "", com.wormzjl.icheme.runtime.control.AlarmSound.DIN_SWEEP, true),
+                        Map.of("name", "DRUM HIGH LEVEL", "threshold", "80")),
+                alarmBeaconWindow("alarm-beacon-sound-464x254", 254), alarmBeaconWindow("alarm-beacon-sound-320x240", 240));
+    }
+
+    /**
+     * The beacon's screen as a window of height {@code window} shows it (batch 2026-12-04-test-world-pump-control, the alarm sound
+     * port): {@code AlarmBeaconScreen}'s height, min(300, window − 8), its column in a scrolled view; the scrolled frames go to
+     * {@code -Dfocus=Sound}'s group, the evacuation sweep chosen and amber.
+     */
+    static Prototype alarmBeaconWindow(String name, int window) {
+        var view = new com.wormzjl.icheme.client.gui.common.AlarmColumns.View(true, false, "LT-0012 / LEVEL", false, true, "%", "CLEAR",
+                "12.0", "%", true, "", com.wormzjl.icheme.runtime.control.AlarmSound.DIN_SWEEP, true);
+        var rows = com.wormzjl.icheme.client.gui.common.AlarmColumns.rows(view, ALARM_TEXT);
+        int h = Math.min(300, window - 8);
+        return new Prototype(name, 246, h, (d, s) -> {
+            d.skin.title(d.c, 10, 10, "Alarm beacon AL-0A1B2C3D");
+            doorColumn(d, rows, new Rect(10, DialogColumns.TOP, d.w - 20, d.h - DialogColumns.TOP - DialogColumns.FOOTER),
+                    Map.of("name", "DRUM HIGH LEVEL", "threshold", "80"), name);
+            d.skin.button(d.c, DialogColumns.footer(d.w, d.h, 1).get(0), "Apply", Skin.Press.PRIMARY, false);
+        }, true);
     }
 
     static Prototype gauge() {

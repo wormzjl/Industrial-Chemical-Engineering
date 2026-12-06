@@ -8,8 +8,8 @@ import com.wormzjl.icheme.runtime.control.ControlFacts;
 import com.wormzjl.icheme.runtime.control.ControlSettings;
 import com.wormzjl.icheme.runtime.control.DataBus;
 import com.wormzjl.icheme.runtime.control.DataPort;
+import com.wormzjl.icheme.runtime.control.PlantSheet;
 import com.wormzjl.icheme.runtime.control.ProgramFacts;
-import com.wormzjl.icheme.runtime.control.WallFacts;
 import com.wormzjl.icheme.runtime.fluid.FluidWorldAuthority;
 import com.wormzjl.icheme.runtime.instrument.InstrumentHosts;
 import com.wormzjl.icheme.runtime.instrument.Sensor;
@@ -48,7 +48,7 @@ import java.util.UUID;
 /**
  * The control yard's tools ({@link ControlYard}, {@link ControlExamples}): sensors fitted as a player fits them, the data sockets
  * of pipes, units and panels, Control stations, controller boxes and display walls placed as a player places them, and the facts
- * a player's screens would write: a station's trends and arrangement, a wall's settings, a box's settings or program, a valve's
+ * a player's screens would write: a station's trends and arrangement, a wall's pairing, a box's settings or program, a valve's
  * own controller. The facts are written directly into the control facts on the server tick, by the yard's jobs: not through
  * the queued-edit path a screen uses ({@code ControlService.Intent}, applied at the cadence). Each write is what an applied
  * edit leaves, one revision on with nothing computed; the engine reads it at its next cadence. A test world's builder only.
@@ -99,7 +99,7 @@ public final class YardKit {
                     IChemE.LOGGER.info("control_yard sensor={} kind={} at={} mount={} instance={}", what, kind, host.toShortString(), s.key().mount(), s.instance());
                     return s.instance();
                 }
-            tried.add(m.id() + (InstrumentHosts.clear(level, h, m) ? "" : " (blocked)"));
+            tried.add(m.id());
         }
         IChemE.LOGGER.warn("control_yard sensor={} kind={} at={}: no mount took it; mounts {}", what, kind, host.toShortString(), tried);
         return null;
@@ -139,7 +139,9 @@ public final class YardKit {
         for (int r = 0; r < rows; r++)
             for (int c = 0; c < cols; c++) {
                 var at = origin.relative(right, c).above(r);
-                plant.level.setBlock(at, ModBlocks.DISPLAY_PANEL.get().defaultBlockState().setValue(DisplayPanelBlock.FACING, facing), Block.UPDATE_ALL);
+                var state = ModBlocks.DISPLAY_PANEL.get().defaultBlockState().setValue(DisplayPanelBlock.FACING, facing);
+                // As a player's placement: the panel takes its joins to the left and below from its placed neighbours.
+                plant.level.setBlock(at, Block.updateFromNeighbourShapes(state, plant.level, at), Block.UPDATE_ALL);
                 plant.devices.add(at.immutable());
             }
     }
@@ -238,23 +240,36 @@ public final class YardKit {
         return p;
     }
 
-    /** A Control station's or a wall's chosen readings (its Trends) and its tile places, one revision on. */
-    static void console(FluidWorldAuthority world, UUID id, List<UUID> trends, Map<String, ControlFacts.Place> places) {
+    /**
+     * The generated station's trends, tile places and stream names: each registered source's or sink's name is saved as its
+     * stream's own name, as a player's rename writes it, so a reset gives the stream back to its device label.
+     */
+    static void console(PlantBuilder plant, UUID id, List<UUID> trends, Map<String, ControlFacts.Place> places,
+                        Map<BlockPos, String> names) {
+        var world = plant.world;
         var p = panelFacts(world, id);
         var kept = trends.stream().distinct().limit(ControlFacts.Panel.TRENDS).toList();
-        world.controls().facts().panel(p.edit(p.settings(), p.program(), kept, places));
+        var streams = p.streams();
+        for (var e : names.entrySet()) {
+            var boundary = world.at(plant.position(e.getKey()));
+            if (boundary.isPresent()) streams = ControlFacts.Panel.styled(streams, PlantSheet.boundaryKey(boundary.get().device().id()), e.getValue(), null);
+            else IChemE.LOGGER.warn("control_yard station={} stream={} at={}: no registered boundary", id, e.getValue(), e.getKey().toShortString());
+        }
+        world.controls().facts().panel(p.edit(p.settings(), p.program(), kept, places, streams));
+    }
+
+    static String lineLabel(String line) {
+        return Character.toUpperCase(line.charAt(0)) + line.substring(1);
     }
 
     /**
-     * Wall {@code id}'s settings: {@code layout}, {@code title}, {@code readings} (at most 8), "Fit all"; its tile places
-     * {@code places}; one revision on.
+     * Wall {@code id} linked to the terminal {@code source} it mirrors, one revision on, as a player's Link sets it. The wall shows
+     * the terminal only while its bus reaches it ({@code ControlService.wallSource} checks on every read); else "no link".
      */
-    static void wallSettings(FluidWorldAuthority world, UUID id, WallFacts.Layout layout, String title, List<UUID> readings, Map<String, ControlFacts.Place> places) {
+    static void pairWall(FluidWorldAuthority world, UUID id, UUID source) {
         var p = panelFacts(world, id);
         if (!p.isWall()) throw new IllegalStateException("Panel " + id + " is no display wall");
-        var kept = readings.stream().distinct().limit(WallFacts.READINGS).toList();
-        var edited = p.edit(p.settings(), p.program(), p.trends(), places);
-        world.controls().facts().panel(edited.withWall(edited.wall().set(layout, title, kept, null)));
+        world.controls().facts().panel(p.linkWall(source));
     }
 
     /** Box {@code id}'s settings, its program dropped, one revision on. */

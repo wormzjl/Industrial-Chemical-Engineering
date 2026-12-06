@@ -21,18 +21,18 @@ Paths under [`src/main/java/com/wormzjl/icheme/client/gui/`](../../../src/main/j
 | Class | Role | Lines |
 |---|---|---|
 | **Screens** | | |
-| `EquipmentConstructorScreen` | `screens/`: the door at the left (`ConstructorColumn`, a `KitDoor`), the world and the ghost beside it; pages CHOOSE, DESIGN, TEMPLATES, IMPORTS, CONNECTIONS, NOZZLES, PAINT; `listImports`, `listed`, `answered`, `land`; the Repair key and the structure's state line (asked when the target changes and after a repair's answer, [integrity.md](integrity.md)); sends the draft on `removed` when changed and with Build | 1197 |
-| `VesselScreen` | `screens/`: a column's or unit's datasheet on a door, title strip with the structure's name (an entry for a player who may name it), Size group and motion switch (`DialogColumns.vessel`); static `sheet(vessel)` builds the glass's `DialogColumns.Sheet`, a fluid device's material line (`DialogColumns.material`) among its notes | 334 |
+| `EquipmentConstructorScreen` | `screens/`: the door at the left (`ConstructorColumn`, a `KitDoor`), the world and the ghost beside it; pages CHOOSE, DESIGN, TEMPLATES, IMPORTS, CONNECTIONS, NOZZLES, PAINT; `listImports`, `listed`, `answered`, `land`; the Repair key and the structure's state line (asked when the target changes and after a repair's answer, [integrity.md](integrity.md)); sends the draft on `removed` when changed and with Build; while its help tour hands control to a guide page or film (`TourHost.presenting`), `removed` sends a changed draft (KEEP) but leaves `sent` unset, so the screen sends again when it closes after the tour; on DESIGN the tour's guide link is the chosen kind's Field Guide page (`withRelatedPage`, `EquipmentInfo.itemId`) | 1250 |
+| `VesselScreen` | `screens/`: a column's or unit's datasheet on a door, title strip with the structure's name (an entry for a player who may name it), Size group and motion switch (`DialogColumns.vessel`); static `sheet(vessel)` builds the glass's `DialogColumns.Sheet`, a fluid device's material line (`DialogColumns.material`) among its notes; its help tour's guide link is the shape kind's Field Guide page (`withRelatedPage`) | 356 |
 | `AssemblyScreen` | `screens/inventory/`: a column's assembly screen on `AssemblyColumn` and `OperationColumn`: the block drawing and parts list, Check parts, per-member design specs, Datasheet; the name entry (`nameBox`, `saveName`); the Operation page (`operationView`, `entry`, `fits`, `glassView`) | 685 |
 | `ColumnTemplates` | `screens/inventory/`: the client's templates: `listed`, `streams`, `saveColumn`, `saveStream`, `deleteColumn`, `load` (the constructor's Templates page), `choices` | 157 |
 | `V3EditorDraft` | `screens/inventory/`: keyed text over a `V3ColumnInput` with exact values (`assemble`, `unchanged`), `loadColumn`, `loadColumnAtDesignFeed`; nested `ColumnInputDraft`, `ColumnScalarDraft`, `SideDrawDraft`, `SteamFeedDraft`, `PumparoundDraft` | 426 |
 | `V3CompositionDraft` | `screens/inventory/`: binds a `RelativeComposition` to the source `V3ColumnInput` | 30 |
 | `V3ClientPresets` | `screens/inventory/`: bundled and custom JSON libraries (`Column` with its `V3ColumnTemplate`, `Mixture` with optional solids and conditions, `streamJson`), `Library` with its `Problem`s; `MAX_FILES`, `MAX_BYTES` | 173 |
-| `ProcessSimulatorScreen` | `screens/inventory/`: the process simulator's screen ([process-simulator.md](process-simulator.md)) | 1163 |
+| `ProcessSimulatorScreen` | `screens/inventory/`: the process simulator's screen ([simulator-screen.md](simulator-screen.md)) | 1243 |
 | `SimulatorBlockHost` | `screens/inventory/`: a simulator screen open on a block: the runner and the block's store ([process-simulator.md](process-simulator.md)) | 152 |
 | **Builders (`common`, no Minecraft classes)** | | |
 | `ConstructorColumn` | The constructor's door, `PANEL` wide: the pages' rows (`choose`, `design` (with `material`, the Material selector), `templates`, `imports`, `connections`, `nozzles`, `paint`), each `Page` with its footer; `listed` (an Import line), `label`, `title` (cut to `TITLE`), `withRemoval` (the Deconstruction group) | 701 |
-| `AssemblyColumn` | The assembly door: Structure and Operation tabs, the status once, Check with Check parts and its summary, Selected with the design specs saved for the selected slot; `footerButtons`; the glass split between the block and the parts list (`split`, `DRAWING_W`, `DRAWING_H`) | 291 |
+| `AssemblyColumn` | The assembly door: Structure and Operation tabs, the status once, Check with Check parts and its summary, Selected with the design specs saved for the selected slot; `footerButtons`; the glass split between the block and the parts list (`split`, `DRAWING_W`, `DRAWING_H`); a diameter or bore spec in metres to two places, three where it is off the hundredths (a 0.065 m pump discharge) | 352 |
 | `AssemblyDiagram` | A column assembly's parts (one per blueprint slot) and its ports in a fixed order (slot, role, ordinal, partner), which the laying tool's marks and port colours read | 182 |
 | `OperationColumn` | Placed column panel positions, one molar Setpoints group shared with DCS, exact unit-aware drafts, status and tabular readout values | |
 | `OperationReadouts` | Basic info, Compositions, Hydraulics, Integrity and Solver navigation, measured tables | |
@@ -117,4 +117,4 @@ The ghost, the blocked-cells line, Enter in a name entry and the Operation page'
 - A focused entry on the assembly screen takes its keys first (`ProcessUi.textKeyPressed`), so a typed E does not close it.
 - The Operation page's glass scrolls: at the design size it does not fit one view once a column has tray data or conditions.
 
-**Snapshot:** `1da737731`, 2026-12-01.
+**Snapshot:** `940246337`, 2026-12-06.

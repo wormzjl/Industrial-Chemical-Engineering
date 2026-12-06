@@ -24,7 +24,25 @@ public final class DcsView {
     /** The find text's bound, characters. */
     public static final int FIND_LIMIT = 32;
 
-    /** A console's tabs, in order; Flowsheet first. Pages not built (Handles, Power) have no tab. Wall only on a display wall (brief 20). */
+    /** A plain pipe meter shows throughput magnitude. Equipment and valve channels have a directional reference. */
+    static Map<UUID, Sensor.Reading> displayReadings(Map<UUID, ControlInput> inputs, Map<UUID, Sensor.Reading> readings) {
+        var display = readings;
+        for (var reading : readings.values()) {
+            if (reading.kind() != Sensor.Kind.FLOW || !reading.mount().startsWith("pipe_")) continue;
+            var input = inputs.get(reading.instance());
+            if (input == null || input.physical() == null
+                    || (Double.compare(reading.value(), 0.0) >= 0 && Double.compare(reading.secondary(), 0.0) >= 0)) continue;
+            if (display == readings) display = new HashMap<>(readings);
+            display.put(reading.instance(), new Sensor.Reading(reading.instance(), reading.kind(), reading.mount(),
+                    Math.abs(reading.value()), Math.abs(reading.secondary()), reading.span(), reading.tick(), reading.availability()));
+        }
+        return display;
+    }
+
+    /**
+     * A console's tabs, in order; Flowsheet first. Pages not built (Handles, Power) have no tab. {@code WALL} is no console tab:
+     * it marks a display wall's source menu in the menu's opening data ({@link DcsDisplay#WALL_SETTINGS}).
+     */
     public enum Tab {
         /** The plant sheet (brief 13): the page a console opens on. */
         FLOWSHEET, TAGS, TRENDS, WALL;

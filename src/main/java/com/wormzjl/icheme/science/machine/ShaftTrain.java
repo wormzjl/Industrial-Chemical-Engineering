@@ -29,9 +29,9 @@ public final class ShaftTrain {
         FUEL
     }
 
-    /** How a variable-speed driver sets its speed: a set speed, or regulating its first machine's flow or discharge pressure. Saved by name. */
+    /** A driver can hold its speed, the connected machine's flow or discharge pressure, or a centrifugal pump's head. Saved by name. */
     public enum Mode {
-        SPEED, REGULATE_FLOW, REGULATE_PRESSURE
+        SPEED, REGULATE_FLOW, REGULATE_PRESSURE, REGULATE_HEAD
     }
 
     /**

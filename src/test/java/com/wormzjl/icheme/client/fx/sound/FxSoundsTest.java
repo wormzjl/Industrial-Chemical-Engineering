@@ -1,5 +1,8 @@
 package com.wormzjl.icheme.client.fx.sound;
 
+import com.google.gson.JsonParser;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.*;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
@@ -27,7 +30,7 @@ class FxSoundsTest {
     }
 
     @Test void atMostTwelvePlayTheLoudestAtTheListener() {
-        // Twenty loops of their own kinds (no merging), 0 to 19 blocks away, all within their 16-block reach but the last three.
+        // Twenty loops of their own kinds (no merging), 0 to 19 blocks away; an unlisted kind plays within the default 16 blocks.
         var emitters=new ArrayList<SoundBudget.Emitter>();
         for(int i=0;i<20;i++)emitters.add(at("k"+i,i,i,95));
         var chosen=SoundBudget.choose(SoundBudget.merge(emitters),0,64,0,Set.of());
@@ -35,10 +38,37 @@ class FxSoundsTest {
         for(int i=0;i<SoundBudget.LOOPS;i++)assertEquals(i,chosen.get(i).anchor(),"nearest, so loudest, first");
         var faint=SoundBudget.choose(SoundBudget.merge(List.of(at("valve_gas",1,15,40))),0,64,0,Set.of());
         assertEquals(List.of(),faint,"heard below 30 dB: not played");
-        var far=SoundBudget.choose(SoundBudget.merge(List.of(at("valve_gas",1,20,95))),0,64,0,Set.of());
-        assertEquals(List.of(),far,"beyond its reach of 16 blocks (95 dB, volume 0.18)");
-        assertEquals(1,SoundBudget.choose(SoundBudget.merge(List.of(at("flare_roar",1,25,120))),0,64,0,Set.of()).size(),"120 dB reaches 28 blocks");
-        assertEquals(List.of(),SoundBudget.choose(SoundBudget.merge(List.of(at("flare_roar",1,40,120))),0,64,0,Set.of()),"but not 40");
+    }
+
+    /**
+     * A budget loop starts silent, so the sound engine takes its radius from the asset's attenuation_distance (16 where
+     * the asset sets none). The budget selects each kind within that same radius: every listed kind against its asset,
+     * and every asset with an attenuation_distance listed.
+     */
+    @Test void runningEquipmentLoopsUseTheSameRadiusInTheBudgetAndSoundAssets() throws Exception {
+        var catalog = JsonParser.parseString(Files.readString(Path.of("src/main/resources/assets/icheme/sounds.json")))
+                .getAsJsonObject();
+        var kinds = new TreeSet<>(SoundBudget.listedKinds());
+        for (var event : catalog.entrySet())
+            if (event.getValue().getAsJsonObject().getAsJsonArray("sounds").get(0).getAsJsonObject().has("attenuation_distance"))
+                assertTrue(kinds.contains(event.getKey()), event.getKey() + " sets a radius the budget does not list");
+        for (String kind : kinds) {
+            assertTrue(catalog.has(kind), kind + " has a sound asset");
+            int radius = SoundBudget.radius(kind);
+            for (var sample : catalog.getAsJsonObject(kind).getAsJsonArray("sounds")) {
+                var s = sample.getAsJsonObject();
+                assertEquals(radius, s.has("attenuation_distance") ? s.get("attenuation_distance").getAsInt() : 16, kind);
+            }
+            var inside = SoundBudget.merge(List.of(at(kind, 1, radius - .1, 95)));
+            var edge = SoundBudget.merge(List.of(at(kind, 1, radius, 95)));
+            assertEquals(1, SoundBudget.choose(inside, 0, 64, 0, Set.of()).size(), kind);
+            assertTrue(SoundBudget.choose(edge, 0, 64, 0, Set.of()).isEmpty(), kind);
+        }
+        assertEquals(32, SoundBudget.radius("pump_running"));
+        for (var sound : com.wormzjl.icheme.runtime.control.AlarmSound.values())
+            assertEquals(48, SoundBudget.radius(sound.asset()), "the horn carries as far as its fixed-range event");
+        assertEquals(16, SoundBudget.radius("wall_weep"));
+        assertEquals(48, SoundBudget.reach(130), 1e-4, "the horn's watch reach meets its radius");
     }
 
     @Test void aPlayingLoopKeepsItsPlaceUnlessARivalIs3dBLouder() {
@@ -64,7 +94,7 @@ class FxSoundsTest {
         // Owner 2026-11-10, "too loud": full gain at 110 dB, so a 1 MPa valve (104 dB) plays at half.
         assertEquals(1,SoundBudget.volume(110),1e-6);
         assertEquals(.5,SoundBudget.volume(104),.01);
-        assertEquals(3,SoundBudget.volume(130),1e-6,"48 blocks of reach");
+        assertEquals(3,SoundBudget.volume(130),1e-6);
         assertEquals(.316,SoundBudget.volume(100),1e-3);
         assertEquals(3,SoundBudget.volume(150),1e-6,"at most 3");
         assertEquals(0,SoundBudget.volume(Double.NaN));

@@ -5,6 +5,7 @@ import com.wormzjl.icheme.client.gui.common.kit.Measure;
 import com.wormzjl.icheme.client.gui.common.kit.Palette;
 import com.wormzjl.icheme.client.gui.common.kit.Rect;
 import com.wormzjl.icheme.science.equipment.Paint;
+import com.wormzjl.icheme.world.item.PipelineToolMode;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -44,11 +45,9 @@ class DialogColumnsTest {
             out.add(new Case("pressure gauge " + valid, DialogColumns.gauge(gauge(true, 2, true, valid), t), GAUGE));
             out.add(new Case("absolute gauge " + valid, DialogColumns.gauge(gauge(true, 0, false, valid), t), GAUGE));
             out.add(new Case("thermometer " + valid, DialogColumns.gauge(gauge(false, 0, false, valid), t), GAUGE));
-            out.add(new Case("pipeline tool " + valid, DialogColumns.pipelineTool(new DialogColumns.PipelineTool(false, 0, false, valid), t), PIPELINE));
-            out.add(new Case("laying tool " + valid, DialogColumns.pipelineTool(new DialogColumns.PipelineTool(true, 0, false, valid), t), PIPELINE));
-            out.add(new Case("laying tool bare " + valid, DialogColumns.pipelineTool(new DialogColumns.PipelineTool(true, 1, true, valid), t), PIPELINE));
-            out.add(new Case("data cable tool " + valid, DialogColumns.pipelineTool(new DialogColumns.PipelineTool(true, 0, false, valid,true), t), PIPELINE));
-            out.add(new Case("power conduit tool " + valid, DialogColumns.pipelineTool(new DialogColumns.PipelineTool(true, 0, false, valid,false,true), t), PIPELINE));
+            for (var mode : PipelineToolMode.values())
+                out.add(new Case(mode + " tool " + valid, DialogColumns.pipelineTool(new DialogColumns.PipelineTool(mode, 0, false, valid), t), PIPELINE));
+            out.add(new Case("laying tool bare " + valid, DialogColumns.pipelineTool(new DialogColumns.PipelineTool(PipelineToolMode.PIPE, 1, true, valid), t), PIPELINE));
         }
         out.add(new Case("drum", DialogColumns.vessel(DRUM, false, false, t), VESSEL));
         out.add(new Case("pump", DialogColumns.vessel(PUMP, true, true, t), VESSEL));
@@ -130,16 +129,39 @@ class DialogColumnsTest {
         assertEquals(List.of("minimum", "maximum"), fields(thermometer));
         assertThrows(IllegalArgumentException.class, () -> gauge(false, 2, false, true));
 
-        assertEquals(List.of("bore"), fields(DialogColumns.pipelineTool(new DialogColumns.PipelineTool(false, 0, false, true), t)));
-        assertTrue(buttons(DialogColumns.pipelineTool(new DialogColumns.PipelineTool(false, 0, false, true), t)).isEmpty());
-        var laying = DialogColumns.pipelineTool(new DialogColumns.PipelineTool(true, 1, true, true), t);
+        var resize = DialogColumns.pipelineTool(new DialogColumns.PipelineTool(PipelineToolMode.RESIZE, 0, false, true), t);
+        assertEquals(List.of("bore"), fields(resize));
+        var resizeKeys = buttons(resize);
+        assertEquals(List.of("mode:pipe", "mode:data", "mode:power", "mode:resize", "mode:paint"), List.copyOf(resizeKeys.keySet()));
+        assertTrue(resizeKeys.get("mode:resize").latched() && resizeKeys.get("mode:paint").active());
+        var painting = DialogColumns.pipelineTool(new DialogColumns.PipelineTool(PipelineToolMode.PAINT, 1, true, false), t);
+        assertEquals(List.of("custom"), fields(painting));
+        var paintKeys = buttons(painting);
+        assertTrue(paintKeys.get("mode:paint").latched() && paintKeys.get("mode:resize").active());
+        assertTrue(paintKeys.get("channel:1").latched() && paintKeys.get("bare").latched());
+        assertFalse(painting.stream().anyMatch(Column.Line.class::isInstance), "an incomplete bore draft does not block Paint");
+        var laying = DialogColumns.pipelineTool(new DialogColumns.PipelineTool(PipelineToolMode.PIPE, 1, true, true), t);
         assertEquals(List.of("bore", "custom"), fields(laying));
         var keys = buttons(laying);
         assertTrue(keys.get("channel:1").latched() && keys.get("channel:0").active() && keys.get("bare").latched());
-        assertTrue(buttons(DialogColumns.pipelineTool(new DialogColumns.PipelineTool(true, 0, false, true), t)).get("bare").active());
-        var cable=DialogColumns.pipelineTool(new DialogColumns.PipelineTool(true,0,false,false,true),t);
-        assertTrue(fields(cable).isEmpty(),"dormant pipe size and paint do not edit a data cable");
-        assertTrue(buttons(cable).get("mode:data").latched());assertFalse(buttons(cable).containsKey("bare"));
+        assertTrue(buttons(DialogColumns.pipelineTool(new DialogColumns.PipelineTool(PipelineToolMode.PIPE, 0, false, true), t)).get("bare").active());
+        var cable = DialogColumns.pipelineTool(new DialogColumns.PipelineTool(PipelineToolMode.DATA, 0, false, false), t);
+        var power = DialogColumns.pipelineTool(new DialogColumns.PipelineTool(PipelineToolMode.POWER, 0, false, false), t);
+        assertTrue(fields(cable).isEmpty() && fields(power).isEmpty(), "cables and conduits do not use pipe size or paint");
+        assertTrue(buttons(cable).get("mode:data").latched());
+        assertTrue(buttons(power).get("mode:power").latched());
+        assertFalse(buttons(cable).containsKey("bare") || buttons(power).containsKey("bare"));
+
+        for (var mode : PipelineToolMode.values()) {
+            for (boolean snap : new boolean[]{true, false}) {
+                var rows = DialogColumns.pipelineTool(new DialogColumns.PipelineTool(mode, 0, false, true, snap), t);
+                var column = Column.place(rows, 10, DialogColumns.TOP, PIPELINE, M, Column.Metrics.COMPACT);
+                var selector = column.rows().stream().map(Column.Placed::row).filter(Column.Selector.class::isInstance)
+                        .map(Column.Selector.class::cast).findFirst();
+                assertEquals(mode == PipelineToolMode.PIPE, selector.isPresent());
+                selector.ifPresent(option -> assertEquals(snap, option.state(false).on()));
+            }
+        }
 
         var drum = DialogColumns.vessel(DRUM, false, false, t);
         assertEquals(List.of("diameter", "length"), fields(drum), "a drum's chosen sizes are entries; the rest are meters");
@@ -174,8 +196,8 @@ class DialogColumnsTest {
             assertEquals(widgets(valid), widgets(invalid));
             assertTrue(invalid.bounds().h() > valid.bounds().h(), "the warning shows");
         }
-        var valid = Column.place(DialogColumns.pipelineTool(new DialogColumns.PipelineTool(true, 0, false, true), t), 10, DialogColumns.TOP, PIPELINE, M, Column.Metrics.COMPACT);
-        var invalid = Column.place(DialogColumns.pipelineTool(new DialogColumns.PipelineTool(true, 0, false, false), t), 10, DialogColumns.TOP, PIPELINE, M, Column.Metrics.COMPACT);
+        var valid = Column.place(DialogColumns.pipelineTool(new DialogColumns.PipelineTool(PipelineToolMode.PIPE, 0, false, true), t), 10, DialogColumns.TOP, PIPELINE, M, Column.Metrics.COMPACT);
+        var invalid = Column.place(DialogColumns.pipelineTool(new DialogColumns.PipelineTool(PipelineToolMode.PIPE, 0, false, false), t), 10, DialogColumns.TOP, PIPELINE, M, Column.Metrics.COMPACT);
         assertEquals(widgets(valid), widgets(invalid));
         assertEquals(DialogColumns.palette(valid, Paint.PALETTE.size()), DialogColumns.palette(invalid, Paint.PALETTE.size()));
     }
@@ -185,7 +207,7 @@ class DialogColumnsTest {
     void thePaletteFillsItsGap() {
         var t = new HeatControlColumnTest.Recording("gui.icheme.");
         for (int width : new int[]{PIPELINE, PIPELINE - BAR}) {
-            var column = Column.place(DialogColumns.pipelineTool(new DialogColumns.PipelineTool(true, 0, false, true), t), 10, DialogColumns.TOP, width, M, Column.Metrics.COMPACT);
+            var column = Column.place(DialogColumns.pipelineTool(new DialogColumns.PipelineTool(PipelineToolMode.PIPE, 0, false, true), t), 10, DialogColumns.TOP, width, M, Column.Metrics.COMPACT);
             var gap = column.rows().stream().filter(p -> p.row() instanceof Column.Gap).findFirst().orElseThrow().rect();
             var swatches = DialogColumns.palette(column, Paint.PALETTE.size());
             assertEquals(16, swatches.size());
@@ -196,7 +218,7 @@ class DialogColumnsTest {
                 for (int j = 0; j < i; j++) assertFalse(s.overlaps(swatches.get(j)), "swatches " + j + " and " + i + " at " + width);
             }
         }
-        var plain = Column.place(DialogColumns.pipelineTool(new DialogColumns.PipelineTool(false, 0, false, true), t), 10, DialogColumns.TOP, PIPELINE, M, Column.Metrics.COMPACT);
+        var plain = Column.place(DialogColumns.pipelineTool(new DialogColumns.PipelineTool(PipelineToolMode.RESIZE, 0, false, true), t), 10, DialogColumns.TOP, PIPELINE, M, Column.Metrics.COMPACT);
         assertEquals(List.of(), DialogColumns.palette(plain, Paint.PALETTE.size()));
     }
 

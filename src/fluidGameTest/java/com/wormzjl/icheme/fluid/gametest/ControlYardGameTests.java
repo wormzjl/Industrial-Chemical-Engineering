@@ -2,7 +2,6 @@ package com.wormzjl.icheme.fluid.gametest;
 
 import com.wormzjl.icheme.runtime.control.DataBus;
 import com.wormzjl.icheme.runtime.control.DataPort;
-import com.wormzjl.icheme.runtime.control.WallFacts;
 import com.wormzjl.icheme.science.equipment.CableMedium;
 import com.wormzjl.icheme.science.material.MaterialRuntime;
 import com.wormzjl.icheme.testworld.ColumnTestWorld;
@@ -13,6 +12,7 @@ import com.wormzjl.icheme.world.level.block.entity.ControlPanelBlockEntity;
 import com.wormzjl.icheme.world.level.block.entity.DisplayPanelBlockEntity;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.world.level.block.entity.SignBlockEntity;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -22,8 +22,8 @@ import java.util.UUID;
 /**
  * The control yard's monitoring station on the column test world's plant (batch 2026-12-01-control-system, brief 21, step 2):
  * the plant built and started as the world starts it, the yard built after it; once the start and the yard's jobs have ended,
- * the Control station plots three readings of the plant and holds the sheet's arrangement, the 7 by 4 wall shows "CRUDE UNIT"
- * with its eight readings on the station's arrangement, and every reading is on a host the station's and the wall's cable reaches.
+ * the Control station plots three readings of the plant and holds the sheet's arrangement. Each display wall is paired
+ * with its own station, and the monitoring station's cable reaches the hosts of its readings.
  *
  * <p>Runs only when named: {@code ./gradlew runReviewWorldServer -PreviewBatch=review-control-yard}.
  */
@@ -97,12 +97,20 @@ public final class ControlYardGameTests {
         var wall = facts.panel(((DisplayPanelBlockEntity) level.getBlockEntity(layout.wall())).wall());
         helper.assertTrue(wall != null && wall.isWall() && wall.wall().cols() == ControlYard.WALL_COLUMNS && wall.wall().rows() == ControlYard.WALL_ROWS,
                 "The main wall is 7 by 4");
-        var w = wall.wall();
-        helper.assertTrue(w.layout() == WallFacts.Layout.SHEET_READINGS && "CRUDE UNIT".equals(w.title()) && w.view() == null,
-                "The wall shows layout A, \"CRUDE UNIT\", Fit all: " + w.layout() + " \"" + w.title() + "\" " + w.view());
-        helper.assertTrue(w.readings().size() == WallFacts.READINGS, "The wall shows eight readings: " + w.readings());
-        helper.assertTrue(wall.places().equals(station.places()), "The wall takes the station's arrangement");
-        // Every reading on a socket the station's cable reaches, the wall's too.
+        // The yard links the wall at build; it shows the station only while its bus reaches it, which wallSource checks.
+        var paired = rig.plant.world.controls().wallSource(wall.id());
+        helper.assertTrue(paired != null && paired.id().equals(station.id()), "The generated wall is paired with the monitoring station");
+        helper.assertTrue(level.getBlockEntity(layout.displayGuide()) instanceof SignBlockEntity, "Missing display-pairing guide beside the DCS");
+        for (var pad : layout.pads()) {
+            var source = level.getBlockEntity(pad.station());
+            var display = level.getBlockEntity(pad.wall());
+            helper.assertTrue(source instanceof ControlPanelBlockEntity && display instanceof DisplayPanelBlockEntity,
+                    "Missing console or display for " + pad.example());
+            var pair = rig.plant.world.controls().wallSource(((DisplayPanelBlockEntity) display).wall());
+            helper.assertTrue(pair != null && pair.id().equals(((ControlPanelBlockEntity) source).identity()),
+                    "The display is not paired with its own console for " + pad.example());
+        }
+        // Every reading on a socket the station's cable reaches.
         var ports = new HashMap<UUID, DataPort>();
         for (var e : facts.ports().entrySet()) if (e.getValue().kind().medium() == CableMedium.DATA) ports.put(e.getKey(), e.getValue());
         var bus = new DataBus(facts.cables(), ports, CableMedium.DATA);
@@ -110,7 +118,6 @@ public final class ControlYardGameTests {
         var wallPort = facts.port(wall.id());
         helper.assertTrue(stationPort != null && wallPort != null && bus.connected(stationPort.id(), wallPort.id()), "The wall is not on the station's cable");
         var readings = new java.util.LinkedHashSet<UUID>(station.trends());
-        readings.addAll(w.readings());
         for (var reading : readings) {
             var port = portOf(rig, ports, reading);
             helper.assertTrue(port != null, "Reading " + reading + " is on no data socket");

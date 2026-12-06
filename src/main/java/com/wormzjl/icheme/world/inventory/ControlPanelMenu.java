@@ -2,8 +2,11 @@ package com.wormzjl.icheme.world.inventory;
 
 import com.wormzjl.icheme.registry.ModMenus;
 import com.wormzjl.icheme.runtime.control.ColumnCommands;
+import com.wormzjl.icheme.runtime.control.DcsDisplay;
+import com.wormzjl.icheme.runtime.control.DcsView;
 import com.wormzjl.icheme.runtime.fluid.FluidWorldAuthority;
 import com.wormzjl.icheme.world.level.block.entity.ControlPanelBlockEntity;
+import com.wormzjl.icheme.world.level.block.entity.DisplayPanelBlockEntity;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
@@ -30,6 +33,7 @@ public final class ControlPanelMenu extends AbstractContainerMenu {
     private final long host;
     private final double reach;
     private CompoundTag snapshot = new CompoundTag();
+    private DcsDisplay remoteDisplay;
     private long sequence;
     private final ControlMenuCommands commands = new ControlMenuCommands();
     private int controllerPage, devicePage;
@@ -86,7 +90,7 @@ public final class ControlPanelMenu extends AbstractContainerMenu {
     }
 
     /** The Flowsheet page's picked equipment (brief 13): a tile's key, and a column part's slot; empty for none. */
-    private String pickTile = "", pickSlot = "";
+    private String pickTile = "", pickSlot = "", pickStream = "";
 
     public String pickTile() {
         return pickTile;
@@ -99,6 +103,15 @@ public final class ControlPanelMenu extends AbstractContainerMenu {
     public void pickEquipment(String tile, String slot) {
         pickTile = tile == null ? "" : tile;
         pickSlot = slot == null || pickTile.isEmpty() ? "" : slot;
+    }
+
+    /** The Flowsheet page's selected stream, by its stable drawing key, empty for none. */
+    public String pickStream() {
+        return pickStream;
+    }
+
+    public void pickStream(String stream) {
+        pickStream = stream == null ? "" : stream;
     }
 
     public com.wormzjl.icheme.runtime.control.DcsView.Tab dcsTab() {
@@ -151,8 +164,33 @@ public final class ControlPanelMenu extends AbstractContainerMenu {
     }
 
     public boolean canEdit() {
-        return player.containerMenu == this && stillValid(player) && player.mayBuild()
+        if (wallSettings() || player.containerMenu != this || !stillValid(player) || !player.mayBuild() || !player.level().mayInteract(player, pos))
+            return false;
+        if (!(player instanceof ServerPlayer server) || !(player.level().getBlockEntity(pos) instanceof DisplayPanelBlockEntity wall))
+            return true;
+        return FluidWorldAuthority.find(server.server)
+                .map(world -> world.controls().wallSource(wall.wall()))
+                .filter(source -> source.id().equals(panel) && player.level().hasChunkAt(source.position())
+                        && player.level().getBlockEntity(source.position()) instanceof ControlPanelBlockEntity terminal
+                        && terminal.identity().equals(panel) && terminal.dcs())
+                .map(source -> player.level().mayInteract(player, source.position())).orElse(false);
+    }
+
+    public boolean localDcs() {
+        return dcs && remoteDisplay == null;
+    }
+
+    public boolean wallSettings() {
+        return dcs && remoteDisplay != null && remoteDisplay.tab() == DcsView.Tab.WALL;
+    }
+
+    public boolean canEditWall() {
+        return wallSettings() && player.containerMenu == this && stillValid(player) && player.mayBuild()
                 && player.level().mayInteract(player, pos);
+    }
+
+    public DcsDisplay remoteDisplay() {
+        return remoteDisplay;
     }
 
     /** Accepts a new request number within this session's outstanding command limit. */
@@ -177,6 +215,7 @@ public final class ControlPanelMenu extends AbstractContainerMenu {
 
     public ControlPanelMenu(int id, Inventory inv, RegistryFriendlyByteBuf b) {
         this(id, inv, b.readBlockPos(), b.readUUID(), b.readBoolean());
+        if (b.isReadable()) restoreDisplay(DcsDisplay.read(b));
     }
 
     private ControlPanelMenu(int id, Inventory inv, BlockPos pos, UUID panel, boolean dcs) {
@@ -254,37 +293,36 @@ public final class ControlPanelMenu extends AbstractContainerMenu {
         if (player.containerMenu instanceof ControlPanelMenu menu) world.controls().watch(menu);
     }
 
-    /**
-     * Opens display wall {@code origin}'s station menu (control system brief 20, section 4.3), as a console's block opens its
-     * own: the wall's record is a console's ({@code dcs}), its cell the wall's origin. A right-click within the player's reach
-     * of any panel of the wall opens it; the page stays by the one reach rule ({@link FluidDeviceMenu#reach}) from where it
-     * opened. With {@code kind} empty (nothing on the wall under the click) it opens on the Wall page; else on the Flowsheet
-     * page with the item picked: {@code instrument} a reading's instance, {@code tile} a tile's ID ({@code controller} and an
-     * alarm line pick on the client, from its kept view).
-     */
-    public static void openWall(ServerPlayer player, BlockPos origin, String kind, String key) {
+    /** Opens the linked DCS or the wall's own settings, with reach measured from the wall. */
+    public static void openWall(ServerPlayer player, BlockPos origin, String kind) {
         if (player.isSpectator() || !player.level().hasChunkAt(origin)
-                || !(player.level().getBlockEntity(origin) instanceof com.wormzjl.icheme.world.level.block.entity.DisplayPanelBlockEntity panel)
-                || !panel.origin()) return;
-        var world = FluidWorldAuthority.find(player.server).orElse(null);
-        var record = world == null ? null : world.controls().facts().panel(panel.wall());
-        if (record == null || !record.isWall()) return;
+                || !(player.level().getBlockEntity(origin) instanceof DisplayPanelBlockEntity panel) || !panel.origin()) return;
         double distance = Math.sqrt(player.distanceToSqr(origin.getCenter()));
         if (distance > player.blockInteractionRange() + wallDiagonal(panel) + 1) return;
+        var world = FluidWorldAuthority.find(player.server).orElse(null);
+        if (world == null) return;
+        var wall = world.controls().facts().panel(panel.wall());
+        if (wall == null || !wall.isWall() || !wall.position().equals(origin)
+                || !wall.dimension().equals(player.level().dimension().location().toString())
+                || world.controls().facts().heldPanel(wall.id())) return;
+        var source = world.controls().wallSource(wall.id());
+        boolean settings = source == null || "settings".equals(kind);
+        UUID owner = settings ? wall.id() : source.id();
+        var display = settings ? DcsDisplay.WALL_SETTINGS : world.controls().display(owner);
         double reach = FluidDeviceMenu.reach(0, distance);
-        var id = record.id();
         player.openMenu(
-                new SimpleMenuProvider((i, inv, p) -> new ControlPanelMenu(i, inv, origin, id, true, 0, reach),
-                        Component.translatable("gui.icheme.control.wall.screen")),
+                new SimpleMenuProvider((i, inv, p) -> {
+                    var menu = new ControlPanelMenu(i, inv, origin, owner, true, 0, reach);
+                    menu.restoreDisplay(display);
+                    return menu;
+                }, Component.translatable(settings ? "gui.icheme.control.wall.screen" : "block.icheme.dcs")),
                 b -> {
                     b.writeBlockPos(origin);
-                    b.writeUUID(id);
+                    b.writeUUID(owner);
                     b.writeBoolean(true);
+                    display.write(b);
                 });
-        if (player.containerMenu instanceof ControlPanelMenu menu && menu.panel.equals(id)) {
-            menu.wallPick(kind, key);
-            world.controls().watch(menu);
-        }
+        if (player.containerMenu instanceof ControlPanelMenu menu && menu.panel.equals(owner)) world.controls().watch(menu);
     }
 
     /** A wall's diagonal, blocks: how far its farthest panel stands from its origin. */
@@ -292,18 +330,18 @@ public final class ControlPanelMenu extends AbstractContainerMenu {
         return Math.hypot(panel.cols(), panel.rows());
     }
 
-    /** The page a wall's right-click opens on, and its pick (see {@link #openWall}). */
-    private void wallPick(String kind, String key) {
-        var tab = kind.isEmpty() ? com.wormzjl.icheme.runtime.control.DcsView.Tab.WALL : com.wormzjl.icheme.runtime.control.DcsView.Tab.FLOWSHEET;
-        UUID reading = null;
-        if (kind.equals("instrument"))
+    private void restoreDisplay(DcsDisplay display) {
+        remoteDisplay = display;
+        UUID instrument = null;
+        if (display.pickKind().equals("instrument")) {
             try {
-                reading = UUID.fromString(key);
-            } catch (IllegalArgumentException notAnInstance) {
-                reading = null;
+                instrument = UUID.fromString(display.pickKey());
+            } catch (IllegalArgumentException ignored) {
+                // A client-supplied selection might no longer be valid.
             }
-        dcs(tab, tagKind, tagFind, tagPage, trendSpan, false, reading);
-        if (kind.equals("tile")) pickEquipment(key, "");
+        }
+        dcs(display.tab(), display.kind(), display.find(), display.page(), display.span(), display.picking(), instrument);
+        if (display.pickKind().equals("tile")) pickEquipment(display.pickKey(), display.pickSlot());
     }
 
     /**
@@ -313,8 +351,20 @@ public final class ControlPanelMenu extends AbstractContainerMenu {
     private boolean wallStillValid(Player p) {
         if (p.isSpectator() || !p.level().hasChunkAt(pos)
                 || !(p.level().getBlockEntity(pos) instanceof com.wormzjl.icheme.world.level.block.entity.DisplayPanelBlockEntity panel)
-                || !panel.origin() || !panel.wall().equals(this.panel)) return false;
-        return reach > 0 ? p.distanceToSqr(pos.getCenter()) <= reach * reach : p.canInteractWithBlock(pos, 4 + wallDiagonal(panel));
+                || !panel.origin() || remoteDisplay == null) return false;
+        if (wallSettings() && !this.panel.equals(panel.wall())) return false;
+        if (!(p instanceof ServerPlayer server)) return p.canInteractWithBlock(pos, 4 + wallDiagonal(panel));
+        if (p.distanceToSqr(pos.getCenter()) > reach * reach) return false;
+        var world = FluidWorldAuthority.find(server.server).orElse(null);
+        if (world == null) return false;
+        var controls = world.controls();
+        if (!wallSettings()) {
+            var source = controls.wallSource(panel.wall());
+            return source != null && source.id().equals(this.panel);
+        }
+        var wall = controls.facts().panel(this.panel);
+        return wall != null && wall.isWall() && wall.position().equals(pos)
+                && wall.dimension().equals(p.level().dimension().location().toString()) && !controls.facts().heldPanel(wall.id());
     }
 
     public boolean dcs() {

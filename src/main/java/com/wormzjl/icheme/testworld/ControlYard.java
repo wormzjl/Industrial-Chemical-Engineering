@@ -34,7 +34,7 @@ import java.util.function.Predicate;
  * <pre>
  *   [8][3][2][1]  WWWWWWW  [4][5][6][7]   S - 10: the main wall, screen south, on a base 4 blocks high; the pads' south edges
  *                 .......                 S - 9 to S - 5: open floor, nothing between the station and the wall
- *                    C                    S - 4: the Control station, its front to the south
+ *                    C s                  S - 4: the Control station and its display guide, facing south
  *                    o                    S - 3: the operator's spot, facing north
  *                    S                    the spawn
  *   -----------------------               S + 4: the plant's north edge
@@ -58,6 +58,7 @@ public final class ControlYard {
 
     /** A sign line's width in the game's font, px (a sign's {@code MAX_TEXT_LINE_WIDTH}), and the most characters a line holds. */
     public static final int SIGN_WIDTH = 90, SIGN_CHARACTERS = 15;
+    static final List<String> DISPLAY_GUIDE = List.of("Linked on build", "Screen → DCS", "Sneak + use", "Pick or unlink");
     /** The pad's size, blocks west to east and north to south, and the gap between pads and beside the main wall. */
     public static final int PAD_WIDTH = 9, PAD_DEPTH = 12, GAP = 3;
     /** The main wall's size in panels, and the pads' walls'. */
@@ -81,25 +82,22 @@ public final class ControlYard {
      * to try. {@code east}: east of the main wall; {@code slot}: 0 next to the wall, outward.
      */
     public enum Example {
-        LEVEL_HOLD(1, "Level hold", List.of("Level hold"), List.of("Change the", "feed valve:", "level holds"), false, 0),
-        PRESSURE_HOLD(2, "Pressure hold", List.of("Pressure hold"), List.of("Change the", "feed valve:", "2 bar holds"), false, 1),
-        HIGH_LEVEL_CUTOFF(3, "High-level cutoff", List.of("High-level cutoff"), List.of("Fills, then", "shuts. Press", "Reset in box"), false, 2),
-        RATIO(4, "Ratio", List.of("Ratio"), List.of("Change valve", "A: B follows", "at 0.25"), true, 0),
-        CASCADE(5, "Cascade", List.of("Cascade"), List.of("Change the", "hot valve:", "cold follows"), true, 1),
-        OVERRIDE(6, "Override", List.of("Override"), List.of("Wait: a low", "tank wins", "over heat"), true, 2),
-        FILTER_CHANGEOVER(7, "Filter changeover", List.of("Filter", "changeover"), List.of("Close hand", "valve: swaps"), true, 3),
-        FILL_AND_DRAIN(8, "Fill and drain cycle", List.of("Fill and drain", "cycle"), List.of("Watch the", "trend"), false, 3);
+        LEVEL_HOLD(1, List.of("Level hold"), List.of("Change the", "feed valve:", "level holds"), false, 0),
+        PRESSURE_HOLD(2, List.of("Pressure hold"), List.of("Change the", "feed valve:", "2 bar holds"), false, 1),
+        HIGH_LEVEL_CUTOFF(3, List.of("High-level cutoff"), List.of("Fills, then", "shuts. Press", "Reset in box"), false, 2),
+        RATIO(4, List.of("Ratio"), List.of("Change valve", "A: B follows", "at 0.25"), true, 0),
+        CASCADE(5, List.of("Cascade"), List.of("Change the", "hot valve:", "cold follows"), true, 1),
+        OVERRIDE(6, List.of("Override"), List.of("Wait: a low", "tank wins", "over heat"), true, 2),
+        FILTER_CHANGEOVER(7, List.of("Filter", "changeover"), List.of("Close hand", "valve: swaps"), true, 3),
+        FILL_AND_DRAIN(8, List.of("Fill and drain", "cycle"), List.of("Watch the", "trend"), false, 3);
 
         public final int number;
-        /** The wall's title and the log's name. */
-        public final String title;
         public final List<String> name, hints;
         public final boolean east;
         public final int slot;
 
-        Example(int number, String title, List<String> name, List<String> hints, boolean east, int slot) {
+        Example(int number, List<String> name, List<String> hints, boolean east, int slot) {
             this.number = number;
-            this.title = title;
             this.name = name;
             this.hints = hints;
             this.east = east;
@@ -190,6 +188,11 @@ public final class ControlYard {
     public record Layout(BlockPos spawn, int shift, BlockPos station, BlockPos operator, BlockPos wall, List<Pad> pads, Box yard) {
         public Pad pad(Example example) {
             return pads.get(example.ordinal());
+        }
+
+        /** The display-pairing sign beside the main DCS. */
+        public BlockPos displayGuide() {
+            return station.east();
         }
 
         /** The chunks the yard spans. */
@@ -294,6 +297,7 @@ public final class ControlYard {
                 floor(level, pad.box());
                 sign(level, pad.sign(), pad.example().sign());
             }
+            sign(level, layout.displayGuide(), DISPLAY_GUIDE);
             base(level, layout.wall().below(WALL_BASE), WALL_COLUMNS, WALL_BASE);
             part(jobs, "monitoring station", () -> station = YardStation.build(rig, layout));
             ControlExamples.build(level, layout, jobs);

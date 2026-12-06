@@ -88,7 +88,7 @@ class UnitFilmsTest {
         assertEquals(Set.of(CrudeUnit.T101, CrudeUnit.DRUM, CrudeUnit.P102), Set.copyOf(keys(scene.at(stops.get(3)))), "stop 4: the tower and its products");
         assertEquals(Set.of(CrudeUnit.E102, CrudeUnit.TANKS), Set.copyOf(keys(scene.at(stops.get(4)))), "stop 5: the products' way to their tanks");
         // The order the film tells, as the sheet's streams run: the crude from P-101 to the tower's pumparound, back to E-101's
-        // tubes, H-101, V-101 and the tower's feed; E-101's heat from the tower's bottoms on its shell, then E-102.
+        // tubes, both of H-101's coils, V-101 and the tower's feed; E-101's heat comes from the tower's bottoms, then E-102.
         var sheet = UnitMap.sheet();
         var way = new ArrayList<String>();
         var at = stream(sheet, "CRUDE").to();
@@ -97,7 +97,8 @@ class UnitFilmsTest {
             var next = out(sheet, at.unit(), at.port());
             at = next == null ? null : next.to();
         }
-        assertEquals(List.of("P-101:in", "T-101:pa/1/a", "E-101:tube_a", "H-101:a", "V-101:a", "T-101:feed"), way);
+        assertEquals(List.of("P-101:in", "T-101:pa/1/a", "E-101:tube_a", "H-101:convection_a",
+                "H-101:radiant_a", "V-101:a", "T-101:feed"), way);
         assertEquals("T-101:bottoms", end(stream(sheet, "S-9").from()));
         assertEquals("E-101:shell_a", end(stream(sheet, "S-9").to()), "E-101 takes its heat from the residue");
         assertEquals("E-102:a", end(stream(sheet, "S-10").to()), "then the residue cools in E-102");
@@ -105,7 +106,11 @@ class UnitFilmsTest {
 
     /** The stream that leaves {@code unit} after it entered at {@code port}: the pumparound's way back, or the unit's outlet. */
     private static Flowsheet.Stream out(Flowsheet sheet, String unit, String port) {
-        String back = port.startsWith("pa/") ? port.substring(0, port.length() - 1) + "b" : null;
+        String back = switch (port) {
+            case "convection_a" -> "convection_b";
+            case "radiant_a" -> "radiant_b";
+            default -> port.startsWith("pa/") ? port.substring(0, port.length() - 1) + "b" : null;
+        };
         for (var s : sheet.streams())
             if (s.from() != null && s.from().unit().equals(unit)) {
                 if (back != null && s.from().port().equals(back)) return s;

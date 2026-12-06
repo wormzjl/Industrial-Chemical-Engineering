@@ -161,11 +161,17 @@ class MachineColumnTest {
         // Every motor is VFD-controlled; automatic control reads the wired casing. Reset shows only while tripped.
         assertEquals(List.of("speed", "powerLimit"), keys(place(MachineColumnSamples.sample(MachineColumn.Kind.MOTOR, true, false, MachineColumn.Mode.SPEED, false, texts), texts, 464)));
         assertEquals(List.of("powerLimit"), keys(place(MachineColumnSamples.sample(MachineColumn.Kind.MOTOR, true, true, MachineColumn.Mode.FLOW, false, texts), texts, 464)));
+        for (var kind : List.of(MachineColumn.Kind.MOTOR, MachineColumn.Kind.CREATIVE_MOTOR)) {
+            var head = place(MachineColumnSamples.sample(kind, true, true, MachineColumn.Mode.HEAD, false, texts), texts, 464);
+            assertEquals(List.of("powerLimit"), keys(head), kind + " takes its head target from the pump");
+            assertTrue(widgets(head).containsKey("regulate:head"), kind + " offers head control");
+        }
         assertTrue(widgets(place(MachineColumnSamples.sample(MachineColumn.Kind.MOTOR, true, true, MachineColumn.Mode.SPEED, true, texts), texts, 464)).containsKey("reset"));
         assertFalse(widgets(place(MachineColumnSamples.sample(MachineColumn.Kind.MOTOR, true, true, MachineColumn.Mode.SPEED, false, texts), texts, 464)).containsKey("reset"));
         assertFalse(widgets(place(MachineColumnSamples.sample(MachineColumn.Kind.GEARBOX, true, true, MachineColumn.Mode.SPEED, false, texts), texts, 464)).containsKey("power:on"),
                 "a gearbox has no switch (A99)");
         var turbine = place(MachineColumnSamples.sample(MachineColumn.Kind.STEAM_TURBINE, true, true, MachineColumn.Mode.SPEED, false, texts), texts, 464);
+        assertFalse(widgets(turbine).containsKey("regulate:head"));
         var selector = turbine.rows().stream().map(Column.Placed::row)
                 .filter(Column.Selector.class::isInstance).map(Column.Selector.class::cast).findFirst().orElseThrow();
         assertEquals(List.of("Trip", "Run"), List.of(selector.off().text(), selector.on().text()));

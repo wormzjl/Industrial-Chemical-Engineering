@@ -69,14 +69,25 @@ public final class ControlExamplesGameTests {
                 rig.step();
             } catch (RuntimeException e) {
                 IChemE.LOGGER.error("control_example setup failed", e);
-                finish();
-                throw new GameTestAssertException("example setup: " + e.getMessage());
+                throw fault("example setup: " + e.getMessage());
             }
             check(rig.ready(), "Waiting for the example's facts");
-            if (rig.socketsJoined != rig.socketsWanted) {
-                finish();
-                throw new GameTestAssertException("sockets: " + rig.socketsWanted + " to cable, " + rig.socketsBound + " bound, " + rig.socketsJoined + " joined");
-            }
+            if (rig.socketsJoined != rig.socketsWanted)
+                throw fault("sockets: " + rig.socketsWanted + " to cable, " + rig.socketsBound + " bound, " + rig.socketsJoined + " joined");
+        }
+
+        /**
+         * A setup fault: the rig removed and the test failed with {@code message} on the next tick. A wait swallows its own
+         * assertion and retries (vanilla {@code GameTestSequence.tickAndContinue}), so the fault goes through a timed task,
+         * whose exception fails the test ({@code GameTestInfo.tickInternal}).
+         */
+        private GameTestAssertException fault(String message) {
+            finish();
+            var error = new GameTestAssertException(message);
+            helper.runAtTickTime(helper.getTick() + 1, () -> {
+                throw error;
+            });
+            return error;
         }
 
         /** Passes once {@code holds} has held for two cadences. */

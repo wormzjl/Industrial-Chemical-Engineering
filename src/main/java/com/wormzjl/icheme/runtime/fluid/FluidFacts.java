@@ -1,5 +1,7 @@
 package com.wormzjl.icheme.runtime.fluid;
 
+import com.wormzjl.icheme.science.equipment.RackGeometry;
+
 import com.wormzjl.icheme.IChemE;
 import com.wormzjl.icheme.runtime.fluid.FluidCheckpointCodec.Reader;
 import com.wormzjl.icheme.runtime.fluid.FluidCheckpointCodec.Writer;
@@ -329,7 +331,7 @@ final class FluidFacts {
             required(composition,q,"composition");return valid(q,"device spec",()->new FluidDeviceSpec(volume,temperature,pressure,composition,feed,levelHeight,open,shape,towers.isEmpty()?null:towers.getFirst(),blanket,relief,faces.isEmpty()?null:faces.getFirst(),breached,ambient,metallurgy,contents,gridArea,operating,set,height,designFeed,designRatio,feedRate,washRatio));});
         long revision=f.count(0);
         long joints=f.count(PhysicalFluidTopology.ALL_FACES);if(joints>PhysicalFluidTopology.ALL_FACES)throw f.invalid("joints "+joints);
-        long slots=f.count(0);if(slots>PhysicalFluidTopology.RACK_WIDTH)throw f.invalid("lane width "+slots);
+        long slots=f.count(0);if(slots>RackGeometry.GRID_MAX_WIDTH)throw f.invalid("lane width "+slots);
         long points=f.count(0);if(points>>>60!=0)throw f.invalid("lane points "+points);
         // A heat side's unit, an optional value.
         var heat=f.list(List.<HeatUnit>of(),FluidFacts::heatUnit);if(heat.size()>1)throw f.invalid("heat units "+heat.size());

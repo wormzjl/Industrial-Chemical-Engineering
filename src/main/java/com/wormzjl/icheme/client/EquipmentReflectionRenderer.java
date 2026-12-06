@@ -292,9 +292,10 @@ public final class EquipmentReflectionRenderer {
     }
 
     private static boolean near(BlockPos origin, EquipmentShape shape, double x, double y, double z, double reach) {
-        double dx = Math.max(Math.max(origin.getX() - x, 0), x - origin.getX() - shape.sizeX());
-        double dy = Math.max(Math.max(origin.getY() - y, 0), y - origin.getY() - shape.sizeY());
-        double dz = Math.max(Math.max(origin.getZ() - z, 0), z - origin.getZ() - shape.sizeZ());
+        var size = shape.size();
+        double dx = Math.max(Math.max(origin.getX() - x, 0), x - origin.getX() - size[0]);
+        double dy = Math.max(Math.max(origin.getY() - y, 0), y - origin.getY() - size[1]);
+        double dz = Math.max(Math.max(origin.getZ() - z, 0), z - origin.getZ() - size[2]);
         return dx * dx + dy * dy + dz * dz <= reach * reach;
     }
 

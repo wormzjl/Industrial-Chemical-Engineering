@@ -59,7 +59,8 @@ public final class NameplateRenderer {
     public static void render(RenderLevelStageEvent event) {
         if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_PARTICLES) return;
         var mc = Minecraft.getInstance();
-        if (mc.level == null) return;
+        var level = mc.level;
+        if (level == null) return;
         var camera = event.getCamera().getPosition();
         var buffers = mc.renderBuffers().bufferSource();
         var pose = event.getPoseStack();
@@ -67,14 +68,14 @@ public final class NameplateRenderer {
         for (var cell : EquipmentShellBlockEntity.clientNamedCells()) {
             var shape = cell.shape();
             var origin = cell.origin();
-            if (shape == null || origin == null || cell.isRemoved() || cell.name().isEmpty()) continue;
+            if (cell.getLevel() != level || cell.isRemoved() || shape == null || origin == null || cell.name().isEmpty()) continue;
             var plate = PLATES.computeIfAbsent(shape, s -> CompletableFuture.supplyAsync(() -> Nameplate.of(s), Util.backgroundExecutor())).getNow(Optional.empty());
             if (plate.isEmpty()) continue;
             var p = plate.get();
             drew |= draw(event, pose, buffers, camera, new Vec3(origin.getX() + p.x(), origin.getY() + p.y(), origin.getZ() + p.z()), p, cell.name());
         }
         for (var device : FluidDeviceBlockEntity.clientNamed()) {
-            if (device.isRemoved() || device.name().isEmpty() || !device.nameable()) continue;
+            if (device.getLevel() != level || device.isRemoved() || device.name().isEmpty() || !device.nameable()) continue;
             var at = device.getBlockPos();
             var centre = Vec3.atCenterOf(at);
             if (centre.distanceToSqr(camera) > RANGE * RANGE) continue;

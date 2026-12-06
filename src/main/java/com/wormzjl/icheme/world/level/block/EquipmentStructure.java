@@ -9,8 +9,10 @@ import com.wormzjl.icheme.registry.ModBlocks;
 import com.wormzjl.icheme.runtime.fluid.FluidWorldAuthority;
 import com.wormzjl.icheme.runtime.fluid.WorldTopologyLedger;
 import com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology;
+import com.wormzjl.icheme.runtime.power.PowerNetwork;
 import com.wormzjl.icheme.science.equipment.ColumnTrays;
 import com.wormzjl.icheme.science.equipment.EquipmentRefresh;
+import com.wormzjl.icheme.science.equipment.EquipmentServices;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
 import com.wormzjl.icheme.science.equipment.ExchangerBypassRoute;
 import com.wormzjl.icheme.science.equipment.HeatSides;
@@ -22,6 +24,7 @@ import com.wormzjl.icheme.science.equipment.UnitDesign;
 import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler;
 import com.wormzjl.icheme.world.level.block.entity.EquipmentShellBlockEntity;
 import com.wormzjl.icheme.world.level.block.entity.FluidDeviceBlockEntity;
+import com.wormzjl.icheme.world.level.block.entity.PipeRackBlockEntity;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.coordinates.BlockPosArgument;
@@ -123,6 +126,41 @@ public final class EquipmentStructure {
         return true;
     }
 
+    /** Repaints a registered machine from any of its shell cells, after checking its whole shell is loaded and editable. */
+    public static boolean repaint(ServerPlayer player, BlockPos position, int primary, int secondary) {
+        if (!Paint.line(primary) || !Paint.line(secondary) || !player.mayBuild() || player.isSpectator()
+                || !player.canInteractWithBlock(position, 1.0) || !LinePlacement.editable(player, position)) return false;
+        var level = player.serverLevel();
+        if (!(level.getBlockEntity(position) instanceof EquipmentShellBlockEntity clicked)) return false;
+        var shape = clicked.shape();
+        var origin = clicked.origin();
+        if (shape == null || origin == null || clicked.stale()) return false;
+        var world = FluidWorldAuthority.find(level.getServer()).orElse(null);
+        if (world == null) return false;
+        var at = Positions.of(level, origin);
+        var held = world.structure(at);
+        if (held == null || !held.shape().equals(shape)) return false;
+
+        var layout = ShapeRasterizer.layout(shape);
+        var shells = new ArrayList<EquipmentShellBlockEntity>(layout.shell().size());
+        for (var cell : layout.shell()) {
+            var cellPos = origin.offset(cell.x(), cell.y(), cell.z());
+            if (!LinePlacement.editable(player, cellPos)
+                    || !(level.getBlockEntity(cellPos) instanceof EquipmentShellBlockEntity shell)
+                    || !ours(shell, origin, shape) || shell.stale()) return false;
+            shells.add(shell);
+        }
+        if (!shells.contains(clicked)) return false;
+
+        // Bare gives back the finish a new machine is built with.
+        var fresh = IChemE.defaultPaint();
+        var paint = new Paint(primary == Paint.BARE ? fresh.body() : primary,
+                secondary == Paint.BARE ? fresh.structure() : secondary);
+        if (!paint.equals(held.paint())) world.structure(at, held.withPaint(paint));
+        for (var shell : shells) shell.repaint(paint);
+        return true;
+    }
+
     /**
      * {@link #place(ServerLevel, BlockPos, EquipmentShape, Paint, int)}, every cell named {@code name} (N1: an imported
      * design's tag). A whole structure built with no name takes its default plant tag ({@link #defaultName}): the next
@@ -189,6 +227,8 @@ public final class EquipmentStructure {
             throw new IllegalStateException("Cell " + position.toShortString() + " is outside the loaded world");
         if (player != null && !LinePlacement.editable(player, position))
             throw new IllegalStateException("Cell " + position.toShortString() + " is protected");
+        if (PipeRackBlockEntity.seamHeadroomReserved(level, position))
+            throw new IllegalStateException(LineLaying.message("occupied", position.toShortString()).getString());
         var state = level.getBlockState(position);
         if (!state.canBeReplaced())
             throw new IllegalStateException("Cell " + position.toShortString() + " is occupied by " + state.getBlock().getName().getString());
@@ -354,8 +394,67 @@ public final class EquipmentStructure {
         for (var port : ShapeRasterizer.ports(shell.shape()))
             if (port.cell().equals(cell)) {
                 refreshNozzles(level, new Vessel(shell.origin(), shell.shape()));
+                for (var at : ShapeRasterizer.ports(shell.shape()))
+                    if (at.cell().equals(cell)) refreshNozzleFinish(level, shell, at);
                 return;
             }
+    }
+
+    /** Notify the shell cells whose finish comes from a repainted pipe or rack lane. */
+    public static void refreshNozzleFinishesBeside(Level level, BlockPos position) {
+        if (level.isClientSide()) return;
+        for (var direction : Direction.values()) {
+            var at = position.relative(direction);
+            if (!level.isLoaded(at) || !(level.getBlockEntity(at) instanceof EquipmentShellBlockEntity shell)) continue;
+            var port = shell.port(direction.getOpposite());
+            if (port != null) refreshNozzleFinish(level, shell, port);
+        }
+    }
+
+    private static void refreshNozzleFinish(Level level, EquipmentShellBlockEntity shell, ShapeRasterizer.Port port) {
+        var origin = shell.origin();
+        for (var cell : ShapeRasterizer.nozzleFinishCells(shell.shape(), port.nozzle())) {
+            var at = origin.offset(cell.x(), cell.y(), cell.z());
+            if (level.isLoaded(at) && level.getBlockEntity(at) instanceof EquipmentShellBlockEntity part && origin.equals(part.origin())) {
+                var state = part.getBlockState();
+                level.sendBlockUpdated(at, state, state, Block.UPDATE_CLIENTS);
+            }
+        }
+    }
+
+    /** Paint in the update tag is derived from the connected lines, in local nozzle slot order. */
+    public static int[] nozzleFinishes(Level level, EquipmentShellBlockEntity shell) {
+        var key = shell.key();
+        if (key == null || !ShapeRasterizer.hasNozzles(key)) return new int[0];
+        var indices = ShapeRasterizer.nozzleIndices(key);
+        var colours = new int[2 * indices.length];
+        var ports = ShapeRasterizer.ports(key.shape());
+        boolean painted = false;
+        for (int slot = 0; slot < indices.length; slot++) {
+            var line = nozzleLine(level, shell.origin(), ports.get(indices[slot]));
+            int primary = line == null ? Paint.BARE : line.primary();
+            int secondary = line == null ? Paint.BARE : line.secondary();
+            colours[2 * slot + Paint.BODY] = primary;
+            colours[2 * slot + Paint.STRUCTURE] = secondary;
+            painted |= primary != Paint.BARE || secondary != Paint.BARE;
+        }
+        return painted ? colours : new int[0];
+    }
+
+    private static WorldTopologyLedger.@Nullable LinePaint nozzleLine(Level level, BlockPos origin, ShapeRasterizer.Port port) {
+        var at = origin.offset(port.cell().x() + port.dx(), port.cell().y() + port.dy(), port.cell().z() + port.dz());
+        var towards = Direction.fromDelta(-port.dx(), -port.dy(), -port.dz());
+        if (towards == null || !level.isLoaded(at)) return null;
+        if (level.getBlockEntity(at) instanceof FluidDeviceBlockEntity pipe) {
+            var state = pipe.getBlockState();
+            if (state.getBlock() instanceof FluidDeviceBlock block && block.kind() == TopologyCompiler.Kind.PIPE
+                    && state.getValue(FluidDeviceBlock.connection(towards)))
+                return new WorldTopologyLedger.LinePaint(pipe.paint(), pipe.secondary());
+        } else if (level.getBlockEntity(at) instanceof PipeRackBlockEntity rack) {
+            var lane = rack.joinedCentredLane(towards);
+            if (lane != null) return new WorldTopologyLedger.LinePaint(lane.paint(), lane.secondary());
+        }
+        return null;
     }
 
     /**
@@ -457,11 +556,20 @@ public final class EquipmentStructure {
             if (level instanceof ServerLevel server) com.wormzjl.icheme.runtime.assembly.AssemblyService.removed(server, vessel);
             if (level instanceof ServerLevel server) com.wormzjl.icheme.runtime.assembly.AssemblyService.dismantled(server, vessel);
             if(level instanceof ServerLevel server&&vessel.shape().kind()==EquipmentShape.Kind.COLUMN){var c=ShapeRasterizer.layout(vessel.shape()).controller();if(level.getBlockEntity(vessel.origin().offset(c.x(),c.y(),c.z())) instanceof EquipmentShellBlockEntity cell&&cell.instruments().dataPort()!=null)FluidWorldAuthority.find(server.getServer()).ifPresent(w->w.controls().removeHost(cell.instruments().dataPort().host()));}
-            if (level instanceof ServerLevel server && vessel.shape().fluidDevice()) StructureRegistration.unregister(server, vessel);
+            if (level instanceof ServerLevel server && vessel.shape().fluidDevice()) {
+                FluidWorldAuthority.find(server.getServer()).ifPresent(world ->
+                        heldAtNodes(world, server, vessel).forEach(world.controls()::removeHost));
+                StructureRegistration.unregister(server, vessel);
+            }
             if (level instanceof ServerLevel server && vessel.shape().kind() == EquipmentShape.Kind.SUBSTATION) StructureRegistration.forgetBuffer(server, vessel);
             if (level instanceof ServerLevel server) EquipmentBypass.remove(server, vessel, refundBypass);
             if (level instanceof ServerLevel server) record(server, vessel.origin(), null, null, com.wormzjl.icheme.science.equipment.DeviceName.NONE);
             if (UnitDesign.shafted(vessel.shape().kind())) ShaftParts.remove(level, vessel.origin());
+            if (level instanceof ServerLevel server && EquipmentServices.powered(vessel.shape())) {
+                var terminal = ShapeRasterizer.terminal(vessel.shape());
+                if (terminal != null)
+                    PowerNetwork.removed(server, vessel.origin().offset(terminal.x(), terminal.y(), terminal.z()));
+            }
             var layout = ShapeRasterizer.layout(vessel.shape());
             for (var list : java.util.List.of(layout.shell(), layout.interior()))
                 for (var cell : list) {

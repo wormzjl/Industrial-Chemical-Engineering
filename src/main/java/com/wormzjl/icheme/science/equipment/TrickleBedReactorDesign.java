@@ -199,7 +199,8 @@ final class TrickleBedReactorDesign extends UnitDesign {
         port[qa] += qs * rr;
         facing[qa] = qs;
         double qFace = qs > 0 ? Math.ceil(a + reach) : Math.floor(a - reach);
-        u.nozzles.add(new Nozzle(Role.QUENCH, port.clone(), qa, qs, Math.abs(qFace - port[qa]), PipeSizes.od(.05 * d, .1, q), 0));
+        u.rootedNozzle(new Nozzle(Role.QUENCH, port.clone(), qa, qs, Math.abs(qFace - port[qa]), PipeSizes.od(.05 * d, .1, q), 0),
+                .4 * q, Material.PIPE);
 
         // ---- The quench zones and the platforms (platforms).
         int risers = Math.max(1, beds - 1);
@@ -238,16 +239,24 @@ final class TrickleBedReactorDesign extends UnitDesign {
             u.solids.add(Solid.ring(a, a, yh - q / 2, yh + q / 2, rr - q / 2, rr + q / 2, from - q / 2 / rr, to + q / 2 / rr));
         }
         var fittings = new ArrayList<double[]>();
+        double riserRadius = rq / 2;
+        int riserSides = ProcessUnit.tubeSides(riserRadius);
         for (int k = 1; k <= risers; k++) {
             double t = t0 + spread * (k - 1) * step, y = quench[k - 1];
             double[] foot = around(a, a, rr, t, yh), bend = around(a, a, rr, t, y), into = around(a, a, wall - .05, t, y);
-            u.line(rq / 2, Material.PIPE, foot, bend, into);
             if (k > 1) pipework.sphere(foot, .52 * q, nq, Material.PIPE);
-            u.mesh.ring(new Frame(around(a, a, wall + .04, t, y), outward(t), UP), rq / 2, PipeSizes.flange(rq) / 2 + .02, 0, .08, 12, 3, Material.FLANGE);
-            u.solids.add(Solid.rod(new double[]{foot[0], 0, foot[2]}, 1, yh, y, rq / 2, 0));
-            u.solids.add(Solid.ring(a, a, y - rq / 2, y + rq / 2, wall - .05, rr + rq / 2, t - rq / 2 / wall, t + rq / 2 / wall));
+            u.mesh.ring(new Frame(around(a, a, wall + .04, t, y), outward(t), UP), riserRadius, PipeSizes.flange(rq) / 2 + .02, 0, .08, 12, 3, Material.FLANGE);
+            u.solids.add(Solid.rod(new double[]{foot[0], 0, foot[2]}, 1, yh, y, riserRadius, 0));
+            u.solids.add(Solid.ring(a, a, y - riserRadius, y + riserRadius, wall - .05, rr + riserRadius, t - riserRadius / wall, t + riserRadius / wall));
             fittings.add(new double[]{y - .2, y + .2});
-            if (beds > 1) u.valve(foot[0], wanted.get(beds - 1 - k) + Access.DECK + .8, foot[2], rq / 2, outward(t));
+            double[] start = foot;
+            if (beds > 1) {
+                double flangeTop = u.valve(foot[0], wanted.get(beds - 1 - k) + Access.DECK + .8, foot[2], riserRadius, outward(t));
+                start = new double[]{foot[0], flangeTop, foot[2]};
+                u.line(riserRadius, riserSides, Material.PIPE, foot, start);
+            }
+            // The upper spool starts at the valve flange, limiting the bend to the clearance above it.
+            u.roundedTube(riserRadius, riserSides, Material.PIPE, start, bend, into);
         }
         if (beds == 1 && yh - PORT_ROW >= 1.2) u.valve(port[0], (PORT_ROW + yh) / 2, port[2], q / 2, facing);
 
@@ -255,11 +264,16 @@ final class TrickleBedReactorDesign extends UnitDesign {
         double p = Math.min(PipeSizes.MAX_OUTSIDE, Math.max(.15, .15 * d)), h2 = Math.min(PipeSizes.MAX_OUTSIDE, Math.max(.1, .1 * d)), edge = wall + TOP_DECK;
         var top = topNozzle(u, a, a, yT + wall, p, level + Access.DECK);
         double run = top[0], zEnd = top[1], zTee = Math.floor(zEnd - h2 / 2 - .08 - .5) + .5;
-        pipework.prism(Frame.of(new double[]{a, run, 0}, 2, 1), p / 2, zTee, zEnd, ProcessUnit.sides(p), Material.PIPE);
-        u.solids.add(Solid.rod(new double[]{a, run, 0}, 2, zTee - p / 2, zEnd, p / 2, 0));
+        double teeRadius = p / 2;
+        int teeSides = ProcessUnit.sides(p);
+        pipework.prism(Frame.of(new double[]{a, run, 0}, 2, 1), teeRadius, zTee, zEnd, teeSides, Material.PIPE);
+        pipework.sphere(new double[]{a, run, zTee}, teeRadius, teeSides, Material.PIPE);
+        u.solids.add(Solid.rod(new double[]{a, run, 0}, 2, zTee - teeRadius, zEnd, teeRadius, 0));
         double zFeed = Math.floor(a - edge - .05), xH2 = Math.ceil(a + edge + .05);
-        u.nozzles.add(new Nozzle(Role.FEED, new double[]{a, run, zTee + .03}, 2, -1, zTee + .03 - zFeed, PipeSizes.od(p, .1, p), 0));
-        u.nozzles.add(new Nozzle(Role.HYDROGEN, new double[]{a, run, zTee}, 0, 1, xH2 - a, PipeSizes.od(h2, .1, h2), 0));
+        u.rootedNozzle(new Nozzle(Role.FEED, new double[]{a, run, zTee + .03}, 2, -1, zTee + .03 - zFeed, PipeSizes.od(p, .1, p), 0),
+                teeRadius, Material.PIPE);
+        u.rootedNozzle(new Nozzle(Role.HYDROGEN, new double[]{a, run, zTee}, 0, 1, xH2 - a, PipeSizes.od(h2, .1, h2), 0),
+                Math.min(h2 / 2, .85 * teeRadius), Material.PIPE);
         double deck = level + Access.DECK;
         u.davit(a, a, 3 * Math.PI / 4, wall + .6, deck, Math.max(deck + 3, run + p / 2 + 1.4), -.2);
 

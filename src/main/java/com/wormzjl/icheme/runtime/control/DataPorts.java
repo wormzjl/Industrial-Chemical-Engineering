@@ -162,16 +162,14 @@ public final class DataPorts {
 
     /**
      * A display wall's one socket (control system brief 20): a console's ({@code DCS}) on face {@code face} of the panel at
-     * {@code owner}, whose screen faces {@code facing}; never the screen. The cabinet is the back {@code DisplayPanelBlock.DEPTH}
-     * px of the cell: the back face is the cell's, a side face is centred on the cabinet's depth.
+     * {@code owner}, whose screen faces {@code facing}; never the screen. Side sockets stand in the rear quarter of the cell.
      */
     public static DataPort wall(Level level, BlockPos owner, Direction facing, Direction face, UUID identity) {
         if (face == facing) throw new IllegalArgumentException("A display wall's socket is never on its screen");
-        double depth = com.wormzjl.icheme.world.level.block.DisplayPanelBlock.DEPTH / 16;
         var back = Vec3.atLowerCornerOf(facing.getOpposite().getNormal());
         var normal = Vec3.atLowerCornerOf(face.getNormal());
         var centre = owner.getCenter().add(normal.scale(.5 + .005));
-        if (face != facing.getOpposite()) centre = centre.add(back.scale(.5 - depth / 2));
+        if (face != facing.getOpposite()) centre = centre.add(back.scale(3.0 / 8));
         return create(identity, DataPort.Kind.DCS, 0, level, owner, centre, face);
     }
 

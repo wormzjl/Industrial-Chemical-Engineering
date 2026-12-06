@@ -340,17 +340,20 @@ public sealed class FluidDeviceBlock extends BaseEntityBlock {
         else super.onBlockExploded(state,level,position,explosion);
     }
     @Override protected void onRemove(BlockState state,Level level,BlockPos position,BlockState replacement,boolean moved) {
-        if(!registered&&state.getBlock()!=replacement.getBlock()&&level instanceof ServerLevel serverLevel)FluidWorldAuthority.find(serverLevel.getServer()).ifPresent(world->{
-            var p = Positions.of(level,position);
-            world.at(p).ifPresent(r -> {
-                long id = r.device().id();
-                boolean drops = !(level.getBlockEntity(position) instanceof com.wormzjl.icheme.runtime.instrument.Instrument.Holder h)
-                        || h.instruments().recoverOnBreak();
-                world.instruments().recover(id,level,position,com.wormzjl.icheme.runtime.instrument.InstrumentHosts.legacy(state),drops);
-                if (com.wormzjl.icheme.runtime.pollution.BurstPipes.marked(serverLevel,position)) world.removeRupturedDevice(p,id);
-                else world.remove(id);
+        if(!registered&&state.getBlock()!=replacement.getBlock()&&level instanceof ServerLevel serverLevel){
+            if (hasMover(state)) com.wormzjl.icheme.runtime.power.PowerNetwork.removed(serverLevel, position);
+            FluidWorldAuthority.find(serverLevel.getServer()).ifPresent(world->{
+                var p = Positions.of(level,position);
+                world.at(p).ifPresent(r -> {
+                    long id = r.device().id();
+                    boolean drops = !(level.getBlockEntity(position) instanceof com.wormzjl.icheme.runtime.instrument.Instrument.Holder h)
+                            || h.instruments().recoverOnBreak();
+                    world.instruments().recover(id,level,position,com.wormzjl.icheme.runtime.instrument.InstrumentHosts.legacy(state),drops);
+                    if (com.wormzjl.icheme.runtime.pollution.BurstPipes.marked(serverLevel,position)) world.removeRupturedDevice(p,id);
+                    else world.remove(id);
+                });
             });
-        });
+        }
         super.onRemove(state,level,position,replacement,moved);
     }
     @Override protected InteractionResult useWithoutItem(BlockState state,Level level,BlockPos position,Player player,BlockHitResult hit) {
@@ -378,7 +381,7 @@ public sealed class FluidDeviceBlock extends BaseEntityBlock {
                     if(was!=null&&now!=was&&(cutoff==PhysicalFluidTopology.Cutoff.OPEN||cutoff==PhysicalFluidTopology.Cutoff.CLOSED))
                         turned(level,position,player,cutoff==PhysicalFluidTopology.Cutoff.CLOSED?1:0);
                 });
-            else if(level.isClientSide()&&com.wormzjl.icheme.client.ValveTurnRenderer.clicked(level,position,state))turnSound(level,position,player);
+            else if(level.isClientSide()&&com.wormzjl.icheme.ClientHooks.client().valveClicked(level,position,state))turnSound(level,position,player);
             return InteractionResult.sidedSuccess(level.isClientSide());
         }
         // An orifice plate (batch 2026-11-15-fluid-interfaces, W6): a use reads its stamped handle, its bore ratio and K, from its record.
@@ -407,7 +410,7 @@ public sealed class FluidDeviceBlock extends BaseEntityBlock {
                     if (refused == null) turned(level, position, player, next);
                     else serverPlayer.displayClientMessage(net.minecraft.network.chat.Component.literal(refused), true);
                 });
-            else if(level.isClientSide()&&com.wormzjl.icheme.client.ValveTurnRenderer.clicked(level,position,state))turnSound(level,position,player);
+            else if(level.isClientSide()&&com.wormzjl.icheme.ClientHooks.client().valveClicked(level,position,state))turnSound(level,position,player);
             return InteractionResult.sidedSuccess(level.isClientSide());
         }
         // A plain pipe opens only with a sensor or a pressure safety valve on it (batch 2026-11-11-gas-blanketing: the valve's own screen).
@@ -418,7 +421,7 @@ public sealed class FluidDeviceBlock extends BaseEntityBlock {
     /**
      * The block event of a hand turning a valve (owner 2026-11-10: "add turning sound and animation for hand valve"); its
      * parameter is the position turned to: a shutoff valve 0 open, 1 closed, a diverter valve its outlet. Cosmetic: every
-     * client in range turns the lever at once ({@link com.wormzjl.icheme.client.ValveTurns}); the cutoff stays the queued
+     * client in range turns the lever at once (the client's {@code ValveTurns}); the cutoff stays the queued
      * topology edit, and the block state follows it at the commit.
      */
     public static final int TURN_EVENT=1;
@@ -433,7 +436,7 @@ public sealed class FluidDeviceBlock extends BaseEntityBlock {
     }
     @Override protected boolean triggerEvent(BlockState state,Level level,BlockPos position,int id,int param) {
         if(id!=TURN_EVENT)return super.triggerEvent(state,level,position,id,param);
-        if(level.isClientSide())com.wormzjl.icheme.client.ValveTurnRenderer.turned(level,position,state,param);
+        if(level.isClientSide())com.wormzjl.icheme.ClientHooks.client().valveTurned(level,position,state,param);
         return true;
     }
     @Override protected ItemInteractionResult useItemOn(ItemStack stack,BlockState state,Level level,BlockPos position,Player player,InteractionHand hand,BlockHitResult hit) {

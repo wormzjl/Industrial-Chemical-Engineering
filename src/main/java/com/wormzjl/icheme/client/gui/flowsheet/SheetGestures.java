@@ -40,7 +40,7 @@ public final class SheetGestures {
     public record Overlay(int @Nullable [] wire, @Nullable String hidden, SheetLayout.@Nullable Place freed, List<SheetLayout.Place> rings, Tiles.@Nullable Tile tile, @Nullable String name, int x, int y) {
     }
 
-    private static final long DOUBLE = 300;
+    public static final long DOUBLE_CLICK_MS = 300;
     public static final int SNAP = 8;
     /** Canvas pixels a press may travel and stay a click. */
     private static final int STILL = 2;
@@ -55,7 +55,7 @@ public final class SheetGestures {
     // mouseMoved before each mouseDragged at the same point (MouseHandler.handleAccumulatedMovement), which left a pan from the cursor at 0.
     private double pressX, pressY, lastX, lastY, heldX, heldY;
     private boolean moved;
-    private long lastClick = -DOUBLE * 2;
+    private long lastClick = -DOUBLE_CLICK_MS * 2;
     private @Nullable SheetLayout.Hit lastHit;
     // The gesture in hand.
     private @Nullable String id;
@@ -119,8 +119,8 @@ public final class SheetGestures {
         if (button == 1) return lift(x, y);
         if (button != 0) return false;
         var hit = hit(x, y);
-        boolean twice = hit != null && time - lastClick <= DOUBLE && same(hit, lastHit);
-        lastClick = twice ? -DOUBLE * 2 : time;
+        boolean twice = hit != null && time - lastClick <= DOUBLE_CLICK_MS && same(hit, lastHit);
+        lastClick = twice ? -DOUBLE_CLICK_MS * 2 : time;
         lastHit = hit;
         if (hit == null) {
             mode = Mode.PAN;

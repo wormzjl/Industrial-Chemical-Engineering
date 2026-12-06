@@ -27,6 +27,7 @@ import com.wormzjl.icheme.science.equipment.HeatSides.Side;
 import com.wormzjl.icheme.science.equipment.HeatSides.Unit;
 import com.wormzjl.icheme.science.fluid.network.CoolingTower;
 import com.wormzjl.icheme.science.material.MaterialRuntime;
+import com.wormzjl.icheme.science.tutorial.equipment.EquipmentInfo;
 import com.wormzjl.icheme.world.level.block.EquipmentStructure;
 import com.wormzjl.icheme.world.level.block.FluidDeviceBlock;
 import com.wormzjl.icheme.world.level.block.entity.EquipmentShellBlockEntity;
@@ -127,6 +128,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     private List<Choice> choices=List.of();
     /** Equipment datasheet (page 5), from the client's synced cells (VesselScreen.sheet); null for one-block devices. */
     private com.wormzjl.icheme.client.gui.common.DialogColumns.Sheet datasheet;
+    private @Nullable EquipmentShape.Kind equipmentKind;
 
     private VesselOverviewData vesselOverview;
     private VesselOverviewData.Overview vesselModel;
@@ -199,13 +201,14 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     private TitleStrip.Strip strip(){return TitleStrip.placeKeys(imageWidth,FluidGuiLayout.titleKeys(imageWidth,tourPage()!=null).size(),title.getString(),GuiCanvas.measure(font));}
     // The help tour (batch 2026-11-12-tutorial-system, P1; P6: every page has one): a ? key beside the theme key. The tour
     // changes no widget and is not in the signature, so a rebuild under it keeps it at its stop.
-    private final com.wormzjl.icheme.client.gui.tutorial.TourHost tour=new com.wormzjl.icheme.client.gui.tutorial.TourHost(this::tourPage,this::anchor);
+    private final com.wormzjl.icheme.client.gui.tutorial.TourHost tour=new com.wormzjl.icheme.client.gui.tutorial.TourHost(this::tourPage,this::anchor)
+            .withRelatedPage(this::tourReference);
     private List<String> tabIds=List.of();private List<Page> tabPages=List.of();
-    /** Whether a running column works this valve now, as its last data says (brief 8): its Control and Program tabs are off. */
+    /** Whether a running column works this valve now, disabling the device's controller door. */
     private boolean valveReserved;
     /** Which of a desalter's set points a controller held at the last rebuild (brief 17), as {@link #desalterHeld} says. */
     private String desalterHeldShown="";
-    /** The key of a heat side's or an in-line mover's off tabs' hover (brief 9), or null: see hostOff(). */
+    /** The key of a heat side's or an in-line mover's disabled controller door hover, or null. */
     private String hostOff;
     /**
      * Overview tours can start from the placed equipment's frame before its first publication.
@@ -214,20 +217,30 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         if(menu.clientData()==null&&!hasEquipmentOverview())return null;int i=tabPages.indexOf(page);
         var name=DeviceTour.page(i<0?"overview":tabIds.get(i),layout());return com.wormzjl.icheme.client.gui.tutorial.HelpTour.of(name)!=null?name:null;
     }
+
+    private @Nullable String tourReference() {
+        if (equipmentKind == null || (page != Page.OVERVIEW && page != Page.DATASHEET && page != Page.PERFORMANCE)) return null;
+        return EquipmentInfo.itemId(equipmentKind);
+    }
+
     /** The Overview's door layout (DeviceTour.Layout), by what leads the device column (deviceInput) and what the glass draws. */
     private DeviceTour.Layout layout(){
         var data=menu.clientData();
+        if (boundaryKind == BoundaryFigure.Kind.GENERATOR) return DeviceTour.Layout.GENERATOR;
         if(boundaryKind!=null)return DeviceTour.Layout.BOUNDARY;
         if(airCooler())return DeviceTour.Layout.COOLER;
         if(furnace())return DeviceTour.Layout.FURNACE;
         if(exchanger())return DeviceTour.Layout.EXCHANGER;
-        if (coolingOverview != null) return DeviceTour.Layout.TOWER;
+        if (coolingOverview != null) return coolingKind == EquipmentShape.Kind.NATURAL_DRAFT_COOLING_TOWER
+                ? DeviceTour.Layout.NATURAL_TOWER : DeviceTour.Layout.TOWER;
+        if (equipmentKind == EquipmentShape.Kind.DESALTER || desalterSets() != null) return DeviceTour.Layout.DESALTER;
         if (curve()) return DeviceTour.Layout.PUMP_CURVE;
         if (processOverview != null) return processOverview.tourLayout(data == null ? null : data.view());
         if(converter()!=null)return DeviceTour.Layout.CONVERTER;
         var s=still();
         if(s!=null)return s.stages()>0&&s.condenser()?DeviceTour.Layout.STILL_COLUMN:DeviceTour.Layout.STILL;
-        if(tower())return DeviceTour.Layout.TOWER;if(heat()!=null)return DeviceTour.Layout.HEAT;
+        if (tower()) return inducedTower() ? DeviceTour.Layout.TOWER : DeviceTour.Layout.NATURAL_TOWER;
+        if(heat()!=null)return DeviceTour.Layout.HEAT;
         return data == null ? DeviceTour.Layout.VESSEL : switch(data.kind()) {
             case PUMP, COMPRESSOR -> DeviceTour.Layout.MOVER;
             case VALVE -> DeviceTour.Layout.VALVE;
@@ -316,6 +329,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         }
         if(processOverview!=null&&processOverview.isRotating())overviewShowReadings=true;
         var kind = vessel == null ? null : vessel.shape().kind();
+        equipmentKind = kind;
         if (kind != null && CoolingOverview.supports(kind)) {
             setCooling(kind, vessel);
         }
@@ -382,11 +396,11 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         if(exchanger()&&page==Page.OVERVIEW)return acceptedTrim != null || controllable();
         if(coolingOverview!=null){
             return page==Page.OVERVIEW&&(airCooler()&&controllable()
-                    ||coolingKind==EquipmentShape.Kind.INDUCED_DRAFT_COOLING_TOWER&&tower())
+                    ||inducedTower())
                     ||page==Page.OVERVIEW&&(blanket()||relief());
         }
         // A desalter's set points are sent with Apply (batch 2026-11-24-test-world-desalter, D3; found missing 2026-12-01).
-        return (data.kind()!=TopologyCompiler.Kind.RESERVOIR||blanket()||relief()||still()!=null||converter()!=null||desalterSets()!=null)
+        return (data.kind()!=TopologyCompiler.Kind.RESERVOIR||inducedTower()||blanket()||relief()||still()!=null||converter()!=null||desalterSets()!=null)
                 &&data.kind()!=TopologyCompiler.Kind.FILTER
                 &&(data.kind()!=TopologyCompiler.Kind.HEAT_SIDE||page==Page.OVERVIEW&&controllable());
     }
@@ -399,8 +413,8 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     private boolean controllable(){var data=menu.clientData();return data!=null&&data.controls().heat()!=null;}
     /** The control mode as drafted, OFF while the switch stands at Off; the set points, low limit and bypass are drafts in {@link #fields}. */
     private HeatUnit.Mode heatMode=HeatUnit.Mode.OFF;
-    private boolean towerAuto;
     private boolean tower(){return menu.clientData()!=null&&menu.clientData().controls().tower()!=null;}
+    private boolean inducedTower(){return tower()&&menu.clientData().controls().tower().draft()==CoolingTower.Draft.INDUCED;}
     // A batch still's pot (batch 2026-11-09-batch-distiller, W6): its Firing, Reflux valve and Fuel lead its door column
     // (StillDoor), its readings join the meters; the switches and set points are drafts until Apply.
     // A fluid converter's process vessel (batch 2026-11-12-fluid-conversion, W5): its Mode, Rate and Alarm levels lead its door
@@ -608,9 +622,11 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         // A controller's hold on a desalter's set point coming or going (brief 17) adds or takes a line under its entry.
         var desalterHold=desalterHeld();String held=desalterHold==null?"":(desalterHold.pressure()!=null)+"/"+(desalterHold.interfaceHeight()!=null)+"/"+(desalterHold.feedRate()!=null)+"/"+(desalterHold.washRatio()!=null);
         if(!held.equals(desalterHeldShown)){desalterHeldShown=held;rebuildNext=true;}
-        // A control valve's Sensor group lists the sensors linked to it: a sensor fitted, removed or wired moves the rows under it.
+        // The valve's Sensor group follows both the direct choices and the controller's linked input.
         if(data!=sensorsData){
-            String sensors=data.valve()==null||data.valve().sensors()==null?"":data.valve().sensors().stream().map(v->v.id()+" "+v.label()).toList()+" "+data.controls().sensor();
+            var dataValve=data.valve();
+            String sensors=!menu.receivedLiveData()||dataValve==null||dataValve.sensors()==null?""
+                    :dataValve.sensors()+" "+data.controls().sensor()+" "+dataValve.controllerSensor();
             if(!sensors.equals(sensorsShown)){sensorsShown=sensors;rebuildNext=true;}
             sensorsData=data;
         }
@@ -632,9 +648,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
             fields.put("wash_ratio",new NumericDraft(100*c.desalter().washRatio()));
         }
         fields.put("volumeFlow",new NumericDraft(c.volumeFlow(),flowRateUnit));fields.put("maximumAddedPressure",new NumericDraft(c.maximumAddedPressure(),pressureUnit));
-        if(c.tower()!=null){
-            towerAuto=c.tower().mode()==com.wormzjl.icheme.science.fluid.network.CoolingTower.Mode.TARGET_TEMPERATURE;
-            fields.put("towerSpeed",new NumericDraft(c.tower().speed()*100));
+        if(c.tower()!=null&&c.tower().draft()==CoolingTower.Draft.INDUCED){
             fields.put("towerTemperature",new NumericDraft(c.tower().setPoint(),temperatureUnit));
         }
         fields.put("maximumPressureRatio",new NumericDraft(c.maximumPressureRatio()));fields.put("massFlow",new NumericDraft(c.massFlow(),flowRateUnit));
@@ -768,7 +782,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         if(datasheet!=null){tabs.add("datasheet");pages.add(Page.DATASHEET);}
         if(AnalyserPage.shows(data)){tabs.add("analyser");pages.add(Page.ANALYSER);}
         if(valveOnly()){tabs.clear();pages.clear();tabs.add("safety_valve");pages.add(Page.OVERVIEW);}
-        // A valve that may hold a controller of its own (brief 7): Control and Program open that controller's screen (control_host).
+        // The device's controller offers simple and program control from its own screen.
         else if(hostsController())for(var door:DeviceTour.DOORS){tabs.add(door);pages.add(null);}
         var tabSlots=FluidGuiLayout.tabs(imageWidth,tabs.size());
         for(int i=0;i<tabs.size();i++){
@@ -1010,10 +1024,16 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         if (sendTrim(!action.equals("trim:manual"))) rebuild();
     }
 
-    private com.wormzjl.icheme.science.fluid.network.CoolingTower towerControl(){
-        if(!tower())return null;var t=menu.clientData().controls().tower();
-        return t.withControl(towerAuto?com.wormzjl.icheme.science.fluid.network.CoolingTower.Mode.TARGET_TEMPERATURE:com.wormzjl.icheme.science.fluid.network.CoolingTower.Mode.FAN_SPEED,
-            fields.get("towerSpeed").value()/100,fields.get("towerTemperature").si());
+    private @Nullable CoolingTower towerControl() {
+        if (!inducedTower()) return null;
+        var tower = menu.clientData().controls().tower();
+        return tower.withSetPoint(fields.get("towerTemperature").si());
+    }
+
+    private DeviceColumn.@Nullable TowerControl towerControlRows() {
+        if (!inducedTower()) return null;
+        var tower = menu.clientData().controls().tower();
+        return new DeviceColumn.TowerControl(canEdit(), DeviceMeters.value(temperatureUnit.display(tower.setPoint())), temperatureUnit.symbol());
     }
     /** A controllable heat side's control as drafted (W4), null for another device: the set point of its mode (K, or the
      * ratio), the low limit (blank for none) and the manual share: an exchanger side's bypass in %. An air cooler holds
@@ -1134,7 +1154,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         // The status in words, once, on the message display (a pipe's reversed interval first); the engine's own line on hover.
         String words=(pipe()&&view.pipeInfo().changedDirection()?tr("reversed_interval")+" ":"")+statusText(status);
         // A control valve with no signal says so in place of the engine's words (ValveSignal), the engine's line still on hover.
-        boolean noSignal=data.valve()!=null&&data.valve().noSignal();
+        boolean noSignal=menu.receivedLiveData()&&data.valve()!=null&&data.valve().noSignal();
         if(noSignal)words=tr("valve_no_signal");
         // A heat side's control in words, in the player's unit (its controls stand on the Overview).
         if(equipmentOverviewPage()&&heatControls())words=controlStatus(status);
@@ -1684,8 +1704,8 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         var opening=data.valve()==null?null:new DeviceColumn.Opening(data.valve().opening(),data.valve().noSignal()?"":data.valve().status());
         String junction=pipe()&&view.pipeInfo().junction()?tr("junction",view.pipeInfo().connections().size()):null;
         // A paired heat side leads with its side selector.
-        var lead=converter()!=null?hopper()?ConverterDoor.plant(converterInput(),FluidDeviceScreen::tr,false):ConverterDoor.rows(converterInput(),FluidDeviceScreen::tr):still()!=null?StillDoor.rows(stillInput(),FluidDeviceScreen::tr):tower()?DeviceColumn.towerControl(menu.clientData().controls().tower().draft()==com.wormzjl.icheme.science.fluid.network.CoolingTower.Draft.INDUCED,towerAuto,canEdit(),temperatureUnit.symbol(),FluidDeviceScreen::tr):heat()!=null?HeatControlColumn.sideSelector(controlInput(),FluidDeviceScreen::tr)
-            :sensors!=null?DeviceColumn.sensors(sensorChoices(sensors),canEdit()&&!fixed(),FluidDeviceScreen::tr):List.<Column.Row>of();
+        var lead=converter()!=null?hopper()?ConverterDoor.plant(converterInput(),FluidDeviceScreen::tr,false):ConverterDoor.rows(converterInput(),FluidDeviceScreen::tr):still()!=null?StillDoor.rows(stillInput(),FluidDeviceScreen::tr):tower()?DeviceColumn.towerControl(towerControlRows(),FluidDeviceScreen::tr):heat()!=null?HeatControlColumn.sideSelector(controlInput(),FluidDeviceScreen::tr)
+            :sensors!=null&&menu.receivedLiveData()?DeviceColumn.sensors(sensorChoices(sensors),data.valve().controllerSensor(),canEdit()&&!fixed(),FluidDeviceScreen::tr):List.<Column.Row>of();
         var m=deviceMeters();var input=new DeviceColumn.Input(data.kind(),canEdit()&&!fixed(),switchable(),powerOn,pressureUnit.symbol(),temperatureUnit.symbol(),flowRateUnit.suffix(),valve,opening,
             view.filter()!=null&&!view.filter().captured().empty(),m.level(),junction,lead,boundaryKind==null&&processOverview==null?m.phases():null,m.meters(),m.drive(),m.power(),m.suction())
             // The wall and the trim (batch 2026-11-16-fouling-corrosion, WP4); the names are lines under gui.icheme.
@@ -1694,7 +1714,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     }
     /** The selected sensor among the valve's published choices (the draft), or null: a law whose sensor is not linked shows none selected. */
     private FluidNetwork.ValveSensor selectedSensor(){
-        var data=menu.clientData();if(data==null||data.valve()==null||data.valve().sensors()==null||valveSensor==null)return null;
+        var data=menu.clientData();if(!menu.receivedLiveData()||data==null||data.valve()==null||data.valve().sensors()==null||valveSensor==null)return null;
         return data.valve().sensors().stream().filter(v->v.id().equals(valveSensor)).findFirst().orElse(null);
     }
     /** The Sensor group's rows: each linked sensor by its label, where it is on hover, the draft's selection marked. */
@@ -2017,9 +2037,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
             var meters = metersFor(data, null);
             var air = airCooler() && controllable()
                     ? new CoolingOverview.AirControls(canEdit(), powerOn, temperatureUnit.symbol()) : null;
-            var tower = coolingKind == EquipmentShape.Kind.INDUCED_DRAFT_COOLING_TOWER && tower()
-                    ? new CoolingOverview.TowerControls(canEdit(), towerAuto, temperatureUnit.symbol()) : null;
-            return CoolingOverview.rows(coolingKind, meters, air, tower,
+            return CoolingOverview.rows(coolingKind, meters, air, towerControlRows(),
                     meters.wall(FluidDeviceScreen::assemblyText), FluidDeviceScreen::tr);
         }
         if (boundaryKind != null) {
@@ -2117,7 +2135,6 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
             if(action.startsWith("converter_mode:"))converterDraft.change();
             else if(!action.equals("phase_basis"))generalDraft.change();
             switch(action){
-                case "tower:manual","tower:auto"->towerAuto=action.endsWith(":auto");
                 case "phase_basis"->phaseBasis=preferredPhaseBasis=phaseBasis.next();
                 case "power:off","power:on"->powerOn=action.endsWith(":on");
                 case "valve:mass"->valveSource=com.wormzjl.icheme.science.fluid.network.FlowControl.ValveSource.MASS_FLOW;

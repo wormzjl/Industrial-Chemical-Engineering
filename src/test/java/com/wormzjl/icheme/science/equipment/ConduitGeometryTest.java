@@ -6,6 +6,59 @@ import org.junit.jupiter.api.Test;
 
 class ConduitGeometryTest {
     @Test
+    void motorServiceCornersSweepBetweenTheSavedCollarRings() {
+        // Fresh yard: M-103 and the pumparound power run turn between DOWN and NORTH.
+        int down = 0, north = 2;
+        var centered = new ConduitGeometry.Key(1 << down, 0);
+        for (var medium : CableMedium.values()) {
+            for (int sideways : new int[]{1, 9}) {
+                var key = new ConduitGeometry.Key(centered.joints(), 0, medium)
+                        .connect(north, sideways, -10);
+                var bend = ConduitBend.fit(key.joints(), key.offsets(), medium.outside());
+                assertNotNull(bend, "The saved connection should fit without a joint sphere");
+                var first = bend.rings().getFirst();
+                var last = bend.rings().getLast();
+                assertArrayEquals(new double[]{.5, 0, .5}, first.origin(), 1e-9);
+                assertArrayEquals(new double[]{.5 + sideways / 32.0, .1875, 0}, last.origin(), 1e-9);
+                assertArrayEquals(new double[]{0, 1, 0}, first.axis(), 1e-9);
+                assertArrayEquals(new double[]{0, 0, -1}, last.axis(), 1e-9);
+
+                var body = ConduitGeometry.polygons(key, false).stream()
+                        .filter(p -> p.material() == Mesh.Material.PIPE).toList();
+                var boxes = ConduitGeometry.boxes(key);
+                for (int face : new int[]{down, north}) {
+                    var collar = new Mesh.Frame(key.point(face), LineGeometry.step(face), LineGeometry.ref(face));
+                    int sides = PipeSizes.sides(medium.outside());
+                    for (int side = 0; side < sides; side++) {
+                        var point = collar.at(2 * Math.PI * side / sides, medium.outside() / 2, 0);
+                        assertTrue(body.stream().anyMatch(p -> hasVertex(p, point)),
+                                "The conduit must meet every vertex on the collar ring");
+                    }
+                }
+                var interior = bend.rings().get(bend.rings().size() / 2).at(0, bend.radius(), 0);
+                assertTrue(body.stream().anyMatch(p -> hasVertex(p, interior)));
+                for (var facet : body) {
+                    var vertices = facet.positions();
+                    for (int i = 0; i < vertices.length; i += 3) {
+                        double x = vertices[i], y = vertices[i + 1], z = vertices[i + 2];
+                        assertTrue(boxes.stream().anyMatch(b -> x >= b[0] - 1e-9 && x <= b[3] + 1e-9
+                                && y >= b[1] - 1e-9 && y <= b[4] + 1e-9
+                                && z >= b[2] - 1e-9 && z <= b[5] + 1e-9));
+                    }
+                }
+            }
+        }
+    }
+
+    private static boolean hasVertex(Mesh.Polygon polygon, double[] point) {
+        var vertices = polygon.positions();
+        for (int i = 0; i < vertices.length; i += 3)
+            if (Math.abs(vertices[i] - point[0]) + Math.abs(vertices[i + 1] - point[1])
+                    + Math.abs(vertices[i + 2] - point[2]) < 1e-8) return true;
+        return false;
+    }
+
+    @Test
     void branchingAnOffsetLineKeepsEveryBuiltFaceConnectedToItsBody() {
         for (int missing = 0; missing < 6; missing++)
             for (int shifted = 0; shifted < 6; shifted++)
@@ -303,13 +356,62 @@ class ConduitGeometryTest {
         for (var medium : CableMedium.values()) {
             var n = new double[] {1, 0, 0};
             assertTrue(ConduitGeometry.lead(n, new double[] {-.02, 0, 0}, n, medium).isEmpty());
-            var end = new double[] {.2, 0, 0};
-            var expected =
-                    LineGeometry.conduit(java.util.List.of(new double[3], end), medium.outside());
-            var actual = ConduitGeometry.lead(n, end, n, medium);
-            assertEquals(expected.size(), actual.size());
-            for (int i = 0; i < actual.size(); i++)
-                assertArrayEquals(expected.get(i).positions(), actual.get(i).positions());
+            for (double distance : new double[] {.065, .2}) {
+                var end = new double[] {distance, 0, 0};
+                var lead = ConduitGeometry.lead(n, end, n, medium);
+                assertFalse(lead.isEmpty(), "a conduit end beyond the gland gets a lead");
+                double low = Double.POSITIVE_INFINITY, high = Double.NEGATIVE_INFINITY;
+                for (var polygon : lead)
+                    for (int i = 0; i < polygon.positions().length; i += 3) {
+                        low = Math.min(low, polygon.positions()[i]);
+                        high = Math.max(high, polygon.positions()[i]);
+                    }
+                assertEquals(0, low, 1e-9, "the lead starts at the socket face");
+                assertEquals(distance, high, 1e-9, "the lead reaches the conduit end and does not fold past it");
+            }
+        }
+    }
+
+    @Test
+    void shortOffsetLeadMeetsThePlacedConduitFace() {
+        var outward = new double[] {1, 0, 0};
+        var entry = new double[] {.065, .0153, 0};
+        for (var medium : CableMedium.values()) {
+            var polygons = ConduitGeometry.lead(outward, entry, outward, medium);
+            assertFalse(polygons.isEmpty());
+            boolean reachesEntry = false;
+            for (var polygon : polygons) {
+                var positions = polygon.positions();
+                for (int i = 0; i < positions.length; i += 3) {
+                    assertTrue(positions[i] <= entry[0] + 1e-9);
+                    if (Math.abs(positions[i] - entry[0]) < 1e-9) reachesEntry = true;
+                }
+            }
+            assertTrue(reachesEntry);
+        }
+    }
+
+    @Test
+    void socketOpeningIsRecessedBehindTheIdentificationRing() {
+        for (var medium : CableMedium.values()) {
+            var ring = medium == CableMedium.DATA ? Mesh.Material.GUARD : Mesh.Material.ACTUATOR;
+            for (boolean compact : new boolean[] {false, true}) {
+                var polygons =
+                        SocketGeometry.polygons(
+                                new double[3], new double[] {1, 0, 0},
+                                false, medium, RenderDetail.NORMAL, compact);
+                var darkFaces =
+                        polygons.stream().filter(p -> p.material() == Mesh.Material.OPENING).toList();
+                assertFalse(darkFaces.isEmpty());
+                double ringFront = Double.NEGATIVE_INFINITY;
+                for (var p : polygons)
+                    if (p.material() == ring)
+                        for (int i = 0; i < p.positions().length; i += 3) ringFront = Math.max(ringFront, p.positions()[i]);
+                assertTrue(Double.isFinite(ringFront), "the socket draws its identification ring");
+                for (var p : darkFaces)
+                    for (int i = 0; i < p.positions().length; i += 3)
+                        assertTrue(p.positions()[i] < ringFront - 1e-6, "the dark opening sits behind the ring's front");
+            }
         }
     }
 

@@ -306,7 +306,7 @@ public final class SizingPage {
             if (built != null && !built.equals(p.shape())) {
                 var u = x.units();
                 String flow = number(u.time().display(built.duty().flow() / 3600)), unit = u.time().unit("m³"), head = number(built.duty().head()),
-                        discharge = SheetUnits.number(2, p.discharge()), speed = SheetUnits.number(0, com.wormzjl.icheme.science.equipment.UnitDesign.designSpeed(built));
+                        discharge = discharge(p.discharge()), speed = SheetUnits.number(0, com.wormzjl.icheme.science.equipment.UnitDesign.designSpeed(built));
                 int stages = com.wormzjl.icheme.science.equipment.design.UnitRatings.stages(built.duty().head());
                 return stages > 1 ? x.text("sizing.size.pump_duty_stages", flow, unit, head, discharge, speed, stages)
                         : x.text("sizing.size.pump_duty", flow, unit, head, discharge, speed);
@@ -315,10 +315,15 @@ public final class SizingPage {
         return sizeText(x, size);
     }
 
+    /** A pump's discharge, m: two places, three off the hundredths (0.065 and 0.08 m, batch 2026-12-04-test-world-pump-control). */
+    static String discharge(double d) {
+        return SheetUnits.number(Math.abs(d * 100 - Math.rint(d * 100)) < 1e-6 ? 2 : 3, d);
+    }
+
     /** A size in a few words: sheet 24's Size column. */
     public static String sizeText(SheetContext x, @Nullable UnitSize size) {
         String text = switch (size) {
-            case PumpSizing.Size p -> x.text("sizing.size.pump", SheetUnits.number(2, p.discharge()));
+            case PumpSizing.Size p -> x.text("sizing.size.pump", discharge(p.discharge()));
             case PumpSizing.Plunger p -> x.text("sizing.size.plunger_pump", com.wormzjl.icheme.science.equipment.UnitDesign.plungerPumpModel(p.shape()));
             case EjectorSizing.Size e -> x.text("sizing.size.ejector", SheetUnits.number(2, e.suction()));
             case com.wormzjl.icheme.science.flowsheet.sizing.VacuumPumpSizing.Size v -> x.text("sizing.size.vacuum_pump", com.wormzjl.icheme.science.equipment.UnitDesign.vacuumPumpModel(v.shape()));
@@ -336,6 +341,9 @@ public final class SizingPage {
             case TankSizing.Size t -> x.text("sizing.size.tank", SheetUnits.number(1, t.diameter()), t.shell());
             case ValveSizing.Size v -> x.text("sizing.size.valve", SheetUnits.number(2, v.bore()));
             case ColumnSizing.Size c -> x.text("sizing.size.column", SheetUnits.number(1, c.diameter()), c.layout().trays(), SheetUnits.number(1, c.height()));
+            case com.wormzjl.icheme.science.flowsheet.sizing.CoolingTowerSizing.Size t -> t.kind() == EquipmentShape.Kind.INDUCED_DRAFT_COOLING_TOWER
+                    ? x.text("sizing.size.induced_tower", t.bank().columns(), t.bank().rows(), UnitDesign.size(t.size()), t.length())
+                    : x.text("sizing.size.natural_tower", UnitDesign.size(t.size()), t.length());
             case null -> "";
         };
         return size != null && size.count() > 1 ? x.text("sizing.size.count", size.count(), text) : text;
@@ -387,7 +395,8 @@ public final class SizingPage {
         var group = new ArrayList<Column.Row>();
         var equipmentRows = new ArrayList<Column.Row>();
         var methodRows = new ArrayList<Column.Row>();
-        boolean valve = size instanceof ValveSizing.Size;
+        // A valve's bore is its inlet line's and a cooling tower's size its tile's geometry: neither has Auto or Fixed.
+        boolean valve = size instanceof ValveSizing.Size || size instanceof com.wormzjl.icheme.science.flowsheet.sizing.CoolingTowerSizing.Size;
         if (!valve) methodRows.add(new Column.Buttons(List.of(position("auto", x.text("sizing.auto"), held.mode() == SizingFacts.Mode.AUTO, edits),
                 position("fixed", x.text("sizing.fixed"), held.mode() == SizingFacts.Mode.FIXED, edits))));
         var unit = x.editor().unit(id);
@@ -457,6 +466,16 @@ public final class SizingPage {
                 group.add(Door.entry(KEY + "size/shell", x.text("sizing.height"), "m"));
             }
             case ValveSizing.Size v -> group.add(Door.meter(x.text("sizing.bore"), SheetUnits.number(2, v.bore()), "m"));
+            case com.wormzjl.icheme.science.flowsheet.sizing.CoolingTowerSizing.Size t -> {
+                // The tile's geometry, shown as the constructor's tower page names it; it is changed on the tile's door.
+                var design = UnitDesign.of(t.kind());
+                group.add(Door.meter(x.t().get(ConstructorColumn.KEY + design.sizeRow()), UnitDesign.size(t.size()), "m"));
+                group.add(Door.meter(x.t().get(ConstructorColumn.KEY + design.lengthRow()), Integer.toString(t.length()), "m"));
+                if (t.kind() == EquipmentShape.Kind.INDUCED_DRAFT_COOLING_TOWER) {
+                    group.add(Door.meter(x.t().get(ConstructorColumn.KEY + "tower_columns"), Integer.toString(t.bank().columns()), ""));
+                    group.add(Door.meter(x.t().get(ConstructorColumn.KEY + "tower_rows"), Integer.toString(t.bank().rows()), ""));
+                }
+            }
             case ColumnSizing.Size c -> {
                 group.add(Door.entry(KEY + "size/diameter", x.text("sizing.diameter"), "m"));
                 group.add(Door.meter(x.text("sizing.trays"), Integer.toString(c.layout().trays()), ""));
@@ -630,7 +649,7 @@ public final class SizingPage {
         String unit = unit(state, sized);
         if (state.view == View.UNITS && unit != null) {
             switch (size(x, unit, sized)) {
-                case PumpSizing.Size p -> values.put(KEY + "size/discharge", SheetUnits.number(2, p.discharge()));
+                case PumpSizing.Size p -> values.put(KEY + "size/discharge", discharge(p.discharge()));
                 case PumpSizing.Plunger p -> values.put(KEY + "size/model", Integer.toString(p.model()));
                 case EjectorSizing.Size e -> values.put(KEY + "size/suction", SheetUnits.number(2, e.suction()));
                 case com.wormzjl.icheme.science.flowsheet.sizing.VacuumPumpSizing.Size v -> values.put(KEY + "size/model", Integer.toString(v.model()));
@@ -807,6 +826,7 @@ public final class SizingPage {
             };
             case ValveSizing.Size v -> null;
             case ColumnSizing.Size c -> null;
+            case com.wormzjl.icheme.science.flowsheet.sizing.CoolingTowerSizing.Size t -> null;
         };
     }
 
@@ -908,8 +928,8 @@ public final class SizingPage {
         var size = size(x, id, sized);
         if (key.equals("auto")) x.editor().sizing(facts.with(id, held.with(SizingFacts.Mode.AUTO)), null);
         else if (key.equals("fixed")) {
-            // A column's and a valve's size is the door's or the line's; every other Fixed item keeps the size it shows.
-            boolean own = !(size instanceof ColumnSizing.Size) && !(size instanceof ValveSizing.Size);
+            // A size that is no fact (a column's door diameter, a valve's line bore) stays the sheet's; every other Fixed item keeps the size it shows.
+            boolean own = size == null || size.fact();
             var next=held.with(SizingFacts.Mode.FIXED).with(own?size:held.size());
             var inferred=SizingFacts.UnitFacts.typeOf(size);
             if(Tiles.builtAs(tile(x,id,size),inferred))next=next.typed(inferred);

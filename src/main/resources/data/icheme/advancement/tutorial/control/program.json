@@ -1,5 +1,5 @@
 {
-  "parent": "icheme:tutorial/control/box",
+  "parent": "icheme:tutorial/control/status",
   "display": {
     "icon": {
       "id": "icheme:field_guide",

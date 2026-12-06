@@ -328,9 +328,6 @@ public final class ControlLoopGameTests {
                         .map(
                                 m ->
                                         m.id()
-                                                + (InstrumentHosts.clear(level, host, m)
-                                                        ? ""
-                                                        : " blocked")
                                                 + (InstrumentHosts.reachable(fitter, host, m)
                                                         ? ""
                                                         : " out of reach"))

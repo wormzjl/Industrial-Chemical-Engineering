@@ -3,11 +3,13 @@ package com.wormzjl.icheme.world.level.block;
 import com.wormzjl.icheme.registry.ModBlocks;
 import com.wormzjl.icheme.runtime.control.*;
 import com.wormzjl.icheme.runtime.fluid.FluidWorldAuthority;
+import com.wormzjl.icheme.science.equipment.RackGeometry;
 import com.wormzjl.icheme.world.level.block.entity.*;
 
 import net.minecraft.core.*;
 import net.minecraft.nbt.*;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.*;
 import net.minecraft.world.phys.*;
 import net.minecraft.world.phys.shapes.*;
@@ -116,8 +118,13 @@ public final class LinePieces {
 
     // Values contain no Level/Server references, so closed worlds are not retained.
     private static final Map<Level, Index> INDEX = Collections.synchronizedMap(new WeakHashMap<>());
-    private static final Map<MinecraftServer, Set<DataBus.Site>> DUE =
+    private static final Map<MinecraftServer, Pending> DUE =
             Collections.synchronizedMap(new WeakHashMap<>());
+
+    private static final class Pending {
+        final Set<DataBus.Site> entries = new LinkedHashSet<>();
+        final Set<DataBus.Site> proxies = new LinkedHashSet<>();
+    }
 
     private static Index index(Level level) {
         synchronized (INDEX) {
@@ -183,7 +190,18 @@ public final class LinePieces {
 
     public static void queue(MinecraftServer server, DataBus.Site site) {
         synchronized (DUE) {
-            DUE.computeIfAbsent(server, k -> new LinkedHashSet<>()).add(site);
+            DUE.computeIfAbsent(server, k -> new Pending()).entries.add(site);
+        }
+    }
+
+    /** A saved copy may be the only record of the occupied cell still present when its chunk loads. */
+    public static void proxyLoaded(ServerLevel level, BlockPos pos, List<Piece> saved) {
+        var dimension = level.dimension().location().toString();
+        synchronized (DUE) {
+            var due = DUE.computeIfAbsent(level.getServer(), k -> new Pending());
+            due.proxies.add(new DataBus.Site(dimension, pos, 0));
+            for (var piece : saved)
+                if (piece.parent().dimension().equals(dimension)) due.entries.add(piece.parent());
         }
     }
 
@@ -193,21 +211,18 @@ public final class LinePieces {
 
     /** Structural due work only, no solver, process updates, network scans or chunk loads. */
     public static void flush(MinecraftServer server) {
-        Set<DataBus.Site> due;
+        var world = FluidWorldAuthority.find(server).orElse(null);
+        if (world == null) return;
+        Pending due;
         synchronized (DUE) {
             due = DUE.remove(server);
         }
         if (due == null) return;
-        var world = FluidWorldAuthority.find(server).orElse(null);
-        if (world == null) return;
         var facts = world.controls().facts();
-        for (var site : due) {
-            var level =
-                    server.getLevel(
-                            net.minecraft.resources.ResourceKey.create(
-                                    net.minecraft.core.registries.Registries.DIMENSION,
-                                    net.minecraft.resources.ResourceLocation.parse(
-                                            site.dimension())));
+        var entries = new HashMap<ServerLevel, Set<BlockPos>>();
+        var occupied = new HashMap<ServerLevel, Set<BlockPos>>();
+        for (var site : due.entries) {
+            var level = level(server, site);
             if (level == null) continue;
             var idx = index(level);
             var previous = idx.sources.getOrDefault(site, List.of());
@@ -220,40 +235,52 @@ public final class LinePieces {
                         next.add(new Piece(port, site));
                 }
             idx.set(site, List.copyOf(next));
-            var touched = new HashSet<BlockPos>();
+            entries.computeIfAbsent(level, key -> new HashSet<>()).add(site.cell());
+            var touched = occupied.computeIfAbsent(level, key -> new HashSet<>());
             previous.forEach(p -> touched.addAll(p.cells().keySet()));
             next.forEach(p -> touched.addAll(p.cells().keySet()));
-            // Native entry copies and empty-cell proxies carry the same rebuildable descriptors to
-            // clients.
-            if (level.hasChunkAt(site.cell())
-                    && level.getBlockEntity(site.cell()) instanceof Copy copy) {
-                var all = new ArrayList<Piece>();
-                for (int lane = 0;
-                        lane <= com.wormzjl.icheme.science.equipment.RackGeometry.OPTIONS;
-                        lane++)
-                    all.addAll(
-                            idx.sources.getOrDefault(
-                                    new DataBus.Site(site.dimension(), site.cell(), lane),
-                                    List.of()));
-                copy.linePieces(List.copyOf(all));
-            }
-            for (var cell : touched)
-                if (level.hasChunkAt(cell)) {
-                    var state = level.getBlockState(cell);
-                    var bucket = idx.cells.get(cell);
-                    if (bucket == null) {
-                        if (state.getBlock() instanceof LinePieceBlock)
-                            level.removeBlock(cell, false);
-                        continue;
-                    }
-                    if (state.isAir() || state.canBeReplaced())
-                        level.setBlock(cell, ModBlocks.LINE_PIECE.get().defaultBlockState(), 3);
-                    if (level.getBlockEntity(cell) instanceof LinePieceBlockEntity copy)
-                        copy.linePieces(bucket.pieces());
-                    // Owned equipment/entry blocks keep their identity and union this bucket
-                    // through shape().
-                }
         }
+        for (var site : due.proxies) {
+            var level = level(server, site);
+            if (level != null && level.hasChunkAt(site.cell())
+                    && level.getBlockState(site.cell()).getBlock() instanceof LinePieceBlock)
+                occupied.computeIfAbsent(level, key -> new HashSet<>()).add(site.cell());
+        }
+        // Rebuild every affected entry before publishing copies or removing an occupied cell shared by two leads.
+        entries.forEach((level, cells) -> {
+            var idx = index(level);
+            var dimension = level.dimension().location().toString();
+            for (var cell : cells)
+                if (level.hasChunkAt(cell) && level.getBlockEntity(cell) instanceof Copy copy
+                        && !(copy instanceof LinePieceBlockEntity)) {
+                    var all = new ArrayList<Piece>();
+                    for (int lane = 0; lane <= RackGeometry.OPTIONS; lane++)
+                        all.addAll(idx.sources.getOrDefault(new DataBus.Site(dimension, cell, lane), List.of()));
+                    copy.linePieces(List.copyOf(all));
+                }
+        });
+        occupied.forEach((level, cells) -> {
+            var idx = index(level);
+            for (var cell : cells)
+                if (level.hasChunkAt(cell)) reconcileProxy(level, cell, idx.cells.get(cell));
+        });
+    }
+
+    private static ServerLevel level(MinecraftServer server, DataBus.Site site) {
+        return server.getLevel(net.minecraft.resources.ResourceKey.create(
+                net.minecraft.core.registries.Registries.DIMENSION,
+                net.minecraft.resources.ResourceLocation.parse(site.dimension())));
+    }
+
+    private static void reconcileProxy(ServerLevel level, BlockPos cell, Bucket bucket) {
+        var state = level.getBlockState(cell);
+        if (bucket == null) {
+            if (state.getBlock() instanceof LinePieceBlock) level.removeBlock(cell, false);
+            return;
+        }
+        if (state.isAir() || state.canBeReplaced())
+            level.setBlock(cell, ModBlocks.LINE_PIECE.get().defaultBlockState(), 3);
+        if (level.getBlockEntity(cell) instanceof LinePieceBlockEntity copy) copy.linePieces(bucket.pieces());
     }
 
     public static ListTag save(List<Piece> pieces) {
@@ -275,6 +302,7 @@ public final class LinePieces {
     }
 
     public static LineTarget target(Level level, LineTarget target, LineProfile profile) {
+        if (profile == LineProfile.FLUID) return PipeRackBlockEntity.target(level, target);
         if (!(level.getBlockState(target.clicked()).getBlock() instanceof LinePieceBlock))
             return target;
         var match =

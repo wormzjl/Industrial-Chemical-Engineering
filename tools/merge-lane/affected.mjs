@@ -1,8 +1,9 @@
 // The tests that a branch's changes can reach, from the classes each test class loaded when it last passed
 // (README.md of this folder). Usage, from the worktree root, after testClasses and compileFluidGameTestJava:
-//   node tools/merge-lane/affected.mjs select [--explain <test class>] [--since <commit>|<A>..<B>]
+//   node tools/merge-lane/affected.mjs select [--explain <test class>] [--since <commit>|<A>..<B>] [--methods closure|prior|own|off]
 //   node tools/merge-lane/affected.mjs save <load-log folder> <results folder>...
 //   node tools/merge-lane/affected.mjs stamp <gametest|campaign> [<output folder>]
+//   node tools/merge-lane/affected.mjs digest [--out <file>]
 // select prints: FULL <reason> | TASK <task> NONE|<n>/<total> | PICK <task> [!]<test filter>
 // | STEP <regression|gametest|campaign> due|skip <why> | NOTE <text> | WHY <class> <reason>.
 //   PICK lines are the filters of each test task: one per class to run, and !<class>.<method> for each of its tests
@@ -16,7 +17,9 @@
 import fs from 'fs';
 import path from 'path';
 import zlib from 'zlib';
+import crypto from 'crypto';
 import { execFileSync } from 'child_process';
+import { scan, folder, table, short } from './methods.mjs';
 
 const [mode = 'select', ...rest] = process.argv.slice(2);
 const git = (...a) => execFileSync('git', a, { encoding: 'utf8', maxBuffer: 1 << 28 }).replace(/\r/g, '');
@@ -25,6 +28,20 @@ const root = git('rev-parse', '--show-toplevel').trim();
 const mainCheckout = git('worktree', 'list', '--porcelain').split('\n')[0].replace(/^worktree /, '').trim();
 const mapFile = process.env.LANE_MAP || path.join(mainCheckout, 'tools/merge-lane/logs/load-map.json.gz');
 const stepsFile = path.join(path.dirname(mapFile), 'steps.json');
+// Method-level selection (README.md, "Method-level selection"): the methods each test class ran are in the map's
+// version 2 fields (methods, prior: indices into map.methods); the digests of every method at a recorded commit are in
+// methods/<commit>.json.gz beside the map, keyed by a hash of the method's key.
+const tablesDir = path.join(path.dirname(mapFile), 'methods');
+const tableFile = commit => path.join(tablesDir, commit + '.json.gz');
+const keyHash = key => crypto.createHash('sha1').update(key).digest('base64').slice(0, 10);
+const storedTable = s => { const t = table(s); return { methods: Object.fromEntries(Object.entries(t.methods).map(([k, d]) => [keyHash(k), d.slice(0, 10)])), shapes: t.shapes }; };
+const writeGz = (file, value) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file + '.tmp', zlib.gzipSync(JSON.stringify(value))); fs.renameSync(file + '.tmp', file); };
+const readGz = file => JSON.parse(zlib.gunzipSync(fs.readFileSync(file)).toString('utf8'));
+// A version-2 list of indices, sorted, is stored as its differences in base 36: "3a,1,5" for [118, 119, 124].
+const packIds = ids => { let last = 0; return ids.map(i => { const d = i - last; last = i; return d.toString(36); }).join(','); };
+const unpackIds = text => { let last = 0; return text ? text.split(',').map(d => (last += parseInt(d, 36))) : []; };
+const unpack = e => e && typeof e.methods === 'string'
+  ? { ...e, methods: unpackIds(e.methods), prior: unpackIds(e.prior), loads: unpackIds(e.loads), priorLoads: unpackIds(e.priorLoads) } : e;
 const SETS = ['main', 'test', 'fluidGameTest'];
 const PREFIX = 'com/wormzjl/icheme/';
 const KEEP = 3; // load sets kept per test class, newest first: one per recent commit line
@@ -156,21 +173,89 @@ if (mode === 'save') {
       if (started.length) initLogged.add(fqn);
     }
   }
+  // The methods each test class ran (method-agent, <task>-<pid>-<time>.hits): its own window, and the windows of the test
+  // classes before it in its JVM (prior), less those classes' own methods. A JVM's static state (initializers, caches
+  // filled on first use) can come from code an earlier class ran, so the selection counts the prior windows too.
+  const own = new Map(), prior = new Map(), ownLoads = new Map(), priorLoads = new Map();
+  const hitLogs = fs.readdirSync(logs).filter(f => f.endsWith('.hits'));
+  let described = null;
+  if (hitLogs.length) {
+    described = scan(root, SETS);
+    const fold = folder(described);
+    const testOf = cls => { const fqn = ('com/wormzjl/icheme/' + cls.split('$')[0]).replace(/\//g, '.'); return tests.has(fqn) ? fqn : null; };
+    const classOf = key => key.slice(0, key.indexOf('.'));
+    for (const f of hitLogs) {
+      const keyOf = [], always = new Set(), windows = [], classOfId = [];
+      for (const line of fs.readFileSync(path.join(logs, f), 'utf8').split('\n')) {
+        const [kind, a, b] = line.split(' ', 3);
+        if (kind === 'M' || kind === 'U') keyOf[+a] = short(b ?? '');
+        else if (kind === 'C') classOfId[+a] = b;
+        // A class the agent could not instrument: every method of it counts as run from then on.
+        else if (kind === 'X') for (const k of described.byClass.get(short(a)) ?? []) always.add(k);
+        else if (kind === 'W') {
+          const fqn = a.split('$')[0], keys = new Set(always), loads = new Set();
+          const [ran, loadedIds = ''] = line.split(' ').slice(2).join(' ').split('/');
+          for (const id of ran.split(' ').filter(Boolean)) { const k = keyOf[+id]; if (k) for (const x of fold(k)) keys.add(x); }
+          for (const id of loadedIds.split(' ').filter(Boolean)) { const node = nodeOf(classOfId[+id] ?? ''); if (node) loads.add(node); }
+          // A nested class's window and its outer class's are one: JUnit runs the nested class inside the outer one.
+          if (windows.length && windows.at(-1).fqn === fqn) { for (const k of keys) windows.at(-1).keys.add(k); for (const l of loads) windows.at(-1).loads.add(l); }
+          else windows.push({ fqn, keys, loads });
+        }
+      }
+      const before = new Set(), loadedBefore = new Set(), testNodes = new Set([...tests.values()].map(t => t.node));
+      for (const w of windows) {
+        if (tests.has(w.fqn) && seen.has(w.fqn)) {
+          if (!own.has(w.fqn)) { own.set(w.fqn, new Set()); prior.set(w.fqn, new Set(before)); ownLoads.set(w.fqn, new Set()); priorLoads.set(w.fqn, new Set(loadedBefore)); }
+          for (const k of w.keys) own.get(w.fqn).add(k);
+          for (const l of w.loads) ownLoads.get(w.fqn).add(l);
+        }
+        for (const k of w.keys) if (!testOf(classOf(k))) before.add(k);
+        for (const l of w.loads) if (!testNodes.has(l)) loadedBefore.add(l);
+      }
+    }
+  }
   const index = new Map(map.files.map((f, i) => [f, i]));
   const id = f => { if (!index.has(f)) { index.set(f, map.files.length); map.files.push(f); } return index.get(f); };
-  let saved = 0;
+  map.methods ??= [];
+  const methodIndex = new Map(map.methods.map((k, i) => [k, i]));
+  const mid = k => { if (!methodIndex.has(k)) { methodIndex.set(k, map.methods.length); map.methods.push(k); } return methodIndex.get(k); };
+  let saved = 0, withMethods = 0;
   for (const [fqn, files] of sets) {
     if (failed.has(fqn)) continue;
     const entry = { commit: head, task: tests.get(fqn).task, files: [...files].map(id).sort((a, b) => a - b) };
     // The files with a class this JVM initialized (-Xlog:class+init): a file only loaded ran no code of its own.
     if (initLogged.has(fqn)) entry.init = [...inits.get(fqn)].map(id).sort((a, b) => a - b);
+    if (own.has(fqn)) {
+      const mine = own.get(fqn);
+      entry.methods = packIds([...mine].map(mid).sort((a, b) => a - b));
+      entry.prior = packIds([...prior.get(fqn)].filter(k => !mine.has(k)).map(mid).sort((a, b) => a - b));
+      // The files whose classes were first loaded in its window, and in the windows before it: what a change of a
+      // class's shape (fields, supertypes, annotations, overriding methods) reaches through reflection or dispatch.
+      const mineLoaded = ownLoads.get(fqn);
+      entry.loads = packIds([...mineLoaded].map(id).sort((a, b) => a - b));
+      entry.priorLoads = packIds([...priorLoads.get(fqn)].filter(f => !mineLoaded.has(f)).map(id).sort((a, b) => a - b));
+      withMethods++;
+    }
     map.tests[fqn] = [entry, ...(map.tests[fqn] ?? []).filter(e => e.commit !== head)].slice(0, KEEP);
     saved++;
   }
-  fs.mkdirSync(path.dirname(mapFile), { recursive: true });
-  fs.writeFileSync(mapFile + '.tmp', zlib.gzipSync(JSON.stringify(map)));
-  fs.renameSync(mapFile + '.tmp', mapFile);
-  console.log(`NOTE saved ${saved} load sets at ${head.slice(0, 10)} (${sets.size - saved} not passed) to ${mapFile}`);
+  if (withMethods) {
+    map.version = Math.max(map.version ?? 1, 2);
+    if (!fs.existsSync(tableFile(head))) writeGz(tableFile(head), storedTable(described));
+    // A table no method record names any more goes.
+    const named = new Set(Object.values(map.tests).flat().filter(e => e.methods !== undefined).map(e => e.commit));
+    for (const f of fs.readdirSync(tablesDir)) { const m = f.match(/^([0-9a-f]{40})\.json\.gz$/); if (m && !named.has(m[1])) fs.rmSync(path.join(tablesDir, f)); }
+  }
+  writeGz(mapFile, map);
+  console.log(`NOTE saved ${saved} load sets at ${head.slice(0, 10)} (${sets.size - saved} not passed; ${withMethods} with their methods) to ${mapFile}`);
+  process.exit(0);
+}
+if (mode === 'digest') {
+  // The digest table of HEAD's compiled classes, for a replay of a past batch (README.md, "Method-level selection").
+  const outFile = rest[rest.indexOf('--out') + 1] && rest.includes('--out') ? path.resolve(rest[rest.indexOf('--out') + 1]) : tableFile(git('rev-parse', 'HEAD').trim());
+  if (dirty()) { console.log('NOTE no table written: src or the build files have uncommitted changes, so the classes are not HEAD\'s'); process.exit(0); }
+  writeGz(outFile, storedTable(scan(root, SETS)));
+  console.log(`NOTE digest table of ${git('rev-parse', '--short', 'HEAD').trim()} written to ${outFile}`);
   process.exit(0);
 }
 if (mode === 'stamp') {
@@ -186,7 +271,7 @@ if (mode === 'stamp') {
   console.log(`NOTE ${step} stamped at ${head.slice(0, 10)} in ${stepsFile}`);
   process.exit(0);
 }
-if (mode !== 'select') { console.error('usage: affected.mjs select | save <logs> <results>... | stamp <step> [<folder>]'); process.exit(2); }
+if (mode !== 'select') { console.error('usage: affected.mjs select [--methods prior|own|off] | save <logs> <results>... | stamp <step> [<folder>] | digest [--out <file>]'); process.exit(2); }
 
 // ---- what changed since a commit: seeds (changed or touched source files), FULL reasons, step reasons -----------------
 const lines = name => fs.readFileSync(new URL(name, import.meta.url), 'utf8').replace(/\r/g, '').split('\n').filter(l => l && !l.startsWith('#'));
@@ -264,7 +349,12 @@ const nodes = [...new Set([...classes.values()].map(c => c.node))];
 
 // A string constant names a path when it is a segment-aligned prefix of the path, or of a tail of it; a constant that
 // names a file names its folder too (siblings are often read through it).
-function readersOf(file) {
+const pathMatchers = new Map();
+function namesPath(file) {
+  if (!pathMatchers.has(file)) pathMatchers.set(file, pathMatcher(file));
+  return pathMatchers.get(file);
+}
+function pathMatcher(file) {
   const tails = new Set();
   for (const f of [file, file.replace(/^src\/[^/]+\/resources\//, '')]) { const s = f.split('/'); for (let i = 0; i < s.length; i++) tails.add(s.slice(i).join('/')); }
   const base = file.slice(file.lastIndexOf('/') + 1);
@@ -274,20 +364,56 @@ function readersOf(file) {
     if (!n.includes('/')) return n === base ? [n] : [];
     return /\.[A-Za-z0-9]+$/.test(n.slice(n.lastIndexOf('/') + 1)) ? [n, n.slice(0, n.lastIndexOf('/') + 1)] : [n];
   };
+  const known = new Map(); // a string's answer, once: the same strings recur in thousands of methods
+  return s => {
+    let r = known.get(s);
+    if (r === undefined) known.set(s, r = names(s).some(n => [...tails].some(t => n.endsWith('/') ? t.startsWith(n) : t === n || t.startsWith(n + '/'))));
+    return r;
+  };
+}
+// The source files that read a file other than through a string constant: the classes of the resource's package
+// (getResource with a relative name) and readers.txt.
+function readerNodes(file, packageToo = true) {
   const hits = new Set();
-  for (const [node, strings] of constants) for (const s of strings) for (const n of names(s)) {
-    if ([...tails].some(t => n.endsWith('/') ? t.startsWith(n) : t === n || t.startsWith(n + '/'))) { hits.add(node); break; }
-  }
   const pkg = file.match(/^src\/[^/]+\/resources\/(com\/wormzjl\/icheme\/.*)\/[^/]+$/);
-  if (pkg) for (const c of classes.values()) if (c.self.startsWith(pkg[1] + '/') && !c.self.slice(pkg[1].length + 1).includes('/')) hits.add(c.node);
+  if (pkg && packageToo) for (const c of classes.values()) if (c.self.startsWith(pkg[1] + '/') && !c.self.slice(pkg[1].length + 1).includes('/')) hits.add(c.node);
   for (const [re, node] of readers) if (re.test(file)) hits.add(node);
   return hits;
+}
+const readersKnown = new Map();
+function readersOf(file) {
+  if (readersKnown.has(file)) return readersKnown.get(file);
+  const named = namesPath(file), hits = readerNodes(file);
+  for (const [node, strings] of constants) if (strings.some(named)) hits.add(node);
+  readersKnown.set(file, hits);
+  return hits;
+}
+
+// The sources that named a file at a commit, by the string literals of their code there (not their comments), as
+// readersOf names it by the constants of the compiled classes.
+function readersAt(commit, file) {
+  const named = namesPath(file);
+  const key = file.replace(/^src\/[^/]+\/resources\//, '').split('/');
+  const words = [...new Set([key.at(-1), ...(key.length > 1 ? [key.at(-2)] : [])])].flatMap(w => ['-e', w]);
+  let listed;
+  try { listed = git('grep', '-l', '-F', ...words, commit, '--', 'src/*.java'); } catch { return []; } // exit 1: no match
+  const files = listed.split('\n').filter(Boolean).map(l => l.slice(l.indexOf(':') + 1));
+  const found = [];
+  for (const [f, text] of showAll(commit, files)) {
+    for (const m of text.matchAll(COMMENT_OR_LITERAL)) {
+      if (m[0][0] !== '"') continue;
+      const literal = m[0].startsWith('"""') ? m[0].slice(3, -3) : m[0].slice(1, -1);
+      if (named(literal.replace(/\\(.)/g, '$1'))) { found.push(f); break; }
+    }
+  }
+  return found;
 }
 
 const sinceCache = new Map();
 function since(commit) {
   if (sinceCache.has(commit)) return sinceCache.get(commit);
-  const r = { seeds: new Map(), full: [], notes: [], gametest: null, campaign: null, files: 0 };
+  // sources: the changed Java sources; scans: the source-scanning tests due; resources: the other changed files.
+  const r = { seeds: new Map(), full: [], notes: [], gametest: null, campaign: null, files: 0, sources: new Set(), scans: new Set(), resources: [] };
   const seed = (node, why) => { if (!r.seeds.has(node)) r.seeds.set(node, why); };
   const pending = []; // [constant name, holder file, the types that declare it] whose value changed
   // Against the working tree, as compiled: uncommitted edits and new files count too.
@@ -312,9 +438,11 @@ function since(commit) {
     if (java) {
       if (!SETS.includes(java[1])) { r.notes.push(`${f}: source set ${java[1]} has no tests`); continue; }
       seed(f, 'changed');
+      r.sources.add(f);
       // This gate walks Java sources on disk, so its loaded classes omit what it checks.
       if (/^src\/(?:main\/java\/com\/wormzjl\/icheme\/(?:science|runtime)|test\/java\/com\/wormzjl\/icheme\/fluid\/benchmark)\//.test(f)) {
         seed('src/test/java/com/wormzjl/icheme/science/fluid/DeterministicMathSourceTest.java', `scans ${f}`);
+        r.scans.add('src/test/java/com/wormzjl/icheme/science/fluid/DeterministicMathSourceTest.java');
       }
       if (java[1] === 'fluidGameTest' || (java[1] === 'main' && !f.includes('/client/'))) r.gametest ??= `${f} changed`;
       const before = earlier.get(f), after = later ? later.get(f) : sourceText(f);
@@ -323,8 +451,18 @@ function since(commit) {
     }
     const hits = readersOf(f);
     for (const h of hits) seed(h, `reads ${f}`);
+    r.resources.push(f);
     if (!hits.size) {
-      if (/^src\/(test|fluidGameTest)\//.test(f)) r.full.push(`${f}: a test resource that no class names`);
+      const test = /^src\/(test|fluidGameTest)\//.test(f);
+      const exists = p => range ? gitOk('cat-file', '-e', `${range[1]}:${p}`) : fs.existsSync(path.join(root, p));
+      // A deleted test resource that no class names now: every class that read it was changed or deleted with it.
+      // Its readers at the commit show which; those left run, and the full suite only when none is found.
+      const old = test && !exists(f) ? readersAt(commit, f) : [];
+      if (old.length) {
+        const left = old.filter(exists);
+        for (const n of left) seed(n, `read ${f}, deleted`);
+        r.notes.push(`${f} deleted: read at ${commit.slice(0, 10)} by ${old.map(n => n.slice(n.lastIndexOf('/') + 1, -5)).join(', ')}; ${left.length ? `${left.length} left, selected` : 'none left'}`);
+      } else if (test) r.full.push(`${f}: a test resource that no class names`);
       else r.notes.push(`${f}: no class names it`);
     }
   }
@@ -366,12 +504,132 @@ const explainName = opt('--explain');
 const chosen = new Map([...new Set([...tests.values()].map(t => t.task))].map(k => [k, []]));
 const why = new Map();
 let unrecorded = 0, onlyLoaded = 0;
+
+// ---- method-level selection (README.md, "Method-level selection") ------------------------------------------------
+// --methods closure (the default): a test class runs when a method it ran changed, or a method that a class before it in
+// its JVM ran in a class it reaches; prior: any method the classes before it in its JVM ran; own: only its own; off: by
+// class files, as before version 2.
+const methodsMode = opt('--methods') ?? 'closure';
+if (!['prior', 'closure', 'own', 'off'].includes(methodsMode)) { console.error('--methods prior|closure|own|off'); process.exit(2); }
+let described = null, fold = null, nowTable = null;
+const describedNow = () => { if (!described) { described = scan(root, SETS); fold = folder(described); } return described; };
+const tables = new Map();
+const tableAt = c => { if (!tables.has(c)) tables.set(c, fs.existsSync(tableFile(c)) ? readGz(tableFile(c)) : null); return tables.get(c); };
+// The digests the changes are judged against: those of the working tree's classes, or of B for --since A..B.
+const later = () => range ? tableAt(git('rev-parse', range[1]).trim()) : (nowTable ??= storedTable(describedNow()));
+const classOfKey = key => key.slice(0, key.indexOf('.'));
+const nodeOfClass = cls => classes.get('com/wormzjl/icheme/' + cls)?.node;
+// What one recorded method reaches beyond its own code: the strings and classes of the lambdas it creates.
+const reach = new Map();
+const reachOf = key => {
+  if (reach.has(key)) return reach.get(key);
+  const strings = new Set(), refs = new Set(), seenKeys = new Set();
+  const visit = k => { if (seenKeys.has(k)) return; seenKeys.add(k); const m = describedNow().methods.get(k); if (!m) return; m.strings.forEach(s => strings.add(s)); m.refs.forEach(r => refs.add(r)); m.lambdas.forEach(visit); };
+  visit(key);
+  const r = { strings: [...strings], refs: [...refs] };
+  reach.set(key, r);
+  return r;
+};
+// The classes a recorded method's code depends on beyond its digest: its class and that class's supertypes, the
+// classes it names, and their supertypes. A change of shape there (a field, an annotation, a method that overrides)
+// reaches the test through reflection or dispatch, which no digest of its code shows.
+const supersOf = new Map();
+const withSupers = cls => {
+  if (supersOf.has(cls)) return supersOf.get(cls);
+  const out = new Set([cls]); supersOf.set(cls, out);
+  for (const s of describedNow().supers.get(cls) ?? []) for (const x of withSupers(s)) out.add(x);
+  return out;
+};
+// Per commit of a load set: the recorded methods (by index into map.methods) whose change reaches a test that ran
+// them, each with its reason; null where no digest table was kept at that commit.
+const hitsSince = new Map();
+function methodHits(commit) {
+  if (hitsSince.has(commit)) return hitsSince.get(commit);
+  const before = tableAt(commit), after = later();
+  if (!before || !after || !map.methods) { hitsSince.set(commit, null); return null; }
+  const s = since(commit), out = new Map(), touchedShape = new Map(), shapeNodes = new Map();
+  const changedShapes = new Set(Object.keys({ ...before.shapes, ...after.shapes }).filter(c => before.shapes[c] !== after.shapes[c]));
+  for (const c of changedShapes) { const node = nodeOfClass(c) ?? nodeOf('com/wormzjl/icheme/' + c); if (node && !shapeNodes.has(node)) shapeNodes.set(node, c); }
+  // A resource's readers are the methods whose strings name it; the classes of its package count only where no method
+  // names it (a name built from pieces).
+  const readers = s.resources.map(f => {
+    const named = namesPath(f);
+    const anywhere = [...describedNow().methods.values()].some(m => m.strings.some(named));
+    return { f, named, nodes: readerNodes(f, !anywhere) };
+  });
+  map.methods.forEach((key, i) => {
+    const h = keyHash(key), a = before.methods[h], b = after.methods[h];
+    if (a !== b) { out.set(i, `runs ${key}: ${a === undefined ? 'new' : b === undefined ? 'removed' : 'changed'}`); return; }
+    for (const r of readers) {
+      if (r.nodes.has(nodeOfClass(classOfKey(key))) || reachOf(key).strings.some(r.named)) { out.set(i, `runs ${key}: reads ${r.f}`); return; }
+    }
+    if (changedShapes.size) {
+      const cls = classOfKey(key);
+      for (const c of [cls, ...reachOf(key).refs]) for (const x of withSupers(c)) if (changedShapes.has(x)) { touchedShape.set(i, `runs ${key}: ${x} changed shape`); return; }
+    }
+  });
+  const r = { keys: out, touchedShape, shapeNodes, changedShapes };
+  hitsSince.set(commit, r);
+  return r;
+}
+let byMethods = 0, byFiles = 0;
 for (const [fqn, t] of tests) {
-  const found = (map.tests[fqn] ?? []).find(e => isAncestor(e.commit));
+  const found = unpack((map.tests[fqn] ?? []).find(e => isAncestor(e.commit)));
   const entry = found && replay ? { ...found, commit: base } : found;
   let reason = null;
+  const hits = entry?.methods && methodsMode !== 'off' ? methodHits(entry.commit) : null;
   if (!entry) { reason = 'no load set recorded on this line of commits'; unrecorded++; }
+  else if (hits) {
+    byMethods++;
+    const s = since(entry.commit);
+    if (s.full.length) reason = `since ${entry.commit.slice(0, 10)}: ${s.full[0]}`;
+    else if (s.sources.has(t.node)) reason = 'its source: changed';
+    else if (s.scans.has(t.node)) reason = `its source: ${s.seeds.get(t.node)}`;
+    else {
+      let ids = methodsMode === 'prior' ? [...entry.methods, ...entry.prior] : entry.methods, reached = null;
+      // closure: the methods of earlier windows in its JVM whose class it reaches, transitively: its own methods' classes,
+      // the classes their code names and those classes' supertypes, then the same for each method of an earlier window
+      // so reached. A static initializer or a lazily built cache that it reads through a class it names counts; code
+      // of a class it never reaches does not.
+      if (methodsMode === 'closure') {
+        reached = new Set();
+        const reachClass = c => { for (const x of withSupers(c)) reached.add(x); };
+        for (const i of entry.methods) { const k = map.methods[i]; reachClass(classOfKey(k)); reachOf(k).refs.forEach(reachClass); }
+        let pending = entry.prior, grew = true;
+        const extra = [];
+        while (grew) {
+          grew = false;
+          const rest = [];
+          for (const i of pending) {
+            const k = map.methods[i];
+            if (!reached.has(classOfKey(k))) { rest.push(i); continue; }
+            extra.push(i); reachClass(classOfKey(k)); reachOf(k).refs.forEach(reachClass); grew = true;
+          }
+          pending = rest;
+        }
+        ids = [...entry.methods, ...extra];
+      }
+      const mark = i => entry.methods.includes(i) ? '' : 'before it in its JVM: ';
+      const hit = ids.find(i => hits.keys.has(i));
+      if (hit !== undefined) reason = mark(hit) + hits.keys.get(hit);
+      // A class's shape: by the classes loaded up to the end of its window where they were recorded (prior), else by the
+      // classes its methods name.
+      else if (entry.loads && methodsMode === 'prior') {
+        const f = [...entry.loads, ...entry.priorLoads].map(i => map.files[i]).find(n => hits.shapeNodes.has(n));
+        if (f) reason = `loads ${f}: ${hits.shapeNodes.get(f)} changed shape`;
+      } else if (reached) {
+        const c = [...reached].find(x => hits.changedShapes.has(x));
+        const f = c ? null : (entry.loads ?? []).map(i => map.files[i]).find(n => hits.shapeNodes.has(n));
+        if (c) reason = `reaches ${c}: changed shape`;
+        else if (f) reason = `loads ${f}: ${hits.shapeNodes.get(f)} changed shape`;
+      } else {
+        const shaped = ids.find(i => hits.touchedShape.has(i));
+        if (shaped !== undefined) reason = mark(shaped) + hits.touchedShape.get(shaped);
+      }
+    }
+  }
   else {
+    byFiles++;
     const s = since(entry.commit);
     if (s.full.length) reason = `since ${entry.commit.slice(0, 10)}: ${s.full[0]}`;
     else if (s.seeds.has(t.node)) reason = `its source: ${s.seeds.get(t.node)}`;
@@ -432,6 +690,7 @@ emit(`STEP gametest ${gametest.due ? 'due' : 'skip'} ${gametest.text}`);
 const campaign = stepDue('campaign', s => s.campaign);
 emit(`STEP campaign ${campaign.due ? 'due' : 'skip'} ${campaign.text}`);
 if (campaign.out) emit(`NOTE the campaign's last reports on this line of commits: ${campaign.out}`);
+emit(`NOTE methods (${methodsMode}): ${byMethods} test classes judged by the methods they ran, ${byFiles} by the files they loaded (no method record, or no digest table at its commit)`);
 if (onlyLoaded) emit(`NOTE ${onlyLoaded} selected test classes only loaded what changed and initialized none of it (they run; README, "Loaded and never initialized")`);
 emit(`NOTE since main (${base.slice(0, 10)}): ${fromBase.files} files changed; ${unrecorded} test classes have no load set; ${left} tests left out (left-out.txt); map ${path.relative(root, mapFile).startsWith('..') ? mapFile : path.relative(root, mapFile)}`);
 for (const [fqn, r] of why) if (r.startsWith('no load set') === false) emit(`WHY ${fqn.slice(19)} ${r}`);

@@ -66,9 +66,14 @@ final class FlareStackDesign extends UnitDesign {
         u.solids.add(Solid.rod(new double[]{a, 0, a}, 1, top - .2, top + 1, shield, 0));
         // The flame stands on the windshield's mouth (W3): its mark, the top centre of the tip.
         u.mouth("flare_tip", a, a, .9 * shield, top + 1);
+        double pilotSeat = TubeSupport.seatingRadius(u.mesh, shield, n) - .006;
         for (int k = 0; k < 3; k++) {
-            double t = 2 * Math.PI * k / 3 + Math.PI / 2, x = a + (shield + .08) * DeterministicMath.cos(t), z = a + (shield + .08) * DeterministicMath.sin(t);
+            double t = 2 * Math.PI * k / 3 + Math.PI / 2;
+            double dx = DeterministicMath.cos(t), dz = DeterministicMath.sin(t);
+            double x = a + (shield + .08) * dx, z = a + (shield + .08) * dz;
             u.mesh.pipework().bar(new double[]{x, top - 2, z}, new double[]{x, top + 1.3, z}, .05, new double[]{1, 0, 0}, Material.PIPE);
+            var clip = new Frame(new double[]{x, top + .15, z}, new double[]{0, 1, 0}, Mesh.unit(1, 0, 1));
+            TubeSupport.draw(u.mesh, clip, Math.sqrt(2) * .025, 4, new double[]{dx, 0, dz}, shield + .08 - pilotSeat);
         }
         // The vent gas enters the plinth 1.5 m up, towards the front, as a flare header arrives near grade.
         u.nozzles.add(ProcessUnit.radialSide(Role.FLARE_GAS, a, FLARE_INLET, a, plinth, m, -1, od));

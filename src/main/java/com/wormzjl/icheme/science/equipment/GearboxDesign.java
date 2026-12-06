@@ -159,7 +159,7 @@ final class GearboxDesign extends UnitDesign {
 
     /**
      * The split flange from {@code lo} to {@code hi}: its outer edges carry the joint line and a cast bolt boss every
-     * 250 mm ({@link Material#GEARBOX_FLANGE}, tiled along the edge, stretched over its depth); its rims are the casing's.
+     * 250 mm ({@link Material#GEARBOX_FLANGE}, tiled along the edge, stretched over its depth).
      */
     private static void splitFlange(ProcessUnit u, double[] lo, double[] hi) {
         double depth = hi[1] - lo[1];

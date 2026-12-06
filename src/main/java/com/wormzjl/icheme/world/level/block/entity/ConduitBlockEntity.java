@@ -46,6 +46,29 @@ public final class ConduitBlockEntity extends ModelledBlockEntity implements Lin
 
     public static final ModelProperty<ConduitGeometry.Key> GEOMETRY = new ModelProperty<>();
     public static final ModelProperty<Boolean> MARKED = new ModelProperty<>();
+    /** The socket leads this cell draws in its chunk model (a conduit's or a rack's): absent where it hosts none. */
+    public static final ModelProperty<List<Lead>> LEADS = new ModelProperty<>();
+
+    /**
+     * A socket lead as its host cell's chunk model draws it (batch 2026-12-04-test-world-pump-control, bench F2): the lead's
+     * look (the way it leaves the socket, its cable point less its port centre, its medium) and its port centre less the host
+     * cell's lower corner. A lead belongs to the cable cell it enters ({@link LinePieces.Piece}), so its host is that cell.
+     */
+    public record Lead(Direction outward, net.minecraft.world.phys.Vec3 end, com.wormzjl.icheme.science.equipment.CableMedium medium,
+                       net.minecraft.world.phys.Vec3 offset) {
+        public static Lead of(com.wormzjl.icheme.runtime.control.DataPort port, BlockPos host) {
+            return new Lead(port.face().getOpposite(), port.cablePoint().subtract(port.centre()), port.kind().medium(),
+                    port.centre().subtract(host.getX(), host.getY(), host.getZ()));
+        }
+
+        /** The leads of {@code pieces} hosted at {@code host}, in their order. */
+        public static List<Lead> of(List<LinePieces.Piece> pieces, BlockPos host) {
+            if (pieces.isEmpty()) return List.of();
+            var out = new ArrayList<Lead>(pieces.size());
+            for (var piece : pieces) out.add(of(piece.port(), host));
+            return List.copyOf(out);
+        }
+    }
     private ConduitGeometry.Key geometry;
     private Map<Direction, UUID> endpoints = Map.of();
 
@@ -167,12 +190,13 @@ public final class ConduitBlockEntity extends ModelledBlockEntity implements Lin
 
     @Override
     public ModelData getModelData() {
-        return ModelData.builder()
+        var data = ModelData.builder()
                 .with(GEOMETRY, geometry)
                 .with(
                         MARKED,
                         ConduitGeometry.markedAt(
-                                worldPosition.getX(), worldPosition.getY(), worldPosition.getZ()))
-                .build();
+                                worldPosition.getX(), worldPosition.getY(), worldPosition.getZ()));
+        if (!pieces.isEmpty()) data.with(LEADS, Lead.of(pieces, worldPosition));
+        return data.build();
     }
 }

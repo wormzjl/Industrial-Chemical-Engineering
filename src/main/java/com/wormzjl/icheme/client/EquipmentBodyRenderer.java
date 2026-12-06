@@ -261,7 +261,7 @@ public final class EquipmentBodyRenderer {
      * weathered by {@link ShapeRasterizer#towerStain} (1 for all but a natural tower); null while a sprite is missing.
      */
     private static @Nullable Body body(EquipmentShape shape,Paint paint,RenderDetail detail){
-        var polygons=detail==RenderDetail.NORMAL?ShapeRasterizer.towerShell(shape):ShapeRasterizer.renderBody(shape,detail);
+        var polygons=detail==RenderDetail.NORMAL?ShapeRasterizer.towerShell(shape):ShapeRasterizer.renderPlacedBody(shape,detail);
         int[] tints={Paint.tint(paint.body()),Paint.tint(paint.structure())};
         PolygonBake.Shade shade = (polygon,index) -> {
             var p=polygon.positions();

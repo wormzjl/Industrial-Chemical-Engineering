@@ -4,6 +4,8 @@ import com.wormzjl.icheme.science.math.DeterministicMath;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -153,10 +155,11 @@ public final class ShapeRasterizer {
     public static CellKey key(EquipmentShape shape, int x, int y, int z, long codes) {
         var g = geometry(shape);
         int[] cell = {x, y, z};
-        int reaching = g.reaching(new Cell(x, y, z)).length;
+        var at = new Cell(x, y, z);
+        int reaching = g.reaching(at).length;
         long kept = reaching == 0 ? 0 : codes & (-1L >>> (64 - CODE_BITS * reaching));
         int bodyClass = g.bodyClass(cell[g.axial]);
-        if (bodyClass >= 0 && reaching == 0 && !g.irregularColumns.contains(column(x, z))) cell[g.axial] = CellKey.BODY - bodyClass;
+        if (bodyClass >= 0 && g.finishReaching(at).length == 0 && !g.irregularColumns.contains(column(x, z))) cell[g.axial] = CellKey.BODY - bodyClass;
         return new CellKey(shape, cell[0], cell[1], cell[2], kept);
     }
 
@@ -206,12 +209,30 @@ public final class ShapeRasterizer {
         return List.copyOf(out);
     }
 
+    /** Whole body for the placed renderers, where the nozzle layer already draws the connected pipework. */
+    public static List<Polygon> renderPlacedBody(EquipmentShape shape, RenderDetail detail) {
+        var out = new ArrayList<Polygon>();
+        visitPlacedBodyTiles(shape, detail, material -> true, (tiles, corners) -> out.addAll(tiles));
+        return List.copyOf(out);
+    }
+
+    public static void visitPlacedBodyTiles(EquipmentShape shape, RenderDetail detail, Predicate<Material> include,
+            BiConsumer<List<Polygon>, List<double[]>> visitor) {
+        visitBodyTiles(shape, detail, true, false, include, visitor);
+    }
+
     /** Visits the original texture tiles grouped by source facet. Only flat-shaded facets supply their
      * ordered boundary corners. Both the tiles and corners are read-only. */
     public static void visitBodyTiles(EquipmentShape shape, RenderDetail detail, boolean runs, Predicate<Material> include,
             BiConsumer<List<Polygon>, List<double[]>> visitor) {
+        visitBodyTiles(shape, detail, runs, true, include, visitor);
+    }
+
+    private static void visitBodyTiles(EquipmentShape shape, RenderDetail detail, boolean runs, boolean finishedPipework,
+            Predicate<Material> include, BiConsumer<List<Polygon>, List<double[]>> visitor) {
         for (var facet : geometry(shape, detail).mesh.facets()) {
-            if (facet.part() >= 0 || facet.material() == Material.GLASS || (!runs && facet.run()) || !include.test(facet.material())) continue;
+            if (facet.part() >= 0 || facet.material() == Material.GLASS || (!finishedPipework && facet.finish() != null)
+                    || (!runs && facet.run()) || !include.test(facet.material())) continue;
             visitor.accept(Mesh.tiled(facet), facet.shading() == Mesh.FLAT ? facet.positions() : List.of());
         }
     }
@@ -245,16 +266,24 @@ public final class ShapeRasterizer {
 
     /** Low mode leaves interfaces in the chunk mesh; body and access structures use the single whole-equipment mesh. */
     public static List<Polygon> chunkSurface(CellKey key, RenderDetail detail) {
-        if (detail == RenderDetail.NORMAL) return chunkSurface(key);
-        if (detail == RenderDetail.FINE) return fineSurface(key);
+        var out = new ArrayList<>(chunkBodySurface(key, detail));
+        visitNozzleSurface(key, detail, (slot, polygons) -> out.addAll(polygons));
+        return List.copyOf(out);
+    }
+
+    /** Chunk facets other than the nozzles, which may each use a different connected line's finish. */
+    public static List<Polygon> chunkBodySurface(CellKey key, RenderDetail detail) {
+        if (detail == RenderDetail.NORMAL) {
+            int[] c = cell(key);
+            return bodySurface(key.shape(), c[0], c[1], c[2], false, true, false);
+        }
+        if (detail == RenderDetail.FINE) return fineBodySurface(key);
         var physical = geometry(key.shape());
-        var rendered = geometry(key.shape(), detail);
         int[] c = cell(key);
         var at = new Cell(c[0], c[1], c[2]);
         var out = new ArrayList<Polygon>();
         for (var facet : physical.facetsIn(at)) if (facet.part() < 0 && facet.material() == Material.GLASS)
             physical.mesh.cell(facet, c[0], c[1], c[2], out);
-        addNozzles(physical, rendered, at, key.nozzles(), out);
         return List.copyOf(out);
     }
 
@@ -264,8 +293,7 @@ public final class ShapeRasterizer {
      * cell no normal facet reaches, where no block draws it: that piece is drawn by the shell cell it crosses from
      * ({@link Geometry#finePieces}).
      */
-    private static List<Polygon> fineSurface(CellKey key) {
-        var physical = geometry(key.shape());
+    private static List<Polygon> fineBodySurface(CellKey key) {
         var fine = geometry(key.shape(), RenderDetail.FINE);
         int[] c = cell(key);
         var at = new Cell(c[0], c[1], c[2]);
@@ -277,29 +305,67 @@ public final class ShapeRasterizer {
             if (from.equals(at)) continue;
             for (int i = first; i < out.size(); i++) out.set(i, out.get(i).shifted(from.x() - at.x(), from.y() - at.y(), from.z() - at.z()));
         }
-        addNozzles(physical, fine, at, key.nozzles(), out);
         return List.copyOf(out);
     }
 
-    /** Whether this chunk-model key can carry any nozzle polygons, even at its unconnected size. */
+    /** Whether this cell draws a nozzle or an equipment pipe run whose finish comes from one. */
     public static boolean hasNozzles(CellKey key) {
-        return geometry(key.shape()).reaching(new Cell(key.x(), key.y(), key.z())).length != 0;
+        return geometry(key.shape()).finishReaching(new Cell(key.x(), key.y(), key.z())).length != 0;
     }
 
     /** The chunk model's nozzle polygons alone, with the same clipping and connection sizes at either drawing detail. */
     public static List<Polygon> nozzleSurface(CellKey key, RenderDetail detail) {
-        var physical = geometry(key.shape());
         var out = new ArrayList<Polygon>();
-        addNozzles(physical, geometry(key.shape(), detail), new Cell(key.x(), key.y(), key.z()), key.nozzles(), out);
+        visitNozzleSurface(key, detail, (slot, polygons) -> out.addAll(polygons));
         return List.copyOf(out);
+    }
+
+    /** Finish source indices for a cell. Physical nozzle slots come first, in their original bore-key order. */
+    public static int[] nozzleIndices(CellKey key) {
+        return geometry(key.shape()).finishReaching(new Cell(key.x(), key.y(), key.z())).clone();
+    }
+
+    /** The clipped geometry of one of the nozzles reaching this cell. */
+    public static List<Polygon> nozzleSurface(CellKey key, RenderDetail detail, int slot) {
+        var cell = new Cell(key.x(), key.y(), key.z());
+        var physical = geometry(key.shape());
+        var polygons = new ArrayList<Polygon>();
+        addFinishedPipework(physical, geometry(key.shape(), detail), cell, physical.finishReaching(cell)[slot], slot, key.nozzles(), polygons);
+        return List.copyOf(polygons);
+    }
+
+    /** Visits each nozzle's clipped polygons with its index among the nozzles reaching this cell. */
+    public static void visitNozzleSurface(CellKey key, RenderDetail detail, BiConsumer<Integer, List<Polygon>> visitor) {
+        var cell = new Cell(key.x(), key.y(), key.z());
+        var physical = geometry(key.shape());
+        var reaching = physical.finishReaching(cell);
+        if (reaching.length == 0) return;
+        var rendered = geometry(key.shape(), detail);
+        for (int slot = 0; slot < reaching.length; slot++) {
+            var polygons = new ArrayList<Polygon>();
+            addFinishedPipework(physical, rendered, cell, reaching[slot], slot, key.nozzles(), polygons);
+            visitor.accept(slot, polygons);
+        }
+    }
+
+    private static void addFinishedPipework(Geometry physical, Geometry rendered, Cell cell, int nozzleIndex, int slot, long codes,
+            List<Polygon> out) {
+        if (slot < physical.reaching(cell).length) addNozzle(rendered, cell, nozzleIndex, code(codes, slot), out);
+        if (!physical.finishCells.containsKey(nozzleIndex)) return;
+        var role = physical.nozzles.get(nozzleIndex).role();
+        // These runs use the same rings at each detail and stay with their normal shell cells.
+        for (var facet : physical.facetsIn(cell))
+            if (facet.finish() == role) physical.mesh.cell(facet, cell.x(), cell.y(), cell.z(), out);
     }
 
     private static void addNozzles(Geometry physical, Geometry rendered, Cell cell, long codes, List<Polygon> out) {
         var reaching = physical.reaching(cell);
-        for (int j = 0; j < reaching.length; j++) {
-            var nozzle = rendered.nozzle(reaching[j], code(codes, j));
-            for (var facet : nozzle.facets()) nozzle.cell(facet, cell.x(), cell.y(), cell.z(), out);
-        }
+        for (int j = 0; j < reaching.length; j++) addNozzle(rendered, cell, reaching[j], code(codes, j), out);
+    }
+
+    private static void addNozzle(Geometry rendered, Cell cell, int nozzleIndex, int code, List<Polygon> out) {
+        var nozzle = rendered.nozzle(nozzleIndex, code);
+        for (var facet : nozzle.facets()) nozzle.cell(facet, cell.x(), cell.y(), cell.z(), out);
     }
 
     private static Geometry geometry(EquipmentShape shape, RenderDetail detail) {
@@ -693,6 +759,12 @@ public final class ShapeRasterizer {
         return geometry(shape).nozzleCells.get(k);
     }
 
+    /** Cells to redraw when a connected line's finish changes, including its authored continuation. */
+    public static Set<Cell> nozzleFinishCells(EquipmentShape shape, int nozzleIndex) {
+        var g = geometry(shape);
+        return g.finishCells.getOrDefault(nozzleIndex, g.nozzleCells.get(nozzleIndex));
+    }
+
     /** The fixed casting and transition shared by a nozzle's surface, collision and flow stencil. */
     static @Nullable ProcessUnit.NozzleRoot nozzleRoot(EquipmentShape shape, int k) {
         var unit = geometry(shape).unit;
@@ -737,13 +809,22 @@ public final class ShapeRasterizer {
         return surface(shape,x,y,z,codes,moving,false);
     }
     private static List<Polygon> surface(EquipmentShape shape, int x, int y, int z, long codes, boolean moving,boolean batchTower) {
+        var out = bodySurface(shape, x, y, z, moving, batchTower, true);
+        var g = geometry(shape);
+        addNozzles(g, g, new Cell(x, y, z), codes, out);
+        return List.copyOf(out);
+    }
+
+    private static List<Polygon> bodySurface(EquipmentShape shape, int x, int y, int z, boolean moving, boolean batchTower,
+            boolean includeFinishedPipework) {
         if (!drawing) throw new IllegalStateException("A dedicated server keeps no surfaces");
         var g = geometry(shape);
         var out = new ArrayList<Polygon>();
         var cell = new Cell(x, y, z);
-        for (var facet : g.facetsIn(cell)) if ((moving || facet.part() < 0)&&(!batchTower||!towerShell(shape,facet))) g.mesh.cell(facet, x, y, z, out);
-        addNozzles(g, g, cell, codes, out);
-        return List.copyOf(out);
+        for (var facet : g.facetsIn(cell))
+            if ((moving || facet.part() < 0) && (!batchTower || !towerShell(shape, facet))
+                    && (includeFinishedPipework || facet.finish() == null)) g.mesh.cell(facet, x, y, z, out);
+        return out;
     }
 
     /** Total area of the vessel's facets with every nozzle unconnected, m²: what the cells' surface pieces must add up to. */
@@ -866,6 +947,9 @@ public final class ShapeRasterizer {
         private final List<Set<Cell>> nozzleCells = new ArrayList<>();
         /** The nozzles reaching each cell, in nozzle order. */
         private final Map<Cell, int[]> reaching = new HashMap<>();
+        /** Additional finish coverage for nozzles with authored pipework. No bore codes are needed for these runs. */
+        private final Map<Integer, Set<Cell>> finishCells = new HashMap<>();
+        private final Map<Cell, int[]> extraFinishSlots = new HashMap<>();
         private final Map<Integer, Mesh> nozzleMeshes = new ConcurrentHashMap<>();
         private final List<Port> ports = new ArrayList<>();
         private final List<Shaft> shafts = new ArrayList<>();
@@ -1011,7 +1095,10 @@ public final class ShapeRasterizer {
                 var nozzle = nozzles.get(k);
                 var cells = new HashSet<Cell>();
                 // Every cell the largest pipe's nozzle reaches: a nozzle takes any pipe.
-                var largest = nozzle(k, PipeSizes.code(PipeSizes.MAX_OUTSIDE));
+                int largestCode = PipeSizes.code(PipeSizes.MAX_OUTSIDE);
+                var root = unit != null ? unit.nozzleRoots.get(k) : null;
+                // A keepFootprint root takes no cells: the nozzle's cells and packed bore slot come from its root-less largest neck.
+                var largest = root != null && root.keepFootprint() ? buildNozzle(k, largestCode, null) : nozzle(k, largestCode);
                 for (var facet : largest.facets()) cells(facet, cells);
                 nozzleCells.add(Set.copyOf(cells));
                 for (var cell : cells) byCell.computeIfAbsent(cell, c -> new ArrayList<>()).add(k);
@@ -1155,6 +1242,33 @@ public final class ShapeRasterizer {
         /** The nozzles reaching a cell, in nozzle order. */
         int[] reaching(Cell cell) {
             return reaching.getOrDefault(cell, NONE);
+        }
+
+        int[] finishReaching(Cell cell) {
+            var slots = extraFinishSlots.get(cell);
+            return slots != null ? slots : reaching(cell);
+        }
+
+        private void registerFinishCoverage(Map<EquipmentShape.Role, Set<Cell>> pipework) {
+            for (int index = 0; index < nozzles.size(); index++) {
+                var role = nozzles.get(index).role();
+                var cells = pipework.remove(role);
+                if (cells == null) continue;
+                if (nozzles.stream().filter(nozzle -> nozzle.role() == role).count() != 1)
+                    throw new IllegalStateException("Pipework needs one nozzle for " + role + " on " + shape);
+                for (var cell : cells) {
+                    if (Arrays.binarySearch(reaching(cell), index) >= 0) continue;
+                    var slots = finishReaching(cell);
+                    if (slots.length >= Integer.SIZE / 2)
+                        throw new IllegalStateException("Too many nozzle finish slots in " + cell + " of " + shape);
+                    var extended = Arrays.copyOf(slots, slots.length + 1);
+                    extended[slots.length] = index;
+                    extraFinishSlots.put(cell, extended);
+                }
+                cells.addAll(nozzleCells.get(index));
+                finishCells.put(index, Set.copyOf(cells));
+            }
+            if (!pipework.isEmpty()) throw new IllegalStateException("Missing pipework nozzle " + pipework.keySet() + " on " + shape);
         }
 
         private static final int[] NONE = new int[0];
@@ -1560,65 +1674,67 @@ public final class ShapeRasterizer {
          * Built once per size.
          */
         Mesh nozzle(int k, int code) {
-            return nozzleMeshes.computeIfAbsent(k * 128 + code, key -> {
-                var nozzle = nozzles.get(k);
-                double od = code == 0 ? nozzle.defaultOd() : PipeSizes.outsideOf(code);
-                var m = new Mesh(detail);
-                m.transform(transform);
-                var pipework = m.pipework();
-                var dir = nozzle.direction();
-                var ref = new double[3];
-                ref[(nozzle.axis() + 1) % 3] = 1;
-                var f = new Frame(nozzle.base(), dir, ref);
-                double r = od / 2, flange = PipeSizes.flange(od) / 2, t = PipeSizes.flangeThickness(od), hub = PipeSizes.hub(od), length = nozzle.length();
-                double hubR = PipeSizes.hubOutside(od) / 2;
-                int sides = PipeSizes.sides(od);
-                // A unit's fixed casting ends 0.01 m ahead of the nozzle base. Blend its root into the connected neck and
-                // close the casting around a smaller neck; the outer neck and flange keep the pipe's size.
-                double taper = length - t - hub, neckStart = 0;
-                var root = unit != null ? unit.nozzleRoots.get(k) : null;
-                if (root != null) {
-                    var neck = root.material() == Material.PIPE ? pipework : m;
-                    double end = root.end(length, od);
-                    neck.frustum(f, root.radius(), r, .01, end, sides, root.material());
-                    if (root.radius() > r) neck.annulus(f, r, root.radius(), .01, sides, 1, root.material());
-                    neckStart = end;
-                    taper = Math.max(taper, end);
-                }
-                // The neck's taper into the flange: a weld-neck hub.
-                if (taper > neckStart) pipework.prism(f, r, neckStart, taper, sides, Material.PIPE);
-                pipework.frustum(f, r, hubR, taper, length - t, sides, Material.PIPE);
-                Material flangeFinish = shape.kind() == EquipmentShape.Kind.EXCHANGER ? Material.BODY_FLANGE : Material.FLANGE;
-                m.annulus(f, hubR, flange, length - t, sides, -1, flangeFinish);
-                m.flangeBolts(f, od, hubR, flange, length - t, -1, Material.BOLT);
-                m.prism(f, flange, length - t, length, sides, flangeFinish);
-                if (code == 0 && root != null && root.openWhenUnconnected()) {
-                    double bore = .86 * r;
-                    m.annulus(f, bore, flange, length, sides, 1, flangeFinish);
-                    pipework.bore(f, bore, neckStart, length, sides, Material.OPENING);
-                    pipework.disc(f, bore, neckStart, sides, 1, Material.OPENING);
-                } else {
-                    m.annulus(f, 0, flange, length, sides, 1, flangeFinish);
-                }
-                if (nozzle.hasRiser()) {
-                    // Back from the neck's start: a straight run, the elbow (bend radius 1 D of the line drawn) and the riser
-                    // into the vessel, a pipe's largest behind the neck's start: up into a head at its pole, or down into a
-                    // crown (owner request 2026-10-16: the line from the drum's bottom to its port follows the pipe; owner
-                    // decision 2026-10-21: a 1 m pipe has a 1 m root).
-                    int side = nozzle.riserSide();
-                    double bend = od, run = PipeSizes.MAX_OUTSIDE - bend, lift = nozzle.base()[1] + side * bend;
-                    var away = new double[]{0, -side, 0};
-                    pipework.prism(f, r, -run, 0, sides, Material.PIPE);
-                    var corner = new double[]{nozzle.base()[0] - dir[0] * run, lift, nozzle.base()[2] - dir[2] * run};
-                    pipework.torus(new Frame(corner, cross(away, neg(dir)), away), bend, r, 0, Math.PI / 2, 6, sides, Material.PIPE);
-                    var foot = new double[]{corner[0] - dir[0] * bend, lift, corner[2] - dir[2] * bend};
-                    pipework.prism(new Frame(foot, new double[]{0, side, 0}, dir), r, 0, side * (nozzle.riser() - lift), sides, Material.PIPE);
-                }
-                if (nozzle.hasRiser() && nozzle.riserSide() > 0 && hollow && openingRadius > 0) skirtPort(m, r);
-                var sleeve = unit != null ? unit.sleeves.get(k) : null;
-                if (sleeve != null) sleeve(m, f, sleeve, r);
-                return m;
-            });
+            return nozzleMeshes.computeIfAbsent(k * 128 + code,
+                    key -> buildNozzle(k, code, unit != null ? unit.nozzleRoots.get(k) : null));
+        }
+
+        private Mesh buildNozzle(int k, int code, ProcessUnit.@Nullable NozzleRoot root) {
+            var nozzle = nozzles.get(k);
+            double od = code == 0 ? nozzle.defaultOd() : PipeSizes.outsideOf(code);
+            var m = new Mesh(detail);
+            m.transform(transform);
+            var pipework = m.pipework();
+            var dir = nozzle.direction();
+            var ref = new double[3];
+            ref[(nozzle.axis() + 1) % 3] = 1;
+            var f = new Frame(nozzle.base(), dir, ref);
+            double r = od / 2, flange = PipeSizes.flange(od) / 2, t = PipeSizes.flangeThickness(od), hub = PipeSizes.hub(od), length = nozzle.length();
+            double hubR = PipeSizes.hubOutside(od) / 2;
+            int sides = PipeSizes.sides(od);
+            // A unit's fixed casting ends 0.01 m ahead of the nozzle base. Blend its root into the connected neck and
+            // close the casting around a smaller neck; the outer neck and flange keep the pipe's size.
+            double taper = length - t - hub, neckStart = 0;
+            if (root != null) {
+                var neck = root.material() == Material.PIPE ? pipework : m;
+                double end = root.drawEnd(length, od);
+                neck.frustum(f, root.radius(), r, root.drawStart(), end, sides, root.material());
+                if (root.radius() > r && !root.keepFootprint())
+                    neck.annulus(f, r, root.radius(), root.drawStart(), sides, 1, root.material());
+                neckStart = end;
+                taper = Math.max(taper, end);
+            }
+            // The neck's taper into the flange: a weld-neck hub.
+            if (taper > neckStart) pipework.prism(f, r, neckStart, taper, sides, Material.PIPE);
+            pipework.frustum(f, r, hubR, taper, length - t, sides, Material.PIPE);
+            m.annulus(f, hubR, flange, length - t, sides, -1, Material.FLANGE);
+            m.flangeBolts(f, od, hubR, flange, length - t, -1, Material.BOLT);
+            m.prism(f, flange, length - t, length, sides, Material.FLANGE);
+            if (code == 0 && root != null && root.openWhenUnconnected()) {
+                double bore = .86 * r;
+                m.annulus(f, bore, flange, length, sides, 1, Material.FLANGE);
+                pipework.bore(f, bore, neckStart, length, sides, Material.OPENING);
+                pipework.disc(f, bore, neckStart, sides, 1, Material.OPENING);
+            } else {
+                m.annulus(f, 0, flange, length, sides, 1, Material.FLANGE);
+            }
+            if (nozzle.hasRiser()) {
+                // Back from the neck's start: a straight run, the elbow (bend radius 1 D of the line drawn) and the riser
+                // into the vessel, a pipe's largest behind the neck's start: up into a head at its pole, or down into a
+                // crown (owner request 2026-10-16: the line from the drum's bottom to its port follows the pipe; owner
+                // decision 2026-10-21: a 1 m pipe has a 1 m root).
+                int side = nozzle.riserSide();
+                double bend = od, run = PipeSizes.MAX_OUTSIDE - bend, lift = nozzle.base()[1] + side * bend;
+                var away = new double[]{0, -side, 0};
+                pipework.prism(f, r, -run, 0, sides, Material.PIPE);
+                var corner = new double[]{nozzle.base()[0] - dir[0] * run, lift, nozzle.base()[2] - dir[2] * run};
+                pipework.torus(new Frame(corner, cross(away, neg(dir)), away), bend, r, 0, Math.PI / 2, 6, sides, Material.PIPE);
+                var foot = new double[]{corner[0] - dir[0] * bend, lift, corner[2] - dir[2] * bend};
+                pipework.prism(new Frame(foot, new double[]{0, side, 0}, dir), r, 0, side * (nozzle.riser() - lift), sides, Material.PIPE);
+            }
+            if (nozzle.hasRiser() && nozzle.riserSide() > 0 && hollow && openingRadius > 0) skirtPort(m, r);
+            var sleeve = unit != null ? unit.sleeves.get(k) : null;
+            if (sleeve != null) sleeve(m, f, sleeve, r);
+            return m;
         }
 
         /**
@@ -1679,8 +1795,9 @@ public final class ShapeRasterizer {
             var root = unit != null ? unit.nozzleRoots.get(k) : null;
             if (root != null) {
                 double end = root.end(length, od);
-                if (s >= 0 && s <= end) {
-                    double r = root.radius() + (radius - root.radius()) * (Math.max(.01, s) - .01) / (end - .01);
+                if (s < (root.keepFootprint() ? root.start() : 0)) return false;
+                if (s <= end) {
+                    double r = root.radiusAt(s, end, od);
                     return rho2 <= r * r;
                 }
             }
@@ -1696,29 +1813,35 @@ public final class ShapeRasterizer {
 
         /**
          * Shell cells: every cell a facet or a nozzle reaches, a drum's fluid node, which carries its identity even where
-         * nothing is drawn, and every cell a ladder's climb zone reaches ({@link #climbCells}). The other cells inside the vessel are interior, a hollow skirt's too: its collision stays a
-         * full cylinder, so nothing spawns or is placed inside it, and the cells showing its inside are shell cells.
+         * nothing is drawn, every cell a ladder's climb zone reaches ({@link #climbCells}), and cells carrying explicitly
+         * marked collision solids. The other cells inside the vessel are interior, including a hollow skirt's solid
+         * cylinder, so nothing spawns or is placed inside it.
          */
         private Layout buildLayout() {
             int sx = shape.sizeX(), sy = shape.sizeY(), sz = shape.sizeZ();
             var facets = mesh.facets();
             var reached = new HashSet<Cell>();
+            var pipework = new EnumMap<EquipmentShape.Role, Set<Cell>>(EquipmentShape.Role.class);
             for (int i = 0; i < facets.size(); i++) {
+                var facet = facets.get(i);
                 reached.clear();
-                cells(facets.get(i), reached);
+                cells(facet, reached);
+                if (facet.finish() != null) pipework.computeIfAbsent(facet.finish(), role -> new HashSet<>()).addAll(reached);
                 for (var cell : reached) {
-                    facetsByCell.computeIfAbsent(cell, c -> new ArrayList<>()).add(facets.get(i));
+                    facetsByCell.computeIfAbsent(cell, c -> new ArrayList<>()).add(facet);
                     if (i >= irregularFrom) irregularColumns.add(column(cell.x(), cell.z()));
                 }
             }
+            registerFinishCoverage(pipework);
             var cells = new HashSet<>(facetsByCell.keySet());
             for (var nozzle : nozzleCells) cells.addAll(nozzle);
             if (fluidCell != null) cells.add(fluidCell);
             climbCells(cells);
+            if (unit != null) for (var solid : unit.shellSolids) solidCells(solid, cells);
             var shellCells = new ArrayList<Cell>();
             var interiorCells = new ArrayList<Cell>();
             if(shape.kind().coolingTower()) {
-                // Towers contain air, not a closed process volume. Visit occupied surface cells only.
+                // Towers have no closed process volume. Visit only the cells that carry drawing or collision.
                 shellCells.addAll(cells.stream().filter(c->c.x()>=0&&c.x()<sx&&c.y()>=0&&c.y()<sy&&c.z()>=0&&c.z()<sz)
                     .sorted(java.util.Comparator.comparingInt(Cell::x).thenComparingInt(Cell::y).thenComparingInt(Cell::z)).toList());
                 return new Layout(shape,shellCells,List.of());
@@ -1734,6 +1857,36 @@ public final class ShapeRasterizer {
                         }
                     }
             return new Layout(shape, shellCells, interiorCells);
+        }
+
+        /** Place a carrier cell if the solid fills a voxel at the same resolution used for block collision. */
+        private void solidCells(ProcessUnit.Solid solid, Set<Cell> out) {
+            // The frame turns by quarter turns and translates by whole blocks, preserving the sample lattice.
+            var min = solid.min();
+            var max = solid.max();
+            for (int x = floor(min[0]); x < ceil(max[0]); x++)
+                for (int y = floor(min[1]); y < ceil(max[1]); y++)
+                    for (int z = floor(min[2]); z < ceil(max[2]); z++) {
+                        var p = transform.point(new double[]{x + .5, y + .5, z + .5});
+                        var cell = new Cell(floor(p[0]), floor(p[1]), floor(p[2]));
+                        if (!out.contains(cell) && samplesSolid(solid, x, y, z)) out.add(cell);
+                    }
+        }
+
+        private static boolean samplesSolid(ProcessUnit.Solid solid, int x, int y, int z) {
+            int s = SOLID_RESOLUTION;
+            var point = new double[3];
+            for (int a = 0; a < s; a++) {
+                point[0] = x + (a + .5) / s;
+                for (int b = 0; b < s; b++) {
+                    point[1] = y + (b + .5) / s;
+                    for (int c = 0; c < s; c++) {
+                        point[2] = z + (c + .5) / s;
+                        if (solid.contains(point)) return true;
+                    }
+                }
+            }
+            return false;
         }
 
         /** A column's or a heater's ladders; none on other shapes. */
@@ -1814,7 +1967,7 @@ public final class ShapeRasterizer {
             var reached = new HashSet<Cell>();
             int[][] steps = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
             for (var facet : mesh.facets()) {
-                if (facet.part() >= 0 || towerShell(shape, facet)) continue;
+                if (facet.part() >= 0 || facet.finish() != null || towerShell(shape, facet)) continue;
                 reached.clear();
                 cells(facet, reached);
                 for (var cell : reached) {

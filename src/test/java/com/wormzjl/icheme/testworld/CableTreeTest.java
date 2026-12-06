@@ -95,4 +95,31 @@ final class CableTreeTest {
         assertFalse(plan.cells().contains(shut));
         connected(plan);
     }
+
+    @Test
+    void equalLengthBranchesFavorStraightSocketApproaches() {
+        var from = new BlockPos(1, 0, 1);
+        var to = new BlockPos(4, 0, 3);
+        var first = new CableTree.Socket(from, from.west());
+        var second = new CableTree.Socket(to, to.south());
+        var plan = CableTree.plan(List.of(first, second), box(Set.of(to)));
+
+        assertEquals(List.of(0, 1), plan.joined());
+        assertEquals(Set.of(from, from.east(), from.east(2), from.east(3), to.north(), to), plan.cells());
+        assertEquals(Set.of(Direction.EAST), plan.links().get(from));
+        assertEquals(Set.of(Direction.NORTH), plan.links().get(to));
+        connected(plan);
+    }
+
+    @Test
+    void aShorterBranchStillJoinsBeforeACompletelyStraightBranch() {
+        var from = new BlockPos(2, 0, 2);
+        var near = new BlockPos(2, 0, 3);
+        var far = new BlockPos(5, 0, 2);
+        var plan = CableTree.plan(List.of(new CableTree.Socket(from, from.west()),
+                new CableTree.Socket(far, far.east()), new CableTree.Socket(near, near.east())), box(Set.of()));
+
+        assertEquals(List.of(0, 2, 1), plan.joined());
+        connected(plan);
+    }
 }

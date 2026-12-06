@@ -578,6 +578,18 @@ final class ControlHosts {
         return end != null && reached.contains(end);
     }
 
+    boolean canLinkWall(ControlFacts.Panel source, ControlFacts.Panel wall) {
+        return source != null && source.dcs() && !source.isWall() && !source.hosted() && !facts.heldPanel(source.id())
+                && wall != null && wall.isWall() && !facts.heldPanel(wall.id())
+                && source.dimension().equals(wall.dimension()) && reaches(source.id(), wall.id());
+    }
+
+    ControlFacts.@org.jetbrains.annotations.Nullable Panel wallSource(ControlFacts.Panel wall) {
+        if (wall == null || !wall.isWall() || wall.wall().source() == null) return null;
+        var source = facts.panel(wall.wall().source());
+        return canLinkWall(source, wall) ? source : null;
+    }
+
     /** The host whose own controller panel {@code panel} is, or 0. */
     private long ownHost(UUID panel) {
         var p = facts.panel(panel);

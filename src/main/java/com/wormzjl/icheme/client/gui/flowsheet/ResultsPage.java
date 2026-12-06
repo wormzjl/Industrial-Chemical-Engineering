@@ -15,6 +15,7 @@ import com.wormzjl.icheme.science.flowsheet.FlowsheetRun;
 import com.wormzjl.icheme.science.flowsheet.Note;
 import com.wormzjl.icheme.science.flowsheet.Report;
 import com.wormzjl.icheme.science.flowsheet.unit.ColumnDoor;
+import com.wormzjl.icheme.science.flowsheet.unit.CoolingTowerUnit;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -81,6 +82,7 @@ public final class ResultsPage {
                 }
                 case "exchanger", "kettle" -> recovered += Math.abs(duty);
                 case "cooler" -> cooled += Math.abs(duty);
+                case CoolingTowerUnit.INDUCED, CoolingTowerUnit.NATURAL -> cooled -= duty;
                 default -> {
                 }
             }

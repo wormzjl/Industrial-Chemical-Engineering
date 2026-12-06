@@ -22,6 +22,139 @@ class PipeRouteTest {
     private static final double SMALL = .0625, SIX = .171875, WIDE = .359375;
 
     @Test
+    void rackSnapPrefersTheSupportedRunAndCanBeTurnedOff() {
+        var grid = new RackGeometry.Rack(NORTH, RackGeometry.GRID);
+        var rooms = new HashMap<Cell, Room>();
+        for (int x = 0; x < 22; x++) rooms.put(new Cell(x, 0, 1), Room.rack(grid, List.of(), 0));
+        var end = new End(new Cell(21, 0, 0), -1);
+        var space = with(rooms);
+        var snapped = PipeRoute.search(new End(O, -1), EAST, end, SMALL, space, PipeRoute.Limits.DEFAULT, true);
+        var direct = PipeRoute.search(new End(O, -1), EAST, end, SMALL, space, PipeRoute.Limits.DEFAULT, false);
+        assertTrue(snapped.found());
+        assertTrue(snapped.options().stream().anyMatch(option -> option >= 0));
+        assertEquals(line(22), direct.cells());
+        assertEquals(plain(22), direct.options());
+    }
+
+    @Test
+    void gridBayClicksNearOutsideFacesStillConnectThroughTheSharedFace() {
+        var grid = new RackGeometry.Rack(NORTH, RackGeometry.GRID);
+        var room = Room.rack(grid, List.of(), 0);
+        var a = aimedBay(grid, O, .10, .70);
+        var b = aimedBay(grid, O.step(EAST), .90, .70);
+        assertEquals(WEST, a.through());
+        assertEquals(EAST, b.through());
+        var space = with(Map.of(a.cell(), room, b.cell(), room));
+        var c = aimedBay(grid, b.cell(), .65, .05);
+        assertEquals(NORTH, c.through());
+        for (var end : List.of(b, c)) {
+            var route = search(a, a.through(), end, space);
+            assertEquals(List.of(a.cell(), end.cell()), route.cells());
+            assertNull(PipeRoute.check(route.cells(), route.options(), a, end, 128));
+            assertEquals(-1, PipeRoute.blocked(route.cells(), route.options(), a, a.through(), end, SMALL, space));
+            assertArrayEquals(new int[]{3 << WEST, 3 << WEST}, PipeRoute.placement(route.cells(), a, a.through(), end).arms());
+        }
+    }
+
+    @Test
+    void twoSelectedBaysStayInsideTheirGridUntilAnObstructionRequiresAnExit() {
+        var grid = new RackGeometry.Rack(NORTH, RackGeometry.GRID);
+        var around = List.of(O, new Cell(0, 0, 1), new Cell(1, 0, 1), new Cell(2, 0, 1), new Cell(2, 0, 0));
+        var rooms = new HashMap<Cell, Room>();
+        for (var cell : around) rooms.put(cell, Room.rack(grid, List.of(), 0));
+        var start = aimedBay(grid, around.getFirst(), .10, .70);
+        var end = aimedBay(grid, around.getLast(), .90, .70);
+        var route = PipeRoute.search(start, start.through(), end, SMALL, with(rooms), PipeRoute.Limits.DEFAULT, false);
+        assertEquals(around, route.cells());
+        assertTrue(route.options().stream().allMatch(option -> option >= 0));
+
+        rooms.put(around.get(2), Room.BLOCKED);
+        var fallback = search(start, start.through(), end, with(rooms));
+        assertEquals(line(3), fallback.cells());
+        assertEquals(-1, fallback.options().get(1));
+    }
+
+    private static End aimedBay(RackGeometry.Rack grid, Cell cell, double x, double z) {
+        var aim = RackGeometry.aim(grid, List.of(), SMALL, new double[]{x, 0, z});
+        return new End(cell, -1, -1, aim.option(), aim.through(), aim.open(), aim.flexible());
+    }
+
+    @Test
+    void wideRunReservesFourBaysButOnlyOneRouteLanePerSegment() {
+        var grid = new RackGeometry.Rack(NORTH, RackGeometry.GRID);
+        int seam = RackGeometry.aim(grid, List.of(), .95, new double[]{.2, 0, .95}, 1 << WEST, List.of()).option();
+        var rooms = new HashMap<Cell, Room>();
+        var cells = List.of(O, new Cell(0, 0, 1), new Cell(0, 0, 2));
+        for (var cell : cells) {
+            rooms.put(cell, Room.rack(grid, List.of(), 0, 1 << WEST));
+            rooms.put(cell.step(WEST), Room.rack(grid, List.of(), 0));
+        }
+        var start = new End(O, -1, -1, seam, SOUTH, NORTH);
+        var end = new End(cells.getLast(), -1, -1, seam, NORTH, SOUTH);
+        var route = PipeRoute.search(start, SOUTH, end, .95, with(rooms), PipeRoute.Limits.DEFAULT, false);
+        assertEquals(cells, route.cells());
+        assertEquals(List.of(seam, seam, seam), route.options());
+        assertEquals(-1, PipeRoute.blocked(cells, route.options(), start, SOUTH, end, .95, with(rooms)));
+        for (var above : List.of(cells.get(1).step(UP), cells.get(1).step(WEST).step(UP))) {
+            rooms.put(above, Room.rack(grid, List.of(), 0));
+            assertEquals(-1, PipeRoute.blocked(cells, route.options(), start, SOUTH, end, .95, with(rooms)));
+            rooms.put(above, Room.BLOCKED);
+            assertEquals(1, PipeRoute.blocked(cells, route.options(), start, SOUTH, end, .95, with(rooms)));
+            var single = new End(cells.get(1), -1, -1, seam, SOUTH, NORTH);
+            assertFalse(PipeRoute.search(single, SOUTH, single, .95, with(rooms), PipeRoute.Limits.DEFAULT).found());
+            rooms.remove(above);
+        }
+        rooms.put(cells.get(1), Room.rack(grid, List.of(), 0));
+        assertEquals(1, PipeRoute.blocked(cells, route.options(), start, SOUTH, end, .95, with(rooms)));
+    }
+
+    @Test
+    void aWideRouteCannotUseItsOwnHeadroomAgain() {
+        var grid = new RackGeometry.Rack(NORTH, RackGeometry.GRID);
+        int seam = RackGeometry.aim(grid, List.of(), .95, new double[]{.2, 0, .95}, 1 << WEST, List.of()).option();
+        var approach = O.step(SOUTH);
+        var aboveApproach = approach.step(UP);
+        var above = O.step(UP);
+        var flank = O.step(WEST);
+        assertEquals(Set.of(O, flank, above, flank.step(UP)), Set.copyOf(PipeRoute.footprint(O, seam)));
+        var cells = List.of(O, approach, aboveApproach, above);
+        var options = List.of(seam, -1, -1, -1);
+        var start = new End(O, -1, -1, seam, SOUTH, NORTH);
+        var end = new End(above, -1);
+        var rooms = Map.of(O, Room.rack(grid, List.of(), 0, 1 << WEST), flank, Room.rack(grid, List.of(), 0),
+                above, Room.FREE, flank.step(UP), Room.FREE, approach, Room.FREE, approach.step(WEST), Room.FREE,
+                aboveApproach, Room.FREE);
+        var space = PipeRoute.Space.of(cell -> rooms.getOrDefault(cell, Room.BLOCKED), rooms.keySet());
+        assertNull(PipeRoute.check(cells, options, start, end, 128));
+        assertEquals(0, PipeRoute.blocked(cells, options, start, SOUTH, end, .95, space));
+        assertFalse(PipeRoute.search(start, SOUTH, end, .95, space, PipeRoute.Limits.DEFAULT).found());
+    }
+
+    @Test
+    void theLowerCompanionBayKeepsItsNonoverlappingSlots() {
+        var grid = new RackGeometry.Rack(NORTH, RackGeometry.GRID);
+        var flank = O.step(WEST);
+        int arms = 3 << NORTH;
+        int seam = RackGeometry.aim(grid, List.of(), .95, new double[]{.2, 0, .95}, 1 << WEST, List.of()).option();
+        var wide = new RackGeometry.Lane(seam, RackGeometry.width(PipeSizes.drawn(.95)), arms, 0, PipeSizes.code(.95));
+        var wideEnd = new End(O, -1, -1, seam, SOUTH, NORTH);
+        for (int position : new int[]{0, 3}) {
+            boolean free = position == 0;
+            int option = RackGeometry.option(position, RackGeometry.TIER);
+            var narrowEnd = new End(flank, -1, -1, option, SOUTH, NORTH);
+            var withSpan = with(Map.of(flank, Room.rack(grid, List.of(), 0, 0, List.of(wide))));
+            assertEquals(free, PipeRoute.search(narrowEnd, SOUTH, narrowEnd, SIX, withSpan, PipeRoute.Limits.DEFAULT).found());
+            assertEquals(free ? -1 : 0, PipeRoute.blocked(List.of(flank), List.of(option), narrowEnd, SOUTH, narrowEnd, SIX, withSpan));
+
+            var narrow = new RackGeometry.Lane(option, 1, arms, 0, PipeSizes.code(SIX));
+            var withNarrow = with(Map.of(O, Room.rack(grid, List.of(), 0, 1 << WEST),
+                    flank, Room.rack(grid, List.of(narrow), 0)));
+            assertEquals(free, PipeRoute.search(wideEnd, SOUTH, wideEnd, .95, withNarrow, PipeRoute.Limits.DEFAULT).found());
+            assertEquals(free ? -1 : 0, PipeRoute.blocked(List.of(O), List.of(seam), wideEnd, SOUTH, wideEnd, .95, withNarrow));
+        }
+    }
+
+    @Test
     void endpointEditsShareTheServerAndPreviewJunctionLimit() {
         int straight = 1 << WEST | 1 << EAST;
         int tee = PipeRoute.hostJoints(straight, straight | 1 << NORTH, false);
@@ -108,6 +241,45 @@ class PipeRouteTest {
         assertEquals(1, PipeRoute.elbows(route.cells(), start, end));
         var straight = new End(new Cell(4, 0, 0), EAST);
         assertEquals(0, PipeRoute.elbows(search(start, EAST, straight, without(Set.of())).cells(), start, straight));
+    }
+
+    @Test
+    void offsetJointsGetStraightApproachesInBothDirections() {
+        var west = new End(O, WEST);
+        var east = new End(new Cell(5, 0, 1), EAST);
+        var space = without(Set.of());
+        for (var start : List.of(west, east)) {
+            var end = start == west ? east : west;
+            int heading = start.joint() ^ 1;
+            var route = search(start, heading, end, space);
+            assertTrue(route.found());
+            var cells = route.cells();
+            assertEquals(7, cells.size());
+            assertEquals(2, PipeRoute.elbows(cells, start, end));
+            assertEquals(heading, cells.getFirst().faceTowards(cells.get(1)));
+            assertEquals(end.joint(), cells.get(cells.size() - 2).faceTowards(cells.getLast()));
+            assertEquals(-1, PipeRoute.blocked(cells, route.options(), start, heading, end, SMALL, space));
+        }
+    }
+
+    @Test
+    void elbowsPreferLongerStraightsButCanUseTheOnlyCorridor() {
+        var start = new End(O, -1);
+        var end = new End(new Cell(5, 0, 4), -1);
+        var spaced = List.of(O, new Cell(1, 0, 0), new Cell(2, 0, 0), new Cell(2, 0, 1), new Cell(2, 0, 2),
+                new Cell(3, 0, 2), new Cell(4, 0, 2), new Cell(5, 0, 2), new Cell(5, 0, 3), end.cell());
+        var open = new HashSet<>(spaced);
+        open.addAll(List.of(new Cell(3, 0, 0), new Cell(4, 0, 0), new Cell(4, 0, 1), new Cell(5, 0, 1)));
+        var space = PipeRoute.Space.of(cell -> open.contains(cell) ? Room.FREE : Room.BLOCKED, List.of());
+        assertEquals(spaced, search(start, EAST, end, space).cells());
+
+        open.remove(new Cell(2, 0, 1));
+        var fallback = search(start, EAST, end, space);
+        assertTrue(fallback.found());
+        assertEquals(spaced.size(), fallback.cells().size());
+        assertEquals(3, PipeRoute.elbows(fallback.cells(), start, end));
+        assertTrue(fallback.cells().contains(new Cell(4, 0, 1)));
+        assertEquals(-1, PipeRoute.blocked(fallback.cells(), fallback.options(), start, EAST, end, SMALL, space));
     }
 
     @Test

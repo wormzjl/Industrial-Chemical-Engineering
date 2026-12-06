@@ -23,15 +23,26 @@ import numpy as np
 from PIL import Image
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-TEXTURES = ROOT / 'src/main/resources/assets/icheme/textures'
+ASSETS = ROOT / 'src/main/resources/assets/icheme'
+TEXTURES = ASSETS / 'textures'
 
 
 # The drawings' own markers (the socket's identification ring), not game materials.
 FLAT = {'DATA': (37, 177, 196), 'FE': (231, 135, 57)}
 
 
+def model_textures(model):
+    with open(model, encoding='utf-8') as source:
+        data = json.load(source)
+    parent = data.get('parent', '')
+    # Native fixture models such as the rack override a few entries in the line-device sprite table.
+    names = model_textures(ASSETS / 'models' / (parent.split(':', 1)[1] + '.json')) if parent.startswith('icheme:') else {}
+    names.update(data.get('textures', {}))
+    return names
+
+
 def sprites(model):
-    names = json.load(open(model))['textures']
+    names = model_textures(model)
     cache = {}
 
     def load(material):

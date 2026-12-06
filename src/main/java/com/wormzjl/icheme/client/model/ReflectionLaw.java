@@ -1,60 +1,26 @@
 package com.wormzjl.icheme.client.model;
 
 /**
- * The equipment gloss law (batch 2026-11-18-equipment-reflections, REFLECTION_PASS_REVIEW.md sections 2 and 13), in Java:
- * {@code equipment_reflection.fsh} computes the same expressions with these constants, which the renderer passes as
- * uniforms, and {@code tools/reflection-render} draws the sheets with these methods. No Minecraft class.
- *
- * <p>The finish blends a bounded share of neutral light over the painted or bare surface. The reflected direction
- * samples a soft sky, horizon and side light in world space. Fog brightness sets their level for the time and weather.
- * A separate broad sun or moon highlight follows the celestial direction.
+ * The equipment gloss law's game side (batch 2026-11-18-equipment-reflections, REFLECTION_PASS_REVIEW.md sections 2 and
+ * 13): the constants and the celestial light the renderer passes to {@code equipment_reflection.fsh} as uniforms. The
+ * per-fragment law is the shader's; its Java twin, which the tests and {@code tools/reflection-render} use, is
+ * {@code ReflectionLawMirror} in the test sources. No Minecraft class.
  */
 public final class ReflectionLaw {
-    /** The preview's horizon colour; in the game the fog colour takes its place. */
-    public static final double[] HORIZON = {.93, .95, .97};
     /** The moon's highlight against the sun's. */
     public static final double MOON = .08;
     /** The sky light (0 to 1) over which the highlight comes in: none in shade under a roof. */
     public static final double HIGHLIGHT_SKY_FROM = 10 / 15.0, HIGHLIGHT_SKY_TO = 14 / 15.0;
     /** The share of the range over which the pass fades to nothing at its far edge. */
     public static final double FADE = .25;
-    /** Rec. 709 luma weights: the sheen's brightness from the horizon's colour. */
-    public static final double LUMA_R = .2126, LUMA_G = .7152, LUMA_B = .0722;
 
     private ReflectionLaw() {
-    }
-
-    /** Share of neutral light at this angle. The material limits how much tint is lost at the silhouette. */
-    private static double sheen(ReflectionClass type, double cos) {
-        double m = 1 - Math.max(0, Math.min(1, cos));
-        return type.sheen + type.grazingGain * m * m * m;
     }
 
     /** GLSL's smoothstep. */
     public static double smoothstep(double edge0, double edge1, double x) {
         double t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
         return t * t * (3 - 2 * t);
-    }
-
-    /** Broad neutral lighting bands, sampled by the world-space reflection direction. */
-    private static double surround(double[] r, double[] horizon) {
-        double sky = smoothstep(-.50, .56, r[1]);
-        double band = (r[1] - .27) / .30;
-        double side = Math.max(0, .45 * r[0] + .89 * r[2]);
-        double brightness = LUMA_R * horizon[0] + LUMA_G * horizon[1] + LUMA_B * horizon[2];
-        return brightness * (.17 + .52 * sky + .17 * Math.exp(-band * band) + .44 * side * side * side);
-    }
-
-    /** The highlight: {@code max(R.L, 0)^n s}. */
-    public static double highlight(double[] r, double[] light, double exponent, double strength) {
-        double d = r[0] * light[0] + r[1] * light[1] + r[2] * light[2];
-        return d <= 0 ? 0 : Math.pow(d, exponent) * strength;
-    }
-
-    /** The mirror direction of the view direction {@code v} (surface to eye, unit) about the unit normal {@code n}: {@code reflect(-v, n)}. */
-    public static double[] reflect(double[] v, double[] n) {
-        double d = v[0] * n[0] + v[1] * n[1] + v[2] * n[2];
-        return new double[]{2 * d * n[0] - v[0], 2 * d * n[1] - v[1], 2 * d * n[2] - v[2]};
     }
 
     /**
@@ -71,31 +37,5 @@ public final class ReflectionLaw {
             y = -y;
         }
         return new double[]{x, y, 0, scale * smoothstep(-.05, .15, y) * (1 - Math.max(0, Math.min(1, rain)))};
-    }
-
-    /** The pass's strength by the fragment's distance {@code d} and the range: 1 inside, falling to 0 over the last {@link #FADE} of it. */
-    public static double fade(double d, double range) {
-        return 1 - smoothstep(range * (1 - FADE), range, d);
-    }
-
-    /**
-     * What the pass adds at one fragment, linear 0 to 1, the same in every channel: the unit normal {@code n}, the unit
-     * direction to the eye {@code v}, the surface's {@code type}, the {@code horizon} colour, the light {@link #celestial},
-     * the fragment's sky light 0 to 1, the configured {@code strength} and the {@link #fade}.
-     */
-    public static double added(double[] n, double[] v, ReflectionClass type, double[] horizon, double[] light, double skyLight, double strength, double fade) {
-        double cos = n[0] * v[0] + n[1] * v[1] + n[2] * v[2];
-        double[] r = reflect(v, n);
-        double h = highlight(r, light, type.exponent, type.strength) * light[3] * smoothstep(HIGHLIGHT_SKY_FROM, HIGHLIGHT_SKY_TO, skyLight);
-        return (surround(r, horizon) * sheen(type, cos) + h) * skyLight * strength * fade;
-    }
-
-    /**
-     * The share of the chunk mesh's colour the pass keeps at one fragment: {@code 1 - F x skyLight x strength x fade},
-     * at least 0 (the shader's alpha is the sheen's share, clamped by the framebuffer). The arguments as {@link #added}.
-     */
-    public static double kept(double[] n, double[] v, ReflectionClass type, double skyLight, double strength, double fade) {
-        double cos = n[0] * v[0] + n[1] * v[1] + n[2] * v[2];
-        return 1 - Math.min(1, sheen(type, cos) * skyLight * strength * fade);
     }
 }

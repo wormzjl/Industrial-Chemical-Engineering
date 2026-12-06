@@ -4,6 +4,8 @@ import com.google.gson.JsonElement;
 import com.mojang.serialization.JsonOps;
 import com.wormzjl.icheme.IChemE;
 import com.wormzjl.icheme.registry.ModBlocks;
+import com.wormzjl.icheme.runtime.fluid.WorldTopologyLedger.LinePaint;
+import com.wormzjl.icheme.science.equipment.Paint;
 import com.wormzjl.icheme.science.material.MaterialRuntime;
 import com.wormzjl.icheme.world.level.block.ProcessSimulatorBlock;
 import com.wormzjl.icheme.world.level.block.entity.ProcessSimulatorBlockEntity;
@@ -53,6 +55,10 @@ import java.util.function.Consumer;
  */
 public final class ColumnTestWorld {
     private ColumnTestWorld() {}
+
+    /** Pale equipment bodies and neutral gray support steel for the refinery and its control yard. */
+    private static final Paint EQUIPMENT_PAINT = new Paint(0xE4E4DA, 0xA6ADAE);
+    private static final LinePaint PIPE_PAINT = new LinePaint(0xCED1CF, Paint.BARE);
 
     /** The preset's key. */
     public static final ResourceKey<WorldPreset> PRESET = ResourceKey.create(Registries.WORLD_PRESET, ResourceLocation.fromNamespaceAndPath(com.wormzjl.icheme.IChemE.MOD_ID, "column_test"));
@@ -190,6 +196,11 @@ public final class ColumnTestWorld {
         return rig;
     }
 
+    /** Builder with the equipment and pipe finishes shared by the refinery and its control yard. */
+    public static PlantBuilder refineryBuilder(ServerLevel level, BlockPos base, BlockPos below, BlockPos above) {
+        return new PlantBuilder(level, base, below, above, EQUIPMENT_PAINT, PIPE_PAINT);
+    }
+
     private static void placeSimulator(ServerLevel level, BlockPos at, byte[] caseBody) {
         if (!level.getBlockState(at).isAir() || !level.getBlockState(at.below()).isFaceSturdy(level, at.below(), Direction.UP))
             throw new IllegalStateException("No clear ground for the process simulator at " + at.toShortString());
@@ -247,8 +258,10 @@ public final class ColumnTestWorld {
     /**
      * The rig's start in its GameTest's order ({@code ColumnOperationReviewWorld.aCrudeColumnRuns}), one step a tick at most:
      * the valves installed; 20 ticks; every nozzle joined; the column's multistructure checked complete ({@link
-     * CrudeUnitPlant.Rig#complete}, before anything is started: owner, 2026-12-01); the motors' power cables laid ({@link CrudeUnitPlant.Rig#motorsWired}) and the charge pump's train compiled, then its set flow and drive held
-     * ({@link CrudeUnitPlant.Rig#holdCharge}), the heaters at their design set points ({@link CrudeUnitPlant.Rig#light}: a
+     * CrudeUnitPlant.Rig#complete}, before anything is started: owner, 2026-12-01); the motors' power cables laid
+     * ({@link CrudeUnitPlant.Rig#motorsWired}); the reflux and pumparound motors linked to their pumps and set to regulate
+     * head ({@link CrudeUnitPlant.Rig#prepareColumnDrives}); the charge pump's train compiled and the charge and wash
+     * pumps' targets set ({@link CrudeUnitPlant.Rig#holdCharge}); the heaters at their design set points ({@link CrudeUnitPlant.Rig#light}: a
      * built fired heater fires at 300 °C until then, owner 2026-11-25), the plant validated complete and the column started
      * ({@link CrudeUnitPlant.Rig#start}), then the charge drive started and the crude opened ({@link CrudeUnitPlant.Rig#openCrude}):
      * the column's inlet is never closed (owner, 2026-11-26), so the line behind the desalter runs to the tower from the
@@ -315,7 +328,7 @@ public final class ColumnTestWorld {
                         if (waited % 20 == 1 && rig.complete()) next(Step.DRIVE);
                     }
                     case DRIVE -> {
-                        if (rig.motorsWired() && rig.chargeDriven()) {
+                        if (rig.motorsWired() && rig.chargeDriven() && rig.prepareColumnDrives()) {
                             rig.holdCharge(failure);
                             if (failure[0] == null) rig.light(failure);
                             // The column before the crude: its feed line stands open to the tower from the first tick.

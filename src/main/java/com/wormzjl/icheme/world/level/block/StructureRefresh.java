@@ -166,9 +166,9 @@ final class StructureRefresh {
 
     /**
      * Removes a structure of a retired kind as a dismantle removes one: its fluid registration leaves (a reservoir's
-     * contents with it, its gauges refunded, as a broken vessel's), then every cell it placed is cleared, its interior
-     * cells (found from a shell cell of the same origin and saved kind, its shape being unreadable) and its shell cells.
-     * No other block is touched.
+     * contents with it, its gauges refunded, as a broken vessel's), its power socket retires (the sockets any of its shell
+     * cells own, its shape being unreadable; a cable laid to it stays), then every cell it placed is cleared, its interior
+     * cells (found from a shell cell of the same origin and saved kind) and its shell cells. No other block is touched.
      */
     static void removeRetired(ServerLevel level, BlockPos origin, Retired retired) {
         var shells = new ArrayList<BlockPos>();var interior = new ArrayList<BlockPos>();
@@ -180,6 +180,7 @@ final class StructureRefresh {
         for (var at : shells)
             if (world != null && level.getBlockEntity(at) instanceof EquipmentShellBlockEntity shell && shell.fluidIdentity() != 0) world.remove(shell.fluidIdentity());
         EquipmentStructure.record(level, origin, null, null, com.wormzjl.icheme.science.equipment.DeviceName.NONE);
+        com.wormzjl.icheme.runtime.power.PowerNetwork.removed(level, shells);
         int flags = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
         EquipmentStructure.dismantling = true;
         try {

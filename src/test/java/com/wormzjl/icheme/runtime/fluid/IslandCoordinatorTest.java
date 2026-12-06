@@ -21,7 +21,8 @@ class IslandCoordinatorTest {
     private final AtomicLong time=new AtomicLong();
     private final FakeDispatch dispatch=new FakeDispatch();
     private final List<List<IslandCoordinator.Snapshot>> publications=new ArrayList<>();
-    private final IslandCoordinator coordinator=new IslandCoordinator(dispatch,publications::add,time::get,new IslandCoordinator.Settings(1000,750,64,false));
+    /** The fixture's job limit is its round budget, so a job still running when the round's budget ends is past its limit. */
+    private final IslandCoordinator coordinator=new IslandCoordinator(dispatch,publications::add,time::get,new IslandCoordinator.Settings(1000,750,64,false).withJobLimit(1000));
     private final class FakeDispatch implements IslandCoordinator.Dispatcher {
         private long sequence;
         private int capacity=2;
@@ -96,11 +97,38 @@ class IslandCoordinatorTest {
         register(1,100,0);register(2,100,0);coordinator.pump();dispatch.finish(1);
         time.set(1000);coordinator.pump();
         assertEquals(100,coordinator.snapshot(1).clock().committedTick());assertEquals(0,coordinator.snapshot(2).clock().committedTick());
-        assertEquals("HELD: round deadline",coordinator.snapshot(2).status());
+        assertEquals("HELD: no result within the solve limit",coordinator.snapshot(2).status());
         assertEquals(200,coordinator.snapshot(2).clock().retryAtTick());
         assertTrue(dispatch.cancelled.contains(2L));assertEquals(1,coordinator.pendingCount());
         var late=dispatch.finish(2);coordinator.pump();assertEquals(0,coordinator.snapshot(2).clock().committedTick());assertEquals(0,coordinator.pendingCount());
         coordinator.completed(late,Optional.empty());assertEquals(0,coordinator.snapshot(2).clock().committedTick());
+    }
+    /**
+     * Budget miss A (owner, 2026-12-04): a job still running when its round's budget ends is not held. The round commits the
+     * others, the job runs on (nothing is cancelled) and commits alone when it finishes within its limit; only past the limit
+     * is it held.
+     */
+    @Test void aJobPastTheRoundBudgetRunsOnAndCommitsAloneWithinItsLimit() {
+        var late=new FakeDispatch();
+        var owner=new IslandCoordinator(late,publications::add,time::get,new IslandCoordinator.Settings(1000,750,64,false).withJobLimit(10_000));
+        for(long id=1;id<=3;id++){var graph=new PassiveNetwork(List.of(new PassiveNetwork.Reservoir(id,0,model.initialNitrogenCharge(1,298.15,101325,()->{}))),List.of());
+            owner.register(new IslandCoordinator.Snapshot(id,0,graph,new IslandClock.Snapshot(100,0,0,100),Optional.empty(),"READY"),model);}
+        owner.pump();assertEquals(2,late.attempts.size());
+        late.finish(owner,1);time.set(1000);owner.pump();
+        assertEquals(100,owner.snapshot(1).clock().committedTick(),"the round commits the job done at its budget");
+        assertEquals(0,owner.snapshot(2).clock().committedTick());
+        assertEquals("SOLVING",owner.snapshot(2).status(),"the late job is not held");
+        assertTrue(late.cancelled.isEmpty(),"nor cancelled");
+        assertEquals(3,late.attempts.keySet().stream().mapToLong(r->late.attempts.get(r).islandId()).max().orElseThrow(),"the freed worker takes the next island");
+        time.set(6000);late.finish(owner,2);owner.pump();
+        assertEquals(100,owner.snapshot(2).clock().committedTick(),"the late job commits alone, past the round's budget and within its limit");
+        assertEquals("FULL",owner.snapshot(2).status());
+        // Past its limit a job is held, on the ladder as before.
+        long third=late.attempts.keySet().iterator().next();
+        time.set(1000+10_000);owner.tick();owner.pump();
+        assertTrue(late.cancelled.contains(third));
+        assertEquals("HELD: no result within the solve limit",owner.snapshot(3).status());
+        assertEquals(0,owner.snapshot(3).clock().committedTick());
     }
     @Test void anIndependentGroupUsesFreeWorkersWithoutBreakingTheEarlierBarrierOrDeadline() {
         register(1,100,0);register(2,100,0);register(3,100,0);coordinator.pump();
@@ -196,7 +224,7 @@ class IslandCoordinatorTest {
         time.set(1000);coordinator.pump();
         dispatch.finish(1);
         var held=coordinator.snapshot(1);
-        assertEquals("HELD: round deadline",held.status());
+        assertEquals("HELD: no result within the solve limit",held.status());
         assertEquals(200,held.clock().retryAtTick());
         for(int tick=0;tick<100;tick++)coordinator.tick();
         assertEquals(50,dispatch.attempts.get(2L).slice().endTick());
@@ -252,7 +280,7 @@ class IslandCoordinatorTest {
             public boolean submit(IslandCoordinator.Attempt attempt,ProcessSolveJobs.FluidIslandCommand command){attempts.put(attempt.slice().requestId(),attempt);return true;}
             public void cancel(long request){cancelled.add(request);}
         };
-        var lagging=new IslandCoordinator(slow,changed->{},time::get,new IslandCoordinator.Settings(2_000_000_000L,1_500_000_000L,64,false));
+        var lagging=new IslandCoordinator(slow,changed->{},time::get,new IslandCoordinator.Settings(2_000_000_000L,1_500_000_000L,64,false).withJobLimit(2_000_000_000L));
         for(long id=1;id<=2;id++){var graph=new PassiveNetwork(List.of(new PassiveNetwork.Reservoir(id,0,model.initialNitrogenCharge(1,298.15,101325,()->{}))),List.of());
             lagging.register(new IslandCoordinator.Snapshot(id,0,graph,new IslandClock.Snapshot(100,0,0,100),Optional.empty(),"READY"),model);}
         lagging.pump();assertEquals(2,attempts.size());

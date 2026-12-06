@@ -378,6 +378,8 @@ public final class MachineNetwork {
         try {
             next = switch (u.kind()) {
                 case MOTOR, STEAM_TURBINE -> {
+                    if (asked.mode() == ShaftTrain.Mode.REGULATE_HEAD && u.kind() != ShaftNetwork.Kind.MOTOR)
+                        yield refuse("pump head regulation needs a motor");
                     if(asked.mode()==ShaftTrain.Mode.SPEED) {
                         if(u.kind()==ShaftNetwork.Kind.MOTOR&&(asked.setPoint()<Motor.LOWEST_SPEED||asked.setPoint()*u.designSpeed()>Motor.MAXIMUM_RPM))
                             yield refuse(String.format(java.util.Locale.ROOT,"the speed lies between %.0f and %.0f rpm",Motor.LOWEST_SPEED*u.designSpeed(),Motor.MAXIMUM_RPM));

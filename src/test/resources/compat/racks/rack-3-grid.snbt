@@ -1,0 +1,2 @@
+{Expected:"lane 51 option 15+6 arms 12 joints 12 bore 0.95 paint #2271B3; anchor -34,-13; ",Saved:{GridAnchor:-9070970982400L,Lanes:[{Arms:12,Bore:0.95d,Identity:51L,Joints:12,Option:15,Paint:2257331,Width:6}]}}
+{Expected:"lane 52 option 16+5 arms 48 joints 16 bore 0.8; anchor -34,-13; ",Saved:{GridAnchor:-9070970982400L,Lanes:[{Arms:48,Bore:0.8d,Identity:52L,Joints:16,Option:16,Width:5}]}}

@@ -50,6 +50,7 @@ import com.wormzjl.icheme.science.flowsheet.FlowsheetFile;
 import com.wormzjl.icheme.science.flowsheet.FlowsheetRun;
 import com.wormzjl.icheme.science.flowsheet.FlowsheetSolver;
 import com.wormzjl.icheme.science.flowsheet.Params;
+import com.wormzjl.icheme.science.flowsheet.Report;
 import com.wormzjl.icheme.science.flowsheet.UnitTypes;
 import com.wormzjl.icheme.science.flowsheet.sizing.ExchangerSizing;
 import com.wormzjl.icheme.science.flowsheet.sizing.Proposal;
@@ -57,6 +58,7 @@ import com.wormzjl.icheme.science.flowsheet.sizing.SheetSizing;
 import com.wormzjl.icheme.science.flowsheet.sizing.SizingFacts;
 import com.wormzjl.icheme.science.flowsheet.sizing.UnitType;
 import com.wormzjl.icheme.science.flowsheet.unit.ColumnDoor;
+import com.wormzjl.icheme.science.flowsheet.unit.CoolingTowerUnit;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
 import com.wormzjl.icheme.science.material.MaterialCatalog;
 import com.wormzjl.icheme.science.material.MaterialRuntime;
@@ -738,8 +740,11 @@ public final class SimulatorRender {
         var defaults = (java.util.function.Function<String, Params>) type -> SheetEditor.defaults(type, () -> null);
         block(d, d.well(new Rect(5, 5, w, h)), "Heat exchanger", List.of("Bypass and ratio lines stay inside the block."), "E-101", "exchanger", defaults.apply("exchanger"), w / 2 - 32, 90);
         block(d, d.well(new Rect(5 + w + gap, 5, w, h)), "Kettle", List.of("Gas and liquid outlets, a tube side for the heat."), "E-102", "kettle", defaults.apply("kettle"), w / 2 - 35, 90);
-        block(d, d.well(new Rect(5, 5 + h + gap, w, h)), "Fired heater, coils in series", List.of("One pair: the sample's H-101."), "H-101", "fired_heater", defaults.apply("fired_heater"), w / 2 - 29, 56);
-        block(d, d.well(new Rect(5 + w + gap, 5 + h + gap, w, h)), "Fired heater, coils apart", List.of("Two pairs."), "H-102", "fired_heater", edited(defaults.apply("fired_heater"), j -> j.addProperty("coils", "apart")), w / 2 - 29, 56);
+        var heater = defaults.apply("fired_heater");
+        block(d, d.well(new Rect(5, 5 + h + gap, w, h)), "Legacy fired heater", List.of("A saved series passage."), "H-101", "fired_heater",
+                edited(heater, j -> j.addProperty("coils", "series")), w / 2 - 29, 56);
+        block(d, d.well(new Rect(5 + w + gap, 5 + h + gap, w, h)), "Fired heater", List.of("Separate convection and radiant ports."), "H-102", "fired_heater",
+                heater, w / 2 - 29, 56);
     }
 
     private static void opened(Path out) throws Exception {
@@ -1593,6 +1598,140 @@ public final class SimulatorRender {
         }
     }
 
+    /** Both water tower tiles and design doors, with illustrative readings supplied directly to the GUI. */
+    private static void coolingTowers(Path out) throws Exception {
+        var warmWater = new Flowsheet.Feed(308.15, 150_000, Map.of("Water", 1500.0), List.of());
+        var sheet = new Sheet()
+                .unit("CT-101", CoolingTowerUnit.INDUCED, 240, 80, SheetEditor.defaults(CoolingTowerUnit.INDUCED, SimulatorRender::columnDoor))
+                .feed("HOT-1", "CT-101", "in", warmWater, 90, 80)
+                .product("COLD-1", "CT-101", "out", 390, 80)
+                .unit("CT-102", CoolingTowerUnit.NATURAL, 240, 170, SheetEditor.defaults(CoolingTowerUnit.NATURAL, SimulatorRender::columnDoor))
+                .feed("HOT-2", "CT-102", "in", warmWater, 90, 170)
+                .product("COLD-2", "CT-102", "out", 390, 170)
+                .build();
+        var induced = new Report();
+        induced.reading(CoolingTowerUnit.FILL_TEMPERATURE, 298.15);
+        induced.reading(CoolingTowerUnit.OUTLET_TEMPERATURE, 298.25);
+        induced.reading(CoolingTowerUnit.DUTY, -1_110_000);
+        induced.reading(CoolingTowerUnit.EVAPORATION, 0.40);
+        induced.reading(CoolingTowerUnit.FAN_SPEED, 0.59);
+        induced.reading(CoolingTowerUnit.FAN_POWER, 7_200);
+        var natural = new Report();
+        natural.reading(CoolingTowerUnit.FILL_TEMPERATURE, 300.55);
+        natural.reading(CoolingTowerUnit.OUTLET_TEMPERATURE, 300.65);
+        natural.reading(CoolingTowerUnit.DUTY, -820_000);
+        natural.reading(CoolingTowerUnit.EVAPORATION, 0.30);
+        var run = new FlowsheetRun(FlowsheetRun.Status.STEADY, Map.of(),
+                Map.of("CT-101", FlowsheetRun.Outcome.SOLVED, "CT-102", FlowsheetRun.Outcome.SOLVED),
+                Map.of("CT-101", induced, "CT-102", natural), List.of(), List.of(), 0, 0, 0, 0, 0, List.of(), List.of());
+        var host = new Host(false, null);
+        var palette = scene(sheet, null, 0, host, s -> s.category = 3);
+        Door inducedDoor = unitDoor(new Scene(sheet, run, 0, host), "CT-101", 0);
+        Door naturalDoor = unitDoor(new Scene(sheet, run, 0, host), "CT-102", 0);
+        for (int[] size : new int[][]{{DW, DH}, {SimulatorFrame.LEAST_W, SimulatorFrame.LEAST_H}}) {
+            int width = size[0], height = size[1];
+            var views = new ArrayList<>(List.of(
+                    new GuiPrototypes.Prototype("Heat palette", width, height, palette),
+                    new GuiPrototypes.Prototype("Induced draft · illustrative readings", width, height, (d, skin) -> door(d, inducedDoor, true)),
+                    new GuiPrototypes.Prototype("Natural draft · illustrative readings", width, height, (d, skin) -> door(d, naturalDoor, true))));
+            boolean compact = width == SimulatorFrame.LEAST_W;
+            if (compact) views.add(new GuiPrototypes.Prototype("Induced draft · scrolled", width, height, (d, skin) -> door(d, inducedDoor, true)));
+            var titles = new ArrayList<String>();
+            var pages = new ArrayList<BufferedImage>();
+            for (var view : views) {
+                boolean end = compact && view == views.getLast();
+                for (var skin : SKINS) {
+                    titles.add(view.file() + (skin == PanelSkin.LIGHT ? " · light" : " · dark"));
+                    pages.add(GuiPrototypes.render(view, skin, end));
+                }
+            }
+            SimulatorPrototypes.grid(out, "cooling-towers-" + width + "x" + height, titles, pages);
+        }
+    }
+
+    /** The furnace's two possible connections and its Design door, with illustrative readings. */
+    private static void furnacePorts(Path out) throws Exception {
+        String heater = "H-101";
+        var settings = edited(SheetEditor.defaults("fired_heater", SimulatorRender::columnDoor), j -> j.addProperty("limit", 10e6));
+        var series = new Sheet()
+                .unit(heater, "fired_heater", 210, 100, settings)
+                .feed("CRUDE", heater, "convection_a", crude(423.15, 850_000), 106, 120)
+                .line("PREHEAT", heater, "convection_b", heater, "radiant_a")
+                .product("CHARGE", heater, "radiant_b", 343, 142)
+                .build();
+
+        var steam = new Flowsheet.Feed(453.15, 660_000, Map.of("Water", 160.0), List.of());
+        var separate = new Sheet()
+                .unit(heater, "fired_heater", 210, 100, settings)
+                .feed("STEAM", heater, "convection_a", steam, 106, 120)
+                .product("SUPERHEAT", heater, "convection_b", 343, 120)
+                .feed("CRUDE", heater, "radiant_a", crude(453.15, 820_000), 106, 166)
+                .product("CHARGE", heater, "radiant_b", 343, 142)
+                .build();
+
+        var convection = new Report();
+        convection.reading("duty", 2_100_000);
+        var radiant = new Report();
+        radiant.reading("duty", 4_600_000);
+        radiant.reading("vapour", 0.15);
+        String convectionId = heater + "/convection", radiantId = heater + "/radiant";
+        var run = new FlowsheetRun(FlowsheetRun.Status.STEADY, Map.of(),
+                Map.of(convectionId, FlowsheetRun.Outcome.SOLVED, radiantId, FlowsheetRun.Outcome.SOLVED),
+                Map.of(convectionId, convection, radiantId, radiant), List.of(), List.of(), 0, 0, 0, 0, 0, List.of(), List.of());
+        var host = new Host(false, null);
+        var seriesView = scene(series, null, 0, host, s -> s.category = 3);
+        var separateView = scene(separate, null, 0, host, s -> s.category = 3);
+        var design = unitDoor(new Scene(series, run, 0, host), heater, 0);
+
+        for (int[] size : new int[][]{{DW, DH}, {SimulatorFrame.LEAST_W, SimulatorFrame.LEAST_H}}) {
+            int width = size[0], height = size[1];
+            var views = new ArrayList<>(List.of(
+                    new GuiPrototypes.Prototype("Series through a sheet stream", width, height, seriesView),
+                    new GuiPrototypes.Prototype("Separate convection and radiant circuits", width, height, separateView),
+                    new GuiPrototypes.Prototype("Furnace Design · illustrative readings", width, height, (d, s) -> door(d, design, true))));
+            boolean compact = width == SimulatorFrame.LEAST_W;
+            if (compact) views.add(new GuiPrototypes.Prototype("Furnace Design · scrolled", width, height, (d, s) -> door(d, design, true)));
+            var titles = new ArrayList<String>();
+            var pages = new ArrayList<BufferedImage>();
+            for (var view : views) {
+                boolean end = compact && view == views.getLast();
+                for (var skin : SKINS) {
+                    titles.add(view.file() + (skin == PanelSkin.LIGHT ? " · light" : " · dark"));
+                    pages.add(GuiPrototypes.render(view, skin, end));
+                }
+            }
+            SimulatorPrototypes.grid(out, "furnace-ports-" + width + "x" + height, titles, pages);
+        }
+    }
+
+    /** The two bundled crude sheets and a closer view of each furnace's connections, before a run. */
+    private static void bundledFurnaces(Path out) throws Exception {
+        var builtIn = examples();
+        var host = new Host(false, null);
+        for (var stem : List.of("crude_unit", "small_crude_unit")) {
+            var example = builtIn.stream().filter(e -> e.stem().equals(stem)).findFirst().orElseThrow();
+            var drawn = example.sheet();
+            if (drawn == null) throw new IllegalStateException(stem + " does not read: " + example.refused());
+
+            var titles = new ArrayList<String>();
+            var views = new ArrayList<BiConsumer<GuiPrototypes.Door, Skin>>();
+            titles.add(T.get("flowsheet.example." + stem));
+            views.add(scene(drawn, null, 0, host, nothing()));
+            for (var unit : drawn.units()) {
+                if (!unit.type().equals("fired_heater")) continue;
+                titles.add(unit.name());
+                views.add(scene(drawn, null, 0, host, s -> {
+                    var furnace = s.editor.layout().box(unit.id()).rect();
+                    s.view.fit(new Rect(furnace.x() - 48, furnace.y() - 24, furnace.w() + 96, furnace.h() + 48));
+                }));
+            }
+            for (int[] size : new int[][]{{DW, DH}, {SimulatorFrame.LEAST_W, SimulatorFrame.LEAST_H}}) {
+                var name = "bundled-furnaces-" + stem + "-" + size[0] + "x" + size[1];
+                grid(out, name, size[0], size[1], titles, views);
+            }
+        }
+    }
+
     public static void main(String[] args) throws Exception {
         HeatDiagramRender.lang = HeatDiagramRender.lang(Path.of(args[0]));
         FLUIDS = fluids(InformationDetail.NORMAL);
@@ -1600,6 +1739,18 @@ public final class SimulatorRender {
         Files.createDirectories(out);
         var jar = Path.of(args.length > 2 ? args[2] : "build/moddev/artifacts/neoforge-21.1.219-client-extra-aka-minecraft-resources.jar");
         HeatDiagramRender.font = Files.exists(jar) ? HeatDiagramRender.GameFont.load(jar) : null;
+        if ("bundled-furnaces".equals(System.getProperty("only"))) {
+            bundledFurnaces(out);
+            return;
+        }
+        if ("furnace-ports".equals(System.getProperty("only"))) {
+            furnacePorts(out);
+            return;
+        }
+        if ("cooling-towers".equals(System.getProperty("only"))) {
+            coolingTowers(out);
+            return;
+        }
         if ("information-detail".equals(System.getProperty("only"))) {
             DETAILED_FLUIDS = fluids(InformationDetail.DETAILED);
             var sample = sample();

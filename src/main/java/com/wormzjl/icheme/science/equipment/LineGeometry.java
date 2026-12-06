@@ -2,6 +2,7 @@ package com.wormzjl.icheme.science.equipment;
 
 import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind;
 import com.wormzjl.icheme.science.math.DeterministicMath;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -110,19 +111,26 @@ public final class LineGeometry {
     public static List<Polygon> polygons(Key key) { return polygons(key, RenderDetail.NORMAL); }
     public static List<Polygon> polygons(Key key, RenderDetail detail) {
         if(key.kind()==Kind.VALVE)return ValveGeometry.pressure(key,false,detail);
-        if(key.kind()==Kind.FILTER||beyond(key))return overhanging(mesh(key,detail));
-        return mesh(key,detail).cell(0, 0, 0);
+        var mesh = mesh(key, detail);
+        return key.kind() == Kind.FILTER ? overhanging(mesh) : kept(mesh, key);
     }
 
-    /**
-     * Whether the block draws a line larger than a nozzle takes, its own or one met at a face: its flanges and fittings
-     * reach past the block (owner 2026-11-28), so they are kept whole, each piece in the cell it lies in.
-     */
-    /** {@code mesh} as the block of {@code key} keeps it: within its cell, or whole where it draws a line past a nozzle's largest ({@link #beyond}). */
+    /** Keep any portions of an off-centre pipe that extend into a neighboring cell. */
     static List<Polygon> kept(Mesh mesh, Key key) {
-        return beyond(key) ? overhanging(mesh) : mesh.cell(0, 0, 0);
+        return keepsOverhang(mesh, key) ? overhanging(mesh) : mesh.cell(0, 0, 0);
     }
 
+    private static boolean keepsOverhang(Mesh mesh, Key key) {
+        if (beyond(key)) return true;
+        if (key.kind() != Kind.PIPE || key.offsets() == 0) return false;
+        var bounds = mesh.bounds();
+        if (bounds == null) return false;
+        for (int axis = 0; axis < 3; axis++)
+            if (bounds[axis] < -EPS || bounds[axis + 3] > 1 + EPS) return true;
+        return false;
+    }
+
+    /** Flanges and fittings on either end of an oversized line may extend past the block edge. */
     static boolean beyond(Key key) {
         int nozzle = PipeSizes.code(PipeSizes.MAX_OUTSIDE);
         if (key.outside() > nozzle) return true;
@@ -133,7 +141,7 @@ public final class LineGeometry {
     /** The same clipped polygons as a stand-alone device's model, restricted to its actual line connections. */
     public static List<Polygon> connectionPolygons(Key key, RenderDetail detail) {
         var mesh = mesh(key, detail);
-        if (key.kind() == Kind.VALVE || key.kind() == Kind.FILTER || beyond(key)) return overhanging(mesh, true);
+        if (key.kind() == Kind.VALVE || key.kind() == Kind.FILTER || keepsOverhang(mesh, key)) return overhanging(mesh, true);
         return connectionCell(mesh, 0, 0, 0);
     }
 
@@ -143,33 +151,61 @@ public final class LineGeometry {
         return polygons;
     }
 
-    /** Fixed-size electrical conduit uses the pipe mesher, including elbows, junctions and off-centre transitions. */
-    public static List<Polygon> conduit(int joints,long offsets,double outside) {
-        int drawn=joints;
-        if(Integer.bitCount(drawn)==0)drawn=48;
-        else if(Integer.bitCount(drawn)==1)drawn|=1<<(Integer.numberOfTrailingZeros(drawn)^1);
-        var key=new Key(Kind.PIPE,5,drawn,PipeSizes.code(outside),0,0,false,offsets);
-        var out=new ArrayList<>(polygons(key));var fittings=new Mesh();
-        for(int face=0;face<6;face++)if(key.connected(face)) {
-            var frame=new Frame(point(key,face),step(face),ref(face));
-            fittings.hoop(frame,outside/2,.60*outside,-.02,0,PipeSizes.sides(outside),Material.FLANGE);
-            // Insulated cable fills its enclosure. Recess the face so adjoining blocks never share coplanar caps.
-            fittings.disc(frame,outside/2,-.002,PipeSizes.sides(outside),1,Material.OPENING);
+    /** Conduit uses the fitted pipe mesh unless a continuous offset sweep fits its single cell. */
+    static List<Polygon> conduit(int joints, long offsets, double outside, @Nullable ConduitBend bend) {
+        int drawn = joints;
+        if (Integer.bitCount(drawn) == 0) drawn = 48;
+        else if (Integer.bitCount(drawn) == 1) drawn |= 1 << (Integer.numberOfTrailingZeros(drawn) ^ 1);
+        var key = new Key(Kind.PIPE, 5, drawn, PipeSizes.code(outside), 0, 0, false, offsets);
+        int sides = PipeSizes.sides(outside);
+        var fittings = new Mesh();
+        var out = new ArrayList<Polygon>();
+        if (bend == null) out.addAll(polygons(key));
+        else {
+            var body = new Mesh();
+            body.run(true);
+            bend.draw(body, sides);
+            out.addAll(body.cell(0, 0, 0));
         }
-        out.addAll(overhanging(fittings));return List.copyOf(out);
+        for (int face = 0; face < 6; face++) if (key.connected(face)) {
+            var frame = new Frame(point(key, face), step(face), ref(face));
+            fittings.hoop(frame, outside / 2, .60 * outside, -.02, 0, sides, Material.FLANGE);
+            // Insulated cable fills its enclosure. Recess the face so adjoining blocks never share coplanar caps.
+            fittings.disc(frame, outside / 2, -.002, sides, 1, Material.OPENING);
+        }
+        out.addAll(overhanging(fittings));
+        return List.copyOf(out);
     }
 
     /** A conduit lead with face-normal end legs, swept by the same fitted-line mesher as rack pipes. */
     public static List<Polygon> conduit(List<double[]> path,double outside) {
+        var mesh = new Mesh();
+        sweep(mesh, path, outside, PipeSizes.sides(outside), false, Material.PIPE);
+        return overhanging(mesh);
+    }
+
+    /** Adds an equipment tube or conduit to an equipment mesh, with the same fitted sweep; its ends can be oblique to a block face. */
+    static void tube(Mesh mesh, List<double[]> path, double outside, int sides, Material material) {
+        sweep(mesh, path, outside, sides, true, material);
+    }
+
+    private static void sweep(Mesh mesh, List<double[]> path, double outside, int sides, boolean obliqueEnds, Material material) {
         var points=new ArrayList<double[]>();
         for(var p:path)if(points.isEmpty()||dot(sub(p,points.getLast()),sub(p,points.getLast()))>EPS)points.add(p);
-        if(points.size()<2)return List.of();
-        var end=new End(outside,false,0,0,true);var m=new Mesh();
+        if(points.size()<2)return;
+        var end=new End(outside,false,0,0,true);
         var fitted=fitted(points,end,end,outside);
-        int a=face(neg(fitted.dirs()[0])),b=face(fitted.dirs()[fitted.dirs().length-1]);
-        if(fitted.dirs().length==1)m.prism(new Frame(fitted.points().getFirst(),fitted.dirs()[0],ref(a)),outside/2,0,fitted.lengths()[0],PipeSizes.sides(outside),Material.PIPE);
-        else line(m,fitted,a,b,outside,PipeSizes.sides(outside),false);
-        return overhanging(m);
+        var first = fitted.dirs()[0];
+        var last = fitted.dirs()[fitted.dirs().length - 1];
+        int a = face(neg(first)), b = face(last);
+        if (fitted.dirs().length == 1) {
+            var reference = obliqueEnds ? square(ref(a), first) : ref(a);
+            mesh.prism(new Frame(fitted.points().getFirst(), first, reference), outside / 2, 0, fitted.lengths()[0], sides, material);
+        } else if (obliqueEnds) {
+            line(mesh, fitted, a, b, outside, sides, false, neg(first), last, material);
+        } else {
+            line(mesh, fitted, a, b, outside, sides, false);
+        }
     }
 
     private static int face(double[] v){int axis=0;for(int k=1;k<3;k++)if(Math.abs(v[k])>Math.abs(v[axis]))axis=k;return (axis==0?4:axis==1?0:2)+(v[axis]>0?1:0);}
@@ -348,9 +384,25 @@ public final class LineGeometry {
 
     /** A straight length through faces {@code i} and its opposite, with a flange pair in the middle at a spool end. */
     private static void run(Mesh m, Key key, int i, double od, int sides, boolean spool) {
+        int forward = i | 1;
+        int backward = forward ^ 1;
+        var axis = frame(forward, ref(forward));
+        var backEnd = end(key, backward, od);
+        var frontEnd = end(key, forward, od);
         double from = spool ? spoolPair(m, frame(i, ref(i)), od, sides) : 0;
-        arm(m, i, from, od, end(key, i, od), ref(i), sides, false);
-        arm(m, i ^ 1, from, od, end(key, i ^ 1, od), ref(i ^ 1), sides, false);
+        double back = Math.max(from, .5 - backEnd.tail());
+        double front = Math.max(from, .5 - frontEnd.tail());
+        // Both ends use the same texture orientation and facet cuts, even across cell boundaries.
+        boolean previousRun = m.run(true);
+        if (spool) {
+            if (back > from + EPS) m.straightPipe(axis, od / 2, -back, -from, sides);
+            if (front > from + EPS) m.straightPipe(axis, od / 2, from, front, sides);
+        } else if (back + front > EPS) {
+            m.straightPipe(axis, od / 2, -back, front, sides);
+        }
+        m.run(previousRun);
+        arm(m, backward, back, od, backEnd, ref(backward), sides, false);
+        arm(m, forward, front, od, frontEnd, ref(forward), sides, false);
     }
 
     /**
@@ -432,20 +484,27 @@ public final class LineGeometry {
 
     /** {@link #arm} along the line through {@code origin}, a point half a block in from face {@code i}. */
     static void arm(Mesh m, double[] origin, int i, double from, double od, End end, double[] ref, int sides, boolean closed) {
+        arm(m, new Frame(origin, step(i), ref), from, od, end, sides, closed);
+    }
+
+    private static void arm(Mesh m, Frame f, double from, double od, End end, int sides, boolean closed) {
+        arm(m, f, from, od, end, sides, closed, Material.PIPE);
+    }
+
+    private static void arm(Mesh m, Frame f, double from, double od, End end, int sides, boolean closed, Material material) {
         boolean previousRun = m.run(true);
-        var f = new Frame(origin, step(i), ref);
         double r = od / 2, z = Math.max(from, .5 - end.tail());
         double body = end.flange() ? .5 - PipeSizes.flangeThickness(end.outside()) : .5;
-        if (closed && from < body - EPS) m.annulus(f, 0, r, from, sides, -1, Material.PIPE);
-        if (z > from + EPS) m.prism(f, r, from, z, sides, Material.PIPE);
+        if (closed && from < body - EPS) m.annulus(f, 0, r, from, sides, -1, material);
+        if (z > from + EPS) m.prism(f, r, from, z, sides, material);
         if (end.reducer() > 0) {
             double z1 = Math.max(z, .5 - end.tail() + end.reducer());
-            if (z1 > z + EPS) m.frustum(f, r, end.outside() / 2, z, z1, sides, Material.PIPE);
+            if (z1 > z + EPS) m.frustum(f, r, end.outside() / 2, z, z1, sides, material);
             z = z1;
         }
         if (end.flange()) flange(m, f, end.outside(), z, sides, end.joined());
         // A bare end meeting nothing (a rack lane's) is capped.
-        else if (!end.joined()) m.annulus(f, 0, r, z, sides, 1, Material.PIPE);
+        else if (!end.joined()) m.annulus(f, 0, r, z, sides, 1, material);
         m.run(previousRun);
     }
 
@@ -498,8 +557,8 @@ public final class LineGeometry {
     /**
      * A transition pipe (plan 6): at most two joints, one at an off-centre point (a rack lane's). To the opposite face it
      * offsets in two equal bends a quarter block in from each face. To an adjacent face it turns once, in the plane of the
-     * two faces: where their lines meet, with an offset along the third axis on the way in or on the way out, or at the
-     * block's centre with an offset on each leg, whichever leaves the largest bends. A dead end runs on to its opposite
+     * two faces: use one offset on the leg that can take the widest bends. Split the offset across both legs only where
+     * a single offset cannot fit a bend radius of one pipe diameter and splitting provides more room. A dead end runs on to its opposite
      * face's centre, closed by a blind flange there.
      */
     private static void transition(Mesh m, Key key, List<Integer> arms, double od, int sides) {
@@ -549,23 +608,24 @@ public final class LineGeometry {
         middle.add(centre);
         offset(middle, centre, outB, .5, sub(pb, plus(centre, scale(outB, .5))), eb.tail(), false, r);
         middle.add(pb);
-        Fitted best = null;
-        for (var path : List.of(after, before, middle)) {
-            var fitted = fitted(path, ea, eb, od);
-            if (best == null || fitted.bend() > best.bend() + EPS) best = fitted;
+        var exitOffset = fitted(after, ea, eb, od);
+        var entryOffset = fitted(before, ea, eb, od);
+        var best = entryOffset.bend() > exitOffset.bend() + EPS ? entryOffset : exitOffset;
+        if (best.bend() < od) {
+            var splitOffset = fitted(middle, ea, eb, od);
+            if (splitOffset.bend() > best.bend() + EPS) best = splitOffset;
         }
         if (best.bend() >= 1.05 * r) {
             line(m, best, a, b, od, sides);
             return;
         }
-        // No room for bends (a wide lane): ball corners, the fewest the turn needs, where each face's line meets the other's
-        // plane of the turn, kept a ball clear of the faces. A ball joins straights of any direction, so the offset needs none.
+        // The direct offset between the two face-normal legs may still fit tangent bends.
         var first = pa.clone();
         first[axisA] = inside(pb[axisA], a, ea.tail(), r);
         var second = pb.clone();
         second[axisB] = inside(pa[axisB], b, eb.tail(), r);
-        var balls = fitted(List.of(pa, first, second, pb), ea, eb, od);
-        line(m, new Fitted(balls.points(), balls.dirs(), balls.lengths(), balls.tans(), balls.ea(), balls.eb(), 0), a, b, od, sides);
+        var direct = fitted(List.of(pa, first, second, pb), ea, eb, od);
+        line(m, direct, a, b, od, sides);
     }
 
     /** {@code at} along face {@code face}'s axis, kept a ball's radius (a tenth over {@code r}) inside the block, and {@code tail} more from that face. */
@@ -649,32 +709,39 @@ public final class LineGeometry {
     }
 
     private static void line(Mesh m, Fitted line, int a, int b, double od, int sides,boolean bounded) {
+        line(m, line, a, b, od, sides, bounded, step(a), step(b), Material.PIPE);
+    }
+
+    private static void line(Mesh m, Fitted line, int a, int b, double od, int sides, boolean bounded,
+            double[] axisA, double[] axisB, Material material) {
         var points = line.points();
         double[][] dirs = line.dirs();
         double[] lengths = line.lengths(), tans = line.tans();
         int legs = lengths.length;
         double r = od / 2, bend = line.bend();
-        var originA = sub(points.getFirst(), scale(step(a), .5));
-        var originB = sub(points.getLast(), scale(step(b), .5));
+        var originA = sub(points.getFirst(), scale(axisA, .5));
+        var originB = sub(points.getLast(), scale(axisB, .5));
+        var refA = square(ref(a), axisA);
+        var refB = square(ref(b), axisB);
         if (bend < 1.05 * r) {
             // Ball corners, closed straights between them, as an elbow without room for its bend.
             for (int k = 1; k < legs; k++) {
                 var p = points.get(k);
                 double wall = Math.min(Math.min(Math.min(p[0], 1 - p[0]), Math.min(p[1], 1 - p[1])), Math.min(p[2], 1 - p[2]));
-                m.sphere(p, Math.min(bounded?wall:Double.POSITIVE_INFINITY, r / DeterministicMath.cos(Math.PI / sides)), sides, Material.PIPE);
+                m.sphere(p, Math.min(bounded?wall:Double.POSITIVE_INFINITY, r / DeterministicMath.cos(Math.PI / sides)), sides, material);
             }
-            arm(m, originA, a, .5 - lengths[0], od, line.ea(), ref(a), sides, true);
+            arm(m, new Frame(originA, axisA, refA), .5 - lengths[0], od, line.ea(), sides, true, material);
             for (int k = 1; k < legs - 1; k++) {
                 var f = new Frame(points.get(k), dirs[k], perpendicular(dirs[k]));
-                m.annulus(f, 0, r, 0, sides, -1, Material.PIPE);
-                m.prism(f, r, 0, lengths[k], sides, Material.PIPE);
-                m.annulus(f, 0, r, lengths[k], sides, 1, Material.PIPE);
+                m.annulus(f, 0, r, 0, sides, -1, material);
+                m.prism(f, r, 0, lengths[k], sides, material);
+                m.annulus(f, 0, r, lengths[k], sides, 1, material);
             }
-            arm(m, originB, b, .5 - lengths[legs - 1], od, line.eb(), ref(b), sides, true);
+            arm(m, new Frame(originB, axisB, refB), .5 - lengths[legs - 1], od, line.eb(), sides, true, material);
             return;
         }
-        double[] facets = ref(a);
-        arm(m, originA, a, .5 - lengths[0] + bend * tans[1], od, line.ea(), facets, sides, false);
+        double[] facets = refA;
+        arm(m, new Frame(originA, axisA, facets), .5 - lengths[0] + bend * tans[1], od, line.ea(), sides, false, material);
         for (int k = 1; k < legs; k++) {
             double[] u = dirs[k - 1], w = dirs[k];
             var inward = unit(sub(w, scale(u, dot(w, u))));
@@ -684,14 +751,18 @@ public final class LineGeometry {
             var c = cross(u, w);
             double turn = DeterministicMath.atan2(Math.sqrt(dot(c, c)), dot(u, w));
             double phase = DeterministicMath.atan2(dot(facets, axis), dot(facets, radial));
-            m.torus(new Frame(centre, axis, radial), bend, r, 0, turn, Math.max(3, (int) Math.ceil(turn * bend / .08)), sides, phase, Material.PIPE);
+            m.torus(new Frame(centre, axis, radial), bend, r, 0, turn, Math.max(3, (int) Math.ceil(turn * bend / .08)), sides, phase, material);
             // The facet reference carried round the bend: at the same angle from the outward radial at its end.
             var out = plus(scale(radial, DeterministicMath.cos(turn)), scale(u, DeterministicMath.sin(turn)));
             facets = plus(scale(out, DeterministicMath.cos(phase)), scale(axis, DeterministicMath.sin(phase)));
             double from = bend * tans[k], to = lengths[k] - bend * tans[k + 1];
-            if (k < legs - 1 && to > from + EPS) m.prism(new Frame(points.get(k), w, facets), r, from, to, sides, Material.PIPE);
+            if (k < legs - 1 && to > from + EPS) m.prism(new Frame(points.get(k), w, facets), r, from, to, sides, material);
         }
-        arm(m, originB, b, .5 - lengths[legs - 1] + bend * tans[legs - 1], od, line.eb(), facets, sides, false);
+        arm(m, new Frame(originB, axisB, facets), .5 - lengths[legs - 1] + bend * tans[legs - 1], od, line.eb(), sides, false, material);
+    }
+
+    private static double[] square(double[] reference, double[] axis) {
+        return unit(sub(reference, scale(axis, dot(reference, axis))));
     }
 
     /** A unit vector square to {@code d}. */

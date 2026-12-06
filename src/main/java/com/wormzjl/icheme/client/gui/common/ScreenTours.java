@@ -3,9 +3,16 @@ package com.wormzjl.icheme.client.gui.common;
 import com.wormzjl.icheme.client.gui.common.kit.Column;
 import com.wormzjl.icheme.client.gui.common.kit.Measure;
 import com.wormzjl.icheme.client.gui.common.kit.Rect;
+import com.wormzjl.icheme.client.gui.control.ProgramPage;
+import com.wormzjl.icheme.science.equipment.EquipmentShape;
+import com.wormzjl.icheme.science.machine.ShaftNetwork;
+import com.wormzjl.icheme.science.tutorial.equipment.EquipmentInfo;
+import com.wormzjl.icheme.world.item.PipelineToolMode;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -24,6 +31,24 @@ public final class ScreenTours {
     public static final String SUBSTATION = "substation.overview";
     /** The alarm beacon's settings (batch 2026-11-15-fluid-interfaces, W9). */
     public static final String ALARM_BEACON = "alarm_beacon.settings";
+
+    public static String pipelineTool(PipelineToolMode mode) {
+        return mode == PipelineToolMode.PIPE ? PIPELINE_TOOL : PIPELINE_TOOL + "." + mode.name().toLowerCase(Locale.ROOT);
+    }
+
+    /** The equipment reference for a constructed shaft machine whose Overview shares the machine tour. */
+    public static @Nullable String machineReference(ShaftNetwork.Kind kind) {
+        var equipment = switch (kind) {
+            case MOTOR -> EquipmentShape.Kind.MOTOR;
+            case GENERATOR -> EquipmentShape.Kind.GENERATOR;
+            case GEARBOX -> EquipmentShape.Kind.GEARBOX;
+            case STEAM_TURBINE -> EquipmentShape.Kind.STEAM_TURBINE;
+            case COMBUSTION_ENGINE -> EquipmentShape.Kind.COMBUSTION_ENGINE;
+            case GAS_TURBINE -> EquipmentShape.Kind.GAS_TURBINE;
+            default -> null;
+        };
+        return equipment == null ? null : EquipmentInfo.itemId(equipment);
+    }
 
     /** The {@code ?} key of a screen {@code width} wide with no theme key: the title strip's rightmost key. */
     public static Rect help(int width) {
@@ -77,8 +102,8 @@ public final class ScreenTours {
         return out;
     }
 
-    /** The control panel's page names: a loop's settings, its input or output list, the controllers' list, a column's page, a converter's. */
-    public static final List<String> CONTROL_PAGES = List.of("loop", "input", "output", "controllers", "column", "converter");
+    /** The controller's loop, pickers and program, plus the controller list and remote equipment pages. */
+    public static final List<String> CONTROL_PAGES = List.of("loop", "input", "output", "controllers", "column", "converter", "program");
 
     public static String control(String page) {
         if (!CONTROL_PAGES.contains(page)) throw new IllegalArgumentException("No control page " + page);
@@ -91,12 +116,12 @@ public final class ScreenTours {
     }
 
     /**
-     * A DCS console's pages (batch 2026-12-01-control-system, brief 16): one tour over its tabs, the Flowsheet page's sheet and
-     * panel, the Tags page's kind keys and Find, the Trends page's span keys and Add a reading. A stop whose anchor the tab shown
+     * A DCS console's pages: one tour over its tabs, the Flowsheet page's sheet and panel, the Tags filters and Find,
+     * and the Trends span keys, Add a reading and plot. A stop whose anchor the tab shown
      * lacks is skipped, as every tour skips one; the tour switches no tab.
      */
     public static final String CONSOLE = "control.console";
-    /** A display wall's Wall page (brief 20). */
+    /** Source pairing on the wall's settings screen. */
     public static final String WALL = "control.wall";
 
     /**
@@ -116,10 +141,36 @@ public final class ScreenTours {
         return out;
     }
 
-    /** A display wall's Wall page's places (brief 20): the tabs as one place and the glass ({@code glass}, null: not shown). */
-    public static Map<String, Rect> wall(List<Rect> tabs, @org.jetbrains.annotations.Nullable Rect glass) {
-        var out = console(tabs, null, null);
-        if (glass != null) out.put("glass", glass);
+    /** The wall settings' title and scrolling source list. */
+    public static Map<String, Rect> wall(int width, String title, Measure m, Rect list) {
+        return Map.of("title", plate(title, titleRoom(width), m), "wall:list", list);
+    }
+
+    /** The first source choice or, when there is no other source, the unlink control. */
+    public static @Nullable Rect wallLink(Column column) {
+        Rect unlink = null;
+        for (var row : column.rows())
+            for (var slot : row.slots().entrySet()) {
+                if (slot.getKey().startsWith("wall:link:")) return slot.getValue();
+                if (slot.getKey().equals("wall:unlink")) unlink = slot.getValue();
+            }
+        return unlink;
+    }
+
+    /** The chart's first gap, above the reading table on the Trends page. */
+    public static @Nullable Rect trendPlot(Column column) {
+        var gaps = DcsColumns.gaps(column);
+        return gaps.size() == 2 ? gaps.getFirst().rect() : null;
+    }
+
+    /** Program editor anchors come from the same frame and state that place its widgets. */
+    public static Map<String, Rect> program(ProgramPage.Layout layout, ProgramPage.State state, HeatControlColumn.Texts t) {
+        var out = new LinkedHashMap<String, Rect>();
+        for (var key : ProgramPage.keys(layout, state, t)) out.put(key.key(), key.rect());
+        if (state.page() == ProgramPage.Page.PROGRAM) {
+            out.put("program:diagram", layout.glass());
+            if (state.editor()) out.put("program:blocks", layout.palette());
+        }
         return out;
     }
 

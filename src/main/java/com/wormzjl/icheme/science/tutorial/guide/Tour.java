@@ -18,11 +18,13 @@ import java.util.regex.Pattern;
  * </ul>
  * A stop that {@code waits} steps only when the player presses its lit control. A stop's sentence is
  * {@code tutorial.icheme.tour.<page>.<n>}, n from 1. P4b: instead of a film, the last stop can show a guide step's own
- * media ({@code show}, a step id {@code <chapter>/<step>}: chapter 4's card from the simulator's sheet page). No Minecraft type.
+ * media or text ({@code show}, a step id {@code <chapter>/<step>}) or an equipment reference page ({@code page:<id>}).
+ * No Minecraft type.
  */
 public record Tour(String page, List<Stop> stops, @Nullable String film, @Nullable String show) {
     public static final String KEY = "tutorial.icheme.tour.";
     public static final int MAX_STOPS = 7;
+    static final String PAGE_TARGET = "page:";
     static final Pattern PAGE = Pattern.compile("[a-z0-9_]+(\\.[a-z0-9_]+)*");
 
     public record Stop(String anchor, boolean waits) {
@@ -42,7 +44,17 @@ public record Tour(String page, List<Stop> stops, @Nullable String film, @Nullab
         this(page, stops, film, null);
     }
 
-    /** Whether its last stop offers something to see: a film or a step's media. */
+    /** The linked equipment or item reference, when the destination is a Field Guide page. */
+    public @Nullable String referencePage() {
+        return show != null && show.startsWith(PAGE_TARGET) ? show.substring(PAGE_TARGET.length()) : null;
+    }
+
+    /** Gives a tour without a fixed link the current equipment's reference page. */
+    public Tour withReferencePage(String id) {
+        return new Tour(page, stops, null, PAGE_TARGET + id);
+    }
+
+    /** Whether the last stop links to a film, lesson or reference page. */
     public boolean shows() {
         return film != null || show != null;
     }

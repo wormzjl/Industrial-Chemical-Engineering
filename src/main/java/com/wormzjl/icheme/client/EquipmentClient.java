@@ -65,8 +65,15 @@ public final class EquipmentClient {
      */
     @SubscribeEvent
     public static void registerBlockColours(RegisterColorHandlersEvent.Block event) {
-        event.register((state, level, position, tint) -> Paint.tint((level != null && position != null
-                && level.getBlockEntity(position) instanceof EquipmentShellBlockEntity shell ? shell.paint() : Paint.DEFAULT).colour(tint)), ModBlocks.EQUIPMENT_SHELL.get());
+        event.register((state, level, position, tint) -> {
+            var shell = level != null && position != null && level.getBlockEntity(position) instanceof EquipmentShellBlockEntity found
+                    ? found : null;
+            if (tint >= EquipmentShellBlockEntity.FIRST_NOZZLE_TINT) {
+                int paint = shell == null ? Paint.BARE : shell.nozzleFinish(tint - EquipmentShellBlockEntity.FIRST_NOZZLE_TINT);
+                return paint == Paint.BARE ? -1 : Paint.tint(paint);
+            }
+            return Paint.tint((shell == null ? Paint.DEFAULT : shell.paint()).colour(tint));
+        }, ModBlocks.EQUIPMENT_SHELL.get());
         // A painted laid line (batch 2026-10-26-pipe-laying-system): a pipe's tinted quads take the paint of their channel
         // (its pipe the primary, its flanges the secondary), a rack's those of the lane whose option is half the tint
         // index, the low bit the channel. Only painted parts bake tinted quads.
@@ -76,12 +83,19 @@ public final class EquipmentClient {
             return paint != Paint.BARE ? Paint.tint(paint) : -1;
         }, ModBlocks.FLUID_PIPE.get());
         event.register((state, level, position, tint) -> {
-            if (level != null && position != null && level.getBlockEntity(position) instanceof PipeRackBlockEntity rack)
-                for (var lane : rack.lanes()) {
-                    if (lane.option() != tint >> 1) continue;
-                    int paint = (tint & 1) == Paint.STRUCTURE ? lane.secondary() : lane.paint();
-                    return paint != Paint.BARE ? Paint.tint(paint) : -1;
-                }
+            if (level == null || position == null || !(level.getBlockEntity(position) instanceof PipeRackBlockEntity rack)) return -1;
+            for (var lane : rack.lanes()) {
+                if (lane.option() != tint >> 1) continue;
+                int paint = (tint & 1) == Paint.STRUCTURE ? lane.secondary() : lane.paint();
+                return paint != Paint.BARE ? Paint.tint(paint) : -1;
+            }
+            // The published model data: a meshing worker must not rebuild the rack or read its neighbours.
+            var drawn = level.getModelData(position).get(PipeRackBlockEntity.DRAWN);
+            if (drawn != null) for (var span : drawn.spanning()) {
+                if (span.lane().option() != tint >> 1) continue;
+                int paint = (tint & 1) == Paint.STRUCTURE ? span.secondary() : span.paint();
+                return paint != Paint.BARE ? Paint.tint(paint) : -1;
+            }
             return -1;
         }, ModBlocks.PIPE_RACK.get());
     }

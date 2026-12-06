@@ -140,9 +140,10 @@
       "x": 214,
       "y": 257,
       "params": {
-        "coils": "series",
+        "coils": "apart",
         "target": "outlet",
         "temperature": 663.15,
+        "convection_temperature": 548.15,
         "duty": 156250.0,
         "limit": 4000000.0,
         "radiant_drop": 5.1e5,
@@ -168,9 +169,10 @@
       "x": 246,
       "y": 378,
       "params": {
-        "coils": "series",
+        "coils": "apart",
         "target": "outlet",
         "temperature": 533.15,
+        "convection_temperature": 413.15,
         "duty": 156250.0,
         "limit": 4000000.0,
         "radiant_drop": 1e5,
@@ -294,7 +296,19 @@
       },
       "to": {
         "unit": "H-101",
-        "port": "a"
+        "port": "convection_a"
+      }
+    },
+    {
+      "id": "H-101 preheat",
+      "name": "H-101 preheat",
+      "from": {
+        "unit": "H-101",
+        "port": "convection_b"
+      },
+      "to": {
+        "unit": "H-101",
+        "port": "radiant_a"
       }
     },
     {
@@ -302,7 +316,7 @@
       "name": "S-6",
       "from": {
         "unit": "H-101",
-        "port": "b"
+        "port": "radiant_b"
       },
       "to": {
         "unit": "V-101",
@@ -326,7 +340,7 @@
       "name": "BFW",
       "to": {
         "unit": "H-102",
-        "port": "a"
+        "port": "convection_a"
       },
       "feed": {
         "temperature": 298.15,
@@ -337,11 +351,23 @@
       }
     },
     {
+      "id": "H-102 preheat",
+      "name": "H-102 preheat",
+      "from": {
+        "unit": "H-102",
+        "port": "convection_b"
+      },
+      "to": {
+        "unit": "H-102",
+        "port": "radiant_a"
+      }
+    },
+    {
       "id": "STEAM",
       "name": "STEAM",
       "from": {
         "unit": "H-102",
-        "port": "b"
+        "port": "radiant_b"
       },
       "to": {
         "unit": "T-101",

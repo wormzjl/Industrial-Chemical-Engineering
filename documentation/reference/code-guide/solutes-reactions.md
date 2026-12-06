@@ -265,4 +265,4 @@ Numbers and their notes: [FORMATS.md](../FORMATS.md).
 - A record whose law uses or makes no tag (`Ionisation`, `Equilibrium`, `Cracking`) is skipped by the tag pass's record
   loop and by `Reactions`' first-order sites; its own path applies it.
 
-**Snapshot:** `bfb1f9b4c`, 2026-11-30.
+**Snapshot:** `940246337`, 2026-12-06.

@@ -22,8 +22,6 @@ public final class CoolingOverview {
 
     public record AirControls(boolean canEdit, boolean powerOn, String temperatureUnit) {}
 
-    public record TowerControls(boolean canEdit, boolean targetTemperature, String temperatureUnit) {}
-
     public static boolean supports(Kind kind) {
         return kind == Kind.AIR_COOLER || kind.coolingTower();
     }
@@ -38,14 +36,14 @@ public final class CoolingOverview {
     }
 
     public static List<Column.Row> rows(Kind kind, DeviceMeters meters, @Nullable AirControls air,
-                                        @Nullable TowerControls tower, @Nullable DeviceColumn.Wall wall,
+                                        @Nullable DeviceColumn.TowerControl tower, @Nullable DeviceColumn.Wall wall,
                                         HeatControlColumn.Texts texts) {
         var rows = new ArrayList<Column.Row>();
         var view = meters.data().view();
         boolean airCooler = kind == Kind.AIR_COOLER;
         boolean induced = kind == Kind.INDUCED_DRAFT_COOLING_TOWER;
         if (airCooler && air != null) rows.add(airControls(air, texts));
-        if (induced && tower != null) rows.add(towerControls(tower, texts));
+        if (induced) rows.addAll(DeviceColumn.towerControl(tower, texts));
         if (airCooler) {
             rows.add(airKeyData(meters, texts));
         } else {
@@ -178,17 +176,6 @@ public final class CoolingOverview {
         if (in.powerOn())
             rows.add(new Column.Field("heatTemperature", texts.get(KEY + "outlet_temperature_set"), in.temperatureUnit(), null));
         return new Column.Group(title, null, rows);
-    }
-
-    private static Column.Group towerControls(TowerControls in, HeatControlColumn.Texts texts) {
-        boolean target = in.targetTemperature();
-        String targetHint = texts.get("tower_auto.hint");
-        return new Column.Group(texts.get("heat_group.control"), null, List.of(
-                new Column.Choice(texts.get(KEY + "tower_manual"), null, !target, in.canEdit() ? "tower:manual" : null),
-                new Column.Choice(texts.get("tower_auto"), targetHint, target, in.canEdit() ? "tower:auto" : null),
-                new Column.Field(target ? "towerTemperature" : "towerSpeed",
-                        texts.get(target ? "tower_temperature" : KEY + "fan_speed_set"),
-                        target ? in.temperatureUnit() : "%", target ? targetHint : null)));
     }
 
     private static void addReading(List<Column.Row> rows, List<DeviceColumn.Meter> accepted, String key, String label,

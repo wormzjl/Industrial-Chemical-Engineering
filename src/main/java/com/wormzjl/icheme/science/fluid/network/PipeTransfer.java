@@ -8,6 +8,20 @@ import com.wormzjl.icheme.science.fluid.state.SolidInventory;
 public record PipeTransfer(long pipeId, Stream forward, Stream reverse) {
     public PipeTransfer {Objects.requireNonNull(forward);Objects.requireNonNull(reverse);}
 
+    /**
+     * The net mass the pipe moved over the interval, kg: forward less reverse, negative where it ran backward on balance. A
+     * flow meter on the pipe reads it (D11): a flow that reverses within the interval counts once, a balanced one reads none.
+     * Composition stays from both streams, all the fluid that passed.
+     */
+    public double netMassKg(){return forward.massKg()-reverse.massKg();}
+
+    /** The net amount the pipe moved over the interval, mol over every phase and component, signed as {@link #netMassKg}. */
+    public double netMoles(){
+        double[] f=forward.componentMoles(),r=reverse.componentMoles();double net=0;
+        for(int c=0;c<f.length;c++)net+=f[c]-r[c];
+        return net;
+    }
+
     /** Phase order is hydrocarbon liquid, free water, mixed vapor. Water is the final component. */
     public record Stream(double massKg, double[][] phaseMoles, double[] phaseVolumes,SolidInventory solids) {
         public Stream(double massKg,double[][] phaseMoles,double[] phaseVolumes){this(massKg,phaseMoles,phaseVolumes,SolidInventory.EMPTY);}

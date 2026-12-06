@@ -1,47 +1,47 @@
 {
   "pump_running": {
     "subtitle": "subtitles.icheme.pump_running",
-    "sounds": [{ "name": "icheme:pump_running", "stream": false }]
+    "sounds": [{ "name": "icheme:pump_running", "stream": false, "attenuation_distance": 32 }]
   },
   "compressor_running": {
     "subtitle": "subtitles.icheme.compressor_running",
-    "sounds": [{ "name": "icheme:compressor_running", "stream": false }]
+    "sounds": [{ "name": "icheme:compressor_running", "stream": false, "attenuation_distance": 32 }]
   },
   "plunger_pump_running": {
     "subtitle": "subtitles.icheme.pump_running",
-    "sounds": [{ "name": "icheme:plunger_pump_running", "stream": false }]
+    "sounds": [{ "name": "icheme:plunger_pump_running", "stream": false, "attenuation_distance": 32 }]
   },
   "pump_cavitation": {
     "subtitle": "subtitles.icheme.pump_cavitation",
-    "sounds": [{ "name": "icheme:pump_cavitation", "stream": false }]
+    "sounds": [{ "name": "icheme:pump_cavitation", "stream": false, "attenuation_distance": 32 }]
   },
   "pump_gas": {
     "subtitle": "subtitles.icheme.pump_gas",
-    "sounds": [{ "name": "icheme:pump_gas", "stream": false }]
+    "sounds": [{ "name": "icheme:pump_gas", "stream": false, "attenuation_distance": 32 }]
   },
   "motor_running": {
     "subtitle": "subtitles.icheme.motor_running",
-    "sounds": [{ "name": "icheme:motor_running", "stream": false }]
+    "sounds": [{ "name": "icheme:motor_running", "stream": false, "attenuation_distance": 32 }]
   },
   "generator_running": {
     "subtitle": "subtitles.icheme.generator_running",
-    "sounds": [{ "name": "icheme:motor_running", "stream": false }]
+    "sounds": [{ "name": "icheme:motor_running", "stream": false, "attenuation_distance": 32 }]
   },
   "turbine_running": {
     "subtitle": "subtitles.icheme.turbine_running",
-    "sounds": [{ "name": "icheme:turbine_running", "stream": false }]
+    "sounds": [{ "name": "icheme:turbine_running", "stream": false, "attenuation_distance": 32 }]
   },
   "engine_running": {
     "subtitle": "subtitles.icheme.engine_running",
-    "sounds": [{ "name": "icheme:engine_running", "stream": false }]
+    "sounds": [{ "name": "icheme:engine_running", "stream": false, "attenuation_distance": 32 }]
   },
   "engine_running_medium": {
     "subtitle": "subtitles.icheme.engine_running_medium",
-    "sounds": [{ "name": "icheme:engine_running_medium", "stream": false }]
+    "sounds": [{ "name": "icheme:engine_running_medium", "stream": false, "attenuation_distance": 32 }]
   },
   "gas_turbine_running": {
     "subtitle": "subtitles.icheme.gas_turbine_running",
-    "sounds": [{ "name": "icheme:gas_turbine_running", "stream": false }]
+    "sounds": [{ "name": "icheme:gas_turbine_running", "stream": false, "attenuation_distance": 32 }]
   },
   "engine_start_air": {
     "subtitle": "subtitles.icheme.engine_start_air",
@@ -65,19 +65,19 @@
   },
   "flare_roar": {
     "subtitle": "subtitles.icheme.flare_roar",
-    "sounds": [{ "name": "icheme:flare_roar", "stream": false }]
+    "sounds": [{ "name": "icheme:flare_roar", "stream": false, "attenuation_distance": 32 }]
   },
   "flare_pilot": {
     "subtitle": "subtitles.icheme.flare_pilot",
-    "sounds": [{ "name": "icheme:flare_pilot", "stream": false }]
+    "sounds": [{ "name": "icheme:flare_pilot", "stream": false, "attenuation_distance": 32 }]
   },
   "burner_roar": {
     "subtitle": "subtitles.icheme.burner_roar",
-    "sounds": [{ "name": "icheme:burner_roar", "stream": false }]
+    "sounds": [{ "name": "icheme:burner_roar", "stream": false, "attenuation_distance": 32 }]
   },
   "fire_draught": {
     "subtitle": "subtitles.icheme.fire_draught",
-    "sounds": [{ "name": "icheme:fire_draught", "stream": false }]
+    "sounds": [{ "name": "icheme:fire_draught", "stream": false, "attenuation_distance": 32 }]
   },
   "wall_weep": {
     "subtitle": "subtitles.icheme.wall_weep",
@@ -85,43 +85,43 @@
   },
   "pot_boil": {
     "subtitle": "subtitles.icheme.pot_boil",
-    "sounds": [{ "name": "icheme:pot_boil", "stream": false }]
+    "sounds": [{ "name": "icheme:pot_boil", "stream": false, "attenuation_distance": 32 }]
   },
   "valve_gas": {
     "subtitle": "subtitles.icheme.valve_gas",
-    "sounds": [{ "name": "icheme:valve_gas", "stream": false }]
+    "sounds": [{ "name": "icheme:valve_gas", "stream": false, "attenuation_distance": 32 }]
   },
   "valve_liquid": {
     "subtitle": "subtitles.icheme.valve_liquid",
-    "sounds": [{ "name": "icheme:valve_liquid", "stream": false }]
+    "sounds": [{ "name": "icheme:valve_liquid", "stream": false, "attenuation_distance": 32 }]
   },
   "valve_cavitating": {
     "subtitle": "subtitles.icheme.valve_cavitating",
-    "sounds": [{ "name": "icheme:pump_cavitation", "stream": false }]
+    "sounds": [{ "name": "icheme:pump_cavitation", "stream": false, "attenuation_distance": 32 }]
   },
   "valve_flashing": {
     "subtitle": "subtitles.icheme.valve_flashing",
-    "sounds": [{ "name": "icheme:valve_flashing", "stream": false }]
+    "sounds": [{ "name": "icheme:valve_flashing", "stream": false, "attenuation_distance": 32 }]
   },
   "ejector_jet": {
     "subtitle": "subtitles.icheme.ejector_jet",
-    "sounds": [{ "name": "icheme:ejector_jet", "stream": false }]
+    "sounds": [{ "name": "icheme:ejector_jet", "stream": false, "attenuation_distance": 32 }]
   },
   "fan_whoosh": {
     "subtitle": "subtitles.icheme.fan_whoosh",
-    "sounds": [{ "name": "icheme:fan_whoosh", "stream": false }]
+    "sounds": [{ "name": "icheme:fan_whoosh", "stream": false, "attenuation_distance": 32 }]
   },
   "water_fall": {
     "subtitle": "subtitles.icheme.water_fall",
-    "sounds": [{ "name": "icheme:water_fall", "stream": false }]
+    "sounds": [{ "name": "icheme:water_fall", "stream": false, "attenuation_distance": 32 }]
   },
   "gear_whine": {
     "subtitle": "subtitles.icheme.gear_whine",
-    "sounds": [{ "name": "icheme:gear_whine", "stream": false }]
+    "sounds": [{ "name": "icheme:gear_whine", "stream": false, "attenuation_distance": 32 }]
   },
   "transformer_hum": {
     "subtitle": "subtitles.icheme.transformer_hum",
-    "sounds": [{ "name": "icheme:transformer_hum", "stream": false }]
+    "sounds": [{ "name": "icheme:transformer_hum", "stream": false, "attenuation_distance": 32 }]
   },
   "pipe_knock": {
     "subtitle": "subtitles.icheme.pipe_knock",
@@ -131,9 +131,37 @@
     "subtitle": "subtitles.icheme.valve_turn",
     "sounds": [{ "name": "icheme:valve_turn", "stream": false }]
   },
-  "alarm_horn": {
-    "subtitle": "subtitles.icheme.alarm_horn",
-    "sounds": [{ "name": "icheme:alarm_horn", "stream": false }]
+  "alarm_beeper": {
+    "subtitle": "subtitles.icheme.alarm_beeper",
+    "sounds": [{ "name": "icheme:alarm_beeper", "stream": false, "attenuation_distance": 48 }]
+  },
+  "alarm_din_sweep": {
+    "subtitle": "subtitles.icheme.alarm_din_sweep",
+    "sounds": [{ "name": "icheme:alarm_din_sweep", "stream": false, "attenuation_distance": 48 }]
+  },
+  "alarm_slow_whoop": {
+    "subtitle": "subtitles.icheme.alarm_slow_whoop",
+    "sounds": [{ "name": "icheme:alarm_slow_whoop", "stream": false, "attenuation_distance": 48 }]
+  },
+  "alarm_intermittent": {
+    "subtitle": "subtitles.icheme.alarm_intermittent",
+    "sounds": [{ "name": "icheme:alarm_intermittent", "stream": false, "attenuation_distance": 48 }]
+  },
+  "alarm_workshop": {
+    "subtitle": "subtitles.icheme.alarm_workshop",
+    "sounds": [{ "name": "icheme:alarm_workshop", "stream": false, "attenuation_distance": 48 }]
+  },
+  "alarm_motor_siren": {
+    "subtitle": "subtitles.icheme.alarm_motor_siren",
+    "sounds": [{ "name": "icheme:alarm_motor_siren", "stream": false, "attenuation_distance": 48 }]
+  },
+  "alarm_crane_buzzer": {
+    "subtitle": "subtitles.icheme.alarm_crane_buzzer",
+    "sounds": [{ "name": "icheme:alarm_crane_buzzer", "stream": false, "attenuation_distance": 48 }]
+  },
+  "alarm_bell": {
+    "subtitle": "subtitles.icheme.alarm_bell",
+    "sounds": [{ "name": "icheme:alarm_bell", "stream": false, "attenuation_distance": 48 }]
   },
   "pipe_burst_gas": {
     "subtitle": "subtitles.icheme.pipe_burst",

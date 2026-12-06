@@ -407,6 +407,21 @@ public record EquipmentShape(Kind kind, double diameter, double tangentLength, O
         Role(PortClass port) {
             this.port = port;
         }
+
+        /**
+         * The way a nozzle of this role sends its stream by its design: true in, false out, null where the design leaves it to
+         * the plant (a drum's side nozzle, a tank's bottom nozzle: filled and drawn through the same nozzle).
+         */
+        public @Nullable Boolean inlet() {
+            return switch (this) {
+                case SIDE, BOTTOM -> null;
+                case VAPOUR_OUTLET, LIQUID_OUTLET, BOOT_DRAIN, DRAW, PUMPAROUND_DRAW, BOTTOMS, TUBE_OUTLET, SHELL_OUTLET,
+                     PROCESS_OUTLET, DISCHARGE, CONVECTION_OUTLET, RADIANT_OUTLET, PRODUCT, COOLANT_OUTLET, REGENERATION_OUTLET,
+                     EFFLUENT, BLOWDOWN, VENT, EXHAUST, FLUE_GAS, RELIEF, SYNGAS, DRAIN, CONDENSATE, CATALYST_OUTLET,
+                     SOLIDS_OUTLET, OVERFLOW, COLD_WATER_OUTLET, DISTILLATE, WATER_OUTLET -> false;
+                default -> true;
+            };
+        }
     }
 
     /**
@@ -1191,7 +1206,28 @@ public record EquipmentShape(Kind kind, double diameter, double tangentLength, O
         return box()[2];
     }
 
+    /** The box's size in cells along world x, y and z, in one lookup: a fresh array. */
+    public int[] size() {
+        return box().clone();
+    }
+
+    /**
+     * Each shape's box size, built once (bench F4, batch 2026-12-04-test-world-pump-control): renderers ask for it every
+     * frame, and building it builds the shape's nozzles. The values are those {@link #buildBox()} gives; the arrays are never
+     * handed out. Built outside the cache's lock (get, then put), so a build that asks another shape's size cannot recurse
+     * into it; two threads may build the same box once each.
+     */
+    private static final BoundedCache<EquipmentShape, int[]> BOXES = new BoundedCache<>(4096);
+
     private int[] box() {
+        var cached = BOXES.get(this);
+        if (cached != null) return cached;
+        var built = buildBox();
+        BOXES.put(this, built);
+        return built;
+    }
+
+    int[] buildBox() {
         var t = transform();
         var f = frameBox();
         double[] a = t.point(new double[]{f[0], f[1], f[2]}), b = t.point(new double[]{f[3], f[4], f[5]});

@@ -102,15 +102,7 @@ public final class ConduitBlock extends BaseEntityBlock {
             BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
         if (!(level.getBlockEntity(pos) instanceof ConduitBlockEntity cable))
             return Block.box(6, 6, 6, 10, 10, 10);
-        var key = cable.geometry();
-        return LinePieces.shape(
-                level,
-                pos,
-                LineShapes.shape(
-                        key.joints(),
-                        5,
-                        com.wormzjl.icheme.science.equipment.PipeSizes.code(key.medium().outside()),
-                        key.offsets()));
+        return LinePieces.shape(level, pos, LineShapes.conduit(cable.geometry()));
     }
 
     @Override

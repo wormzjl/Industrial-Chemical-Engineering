@@ -42,7 +42,7 @@ final class BalanceStart {
      * open connection at the balanced ends, the passive connections the one-way law closes, the device modes it decided, whether
      * it converged, which junctions it stated (an unknown or an anchored one; the others keep the state they came with), and
      * the receivers of the unknowns no source drives ({@link BalanceNet#rests}), which only the mint states. */
-    record Start(PassiveNetwork graph,double[] lawFlows,boolean[] closed,List<FlowControl.Mode> modes,boolean converged,boolean[] stated,double[][] rests) {
+    record Start(PassiveNetwork graph,double[] lawFlows,boolean[] closed,List<FlowControl.Mode> modes,boolean converged,boolean[] stated,double[][] rests,double[] transported) {
         /** The rest pressure of junction {@code node} on its state {@code state} ({@link BalanceNet#rests}): its lowest receiver's
          * end pressure and the head from it, on that state's density; NaN for a junction some source drives. */
         double rest(int node,FluidThermodynamics.State state) {
@@ -200,7 +200,8 @@ final class BalanceStart {
      * minimum of the co-content (every junction's net inflow zero under every connection's own law: the loss inverted on
      * the drive in the donor's column, saturated at the donor's cap, nothing in a refused direction, a mover's rise or
      * prescribed flow, a filter's cake law) and (2) each junction's state as the upwind mixture of what the balanced flows
-     * deliver, flashed at its balanced pressure (PH); then the law flow of every open connection at the balanced ends and,
+     * deliver, flashed at its balanced pressure (PH); then the law flow of every open connection (where the balance
+     * converged, its own flow before the cap at the balanced ends; else the connection's law on the restated ends) and,
      * where the balance converged, the passive connections the one-way law leaves nothing to carry. A starting point only:
      * no inventory moves.
      *
@@ -227,14 +228,26 @@ final class BalanceStart {
             current=next;
             if(!moved)break;
         }
-        double[] law=new double[edges];boolean[] closed=new boolean[edges];
+        double[] law=new double[edges],transported=new double[edges];boolean[] closed=new boolean[edges];
         for(int e=0;e<edges;e++) {
             var pipe=current.pipes().get(e);
             if(boundaryClosed[e]||modes.get(e)==FlowControl.Mode.CLOSED||modes.get(e)==FlowControl.Mode.INLET_WRONG_PHASE)continue;
             double pa=PortStreams.endPressure(model,current,pipe,pipe.first()),pb=PortStreams.endPressure(model,current,pipe,pipe.second());
-            // A valve whose flow or opening the balance states starts at what the balance gave it, not at its pipe's unthrottled law.
-            boolean stated=pipe.control() instanceof FlowControl.Valve&&(!Double.isNaN(net.prescribed[e])||!Double.isNaN(net.fixedOpenings[e]));
-            law[e]=net.suctionLimited[e]?net.prescribed[e]:stated?net.flow(e,pa,pb):solver.lawFlow(current,pipe,pa,pb);
+            if(net.suctionLimited[e])law[e]=net.prescribed[e];
+            // A converged balance hands the pass the flows it balanced: each connection's own law flow at the balanced ends, in
+            // the densities and columns the balance read, before the cap (a pass's edge unknown), zero where the balance carries
+            // nothing. The connection's law read again on the restated states can reverse it. In island 1808 of the test world's
+            // run 1 each heater coil falls 5 m into a junction 9.18 kPa above its inlet. The balance read the coil's two-phase
+            // crude at 197 to 202 kg/m3 and carried +303 kg/s; the restated states read 161 to 166, under the 187 kg/m3 at which
+            // the fall lifts that rise, and gave -424 kg/s. The junctions those flows leave took nothing, and the first pass
+            // started from nitrogen buffers under crude seeds at residual 714 and held (FEED_STOP_REVIEW.md section 10).
+            else if(converged){law[e]=net.lawFlow(e,net.endAt(e,0,p),net.endAt(e,1,p));transported[e]=net.flow(e,net.endAt(e,0,p),net.endAt(e,1,p));}
+            else {
+                // An unconverged balance's last iterate balances nothing: each connection's law on the restated ends, and a valve
+                // whose flow or opening the balance states starts at what the balance gave it, not at its pipe's unthrottled law.
+                boolean stated=pipe.control() instanceof FlowControl.Valve&&(!Double.isNaN(net.prescribed[e])||!Double.isNaN(net.fixedOpenings[e]));
+                law[e]=stated?net.flow(e,pa,pb):solver.lawFlow(current,pipe,pa,pb);
+            }
             if(!(pipe.control() instanceof FlowControl.Passive)||keep!=null&&keep[e]||!converged)continue;
             // A passive connection the balanced ends can only drive the way its boundary forbids carries nothing this solve
             // (the closure the one-way estimate and the start closures stated by hand). Only ends that balance state it: an
@@ -247,7 +260,9 @@ final class BalanceStart {
         }
         boolean[] stated=new boolean[current.reservoirs().size()];
         for(int i=0;i<stated.length;i++)stated[i]=current.reservoirs().get(i).junction()&&(net.unknown[i]>=0||!Double.isNaN(net.anchor[i]));
-        return new Start(current,law,closed,List.copyOf(modes),converged,stated,net.rests);
+        // Where the balance did not converge, or a connection's law flow is not its own root, the transported flow is the law flow.
+        for(int e=0;e<edges;e++)if(!converged||net.suctionLimited[e]||closed[e])transported[e]=law[e];
+        return new Start(current,law,closed,List.copyOf(modes),converged,stated,net.rests,transported);
     }
     /** The balance of one island on its start states (decision D12's one-way estimate promoted, with every connection's mode): the junction pressures
      * at which every junction's net inflow vanishes, and the junctions' upwind mixtures at those pressures. */
@@ -449,7 +464,11 @@ final class BalanceStart {
         /** The connection's flow at end pressures {@code pa}, {@code pb} (positive first to second): its law in the donor's
          * column and stream, saturated at the donor's cap, nothing in a refused direction; a mover's prescribed flow, or its
          * law with its rise one way. */
-        double flow(int e,double pa,double pb) {
+        double flow(int e,double pa,double pb){return flow(e,pa,pb,false);}
+        /** {@link #flow}'s law flow before the cap: the root the inversion finds (a mover's own law flow, a prescribed flow as
+         * stated), unsaturated; zero where {@link #flow} gives zero. What a pass's edge unknown is. */
+        double lawFlow(int e,double pa,double pb){return flow(e,pa,pb,true);}
+        private double flow(int e,double pa,double pb,boolean law) {
             if(closed[e]||!Double.isNaN(fixedOpenings[e])&&fixedOpenings[e]==0)return 0;
             if(!Double.isNaN(prescribed[e]))return prescribed[e];
             var pipe=graph.pipes().get(e);
@@ -459,18 +478,19 @@ final class BalanceStart {
             double rhoA=tableA?at(a,tableRho[a],pa):rho[e][0]*scale(a,pa),capA=tableA?at(a,tableRhoV[a],pa)*area:cap[e][0]*scale(a,pa),colA=tableA?rhoA:column[e][0]*scale(a,pa);
             double rise=mover[e]?solver.riseLimit(graph,e,rhoA,pa):0;
             double forward=pa-pb-colA*GRAVITY*dz+rise;
-            if(forward>0&&mover[e]&&onLaw[e])return allowed[e][0]?curveFlow(e,forward-rise,rhoA,pa,mu[e][0],capA):0;
-            if(forward>0)return allowed[e][0]?runFlow(e,0,forward,rhoA,mu[e][0],capA):0;
+            if(forward>0&&mover[e]&&onLaw[e])return allowed[e][0]?curveFlow(e,forward-rise,rhoA,pa,mu[e][0],capA,law):0;
+            if(forward>0)return allowed[e][0]?runFlow(e,0,forward,rhoA,mu[e][0],capA,law):0;
             if(mover[e])return 0;
             boolean tableB=tabled(b,pb);
             double rhoB=tableB?at(b,tableRho[b],pb):rho[e][1]*scale(b,pb),capB=tableB?at(b,tableRhoV[b],pb)*area:cap[e][1]*scale(b,pb),colB=tableB?rhoB:column[e][1]*scale(b,pb);
             double reverse=pa-pb-colB*GRAVITY*dz;
-            if(reverse<0)return allowed[e][1]?-runFlow(e,1,-reverse,rhoB,mu[e][1],capB):0;
+            if(reverse<0)return allowed[e][1]?-runFlow(e,1,-reverse,rhoB,mu[e][1],capB,law):0;
             return 0;
         }
-        private double runFlow(int e,int dir,double driving,double rho,double mu,double cap) {
+        /** The run's flow at drive {@code driving}: its law flow, saturated at {@code cap} unless {@code law}. */
+        private double runFlow(int e,int dir,double driving,double rho,double mu,double cap,boolean law) {
             if(!(cap>0))return 0;
-            if(filterR[e][dir]>0)return saturated(driving/filterR[e][dir],cap);
+            if(filterR[e][dir]>0)return law?driving/filterR[e][dir]:saturated(driving/filterR[e][dir],cap);
             var pipe=graph.pipes().get(e);
             // Newton on the law from the last flow found on this end (a bracket grows from it), bisection where a step leaves the bracket.
             // The loss rises strictly with the flow, so the root is unique and the start only saves iterations. The bracket ends
@@ -487,16 +507,17 @@ final class BalanceStart {
                 if(hi<Double.POSITIVE_INFINITY&&hi-lo<=1e-14*hi)break;
             }
             lastQ[e][dir]=q;
-            return saturated(q,cap);
+            return law?q:saturated(q,cap);
         }
         /**
          * The forward flow of mover connection {@code e} on its own law ({@code MOVER_LAW}, batch 2026-11-03-rotating-machinery)
          * at static drive {@code drive} (Pa: the end pressures less the column), with the suction at {@code rho} and
          * {@code pressure}: the law flow q of {@code loss(q) - drive - rise(saturated(q)) = 0}, the Newton's row, whose rise
          * reads the flow the velocity cap lets through. Unique because the loss rises with the law flow and the rise falls.
-         * Newton from the last flow found, bisection where a step leaves the bracket, as {@link #runFlow}.
+         * Newton from the last flow found, bisection where a step leaves the bracket, as {@link #runFlow}. Saturated at
+         * {@code cap} unless {@code law}.
          */
-        private double curveFlow(int e,double drive,double rho,double pressure,double mu,double cap) {
+        private double curveFlow(int e,double drive,double rho,double pressure,double mu,double cap,boolean law) {
             if(!(cap>0))return 0;
             var pipe=graph.pipes().get(e);
             double nominal=rho*((FlowControl.Mover)pipe.control()).targetVolumeFlow();
@@ -511,7 +532,7 @@ final class BalanceStart {
                 if(hi<Double.POSITIVE_INFINITY&&hi-lo<=1e-14*hi)break;
             }
             lastQ[e][0]=q;
-            return saturated(q,cap);
+            return law?q:saturated(q,cap);
         }
         private double endAt(int e,int end,double[] p){var pipe=graph.pipes().get(e);int node=end==0?pipe.first():pipe.second();return unknown[node]>=0?p[node]:!Double.isNaN(anchor[node])?anchor[node]:endP[e][end];}
         double residual(double[] p,double[] residual,double[][] jacobian) {

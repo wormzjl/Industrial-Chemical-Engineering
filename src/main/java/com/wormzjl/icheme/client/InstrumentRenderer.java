@@ -215,7 +215,8 @@ public final class InstrumentRenderer {
         var selected=draft==null?null:InstrumentHosts.select(hosts,mc.player.getEyePosition(),mc.player.getLookAngle(),mc.player.blockInteractionRange(),draft.kind(),false);
         // A click on a vessel installs at its place out of reach too (InstrumentHosts.installable): the place it would take shows aimed.
         if(draft!=null&&selected==null)selected=InstrumentHosts.clickedMount(mc.player,draft.kind());
-        var clicked=levelGauge||blanketValve||reliefValve?InstrumentHosts.clicked(mc.player):null;
+        var clicked=levelGauge||blanketValve?InstrumentHosts.clicked(mc.player):null;
+        var clickedRelief=reliefValve?InstrumentHosts.clickedFitting(mc.player,Instrument.Type.SAFETY_VALVE):null;
         // A pipe shows a sensor's ghost only on the tap a click would take, on the pipe aimed at (owner, 2026-12-01: the
         // ghosts on every pipe in reach were everywhere); equipment keeps its ghosts within 8 m.
         var pipeSensor=sensorDraft==null?null:InstrumentHosts.pipeSensor(mc.player,sensorDraft);
@@ -234,9 +235,8 @@ public final class InstrumentRenderer {
             if(sensorDraft!=null)for(var mount:Sensor.mounts(host,sensorDraft)){
                 if(host.pipe()?pipeSensor==null||pipeSensor.host().identity()!=host.identity()||!pipeSensor.mount().id().equals(mount.id()):mount.centre().distanceToSqr(mc.player.getEyePosition())>64)continue;
                 boolean occupied=host.metadata().sensors().stream().anyMatch(s->s.key().mount().equals(mount.id()))||host.metadata().installed().stream().anyMatch(s->s.key().mount().equals(mount.id()))||host.pipe()&&!mount.id().equals("valve_sensor")&&host.occupied(mount);
-                boolean blocked=occupied||!InstrumentHosts.clear(mc.level,host,mount);
-                if(!occupied){drawSensor(pose,buffers,mount,camera,sensorDraft,70,!host.pipe());drawRootGhost(pose,buffers,host,mount,camera,0x779ba9,70);}
-                outline(pose,buffers,mount,camera,blocked?0xad7770:0x73a38e);
+                if(!occupied){drawSensor(pose,buffers,mount,camera,sensorDraft,70,!host.pipe());drawRootGhost(pose,buffers,host,mount,camera,GHOST_IDLE,70);}
+                outline(pose,buffers,mount,camera,occupied?GHOST_BLOCKED:GHOST_AIMED);
             }
             for(var dial:plan.dials) {
                 int tier=DIALS.of(dial.seen,view.pixels(DIAL,dial.mount.centre().distanceToSqr(camera)));
@@ -253,11 +253,9 @@ public final class InstrumentRenderer {
                 var mount=InstrumentHosts.BlanketValve.of(host);
                 boolean on=clicked!=null&&clicked.identity()==host.identity();
                 if(mount!=null&&(on||mount.bounds().distanceToSqr(mc.player.getEyePosition())<=64)){
-                    boolean clear=InstrumentHosts.clear(mc.level,host,mount);
-                    var hit=mount.bounds().clip(mc.player.getEyePosition(),mc.player.getEyePosition().add(mc.player.getLookAngle().scale(mc.player.blockInteractionRange())));
-                    boolean aimed=on||hit.isPresent()&&InstrumentHosts.reachable(mc.player,host,mount);
-                    drawBlanketValve(pose,buffers,host,camera,clear?(aimed?0x73a38e:0x779ba9):0xad7770,aimed?64:40);
-                    outline(pose,buffers,mount,camera,clear?0x73a38e:0xad7770);
+                    var ghost=ghost(mc.player,host,mount,on);
+                    drawBlanketValve(pose,buffers,host,camera,ghost.tint(),ghost.alpha());
+                    outline(pose,buffers,mount,camera,ghost.outline());
                 }
             }
             // A pressure safety valve (same batch): on a drum's second flange or on a pipe, drawn where fitted, a ghost while its item is held.
@@ -266,35 +264,31 @@ public final class InstrumentRenderer {
                 if(mount!=null&&frustum.isVisible(mount.bounds())&&view.pixels(.4,mount.bounds().getCenter().distanceToSqr(camera))>=3)drawReliefValve(pose,buffers,host,mount,camera,-1,255);
             }else if(reliefValve&&(!host.pipe()||host.metadata().installed().isEmpty()&&host.metadata().sensors().isEmpty()&&InstrumentHosts.legacy(host.entity().getBlockState())==null)){
                 var mount=InstrumentHosts.ReliefValve.of(host,InstrumentHosts.toward(mc.player.getLookAngle()));
-                boolean on=clicked!=null&&clicked.identity()==host.identity();
+                boolean on=clickedRelief!=null&&clickedRelief.host().identity()==host.identity();
                 if(mount!=null&&(on||mount.bounds().distanceToSqr(mc.player.getEyePosition())<=64)){
-                    boolean clear=InstrumentHosts.clear(mc.level,host,mount);
-                    var hit=mount.bounds().clip(mc.player.getEyePosition(),mc.player.getEyePosition().add(mc.player.getLookAngle().scale(mc.player.blockInteractionRange())));
-                    boolean aimed=on||hit.isPresent()&&InstrumentHosts.reachable(mc.player,host,mount);
-                    if(!host.pipe()||aimed){
-                        drawReliefValve(pose,buffers,host,mount,camera,clear?(aimed?0x73a38e:0x779ba9):0xad7770,aimed?64:40);
-                        outline(pose,buffers,mount,camera,clear?0x73a38e:0xad7770);
+                    var ghost=ghost(mc.player,host,mount,on);
+                    if(!host.pipe()||ghost.pointed()){
+                        drawReliefValve(pose,buffers,host,mount,camera,ghost.tint(),ghost.alpha());
+                        outline(pose,buffers,mount,camera,ghost.outline());
                     }
                 }
             }
             if(levelGauge){
                 var mount=InstrumentHosts.LevelGauge.of(host);
                 boolean on=clicked!=null&&clicked.identity()==host.identity();
-                if(mount!=null&&(on||mount.bounds().distanceToSqr(mc.player.getEyePosition())<=64)&&!host.metadata().levelGauge()){
-                    boolean clear=InstrumentHosts.clear(mc.level,host,mount);
-                    var hit=mount.bounds().clip(mc.player.getEyePosition(),mc.player.getEyePosition().add(mc.player.getLookAngle().scale(mc.player.blockInteractionRange())));
-                    boolean aimed=on||hit.isPresent()&&InstrumentHosts.reachable(mc.player,host,mount);
-                    drawLevelGhost(pose,buffers,host,camera,clear?(aimed?0x73a38e:0x779ba9):0xad7770,aimed?64:40);
+                if(mount!=null&&(on||mount.bounds().distanceToSqr(mc.player.getEyePosition())<=64)&&host.metadata().fitting()==null){
+                    var ghost=ghost(mc.player,host,mount,on);
+                    drawLevelGhost(pose,buffers,host,camera,ghost.tint(),ghost.alpha());
                 }
             }
             if(draft!=null&&!host.pipe())for(var mount:host.mounts()) {
                 boolean chosen=selected!=null&&selected.host().identity()==host.identity()&&selected.mount().id().equals(mount.id());
                 if(!mount.kinds().contains(draft.kind())||!chosen&&mount.centre().distanceToSqr(mc.player.getEyePosition())>64)continue;
-                boolean blocked=host.occupied(mount)||!InstrumentHosts.clear(mc.level,host,mount);
-                boolean aimed=chosen&&InstrumentHosts.installable(mc.player,host,mount);
-                int colour=blocked?0xad7770:aimed?0x73a38e:0x779ba9;
+                boolean occupied=host.occupied(mount);
+                boolean aimed=chosen&&InstrumentHosts.aimed(mc.player,host,mount);
+                int colour=occupied?GHOST_BLOCKED:aimed?GHOST_AIMED:GHOST_IDLE;
                 // Occupied instruments already supply the silhouette. An outline avoids coincident ghost/model planes.
-                if(!blocked){drawGhostDial(pose,buffers,mount,camera,aimed?88:56);drawRootGhost(pose,buffers,host,mount,camera,colour,aimed?88:56);}
+                if(!occupied){drawGhostDial(pose,buffers,mount,camera,aimed?88:56);drawRootGhost(pose,buffers,host,mount,camera,colour,aimed?88:56);}
                 outline(pose,buffers,mount,camera,colour);
             }
         }
@@ -306,6 +300,21 @@ public final class InstrumentRenderer {
         flushWiring(event,pose,buffers,camera);
         buffers.endBatch(TYPE);buffers.endBatch(GHOST);buffers.endBatch(RenderType.lines());
         com.wormzjl.icheme.client.fx.FxStats.add(com.wormzjl.icheme.client.fx.FxStats.Counter.WIRING_NS,System.nanoTime()-started);
+    }
+    /** Placement ghost colours: free, aimed where the server would install, blocked where the place is occupied. */
+    private static final int GHOST_IDLE=0x779ba9,GHOST_AIMED=0x73a38e,GHOST_BLOCKED=0xad7770;
+    /** A fitting's placement ghost: whether the player points at it, its tint and alpha, and its outline's colour. */
+    private record Ghost(boolean pointed,int tint,int alpha,int outline){}
+    /**
+     * The placement ghost of fitting {@code mount} on {@code host}, by the server's install rule
+     * ({@link InstrumentHosts#installable}): aimed where the player points at it or clicks its host ({@code clicked}) and {@link InstrumentHosts#aimed} holds, free
+     * otherwise.
+     */
+    private static Ghost ghost(net.minecraft.world.entity.player.Player player,InstrumentHosts.Host host,Instrument.Selectable mount,boolean clicked){
+        var eye=player.getEyePosition();
+        boolean pointed=clicked||mount.bounds().clip(eye,eye.add(player.getLookAngle().scale(player.blockInteractionRange()))).isPresent();
+        boolean aimed=pointed&&InstrumentHosts.aimed(player,host,mount);
+        return new Ghost(pointed,aimed?GHOST_AIMED:GHOST_IDLE,aimed?64:40,GHOST_AIMED);
     }
     private static void drawRootGhost(PoseStack pose,MultiBufferSource buffers,InstrumentHosts.Host host,Instrument.Mount mount,Vec3 camera,int colour,int alpha){
         if(!(host.entity() instanceof com.wormzjl.icheme.world.level.block.entity.EquipmentShellBlockEntity shell))return;
@@ -647,7 +656,7 @@ public final class InstrumentRenderer {
         if(host.entity() instanceof com.wormzjl.icheme.world.level.block.entity.EquipmentShellBlockEntity shell){var out=net.minecraft.core.Direction.valueOf(mount.face().name());faces=com.wormzjl.icheme.science.equipment.ShapeRasterizer.reliefValve(shell.shape(),out.getAxis().ordinal(),out.getAxisDirection().getStep());origin=shell.origin();}
         else if(host.entity() instanceof com.wormzjl.icheme.world.level.block.entity.FluidDeviceBlockEntity pipe){
             var face=net.minecraft.core.Direction.valueOf(mount.face().name());var state=pipe.getBlockState();
-            var axis=InstrumentHosts.ReliefValve.pipeAxis(com.wormzjl.icheme.world.level.block.FluidDeviceBlock.connectionMask(state),state.getValue(com.wormzjl.icheme.world.level.block.FluidDeviceBlock.FACING));
+            var axis=InstrumentHosts.ReliefValve.pipeAxis(InstrumentHosts.ReliefValve.runFaces(pipe),state.getValue(com.wormzjl.icheme.world.level.block.FluidDeviceBlock.FACING));
             faces=com.wormzjl.icheme.science.equipment.ShapeRasterizer.reliefValveOnPipe(face.getAxis().ordinal(),face.getAxisDirection().getStep(),axis.ordinal(),com.wormzjl.icheme.science.equipment.PipeSizes.outside(pipe.bore()));origin=pipe.getBlockPos();
         }else return;
         var consumer=buffers.getBuffer(alpha==255?TYPE:GHOST);

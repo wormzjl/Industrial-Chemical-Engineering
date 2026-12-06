@@ -81,7 +81,17 @@ public final class ScrollView {
     }
 
     private int thumb() {
-        return content <= 0 ? viewport.h() : Math.min(viewport.h(), Math.max(18, viewport.h() * viewport.h() / content));
+        return thumbHeight(viewport.h(), content);
+    }
+
+    /** A bar's thumb for content {@code contentHeight} tall seen through a view as tall as {@code bar}, at {@code offset}. */
+    public static Rect thumb(Rect bar, int contentHeight, int offset) {
+        int size = thumbHeight(bar.h(), contentHeight), max = Math.max(0, contentHeight - bar.h());
+        return new Rect(bar.x(), bar.y() + (max == 0 ? 0 : (bar.h() - size) * Math.clamp(offset, 0, max) / max), bar.w(), size);
+    }
+
+    private static int thumbHeight(int view, int content) {
+        return content <= 0 ? view : Math.min(view, Math.max(18, view * view / content));
     }
 
     public boolean wheel(double x, double y, double delta) {
@@ -119,7 +129,6 @@ public final class ScrollView {
 
     public void drawBar(Canvas c, Skin skin) {
         if (!shown || max() == 0) return;
-        int at = (viewport.h() - thumb()) * offset / max();
-        skin.scrollbar(c, new Rect(barX, viewport.y(), BAR, viewport.h()), new Rect(barX, viewport.y() + at, BAR, thumb()), dragging);
+        skin.scrollbar(c, bar(), thumb(bar(), content, offset), dragging);
     }
 }

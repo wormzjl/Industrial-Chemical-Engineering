@@ -38,7 +38,7 @@ and plans the ports, is `runtime/fluid/ColumnOperation` ([column-run.md](column-
 | [`Setpoints`](../../../src/main/java/com/wormzjl/icheme/science/plant/column/Setpoints.java) | The player's numbers, a fact: design and set feed rate, condenser temperature, reflux ratio; reboiler, steam, draws and pumparounds per mole of feed; `of(point)`, `withFeedRate` (capped at the design rate), `withCondenserTemperature`, `withRefluxRatio`, `withReboilerPerFeed`, `withSteamPerFeed`, `withDrawPerFeed`, `withPumparoundPerFeed` (a controller's plans, brief 17), `intensivelyDiffers`, `compatible` | 115 |
 | [`PortConditions`](../../../src/main/java/com/wormzjl/icheme/science/plant/column/PortConditions.java) | A port's pressure and temperature estimated from the design (`estimate`); a stage's pressure (`stage`) and a port's on a given tray interval (`pressure`) | 62 |
 | [`SplitTable`](../../../src/main/java/com/wormzjl/icheme/science/plant/column/SplitTable.java) | The table: `axis`, `products` (`Product`: port, index, recovery by component, temperature, pressure), `reboilerPerFeed`, `pumparoundPerFeed`, `condenserPerFeed`, `reference` (`Reference`), `held`, `condenserWaterPerFeed`, `waterBelow`, `airArea` (`FAN_STEPS` fan speeds), `flood` (`Flood`, `NONE`), `pumparoundDraw`, `sump` (`Sump`: the normal level's volume, `ColumnTrays.sumpVolume` of the solve's diameter, and the bottoms' liquid molar volume; `NONE` at a prescribed drop; `residence`, the bottom site's time, [column-run.md](column-run.md)); `Reference.pumparounds` (the duties per feed it was solved at); `of`, `split`, `perFeed`, `product`, `waterShare`, `waterTakes`, `airFeed`, `fans`, `withFlood`, `withPumparoundDraw`, `drawTemperature`, `bottomsTemperature`; `WATER_ALWAYS`, `WATER_NEVER` | 512 |
-| [`ColumnCycle`](../../../src/main/java/com/wormzjl/icheme/science/plant/column/ColumnCycle.java) | One cycle as arithmetic: `Account`, `Rooms` (what each utility can still pass, the air's most feed, unpowered fans and pumps, the trays' capacity left `trays`, 1 clean; `NONE`, `withTrays`), `Step` (`conditions`, `binding`, `tripped`), `step`; `TRIP_DEPARTURE` | 455 |
+| [`ColumnCycle`](../../../src/main/java/com/wormzjl/icheme/science/plant/column/ColumnCycle.java) | One cycle as arithmetic: `Account`, `Rooms` (what each utility can still pass, the air's most feed, unpowered fans and pumps, the trays' capacity left `trays`, 1 clean; `NONE`, `withTrays`), `Step` (`conditions`, `binding`, `tripped`, `passing`), `step`; `TRIP_DEPARTURE` | 448 |
 | [`Condition`](../../../src/main/java/com/wormzjl/icheme/science/plant/column/Condition.java) | One constant per failure, each in one `Rank` (`NOT_READY`, `NOTICE`, `LIMIT`, `OFF_TABLE`, `TRIP`) with its status word. `Active` carries the condition, value, index and text. A full outlet also carries its port identity for the Operation readout. `binding`, `find`, `HIGH_LOAD_FRACTION`, `MAX_TEXT`, `RULE_A` | 149 |
 | [`ColumnStatus`](../../../src/main/java/com/wormzjl/icheme/science/plant/column/ColumnStatus.java) | `phase` and `line` from a condition list: one pure formatter | 76 |
 | [`Refusal`](../../../src/main/java/com/wormzjl/icheme/science/plant/column/Refusal.java) | Every Start and first-solve refusal as a constant with its text (`text(parameters)`): `FIRST_SOLVE`, `NO_NOZZLE`, `TOO_MANY_UTILITY_UNITS`, `NO_DRIVER` among them | 48 |
@@ -73,9 +73,9 @@ and plans the ports, is `runtime/fluid/ColumnOperation` ([column-run.md](column-
    share taken), never a feed cut. It closes the condenser duty: energy out less energy in, less the reboiler at the
    table's ratio and the pumparounds as booked.
 4. It trips (`CLOSURE`) where the condenser would heat the overhead or depart more than `TRIP_DEPARTURE` from the
-   solved duty plus what the pumparounds left it. A trip where the condenser would heat, or of a state standing
-   refused, passes the feed (`PASSING`): the bottoms take the feed's moles and energy as taken, with no duty and no
-   steam, bounded by the feed and the bottoms' room; a table without a bottoms holds instead (takes nothing). Otherwise
+   solved duty plus what the pumparounds left it. Every trip passes the feed (`PASSING`): the bottoms
+   take the feed's moles and energy as taken, with no duty and no steam, bounded by the feed and the bottoms' room, and
+   the trip still asks its solve; a table without a bottoms holds instead (takes nothing). Otherwise
    it adds `HIGH_LOAD` where the worst tray stands at `HIGH_LOAD_FRACTION` of flood or more.
 5. `ColumnStatus.phase` and `line` make the status from the step's conditions.
 
@@ -213,4 +213,4 @@ Numbers: [FORMATS.md](../FORMATS.md).
 - The sheet's feed water still goes its own way: an aqueous liquid in the feed is refused there, and its water joins V3
   as steam at the feed tray with no superheat test, where this solve lets water V3 does not admit follow the distillate.
 
-**Snapshot:** `bfb1f9b4c`, 2026-11-30.
+**Snapshot:** `940246337`, 2026-12-06.

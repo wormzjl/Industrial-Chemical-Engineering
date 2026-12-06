@@ -64,7 +64,9 @@ final class ExchangerDesign extends UnitDesign {
         double channel = .5 * d + .2, zn = Math.ceil(.08 + channel / 2 - .5) + .5;
         double c0 = zn - channel / 2 - .08, ch1 = zn + channel / 2, s0 = ch1 + .1, s1 = s0 + .95 * u.shape.tangentLength(), end = s1 + .1;
         var f = new Frame(new double[]{a, y, 0}, new double[]{0, 0, 1}, new double[]{0, 1, 0});
-        u.mesh.ring(f, 0, rim, c0, c0 + .08, n, 3, Material.BODY_FLANGE);
+        u.mesh.hoop(f, r, rim, c0, c0 + .08, n, Material.BODY_FLANGE);
+        u.mesh.annulus(f, 0, r, c0, n, -1, Material.SHELL);
+        u.mesh.annulus(f, 0, r, c0 + .08, n, 1, Material.SHELL);
         u.mesh.bolts(f, d, r, rim, c0, -1, bolts, Material.BOLT);
         u.mesh.prism(f, r, c0 + .08, ch1, n, Material.SHELL);
         u.mesh.ring(f, r, rim, ch1, s0, n, 3, Material.BODY_FLANGE);
@@ -80,8 +82,8 @@ final class ExchangerDesign extends UnitDesign {
         u.round(a, y, c0, end, r);
 
         double tube = Math.min(PipeSizes.MAX_OUTSIDE, .4 * d), shellOd = Math.min(PipeSizes.MAX_OUTSIDE, d / 2), flange = PipeSizes.flange(shellOd);
-        u.nozzles.add(ProcessUnit.radial(Role.TUBE_INLET, a, y, r, n, zn, -1, ColumnStructure.size(.25 * d, tube)));
-        u.nozzles.add(ProcessUnit.radial(Role.TUBE_OUTLET, a, y, r, n, zn, 1, ColumnStructure.size(.25 * d, tube)));
+        u.radialNozzle(ProcessUnit.radial(Role.TUBE_INLET, a, y, r, n, zn, -1, ColumnStructure.size(.25 * d, tube)), r, n);
+        u.radialNozzle(ProcessUnit.radial(Role.TUBE_OUTLET, a, y, r, n, zn, 1, ColumnStructure.size(.25 * d, tube)), r, n);
         // The shell nozzles near the tubesheets, two rows at least behind the channel's (one free block between pipes).
         double zIn = Math.max(Math.floor(s1 - flange / 2 - .1 - .5) + .5, zn + 2), zOut = Math.max(Math.ceil(s0 + flange / 2 + .1 - .5) + .5, zn + 2);
         var layout=u.shape.exchangerType().layout();
@@ -89,11 +91,12 @@ final class ExchangerDesign extends UnitDesign {
             // TEMA X-shell: distribution and collection are internal; the outer pressure shell stays cylindrical.
             zIn=zOut=Math.max(zn+2,Math.floor((s0+s1)/2)+.5);
         }
-        u.nozzles.add(ProcessUnit.radial(Role.SHELL_INLET, a, y, r, n, zIn, 1, ColumnStructure.size(.3 * d, shellOd)));
-        u.nozzles.add(ProcessUnit.radial(Role.SHELL_OUTLET, a, y, r, n, zOut, -1, ColumnStructure.size(.3 * d, shellOd)));
+        u.radialNozzle(ProcessUnit.radial(Role.SHELL_INLET, a, y, r, n, zIn, 1, ColumnStructure.size(.3 * d, shellOd)), r, n);
+        u.radialNozzle(ProcessUnit.radial(Role.SHELL_OUTLET, a, y, r, n, zOut, -1, ColumnStructure.size(.3 * d, shellOd)), r, n);
         // The saddles a fifth of the shell in from its ends, off the pipe blocks under the tube inlet and the shell outlet.
         double w = ProcessUnit.saddleWidth(r), length = s1 - s0;
         u.saddle(ProcessUnit.saddleAt(s0 + .2 * length, w, s0, s1, zn, zOut), a, y, r, w, 0);
         u.saddle(ProcessUnit.saddleAt(s1 - .2 * length, w, s0, s1, zn, zOut), a, y, r, w, 0);
     }
+
 }

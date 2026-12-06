@@ -4,6 +4,7 @@ import com.wormzjl.icheme.network.TutorialNetwork;
 import com.wormzjl.icheme.science.tutorial.guide.Guide;
 import com.wormzjl.icheme.science.tutorial.guide.GuideFile;
 import com.wormzjl.icheme.science.tutorial.guide.Progress;
+import net.minecraft.client.gui.screens.Screen;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 import java.util.Set;
@@ -48,6 +49,14 @@ public final class GuideClient {
     public static void openPage(String id) {
         var mc = net.minecraft.client.Minecraft.getInstance();
         mc.tell(() -> mc.setScreen(GuideScreen.page(id)));
+    }
+
+    /** Looks up an item in the catalogue. Closing it returns to the screen that invoked the shortcut. */
+    public static void openItemGuide(String itemId, Screen parent) {
+        var mc = net.minecraft.client.Minecraft.getInstance();
+        mc.tell(() -> {
+            if (mc.screen == parent) mc.setScreen(new GuideItemsScreen(parent, GuideScreen.lookup(parent), itemId));
+        });
     }
 
     /**

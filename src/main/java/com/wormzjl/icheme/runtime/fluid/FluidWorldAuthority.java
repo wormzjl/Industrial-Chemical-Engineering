@@ -3,6 +3,8 @@ package com.wormzjl.icheme.runtime.fluid;
 import com.wormzjl.icheme.science.equipment.TurbineExhaustLayout;
 import com.wormzjl.icheme.science.equipment.ShapeRasterizer;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
+import com.wormzjl.icheme.science.equipment.Paint;
+import com.wormzjl.icheme.science.equipment.RackGeometry;
 import com.wormzjl.icheme.IChemE;
 import com.wormzjl.icheme.science.fluid.network.*;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
@@ -17,14 +19,23 @@ import com.wormzjl.icheme.world.level.block.EquipmentStructure;
 import com.wormzjl.icheme.world.level.block.ExchangerPipeConnection;
 import com.wormzjl.icheme.world.level.block.EquipmentShellBlock;
 import com.wormzjl.icheme.world.level.block.FluidDeviceBlock;
+import com.wormzjl.icheme.world.level.block.LinePlacement;
+import com.wormzjl.icheme.world.level.block.LineTarget;
+import com.wormzjl.icheme.world.level.block.PipeRackBlock;
+import com.wormzjl.icheme.world.level.block.Positions;
 import com.wormzjl.icheme.world.level.block.entity.EquipmentShellBlockEntity;
 import com.wormzjl.icheme.world.level.block.entity.FluidDeviceBlockEntity;
+import com.wormzjl.icheme.world.level.block.entity.PipeRackBlockEntity;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
 import java.util.*;
 
 /** Server-owned hydraulic authority. Chunk events bind placed devices; engine buckets publish process presentation. */
@@ -104,7 +115,8 @@ public final class FluidWorldAuthority implements AutoCloseable {
     /** Engine-owned presentation: loaded devices and open menus, updated on their island's bucket only. */
     final FluidPresentation<com.wormzjl.icheme.world.inventory.FluidDeviceMenu> presentation;
     /** Complete immutable snapshots from the last bucket; bounded by loaded/open devices, never player replies. */
-    private final Map<Long,com.wormzjl.icheme.network.FluidNetwork.MenuData> publishedMenuData=new HashMap<>();
+    private record PublishedMenu(com.wormzjl.icheme.network.FluidNetwork.MenuData data,long controlTopology) {}
+    private final Map<Long,PublishedMenu> publishedMenuData=new HashMap<>();
     /** The requested world-space displays, their watchers and what each last published (code base review R8, R9). */
     private final Displays displays=new Displays(this);
     /** What a placed, changed or removed device does to the ledger (code base review R8). */
@@ -154,7 +166,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
             chunks.indexStructure(origin,structure,true);nozzles.index(origin,structure,true);rememberTrim(origin,null,structure);
         });
         presentation=new FluidPresentation<>(new PresentationHost(),topology.onlineTick());
-        var settings=new IslandCoordinator.Settings(options.wallBudgetNanos(),options.wallBudgetNanos()*3/4,64,options.adaptiveCadence(),options.initialCadenceTicks(),options.certificates()).withTime(options.time());
+        var settings=new IslandCoordinator.Settings(options.wallBudgetNanos(),options.wallBudgetNanos()*3/4,64,options.adaptiveCadence(),options.initialCadenceTicks(),options.certificates()).withTime(options.time()).withJobLimit(options.jobLimitNanos());
         // Island clocks read the world's online tick: one epoch increment per tick advances every island.
         runtime=new MinecraftFluidRuntime(server,this::published,settings,topology::onlineTick);
         runtime.coordinator().onReplayed(this::replayed);
@@ -1911,8 +1923,98 @@ public final class FluidWorldAuthority implements AutoCloseable {
         owned();var u=column(master);if(u==null)return;
         columns.stop(u.id(),true,edits->submit(edits,topology.nextIdentity()));data.setDirty();
     }
-    /** The most pipes one line resize changes; a longer line is refused whole. */
+    /** The most pipes one pipeline-tool action changes; a longer line is refused whole. */
     public static final int LINE_LIMIT=4096;
+    /** A paint request refused before changing any device or rack lane. */
+    public static final int PAINT_REFUSED = -2;
+
+    /**
+     * Repaints the pipe or rack lane under a tool hit, or the same physical run a line resize follows.
+     * A running column can own the flow through a pipe while its finish remains editable.
+     * Returns the number selected (including pipes already painted), zero on a miss, -1 above {@link #LINE_LIMIT},
+     * or {@link #PAINT_REFUSED} if a target cannot be edited or its loaded copy and registration disagree.
+     */
+    public int repaintPipe(ServerPlayer player, BlockPos at, Direction face, Vec3 hit, ItemStack tool,
+                           boolean wholeLine, int primary, int secondary) {
+        owned();
+        if (closed || player.server != server || !player.mayBuild() || player.isSpectator()
+                || !Paint.line(primary) || !Paint.line(secondary) || !LinePlacement.editable(player, at)
+                || !player.mayUseItemAt(at, face, tool)) return PAINT_REFUSED;
+        var level = player.serverLevel();
+        var local = new Vec3(Math.clamp(hit.x - at.getX(), 0, 1), Math.clamp(hit.y - at.getY(), 0, 1),
+                Math.clamp(hit.z - at.getZ(), 0, 1));
+        var target = PipeRackBlockEntity.target(level, new LineTarget(null, at, face, local, 0));
+        at = target.clicked();
+        face = target.face();
+        if (!LinePlacement.editable(player, at) || !player.mayUseItemAt(at, face, tool)) return PAINT_REFUSED;
+        var position = Positions.of(level, at);
+        long identity;
+        var clicked = level.getBlockEntity(at);
+        if (clicked instanceof FluidDeviceBlockEntity pipe && pipe.getBlockState().getBlock() instanceof FluidDeviceBlock block
+                && block.kind() == TopologyCompiler.Kind.PIPE) {
+            identity = pipe.fluidIdentity();
+        } else if (clicked instanceof PipeRackBlockEntity rack && rack.getBlockState().getBlock() instanceof PipeRackBlock) {
+            PipeRackBlockEntity.Lane lane;
+            if (target.lane() > 0) {
+                lane = rack.lanes().stream().filter(candidate -> candidate.option() + 1 == target.lane()).findFirst().orElse(null);
+                if (lane == null) return PAINT_REFUSED;
+            } else {
+                var pick = rack.pick(local.x, local.y, local.z);
+                if (pick.lane() < 0) return 0;
+                lane = rack.lanes().get(pick.lane());
+            }
+            position = new PhysicalFluidTopology.Position(position.dimension(), at.getX(), at.getY(), at.getZ(), lane.option() + 1);
+            identity = lane.identity();
+        } else return 0;
+        var start = topology.latestAt(position);
+        if (start == null || start.device().id() != identity || start.device().kind() != TopologyCompiler.Kind.PIPE)
+            return PAINT_REFUSED;
+        var line = wholeLine ? PhysicalFluidTopology.line(p -> {
+            var record = topology.latestAt(p);
+            return record == null ? null : record.device();
+        }, start.device(), LINE_LIMIT) : List.of(start.device());
+        if (line == null) return -1;
+
+        var pipes = new ArrayList<FluidDeviceBlockEntity>();
+        var racks = new LinkedHashMap<PipeRackBlockEntity, Set<Long>>();
+        for (var device : line) {
+            var pos = device.position();
+            var cell = new BlockPos(pos.x(), pos.y(), pos.z());
+            if (device.held() || !LinePlacement.editable(player, cell)
+                    || !player.mayUseItemAt(cell, face, tool)) return PAINT_REFUSED;
+            int seam = RackGeometry.seamSide(pos.lane() - 1);
+            if (seam >= 0) {
+                var flank = cell.relative(Direction.values()[seam]);
+                if (!LinePlacement.editable(player, flank) || !player.mayUseItemAt(flank, face, tool))
+                    return PAINT_REFUSED;
+            }
+            var copy = level.getBlockEntity(cell);
+            if (copy instanceof FluidDeviceBlockEntity pipe && !pipe.isRemoved() && pipe.fluidIdentity() == device.id()
+                    && pipe.getBlockState().getBlock() instanceof FluidDeviceBlock && pipe.standsFor(device)) {
+                pipes.add(pipe);
+            } else if (copy instanceof PipeRackBlockEntity rack && !rack.isRemoved() && pos.lane() > 0 && !device.port()
+                    && rack.getBlockState().getBlock() instanceof PipeRackBlock
+                    && rack.lanes().stream().anyMatch(lane -> lane.identity() == device.id() && lane.option() + 1 == pos.lane())) {
+                var frame = topology.rack(device.id());
+                if (frame != null && !frame.equals(PipeRackBlock.frame(rack.getBlockState()))) return PAINT_REFUSED;
+                racks.computeIfAbsent(rack, ignored -> new HashSet<>()).add(device.id());
+            } else return PAINT_REFUSED;
+        }
+
+        var paint = new WorldTopologyLedger.LinePaint(primary, secondary);
+        var saved = paint.bare() ? null : paint;
+        boolean changed = false;
+        for (var device : line) {
+            if (Objects.equals(topology.paint(device.id()), saved)) continue;
+            topology.paint(device.id(), saved);
+            changed = true;
+        }
+        if (changed) data.setDirty();
+        for (var pipe : pipes) pipe.applyLinePaint(paint);
+        racks.forEach((rack, lanes) -> rack.applyLinePaint(lanes, paint));
+        return line.size();
+    }
+
     /** Resizes the pipe line through pipe {@code id} as one event: see {@link PhysicalRegistry#resizeLine}. */
     public int resizeLine(long id,double diameter,java.util.function.ToDoubleFunction<PhysicalFluidTopology.Device> largest) {
         return resizeLine(id,diameter,largest,(event,pipes,stepped)->{});
@@ -2478,13 +2580,14 @@ public final class FluidWorldAuthority implements AutoCloseable {
     public boolean removePipeAccessory(long id){owned();return registry.removePipeAccessory(id);}
     /** {@link #removePipeAccessory(long)}, the pipe's minor loss less {@code plate} (an orifice plate's K): see {@link PhysicalRegistry#removePipeAccessory(long,double)}. */
     public boolean removePipeAccessory(long id,double plate){owned();return registry.removePipeAccessory(id,plate);}
-    public record InstrumentReading(double pressure,double temperature,boolean flowing,double massFlow,Double volumeFlow){public InstrumentReading(double pressure,double temperature,boolean flowing){this(pressure,temperature,flowing,0,0.0);}}
+    /** A pipe instrument's reading; {@code density}, kg/m³, the fluid's in the observed pipe (NaN where none is known). */
+    public record InstrumentReading(double pressure,double temperature,boolean flowing,double massFlow,Double volumeFlow,double density){public InstrumentReading(double pressure,double temperature,boolean flowing){this(pressure,temperature,flowing,0,0.0,Double.NaN);}}
     /** A pipe's instrument reading: its observations in its island's last solved interval, which carry no compound amounts, so
      * they are read as stored, with no island snapshot, preview or world-list padding (code base review R1). */
     public InstrumentReading instrumentPipeReading(long id){owned();Long owner=registry.owner(id);if(owner==null)return null;var r=registrations().get(id);if(r==null)return null;var last=runtime.coordinator().lastResult(owner);if(last.isEmpty())return null;
         for(var observed:last.get().observations())for(var sample:observed.flowSamples())if(sample.host()==id)
-            return new InstrumentReading(sample.pressure(),observed.temperature(),observed.flowing(),sample.massFlow(),sample.volumeFlow());
-        for(var mapping:registry.pipeViews(id)){if(!Double.isFinite(mapping.tap()))continue;for(var observed:last.get().observations())if(observed.pipe()==mapping.pipeId())return new InstrumentReading(observed.pressure(mapping.tap(),r.device().position().y(),!mapping.forward()),observed.temperature(),observed.flowing(),observed.massFlow()*(mapping.forward()?1:-1),observed.density()>0?observed.massFlow()/observed.density()*(mapping.forward()?1:-1):0);}return null;}
+            return new InstrumentReading(sample.pressure(),observed.temperature(),observed.flowing(),sample.massFlow(),sample.volumeFlow(),observed.density()>0?observed.density():Double.NaN);
+        for(var mapping:registry.pipeViews(id)){if(!Double.isFinite(mapping.tap()))continue;for(var observed:last.get().observations())if(observed.pipe()==mapping.pipeId())return new InstrumentReading(observed.pressure(mapping.tap(),r.device().position().y(),!mapping.forward()),observed.temperature(),observed.flowing(),observed.massFlow()*(mapping.forward()?1:-1),observed.density()>0?observed.massFlow()/observed.density()*(mapping.forward()?1:-1):0,observed.density()>0?observed.density():Double.NaN);}return null;}
     /** The volume actuator {@code id}'s controlled pipes carried, as its island booked it, through the tick a view shows; null
      * where none is booked (IslandCoordinator.transported). A read of cached state: it never wakes or advances an island. */
     public IslandCoordinator.Transported transported(long id){owned();Long owner=registry.owner(id);if(owner==null)return null;return runtime.coordinator().transported(owner,id).orElse(null);}
@@ -2586,7 +2689,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
      */
     public java.util.function.LongFunction<FluidView> viewer(){owned();var islands=new HashMap<Long,IslandCoordinator.Snapshot>();return id->{owned();return views.view(id,islands);};}
     /** The view last published for device {@code id}'s page (cached at its presentation; brief 13's plant sheet reads its words), or null where none is. Builds nothing. */
-    public @org.jetbrains.annotations.Nullable FluidView publishedView(long id){owned();var data=publishedMenuData.get(id);return data==null?null:data.view();}
+    public @org.jetbrains.annotations.Nullable FluidView publishedView(long id){owned();var menu=publishedMenuData.get(id);return menu==null?null:menu.data().view();}
     /** Vessel {@code id}'s state and geometry as {@link #view} shows them, or null where it shows none, without building the view. */
     public @org.jetbrains.annotations.Nullable LevelRead levelRead(long id){owned();return views.levelRead(id);}
     /**
@@ -2613,16 +2716,30 @@ public final class FluidWorldAuthority implements AutoCloseable {
     /** Island {@code island} as a presentation reads it, on the world list (V2 stage 5): every view, display and wire vector
      * stays on the network package's whole list whatever the island carries. */
     IslandCoordinator.Snapshot presentation(long island){return onWorldList(island,runtime.coordinator().presentation(island));}
-    /** Device {@code device}'s island as last presented, or null where it lies in none: a DCS's plant sheet (batch 2026-12-01-control-system, brief 13). */
-    public IslandCoordinator.Snapshot presentedIsland(long device){owned();Long owner=registry.owner(device);return owner==null?null:presentation(owner);}
-    /** Device {@code device}'s island as it is stored, on its own list, or null where it lies in none: its graph's identities and
+    /** A device or desalter nozzle's island as last presented, or null where it lies in none: a DCS's plant sheet. */
+    public IslandCoordinator.Snapshot presentedIsland(long node){owned();Long owner=sheetIslandOwner(node);return owner==null?null:presentation(owner);}
+    /** The committed graph and measurements on the world component list, with no certified preview. */
+    public IslandCoordinator.Snapshot acceptedIsland(long node) {
+        owned();
+        Long owner = sheetIslandOwner(node);
+        return owner == null ? null : onWorldList(owner, runtime.coordinator().observe(owner));
+    }
+    /** A device or desalter nozzle's island as stored, or null where it lies in none: its graph's identities and
      * pipe ends are the presented graph's ({@link #presentedIsland}), with nothing materialised or padded (brief 23: a DCS's
      * plant-sheet key reads only these). */
-    public IslandCoordinator.Snapshot islandShape(long device){owned();Long owner=registry.owner(device);return owner==null?null:runtime.coordinator().observe(owner);}
+    public IslandCoordinator.Snapshot islandShape(long node){owned();Long owner=sheetIslandOwner(node);return owner==null?null:runtime.coordinator().observe(owner);}
+    private Long sheetIslandOwner(long node){return node<0?registry.portOwner(node):registry.owner(node);}
+    /** The compiled topology's neighbor across a connected physical contact. */
+    public Long connectedDevice(PhysicalFluidTopology.Device device,PhysicalFluidTopology.Contact contact){
+        owned();
+        return PhysicalFluidTopology.connectedDevice(topology::activeAt,WorldTopologyLedger.Registration::device,device,contact);
+    }
     /** Tank {@code tank}'s compiled pipes and the nozzle cell and outward face each meets it at (brief 13's plant sheet). */
     public Map<Long,PhysicalFluidTopology.Contact> tankContacts(long tank){owned();return registry.tankContacts(tank);}
     /** The compiled pipes device {@code device} lies on (brief 13: where a sensor on a pipe stands on the plant sheet). */
     public List<Long> pipeIds(long device){owned();var out=new ArrayList<Long>();for(var v:registry.pipeViews(device))out.add(v.pipeId());return out;}
+    /** Diverter valves folded into a compiled pipe, ordered from the pipe's first node toward the second. */
+    public List<PhysicalFluidTopology.DiverterWaypoint> pipeDiverters(long island,long pipe){owned();return registry.pipeDiverters(island,pipe);}
     private IslandCoordinator.Snapshot onWorldList(long island,IslandCoordinator.Snapshot snapshot){return IslandSets.presented(snapshot,runtime.coordinator().model(island),model);}
     /** {@code islands} caches island reads, so one bucket reads each island once however many of its devices it presents. */
     /**
@@ -2770,11 +2887,17 @@ public final class FluidWorldAuthority implements AutoCloseable {
             var record=registrations().get(device);
             if(record!=null&&(record.device().kind()==TopologyCompiler.Kind.PIPE||record.device().filter()||record.device().kind()==TopologyCompiler.Kind.VOID)&&view.pipeInfo()==null)
                 view=view.withPipeInfo(FluidView.PipeInfo.empty(componentNames.size()));
-            if(record!=null)publishedMenuData.put(device,com.wormzjl.icheme.network.FluidNetwork.snapshot(FluidWorldAuthority.this,record,view));
+            if(record!=null){
+                var data=com.wormzjl.icheme.network.FluidNetwork.snapshot(FluidWorldAuthority.this,record,view);
+                publishedMenuData.put(device,new PublishedMenu(data,controlFacts.topologyRevision()));
+            }
             return view;
         }
         public long replay(com.wormzjl.icheme.world.inventory.FluidDeviceMenu menu,long device){
-            var data=publishedMenuData.get(device);if(data==null)return -1;
+            var cached=publishedMenuData.get(device);if(cached==null)return -1;
+            var data=cached.data();
+            // A pending bucket will publish new link information after a cable edit. Replaying the old choices would misstate the wiring.
+            if(data.valve()!=null&&data.valve().sensors()!=null&&cached.controlTopology()!=controlFacts.topologyRevision())return -1;
             com.wormzjl.icheme.network.FluidNetwork.deliver(menu,true,data,List.of());
             return data.view().inputRevision();
         }
@@ -2817,8 +2940,8 @@ public final class FluidWorldAuthority implements AutoCloseable {
         }
         public void failed(long device,RuntimeException failure){IChemE.LOGGER.error("fluid_presentation device={} status=FAILED detail=The view could not be presented at its bucket",device,failure);}
         public void deliver(com.wormzjl.icheme.world.inventory.FluidDeviceMenu menu,long device,boolean withStatic,FluidView view,List<FluidPresentation.Reply> replies) {
-            var data=publishedMenuData.get(device);
-            if(data!=null)com.wormzjl.icheme.network.FluidNetwork.deliver(menu,withStatic,data,replies);
+            var cached=publishedMenuData.get(device);
+            if(cached!=null)com.wormzjl.icheme.network.FluidNetwork.deliver(menu,withStatic,cached.data(),replies);
         }
     }
     /** The world side of {@link PhysicalRegistry}: the runtime's islands, players for recoveries, and what a commit changes here. */

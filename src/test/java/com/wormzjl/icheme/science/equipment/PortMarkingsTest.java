@@ -55,6 +55,7 @@ class PortMarkingsTest {
     @Test
     void everyArrowShowsOnItsNeckAndPointsWithTheStream() {
         int marked = 0, drawn = 0;
+        var missing = new java.util.ArrayList<String>();
         for (var shape : EquipmentLayoutGoldenTest.shapes()) {
             var nozzles = shape.nozzles();
             for (int k = 0; k < nozzles.size(); k++) {
@@ -65,7 +66,10 @@ class PortMarkingsTest {
                 for (int code : new int[]{0, PipeSizes.code(PipeSizes.MAX_OUTSIDE)}) {
                     var mesh = new Mesh();
                     PortMarkings.band(mesh, shape, k, code, flow);
-                    if (mesh.facets().isEmpty()) continue;
+                    if (mesh.facets().isEmpty()) {
+                        if (code == 0) missing.add(shape.kind() + " " + shape.diameter() + " " + nozzle.role());
+                        continue;
+                    }
                     if (code == 0) drawn++;
                     int axis = nozzle.axis();
                     double[] base = nozzle.base();
@@ -78,8 +82,7 @@ class PortMarkingsTest {
                             var q = p.clone();
                             // Probe just outside the local neck radius, including a conical cast reducer.
                             double radius = od / 2;
-                            if (root != null && s >= .01 && s < root.end(nozzle.length(), od))
-                                radius = root.radius() + (radius - root.radius()) * (s - .01) / (root.end(nozzle.length(), od) - .01);
+                            if (root != null) radius = root.radiusAt(s, root.end(nozzle.length(), od), od);
                             for (int a = 0; a < 3; a++) if (a != axis) q[a] = base[a] + (p[a] - base[a]) * (radius + .01) / Math.sqrt(off);
                             assertFalse(ShapeRasterizer.hides(shape, k, code, q), () -> shape + " " + nozzle.role() + " size " + code + " at " + s);
                         }
@@ -97,7 +100,7 @@ class PortMarkingsTest {
             }
         }
         int all = marked, shown = drawn;
-        assertTrue(shown >= .98 * all, () -> shown + " of " + all + " flow-marked nozzles carry arrows");
+        assertTrue(shown >= .98 * all, () -> shown + " of " + all + " flow-marked nozzles carry arrows. Missing: " + missing);
     }
 
     @Test
