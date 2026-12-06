@@ -212,6 +212,9 @@ final class EbullatedBedReactorDesign extends UnitDesign {
         double yBox = yM + .55 * lm, zBox = a - dm / 2 - .1;
         u.mesh.block(new double[]{a, yBox, zBox}, new double[]{.18, 0, 0}, new double[]{0, .2, 0}, new double[]{0, 0, .12}, Material.MOTOR);
         u.line(.03, Material.PIPE, new double[]{a, yBox - .2, zBox}, new double[]{a, EquipmentShape.PLATE, zBox});
+        double motorSeat = TubeSupport.seatingRadius(u.mesh, dm / 2, nm);
+        TubeSupport.draw(u.mesh, Frame.of(new double[]{a, yM + .23, zBox}, 1, 1),
+                .03, 6, new double[]{0, 0, -1}, a - zBox - motorSeat + .005);
         u.solids.add(Solid.rod(axis, 1, yM - .08 - dm / 4, yLow, dm / 2 + .06, 0));
         u.solids.add(ProcessUnit.span(new double[]{a - .18, EquipmentShape.PLATE, zBox - .12}, new double[]{a + .18, yBox + .2, zBox + .12}));
 

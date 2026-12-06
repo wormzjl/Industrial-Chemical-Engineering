@@ -894,7 +894,7 @@ final class PrimeMoverDesign extends UnitDesign {
                 compactCasingFlange(mesh, casing, body, sides, .57, .63, .67 * rc);
                 compactCasingFlange(mesh, casing, body, sides, .71, .77, .69 * rc);
                 compactCasingFlange(mesh, casing, body, sides, .94, 1, .68 * rc);
-                compactServiceTubes(mesh, casing, body, rc);
+                compactServiceTubes(mesh, casing, body, rc, sides);
             }
             case "AE-50" -> {
                 // Keep the interstage flange close to the taper and the inlet flange at the plenum.
@@ -969,13 +969,22 @@ final class PrimeMoverDesign extends UnitDesign {
                 .070 * rc, casing.axis(), Material.INSTRUMENT_STEEL);
     }
 
-    private static void compactServiceTubes(Mesh mesh, Frame casing, CasingRun body, double rc) {
+    private static void compactServiceTubes(Mesh mesh, Frame casing, CasingRun body, double rc, int casingSides) {
         double from = body.station(.15), to = body.station(.53), standOff = body.radiusAt(to) + .13 * rc;
+        double station = (from + to) / 2, tubeRadius = .021 * rc;
+        // The casing tapers under the foot. Seat its whole width into the narrower end.
+        double footHalf = .027 * tubeRadius / .015;
+        double shell = Math.min(body.radiusAt(station - footHalf), body.radiusAt(station + footHalf));
+        double seat = TubeSupport.seatingRadius(mesh, shell, casingSides) - .004 * rc;
         int sides = mesh.detail() == RenderDetail.LOW ? 4 : 6;
-        for (double angle : new double[]{Math.toRadians(40), Math.toRadians(55)})
-            bentTube(mesh.pipework(), .021 * rc, sides, .09 * rc, Material.STAINLESS_LINE,
+        for (double angle : new double[]{Math.toRadians(40), Math.toRadians(55)}) {
+            bentTube(mesh.pipework(), tubeRadius, sides, .09 * rc, Material.STAINLESS_LINE,
                     casing.at(angle, body.radiusAt(from) - .055 * rc, from), casing.at(angle, standOff, from),
                     casing.at(angle, standOff, to), casing.at(angle, body.radiusAt(to) - .055 * rc, to));
+            var radial = Mesh.sub(casing.at(angle, 1, station), casing.along(station));
+            var tube = new Frame(casing.at(angle, standOff, station), casing.axis(), Mesh.cross(radial, casing.axis()));
+            TubeSupport.draw(mesh, tube, tubeRadius, sides, radial, standOff - seat);
+        }
     }
 
     private static void compactBleedValve(Mesh mesh, Frame casing, CasingRun body, double rc) {

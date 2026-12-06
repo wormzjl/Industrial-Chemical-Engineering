@@ -988,6 +988,7 @@ public final class EquipmentServices {
                     boolean transformerEnd = unit.feeds.stream().anyMatch(box -> Arrays.equals(box, line.getLast()));
                     if (caseEnd) shellFeedTube(mesh, points, transformerEnd);
                     else tube(mesh, points, transformerStart, transformerEnd);
+                    desalterFeedSupports(mesh, north, line, start[2], caseEnd, transformerEnd);
                 }
             }
             case MOTOR, GENERATOR -> run(mesh, p, t.point(unit.terminalBox), unit.terminalFromBelow);
@@ -1000,6 +1001,37 @@ public final class EquipmentServices {
                 run(mesh, p, new double[] {(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2});
             }
             default -> {}
+        }
+    }
+
+    /** Put saddles on the wrap and crown straights, with space for turns and transformer entries. */
+    private static void desalterFeedSupports(Mesh mesh, EquipmentShape shape, List<double[]> line, double wrapStation,
+                                             boolean caseEnd, boolean transformerEnd) {
+        var transform = shape.transform();
+        double r = shape.diameter() / 2, a = ProcessUnit.centre(r), y = DesalterDesign.SADDLE + r;
+        double ring = r + DesalterDesign.FEED_OFFSET;
+        double seat = TubeSupport.seatingRadius(mesh, r, ProcessUnit.sides(2 * r)) - .003;
+        int wrapStart = Math.abs(Math.hypot(line.get(1)[0] - a, line.get(1)[1] - y) - ring) < EPS ? 1 : 2;
+        int wrapEnd = line.size() - (transformerEnd ? 4 : 2);
+        for (int i = 0; i + 1 < line.size(); i++) {
+            var from = line.get(i);
+            var to = line.get(i + 1);
+            boolean wrap = caseEnd && i >= wrapStart && i < wrapEnd
+                    && (i == wrapStart + (wrapEnd - wrapStart) / 3 || i == wrapStart + 2 * (wrapEnd - wrapStart) / 3);
+            boolean crown = Math.abs(from[2] - to[2]) >= .32 && Math.abs(from[0] - to[0]) < EPS
+                    && Math.abs(from[1] - to[1]) < EPS
+                    && Math.abs(Math.hypot(from[0] - a, from[1] - y) - ring) < EPS;
+            if (!wrap && !crown) continue;
+            var tangent = unit(sub(to, from));
+            for (double fraction : crown && Math.abs(from[2] - to[2]) >= 1.4 ? new double[]{.3, .7} : new double[]{.5}) {
+                var centre = lerp(from, to, fraction);
+                if (crown && Math.abs(centre[2] - wrapStation) < .14) continue;
+                var radial = new double[]{centre[0] - a, centre[1] - y, 0};
+                double clearance = Math.sqrt(dot(radial, radial)) - seat;
+                var normal = unit(radial);
+                var frame = new Frame(transform.point(centre), transform.direction(tangent), transform.direction(normal));
+                TubeSupport.draw(mesh, frame, FEED, 6, transform.direction(normal), clearance);
+            }
         }
     }
 

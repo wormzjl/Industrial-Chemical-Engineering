@@ -53,3 +53,25 @@ The saved test-world camera points at P-105, the DN350 OH2 pump. Its Plan 11 flu
 Before-and-after exports preserve every existing face on the rendered DN125, DN150, DN350 and DN400 pumps. The three pumps with flush tubing add 28 steel facets and two fastener faces at each draw detail. The software comparison uses P-105's saved duty, diameter, heading and paint.
 
 All 96 selected equipment layout, compatibility, unit geometry and rasterizer checks passed. The DN150 and DN400 reference drawings were rebuilt and inspected.
+
+## Fixtures on other equipment
+
+The follow-up checked fixed auxiliary tubes and conduits for straight spans beside a usable mounting face. The OH2 saddle and strap now share one drawing routine. Each design supplies the tube section and the mounting face, so the support seats on its equipment independently of paint.
+
+| Equipment | Fixture placement |
+| --- | --- |
+| BB5 multistage pump | Two skid mounts along the drain header and one under the low lube-oil suction line where it is present. |
+| Substation transformer | An end-wall clamp above the breather canister. |
+| Fluid and gas converters | Slab-mounted square clamps along the cabinet-to-meter conduit, spaced at up to 2 m. |
+| Desalter | Straps on the FE conduit where it wraps the vessel, and on the longitudinal runs along the crown. |
+| AE-35 gas turbine | A casing-mounted saddle for each compressor service tube on its straight span. |
+| Ebullated-bed reactor | A spacer and clamp between the motor's lower casing band and the next band up. |
+| Flare stack | Three pilot-tube mounts on the tip shield. |
+| Back-pass grate boiler | Two saddles on the side wall for the economizer inlet header, clear of the feedwater connection. |
+| Fluidized-bed boiler | Two clamps on the windbox panel alongside the drain. |
+
+The level gauge and large gas-turbine bearing-oil tubes already carry clips. Exchanger and kettle nozzles and short compressor bottle necks attach directly to their adjoining components. The long drops and risers that pass through platforms or extend beyond a nearby carrier call for different supports.
+
+Native comparison renders retained every original polygon in the representative scenes. The added geometry per mount is 22, 28 or 46 steel facets for four-, six- or twelve-sided sections, plus two fastener faces. The BB5 fittings follow its auxiliary pipework detail level. All 111 selected equipment geometry, layout, saved-shape, desalter-port and conduit checks passed.
+
+The native drawing tool exported 21 reference scenes. Inspection covered isometric and both side views at the supported size extremes, and both AE-35 exhaust packages.

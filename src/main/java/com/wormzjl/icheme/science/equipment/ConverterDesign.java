@@ -230,6 +230,12 @@ final class ConverterDesign extends UnitDesign {
         u.mesh.bar(new double[]{xm, y0, drop}, new double[]{xm, run, drop}, .04, new double[]{1, 0, 0}, Material.PIPE);
         u.mesh.bar(new double[]{xm, run, drop}, new double[]{xm, run, zc}, .04, new double[]{0, 1, 0}, Material.PIPE);
         u.mesh.bar(new double[]{xm, run, zc}, new double[]{xm, ym - body, zc}, .04, new double[]{1, 0, 0}, Material.PIPE);
+        int spans = Math.max(2, (int) Math.ceil((zc - drop) / 2));
+        for (int i = 1; i < spans; i++) {
+            double station = drop + (zc - drop) * i / spans;
+            var clip = new Frame(new double[]{xm, run, station}, new double[]{0, 0, 1}, Mesh.unit(1, 1, 0));
+            TubeSupport.draw(u.mesh, clip, Math.sqrt(2) * .02, 4, new double[]{0, 1, 0}, run - SLAB);
+        }
 
         // A catwalk from roof to roof where the shells stand 4 m or more: its deck, two rails each side on posts. A floating-roof
         // process tank takes it at its top angle onto its rim's safety grating; one whose rim is open to its rolling ladder

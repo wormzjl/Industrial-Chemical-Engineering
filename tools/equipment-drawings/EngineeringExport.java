@@ -119,10 +119,21 @@ public class EngineeringExport {
     emit("CABIN_HEATER_LARGEST",EquipmentShape.unit(kind,12,48,heading,3));
    }
    else if(kind.converter()){emit(form.name(),s);emit(form.name()+"_SMALLEST",EquipmentShape.unit(kind,1,2,heading,0));emit(form.name()+"_LARGEST",EquipmentShape.unit(kind,20,24,heading,0));if(kind==EquipmentShape.Kind.FLUID_CONVERTER){var cd=UnitDesign.of(kind);for(int cs:new int[]{3,4,5})emit(form.name()+"_"+cs+"M",EquipmentShape.unit(kind,cs,cd.defaultLength(cs),heading,0));}}
+   else if(kind==EquipmentShape.Kind.GRATE_BOILER || kind==EquipmentShape.Kind.FLUIDIZED_BED_BOILER
+     || kind==EquipmentShape.Kind.EBULLATED_BED_REACTOR || kind==EquipmentShape.Kind.FLARE_STACK){
+    emit(form.name(),s);
+    var design=UnitDesign.of(kind);
+    double first=kind==EquipmentShape.Kind.GRATE_BOILER?GrateBoilerDesign.BI_DRUM_WIDTH+design.sizeStep():design.minSize();
+    for(double d:new double[]{first,design.maxSize()}){
+     int length=d==first?design.minLength(d):design.maxLength(d);
+     String suffix=d==first?(kind==EquipmentShape.Kind.GRATE_BOILER?"_BACK_PASS_SMALLEST":"_SMALLEST"):"_LARGEST";
+     emit(form.name()+suffix,EquipmentShape.unit(kind,d,length,heading,design.minSupport(d,length)));
+    }
+   }
    else {emit(form.name(),s);if(kind==EquipmentShape.Kind.TANK){emit("TANK_COMPACT",new EquipmentShape(kind,4,4,s.orientation(),s.front(),0,null,List.of(),ProcessUnit.Bank.ONE,false,0,TowerBank.ONE,MachineDuty.NONE));emit("TANK_SLENDER",new EquipmentShape(kind,4,8,s.orientation(),s.front(),0,null,List.of(),ProcessUnit.Bank.ONE,false,0,TowerBank.ONE,MachineDuty.NONE));}if(kind==EquipmentShape.Kind.SPHERE)emit("SPHERE_SMALL",new EquipmentShape(kind,6,1,s.orientation(),s.front(),2,null,List.of(),ProcessUnit.Bank.ONE,false,0,TowerBank.ONE,MachineDuty.NONE));}
   }
   // The electric desalter (batch 2026-11-16-solute-reaction-system, WP6): its smallest, one with two transformers, its largest.
-  emit("DESALTER_DEFAULT",EquipmentShape.unit(EquipmentShape.Kind.DESALTER,3.5,16,heading,0));emit("FLARE_STACK_SMALLEST",EquipmentShape.unit(EquipmentShape.Kind.FLARE_STACK,.1,1,heading,0));emit("KETTLE_SMALLEST",EquipmentShape.unit(EquipmentShape.Kind.KETTLE,.5,UnitDesign.of(EquipmentShape.Kind.KETTLE).minLength(.5),heading,2));
+  emit("DESALTER_DEFAULT",EquipmentShape.unit(EquipmentShape.Kind.DESALTER,3.5,16,heading,0));emit("KETTLE_SMALLEST",EquipmentShape.unit(EquipmentShape.Kind.KETTLE,.5,UnitDesign.of(EquipmentShape.Kind.KETTLE).minLength(.5),heading,2));
   emit("DESALTER_SMALLEST",EquipmentShape.unit(EquipmentShape.Kind.DESALTER,2,6,heading,0));emit("DESALTER_LONG",EquipmentShape.unit(EquipmentShape.Kind.DESALTER,3.5,24,heading,0));emit("DESALTER_LARGEST",EquipmentShape.unit(EquipmentShape.Kind.DESALTER,5,32,heading,0));emit("DESALTER_V101",EquipmentShape.unit(EquipmentShape.Kind.DESALTER,4.5,11,heading,0));emit("DESALTER_3M",EquipmentShape.unit(EquipmentShape.Kind.DESALTER,3,10,heading,0));emit("DESALTER_2_5M",EquipmentShape.unit(EquipmentShape.Kind.DESALTER,2.5,8,heading,0));
   // The electrical substation (batch 2026-12-01-control-system): each of its eight sizes.
   {String[] ids={"SMALLEST","2_5MW","6MW","16MW","40MW","100MW","250MW","LARGEST"};double[] kw={1000,2500,6300,16000,40000,100000,250000,630000};for(int i=0;i<kw.length;i++)emit("SUBSTATION_"+ids[i],EquipmentShape.unit(EquipmentShape.Kind.SUBSTATION,kw[i],1,heading,0));}

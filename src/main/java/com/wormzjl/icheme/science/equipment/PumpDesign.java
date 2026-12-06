@@ -290,7 +290,8 @@ final class PumpDesign extends UnitDesign {
                     new double[]{a + .5 * d + .02, tap, zc}, new double[]{x1, tap, zc},
                     new double[]{x1, lowLine, zc}, new double[]{x1, lowLine, seal + .025},
                     new double[]{a, lowLine, seal + .025});
-            flushTubeClamp(u.mesh, x1, footTop, lowLine, zc + .065, tubeRadius, tubeSides);
+            TubeSupport.draw(u.mesh, Frame.of(new double[]{x1, lowLine, zc + .065}, 2, 1),
+                    tubeRadius, tubeSides, new double[]{0, 1, 0}, lowLine - footTop);
         }
         u.solids.add(Solid.rod(new double[]{a, y, 0}, 2, zs, zk, Math.max(rv1, joint), 0));
         u.solids.add(Solid.rod(new double[]{a, y, 0}, 2, zk, zb1, Math.max(rb + .03, .5 * di), 0));
@@ -298,25 +299,6 @@ final class PumpDesign extends UnitDesign {
         // The suction along -z and the discharge up, each from its casting to its connection face on a block face.
         u.pumpNozzle(Role.SUCTION, new double[]{a, y, 0}, 2, -1, zs, 0, s, .5 * s + .025);
         u.pumpNozzle(Role.DISCHARGE, new double[]{a, 0, zc}, 1, 1, neck, Math.ceil(neck + td + EquipmentShape.STAND_OUT), d, .5 * d + .01);
-    }
-
-    /** A steel saddle with a retaining strap on the straight tube just past its lower bend. */
-    private static void flushTubeClamp(Mesh mesh, double x, double footTop, double tubeY, double z,
-                                       double radius, int sides) {
-        double saddleTop = tubeY - .8 * radius;
-        double plateTop = footTop + Math.min(.012, (saddleTop - footTop) / 2);
-        int sidesAndTop = Mesh.ALL_FACES & ~(1 << 2);
-        mesh.box(new double[]{x - .034, footTop, z - .027}, new double[]{x + .034, plateTop, z + .027},
-                sidesAndTop, Material.FLANGE);
-        mesh.box(new double[]{x - .018, plateTop, z - .018}, new double[]{x + .018, saddleTop, z + .018},
-                sidesAndTop, Material.FLANGE);
-        var tube = Frame.of(new double[]{x, tubeY, z}, 2, 1);
-        double strapRadius = Math.min(radius + .008, tubeY - footTop);
-        mesh.hoop(tube, radius, strapRadius, -.019, .019, sides, Material.FLANGE);
-        for (int side : new int[]{-1, 1}) {
-            var fixing = Frame.of(new double[]{x + side * .026, plateTop + .0004, z}, 1, 1);
-            mesh.disc(fixing, .006, 0, 6, 1, Material.BOLT_FACE);
-        }
     }
 
     /**
@@ -444,6 +426,9 @@ final class PumpDesign extends UnitDesign {
             for (double z : drains)
                 u.line(.02, Material.PIPE, new double[]{a - .6 * rc, y - .78 * rc, z}, new double[]{a - .6 * rc, yh, z}, new double[]{xh, yh, z});
             u.line(.025, Material.PIPE, new double[]{xh, yh, drains[0] - .3}, new double[]{xh, yh, drains[1] + .3});
+            for (double z : new double[]{drains[0] + .10, drains[1] - .10})
+                TubeSupport.draw(u.mesh, Frame.of(new double[]{xh, yh, z}, 2, 1),
+                        .025, 6, new double[]{0, 1, 0}, yh - top);
             for (double z : new double[]{drains[0] - .16, drains[1] + .16}) handValve(u, xh, yh, z);
         }
         // The brackets, the seal chambers and their glands at both ends; the shaft through them.
@@ -493,8 +478,12 @@ final class PumpDesign extends UnitDesign {
         if (fine) u.line(.015, Material.PIPE, new double[]{xc, top + .3, zc - .03}, new double[]{xc, yl, zc - .03}, new double[]{xc, yl, zc}, new double[]{xc, y - .5 * rt, zc}, new double[]{a + .7 * rt, y - .5 * rt, zc});
         if (fine) u.line(.015, Material.PIPE, new double[]{xc, yl, zc}, new double[]{xc, yl, zdh}, new double[]{xc, y - .5 * rb, zdh}, new double[]{a + .7 * rb, y - .5 * rb, zdh});
         // The pump's suction from the reservoir, along the baseplate.
-        if (fine && tank > top + .1 && cz1 - cz0 > .4)
+        if (fine && tank > top + .1 && cz1 - cz0 > .4) {
+            double suctionRun = (zc + .34 + cz0 + .1) / 2;
             u.line(.02, Material.PIPE, new double[]{xc, top + .08, zc + .34}, new double[]{xc, top + .08, cz0 + .1}, new double[]{a + .7 * rc, top + .08, cz0 + .1});
+            TubeSupport.draw(u.mesh, Frame.of(new double[]{xc, top + .08, suctionRun}, 2, 1),
+                    .02, 6, new double[]{0, 1, 0}, .08);
+        }
         // The shaft end: the half coupling under its guard, the driver joined by a shaft block beyond the face.
         u.coupling(a, y, zb1, face, 1, rs, top, ProcessUnit.shown(u.shape.duty().speed()), EquipmentShape.ShaftEnd.Role.DRIVEN_INPUT);
         // The baseplate on its grout line and chamfered plinth, both to the coupling's face.

@@ -565,6 +565,10 @@ final class GrateBoilerDesign extends UnitDesign {
             var header = Frame.of(new double[]{fx1 + .17, feedwaterHeight(), 0}, 2, 1);
             u.mesh.pipework().cylinder(header, .12, zb + .3, zb + dp - .3, 12, Material.PIPE);
             u.solids.add(ProcessUnit.Solid.rod(header.origin(), 2, zb + .3, zb + dp - .3, .12, 0));
+            for (double fraction : new double[]{.2, .8}) {
+                var clip = new Frame(header.along(zb + .3 + fraction * (dp - .6)), header.axis(), header.ref());
+                TubeSupport.draw(u.mesh, clip, .12, 12, new double[]{1, 0, 0}, .17);
+            }
         }
 
         /** A back-pass unit's drum's line along x over the back pass: a cell centre. */

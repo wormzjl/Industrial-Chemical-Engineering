@@ -197,8 +197,13 @@ final class SubstationDesign extends UnitDesign {
         u.line(relay, Material.PIPE, new double[]{x - .5 * lc, lid, zc - 1.6 * rc}, new double[]{x - .5 * lc, yc - .2 * rc, zc - 1.6 * rc}, new double[]{x - .5 * lc, yc - .2 * rc, zc - .9 * rc});
         u.box(new double[]{x - .5 * lc - 2.5 * relay, lid + .04, zc - 1.6 * rc - 2.5 * relay}, new double[]{x - .5 * lc + 2.5 * relay, lid + .04 + 5 * relay, zc - 1.6 * rc + 2.5 * relay}, Material.CABINET, false);
         double xb = x + hl + rim + 2.5 * relay, breather = Math.min(skid + .9, top - .3);
-        u.line(.6 * relay, Material.PIPE, new double[]{x + lc, yc, zc}, new double[]{xb, yc, zc}, new double[]{xb, breather + .3, zc});
+        double breatherTube = .6 * relay;
+        int tubeSides = breatherTube < .05 ? 6 : 12;
+        u.line(breatherTube, tubeSides, Material.PIPE,
+                new double[]{x + lc, yc, zc}, new double[]{xb, yc, zc}, new double[]{xb, breather + .3, zc});
         u.mesh.cylinder(Frame.of(new double[]{xb, 0, zc}, 1, 1), 2 * relay, breather, breather + .3, 8, Material.ACTUATOR);
+        TubeSupport.draw(u.mesh, Frame.of(new double[]{xb, (breather + .3 + top) / 2, zc}, 1, 1),
+                breatherTube, tubeSides, new double[]{1, 0, 0}, xb - (x + hl));
         // The marshalling cabinet on the -x end wall, its door outward.
         double cw = .25 * q + .15, ch = .35 * q + .3, cd = .2 * q + .1, cy = Math.min(skid + .25 * height, 1.0);
         u.mesh.box(new double[]{x - hl - cd, cy, z - cw}, new double[]{x - hl, cy + ch, z + cw}, Mesh.ALL_FACES & ~2, Material.CABINET, 0, Material.CABINET_DOOR);
