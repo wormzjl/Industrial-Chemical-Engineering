@@ -105,6 +105,7 @@ The owner saw the test world's desalter put out no products, its wash water stru
 - 2026-12-06: compared one cached reflection probe on a pipe rack from two in-game views and measured its GPU cost. [Pipe rack probe trial](PIPELINE_PAINT_REVIEW.md#cached-pipe-rack-probe-trial).
 - 2026-12-06: lightened generated equipment supports and the pipe rack frame. [Supporting steelwork](PIPELINE_PAINT_REVIEW.md#lighter-supporting-steelwork).
 - 2026-12-06: matched casing flanges and end-cover rings to their equipment's body paint. [Body paint on casing flanges](PIPELINE_PAINT_REVIEW.md#body-paint-on-casing-flanges).
+- 2026-12-06: island 1808 fixed by form A (`2b0903dd3`; review FEED_STOP_REVIEW.md section 10). A converged balance now hands the pass loop its own law flows. Measured cause: the balance read the coils' two-phase crude at 197 to 202 kg/m³, the restated states at 161 to 166, and near 187 kg/m³ the 5 m fall cancels the 9.18 kPa rise, so the balance's +303 kg/s was re-read as −424. The owner had parked it ("note the hold and let it be dealt with in a later session"), but the park reached the thread after the build; the owner then said "merge it" (merge `7e74a3621`). 1808's and 1801's replays commit; selection 2 728 tests and hold gates 89 pass; chain-100 moves at round-off only (3.9e-15 relative); `review-column-test-world` 19 of 19, 0 HELD; quick check: same holds; campaign: cold 473, bundled 579 and coking 118 fixed, coking 908 held before form A too, 0 refused.
 
 ## Documents
 
@@ -130,13 +131,9 @@ The owner saw the test world's desalter put out no products, its wash water stru
 ## Open
 
 - P3 (the pump page says when its targets are unused) and the charge pump's 194 m in one stage at 900 rpm: not started.
-- Island 1808, parked for a later session (owner, 2026-12-06: "note the hold and let it be dealt with in a later session"):
-  - Mechanism, read in the code: on a start with no carried point, `BalanceStart.balanceStart` hands the pass loop law flows recomputed by `solver.lawFlow`, not the converged balance's own flows. Coil inlets 13→4 and 15→6 then start at −424 kg/s against the balance's +272 kg/s. Six junctions are never taken, and the first pass drives the coils to 45 to 53 bar ("liquid root absent").
-  - The two candidate causes are not yet separated: (i) the net's densities from before its last restatement; (ii) the no-history tie rule in `staticDrive`.
-  - Fix chosen, not built: form A. A converged balance hands its own unsaturated flows to the start. Form B, a special case, was rejected.
-  - The untested work in progress is on `claude/island-1808-form-a`. The design and the evidence plan are in FEED_STOP_REVIEW.md section 10, on `claude/feed-stop-holds-361e09`.
+- Island 1808: fixed by form A, merged (see History, 2026-12-06). Left open from it: the no-history tie rule in `staticDrive` still starts a pass after an unconverged balance, or in `startPoint`'s fallback to `lawFlows`, where it can pick the column against the balance's last iterate (FEED_STOP_REVIEW.md section 10, question a).
 - Owner decision open: a junction buffer removed by a topology edit leaves the ledger unbooked, while its later refill is booked as MINT (about 100 to 600 kg per junction on a crude line). Option A: keep D46 and document only. Option B: book the removal. Not chosen.
-- Watch-list holds coking 908 and coking 246: seen once under load, above the quick check's seeds, unattributed; cold 431 a known flip seed. The final lane runs them.
+- Watch-list hold coking 908 (island 39, a sealed hot-liquid pocket at 197 bar beside a coking tank): new in both campaigns since `d84b81da0`, before and after form A; not traced. Cold 431 is a known flip seed. The final lane runs them.
 - `everyNozzleLeavesAFreeBlockForItsPipe` fails on a 1 400 kW motor, outside the pump-bores diff (pump-bores review).
 - Nothing of this batch seen in a game client since the change.
 - Merge: translation commit, code guide (test world and tutorial chapters; the feed-stop thread updated column-operation, fluid-step and runtime-engine), CHANGELOG, version; the probes `DesalterProbeGameTests` and `YardDumpGameTests` leave `src`; the tooling cleanup sorts `tools/load-hold/`.
