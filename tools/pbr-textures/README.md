@@ -70,7 +70,7 @@ colours, the neutral painted sprites and the shell model's `<material>_flat` key
 
 The same run reads the plain sprites in `PLAIN` from `src/main/resources/assets/icheme/textures/block/`. Each
 gets a copy as `<name>_flat.png`, a flat `<name>_flat_n.png` (128, 128, AO 255, height 255) and a uniform
-`<name>_flat_s.png`. The roughness of each equipment finish comes from `ReflectionClass`.
+`<name>_flat_s.png`. The roughness of each equipment finish is the table below; `LabFinish` (in `src/test`) holds the same values and `ReflectionClassTest` checks the maps against it.
 
 | Finish | Roughness | Encoded smoothness | LabPBR green channel |
 | --- | --- | --- | --- |

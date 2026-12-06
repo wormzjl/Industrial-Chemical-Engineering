@@ -102,7 +102,7 @@ STRAP = 2.5  # mm, the drawn height of a band strap over the jacketing
 BOLT_FACE_MEAN = 78
 NEUTRAL = 236  # VesselTextures.NEUTRAL, Paint.SPRITE_VALUE
 CLADDING = (196, 199, 201)
-CLADDING_ROUGHNESS = .55  # ReflectionClass.CLADDING
+CLADDING_ROUGHNESS = .55  # LabFinish CLADDING (src/test)
 
 
 def cladding_today(painted):
@@ -336,7 +336,7 @@ SPRITES = {
 }
 
 
-# ---- Plain sprites: no relief. Body finishes use ReflectionClass's roughness and LabPBR F0.
+# ---- Plain sprites: no relief. Body finishes use LabFinish's roughness and LabPBR F0 (src/test).
 
 PAINT = lab_finish(.40, 13)
 STEEL = lab_finish(.47, 230)

@@ -4,7 +4,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** The neutral satin lighting and its weather, view and distance response. */
+/** The neutral satin lighting and its weather, view and distance response: the game's constants and celestial light, and the shader's Java twin. */
 class ReflectionLawTest {
     private static final double E = 1e-4;
     private static final double[] NOON = ReflectionLaw.celestial(0, 0);
@@ -14,15 +14,15 @@ class ReflectionLawTest {
         double[] up = {0, 1, 0};
         var paint = ReflectionClass.PAINT;
         var steel = ReflectionClass.STEEL;
-        assertEquals(.24, ReflectionLaw.highlight(up, up, paint.exponent, paint.strength), E);
+        assertEquals(.24, ReflectionLawMirror.highlight(up, up, paint.exponent, paint.strength), E);
         double a = Math.toRadians(10);
         double[] offAxis = {Math.sin(a), Math.cos(a), 0};
-        assertEquals(0.13831, ReflectionLaw.highlight(offAxis, up, paint.exponent, paint.strength), E);
-        assertEquals(0.22081, ReflectionLaw.highlight(offAxis, up, steel.exponent, steel.strength), E);
-        assertEquals(0, ReflectionLaw.highlight(new double[]{0, -1, 0}, up, steel.exponent, steel.strength));
-        assertArrayEquals(new double[]{0, 1, 0}, ReflectionLaw.reflect(new double[]{0, 1, 0}, up), E);
+        assertEquals(0.13831, ReflectionLawMirror.highlight(offAxis, up, paint.exponent, paint.strength), E);
+        assertEquals(0.22081, ReflectionLawMirror.highlight(offAxis, up, steel.exponent, steel.strength), E);
+        assertEquals(0, ReflectionLawMirror.highlight(new double[]{0, -1, 0}, up, steel.exponent, steel.strength));
+        assertArrayEquals(new double[]{0, 1, 0}, ReflectionLawMirror.reflect(new double[]{0, 1, 0}, up), E);
         double s = Math.sqrt(.5);
-        assertArrayEquals(new double[]{-s, s, 0}, ReflectionLaw.reflect(new double[]{s, s, 0}, up), E, "a view from 45 degrees mirrors to the other side");
+        assertArrayEquals(new double[]{-s, s, 0}, ReflectionLawMirror.reflect(new double[]{s, s, 0}, up), E, "a view from 45 degrees mirrors to the other side");
     }
 
     @Test
@@ -38,10 +38,10 @@ class ReflectionLawTest {
 
     @Test
     void theRangeFadesOverItsLastQuarter() {
-        assertEquals(1, ReflectionLaw.fade(0, 96), E);
-        assertEquals(1, ReflectionLaw.fade(72, 96), E);
-        assertEquals(.5, ReflectionLaw.fade(84, 96), E);
-        assertEquals(0, ReflectionLaw.fade(96, 96), E);
+        assertEquals(1, ReflectionLawMirror.fade(0, 96), E);
+        assertEquals(1, ReflectionLawMirror.fade(72, 96), E);
+        assertEquals(.5, ReflectionLawMirror.fade(84, 96), E);
+        assertEquals(0, ReflectionLawMirror.fade(96, 96), E);
     }
 
     @Test
@@ -72,25 +72,25 @@ class ReflectionLawTest {
         var paint = ReflectionClass.PAINT;
         double one = sample(n, n, paint).added();
         assertTrue(one > 0);
-        assertEquals(2 * one, ReflectionLaw.sample(n, n, paint, ReflectionLaw.HORIZON, NOON, 1, 2, 1).added(), E);
-        assertEquals(0, ReflectionLaw.sample(n, n, paint, new double[3], NOON, 1, 1, 1).added(), E);
-        var clear = new ReflectionLaw.Blend(0, 1);
-        assertEquals(clear, ReflectionLaw.sample(n, n, paint, ReflectionLaw.HORIZON, NOON, 0, 1, 1));
-        assertEquals(clear, ReflectionLaw.sample(n, n, paint, ReflectionLaw.HORIZON, NOON, 1, 1, 0));
+        assertEquals(2 * one, ReflectionLawMirror.sample(n, n, paint, ReflectionLawMirror.HORIZON, NOON, 1, 2, 1).added(), E);
+        assertEquals(0, ReflectionLawMirror.sample(n, n, paint, new double[3], NOON, 1, 1, 1).added(), E);
+        var clear = new ReflectionLawMirror.Blend(0, 1);
+        assertEquals(clear, ReflectionLawMirror.sample(n, n, paint, ReflectionLawMirror.HORIZON, NOON, 0, 1, 1));
+        assertEquals(clear, ReflectionLawMirror.sample(n, n, paint, ReflectionLawMirror.HORIZON, NOON, 1, 1, 0));
     }
 
     @Test
     void aSunHighlightOverWhiteStaysWithinTheFramebufferRange() {
         double[] up = {0, 1, 0}, white = {1, 1, 1};
         for (var finish : ReflectionClass.values()) {
-            var sun = ReflectionLaw.sample(up, up, finish, white, NOON, 1, 1, 1);
-            var shade = ReflectionLaw.sample(up, up, finish, white, NOON, .6, 1, 1);
+            var sun = ReflectionLawMirror.sample(up, up, finish, white, NOON, 1, 1, 1);
+            var shade = ReflectionLawMirror.sample(up, up, finish, white, NOON, .6, 1, 1);
             assertTrue(sun.added() > shade.added(), finish.name());
             assertTrue(sun.added() + sun.kept() <= 1 + E, finish.name());
         }
     }
 
-    private static ReflectionLaw.Blend sample(double[] normal, double[] view, ReflectionClass finish) {
-        return ReflectionLaw.sample(normal, view, finish, ReflectionLaw.HORIZON, NOON, 1, 1, 1);
+    private static ReflectionLawMirror.Blend sample(double[] normal, double[] view, ReflectionClass finish) {
+        return ReflectionLawMirror.sample(normal, view, finish, ReflectionLawMirror.HORIZON, NOON, 1, 1, 1);
     }
 }

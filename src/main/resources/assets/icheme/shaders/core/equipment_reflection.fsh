@@ -1,6 +1,6 @@
 #version 150
 
-// Matches ReflectionLaw.sample. RGB is premultiplied, and alpha is the share of the chunk colour it replaces.
+// Its Java twin is ReflectionLawMirror.sample (src/test). RGB is premultiplied, and alpha is the share of the chunk colour it replaces.
 
 uniform float FogStart;
 uniform float FogEnd;

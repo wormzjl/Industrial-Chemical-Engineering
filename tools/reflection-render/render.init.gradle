@@ -1,14 +1,15 @@
-// Offline software renders of the equipment reflection pass. No production or test source set or client run is changed.
+// Offline software renders of the equipment reflection pass, against the main and test classes. No production or test source set or client run is changed.
 gradle.projectsEvaluated {
     def p = gradle.rootProject
     def tool = p.sourceSets.create('reflectionRenderTool') {
         java.srcDir p.file('tools/reflection-render')
         java.include 'ReflectionRender.java'
-        compileClasspath += p.sourceSets.main.output + p.sourceSets.main.compileClasspath
-        runtimeClasspath += output + p.sourceSets.main.runtimeClasspath
+        // The law's Java twin, ReflectionLawMirror, is in the test classes.
+        compileClasspath += p.sourceSets.main.output + p.sourceSets.test.output + p.sourceSets.main.compileClasspath
+        runtimeClasspath += output + p.sourceSets.test.output + p.sourceSets.main.runtimeClasspath
     }
     p.tasks.named(tool.compileJavaTaskName) {
-        dependsOn p.tasks.named('classes')
+        dependsOn p.tasks.named('classes'), p.tasks.named('testClasses')
         options.compilerArgs.add('-proc:none')
     }
     p.tasks.register('renderReflections', JavaExec) {

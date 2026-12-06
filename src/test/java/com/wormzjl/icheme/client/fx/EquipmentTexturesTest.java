@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.wormzjl.icheme.client.model.LabFinish;
 import com.wormzjl.icheme.client.model.ReflectionClass;
 import com.wormzjl.icheme.science.equipment.Paint;
 import java.awt.image.BufferedImage;
@@ -188,7 +189,7 @@ class EquipmentTexturesTest {
                 assertEquals(pixel, flat.getRGB(x, y), name);
                 assertEquals(255, pixel >>> 24, name);
                 assertEquals(0xff8080ff, normal.getRGB(x, y), name + "_flat_n");
-                assertEquals(finish.labSmoothness() << 16 | finish.labF0() << 8, specular.getRGB(x, y), name + "_flat_s");
+                assertEquals(LabFinish.smoothness(finish) << 16 | LabFinish.f0(finish) << 8, specular.getRGB(x, y), name + "_flat_s");
                 int jitter = (pixel >> 16 & 255) - red;
                 for (int channel = 0; channel < 3; channel++) {
                     int tone = pixel >> (16 - 8 * channel) & 255;

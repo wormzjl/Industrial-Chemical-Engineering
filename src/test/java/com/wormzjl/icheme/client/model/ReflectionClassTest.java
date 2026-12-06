@@ -25,7 +25,7 @@ class ReflectionClassTest {
             "turbine_casing_relief", "turbine_end_cover_relief", "duct", "conveyor", "fan_housing", "burner", "cabinet", "transformer",
             "gearbox_casing", "turbine_casting", "compressor_frame", "valve_body", "intake_screen", "gearbox_fins", "gearbox_flange",
             "gearbox_cover", "compressor_door", "cabinet_door", "valve_arrow", "generator_panel", "generator_box", "generator_grille",
-            "porcelain", "battery_door", "switchgear_panel");
+            "porcelain", "battery_door", "switchgear_panel", "motor_terminal_cover");
 
     @Test
     void eachMaterialUsesItsOwnFinish() {
@@ -34,7 +34,8 @@ class ReflectionClassTest {
                 Mesh.Material.AC_HEADER, Mesh.Material.PUMP_JOINT, Mesh.Material.MOTOR_FRAME, Mesh.Material.MOTOR_PLAIN,
                 Mesh.Material.HANDRAIL, Mesh.Material.PUMP_FLANGE_RIM, Mesh.Material.DUCT, Mesh.Material.CONVEYOR, Mesh.Material.FAN_HOUSING,
                 Mesh.Material.BURNER, Mesh.Material.CABINET, Mesh.Material.TRANSFORMER, Mesh.Material.CABINET_DOOR, Mesh.Material.GENERATOR_PANEL,
-                Mesh.Material.GENERATOR_BOX, Mesh.Material.GENERATOR_GRILLE, Mesh.Material.BATTERY_DOOR, Mesh.Material.SWITCHGEAR_PANEL);
+                Mesh.Material.GENERATOR_BOX, Mesh.Material.GENERATOR_GRILLE, Mesh.Material.BATTERY_DOOR, Mesh.Material.SWITCHGEAR_PANEL,
+                Mesh.Material.MOTOR_TERMINAL_COVER);
         var cast = EnumSet.of(Mesh.Material.PUMP_CASTING, Mesh.Material.PUMP_VOLUTE, Mesh.Material.PUMP_FINS,
                 Mesh.Material.TURBINE_CASING, Mesh.Material.TURBINE_CASTING, Mesh.Material.GEARBOX_CASING, Mesh.Material.COMPRESSOR_FRAME,
                 Mesh.Material.VALVE_BODY, Mesh.Material.GEARBOX_FINS, Mesh.Material.GEARBOX_FLANGE, Mesh.Material.GEARBOX_COVER,
@@ -75,11 +76,11 @@ class ReflectionClassTest {
             int smoothness = switch (m) {
                 case PIPE, FLANGE, BOLT -> 104;
                 case PUMP_JOINT, PUMP_FLANGE_RIM -> 115;
-                default -> type.labSmoothness();
+                default -> LabFinish.smoothness(type);
             };
             for (int y = 0; y < specular.getHeight(); y++)
                 for (int x = 0; x < specular.getWidth(); x++) {
-                    assertSpecular(smoothness, type.labF0(), specular.getRGB(x, y), sprite);
+                    assertSpecular(smoothness, LabFinish.f0(type), specular.getRGB(x, y), sprite);
                     assertEquals(albedo.getRGB(x, y), flat.getRGB(x, y), sprite + "_flat is the sprite itself (no relief)");
                 }
         }
@@ -91,12 +92,12 @@ class ReflectionClassTest {
         assertTrue(Pattern.compile("\"cladding_flat\"\\s*:\\s*\"icheme:block/painted_cladding_flat\"").matcher(json).find());
         var painted = ImageIO.read(DIR.resolve("painted_cladding_flat_s.png").toFile());
         var bare = ImageIO.read(DIR.resolve("equipment_cladding_flat_s.png").toFile());
-        int smoothness = ReflectionClass.CLADDING.labSmoothness();
+        int smoothness = LabFinish.smoothness(ReflectionClass.CLADDING);
         for (int y = 0; y < painted.getHeight(); y++)
             for (int x = 0; x < painted.getWidth(); x++) {
                 assertSpecular(smoothness, 10, painted.getRGB(x, y), "painted_cladding");
                 if (y == 0 || y == 32) assertSpecular(153, 230, bare.getRGB(x, y), "cladding strap");
-                else assertSpecular(smoothness, ReflectionClass.CLADDING.labF0(), bare.getRGB(x, y), "equipment_cladding");
+                else assertSpecular(smoothness, LabFinish.f0(ReflectionClass.CLADDING), bare.getRGB(x, y), "equipment_cladding");
             }
     }
 
