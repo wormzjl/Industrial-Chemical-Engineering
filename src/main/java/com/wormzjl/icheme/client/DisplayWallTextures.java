@@ -68,7 +68,7 @@ import java.util.Map;
 public final class DisplayWallTextures {
     private DisplayWallTextures() {}
 
-    /** The pixel area of the original maximum wall at full resolution. */
+    /** The framebuffer area every wall stays within: 8 by 5 panels at 128 px a panel. */
     private static final int TARGET_PIXEL_BUDGET = 1024 * 640;
 
     /** A wall's picture: the on-phase view, hit list and foreground drawn with the framebuffer. */
@@ -211,6 +211,7 @@ public final class DisplayWallTextures {
     /** Invalidates font-dependent layout on the client thread after a resource reload. */
     static void reloaded() {
         fontGeneration++;
+        WallText.reloaded();
     }
 
     @SubscribeEvent

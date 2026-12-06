@@ -39,9 +39,7 @@ public final class DataControlRenderer {
             GHOST = RenderType.entityTranslucent(WHITE);
     private static final float[] BAKED_CABLE_SHADE = {1, 1, 1, 1};
 
-    private record PortMesh(List<Mesh.Polygon> polygons, net.minecraft.core.Direction outward) {}
-
-    private static final com.wormzjl.icheme.science.equipment.BoundedCache<DataPort, PortMesh> PORTS = new com.wormzjl.icheme.science.equipment.BoundedCache<>(2048);
+    private static final com.wormzjl.icheme.science.equipment.BoundedCache<DataPort, List<Mesh.Polygon>> PORTS = new com.wormzjl.icheme.science.equipment.BoundedCache<>(2048);
     private static RenderDetail detail = RenderDetail.NORMAL;
 
     /**
@@ -259,7 +257,7 @@ public final class DataControlRenderer {
             if (GLANDS.of(port.id(), view.pixels(GLAND, at.distanceToSqr(camera))) != 0
                     || !frustum.isVisible(seen.box())) continue;
             var mesh = PORTS.computeIfAbsent(port, p -> portMesh(mc.level, p));
-            draw(pose, buffers, camera, port.centre(), mesh.polygons(), 0, 255);
+            draw(pose, buffers, camera, port.centre(), mesh, 0, 255);
         }
         for (var piece : com.wormzjl.icheme.world.level.block.LinePieces.visible(mc.level)) {
             var port = piece.port();
@@ -310,7 +308,7 @@ public final class DataControlRenderer {
      * A socket's gland, drawn around the origin. It sits on a junction box unless it is the
      * equipment's own service-case socket, which the plan draws without one.
      */
-    private static PortMesh portMesh(Level level, DataPort port) {
+    private static List<Mesh.Polygon> portMesh(Level level, DataPort port) {
         var out = port.outward();
         var medium = port.kind().medium();
         boolean box = false;
@@ -324,8 +322,7 @@ public final class DataControlRenderer {
                         box = socket.junctionBox();
         }
         var outward = new double[] {out.getStepX(), out.getStepY(), out.getStepZ()};
-        return new PortMesh(
-                SocketGeometry.polygons(new double[] {0, 0, 0}, outward, box, medium, detail, compact), out);
+        return SocketGeometry.polygons(new double[] {0, 0, 0}, outward, box, medium, detail, compact);
     }
 
     /**
