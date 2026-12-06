@@ -55,33 +55,16 @@ class StoppedPartnerScratchTest {
         if(Files.exists(dir))try(var walk=Files.walk(dir)){for(var p:walk.sorted(Comparator.reverseOrder()).toList())Files.delete(p);}
         var writer=FluidCheckpointStore.directory(dir,Runnable::run,false);
         writer.commit(writer.prepare(new FluidCheckpointCodec.Checkpoint(entries),Optional.of(cut),cut.onlineTick(),key->key.on(model)));
-        // A: run to the retry, keeping 1808's command.
+        // TRACE (owner, 2026-12-06): A's job with the coil exchanger's partner still, traced pass by pass; then A's own read as a contrast.
         var cmdA=runToRetry(a,1808,retry,"A");
-        // B: the cut, reloaded, run to the retry.
-        var again=FluidSavedData.read(FluidCheckpointStore.directory(dir,Runnable::run,false),key->key.on(model)).orElseThrow();
-        out("B route="+again.route()+" islands="+again.checkpoint().islands().stream().map(e->e.snapshot().id()).toList());
-        var b=new EventPathWorld(1,again.world().orElseThrow(),again.checkpoint().islands());b.separators(ElectricStores.Settings.DEFAULT);
-        var cmdB=runToRetry(b,1808,retry,"B");
-        if(cmdA==null||cmdB==null){out("missing command");return;}
-        // Re-solves with the stall report on.
+        if(cmdA==null){out("missing command");return;}
+        var r=cmdA.reads().get(-4611686018427387888L);var p=r.partner();
+        var zero=new ExchangerRelay.Partner(p.donor(),p.port(),p.volume(),0,p.law(),p.bath(),p.model(),0,p.particles());
+        var still=new ExchangerRelay.Read(zero,false,r.transitDue(),r.partnerSeconds(),r.sitOut(),r.operation(),r.heatRate());
+        var reads=new HashMap<>(cmdA.reads());reads.put(-4611686018427387888L,still);
         PassiveStepSolver.STALL_DEBUG=true;
-        solve("A-again",cmdA,cmdA.reads());
-        solve("B-again",cmdB,cmdB.reads());
-        // A's job with each coupled read varied, the rest as A.
-        for(var e:cmdA.reads().entrySet()){
-            var r=e.getValue();if(r.partner()==null||r.ceiling()>0)continue;
-            var p=r.partner();var zero=new ExchangerRelay.Partner(p.donor(),p.port(),p.volume(),0,p.law(),p.bath(),p.model(),0,p.particles());
-            var still=new ExchangerRelay.Read(zero,false,r.transitDue(),r.partnerSeconds(),r.sitOut(),r.operation(),r.heatRate());
-            var stopped=new ExchangerRelay.Read(p,true,r.transitDue(),r.partnerSeconds(),r.sitOut(),r.operation(),r.heatRate());
-            var none=new ExchangerRelay.Read(null,true,r.transitDue(),0,0,r.operation(),r.heatRate());
-            var noneNoDue=new ExchangerRelay.Read(null,true,0,0,0,r.operation(),r.heatRate());
-            var bRead=cmdB.reads().get(e.getKey());
-            out("VARY pipe "+e.getKey()+" A read: stopped="+r.stopped()+" due="+r.transitDue()+" m="+p.massFlow()+" | B read: "+(bRead==null?"absent":"partner="+(bRead.partner()!=null)+" stopped="+bRead.stopped()+" due="+bRead.transitDue()+" op="+bRead.operation()));
-            for(var v:List.of(Map.entry("still",still),Map.entry("stopped",stopped),Map.entry("none",none),Map.entry("noneNoDue",noneNoDue))){
-                var reads=new HashMap<>(cmdA.reads());reads.put(e.getKey(),v.getValue());
-                solve("A-"+v.getKey()+"-"+e.getKey(),cmdA,reads);
-            }
-        }
+        solve("TRACE-still",cmdA,reads);
+        solve("TRACE-live",cmdA,cmdA.reads());
     }
     private static ProcessSolveJobs.FluidIslandCommand runToRetry(EventPathWorld w,long island,long retry,String label) {
         var first=new ArrayList<ProcessSolveJobs.FluidIslandCommand>();var committed=new ArrayList<com.wormzjl.icheme.science.fluid.network.PassiveIntervalSolver.Result>();

@@ -1,20 +1,28 @@
 # Island 1808 with its exchanger's partner side not moving
 
-Branch `claude/lucid-haibt-8f7aea` (from `main` 0.39.2 with `claude/feed-stop-holds-361e09` merged in). Status: diagnosed, nothing built; the decision went to the parent thread on 2026-12-06. Labels: measured (a printed line of the replay), read (the code), candidate (not shown).
+Branch `claude/lucid-haibt-8f7aea` (from `main` 0.39.2 with `claude/feed-stop-holds-361e09` merged in). Status: diagnosed and traced (section 6, owner's F0), nothing built; decision messages sent to the parent thread on 2026-12-06. Labels: measured (a printed line of the replay), read (the code), candidate (not shown).
 
 ## Summary
 
-- **Expected.** Island 1808 is the test world's fired heater: crude at 14.2 bar and 395 K through the feed valve (pipe 0; its 161.0 kg/s target is read from island 1801's section, not printed for 1808), the coil exchanger's crude side (pipe `…888`, junction 16 to −714, 1 518.75 m², 8 cells), two coil passes to 638 K, and an open valve (pipe 10) from junction 30 into the column's feed, a void at 2.709 bar. The exchanger's other side is island 1796: 4.41 kg/s at 541.3 K and 96.5 kPa. With that side stopped, still or absent, the exchanger moves no heat (a stagnant partner gives at most its small stock, and the wall holds none). The heater must still solve: feed 161 kg/s, coils firing to 638 K or up to their duty, every pressure above the column's 2.71 bar, flow forward. The step-start states as printed (tick 8 200; the junctions' placeholder flags were not printed) hold the crude at 394.8 to 395.2 K past the exchanger. So, with the partner stopped, the expected slice carries that state on, and the crude is not cooler than it was. The state is representable on plain physics: a heater on unheated crude.
+- **Expected.** Island 1808 is the test world's fired heater: crude at 14.2 bar and 395 K through the feed valve (pipe 0, regulating at 63.40 kg/s in this job: the target the balance prescribes, section 6), the coil exchanger's crude side (pipe `…888`, junction 16 to −714, 1 518.75 m², 8 cells), two coil passes to 638 K, and an open valve (pipe 10) from junction 30 into the column's feed, a void at 2.709 bar. The exchanger's other side is island 1796: 4.41 kg/s at 541.3 K and 96.5 kPa. With that side stopped, still or absent, the exchanger moves no heat (a stagnant partner gives at most its small stock, and the wall holds none). The heater must still solve: feed 161 kg/s, coils firing to 638 K or up to their duty, every pressure above the column's 2.71 bar, flow forward. The step-start states as printed (tick 8 200; the junctions' placeholder flags were not printed) hold the crude at 394.8 to 395.2 K past the exchanger. So, with the partner stopped, the expected slice carries that state on, and the crude is not cooler than it was. The state is representable on plain physics: a heater on unheated crude.
 - **What the relay gave (measured).** With any partner that does not move, the side is planned inactive: `active=0`, give-back 0, no UA, so its heat is 0. That is the physics above. A still partner (flow 0), a stopped one, an absent one, and an absent one with no transit due all give the same plan. All four hold at exactly 112.38990189234026, the feed-stop thread's figure. The stopped flag, the partner read and the transit due play no part. Only "this side moves no heat" matters.
 - **What passes (measured, read).** With the live read, the island commits (2 substeps, 9 s). But the side is planned `active=1` against a flat wall at the partner's inlet temperature, 541.28 K. It is a re-formed island with no carried flows, so `couple` gets no flows: `PassiveIntervalSolver.solve` line 150, `carriedFlows` null. `ExchangerRelay.controlled` then puts the wall at the other side's inlet (lines 518 to 534). For the 9 s slice the crude meets a 541 K wall over 1 518.75 m² while the partner carries 4.41 kg/s. That is the passing case, and it is not the physics (S1 below).
 - **Where it fails (measured).** In the case with no heat, every step attempt fails the same way at every size from 4 s down to 7.6e-6 s (20 halvings), then "Substep refinement exhausted" holds the island. Each attempt's last pass (pass 5, 540 unknowns) stalls in its line search with the same iterate:
   - The worst row is junction 30's continuity row (`PhaseLayout.junctionRows`: the mixing rows, then net mass flow in kg/s). It holds 116.8 kg/s at 4 s and 112.39 kg/s at 7.6e-6 s; nothing else is above 8.5.
   - The outlet valve, pipe 10, runs backwards out of the void: its law flow is −3 233 to −3 285 kg/s. By arithmetic on the printed flows, it delivers only about 40.4 kg/s. Junction 1133's row checks the sign convention: 41.74 + 21.71 − 71.99 = −8.54, its printed residual. Junction 30 receives 71.99 from pipe 9, so 112.39 − 71.99 = 40.40 kg/s comes from the void; in case B, 186.47 − 146.12 = 40.35. The transported flow is saturated (law flow about 80 times it; the cap's value was not printed), so the row is flat in that unknown and the Newton cannot pull it back.
-  - The feed valve passes 63.40 kg/s, not 161.0. Every junction pressure has fallen to 1.28 to 2.08 bar, under the void's 2.709 bar. At the slice start they were 2.72 bar at junction 30 and up to 14.3 bar at junction 13.
+  - The feed valve passes its target, 63.40 kg/s. Every junction pressure has fallen to 1.28 to 2.08 bar, under the void's 2.709 bar. At the slice start they were 2.72 bar at junction 30 and up to 14.3 bar at junction 13.
   - The residual does not fall as the step shrinks, so smaller steps cannot help: the pass's layout and start land on a branch with no root. The case cut without island 1796 fails the same way (pass 5, junction 30's continuity row at 186.47, pipe 10 at −1 864 kg/s). Its figure differs because the cut changed the desalter's nozzle logs (section 10.5 of `HOLD_2056_REVIEW.md` gives 186.47 for empty logs).
 - **Before the step (measured, read).** The cold rate seed (`PassiveIntervalSolver.coldRateSeed`, `PassiveStepSolver.portRate`, a 1 s rate solve) fails in both cases: at pass 1 here, at pass 2 in the passing case. So each step attempt starts from the balance (`BalanceStart`), not from a rate point. Whether that balance converged in the inactive case, and what passes 0 to 4 changed, was not printed (the one replay is spent).
 - **Guard or capability limit?** Neither. Each failure is already a rejected trial step (a line-search stall, then a halving); the hold comes from refinement exhaustion. No capability limit is involved: the model represents this state, since the committed start is that state. By AGENTS.md this must not hold. It is a solver defect of the heater island: its last pass's iterate drives the void the forbidden way, and the pass loop has no route out of that (how the passes get there was not printed). It is not a defect of the exchanger relay.
-- **Fix options** (section 3). F0: one traced replay to decide between F1 and F2 (recommended first). F1: the pass loop's failure branch restarts a boundary connection that a failed iterate drives the forbidden way. F2: the start stage, if the balance did not converge. Not proposed: any change to the stopped read in `ExchangerRelay` or `ExchangerCoupling`, whose plan is already physical. S1 (the passing case's 541 K wall) is a separate finding and waits for F1 or F2: making it physical would likely turn the live case into this hold too (candidate).
+- **The trace (section 6, measured).** In every step attempt the pass loop goes as follows:
+  - The open pass converges at 674 kg/s. Pipe 10 transports 674 kg/s on a law flow of 6 686 kg/s, deep on its saturated plateau.
+  - The feed valve turns to regulating (63.40 kg/s), and the regulated balance does not converge (residual 26.88).
+  - So the regulated pass starts from the open pass's own flows (`PassiveStepSolver.solve` lines 823 to 843): ten times the target, pipe 10 on its plateau. The Newton step to 63 kg/s crosses zero and lands at −3 285 kg/s. The code's own comment there warns of exactly this.
+  - The pass fails and its seeds are folded; the next pass fails; the regulator is opened (once per solve); the open pass converges again, and the same regulated start fails twice more. Then the solve throws.
+  - The live case takes the same path; its regulated pass converges at the second try, from 567 kg/s. The start there is marginal, not sound.
+  - The tie rule did not fire: the unconverged balance read pipe 10 as both columns driving back, and its law flows were not used.
+  - The fix the trace points to is option G1 or G2 (section 6.3). F1 and F2 are withdrawn.
+- **Fix options before the trace** (section 3, superseded by section 6.3). F0: one traced replay to decide between F1 and F2 (recommended first). F1: the pass loop's failure branch restarts a boundary connection that a failed iterate drives the forbidden way. F2: the start stage, if the balance did not converge. Not proposed: any change to the stopped read in `ExchangerRelay` or `ExchangerCoupling`, whose plan is already physical. S1 (the passing case's 541 K wall) is a separate finding and waits for F1 or F2: making it physical would likely turn the live case into this hold too (candidate).
 
 ## 1. The replay (measured)
 
@@ -37,7 +45,7 @@ The island's other coupled side, pipe `…891` (junction 13 to −713, 300 m², 
 |---|---|---|
 | Junction 30's continuity row (node 7) | | 112.39 kg/s |
 | Junction 1133's continuity row (node 9) | | 8.54 kg/s |
-| Pipe 0, feed valve (generator to junction 13) | target 161.0 kg/s (read, island 1801's) | 63.40 kg/s |
+| Pipe 0, feed valve (generator to junction 13) | regulating at 63.40 kg/s (section 6) | 63.40 kg/s |
 | Pipe 10, outlet valve (junction 30 to the void) | forward | law flow −3 284.6 kg/s |
 | Pipe 9, junction 30 to 1133 | forward | −72.0 kg/s |
 | Junction 13 (feed side) | 14.30 bar, 394.9 K | 1.87 bar |
@@ -54,7 +62,7 @@ The same row is worst at every step size, with pipe 10 between −3 233 and −3
 - The pass loop: `PassiveStepSolver.solve`, failure branch lines 666 to 723 (the `catch` at 666, the throw at 722). It tries a pump's cavitation, a rigid vessel's flash, a vessel running dry, a starved regulator, a refuted proposal, folds, drained seeds, bubble flashes and an open failed regulator. None of these addresses a failed iterate that draws from a void. A forbidden direction is handled only at a converged point (lines 802 to 819): `OneWayClosures.allowedRestart` once, then `closeBoundary`. A failed iterate is deliberately not read as evidence for junction donors or phases (the comment from line 688: decisions D28 A' and D39).
 - Refinement: `PassiveIntervalSolver.solve` lines 434 to 459. Twenty consecutive rejections exhaust it, with one junction-crystal settle per start time, and the island holds.
 
-## 3. Fix options (for the owner)
+## 3. Fix options before the trace (superseded by section 6.3)
 
 | Option | Stage | What | Rests on | Risk |
 |---|---|---|---|---|
@@ -78,3 +86,42 @@ Not proposed: a change to the stopped read (its plan already moves no heat, whic
 ## 5. Tests
 
 None run beyond the replay; no production code changed. The replay is the batch's one diagnostic run of this case (measurement rules: a held case is replayed once).
+
+## 6. The trace (owner: F0, 2026-12-06; measured)
+
+One Gradle run (`--max-workers=4`, beside one other Gradle run, no dev client) of A's job with the partner still (flow 0), traced pass by pass, then A's own read as a contrast in the same run. The patch is `tools/load-hold/stall-report.patch` (prints in `PassiveStepSolver`, `StepEquations`, `StartSeeds` and `BalanceStart`), removed after the run. The still case held again at 112.38990189234026. Lines in the worktree's `tmp/stopped-partner/trace2.txt`.
+
+### 6.1 The pass sequence of each step attempt (still partner; identical in all 20 attempts, 4 s down to 7.6e-6 s)
+
+| Pass | Modes (pipe 0 / pipe 10) | Start | Outcome |
+|---|---|---|---|
+| balance | open / open | | converged (residual 1.5e-4, 11 iterations). Law flows: pipe 0 702.8 kg/s, pipe 10 758.6 kg/s. Pipe 10's balance columns 29.2/1.43 kg/m³, the restated columns 15.7/15.7 (the void may not donate) |
+| 0 | open / open | the balance's law flows | converged: 674.0 kg/s transported; pipe 10's law flow 6 685.7 kg/s. Device change: pipe 0 to regulating |
+| regulated balance | regulating / open | | not converged (residual 26.88, 4 iterations, 3 sweeps). Pipe 0 prescribed 63.40 kg/s. Pipe 10 in its last iterate: 2.7026 bar against the void's 2.7093, both columns driving back (not the tie), law −125 kg/s, unused |
+| 1 | regulating / open | the open pass's own flows (carried point): pipe 0 674.0, pipe 10 6 685.7 kg/s | line search stalled at 59.81; seeds folded (1 node) |
+| 2 | regulating / open | the same carried flows | stalled at 116.78; the failed regulator opened (`openFailedRegulators`, once per solve) |
+| 3 | open / open | carried flows | converged as pass 0; device change: pipe 0 to regulating; the regulated balance again not converged |
+| 4, 5 | regulating / open | the open pass's own flows (674.6, 6 695.9 kg/s) | stalled at 59.88, seeds folded; stalled at 116.81, no route left: the solve throws |
+
+Before the step, the 1 s rate solve (also from a converged open balance) fails at passes 0 and 1, in every attempt (S2).
+
+### 6.2 The contrast: the live read (541 K wall)
+
+The live case runs the same sequence:
+- The open balance converges; pass 0 converges at 566.7 kg/s, with pipe 10's law flow at 4 585.7 kg/s.
+- The regulated balance does not converge (residual 34.03; pipe 10 law −1 772 kg/s, unused).
+- Pass 1 fails from the carried open flows; seeds folded.
+- Pass 2 converges at 63.40 kg/s everywhere in series. Passes 3 to 5 settle phases; the slice commits.
+
+So both cases rest on the same start: the regulated pass starting from the open pass's flows, about 9 to 10 times the target, with the outlet valve's law flow 8 to 10 times its transported flow. The live case got through once from there, and the still case did not in three tries.
+
+### 6.3 What it points to (for the owner)
+
+The defect is at the hand-over from the open pass to regulation: `PassiveStepSolver.solve` lines 823 to 843, and the regulated balance it calls (`BalanceStart.balanceStart`). The code's comment there names this failure: a choked line's law flow on the saturated plateau, where the full Newton step to the target crosses zero and lands further out. The fallback to the open pass's own flows, taken when the regulated balance does not converge (VALVE_HOLD_TRACE.md option C3), is what reaches it here. Physics: with the feed held at 63.40 kg/s, every connection in series carries 63.40 kg/s. The heater line stands just above the column's 2.709 bar, and the outlet valve's drop is about (63.4/758.6)² × 1.2 kPa ≈ 8 Pa. The live case's converged point is that state.
+
+| Option | Stage | What | Rests on | Risk |
+|---|---|---|---|---|
+| G1 (preferred, needs one more look) | start: `BalanceStart.balanceStart` / `BalanceNet.solve` on the regulated modes | Make the regulated balance converge on this island: it stopped after 4 iterations and 3 sweeps at residual 26.88. Then the regulated pass takes the balance's flows, the path the code means for this change. Why it stops was not printed (`BalanceNet.solve`'s exit: a singular step, the hull clamp, or the damped search); one traced run of the balance alone would say it. | nothing new: the balance's own job | moves the start of every island whose regulated balance now converges: a campaign item |
+| G2 | pass loop, the fallback in lines 836 to 843 | When the regulated balance does not converge, start the regulated pass from the open pass's flows with each saturated law flow brought back to the law flow that carries its transported flow (`PassiveStepSolver.unsaturated`, as `StepEquations.buildInitial` already does for a job's carried stand-in). Pipe 10 would start near 674 kg/s on its law, not at 6 686, off the plateau. | the open pass's transported flows as the start, which C3 already takes; only the plateau is removed | the start is still 10 times the target; a still smaller step to it may need G2 with the series flows scaled to the target, an assumption the physics does not force for parallel branches (owner option) |
+
+Withdrawn by the trace: F1 (the iterate's reversed void flow is the plateau's overshoot, not a direction worth restarting) and F2 as the tie rule (it did not fire, and the unconverged balance's flows were not used). S1 stands, and still waits: the live case passes only marginally.
