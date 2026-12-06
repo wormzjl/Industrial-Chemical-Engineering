@@ -42,15 +42,15 @@ public final class CreativeMotorBlockEntity extends BlockEntity implements DataP
     public void onLoad() {
         super.onLoad();
         if (level != null && level.isClientSide()) {
-            com.wormzjl.icheme.client.DataControlRenderer.loaded(this);
-            com.wormzjl.icheme.client.RotationAnimation.discover(worldPosition);
+            com.wormzjl.icheme.ClientHooks.client().socketLoaded(this);
+            com.wormzjl.icheme.ClientHooks.client().rotationDiscovered(worldPosition);
         }
     }
 
     @Override
     public void setRemoved() {
         super.setRemoved();
-        if (level != null && level.isClientSide()) com.wormzjl.icheme.client.DataControlRenderer.unloaded(this);
+        if (level != null && level.isClientSide()) com.wormzjl.icheme.ClientHooks.client().socketUnloaded(this);
     }
 
     @Override
@@ -82,6 +82,6 @@ public final class CreativeMotorBlockEntity extends BlockEntity implements DataP
     @Override
     public void handleUpdateTag(CompoundTag tag, HolderLookup.Provider provider) {
         loadAdditional(tag, provider);
-        if (level != null) com.wormzjl.icheme.client.DataControlRenderer.loaded(this);
+        if (level != null) com.wormzjl.icheme.ClientHooks.client().socketLoaded(this);
     }
 }

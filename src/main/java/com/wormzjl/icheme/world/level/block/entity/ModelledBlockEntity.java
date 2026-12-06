@@ -1,6 +1,5 @@
 package com.wormzjl.icheme.world.level.block.entity;
 
-import com.wormzjl.icheme.client.PipeReflectionIndex;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
@@ -81,10 +80,10 @@ public abstract class ModelledBlockEntity extends BlockEntity {
     protected void clientGeometryChanged() {}
 
     private void updatePipeReflections() {
-        if (level != null && level.isClientSide) PipeReflectionIndex.update(this);
+        if (level != null && level.isClientSide) com.wormzjl.icheme.ClientHooks.client().reflectionUpdated(this);
     }
 
     private void removePipeReflections() {
-        if (level != null && level.isClientSide) PipeReflectionIndex.remove(this);
+        if (level != null && level.isClientSide) com.wormzjl.icheme.ClientHooks.client().reflectionRemoved(this);
     }
 }

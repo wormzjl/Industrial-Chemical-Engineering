@@ -2,10 +2,15 @@ package com.wormzjl.icheme;
 
 import com.wormzjl.icheme.runtime.control.DataPort;
 import com.wormzjl.icheme.world.level.block.entity.AlarmBeaconBlockEntity;
+import com.wormzjl.icheme.world.level.block.entity.DisplayPanelBlockEntity;
+import com.wormzjl.icheme.world.level.block.entity.EquipmentShellBlockEntity;
+import com.wormzjl.icheme.world.level.block.entity.ModelledBlockEntity;
+import com.wormzjl.icheme.world.level.block.entity.PollutionMonitorBlockEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Objects;
@@ -63,6 +68,92 @@ public final class ClientHooks {
 
         /** Opens the Field Guide's Items view on {@code itemId} over the open screen, returning to it. */
         default void openItemGuide(String itemId) {
+        }
+
+        /** Opens the Field Guide where the player left it. */
+        default void openGuide() {
+        }
+
+        /** Opens the Field Guide at the page {@code id}. */
+        default void openGuidePage(String id) {
+        }
+
+        /** Opens the equipment constructor's screen for the block at {@code position}. */
+        default void openConstructor(BlockPos position) {
+        }
+
+        /** A pollution monitor loaded or changed on the client: its socket is drawn and aimed at. */
+        default void monitorLoaded(PollutionMonitorBlockEntity monitor) {
+        }
+
+        /** A pollution monitor left the client's level. */
+        default void monitorUnloaded(PollutionMonitorBlockEntity monitor) {
+        }
+
+        /** A display wall panel loaded or changed on the client: its wall is gathered again. */
+        default void wallPanelLoaded(DisplayPanelBlockEntity panel) {
+        }
+
+        /** A display wall panel left the client's level. */
+        default void wallPanelUnloaded(DisplayPanelBlockEntity panel) {
+        }
+
+        /** A shaft source loaded at {@code position} on the client: its spinning line is found. */
+        default void rotationDiscovered(BlockPos position) {
+        }
+
+        /** A cell whose moving parts may sound loaded or changed on the client. */
+        default void moverTracked(BlockEntity cell) {
+        }
+
+        /** A cell whose moving parts may sound left the client's level. */
+        default void moverForgotten(BlockEntity cell) {
+        }
+
+        /** An equipment cell loaded or changed on the client: its driver sound and process effects follow it. */
+        default void shellTracked(EquipmentShellBlockEntity cell) {
+        }
+
+        /** An equipment cell left the client's level: its driver sound and process effects stop. */
+        default void shellForgotten(EquipmentShellBlockEntity cell) {
+        }
+
+        /** An equipment cell's wall started weeping on the client. */
+        default void weepsTracked(EquipmentShellBlockEntity cell) {
+        }
+
+        /** An equipment cell's wall stopped weeping, or the cell left the client's level. */
+        default void weepsForgotten(EquipmentShellBlockEntity cell) {
+        }
+
+        /** The instruments drawn at {@code position} are dropped, with their cached readings. */
+        default void instrumentsForgotten(BlockPos position) {
+        }
+
+        /** The sight glass drawn at {@code position} is dropped. */
+        default void sightGlassForgotten(BlockPos position) {
+        }
+
+        /** Whether a click on the valve at {@code position} hit its lever or wheel and started a turn there. */
+        default boolean valveClicked(Level level, BlockPos position, BlockState state) {
+            return false;
+        }
+
+        /** The valve at {@code position} turns towards {@code target} in every client in range. */
+        default void valveTurned(Level level, BlockPos position, BlockState state, int target) {
+        }
+
+        /** Whether a hand is turning the valve at {@code position}, so its lever is drawn apart from the chunk mesh. */
+        default boolean valveApart(BlockPos position) {
+            return false;
+        }
+
+        /** A pipe or fitting that reflects light loaded or changed on the client. */
+        default void reflectionUpdated(ModelledBlockEntity entity) {
+        }
+
+        /** A pipe or fitting that reflects light left the client's level. */
+        default void reflectionRemoved(ModelledBlockEntity entity) {
         }
     }
 

@@ -78,13 +78,13 @@ public final class PollutionMonitorBlockEntity extends BlockEntity {
                 // The lamp pass binds it again a second later.
                 IChemE.LOGGER.error("pollution_monitor status=BIND_FAILED position={} detail={}", worldPosition.toShortString(), String.valueOf(failure));
             }
-        } else if (level != null) com.wormzjl.icheme.client.DataControlRenderer.loaded(this);
+        } else if (level != null) com.wormzjl.icheme.ClientHooks.client().monitorLoaded(this);
     }
 
     @Override
     public void setRemoved() {
         super.setRemoved();
-        if (level != null && level.isClientSide()) com.wormzjl.icheme.client.DataControlRenderer.unloaded(this);
+        if (level != null && level.isClientSide()) com.wormzjl.icheme.ClientHooks.client().monitorUnloaded(this);
     }
 
     private void bind(ServerLevel server) {
@@ -154,6 +154,6 @@ public final class PollutionMonitorBlockEntity extends BlockEntity {
     @Override
     public void handleUpdateTag(CompoundTag tag, HolderLookup.Provider provider) {
         loadAdditional(tag, provider);
-        if (level != null) com.wormzjl.icheme.client.DataControlRenderer.loaded(this);
+        if (level != null) com.wormzjl.icheme.ClientHooks.client().monitorLoaded(this);
     }
 }
