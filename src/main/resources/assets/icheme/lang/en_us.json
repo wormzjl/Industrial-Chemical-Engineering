@@ -4519,7 +4519,6 @@
   "message.icheme.sensor.unsupported": "No compatible sensor mount here. Check the item tooltip.",
   "message.icheme.sensor.reach": "Move within reach of the sensor preview on the outside of the equipment.",
   "message.icheme.sensor.occupied": "This sensor mount or pipe accessory slot is occupied.",
-  "message.icheme.sensor.blocked": "The sensor mount is obstructed. Clear the space around its preview.",
   "message.icheme.sensor.installed": "Sensor installed.",
   "message.icheme.sensor.removed": "Sensor removed.",
   "message.icheme.sensor.channels.applied": "Channels set.",

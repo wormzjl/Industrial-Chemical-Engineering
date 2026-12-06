@@ -118,9 +118,8 @@ public final class AccessoryInstallGameTests {
                 level.setBlock(wall, Blocks.STONE.defaultBlockState(), Block.UPDATE_ALL);
                 aim(player, eye, target);
                 var hit = level.clip(new ClipContext(eye, preview, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player));
-                helper.assertTrue(hit.getBlockPos().equals(wall) && !InstrumentHosts.pipeReachable(player, host)
-                                && !InstrumentHosts.obstructed(level, host, north),
-                        "The wall must cross the mounting ray and nothing else may refuse the valve");
+                helper.assertTrue(hit.getBlockPos().equals(wall) && !InstrumentHosts.pipeReachable(player, host),
+                        "The wall must cross the mounting ray");
                 var hidden = use(player, ModItems.PRESSURE_SAFETY_VALVE.get());
                 helper.assertTrue(!hidden.isEmpty() && !pipe.instruments().safetyValve(),
                         "A pipe safety valve installed on a place hidden behind a wall");
@@ -153,8 +152,7 @@ public final class AccessoryInstallGameTests {
             level.setBlock(wall, Blocks.STONE.defaultBlockState(), Block.UPDATE_ALL);
             aim(player, eye, target);
             var hit = level.clip(new ClipContext(eye, target, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player));
-            helper.assertTrue(hit.getBlockPos().equals(wall) && !InstrumentHosts.obstructed(level, host, mount),
-                    "The wall must cross the mounting ray and nothing else may refuse the gauge");
+            helper.assertTrue(hit.getBlockPos().equals(wall), "The wall must cross the mounting ray");
             var hidden = use(player, gauge);
             helper.assertTrue(!hidden.isEmpty() && host.metadata().installed().stream().noneMatch(i -> i.key().mount().equals(mount.id())),
                     "The drum took a " + gauge.kind() + " gauge on a place hidden behind a wall");
@@ -169,7 +167,7 @@ public final class AccessoryInstallGameTests {
     }
 
     @GameTest(template = "empty", timeoutTicks = 80, batch = "accessory-item-install")
-    public static void aGaugeWhoseDialWouldCrossAStoneBlockIsRefused(GameTestHelper helper) {
+    public static void aGaugeInstallsWithItsDialAgainstAStoneBlock(GameTestHelper helper) {
         var level = helper.getLevel();
         var world = FluidWorldAuthority.find(level.getServer()).orElseThrow();
         var player = fitter(level);
@@ -184,13 +182,10 @@ public final class AccessoryInstallGameTests {
         helper.assertTrue(mount.bounds().maxY > pos.getY() + 1.015 && InstrumentHosts.aimed(player, host, mount),
                 "The dial must reach into the block above the pipe while the click aims the install");
 
-        var refused = use(player, ModItems.PRESSURE_GAUGE.get());
-        helper.assertTrue(!refused.isEmpty() && host.metadata().installed().isEmpty(),
-                "A pressure gauge installed with its dial inside a stone block");
-        level.setBlock(pos.above(), Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
+        // Blocks round an accessory's place do not refuse it: only the aim decides.
         var stack = use(player, ModItems.PRESSURE_GAUGE.get());
         helper.assertTrue(stack.isEmpty() && host.metadata().installed().stream().anyMatch(i -> i.key().mount().equals(mount.id())),
-                "The pressure gauge did not install once the block above the pipe was gone");
+                "A pressure gauge was refused because its dial meets the stone block above the pipe");
         helper.succeed();
     }
 

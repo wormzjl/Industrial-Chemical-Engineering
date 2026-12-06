@@ -236,7 +236,7 @@ public final class InstrumentRenderer {
                 if(host.pipe()?pipeSensor==null||pipeSensor.host().identity()!=host.identity()||!pipeSensor.mount().id().equals(mount.id()):mount.centre().distanceToSqr(mc.player.getEyePosition())>64)continue;
                 boolean occupied=host.metadata().sensors().stream().anyMatch(s->s.key().mount().equals(mount.id()))||host.metadata().installed().stream().anyMatch(s->s.key().mount().equals(mount.id()))||host.pipe()&&!mount.id().equals("valve_sensor")&&host.occupied(mount);
                 if(!occupied){drawSensor(pose,buffers,mount,camera,sensorDraft,70,!host.pipe());drawRootGhost(pose,buffers,host,mount,camera,GHOST_IDLE,70);}
-                outline(pose,buffers,mount,camera,occupied||InstrumentHosts.obstructed(mc.level,host,mount)?GHOST_BLOCKED:GHOST_AIMED);
+                outline(pose,buffers,mount,camera,occupied?GHOST_BLOCKED:GHOST_AIMED);
             }
             for(var dial:plan.dials) {
                 int tier=DIALS.of(dial.seen,view.pixels(DIAL,dial.mount.centre().distanceToSqr(camera)));
@@ -285,9 +285,8 @@ public final class InstrumentRenderer {
                 boolean chosen=selected!=null&&selected.host().identity()==host.identity()&&selected.mount().id().equals(mount.id());
                 if(!mount.kinds().contains(draft.kind())||!chosen&&mount.centre().distanceToSqr(mc.player.getEyePosition())>64)continue;
                 boolean occupied=host.occupied(mount);
-                boolean blocked=!occupied&&InstrumentHosts.obstructed(mc.level,host,mount);
-                boolean aimed=chosen&&!blocked&&InstrumentHosts.aimed(mc.player,host,mount);
-                int colour=occupied||blocked?GHOST_BLOCKED:aimed?GHOST_AIMED:GHOST_IDLE;
+                boolean aimed=chosen&&InstrumentHosts.aimed(mc.player,host,mount);
+                int colour=occupied?GHOST_BLOCKED:aimed?GHOST_AIMED:GHOST_IDLE;
                 // Occupied instruments already supply the silhouette. An outline avoids coincident ghost/model planes.
                 if(!occupied){drawGhostDial(pose,buffers,mount,camera,aimed?88:56);drawRootGhost(pose,buffers,host,mount,camera,colour,aimed?88:56);}
                 outline(pose,buffers,mount,camera,colour);
@@ -302,20 +301,18 @@ public final class InstrumentRenderer {
         buffers.endBatch(TYPE);buffers.endBatch(GHOST);buffers.endBatch(RenderType.lines());
         com.wormzjl.icheme.client.fx.FxStats.add(com.wormzjl.icheme.client.fx.FxStats.Counter.WIRING_NS,System.nanoTime()-started);
     }
-    /** Placement ghost colours: free, aimed where the server would install, blocked where a solid block crosses the place or it is occupied. */
+    /** Placement ghost colours: free, aimed where the server would install, blocked where the place is occupied. */
     private static final int GHOST_IDLE=0x779ba9,GHOST_AIMED=0x73a38e,GHOST_BLOCKED=0xad7770;
     /** A fitting's placement ghost: whether the player points at it, its tint and alpha, and its outline's colour. */
     private record Ghost(boolean pointed,int tint,int alpha,int outline){}
     /**
      * The placement ghost of fitting {@code mount} on {@code host}, by the server's install rule
-     * ({@link InstrumentHosts#installable}): blocked where a solid block crosses it ({@link InstrumentHosts#obstructed}),
-     * aimed where the player points at it or clicks its host ({@code clicked}) and {@link InstrumentHosts#aimed} holds, free
+     * ({@link InstrumentHosts#installable}): aimed where the player points at it or clicks its host ({@code clicked}) and {@link InstrumentHosts#aimed} holds, free
      * otherwise.
      */
     private static Ghost ghost(net.minecraft.world.entity.player.Player player,InstrumentHosts.Host host,Instrument.Selectable mount,boolean clicked){
         var eye=player.getEyePosition();
         boolean pointed=clicked||mount.bounds().clip(eye,eye.add(player.getLookAngle().scale(player.blockInteractionRange()))).isPresent();
-        if(InstrumentHosts.obstructed(player.level(),host,mount))return new Ghost(pointed,GHOST_BLOCKED,pointed?64:40,GHOST_BLOCKED);
         boolean aimed=pointed&&InstrumentHosts.aimed(player,host,mount);
         return new Ghost(pointed,aimed?GHOST_AIMED:GHOST_IDLE,aimed?64:40,GHOST_AIMED);
     }

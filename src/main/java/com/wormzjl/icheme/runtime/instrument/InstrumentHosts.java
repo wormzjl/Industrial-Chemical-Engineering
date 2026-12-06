@@ -298,11 +298,11 @@ public final class InstrumentHosts {
     }
 
     /**
-     * Whether the player may install on {@code mount} of {@code host}: it is aimed ({@link #aimed}) and no solid block
-     * crosses its bounds ({@link #obstructed}). The server's install and the client's placement ghosts use this one rule.
+     * Whether the player may install on {@code mount} of {@code host}: it is aimed ({@link #aimed}). Blocks round the place do
+     * not refuse it. The server's install and the client's placement ghosts use this one rule.
      */
     public static boolean installable(net.minecraft.world.entity.player.Player player, Host host, Instrument.Selectable mount) {
-        return aimed(player, host, mount) && !obstructed(player.level(), host, mount);
+        return aimed(player, host, mount);
     }
 
     /**
@@ -315,36 +315,8 @@ public final class InstrumentHosts {
         return host.pipe() ? pipeReachable(player, host) : clickedVessel(player, host);
     }
 
-    /** How far an accessory's bounds may meet a block before they cross it: more than the selection margin every bounds carries. */
-    private static final double CLEARANCE = .01;
-
     /**
-     * Whether a solid block crosses {@code mount}'s bounds: the collision shape of a block the bounds reach, other than a
-     * block of {@code host} ({@link #hostBlock}). A cell in a chunk that is not loaded counts as solid. Other accessories
-     * are not tested.
-     */
-    public static boolean obstructed(Level level, Host host, Instrument.Selectable mount) {
-        var box = mount.bounds().deflate(CLEARANCE);
-        for (var at : BlockPos.betweenClosed(BlockPos.containing(box.minX, box.minY, box.minZ), BlockPos.containing(box.maxX, box.maxY, box.maxZ))) {
-            if (!level.hasChunkAt(at)) return true;
-            var state = level.getBlockState(at);
-            if (state.isAir()) continue;
-            var shape = state.getCollisionShape(level, at);
-            if (shape.isEmpty()) continue;
-            var position = at.immutable();
-            boolean crossed = false;
-            for (var part : shape.toAabbs())
-                if (part.move(position).intersects(box)) {
-                    crossed = true;
-                    break;
-                }
-            if (crossed && !hostBlock(level, host, position)) return true;
-        }
-        return false;
-    }
-
-    /**
-     * Whether the block at {@code position} stands for {@code host} in the install tests: one of the host's own cells, or a
+     * Whether the block at {@code position} stands for {@code host} on the sight ray: one of the host's own cells, or a
      * pipe drawn joined to one of them. Reads block states and block entities only, so the client decides as the server does.
      */
     private static boolean hostBlock(Level level, Host host, BlockPos position) {
@@ -369,7 +341,7 @@ public final class InstrumentHosts {
     public static Selection clickedMount(net.minecraft.world.entity.player.Player player,GaugeSettings.Kind kind){
         var hit=player.pick(player.blockInteractionRange(),0,false);if(!(hit instanceof BlockHitResult b)||hit.getType()!=HitResult.Type.BLOCK)return null;
         var host=at(player.level(),b.getBlockPos());if(host==null||host.pipe())return null;var at=hit.getLocation();
-        var mount=host.mounts().stream().filter(m->m.kinds().contains(kind)&&!host.occupied(m)&&!obstructed(player.level(),host,m)).min(Comparator.comparingDouble(m->m.centre().distanceToSqr(at))).orElse(null);
+        var mount=host.mounts().stream().filter(m->m.kinds().contains(kind)&&!host.occupied(m)).min(Comparator.comparingDouble(m->m.centre().distanceToSqr(at))).orElse(null);
         return mount==null?null:new Selection(host,mount,at.distanceTo(player.getEyePosition()));
     }
     /** The fitting's mount on the clicked host: a safety valve can also go on a pipe, with its outlet toward the player. */
