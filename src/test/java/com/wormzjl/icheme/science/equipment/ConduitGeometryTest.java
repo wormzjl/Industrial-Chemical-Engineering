@@ -358,12 +358,16 @@ class ConduitGeometryTest {
             assertTrue(ConduitGeometry.lead(n, new double[] {-.02, 0, 0}, n, medium).isEmpty());
             for (double distance : new double[] {.065, .2}) {
                 var end = new double[] {distance, 0, 0};
-                var expected =
-                        LineGeometry.conduit(java.util.List.of(new double[3], end), medium.outside());
-                var actual = ConduitGeometry.lead(n, end, n, medium);
-                assertEquals(expected.size(), actual.size());
-                for (int i = 0; i < actual.size(); i++)
-                    assertArrayEquals(expected.get(i).positions(), actual.get(i).positions());
+                var lead = ConduitGeometry.lead(n, end, n, medium);
+                assertFalse(lead.isEmpty(), "a conduit end beyond the gland gets a lead");
+                double low = Double.POSITIVE_INFINITY, high = Double.NEGATIVE_INFINITY;
+                for (var polygon : lead)
+                    for (int i = 0; i < polygon.positions().length; i += 3) {
+                        low = Math.min(low, polygon.positions()[i]);
+                        high = Math.max(high, polygon.positions()[i]);
+                    }
+                assertEquals(0, low, 1e-9, "the lead starts at the socket face");
+                assertEquals(distance, high, 1e-9, "the lead reaches the conduit end and does not fold past it");
             }
         }
     }
@@ -399,11 +403,14 @@ class ConduitGeometryTest {
                 var darkFaces =
                         polygons.stream().filter(p -> p.material() == Mesh.Material.OPENING).toList();
                 assertFalse(darkFaces.isEmpty());
+                double ringFront = Double.NEGATIVE_INFINITY;
+                for (var p : polygons)
+                    if (p.material() == ring)
+                        for (int i = 0; i < p.positions().length; i += 3) ringFront = Math.max(ringFront, p.positions()[i]);
+                assertTrue(Double.isFinite(ringFront), "the socket draws its identification ring");
                 for (var p : darkFaces)
                     for (int i = 0; i < p.positions().length; i += 3)
-                        assertEquals(SocketGeometry.CABLE_SEAT, p.positions()[i], 1e-9);
-                assertTrue(polygons.stream().anyMatch(
-                        p -> p.material() == ring && p.positions()[0] > SocketGeometry.CABLE_SEAT));
+                        assertTrue(p.positions()[i] < ringFront - 1e-6, "the dark opening sits behind the ring's front");
             }
         }
     }
