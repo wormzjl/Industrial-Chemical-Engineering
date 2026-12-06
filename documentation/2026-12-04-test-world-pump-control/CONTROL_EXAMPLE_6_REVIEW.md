@@ -18,8 +18,10 @@ Each line below was measured: it is a log line from the by-name runs.
 
 Since the Codex work, the yard's fitter gets `pipe_west` for the mix probe. This was read from the code:
 
-- `YardKit.fit` tries the kind's mounts in order, each from 1.6 m in front, and keeps the first that `requestSensor` takes.
-- Codex commit `6f1821f09` ("allow accessory installation beside connected pipes") removed `InstrumentHosts.clear` from `requestSensor`. The mount before `pipe_south` is no longer refused.
+- A level pipe's four taps (`InstrumentHosts.pipeMounts`) stand on top of it, in one place, with the same bounds.
+- `requestSensor` keeps the mount whose bounds the look ray meets nearest, and on a tie (`<=`) the last in the list: `pipe_west` (north, east, south, west).
+- The fitter (`YardKit.fit`) aims at the tap's centre above the pipe, so its pick misses the pipe block and the facing rule never applies. It gets `pipe_west` from wherever it stands. Measured twice: on the original layout, and on a first try with the outlet moved.
+- This dates from Codex commit `6f1821f09` ("allow accessory installation beside connected pipes"), which removed `InstrumentHosts.clear` from `requestSensor`. Why the fitter got `pipe_south` before it is not traced.
 
 A pipe sensor's data socket sits at `mount.point(.14, 0, 0)` and faces the mount's right side (`DataPorts`, `right = (n.z, 0, -n.x)`):
 
@@ -38,24 +40,32 @@ The message hides that failure. This was read from the test and from vanilla `Ga
 
 The clear box restored by `0d3631161` (owner B3 A) does not refuse `pipe_west`, because a pipe joined to the host does not count as an obstruction. The owner has since removed the clear box ("remove it", 2026-12-06), so neither form of the rule decides this example.
 
-## Options for the owner
+## Owner's choice: C, with H (2026-12-06)
 
-- **A (proposed): the yard fits a mount whose socket can be cabled.**
-  - `YardKit.fit` skips a mount when the cell its data socket faces holds a block other than a data cable. It does what a player would do.
-  - The change is in the test-world builder only.
-  - Example 6 would get `pipe_south` again, with 8 sockets.
-- **B: a pipe sensor's socket faces a free side.**
-  - `DataPorts` takes the mount's right side, else its left (`point(-.14, 0, 0)`), else up: the first whose neighbour cell is air or a data cable.
-  - Every player gains it. A wired socket keeps its face (`DataPorts.remount`).
-  - It changes where new sockets appear in game.
-- **C: move example 6's mix probe off the tee.** It fixes this plan only, and the trap stays for others.
-- **H (with any of them): a setup fault fails the test at once with its own message.**
-  - `Run.ready()` schedules the throw through `helper.runAtTickTime(tick + 1, …)`.
-  - Vanilla `GameTestInfo.tickInternal` runs those entries in a try block and fails the test with the exception.
+Owner: "C: move the probe".
+
+- **The probe cannot simply move along the line.** On a level pipe the fitter gets the west tap, whose socket opens south. On the north-south mix run, the cell to the south is always the line's own pipe.
+- **The layout change.** The mix now runs north to the back row, then one cell west, to an outlet at (4, 0, 0). The probe sits on that east-west cell, (5, 0, 0), and its socket opens into the free cell (5, 0, 1).
+- **A first try, discarded.** It moved only the outlet (west of (6, 0, 0)) and kept the probe at (6, 0, 1). The fitter still took the west tap, and the tank stopped at 25.8 % with the program off (not traced).
+- **H.** `Run.ready()` now fails the test on the next tick through `helper.runAtTickTime`, with its own message.
+  - Measured on HEAD with H and the old layout: "sockets: 8 to cable, 8 bound, 7 joined" right after the program switched on.
+
+Measured with C (`tmp/example6/c2-gametest.log`):
+- the west tap again;
+- 8 of 8 sockets cabled;
+- the program on at 35.7 %;
+- the hold then times out: level 19.39 % and mix 318.2 K are in band, but the hot flow is 0.0 kg/s with the box LIMITED LOW, against the 0.625 kg/s refill the guard should hold.
 
 ## What stays after the fix
 
-Once its 8 sockets are cabled, example 6 should return to its older failure: the guard does not hold the hot flow at 20 %. The hot flow stays at 1.2 kg/s with the box LIMITED HIGH, and the tank falls past its low level. This was measured before the Codex work. It is a separate defect, not diagnosed here.
+With its 8 sockets cabled, example 6 fails in the guard's hold, as it did before the Codex work, but the reading differs:
+
+- before the Codex work: hot 1.2 kg/s, box LIMITED HIGH;
+- now: hot 0.0 kg/s, box LIMITED LOW.
+
+The level stays near 20 % while the hot flow reads 0, which suggests the guard is cycling between its limits. This is not traced; it is a separate defect.
+
+A finding beside it, read in the code: a player who aims at the taps above a level pipe, rather than at the pipe itself, also gets the west tap, from any side. Only a click on the pipe applies the facing rule.
 
 ## Evidence
 

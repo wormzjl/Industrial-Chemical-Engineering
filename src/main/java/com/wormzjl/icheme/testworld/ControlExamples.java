@@ -264,7 +264,10 @@ public final class ControlExamples {
     /**
      * 6. Override: the hot tank at (5, 0, 6), refilled with water at 80 °C through a flow valve at 0.625 kg/s (its line from the
      * pad's front, {@link #feed}); its liquid out north through a flow valve whose handle the box's Override program writes, to
-     * a tee with cold water at 1 kg/s from the north-east; the mix north past a temperature probe to a void. The program holds
+     * a tee with cold water at 1 kg/s from the north-east; the mix north to the back row, then west past a temperature probe
+     * at (5, 0, 0) to a void. A level pipe's four taps stand on top in one place, so the fitter's aim takes the west tap,
+     * whose data socket opens south: on this east-west cell into the free cell (5, 0, 1), where on the north-south run it
+     * would open into the tee. The program holds
      * the mix at 52.5 °C (hot 1 kg/s) unless the tank would fall under 20 %; it is written off and switched on once the tank
      * holds 35 %.
      */
@@ -274,17 +277,17 @@ public final class ControlExamples {
         var vent = run(tank.front(Role.VAPOUR_OUTLET), Direction.UP, 3);
         var hot = run(tank.front(Role.LIQUID_OUTLET), Direction.NORTH, 3);
         var cold = List.of(cell(8, 0, 1), cell(8, 0, 2), cell(7, 0, 2));
-        var mix = run(cell(6, 0, 2), Direction.NORTH, 2);
+        var mix = cells(run(cell(6, 0, 2), Direction.NORTH, 3), List.of(cell(5, 0, 0)));
         return new Plan(ControlYard.Example.OVERRIDE, List.of(tank),
                 List.of(new Line("refill", refill, null, new End(refill.getLast().east(), true, Fluid.HOT_WATER, WATER_SUPPLY), BORE_SMALL),
                         new Line("vent", vent, null, new End(vent.getLast().above(), false, Fluid.NITROGEN, ATMOSPHERE), BORE_SMALL),
                         new Line("hot", hot, null, null, BORE_LARGE),
                         new Line("cold", cold, new End(cell(8, 0, 0), true, Fluid.WATER, WATER_SUPPLY), null, BORE_SMALL),
-                        new Line("mix", mix, null, new End(cell(6, 0, 0), false, Fluid.WATER, ATMOSPHERE), BORE_LARGE)),
+                        new Line("mix", mix, null, new End(cell(4, 0, 0), false, Fluid.WATER, ATMOSPHERE), BORE_LARGE)),
                 List.of(new Fitting(refill.get(refill.size() - 2), FittingKind.FLOW_VALVE, Direction.WEST, "refill", REFILL),
                         new Fitting(hot.get(1), FittingKind.FLOW_VALVE, Direction.NORTH, "hot", 0),
                         new Fitting(cell(8, 0, 1), FittingKind.FLOW_VALVE, Direction.SOUTH, "cold", 1)),
-                List.of(new Probe("level", Sensor.Kind.LEVEL, null, "tank"), new Probe("mix", Sensor.Kind.TEMPERATURE, cell(6, 0, 1), null)), BOX, null,
+                List.of(new Probe("level", Sensor.Kind.LEVEL, null, "tank"), new Probe("mix", Sensor.Kind.TEMPERATURE, cell(5, 0, 0), null)), BOX, null,
                 List.of(hot.getLast(), cold.getLast(), mix.getFirst()));
     }
 

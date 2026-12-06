@@ -170,6 +170,6 @@ class EquipmentInfoCoverageTest {
             assertNotNull(com.wormzjl.icheme.science.tutorial.equipment.ReferenceShapes.of(kind), kind + ": its reference shape");
         }
         var source = Files.readString(Path.of("src/main/java/com/wormzjl/icheme/world/item/EquipmentInfoItem.java"));
-        assertTrue(source.contains("GuideClient.openPage(EquipmentInfo.itemId(kind))"), "the item's use opens its page");
+        assertTrue(source.contains("ClientHooks.client().openGuidePage(EquipmentInfo.itemId(kind))"), "the item's use opens its page");
     }
 }
