@@ -16,7 +16,8 @@ import org.junit.jupiter.api.Test;
  * slots and their press, its texts whole, the room it leaves the sheet's fit.
  */
 class ValueStripTest {
-    static final HeatControlColumn.Texts T = (key, args) -> args.length == 0 ? key : key + " " + args[0];
+    /** The English line of "and n more", as the game fills it; other keys as written. */
+    static final HeatControlColumn.Texts T = (key, args) -> key.equals("control.flowsheet.values.more") ? "and " + args[0] + " more" : key;
 
     static ValueStrip.Readout readout(String tag, String value, String unit) {
         return new ValueStrip.Readout(tag, tag, "", "", value, unit, Double.NaN, 0);
@@ -76,7 +77,7 @@ class ValueStripTest {
         var slots = ValueStrip.drawConsole(c, strip, list, T);
         var texts = c.free.stream().map(WallPainterTest.Recording.Drawn::text).filter(Objects::nonNull).toList();
         assertTrue(texts.containsAll(List.of("LT-0107", "1108 kg/min", "TT-0102", "352.0 °C")), texts.toString());
-        assertTrue(texts.contains("control.flowsheet.values.more " + (list.size() - slots.size() + 1)), texts.toString());
+        assertTrue(texts.contains("and " + (list.size() - slots.size() + 1) + " more"), texts.toString());
         for (var d : c.free)
             if (d.text() != null) assertTrue(d.x0() >= strip.x() && d.x1() <= strip.right() && d.y1() <= strip.bottom(), d.text());
     }
