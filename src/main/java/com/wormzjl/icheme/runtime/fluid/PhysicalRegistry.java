@@ -179,13 +179,9 @@ public final class PhysicalRegistry {
         // A saved island is found again by what only it holds: its connections (compiled pipe identities, filters included),
         // its tanks, and for an island with no connection its one boundary. A generator or a void may be in several islands.
         var stock=new HashMap<Long,PassiveNetwork.Reservoir>();var stockModels=new HashMap<Long,FluidThermodynamics>();var cakes=new HashMap<Long,InlineFilter>();var byPipe=new HashMap<Long,Long>();var byTank=new HashMap<Long,Long>();var byLone=new HashMap<Long,Long>();
-        var savedReliefs=new HashSet<Long>();
         for(var island:islands) {
             var islandModel=host.coordinator().model(island.id());
-            for(var node:island.graph().reservoirs()) {
-                long desalter=DesalterCut.reliefOwner(node.id());
-                if(desalter!=0)savedReliefs.add(desalter);
-                if(node.junction()||node.id()<=0)continue;
+            for(var node:island.graph().reservoirs())if(!node.junction()&&node.id()>0) {
                 stock.put(node.id(),node);stockModels.put(node.id(),islandModel);if(node.kind()==PassiveNetwork.NodeKind.RESERVOIR)byTank.put(node.id(),island.id());
                 if(island.graph().pipes().isEmpty())byLone.put(node.id(),island.id());
             }
@@ -200,16 +196,6 @@ public final class PhysicalRegistry {
         var ambient=com.wormzjl.icheme.science.fluid.network.NetworkReduction.ambient(model);
         var reliefs=reliefs(active.values());var closed=closedSides(active.values());var deposits=fouling(active.values());var outlets=outlets(active.values());
         var compiled=PhysicalFluidTopology.compile(devices,stock,cakes,ambient,flowmeters,reliefs,closed,deposits,outlets);
-        var rebuildReliefs=new TreeSet<Long>();
-        for(var island:compiled.islands())for(var node:island.graph().reservoirs()) {
-            long desalter=DesalterCut.reliefOwner(node.id());
-            if(desalter!=0&&!savedReliefs.contains(desalter))rebuildReliefs.add(desalter);
-        }
-        if(!rebuildReliefs.isEmpty()) {
-            // Bind the exact saved topology first. The usual fenced edit rebuilds only the components with newly recognized outlets.
-            rebuildReliefs.forEach(reliefs::remove);
-            compiled=PhysicalFluidTopology.compile(devices,stock,cakes,ambient,flowmeters,reliefs,closed,deposits,outlets);
-        }
         diagnostics.putAll(compiled.diagnostics());pipeViews.putAll(compiled.pipeViews());tankContacts.putAll(compiled.tankContacts());
         for(var island:compiled.islands()) {
             var graph=island.graph();
@@ -235,12 +221,6 @@ public final class PhysicalRegistry {
         var owned=new HashSet<Long>();for(var s:islands)for(var n:s.graph().reservoirs())if(n.kind()==PassiveNetwork.NodeKind.RESERVOIR)owned.add(n.id());
         if(!registered.equals(owned))throw new IllegalStateException("Physical registry would lose or duplicate saved reservoir ownership");
         for(var r:active.values())chunkAdd(r);
-        for(long id:rebuildReliefs) {
-            if(topology.pending(id))continue;
-            var record=active.get(id);
-            var edit=new WorldTopologyLedger.Edit(id,new WorldTopologyLedger.Registration(record.device(),record.spec(),Math.addExact(record.revision(),1)));
-            submit(List.of(edit),topology.nextIdentity(),null);
-        }
     }
 
     // ---- reads ----

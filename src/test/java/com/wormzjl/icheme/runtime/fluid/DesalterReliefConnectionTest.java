@@ -30,13 +30,7 @@ class DesalterReliefConnectionTest {
 
     @Test
     void thePipedSafetyOutletHasItsOwnGuardedLineAndLeavesTheOilCircuitIntact() {
-        var desalter = device(DESALTER, at(0, 0, 0), Kind.RESERVOIR)
-                .ports(List.of(new Port(at(0, 0, 0), Direction.EAST, PhasePort.BOOT_HC),
-                        new Port(at(0, 2, 0), Direction.EAST, PhasePort.VAPOR, ConnectionRole.RELIEF),
-                        new Port(at(0, 3, 0), Direction.WEST, PhasePort.BULK),
-                        new Port(at(0, 4, 0), Direction.WEST, PhasePort.BULK),
-                        new Port(at(0, 5, 0), Direction.EAST, PhasePort.BOOT_WATER)))
-                .build();
+        var desalter = desalter();
         var reliefRun = device(RELIEF_PIPE, at(1, 2, 0), Kind.PIPE).build();
         var reliefReceiver = device(RELIEF_RECEIVER, at(2, 2, 0), Kind.RESERVOIR).build();
         var oilRun = device(OIL_PIPE, at(1, 0, 0), Kind.PIPE).build();
@@ -82,6 +76,40 @@ class DesalterReliefConnectionTest {
         assertFalse(containsNode(unpiped, reliefNode));
         assertTrue(islandContaining(unpiped, oilNode).reservoirs().stream().anyMatch(node -> node.id() == OIL_RECEIVER));
         assertFalse(unpiped.pipeViews().containsKey(RELIEF_PIPE));
+    }
+
+    /**
+     * D7 B of the Codex GUI/runtime review: a stored set at or above the valve's set (a save from before the rule; no writer
+     * stores one) is refused, not clamped below the valve's set. The unit holds no set, so its port nodes and its safety
+     * outlet's boundary stand at the ambient, below the valve's least set; one at the valve's set is refused too, one below
+     * it is in force.
+     */
+    @Test
+    void aStoredSetAtOrAboveTheValvesSetIsRefusedAndTheSafetyOutletStandsAtTheAmbient() {
+        var spec = FluidDeviceSpec.nitrogen(MaterialCatalog.bundled()).withGridArea(20)
+                .withDesalter(RELIEF_SET + 50_000, 0, 0).withRelief(RELIEF_SET, null);
+        assertEquals(0, DesalterCut.storedSet(spec), "a stored set above the valve's is refused");
+        assertEquals(0, DesalterCut.storedSet(spec.withDesalter(RELIEF_SET, 0, 0)), "one at the valve's set too");
+        assertEquals(CONTROL_PRESSURE, DesalterCut.storedSet(spec.withDesalter(CONTROL_PRESSURE, 0, 0)), "one below it is in force");
+        var states = new HashMap<Long, PassiveNetwork.Reservoir>();
+        DesalterCut.boundaries(List.of(new WorldTopologyLedger.Registration(desalter(), spec, 0)), states, FluidTestSupport.networkModel());
+        var boundary = states.get(DesalterCut.reliefPort(DESALTER));
+        assertEquals(PassiveNetwork.NodeKind.GENERATOR, boundary.kind());
+        assertEquals(DesalterCut.NO_SET, boundary.state().pressure(), 1e-6, "the safety outlet's boundary stands at the ambient");
+        assertTrue(boundary.state().pressure() < FluidDeviceSpec.MIN_RELIEF, "below every valve's least set");
+        for (var nozzle : DesalterCut.Nozzle.values())
+            assertEquals(DesalterCut.NO_SET, states.get(DesalterCut.identity(DESALTER, nozzle, true)).state().pressure(), 1e-6, nozzle + "'s port node too");
+    }
+
+    /** The desalter of the cases: its oil, safety outlet, two inlets and brine nozzles. */
+    private static Device desalter() {
+        return device(DESALTER, at(0, 0, 0), Kind.RESERVOIR)
+                .ports(List.of(new Port(at(0, 0, 0), Direction.EAST, PhasePort.BOOT_HC),
+                        new Port(at(0, 2, 0), Direction.EAST, PhasePort.VAPOR, ConnectionRole.RELIEF),
+                        new Port(at(0, 3, 0), Direction.WEST, PhasePort.BULK),
+                        new Port(at(0, 4, 0), Direction.WEST, PhasePort.BULK),
+                        new Port(at(0, 5, 0), Direction.EAST, PhasePort.BOOT_WATER)))
+                .build();
     }
 
     private static Device.Builder device(long id, Position position, Kind kind) {

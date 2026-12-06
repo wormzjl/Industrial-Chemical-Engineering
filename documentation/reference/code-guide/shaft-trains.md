@@ -174,8 +174,10 @@ lights itself. The control valve source `ENGINE`; the heat unit `PRIME_MOVER` wi
 fan sides, so no island commit books them; the column books them at each cycle ([column-run.md](column-run.md)):
 `ShaftTrains.held(device, shaftPower, volumeFlow)` stands for a held casing's island booking and steps its train at once, at most
 once a tick (true when the driver turns with no fault and no trip); `ElectricStores.member(id, power, to)` draws for a
-fan side or an in-line pump, then reports `powered`; `InlineMovers.ratedShaftPower` is a held pump's power at its rated
-flow on the design fluids (`ratedDraw` its electric power), booked times the cycle's share of the set feed;
+fan side or an in-line pump, then reports `powered`; `InlineMovers.ratedShaftPower(mover, density)` is a held pump's power at its
+rated flow, its law evaluated on the pumped liquid (`DESIGN_LIQUID_DENSITY` 1000 kg/m³ where none is known; `ratedDraw`
+its electric power), booked times the cycle's share of the set feed; the held casing's head is reconstructed from
+its curve, not measured;
 `ColumnPower.undriven` finds a casing whose train has no driver, which Start refuses.
 
 A motor or creative motor in **Head** mode reads the rated head of the centrifugal casing connected by shaft and data cable. It chooses the speed at which the existing pump curve reaches that head at the latest suction volume flow. A booked island provides the pump pressure rise. A held column pump uses the curve for its modeled head. Reflux flow includes condensate returned and distillate withdrawn. Pumparound flow uses the draw stream already supplied to the cooler model. The accepted liquid densities convert mass rates to volume rates. When no estimate is available, a held pump uses rated flow scaled by the cycle's load. Until the first sample the drive uses the zero-flow curve. Current and shaft power limits still apply.

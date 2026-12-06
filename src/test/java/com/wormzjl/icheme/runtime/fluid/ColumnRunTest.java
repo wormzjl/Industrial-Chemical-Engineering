@@ -1880,13 +1880,69 @@ class ColumnRunTest {
         assertTrue(status.startsWith("RUNNING")||status.startsWith("LIMITED: outlet"),status);
         assertNull(Condition.find(r.ops().conditions(r.unit()),Condition.NO_POWER),"power back clears NO POWER");
         assertTrue(r.ops().last(r.unit()).feedMoles()>0,"the feed resumes");
-        double rated=com.wormzjl.icheme.science.fluid.network.InlineMovers.ratedShaftPower(new FlowControl.Machine(REFLUX_PUMP,1,true));
+        // The rig's tables come in without an inspection (ops.table): no suction density, so the rating's design water (D5).
+        assertEquals(0,r.ops().run(r.unit()).pumpDensities.length,"no suction density without an inspection");
+        double rated=com.wormzjl.icheme.science.fluid.network.InlineMovers.ratedShaftPower(new FlowControl.Machine(REFLUX_PUMP,1,true),Double.NaN);
         assertEquals(rated*r.ops().last(r.unit()).alpha(),motor.demand(),1e-6*rated,"the train carries the pump's rated shaft power at the share");
         assertTrue(motor.electricPower()>motor.demand(),"the motor draws it over its efficiency");
+        // D5: on the liquid it pumps, its rating read at the same head and flow. A 750 kg/m3 reflux (set here: the rig's tables
+        // bring no inspection, and no probes, so only the density moves) books three quarters of its figure on water.
+        r.ops().run(r.unit()).pumpDensities=new double[]{750};
+        powered(r,7500,true);
+        double onOil=com.wormzjl.icheme.science.fluid.network.InlineMovers.ratedShaftPower(new FlowControl.Machine(REFLUX_PUMP,1,true),750);
+        assertEquals(.75*rated,onOil,1e-12*rated,"three quarters of the figure on water");
+        var oil=r.shafts().view(r.motor());
+        System.out.printf(Locale.ROOT,"W5_PUMP_ON_OIL demand=%.1f W water=%.1f W%n",oil.demand(),rated*r.ops().last(r.unit()).alpha());
+        assertEquals(onOil*r.ops().last(r.unit()).alpha(),oil.demand(),1e-6*rated,"the train carries the pump's rated shaft power on its liquid at the share");
         needPower=false;
         var free=rig(0);powered(free,3000,false);
         status=free.ops().status(free.unit());
         assertTrue(status.startsWith("RUNNING")||status.startsWith("LIMITED: outlet"),"with machinesNeedPower off nothing changes: "+status);
+    }
+    /**
+     * D6 A of the Codex GUI/runtime review: n casings in parallel on one loop each book 1/n of the loop's modeled flow, so
+     * their flows sum to the loop's; a single casing carries the whole loop; with no estimate each gets none (NaN), and the
+     * power then reads its own rating (ColumnPower.pump). Each pumps the loop's liquid: its density reaches every casing whole
+     * (D5), NaN as NaN.
+     */
+    @Test void parallelPumpsOnALoopEachTakeAnEqualShareOfItsFlow() {
+        var flows=new LinkedHashMap<Long,Double>();var densities=new LinkedHashMap<Long,Double>();
+        var power=new ColumnOperation.Power(){
+            public boolean needed(){return true;}
+            public double surface(long side){return 0;}
+            public boolean fans(long side,double fans,long tick){return true;}
+            public boolean pump(long mover,double share,double volumeFlow,double density,long tick){flows.put(mover,volumeFlow);densities.put(mover,density);return true;}
+        };
+        assertTrue(ColumnOperation.pumps(power,List.of(1L,2L,3L),.8,.3,720,10));
+        assertEquals(Set.of(1L,2L,3L),flows.keySet(),"every casing books");
+        for(double q:flows.values())assertEquals(.1,q,1e-15,"a third of the loop each");
+        assertEquals(.3,flows.values().stream().mapToDouble(Double::doubleValue).sum(),1e-15,"together the loop's flow");
+        for(double rho:densities.values())assertEquals(720,rho,0,"each on the loop's liquid, undivided");
+        flows.clear();densities.clear();
+        assertTrue(ColumnOperation.pumps(power,List.of(4L),.8,.3,720,10));
+        assertEquals(.3,flows.get(4L),0,"a single casing carries the whole loop");
+        flows.clear();densities.clear();
+        assertTrue(ColumnOperation.pumps(power,List.of(1L,2L),.8,Double.NaN,Double.NaN,10));
+        assertTrue(flows.size()==2&&flows.values().stream().allMatch(f -> Double.isNaN(f)),"no estimate stays none: "+flows);
+        assertTrue(densities.values().stream().allMatch(rho -> Double.isNaN(rho)),"no density stays none: "+densities);
+    }
+    /**
+     * D5 of the Codex GUI/runtime review: a held pump books its rated shaft power on the liquid it pumps, its rating read at
+     * the same rated head and flow: {@code P_r = rho g Q_r H_r / eta} scales with the density, so the rig's reflux pump
+     * (36 m³/h at 50 m, 70 %: 7.00 kW on the design water at 1000 kg/m³) books 5.25 kW on 750 kg/m³ oil. With no density (no
+     * inspection yet) it books its figure on water; a set-flow pump's head on what it is fed scales the same way.
+     */
+    @Test void aHeldPumpBooksItsRatedShaftPowerOnTheLiquidItPumps() {
+        var machine=new FlowControl.Machine(REFLUX_PUMP,1,true);
+        double water=com.wormzjl.icheme.science.fluid.network.InlineMovers.ratedShaftPower(machine);
+        assertEquals(1000*com.wormzjl.icheme.science.machine.CentrifugalPump.GRAVITY*.01*50/.7,water,1e-9*water,"on the design water");
+        double oil=com.wormzjl.icheme.science.fluid.network.InlineMovers.ratedShaftPower(machine,750);
+        assertEquals(REFLUX_PUMP.ratedShaftPower(750),oil,1e-12*water,"on 750 kg/m3 oil: its law's rated point on it");
+        assertEquals(.75*water,oil,1e-12*water,"three quarters of its figure on water");
+        assertEquals(water,com.wormzjl.icheme.science.fluid.network.InlineMovers.ratedShaftPower(machine,Double.NaN),0,"no density: its figure on water");
+        var setFlow=new FlowControl.Pump(.01,5e5);
+        double pumped=com.wormzjl.icheme.science.fluid.network.InlineMovers.ratedShaftPower(setFlow);
+        assertEquals(.75*pumped,com.wormzjl.icheme.science.fluid.network.InlineMovers.ratedShaftPower(setFlow,750),1e-12*pumped,"a set-flow pump's head on what it is fed");
     }
     /** Runs {@code r} to online tick {@code end}, its members' stores on the cadence, and with {@code supply} FE offered to each every tick. */
     private static void powered(Rig r,long end,boolean supply) {

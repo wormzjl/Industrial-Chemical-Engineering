@@ -41,16 +41,19 @@ public final class ColumnPower implements ColumnOperation.Power {
     }
 
     @Override
-    public boolean pump(long mover, double share, double volumeFlow, long tick) {
+    public boolean pump(long mover, double share, double volumeFlow, double density, long tick) {
         var r = topology.active().get(mover);
         if (r == null || !(r.device().control() instanceof FlowControl.Mover m)) return true;
-        // A held casing has no slice of its own: its column books its rated shaft power (a design figure on the design fluid,
-        // InlineMovers.ratedShaftPower, through the shaft power function every driver's charge reads) at the share it runs.
-        double shaft = InlineMovers.ratedShaftPower(m) * Math.max(0, share);
+        // A held casing has no slice of its own: its column books its rated shaft power at the share it runs, read on the
+        // liquid it pumps (owner decision D5 of the Codex GUI/runtime review: rho g Q_r H_r / eta at the rated head and flow,
+        // InlineMovers.ratedShaftPower, through the shaft power function every driver's charge reads); with no density yet
+        // (NaN, no inspection), on the design water.
+        double shaft = InlineMovers.ratedShaftPower(m, density) * Math.max(0, share);
         // A casing books on its train, whose motor draws from its own store; an in-line pump draws through its integral motor.
         if (shafts.unitOf(mover)) {
             double flow = volumeFlow;
-            // A restored column can book power before it has a new inspection. Use its rated circulation at that load.
+            // A restored column can book power before it has a new inspection: no loop estimate to share among its casings
+            // (ColumnOperation.pumps). Each casing then takes its own rated flow at that load.
             if ((!Double.isFinite(flow) || flow < 0) && m instanceof FlowControl.Machine machine
                     && machine.law() instanceof CentrifugalPump pump) flow = pump.ratedFlow() * Math.max(0, share);
             return shafts.held(mover, shaft, flow);
