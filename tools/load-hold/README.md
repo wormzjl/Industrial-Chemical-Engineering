@@ -42,6 +42,8 @@ factor and the wall budget among them) and the unsolvable island, which the repl
 - 2026-12-01: `reader/`, the readers without Gradle (batch `2026-12-01-fouling-step-cold-restart`: the owner's test
   world, read while its client ran).
 - 2026-12-01: `MotorHoldScratchTest`, the motor hold's replay (same batch, `MOTOR_FEED_HOLD_REVIEW.md`).
+- 2026-12-04: `OwnerHoldScratchTest`, the owner's held island replayed from a save copy (batch `2026-12-04-test-world-pump-control`).
+- 2026-12-06: `HeldCaptureScratchTest`, the hold gates' capture writer, replacing `OwnerHoldScratchTest` (same batch, `HOLD_2056_REVIEW.md` section 10).
 
 ## The motor hold's replay (batch `2026-12-01-fouling-step-cold-restart`)
 
@@ -73,16 +75,32 @@ They print and assert nothing. The time factor is 4 and the package `icheme:refi
 Run: `bash tools/load-hold/reader/run.sh <checkout with build/> tmp/<name>/reader <Class> tmp/<name>/data [args]`.
 Copy the save's `data/` folder first: the game deletes a pack once two later saves no longer name it.
 
-## Owner hold readback (batch `2026-12-04-test-world-pump-control`)
+## Hold gate captures (batch `2026-12-04-test-world-pump-control`)
 
-`OwnerHoldScratchTest.java`: loads a copy of a save's `data/` folder from `tmp/feed-stop/owner-save/data`, names every
-saved island that reads HELD, reloads the world (`EventPathWorld`, one synchronous worker, factor 4), runs ticks (up to
-4 000) until the held island (or `-Downerhold.island=<id>`) dispatches, then solves that job again with a 60 s limit on
-its slice and on one tick, twice each, printing wall and CPU time, the detail and the solver counters. Prints, asserts
-nothing. Copy it into `src/test/java/com/wormzjl/icheme/runtime/fluid/`, run
-`./gradlew test --tests com.wormzjl.icheme.runtime.fluid.OwnerHoldScratchTest --max-workers=4`, read the `SCRATCH` lines
-in `build/test-results/test/`, and remove the copy. Results: `FEED_STOP_REVIEW.md` sections 8 and 9.
+`HeldCaptureScratchTest.java` writes a hold gate's capture for `HeldIslandCapturesTest` (`src/test/resources/fluid/held/`,
+its README) from a copy of a save's `data/` folder. A player's hold report, unzipped, is one.
 
-Another save: copy the class under another name with the folder in its `Path.of(...)` changed (run 1's island 1808 was replayed
-from `tmp/feed-stop/world-run1/data`, the probe's world moved aside after its run). The class prints what the island does at
-its next retry; a pass-by-pass trace needs a temporary hook in `PassiveStepSolver`'s pass loop (the batch's was removed).
+For each case (name, folder, held island) it does the following. Prints, asserts nothing.
+
+- Reloads the whole world as the server starts (one synchronous worker, factor 4) and runs it to the tick before the held
+  island's retry.
+- Keeps the held island, the islands that hold its exchangers' partner sides, and the cut desalter of any port node among
+  them: the desalter's registration, its accounts and its live nozzle logs.
+- Writes that with the save's codec to `tmp/hold-gates/fixtures/<name>/`, each pack gzipped.
+- Runs the whole world through the retry, reloads the capture as the gate does and replays it.
+- Prints both retries' port plans, exchanger reads, flows and outcomes, and `SAME <name> flows=true` when the flows agree.
+
+To run it:
+
+1. Copy the class into `src/test/java/com/wormzjl/icheme/runtime/fluid/`.
+2. Edit `ALL` or the `capture.only` default. The `test` task passes no `-D`.
+3. Run `./gradlew test --tests com.wormzjl.icheme.runtime.fluid.HeldCaptureScratchTest --max-workers=4`.
+4. Read the `SCRATCH` lines in `build/test-results/test/`, then remove the copy.
+5. Copy the folder to `src/test/resources/fluid/held/<name>/` and add a test to the gate.
+
+Results: `HOLD_2056_REVIEW.md` section 10.
+
+It replaced `OwnerHoldScratchTest.java`, the owner hold readback. That class reloaded a save, ran it to the held island's
+retry and solved that job again with a 60 s limit, printing time and counters (`FEED_STOP_REVIEW.md` sections 8 to 10).
+Restore it with `git show 2ef2f3778:tools/load-hold/OwnerHoldScratchTest.java`. The reload and the run to the retry moved
+into the gate; the capture writer above prints the retry's outcome.

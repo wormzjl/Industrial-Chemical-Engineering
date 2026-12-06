@@ -21,3 +21,7 @@ src/test/resources/science/thermo/coolprop/** -text
 src/test/resources/compat/**/*.dat binary
 src/test/resources/compat/**/*.bin binary
 src/test/resources/compat/**/*.snbt -text
+
+# Held-island captures (batch 2026-12-04-test-world-pump-control): a checkpoint's core record and packs, read by HeldIslandCapturesTest.
+src/test/resources/fluid/held/**/*.dat binary
+src/test/resources/fluid/held/**/*.gz binary
