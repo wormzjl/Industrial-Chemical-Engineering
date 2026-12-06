@@ -3,6 +3,7 @@ import java.nio.file.*;
 import java.util.*;
 import java.lang.reflect.*;
 import com.google.gson.Gson;
+import com.wormzjl.icheme.science.equipment.design.UnitRatings;
 public class EngineeringExport {
  static Gson gson=new Gson();static Path out;static List<Map<String,Object>> entries=new ArrayList<>(),excluded=new ArrayList<>();
  static EquipmentShape.Heading heading;static Set<String> selected;static String snapshot;
@@ -56,7 +57,21 @@ public class EngineeringExport {
      emit(ids.get(i)+"_LOW",engine,0,RenderDetail.LOW);
     }
    }
-   else if(kind==EquipmentShape.Kind.PUMP){emit("PUMP_OH2",EquipmentShape.unit(kind,.1,1,heading,0));for(double[] at:new double[][]{{.05,5},{.05,80},{.4,100}})emit(at[1]==5?"PUMP_OH2_SMALLEST":at[1]==80?"PUMP_OH2_LOW_LIMIT":"PUMP_OH2_LARGEST",EquipmentShape.unit(kind,at[0],1,heading,0).withDuty(MachineDuty.pump(com.wormzjl.icheme.science.equipment.design.UnitRatings.pumpFlow(at[0]),at[1],2)));emit("PUMP_OH2_65",EquipmentShape.unit(kind,.065,1,heading,0));emit("PUMP_OH2_80",EquipmentShape.unit(kind,.08,1,heading,0));emit("PUMP_OH2_125",EquipmentShape.unit(kind,.125,1,heading,0));emit("PUMP_OH2_65_LOW_HEAD",EquipmentShape.unit(kind,.065,1,heading,0).withDuty(MachineDuty.pump(com.wormzjl.icheme.science.equipment.design.UnitRatings.pumpFlow(.065),5,2)));emit("PUMP_BB2",EquipmentShape.unit(kind,.4,1,heading,0));for(double[] at:new double[][]{{.05,600},{.25,2411},{.6,3000}})emit(at[0]==.05?"PUMP_BB5_SMALLEST":at[0]==.25?"PUMP_BB5_HYDROTREATER":"PUMP_BB5_LARGEST",EquipmentShape.unit(kind,at[0],1,heading,0).withDuty(MachineDuty.pump(com.wormzjl.icheme.science.equipment.design.UnitRatings.pumpFlow(at[0]),at[1],2)));}
+   else if(kind==EquipmentShape.Kind.PUMP){
+    emit("PUMP_OH2",EquipmentShape.unit(kind,.1,1,heading,0));
+    for(double[] at:new double[][]{{.05,5},{.05,80},{.15,100},{.4,100}}){
+     String id=at[0]==.15?"PUMP_OH2_FLUSH_SUPPORT":at[0]==.4?"PUMP_OH2_LARGEST":at[1]==5?"PUMP_OH2_SMALLEST":"PUMP_OH2_LOW_LIMIT";
+     emit(id,EquipmentShape.unit(kind,at[0],1,heading,0).withDuty(MachineDuty.pump(UnitRatings.pumpFlow(at[0]),at[1],2)));
+    }
+    emit("PUMP_OH2_65",EquipmentShape.unit(kind,.065,1,heading,0));
+    emit("PUMP_OH2_80",EquipmentShape.unit(kind,.08,1,heading,0));
+    emit("PUMP_OH2_125",EquipmentShape.unit(kind,.125,1,heading,0));
+    emit("PUMP_OH2_65_LOW_HEAD",EquipmentShape.unit(kind,.065,1,heading,0).withDuty(MachineDuty.pump(UnitRatings.pumpFlow(.065),5,2)));
+    emit("PUMP_BB2",EquipmentShape.unit(kind,.4,1,heading,0));
+    for(double[] at:new double[][]{{.05,600},{.25,2411},{.6,3000}})
+     emit(at[0]==.05?"PUMP_BB5_SMALLEST":at[0]==.25?"PUMP_BB5_HYDROTREATER":"PUMP_BB5_LARGEST",
+       EquipmentShape.unit(kind,at[0],1,heading,0).withDuty(MachineDuty.pump(UnitRatings.pumpFlow(at[0]),at[1],2)));
+   }
    else if(kind==EquipmentShape.Kind.BATCH_STILL){emit("BATCH_STILL",s);emit("BATCH_STILL_SMALL",EquipmentShape.unit(kind,100,1,heading,0));emit("BATCH_STILL_LIQUID_COLUMN",s.withStill(new BatchStillOptions(BatchStillOptions.Heater.LIQUID,BatchStillOptions.Condenser.BUILT_IN,5)));emit("BATCH_STILL_ELECTRIC_VAPOUR",s.withStill(new BatchStillOptions(BatchStillOptions.Heater.ELECTRIC,BatchStillOptions.Condenser.NONE,0)));emit("BATCH_STILL_LARGE_COLUMN",EquipmentShape.unit(kind,2000,1,heading,0).withStill(new BatchStillOptions(BatchStillOptions.Heater.SOLID,BatchStillOptions.Condenser.BUILT_IN,8)));}
    else if(kind==EquipmentShape.Kind.AIR_COOLER){
     var design=UnitDesign.of(kind);

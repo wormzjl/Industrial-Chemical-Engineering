@@ -162,8 +162,9 @@ final class PumpDesign extends UnitDesign {
      * coupling under a half-round guard on a block face, where a shaft block joins the driver (batch
      * 2026-11-03-rotating-machinery, owner decision D4). The casing stands on its centreline feet on short pedestals (API
      * 610 allows no foot under the bearing housing). From 0.1 m a seal pot (API 682 plans 52/53) stands on its stand beside
-     * the bracket, from 0.15 m a plan 11 flush line runs from the discharge neck to the gland. The baseplate's drain-rim
-     * deck stands on a grout line on a chamfered concrete block, which rises to bring the baseplate up under the casing:
+     * the bracket, from 0.15 m a plan 11 flush line runs from the discharge neck to the gland, clamped to the casing foot.
+     * The baseplate's drain-rim deck stands on a grout line on a chamfered concrete block, which rises to bring the
+     * baseplate up under the casing:
      * the shaft's height is the suction line's. The 50 mm OH2 whose casing clears a thin channel baseplate on a thin
      * foundation stands with its shaft at 0.5 m on them instead ({@link #lowShaft}). Where a line runs {@link ProcessUnit#PAIR_RUN} or more from the pump to its block face,
      * the pump's flange and the line's meet at the casting ({@link ProcessUnit#pumpNozzle}). The fins, rib, studs, rims and channels
@@ -247,9 +248,10 @@ final class PumpDesign extends UnitDesign {
         // The shaft end: the half coupling under its guard, the driver joined by a shaft block beyond the face.
         u.coupling(a, y, zb1, coupling, 1, rs, top, ProcessUnit.shown(u.shape.duty().speed()), EquipmentShape.ShaftEnd.Role.DRIVEN_INPUT);
         // The casing's centreline feet near its cover on their short pedestals.
+        double footTop = y + .02;
         for (int side = -1; side <= 1; side += 2) {
             double inner = a + side * rh, outer = a + side * (rv1 + .1), px = a + side * (rv1 + .02);
-            u.box(new double[]{Math.min(inner, outer), y - .06, zc}, new double[]{Math.max(inner, outer), y + .02, zk}, Material.PUMP_CASTING, false);
+            u.box(new double[]{Math.min(inner, outer), y - .06, zc}, new double[]{Math.max(inner, outer), footTop, zk}, Material.PUMP_CASTING, false);
             u.box(new double[]{px - .07, top, zc + .02}, new double[]{px + .07, y - .06, zk - .02}, Mesh.ALL_FACES & ~12, Material.STEELWORK, false);
         }
         // The cast discharge: a throat of about 1.2 DN square turning round into the neck, 0.12 + 0.2 d over the crown.
@@ -282,8 +284,13 @@ final class PumpDesign extends UnitDesign {
         }
         if (d >= .15) {
             double x1 = a + rv1 + .06, tap = (y + rv0 + neck) / 2, lowLine = y + .1 * di;
-            u.line(.015, Material.PIPE, new double[]{a + .5 * d + .02, tap, zc}, new double[]{x1, tap, zc}, new double[]{x1, lowLine, zc}, new double[]{x1, lowLine, seal + .025},
+            double tubeRadius = .015;
+            int tubeSides = 6;
+            u.line(tubeRadius, tubeSides, Material.PIPE,
+                    new double[]{a + .5 * d + .02, tap, zc}, new double[]{x1, tap, zc},
+                    new double[]{x1, lowLine, zc}, new double[]{x1, lowLine, seal + .025},
                     new double[]{a, lowLine, seal + .025});
+            flushTubeClamp(u.mesh, x1, footTop, lowLine, zc + .065, tubeRadius, tubeSides);
         }
         u.solids.add(Solid.rod(new double[]{a, y, 0}, 2, zs, zk, Math.max(rv1, joint), 0));
         u.solids.add(Solid.rod(new double[]{a, y, 0}, 2, zk, zb1, Math.max(rb + .03, .5 * di), 0));
@@ -291,6 +298,25 @@ final class PumpDesign extends UnitDesign {
         // The suction along -z and the discharge up, each from its casting to its connection face on a block face.
         u.pumpNozzle(Role.SUCTION, new double[]{a, y, 0}, 2, -1, zs, 0, s, .5 * s + .025);
         u.pumpNozzle(Role.DISCHARGE, new double[]{a, 0, zc}, 1, 1, neck, Math.ceil(neck + td + EquipmentShape.STAND_OUT), d, .5 * d + .01);
+    }
+
+    /** A steel saddle with a retaining strap on the straight tube just past its lower bend. */
+    private static void flushTubeClamp(Mesh mesh, double x, double footTop, double tubeY, double z,
+                                       double radius, int sides) {
+        double saddleTop = tubeY - .8 * radius;
+        double plateTop = footTop + Math.min(.012, (saddleTop - footTop) / 2);
+        int sidesAndTop = Mesh.ALL_FACES & ~(1 << 2);
+        mesh.box(new double[]{x - .034, footTop, z - .027}, new double[]{x + .034, plateTop, z + .027},
+                sidesAndTop, Material.FLANGE);
+        mesh.box(new double[]{x - .018, plateTop, z - .018}, new double[]{x + .018, saddleTop, z + .018},
+                sidesAndTop, Material.FLANGE);
+        var tube = Frame.of(new double[]{x, tubeY, z}, 2, 1);
+        double strapRadius = Math.min(radius + .008, tubeY - footTop);
+        mesh.hoop(tube, radius, strapRadius, -.019, .019, sides, Material.FLANGE);
+        for (int side : new int[]{-1, 1}) {
+            var fixing = Frame.of(new double[]{x + side * .026, plateTop + .0004, z}, 1, 1);
+            mesh.disc(fixing, .006, 0, 6, 1, Material.BOLT_FACE);
+        }
     }
 
     /**

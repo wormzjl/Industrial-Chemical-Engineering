@@ -45,3 +45,11 @@ The corrected joints seat their roots inside the carrier and taper to the diamet
 The collision changes use fitted cylinders for straight runs, including diagonal sections, and quarter-torus turns for smooth pipework. Small selected tubes have enough width to meet a sample on the existing eighth-block grid.
 
 The focused geometry gate passed all 20 checks. The same placement golden data still applies. The checks include the supported neck sizes and flange faces for 15 equipment kinds, the cabin heater collision and seams, flow markings, and fine detail. The pipe reflection source checks also passed during implementation. Fresh software renders show the compressor discharge, still condenser outlet, and adsorber regeneration inlet with 0.50 m connected nozzles.
+
+## OH2 seal-flush tube support
+
+The saved test-world camera points at P-105, the DN350 OH2 pump. Its Plan 11 flush tube turned directly above the casing-foot cap without a fixture. The shared OH2 model now draws a steel saddle seated on that cap and a strap around the straight 30 mm tube just beyond the elbow. The strap fits within the available cap clearance even at the DN150 threshold. Two fastener faces mark the base plate. The fixture is part of the drawn equipment mesh.
+
+Before-and-after exports preserve every existing face on the rendered DN125, DN150, DN350 and DN400 pumps. The three pumps with flush tubing add 28 steel facets and two fastener faces at each draw detail. The software comparison uses P-105's saved duty, diameter, heading and paint.
+
+All 96 selected equipment layout, compatibility, unit geometry and rasterizer checks passed. The DN150 and DN400 reference drawings were rebuilt and inspected.
