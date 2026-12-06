@@ -267,28 +267,47 @@ class PipeRackGeometryTest {
     }
 
     @Test
-    void aWideSeamKeepsSpareLowerSteelAndReservesTheTierAbove() {
-        int code = PipeSizes.code(.95);
-        var aim = RackGeometry.aim(GRID, List.of(), .95, new double[]{.2, .5, .8}, 1 << WEST);
-        var pipe = new RackGeometry.Lane(aim.option(), RackGeometry.width(PipeSizes.outsideOf(code)),
-                3 << NORTH, 0, code);
-        var owner = gridFrame(1 << WEST | 1 << 1, 2, 2);
-        var borrowed = gridFrame(1 << EAST | 1 << 1, 3, 2);
-        var pipeBounds = RackGeometry.envelope(owner, pipe).getFirst();
-        assertFalse(RackGeometry.members(owner, List.of(pipe), List.of()).stream().anyMatch(box -> overlaps(box, pipeBounds)));
-        var companionBounds = pipeBounds.clone();
-        companionBounds[0] += 1;
-        companionBounds[3] += 1;
-        var companionSteel = RackGeometry.members(borrowed, List.of(), List.of(pipe));
-        assertFalse(companionSteel.stream().anyMatch(box -> overlaps(box, companionBounds)));
-        assertTrue(companionSteel.stream().anyMatch(box -> box[0] < .5 && box[3] > .5 && box[1] >= 26.5 / 32),
-                "The lower frame retains its beam where the wide pipe leaves room");
-        for (int side : new int[]{WEST, EAST}) {
-            var roof = gridFrame(1 << side | 1, 2, 2);
-            var steel = RackGeometry.members(roof, List.of(), List.of(), 1 << side);
-            assertTrue(steel.stream().anyMatch(box -> box[0] < .5 && box[3] > .5 && box[1] >= 26.5 / 32));
-            assertFalse(steel.stream().anyMatch(box -> box[0] < .5 && box[3] > .5 && box[1] < 26.5 / 32));
+    void stackedWideOpeningClearsBothHalvesAtTheIntermediateTier() {
+        for (int seam : new int[]{WEST, NORTH}) {
+            int across = LineGeometry.axis(seam);
+            var owner = seam == WEST ? new Cell(2, 0, 1) : new Cell(1, 0, 2);
+            var companion = owner.step(seam);
+            var pipe = RackGeometry.seamLane(seam, .95);
+            var world = twoTierGrid();
+            for (int upperMask : new int[]{1, 2, 3}) {
+                var occupied = new HashMap<>(world);
+                if ((upperMask & 1) == 0) occupied.remove(owner.step(1));
+                if ((upperMask & 2) == 0) occupied.remove(companion.step(1));
+                var ownerRack = gridFrame(occupied, owner);
+                var companionRack = gridFrame(occupied, companion);
+                assertPortalClear(ownerRack, List.of(pipe), List.of(), across, false);
+                assertPortalClear(companionRack, List.of(), List.of(pipe), across, true);
+            }
+
+            int arms = 1 << (seam ^ 1);
+            var single = gridFrame(arms, companion.x(), companion.z());
+            var singleSteel = RackGeometry.members(single, List.of(), List.of(pipe));
+            assertTrue(singleSteel.stream().anyMatch(box -> box[across] < .5 && box[across + 3] > .5 && box[1] >= 26.5 / 32),
+                    "An unstacked rack can keep a girder where its pipe leaves room");
+
+            for (int side : new int[]{seam, seam ^ 1}) {
+                var upper = gridFrame(1 << side | 1, 2, 2);
+                var steel = RackGeometry.members(upper, List.of(), List.of(), 1 << side);
+                assertTrue(steel.stream().anyMatch(box -> box[across] < .5 && box[across + 3] > .5 && box[1] >= 26.5 / 32));
+                assertFalse(steel.stream().anyMatch(box -> box[across] < .5 && box[across + 3] > .5 && box[1] < 26.5 / 32));
+            }
         }
+    }
+
+    private static void assertPortalClear(RackGeometry.Rack rack, List<RackGeometry.Lane> own,
+                                          List<RackGeometry.Lane> spanning, int across, boolean companion) {
+        double[] aperture = {0, .125, 0, 1, 1, 1};
+        if (companion) aperture[across] = COLUMN;
+        else aperture[across + 3] = 1 - COLUMN;
+        assertFalse(RackGeometry.members(rack, own, spanning).stream().anyMatch(box -> overlaps(box, aperture)),
+                "The intermediate aperture has no collision across either bay");
+        assertFalse(RackGeometry.polygons(rack, own, spanning).stream().anyMatch(polygon -> overlaps(bounds(polygon.positions()), aperture)),
+                "The intermediate aperture has no drawn girder, brace or post");
     }
 
     @Test
@@ -310,10 +329,6 @@ class PipeRackGeometryTest {
                     && box[across] == seat[across] && Math.abs(box[along] - seat[along + 3]) < 1e-9),
                     "The upper corner bears on the relocated lower post through the seat");
 
-            var companion = gridFrame(world, owner.step(side));
-            var companionSteel = RackGeometry.members(companion, List.of(), List.of(lane));
-            assertFalse(companionSteel.stream().anyMatch(box -> box[4] - box[1] > .7 && box[across] > .5),
-                    "The short crossbeam uses the existing outside post");
         }
     }
 

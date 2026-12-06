@@ -93,10 +93,11 @@ public final class RackGeometry {
             TOWER = 512;
     private static final int LEGACY_STEEL = 1023, GRID_JOIN_SHIFT = 10, GRID_JOINS = 63 << GRID_JOIN_SHIFT;
     private static final int GRID_BENT_SHIFT = 16, GRID_UPPER_SHIFT = 20;
-    private static final int GRID_INTERIOR_POST = 1 << 24;
+    private static final int GRID_INTERIOR_POST = 1 << 24, GRID_ABOVE_SHIFT = 25;
     // The grid and directional frames have separate masks. The grid uses the low bits for its four corner joints.
     private static final int GRID_REENTRANT = 0xff, REENTRANT_POST = 1, REENTRANT_BEAM = 2;
-    private static final int GRID_STEEL = GRID_JOINS | 15 << GRID_BENT_SHIFT | 15 << GRID_UPPER_SHIFT | GRID_INTERIOR_POST | GRID_REENTRANT;
+    private static final int GRID_STEEL = GRID_JOINS | 15 << GRID_BENT_SHIFT | 15 << GRID_UPPER_SHIFT
+            | GRID_INTERIOR_POST | 15 << GRID_ABOVE_SHIFT | GRID_REENTRANT;
     public static final int STEEL = LEGACY_STEEL | GRID_STEEL;
     /** The canonical faces a block face is to a rack cell. */
     static final int FRONT = 0, BACK = 1, LEFT = 2, RIGHT = 3, TOP = 4, BOTTOM = 5;
@@ -177,6 +178,10 @@ public final class RackGeometry {
 
         private boolean upperEdge(int face) {
             return (steel & 1 << (GRID_UPPER_SHIFT + face - 2)) != 0;
+        }
+
+        private boolean upperNeighbour(int face) {
+            return (steel & 1 << (GRID_ABOVE_SHIFT + face - 2)) != 0;
         }
 
         /** The run's front face: the facing, or up in a vertical cell. */
@@ -527,7 +532,8 @@ public final class RackGeometry {
 
     /** Grid joins and bents. Coordinates are measured from the connected rack's origin, shared by its tiers. */
     public static int gridSteel(Neighbours around, int x, int z, int previous) {
-        return gridSteel(around, around, x, z, previous);
+        // This overload models matching lower and upper footprints when a second tier is present.
+        return gridSteel(around, around.rack(1) == null ? face -> null : around, x, z, previous);
     }
 
     /** The exposed perimeter above tells the supporting tier where it needs transfer steel. */
@@ -537,10 +543,16 @@ public final class RackGeometry {
             steel |= bit(around, face, 1 << (GRID_JOIN_SHIFT + face), previous,
                     face < 2 ? neighbour -> neighbour != null : neighbour -> neighbour != null && neighbour.grid());
         var upper = around.rack(1);
-        if (upper != null && upper.grid()) {
-            for (int face = 2; face < 6; face++)
-                steel |= bit(above, face, 1 << (GRID_UPPER_SHIFT + face - 2), previous,
-                        neighbour -> neighbour == null || !neighbour.grid());
+        boolean hasUpper = upper != null && upper.grid();
+        for (int face = 2; face < 6; face++) {
+            int joined = 1 << (GRID_ABOVE_SHIFT + face - 2);
+            int edge = hasUpper ? 1 << (GRID_UPPER_SHIFT + face - 2) : 0;
+            if (!above.known(face)) {
+                steel |= previous & (joined | edge);
+                continue;
+            }
+            var neighbour = above.rack(face);
+            steel |= neighbour != null && neighbour.grid() ? joined : edge;
         }
         // At an even station from the rack's origin, both joined cells draw their half of the same bent.
         int xFace = (x & 1) == 0 ? 4 : 5;
@@ -1768,11 +1780,16 @@ public final class RackGeometry {
         /** Clear the wide pipe and its end flanges from both halves of the lower frame. */
         private void wideOpening(Lane lane, boolean companion) {
             int runAxis = LineGeometry.axis(Integer.numberOfTrailingZeros(lane.arms));
+            int seam = seamSide(lane.option);
+            int pairedSide = companion ? seam ^ 1 : seam;
+            // A stacked opening is clear across both bays at the intermediate tier, including a partly built upper tier.
+            if (rack.gridJoined(1) || rack.upperNeighbour(pairedSide))
+                wideOpenings.add(new WideOpening(runAxis, portalOpening(pairedSide, .125, 1)));
             var body = companion ? spanningEnvelope(rack, lane, CLEARANCE) : envelope(rack, lane, CLEARANCE);
             for (var box : body) wideOpenings.add(new WideOpening(runAxis, box));
             double radius = PipeSizes.lineFlange(lane.diameter()) / 2;
             double length = flangeReach(lane.diameter()) + CLEARANCE;
-            var shift = LineGeometry.step(seamSide(lane.option));
+            var shift = LineGeometry.step(seam);
             for (int ends = lane.arms & ~lane.joined; ends != 0; ends &= ends - 1) {
                 int face = Integer.numberOfTrailingZeros(ends);
                 int axial = LineGeometry.axis(face);
@@ -1790,7 +1807,7 @@ public final class RackGeometry {
             }
         }
 
-        /** Leaves only the outside jamb strip on this half of a two-wide opening's upper tier. */
+        /** Leaves only the outside jamb strip beside the reserved space on this half of a two-wide opening. */
         private static double[] portalOpening(int towardCompanion, double y0, double y1) {
             var bounds = new double[]{0, y0, 0, 1, y1, 1};
             int axis = LineGeometry.axis(towardCompanion);
