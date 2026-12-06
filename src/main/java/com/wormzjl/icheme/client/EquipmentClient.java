@@ -89,7 +89,8 @@ public final class EquipmentClient {
                 int paint = (tint & 1) == Paint.STRUCTURE ? lane.secondary() : lane.paint();
                 return paint != Paint.BARE ? Paint.tint(paint) : -1;
             }
-            var drawn = rack.getModelData().get(PipeRackBlockEntity.DRAWN);
+            // The published model data: a meshing worker must not rebuild the rack or read its neighbours.
+            var drawn = level.getModelData(position).get(PipeRackBlockEntity.DRAWN);
             if (drawn != null) for (var span : drawn.spanning()) {
                 if (span.lane().option() != tint >> 1) continue;
                 int paint = (tint & 1) == Paint.STRUCTURE ? span.secondary() : span.paint();

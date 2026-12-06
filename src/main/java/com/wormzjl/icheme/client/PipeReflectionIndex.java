@@ -107,7 +107,7 @@ public final class PipeReflectionIndex {
             var surface = FluidDeviceModel.lineLook(pipe.getBlockState(), pipe.getModelData());
             sources = surface == null ? List.of() : List.of(surface);
         } else if (entity instanceof PipeRackBlockEntity rack) {
-            sources = List.copyOf(PipeRackModel.lineLooks(rack.getModelData()));
+            sources = PipeRackModel.lineLooks(rack.getModelData());
         } else if (entity instanceof EquipmentShellBlockEntity shell) {
             var key = shell.key();
             sources = key == null ? List.of() : PipeSurface.nozzles(key, shell.nozzlePaintMask());
