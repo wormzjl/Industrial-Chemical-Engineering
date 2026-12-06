@@ -316,18 +316,20 @@ public final class DisplayWallTextures {
         return Component.translatable("gui.icheme." + key, args).getString();
     }
 
-    /** Whether something in {@code view} blinks: a bubble of an alarm not acknowledged. */
+    /** Whether something in {@code view} blinks: a bubble or a readout of an alarm not acknowledged. */
     static boolean blinks(WallView view) {
         for (var s : view.shown().values()) if (s.tone() == 2) return true;
+        for (var r : view.values()) if (r.tone() == 2) return true;
         return false;
     }
 
-    /** {@code view} with its bubbles of an alarm not acknowledged drawn as acknowledged ones: the blink's off phase. */
+    /** {@code view} with its bubbles and readouts of an alarm not acknowledged drawn as acknowledged ones: the blink's off phase. */
     static WallView acknowledged(WallView view) {
         var shown = new HashMap<String, PlantOverlay.Shown>();
         for (var e : view.shown().entrySet())
             shown.put(e.getKey(), e.getValue().tone() == 2 ? new PlantOverlay.Shown(e.getValue().value(), 3) : e.getValue());
-        return new WallView(view.plant(), shown, view.alarm(), view.framed());
+        return new WallView(view.plant(), shown, view.alarm(), view.framed(),
+                view.values().stream().map(com.wormzjl.icheme.client.gui.control.ValueStrip.Readout::acknowledged).toList());
     }
 
     /**

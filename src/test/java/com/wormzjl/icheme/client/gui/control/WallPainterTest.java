@@ -230,4 +230,30 @@ class WallPainterTest {
         assertEquals(1, WallPainter.zoom(box, null));
         assertEquals((86 - 12) / 148.0, WallPainter.zoom(box, new Rect(0, 0, 100, 148)), 1e-12);
     }
+    @Test
+    void theLinkedWallDrawsTheConsolesValuesInAStripAtItsRight() {
+        var display = new CompoundTag();
+        var screen = new CompoundTag();
+        screen.putString("tab", "FLOWSHEET");
+        display.put("screen", screen);
+        var values = List.of(new ValueStrip.Readout("lt", "LT-0001", "LEVEL HIGH", "Drum level", "4.05", "m", .81, 2),
+                new ValueStrip.Readout("pt", "PT-0002", "", "Reflux discharge", "9.60", "bar", Double.NaN, 0),
+                new ValueStrip.Readout("gone", "No longer on this console's data network", "", "", "—", "", Double.NaN, 1));
+        var base = view(true);
+        var view = new WallView(base.plant(), base.shown(), base.alarm(), null, values);
+        for (var size : new int[][]{{5, 3}, {2, 1}}) {
+            int w = size[0] * WallPainter.CELL, h = size[1] * WallPainter.CELL, strip = ValueStrip.wallWidth(w);
+            var c = new Recording();
+            var hits = WallPainter.mirror(c, PanelSkin.DARK, view, display, size[0], size[1], ProgramUnits.SI, T);
+            var readouts = hits.stream().filter(hit -> hit.kind() == WallPainter.Kind.READOUT).toList();
+            assertEquals(List.of("lt", "pt", "gone"), readouts.stream().map(WallPainter.Hit::key).toList(), size[0] + " by " + size[1]);
+            for (var r : readouts) assertTrue(r.rect().x() >= w - strip && r.rect().right() <= w && r.rect().bottom() <= h);
+            for (var hit : hits)
+                if (hit.kind() != WallPainter.Kind.READOUT) assertTrue(hit.rect().right() <= w - strip, "the sheet stays left of the strip");
+            for (var d : c.free)
+                if (d.text() != null && d.x0() >= w - strip) assertTrue(d.x1() <= w && d.y1() <= h, d.text());
+        }
+        var plain = WallPainter.mirror(new Recording(), PanelSkin.DARK, base, display, 5, 3, ProgramUnits.SI, T);
+        assertTrue(plain.stream().noneMatch(hit -> hit.kind() == WallPainter.Kind.READOUT), "no values: no strip");
+    }
 }

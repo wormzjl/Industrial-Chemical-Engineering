@@ -350,6 +350,9 @@ final class ControlPublication {
         if (active.tab() == DcsView.Tab.FLOWSHEET) {
             for (var key : List.of("plant", "bubbles", "tileWords", "alarms", "flowDirections"))
                 if (root.contains(key)) view.put(key, root.get(key));
+            // The console's values (brief B): the readings it records, the strip at the wall's right.
+            var values = values(root);
+            if (!values.isEmpty()) view.put("values", values);
         }
         if (active.tab() == DcsView.Tab.TAGS || active.picking())
             DcsView.page(view, root.getList("tags", Tag.TAG_COMPOUND), active.kind(), active.find(), active.page());
@@ -358,6 +361,17 @@ final class ControlPublication {
             view.put("trends", trends);
         }
         return view;
+    }
+
+    /**
+     * A console's recorded readings as its Flowsheet page and a linked wall show them (brief B, the values): each chosen reading's
+     * Tags row (its ID, name, value, unit, quality and span), in the order recorded; one gone with its {@code instance} only.
+     */
+    static ListTag values(CompoundTag root) {
+        var list = new ListTag();
+        for (var t : root.getList("trendInfo", Tag.TAG_COMPOUND))
+            if (((CompoundTag) t).hasUUID("instance")) list.add(t.copy());
+        return list;
     }
 
     /** The display's wiring options use topology facts and need no process publication. */
@@ -505,16 +519,7 @@ final class ControlPublication {
             if (root.contains("flowDirections")) view.put("flowDirections", root.getCompound("flowDirections"));
             var stream = cached.streams().get(menu.pickStream());
             if (stream != null) view.put("pickStream", stream);
-            var recorded = new ListTag();
-            for (var t : root.getList("trendInfo", Tag.TAG_COMPOUND)) {
-                var info = (CompoundTag) t;
-                if (!info.hasUUID("instance")) continue;
-                var row = new CompoundTag();
-                row.putUUID("instance", info.getUUID("instance"));
-                if (info.contains("id")) row.putString("id", info.getString("id"));
-                recorded.add(row);
-            }
-            view.put("recorded", recorded);
+            view.put("recorded", values(root));
             view.putLong("trendRevision", root.getLong("trendRevision"));
             var pick = menu.pick();
             if (pick != null) {
@@ -701,6 +706,8 @@ final class ControlPublication {
             tag.putDouble("value", r.value());
             tag.putString("unit", r.unit().name());
             tag.putString("quality", r.availability().name());
+            // The instrument's span where it has one (a level's height): a console's value draws its bar (brief B).
+            if (r.span() > 0) tag.putDouble("span", r.span());
         }
         var location = new CompoundTag();
         sensorLocation(location, s);

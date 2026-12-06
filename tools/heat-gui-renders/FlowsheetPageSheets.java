@@ -58,7 +58,7 @@ final class FlowsheetPageSheets {
     static final HeatControlColumn.Texts T = ControlPageSheets.TEXTS;
     static final List<String> CASES = List.of("nothing", "controller", "instrument", "equipment", "column", "member", "valve", "placeholder", "forty", "refusal",
             "hand", "hand-state", "alarms", "acknowledged", "connections", "instrument-hover", "streams", "stream-live", "stream-composition",
-            "stream-no-flow", "stream-unavailable");
+            "stream-no-flow", "stream-unavailable", "values", "values-instrument");
     private static final ProgramUnits STREAM_UNITS = new ProgramUnits(TemperatureUnit.CELSIUS, PressureUnit.BAR, FlowRateUnit.PER_MINUTE);
     private static final DcsStreamDetails.Sample DIESEL = new DcsStreamDetails.Sample(DcsStreamDetails.Quality.AVAILABLE,
             655.0 / 60, 46.93, 539.35, 325_000, List.of(new DcsStreamDetails.Component("Dodecane", .20),
@@ -78,6 +78,8 @@ final class FlowsheetPageSheets {
                     case "stream-no-flow" -> "DCS stream with no flow at " + px;
                     case "stream-unavailable" -> "DCS stream with readings unavailable at " + px;
                     case "instrument-hover" -> "Flowsheet at " + px + ", chart hover";
+                    case "values" -> "Flowsheet at " + px + ", the console's values: five recorded readings, LT-0107 in its high alarm";
+                    case "values-instrument" -> "Flowsheet at " + px + ", the console's values with LT-0107 picked (the strip stays beside the panel only where the sheet keeps 150 px)";
                     default -> "Sheet 16, shipped: Flowsheet at " + px + ", " + switch (which) {
                         case "nothing" -> "nothing picked";
                         case "controller" -> "a controller picked (LIC-0107)";
@@ -98,6 +100,7 @@ final class FlowsheetPageSheets {
                 };
                 SimulatorPrototypes.both(out, "16-shipped-flowsheet-" + which + "-" + px, f.width(), f.height(), (d, s) -> page(d, f, which),
                         caption, List.of(which.equals("connections") ? "DCS pipe routing and separate blanketing, process vapor and relief nozzles."
+                                : which.startsWith("values") ? "Drawn by the shipped ValueStrip from the view's recorded rows read by WallViews.readouts; a press on a value picks its instrument."
                                 : "Drawn by the shipped PlantOverlay, PlantGlass and FlowsheetPanel on the crude unit example as a PlantSheet. Names and values are illustrative."));
             }
         }
@@ -111,6 +114,21 @@ final class FlowsheetPageSheets {
             display.put("screen", screen);
             WallPainter.mirror(d.c, PanelSkin.DARK, view, display, cols, rows, ProgramUnits.SI, T);
         }, "The linked wall mirrors the named and moved products", List.of("Drawn through the shipped Flowsheet mirror."));
+        // Brief B: the console's values on its linked wall, at 5 by 3 and 2 by 1 panels.
+        for (var size : new int[][]{{5, 3}, {2, 1}}) {
+            SimulatorPrototypes.single(out, "16-shipped-flowsheet-values-wall-" + size[0] + "x" + size[1], size[0] * WallPainter.CELL, size[1] * WallPainter.CELL, (d, s) -> {
+                var plant = crude(false);
+                String alarm = T.get("control.flowsheet.status.unacknowledged", "LT-0107 " + T.get("control.alarm.level_high"));
+                var values = com.wormzjl.icheme.client.gui.control.WallViews.readouts(valueRows(), valueAlarms(), STREAM_UNITS, T);
+                for (var r : values) if (plant.shown().containsKey(r.tag())) plant.shown().put(r.tag(), new PlantOverlay.Shown((r.value() + " " + r.unit()).strip(), r.tone()));
+                var view = new WallView(plant.sheet(), plant.shown(), alarm, null, values);
+                var display = new CompoundTag();
+                var screen = new CompoundTag();
+                screen.putString("tab", "FLOWSHEET");
+                display.put("screen", screen);
+                WallPainter.mirror(d.c, PanelSkin.DARK, view, display, size[0], size[1], STREAM_UNITS, T);
+            }, "The linked wall, " + size[0] + " by " + size[1] + " panels: the console's values at its right", List.of("Drawn through the shipped Flowsheet mirror and ValueStrip."));
+        }
         // Brief 14: a valve's page opened from the console, Back to console in its footer, at the design size and the smallest window.
         for (var size : new int[][]{{464, 254}, {320, 240}}) {
             String px = size[0] + "x" + size[1];
@@ -268,12 +286,55 @@ final class FlowsheetPageSheets {
         return new Plant(new PlantSheet(tiles, streams, 0), Map.of());
     }
 
+    // ---- The console's values (brief B) ----
+
+    static final java.util.UUID LT = new java.util.UUID(7, 107), PT11 = new java.util.UUID(7, 11);
+
+    /** The recorded readings' rows as the view's {@code recorded} carries them: five, LT-0107 with its span. */
+    static List<CompoundTag> valueRows() {
+        var rows = new ArrayList<CompoundTag>();
+        rows.add(valueRow(LT, "LT-0107", "Column bottom level", "METRE", 4.05, 5.0));
+        rows.add(valueRow(new java.util.UUID(7, 102), "TT-0102", "Bottoms temperature", "KELVIN", 625.15, 0));
+        rows.add(valueRow(new java.util.UUID(7, 101), "FT-0101", "Crude flow", "KILOGRAM_PER_SECOND", 42.0, 0));
+        rows.add(valueRow(new java.util.UUID(7, 103), "PT-0103", "Overhead pressure", "ABSOLUTE_PASCAL", 152_000, 0));
+        rows.add(valueRow(PT11, "PT-0011", "Reflux discharge", "ABSOLUTE_PASCAL", 0, 0));
+        return rows;
+    }
+
+    static CompoundTag valueRow(java.util.UUID instance, String id, String name, String unit, double value, double span) {
+        var row = new CompoundTag();
+        row.putUUID("instance", instance);
+        row.putString("id", id);
+        row.putString("name", name);
+        row.putString("unit", unit);
+        row.putDouble("value", value);
+        row.putString("quality", "AVAILABLE");
+        if (span > 0) row.putDouble("span", span);
+        return row;
+    }
+
+    /** LT-0107's high level alarm, not acknowledged, and PT-0011's no power, acknowledged (as the alarms case). */
+    static List<CompoundTag> valueAlarms() {
+        return List.of(valueAlarm(LT, "LT-0107", "LEVEL_HIGH", false), valueAlarm(PT11, "PT-0011", "NO_POWER", true));
+    }
+
+    static CompoundTag valueAlarm(java.util.UUID instance, String label, String alarm, boolean acknowledged) {
+        var a = new CompoundTag();
+        a.putUUID("instance", instance);
+        a.putString("label", label);
+        a.putString("alarm", alarm);
+        a.putBoolean("acknowledged", acknowledged);
+        return a;
+    }
+
     // ---- The page ----
 
     /** The page with {@code which} picked, as {@code ControlPanelScreen} draws its Flowsheet tab. */
     static void page(GuiPrototypes.Door d, DcsColumns.Frame f, String which) {
         boolean trendHover = which.equals("instrument-hover");
         if (trendHover) which = "instrument";
+        boolean valueCase = which.startsWith("values");
+        if (valueCase) which = which.equals("values") ? "alarms" : "instrument";
         boolean streamDetailsOpen = which.startsWith("stream-");
         boolean productStreams = streamDetailsOpen || which.equals("streams");
         var plant = switch (which) {
@@ -319,6 +380,13 @@ final class FlowsheetPageSheets {
         view.layout(box);
         var gestures = new PlantGestures(view);
         gestures.cover(panel ? PlantGlass.cover(box) : 0);
+        var readouts = valueCase ? com.wormzjl.icheme.client.gui.control.WallViews.readouts(valueRows(), valueAlarms(), STREAM_UNITS, T)
+                : List.<com.wormzjl.icheme.client.gui.control.ValueStrip.Readout>of();
+        // The bubbles read the same rows as the strip, as the game formats both (host.reading and WallViews.value agree).
+        for (var r : readouts) if (plant.shown().containsKey(r.tag())) plant.shown().put(r.tag(), new PlantOverlay.Shown((r.value() + " " + r.unit()).strip(), r.tone()));
+        boolean strip = com.wormzjl.icheme.client.gui.control.ValueStrip.shows(box, panel ? PlantGlass.cover(box) : 0, readouts.size());
+        // As ControlFlowsheetPage.cover: the values' inset where the strip shows.
+        gestures.inset(strip ? com.wormzjl.icheme.client.gui.control.ValueStrip.inset() : 0);
         gestures.entry(PlantGlass.findBox(box, panel, 120));
         if (wide || which.equals("connections")) gestures.fit(PlantOverlay.bounds(layout.bounds(), overlay));
         else {
@@ -339,6 +407,7 @@ final class FlowsheetPageSheets {
         var drawn = PlantGlass.draw(d.c, d.skin, statusLine, line,
                 which.equals("alarms") ? Palette.RED : picked == null || which.equals("instrument") || !reply.isEmpty() ? Palette.WARN : Palette.MUTED,
                 glass, view, new PlantGlass.Sheet(layout, state, overlay, plant.shown()), picked, null, panel, T);
+        if (strip) com.wormzjl.icheme.client.gui.control.ValueStrip.drawConsole(d.c, com.wormzjl.icheme.client.gui.control.ValueStrip.console(drawn), readouts, T);
         var keys = List.of("out", "in", "fit");
         var zoom = SimulatorFrame.zoomKeys(drawn);
         for (int i = 0; i < 3; i++) d.skin.softKey(d.c, zoom.get(i), T.get("control.flowsheet.zoom_" + keys.get(i)), false);

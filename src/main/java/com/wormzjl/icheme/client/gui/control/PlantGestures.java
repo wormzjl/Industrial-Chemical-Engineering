@@ -27,6 +27,8 @@ public final class PlantGestures {
     private final SheetView view;
     /** The canvas px the panel covers at its right end: fit, the zoom keys and a find work in what is left. */
     private int cover;
+    /** The canvas px the console's values take at its left end (brief B): fit and centre work right of them. */
+    private int inset;
     /** The find entry's box on the canvas (null where it has none): Fit leaves it clear. */
     private @Nullable Rect entry;
     private Mode mode = Mode.NONE;
@@ -52,15 +54,21 @@ public final class PlantGestures {
         cover = Math.max(0, px);
     }
 
+    /** The console's values take {@code px} of the canvas at its left end (0 with none shown). */
+    public void inset(int px) {
+        inset = Math.max(0, px);
+    }
+
     /** The find entry stands at {@code box} on the canvas (null: none), over the sheet's top right. */
     public void entry(@Nullable Rect box) {
         entry = box;
     }
 
-    /** The part of the canvas the panel leaves. */
+    /** The part of the canvas the panel and the values leave. */
     public Rect room() {
         var box = view.box();
-        return new Rect(box.x(), box.y(), Math.max(1, box.w() - cover), box.h());
+        int left = Math.min(inset, Math.max(0, box.w() - cover - 1));
+        return new Rect(box.x() + left, box.y(), Math.max(1, box.w() - cover - left), box.h());
     }
 
     /** A press at screen ({@code x}, {@code y}): on {@code tile} (null for none, or a reader) standing at design ({@code tileX}, {@code tileY}). */
@@ -122,13 +130,16 @@ public final class PlantGestures {
         }
     }
 
-    /** Shows {@code bounds} whole in what the panel leaves (the view's offsets stand from the canvas's left, which both share). */
+    /** Shows {@code bounds} whole in what the panel and the values leave. */
     public void fit(@Nullable Rect bounds) {
         var box = view.box();
         var room = room();
+        int left = room.x() - box.x();
         view.layout(room);
         view.fit(bounds);
         view.layout(box);
+        // The offsets stand from the laid-out box's left: a room right of the values gets its own left added back.
+        view.pan(left, 0);
         // Where the fitted sheet reaches under the find entry, fit it again in the room below the entry (the view's offsets stand
         // from the canvas's top, so the room's own top is added back).
         if (bounds == null || entry == null) return;
@@ -140,10 +151,10 @@ public final class PlantGestures {
         view.layout(new Rect(room.x(), room.y() + top, room.w(), room.h() - top));
         view.fit(bounds);
         view.layout(box);
-        view.pan(0, top);
+        view.pan(left, top);
     }
 
-    /** Brings design point ({@code x}, {@code y}) to the middle of what the panel leaves, the zoom kept. */
+    /** Brings design point ({@code x}, {@code y}) to the middle of what the panel and the values leave, the zoom kept. */
     public void centre(double x, double y) {
         var room = room();
         view.pan(room.x() + room.w() / 2.0 - view.canvasX(x), room.y() + room.h() / 2.0 - view.canvasY(y));

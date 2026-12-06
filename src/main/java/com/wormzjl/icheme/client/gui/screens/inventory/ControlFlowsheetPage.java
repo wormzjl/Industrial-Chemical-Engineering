@@ -164,6 +164,9 @@ final class ControlFlowsheetPage {
     private @Nullable String wanted;
     private int unit;
     private boolean opened, wide;
+    /** Whether the console's values showed at the last drawing (brief B), and their slots there, for a press. */
+    private boolean values;
+    private List<com.wormzjl.icheme.client.gui.control.ValueStrip.Slot> valueSlots = List.of();
     private String find = "", reply = "";
     private int findTicks = DcsColumns.FIND_SETTLE + 1;
 
@@ -221,6 +224,8 @@ final class ControlFlowsheetPage {
         pickReadings = view.contains("pickReadings", Tag.TAG_COMPOUND) ? view.getCompound("pickReadings") : null;
         pickOutputs = view.contains("pickOutputs", Tag.TAG_LIST) ? view.getList("pickOutputs", Tag.TAG_COMPOUND) : null;
         pickAdd = view.getLongArray("pickAdd");
+        // The recorded list may have changed: the values' strip and the room it leaves.
+        if (this.view.box().w() > 0) cover();
         if (!view.contains("plant", Tag.TAG_COMPOUND)) return;
         var tag = view.getCompound("plant");
         var words = view.getList("tileWords", Tag.TAG_COMPOUND);
@@ -328,6 +333,9 @@ final class ControlFlowsheetPage {
     private void cover() {
         boolean panel = wide || picked != null;
         gestures.cover(panel ? PlantGlass.cover(view.box()) : 0);
+        // The console's values from the recorded list, as drawGlass draws them, so the opening fit already leaves their room.
+        values = valuesShow(panel(wide ? WIDE : 0));
+        gestures.inset(values ? com.wormzjl.icheme.client.gui.control.ValueStrip.inset() : 0);
         gestures.entry(PlantGlass.findBox(view.box(), panel, FIND_W));
     }
 
@@ -340,14 +348,14 @@ final class ControlFlowsheetPage {
 
     @Nullable WallFacts.View displayFrame() {
         if (!opened || view.box().w() == 0) return null;
-        var box = view.box();
+        // What the operator sees clear of the panel and the values.
+        var room = gestures.room();
         int limit = ControlFacts.Panel.REACH;
-        int width = box.w() - (wide || picked != null ? PlantGlass.cover(box) : 0);
         return new WallFacts.View(
-                (int) Math.clamp(Math.round(view.designX(box.x())), -limit, limit),
-                (int) Math.clamp(Math.round(view.designY(box.y())), -limit, limit),
-                (int) Math.clamp(Math.round(width / view.zoom()), 1, limit),
-                (int) Math.clamp(Math.round(box.h() / view.zoom()), 1, limit));
+                (int) Math.clamp(Math.round(view.designX(room.x())), -limit, limit),
+                (int) Math.clamp(Math.round(view.designY(room.y())), -limit, limit),
+                (int) Math.clamp(Math.round(room.w() / view.zoom()), 1, limit),
+                (int) Math.clamp(Math.round(room.h() / view.zoom()), 1, limit));
     }
 
     /** The first view, once a canvas and a plant are both there: fitted in a wide window, else at zoom 1 on the plant's first tile. */
@@ -359,10 +367,10 @@ final class ControlFlowsheetPage {
             restoredFrame = null;
             kept = null;
             var box = view.box();
-            int width = box.w() - (wide || picked != null ? PlantGlass.cover(box) : 0);
-            double zoom = Math.clamp(Math.min((double) width / frame.width(), (double) box.h() / frame.height()),
+            var room = gestures.room();
+            double zoom = Math.clamp(Math.min((double) room.w() / frame.width(), (double) box.h() / frame.height()),
                     SheetView.LEAST, SheetView.MOST);
-            view.restore(zoom, (width - frame.width() * zoom) / 2 - frame.x() * zoom,
+            view.restore(zoom, room.x() - box.x() + (room.w() - frame.width() * zoom) / 2 - frame.x() * zoom,
                     (box.h() - frame.height() * zoom) / 2 - frame.y() * zoom);
             return;
         }
@@ -401,6 +409,12 @@ final class ControlFlowsheetPage {
     /** A press on equipment, a stream pill or a line can start a layout edit. */
     boolean press(double x, double y) {
         if (layout == null || !view.box().contains(x, y)) return false;
+        // A press on a value picks its instrument and brings its bubble to the middle; one off the sheet, or the "and n more" line, does nothing.
+        var slot = com.wormzjl.icheme.client.gui.control.ValueStrip.at(valueSlots, x, y);
+        if (slot != null) {
+            if (!slot.key().isEmpty() && bubble(slot.key()) != null) pick(new PlantOverlay.Pick("instrument", slot.key(), ""), true);
+            return true;
+        }
         String tile = null;
         int tx = 0, ty = 0;
         streamDrag = null;
@@ -1223,7 +1237,7 @@ final class ControlFlowsheetPage {
 
     // ---- Drawing ----
 
-    /** The status line and the glass (PlantGlass): the sheet, the bubbles with their values, the pick, a moving tile, the panel's page. */
+    /** The status line and the glass (PlantGlass): the sheet, the bubbles with their values, the pick, a moving tile, the panel's page, the console's values. */
     void drawGlass(Canvas c, Skin skin, Rect statusLine, Rect glass, boolean panel, Data d, HeatControlColumn.Texts t) {
         PlantGlass.Sheet sheet = null;
         if (layout != null && state != null) {
@@ -1240,7 +1254,19 @@ final class ControlFlowsheetPage {
             }
             sheet = new PlantGlass.Sheet(layout, state, overlay, shown, streamMove(), flowDirections);
         }
-        PlantGlass.draw(c, skin, statusLine, status(d), statusTone(d), glass, view, sheet, picked, gestures.moving(), panel, t);
+        var box = PlantGlass.draw(c, skin, statusLine, status(d), statusTone(d), glass, view, sheet, picked, gestures.moving(), panel, t);
+        // The console's values (brief B): the readings it records, in a strip at the glass's left while the sheet keeps its room.
+        if (valuesShow(panel) != values) cover();
+        var readouts = values ? com.wormzjl.icheme.client.gui.control.WallViews.readouts(d.recorded(), d.alarms(), host.units(), t)
+                : List.<com.wormzjl.icheme.client.gui.control.ValueStrip.Readout>of();
+        valueSlots = readouts.isEmpty() ? List.of()
+                : com.wormzjl.icheme.client.gui.control.ValueStrip.drawConsole(c, com.wormzjl.icheme.client.gui.control.ValueStrip.console(box), readouts, t);
+    }
+
+    /** Whether the console's values show on the canvas with the panel shown or not: a reading recorded and the sheet's room kept. */
+    private boolean valuesShow(boolean panel) {
+        var box = view.box();
+        return box.w() > 0 && com.wormzjl.icheme.client.gui.control.ValueStrip.shows(box, panel ? PlantGlass.cover(box) : 0, host.recorded().size());
     }
 
     /** The picked recorded reading's last 30 minutes in {@code well}, the panel's trend gap. */
