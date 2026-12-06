@@ -61,7 +61,7 @@ class WallFactsTest {
     }
 
     @Test
-    void olderWallsHaveNoSourceAndAnExplicitBindingSurvivesSaveAndReshape() {
+    void olderWallsHaveNoSourceAndAnExplicitBindingSurvivesSaveAndReshape() throws Exception {
         UUID console = new UUID(9, 1);
         var original = wall(WallFacts.of(Direction.SOUTH, 2, 1));
         assertNull(ControlFacts.Panel.load(original.save()).wall().source());
@@ -72,6 +72,8 @@ class WallFactsTest {
         assertEquals(console, expanded.source());
         assertEquals(expanded, WallFacts.load(expanded.save()));
         assertFalse(linked.linkWall(null).wall().save().contains("source"));
+        var image = ControlFacts.load(TagParser.parseTag(Files.readString(Path.of("src/test/resources/compat/control/control-7-wall-source.snbt"))));
+        assertEquals(new UUID(0, 9), image.panel(WALL).wall().source(), "the corpus image of a paired wall");
 
         var damaged = linked.wall().save();
         damaged.putString("source", console.toString());
