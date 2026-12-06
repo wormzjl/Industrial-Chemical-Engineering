@@ -47,3 +47,9 @@ The software comparison reads the palette from the compiled generator and draws 
 Compared the generated paint, brushed aluminum and satin steel in a fresh IChemE column test world in Minecraft 1.21.1. The native IChemE reflection pass supplied the lighting response. All three finishes used the same equipment, two camera positions and fixed daylight. The preview packs reloaded separately, and both were disabled before saving the test world.
 
 The brushed preview used the existing bare aluminum texture on jacketing and tightened the reflection highlight. It gave the column a clearer silver highlight and a darker flank. Its temporary shader also adjusted bare steel and copper because they share the native highlight parameters for cladding. Satin steel retained the painted texture and gave a broader highlight to painted surfaces and exposed metal. It remained closer to glossy paint. The proposed finish is brushed aluminum on jacketing, alongside the existing light paint on casings.
+
+## Generated refinery pipe color
+
+New refinery and control-yard fluid pipes use the same aluminum-gray `#CED1CF` body finish and bare-steel flange finish. The generator records the paint on each pipe after placement binds its registration, then updates the pipe and its connected nozzles through the ordinary paint path. The color uses the existing satin-painted pipe texture.
+
+The single `refinery-pipe-paint` headless fixture covers the saved paint, the pipe's client update and the connected nozzle's published body and flange colors. The software render compares the finishes on the same elbow and flanges using the game's geometry and sprites.

@@ -77,6 +77,7 @@ The owner saw the test world's desalter put out no products, its wash water stru
 - 2026-12-05: aligned the DCS pipe drag indicator with the panned and zoomed route. [Drag indicator](GUI_BATCH_REVIEW.md#dcs-pipe-drag-indicator).
 - 2026-12-06: applied one brighter equipment paint scheme to new test refineries and their control yards. [Shared test-world paint](PIPELINE_PAINT_REVIEW.md#shared-test-world-equipment-paint).
 - 2026-12-06: compared the shared paint, brushed aluminum and satin steel in a fresh Minecraft test world. [In-game finish comparison](PIPELINE_PAINT_REVIEW.md#in-game-metal-finish-comparison).
+- 2026-12-06: gave new refinery and control-yard pipes an aluminum-gray finish with bare steel flanges. [Generated pipe color](PIPELINE_PAINT_REVIEW.md#generated-refinery-pipe-color).
 
 ## Documents
 

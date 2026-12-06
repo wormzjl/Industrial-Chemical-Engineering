@@ -23,7 +23,6 @@ import com.wormzjl.icheme.science.equipment.ColumnDesignSpecs;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
 import com.wormzjl.icheme.science.equipment.EquipmentShape.Kind;
 import com.wormzjl.icheme.science.equipment.EquipmentShape.Role;
-import com.wormzjl.icheme.science.equipment.Paint;
 import com.wormzjl.icheme.science.equipment.PipeSizes;
 import com.wormzjl.icheme.science.equipment.ProcessUnit;
 import com.wormzjl.icheme.science.equipment.ShapeRasterizer;
@@ -112,11 +111,7 @@ public final class CrudeUnitPlant {
      * and the column test world ({@link ColumnTestWorld}) build through. The ground in the box must be clear.
      */
     public static Rig rig(net.minecraft.server.level.ServerLevel level, BlockPos base, Options options) {
-        return rig(level, base, options, Paint.DEFAULT);
-    }
-
-    static Rig rig(net.minecraft.server.level.ServerLevel level, BlockPos base, Options options, Paint equipmentPaint) {
-        return new Rig(new PlantBuilder(level, base, options.layout().below(), options.layout().above(), equipmentPaint), options);
+        return new Rig(new PlantBuilder(level, base, options.layout().below(), options.layout().above()), options);
     }
 
     /**

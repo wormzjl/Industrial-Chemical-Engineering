@@ -474,8 +474,8 @@ public final class ControlExamples {
             this.pad = pad;
             this.plan = plan;
             var low = pad.at(0, 0, 0);
-            plant = new PlantBuilder(level, low, BlockPos.ZERO, new BlockPos(ControlYard.PAD_WIDTH - 1, ControlYard.HEIGHT, ControlYard.PAD_DEPTH - 1),
-                    ColumnTestWorld.EQUIPMENT_PAINT);
+            plant = ColumnTestWorld.refineryBuilder(level, low, BlockPos.ZERO,
+                    new BlockPos(ControlYard.PAD_WIDTH - 1, ControlYard.HEIGHT, ControlYard.PAD_DEPTH - 1));
             for (var u : plan.units) vessels.put(u.name, plant.place(u.shape, u.at.getX(), u.at.getY(), u.at.getZ()));
             for (var line : plan.lines) {
                 for (var at : line.pipes) plant.pipe(world(at));

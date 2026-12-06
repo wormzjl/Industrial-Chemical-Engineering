@@ -5,6 +5,7 @@ import com.wormzjl.icheme.runtime.assembly.AssemblyService;
 import com.wormzjl.icheme.runtime.assembly.AssemblyStore;
 import com.wormzjl.icheme.runtime.fluid.FluidWorldAuthority;
 import com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology;
+import com.wormzjl.icheme.runtime.fluid.WorldTopologyLedger.LinePaint;
 import com.wormzjl.icheme.science.assembly.AssemblyReport.State;
 import com.wormzjl.icheme.science.assembly.ColumnBlueprint;
 import com.wormzjl.icheme.science.equipment.ColumnComponents;
@@ -104,6 +105,7 @@ public final class PlantBuilder {
     public final FluidWorldAuthority world;
     public final BlockPos base, low, high;
     private final Paint equipmentPaint;
+    private final @Nullable LinePaint pipePaint;
     public final List<Vessel> structures = new ArrayList<>();
     public final LinkedHashSet<BlockPos> devices = new LinkedHashSet<>();
     public final Set<BlockPos> reserved = new HashSet<>();
@@ -125,16 +127,17 @@ public final class PlantBuilder {
      * {@code base} in the same box; nothing of the plant reads a GameTest's helper.
      */
     public PlantBuilder(ServerLevel level, BlockPos base, BlockPos below, BlockPos above) {
-        this(level, base, below, above, Paint.DEFAULT);
+        this(level, base, below, above, Paint.DEFAULT, null);
     }
 
-    PlantBuilder(ServerLevel level, BlockPos base, BlockPos below, BlockPos above, Paint equipmentPaint) {
+    PlantBuilder(ServerLevel level, BlockPos base, BlockPos below, BlockPos above, Paint equipmentPaint, @Nullable LinePaint pipePaint) {
         this.level = level;
         world = FluidWorldAuthority.find(level.getServer()).orElseThrow();
         this.base = base;
         low = base.offset(below);
         high = base.offset(above);
         this.equipmentPaint = equipmentPaint;
+        this.pipePaint = pipePaint;
     }
 
     /** Holds the plant's chunks loaded while it is built and checked: a claim of the test world's ledger ({@link ForcedChunks}). */
@@ -425,7 +428,12 @@ public final class PlantBuilder {
         // shape updates, which neither redraw its faces nor tell the nozzle beside it (NOZZLE_JOIN_REVIEW.md, the trace).
         var state = ModBlocks.FLUID_PIPE.get().defaultBlockState();
         var facing = PhysicalFluidTopology.Direction.valueOf(state.getValue(FluidDeviceBlock.FACING).name());
-        level.setBlock(at, FluidDeviceBlock.withFaces(state, world.placedFaces(position(at), TopologyCompiler.Kind.PIPE, facing)), Block.UPDATE_ALL);
+        var connected = FluidDeviceBlock.withFaces(state, world.placedFaces(position(at), TopologyCompiler.Kind.PIPE, facing));
+        if (level.setBlock(at, connected, Block.UPDATE_ALL) && pipePaint != null
+                && level.getBlockEntity(at) instanceof FluidDeviceBlockEntity pipe) {
+            world.paint(pipe.fluidIdentity(), pipePaint.primary(), pipePaint.secondary());
+            pipe.applyLinePaint(pipePaint);
+        }
         devices.add(at.immutable());
     }
 
