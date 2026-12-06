@@ -382,9 +382,25 @@ public final class LineGeometry {
 
     /** A straight length through faces {@code i} and its opposite, with a flange pair in the middle at a spool end. */
     private static void run(Mesh m, Key key, int i, double od, int sides, boolean spool) {
+        int forward = i | 1;
+        int backward = forward ^ 1;
+        var axis = frame(forward, ref(forward));
+        var backEnd = end(key, backward, od);
+        var frontEnd = end(key, forward, od);
         double from = spool ? spoolPair(m, frame(i, ref(i)), od, sides) : 0;
-        arm(m, i, from, od, end(key, i, od), ref(i), sides, false);
-        arm(m, i ^ 1, from, od, end(key, i ^ 1, od), ref(i ^ 1), sides, false);
+        double back = Math.max(from, .5 - backEnd.tail());
+        double front = Math.max(from, .5 - frontEnd.tail());
+        // Both ends use the same texture orientation and facet cuts, even across cell boundaries.
+        boolean previousRun = m.run(true);
+        if (spool) {
+            if (back > from + EPS) m.straightPipe(axis, od / 2, -back, -from, sides);
+            if (front > from + EPS) m.straightPipe(axis, od / 2, from, front, sides);
+        } else if (back + front > EPS) {
+            m.straightPipe(axis, od / 2, -back, front, sides);
+        }
+        m.run(previousRun);
+        arm(m, backward, back, od, backEnd, ref(backward), sides, false);
+        arm(m, forward, front, od, frontEnd, ref(forward), sides, false);
     }
 
     /**

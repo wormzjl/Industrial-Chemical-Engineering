@@ -113,3 +113,12 @@ The two front radiant headers and rear insulated crossover on the twin-cell cabi
 The pipeline reflection and mill chunk model tests passed. The new regression verifies independent heater header finishes and no duplicate polygons at all three render detail levels. The equipment layout golden and fine detail gates passed without changes to the reference data. The close-up uses freshly exported heater geometry and the packaged satin sprite. This check was offline.
 
 The heater headers now contribute their straight cylinders and curved elbows to the normal 1/8-block collision and selection shapes. Their shell cells and port positions are preserved. The radiant nozzle starts inside its fixed header and tapers to the connected line's diameter. This closes the exposed triangular opening shown on wide connections. The two heater regressions, eight port marking checks, and six layout golden checks passed. See the [equipment pipe joint review](EQUIPMENT_PIPE_JOINTS_REVIEW.md) for the other equipment.
+
+
+## Brightness steps on straight pipe runs
+
+The screenshot matches the 0.70 m bore line at x = −8, y = −55 beside the smaller instrument line. The straight pipe uses the generated aluminum-gray finish. The saved cells around it have full skylight, and the adjacent cable is clear of the large pipe. The regular light and dark rectangles follow the half-block mesh boundaries. Both half-pipes used their own outward-facing texture frame, which mirrored the texture and put tile breaks and normal samples in different places along their shared edge.
+
+The straight body now uses a single orientation for the facets and a texture phase anchored to the block. A spool splits the body into two strips that keep that orientation and phase. Reducers, necks, flange plates, gaskets and bolts still use their respective fitting meshes.
+
+Compiled the changed mesh classes and rendered the line, elbow and nearby smaller pipe offline at the reported bore and paint. A mesh check covered 522 combinations of bore, axis and detail. For each combination, the straight and flanged cells agreed on rim positions, normals and wrapping texture coordinates. The spool neck, flange and bolt polygons matched their previous geometry and texture. The live client held the test-world session lock during the check. The offline renders cover the base mesh and packaged texture, with the live reflection pass unverified.

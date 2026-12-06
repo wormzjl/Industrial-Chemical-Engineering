@@ -741,24 +741,30 @@ public final class Mesh {
 
     /** The side of a frustum from radius {@code r0} at {@code z0} to {@code r1} at {@code z1}, lit as a cone. */
     void frustum(Frame f, double r0, double r1, double z0, double z1, int n, Material material) {
-        frustum(f, r0, r1, z0, z1, n, material, null);
+        var along = new Uv(f.along(Math.min(z0, z1)), f.axis, 0, material.period());
+        frustum(f, r0, r1, z0, z1, n, material, along, false);
+    }
+
+    /** Straight pipe in the cell's forward frame. A spool or end fitting can shorten it without moving its texture. */
+    void straightPipe(Frame f, double radius, double z0, double z1, int sides) {
+        var along = new Uv(f.along(-.5), f.axis, 0, Material.PIPE.period());
+        frustum(f, radius, radius, z0, z1, sides, Material.PIPE, along, false);
     }
 
     /** One casing atlas spans the diffuser to the inlet collar. The even angular grid puts a facet edge at the seam. */
     void casingFrustum(Frame f, double r0, double r1, double z0, double z1, int sides, double casingStart, double casingEnd) {
         var axial = new Uv(f.along(casingStart), f.axis, 0, casingEnd - casingStart);
-        frustum(f, r0, r1, z0, z1, sides, Material.TURBINE_CASING, axial);
+        frustum(f, r0, r1, z0, z1, sides, Material.TURBINE_CASING, axial, true);
     }
 
-    private void frustum(Frame f, double r0, double r1, double z0, double z1, int n, Material material, Uv casingAxial) {
+    private void frustum(Frame f, double r0, double r1, double z0, double z1, int n, Material material, Uv along, boolean casing) {
         n = detail.sides(n);
         if (z1 < z0) {
-            frustum(f, r1, r0, z1, z0, n, material, casingAxial);
+            frustum(f, r1, r0, z1, z0, n, material, along, casing);
             return;
         }
         double chord = 2 * Math.max(r0, r1) * DeterministicMath.sin(Math.PI / n), slope = (r0 - r1) / Math.max(EPS, z1 - z0);
         Shading shading = r0 == r1 ? new Radial(f.origin, f.axis) : new Cone(f.origin, f.axis, slope);
-        var along = new Uv(f.along(z0), f.axis, 0, material.period());
         double rWide = Math.max(r0, r1), zWide = r0 >= r1 ? z0 : z1;
         for (int i = 0; i < n; i++) {
             double a0 = 2 * Math.PI * i / n, a1 = 2 * Math.PI * (i + 1) / n;
@@ -773,7 +779,7 @@ public final class Mesh {
             } else polygon.add(f.along(z1));
             if (r0 <= EPS) polygon.remove(1);
             if (polygon.size() < 3) continue;
-            if (casingAxial == null) {
+            if (!casing) {
                 var w0 = f.at(a0, rWide, zWide);
                 var around = new Uv(w0, neg(unit(sub(f.at(a1, rWide, zWide), w0))), -i * chord, material.period());
                 add(polygon, f.along((z0 + z1) / 2), shading, material, around, along);
@@ -782,7 +788,7 @@ public final class Mesh {
                 double middleV = turn < .5 ? .5 - turn : 1.5 - turn;
                 var radial = sub(f.at(mid, 1, 0), f.origin);
                 var angular = new CasingAngle(f.origin, radial, cross(f.axis, radial), middleV);
-                add(polygon, f.along((z0 + z1) / 2), shading, material, casingAxial, angular);
+                add(polygon, f.along((z0 + z1) / 2), shading, material, along, angular);
             }
         }
     }
