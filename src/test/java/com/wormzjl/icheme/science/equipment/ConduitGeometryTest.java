@@ -6,6 +6,59 @@ import org.junit.jupiter.api.Test;
 
 class ConduitGeometryTest {
     @Test
+    void motorServiceCornersSweepBetweenTheSavedCollarRings() {
+        // Fresh yard: M-103 and the pumparound power run turn between DOWN and NORTH.
+        int down = 0, north = 2;
+        var centered = new ConduitGeometry.Key(1 << down, 0);
+        for (var medium : CableMedium.values()) {
+            for (int sideways : new int[]{1, 9}) {
+                var key = new ConduitGeometry.Key(centered.joints(), 0, medium)
+                        .connect(north, sideways, -10);
+                var bend = ConduitBend.fit(key.joints(), key.offsets(), medium.outside());
+                assertNotNull(bend, "The saved connection should fit without a joint sphere");
+                var first = bend.rings().getFirst();
+                var last = bend.rings().getLast();
+                assertArrayEquals(new double[]{.5, 0, .5}, first.origin(), 1e-9);
+                assertArrayEquals(new double[]{.5 + sideways / 32.0, .1875, 0}, last.origin(), 1e-9);
+                assertArrayEquals(new double[]{0, 1, 0}, first.axis(), 1e-9);
+                assertArrayEquals(new double[]{0, 0, -1}, last.axis(), 1e-9);
+
+                var body = ConduitGeometry.polygons(key, false).stream()
+                        .filter(p -> p.material() == Mesh.Material.PIPE).toList();
+                var boxes = ConduitGeometry.boxes(key);
+                for (int face : new int[]{down, north}) {
+                    var collar = new Mesh.Frame(key.point(face), LineGeometry.step(face), LineGeometry.ref(face));
+                    int sides = PipeSizes.sides(medium.outside());
+                    for (int side = 0; side < sides; side++) {
+                        var point = collar.at(2 * Math.PI * side / sides, medium.outside() / 2, 0);
+                        assertTrue(body.stream().anyMatch(p -> hasVertex(p, point)),
+                                "The conduit must meet every vertex on the collar ring");
+                    }
+                }
+                var interior = bend.rings().get(bend.rings().size() / 2).at(0, bend.radius(), 0);
+                assertTrue(body.stream().anyMatch(p -> hasVertex(p, interior)));
+                for (var facet : body) {
+                    var vertices = facet.positions();
+                    for (int i = 0; i < vertices.length; i += 3) {
+                        double x = vertices[i], y = vertices[i + 1], z = vertices[i + 2];
+                        assertTrue(boxes.stream().anyMatch(b -> x >= b[0] - 1e-9 && x <= b[3] + 1e-9
+                                && y >= b[1] - 1e-9 && y <= b[4] + 1e-9
+                                && z >= b[2] - 1e-9 && z <= b[5] + 1e-9));
+                    }
+                }
+            }
+        }
+    }
+
+    private static boolean hasVertex(Mesh.Polygon polygon, double[] point) {
+        var vertices = polygon.positions();
+        for (int i = 0; i < vertices.length; i += 3)
+            if (Math.abs(vertices[i] - point[0]) + Math.abs(vertices[i + 1] - point[1])
+                    + Math.abs(vertices[i + 2] - point[2]) < 1e-8) return true;
+        return false;
+    }
+
+    @Test
     void branchingAnOffsetLineKeepsEveryBuiltFaceConnectedToItsBody() {
         for (int missing = 0; missing < 6; missing++)
             for (int shifted = 0; shifted < 6; shifted++)

@@ -23,6 +23,8 @@ Metallic pipe arms, elbows, reducers, tees, spool flanges, inline fittings and f
 
 A centred 90-degree elbow fits a circular sweep between its two ends. Where an off-center turn needs an offset, the fitter prefers a single offset that can take a bend radius of at least one pipe diameter. Wide flanged elbows shorten the drawn weld neck to keep the curve tangent to both legs. The flange face and its mating diameter stay at the block boundary. Oversized legacy lines taper within the fitting where a full-width bend cannot fit in one block.
 
+An offset two-ended plain data or power conduit uses `ConduitBend` when its swept profile fits inside the cell and meets the bend-radius limit. The curve shares its centerline with the shape used for picking and removal previews. The face points and collar axes come from the saved connection. Conduits that need a tighter fit and displaced rack lanes use the fitted pipe mesh.
+
 ## End-to-end flow
 
 1. `LineToolSession` arbitrates the held hand/mode and one action per press. First click selects an anchor; a changed aim or periodic recheck builds a preview. Shift cancels a selection, otherwise dismantles one selected block/lane, or opens settings. Leaving the tool, world/mode changes or moving 96 blocks from the start clears the session. HUD cadence is 5 ticks; unchanged aims recheck every 20.

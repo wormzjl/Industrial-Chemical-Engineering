@@ -55,7 +55,13 @@ public final class ConduitGeometry {
     }
 
     public static List<Polygon> polygons(Key key, boolean marked) {
-        var body = LineGeometry.conduit(key.joints(), key.offsets(), key.medium().outside());
+        return polygons(key, marked, true);
+    }
+
+    static List<Polygon> polygons(Key key, boolean marked, boolean plainConduit) {
+        double outside = key.medium().outside();
+        var bend = plainConduit ? ConduitBend.fit(key.joints(), key.offsets(), outside) : null;
+        var body = LineGeometry.conduit(key.joints(), key.offsets(), outside, bend);
         var out = new ArrayList<>(finish(body));
         int drawn = key.joints();
         if (drawn == 0) drawn = 48;
@@ -124,7 +130,7 @@ public final class ConduitGeometry {
             RackGeometry.Rack rack, RackGeometry.Lane lane, Key geometry, boolean marked) {
         var actual = laneKey(rack, lane, geometry);
         return displaced(rack, lane, geometry)
-                ? polygons(actual, marked)
+                ? polygons(actual, marked, false)
                 : lane(rack, lane, geometry.medium(), marked);
     }
 
@@ -155,7 +161,7 @@ public final class ConduitGeometry {
     public static List<double[]> laneBoxes(
             RackGeometry.Rack rack, RackGeometry.Lane lane, Key geometry) {
         return displaced(rack, lane, geometry)
-                ? boxes(laneKey(rack, lane, geometry))
+                ? fittedBoxes(laneKey(rack, lane, geometry))
                 : RackGeometry.boxes(rack, lane);
     }
 
@@ -348,8 +354,13 @@ public final class ConduitGeometry {
         }
     }
 
-    /** The shared pipe selection envelope, also used by removal previews. */
+    /** The drawn conduit envelope, also used by removal previews. */
     public static List<double[]> boxes(Key key) {
+        var bend = ConduitBend.fit(key.joints(), key.offsets(), key.medium().outside());
+        return bend == null ? fittedBoxes(key) : bend.boxes();
+    }
+
+    private static List<double[]> fittedBoxes(Key key) {
         return LineSelection.boxes(
                 key.joints(), 5, PipeSizes.code(key.medium().outside()), key.offsets());
     }

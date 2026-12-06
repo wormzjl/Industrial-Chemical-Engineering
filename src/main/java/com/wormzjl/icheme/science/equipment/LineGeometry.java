@@ -2,6 +2,7 @@ package com.wormzjl.icheme.science.equipment;
 
 import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind;
 import com.wormzjl.icheme.science.math.DeterministicMath;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -143,20 +144,30 @@ public final class LineGeometry {
         return polygons;
     }
 
-    /** Fixed-size electrical conduit uses the pipe mesher, including elbows, junctions and off-centre transitions. */
-    public static List<Polygon> conduit(int joints,long offsets,double outside) {
-        int drawn=joints;
-        if(Integer.bitCount(drawn)==0)drawn=48;
-        else if(Integer.bitCount(drawn)==1)drawn|=1<<(Integer.numberOfTrailingZeros(drawn)^1);
-        var key=new Key(Kind.PIPE,5,drawn,PipeSizes.code(outside),0,0,false,offsets);
-        var out=new ArrayList<>(polygons(key));var fittings=new Mesh();
-        for(int face=0;face<6;face++)if(key.connected(face)) {
-            var frame=new Frame(point(key,face),step(face),ref(face));
-            fittings.hoop(frame,outside/2,.60*outside,-.02,0,PipeSizes.sides(outside),Material.FLANGE);
-            // Insulated cable fills its enclosure. Recess the face so adjoining blocks never share coplanar caps.
-            fittings.disc(frame,outside/2,-.002,PipeSizes.sides(outside),1,Material.OPENING);
+    /** Conduit uses the fitted pipe mesh unless a continuous offset sweep fits its single cell. */
+    static List<Polygon> conduit(int joints, long offsets, double outside, @Nullable ConduitBend bend) {
+        int drawn = joints;
+        if (Integer.bitCount(drawn) == 0) drawn = 48;
+        else if (Integer.bitCount(drawn) == 1) drawn |= 1 << (Integer.numberOfTrailingZeros(drawn) ^ 1);
+        var key = new Key(Kind.PIPE, 5, drawn, PipeSizes.code(outside), 0, 0, false, offsets);
+        int sides = PipeSizes.sides(outside);
+        var fittings = new Mesh();
+        var out = new ArrayList<Polygon>();
+        if (bend == null) out.addAll(polygons(key));
+        else {
+            var body = new Mesh();
+            body.run(true);
+            bend.draw(body, sides);
+            out.addAll(body.cell(0, 0, 0));
         }
-        out.addAll(overhanging(fittings));return List.copyOf(out);
+        for (int face = 0; face < 6; face++) if (key.connected(face)) {
+            var frame = new Frame(point(key, face), step(face), ref(face));
+            fittings.hoop(frame, outside / 2, .60 * outside, -.02, 0, sides, Material.FLANGE);
+            // Insulated cable fills its enclosure. Recess the face so adjoining blocks never share coplanar caps.
+            fittings.disc(frame, outside / 2, -.002, sides, 1, Material.OPENING);
+        }
+        out.addAll(overhanging(fittings));
+        return List.copyOf(out);
     }
 
     /** A conduit lead with face-normal end legs, swept by the same fitted-line mesher as rack pipes. */
