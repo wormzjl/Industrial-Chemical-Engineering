@@ -157,7 +157,7 @@ public final class DisplayWallClient {
 
     // ---- The look line ----
 
-    /** What the look line says of an item: a tile's name, a bubble's tag and value. */
+    /** What the look line says of an item: a tile's name, a bubble's tag and value, a readout's tag, name and value. */
     static String line(WallView view, WallPainter.Hit hit) {
         return switch (hit.kind()) {
             case TILE -> {
@@ -171,6 +171,12 @@ public final class DisplayWallClient {
                         if (b.key().equals(hit.key())) tag = b.controller() ? b.id() + "  " + b.name() : b.id();
                 var shown = view.shown().get(hit.key());
                 yield shown == null || shown.value().isEmpty() ? tag : tag + "  " + shown.value();
+            }
+            case READOUT -> {
+                for (var r : view.values())
+                    if (r.key().equals(hit.key()))
+                        yield String.join("  ", java.util.stream.Stream.of(r.tag(), r.name(), (r.value() + " " + r.unit()).strip()).filter(x -> !x.isEmpty()).toList());
+                yield "";
             }
         };
     }

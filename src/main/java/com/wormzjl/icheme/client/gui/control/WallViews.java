@@ -7,18 +7,20 @@ import com.wormzjl.icheme.runtime.control.WallFacts;
 import com.wormzjl.icheme.runtime.instrument.Sensor;
 import com.wormzjl.icheme.science.control.Dimension;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
 
 /**
  * A display wall's view as the server sends it (control system brief 20, sections 4.2 and 4.3: {@code ControlPublication}'s
  * linked view, a mirror of its DCS terminal's current page) read into what {@link WallPainter#mirror} draws of a Flowsheet page,
  * in the looking client's units and language: the bubbles' values and tones as the console's Flowsheet page shows them, the alarm
- * line as the console's status line reads it, the framed part of the sheet. No Minecraft class beyond the tag.
+ * line as the console's status line reads it, the framed part of the sheet, the console's values. No Minecraft class beyond the tag.
  */
 public final class WallViews {
     private WallViews() {}
@@ -68,7 +70,45 @@ public final class WallViews {
 
         var f = facts(view);
         Rect framed = f == null || f.view() == null ? null : new Rect(f.view().x(), f.view().y(), f.view().width(), f.view().height());
-        return new WallView(plant, shown, line, framed);
+        var values = readouts(tags(view.getList("values", Tag.TAG_COMPOUND)), tags(view.getList("alarms", Tag.TAG_COMPOUND)), u, t);
+        return new WallView(plant, shown, line, framed, values);
+    }
+
+    private static List<CompoundTag> tags(ListTag list) {
+        var out = new ArrayList<CompoundTag>();
+        for (var e : list) out.add((CompoundTag) e);
+        return out;
+    }
+
+    /**
+     * A console's recorded readings' rows (its view's {@code recorded}, a wall's {@code values}) as readouts, in their order, in the
+     * client's units: a reading in alarm with its alarm's word and tone (2 not acknowledged, 3 acknowledged), one with no signal
+     * muted, one no longer on the network with the gone word; a bar where the row has a span.
+     */
+    public static List<ValueStrip.Readout> readouts(List<CompoundTag> rows, List<CompoundTag> alarms, ProgramUnits u, HeatControlColumn.Texts t) {
+        var out = new ArrayList<ValueStrip.Readout>();
+        for (var row : rows) {
+            if (!row.hasUUID("instance")) continue;
+            String key = row.getUUID("instance").toString();
+            int alarm = 0;
+            String mode = "";
+            for (var a : alarms)
+                if (a.hasUUID("instance") && a.getUUID("instance").toString().equals(key)) {
+                    int tone = a.getBoolean("acknowledged") ? 3 : 2;
+                    if (alarm == 0 || tone < alarm) {
+                        alarm = tone;
+                        mode = a.hasUUID("panel") ? a.getString("text") : t.get("control.alarm." + a.getString("alarm").toLowerCase(Locale.ROOT));
+                    }
+                }
+            boolean has = row.contains("value", Tag.TAG_DOUBLE);
+            var value = value(row, u);
+            double fraction = has && row.contains("span", Tag.TAG_DOUBLE) && row.getDouble("span") > 0
+                    ? Math.clamp(row.getDouble("value") / row.getDouble("span"), 0, 1) : Double.NaN;
+            boolean reached = row.contains("id", Tag.TAG_STRING);
+            out.add(new ValueStrip.Readout(key, reached ? row.getString("id") : t.get("control.dcs.trends.gone"), mode,
+                    row.getString("name"), value[0], value[1], fraction, alarm > 0 ? alarm : has ? 0 : 1));
+        }
+        return out;
     }
 
     /** A reading row's value and unit in the client's units; an alarm reading reads its state word. */

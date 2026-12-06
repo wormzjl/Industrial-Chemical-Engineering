@@ -54,4 +54,41 @@ class WallViewsTest {
         assertEquals(new Rect(10, 20, 30, 40), v.framed());
         assertNull(WallViews.facts(new CompoundTag()), "a view of something else has no facts");
     }
+    static CompoundTag row(UUID instance, String id, String unit, Double value, double span) {
+        var row = new CompoundTag();
+        row.putUUID("instance", instance);
+        if (id != null) row.putString("id", id);
+        if (id != null) row.putString("name", "Name of " + id);
+        row.putString("unit", unit);
+        if (value != null) row.putDouble("value", value);
+        if (span > 0) row.putDouble("span", span);
+        return row;
+    }
+
+    @Test
+    void theValuesReadTheRecordedRowsInOrderWithTheirAlarmsAndSpans() {
+        var view = view(null);
+        assertTrue(WallViews.of(view, ProgramUnits.SI, T).values().isEmpty(), "no values: no strip");
+        var values = new ListTag();
+        values.add(row(LEVEL, "LT-0001", "METRE", 4.0, 5.0));
+        values.add(row(new UUID(0, 2), "PT-0002", "ABSOLUTE_PASCAL", null, 0));
+        values.add(row(new UUID(0, 3), null, "KELVIN", null, 0));
+        values.add(new CompoundTag());
+        view.put("values", values);
+        var v = WallViews.of(view, ProgramUnits.SI, T).values();
+        assertEquals(3, v.size(), "a row with no instance is no reading");
+        var level = v.get(0);
+        assertEquals(LEVEL.toString(), level.key());
+        assertEquals("LT-0001", level.tag());
+        assertEquals("Name of LT-0001", level.name());
+        assertEquals("control.alarm.level_high", level.mode());
+        assertEquals(2, level.tone(), "in its alarm, not acknowledged");
+        assertEquals(.8, level.fraction(), 1e-9);
+        var silent = v.get(1);
+        assertEquals("—", silent.value());
+        assertEquals(1, silent.tone());
+        assertTrue(Double.isNaN(silent.fraction()), "no span: no bar");
+        assertEquals("control.dcs.trends.gone", v.get(2).tag(), "a reading no longer on the network");
+        assertEquals(3, v.get(0).acknowledged().tone(), "the blink's off phase");
+    }
 }

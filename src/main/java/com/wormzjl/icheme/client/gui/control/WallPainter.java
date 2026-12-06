@@ -29,8 +29,9 @@ import org.jetbrains.annotations.Nullable;
  * is viewing without its interactive controls, and the hit list (each drawn tile's and bubble's rectangle with what it is) for
  * the look line. A Flowsheet page draws the alarm line {@link #ALARM} px high at the top while an alarm is not acknowledged, and
  * the console's own sheet ({@link SheetPainter}, {@link PlantOverlay}) with no find box, zoom keys or panel, fitted between
- * {@link #LEAST} and {@link #MOST} (under the least, cut at its middle); an alarm not acknowledged draws its bubble red, blinking
- * is the renderer's. A view without a page draws nothing.
+ * {@link #LEAST} and {@link #MOST} (under the least, cut at its middle), and the console's values ({@link ValueStrip}) in a strip
+ * at the right where it has any; an alarm not acknowledged draws its bubble and readout red, blinking is the renderer's. A view
+ * without a page draws nothing.
  */
 public final class WallPainter {
     private WallPainter() {}
@@ -50,7 +51,9 @@ public final class WallPainter {
         /** A tile of the sheet: its key is the tile's ID. */
         TILE,
         /** A bubble: its key is the reading's or controller's key. */
-        BUBBLE
+        BUBBLE,
+        /** A readout of the console's values: its key is the reading's key. */
+        READOUT
     }
 
     /** A drawn item's rectangle on the wall's canvas and what it is. */
@@ -105,8 +108,14 @@ public final class WallPainter {
             int top = view.alarm().isEmpty() ? 0 : Math.max(ALARM, measure.height() + 11);
             if (top > 0) c.text(measure.cut(view.alarm(), w - 12), 6, 6, Palette.RED);
             var pick = new PlantOverlay.Pick(screen.getString("pickKind"), screen.getString("pickKey"), screen.getString("pickSlot"));
-            sheet(c, skin, view, new Rect(0, top, w, h - top), t, hits, pick, cache, MIRROR_LABEL_SCALE,
+            int strip = view.values().isEmpty() ? 0 : ValueStrip.wallWidth(w);
+            sheet(c, skin, view, new Rect(0, top, w - strip, h - top), t, hits, pick, cache, MIRROR_LABEL_SCALE,
                     display.getCompound("flowDirections")::getByte, arrows);
+            if (strip > 0) {
+                c.vLine(w - strip, top, h, Palette.LINE);
+                for (var slot : ValueStrip.drawWall(c, new Rect(w - strip + 3, top + 3, strip - 6, h - top - 6), view.values()))
+                    hits.add(new Hit(slot.rect(), Kind.READOUT, slot.key()));
+            }
             return hits;
         }
         String title = t.get("control.dcs.tab." + tab.toLowerCase(Locale.ROOT));
