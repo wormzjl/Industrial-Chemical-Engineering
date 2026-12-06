@@ -41,7 +41,7 @@ pick (`tools/heat-gui-renders/README.md`, History).
 - `ControlFlowsheetPage`:
   - draws the strip after the glass;
   - a press on a value picks its instrument and brings its bubble to the middle;
-  - sets `PlantGestures.inset`, so that Fit and centring work right of the strip;
+  - sets `PlantGestures.inset`, so that Fit and centring work right of the strip. `cover()` takes the inset from the recorded list (`valuesShow`), so the opening fit already leaves the strip's room, and `drawGlass` uses the same test;
   - the viewport it tells a wall (`displayFrame`) and a restored frame use the same room.
 - `PlantGestures` gains `inset(px)`, a left inset of the room that `fit` and `centre` use.
 - `WallPainter.mirror`:
@@ -117,6 +117,10 @@ They are in the worktree's `tmp/dcs-value-display/shipped/renders/`.
 - **`holdGates`:** 4 tests, 0 failed.
 
 **GameTests:** `runFluidGameTestServer -PfluidGameTestBatches=display-wall,dcs-console`, all 10 passed.
+
+**Pass 3:** after the opening-fit fix in `ControlFlowsheetPage`, `select --since 7cc676f75`'s `PICK` lines: `test` 18 classes, 47 tests, 0 failed; `holdGates` 4 tests, 0 failed. `select` skips the GameTests (nothing they load changed).
+
+The render tool's sample bubbles now read the same rows as the strip, as in the game: `host.reading` and `WallViews.value` format alike, and both take the same sensor reading.
 
 ## 7. Open
 

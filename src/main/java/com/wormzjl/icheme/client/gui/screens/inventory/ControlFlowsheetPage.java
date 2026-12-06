@@ -224,6 +224,8 @@ final class ControlFlowsheetPage {
         pickReadings = view.contains("pickReadings", Tag.TAG_COMPOUND) ? view.getCompound("pickReadings") : null;
         pickOutputs = view.contains("pickOutputs", Tag.TAG_LIST) ? view.getList("pickOutputs", Tag.TAG_COMPOUND) : null;
         pickAdd = view.getLongArray("pickAdd");
+        // The recorded list may have changed: the values' strip and the room it leaves.
+        if (this.view.box().w() > 0) cover();
         if (!view.contains("plant", Tag.TAG_COMPOUND)) return;
         var tag = view.getCompound("plant");
         var words = view.getList("tileWords", Tag.TAG_COMPOUND);
@@ -331,6 +333,8 @@ final class ControlFlowsheetPage {
     private void cover() {
         boolean panel = wide || picked != null;
         gestures.cover(panel ? PlantGlass.cover(view.box()) : 0);
+        // The console's values from the recorded list, as drawGlass draws them, so the opening fit already leaves their room.
+        values = valuesShow(panel(wide ? WIDE : 0));
         gestures.inset(values ? com.wormzjl.icheme.client.gui.control.ValueStrip.inset() : 0);
         gestures.entry(PlantGlass.findBox(view.box(), panel, FIND_W));
     }
@@ -1252,14 +1256,17 @@ final class ControlFlowsheetPage {
         }
         var box = PlantGlass.draw(c, skin, statusLine, status(d), statusTone(d), glass, view, sheet, picked, gestures.moving(), panel, t);
         // The console's values (brief B): the readings it records, in a strip at the glass's left while the sheet keeps its room.
-        var readouts = com.wormzjl.icheme.client.gui.control.WallViews.readouts(d.recorded(), d.alarms(), host.units(), t);
-        boolean shows = com.wormzjl.icheme.client.gui.control.ValueStrip.shows(box, panel ? PlantGlass.cover(box) : 0, readouts.size());
-        valueSlots = shows ? com.wormzjl.icheme.client.gui.control.ValueStrip.drawConsole(c, com.wormzjl.icheme.client.gui.control.ValueStrip.console(box), readouts, t)
-                : List.of();
-        if (shows != values) {
-            values = shows;
-            cover();
-        }
+        if (valuesShow(panel) != values) cover();
+        var readouts = values ? com.wormzjl.icheme.client.gui.control.WallViews.readouts(d.recorded(), d.alarms(), host.units(), t)
+                : List.<com.wormzjl.icheme.client.gui.control.ValueStrip.Readout>of();
+        valueSlots = readouts.isEmpty() ? List.of()
+                : com.wormzjl.icheme.client.gui.control.ValueStrip.drawConsole(c, com.wormzjl.icheme.client.gui.control.ValueStrip.console(box), readouts, t);
+    }
+
+    /** Whether the console's values show on the canvas with the panel shown or not: a reading recorded and the sheet's room kept. */
+    private boolean valuesShow(boolean panel) {
+        var box = view.box();
+        return box.w() > 0 && com.wormzjl.icheme.client.gui.control.ValueStrip.shows(box, panel ? PlantGlass.cover(box) : 0, host.recorded().size());
     }
 
     /** The picked recorded reading's last 30 minutes in {@code well}, the panel's trend gap. */

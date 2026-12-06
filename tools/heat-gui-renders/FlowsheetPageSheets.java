@@ -120,6 +120,7 @@ final class FlowsheetPageSheets {
                 var plant = crude(false);
                 String alarm = T.get("control.flowsheet.status.unacknowledged", "LT-0107 " + T.get("control.alarm.level_high"));
                 var values = com.wormzjl.icheme.client.gui.control.WallViews.readouts(valueRows(), valueAlarms(), STREAM_UNITS, T);
+                for (var r : values) if (plant.shown().containsKey(r.tag())) plant.shown().put(r.tag(), new PlantOverlay.Shown((r.value() + " " + r.unit()).strip(), r.tone()));
                 var view = new WallView(plant.sheet(), plant.shown(), alarm, null, values);
                 var display = new CompoundTag();
                 var screen = new CompoundTag();
@@ -287,7 +288,7 @@ final class FlowsheetPageSheets {
 
     // ---- The console's values (brief B) ----
 
-    static final java.util.UUID LT = new java.util.UUID(7, 107);
+    static final java.util.UUID LT = new java.util.UUID(7, 107), PT11 = new java.util.UUID(7, 11);
 
     /** The recorded readings' rows as the view's {@code recorded} carries them: five, LT-0107 with its span. */
     static List<CompoundTag> valueRows() {
@@ -296,7 +297,7 @@ final class FlowsheetPageSheets {
         rows.add(valueRow(new java.util.UUID(7, 102), "TT-0102", "Bottoms temperature", "KELVIN", 625.15, 0));
         rows.add(valueRow(new java.util.UUID(7, 101), "FT-0101", "Crude flow", "KILOGRAM_PER_SECOND", 42.0, 0));
         rows.add(valueRow(new java.util.UUID(7, 103), "PT-0103", "Overhead pressure", "ABSOLUTE_PASCAL", 152_000, 0));
-        rows.add(valueRow(new java.util.UUID(7, 11), "PT-0011", "Reflux discharge", "ABSOLUTE_PASCAL", 960_000, 0));
+        rows.add(valueRow(PT11, "PT-0011", "Reflux discharge", "ABSOLUTE_PASCAL", 0, 0));
         return rows;
     }
 
@@ -312,14 +313,18 @@ final class FlowsheetPageSheets {
         return row;
     }
 
-    /** LT-0107's high level alarm, not acknowledged. */
+    /** LT-0107's high level alarm, not acknowledged, and PT-0011's no power, acknowledged (as the alarms case). */
     static List<CompoundTag> valueAlarms() {
+        return List.of(valueAlarm(LT, "LT-0107", "LEVEL_HIGH", false), valueAlarm(PT11, "PT-0011", "NO_POWER", true));
+    }
+
+    static CompoundTag valueAlarm(java.util.UUID instance, String label, String alarm, boolean acknowledged) {
         var a = new CompoundTag();
-        a.putUUID("instance", LT);
-        a.putString("label", "LT-0107");
-        a.putString("alarm", "LEVEL_HIGH");
-        a.putBoolean("acknowledged", false);
-        return List.of(a);
+        a.putUUID("instance", instance);
+        a.putString("label", label);
+        a.putString("alarm", alarm);
+        a.putBoolean("acknowledged", acknowledged);
+        return a;
     }
 
     // ---- The page ----
@@ -377,6 +382,8 @@ final class FlowsheetPageSheets {
         gestures.cover(panel ? PlantGlass.cover(box) : 0);
         var readouts = valueCase ? com.wormzjl.icheme.client.gui.control.WallViews.readouts(valueRows(), valueAlarms(), STREAM_UNITS, T)
                 : List.<com.wormzjl.icheme.client.gui.control.ValueStrip.Readout>of();
+        // The bubbles read the same rows as the strip, as the game formats both (host.reading and WallViews.value agree).
+        for (var r : readouts) if (plant.shown().containsKey(r.tag())) plant.shown().put(r.tag(), new PlantOverlay.Shown((r.value() + " " + r.unit()).strip(), r.tone()));
         boolean strip = com.wormzjl.icheme.client.gui.control.ValueStrip.shows(box, panel ? PlantGlass.cover(box) : 0, readouts.size());
         // As ControlFlowsheetPage.cover: the values' inset where the strip shows.
         gestures.inset(strip ? com.wormzjl.icheme.client.gui.control.ValueStrip.inset() : 0);
