@@ -154,7 +154,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
             chunks.indexStructure(origin,structure,true);nozzles.index(origin,structure,true);rememberTrim(origin,null,structure);
         });
         presentation=new FluidPresentation<>(new PresentationHost(),topology.onlineTick());
-        var settings=new IslandCoordinator.Settings(options.wallBudgetNanos(),options.wallBudgetNanos()*3/4,64,options.adaptiveCadence(),options.initialCadenceTicks(),options.certificates()).withTime(options.time());
+        var settings=new IslandCoordinator.Settings(options.wallBudgetNanos(),options.wallBudgetNanos()*3/4,64,options.adaptiveCadence(),options.initialCadenceTicks(),options.certificates()).withTime(options.time()).withJobLimit(options.jobLimitNanos());
         // Island clocks read the world's online tick: one epoch increment per tick advances every island.
         runtime=new MinecraftFluidRuntime(server,this::published,settings,topology::onlineTick);
         runtime.coordinator().onReplayed(this::replayed);
@@ -1452,6 +1452,8 @@ public final class FluidWorldAuthority implements AutoCloseable {
     boolean restate(long id) {
         owned();if(closed)return false;
         var r=registrations().get(id);if(r==null)return false;
+        // Probe (feed-stop batch 2026-12-04, leaves src before a merge).
+        com.wormzjl.icheme.IChemE.LOGGER.info("feed_stop_probe restate t={} device={} kind={} owner={}",onlineTick(),id,r.device().kind(),registry.owner(id));
         submit(List.of(new WorldTopologyLedger.Edit(id,new WorldTopologyLedger.Registration(r.device(),r.spec(),Math.addExact(r.revision(),1)))),topology.nextIdentity());
         return true;
     }
@@ -1799,6 +1801,8 @@ public final class FluidWorldAuthority implements AutoCloseable {
     /** The alarms of the column at {@code master} (W6.1): a read of its run's last conditions; none where it does not run. */
     public java.util.Set<EquipmentAlarm> columnAlarms(PhysicalFluidTopology.Position master){owned();var u=column(master);return u==null?java.util.Set.of():EquipmentAlarm.column(columns.conditions(u.id()));}
     public record ColumnInstrument(double value,long tick,com.wormzjl.icheme.runtime.instrument.Instrument.Availability availability) {}
+    /** Probe (feed-stop batch 2026-12-04, leaves src before a merge): the column's cycle and solve state ({@link ColumnOperation#probe}). */
+    public String columnProbe(long unit){owned();return columns.probe(unit);}
     public ColumnInstrument columnInstrument(PhysicalFluidTopology.Position master,String role,com.wormzjl.icheme.runtime.instrument.Sensor.Kind kind){owned();var u=column(master);var sample=u==null?null:columns.instrument(u.id(),role,kind);return sample==null?null:new ColumnInstrument(sample.value(),sample.tick(),com.wormzjl.icheme.runtime.instrument.Instrument.Availability.AVAILABLE);}
     /** Stops column unit {@code unit} (plan 4.1), one queued ledger event: its held devices are released as they are and its
      * ports leave. Every account stays with the unit. Nothing when it is not running. */
@@ -2022,6 +2026,8 @@ public final class FluidWorldAuthority implements AutoCloseable {
     WorldTopologyLedger.Event submit(List<WorldTopologyLedger.Edit> edits,long nextId){return submit(edits,nextId,null);}
     WorldTopologyLedger.Event submit(List<WorldTopologyLedger.Edit> edits,long nextId,WorldTopologyLedger.Recovery recovery) {
         if(closed)throw new IllegalStateException("Fluid world is closed");
+        // Probe (feed-stop batch 2026-12-04, leaves src before a merge): every topology event after the build.
+        if(onlineTick()>1000){var named=new StringBuilder();for(var e:edits.subList(0,Math.min(6,edits.size()))){var reg=registrations().get(e.id());named.append(e.id()).append(':').append(reg==null?"new":reg.device().kind()).append(e.replacement()==null?"-removed":"").append(e.rupture()?"-rupture":"").append(' ');}com.wormzjl.icheme.IChemE.LOGGER.info("feed_stop_probe event t={} edits={} first={} recovery={}",onlineTick(),edits.size(),named,recovery!=null);}
         var changes=LISTENERS.isEmpty()?List.<DeviceChange>of():changes(edits);
         var event=registry.submit(edits,nextId,recovery);data.setDirty();
         for(var listener:LISTENERS)listener.edited(server,changes);

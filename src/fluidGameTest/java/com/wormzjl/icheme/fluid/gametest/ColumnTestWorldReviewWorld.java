@@ -34,7 +34,8 @@ import java.util.LinkedHashMap;
  * GameTest world's own flat world is not; then the plant is built through the preset's entry ({@link ColumnTestWorld#build})
  * on clear ground of this world and started by the preset's tick-driven start ({@link ColumnTestWorld.Start}), which must
  * reach its end with the column past its first solve, the desalter full and warm and the column's feed carrying the charge
- * ({@link CrudeUnitPlant.Rig#fed}). After 1600 online ticks more the column's feed still carries it ({@link #FEED_SHARE}).
+ * ({@link CrudeUnitPlant.Rig#fed}). After 1600 online ticks more the charge and wash pumps hold their discharge targets, the
+ * desalter takes its wash water ({@link #assertPumpsAndWash}) and the column's feed still carries the charge ({@link #FEED_SHARE}).
  *
  * <p>Runs only when named: {@code ./gradlew runReviewWorldServer -PreviewBatch=review-column-test-world}.
  */
@@ -108,6 +109,7 @@ public final class ColumnTestWorldReviewWorld {
                     try {
                         assertStreamReadings(helper, rig);
                         logInlets(rig);
+                        assertPumpsAndWash(helper, rig);
                         assertFeedCarriesCharge(helper, rig);
                     } finally {
                         rig.plant.release();
@@ -147,6 +149,27 @@ public final class ColumnTestWorldReviewWorld {
         helper.assertTrue(outlet.molarFlow() > 0 && outlet.massFlow() > 0
                         && outlet.molarFlow() == draw.state().molarFlow() && outlet.massFlow() == draw.state().massFlow(),
                 "The modeled cooler draw and return should have matching circulation rates in both bases");
+    }
+
+    /**
+     * The charge and wash pumps' check ({@link CrudeUnitPlant.Rig#chargeCheck}) was reached and passed: each pump's drive
+     * regulates its discharge pressure in Regulate pressure mode, on the target set on the pump, below its top speed and within
+     * 2 % of the target (owner, 2026-12-04: the test world's pumps are controlled, not set at a speed). And the desalter takes
+     * its wash water: at least half its set share of the crude's oil ({@link CrudeUnitPlant#WASH_SHARE}).
+     */
+    private static void assertPumpsAndWash(GameTestHelper helper, CrudeUnitPlant.Rig rig) {
+        helper.assertTrue(rig.chargeChecked, "The pumps' check was never reached (first charge flow at " + (rig.chargeFlowing < 0 ? "none" : "t=" + rig.chargeFlowing) + ")");
+        helper.assertTrue(rig.chargeFault == null, "The pumps' check failed: " + rig.chargeFault);
+        var world = rig.plant.world;
+        var held = world.view(rig.fluidId(rig.desalter));
+        var salt = held.tank() == null ? null : held.tank().desalter();
+        Double wash = salt == null ? null : salt.wash();
+        com.wormzjl.icheme.IChemE.LOGGER.info("column_test_world review t={} wash_pump_kg_s={} wash_kg_kg={} set_kg_kg={}", world.onlineTick(),
+                String.format(java.util.Locale.ROOT, "%.3f", world.view(rig.fluidId(rig.washPump)).massFlow()), wash == null ? "-" : String.format(java.util.Locale.ROOT, "%.4f", wash),
+                CrudeUnitPlant.WASH_SHARE);
+        helper.assertTrue(wash != null && wash >= .5 * CrudeUnitPlant.WASH_SHARE, String.format(java.util.Locale.ROOT,
+                "The desalter does not take its wash water: %s kg per kg of oil against its set %.3f", wash == null ? "no reading" : String.format(java.util.Locale.ROOT, "%.4f", wash),
+                CrudeUnitPlant.WASH_SHARE));
     }
 
     /** The share of the design feed's moles the column's feed carries at the review's end, at least: the start's own. */

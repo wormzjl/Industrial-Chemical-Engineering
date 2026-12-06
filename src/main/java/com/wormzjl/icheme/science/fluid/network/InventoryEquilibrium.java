@@ -143,6 +143,7 @@ public final class InventoryEquilibrium {
         if(PassiveStepSolver.holdsNoFluid(inventory,state))return state;
         return passes(model,state,new Closure(){
             @Override public FluidThermodynamics.State close(FluidThermodynamics.State start){return InventoryEquilibrium.close(model,start,inventory,null,workFrom,checkpoint);}
+            @Override public FluidThermodynamics.State laidOut(FluidThermodynamics.State start){return InventoryEquilibrium.laidOut(model,start,inventory);}
             @Override public FluidThermodynamics.State iterate(FluidThermodynamics.State start,double[] variables){return layout(model,start,null).decode(variables,0);}
             @Override public FluidThermodynamics.State split(FluidThermodynamics.State start){return InventoryEquilibrium.split(model,start,inventory,workFrom,checkpoint);}
             @Override public boolean rigid(){return inventory.rigid();}
@@ -184,9 +185,12 @@ public final class InventoryEquilibrium {
         default boolean rigid(){return false;}
         /** Whether the vessel is open: its wall is never taut, so its crossings stand at its pressure, its ambient. */
         default boolean open(){return false;}
-        /** The vessel closed, laid out with {@code start}'s phases; a {@link SparseNewton.Nonconvergence}, with its last
-         * iterate where it has one, where it stops short. */
+        /** The vessel closed, laid out with {@code start}'s phases ({@link #laidOut}); a {@link SparseNewton.Nonconvergence},
+         * with its last iterate where it has one, where it stops short. */
         FluidThermodynamics.State close(FluidThermodynamics.State start);
+        /** The layout {@link #close} solves from {@code start}: {@code start} itself, or for the vessel's own closure its
+         * phases under the vanishing share folded ({@link InventoryEquilibrium#laidOut}). The pass loop keys its cycle test on it. */
+        default FluidThermodynamics.State laidOut(FluidThermodynamics.State start){return start;}
         /** The fluid at {@code variables}, an iterate of {@link #close} from {@code start}, as its layout decodes it. */
         FluidThermodynamics.State iterate(FluidThermodynamics.State start,double[] variables);
         /** The vessel's own split from {@code start} (owner decision D26, {@link InventoryEquilibrium#split}): the closure;
@@ -206,7 +210,7 @@ public final class InventoryEquilibrium {
      * decision D40 A), and no populated phase set is swapped for another on a TP verdict. A failed closure's last iterate
      * is no state (D28 A', D39, D40 A): it is only folded by the same two rules and proposes nothing. A phase the check
      * removed from a converged answer, or the own split refused, is not added again within this solve (A85), and a
-     * repeated regime is the cycle that refuses the solve. One rule for a vessel's own closure ({@link #solve}) and for
+     * layout closed twice (its regime as {@link Closure#laidOut} states it) is the cycle that refuses the solve. One rule for a vessel's own closure ({@link #solve}) and for
      * the crystal refresh's joint closure (decision D30).
      *
      * <p>D40 A amended (WPS-2, owner 2026-11-18: "A, closure stage"): a rigid vessel whose pass holds no gas, whose closure
@@ -233,7 +237,12 @@ public final class InventoryEquilibrium {
         var seen=new HashSet<String>();int[] excluded={0};var from=state;
         UnaryOperator<FluidThermodynamics.State> own=closure::split;
         for(int pass=0;pass<16;pass++) {
-            checkpoint.run();if(!seen.add(regime(state)))throw new SparseNewton.Nonconvergence("Inventory equilibrium phase cycle");
+            // The cycle is a layout the closure solves twice: keyed on what it lays out, not on the state it starts from. A
+            // start whose phase lies under the vanishing share is solved without it (laidOut), so a check that seeds that
+            // phase back above the share starts a layout not yet solved (hold 2056 of the test world, HOLD_2056_REVIEW.md:
+            // an open naphtha tank restated with its vapour at 9.99e-7 of its moles was closed as LA, its own split seeded
+            // LGA at 1.89e-6, and that seed was refused as a repeat of the start's LGA before it was closed).
+            checkpoint.run();if(!seen.add(regime(closure.laidOut(state))))throw new SparseNewton.Nonconvergence("Inventory equilibrium phase cycle");
             FluidThermodynamics.State candidate;
             try{candidate=closure.close(state);}
             catch(SparseNewton.Nonconvergence failure) {
@@ -317,13 +326,7 @@ public final class InventoryEquilibrium {
             double temperature=com.wormzjl.icheme.science.material.SolidMaterialCatalog.SolidMaterial.REFERENCE_TEMPERATURE+energy/inventory.solids().moments().heatCapacity();
             return model.solidState(temperature,state.pressure(),inventory.solids());
         }
-        // A fluid phase of the start below the vanishing share of its vessel ({@code FluidThermodynamics.nothing}) is below what
-        // this closure resolves: its size would be decided by rows at rounding (an open tank's 2 mL bubble at its bubble
-        // point, 4e-8 of its moles, left the Newton without descent). It folds by D34's rule before the layout, nothing
-        // leaving the vessel, and comes back only through the outer phase check, whose refusal of a phase under the share
-        // (D39 B) is the hysteresis (batch 2026-11-16-solute-reaction-system, WPD-2).
-        int below=FluidThermodynamics.nothing(state,inventory.rigid(),inventory.open());
-        if(below!=0)state=model.folded(state,inventory.rigid(),below);
+        state=laidOut(model,state,inventory);
         var layout=layout(model,state,support).atAmbient(inventory.ambient());var x=layout.encode(state);
         double[] residual=new double[layout.size()];layout.residual(state,n,energy,volume,workFrom,residual,0,x);
         int conservation=layout.conservationRows();
@@ -344,6 +347,18 @@ public final class InventoryEquilibrium {
         layout.residual(closed,n,energy,volume,workFrom,residual,0,x);
         if(norm(residual)>1e-8)throw new SparseNewton.Nonconvergence("Inventory closure does not meet full equation closure");
         return closed;
+    }
+    /**
+     * The layout {@link #close} solves from {@code state}. A fluid phase of the start below the vanishing share of its vessel
+     * ({@code FluidThermodynamics.nothing}) is below what the closure resolves: its size would be decided by rows at rounding
+     * (an open tank's 2 mL bubble at its bubble point, 4e-8 of its moles, left the Newton without descent). It folds by D34's
+     * rule before the layout, nothing leaving the vessel, and comes back only through the outer phase check, whose refusal of
+     * a phase under the share (D39 B) is the hysteresis (batch 2026-11-16-solute-reaction-system, WPD-2). The pass loop keys
+     * its cycle test on this layout ({@link Closure#laidOut}).
+     */
+    static FluidThermodynamics.State laidOut(FluidThermodynamics model,FluidThermodynamics.State state,PassiveNetwork.Inventory inventory) {
+        int below=FluidThermodynamics.nothing(state,inventory.rigid(),inventory.open());
+        return below==0?state:model.folded(state,inventory.rigid(),below);
     }
     /**
      * Owner decision D26: a vessel's own split, the seed of a phase the outer phase check adds

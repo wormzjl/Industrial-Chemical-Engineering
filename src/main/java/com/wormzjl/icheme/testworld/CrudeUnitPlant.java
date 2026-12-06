@@ -256,7 +256,7 @@ public final class CrudeUnitPlant {
     public record SizedPlant(V3ColumnInput input, double diameter, EquipmentShape condenser, int condensers, EquipmentShape receiver, EquipmentShape refluxPump,
                       List<EquipmentShape> coolers, List<EquipmentShape> pumps, Map<String, Double> bores, Map<String, Double> lines,
                       EquipmentShape chargePump, EquipmentShape exchanger, EquipmentShape heater, int heaters, double fuelBore, double chargeSetFlow,
-                      EquipmentShape desalter, EquipmentShape washPump, double washSetFlow, EquipmentShape startupHeater, double startupFuelBore, byte[] sheetFile,
+                      EquipmentShape desalter, EquipmentShape washPump, EquipmentShape startupHeater, double startupFuelBore, byte[] sheetFile,
                       ColumnDesignSpecs designSpecs, byte[] simulatorCase) {
         /** Read-only: one plant's sizes serve every build of the game's run ({@link SizingCache}). */
         public SizedPlant {
@@ -302,10 +302,11 @@ public final class CrudeUnitPlant {
      * The desalter on the preheat line (batch 2026-11-24-test-world-desalter): the crude leaves the crude side of the
      * pumparound cooler {@link #DESALTER_AFTER} through a tee where the wash water joins, into the desalter's feed; its oil
      * goes on to the next cooler, its brine to a void. The wash pump draws fresh water from a generator at {@link #WATER},
-     * its drive holding {@code washSetFlow} (m3/s at suction) as the charge pump's holds its own. Each shape and where it
-     * stands (offsets from the column's origin); the wash water's supply bore, m.
+     * its drive holding the pump's discharge at {@link #WASH_PRESSURE} as the charge pump's holds its own at {@link
+     * #CHARGE_PRESSURE} ({@link Rig#holdCharge}). Each shape and where it stands (offsets from the column's origin); the wash
+     * water's supply bore, m.
      */
-    public record Desalting(EquipmentShape desalter, BlockPos desalterAt, EquipmentShape washPump, BlockPos washPumpAt, double washBore, double washSetFlow,
+    public record Desalting(EquipmentShape desalter, BlockPos desalterAt, EquipmentShape washPump, BlockPos washPumpAt, double washBore,
                             EquipmentShape startupHeater, BlockPos startupHeaterAt, double startupFuelBore) {
     }
 
@@ -518,11 +519,6 @@ public final class CrudeUnitPlant {
             throw new IllegalStateException("The startup heater's cold start, " + startupCold + " MW, takes " + startup + ": the rig places one heater");
         IChemE.LOGGER.info("review_operation sizing startup_heater cold_start_MW={} size={} running_inlet_C={}", String.format(Locale.ROOT, "%.1f", startupCold), startup,
                 String.format(Locale.ROOT, "%.1f", streamsRun.get(preheat(DESALTER_AFTER + 1)).temperature() - 273.15));
-        // The wash pump's set flow: the same share of its design flow at its suction as the charge pump's.
-        var wash = java.util.Objects.requireNonNull(streamsRun.get(WASH_WATER).state(), "the wash water's suction state");
-        double washSetFlow = CHARGE_SHARE * streamsRun.get(WASH_WATER).mass() / (wash.mass() / wash.volume());
-        IChemE.LOGGER.info("review_operation sizing wash_pump set_m3_s={} kg_s={}", String.format(Locale.ROOT, "%.5f", washSetFlow),
-                String.format(Locale.ROOT, "%.2f", CHARGE_SHARE * streamsRun.get(WASH_WATER).mass()));
         // Each of Auto's heaters in parallel fires its share; its fuel line is sized for that share of the cold start.
         double heaterDuty = cold * 1e6 / DesignBasis.DEFAULT.designFlow() / heater.count();
         IChemE.LOGGER.info("review_operation sizing column diameter_m={} trays={} flood_pct={} condenser_shells={} condenser_MW={} bores={}", columnSize.diameter(),
@@ -539,7 +535,7 @@ public final class CrudeUnitPlant {
                 .findFirst().orElseThrow(() -> new IllegalStateException("The review plant's column has no sized design"))
                 .column().trays().designSpecs();
         return new SizedPlant(withDiameter(input, diameter), diameter, condenser.shape(), condenser.shells(), receiver.shape(), refluxPump, coolers, pumps, bores, lines,
-                chargePump, exchanger.shape(), heater.shape(), heater.count(), fuel(heaterDuty), chargeSetFlow, desalter, washPump, washSetFlow,
+                chargePump, exchanger.shape(), heater.shape(), heater.count(), fuel(heaterDuty), chargeSetFlow, desalter, washPump,
                 startup.shape(), fuel(startupCold * 1e6 / DesignBasis.DEFAULT.designFlow()), FlowsheetFile.write(RevisionNotice.stamped(sheet, catalog)), designSpecs, simulatorCase);
     }
 
@@ -827,7 +823,7 @@ public final class CrudeUnitPlant {
         var bores = new LinkedHashMap<>(s.bores());
         double crude = bores.remove(CRUDE), steam = bores.remove("steam1"), washBore = bores.remove(WASH_WATER);
         bores.keySet().removeIf(k -> k.startsWith("steam"));
-        var desalting = new Desalting(s.desalter(), desalterAt, s.washPump(), washAt, washBore, s.washSetFlow(), s.startupHeater(), startupAt, s.startupFuelBore());
+        var desalting = new Desalting(s.desalter(), desalterAt, s.washPump(), washAt, washBore, s.startupHeater(), startupAt, s.startupFuelBore());
         var preheat = new Preheat(s.chargePump(), chargeAt, exchanger, exchangerAt, s.heater(), heatersAt, crude, s.fuelBore(), s.chargeSetFlow(), desalting);
         IChemE.LOGGER.info("review_operation sizing layout condensers={} drum={} support={} reflux_pump={} pumps={} coolers={} charge_pump={} exchanger={} heater={} desalter={} wash_pump={} startup_heater={} below={} above={}",
                 condensers, drumAt.toShortString(), support, refluxAt.toShortString(), pumps, coolers, chargeAt.toShortString(), exchangerAt.toShortString(), heatersAt,
@@ -855,16 +851,16 @@ public final class CrudeUnitPlant {
         public Vessel heater;
         /** The charge line's last cell before the tower's feed line ({@link #layPreheat}), where the start reads the crude's temperature. */
         public BlockPos chargeEnd;
-        /** The charge pump ({@link Options#preheat}), or null; its drive regulates its flow ({@link #holdCharge}). */
+        /** The charge pump ({@link Options#preheat}), or null; its drive regulates its discharge pressure with a desalter, else its flow ({@link #holdCharge}). */
         public Vessel chargePump;
-        /** The desalter and the wash pump ({@link Preheat#desalting}), or null; the wash pump's drive regulates its flow as the charge pump's. */
+        /** The desalter and the wash pump ({@link Preheat#desalting}), or null; the wash pump's drive regulates its discharge pressure as the charge pump's ({@link #holdCharge}). */
         public Vessel desalter, washPump;
         /** The wash water's generator, or null. */
         public BlockPos wash;
         /** The startup heater ahead of the desalter (fired to {@link #STARTUP_OUTLET}, out once the crude comes hotter) and its fuel gas generator (one of {@link #fuels}), or null. */
         public Vessel startupHeater;
         public BlockPos startupFuel;
-        /** The charge pump's flow check ({@link #chargeCheck}), or null while it holds. */
+        /** The charge pump's and wash pump's check ({@link #chargeCheck}): why the first that fails does not hold, or null while both hold. */
         public String chargeFault;
         /** The online tick of the first report at which the charge pump's mass flow is above zero, or -1 before it. */
         public long chargeFlowing = -1;
@@ -1498,25 +1494,36 @@ public final class CrudeUnitPlant {
         }
 
         /**
-         * The charge pump's flow held by its drive (PUMP_DRIVE_FLOW_PLAN.md): its set flow, {@link Preheat#chargeSetFlow} at
-         * suction, through the edit a player's Apply on its page queues; its drive stopped in REGULATE_FLOW until {@link
-         * #openCrude}. Its drive, a motor on FE or a creative motor, reads the pump's duty over a data cable from its port to the
-         * pump's (else NO DATA LINK).
+         * Each driven pump of the crude unit held by its drive through the pump's own target, as a player sets it: the target on
+         * the pump's page (the edit its Apply queues), the drive in a regulating mode reading the pump over a data cable from the
+         * drive's port to the pump's (else NO DATA LINK), stopped until {@link #openCrude}. Without a desalter the charge pump
+         * holds its set flow, {@link Preheat#chargeSetFlow} at suction (PUMP_DRIVE_FLOW_PLAN.md). With one (owner, 2026-12-04:
+         * the test world's pumps are controlled, not set at a speed) the charge and wash pumps hold their discharge at the
+         * sheet's targets, {@link #CHARGE_PRESSURE} and {@link #WASH_PRESSURE}, and the desalter's crude and wash valves hold the
+         * flows (D7): a flow loop on a pump would fight the valve in series with it, which is the desalter's own and which the
+         * drive's trim does not see. The column's reflux and pumparound pumps are its members: the column moves their flows and
+         * only books their power on their drives, so they keep the drive's default.
          */
         public void holdCharge(String[] failure) {
             if (chargePump == null) return;
-            // With a desalter its crude and wash valves hold the flows (D7): both pumps run on their curves, a flow loop on
-            // either would fight the valve in series with it.
-            if (washPump != null) {
-                IChemE.LOGGER.info("review_operation charge_pump wash_pump on their curves: the desalter's crude valve holds {} kg/s",
-                        String.format(Locale.ROOT, "%.2f", java.util.Objects.requireNonNull(options.preheat().desalting()).desalter().feedRate()));
+            if (washPump == null) {
+                hold(chargePump, options.preheat().chargeSetFlow(), 0, "charge_pump", failure);
                 return;
             }
-            hold(chargePump, options.preheat().chargeSetFlow(), "charge_pump", failure);
+            hold(chargePump, 0, CHARGE_PRESSURE, "charge_pump", failure);
+            if (failure[0] == null) hold(washPump, 0, WASH_PRESSURE, "wash_pump", failure);
         }
 
-        /** {@code vessel}'s set flow {@code set}, m3/s at suction, held by its drive in REGULATE_FLOW, stopped until {@link #openCrude}. */
-        private void hold(Vessel vessel, double set, String what, String[] failure) {
+        /** The mode the crude unit's pump drives regulate in ({@link #holdCharge}): their discharge with a desalter, else the charge pump's flow. */
+        private com.wormzjl.icheme.science.machine.ShaftTrain.Mode pumpMode() {
+            return washPump != null ? com.wormzjl.icheme.science.machine.ShaftTrain.Mode.REGULATE_PRESSURE : com.wormzjl.icheme.science.machine.ShaftTrain.Mode.REGULATE_FLOW;
+        }
+
+        /**
+         * {@code vessel}'s target held by its drive in {@link #pumpMode}, stopped until {@link #openCrude}: its set flow {@code flow},
+         * m3/s at suction, or its discharge {@code pressure}, Pa (0: none).
+         */
+        private void hold(Vessel vessel, double flow, double pressure, String what, String[] failure) {
             long pump = fluidId(vessel);
             var old = plant.world.registrations().get(pump);
             var d = old.device();
@@ -1524,7 +1531,7 @@ public final class CrudeUnitPlant {
                 failure[0] = "the " + what + "'s control is " + d.control();
                 return;
             }
-            plant.world.edit(pump, old.revision(), d.withControl(new com.wormzjl.icheme.science.fluid.network.FlowControl.Machine(m.law(), m.speed(), m.enabled(), set, m.setPressure())), old.spec());
+            plant.world.edit(pump, old.revision(), d.withControl(new com.wormzjl.icheme.science.fluid.network.FlowControl.Machine(m.law(), m.speed(), m.enabled(), flow, pressure)), old.spec());
             var driver = plant.world.shafts().driverOf(pump);
             // The drive regulates the pump over a data cable, a motor's or a creative motor's (part C of PUMP_SPEED_SHUT_VALVE_REVIEW.md).
             var from = drivePort(driver.id());
@@ -1536,15 +1543,15 @@ public final class CrudeUnitPlant {
             PlantBuilder.lay(plant, List.of(from, to), com.wormzjl.icheme.science.equipment.CableMedium.DATA);
             var s = driver.settings();
             plant.world.shafts().queue(new com.wormzjl.icheme.runtime.fluid.ShaftTrains.Configure(driver.id(),
-                    new com.wormzjl.icheme.runtime.fluid.ShaftUnit.Settings(false, com.wormzjl.icheme.science.machine.ShaftTrain.Mode.REGULATE_FLOW, s.setPoint(), s.powerLimit(), s.ratio())));
-            IChemE.LOGGER.info("review_operation {} hold pump={} driver={} kind={} set_m3_s={} rated_m3_s={} rated_head_m={} shutoff_head_m={} design_speed_rpm={} wired={}", what, pump, driver.id(), driver.kind(),
-                    String.format(Locale.ROOT, "%.5f", set), String.format(Locale.ROOT, "%.5f", m.law().ratedFlow()), String.format(Locale.ROOT, "%.2f", m.law().ratedHead()),
+                    new com.wormzjl.icheme.runtime.fluid.ShaftUnit.Settings(false, pumpMode(), s.setPoint(), s.powerLimit(), s.ratio())));
+            IChemE.LOGGER.info("review_operation {} hold pump={} driver={} kind={} mode={} set_m3_s={} set_kPa={} rated_m3_s={} rated_head_m={} shutoff_head_m={} design_speed_rpm={} wired={}", what, pump, driver.id(), driver.kind(),
+                    pumpMode(), String.format(Locale.ROOT, "%.5f", flow), String.format(Locale.ROOT, "%.1f", pressure / 1000), String.format(Locale.ROOT, "%.5f", m.law().ratedFlow()), String.format(Locale.ROOT, "%.2f", m.law().ratedHead()),
                     m.law() instanceof com.wormzjl.icheme.science.machine.CentrifugalPump c ? String.format(Locale.ROOT, "%.2f", c.head(0, 1)) : "-",
                     plant.world.shafts().unitOfDevice(pump) == null ? "-" : plant.world.shafts().unitOfDevice(pump).designSpeed(), options.motors());
         }
 
         /**
-         * Starts the charge pump's drive (REGULATE_FLOW, {@link #holdCharge}) and opens the crude's supply (shut by {@link
+         * Starts the pumps' drives ({@link #pumpMode}, {@link #holdCharge}) and opens the crude's supply (shut by {@link
          * #finish} until the drive holds the charge: the supply's pressure would push the crude through a standing pump). The
          * start calls it after the column's {@link #start}, so the charge line runs to the tower's feed from the crude's first
          * tick (owner, 2026-11-26: the column's inlet is never closed); a desalter's pressure valve holds its outlet shut until
@@ -1555,10 +1562,9 @@ public final class CrudeUnitPlant {
                 if (pump == null) continue;
                 var driver = plant.world.shafts().driverOf(fluidId(pump));
                 var s = driver.settings();
-                // REGULATE_FLOW by name: the start opens the crude on the tick it holds the charge, before the drive's queued
+                // The mode by name: the start opens the crude on the tick it holds the charge, before the drive's queued
                 // configure (holdCharge's) applies, and the drive's settings still read its default SPEED.
-                // With a desalter both run at speed on their curves (D7, holdCharge).
-                var mode = washPump != null ? com.wormzjl.icheme.science.machine.ShaftTrain.Mode.SPEED : com.wormzjl.icheme.science.machine.ShaftTrain.Mode.REGULATE_FLOW;
+                var mode = pumpMode();
                 plant.world.shafts().queue(new com.wormzjl.icheme.runtime.fluid.ShaftTrains.Configure(driver.id(),
                         new com.wormzjl.icheme.runtime.fluid.ShaftUnit.Settings(true, mode, s.setPoint(), s.powerLimit(), s.ratio())));
                 IChemE.LOGGER.info("review_operation {} start driver={} mode={}", pump == chargePump ? "charge_pump" : "wash_pump", driver.id(), mode);
@@ -2034,42 +2040,68 @@ public final class CrudeUnitPlant {
         }
 
         /**
-         * The charge pump's flow against its set flow, both at suction (its live suction density), its drive's speed against its
-         * top and its status, logged at every report. The column starts before the crude opens, so the pump's line runs to the
-         * tower's feed valve from its first flow (with a desalter, through the desalter's pressure valve, shut until the desalter
-         * stands at its set), and its drive regulates only on a flow: the check waits for the first report at least {@link #CHARGE_TICKS} online
-         * ticks (at least 6 of the drive's decisions) after the first report that saw the pump's flow ({@link #chargeFlowing}).
-         * There, once, the flow lies within 2 % of the set flow and the drive below its top speed (a creative motor's set speed, with
-         * none its pump's design speed; a
-         * motor's {@link com.wormzjl.icheme.science.machine.Motor#MAXIMUM_RPM}); else {@link #chargeFault}.
+         * The charge and wash pumps' drives against their targets, logged at every report ({@link #pump}). The column starts
+         * before the crude opens, so the charge line runs to the tower's feed valve from the pump's first flow (with a desalter,
+         * through the desalter's pressure valve, shut until the desalter stands at its set). The check waits for the first report
+         * at least {@link #CHARGE_TICKS} online ticks (at least 6 of the drives' decisions) after the first report that saw the
+         * charge pump's flow ({@link #chargeFlowing}) at which both pumps flow: a pump whose valve downstream is shut stands at
+         * its dead head, where its discharge says nothing of its drive (the wash valve shuts while the crude stops). There, once,
+         * each pump passes {@link #pump}, else {@link #chargeFault} names the first that does not. A pump that never flows again
+         * leaves the check unreached ({@link #chargeChecked}), which the review worlds fail on.
          */
         public void chargeCheck(long ticks, int n) {
-            long pump = chargeId();
-            var view = plant.world.view(pump);
+            boolean pressure = washPump != null;
+            String charge = pump(ticks, "charge_pump", chargePump, pressure ? 0 : options.preheat().chargeSetFlow(), pressure ? CHARGE_PRESSURE : 0);
+            String wash = pressure ? pump(ticks, "wash_pump", washPump, 0, WASH_PRESSURE) : null;
+            if (chargeFlowing < 0 && plant.world.view(chargeId()).massFlow() > 0) chargeFlowing = ticks;
+            boolean flowing = plant.world.view(chargeId()).massFlow() > 0 && (washPump == null || plant.world.view(fluidId(washPump)).massFlow() > 0);
+            if (chargeChecked || chargeFlowing < 0 || ticks - chargeFlowing < CHARGE_TICKS || !flowing) return;
+            chargeChecked = true;
+            IChemE.LOGGER.info("review_operation t={} charge_pump check report={} ticks_since_first_flow={} first_flow_t={} charge=\"{}\" wash=\"{}\"", ticks, n, ticks - chargeFlowing,
+                    chargeFlowing, charge == null ? "holds" : charge, wash == null ? "holds" : wash);
+            chargeFault = charge != null ? charge : wash;
+        }
+
+        /**
+         * Pump {@code vessel} (logged as {@code what}): its suction, discharge and rise, its flow at suction (its live suction
+         * density), its drive's speed against its top (a creative motor's set speed; a motor's
+         * {@link com.wormzjl.icheme.science.machine.Motor#MAXIMUM_RPM}) and its status. It holds where its drive regulates in
+         * the mode {@link #holdCharge} set ({@link #pumpMode}), names no automatic word ({@code NO DATA LINK}, {@code NO DUTY
+         * TARGET}), runs below its top speed, and its duty lies within 2 % of the target: the discharge pressure its curve gives
+         * ({@link com.wormzjl.icheme.runtime.fluid.ShaftTrains#machine}) against {@code pressure} (Pa) where that is above zero, else its flow against {@code flow}
+         * (m3/s). Returns null where it holds, else why not.
+         */
+        private String pump(long ticks, String what, Vessel vessel, double flow, double pressure) {
+            long id = fluidId(vessel);
+            var view = plant.world.view(id);
             var state = view.state();
             double density = state != null && state.volume() > 0 ? state.mass() / state.volume() : Double.NaN;
-            double flow = view.massFlow() / density, set = options.preheat().chargeSetFlow();
-            var driver = plant.world.shafts().driverOf(pump);
+            double volume = view.massFlow() / density;
+            var driver = plant.world.shafts().driverOf(id);
             var train = driver == null ? null : plant.world.shafts().view(driver.id());
+            var machine = driver == null ? null : plant.world.shafts().machine(driver.id());
             double speed = train == null ? Double.NaN : train.driverSpeed();
             double top = driver == null ? Double.NaN : driver.kind() == com.wormzjl.icheme.science.machine.ShaftNetwork.Kind.MOTOR ? com.wormzjl.icheme.science.machine.Motor.MAXIMUM_RPM
                     : plant.world.shafts().setSpeed(driver.id());
-            var discharge = plant.world.view(id(PlantBuilder.front(chargePump, Role.DISCHARGE)));
-            IChemE.LOGGER.info("review_operation t={} charge_pump suction_kPa={} discharge_kPa={} rise_kPa={}", ticks, state == null ? "-" : String.format(Locale.ROOT, "%.1f", state.pressure() / 1000),
-                    discharge.state() != null ? String.format(Locale.ROOT, "%.1f", discharge.state().pressure() / 1000)
-                            : gauge(discharge) != null ? String.format(Locale.ROOT, "%.1f", gauge(discharge).pressure() / 1000) : "-",
+            double discharge = machine == null ? Double.NaN : machine.pressure();
+            var mode = driver == null ? null : driver.settings().mode();
+            IChemE.LOGGER.info("review_operation t={} {} suction_kPa={} discharge_kPa={} rise_kPa={}", ticks, what, state == null ? "-" : String.format(Locale.ROOT, "%.1f", state.pressure() / 1000),
+                    Double.isFinite(discharge) ? String.format(Locale.ROOT, "%.1f", discharge / 1000) : "-",
                     view.devicePressureChange() == null ? "-" : String.format(Locale.ROOT, "%.1f", view.devicePressureChange() / 1000));
-            IChemE.LOGGER.info("review_operation t={} charge_pump set_m3_s={} flow_m3_s={} kg_s={} suction_kg_m3={} speed_rpm={} top_rpm={} speed_share={} mode={} status=\"{}\"", ticks,
-                    String.format(Locale.ROOT, "%.5f", set), String.format(Locale.ROOT, "%.5f", flow), String.format(Locale.ROOT, "%.2f", view.massFlow()),
-                    String.format(Locale.ROOT, "%.1f", density), String.format(Locale.ROOT, "%.0f", speed), String.format(Locale.ROOT, "%.0f", top),
-                    String.format(Locale.ROOT, "%.3f", plant.world.shafts().share(pump)), driver == null ? "-" : driver.settings().mode(), train == null ? "-" : train.status());
-            if (chargeFlowing < 0 && view.massFlow() > 0) chargeFlowing = ticks;
-            if (chargeChecked || chargeFlowing < 0 || ticks - chargeFlowing < CHARGE_TICKS) return;
-            chargeChecked = true;
-            IChemE.LOGGER.info("review_operation t={} charge_pump check report={} ticks_since_first_flow={} first_flow_t={}", ticks, n, ticks - chargeFlowing, chargeFlowing);
-            if (!(Math.abs(flow - set) <= .02 * set && speed < top * (1 - 1e-3)))
-                chargeFault = String.format(Locale.ROOT, "the charge pump's drive does not hold its flow: %.5f m3/s against %.5f, %.0f of %.0f rpm, %s", flow, set, speed, top,
-                        train == null ? "no train" : train.status());
+            IChemE.LOGGER.info("review_operation t={} {} set_m3_s={} set_kPa={} flow_m3_s={} kg_s={} suction_kg_m3={} speed_rpm={} top_rpm={} speed_share={} mode={} word={} status=\"{}\"", ticks, what,
+                    String.format(Locale.ROOT, "%.5f", flow), String.format(Locale.ROOT, "%.1f", pressure / 1000), String.format(Locale.ROOT, "%.5f", volume),
+                    String.format(Locale.ROOT, "%.2f", view.massFlow()), String.format(Locale.ROOT, "%.1f", density), String.format(Locale.ROOT, "%.0f", speed),
+                    String.format(Locale.ROOT, "%.0f", top), String.format(Locale.ROOT, "%.3f", plant.world.shafts().share(id)), mode == null ? "-" : mode,
+                    machine == null ? "-" : machine.word() == null ? "none" : machine.word(), train == null ? "-" : train.status());
+            String status = train == null ? "no train" : train.status();
+            if (mode != pumpMode()) return String.format(Locale.ROOT, "the %s's drive does not regulate: mode %s, not %s (%s)", what.replace('_', ' '), mode, pumpMode(), status);
+            if (machine == null || machine.word() != null)
+                return String.format(Locale.ROOT, "the %s's drive has no duty: %s (%s)", what.replace('_', ' '), machine == null ? "no machine" : machine.word(), status);
+            if (!(speed < top * (1 - 1e-3))) return String.format(Locale.ROOT, "the %s's drive stands at its top: %.0f of %.0f rpm (%s)", what.replace('_', ' '), speed, top, status);
+            if (pressure > 0 ? !(Math.abs(discharge - pressure) <= .02 * pressure) : !(Math.abs(volume - flow) <= .02 * flow))
+                return pressure > 0 ? String.format(Locale.ROOT, "the %s's drive does not hold its discharge: %.1f kPa against %.1f (%s)", what.replace('_', ' '), discharge / 1000, pressure / 1000, status)
+                        : String.format(Locale.ROOT, "the %s's drive does not hold its flow: %.5f m3/s against %.5f (%s)", what.replace('_', ' '), volume, flow, status);
+            return null;
         }
 
         public long id(BlockPos at) {

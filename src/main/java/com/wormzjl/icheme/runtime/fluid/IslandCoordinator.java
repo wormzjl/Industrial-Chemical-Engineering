@@ -40,26 +40,33 @@ public final class IslandCoordinator {
     /**
      * {@code certificates} is the rest and steady-flow policy. The constructors without one keep the scheduling
      * of an island that solves every interval (certificates off); {@link #defaults()} and the world use the
-     * configured policy, certificates on. {@code hardBudgetNanos} is a job's wall budget; {@code softBudgetNanos} is
+     * configured policy, certificates on. {@code hardBudgetNanos} is how long a round waits for its jobs before it commits
+     * the ones done; {@code jobLimitNanos} is how long a job may run before it counts as failed (owner, 2026-12-04, budget
+     * miss A: a job past the round's budget runs on and commits alone); {@code softBudgetNanos} is
      * only the adaptive cadence's load measure (three CPU-bound intervals at or over it lengthen the cadence, ten
      * under a quarter of it shorten it, {@link IslandClock#performanceSample}): no job is cut at it since owner
      * decision D37 (S2) removed the approximate fallback it used to start.
      */
     /** {@code time} is the server's time factor ({@link SimulationTime}): every island's model carries the same one. */
-    public record Settings(long hardBudgetNanos, long softBudgetNanos, int maximumDispatchesPerTick, boolean adaptive,int initialCadenceTicks,CertificatePolicy certificates,SimulationTime time) {
+    public record Settings(long hardBudgetNanos, long softBudgetNanos, int maximumDispatchesPerTick, boolean adaptive,int initialCadenceTicks,CertificatePolicy certificates,SimulationTime time,long jobLimitNanos) {
+        public Settings(long hardBudgetNanos,long softBudgetNanos,int maximumDispatchesPerTick,boolean adaptive,int initialCadenceTicks,CertificatePolicy certificates,SimulationTime time){this(hardBudgetNanos,softBudgetNanos,maximumDispatchesPerTick,adaptive,initialCadenceTicks,certificates,time,Math.max(hardBudgetNanos,DEFAULT_JOB_LIMIT_NANOS));}
         public Settings(long hardBudgetNanos,long softBudgetNanos,int maximumDispatchesPerTick,boolean adaptive,int initialCadenceTicks,CertificatePolicy certificates){this(hardBudgetNanos,softBudgetNanos,maximumDispatchesPerTick,adaptive,initialCadenceTicks,certificates,SimulationTime.ONLINE);}
         public Settings(long hardBudgetNanos,long softBudgetNanos,int maximumDispatchesPerTick,boolean adaptive){this(hardBudgetNanos,softBudgetNanos,maximumDispatchesPerTick,adaptive,100);}
         public Settings(long hardBudgetNanos,long softBudgetNanos,int maximumDispatchesPerTick,boolean adaptive,int initialCadenceTicks){this(hardBudgetNanos,softBudgetNanos,maximumDispatchesPerTick,adaptive,initialCadenceTicks,CertificatePolicy.disabled());}
         public Settings {
-            if(hardBudgetNanos<=0||softBudgetNanos<=0||softBudgetNanos>=hardBudgetNanos||maximumDispatchesPerTick<1||initialCadenceTicks<20||initialCadenceTicks>400)
+            if(hardBudgetNanos<=0||softBudgetNanos<=0||softBudgetNanos>=hardBudgetNanos||jobLimitNanos<hardBudgetNanos||maximumDispatchesPerTick<1||initialCadenceTicks<20||initialCadenceTicks>400)
                 throw new IllegalArgumentException("Invalid coordinator settings");
             Objects.requireNonNull(certificates);Objects.requireNonNull(time);
         }
         /** A job's wall budget where nothing configures one (owner, 2026-12-01: 5 s, from 3 s since 2026-11-18; config {@code fluid.wallBudgetMilliseconds}), and the adaptive cadence's load measure, 75 % of it. */
         public static final long DEFAULT_HARD_BUDGET_NANOS=5_000_000_000L,DEFAULT_SOFT_BUDGET_NANOS=DEFAULT_HARD_BUDGET_NANOS*3/4;
+        /** A job's limit where nothing configures one: the plant jobs' deadline, config {@code solver.deadlineMilliseconds} (45 s). */
+        public static final long DEFAULT_JOB_LIMIT_NANOS=45_000_000_000L;
         public static Settings defaults(){return new Settings(DEFAULT_HARD_BUDGET_NANOS,DEFAULT_SOFT_BUDGET_NANOS,64,true,100,CertificatePolicy.defaults());}
-        public Settings withCertificates(CertificatePolicy policy){return new Settings(hardBudgetNanos,softBudgetNanos,maximumDispatchesPerTick,adaptive,initialCadenceTicks,policy,time);}
-        public Settings withTime(SimulationTime value){return new Settings(hardBudgetNanos,softBudgetNanos,maximumDispatchesPerTick,adaptive,initialCadenceTicks,certificates,value);}
+        public Settings withCertificates(CertificatePolicy policy){return new Settings(hardBudgetNanos,softBudgetNanos,maximumDispatchesPerTick,adaptive,initialCadenceTicks,policy,time,jobLimitNanos);}
+        public Settings withTime(SimulationTime value){return new Settings(hardBudgetNanos,softBudgetNanos,maximumDispatchesPerTick,adaptive,initialCadenceTicks,certificates,value,jobLimitNanos);}
+        /** These settings with a job limit of {@code nanos}, at least the round's budget. */
+        public Settings withJobLimit(long nanos){return new Settings(hardBudgetNanos,softBudgetNanos,maximumDispatchesPerTick,adaptive,initialCadenceTicks,certificates,time,Math.max(hardBudgetNanos,nanos));}
     }
     public record Attempt(long islandId,long revision,IslandClock.Slice slice) {
         public Attempt {if(islandId<=0||revision<0)throw new IllegalArgumentException("Invalid attempt identity");Objects.requireNonNull(slice);}
@@ -239,6 +246,8 @@ public final class IslandCoordinator {
         double[][] particles;
         final Attempt attempt;
         private ProcessSolveJobs.FluidIslandSolveResult result;
+        /** A result routed past the wall budget: counted as none, kept only for its worker's timings in the island's metrics. */
+        private ProcessSolveJobs.FluidIslandSolveResult late;
         /** Why a terminal completion brought no result (the worker's failure, a cancellation), or null where it did not say. */
         private String failure;
         boolean terminal,closed,lateResult;
@@ -443,7 +452,8 @@ public final class IslandCoordinator {
     /** A running column's plan for {@code island} moved: a certified island ends its certificate at the next decision point. */
     public void portsMoved(long island){owned();if(islands.containsKey(island))toWake.add(island);}
     private boolean reconsideringPartners;
-    private record Round(long id,List<Pending> entries,long startedNanos) {}
+    /** A round waits {@code limitNanos} for its entries; a {@code late} one holds the entries still running past the round budget (budget miss A). */
+    private record Round(long id,List<Pending> entries,long startedNanos,long limitNanos,boolean late) {}
     private final List<Round> rounds=new ArrayList<>();
     long roundSequence,generations,shrinkTick=Long.MAX_VALUE;
     private final EnumMap<IslandScheduler.Kind,Runnable> externalActions=new EnumMap<>(IslandScheduler.Kind.class);
@@ -775,7 +785,7 @@ public final class IslandCoordinator {
         // The ROUND_TIMEOUT deadline assumes nominal 50 ms ticks; a slow server spends the wall budget in fewer
         // ticks. Checking each open round's budget here, O(open rounds) and nothing per island, closes an
         // expired round within one tick of its wall deadline however long the ticks are.
-        if(!roundDue)for(var round:rounds)if(nanoClock.getAsLong()-round.startedNanos>=settings.hardBudgetNanos){roundDue=true;break;}
+        if(!roundDue)for(var round:rounds)if(nanoClock.getAsLong()-round.startedNanos>=round.limitNanos){roundDue=true;break;}
         verify();
         pumpIfUseful();
     }
@@ -795,7 +805,7 @@ public final class IslandCoordinator {
                 case ROUND_TIMEOUT->{
                     Round round=null;for(var open:rounds)if(open.id==due.id())round=open;if(round==null)continue;
                     FluidRuntimeDiagnostics.count(FluidRuntimeDiagnostics.deadlinesFired);
-                    long remaining=settings.hardBudgetNanos-(nanoClock.getAsLong()-round.startedNanos);
+                    long remaining=round.limitNanos-(nanoClock.getAsLong()-round.startedNanos);
                     if(remaining<=0)roundDue=true;else scheduleRoundTimeout(round,remaining);
                 }
                 case ALLOCATOR_SHRINK->{
@@ -830,7 +840,7 @@ public final class IslandCoordinator {
         try {
             if(suspension!=null){dispatcher.demand(0);return;}
             for(var round:List.copyOf(rounds)) {
-                if(round.entries.stream().allMatch(p->p.terminal)||nanoClock.getAsLong()-round.startedNanos>=settings.hardBudgetNanos) {
+                if(round.entries.stream().allMatch(p->p.terminal)||nanoClock.getAsLong()-round.startedNanos>=round.limitNanos) {
                     rounds.remove(round);closeRound(round);
                 }
             }
@@ -858,7 +868,7 @@ public final class IslandCoordinator {
                 var controlled=controls.apply(island.graph);
                 var dispatched=ports.dispatch(island.id,com.wormzjl.icheme.science.fluid.network.ShaftPlan.apply(controlled,shafts.plans(island.id,controlled,slice.startTick())),slice);
                 var plan=tagPlans.plan(island.id);
-                var command=new ProcessSolveJobs.FluidIslandCommand(island.model,dispatched,slice.seconds(settings.time),PassiveIntervalSolver.Settings.defaults(settings.time),settings.hardBudgetNanos,island.retained,reads,ports.plans(island.id,dispatched,slice),plan,decokes.requests(island.id));
+                var command=new ProcessSolveJobs.FluidIslandCommand(island.model,dispatched,slice.seconds(settings.time),PassiveIntervalSolver.Settings.defaults(settings.time),settings.jobLimitNanos(),island.retained,reads,ports.plans(island.id,dispatched,slice),plan,decokes.requests(island.id));
                 if(!dispatcher.submit(attempt,command)) {island.status="WAITING: shared worker capacity";island.touch();break;}
                 String priorStatus=island.status;
                 island.clock.admitted(slice);island.status="SOLVING";island.touch();FluidRuntimeDiagnostics.count(FluidRuntimeDiagnostics.solvesDispatched);
@@ -866,7 +876,7 @@ public final class IslandCoordinator {
                 entry.dispatched=dispatched;entry.reads=reads;entry.plan=plan;entry.particles=com.wormzjl.icheme.science.fluid.network.NetworkReduction.particles(island.model,dispatched);pending.put(request,entry);island.pendingEntries++;admitted.add(entry);dispatchedThisTick++;
                 reconsider(island);
             }
-            if(!admitted.isEmpty()){var round=new Round(roundSequence=Math.addExact(roundSequence,1),List.copyOf(admitted),roundStarted);rounds.add(round);scheduleRoundTimeout(round,settings.hardBudgetNanos);}
+            if(!admitted.isEmpty()){var round=new Round(roundSequence=Math.addExact(roundSequence,1),List.copyOf(admitted),roundStarted,settings.hardBudgetNanos,false);rounds.add(round);scheduleRoundTimeout(round,settings.hardBudgetNanos);}
             decisions.decide();shafts.decide();ports.decide();coupling.flushWakes();
         } finally {
             // Owners that became ready during this pump were offered to it; any left over wait for capacity,
@@ -882,8 +892,8 @@ public final class IslandCoordinator {
         owned();Objects.requireNonNull(result);var entry=pending.get(attempt.slice.requestId());
         if(entry==null||!entry.attempt.equals(attempt)||entry.terminal)return;
         FluidRuntimeDiagnostics.count(FluidRuntimeDiagnostics.completionsRouted);
-        entry.lateResult=nanoClock.getAsLong()-entry.admittedNanos>=settings.hardBudgetNanos;
-        entry.terminal=true;entry.result=entry.lateResult?null:result.orElse(null);entry.failure=result.isEmpty()?failure:null;
+        entry.lateResult=nanoClock.getAsLong()-entry.admittedNanos>=settings.jobLimitNanos();
+        entry.terminal=true;entry.result=entry.lateResult?null:result.orElse(null);entry.late=entry.lateResult?result.orElse(null):null;entry.failure=result.isEmpty()?failure:null;
         completionsSincePump=true;
         if(entry.closed) {
             pending.remove(attempt.slice.requestId());var island=islands.get(attempt.islandId);
@@ -892,16 +902,23 @@ public final class IslandCoordinator {
         }
         // The completion router calls pump after its entire bounded drain, avoiding recursive dispatch here.
     }
-    /** Why a closed entry has no result: the round's deadline (still running, or answered past the wall budget), or what the
-     * completion said of its missing result (the worker's failure: its exception and message). */
+    /** Why a closed entry has no result: the job limit (still running, or answered past it), or what the completion said of
+     * its missing result (the worker's failure: its exception and message). */
     private static String missing(Pending entry) {
-        if(!entry.terminal||entry.lateResult)return "round deadline";
-        return entry.failure==null?"round deadline or worker failure":entry.failure;
+        if(!entry.terminal||entry.lateResult)return "no result within the solve limit";
+        return entry.failure==null?"no result: worker failure":entry.failure;
     }
+    /**
+     * Commits a round's results, holds its failures, and (budget miss A, owner 2026-12-04) carries every job still running
+     * within its limit into a late round of its own instead of holding it: a computation past the round's budget is not a
+     * failure of the island, so the round stops waiting for it, the others commit, and the late job commits alone when it
+     * finishes, on the same checks. Only a job past its limit, or one that failed, holds.
+     */
     private void closeRound(Round round) {
-        var changed=new ArrayList<Snapshot>();
+        var changed=new ArrayList<Snapshot>();var running=new ArrayList<Pending>();
         for(var entry:round.entries) {
             var attempt=entry.attempt;var island=require(attempt.islandId);
+            if(!round.late&&!entry.terminal&&suspension==null&&attempt.revision==island.revision&&nanoClock.getAsLong()-entry.admittedNanos<settings.jobLimitNanos()){running.add(entry);continue;}
             var outcome=entry.result;var before=island.graph;
             String refusal=null;
             boolean accept=entry.terminal&&outcome!=null&&outcome.candidate().isPresent()&&attempt.revision==island.revision;
@@ -932,7 +949,8 @@ public final class IslandCoordinator {
                     island.maximumSliceTicks=island.maximumSliceTicks>=cadence/2?Integer.MAX_VALUE:island.maximumSliceTicks*2;
                 }
             }
-            island.metrics=new Metrics(island.metrics==null?1:Math.addExact(island.metrics.sequence(),1),attempt.slice.startTick(),attempt.slice.endTick(),entry.dispatchedAtTick,island.clock.snapshot().onlineTick(),outcome==null?-1:outcome.workerNanos(),outcome==null?-1:outcome.workerCpuNanos(),Math.max(0,nanoClock.getAsLong()-entry.admittedNanos),accept);
+            var timed=outcome!=null?outcome:entry.late;
+            island.metrics=new Metrics(island.metrics==null?1:Math.addExact(island.metrics.sequence(),1),attempt.slice.startTick(),attempt.slice.endTick(),entry.dispatchedAtTick,island.clock.snapshot().onlineTick(),timed==null?-1:timed.workerNanos(),timed==null?-1:timed.workerCpuNanos(),Math.max(0,nanoClock.getAsLong()-entry.admittedNanos),accept);
             if(settings.adaptive&&outcome!=null) {
                 long cpu=outcome.workerCpuNanos(),wall=outcome.workerNanos();
                 boolean cpuBound=cpu>=0&&wall>0&&cpu/(double)wall>=.75;
@@ -947,6 +965,11 @@ public final class IslandCoordinator {
             if(island.certificate!=null&&heatWake!=Long.MAX_VALUE)coupling.wake(island,heatWake);
             reconsider(island);island.touch();
             changed.add(island.snapshot());
+        }
+        if(!running.isEmpty()) {
+            var late=new Round(roundSequence=Math.addExact(roundSequence,1),List.copyOf(running),round.startedNanos,settings.jobLimitNanos(),true);
+            rounds.add(late);scheduleRoundTimeout(late,Math.max(1,settings.jobLimitNanos()-(nanoClock.getAsLong()-round.startedNanos)));
+            FluidRuntimeDiagnostics.count(FluidRuntimeDiagnostics.lateJobs,running.size());
         }
         FluidRuntimeDiagnostics.count(FluidRuntimeDiagnostics.islandsPublished,changed.size());
         publisher.published(List.copyOf(changed));
@@ -997,8 +1020,8 @@ public final class IslandCoordinator {
         }
         if(island.certificate==null)island.retained=new RetainedSolver();
     }
-    /** A hold the worker's budget decided rather than the solve: no result by the round deadline, or the wall budget. A
-     * repeat can pass with more CPU; the rest cannot. */
+    /** A hold the job limit decided rather than the solve: no result within it, or the worker's wall deadline (a diagnostic
+     * count only; the policy treats every hold alike). */
     static boolean budgetHold(ProcessSolveJobs.FluidIslandSolveResult outcome) {
         return outcome==null||outcome.detail().startsWith(ProcessSolveJobs.WALL_DEADLINE);
     }

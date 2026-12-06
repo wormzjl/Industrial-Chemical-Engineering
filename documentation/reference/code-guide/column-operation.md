@@ -73,9 +73,9 @@ and plans the ports, is `runtime/fluid/ColumnOperation` ([column-run.md](column-
    share taken), never a feed cut. It closes the condenser duty: energy out less energy in, less the reboiler at the
    table's ratio and the pumparounds as booked.
 4. It trips (`CLOSURE`) where the condenser would heat the overhead or depart more than `TRIP_DEPARTURE` from the
-   solved duty plus what the pumparounds left it. A trip where the condenser would heat, or of a state standing
-   refused, passes the feed (`PASSING`): the bottoms take the feed's moles and energy as taken, with no duty and no
-   steam, bounded by the feed and the bottoms' room; a table without a bottoms holds instead (takes nothing). Otherwise
+   solved duty plus what the pumparounds left it. Every trip passes the feed (`PASSING`, owner 2026-12-04): the bottoms
+   take the feed's moles and energy as taken, with no duty and no steam, bounded by the feed and the bottoms' room, and
+   the trip still asks its solve; a table without a bottoms holds instead (takes nothing). Otherwise
    it adds `HIGH_LOAD` where the worst tray stands at `HIGH_LOAD_FRACTION` of flood or more.
 5. `ColumnStatus.phase` and `line` make the status from the step's conditions.
 

@@ -83,7 +83,7 @@ public final class IChemE {
                 .comment("Maximum admitted process solves waiting for a worker.")
                 .defineInRange("readyQueueCapacity", 8, 1, 32);
         SOLVER_DEADLINE_MILLISECONDS = builder
-                .comment("Cooperative wall-clock deadline for one process solve, in milliseconds; iterative kernels poll it.")
+                .comment("Cooperative wall-clock deadline for one process solve, in milliseconds; iterative kernels poll it. An island solve past it counts as failed.")
                 .defineInRange("deadlineMilliseconds", 45_000, 100, 60_000);
         SOLVER_GRACEFUL_SHUTDOWN_MILLISECONDS = builder
                 .comment("Server-stop grace period before interrupting solver workers, in milliseconds.")
@@ -106,7 +106,7 @@ public final class IChemE {
                 .defineInRange("timeScale",com.wormzjl.icheme.science.fluid.SimulationTime.DEFAULT_FACTOR,com.wormzjl.icheme.science.fluid.SimulationTime.MINIMUM_FACTOR,com.wormzjl.icheme.science.fluid.SimulationTime.MAXIMUM_FACTOR);
         FLUID_INITIAL_INTERVAL_SECONDS=builder.comment("Starting hydraulic cadence for newly created islands, in play seconds. Existing saved clocks retain their cadence; adaptation uses 1-20 s.").defineInRange("initialIntervalSeconds",5,1,20);
         FLUID_ADAPTIVE_CADENCE=builder.comment("Adapt island cadence to measured CPU load. Disable for reproducible fixed-cadence qualification; saved simulation debt is retained.").define("adaptiveCadence",true);
-        FLUID_WALL_BUDGET_MILLISECONDS=builder.comment("Hard worker budget per island interval, in real milliseconds: a solve past it counts as failed, and the adaptive cadence reads 75% of it as its slow-solve threshold. Applied on server start.").defineInRange("wallBudgetMilliseconds",(int)(com.wormzjl.icheme.runtime.fluid.IslandCoordinator.Settings.DEFAULT_HARD_BUDGET_NANOS/1_000_000L),100,60000);
+        FLUID_WALL_BUDGET_MILLISECONDS=builder.comment("How long a round of island solves waits, in real milliseconds: the islands solved by then commit, and a solve still running goes on to solver.deadlineMilliseconds and commits alone. The adaptive cadence reads 75% of it as its slow-solve threshold. Applied on server start.").defineInRange("wallBudgetMilliseconds",(int)(com.wormzjl.icheme.runtime.fluid.IslandCoordinator.Settings.DEFAULT_HARD_BUDGET_NANOS/1_000_000L),100,60000);
         FLUID_MAXIMUM_VELOCITY=builder.comment("Maximum bulk pipe velocity in m/s, also limited by the current fluid's acoustic bound. Caps mass transfer inside the coupled equations; does not set temperature. Captured on server start.").defineInRange("maximumVelocityMetresPerSecond",100.0,.01,100000.0);
         FLUID_INITIAL_VOLUME=builder.comment("Volume of newly placed reservoirs in cubic metres. Applied on server start.").defineInRange("reservoirVolumeCubicMetres",1.0,.001,1000.0);
         FLUID_TRACE_CUTOFF=builder
@@ -484,14 +484,14 @@ public final class IChemE {
     public static boolean calculationLoggingEnabled() {
         return CALCULATION_LOGGING.getAsBoolean();
     }
-    /** {@code time} is {@code fluid.timeScale}: process seconds per play second (batch 2026-11-11-minecraft-time-delta). */
-    public record FluidOptions(int initialCadenceTicks,long wallBudgetNanos,double volume,boolean debugChat,boolean adaptiveCadence,double maximumVelocity,double traceCutoffMoleFraction,com.wormzjl.icheme.science.fluid.transport.SlurryTransport.Settings solids,com.wormzjl.icheme.runtime.fluid.CertificatePolicy certificates,com.wormzjl.icheme.science.fluid.SimulationTime time) {
+    /** {@code time} is {@code fluid.timeScale}: process seconds per play second (batch 2026-11-11-minecraft-time-delta); {@code jobLimitNanos} is {@code solver.deadlineMilliseconds}, an island job's limit (budget miss A, 2026-12-04). */
+    public record FluidOptions(int initialCadenceTicks,long wallBudgetNanos,double volume,boolean debugChat,boolean adaptiveCadence,double maximumVelocity,double traceCutoffMoleFraction,com.wormzjl.icheme.science.fluid.transport.SlurryTransport.Settings solids,com.wormzjl.icheme.runtime.fluid.CertificatePolicy certificates,com.wormzjl.icheme.science.fluid.SimulationTime time,long jobLimitNanos) {
         public FluidOptions {java.util.Objects.requireNonNull(solids);java.util.Objects.requireNonNull(certificates);java.util.Objects.requireNonNull(time);}
     }
     public static FluidOptions fluidOptions() {
         return new FluidOptions(20*FLUID_INITIAL_INTERVAL_SECONDS.getAsInt(),1_000_000L*FLUID_WALL_BUDGET_MILLISECONDS.getAsInt(),FLUID_INITIAL_VOLUME.get(),FLUID_DEBUG_CHAT.getAsBoolean(),FLUID_ADAPTIVE_CADENCE.getAsBoolean(),FLUID_MAXIMUM_VELOCITY.get(),FLUID_TRACE_CUTOFF.get(),new com.wormzjl.icheme.science.fluid.transport.SlurryTransport.Settings(SOLID_IMMOBILE_VISCOSITY.get(),SOLID_TRACE_FRACTION.get(),SOLID_SUSPENSION_MULTIPLIER.get(),FILTER_CAPACITY.get(),FILTER_RESISTANCE.get()),
                 new com.wormzjl.icheme.runtime.fluid.CertificatePolicy(FLUID_REST_DETECTION.getAsBoolean(),FLUID_CERTIFICATE_TOLERANCE.get(),FLUID_CERTIFICATE_BUDGET.get(),FLUID_CERTIFICATE_MAXIMUM_INTERVALS.getAsInt(),FLUID_REST_CONFIRM_INTERVALS.getAsInt(),FLUID_REST_RECHECK_SECONDS.getAsInt()),
-                com.wormzjl.icheme.science.fluid.SimulationTime.of(FLUID_TIME_SCALE.getAsInt()));
+                com.wormzjl.icheme.science.fluid.SimulationTime.of(FLUID_TIME_SCALE.getAsInt()),1_000_000L*SOLVER_DEADLINE_MILLISECONDS.getAsInt());
     }
 
     /** Read on the server thread when admitting a V3 request, never from its worker. */
