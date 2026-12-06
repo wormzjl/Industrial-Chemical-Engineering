@@ -56,14 +56,76 @@ Measured with C (`tmp/example6/c2-gametest.log`):
 - the program on at 35.7 %;
 - the hold then times out: level 19.39 % and mix 318.2 K are in band, but the hot flow is 0.0 kg/s with the box LIMITED LOW, against the 0.625 kg/s refill the guard should hold.
 
-## What stays after the fix
+## What stays after the fix: the guard's hold
 
-With its 8 sockets cabled, example 6 fails in the guard's hold, as it did before the Codex work, but the reading differs:
+Owner: "Yes, diagnose it" (2026-12-06). With its 8 sockets cabled, example 6 fails in the guard's hold. It is the same failure as before the Codex work, seen at another phase of one cycle.
 
-- before the Codex work: hot 1.2 kg/s, box LIMITED HIGH;
-- now: hot 0.0 kg/s, box LIMITED LOW.
+### Expected
 
-The level stays near 20 % while the hot flow reads 0, which suggests the guard is cycling between its limits. This is not traced; it is a separate defect.
+The tank's level is the integral of its flows: the level changes by (refill − hot) / 11.7 kg per %.
+
+- At hot 1.5 kg/s the level falls 1.5 % a cadence (20 process s). At hot 0 it rises 1.07 % a cadence.
+- The only steady hot flow is the refill's 0.625 kg/s, and it holds any level.
+- So the guard should settle at level 20 %, hot 0.625 kg/s and mix (0.625 × 80 + 1 × 25) / 1.625 = 46.2 °C.
+
+### What the code does
+
+Read in the code:
+
+- **The guard runs the search law, not the engine's level law.** `ProgramRun` makes a hold a native pair (the engine's law: for a level, the inventory balance of `InventoryControl`) only when both of these hold:
+  - its output goes straight to one handle;
+  - that handle is the one a level loop resolves to (`ControlOutputs.resolve`: `VALVE_VOLUME_FLOW`).
+
+  The guard fails both: its output goes into a `Min` block, and its handle is `VALVE_MASS_FLOW`. So `SearchLaw` holds it.
+- **The search law takes the output-to-reading map as fixed**, with the response complete within one scan: it draws a secant through the last two samples. A level has no fixed map, because its reading is the integral of the flow.
+- **The box scans at every island commit** (`ControlService.decide`), not only at the cadence.
+  - The trace shows 4 steps of 0.075 kg/s between rows 100 ticks apart, so about 4 scans a cadence.
+  - A plan acts from the island's next slice. In most rows the hot flow is the previous scan's plan.
+
+The cycle, measured in the trace rows 60244 to 62544:
+
+1. **Falling.** The applied flow is above the refill, so the level falls.
+   - The output steps down 0.075 kg/s a scan. The level keeps falling while the output falls, a slope that REVERSE does not allow, so there is no secant.
+   - Over about 3 cadences the output goes 1.5 → 0.6 kg/s and the level 19.8 → 17.4 %.
+2. **To 0.** Once the applied flow is under the refill, the level turns up and the slope becomes allowed.
+   - The secant divides the 2.5 % error by a small drift.
+   - The move limit (0.375 kg/s) takes the output to 0: LIMITED LOW.
+3. **Rising.** At 0 the level rises about 1 % a cadence.
+   - Past 20 % the output steps up 0.075 kg/s a scan.
+   - When the flow passes the refill, the level turns, and the secant jumps by the move limit to 1.125 kg/s, then 1.5 kg/s.
+
+The cycle in numbers:
+
+- **Period:** 8 to 10 cadences (LIMITED LOW at 60244, 61244 and 62044).
+- **Range:** level 17.4 to 21.4 %, mix 311 to 325 K, hot flow 0 to 1.5 kg/s.
+- **Why the test fails:** it waits for the hot flow to hold near 0.625 kg/s. The flow only passes 0.625 kg/s on its way between the limits.
+
+What the readings were:
+
+- **Before the Codex work:** "hot 1.2 kg/s, LIMITED HIGH" is the same cycle; it matches row 60944.
+- **The status column:** it shows LIMITED HIGH while the guard is mid-range. That status comes from the main hold. The mix never reaches its 52.5 °C target, so the main hold stays at its 1.5 kg/s limit and the `Min` passes the guard's output.
+- **Recorded before:** the same cycle is in `documentation/2026-12-01-control-system/README.md` (2026-12-03), where no law was changed.
+
+A model reproduces the cycle (`tmp/example6/sim.mjs`). It runs the search law on the measured plant: 11.7 kg per %, refill 0.625 kg/s, a scan every 5 process s, one scan of lag. It gives level 17.3 to 21.5 %, hot 0 to 1.5 kg/s, and about 10 cadences per cycle.
+
+### Options for the owner
+
+Each result is from the same model (modelled, not measured):
+
+| Option | What changes | Result in the model |
+|---|---|---|
+| **A. The guard on the engine's level law** | `ProgramRun`: a hold whose output reaches one handle through `Min`/`Max` blocks only becomes a native pair. The level law answers a mass-flow handle in mass flow, with the density from the valve's pipe, as the column feed branch already does. | Settles in 3 cadences at 20.00 % and 0.625 kg/s (`tmp/example6/inventory-sim.mjs`). |
+| B. The search law on the reading's rate | The secant steers the level's rate toward (sp − pv) / τ. | Still cycles: hot 0 to 1.34 kg/s, level 19.3 to 20.6 %. |
+| C. The search law on what was applied | The secant uses the applied flow, with no lag. | Still cycles: hot 0 to 1.5 kg/s, level 17.9 to 21.3 %. |
+| D. Step only on a settled reading | The hold waits for the reading to settle before it steps. | Ruled out by reasoning: a level off balance never settles, so the hold never steps. |
+| E. Leave it | Example 6 stays a failing review test. | — |
+
+Option A in more detail:
+
+- **Why it works behind a selector:** the inventory balance takes its flow from the volume the island booked through the valve, which is what was applied. While the main hold has the valve, the guard's next answer is still right. The law keeps no integral, so nothing winds up.
+- **Pitfall: the hold's limits.** A native law ignores the hold's limits. Here the `Min` with the main hold bounds the guard from above, and the law's floor at 0 bounds it from below.
+- **Pitfall: the reach of the rule.** The widened native-pair rule applies to every program that puts a select block before a handle.
+- **Not covered:** the cascade (example 5) is a slow process, not an integrating one. Option A does not touch it.
 
 A finding beside it, read in the code: a player who aims at the taps above a level pipe, rather than at the pipe itself, also gets the west tap, from any side. Only a click on the pipe applies the facing rule.
 
