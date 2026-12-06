@@ -273,21 +273,26 @@ public final class LinePlacement {
                                             BooleanOp.ONLY_FIRST);
                     }
                     if (own)
-                        occupied =
-                                Shapes.join(
-                                        occupied,
-                                        Shapes.create(
-                                                new AABB(lead.socket(), lead.socket())
-                                                        .inflate(
-                                                                Math.max(
-                                                                        .09,
-                                                                        lead.outside() / 2 + .04))),
-                                        BooleanOp.ONLY_FIRST);
+                        occupied = Shapes.join(occupied, Shapes.create(gland(lead)), BooleanOp.ONLY_FIRST);
                     if (Shapes.joinIsNotEmpty(
                             occupied, Shapes.create(box.deflate(1e-6)), BooleanOp.AND))
                         return LineLaying.message("occupied", pos.toShortString());
                 }
         return null;
+    }
+
+    /** How far from its socket a lead still lies in its own gland: 8 cm out and 2.5 cm off its axis. */
+    private static final double SEATED = Math.hypot(.08, .025);
+
+    /**
+     * The room a lead has inside its own casting: round the socket and along the lead's points that lie in its gland
+     * ({@link #SEATED}). A lead that enters slightly off-centre slants there ({@code ConduitGeometry.leadPoints}); that
+     * slant stays inside the gland and is not a clash.
+     */
+    private static AABB gland(Lead lead) {
+        var box = new AABB(lead.socket(), lead.socket());
+        for (var p : lead.points()) if (p.distanceTo(lead.socket()) <= SEATED) box = box.minmax(new AABB(p, p));
+        return box.inflate(Math.max(.09, lead.outside() / 2 + .04));
     }
 
     /**
