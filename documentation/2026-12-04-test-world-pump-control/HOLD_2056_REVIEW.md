@@ -133,20 +133,21 @@ The gate is `HeldIslandCapturesTest` (`runtime/fluid`). It is in `slowGateClasse
 
 | Test | Island, hold, fix | Physical check | Cost (measured) |
 |---|---|---|---|
-| `heaterIslandCommitsItsSlice` | 1801, active-set cycle, `d84b81da0` | the slice 8 800 to 8 840 commits whole, 8 s of process | 2.836 s |
-| `heaterCoilsRunForwardAndEveryJunctionTakesCrude` | 1808, reversed start flows, `2b0903dd3` | both coil inlets (junction −715 to 19, −717 to 22) run forward; none of the 15 junctions is still a placeholder | 5.121 s |
-| `openTankKeepsItsTraceVapour` | 2056, false phase cycle, `aac489ad4` | tank 1838 holds oil, water and 0.643 mol of vapour (±1 %) | 0.238 s |
+| `heaterIslandCommitsItsSlice` | 1801, active-set cycle, `d84b81da0` | the slice 8 800 to 8 840 commits whole, 8 s of process; the feed runs at the desalter's planned 161.0 kg/s (±0.1 %) | 3.143 s |
+| `heaterCoilsRunForwardAndEveryJunctionTakesCrude` | 1808, reversed start flows, `2b0903dd3` | both coil inlets (junction −715 to 19, −717 to 22) run forward; none of the 15 junctions is still a placeholder | 5.460 s |
+| `openTankKeepsItsTraceVapour` | 2056, false phase cycle, `aac489ad4` | tank 1838 holds oil, water and 0.643 mol of vapour (±1 %) | 0.191 s |
 
-The costs come from the stored result of the run by name (`build/test-results/holdGates/`); the class takes 8.197 s.
+The costs come from the stored result of the run by name (`build/test-results/holdGates/`); the class takes 8.795 s.
 
 ### 10.1 The captures (measured)
 
 - Each fixture, `src/test/resources/fluid/held/<name>/`, is written with the save's own codec: the core record and the pack, gzipped. Its README gives the provenance. They were written by `tools/load-hold/HeldCaptureScratchTest.java` from the save copies in the worktree's `tmp/`.
 - The save's own island alone did not serve. A job reads inputs that other islands leave:
   - The cut desalter's outlet plan reads its account and its nozzle logs back to the island's committed tick. With the logs left out, 1801's feed ran at 338.7 kg/s instead of 161.0.
-  - An exchanger side reads its partner. 1808's coil side 16 reads island 1796's donor (541 K, 96.5 kPa). Without island 1796 the read says stopped, and the retry held: "Newton line search stalled at residual 112.39; active-set pass=5", in 33 s.
+  - An exchanger side reads its partner. 1808's coil side 16 reads island 1796's donor (541 K, 96.5 kPa). Without island 1796 the read says stopped, and the retry held: "Newton line search stalled at residual 112.39; active-set pass=5".
 - So each capture is taken from the whole world, run to the tick before the retry. It keeps the held island, the islands that hold its exchangers' partner sides, and the cut desalter of a port node among them, with its live logs. The world facts are cut to those devices.
-- Check: on this branch (`2ef2f3778` with the gate), the whole world's retry and the capture's retry give the same port plans, exchanger reads and flows for all three islands.
+- Check: on this branch (`2ef2f3778` with the gate), the whole world's retry and the capture's retry give the same port plans, exchanger reads, flows and committed node states (to the printed digits) for all three islands.
+- Base: the 1808 case passes only with form A (`2b0903dd3`), which is parked unmerged (FEED_STOP_REVIEW.md section 10). If form A does not merge, that case leaves with it. The 1801 and 2056 cases were not run without form A.
 
 | Capture | Kept | Bytes: core + gzipped pack (raw pack) |
 |---|---|---|
@@ -159,11 +160,11 @@ The costs come from the stored result of the run by name (`build/test-results/ho
 
 ### 10.2 Evidence (measured)
 
-- The gate by name (`holdGates --tests ...HeldIslandCapturesTest`): 3 tests, 0 failed.
+- The gate by name (`holdGates --tests ...HeldIslandCapturesTest`): 3 tests, 0 failed, run again after the feed check was added (the stored result above).
 - Selection (`affected.mjs select --since HEAD`, after `testClasses`): `holdGates` 1/12, which is this class. Nothing it loads changed after that run, so the pass stands.
-- The selection also picks `test` 110/764 and `equipmentGates` 1/41. These are string matches of its resource rule: the core file's name is `FluidCheckpointStore`'s `icheme_fluid_core`, and a file sits under `/fluid/`, where `PressureValveContinuationTest` reads `/fluid/pressure-valve-continuation.json`. None of those tests reads `/fluid/held/`, so they were not run (AGENTS.md: only tests that can load the change). The batch's final lane will pick them once.
-- No gate was run with a fix disabled.
-- Lane cost: 8.2 s of test time, in one `holdGates` class (one fork), against the 8-minute ceiling. Nothing needs to move to `left-out.txt`.
+- The selection also picks `test` 110/764 and `equipmentGates` 1/41. Every reason it gives is a file under `fluid/held/`: the core file (102), whose name is `FluidCheckpointStore`'s `icheme_fluid_core`, and the README (9), which sits under `/fluid/`, where `PressureValveContinuationTest` reads `/fluid/pressure-valve-continuation.json`. No test under `src/test` reads `build.gradle`, `.gitattributes`, `tools/INDEX.md` or `tools/load-hold/`. None of those tests reads `/fluid/held/`, so they were not run (AGENTS.md: only tests that can load the change). The batch's final lane will pick them once.
+- No gate was run with a fix disabled. That each case fails without its fix is inferred, not run: each capture's retry has the dispatch inputs of the whole world's retry, which held before its fix (sections 3 and 8; FEED_STOP_REVIEW.md sections 8 to 10).
+- Lane cost: 8.8 s of test time, in one `holdGates` class (one fork), against the 8-minute ceiling. Nothing needs to move to `left-out.txt`.
 
 ### 10.3 The other holds
 
