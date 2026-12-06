@@ -324,7 +324,7 @@ public final class PipeRackBlockEntity extends ModelledBlockEntity implements Li
         for (var lane : rack.spanning) {
             var side = flank(lane.option);
             var fromOwner = hit.add(side.getStepX(), 0, side.getStepZ());
-            for (var box : RackGeometry.envelope(SPANNING_RACK, lane.drawn(0))) {
+            for (var box : RackGeometry.drawnEnvelope(SPANNING_RACK, lane.drawn(lane.joints))) {
                 double tolerance = RackGeometry.PICK_TOLERANCE;
                 if (fromOwner.x < box[0] - tolerance || fromOwner.x > box[3] + tolerance
                         || fromOwner.y < box[1] - tolerance || fromOwner.y > box[4] + tolerance
@@ -361,7 +361,7 @@ public final class PipeRackBlockEntity extends ModelledBlockEntity implements Li
             out=Shapes.or(out,Shapes.box(box[0],box[1],box[2],box[3],box[4],box[5]));
         for (var lane : spanning) {
             var side = flank(lane.option);
-            for (var box : RackGeometry.envelope(SPANNING_RACK, lane.drawn(0))) {
+            for (var box : RackGeometry.drawnEnvelope(SPANNING_RACK, lane.drawn(lane.joints))) {
                 double x0 = Math.max(0, box[0] - side.getStepX()), z0 = Math.max(0, box[2] - side.getStepZ());
                 double x1 = Math.min(1, box[3] - side.getStepX()), z1 = Math.min(1, box[5] - side.getStepZ());
                 double y0 = Math.max(0, box[1]), y1 = Math.min(1, box[4]);

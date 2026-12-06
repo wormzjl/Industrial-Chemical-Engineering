@@ -82,3 +82,10 @@ Re-exported and inspected the isometric and both side views of the branched and 
 The stacked end view still showed a half girder and diagonal brace above the small side pipe. A wide opening now clears intermediate steel across both bays when either upper bay is present. The two outside pillar strips and their transfer seats carry the header above the opening. The pipes keep their ground-level sleepers and shoes, and an unstacked rack can retain steel outside the pipe envelope.
 
 The drawn frame includes the four neighboring upper-bay joins. These are computed from the built grid and refreshed by the existing component redraw. The geometry check covers both orientations and each upper-bay placement state and checks the mesh and collision volumes independently. All 45 rack geometry checks passed. The updated end view shows the open middle, and the unstacked drawing retained all 724 original polygons.
+
+
+## Aligned outside pillars at the wide-rack corner
+
+The older model moved the lower outside post about 0.124 blocks along the run to clear a wide blind flange. It carried the upper post on a shallow seat. The new model keeps both posts on the same footprint and recesses a capped wide end when its flange would reach the end post's footing. The 0.95 m case recedes by about 0.152 blocks. The body, cap, clearance, collision and selection use the same tip across both bays. Connected ends still meet at their block faces, and route planning keeps its full connection envelope.
+
+The outside I-section keeps its normal line and depth. Its inside edge clears the circular flange where needed. The intermediate opening across the two bays stays clear. The checks cover both pipe axes, aligned column footprints, blind and spool flange clearance, and the geometry at capped and joined ends. The final side and end views show aligned pillars and a clear intermediate opening. Steel polygons fell from 1,188 to 1,176. The rack geometry gate passed, followed by the two focused flange checks after the last spool clearance adjustment.

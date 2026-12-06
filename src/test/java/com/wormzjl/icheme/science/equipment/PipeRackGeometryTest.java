@@ -311,7 +311,7 @@ class PipeRackGeometryTest {
     }
 
     @Test
-    void wideFlangeUsesOneOffsetPostAndTransfersItsUpperCorner() {
+    void wideBlindFlangeRecessesBehindAlignedUpperAndLowerPosts() {
         for (int side : new int[]{WEST, NORTH}) {
             int across = side == WEST ? 0 : 2;
             int along = across ^ 2;
@@ -322,13 +322,30 @@ class PipeRackGeometryTest {
             var open = RackGeometry.seamLane(side, .95);
             var lane = new RackGeometry.Lane(open.option(), open.width(), open.arms(), 1 << forward, open.outside());
             var steel = RackGeometry.members(rack, List.of(lane), List.of());
-            var seat = steel.stream().filter(box -> box[along] == 0 && box[along + 3] > COLUMN
-                    && box[along + 3] < .25 && box[across] == 1 - COLUMN && box[across + 3] == 1
-                    && box[1] > .9 && box[4] == 1).findFirst().orElseThrow();
-            assertTrue(steel.stream().anyMatch(box -> box[4] - box[1] > .7
-                    && box[across] == seat[across] && Math.abs(box[along] - seat[along + 3]) < 1e-9),
-                    "The upper corner bears on the relocated lower post through the seat");
+            var roof = RackGeometry.members(gridFrame(world, owner.step(1)), List.of(), List.of(), 1 << side);
+            for (var tier : List.of(steel, roof))
+                assertTrue(tier.stream().anyMatch(box -> box[4] - box[1] > .7 && box[along] == 0
+                                && box[along + 3] == COLUMN && box[across] == 1 - COLUMN && box[across + 3] == 1),
+                        "Both tiers share the original column footprint");
 
+            assertTrue(steel.stream().anyMatch(box -> box[1] == 26.5 / 32 && box[along] == COLUMN
+                    && box[across + 3] == 1 && box[along + 3] > .5), "The beam's outside flange is continuous");
+            assertEquals(0, RackGeometry.envelope(rack, lane).getFirst()[along]);
+            var visible = RackGeometry.drawnEnvelope(rack, lane).getFirst();
+            assertTrue(visible[along] > COLUMN);
+            assertEquals(1, visible[along + 3]);
+            assertEquals(visible[along], RackGeometry.boxes(rack, lane).getFirst()[along]);
+            assertEquals(visible[along], RackGeometry.laneSlice(rack, lane, false, RenderDetail.NORMAL, 0, 0).stream()
+                    .map(polygon -> bounds(polygon.positions())[along]).min(Double::compareTo).orElseThrow(), 1e-9);
+
+            var obstacles = RackGeometry.flangeObstacles(rack, List.of(lane), List.of(), 0, lane, null);
+            var flange = RackGeometry.gridFlanges(rack, lane, owner.x(), 1, owner.z(), obstacles);
+            assertEquals(1 << (forward ^ 1), flange.blind(), "The blind flange fits behind the aligned column");
+            assertEquals(visible[along], RackGeometry.gridFlangePolygons(rack, lane, flange, RenderDetail.NORMAL).stream()
+                    .map(polygon -> bounds(polygon.positions())[along]).min(Double::compareTo).orElseThrow(), 1e-3);
+
+            var joined = new RackGeometry.Lane(open.option(), open.width(), open.arms(), open.arms(), open.outside());
+            assertArrayEquals(RackGeometry.envelope(rack, joined).getFirst(), RackGeometry.drawnEnvelope(rack, joined).getFirst());
         }
     }
 

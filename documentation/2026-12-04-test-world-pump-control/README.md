@@ -6,6 +6,7 @@ The owner saw the test world's desalter put out no products, its wash water stru
 
 ## History
 
+- 2026-12-06: aligned the stacked rack's outside pillars and recessed wide blind flanges where they would reach the corner footing. [Aligned outside pillars](PIPE_RACK_GRID_REVIEW.md#aligned-outside-pillars-at-the-wide-rack-corner).
 - 2026-12-06: cleared the intermediate beam and braces across both bays of a stacked wide-pipe opening. [Clear intermediate tier](PIPE_RACK_GRID_REVIEW.md#clear-intermediate-tier-over-a-wide-pipe).
 - 2026-12-06: reused nearby rack supports for short crossbeams and added transfer seats where flanges displace the lower corner posts. [Pillar arrangement](PIPE_RACK_GRID_REVIEW.md#pillar-arrangement-at-wide-openings).
 - 2026-12-06: joined inside rack corners, anchored the two-block support pitch to the rack footprint and fitted lower steel around wide pipes. [Branched frames and wide pipe openings](PIPE_RACK_GRID_REVIEW.md#branched-frames-and-wide-pipe-openings).

@@ -221,7 +221,7 @@ public final class PipeLayingClient {
                     : pickedLane(rack, click);
             if (lane == null) return null;
             var boxes = RackGeometry.seamSide(lane.option()) >= 0
-                    ? RackGeometry.envelope(rack.frame(), lane) : RackGeometry.boxes(rack.frame(), lane);
+                    ? RackGeometry.drawnEnvelope(rack.frame(), lane) : RackGeometry.boxes(rack.frame(), lane);
             return boxes.stream().map(b -> new AABB(b[0], b[1], b[2], b[3], b[4], b[5]).move(at)).toList();
         }
         return level.getBlockState(at).getBlock() instanceof FluidDeviceBlock block && block.kind() == TopologyCompiler.Kind.PIPE ? List.of(new AABB(at)) : null;

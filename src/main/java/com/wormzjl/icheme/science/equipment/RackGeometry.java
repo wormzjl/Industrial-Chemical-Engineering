@@ -1094,6 +1094,20 @@ public final class RackGeometry {
         return option == SEAM_Z ? 3 << 2 : 3 << 4;
     }
 
+    /** Keep a wide blind flange behind the end post and its footing, while joined ends still reach the face. */
+    private static double gridEndInset(Lane lane, int face) {
+        if (seamSide(lane.option) < 0 || (lane.joined & 1 << face) != 0) return 0;
+        double postDepth = (Framing.COLUMN + Framing.GRID_FOOT_OVERHANG) * S;
+        double flangeRadius = PipeSizes.lineFlange(lane.diameter()) / 2;
+        return flangeRadius + CLEARANCE > 1 - SEAM_CENTRE - postDepth ? postDepth + CLEARANCE : 0;
+    }
+
+    private static double[] gridTip(Rack rack, Lane lane, int face) {
+        var point = facePoint(rack, lane, face);
+        point[LineGeometry.axis(face)] += (face & 1) == 0 ? gridEndInset(lane, face) : -gridEndInset(lane, face);
+        return point;
+    }
+
     private static @Nullable double[] gridPoint(Rack rack, int option, int width, double outside, int face) {
         if (!takes(rack, option, width)) return null;
         int seam = seamSide(option);
@@ -1233,7 +1247,7 @@ public final class RackGeometry {
         int blind = 0;
         for (int face : new int[]{a, b}) {
             if ((lane.joined & 1 << face) != 0) continue;
-            var tip = face == a ? path.getFirst() : path.getLast();
+            var tip = gridTip(rack, lane, face);
             var inward = scale(LineGeometry.step(face), -reach);
             var centre = plus(tip, scale(inward, .5));
             if (flangeClears(centre, LineGeometry.axis(face), radius, reach / 2, obstacles)) blind |= 1 << face;
@@ -1241,11 +1255,15 @@ public final class RackGeometry {
         int axis = LineGeometry.axis(a);
         if (!gridSpoolStation(lane, x, y, z)) return new GridFlanges(-1, blind);
 
+        double insetA = gridEndInset(lane, a), insetB = gridEndInset(lane, b);
+        double min = insetA + reach, max = 1 - insetB - reach;
+        if (insetA > 0 && (blind & 1 << a) != 0) min += reach + CLEARANCE;
+        if (insetB > 0 && (blind & 1 << b) != 0) max -= reach + CLEARANCE;
         for (int step = 16; step >= 1 && step * S >= reach; step--) {
             double near = step * S, far = 1 - near;
-            if (flangeClears(lerp(path.getFirst(), path.getLast(), near), axis, radius, reach, obstacles))
+            if (near >= min && near <= max && flangeClears(lerp(path.getFirst(), path.getLast(), near), axis, radius, reach, obstacles))
                 return new GridFlanges(near, blind);
-            if (near != far && flangeClears(lerp(path.getFirst(), path.getLast(), far), axis, radius, reach, obstacles))
+            if (near != far && far >= min && far <= max && flangeClears(lerp(path.getFirst(), path.getLast(), far), axis, radius, reach, obstacles))
                 return new GridFlanges(far, blind);
         }
         return new GridFlanges(-1, blind);
@@ -1279,7 +1297,7 @@ public final class RackGeometry {
         }
         for (int face : new int[]{a, b}) {
             if ((flanges.blind & 1 << face) == 0) continue;
-            var tip = face == a ? path.getFirst() : path.getLast();
+            var tip = gridTip(rack, lane, face);
             // Keep the existing bare pipe's end disc beneath the flange face, including the slice drawn by the other bay.
             var origin = plus(tip, scale(LineGeometry.step(face), -.5 + 1e-4));
             LineGeometry.arm(mesh, origin, face, .5 - PipeSizes.flangeThickness(od), od,
@@ -1306,13 +1324,13 @@ public final class RackGeometry {
         var path = new ArrayList<>(path(on, drawn));
         boolean openA = (drawn.joined >> a & 1) == 0, openB = (drawn.joined >> b & 1) == 0;
         if (rack.grid()) {
-            // A grid bay fits by the swept body. A flush cap stays within that same envelope.
             var capA = new LineGeometry.End(od, false, 0, 0, !openA);
             var capB = new LineGeometry.End(od, false, 0, 0, !openB);
             if (path.size() == 2) {
                 var centre = lerp(path.getFirst(), path.getLast(), .5);
-                LineGeometry.arm(m, centre, a, 0, od, capA, LineGeometry.ref(a), sides, false);
-                LineGeometry.arm(m, centre, b, 0, od, capB, LineGeometry.ref(b), sides, false);
+                double insetA = gridEndInset(drawn, a), insetB = gridEndInset(drawn, b);
+                LineGeometry.arm(m, plus(centre, scale(LineGeometry.step(a), -insetA)), a, insetA, od, capA, LineGeometry.ref(a), sides, false);
+                LineGeometry.arm(m, plus(centre, scale(LineGeometry.step(b), -insetB)), b, insetB, od, capB, LineGeometry.ref(b), sides, false);
             } else {
                 LineGeometry.line(m, LineGeometry.fitted(path, capA, capB, od, BEND), a, b, od, sides);
             }
@@ -1455,7 +1473,7 @@ public final class RackGeometry {
     public static List<double[]> boxes(Rack rack, Lane lane) {
         if (rack.grid()) {
             var clipped = new ArrayList<double[]>();
-            for (var box : envelope(rack, lane)) {
+            for (var box : drawnEnvelope(rack, lane)) {
                 for (int axis = 0; axis < 3; axis++) {
                     box[axis] = Math.max(0, box[axis]);
                     box[axis + 3] = Math.min(1, box[axis + 3]);
@@ -1481,6 +1499,22 @@ public final class RackGeometry {
     /** Swept body bounds before slicing at the boundary of each supporting cell. */
     public static List<double[]> envelope(Rack rack, Lane lane) {
         return envelope(rack, lane, 0);
+    }
+
+    /** The sweep of a built lane, with its wide blind ends cut back to their visible caps. */
+    public static List<double[]> drawnEnvelope(Rack rack, Lane lane) {
+        return drawnEnvelope(rack, lane, 0);
+    }
+
+    private static List<double[]> drawnEnvelope(Rack rack, Lane lane, double clearance) {
+        var boxes = envelope(rack, lane, clearance);
+        if (!rack.grid() || seamSide(lane.option) < 0) return boxes;
+        int face = first(rack, lane) & ~1;
+        int axis = LineGeometry.axis(face);
+        var box = boxes.getFirst();
+        box[axis] += gridEndInset(lane, face);
+        box[axis + 3] -= gridEndInset(lane, face ^ 1);
+        return boxes;
     }
 
     /** A lower bay may carry another line beside the part of a seam pipe crossing into it. */
@@ -1702,7 +1736,7 @@ public final class RackGeometry {
         private final List<Member> drawn = new ArrayList<>();
         private final List<double[]> solid = new ArrayList<>();
         private record WideOpening(int axis, double[] box) {}
-        private record WideFlange(int axis, double[] box, double[] centre, double radius, double reach) {}
+        private record WideFlange(int axis, double[] box, double[] centre, double radius) {}
 
         private final List<WideOpening> wideOpenings = new ArrayList<>();
         private final List<WideFlange> wideFlanges = new ArrayList<>();
@@ -1719,7 +1753,8 @@ public final class RackGeometry {
             base = feet ? PEDESTAL + PLATE : 0;
         }
 
-        private static final double GRID_FLANGE = 3.75, GRID_DEPTH = 5.5, GRID_TOP = 32;
+        private static final double GRID_FLANGE = 3.75, GRID_DEPTH = 5.5, GRID_TOP = 32, GRID_WEB_HALF = .48;
+        private static final double GRID_FOOT_OVERHANG = .6;
         private static final double SLEEPER_HEIGHT = .25;
         private static final double GRID_GIRDER_BOTTOM = GRID_TOP - GRID_DEPTH;
 
@@ -1785,15 +1820,20 @@ public final class RackGeometry {
             // A stacked opening is clear across both bays at the intermediate tier, including a partly built upper tier.
             if (rack.gridJoined(1) || rack.upperNeighbour(pairedSide))
                 wideOpenings.add(new WideOpening(runAxis, portalOpening(pairedSide, .125, 1)));
-            var body = companion ? spanningEnvelope(rack, lane, CLEARANCE) : envelope(rack, lane, CLEARANCE);
-            for (var box : body) wideOpenings.add(new WideOpening(runAxis, box));
+            var shift = LineGeometry.step(seam);
+            for (var box : drawnEnvelope(rack, lane, CLEARANCE)) {
+                if (companion) for (int axis = 0; axis < 3; axis++) {
+                    box[axis] -= shift[axis];
+                    box[axis + 3] -= shift[axis];
+                }
+                wideOpenings.add(new WideOpening(runAxis, box));
+            }
             double radius = PipeSizes.lineFlange(lane.diameter()) / 2;
             double length = flangeReach(lane.diameter()) + CLEARANCE;
-            var shift = LineGeometry.step(seam);
             for (int ends = lane.arms & ~lane.joined; ends != 0; ends &= ends - 1) {
                 int face = Integer.numberOfTrailingZeros(ends);
                 int axial = LineGeometry.axis(face);
-                var point = facePoint(rack, lane, face);
+                var point = gridTip(rack, lane, face);
                 var bounds = new double[6];
                 for (int axis = 0; axis < 3; axis++) {
                     double at = point[axis] - (companion ? shift[axis] : 0);
@@ -1801,9 +1841,8 @@ public final class RackGeometry {
                     bounds[axis + 3] = axis != axial ? at + radius + CLEARANCE : at + ((face & 1) == 0 ? length : 0);
                     point[axis] = at;
                 }
-                point[axial] = (bounds[axial] + bounds[axial + 3]) / 2;
                 wideOpenings.add(new WideOpening(runAxis, bounds));
-                wideFlanges.add(new WideFlange(axial, bounds, point, radius, length / 2));
+                wideFlanges.add(new WideFlange(axial, bounds, point, radius));
             }
         }
 
@@ -1889,57 +1928,49 @@ public final class RackGeometry {
             boolean nearPost = !nearLinked && panelPost(across, near, edge, first, nearBent, cap, grounded, clearance);
             boolean farPost = !farLinked && panelPost(across, far, edge, last, farBent, cap, grounded, clearance);
             // A pipe can occupy the scheduled post. The jambs can use the other block seams beside the opening.
-            double nearTransfer = !nearPost && first && !nearLinked
-                    ? gridTransferPost(across, high, false, edge, grounded, clearance) : 0;
-            double farTransfer = !farPost && last && !farLinked
-                    ? gridTransferPost(across, high, true, edge, grounded, clearance) : 32;
-            if (nearTransfer == 0 && farTransfer == 32 && (!nearPost || !farPost)
-                    && !clear(clearance, panelBox(across, 0, 32, 0, cap, edge - half, edge + half))) {
+            if ((!nearPost || !farPost) && !gridBeamClear(across, edge, panelBox(across, 0, 32, 0, cap, edge - half, edge + half), clearance)) {
                 if (!nearLinked && !first && !nearBent) nearPost = panelPost(across, near, edge, false, true, cap, grounded, clearance);
                 if (!farLinked && !last && !farBent) farPost = panelPost(across, far, edge, false, true, cap, grounded, clearance);
             }
-            double begin = nearPost ? near + half : nearTransfer;
-            double end = farPost ? far - half : farTransfer;
+            double begin = nearPost ? near + half : 0, end = farPost ? far - half : 32;
             gridGirder(across, begin, end, edge, clearance);
             if (nearPost) gridKnee(across, begin, begin + 11, edge, clearance);
             if (farPost) gridKnee(across, end, end - 11, edge, clearance);
         }
 
-        /** Carry a stacked corner back to a lower post when a flange occupies the route to its original foundation. */
-        private double gridTransferPost(boolean across, boolean high, boolean far, double edge,
-                                        boolean grounded, List<double[]> clearance) {
-            double end = far ? 32 : 0;
-            int side = across ? (high ? rack.front() : rack.back()) : (high ? rack.right() : rack.left());
-            int tip = across ? (far ? rack.right() : rack.left()) : (far ? rack.front() : rack.back());
-            if (!rack.gridJoined(1) || !rack.upperEdge(side) || !rack.upperEdge(tip)) return end;
+        private boolean gridBeamClear(boolean across, double centre, double[] bounds, List<double[]> clearance) {
+            for (var obstacle : clearance)
+                if (overlaps(bounds, obstacle) && !alongsideFlange(across, centre, obstacle)) return false;
+            return true;
+        }
 
-            double half = COLUMN / 2;
-            var corner = panelBox(across, far ? 32 - COLUMN : 0, far ? 32 : COLUMN,
-                    0, GRID_TOP, edge - half, edge + half);
-            double cut = end;
-            for (var flange : wideFlanges) {
-                if (flange.axis() != (across ? 0 : 2) || !overlaps(corner, flange.box())) continue;
-                double low = across ? flange.box()[0] / S : 32 - flange.box()[5] / S;
-                double highEnd = across ? flange.box()[3] / S : 32 - flange.box()[2] / S;
-                cut = far ? Math.min(cut, low) : Math.max(cut, highEnd);
-            }
-            if (cut == end || Math.abs(cut - end) > 2 * COLUMN) return end;
+        /** The outside longitudinal beam keeps its full run, with a cope in the flange-facing edge where required. */
+        private boolean alongsideFlange(boolean across, double centre, double[] obstacle) {
+            if (centre != COLUMN / 2 && centre != 32 - COLUMN / 2) return false;
+            for (var flange : wideFlanges)
+                if (flange.box() == obstacle && flange.axis() == (across ? 0 : 2)) return true;
+            return false;
+        }
 
-            var seat = panelBox(across, Math.min(end, cut), Math.max(end, cut),
-                    GRID_TOP - 2 * FLANGE, GRID_TOP, edge - half, edge + half);
-            for (var obstacle : clearance) {
-                if (!overlaps(seat, obstacle)) continue;
-                boolean clearFlange = false;
-                for (var flange : wideFlanges)
-                    if (flange.box() == obstacle)
-                        clearFlange = flangeClears(flange.centre(), flange.axis(), flange.radius(), flange.reach(), List.of(seat));
-                if (!clearFlange) return end;
+        private void gridGirderLayer(boolean across, double centre, double begin, double end, double bottom, double top,
+                                     double near, double far) {
+            if (centre == COLUMN / 2 || centre == 32 - COLUMN / 2) for (var flange : wideFlanges) {
+                if (flange.axis() != (across ? 0 : 2)
+                        || !overlaps(panelBox(across, begin, end, bottom, top, near, far), flange.box())) continue;
+                var local = rack.local(flange.centre()[0], flange.centre()[1], flange.centre()[2]);
+                double height = local[1] / S;
+                double dy = Math.max(0, Math.max(bottom - height, height - top));
+                double radius = (flange.radius() + CLEARANCE) / S;
+                if (dy >= radius) continue;
+
+                // The closest height in this layer gives the maximum width of the circular clearance.
+                double reach = Math.sqrt(radius * radius - dy * dy) + EPS / S;
+                double acrossFlange = local[across ? 2 : 0] / S;
+                if (centre > 16) near = Math.max(near, acrossFlange + reach);
+                else far = Math.min(far, acrossFlange - reach);
+                if (far - near <= EPS) return;
             }
-            double station = cut + (far ? -half : half);
-            if (!gridPost(across ? station : edge, across ? edge : station, GRID_TOP, grounded, clearance)) return end;
-            panelMember(across, Math.min(end, cut), Math.max(end, cut),
-                    GRID_TOP - 2 * FLANGE, GRID_TOP, edge - half, edge + half);
-            return cut + (far ? -COLUMN : COLUMN);
+            panelMember(across, begin, end, bottom, top, near, far);
         }
 
         private boolean panelPost(boolean across, double station, double edge, boolean corner, boolean bent,
@@ -1969,8 +2000,8 @@ public final class RackGeometry {
             solid(a, b, start, quarter ? shaftTop : cap, c, d);
             if (quarter) member(a, b, shaftTop, cap, c, d, Material.STEELWORK);
             else box(a, b, shaftTop, cap, c, d);
-            double pu0 = Math.max(0, u0 - .6), pu1 = Math.min(32, u1 + .6);
-            double pw0 = Math.max(0, w0 - .6), pw1 = Math.min(32, w1 + .6);
+            double pu0 = Math.max(0, u0 - GRID_FOOT_OVERHANG), pu1 = Math.min(32, u1 + GRID_FOOT_OVERHANG);
+            double pw0 = Math.max(0, w0 - GRID_FOOT_OVERHANG), pw1 = Math.min(32, w1 + GRID_FOOT_OVERHANG);
             if (grounded) {
                 if (clear(clearance, RackGeometry.box(rack, pu0, pu1, 0, pad, pw0, pw1)))
                     member(pu0, pu1, 0, pad, pw0, pw1, Material.CONCRETE);
@@ -1997,7 +2028,7 @@ public final class RackGeometry {
             var bounds = panelBox(across, begin, end, GRID_GIRDER_BOTTOM, GRID_TOP, near, far);
             var gaps = new ArrayList<double[]>();
             for (var line : clearance) {
-                if (!overlaps(bounds, line)) continue;
+                if (!overlaps(bounds, line) || alongsideFlange(across, centre, line)) continue;
                 double low = across ? line[0] / S : 32 - line[5] / S;
                 double high = across ? line[3] / S : 32 - line[2] / S;
                 gaps.add(new double[]{Math.max(begin, low), Math.min(end, high)});
@@ -2005,7 +2036,7 @@ public final class RackGeometry {
             gaps.sort(java.util.Comparator.comparingDouble(gap -> gap[0]));
             boolean wideCut = false, acrossOpening = false;
             for (var opening : wideOpenings) {
-                if (!overlaps(bounds, opening.box())) continue;
+                if (!overlaps(bounds, opening.box()) || alongsideFlange(across, centre, opening.box())) continue;
                 wideCut = true;
                 acrossOpening |= opening.axis() != (across ? 0 : 2);
             }
@@ -2034,10 +2065,10 @@ public final class RackGeometry {
             if (supportEnd && end - begin + EPS >= COLUMN && gridJamb(across, end - COLUMN / 2, centre, clearance))
                 end -= COLUMN;
             if (end - begin < FLANGE) return;
-            panelMember(across, begin, end, GRID_GIRDER_BOTTOM, GRID_GIRDER_BOTTOM + FLANGE, near, far);
-            panelMember(across, begin, end, GRID_GIRDER_BOTTOM + FLANGE, GRID_TOP - FLANGE,
-                    Math.max(0, centre - .48), Math.min(32, centre + .48));
-            panelMember(across, begin, end, GRID_TOP - FLANGE, GRID_TOP, near, far);
+            gridGirderLayer(across, centre, begin, end, GRID_GIRDER_BOTTOM, GRID_GIRDER_BOTTOM + FLANGE, near, far);
+            gridGirderLayer(across, centre, begin, end, GRID_GIRDER_BOTTOM + FLANGE, GRID_TOP - FLANGE,
+                    Math.max(0, centre - GRID_WEB_HALF), Math.min(32, centre + GRID_WEB_HALF));
+            gridGirderLayer(across, centre, begin, end, GRID_TOP - FLANGE, GRID_TOP, near, far);
         }
 
         private boolean gridBearing(boolean across, double end, double near, double far) {
