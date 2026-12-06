@@ -37,6 +37,49 @@ class PipeRouteTest {
     }
 
     @Test
+    void gridBayClicksNearOutsideFacesStillConnectThroughTheSharedFace() {
+        var grid = new RackGeometry.Rack(NORTH, RackGeometry.GRID);
+        var room = Room.rack(grid, List.of(), 0);
+        var a = aimedBay(grid, O, .10, .70);
+        var b = aimedBay(grid, O.step(EAST), .90, .70);
+        assertEquals(WEST, a.through());
+        assertEquals(EAST, b.through());
+        var space = with(Map.of(a.cell(), room, b.cell(), room));
+        var c = aimedBay(grid, b.cell(), .65, .05);
+        assertEquals(NORTH, c.through());
+        for (var end : List.of(b, c)) {
+            var route = search(a, a.through(), end, space);
+            assertEquals(List.of(a.cell(), end.cell()), route.cells());
+            assertNull(PipeRoute.check(route.cells(), route.options(), a, end, 128));
+            assertEquals(-1, PipeRoute.blocked(route.cells(), route.options(), a, a.through(), end, SMALL, space));
+            assertArrayEquals(new int[]{3 << WEST, 3 << WEST}, PipeRoute.placement(route.cells(), a, a.through(), end).arms());
+        }
+    }
+
+    @Test
+    void twoSelectedBaysStayInsideTheirGridUntilAnObstructionRequiresAnExit() {
+        var grid = new RackGeometry.Rack(NORTH, RackGeometry.GRID);
+        var around = List.of(O, new Cell(0, 0, 1), new Cell(1, 0, 1), new Cell(2, 0, 1), new Cell(2, 0, 0));
+        var rooms = new HashMap<Cell, Room>();
+        for (var cell : around) rooms.put(cell, Room.rack(grid, List.of(), 0));
+        var start = aimedBay(grid, around.getFirst(), .10, .70);
+        var end = aimedBay(grid, around.getLast(), .90, .70);
+        var route = PipeRoute.search(start, start.through(), end, SMALL, with(rooms), PipeRoute.Limits.DEFAULT, false);
+        assertEquals(around, route.cells());
+        assertTrue(route.options().stream().allMatch(option -> option >= 0));
+
+        rooms.put(around.get(2), Room.BLOCKED);
+        var fallback = search(start, start.through(), end, with(rooms));
+        assertEquals(line(3), fallback.cells());
+        assertEquals(-1, fallback.options().get(1));
+    }
+
+    private static End aimedBay(RackGeometry.Rack grid, Cell cell, double x, double z) {
+        var aim = RackGeometry.aim(grid, List.of(), SMALL, new double[]{x, 0, z});
+        return new End(cell, -1, -1, aim.option(), aim.through(), aim.open(), aim.flexible());
+    }
+
+    @Test
     void wideRunUsesTwoBaysButOnlyOneRouteLanePerSegment() {
         var grid = new RackGeometry.Rack(NORTH, RackGeometry.GRID);
         int seam = RackGeometry.aim(grid, List.of(), .95, new double[]{.2, 0, .95}, 1 << WEST).option();

@@ -749,7 +749,10 @@ public final class RackGeometry {
      * (where it leaves the rack at a first click, or arrives at a second), the run face its lane ends open at, and whether
      * a line fits there beside the cell's lanes.
      */
-    public record Aim(int option, int through, int open, boolean fits) {
+    public record Aim(int option, int through, int open, boolean fits, boolean flexible) {
+        public Aim(int option, int through, int open, boolean fits) {
+            this(option, through, open, fits, false);
+        }
     }
 
     /**
@@ -824,7 +827,7 @@ public final class RackGeometry {
                 double distance = planDistance(rack, path(rack, lane), point) + fromFace;
                 boolean fits = fits(rack, lanes, lane);
                 if (best == null || fits && !best.fits || fits == best.fits && distance < nearest) {
-                    best = new Aim(option, face, face ^ 1, fits);
+                    best = new Aim(option, face, face ^ 1, fits, true);
                     nearest = distance;
                 }
             }

@@ -91,7 +91,7 @@ public record PipeAnchor(Kind kind, BlockPos cell, @Nullable Direction joint, @N
 
     public PipeRoute.End end() {
         return aim == null ? new PipeRoute.End(cell(cell), joint == null ? -1 : joint.ordinal(), point)
-                : new PipeRoute.End(cell(cell), -1, -1, aim.option(), aim.through(), aim.open());
+                : new PipeRoute.End(cell(cell), -1, -1, aim.option(), aim.through(), aim.open(), aim.flexible());
     }
 
     public static PipeRoute.Cell cell(BlockPos position) {

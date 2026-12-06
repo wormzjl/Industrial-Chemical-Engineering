@@ -11,6 +11,8 @@ import com.wormzjl.icheme.world.item.PipeLayingToolItem;
 import com.wormzjl.icheme.world.level.block.FluidDeviceBlock;
 import com.wormzjl.icheme.world.level.block.PipeAnchor;
 import com.wormzjl.icheme.world.level.block.LineLaying;
+import com.wormzjl.icheme.world.level.block.LineProfile;
+import com.wormzjl.icheme.world.level.block.LineTarget;
 import com.wormzjl.icheme.world.level.block.PipeRackBlock;
 import com.wormzjl.icheme.world.level.block.entity.PipeRackBlockEntity;
 import com.wormzjl.icheme.science.equipment.ColumnTrays;
@@ -30,7 +32,10 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.context.UseOnContext;
+import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.util.FakePlayerFactory;
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -256,6 +261,87 @@ public final class PipeLayingGameTests {
             helper.succeed();
         } finally {
             for (var at : placed) level.removeBlock(at, false);
+        }
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100, batch = "rack-grid-stacking")
+    public static void aRackItemPlacesTwoTiersThroughAnEmptyBay(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var base = helper.absolutePos(new BlockPos(2, 1, 2));
+        var rack = ModBlocks.PIPE_RACK.get();
+        var player = FakePlayerFactory.get(level, new GameProfile(UUID.randomUUID(), "RackStackingTest"));
+        player.setGameMode(GameType.SURVIVAL);
+        var hand = InteractionHand.MAIN_HAND;
+        // The ray is between the corner posts and beside both floor ties throughout the bay.
+        var bay = Vec3.atLowerCornerOf(base).add(5.0 / 16, .01, 5.0 / 16);
+        var eye = bay.add(0, 3.25, 0);
+        var rackStack = new ItemStack(ModItems.PIPE_RACK.get(), 2);
+        level.setBlock(base, rack.defaultBlockState(), 3);
+        try {
+            player.setPos(eye.x, eye.y - player.getEyeHeight(), eye.z);
+            for (var held : List.of(ItemStack.EMPTY, new ItemStack(ModItems.PIPE_LAYING_TOOL.get()))) {
+                player.setItemInHand(hand, held);
+                var hit = level.clip(new ClipContext(eye, bay, ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, player));
+                helper.assertTrue(hit.getType() == HitResult.Type.MISS, "The open bay should only catch a rack placement aim: " + hit);
+            }
+            player.setItemInHand(hand, rackStack);
+            var collider = level.clip(new ClipContext(eye, bay, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player));
+            helper.assertTrue(collider.getType() == HitResult.Type.MISS, "Holding a rack should leave the bay's physical opening clear");
+
+            for (int tier = 0; tier < 2; tier++) {
+                var lower = base.above(tier);
+                var from = eye.add(0, tier, 0);
+                player.setPos(from.x, from.y - player.getEyeHeight(), from.z);
+                var hit = level.clip(new ClipContext(from, bay.add(0, tier, 0), ClipContext.Block.OUTLINE,
+                        ClipContext.Fluid.NONE, player));
+                helper.assertTrue(hit.getType() == HitResult.Type.BLOCK && hit.getBlockPos().equals(lower)
+                                && hit.getDirection() == Direction.UP,
+                        "The rack placement aim missed the top of tier " + tier + ": " + hit);
+                var placed = rackStack.useOn(new UseOnContext(player, hand, hit));
+                helper.assertTrue(placed.consumesAction() && level.getBlockState(lower.above()).is(rack),
+                        "The rack item refused to stack above tier " + tier);
+            }
+            helper.assertTrue(rackStack.isEmpty(), "Stacking two tiers should use two rack items");
+            helper.succeed();
+        } finally {
+            for (int tier = 2; tier >= 0; tier--) level.removeBlock(base.above(tier), false);
+        }
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100, batch = "rack-grid-routing")
+    public static void twoOutsideEdgeClicksLayOneDirectRunInsideTheRacks(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var a = helper.absolutePos(new BlockPos(1, 1, 1));
+        var b = a.east();
+        var grid = ModBlocks.PIPE_RACK.get().defaultBlockState();
+        level.setBlock(a, grid, 3);
+        level.setBlock(b, grid, 3);
+        var player = FakePlayerFactory.get(level, new GameProfile(UUID.randomUUID(), "RackRouteTest"));
+        player.setGameMode(GameType.SURVIVAL);
+        player.setPos(a.getX() + 1, a.getY(), a.getZ() - 1);
+        var hand = InteractionHand.MAIN_HAND;
+        var tool = new ItemStack(ModItems.PIPE_LAYING_TOOL.get());
+        player.setItemInHand(hand, tool);
+        player.getInventory().add(new ItemStack(ModItems.FLUID_PIPE.get(), 2));
+        try {
+            var first = new PipeAnchor.Click(a, Direction.UP, new Vec3(.10, .01, .70));
+            var last = new PipeAnchor.Click(b, Direction.UP, new Vec3(.90, .01, .70));
+            var preview = LineLaying.search(level, LineTarget.of(first), LineTarget.of(last), LineProfile.FLUID.settings(tool));
+            helper.assertTrue(preview.refusal() == null && preview.layout() != null
+                            && preview.route().cells().equals(List.of(PipeAnchor.cell(a), PipeAnchor.cell(b))),
+                    "The preview left the two adjacent racks: " + preview.route());
+            var refusal = LayingTestCommands.lay(player, hand, first, last, List.of(a, b), preview.route().options());
+            helper.assertTrue(refusal == null, "The server refused the interior route: " + refusal);
+            var firstRack = (PipeRackBlockEntity) level.getBlockEntity(a);
+            var lastRack = (PipeRackBlockEntity) level.getBlockEntity(b);
+            helper.assertTrue(firstRack.lanes().getFirst().joints() == 1 << Direction.EAST.ordinal()
+                            && lastRack.lanes().getFirst().joints() == 1 << Direction.WEST.ordinal()
+                            && player.getInventory().countItem(ModItems.FLUID_PIPE.get()) == 0,
+                    "The new lanes should join through the shared face and consume two pipes");
+            helper.succeed();
+        } finally {
+            level.removeBlock(a, false);
+            level.removeBlock(b, false);
         }
     }
 

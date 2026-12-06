@@ -11,6 +11,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.StringRepresentable;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.BlockGetter;
@@ -28,6 +29,8 @@ import net.minecraft.world.level.block.state.properties.DirectionProperty;
 import net.minecraft.world.level.block.state.properties.EnumProperty;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.phys.shapes.EntityCollisionContext;
+import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -98,6 +101,13 @@ public final class PipeRackBlock extends BaseEntityBlock {
         return defaultBlockState();
     }
 
+    /** The hand used by the rack placement preview and the placement outline. */
+    public @Nullable InteractionHand placementHand(Player player) {
+        var item = asItem();
+        if (player.getMainHandItem().is(item)) return InteractionHand.MAIN_HAND;
+        return player.getMainHandItem().isEmpty() && player.getOffhandItem().is(item) ? InteractionHand.OFF_HAND : null;
+    }
+
     /** The frame of a new support beside the racks visible here. Also used by collision during placement. */
     public static RackGeometry.Rack gridFrame(BlockGetter level, BlockPos position) {
         var grid = new RackGeometry.Rack(RackGeometry.GRID_FACING, RackGeometry.GRID);
@@ -126,6 +136,20 @@ public final class PipeRackBlock extends BaseEntityBlock {
 
     @Override
     protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos position, CollisionContext context) {
+        // A rack item can click any face of the bay, including above its open centre.
+        if (state.getValue(SHAPE) == Shape.GRID && context instanceof EntityCollisionContext entity
+                && entity.getEntity() instanceof Player player && placementHand(player) != null) {
+            return Shapes.block();
+        }
+        return physicalShape(state, level, position);
+    }
+
+    @Override
+    protected VoxelShape getCollisionShape(BlockState state, BlockGetter level, BlockPos position, CollisionContext context) {
+        return physicalShape(state, level, position);
+    }
+
+    private static VoxelShape physicalShape(BlockState state, BlockGetter level, BlockPos position) {
         var shape = level.getBlockEntity(position) instanceof PipeRackBlockEntity rack ? rack.shape()
                 : PipeRackBlockEntity.frame(state.getValue(SHAPE) == Shape.GRID ? gridFrame(level, position) : rack(state));
         return LinePieces.shape(level, position, shape);

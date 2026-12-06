@@ -102,10 +102,15 @@ public final class PipeRoute {
      * An end of a line: its cell, the face of that cell joined to what the line meets there (-1: an open end), and in a
      * rack cell the point its lane must meet on that face ({@link RackGeometry#point}; -1: any), as a lane continued from
      * the next rack does. A slot aimed on a rack ({@link RackGeometry#aim}) fixes an open end's lane: its {@code option},
-     * the face it passes {@code through} to the rest of the route, and the face it ends {@code open} at; -1 each where
-     * the route chooses.
+     * the face it passes {@code through} to the rest of the route, and the face it ends {@code open} at. For an empty
+     * grid bay these are preferences for a routed line and exact for a single cell. A wide line still reserves its
+     * selected seam.
      */
-    public record End(Cell cell, int joint, int point, int option, int through, int open) {
+    public record End(Cell cell, int joint, int point, int option, int through, int open, boolean bay) {
+        public End(Cell cell, int joint, int point, int option, int through, int open) {
+            this(cell, joint, point, option, through, open, false);
+        }
+
         public End(Cell cell, int joint, int point) {
             this(cell, joint, point, -1, -1, -1);
         }
@@ -118,12 +123,16 @@ public final class PipeRoute {
             if (cell == null || joint < -1 || joint > 5 || point < -1 || point > 1023 || point >= 0 && joint < 0) throw new IllegalArgumentException("Invalid route end");
             boolean aimed = option >= 0;
             if (option < -1 || option >= 0 && !RackGeometry.isRackLane(option + 1) || through < -1 || through > 5 || open < -1 || open > 5 || aimed != through >= 0 || aimed != open >= 0
-                    || aimed && (joint >= 0 || through == open)) throw new IllegalArgumentException("Invalid aimed route end");
+                    || aimed && (joint >= 0 || through == open) || bay && !aimed) throw new IllegalArgumentException("Invalid aimed route end");
         }
 
         /** The face the end cell's line runs on to past the route: its joint, else its aimed open face, else straight on from {@code entry}. */
         int exit(int entry) {
-            return joint >= 0 ? joint : open >= 0 ? open : entry ^ 1;
+            return joint >= 0 ? joint : !bay && open >= 0 ? open : entry ^ 1;
+        }
+
+        boolean fixesOption(boolean singleCell) {
+            return option >= 0 && (singleCell || !bay || RackGeometry.seamSide(option) >= 0);
         }
     }
 
@@ -173,27 +182,41 @@ public final class PipeRoute {
      * search with {@link Estimate}, which never overestimates, so the route found is a cheapest one. Deterministic: ties
      * go to the lower f, then the lower h, then the earlier push; pushes follow the face order. A state in a rack cell
      * holds the lane options still possible there, so equal choices are one state, not one each. An aimed end
-     * ({@link End#option}) keeps its option, and the route passes through its {@code through} face only. A route passes
-     * through each cell once ({@link #holds}); where an aimed start leaves away from its end, it comes round outside the
-     * start's cell, or there is no route.
+     * on an existing slot retains its arm and option. A grid bay lets the route choose the direction, and a pair of
+     * selected bays searches for a route in the grid first. A route passes through each cell once ({@link #holds}).
      */
     public static Result search(End start, int heading, End end, double outside, Space space, Limits limits) {
         return search(start, heading, end, outside, space, limits, true);
     }
 
     public static Result search(End start, int heading, End end, double outside, Space space, Limits limits, boolean snapToPipeRack) {
+        // Clicking both bays explicitly asks for a route on the rack. An unavailable rack path can still use the world.
+        if (start.bay && end.bay && !start.cell.equals(end.cell)) {
+            var withinRack = search(start, heading, end, outside, space, limits, snapToPipeRack, true);
+            if (withinRack.found()) return withinRack;
+        }
+        return search(start, heading, end, outside, space, limits, snapToPipeRack, false);
+    }
+
+    private static Result search(End start, int heading, End end, double outside, Space space, Limits limits,
+                                 boolean snapToPipeRack, boolean gridOnly) {
         if (heading < 0 || heading > 5 || start.joint >= 0 && start.joint != (heading ^ 1) || start.open >= 0 && start.open != (heading ^ 1))
             throw new IllegalArgumentException("Heading does not leave the start's joint or open face");
         var line = Line.of(outside);
         var rooms = new HashMap<Cell, Room>();
-        Function<Cell, Room> room = cell -> rooms.computeIfAbsent(cell, c -> admitted(space.room(c), line));
+        Function<Cell, Room> room = cell -> rooms.computeIfAbsent(cell, c -> {
+            var available = admitted(space.room(c), line);
+            if (gridOnly && (available.admit != Admit.RACK || !available.rack.grid())) return Room.BLOCKED;
+            return available;
+        });
         var startRoom = room.apply(start.cell);
-        int startOptions = entering(startRoom, heading ^ 1, start.point < 0 ? null : new int[]{start.point}, line) & aimed(start);
-        if (startRoom.admit == Admit.BLOCKED || startRoom.admit == Admit.RACK && startOptions == 0) return Result.refused(Refusal.START_OCCUPIED);
         var endRoom = room.apply(end.cell);
-        if (endRoom.admit == Admit.BLOCKED || endRoom.admit == Admit.RACK && (entering(endRoom, end.joint, end.point < 0 ? null : new int[]{end.point}, line) & aimed(end)) == 0)
+        boolean singleCell = start.cell.equals(end.cell);
+        if (startRoom.admit == Admit.BLOCKED) return Result.refused(Refusal.START_OCCUPIED);
+        if (endRoom.admit == Admit.BLOCKED || endRoom.admit == Admit.RACK
+                && (entering(endRoom, end.joint, end.point < 0 ? null : new int[]{end.point}, line) & aimed(end, singleCell)) == 0)
             return Result.refused(Refusal.END_OCCUPIED);
-        if (start.cell.equals(end.cell)) {
+        if (singleCell) {
             if (start.joint >= 0 && start.joint == end.joint) return Result.refused(Refusal.SAME_FACE);
             // One cell is one lane, or one pipe block (ends): an aimed end's lane, which both aimed ends must name, with
             // each end's joint on one of its faces.
@@ -202,7 +225,8 @@ public final class PipeRoute {
             int[] arms = ends(cells, start, heading, end)[0];
             if (arms[0] == arms[1]) return Result.refused(Refusal.SAME_FACE);
             if (!on(start.joint, arms) || !on(end.joint, arms)) return Result.refused(Refusal.BLOCKED);
-            int options = finishing(startRoom, startOptions, arms[0], arms[1], end, line);
+            int startOptions = entering(startRoom, heading ^ 1, start.point < 0 ? null : new int[]{start.point}, line) & aimed(start, true);
+            int options = finishing(startRoom, startOptions & aimed(end, true), arms[0], arms[1], end, line);
             if (startRoom.admit == Admit.RACK && options == 0) return Result.refused(Refusal.END_OCCUPIED);
             return new Result(cells, choose(cells, List.of(options), start, heading, end, line, room), null);
         }
@@ -214,11 +238,18 @@ public final class PipeRoute {
         var open = new PriorityQueue<Node>();
         var best = new HashMap<State, Double>();
         long pushes = 0;
-        open.add(new Node(start.cell, heading, startOptions, false, 0, estimate.at(start.cell, heading), 1, null, pushes++));
-        best.put(new State(start.cell, heading, startOptions, false), 0.0);
+        int[] atJoint = start.point < 0 ? null : new int[]{start.point};
+        for (int i = 0; i < (start.bay ? 6 : 1); i++) {
+            int first = (heading + i) % 6;
+            int options = entering(startRoom, first ^ 1, atJoint, line) & aimed(start, false);
+            if (startRoom.admit == Admit.RACK && options == 0) continue;
+            open.add(new Node(start.cell, first, options, false, 0, estimate.at(start.cell, first), 1, null, pushes++));
+            best.put(new State(start.cell, first, options, false), 0.0);
+        }
+        if (open.isEmpty()) return Result.refused(Refusal.START_OCCUPIED);
         // An aimed end is entered from the cell beyond its through face only, and a route holds that cell once: from it the
         // route steps into the end, or it could never come back to.
-        var approach = end.through >= 0 ? end.cell.step(end.through) : null;
+        var approach = !end.bay && end.through >= 0 ? end.cell.step(end.through) : null;
         int expansions = 0;
         boolean capped = false;
         while (!open.isEmpty()) {
@@ -245,7 +276,8 @@ public final class PipeRoute {
             var here = room.apply(node.cell);
             int entry = node.heading ^ 1;
             for (int face = 0; face < 6; face++) {
-                if (face == entry || node.parent == null && start.through >= 0 && face != start.through) continue;
+                if (face == entry) continue;
+                if (node.parent == null && (start.bay ? face != node.heading : start.through >= 0 && face != start.through)) continue;
                 var next = node.cell.step(face);
                 if (next.x < lowX || next.x > highX || next.y < lowY || next.y > highY || next.z < lowZ || next.z > highZ) continue;
                 if (holds(node, next) || node.cell.equals(approach) && !next.equals(end.cell)) continue;
@@ -264,7 +296,7 @@ public final class PipeRoute {
                 if (lane && !rack) leaving = clearApproach(leaving, next, room);
                 if (lane && leaving == 0) continue;
                 boolean last = next.equals(end.cell);
-                if (last && end.through >= 0 && (face ^ 1) != end.through) continue;
+                if (last && !end.bay && end.through >= 0 && (face ^ 1) != end.through) continue;
                 int options = 0;
                 if (rack) {
                     options = entering(there, face ^ 1, lane ? points(here, leaving, face, line) : null, line);
@@ -309,8 +341,8 @@ public final class PipeRoute {
     }
 
     /** The options an end allows, a bit each: its aimed option, or any. */
-    private static int aimed(End end) {
-        return end.option >= 0 ? 1 << end.option : ~0;
+    private static int aimed(End end, boolean singleCell) {
+        return end.fixesOption(singleCell) ? 1 << end.option : ~0;
     }
 
     /**
@@ -378,7 +410,7 @@ public final class PipeRoute {
     /** The end cell's options: those of the end's aimed slot, or any, running from {@code entry} to {@code exit} and meeting the end's point on its joint. */
     private static int finishing(Room room, int options, int entry, int exit, End end, Line line) {
         if (room.admit != Admit.RACK || exit == entry) return 0;
-        int out = leaving(room, options & aimed(end), entry, exit, line);
+        int out = leaving(room, options & aimed(end, false), entry, exit, line);
         if (end.point >= 0)
             for (int option = 0; option < RackGeometry.OPTIONS; option++)
                 if ((out >> option & 1) != 0 && RackGeometry.point(room.rack, option, line.width, line.outside, end.joint) != end.point) out &= ~(1 << option);
@@ -402,6 +434,7 @@ public final class PipeRoute {
      */
     private static int[][] ends(List<Cell> cells, End start, int heading, End end) {
         int n = cells.size();
+        if (start.bay && n > 1) heading = cells.get(0).faceTowards(cells.get(1));
         var out = new int[n][2];
         for (int i = 0; i < n; i++) {
             out[i][0] = i == 0 ? (start.joint >= 0 ? start.joint : heading ^ 1) : cells.get(i).faceTowards(cells.get(i - 1));
@@ -439,8 +472,13 @@ public final class PipeRoute {
             int towards = towards(cells, ends, first, last, lastRoom.rack, start, heading, end);
             int chosen = -1;
             int options = leaving(lastRoom, states.get(last), ends[last][0], ends[last][1], line);
-            for (int option = 0; option < RackGeometry.OPTIONS; option++)
-                if ((options >> option & 1) != 0 && (chosen < 0 || rank(lastRoom.rack, option, line, towards) < rank(lastRoom.rack, chosen, line, towards))) chosen = option;
+            int preferred = last == n - 1 && end.bay ? end.option : -1;
+            if (preferred >= 0 && (options & 1 << preferred) != 0) {
+                chosen = preferred;
+            } else {
+                for (int option = 0; option < RackGeometry.OPTIONS; option++)
+                    if ((options >> option & 1) != 0 && (chosen < 0 || rank(lastRoom.rack, option, line, towards) < rank(lastRoom.rack, chosen, line, towards))) chosen = option;
+            }
             out.set(last, chosen);
             for (int i = last - 1; i >= first; i--) {
                 var here = room.apply(cells.get(i));
@@ -623,8 +661,9 @@ public final class PipeRoute {
         if (start.joint >= 0 && (masks[0] >> start.joint & 1) != 0) return Refusal.JOINTS;
         if (end.joint >= 0 && (masks[last] >> end.joint & 1) != 0) return Refusal.JOINTS;
         if (last == 0 && start.joint >= 0 && start.joint == end.joint) return Refusal.SAME_FACE;
-        if (start.option >= 0 && options.getFirst() != start.option || end.option >= 0 && options.getLast() != end.option) return Refusal.BROKEN;
-        if (last > 0 && (start.through >= 0 && cells.get(0).faceTowards(cells.get(1)) != start.through || end.through >= 0 && cells.get(last).faceTowards(cells.get(last - 1)) != end.through))
+        if (start.fixesOption(last == 0) && options.getFirst() != start.option || end.fixesOption(last == 0) && options.getLast() != end.option) return Refusal.BROKEN;
+        if (last > 0 && (!start.bay && start.through >= 0 && cells.get(0).faceTowards(cells.get(1)) != start.through
+                || !end.bay && end.through >= 0 && cells.get(last).faceTowards(cells.get(last - 1)) != end.through))
             return Refusal.BROKEN;
         return null;
     }

@@ -4,7 +4,6 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.wormzjl.icheme.IChemE;
 import com.wormzjl.icheme.registry.ModBlocks;
-import com.wormzjl.icheme.registry.ModItems;
 import com.wormzjl.icheme.science.equipment.Mesh;
 import com.wormzjl.icheme.science.equipment.RackGeometry;
 import com.wormzjl.icheme.world.level.block.PipeRackBlock;
@@ -15,7 +14,6 @@ import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.item.context.BlockPlaceContext;
@@ -67,7 +65,7 @@ public final class RackPlacementPreview {
 
     /** The rack the player's click at {@code hit} would place, or null where it would place none. */
     private static @Nullable Shown aimed(Level level, Player player, @Nullable HitResult hit) {
-        var hand = hand(player);
+        var hand = ModBlocks.PIPE_RACK.get().placementHand(player);
         if (hand == null || !(hit instanceof BlockHitResult block) || block.getType() != HitResult.Type.BLOCK) return null;
         var context = new BlockPlaceContext(player, hand, player.getItemInHand(hand), block);
         var cell = context.getClickedPos();
@@ -75,13 +73,6 @@ public final class RackPlacementPreview {
         var state = ModBlocks.PIPE_RACK.get().getStateForPlacement(context);
         boolean refused = !context.canPlace() || !level.isUnobstructed(state, cell, CollisionContext.of(player)) || !level.getWorldBorder().isWithinBounds(cell);
         return new Shown(cell, PipeRackBlock.gridFrame(level, cell), refused);
-    }
-
-    /** The hand that would place a rack: the main hand holding one, else the off hand holding one beside an empty main hand. */
-    private static @Nullable InteractionHand hand(Player player) {
-        var rack = ModItems.PIPE_RACK.get();
-        if (player.getMainHandItem().is(rack)) return InteractionHand.MAIN_HAND;
-        return player.getMainHandItem().isEmpty() && player.getOffhandItem().is(rack) ? InteractionHand.OFF_HAND : null;
     }
 
     @SubscribeEvent

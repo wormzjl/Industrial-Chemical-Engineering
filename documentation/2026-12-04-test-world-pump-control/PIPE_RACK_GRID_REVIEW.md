@@ -17,3 +17,12 @@ In Pipe mode, open the Piping Multitool settings and set **Snap to Pipe Rack**. 
 The geometry and route gates passed all 65 cases, including the two mesh slices, the wide route's clearance and the snap setting. Selected rendering, layout and packet tests passed. The fresh registration round-trip passes for both seam directions at 0.80 m and 0.95 m.
 
 The isolated headless `rack-grid-seam` GameTest passed at 0.95 m. It lays a pipe using the normal tool command, checks that the neighboring bay cannot take another lane, then removes the pipe from that bay and checks that both racks remain and one pipe item is returned. The dev client was not launched.
+
+## Stacking and routing from open bays
+
+When placing a rack, Minecraft's normal outline raycast now sees the full cell of each grid bay. The preview and item use the resulting hit face, so aiming at the open center from above targets the next tier. Collision and the Piping Multitool's selection still follow the steelwork and installed lines.
+
+Selecting two empty grid bays searches through the connected rack grid first. The route picks compatible arms and lanes from the bay choices, even when the clicks are near the outside edges. If there is no valid route through the grid, the ordinary routing search can leave the rack. A single-cell placement uses the aimed lane, and a wide pipe uses its chosen seam.
+
+
+The affected line-contract, rack geometry and routing tests passed. The three isolated headless scenarios also passed. A rack item placed two tiers in succession through the open center, clicks at the outside edges of adjacent bays laid a direct two-cell pipe, and the 0.95 m seam still supported placement and removal. The graphical client was not launched.
