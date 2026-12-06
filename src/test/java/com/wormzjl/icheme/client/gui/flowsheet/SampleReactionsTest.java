@@ -90,11 +90,12 @@ final class SampleReactionsTest {
 
     /**
      * The duty an unsized H-101's convection coil sizes the Auto heater on, as {@code FiredHeaterUnit} books it: its inlet fired
-     * to the radiant coil's set outlet at the coil's outlet pressure, the heat both coils take through the direct crossover.
+     * to the radiant coil's set outlet at the radiant coil's outlet (the crossover's pressure less the unsized radiant coil's
+     * typed drop), the heat both coils take through the direct crossover.
      */
     private static double wholeDuty(FlowStream in, FlowStream crossover) {
         var unit = Sample.SHEET.units().stream().filter(u -> u.id().equals("H-101")).findFirst().orElseThrow();
-        var whole = MaterialRuntime.with(SheetFixture.CATALOG, SheetFixture.NETWORK, () -> THERMO.atTemperature(in, unit.params().number("temperature"), crossover.pressure()));
+        var whole = MaterialRuntime.with(SheetFixture.CATALOG, SheetFixture.NETWORK, () -> THERMO.atTemperature(in, unit.params().number("temperature"), crossover.pressure() - unit.params().number(FiredHeaterUnit.RADIANT_DROP)));
         return Math.max(whole.enthalpy(), crossover.enthalpy()) - in.enthalpy();
     }
 

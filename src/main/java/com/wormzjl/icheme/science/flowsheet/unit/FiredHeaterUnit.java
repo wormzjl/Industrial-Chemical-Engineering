@@ -77,9 +77,11 @@ public final class FiredHeaterUnit implements UnitModel {
         var p = u.params();
         var out = fire(u, report, in, "convection_temperature", limit, CONVECTION_DROP, p.number(CONVECTION_DROP, 0));
         // The heat side's records (WP8c) size the whole Auto heater on its whole duty: the inlet fired to the radiant coil's set
-        // outlet at this coil's outlet pressure, the heat both coils take through a direct crossover.
+        // outlet at the radiant coil's outlet, this coil's outlet less the unsized radiant coil's typed drop. Through a direct
+        // crossover that is the heat both coils take, its flash included.
         var fired = out;
-        out = react(u, report, in, out, CONVECTION_DROP, () -> Math.max(fired(u, in, "temperature", fired.pressure()).enthalpy(), fired.enthalpy()) - in.enthalpy());
+        out = react(u, report, in, out, CONVECTION_DROP,
+                () -> Math.max(fired(u, in, "temperature", WiredUnit.after(fired, p.number(RADIANT_DROP, 0))).enthalpy(), fired.enthalpy()) - in.enthalpy());
         double absorbed = out.enthalpy() - in.enthalpy();
         u.write(board, report, CONVECTION_OUT, out);
         report.reading("duty", absorbed);
