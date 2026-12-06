@@ -16,7 +16,8 @@ final class CoolingTowerDesign extends UnitDesign {
         // Layout 5: the fan tower's basin wall flush with its casing, the service case's glands' cables reaching free cells
         // (batch 2026-12-03-performance-mod-compat). Layout 6: a large natural-draft tower's case further round its basin wall,
         // not on its own post (2026-12-04).
-        // Layout 7: the fan tower's rotor collision occupies shell cells even between the drawn blades.
+        // Layout 7: the fan tower's rotor collision occupies shell cells even between the drawn blades (owner approved,
+        // 2026-12-06).
         super(new Sizes(Sizes.COMPUTED, Sizes.COMPUTED, Sizes.COMPUTED,
                 Sizes.COMPUTED, Sizes.COMPUTED,
                 0, 0,

@@ -23,12 +23,12 @@ final class CabinHeaterDesign extends UnitDesign {
         // Layout 2: the standard service case (K-A, batch 2026-12-01-equipment-visual-refinements); 3: the safety signs;
         // 4: the narrow convection walkway and its gable landing on posts behind the back end; 5: the front galleries;
         // 6: the back galleries; 7: no walkway between the hearth's and the eaves'; 8: the service case may turn toward the
-        // heater's middle again (2026-12-04).
+        // heater's middle again (2026-12-04); 9: the smoothed header elbows (c5dd69268, batch 2026-12-04-test-world-pump-control).
         super(new Sizes(4, 12, 1,
                 Sizes.COMPUTED, 2 * ProcessUnit.MAX_CABIN_CELL,
                 3, EquipmentShape.MAX_SUPPORT,
                 Orientation.HORIZONTAL, "radiant_width", null, "heater_floor", false,
-                8));
+                9));
     }
 
     @Override
