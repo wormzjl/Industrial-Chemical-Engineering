@@ -264,7 +264,7 @@ const nodes = [...new Set([...classes.values()].map(c => c.node))];
 
 // A string constant names a path when it is a segment-aligned prefix of the path, or of a tail of it; a constant that
 // names a file names its folder too (siblings are often read through it).
-function readersOf(file) {
+function namer(file) {
   const tails = new Set();
   for (const f of [file, file.replace(/^src\/[^/]+\/resources\//, '')]) { const s = f.split('/'); for (let i = 0; i < s.length; i++) tails.add(s.slice(i).join('/')); }
   const base = file.slice(file.lastIndexOf('/') + 1);
@@ -274,14 +274,36 @@ function readersOf(file) {
     if (!n.includes('/')) return n === base ? [n] : [];
     return /\.[A-Za-z0-9]+$/.test(n.slice(n.lastIndexOf('/') + 1)) ? [n, n.slice(0, n.lastIndexOf('/') + 1)] : [n];
   };
+  return s => names(s).some(n => [...tails].some(t => n.endsWith('/') ? t.startsWith(n) : t === n || t.startsWith(n + '/')));
+}
+function readersOf(file) {
+  const named = namer(file);
   const hits = new Set();
-  for (const [node, strings] of constants) for (const s of strings) for (const n of names(s)) {
-    if ([...tails].some(t => n.endsWith('/') ? t.startsWith(n) : t === n || t.startsWith(n + '/'))) { hits.add(node); break; }
-  }
+  for (const [node, strings] of constants) if (strings.some(named)) hits.add(node);
   const pkg = file.match(/^src\/[^/]+\/resources\/(com\/wormzjl\/icheme\/.*)\/[^/]+$/);
   if (pkg) for (const c of classes.values()) if (c.self.startsWith(pkg[1] + '/') && !c.self.slice(pkg[1].length + 1).includes('/')) hits.add(c.node);
   for (const [re, node] of readers) if (re.test(file)) hits.add(node);
   return hits;
+}
+
+// The sources that named a file at a commit, by the string literals of their code there (not their comments), as
+// readersOf names it by the constants of the compiled classes.
+function readersAt(commit, file) {
+  const named = namer(file);
+  const key = file.replace(/^src\/[^/]+\/resources\//, '').split('/');
+  const words = [...new Set([key.at(-1), ...(key.length > 1 ? [key.at(-2)] : [])])].flatMap(w => ['-e', w]);
+  let listed;
+  try { listed = git('grep', '-l', '-F', ...words, commit, '--', 'src/*.java'); } catch { return []; } // exit 1: no match
+  const files = listed.split('\n').filter(Boolean).map(l => l.slice(l.indexOf(':') + 1));
+  const found = [];
+  for (const [f, text] of showAll(commit, files)) {
+    for (const m of text.matchAll(COMMENT_OR_LITERAL)) {
+      if (m[0][0] !== '"') continue;
+      const literal = m[0].startsWith('"""') ? m[0].slice(3, -3) : m[0].slice(1, -1);
+      if (named(literal.replace(/\\(.)/g, '$1'))) { found.push(f); break; }
+    }
+  }
+  return found;
 }
 
 const sinceCache = new Map();
@@ -324,7 +346,16 @@ function since(commit) {
     const hits = readersOf(f);
     for (const h of hits) seed(h, `reads ${f}`);
     if (!hits.size) {
-      if (/^src\/(test|fluidGameTest)\//.test(f)) r.full.push(`${f}: a test resource that no class names`);
+      const test = /^src\/(test|fluidGameTest)\//.test(f);
+      const exists = p => range ? gitOk('cat-file', '-e', `${range[1]}:${p}`) : fs.existsSync(path.join(root, p));
+      // A deleted test resource that no class names now: every class that read it was changed or deleted with it.
+      // Its readers at the commit show which; those left run, and the full suite only when none is found.
+      const old = test && !exists(f) ? readersAt(commit, f) : [];
+      if (old.length) {
+        const left = old.filter(exists);
+        for (const n of left) seed(n, `read ${f}, deleted`);
+        r.notes.push(`${f} deleted: read at ${commit.slice(0, 10)} by ${old.map(n => n.slice(n.lastIndexOf('/') + 1, -5)).join(', ')}; ${left.length ? `${left.length} left, selected` : 'none left'}`);
+      } else if (test) r.full.push(`${f}: a test resource that no class names`);
       else r.notes.push(`${f}: no class names it`);
     }
   }
