@@ -49,7 +49,9 @@ public final class PipelinePaintGameTests {
         for (var pos : List.of(first, second)) level.setBlock(pos, pipeState, Block.UPDATE_ALL);
         var origin = helper.absolutePos(new BlockPos(6, 1, 2));
         var shape = EquipmentShape.drum(3, 3, EquipmentShape.Orientation.VERTICAL, EquipmentShape.Heading.NORTH, 0);
-        EquipmentStructure.place(level, origin, shape, Paint.DEFAULT, "Paint Test Drum", shape.sizeY());
+        // Built as a new machine is, with the configured finish that Bare must give back.
+        var fresh = com.wormzjl.icheme.IChemE.defaultPaint();
+        EquipmentStructure.place(level, origin, shape, fresh, "Paint Test Drum", shape.sizeY());
         var shellCells = ShapeRasterizer.layout(shape).shell().stream().map(c -> origin.offset(c.x(), c.y(), c.z())).toList();
         try {
             var player = FakePlayerFactory.get(level, new GameProfile(UUID.randomUUID(), "PipelinePaintTest"));
@@ -71,7 +73,7 @@ public final class PipelinePaintGameTests {
             assertPipe(helper, world, first, bare);
             assertPipe(helper, world, second, bare);
             apply(helper, player, shellCells.getFirst(), false, bare);
-            assertShell(helper, world, origin, shellCells, Paint.DEFAULT);
+            assertShell(helper, world, origin, shellCells, fresh);
 
             var pipe = (FluidDeviceBlockEntity) level.getBlockEntity(first);
             var position = Positions.of(level, first);
