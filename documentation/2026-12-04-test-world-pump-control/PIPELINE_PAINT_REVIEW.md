@@ -83,3 +83,11 @@ The paired check used one native Minecraft 1.21.1 client, 1920 × 1080, RTX 4070
 | East side | 0.0737 → 0.0737 | 0.0870 → 0.0799 | 2.86 → 2.88 |
 
 The baker's orientation, octahedral mapping and constant-radiance self-checks passed. The client compiled and rendered the experimental shader, then saved the rack world. The shader and attachment are retained as a [dev-client tool](../../tools/pipe-rack-reflection-probe/README.md). The comparison measures sampling a baked probe. A runtime capture system would need its own capture-frame measurement.
+
+## Lighter supporting steelwork
+
+Newly generated refinery and control-yard equipment uses `#A6ADAE` for the structure paint channel, up from `#889091`. The same generated palette supplies the supports and skirts across the plant. Placed equipment keeps its saved paint.
+
+The pipe rack model gives its beams, braces, legs and steel foot plates a dedicated `rack_steelwork` sprite. Rack models in the world and inventory share the override. The same texture generator gives the steel its original grain and raises the unlit frame's mean RGB from 104/110/117 to 145/151/156.
+
+The focused texture and control-yard tests passed. The before-and-after software preview uses freshly exported column, fired heater, and pipe rack meshes with the actual model textures.

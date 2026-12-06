@@ -57,7 +57,7 @@ public final class ColumnTestWorld {
     private ColumnTestWorld() {}
 
     /** Pale equipment bodies and neutral gray support steel for the refinery and its control yard. */
-    private static final Paint EQUIPMENT_PAINT = new Paint(0xE4E4DA, 0x889091);
+    private static final Paint EQUIPMENT_PAINT = new Paint(0xE4E4DA, 0xA6ADAE);
     private static final LinePaint PIPE_PAINT = new LinePaint(0xCED1CF, Paint.BARE);
 
     /** The preset's key. */
