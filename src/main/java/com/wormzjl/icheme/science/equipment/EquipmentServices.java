@@ -1015,7 +1015,7 @@ public final class EquipmentServices {
         double r = shape.diameter() / 2, a = ProcessUnit.centre(r), y = DesalterDesign.SADDLE + r;
         double ring = r + DesalterDesign.FEED_OFFSET;
         double seat = TubeSupport.seatingRadius(mesh, r, ProcessUnit.sides(2 * r)) - .003;
-        int wrapStart = Math.abs(Math.hypot(line.get(1)[0] - a, line.get(1)[1] - y) - ring) < EPS ? 1 : 2;
+        int wrapStart = Math.abs(DeterministicMath.hypot(line.get(1)[0] - a, line.get(1)[1] - y) - ring) < EPS ? 1 : 2;
         int wrapEnd = line.size() - (transformerEnd ? 4 : 2);
         for (int i = 0; i + 1 < line.size(); i++) {
             var from = line.get(i);
@@ -1024,7 +1024,7 @@ public final class EquipmentServices {
                     && (i == wrapStart + (wrapEnd - wrapStart) / 3 || i == wrapStart + 2 * (wrapEnd - wrapStart) / 3);
             boolean crown = Math.abs(from[2] - to[2]) >= .32 && Math.abs(from[0] - to[0]) < EPS
                     && Math.abs(from[1] - to[1]) < EPS
-                    && Math.abs(Math.hypot(from[0] - a, from[1] - y) - ring) < EPS;
+                    && Math.abs(DeterministicMath.hypot(from[0] - a, from[1] - y) - ring) < EPS;
             if (!wrap && !crown) continue;
             var tangent = unit(sub(to, from));
             for (double fraction : crown && Math.abs(from[2] - to[2]) >= 1.4 ? new double[]{.3, .7} : new double[]{.5}) {
