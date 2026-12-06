@@ -6,6 +6,7 @@ The owner saw the test world's desalter put out no products, its wash water stru
 
 ## History
 
+- 2026-12-06: updated the modeling skill with the reported-defect workflow, focused verification, current finish rules and audio reuse. [Modeling skill review](MODELING_SKILL_REVIEW.md#follow-up)
 - 2026-12-06: reviewed the modeling skill against this batch’s render, joint and collision fixes. [Modeling skill review](MODELING_SKILL_REVIEW.md).
 - 2026-12-06: closed the rack-exit pipe surface, restored the ground-level blind flange, aligned the one-bay branch girders and restored the full rack inventory icon. [Rack connection fixes](PIPE_RACK_GRID_REVIEW.md#rack-exit-surface-blind-flange-and-branch-girder).
 - 2026-12-06: aligned the stacked rack's outside pillars and recessed wide blind flanges where they would reach the corner footing. [Aligned outside pillars](PIPE_RACK_GRID_REVIEW.md#aligned-outside-pillars-at-the-wide-rack-corner).

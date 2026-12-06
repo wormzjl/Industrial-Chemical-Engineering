@@ -39,3 +39,7 @@ Lower priority for modeling. The sound workflow prescribes three synthesized can
 ## Proposed edit boundary
 
 Add **Repair a reported model** beside the new-design workflow, update **Verify a model** to refer to the existing test and client rules, and put the finish examples in `model-cues.md`. Clarify the two older rules and the sound reuse branch in place. This review uses the tracked evidence and prior checks from the chat. The skill and product code were not edited, and there was no new build, test or live run.
+
+## Follow-up
+
+Updated the skill and model cues on the owner’s request. The new repair workflow records the fixture and render source, follows the relevant placed geometry paths and uses the existing affected-test and client rules. The model cues record the agreed finishes, and the sound workflow now covers playback and asset reuse. [Skill](../../.claude/skills/models-and-sfx/SKILL.md) · [Model cues](../../.claude/skills/models-and-sfx/references/model-cues.md)
