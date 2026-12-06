@@ -125,7 +125,7 @@ cp tmp/turbine-relief/*.png src/main/resources/assets/icheme/textures/block/
 
 `enclosure_textures.py` generates 64 × 64 sprites for the plain equipment case, service door, instrument junction lid,
 stack sampler door and valve positioner cover, with LabPBR companions for the equipment shell. The desalter's positioner
-covers use fixed amber oil and cyan water labels in both rendering paths. It also generates baked
+covers carry pipe-marker bands, amber for oil and cyan for water, with a flow arrow into a vessel wall (inlet) or out of it (outlet) and no words, in both rendering paths. It also generates baked
 textures for the local controller case and service door and the pollution monitor case. Door artwork is mapped across
 the outward face once. The stack sampler latch is modeled separately.
 
