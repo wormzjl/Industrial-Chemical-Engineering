@@ -32,7 +32,7 @@ the snapshot. "pp" = package-private.
 
 | Class | Role | Lines |
 |---|---|---|
-| [`SheetSizing`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/sizing/SheetSizing.java) | The whole sheet sized and rated, in the physics' order: `rate` (cheap, no trial columns), `pass`, `designs`, the entries and results, `PumparoundMember` | 736 |
+| [`SheetSizing`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/sizing/SheetSizing.java) | The whole sheet sized and rated, in the physics' order: `rate` (cheap, no trial columns), `pass`, `designs`, the entries and results, `PumparoundMember`, `tower` (a cooling tower at its tile's geometry) | 753 |
 | [`Proposal`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/sizing/Proposal.java) | Size all: `sizeAll` (every Auto size on a copy, its column doors and member counts with it, one warm re-run where a size moves the run), `applied`, `pruned` | 145 |
 | `BlockSizing` (pp) | One sizing's column and its block: the column at its diameter, then its members and their lines; the first trial warm from the run's `Report.Warm` | 243 |
 | `PathWalk` (pp), [`PressurePath`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/sizing/PressurePath.java) | The pressure paths from each stream that starts one; one path: available, lost, spare (bar), `spare()` | 195, 75 |
@@ -44,7 +44,7 @@ the snapshot. "pp" = package-private.
 | [`UnitSize`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/sizing/UnitSize.java), [`UnitType`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/sizing/UnitType.java) | A unit's size, Auto's or the player's (`shape`: what the constructor can build; `fact`: false for a size that follows from the sheet, a column's, a valve's or a cooling tower's, never written to the facts); what a tile with one function is built as | 61, 38 |
 | [`SizingFacts`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/sizing/SizingFacts.java), [`DesignBasis`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/sizing/DesignBasis.java) | What the player keeps of sizing (facts of the sheet): the design basis, each item's mode, type and size; the basis's three entries (`DEFAULT`: 1.10 design flow, 50 m line length, 60 K pumparound fall) | 189, 23 |
 | [`LineSizing`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/sizing/LineSizing.java), [`Service`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/sizing/Service.java) | A line's bore and runs (`rate`, `auto`; usual sizes to 0.95 m, `Limit.LINE_BORE`; a line end at a unit keeps the nozzle's largest, `LINE_NOZZLE`), its drop on the network's viscosity; what a line carries, which picks its rows (the stream gives it, the player may choose) | 188, 125 |
-| [`ColumnSizing`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/sizing/ColumnSizing.java) | A column's diameter in the world's half metres, each rated by the real solver (`ColumnSolve.calculate`, the sheet's `ColdStart.LEARNED`) | 230 |
+| [`ColumnSizing`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/sizing/ColumnSizing.java) | A column's diameter in the world's half metres, each rated by the real solver (`ColumnSolve.calculate`, the sheet's `ColdStart.LEARNED`); no sizing fact (`fact` false: the door's diameter) | 235 |
 | [`PumpSizing`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/sizing/PumpSizing.java) The Pump tile's two types (`type`: Auto's choice): the smallest discharge whose rated flow fits the window (`Size`), or the smallest plunger pump model that holds the spared flow (`Plunger`, `autoPlunger`); `Duty` (flow, head, shaft power, NPSH3, proposed motor; `plungerDuty`), `Load` (`mostHead`, m: the bare pump's 2 MPa as head of the reference liquid, 204.5 m; `npsh`, `edge`, `boils`, `reducedDensity`, `pressure`, `exponent`) | 363 |
 | [`CompressorSizing`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/sizing/CompressorSizing.java) | The type by its inlet flow, then the smallest frame; stages here alone; the discharge one stage's polytropic estimate on the world's exponent | 152 |
 | [`TurbineSizing`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/sizing/TurbineSizing.java) | A steam turbine's design point, rated power, inlet steam class and exhaust | 105 |
@@ -52,7 +52,7 @@ the snapshot. "pp" = package-private.
 | [`AirCoolerSizing`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/sizing/AirCoolerSizing.java), [`CoolerSizing`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/sizing/CoolerSizing.java) | An air cooler, the least face within its drop, `fans`, its tubes' design deposit (`Load.fouling`); coolers on air and tower water | 177, 96 |
 | [`HeaterSizing`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/sizing/HeaterSizing.java) | A fired heater: a vertical while the largest vertical holds the design duty with the spare, else a cabin | 102 |
 | [`DrumSizing`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/sizing/DrumSizing.java), [`TankSizing`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/sizing/TankSizing.java) | A drum (lying with a boot for a second liquid) from the least diameter of its orientation (`EquipmentShape.minDiameter`: 1 m standing, 1.5 m lying), its gas and settling rows read on the world's law (`Separation.gasLimit` at half full, a short standing drum's limit lower, a Fixed size's demister doubling it, Auto's sizes pad-free; `Separation.numbers`); a storage tile (floating roof, fixed roof or sphere by the storage pressure) | 202, 126 |
-| [`ValveSizing`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/sizing/ValveSizing.java) | A control valve on its inlet line's bore | 47 |
+| [`ValveSizing`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/sizing/ValveSizing.java) | A control valve on its inlet line's bore; no sizing fact (`fact` false) | 52 |
 | [`EjectorSizing`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/sizing/EjectorSizing.java), [`VacuumPumpSizing`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/sizing/VacuumPumpSizing.java) | The suction bore whose world set holds the spared load; the type, then the smallest model whose capacity at the suction holds it | 99, 81 |
 | [`FlareSizing`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/sizing/FlareSizing.java), [`ChimneySizing`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/sizing/ChimneySizing.java) | The tip that passes the design flow; the exit diameter and the height on the constructor's grid | 87, 92 |
 | [`PrimeMoverSizing`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/sizing/PrimeMoverSizing.java), [`StillSizing`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/sizing/StillSizing.java) | The smallest engine or turbine model whose rated fuel holds the fuel heat; a batch still's pot from the constructor's list, with its heater, worm and column | 78, 138 |
@@ -101,7 +101,9 @@ Outside the package: [`science/equipment/SentDesign`](../../../src/main/java/com
   tray included.
 - **Columns.** `ColumnSizing` tries half-metre diameters with real solves; a trial that does not solve is red on
   `COLUMN_SOLVES`. A column with a vacuum pump has a `vacuum_pump` member in `BlockSizing`.
-- **Pumps** (`PumpSizing`): NPSH available over the liquid's p_v, or over zero pressure where it has none;
+- **Pumps** (`PumpSizing`): the discharges are the constructor's list (`UnitSize.grid` reads `UnitDesign.sizes()`):
+  `UnitRatings.PUMP_DISCHARGES`, 0.05, 0.065, 0.08, 0.1, 0.125, then 0.15 to 0.6 m by 0.05; the Sizing tab writes a
+  discharge to the millimetre where it is off the hundredths (`SizingPage.discharge`). NPSH available over the liquid's p_v, or over zero pressure where it has none;
   `PUMP_NPSH_WORLD` against the greater of the clean zone's edge and 0.85 NPSH3 (`ReleasePressure.limit` as heads over
   p_v; no row where neither exists), `PUMP_NPSH` against NPSH3 plus its margin. NPSH3 is the built pump's own law
   (`requiredNpsh(size, flow, head)`): rated at the bore's flow at its design speed `builtSpeed(size, flow, head)`: for one
@@ -208,7 +210,7 @@ Sizing facts are facts of the sheet (`SizingFactsFile`, in the flowsheet file); 
 
 | Change | Owner | Tests (`--tests` filter) |
 |---|---|---|
-| A row or lamp | `Limit`, the unit's sizer | `LimitTest`, `UnitSizingTest`, `CoolerSizingTest`, `TurbineSizingTest`, `SheetSizingTest` (the compressor's exponent, the ejector's motive pressure) |
+| A row or lamp | `Limit`, the unit's sizer | `LimitTest`, `UnitSizingTest`, `CoolerSizingTest`, `TurbineSizingTest`, `SheetSizingTest` (the compressor's exponent, the ejector's motive pressure, `aCoolingTowerIsSizedAtItsTilesGeometry`) |
 | Crossflow candidates | `ExchangerSizing` | `CrossflowSizingTest` |
 | Lines and paths | `LineSizing`, `Service`, `PressurePath`, `PathWalk` | `LineSizingTest`, `ServiceTest` |
 | The release pressures | `FlowThermo` | `ReleasePressureTest` (the sheet's p_v and E within 1 % of the world's PH readings) |
@@ -224,4 +226,4 @@ Sizing facts are facts of the sheet (`SizingFactsFile`, in the flowsheet file); 
 - The type of an exchanger (Standard or crossflow) is a sizing choice, not another tile.
 - A sent list replaces the earlier one whole; the constructor imports from the nearest simulator only.
 
-**Snapshot:** `d4cd0149d`, 2026-12-04.
+**Snapshot:** `940246337`, 2026-12-06.

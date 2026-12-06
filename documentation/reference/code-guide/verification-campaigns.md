@@ -1,6 +1,6 @@
 # Verification: the exact regression, the printed lines, the hold-fuzz campaigns and determinism
 
-Up: [code guide](README.md). The tasks and the final lane: [verification.md](verification.md); the test map and corpus: [verification-tests.md](verification-tests.md). AGENTS.md, "Use the least measurement that decides the task", sets how much of this a task may run; this chapter says how to run and read each check, never what the last run gave (results are in the batch reports).
+Up: [code guide](README.md). The tasks and the final lane: [verification.md](verification.md); the test map and corpus: [verification-tests.md](verification-tests.md). `documentation/reference/rules/measurement.md` ("Use the least measurement that decides the task") sets how much of this a task may run; this chapter says how to run and read each check, never what the last run gave (results are in the batch reports).
 
 ## Read this when
 
@@ -11,7 +11,7 @@ Up: [code guide](README.md). The tasks and the final lane: [verification.md](ver
 
 ## What it does
 
-Four instruments measure the fluid solver beyond the unit tests. **chain-100** replays one fixed 100-reservoir chain for one interval and compares it with a committed reference, bit for bit in `exact` mode. The **printed lines** of the full suite (above all the 33 junction lines of two transient tests and `MIXED_GAS_COST`) are compared line by line with the previous lane's. The **hold fuzz** builds a random world per seed, places it through the real event path at random online ticks, runs it and records every hold; a **quick check** runs 200 seeds, a **campaign** 1000, in three report sets, and the classifier sorts each seed by its first hold. **Determinism checks** keep every result bitwise equal across JDKs and machines, so any moved fixed-seed result is a finding, not noise.
+Four instruments measure the fluid solver beyond the unit tests. **chain-100** replays one fixed 100-reservoir chain for one interval and compares it with a committed reference, bit for bit in `exact` mode. The **printed lines** of the full suite (above all the 33 junction lines of two transient tests and `MIXED_GAS_COST`) are compared line by line with the previous lane's. The **hold fuzz** builds a random world per seed, places it through the real event path at random online ticks, runs it and records every hold; a **quick check** runs 200 seeds; a **campaign** runs the watch seeds in three report sets (all 1000 seeds of each on the owner's word), and the classifier sorts each seed by its first hold. **Determinism checks** keep every result bitwise equal across JDKs and machines, so any moved fixed-seed result is a finding, not noise.
 
 ## Class map
 
@@ -20,7 +20,7 @@ Four instruments measure the fluid solver beyond the unit tests. **chain-100** r
 | `src/test/java/com/wormzjl/icheme/fluid/benchmark/FluidSolverRegressionTest`, `SolverRegressionHarness` | The chain-100 replay and comparison (`cosineChain`, `REPORT`); run only by `fluidSolverRegression` |
 | `src/test/resources/fluid/regression/chain-100.json` | The committed reference |
 | `runtime/fluid/LiquidJunctionTransientTest`, `MixedGasJunctionTransientTest` (tests) | Print the 33 junction lines and `MIXED_GAS_COST` |
-| [`tools/floating-roof-tanks/final-lane/printed.sh`](../../../tools/floating-roof-tanks/final-lane/printed.sh) | `printed.sh <results dir> <out file>`: every test's printed lines, class by class, package dropped |
+| [`tools/merge-lane/printed.mjs`](../../../tools/merge-lane/printed.mjs) | `node printed.mjs <results dir> <out file>`: every test's printed lines, the class name in front (the lane's test step) |
 | [`tools/unified-thermo-port-forms/`](../../../tools/unified-thermo-port-forms/) `hold-fuzz-cold/`, `hold-fuzz-bundled/` | The two harnesses (`HoldFuzzTest`, attached to the test source set only by their `hold-fuzz.init.gradle`), with the hold classes' reproductions under `src/repro/` |
 | [`tools/phase-ports-probes/hold-fuzz/classify.sh`](../../../tools/phase-ports-probes/hold-fuzz/classify.sh) | `classify.sh <report>`: one line per class by each seed's first hold, written to `<report>.classes.txt` |
 | [`tools/fluid-solver-simplification/quick-lane.sh`](../../../tools/fluid-solver-simplification/quick-lane.sh) | The Gradle-free 200-seed quick check on an export of the javac lane (`tools/unified-thermo-port-m5/d40/lane.sh`) |
@@ -34,15 +34,15 @@ Four instruments measure the fluid solver beyond the unit tests. **chain-100** r
 
 **Printed lines**: the lane's test step writes `printed.txt` from the JUnit XML and `junction.txt` when the two junction tests ran; `compare.mjs` compares the junction lines' integer counters and `MIXED_GAS_COST`'s `newtonSolves`; any other moved line is read by hand against the baseline lane's `printed.txt`.
 
-**Campaign** (the lane's last step, or alone `lane.sh head campaign`): for each set, `test --tests '*HoldFuzzTest'` under the harness's init script with `-PholdFuzzSeeds=<the watch seeds of tools/merge-lane/campaign-seeds.txt> -PholdFuzzThreads=8 -PholdFuzzCounters=true`, `-PholdFuzzDefaults` for defaults and `-PholdFuzzCold=true` for the cold harness, `-PholdFuzzOut=<report>`; then `classify.sh` on the report. Each report gives a `SUMMARY` line (with `factor=`, the time factor), `COUNTERS` and `.classes.txt`.
+**Campaign** (the lane's last step, or alone `lane.sh head campaign`): for each set, `test --tests '*HoldFuzzTest'` under the harness's init script with `-PholdFuzzSeeds=<the watch seeds of tools/merge-lane/campaign-seeds.txt> -PholdFuzzThreads=8 -PholdFuzzCounters=true`, `-PholdFuzzDefaults` for defaults, `-PholdFuzzCold=true` for the cold harness and `-PholdFuzzHot=true -PholdFuzzCoking=true -PholdFuzzSlices=240` on the bundled harness for coking random, `-PholdFuzzOut=<report>`; then `classify.sh` on the report. Each report gives a `SUMMARY` line (with `factor=`, the time factor), `COUNTERS` and `.classes.txt`.
 
-**Quick check**: `lane.sh <sha> quick` with Gradle, or `bash tools/fluid-solver-simplification/quick-lane.sh <export> <label> [seeds] [dists]` on the javac lane (4 threads, counters on); seed lists take ranges and commas.
+**Quick check**: `tools/floating-roof-tanks/final-lane/lane.sh <sha> quick` with Gradle (not the merge lane's `lane.sh`), or `bash tools/fluid-solver-simplification/quick-lane.sh <export> <label> [seeds] [dists]` on the javac lane (4 threads, counters on); seed lists take ranges and commas.
 
-**Reading a campaign**: `node tools/merge-lane/compare.mjs <base lane> <head lane> [<campaign base>]` prints, per set, the clean count, refusals, Newton counters, new, fixed and moved holds by class, and the new budget-class (C, F) holds. Replay alone, batched in one run, only new C and F holds not in the baseline; list worse worlds by class; minimize and trace at most the two smallest new ones (AGENTS.md).
+**Reading a campaign**: `node tools/merge-lane/compare.mjs <base lane> <head lane> [<campaign base>]` prints, per set, the clean count, refusals, Newton counters, new, fixed and moved holds by class, and the new budget-class (C, F) holds. Replay alone, batched in one run, only new C and F holds not in the baseline; list worse worlds by class; minimize and trace at most the two smallest new ones (`rules/measurement.md`).
 
 ## Contracts
 
-- **Report sets** (deterministic per seed): **cold random** (the pilot cryogenic package as the network package through `PilotCryogenicTestCatalog`; LNG generators with some CO2, or a CO2-rich gas), **bundled random** (random block specs on the bundled catalog) and **bundled defaults** (blocks as the world places them). The harnesses run at the game's time factor (`SimulationTime.DEFAULT_FACTOR`) unless `-PholdFuzzTimeScale` is given, and record it on the `SUMMARY` line; campaigns at different factors, or before and after `holdFuzzPipeBetween`, are not comparable.
+- **Report sets** (deterministic per seed): **cold random** (the pilot cryogenic package as the network package through `PilotCryogenicTestCatalog`; LNG generators with some CO2, or a CO2-rich gas), **bundled random** (random block specs on the bundled catalog), **coking random** (the bundled harness hot and coking, 240 slices) and **bundled defaults** (blocks as the world places them; no watch seeds, so the lane runs it only in a full campaign). The harnesses run at the game's time factor (`SimulationTime.DEFAULT_FACTOR`) unless `-PholdFuzzTimeScale` is given, and record it on the `SUMMARY` line; campaigns at different factors, or before and after `holdFuzzPipeBetween`, are not comparable.
 - **A fuzz seed stops at its first hold**; a held seed's one replay alone, in the lane, is its measurement (AGENTS.md). Never loop a suite to count a flaky hold.
 - **Hold classes** (`classify.sh`, by the first hold's status): A state-change lock; B trace underflow (non-finite matrix values); **C phase hold (typed)**, `HELD (phases)` (a capability limit: leaving a data range never holds); D singular at the interval-start rate pass; E1 rate pass does not converge; E2 step solve singular at every step size; E3 a partial pressure outside the numerical box; E4 reconstruction equation gate; E5 step line search stalls; E6 step Newton iteration limit; E7 active-set cycle; E8 interval attempt limit; E9 other; E10 no finite Jacobian trial at a first step; **F budget**, `HELD: wall deadline`; G zero row at the interval start; X exception. C and F are the budget-class holds of the lean rule.
 - **Counters, not time.** Wall times and whole-campaign counters move with machine load (a seed can hold F under load and run clean alone): compare counters on the seeds clean in both runs, and replay a new F hold alone before counting it. No times are reported outside a performance task.
@@ -51,7 +51,7 @@ Four instruments measure the fluid solver beyond the unit tests. **chain-100** r
 
 ## Laws and constants
 
-- The campaign: the watch seeds (27 since 2026-11-16; all 1000 of each set only when the owner asks) on 8 workers, never overlapping another campaign; a run on the second Gradle lane at most 4 workers; the quick check 200 seeds in all three sets, at most three forms per task (AGENTS.md).
+- The campaign: the watch seeds of `tools/merge-lane/campaign-seeds.txt` (68: cold random 18, bundled random 14, coking random 36; kept under 200; all 1000 of each set only when the owner asks) on 8 workers, never overlapping another campaign; a run on the second Gradle lane at most 4 workers; the quick check 200 seeds in all three sets, at most three forms per task (AGENTS.md).
 - The campaign's inputs: `tools/merge-lane/campaign-inputs.txt` ([verification.md](verification.md)).
 
 ## Formats
@@ -72,4 +72,4 @@ Four instruments measure the fluid solver beyond the unit tests. **chain-100** r
 - The javac lane does not run `science/column`, and `PackagedSparseLuTest` fails there.
 - `tools/cloud-science-harness/` (a Gradle-free fallback) predates `science/thermo/**`; the Gradle gates are the gates of record.
 
-**Snapshot:** `d6f721b94`, 2026-11-15.
+**Snapshot:** `940246337`, 2026-12-06.
