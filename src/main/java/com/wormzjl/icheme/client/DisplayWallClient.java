@@ -1,7 +1,6 @@
 package com.wormzjl.icheme.client;
 
 import com.wormzjl.icheme.IChemE;
-import com.wormzjl.icheme.client.gui.control.PlantOverlay;
 import com.wormzjl.icheme.client.gui.control.WallPainter;
 import com.wormzjl.icheme.client.gui.control.WallView;
 import com.wormzjl.icheme.network.ControlNetwork;
@@ -72,11 +71,6 @@ public final class DisplayWallClient {
         PANELS.remove(panel);
     }
 
-    /** Whether the wall at {@code origin} is watched now. */
-    public static boolean watching(BlockPos origin) {
-        return WATCHING.contains(origin);
-    }
-
     // ---- The wall's geometry ----
 
     /** The viewer's right on a screen facing {@code facing} (WallShapes' columns). */
@@ -143,11 +137,11 @@ public final class DisplayWallClient {
         var uv = canvas(at, origin, facing, panel.cols(), panel.rows());
         if (uv == null) return null;
         var hit = WallPainter.at(picture.hits(), uv[0], uv[1]);
-        return hit == null ? null : new Found(origin, picture.view(), hit);
+        return hit == null ? null : new Found(picture.view(), hit);
     }
 
-    /** A hit list item found on a wall: the wall's origin, the view its picture shows, the item. */
-    record Found(BlockPos origin, WallView view, WallPainter.Hit hit) {}
+    /** A hit list item found on a wall: the view its picture shows, the item. */
+    record Found(WallView view, WallPainter.Hit hit) {}
 
     // ---- The right-click ----
 
@@ -157,23 +151,8 @@ public final class DisplayWallClient {
         if (mc.level == null) return false;
         var panel = formed(mc.level, pos);
         if (panel == null) return false;
-        ControlNetwork.openWall(origin(panel), settings ? "settings" : "", "");
+        ControlNetwork.openWall(origin(panel), settings ? "settings" : "");
         return true;
-    }
-
-    /** What the Flowsheet page picks for a hit list item: a tile, a reading's or a controller's bubble. */
-    static PlantOverlay.Pick pick(Found found) {
-        var hit = found.hit();
-        return switch (hit.kind()) {
-            case TILE -> new PlantOverlay.Pick("tile", hit.key(), "");
-            case BUBBLE -> new PlantOverlay.Pick(controller(found.view(), hit.key()) ? "controller" : "instrument", hit.key(), "");
-        };
-    }
-
-    private static boolean controller(WallView view, String key) {
-        if (view.plant() == null) return false;
-        for (var b : view.plant().bubbles()) if (b.key().equals(key)) return b.controller();
-        return false;
     }
 
     // ---- The look line ----

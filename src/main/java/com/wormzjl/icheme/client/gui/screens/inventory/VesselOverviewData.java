@@ -90,7 +90,7 @@ final class VesselOverviewData {
             var face = net.minecraft.core.Direction.fromDelta(port.dx(), port.dy(), port.dz());
             if (face == null) throw new IllegalStateException("Invalid placed nozzle direction");
             staticNozzles.add(new Nozzle(key(at, face.name()), caption, marker, project(design.base()), side,
-                    plant != null ? Boolean.valueOf(plant.inlet()) : inlet(design.role())));
+                    plant != null ? Boolean.valueOf(plant.inlet()) : design.role().inlet()));
         }
         nozzles = List.copyOf(staticNozzles);
     }
@@ -278,17 +278,6 @@ final class VesselOverviewData {
                     : texts.get("overview.direction_out", label), false, true, sample.leaving()));
     }
 
-    /** The way a vessel nozzle's role sends its stream: true in, false out, null for a side or bottom nozzle, either way. */
-    static @Nullable Boolean inlet(EquipmentShape.Role role) {
-        return switch (role) {
-            case SIDE, BOTTOM -> null;
-            case VAPOUR_OUTLET, LIQUID_OUTLET, BOOT_DRAIN, DRAW, PUMPAROUND_DRAW, BOTTOMS, TUBE_OUTLET, SHELL_OUTLET,
-                 PROCESS_OUTLET, DISCHARGE, CONVECTION_OUTLET, RADIANT_OUTLET, PRODUCT, COOLANT_OUTLET, REGENERATION_OUTLET,
-                 EFFLUENT, BLOWDOWN, VENT, EXHAUST, FLUE_GAS, RELIEF, SYNGAS, DRAIN, CONDENSATE, CATALYST_OUTLET,
-                 SOLIDS_OUTLET, OVERFLOW, COLD_WATER_OUTLET, DISTILLATE, WATER_OUTLET -> false;
-            default -> true;
-        };
-    }
 
 
     private Position project(double[] local) {

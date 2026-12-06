@@ -51,9 +51,9 @@ class PlantSheetTest {
     @Test
     void boundaryNameAndRouteFollowItsPhysicalEndWhenFlowReverses() {
         var specs = List.of(drum("a", "V-1", 0));
-        var nodes = List.of(port(1, "a", "free"), PlantSheet.Node.fold(-4), PlantSheet.Node.open(5, ""));
+        var nodes = List.of(port(1, "a", "free"), PlantSheet.Node.fold(-4), PlantSheet.Node.open(5, "Crude tank"));
         String key = PlantSheet.boundaryKey(5);
-        var styles = Map.of(key, new ControlFacts.StreamStyle("Default feed", "Crude charge",
+        var styles = Map.of(key, new ControlFacts.StreamStyle("Crude charge",
                 List.of(new ControlFacts.Place(14, 28), new ControlFacts.Place(42, 56))));
         var forward = new PlantSheet.Island(nodes, List.of(new PlantSheet.Run(91, 0, 1, null, null, 1),
                 new PlantSheet.Run(18, 1, 2, null, null, 1)));
@@ -68,7 +68,7 @@ class PlantSheetTest {
         assertEquals(key, out.key());
         assertEquals(out.key(), in.key());
         assertEquals("Crude charge", in.name());
-        assertEquals("Default feed", in.defaultName());
+        assertEquals("Crude tank", in.defaultName(), "a reset gives the stream back to its device label");
         assertEquals(List.of(new Flowsheet.Point(14, 28), new Flowsheet.Point(42, 56)), in.route());
         assertEquals(in.route().reversed(), out.route());
         assertEquals(out, PlantSheet.load(outward.save()).streams().getFirst());

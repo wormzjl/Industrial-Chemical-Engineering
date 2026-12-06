@@ -17,7 +17,7 @@ import com.wormzjl.icheme.science.flowsheet.unit.CoolingTowerUnit;
 import com.wormzjl.icheme.science.flowsheet.unit.FiredHeaterUnit;
 import java.util.ArrayList;
 import java.util.EnumMap;
-import java.util.HashSet;
+import java.util.HashMap;
 import java.util.List;
 import org.jetbrains.annotations.Nullable;
 
@@ -30,7 +30,8 @@ import org.jetbrains.annotations.Nullable;
  * symbol to {@code Tiles.symbol}.
  */
 public final class PlantKinds {
-    private static final String PHYSICAL_PORTS = "physicalPorts";
+    /** A tile's built nozzles in its params: records of {@link #PORT_ID}, {@link #PORT_IN} and, where the role leaves it, {@link #PORT_FREE}. */
+    private static final String PHYSICAL_PORTS = "physicalPorts", PORT_ID = "id", PORT_IN = "in", PORT_FREE = "free";
 
     private PlantKinds() {}
 
@@ -103,24 +104,68 @@ public final class PlantKinds {
         };
     }
 
-    /** The params a structure's model needs to show its physical ports. A COMPLETE column's door comes from its assembly. */
+    /**
+     * The params a structure's model needs to show its physical ports. A COMPLETE column's door comes from its assembly. A built
+     * nozzle's port carries its direction from its role ({@link EquipmentShape.Role#inlet}); a role that leaves it to the plant (a
+     * drum's side nozzle, a tank's bottom nozzle) is marked free and takes the direction of the stream drawn on it ({@link #used}),
+     * else, unconnected, its role's phase rule: a nozzle that draws a phase first is an outlet, a bulk nozzle an inlet.
+     */
     public static Params params(EquipmentShape shape) {
         var params = params(shape.kind());
         switch (shape.kind()) {
             case DRUM, TANK, SPHERE, BATCH_STILL, VERTICAL_HEATER, CABIN_HEATER, GAS_TURBINE -> {
                 var ports = new JsonArray();
-                var seen = new HashSet<String>();
+                var seen = new HashMap<String, JsonObject>();
                 var counts = new EnumMap<EquipmentShape.Role, Integer>(EquipmentShape.Role.class);
                 for (var nozzle : shape.nozzles()) {
                     var role = nozzle.role();
                     var id = port(shape, role, counts.merge(role, 1, Integer::sum));
-                    if (id != null && seen.add(id)) ports.add(id);
+                    if (id == null) continue;
+                    var designed = designed(shape.kind(), role);
+                    boolean in = designed != null ? designed : role.port == EquipmentShape.PortClass.BULK;
+                    var entry = seen.get(id);
+                    if (entry == null) {
+                        entry = new JsonObject();
+                        entry.addProperty(PORT_ID, id);
+                        entry.addProperty(PORT_IN, in);
+                        if (designed == null) entry.addProperty(PORT_FREE, true);
+                        seen.put(id, entry);
+                        ports.add(entry);
+                    } else if (designed == null || entry.get(PORT_IN).getAsBoolean() != in) {
+                        // Two roles on one port that disagree, or one that leaves it open: the plant decides.
+                        entry.addProperty(PORT_FREE, true);
+                    }
                 }
                 params.json().add(PHYSICAL_PORTS, ports);
             }
             default -> {}
         }
         return params;
+    }
+
+    /**
+     * A built nozzle's direction by its design ({@link EquipmentShape.Role#inlet}), null where the plant decides; a gas turbine's
+     * steam nozzle sends out the steam its coil raises, where every other unit's steam nozzle takes steam in.
+     */
+    static @Nullable Boolean designed(EquipmentShape.Kind kind, EquipmentShape.Role role) {
+        return kind == EquipmentShape.Kind.GAS_TURBINE && role == EquipmentShape.Role.STEAM ? Boolean.FALSE : role.inlet();
+    }
+
+    /**
+     * {@code params} as a drawn tile carries them: each free physical port (one its role leaves to the plant) in the direction
+     * {@code used} gives it, the direction of the stream the plant sheet draws on it (into the tile: in), and the free marks
+     * dropped, which only this step reads. {@code params} itself where it has no physical port.
+     */
+    public static Params used(Params params, java.util.Map<String, Port.Direction> used) {
+        if (!params.json().has(PHYSICAL_PORTS)) return params;
+        var json = params.json().deepCopy();
+        for (var element : json.getAsJsonArray(PHYSICAL_PORTS)) {
+            var entry = element.getAsJsonObject();
+            if (entry.remove(PORT_FREE) == null) continue;
+            var direction = used.get(entry.get(PORT_ID).getAsString());
+            if (direction != null) entry.addProperty(PORT_IN, direction == Port.Direction.IN);
+        }
+        return new Params(json);
     }
 
     static Params params(EquipmentShape.Kind kind) {
@@ -337,17 +382,16 @@ public final class PlantKinds {
         return ordinal == 1 ? placeholder(role) : placeholder(role) + "/" + ordinal;
     }
 
-    /** Exact nozzle inventory where the simulator model has different process abstractions. */
+    /**
+     * Exact nozzle inventory where the simulator model has different process abstractions: each built nozzle's port in the
+     * direction its params give it ({@link #params(EquipmentShape)}, {@link #used}). {@code type} is unused: the params decide.
+     */
     public static @Nullable List<Port> physicalPorts(String type, Params params) {
         if (!params.json().has(PHYSICAL_PORTS)) return null;
         var ports = new ArrayList<Port>();
-        for (var entry : params.json().getAsJsonArray(PHYSICAL_PORTS)) {
-            String id = entry.getAsString();
-            var direction = auxiliaryPortDirection(type, id);
-            if (direction == null) direction = id.equals("in") || id.equals("charge") || id.equals("feedwater")
-                    || id.equals("convection_a") || id.equals("radiant_a") || id.startsWith("side/") || id.equals("bottom/1")
-                    ? Port.Direction.IN : Port.Direction.OUT;
-            ports.add(new Port(id, direction, false));
+        for (var element : params.json().getAsJsonArray(PHYSICAL_PORTS)) {
+            var entry = element.getAsJsonObject();
+            ports.add(new Port(entry.get(PORT_ID).getAsString(), entry.get(PORT_IN).getAsBoolean() ? Port.Direction.IN : Port.Direction.OUT, false));
         }
         return ports;
     }

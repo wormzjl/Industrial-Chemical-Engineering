@@ -31,15 +31,14 @@ import net.minecraft.world.phys.shapes.VoxelShape;
  * A display panel (control system brief 20, section 4.1): one full block of a display wall with a screen
  * on the face toward the player who placed it. Panels of one facing joined edge to edge in one plane form a wall
  * ({@code science/control/WallShapes}); the server's wall rules run at once at a placement and a removal
- * ({@code ControlService.wallPlaced}, {@code wallRemoved}). {@link #LEFT}, {@link #RIGHT}, {@link #UP} and {@link #DOWN}
- * (seen from the front) say where a panel of the same facing joins it. The lower-left panel shows the rear service assembly.
+ * ({@code ControlService.wallPlaced}, {@code wallRemoved}). {@link #LEFT} and {@link #DOWN} (seen from the front) say whether a
+ * panel of the same facing joins it on its left and below: a panel with neither is a group's lower-left panel, which shows the
+ * rear service assembly and a group's state word.
  */
 public final class DisplayPanelBlock extends BaseEntityBlock {
     public static final MapCodec<DisplayPanelBlock> CODEC = simpleCodec(DisplayPanelBlock::new);
     public static final DirectionProperty FACING = HorizontalDirectionalBlock.FACING;
     public static final BooleanProperty LEFT = BooleanProperty.create("left");
-    public static final BooleanProperty RIGHT = BooleanProperty.create("right");
-    public static final BooleanProperty UP = BooleanProperty.create("up");
     public static final BooleanProperty DOWN = BooleanProperty.create("down");
 
     public DisplayPanelBlock(Properties properties) {
@@ -47,8 +46,6 @@ public final class DisplayPanelBlock extends BaseEntityBlock {
         registerDefaultState(stateDefinition.any()
                 .setValue(FACING, Direction.NORTH)
                 .setValue(LEFT, false)
-                .setValue(RIGHT, false)
-                .setValue(UP, false)
                 .setValue(DOWN, false));
     }
 
@@ -59,7 +56,7 @@ public final class DisplayPanelBlock extends BaseEntityBlock {
 
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
-        builder.add(FACING, LEFT, RIGHT, UP, DOWN);
+        builder.add(FACING, LEFT, DOWN);
     }
 
     /** The viewer's left of a screen facing {@code facing}: its clockwise turn (WallShapes' columns run the other way). */
@@ -67,12 +64,10 @@ public final class DisplayPanelBlock extends BaseEntityBlock {
         return facing.getClockWise();
     }
 
-    /** {@code state} with its four joins as the panels around {@code pos} of {@code level} stand. */
+    /** {@code state} with its joins on the left and below as the panels around {@code pos} of {@code level} stand. */
     static BlockState joined(BlockState state, BlockGetter level, BlockPos pos) {
         var facing = state.getValue(FACING);
         return state.setValue(LEFT, joins(level, pos.relative(left(facing)), facing))
-                .setValue(RIGHT, joins(level, pos.relative(left(facing).getOpposite()), facing))
-                .setValue(UP, joins(level, pos.above(), facing))
                 .setValue(DOWN, joins(level, pos.below(), facing));
     }
 
@@ -105,7 +100,7 @@ public final class DisplayPanelBlock extends BaseEntityBlock {
     @Override
     protected BlockState updateShape(
             BlockState state, Direction direction, BlockState neighbour, LevelAccessor level, BlockPos pos, BlockPos neighbourPos) {
-        if (direction.getAxis().isVertical() || direction.getAxis() == left(state.getValue(FACING)).getAxis())
+        if (direction == Direction.DOWN || direction == left(state.getValue(FACING)))
             return joined(state, level, pos);
         return state;
     }
@@ -149,7 +144,7 @@ public final class DisplayPanelBlock extends BaseEntityBlock {
             BlockState state, Level level, BlockPos pos, net.minecraft.world.entity.player.Player player, net.minecraft.world.phys.BlockHitResult hit) {
         if (!(level.getBlockEntity(pos) instanceof DisplayPanelBlockEntity panel) || panel.wall() == null
                 || panel.state() != com.wormzjl.icheme.science.control.WallShapes.State.WALL) return net.minecraft.world.InteractionResult.PASS;
-        if (level.isClientSide() && !com.wormzjl.icheme.client.DisplayWallClient.use(pos, player.isShiftKeyDown()))
+        if (level.isClientSide() && !com.wormzjl.icheme.ClientHooks.client().wallUsed(pos, player.isShiftKeyDown()))
             return net.minecraft.world.InteractionResult.PASS;
         return net.minecraft.world.InteractionResult.sidedSuccess(level.isClientSide());
     }

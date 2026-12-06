@@ -1,6 +1,5 @@
 package com.wormzjl.icheme.runtime.control;
 
-import com.wormzjl.icheme.IChemE;
 import com.wormzjl.icheme.runtime.assembly.AssemblyService;
 import com.wormzjl.icheme.runtime.fluid.*;
 import com.wormzjl.icheme.runtime.instrument.*;
@@ -43,9 +42,6 @@ public final class ControlService {
     private final ControlAlarms alarms;
     /** The display walls in the world (brief 20): their records follow the panels the players place and remove. */
     private final DisplayWalls walls;
-    /** Initial choices for generated screens whose cables have yet to appear on the data bus. */
-    private final Map<UUID, GeneratedScreenLink> generatedScreenLinks = new HashMap<>();
-    private record GeneratedScreenLink(UUID source, long revision, long until) {}
     /** A console's plotted readings' history (brief 11): state, never saved. */
     private final TrendStore trends = new TrendStore();
     private long driveRevision = -1;
@@ -192,7 +188,7 @@ public final class ControlService {
             var to = level == null ? null : level.getServer().getPlayerList().getPlayer(player);
             if (to != null)
                 net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(to,
-                        new com.wormzjl.icheme.network.ControlNetwork.WallDisplay(record.position(), view, world.onlineTick()));
+                        new com.wormzjl.icheme.network.ControlNetwork.WallDisplay(record.position(), view));
         });
     }
 
@@ -494,36 +490,6 @@ public final class ControlService {
     /** A display panel's block entity loaded: it shows its record's place until its wall's check. */
     public void wallLoaded(com.wormzjl.icheme.world.level.block.entity.DisplayPanelBlockEntity panel) {
         walls.loaded(panel);
-    }
-
-    /** Initial choice for a test-yard screen, with time for its registered cable path to settle. */
-    public void pairGeneratedScreen(UUID screenId, UUID sourceId) {
-        var screen = facts.panel(screenId);
-        var source = facts.panel(sourceId);
-        if (screen == null || !screen.isWall() || screen.wall().source() != null || source == null) return;
-        if (!pairGeneratedScreen(screen, source))
-            generatedScreenLinks.putIfAbsent(screenId, new GeneratedScreenLink(sourceId, screen.revision(), world.onlineTick() + 6L * CADENCE));
-    }
-
-    private boolean pairGeneratedScreen(ControlFacts.Panel screen, ControlFacts.Panel source) {
-        if (!hosts.canLinkWall(source, screen)) return false;
-        facts.panel(screen.linkWall(source.id()));
-        IChemE.LOGGER.info("control_yard screen={} source={} paired", screen.id(), source.id());
-        return true;
-    }
-
-    private void pairGeneratedScreens(long tick) {
-        generatedScreenLinks.entrySet().removeIf(entry -> {
-            var screen = facts.panel(entry.getKey());
-            var pending = entry.getValue();
-            var source = facts.panel(pending.source());
-            if (screen == null || !screen.isWall() || screen.wall().source() != null
-                    || screen.revision() != pending.revision() || source == null) return true;
-            if (tick <= pending.until() && pairGeneratedScreen(screen, source)) return true;
-            if (tick < pending.until()) return false;
-            IChemE.LOGGER.warn("control_yard screen={} could not pair with station={}", screen.id(), source.id());
-            return true;
-        });
     }
 
     public void removePanel(UUID id) {
@@ -1107,7 +1073,7 @@ public final class ControlService {
      */
     public void tick(long tick) {
         if (tick % CADENCE != 0) return;
-        if (generatedScreenLinks.isEmpty() && facts.panels().isEmpty() && publication.idle()
+        if (facts.panels().isEmpty() && publication.idle()
                 && edits.isEmpty() && plans.isEmpty() && alarms.idle() && !trends.plots())
             return;
         restoreSavedBindings();
@@ -1122,7 +1088,6 @@ public final class ControlService {
         inputs = sensors;
         boolean edited = applyEdits(sensors);
         alarms.applyEdits(sensors);
-        pairGeneratedScreens(tick);
         // Rules 2 and 4: an accepted edit, a box added or removed, the held set or the bus moved, or the first cadence.
         var panels = new HashSet<UUID>();
         for (var panel : facts.panels()) panels.add(panel.id());

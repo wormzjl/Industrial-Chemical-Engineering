@@ -97,8 +97,9 @@ public final class ControlYardGameTests {
         var wall = facts.panel(((DisplayPanelBlockEntity) level.getBlockEntity(layout.wall())).wall());
         helper.assertTrue(wall != null && wall.isWall() && wall.wall().cols() == ControlYard.WALL_COLUMNS && wall.wall().rows() == ControlYard.WALL_ROWS,
                 "The main wall is 7 by 4");
-        var w = wall.wall();
-        helper.assertTrue(station.id().equals(w.source()), "The generated wall is paired with the monitoring station");
+        // The yard links the wall at build; it shows the station only while its bus reaches it, which wallSource checks.
+        var paired = rig.plant.world.controls().wallSource(wall.id());
+        helper.assertTrue(paired != null && paired.id().equals(station.id()), "The generated wall is paired with the monitoring station");
         helper.assertTrue(level.getBlockEntity(layout.displayGuide()) instanceof SignBlockEntity, "Missing display-pairing guide beside the DCS");
         for (var pad : layout.pads()) {
             var source = level.getBlockEntity(pad.station());
@@ -109,7 +110,6 @@ public final class ControlYardGameTests {
             helper.assertTrue(pair != null && pair.id().equals(((ControlPanelBlockEntity) source).identity()),
                     "The display is not paired with its own console for " + pad.example());
         }
-        helper.assertTrue(wall.places().equals(station.places()), "The wall takes the station's arrangement");
         // Every reading on a socket the station's cable reaches.
         var ports = new HashMap<UUID, DataPort>();
         for (var e : facts.ports().entrySet()) if (e.getValue().kind().medium() == CableMedium.DATA) ports.put(e.getKey(), e.getValue());

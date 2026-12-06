@@ -139,7 +139,9 @@ public final class YardKit {
         for (int r = 0; r < rows; r++)
             for (int c = 0; c < cols; c++) {
                 var at = origin.relative(right, c).above(r);
-                plant.level.setBlock(at, ModBlocks.DISPLAY_PANEL.get().defaultBlockState().setValue(DisplayPanelBlock.FACING, facing), Block.UPDATE_ALL);
+                var state = ModBlocks.DISPLAY_PANEL.get().defaultBlockState().setValue(DisplayPanelBlock.FACING, facing);
+                // As a player's placement: the panel takes its joins to the left and below from its placed neighbours.
+                plant.level.setBlock(at, Block.updateFromNeighbourShapes(state, plant.level, at), Block.UPDATE_ALL);
                 plant.devices.add(at.immutable());
             }
     }
@@ -238,30 +240,36 @@ public final class YardKit {
         return p;
     }
 
-    /** The generated station's trends, tile places and stream names from its registered sources and sinks. */
+    /**
+     * The generated station's trends, tile places and stream names: each registered source's or sink's name is saved as its
+     * stream's own name, as a player's rename writes it, so a reset gives the stream back to its device label.
+     */
     static void console(PlantBuilder plant, UUID id, List<UUID> trends, Map<String, ControlFacts.Place> places,
                         Map<BlockPos, String> names) {
         var world = plant.world;
         var p = panelFacts(world, id);
         var kept = trends.stream().distinct().limit(ControlFacts.Panel.TRENDS).toList();
-        var defaults = new LinkedHashMap<String, String>();
-        for (var e : names.entrySet())
-            world.at(plant.position(e.getKey())).ifPresentOrElse(
-                    boundary -> defaults.put(PlantSheet.boundaryKey(boundary.device().id()), e.getValue()),
-                    () -> IChemE.LOGGER.warn("control_yard station={} stream={} at={}: no registered boundary", id, e.getValue(), e.getKey().toShortString()));
-        world.controls().facts().panel(p.edit(p.settings(), p.program(), kept, places).withStreamDefaults(defaults));
+        var streams = p.streams();
+        for (var e : names.entrySet()) {
+            var boundary = world.at(plant.position(e.getKey()));
+            if (boundary.isPresent()) streams = ControlFacts.Panel.styled(streams, PlantSheet.boundaryKey(boundary.get().device().id()), e.getValue(), null);
+            else IChemE.LOGGER.warn("control_yard station={} stream={} at={}: no registered boundary", id, e.getValue(), e.getKey().toShortString());
+        }
+        world.controls().facts().panel(p.edit(p.settings(), p.program(), kept, places, streams));
     }
 
     static String lineLabel(String line) {
         return Character.toUpperCase(line.charAt(0)) + line.substring(1);
     }
 
-    /** Wall {@code id}'s tile places {@code places}, then the terminal {@code source} that this example's wall mirrors. */
-    static void pairWall(FluidWorldAuthority world, UUID id, UUID source, Map<String, ControlFacts.Place> places) {
+    /**
+     * Wall {@code id} linked to the terminal {@code source} it mirrors, one revision on, as a player's Link sets it. The wall shows
+     * the terminal only while its bus reaches it ({@code ControlService.wallSource} checks on every read); else "no link".
+     */
+    static void pairWall(FluidWorldAuthority world, UUID id, UUID source) {
         var p = panelFacts(world, id);
         if (!p.isWall()) throw new IllegalStateException("Panel " + id + " is no display wall");
-        world.controls().facts().panel(p.edit(p.settings(), p.program(), p.trends(), places));
-        world.controls().pairGeneratedScreen(id, source);
+        world.controls().facts().panel(p.linkWall(source));
     }
 
     /** Box {@code id}'s settings, its program dropped, one revision on. */

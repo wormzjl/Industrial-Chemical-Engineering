@@ -52,7 +52,7 @@ public final class InstrumentHosts {
             if(be instanceof Instrument.Holder h&&(!h.instruments().installed().isEmpty()||!h.instruments().sensors().isEmpty()||hasSocket||h.instruments().fitting()!=null||h.instruments().safetyValve()))equipped.put(be.getBlockPos().immutable(),extent);else equipped.remove(be.getBlockPos());
         }
         if (level.isClientSide() && (hasSocket || hadEquipment))
-            com.wormzjl.icheme.client.DataControlRenderer.socketsChanged(level);
+            com.wormzjl.icheme.ClientHooks.client().socketsChanged(level);
     }
     private static Map<BlockPos,Double> loaded(Level level,boolean installed){synchronized(INDEX_LOCK){return Map.copyOf((installed?INSTALLED:LOADED).getOrDefault(level,Map.of()));}}
     public static void unloaded(BlockEntity be) {
@@ -66,7 +66,7 @@ public final class InstrumentHosts {
             hadEquipment = equipped != null && equipped.remove(be.getBlockPos()) != null;
         }
         if (level.isClientSide() && hadEquipment)
-            com.wormzjl.icheme.client.DataControlRenderer.socketsChanged(level);
+            com.wormzjl.icheme.ClientHooks.client().socketsChanged(level);
     }
     public static List<com.wormzjl.icheme.runtime.control.DataPort> dataPorts(Level level,Vec3 centre,double radius){
         var result=new ArrayList<com.wormzjl.icheme.runtime.control.DataPort>();

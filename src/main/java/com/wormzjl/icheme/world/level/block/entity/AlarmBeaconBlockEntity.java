@@ -49,8 +49,8 @@ public final class AlarmBeaconBlockEntity extends BlockEntity implements DataPor
         if (level instanceof ServerLevel server)
             FluidWorldAuthority.find(server.getServer()).ifPresent(w -> w.controls().loaded(this));
         else if (level != null) {
-            com.wormzjl.icheme.client.DataControlRenderer.loaded(this);
-            com.wormzjl.icheme.client.AlarmBeaconSounds.track(this);
+            com.wormzjl.icheme.ClientHooks.client().socketLoaded(this);
+            com.wormzjl.icheme.ClientHooks.client().beaconTracked(this);
         }
     }
 
@@ -58,8 +58,8 @@ public final class AlarmBeaconBlockEntity extends BlockEntity implements DataPor
     public void setRemoved() {
         super.setRemoved();
         if (level != null && level.isClientSide()) {
-            com.wormzjl.icheme.client.DataControlRenderer.unloaded(this);
-            com.wormzjl.icheme.client.AlarmBeaconSounds.forget(this);
+            com.wormzjl.icheme.ClientHooks.client().socketUnloaded(this);
+            com.wormzjl.icheme.ClientHooks.client().beaconForgotten(this);
         }
     }
 
@@ -95,8 +95,8 @@ public final class AlarmBeaconBlockEntity extends BlockEntity implements DataPor
     public void handleUpdateTag(CompoundTag tag, HolderLookup.Provider provider) {
         loadAdditional(tag, provider);
         if (level != null) {
-            com.wormzjl.icheme.client.DataControlRenderer.loaded(this);
-            com.wormzjl.icheme.client.AlarmBeaconSounds.track(this);
+            com.wormzjl.icheme.ClientHooks.client().socketLoaded(this);
+            com.wormzjl.icheme.ClientHooks.client().beaconTracked(this);
         }
     }
 }

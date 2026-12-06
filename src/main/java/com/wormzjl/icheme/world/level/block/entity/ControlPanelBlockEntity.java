@@ -59,14 +59,14 @@ public final class ControlPanelBlockEntity extends BlockEntity implements DataPo
         }
         if (level instanceof ServerLevel server)
             FluidWorldAuthority.find(server.getServer()).ifPresent(w -> w.controls().loaded(this));
-        else if (level != null) com.wormzjl.icheme.client.DataControlRenderer.loaded(this);
+        else if (level != null) com.wormzjl.icheme.ClientHooks.client().socketLoaded(this);
     }
 
     @Override
     public void setRemoved() {
         super.setRemoved();
         if (level != null && level.isClientSide())
-            com.wormzjl.icheme.client.DataControlRenderer.unloaded(this);
+            com.wormzjl.icheme.ClientHooks.client().socketUnloaded(this);
     }
 
     @Override
@@ -100,6 +100,6 @@ public final class ControlPanelBlockEntity extends BlockEntity implements DataPo
     @Override
     public void handleUpdateTag(CompoundTag tag, HolderLookup.Provider provider) {
         loadAdditional(tag, provider);
-        if (level != null) com.wormzjl.icheme.client.DataControlRenderer.loaded(this);
+        if (level != null) com.wormzjl.icheme.ClientHooks.client().socketLoaded(this);
     }
 }

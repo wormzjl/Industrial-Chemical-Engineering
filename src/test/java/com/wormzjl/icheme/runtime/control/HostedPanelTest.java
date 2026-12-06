@@ -37,6 +37,13 @@ class HostedPanelTest {
         assertSame(level, ControlPublication.displaySettings(level, cooler));
     }
 
+    @Test
+    void anAirCoolerOutOfOutletTemperatureModeShowsNoInventedTarget() {
+        // D10: a cooler on its manual fans holds no temperature target, so its controller shows its own settings, not 313.15 K.
+        var manual = new HeatUnit(HeatSides.Unit.AIR_COOLER, HeatSides.Side.TUBE, 10, 0, new HeatUnit.Control(HeatUnit.Mode.OFF, 0, 0, .5), 0);
+        assertSame(ControlSettings.EMPTY, ControlPublication.displaySettings(ControlSettings.EMPTY, manual));
+    }
+
     private static ControlFacts image() throws Exception {
         return ControlFacts.load(TagParser.parseTag(Files.readString(Path.of("src/test/resources/compat/control/control-7-hosted.snbt"))));
     }

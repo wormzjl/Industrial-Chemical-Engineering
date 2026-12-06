@@ -199,16 +199,15 @@ public final class ControlNetwork {
      * A watched display wall's view (brief 20, section 4.3): its origin, what its painter reads of its station's snapshot
      * ({@code ControlPublication.wallView}) and the online tick it was published at. Display only: no protocol number.
      */
-    public record WallDisplay(BlockPos origin, CompoundTag view, long tick) implements CustomPacketPayload {
+    public record WallDisplay(BlockPos origin, CompoundTag view) implements CustomPacketPayload {
         public static final Type<WallDisplay> TYPE = ControlNetwork.type("control_wall_display");
         public static final StreamCodec<RegistryFriendlyByteBuf, WallDisplay> CODEC =
                 StreamCodec.of(
                         (b, p) -> {
                             b.writeBlockPos(p.origin);
                             b.writeNbt(p.view);
-                            b.writeVarLong(p.tick);
                         },
-                        b -> new WallDisplay(b.readBlockPos(), Objects.requireNonNull(b.readNbt()), b.readVarLong()));
+                        b -> new WallDisplay(b.readBlockPos(), Objects.requireNonNull(b.readNbt())));
 
         @Override
         public Type<WallDisplay> type() {
@@ -217,10 +216,11 @@ public final class ControlNetwork {
     }
 
     /**
-     * A right-click on a display wall: the origin and the hit kind and key, or {@code settings} for a sneak-right-click.
-     * The server opens the wall's settings or the linked terminal ({@link ControlPanelMenu#openWall}).
+     * A right-click on a display wall: the origin and the kind, {@code settings} for a sneak-right-click, else empty. The server
+     * opens the wall's settings or the linked terminal ({@link ControlPanelMenu#openWall}); a wall mirrors its terminal, so
+     * nothing is picked on it (D13).
      */
-    public record WallOpen(BlockPos origin, String kind, String key) implements CustomPacketPayload {
+    public record WallOpen(BlockPos origin, String kind) implements CustomPacketPayload {
         public static final int MAX_KIND = 16;
         public static final Type<WallOpen> TYPE = ControlNetwork.type("control_wall_open");
         public static final StreamCodec<RegistryFriendlyByteBuf, WallOpen> CODEC =
@@ -228,14 +228,12 @@ public final class ControlNetwork {
                         (b, p) -> {
                             b.writeBlockPos(p.origin);
                             b.writeUtf(p.kind, MAX_KIND);
-                            b.writeUtf(p.key, TilePlace.MAX_KEY);
                         },
-                        b -> new WallOpen(b.readBlockPos(), b.readUtf(MAX_KIND), b.readUtf(TilePlace.MAX_KEY)));
+                        b -> new WallOpen(b.readBlockPos(), b.readUtf(MAX_KIND)));
 
         public WallOpen {
             Objects.requireNonNull(origin);
             kind = kind == null || kind.length() > MAX_KIND ? "" : kind;
-            key = key == null || key.length() > TilePlace.MAX_KEY ? "" : key;
         }
 
         @Override
@@ -951,12 +949,12 @@ public final class ControlNetwork {
                     if (c.player() instanceof ServerPlayer player)
                         FluidWorldAuthority.find(player.server).ifPresent(w -> w.controls().watchWalls(player, p.watch, p.drop));
                 });
-        r.playToClient(WallDisplay.TYPE, WallDisplay.CODEC, (p, c) -> com.wormzjl.icheme.client.DisplayWallViews.accept(p.origin, p.view, p.tick));
+        r.playToClient(WallDisplay.TYPE, WallDisplay.CODEC, (p, c) -> com.wormzjl.icheme.client.DisplayWallViews.accept(p.origin, p.view));
         r.playToServer(
                 WallOpen.TYPE,
                 WallOpen.CODEC,
                 (p, c) -> {
-                    if (c.player() instanceof ServerPlayer player) ControlPanelMenu.openWall(player, p.origin, p.kind, p.key);
+                    if (c.player() instanceof ServerPlayer player) ControlPanelMenu.openWall(player, p.origin, p.kind);
                 });
         r.playToClient(
                 View.TYPE,
@@ -1009,9 +1007,9 @@ public final class ControlNetwork {
         PacketDistributor.sendToServer(new WallWatch(watch, drop));
     }
 
-    /** A right-click on display wall {@code origin} (brief 20): {@code kind} and {@code key} of the item under it, empty for none. */
-    public static void openWall(BlockPos origin, String kind, String key) {
-        PacketDistributor.sendToServer(new WallOpen(origin, kind, key));
+    /** A right-click on display wall {@code origin} (brief 20): {@code kind} {@code settings} for its settings, else empty. */
+    public static void openWall(BlockPos origin, String kind) {
+        PacketDistributor.sendToServer(new WallOpen(origin, kind));
     }
 
     /** A tile's place on a console's plant sheet (brief 13), sent when a drag ends; {@code reset} gives it back to the default rule. */
@@ -1041,7 +1039,7 @@ public final class ControlNetwork {
     public static void back(ServerPlayer player, BlockPos console) {
         if (player.level().isLoaded(console)
                 && player.level().getBlockEntity(console) instanceof com.wormzjl.icheme.world.level.block.entity.DisplayPanelBlockEntity panel && panel.origin()) {
-            ControlPanelMenu.openWall(player, console, "", "");
+            ControlPanelMenu.openWall(player, console, "");
             return;
         }
         if (ConsoleOpens.back(player.level().isLoaded(console), player.canInteractWithBlock(console, 4))) ControlPanelMenu.open(player, console);

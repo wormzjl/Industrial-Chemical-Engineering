@@ -788,7 +788,7 @@ public final class ControlExamples {
             var places = places();
             var trends = new ArrayList<UUID>(readings.values());
             YardKit.console(plant, station.identity(), trends, places, streamNames());
-            YardKit.pairWall(world, wall, station.identity(), places);
+            YardKit.pairWall(world, wall, station.identity());
             IChemE.LOGGER.info("control_yard example={} station={} wall={} readings={}", plan.example.number, station.identity(), wall, readings.keySet());
         }
 

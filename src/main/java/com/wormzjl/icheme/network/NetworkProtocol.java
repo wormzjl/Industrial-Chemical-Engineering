@@ -59,10 +59,15 @@ package com.wormzjl.icheme.network;
  * {@code icheme-36} adds a DCS stream's label or route edit ({@code control_stream}).
  * {@code icheme-37} lets a DCS browse request select a stream and a stream route edit require an expected route.
  * {@code icheme-38} carries the Piping Multitool's rack preference in its menu opening data and settings packet.
+ * {@code icheme-39} drops the unread fields of the display wall's payloads and views: the key of {@code control_wall_open},
+ * the online tick of {@code control_wall_display},
+ * each {@code wallLinks} row's {@code revision}, and a picked stream's ({@code pickStream}) {@code tick} and composition
+ * {@code massFraction}; its flows are now the net transport. The wall's own settings payload ({@code control_wall},
+ * {@code WallEdit}) was removed in the same batch. A built vessel's plant-sheet tile names each nozzle port's direction.
  */
 public final class NetworkProtocol {
     /** The version every registrar of the mod carries. */
-    public static final String VERSION = "icheme-38";
+    public static final String VERSION = "icheme-39";
 
     private NetworkProtocol() {
     }

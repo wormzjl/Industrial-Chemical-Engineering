@@ -407,6 +407,21 @@ public record EquipmentShape(Kind kind, double diameter, double tangentLength, O
         Role(PortClass port) {
             this.port = port;
         }
+
+        /**
+         * The way a nozzle of this role sends its stream by its design: true in, false out, null where the design leaves it to
+         * the plant (a drum's side nozzle, a tank's bottom nozzle: filled and drawn through the same nozzle).
+         */
+        public @Nullable Boolean inlet() {
+            return switch (this) {
+                case SIDE, BOTTOM -> null;
+                case VAPOUR_OUTLET, LIQUID_OUTLET, BOOT_DRAIN, DRAW, PUMPAROUND_DRAW, BOTTOMS, TUBE_OUTLET, SHELL_OUTLET,
+                     PROCESS_OUTLET, DISCHARGE, CONVECTION_OUTLET, RADIANT_OUTLET, PRODUCT, COOLANT_OUTLET, REGENERATION_OUTLET,
+                     EFFLUENT, BLOWDOWN, VENT, EXHAUST, FLUE_GAS, RELIEF, SYNGAS, DRAIN, CONDENSATE, CATALYST_OUTLET,
+                     SOLIDS_OUTLET, OVERFLOW, COLD_WATER_OUTLET, DISTILLATE, WATER_OUTLET -> false;
+                default -> true;
+            };
+        }
     }
 
     /**
