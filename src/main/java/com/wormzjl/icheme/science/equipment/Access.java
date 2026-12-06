@@ -34,8 +34,13 @@ final class Access {
      * centres and let a player walk off a heater's walkway (owner report 2026-10-17).
      */
     static final double RAIL_BAND = .2, RUNG_FACE = .06;
-    /** A fence's collision height over the deck, above the drawn top rail so a player cannot jump it, m. */
-    static final double FENCE = 1.4;
+    /**
+     * A fence's collision height over the deck, m: the drawn top rail's, so a player can jump onto it (owner, 2026-12-04: "Player
+     * should be able to jump on the fence"; it stood at 1.4 m before, above the rail, so nobody could jump it).
+     */
+    static final double FENCE = RAIL;
+    /** The height a line keeps over a deck to pass over its rail with room, m (the fence's old 1.4 m: no layout moved with it). */
+    static final double OVER_RAIL = 1.4;
     /**
      * A fence's collision band where a player walks between two of them (a stair flight's sides, a stair tower's lane
      * landing between its closed ends), m: just over one 1/8-block voxel, the least band that always holds a voxel centre.
