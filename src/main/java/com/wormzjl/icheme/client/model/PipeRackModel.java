@@ -103,8 +103,10 @@ public final class PipeRackModel implements IDynamicBakedModel {
     @Override
     public ModelData getModelData(BlockAndTintGetter level, BlockPos pos, BlockState state, ModelData data) {
         var drawn = data.get(PipeRackBlockEntity.DRAWN);
-        if (millSprites.available() && drawn != null && (!drawn.lanes().isEmpty() || !drawn.spanning().isEmpty())) return PipeMillFinish.at(data, pos);
-        return data;
+        var located = millSprites.available() && drawn != null && (!drawn.lanes().isEmpty() || !drawn.spanning().isEmpty())
+                ? PipeMillFinish.at(data, pos) : data;
+        // The rack's cables and the socket leads it hosts, lit for its place (CableBake).
+        return CableBake.light(level, pos, located);
     }
 
     @Override
@@ -130,7 +132,14 @@ public final class PipeRackModel implements IDynamicBakedModel {
             if (quads.size() >= CACHE) quads.clear();
             cached = quads.computeIfAbsent(key, this::bake);
         }
-        return PipeMillFinish.shade(cached, position, millSprites.bare(), millSprites.painted());
+        var shaded = PipeMillFinish.shade(cached, position, millSprites.bare(), millSprites.painted());
+        var cables = placed ? data.get(CableBake.LIT) : null;
+        if (cables == null || cables.isEmpty()) return shaded;
+        // The cables and leads are appended after the mill tone, never through it.
+        var out = new ArrayList<BakedQuad>(shaded.size() + cables.size());
+        out.addAll(shaded);
+        out.addAll(cables);
+        return java.util.Collections.unmodifiableList(out);
     }
 
     public static List<LineLook> lineLooks(ModelData data) {

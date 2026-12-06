@@ -32,7 +32,7 @@ public final class ConduitModel implements IDynamicBakedModel {
                             json.has("medium")
                                     ? CableMedium.valueOf(json.get("medium").getAsString())
                                     : CableMedium.DATA);
-    /** The jacket's directional shade is already baked. Leads, racks and cable blocks share the block pass. */
+    /** The jacket's directional shade is already baked. Leads, rack cables and cable blocks share the chunk's solid pass. */
     public static final RenderType JACKET_LAYER = RenderType.solid();
     private static final ChunkRenderTypeSet SOLID = ChunkRenderTypeSet.of(JACKET_LAYER);
     private static final Map<CableMedium, Finish> FINISHES = new ConcurrentHashMap<>();
@@ -96,6 +96,16 @@ public final class ConduitModel implements IDynamicBakedModel {
         this.transforms = transforms;
     }
 
+    /** The socket leads this cell hosts, lit for its place at chunk build ({@link CableBake}). */
+    @Override
+    public ModelData getModelData(
+            net.minecraft.world.level.BlockAndTintGetter level,
+            net.minecraft.core.BlockPos pos,
+            BlockState state,
+            ModelData data) {
+        return CableBake.light(level, pos, data);
+    }
+
     @Override
     public List<BakedQuad> getQuads(
             @Nullable BlockState state,
@@ -108,8 +118,15 @@ public final class ConduitModel implements IDynamicBakedModel {
         if (key == null) key = new ConduitGeometry.Key(0, 0, medium);
         if (cache.size() > 2048) cache.clear();
         var look = new Look(key, !Boolean.FALSE.equals(data.get(ConduitBlockEntity.MARKED)));
-        return cache.computeIfAbsent(
-                look, l -> finish.bake(ConduitGeometry.polygons(l.geometry(), l.marked())));
+        var body =
+                cache.computeIfAbsent(
+                        look, l -> finish.bake(ConduitGeometry.polygons(l.geometry(), l.marked())));
+        var leads = data.get(CableBake.LIT);
+        if (leads == null || leads.isEmpty()) return body;
+        var out = new ArrayList<BakedQuad>(body.size() + leads.size());
+        out.addAll(body);
+        out.addAll(leads);
+        return Collections.unmodifiableList(out);
     }
 
     @Override

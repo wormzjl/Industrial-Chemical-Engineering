@@ -2,12 +2,10 @@ package com.wormzjl.icheme.client;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.wormzjl.icheme.IChemE;
-import com.wormzjl.icheme.client.model.ConduitModel;
 import com.wormzjl.icheme.runtime.control.*;
 import com.wormzjl.icheme.runtime.instrument.InstrumentHosts;
 import com.wormzjl.icheme.science.equipment.*;
 import com.wormzjl.icheme.world.level.block.entity.*;
-import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.*;
@@ -23,7 +21,6 @@ import net.neoforged.neoforge.client.event.RenderGuiEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 
 import java.util.*;
-import java.util.function.LongToIntFunction;
 
 /**
  * Draws structural socket/cable metadata only. No process readings or background network
@@ -37,7 +34,6 @@ public final class DataControlRenderer {
             ResourceLocation.fromNamespaceAndPath(IChemE.MOD_ID, "textures/misc/instrument.png");
     private static final RenderType SOLID = RenderType.entitySolid(WHITE),
             GHOST = RenderType.entityTranslucent(WHITE);
-    private static final float[] BAKED_CABLE_SHADE = {1, 1, 1, 1};
 
     private static final com.wormzjl.icheme.science.equipment.BoundedCache<DataPort, List<Mesh.Polygon>> PORTS = new com.wormzjl.icheme.science.equipment.BoundedCache<>(2048);
     private static RenderDetail detail = RenderDetail.NORMAL;
@@ -54,34 +50,15 @@ public final class DataControlRenderer {
     private static long shownAt = Long.MIN_VALUE;
     private static Level shownIn;
 
-    private record RackCable(
-            RackGeometry.Rack rack,
-            RackGeometry.Lane lane,
-            ConduitGeometry.Key geometry,
-            boolean marked) {}
-
-    private static final com.wormzjl.icheme.science.equipment.BoundedCache<RackCable, List<Mesh.Polygon>> CABLES = new com.wormzjl.icheme.science.equipment.BoundedCache<>(2048);
-
     private record LeadMesh(Direction outward, Vec3 end, CableMedium medium) {}
 
+    /** The laying tool's lead ghost; placed leads and rack cables are in their host cell's chunk model (CableBake). */
     private static final com.wormzjl.icheme.science.equipment.BoundedCache<LeadMesh, List<Mesh.Polygon>> LEADS = new com.wormzjl.icheme.science.equipment.BoundedCache<>(2048);
 
-    private record CableMesh(
-            ConduitModel.Finish finish,
-            List<Mesh.Polygon> polygons) {}
-
-    private static final com.wormzjl.icheme.science.equipment.BoundedCache<CableMesh, List<net.minecraft.client.renderer.block.model.BakedQuad>>
-            BAKED = new com.wormzjl.icheme.science.equipment.BoundedCache<>(2048);
-
-    /**
-     * Level of detail (batch 2026-11-09-lod-rendering, A3): a gland while its 0.15 m covers 2 px (58 m at 1080 lines),
-     * a lead or a rack's cables while a conduit's outside covers a pixel (96 m), each also in view.
-     */
+    /** Level of detail (batch 2026-11-09-lod-rendering, A3): a gland while its 0.15 m covers 2 px (58 m at 1080 lines), also in view. */
     private static final double GLAND = .15;
 
-    private static final RenderLod.Tiers<UUID> GLANDS = new RenderLod.Tiers<>(2),
-            LEADS_SEEN = new RenderLod.Tiers<>(1);
-    private static final RenderLod.Tiers<BlockPos> RACKS = new RenderLod.Tiers<>(1);
+    private static final RenderLod.Tiers<UUID> GLANDS = new RenderLod.Tiers<>(2);
 
     private DataControlRenderer() {}
 
@@ -245,12 +222,6 @@ public final class DataControlRenderer {
                 ClientConfig.lodView(
                         event.getProjectionMatrix().m11(), mc.getWindow().getHeight());
         var frustum = event.getFrustum();
-        var sampled = new Long2IntOpenHashMap();
-        var cursor = new BlockPos.MutableBlockPos();
-        var level = mc.level;
-        LongToIntFunction readLight = pos -> LevelRenderer.getLightColor(level, cursor.set(pos));
-        LongToIntFunction light = pos -> sampled.computeIfAbsent(pos, readLight);
-        var lightmap = new int[4];
         for (var seen : shown(mc.level, mc.player.position())) {
             var port = seen.port();
             var at = port.centre();
@@ -259,47 +230,8 @@ public final class DataControlRenderer {
             var mesh = PORTS.computeIfAbsent(port, p -> portMesh(mc.level, p));
             draw(pose, buffers, camera, port.centre(), mesh, 0, 255);
         }
-        for (var piece : com.wormzjl.icheme.world.level.block.LinePieces.visible(mc.level)) {
-            var port = piece.port();
-            double d2 = port.centre().distanceToSqr(camera);
-            if (d2 < 96 * 96
-                    && LEADS_SEEN.of(port.id(), view.pixels(ConduitGeometry.OUTSIDE, d2)) == 0
-                    && frustum.isVisible(new AABB(port.centre(), port.cablePoint()).inflate(.2)))
-                drawCable(pose, buffers, camera, port.centre(), lead(port), port.kind().medium(), light, lightmap);
-        }
-        for (var rack : PipeRackBlockEntity.clientRacks())
-            if (rack.getLevel() == mc.level
-                    && rack.getBlockPos().getCenter().distanceToSqr(camera) < 96 * 96
-                    && RACKS.of(
-                                    rack.getBlockPos(),
-                                    view.pixels(
-                                            ConduitGeometry.OUTSIDE,
-                                            rack.getBlockPos().getCenter().distanceToSqr(camera)))
-                            == 0
-                    && frustum.isVisible(new AABB(rack.getBlockPos()).inflate(.5)))
-                for (var cable : rack.cables()) {
-                    var at = rack.getBlockPos();
-                    var key =
-                            new RackCable(
-                                    rack.rack(),
-                                    rack.cableLane(cable),
-                                    cable.geometry(),
-                                    ConduitGeometry.markedAt(at.getX(), at.getY(), at.getZ()));
-                    drawCable(
-                            pose,
-                            buffers,
-                            camera,
-                            Vec3.atLowerCornerOf(at),
-                            CABLES.computeIfAbsent(
-                                    key,
-                                    k ->
-                                            ConduitGeometry.lane(
-                                                    k.rack(), k.lane(), k.geometry(), k.marked())),
-                            cable.geometry().medium(), light, lightmap);
-                }
         CableLayingClient.draw(pose, buffers, camera);
         buffers.endBatch(SOLID);
-        buffers.endBatch(ConduitModel.JACKET_LAYER);
         buffers.endBatch(GHOST);
         buffers.endBatch(RenderType.lines());
     }
@@ -339,52 +271,8 @@ public final class DataControlRenderer {
         var outward = port.face().getOpposite();
         var end = port.cablePoint().subtract(port.centre());
         return LEADS.computeIfAbsent(
-                        new LeadMesh(outward, end, port.kind().medium()),
-                        k ->
-                                ConduitGeometry.lead(
-                                        new double[] {
-                                            outward.getStepX(),
-                                            outward.getStepY(),
-                                            outward.getStepZ()
-                                        },
-                                        new double[] {end.x, end.y, end.z},
-                                        new double[] {
-                                            outward.getStepX(),
-                                            outward.getStepY(),
-                                            outward.getStepZ()
-                                        },
-                                        k.medium()));
-    }
-
-    /**
-     * Rack lanes, connector leads and chunk-baked conduit blocks use the same painted-metal finish.
-     */
-    private static void drawCable(
-            PoseStack pose,
-            MultiBufferSource buffers,
-            Vec3 camera,
-            Vec3 origin,
-            List<Mesh.Polygon> polygons,
-            CableMedium medium,
-            LongToIntFunction light,
-            int[] lightmap) {
-        var finish = ConduitModel.finish(medium);
-        if (finish == null) return;
-        var quads =
-                BAKED.computeIfAbsent(
-                        new CableMesh(finish, polygons), k -> k.finish().bake(k.polygons()));
-        var shift = origin.subtract(camera);
-        pose.pushPose();
-        pose.translate(shift.x, shift.y, shift.z);
-        var cell = BlockPos.containing(origin);
-        var offset = origin.subtract(cell.getX(), cell.getY(), cell.getZ());
-        var consumer = buffers.getBuffer(ConduitModel.JACKET_LAYER);
-        for (var quad : quads) {
-            CableRenderLight.sampleQuad(cell, offset, quad.getVertices(), light, lightmap);
-            consumer.putBulkData(pose.last(), quad, BAKED_CABLE_SHADE, 1, 1, 1, 1, lightmap,
-                    OverlayTexture.NO_OVERLAY, true);
-        }
-        pose.popPose();
+                new LeadMesh(outward, end, port.kind().medium()),
+                k -> com.wormzjl.icheme.client.model.CableBake.leadPolygons(k.outward(), k.end(), k.medium()));
     }
 
     public static void draw(

@@ -1206,7 +1206,28 @@ public record EquipmentShape(Kind kind, double diameter, double tangentLength, O
         return box()[2];
     }
 
+    /** The box's size in cells along world x, y and z, in one lookup: a fresh array. */
+    public int[] size() {
+        return box().clone();
+    }
+
+    /**
+     * Each shape's box size, built once (bench F4, batch 2026-12-04-test-world-pump-control): renderers ask for it every
+     * frame, and building it builds the shape's nozzles. The values are those {@link #buildBox()} gives; the arrays are never
+     * handed out. Built outside the cache's lock (get, then put), so a build that asks another shape's size cannot recurse
+     * into it; two threads may build the same box once each.
+     */
+    private static final BoundedCache<EquipmentShape, int[]> BOXES = new BoundedCache<>(4096);
+
     private int[] box() {
+        var cached = BOXES.get(this);
+        if (cached != null) return cached;
+        var built = buildBox();
+        BOXES.put(this, built);
+        return built;
+    }
+
+    int[] buildBox() {
         var t = transform();
         var f = frameBox();
         double[] a = t.point(new double[]{f[0], f[1], f[2]}), b = t.point(new double[]{f[3], f[4], f[5]});

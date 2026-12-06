@@ -147,6 +147,12 @@ public final class PipeRackBlockEntity extends ModelledBlockEntity implements Li
     public record DrawnSpan(RackGeometry.Lane lane, int paint, int secondary) {}
 
     public static final ModelProperty<Drawn> DRAWN = new ModelProperty<>();
+    /** The cables this rack cell draws in its chunk model, in their lanes: absent where it carries none. */
+    public static final ModelProperty<List<CableLook>> CABLES = new ModelProperty<>();
+
+    /** A rack cable's look ({@link com.wormzjl.icheme.science.equipment.ConduitGeometry#lane}): the rack, its lane, its joints and medium, its marker. */
+    public record CableLook(RackGeometry.Rack rack, RackGeometry.Lane lane, com.wormzjl.icheme.science.equipment.ConduitGeometry.Key geometry,
+                            boolean marked) {}
     private static final ConcurrentHashMap<RackGeometry.Rack, VoxelShape> FRAMES = new ConcurrentHashMap<>();
     private static final RackGeometry.Rack SPANNING_RACK = new RackGeometry.Rack(RackGeometry.GRID_FACING, RackGeometry.GRID);
     /** Client thread only; weak, so a level dropped without unloading its racks frees them. */
@@ -905,8 +911,17 @@ public final class PipeRackBlockEntity extends ModelledBlockEntity implements Li
             for (int i = 0; i < drawn.size(); i++) if (RackGeometry.spool(rack, drawn.get(i), along)) spools |= 1 << i;
         }
         var spans = spanning.stream().map(lane -> new DrawnSpan(lane.drawn(lane.joints), lane.paint, lane.secondary)).toList();
-        return ModelData.of(DRAWN, new Drawn(rack, drawn, lanes.stream().map(Lane::paint).toList(),
+        var data = ModelData.builder().with(DRAWN, new Drawn(rack, drawn, lanes.stream().map(Lane::paint).toList(),
                 lanes.stream().map(Lane::secondary).toList(), spools, occupied, spans, headroom, fittings));
+        if (!cables.isEmpty()) {
+            boolean marked = com.wormzjl.icheme.science.equipment.ConduitGeometry.markedAt(worldPosition.getX(), worldPosition.getY(), worldPosition.getZ());
+            var looks = new ArrayList<CableLook>(cables.size());
+            var bare = rack();
+            for (var cable : cables) looks.add(new CableLook(bare, cableLane(cable), cable.geometry(), marked));
+            data.with(CABLES, List.copyOf(looks));
+        }
+        if (!pieces.isEmpty()) data.with(ConduitBlockEntity.LEADS, ConduitBlockEntity.Lead.of(pieces, worldPosition));
+        return data.build();
     }
 
     /** A grid lane's flange stations from the loaded blocks round this bay ({@link RackGeometry#gridFlanges(RackGeometry.FlangeBay, RackGeometry.Lane, int, int, int, RackGeometry.Surroundings)}). */
