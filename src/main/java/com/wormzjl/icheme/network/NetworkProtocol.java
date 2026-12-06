@@ -56,10 +56,11 @@ package com.wormzjl.icheme.network;
  * {@code icheme-35} carries the Piping Multitool's mode in its menu opening data and settings packet.
  * {@code icheme-36} adds a DCS stream's label or route edit ({@code control_stream}).
  * {@code icheme-37} lets a DCS browse request select a stream and a stream route edit require an expected route.
+ * {@code icheme-38} carries the Piping Multitool's rack preference in its menu opening data and settings packet.
  */
 public final class NetworkProtocol {
     /** The version every registrar of the mod carries. */
-    public static final String VERSION = "icheme-37";
+    public static final String VERSION = "icheme-38";
 
     private NetworkProtocol() {
     }

@@ -45,7 +45,30 @@ public final class RackGeometry {
     public static final int TIER = 0, ABOVE = 1, BELOW = 2;
     /** A tee's legs, as its options' levels: along the run through it, or from the branch turning left or right into the run. */
     public static final int RUN = TIER, TURN_LEFT = ABOVE, TURN_RIGHT = BELOW;
-    public static final int OPTIONS = 14;
+    private static final int GRID_CENTRE = 8;
+    // Lane ID 15 belongs to vessel accessory ports in the physical registry.
+    private static final int SEAM_Z = 15, SEAM_X = 16;
+    public static final int OPTIONS = 17, GRID_MAX_WIDTH = 6;
+    private static final double SEAM_CENTRE = 11 / 32.0;
+
+    /** Rebuild the two arms of a registered lane from its joints and open-end facing. */
+    public static int arms(int joints, int facing) {
+        return switch (Integer.bitCount(joints)) {
+            case 2 -> joints;
+            case 1 -> joints | 1 << facing;
+            default -> 3 << (facing & ~1);
+        };
+    }
+
+    /** Lane IDs include the original rack slots and the two merged-rack seam slots. */
+    public static boolean isRackLane(int lane) {
+        return lane > 0 && lane <= OPTIONS && lane != 15;
+    }
+
+    /** Which adjoining rack is needed by a seam lane, in fixed world directions. */
+    public static int seamSide(int option) {
+        return option == SEAM_Z ? 4 : option == SEAM_X ? 2 : -1;
+    }
     /**
      * Shapes: straight; a corner, by the end face (back, front) and the side (left, right) its lanes turn between; a tee,
      * whose run passes from its left face to its right, and whose branch leaves through its front.
@@ -53,6 +76,8 @@ public final class RackGeometry {
     public static final int STRAIGHT = 0, BACK_LEFT = 1, BACK_RIGHT = 2, FRONT_LEFT = 3, FRONT_RIGHT = 4, TEE = 5;
     /** A vertical cell: a straight run up, its row across its horizontal facing (appended after the horizontal shapes). */
     public static final int VERTICAL = 6;
+    /** A direction-neutral support cell, stored in world coordinates regardless of the direction of its lines. */
+    public static final int GRID = 7, GRID_FACING = 2;
     /** A look steeper than this many degrees above or below the horizon places a vertical cell (owner D4, VERTICAL_RACK_PLAN 3.4). */
     public static final double STEEP = 60;
     /**
@@ -65,7 +90,9 @@ public final class RackGeometry {
      * its four corners up to its top).
      */
     public static final int BENT_BACK = 1, BENT_FRONT = 2, STACKED = 4, LEFT_JOINED = 8, RIGHT_JOINED = 16, GROUNDED = 32, END_BACK = 64, END_FRONT = 128, RISING = 256,
-            TOWER = 512, STEEL = 1023;
+            TOWER = 512;
+    private static final int LEGACY_STEEL = 1023, GRID_JOIN_SHIFT = 10, GRID_JOINS = 63 << GRID_JOIN_SHIFT;
+    public static final int STEEL = LEGACY_STEEL | GRID_JOINS;
     /** The canonical faces a block face is to a rack cell. */
     static final int FRONT = 0, BACK = 1, LEFT = 2, RIGHT = 3, TOP = 4, BOTTOM = 5;
     private static final double S = LineGeometry.OFFSET, EPS = 1e-9;
@@ -79,7 +106,8 @@ public final class RackGeometry {
      */
     public record Rack(int facing, int corner, int steel, int beam) {
         public Rack {
-            if (facing < 2 || facing > 5 || corner < STRAIGHT || corner > VERTICAL || (steel & ~STEEL) != 0 || beam < 2 || beam > BEAM_TOP)
+            if (facing < 2 || facing > 5 || corner < STRAIGHT || corner > GRID || corner == GRID && facing != GRID_FACING
+                    || (steel & ~(corner == GRID ? GRID_JOINS : LEGACY_STEEL)) != 0 || beam < 2 || beam > BEAM_TOP)
                 throw new IllegalArgumentException("Invalid rack frame");
         }
 
@@ -123,6 +151,14 @@ public final class RackGeometry {
         /** A vertical cell: its run is world up. */
         public boolean vertical() {
             return corner == VERTICAL;
+        }
+
+        public boolean grid() {
+            return corner == GRID;
+        }
+
+        private boolean gridJoined(int face) {
+            return (steel & 1 << (GRID_JOIN_SHIFT + face)) != 0;
         }
 
         /** The run's front face: the facing, or up in a vertical cell. */
@@ -443,6 +479,13 @@ public final class RackGeometry {
      * run's axis beside it joins it. Every cell: pedestals where no rack stands under it; side braces alternating by block.
      */
     public static int steel(Neighbours around, Rack rack, int along, int previous) {
+        if (rack.grid()) {
+            int joined = 0;
+            for (int face = 0; face < 6; face++)
+                joined |= bit(around, face, 1 << (GRID_JOIN_SHIFT + face), previous,
+                        face < 2 ? neighbour -> neighbour != null : neighbour -> neighbour != null && neighbour.grid());
+            return joined;
+        }
         if (rack.vertical()) return towerSteel(around, rack, along, previous);
         int out = bit(around, 1, STACKED, previous, r -> r != null) | bit(around, 0, GROUNDED, previous, r -> r == null);
         if (Math.floorMod(along, 2) == 0) out |= RISING;
@@ -488,7 +531,7 @@ public final class RackGeometry {
 
     /** A frame from its lane geometry and the steel bits of {@link #steel}, its beams at {@code beam}. */
     public static Rack framed(Rack rack, int steel, int beam) {
-        return new Rack(rack.facing, rack.corner, steel & STEEL, beam);
+        return new Rack(rack.facing, rack.corner, steel & (rack.grid() ? GRID_JOINS : LEGACY_STEEL), beam);
     }
 
     // ---- lanes -----------------------------------------------------------------------------------------------------
@@ -501,6 +544,7 @@ public final class RackGeometry {
      */
     public static boolean valid(Rack rack, int option, int width, int arms) {
         if (!takes(rack, option, width) || Integer.bitCount(arms) != 2 || (arms & ~63) != 0) return false;
+        if (rack.grid()) return seamSide(option) < 0 || arms == gridSeamArms(option);
         if (rack.tee()) return arms == legFaces(rack, option);
         if (rack.cornered()) return arms == (1 << rack.end() | 1 << rack.side());
         int a = rack.canonical(Integer.numberOfTrailingZeros(arms)), b = rack.canonical(31 - Integer.numberOfLeadingZeros(arms));
@@ -513,7 +557,10 @@ public final class RackGeometry {
 
     /** Whether {@code option} takes a line {@code width} positions wide in some cell: a tier lane within the tier, a crossing one position wide. */
     public static boolean takes(int option, int width) {
-        if (option < 0 || option >= OPTIONS || width < 1 || width > MAX_WIDTH) return false;
+        if (seamSide(option) >= 0) return width > MAX_WIDTH && width <= GRID_MAX_WIDTH;
+        if (option < 0 || option >= 14 || width < 1 || width > MAX_WIDTH) return false;
+        if (option == GRID_CENTRE) return true;
+        if (option < GRID_CENTRE && position(option) + width <= POSITIONS) return true;
         return tier(option) ? position(option) + width <= POSITIONS : width == 1;
     }
 
@@ -524,7 +571,8 @@ public final class RackGeometry {
      * front of or behind its row: nothing needs them to rise).
      */
     static boolean takes(Rack rack, int option, int width) {
-        if (!takes(option, width)) return false;
+        if (rack.grid()) return takes(option, width) && (option <= GRID_CENTRE || seamSide(option) >= 0);
+        if (option >= 14 || !takes(option, width) || tier(option) && position(option) + width > POSITIONS) return false;
         if (rack.tee()) return tier(option);
         if (rack.cornered() || rack.vertical()) return tier(option) && level(option) == TIER;
         return !tier(option) || level(option) == TIER || width == 1;
@@ -541,6 +589,7 @@ public final class RackGeometry {
             return first(leg.rack, leg.lane);
         }
         int a = Integer.numberOfTrailingZeros(lane.arms), b = 31 - Integer.numberOfLeadingZeros(lane.arms);
+        if (rack.grid()) return a;
         int ca = rack.canonical(a), cb = rack.canonical(b);
         if (!tier(lane.option)) return ca == LEFT ? a : b;
         if (ca == BACK || cb == BACK) return ca == BACK ? a : b;
@@ -628,6 +677,16 @@ public final class RackGeometry {
      */
     public static boolean fits(Rack rack, List<Lane> lanes, Lane lane) {
         if (!valid(rack, lane.option, lane.width, lane.arms)) return false;
+        if (rack.grid()) {
+            var proposed = envelope(rack, lane, CLEARANCE);
+            for (var other : lanes) {
+                if (other.option == lane.option) return false;
+                for (var a : proposed)
+                    for (var b : envelope(rack, other))
+                        if (overlaps(a, b)) return false;
+            }
+            return true;
+        }
         if (rack.tee()) return room(lanes, lane.option, lane.width);
         int own = own(lane), shadow = shadow(rack, lane), levels = levels(rack, lane), turns = turns(rack, lane);
         // A flat side arm passes over the stringer at the side: only a line resting on the beam clears it. A vertical cell
@@ -647,6 +706,7 @@ public final class RackGeometry {
      */
     public static boolean open(Rack rack, List<Lane> lanes, int option, int width, double outside) {
         if (!takes(rack, option, width)) return false;
+        if (rack.grid()) return lanes.stream().noneMatch(lane -> lane.option == option);
         if (rack.tee()) return room(lanes, option, width);
         if (tier(option)) {
             int own = ((1 << width) - 1) << position(option);
@@ -666,6 +726,7 @@ public final class RackGeometry {
 
     /** The faces a cell's lanes run through along its runs, a bit each: a straight cell's ends, a corner's end and side, a tee's run faces and its branch. */
     public static int runs(Rack rack) {
+        if (rack.grid()) return 63;
         if (rack.tee()) return 1 << rack.front() | 1 << rack.left() | 1 << rack.right();
         if (rack.cornered()) return 1 << rack.end() | 1 << rack.side();
         return 1 << rack.front() | 1 << rack.back();
@@ -700,7 +761,13 @@ public final class RackGeometry {
      * where the cell takes no lane that wide.
      */
     public static @Nullable Aim aim(Rack rack, List<Lane> lanes, double outside, double[] point) {
+        return aim(rack, lanes, outside, point, 0);
+    }
+
+    /** Grid bays can offer seam lanes only when their adjoining support is available. */
+    public static @Nullable Aim aim(Rack rack, List<Lane> lanes, double outside, double[] point, int seams) {
         int code = PipeSizes.code(outside), width = width(PipeSizes.outsideOf(code)), runs = runs(rack), through = -1;
+        if (rack.grid()) return aimGrid(rack, lanes, code, width, point, seams);
         // In the run's plane (the plan of a horizontal cell, the row's plane of a vertical one), canonical u and w.
         var local = rack.local(point[0], point[1], point[2]);
         double most = -Double.MAX_VALUE;
@@ -741,6 +808,30 @@ public final class RackGeometry {
      * The distance in the run's plane from {@code point} to the centre line {@code path}: in plan (x and z) on a
      * horizontal rack, in the row's plane (across and up) in a vertical cell.
      */
+    private static @Nullable Aim aimGrid(Rack rack, List<Lane> lanes, int code, int width, double[] point, int seams) {
+        Aim best = null;
+        double nearest = Double.POSITIVE_INFINITY;
+        for (int face = 2; face < 6; face++) {
+            int axis = LineGeometry.axis(face);
+            double fromFace = (face & 1) == 0 ? point[axis] : 1 - point[axis];
+            for (int option = 0; option < OPTIONS; option++) {
+                int seam = seamSide(option);
+                if (seam >= 0 && (seams & 1 << seam) == 0) continue;
+                if (seam < 0 && option != GRID_CENTRE && (option < POSITIONS ? axis != 2 : axis != 0)) continue;
+                int arms = 3 << (face & ~1);
+                if (!valid(rack, option, width, arms)) continue;
+                var lane = new Lane(option, width, arms, 0, code);
+                double distance = planDistance(rack, path(rack, lane), point) + fromFace;
+                boolean fits = fits(rack, lanes, lane);
+                if (best == null || fits && !best.fits || fits == best.fits && distance < nearest) {
+                    best = new Aim(option, face, face ^ 1, fits);
+                    nearest = distance;
+                }
+            }
+        }
+        return best;
+    }
+
     private static double planDistance(Rack rack, List<double[]> path, double[] point) {
         if (rack.vertical()) {
             var flat = new ArrayList<double[]>(path.size());
@@ -890,10 +981,33 @@ public final class RackGeometry {
 
     /** Where a lane of {@code option} meets face {@code face}, in block coordinates, or null where it has no arm there; a tee's lane meets it as its leg does. */
     private static double[] worldPoint(Rack rack, int option, int width, double outside, int face) {
+        if (rack.grid()) return gridPoint(rack, option, width, outside, face);
         if (rack.tee())
             return takes(rack, option, width) && (legFaces(rack, option) >> face & 1) != 0 ? worldPoint(legRack(rack, option), position(option), width, outside, face) : null;
         var p = canonicalPoint(rack, option, width, outside, face);
         return p == null ? null : rack.world(p[0], p[1], p[2]);
+    }
+
+    private static int gridSeamArms(int option) {
+        return option == SEAM_Z ? 3 << 2 : 3 << 4;
+    }
+
+    private static @Nullable double[] gridPoint(Rack rack, int option, int width, double outside, int face) {
+        if (!takes(rack, option, width)) return null;
+        int seam = seamSide(option);
+        int axis = LineGeometry.axis(face);
+        double y = Math.min(16, Math.ceil(outside / (2 * S) - EPS) + 1) * S;
+        double[] point = {.5, y, .5};
+        if (seam >= 0) {
+            if ((gridSeamArms(option) & 1 << face) == 0) return null;
+            point[LineGeometry.axis(seam)] = SEAM_CENTRE;
+            point[1] = .5;
+        } else if (option != GRID_CENTRE) {
+            int across = option < POSITIONS ? 0 : 2;
+            if (axis != across) point[across] = centre(position(option), width);
+        }
+        point[axis] = face & 1;
+        return point;
     }
 
     // ---- centre lines ----------------------------------------------------------------------------------------------
@@ -905,6 +1019,15 @@ public final class RackGeometry {
      * tee's lane as its leg lays it.
      */
     public static List<double[]> path(Rack rack, Lane lane) {
+        if (rack.grid()) {
+            int a = first(rack, lane), b = second(rack, lane);
+            var start = facePoint(rack, lane, a);
+            var end = facePoint(rack, lane, b);
+            if ((a ^ 1) == b) return List.of(start, end);
+            var elbow = start.clone();
+            elbow[LineGeometry.axis(a)] = end[LineGeometry.axis(a)];
+            return List.of(start, elbow, end);
+        }
         if (rack.tee()) {
             var leg = leg(rack, lane);
             return path(leg.rack, leg.lane);
@@ -937,7 +1060,16 @@ public final class RackGeometry {
     public static List<Polygon> lane(Rack rack, Lane lane, boolean spool,RenderDetail detail) {
         var m = new Mesh(detail);
         lane(m, rack, lane, spool);
+        if (seamSide(lane.option) >= 0)
+            return m.facets().stream().flatMap(facet -> Mesh.tiled(facet).stream()).toList();
         return m.cell(0, 0, 0);
+    }
+
+    /** The portion of an owner lane within a rack block, in that block's coordinates. */
+    public static List<Polygon> laneSlice(Rack rack, Lane lane, boolean spool, RenderDetail detail, int offsetX, int offsetZ) {
+        var mesh = new Mesh(detail);
+        lane(mesh, rack, lane, spool);
+        return mesh.cell(offsetX, 0, offsetZ);
     }
 
     /**
@@ -970,6 +1102,19 @@ public final class RackGeometry {
         int a = first(on, drawn), b = second(on, drawn);
         var path = new ArrayList<>(path(on, drawn));
         boolean openA = (drawn.joined >> a & 1) == 0, openB = (drawn.joined >> b & 1) == 0;
+        if (rack.grid()) {
+            // A grid bay fits by the swept body. A flush cap stays within that same envelope.
+            var capA = new LineGeometry.End(od, false, 0, 0, !openA);
+            var capB = new LineGeometry.End(od, false, 0, 0, !openB);
+            if (path.size() == 2) {
+                var centre = lerp(path.getFirst(), path.getLast(), .5);
+                LineGeometry.arm(m, centre, a, 0, od, capA, LineGeometry.ref(a), sides, false);
+                LineGeometry.arm(m, centre, b, 0, od, capB, LineGeometry.ref(b), sides, false);
+            } else {
+                LineGeometry.line(m, LineGeometry.fitted(path, capA, capB, od, BEND), a, b, od, sides);
+            }
+            return;
+        }
         double sa = openA ? setback(rack, od, a, path.getFirst()) : 0, sb = openB ? setback(rack, od, b, path.getLast()) : 0;
         var ea = end(openA, sa, od);
         var eb = end(openB, sb, od);
@@ -1105,6 +1250,17 @@ public final class RackGeometry {
      * legs meet at its corner point): its shape for collision and for picking the lane a player aims at.
      */
     public static List<double[]> boxes(Rack rack, Lane lane) {
+        if (rack.grid()) {
+            var clipped = new ArrayList<double[]>();
+            for (var box : envelope(rack, lane)) {
+                for (int axis = 0; axis < 3; axis++) {
+                    box[axis] = Math.max(0, box[axis]);
+                    box[axis + 3] = Math.min(1, box[axis + 3]);
+                }
+                clipped.add(box);
+            }
+            return clipped;
+        }
         double r = lane.diameter() / 2;
         var path = path(rack, lane);
         var out = new ArrayList<double[]>();
@@ -1117,6 +1273,41 @@ public final class RackGeometry {
             out.add(box);
         }
         return out;
+    }
+
+    /** Swept body bounds before slicing at the boundary of each supporting cell. */
+    public static List<double[]> envelope(Rack rack, Lane lane) {
+        return envelope(rack, lane, 0);
+    }
+
+    private static List<double[]> envelope(Rack rack, Lane lane, double clearance) {
+        var points = path(rack, lane);
+        double radius = lane.diameter() / 2 + clearance;
+        var boxes = new ArrayList<double[]>();
+        for (int i = 1; i < points.size(); i++) {
+            var a = points.get(i - 1);
+            var b = points.get(i);
+            var box = new double[6];
+            for (int axis = 0; axis < 3; axis++) {
+                boolean longitudinal = Math.abs(a[axis] - b[axis]) > EPS;
+                double padding = longitudinal && points.size() == 2 ? 0 : radius;
+                box[axis] = Math.min(a[axis], b[axis]) - padding;
+                box[axis + 3] = Math.max(a[axis], b[axis]) + padding;
+                // The endpoint is always on one of this cell's faces.
+                if (points.size() > 2) {
+                    box[axis] = Math.max(0, box[axis]);
+                    box[axis + 3] = Math.min(1, box[axis + 3]);
+                }
+            }
+            boxes.add(box);
+        }
+        return boxes;
+    }
+
+    private static boolean overlaps(double[] a, double[] b) {
+        for (int axis = 0; axis < 3; axis++)
+            if (a[axis + 3] <= b[axis] + EPS || b[axis + 3] <= a[axis] + EPS) return false;
+        return true;
     }
 
     /** The lane a click hits and the arm the leg it hits leads to, by index in a rack's lane list and face; {@link #NONE} off every lane. */
@@ -1185,6 +1376,7 @@ public final class RackGeometry {
      * facing among the marks, so that the player sees the form, the row and the facing before the click.
      */
     public static Preview preview(Rack rack) {
+        if (rack.grid()) return new Preview(polygons(rack, List.of()), List.of(), List.of());
         var row = new Mesh();
         var marks = new Mesh();
         double y0 = rack.vertical() ? 15.5 : BEAM_TOP, y1 = y0 + 1;
@@ -1231,7 +1423,8 @@ public final class RackGeometry {
      */
     static Steelwork steelwork(Rack rack, List<Lane> lanes) {
         var frame = new Framing(rack);
-        if (rack.vertical()) frame.tower(lanes);
+        if (rack.grid()) frame.grid();
+        else if (rack.vertical()) frame.tower(lanes);
         else if (rack.junction()) frame.junction();
         else frame.straight(lanes);
         return new Steelwork(List.copyOf(frame.drawn), List.copyOf(frame.solid));
@@ -1255,6 +1448,47 @@ public final class RackGeometry {
             // A lowered beam (under a 24" to 28" line) lies at the ground: its columns stand on the ground, without pedestals.
             feet = rack.grounded() && bottom >= PEDESTAL + PLATE;
             base = feet ? PEDESTAL + PLATE : 0;
+        }
+
+        /**
+         * Grid supports join at grade and carry the tiers at the outside corners. Removing the intermediate columns
+         * makes the full joined opening available to a pipe spanning the seam. A 0.95 m pipe centred 0.5 m high
+         * clears the top of the floor ties by at least 1/64 m.
+         */
+        void grid() {
+            double tie = .25, rim = 1.5, halfTieWidth = 1.25;
+            boolean front = !rack.gridJoined(rack.front()), back = !rack.gridJoined(rack.back());
+            boolean left = !rack.gridJoined(rack.left()), right = !rack.gridJoined(rack.right());
+            double leftEdge = left ? rim : 0, rightEdge = right ? 32 - rim : 32;
+            member(leftEdge, rightEdge, 0, tie, 16 - halfTieWidth, 16 + halfTieWidth, Material.STEELWORK);
+            member(16 - halfTieWidth, 16 + halfTieWidth, 0, tie, back ? rim : 0, 16 - halfTieWidth, Material.STEELWORK);
+            member(16 - halfTieWidth, 16 + halfTieWidth, 0, tie, 16 + halfTieWidth, front ? 32 - rim : 32, Material.STEELWORK);
+            if (left) member(0, rim, 0, tie, 0, 32, Material.STEELWORK);
+            if (right) member(32 - rim, 32, 0, tie, 0, 32, Material.STEELWORK);
+            if (front) member(leftEdge, rightEdge, 0, tie, 32 - rim, 32, Material.STEELWORK);
+            if (back) member(leftEdge, rightEdge, 0, tie, 0, rim, Material.STEELWORK);
+
+            boolean stack = rack.gridJoined(1), grounded = !rack.gridJoined(0);
+            double cap = stack ? 32 : BEAM_TOP;
+            if (left && back) gridPost(0, 0, cap, grounded);
+            if (left && front) gridPost(0, 32 - COLUMN, cap, grounded);
+            if (right && back) gridPost(32 - COLUMN, 0, cap, grounded);
+            if (right && front) gridPost(32 - COLUMN, 32 - COLUMN, cap, grounded);
+        }
+
+        private void gridPost(double u, double w, double cap, boolean grounded) {
+            // Grid lines can use either axis near grade. Tuck the feet below the outside lanes' clearance.
+            double foot = 4.25, pad = 2;
+            double uFoot = u == 0 ? 0 : 32 - foot, wFoot = w == 0 ? 0 : 32 - foot;
+            double start = grounded ? pad + PLATE : 0;
+            if (grounded) {
+                member(uFoot, uFoot + foot, .25, pad, wFoot, wFoot + foot, Material.CONCRETE);
+                member(uFoot + .25, uFoot + foot - .25, pad, start, wFoot + .25, wFoot + foot - .25, Material.STEELWORK);
+            }
+            box(u, u + FLANGE, start, cap, w, w + COLUMN);
+            box(u + COLUMN - FLANGE, u + COLUMN, start, cap, w, w + COLUMN);
+            box(u + FLANGE, u + COLUMN - FLANGE, start, cap, w + COLUMN / 2 - .5, w + COLUMN / 2 + .5);
+            solid(u, u + COLUMN, start, cap, w, w + COLUMN);
         }
 
         void straight(List<Lane> lanes) {

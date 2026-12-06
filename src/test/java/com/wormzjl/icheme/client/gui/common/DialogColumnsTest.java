@@ -152,6 +152,17 @@ class DialogColumnsTest {
         assertTrue(buttons(power).get("mode:power").latched());
         assertFalse(buttons(cable).containsKey("bare") || buttons(power).containsKey("bare"));
 
+        for (var mode : PipelineToolMode.values()) {
+            for (boolean snap : new boolean[]{true, false}) {
+                var rows = DialogColumns.pipelineTool(new DialogColumns.PipelineTool(mode, 0, false, true, snap), t);
+                var column = Column.place(rows, 10, DialogColumns.TOP, PIPELINE, M, Column.Metrics.COMPACT);
+                var selector = column.rows().stream().map(Column.Placed::row).filter(Column.Selector.class::isInstance)
+                        .map(Column.Selector.class::cast).findFirst();
+                assertEquals(mode == PipelineToolMode.PIPE, selector.isPresent());
+                selector.ifPresent(option -> assertEquals(snap, option.state(false).on()));
+            }
+        }
+
         var drum = DialogColumns.vessel(DRUM, false, false, t);
         assertEquals(List.of("diameter", "length"), fields(drum), "a drum's chosen sizes are entries; the rest are meters");
         assertTrue(buttons(drum).isEmpty());

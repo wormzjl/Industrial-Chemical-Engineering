@@ -10,6 +10,8 @@ import com.wormzjl.icheme.client.gui.common.kit.DoorInput;
 import com.wormzjl.icheme.client.gui.common.kit.GuiCanvas;
 import com.wormzjl.icheme.client.gui.common.kit.KitDoor;
 import com.wormzjl.icheme.client.gui.common.kit.Rect;
+import com.wormzjl.icheme.client.gui.common.kit.RotarySwitch;
+import com.wormzjl.icheme.client.gui.common.kit.RotarySwitchWidget;
 import com.wormzjl.icheme.client.gui.common.kit.Skin;
 import com.wormzjl.icheme.client.gui.common.kit.SkinButton;
 import com.wormzjl.icheme.client.gui.common.kit.SkinField;
@@ -33,7 +35,7 @@ import org.lwjgl.glfw.GLFW;
 
 /**
  * The Piping Multitool settings on a panel door. The opening menu supplies the saved mode, bore and paints without
- * process requests. The bore and the two paint channels are kept as drafts when the player switches modes.
+ * process requests. The bore, paint channels and rack preference are kept as drafts when the player switches modes.
  */
 public final class PipelineToolScreen extends AbstractContainerScreen<PipelineToolMenu> {
     private static final int WIDTH = 230;
@@ -45,6 +47,7 @@ public final class PipelineToolScreen extends AbstractContainerScreen<PipelineTo
     /** The channel the palette, the custom field and bare steel edit. */
     private int channel = Paint.BODY;
     private PipelineToolMode mode;
+    private boolean snapToPipeRack;
     private @Nullable EditBox custom;
     private @Nullable SkinButton bare, save;
     private @Nullable String hovered;
@@ -60,6 +63,7 @@ public final class PipelineToolScreen extends AbstractContainerScreen<PipelineTo
         paints[Paint.BODY] = menu.initialPaint();
         paints[Paint.STRUCTURE] = menu.initialSecondary();
         mode = menu.initialMode();
+        snapToPipeRack = menu.initialSnapToPipeRack();
     }
 
     private static Skin skin() {
@@ -71,7 +75,7 @@ public final class PipelineToolScreen extends AbstractContainerScreen<PipelineTo
     }
 
     private List<Column.Row> rows(boolean valid) {
-        var draft = new DialogColumns.PipelineTool(mode, channel, paints[channel] == Paint.BARE, valid);
+        var draft = new DialogColumns.PipelineTool(mode, channel, paints[channel] == Paint.BARE, valid, snapToPipeRack);
         return DialogColumns.pipelineTool(draft, PipelineToolScreen::tr);
     }
 
@@ -91,7 +95,10 @@ public final class PipelineToolScreen extends AbstractContainerScreen<PipelineTo
             var button = addRenderableWidget(SkinButton.of(spec, slot, this::act, PipelineToolScreen::skin));
             if (spec.key().equals("bare")) bare = button;
             return button;
-        });
+        }, (spec, slot) -> addRenderableWidget(new RotarySwitchWidget(slot, Component.literal(spec.title()),
+                Component.literal(spec.off().text()), Component.literal(spec.on().text()), Component.literal(spec.on().hint()),
+                PipelineToolScreen::skin, () -> new RotarySwitch.State(snapToPipeRack, false), () -> true,
+                on -> snapToPipeRack = on)));
         // The palette in the Paint group's gap: each swatch outlined while it is the edited colour.
         var swatches = DialogColumns.palette(placed, Paint.PALETTE.size());
         for (int i = 0; i < swatches.size(); i++) {
@@ -193,7 +200,7 @@ public final class PipelineToolScreen extends AbstractContainerScreen<PipelineTo
         validate();
         if (!canSave()) return;
         double diameter = parsed == null ? menu.initialSettings().diameter() : parsed;
-        FluidNetwork.savePipelineTool(menu.containerId, diameter, paints[Paint.BODY], paints[Paint.STRUCTURE], mode);
+        FluidNetwork.savePipelineTool(menu.containerId, diameter, paints[Paint.BODY], paints[Paint.STRUCTURE], mode, snapToPipeRack);
         onClose();
     }
 

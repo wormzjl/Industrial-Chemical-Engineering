@@ -176,13 +176,15 @@ public record PipeAnchor(Kind kind, BlockPos cell, @Nullable Direction joint, @N
     static Resolved validate(Level level,PipeAnchor anchor){
         if (level.isOutsideBuildHeight(anchor.cell) || !level.getWorldBorder().isWithinBounds(anchor.cell) || !level.hasChunkAt(anchor.cell)) return new Resolved(null, Refusal.OUTSIDE);
         // A rack cell takes the line as a lane: whether it has room for it is the route's to say.
-        boolean rackCell = level.getBlockEntity(anchor.cell) instanceof PipeRackBlockEntity;
+        var rack = level.getBlockEntity(anchor.cell) instanceof PipeRackBlockEntity present ? present : null;
+        boolean rackCell = rack != null;
         if (!rackCell && !free(level, anchor.cell)) return new Resolved(null, Refusal.OCCUPIED);
         if (rackCell && (anchor.kind == Kind.DEVICE || anchor.kind == Kind.NOZZLE)) return new Resolved(null, Refusal.OCCUPIED);
         // A pipe into a rack, or a lane out to the next rack, makes the end cell a lane: no wider than a rack takes.
-        if (rackCell && anchor.fit.maxWidth > RackGeometry.MAX_WIDTH)
+        int maxWidth = rackCell && rack.rack().grid() ? RackGeometry.GRID_MAX_WIDTH : RackGeometry.MAX_WIDTH;
+        if (rackCell && anchor.fit.maxWidth > maxWidth)
             anchor = new PipeAnchor(anchor.kind, anchor.cell, anchor.joint, anchor.host, anchor.hostLane, anchor.joints, anchor.heading, anchor.point,
-                    new Fit(anchor.fit.minWidth, RackGeometry.MAX_WIDTH, anchor.fit.height), anchor.aim);
+                    new Fit(anchor.fit.minWidth, maxWidth, anchor.fit.height), anchor.aim);
         return new Resolved(anchor, null);
     }
 
@@ -192,14 +194,52 @@ public record PipeAnchor(Kind kind, BlockPos cell, @Nullable Direction joint, @N
      */
     public static Resolved rack(BlockPos at, PipeRackBlockEntity rack, Vec3 local, double outside) {
         var aim = aimed(rack, local, outside);
+        if (rack.rack().grid() && RackGeometry.width(PipeSizes.outsideOf(PipeSizes.code(outside))) > RackGeometry.MAX_WIDTH
+                && (aim == null || !aim.fits()) && rack.getLevel() != null) {
+            var level = rack.getLevel();
+            // The player can aim at either block of a joined bay.
+            for (var direction : new Direction[]{Direction.EAST, Direction.SOUTH}) {
+                var owner = at.relative(direction);
+                if (!level.hasChunkAt(owner) || !(level.getBlockEntity(owner) instanceof PipeRackBlockEntity other)
+                        || !other.rack().grid()) continue;
+                var offset = local.subtract(direction.getStepX(), 0, direction.getStepZ());
+                var candidate = aimed(other, offset, outside);
+                if (candidate == null || !candidate.fits()
+                        || RackGeometry.seamSide(candidate.option()) != direction.getOpposite().ordinal()) continue;
+                return new Resolved(gridAnchor(owner, candidate), null);
+            }
+        }
         if (aim == null) return new Resolved(null, Refusal.LANE_SIZE);
         if (!aim.fits()) return new Resolved(null, Refusal.SLOT_TAKEN);
-        return new Resolved(new PipeAnchor(Kind.RACK, at, null, null, 0, -1, Direction.values()[aim.through()], -1, Fit.RACK, aim), null);
+        return new Resolved(rack.rack().grid() ? gridAnchor(at, aim)
+                : new PipeAnchor(Kind.RACK, at, null, null, 0, -1, Direction.values()[aim.through()], -1, Fit.RACK, aim), null);
+    }
+
+    private static PipeAnchor gridAnchor(BlockPos at, RackGeometry.Aim aim) {
+        return new PipeAnchor(Kind.RACK, at, null, null, 0, -1, Direction.values()[aim.through()], -1,
+                new Fit(1, RackGeometry.GRID_MAX_WIDTH, -1), aim);
     }
 
     /** The slot on {@code rack}'s tier that a click at cell-local {@code local} aims at, for a line of {@code outside} ({@link RackGeometry#aim}). */
     public static @Nullable RackGeometry.Aim aimed(PipeRackBlockEntity rack, Vec3 local, double outside) {
-        return RackGeometry.aim(rack.rack(), rack.layingLanes(), outside, new double[]{local.x, local.y, local.z});
+        var level = rack.getLevel();
+        int seams = rack.rack().grid() && level != null ? availableSeams(level, rack.getBlockPos()) : 0;
+        if (rack.hasSpanningLane()) return null;
+        return RackGeometry.aim(rack.rack(), rack.layingLanes(), outside, new double[]{local.x, local.y, local.z}, seams);
+    }
+
+    private static int availableSeams(Level level, BlockPos at) {
+        int mask = 0;
+        for (var direction : new Direction[]{Direction.NORTH, Direction.WEST}) {
+            var side = at.relative(direction);
+            if (level.hasChunkAt(side) && level.getWorldBorder().isWithinBounds(side)
+                    && level.getBlockEntity(side) instanceof PipeRackBlockEntity neighbour
+                    && neighbour.rack().grid() && neighbour.layingLanes().isEmpty()
+                    && !neighbour.hasSpanningLane() && LinePieces.at(level, side).isEmpty()) {
+                mask |= 1 << direction.ordinal();
+            }
+        }
+        return mask;
     }
 
     /** A cell a line may take: loaded, inside the world and replaceable (air, plants, fluids). */
@@ -217,7 +257,13 @@ public record PipeAnchor(Kind kind, BlockPos cell, @Nullable Direction joint, @N
             @Override
             public PipeRoute.Room room(PipeRoute.Cell cell) {
                 position.set(cell.x(), cell.y(), cell.z());
-                if (level.hasChunkAt(position) && level.getBlockEntity(position) instanceof PipeRackBlockEntity rack) return rack.room();
+                if (level.hasChunkAt(position) && level.getBlockEntity(position) instanceof PipeRackBlockEntity rack) {
+                    if (rack.hasSpanningLane()) return PipeRoute.Room.BLOCKED;
+                    var room = rack.room();
+                    if (!rack.rack().grid()) return room;
+                    int seams = availableSeams(level, position);
+                    return PipeRoute.Room.rack(room.rack(), room.lanes(), room.faces(), seams);
+                }
                 return free(level, position) ? PipeRoute.Room.FREE : PipeRoute.Room.BLOCKED;
             }
 

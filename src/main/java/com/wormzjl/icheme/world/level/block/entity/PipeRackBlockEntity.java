@@ -3,6 +3,7 @@ package com.wormzjl.icheme.world.level.block.entity;
 import com.wormzjl.icheme.world.level.block.EquipmentStructure;
 
 import com.wormzjl.icheme.world.level.block.LinePieces;
+import com.wormzjl.icheme.world.level.block.LineTarget;
 
 import com.wormzjl.icheme.IChemE;
 import com.wormzjl.icheme.registry.ModBlockEntities;
@@ -22,7 +23,9 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import net.neoforged.neoforge.client.model.data.ModelData;
@@ -67,8 +70,11 @@ public final class PipeRackBlockEntity extends ModelledBlockEntity implements Li
      */
     public record Lane(long identity, int option, int width, int arms, int joints, double bore, int paint, int secondary) {
         public Lane {
+            boolean seam = RackGeometry.seamSide(option) >= 0;
+            double maximum = seam ? PipeSizes.MAX_LINE_BORE : PipeSizes.MAX_BORE;
             if (!RackGeometry.takes(option, width) || Integer.bitCount(arms) != 2 || (arms & ~PhysicalFluidTopology.ALL_FACES) != 0
-                    || (joints & ~arms) != 0 || !(bore > 0 && bore <= PipeSizes.MAX_BORE) || !Paint.line(paint) || !Paint.line(secondary))
+                    || (joints & ~arms) != 0 || !(bore > 0 && bore <= maximum) || !Paint.line(paint) || !Paint.line(secondary)
+                    || seam && (width != RackGeometry.width(PipeSizes.drawn(bore)) || !RackGeometry.valid(SPANNING_RACK, option, width, arms)))
                 throw new IllegalArgumentException("Invalid rack lane " + option + "+" + width);
         }
 
@@ -109,11 +115,7 @@ public final class PipeRackBlockEntity extends ModelledBlockEntity implements Li
 
         /** A registration's arms from its joints and facing: its two joints; one and its open end; or straight through along its facing. */
         public static int arms(int joints, int facing) {
-            return switch (Integer.bitCount(joints)) {
-                case 2 -> joints;
-                case 1 -> joints | 1 << facing;
-                default -> 1 << facing | 1 << (facing ^ 1);
-            };
+            return RackGeometry.arms(joints, facing);
         }
     }
 
@@ -122,17 +124,34 @@ public final class PipeRackBlockEntity extends ModelledBlockEntity implements Li
      * and the flanges'), and {@code spools}, a bit per lane that carries a flange pair between spools here
      * ({@link RackGeometry#spool}).
      */
-    public record Drawn(RackGeometry.Rack rack, List<RackGeometry.Lane> lanes, List<Integer> paints, List<Integer> secondaries, int spools,List<RackGeometry.Lane> occupied) {
+    public record Drawn(RackGeometry.Rack rack, List<RackGeometry.Lane> lanes, List<Integer> paints, List<Integer> secondaries,
+                        int spools, List<RackGeometry.Lane> occupied, List<DrawnSpan> spanning) {
         public Drawn(RackGeometry.Rack rack,List<RackGeometry.Lane> lanes,List<Integer> paints,List<Integer> secondaries,int spools){this(rack,lanes,paints,secondaries,spools,lanes);}
-        public Drawn{lanes=List.copyOf(lanes);paints=List.copyOf(paints);secondaries=List.copyOf(secondaries);occupied=List.copyOf(occupied);}
+        public Drawn(RackGeometry.Rack rack, List<RackGeometry.Lane> lanes, List<Integer> paints, List<Integer> secondaries,
+                int spools, List<RackGeometry.Lane> occupied) {
+            this(rack, lanes, paints, secondaries, spools, occupied, List.of());
+        }
+        public Drawn {
+            lanes = List.copyOf(lanes);
+            paints = List.copyOf(paints);
+            secondaries = List.copyOf(secondaries);
+            occupied = List.copyOf(occupied);
+            spanning = List.copyOf(spanning);
+        }
     }
+
+    /** The owner lane and its finish for the part of its mesh drawn in this rack. */
+    public record DrawnSpan(RackGeometry.Lane lane, int paint, int secondary) {}
 
     public static final ModelProperty<Drawn> DRAWN = new ModelProperty<>();
     private static final ConcurrentHashMap<RackGeometry.Rack, VoxelShape> FRAMES = new ConcurrentHashMap<>();
+    private static final RackGeometry.Rack SPANNING_RACK = new RackGeometry.Rack(RackGeometry.GRID_FACING, RackGeometry.GRID);
     /** Client thread only; weak, so a level dropped without unloading its racks frees them. */
     private static final Set<PipeRackBlockEntity> CLIENT_RACKS = Collections.newSetFromMap(new WeakHashMap<>());
 
     private List<Lane> lanes = List.of();
+    /** A neighboring registration's footprint in this cell, sent to clients and rebuilt from the ledger on load. */
+    private volatile List<Lane> spanning = List.of();
     private List<com.wormzjl.icheme.runtime.control.DataBus.Cable> cables=List.of();
     public List<com.wormzjl.icheme.runtime.control.DataBus.Cable> cables(){return cables;}
     public void cables(List<com.wormzjl.icheme.runtime.control.DataBus.Cable> value){
@@ -210,6 +229,41 @@ public final class PipeRackBlockEntity extends ModelledBlockEntity implements Li
         return RackGeometry.pick(rack(), drawnLanes(), x, y, z);
     }
 
+    /** This cell is the flank of a pipe registered on the rack beside it. */
+    public boolean hasSpanningLane() {
+        return !spanning.isEmpty();
+    }
+
+    private static Direction flank(int option) {
+        return Direction.values()[RackGeometry.seamSide(option)];
+    }
+
+    /** Use the same pipe envelope as collision when a click hits the part of the pipe across the seam. */
+    public static LineTarget target(Level level, LineTarget target) {
+        if (target.port() != null || target.lane() != 0 || !level.hasChunkAt(target.clicked())
+                || !(level.getBlockEntity(target.clicked()) instanceof PipeRackBlockEntity rack) || !rack.hasSpanningLane())
+            return target;
+        var hit = target.local();
+        if (rack.pick(hit.x, hit.y, hit.z).lane() >= 0) return target;
+        for (var lane : rack.spanning) {
+            var side = flank(lane.option);
+            var fromOwner = hit.add(side.getStepX(), 0, side.getStepZ());
+            for (var box : RackGeometry.envelope(SPANNING_RACK, lane.drawn(0))) {
+                double tolerance = RackGeometry.PICK_TOLERANCE;
+                if (fromOwner.x < box[0] - tolerance || fromOwner.x > box[3] + tolerance
+                        || fromOwner.y < box[1] - tolerance || fromOwner.y > box[4] + tolerance
+                        || fromOwner.z < box[2] - tolerance || fromOwner.z > box[5] + tolerance) continue;
+                var face = target.face();
+                if ((lane.arms & 1 << face.ordinal()) == 0)
+                    face = side == Direction.NORTH ? (hit.x < .5 ? Direction.WEST : Direction.EAST)
+                            : (hit.z < .5 ? Direction.NORTH : Direction.SOUTH);
+                var local = new Vec3(Math.clamp(fromOwner.x, 0, 1), fromOwner.y, Math.clamp(fromOwner.z, 0, 1));
+                return new LineTarget(null, target.clicked().relative(side.getOpposite()), face, local, lane.option + 1);
+            }
+        }
+        return target;
+    }
+
     /** Where {@code lane} meets face {@code face} ({@link RackGeometry#point}), or -1 where it has no arm there. */
     public int point(Lane lane, int face) {
         return RackGeometry.point(rack(), lane.option, lane.width, lane.outside(), face);
@@ -225,6 +279,15 @@ public final class PipeRackBlockEntity extends ModelledBlockEntity implements Li
             for (var box : RackGeometry.boxes(rack, lane)) out = Shapes.or(out, Shapes.box(box[0], box[1], box[2], box[3], box[4], box[5]));
         for(var cable:cables)for(var box:com.wormzjl.icheme.science.equipment.ConduitGeometry.laneBoxes(rack,cableLane(cable),cable.geometry()))
             out=Shapes.or(out,Shapes.box(box[0],box[1],box[2],box[3],box[4],box[5]));
+        for (var lane : spanning) {
+            var side = flank(lane.option);
+            for (var box : RackGeometry.envelope(SPANNING_RACK, lane.drawn(0))) {
+                double x0 = Math.max(0, box[0] - side.getStepX()), z0 = Math.max(0, box[2] - side.getStepZ());
+                double x1 = Math.min(1, box[3] - side.getStepX()), z1 = Math.min(1, box[5] - side.getStepZ());
+                double y0 = Math.max(0, box[1]), y1 = Math.min(1, box[4]);
+                if (x0 < x1 && y0 < y1 && z0 < z1) out = Shapes.or(out, Shapes.box(x0, y0, z0, x1, y1, z1));
+            }
+        }
         return shape = out.optimize();
     }
 
@@ -280,6 +343,8 @@ public final class PipeRackBlockEntity extends ModelledBlockEntity implements Li
         if (changed) {
             lanes = List.copyOf(next);
             sync();
+            if (lanes.stream().anyMatch(lane -> identities.contains(lane.identity) && RackGeometry.seamSide(lane.option) >= 0))
+                redrawFlanks();
             EquipmentStructure.refreshNozzleFinishesBeside(level, worldPosition);
         }
     }
@@ -298,7 +363,12 @@ public final class PipeRackBlockEntity extends ModelledBlockEntity implements Li
         setChanged();
         // The server sends the copy whenever it changes, as a client draws only what it is sent: a lane with no joint (a
         // one-block line, open at both faces) changes nothing that refresh draws.
-        if (level != null && !level.isClientSide() && !lanes.equals(previous)) sync();
+        if (level instanceof ServerLevel && !lanes.equals(previous)) {
+            sync();
+            if (previous.stream().anyMatch(lane -> RackGeometry.seamSide(lane.option) >= 0)
+                    || lanes.stream().anyMatch(lane -> RackGeometry.seamSide(lane.option) >= 0))
+                redrawFlanks();
+        }
     }
 
     /**
@@ -314,7 +384,8 @@ public final class PipeRackBlockEntity extends ModelledBlockEntity implements Li
         var taken = new ArrayList<RackGeometry.Lane>();
         for (var lane : lanes) {
             var record = world.at(position(lane.option)).orElse(null);
-            if (record == null && RackGeometry.valid(rack(), lane.option, lane.width, lane.arms))
+            // A shared pipe can have been removed from its flank while this chunk was unloaded.
+            if (record == null && RackGeometry.seamSide(lane.option) < 0 && RackGeometry.valid(rack(), lane.option, lane.width, lane.arms))
                 record = world.placeLane(position(lane.option), PhysicalFluidTopology.Direction.values()[lane.facing()], lane.joints, lane.width, points(lane), lane.bore);
             var copied = record == null ? null : copy(record.device());
             if (copied != null && RackGeometry.fits(rack(), taken, copied.drawn(0))) {
@@ -324,6 +395,7 @@ public final class PipeRackBlockEntity extends ModelledBlockEntity implements Li
             }
         }
         for (int option = 0; option < RackGeometry.OPTIONS; option++) {
+            if (!RackGeometry.isRackLane(option + 1)) continue;
             int o = option;
             if (next.stream().anyMatch(lane -> lane.option == o)) continue;
             var record = world.at(position(option)).orElse(null);
@@ -340,6 +412,7 @@ public final class PipeRackBlockEntity extends ModelledBlockEntity implements Li
         var frame = PipeRackBlock.frame(getBlockState());
         boolean known = true;
         for (int option = 0; option < RackGeometry.OPTIONS && known; option++) {
+            if (!RackGeometry.isRackLane(option + 1)) continue;
             var record = world.at(position(option)).orElse(null);
             var held = record == null ? null : world.rackFrame(record.device().id());
             known = held == null || held.equals(frame);
@@ -395,6 +468,50 @@ public final class PipeRackBlockEntity extends ModelledBlockEntity implements Li
         }
     }
 
+    /** Read only the two possible owners, without loading either owner's chunk. */
+    private List<Lane> spanning(FluidWorldAuthority world) {
+        if (!rack().grid()) return List.of();
+        var spans = new ArrayList<Lane>();
+        for (int option = 0; option < RackGeometry.OPTIONS; option++) {
+            if (RackGeometry.seamSide(option) < 0) continue;
+            var owner = worldPosition.relative(flank(option).getOpposite());
+            var position = new PhysicalFluidTopology.Position(level.dimension().location().toString(),
+                    owner.getX(), owner.getY(), owner.getZ(), option + 1);
+            var registered = world.at(position).orElse(null);
+            if (registered == null || registered.device().held()) continue;
+            var lane = copy(registered.device());
+            if (lane != null) {
+                var finish = painted(world, lane);
+                int met = Math.max(0, world.drawnFaces(position)) & lane.arms;
+                spans.add(new Lane(lane.identity, lane.option, lane.width, lane.arms, met, lane.bore, finish.paint, finish.secondary));
+            }
+        }
+        return List.copyOf(spans);
+    }
+
+    private void redrawFlanks() {
+        for (var side : new Direction[]{Direction.NORTH, Direction.WEST}) {
+            var at = worldPosition.relative(side);
+            if (level.hasChunkAt(at) && level.getBlockEntity(at) instanceof PipeRackBlockEntity rack) rack.redraw();
+        }
+    }
+
+    /** Forced removal of a flank retires each affected registration once, even with its owner unloaded. */
+    public void removeSpanningLanes() {
+        if (!(level instanceof ServerLevel server)) return;
+        FluidWorldAuthority.find(server.getServer()).ifPresent(world -> {
+            for (var lane : spanning(world)) {
+                world.remove(lane.identity);
+                var at = worldPosition.relative(flank(lane.option).getOpposite());
+                if (server.hasChunkAt(at) && server.getBlockEntity(at) instanceof PipeRackBlockEntity owner) {
+                    owner.removeLane(lane.identity);
+                    owner.refresh(true);
+                }
+            }
+        });
+        if (lanes.stream().anyMatch(lane -> RackGeometry.seamSide(lane.option) >= 0)) redrawFlanks();
+    }
+
     /**
      * Server: each lane takes its registered joints and bore (accepted input, as a laid pipe's joints do), and the arms it
      * meets a line through; with {@code neighbours}, the blocks next door redraw their side too.
@@ -409,20 +526,27 @@ public final class PipeRackBlockEntity extends ModelledBlockEntity implements Li
             next.add(copied != null && copied.option == lane.option && copied.width == lane.width && copied.arms == lane.arms ? copied.painted(lane.paint, lane.secondary) : lane);
         }
         if (!next.equals(lanes)) setLanes(next, null);
-        if (refreshDrawn()) sync();
+        redraw();
         if (neighbours) for (var direction : Direction.values()) {
             var at = worldPosition.relative(direction);
             if (!level.isLoaded(at)) continue;
             var neighbour = level.getBlockEntity(at);
             if (neighbour instanceof FluidDeviceBlockEntity pipe) pipe.refreshGeometry(pipe.bore(), false);
-            else if (neighbour instanceof PipeRackBlockEntity rack && rack.refreshDrawn()) rack.sync();
+            else if (neighbour instanceof PipeRackBlockEntity rack) rack.redraw();
             else if (neighbour instanceof EquipmentShellBlockEntity) EquipmentStructure.refreshNozzlesAt(level, at);
         }
     }
 
     /** Server: redraws the drawn state from the loaded neighbours ({@link #refreshDrawn}) and sends it to the clients when it changed. */
     public void redraw() {
-        if (refreshDrawn()) level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 2);
+        var previousJoined = joined;
+        if (!refreshDrawn()) return;
+        level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 2);
+        for (int i = 0; i < lanes.size(); i++)
+            if (RackGeometry.seamSide(lanes.get(i).option) >= 0 && (i >= previousJoined.length || previousJoined[i] != joined[i])) {
+                redrawFlanks();
+                break;
+            }
     }
 
     /**
@@ -435,13 +559,15 @@ public final class PipeRackBlockEntity extends ModelledBlockEntity implements Li
     private boolean refreshDrawn() {
         if (!(level instanceof ServerLevel server) || !server.getServer().isSameThread()) return false;
         var world = FluidWorldAuthority.find(server.getServer()).orElse(null);
+        var spans = world == null ? spanning : spanning(world);
         var next = new int[lanes.size()];
         for (int i = 0; i < lanes.size(); i++)
             next[i] = world == null ? i < joined.length ? joined[i] : 0 : Math.max(world.drawnFaces(position(lanes.get(i).option)), 0);
         int drawn = steel();
-        if (Arrays.equals(next, joined) && drawn == frame) return false;
+        if (Arrays.equals(next, joined) && drawn == frame && spanning.equals(spans)) return false;
         joined = next;
         frame = drawn;
+        spanning = spans;
         shape = null;
         return true;
     }
@@ -500,6 +626,7 @@ public final class PipeRackBlockEntity extends ModelledBlockEntity implements Li
         if (level != null && level.isClientSide()) CLIENT_RACKS.add(this);
         if (level instanceof ServerLevel serverLevel) FluidWorldAuthority.find(serverLevel.getServer()).ifPresent(this::bind);
         if (level instanceof ServerLevel serverLevel) {
+            if (rack().grid()) redraw();
             FluidWorldAuthority.find(serverLevel.getServer()).ifPresent(w -> w.controls().loaded(this));
             // A saved lead copy can outlive the lane whose cable used to feed it.
             for (var piece : pieces)
@@ -551,6 +678,8 @@ public final class PipeRackBlockEntity extends ModelledBlockEntity implements Li
         }catch(IllegalArgumentException invalid){wires.clear();}
         cables=List.copyOf(wires);
         var read = read(tag);
+        spanning = tag.contains("Spanning", Tag.TAG_COMPOUND) ? read(tag.getCompound("Spanning")).stream()
+                .filter(lane -> RackGeometry.seamSide(lane.option) >= 0).toList() : List.of();
         int[] readJoined = null;
         if (tag.contains("Joined", Tag.TAG_INT_ARRAY) && tag.getIntArray("Joined").length == read.size()) readJoined = tag.getIntArray("Joined");
         if (tag.contains("Frame", Tag.TAG_INT)) frame = tag.getInt("Frame") & RackGeometry.STEEL;
@@ -612,6 +741,7 @@ public final class PipeRackBlockEntity extends ModelledBlockEntity implements Li
         writeCables(tag);tag.put("LinePieces",LinePieces.save(pieces));
         tag.putIntArray("Joined", joined.clone());
         tag.putInt("Frame", frame);
+        if (!spanning.isEmpty()) tag.put("Spanning", write(spanning, new CompoundTag()));
         return tag;
     }
 
@@ -621,6 +751,8 @@ public final class PipeRackBlockEntity extends ModelledBlockEntity implements Li
         var drawn = drawnLanes();
         int along = along(), spools = 0;
         for (int i = 0; i < drawn.size(); i++) if (RackGeometry.spool(rack, drawn.get(i), along)) spools |= 1 << i;
-        return ModelData.of(DRAWN, new Drawn(rack, drawn, lanes.stream().map(Lane::paint).toList(), lanes.stream().map(Lane::secondary).toList(), spools,layingLanes()));
+        var spans = spanning.stream().map(lane -> new DrawnSpan(lane.drawn(lane.joints), lane.paint, lane.secondary)).toList();
+        return ModelData.of(DRAWN, new Drawn(rack, drawn, lanes.stream().map(Lane::paint).toList(),
+                lanes.stream().map(Lane::secondary).toList(), spools, layingLanes(), spans));
     }
 }

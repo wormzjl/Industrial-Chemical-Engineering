@@ -1,8 +1,10 @@
 package com.wormzjl.icheme.world.level.block;
 
 import com.wormzjl.icheme.science.equipment.PipeRoute;
+import com.wormzjl.icheme.science.equipment.RackGeometry;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.Item;
@@ -82,6 +84,12 @@ public final class LinePlacement {
      */
     public static PipeRoute.Result search(
             Level level, PipeAnchor start, PipeAnchor end, double outside, List<Lead> leads) {
+        return search(level, start, end, outside, leads, true);
+    }
+
+    public static PipeRoute.Result search(
+            Level level, PipeAnchor start, PipeAnchor end, double outside, List<Lead> leads,
+            boolean snapToPipeRack) {
         if (PipeAnchor.refuses(start, end, outside) != null || checkLeads(level, leads) != null)
             return new PipeRoute.Result(List.of(), List.of(), PipeRoute.Refusal.BLOCKED);
         return PipeRoute.search(
@@ -90,7 +98,8 @@ public final class LinePlacement {
                 end.end(),
                 outside,
                 space(level, leads),
-                PipeRoute.Limits.DEFAULT);
+                PipeRoute.Limits.DEFAULT,
+                snapToPipeRack);
     }
 
     public static Component check(
@@ -277,8 +286,20 @@ public final class LinePlacement {
      */
     public static Set<BlockPos> touched(Plan plan) {
         var cells = new HashSet<BlockPos>(plan.path());
-        for (var anchor : new PipeAnchor[] {plan.start(), plan.end()})
-            if (anchor != null && anchor.host() != null) cells.add(anchor.host());
+        for (int i = 0; i < plan.options().size(); i++) {
+            int seam = RackGeometry.seamSide(plan.options().get(i));
+            if (seam < 0) continue;
+            var side = Direction.values()[seam];
+            cells.add(plan.path().get(i).relative(side));
+            if (i > 0 && plan.options().get(i - 1) < 0) cells.add(plan.path().get(i - 1).relative(side));
+            if (i + 1 < plan.options().size() && plan.options().get(i + 1) < 0) cells.add(plan.path().get(i + 1).relative(side));
+        }
+        for (var anchor : new PipeAnchor[] {plan.start(), plan.end()}) {
+            if (anchor == null || anchor.host() == null) continue;
+            cells.add(anchor.host());
+            int seam = RackGeometry.seamSide(anchor.hostLane() - 1);
+            if (seam >= 0) cells.add(anchor.host().relative(Direction.values()[seam]));
+        }
         for (var lead : plan.leads()) {
             cells.add(lead.owner());
             cells.add(lead.entry());

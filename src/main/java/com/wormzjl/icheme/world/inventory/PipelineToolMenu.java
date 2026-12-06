@@ -22,15 +22,17 @@ public final class PipelineToolMenu extends AbstractContainerMenu {
     private final PipeLayingToolItem.Settings initialSettings;
     private final int initialPaint, initialSecondary;
     private final PipelineToolMode initialMode;
+    private final boolean initialSnapToPipeRack;
 
     public PipelineToolMenu(int id, Inventory inventory, RegistryFriendlyByteBuf buffer) {
         this(id, inventory, buffer.readEnum(InteractionHand.class), buffer.readVarInt(),
                 PipeLayingToolItem.Settings.STREAM_CODEC.decode(buffer), buffer.readInt(), buffer.readInt(),
-                buffer.readEnum(PipelineToolMode.class));
+                buffer.readEnum(PipelineToolMode.class), buffer.readBoolean());
     }
 
     private PipelineToolMenu(int id, Inventory inventory, InteractionHand hand, int selectedSlot,
-                             PipeLayingToolItem.Settings settings, int paint, int secondary, PipelineToolMode mode) {
+                             PipeLayingToolItem.Settings settings, int paint, int secondary, PipelineToolMode mode,
+                             boolean snapToPipeRack) {
         super(ModMenus.PIPELINE_TOOL.get(), id);
         this.hand = hand;
         this.selectedSlot = selectedSlot;
@@ -39,6 +41,7 @@ public final class PipelineToolMenu extends AbstractContainerMenu {
         initialPaint = Paint.line(paint) ? paint : Paint.BARE;
         initialSecondary = Paint.line(secondary) ? secondary : initialPaint;
         initialMode = mode;
+        initialSnapToPipeRack = snapToPipeRack;
     }
 
     public static void open(ServerPlayer player, InteractionHand hand) {
@@ -48,8 +51,9 @@ public final class PipelineToolMenu extends AbstractContainerMenu {
         int paint = PipeLayingToolItem.paint(stack);
         int secondary = PipeLayingToolItem.secondary(stack);
         var mode = PipeLayingToolItem.mode(stack);
+        boolean snapToPipeRack = PipeLayingToolItem.snapToPipeRack(stack);
         player.openMenu(new SimpleMenuProvider((id, inventory, owner) ->
-                new PipelineToolMenu(id, inventory, hand, slot, settings, paint, secondary, mode),
+                new PipelineToolMenu(id, inventory, hand, slot, settings, paint, secondary, mode, snapToPipeRack),
                 stack.getHoverName()), buffer -> {
             buffer.writeEnum(hand);
             buffer.writeVarInt(slot);
@@ -57,6 +61,7 @@ public final class PipelineToolMenu extends AbstractContainerMenu {
             buffer.writeInt(paint);
             buffer.writeInt(secondary);
             buffer.writeEnum(mode);
+            buffer.writeBoolean(snapToPipeRack);
         });
     }
 
@@ -64,9 +69,11 @@ public final class PipelineToolMenu extends AbstractContainerMenu {
     public int initialPaint() { return initialPaint; }
     public int initialSecondary() { return initialSecondary; }
     public PipelineToolMode initialMode() { return initialMode; }
+    public boolean initialSnapToPipeRack() { return initialSnapToPipeRack; }
 
     /** The packet handler has validated the held tool, diameter and both colors. */
-    public void save(PipeLayingToolItem.Settings settings, int paint, int secondary, PipelineToolMode mode) {
+    public void save(PipeLayingToolItem.Settings settings, int paint, int secondary, PipelineToolMode mode,
+                     boolean snapToPipeRack) {
         tool.set(ModItems.PIPE_LAYING_SETTINGS.get(), settings);
         if (paint == Paint.BARE) tool.remove(ModItems.PIPE_LAYING_PAINT.get());
         else tool.set(ModItems.PIPE_LAYING_PAINT.get(), paint);
@@ -74,6 +81,8 @@ public final class PipelineToolMenu extends AbstractContainerMenu {
         else tool.set(ModItems.PIPE_LAYING_SECONDARY.get(), secondary);
         if (mode == PipelineToolMode.PIPE) tool.remove(ModItems.PIPE_LAYING_MODE.get());
         else tool.set(ModItems.PIPE_LAYING_MODE.get(), mode);
+        if (snapToPipeRack) tool.remove(ModItems.PIPE_LAYING_SNAP_TO_RACK.get());
+        else tool.set(ModItems.PIPE_LAYING_SNAP_TO_RACK.get(), false);
     }
 
     @Override

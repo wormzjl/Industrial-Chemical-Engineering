@@ -1476,7 +1476,7 @@ public final class FluidNetwork {
     }
     /** Client to server: settings for the exact held tool. This does not edit or subscribe to a fluid process. */
     public record PipelineToolSave(int menuId, double diameter, int paint, int secondary,
-                                   PipelineToolMode mode) implements CustomPacketPayload {
+                                   PipelineToolMode mode, boolean snapToPipeRack) implements CustomPacketPayload {
         public static final Type<PipelineToolSave> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(IChemE.MOD_ID, "pipeline_tool_save"));
         public static final StreamCodec<RegistryFriendlyByteBuf, PipelineToolSave> STREAM_CODEC = StreamCodec.of(
                 (buffer, payload) -> {
@@ -1485,9 +1485,10 @@ public final class FluidNetwork {
                     buffer.writeInt(payload.paint());
                     buffer.writeInt(payload.secondary());
                     buffer.writeEnum(payload.mode());
+                    buffer.writeBoolean(payload.snapToPipeRack());
                 },
                 buffer -> new PipelineToolSave(buffer.readVarInt(), buffer.readDouble(), buffer.readInt(), buffer.readInt(),
-                        buffer.readEnum(PipelineToolMode.class)));
+                        buffer.readEnum(PipelineToolMode.class), buffer.readBoolean()));
 
         @Override public Type<? extends CustomPacketPayload> type() { return TYPE; }
     }
@@ -1564,7 +1565,8 @@ public final class FluidNetwork {
         tools.playToServer(PipelineToolSave.TYPE,PipelineToolSave.STREAM_CODEC,(payload,context)->{
             if(!(context.player() instanceof ServerPlayer player)||!(player.containerMenu instanceof PipelineToolMenu menu)
                     ||menu.containerId!=payload.menuId()||!menu.stillValid(player)||!PipeLayingToolItem.Settings.valid(payload.diameter())||!com.wormzjl.icheme.science.equipment.Paint.line(payload.paint())||!com.wormzjl.icheme.science.equipment.Paint.line(payload.secondary()))return;
-            menu.save(new PipeLayingToolItem.Settings(payload.diameter()),payload.paint(),payload.secondary(),payload.mode());
+            menu.save(new PipeLayingToolItem.Settings(payload.diameter()), payload.paint(), payload.secondary(),
+                    payload.mode(), payload.snapToPipeRack());
             // The screen closes after sending Save. Also sync the inventory menu so its cached copy carries the new target.
             player.inventoryMenu.broadcastChanges();
         });
@@ -1598,8 +1600,8 @@ public final class FluidNetwork {
     public static void requestInstruments(List<InstrumentTarget> watch,List<InstrumentTarget> unwatch){if(!watch.isEmpty()||!unwatch.isEmpty())PacketDistributor.sendToServer(new InstrumentWatch(watch,unwatch));}
     public static void saveGauge(int menu,GaugeSettings settings){PacketDistributor.sendToServer(new GaugeSave(menu,settings));}
     public static void savePipelineTool(int menuId, double diameter, int paint, int secondary,
-                                        PipelineToolMode mode) {
-        PacketDistributor.sendToServer(new PipelineToolSave(menuId, diameter, paint, secondary, mode));
+                                        PipelineToolMode mode, boolean snapToPipeRack) {
+        PacketDistributor.sendToServer(new PipelineToolSave(menuId, diameter, paint, secondary, mode, snapToPipeRack));
     }
     public static void openPipeLaying(boolean offHand){PacketDistributor.sendToServer(new PipeLayingOpen(offHand));}
 

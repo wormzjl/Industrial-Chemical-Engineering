@@ -23,6 +23,11 @@ public final class ModItems {
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<PipeLayingToolItem.Settings>> PIPE_LAYING_SETTINGS =
             COMPONENTS.register("pipe_laying_settings", () -> DataComponentType.<PipeLayingToolItem.Settings>builder()
                     .persistent(PipeLayingToolItem.Settings.CODEC).networkSynchronized(PipeLayingToolItem.Settings.STREAM_CODEC).build());
+    /** Automatic rack preference for fluid pipes. A tool without the component prefers racks. */
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<Boolean>> PIPE_LAYING_SNAP_TO_RACK =
+            COMPONENTS.register("pipe_laying_snap_to_rack", () -> DataComponentType.<Boolean>builder()
+                    .persistent(com.mojang.serialization.Codec.BOOL)
+                    .networkSynchronized(net.minecraft.network.codec.ByteBufCodecs.BOOL).build());
     /** The tool's primary paint, 0xRRGGBB; absent: bare steel ({@link com.wormzjl.icheme.science.equipment.Paint#BARE}). */
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<Integer>> PIPE_LAYING_PAINT = linePaint("pipe_laying_paint");
     /** The tool's secondary paint, 0xRRGGBB or bare; absent: the primary paint, as the flanges took before it existed. */

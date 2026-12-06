@@ -120,7 +120,7 @@ public final class LineAnchors {
                             new PipeAnchor.Fit(
                                     RackGeometry.width(
                                             PipeSizes.outsideOf(PipeSizes.code(host.outside()))),
-                                    RackGeometry.MAX_WIDTH,
+                                    rack.rack().grid() ? RackGeometry.GRID_MAX_WIDTH : RackGeometry.MAX_WIDTH,
                                     -1);
                 }
                 if (host.fluidTransition()

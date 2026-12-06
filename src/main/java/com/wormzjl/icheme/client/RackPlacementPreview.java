@@ -8,7 +8,6 @@ import com.wormzjl.icheme.registry.ModItems;
 import com.wormzjl.icheme.science.equipment.Mesh;
 import com.wormzjl.icheme.science.equipment.RackGeometry;
 import com.wormzjl.icheme.world.level.block.PipeRackBlock;
-import com.wormzjl.icheme.world.level.block.entity.PipeRackBlockEntity;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.RenderType;
@@ -36,29 +35,17 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * The pipe rack's placement preview (batch 2026-12-01-equipment-visual-refinements, VERTICAL_RACK_PLAN 3.4; owner D4:
- * "Same item and add placement preview"). While the player holds the pipe rack item and aims where a click would place
- * it, the client draws that rack translucent before the click: its frame with the steel its neighbours give it, the bars
- * of its row's positions, and position 0's bar with an arrow along its facing ({@link RackGeometry#preview}), so that a
- * vertical rack (a steep look, or a tower below or above) is never placed by mistake. A cell the rack cannot take is
- * drawn red.
- *
- * <p>Client only: it reads the blocks the client has loaded and calls the server's own shape rule
- * ({@link PipeRackBlock#placed}); the server decides again at the click. Nothing here touches process state, sends a
- * packet or waits for the engine (AGENTS.md, engine schedule).</p>
- */
+/** Shows the support that would join the racks next to the placement cell. A blocked placement is drawn red. */
 @EventBusSubscriber(modid = IChemE.MOD_ID, value = Dist.CLIENT)
 public final class RackPlacementPreview {
     private static final ResourceLocation PLATE = ResourceLocation.fromNamespaceAndPath(IChemE.MOD_ID, "block/painted_shell");
     private static final RenderType TYPE = RenderType.entityTranslucentCull(InventoryMenu.BLOCK_ATLAS);
-    /** The frame in the laying tool's ghost blue, the row's bars paler, position 0 and the arrow amber; a cell the rack cannot take red. */
-    static final int FRAME = 0xB0D8FF, ROW = 0xE6F2FF, MARK = 0xFFB020, REFUSED = LineToolMarkers.REFUSED, ALPHA = 140;
+    private static final int FRAME = 0xB0D8FF, ALPHA = 140;
     /** Previews kept for the frames shown; a frame is its shape and its steel bits, a handful in play. */
     private static final int CACHE = 32;
-    private static final Map<RackGeometry.Rack, RackGeometry.Preview> PREVIEWS = new LinkedHashMap<>(CACHE, .75F, true) {
+    private static final Map<RackGeometry.Rack, List<Mesh.Polygon>> PREVIEWS = new LinkedHashMap<>(CACHE, .75F, true) {
         @Override
-        protected boolean removeEldestEntry(Map.Entry<RackGeometry.Rack, RackGeometry.Preview> eldest) {
+        protected boolean removeEldestEntry(Map.Entry<RackGeometry.Rack, List<Mesh.Polygon>> eldest) {
             return size() > CACHE;
         }
     };
@@ -85,11 +72,9 @@ public final class RackPlacementPreview {
         var context = new BlockPlaceContext(player, hand, player.getItemInHand(hand), block);
         var cell = context.getClickedPos();
         if (level.isOutsideBuildHeight(cell) || !level.hasChunkAt(cell)) return null;
-        var state = ModBlocks.PIPE_RACK.get().placed(level, cell, context.getHorizontalDirection(), PipeRackBlock.steep(player), context.isSecondaryUseActive());
-        var rack = PipeRackBlock.rack(state);
-        int steel = RackGeometry.steel(PipeRackBlock.neighbours(level, cell), rack, along(rack, cell), PipeRackBlockEntity.BARE);
+        var state = ModBlocks.PIPE_RACK.get().getStateForPlacement(context);
         boolean refused = !context.canPlace() || !level.isUnobstructed(state, cell, CollisionContext.of(player)) || !level.getWorldBorder().isWithinBounds(cell);
-        return new Shown(cell, RackGeometry.framed(rack, steel, RackGeometry.BEAM_TOP), refused);
+        return new Shown(cell, PipeRackBlock.gridFrame(level, cell), refused);
     }
 
     /** The hand that would place a rack: the main hand holding one, else the off hand holding one beside an empty main hand. */
@@ -99,29 +84,18 @@ public final class RackPlacementPreview {
         return player.getMainHandItem().isEmpty() && player.getOffhandItem().is(rack) ? InteractionHand.OFF_HAND : null;
     }
 
-    /** {@code cell}'s world coordinate along {@code rack}'s run, as its block entity counts it for its steel. */
-    private static int along(RackGeometry.Rack rack, BlockPos cell) {
-        return switch (RackGeometry.runAxis(rack)) {
-            case 0 -> cell.getX();
-            case 1 -> cell.getY();
-            default -> cell.getZ();
-        };
-    }
-
     @SubscribeEvent
     public static void render(RenderLevelStageEvent event) {
         var at = shown;
         if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_PARTICLES || at == null) return;
         var mc = Minecraft.getInstance();
         var sprite = mc.getModelManager().getAtlas(InventoryMenu.BLOCK_ATLAS).getSprite(PLATE);
-        var preview = PREVIEWS.computeIfAbsent(at.frame, RackGeometry::preview);
+        var preview = PREVIEWS.computeIfAbsent(at.frame, frame -> RackGeometry.polygons(frame, List.of()));
         var buffers = mc.renderBuffers().bufferSource();
         var consumer = buffers.getBuffer(TYPE);
         var camera = event.getCamera().getPosition();
         var pose = event.getPoseStack();
-        ghost(consumer, pose, camera, sprite, at.cell, preview.frame(), at.refused ? REFUSED : FRAME);
-        ghost(consumer, pose, camera, sprite, at.cell, preview.row(), at.refused ? REFUSED : ROW);
-        ghost(consumer, pose, camera, sprite, at.cell, preview.marks(), at.refused ? REFUSED : MARK);
+        ghost(consumer, pose, camera, sprite, at.cell, preview, at.refused ? LineToolMarkers.REFUSED : FRAME);
         buffers.endBatch(TYPE);
     }
 

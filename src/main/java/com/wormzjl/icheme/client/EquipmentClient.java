@@ -83,12 +83,18 @@ public final class EquipmentClient {
             return paint != Paint.BARE ? Paint.tint(paint) : -1;
         }, ModBlocks.FLUID_PIPE.get());
         event.register((state, level, position, tint) -> {
-            if (level != null && position != null && level.getBlockEntity(position) instanceof PipeRackBlockEntity rack)
-                for (var lane : rack.lanes()) {
-                    if (lane.option() != tint >> 1) continue;
-                    int paint = (tint & 1) == Paint.STRUCTURE ? lane.secondary() : lane.paint();
-                    return paint != Paint.BARE ? Paint.tint(paint) : -1;
-                }
+            if (level == null || position == null || !(level.getBlockEntity(position) instanceof PipeRackBlockEntity rack)) return -1;
+            for (var lane : rack.lanes()) {
+                if (lane.option() != tint >> 1) continue;
+                int paint = (tint & 1) == Paint.STRUCTURE ? lane.secondary() : lane.paint();
+                return paint != Paint.BARE ? Paint.tint(paint) : -1;
+            }
+            var drawn = rack.getModelData().get(PipeRackBlockEntity.DRAWN);
+            if (drawn != null) for (var span : drawn.spanning()) {
+                if (span.lane().option() != tint >> 1) continue;
+                int paint = (tint & 1) == Paint.STRUCTURE ? span.secondary() : span.paint();
+                return paint != Paint.BARE ? Paint.tint(paint) : -1;
+            }
             return -1;
         }, ModBlocks.PIPE_RACK.get());
     }

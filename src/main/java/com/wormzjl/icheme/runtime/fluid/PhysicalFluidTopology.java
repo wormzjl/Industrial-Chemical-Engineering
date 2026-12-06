@@ -1,6 +1,8 @@
 package com.wormzjl.icheme.runtime.fluid;
 
 import com.wormzjl.icheme.science.equipment.HeatSides;
+import com.wormzjl.icheme.science.equipment.PipeSizes;
+import com.wormzjl.icheme.science.equipment.RackGeometry;
 import com.wormzjl.icheme.science.fluid.network.*;
 import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler;
 import java.util.*;
@@ -15,26 +17,30 @@ public final class PhysicalFluidTopology {
     }
     /**
      * A device's place: its block, and for a pipe in a rack its lane (batch 2026-10-26-pipe-laying-system, plan 5.1): 0
-     * for the block itself, else one more than the lane's option in its cell, 1 to {@link #RACK_PLACES} (RACK_LAYERS_PLAN I1:
-     * a tier lane's first position and side level, or a crossing level). Lanes in one rack cell take different options, so
+     * for the block itself, else one more than the lane's option in its cell (RACK_LAYERS_PLAN I1:
+     * a tier lane's first position and side level, a crossing level, or a shared tier). Lanes in one rack cell take different options, so
      * each has its own place.
      */
     public record Position(String dimension,int x,int y,int z,int lane) {
         public Position(String dimension,int x,int y,int z){this(dimension,x,y,z,0);}
-        public Position {Objects.requireNonNull(dimension);if(dimension.isBlank())throw new IllegalArgumentException("Missing dimension");if(lane<0||lane>PORT_LANE)throw new IllegalArgumentException("Invalid rack lane "+lane);}
+        public Position {Objects.requireNonNull(dimension);if(dimension.isBlank())throw new IllegalArgumentException("Missing dimension");if(lane!=0&&lane!=PORT_LANE&&!RackGeometry.isRackLane(lane))throw new IllegalArgumentException("Invalid rack lane "+lane);}
         Position offset(Direction d){return new Position(dimension,Math.addExact(x,d.x),Math.addExact(y,d.y),Math.addExact(z,d.z),lane);}
         public Position withLane(int value){return value==lane?this:new Position(dimension,x,y,z,value);}
     }
     /** A rack lane's places (options) in its cell, and its widest width in positions (RACK_LAYERS_PLAN, RD10). */
     public static final int RACK_PLACES=14,RACK_WIDTH=4;
     /**
-     * The place of a running column's port in its cell (batch 2026-10-28-column-operation, plan 4.2): one past the rack
-     * lanes. A port stands in the cell inside a boundary valve, beside the suspended device there, and meets the valve
+     * The saved place of a running column's port in its cell (batch 2026-10-28-column-operation, plan 4.2): 15,
+     * one past the original rack lanes. A port stands in the cell inside a boundary valve, beside the suspended device there, and meets the valve
      * alone ({@link #across}).
      */
-    public static final int PORT_LANE=RACK_PLACES+1;
+    public static final int PORT_LANE=15;
     /** Whether a rack lane of number lane (option + 1) may be slots positions wide: a tier lane within its four positions, a crossing one wide. */
-    public static boolean laneFits(int lane,int slots){return lane>=1&&lane<=RACK_PLACES&&slots>=1&&slots<=RACK_WIDTH&&(lane<=12?(lane-1)%4+slots<=4:slots==1);}
+    public static boolean laneFits(int lane,int slots) {
+        if (!RackGeometry.isRackLane(lane)) return false;
+        if (RackGeometry.seamSide(lane - 1) >= 0) return slots == 5 || slots == 6;
+        return slots >= 1 && slots <= RACK_WIDTH && (lane <= 12 ? (lane - 1) % 4 + slots <= 4 : slots == 1);
+    }
     /** A reservoir's phase outlet, a mover's explicitly directed process connection, or a heat side's inlet or outlet. Stable checkpoint codes. */
     public enum ConnectionRole {
         VESSEL(0),SUCTION(1),DISCHARGE(2),INLET(3),OUTLET(4),
@@ -170,6 +176,14 @@ public final class PhysicalFluidTopology {
             if(converter&&!onPortLane&&!(kind==TopologyCompiler.Kind.GENERATOR&&ports.isEmpty()&&position.lane()==0))throw new IllegalArgumentException("A converter's port stands in its vessel's port lane");
             boolean sink=(burner&&kind==TopologyCompiler.Kind.VOID)||flare||outlet||fired||chimney||engine;
             if(position.lane()==0||onPortLane?slots!=0||points!=0:!laneFits(position.lane(),slots)||(points>>>60)!=0)throw new IllegalArgumentException("Invalid rack lane "+position.lane()+" of "+slots+" positions");
+            int seamSide = position.lane() > 0 ? RackGeometry.seamSide(position.lane() - 1) : -1;
+            if (seamSide >= 0) {
+                int axis = seamSide == Direction.NORTH.ordinal() ? Direction.WEST.ordinal() : Direction.NORTH.ordinal();
+                int arms = 3 << axis;
+                if (kind != TopologyCompiler.Kind.PIPE || !ports.isEmpty() || (joints & ~arms) != 0 || (arms & 1 << facing.ordinal()) == 0
+                        || geometry.diameter() > PipeSizes.MAX_LINE_BORE || slots != RackGeometry.width(PipeSizes.drawn(geometry.diameter())))
+                    throw new IllegalArgumentException("A shared rack tier takes one straight fluid pipe");
+            }
             if(suspendedBy<0||onPortLane&&suspendedBy!=0)throw new IllegalArgumentException("Invalid column suspension");
             if(held&&onPortLane)throw new IllegalArgumentException("A column's port has no block to hold");
             // A column's port (plan 4.2): a void or a generator meeting its valve through one face of its own cell.
@@ -504,7 +518,11 @@ public final class PhysicalFluidTopology {
             // A lane: the plain device in the next cell, or the lane there whose point on the shared face is this lane's.
             var plain=at.apply(next.withLane(0));if(plain!=null)return plain;
             int point=from.point(direction);
-            for(int lane=1;lane<=RACK_PLACES;lane++){var candidate=at.apply(next.withLane(lane));if(candidate!=null&&device.apply(candidate).jointAt(back)&&device.apply(candidate).point(back)==point)return candidate;}
+            for(int lane=1;lane<=RackGeometry.OPTIONS;lane++){
+                if (!RackGeometry.isRackLane(lane)) continue;
+                var candidate=at.apply(next.withLane(lane));
+                if(candidate!=null&&device.apply(candidate).jointAt(back)&&device.apply(candidate).point(back)==point)return candidate;
+            }
             return null;
         }
         // A running column's port stands in the cell inside its valve, beside the suspended device there (plan 4.2): it is
@@ -514,7 +532,11 @@ public final class PhysicalFluidTopology {
         var found=at.apply(next);
         if(found!=null)return found;
         if(from.kind!=TopologyCompiler.Kind.PIPE||!from.ports.isEmpty())return null;
-        for(int lane=1;lane<=RACK_PLACES;lane++){var candidate=at.apply(next.withLane(lane));if(candidate!=null&&device.apply(candidate).jointAt(back))return candidate;}
+        for(int lane=1;lane<=RackGeometry.OPTIONS;lane++){
+            if (!RackGeometry.isRackLane(lane)) continue;
+            var candidate=at.apply(next.withLane(lane));
+            if(candidate!=null&&device.apply(candidate).jointAt(back))return candidate;
+        }
         return null;
     }
     /** The identity of the device the compiled topology joins across this contact, or null. */

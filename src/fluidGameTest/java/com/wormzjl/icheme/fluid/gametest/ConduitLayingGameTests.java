@@ -431,7 +431,7 @@ public final class ConduitLayingGameTests {
         level.setBlock(at, ModBlocks.PIPE_RACK.get().defaultBlockState(), 3);
         var rack = (PipeRackBlockEntity) level.getBlockEntity(at);
         for (var medium : CableMedium.values()) {
-            int arms = RackGeometry.runs(rack.rack());
+            int arms = 1 << Direction.NORTH.ordinal() | 1 << Direction.SOUTH.ordinal();
             var lane =
                     new RackGeometry.Lane(
                             0,

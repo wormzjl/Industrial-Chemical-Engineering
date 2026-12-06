@@ -302,6 +302,7 @@ public final class LinePieces {
     }
 
     public static LineTarget target(Level level, LineTarget target, LineProfile profile) {
+        if (profile == LineProfile.FLUID) return PipeRackBlockEntity.target(level, target);
         if (!(level.getBlockState(target.clicked()).getBlock() instanceof LinePieceBlock))
             return target;
         var match =

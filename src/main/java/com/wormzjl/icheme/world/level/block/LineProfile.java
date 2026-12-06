@@ -43,11 +43,17 @@ public enum LineProfile {
                 bore,
                 this == FLUID ? PipeSizes.outside(bore) : medium().outside(),
                 PipeLayingToolItem.paint(tool),
-                PipeLayingToolItem.secondary(tool));
+                PipeLayingToolItem.secondary(tool),
+                this != FLUID || PipeLayingToolItem.snapToPipeRack(tool));
     }
 
     public record Settings(
-            LineProfile profile, double bore, double outside, int paint, int secondary) {
+            LineProfile profile, double bore, double outside, int paint, int secondary,
+            boolean snapToPipeRack) {
+        public Settings(LineProfile profile, double bore, double outside, int paint, int secondary) {
+            this(profile, bore, outside, paint, secondary, true);
+        }
+
         public Settings {
             if (profile == null
                     || !Double.isFinite(bore)

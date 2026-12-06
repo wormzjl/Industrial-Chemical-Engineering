@@ -54,6 +54,10 @@ public final class PipeLayingToolItem extends Item {
     public static boolean power(ItemStack stack) { return mode(stack) == PipelineToolMode.POWER; }
     public static boolean conduit(ItemStack stack) { return data(stack) || power(stack); }
 
+    public static boolean snapToPipeRack(ItemStack stack) {
+        return stack.getOrDefault(ModItems.PIPE_LAYING_SNAP_TO_RACK.get(), true);
+    }
+
     public static com.wormzjl.icheme.science.equipment.CableMedium medium(ItemStack stack) {
         return power(stack) ? com.wormzjl.icheme.science.equipment.CableMedium.POWER
                 : com.wormzjl.icheme.science.equipment.CableMedium.DATA;

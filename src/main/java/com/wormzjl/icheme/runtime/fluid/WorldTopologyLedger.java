@@ -150,19 +150,19 @@ public final class WorldTopologyLedger {
     static boolean named(String name){return name!=null&&!name.isEmpty()&&com.wormzjl.icheme.science.equipment.DeviceName.clean(name).equals(name);}
     /**
      * A rack cell's shape (schema 9), in {@code RackGeometry}'s corner order, by {@code PipeRackBlock.Shape}'s names. Saved by
-     * name: new shapes go last. {@code VERTICAL}, a vertical rack's (appended in schema 37, batch
-     * 2026-12-01-equipment-visual-refinements).
+     * name: new shapes go last. {@code GRID} represents a direction-neutral support.
      */
-    public enum RackShape { STRAIGHT, BACK_LEFT, BACK_RIGHT, FRONT_LEFT, FRONT_RIGHT, TEE, VERTICAL }
+    public enum RackShape { STRAIGHT, BACK_LEFT, BACK_RIGHT, FRONT_LEFT, FRONT_RIGHT, TEE, VERTICAL, GRID }
     /**
-     * The frame of the rack cell a lane lies in (schema 9): its horizontal facing (a vertical rack's orders its row) and its shape, decided once when the
-     * player placed it. A lane's face points do not fix it (a straight cell and a tee's leg give the same points), so the
-     * registry keeps it to place a lost rack cell again. Kept per lane identity, so it leaves with its lane.
+     * The frame of the rack cell a lane lies in: its horizontal basis and shape. Grid supports use the north basis
+     * irrespective of the line's travel direction. The registry uses this frame to put a lost support back.
      */
     public record RackFrame(PhysicalFluidTopology.Direction facing,RackShape shape) {
         public RackFrame {
             Objects.requireNonNull(facing);Objects.requireNonNull(shape);
             if(facing==PhysicalFluidTopology.Direction.UP||facing==PhysicalFluidTopology.Direction.DOWN)throw new IllegalArgumentException("A rack faces a horizontal direction");
+            if (shape == RackShape.GRID && facing != PhysicalFluidTopology.Direction.NORTH)
+                throw new IllegalArgumentException("A grid rack uses the north basis");
         }
     }
     /** A line's two paints, each 0xRRGGBB or {@link com.wormzjl.icheme.science.equipment.Paint#BARE}. */

@@ -35,6 +35,23 @@ class PipeRackGeometryTest {
     private static final Cell O = new Cell(0, 0, 0);
 
     @Test
+    void gridRackSharesSteelAndSlicesWidePipeOverTheJoinedSeam() {
+        var grid = new RackGeometry.Rack(RackGeometry.GRID_FACING, RackGeometry.GRID);
+        var alone = RackGeometry.framed(grid, RackGeometry.steel(face -> null, grid, 0, 0), RackGeometry.BEAM_TOP);
+        var joined = RackGeometry.framed(grid, RackGeometry.steel(face -> face == 4 ? grid : null, grid, 0, 0), RackGeometry.BEAM_TOP);
+        assertTrue(RackGeometry.members(joined).size() < RackGeometry.members(alone).size());
+        int code = PipeSizes.code(.95);
+        int width = RackGeometry.width(PipeSizes.outsideOf(code));
+        var aimed = RackGeometry.aim(grid, List.of(), .95, new double[]{.2, 0, .8}, 1 << 4);
+        assertNotNull(aimed);
+        assertEquals(4, RackGeometry.seamSide(aimed.option()));
+        var lane = new RackGeometry.Lane(aimed.option(), width, 3 << 2, 0, code);
+        assertTrue(RackGeometry.envelope(grid, lane).getFirst()[0] < 0);
+        assertFalse(RackGeometry.laneSlice(grid, lane, false, RenderDetail.NORMAL, 0, 0).isEmpty());
+        assertFalse(RackGeometry.laneSlice(grid, lane, false, RenderDetail.NORMAL, -1, 0).isEmpty());
+    }
+
+    @Test
     void aLineTakesThePositionsItsSizeNeedsAndRestsOnTheBeam() {
         assertEquals(1, RackGeometry.width(.168), "6 inch");
         assertEquals(2, RackGeometry.width(.356), "14 inch");

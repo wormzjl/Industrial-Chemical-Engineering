@@ -346,11 +346,7 @@ public final class RegistryFirstGameTests {
         for (var at : placed) level.setBlock(at, Blocks.AIR.defaultBlockState(), 3);
         level.setBlock(west, ModBlocks.FLUID_RESERVOIR.get().defaultBlockState(), 3);
         level.setBlock(south, ModBlocks.FLUID_RESERVOIR.get().defaultBlockState(), 3);
-        // As the laying test places them: one looking east, a corner at its end looking south, one more south of it.
-        var racks = ModBlocks.PIPE_RACK.get();
-        level.setBlock(straight, racks.placed(level, straight, Direction.EAST, false), 3);
-        level.setBlock(corner, racks.placed(level, corner, Direction.SOUTH, false), 3);
-        level.setBlock(turned, racks.placed(level, turned, Direction.SOUTH, false), 3);
+        placeRackCorner(level, straight, corner, turned);
         var player = FakePlayerFactory.get(level, new GameProfile(UUID.randomUUID(), "RegistryFirstRack"));
         player.setGameMode(GameType.SURVIVAL);
         player.setPos(west.getX() + 2.5, west.getY(), west.getZ() - 1.5);
@@ -589,11 +585,7 @@ public final class RegistryFirstGameTests {
         for (var at : placed) level.setBlock(at, Blocks.AIR.defaultBlockState(), 3);
         level.setBlock(west, ModBlocks.FLUID_RESERVOIR.get().defaultBlockState(), 3);
         level.setBlock(south, ModBlocks.FLUID_RESERVOIR.get().defaultBlockState(), 3);
-        // The racks of GameTest e, and a painted tool.
-        var racks = ModBlocks.PIPE_RACK.get();
-        level.setBlock(straight, racks.placed(level, straight, Direction.EAST, false), 3);
-        level.setBlock(corner, racks.placed(level, corner, Direction.SOUTH, false), 3);
-        level.setBlock(turned, racks.placed(level, turned, Direction.SOUTH, false), 3);
+        placeRackCorner(level, straight, corner, turned);
         var player = FakePlayerFactory.get(level, new GameProfile(UUID.randomUUID(), "RegistryFirstLearning"));
         player.setGameMode(GameType.SURVIVAL);
         player.setPos(west.getX() + 2.5, west.getY(), west.getZ() - 1.5);
@@ -978,6 +970,13 @@ public final class RegistryFirstGameTests {
     }
 
     /** A creative motor at {@code motor} facing east, and shafts along X at {@code line}, placed as a player places them. */
+    private static void placeRackCorner(ServerLevel level, BlockPos straight, BlockPos corner, BlockPos turned) {
+        var rack = ModBlocks.PIPE_RACK.get().defaultBlockState().setValue(PipeRackBlock.SHAPE, PipeRackBlock.Shape.STRAIGHT);
+        level.setBlock(straight, rack.setValue(PipeRackBlock.FACING, Direction.EAST), 3);
+        level.setBlock(corner, rack.setValue(PipeRackBlock.FACING, Direction.SOUTH).setValue(PipeRackBlock.SHAPE, PipeRackBlock.Shape.FRONT_RIGHT), 3);
+        level.setBlock(turned, rack.setValue(PipeRackBlock.FACING, Direction.SOUTH), 3);
+    }
+
     private static void shaftLine(ServerLevel level, BlockPos motor, List<BlockPos> line) {
         level.setBlock(motor, ModBlocks.CREATIVE_MOTOR.get().defaultBlockState().setValue(CreativeMotorBlock.FACING, Direction.EAST), 3);
         for (var at : line) level.setBlock(at, ModBlocks.SHAFT.get().defaultBlockState().setValue(ShaftBlock.AXIS, Direction.Axis.X), 3);

@@ -312,6 +312,7 @@
       {"anchor": "title"},
       {"anchor": "mode:pipe"},
       {"anchor": "bore"},
+      {"anchor": "snap:on"},
       {"anchor": "channel:0"},
       {"anchor": "custom"},
       {"anchor": "bare"},

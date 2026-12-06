@@ -4,6 +4,7 @@ import com.wormzjl.icheme.science.equipment.TurbineExhaustLayout;
 import com.wormzjl.icheme.science.equipment.ShapeRasterizer;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
 import com.wormzjl.icheme.science.equipment.Paint;
+import com.wormzjl.icheme.science.equipment.RackGeometry;
 import com.wormzjl.icheme.IChemE;
 import com.wormzjl.icheme.science.fluid.network.*;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
@@ -19,6 +20,7 @@ import com.wormzjl.icheme.world.level.block.ExchangerPipeConnection;
 import com.wormzjl.icheme.world.level.block.EquipmentShellBlock;
 import com.wormzjl.icheme.world.level.block.FluidDeviceBlock;
 import com.wormzjl.icheme.world.level.block.LinePlacement;
+import com.wormzjl.icheme.world.level.block.LineTarget;
 import com.wormzjl.icheme.world.level.block.PipeRackBlock;
 import com.wormzjl.icheme.world.level.block.Positions;
 import com.wormzjl.icheme.world.level.block.entity.EquipmentShellBlockEntity;
@@ -1943,6 +1945,12 @@ public final class FluidWorldAuthority implements AutoCloseable {
                 || !Paint.line(primary) || !Paint.line(secondary) || !LinePlacement.editable(player, at)
                 || !player.mayUseItemAt(at, face, tool)) return PAINT_REFUSED;
         var level = player.serverLevel();
+        var local = new Vec3(Math.clamp(hit.x - at.getX(), 0, 1), Math.clamp(hit.y - at.getY(), 0, 1),
+                Math.clamp(hit.z - at.getZ(), 0, 1));
+        var target = PipeRackBlockEntity.target(level, new LineTarget(null, at, face, local, 0));
+        at = target.clicked();
+        face = target.face();
+        if (!LinePlacement.editable(player, at) || !player.mayUseItemAt(at, face, tool)) return PAINT_REFUSED;
         var position = Positions.of(level, at);
         long identity;
         var clicked = level.getBlockEntity(at);
@@ -1950,9 +1958,15 @@ public final class FluidWorldAuthority implements AutoCloseable {
                 && block.kind() == TopologyCompiler.Kind.PIPE) {
             identity = pipe.fluidIdentity();
         } else if (clicked instanceof PipeRackBlockEntity rack && rack.getBlockState().getBlock() instanceof PipeRackBlock) {
-            var pick = rack.pick(hit.x - at.getX(), hit.y - at.getY(), hit.z - at.getZ());
-            if (pick.lane() < 0) return 0;
-            var lane = rack.lanes().get(pick.lane());
+            PipeRackBlockEntity.Lane lane;
+            if (target.lane() > 0) {
+                lane = rack.lanes().stream().filter(candidate -> candidate.option() + 1 == target.lane()).findFirst().orElse(null);
+                if (lane == null) return PAINT_REFUSED;
+            } else {
+                var pick = rack.pick(local.x, local.y, local.z);
+                if (pick.lane() < 0) return 0;
+                lane = rack.lanes().get(pick.lane());
+            }
             position = new PhysicalFluidTopology.Position(position.dimension(), at.getX(), at.getY(), at.getZ(), lane.option() + 1);
             identity = lane.identity();
         } else return 0;
@@ -1972,6 +1986,12 @@ public final class FluidWorldAuthority implements AutoCloseable {
             var cell = new BlockPos(pos.x(), pos.y(), pos.z());
             if (device.held() || !LinePlacement.editable(player, cell)
                     || !player.mayUseItemAt(cell, face, tool)) return PAINT_REFUSED;
+            int seam = RackGeometry.seamSide(pos.lane() - 1);
+            if (seam >= 0) {
+                var flank = cell.relative(Direction.values()[seam]);
+                if (!LinePlacement.editable(player, flank) || !player.mayUseItemAt(flank, face, tool))
+                    return PAINT_REFUSED;
+            }
             var copy = level.getBlockEntity(cell);
             if (copy instanceof FluidDeviceBlockEntity pipe && !pipe.isRemoved() && pipe.fluidIdentity() == device.id()
                     && pipe.getBlockState().getBlock() instanceof FluidDeviceBlock && pipe.standsFor(device)) {

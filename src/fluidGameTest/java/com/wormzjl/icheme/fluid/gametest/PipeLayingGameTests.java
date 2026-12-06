@@ -31,6 +31,7 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.util.FakePlayerFactory;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -141,12 +142,10 @@ public final class PipeLayingGameTests {
         for (var at : placed) level.setBlock(at, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 3);
         level.setBlock(west, ModBlocks.FLUID_RESERVOIR.get().defaultBlockState(), 3);
         level.setBlock(south, ModBlocks.FLUID_RESERVOIR.get().defaultBlockState(), 3);
-        // Placed as a player places them (RACK_JUNCTION_PLAN J2), each facing the look: one looking east; the next at its
-        // end looking south, a corner from the run towards the look; one more south of it, on along the turned run.
-        var racks = ModBlocks.PIPE_RACK.get();
-        level.setBlock(straight, racks.placed(level, straight, Direction.EAST, false), 3);
-        level.setBlock(corner, racks.placed(level, corner, Direction.SOUTH, false), 3);
-        level.setBlock(turned, racks.placed(level, turned, Direction.SOUTH, false), 3);
+        var rackState = ModBlocks.PIPE_RACK.get().defaultBlockState().setValue(PipeRackBlock.SHAPE, PipeRackBlock.Shape.STRAIGHT);
+        level.setBlock(straight, rackState.setValue(PipeRackBlock.FACING, Direction.EAST), 3);
+        level.setBlock(corner, rackState.setValue(PipeRackBlock.FACING, Direction.SOUTH).setValue(PipeRackBlock.SHAPE, PipeRackBlock.Shape.FRONT_RIGHT), 3);
+        level.setBlock(turned, rackState.setValue(PipeRackBlock.FACING, Direction.SOUTH), 3);
         var player = FakePlayerFactory.get(level, new GameProfile(UUID.randomUUID(), "PipeRackTest"));
         player.setGameMode(GameType.SURVIVAL);
         player.setPos(west.getX() + 2.5, west.getY(), west.getZ() - 1.5);
@@ -260,6 +259,54 @@ public final class PipeLayingGameTests {
         }
     }
 
+    @GameTest(template = "empty", timeoutTicks = 100, batch = "rack-grid-seam")
+    public static void aWidePipeUsesBothGridSupportsAndComesOutFromEitherSide(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var world = FluidWorldAuthority.find(level.getServer()).orElseThrow();
+        var owner = helper.absolutePos(new BlockPos(2, 1, 2));
+        var flank = owner.west();
+        var support = ModBlocks.PIPE_RACK.get().defaultBlockState();
+        level.setBlock(owner, support, 3);
+        level.setBlock(flank, support, 3);
+        var player = FakePlayerFactory.get(level, new GameProfile(UUID.randomUUID(), "PipeRackSpanTest"));
+        player.setGameMode(GameType.SURVIVAL);
+        player.setPos(owner.getX() + .5, owner.getY(), owner.getZ() - 1.5);
+        var tool = new ItemStack(ModItems.PIPE_LAYING_TOOL.get());
+        double bore = PipeSizes.MAX_LINE_BORE;
+        tool.set(ModItems.PIPE_LAYING_SETTINGS.get(), new PipeLayingToolItem.Settings(bore));
+        player.setItemInHand(InteractionHand.MAIN_HAND, tool);
+        player.getInventory().add(new ItemStack(ModItems.FLUID_PIPE.get()));
+        try {
+            var click = new PipeAnchor.Click(owner, Direction.UP, new Vec3(.3, .5, .1));
+            var resolved = PipeAnchor.resolve(level, click, PipeSizes.outside(bore));
+            var anchor = resolved.anchor();
+            helper.assertTrue(anchor != null && anchor.aim() != null
+                            && RackGeometry.seamSide(anchor.aim().option()) == Direction.WEST.ordinal(),
+                    "The paired racks do not accept the widest pipe: " + resolved);
+            var refusal = LayingTestCommands.lay(player, InteractionHand.MAIN_HAND, click, click,
+                    List.of(owner), List.of(anchor.aim().option()));
+            helper.assertTrue(refusal == null, "The wide pipe lay was refused: " + refusal);
+            var ownerRack = (PipeRackBlockEntity) level.getBlockEntity(owner);
+            var flankRack = (PipeRackBlockEntity) level.getBlockEntity(flank);
+            var installed = ownerRack.lanes().getFirst();
+            helper.assertTrue(ownerRack.lanes().size() == 1 && flankRack.lanes().isEmpty() && flankRack.hasSpanningLane(),
+                    "The wide pipe did not reserve the neighboring support");
+            helper.assertTrue(PipeAnchor.resolve(level, new PipeAnchor.Click(flank, Direction.UP, new Vec3(.5, .5, .1)),
+                    PipeSizes.drawn(.1)).anchor() == null, "Another pipe could claim a support already occupied by the span");
+            var fromFlank = new PipeAnchor.Click(flank, Direction.UP, new Vec3(.95, .5, .5));
+            var removed = LayingTestCommands.dismantle(player, InteractionHand.MAIN_HAND, fromFlank);
+            helper.assertTrue(removed == null, "The wide pipe could not be dismantled from the neighboring support: " + removed);
+            helper.assertTrue(ownerRack.lanes().isEmpty() && !flankRack.hasSpanningLane()
+                    && !world.registrations().containsKey(installed.identity()), "Dismantling left a rack lane or span behind");
+            helper.assertTrue(level.getBlockState(owner).is(ModBlocks.PIPE_RACK.get()) && level.getBlockState(flank).is(ModBlocks.PIPE_RACK.get())
+                    && player.getInventory().countItem(ModItems.FLUID_PIPE.get()) == 1, "Dismantling should keep both supports and return one pipe");
+            helper.succeed();
+        } finally {
+            level.removeBlock(owner, false);
+            level.removeBlock(flank, false);
+        }
+    }
+
     /**
      * Owner report 2026-10-27: a one-block pipe laid on a rack showed only after the world was reopened. Its lane has no
      * joint, so nothing the rack draws changed and the copy was never sent. Laid now, the rack is queued in its chunk's
@@ -269,7 +316,8 @@ public final class PipeLayingGameTests {
     public static void aOneBlockLaneOnARackIsSentToTheClients(GameTestHelper helper) {
         var level = helper.getLevel();
         var cell = helper.absolutePos(new BlockPos(1, 1, 1));
-        level.setBlock(cell, ModBlocks.PIPE_RACK.get().placed(level, cell, Direction.EAST, false), 3);
+        level.setBlock(cell, ModBlocks.PIPE_RACK.get().defaultBlockState()
+                .setValue(PipeRackBlock.SHAPE, PipeRackBlock.Shape.STRAIGHT).setValue(PipeRackBlock.FACING, Direction.EAST), 3);
         var player = FakePlayerFactory.get(level, new GameProfile(UUID.randomUUID(), "PipeRackOneBlockTest"));
         player.setGameMode(GameType.SURVIVAL);
         player.setPos(cell.getX() + .5, cell.getY(), cell.getZ() - 1.5);

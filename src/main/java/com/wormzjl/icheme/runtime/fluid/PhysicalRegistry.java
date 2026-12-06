@@ -1,5 +1,7 @@
 package com.wormzjl.icheme.runtime.fluid;
 
+import com.wormzjl.icheme.science.equipment.PipeSizes;
+import com.wormzjl.icheme.science.equipment.RackGeometry;
 import com.wormzjl.icheme.science.fluid.network.*;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
 import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler;
@@ -302,12 +304,23 @@ public final class PhysicalRegistry {
         var start=registrations().get(id);if(start==null||start.device().kind()!=TopologyCompiler.Kind.PIPE)return 0;
         var line=PhysicalFluidTopology.line(p->{var r=topology.latestAt(p);return r==null?null:r.device();},start.device(),limit);
         if(line==null)return -1;
-        int width=com.wormzjl.icheme.science.equipment.RackGeometry.width(com.wormzjl.icheme.science.equipment.PipeSizes.drawn(diameter));
+        int width=RackGeometry.width(PipeSizes.drawn(diameter));
         for(var pipe:line)if(pipe.slots()>0&&pipe.slots()<width)return LANE_TOO_NARROW;
         var edits=new ArrayList<WorldTopologyLedger.Edit>();int stepped=0;
         for(var pipe:line) {
             double bore=Math.min(diameter,largest.applyAsDouble(pipe));if(bore<diameter-1e-9)stepped++;
             var g=pipe.geometry();if(g.diameter()==bore)continue;
+            var frame = topology.rack(pipe.id());
+            if (frame != null && frame.shape() == WorldTopologyLedger.RackShape.GRID) {
+                // A resize may only release clearance, and must keep the original face joints and support footprint.
+                int size = PipeSizes.code(PipeSizes.outside(bore));
+                int slots = RackGeometry.width(PipeSizes.outsideOf(size));
+                if (bore > g.diameter() || slots != pipe.slots()) return LANE_TOO_NARROW;
+                var grid = new RackGeometry.Rack(RackGeometry.GRID_FACING, RackGeometry.GRID);
+                var lane = new RackGeometry.Lane(pipe.position().lane() - 1, slots,
+                        RackGeometry.arms(pipe.joints(), pipe.facing().ordinal()), pipe.joints(), size);
+                if (RackGeometry.points(grid, lane) != pipe.points()) return LANE_TOO_NARROW;
+            }
             var r=registrations().get(pipe.id());var resized=pipe.withGeometry(new PipeResistance.Geometry(g.length(),bore,g.roughness(),g.minorLoss(),g.channels()));
             edits.add(new WorldTopologyLedger.Edit(pipe.id(),new WorldTopologyLedger.Registration(resized,r.spec(),Math.addExact(r.revision(),1))));
         }

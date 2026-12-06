@@ -116,7 +116,8 @@ public final class LineLaying {
                         a.anchor().placement(),
                         b.anchor().placement(),
                         settings.outside(),
-                        leads);
+                        leads,
+                        settings.snapToPipeRack());
         if (!route.found())
             return new Design(
                     null, LineLaying.refusal(route.refusal()), route, a.anchor(), b.anchor());
@@ -320,6 +321,9 @@ public final class LineLaying {
         int selected = lane;
         var host = hosts.stream().filter(h -> h.lane() == selected).findFirst().orElse(null);
         if (host == null) return LineLaying.message("not_a_pipe");
+        int seam = RackGeometry.seamSide(host.lane() - 1);
+        if (seam >= 0 && !LinePlacement.editable(player, host.cell().relative(Direction.values()[seam])))
+            return LineLaying.message("not_allowed");
         for (var piece : LinePieces.at(level, host.cell()))
             if (piece.parent().cell().equals(host.cell()) && piece.parent().lane() == host.lane())
                 for (var cell : piece.cells().keySet())

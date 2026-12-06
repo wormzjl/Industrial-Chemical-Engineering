@@ -40,8 +40,8 @@ import java.util.function.Function;
 /**
  * Chunk-meshed model of a pipe rack cell (batch 2026-10-26-pipe-laying-system, RACK_LAYERS_PLAN option A): the frame and
  * the lanes its block entity hands over as model data; {@link RackGeometry} builds the polygons and each key is baked
- * once. Placed lanes take their mill tone when the chunk requests them. Without model data, the bare frame its block
- * state gives, with a bent at each end; as an item, one facing north.
+ * once. Placed lanes take their mill tone when the chunk requests them. Without model data, draws the block state's
+ * freestanding frame. The item shows a freestanding grid support.
  */
 public final class PipeRackModel implements IDynamicBakedModel {
     public static final ResourceLocation LOADER_ID = ResourceLocation.fromNamespaceAndPath(IChemE.MOD_ID, "pipe_rack");
@@ -53,9 +53,15 @@ public final class PipeRackModel implements IDynamicBakedModel {
      * An individual lane's chunk and reflection geometry. The block tint colours the painted channels
      * ({@link Paint#BODY} its pipe, {@link Paint#STRUCTURE} its flanges).
      */
-    public record LineLook(RackGeometry.Rack rack, RackGeometry.Lane lane, boolean spool, int painted) implements PipeSurface {
+    public record LineLook(RackGeometry.Rack rack, RackGeometry.Lane lane, boolean spool, int painted, int slice) implements PipeSurface {
+        public LineLook(RackGeometry.Rack rack, RackGeometry.Lane lane, boolean spool, int painted) {
+            this(rack, lane, spool, painted, -1);
+        }
+
         List<Mesh.Polygon> polygons(RenderDetail detail) {
-            return RackGeometry.lane(rack, lane, spool, detail);
+            if (RackGeometry.seamSide(lane.option()) < 0) return RackGeometry.lane(rack, lane, spool, detail);
+            var at = slice < 0 ? BlockPos.ZERO : BlockPos.ZERO.relative(Direction.values()[slice]);
+            return RackGeometry.laneSlice(rack, lane, spool, detail, at.getX(), at.getZ());
         }
 
         @Override
@@ -85,14 +91,15 @@ public final class PipeRackModel implements IDynamicBakedModel {
     @Override
     public ModelData getModelData(BlockAndTintGetter level, BlockPos pos, BlockState state, ModelData data) {
         var drawn = data.get(PipeRackBlockEntity.DRAWN);
-        if (millSprites.available() && drawn != null && !drawn.lanes().isEmpty()) return PipeMillFinish.at(data, pos);
+        if (millSprites.available() && drawn != null && (!drawn.lanes().isEmpty() || !drawn.spanning().isEmpty())) return PipeMillFinish.at(data, pos);
         return data;
     }
 
     @Override
     public List<BakedQuad> getQuads(@Nullable BlockState state, @Nullable Direction side, RandomSource random, ModelData data, @Nullable RenderType renderType) {
         if (side != null) return List.of();
-        var bare = state != null && state.getBlock() instanceof PipeRackBlock ? PipeRackBlock.rack(state) : new RackGeometry.Rack(2, RackGeometry.STRAIGHT);
+        var bare = state != null && state.getBlock() instanceof PipeRackBlock ? PipeRackBlock.rack(state)
+                : new RackGeometry.Rack(RackGeometry.GRID_FACING, RackGeometry.GRID);
         return getQuads(bare, data, state != null);
     }
 
@@ -114,11 +121,16 @@ public final class PipeRackModel implements IDynamicBakedModel {
     }
 
     public static List<LineLook> lineLooks(@Nullable PipeRackBlockEntity.Drawn drawn) {
-        if (drawn == null || drawn.lanes().isEmpty()) return List.of();
+        if (drawn == null || drawn.lanes().isEmpty() && drawn.spanning().isEmpty()) return List.of();
         var lines = new ArrayList<LineLook>(drawn.lanes().size());
         for (int i = 0; i < drawn.lanes().size(); i++) {
             int painted = EquipmentShellModel.painted(drawn.paints().get(i), drawn.secondaries().get(i));
-            lines.add(new LineLook(drawn.rack(), drawn.lanes().get(i), (drawn.spools() >> i & 1) != 0, painted));
+            lines.add(new LineLook(drawn.rack(), drawn.lanes().get(i), (drawn.spools() >> i & 1) != 0, painted, -1));
+        }
+        for (var span : drawn.spanning()) {
+            var lane = span.lane();
+            int painted = EquipmentShellModel.painted(span.paint(), span.secondary());
+            lines.add(new LineLook(drawn.rack(), lane, false, painted, RackGeometry.seamSide(lane.option())));
         }
         return List.copyOf(lines);
     }

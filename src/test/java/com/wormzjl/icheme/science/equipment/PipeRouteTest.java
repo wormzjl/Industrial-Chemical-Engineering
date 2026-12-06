@@ -22,6 +22,41 @@ class PipeRouteTest {
     private static final double SMALL = .0625, SIX = .171875, WIDE = .359375;
 
     @Test
+    void rackSnapPrefersTheSupportedRunAndCanBeTurnedOff() {
+        var grid = new RackGeometry.Rack(NORTH, RackGeometry.GRID);
+        var rooms = new HashMap<Cell, Room>();
+        for (int x = 0; x < 22; x++) rooms.put(new Cell(x, 0, 1), Room.rack(grid, List.of(), 0));
+        var end = new End(new Cell(21, 0, 0), -1);
+        var space = with(rooms);
+        var snapped = PipeRoute.search(new End(O, -1), EAST, end, SMALL, space, PipeRoute.Limits.DEFAULT, true);
+        var direct = PipeRoute.search(new End(O, -1), EAST, end, SMALL, space, PipeRoute.Limits.DEFAULT, false);
+        assertTrue(snapped.found());
+        assertTrue(snapped.options().stream().anyMatch(option -> option >= 0));
+        assertEquals(line(22), direct.cells());
+        assertEquals(plain(22), direct.options());
+    }
+
+    @Test
+    void wideRunUsesTwoBaysButOnlyOneRouteLanePerSegment() {
+        var grid = new RackGeometry.Rack(NORTH, RackGeometry.GRID);
+        int seam = RackGeometry.aim(grid, List.of(), .95, new double[]{.2, 0, .95}, 1 << WEST).option();
+        var rooms = new HashMap<Cell, Room>();
+        var cells = List.of(O, new Cell(0, 0, 1), new Cell(0, 0, 2));
+        for (var cell : cells) {
+            rooms.put(cell, Room.rack(grid, List.of(), 0, 1 << WEST));
+            rooms.put(cell.step(WEST), Room.rack(grid, List.of(), 0));
+        }
+        var start = new End(O, -1, -1, seam, SOUTH, NORTH);
+        var end = new End(cells.getLast(), -1, -1, seam, NORTH, SOUTH);
+        var route = PipeRoute.search(start, SOUTH, end, .95, with(rooms), PipeRoute.Limits.DEFAULT, false);
+        assertEquals(cells, route.cells());
+        assertEquals(List.of(seam, seam, seam), route.options());
+        assertEquals(-1, PipeRoute.blocked(cells, route.options(), start, SOUTH, end, .95, with(rooms)));
+        rooms.put(cells.get(1), Room.rack(grid, List.of(), 0));
+        assertEquals(1, PipeRoute.blocked(cells, route.options(), start, SOUTH, end, .95, with(rooms)));
+    }
+
+    @Test
     void endpointEditsShareTheServerAndPreviewJunctionLimit() {
         int straight = 1 << WEST | 1 << EAST;
         int tee = PipeRoute.hostJoints(straight, straight | 1 << NORTH, false);

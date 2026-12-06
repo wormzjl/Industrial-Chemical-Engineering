@@ -75,8 +75,12 @@ public final class DialogColumns {
 
     // ---- The pipeline tools ----
 
-    /** The current settings page and the draft of its selected paint channel and bore. */
-    public record PipelineTool(PipelineToolMode mode, int channel, boolean bare, boolean valid) {}
+    /** The current settings page and its draft state. */
+    public record PipelineTool(PipelineToolMode mode, int channel, boolean bare, boolean valid, boolean snapToPipeRack) {
+        public PipelineTool(PipelineToolMode mode, int channel, boolean bare, boolean valid) {
+            this(mode, channel, bare, valid, true);
+        }
+    }
 
     /** The palette's rows under the channel selector, and a swatch's height and the gap between two (PaintSwatch). */
     public static final int SWATCH_ROWS = 2, SWATCH = 16, SWATCH_GAP = 4;
@@ -92,6 +96,14 @@ public final class DialogColumns {
         rows.add(new Column.Buttons(List.of(mode(PipelineToolMode.RESIZE, in.mode(), t), mode(PipelineToolMode.PAINT, in.mode(), t))));
         if (in.mode().usesBore()) rows.add(new Column.Group(t.get("pipeline_tool.size"), null,
                 List.of(new Column.Field("bore", t.get("pipeline_tool.bore"), "m", t.get("pipeline_tool.bore.hint")))));
+        if (in.mode() == PipelineToolMode.PIPE) {
+            String label = t.get("pipeline_tool.snap"), hint = t.get("pipeline_tool.snap.hint");
+            rows.add(new Column.Group(t.get("pipeline_tool.routing"), null, List.of(
+                    new Column.Line(label, Palette.TEXT),
+                    new Column.Selector(label,
+                            position("snap:off", t.get("pipeline_tool.snap.off"), !in.snapToPipeRack(), hint),
+                            position("snap:on", t.get("pipeline_tool.snap.on"), in.snapToPipeRack(), hint)))));
+        }
         if (in.mode().usesPaint()) {
             String paint = in.mode() == PipelineToolMode.PIPE ? "pipeline_tool.paint" : "pipeline_tool.repaint";
             rows.add(new Column.Group(t.get("pipeline_tool.paint"), t.get(paint + ".hint"), List.of(

@@ -97,7 +97,7 @@ public final class PipeLayingClient {
         public LineToolSession.Selected<Start> select(LineTarget target){
             var mc=Minecraft.getInstance();
             var settings=LineProfile.FLUID.settings(held(mc.player));
-            var resolved=LineAnchors.resolve(mc.level,target,settings);
+            var resolved=LineAnchors.resolve(mc.level,PipeRackBlockEntity.target(mc.level,target),settings);
             var anchor=resolved.anchor()==null?null:resolved.anchor().placement();
             var reason=anchor==null?resolved.refusal():anchor.refuses(settings.outside());
             return reason==null?new LineToolSession.Selected<>(new Start(target,anchor),null):new LineToolSession.Selected<>(null,LineLaying.refusal(reason));
@@ -184,7 +184,9 @@ public final class PipeLayingClient {
 
     /** Whether {@code click} lands on a lane of {@code rack}. */
     private static boolean onLane(PipeRackBlockEntity rack, @Nullable PipeAnchor.Click click) {
-        return click != null && rack.pick(click.local().x, click.local().y, click.local().z).lane() >= 0;
+        if (click == null) return false;
+        if (rack.pick(click.local().x, click.local().y, click.local().z).lane() >= 0) return true;
+        return rack.getLevel() != null && PipeRackBlockEntity.target(rack.getLevel(), LineTarget.of(click)).lane() > 0;
     }
 
     /** What a click picks on a rack: its lane and arm, or the slot it aims at on the tier for a line of {@code outside}; null on any other block. */
@@ -204,21 +206,30 @@ public final class PipeLayingClient {
         if(!(level.getBlockEntity(click.clicked()) instanceof PipeRackBlockEntity rack)||onLane(rack,click))return null;
         var aimed=LayingToolAim.slot(level,click,outside);if(aimed==null)return null;
         int through=Integer.numberOfTrailingZeros(aimed.lane().joined());
-        return new Slot(click.clicked(),rack.frame(),aimed.lane(),through,refused||!aimed.fits());
+        return new Slot(aimed.rack().getBlockPos(),aimed.rack().frame(),aimed.lane(),through,refused||!aimed.fits());
     }
 
     /** The boxes of what a dismantle at {@code click} removes, in world coordinates: a pipe block or a rack lane's arms; null for anything else. */
     private static @Nullable List<AABB> removable(Level level, PipeAnchor.Click click) {
-        var at = click.clicked();
+        var target = PipeRackBlockEntity.target(level, LineTarget.of(click));
+        var at = target.clicked();
         var entity = level.getBlockEntity(at);
         if (entity instanceof FluidDeviceBlockEntity pipe && pipe.exchangerConnection() != ExchangerPipeConnection.ORDINARY) return null;
         if (entity instanceof PipeRackBlockEntity rack) {
-            var pick = rack.pick(click.local().x, click.local().y, click.local().z);
-            if (pick.lane() < 0) return null;
-            return RackGeometry.boxes(rack.frame(), rack.drawnLanes().get(pick.lane())).stream()
-                    .map(b -> new AABB(b[0], b[1], b[2], b[3], b[4], b[5]).move(at)).toList();
+            var lane = target.lane() > 0
+                    ? rack.drawnLanes().stream().filter(l -> l.option() + 1 == target.lane()).findFirst().orElse(null)
+                    : pickedLane(rack, click);
+            if (lane == null) return null;
+            var boxes = RackGeometry.seamSide(lane.option()) >= 0
+                    ? RackGeometry.envelope(rack.frame(), lane) : RackGeometry.boxes(rack.frame(), lane);
+            return boxes.stream().map(b -> new AABB(b[0], b[1], b[2], b[3], b[4], b[5]).move(at)).toList();
         }
         return level.getBlockState(at).getBlock() instanceof FluidDeviceBlock block && block.kind() == TopologyCompiler.Kind.PIPE ? List.of(new AABB(at)) : null;
+    }
+
+    private static @Nullable RackGeometry.Lane pickedLane(PipeRackBlockEntity rack, PipeAnchor.Click click) {
+        var pick = rack.pick(click.local().x, click.local().y, click.local().z);
+        return pick.lane() < 0 ? null : rack.drawnLanes().get(pick.lane());
     }
 
     /** The laying tool the player holds: the main hand's, else the off hand's. */
