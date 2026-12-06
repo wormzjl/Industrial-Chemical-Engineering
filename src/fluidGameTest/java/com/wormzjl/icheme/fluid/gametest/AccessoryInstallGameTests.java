@@ -37,6 +37,7 @@ import net.neoforged.neoforge.common.util.FakePlayerFactory;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
@@ -62,10 +63,13 @@ public final class AccessoryInstallGameTests {
                 new Fitting(ModItems.FLUID_COMPRESSOR.get(), Instrument.Type.COMPRESSOR),
                 new Fitting(ModItems.ORIFICE_PLATE.get(), Instrument.Type.ORIFICE),
                 new Fitting(ModItems.AUTOMATED_SHUTOFF_VALVE.get(), Instrument.Type.ACTUATED_VALVE));
+        var placed = new ArrayList<BlockPos>();
+        try {
         for (int i = 0; i < fittings.size(); i++) {
             var fitting = fittings.get(i);
             var pos = helper.absolutePos(new BlockPos(3, 9 + i / 3 * 3, 3 + i % 3 * 3));
             var pipe = straightPipe(level, world, pos);
+            placed.addAll(List.of(pos.west(), pos, pos.east(), pos.north(), pos.above()));
             long id = pipe.fluidIdentity();
             level.setBlock(pos.north(), Blocks.STONE.defaultBlockState(), Block.UPDATE_ALL);
             level.setBlock(pos.above(), Blocks.STONE.defaultBlockState(), Block.UPDATE_ALL);
@@ -89,6 +93,9 @@ public final class AccessoryInstallGameTests {
             helper.assertTrue(level.getBlockState(pos.north()).is(Blocks.STONE) && level.getBlockState(pos.above()).is(Blocks.STONE),
                     "Installing " + fitting.type() + " changed an adjacent block");
         }
+        } finally {
+            clear(level, placed);
+        }
         helper.succeed();
     }
 
@@ -97,9 +104,12 @@ public final class AccessoryInstallGameTests {
         var level = helper.getLevel();
         var world = FluidWorldAuthority.find(level.getServer()).orElseThrow();
         var player = fitter(level);
+        var placed = new ArrayList<BlockPos>();
+        try {
         for (boolean aimAtPipe : List.of(false, true)) {
             var pos = helper.absolutePos(new BlockPos(3, 3, aimAtPipe ? 8 : 3));
             var pipe = straightPipe(level, world, pos);
+            placed.addAll(List.of(pos.west(), pos, pos.east(), pos.above()));
             var host = InstrumentHosts.at(level, pos);
             var north = InstrumentHosts.ReliefValve.of(host, Direction.NORTH);
             var preview = north.bounds().getCenter();
@@ -115,6 +125,7 @@ public final class AccessoryInstallGameTests {
             } else {
                 // A wall between the eye and the valve's place: no line of sight, no click on the pipe.
                 var wall = BlockPos.containing(target.add(0, 0, -1));
+                placed.add(wall);
                 level.setBlock(wall, Blocks.STONE.defaultBlockState(), Block.UPDATE_ALL);
                 aim(player, eye, target);
                 var hit = level.clip(new ClipContext(eye, preview, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player));
@@ -131,6 +142,9 @@ public final class AccessoryInstallGameTests {
                             && pipe.instruments().reliefFace() == Direction.NORTH,
                     "The pipe safety valve did not install on the selected north outlet");
         }
+        } finally {
+            clear(level, placed);
+        }
         helper.succeed();
     }
 
@@ -143,12 +157,15 @@ public final class AccessoryInstallGameTests {
         var node = ShapeRasterizer.fluidCell(shape);
         var host = InstrumentHosts.at(level, origin.offset(node.x(), node.y(), node.z()));
         var player = fitter(level);
+        var placed = new ArrayList<BlockPos>();
+        try {
         for (var gauge : List.of(ModItems.PRESSURE_GAUGE.get(), ModItems.TEMPERATURE_GAUGE.get())) {
             var mount = host.mounts().stream().filter(m -> m.kinds().contains(gauge.kind())).findFirst().orElseThrow();
             var target = mount.centre();
             var eye = target.add(0, 0, -3);
             var wall = BlockPos.containing(target.add(0, 0, -2));
             helper.assertTrue(level.getBlockState(wall).isAir(), "The test wall must stand outside the drum");
+            placed.add(wall);
             level.setBlock(wall, Blocks.STONE.defaultBlockState(), Block.UPDATE_ALL);
             aim(player, eye, target);
             var hit = level.clip(new ClipContext(eye, target, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player));
@@ -163,6 +180,10 @@ public final class AccessoryInstallGameTests {
                             i.key().mount().equals(mount.id()) && i.settings().kind() == gauge.kind()),
                     "The drum did not take its " + gauge.kind() + " gauge in sight");
         }
+        } finally {
+            clear(level, placed);
+            EquipmentTestCleanup.remove(level, origin.offset(node.x(), node.y(), node.z()));
+        }
         helper.succeed();
     }
 
@@ -173,6 +194,8 @@ public final class AccessoryInstallGameTests {
         var player = fitter(level);
         var pos = helper.absolutePos(new BlockPos(3, 3, 3));
         straightPipe(level, world, pos);
+        var placed = List.of(pos.west(), pos, pos.east(), pos.above());
+        try {
         var host = InstrumentHosts.at(level, pos);
         level.setBlock(pos.above(), Blocks.STONE.defaultBlockState(), Block.UPDATE_ALL);
         aim(player, pos.getCenter().add(0, 0, 2.5), pos.getCenter());
@@ -186,7 +209,18 @@ public final class AccessoryInstallGameTests {
         var stack = use(player, ModItems.PRESSURE_GAUGE.get());
         helper.assertTrue(stack.isEmpty() && host.metadata().installed().stream().anyMatch(i -> i.key().mount().equals(mount.id())),
                 "A pressure gauge was refused because its dial meets the stone block above the pipe");
+        } finally {
+            clear(level, placed);
+        }
         helper.succeed();
+    }
+
+    /**
+     * Removes what a test placed: its pipes leave the fluid world with their blocks. A test leaves nothing behind, or a
+     * neighbouring plant whose bounds reach into this cell waits for it to leave.
+     */
+    private static void clear(ServerLevel level, List<BlockPos> placed) {
+        for (var at : placed) level.removeBlock(at, false);
     }
 
     private static FluidDeviceBlockEntity straightPipe(ServerLevel level, FluidWorldAuthority world, BlockPos pos) {

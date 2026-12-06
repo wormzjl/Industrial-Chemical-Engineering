@@ -44,6 +44,7 @@ import net.neoforged.neoforge.common.util.FakePlayerFactory;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
@@ -62,6 +63,7 @@ public final class AccessoryPipePortGameTests {
         var owner = origin.offset(node.x(), node.y(), node.z());
         var host = InstrumentHosts.at(level, owner);
         var player = builder(level);
+        var laid = new ArrayList<BlockPos>();
         try {
             helper.assertTrue(InstrumentHosts.valvePorts(level, owner.getCenter(), 12).stream().noneMatch(p -> p.owner().equals(owner)),
                     "An unfitted drum exposed an accessory port");
@@ -76,9 +78,10 @@ public final class AccessoryPipePortGameTests {
                     "The drum's installed valve ports face the wrong way");
             helper.assertTrue(!outlet.cell().equals(owner) && !inlet.cell().equals(owner),
                     "The test must target separate flange cells beyond the owning block");
-            layFromValve(helper, player, outlet, drumRelief(origin, shape, outlet.face()), true);
-            layFromValve(helper, player, inlet, drumBlanket(origin, shape), false);
+            laid.addAll(layFromValve(helper, player, outlet, drumRelief(origin, shape, outlet.face()), true));
+            laid.addAll(layFromValve(helper, player, inlet, drumBlanket(origin, shape), false));
         } finally {
+            for (var cell : laid) level.removeBlock(cell, false);
             EquipmentTestCleanup.remove(level, owner);
         }
         helper.succeed();
@@ -97,7 +100,7 @@ public final class AccessoryPipePortGameTests {
         install(helper, player, ModItems.PRESSURE_SAFETY_VALVE.get(), relief.bounds().getCenter(), Direction.valueOf(relief.face().name()));
         var outlet = port(level, owner, Instrument.Type.SAFETY_VALVE);
         var flange = drumRelief(origin, shape, outlet.face());
-        layFromValve(helper, player, outlet, flange, true);
+        var laid = layFromValve(helper, player, outlet, flange, true);
         var entry = flange.entry();
         var pipe = (FluidDeviceBlockEntity) level.getBlockEntity(entry);
         var shell = level.getBlockEntity(owner);
@@ -111,6 +114,7 @@ public final class AccessoryPipePortGameTests {
             try {
                 assertConnected(helper, flange);
             } finally {
+                for (var cell : laid) level.removeBlock(cell, false);
                 EquipmentTestCleanup.remove(level, owner);
             }
             helper.succeed();
@@ -199,6 +203,8 @@ public final class AccessoryPipePortGameTests {
                             && LineAnchors.resolve(level, outlet.target(), settings).anchor() == null,
                     "Only the fitted replacement should resolve after a valve is fitted again");
         }
+        // The host run and the hand pipe's support leave with the test.
+        for (var cell : List.of(owner.west(), owner, owner.east(), entry.below())) level.removeBlock(cell, false);
         helper.succeed();
     }
 
