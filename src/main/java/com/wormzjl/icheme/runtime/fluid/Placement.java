@@ -327,15 +327,47 @@ final class Placement {
     }
     /**
      * Fits a pressure safety valve on pipe {@code id}, its outlet leaving through {@code face}, or removes it ({@code face}
-     * null), as one queued ledger event. A compatible outlet pipe adds a joint to the host. The built joint stays when
-     * the valve is removed. False for a device that is no plain pipe: a pipe carrying a fitting, a rack lane, or a pipe with ports.
+     * null), as one queued ledger event. A compatible outlet pipe adds a joint to the host. Removing the valve leaves its
+     * discharge pipe disconnected, never joined straight to the process line: the host drops the joint at the outlet face,
+     * and the discharge pipe its joint toward the host, in the same event (see {@link #reliefRemoval}). False for a device
+     * that is no plain pipe: a pipe carrying a fitting, a rack lane, or a pipe with ports.
      */
     boolean pipeRelief(long id,PhysicalFluidTopology.Direction face) {
         var record=authority.registrations().get(id);if(record==null)return false;var d=record.device();
         if(d.kind()!=TopologyCompiler.Kind.PIPE||!d.ports().isEmpty()||d.slots()>0||face!=null&&(d.actuator()||d.filter()||d.cutoff()!=PhysicalFluidTopology.Cutoff.NONE))return false;
-        var device=face==null?d:withReliefBranch(d,face,latestDevice(d.position().offset(face)));
-        authority.edit(id,record.revision(),device,record.spec().withRelief(face==null?0:FluidDeviceSpec.DEFAULT_RELIEF,face));
+        if(face!=null){
+            authority.edit(id,record.revision(),withReliefBranch(d,face,latestDevice(d.position().offset(face))),record.spec().withRelief(FluidDeviceSpec.DEFAULT_RELIEF,face));
+            return true;
+        }
+        var edits=reliefRemoval(record);
+        if(!edits.isEmpty())authority.submit(edits,authority.topology.nextIdentity());
         return true;
+    }
+
+    /**
+     * The edits that remove pipe {@code record}'s safety valve. A valve is fitted only on a face the pipe draws no join
+     * through, so whatever joins the host on its outlet face joined for the valve. The host drops its joint there, unless
+     * every face of it is a joint (a hand-placed pipe: the joint is not the valve's, and the discharge side breaks the join).
+     * A plain discharge pipe joined to it drops its joint toward the host; where it cannot, the host's joint goes whatever
+     * placed it.
+     */
+    private List<WorldTopologyLedger.Edit> reliefRemoval(WorldTopologyLedger.Registration record) {
+        var d=record.device();var outlet=record.spec().reliefFace();
+        var spec=record.spec().withRelief(0,null);
+        boolean dropHost=false;WorldTopologyLedger.Registration discharge=null;
+        if(outlet!=null){
+            var other=PhysicalFluidTopology.across(this::latestDevice,x->x,d,d.position(),outlet);
+            var back=PhysicalFluidTopology.opposite(outlet);
+            boolean joined=other!=null&&d.mechanicallyJoins(other,d.position(),outlet);
+            var held=joined&&plainPipe(other)&&other.jointAt(back)?authority.registrations().get(other.id()):null;
+            if(held!=null)discharge=new WorldTopologyLedger.Registration(other.withJoints(other.joints()&~(1<<back.ordinal())),held.spec(),Math.addExact(held.revision(),1));
+            dropHost=d.jointAt(outlet)&&(d.joints()!=PhysicalFluidTopology.ALL_FACES||joined&&discharge==null);
+        }
+        var device=dropHost?d.withJoints(d.joints()&~(1<<outlet.ordinal())):d;
+        var edits=new ArrayList<WorldTopologyLedger.Edit>();
+        if(!device.equals(d)||!spec.equals(record.spec()))edits.add(new WorldTopologyLedger.Edit(d.id(),new WorldTopologyLedger.Registration(device,spec,Math.addExact(record.revision(),1))));
+        if(discharge!=null)edits.add(new WorldTopologyLedger.Edit(discharge.device().id(),discharge));
+        return edits;
     }
     /** Sets a fitted pressure safety valve's set pressure, Pa absolute, as a queued ledger event; false for a device without one or a pressure it does not take ({@link FluidDeviceSpec#reliefTakes}). */
     boolean reliefPressure(long id,double pascal) {

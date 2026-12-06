@@ -4,10 +4,15 @@ import com.mojang.authlib.GameProfile;
 import com.wormzjl.icheme.registry.ModBlocks;
 import com.wormzjl.icheme.registry.ModItems;
 import com.wormzjl.icheme.runtime.fluid.FluidWorldAuthority;
+import com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology;
 import com.wormzjl.icheme.runtime.instrument.Instrument;
 import com.wormzjl.icheme.runtime.instrument.InstrumentHosts;
+import com.wormzjl.icheme.science.equipment.BlanketValveGeometry;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
 import com.wormzjl.icheme.science.equipment.Paint;
+import com.wormzjl.icheme.science.equipment.PipeSizes;
+import com.wormzjl.icheme.science.equipment.RackGeometry;
+import com.wormzjl.icheme.science.equipment.ReliefValveGeometry;
 import com.wormzjl.icheme.science.equipment.ShapeRasterizer;
 import com.wormzjl.icheme.world.item.PipeLayingToolItem;
 import com.wormzjl.icheme.world.level.block.EquipmentStructure;
@@ -71,8 +76,8 @@ public final class AccessoryPipePortGameTests {
                     "The drum's installed valve ports face the wrong way");
             helper.assertTrue(!outlet.cell().equals(owner) && !inlet.cell().equals(owner),
                     "The test must target separate flange cells beyond the owning block");
-            layFromValve(helper, player, outlet, true);
-            layFromValve(helper, player, inlet, false);
+            layFromValve(helper, player, outlet, drumRelief(origin, shape, outlet.face()), true);
+            layFromValve(helper, player, inlet, drumBlanket(origin, shape), false);
         } finally {
             EquipmentTestCleanup.remove(level, owner);
         }
@@ -91,20 +96,20 @@ public final class AccessoryPipePortGameTests {
         var relief = InstrumentHosts.ReliefValve.of(InstrumentHosts.at(level, owner));
         install(helper, player, ModItems.PRESSURE_SAFETY_VALVE.get(), relief.bounds().getCenter(), Direction.valueOf(relief.face().name()));
         var outlet = port(level, owner, Instrument.Type.SAFETY_VALVE);
-        layFromValve(helper, player, outlet, true);
-        var entry = outlet.cell().relative(outlet.face());
+        var flange = drumRelief(origin, shape, outlet.face());
+        layFromValve(helper, player, outlet, flange, true);
+        var entry = flange.entry();
         var pipe = (FluidDeviceBlockEntity) level.getBlockEntity(entry);
         var shell = level.getBlockEntity(owner);
         // The pipe's chunk loads first: the drum is not in the accessory index when the pipe works out its faces.
         InstrumentHosts.unloaded(shell);
         pipe.refreshFacesAndSync();
-        int towardValve = outlet.face().getOpposite().ordinal();
-        helper.assertTrue(((int) (pipe.lineOffsets() >>> (10 * towardValve)) & 1023) != outlet.point(),
+        helper.assertTrue(!flange.drawnBy(pipe),
                 "Without its drum indexed the pipe must lose the flange offset, or this test proves nothing");
         InstrumentHosts.loaded(shell);
         helper.runAfterDelay(2, () -> {
             try {
-                assertConnected(helper, outlet, entry);
+                assertConnected(helper, flange);
             } finally {
                 EquipmentTestCleanup.remove(level, owner);
             }
@@ -143,14 +148,15 @@ public final class AccessoryPipePortGameTests {
         var place = InstrumentHosts.ReliefValve.of(InstrumentHosts.at(level, owner), Direction.NORTH);
         install(helper, player, ModItems.PRESSURE_SAFETY_VALVE.get(), place.bounds().getCenter(), Direction.NORTH);
         var outlet = port(level, owner, Instrument.Type.SAFETY_VALVE);
-        var entry = outlet.cell().relative(outlet.face());
+        var flange = pipeRelief(owner, Direction.NORTH, host.bore());
+        var entry = flange.entry();
         helper.assertTrue(outlet.cell().equals(owner) && outlet.face() == Direction.NORTH,
                 "The outlet must face north from the straight host pipe");
         helper.assertTrue(host.joints() == straight, "Fitting the relief valve alone added a north joint");
 
         List<BlockPos> route;
         if (useTool) {
-            route = layFromValve(helper, player, outlet, true);
+            route = layFromValve(helper, player, outlet, flange, true);
         } else {
             var support = entry.below();
             level.setBlock(support, Blocks.STONE.defaultBlockState(), Block.UPDATE_ALL);
@@ -161,7 +167,7 @@ public final class AccessoryPipePortGameTests {
             var result = handPipe.useOn(new UseOnContext(player, InteractionHand.MAIN_HAND,
                     new BlockHitResult(top, Direction.UP, support, false)));
             helper.assertTrue(result.consumesAction(), "Hand placement refused the pipe beside the relief flange");
-            assertConnected(helper, outlet, entry);
+            assertConnected(helper, flange);
             route = List.of(entry);
         }
         int branched = straight | (1 << Direction.NORTH.ordinal());
@@ -170,13 +176,19 @@ public final class AccessoryPipePortGameTests {
                         && host.instruments().safetyValve(),
                 "The new joint must reach the relief valve while the guarded pipe retains its straight run");
 
-        for (var cell : route) level.removeBlock(cell, false);
+        // The discharge pipe stays. The wrench works from above, so the pipe north of the valve is off its line of sight.
         player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(ModItems.ACCESSORY_WRENCH.get()));
-        aim(player, outlet.centre().add(0, 0, -2), place.bounds().getCenter());
+        aim(player, place.bounds().getCenter().add(0, 2.5, -.4), place.bounds().getCenter());
         world.instruments().request(player, InteractionHand.MAIN_HAND, true);
         helper.assertTrue(!host.instruments().safetyValve(), "The relief valve was not removed");
-        helper.assertTrue(world.at(Positions.of(level, owner)).orElseThrow().device().joints() == branched,
-                "Removing the relief valve erased a built joint from the host pipe");
+        helper.assertTrue(world.at(Positions.of(level, owner)).orElseThrow().device().joints() == straight
+                        && FluidDeviceBlock.connectionMask(host.getBlockState()) == straight,
+                "Removing the relief valve must leave the host pipe straight, without the joint its discharge pipe gave it");
+        helper.assertTrue(level.getBlockEntity(entry) instanceof FluidDeviceBlockEntity
+                        && !world.at(Positions.of(level, entry)).orElseThrow().device().jointAt(PhysicalFluidTopology.Direction.SOUTH)
+                        && !level.getBlockState(entry).getValue(FluidDeviceBlock.connection(Direction.SOUTH)),
+                "The kept discharge pipe stayed joined to the process line after its relief valve was removed");
+        for (var cell : route) level.removeBlock(cell, false);
         var settings = LineProfile.FLUID.settings(equipPipeTool(player));
         helper.assertTrue(LineAnchors.resolve(level, outlet.target(), settings).anchor() == null,
                 "A stale explicit valve target resolved after removal");
@@ -226,7 +238,7 @@ public final class AccessoryPipePortGameTests {
     }
 
     private static List<BlockPos> layFromValve(GameTestHelper helper, ServerPlayer player,
-                                               InstrumentHosts.ValvePort valve, boolean valveFirst) {
+                                               InstrumentHosts.ValvePort valve, Flange flange, boolean valveFirst) {
         var level = helper.getLevel();
         var normal = Vec3.atLowerCornerOf(valve.face().getNormal());
         var eye = valve.centre().add(normal.scale(2.5));
@@ -251,18 +263,64 @@ public final class AccessoryPipePortGameTests {
         var refused = LayingTestCommands.run(player, InteractionHand.MAIN_HAND, LineProfile.FLUID, LineLaying.Action.LAY,
                 first, last, route, design.route().options());
         helper.assertTrue(refused == null, "Could not commit the " + valve.type() + " route: " + refused);
-        assertConnected(helper, valve, entry);
+        helper.assertTrue(flange.entry().equals(entry), "The " + valve.type() + " port is not where its geometry puts the flange");
+        assertConnected(helper, flange);
         return route;
     }
 
-    private static void assertConnected(GameTestHelper helper, InstrumentHosts.ValvePort valve, BlockPos entry) {
+    /**
+     * A fitted valve's flange as the valve's own geometry places it ({@link ReliefValveGeometry},
+     * {@link BlanketValveGeometry}): the cell the valve stands in, the face its flange opens through, the flange centre.
+     */
+    private record Flange(String name, BlockPos cell, Direction face, Vec3 centre) {
+        BlockPos entry() {
+            return cell.relative(face);
+        }
+
+        /** Whether {@code pipe}'s end toward the valve is drawn at the flange centre: its offset across the face, in 1/32 block steps. */
+        boolean drawnBy(FluidDeviceBlockEntity pipe) {
+            var offset = centre.subtract(cell.getCenter());
+            double[] across = {offset.x, offset.y, offset.z};
+            int axis = face.getAxis().ordinal();
+            int u = (int) Math.round(across[(axis + 1) % 3] * 32), v = (int) Math.round(across[(axis + 2) % 3] * 32);
+            var drawn = RackGeometry.steps((int) (pipe.lineOffsets() >>> (10 * face.getOpposite().ordinal())) & 1023);
+            return drawn[0] == u && drawn[1] == v;
+        }
+    }
+
+    private static Flange drumRelief(BlockPos origin, EquipmentShape shape, Direction face) {
+        var place = ReliefValveGeometry.of(shape, face.getAxis().ordinal(), face.getAxisDirection().getStep());
+        return new Flange("pressure safety valve", at(origin, place.cell()), face, point(origin, place.outletCentre()));
+    }
+
+    private static Flange drumBlanket(BlockPos origin, EquipmentShape shape) {
+        var place = BlanketValveGeometry.of(shape);
+        var face = Direction.fromDelta(place.face()[0], place.face()[1], place.face()[2]);
+        return new Flange("gas blanketing valve", at(origin, place.cell()), face, point(origin, place.inletCentre()));
+    }
+
+    /** A safety valve on a straight east-west pipe at {@code owner} of bore {@code bore}, its outlet out of {@code face}. */
+    private static Flange pipeRelief(BlockPos owner, Direction face, double bore) {
+        var place = ReliefValveGeometry.onPipe(face.getAxis().ordinal(), face.getAxisDirection().getStep(),
+                Direction.Axis.X.ordinal(), PipeSizes.outside(bore));
+        return new Flange("pressure safety valve", owner, face, point(owner, place.outletCentre()));
+    }
+
+    private static BlockPos at(BlockPos origin, int[] cell) {
+        return origin.offset(cell[0], cell[1], cell[2]);
+    }
+
+    private static Vec3 point(BlockPos origin, double[] local) {
+        return Vec3.atLowerCornerOf(origin).add(local[0], local[1], local[2]);
+    }
+
+    private static void assertConnected(GameTestHelper helper, Flange flange) {
         var level = helper.getLevel();
-        var towardValve = valve.face().getOpposite();
+        var entry = flange.entry();
         helper.assertTrue(level.getBlockEntity(entry) instanceof FluidDeviceBlockEntity
-                        && level.getBlockState(entry).getValue(FluidDeviceBlock.connection(towardValve)),
-                "The " + valve.type() + " pipe did not join the flange");
-        var pipe = (FluidDeviceBlockEntity) level.getBlockEntity(entry);
-        int point = (int) (pipe.lineOffsets() >>> (10 * towardValve.ordinal())) & 1023;
-        helper.assertTrue(point == valve.point(), "The pipe model did not follow the " + valve.type() + " flange centre");
+                        && level.getBlockState(entry).getValue(FluidDeviceBlock.connection(flange.face().getOpposite())),
+                "The " + flange.name() + " pipe did not join the flange");
+        helper.assertTrue(flange.drawnBy((FluidDeviceBlockEntity) level.getBlockEntity(entry)),
+                "The pipe model did not follow the " + flange.name() + " flange centre");
     }
 }
