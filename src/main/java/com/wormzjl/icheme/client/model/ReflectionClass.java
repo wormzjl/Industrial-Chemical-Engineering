@@ -48,7 +48,7 @@ public enum ReflectionClass {
     private static final Map<Mesh.Material, ReflectionClass> CLASSES = new EnumMap<>(Mesh.Material.class);
 
     static {
-        for (var m : new Mesh.Material[]{Mesh.Material.SHELL, Mesh.Material.HEAD, Mesh.Material.SUPPORT, Mesh.Material.HEATER,
+        for (var m : new Mesh.Material[]{Mesh.Material.SHELL, Mesh.Material.HEAD, Mesh.Material.BODY_FLANGE, Mesh.Material.SUPPORT, Mesh.Material.HEATER,
                 Mesh.Material.MACHINE, Mesh.Material.MOTOR, Mesh.Material.AC_HEADER, Mesh.Material.PUMP_JOINT,
                 Mesh.Material.MOTOR_FRAME, Mesh.Material.MOTOR_PLAIN, Mesh.Material.HANDRAIL, Mesh.Material.PUMP_FLANGE_RIM,
                 Mesh.Material.DUCT, Mesh.Material.CONVEYOR, Mesh.Material.FAN_HOUSING, Mesh.Material.BURNER, Mesh.Material.CABINET,

@@ -206,7 +206,7 @@ final class EbullatedBedReactorDesign extends UnitDesign {
         // ---- The motor's pressure housing: banded, its dished bottom cover, the terminal box towards the front opening.
         int nm = ProcessUnit.sides(dm), nc = ProcessUnit.sides(2 * ring);
         u.mesh.prism(up, dm / 2, yM, yLow, nm, Material.MACHINE);
-        u.mesh.ring(up, 0, dm / 2 + .06, yM - .08, yM, nm, 3, Material.FLANGE);
+        u.mesh.ring(up, 0, dm / 2 + .06, yM - .08, yM, nm, 3, Material.MACHINE);
         u.mesh.head(Frame.of(axis, 1, -1), dm / 2, -(yM - .08), dm / 4, nm, Material.MACHINE);
         for (double y = yM + .4; y < yLow - .35; y += .5) u.mesh.ring(up, dm / 2, dm / 2 + .03, y, y + .05, nm, 3, Material.MACHINE);
         double yBox = yM + .55 * lm, zBox = a - dm / 2 - .1;
@@ -216,9 +216,9 @@ final class EbullatedBedReactorDesign extends UnitDesign {
         u.solids.add(ProcessUnit.span(new double[]{a - .18, EquipmentShape.PLATE, zBox - .12}, new double[]{a + .18, yBox + .2, zBox + .12}));
 
         // ---- The joint ring (the signature): the motor's flange and the casing's, the gasket between, 24 or 32 studs.
-        u.mesh.cylinder(up, ring, yLow, yLow + tj, nc, Material.FLANGE);
+        u.mesh.cylinder(up, ring, yLow, yLow + tj, nc, Material.MACHINE);
         u.mesh.prism(up, .96 * ring, yLow + tj, yJ, nc, Material.BOLT);
-        u.mesh.cylinder(up, ring, yJ, yJ + tj, nc, Material.FLANGE);
+        u.mesh.cylinder(up, ring, yJ, yJ + tj, nc, Material.MACHINE);
         u.studs(a, a, (dc / 2 + ring) / 2, yLow, yJ + tj, dc < 1.2 ? 24 : 32, Math.max(.03, .04 * dc));
         // The forged casing, its bolted cover and the suction's hub.
         u.mesh.prism(up, dc / 2, yJ + tj, yC - .08, ProcessUnit.sides(dc), Material.MACHINE);

@@ -54,10 +54,10 @@ final class KettleDesign extends UnitDesign {
         // The channel's flanges at least as wide as their nuts need (as the exchanger's: Mesh.boltLand).
         double cover = rb + Math.max(.1 * rb, Mesh.boltLand(db)), joint = rb + Math.max(.12 * rb, Mesh.boltLand(db));
         var f = new Frame(new double[]{a, y, 0}, new double[]{0, 0, 1}, new double[]{0, 1, 0});
-        u.mesh.ring(f, 0, cover, c0, c0 + .08, nb, 3, Material.FLANGE);
+        u.mesh.ring(f, 0, cover, c0, c0 + .08, nb, 3, Material.BODY_FLANGE);
         u.mesh.bolts(f, db, rb, cover, c0, -1, Material.BOLT);
         u.mesh.prism(f, rb, c0 + .08, ch1, nb, Material.SHELL);
-        u.mesh.ring(f, rb, joint, ch1, ch1 + .1, nb, 3, Material.FLANGE);
+        u.mesh.ring(f, rb, joint, ch1, ch1 + .1, nb, 3, Material.BODY_FLANGE);
         u.mesh.bolts(f, db, rb, joint, ch1, -1, Material.BOLT);
         u.mesh.frustum(f, 1.05 * rb, rk, ch1 + .1, s0, n, Material.SHELL);
         u.mesh.prism(f, rk, s0, s1, n, Material.SHELL);

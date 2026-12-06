@@ -1,5 +1,6 @@
 package com.wormzjl.icheme.client.model;
 
+import com.google.gson.JsonParser;
 import com.wormzjl.icheme.science.equipment.Mesh;
 import org.junit.jupiter.api.Test;
 
@@ -53,7 +54,8 @@ class ReflectionClassTest {
 
     @Test
     void eachMaterialUsesItsOwnFinish() {
-        var painted = EnumSet.of(Mesh.Material.SHELL, Mesh.Material.HEAD, Mesh.Material.SUPPORT, Mesh.Material.HEATER, Mesh.Material.MACHINE, Mesh.Material.MOTOR,
+        var painted = EnumSet.of(Mesh.Material.SHELL, Mesh.Material.HEAD, Mesh.Material.BODY_FLANGE, Mesh.Material.SUPPORT,
+                Mesh.Material.HEATER, Mesh.Material.MACHINE, Mesh.Material.MOTOR,
                 Mesh.Material.AC_HEADER, Mesh.Material.PUMP_JOINT, Mesh.Material.MOTOR_FRAME, Mesh.Material.MOTOR_PLAIN,
                 Mesh.Material.HANDRAIL, Mesh.Material.PUMP_FLANGE_RIM, Mesh.Material.DUCT, Mesh.Material.CONVEYOR, Mesh.Material.FAN_HOUSING,
                 Mesh.Material.BURNER, Mesh.Material.CABINET, Mesh.Material.TRANSFORMER, Mesh.Material.CABINET_DOOR, Mesh.Material.GENERATOR_PANEL,
@@ -78,14 +80,18 @@ class ReflectionClassTest {
 
     @Test
     void labPbrMapsUseTheBodyFinishesAndPreserveTheFittingMaps() throws IOException {
-        String json = Files.readString(SHELL);
+        var textures = JsonParser.parseString(Files.readString(SHELL)).getAsJsonObject().getAsJsonObject("textures");
         int checked = 0;
         for (var m : Mesh.Material.values()) {
             var type = ReflectionClass.of(m);
             if (type == null) continue;
-            var matcher = Pattern.compile("\"" + m.texture() + "_flat\"\\s*:\\s*\"icheme:block/(\\w+)_flat\"").matcher(json);
-            assertTrue(matcher.find(), m + " has a flat sprite for shader packs");
-            String sprite = matcher.group(1);
+            var slot = textures.get(m.texture() + "_flat");
+            assertNotNull(slot, m + " has a flat sprite for shader packs");
+            String reference = slot.getAsString();
+            if (reference.startsWith("#")) reference = textures.get(reference.substring(1)).getAsString();
+            String prefix = "icheme:block/", suffix = "_flat";
+            assertTrue(reference.startsWith(prefix) && reference.endsWith(suffix), reference);
+            String sprite = reference.substring(prefix.length(), reference.length() - suffix.length());
             if (RELIEF.contains(sprite)) continue;
             var specular = ImageIO.read(DIR.resolve(sprite + "_flat_s.png").toFile());
             var albedo = ImageIO.read(DIR.resolve(sprite + ".png").toFile());
@@ -104,8 +110,7 @@ class ReflectionClassTest {
                 }
             checked++;
         }
-        // 25: the turbine casting left the pump's plain casting sprite for its own relief (TEXTURE_FAMILIES_REVIEW.md).
-        assertEquals(25, checked, "every plain material, including the unpainted flange rim that shares the pump joint sprite");
+        assertEquals(26, checked, "every plain material, including the casing ring that shares the shell sprite");
     }
 
     @Test

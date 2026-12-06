@@ -909,9 +909,9 @@ final class PrimeMoverDesign extends UnitDesign {
     private static void compactCasingFlange(Mesh mesh, Frame casing, CasingRun body, int sides,
             double from, double to, double radius) {
         double start = body.station(from), end = to == 1 ? body.end() : body.station(to);
-        mesh.prism(casing, radius, start, end, sides, Material.FLANGE);
-        mesh.annulus(casing, body.radiusAt(start), radius, start, sides, -1, Material.FLANGE);
-        if (to < 1) mesh.annulus(casing, body.radiusAt(end), radius, end, sides, 1, Material.FLANGE);
+        mesh.prism(casing, radius, start, end, sides, Material.TURBINE_CASTING);
+        mesh.annulus(casing, body.radiusAt(start), radius, start, sides, -1, Material.TURBINE_CASTING);
+        if (to < 1) mesh.annulus(casing, body.radiusAt(end), radius, end, sides, 1, Material.TURBINE_CASTING);
     }
 
     /** A separate upstream module with a full flange face where it meets the smaller casting. */
@@ -920,9 +920,9 @@ final class PrimeMoverDesign extends UnitDesign {
         double rimEnd = module.station(flangeEnd);
         mesh.casingFrustum(casing, module.radiusAt(rimEnd), module.endRadius(), rimEnd, module.end(),
                 sides, atlasStart, atlasEnd);
-        mesh.prism(casing, flangeRadius, module.start(), rimEnd, sides, Material.FLANGE);
-        mesh.annulus(casing, body.endRadius(), flangeRadius, module.start(), sides, -1, Material.FLANGE);
-        mesh.annulus(casing, module.radiusAt(rimEnd), flangeRadius, rimEnd, sides, 1, Material.FLANGE);
+        mesh.prism(casing, flangeRadius, module.start(), rimEnd, sides, Material.TURBINE_CASTING);
+        mesh.annulus(casing, body.endRadius(), flangeRadius, module.start(), sides, -1, Material.TURBINE_CASTING);
+        mesh.annulus(casing, module.radiusAt(rimEnd), flangeRadius, rimEnd, sides, 1, Material.TURBINE_CASTING);
     }
 
     private static void compactSplit(Mesh mesh, Frame casing, CasingRun body, double from, double to,
@@ -931,7 +931,7 @@ final class PrimeMoverDesign extends UnitDesign {
         double start = body.station(from), end = body.station(to);
         for (int side : new int[]{-1, 1})
             ProcessUnit.flangeLedge(mesh, x, side, start, body.radiusAt(start), end, body.radiusAt(end),
-                    y - thickness / 2, y + thickness / 2, width, true, to < 1);
+                    y - thickness / 2, y + thickness / 2, width, true, to < 1, Material.TURBINE_CASTING);
     }
 
     /** The exposed ledge end beyond a casing step's polygonal rim, one convex face on each side of the shaft height. */
@@ -947,7 +947,7 @@ final class PrimeMoverDesign extends UnitDesign {
             double edgeY = y + vertical * halfThickness;
             mesh.flat(List.of(new double[]{atShaft, y, z}, new double[]{outer, y, z},
                     new double[]{outer, edgeY, z}, new double[]{atEdge, edgeY, z}),
-                    new double[]{0, 0, 1}, Material.FLANGE);
+                    new double[]{0, 0, 1}, Material.TURBINE_CASTING);
         }
     }
 
@@ -1441,7 +1441,7 @@ final class PrimeMoverDesign extends UnitDesign {
                 u.mesh.annulus(along, nextRadius, run.endRadius(), run.end(), casingSides, 1, Material.TURBINE_CASTING);
             for (int side = -1; side <= 1; side += 2) {
                 ProcessUnit.flangeLedge(u.mesh, ax, side, start, run.radiusAt(start), run.end(), run.endRadius(),
-                        ys - th / 2, ys + th / 2, e, startCap, last);
+                        ys - th / 2, ys + th / 2, e, startCap, last, Material.TURBINE_CASTING);
                 if (endsAtStep)
                     splitLedgeStepCap(u.mesh, along, run, side, casingSides, th / 2, e);
                 int studs = Math.max(1, (int) Math.floor((run.end() - start) / .35));

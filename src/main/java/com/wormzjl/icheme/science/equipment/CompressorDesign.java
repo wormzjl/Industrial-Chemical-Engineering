@@ -157,9 +157,9 @@ final class CompressorDesign extends UnitDesign {
             distancePiece(u, g1, p1, sx, yc, z, piece, c.pieceLength() > 1.1 ? 2 : 1, b, c.stroke(), (k / 2) / (double) throwCount);
             // The cylinder: crank-end flange, body, head flange with its studs, head cover; the clearance pocket and its wheel.
             var fx = Frame.of(new double[]{xb, yc, z}, 0, sx);
-            u.mesh.cylinder(fx, cyl / 2 + .05, -lc / 2 - .06, -lc / 2 + .02, n, Material.FLANGE);
+            u.mesh.cylinder(fx, cyl / 2 + .05, -lc / 2 - .06, -lc / 2 + .02, n, Material.COMPRESSOR_FRAME);
             u.mesh.prism(fx, cyl / 2, -lc / 2 + .02, lc / 2, n, Material.COMPRESSOR_FRAME);
-            u.mesh.cylinder(fx, cyl / 2 + .03, lc / 2, lc / 2 + .07, n, Material.FLANGE);
+            u.mesh.cylinder(fx, cyl / 2 + .03, lc / 2, lc / 2 + .07, n, Material.COMPRESSOR_FRAME);
             u.mesh.bolts(fx, Math.min(cyl, PipeSizes.MAX_OUTSIDE), .35 * cyl, cyl / 2 + .03, lc / 2 + .07, 1, Material.BOLT);
             u.mesh.cylinder(fx, .42 * cyl, lc / 2 + .07, lc / 2 + .12, n, Material.COMPRESSOR_FRAME);
             if (pocket > 0) {

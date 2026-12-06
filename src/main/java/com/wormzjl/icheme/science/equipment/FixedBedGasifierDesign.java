@@ -390,7 +390,7 @@ final class FixedBedGasifierDesign extends UnitDesign {
             int n = ProcessUnit.sides(2 * st.ro);
             u.mesh.annulus(up, st.rValve, st.rGate, st.y4, n, -1, Material.SHELL);
             u.mesh.frustum(up, st.rGate, st.ro - .04, st.y4, st.yb - .08, n, Material.SHELL);
-            u.mesh.hoop(up, st.ro - .04, st.ro + .06, st.yb - .08, st.yb, n, Material.FLANGE);
+            u.mesh.hoop(up, st.ro - .04, st.ro + .06, st.yb - .08, st.yb, n, Material.BODY_FLANGE);
             u.mesh.prism(up, st.ro, st.yb, st.yt, n, Material.CLADDING);
             u.mesh.head(up, st.ro, st.yt, st.ro / 2, n, Material.CLADDING);
             for (double y = st.yb + 2; y < st.yt - .5; y += 2) u.mesh.hoop(up, st.ro, st.ro + .03, y, y + .06, n, Material.CLADDING);

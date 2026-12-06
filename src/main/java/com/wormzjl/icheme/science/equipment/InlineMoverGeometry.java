@@ -42,9 +42,9 @@ public final class InlineMoverGeometry {
             body.frustum(up,.72*r,.82*r,lid,gearBottom,n,Material.MACHINE);
             body.frustum(up,.82*r,.94*r,gearBottom,gearBottom+.12*r,n,Material.MACHINE);
             body.prism(up,.94*r,gearBottom+.12*r,split-.025,n,Material.MACHINE);
-            body.ring(up,.70*r,1.02*r,split-.025,split-.002,n,3,Material.FLANGE);
+            body.ring(up,.70*r,1.02*r,split-.025,split-.002,n,3,Material.MACHINE);
             body.prism(up,1.015*r,split-.002,split+.002,n,Material.OPENING);
-            body.ring(up,.70*r,1.02*r,split+.002,split+.025,n,3,Material.FLANGE);
+            body.ring(up,.70*r,1.02*r,split+.002,split+.025,n,3,Material.MACHINE);
             body.bolts(up,od,.74*r,1.02*r,split+.025,1,Material.BOLT);
             body.frustum(up,.90*r,.55*r,split+.025,gearTop,n,Material.MACHINE);
             body.annulus(up,0,.55*r,gearTop,n,1,Material.MACHINE);
@@ -97,10 +97,10 @@ public final class InlineMoverGeometry {
         ellipticalBand(m,up,.66*axial,.68*r,low+.15*r,-.10*r,1,1,sides,Material.MACHINE);
         ellipticalCap(m,up,.66*axial*.64,.68*r*.64,0,low,-1,sides,Material.MACHINE);
         ellipticalBand(m,up,axial,.83*r,.05*r,lid-.02,1,.98,sides,Material.MACHINE);
-        ellipticalBand(m,up,axial,r,lid-.022,lid-.003,1.04,1.04,sides,Material.FLANGE);
+        ellipticalBand(m,up,axial,r,lid-.022,lid-.003,1.04,1.04,sides,Material.MACHINE);
         ellipticalBand(m,up,axial,r,lid-.003,lid+.001,1.025,1.025,sides,Material.OPENING);
-        ellipticalBand(m,up,axial,r,lid+.001,lid+.015,1.04,1.04,sides,Material.FLANGE);
-        ellipticalCap(m,up,1.04*axial,1.04*r,0,lid+.015,1,sides,Material.FLANGE);
+        ellipticalBand(m,up,axial,r,lid+.001,lid+.015,1.04,1.04,sides,Material.MACHINE);
+        ellipticalCap(m,up,1.04*axial,1.04*r,0,lid+.015,1,sides,Material.MACHINE);
         for(int i=0;i<8;i++){
             var at=ellipsePoint(up,.88*axial,.88*r,(i+.5)*Math.PI/4,lid+.015);
             m.nut(new Frame(at,UP,up.ref()),Math.max(.004,.03*r),-.001,.012,6,Material.BOLT);

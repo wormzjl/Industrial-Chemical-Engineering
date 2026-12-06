@@ -290,7 +290,7 @@ final class BatchStillDesign extends UnitDesign {
         int n = ProcessUnit.sides(p.d());
         u.skirt(x, z, r, top, n);
         u.baseRing(x, z, r, p.d(), n, .69);
-        u.mesh.hoop(Frame.of(new double[]{x, 0, z}, 1, 1), r, r + .02, top - .1, top, n, Material.FLANGE);
+        u.mesh.hoop(Frame.of(new double[]{x, 0, z}, 1, 1), r, r + .02, top - .1, top, n, Material.BODY_FLANGE);
         for (double t : new double[]{-Math.PI / 4, Math.PI / 4}) {
             var vent = new Frame(Access.around(x, z, r, t, top - .25), ProcessUnit.outward(t), new double[]{0, 1, 0});
             u.mesh.prism(vent, .05, -.03, .05, 8, Material.SUPPORT);

@@ -2,6 +2,7 @@
   "loader": "icheme:equipment_shell",
   "textures": {
     "shell": "icheme:block/painted_shell",
+    "body_flange": "#shell",
     "head": "icheme:block/painted_head",
     "support": "icheme:block/painted_support",
     "pipe": "icheme:block/equipment_pipe",
@@ -117,6 +118,7 @@
     "cladding_flat": "icheme:block/painted_cladding_flat",
     "motor_louvre_flat": "icheme:block/motor_louvre_flat",
     "shell_flat": "icheme:block/painted_shell_flat",
+    "body_flange_flat": "#shell_flat",
     "head_flat": "icheme:block/painted_head_flat",
     "support_flat": "icheme:block/painted_support_flat",
     "machine_flat": "icheme:block/painted_machine_flat",

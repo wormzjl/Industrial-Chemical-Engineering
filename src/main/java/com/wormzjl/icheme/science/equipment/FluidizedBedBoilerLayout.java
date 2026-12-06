@@ -251,7 +251,7 @@ final class FluidizedBedBoilerLayout {
             double z = zF + WALL + s + t * (d - 2 * s);
             var f = Frame.of(new double[]{0, yb, z}, 0, 1);
             u.mesh.cylinder(f, rb, x, x + .55, 12, Material.BURNER);
-            u.mesh.hoop(f, rb, rb + .04, x + .2, x + .3, 12, Material.FLANGE);
+            u.mesh.hoop(f, rb, rb + .04, x + .2, x + .3, 12, Material.BURNER);
             u.mesh.pipework().cylinder(f, .08, x + .55, x + .75, 8, Material.PIPE);
             u.solids.add(Solid.rod(new double[]{0, yb, z}, 0, x, x + .75, rb + .04, 0));
             u.line(pipe, Material.PIPE, new double[]{x + .75, yb, z}, new double[]{header, yb, z}, new double[]{header, yh, z});

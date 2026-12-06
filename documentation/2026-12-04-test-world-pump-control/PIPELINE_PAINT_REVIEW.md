@@ -91,3 +91,11 @@ Newly generated refinery and control-yard equipment uses `#A6ADAE` for the struc
 The pipe rack model gives its beams, braces, legs and steel foot plates a dedicated `rack_steelwork` sprite. Rack models in the world and inventory share the override. The same texture generator gives the steel its original grain and raises the unlit frame's mean RGB from 104/110/117 to 145/151/156.
 
 The focused texture and control-yard tests passed. The before-and-after software preview uses freshly exported column, fired heater, and pipe rack meshes with the actual model textures.
+
+## Body paint on casing flanges
+
+The exchanger's front cover ring and the other two casing rings use the shell's body paint. The same finish applies to the kettle cover and shell joint, desalter bushing flange, cyclone casing joint, still ring, and fixed-bed gasifier casing joint. Casing joints on pumps, compressors, gearboxes, turbines, and other rotating equipment use their adjacent casing materials. The body-flange material keeps the original flange tiling and uses the shell sprites in both rendering paths.
+
+Nozzle flanges and pipe connections retain their independent finishes. Separate bolts and gaskets keep their materials. Existing equipment draws the new casing finish from its saved body paint. The equipment layout gate passed without reference changes.
+
+Fresh software captures compare the generated silver-gray and custom-blue exchanger finishes at normal and low detail. The kettle, desalter, and gearbox were also rendered in custom blue. The focused paint, reflection, pipeline connection, and layout checks passed.

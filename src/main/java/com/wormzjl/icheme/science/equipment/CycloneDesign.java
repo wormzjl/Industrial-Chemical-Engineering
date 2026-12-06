@@ -190,7 +190,7 @@ final class CycloneDesign extends UnitDesign {
             u.mesh.hoop(up, dust / 2, fd, yCone - .03, yCone, nd, Material.FLANGE);
             u.mesh.hoop(up, dust / 2, fd, s, s + .03, nd, Material.FLANGE);
             double jr = r + .04 + .02 * d;
-            u.mesh.hoop(up, r, jr, yJoint - .03, yJoint + .03, n, Material.FLANGE);
+            u.mesh.hoop(up, r, jr, yJoint - .03, yJoint + .03, n, Material.BODY_FLANGE);
             if (d >= .6 - 1e-9) {
                 int nuts = 4 * (int) Math.round(Math.PI * d / 1.2);
                 double nut = .02 + .01 * d;

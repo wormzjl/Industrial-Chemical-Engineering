@@ -143,7 +143,7 @@ public final class Mesh {
          * crosshead doors; a cabinet's door; a valve body's flow arrow ({@link Mesh#band}). All but the fins are stretched
          * once over their face.
          */
-        GEARBOX_FINS(1, Paint.BODY), GEARBOX_FLANGE(1, -1), GEARBOX_COVER(1, Paint.BODY), COMPRESSOR_DOOR(1, Paint.BODY),
+        GEARBOX_FINS(1, Paint.BODY), GEARBOX_FLANGE(1, Paint.BODY), GEARBOX_COVER(1, Paint.BODY), COMPRESSOR_DOOR(1, Paint.BODY),
         CABINET_DOOR(1, Paint.BODY), VALVE_ARROW(1, Paint.BODY),
         /** Each face of a generator's top box, stretched once: its folded rim, pressed stiffeners, bolt row (GENERATOR_LOOK_REVIEW.md). */
         GENERATOR_BOX(1, Paint.BODY),
@@ -160,7 +160,9 @@ public final class Mesh {
         /** Covers for the motor's cooler casing and the small frame's terminal box, fitted once to each face. */
         MOTOR_COOLER_TOP(1, Paint.BODY), MOTOR_COOLER_CASE(1, Paint.BODY), MOTOR_TERMINAL_COVER(1, Paint.BODY),
         /** Fixed finishes for the studded and gasketed pump flange, using the existing joint and cover relief. */
-        PUMP_FLANGE_RIM(1, -1), PUMP_FLANGE_DISC(1, -1), PUMP_FLANGE_COVER(1, -1);
+        PUMP_FLANGE_RIM(1, -1), PUMP_FLANGE_DISC(1, -1), PUMP_FLANGE_COVER(1, -1),
+        /** A casing joint or end-cover ring. It keeps the flange's tiling and uses the shell's painted sprite. */
+        BODY_FLANGE(1, Paint.BODY);
 
         private final double period;
         private final int channel;

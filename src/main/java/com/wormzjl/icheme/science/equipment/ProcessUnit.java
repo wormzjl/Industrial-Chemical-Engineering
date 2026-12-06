@@ -1923,19 +1923,19 @@ public final class ProcessUnit {
      * steam turbine's and a gas turbine's casings both carry it.
      */
     static void flangeLedge(Mesh m, double a, int side, double za, double ra, double zb, double rb, double y0, double y1,
-                            double out, boolean startCap, boolean endCap) {
+                            double out, boolean startCap, boolean endCap, Material casing) {
         double[][] in = {{a + side * (ra - .03), za}, {a + side * (rb - .03), zb}}, ex = {{a + side * (ra + out), za}, {a + side * (rb + out), zb}};
         for (double y : new double[]{y0, y1})
             m.flat(List.of(new double[]{in[0][0], y, za}, new double[]{ex[0][0], y, za}, new double[]{ex[1][0], y, zb}, new double[]{in[1][0], y, zb}),
-                    new double[]{0, y == y1 ? 1 : -1, 0}, Material.FLANGE);
+                    new double[]{0, y == y1 ? 1 : -1, 0}, casing);
         m.flat(List.of(new double[]{ex[0][0], y0, za}, new double[]{ex[1][0], y0, zb}, new double[]{ex[1][0], y1, zb}, new double[]{ex[0][0], y1, za}), new double[]{side, 0, 0},
-                Material.FLANGE);
+                casing);
         if (startCap)
             m.flat(List.of(new double[]{in[0][0], y0, za}, new double[]{ex[0][0], y0, za}, new double[]{ex[0][0], y1, za}, new double[]{in[0][0], y1, za}), new double[]{0, 0, -1},
-                    Material.FLANGE);
+                    casing);
         if (endCap)
             m.flat(List.of(new double[]{in[1][0], y0, zb}, new double[]{ex[1][0], y0, zb}, new double[]{ex[1][0], y1, zb}, new double[]{in[1][0], y1, zb}), new double[]{0, 0, 1},
-                    Material.FLANGE);
+                    casing);
     }
     /**
      * A prime mover's load shaft along z at (x, y) from {@code z0} to {@code z1} (batch 2026-11-10-prime-movers): a spool
