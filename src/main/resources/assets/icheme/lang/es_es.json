@@ -913,7 +913,7 @@
   "gui.icheme.equipment_constructor.motor.rating": "%s kW, %s rpm, Ø %s m",
   "gui.icheme.equipment_constructor.motor.rating.hint": "Potencia nominal en el eje, velocidad de diseño en rpm y diámetro de la carcasa",
   "gui.icheme.equipment_constructor.generator.rating": "%s kW, %s rpm",
-  "gui.icheme.equipment_constructor.generator.rating.hint": "Potencia nominal, velocidad de diseño en rpm y diámetro de la carcasa",
+  "gui.icheme.equipment_constructor.generator.rating.hint": "Potencia nominal y velocidad de diseño en rpm",
   "gui.icheme.equipment_constructor.gearbox.rating": "%s kW, ejes a %s m",
   "gui.icheme.equipment_constructor.gearbox.rating.hint": "Potencia nominal, el máximo que su tren transmite a través de ella (GEAR LIMITED por encima), y la separación entre sus ejes de entrada y de salida",
   "gui.icheme.equipment_constructor.fcc_converter.regenerator": "Regenerador",
