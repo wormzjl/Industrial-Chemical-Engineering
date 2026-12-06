@@ -32,9 +32,13 @@ public final class ConduitModel implements IDynamicBakedModel {
                             json.has("medium")
                                     ? CableMedium.valueOf(json.get("medium").getAsString())
                                     : CableMedium.DATA);
-    /** The jacket's directional shade is already baked. Leads, rack cables and cable blocks share the chunk's solid pass. */
-    public static final RenderType JACKET_LAYER = RenderType.solid();
-    private static final ChunkRenderTypeSet SOLID = ChunkRenderTypeSet.of(JACKET_LAYER);
+    /**
+     * The jacket's directional shade is already baked. Leads, rack cables and cable blocks share the chunk's solid pass; a
+     * holder, so loading this class (its finishes, in unit tests) needs no render system.
+     */
+    private static final class Layers {
+        static final ChunkRenderTypeSet SOLID = ChunkRenderTypeSet.of(RenderType.solid());
+    }
     private static final Map<CableMedium, Finish> FINISHES = new ConcurrentHashMap<>();
 
     /**
@@ -132,7 +136,7 @@ public final class ConduitModel implements IDynamicBakedModel {
     @Override
     public ChunkRenderTypeSet getRenderTypes(
             BlockState state, RandomSource random, ModelData data) {
-        return SOLID;
+        return Layers.SOLID;
     }
 
     @Override
