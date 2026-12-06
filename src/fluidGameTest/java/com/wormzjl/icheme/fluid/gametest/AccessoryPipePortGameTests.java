@@ -80,6 +80,39 @@ public final class AccessoryPipePortGameTests {
     }
 
     @GameTest(template = "empty", timeoutTicks = 80, batch = "accessory-pipe-ports")
+    public static void aPipeLoadedBeforeItsDrumTakesTheReliefFlangeWhenTheDrumLoads(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var origin = helper.absolutePos(new BlockPos(5, 4, 5));
+        var shape = EquipmentShape.drum(1.5, 4, EquipmentShape.Orientation.HORIZONTAL, EquipmentShape.Heading.NORTH, 1);
+        EquipmentStructure.place(level, origin, shape, Paint.DEFAULT, shape.sizeY());
+        var node = ShapeRasterizer.fluidCell(shape);
+        var owner = origin.offset(node.x(), node.y(), node.z());
+        var player = builder(level);
+        var relief = InstrumentHosts.ReliefValve.of(InstrumentHosts.at(level, owner));
+        install(helper, player, ModItems.PRESSURE_SAFETY_VALVE.get(), relief.bounds().getCenter(), Direction.valueOf(relief.face().name()));
+        var outlet = port(level, owner, Instrument.Type.SAFETY_VALVE);
+        layFromValve(helper, player, outlet, true);
+        var entry = outlet.cell().relative(outlet.face());
+        var pipe = (FluidDeviceBlockEntity) level.getBlockEntity(entry);
+        var shell = level.getBlockEntity(owner);
+        // The pipe's chunk loads first: the drum is not in the accessory index when the pipe works out its faces.
+        InstrumentHosts.unloaded(shell);
+        pipe.refreshFacesAndSync();
+        int towardValve = outlet.face().getOpposite().ordinal();
+        helper.assertTrue(((int) (pipe.lineOffsets() >>> (10 * towardValve)) & 1023) != outlet.point(),
+                "Without its drum indexed the pipe must lose the flange offset, or this test proves nothing");
+        InstrumentHosts.loaded(shell);
+        helper.runAfterDelay(2, () -> {
+            try {
+                assertConnected(helper, outlet, entry);
+            } finally {
+                EquipmentTestCleanup.remove(level, owner);
+            }
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 80, batch = "accessory-pipe-ports")
     public static void aLaidPipesReliefOutletAnchorsALaidPipe(GameTestHelper helper) {
         pipeReliefOutlet(helper, true);
     }

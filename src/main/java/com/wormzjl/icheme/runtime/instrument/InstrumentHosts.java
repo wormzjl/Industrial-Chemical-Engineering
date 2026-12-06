@@ -53,6 +53,23 @@ public final class InstrumentHosts {
         }
         if (level.isClientSide() && (hasSocket || hadEquipment))
             com.wormzjl.icheme.client.DataControlRenderer.socketsChanged(level);
+        // A pipe at a fitted valve's flange takes its offset from this index, so one that loaded first is refreshed now.
+        if (level instanceof net.minecraft.server.level.ServerLevel server && be instanceof EquipmentShellBlockEntity shell
+                && (shell.instruments().safetyValve() || shell.instruments().blanketValve())) {
+            var position = be.getBlockPos().immutable();
+            server.getServer().execute(() -> refreshValvePipes(server, position));
+        }
+    }
+    /** Refreshes the pipes joined to the flanges of the valves fitted on the host at {@code position}. */
+    private static void refreshValvePipes(net.minecraft.server.level.ServerLevel level, BlockPos position) {
+        var host = at(level, position);
+        if (host == null) return;
+        for (var type : List.of(Instrument.Type.SAFETY_VALVE, Instrument.Type.BLANKET_VALVE)) {
+            var port = valvePort(host, type);
+            if (port == null) continue;
+            var cell = port.pipeCell();
+            if (level.hasChunkAt(cell) && level.getBlockEntity(cell) instanceof FluidDeviceBlockEntity pipe) pipe.refreshFacesAndSync();
+        }
     }
     private static Map<BlockPos,Double> loaded(Level level,boolean installed){synchronized(INDEX_LOCK){return Map.copyOf((installed?INSTALLED:LOADED).getOrDefault(level,Map.of()));}}
     public static void unloaded(BlockEntity be) {
