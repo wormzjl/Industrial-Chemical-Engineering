@@ -32,6 +32,8 @@ public final class PipeRoute {
     public static final double STEP = 1, ELBOW = 1.5, VERTICAL = .3;
     /** A step into a rack cell along its run; the extra for passing between a lane and a plain cell. */
     public static final double RACK_STEP = .4, TRANSITION = .5;
+    /** Prefer a straight approach to a joint and some separation between elbows when the route has room. */
+    private static final double CLOSE_ELBOW = .5, TERMINAL_ELBOW = .35;
 
     public record Cell(int x, int y, int z) {
         public Cell step(int face) {
@@ -203,8 +205,8 @@ public final class PipeRoute {
         var open = new PriorityQueue<Node>();
         var best = new HashMap<State, Double>();
         long pushes = 0;
-        open.add(new Node(start.cell, heading, startOptions, 0, estimate.at(start.cell, heading), 1, null, pushes++));
-        best.put(new State(start.cell, heading, startOptions), 0.0);
+        open.add(new Node(start.cell, heading, startOptions, false, 0, estimate.at(start.cell, heading), 1, null, pushes++));
+        best.put(new State(start.cell, heading, startOptions, false), 0.0);
         // An aimed end is entered from the cell beyond its through face only, and a route holds that cell once: from it the
         // route steps into the end, or it could never come back to.
         var approach = end.through >= 0 ? end.cell.step(end.through) : null;
@@ -212,7 +214,7 @@ public final class PipeRoute {
         boolean capped = false;
         while (!open.isEmpty()) {
             var node = open.poll();
-            if (node.g > best.getOrDefault(new State(node.cell, node.heading, node.options), Double.MAX_VALUE)) continue;
+            if (node.g > best.getOrDefault(new State(node.cell, node.heading, node.options, node.previousTurn), Double.MAX_VALUE)) continue;
             if (node.cell.equals(end.cell)) {
                 var cells = new ArrayList<Cell>();
                 var options = new ArrayList<Integer>();
@@ -256,17 +258,22 @@ public final class PipeRoute {
                     if (last) options = finishing(there, options, face ^ 1, end.exit(face ^ 1), end, line);
                     if (options == 0) continue;
                 }
-                double g = node.g + (rack && RackGeometry.along(there.rack, face ^ 1) ? RACK_STEP : STEP) + (face != node.heading ? ELBOW : 0) + (face < 2 ? VERTICAL : 0)
+                boolean turn = face != node.heading;
+                double g = node.g + (rack && RackGeometry.along(there.rack, face ^ 1) ? RACK_STEP : STEP) + (turn ? ELBOW : 0) + (face < 2 ? VERTICAL : 0)
                         + (lane != rack ? TRANSITION : 0);
+                if (turn) {
+                    if (node.previousTurn) g += CLOSE_ELBOW;
+                    if (node.parent == null && start.joint >= 0) g += TERMINAL_ELBOW;
+                }
                 if (last && end.joint >= 0) {
                     // The end cell joins what it meets through end.joint: entering through that face is impossible, any other but the far one is an elbow.
                     if (end.joint == (face ^ 1)) continue;
-                    if (end.joint != face) g += ELBOW;
+                    if (end.joint != face) g += ELBOW + TERMINAL_ELBOW + (turn ? CLOSE_ELBOW : 0);
                 }
-                var state = new State(next, face, options);
+                var state = new State(next, face, options, turn);
                 if (g >= best.getOrDefault(state, Double.MAX_VALUE)) continue;
                 best.put(state, g);
-                open.add(new Node(next, face, options, g, estimate.at(next, face), node.length + 1, node, pushes++));
+                open.add(new Node(next, face, options, turn, g, estimate.at(next, face), node.length + 1, node, pushes++));
             }
         }
         return Result.refused(capped ? Refusal.TOO_LONG : Refusal.BLOCKED);
@@ -650,11 +657,12 @@ public final class PipeRoute {
         return new Placement(laidJoints(cells, start, end), facings(cells, heading), arms(cells, start, heading, end));
     }
 
-    /** A search state: the cell, the heading it was entered along, and in a rack the lane options still possible (0 in a plain cell). */
-    private record State(Cell cell, int heading, int options) {
+    /** A search state includes whether the preceding cell had an elbow and which rack options remain (0 in a plain cell). */
+    private record State(Cell cell, int heading, int options, boolean previousTurn) {
     }
 
-    private record Node(Cell cell, int heading, int options, double g, double h, int length, Node parent, long order) implements Comparable<Node> {
+    private record Node(Cell cell, int heading, int options, boolean previousTurn, double g, double h, int length, Node parent, long order)
+            implements Comparable<Node> {
         double f() {
             return g + h;
         }

@@ -111,6 +111,45 @@ class PipeRouteTest {
     }
 
     @Test
+    void offsetJointsGetStraightApproachesInBothDirections() {
+        var west = new End(O, WEST);
+        var east = new End(new Cell(5, 0, 1), EAST);
+        var space = without(Set.of());
+        for (var start : List.of(west, east)) {
+            var end = start == west ? east : west;
+            int heading = start.joint() ^ 1;
+            var route = search(start, heading, end, space);
+            assertTrue(route.found());
+            var cells = route.cells();
+            assertEquals(7, cells.size());
+            assertEquals(2, PipeRoute.elbows(cells, start, end));
+            assertEquals(heading, cells.getFirst().faceTowards(cells.get(1)));
+            assertEquals(end.joint(), cells.get(cells.size() - 2).faceTowards(cells.getLast()));
+            assertEquals(-1, PipeRoute.blocked(cells, route.options(), start, heading, end, SMALL, space));
+        }
+    }
+
+    @Test
+    void elbowsPreferLongerStraightsButCanUseTheOnlyCorridor() {
+        var start = new End(O, -1);
+        var end = new End(new Cell(5, 0, 4), -1);
+        var spaced = List.of(O, new Cell(1, 0, 0), new Cell(2, 0, 0), new Cell(2, 0, 1), new Cell(2, 0, 2),
+                new Cell(3, 0, 2), new Cell(4, 0, 2), new Cell(5, 0, 2), new Cell(5, 0, 3), end.cell());
+        var open = new HashSet<>(spaced);
+        open.addAll(List.of(new Cell(3, 0, 0), new Cell(4, 0, 0), new Cell(4, 0, 1), new Cell(5, 0, 1)));
+        var space = PipeRoute.Space.of(cell -> open.contains(cell) ? Room.FREE : Room.BLOCKED, List.of());
+        assertEquals(spaced, search(start, EAST, end, space).cells());
+
+        open.remove(new Cell(2, 0, 1));
+        var fallback = search(start, EAST, end, space);
+        assertTrue(fallback.found());
+        assertEquals(spaced.size(), fallback.cells().size());
+        assertEquals(3, PipeRoute.elbows(fallback.cells(), start, end));
+        assertTrue(fallback.cells().contains(new Cell(4, 0, 1)));
+        assertEquals(-1, PipeRoute.blocked(fallback.cells(), fallback.options(), start, EAST, end, SMALL, space));
+    }
+
+    @Test
     void aOneCellLineJoinsBothEnds() {
         var start = new End(O, WEST);
         var route = search(start, EAST, new End(O, UP), without(Set.of()));

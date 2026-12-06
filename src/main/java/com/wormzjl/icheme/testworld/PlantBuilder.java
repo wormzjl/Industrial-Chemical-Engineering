@@ -31,6 +31,7 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Block;
 import org.jetbrains.annotations.Nullable;
 import java.util.*;
+import java.util.function.Predicate;
 import com.mojang.authlib.GameProfile;
 import com.wormzjl.icheme.IChemE;
 import com.wormzjl.icheme.registry.ModItems;
@@ -640,7 +641,7 @@ public final class PlantBuilder {
 
     /**
      * A cable of {@code medium} through {@code ports} in order: each leg the shortest run of free cells inside the plant's box,
-     * a cable block in each cell with joints to its neighbours on the run and its socket's joint where a port's cell is, as
+     * preferring fewer bends and straight socket approaches. A cable block in each cell connects to its neighbours and sockets, as
      * the laying tool leaves a line. A cell that already holds a cable of {@code medium} (a second cable to a socket already
      * cabled) keeps its joints and sockets and takes the new run's, as the laying tool joins a run to a standing cable: a new
      * block there replaced it and cut the first cable off its socket. Returns each cell's cable fact, in order.
@@ -657,7 +658,9 @@ public final class PlantBuilder {
             // Nor through another port's cell, which its own legs reach.
             for (var p : ports) taken.add(p.cell());
             taken.remove(ports.get(i + 1).cell());
-            var leg = cableRoute(plant, ports.get(i).cell(), ports.get(i + 1).cell(), taken, medium);
+            var from = ports.get(i);
+            var to = ports.get(i + 1);
+            var leg = cableRoute(plant, from.cell(), to.cell(), taken, medium, from.face().getOpposite(), to.face());
             if (!path.isEmpty()) leg.removeFirst();
             path.addAll(leg);
         }
@@ -705,9 +708,7 @@ public final class PlantBuilder {
 
     /** The shortest run of air cells from {@code from} to {@code to} inside the plant's box, past no pipe or structure and none of {@code taken}. */
     public static List<BlockPos> cableRoute(PlantBuilder plant, BlockPos from, BlockPos to, Set<BlockPos> taken) {
-        var path = route(plant, from, to, taken, null);
-        if (path == null) throw new IllegalStateException("No free cable path from " + from.toShortString() + " to " + to.toShortString());
-        return path;
+        return cableRoute(plant, from, to, taken, null, null, null);
     }
 
     /**
@@ -716,35 +717,35 @@ public final class PlantBuilder {
      * such as the test world's monitoring station).
      */
     public static List<BlockPos> cableRoute(PlantBuilder plant, BlockPos from, BlockPos to, Set<BlockPos> taken, CableMedium medium) {
-        var path = route(plant, from, to, taken, null);
-        if (path == null) path = route(plant, from, to, taken, medium);
+        return cableRoute(plant, from, to, taken, medium, null, null);
+    }
+
+    private static List<BlockPos> cableRoute(
+            PlantBuilder plant, BlockPos from, BlockPos to, Set<BlockPos> taken,
+            @Nullable CableMedium medium, @Nullable Direction start, @Nullable Direction finish) {
+        var path = routeCable(plant, from, to, taken, null, start, finish);
+        if (path == null && medium != null) path = routeCable(plant, from, to, taken, medium, start, finish);
         if (path == null) throw new IllegalStateException("No free cable path from " + from.toShortString() + " to " + to.toShortString());
         return path;
     }
 
-    /** The shortest run, through air cells and (where {@code through} is not null) cables of that medium; null where none reaches. */
-    private static @Nullable List<BlockPos> route(PlantBuilder plant, BlockPos from, BlockPos to, Set<BlockPos> taken, @Nullable CableMedium through) {
-        var previous = new HashMap<BlockPos, BlockPos>();
-        var queue = new ArrayDeque<BlockPos>();
-        previous.put(from, from);
-        queue.add(from);
-        while (!queue.isEmpty()) {
-            var cell = queue.removeFirst();
-            if (cell.equals(to)) {
-                var path = new ArrayList<BlockPos>();
-                for (var c = to; !c.equals(from); c = previous.get(c)) path.addFirst(c);
-                path.addFirst(from);
-                return path;
-            }
-            for (var d : Direction.values()) {
-                var next = cell.relative(d);
-                if (previous.containsKey(next) || !plant.inside(next) || next.getY() < plant.base.getY()) continue;
-                if (!next.equals(to) && (!passable(plant, next, through) || taken.contains(next) || plant.reserved.contains(next))) continue;
-                previous.put(next, cell);
-                queue.addLast(next);
-            }
-        }
-        return null;
+    private static @Nullable List<BlockPos> routeCable(
+            PlantBuilder plant, BlockPos from, BlockPos to, Set<BlockPos> taken,
+            @Nullable CableMedium through, @Nullable Direction start, @Nullable Direction finish) {
+        if (!from.equals(to) && (!plant.inside(to) || to.getY() < plant.base.getY())) return null;
+        return shortestCableRoute(from, to, start, finish, next -> plant.inside(next)
+                && next.getY() >= plant.base.getY() && !taken.contains(next) && !plant.reserved.contains(next)
+                && passable(plant, next, through));
+    }
+
+    /** Find the shortest distance first, then compare bends only on paths with that distance. */
+    static @Nullable List<BlockPos> shortestCableRoute(BlockPos from, BlockPos to,
+            @Nullable Direction start, @Nullable Direction finish, Predicate<BlockPos> free) {
+        if (from.equals(to)) return new ArrayList<>(List.of(from));
+        var socketFaces = new HashMap<BlockPos, Set<Direction>>();
+        if (start != null) socketFaces.put(from, Set.of(start.getOpposite()));
+        if (finish != null) socketFaces.put(to, Set.of(finish));
+        return CableTree.shortestRun(Set.of(from), Set.of(to), socketFaces, next -> next.equals(to) || free.test(next));
     }
 
     private static boolean passable(PlantBuilder plant, BlockPos cell, @Nullable CableMedium through) {

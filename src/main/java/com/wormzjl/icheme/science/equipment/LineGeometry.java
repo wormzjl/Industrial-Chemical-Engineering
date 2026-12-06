@@ -519,8 +519,8 @@ public final class LineGeometry {
     /**
      * A transition pipe (plan 6): at most two joints, one at an off-centre point (a rack lane's). To the opposite face it
      * offsets in two equal bends a quarter block in from each face. To an adjacent face it turns once, in the plane of the
-     * two faces: where their lines meet, with an offset along the third axis on the way in or on the way out, or at the
-     * block's centre with an offset on each leg, whichever leaves the largest bends. A dead end runs on to its opposite
+     * two faces: use one offset on the leg that can take the widest bends. Split the offset across both legs only where
+     * a single offset cannot fit a bend radius of one pipe diameter and splitting provides more room. A dead end runs on to its opposite
      * face's centre, closed by a blind flange there.
      */
     private static void transition(Mesh m, Key key, List<Integer> arms, double od, int sides) {
@@ -570,10 +570,12 @@ public final class LineGeometry {
         middle.add(centre);
         offset(middle, centre, outB, .5, sub(pb, plus(centre, scale(outB, .5))), eb.tail(), false, r);
         middle.add(pb);
-        Fitted best = null;
-        for (var path : List.of(after, before, middle)) {
-            var fitted = fitted(path, ea, eb, od);
-            if (best == null || fitted.bend() > best.bend() + EPS) best = fitted;
+        var exitOffset = fitted(after, ea, eb, od);
+        var entryOffset = fitted(before, ea, eb, od);
+        var best = entryOffset.bend() > exitOffset.bend() + EPS ? entryOffset : exitOffset;
+        if (best.bend() < od) {
+            var splitOffset = fitted(middle, ea, eb, od);
+            if (splitOffset.bend() > best.bend() + EPS) best = splitOffset;
         }
         if (best.bend() >= 1.05 * r) {
             line(m, best, a, b, od, sides);

@@ -16,6 +16,22 @@ class LineGeometryTest {
     private static final double[] SIZES = {1 / 16.0, .15, .4, PipeSizes.MAX_OUTSIDE, PipeSizes.MAX_LINE_OUTSIDE};
 
     @Test
+    void anOffCentreTurnUsesOneOffsetWhenFullDiameterBendsFit() {
+        int code = PipeSizes.code(CableMedium.OUTSIDE);
+        var key = new Key(Kind.PIPE, SOUTH, 1 << WEST | 1 << SOUTH, code, 0, 0, false, Key.offsets(WEST, -6, 0));
+        var bends = new java.util.HashSet<String>();
+        for (var facet : LineGeometry.mesh(key).facets())
+            if (facet.shading() instanceof Mesh.Torus bend) {
+                assertTrue(bend.bend() >= CableMedium.OUTSIDE);
+                bends.add(java.util.Arrays.toString(bend.centre()));
+            }
+        assertEquals(3, bends.size(), "one turn and the two ends of one offset");
+        var inlet = LineGeometry.point(key, WEST);
+        assertEquals(.5 - 6 * LineGeometry.OFFSET, inlet[1]);
+        assertEquals(1, LineGeometry.point(key, SOUTH)[2]);
+    }
+
+    @Test
     void inlineMoverDischargeRimEndsInsideTheUpperScroll() {
         for (boolean compressor : new boolean[]{false, true}) for (int facing : new int[]{NORTH, EAST}) {
             var frame = new Mesh.Frame(new double[]{.5, .5, .5}, new double[]{0, 1, 0}, LineGeometry.step(facing));
