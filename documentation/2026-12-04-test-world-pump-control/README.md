@@ -6,6 +6,7 @@ The owner saw the test world's desalter put out no products, its wash water stru
 
 ## History
 
+- 2026-12-06: every remaining client call from common code (ten classes) moved behind `ClientHooks`; `ClientBoundaryTest` guards the boundary; 207 picks and 9 dedicated-server GameTests pass. [Client hooks review](CLIENT_HOOKS_REVIEW.md)
 - 2026-12-06: updated the modeling skill with the reported-defect workflow, focused verification, current finish rules and audio reuse. [Modeling skill review](MODELING_SKILL_REVIEW.md#follow-up)
 - 2026-12-06: reviewed the modeling skill against this batch’s render, joint and collision fixes. [Modeling skill review](MODELING_SKILL_REVIEW.md).
 - 2026-12-06: closed the rack-exit pipe surface, restored the ground-level blind flange, aligned the one-bay branch girders and restored the full rack inventory icon. [Rack connection fixes](PIPE_RACK_GRID_REVIEW.md#rack-exit-surface-blind-flange-and-branch-girder).
@@ -130,6 +131,7 @@ The owner saw the test world's desalter put out no products, its wash water stru
 - [PUMP_BORES_REVIEW.md](PUMP_BORES_REVIEW.md): P2 and D2, the 65, 80 and 125 mm pump bores.
 - [TEST_WORLD_VISUAL_DEFECTS_REVIEW.md](TEST_WORLD_VISUAL_DEFECTS_REVIEW.md): in-line pump break, induced-draft fan collision and nameplate lifetime.
 - [STOPPED_PARTNER_REVIEW.md](STOPPED_PARTNER_REVIEW.md): island 1808 with its exchanger's partner side not moving; the heater island's failure, the trace and the G2' fix with its evidence.
+- [CLIENT_HOOKS_REVIEW.md](CLIENT_HOOKS_REVIEW.md): every client call from common code behind `ClientHooks`, and `ClientBoundaryTest`.
 
 ## Code areas
 
