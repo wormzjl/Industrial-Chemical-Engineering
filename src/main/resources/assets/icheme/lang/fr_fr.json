@@ -912,7 +912,7 @@
   "gui.icheme.equipment_constructor.machine_table.hint": "Hauteur de la table en béton sous le châssis, 0 (sur son massif au sol) à 8 m en mètres entiers, pour aligner son arbre sur une machine sur un plancher",
   "gui.icheme.equipment_constructor.motor.rating": "%s kW, %s tr/min, Ø %s m",
   "gui.icheme.equipment_constructor.motor.rating.hint": "Puissance nominale à l'arbre, vitesse de conception en tr/min et diamètre de la carcasse",
-  "gui.icheme.equipment_constructor.generator.rating": "%s kW, %s tr/min, Ø %s m",
+  "gui.icheme.equipment_constructor.generator.rating": "%s kW, %s tr/min",
   "gui.icheme.equipment_constructor.generator.rating.hint": "Puissance nominale, vitesse de conception en tr/min et diamètre de la carcasse",
   "gui.icheme.equipment_constructor.gearbox.rating": "%s kW, arbres à %s m",
   "gui.icheme.equipment_constructor.gearbox.rating.hint": "Puissance nominale, maximum que sa ligne d'arbres transmet à travers lui (GEAR LIMITED au-delà), et décalage entre ses arbres d'entrée et de sortie",

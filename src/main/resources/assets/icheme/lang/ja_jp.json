@@ -912,7 +912,7 @@
   "gui.icheme.equipment_constructor.machine_table.hint": "ベースプレート下のコンクリート架台の高さ、0 (地上の基礎台上)～8 m (整数 m)。デッキ上の機械と軸の高さを合わせます",
   "gui.icheme.equipment_constructor.motor.rating": "%s kW、%s rpm、Ø %s m",
   "gui.icheme.equipment_constructor.motor.rating.hint": "定格軸出力、設計回転速度（rpm）、フレーム直径",
-  "gui.icheme.equipment_constructor.generator.rating": "%s kW、%s rpm、Ø %s m",
+  "gui.icheme.equipment_constructor.generator.rating": "%s kW、%s rpm",
   "gui.icheme.equipment_constructor.generator.rating.hint": "定格出力、設計回転速度（rpm）、フレーム直径",
   "gui.icheme.equipment_constructor.gearbox.rating": "%s kW、軸間 %s m",
   "gui.icheme.equipment_constructor.gearbox.rating.hint": "定格動力、軸系がこの変速機を通して伝えられる最大動力 (超えると GEAR LIMITED)、および入力軸と出力軸の間隔",

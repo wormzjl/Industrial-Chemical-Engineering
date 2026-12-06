@@ -912,7 +912,7 @@
   "gui.icheme.equipment_constructor.machine_table.hint": "底座下混凝土台的高度，0（在地面基础上）至 8 m，取整米，使轴与平台上的机器对齐",
   "gui.icheme.equipment_constructor.motor.rating": "%s kW，%s rpm，机座 %s m",
   "gui.icheme.equipment_constructor.motor.rating.hint": "额定轴功率、设计转速（rpm）和机座直径",
-  "gui.icheme.equipment_constructor.generator.rating": "%s kW，%s rpm，机座 %s m",
+  "gui.icheme.equipment_constructor.generator.rating": "%s kW，%s rpm",
   "gui.icheme.equipment_constructor.generator.rating.hint": "额定功率、设计转速（rpm）和机座直径",
   "gui.icheme.equipment_constructor.gearbox.rating": "%s kW，轴偏距 %s m",
   "gui.icheme.equipment_constructor.gearbox.rating.hint": "额定功率、其轴系经它最多可传递的功率（超过即 GEAR LIMITED），以及输入轴和输出轴之间的偏距",

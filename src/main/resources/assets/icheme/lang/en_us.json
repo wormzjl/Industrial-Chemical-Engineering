@@ -912,7 +912,7 @@
   "gui.icheme.equipment_constructor.machine_table.hint": "Height of the concrete table under the baseplate, 0 (on its plinth at grade) to 8 m in whole metres, so its shaft lines up with a machine on a deck",
   "gui.icheme.equipment_constructor.motor.rating": "%s kW, %s rpm, frame %s m",
   "gui.icheme.equipment_constructor.motor.rating.hint": "Rated shaft power, design speed in rpm and the frame's diameter",
-  "gui.icheme.equipment_constructor.generator.rating": "%s kW, %s rpm, frame %s m",
+  "gui.icheme.equipment_constructor.generator.rating": "%s kW, %s rpm",
   "gui.icheme.equipment_constructor.generator.rating.hint": "Rated power, design speed in rpm and the frame's diameter",
   "gui.icheme.equipment_constructor.gearbox.rating": "%s kW, shafts %s m apart",
   "gui.icheme.equipment_constructor.gearbox.rating.hint": "Rated power, the most its train passes through it (GEAR LIMITED above), and the offset between its input and output shafts",

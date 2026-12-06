@@ -153,6 +153,8 @@ final class MotorDesign extends UnitDesign {
     @Override
     public Line held(EquipmentShape shape) {
         var duty = shape.duty();
+        // The middle display's line fits 180 px (UnitTextTest): a generator's frame stays on the datasheet.
+        if (generator) return new Line(name() + ".rating", sizeText(duty.power()), whole(duty.speed()));
         return new Line(name() + ".rating", sizeText(duty.power()), whole(duty.speed()), size(frame(duty.power())));
     }
 
