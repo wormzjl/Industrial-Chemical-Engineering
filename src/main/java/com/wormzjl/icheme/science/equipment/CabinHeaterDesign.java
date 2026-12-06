@@ -351,15 +351,18 @@ final class CabinHeaterDesign extends UnitDesign {
             // the crossing behind its back header box. No crossing at the front: the convection nozzles stand on the front
             // header box at the walkway's height and their pipes leave straight ahead.
             double back = zRing;
-            u.platform(new Access.Line(new double[]{edge, 0, zs}, along, outward, length), convection, ROOF_WALK, !ahead.contains(convection), false);
+            u.platform(new Access.Line(new double[]{edge, 0, zs}, along, outward, length), convection, ROOF_WALK,
+                    Access.ALL_PARTS | Access.NARROW | Access.NARROW_SIDE, !ahead.contains(convection), false);
             if (ahead.contains(convection)) toFront(u, edge, side, ROOF_WALK, convection, zs - ProcessUnit.HEADER_BOX, zs);
-            u.platform(new Access.Line(new double[]{edge, 0, ze}, along, outward, back - ze), convection, ROOF_WALK, Access.RAILED | Access.WALL_EDGE, false, true);
+            u.platform(new Access.Line(new double[]{edge, 0, ze}, along, outward, back - ze), convection, ROOF_WALK,
+                    Access.RAILED | Access.WALL_EDGE | Access.NARROW | Access.NARROW_SIDE, false, true);
             if (side == gable) {
                 // The crossing on brackets off the back header box, open onto the side walkways at its ends, and its ladder
                 // walked through near this side's corner, up the back gable from the highest back gallery.
                 double xl = edge - side * .6;
                 double[] across = {1, 0, 0}, behind = {0, 0, 1};
-                u.platform(new Access.Line(new double[]{c0, 0, ze + ProcessUnit.HEADER_BOX}, across, behind, c1 - c0), convection, ROOF_WALK, false, false,
+                u.platform(new Access.Line(new double[]{c0, 0, ze + ProcessUnit.HEADER_BOX}, across, behind, c1 - c0), convection, ROOF_WALK,
+                        Access.ALL_PARTS | Access.NARROW_SIDE, false, false,
                         xl - c0 - Access.WALK_THROUGH, xl - c0 + Access.WALK_THROUGH);
                 u.ladder(xl, back + .05, behind, .05, top + Access.DECK, convection + Access.DECK + Access.LANDING, true);
             }
@@ -429,7 +432,8 @@ final class CabinHeaterDesign extends UnitDesign {
                 }
             for (var piece : pieces) {
                 double x0 = piece[0], x1 = piece[1];
-                u.platform(new Access.Line(new double[]{x0, 0, back}, across, down, x1 - x0), g.level(), GALLERY, g.conv() ? Access.ALL_PARTS : Access.RAILED | Access.WALL_EDGE,
+                u.platform(new Access.Line(new double[]{x0, 0, back}, across, down, x1 - x0), g.level(), GALLERY,
+                        g.conv() ? Access.ALL_PARTS | Access.NARROW : Access.RAILED | Access.WALL_EDGE,
                         true, true);
                 var gaps = new ArrayList<Double>();
                 for (var o : openings) {
@@ -474,8 +478,15 @@ final class CabinHeaterDesign extends UnitDesign {
      */
     private static void toFront(ProcessUnit u, double x, int side, double width, int level, double from, double to) {
         double[] along = {0, 0, 1};
-        u.platform(new Access.Line(new double[]{x, 0, from}, along, new double[]{side, 0, 0}, to - from), level, width, Access.RAILED | Access.WALL_EDGE, false, false);
-        u.rails(new Access.Line(new double[]{x + side * width, 0, from}, along, new double[]{-side, 0, 0}, to - from), level, width - Access.GAP, false, false);
+        boolean roof = width == ROOF_WALK;
+        // The convection header is inset from the casing. Let the inner guard follow that
+        // recess so the player's shoulder clears it when coming along the side walkway.
+        double extra = roof ? 1.0 / ShapeRasterizer.SOLID_RESOLUTION : 0;
+        int narrowSide = roof ? Access.NARROW_SIDE : 0;
+        u.platform(new Access.Line(new double[]{x - side * extra, 0, from}, along, new double[]{side, 0, 0}, to - from),
+                level, width + extra, Access.RAILED | Access.WALL_EDGE | narrowSide, false, false);
+        u.rails(new Access.Line(new double[]{x + side * width, 0, from}, along, new double[]{-side, 0, 0}, to - from),
+                level, width + extra - Access.GAP, narrowSide, false, false);
     }
 
     /**

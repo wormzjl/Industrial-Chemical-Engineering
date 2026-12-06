@@ -8,6 +8,14 @@ The exposed radiant inlet, radiant outlet, and rear crossover now collide along 
 
 The two radiant nozzles start inside their respective headers and taper to the connected pipe size. The previous model started the exposed part of an oversized nozzle at full diameter, on the header centreline. The root could project past the header and leave an opening. Two regression checks cover the new collision, clearance around the header, the neck root at bare, minimum and maximum sizes, and the flange face. The port marking and layout golden gates also passed. Verification used geometry checks without opening a game client.
 
+### Upper walkway access
+
+The saved player position and equipment cells identify the front end of H-101's convection walkway on the 11 m by 45 m twin-cell heater. The two side guards at the short gallery connection each reserved 0.20 m of collision. With the inner edge set back 0.05 m, the eighth-block collision grid left 0.50 m clear for a 0.60 m player.
+
+The upper walkway uses the existing 0.13 m narrow fence collision. At the short front join, the deck extends one eighth of a block into the header's inset and carries the inner guard with it. This gives the replayed section 0.875 m of clear collision width and keeps the exterior rail and the gallery end guards in place. The regression test starts beside the casing on each side, enters the front gallery and turns into it while staying on the deck.
+
+All 70 selected geometry, rasterizer and equipment layout checks passed. The native drawings were regenerated and inspected for the saved heater and the smallest and largest cabin heaters.
+
 ## Nozzle joints on other equipment
 
 | Equipment | Joint corrected |

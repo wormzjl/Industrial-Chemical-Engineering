@@ -65,6 +65,8 @@ final class Access {
      * deep (a stair tower's lane landing, 0.9 m across). A flag beside the parts; it draws nothing.
      */
     static final int NARROW = 8;
+    /** A side fence on a narrow walkway uses the same collision thickness as a stair rail. */
+    static final int NARROW_SIDE = 16;
 
     private static final double[] UP = {0, 1, 0}, DOWN = {0, -1, 0};
 

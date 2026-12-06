@@ -116,6 +116,7 @@ public class EngineeringExport {
     emit(form.name(),s);
     emit("CABIN_HEATER_SINGLE",EquipmentShape.unit(kind,8,16,heading,3));
     emit("CABIN_HEATER_SMALLEST",EquipmentShape.unit(kind,4,6,heading,3));
+    emit("CABIN_HEATER_TWIN_PLATFORM",EquipmentShape.unit(kind,11,45,heading,3));
     emit("CABIN_HEATER_LARGEST",EquipmentShape.unit(kind,12,48,heading,3));
    }
    else if(kind.converter()){emit(form.name(),s);emit(form.name()+"_SMALLEST",EquipmentShape.unit(kind,1,2,heading,0));emit(form.name()+"_LARGEST",EquipmentShape.unit(kind,20,24,heading,0));if(kind==EquipmentShape.Kind.FLUID_CONVERTER){var cd=UnitDesign.of(kind);for(int cs:new int[]{3,4,5})emit(form.name()+"_"+cs+"M",EquipmentShape.unit(kind,cs,cd.defaultLength(cs),heading,0));}}

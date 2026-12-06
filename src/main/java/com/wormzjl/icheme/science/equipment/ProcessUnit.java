@@ -2923,9 +2923,8 @@ public final class ProcessUnit {
         double deck = level + Access.DECK, length = run.length();
         if (run instanceof Access.Arc arc) solids.add(Solid.ring(arc.cx(), arc.cz(), level, deck, arc.wall() + Access.GAP, arc.wall() + width, arc.from(), arc.to()));
         else solids.add(span(run.at(0, Access.GAP, level), run.at(length, width, deck)));
-        double band = (parts & Access.NARROW) != 0 ? Access.NARROW_BAND : Access.RAIL_BAND;
-        if ((parts & Access.RAILED) != 0) rails(run, level, width, band, closedStart, closedEnd, gaps);
-        else rails(run, level, width, band, closedStart, closedEnd, 0, length);
+        if ((parts & Access.RAILED) != 0) rails(run, level, width, parts, closedStart, closedEnd, gaps);
+        else rails(run, level, width, parts, closedStart, closedEnd, 0, length);
         int count = Math.max(2, (int) Math.ceil(length / .5));
         for (int j = 0; j < count; j++) segment(run.at(length * j / count, width, deck), run.at(length * (j + 1) / count, width, deck));
     }
@@ -2942,12 +2941,14 @@ public final class ProcessUnit {
      * meets the rails and closed ends as fences {@link Access#FENCE} high and {@link Access#RAIL_BAND} thick.
      */
     void rails(Access.Run run, double level, double width, boolean closedStart, boolean closedEnd, double... gaps) {
-        rails(run, level, width, Access.RAIL_BAND, closedStart, closedEnd, gaps);
+        rails(run, level, width, 0, closedStart, closedEnd, gaps);
     }
 
-    /** {@link #rails(Access.Run, double, double, boolean, boolean, double...)} with its closed ends fenced {@code band} deep along the run. */
-    private void rails(Access.Run run, double level, double width, double band, boolean closedStart, boolean closedEnd, double... gaps) {
+    /** Use the deck's narrow side and end flags when adding its rail collision. */
+    void rails(Access.Run run, double level, double width, int parts, boolean closedStart, boolean closedEnd, double... gaps) {
         double deck = level + Access.DECK, fence = deck + Access.FENCE, length = run.length();
+        double sideBand = (parts & Access.NARROW_SIDE) != 0 ? Access.NARROW_BAND : Access.RAIL_BAND;
+        double endBand = (parts & Access.NARROW) != 0 ? Access.NARROW_BAND : Access.RAIL_BAND;
         var pieces = Access.pieces(length, gaps);
         boolean startDrawn = false, endDrawn = false;
         for (int i = 0; i < pieces.size(); i++) {
@@ -2956,19 +2957,19 @@ public final class ProcessUnit {
             startDrawn |= start;
             endDrawn |= end;
             Access.handrail(mesh, piece, level, width, start, end);
-            if (piece instanceof Access.Arc arc) solids.add(Solid.ring(arc.cx(), arc.cz(), deck, fence, arc.wall() + width - Access.RAIL_BAND, arc.wall() + width, arc.from(), arc.to()));
-            else solids.add(span(piece.at(0, width - Access.RAIL_BAND, deck), piece.at(piece.length(), width, fence)));
+            if (piece instanceof Access.Arc arc) solids.add(Solid.ring(arc.cx(), arc.cz(), deck, fence, arc.wall() + width - sideBand, arc.wall() + width, arc.from(), arc.to()));
+            else solids.add(span(piece.at(0, width - sideBand, deck), piece.at(piece.length(), width, fence)));
         }
         if (closedStart && !startDrawn) Access.endRail(mesh, run, 0, level, width);
         if (closedEnd && !endDrawn) Access.endRail(mesh, run, length, level, width);
         if (run instanceof Access.Arc arc) {
             // Inside the deck's last band, as on a straight run: the band is its depth long at its inner edge.
-            double wall = arc.wall(), angle = band / (wall + Access.GAP);
+            double wall = arc.wall(), angle = endBand / (wall + Access.GAP);
             if (closedStart) solids.add(Solid.ring(arc.cx(), arc.cz(), deck, fence, wall + Access.GAP, wall + width, arc.from(), arc.from() + angle));
             if (closedEnd) solids.add(Solid.ring(arc.cx(), arc.cz(), deck, fence, wall + Access.GAP, wall + width, arc.to() - angle, arc.to()));
         } else {
-            if (closedStart) solids.add(span(run.at(0, Access.GAP, deck), run.at(band, width, fence)));
-            if (closedEnd) solids.add(span(run.at(length - band, Access.GAP, deck), run.at(length, width, fence)));
+            if (closedStart) solids.add(span(run.at(0, Access.GAP, deck), run.at(endBand, width, fence)));
+            if (closedEnd) solids.add(span(run.at(length - endBand, Access.GAP, deck), run.at(length, width, fence)));
         }
     }
 

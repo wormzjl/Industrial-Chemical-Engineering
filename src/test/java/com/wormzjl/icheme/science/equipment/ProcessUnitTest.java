@@ -148,6 +148,31 @@ class ProcessUnitTest {
     }
 
     @Test
+    void playerCanWalkIntoBothFrontGalleriesFromTheCabinHeaterRoof() {
+        // The 11 m twin-cell heater in the test world. Replay the approach beside the casing.
+        var shape = EquipmentShape.unit(Kind.CABIN_HEATER, 11, 45, Heading.NORTH, 3);
+        double savedSide = 11.38156284692743;
+        double deck = 18 + Access.DECK;
+        for (double x : new double[]{savedSide, 29 - savedSide}) {
+            var player = PlayerWalk.in(shape);
+            player.p = new double[]{x, deck, 5.78058915007135};
+            player.onGround = true;
+            for (int tick = 0; tick < 30 && player.p[2] > 2.9; tick++)
+                player.tick(new double[]{0, 0, -1}, false);
+            assertTrue(player.p[2] <= 2.9, "The rail stopped the player at " + player.blocker);
+            assertEquals(deck, player.p[1], 1e-9, "The side deck and gallery meet at the same walking level");
+
+            // Keep walking into the gallery and turn around the header box without climbing.
+            double start = player.p[0], step = x < 14.5 ? 1 : -1;
+            player.v = new double[3];
+            for (int tick = 0; tick < 20 && (player.p[0] - start) * step < .9; tick++)
+                player.tick(new double[]{step, 0, 0}, false);
+            assertTrue((player.p[0] - start) * step >= .9, "The turn is blocked by " + player.blocker);
+            assertEquals(deck, player.p[1], 1e-9);
+        }
+    }
+
+    @Test
     void cabinHeaterGirdersLeaveTheConcreteLegFacesExposed() {
         for (int length : List.of(6, 48)) {
             var shape = EquipmentShape.unit(Kind.CABIN_HEATER, length == 6 ? 4 : 12, length, Heading.NORTH, 3);
