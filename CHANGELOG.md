@@ -15,6 +15,8 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 
 ## [Unreleased]
 
+- Dev runs: KubeJS's local web server is off by default; every run writes `"enabled": false` into its `kubejs/config/web_server.json` before the game starts, `-PkubejsWebServer=true` turns it on (build only; the mod is unchanged).
+
 ## [0.39.2] - 2026-12-04
 
 ### Changed
