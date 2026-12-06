@@ -88,7 +88,14 @@ public class PipeLayingRender {
 
     /** A rack cell's lanes as the chunk model draws them, each with its spool pair where {@link RackGeometry#spool} puts one, {@code along} blocks along the run. */
     private static void lanes(RackGeometry.Rack frame, List<RackGeometry.Lane> lanes, int x, int y, int z, int along) {
-        for (var lane : lanes) place(x, y, z, RackGeometry.lane(frame, lane, RackGeometry.spool(frame, lane, along)));
+        for (var lane : lanes) {
+            place(x, y, z, RackGeometry.lane(frame, lane, RackGeometry.spool(frame, lane, along)));
+            if (frame.grid()) {
+                var obstacles = RackGeometry.flangeObstacles(frame, lanes, List.of(), 0, lane, null);
+                var flanges = RackGeometry.gridFlanges(frame, lane, x, y, z, obstacles);
+                place(x, y, z, RackGeometry.gridFlangePolygons(frame, lane, flanges, RenderDetail.NORMAL));
+            }
+        }
     }
 
     /** A rack cell's steel as the chunk model draws it ({@link RackGeometry#polygons}), its members kept for -Dclash. */
@@ -627,6 +634,27 @@ public class PipeLayingRender {
                     pipe(x, 1, 2, code, j(NORTH, EAST), meet(NORTH, k, out1));
                     pipe(x + 1, 1, 2, code, j(WEST));
                 }
+            }
+            case "rack-exit-step" -> {
+                int code = 14;
+                var grid = new RackGeometry.Rack(NORTH, RackGeometry.GRID);
+                var world = Map.of("-1,0,0", grid, "-1,0,-1", grid);
+                var turn = new RackGeometry.Lane(2, 2, j(NORTH, EAST), j(NORTH, EAST), code);
+                var lead = new RackGeometry.Lane(2, 2, j(NORTH, SOUTH), j(SOUTH), code);
+                cell(world, -1, 0, -1, lead);
+                cell(world, -1, 0, 0, turn);
+                pipe(0, 0, 0, code, j(SOUTH, WEST), meet(WEST, grid, turn));
+                pipe(0, 0, 1, code, j(NORTH));
+            }
+            case "rack-flanges" -> {
+                var grid = new RackGeometry.Rack(NORTH, RackGeometry.GRID);
+                var world = Map.of("5,0,0", grid, "6,0,0", grid, "7,0,0", grid);
+                int straight = j(WEST, EAST);
+                int code = PipeSizes.code(.36);
+                int width = RackGeometry.width(PipeSizes.outsideOf(code));
+                cell(world, 5, 0, 0, new RackGeometry.Lane(2, width, straight, j(EAST), code));
+                cell(world, 6, 0, 0, new RackGeometry.Lane(2, width, straight, straight, code));
+                cell(world, 7, 0, 0, new RackGeometry.Lane(2, width, straight, j(WEST), code));
             }
             case "tower" -> tower(c2, c4, c6);
             case "preview" -> preview();

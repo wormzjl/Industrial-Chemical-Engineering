@@ -254,10 +254,10 @@ final class FluidizedBedBoilerLayout {
             u.mesh.hoop(f, rb, rb + .04, x + .2, x + .3, 12, Material.BURNER);
             u.mesh.pipework().cylinder(f, .08, x + .55, x + .75, 8, Material.PIPE);
             u.solids.add(Solid.rod(new double[]{0, yb, z}, 0, x, x + .75, rb + .04, 0));
-            u.line(pipe, Material.PIPE, new double[]{x + .75, yb, z}, new double[]{header, yb, z}, new double[]{header, yh, z});
+            u.roundedTube(pipe, 12, Material.PIPE, new double[]{x + .75, yb, z}, new double[]{header, yb, z}, new double[]{header, yh, z});
         }
         double z1 = zF + WALL + s + .7 * (d - 2 * s);
-        u.line(pipe, Material.PIPE, new double[]{header, yh, z1}, new double[]{header, yh, zF - .2}, new double[]{fuelX(), yh, zF - .2});
+        u.roundedTube(pipe, 12, Material.PIPE, new double[]{header, yh, z1}, new double[]{header, yh, zF - .2}, new double[]{fuelX(), yh, zF - .2});
     }
 
     /** The fuel nozzle's x in front of the furnace: the cell centre a quarter of a metre either side of the left wall's plane, clear of the corner column. */

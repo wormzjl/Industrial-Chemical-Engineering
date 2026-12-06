@@ -22,6 +22,8 @@ The default output is `build/tmp/pipe-laying-render/`. The script compiles `Pipe
   - `lowered`: a 28" line on lowered beams, and a 22" line (the largest resting one) turning down past the front bent's beam.
   - `corner`: a run facing east, a corner turning right, a run facing south; four lines in nested bends.
   - `widths`: the largest line of each width (and a 28" line) leaving a rack's front into a transition pipe that turns.
+  - `rack-exit-step`: the saved test-world rack exit with an 11/32 m vertical offset.
+  - `rack-flanges`: a straight line through three grid bays with a shifted spool pair and two blind flanges.
   - `stacked`: two tiers, the lower one's posts running up to the upper one.
   - `flanges`: a run facing east, x -1 to 12, on two tiers framed by `RackGeometry.steel` as in a world, lines on every position, blind-flanged at both run ends, spool pairs every 12 blocks staggered three a position (x 0, 3, 6, 9). `-Dbig=true` puts a 20" line on the upper tier.
   - Every scene draws each lane with its spool pair where `RackGeometry.spool` puts one, the cell's coordinate along its run as in the world.

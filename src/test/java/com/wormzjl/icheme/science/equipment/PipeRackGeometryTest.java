@@ -40,6 +40,53 @@ class PipeRackGeometryTest {
     private static final double COLUMN = 3.75 / 32, HALF_COLUMN = COLUMN / 2;
 
     @Test
+    void gridSpoolsFollowEitherRunAndClearTheSleepers() {
+        var rack = gridFrame(0, 1, 0);
+        int code = PipeSizes.code(.30);
+        int width = RackGeometry.width(PipeSizes.outsideOf(code));
+        for (int face : new int[]{NORTH, WEST}) {
+            int arms = 3 << face;
+            var lane = new RackGeometry.Lane(8, width, arms, arms, code);
+            var obstacles = RackGeometry.flangeObstacles(rack, List.of(lane), List.of(), 0, lane, null);
+            var at = RackGeometry.gridFlanges(rack, lane, face == WEST ? 12 : 1, 1, face == NORTH ? -12 : 1, obstacles);
+            assertTrue(at.spool() > 0 && Math.abs(at.spool() - .5) >= 1 / 32.0, "the spool clears the centre sleeper");
+            assertTrue(RackGeometry.gridFlangePolygons(rack, lane, at, RenderDetail.NORMAL).stream()
+                    .anyMatch(polygon -> polygon.material() == Mesh.Material.FLANGE));
+            assertEquals(RackGeometry.GridFlanges.NONE, RackGeometry.gridFlanges(rack, lane, 1, 1, 1, obstacles));
+
+            var nearGround = new ArrayList<>(obstacles);
+            nearGround.add(new double[]{0, -1, 0, 1, 0, 1});
+            assertEquals(RackGeometry.GridFlanges.NONE, RackGeometry.gridFlanges(rack, lane, 0, 1, 0, nearGround));
+            var open = new RackGeometry.Lane(lane.option(), width, arms, 1 << face, code);
+            assertEquals(1 << (face ^ 1), RackGeometry.gridFlanges(rack, open, 1, 1, 1, obstacles).blind());
+        }
+        var riser = new RackGeometry.Lane(8, width, 3, 3, code);
+        var obstacles = RackGeometry.flangeObstacles(rack, List.of(riser), List.of(), 0, riser, null);
+        assertTrue(RackGeometry.gridFlanges(rack, riser, 1, 12, 1, obstacles).spool() > 0);
+        var neighbor = new RackGeometry.Lane(1, 1, 3 << NORTH, 3 << NORTH, PipeSizes.code(.10));
+        assertFalse(RackGeometry.gridSpoolStation(neighbor, 1, 1, 12));
+        assertTrue(RackGeometry.gridSpoolStation(neighbor, 1, 1, -9));
+    }
+
+    @Test
+    void gridWideSpoolUsesTheCompleteNormalFlangeAcrossTheSeam() {
+        var rack = gridFrame(3 << WEST | 3 << NORTH, 2, 0);
+        var aim = RackGeometry.aim(rack, List.of(), .95, new double[]{.2, 0, .8}, 1 << WEST);
+        assertNotNull(aim);
+        int code = PipeSizes.code(.95);
+        var lane = new RackGeometry.Lane(aim.option(), RackGeometry.width(PipeSizes.outsideOf(code)), 3 << NORTH, 3 << NORTH, code);
+        var obstacles = RackGeometry.flangeObstacles(rack, List.of(lane), List.of(), 0, lane, null);
+        var fittings = RackGeometry.gridFlanges(rack, lane, 2, 1, 12, obstacles);
+        var flanges = RackGeometry.gridFlangePolygons(rack, lane, fittings, RenderDetail.NORMAL).stream()
+                .filter(polygon -> polygon.material() == Mesh.Material.FLANGE).toList();
+        assertTrue(flanges.stream().anyMatch(polygon -> bounds(polygon.positions())[0] < -.25), "the flange crosses into the other bay");
+        assertTrue(flanges.stream().anyMatch(polygon -> bounds(polygon.positions())[4] > 1), "the flange keeps its diameter into the upper clearance");
+        var narrow = gridFrame(1 << WEST, 1, 0);
+        var narrowObstacles = RackGeometry.flangeObstacles(narrow, List.of(lane), List.of(), 0, lane, null);
+        assertEquals(RackGeometry.GridFlanges.NONE, RackGeometry.gridFlanges(narrow, lane, 1, 1, 12, narrowObstacles));
+    }
+
+    @Test
     void gridRackSharesSteelAndSlicesWidePipeOverTheJoinedSeam() {
         var grid = GRID;
         var alone = gridFrame(0, 1, 0);

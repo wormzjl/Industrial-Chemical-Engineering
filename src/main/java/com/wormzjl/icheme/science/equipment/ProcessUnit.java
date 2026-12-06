@@ -1753,6 +1753,22 @@ public final class ProcessUnit {
         }
     }
 
+    /** Draws a fitted tube with tangent bends and the equipment line's existing material. */
+    void roundedTube(double r, int sides, Material material, double[]... points) {
+        LineGeometry.conduit(mesh.pipework(), List.of(points), 2 * r, sides, material);
+    }
+
+    /** A fixed pipe with tangent bends and the usual conservative collision rods. */
+    void roundedPipe(double r, Material material, Role finish, double[]... points) {
+        LineGeometry.conduit(mesh.pipework(finish), List.of(points), 2 * r, PipeSizes.sides(2 * r), material);
+        var path = legs(points);
+        for (int k = 0; k + 1 < path.length; k++) {
+            var axis = unit(sub(path[k + 1], path[k]));
+            int mainAxis = Math.abs(axis[0]) > .5 ? 0 : Math.abs(axis[1]) > .5 ? 1 : 2;
+            pipeLegSolid(r, path[k], path[k + 1], mainAxis, k > 0, k + 2 < path.length);
+        }
+    }
+
     /** Collision for a fixed drawn line with straight spans and round corners. */
     void pipeSolid(double radius, double[]... points) {
         double solidRadius = Math.max(radius, MIN_TUBE_COLLISION_RADIUS);
@@ -1860,10 +1876,7 @@ public final class ProcessUnit {
                     pipeSolid(r, frame.along(cut[k]), frame.along(length - cut[k + 1]));
                 continue;
             }
-            var origin = a.clone();
-            origin[axis] = 0;
-            double sign = Math.signum(dir[axis]), s0 = a[axis] - sign * (k == 0 ? 0 : r), s1 = b[axis] + sign * (k + 2 == m ? 0 : r);
-            solids.add(Solid.rod(origin, axis, Math.min(s0, s1), Math.max(s0, s1), r, 0));
+            pipeLegSolid(r, a, b, axis, k > 0, k + 2 < m);
         }
         for (int k = 1; k + 1 < m; k++) {
             var d0 = unit(sub(p[k], p[k - 1]));
@@ -1874,6 +1887,15 @@ public final class ProcessUnit {
                 if (solid) solids.add(Solid.sweptElbow(frame, cut[k], Math.max(r, MIN_TUBE_COLLISION_RADIUS)));
             } else drawing.bend(frame, cut[k], r, 0, Math.PI / 2, segments, sides, false, material);
         }
+    }
+
+    private void pipeLegSolid(double radius, double[] start, double[] end, int axis, boolean lapStart, boolean lapEnd) {
+        var origin = start.clone();
+        origin[axis] = 0;
+        double sign = Math.signum(end[axis] - start[axis]);
+        double from = start[axis] - (lapStart ? sign * radius : 0);
+        double to = end[axis] + (lapEnd ? sign * radius : 0);
+        solids.add(Solid.rod(origin, axis, Math.min(from, to), Math.max(from, to), radius, 0));
     }
 
     /**

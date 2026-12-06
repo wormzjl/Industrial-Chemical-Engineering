@@ -1151,6 +1151,107 @@ public final class RackGeometry {
                 && Math.floorMod(along - 3 * position(lane.option), LineGeometry.SPOOL) == 0 && spoolAt(rack, lane) >= 0;
     }
 
+    /** Visual flange stations in a grid lane. Spool position is measured from its first face. */
+    public record GridFlanges(double spool, int blind) {
+        public static final GridFlanges NONE = new GridFlanges(-1, 0);
+    }
+
+    public static boolean gridSpoolStation(Lane lane, int x, int y, int z) {
+        if (lane.joined != lane.arms) return false;
+        int along = switch (lane.arms) {
+            case 3 << 4 -> x;
+            case 3 << 2 -> z;
+            case 3 -> y;
+            default -> 1;
+        };
+        int stagger = lane.option < GRID_CENTRE ? 3 * position(lane.option) : 0;
+        return Math.floorMod(along - stagger, LineGeometry.SPOOL) == 0;
+    }
+
+    /** The neighboring steel and lines a flange must clear, including diagonal braces. */
+    public static List<double[]> flangeObstacles(Rack rack, List<Lane> lanes, List<Lane> spanning, int headroom,
+                                                 @Nullable Lane own, @Nullable Lane span) {
+        var result = new ArrayList<double[]>();
+        for (var member : steelwork(rack, lanes, spanning, headroom).drawn) {
+            // A brace's whole bounding box fills its triangular opening. Small swept boxes preserve that opening.
+            int pieces = member.bar() ? 8 : 1;
+            double pad = member.bar() ? member.width / Math.sqrt(2) : 0;
+            for (int part = 0; part < pieces; part++) {
+                var begin = lerp(member.a, member.b, (double) part / pieces);
+                var end = lerp(member.a, member.b, (double) (part + 1) / pieces);
+                result.add(new double[]{Math.min(begin[0], end[0]) - pad, Math.min(begin[1], end[1]) - pad,
+                        Math.min(begin[2], end[2]) - pad, Math.max(begin[0], end[0]) + pad,
+                        Math.max(begin[1], end[1]) + pad, Math.max(begin[2], end[2]) + pad});
+            }
+        }
+        for (var lane : lanes) if (!lane.equals(own)) result.addAll(envelope(rack, lane));
+        for (var lane : spanning) if (!lane.equals(span)) result.addAll(spanningEnvelope(rack, lane, 0));
+        return result;
+    }
+
+    /** Find the usual spool station along the actual pipe axis, shifting within the bay to clear its support. */
+    public static GridFlanges gridFlanges(Rack rack, Lane lane, int x, int y, int z, List<double[]> obstacles) {
+        int a = first(rack, lane), b = second(rack, lane);
+        var path = path(rack, lane);
+        double od = lane.diameter(), radius = PipeSizes.lineFlange(od) / 2, reach = flangeReach(od);
+        int blind = 0;
+        for (int face : new int[]{a, b}) {
+            if ((lane.joined & 1 << face) != 0) continue;
+            var tip = face == a ? path.getFirst() : path.getLast();
+            var inward = scale(LineGeometry.step(face), -reach);
+            var centre = plus(tip, scale(inward, .5));
+            if (flangeClears(centre, LineGeometry.axis(face), radius, reach / 2, obstacles)) blind |= 1 << face;
+        }
+        int axis = LineGeometry.axis(a);
+        if (!gridSpoolStation(lane, x, y, z)) return new GridFlanges(-1, blind);
+
+        for (int step = 16; step >= 1 && step * S >= reach; step--) {
+            double near = step * S, far = 1 - near;
+            if (flangeClears(lerp(path.getFirst(), path.getLast(), near), axis, radius, reach, obstacles))
+                return new GridFlanges(near, blind);
+            if (near != far && flangeClears(lerp(path.getFirst(), path.getLast(), far), axis, radius, reach, obstacles))
+                return new GridFlanges(far, blind);
+        }
+        return new GridFlanges(-1, blind);
+    }
+
+    private static boolean flangeClears(double[] centre, int axis, double radius, double reach, List<double[]> obstacles) {
+        for (var obstacle : obstacles) {
+            if (obstacle[axis] >= centre[axis] + reach + EPS || obstacle[axis + 3] <= centre[axis] - reach - EPS) continue;
+            double distance = 0;
+            for (int radial = 0; radial < 3; radial++) {
+                if (radial == axis) continue;
+                double gap = Math.max(0, Math.max(obstacle[radial] - centre[radial], centre[radial] - obstacle[radial + 3]));
+                distance += gap * gap;
+            }
+            if (distance < (radius + CLEARANCE) * (radius + CLEARANCE)) return false;
+        }
+        return true;
+    }
+
+    /** The normal paired and blind flanges, owned by the lane even when the disc extends past its lower bay. */
+    public static List<Polygon> gridFlangePolygons(Rack rack, Lane lane, GridFlanges flanges, RenderDetail detail) {
+        if (flanges.equals(GridFlanges.NONE)) return List.of();
+        var mesh = new Mesh(detail);
+        int a = first(rack, lane), b = second(rack, lane);
+        var path = path(rack, lane);
+        double od = lane.diameter();
+        int sides = PipeSizes.sides(od);
+        if (flanges.spool >= 0) {
+            var middle = lerp(path.getFirst(), path.getLast(), flanges.spool);
+            LineGeometry.spoolPair(mesh, new Frame(middle, LineGeometry.step(b), LineGeometry.ref(b)), od, sides);
+        }
+        for (int face : new int[]{a, b}) {
+            if ((flanges.blind & 1 << face) == 0) continue;
+            var tip = face == a ? path.getFirst() : path.getLast();
+            // Keep the existing bare pipe's end disc beneath the flange face, including the slice drawn by the other bay.
+            var origin = plus(tip, scale(LineGeometry.step(face), -.5 + 1e-4));
+            LineGeometry.arm(mesh, origin, face, .5 - PipeSizes.flangeThickness(od), od,
+                    LineGeometry.End.flanged(od, false), LineGeometry.ref(face), sides, false);
+        }
+        return LineGeometry.overhanging(mesh).stream().filter(polygon -> polygon.material() != Material.PIPE).toList();
+    }
+
     /**
      * One lane: a straight pipe; a corner's bend about the inner corner, so the bends of a corner nest and keep their
      * order; or the bends of a turn at mid-block, as a transition pipe draws them. A tee's lane is drawn on its leg. A

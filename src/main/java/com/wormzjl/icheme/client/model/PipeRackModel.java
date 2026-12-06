@@ -53,15 +53,23 @@ public final class PipeRackModel implements IDynamicBakedModel {
      * An individual lane's chunk and reflection geometry. The block tint colours the painted channels
      * ({@link Paint#BODY} its pipe, {@link Paint#STRUCTURE} its flanges).
      */
-    public record LineLook(RackGeometry.Rack rack, RackGeometry.Lane lane, boolean spool, int painted, int slice) implements PipeSurface {
+    public record LineLook(RackGeometry.Rack rack, RackGeometry.Lane lane, boolean spool, int painted, int slice,
+                           RackGeometry.GridFlanges gridFlanges) implements PipeSurface {
         public LineLook(RackGeometry.Rack rack, RackGeometry.Lane lane, boolean spool, int painted) {
-            this(rack, lane, spool, painted, -1);
+            this(rack, lane, spool, painted, -1, RackGeometry.GridFlanges.NONE);
         }
 
         List<Mesh.Polygon> polygons(RenderDetail detail) {
-            if (RackGeometry.seamSide(lane.option()) < 0) return RackGeometry.lane(rack, lane, spool, detail);
-            var at = slice < 0 ? BlockPos.ZERO : BlockPos.ZERO.relative(Direction.values()[slice]);
-            return RackGeometry.laneSlice(rack, lane, spool, detail, at.getX(), at.getZ());
+            List<Mesh.Polygon> body;
+            if (RackGeometry.seamSide(lane.option()) < 0) body = RackGeometry.lane(rack, lane, spool, detail);
+            else {
+                var at = slice < 0 ? BlockPos.ZERO : BlockPos.ZERO.relative(Direction.values()[slice]);
+                body = RackGeometry.laneSlice(rack, lane, spool, detail, at.getX(), at.getZ());
+            }
+            if (gridFlanges.equals(RackGeometry.GridFlanges.NONE)) return body;
+            var polygons = new ArrayList<>(body);
+            polygons.addAll(RackGeometry.gridFlangePolygons(rack, lane, gridFlanges, detail));
+            return List.copyOf(polygons);
         }
 
         @Override
@@ -127,12 +135,13 @@ public final class PipeRackModel implements IDynamicBakedModel {
         var lines = new ArrayList<LineLook>(drawn.lanes().size());
         for (int i = 0; i < drawn.lanes().size(); i++) {
             int painted = EquipmentShellModel.painted(drawn.paints().get(i), drawn.secondaries().get(i));
-            lines.add(new LineLook(drawn.rack(), drawn.lanes().get(i), (drawn.spools() >> i & 1) != 0, painted, -1));
+            var flanges = drawn.gridFlanges().isEmpty() ? RackGeometry.GridFlanges.NONE : drawn.gridFlanges().get(i);
+            lines.add(new LineLook(drawn.rack(), drawn.lanes().get(i), (drawn.spools() >> i & 1) != 0, painted, -1, flanges));
         }
         for (var span : drawn.spanning()) {
             var lane = span.lane();
             int painted = EquipmentShellModel.painted(span.paint(), span.secondary());
-            lines.add(new LineLook(drawn.rack(), lane, false, painted, RackGeometry.seamSide(lane.option())));
+            lines.add(new LineLook(drawn.rack(), lane, false, painted, RackGeometry.seamSide(lane.option()), RackGeometry.GridFlanges.NONE));
         }
         return List.copyOf(lines);
     }

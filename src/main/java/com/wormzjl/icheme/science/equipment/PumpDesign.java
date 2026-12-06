@@ -286,7 +286,7 @@ final class PumpDesign extends UnitDesign {
             double x1 = a + rv1 + .06, tap = (y + rv0 + neck) / 2, lowLine = y + .1 * di;
             double tubeRadius = .015;
             int tubeSides = 6;
-            u.line(tubeRadius, tubeSides, Material.PIPE,
+            u.roundedTube(tubeRadius, tubeSides, Material.PIPE,
                     new double[]{a + .5 * d + .02, tap, zc}, new double[]{x1, tap, zc},
                     new double[]{x1, lowLine, zc}, new double[]{x1, lowLine, seal + .025},
                     new double[]{a, lowLine, seal + .025});
@@ -415,7 +415,7 @@ final class PumpDesign extends UnitDesign {
         }
         // The balance line, from the head's rim up over the barrel on the -x side and into the suction neck; its flanged joints.
         double rl = .02 + .04 * d, xb = a - .5 * rf, yb = y + rf + .1, zm = zh0 + th / 2;
-        u.line(rl, Material.PIPE, new double[]{a - .47 * rf, y + .82 * rf, zm}, new double[]{xb, yb, zm}, new double[]{xb, yb, zs}, new double[]{a - .25 * s, yb, zs});
+        u.roundedTube(rl, rl < .05 ? 6 : 12, Material.PIPE, new double[]{a - .47 * rf, y + .82 * rf, zm}, new double[]{xb, yb, zm}, new double[]{xb, yb, zs}, new double[]{a - .25 * s, yb, zs});
         if (fine) for (double zq : new double[]{zm + .3, zs - .35})
             pipework.cylinder(Frame.of(new double[]{xb, yb, 0}, 2, 1), 2.3 * rl, zq, zq + .05, 8, Material.FLANGE);
         // The drains: two stubs from the barrel's underside on the -x side down to a header along the baseplate, a hand valve
@@ -424,7 +424,7 @@ final class PumpDesign extends UnitDesign {
         double[] drains = {z0 + .3 * (z1 - z0), z0 + .68 * (z1 - z0)};
         if (fine) {
             for (double z : drains)
-                u.line(.02, Material.PIPE, new double[]{a - .6 * rc, y - .78 * rc, z}, new double[]{a - .6 * rc, yh, z}, new double[]{xh, yh, z});
+                u.roundedTube(.02, 6, Material.PIPE, new double[]{a - .6 * rc, y - .78 * rc, z}, new double[]{a - .6 * rc, yh, z}, new double[]{xh, yh, z});
             u.line(.025, Material.PIPE, new double[]{xh, yh, drains[0] - .3}, new double[]{xh, yh, drains[1] + .3});
             for (double z : new double[]{drains[0] + .10, drains[1] - .10})
                 TubeSupport.draw(u.mesh, Frame.of(new double[]{xh, yh, z}, 2, 1),
@@ -480,7 +480,7 @@ final class PumpDesign extends UnitDesign {
         // The pump's suction from the reservoir, along the baseplate.
         if (fine && tank > top + .1 && cz1 - cz0 > .4) {
             double suctionRun = (zc + .34 + cz0 + .1) / 2;
-            u.line(.02, Material.PIPE, new double[]{xc, top + .08, zc + .34}, new double[]{xc, top + .08, cz0 + .1}, new double[]{a + .7 * rc, top + .08, cz0 + .1});
+            u.roundedTube(.02, 6, Material.PIPE, new double[]{xc, top + .08, zc + .34}, new double[]{xc, top + .08, cz0 + .1}, new double[]{a + .7 * rc, top + .08, cz0 + .1});
             TubeSupport.draw(u.mesh, Frame.of(new double[]{xc, top + .08, suctionRun}, 2, 1),
                     .02, 6, new double[]{0, 1, 0}, .08);
         }

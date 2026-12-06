@@ -229,6 +229,32 @@ class ProcessUnitTest {
     }
 
     @Test
+    void builtInEquipmentTubesUseFittedElbows() {
+        var pump = EquipmentShape.unit(Kind.PUMP, .15, 1, Heading.NORTH, 0)
+                .withDuty(MachineDuty.pump(UnitRatings.pumpFlow(.15), 100, 2));
+        var still = EquipmentShape.unit(Kind.BATCH_STILL, 500, 1, Heading.NORTH, 0)
+                .withStill(new BatchStillOptions(BatchStillOptions.Heater.SOLID, BatchStillOptions.Condenser.BUILT_IN, 5));
+        var boilerDesign = UnitDesign.of(Kind.FLUIDIZED_BED_BOILER);
+        double width = boilerDesign.minSize();
+        int length = boilerDesign.minLength(width);
+        var boiler = EquipmentShape.unit(Kind.FLUIDIZED_BED_BOILER, width, length, Heading.NORTH,
+                boilerDesign.minSupport(width, length));
+        for (var detail : RenderDetail.values()) {
+            var pumpTubing = ProcessUnit.of(pump).mesh(detail).facets().stream()
+                    .filter(face -> face.run() && face.material() == Mesh.Material.PIPE).toList();
+            assertTrue(pumpTubing.stream().anyMatch(face -> face.shading() instanceof Mesh.Torus), "OH2 flush line");
+            assertFalse(pumpTubing.stream().anyMatch(face -> face.shading() instanceof Mesh.Sphere), "OH2 flush corners");
+            var stillTubing = ProcessUnit.of(still).mesh(detail).facets();
+            assertTrue(stillTubing.stream().anyMatch(face -> face.material() == Mesh.Material.COPPER_LINE
+                    && face.run() && face.shading() instanceof Mesh.Torus), "Copper condenser and reflux pipes");
+            assertTrue(stillTubing.stream().anyMatch(face -> face.finish() == Role.WATER_INLET
+                    && face.shading() instanceof Mesh.Torus), "Cooling inlet keeps its pipe finish");
+            assertTrue(ProcessUnit.of(boiler).mesh(detail).facets().stream().anyMatch(face -> face.run()
+                    && face.material() == Mesh.Material.PIPE && face.shading() instanceof Mesh.Torus), "Boiler startup fuel header");
+        }
+    }
+
+    @Test
     void oh2BearingShoulderHasBothFacesAboveTheShaft() {
         var shape = EquipmentShape.unit(Kind.PUMP, .125, 1, Heading.NORTH, 0);
         var pump = ProcessUnit.of(shape);

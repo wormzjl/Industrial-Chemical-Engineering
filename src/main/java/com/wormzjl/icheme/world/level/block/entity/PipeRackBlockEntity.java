@@ -125,11 +125,12 @@ public final class PipeRackBlockEntity extends ModelledBlockEntity implements Li
      * ({@link RackGeometry#spool}).
      */
     public record Drawn(RackGeometry.Rack rack, List<RackGeometry.Lane> lanes, List<Integer> paints, List<Integer> secondaries,
-                        int spools, List<RackGeometry.Lane> occupied, List<DrawnSpan> spanning, int headroom) {
+                        int spools, List<RackGeometry.Lane> occupied, List<DrawnSpan> spanning, int headroom,
+                        List<RackGeometry.GridFlanges> gridFlanges) {
         public Drawn(RackGeometry.Rack rack,List<RackGeometry.Lane> lanes,List<Integer> paints,List<Integer> secondaries,int spools){this(rack,lanes,paints,secondaries,spools,lanes);}
         public Drawn(RackGeometry.Rack rack, List<RackGeometry.Lane> lanes, List<Integer> paints, List<Integer> secondaries,
                 int spools, List<RackGeometry.Lane> occupied) {
-            this(rack, lanes, paints, secondaries, spools, occupied, List.of(), 0);
+            this(rack, lanes, paints, secondaries, spools, occupied, List.of(), 0, List.of());
         }
         public Drawn {
             lanes = List.copyOf(lanes);
@@ -137,6 +138,7 @@ public final class PipeRackBlockEntity extends ModelledBlockEntity implements Li
             secondaries = List.copyOf(secondaries);
             occupied = List.copyOf(occupied);
             spanning = List.copyOf(spanning);
+            gridFlanges = List.copyOf(gridFlanges);
         }
     }
 
@@ -621,7 +623,12 @@ public final class PipeRackBlockEntity extends ModelledBlockEntity implements Li
     /** Server: redraws the drawn state from the loaded neighbours ({@link #refreshDrawn}) and sends it to the clients when it changed. */
     public void redraw() {
         var previousJoined = joined;
-        if (!refreshDrawn()) return;
+        if (!refreshDrawn()) {
+            // A neighbor's changed clearance can affect a flange without changing the rack's steel or pipe joins.
+            if (level instanceof ServerLevel && hasGridFlangeCandidate())
+                level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 2);
+            return;
+        }
         level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 2);
         for (int i = 0; i < lanes.size(); i++)
             if (RackGeometry.seamSide(lanes.get(i).option) >= 0 && (i >= previousJoined.length || previousJoined[i] != joined[i])) {
@@ -713,6 +720,16 @@ public final class PipeRackBlockEntity extends ModelledBlockEntity implements Li
                         && piece.parent().dimension().equals(level.dimension().location().toString()))
                     LinePieces.queue(serverLevel.getServer(), piece.parent());
         }
+    }
+
+    private boolean hasGridFlangeCandidate() {
+        if (!rack().grid()) return false;
+        for (int i = 0; i < lanes.size(); i++) {
+            var lane = lanes.get(i).drawn(i < joined.length ? joined[i] : 0);
+            if (lane.joined() != lane.arms()
+                    || RackGeometry.gridSpoolStation(lane, worldPosition.getX(), worldPosition.getY(), worldPosition.getZ())) return true;
+        }
+        return false;
     }
 
     @Override
@@ -831,10 +848,59 @@ public final class PipeRackBlockEntity extends ModelledBlockEntity implements Li
     public ModelData getModelData() {
         var rack = frame();
         var drawn = drawnLanes();
+        var occupied = layingLanes(drawn);
+        int headroom = wideHeadroom();
         int along = along(), spools = 0;
-        for (int i = 0; i < drawn.size(); i++) if (RackGeometry.spool(rack, drawn.get(i), along)) spools |= 1 << i;
+        var fittings = new ArrayList<RackGeometry.GridFlanges>();
+        if (rack.grid()) {
+            for (var lane : drawn) fittings.add(gridFlanges(rack, lane, occupied, headroom));
+        } else {
+            for (int i = 0; i < drawn.size(); i++) if (RackGeometry.spool(rack, drawn.get(i), along)) spools |= 1 << i;
+        }
         var spans = spanning.stream().map(lane -> new DrawnSpan(lane.drawn(lane.joints), lane.paint, lane.secondary)).toList();
         return ModelData.of(DRAWN, new Drawn(rack, drawn, lanes.stream().map(Lane::paint).toList(),
-                lanes.stream().map(Lane::secondary).toList(), spools, layingLanes(drawn), spans, wideHeadroom()));
+                lanes.stream().map(Lane::secondary).toList(), spools, occupied, spans, headroom, fittings));
+    }
+
+    private RackGeometry.GridFlanges gridFlanges(RackGeometry.Rack rack, RackGeometry.Lane lane,
+                                               List<RackGeometry.Lane> occupied, int headroom) {
+        if (level == null) return RackGeometry.GridFlanges.NONE;
+        int x = worldPosition.getX(), y = worldPosition.getY(), z = worldPosition.getZ();
+        if (lane.joined() == lane.arms() && !RackGeometry.gridSpoolStation(lane, x, y, z)) return RackGeometry.GridFlanges.NONE;
+        var obstacles = RackGeometry.flangeObstacles(rack, occupied, spanningLanes(), headroom, lane, null);
+        addFlangeCollisions(obstacles, worldPosition.below());
+        addFlangeCollisions(obstacles, worldPosition.above());
+        int seam = RackGeometry.seamSide(lane.option());
+        for (var side : Direction.Plane.HORIZONTAL) {
+            if (side.ordinal() == seam) continue;
+            var adjacent = worldPosition.relative(side);
+            addFlangeCollisions(obstacles, adjacent);
+            addFlangeCollisions(obstacles, adjacent.below());
+            addFlangeCollisions(obstacles, adjacent.above());
+        }
+        if (seam >= 0) {
+            var at = worldPosition.relative(flank(lane.option()));
+            if (!level.isLoaded(at) || !(level.getBlockEntity(at) instanceof PipeRackBlockEntity neighbour))
+                return RackGeometry.GridFlanges.NONE;
+            var flankObstacles = RackGeometry.flangeObstacles(neighbour.frame(), neighbour.layingLanes(),
+                    neighbour.spanningLanes(), neighbour.wideHeadroom(), null, lane);
+            for (var box : flankObstacles) {
+                box[0] += at.getX() - x;
+                box[3] += at.getX() - x;
+                box[2] += at.getZ() - z;
+                box[5] += at.getZ() - z;
+            }
+            obstacles.addAll(flankObstacles);
+            addFlangeCollisions(obstacles, at.below());
+            addFlangeCollisions(obstacles, at.above());
+        }
+        return RackGeometry.gridFlanges(rack, lane, x, y, z, obstacles);
+    }
+
+    private void addFlangeCollisions(List<double[]> obstacles, BlockPos at) {
+        if (!level.isLoaded(at)) return;
+        int x = at.getX() - worldPosition.getX(), y = at.getY() - worldPosition.getY(), z = at.getZ() - worldPosition.getZ();
+        for (var box : level.getBlockState(at).getCollisionShape(level, at).toAabbs())
+            obstacles.add(new double[]{box.minX + x, box.minY + y, box.minZ + z, box.maxX + x, box.maxY + y, box.maxZ + z});
     }
 }

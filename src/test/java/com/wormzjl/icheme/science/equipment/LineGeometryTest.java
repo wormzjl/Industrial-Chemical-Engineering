@@ -423,6 +423,19 @@ class LineGeometryTest {
     }
 
     @Test
+    void anOffsetRackExitUsesTangentBendsWhenTheDirectPathFits() {
+        int code = 14; // 0.21875 m OD, west rack rim 11/32 m below the centered south rim.
+        var key = new Key(Kind.PIPE, SOUTH, 1 << WEST | 1 << SOUTH, code,
+                (long) code << 7 * WEST | (long) code << 7 * SOUTH, 0, false, Key.offsets(WEST, -11, 0));
+        for (var detail : RenderDetail.values()) {
+            var facets = LineGeometry.mesh(key, detail).facets();
+            assertTrue(facets.stream().anyMatch(facet -> facet.shading() instanceof Mesh.Torus));
+            assertFalse(facets.stream().anyMatch(facet -> facet.shading() instanceof Mesh.Sphere));
+            assertWatertight(key, detail);
+        }
+    }
+
+    @Test
     void transitionPipesStayInTheirBlockAndAreWatertight() {
         var keys = transitions();
         assertEquals(289, keys.size());

@@ -378,12 +378,12 @@ final class BatchStillDesign extends UnitDesign {
         u.round(new double[]{cx, yk, 0}, 2, sz0, sz1, rk);
         double yg = p.gooseneck();
         double[][] arm = {{x, neck - .02, z}, {x, yg, z}, {cx, yg, z}, {cx, yk + rk - .02, z}};
-        u.line(ra, 12, p.line(), arm);
+        u.roundedTube(ra, 12, p.line(), arm);
         u.pipeSolid(ra, arm);
         // Cooling water in at the cold front end, from under its channel a row under the condenser (a free block from the
         // vent's flange a row over it), out at the back end.
         double wr = .03 + .01 * d, yw = yk - 1;
-        u.pipe(wr, Material.PIPE, true, Role.WATER_INLET, new double[]{cx, yk - .9 * rk, .5},
+        u.roundedPipe(wr, Material.PIPE, Role.WATER_INLET, new double[]{cx, yk - .9 * rk, .5},
                 new double[]{cx, yw, .5}, new double[]{cx, yw, .3});
         u.rootedNozzle(ProcessUnit.end(Role.WATER_INLET, new double[]{cx, yw, .3}, 2, -1, 2 * wr), wr, Material.PIPE);
         u.pipe(wr, Material.PIPE, true, Role.WATER_OUTLET, new double[]{cx, yk, ch1}, new double[]{cx, yk, 2.7});
@@ -415,7 +415,7 @@ final class BatchStillDesign extends UnitDesign {
             // line, down, and into the column's side square to it, under its top; the product down past a sight glass to
             // the spout.
             double rc = p.column(), xs = x + rc + .12, yi = p.columnTop() - .12;
-            u.line(lr, 8, p.line(), new double[]{cx - .05, yv, zc}, new double[]{xs, yv, zc}, new double[]{xs, yv, z}, new double[]{xs, yi, z},
+            u.roundedTube(lr, 8, p.line(), new double[]{cx - .05, yv, zc}, new double[]{xs, yv, zc}, new double[]{xs, yv, z}, new double[]{xs, yi, z},
                     new double[]{x + rc - .02, yi, z});
             u.pipe(rs, p.line(), true, new double[]{cx, yv - .05, zc}, new double[]{cx, .5, zc}, new double[]{cx, .5, .3});
         } else {
@@ -447,7 +447,7 @@ final class BatchStillDesign extends UnitDesign {
         double x = StillPlan.POT_X, z = StillPlan.POT_Z, ra = p.arm(), yv = StillPlan.rowAtLeast(p.helmetTop() + .1);
         double[] outlet = {StillPlan.SPOUT_X + .2, yv, z};
         double[][] arm = {{x, p.helmetTop() - .02, z}, {x, yv + .15, z}, {x + .35, yv + .17, z}, outlet};
-        u.line(ra, 12, p.line(), arm);
+        u.roundedTube(ra, 12, p.line(), arm);
         u.pipeSolid(ra, arm);
         u.post(StillPlan.SPOUT_X, z, 0, yv - ra - .01, .06, true);
         u.rootedNozzle(ProcessUnit.end(Role.VAPOUR_OUTLET, outlet, 0, 1, 2 * ra), ra, p.line());

@@ -77,7 +77,7 @@ Keep the paths below stable: `build.gradle` applies `tools/development.gradle` w
 | [process-control/](process-control/README.md) | Sensors, regulation qualification and native GUI evidence | `2026-10-26-process-control` | Implemented 2026-10-27 |
 | [liquid-level-gauge/](liquid-level-gauge/README.md) | Native accessory-state renders and item icon source | `2026-10-26-liquid-level-gauge-accessory` | In progress since 2026-10-26; feature delivered |
 | [pipe-laying-ingame/](pipe-laying-ingame/README.md) | Dev-client check of the pipe laying tool, racks and transition pipes through the MCP bridge | `2026-10-26-pipe-laying-system` | Concluded 2026-10-26 |
-| [pipe-laying-renders/](pipe-laying-renders/README.md) | Software renders of pipe racks, transition pipes, painted lines and rack flanges | `2026-10-26-pipe-laying-system` | In use since 2026-10-26 |
+| [pipe-laying-renders/](pipe-laying-renders/README.md) | Software renders of pipe racks, transition pipes, painted lines and rack flanges | `2026-10-26-pipe-laying-system`, `2026-12-04-test-world-pump-control` | Rack exit and spools added 2026-12-06 |
 | [pipe-laying-system/](pipe-laying-system/README.md) | Route probe, consolidation digest and gate logs of the pipe laying batch's merge | `2026-10-26-pipe-laying-system` | Concluded 2026-10-27 |
 | [index-consolidation/](index-consolidation/README.md) | One-shot rebuilds of `documentation/INDEX.md` and `tools/INDEX.md` into short indexes and folder READMEs | `2026-10-26-index-consolidation` | Concluded 2026-10-26 (one-shot) |
 | [sight-glass-bubbles/](sight-glass-bubbles/README.md) | Native bubble animation/size views, NBP palette generator and focused evidence | `2026-10-25-sight-glass-bubbles` | Concluded 2026-10-26 (batch in 0.12.0) |
