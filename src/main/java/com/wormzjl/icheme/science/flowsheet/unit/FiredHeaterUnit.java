@@ -76,8 +76,10 @@ public final class FiredHeaterUnit implements UnitModel {
         }
         var p = u.params();
         var out = fire(u, report, in, "convection_temperature", limit, CONVECTION_DROP, p.number(CONVECTION_DROP, 0));
-        // The heat side's records (WP8c) size the whole Auto heater from the convection share of its duty.
-        out = react(u, report, in, out, CONVECTION_DROP, (out.enthalpy() - in.enthalpy()) / (1 - com.wormzjl.icheme.science.equipment.design.UnitRatings.RADIANT_SHARE));
+        // The heat side's records (WP8c) size the whole Auto heater on its whole duty: the inlet fired to the radiant coil's set
+        // outlet at this coil's outlet pressure, the heat both coils take through a direct crossover.
+        var fired = out;
+        out = react(u, report, in, out, CONVECTION_DROP, () -> Math.max(fired(u, in, "temperature", fired.pressure()).enthalpy(), fired.enthalpy()) - in.enthalpy());
         double absorbed = out.enthalpy() - in.enthalpy();
         u.write(board, report, CONVECTION_OUT, out);
         report.reading("duty", absorbed);
@@ -91,7 +93,8 @@ public final class FiredHeaterUnit implements UnitModel {
     private static void radiant(WiredUnit u, Board board, Report report, String inlet, String outlet, double limit, String passage, double typed, double before) {
         var in = board.stream(u.wire(inlet));
         var out = fire(u, report, in, "temperature", limit, passage, typed);
-        out = react(u, report, in, out, passage, before + out.enthalpy() - in.enthalpy());
+        var fired = out;
+        out = react(u, report, in, out, passage, () -> before + fired.enthalpy() - in.enthalpy());
         u.write(board, report, outlet, out);
         report.reading("duty", out.enthalpy() - in.enthalpy());
         report.reading("vapour", u.thermo().vapourShare(out));
@@ -127,10 +130,10 @@ public final class FiredHeaterUnit implements UnitModel {
      * {@code out} with the heat side's records over {@code passage} (WP8c, {@link SheetReactions#side}): its sized volume, or
      * the coils' of the Auto heater for {@code duty} W where it has no size. A stream without tags is untouched.
      */
-    private static FlowStream react(WiredUnit u, Report report, FlowStream in, FlowStream out, String passage, double duty) {
+    private static FlowStream react(WiredUnit u, Report report, FlowStream in, FlowStream out, String passage, java.util.function.DoubleSupplier duty) {
         if (out.tags() == null || out.empty()) return out;
         double sized = u.passages().volume(passage);
-        return SheetReactions.side(u.thermo(), in, out, () -> sized > 0 ? sized : SheetReactions.autoCoils(duty, u.passages().designFlow(), passage), report, "");
+        return SheetReactions.side(u.thermo(), in, out, () -> sized > 0 ? sized : SheetReactions.autoCoils(duty.getAsDouble(), u.passages().designFlow(), passage), report, "");
     }
 
     private static FlowStream fired(WiredUnit u, FlowStream in, String temperature, double pressure) {

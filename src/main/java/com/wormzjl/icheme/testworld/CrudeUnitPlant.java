@@ -345,7 +345,20 @@ public final class CrudeUnitPlant {
         return MaterialRuntime.with(catalog, network, () -> sizing(catalog, network));
     }
 
-    private static SizedPlant sizing(MaterialCatalog catalog, String network) {
+    /**
+     * The test world's sizing sheet: the crude unit from the default column preset at {@link #SIZED_SCALE}, its fired heaters'
+     * coils in series (the internal sizing form; the player's sheet sets them apart, {@link #simulatorSheet}). No run.
+     */
+    static Flowsheet sizingSheet(MaterialCatalog catalog) {
+        String network = FluidMaterialCatalog.networkPackage(catalog);
+        return MaterialRuntime.with(catalog, network, () -> sheet(catalog, network).sheet());
+    }
+
+    /** The sizing sheet with the column input, its door and the thermodynamics it was built on. */
+    private record SizingSheet(V3ColumnInput input, ColumnDoor door, FlowThermo thermo, Flowsheet sheet) {
+    }
+
+    private static SizingSheet sheet(MaterialCatalog catalog, String network) {
         var template = com.wormzjl.icheme.science.column.v3.V3ColumnPresets.input(catalog.presets().column(catalog.presets().network().defaultColumnPreset()), catalog);
         var input = scaled(template, SIZED_SCALE);
         var model = FluidThermodynamics.forNetwork(catalog, network);
@@ -416,6 +429,16 @@ public final class CrudeUnitPlant {
         streams.add(product("water", ColumnUnit.WATER));
         for (int j = 0; j < door.draws().size(); j++) streams.add(product("draw" + (j + 1), ColumnUnit.drawPort(door.draws().get(j))));
         var sheet = new Flowsheet(new Flowsheet.Basis(network, catalog.requirePackage(network).revision(), model.components()), units, streams, FlowsheetSolver.Settings.DEFAULT);
+        return new SizingSheet(input, door, thermo, sheet);
+    }
+
+    private static SizedPlant sizing(MaterialCatalog catalog, String network) {
+        var built = sheet(catalog, network);
+        var input = built.input();
+        var door = built.door();
+        var thermo = built.thermo();
+        var sheet = built.sheet();
+        var streams = sheet.streams();
         var run = steady(FlowsheetEngine.run(sheet, catalog, () -> {
         }, null, FlowsheetSolver.Progress.NONE), "run");
         var all = Proposal.sizeAll(sheet, run, thermo, FlowsheetSolver.Progress.NONE);

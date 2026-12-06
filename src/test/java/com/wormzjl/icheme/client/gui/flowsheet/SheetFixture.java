@@ -6,7 +6,6 @@ import com.wormzjl.icheme.client.gui.common.HeatControlColumn;
 import com.wormzjl.icheme.client.gui.common.kit.Measure;
 import com.wormzjl.icheme.science.equipment.ColumnComponents;
 import com.wormzjl.icheme.science.flowsheet.Flowsheet;
-import com.wormzjl.icheme.science.flowsheet.FlowsheetFile;
 import com.wormzjl.icheme.science.flowsheet.FlowsheetSolver;
 import com.wormzjl.icheme.science.flowsheet.Params;
 import com.wormzjl.icheme.science.flowsheet.unit.ColumnDoor;
@@ -15,13 +14,11 @@ import com.wormzjl.icheme.science.material.MaterialCatalog;
 import com.wormzjl.icheme.science.material.MaterialRuntime;
 import java.io.IOException;
 import java.io.InputStreamReader;
-import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
 
@@ -97,15 +94,6 @@ final class SheetFixture {
         return example("crude_unit");
     }
 
-    /** The sheet {@code stem} of {@code flowsheet-baselines}, its heaters' coils in series, which the recorded numerical regressions read. */
-    static Flowsheet singlePassExample(String stem) {
-        var resource = "/flowsheet-baselines/" + stem + ".json";
-        try (var in = Objects.requireNonNull(SheetFixture.class.getResourceAsStream(resource), resource)) {
-            return FlowsheetFile.read(in.readAllBytes());
-        } catch (IOException failure) {
-            throw new UncheckedIOException(failure);
-        }
-    }
 
     /**
      * The sample with its crude feed stating no crude (no Crude block: no salt, the cuts' default contents), as the sample stood
