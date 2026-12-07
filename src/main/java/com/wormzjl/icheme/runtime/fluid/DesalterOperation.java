@@ -10,6 +10,7 @@ import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
 import com.wormzjl.icheme.science.plant.column.ColumnCycle.Account;
 import com.wormzjl.icheme.science.plant.port.PortAccounts;
 import com.wormzjl.icheme.science.solute.Desalting;
+import com.wormzjl.icheme.science.solute.TagKind;
 import com.wormzjl.icheme.science.solute.TagModel;
 import com.wormzjl.icheme.science.solute.TagSet;
 import com.wormzjl.icheme.science.thermo.phase.CubicPhaseEvaluator;
@@ -423,7 +424,9 @@ public final class DesalterOperation {
         }
 
         // 7. The credits, at the table's prices for the phases drawn; the solids by the mass share drawn; the tags by each
-        // carrier's share; their energy off the contents.
+        // carrier's share, except the water's ions where the contents hold free water: a dissolved or an acid-gas tag on the
+        // water rides the aqueous phase's water alone (the tag pass's scope FREE), so a nozzle takes the share of it that it
+        // draws of the aqueous phase, never any with the water dissolved in the oil; their energy off the contents.
         if(t!=null)for(var nozzle:List.of(DesalterCut.Nozzle.BRINE,DesalterCut.Nozzle.OIL)) {
             var fractions=nozzle==DesalterCut.Nozzle.BRINE?brineDraw:oilDraw;
             double[] moles=new double[n.length];double joule=0;
@@ -440,7 +443,18 @@ public final class DesalterOperation {
             var s=fluid>0&&!solids.empty()?solids.scale(Math.min(1,mass/fluid)):SolidInventory.EMPTY;
             if(!s.empty())joule+=s.moments().enthalpy(t.temperature,t.pressure);
             TagSet tg=null;
-            if(held!=null){var kg=held.kg();for(var row:kg)for(int w=0;w<row.length;w++)row[w]=n[w]>0?row[w]*Math.min(1,moles[w]/n[w]):0;tg=tags.set(kg);}
+            if(held!=null) {
+                var kg=held.kg();
+                // Free water at this point of the loop: the nozzle draws fractions[AQ] of the aqueous water standing here.
+                boolean free=water>=0&&t.holds(AQ)&&n[water]>0&&share(t,AQ,water)>0;
+                double aqueous=Math.min(1,fractions[AQ]);
+                for(int q=0;q<kg.length;q++) {
+                    var row=kg[q];var cls=tags.tags().get(q).tagClass();
+                    boolean ion=free&&cls!=TagKind.TagClass.BOUND;
+                    for(int w=0;w<row.length;w++)row[w]=ion&&w==water?row[w]*aqueous:n[w]>0?row[w]*Math.min(1,moles[w]/n[w]):0;
+                }
+                tg=tags.set(kg);
+            }
             cut.moved(r.unit,nozzle,tick,true,moles,joule,s,tg);
             for(int w=0;w<n.length;w++)n[w]=Math.max(0,n[w]-moles[w]);
             energy-=joule;solids=solids.less(s);
