@@ -15,6 +15,10 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 
 ## [Unreleased]
 
+### Changed
+
+- Cables are routed inside their blocks by a general sub-block router: every leg runs along x, y or z, joined by quarter bends of one radius per block (1.5 outside diameters where the legs allow, a ball corner where none fits); the face points between a run's blocks are chosen by least total cost, exactly, never creating an offset; a bend may reach across a block face into the next cable cell, which lends it room, so an off-centre gland's cable takes a full-radius bend. Collision, picking, packets and saved data are unchanged. The interim offset carry rule never shipped, and the `ConduitBend` sweep for cables is removed (`7f2be3a04`, `4cedc3f1c`, `a16a5cd47`, `824efa3b3`, `6d214ffed`, `fbbd9aaed`, `d8b61a6a7`, `d841be954`, `2e5762797`, `8edfdde82`, `b1ee142d7`, `7663f6506`, `4abd69d13`) (`2026-12-07-cable-routing`).
+
 ## [0.40.3] - 2026-12-07
 
 ### Fixed
