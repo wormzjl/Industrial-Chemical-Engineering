@@ -53,20 +53,8 @@ public final class SubBlockRoute {
         return best == null ? null : best.curve();
     }
 
-    /** As {@link #connect}, with the first and last legs limiting the radius or not (the search's tables). */
-    static Curve connect(double[] a, double[] u, double[] b, double[] w, double outside, boolean firstLimits, boolean lastLimits) {
-        var best = best(a, u, b, w, outside, firstLimits, lastLimits);
-        return best == null ? null : best.curve();
-    }
-
     /** A block's cost where no axis chain exists: 100 m, so the search takes it only where its end is fixed there. */
     static final long NO_CHAIN = 100 * UNIT;
-
-    /** The cost of {@link #connect}'s chain (1e-6 units), or -1 where there is none; for tests. */
-    static long cost(double[] a, double[] u, double[] b, double[] w, double outside) {
-        var best = best(a, u, b, w, outside);
-        return best == null ? -1 : best.cost();
-    }
 
     private static Best best(double[] a, double[] u, double[] b, double[] w, double outside) {
         return best(a, u, b, w, outside, true, true);

@@ -76,7 +76,7 @@ Keep the paths below stable: `build.gradle` applies `tools/development.gradle` w
 | [process-control/](process-control/README.md) | Sensors, regulation qualification and native GUI evidence | `2026-10-26-process-control` | Implemented 2026-10-27 |
 | [liquid-level-gauge/](liquid-level-gauge/README.md) | Native accessory-state renders and item icon source | `2026-10-26-liquid-level-gauge-accessory` | In progress since 2026-10-26; feature delivered |
 | [pipe-laying-ingame/](pipe-laying-ingame/README.md) | Dev-client check of the pipe laying tool, racks and transition pipes through the MCP bridge | `2026-10-26-pipe-laying-system` | Concluded 2026-10-26 |
-| [pipe-laying-renders/](pipe-laying-renders/README.md) | Software renders of pipe racks, transition pipes, painted lines, rack flanges and a cable from a gland | `2026-10-26-pipe-laying-system`, `2026-12-04-test-world-pump-control`, `2026-12-07-cable-routing` | Rack exit and spools added 2026-12-06; placement scenes removed 2026-12-06; `cable-gland` scene added 2026-12-07; `cable-route` draws the built router 2026-12-07 |
+| [pipe-laying-renders/](pipe-laying-renders/README.md) | Software renders of pipe racks, transition pipes, painted lines, rack flanges and a cable from a gland | `2026-10-26-pipe-laying-system`, `2026-12-04-test-world-pump-control`, `2026-12-07-cable-routing` | Rack exit and spools added 2026-12-06; placement scenes removed 2026-12-06; `cable-gland` scene added 2026-12-07; `cable-route` draws the built router 2026-12-07; cable scenes draw bends across block faces 2026-12-07 |
 | [pipe-laying-system/](pipe-laying-system/README.md) | Route probe, consolidation digest and gate logs of the pipe laying batch's merge | `2026-10-26-pipe-laying-system` | Concluded 2026-10-27 |
 | [index-consolidation/](index-consolidation/README.md) | One-shot rebuilds of `documentation/INDEX.md` and `tools/INDEX.md` into short indexes and folder READMEs | `2026-10-26-index-consolidation` | Concluded 2026-10-26 (one-shot) |
 | [sight-glass-bubbles/](sight-glass-bubbles/README.md) | Native bubble animation/size views, NBP palette generator and focused evidence | `2026-10-25-sight-glass-bubbles` | Concluded 2026-10-26 (batch in 0.12.0) |
@@ -144,6 +144,10 @@ Removed 2026-12-03 as single-use (batch `2026-12-03-single-use-tools`, [review](
 Removed 2026-12-06 as single-use (batch `2026-12-04-test-world-pump-control`, CODEX_EQUIPMENT_REVIEW). Restore with `git checkout 13a849392 -- tools/<folder>`.
 
 `pipe-rack-reflection-probe`.
+
+Removed 2026-12-07 as single-use (batch `2026-12-07-cable-routing`: the sub-block router prototype, replaced by `SubBlockRoute`). Restore with `git checkout 6861ac98e -- tools/<folder>`.
+
+`subblock-router`.
 
 ## examples/ (tracked, left in place)
 

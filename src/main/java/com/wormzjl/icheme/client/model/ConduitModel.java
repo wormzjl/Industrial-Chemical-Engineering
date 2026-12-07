@@ -163,14 +163,12 @@ public final class ConduitModel implements IDynamicBakedModel {
                         look,
                         l ->
                                 finish.bake(
-                                        ConduitGeometry.polygons(
-                                                l.geometry(),
-                                                l.marked(),
-                                                l.bends() == ALONE
-                                                        ? SubBlockRoute.bends(
-                                                                l.geometry(),
-                                                                SubBlockRoute.Around.NONE)
-                                                        : SubBlockRoute.decode(
+                                        l.bends() == ALONE
+                                                ? ConduitGeometry.polygons(l.geometry(), l.marked())
+                                                : ConduitGeometry.polygons(
+                                                        l.geometry(),
+                                                        l.marked(),
+                                                        SubBlockRoute.decode(
                                                                 l.geometry(), l.bends()))));
         var leads = data.get(CableBake.LIT);
         if (leads == null || leads.isEmpty()) return body;

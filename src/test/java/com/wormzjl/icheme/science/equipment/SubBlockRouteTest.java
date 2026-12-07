@@ -146,7 +146,7 @@ class SubBlockRouteTest {
         for (int du = 0; du <= 28; du++)
             for (int dv = 0; dv <= 28; dv++) {
                 double[] a = {0, .5, .5}, u = {1, 0, 0}, b = {1, .5 + du / 32.0, .5 + dv / 32.0};
-                assertSameChain(SubBlockRoute.connect(a, u, b, u, OD, true, true), SubBlockRoute.connect(a, u, b, u, OD, false, false));
+                assertSameChain(limited(a, u, b, u, true), limited(a, u, b, u, false));
                 assertSameEnds(a, u, b, u);
                 positions++;
             }
@@ -154,7 +154,7 @@ class SubBlockRouteTest {
             for (int along = -14; along <= 14; along++)
                 for (int across = 0; across <= 28; across++) {
                     double[] a = {0, .5 + toward / 32.0, .5}, u = {1, 0, 0}, b = {.5 + along / 32.0, 1, .5 + across / 32.0}, w = {0, 1, 0};
-                    assertSameChain(SubBlockRoute.connect(a, u, b, w, OD, true, true), SubBlockRoute.connect(a, u, b, w, OD, false, false));
+                    assertSameChain(limited(a, u, b, w, true), limited(a, u, b, w, false));
                     assertSameEnds(a, u, b, w);
                     positions++;
                 }
@@ -167,19 +167,49 @@ class SubBlockRouteTest {
      */
     private static void assertSameEnds(double[] a, double[] u, double[] b, double[] w) {
         double[] nu = {-u[0], -u[1], -u[2]}, nw = {-w[0], -w[1], -w[2]};
-        assertEquals(SubBlockRoute.cost(a, u, b, w, OD), SubBlockRoute.cost(b, nw, a, nu, OD));
         var p = SubBlockRoute.connect(a, u, b, w, OD);
         var q = SubBlockRoute.connect(b, nw, a, nu, OD);
         assertEquals(p == null, q == null);
         if (p == null) return;
+        assertEquals(cost(p), cost(q));
         var pp = p.points();
         var qp = q.points();
         assertEquals(distance(pp.get(0), pp.get(1)), distance(qp.get(qp.size() - 1), qp.get(qp.size() - 2)), 1e-12, "the leg at the first face");
         assertEquals(distance(pp.get(pp.size() - 1), pp.get(pp.size() - 2)), distance(qp.get(0), qp.get(1)), 1e-12, "the leg at the second face");
     }
 
+    /** A chain's cost by the router's own law (its legs, bends and radius), in 1e-6 units. */
+    private static long cost(SubBlockRoute.Curve c) {
+        double r0 = SubBlockRoute.standard(OD), rmin = SubBlockRoute.least(OD), total = 0;
+        for (int k = 1; k < c.points().size(); k++) total += distance(c.points().get(k), c.points().get(k - 1));
+        int bends = c.bends();
+        double run = total - bends * (2 - Math.PI / 2) * c.radius();
+        double cost = SubBlockRoute.METRE * run + SubBlockRoute.BEND * bends
+                + (bends == 0 ? 0 : SubBlockRoute.TIGHT * (r0 / Math.max(c.radius(), rmin) - 1) + (c.mitre() ? SubBlockRoute.MITRE : 0));
+        return Math.round(cost * SubBlockRoute.UNIT);
+    }
+
     private static double distance(double[] p, double[] q) {
         return Math.sqrt((p[0] - q[0]) * (p[0] - q[0]) + (p[1] - q[1]) * (p[1] - q[1]) + (p[2] - q[2]) * (p[2] - q[2]));
+    }
+
+    /**
+     * The router's chain with its end legs limiting the radius (the run's end blocks' tables) or not (a middle block's),
+     * read from its private search, which the product reaches only through those tables' costs.
+     */
+    private static SubBlockRoute.Curve limited(double[] a, double[] u, double[] b, double[] w, boolean ends) {
+        try {
+            var best = SubBlockRoute.class.getDeclaredMethod("best", double[].class, double[].class, double[].class, double[].class,
+                    double.class, boolean.class, boolean.class);
+            best.setAccessible(true);
+            var found = best.invoke(null, a, u, b, w, OD, ends, ends);
+            if (found == null) return null;
+            var curve = found.getClass().getDeclaredMethod("curve");
+            curve.setAccessible(true);
+            return (SubBlockRoute.Curve) curve.invoke(found);
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError(e);
+        }
     }
 
     private static void assertSameChain(SubBlockRoute.Curve p, SubBlockRoute.Curve q) {
