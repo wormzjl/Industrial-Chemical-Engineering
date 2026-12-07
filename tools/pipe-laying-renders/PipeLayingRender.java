@@ -11,8 +11,11 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
@@ -498,13 +501,20 @@ public class PipeLayingRender {
             out = new int[]{DOWN, NORTH, NORTH};
         }
         int[] between = new int[in.length - 1];
+        var run = new LinkedHashMap<List<Integer>, ConduitGeometry.Key>();
+        var marked = new HashSet<List<Integer>>();
         for (int i = 0; i < in.length; i++) {
             var key = i == 0 ? entry : new ConduitGeometry.Key(0, 0, medium).connect(in[i], step(between[i - 1]), step(between[i - 1] >> 5));
             key = i < between.length ? key.connect(out[i], step(between[i]), step(between[i] >> 5)) : key.connect(out[i], 0, 0);
             var to = LineGeometry.STEPS[exit];
-            if (exit != DOWN) place(cx + i * to[0], cy + i * to[1], cz + i * to[2], ConduitGeometry.polygons(key, false));
-            else place(cx + (i == 2 && !front ? 1 : 0), cy - (i == 0 ? 0 : 1), cz - (i == 2 && front ? 1 : 0), ConduitGeometry.polygons(key, i == 2));
+            if (exit != DOWN) run.put(List.of(cx + i * to[0], cy + i * to[1], cz + i * to[2]), key);
+            else {
+                var cell = List.of(cx + (i == 2 && !front ? 1 : 0), cy - (i == 0 ? 0 : 1), cz - (i == 2 && front ? 1 : 0));
+                run.put(cell, key);
+                if (i == 2) marked.add(cell);
+            }
         }
+        placeCables(run, marked);
         if (exit != DOWN) return;
         var supply = new Mesh();
         supply.block(front ? new double[]{cx + .5, cy - .5, cz - 1.5} : new double[]{cx + 2.5, cy - .5, cz + .5}, new double[]{.5, 0, 0}, new double[]{0, .5, 0}, new double[]{0, 0, .5}, Mesh.Material.MACHINE);
@@ -566,20 +576,34 @@ public class PipeLayingRender {
             default -> new int[n - 1];
         };
         int[] cell = {cx, cy, cz};
+        var run = new LinkedHashMap<List<Integer>, ConduitGeometry.Key>();
         int bends = 0, mitres = 0;
         double least = 9;
         for (int i = 0; i < n; i++) {
             int pin = i == 0 ? first : between[i - 1], pout = i < between.length ? between[i] : 0;
-            var curve = SubBlockRoute.cell(in[i], pin, leaving[i], pout, od);
-            bends += curve.bends();
-            if (curve.mitre()) mitres++;
-            if (curve.bends() > 0) least = Math.min(least, curve.radius());
             var key = new ConduitGeometry.Key(0, 0, medium).connect(in[i], step(pin), step(pin >> 5)).connect(leaving[i], step(pout), step(pout >> 5));
-            place(cell[0], cell[1], cell[2], ConduitGeometry.polygons(key, false));
+            run.put(List.of(cell[0], cell[1], cell[2]), key);
             var to = LineGeometry.STEPS[leaving[i]];
             for (int k = 0; k < 3; k++) cell[k] += to[k];
         }
-        System.out.printf(java.util.Locale.ROOT, "%s: points %s, %d bends, %d ball corners, least radius %.6f m%n", form, Arrays.toString(between), bends, mitres, least);
+        placeCables(run, Set.of());
+        int crossed = 0, reach = 0;
+        for (var e : run.entrySet()) {
+            var c = e.getKey();
+            var b = SubBlockRoute.bends(e.getValue(), (dx, dy, dz) -> run.get(List.of(c.get(0) + dx, c.get(1) + dy, c.get(2) + dz)));
+            if (b == null) continue;
+            if (b.crossedA()) crossed++;
+            if (b.crossedB()) crossed++;
+            reach = Math.max(reach, Math.max(b.reachA(), b.reachB()));
+            for (int r : b.radii()) {
+                bends++;
+                if (r / 128.0 < 1.05 * od / 2) mitres++;
+                least = Math.min(least, r / 128.0);
+            }
+            System.out.printf(java.util.Locale.ROOT, "  cell %s: drawn radii %s (1/128 m), reach %d/%d, crossed %b/%b%n", c, Arrays.toString(b.radii()), b.reachA(), b.reachB(), b.crossedA(), b.crossedB());
+        }
+        System.out.printf(java.util.Locale.ROOT, "%s: points %s, drawn %d bends, %d ball corners, least radius %.6f m, %d crossed face sides, furthest reach %d/128 m%n",
+                form, Arrays.toString(between), bends, mitres, least, crossed, reach);
         if (Boolean.getBoolean("supply")) {
             var supply = new Mesh();
             supply.block(new double[]{cell[0] + .5, cell[1] + .5, cell[2] + .5}, new double[]{.5, 0, 0}, new double[]{0, .5, 0}, new double[]{0, 0, .5}, Mesh.Material.MACHINE);
@@ -589,6 +613,18 @@ public class PipeLayingRender {
         highX = cx + 3;
         lowZ = cz - 1;
         highZ = cz + 2;
+    }
+
+    /**
+     * Draws a run's cable cells as the chunk model does: each with the bends the run's cells beside it allow
+     * ({@link SubBlockRoute#bends}); a cell outside the run (a rack, a socket) lends nothing.
+     */
+    private static void placeCables(Map<List<Integer>, ConduitGeometry.Key> run, Set<List<Integer>> marked) {
+        for (var e : run.entrySet()) {
+            var c = e.getKey();
+            var bends = SubBlockRoute.bends(e.getValue(), (dx, dy, dz) -> run.get(List.of(c.get(0) + dx, c.get(1) + dy, c.get(2) + dz)));
+            place(c.get(0), c.get(1), c.get(2), ConduitGeometry.polygons(e.getValue(), marked.contains(c), bends));
+        }
     }
 
     /** The signed step of a packed point's low five bits. */
@@ -739,12 +775,14 @@ public class PipeLayingRender {
                 int first = RackGeometry.point(grid, lane.option(), lane.width(), lane.diameter(), EAST);
                 int[] in = {WEST, NORTH, NORTH}, leave = {SOUTH, SOUTH, SOUTH};
                 int[] between = System.getProperty("cable", "current").equals("solved") ? SubBlockRoute.solve(in, leave, first, 0, medium.outside()) : new int[2];
+                var run = new LinkedHashMap<List<Integer>, ConduitGeometry.Key>();
                 for (int i = 0; i < in.length; i++) {
                     int enter = i == 0 ? first : between[i - 1];
                     var key = new ConduitGeometry.Key(0, 0, medium).connect(in[i], step(enter), step(enter >> 5));
                     key = i < between.length ? key.connect(leave[i], step(between[i]), step(between[i] >> 5)) : key.connect(leave[i], 0, 0);
-                    place(0, 0, i, ConduitGeometry.polygons(key, i == 2));
+                    run.put(List.of(0, 0, i), key);
                 }
+                placeCables(run, Set.of(List.of(0, 0, 2)));
             }
             default -> throw new IllegalArgumentException("No scene " + scene);
         }
