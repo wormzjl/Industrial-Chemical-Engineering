@@ -452,6 +452,52 @@ public class PipeLayingRender {
         }
     }
 
+    /**
+     * A power cable from the least air cooler's FE gland (heading north: the gland faces north, 1.2 m up, off the cable
+     * grid's centre) down to a supply block on the ground three cells east. {@code -Dcable=current}: every joint between
+     * two cable cells at its face's centre, so the entry cell takes the whole offset and the turn. {@code -Dcable=carried}:
+     * the entry's offset carried through the turns it lies in the plane of.
+     */
+    private static void cableGland(String form) {
+        var design = UnitDesign.of(EquipmentShape.Kind.AIR_COOLER);
+        double size = design.minSize();
+        int length = design.defaultLength(size);
+        var shape = EquipmentShape.designed(EquipmentShape.Kind.AIR_COOLER, size, length, EquipmentShape.Heading.NORTH, design.defaultSupport(size, length), ProcessUnit.Bank.ONE);
+        var socket = SocketGeometry.power(shape);
+        double[] centre = {socket.x(), socket.y(), socket.z()}, outward = LineGeometry.step(socket.face());
+        // The cooler's parts near the gland: its leg and the service case.
+        for (var polygon : ShapeRasterizer.renderPlacedBody(shape, RenderDetail.NORMAL)) {
+            double[] p = polygon.positions();
+            boolean near = true;
+            for (int v = 0; v < polygon.size(); v++)
+                if (Math.abs(p[3 * v] - centre[0]) > .9 || p[3 * v + 1] > 2.2 || Math.abs(p[3 * v + 2] - centre[2]) > .9) near = false;
+            if (near) add(TRIANGLES, polygon, 0, 0, 0);
+        }
+        var medium = CableMedium.POWER;
+        int cx = (int) Math.floor(centre[0]), cy = (int) Math.floor(centre[1]), cz = (int) Math.floor(centre[2] - .075) - 1;
+        // -Du=<steps>: the gland moved sideways to that offset in its cell (1/32 m), as other kinds' glands sit.
+        if (System.getProperty("u") != null) centre[0] = cx + .5 + Integer.getInteger("u") / 32.0;
+        for (var polygon : SocketGeometry.polygons(centre, outward, false, medium, RenderDetail.NORMAL)) add(TRIANGLES, polygon, 0, 0, 0);
+        int u = (int) Math.round((centre[0] - cx - .5) * 32), v = (int) Math.round((centre[1] - cy - .5) * 32);
+        int kept = Math.max(-Integer.getInteger("keep", 16), Math.min(Integer.getInteger("keep", 16), u));
+        var entry = new ConduitGeometry.Key(0, 0, medium).connect(SOUTH, u, v);
+        var at = entry.point(SOUTH);
+        double[] end = {cx + at[0] - centre[0], cy + at[1] - centre[1], cz + at[2] - centre[2]};
+        for (var polygon : ConduitGeometry.lead(outward, end, outward, medium)) add(TRIANGLES, polygon, centre[0], centre[1], centre[2]);
+        boolean carried = form.equals("carried");
+        // Face DOWN's in-plane axes are z then x; face UP's the same.
+        place(cx, cy, cz, ConduitGeometry.polygons(entry.connect(DOWN, 0, carried ? kept : 0), false));
+        place(cx, cy - 1, cz, ConduitGeometry.polygons(new ConduitGeometry.Key(0, 0, medium).connect(UP, 0, carried ? kept : 0).connect(EAST, 0, 0), false));
+        place(cx + 1, cy - 1, cz, ConduitGeometry.polygons(new ConduitGeometry.Key(0, 0, medium).connect(WEST, 0, 0).connect(EAST, 0, 0), true));
+        var supply = new Mesh();
+        supply.block(new double[]{cx + 2.5, cy - .5, cz + .5}, new double[]{.5, 0, 0}, new double[]{0, .5, 0}, new double[]{0, 0, .5}, Mesh.Material.MACHINE);
+        for (var polygon : LineGeometry.overhanging(supply)) add(TRIANGLES, polygon, 0, 0, 0);
+        lowX = cx - 1;
+        highX = cx + 3;
+        lowZ = cz;
+        highZ = cz + 2;
+    }
+
     private static Meet meet(int face, RackGeometry.Rack rack, RackGeometry.Lane lane) {
         return new Meet(face, rack, lane);
     }
@@ -580,6 +626,7 @@ public class PipeLayingRender {
                 cell(world, 7, 0, 0, new RackGeometry.Lane(2, width, straight, j(WEST), code));
             }
             case "tower" -> tower(c2, c4, c6);
+            case "cable-gland" -> cableGland(System.getProperty("cable", "current"));
             default -> throw new IllegalArgumentException("No scene " + scene);
         }
         if (CLASH) clashes();
