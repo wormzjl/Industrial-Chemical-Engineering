@@ -1,7 +1,7 @@
 # Cable routing from a gland (2026-12-07)
 
 **Status:** built and tested 2026-12-07 on `claude/elegant-taussig-712c43` (from main 0.40.1, `78119c6ed`). Not merged; no
-final lane, no client check. Open: the test-world cables (`YardKit.carry`) have no test run yet.
+final lane, no client check.
 
 The owner laid a power cable from an air cooler's FE gland down to a supply block on the ground and wrote: "Cables needs a
 better routing algorithm, this looks too weird". The cable left the gland, jogged sideways, dropped in a squeezed bend, and
@@ -26,8 +26,12 @@ must move sideways it takes one offset bend on a straight length.
 ## Rule (owner to veto)
 
 For data and power cables, an off-centre end point is carried along the route (`ConduitGeometry.carried`, called from
-`LineLayout.build`):
+`LineLayout.build`) where the cell it enters cannot take it well:
 
+0. A turn takes the whole offset itself, as before, where one continuous bend fits its cell (`ConduitBend.fit`). The
+   renders decided this: the gland turning up or to its far side, and a cable leaving a rack lane into a turn, draw one
+   smooth sweep, and that is better than an elbow followed by an offset bend in a later cell. The steps below apply only
+   where that bend does not fit: the gland's cell turning down, or turning toward the side the gland sits near.
 1. A turn keeps the offset that lies across its plane. The turn is then flat: one elbow.
 2. The offset along the turn's new leg ends at the turn. The new leg starts at the centre along the old leg.
 3. The first straight cell takes what is left as one offset bend (`ConduitBend`).
@@ -43,17 +47,24 @@ No saved format changes: a cable cell already saves a point per face, cables joi
 ## Limits
 
 - A cable laid before this change keeps its saved points. It takes the new shape when it is laid again.
-- A turn in the gland's own cell toward the side the gland sits near (less than 6/32 m from that face) stays cramped. The
-  search avoids it wherever a route of the same length exists, because a turn in an end cell already costs 0.35 more.
-- Rack exits of cables follow the same rule (a rack lane's point is an off-centre end).
+- A turn in the gland's own cell toward the side the gland sits near (less than 6/32 m from that face) stays cramped: the
+  elbow is tight, and the height offset goes to a later cell. Read from the search's costs, not run: a turn in an end
+  cell costs 0.35 more, so the search takes another route of the same length where one exists.
+- Where the gland's cell turns down and straight cells follow, the first of them draws the offset bend below the elbow.
+- Rack exits of cables follow the same rule (a rack lane's point is an off-centre end). The two rendered (grid lanes 4
+  and 7 out of the bay's side into a turn) fit one bend and keep their shape, pixel for pixel.
 
 ## Build
 
-- `ConduitGeometry.carried(in, out, first, last)` (`7f2be3a04`): the rule, Minecraft-free. `KEEP` is 10 steps.
+- `ConduitGeometry.carried(in, out, first, last)` (`7f2be3a04`, narrowed to step 0 in `6d214ffed`): the rule,
+  Minecraft-free. `KEEP` is 10 steps.
 - `LineLayout.build` (`4cedc3f1c`): calls it for each run of plain cells of a cable profile, after the rack points are
   set. The client's ghost and the server's lay both come through `build`.
 - `YardKit.lay` (`a16a5cd47`): the test world's generated data cables carry each socket's point along its chain of
-  two-joint cells; a chain ends before a junction, a kept cable or a second socket.
+  two-joint cells; a chain ends before a junction, a kept cable or a second socket. With step 0, no socket of the eight
+  control examples carries: each turn fits one bend or is centred.
+- `ControlExamplesGameTests` (`824efa3b3`): after an example's facts are written, every yard cable meets its neighbour
+  and binds its socket; a socket whose turn should carry but stays centred is logged (none).
 - GameTest batch `power-socket-carry` (`9ead41351`): a supply three cells west of and one below the cooler's FE gland,
   laid from the supply's east port. The route enters the gland's cell from below; every two cables meet, the gland
   binds, and the entry cell's down point equals what `carried` gives.
@@ -65,16 +76,38 @@ No saved format changes: a cable cell already saves a point per face, cables joi
 - GameTest run `cablecarry`, 15 batches, 20 tests: the 19 existing tests pass. The new test failed once: the source helper
   took the supply's north port and the route entered the gland's cell straight. The test now names the east port; rerun
   `cablecarry2`, 1 of 1 pass.
-- No pinned value moved.
+- After the narrowing (`6d214ffed`): selected classes (`select --since 9ead41351`), 110 classes, 946 tests, pass;
+  `power-socket-carry` (run `cablefit`), 1 of 1 pass. The two-ends unit case took new points (first x -11 y -10 on the
+  south face, last y 12 z 9 on the east face; the old ones now fit one bend).
+- Control examples 1 to 8 (`runReviewWorldServer`, the review server): 7 of 8 pass. Example 5 times out on its
+  temperature hold (mix 327.91 K against 325.65 K), with the same numbers under both forms of the rule. It is the known
+  open cascade cycle (`documentation/2026-12-01-control-system/README.md`, `2026-12-04-test-world-pump-control`
+  `CODEX_GUI_RUNTIME_REVIEW.md`), not a cable matter.
+- No pinned value of an existing test moved.
 
 ## Renders
 
 `tools/pipe-laying-renders`, scene `cable-gland` (`-Dcable=current|carried`, `-Du=<steps>` moves the gland sideways in its
-cell). The carried form takes its points from `ConduitGeometry.carried` (`5ea767605`). Seen from the built rule: the
-cooler's gland draws two flat elbows; a gland 14 steps toward the supply draws a 4-step offset, then two elbows; a gland
-14 steps away from the supply draws two flat elbows. The renders are in `tmp/cable-routing/` (not tracked).
+cell, `-Dexit=<face>` turns the entry cell another way), and scene `cable-rack-exit` (`92adbc001`). The carried form takes
+its points from `ConduitGeometry.carried` (`5ea767605`). Seen from the built rule at `6d214ffed`:
+
+- the gland's cell turning down: the cooler's gland draws two flat elbows; a gland 11 to 14 steps toward the supply draws
+  a 1 to 4 step offset inside its first bend (one `ConduitBend` sweep, no ball corner), then a full elbow; a gland 14
+  steps away from the supply draws two flat elbows;
+- the gland's cell turning up or to its far side, and both rack exits: the same image as before the change;
+- the gland's cell turning to its near side: a tight elbow, then the offset bend in the next cell.
+
+The renders are in `tmp/cable-routing/` (not tracked).
+
+## Owed at the merge
+
+- Code guide: `pipe-laying.md` (the rule, under "Spatial rules" or the route details) and `verification-tests.md` (the
+  `power-socket-carry` batch and the control examples' cable check).
+- `CHANGELOG.md`, the version, the final lane and a client look are the owner's to call.
 
 ## History
 
 - 2026-12-07: diagnosis, gland sweep, render scene (`aee96e0a0`), rule decided; build handed to an Opus thread.
 - 2026-12-07: the thread's four commits checked (diff read, stored results read, renders from the built rule).
+- 2026-12-07: renders of the built rule (turn up, far side, rack exits) narrowed it to the cells where one bend does not
+  fit (`6d214ffed`); the yard's cables got a check (`824efa3b3`); the scenes `cable-rack-exit` and `-Dexit` (`92adbc001`).
