@@ -7,7 +7,7 @@ the desalter's page), the overhead water shows no hydrogen chloride, and the pH 
 
 ## Documents
 
-- [CONTENTS_READINGS_REVIEW.md](CONTENTS_READINGS_REVIEW.md): the expected numbers, findings F1 to F9, the proposal A to C
+- [CONTENTS_READINGS_REVIEW.md](CONTENTS_READINGS_REVIEW.md): the expected numbers, findings F1 to F9 (F9 fixed after 0.40.2), the proposal A to C
   (built).
 
 ## History
@@ -59,6 +59,11 @@ the desalter's page), the overhead water shows no hydrogen chloride, and the pH 
   remove) and the final lane; see the review's Merge preparation section. No version bump, not merged.
 - 2026-12-07, version 0.40.2 (owner: "0.40.2", "Merge as 0.40.2"): `mod_version`, the CHANGELOG section, this status
   and the index row; merged into `main`. Not pushed.
+- 2026-12-07, F9 fixed (owner: "F9 only"): `DesalterOperation.cycle` step 7 draws each outlet's fractions of the phases
+  before the cycle's draws (`DesalterOperation.draw`), and the water's ions go with the share of the aqueous phase standing
+  at the outlet's turn. Commits `b9b51a9bd`, `327d5fa95`. Measured: the brine draws 0.5973 % of the aqueous phase a cycle;
+  the oil outlet's water was short by 0.596 % before. The table's age (the phases read on the table's shares until the next
+  table) stays by design. Tests `select --since 1874b340f`: 316 tests, 0 failures. Not merged.
 
 ## Code areas
 
@@ -72,6 +77,5 @@ the desalter's page), the overhead water shows no hydrogen chloride, and the pH 
 
 - The owner's page after the fix (sulfur 1.50 wt%, salt about 146 mg/kg expected) is the last check of F1.
 - F8 is closed (owner, 2026-12-07: "look pretty fine for me"): H-102 stays in line. Not traced: V-101 and an acid account on an oil cut.
-- F9: the desalter's oil draw prices the water on the table's fixed shares after the brine's draw (0.3 % on a hand case).
 - F6: the owner's view on the crude's salt data (one value for every grade, the per-cut spread, 0 for an unstated stock).
 - Nothing of this batch is seen in a client: the owner's client runs the main checkout's build.

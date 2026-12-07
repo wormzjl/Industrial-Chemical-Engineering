@@ -90,17 +90,53 @@ heater's coils. Options, for the owner:
 
 Owner, 2026-12-07, on the trace: "look pretty fine for me". Option (a): nothing changes.
 
-### F9. The desalter's second draw prices the water on the table's fixed shares (read and computed; open)
+### F9. The desalter's second draw prices the water on what the first draw left (draw basis fixed; table age by design)
 
-`DesalterOperation.cycle` step 7 prices each outlet's moles as `n[w] × Σ fractions[q] × share(q, w)`, with the table's
-phase shares fixed for the cycle, on the `n` the brine's draw left. The brine draws the aqueous phase preferentially, so
-after it the water's real split between its aqueous and its oil-dissolved part is no longer the table's: the oil
-outlet's draw and the contents that remain read the aqueous water on shares that drifted. Hand check (100 mol of water,
-aqueous share 0.97, oil share 0.03; brine draws 0.1 of the aqueous and 0.001 of the oil phase, the oil outlet 0.02 and
-0.05): salt per mole of aqueous water 0.010309 in the brine, 0.010275 in the oil outlet, 0.010285 in the contents, 0.3 %
-apart; exact only where the table holds all the water aqueous. Whether the next cycle's table, flashed on the new contents,
-takes the drift back out is not checked. Not fixed: no change to the moles in this batch; the tags follow the draw's aqueous fraction exactly
-(package C).
+Steps 5 and 6 of `DesalterOperation.cycle` state both outlets' draw fractions of the phases as they stand after the take
+and before any draw: `brineDraw[AQ] = draw / vw`, `brineDraw[OIL] = oilMass / (vo × density)`, `oilDraw[OIL] = xo / vo`,
+`oilDraw[AQ] = xw / vw`, and the rest `vw × (1 − brineDraw[AQ] − oilDraw[AQ])`. Two parts:
+
+**1. The draw basis (fixed).** Step 7 drew the brine, took its moles off `n`, then priced the oil outlet as
+`n[w] × Σ fractions[q] × share(q, w)` on that reduced `n`, and its share of the water's ions as `fractions[AQ]` of the ions
+the brine left. So the oil outlet took each phase short by the fraction the brine took of it. Hand case (100 mol of water,
+0.97 aqueous and 0.03 in the oil phase; brine 0.1 of the aqueous and 0.001 of the oil phase; oil outlet 0.02 and 0.05):
+the oil outlet took 90.297 × 0.0209 = 1.887 mol of water and 0.018 of the ions, against 100 × 0.0209 = 2.090 mol and
+0.020.
+
+Fixed (commits `b9b51a9bd`, `327d5fa95`): step 7 draws each nozzle's fractions of the moles before the draws, capped at
+what stands (`DesalterOperation.draw`), and gives the water's ions the share of the aqueous phase standing at the nozzle's
+turn, `fractions[AQ] / (1 − drawn[AQ])`, at most 1, 0 where nothing is left. The cap stays, so nothing is drawn that does
+not stand; moles, energy, solids and every tag close as before.
+
+- Test `DesalterOperationTest.theSplitDrawsEachNozzlesFractionsOfThePhasesBeforeTheDraws`, the hand case through
+  `draw`: the brine 9.703 mol and 0.1 of the ions, the oil outlet 2.090 mol and 0.020, 88.207 mol and 0.88 stay; 1/97 of the
+  ions per mole of aqueous water in the brine's aqueous draw (9.7 mol), the oil outlet's (1.94 mol) and what stays
+  (97 × 0.88 = 85.36 mol), 1e-15 relative.
+- Test `DesalterOperationTest.theSaltOnTheWaterLeavesWithTheFreeWaterAlone`, the test world (20 kg/s of pentane with 5 %
+  water by mole, 1e-4 kg of salt per kg of pentane; 30 cycles): each draw's phase fractions recovered from its credit's
+  water and pentane on the moles before the draws. Measured: the brine draws 0.5973 % of the aqueous phase a cycle
+  (0.597306 to 0.597310 %) and no oil phase (6.6e-24). Before the fix the oil outlet's water was short by 0.596 % a cycle
+  (the water dissolved in the oil it draws) and its pentane by 2.6e-8, computed from the measured credits; on the moles
+  before the draws that shortfall reads as an aqueous fraction of 1.2e-7, and the fix makes it 3.4e-21 (bound 1e-9). The
+  salt on the water per mole of aqueous water is one value in the brine's credit and in the contents counted by
+  bookkeeping (before × share × (1 − B − F)), 2.5e-16 (bound 1e-9); the oil outlet takes 3.4e-21 of the water's salt
+  (bound 1e-9); each tag closes over the holdings and the bookings to 1.9e-16 of the salt that entered (bound 1e-12).
+- No world in this rig has the oil outlet draw aqueous phase (0 of 30 cycles), so the oil outlet's ion share
+  `fractions[AQ] / (1 − drawn[AQ])` is tested on the hand case alone. Carry-over needs the settling number below 1: the
+  powered field's water drop is 2.2 mm in an oil below the design viscosity (1.47 mPa s), settling at about 0.1 m/s, so a
+  plan area of about 10 m² passes it only above about 1 m³/s; with no field (0.1 mm drops, about 7 mm/s in pentane) above
+  about 0.07 m³/s, near the 100 m/s cap of the rig's 5 cm pipes. Step 6's rest branch needs the water above the room the
+  oil leaves, and the brine holds the interface at most at 0.9 of the height. Computed, not run.
+
+**2. The table's age (by design, unchanged).** After the cycle the contents' phases are read as the table's shares on the
+remaining total moles until the next table applies (`APPLY_TICKS` later): `shown` and the next cycle's `phaseVolume`
+in step 5 use them. The draws take the aqueous phase preferentially, so the real split drifts from the table's for that
+time. On the hand case the aqueous water that stays reads 88.207 × 0.97 = 85.56 mol against the bookkeeping's 85.36,
+0.23 %. In the test world the brine takes 0.5973 % of the aqueous phase a cycle; the drift there was not measured.
+
+Moved references: none. No assertion was loosened or re-pinned; the earlier per-draw form of
+`theSaltOnTheWaterLeavesWithTheFreeWaterAlone`, which coded the old basis, is replaced by the checks above. Tests: `select
+--since 1874b340f`, 36 `test` classes (283 tests) and 3 `holdGates` classes (33 tests), 0 failures.
 
 ### F2. The brine's salt is on its water, and no row shows it (point 1; fixed by A)
 
