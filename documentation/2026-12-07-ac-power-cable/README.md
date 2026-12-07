@@ -28,3 +28,4 @@ In the sweep, a flare stack's data socket once seemed to take a new identity aft
 - Tutorial: no change (nothing a player meets changed but the refusal going away).
 - Translations: no change (`en_us.json` unchanged).
 - Tools: none created; the probe GameTest was removed before commit.
+- Final lane: not run (owner: "no test"); a lane sub-thread was started and stopped before it ran a step.
