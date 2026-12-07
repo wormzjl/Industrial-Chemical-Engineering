@@ -23,7 +23,14 @@ desalter tests existed, and the owner's dev client ran during the work, so no te
 
 ### F1. A stream read from a junction was scaled by the buffer over the state (point 2; fixed; a candidate for the owner's number)
 
-Not confirmed as the cause of the 213 196.7 the owner saw: it holds only if that row is a nozzle's entering stream and
+The owner's whole table (2026-12-07, second screenshot) fits it: sulfur 2 185.35 wt%, nickel 21 853.6, vanadium
+58 276.1, asphaltenes 5 827.61, resins 8 741.41, the acid number 437.07 and the salt tag alone are each 1 456.90 times
+the medium crude's own values, one factor on every carrier, as a buffer over a state gives. The salt is not removed, so
+the stream is the crude before the desalter. The salt row's 1 421.2 is lower only because the hydrolysable chloride
+reads 0.8531 of its share (F8). The "1 421 kg on 1 kg" below was a guess from the salt row alone; the factor is
+1 456.90. The page after the fix is the last check (expected: sulfur 1.50 wt%, salt about 146 mg/kg).
+
+Before that screenshot the text here read: not confirmed as the cause of the 213 196.7 the owner saw: it holds only if that row is a nozzle's entering stream and
 the other oil rows of the same table are scaled alike (sulfur about 2 130 wt%). If the sulfur there reads normally, or
 the salt climbs over time, the cause is elsewhere; the open path is `DesalterCut.credit`, where an outlet account gives
 its moles whole and only the tags the island's pass booked. The vessel's own Contents table (`ViewBuilder.unitView`)
@@ -48,6 +55,12 @@ scope. A vessel's stream is unchanged (its stock is its state's amount). Test:
 the tags and the acid from the buffer and the free water's kg from the state, so a wet junction's pH read
 log10(buffer over state) too low: 3.15 units at 1 421. Fix: the phases' moles and the free water are the stock's moles
 times the state's phase shares. Test: `StockContentsTest.aJunctionsWaterReadsItsPhOnItsBuffer`, compiled, not run.
+
+### F8. The crude reaches the desalter with 14.7 % of its hydrolysable chloride gone (observed; open)
+
+From the same table: the hydrolysable chloride is 0.8531 of its share of the other rows. The record
+`chloride_hydrolysis` (window from 393 K; 5 % in 60 s at 150 °C by its own fit) needs about 190 s at 150 °C for that.
+Where it happens before V-101 (the preheat sides, the startup heater's coil, a junction's residence) is not traced.
 
 ### F2. The brine's salt is on its water, and no row shows it (point 1; open)
 

@@ -19,6 +19,9 @@ the desalter's page), the overhead water shows no hydrogen chloride, and the pH 
   longer reads log10(buffer over state) too low. Test `StockContentsTest.aJunctionsWaterReadsItsPhOnItsBuffer`.
   Compiled; not run. F1 is labelled a candidate for the owner's 213 196.7 until the owner's page confirms it.
 
+- 2026-12-07: the owner's whole Contents table fits F1: every bound tag and the salt tag read 1 456.90 times the
+  medium crude's values. New observation F8: 14.7 % of the hydrolysable chloride is gone before the desalter, not traced.
+
 ## Code areas
 
 - `runtime/fluid/TankOutlets.leaving` (a nozzle's stream contents).
@@ -27,7 +30,8 @@ the desalter's page), the overhead water shows no hydrogen chloride, and the pH 
 
 - Run `affected.mjs select --since 78119c6ed` and its picks (389 at the first commit) once no dev client runs;
   `StockContentsTest` first: its two new cases build a junction by hand and have never run.
-- The owner's answer on which table read 213 196.7 and what its sulfur reads decides whether F1 is the cause.
+- The owner's page after the fix (sulfur 1.50 wt%, salt about 146 mg/kg expected) is the last check of F1.
+- F8: where the hydrolysable chloride hydrolyses before V-101.
 - F2 to F5 (proposal A, B, C) wait for the owner's word.
 - F6: the owner's view on the crude's salt data (one value for every grade, the per-cut spread, 0 for an unstated stock).
 - The 1 kg state behind 213 196.7 is a candidate; the owner's page should read 150.0 after the fix.
