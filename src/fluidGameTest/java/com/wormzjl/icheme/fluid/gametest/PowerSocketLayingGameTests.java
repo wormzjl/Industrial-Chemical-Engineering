@@ -17,6 +17,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.gametest.framework.GameTestSequence;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.server.level.ServerLevel;
@@ -42,56 +43,93 @@ public final class PowerSocketLayingGameTests {
      */
     @GameTest(template = "empty", timeoutTicks = 1200, batch = "power-socket-laying")
     public static void cablesLayToAnAirCoolersGlandsAtEveryHeading(GameTestHelper helper) {
-        var level = helper.getLevel();
-        var facts = FluidWorldAuthority.find(level.getServer()).orElseThrow().controls().facts();
-        var origin = helper.absolutePos(new BlockPos(2, 3, 14));
         var design = UnitDesign.of(EquipmentShape.Kind.AIR_COOLER);
         double size = design.minSize();
-        int length = design.defaultLength(size);
+        var failures = new ArrayList<String>();
+        var sequence = helper.startSequence();
+        for (var heading : EquipmentShape.Heading.values())
+            sequence = cycle(helper, sequence, cooler(size, heading, ProcessUnit.Bank.ONE), heading.toString(), true, failures);
+        sequence.thenExecute(() -> helper.assertTrue(failures.isEmpty(), "Cables refused at the air cooler: " + failures)).thenSucceed();
+    }
+
+    /**
+     * The cable previews to both glands of an air cooler of every bay width at every heading, and of a bank of three bays
+     * and a bank of two by two; the glands' datums move with the bay, so their leads slant or run straight.
+     */
+    @GameTest(template = "empty", timeoutTicks = 6000, batch = "power-socket-sizes")
+    public static void cablesReachTheGlandsOfEveryAirCoolerSize(GameTestHelper helper) {
+        var design = UnitDesign.of(EquipmentShape.Kind.AIR_COOLER);
         var failures = new ArrayList<String>();
         var sequence = helper.startSequence();
         for (var heading : EquipmentShape.Heading.values()) {
-            var shape = EquipmentShape.designed(EquipmentShape.Kind.AIR_COOLER, size, length, heading,
-                    design.defaultSupport(size, length), ProcessUnit.Bank.ONE);
-            Map<CableMedium, DataPort> unit = new EnumMap<>(CableMedium.class);
-            Map<CableMedium, BlockPos> station = new EnumMap<>(CableMedium.class);
-            List<BlockPos> laid = new ArrayList<>();
-            sequence = sequence
-                    .thenExecute(() -> EquipmentStructure.place(level, origin, shape, Paint.DEFAULT, shape.sizeY()))
-                    .thenWaitUntil(() -> {
-                        for (var medium : CableMedium.values()) unit.put(medium, socket(level, facts, origin, medium));
-                        helper.assertTrue(!unit.containsValue(null), "Waiting for the air cooler's sockets: " + heading);
-                    })
-                    .thenExecute(() -> {
-                        for (var medium : CableMedium.values()) {
-                            var port = unit.get(medium);
-                            var outward = port.face().getOpposite();
-                            var at = port.cell().relative(outward, 5).relative(outward.getClockWise(), 2);
-                            while (!level.getBlockState(at).isAir()) at = at.relative(outward);
-                            station.put(medium, at);
-                            level.setBlock(at, medium == CableMedium.POWER
-                                    ? ModBlocks.CREATIVE_POWER.get().defaultBlockState()
-                                    : ModBlocks.LOCAL_CONTROLLER.get().defaultBlockState().setValue(ControlPanelBlock.FACING, outward), 3);
-                        }
-                    })
-                    .thenWaitUntil(() -> {
-                        for (var medium : CableMedium.values())
-                            helper.assertTrue(source(facts, station.get(medium), medium) != null, "Waiting for the " + medium + " source's socket");
-                    })
-                    .thenExecute(() -> {
-                        for (var medium : CableMedium.values()) {
-                            var failure = lay(level, unit.get(medium), source(facts, station.get(medium), medium), medium, laid);
-                            if (failure != null) failures.add(heading + " " + medium + ": " + failure);
-                        }
-                        for (var cell : laid) EquipmentTestCleanup.remove(level, cell);
-                        for (var at : station.values()) EquipmentTestCleanup.remove(level, at);
-                        EquipmentTestCleanup.remove(level, unit.get(CableMedium.POWER).owner());
-                    })
-                    .thenWaitUntil(() -> helper.assertTrue(level.getBlockState(origin.offset(ShapeRasterizer.layout(shape).shell().getFirst().x(),
-                            ShapeRasterizer.layout(shape).shell().getFirst().y(), ShapeRasterizer.layout(shape).shell().getFirst().z())).isAir(),
-                            "Waiting for the air cooler's removal: " + heading));
+            for (double size : design.sizes())
+                sequence = cycle(helper, sequence, cooler(size, heading, ProcessUnit.Bank.ONE), size + " m " + heading, false, failures);
+            for (var bank : List.of(new ProcessUnit.Bank(3, 1), new ProcessUnit.Bank(2, 2)))
+                sequence = cycle(helper, sequence, cooler(design.minSize(), heading, bank), bank + " " + heading, false, failures);
         }
         sequence.thenExecute(() -> helper.assertTrue(failures.isEmpty(), "Cables refused at the air cooler: " + failures)).thenSucceed();
+    }
+
+    private static EquipmentShape cooler(double size, EquipmentShape.Heading heading, ProcessUnit.Bank bank) {
+        var design = UnitDesign.of(EquipmentShape.Kind.AIR_COOLER);
+        int length = design.defaultLength(size);
+        return EquipmentShape.designed(EquipmentShape.Kind.AIR_COOLER, size, length, heading, design.defaultSupport(size, length), bank);
+    }
+
+    /**
+     * Places {@code shape}, a creative supply and a controller five cells out from its FE and data glands, previews a
+     * cable from each (and lays it where {@code lay}), then removes everything; a refusal is added to {@code failures}.
+     */
+    private static GameTestSequence cycle(GameTestHelper helper, GameTestSequence sequence, EquipmentShape shape, String name,
+            boolean lay, List<String> failures) {
+        var level = helper.getLevel();
+        var facts = FluidWorldAuthority.find(level.getServer()).orElseThrow().controls().facts();
+        var origin = helper.absolutePos(new BlockPos(2, 3, 14));
+        var first = ShapeRasterizer.layout(shape).shell().getFirst();
+        Map<CableMedium, DataPort> unit = new EnumMap<>(CableMedium.class);
+        Map<CableMedium, BlockPos> station = new EnumMap<>(CableMedium.class);
+        List<BlockPos> laid = new ArrayList<>();
+        return sequence
+                .thenExecute(() -> EquipmentStructure.place(level, origin, shape, Paint.DEFAULT, shape.sizeY()))
+                .thenWaitUntil(() -> {
+                    for (var medium : CableMedium.values()) unit.put(medium, socket(level, facts, origin, medium));
+                    helper.assertTrue(!unit.containsValue(null), "Waiting for the air cooler's sockets: " + name);
+                })
+                .thenExecute(() -> {
+                    for (var medium : CableMedium.values()) {
+                        var port = unit.get(medium);
+                        var outward = port.face().getOpposite();
+                        var at = port.cell().relative(outward, 5).relative(outward.getClockWise(), 2);
+                        while (!level.getBlockState(at).isAir()) at = at.relative(outward);
+                        station.put(medium, at);
+                        level.setBlock(at, medium == CableMedium.POWER
+                                ? ModBlocks.CREATIVE_POWER.get().defaultBlockState()
+                                : ModBlocks.LOCAL_CONTROLLER.get().defaultBlockState().setValue(ControlPanelBlock.FACING, outward), 3);
+                    }
+                })
+                .thenWaitUntil(() -> {
+                    for (var medium : CableMedium.values())
+                        helper.assertTrue(source(facts, station.get(medium), medium) != null, "Waiting for the " + medium + " source's socket");
+                })
+                .thenExecute(() -> {
+                    for (var medium : CableMedium.values()) {
+                        var port = unit.get(medium);
+                        var source = source(facts, station.get(medium), medium);
+                        var failure = lay ? lay(level, port, source, medium, laid) : preview(level, port, source, medium);
+                        if (failure != null) failures.add(name + " " + medium + ": " + failure);
+                    }
+                    for (var cell : laid) EquipmentTestCleanup.remove(level, cell);
+                    for (var at : station.values()) EquipmentTestCleanup.remove(level, at);
+                    EquipmentTestCleanup.remove(level, unit.get(CableMedium.POWER).owner());
+                })
+                .thenWaitUntil(() -> helper.assertTrue(level.getBlockState(origin.offset(first.x(), first.y(), first.z())).isAir(),
+                        "Waiting for the air cooler's removal: " + name));
+    }
+
+    /** Previews a cable from {@code source} to {@code port}; null, or why it was refused. */
+    private static String preview(ServerLevel level, DataPort port, DataPort source, CableMedium medium) {
+        var design = LineLaying.search(level, end(source), end(port), LayingTestCommands.settings(medium));
+        return design.refusal() == null ? null : "preview refused: " + describe(design.refusal()) + " (socket " + port.centre() + ", entry " + port.cell() + ")";
     }
 
     /** Previews and lays a cable from {@code source} to {@code port} as a player does; null, or why it failed. */

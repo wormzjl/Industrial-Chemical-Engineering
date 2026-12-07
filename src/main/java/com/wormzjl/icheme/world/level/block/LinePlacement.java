@@ -291,7 +291,7 @@ public final class LinePlacement {
      * The room a lead has inside its own casting: round the socket and along the lead's points that lie in its gland
      * ({@link #SEATED}). A lead that enters slightly off-centre slants there ({@code ConduitGeometry.leadPoints}); that
      * slant stays inside the gland and is not a clash. The slant's swept box carries its far end's side offset back to
-     * the gland however far out the slant ends, so the room also takes that offset, within {@link #SEATED} of the socket.
+     * the gland however far out the slant ends, so the room also takes that offset sideways, never further out.
      */
     private static AABB gland(Lead lead) {
         var box = new AABB(lead.socket(), lead.socket());
@@ -300,19 +300,19 @@ public final class LinePlacement {
         var leg = points.size() < 2 ? Vec3.ZERO : points.get(1).subtract(points.get(0));
         if (leg.lengthSqr() > 1e-12) {
             var out = leg.normalize();
-            var held = new ArrayList<Vec3>();
+            var sides = new ArrayList<Vec3>();
             for (var p : points) {
                 var d = p.subtract(lead.socket());
-                double along = d.dot(out);
-                var side = d.subtract(out.scale(along));
+                var side = d.subtract(out.scale(d.dot(out)));
                 // A bend, not a slant: its side runs are checked in full.
                 if (side.length() >= SLANT) {
-                    held.clear();
+                    sides.clear();
                     break;
                 }
-                held.add(lead.socket().add(side).add(out.scale(Math.clamp(along, 0, SEATED))));
+                sides.add(side);
             }
-            for (var q : held) box = box.minmax(new AABB(q, q));
+            var seated = box;
+            for (var side : sides) box = box.minmax(seated.move(side));
         }
         return box.inflate(Math.max(.09, lead.outside() / 2 + .04));
     }

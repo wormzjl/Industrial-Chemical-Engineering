@@ -17,7 +17,7 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 
 ### Fixed
 
-- A power cable can be laid to an air cooler's FE gland again. The gland's lead slants up to 2.5 cm sideways to its entry, because the entry snaps to the 1/32 cable grid. The swept box of that slant reached the service case behind the gland, so laying stopped with "occupied". The gland's clearance room now takes the slant's side offset within 8.4 cm of the socket (`LinePlacement.gland`). The `power-socket-laying` GameTest lays power and data cables to the cooler at all four headings.
+- A power cable can be laid to an air cooler's FE gland again. The gland's lead slants up to 2.5 cm sideways to its entry, because the entry snaps to the 1/32 cable grid. The swept box of that slant reached the service case behind the gland, so laying stopped with "occupied". The gland's clearance room now takes the slant's side offset, sideways only (`LinePlacement.gland`). The `power-socket-laying` GameTest lays power and data cables to the cooler at all four headings; `power-socket-sizes` previews them to every bay width and two banks.
 
 ## [0.40.0] - 2026-12-07
 
