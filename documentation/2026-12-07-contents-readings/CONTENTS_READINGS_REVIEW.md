@@ -21,7 +21,13 @@ desalter tests existed, and the owner's dev client ran during the work, so no te
 
 ## What the code does
 
-### F1. A stream read from a junction was scaled by the buffer over the state (point 2; fixed)
+### F1. A stream read from a junction was scaled by the buffer over the state (point 2; fixed; a candidate for the owner's number)
+
+Not confirmed as the cause of the 213 196.7 the owner saw: it holds only if that row is a nozzle's entering stream and
+the other oil rows of the same table are scaled alike (sulfur about 2 130 wt%). If the sulfur there reads normally, or
+the salt climbs over time, the cause is elsewhere; the open path is `DesalterCut.credit`, where an outlet account gives
+its moles whole and only the tags the island's pass booked. The vessel's own Contents table (`ViewBuilder.unitView`)
+does not use this path.
 
 `TankOutlets.leaving` gives a nozzle's stream its donor's tags per mole of the carrier in the tag's scope. It took the
 scope's moles from the donor's property state. A junction's state is its buffer's property state, on another amount than
@@ -35,6 +41,13 @@ amount"): the stock's moles split by the state's phase shares. The engine's numb
 Fix: `TankOutlets.leaving` takes each scope's moles as the stock's moles times the state's share of the carrier in that
 scope. A vessel's stream is unchanged (its stock is its state's amount). Test:
 `StockContentsTest.aStreamFromAJunctionReadsItsBuffersContentsNotTheBufferOverItsState`, compiled, not run.
+
+### F7. A junction's own pH read its acid on the buffer and its water on the state (point 4; fixed)
+
+`TankOutlets.contents(axis, node)` serves a pipe's, a filter's and a heat side's junction too (`ViewBuilder`). It took
+the tags and the acid from the buffer and the free water's kg from the state, so a wet junction's pH read
+log10(buffer over state) too low: 3.15 units at 1 421. Fix: the phases' moles and the free water are the stock's moles
+times the state's phase shares. Test: `StockContentsTest.aJunctionsWaterReadsItsPhOnItsBuffer`, compiled, not run.
 
 ### F2. The brine's salt is on its water, and no row shows it (point 1; open)
 

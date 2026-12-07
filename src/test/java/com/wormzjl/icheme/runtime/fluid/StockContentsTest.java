@@ -285,8 +285,8 @@ class StockContentsTest {
     /**
      * A junction's buffer stands on another amount than its property state (PassiveNetwork.mintedJunction: the state's
      * composition at the buffer's mass), and its tags stand on the buffer. The stream it gives reads the same contents as the
-     * same stream from a vessel of that state: the crude's own salt, not the salt times the buffer over the state (the
-     * desalter's crude inlet read 213 196.7 mg/kg for 150.0, owner, 2026-12-07).
+     * same stream from a vessel of that state: the crude's own salt, not the salt times the buffer over the state (a
+     * candidate for the 213 196.7 mg/kg the owner read on the desalter's page, 2026-12-07; not confirmed there).
      */
     @Test
     void aStreamFromAJunctionReadsItsBuffersContentsNotTheBufferOverItsState() {
@@ -316,5 +316,29 @@ class StockContentsTest {
         assertEquals(fromVessel.sulfur(), fromJunction.sulfur(), 1e-9 * fromVessel.sulfur(), "sulfur, wt%");
         System.out.printf(Locale.ROOT, "junction stream contents: salt %.4f mg/kg (vessel %.4f), sulfur %.4f wt%% (vessel %.4f)%n",
                 fromJunction.salt(), fromVessel.salt(), fromJunction.sulfur(), fromVessel.sulfur());
+    }
+
+    /**
+     * A junction's own Contents reads its free water's pH on the buffer's water, as it reads the acid on the buffer: acid
+     * water in a junction reads the pH the same water reads in a vessel, not log10(buffer over state) below it.
+     */
+    @Test
+    void aJunctionsWaterReadsItsPhOnItsBuffer() {
+        int water = MODEL.tagModel().water();
+        var n = new double[MODEL.componentCount()];
+        n[water] = 1 / MODEL.tagModel().molarMassAt(water);n[component("HydrogenChloride")] = .00274;
+        var state = MODEL.flashTP(298.15, 2e5, n, () -> {});
+        var vessel = new PassiveNetwork.Reservoir(1, 0, state);
+        double buffer = 1421.2;
+        var moles = vessel.inventory().moles().clone();
+        for (int c = 0; c < moles.length; c++) moles[c] *= buffer;
+        var junction = new PassiveNetwork.Reservoir(2, 0, state, PassiveNetwork.NodeKind.JUNCTION,
+                new PassiveNetwork.Inventory(state.volume(), moles, buffer * vessel.inventory().internalEnergy()));
+        var inVessel = TankOutlets.contents(AXIS, vessel);
+        var inJunction = TankOutlets.contents(AXIS, junction);
+        assertNotNull(inVessel);
+        assertNotNull(inJunction);
+        assertEquals(2.56, inVessel.ph(), .01, "0.00274 mol of hydrogen chloride in 1 kg of water");
+        assertEquals(inVessel.ph(), inJunction.ph(), 1e-9, "the junction's water reads the vessel's pH");
     }
 }

@@ -222,12 +222,15 @@ public final class TankOutlets {
         if(axis==null||node.empty())return null;
         var inventory=node.inventory();var state=node.state();
         if(inventory.moles().length!=axis.tags().carrierCount()||state.componentCount()!=axis.tags().carrierCount())return null;
+        // Each phase's moles are the stock's own, split by its state's phases (the tag pass's rule): a junction's state
+        // stands on another amount than its buffer, and the tags and the acid stand on the buffer.
         double oil=0,aqueous=0;
-        for(double n:state.liquidAmountsView())oil+=n;
-        var a=state.aqueousAmountsView();for(double n:a)aqueous+=n;
+        var moles=inventory.moles();var total=state.totals();var l=state.liquidAmountsView();var a=state.aqueousAmountsView();
+        for(int c=0;c<moles.length;c++)if(total[c]>0){oil+=moles[c]*(l[c]/total[c]);aqueous+=moles[c]*(a[c]/total[c]);}
         int water=axis.tags().water();
-        return contents(axis,new com.wormzjl.icheme.science.solute.StockContents.Stock(inventory.tags(),inventory.moles(),oil,
-                aqueous,Math.max(0,a[water])*axis.tags().molarMassAt(water),axis.kw(state.temperature())),components);
+        double freeWater=total[water]>0?moles[water]*(Math.max(0,a[water])/total[water]):0;
+        return contents(axis,new com.wormzjl.icheme.science.solute.StockContents.Stock(inventory.tags(),moles,oil,
+                aqueous,freeWater*axis.tags().molarMassAt(water),axis.kw(state.temperature())),components);
     }
     /**
      * What a desalter unit's contents hold, as {@link #contents(com.wormzjl.icheme.science.solute.StockContents.Axis,PassiveNetwork.Reservoir,List)}

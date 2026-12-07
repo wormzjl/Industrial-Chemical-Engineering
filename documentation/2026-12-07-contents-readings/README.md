@@ -14,7 +14,10 @@ the desalter's page), the overhead water shows no hydrogen chloride, and the pH 
 - 2026-12-07: review written. F1 fixed: `TankOutlets.leaving` reads a scope's moles as the stock's moles times the
   state's phase share (the tag pass's rule), so a stream from a junction no longer reads its contents times the buffer
   over the state. Test `StockContentsTest.aStreamFromAJunctionReadsItsBuffersContentsNotTheBufferOverItsState`.
-  `testClasses` compiles; no test ran (the owner's dev client was running).
+  `testClasses` compiles; no test ran (the owner's dev client was running). Commit `28f24d32f`.
+- 2026-12-07: F7 fixed: `TankOutlets.contents` reads a junction's phases and free water on its buffer, so its pH no
+  longer reads log10(buffer over state) too low. Test `StockContentsTest.aJunctionsWaterReadsItsPhOnItsBuffer`.
+  Compiled; not run. F1 is labelled a candidate for the owner's 213 196.7 until the owner's page confirms it.
 
 ## Code areas
 
@@ -22,7 +25,9 @@ the desalter's page), the overhead water shows no hydrogen chloride, and the pH 
 
 ## Open items
 
-- Run `affected.mjs select --since 78119c6ed` and its picks once no dev client runs.
+- Run `affected.mjs select --since 78119c6ed` and its picks (389 at the first commit) once no dev client runs;
+  `StockContentsTest` first: its two new cases build a junction by hand and have never run.
+- The owner's answer on which table read 213 196.7 and what its sulfur reads decides whether F1 is the cause.
 - F2 to F5 (proposal A, B, C) wait for the owner's word.
 - F6: the owner's view on the crude's salt data (one value for every grade, the per-cut spread, 0 for an unstated stock).
 - The 1 kg state behind 213 196.7 is a candidate; the owner's page should read 150.0 after the fix.
