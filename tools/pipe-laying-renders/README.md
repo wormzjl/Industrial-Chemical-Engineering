@@ -24,6 +24,7 @@ The default output is `build/tmp/pipe-laying-render/`. The script compiles `Pipe
   - `widths`: the largest line of each width (and a 28" line) leaving a rack's front into a transition pipe that turns.
   - `rack-exit-step`: the saved test-world rack exit with an 11/32 m vertical offset.
   - `rack-flanges`: a straight line through three grid bays with a shifted spool pair and two blind flanges.
+  - `cable-gland`: a power cable from the least air cooler's FE gland (heading north) down to a supply block three cells east, with the cooler's leg and service case. `-Dcable=current` draws every joint between cable cells at its face centre; `-Dcable=carried` carries the gland's offset through the turns. `-Du=<steps>` moves the gland sideways to that offset in its cell (1/32 m); `-Dkeep=<steps>` limits the carried offset.
   - `stacked`: two tiers, the lower one's posts running up to the upper one.
   - `flanges`: a run facing east, x -1 to 12, on two tiers framed by `RackGeometry.steel` as in a world, lines on every position, blind-flanged at both run ends, spool pairs every 12 blocks staggered three a position (x 0, 3, 6, 9). `-Dbig=true` puts a 20" line on the upper tier.
   - Every scene draws each lane with its spool pair where `RackGeometry.spool` puts one, the cell's coordinate along its run as in the world.
@@ -60,3 +61,4 @@ The default output is `build/tmp/pipe-laying-render/`. The script compiles `Pipe
 - 2026-12-06 (batch 2026-12-04-test-world-pump-control, owner decision R1: racks are grid bays only): the `grid` and `preview` scenes removed with `RackGeometry.placed` and `preview`; the directional scenes stay, as saved worlds still hold those racks.
 
 Large files (AGENTS.md, batch 2026-11-15-tools-large-files): the 63 images, Gradle results, worlds and other large files of this folder are git-ignored here; their copies are in the main checkout's `research/tools/pipe-laying-renders/`, at the same relative paths.
+- 2026-12-07 (commit aee96e0a0, batch 2026-12-07-cable-routing): `cable-gland` scene added for the owner's report on a cable from an air cooler's gland; it showed the entry cell taking both offsets and its turn in one block.
