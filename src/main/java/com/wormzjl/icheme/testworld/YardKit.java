@@ -222,6 +222,7 @@ public final class YardKit {
             joints.put(p.cell(), joints.getOrDefault(p.cell(), new ConduitGeometry.Key(0, 0, CableMedium.DATA)).connect(p.face().ordinal(), p.u(), p.v()));
             ends.computeIfAbsent(p.cell(), c -> new EnumMap<>(Direction.class)).put(p.face(), p.id());
         }
+        carry(joints, ports, kept.keySet());
         var dimension = level.dimension().location().toString();
         for (var entry : joints.entrySet()) {
             var cable = new DataBus.Cable(new DataBus.Site(dimension, entry.getKey(), 0), entry.getValue(), 0, ends.getOrDefault(entry.getKey(), Map.of()));
@@ -230,6 +231,68 @@ public final class YardKit {
             else PlantBuilder.place(plant, cable, ModBlocks.DATA_CABLE.get());
         }
         return new ArrayList<>(joints.keySet());
+    }
+
+    /**
+     * Each socket's off-centre point carried along the plain chain of two-joint cells it starts, as the laying tool lays it
+     * ({@link ConduitGeometry#carried}). A chain ends before a junction, a kept cable or a cell with a second socket, at
+     * that cell's point, or at the next socket's cell, with that socket's point.
+     */
+    private static void carry(Map<BlockPos, ConduitGeometry.Key> joints, List<DataPort> ports, Set<BlockPos> kept) {
+        var at = new HashMap<BlockPos, List<DataPort>>();
+        for (var p : ports) at.computeIfAbsent(p.cell(), c -> new ArrayList<>()).add(p);
+        var done = new HashSet<UUID>();
+        for (var p : ports) {
+            if (!done.add(p.id())) continue;
+            var cells = new ArrayList<BlockPos>();
+            var in = new ArrayList<Integer>();
+            var out = new ArrayList<Integer>();
+            int first = (p.u() & 31) | (p.v() & 31) << 5, last = 0;
+            var cur = p.cell();
+            int face = p.face().ordinal();
+            while (true) {
+                var key = joints.get(cur);
+                var here = at.getOrDefault(cur, List.of());
+                boolean plain = key != null && Integer.bitCount(key.joints()) == 2 && (key.joints() & 1 << face) != 0
+                        && !kept.contains(cur) && !cells.contains(cur);
+                boolean start = cur.equals(p.cell());
+                if (!plain || (start ? here.size() != 1 : here.size() > 1)) {
+                    if (!start) last = key == null ? 0 : (int) (key.offsets() >> 10 * face) & 1023;
+                    break;
+                }
+                int leave = Integer.numberOfTrailingZeros(key.joints() & ~(1 << face));
+                if (!start && here.size() == 1) {
+                    var q = here.getFirst();
+                    if (q.face().ordinal() != leave) {
+                        last = (int) (key.offsets() >> 10 * face) & 1023;
+                        break;
+                    }
+                    done.add(q.id());
+                    cells.add(cur);
+                    in.add(face);
+                    out.add(leave);
+                    last = (q.u() & 31) | (q.v() & 31) << 5;
+                    break;
+                }
+                cells.add(cur);
+                in.add(face);
+                out.add(leave);
+                cur = cur.relative(Direction.from3DDataValue(leave));
+                face = leave ^ 1;
+            }
+            if (cells.size() < 2) continue;
+            var between = ConduitGeometry.carried(in.stream().mapToInt(i -> i).toArray(),
+                    out.stream().mapToInt(i -> i).toArray(), first, last);
+            for (int i = 0; i < between.length; i++) {
+                int u = signed5(between[i] & 31), v = signed5(between[i] >> 5 & 31);
+                joints.put(cells.get(i), joints.get(cells.get(i)).connect(out.get(i), u, v));
+                joints.put(cells.get(i + 1), joints.get(cells.get(i + 1)).connect(in.get(i + 1), u, v));
+            }
+        }
+    }
+
+    private static int signed5(int value) {
+        return value >= 16 ? value - 32 : value;
     }
 
     // ---- facts, as the cadence applies a screen's edit -------------------------------------------------------------
