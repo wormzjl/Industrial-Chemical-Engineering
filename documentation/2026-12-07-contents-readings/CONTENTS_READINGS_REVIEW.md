@@ -188,3 +188,16 @@ included, and gives a dissolved tag and an acid gas on wet water the aqueous row
   `git ls-files -i -c --exclude-standard` is empty. The batch added samples to `tools/heat-gui-renders/VesselOverviewRender.java`
   and no folder; the renders tool runs again for every GUI batch, so it stays.
 - Moved references: none.
+- Final lane (`lane.sh head` at `1874b340f`, once; output in the worktree's `tmp/contents-build/lane/head/`): exit 0.
+  - Picks: `test` 174 of 783 classes, `holdGates` 2 of 12, `columnGates` 0 of 88, `equipmentGates` 4 of 42; 1 292 tests,
+    0 failures, 0 errors, 0 skipped. 88 tests left out by the lane's list.
+  - Regression `chain-100`: deviation 0 on moles, temperature, phase fraction and flow.
+  - GameTests: all 183 required passed.
+  - Campaign (watch seeds, factor 4), refused=0 on all 68 seeds: cold 16 of 18 clean (226 E6, 514 E8); bundled 14 of 14;
+    coking 30 of 36 clean (6 E1; 246, 279, 431, 621, 908 E5). Bundled defaults: no watch seed, not run.
+  - Against the stored lanes of 2026-12-03 (`hold-report-b589df`, three runs): every hold but coking 908 held there too;
+    cold 473 and coking 118, 157 held there and not here. Coking 908 is a watch seed (it held in the owner's 1 000-seed lane
+    of 2026-11-24) and was clean in the three 2026-12-03 runs; the stored lane of 2026-12-06 is gone. Read, not measured:
+    the batch's one engine change, `DesalterOperation` step 7, is not in the campaign harness (no desalter); its other
+    changes (`TankOutlets.leaving`, `ColumnOperation.tagged`, `StockContents`) build the Contents view only. Main moved
+    between 2026-12-03 and the base `78119c6ed`. Not replayed.
