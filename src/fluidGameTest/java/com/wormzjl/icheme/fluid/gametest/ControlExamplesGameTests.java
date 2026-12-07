@@ -29,6 +29,53 @@ public final class ControlExamplesGameTests {
     private ControlExamplesGameTests() {}
 
     static final int TIMEOUT = 36000;
+    /**
+     * Null where the data cables {@code YardKit} laid inside {@code plant} hold together: each meets the cable across every
+     * joined face, each socket it holds binds it, and where {@code wantCarried} at least one face between two cables has an
+     * off-centre point (a socket's offset carried along its chain); else what fails.
+     */
+    static String cabling(FluidWorldAuthority world, com.wormzjl.icheme.testworld.PlantBuilder plant, boolean wantCarried) {
+        var facts = world.controls().facts();
+        var cables = new java.util.HashMap<BlockPos, com.wormzjl.icheme.runtime.control.DataBus.Cable>();
+        for (var c : facts.cables())
+            if (c.site().lane() == 0 && c.geometry().medium() == com.wormzjl.icheme.science.equipment.CableMedium.DATA
+                    && plant.inside(c.site().cell())) cables.put(c.site().cell(), c);
+        int carried = 0;
+        for (var c : cables.values()) {
+            var cell = c.site().cell();
+            for (var face : net.minecraft.core.Direction.values()) {
+                if ((c.geometry().joints() & 1 << face.ordinal()) == 0) continue;
+                var id = c.endpoints().get(face);
+                if (id != null) {
+                    if (!com.wormzjl.icheme.runtime.control.CableConnections.binds(c, facts.ports().get(id)))
+                        return "the cable at " + cell.toShortString() + " does not bind its " + face + " socket";
+                    // A two-joint socket cell that turns, with an offset across the turn's plane, carries it unless the next
+                    // cell ends the chain (a junction, a kept cable, a second socket): logged, so a run shows where it stayed.
+                    var p = facts.ports().get(id);
+                    int others = c.geometry().joints() & ~(1 << face.ordinal());
+                    if (Integer.bitCount(others) == 1 && others != 1 << (face.ordinal() ^ 1)) {
+                        var leave = net.minecraft.core.Direction.from3DDataValue(Integer.numberOfTrailingZeros(others));
+                        int across = 3 - face.getAxis().ordinal() - leave.getAxis().ordinal();
+                        int a = (face.getAxis().ordinal() + 1) % 3 == across ? p.u() : p.v();
+                        var next = cables.get(cell.relative(leave));
+                        if (a != 0 && (c.geometry().offsets() >> 10 * leave.ordinal() & 1023) == 0)
+                            IChemE.LOGGER.info("control_example socket at {} ({} u {} v {}) turns {} centred: the next cell has {} joints, {} sockets",
+                                    cell.toShortString(), face, p.u(), p.v(), leave,
+                                    next == null ? "no cable," : Integer.bitCount(next.geometry().joints()), next == null ? 0 : next.endpoints().size());
+                    }
+                    continue;
+                }
+                var other = cables.get(cell.relative(face));
+                if (other == null) continue;
+                if (!com.wormzjl.icheme.runtime.control.CableConnections.meets(c, face, other))
+                    return "the cables at " + cell.toShortString() + " and " + other.site().cell().toShortString() + " do not meet";
+                if ((c.geometry().offsets() >> 10 * face.ordinal() & 1023) != 0) carried++;
+            }
+        }
+        IChemE.LOGGER.info("control_example cabling cables={} off-centre faces={}", cables.size(), carried);
+        return cables.isEmpty() ? "none laid" : wantCarried && carried == 0 ? "no face between two cables is off-centre" : null;
+    }
+
     /** Ticks before the timeout at which a test still running removes its rig, so a timed-out test leaves nothing placed or forced. */
     static final int TEARDOWN = 40;
     static final long CADENCE = ControlService.CADENCE;
@@ -46,8 +93,11 @@ public final class ControlExamplesGameTests {
         /** The last condition a wait checked, for the timeout's message. */
         private String last = "nothing checked yet";
 
+        final ControlYard.Example example;
+
         Run(GameTestHelper helper, ControlYard.Example example) {
             this.helper = helper;
+            this.example = example;
             rig = ControlExamples.start(helper.getLevel(), example, helper.absolutePos(new BlockPos(2, 2, 2)));
             world = rig.plant.world;
             rig.plant.hold();
@@ -74,6 +124,9 @@ public final class ControlExamplesGameTests {
             check(rig.ready(), "Waiting for the example's facts");
             if (rig.socketsJoined != rig.socketsWanted)
                 throw fault("sockets: " + rig.socketsWanted + " to cable, " + rig.socketsBound + " bound, " + rig.socketsJoined + " joined");
+            // Example 6's valve socket (12 steps up on an east face) turns north into a plain cell: its offset is carried there.
+            var cabling = cabling(world, rig.plant, example == ControlYard.Example.OVERRIDE);
+            if (cabling != null) throw fault("data cables: " + cabling);
         }
 
         /**
