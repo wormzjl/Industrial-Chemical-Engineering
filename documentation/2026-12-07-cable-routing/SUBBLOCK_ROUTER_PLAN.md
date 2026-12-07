@@ -1,6 +1,8 @@
 # Sub-block line router: plan (2026-12-07)
 
-**Status:** plan and prototype. Nothing is built in `src/main`. The owner sees this before any build.
+**Status:** stage 1 (cables) built and tested 2026-12-07 on `claude/elegant-taussig-712c43` (owner: "Build cable stage"),
+commits `fbbd9aaed` to `21410c065`. Not merged; no final lane; not seen in a client. Stages 2 and 3 are not built.
+The prototype folder `tools/subblock-router/` was removed in `21410c065`; the last commit that holds it is `6861ac98e`.
 
 Owner, 2026-12-07: "You need to design a generally better algorithm to route pipe in sub-block space which do not rely on
 pre-determined patterns"; "pipe should be straight whenever possible"; "by straight I mean it should be on the xyz axis".
@@ -124,6 +126,26 @@ stage may end as "keep today's shape for large pipes".
 
 **Stage 3, optional.** `PipeRoute` breaks ties between routes of equal block cost by solved cost.
 
+## Stage 1 as built (2026-12-07)
+
+- `SubBlockRoute` (`fbbd9aaed`): `connect`, `cell`, `solve`. Costs are longs of 1e-6; tables per outside diameter, filled on
+  first use, safe for both threads.
+- `LineLayout.carry`, `YardKit`, `LineGeometry.conduit` / `route` / `stub`, `ConduitGeometry` (`d8b61a6a7`): a cable block
+  with one or two joints and a point off centre is drawn from the router's corner points; a one-joint block runs straight
+  on; an open start or end gets the solved point on its far face. Collision and selection boxes follow the same legs.
+  The carry rule and `ConduitBend` are gone.
+- Tests: `SubBlockRouteTest` pins the ten cases of the plan (all equal to the prototype), totality over every relative
+  position (841 + 24 389), reversal, centred ends, legs on axes, and the lookup bound. A mesh test holds that the fitted
+  sweep takes the route's radius and draws a ball corner only where the route has none.
+- Runs: `select --since 9aba54c40` (475 `test`, 20 `holdGates`, 78 `equipmentGates` picks, no `FULL`): 407 classes, 2856
+  tests, pass. GameTest run `cableroute`, 15 batches (`power-socket-route` replaces `power-socket-carry`): 20 of 20.
+  Control examples 1 to 8: 7 of 8; example 5 times out on its temperature hold as before, and every yard cable solves to
+  the centre, so that run says nothing about off-centre points.
+- No pinned value of a centred line moved. A cable laid before the change keeps its saved points and is redrawn on axes.
+- Renders of the built mesh: `tmp/cable-routing/built/sheet/built.png` equals the prototype's sheet case by case.
+- Open: a face point on a block's edge (step -16) had no chain and threw; a follow-up makes it fall back to today's mesh.
+  Owed at the merge: code guide `pipe-laying.md` and `verification-tests.md`.
+
 ## Owner decisions
 
 - **D1. Fluid pipes.** With every leg on an axis and pipe joints at the centre (as saved today), a pipe that leaves a rack
@@ -145,3 +167,4 @@ stage may end as "keep today's shape for large pipes".
 
 - 2026-12-07: first prototype with slanted legs and any bend angle; the owner ruled every leg onto an axis. Prototype
   rebuilt, measured, rendered. The carry rule of this batch is superseded and is not merged.
+- 2026-12-07: stage 1 built by the build thread from the brief; diff, stored results and renders checked.

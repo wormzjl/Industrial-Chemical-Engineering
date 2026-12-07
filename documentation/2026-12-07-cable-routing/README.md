@@ -2,8 +2,8 @@
 
 **Status:** the carry rule below was built and tested 2026-12-07 on `claude/elegant-taussig-712c43` (from main 0.40.1,
 `78119c6ed`) and is **superseded, not to be merged**: the owner asked for a general router with every leg on x, y or z.
-The plan is [SUBBLOCK_ROUTER_PLAN.md](SUBBLOCK_ROUTER_PLAN.md) (prototype measured and rendered; nothing built; waits for
-the owner). The rest of this file records the carry rule.
+The plan is [SUBBLOCK_ROUTER_PLAN.md](SUBBLOCK_ROUTER_PLAN.md) (stage 1, cables, built and tested 2026-12-07, commits
+`fbbd9aaed` to `21410c065`; not merged). The rest of this file records the carry rule.
 
 The owner laid a power cable from an air cooler's FE gland down to a supply block on the ground and wrote: "Cables needs a
 better routing algorithm, this looks too weird". The cable left the gland, jogged sideways, dropped in a squeezed bend, and
@@ -123,3 +123,4 @@ The renders are in `tmp/cable-routing/` (not tracked).
   fit (`6d214ffed`); the yard's cables got a check (`824efa3b3`); the scenes `cable-rack-exit` and `-Dexit` (`92adbc001`).
 - 2026-12-07: the owner asked for a general sub-block router, then ruled every leg onto an axis. Prototype
   (`tools/subblock-router`, scene `cable-route`), measurement over 264 glands, plan written. The carry rule is superseded.
+- 2026-12-07: stage 1 of the router (cables) built; the carry rule, `ConduitBend` and the prototype folder removed.
