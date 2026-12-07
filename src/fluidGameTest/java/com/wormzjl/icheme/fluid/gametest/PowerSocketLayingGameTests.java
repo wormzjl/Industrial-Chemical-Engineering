@@ -7,9 +7,11 @@ import com.wormzjl.icheme.runtime.control.ControlFacts;
 import com.wormzjl.icheme.runtime.control.DataPort;
 import com.wormzjl.icheme.runtime.fluid.FluidWorldAuthority;
 import com.wormzjl.icheme.science.equipment.*;
+import com.wormzjl.icheme.testworld.PlantBuilder;
 import com.wormzjl.icheme.world.item.PipelineToolMode;
 import com.wormzjl.icheme.world.level.block.ControlPanelBlock;
 import com.wormzjl.icheme.world.level.block.EquipmentStructure;
+import com.wormzjl.icheme.world.level.block.LineAnchors;
 import com.wormzjl.icheme.world.level.block.LineLaying;
 import com.wormzjl.icheme.world.level.block.LineTarget;
 import com.wormzjl.icheme.world.level.block.entity.EquipmentShellBlockEntity;
@@ -77,59 +79,158 @@ public final class PowerSocketLayingGameTests {
     }
 
     /**
-     * Places {@code shape}, a creative supply and a controller five cells out from its FE and data glands, previews a
-     * cable from each (and lays it where {@code lay}), then removes everything; a refusal is added to {@code failures}.
+     * The cable previews to every gland of every equipment kind at every heading: each designed kind at its least size, an
+     * electric batch still, a standing and a lying drum, and a small column.
+     */
+    @GameTest(template = "empty", timeoutTicks = 40000, batch = "socket-every-equipment")
+    public static void cablesReachTheGlandsOfEveryEquipment(GameTestHelper helper) {
+        var failures = new ArrayList<String>();
+        var sequence = helper.startSequence();
+        for (var heading : EquipmentShape.Heading.values())
+            for (var entry : equipment(heading).entrySet())
+                sequence = cycle(helper, sequence, entry.getValue(), entry.getKey() + " " + heading, false, failures);
+        sequence.thenExecute(() -> helper.assertTrue(failures.isEmpty(), failures.size() + " cable ends refused: " + String.join(" | ", failures))).thenSucceed();
+    }
+
+    private static Map<String, EquipmentShape> equipment(EquipmentShape.Heading heading) {
+        var out = new LinkedHashMap<String, EquipmentShape>();
+        for (var kind : EquipmentShape.Kind.values()) {
+            if (!kind.designed()) continue;
+            var d = UnitDesign.of(kind);
+            double size = d.minSize();
+            int length = d.defaultLength(size);
+            out.put(kind.name(), EquipmentShape.designed(kind, size, length, heading, d.defaultSupport(size, length), ProcessUnit.Bank.ONE));
+        }
+        out.put("BATCH_STILL electric", out.get("BATCH_STILL").withStill(
+                new BatchStillOptions(BatchStillOptions.Heater.ELECTRIC, BatchStillOptions.DEFAULT.condenser(), BatchStillOptions.DEFAULT.stages())));
+        out.put("DRUM standing", EquipmentShape.drum(1.5, 4, EquipmentShape.Orientation.VERTICAL, heading, 2,
+                EquipmentShape.defaultConnections(1.5, 4, EquipmentShape.Orientation.VERTICAL, 2, false)));
+        out.put("DRUM lying", EquipmentShape.drum(1.5, 4, EquipmentShape.Orientation.HORIZONTAL, heading, 2,
+                EquipmentShape.defaultConnections(1.5, 4, EquipmentShape.Orientation.HORIZONTAL, 2, true), true));
+        var components = new ColumnComponents(ColumnComponents.Condenser.EXCHANGER, ColumnComponents.Pump.STANDARD, List.of(), false, false);
+        out.put("COLUMN", EquipmentShape.column(2, new ColumnTrays(8, 4, List.of(), List.of(9), List.of(), components), heading,
+                EquipmentShape.minimumSkirt(2)));
+        return out;
+    }
+
+    /** Ticks a cycle waits for a socket the shape's service plan draws to register before it reports it missing. */
+    private static final int REGISTRATION_TICKS = 200;
+
+    /**
+     * Places {@code shape} with its chunks held, a creative supply and a controller five cells out from each gland its
+     * service plan draws, previews a cable from each (and lays it where {@code lay}), then removes everything; a refusal,
+     * a gland whose socket never registers or a shape that cannot be placed is added to {@code failures}.
      */
     private static GameTestSequence cycle(GameTestHelper helper, GameTestSequence sequence, EquipmentShape shape, String name,
             boolean lay, List<String> failures) {
         var level = helper.getLevel();
         var facts = FluidWorldAuthority.find(level.getServer()).orElseThrow().controls().facts();
         var origin = helper.absolutePos(new BlockPos(2, 3, 14));
-        var first = ShapeRasterizer.layout(shape).shell().getFirst();
+        var media = new ArrayList<CableMedium>();
+        for (var medium : CableMedium.values()) if (SocketGeometry.of(shape, medium) != null) media.add(medium);
+        var hold = new PlantBuilder(level, origin, new BlockPos(-20, -3, -20),
+                new BlockPos(shape.sizeX() + 20, shape.sizeY() + 4, shape.sizeZ() + 20));
         Map<CableMedium, DataPort> unit = new EnumMap<>(CableMedium.class);
         Map<CableMedium, BlockPos> station = new EnumMap<>(CableMedium.class);
         List<BlockPos> laid = new ArrayList<>();
+        BlockPos[] owner = new BlockPos[1];
+        int[] waited = {0};
         return sequence
-                .thenExecute(() -> EquipmentStructure.place(level, origin, shape, Paint.DEFAULT, shape.sizeY()))
+                .thenExecute(() -> {
+                    hold.hold();
+                    try {
+                        EquipmentStructure.place(level, origin, shape, Paint.DEFAULT, shape.sizeY());
+                        var first = ShapeRasterizer.layout(shape).shell().getFirst();
+                        owner[0] = origin.offset(first.x(), first.y(), first.z());
+                    } catch (RuntimeException e) {
+                        failures.add(name + ": not placed: " + e.getMessage());
+                    }
+                    waited[0] = 0;
+                })
                 .thenWaitUntil(() -> {
-                    for (var medium : CableMedium.values()) unit.put(medium, socket(level, facts, origin, medium));
-                    helper.assertTrue(!unit.containsValue(null), "Waiting for the air cooler's sockets: " + name);
+                    if (owner[0] == null) return;
+                    for (var medium : media) unit.put(medium, socket(level, facts, origin, medium));
+                    helper.assertTrue(!unit.containsValue(null) || ++waited[0] > REGISTRATION_TICKS, "Waiting for the sockets: " + name);
                 })
                 .thenExecute(() -> {
-                    for (var medium : CableMedium.values()) {
+                    for (var medium : media) {
                         var port = unit.get(medium);
+                        if (port == null) {
+                            if (owner[0] != null) failures.add(name + " " + medium + ": the gland's socket never registered");
+                            continue;
+                        }
                         var outward = port.face().getOpposite();
-                        var at = port.cell().relative(outward, 5).relative(outward.getClockWise(), 2);
-                        while (!level.getBlockState(at).isAir()) at = at.relative(outward);
+                        var at = stand(level, port.cell(), outward);
                         station.put(medium, at);
                         level.setBlock(at, medium == CableMedium.POWER
                                 ? ModBlocks.CREATIVE_POWER.get().defaultBlockState()
                                 : ModBlocks.LOCAL_CONTROLLER.get().defaultBlockState().setValue(ControlPanelBlock.FACING, outward), 3);
                     }
+                    waited[0] = 0;
                 })
                 .thenWaitUntil(() -> {
-                    for (var medium : CableMedium.values())
-                        helper.assertTrue(source(facts, station.get(medium), medium) != null, "Waiting for the " + medium + " source's socket");
+                    boolean all = station.entrySet().stream().allMatch(e -> source(facts, e.getValue(), e.getKey()) != null);
+                    helper.assertTrue(all || ++waited[0] > REGISTRATION_TICKS, "Waiting for the sources' sockets: " + name);
                 })
                 .thenExecute(() -> {
-                    for (var medium : CableMedium.values()) {
-                        var port = unit.get(medium);
-                        var source = source(facts, station.get(medium), medium);
-                        var failure = lay ? lay(level, port, source, medium, laid) : preview(level, port, source, medium);
+                    for (var e : station.entrySet()) {
+                        var medium = e.getKey();
+                        // Read again, as a player's click does: a flare stack's data socket can register anew a few ticks
+                        // after it first appears (its unit's identity changes once after placement).
+                        var port = socket(level, facts, origin, medium);
+                        if (port == null) {
+                            failures.add(name + " " + medium + ": the gland's socket was unregistered");
+                            continue;
+                        }
+                        var source = source(facts, e.getValue(), medium);
+                        var failure = source == null ? "the " + medium + " source never registered"
+                                : lay ? lay(level, port, source, medium, laid) : preview(level, port, source, medium);
                         if (failure != null) failures.add(name + " " + medium + ": " + failure);
                     }
                     for (var cell : laid) EquipmentTestCleanup.remove(level, cell);
                     for (var at : station.values()) EquipmentTestCleanup.remove(level, at);
-                    EquipmentTestCleanup.remove(level, unit.get(CableMedium.POWER).owner());
+                    if (owner[0] != null) EquipmentTestCleanup.remove(level, owner[0]);
                 })
-                .thenWaitUntil(() -> helper.assertTrue(level.getBlockState(origin.offset(first.x(), first.y(), first.z())).isAir(),
-                        "Waiting for the air cooler's removal: " + name));
+                .thenWaitUntil(() -> helper.assertTrue(owner[0] == null || level.getBlockState(owner[0]).isAir(), "Waiting for the removal: " + name))
+                .thenExecute(hold::release);
+    }
+
+    /**
+     * A free cell for a cable's far end in front of a gland whose cable enters at {@code entry} facing {@code outward}: 5 to
+     * 16 cells out and up to 4 to a side, with the cell behind it, towards the gland, free too.
+     */
+    private static BlockPos stand(ServerLevel level, BlockPos entry, Direction outward) {
+        var side = outward.getClockWise();
+        for (int out = 5; out <= 16; out++)
+            for (int across : new int[] {2, -2, 0, 4, -4}) {
+                var at = entry.relative(outward, out).relative(side, across);
+                if (level.getBlockState(at).isAir() && level.getBlockState(at.relative(outward.getOpposite())).isAir()) return at;
+            }
+        return entry.relative(outward, 5).relative(side, 2);
     }
 
     /** Previews a cable from {@code source} to {@code port}; null, or why it was refused. */
     private static String preview(ServerLevel level, DataPort port, DataPort source, CableMedium medium) {
         var design = LineLaying.search(level, end(source), end(port), LayingTestCommands.settings(medium));
-        return design.refusal() == null ? null : "preview refused: " + describe(design.refusal()) + " (socket " + port.centre() + ", entry " + port.cell() + ")";
+        if (design.refusal() == null) return null;
+        var o = port.owner();
+        var at = port.centre().subtract(o.getX(), o.getY(), o.getZ());
+        var entry = port.cell().subtract(o);
+        String lead = "unresolved";
+        if (design.start() != null && design.end() != null)
+            lead = LineLaying.leads(design.start(), design.end()).stream()
+                    .filter(l -> l.owner().equals(o))
+                    .map(l -> l.points().size() + " points")
+                    .findFirst().orElse("none");
+        var settings = LayingTestCommands.settings(medium);
+        var a = LineAnchors.resolve(level, end(source), settings);
+        var b = LineAnchors.resolve(level, end(port), settings);
+        return String.format(Locale.ROOT,
+                "preview refused: %s (source end %s, gland end %s; socket %.3f %.3f %.3f from its owner, outward %s, entry %s holding %s, lead %s; source %s outward %s, entry %s holding %s)",
+                describe(design.refusal()), a.anchor() == null ? a.refusal() : "ok", b.anchor() == null ? b.refusal() : "ok",
+                at.x, at.y, at.z, port.face().getOpposite(), entry.toShortString(), level.getBlockState(port.cell()).getBlock().getDescriptionId(), lead,
+                source.owner().subtract(o).toShortString(), source.face().getOpposite(), source.cell().subtract(o).toShortString(),
+                level.getBlockState(source.cell()).getBlock().getDescriptionId());
     }
 
     /** Previews and lays a cable from {@code source} to {@code port} as a player does; null, or why it failed. */
