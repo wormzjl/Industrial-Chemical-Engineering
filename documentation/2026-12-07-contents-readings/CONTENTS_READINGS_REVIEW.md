@@ -62,7 +62,19 @@ From the same table: the hydrolysable chloride is 0.8531 of its share of the oth
 `chloride_hydrolysis` (window from 393 K; 5 % in 60 s at 150 °C by its own fit) needs about 190 s at 150 °C for that.
 Where it happens before V-101 (the preheat sides, the startup heater's coil, a junction's residence) is not traced.
 
-### F2. The brine's salt is on its water, and no row shows it (point 1; open)
+### F9. The desalter's second draw prices the water on the table's fixed shares (read and computed; open)
+
+`DesalterOperation.cycle` step 7 prices each outlet's moles as `n[w] × Σ fractions[q] × share(q, w)`, with the table's
+phase shares fixed for the cycle, on the `n` the brine's draw left. The brine draws the aqueous phase preferentially, so
+after it the water's real split between its aqueous and its oil-dissolved part is no longer the table's: the oil
+outlet's draw and the contents that remain read the aqueous water on shares that drifted. Hand check (100 mol of water,
+aqueous share 0.97, oil share 0.03; brine draws 0.1 of the aqueous and 0.001 of the oil phase, the oil outlet 0.02 and
+0.05): salt per mole of aqueous water 0.010309 in the brine, 0.010275 in the oil outlet, 0.010285 in the contents, 0.3 %
+apart; exact only where the table holds all the water aqueous. Whether the next cycle's table, flashed on the new contents,
+takes the drift back out is not checked. Not fixed: no change to the moles in this batch; the tags follow the draw's aqueous fraction exactly
+(package C).
+
+### F2. The brine's salt is on its water, and no row shows it (point 1; fixed by A)
 
 The desalter's cycle lands the removed salt on the contents' water carrier (`DesalterOperation` step 3,
 `Desalting.land`), and the brine draws it with its water (step 7). The Contents table's Salt row
@@ -70,7 +82,12 @@ The desalter's cycle lands the removed salt on the contents' water carrier (`Des
 shows that oil's residual salt; a clean brine shows no salt row. The water's salt is only in the Water row's hover, as
 "Salt, as Cl" per kg of water, another basis than the oil row's.
 
-### F3. Salt on the water also leaves with the water dissolved in the oil (point 1; candidate, open)
+Fixed (package A, the commit that holds this text): the Contents table has a Free water group whose Salt row reads the water carrier's
+salt and hydrolysable chloride as sodium chloride per kg of free water, the oil's basis. Tests
+`StockContentsTest.theFreeWatersRowsReadMgPerKgOfWaterAndItsPhFollowsFromThem` (3 956.3 mg/kg against the hand value),
+`ContentsTableTest`.
+
+### F3. Salt on the water also leaves with the water dissolved in the oil (point 1; fixed by C)
 
 `DesalterOperation` step 7 gives each outlet a tag by its carrier's whole mole share, with no tag-class scope. Salt on
 the water carrier therefore leaves by the oil outlet with the water dissolved in the oil phase, not only with carried
@@ -78,16 +95,32 @@ brine. Estimate: about 3 % of the washed salt, on an assumed 0.16 wt% of water d
 downstream that water boils and the salt strands on the heaviest cut. The network's tag pass (scope `FREE`) and the
 sheet (`PhaseSplit`) keep a dissolved tag on free water only.
 
-### F4. The overhead water's chloride is an account, and the display drops accounts (point 3; open)
+Fixed (package C, commit `4c615ab90`): step 7 gives a dissolved or acid-gas tag on the water `held × min(1, fractions[AQ])`
+where the contents hold free water. Test `DesalterOperationTest.theSaltOnTheWaterLeavesWithTheFreeWaterAlone`, in the
+per-draw form: the brief's equality of salt per mole of aqueous water across the brine, the oil outlet and the contents
+holds only where the table holds all the water aqueous, because step 7 prices the oil's draw on the moles the brine left
+with the table's fixed shares (0.3 % apart on a hand case with 3 % of the water in the oil). The test instead recovers
+each draw's aqueous fraction from its credit and the table in force and checks the share of the salt standing before it.
+
+### F4. The overhead water's chloride is an account, and the display drops accounts (point 3; fixed by A and B)
 
 `TopSplit` puts the ions on the sour water's water as the tag `acid_chloride`. It is an account, and
 `StockContents.carriers` and `TankOutlets.leaving` leave every account out. The page shows a pH and no chloride.
 
-### F5. A vessel's outlet reads its pH without the ions (point 4; open)
+Fixed: the Free water group's Hydrogen chloride row counts the acid's compound and its ion account (a debt taken off), in
+mg per kg of free water, and the pH comes from the same amounts (package A); a vessel's outlet stream carries the account
+(package B). Account tags stay out of the per-carrier hover and the copy. The column passes free water for its sour
+water alone, so the off gas's water vapour and molecular acid show no Free water group.
+
+### F5. A vessel's outlet reads its pH without the ions (point 4; fixed by B)
 
 The pH is `Speciation.acidSidePh` on the acid's moles over the free water's kg, so it is a result of concentration.
 `TankOutlets.leaving` drops the ion account before `StockContents.of` computes the pH, so a wet vessel's water outlet
 should read near 7 while the vessel reads acid.
+
+Fixed (package B, commit `b9965cfb6`): `TankOutlets.leaving` applies the donor rule to every tag, an account's debt
+included, and gives a dissolved tag and an acid gas on wet water the aqueous row. Test
+`StockContentsTest.aWetVesselsWaterOutletReadsTheVesselsPh` (2.56 on both).
 
 ### F6. The crude's salt as data (point 2; for the owner)
 
@@ -97,7 +130,7 @@ should read near 7 while the vessel reads acid.
   heaviest. Real crude carries its salt in brine drops, in no boiling range.
 - A stock with no stated contents, a line's first fill among them, reads salt 0.
 
-## Proposal (not built)
+## Proposal (built 2026-12-07 on the owner's "Build A, B, C")
 
 - **A.** The Contents table in two groups: the oil's rows per kg of oil, the water's rows per kg of free water (salt as
   sodium chloride, hydrogen chloride as ions plus molecular, ammonia, caustic), the water's pH last and computed from

@@ -7,7 +7,8 @@ the desalter's page), the overhead water shows no hydrogen chloride, and the pH 
 
 ## Documents
 
-- [CONTENTS_READINGS_REVIEW.md](CONTENTS_READINGS_REVIEW.md): the expected numbers, findings F1 to F6, the proposal A to C.
+- [CONTENTS_READINGS_REVIEW.md](CONTENTS_READINGS_REVIEW.md): the expected numbers, findings F1 to F9, the proposal A to C
+  (built).
 
 ## History
 
@@ -21,10 +22,40 @@ the desalter's page), the overhead water shows no hydrogen chloride, and the pH 
 
 - 2026-12-07: the owner's whole Contents table fits F1: every bound tag and the salt tag read 1 456.90 times the
   medium crude's values. New observation F8: 14.7 % of the hydrolysable chloride is gone before the desalter, not traced.
+- 2026-12-07, package C (owner: "Build A, B, C"; Opus build thread): `DesalterOperation.cycle` step 7 gives a dissolved
+  or acid-gas tag on the water `held × min(1, fractions[AQ])` where the contents hold free water (F3). Commit
+  `4c615ab90` with its test fix squashed. Test `DesalterOperationTest.theSaltOnTheWaterLeavesWithTheFreeWaterAlone`, the
+  per-draw form (main thread's pick (a)): measured over 30 cycles, each outlet's salt on water is its draw's aqueous
+  fraction of what stood before it to 2.2e-18, and the oil outlet, drawing the water dissolved in its oil but no aqueous phase in all 30, took none of it (the rule
+  before took its whole-water share). The
+  brief's three-way equality per mole of aqueous water does not hold where the oil dissolves water: new open finding F9.
+  No existing reference moved (the desalter tests assert closures, not outlet salt values).
+- 2026-12-07, package B: `TankOutlets.leaving` applies the donor rule to every tag, an account's debt included, and on
+  wet water gives a dissolved tag and an acid gas the aqueous row (F5). Commit `b9965cfb6`. Test
+  `StockContentsTest.aWetVesselsWaterOutletReadsTheVesselsPh`, passed.
+- 2026-12-07, package A: `StockContents.Reading` gains the free water's salt, hydrogen chloride, ammonia and caustic in mg
+  per kg of free water, the pH from the same amounts; `FluidView.Contents` and the Assembly Operation snapshot carry
+  them (display data, no protocol number, FORMATS.md); the Contents table in two groups, Oil and Free water, with
+  heading rows (`CompositionTable` group rows); the sheet's Results page and stream door show the groups; only the
+  column's sour water passes free water (F2, F4). Commit: the package A commit, with these documents. Tests `ContentsTableTest`, `StockContentsTest`,
+  `FluidPacketCodecTest`, `AssemblyNetworkCodecTest`, `OperationColumnTest`, passed. Renders: `VesselOverviewRender`
+  `desalter-water`, `-sour`, `-held` (both themes, 464 by 254 and 320 by 240, scrolled to the end) and `desalter-water-tall`.
+- 2026-12-07, tests: `affected.mjs select --since 78119c6ed`, 806 picks (528 `test` classes, 14 `holdGates`, 25
+  `equipmentGates`): 3 385 tests, 2 failed: `LanguageFilesTest` (expected until the translation commit) and the new C
+  test's closure, a test fault (it closed each tag per carrier, and the field moves salt from the oil to the water); fixed
+  to close per tag and run again with `select --since` the A commit's picks (before the squash, `288599be5`): 32 classes (those that load `DesalterOperationTest`), 0 failures; the closure 4.7e-15 of the salt that entered.
+  Then the C test counts the cycles where the oil outlet drew water and the whole-water check ran (30 and 30 of 30), run
+  with its picks: 32 classes, 0 failures. Then a group row takes its name's line alone where the table stacks its rows
+  (`CompositionTable.place`, gated in `ContentsTableTest.aGroupsHeadingIsAGroupRowOnNoBand`), run with its picks: 34
+  classes, 0 failures. Results saved in the worktree's `tmp/contents-build/results-run1` to `-run4`.
 
 ## Code areas
 
-- `runtime/fluid/TankOutlets.leaving` (a nozzle's stream contents).
+- `runtime/fluid/TankOutlets.leaving` (a nozzle's stream contents; every tag by the donor rule, scope FREE on wet water).
+- `runtime/fluid/DesalterOperation.cycle` step 7 (the outlets' tags).
+- `science/solute/StockContents` (`Reading`'s free water rows, `Ions`), `TagUnits` (the water units).
+- `runtime/fluid/FluidView.Contents`, `network/AssemblyNetwork` (the wire), `runtime/fluid/ColumnOperation.tagged`.
+- `client/gui/common/ContentsTable`, `CompositionTable` (group rows), `client/gui/flowsheet/ResultsPage`, `StreamDoors`.
 
 ## Open items
 
@@ -32,6 +63,7 @@ the desalter's page), the overhead water shows no hydrogen chloride, and the pH 
   `StockContentsTest` first: its two new cases build a junction by hand and have never run.
 - The owner's page after the fix (sulfur 1.50 wt%, salt about 146 mg/kg expected) is the last check of F1.
 - F8: where the hydrolysable chloride hydrolyses before V-101.
-- F2 to F5 (proposal A, B, C) wait for the owner's word.
+- F9: the desalter's oil draw prices the water on the table's fixed shares after the brine's draw (0.3 % on a hand case).
+- `en_us.json` changed: the translation commit before the merge.
 - F6: the owner's view on the crude's salt data (one value for every grade, the per-cut spread, 0 for an unstated stock).
 - The 1 kg state behind 213 196.7 is a candidate; the owner's page should read 150.0 after the fix.

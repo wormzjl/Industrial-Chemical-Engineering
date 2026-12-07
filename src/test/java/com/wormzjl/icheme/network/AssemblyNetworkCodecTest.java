@@ -99,11 +99,11 @@ class AssemblyNetworkCodecTest {
         var reacting = com.wormzjl.icheme.client.gui.common.OperationColumnTest.stopped(s).withReactions(1.94, new com.wormzjl.icheme.science.plant.column.OperationView.Bottom(453,
                 List.of(new com.wormzjl.icheme.science.plant.column.OperationView.Conversion("chloride_hydrolysis", 1), new com.wormzjl.icheme.science.plant.column.OperationView.Conversion("core_coking", 0))));
         assertEquals(reacting, AssemblyNetwork.decodeOperation(AssemblyNetwork.encodeOperation(reacting)));
-        // The streams' contents cross after the reactions (the contents display): each stream's readings and carriers; a view
-        // without them crosses with none.
+        // The streams' contents cross after the reactions (the contents display): each stream's readings (the free water's
+        // salt, acid, base and caustic after the eleven) and carriers; a view without them crosses with none.
         var tagged = reacting.withContents(List.of(new com.wormzjl.icheme.science.plant.column.OperationView.Tagged(
                 com.wormzjl.icheme.science.plant.column.OperationView.CompositionKind.BOTTOMS, 0,
-                new com.wormzjl.icheme.science.solute.StockContents.Reading(2.9, 61.0, 160.0, 15.8, Double.NaN, Double.NaN, 30.1, Double.NaN, .5, 98.2, Double.NaN, true),
+                new com.wormzjl.icheme.science.solute.StockContents.Reading(2.9, 61.0, 160.0, 15.8, Double.NaN, Double.NaN, 30.1, Double.NaN, .5, 98.2, 1.57, 2700.0, 973.0, 12.0, Double.NaN, true),
                 List.of(new com.wormzjl.icheme.science.plant.column.OperationView.Carrier("crude_pc11", List.of(
                         new com.wormzjl.icheme.science.plant.column.OperationView.Share("sulfur", .031), new com.wormzjl.icheme.science.plant.column.OperationView.Share("nickel", 7e-5)), false),
                         new com.wormzjl.icheme.science.plant.column.OperationView.Carrier("Water", List.of(new com.wormzjl.icheme.science.plant.column.OperationView.Share("salt", 8e-5)), true)))));

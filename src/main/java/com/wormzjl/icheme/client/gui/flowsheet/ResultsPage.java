@@ -270,6 +270,7 @@ public final class ResultsPage {
         table(c, box, comp, x0, y, cell);
         y += comp.size() * ROW;
         // The whole streams' Contents under their composition (the owner, 2026-11-22), a row per reading any of them states.
+        // In two groups, each under its name where it has a row: the oil's per kg of oil, the free water's per kg of that water.
         var contents = contentsRows(x, solved);
         if (!contents.isEmpty()) {
             y += 4;
@@ -277,22 +278,43 @@ public final class ResultsPage {
             y += 4;
             if (y + 10 < box.bottom()) c.text(x.t().get("fluid.contents_heading"), x0, y, Palette.MUTED);
             y += ROW;
-            table(c, box, contents, x0, y, cell);
-            y += contents.size() * ROW;
+            for (var group : contents) {
+                if (y + 10 < box.bottom()) c.text(x.t().get("fluid.contents_" + group.key()), x0, y, Palette.MUTED);
+                y += ROW;
+                table(c, box, group.rows(), x0, y, cell);
+                y += group.rows().size() * ROW;
+            }
         }
         var view = new ScrollView();
         view.layout(box, box.right() - ScrollView.BAR, y - box.y());
         view.drawBar(c, skin);
     }
 
-    /** The picked streams' Contents rows, "Sulfur (wt%)" and each stream's value ("" where it states none), in the vessel's row order. */
-    static List<String[]> contentsRows(SheetContext x, List<@Nullable FlowStream> solved) {
+    /** One group of the Contents: its heading's key under {@code contents_} and its rows. */
+    record ContentsGroup(String key, List<String[]> rows) {
+    }
+
+    /**
+     * The picked streams' Contents rows in two groups (the oil's, then the free water's), each row "Sulfur (wt%)" and each
+     * stream's value ("" where it states none), in the vessel's row order; a group with no row is left out.
+     */
+    static List<ContentsGroup> contentsRows(SheetContext x, List<@Nullable FlowStream> solved) {
+        var out = new ArrayList<ContentsGroup>();
+        var oil = contentsRows(x, solved, List.of("sulfur", "nickel", "vanadium", "asphaltenes", "salt", "resins", "acid", "hydrolysable", "fines", "cracked"));
+        var water = contentsRows(x, solved, List.of("water_salt", "water_acid", "water_base", "water_caustic", "ph"));
+        if (!oil.isEmpty()) out.add(new ContentsGroup(com.wormzjl.icheme.client.gui.common.ContentsTable.OIL, oil));
+        if (!water.isEmpty()) out.add(new ContentsGroup(com.wormzjl.icheme.client.gui.common.ContentsTable.WATER, water));
+        return out;
+    }
+
+    /** The picked streams' Contents rows of {@code keys}, in that order. */
+    private static List<String[]> contentsRows(SheetContext x, List<@Nullable FlowStream> solved, List<String> keys) {
         var values = new java.util.LinkedHashMap<String, String[]>();
         var units = new java.util.HashMap<String, String>();
-        for (var key : List.of("sulfur", "nickel", "vanadium", "asphaltenes", "salt", "ph", "resins", "acid", "hydrolysable", "fines", "cracked"))
-            values.put(key, null);
+        for (var key : keys) values.put(key, null);
         for (int k = 0; k < solved.size(); k++) {
             for (var row : com.wormzjl.icheme.client.gui.common.ContentsTable.rows(StreamContents.contents(x.fluids().model(), solved.get(k)))) {
+                if (row.heading() || !values.containsKey(row.key())) continue;
                 var cells = values.get(row.key());
                 if (cells == null) {
                     cells = new String[solved.size() + 1];

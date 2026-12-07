@@ -332,10 +332,10 @@ class FluidPacketCodecTest {
         var gson=new Gson();
         var plain=new FluidView.Tank(5,false,0,0,10,200000.0,200049.03325);
         java.util.function.Function<FluidView.Contents,String> json=c->gson.toJson(live(new FluidNetwork.MenuData(TopologyCompiler.Kind.RESERVOIR,new FluidView(9,4,1200,1300,"READY",state,0,List.of()).withTank(plain).withContents(c),base.controls(),base.components(),List.of(),"",base.materialNames(),base.molecularWeights())));
-        var full=new FluidView.Contents(1.5,15.0,40.0,4.0,6.0,0.0,15.17,0.2,0.31,45.7,6.2,true);
-        var reading=new com.wormzjl.icheme.science.solute.StockContents.Reading(Double.NaN,Double.NaN,Double.NaN,Double.NaN,Double.NaN,Double.NaN,Double.NaN,Double.NaN,Double.NaN,Double.NaN,2.56,false);
+        var full=new FluidView.Contents(1.5,15.0,40.0,4.0,6.0,0.0,15.17,0.2,0.31,45.7,6.2,2700.0,973.0,12.0,5.0,true);
+        var reading=new com.wormzjl.icheme.science.solute.StockContents.Reading(Double.NaN,Double.NaN,Double.NaN,Double.NaN,Double.NaN,Double.NaN,Double.NaN,Double.NaN,Double.NaN,Double.NaN,2.56,99.9,99.9,Double.NaN,Double.NaN,false);
         var waterOnly=FluidView.Contents.of(reading);
-        assertNull(waterOnly.sulfur());assertEquals(2.56,waterOnly.ph());
+        assertNull(waterOnly.sulfur());assertEquals(2.56,waterOnly.ph());assertEquals(99.9,waterOnly.waterAcid());assertNull(waterOnly.waterBase());
         var buffer=new RegistryFriendlyByteBuf(Unpooled.buffer(),RegistryAccess.EMPTY);
         try {
             FluidNetwork.LivePayload.STREAM_CODEC.encode(buffer,new FluidNetwork.LivePayload(3,9,json.apply(full)));
@@ -343,7 +343,7 @@ class FluidPacketCodecTest {
             assertEquals(full,view.contents());assertEquals(plain,view.tank());
         }finally{buffer.release();}
         String missing=json.apply(waterOnly);
-        assertFalse(missing.contains("NaN"),"no NaN literal on the wire");assertFalse(missing.contains("\"sulfur\""),"a missing row is left out");
+        assertFalse(missing.contains("NaN"),"no NaN literal on the wire");assertFalse(missing.contains("\"sulfur\""),"a missing row is left out");assertFalse(missing.contains("\"waterBase\""),"a missing water row is left out");
         assertEquals(waterOnly,FluidNetwork.decodeLive(missing).view().contents());
         assertNull(FluidNetwork.decodeLive(json.apply(null)).view().contents());
         // A generator's view (WP9 P4) carries its contents the same way, with no tank.
@@ -351,7 +351,7 @@ class FluidPacketCodecTest {
         var back=FluidNetwork.decodeLive(generator).view();
         assertEquals(full,back.contents());assertNull(back.tank());
         assertNull(FluidView.Contents.of(null));
-        assertThrows(IllegalArgumentException.class,()->new FluidView.Contents(Double.POSITIVE_INFINITY,null,null,null,null,null,null,null,null,null,null,true));
+        assertThrows(IllegalArgumentException.class,()->new FluidView.Contents(Double.POSITIVE_INFINITY,null,null,null,null,null,null,null,null,null,null,null,null,null,null,true));
     }
 
     // ---------------- distinct static and live payloads ----------------

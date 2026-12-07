@@ -161,8 +161,7 @@ public final class TankOutlets {
         var reading=com.wormzjl.icheme.science.solute.StockContents.of(axis,stock);
         if(reading==null)return null;
         // A stock of no stated tags passes its default contents: the stream reads them, as the stock does, not as stated.
-        if(!stated)reading=new com.wormzjl.icheme.science.solute.StockContents.Reading(reading.sulfur(),reading.nickel(),reading.vanadium(),reading.asphaltenes(),reading.resins(),
-                reading.cracked(),reading.hydrolysableChloride(),reading.cokeFines(),reading.acidNumber(),reading.salt(),reading.ph(),false);
+        if(!stated)reading=reading.asDefault();
         var view=FluidView.Contents.of(reading);
         return view==null?null:view.withCarriers(FluidView.Contents.carriers(axis,com.wormzjl.icheme.science.solute.StockContents.carriers(axis,stock),components));
     }

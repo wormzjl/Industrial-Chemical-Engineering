@@ -18,9 +18,11 @@ import org.jetbrains.annotations.Nullable;
  * the oil carriers over the oil's kg, times {@link TagUnits#SODIUM_CHLORIDE_PER_CHLORINE} (the owner, 2026-11-22: no imperial
  * units, one unit per tag; no density enters). Every row's unit and scale is {@link TagUnits}'.</p>
  *
- * <p>The water's pH is {@link Speciation#acidSidePh} on the inputs the wall's digest takes (Integrity.digest,
- * CorrosionStandard.digest): the strong acid's compound moles plus its ion tag, the base's, the caustic, the aqueous liquid's
- * water. A row is NaN where its tag is not on the axis, the oil (or the free water, for the pH) is below {@link #TRACE} of
+ * <p>The free water's rows are mg per kg of the aqueous liquid's water: its salt (the water carrier's {@code salt} and
+ * {@code hydrolysable_chloride} as sodium chloride, the oil's basis), the strong acid and the base (each its compound's moles
+ * plus its ion tag's, times the compound's molar mass) and the caustic. Its pH is {@link Speciation#acidSidePh} on the same
+ * amounts, the inputs the wall's digest takes (Integrity.digest, CorrosionStandard.digest), so the pH follows from the rows.
+ * A row is NaN where its tag is not on the axis, the oil (or the free water, for the water's rows) is below {@link #TRACE} of
  * the stock's moles, or its basis is 0.</p>
  */
 public final class StockContents {
@@ -89,12 +91,31 @@ public final class StockContents {
      * The readings (NaN for none): sulfur, asphaltenes, resins and {@code cracked} (with {@code cracked_paid}), wt% of the oil; nickel, vanadium,
      * hydrolysable chloride (as Cl) and coke fines, mg per kg of oil; the acid number, mg KOH per g; salt, mg of sodium chloride
      * per kg of oil (the chlorine of the salt and the hydrolysable chloride, {@link TagUnits#salt}); {@code ph}, the free
-     * water's pH on the law's acid side ({@link #ph}: the wall's pH, not the full speciation's). {@code stated} is false where the stock had no tags and its default contents were read.
+     * water's pH on the law's acid side ({@link #ph}: the wall's pH, not the full speciation's), a result of the free water's
+     * rows; the free water's rows, mg per kg of the free water: {@code waterSalt} (the water's salt and hydrolysable chloride
+     * as sodium chloride, the oil's salt basis), {@code waterAcid} (the strong acid as its compound, its molecules and its
+     * ions), {@code waterBase} (the base likewise) and {@code waterCaustic}. {@code stated} is false where the stock had no tags
+     * and its default contents were read.
      */
     public record Reading(double sulfur, double nickel, double vanadium, double asphaltenes, double resins, double cracked, double hydrolysableChloride,
-                          double cokeFines, double acidNumber, double salt, double ph, boolean stated) {
+                          double cokeFines, double acidNumber, double salt, double ph, double waterSalt, double waterAcid, double waterBase,
+                          double waterCaustic, boolean stated) {
         /** Whether the stock showed an oil (its rows are numbers). */
         public boolean oil() { return !Double.isNaN(sulfur) || !Double.isNaN(asphaltenes) || !Double.isNaN(salt); }
+        /** Whether the stock showed free water (a water row or the pH is a number). */
+        public boolean water() {
+            return !Double.isNaN(ph) || !Double.isNaN(waterSalt) || !Double.isNaN(waterAcid) || !Double.isNaN(waterBase) || !Double.isNaN(waterCaustic);
+        }
+        /** These readings with {@code value} as the free water's pH (a column's sour water reads the column's own). */
+        public Reading withPh(double value) {
+            return new Reading(sulfur, nickel, vanadium, asphaltenes, resins, cracked, hydrolysableChloride, cokeFines, acidNumber, salt, value,
+                    waterSalt, waterAcid, waterBase, waterCaustic, stated);
+        }
+        /** These readings as a stock's default contents ({@code stated} false). */
+        public Reading asDefault() {
+            return new Reading(sulfur, nickel, vanadium, asphaltenes, resins, cracked, hydrolysableChloride, cokeFines, acidNumber, salt, ph,
+                    waterSalt, waterAcid, waterBase, waterCaustic, false);
+        }
     }
 
     /** The kg of the oil carriers in {@code moles}: the basis of every oil row. */
@@ -123,28 +144,53 @@ public final class StockContents {
         boolean basis = oil && oilKg > 0 && Double.isFinite(oilKg);
         double chlorine = sum(axis, held, axis.salt()) + sum(axis, held, axis.hydrolysable());
         double salt = !basis || axis.salt() < 0 ? Double.NaN : TagUnits.salt(chlorine, oilKg);
-        double ph = wet ? ph(axis, held, moles, stock.aqueousWaterKg(), stock.kw()) : Double.NaN;
+        // The free water's rows and its pH from one count of the acid, the base and the caustic (owner, 2026-12-07: the pH a
+        // result of the contents).
+        double waterKg = stock.aqueousWaterKg();
+        boolean water = wet && waterKg > 0 && Double.isFinite(waterKg);
+        var ions = water ? ions(axis, held, moles) : null;
+        double ph = ions == null ? Double.NaN : ions.ph(waterKg, stock.kw());
+        int w = model.water();
+        double waterChlorine = (axis.salt() < 0 ? 0 : amount(held.get(axis.salt(), w))) + (axis.hydrolysable() < 0 ? 0 : amount(held.get(axis.hydrolysable(), w)));
+        double waterSalt = !water || axis.salt() < 0 && axis.hydrolysable() < 0 ? Double.NaN : TagUnits.WATER_SALT.scale() * TagUnits.SODIUM_CHLORIDE_PER_CHLORINE * waterChlorine / waterKg;
+        double waterAcid = ions == null || axis.acidCompound() < 0 ? Double.NaN : TagUnits.WATER_ACID.scale() * model.molarMassAt(axis.acidCompound()) * ions.acid() / waterKg;
+        double waterBase = ions == null || axis.baseCompound() < 0 ? Double.NaN : TagUnits.WATER_BASE.scale() * model.molarMassAt(axis.baseCompound()) * ions.base() / waterKg;
+        double waterCaustic = ions == null || axis.caustic() < 0 ? Double.NaN : TagUnits.WATER_CAUSTIC.scale() * ions.causticKg() / waterKg;
         // T3 stage 2: the cracked row counts what a hot coil cracked and paid the heat of too (cracked_paid).
         double cracked = axis.cracked() < 0 || !basis ? Double.NaN : TagUnits.CRACKED.scale() * (sum(axis, held, axis.cracked()) + sum(axis, held, model.indexOf(CrackingPlan.PAID))) / oilKg;
         return new Reading(row(axis, held, axis.sulfur(), oilKg, basis, TagUnits.SULFUR), row(axis, held, axis.nickel(), oilKg, basis, TagUnits.NICKEL),
                 row(axis, held, axis.vanadium(), oilKg, basis, TagUnits.VANADIUM), row(axis, held, axis.asphaltenes(), oilKg, basis, TagUnits.ASPHALTENES),
                 row(axis, held, axis.resins(), oilKg, basis, TagUnits.RESINS), cracked,
                 row(axis, held, axis.hydrolysable(), oilKg, basis, TagUnits.HYDROLYSABLE), row(axis, held, axis.fines(), oilKg, basis, TagUnits.FINES),
-                row(axis, held, axis.acid(), oilKg, basis, TagUnits.ACID), salt, ph, stated);
+                row(axis, held, axis.acid(), oilKg, basis, TagUnits.ACID), salt, ph, waterSalt, waterAcid, waterBase, waterCaustic, stated);
     }
 
     /**
-     * The free water's pH on the law's acid side, the one place the readings take it (owner, 2026-11-18: "Keep wall's pH"):
-     * {@link Speciation#acidSidePh} on the strong acid's compound moles plus its ion tag, the base's, the caustic and the free
-     * water's kg, the inputs the wall's digest takes. Exact while the acid is in excess; at exact neutralisation it reads 7.00
-     * where the full speciation gives 5.90 (plan 7.4). NaN where the axis has no acid, base or caustic, or {@code kw} is NaN.
+     * The free water's acid, base and caustic as the pH takes them: {@code acid} the strong acid's compound moles plus its ion
+     * tag's (a debt taken off), never below 0, mol; {@code base} likewise; {@code caustic} the caustic tag's mol and
+     * {@code causticKg} its kg, a debt counting 0.
      */
-    static double ph(Axis axis, TagSet held, double[] moles, double waterKg, double kw) {
-        if (axis.acidIon() < 0 && axis.baseIon() < 0 && axis.caustic() < 0) return Double.NaN;
+    record Ions(double acid, double base, double caustic, double causticKg) {
+        /**
+         * The free water's pH on the law's acid side, the one place the readings take it (owner, 2026-11-18: "Keep wall's
+         * pH"): {@link Speciation#acidSidePh} on these amounts and the free water's kg, the inputs the wall's digest takes.
+         * Exact while the acid is in excess; at exact neutralisation it reads 7.00 where the full speciation gives 5.90 (plan
+         * 7.4). NaN where {@code kw} is NaN.
+         */
+        double ph(double waterKg, double kw) {
+            return Speciation.acidSidePh(acid, base, caustic, waterKg, kw);
+        }
+    }
+
+    /** The free water's {@link Ions} in {@code held} and {@code moles}; null where the axis has no acid, base or caustic. */
+    static @Nullable Ions ions(Axis axis, TagSet held, double[] moles) {
+        if (axis.acidIon() < 0 && axis.baseIon() < 0 && axis.caustic() < 0) return null;
         var model = axis.tags();
         double a = (axis.acidCompound() < 0 ? 0 : amount(moles[axis.acidCompound()])) + finite(model.mol(held, axis.acidIon()));
         double b = (axis.baseCompound() < 0 ? 0 : amount(moles[axis.baseCompound()])) + finite(model.mol(held, axis.baseIon()));
-        return Speciation.acidSidePh(a, b, finite(model.mol(held, axis.caustic())), waterKg, kw);
+        double caustic = amount(finite(model.mol(held, axis.caustic())));
+        double causticKg = axis.caustic() < 0 ? 0 : amount(held.total(axis.caustic()));
+        return new Ions(amount(a), amount(b), caustic, causticKg);
     }
 
     /** Tag {@code t}'s kg on the oil carriers of {@code held}, times {@code scale}, over {@code oilKg}; NaN without the tag or a basis. */
