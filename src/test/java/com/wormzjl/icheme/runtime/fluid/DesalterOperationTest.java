@@ -662,6 +662,49 @@ class DesalterOperationTest {
         assertTrue(w.held.isEmpty(), "no hold: " + w.held);
     }
 
+    /**
+     * F9, the draw basis, on the hand case: no world in this rig has the oil outlet draw aqueous phase (the field's 2.2 mm
+     * drops in a light oil carry no water at any flow the pipes pass, and the brine holds the interface below the oil), so
+     * step 7's split ({@link DesalterOperation#draw}) is checked alone. 100 mol of water, 0.97 aqueous and 0.03 in the oil
+     * phase; ions 1 (any unit). The brine draws 0.1 of the aqueous phase and 0.001 of the oil phase, then the oil outlet
+     * 0.02 and 0.05, each of the phases before the draws. The brine takes 9.703 mol and 0.1 of the ions; the oil outlet
+     * 2.090 mol (100 × 0.0209, not 90.297 × 0.0209 = 1.887 on what the brine left) and 0.020 of the ions (0.02 / 0.9 of the
+     * 0.9 standing); 88.207 mol and 0.88 of the ions stay. Then the ions per mole of aqueous water are 1/97 in the brine's
+     * aqueous draw (9.7 mol), the oil outlet's (1.94 mol) and the aqueous water that stays (97 × 0.88 = 85.36 mol), 1e-15
+     * relative.
+     */
+    @Test
+    void theSplitDrawsEachNozzlesFractionsOfThePhasesBeforeTheDraws() {
+        double aqueousShare = .97, oilShare = .03;
+        double[] before = {100}, standing = before.clone();
+        double ions = 1, drawn = 0;
+        // The brine: 0.001 of the oil phase, 0.1 of the aqueous phase.
+        var brine = DesalterOperation.draw(before, standing, new double[]{.001 * oilShare + .1 * aqueousShare}, .1, drawn);
+        double brineIons = ions * brine.ions();
+        standing[0] -= brine.moles()[0];
+        ions -= brineIons;
+        drawn += .1;
+        // The oil outlet: 0.05 of the oil phase, 0.02 of the aqueous phase.
+        var oil = DesalterOperation.draw(before, standing, new double[]{.05 * oilShare + .02 * aqueousShare}, .02, drawn);
+        double oilIons = ions * oil.ions();
+        standing[0] -= oil.moles()[0];
+        ions -= oilIons;
+        System.out.println("UNIT_F9_SPLIT brine=" + brine.moles()[0] + "/" + brineIons + " oil=" + oil.moles()[0] + "/" + oilIons + " left=" + standing[0] + "/" + ions);
+        assertEquals(9.703, brine.moles()[0], 1e-12, "the brine's water");
+        assertEquals(.1, brineIons, 1e-15, "the brine's ions");
+        assertEquals(2.090, oil.moles()[0], 1e-12, "the oil outlet's water: its fractions of the phases before the draws");
+        assertEquals(.020, oilIons, 1e-15, "the oil outlet's ions: its share of the aqueous phase before the draws");
+        assertEquals(88.207, standing[0], 1e-12, "the water that stays");
+        assertEquals(.88, ions, 1e-15, "the ions that stay");
+        double perMole = 1 / 97.0;
+        assertEquals(perMole, brineIons / (100 * aqueousShare * .1), perMole * 1e-15, "the brine's ions per mole of aqueous water");
+        assertEquals(perMole, oilIons / (100 * aqueousShare * .02), perMole * 1e-15, "the oil outlet's ions per mole of aqueous water");
+        assertEquals(perMole, ions / (100 * aqueousShare * (1 - .1 - .02)), perMole * 1e-15, "the ions per mole of aqueous water that stays");
+        // Never more than stands; no ions where the nozzles before left no aqueous phase.
+        assertEquals(1, DesalterOperation.draw(new double[]{1}, new double[]{1}, new double[]{1 + 1e-12}, 1, 0).moles()[0], "a draw rounded past the moles takes them");
+        assertEquals(0, DesalterOperation.draw(new double[]{1}, new double[]{0}, new double[]{.5}, .5, 1).ions(), "none left: no ions");
+    }
+
     /** Every tag on every carrier over all of unit {@code id}'s holdings, kg, signed. */
     static double[][] holdingsTags(EventPathWorld w, long id) {
         var tags = w.model.tagModel();

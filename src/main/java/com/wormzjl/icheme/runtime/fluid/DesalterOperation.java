@@ -432,18 +432,16 @@ public final class DesalterOperation {
         double[] before=n.clone(),drawn=new double[3];
         if(t!=null)for(var nozzle:List.of(DesalterCut.Nozzle.BRINE,DesalterCut.Nozzle.OIL)) {
             var fractions=nozzle==DesalterCut.Nozzle.BRINE?brineDraw:oilDraw;
-            // The share of the aqueous phase the nozzles before this one left standing.
-            double aqueousLeft=1-drawn[AQ];
-            for(int q=0;q<3;q++)drawn[q]+=fractions[q];
-            double[] moles=new double[n.length];double joule=0;
+            // Each component's fraction drawn of it (its phases' fractions on the table's shares) and its price per mole.
+            double[] part=new double[n.length],price=new double[n.length];
             for(int w=0;w<n.length;w++) {
                 if(!(n[w]>0))continue;
-                double part=0,price=0;
-                for(int q=0;q<3;q++){double f=fractions[q]*share(t,q,w);part+=f;price+=f*t.enthalpy[q][w];}
-                if(!(part>0))continue;
-                // Never more than the contents hold: a draw rounded past a component's moles takes them all.
-                moles[w]=Math.min(n[w],before[w]*part);joule+=moles[w]*price/part;
+                for(int q=0;q<3;q++){double f=fractions[q]*share(t,q,w);part[w]+=f;price[w]+=f*t.enthalpy[q][w];}
             }
+            var draw=draw(before,n,part,fractions[AQ],drawn[AQ]);
+            for(int q=0;q<3;q++)drawn[q]+=fractions[q];
+            double[] moles=draw.moles();double joule=0;
+            for(int w=0;w<n.length;w++)if(moles[w]>0)joule+=moles[w]*price[w]/part[w];
             double mass=PortAccounts.mass(weights,moles),fluid=PortAccounts.mass(weights,n);
             if(!(mass>0))continue;
             var s=fluid>0&&!solids.empty()?solids.scale(Math.min(1,mass/fluid)):SolidInventory.EMPTY;
@@ -451,10 +449,9 @@ public final class DesalterOperation {
             TagSet tg=null;
             if(held!=null) {
                 var kg=held.kg();
-                // Free water at this point of the loop: the nozzle draws fractions[AQ] of the aqueous phase before the draws,
-                // the share fractions[AQ]/(1-drawn) of what the nozzles before it left.
+                // Free water at this point of the loop: the nozzle takes the share draw.ions() of the water's ions standing.
                 boolean free=water>=0&&t.holds(AQ)&&n[water]>0&&share(t,AQ,water)>0;
-                double aqueous=aqueousLeft>0?Math.min(1,fractions[AQ]/aqueousLeft):0;
+                double aqueous=draw.ions();
                 for(int q=0;q<kg.length;q++) {
                     var row=kg[q];var cls=tags.tags().get(q).tagClass();
                     boolean ion=free&&cls!=TagKind.TagClass.BOUND;
@@ -479,6 +476,21 @@ public final class DesalterOperation {
 
         // 8. The next table, on the contents as of the tick.
         request(r,tick,contents,set,spec);
+    }
+    /** One nozzle's draw in step 7: its moles, and the share of the water's ions standing at its turn that it takes. */
+    record Draw(double[] moles,double ions) {}
+
+    /**
+     * One nozzle's draw in step 7. Its moles: {@code before[w] × part[w]}, its fraction of each component before the cycle's
+     * draws, never more than {@code standing[w]} (a draw rounded past a component's moles takes them all). Its share of the
+     * water's ions standing: its fraction of the aqueous phase before the draws, {@code aqueous}, over the fraction the
+     * nozzles before it left, {@code 1 − drawn}; at most 1, and 0 where they left none.
+     */
+    static Draw draw(double[] before,double[] standing,double[] part,double aqueous,double drawn) {
+        double[] moles=new double[standing.length];
+        for(int w=0;w<standing.length;w++)if(standing[w]>0&&part[w]>0)moles[w]=Math.min(standing[w],before[w]*part[w]);
+        double left=1-drawn;
+        return new Draw(moles,left>0?Math.min(1,aqueous/left):0);
     }
     private TagSet times(TagSet set,double share){var kg=set.kg();for(var row:kg)for(int c=0;c<row.length;c++)row[c]*=share;return tags.set(kg);}
     /** The process seconds of island {@code island}'s slice: its cadence. */
