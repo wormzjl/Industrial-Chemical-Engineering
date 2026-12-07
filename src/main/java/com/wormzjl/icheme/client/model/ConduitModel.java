@@ -15,6 +15,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.client.ChunkRenderTypeSet;
 import net.neoforged.neoforge.client.model.*;
 import net.neoforged.neoforge.client.model.data.ModelData;
+import net.neoforged.neoforge.client.model.data.ModelProperty;
 import net.neoforged.neoforge.client.model.geometry.*;
 
 import org.jetbrains.annotations.Nullable;
@@ -82,7 +83,15 @@ public final class ConduitModel implements IDynamicBakedModel {
     private final Finish finish;
     private final ItemTransforms transforms;
 
-    private record Look(ConduitGeometry.Key geometry, boolean marked) {}
+    /**
+     * The drawn bends of a cable cell ({@link SubBlockRoute.Bends#code}), worked out at chunk build from the cable keys of
+     * the cells up to two away; absent where the cell draws no chain.
+     */
+    public static final ModelProperty<Long> BENDS = new ModelProperty<>();
+
+    private record Look(ConduitGeometry.Key geometry, boolean marked, long bends) {}
+
+    private static final long ALONE = Long.MIN_VALUE;
 
     private final Map<Look, List<BakedQuad>> cache = new ConcurrentHashMap<>();
 
@@ -107,7 +116,29 @@ public final class ConduitModel implements IDynamicBakedModel {
             net.minecraft.core.BlockPos pos,
             BlockState state,
             ModelData data) {
-        return CableBake.light(level, pos, data);
+        return CableBake.light(level, pos, withBends(level, pos, data));
+    }
+
+    /**
+     * Adds the cell's drawn bends. The neighbour keys come from {@code level.getModelData}: at chunk build {@code level} is
+     * the section's RenderChunkRegion, whose model data is a snapshot the main thread took for the sections around it
+     * before the build ({@code ModelDataManager.snapshotSectionRegion}), so the read is safe off the main thread; a cell
+     * outside the snapshot, unloaded or removed reads as no cable.
+     */
+    private static ModelData withBends(
+            net.minecraft.world.level.BlockAndTintGetter level,
+            net.minecraft.core.BlockPos pos,
+            ModelData data) {
+        var key = data.get(ConduitBlockEntity.GEOMETRY);
+        if (key == null || level == null) return data;
+        var cursor = new net.minecraft.core.BlockPos.MutableBlockPos();
+        var bends =
+                SubBlockRoute.bends(
+                        key,
+                        (dx, dy, dz) ->
+                                level.getModelData(cursor.setWithOffset(pos, dx, dy, dz))
+                                        .get(ConduitBlockEntity.GEOMETRY));
+        return bends == null ? data : data.derive().with(BENDS, bends.code()).build();
     }
 
     @Override
@@ -121,10 +152,26 @@ public final class ConduitModel implements IDynamicBakedModel {
         var key = data.get(ConduitBlockEntity.GEOMETRY);
         if (key == null) key = new ConduitGeometry.Key(0, 0, medium);
         if (cache.size() > 2048) cache.clear();
-        var look = new Look(key, !Boolean.FALSE.equals(data.get(ConduitBlockEntity.MARKED)));
+        var code = data.get(BENDS);
+        var look =
+                new Look(
+                        key,
+                        !Boolean.FALSE.equals(data.get(ConduitBlockEntity.MARKED)),
+                        code == null ? ALONE : code);
         var body =
                 cache.computeIfAbsent(
-                        look, l -> finish.bake(ConduitGeometry.polygons(l.geometry(), l.marked())));
+                        look,
+                        l ->
+                                finish.bake(
+                                        ConduitGeometry.polygons(
+                                                l.geometry(),
+                                                l.marked(),
+                                                l.bends() == ALONE
+                                                        ? SubBlockRoute.bends(
+                                                                l.geometry(),
+                                                                SubBlockRoute.Around.NONE)
+                                                        : SubBlockRoute.decode(
+                                                                l.geometry(), l.bends()))));
         var leads = data.get(CableBake.LIT);
         if (leads == null || leads.isEmpty()) return body;
         var out = new ArrayList<BakedQuad>(body.size() + leads.size());

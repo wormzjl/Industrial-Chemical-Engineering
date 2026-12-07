@@ -59,11 +59,19 @@ public final class ConduitGeometry {
     }
 
     static List<Polygon> polygons(Key key, boolean marked, boolean plainConduit) {
+        return polygons(key, marked, plainConduit ? SubBlockRoute.bends(key, SubBlockRoute.Around.NONE) : null);
+    }
+
+    /**
+     * A plain cable cell drawn with the bends the cable cells beside it allow ({@link SubBlockRoute#bends}); {@code bends}
+     * null draws the fitted mesh (a junction, a rack lane, a point on the block's edge).
+     */
+    public static List<Polygon> polygons(Key key, boolean marked, SubBlockRoute.Bends bends) {
         double outside = key.medium().outside();
-        var body = LineGeometry.conduit(key.joints(), key.offsets(), outside, plainConduit);
+        var body = LineGeometry.conduit(key.joints(), key.offsets(), outside, bends);
         var out = new ArrayList<>(finish(body));
         // A routed one-joint cell's open far face takes its joint's point, where the mesh's stub ends.
-        var drawnKey = plainConduit && LineGeometry.route(key.joints(), key.offsets(), outside) != null
+        var drawnKey = bends != null
                 ? new Key(key.joints(), LineGeometry.stub(key.joints(), key.offsets()), key.medium())
                 : key;
         int drawn = key.joints();
