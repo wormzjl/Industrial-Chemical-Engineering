@@ -58,6 +58,64 @@ public record LineLayout(
         return points & ~(1023L << 10 * face) | (long) (packed & 1023) << 10 * face;
     }
 
+    private static int face(BlockPos from, BlockPos to) {
+        for (var d : Direction.values()) if (from.relative(d).equals(to)) return d.ordinal();
+        throw new IllegalArgumentException("Route cells " + from + " and " + to + " do not touch");
+    }
+
+    /**
+     * The face points of each run of plain cable cells, chosen by least cost ({@link SubBlockRoute#solve}); the two cells on
+     * each shared face get the same point. An open end's cell gets the solved point on its far face too, so its stub runs
+     * straight.
+     */
+    private static void carry(
+            List<Cell> cells, List<BlockPos> path, int startJoint, int endJoint, double outside) {
+        int n = cells.size();
+        for (int a = 0; a < n; ) {
+            if (cells.get(a).site().lane() != 0) {
+                a++;
+                continue;
+            }
+            int b = a;
+            while (b + 1 < n && cells.get(b + 1).site().lane() == 0) b++;
+            int length = b - a + 1;
+            var in = new int[length];
+            var out = new int[length];
+            for (int i = 0; i < length; i++) {
+                int k = a + i;
+                in[i] = k == 0 ? startJoint : face(path.get(k), path.get(k - 1));
+                out[i] = k == n - 1 ? endJoint : face(path.get(k), path.get(k + 1));
+            }
+            int first = in[0] < 0 ? 0 : (int) (cells.get(a).points() >> 10 * in[0]) & 1023;
+            int last =
+                    out[length - 1] < 0
+                            ? 0
+                            : (int) (cells.get(b).points() >> 10 * out[length - 1]) & 1023;
+            var between = SubBlockRoute.solve(in, out, first, last, outside);
+            for (int i = 0; i < between.length; i++) {
+                set(cells, a + i, out[i], between[i]);
+                set(cells, a + i + 1, in[i + 1], between[i]);
+            }
+            if (between.length > 0 && in[0] < 0) set(cells, a, out[0] ^ 1, between[0]);
+            if (between.length > 0 && out[length - 1] < 0)
+                set(cells, b, in[length - 1] ^ 1, between[between.length - 1]);
+            a = b + 1;
+        }
+    }
+
+    private static void set(List<Cell> cells, int index, int face, int packed) {
+        var cell = cells.get(index);
+        cells.set(
+                index,
+                new Cell(
+                        cell.site(),
+                        cell.joints(),
+                        cell.arms(),
+                        point(cell.points(), face, packed),
+                        cell.facing(),
+                        cell.outside()));
+    }
+
     /** Combine both route ends before enforcing a retained segment's joint/point constraints. */
     public static HostChanges mergeHosts(List<Connection> connections) {
         var edits = new LinkedHashMap<Site, HostEdit>();
@@ -208,6 +266,13 @@ public record LineLayout(
                             cell.facing(),
                             cell.outside()));
         }
+        if (settings.profile() != LineProfile.FLUID)
+            carry(
+                    cells,
+                    path,
+                    start.placement().end().joint(),
+                    end.placement().end().joint(),
+                    settings.profile().medium().outside());
         var hosts = mergeHosts(connections);
         return hosts.refusal() != null
                 ? new Built(null, hosts.refusal())

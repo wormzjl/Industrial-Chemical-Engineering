@@ -230,6 +230,70 @@ class LineContractTest {
     }
 
     @Test
+    void aCableTakesTheRoutersPointsAndAPipeDoesNot() {
+        // The gland lies south of the entry cell, 11 steps west and 10 down; the line drops, then heads east to an open end.
+        int gland = (-11 & 31) | (-10 & 31) << 5;
+        int kept = (-11 & 31) << 5; // the drop keeps x = -11: on the down and up faces u is z and v is x
+        for (var profile : LineProfile.values()) {
+            var first =
+                    new PipeAnchor(
+                            PipeAnchor.Kind.PIPE,
+                            BlockPos.ZERO,
+                            Direction.SOUTH,
+                            null,
+                            0,
+                            -1,
+                            Direction.DOWN,
+                            gland,
+                            PipeAnchor.Fit.ANY,
+                            null);
+            var last =
+                    new PipeAnchor(
+                            PipeAnchor.Kind.FREE,
+                            new BlockPos(1, -1, 0),
+                            null,
+                            null,
+                            0,
+                            -1,
+                            Direction.WEST,
+                            -1,
+                            PipeAnchor.Fit.ANY,
+                            null);
+            var route =
+                    new PipeRoute.Result(
+                            List.of(
+                                    new PipeRoute.Cell(0, 0, 0),
+                                    new PipeRoute.Cell(0, -1, 0),
+                                    new PipeRoute.Cell(1, -1, 0)),
+                            List.of(-1, -1, -1),
+                            null);
+            var built =
+                    LineLayout.build(
+                            null,
+                            new LineLayout.Anchor(first, null, null, -1, gland),
+                            new LineLayout.Anchor(last, null, null, -1, -1),
+                            route,
+                            new LineProfile.Settings(profile, .1, .14, 0, 0));
+            assertNull(built.refusal(), profile.name());
+            var cells = built.layout().cells();
+            assertEquals(gland, cells.get(0).points() >> 30 & 1023, profile.name());
+            long down = cells.get(0).points() & 1023, up = cells.get(1).points() >> 10 & 1023;
+            long east = cells.get(1).points() >> 50 & 1023, west = cells.get(2).points() >> 40 & 1023;
+            assertEquals(down, up, profile.name());
+            assertEquals(east, west, profile.name());
+            if (profile != LineProfile.FLUID)
+                assertArrayEquals(
+                        new int[] {(int) down, (int) east},
+                        SubBlockRoute.solve(new int[] {3, 1, 4}, new int[] {0, 5, -1}, gland, 0, profile.medium().outside()),
+                        profile.name());
+            assertEquals(profile == LineProfile.FLUID ? 0 : kept, down, profile.name());
+            assertEquals(0, east, profile.name());
+            // The open end's stub runs straight: its far face takes the point it enters at.
+            assertEquals(west, cells.get(2).points() >> 50 & 1023, profile.name());
+        }
+    }
+
+    @Test
     void everyMediumReservesLeadCellsDuringBothSearchAndAuthoritativeReconstruction() {
         var lead =
                 new LinePlacement.Lead(

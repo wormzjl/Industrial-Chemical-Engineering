@@ -6,22 +6,17 @@ import org.junit.jupiter.api.Test;
 
 class ConduitGeometryTest {
     @Test
-    void motorServiceCornersSweepBetweenTheSavedCollarRings() {
+    void motorServiceCornersRunOnAxesBetweenTheSavedCollarRings() {
         // Fresh yard: M-103 and the pumparound power run turn between DOWN and NORTH.
         int down = 0, north = 2;
-        var centered = new ConduitGeometry.Key(1 << down, 0);
         for (var medium : CableMedium.values()) {
             for (int sideways : new int[]{1, 9}) {
-                var key = new ConduitGeometry.Key(centered.joints(), 0, medium)
-                        .connect(north, sideways, -10);
-                var bend = ConduitBend.fit(key.joints(), key.offsets(), medium.outside());
-                assertNotNull(bend, "The saved connection should fit without a joint sphere");
-                var first = bend.rings().getFirst();
-                var last = bend.rings().getLast();
-                assertArrayEquals(new double[]{.5, 0, .5}, first.origin(), 1e-9);
-                assertArrayEquals(new double[]{.5 + sideways / 32.0, .1875, 0}, last.origin(), 1e-9);
-                assertArrayEquals(new double[]{0, 1, 0}, first.axis(), 1e-9);
-                assertArrayEquals(new double[]{0, 0, -1}, last.axis(), 1e-9);
+                var key = new ConduitGeometry.Key(1 << down, 0, medium).connect(north, sideways, -10);
+                var route = LineGeometry.route(key.joints(), key.offsets(), medium.outside());
+                assertNotNull(route, "An off-centre two-joint cable cell follows its routed centre line");
+                assertArrayEquals(new double[]{.5, 0, .5}, route.getFirst(), 1e-9);
+                assertArrayEquals(new double[]{.5 + sideways / 32.0, .1875, 0}, route.getLast(), 1e-9);
+                assertLegsOnAxes(route);
 
                 var body = ConduitGeometry.polygons(key, false).stream()
                         .filter(p -> p.material() == Mesh.Material.PIPE).toList();
@@ -35,8 +30,6 @@ class ConduitGeometryTest {
                                 "The conduit must meet every vertex on the collar ring");
                     }
                 }
-                var interior = bend.rings().get(bend.rings().size() / 2).at(0, bend.radius(), 0);
-                assertTrue(body.stream().anyMatch(p -> hasVertex(p, interior)));
                 for (var facet : body) {
                     var vertices = facet.positions();
                     for (int i = 0; i < vertices.length; i += 3) {
@@ -48,6 +41,48 @@ class ConduitGeometryTest {
                 }
             }
         }
+    }
+
+    private static void assertLegsOnAxes(java.util.List<double[]> points) {
+        for (int k = 1; k < points.size(); k++) {
+            int moved = 0;
+            for (int axis = 0; axis < 3; axis++) if (Math.abs(points.get(k)[axis] - points.get(k - 1)[axis]) > 1e-12) moved++;
+            assertEquals(1, moved, "every drawn leg lies on one axis");
+        }
+    }
+
+    /** A cable cell with one joint off centre runs straight on to its opposite face at the same point. */
+    @Test
+    void anOffCentreStubRunsStraightThroughItsCell() {
+        var key = new ConduitGeometry.Key(0, 0, CableMedium.POWER).connect(3, -11, -10);
+        var route = LineGeometry.route(key.joints(), key.offsets(), CableMedium.POWER.outside());
+        assertEquals(2, route.size());
+        assertArrayEquals(new double[]{.5 - 11 / 32.0, .5 - 10 / 32.0, 1}, route.get(0), 1e-12);
+        assertArrayEquals(new double[]{.5 - 11 / 32.0, .5 - 10 / 32.0, 0}, route.get(1), 1e-12);
+        // A centred cell, a centred stub and a junction keep the fitted pipe mesh.
+        assertNull(LineGeometry.route(new ConduitGeometry.Key(0, 0).connect(3, 0, 0).connect(2, 0, 0).joints(), 0, .125));
+        assertNull(LineGeometry.route(1 << 3, 0, .125));
+        assertNull(LineGeometry.route(1 << 3 | 1 << 2 | 1 << 0, LineGeometry.Key.offsets(3, 4, 4), .125));
+        assertFalse(ConduitGeometry.polygons(key).isEmpty());
+    }
+
+    /** A cable cell with a point at -16, -15 or 15 on any face of a straight or a turn draws and has boxes; -16 keeps the fitted mesh. */
+    @Test
+    void edgePointsNeverFailACablesMeshOrBoxes() {
+        for (int s : new int[] {-16, -15, 15})
+            for (int[] uv : new int[][] {{s, 0}, {0, s}, {s, s}})
+                for (int a = 0; a < 6; a++)
+                    for (int b = 0; b < 6; b++) {
+                        if (b == a) continue;
+                        for (var key : new ConduitGeometry.Key[] {
+                            new ConduitGeometry.Key(0, 0, CableMedium.POWER).connect(a, uv[0], uv[1]).connect(b, 0, 0),
+                            new ConduitGeometry.Key(0, 0, CableMedium.DATA).connect(a, uv[0], uv[1]),
+                        }) {
+                            assertFalse(ConduitGeometry.polygons(key).isEmpty(), key.toString());
+                            assertFalse(ConduitGeometry.boxes(key).isEmpty(), key.toString());
+                            if (s != -16) assertNotNull(LineGeometry.route(key.joints(), key.offsets(), key.medium().outside()));
+                        }
+                    }
     }
 
     private static boolean hasVertex(Mesh.Polygon polygon, double[] point) {

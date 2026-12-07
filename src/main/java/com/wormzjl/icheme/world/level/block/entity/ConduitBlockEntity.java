@@ -131,20 +131,56 @@ public final class ConduitBlockEntity extends ModelledBlockEntity implements Lin
             FluidWorldAuthority.find(server.getServer()).ifPresent(w -> w.controls().loaded(this));
     }
 
+    /** The key the cells around were last re-meshed for, on the client: a packet that leaves the key as it was re-meshes nothing. */
+    private ConduitGeometry.Key meshed;
+
     @Override
     protected void clientGeometryChanged() {
+        if (level == null || !level.isClientSide()) return;
         CLIENT_CABLES.add(this);
+        if (geometry.equals(meshed)) return;
+        meshed = geometry;
+        remeshAround();
     }
+
+    /** Set while the chunk unloads: its cells leave together, and their neighbours keep their look until it reloads. */
+    private boolean unloading;
 
     @Override
     public void setRemoved() {
         LinePieces.unloaded(this);
         super.setRemoved();
-        if (level != null && level.isClientSide()) CLIENT_CABLES.remove(this);
+        if (level != null && level.isClientSide()) {
+            CLIENT_CABLES.remove(this);
+            if (!unloading) remeshAround();
+        }
+    }
+
+    /**
+     * A cable cell's drawn bends read the cable keys of the cells up to two away ({@code ConduitModel.BENDS}), so when this
+     * cell's key changes or it goes, the loaded cable cells within two cells (taxicab: every cell its old or new joints and
+     * its neighbours' far joints reach) refresh their model data and re-mesh; their sections may lie across a border.
+     */
+    private void remeshAround() {
+        var cursor = new BlockPos.MutableBlockPos();
+        for (int dx = -2; dx <= 2; dx++)
+            for (int dy = -2; dy <= 2; dy++)
+                for (int dz = -2; dz <= 2; dz++) {
+                    int steps = Math.abs(dx) + Math.abs(dy) + Math.abs(dz);
+                    if (steps == 0 || steps > 2) continue;
+                    cursor.setWithOffset(worldPosition, dx, dy, dz);
+                    if (!level.isLoaded(cursor)) continue;
+                    if (level.getBlockEntity(cursor) instanceof ConduitBlockEntity cable && !cable.isRemoved()) {
+                        cable.requestModelDataUpdate();
+                        var state = cable.getBlockState();
+                        level.sendBlockUpdated(cable.getBlockPos(), state, state, 0);
+                    }
+                }
     }
 
     @Override
     public void onChunkUnloaded() {
+        unloading = true;
         LinePieces.unloaded(this);
         super.onChunkUnloaded();
         if (level != null && level.isClientSide()) CLIENT_CABLES.remove(this);

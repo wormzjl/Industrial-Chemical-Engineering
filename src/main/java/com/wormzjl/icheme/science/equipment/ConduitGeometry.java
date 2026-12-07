@@ -59,10 +59,21 @@ public final class ConduitGeometry {
     }
 
     static List<Polygon> polygons(Key key, boolean marked, boolean plainConduit) {
+        return polygons(key, marked, plainConduit ? SubBlockRoute.bends(key, SubBlockRoute.Around.NONE) : null);
+    }
+
+    /**
+     * A plain cable cell drawn with the bends the cable cells beside it allow ({@link SubBlockRoute#bends}); {@code bends}
+     * null draws the fitted mesh (a junction, a rack lane, a point on the block's edge).
+     */
+    public static List<Polygon> polygons(Key key, boolean marked, SubBlockRoute.Bends bends) {
         double outside = key.medium().outside();
-        var bend = plainConduit ? ConduitBend.fit(key.joints(), key.offsets(), outside) : null;
-        var body = LineGeometry.conduit(key.joints(), key.offsets(), outside, bend);
+        var body = LineGeometry.conduit(key.joints(), key.offsets(), outside, bends);
         var out = new ArrayList<>(finish(body));
+        // A routed one-joint cell's open far face takes its joint's point, where the mesh's stub ends.
+        var drawnKey = bends != null
+                ? new Key(key.joints(), LineGeometry.stub(key.joints(), key.offsets()), key.medium())
+                : key;
         int drawn = key.joints();
         if (drawn == 0) drawn = 48;
         else if (Integer.bitCount(drawn) == 1)
@@ -73,7 +84,7 @@ public final class ConduitGeometry {
                         && mark(
                                 out,
                                 body,
-                                key.point(face),
+                                drawnKey.point(face),
                                 LineGeometry.step(face),
                                 LineGeometry.ref(face),
                                 key.medium())) break;
@@ -356,8 +367,23 @@ public final class ConduitGeometry {
 
     /** The drawn conduit envelope, also used by removal previews. */
     public static List<double[]> boxes(Key key) {
-        var bend = ConduitBend.fit(key.joints(), key.offsets(), key.medium().outside());
-        return bend == null ? fittedBoxes(key) : bend.boxes();
+        double outside = key.medium().outside();
+        var route = LineGeometry.route(key.joints(), key.offsets(), outside);
+        if (route == null) return fittedBoxes(key);
+        // A box round each straight leg of the drawn centre line.
+        double h = Math.min(15 / 32.0, Math.max(outside / 2, 3 / 32.0));
+        var boxes = new ArrayList<double[]>(route.size() - 1);
+        for (int i = 1; i < route.size(); i++) {
+            var a = route.get(i - 1);
+            var b = route.get(i);
+            var box = new double[6];
+            for (int k = 0; k < 3; k++) {
+                box[k] = Math.max(0, Math.min(a[k], b[k]) - h);
+                box[k + 3] = Math.min(1, Math.max(a[k], b[k]) + h);
+            }
+            boxes.add(box);
+        }
+        return List.copyOf(boxes);
     }
 
     private static List<double[]> fittedBoxes(Key key) {

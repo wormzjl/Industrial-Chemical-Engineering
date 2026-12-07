@@ -72,6 +72,107 @@ public final class PowerSocketLayingGameTests {
         sequence.thenExecute(() -> helper.assertTrue(failures.isEmpty(), "Cables refused at the air cooler: " + failures)).thenSucceed();
     }
 
+    /**
+     * A power cable laid from a creative supply three cells west of and one below an air cooler's FE gland: its face points
+     * are the ones {@link SubBlockRoute#solve} chooses for the laid run, every two laid cells meet at one point, and the
+     * gland stays bound.
+     */
+    @GameTest(template = "empty", timeoutTicks = 1200, batch = "power-socket-route")
+    public static void aPowerCableTakesTheRoutersPointsFromTheGland(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var authority = FluidWorldAuthority.find(level.getServer()).orElseThrow();
+        var facts = authority.controls().facts();
+        var shape = cooler(UnitDesign.of(EquipmentShape.Kind.AIR_COOLER).minSize(), EquipmentShape.Heading.NORTH, ProcessUnit.Bank.ONE);
+        var origin = helper.absolutePos(new BlockPos(2, 3, 14));
+        var hold = new PlantBuilder(level, origin, new BlockPos(-20, -3, -20),
+                new BlockPos(shape.sizeX() + 20, shape.sizeY() + 4, shape.sizeZ() + 20));
+        DataPort[] port = new DataPort[1];
+        BlockPos[] supply = new BlockPos[1];
+        BlockPos[] owner = new BlockPos[1];
+        List<BlockPos> laid = new ArrayList<>();
+        String[] failure = new String[1];
+        helper.startSequence()
+                .thenExecute(() -> {
+                    hold.hold();
+                    EquipmentStructure.place(level, origin, shape, Paint.DEFAULT, shape.sizeY());
+                    var first = ShapeRasterizer.layout(shape).shell().getFirst();
+                    owner[0] = origin.offset(first.x(), first.y(), first.z());
+                })
+                .thenWaitUntil(() -> {
+                    port[0] = socket(level, facts, origin, CableMedium.POWER);
+                    helper.assertTrue(port[0] != null, "Waiting for the cooler's power socket");
+                })
+                .thenExecute(() -> {
+                    supply[0] = port[0].cell().relative(Direction.WEST, 3).below();
+                    level.setBlock(supply[0], ModBlocks.CREATIVE_POWER.get().defaultBlockState(), 3);
+                })
+                .thenWaitUntil(() -> helper.assertTrue(source(facts, supply[0], CableMedium.POWER) != null, "Waiting for the supply's socket"))
+                .thenExecute(() -> {
+                    try {
+                        var gland = socket(level, facts, origin, CableMedium.POWER);
+                        // The supply's port that opens east, towards the gland's column (its cable cell is east of it).
+                        var source = facts.ports().values().stream()
+                                .filter(p -> p.kind().medium() == CableMedium.POWER && p.owner().equals(supply[0])
+                                        && p.face() == Direction.WEST)
+                                .findFirst().orElse(null);
+                        failure[0] = source == null ? "the supply has no port opening east" : lay(level, gland, source, CableMedium.POWER, laid);
+                        if (failure[0] == null) failure[0] = routeFailure(authority, gland, source, laid);
+                    } finally {
+                        for (var cell : laid) EquipmentTestCleanup.remove(level, cell);
+                        EquipmentTestCleanup.remove(level, supply[0]);
+                        EquipmentTestCleanup.remove(level, owner[0]);
+                    }
+                })
+                .thenWaitUntil(() -> helper.assertTrue(level.getBlockState(owner[0]).isAir(), "Waiting for the removal"))
+                .thenExecute(() -> {
+                    hold.release();
+                    helper.assertTrue(failure[0] == null, String.valueOf(failure[0]));
+                })
+                .thenSucceed();
+    }
+
+    /** Null where the laid run takes the points {@link SubBlockRoute#solve} gives it, or what differs. */
+    private static String routeFailure(FluidWorldAuthority authority, DataPort gland, DataPort source, List<BlockPos> path) {
+        var cables = new HashMap<BlockPos, com.wormzjl.icheme.runtime.control.DataBus.Cable>();
+        for (var c : authority.controls().facts().cables())
+            if (c.site().lane() == 0 && path.contains(c.site().cell())) cables.put(c.site().cell(), c);
+        int n = path.size();
+        var routeText = path.stream().map(BlockPos::toShortString).toList() + " (gland face " + gland.face() + " u " + gland.u()
+                + " v " + gland.v() + ", source face " + source.face() + ")";
+        if (n < 2 || !path.getLast().equals(gland.cell())) return "the route does not end at the gland's cell: " + routeText;
+        if (cables.size() != n) return "laid " + cables.size() + " cables for " + n + " cells: " + routeText;
+        var entry = cables.get(gland.cell());
+        if ((entry.geometry().joints() & 1) == 0) return "the entry cell has no joint down: " + routeText;
+        if (!com.wormzjl.icheme.runtime.control.CableConnections.binds(entry, gland)) return "the gland's cable does not bind it";
+        int[] in = new int[n], out = new int[n];
+        for (int i = 0; i < n; i++) {
+            in[i] = i == 0 ? source.face().ordinal() : towards(path.get(i), path.get(i - 1)).ordinal();
+            out[i] = i == n - 1 ? gland.face().ordinal() : towards(path.get(i), path.get(i + 1)).ordinal();
+        }
+        for (int i = 0; i + 1 < n; i++) {
+            var face = Direction.from3DDataValue(out[i]);
+            if (!com.wormzjl.icheme.runtime.control.CableConnections.meets(cables.get(path.get(i)), face, cables.get(path.get(i + 1))))
+                return "cables " + path.get(i).toShortString() + " and " + path.get(i + 1).toShortString() + " do not meet";
+        }
+        int first = (int) (cables.get(path.getFirst()).geometry().offsets() >> 10 * in[0]) & 1023;
+        int last = (gland.u() & 31) | (gland.v() & 31) << 5;
+        var expected = SubBlockRoute.solve(in, out, first, last, CableMedium.POWER.outside());
+        int down = (int) entry.geometry().offsets() & 1023;
+        if (in[n - 1] != 0) return "the route does not enter the gland's cell from below: " + routeText;
+        com.wormzjl.icheme.IChemE.LOGGER.info("power_socket_route path={} solved={} entry down point={}", routeText, Arrays.toString(expected), down);
+        if (down != expected[n - 2]) return "the entry cell's down point is " + down + ", the router gives " + expected[n - 2];
+        for (int i = 0; i + 1 < n; i++) {
+            int laid = (int) (cables.get(path.get(i)).geometry().offsets() >> 10 * out[i]) & 1023;
+            if (laid != expected[i]) return "the point after cell " + i + " is " + laid + ", the router gives " + expected[i] + ": " + routeText;
+        }
+        return null;
+    }
+
+    private static Direction towards(BlockPos from, BlockPos to) {
+        for (var d : Direction.values()) if (from.relative(d).equals(to)) return d;
+        throw new IllegalArgumentException(from + " does not touch " + to);
+    }
+
     private static EquipmentShape cooler(double size, EquipmentShape.Heading heading, ProcessUnit.Bank bank) {
         var design = UnitDesign.of(EquipmentShape.Kind.AIR_COOLER);
         int length = design.defaultLength(size);

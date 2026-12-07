@@ -151,23 +151,26 @@ public final class LineGeometry {
         return polygons;
     }
 
-    /** Conduit uses the fitted pipe mesh unless a continuous offset sweep fits its single cell. */
-    static List<Polygon> conduit(int joints, long offsets, double outside, @Nullable ConduitBend bend) {
+    /**
+     * A conduit cell: where {@code routed} and it has one or two joints with a point off centre, its body follows the
+     * cell's axis-leg centre line ({@link #route}); a centred cell and a junction keep the fitted pipe mesh.
+     */
+    static List<Polygon> conduit(int joints, long offsets, double outside, @Nullable SubBlockRoute.Bends bends) {
         int drawn = joints;
         if (Integer.bitCount(drawn) == 0) drawn = 48;
         else if (Integer.bitCount(drawn) == 1) drawn |= 1 << (Integer.numberOfTrailingZeros(drawn) ^ 1);
+        // A cell whose points are all centred and that no neighbour's bend reaches into keeps its fitted mesh.
+        if (bends != null && bends.chain().pa() == 0 && bends.chain().pb() == 0 && bends.unreached()) bends = null;
+        if (bends != null) offsets = stub(joints, offsets);
         var key = new Key(Kind.PIPE, 5, drawn, PipeSizes.code(outside), 0, 0, false, offsets);
         int sides = PipeSizes.sides(outside);
         var fittings = new Mesh();
         var out = new ArrayList<Polygon>();
-        if (bend == null) out.addAll(polygons(key));
-        else {
-            var body = new Mesh();
-            body.run(true);
-            bend.draw(body, sides);
-            out.addAll(body.cell(0, 0, 0));
-        }
+        if (bends == null) out.addAll(polygons(key));
+        else out.addAll(cable(bends, outside));
         for (int face = 0; face < 6; face++) if (key.connected(face)) {
+            // A face a bend crosses or reaches through carries no collar on either side.
+            if (bends != null && (face == bends.chain().a() && bends.crossedA() || face == bends.chain().b() && bends.crossedB())) continue;
             var frame = new Frame(point(key, face), step(face), ref(face));
             fittings.hoop(frame, outside / 2, .60 * outside, -.02, 0, sides, Material.FLANGE);
             // Insulated cable fills its enclosure. Recess the face so adjoining blocks never share coplanar caps.
@@ -175,6 +178,84 @@ public final class LineGeometry {
         }
         out.addAll(overhanging(fittings));
         return List.copyOf(out);
+    }
+
+    /**
+     * A cable cell's body along its chain ({@link SubBlockRoute#bends}): a radius per bend, a ball corner where it is under
+     * 1.05 radii; a bend larger than its own end leg is drawn in full and overhangs into the next block; the tube on an end
+     * leg starts where the neighbour's bend reaches in through that face.
+     */
+    static List<Polygon> cable(SubBlockRoute.Bends bends, double outside) {
+        var chain = bends.chain();
+        var points = chain.points();
+        int legs = points.size() - 1, sides = PipeSizes.sides(outside);
+        double r = outside / 2;
+        var dirs = new double[legs][];
+        var lengths = new double[legs];
+        for (int k = 0; k < legs; k++) {
+            var d = sub(points.get(k + 1), points.get(k));
+            lengths[k] = Math.sqrt(dot(d, d));
+            dirs[k] = scale(d, 1 / lengths[k]);
+        }
+        // Tangent length at each corner: its radius, or none at a ball corner.
+        var tangent = new double[legs + 1];
+        var radius = new double[legs + 1];
+        for (int k = 1; k < legs; k++) {
+            radius[k] = bends.radii()[k - 1] / 128.0;
+            tangent[k] = radius[k] < 1.05 * r ? 0 : radius[k];
+        }
+        var m = new Mesh();
+        var facets = square(ref(chain.a()), dirs[0]);
+        for (int k = 0; k < legs; k++) {
+            double from = k == 0 ? bends.reachA() / 128.0 : tangent[k], to = lengths[k] - (k == legs - 1 ? bends.reachB() / 128.0 : tangent[k + 1]);
+            if (to > from + EPS) {
+                boolean previous = m.run(true);
+                m.prism(new Frame(points.get(k), dirs[k], facets), r, from, to, sides, Material.PIPE);
+                m.run(previous);
+            }
+            if (k == legs - 1) break;
+            double[] u = dirs[k], w = dirs[k + 1];
+            if (tangent[k + 1] == 0) {
+                // No bend fits: a ball corner, the legs closed into it.
+                var p = points.get(k + 1);
+                m.sphere(p, r / DeterministicMath.cos(Math.PI / sides), sides, Material.PIPE);
+                facets = square(ref(face(w)), w);
+                continue;
+            }
+            double bend = radius[k + 1];
+            var radial = neg(w);
+            var axis = cross(u, w);
+            var centre = plus(sub(points.get(k + 1), scale(u, bend)), scale(w, bend));
+            double turn = Math.PI / 2;
+            double phase = DeterministicMath.atan2(dot(facets, axis), dot(facets, radial));
+            m.torus(new Frame(centre, axis, radial), bend, r, 0, turn, Math.max(3, (int) Math.ceil(turn * bend / .08)), sides, phase, Material.PIPE);
+            // The facet reference carried round the bend: at the same angle from the outward radial at its end.
+            var end = plus(scale(radial, DeterministicMath.cos(turn)), scale(u, DeterministicMath.sin(turn)));
+            facets = plus(scale(end, DeterministicMath.cos(phase)), scale(axis, DeterministicMath.sin(phase)));
+        }
+        return overhanging(m);
+    }
+
+    /**
+     * The centre line of a plain conduit cell with one or two joints and a point off centre ({@link SubBlockRoute#cell}),
+     * or null; null too where no axis chain exists (a point on the cell's edge), which keeps the fitted pipe mesh. A
+     * one-joint cell runs straight on to the opposite face at its joint's point.
+     */
+    static @Nullable List<double[]> route(int joints, long offsets, double outside) {
+        int count = Integer.bitCount(joints);
+        if (count < 1 || count > 2) return null;
+        int a = Integer.numberOfTrailingZeros(joints), b = count == 2 ? Integer.numberOfTrailingZeros(joints & ~(1 << a)) : a ^ 1;
+        int pa = (int) (offsets >> 10 * a) & 1023, pb = count == 2 ? (int) (offsets >> 10 * b) & 1023 : pa;
+        if (pa == 0 && pb == 0) return null;
+        var curve = SubBlockRoute.cell(a, pa, b, pb, outside);
+        return curve == null ? null : curve.points();
+    }
+
+    /** A one-joint cell's offsets with its open far face at the joint's point; other cells' unchanged. */
+    static long stub(int joints, long offsets) {
+        if (Integer.bitCount(joints) != 1) return offsets;
+        int a = Integer.numberOfTrailingZeros(joints), b = a ^ 1;
+        return offsets & ~(1023L << 10 * b) | (offsets >> 10 * a & 1023) << 10 * b;
     }
 
     /** A conduit lead with face-normal end legs, swept by the same fitted-line mesher as rack pipes. */

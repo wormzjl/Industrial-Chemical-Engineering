@@ -66,7 +66,7 @@ public final class ConduitLayingGameTests {
                     var selection = state.getShape(level, at);
                     var collision = state.getCollisionShape(level, at);
                     // A centred conduit collides as the shared pipe shape of its bore; an offset one as the boxes of its
-                    // own drawn line (an offset two-ended run is a swept bend, ConduitBend).
+                    // own drawn line (its axis legs, SubBlockRoute).
                     var expected = offset == 0
                             ? LineShapes.shape(key.joints(), 5, PipeSizes.code(medium.outside()), key.offsets())
                             : boxes(ConduitGeometry.boxes(key));

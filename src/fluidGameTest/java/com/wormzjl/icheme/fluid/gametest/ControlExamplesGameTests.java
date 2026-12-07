@@ -29,6 +29,39 @@ public final class ControlExamplesGameTests {
     private ControlExamplesGameTests() {}
 
     static final int TIMEOUT = 36000;
+    /**
+     * Null where the data cables {@code YardKit} laid inside {@code plant} hold together: each meets the cable across every
+     * joined face and each socket it holds binds it; else what fails. The number of off-centre faces between two cables is
+     * logged.
+     */
+    static String cabling(FluidWorldAuthority world, com.wormzjl.icheme.testworld.PlantBuilder plant) {
+        var facts = world.controls().facts();
+        var cables = new java.util.HashMap<BlockPos, com.wormzjl.icheme.runtime.control.DataBus.Cable>();
+        for (var c : facts.cables())
+            if (c.site().lane() == 0 && c.geometry().medium() == com.wormzjl.icheme.science.equipment.CableMedium.DATA
+                    && plant.inside(c.site().cell())) cables.put(c.site().cell(), c);
+        int carried = 0;
+        for (var c : cables.values()) {
+            var cell = c.site().cell();
+            for (var face : net.minecraft.core.Direction.values()) {
+                if ((c.geometry().joints() & 1 << face.ordinal()) == 0) continue;
+                var id = c.endpoints().get(face);
+                if (id != null) {
+                    if (!com.wormzjl.icheme.runtime.control.CableConnections.binds(c, facts.ports().get(id)))
+                        return "the cable at " + cell.toShortString() + " does not bind its " + face + " socket";
+                    continue;
+                }
+                var other = cables.get(cell.relative(face));
+                if (other == null) continue;
+                if (!com.wormzjl.icheme.runtime.control.CableConnections.meets(c, face, other))
+                    return "the cables at " + cell.toShortString() + " and " + other.site().cell().toShortString() + " do not meet";
+                if ((c.geometry().offsets() >> 10 * face.ordinal() & 1023) != 0) carried++;
+            }
+        }
+        IChemE.LOGGER.info("control_example cabling cables={} off-centre faces={}", cables.size(), carried);
+        return cables.isEmpty() ? "none laid" : null;
+    }
+
     /** Ticks before the timeout at which a test still running removes its rig, so a timed-out test leaves nothing placed or forced. */
     static final int TEARDOWN = 40;
     static final long CADENCE = ControlService.CADENCE;
@@ -74,6 +107,8 @@ public final class ControlExamplesGameTests {
             check(rig.ready(), "Waiting for the example's facts");
             if (rig.socketsJoined != rig.socketsWanted)
                 throw fault("sockets: " + rig.socketsWanted + " to cable, " + rig.socketsBound + " bound, " + rig.socketsJoined + " joined");
+            var cabling = cabling(world, rig.plant);
+            if (cabling != null) throw fault("data cables: " + cabling);
         }
 
         /**
