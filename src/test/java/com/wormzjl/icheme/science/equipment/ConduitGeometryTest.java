@@ -78,13 +78,20 @@ class ConduitGeometryTest {
 
     @Test
     void withTwoOffCentreEndsAndOnlyTurnsBetweenTheFirstEndHolds() {
-        // Cell 0 enters from the south and drops; cell 1 enters from above and leaves east, both ends off-centre.
-        int first = pack(-6, -4), last = pack(3, 7);
-        assertArrayEquals(new int[] {pack(0, -6)},
+        // Cell 0 enters from the south and drops; cell 1 enters from above and leaves east, both ends off-centre and each
+        // 4/32 m or 6/32 m from the face its turn leaves through, so neither turn fits one bend.
+        int first = pack(-11, -10), last = pack(12, 9);
+        assertArrayEquals(new int[] {pack(0, -11)},
                 ConduitGeometry.carried(new int[] {3, 1}, new int[] {0, 5}, first, last));
-        // Reversed, the east end holds: the drop keeps z = 7 and starts at the centre along x.
-        assertArrayEquals(new int[] {pack(7, 0)},
+        // Reversed, the east end holds: the rise keeps z = 9 and starts at the centre along x.
+        assertArrayEquals(new int[] {pack(9, 0)},
                 ConduitGeometry.carried(new int[] {5, 0}, new int[] {1, 3}, last, first));
+    }
+
+    @Test
+    void aTurnWhereOneBendFitsTakesTheWholeOffset() {
+        // The cooler's gland turning up, away from the face it lies near: one continuous bend fits, nothing is carried.
+        assertArrayEquals(new int[] {0}, ConduitGeometry.carried(new int[] {3, 0}, new int[] {1, 1}, pack(-11, -10), 0));
     }
 
     @Test
