@@ -1,6 +1,6 @@
 # Contents readings: salt, hydrogen chloride and pH (2026-12-07)
 
-**Status:** in progress since 2026-12-07; merge prepared 2026-12-07. Branch `claude/competent-almeida-9251c4` from main 0.40.1 (`78119c6ed`). Not merged.
+**Status:** implemented 2026-12-07 (0.40.2). Branch `claude/competent-almeida-9251c4` from main 0.40.1 (`78119c6ed`), merged into `main` on the owner's "Merge as 0.40.2".
 
 The owner reported that the desalter's brine shows no washed salt, the crude's salt reads wrong ("Salt 213196.7 mg/kg" on
 the desalter's page), the overhead water shows no hydrogen chloride, and the pH stands in for the contents.
@@ -57,6 +57,8 @@ the desalter's page), the overhead water shows no hydrogen chloride, and the pH 
 - 2026-12-07, merge preparation (owner: "Prepare the merge"): the desalter tour's Contents line, the code guide, the
   translation commit (zh_cn, fr_fr, es_es, ja_jp), the CHANGELOG under `[Unreleased]`, the tooling checks (nothing to
   remove) and the final lane; see the review's Merge preparation section. No version bump, not merged.
+- 2026-12-07, version 0.40.2 (owner: "0.40.2", "Merge as 0.40.2"): `mod_version`, the CHANGELOG section, this status
+  and the index row; merged into `main`. Not pushed.
 
 ## Code areas
 

@@ -15,6 +15,8 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 
 ## [Unreleased]
 
+## [0.40.2] - 2026-12-07
+
 ### Changed
 
 - The Contents table shows two groups, Oil and Free water: the oil's rows per kg of oil, and the free water's Salt (as sodium chloride), Hydrogen chloride, Ammonia, Caustic and pH per kg of free water, the pH worked out from those rows. A desalter's brine now shows the salt it washed out, and a column's sour water its hydrogen chloride (`922602312`) (`2026-12-07-contents-readings`).
