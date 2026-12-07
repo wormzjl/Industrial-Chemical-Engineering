@@ -51,6 +51,9 @@ the desalter's page), the overhead water shows no hydrogen chloride, and the pH 
 - 2026-12-07, review and merge: the build thread's branch `claude/contents-readings-build-248a97` (tip `922602312`) read
   by the main thread (engine, readings, table, wire) and fast-forwarded into the batch branch. The two junction cases of
   `StockContentsTest` (F1, F7) passed in run 1 (15 tests, 0 failures). Not merged to `main`.
+- 2026-12-07, F8 traced (owner: "Trace F8 first"): the idle startup heater H-102 holds the crude about 5 minutes at
+  131.5 °C in its 63.5 m³ of coils; by hand 13.4 to 14.6 % of the hydrolysable chloride becomes `acid_chloride` there,
+  against 14.7 % on the owner page. Read and computed from the client log; no run. No code change.
 
 ## Code areas
 
@@ -63,7 +66,7 @@ the desalter's page), the overhead water shows no hydrogen chloride, and the pH 
 ## Open items
 
 - The owner's page after the fix (sulfur 1.50 wt%, salt about 146 mg/kg expected) is the last check of F1.
-- F8: where the hydrolysable chloride hydrolyses before V-101.
+- F8: the owner picks among (a) leave, (b) H-102 out of the steady path, (c) the record low point; V-101 and an acid account on an oil cut is not traced.
 - F9: the desalter's oil draw prices the water on the table's fixed shares after the brine's draw (0.3 % on a hand case).
 - `en_us.json` changed: the translation commit before the merge.
 - F6: the owner's view on the crude's salt data (one value for every grade, the per-cut spread, 0 for an unstated stock).

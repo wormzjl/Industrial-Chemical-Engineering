@@ -56,11 +56,37 @@ the tags and the acid from the buffer and the free water's kg from the state, so
 log10(buffer over state) too low: 3.15 units at 1 421. Fix: the phases' moles and the free water are the stock's moles
 times the state's phase shares. Test: `StockContentsTest.aJunctionsWaterReadsItsPhOnItsBuffer`, compiled, not run.
 
-### F8. The crude reaches the desalter with 14.7 % of its hydrolysable chloride gone (observed; open)
+### F8. The crude reaches the desalter with 14.7 % of its hydrolysable chloride gone (traced to H-102; options open)
 
 From the same table: the hydrolysable chloride is 0.8531 of its share of the other rows. The record
 `chloride_hydrolysis` (window from 393 K; 5 % in 60 s at 150 °C by its own fit) needs about 190 s at 150 °C for that.
-Where it happens before V-101 (the preheat sides, the startup heater's coil, a junction's residence) is not traced.
+
+Traced 2026-12-07 (mechanism read, numbers computed by hand from the owner's client log of 18:18; no run measured it):
+the startup heater H-102. No transport defect: the chlorine is kept, as `acid_chloride`.
+
+- Where the record can act: a first-order record gets a term only on a vessel or a heat side whose state lies in its
+  window (`Reactions.vessel`, `Reactions.side`: the hotter end at 393 K or more, oil liquid moving). A junction and a
+  plain pipe get none. Before V-101 the crude passes the crude sides of pumparound coolers 1 and 2, then H-102's two
+  coils (`CrudeUnitPlant`: `DESALTER_AFTER = 1`).
+- H-102 is a vertical heater 11.0 by 20 (log: `startup_heater cold_start_MW=37.0 ... running_inlet_C=131.5`). Its rated
+  duty is 35 × (π²/2 × 10.4 × 19.5) / 0.7 = 50.0 MW (`UnitRatings.heaterDuty`), and its coils hold 1.269 m³ per MW
+  (`SizedPassages.coilVolume`): 63.5 m³. In the steady run it does not fire, and the crude still runs through both coils.
+- The crude: 167.39 kg/s at the charge pump's set flow (log), about 0.20 to 0.21 m³/s at 131.5 °C (780 to 820 kg/m³
+  assumed). Residence 296 to 327 s. k(404.65 K) = 180 × exp(−5190 / 404.65) = 4.84e-4 1/s.
+- X = 1 − exp(−k τ) = 13.4 to 14.6 % in H-102 alone; 14.69 % needs 328 s. Cooler 2's crude side (hot end 131.5 °C) adds
+  a fraction of a percent. The same sheet's H-101 reads 335 s in one coil (stored `SampleReactionsTest` output).
+- The acid made lands on the crude's lightest cut that holds liquid (`water_else_lightest_cut`: no water before the wash
+  inlet). The oil group shows no row for it, so the Salt row falls from 150.0 to 146.3 with nothing shown in its place.
+  What V-101 does with an acid account on an oil cut is not traced.
+
+Against a real unit: the crude stays above 120 °C for about a minute before a desalter, which is 3 % by this record at
+131.5 °C; a startup heater is valved out once the train is hot. The 14.7 % comes from 5 minutes in an idle 50 MW
+heater's coils. Options, for the owner:
+
+- (a) Leave it: the record and the plant do what they state.
+- (b) Take H-102 out of the crude's path in the steady run (a bypass with its valves in the test world). The loss falls
+  to cooler 2's share, under 1 %. Owner choice O4 (b) of batch 2026-11-27 kept H-102 in line.
+- (c) Change the record's low point (5 % in 60 s at 150 °C). It needs a source; none is at hand.
 
 ### F9. The desalter's second draw prices the water on the table's fixed shares (read and computed; open)
 
