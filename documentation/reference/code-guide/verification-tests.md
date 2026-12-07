@@ -87,6 +87,7 @@ To prove a change: read `build/test-results/<task>/` first, since a stored pass 
 | `ChunkLoadGameTests`, `DrawnJointGameTests`, `RegistryFirstGameTests` | Joints drawn from the registry; an in-line machine's joints; the world re-aligned to the registry |
 | `EquipmentCompatGameTests`, `EquipmentProtectionGameTests` | A cell's layout revision on load, the skylight restate, a retired kind removed whole, a blocked refresh retried; protected removal and deconstruction |
 | `PipeLayingGameTests`, `ConduitLayingGameTests`, `CreativePowerGameTests`, `DcsConsoleGameTests` | Laid lines and racks, a column nozzle's largest pipe; the placement adapter for cables; creative power; the DCS console |
+| `PowerSocketLayingGameTests` (`power-socket-laying`, `power-socket-sizes`, `socket-every-equipment`) | Power and data cables preview and lay to an air cooler's leg-case glands at each heading, bound to the glands; they preview to every bay width and to banks of 3 by 1 and 2 by 2 bays; they preview to every gland of every equipment kind (each designed kind at its least size, an electric still, two drums, a column) at each heading (about 18 s) |
 | `AssemblyGameTests`, `ColumnOperationGameTests`, `TutorialUnitGameTests` | Assemblies validated and reverted; a column runs in its plant, a DCS runs it; the guide's small tower at its design feed |
 | `ControlLoopGameTests`, `LevelLoopGameTests`, `ReliefFlareGameTests`, `ProcessControlGameTests`, `ConverterGameTests` | A flow loop; level loops on the control cadence; relief to a flare; a valve's fitting across a refresh; converters both ways |
 | `ShaftTrainGameTests`, `ElectricGameTests`, `PumpHealthGameTests`, `CreateCouplingGameTests`, `CoolingTowerGameTests` | Shaft trains, FE stores, pump wear and repair, a Create coupling (passes at once without Create), a tower bank |
@@ -132,4 +133,4 @@ The classes that pin each area, by task (a run takes only what `select` picks):
 - A test that edits a structure cell goes through `EquipmentPermissionChecks`; plain writes are refused by the protection.
 - Benchmark worlds must be fresh: `prepareFluidBenchmark` refuses an existing one.
 
-**Snapshot:** `940246337`, 2026-12-06.
+**Snapshot:** `03632dcb1`, 2026-12-07.

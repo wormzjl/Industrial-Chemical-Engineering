@@ -284,14 +284,36 @@ public final class LinePlacement {
     /** How far from its socket a lead still lies in its own gland: 8 cm out and 2.5 cm off its axis. */
     private static final double SEATED = Math.hypot(.08, .025);
 
+    /** The largest side offset {@code ConduitGeometry.leadPoints} joins with a slant rather than a bend. */
+    private static final double SLANT = .025;
+
     /**
      * The room a lead has inside its own casting: round the socket and along the lead's points that lie in its gland
      * ({@link #SEATED}). A lead that enters slightly off-centre slants there ({@code ConduitGeometry.leadPoints}); that
-     * slant stays inside the gland and is not a clash.
+     * slant stays inside the gland and is not a clash. The slant's swept box carries its far end's side offset back to
+     * the gland however far out the slant ends, so the room also takes that offset sideways, never further out.
      */
     private static AABB gland(Lead lead) {
         var box = new AABB(lead.socket(), lead.socket());
-        for (var p : lead.points()) if (p.distanceTo(lead.socket()) <= SEATED) box = box.minmax(new AABB(p, p));
+        var points = lead.points();
+        for (var p : points) if (p.distanceTo(lead.socket()) <= SEATED) box = box.minmax(new AABB(p, p));
+        var leg = points.size() < 2 ? Vec3.ZERO : points.get(1).subtract(points.get(0));
+        if (leg.lengthSqr() > 1e-12) {
+            var out = leg.normalize();
+            var sides = new ArrayList<Vec3>();
+            for (var p : points) {
+                var d = p.subtract(lead.socket());
+                var side = d.subtract(out.scale(d.dot(out)));
+                // A bend, not a slant: its side runs are checked in full.
+                if (side.length() >= SLANT) {
+                    sides.clear();
+                    break;
+                }
+                sides.add(side);
+            }
+            var seated = box;
+            for (var side : sides) box = box.minmax(seated.move(side));
+        }
         return box.inflate(Math.max(.09, lead.outside() / 2 + .04));
     }
 
