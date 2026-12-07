@@ -45,11 +45,16 @@ public final class SubBlockRoute {
      * The cheapest centre line from {@code a}, travelling along {@code u}, to {@code b}, travelling along {@code w}: every
      * chain of at most four legs, the first along {@code u}, the last along {@code w}, neighbours on different axes, none
      * against the displacement; an axis two legs share is split evenly. One radius serves the block's bends: 1.5 outside
-     * diameters, or what its first and last legs and half of each inner leg leave. Ties go to the chain met first.
+     * diameters, or what its first and last legs and half of each inner leg leave. Ties go to the chain met first. Null
+     * where no axis chain exists (a point on the block's edge, in the plane of the face the other end lies on).
      */
     public static Curve connect(double[] a, double[] u, double[] b, double[] w, double outside) {
-        return best(a, u, b, w, outside).curve();
+        var best = best(a, u, b, w, outside);
+        return best == null ? null : best.curve();
     }
+
+    /** A block's cost where no axis chain exists: 100 m, so the search takes it only where its end is fixed there. */
+    static final long NO_CHAIN = 100 * UNIT;
 
     private static Best best(double[] a, double[] u, double[] b, double[] w, double outside) {
         double r0 = standard(outside), rmin = least(outside);
@@ -105,7 +110,6 @@ public final class SubBlockRoute {
                     best = new Best(new Curve(points, radius, bends, mitre), whole);
             }
         }
-        if (best == null) throw new IllegalStateException("No axis chain between two face points");
         return best;
     }
 
@@ -150,7 +154,10 @@ public final class SubBlockRoute {
         return n;
     }
 
-    /** The part of a line in one block, in through face {@code in} at {@code pin}, out through {@code out} at {@code pout}. */
+    /**
+     * The part of a line in one block, in through face {@code in} at {@code pin}, out through {@code out} at {@code pout};
+     * null where no axis chain exists.
+     */
     public static Curve cell(int in, int pin, int out, int pout, double outside) {
         return connect(point(in, pin), normal(in, -1), point(out, pout), normal(out, 1), outside);
     }
@@ -183,13 +190,17 @@ public final class SubBlockRoute {
     }
 
     private static long straight(double outside, int du, int dv) {
-        return best(new double[] {0, .5, .5}, new double[] {1, 0, 0},
-                new double[] {1, .5 + du / 32.0, .5 + dv / 32.0}, new double[] {1, 0, 0}, outside).cost();
+        return costOf(best(new double[] {0, .5, .5}, new double[] {1, 0, 0},
+                new double[] {1, .5 + du / 32.0, .5 + dv / 32.0}, new double[] {1, 0, 0}, outside));
     }
 
     private static long turn(double outside, int toward, int along, int across) {
-        return best(new double[] {0, .5 + toward / 32.0, .5}, new double[] {1, 0, 0},
-                new double[] {.5 + along / 32.0, 1, .5 + across / 32.0}, new double[] {0, 1, 0}, outside).cost();
+        return costOf(best(new double[] {0, .5 + toward / 32.0, .5}, new double[] {1, 0, 0},
+                new double[] {.5 + along / 32.0, 1, .5 + across / 32.0}, new double[] {0, 1, 0}, outside));
+    }
+
+    private static long costOf(Best best) {
+        return best == null ? NO_CHAIN : best.cost();
     }
 
     /** A block's cost between two face points; the same in every block the same relative geometry occurs in. */

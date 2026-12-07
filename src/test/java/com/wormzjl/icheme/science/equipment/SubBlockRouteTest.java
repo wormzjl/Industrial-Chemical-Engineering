@@ -109,6 +109,26 @@ class SubBlockRouteTest {
         }
     }
 
+    /** Every point a face can save, through each face of a straight cell and a turn: the search never fails; -15 and 15 have a chain. */
+    @Test
+    void edgePointsNeverFailTheSearch() {
+        for (int s : new int[] {-16, -15, 15})
+            for (int[] uv : new int[][] {{s, 0}, {0, s}, {s, s}})
+                for (int in = 0; in < 6; in++)
+                    for (int out = 0; out < 6; out++) {
+                        if (out == in) continue;
+                        int p = pack(uv[0], uv[1]);
+                        // The edge point fixed at the run's first joint, then at its last.
+                        assertEquals(1, SubBlockRoute.solve(new int[] {in, out ^ 1}, new int[] {out, out}, p, 0, OD).length);
+                        assertEquals(1, SubBlockRoute.solve(new int[] {out, out}, new int[] {out ^ 1, in}, 0, p, OD).length);
+                        var c = SubBlockRoute.cell(in, p, out, 0, OD);
+                        if (s != -16) {
+                            assertNotNull(c, s + " on face " + in + " to " + out);
+                            assertOnAxes(c);
+                        } else if (c != null) assertOnAxes(c);
+                    }
+    }
+
     @Test
     void aLongRunStaysUnderItsLookupBound() {
         int n = 128;

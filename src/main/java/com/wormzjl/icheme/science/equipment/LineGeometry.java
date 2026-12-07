@@ -179,7 +179,8 @@ public final class LineGeometry {
 
     /**
      * The centre line of a plain conduit cell with one or two joints and a point off centre ({@link SubBlockRoute#cell}),
-     * or null. A one-joint cell runs straight on to the opposite face at its joint's point.
+     * or null; null too where no axis chain exists (a point on the cell's edge), which keeps the fitted pipe mesh. A
+     * one-joint cell runs straight on to the opposite face at its joint's point.
      */
     static @Nullable List<double[]> route(int joints, long offsets, double outside) {
         int count = Integer.bitCount(joints);
@@ -187,7 +188,8 @@ public final class LineGeometry {
         int a = Integer.numberOfTrailingZeros(joints), b = count == 2 ? Integer.numberOfTrailingZeros(joints & ~(1 << a)) : a ^ 1;
         int pa = (int) (offsets >> 10 * a) & 1023, pb = count == 2 ? (int) (offsets >> 10 * b) & 1023 : pa;
         if (pa == 0 && pb == 0) return null;
-        return SubBlockRoute.cell(a, pa, b, pb, outside).points();
+        var curve = SubBlockRoute.cell(a, pa, b, pb, outside);
+        return curve == null ? null : curve.points();
     }
 
     /** A one-joint cell's offsets with its open far face at the joint's point; other cells' unchanged. */

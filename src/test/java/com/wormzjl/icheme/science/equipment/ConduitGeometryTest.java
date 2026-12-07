@@ -98,6 +98,25 @@ class ConduitGeometryTest {
         return (u & 31) | (v & 31) << 5;
     }
 
+    /** A cable cell with a point at -16, -15 or 15 on any face of a straight or a turn draws and has boxes; -16 keeps the fitted mesh. */
+    @Test
+    void edgePointsNeverFailACablesMeshOrBoxes() {
+        for (int s : new int[] {-16, -15, 15})
+            for (int[] uv : new int[][] {{s, 0}, {0, s}, {s, s}})
+                for (int a = 0; a < 6; a++)
+                    for (int b = 0; b < 6; b++) {
+                        if (b == a) continue;
+                        for (var key : new ConduitGeometry.Key[] {
+                            new ConduitGeometry.Key(0, 0, CableMedium.POWER).connect(a, uv[0], uv[1]).connect(b, 0, 0),
+                            new ConduitGeometry.Key(0, 0, CableMedium.DATA).connect(a, uv[0], uv[1]),
+                        }) {
+                            assertFalse(ConduitGeometry.polygons(key).isEmpty(), key.toString());
+                            assertFalse(ConduitGeometry.boxes(key).isEmpty(), key.toString());
+                            if (s != -16) assertNotNull(LineGeometry.route(key.joints(), key.offsets(), key.medium().outside()));
+                        }
+                    }
+    }
+
     private static boolean hasVertex(Mesh.Polygon polygon, double[] point) {
         var vertices = polygon.positions();
         for (int i = 0; i < vertices.length; i += 3)
