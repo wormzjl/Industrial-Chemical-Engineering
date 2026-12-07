@@ -48,6 +48,9 @@ the desalter's page), the overhead water shows no hydrogen chloride, and the pH 
   with its picks: 32 classes, 0 failures. Then a group row takes its name's line alone where the table stacks its rows
   (`CompositionTable.place`, gated in `ContentsTableTest.aGroupsHeadingIsAGroupRowOnNoBand`), run with its picks: 34
   classes, 0 failures. Results saved in the worktree's `tmp/contents-build/results-run1` to `-run4`.
+- 2026-12-07, review and merge: the build thread's branch `claude/contents-readings-build-248a97` (tip `922602312`) read
+  by the main thread (engine, readings, table, wire) and fast-forwarded into the batch branch. The two junction cases of
+  `StockContentsTest` (F1, F7) passed in run 1 (15 tests, 0 failures). Not merged to `main`.
 
 ## Code areas
 
@@ -59,11 +62,9 @@ the desalter's page), the overhead water shows no hydrogen chloride, and the pH 
 
 ## Open items
 
-- Run `affected.mjs select --since 78119c6ed` and its picks (389 at the first commit) once no dev client runs;
-  `StockContentsTest` first: its two new cases build a junction by hand and have never run.
 - The owner's page after the fix (sulfur 1.50 wt%, salt about 146 mg/kg expected) is the last check of F1.
 - F8: where the hydrolysable chloride hydrolyses before V-101.
 - F9: the desalter's oil draw prices the water on the table's fixed shares after the brine's draw (0.3 % on a hand case).
 - `en_us.json` changed: the translation commit before the merge.
 - F6: the owner's view on the crude's salt data (one value for every grade, the per-cut spread, 0 for an unstated stock).
-- The 1 kg state behind 213 196.7 is a candidate; the owner's page should read 150.0 after the fix.
+- Nothing of this batch is seen in a client: the owner's client runs the main checkout's build.
