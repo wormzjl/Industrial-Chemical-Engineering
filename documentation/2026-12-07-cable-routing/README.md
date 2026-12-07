@@ -1,9 +1,9 @@
 # Cable routing from a gland (2026-12-07)
 
-**Status:** the carry rule below was built and tested 2026-12-07 on `claude/elegant-taussig-712c43` (from main 0.40.1,
-`78119c6ed`) and is **superseded, not to be merged**: the owner asked for a general router with every leg on x, y or z.
-The plan is [SUBBLOCK_ROUTER_PLAN.md](SUBBLOCK_ROUTER_PLAN.md) (stage 1, cables, built and tested 2026-12-07, commits
-`fbbd9aaed` to `21410c065`; not merged). The rest of this file records the carry rule.
+**Status:** merged into main as 0.40.4 on 2026-12-07 (owner: "merge it", "0.40.4"); not pushed; not seen in a client.
+What merged is the sub-block router of [SUBBLOCK_ROUTER_PLAN.md](SUBBLOCK_ROUTER_PLAN.md): cables with every leg on x, y
+or z, and bends that may reach across a block face. The carry rule recorded below was built first on
+`claude/elegant-taussig-712c43`, superseded and removed before the merge; the rest of this file is its record.
 
 The owner laid a power cable from an air cooler's FE gland down to a supply block on the ground and wrote: "Cables needs a
 better routing algorithm, this looks too weird". The cable left the gland, jogged sideways, dropped in a squeezed bend, and
@@ -115,6 +115,20 @@ The renders are in `tmp/cable-routing/` (not tracked).
   `power-socket-carry` batch and the control examples' cable check).
 - `CHANGELOG.md`, the version, the final lane and a client look are the owner's to call.
 
+## Merge (2026-12-07)
+
+- Main (0.40.3, `04acfbf21`) merged into the branch at `e1ee2e4cc`; one conflict, `documentation/INDEX.md`, both rows kept.
+- Tooling cleanup `4abd69d13`: test-only `SubBlockRoute.cost()` and the 7-argument `connect` left `src/main`. Removed
+  folder: `tools/subblock-router` (single-use prototype; restore from `6861ac98e`). Kept: `tools/pipe-laying-renders`
+  (scenes `cable-route`, `cable-gland`, `cable-rack-exit`).
+- Code guide `e1faa2bd0`: `pipe-laying.md`, `verification-tests.md`. `FORMATS.md`: no change.
+- Tutorial: no change (no film, card or line shows a cable's shape). Translation: no commit (no English line changed).
+- Final lane at `f905ee2a6`, exit 0: 407 tests, 0 failures; 184 fluid GameTests pass; regression and campaign skipped as
+  nothing they load changed.
+- Version 0.40.4 (owner's choice).
+- Open after the merge: a client look at the neighbour re-mesh across a section border and at the lighting of bends that
+  overhang into the next block; fluid pipes (decision D1 of the plan).
+
 ## History
 
 - 2026-12-07: diagnosis, gland sweep, render scene (`aee96e0a0`), rule decided; build handed to an Opus thread.
@@ -125,3 +139,4 @@ The renders are in `tmp/cable-routing/` (not tracked).
   (`tools/subblock-router`, scene `cable-route`), measurement over 264 glands, plan written. The carry rule is superseded.
 - 2026-12-07: stage 1 of the router (cables) built; the carry rule, `ConduitBend` and the prototype folder removed.
 - 2026-12-07: a cable bend may reach across a block face into the next cable block (owner); built and tested, not seen in a client.
+- 2026-12-07: merge preparation by the build thread, final lane, merged into main as 0.40.4.

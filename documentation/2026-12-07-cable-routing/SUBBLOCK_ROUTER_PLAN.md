@@ -1,7 +1,7 @@
 # Sub-block line router: plan (2026-12-07)
 
-**Status:** stage 1 (cables) built and tested 2026-12-07 on `claude/elegant-taussig-712c43` (owner: "Build cable stage"),
-commits `fbbd9aaed` to `21410c065`. Not merged; no final lane; not seen in a client. Stages 2 and 3 are not built.
+**Status:** cables merged into main as 0.40.4 on 2026-12-07 (stage 1 and bends across a block face); not pushed; not seen
+in a client. Stages 2 and 3 (fluid pipes, route choice) are not built.
 The prototype folder `tools/subblock-router/` was removed in `21410c065`; the last commit that holds it is `6861ac98e`.
 
 Owner, 2026-12-07: "You need to design a generally better algorithm to route pipe in sub-block space which do not rely on
