@@ -165,3 +165,26 @@ included, and gives a dissolved tag and an acid gas on wet water the aqueous row
   those rows. One salt basis on both sides.
 - **B.** The ion accounts reach the display and the outlet streams; a debt reads 0.
 - **C.** `DesalterOperation` step 7 keeps a dissolved tag on the water with the aqueous phase only.
+
+## Merge preparation (2026-12-07; owner: "Prepare the merge")
+
+- Sync: main is still 0.40.1 (`78119c6ed`), the batch's base; nothing to merge in.
+- Tutorial (`43216dbd3`): the desalter tour's Contents line, `tutorial.icheme.tour.fluid_device.desalter.3`, names the
+  Oil and Free water groups. No glossary change: Free water is a table heading with its own hover, and
+  `tutorial.icheme.term.contents.def` already says "per kg of oil or water". The Contents card reads only oil keys that did
+  not change; `tours.json`, `guide.json` and `crude_contents.json` name no changed key.
+- Code guide (`2147cb7e1`): `solutes-reactions.md`, `runtime-presentation.md`, `client-screens.md`, `simulator-screen.md`,
+  `column-operation.md`, `client-equipment-screens.md`. `runtime-units.md` unchanged (its DesalterOperation row does not
+  describe step 7).
+- Translation commit (`e4617263c`): zh_cn, fr_fr, es_es, ja_jp, each 12 keys added, 4 changed (`contents.hint`,
+  `contents_ph`, `contents_ph.hint`, the desalter tour line), `contents_tag.salt` removed. `check.js`: OK 6391 keys on all
+  four. `stale-translations.js`: missing 0, stale 0 on all four; english_changed 43, 6, 2, 17 (zh, fr, es, ja), all lines
+  of earlier batches, left alone. `status-words.js`: only earlier ja items. `width.js`: the longest new label is
+  "Chlorure d'hydrogène" at 111 px; long names wrap by word in the table.
+- CHANGELOG (`3d2267720`): under `[Unreleased]`, one Changed line (package A) and four Fixed lines (F1, F7, C, B). No
+  version heading and no `mod_version` change: the owner chooses.
+- Tooling: `main-reach.pl` lists 6 classes unreachable from the mod's roots (the DH and Iris bridges, the JEI plugin and
+  category, `ConversionLines`), none of them touched by this batch; no test-only code of this batch in `src/main`.
+  `git ls-files -i -c --exclude-standard` is empty. The batch added samples to `tools/heat-gui-renders/VesselOverviewRender.java`
+  and no folder; the renders tool runs again for every GUI batch, so it stays.
+- Moved references: none.
