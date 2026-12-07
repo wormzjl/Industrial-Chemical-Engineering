@@ -1,6 +1,7 @@
 # Cable routing from a gland (2026-12-07)
 
-**Status:** in build 2026-12-07 on `claude/elegant-taussig-712c43` (from main 0.40.1, `78119c6ed`). Not merged.
+**Status:** built and tested 2026-12-07 on `claude/elegant-taussig-712c43` (from main 0.40.1, `78119c6ed`). Not merged; no
+final lane, no client check. Open: the test-world cables (`YardKit.carry`) have no test run yet.
 
 The owner laid a power cable from an air cooler's FE gland down to a supply block on the ground and wrote: "Cables needs a
 better routing algorithm, this looks too weird". The cable left the gland, jogged sideways, dropped in a squeezed bend, and
@@ -46,11 +47,34 @@ No saved format changes: a cable cell already saves a point per face, cables joi
   search avoids it wherever a route of the same length exists, because a turn in an end cell already costs 0.35 more.
 - Rack exits of cables follow the same rule (a rack lane's point is an off-centre end).
 
+## Build
+
+- `ConduitGeometry.carried(in, out, first, last)` (`7f2be3a04`): the rule, Minecraft-free. `KEEP` is 10 steps.
+- `LineLayout.build` (`4cedc3f1c`): calls it for each run of plain cells of a cable profile, after the rack points are
+  set. The client's ghost and the server's lay both come through `build`.
+- `YardKit.lay` (`a16a5cd47`): the test world's generated data cables carry each socket's point along its chain of
+  two-joint cells; a chain ends before a junction, a kept cable or a second socket.
+- GameTest batch `power-socket-carry` (`9ead41351`): a supply three cells west of and one below the cooler's FE gland,
+  laid from the supply's east port. The route enters the gland's cell from below; every two cables meet, the gland
+  binds, and the entry cell's down point equals what `carried` gives.
+
+## Tests
+
+- Selected classes (`affected.mjs select --since 78119c6ed`: 131 `test` and 25 `equipmentGates` picks, no `FULL`): 110
+  classes, 945 tests, pass. They hold the five new `ConduitGeometryTest` methods and the new `LineContractTest` method.
+- GameTest run `cablecarry`, 15 batches, 20 tests: the 19 existing tests pass. The new test failed once: the source helper
+  took the supply's north port and the route entered the gland's cell straight. The test now names the east port; rerun
+  `cablecarry2`, 1 of 1 pass.
+- No pinned value moved.
+
 ## Renders
 
 `tools/pipe-laying-renders`, scene `cable-gland` (`-Dcable=current|carried`, `-Du=<steps>` moves the gland sideways in its
-cell). The renders are in `tmp/cable-routing/out/` (not tracked).
+cell). The carried form takes its points from `ConduitGeometry.carried` (`5ea767605`). Seen from the built rule: the
+cooler's gland draws two flat elbows; a gland 14 steps toward the supply draws a 4-step offset, then two elbows; a gland
+14 steps away from the supply draws two flat elbows. The renders are in `tmp/cable-routing/` (not tracked).
 
 ## History
 
 - 2026-12-07: diagnosis, gland sweep, render scene (`aee96e0a0`), rule decided; build handed to an Opus thread.
+- 2026-12-07: the thread's four commits checked (diff read, stored results read, renders from the built rule).
