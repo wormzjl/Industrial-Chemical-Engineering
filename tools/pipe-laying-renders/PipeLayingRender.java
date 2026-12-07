@@ -455,8 +455,8 @@ public class PipeLayingRender {
     /**
      * A power cable from the least air cooler's FE gland (heading north: the gland faces north, 1.2 m up, off the cable
      * grid's centre) down to a supply block on the ground three cells east. {@code -Dcable=current}: every joint between
-     * two cable cells at its face's centre, so the entry cell takes the whole offset and the turn. {@code -Dcable=carried}:
-     * the joints' points as {@link ConduitGeometry#carried} gives them.
+     * two cable cells at its face's centre, so the entry cell takes the whole offset and the turn ({@code cable-route}
+     * draws the router's points).
      */
     private static void cableGland(String form) {
         var design = UnitDesign.of(EquipmentShape.Kind.AIR_COOLER);
@@ -497,9 +497,7 @@ public class PipeLayingRender {
             in = new int[]{SOUTH, UP, SOUTH};
             out = new int[]{DOWN, NORTH, NORTH};
         }
-        int[] between = form.equals("carried")
-                ? ConduitGeometry.carried(in, out, (u & 31) | (v & 31) << 5, 0)
-                : new int[in.length - 1];
+        int[] between = new int[in.length - 1];
         for (int i = 0; i < in.length; i++) {
             var key = i == 0 ? entry : new ConduitGeometry.Key(0, 0, medium).connect(in[i], step(between[i - 1]), step(between[i - 1] >> 5));
             key = i < between.length ? key.connect(out[i], step(between[i]), step(between[i] >> 5)) : key.connect(out[i], 0, 0);
@@ -520,9 +518,9 @@ public class PipeLayingRender {
     /**
      * A power cable from the least air cooler's FE gland (as {@code cable-gland}; {@code -Du}, {@code -Dv} move the gland in its
      * cell) through the cells {@code -Dfaces} names: each cell's leaving face, from the gland's cell on; the last cell ends at
-     * a centred joint, with a supply block after it where {@code -Dsupply=true}. {@code -Dcable=current}: centred joints and
-     * the mod's cell shapes. {@code carried}: ConduitGeometry.carried and the mod's cell shapes. {@code solved}: the
-     * prototype router's points and connector (tools/subblock-router).
+     * a centred joint, with a supply block after it where {@code -Dsupply=true}. {@code -Dcable=current}: centred joints.
+     * {@code solved}: the points {@link SubBlockRoute#solve} chooses. Either way each cell is drawn by
+     * {@link ConduitGeometry#polygons} of its real key, the built mesh.
      */
     private static int[] append(int[] values, int value) {
         var out = Arrays.copyOf(values, values.length + 1);
@@ -562,35 +560,26 @@ public class PipeLayingRender {
         for (int i = 0; i < n; i++) in[i] = i == 0 ? SOUTH : leaving[i - 1] ^ 1;
         double od = medium.outside();
         int[] between = switch (form) {
-            case "carried" -> ConduitGeometry.carried(in, leaving, first, 0);
             // -Dfree=true: the far end takes the cable at any point of its face (an open end, or a block with no fixed terminal).
-            case "solved" -> Boolean.getBoolean("free") ? new SubBlockRouter(od).solve(append(in, leaving[n - 1] ^ 1), append(leaving, -1), first, 0)
-                    : new SubBlockRouter(od).solve(in, leaving, first, 0);
+            case "solved" -> Boolean.getBoolean("free") ? SubBlockRoute.solve(append(in, leaving[n - 1] ^ 1), append(leaving, -1), first, 0, od)
+                    : SubBlockRoute.solve(in, leaving, first, 0, od);
             default -> new int[n - 1];
         };
         int[] cell = {cx, cy, cz};
-        double degrees = 0, least = 9;
+        int bends = 0, mitres = 0;
+        double least = 9;
         for (int i = 0; i < n; i++) {
             int pin = i == 0 ? first : between[i - 1], pout = i < between.length ? between[i] : 0;
-            if (form.equals("solved")) {
-                var curve = SubBlockRouter.cell(in[i], pin, leaving[i], pout, od, 0, 0);
-                degrees += curve.degrees();
-                if (curve.degrees() > 1e-6) least = Math.min(least, curve.radius());
-                place(cell[0], cell[1], cell[2], LineGeometry.conduit(curve.points(), od));
-                var collars = new Mesh();
-                for (int face : new int[]{in[i], leaving[i]}) {
-                    var frame = new Mesh.Frame(SubBlockRouter.point(face, face == in[i] ? pin : pout), LineGeometry.step(face), LineGeometry.ref(face));
-                    collars.hoop(frame, od / 2, .60 * od, -.02, 0, PipeSizes.sides(od), Mesh.Material.FLANGE);
-                }
-                place(cell[0], cell[1], cell[2], LineGeometry.overhanging(collars));
-            } else {
-                var key = new ConduitGeometry.Key(0, 0, medium).connect(in[i], step(pin), step(pin >> 5)).connect(leaving[i], step(pout), step(pout >> 5));
-                place(cell[0], cell[1], cell[2], ConduitGeometry.polygons(key, false));
-            }
+            var curve = SubBlockRoute.cell(in[i], pin, leaving[i], pout, od);
+            bends += curve.bends();
+            if (curve.mitre()) mitres++;
+            if (curve.bends() > 0) least = Math.min(least, curve.radius());
+            var key = new ConduitGeometry.Key(0, 0, medium).connect(in[i], step(pin), step(pin >> 5)).connect(leaving[i], step(pout), step(pout >> 5));
+            place(cell[0], cell[1], cell[2], ConduitGeometry.polygons(key, false));
             var to = LineGeometry.STEPS[leaving[i]];
             for (int k = 0; k < 3; k++) cell[k] += to[k];
         }
-        if (form.equals("solved")) System.out.printf(java.util.Locale.ROOT, "solved: points %s, %.0f degrees of bend, least radius %.3f m%n", Arrays.toString(between), degrees, least);
+        System.out.printf(java.util.Locale.ROOT, "%s: points %s, %d bends, %d ball corners, least radius %.6f m%n", form, Arrays.toString(between), bends, mitres, least);
         if (Boolean.getBoolean("supply")) {
             var supply = new Mesh();
             supply.block(new double[]{cell[0] + .5, cell[1] + .5, cell[2] + .5}, new double[]{.5, 0, 0}, new double[]{0, .5, 0}, new double[]{0, 0, .5}, Mesh.Material.MACHINE);
@@ -740,7 +729,7 @@ public class PipeLayingRender {
             case "cable-route" -> cableRoute(System.getProperty("cable", "current"), System.getProperty("faces", "0,5,5"));
             case "cable-rack-exit" -> {
                 // A power cable on a grid bay's east-west lane -Dlane (4 to 7), out of the bay's east side into a plain cell
-                // that turns south, then two cells on. -Dcable=current|carried as in cable-gland.
+                // that turns south, then two cells on. -Dcable=current (centred joints) or solved (SubBlockRoute.solve).
                 var medium = CableMedium.POWER;
                 int code = PipeSizes.code(medium.outside());
                 var grid = new RackGeometry.Rack(NORTH, RackGeometry.GRID);
@@ -749,7 +738,7 @@ public class PipeLayingRender {
                 cell(world, -1, 0, 0, lane);
                 int first = RackGeometry.point(grid, lane.option(), lane.width(), lane.diameter(), EAST);
                 int[] in = {WEST, NORTH, NORTH}, leave = {SOUTH, SOUTH, SOUTH};
-                int[] between = System.getProperty("cable", "current").equals("carried") ? ConduitGeometry.carried(in, leave, first, 0) : new int[2];
+                int[] between = System.getProperty("cable", "current").equals("solved") ? SubBlockRoute.solve(in, leave, first, 0, medium.outside()) : new int[2];
                 for (int i = 0; i < in.length; i++) {
                     int enter = i == 0 ? first : between[i - 1];
                     var key = new ConduitGeometry.Key(0, 0, medium).connect(in[i], step(enter), step(enter >> 5));
