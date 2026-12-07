@@ -5530,7 +5530,7 @@
   "tutorial.icheme.tour.fluid_device.natural_tower.7": "The status reports the last published operating state.",
   "tutorial.icheme.tour.fluid_device.desalter.1": "Overview shows what enters and leaves the desalter, the water interface and operating conditions.",
   "tutorial.icheme.tour.fluid_device.desalter.2": "Select an oil or water connection on the schematic to inspect its stream.",
-  "tutorial.icheme.tour.fluid_device.desalter.3": "Open a stream's Contents to read its salt and other carried material.",
+  "tutorial.icheme.tour.fluid_device.desalter.3": "Open a stream's Contents: the crude's salt is under Oil, the brine's under Free water.",
   "tutorial.icheme.tour.fluid_device.desalter.4": "In a narrow window, switch between Diagram and Readings.",
   "tutorial.icheme.tour.fluid_device.desalter.5": "Set operating pressure, interface, feed and wash targets in Controls.",
   "tutorial.icheme.tour.fluid_device.desalter.6": "The measured interface shows the last accepted water level.",
