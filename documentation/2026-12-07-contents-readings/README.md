@@ -1,6 +1,6 @@
 # Contents readings: salt, hydrogen chloride and pH (2026-12-07)
 
-**Status:** implemented 2026-12-07 (0.40.2). Branch `claude/competent-almeida-9251c4` from main 0.40.1 (`78119c6ed`), merged into `main` on the owner's "Merge as 0.40.2".
+**Status:** implemented 2026-12-07 (0.40.2). Branch `claude/competent-almeida-9251c4` from main 0.40.1 (`78119c6ed`), merged into `main` on the owner's "Merge as 0.40.2"; the F9 fix merged as 0.40.3 on the owner's "Merge, no lane".
 
 The owner reported that the desalter's brine shows no washed salt, the crude's salt reads wrong ("Salt 213196.7 mg/kg" on
 the desalter's page), the overhead water shows no hydrogen chloride, and the pH stands in for the contents.
@@ -64,6 +64,9 @@ the desalter's page), the overhead water shows no hydrogen chloride, and the pH 
   at the outlet's turn. Commits `b9b51a9bd`, `327d5fa95`. Measured: the brine draws 0.5973 % of the aqueous phase a cycle;
   the oil outlet's water was short by 0.596 % before. The table's age (the phases read on the table's shares until the next
   table) stays by design. Tests `select --since 1874b340f`: 316 tests, 0 failures. Not merged.
+- 2026-12-07, version 0.40.3 (owner: "Merge, no lane"): the F9 fix merged into `main`. The final lane was not run on it:
+  the lane of 0.40.2 ran before this engine change. Tutorial and translation: no change (no player-facing text). The
+  oil outlet's ion share is tested on the hand case only. Not pushed.
 
 ## Code areas
 
