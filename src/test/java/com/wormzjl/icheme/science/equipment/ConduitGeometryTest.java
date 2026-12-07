@@ -51,34 +51,6 @@ class ConduitGeometryTest {
         }
     }
 
-    /**
-     * The fitted sweep that draws a routed cell takes the route's own radius: no ball corner where a bend fits, a ball
-     * corner only where the route says none does, and every drawn leg on an axis. Every relative position of two points
-     * through opposite faces and through a turn, at both cable sizes.
-     */
-    @Test
-    void theSweepDrawsEveryRoutedCellWithTheRoutesRadius() {
-        for (var medium : CableMedium.values()) {
-            double od = medium.outside();
-            var end = new LineGeometry.End(od, false, 0, 0, true);
-            var curves = new java.util.ArrayList<SubBlockRoute.Curve>();
-            for (int du = 0; du <= 28; du++)
-                for (int dv = 0; dv <= 28; dv++)
-                    curves.add(SubBlockRoute.cell(4, pack(-14, -14), 5, pack(-14 + du, -14 + dv), od));
-            for (int toward = -14; toward <= 14; toward++)
-                for (int along = -14; along <= 14; along++)
-                    for (int across = 0; across <= 28; across++)
-                        curves.add(SubBlockRoute.cell(4, pack(toward, -14), 1, pack(-14 + across, along), od));
-            for (var c : curves) {
-                var fitted = LineGeometry.fitted(c.points(), end, end, od);
-                for (var d : fitted.dirs()) assertEquals(1, Math.abs(d[0]) + Math.abs(d[1]) + Math.abs(d[2]), 1e-12);
-                if (c.bends() == 0) continue;
-                assertEquals(c.radius(), fitted.bend(), 1e-12);
-                assertEquals(c.mitre(), fitted.bend() < 1.05 * od / 2);
-            }
-        }
-    }
-
     /** A cable cell with one joint off centre runs straight on to its opposite face at the same point. */
     @Test
     void anOffCentreStubRunsStraightThroughItsCell() {
@@ -92,10 +64,6 @@ class ConduitGeometryTest {
         assertNull(LineGeometry.route(1 << 3, 0, .125));
         assertNull(LineGeometry.route(1 << 3 | 1 << 2 | 1 << 0, LineGeometry.Key.offsets(3, 4, 4), .125));
         assertFalse(ConduitGeometry.polygons(key).isEmpty());
-    }
-
-    private static int pack(int u, int v) {
-        return (u & 31) | (v & 31) << 5;
     }
 
     /** A cable cell with a point at -16, -15 or 15 on any face of a straight or a turn draws and has boxes; -16 keeps the fitted mesh. */

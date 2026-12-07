@@ -131,10 +131,15 @@ public final class ConduitBlockEntity extends ModelledBlockEntity implements Lin
             FluidWorldAuthority.find(server.getServer()).ifPresent(w -> w.controls().loaded(this));
     }
 
+    /** The key the cells around were last re-meshed for, on the client: a packet that leaves the key as it was re-meshes nothing. */
+    private ConduitGeometry.Key meshed;
+
     @Override
     protected void clientGeometryChanged() {
         if (level == null || !level.isClientSide()) return;
         CLIENT_CABLES.add(this);
+        if (geometry.equals(meshed)) return;
+        meshed = geometry;
         remeshAround();
     }
 

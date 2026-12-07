@@ -145,49 +145,10 @@ class CableBendMeshTest {
         var bodies = new ArrayList<List<double[]>>();
         var faceUses = new HashSet<List<Long>>();
         for (var cell : cells) {
-            var b = cell.bends();
-            var body = new ArrayList<double[]>();
+            var body = body(cell, centre, !balls.isEmpty(), faceUses);
+            bendRings(cell, body);
             bodies.add(body);
-            for (var polygon : ConduitGeometry.polygons(cell.key(), false, b)) {
-                var pos = polygon.positions();
-                int count = pos.length / 3;
-                if (polygon.material() == Mesh.Material.FLANGE || polygon.material() == Mesh.Material.OPENING) {
-                    // No collar on a crossed face, from either cell.
-                    for (int face : new int[] {b.chain().a(), b.chain().b()}) {
-                        boolean crossed = face == b.chain().a() ? b.crossedA() : b.crossedB();
-                        if (!crossed) continue;
-                        // A collar or disc of this face: in its plane band and round its joint point.
-                        var pl = plane(new int[] {0, 0, 0}, face);
-                        var joint = cell.key().point(face);
-                        boolean on = true;
-                        for (int v = 0; v < count && on; v++) {
-                            var rel = sub(new double[] {pos[3 * v], pos[3 * v + 1], pos[3 * v + 2]}, joint);
-                            on = Math.abs(pos[3 * v + (int) pl[0]] - pl[1]) < .025 && Math.sqrt(dot(rel, rel)) < .7 * OD;
-                        }
-                        assertFalse(on, "a crossed face carries no collar or disc");
-                    }
-                    continue;
-                }
-                if (polygon.material() != Mesh.Material.PIPE) continue;
-                var vs = new ArrayList<List<Long>>();
-                for (int v = 0; v < count; v++) {
-                    vs.add(vertex(pos, v, cell.at()));
-                    var p = new double[] {pos[3 * v] + cell.at()[0], pos[3 * v + 1] + cell.at()[1], pos[3 * v + 2] + cell.at()[2]};
-                    body.add(p);
-                    double d = Double.POSITIVE_INFINITY;
-                    for (var piece : centre) d = Math.min(d, distance(p, piece));
-                    double least = d;
-                    // Section vertices lie on the tube; texture tiles and block faces cut facets and leave points on them: inside
-                    // the tube by up to a facet's depth, or outside it on a bend's inner side, where a chord between two
-                    // rings stands off by (bend - r)(1 - cos(half a segment)), at most 3.0 mm. A bend 1/128 m off its radius
-                    // moves the tube 7.8 mm.
-                    boolean ok = d > .85 * R && d < R + 3.5e-3 || !balls.isEmpty() && d < CORNER + 1e-6;
-                    assertTrue(ok, () -> "a body vertex lies off the tube: " + Arrays.toString(p) + " at " + least);
-                }
-                var sorted = new ArrayList<>(vs);
-                sorted.sort(Comparator.comparing(Object::toString));
-                assertTrue(faceUses.add(sorted.stream().flatMap(List::stream).toList()), "no polygon is drawn twice");
-            }
+            marked(cell, centre);
         }
         // Every seam between two cells: where one cell's bend reaches through the face, the tube changes hands there, else at
         // the face. Both cells carry the same full section ring at that station (no gap), and neither tube runs past it
@@ -225,6 +186,130 @@ class CableBendMeshTest {
         var legs = b.chain().legs();
         if (r.length == 0) return 0;
         return Math.max(0, face == b.chain().a() ? r[0] - legs[0] : r[r.length - 1] - legs[legs.length - 1]);
+    }
+
+    /**
+     * A cell's body vertices in run coordinates, each on the tube about the centre line; no collar or disc on a crossed
+     * face; no polygon drawn twice ({@code faceUses} spans the run).
+     */
+    private static List<double[]> body(Cell cell, List<double[][]> centre, boolean balls, Set<List<Long>> faceUses) {
+        var b = cell.bends();
+        var body = new ArrayList<double[]>();
+        for (var polygon : ConduitGeometry.polygons(cell.key(), false, b)) {
+            var pos = polygon.positions();
+            int count = pos.length / 3;
+            if (polygon.material() == Mesh.Material.FLANGE || polygon.material() == Mesh.Material.OPENING) {
+                // No collar on a crossed face, from either cell.
+                for (int face : new int[] {b.chain().a(), b.chain().b()}) {
+                    boolean crossed = face == b.chain().a() ? b.crossedA() : b.crossedB();
+                    if (!crossed) continue;
+                    // A collar or disc of this face: in its plane band and round its joint point.
+                    var pl = plane(new int[] {0, 0, 0}, face);
+                    var joint = cell.key().point(face);
+                    boolean on = true;
+                    for (int v = 0; v < count && on; v++) {
+                        var rel = sub(new double[] {pos[3 * v], pos[3 * v + 1], pos[3 * v + 2]}, joint);
+                        on = Math.abs(pos[3 * v + (int) pl[0]] - pl[1]) < .025 && Math.sqrt(dot(rel, rel)) < .7 * OD;
+                    }
+                    assertFalse(on, "a crossed face carries no collar or disc");
+                }
+                continue;
+            }
+            if (polygon.material() != Mesh.Material.PIPE) continue;
+            var vs = new ArrayList<List<Long>>();
+            for (int v = 0; v < count; v++) {
+                vs.add(vertex(pos, v, cell.at()));
+                var p = new double[] {pos[3 * v] + cell.at()[0], pos[3 * v + 1] + cell.at()[1], pos[3 * v + 2] + cell.at()[2]};
+                body.add(p);
+                double d = Double.POSITIVE_INFINITY;
+                for (var piece : centre) d = Math.min(d, distance(p, piece));
+                double least = d;
+                // A coarse bound: texture tiles and block faces cut facets and leave points on them, inside the tube by up to a
+                // facet's depth, or outside it on a bend's inner side, where a chord between two rings stands off by
+                // (bend - r)(1 - cos(half a segment)), at most 3.0 mm. The bend radius itself is proved by bendRings.
+                boolean ok = d > .85 * R && d < R + 3.5e-3 || balls && d < CORNER + 1e-6;
+                assertTrue(ok, () -> "a body vertex lies off the tube: " + Arrays.toString(p) + " at " + least);
+            }
+            var sorted = new ArrayList<>(vs);
+            sorted.sort(Comparator.comparing(Object::toString));
+            assertTrue(faceUses.add(sorted.stream().flatMap(List::stream).toList()), "no polygon is drawn twice");
+        }
+        return body;
+    }
+
+    /** The full section ring of {@code body} at station {@code s} square to {@code n}, quantized. */
+    private static Set<List<Long>> ring(List<double[]> body, double[] s, double[] n) {
+        var ring = new HashSet<List<Long>>();
+        for (var p : body) {
+            var rel = sub(p, s);
+            double along = dot(rel, n), radial = Math.sqrt(Math.max(0, dot(rel, rel) - along * along));
+            if (Math.abs(along) < 1e-7 && Math.abs(radial - R) < 1e-7) ring.add(List.of(q(p[0]), q(p[1]), q(p[2])));
+        }
+        return ring;
+    }
+
+    /**
+     * Each bend that is not a ball corner is drawn with the rule's radius: the tube carries a full section ring at both its
+     * tangent points, the corner less the radius along the leg in and plus it along the leg out (to 1e-7 m).
+     */
+    private static void bendRings(Cell cell, List<double[]> body) {
+        var points = cell.bends().chain().points();
+        var off = new double[] {cell.at()[0], cell.at()[1], cell.at()[2]};
+        for (int k = 1; k + 1 < points.size(); k++) {
+            double radius = cell.bends().radii()[k - 1] / 128.0;
+            if (radius < 1.05 * R) continue;
+            var corner = add(points.get(k), off);
+            var u = unit(sub(points.get(k), points.get(k - 1)));
+            var w = unit(sub(points.get(k + 1), points.get(k)));
+            int bend = k;
+            assertEquals(SIDES, ring(body, sub(corner, scale(u, radius)), u).size(), () -> "bend " + bend + " starts at its radius " + radius + " in " + cell.key());
+            assertEquals(SIDES, ring(body, add(corner, scale(w, radius)), w).size(), () -> "bend " + bend + " ends at its radius " + radius + " in " + cell.key());
+        }
+    }
+
+    /** A marked cell's band lies on its own tube, just outside it. */
+    private static void marked(Cell cell, List<double[][]> centre) {
+        for (var polygon : ConduitGeometry.polygons(cell.key(), true, cell.bends())) {
+            if (polygon.material() != Mesh.Material.GUARD) continue;
+            var pos = polygon.positions();
+            for (int v = 0; v < pos.length; v += 3) {
+                var p = new double[] {pos[v] + cell.at()[0], pos[v + 1] + cell.at()[1], pos[v + 2] + cell.at()[2]};
+                double d = Double.POSITIVE_INFINITY;
+                for (var piece : centre) d = Math.min(d, distance(p, piece));
+                double least = d;
+                assertTrue(d > .85 * R && d < CORNER + 2e-3, () -> "a marker band vertex lies off the tube: " + Arrays.toString(p) + " at " + least);
+            }
+        }
+    }
+
+    /**
+     * Every cell drawn alone (no cable beside it), both media: every relative position of its two points through opposite
+     * faces, every second step of them through a turn: legs on axes, each bend at the rule's radius, the body on the tube.
+     */
+    @Test
+    void everyCellDrawnAloneTakesTheRulesRadius() {
+        for (var medium : CableMedium.values()) {
+            int drawn = 0;
+            for (int du = 0; du <= 28; du++)
+                for (int dv = 0; dv <= 28; dv++) drawn += alone(new ConduitGeometry.Key(0, 0, medium).connect(4, -14, -14).connect(5, -14 + du, -14 + dv));
+            for (int toward = -14; toward <= 14; toward += 2)
+                for (int along = -14; along <= 14; along += 2)
+                    for (int across = 0; across <= 28; across += 2)
+                        drawn += alone(new ConduitGeometry.Key(0, 0, medium).connect(4, toward, -14).connect(1, -14 + across, along));
+            assertTrue(drawn > 3000, "cells drawn by the rule: " + drawn);
+        }
+    }
+
+    private static int alone(ConduitGeometry.Key key) {
+        var b = SubBlockRoute.bends(key, SubBlockRoute.Around.NONE);
+        if (b == null || b.chain().pa() == 0 && b.chain().pb() == 0) return 0;
+        assertTrue(b.unreached());
+        var cell = new Cell(new int[3], key, b);
+        var pieces = pieces(cell);
+        boolean balls = pieces.stream().anyMatch(piece -> piece[0][0] == 2);
+        var body = body(cell, pieces, balls, new HashSet<>());
+        bendRings(cell, body);
+        return 1;
     }
 
     @Test

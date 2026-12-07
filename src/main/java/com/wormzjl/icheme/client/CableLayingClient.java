@@ -497,6 +497,17 @@ public final class CableLayingClient {
                 });
     }
 
+    /** The planned cable cells by place, as the world will hold them: a cell on a rack is no cable cell and lends nothing. */
+    private static Map<BlockPos, ConduitGeometry.Key> planned(
+            net.minecraft.world.level.Level level, List<DataBus.Cable> cables) {
+        var planned = new HashMap<BlockPos, ConduitGeometry.Key>();
+        for (var cable : cables)
+            if (cable.site().lane() == 0
+                    && !(level.getBlockEntity(cable.site().cell()) instanceof PipeRackBlockEntity))
+                planned.put(cable.site().cell(), cable.geometry());
+        return planned;
+    }
+
     public static void draw(PoseStack pose, MultiBufferSource buffers, Vec3 camera) {
         var mc = Minecraft.getInstance();
         if (mc.player == null || mc.screen != null || !holding(mc.player)) return;
@@ -505,10 +516,10 @@ public final class CableLayingClient {
                 var attachment = attachGhost;
                 if (attachment != null) {
                     boolean refused = attachRefused;
-                    var cable =
+                    var wires =
                             ConduitLineBackend.wires(
-                                            mc.level, attachment.layout(), settings().profile())
-                                    .getFirst();
+                                    mc.level, attachment.layout(), settings().profile());
+                    var cable = wires.getFirst();
                     var at = cable.site().cell();
                     DataControlRenderer.draw(
                             pose,
@@ -518,7 +529,7 @@ public final class CableLayingClient {
                             ConduitGeometry.polygons(
                                     cable.geometry(),
                                     ConduitGeometry.markedAt(at.getX(), at.getY(), at.getZ()),
-                                    drawnBends(Map.of(), at, cable.geometry())),
+                                    drawnBends(planned(mc.level, wires), at, cable.geometry())),
                             refused ? 0xff5555 : medium().colour(),
                             135);
                     if (!refused)
@@ -565,10 +576,9 @@ public final class CableLayingClient {
                 }
             }
         }
-        var planned = new HashMap<BlockPos, ConduitGeometry.Key>();
-        for (var list : List.of(ghost, hostGhost))
-            for (var cable : list)
-                if (cable.site().lane() == 0) planned.put(cable.site().cell(), cable.geometry());
+        var run = new ArrayList<DataBus.Cable>(ghost);
+        run.addAll(hostGhost);
+        var planned = planned(mc.level, run);
         for (var cable : ghost) {
             var at = cable.site().cell();
             List<Mesh.Polygon> polygons;
