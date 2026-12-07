@@ -15,6 +15,12 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 
 ## [Unreleased]
 
+## [0.40.3] - 2026-12-07
+
+### Fixed
+
+- The desalter's oil outlet took slightly too little of each phase whenever the brine drew in the same cycle (about 0.6 % of the water in its oil): both outlets now draw from what stood before either drew, and share the free water's salt the same way (`b9b51a9bd`, `327d5fa95`) (`2026-12-07-contents-readings`).
+
 ## [0.40.2] - 2026-12-07
 
 ### Changed

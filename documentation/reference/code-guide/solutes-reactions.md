@@ -142,10 +142,11 @@ stream and a column's products read the same numbers, the oil's per kg of oil an
   an acid gas the aqueous row (scope `FREE`). A scope's moles are the stock's moles times the state's share of the carrier
   in that scope, so a junction reads on its buffer; `TankOutlets.contents` reads a junction's phases and free water the same
   way.
-- **A desalter unit's outlets** (`DesalterOperation.cycle`, step 7): each outlet takes each tag by its carrier's mole share
-  drawn, except a dissolved or acid-gas tag on the water where the contents hold free water: that goes with
-  `min(1, fractions[AQ])`, the share of the aqueous phase the outlet draws; the water dissolved in the oil it draws carries
-  none.
+- **A desalter unit's outlets** (`DesalterOperation.cycle`, step 7, `DesalterOperation.draw`): each outlet draws its
+  fractions of the phases as they stood before the cycle's draws, and takes each tag by its carrier's mole share of what
+  stands, except a dissolved or acid-gas tag on the water where the contents hold free water: that goes with its fraction
+  of the aqueous phase over the fraction the outlets before it left, `min(1, fractions[AQ] / (1 − drawn))`; the water
+  dissolved in the oil it draws carries none.
 - **Units** (`TagUnits`): sulfur, nitrogen, asphaltenes, resins and the cracked share in wt%; salt in mg of sodium chloride
   per kg; the acid number in mg KOH/g; every other tag in mg/kg. The readings, the composition card's contents table and a
   carrier's hover, the crude's entries, the desalter's meters and the column pages read this one table.
@@ -280,4 +281,4 @@ Numbers and their notes: [FORMATS.md](../FORMATS.md).
 - A record whose law uses or makes no tag (`Ionisation`, `Equilibrium`, `Cracking`) is skipped by the tag pass's record
   loop and by `Reactions`' first-order sites; its own path applies it.
 
-**Snapshot:** `922602312`, 2026-12-07.
+**Snapshot:** `327d5fa95`, 2026-12-07.
