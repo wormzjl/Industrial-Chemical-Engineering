@@ -151,22 +151,22 @@ public final class LineGeometry {
         return polygons;
     }
 
-    /** Conduit uses the fitted pipe mesh unless a continuous offset sweep fits its single cell. */
-    static List<Polygon> conduit(int joints, long offsets, double outside, @Nullable ConduitBend bend) {
+    /**
+     * A conduit cell: where {@code routed} and it has one or two joints with a point off centre, its body follows the
+     * cell's axis-leg centre line ({@link #route}); a centred cell and a junction keep the fitted pipe mesh.
+     */
+    static List<Polygon> conduit(int joints, long offsets, double outside, boolean routed) {
         int drawn = joints;
         if (Integer.bitCount(drawn) == 0) drawn = 48;
         else if (Integer.bitCount(drawn) == 1) drawn |= 1 << (Integer.numberOfTrailingZeros(drawn) ^ 1);
+        var route = routed ? route(joints, offsets, outside) : null;
+        if (route != null) offsets = stub(joints, offsets);
         var key = new Key(Kind.PIPE, 5, drawn, PipeSizes.code(outside), 0, 0, false, offsets);
         int sides = PipeSizes.sides(outside);
         var fittings = new Mesh();
         var out = new ArrayList<Polygon>();
-        if (bend == null) out.addAll(polygons(key));
-        else {
-            var body = new Mesh();
-            body.run(true);
-            bend.draw(body, sides);
-            out.addAll(body.cell(0, 0, 0));
-        }
+        if (route == null) out.addAll(polygons(key));
+        else out.addAll(conduit(route, outside));
         for (int face = 0; face < 6; face++) if (key.connected(face)) {
             var frame = new Frame(point(key, face), step(face), ref(face));
             fittings.hoop(frame, outside / 2, .60 * outside, -.02, 0, sides, Material.FLANGE);
@@ -175,6 +175,26 @@ public final class LineGeometry {
         }
         out.addAll(overhanging(fittings));
         return List.copyOf(out);
+    }
+
+    /**
+     * The centre line of a plain conduit cell with one or two joints and a point off centre ({@link SubBlockRoute#cell}),
+     * or null. A one-joint cell runs straight on to the opposite face at its joint's point.
+     */
+    static @Nullable List<double[]> route(int joints, long offsets, double outside) {
+        int count = Integer.bitCount(joints);
+        if (count < 1 || count > 2) return null;
+        int a = Integer.numberOfTrailingZeros(joints), b = count == 2 ? Integer.numberOfTrailingZeros(joints & ~(1 << a)) : a ^ 1;
+        int pa = (int) (offsets >> 10 * a) & 1023, pb = count == 2 ? (int) (offsets >> 10 * b) & 1023 : pa;
+        if (pa == 0 && pb == 0) return null;
+        return SubBlockRoute.cell(a, pa, b, pb, outside).points();
+    }
+
+    /** A one-joint cell's offsets with its open far face at the joint's point; other cells' unchanged. */
+    static long stub(int joints, long offsets) {
+        if (Integer.bitCount(joints) != 1) return offsets;
+        int a = Integer.numberOfTrailingZeros(joints), b = a ^ 1;
+        return offsets & ~(1023L << 10 * b) | (offsets >> 10 * a & 1023) << 10 * b;
     }
 
     /** A conduit lead with face-normal end legs, swept by the same fitted-line mesher as rack pipes. */

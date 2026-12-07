@@ -15,6 +15,7 @@ import com.wormzjl.icheme.runtime.instrument.InstrumentHosts;
 import com.wormzjl.icheme.runtime.instrument.Sensor;
 import com.wormzjl.icheme.science.equipment.CableMedium;
 import com.wormzjl.icheme.science.equipment.ConduitGeometry;
+import com.wormzjl.icheme.science.equipment.SubBlockRoute;
 import com.wormzjl.icheme.world.level.block.entity.ConduitBlockEntity;
 import com.wormzjl.icheme.world.level.block.ControlPanelBlock;
 import com.wormzjl.icheme.world.level.block.DisplayPanelBlock;
@@ -234,8 +235,8 @@ public final class YardKit {
     }
 
     /**
-     * Each socket's off-centre point carried along the plain chain of two-joint cells it starts, as the laying tool lays it
-     * ({@link ConduitGeometry#carried}). A chain ends before a junction, a kept cable or a cell with a second socket, at
+     * The face points of the plain chain of two-joint cells each socket starts, chosen as the laying tool chooses them
+     * ({@link SubBlockRoute#solve}). A chain ends before a junction, a kept cable or a cell with a second socket, at
      * that cell's point, or at the next socket's cell, with that socket's point.
      */
     private static void carry(Map<BlockPos, ConduitGeometry.Key> joints, List<DataPort> ports, Set<BlockPos> kept) {
@@ -281,8 +282,8 @@ public final class YardKit {
                 face = leave ^ 1;
             }
             if (cells.size() < 2) continue;
-            var between = ConduitGeometry.carried(in.stream().mapToInt(i -> i).toArray(),
-                    out.stream().mapToInt(i -> i).toArray(), first, last);
+            var between = SubBlockRoute.solve(in.stream().mapToInt(i -> i).toArray(),
+                    out.stream().mapToInt(i -> i).toArray(), first, last, CableMedium.DATA.outside());
             for (int i = 0; i < between.length; i++) {
                 int u = signed5(between[i] & 31), v = signed5(between[i] >> 5 & 31);
                 joints.put(cells.get(i), joints.get(cells.get(i)).connect(out.get(i), u, v));

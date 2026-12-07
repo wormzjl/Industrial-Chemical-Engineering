@@ -60,9 +60,12 @@ public final class ConduitGeometry {
 
     static List<Polygon> polygons(Key key, boolean marked, boolean plainConduit) {
         double outside = key.medium().outside();
-        var bend = plainConduit ? ConduitBend.fit(key.joints(), key.offsets(), outside) : null;
-        var body = LineGeometry.conduit(key.joints(), key.offsets(), outside, bend);
+        var body = LineGeometry.conduit(key.joints(), key.offsets(), outside, plainConduit);
         var out = new ArrayList<>(finish(body));
+        // A routed one-joint cell's open far face takes its joint's point, where the mesh's stub ends.
+        var drawnKey = plainConduit && LineGeometry.route(key.joints(), key.offsets(), outside) != null
+                ? new Key(key.joints(), LineGeometry.stub(key.joints(), key.offsets()), key.medium())
+                : key;
         int drawn = key.joints();
         if (drawn == 0) drawn = 48;
         else if (Integer.bitCount(drawn) == 1)
@@ -73,7 +76,7 @@ public final class ConduitGeometry {
                         && mark(
                                 out,
                                 body,
-                                key.point(face),
+                                drawnKey.point(face),
                                 LineGeometry.step(face),
                                 LineGeometry.ref(face),
                                 key.medium())) break;
@@ -167,83 +170,6 @@ public final class ConduitGeometry {
 
     private static int signed(int value) {
         return value >= 16 ? value - 32 : value;
-    }
-
-    /**
-     * Steps of 1/32 m a carried offset may lie toward the side a later turn leaves through: it leaves 6/32 m, 1.5 ×
-     * {@link #OUTSIDE}, between the point and that face. An offset is carried at all only through a turn where one
-     * continuous bend does not fit.
-     */
-    public static final int KEEP = 10;
-
-    /**
-     * The joint points of one run of plain cable cells in route order, an off-centre end point carried along the run. A
-     * turn takes the whole offset where one continuous bend ({@link ConduitBend#fit}) fits; else it keeps the offset that
-     * lies across its plane, so it stays one flat elbow, and the first straight cell takes the rest as one offset bend. {@code in[i]} is cell i's face toward the cell before it ({@code in[0]} the fixed first joint's
-     * face, or -1 for an open start); {@code out[i]} the face toward the next cell ({@code out[n-1]} the fixed last joint's
-     * face, or -1). {@code first} and {@code last} are the packed points on those fixed faces. Element i of the result is
-     * the packed point on the face between cell i and cell i+1; 0 is the centre. Where both ends are off-centre with only
-     * turns between, the first end's carry holds.
-     */
-    public static int[] carried(int[] in, int[] out, int first, int last) {
-        int n = in.length;
-        if (out.length != n) throw new IllegalArgumentException("Unequal cable run faces");
-        var between = new int[Math.max(0, n - 1)];
-        if (n < 2) return between;
-        walk(in, out, first, between, false);
-        var rin = new int[n];
-        var rout = new int[n];
-        for (int i = 0; i < n; i++) {
-            rin[i] = out[n - 1 - i];
-            rout[i] = in[n - 1 - i];
-        }
-        var reversed = new int[n - 1];
-        for (int i = 0; i < n - 1; i++) reversed[i] = between[n - 2 - i];
-        walk(rin, rout, last, reversed, true);
-        for (int i = 0; i < n - 1; i++) between[i] = reversed[n - 2 - i];
-        return between;
-    }
-
-    private static int axis(int face) {
-        return face < 2 ? 1 : face < 4 ? 2 : 0;
-    }
-
-    private static void walk(int[] in, int[] out, int start, int[] between, boolean onlyFree) {
-        var carried = new int[3];
-        if (in[0] >= 0) {
-            int a = axis(in[0]);
-            carried[(a + 1) % 3] = signed(start & 31);
-            carried[(a + 2) % 3] = signed(start >> 5 & 31);
-        }
-        for (int i = 0; i < in.length - 1; i++) {
-            if (carried[0] == 0 && carried[1] == 0 && carried[2] == 0) return;
-            var next = new int[3];
-            if (out[i] != (in[i] ^ 1) && carried[3 - axis(in[i]) - axis(out[i])] != 0) {
-                int a = axis(in[i]), b = axis(out[i]), c = 3 - a - b;
-                // The turn takes the whole offset where one continuous bend from the entering point to the centre fits.
-                long whole = LineGeometry.Key.offsets(in[i], carried[(a + 1) % 3], carried[(a + 2) % 3]);
-                if (ConduitBend.fit(1 << in[i] | 1 << out[i], whole, OUTSIDE) != null) {
-                    if (onlyFree && between[i] != 0) return;
-                    between[i] = 0;
-                    return;
-                }
-                int keep = carried[c];
-                for (int j = i + 1; j < in.length; j++) {
-                    if (out[j] < 0 || out[j] == (in[j] ^ 1)) break;
-                    if (axis(out[j]) == c) {
-                        int s = (out[j] & 1) == 1 ? 1 : -1;
-                        if (s * keep > KEEP) keep = s * KEEP;
-                        break;
-                    }
-                }
-                next[c] = keep;
-            }
-            int b = axis(out[i]);
-            int packed = (next[(b + 1) % 3] & 31) | (next[(b + 2) % 3] & 31) << 5;
-            if (onlyFree && between[i] != 0) return;
-            between[i] = packed;
-            carried = next;
-        }
     }
 
     public static List<Polygon> path(List<double[]> points) {
@@ -433,8 +359,23 @@ public final class ConduitGeometry {
 
     /** The drawn conduit envelope, also used by removal previews. */
     public static List<double[]> boxes(Key key) {
-        var bend = ConduitBend.fit(key.joints(), key.offsets(), key.medium().outside());
-        return bend == null ? fittedBoxes(key) : bend.boxes();
+        double outside = key.medium().outside();
+        var route = LineGeometry.route(key.joints(), key.offsets(), outside);
+        if (route == null) return fittedBoxes(key);
+        // A box round each straight leg of the drawn centre line.
+        double h = Math.min(15 / 32.0, Math.max(outside / 2, 3 / 32.0));
+        var boxes = new ArrayList<double[]>(route.size() - 1);
+        for (int i = 1; i < route.size(); i++) {
+            var a = route.get(i - 1);
+            var b = route.get(i);
+            var box = new double[6];
+            for (int k = 0; k < 3; k++) {
+                box[k] = Math.max(0, Math.min(a[k], b[k]) - h);
+                box[k + 3] = Math.min(1, Math.max(a[k], b[k]) + h);
+            }
+            boxes.add(box);
+        }
+        return List.copyOf(boxes);
     }
 
     private static List<double[]> fittedBoxes(Key key) {

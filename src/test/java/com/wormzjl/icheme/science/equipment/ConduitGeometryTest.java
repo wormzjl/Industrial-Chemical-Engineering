@@ -6,22 +6,17 @@ import org.junit.jupiter.api.Test;
 
 class ConduitGeometryTest {
     @Test
-    void motorServiceCornersSweepBetweenTheSavedCollarRings() {
+    void motorServiceCornersRunOnAxesBetweenTheSavedCollarRings() {
         // Fresh yard: M-103 and the pumparound power run turn between DOWN and NORTH.
         int down = 0, north = 2;
-        var centered = new ConduitGeometry.Key(1 << down, 0);
         for (var medium : CableMedium.values()) {
             for (int sideways : new int[]{1, 9}) {
-                var key = new ConduitGeometry.Key(centered.joints(), 0, medium)
-                        .connect(north, sideways, -10);
-                var bend = ConduitBend.fit(key.joints(), key.offsets(), medium.outside());
-                assertNotNull(bend, "The saved connection should fit without a joint sphere");
-                var first = bend.rings().getFirst();
-                var last = bend.rings().getLast();
-                assertArrayEquals(new double[]{.5, 0, .5}, first.origin(), 1e-9);
-                assertArrayEquals(new double[]{.5 + sideways / 32.0, .1875, 0}, last.origin(), 1e-9);
-                assertArrayEquals(new double[]{0, 1, 0}, first.axis(), 1e-9);
-                assertArrayEquals(new double[]{0, 0, -1}, last.axis(), 1e-9);
+                var key = new ConduitGeometry.Key(1 << down, 0, medium).connect(north, sideways, -10);
+                var route = LineGeometry.route(key.joints(), key.offsets(), medium.outside());
+                assertNotNull(route, "An off-centre two-joint cable cell follows its routed centre line");
+                assertArrayEquals(new double[]{.5, 0, .5}, route.getFirst(), 1e-9);
+                assertArrayEquals(new double[]{.5 + sideways / 32.0, .1875, 0}, route.getLast(), 1e-9);
+                assertLegsOnAxes(route);
 
                 var body = ConduitGeometry.polygons(key, false).stream()
                         .filter(p -> p.material() == Mesh.Material.PIPE).toList();
@@ -35,8 +30,6 @@ class ConduitGeometryTest {
                                 "The conduit must meet every vertex on the collar ring");
                     }
                 }
-                var interior = bend.rings().get(bend.rings().size() / 2).at(0, bend.radius(), 0);
-                assertTrue(body.stream().anyMatch(p -> hasVertex(p, interior)));
                 for (var facet : body) {
                     var vertices = facet.positions();
                     for (int i = 0; i < vertices.length; i += 3) {
@@ -50,61 +43,59 @@ class ConduitGeometryTest {
         }
     }
 
+    private static void assertLegsOnAxes(java.util.List<double[]> points) {
+        for (int k = 1; k < points.size(); k++) {
+            int moved = 0;
+            for (int axis = 0; axis < 3; axis++) if (Math.abs(points.get(k)[axis] - points.get(k - 1)[axis]) > 1e-12) moved++;
+            assertEquals(1, moved, "every drawn leg lies on one axis");
+        }
+    }
+
+    /**
+     * The fitted sweep that draws a routed cell takes the route's own radius: no ball corner where a bend fits, a ball
+     * corner only where the route says none does, and every drawn leg on an axis. Every relative position of two points
+     * through opposite faces and through a turn, at both cable sizes.
+     */
+    @Test
+    void theSweepDrawsEveryRoutedCellWithTheRoutesRadius() {
+        for (var medium : CableMedium.values()) {
+            double od = medium.outside();
+            var end = new LineGeometry.End(od, false, 0, 0, true);
+            var curves = new java.util.ArrayList<SubBlockRoute.Curve>();
+            for (int du = 0; du <= 28; du++)
+                for (int dv = 0; dv <= 28; dv++)
+                    curves.add(SubBlockRoute.cell(4, pack(-14, -14), 5, pack(-14 + du, -14 + dv), od));
+            for (int toward = -14; toward <= 14; toward++)
+                for (int along = -14; along <= 14; along++)
+                    for (int across = 0; across <= 28; across++)
+                        curves.add(SubBlockRoute.cell(4, pack(toward, -14), 1, pack(-14 + across, along), od));
+            for (var c : curves) {
+                var fitted = LineGeometry.fitted(c.points(), end, end, od);
+                for (var d : fitted.dirs()) assertEquals(1, Math.abs(d[0]) + Math.abs(d[1]) + Math.abs(d[2]), 1e-12);
+                if (c.bends() == 0) continue;
+                assertEquals(c.radius(), fitted.bend(), 1e-12);
+                assertEquals(c.mitre(), fitted.bend() < 1.05 * od / 2);
+            }
+        }
+    }
+
+    /** A cable cell with one joint off centre runs straight on to its opposite face at the same point. */
+    @Test
+    void anOffCentreStubRunsStraightThroughItsCell() {
+        var key = new ConduitGeometry.Key(0, 0, CableMedium.POWER).connect(3, -11, -10);
+        var route = LineGeometry.route(key.joints(), key.offsets(), CableMedium.POWER.outside());
+        assertEquals(2, route.size());
+        assertArrayEquals(new double[]{.5 - 11 / 32.0, .5 - 10 / 32.0, 1}, route.get(0), 1e-12);
+        assertArrayEquals(new double[]{.5 - 11 / 32.0, .5 - 10 / 32.0, 0}, route.get(1), 1e-12);
+        // A centred cell, a centred stub and a junction keep the fitted pipe mesh.
+        assertNull(LineGeometry.route(new ConduitGeometry.Key(0, 0).connect(3, 0, 0).connect(2, 0, 0).joints(), 0, .125));
+        assertNull(LineGeometry.route(1 << 3, 0, .125));
+        assertNull(LineGeometry.route(1 << 3 | 1 << 2 | 1 << 0, LineGeometry.Key.offsets(3, 4, 4), .125));
+        assertFalse(ConduitGeometry.polygons(key).isEmpty());
+    }
+
     private static int pack(int u, int v) {
         return (u & 31) | (v & 31) << 5;
-    }
-
-    @Test
-    void anAirCoolersGlandOffsetIsCarriedThroughTheTurnIntoTheFirstStraightCell() {
-        // Gland on the south face of the entry cell, 11 steps west and 10 down; the run drops, then heads east.
-        int[] in = {3, 1, 4}, out = {0, 5, 5};
-        var points = ConduitGeometry.carried(in, out, pack(-11, -10), 0);
-        // On faces 0 and 1, u is z and v is x: the drop keeps x = -11 and starts at the centre along z.
-        assertArrayEquals(new int[] {pack(0, -11), 0}, points);
-    }
-
-    @Test
-    void aCarriedOffsetTowardALaterTurnsExitIsLimited() {
-        var east = ConduitGeometry.carried(new int[] {3, 1, 4}, new int[] {0, 5, 5}, pack(14, -10), 0);
-        assertEquals(pack(0, ConduitGeometry.KEEP), east[0]);
-        var west = ConduitGeometry.carried(new int[] {3, 1, 5}, new int[] {0, 4, 4}, pack(14, -10), 0);
-        assertEquals(pack(0, 14), west[0]);
-    }
-
-    @Test
-    void aStraightFirstCellTakesTheWholeOffset() {
-        assertArrayEquals(new int[] {0}, ConduitGeometry.carried(new int[] {3, 3}, new int[] {2, 2}, pack(-11, -10), 0));
-    }
-
-    @Test
-    void withTwoOffCentreEndsAndOnlyTurnsBetweenTheFirstEndHolds() {
-        // Cell 0 enters from the south and drops; cell 1 enters from above and leaves east, both ends off-centre and each
-        // 4/32 m or 6/32 m from the face its turn leaves through, so neither turn fits one bend.
-        int first = pack(-11, -10), last = pack(12, 9);
-        assertArrayEquals(new int[] {pack(0, -11)},
-                ConduitGeometry.carried(new int[] {3, 1}, new int[] {0, 5}, first, last));
-        // Reversed, the east end holds: the rise keeps z = 9 and starts at the centre along x.
-        assertArrayEquals(new int[] {pack(9, 0)},
-                ConduitGeometry.carried(new int[] {5, 0}, new int[] {1, 3}, last, first));
-    }
-
-    @Test
-    void aTurnWhereOneBendFitsTakesTheWholeOffset() {
-        // The cooler's gland turning up, away from the face it lies near: one continuous bend fits, nothing is carried.
-        assertArrayEquals(new int[] {0}, ConduitGeometry.carried(new int[] {3, 0}, new int[] {1, 1}, pack(-11, -10), 0));
-    }
-
-    @Test
-    void theCarriedEntryCellDrawsAsOneFlatElbow() {
-        var entry = new ConduitGeometry.Key(0, 0, CableMedium.POWER).connect(3, -11, -10).connect(0, 0, -11);
-        var drop = new ConduitGeometry.Key(0, 0, CableMedium.POWER).connect(1, 0, -11).connect(5, 0, 0);
-        var run = new ConduitGeometry.Key(0, 0, CableMedium.POWER).connect(4, 0, 0).connect(5, 0, 0);
-        for (var key : new ConduitGeometry.Key[] {entry, drop, run})
-            assertFalse(ConduitGeometry.polygons(key).isEmpty());
-        assertEquals(entry.point(3)[0], entry.point(0)[0], 1e-9);
-        assertEquals(entry.point(0)[0], drop.point(1)[0], 1e-9);
-        assertEquals(.5 - 11 / 32.0, entry.point(0)[0], 1e-9);
-        assertFalse(ConduitGeometry.polygons(entry.connect(4, 0, 0)).isEmpty());
     }
 
     private static boolean hasVertex(Mesh.Polygon polygon, double[] point) {

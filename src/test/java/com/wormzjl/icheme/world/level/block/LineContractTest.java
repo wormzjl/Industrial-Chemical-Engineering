@@ -230,10 +230,10 @@ class LineContractTest {
     }
 
     @Test
-    void aCableCarriesAnOffCentreEndThroughItsFirstTurnAndAPipeDoesNot() {
-        // The gland lies south of the entry cell, 11 steps west and 10 down; the line drops, then heads east.
+    void aCableTakesTheRoutersPointsAndAPipeDoesNot() {
+        // The gland lies south of the entry cell, 11 steps west and 10 down; the line drops, then heads east to an open end.
         int gland = (-11 & 31) | (-10 & 31) << 5;
-        int carried = (-11 & 31) << 5; // on the down and up faces u is z and v is x
+        int kept = (-11 & 31) << 5; // the drop keeps x = -11: on the down and up faces u is z and v is x
         for (var profile : LineProfile.values()) {
             var first =
                     new PipeAnchor(
@@ -281,8 +281,15 @@ class LineContractTest {
             long east = cells.get(1).points() >> 50 & 1023, west = cells.get(2).points() >> 40 & 1023;
             assertEquals(down, up, profile.name());
             assertEquals(east, west, profile.name());
-            assertEquals(profile == LineProfile.FLUID ? 0 : carried, down, profile.name());
+            if (profile != LineProfile.FLUID)
+                assertArrayEquals(
+                        new int[] {(int) down, (int) east},
+                        SubBlockRoute.solve(new int[] {3, 1, 4}, new int[] {0, 5, -1}, gland, 0, profile.medium().outside()),
+                        profile.name());
+            assertEquals(profile == LineProfile.FLUID ? 0 : kept, down, profile.name());
             assertEquals(0, east, profile.name());
+            // The open end's stub runs straight: its far face takes the point it enters at.
+            assertEquals(west, cells.get(2).points() >> 50 & 1023, profile.name());
         }
     }
 

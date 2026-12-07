@@ -64,10 +64,12 @@ public record LineLayout(
     }
 
     /**
-     * A cable's off-centre end points carried along each run of plain cells ({@link ConduitGeometry#carried}); the two
-     * cells on each shared face get the same point.
+     * The face points of each run of plain cable cells, chosen by least cost ({@link SubBlockRoute#solve}); the two cells on
+     * each shared face get the same point. An open end's cell gets the solved point on its far face too, so its stub runs
+     * straight.
      */
-    private static void carry(List<Cell> cells, List<BlockPos> path, int startJoint, int endJoint) {
+    private static void carry(
+            List<Cell> cells, List<BlockPos> path, int startJoint, int endJoint, double outside) {
         int n = cells.size();
         for (int a = 0; a < n; ) {
             if (cells.get(a).site().lane() != 0) {
@@ -89,11 +91,14 @@ public record LineLayout(
                     out[length - 1] < 0
                             ? 0
                             : (int) (cells.get(b).points() >> 10 * out[length - 1]) & 1023;
-            var between = ConduitGeometry.carried(in, out, first, last);
+            var between = SubBlockRoute.solve(in, out, first, last, outside);
             for (int i = 0; i < between.length; i++) {
                 set(cells, a + i, out[i], between[i]);
                 set(cells, a + i + 1, in[i + 1], between[i]);
             }
+            if (between.length > 0 && in[0] < 0) set(cells, a, out[0] ^ 1, between[0]);
+            if (between.length > 0 && out[length - 1] < 0)
+                set(cells, b, in[length - 1] ^ 1, between[between.length - 1]);
             a = b + 1;
         }
     }
@@ -266,7 +271,8 @@ public record LineLayout(
                     cells,
                     path,
                     start.placement().end().joint(),
-                    end.placement().end().joint());
+                    end.placement().end().joint(),
+                    settings.profile().medium().outside());
         var hosts = mergeHosts(connections);
         return hosts.refusal() != null
                 ? new Built(null, hosts.refusal())
