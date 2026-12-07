@@ -122,10 +122,12 @@ public final class TankOutlets {
     /**
      * What a vessel's leaving stream {@code leaving} carries of its stock {@code node}'s tags, by the engine's donor rule
      * ({@code TagTransport}): per carrier and scope the stream takes the stock's tag per mole of the carrier in that scope,
-     * times its own moles of it there. A bound tag's scope is every phase; a dissolved tag's the liquids (on the water, its
-     * aqueous row alone where the vessel holds free water); an acid gas's the liquids where the vessel holds liquid of the
-     * carrier, else the gas. The stock's tags or, stating none, its default contents; account tags stay out. The committed
-     * stock and the accepted stream only: no flash, no solve. Null where it reads nothing.
+     * times its own moles of it there. A bound tag's scope is every phase; a dissolved tag's the liquids; an acid gas's the
+     * liquids where the vessel holds liquid of the carrier, else the gas; on the water, a dissolved tag and an acid gas ride
+     * its aqueous row alone where the vessel holds free water (scope FREE: they are the free water's ions). Every tag of the
+     * stock goes by this rule, an account's too, its debt included, so the stream reads the ions the vessel's water holds
+     * and its pH follows from them. The stock's tags or, stating none, its default contents. The committed stock and the
+     * accepted stream only: no flash, no solve. Null where it reads nothing.
      */
     public static FluidView.@org.jetbrains.annotations.Nullable Contents leaving(com.wormzjl.icheme.science.solute.StockContents.Axis axis,PassiveNetwork.Reservoir node,FluidView.Port leaving,List<String> components) {
         var model=axis.tags();int n=model.carrierCount();
@@ -140,13 +142,12 @@ public final class TankOutlets {
         var buffer=node.inventory().moles();var total=state.totals();
         var kg=new double[model.tagCount()][n];
         for(int t=0;t<model.tagCount();t++) {
-            if(model.accountAt(t))continue;
             var kind=model.tags().get(t).tagClass();
             for(int c=0;c<n;c++) {
                 double have=held.get(t,c);if(have==0||!(total[c]>0))continue;
                 double sent,share;
                 if(kind==com.wormzjl.icheme.science.solute.TagKind.TagClass.BOUND){sent=rows[0][c]+rows[1][c]+rows[2][c];share=1;}
-                else if(kind==com.wormzjl.icheme.science.solute.TagKind.TagClass.DISSOLVED&&c==water&&freeWater){sent=rows[1][c];share=aq[c]/total[c];}
+                else if(c==water&&freeWater){sent=rows[1][c];share=aq[c]/total[c];}
                 else if(kind==com.wormzjl.icheme.science.solute.TagKind.TagClass.DISSOLVED||oil[c]+aq[c]>0){sent=rows[0][c]+rows[1][c];share=(oil[c]+aq[c])/total[c];}
                 else{sent=rows[2][c];share=gas[c]/total[c];}
                 double scope=buffer[c]*share;

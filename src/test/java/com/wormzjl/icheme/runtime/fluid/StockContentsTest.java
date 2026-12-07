@@ -341,4 +341,34 @@ class StockContentsTest {
         assertEquals(2.56, inVessel.ph(), .01, "0.00274 mol of hydrogen chloride in 1 kg of water");
         assertEquals(inVessel.ph(), inJunction.ph(), 1e-9, "the junction's water reads the vessel's pH");
     }
+
+    /**
+     * Package B (CONTENTS_READINGS_REVIEW.md, F5): a wet vessel's water outlet carries the ions its water holds. A vessel of
+     * 1 kg of water with 0.00274 mol of acid held as the ion account {@code acid_chloride} on the water: an aqueous draw
+     * reads the vessel's pH, 2.56, as the tag pass moves the account with the free water (scope FREE), not near 7.
+     */
+    @Test
+    void aWetVesselsWaterOutletReadsTheVesselsPh() {
+        var model = MODEL.tagModel();int water = model.water();
+        var n = new double[MODEL.componentCount()];
+        n[water] = 1 / model.molarMassAt(water);
+        var state = MODEL.flashTP(298.15, 2e5, n, () -> {});
+        var kg = new double[model.tagCount()][model.carrierCount()];
+        kg[tag("acid_chloride")][water] = .00274 * model.tags().get(tag("acid_chloride")).molarMass();
+        var plain = new PassiveNetwork.Reservoir(1, 0, state);
+        var vessel = new PassiveNetwork.Reservoir(1, 0, state, PassiveNetwork.NodeKind.RESERVOIR, plain.inventory().withTags(model.set(kg)));
+        var aq = state.aqueousAmountsView();
+        assertTrue(aq[water] > 0, "the vessel holds free water");
+        var names = MODEL.components();
+        var rows = new double[3][names.size()];
+        for (int c = 0; c < rows[1].length; c++) rows[1][c] = 1e-3 * aq[c];
+        var outlet = TankOutlets.leaving(AXIS, vessel, new FluidView.Port("LIQUID", 298.15, 2e5, 1e-3, rows, new double[]{0, 1e-6, 0}), names);
+        var inVessel = TankOutlets.contents(AXIS, vessel);
+        assertNotNull(outlet);
+        assertNotNull(inVessel);
+        assertEquals(2.56, inVessel.ph(), .01, "0.00274 mol of acid as its ion in 1 kg of water");
+        assertEquals(inVessel.ph(), outlet.ph(), .01, "the water outlet reads the vessel's pH");
+        for (var carrier : outlet.carriers())
+            for (var tag : carrier.tags()) assertFalse(model.accountAt(model.indexOf(tag.id())), tag.id() + ": an account tag stays out of the carriers");
+    }
 }
