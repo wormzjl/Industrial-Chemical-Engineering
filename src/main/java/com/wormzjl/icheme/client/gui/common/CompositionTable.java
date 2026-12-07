@@ -25,6 +25,8 @@ public final class CompositionTable {
     private final List<String> ids, hints;
     /** A table that folds under its heading (a stream's Contents): its mark, and whether its rows show. */
     private final boolean folding, open;
+    /** Each row's kind: a group's heading row (true) names its group alone, in the heading's colour, on no band. */
+    private final boolean[] groups;
 
     private CompositionTable(List<String[]> rows) {
         this(rows, java.util.Collections.nCopies(rows.size(), null), java.util.Collections.nCopies(rows.size(), ""));
@@ -35,7 +37,14 @@ public final class CompositionTable {
     }
 
     private CompositionTable(List<String[]> rows, List<String> ids, List<String> hints, boolean folding, boolean open) {
+        this(rows, ids, hints, folding, open, null);
+    }
+
+    private CompositionTable(List<String[]> rows, List<String> ids, List<String> hints, boolean folding, boolean open, boolean @org.jetbrains.annotations.Nullable [] groups) {
         if (ids.size() != rows.size() || hints.size() != rows.size()) throw new IllegalArgumentException("A table's ids and hovers on its rows");
+        if (groups != null && groups.length != rows.size()) throw new IllegalArgumentException("A table's group rows on its rows");
+        if (groups != null && groups.length > 0 && groups[0]) throw new IllegalArgumentException("A table's heading is no group row");
+        this.groups = groups == null ? new boolean[rows.size()] : groups.clone();
         this.rows = List.copyOf(rows);
         this.ids = java.util.Collections.unmodifiableList(new ArrayList<>(ids));
         this.hints = List.copyOf(hints);
@@ -48,7 +57,7 @@ public final class CompositionTable {
      * before the heading, the rows shown only while {@code open}.
      */
     public CompositionTable folding(boolean open) {
-        return new CompositionTable(rows, ids, hints, true, open);
+        return new CompositionTable(rows, ids, hints, true, open, groups);
     }
 
     /** Whether the table folds under its heading. */
@@ -66,6 +75,14 @@ public final class CompositionTable {
         return new CompositionTable(rows, java.util.Collections.nCopies(rows.size(), null), hints);
     }
 
+    /**
+     * As {@link #rows(List, List)}, with group rows: {@code groups[i]} marks row {@code i} as a group's heading (its first cell
+     * its name, the others empty), drawn in the heading's colour on no band; the bands count again after it.
+     */
+    public static CompositionTable rows(List<String[]> rows, List<String> hints, boolean[] groups) {
+        return new CompositionTable(rows, java.util.Collections.nCopies(rows.size(), null), hints, false, true, groups);
+    }
+
     /** These rows with each component row's hover from {@code hint} (null or "" for none), by its component id. */
     public CompositionTable withComponentHints(Function<String, String> hint) {
         var next = new ArrayList<String>(hints);
@@ -75,7 +92,7 @@ public final class CompositionTable {
             var text = hint.apply(id);
             next.set(i, text == null ? "" : text);
         }
-        return new CompositionTable(rows, ids, next, folding, open);
+        return new CompositionTable(rows, ids, next, folding, open, groups);
     }
 
     /** Each row's component id, in row order (null for the heading or a message). */
@@ -129,14 +146,14 @@ public final class CompositionTable {
         if (folding && !open)
             return place(List.<String[]>of(new String[]{rows.getFirst()[0]}), width, m, true, new int[0], List.of())
                     .withHints(List.of(hints.getFirst())).withMark(Mark.CLOSED);
-        var placed = place(rows, width, m, true, new int[0], List.of()).withHints(hints);
+        var placed = place(rows, width, m, true, new int[0], List.of(), groups).withHints(hints);
         return folding ? placed.withMark(Mark.OPEN) : placed;
     }
 
     /** A folding heading's mark: none, closed (pointing right) or open (pointing down). */
     enum Mark { NONE, CLOSED, OPEN }
 
-    private record Line(List<List<String>> cells, int height, int colour, List<String> note, boolean stacked) {
+    private record Line(List<List<String>> cells, int height, int colour, List<String> note, boolean stacked, boolean group) {
     }
 
     static final class Placed {
@@ -167,6 +184,27 @@ public final class CompositionTable {
 
         int headingHeight() {
             return lines.getFirst().height();
+        }
+
+        /** Row {@code row}'s height, px. */
+        int rowHeight(int row) {
+            return lines.get(row).height();
+        }
+
+        /** Whether row {@code row} is a group's heading row. */
+        boolean group(int row) {
+            return lines.get(row).group();
+        }
+
+        /**
+         * Whether row {@code row} lies on a band: every second entry after the heading, counted again from each group row; the
+         * heading and a group row never.
+         */
+        boolean banded(int row) {
+            if (row <= 0 || lines.get(row).group()) return false;
+            int entry = 0;
+            for (int k = row; k > 0 && !lines.get(k).group(); k--) entry++;
+            return entry % 2 == 0;
         }
 
         /** Whether a cell's line is wider than its column on {@code m} (a cut): the gates' check. */
@@ -215,7 +253,7 @@ public final class CompositionTable {
                 }
                 if (y >= box.bottom()) break;
                 boolean header = row == 0;
-                if (row > 0 && row % 2 == 0) c.fill(box.x(), y - 2, box.right(), y + line.height() - 2, DialogColumns.BAND);
+                if (banded(row)) c.fill(box.x(), y - 2, box.right(), y + line.height() - 2, DialogColumns.BAND);
                 int x = box.x() + 3;
                 // A folding heading's mark before its name: pointing right while closed, down while open.
                 int indent = header && mark != Mark.NONE ? MARK : 0;
@@ -232,7 +270,7 @@ public final class CompositionTable {
                 for (int i = 0; i < line.cells().size(); i++) {
                     int dy = line.stacked() && i > 0 ? line.cells().getFirst().size() * PITCH : 0;
                     int colour = header ? (i == 0 && selectedPhase ? Palette.ACCENT : Palette.MUTED)
-                            : i == 0 ? line.colour() : Palette.ACCENT;
+                            : line.group() ? Palette.MUTED : i == 0 ? line.colour() : Palette.ACCENT;
                     int right = x + widths[i];
                     for (var cell : line.cells().get(i)) {
                         c.text(cell, i == 0 ? x + indent : right - PAD - m.width(cell), y + dy, colour);
@@ -253,6 +291,11 @@ public final class CompositionTable {
 
     /** The same rows can also lay out a basic readout with coloured entries and supplemental notes. */
     static Placed place(List<String[]> rows, int width, Measure m, boolean allowStack, int[] colours, List<String> notes) {
+        return place(rows, width, m, allowStack, colours, notes, null);
+    }
+
+    /** As the overload before, with {@code groups} marking the group rows (null: none). */
+    static Placed place(List<String[]> rows, int width, Measure m, boolean allowStack, int[] colours, List<String> notes, boolean @org.jetbrains.annotations.Nullable [] groups) {
         int[] widths = widths(rows, width, m);
         int tailWidth = Arrays.stream(widths).skip(1).sum();
         if (allowStack && widths.length > 1 && widths[0] + tailWidth > width && tailWidth + PAD < width)
@@ -272,11 +315,14 @@ public final class CompositionTable {
                 int room = stackedRow && col == 0 ? width : widths[col];
                 cells.add(m.wrap(rows.get(row)[col], room - PAD));
             }
-            int lineCount = stackedRow ? cells.getFirst().size() + cells.stream().skip(1).mapToInt(List::size).max().orElse(0)
+            boolean group = groups != null && row < groups.length && groups[row];
+            // A group row is its name alone: its empty cells take no line of their own, stacked or not.
+            int lineCount = group ? cells.getFirst().size()
+                    : stackedRow ? cells.getFirst().size() + cells.stream().skip(1).mapToInt(List::size).max().orElse(0)
                     : cells.stream().mapToInt(List::size).max().orElse(1);
             List<String> note = notes.isEmpty() || row == 0 ? List.of() : m.wrap(notes.get(row - 1), width - 10);
             int pitch = (lineCount + note.size()) * PITCH;
-            lines.add(new Line(cells, pitch, row < colours.length ? colours[row] : Palette.TEXT, note, stackedRow));
+            lines.add(new Line(cells, pitch, row < colours.length ? colours[row] : Palette.TEXT, note, stackedRow, group));
             height += pitch;
         }
         return new Placed(widths, lines, height);

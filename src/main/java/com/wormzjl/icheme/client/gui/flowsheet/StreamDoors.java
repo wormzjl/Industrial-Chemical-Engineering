@@ -112,6 +112,7 @@ public final class StreamDoors {
         var cells = new ArrayList<String[]>();
         var hints = new ArrayList<String>();
         var headings = new java.util.HashSet<Integer>();
+        var groups = new java.util.HashSet<Integer>();
         headings.add(0);
         if (phase == 3) {
             for (var row : solidRows(x, solved)) {
@@ -134,15 +135,19 @@ public final class StreamDoors {
             cells.add(new String[]{tr.apply("contents_heading", new Object[0]), tr.apply("contents_value", new Object[0]), tr.apply("contents_unit", new Object[0])});
             hints.add(tr.apply(contents.stated() ? "contents.hint" : "contents.default_hint", new Object[0]));
             for (var row : rows) {
+                if (row.heading()) groups.add(cells.size());
                 cells.add(new String[]{tr.apply("contents_" + row.key(), new Object[0]), row.value(), row.unit()});
                 hints.add(tr.apply("contents_" + row.key() + ".hint", new Object[0]));
             }
         }
-        return new Rows(cells, hints, headings);
+        return new Rows(cells, hints, headings, groups);
     }
 
-    /** Rows of three cells on 12 px; a heading has its line under it, and a heading after the first a gap of {@link #HEADING_GAP} above it. */
-    record Rows(List<String[]> cells, List<String> hints, java.util.Set<Integer> headings) {
+    /**
+     * Rows of three cells on 12 px; a heading has its line under it, and a heading after the first a gap of {@link #HEADING_GAP}
+     * above it; a group's heading row (the Contents' Oil and Free water) its name alone in the heading's colour.
+     */
+    record Rows(List<String[]> cells, List<String> hints, java.util.Set<Integer> headings, java.util.Set<Integer> groups) {
         static final int PITCH = 12, HEADING_GAP = 6;
 
         /** Row {@code row}'s text top from the table's top. */
@@ -175,7 +180,7 @@ public final class StreamDoors {
                 int x = box.x() + 3;
                 for (int i = 0; i < widths.length; i++) {
                     String cell = m.cut(cells.get(r)[i], widths[i] - 4);
-                    int colour = heading ? Palette.MUTED : i == 0 ? Palette.TEXT : Palette.ACCENT;
+                    int colour = heading || groups.contains(r) ? Palette.MUTED : i == 0 ? Palette.TEXT : Palette.ACCENT;
                     c.text(cell, i == 0 ? x : x + widths[i] - 4 - m.width(cell), y, colour);
                     x += widths[i];
                 }

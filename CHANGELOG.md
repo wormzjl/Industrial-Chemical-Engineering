@@ -15,6 +15,25 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 
 ## [Unreleased]
 
+## [0.40.3] - 2026-12-07
+
+### Fixed
+
+- The desalter's oil outlet took slightly too little of each phase whenever the brine drew in the same cycle (about 0.6 % of the water in its oil): both outlets now draw from what stood before either drew, and share the free water's salt the same way (`b9b51a9bd`, `327d5fa95`) (`2026-12-07-contents-readings`).
+
+## [0.40.2] - 2026-12-07
+
+### Changed
+
+- The Contents table shows two groups, Oil and Free water: the oil's rows per kg of oil, and the free water's Salt (as sodium chloride), Hydrogen chloride, Ammonia, Caustic and pH per kg of free water, the pH worked out from those rows. A desalter's brine now shows the salt it washed out, and a column's sour water its hydrogen chloride (`922602312`) (`2026-12-07-contents-readings`).
+
+### Fixed
+
+- A stream entering a vessel from a pipe junction showed its contents many times too high (salt in the hundreds of thousands of mg/kg): it was read against the junction's state instead of its buffer (`28f24d32f`) (`2026-12-07-contents-readings`).
+- A pipe junction's own pH read far too low for the same reason (`12a586fad`) (`2026-12-07-contents-readings`).
+- The desalter's oil outlet took some of the washed salt with the water dissolved in the oil; that salt now stays with the free water and leaves in the brine (`4c615ab90`) (`2026-12-07-contents-readings`).
+- A wet vessel's water outlet read a pH near 7 while the vessel read acid: the stream dropped the dissolved acid. It now carries it (`b9965cfb6`) (`2026-12-07-contents-readings`).
+
 ## [0.40.1] - 2026-12-07
 
 ### Fixed

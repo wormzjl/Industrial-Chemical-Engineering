@@ -674,21 +674,24 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
                 if(last==null||last.tags()==null)continue;
                 held=last.tags();moles=last.product().moles();
             } else continue;
-            var tagged=tagged(axis,OperationView.CompositionKind.of(s.port()),s.index(),held,moles,s.port()==Port.SOUR_WATER?r.sourPh:Double.NaN);
+            var tagged=tagged(axis,OperationView.CompositionKind.of(s.port()),s.index(),held,moles,s.port()==Port.SOUR_WATER,s.port()==Port.SOUR_WATER?r.sourPh:Double.NaN);
             if(tagged!=null&&out.size()<OperationView.MAX_TAGGED)out.add(tagged);
         }
         return out;
     }
-    /** A stream of {@code moles} holding {@code held} as a view's contents; {@code ph} its free water's (NaN: none); null where it reads nothing. */
-    private OperationView.@Nullable Tagged tagged(com.wormzjl.icheme.science.solute.StockContents.Axis axis,OperationView.CompositionKind kind,int index,TagSet held,double[] moles,double ph) {
+    /**
+     * A stream of {@code moles} holding {@code held} as a view's contents; null where it reads nothing. Only the sour water
+     * ({@code free}) holds free water: its water is the free water's and its pH is {@code ph}, the column's own (NaN: none).
+     * Every other product (the off gas's water vapour and its molecular acid among them) and the feed pass none.
+     */
+    private OperationView.@Nullable Tagged tagged(com.wormzjl.icheme.science.solute.StockContents.Axis axis,OperationView.CompositionKind kind,int index,TagSet held,double[] moles,boolean free,double ph) {
         int water=axis.tags().water();double oil=0;
         for(int c=0;c<moles.length;c++)if(axis.oil()[c])oil+=Math.max(0,moles[c]);
-        double aqueous=Math.max(0,moles[water]);
+        double aqueous=free?Math.max(0,moles[water]):0;
         var stock=new com.wormzjl.icheme.science.solute.StockContents.Stock(held,moles,oil,aqueous,aqueous*axis.tags().molarMassAt(water),Double.NaN);
         var reading=com.wormzjl.icheme.science.solute.StockContents.of(axis,stock);
         if(reading==null)return null;
-        if(!Double.isNaN(ph))reading=new com.wormzjl.icheme.science.solute.StockContents.Reading(reading.sulfur(),reading.nickel(),reading.vanadium(),reading.asphaltenes(),reading.resins(),
-                reading.cracked(),reading.hydrolysableChloride(),reading.cokeFines(),reading.acidNumber(),reading.salt(),ph,reading.stated());
+        if(!Double.isNaN(ph))reading=reading.withPh(ph);
         var carriers=new ArrayList<OperationView.Carrier>();
         for(var c:com.wormzjl.icheme.science.solute.StockContents.carriers(axis,stock)) {
             var shares=new ArrayList<OperationView.Share>();

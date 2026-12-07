@@ -74,7 +74,13 @@ final class VesselOverviewRender {
             out.add(sheet("desalter" + suffix, compact, (d, s) -> drawDesalter(d, "Running", false, java.util.Set.of(), false)));
             out.add(sheet("desalter-readings" + suffix, compact, (d, s) -> drawDesalter(d, "Running", false, java.util.Set.of(), true)));
             out.add(sheet("desalter-salt" + suffix, compact, (d, s) -> drawDesalter(d, "Running", false, java.util.Set.of("crude_in", "crude_out"), false)));
+            // The Contents in two groups (batch 2026-12-07-contents-readings): the vessel's both, the sour wash water's and the brine's.
+            out.add(sheet("desalter-water" + suffix, compact, (d, s) -> drawDesalter(d, "Running", false, java.util.Set.of("brine_out"), false)));
+            out.add(sheet("desalter-sour" + suffix, compact, (d, s) -> drawDesalter(d, "Running", false, java.util.Set.of("wash_in"), false)));
+            out.add(sheet("desalter-held" + suffix, compact, (d, s) -> drawDesalter(d, "Running", false, java.util.Set.of("inventory"), false)));
         }
+        out.add(new GuiPrototypes.Prototype(PREFIX + "desalter-water-tall", 720, 900,
+                (d, s) -> drawDesalter(d, "Running", false, java.util.Set.of("inventory", "wash_in", "brine_out"), false), true));
         out.add(new GuiPrototypes.Prototype(PREFIX + "desalter-tall", 720, 720,
                 (d, s) -> drawDesalter(d, "Running", false, java.util.Set.of("crude_in", "crude_out"), false), true));
         out.add(sheet("drum-accessories-minimum", true, (d, s) -> draw(d, drum(false, false), false, true, false)));
@@ -278,7 +284,9 @@ final class VesselOverviewRender {
         java.util.function.Function<String, String> names = id -> catalog.name(id).english().replace(" (estimated)", "");
         java.util.function.BiFunction<String, Object[], String> tr = (key, args) -> t.get(key, args);
         var cards = new ArrayList<CompositionCard<String, CompositionPhase>>();
-        var held = new FluidView.Contents(1.5, 15.0, 40.0, 4.0, 6.0, null, 2.4, null, null, 14.9, 7.6, true);
+        // The contents in both groups (batch 2026-12-07-contents-readings): the oil's, and the free water's washed salt with a
+        // little caustic.
+        var held = new FluidView.Contents(1.5, 15.0, 40.0, 4.0, 6.0, null, 2.4, null, null, 14.9, 7.6, 2700.0, 0.0, 0.0, 5.0, true);
         cards.add(OperationReadouts.vesselCard("inventory", t.get("overview.inventory"), true,
                 VesselComposition.inventory(s.view().state(), COMPONENTS, WEIGHTS), null, units, GuiPrototypes.DIALOG, names, order, compact)
                 .withContents(com.wormzjl.icheme.client.gui.common.ContentsTable.table(held, tr), id -> null, open.contains("inventory")));
@@ -287,13 +295,15 @@ final class VesselOverviewRender {
         double[] cut = {0, 0, 0, 0, 0, .4 * crude / .189, .4 * crude / .288, .2 * crude / .52};
         var streams = List.of(
                 new Stream("crude_in", new double[][]{cut, {0, 0, 0, .002 * crude / .018, 0, 0, 0, 0}, new double[8]},
-                        new FluidView.Contents(1.5, 15.0, 40.0, 4.0, 6.0, null, 25.0, null, null, 150.0, null, true)),
+                        new FluidView.Contents(1.5, 15.0, 40.0, 4.0, 6.0, null, 25.0, null, null, 150.0, null, null, null, null, null, true)),
+                // The wash water is the column's sour water, as refiners reuse it: hydrogen chloride 973 mg/kg, pH 1.57.
                 new Stream("wash_in", new double[][]{new double[8], {0, 0, 0, wash / .018, 0, 0, 0, 0}, new double[8]},
-                        new FluidView.Contents(null, null, null, null, null, null, null, null, null, null, 7.0, true)),
+                        new FluidView.Contents(null, null, null, null, null, null, null, null, null, null, 1.57, 0.0, 973.0, 12.0, 0.0, true)),
                 new Stream("crude_out", new double[][]{cut, {0, 0, 0, .002 * crude / .018, 0, 0, 0, 0}, new double[8]},
-                        new FluidView.Contents(1.5, 15.0, 40.0, 4.0, 6.0, null, 2.4, null, null, 14.9, null, true)),
+                        new FluidView.Contents(1.5, 15.0, 40.0, 4.0, 6.0, null, 2.4, null, null, 14.9, null, null, null, null, null, true)),
+                // The brine with a little oil: the oil's rows from the oil it carries, the free water's washed salt.
                 new Stream("brine_out", new double[][]{new double[8], {0, 0, 0, wash / .018, 0, 0, 0, 0}, new double[8]},
-                        new FluidView.Contents(null, null, null, null, null, null, null, null, null, 2700.0, 6.9, true)));
+                        new FluidView.Contents(1.5, 15.0, 40.0, 4.0, 6.0, null, 2.4, null, null, 14.9, 6.9, 2700.0, 0.0, 0.0, 0.0, true)));
         for (var stream : streams) {
             var sample = VesselComposition.stream(stream.rows(), 393.15, 1_420_000.0, COMPONENTS, WEIGHTS);
             cards.add(OperationReadouts.vesselCard(stream.key(), t.get("overview.desalter." + stream.key()), false, sample, null,
@@ -303,6 +313,12 @@ final class VesselOverviewRender {
         var reading = CompositionCard.layout(cards, table.w(), d.m, compact || CompositionCard.compactFor(table.w()));
         var scroll = scroll(d, bounds, reading.height());
         if (!open.isEmpty() && !d.end) scroll.scrollTo(reading.headerOffset(open.stream().sorted().findFirst().orElseThrow(), table.h()));
+        // Scrolled to its end, one open card shows its Contents' last rows: the glass stops where the next card begins.
+        var cardOrder = List.of("inventory", "crude_in", "wash_in", "crude_out", "brine_out");
+        if (d.end && open.size() == 1) {
+            int next = cardOrder.indexOf(open.iterator().next()) + 1;
+            if (next > 0 && next < cardOrder.size()) scroll.scrollTo(Math.max(0, reading.headerOffset(cardOrder.get(next), 0) - table.h()));
+        }
         d.c.clip(bounds);
         reading.draw(d.c, table, scroll.offset(), d.m, d.skin, null);
         d.c.unclip();

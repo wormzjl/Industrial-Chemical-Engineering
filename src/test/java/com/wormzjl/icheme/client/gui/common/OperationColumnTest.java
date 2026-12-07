@@ -542,7 +542,7 @@ public class OperationColumnTest {
         var distillate = new OperationView.Composition(OperationView.CompositionKind.DISTILLATE, 0, List.of(new OperationView.Fraction("crude_pc01", 1, 1)),
                 new StreamState(332.15, 250_000, ReadingSource.NOZZLE, List.of(), 105, 8.6));
         var tagged = new OperationView.Tagged(OperationView.CompositionKind.BOTTOMS, 0,
-                new com.wormzjl.icheme.science.solute.StockContents.Reading(2.9, 61.0, 160.0, 15.8, Double.NaN, Double.NaN, 30.1, Double.NaN, Double.NaN, 98.2, Double.NaN, true),
+                new com.wormzjl.icheme.science.solute.StockContents.Reading(2.9, 61.0, 160.0, 15.8, Double.NaN, Double.NaN, 30.1, Double.NaN, Double.NaN, 98.2, Double.NaN, Double.NaN, Double.NaN, Double.NaN, Double.NaN, true),
                 List.of(new OperationView.Carrier("crude_pc11", List.of(new OperationView.Share("sulfur", .031), new OperationView.Share("nickel", 7e-5)), false)));
         var view = loaded(designs().getLast()).withReadings(List.of(distillate, bottoms), null, null).withContents(List.of(tagged));
         int width = 420;

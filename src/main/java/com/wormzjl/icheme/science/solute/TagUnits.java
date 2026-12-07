@@ -40,6 +40,15 @@ public final class TagUnits {
     public static final Unit FINES = new Unit("fines", "mg/kg", 1e6, 1);
     public static final Unit CRACKED = new Unit("cracked", "wt%", 100, 2);
     public static final Unit PH = new Unit("ph", "", 1, 2);
+    /**
+     * The free water's rows, mg per kg of the free water (batch 2026-12-07-contents-readings): its salt as sodium chloride, the
+     * hydrogen chloride, the ammonia and the caustic it holds. {@link StockContents#of} gives them in mg/kg (scale 1e6 from kg
+     * per kg); the table shows them as they come.
+     */
+    public static final Unit WATER_SALT = new Unit("water_salt", "mg/kg", 1e6, 1);
+    public static final Unit WATER_ACID = new Unit("water_acid", "mg/kg", 1e6, 1);
+    public static final Unit WATER_BASE = new Unit("water_base", "mg/kg", 1e6, 1);
+    public static final Unit WATER_CAUSTIC = new Unit("water_caustic", "mg/kg", 1e6, 1);
 
     /** The rows of an oil's Contents, in their order (salt counts the hydrolysable chloride's chlorine too). */
     public static final List<Unit> ROWS = List.of(SULFUR, NICKEL, VANADIUM, ASPHALTENES, SALT, HYDROLYSABLE, RESINS, ACID, FINES, CRACKED);

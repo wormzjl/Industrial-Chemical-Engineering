@@ -281,4 +281,137 @@ class StockContentsTest {
         double salt = 0;for (var carrier : liquid.carriers()) salt += carrier.kgPerKg("salt");
         assertTrue(salt > 0, "the liquid draw carries the salt");
     }
+
+    /**
+     * A junction's buffer stands on another amount than its property state (PassiveNetwork.mintedJunction: the state's
+     * composition at the buffer's mass), and its tags stand on the buffer. The stream it gives reads the same contents as the
+     * same stream from a vessel of that state: the crude's own salt, not the salt times the buffer over the state (a
+     * candidate for the 213 196.7 mg/kg the owner read on the desalter's page, 2026-12-07; not confirmed there).
+     */
+    @Test
+    void aStreamFromAJunctionReadsItsBuffersContentsNotTheBufferOverItsState() {
+        var device = PhysicalFluidTopology.Device.builder(1, new PhysicalFluidTopology.Position("minecraft:overworld", 0, 64, 0), TopologyCompiler.Kind.GENERATOR,
+                PhysicalFluidTopology.Direction.EAST, new PipeResistance.Geometry(1, .05, PipeResistance.DEFAULT_ROUGHNESS_METRES, 0), new FlowControl.Passive()).build();
+        var vessel = new FluidDeviceSpec(1, 600, 2e5, preset().moleFractions()).withContents(preset().contents()).initialize(device, MODEL, () -> {});
+        var names = MODEL.components();
+        var state = vessel.state();
+        double buffer = 1421.2;
+        var moles = vessel.inventory().moles().clone();
+        for (int c = 0; c < moles.length; c++) moles[c] *= buffer;
+        var kg = vessel.inventory().tags().kg();
+        for (var row : kg) for (int c = 0; c < row.length; c++) row[c] *= buffer;
+        var junction = new PassiveNetwork.Reservoir(2, 0, state, PassiveNetwork.NodeKind.JUNCTION,
+                new PassiveNetwork.Inventory(state.volume(), moles, buffer * vessel.inventory().internalEnergy()).withTags(MODEL.tagModel().set(kg)));
+        var oil = state.liquidAmountsView();var aq = state.aqueousAmountsView();
+        int n = names.size();
+        var rows = new double[3][n];
+        for (int c = 0; c < n; c++) {rows[0][c] = 1e-3 * oil[c];rows[1][c] = 1e-3 * aq[c];}
+        var port = new FluidView.Port("LIQUID", 600.0, 2e5, 1, rows, new double[]{1e-3, 0, 0});
+        var fromVessel = TankOutlets.leaving(AXIS, vessel, port, names);
+        var fromJunction = TankOutlets.leaving(AXIS, junction, port, names);
+        assertNotNull(fromVessel);
+        assertNotNull(fromJunction);
+        assertTrue(fromVessel.salt() > 0 && fromVessel.sulfur() > 0, "the liquid draw carries salt and sulfur");
+        assertEquals(fromVessel.salt(), fromJunction.salt(), 1e-9 * fromVessel.salt(), "salt, mg of sodium chloride per kg of oil");
+        assertEquals(fromVessel.sulfur(), fromJunction.sulfur(), 1e-9 * fromVessel.sulfur(), "sulfur, wt%");
+        System.out.printf(Locale.ROOT, "junction stream contents: salt %.4f mg/kg (vessel %.4f), sulfur %.4f wt%% (vessel %.4f)%n",
+                fromJunction.salt(), fromVessel.salt(), fromJunction.sulfur(), fromVessel.sulfur());
+    }
+
+    /**
+     * A junction's own Contents reads its free water's pH on the buffer's water, as it reads the acid on the buffer: acid
+     * water in a junction reads the pH the same water reads in a vessel, not log10(buffer over state) below it.
+     */
+    @Test
+    void aJunctionsWaterReadsItsPhOnItsBuffer() {
+        int water = MODEL.tagModel().water();
+        var n = new double[MODEL.componentCount()];
+        n[water] = 1 / MODEL.tagModel().molarMassAt(water);n[component("HydrogenChloride")] = .00274;
+        var state = MODEL.flashTP(298.15, 2e5, n, () -> {});
+        var vessel = new PassiveNetwork.Reservoir(1, 0, state);
+        double buffer = 1421.2;
+        var moles = vessel.inventory().moles().clone();
+        for (int c = 0; c < moles.length; c++) moles[c] *= buffer;
+        var junction = new PassiveNetwork.Reservoir(2, 0, state, PassiveNetwork.NodeKind.JUNCTION,
+                new PassiveNetwork.Inventory(state.volume(), moles, buffer * vessel.inventory().internalEnergy()));
+        var inVessel = TankOutlets.contents(AXIS, vessel);
+        var inJunction = TankOutlets.contents(AXIS, junction);
+        assertNotNull(inVessel);
+        assertNotNull(inJunction);
+        assertEquals(2.56, inVessel.ph(), .01, "0.00274 mol of hydrogen chloride in 1 kg of water");
+        assertEquals(inVessel.ph(), inJunction.ph(), 1e-9, "the junction's water reads the vessel's pH");
+    }
+
+    /**
+     * Package A (batch 2026-12-07-contents-readings): the free water's rows, mg per kg of the free water, and its pH from the
+     * same amounts. Salt: 2.0e-3 kg of salt and 0.4e-3 kg of hydrolysable chloride (as Cl) on the water in 1 kg of free water,
+     * 1e6 x 2.4e-3 x 58.443 / 35.453 = 3 956.3 mg of sodium chloride per kg. Hydrogen chloride: 0.00274 mol in 1 kg, 1e6 x
+     * 0.036461 x 0.00274 = 99.90 mg/kg at pH 2.56; with 0.001 mol owed on the ion account, 0.00174 mol, 63.44 mg/kg at pH
+     * 2.76. An oil alone reads none of the four.
+     */
+    @Test
+    void theFreeWatersRowsReadMgPerKgOfWaterAndItsPhFollowsFromThem() {
+        var model = MODEL.tagModel();int water = model.water();double kw = AXIS.kw(298.15);double perKg = 1 / model.molarMassAt(water);
+        var n = new double[MODEL.componentCount()];n[water] = perKg;
+        var kg = new double[model.tagCount()][model.carrierCount()];
+        kg[tag("salt")][water] = 2.0e-3;kg[tag("hydrolysable_chloride")][water] = .4e-3;
+        var salted = StockContents.of(AXIS, new StockContents.Stock(model.set(kg), n, 0, perKg, 1, kw));
+        assertNotNull(salted);assertTrue(salted.water());assertFalse(salted.oil());
+        assertEquals(1e6 * 2.4e-3 * 58.443 / 35.453, salted.waterSalt(), 1e-9, "the water's salt as sodium chloride");
+        assertEquals(3956.3, salted.waterSalt(), .05);
+        assertEquals(0, salted.waterAcid(), 0, "no acid");assertEquals(7, salted.ph(), .01, "neutral");
+        assertTrue(Double.isNaN(salted.salt()), "no oil: no oil salt");
+        // The acid as its compound: 99.90 mg/kg, pH 2.56.
+        n[component("HydrogenChloride")] = .00274;
+        var acid = StockContents.of(AXIS, new StockContents.Stock(null, n, 0, perKg, 1, kw));
+        assertEquals(1e6 * model.molarMassAt(component("HydrogenChloride")) * .00274, acid.waterAcid(), 1e-9, "hydrogen chloride, mg/kg");
+        assertEquals(99.90, acid.waterAcid(), .005);
+        assertEquals(2.56, acid.ph(), .01);
+        assertEquals(0, acid.waterBase(), 0);
+        // A debt on the ion account is taken off the compound: 0.00174 mol, 63.44 mg/kg, pH 2.76.
+        var debt = new double[model.tagCount()][model.carrierCount()];
+        debt[tag("acid_chloride")][water] = -.001 * model.tags().get(tag("acid_chloride")).molarMass();
+        var owed = StockContents.of(AXIS, new StockContents.Stock(model.set(debt), n, 0, perKg, 1, kw));
+        assertEquals(63.44, owed.waterAcid(), .005, "the debt off the compound");
+        assertEquals(2.76, owed.ph(), .01);
+        assertEquals(-Math.log10(owed.waterAcid() / 1e6 / model.molarMassAt(component("HydrogenChloride"))), owed.ph(), .001, "the pH follows from the row");
+        // An oil alone: none of the four.
+        var oil = crude(0);
+        var dry = StockContents.of(AXIS, stock(tags(oil), oil, 0, Double.NaN));
+        assertTrue(Double.isNaN(dry.waterSalt()) && Double.isNaN(dry.waterAcid()) && Double.isNaN(dry.waterBase()) && Double.isNaN(dry.waterCaustic()), "an oil alone: no water rows");
+        assertFalse(dry.water());
+        // The copies keep every field but the one they set.
+        assertEquals(1.0, owed.withPh(1.0).ph(), 0);assertEquals(owed.waterAcid(), owed.withPh(1.0).waterAcid(), 0);
+        assertFalse(owed.asDefault().stated());assertEquals(owed.waterAcid(), owed.asDefault().waterAcid(), 0);
+    }
+
+    /**
+     * Package B (CONTENTS_READINGS_REVIEW.md, F5): a wet vessel's water outlet carries the ions its water holds. A vessel of
+     * 1 kg of water with 0.00274 mol of acid held as the ion account {@code acid_chloride} on the water: an aqueous draw
+     * reads the vessel's pH, 2.56, as the tag pass moves the account with the free water (scope FREE), not near 7.
+     */
+    @Test
+    void aWetVesselsWaterOutletReadsTheVesselsPh() {
+        var model = MODEL.tagModel();int water = model.water();
+        var n = new double[MODEL.componentCount()];
+        n[water] = 1 / model.molarMassAt(water);
+        var state = MODEL.flashTP(298.15, 2e5, n, () -> {});
+        var kg = new double[model.tagCount()][model.carrierCount()];
+        kg[tag("acid_chloride")][water] = .00274 * model.tags().get(tag("acid_chloride")).molarMass();
+        var plain = new PassiveNetwork.Reservoir(1, 0, state);
+        var vessel = new PassiveNetwork.Reservoir(1, 0, state, PassiveNetwork.NodeKind.RESERVOIR, plain.inventory().withTags(model.set(kg)));
+        var aq = state.aqueousAmountsView();
+        assertTrue(aq[water] > 0, "the vessel holds free water");
+        var names = MODEL.components();
+        var rows = new double[3][names.size()];
+        for (int c = 0; c < rows[1].length; c++) rows[1][c] = 1e-3 * aq[c];
+        var outlet = TankOutlets.leaving(AXIS, vessel, new FluidView.Port("LIQUID", 298.15, 2e5, 1e-3, rows, new double[]{0, 1e-6, 0}), names);
+        var inVessel = TankOutlets.contents(AXIS, vessel);
+        assertNotNull(outlet);
+        assertNotNull(inVessel);
+        assertEquals(2.56, inVessel.ph(), .01, "0.00274 mol of acid as its ion in 1 kg of water");
+        assertEquals(inVessel.ph(), outlet.ph(), .01, "the water outlet reads the vessel's pH");
+        for (var carrier : outlet.carriers())
+            for (var tag : carrier.tags()) assertFalse(model.accountAt(model.indexOf(tag.id())), tag.id() + ": an account tag stays out of the carriers");
+    }
 }
