@@ -50,6 +50,56 @@ class ConduitGeometryTest {
         }
     }
 
+    private static int pack(int u, int v) {
+        return (u & 31) | (v & 31) << 5;
+    }
+
+    @Test
+    void anAirCoolersGlandOffsetIsCarriedThroughTheTurnIntoTheFirstStraightCell() {
+        // Gland on the south face of the entry cell, 11 steps west and 10 down; the run drops, then heads east.
+        int[] in = {3, 1, 4}, out = {0, 5, 5};
+        var points = ConduitGeometry.carried(in, out, pack(-11, -10), 0);
+        // On faces 0 and 1, u is z and v is x: the drop keeps x = -11 and starts at the centre along z.
+        assertArrayEquals(new int[] {pack(0, -11), 0}, points);
+    }
+
+    @Test
+    void aCarriedOffsetTowardALaterTurnsExitIsLimited() {
+        var east = ConduitGeometry.carried(new int[] {3, 1, 4}, new int[] {0, 5, 5}, pack(14, -10), 0);
+        assertEquals(pack(0, ConduitGeometry.KEEP), east[0]);
+        var west = ConduitGeometry.carried(new int[] {3, 1, 5}, new int[] {0, 4, 4}, pack(14, -10), 0);
+        assertEquals(pack(0, 14), west[0]);
+    }
+
+    @Test
+    void aStraightFirstCellTakesTheWholeOffset() {
+        assertArrayEquals(new int[] {0}, ConduitGeometry.carried(new int[] {3, 3}, new int[] {2, 2}, pack(-11, -10), 0));
+    }
+
+    @Test
+    void withTwoOffCentreEndsAndOnlyTurnsBetweenTheFirstEndHolds() {
+        // Cell 0 enters from the south and drops; cell 1 enters from above and leaves east, both ends off-centre.
+        int first = pack(-6, -4), last = pack(3, 7);
+        assertArrayEquals(new int[] {pack(0, -6)},
+                ConduitGeometry.carried(new int[] {3, 1}, new int[] {0, 5}, first, last));
+        // Reversed, the east end holds: the drop keeps z = 7 and starts at the centre along x.
+        assertArrayEquals(new int[] {pack(7, 0)},
+                ConduitGeometry.carried(new int[] {5, 0}, new int[] {1, 3}, last, first));
+    }
+
+    @Test
+    void theCarriedEntryCellDrawsAsOneFlatElbow() {
+        var entry = new ConduitGeometry.Key(0, 0, CableMedium.POWER).connect(3, -11, -10).connect(0, 0, -11);
+        var drop = new ConduitGeometry.Key(0, 0, CableMedium.POWER).connect(1, 0, -11).connect(5, 0, 0);
+        var run = new ConduitGeometry.Key(0, 0, CableMedium.POWER).connect(4, 0, 0).connect(5, 0, 0);
+        for (var key : new ConduitGeometry.Key[] {entry, drop, run})
+            assertFalse(ConduitGeometry.polygons(key).isEmpty());
+        assertEquals(entry.point(3)[0], entry.point(0)[0], 1e-9);
+        assertEquals(entry.point(0)[0], drop.point(1)[0], 1e-9);
+        assertEquals(.5 - 11 / 32.0, entry.point(0)[0], 1e-9);
+        assertFalse(ConduitGeometry.polygons(entry.connect(4, 0, 0)).isEmpty());
+    }
+
     private static boolean hasVertex(Mesh.Polygon polygon, double[] point) {
         var vertices = polygon.positions();
         for (int i = 0; i < vertices.length; i += 3)
