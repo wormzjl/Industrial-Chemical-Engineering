@@ -47,9 +47,12 @@ No saved format changes: a cable cell already saves a point per face, cables joi
 ## Limits
 
 - A cable laid before this change keeps its saved points. It takes the new shape when it is laid again.
-- A turn in the gland's own cell toward the side the gland sits near (less than 6/32 m from that face) stays cramped: the
-  elbow is tight, and the height offset goes to a later cell. Read from the search's costs, not run: a turn in an end
-  cell costs 0.35 more, so the search takes another route of the same length where one exists.
+- A turn in the gland's own cell toward the side the gland sits near (less than 6/32 m from that face) stays cramped. At
+  11 steps (the cooler) it is a tight elbow. At 14 steps (92 of the 272 glands) there is 2/32 m to that face, and the
+  cable swerves away and back before it turns, as before; the height offset now goes to the next cell, so the swerve is
+  flat. Rendered both ways: no worse than before, not good. Read from the search's costs, not run: a turn in an end
+  cell costs 0.35 more, so the search takes another route of the same length where one exists. A cure would be a place
+  for the case that keeps its glands 6/32 m from a cell's edge, which is an equipment layout change (not proposed here).
 - Where the gland's cell turns down and straight cells follow, the first of them draws the offset bend below the elbow.
 - Rack exits of cables follow the same rule (a rack lane's point is an off-centre end). The two rendered (grid lanes 4
   and 7 out of the bay's side into a turn) fit one bend and keep their shape, pixel for pixel.
@@ -80,9 +83,11 @@ No saved format changes: a cable cell already saves a point per face, cables joi
   `power-socket-carry` (run `cablefit`), 1 of 1 pass. The two-ends unit case took new points (first x -11 y -10 on the
   south face, last y 12 z 9 on the east face; the old ones now fit one bend).
 - Control examples 1 to 8 (`runReviewWorldServer`, the review server): 7 of 8 pass. Example 5 times out on its
-  temperature hold (mix 327.91 K against 325.65 K), with the same numbers under both forms of the rule. It is the known
-  open cascade cycle (`documentation/2026-12-01-control-system/README.md`, `2026-12-04-test-world-pump-control`
+  temperature hold (last value 327.91 K against 325.65 K), with the same numbers under both forms of the rule; under the
+  narrowed form none of its cable faces is off-centre, so its cables equal main's. It is the same timeout as the known
+  open cascade cycle, with another last value (325.98 K recorded then) (`documentation/2026-12-01-control-system/README.md`, `2026-12-04-test-world-pump-control`
   `CODEX_GUI_RUNTIME_REVIEW.md`), not a cable matter.
+- GameTest run `cablefinal` at `6d214ffed`, the same 15 batches: 20 tests, pass.
 - No pinned value of an existing test moved.
 
 ## Renders
@@ -95,7 +100,10 @@ its points from `ConduitGeometry.carried` (`5ea767605`). Seen from the built rul
   a 1 to 4 step offset inside its first bend (one `ConduitBend` sweep, no ball corner), then a full elbow; a gland 14
   steps away from the supply draws two flat elbows;
 - the gland's cell turning up or to its far side, and both rack exits: the same image as before the change;
-- the gland's cell turning to its near side: a tight elbow, then the offset bend in the next cell.
+- the gland's cell turning to its near side: at 11 steps a tight elbow, at 14 steps a flat swerve and turn, each followed
+  by the offset bend in the next cell;
+- the supply in front of the gland (`-Dfront=true`): a flat elbow down, then one sweep in the cell below that turns and
+  takes the sideways offset.
 
 The renders are in `tmp/cable-routing/` (not tracked).
 

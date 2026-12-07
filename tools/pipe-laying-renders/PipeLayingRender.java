@@ -491,6 +491,12 @@ public class PipeLayingRender {
             in = new int[]{SOUTH, exit ^ 1};
             out = new int[]{exit, exit};
         }
+        // -Dfront=true: the supply stands in front of the gland (north), so the second turn is square to the sideways offset.
+        boolean front = Boolean.getBoolean("front");
+        if (front) {
+            in = new int[]{SOUTH, UP, SOUTH};
+            out = new int[]{DOWN, NORTH, NORTH};
+        }
         int[] between = form.equals("carried")
                 ? ConduitGeometry.carried(in, out, (u & 31) | (v & 31) << 5, 0)
                 : new int[in.length - 1];
@@ -499,11 +505,11 @@ public class PipeLayingRender {
             key = i < between.length ? key.connect(out[i], step(between[i]), step(between[i] >> 5)) : key.connect(out[i], 0, 0);
             var to = LineGeometry.STEPS[exit];
             if (exit != DOWN) place(cx + i * to[0], cy + i * to[1], cz + i * to[2], ConduitGeometry.polygons(key, false));
-            else place(cx + (i == 2 ? 1 : 0), cy - (i == 0 ? 0 : 1), cz, ConduitGeometry.polygons(key, i == 2));
+            else place(cx + (i == 2 && !front ? 1 : 0), cy - (i == 0 ? 0 : 1), cz - (i == 2 && front ? 1 : 0), ConduitGeometry.polygons(key, i == 2));
         }
         if (exit != DOWN) return;
         var supply = new Mesh();
-        supply.block(new double[]{cx + 2.5, cy - .5, cz + .5}, new double[]{.5, 0, 0}, new double[]{0, .5, 0}, new double[]{0, 0, .5}, Mesh.Material.MACHINE);
+        supply.block(front ? new double[]{cx + .5, cy - .5, cz - 1.5} : new double[]{cx + 2.5, cy - .5, cz + .5}, new double[]{.5, 0, 0}, new double[]{0, .5, 0}, new double[]{0, 0, .5}, Mesh.Material.MACHINE);
         for (var polygon : LineGeometry.overhanging(supply)) add(TRIANGLES, polygon, 0, 0, 0);
         lowX = cx - 1;
         highX = cx + 3;
