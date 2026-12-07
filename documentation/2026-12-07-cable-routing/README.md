@@ -1,7 +1,9 @@
 # Cable routing from a gland (2026-12-07)
 
-**Status:** built and tested 2026-12-07 on `claude/elegant-taussig-712c43` (from main 0.40.1, `78119c6ed`). Not merged; no
-final lane, no client check.
+**Status:** the carry rule below was built and tested 2026-12-07 on `claude/elegant-taussig-712c43` (from main 0.40.1,
+`78119c6ed`) and is **superseded, not to be merged**: the owner asked for a general router with every leg on x, y or z.
+The plan is [SUBBLOCK_ROUTER_PLAN.md](SUBBLOCK_ROUTER_PLAN.md) (prototype measured and rendered; nothing built; waits for
+the owner). The rest of this file records the carry rule.
 
 The owner laid a power cable from an air cooler's FE gland down to a supply block on the ground and wrote: "Cables needs a
 better routing algorithm, this looks too weird". The cable left the gland, jogged sideways, dropped in a squeezed bend, and
@@ -119,3 +121,5 @@ The renders are in `tmp/cable-routing/` (not tracked).
 - 2026-12-07: the thread's four commits checked (diff read, stored results read, renders from the built rule).
 - 2026-12-07: renders of the built rule (turn up, far side, rack exits) narrowed it to the cells where one bend does not
   fit (`6d214ffed`); the yard's cables got a check (`824efa3b3`); the scenes `cable-rack-exit` and `-Dexit` (`92adbc001`).
+- 2026-12-07: the owner asked for a general sub-block router, then ruled every leg onto an axis. Prototype
+  (`tools/subblock-router`, scene `cable-route`), measurement over 264 glands, plan written. The carry rule is superseded.

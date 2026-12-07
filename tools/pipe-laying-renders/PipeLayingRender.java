@@ -517,6 +517,91 @@ public class PipeLayingRender {
         highZ = cz + 2;
     }
 
+    /**
+     * A power cable from the least air cooler's FE gland (as {@code cable-gland}; {@code -Du}, {@code -Dv} move the gland in its
+     * cell) through the cells {@code -Dfaces} names: each cell's leaving face, from the gland's cell on; the last cell ends at
+     * a centred joint, with a supply block after it where {@code -Dsupply=true}. {@code -Dcable=current}: centred joints and
+     * the mod's cell shapes. {@code carried}: ConduitGeometry.carried and the mod's cell shapes. {@code solved}: the
+     * prototype router's points and connector (tools/subblock-router).
+     */
+    private static int[] append(int[] values, int value) {
+        var out = Arrays.copyOf(values, values.length + 1);
+        out[values.length] = value;
+        return out;
+    }
+
+    private static void cableRoute(String form, String faces) {
+        var design = UnitDesign.of(EquipmentShape.Kind.AIR_COOLER);
+        double size = design.minSize();
+        int length = design.defaultLength(size);
+        var shape = EquipmentShape.designed(EquipmentShape.Kind.AIR_COOLER, size, length, EquipmentShape.Heading.NORTH, design.defaultSupport(size, length), ProcessUnit.Bank.ONE);
+        var socket = SocketGeometry.power(shape);
+        double[] centre = {socket.x(), socket.y(), socket.z()}, outward = LineGeometry.step(socket.face());
+        boolean moved = System.getProperty("u") != null || System.getProperty("v") != null;
+        if (!moved)
+            for (var polygon : ShapeRasterizer.renderPlacedBody(shape, RenderDetail.NORMAL)) {
+                double[] p = polygon.positions();
+                boolean near = true;
+                for (int k = 0; k < polygon.size(); k++)
+                    if (Math.abs(p[3 * k] - centre[0]) > .9 || p[3 * k + 1] > 2.2 || Math.abs(p[3 * k + 2] - centre[2]) > .9) near = false;
+                if (near) add(TRIANGLES, polygon, 0, 0, 0);
+            }
+        var medium = CableMedium.POWER;
+        int cx = (int) Math.floor(centre[0]), cy = (int) Math.floor(centre[1]), cz = (int) Math.floor(centre[2] - .075) - 1;
+        if (System.getProperty("u") != null) centre[0] = cx + .5 + Integer.getInteger("u") / 32.0;
+        if (System.getProperty("v") != null) centre[1] = cy + .5 + Integer.getInteger("v") / 32.0;
+        for (var polygon : SocketGeometry.polygons(centre, outward, false, medium, RenderDetail.NORMAL)) add(TRIANGLES, polygon, 0, 0, 0);
+        int u = (int) Math.round((centre[0] - cx - .5) * 32), v = (int) Math.round((centre[1] - cy - .5) * 32);
+        int first = (u & 31) | (v & 31) << 5;
+        var at = new ConduitGeometry.Key(0, 0, medium).connect(SOUTH, u, v).point(SOUTH);
+        double[] end = {cx + at[0] - centre[0], cy + at[1] - centre[1], cz + at[2] - centre[2]};
+        for (var polygon : ConduitGeometry.lead(outward, end, outward, medium)) add(TRIANGLES, polygon, centre[0], centre[1], centre[2]);
+        var leaving = Arrays.stream(faces.split(",")).mapToInt(Integer::parseInt).toArray();
+        int n = leaving.length;
+        int[] in = new int[n];
+        for (int i = 0; i < n; i++) in[i] = i == 0 ? SOUTH : leaving[i - 1] ^ 1;
+        double od = medium.outside();
+        int[] between = switch (form) {
+            case "carried" -> ConduitGeometry.carried(in, leaving, first, 0);
+            // -Dfree=true: the far end takes the cable at any point of its face (an open end, or a block with no fixed terminal).
+            case "solved" -> Boolean.getBoolean("free") ? new SubBlockRouter(od).solve(append(in, leaving[n - 1] ^ 1), append(leaving, -1), first, 0)
+                    : new SubBlockRouter(od).solve(in, leaving, first, 0);
+            default -> new int[n - 1];
+        };
+        int[] cell = {cx, cy, cz};
+        double degrees = 0, least = 9;
+        for (int i = 0; i < n; i++) {
+            int pin = i == 0 ? first : between[i - 1], pout = i < between.length ? between[i] : 0;
+            if (form.equals("solved")) {
+                var curve = SubBlockRouter.cell(in[i], pin, leaving[i], pout, od, 0, 0);
+                degrees += curve.degrees();
+                if (curve.degrees() > 1e-6) least = Math.min(least, curve.radius());
+                place(cell[0], cell[1], cell[2], LineGeometry.conduit(curve.points(), od));
+                var collars = new Mesh();
+                for (int face : new int[]{in[i], leaving[i]}) {
+                    var frame = new Mesh.Frame(SubBlockRouter.point(face, face == in[i] ? pin : pout), LineGeometry.step(face), LineGeometry.ref(face));
+                    collars.hoop(frame, od / 2, .60 * od, -.02, 0, PipeSizes.sides(od), Mesh.Material.FLANGE);
+                }
+                place(cell[0], cell[1], cell[2], LineGeometry.overhanging(collars));
+            } else {
+                var key = new ConduitGeometry.Key(0, 0, medium).connect(in[i], step(pin), step(pin >> 5)).connect(leaving[i], step(pout), step(pout >> 5));
+                place(cell[0], cell[1], cell[2], ConduitGeometry.polygons(key, false));
+            }
+            var to = LineGeometry.STEPS[leaving[i]];
+            for (int k = 0; k < 3; k++) cell[k] += to[k];
+        }
+        if (form.equals("solved")) System.out.printf(java.util.Locale.ROOT, "solved: points %s, %.0f degrees of bend, least radius %.3f m%n", Arrays.toString(between), degrees, least);
+        if (Boolean.getBoolean("supply")) {
+            var supply = new Mesh();
+            supply.block(new double[]{cell[0] + .5, cell[1] + .5, cell[2] + .5}, new double[]{.5, 0, 0}, new double[]{0, .5, 0}, new double[]{0, 0, .5}, Mesh.Material.MACHINE);
+            for (var polygon : LineGeometry.overhanging(supply)) add(TRIANGLES, polygon, 0, 0, 0);
+        }
+        lowX = cx - 1;
+        highX = cx + 3;
+        lowZ = cz - 1;
+        highZ = cz + 2;
+    }
+
     /** The signed step of a packed point's low five bits. */
     private static int step(int packed) {
         int value = packed & 31;
@@ -652,6 +737,7 @@ public class PipeLayingRender {
             }
             case "tower" -> tower(c2, c4, c6);
             case "cable-gland" -> cableGland(System.getProperty("cable", "current"));
+            case "cable-route" -> cableRoute(System.getProperty("cable", "current"), System.getProperty("faces", "0,5,5"));
             case "cable-rack-exit" -> {
                 // A power cable on a grid bay's east-west lane -Dlane (4 to 7), out of the bay's east side into a plain cell
                 // that turns south, then two cells on. -Dcable=current|carried as in cable-gland.
