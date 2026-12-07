@@ -456,7 +456,7 @@ public class PipeLayingRender {
      * A power cable from the least air cooler's FE gland (heading north: the gland faces north, 1.2 m up, off the cable
      * grid's centre) down to a supply block on the ground three cells east. {@code -Dcable=current}: every joint between
      * two cable cells at its face's centre, so the entry cell takes the whole offset and the turn. {@code -Dcable=carried}:
-     * the entry's offset carried through the turns it lies in the plane of.
+     * the joints' points as {@link ConduitGeometry#carried} gives them.
      */
     private static void cableGland(String form) {
         var design = UnitDesign.of(EquipmentShape.Kind.AIR_COOLER);
@@ -479,16 +479,20 @@ public class PipeLayingRender {
         if (System.getProperty("u") != null) centre[0] = cx + .5 + Integer.getInteger("u") / 32.0;
         for (var polygon : SocketGeometry.polygons(centre, outward, false, medium, RenderDetail.NORMAL)) add(TRIANGLES, polygon, 0, 0, 0);
         int u = (int) Math.round((centre[0] - cx - .5) * 32), v = (int) Math.round((centre[1] - cy - .5) * 32);
-        int kept = Math.max(-Integer.getInteger("keep", 16), Math.min(Integer.getInteger("keep", 16), u));
         var entry = new ConduitGeometry.Key(0, 0, medium).connect(SOUTH, u, v);
         var at = entry.point(SOUTH);
         double[] end = {cx + at[0] - centre[0], cy + at[1] - centre[1], cz + at[2] - centre[2]};
         for (var polygon : ConduitGeometry.lead(outward, end, outward, medium)) add(TRIANGLES, polygon, centre[0], centre[1], centre[2]);
-        boolean carried = form.equals("carried");
-        // Face DOWN's in-plane axes are z then x; face UP's the same.
-        place(cx, cy, cz, ConduitGeometry.polygons(entry.connect(DOWN, 0, carried ? kept : 0), false));
-        place(cx, cy - 1, cz, ConduitGeometry.polygons(new ConduitGeometry.Key(0, 0, medium).connect(UP, 0, carried ? kept : 0).connect(EAST, 0, 0), false));
-        place(cx + 1, cy - 1, cz, ConduitGeometry.polygons(new ConduitGeometry.Key(0, 0, medium).connect(WEST, 0, 0).connect(EAST, 0, 0), true));
+        // The run from the gland: its entry cell, the cell under it, one cell east; then the supply's centred socket.
+        int[] in = {SOUTH, UP, WEST}, out = {DOWN, EAST, EAST};
+        int[] between = form.equals("carried")
+                ? ConduitGeometry.carried(in, out, (u & 31) | (v & 31) << 5, 0)
+                : new int[in.length - 1];
+        for (int i = 0; i < in.length; i++) {
+            var key = i == 0 ? entry : new ConduitGeometry.Key(0, 0, medium).connect(in[i], step(between[i - 1]), step(between[i - 1] >> 5));
+            key = i < between.length ? key.connect(out[i], step(between[i]), step(between[i] >> 5)) : key.connect(out[i], 0, 0);
+            place(cx + (i == 2 ? 1 : 0), cy - (i == 0 ? 0 : 1), cz, ConduitGeometry.polygons(key, i == 2));
+        }
         var supply = new Mesh();
         supply.block(new double[]{cx + 2.5, cy - .5, cz + .5}, new double[]{.5, 0, 0}, new double[]{0, .5, 0}, new double[]{0, 0, .5}, Mesh.Material.MACHINE);
         for (var polygon : LineGeometry.overhanging(supply)) add(TRIANGLES, polygon, 0, 0, 0);
@@ -496,6 +500,12 @@ public class PipeLayingRender {
         highX = cx + 3;
         lowZ = cz;
         highZ = cz + 2;
+    }
+
+    /** The signed step of a packed point's low five bits. */
+    private static int step(int packed) {
+        int value = packed & 31;
+        return value >= 16 ? value - 32 : value;
     }
 
     private static Meet meet(int face, RackGeometry.Rack rack, RackGeometry.Lane lane) {
