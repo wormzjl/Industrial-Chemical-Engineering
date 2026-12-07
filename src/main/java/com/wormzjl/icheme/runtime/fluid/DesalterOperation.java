@@ -423,12 +423,18 @@ public final class DesalterOperation {
             double waterIn=water<0?0:taken[water]*weights[water],oilIn=PortAccounts.mass(weights,taken)-waterIn;r.wash=oilIn>0?waterIn/oilIn:0;
         }
 
-        // 7. The credits, at the table's prices for the phases drawn; the solids by the mass share drawn; the tags by each
-        // carrier's share, except the water's ions where the contents hold free water: a dissolved or an acid-gas tag on the
-        // water rides the aqueous phase's water alone (the tag pass's scope FREE), so a nozzle takes the share of it that it
-        // draws of the aqueous phase, never any with the water dissolved in the oil; their energy off the contents.
+        // 7. The credits. Steps 5 and 6 state each outlet's fractions of the phases as they stand before the draws, so each
+        // nozzle draws its fractions of those phases, at the table's prices, whichever draws first. The solids by the mass
+        // share of the fluid standing at its turn; the tags by each carrier's share of what stands, except the water's ions
+        // where the contents hold free water: a dissolved or an acid-gas tag on the water rides the aqueous phase's water
+        // alone (the tag pass's scope FREE), so a nozzle takes the share of the aqueous phase standing at its turn that it
+        // draws, never any with the water dissolved in the oil; their energy off the contents.
+        double[] before=n.clone(),drawn=new double[3];
         if(t!=null)for(var nozzle:List.of(DesalterCut.Nozzle.BRINE,DesalterCut.Nozzle.OIL)) {
             var fractions=nozzle==DesalterCut.Nozzle.BRINE?brineDraw:oilDraw;
+            // The share of the aqueous phase the nozzles before this one left standing.
+            double aqueousLeft=1-drawn[AQ];
+            for(int q=0;q<3;q++)drawn[q]+=fractions[q];
             double[] moles=new double[n.length];double joule=0;
             for(int w=0;w<n.length;w++) {
                 if(!(n[w]>0))continue;
@@ -436,7 +442,7 @@ public final class DesalterOperation {
                 for(int q=0;q<3;q++){double f=fractions[q]*share(t,q,w);part+=f;price+=f*t.enthalpy[q][w];}
                 if(!(part>0))continue;
                 // Never more than the contents hold: a draw rounded past a component's moles takes them all.
-                moles[w]=Math.min(n[w],n[w]*part);joule+=moles[w]*price/part;
+                moles[w]=Math.min(n[w],before[w]*part);joule+=moles[w]*price/part;
             }
             double mass=PortAccounts.mass(weights,moles),fluid=PortAccounts.mass(weights,n);
             if(!(mass>0))continue;
@@ -445,9 +451,10 @@ public final class DesalterOperation {
             TagSet tg=null;
             if(held!=null) {
                 var kg=held.kg();
-                // Free water at this point of the loop: the nozzle draws fractions[AQ] of the aqueous water standing here.
+                // Free water at this point of the loop: the nozzle draws fractions[AQ] of the aqueous phase before the draws,
+                // the share fractions[AQ]/(1-drawn) of what the nozzles before it left.
                 boolean free=water>=0&&t.holds(AQ)&&n[water]>0&&share(t,AQ,water)>0;
-                double aqueous=Math.min(1,fractions[AQ]);
+                double aqueous=aqueousLeft>0?Math.min(1,fractions[AQ]/aqueousLeft):0;
                 for(int q=0;q<kg.length;q++) {
                     var row=kg[q];var cls=tags.tags().get(q).tagClass();
                     boolean ion=free&&cls!=TagKind.TagClass.BOUND;

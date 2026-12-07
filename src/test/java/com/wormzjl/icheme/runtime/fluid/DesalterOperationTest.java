@@ -540,16 +540,14 @@ class DesalterOperationTest {
     /**
      * Package C (batch 2026-12-07-contents-readings, F3): the salt on the water leaves with the free water alone. The crude
      * carries 1e-4 kg of salt per kg of pentane, the field lands what it takes on the contents' water, and the table's oil phase
-     * dissolves some of the water. Each cycle's outlet takes, of the salt on the water standing just before its draw, the share
-     * of the aqueous phase it draws ({@code fractions[AQ]}), never a share for the water dissolved in the oil it draws: the
-     * brine of the salt on the water before both draws, the oil outlet of what the brine left. Each draw's aqueous share is
-     * recovered from its credit's water and pentane on the shares of the table that cycle used ({@link DesalterOperation#shown}),
-     * 1e-9 of the salt on the water. The oil outlet's salt on water stands below its whole-water share wherever it draws
-     * dissolved water. And each tag closes over its carriers, the holdings and what the port islands booked (crude in, oil
-     * out, brine out), 1e-12 of the salt that entered.
-     *
-     * <p>Not the brief's three-way equality per mole of aqueous water: the cycle prices the oil's draw on the moles the brine
-     * left with the table's fixed shares, so that equality holds only where the table holds all the water aqueous.</p>
+     * dissolves some of the water. Each outlet draws its fractions of the phases as they stood before the cycle's draws (F9),
+     * and takes the salt on the water with the aqueous phase alone. Each draw's phase fractions are recovered from its
+     * credit's water and pentane over the moles before the draws (what is left plus both credits) on the shares of the table
+     * that cycle used ({@link DesalterOperation#shown}). Then the salt on the water per mole of aqueous water is one value in
+     * the brine's credit, in the oil outlet's credit where it draws aqueous phase, and in the contents that remain, 1e-9
+     * relative; where the oil outlet draws no aqueous phase it takes none of that salt, though it draws the water dissolved
+     * in the oil. And each tag closes over its carriers, the holdings and what the port islands booked (crude in, oil out,
+     * brine out), 1e-12 of the salt that entered.
      */
     @Test
     void theSaltOnTheWaterLeavesWithTheFreeWaterAlone() {
@@ -573,8 +571,12 @@ class DesalterOperationTest {
         var seen = new HashSet<String>();
         for (var e : w.cut.logs(id)) seen.add(e.nozzle() + ":" + e.start() + ":" + e.end() + ":" + e.arrival() + ":" + Double.doubleToLongBits(e.mass()));
         long cycle = operation.nextCycle(id), from = w.ledger.onlineTick();
-        int checked = 0, dissolved = 0, oilWet = 0, below = 0;
-        double worst = 0, highestOilShare = 0, enteredSalt = 0;
+        int checked = 0, dissolved = 0, oilWet = 0, oilAqueous = 0, oilDry = 0;
+        double worst = 0, worstDry = 0, enteredSalt = 0;
+        // The brine's aqueous and oil fractions; the share of the water and of the pentane the brine took, by which the oil
+        // outlet's moles fell short when it drew on what the brine left (F9's draw basis); and the aqueous fraction that
+        // shortfall reads as on the moles before the draws.
+        double brineAqMin = 1, brineAqMax = 0, brineOilMax = 0, waterShortMax = 0, pentaneShortMax = 0, oldAqMax = 0;
         while (w.ledger.onlineTick() < from + 30L * DesalterOperation.CYCLE_TICKS) {
             w.tick();
             double[] brineMoles = null, oilMoles = null, brineSalt = null, oilSalt = null;
@@ -605,30 +607,36 @@ class DesalterOperationTest {
             // The table's shares of water and pentane in the oil and the aqueous phase (rows: oil, aqueous, gas).
             double[] sw = {rows[0][water] / left[water], rows[1][water] / left[water]}, sp = {rows[0][pentane] / left[pentane], rows[1][pentane] / left[pentane]};
             if (sw[0] > 0) dissolved++;
-            // The water's salt standing before the oil's draw, then before the brine's.
-            double beforeOil = leftSalt[water] + (oilSalt == null ? 0 : oilSalt[water]), beforeBrine = beforeOil + brineSalt[water];
-            double[] oilN = new double[left.length], brineN = new double[left.length];
-            for (int c = 0; c < left.length; c++) {
-                oilN[c] = left[c] + (oilMoles == null ? 0 : oilMoles[c]);
-                brineN[c] = oilN[c] + brineMoles[c];
-            }
-            double brineAq = phaseFractions(brineMoles, brineN, water, pentane, sw, sp)[1];
-            double expectedBrine = beforeBrine * Math.min(1, brineAq);
-            worst = Math.max(worst, Math.abs(brineSalt[water] - expectedBrine) / beforeBrine);
+            // The moles before the draws, each draw's phase fractions of them, and the aqueous water before the draws.
+            double[] standing = new double[left.length];
+            for (int c = 0; c < left.length; c++) standing[c] = left[c] + brineMoles[c] + (oilMoles == null ? 0 : oilMoles[c]);
+            double[] brineDraw = phaseFractions(brineMoles, standing, water, pentane, sw, sp);
+            double[] oilDraw = oilMoles == null ? new double[2] : phaseFractions(oilMoles, standing, water, pentane, sw, sp);
+            brineAqMin = Math.min(brineAqMin, brineDraw[1]);
+            brineAqMax = Math.max(brineAqMax, brineDraw[1]);
+            brineOilMax = Math.max(brineOilMax, brineDraw[0]);
             if (oilMoles != null) {
-                double[] oilDraw = phaseFractions(oilMoles, oilN, water, pentane, sw, sp);
-                double oilAq = oilDraw[1];
-                double expectedOil = beforeOil * Math.min(1, Math.max(0, oilAq));
-                worst = Math.max(worst, Math.abs(oilSalt[water] - expectedOil) / beforeBrine);
-                // The whole-water share today's rule took: the oil's water moles over the water standing before its draw.
-                double whole = beforeOil * oilMoles[water] / oilN[water];
-                highestOilShare = Math.max(highestOilShare, whole > 0 ? oilSalt[water] / whole : 0);
-                // Below it wherever the oil outlet draws a larger share of the oil phase than of the aqueous one.
-                if (oilMoles[water] > 0) oilWet++;
-                if (sw[0] > 0 && oilDraw[0] > oilAq) {
-                    assertTrue(oilSalt[water] < whole, "the oil outlet's salt on water below its whole-water share: " + oilSalt[water] + " of " + whole);
-                    below++;
-                }
+                double fw = brineMoles[water] / standing[water], fp = brineMoles[pentane] / standing[pentane];
+                waterShortMax = Math.max(waterShortMax, fw);
+                pentaneShortMax = Math.max(pentaneShortMax, fp);
+                double[] old = oilMoles.clone();
+                old[water] *= 1 - fw;
+                old[pentane] *= 1 - fp;
+                oldAqMax = Math.max(oldAqMax, Math.abs(phaseFractions(old, standing, water, pentane, sw, sp)[1]));
+            }
+            double aqueous = standing[water] * sw[1];
+            double saltBefore = leftSalt[water] + brineSalt[water] + (oilSalt == null ? 0 : oilSalt[water]), perMole = saltBefore / aqueous;
+            // The salt on the water per mole of aqueous water: the brine's credit and the contents that remain.
+            worst = Math.max(worst, Math.abs(brineSalt[water] / (brineDraw[1] * aqueous) - perMole) / perMole);
+            worst = Math.max(worst, Math.abs(leftSalt[water] / ((1 - brineDraw[1] - oilDraw[1]) * aqueous) - perMole) / perMole);
+            if (oilMoles != null && oilMoles[water] > 0) oilWet++;
+            if (oilMoles != null && oilDraw[1] > 1e-6) {
+                worst = Math.max(worst, Math.abs(oilSalt[water] / (oilDraw[1] * aqueous) - perMole) / perMole);
+                oilAqueous++;
+            } else if (oilMoles != null) {
+                // No aqueous phase drawn (its recovered fraction rounding only): none of the water's salt.
+                worstDry = Math.max(worstDry, Math.max(Math.abs(oilDraw[1]), oilSalt[water] / saltBefore));
+                oilDry++;
             }
             checked++;
         }
@@ -640,12 +648,14 @@ class DesalterOperationTest {
             for (int c = 0; c < carriers; c++) change += end[t][c] - start[t][c] - booked[t][c];
             closes = Math.max(closes, Math.abs(change));
         }
-        System.out.println("UNIT_FREE_SALT cycles=" + checked + " dissolved=" + dissolved + " oilWet=" + oilWet + " below=" + below + " worst=" + worst + " oilOverWhole=" + highestOilShare
-                + " closes=" + closes / enteredSalt + " entered=" + enteredSalt);
+        System.out.println("UNIT_FREE_SALT cycles=" + checked + " dissolved=" + dissolved + " oilWet=" + oilWet + " oilAqueous=" + oilAqueous + " oilDry=" + oilDry
+                + " worst=" + worst + " worstDry=" + worstDry + " closes=" + closes / enteredSalt + " entered=" + enteredSalt
+                + " brineAq=" + brineAqMin + ".." + brineAqMax + " brineOil=" + brineOilMax + " waterShort=" + waterShortMax + " pentaneShort=" + pentaneShortMax + " oldAq=" + oldAqMax);
         assertTrue(checked >= 10, "the cycles were read: " + checked);
         assertTrue(dissolved > 0, "the table's oil phase dissolves water");
-        assertTrue(oilWet > 0 && below > 0, "the oil outlet drew water and its share was checked: " + oilWet + " cycles, " + below + " checked");
-        assertTrue(worst <= 1e-9, "each outlet takes its aqueous draw's share of the water's salt: " + worst);
+        assertTrue(oilWet > 0, "the oil outlet drew water: " + oilWet + " cycles");
+        assertTrue(worst <= 1e-9, "one salt per mole of aqueous water in the brine, the oil outlet and the contents: " + worst);
+        assertTrue(worstDry <= 1e-9, "the oil outlet drawing no aqueous phase takes none of the water's salt: " + worstDry);
         assertTrue(enteredSalt > 0, "salt entered");
         assertTrue(closes <= 1e-12 * enteredSalt, "each tag closes over the holdings and the bookings: " + closes / enteredSalt);
         assertEquals(0, w.cut.overdrawn(), "no account overdrawn");
