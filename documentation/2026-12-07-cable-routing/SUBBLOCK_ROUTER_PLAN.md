@@ -149,6 +149,36 @@ stage may end as "keep today's shape for large pipes".
   `holdGates` picks pass. No source produces such a point today (glands are clamped to 14 steps).
 - Owed at the merge: code guide `pipe-laying.md` and `verification-tests.md`.
 
+## Bends across a block face (built 2026-12-07)
+
+Owner: "Allow the model to cross block boundary"; "it's collision and data could be a line". Commits `8edfdde82`,
+`b1ee142d7`, `0d7b5e0ee`, `7663f6506`. Only the drawn model and the search's cost changed: the saved key, the packets and
+the collision and selection boxes (the block's own legs, inside the block) are as in stage 1.
+
+- **Rule** (`SubBlockRoute.bends`, whole numbers of 1/128 m). A cell's chain is that of its own key. Beyond a joined face a
+  cable cell of the same medium with one or two joints lends the straight length up to its first bend; a gland, socket,
+  rack cell, junction or open face lends nothing. Each bend has its own radius: the standard, or the capacity of the
+  legs on its two sides (an inner leg: half; an end leg: own length plus the room lent, halved where the far end is a
+  bend). The cell that owns a corner draws the whole bend, overhanging; the next cell starts its tube where the bend
+  ends. Neither cell draws a collar on a face a bend crosses.
+- **Search.** An end leg limits the radius only in the run's first and last block.
+- **Model.** `ConduitModel.getModelData` reads the neighbours' keys from the chunk build's model-data snapshot (two cells
+  along each joint) into `BENDS`, part of the mesh cache key. A cable whose key changes, or that is removed, re-meshes
+  the cable cells within two cells (`ConduitBlockEntity.remeshAround`). The laying previews and the render scenes take
+  neighbours from the planned run.
+- **Numbers** (6600 runs, as the scratch prototype): far end free 10 560 bends, 0 ball corners (552 before), 0 under the
+  standard radius; far end fixed 15 360 bends, 720 ball corners (1680 before), 6276 under the standard radius. Every bend
+  left under the standard radius is a square jog's: crossing a face does not lengthen a jog.
+- The chain is drawn in key order (the key has no route direction). Where two jogs of one block cost the same, the
+  order can differ from route order; points and costs do not. Chain choice does not depend on the end-leg limits, and
+  the chain from either face has the same cost and end legs (25 230 relative positions).
+- **Runs.** `select --since 2e5762797`: 2860 tests pass; after the last commit `select --since 0d7b5e0ee`: 194 pass. GameTest
+  runs `cablecross`, `cablecross2`, 15 batches: 20 of 20. No pinned point moved.
+- **Not verified, needs a client:** the neighbour re-mesh across a section border; lighting and culling of quads that
+  overhang into the next block; neighbour reads under a chunk builder other than vanilla's (a cell then keeps the look
+  it has alone).
+- Renders of the built mesh: `tmp/cable-routing/cross/check/strip.png`.
+
 ## Owner decisions
 
 - **D1. Fluid pipes.** With every leg on an axis and pipe joints at the centre (as saved today), a pipe that leaves a rack
@@ -171,3 +201,4 @@ stage may end as "keep today's shape for large pipes".
 - 2026-12-07: first prototype with slanted legs and any bend angle; the owner ruled every leg onto an axis. Prototype
   rebuilt, measured, rendered. The carry rule of this batch is superseded and is not merged.
 - 2026-12-07: stage 1 built by the build thread from the brief; diff, stored results and renders checked.
+- 2026-12-07: bends across a block face measured on a scratch copy, built by the build thread; diff, results and renders checked.

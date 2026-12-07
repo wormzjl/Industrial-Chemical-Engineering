@@ -124,3 +124,4 @@ The renders are in `tmp/cable-routing/` (not tracked).
 - 2026-12-07: the owner asked for a general sub-block router, then ruled every leg onto an axis. Prototype
   (`tools/subblock-router`, scene `cable-route`), measurement over 264 glands, plan written. The carry rule is superseded.
 - 2026-12-07: stage 1 of the router (cables) built; the carry rule, `ConduitBend` and the prototype folder removed.
+- 2026-12-07: a cable bend may reach across a block face into the next cable block (owner); built and tested, not seen in a client.
