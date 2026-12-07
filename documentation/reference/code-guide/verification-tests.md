@@ -87,6 +87,7 @@ To prove a change: read `build/test-results/<task>/` first, since a stored pass 
 | `ChunkLoadGameTests`, `DrawnJointGameTests`, `RegistryFirstGameTests` | Joints drawn from the registry; an in-line machine's joints; the world re-aligned to the registry |
 | `EquipmentCompatGameTests`, `EquipmentProtectionGameTests` | A cell's layout revision on load, the skylight restate, a retired kind removed whole, a blocked refresh retried; protected removal and deconstruction |
 | `PipeLayingGameTests`, `ConduitLayingGameTests`, `CreativePowerGameTests`, `DcsConsoleGameTests` | Laid lines and racks, a column nozzle's largest pipe; the placement adapter for cables; creative power; the DCS console |
+| `PowerSocketLayingGameTests` (`power-socket-laying`) | Power and data cables preview and lay to an air cooler's leg-case glands at each heading, bound to the glands |
 | `AssemblyGameTests`, `ColumnOperationGameTests`, `TutorialUnitGameTests` | Assemblies validated and reverted; a column runs in its plant, a DCS runs it; the guide's small tower at its design feed |
 | `ControlLoopGameTests`, `LevelLoopGameTests`, `ReliefFlareGameTests`, `ProcessControlGameTests`, `ConverterGameTests` | A flow loop; level loops on the control cadence; relief to a flare; a valve's fitting across a refresh; converters both ways |
 | `ShaftTrainGameTests`, `ElectricGameTests`, `PumpHealthGameTests`, `CreateCouplingGameTests`, `CoolingTowerGameTests` | Shaft trains, FE stores, pump wear and repair, a Create coupling (passes at once without Create), a tower bank |
