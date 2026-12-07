@@ -34,28 +34,48 @@ class ContentsTableTest {
     private static final List<String> IDS = List.of("Water", "N-decane");
     private static final List<Double> WEIGHTS = List.of(.018, .142);
 
-    /** The medium crude with free water, its heavy cut carrying sulfur, nickel, salt and the cracked shares, the water its ammonium. */
+    /**
+     * The medium crude with free water, its heavy cut carrying sulfur, nickel, salt and the cracked shares; the free water 120 mg
+     * of salt and 99.9 mg of hydrogen chloride per kg (pH 2.56), no ammonia; the water carrier its ammonium and salt.
+     */
     private static FluidView.Contents crude() {
-        return new FluidView.Contents(1.5, 15.0, 40.0, 4.0, 0.0, null, null, null, null, 150.8, 2.56, true).withCarriers(List.of(
+        return new FluidView.Contents(1.5, 15.0, 40.0, 4.0, 0.0, null, null, null, null, 150.8, 2.56, 120.0, 99.9, 0.0, null, true).withCarriers(List.of(
                 new FluidView.Contents.Carrier("N-decane", List.of(new FluidView.Contents.Tag("sulfur", .021), new FluidView.Contents.Tag("nickel", 1.2e-5),
                         new FluidView.Contents.Tag("salt", 4e-6), new FluidView.Contents.Tag("cracked", .001), new FluidView.Contents.Tag("cracked_paid", .0005))),
-                new FluidView.Contents.Carrier("Water", List.of(new FluidView.Contents.Tag("ammonium", 3e-5)), true)));
+                new FluidView.Contents.Carrier("Water", List.of(new FluidView.Contents.Tag("ammonium", 3e-5), new FluidView.Contents.Tag("salt", 7.3e-5)), true)));
     }
 
     private static BiFunction<String, Object[], String> tr(HeatControlColumnTest.Recording texts) {
         return (key, args) -> texts.get("fluid." + key, args);
     }
 
-    /** The rows as the vessel's Contents table had them, the hydrolysable chloride under the salt and the pH last: fixed order and units, the optional rows only above 0, the acid number as mg/g. */
+    /**
+     * The rows in two groups (batch 2026-12-07-contents-readings, the owner's "Contents table in two groups"), each under its
+     * heading row where it has a row: the oil's, the hydrolysable chloride under the salt; the free water's, its salt and pH
+     * whenever they are numbers (0.0 too), its hydrogen chloride, ammonia and caustic only above 0, the pH last. Fixed order and
+     * units, the optional rows only above 0, the acid number as mg/g.
+     */
     @Test
-    void theWholeStreamsRowsReadInFixedUnitsTheOptionalRowsOnlyAbove0() {
-        assertEquals(List.of(new ContentsTable.Row("sulfur", "1.50", "wt%"), new ContentsTable.Row("nickel", "15.0", "mg/kg"), new ContentsTable.Row("vanadium", "40.0", "mg/kg"),
-                new ContentsTable.Row("asphaltenes", "4.00", "wt%"), new ContentsTable.Row("salt", "150.8", "mg/kg"), new ContentsTable.Row("ph", "2.56", "")), ContentsTable.rows(crude()));
-        var all = ContentsTable.rows(new FluidView.Contents(1.5, 15.0, 40.0, 4.0, 6.0, 0.4, 15.2, 0.8, 0.45, 150.8, 2.56, true));
-        assertEquals(List.of("sulfur", "nickel", "vanadium", "asphaltenes", "salt", "hydrolysable", "resins", "acid", "fines", "cracked", "ph"),
+    void theWholeStreamsRowsReadInTwoGroupsInFixedUnitsTheOptionalRowsOnlyAbove0() {
+        assertEquals(List.of(ContentsTable.Row.heading("group.oil"), new ContentsTable.Row("sulfur", "1.50", "wt%"), new ContentsTable.Row("nickel", "15.0", "mg/kg"),
+                new ContentsTable.Row("vanadium", "40.0", "mg/kg"), new ContentsTable.Row("asphaltenes", "4.00", "wt%"), new ContentsTable.Row("salt", "150.8", "mg/kg"),
+                ContentsTable.Row.heading("group.water"), new ContentsTable.Row("water_salt", "120.0", "mg/kg"), new ContentsTable.Row("water_acid", "99.9", "mg/kg"),
+                new ContentsTable.Row("ph", "2.56", "")), ContentsTable.rows(crude()));
+        var all = ContentsTable.rows(new FluidView.Contents(1.5, 15.0, 40.0, 4.0, 6.0, 0.4, 15.2, 0.8, 0.45, 150.8, 1.57, 2700.0, 973.0, 12.0, 5.0, true));
+        assertEquals(List.of("group.oil", "sulfur", "nickel", "vanadium", "asphaltenes", "salt", "hydrolysable", "resins", "acid", "fines", "cracked",
+                        "group.water", "water_salt", "water_acid", "water_base", "water_caustic", "ph"),
                 all.stream().map(ContentsTable.Row::key).toList());
-        assertEquals(new ContentsTable.Row("acid", "0.45", "mg/g"), all.get(7), "mg KOH per g, shown as mg/g");
-        assertEquals(List.of(new ContentsTable.Row("ph", "7.00", "")), ContentsTable.rows(new FluidView.Contents(null, null, null, null, null, null, null, null, null, null, 7.0, true)));
+        assertEquals(new ContentsTable.Row("acid", "0.45", "mg/g"), all.get(8), "mg KOH per g, shown as mg/g");
+        assertEquals(List.of(new ContentsTable.Row("water_salt", "2700.0", "mg/kg"), new ContentsTable.Row("water_acid", "973.0", "mg/kg"),
+                new ContentsTable.Row("water_base", "12.0", "mg/kg"), new ContentsTable.Row("water_caustic", "5.0", "mg/kg"), new ContentsTable.Row("ph", "1.57", "")), all.subList(12, 17));
+        assertEquals(2, all.stream().filter(ContentsTable.Row::heading).count(), "two headings");
+        // Water alone: its group alone, the salt at 0.0 and the pH shown, the rest hidden at 0.
+        assertEquals(List.of(ContentsTable.Row.heading("group.water"), new ContentsTable.Row("water_salt", "0.0", "mg/kg"), new ContentsTable.Row("ph", "7.00", "")),
+                ContentsTable.rows(new FluidView.Contents(null, null, null, null, null, null, null, null, null, null, 7.0, 0.0, 0.0, 0.0, 0.0, true)));
+        // Oil alone: its group alone.
+        var oil = ContentsTable.rows(new FluidView.Contents(1.5, 15.0, 40.0, 4.0, null, null, null, null, null, 150.0, null, null, null, null, null, true));
+        assertEquals(ContentsTable.Row.heading("group.oil"), oil.getFirst());
+        assertEquals(List.of("group.oil", "sulfur", "nickel", "vanadium", "asphaltenes", "salt"), oil.stream().map(ContentsTable.Row::key).toList());
         assertEquals(List.of(), ContentsTable.rows(null));
     }
 
@@ -67,7 +87,10 @@ class ContentsTableTest {
     @Test
     void aCarriersRowsReadItsOwnTagsInTheirRowsUnits() {
         var cut = crude().carrier("N-decane");
-        assertEquals(List.of(new ContentsTable.Row("ph", "2.56", ""), new ContentsTable.Row("tag.ammonium", "30.0", "mg/kg")), ContentsTable.carrierRows(crude().carrier("Water"), crude().ph()));
+        // The water: the free water's rows of the whole stream in the table's order, then its other dissolved tags in mg/kg of
+        // water; its salt no line of its own.
+        assertEquals(List.of(new ContentsTable.Row("water_salt", "120.0", "mg/kg"), new ContentsTable.Row("water_acid", "99.9", "mg/kg"), new ContentsTable.Row("ph", "2.56", ""),
+                new ContentsTable.Row("tag.ammonium", "30.0", "mg/kg")), ContentsTable.carrierRows(crude().carrier("Water"), crude()));
         // 4 mg of Cl per kg of the cut is 4 x 58.443 / 35.453 = 6.59 mg of sodium chloride per kg.
         assertEquals(List.of(new ContentsTable.Row("sulfur", "2.10", "wt%"), new ContentsTable.Row("nickel", "12.0", "mg/kg"), new ContentsTable.Row("salt", "6.6", "mg/kg"),
                 new ContentsTable.Row("cracked", "0.15", "wt%")), ContentsTable.carrierRows(cut, null));
@@ -77,10 +100,11 @@ class ContentsTableTest {
                 new FluidView.Contents.Tag("nitrogen", .0012)), false);
         assertEquals(List.of(new ContentsTable.Row("salt", "8.2", "mg/kg"), new ContentsTable.Row("hydrolysable", "1.0", "mg/kg"), new ContentsTable.Row("tag.nitrogen", "0.12", "wt%")),
                 ContentsTable.carrierRows(dense, null));
-        // The water: the free water's pH first, its dissolved tags in mg/kg of water.
-        var water = new FluidView.Contents.Carrier("Water", List.of(new FluidView.Contents.Tag("ammonium", 3e-5), new FluidView.Contents.Tag("salt", 1e-4)), true);
-        assertEquals(List.of(new ContentsTable.Row("ph", "2.56", ""), new ContentsTable.Row("tag.salt", "100.0", "mg/kg"), new ContentsTable.Row("tag.ammonium", "30.0", "mg/kg")),
-                ContentsTable.carrierRows(water, 2.56));
+        // Without the whole stream's contents the water reads its other tags alone; its salt, hydrolysable chloride and caustic
+        // are the free water's rows, never lines of their own.
+        var water = new FluidView.Contents.Carrier("Water", List.of(new FluidView.Contents.Tag("ammonium", 3e-5), new FluidView.Contents.Tag("salt", 1e-4),
+                new FluidView.Contents.Tag("hydrolysable_chloride", 1e-5), new FluidView.Contents.Tag("caustic", 2e-6)), true);
+        assertEquals(List.of(new ContentsTable.Row("tag.ammonium", "30.0", "mg/kg")), ContentsTable.carrierRows(water, null));
         assertNull(crude().carrier("Methane"));
         assertEquals("<0.01", ContentsTable.format(.004, 2), "a trace reads below the resolution, not as 0");
         var texts = new HeatControlColumnTest.Recording();
@@ -88,6 +112,8 @@ class ContentsTableTest {
         assertEquals(5, hint.split("\n").length, hint);
         assertTrue(hint.split("\n")[1].contains("2.10") && hint.split("\n")[1].contains("wt%"), hint);
         assertNull(ContentsTable.carrierHint(crude(), "Methane", "Methane", (key, args) -> texts.get(key, args)), "a carrier with no tag hovers nothing");
+        String waterHint = ContentsTable.carrierHint(crude(), "Water", "Water", (key, args) -> texts.get(key, args));
+        assertEquals(5, waterHint.split("\n").length, waterHint);
         assertEquals(Set.of(), texts.missing);
     }
 
@@ -138,21 +164,60 @@ class ContentsTableTest {
             assertTrue(hovers.contains(ContentsTable.carrierHint(contents, "Water", "Water", tr(texts))), width + ": the water row hovers its tags");
             assertTrue(hovers.contains(texts.get("fluid.contents_sulfur.hint")), width + ": a Contents row hovers its meaning");
             assertTrue(hovers.contains(texts.get("fluid.contents.hint") + "\n" + texts.get("fluid.contents.fold.hint")), width + ": the Contents heading hovers the table's");
+            assertTrue(hovers.contains(texts.get("fluid.contents_group.oil.hint")), width + ": the oil's heading hovers its group's");
+            assertTrue(hovers.contains(texts.get("fluid.contents_group.water.hint")), width + ": the free water's heading hovers its group's");
+            assertTrue(hovers.contains(texts.get("fluid.contents_water_acid.hint")), width + ": a free water row hovers its meaning");
             assertNull(layout.rowHint(viewport, 0, width / 2.0, 2), width + ": the card's heading has no row hover");
             assertEquals(bare.height(), CompositionCard.layout(List.of(plain.withContents(null, id -> null)), width, M, compact).height(), width + ": none, no change");
         }
         assertEquals(Set.of(), texts.missing);
     }
 
-    /** The carriers cross the wire in the view's JSON; a view written before them reads none. */
+    /**
+     * A group's heading row is the table's group row: its name in the heading's colour on no band, the bands counted again
+     * after it (the first row of each group bare, the second on a band), its value and unit cells empty and taking no line,
+     * also where the table stacks; no cell cut at any card width.
+     */
+    @Test
+    void aGroupsHeadingIsAGroupRowOnNoBand() {
+        var texts = new HeatControlColumnTest.Recording("gui.icheme.");
+        var table = ContentsTable.table(crude(), tr(texts));
+        assertNotNull(table);
+        int stacked = 0;
+        for (int width = 120; width <= 520; width += 7) {
+            var placed = table.place(width, M);
+            assertFalse(placed.cut(M), width + ": a cell cut");
+            // Rows: 0 the heading, 1 Oil, 2-6 the oil's five, 7 Free water, 8-10 the water's three.
+            for (int row : new int[]{1, 7}) {
+                assertTrue(placed.group(row), width + ": row " + row + " a group row");
+                assertFalse(placed.banded(row), width + ": row " + row + " on no band");
+            }
+            assertFalse(placed.group(0) || placed.group(2) || placed.group(8), width + ": the heading and the entries no group rows");
+            assertFalse(placed.banded(0), width + ": the heading on no band");
+            assertFalse(placed.banded(2) || placed.banded(8), width + ": a group's first row bare");
+            assertTrue(placed.banded(3) && placed.banded(9), width + ": a group's second row on a band");
+            // A group row takes its name's line alone, also where the table stacks its rows (name, then value and unit).
+            assertEquals(CompositionTable.PITCH, placed.rowHeight(1), width + ": Oil one line");
+            assertEquals(CompositionTable.PITCH, placed.rowHeight(7), width + ": Free water one line");
+            if (placed.rowHeight(2) > CompositionTable.PITCH) stacked++;
+        }
+        assertTrue(stacked > 0, "the narrowest widths stack the rows, the group rows checked there too");
+        assertEquals(Set.of(), texts.missing);
+    }
+
+    /** The carriers and the free water's rows cross the wire in the view's JSON; a view written before them reads none. */
     @Test
     void theCarriersRoundTripTheViewsJsonAndAnOlderViewReadsNone() {
         var gson = new Gson();
         var view = crude();
         assertEquals(view, gson.fromJson(gson.toJson(view), FluidView.Contents.class));
-        var older = gson.toJson(new FluidView.Contents(1.5, null, null, null, null, null, null, null, null, null, null, true)).replace(",\"carriers\":[]", "");
+        var older = gson.toJson(new FluidView.Contents(1.5, null, null, null, null, null, null, null, null, null, null, null, null, null, null, true)).replace(",\"carriers\":[]", "");
         assertFalse(older.contains("carriers"), older);
-        assertEquals(List.of(), gson.fromJson(older, FluidView.Contents.class).carriers());
+        assertFalse(older.contains("water"), older);
+        var read = gson.fromJson(older, FluidView.Contents.class);
+        assertEquals(List.of(), read.carriers());
+        assertNull(read.waterSalt());
+        assertNull(read.waterAcid());
     }
 
     /** The copy carries the carriers' tags: per component id, kg of each tag per kg of it; the JSON names the tag, its compound and the ratio. */
@@ -162,11 +227,11 @@ class ContentsTableTest {
         var sample = VesselComposition.inventory(stock, IDS, WEIGHTS);
         var held = SheetClipboard.vesselComposition("V-101 · Inventory", sample, crude());
         assertEquals(Map.of("sulfur", .021, "nickel", 1.2e-5, "salt", 4e-6, "cracked", .001, "cracked_paid", .0005), held.tags().get("N-decane"));
-        assertEquals(Map.of("ammonium", 3e-5), held.tags().get("Water"));
+        assertEquals(Map.of("ammonium", 3e-5, "salt", 7.3e-5), held.tags().get("Water"));
         assertEquals(Map.of(), SheetClipboard.vesselComposition("V-101", sample, null).tags());
         var json = com.google.gson.JsonParser.parseString(SheetClipboard.vesselCompositionJson("V-101", sample, Comparator.comparing(IDS::indexOf), crude())).getAsJsonObject();
         var tags = json.getAsJsonArray("tags");
-        assertEquals(6, tags.size());
+        assertEquals(7, tags.size());
         var first = tags.get(0).getAsJsonObject();
         assertEquals("Water", first.get("compound").getAsString(), "in the component order");
         assertEquals("ammonium", first.get("tag").getAsString());

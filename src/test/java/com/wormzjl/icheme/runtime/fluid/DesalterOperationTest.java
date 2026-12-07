@@ -538,6 +538,144 @@ class DesalterOperationTest {
     }
 
     /**
+     * Package C (batch 2026-12-07-contents-readings, F3): the salt on the water leaves with the free water alone. The crude
+     * carries 1e-4 kg of salt per kg of pentane, the field lands what it takes on the contents' water, and the table's oil phase
+     * dissolves some of the water. Each cycle's outlet takes, of the salt on the water standing just before its draw, the share
+     * of the aqueous phase it draws ({@code fractions[AQ]}), never a share for the water dissolved in the oil it draws: the
+     * brine of the salt on the water before both draws, the oil outlet of what the brine left. Each draw's aqueous share is
+     * recovered from its credit's water and pentane on the shares of the table that cycle used ({@link DesalterOperation#shown}),
+     * 1e-9 of the salt on the water. The oil outlet's salt on water stands below its whole-water share wherever it draws
+     * dissolved water. And each tag closes over its carriers, the holdings and what the port islands booked (crude in, oil
+     * out, brine out), 1e-12 of the salt that entered.
+     *
+     * <p>Not the brief's three-way equality per mole of aqueous water: the cycle prices the oil's draw on the moles the brine
+     * left with the table's fixed shares, so that equality holds only where the table holds all the water aqueous.</p>
+     */
+    @Test
+    void theSaltOnTheWaterLeavesWithTheFreeWaterAlone() {
+        var w = new EventPathWorld();
+        w.runTo(100);
+        var list = w.model.components();
+        double[] crude = new double[list.size()];
+        int pentane = list.indexOf("N-pentane"), water = list.indexOf("Water");
+        crude[pentane] = .95;
+        crude[water] = .05;
+        long id = desalter(w, crude, Map.of("salt", Map.of("N-pentane", 1e-4)), 14e5, 20, .05, 14e5, false);
+        w.runTo(20000);
+        var tags = w.model.tagModel();
+        int salt = tags.indexOf("salt");
+        assertTrue(salt >= 0, "the world carries salt");
+        double capacity = SMALL.fluidGeometry().capacity();
+        var operation = w.cut.operation();
+        int tagCount = tags.tagCount(), carriers = tags.carrierCount();
+        // The closure over the window: every tag over all holdings, against the islands' bookings.
+        double[][] start = holdingsTags(w, id), booked = new double[tagCount][carriers];
+        var seen = new HashSet<String>();
+        for (var e : w.cut.logs(id)) seen.add(e.nozzle() + ":" + e.start() + ":" + e.end() + ":" + e.arrival() + ":" + Double.doubleToLongBits(e.mass()));
+        long cycle = operation.nextCycle(id), from = w.ledger.onlineTick();
+        int checked = 0, dissolved = 0, oilWet = 0, below = 0;
+        double worst = 0, highestOilShare = 0, enteredSalt = 0;
+        while (w.ledger.onlineTick() < from + 30L * DesalterOperation.CYCLE_TICKS) {
+            w.tick();
+            double[] brineMoles = null, oilMoles = null, brineSalt = null, oilSalt = null;
+            for (var e : w.cut.logs(id)) {
+                if (!seen.add(e.nozzle() + ":" + e.start() + ":" + e.end() + ":" + e.arrival() + ":" + Double.doubleToLongBits(e.mass()))) continue;
+                var kg = e.tags() == null ? null : AccountTags.onAxis(e.tags(), tags).kg();
+                if (e.start() != e.end()) {
+                    if (kg != null) for (int t = 0; t < tagCount; t++) for (int c = 0; c < carriers; c++) booked[t][c] += (e.arrival() ? 1 : -1) * kg[t][c];
+                    if (kg != null && e.arrival()) for (int c = 0; c < carriers; c++) enteredSalt += kg[salt][c];
+                    continue;
+                }
+                if (!e.arrival() || e.start() != cycle || kg == null) continue;
+                if (e.nozzle() == DesalterCut.Nozzle.BRINE) { brineMoles = e.moles(); brineSalt = kg[salt]; }
+                else if (e.nozzle() == DesalterCut.Nozzle.OIL) { oilMoles = e.moles(); oilSalt = kg[salt]; }
+            }
+            long next = operation.nextCycle(id);
+            if (next == cycle) continue;
+            boolean one = next - cycle == DesalterOperation.CYCLE_TICKS;
+            cycle = next;
+            // One cycle in this tick: the table in force is the one it used, and the contents are what it left.
+            if (!one || brineMoles == null) continue;
+            var state = operation.shown(id, capacity).state();
+            assertNotNull(state, "a table in force");
+            var u = w.ledger.desalter(id);
+            double[] left = u.contents().account().moles();
+            double[] leftSalt = w.cut.tagsOf(u.contents()).kg()[salt];
+            var rows = state.phaseMoles();
+            // The table's shares of water and pentane in the oil and the aqueous phase (rows: oil, aqueous, gas).
+            double[] sw = {rows[0][water] / left[water], rows[1][water] / left[water]}, sp = {rows[0][pentane] / left[pentane], rows[1][pentane] / left[pentane]};
+            if (sw[0] > 0) dissolved++;
+            // The water's salt standing before the oil's draw, then before the brine's.
+            double beforeOil = leftSalt[water] + (oilSalt == null ? 0 : oilSalt[water]), beforeBrine = beforeOil + brineSalt[water];
+            double[] oilN = new double[left.length], brineN = new double[left.length];
+            for (int c = 0; c < left.length; c++) {
+                oilN[c] = left[c] + (oilMoles == null ? 0 : oilMoles[c]);
+                brineN[c] = oilN[c] + brineMoles[c];
+            }
+            double brineAq = phaseFractions(brineMoles, brineN, water, pentane, sw, sp)[1];
+            double expectedBrine = beforeBrine * Math.min(1, brineAq);
+            worst = Math.max(worst, Math.abs(brineSalt[water] - expectedBrine) / beforeBrine);
+            if (oilMoles != null) {
+                double[] oilDraw = phaseFractions(oilMoles, oilN, water, pentane, sw, sp);
+                double oilAq = oilDraw[1];
+                double expectedOil = beforeOil * Math.min(1, Math.max(0, oilAq));
+                worst = Math.max(worst, Math.abs(oilSalt[water] - expectedOil) / beforeBrine);
+                // The whole-water share today's rule took: the oil's water moles over the water standing before its draw.
+                double whole = beforeOil * oilMoles[water] / oilN[water];
+                highestOilShare = Math.max(highestOilShare, whole > 0 ? oilSalt[water] / whole : 0);
+                // Below it wherever the oil outlet draws a larger share of the oil phase than of the aqueous one.
+                if (oilMoles[water] > 0) oilWet++;
+                if (sw[0] > 0 && oilDraw[0] > oilAq) {
+                    assertTrue(oilSalt[water] < whole, "the oil outlet's salt on water below its whole-water share: " + oilSalt[water] + " of " + whole);
+                    below++;
+                }
+            }
+            checked++;
+        }
+        double[][] end = holdingsTags(w, id);
+        // Each tag over its carriers (the field moves salt from the oil carriers to the water inside the holdings).
+        double closes = 0;
+        for (int t = 0; t < tagCount; t++) {
+            double change = 0;
+            for (int c = 0; c < carriers; c++) change += end[t][c] - start[t][c] - booked[t][c];
+            closes = Math.max(closes, Math.abs(change));
+        }
+        System.out.println("UNIT_FREE_SALT cycles=" + checked + " dissolved=" + dissolved + " oilWet=" + oilWet + " below=" + below + " worst=" + worst + " oilOverWhole=" + highestOilShare
+                + " closes=" + closes / enteredSalt + " entered=" + enteredSalt);
+        assertTrue(checked >= 10, "the cycles were read: " + checked);
+        assertTrue(dissolved > 0, "the table's oil phase dissolves water");
+        assertTrue(oilWet > 0 && below > 0, "the oil outlet drew water and its share was checked: " + oilWet + " cycles, " + below + " checked");
+        assertTrue(worst <= 1e-9, "each outlet takes its aqueous draw's share of the water's salt: " + worst);
+        assertTrue(enteredSalt > 0, "salt entered");
+        assertTrue(closes <= 1e-12 * enteredSalt, "each tag closes over the holdings and the bookings: " + closes / enteredSalt);
+        assertEquals(0, w.cut.overdrawn(), "no account overdrawn");
+        assertTrue(w.held.isEmpty(), "no hold: " + w.held);
+    }
+
+    /** Every tag on every carrier over all of unit {@code id}'s holdings, kg, signed. */
+    static double[][] holdingsTags(EventPathWorld w, long id) {
+        var tags = w.model.tagModel();
+        double[][] out = new double[tags.tagCount()][tags.carrierCount()];
+        var u = w.ledger.desalter(id);
+        if (u == null) return out;
+        for (var h : u.holdings()) {
+            var kg = w.cut.tagsOf(h).kg();
+            for (int t = 0; t < out.length; t++) for (int c = 0; c < out[t].length; c++) out[t][c] += kg[t][c];
+        }
+        return out;
+    }
+
+    /**
+     * The phase fractions a draw took, {oil, aqueous}: its {@code moles} of water and pentane over {@code standing} are each
+     * the draw's oil and aqueous fractions times the table's shares ({@code sw}, {@code sp}: oil, aqueous), solved for both.
+     */
+    static double[] phaseFractions(double[] moles, double[] standing, int water, int pentane, double[] sw, double[] sp) {
+        double bw = moles[water] / standing[water], bp = moles[pentane] / standing[pentane];
+        double det = sw[1] * sp[0] - sw[0] * sp[1];
+        return new double[]{(bp * sw[1] - bw * sp[1]) / det, (bw * sp[0] - bp * sw[0]) / det};
+    }
+
+    /**
      * Gate 8: a feed with gas at the set. The crude carries 5 % nitrogen by mole, of which about 3.6 % stands as gas at the
      * set (computed: nitrogen dissolves in an alkane at about 1.4e-3 mole fraction per atm at 298 K, so 1 % dissolved whole
      * at 10 bar, measured at the build). Each cycle
