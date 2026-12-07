@@ -73,12 +73,12 @@ public final class PowerSocketLayingGameTests {
     }
 
     /**
-     * A power cable laid from a creative supply three cells west of and one below an air cooler's FE gland: the gland's
-     * off-centre point is carried through the entry cell's turn down into the cells after it, every two laid cells meet
-     * at one point, and the gland stays bound.
+     * A power cable laid from a creative supply three cells west of and one below an air cooler's FE gland: its face points
+     * are the ones {@link SubBlockRoute#solve} chooses for the laid run, every two laid cells meet at one point, and the
+     * gland stays bound.
      */
-    @GameTest(template = "empty", timeoutTicks = 1200, batch = "power-socket-carry")
-    public static void aPowerCableCarriesTheGlandsOffsetThroughItsFirstTurn(GameTestHelper helper) {
+    @GameTest(template = "empty", timeoutTicks = 1200, batch = "power-socket-route")
+    public static void aPowerCableTakesTheRoutersPointsFromTheGland(GameTestHelper helper) {
         var level = helper.getLevel();
         var authority = FluidWorldAuthority.find(level.getServer()).orElseThrow();
         var facts = authority.controls().facts();
@@ -116,7 +116,7 @@ public final class PowerSocketLayingGameTests {
                                         && p.face() == Direction.WEST)
                                 .findFirst().orElse(null);
                         failure[0] = source == null ? "the supply has no port opening east" : lay(level, gland, source, CableMedium.POWER, laid);
-                        if (failure[0] == null) failure[0] = carriedFailure(authority, gland, source, laid);
+                        if (failure[0] == null) failure[0] = routeFailure(authority, gland, source, laid);
                     } finally {
                         for (var cell : laid) EquipmentTestCleanup.remove(level, cell);
                         EquipmentTestCleanup.remove(level, supply[0]);
@@ -131,8 +131,8 @@ public final class PowerSocketLayingGameTests {
                 .thenSucceed();
     }
 
-    /** Null where the laid run carries the gland's point as {@link ConduitGeometry#carried} gives it, or what differs. */
-    private static String carriedFailure(FluidWorldAuthority authority, DataPort gland, DataPort source, List<BlockPos> path) {
+    /** Null where the laid run takes the points {@link SubBlockRoute#solve} gives it, or what differs. */
+    private static String routeFailure(FluidWorldAuthority authority, DataPort gland, DataPort source, List<BlockPos> path) {
         var cables = new HashMap<BlockPos, com.wormzjl.icheme.runtime.control.DataBus.Cable>();
         for (var c : authority.controls().facts().cables())
             if (c.site().lane() == 0 && path.contains(c.site().cell())) cables.put(c.site().cell(), c);
@@ -156,11 +156,15 @@ public final class PowerSocketLayingGameTests {
         }
         int first = (int) (cables.get(path.getFirst()).geometry().offsets() >> 10 * in[0]) & 1023;
         int last = (gland.u() & 31) | (gland.v() & 31) << 5;
-        int expected = ConduitGeometry.carried(in, out, first, last)[n - 2];
+        var expected = SubBlockRoute.solve(in, out, first, last, CableMedium.POWER.outside());
         int down = (int) entry.geometry().offsets() & 1023;
         if (in[n - 1] != 0) return "the route does not enter the gland's cell from below: " + routeText;
-        if (down == 0) return "the entry cell's down point is the centre";
-        if (down != expected) return "the entry cell's down point is " + down + ", carried gives " + expected;
+        com.wormzjl.icheme.IChemE.LOGGER.info("power_socket_route path={} solved={} entry down point={}", routeText, Arrays.toString(expected), down);
+        if (down != expected[n - 2]) return "the entry cell's down point is " + down + ", the router gives " + expected[n - 2];
+        for (int i = 0; i + 1 < n; i++) {
+            int laid = (int) (cables.get(path.get(i)).geometry().offsets() >> 10 * out[i]) & 1023;
+            if (laid != expected[i]) return "the point after cell " + i + " is " + laid + ", the router gives " + expected[i] + ": " + routeText;
+        }
         return null;
     }
 

@@ -31,8 +31,8 @@ public final class ControlExamplesGameTests {
     static final int TIMEOUT = 36000;
     /**
      * Null where the data cables {@code YardKit} laid inside {@code plant} hold together: each meets the cable across every
-     * joined face and each socket it holds binds it; else what fails. A socket whose turn {@code ConduitGeometry.carried}
-     * says carries its offset (no continuous bend fits) but whose leaving point is the centre is logged with the next cell.
+     * joined face and each socket it holds binds it; else what fails. The number of off-centre faces between two cables is
+     * logged.
      */
     static String cabling(FluidWorldAuthority world, com.wormzjl.icheme.testworld.PlantBuilder plant) {
         var facts = world.controls().facts();
@@ -40,7 +40,7 @@ public final class ControlExamplesGameTests {
         for (var c : facts.cables())
             if (c.site().lane() == 0 && c.geometry().medium() == com.wormzjl.icheme.science.equipment.CableMedium.DATA
                     && plant.inside(c.site().cell())) cables.put(c.site().cell(), c);
-        int carried = 0, carries = 0;
+        int carried = 0;
         for (var c : cables.values()) {
             var cell = c.site().cell();
             for (var face : net.minecraft.core.Direction.values()) {
@@ -49,22 +49,6 @@ public final class ControlExamplesGameTests {
                 if (id != null) {
                     if (!com.wormzjl.icheme.runtime.control.CableConnections.binds(c, facts.ports().get(id)))
                         return "the cable at " + cell.toShortString() + " does not bind its " + face + " socket";
-                    // A two-joint socket cell that turns carries its offset where no bend fits, unless the next cell ends the
-                    // chain (a junction, a kept cable, a second socket): logged, so a run shows where it stayed.
-                    var p = facts.ports().get(id);
-                    int others = c.geometry().joints() & ~(1 << face.ordinal());
-                    if (Integer.bitCount(others) == 1 && others != 1 << (face.ordinal() ^ 1)) {
-                        var leave = net.minecraft.core.Direction.from3DDataValue(Integer.numberOfTrailingZeros(others));
-                        int predicted = com.wormzjl.icheme.science.equipment.ConduitGeometry.carried(
-                                new int[] {face.ordinal(), leave.ordinal() ^ 1}, new int[] {leave.ordinal(), leave.ordinal()},
-                                (p.u() & 31) | (p.v() & 31) << 5, 0)[0];
-                        var next = cables.get(cell.relative(leave));
-                        if (predicted != 0) carries++;
-                        if (predicted != 0 && (c.geometry().offsets() >> 10 * leave.ordinal() & 1023) == 0)
-                            IChemE.LOGGER.info("control_example socket at {} ({} u {} v {}) turns {} centred: the next cell has {} joints, {} sockets",
-                                    cell.toShortString(), face, p.u(), p.v(), leave,
-                                    next == null ? "no cable," : Integer.bitCount(next.geometry().joints()), next == null ? 0 : next.endpoints().size());
-                    }
                     continue;
                 }
                 var other = cables.get(cell.relative(face));
@@ -74,7 +58,7 @@ public final class ControlExamplesGameTests {
                 if ((c.geometry().offsets() >> 10 * face.ordinal() & 1023) != 0) carried++;
             }
         }
-        IChemE.LOGGER.info("control_example cabling cables={} sockets whose turn carries={} off-centre faces={}", cables.size(), carries, carried);
+        IChemE.LOGGER.info("control_example cabling cables={} off-centre faces={}", cables.size(), carried);
         return cables.isEmpty() ? "none laid" : null;
     }
 
