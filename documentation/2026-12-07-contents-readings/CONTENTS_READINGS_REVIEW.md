@@ -56,7 +56,7 @@ the tags and the acid from the buffer and the free water's kg from the state, so
 log10(buffer over state) too low: 3.15 units at 1 421. Fix: the phases' moles and the free water are the stock's moles
 times the state's phase shares. Test: `StockContentsTest.aJunctionsWaterReadsItsPhOnItsBuffer`, compiled, not run.
 
-### F8. The crude reaches the desalter with 14.7 % of its hydrolysable chloride gone (traced to H-102; options open)
+### F8. The crude reaches the desalter with 14.7 % of its hydrolysable chloride gone (traced to H-102; left as it is, owner 2026-12-07)
 
 From the same table: the hydrolysable chloride is 0.8531 of its share of the other rows. The record
 `chloride_hydrolysis` (window from 393 K; 5 % in 60 s at 150 °C by its own fit) needs about 190 s at 150 °C for that.
@@ -87,6 +87,8 @@ heater's coils. Options, for the owner:
 - (b) Take H-102 out of the crude's path in the steady run (a bypass with its valves in the test world). The loss falls
   to cooler 2's share, under 1 %. Owner choice O4 (b) of batch 2026-11-27 kept H-102 in line.
 - (c) Change the record's low point (5 % in 60 s at 150 °C). It needs a source; none is at hand.
+
+Owner, 2026-12-07, on the trace: "look pretty fine for me". Option (a): nothing changes.
 
 ### F9. The desalter's second draw prices the water on the table's fixed shares (read and computed; open)
 

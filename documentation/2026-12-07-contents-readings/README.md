@@ -66,7 +66,7 @@ the desalter's page), the overhead water shows no hydrogen chloride, and the pH 
 ## Open items
 
 - The owner's page after the fix (sulfur 1.50 wt%, salt about 146 mg/kg expected) is the last check of F1.
-- F8: the owner picks among (a) leave, (b) H-102 out of the steady path, (c) the record low point; V-101 and an acid account on an oil cut is not traced.
+- F8 is closed (owner, 2026-12-07: "look pretty fine for me"): H-102 stays in line. Not traced: V-101 and an acid account on an oil cut.
 - F9: the desalter's oil draw prices the water on the table's fixed shares after the brine's draw (0.3 % on a hand case).
 - `en_us.json` changed: the translation commit before the merge.
 - F6: the owner's view on the crude's salt data (one value for every grade, the per-cut spread, 0 for an unstated stock).
