@@ -143,8 +143,11 @@ stage may end as "keep today's shape for large pipes".
   the centre, so that run says nothing about off-centre points.
 - No pinned value of a centred line moved. A cable laid before the change keeps its saved points and is redrawn on axes.
 - Renders of the built mesh: `tmp/cable-routing/built/sheet/built.png` equals the prototype's sheet case by case.
-- Open: a face point on a block's edge (step -16) had no chain and threw; a follow-up makes it fall back to today's mesh.
-  Owed at the merge: code guide `pipe-laying.md` and `verification-tests.md`.
+- A face point on a block's edge (step -16) has no axis chain. It no longer throws (`2e5762797`): the search gives that
+  block a cost of 100 m and the block keeps the old fitted mesh. Pinned at -16, -15 and 15. Runs: `select --since
+  21410c065`, 429 `equipmentGates` tests with one failure in the new test itself, fixed and rerun alone; `test` and
+  `holdGates` picks pass. No source produces such a point today (glands are clamped to 14 steps).
+- Owed at the merge: code guide `pipe-laying.md` and `verification-tests.md`.
 
 ## Owner decisions
 
