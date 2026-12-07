@@ -485,14 +485,23 @@ public class PipeLayingRender {
         for (var polygon : ConduitGeometry.lead(outward, end, outward, medium)) add(TRIANGLES, polygon, centre[0], centre[1], centre[2]);
         // The run from the gland: its entry cell, the cell under it, one cell east; then the supply's centred socket.
         int[] in = {SOUTH, UP, WEST}, out = {DOWN, EAST, EAST};
+        // -Dexit=<face 1, 4 or 5>: the entry cell turns up, west or east instead, and one cell runs on that way.
+        int exit = Integer.getInteger("exit", DOWN);
+        if (exit != DOWN) {
+            in = new int[]{SOUTH, exit ^ 1};
+            out = new int[]{exit, exit};
+        }
         int[] between = form.equals("carried")
                 ? ConduitGeometry.carried(in, out, (u & 31) | (v & 31) << 5, 0)
                 : new int[in.length - 1];
         for (int i = 0; i < in.length; i++) {
             var key = i == 0 ? entry : new ConduitGeometry.Key(0, 0, medium).connect(in[i], step(between[i - 1]), step(between[i - 1] >> 5));
             key = i < between.length ? key.connect(out[i], step(between[i]), step(between[i] >> 5)) : key.connect(out[i], 0, 0);
-            place(cx + (i == 2 ? 1 : 0), cy - (i == 0 ? 0 : 1), cz, ConduitGeometry.polygons(key, i == 2));
+            var to = LineGeometry.STEPS[exit];
+            if (exit != DOWN) place(cx + i * to[0], cy + i * to[1], cz + i * to[2], ConduitGeometry.polygons(key, false));
+            else place(cx + (i == 2 ? 1 : 0), cy - (i == 0 ? 0 : 1), cz, ConduitGeometry.polygons(key, i == 2));
         }
+        if (exit != DOWN) return;
         var supply = new Mesh();
         supply.block(new double[]{cx + 2.5, cy - .5, cz + .5}, new double[]{.5, 0, 0}, new double[]{0, .5, 0}, new double[]{0, 0, .5}, Mesh.Material.MACHINE);
         for (var polygon : LineGeometry.overhanging(supply)) add(TRIANGLES, polygon, 0, 0, 0);
@@ -637,6 +646,25 @@ public class PipeLayingRender {
             }
             case "tower" -> tower(c2, c4, c6);
             case "cable-gland" -> cableGland(System.getProperty("cable", "current"));
+            case "cable-rack-exit" -> {
+                // A power cable on a grid bay's east-west lane -Dlane (4 to 7), out of the bay's east side into a plain cell
+                // that turns south, then two cells on. -Dcable=current|carried as in cable-gland.
+                var medium = CableMedium.POWER;
+                int code = PipeSizes.code(medium.outside());
+                var grid = new RackGeometry.Rack(NORTH, RackGeometry.GRID);
+                var world = Map.of("-1,0,0", grid);
+                var lane = new RackGeometry.Lane(Integer.getInteger("lane", 4), RackGeometry.width(PipeSizes.outsideOf(code)), j(WEST, EAST), j(EAST), code);
+                cell(world, -1, 0, 0, lane);
+                int first = RackGeometry.point(grid, lane.option(), lane.width(), lane.diameter(), EAST);
+                int[] in = {WEST, NORTH, NORTH}, leave = {SOUTH, SOUTH, SOUTH};
+                int[] between = System.getProperty("cable", "current").equals("carried") ? ConduitGeometry.carried(in, leave, first, 0) : new int[2];
+                for (int i = 0; i < in.length; i++) {
+                    int enter = i == 0 ? first : between[i - 1];
+                    var key = new ConduitGeometry.Key(0, 0, medium).connect(in[i], step(enter), step(enter >> 5));
+                    key = i < between.length ? key.connect(leave[i], step(between[i]), step(between[i] >> 5)) : key.connect(leave[i], 0, 0);
+                    place(0, 0, i, ConduitGeometry.polygons(key, i == 2));
+                }
+            }
             default -> throw new IllegalArgumentException("No scene " + scene);
         }
         if (CLASH) clashes();
