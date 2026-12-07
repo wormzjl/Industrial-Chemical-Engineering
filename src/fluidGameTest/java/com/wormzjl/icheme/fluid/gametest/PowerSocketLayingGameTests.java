@@ -175,8 +175,9 @@ public final class PowerSocketLayingGameTests {
                 .thenExecute(() -> {
                     for (var e : station.entrySet()) {
                         var medium = e.getKey();
-                        // Read again, as a player's click does: a flare stack's data socket can register anew a few ticks
-                        // after it first appears (its unit's identity changes once after placement).
+                        // Read again, as a player's click does: just after one structure replaces another at this origin, the
+                        // socket first found can be a leftover of the one before (its registration already gone, its owner
+                        // cell now the new structure's), cleared a few ticks later.
                         var port = socket(level, facts, origin, medium);
                         if (port == null) {
                             failures.add(name + " " + medium + ": the gland's socket was unregistered");
