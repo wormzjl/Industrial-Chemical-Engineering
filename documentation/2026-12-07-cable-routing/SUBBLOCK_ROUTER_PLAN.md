@@ -50,33 +50,43 @@ What follows from it, with no rule written for it (prototype, cable 0.125 m, the
 
 ## Measured (prototype, `tools/subblock-router/Measure.java`)
 
-264 glands (every designed kind, least and largest size, four headings, both media; 80 distinct face and point), each
-with every way out of its cell and every next turn: 6600 runs of three blocks. All forms are scored by the same connector.
+264 glands (every designed kind, least and largest size, four headings, both media; 80 distinct face and point; 92 of
+them 14 steps from the face centre), each with every way out of its cell and every next turn: 6600 runs of three blocks.
 
-| Form | Mean bend, degrees | Blocks under the standard radius | Ball corners | Mean cost |
+The table compares **where the joints are put**, not today's drawing: every row is drawn by the new axis-only connector.
+
+| Face points from | Mean bend, degrees | Blocks under the standard radius | Ball corners | Mean cost |
 |---|---|---|---|---|
-| Joints at the centre (main) | 265 | 5280 | 1060 | 8.11 |
-| Carry rule (this branch) | 264 | 5728 | 1176 | 8.12 |
-| Solved, far end at its centre | 212 | 3896 | 912 | 7.06 |
-| Solved, far end free | 147 | 928 | 552 | - |
+| Main (every joint at the centre) | 265 | 5280 | 1060 | 8.11 |
+| The carry rule of this branch | 264 | 5728 | 1176 | 8.12 |
+| The search, far end fixed at its centre | 212 | 3896 | 912 | 7.06 |
+| The search, far end free | 147 | 928 | 552 | - |
 
+- **Against today's drawing.** Today's slanted shapes have no ball corner in this set (the first prototype, which allowed
+  any angle, scored main's points at 0). The axis rule adds them: 912 with the far end fixed, 552 with it free. That is
+  the price of every leg on an axis, and D2 and D3 are about it.
+- **Where the 552 are.** 460 in the gland's own block (a turn toward a face the gland is 2/32 m from, or a short jog
+  there), 92 in a later block.
 - **Total.** Of 707 281 point pairs on opposite faces and 707 281 on a turn, at 0.125, 0.25, 0.375 and 0.5 m, none is
   without a chain.
-- **Ball corners that remain.** A jog shorter than two least radii (0.13 m for a cable), and a turn toward a face the
-  gland is 2/32 m from (92 glands sit there): the 552 with the far end free are all of the second kind. This is the
-  gland's place on its case, not the router (see D3).
+- **Size.** Ball corners among all pairs on opposite faces: 311 640 at 0.125 m, 505 680 at 0.25 m, 616 680 at 0.375 m,
+  673 056 at 0.5 m. A jog needs a leg of two least radii, and a large pipe has no such room in one block (D1).
+- **The range rule (design 4) is a rule, not the cheapest answer.** With every lattice point allowed, 1136 of the 6600
+  runs are cheaper, by up to 0.99: the line then leaves the range to cut a corner. The search is exact inside the rule.
+- **Laid from the other end**: the same cost and the same points in all 6600 runs.
 - **Search cost.** At most 27 555 table lookups for a three-block run; the bound is 50 625 per block (an end 14 steps off
-  on both axes). 1720 connector solutions cover the whole set; they depend only on relative position, so they are kept.
+  on both axes). Connector solutions depend only on relative position, so they are kept (1720 for this set).
 - **Route choice.** Of 1584 pairs of routes with the same block cost (down first or sideways first), 1196 differ in
   solved cost, by 0.11 on average and 0.42 at most. `PipeRoute` does not see this today (stage 3).
-- Not measured: fluid pipes against today's `transition` (stage 2 gate), `PipeRoute` itself.
+- Not measured: fluid pipes against today's `transition`; `PipeRoute` itself.
 
-Renders: `tmp/cable-routing/plan/sheet.png` (today, far end at its centre, far end free; six cases; not tracked).
+Renders (not tracked): `tmp/cable-routing/plan/sheet.png` (today, far end fixed, far end free; six cases) and
+`corners.png` (the two ball-corner cases: a gland 14 steps off turning to its near side; a 3-step jog).
 
 ## What it removes
 
-- Never merged, removed from this branch: `ConduitGeometry.carried`, `walk`, `KEEP`; `LineLayout.carry`;
-  `YardKit.carry`; their tests.
+- Never merged, to be removed in stage 1 (still on this branch, and `Measure` calls it): `ConduitGeometry.carried`,
+  `walk`, `KEEP`; `LineLayout.carry`; `YardKit.carry`; their tests.
 - Stage 1: `ConduitBend`, and the shape choice in `LineGeometry.conduit(joints, offsets, outside, bend)`.
 - Stage 2: the candidates of `LineGeometry.transition` for a block with two arms, `offset()`, `inside`.
 - Kept: `elbow` and `run` for centred blocks (their meshes do not move), junctions of three and more arms, rack lanes,
@@ -106,7 +116,7 @@ Renders: `tmp/cable-routing/plan/sheet.png` (today, far end at its centre, far e
 7. Done: the six cases render as the sheet; selected tests and the cable GameTests pass; no pinned value of a centred
    line moved.
 
-**Stage 2, fluid pipes (gate: owner sees renders first).** The connector replaces `transition` for a pipe block with two
+**Stage 2, fluid pipes (waits for D1; as written it is option C).** The connector replaces `transition` for a pipe block with two
 arms and a point off centre (a rack lane's exit, an offset nozzle). Joints between pipes stay at the centre, so nothing is
 saved and fittings, gauges and branches keep their rules. Before the build: old against new over every rack exit and
 offset nozzle at every pipe size, rendered. At 0.5 m most jogs are ball corners (673 056 of 707 281 pairs), so this
@@ -116,15 +126,20 @@ stage may end as "keep today's shape for large pipes".
 
 ## Owner decisions
 
-- **D1. A far end that is a device terminal.** A: fixed at its saved point, a square jog where no turn takes the offset
-  (plan as written). B: a terminal on a plain block face takes the cable where it arrives. I recommend A now; B is a
-  change to how sockets bind and is its own package.
-- **D2. A jog too short for two bends** (under 0.13 m for a cable). A: square jog with ball corners. B: keep the offset
-  to the next turn even where that is far. The plan does B wherever a turn exists (it is cheaper) and A only where
-  none does.
-- **D3. Glands 2/32 m from a block face** (92 of 264). The cure is a place for the case that keeps 6/32 m; an equipment
-  layout change, not proposed here.
-- **D4. Stage 2 for pipes**: after stage 1 and its renders, or not at all.
+- **D1. Fluid pipes.** With every leg on an axis and pipe joints at the centre (as saved today), a pipe that leaves a rack
+  lane or an offset nozzle must take its whole offset in one block, and from 0.25 m up most such jogs are ball corners
+  (numbers above). A: pipe joints may sit off centre, so the offset is kept until a turn takes it; this needs a saved
+  point per plain-pipe joint (an append-only facts field, `rules/saves.md`) and off-centre straight pipes that accept
+  fittings, gauges and branches. B: pipes keep today's slanted shapes; only cables go on axes. C: square jogs with ball
+  corners. I recommend A as its own stage after the cables, B until then. Stage 2 above is C and is not proposed.
+- **D2. A far end that is a device terminal.** Every port is a physical connector at a fixed point (`DataPorts`: "Existing
+  cable face points are built facts"), so it stays fixed. Where no turn of the route lies in the plane of the offset, the
+  line takes one square jog. An open end is free.
+- **D3. A jog too short for two bends** (under 0.13 m for a cable). The search keeps the offset to a turn that takes it
+  wherever one exists; where none does it draws a square jog with ball corners (`corners.png`). The other choice is a
+  slanted leg for these only, which the axis rule forbids.
+- **D4. Glands 2/32 m from a block face** (92 of 264). A turn toward that face has no room for a bend. The cure is a
+  place for the case that keeps 6/32 m: an equipment layout change, not proposed here.
 
 ## History
 

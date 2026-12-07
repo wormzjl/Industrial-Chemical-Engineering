@@ -44,6 +44,14 @@ public final class Measure {
         var sums = new double[3][8];
         long worstLookups = 0, runs = 0;
         var free = new double[4];
+        long[] cause = new long[2];
+        long reverseCost = 0, reversePoints = 0;
+        int near = 0;
+        for (var g : glands.entrySet()) {
+            int p = g.getValue()[1];
+            if (Math.max(Math.abs(SubBlockRouter.signed(p)), Math.abs(SubBlockRouter.signed(p >> 5))) == 14) near += count.get(g.getKey());
+        }
+        System.out.println(near + " glands 14 steps from their face centre");
         double boxGap = 0;
         int boxDiffer = 0;
         for (var g : glands.entrySet()) {
@@ -85,9 +93,17 @@ public final class Measure {
                         var c = SubBlockRouter.cell(in[i], i == 0 ? first : open[i - 1], out[i], open[i], od, 0, 0);
                         free[0] += weight * c.degrees();
                         if (c.degrees() > 0 && c.radius() < SubBlockRouter.standard(od) - 1e-6) free[1] += weight;
-                        if (c.mitre()) free[2] += weight;
+                        if (c.mitre()) {
+                            free[2] += weight;
+                            cause[i == 0 ? 0 : 1] += weight;
+                        }
                         if (c.degrees() > 0) free[3] = free[3] == 0 ? c.radius() : Math.min(free[3], c.radius());
                     }
+                    // The same run laid from its other end: the same cost, the same points in reverse.
+                    int[] rin = {b, b, a}, rout = {b ^ 1, a ^ 1, face};
+                    var back = router.solve(rin, rout, 0, first);
+                    if (Math.abs(router.total - boxed) > 1e-9) reverseCost += weight;
+                    else if (back[0] != solved[1] || back[1] != solved[0]) reversePoints += weight;
                     runs += weight;
                 }
             }
@@ -98,6 +114,8 @@ public final class Measure {
             System.out.printf(Locale.ROOT, "%s | %.1f | %.0f | %.0f | %.0f | %.0f | %.3f | %.3f%n", names[f], sums[f][0] / runs, sums[f][7], sums[f][2], sums[f][1],
                     sums[f][3], sums[f][4], sums[f][5] / runs);
         System.out.printf(Locale.ROOT, "solved, far end free | %.1f | cells under the standard radius %.0f | mitre %.0f | least radius %.3f%n", free[0] / runs, free[1], free[2], free[3]);
+        System.out.println("far end free, ball corners: in the gland's block " + cause[0] + ", later " + cause[1]);
+        System.out.println("laid from the other end: another cost in " + reverseCost + " runs, the same cost and other points in " + reversePoints);
         System.out.println("search: " + router.connects + " connector solutions kept; most cost lookups in one run " + worstLookups
                 + ("true".equals(System.getProperty("full")) ? "; every-point search cheaper in " + boxDiffer + " runs, by at most " + boxGap : ""));
         corridors(router, glands, count);
