@@ -135,17 +135,21 @@ public final class TankOutlets {
         boolean stated=node.inventory().tags()!=null;
         var held=stated?node.inventory().tags():model.defaults(node.inventory().moles());
         int water=model.water();boolean freeWater=aq[water]>0;
+        // A scope's moles are the stock's own, split by its state's phases (the tag pass's rule, TagTransport): a junction's
+        // state is its buffer's property state, on another amount than the buffer the tags stand on.
+        var buffer=node.inventory().moles();var total=state.totals();
         var kg=new double[model.tagCount()][n];
         for(int t=0;t<model.tagCount();t++) {
             if(model.accountAt(t))continue;
             var kind=model.tags().get(t).tagClass();
             for(int c=0;c<n;c++) {
-                double have=held.get(t,c);if(have==0)continue;
-                double sent,scope;
-                if(kind==com.wormzjl.icheme.science.solute.TagKind.TagClass.BOUND){sent=rows[0][c]+rows[1][c]+rows[2][c];scope=oil[c]+aq[c]+gas[c];}
-                else if(kind==com.wormzjl.icheme.science.solute.TagKind.TagClass.DISSOLVED&&c==water&&freeWater){sent=rows[1][c];scope=aq[c];}
-                else if(kind==com.wormzjl.icheme.science.solute.TagKind.TagClass.DISSOLVED||oil[c]+aq[c]>0){sent=rows[0][c]+rows[1][c];scope=oil[c]+aq[c];}
-                else{sent=rows[2][c];scope=gas[c];}
+                double have=held.get(t,c);if(have==0||!(total[c]>0))continue;
+                double sent,share;
+                if(kind==com.wormzjl.icheme.science.solute.TagKind.TagClass.BOUND){sent=rows[0][c]+rows[1][c]+rows[2][c];share=1;}
+                else if(kind==com.wormzjl.icheme.science.solute.TagKind.TagClass.DISSOLVED&&c==water&&freeWater){sent=rows[1][c];share=aq[c]/total[c];}
+                else if(kind==com.wormzjl.icheme.science.solute.TagKind.TagClass.DISSOLVED||oil[c]+aq[c]>0){sent=rows[0][c]+rows[1][c];share=(oil[c]+aq[c])/total[c];}
+                else{sent=rows[2][c];share=gas[c]/total[c];}
+                double scope=buffer[c]*share;
                 if(scope>0&&sent>0)kg[t][c]=have*sent/scope;
             }
         }

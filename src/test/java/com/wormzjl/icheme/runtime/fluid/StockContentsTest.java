@@ -281,4 +281,40 @@ class StockContentsTest {
         double salt = 0;for (var carrier : liquid.carriers()) salt += carrier.kgPerKg("salt");
         assertTrue(salt > 0, "the liquid draw carries the salt");
     }
+
+    /**
+     * A junction's buffer stands on another amount than its property state (PassiveNetwork.mintedJunction: the state's
+     * composition at the buffer's mass), and its tags stand on the buffer. The stream it gives reads the same contents as the
+     * same stream from a vessel of that state: the crude's own salt, not the salt times the buffer over the state (the
+     * desalter's crude inlet read 213 196.7 mg/kg for 150.0, owner, 2026-12-07).
+     */
+    @Test
+    void aStreamFromAJunctionReadsItsBuffersContentsNotTheBufferOverItsState() {
+        var device = PhysicalFluidTopology.Device.builder(1, new PhysicalFluidTopology.Position("minecraft:overworld", 0, 64, 0), TopologyCompiler.Kind.GENERATOR,
+                PhysicalFluidTopology.Direction.EAST, new PipeResistance.Geometry(1, .05, PipeResistance.DEFAULT_ROUGHNESS_METRES, 0), new FlowControl.Passive()).build();
+        var vessel = new FluidDeviceSpec(1, 600, 2e5, preset().moleFractions()).withContents(preset().contents()).initialize(device, MODEL, () -> {});
+        var names = MODEL.components();
+        var state = vessel.state();
+        double buffer = 1421.2;
+        var moles = vessel.inventory().moles().clone();
+        for (int c = 0; c < moles.length; c++) moles[c] *= buffer;
+        var kg = vessel.inventory().tags().kg();
+        for (var row : kg) for (int c = 0; c < row.length; c++) row[c] *= buffer;
+        var junction = new PassiveNetwork.Reservoir(2, 0, state, PassiveNetwork.NodeKind.JUNCTION,
+                new PassiveNetwork.Inventory(state.volume(), moles, buffer * vessel.inventory().internalEnergy()).withTags(MODEL.tagModel().set(kg)));
+        var oil = state.liquidAmountsView();var aq = state.aqueousAmountsView();
+        int n = names.size();
+        var rows = new double[3][n];
+        for (int c = 0; c < n; c++) {rows[0][c] = 1e-3 * oil[c];rows[1][c] = 1e-3 * aq[c];}
+        var port = new FluidView.Port("LIQUID", 600.0, 2e5, 1, rows, new double[]{1e-3, 0, 0});
+        var fromVessel = TankOutlets.leaving(AXIS, vessel, port, names);
+        var fromJunction = TankOutlets.leaving(AXIS, junction, port, names);
+        assertNotNull(fromVessel);
+        assertNotNull(fromJunction);
+        assertTrue(fromVessel.salt() > 0 && fromVessel.sulfur() > 0, "the liquid draw carries salt and sulfur");
+        assertEquals(fromVessel.salt(), fromJunction.salt(), 1e-9 * fromVessel.salt(), "salt, mg of sodium chloride per kg of oil");
+        assertEquals(fromVessel.sulfur(), fromJunction.sulfur(), 1e-9 * fromVessel.sulfur(), "sulfur, wt%");
+        System.out.printf(Locale.ROOT, "junction stream contents: salt %.4f mg/kg (vessel %.4f), sulfur %.4f wt%% (vessel %.4f)%n",
+                fromJunction.salt(), fromVessel.salt(), fromJunction.sulfur(), fromVessel.sulfur());
+    }
 }

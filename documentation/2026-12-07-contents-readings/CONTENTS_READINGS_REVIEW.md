@@ -1,0 +1,80 @@
+# Contents readings: salt, hydrogen chloride and pH (2026-12-07)
+
+The owner's four points (2026-12-07):
+
+1. Desalter brine should contain the washed salt (it should be a simple phase transfer).
+2. Crude initial salt content is not normal. (Later the same day: the desalter's page read "Salt 213196.7 mg/kg".)
+3. Overhead water should contain HCl.
+4. pH should be a result of content concentration, not representing content itself.
+
+Every finding below is read from the code or computed by hand unless it says measured. No stored result of the salt or
+desalter tests existed, and the owner's dev client ran during the work, so no test ran.
+
+## Expected (test world, medium crude)
+
+| Stream | Value | Basis |
+|---|---|---|
+| Crude in | 150.0 mg of sodium chloride per kg of oil | 91 mg/kg of chloride, 16.67 % of it hydrolysable (the assay) |
+| Desalted crude | 14.9 mg/kg | 90.1 % removal at 5 % wash water and 120 °C (the desalter's design point) |
+| Brine | about 2 700 mg of sodium chloride per kg of water (0.27 wt%) | 0.901 × 150 / 0.05 |
+| Overhead water | about 970 mg of hydrogen chloride per kg of water | the sample's pH 1.574: 0.0267 mol/kg |
+
+## What the code does
+
+### F1. A stream read from a junction was scaled by the buffer over the state (point 2; fixed)
+
+`TankOutlets.leaving` gives a nozzle's stream its donor's tags per mole of the carrier in the tag's scope. It took the
+scope's moles from the donor's property state. A junction's state is its buffer's property state, on another amount than
+the buffer (`PassiveNetwork.mintedJunction`: the state's composition at the buffer's mass), and its tags stand on the
+buffer. So every row of a stream entering a vessel from a junction read the true value times the buffer over the state.
+213 196.7 / 150.01 = 1 421.2: a 1 421 kg buffer on a 1 kg state gives the owner's number (the state's mass is a
+candidate; the mechanism is read). The other oil rows of that stream were scaled alike (sulfur would read about 2 130
+wt%). The tag pass has the right rule (`TagTransport`: "a junction's state is a buffer's relaxation state, not its
+amount"): the stock's moles split by the state's phase shares. The engine's numbers were not affected, only the page.
+
+Fix: `TankOutlets.leaving` takes each scope's moles as the stock's moles times the state's share of the carrier in that
+scope. A vessel's stream is unchanged (its stock is its state's amount). Test:
+`StockContentsTest.aStreamFromAJunctionReadsItsBuffersContentsNotTheBufferOverItsState`, compiled, not run.
+
+### F2. The brine's salt is on its water, and no row shows it (point 1; open)
+
+The desalter's cycle lands the removed salt on the contents' water carrier (`DesalterOperation` step 3,
+`Desalting.land`), and the brine draws it with its water (step 7). The Contents table's Salt row
+(`StockContents.of`) counts only the chlorine on the oil carriers, per kg of oil. A brine that carries a little oil
+shows that oil's residual salt; a clean brine shows no salt row. The water's salt is only in the Water row's hover, as
+"Salt, as Cl" per kg of water, another basis than the oil row's.
+
+### F3. Salt on the water also leaves with the water dissolved in the oil (point 1; candidate, open)
+
+`DesalterOperation` step 7 gives each outlet a tag by its carrier's whole mole share, with no tag-class scope. Salt on
+the water carrier therefore leaves by the oil outlet with the water dissolved in the oil phase, not only with carried
+brine. Estimate: about 3 % of the washed salt, on an assumed 0.16 wt% of water dissolved in the oil at 5 % wash;
+downstream that water boils and the salt strands on the heaviest cut. The network's tag pass (scope `FREE`) and the
+sheet (`PhaseSplit`) keep a dissolved tag on free water only.
+
+### F4. The overhead water's chloride is an account, and the display drops accounts (point 3; open)
+
+`TopSplit` puts the ions on the sour water's water as the tag `acid_chloride`. It is an account, and
+`StockContents.carriers` and `TankOutlets.leaving` leave every account out. The page shows a pH and no chloride.
+
+### F5. A vessel's outlet reads its pH without the ions (point 4; open)
+
+The pH is `Speciation.acidSidePh` on the acid's moles over the free water's kg, so it is a result of concentration.
+`TankOutlets.leaving` drops the ion account before `StockContents.of` computes the pH, so a wet vessel's water outlet
+should read near 7 while the vessel reads acid.
+
+### F6. The crude's salt as data (point 2; for the owner)
+
+- The four assays (light, medium, heavy, dilbit) state the same 91 mg/kg of chloride and the same hydrolysable share,
+  "the batch's own" value with no source.
+- The salt stands on the cuts by the holdup weight: on the medium crude 7 mg/kg on the lightest cut to 407 mg/kg on the
+  heaviest. Real crude carries its salt in brine drops, in no boiling range.
+- A stock with no stated contents, a line's first fill among them, reads salt 0.
+
+## Proposal (not built)
+
+- **A.** The Contents table in two groups: the oil's rows per kg of oil, the water's rows per kg of free water (salt as
+  sodium chloride, hydrogen chloride as ions plus molecular, ammonia, caustic), the water's pH last and computed from
+  those rows. One salt basis on both sides.
+- **B.** The ion accounts reach the display and the outlet streams; a debt reads 0.
+- **C.** `DesalterOperation` step 7 keeps a dissolved tag on the water with the aqueous phase only.
