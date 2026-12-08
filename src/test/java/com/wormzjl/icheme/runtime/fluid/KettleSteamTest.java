@@ -72,12 +72,17 @@ class KettleSteamTest {
      * steam line passes the tube side of a 0.5 m by 3 m exchanger whose shell side carries 1 kg/s of the same 300 °C water.
      */
     static Rig rig(double set, HeatUnit.Control control, boolean superheater) {
+        return rig(set, control, superheater, false);
+    }
+
+    /** {@link #rig(double, HeatUnit.Control, boolean)}; with {@code shellFirst} the shell takes the lower id, else the tubes do. */
+    static Rig rig(double set, HeatUnit.Control control, boolean superheater, boolean shellFirst) {
         var w = new EventPathWorld();
         w.boilers();
         w.runTo(100);
         var geometry = HeatSides.kettleShell(BUNDLE, TUBES);
         var boiler = new FluidDeviceSpec.Boiler(AREA, 0, FluidDeviceSpec.Heater.PROCESS, set - BoilerLaws.SET_GAP, set, TDS, 1);
-        long tubes = w.ledger.nextIdentity(), shell = tubes + 1;
+        long first = w.ledger.nextIdentity(), tubes = shellFirst ? first + 1 : first, shell = shellFirst ? first : first + 1;
         var tubeDevice = PhysicalFluidTopology.Device.builder(tubes, at(2, 10), Kind.HEAT_SIDE, PhysicalFluidTopology.Direction.NORTH, HeatSides.tubePassage(BUNDLE, TUBES), new FlowControl.Passive())
                 .ports(List.of(new PhysicalFluidTopology.Port(at(2, 10), PhysicalFluidTopology.Direction.WEST, PassiveNetwork.PhasePort.BULK, PhysicalFluidTopology.ConnectionRole.INLET),
                         new PhysicalFluidTopology.Port(at(4, 10), PhysicalFluidTopology.Direction.EAST, PassiveNetwork.PhasePort.BULK, PhysicalFluidTopology.ConnectionRole.OUTLET)))
@@ -90,7 +95,7 @@ class KettleSteamTest {
                 .heat(new HeatUnit(HeatSides.Unit.KETTLE, HeatSides.Side.SHELL, AREA, tubes)).build();
         var spec = new FluidDeviceSpec(geometry.capacity(), 298.15, 101325, FluidDeviceSpec.nitrogen(EventPathWorld.CATALOG).composition(), SlurryFeed.NONE, geometry.height(), false, geometry, null).withBoiler(boiler);
         w.registry.submit(List.of(new WorldTopologyLedger.Edit(tubes, new WorldTopologyLedger.Registration(tubeDevice, FluidDeviceSpec.nitrogen(EventPathWorld.CATALOG), 0)),
-                new WorldTopologyLedger.Edit(shell, new WorldTopologyLedger.Registration(shellDevice, spec, 0))), shell + 1, null);
+                new WorldTopologyLedger.Edit(shell, new WorldTopologyLedger.Registration(shellDevice, spec, 0))), first + 2, null);
         w.runTo(w.ledger.onlineTick() + 20);
         BoilerOperationTest.prefill(w, shell, geometry, set, TDS, 0);
         double[] water = water(w);
@@ -179,6 +184,17 @@ class KettleSteamTest {
         for (var p : r.graph().pipes())
             if (p.id() == PhysicalFluidTopology.sideIdentity(rig.tubes)) return r.graph().reservoirs().get(p.second()).state().temperature();
         return Double.NaN;
+    }
+
+    /** Which of the kettle's islands are certified: its port islands and its tube island. */
+    static String certified(Rig rig) {
+        var sb = new StringBuilder();
+        for (var n : BoilerCut.Nozzle.values()) {
+            Long island = rig.w.registry.portOwner(BoilerCut.identity(rig.shell, n, true));
+            if (island != null) sb.append(n).append(rig.w.coordinator.observe(island).certificate().isPresent() ? "=certified " : "=solving ");
+        }
+        Long tubes = rig.tubeIsland();
+        return sb.append("TUBES").append(tubes != null && rig.w.coordinator.observe(tubes).certificate().isPresent() ? "=certified" : "=solving").toString();
     }
 
     static void sound(Rig rig, String label) {
@@ -303,5 +319,84 @@ class KettleSteamTest {
         assertTrue(rig.reading().steam() > .1, "the kettle raises steam: " + line(rig.reading()));
         assertTrue(outlet - saturation > 50, "the exchanger superheats the steam: " + (outlet - saturation) + " K");
         sound(rig, "a superheater");
+    }
+
+    /**
+     * A save and a load, with the tubes' id the lower and with the shell's. The pair's heat in transit is saved only in the
+     * lower-id side's {@code HeatUnit.transitJoule} ({@link WorldTopologyLedger.Snapshot#withHeatTransits}), keyed by that
+     * side's identity; the shell keeps its heat unit as a boiler unit, so either side holds it. The save is taken as
+     * {@code FluidWorldAuthority.capture} takes it (the islands first, then the facts with the transits) at a tick where the
+     * tube side has booked past the drum's last cycle, so the transit is not 0; the load seeds it as the authority's load does
+     * ({@code savedTopology.heatTransits()} into the coordinator). The loaded world reads the same transit, bit for bit, and
+     * rebuilds the bath from the drum (the baths are state, not saved), at the temperature the drum's last cycle read.
+     * Both worlds then run 30 cycles, each taking its whole transit: each cycle's duty agrees within 1e-5 (measured 2e-6).
+     * The drums agree within 1e-3, not bit for bit (measured 5.0e-4 on the water and 5.1e-4 on the energy, tubes' id lower),
+     * for a read cause outside the kettle: an island's certification evidence is not saved ({@code BoilerCutTest}), so after the
+     * load the islands certify differently (read at the end of the run: in the world that saved the tube island certified and
+     * the feedwater's solving, in the loaded one the feedwater's certified and the tube island solving). The port flows then
+     * part, the blowdown's most (0.018 kg/s at the first cycle, then 0.0008 to 0.003 kg/s more in the world that saved,
+     * growing by cycle, about 0.4 kg over the 30 cycles; with the shell's id lower the drums agree within 1e-6). The bath adds less: the world that saved reads the bath its cycles stated last, within the deadbands (0.1 K,
+     * 1 %), the loaded world the drum's state.
+     */
+    @Test
+    void theTransitAndTheBathSurviveALoadWhicheverSideHasTheLowerId() {
+        for (boolean shellFirst : new boolean[] {false, true}) {
+            String label = shellFirst ? "shell's id lower" : "tubes' id lower";
+            var rig = rig(10.2e5, HeatUnit.Control.OFF, false, shellFirst);
+            assertEquals(shellFirst, rig.shell < rig.tubes, label);
+            var w = rig.w;
+            run(rig, 40);
+            long tubesConn = PhysicalFluidTopology.sideIdentity(rig.tubes), shellConn = PhysicalFluidTopology.sideIdentity(rig.shell), pair = Math.min(tubesConn, shellConn);
+            for (int i = 0; i < 200 && w.coordinator.transits().getOrDefault(pair, 0.) == 0; i++) w.tick();
+            double transit = w.coordinator.transits().getOrDefault(pair, 0.);
+            assertNotEquals(0, transit, label + ": the tube side has booked past the drum's last cycle");
+            var entries = w.entries();
+            var facts = w.ledger.snapshot().withHeatTransits(w.coordinator.transits());
+            long lower = Math.min(rig.shell, rig.tubes), higher = Math.max(rig.shell, rig.tubes);
+            var decoded = FluidCheckpointCodec.decodeTopology(FluidCheckpointCodec.encodeTopology(facts), w.ledger.onlineTick(), k -> w.model);
+            assertEquals(transit, decoded.active().get(lower).device().heat().transitJoule(), 0, label + ": the lower-id side holds the transit");
+            assertEquals(0, decoded.active().get(higher).device().heat().transitJoule(), 0, label + ": the other side holds none");
+            assertEquals(Map.of(pair, transit), decoded.heatTransits(), label + ": the facts give the transit back by its pair");
+            var store = FluidCheckpointStore.memory();
+            store.commit(store.prepare(new FluidCheckpointCodec.Checkpoint(entries), java.util.Optional.of(facts), w.ledger.onlineTick(), key -> key.on(w.model)));
+            var image = store.image();
+            var loaded = FluidCheckpointStore.memory(image).load(image.core(), key -> key.on(w.model), EventPathWorld.CATALOG);
+            assertEquals(FluidCheckpointStore.Route.EXACT, loaded.route(), label + ": " + loaded.reason());
+            var world = loaded.world().orElseThrow();
+            var again = new EventPathWorld(1, world, loaded.checkpoint().islands());
+            again.boilers();
+            world.heatTransits().forEach(again.coordinator::transit);
+            assertEquals(Double.doubleToLongBits(transit), Double.doubleToLongBits(again.coordinator.transits().getOrDefault(pair, 0.)), label + ": the loaded world reads the same transit");
+            assertEquals(again.coordinator.transitAsOf(tubesConn, shellConn, w.boilers.operation().nextCycle(rig.shell)),
+                    w.coordinator.transitAsOf(tubesConn, shellConn, w.boilers.operation().nextCycle(rig.shell)), 1e-9 * Math.abs(transit), label + ": and the same as of the next cycle");
+            double before = rig.reading().temperature();
+            var kettles = again.boilers.operation().kettles();
+            for (int i = 0; i < 200 && kettles.rebuilt() == 0; i++) again.tick();
+            double rebuiltAt = kettles.statedTemperature(rig.shell);
+            assertEquals(before, rebuiltAt, 1e-9 * before, label + ": the bath rebuilt at the temperature the drum's last cycle read");
+            var other = new Rig(again, rig.shell, rig.tubes);
+            run(other, 30);
+            run(rig, 30);
+            var a = w.ledger.boiler(rig.shell).contents().account();
+            var b = again.ledger.boiler(rig.shell).contents().account();
+            int iw = w.model.components().indexOf("Water");
+            double worstDuty = 0, worstBlow = 0;
+            for (int c = 0; c < 30; c++) {
+                var x = rig.readings.get(rig.readings.size() - 30 + c);
+                var y = other.readings.get(c);
+                worstDuty = Math.max(worstDuty, Math.abs(x.firing() - y.firing()) / Math.abs(x.firing()));
+                worstBlow = Math.max(worstBlow, Math.abs(x.blowdown() - y.blowdown()));
+            }
+            System.out.printf(Locale.ROOT, "KETTLE_LOAD %s transit=%.1f J rebuilt=%d rebuiltAt=%.6f K before=%.6f K duty=%.3g blow=%.3g kg/s water=%.3g energy=%.3g outlet=%.4f/%.4f K islands %s | %s%n", label, transit,
+                    kettles.rebuilt(), rebuiltAt, before, worstDuty, worstBlow, Math.abs(a.moles()[iw] / b.moles()[iw] - 1), Math.abs(a.energy() / b.energy() - 1), tubeOutlet(rig), tubeOutlet(other),
+                    certified(rig), certified(other));
+            assertEquals(1, kettles.rebuilt(), label + ": the loaded drum's bath is rebuilt once");
+            assertTrue(worstDuty < 1e-5, label + " continuation: each cycle's duty, the heat the transit carried: " + worstDuty);
+            assertEquals(a.moles()[iw], b.moles()[iw], 1e-3 * a.moles()[iw], label + " continuation: the drum's water");
+            assertEquals(a.energy(), b.energy(), 1e-3 * Math.abs(a.energy()), label + " continuation: the drum's energy");
+            assertEquals(tubeOutlet(rig), tubeOutlet(other), .5, label + " continuation: the tubes' outlet");
+            sound(rig, label + ", the world that saved");
+            sound(other, label + ", the loaded world");
+        }
     }
 }
