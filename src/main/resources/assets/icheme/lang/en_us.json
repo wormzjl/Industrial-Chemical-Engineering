@@ -5229,7 +5229,7 @@
   "tutorial.icheme.guide.steam.scale": "Hardness settles on the hot wall as {scale:scale}, and the metal under it runs hotter. Returning {condensate:condensate}, which holds no salts, slows it.",
   "tutorial.icheme.guide.steam.kettle": "Build a kettle with Service set to Steam generator: a hot process stream boils its water. Its bypass and drum pressure set the duty.",
   "tutorial.icheme.guide.steam.superheat": "Saturated steam condenses at the first cool spot. For {superheat:superheat}, pass it through a fired heater's coil, an exchanger or an exhaust coil.",
-  "tutorial.icheme.guide.steam.towers": "A cooling tower concentrates its water too. Pipe {makeup:makeup} water to its Water nozzle and its Blowdown nozzle to a drain: both run themselves.",
+  "tutorial.icheme.guide.steam.towers": "A cooling tower concentrates its water too. Pipe {makeup:makeup} water to its Water nozzle and its Blowdown nozzle to a drain: both run themselves. Its Water treatment group sets the blowdown target, 550 mg/kg of dissolved solids unless you change it.",
   "tutorial.icheme.guide.steam.condensate": "Pipe a reboiler's condensate back to the boiler's feed. It is hot and pure, so it saves fuel and blowdown.",
   "tutorial.icheme.guide.control": "Control",
   "tutorial.icheme.guide.control.loop": "A {controller:controller} reads a sensor's {tag:tag} and moves one valve to hold a {set_point:set point}. Nothing needs tuning.",
