@@ -16,13 +16,23 @@ public final class TowerLaws {
     public static final double TDS_DEFAULT=550e-6,TDS_MIN=250e-6,TDS_MAX=5000e-6;
     /**
      * The blowdown's most, a share of the tower's declared water loading ({@link CoolingTower#referenceWater}) [cand]. A boiler
-     * bounds its blowdown by its steam capacity; a tower has none. 0.02 of a 10 MW tower's 239 kg/s is 4.8 kg/s, against the
-     * 2.7 kg/s that holds 550 mg/kg at 2.5 cycles (plan 3.8).
+     * bounds its blowdown by its steam capacity; a tower has none. 0.02 of a 10 MW tower's 256 kg/s (two 8 m cells) is 5.1 kg/s, against
+     * the 2.43 kg/s that holds 550 mg/kg at 2.5 cycles on the model's 3.64 kg/s of evaporation.
      */
     public static final double BLOWDOWN_SHARE=.02;
     /** The makeup's most, a share of the tower's declared water loading [cand]: twice the blowdown's, so an empty basin fills in hours, not seconds. */
     public static final double MAKEUP_SHARE=.04;
 
+    /**
+     * The dissolved solids a basin's blowdown law holds, kg (the main thread's definition, 2026-12-08): {@code hardness} plus
+     * {@code dissolved_salts} plus 1.648 times the chlorine of {@code salt} and of {@code hydrolysable_chloride}, all on the basin's
+     * water, each in kg. A boiler's drum leaves hardness out (it precipitates in a boiling drum, {@code BoilerOperation}); a
+     * basin does not boil, so its hardness stays dissolved and leaves only with the blowdown. Intake water at 110 + 110 mg/kg
+     * then reads 220 mg/kg, 2.5 cycles at the default target.
+     */
+    public static double tds(double hardness,double dissolved,double salt,double hydrolysable) {
+        return Math.max(0,hardness)+Math.max(0,dissolved)+com.wormzjl.icheme.science.solute.TagUnits.SODIUM_CHLORIDE_PER_CHLORINE*(Math.max(0,salt)+Math.max(0,hydrolysable));
+    }
     /** The blowdown target of a saved value, kg/kg: the default for 0. */
     public static double target(double saved){return saved>0?saved:TDS_DEFAULT;}
     /** Whether {@code value} is a blowdown target a player may set (0 reads the default). */

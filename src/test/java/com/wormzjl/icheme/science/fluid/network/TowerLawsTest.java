@@ -21,6 +21,13 @@ class TowerLawsTest {
         assertEquals(128,TowerLaws.level(tower),1e-12);
     }
 
+    /** The tower's dissolved solids count hardness (a basin does not boil), the dissolved salts and the chlorides as sodium chloride. */
+    @Test void theTowersDissolvedSolids(){
+        assertEquals(220e-6,TowerLaws.tds(110e-6,110e-6,0,0),1e-18);
+        assertEquals(1e-3+58.443/35.453*(2e-4+1e-4),TowerLaws.tds(0,1e-3,2e-4,1e-4),1e-15);
+        assertEquals(0,TowerLaws.tds(-1,0,0,0));
+    }
+
     /**
      * The blowdown is the salts' flow over their concentration, from 0 to its most: at 2.5 cycles the steady blowdown is
      * {@code E/1.5}; HIGH_TDS stands at the most with the basin 10 % over its target.
