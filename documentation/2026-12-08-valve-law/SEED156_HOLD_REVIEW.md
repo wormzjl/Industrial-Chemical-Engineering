@@ -92,3 +92,46 @@ The committed start of every attempt: P3 = 102,556.6, P4 = 104,193.4 Pa, the tan
 | #3 to #50 | 101,325.0 | 150 to 804 | 21.4 or 1,520.6, column 1 or 0 |
 | #51 to #54 | 102,056 to 104,193 | 824 to 891 | 1,549.7, 21.6, 1,602.0, 1,636.7 |
 | #55 (fails) | 104,611 | 891 | 21.8, reopen |
+
+## Toy: which change removes the hold
+
+Script `tmp/seed156/toy.mjs` (scratch, not tracked; output `toy-out.txt`).
+- Unknowns: P3, the valve's law flow and drop, and pipe 1's flow. Fitted on solve #80 pass 0: the line laws (turbulent plus a 1 Pa/(kg/s) laminar term), node 3's density (linear in P3 between two measured states) and the vapour column (21.78 Pa at 104.2 kPa, ideal gas).
+- Each pass is a semismooth Newton inside today's pass loop: `columnFromFirst`, the dry-end start closure, `reopenable` with the kept-open solve, `nextMode` 114-127 and K1, `openFailedRegulators`, and the retained row. A drive within 0.01 Pa of zero reads as 0 (the code's branch at all 20 rests).
+- P4 is the input: 10 steps at 101,325 Pa, then up to 240 kPa, coarse (400 and 2,000 Pa steps) or fine (5 and 100 Pa steps).
+
+**Validation (toy):** table B reproduced: pass 0 -1.669 kg/s (code -1.671); pass 1 P3 102,980.05 Pa (same) and head +443.9 Pa (code +441.6); cycle at pass 4 (same). Table A row 1: shut-line P3 104,171.6 Pa (same), reopen, kept-open cycle.
+- Deviations: pass 0's P3 is 103,029.6 against 102,992.7 Pa (the toy keeps node 3 at its crude's density; the code's falls to 165.1 kg/m3 as vapour enters).
+- Only the cycle branch (7 of 20) is reproduced. The 13 failures on the laid-out upper tank need the flash.
+
+| Case (toy) | Every step solves | Max passes | Fails at P4 (fine grid) | End at P4 = 240 kPa |
+|---|---|---|---|---|
+| today | no | 6 | 103,010 Pa: kept-open cycle | - |
+| M (one-way branch, no modes) | no | 2 | 103,015 Pa: singular | - |
+| O3 (donor column) | yes | 3 | - | CLOSED, P3 102,980 Pa, 1.354 bar back, upper tank empty |
+| O4 (ambient in node 3) | yes | 3 | - | CLOSED, P3 101,336 Pa, 1.387 bar back, empty |
+| O1 (sealed start closure) | yes | 1 | - | CLOSED, P3 99,804 Pa, 1.387 bar back, empty |
+| M + O3 | no | 2 | 104,645 Pa: singular | - |
+| M + O4 | no | 2 | 101,365 Pa: singular | - |
+| M + closed flag | no | 2 | 103,020 Pa: singular | - |
+| M + flag + O3 / + O4 | yes | 2 | - | as O3 / as O4, valve on its closed branch |
+
+**How M fails (toy):**
+- Its closed-branch root (y = 0, drop < 0, P3 resting on the dry tank) is accepted once with pipe 1 kept open.
+- At the next start the dry rule shuts pipe 1. The valve row and node 3's mass row then both read y = 0, so P3 stands in no row and the Jacobian is singular.
+- A flag fixed at the pass's start does not help: the column flips to bulk (+910 Pa forward), and the row converges on its regulating branch while node 3 is on its retained row.
+
+**Verdict on the hypothesis (toy):** it holds, with two additions.
+- A one-way branch alone does not remove the hold; it fails earlier (singular). O3 alone and O4 alone do remove it; the review's 18 Pa window closes in the toy (both thresholds read node 3's column at the same P3; no cycle at 5 Pa steps).
+- Addition 1: O1 alone, a change to the valve's start rule, also removes it. The cycle needs the column flip and the pin together; removing either is enough.
+- Addition 2: M solves only with a per-pass closed flag and a consistent column.
+
+**Readers of a flow valve's CLOSED mode that decide structure (read):**
+- the pocket, retained and sole-connection rows (`StepEquations` 374-394, `closedEdge` 2360) and `reopenable`'s open end (78-79);
+- `sealedWithout` / `relieveSealedPockets` (2525-2532, 2394) and the redo at 794;
+- `StartSeeds` start flows and `changedFlows` (170, 202, 427, 452, 524, 691), and `BalanceStart` (234, 316, 603-609);
+- the zeroed closed flow (`PassiveStepSolver` 744, 1018), the held opening (327), the carried modes (503-519) and the pass key.
+
+`closeIllegalStarts` (plain lines only) and `reachableComponents` (boundary closures only) do not read it. So M needs a per-pass closed flag, decided at the converged point and re-solved on disagreement: an active-set mode by another name.
+
+**Not shown by the toy:** no flash (fitted density, no composition, no bubble point); no real Newton path; P4 given (no tank dynamics, no dt, no step control); the upper tank's laid-out passes; one geometry; the 0.01 Pa rest convention (an assumption that matches the trace).
