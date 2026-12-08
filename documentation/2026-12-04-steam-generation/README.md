@@ -141,6 +141,9 @@ sections 7.5 and 3.1a), each awaiting the owner. Q8 decided: A.
   the steam port's rate held from its last credit. On the main thread's decision (option B) its outlet islands run
   uncertified, as the desalter's do; a certified steam line held after a valve edit, a follow-up package. Review in
   `BUILD_REVIEW.md`, WP3.
+- 2026-12-08: WP3's level law fixed (`7d771f8f9`): it paired the level's change with the last cycle's feed and
+  alternated (1.27 and 0.17 kg/s on 0.68); now the feed holds within 0.5 % and the drum its set. The due GameTests
+  (12 batches) passed. Review in `BUILD_REVIEW.md`, WP3, (d).
 
 ## Code areas (planned)
 

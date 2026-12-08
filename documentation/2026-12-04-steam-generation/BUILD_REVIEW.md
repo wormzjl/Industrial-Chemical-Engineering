@@ -210,8 +210,8 @@ Start commit `47c2ee7be` (WP1 and its follow-ups merged; the select base). Commi
   0.017 kg/s and the level fell for 20000 ticks without BOIL_DRY. Now each credit and take counts above
   `BoilerTable.marginalEnergy(T_set) = (u_f v_g − u_g v_f)/(v_g − v_f)` (the energy a kg more or less moves in a drum of
   fixed volume at its pressure). Where the feed balances the mass over a cycle the mass terms cancel and the firing is
-  the plan's. Per cycle they do not: the level law feeds in steps (the feed alternates, about 1.27 and 0.17
-  kg/s on a steady 0.68 kg/s load), so the old law's datum term also underfired the drums with feed. Under the old law
+  the plan's. Per cycle they do not: the level law fed in steps (the feed alternated, about 1.27 and 0.17
+  kg/s on a steady 0.68 kg/s load, until (d)), so the old law's datum term also underfired the drums with feed. Under the old law
   the gates' drums read exactly 1000.0 kPa, the floor (10 of 12 readings; the shut header 1046 kPa), against about
   1017 kPa after the fix with the steam at the valve's take; the release readings (0.507 kg/s on a 0.767 kg/s take,
   0.415 on 0.682) are single-cycle snapshots, the valve's flow then unread. With no feed the drum now fires `S h_fg`
@@ -220,9 +220,22 @@ Start commit `47c2ee7be` (WP1 and its follow-ups merged; the select base). Commi
   through every cycle. Now `min(cap, m_credit/(2C))`, the account as of its last credit, held through the cycle: at a
   steady load the account stands at twice the release after each credit and the rate equals the release. The step
   gate's flow then follows in 5 ticks.
-- **The design load (gate 3), a deviation for the main thread to accept.** 100 % is `S_cap`/1.2 (the design excess
-  rule). At 0.95 `S_cap` the flow dipped to 0.593 of 0.810 kg/s for some cycles, likely the feed's catch-up after the
-  step with the level loop's alternating feed (above) leaving the rating 5 %. Not chased here.
+- **(d) The level law's sample pairing (the main thread's diagnosis, fixed `7d771f8f9`).** Step 7 sampled the level
+  after the feed's take at step 1 but gave `InventoryControl.target` the last cycle's feed as the interval's mean
+  (`r.level.drawn()`): the volume change over (k, k+1] holds cycle k+1's feed, so the balance read `u(k−1) − u(k) + s`
+  for the outflow `s`. Without the error term the loop is `u(k+1) + u(k) − u(k−1) = s`, roots 0.618 and −1.618: a
+  growing alternation bounded by the clamps 0 and 2 `S_cap` (1.27 and 0.17 kg/s on 0.68; the main thread's simulation
+  `tmp/steam-research/calc/feedloop.py` in the main checkout: as coded 1.65, 0, 1.944, 0, ...; paired 1.07, 0.875,
+  0.777, ..., 0.680 by cycle 12 with no overshoot). Fix (a): the mean is this cycle's feed volume over the interval
+  (the desalter samples before its take instead; here the sample after the take is what the decision needs, so the
+  mean moved, not the sample). The salts' sample (step 6) was paired already: it stands after the feed and before its
+  own draw, so the change over (k, k+1] holds cycle k's draw, which `drawn` stores. After the fix [measured]: at
+  0.8 `S_cap` the feed holds 0.7062 to 0.7093 kg/s over 100 cycles, mean 0.70772 against an outflow of 0.70771,
+  lag-1 correlation −0.003; the drum stands at its 1020 kPa set (it sat at the 1000 kPa floor before).
+- **The design load (gate 3), a deviation the main thread accepted.** 100 % is `S_cap`/1.2 (the design excess rule).
+  Before (d) a step to 0.95 `S_cap` dipped to 0.593 of 0.810 kg/s for some cycles. After (d) the 0.95 `S_cap` step
+  (0.486 to 0.810 kg/s) is followed in 5 ticks, the steam's lowest share 1.00, the feed 0.504 to 1.209 kg/s over the
+  40 cycles after the step; the `S_cap`/1.2 step's feed 0.442 to 1.070 kg/s.
 - **The blowdown window (gate 4).** 1000 cycles: the drum holds about 100 times a 200-cycle window's salts in, and
   0.05 % of drift moved the 200-cycle ratio 6 % (0.0356 against 0.0381).
 
@@ -237,6 +250,17 @@ Start commit `47c2ee7be` (WP1 and its follow-ups merged; the select base). Commi
   order FEEDWATER as the first BULK port and FUEL as the second.
 - The table against the model [measured, `BoilerTableTest`]: 4.5 bar `h_fg` 2124.2 kJ/kg, `v_g` 0.41547 m³/kg; 10 bar
   2024.1 and 0.19598 (steam tables 2015.3 and 0.1944); 17 bar 1939.0 and 0.11827.
+
+### The EXACT save's continuation [measured]
+
+`BoilerCutTest` loads by route EXACT and runs the saving world on beside the loaded one. After (d) the feed island is
+steady and certifies: in the world that saved, 48 ticks after the save (tick 4048); in the loaded world not at that
+tick, since an island's certification evidence (its stationary streak, `Certificates.qualify`) is not saved. The saving
+world then replays the certificate's interval where the loaded world solves, and the bookings part slightly (the
+blowdown account 7.1407 against 7.1013 mol at the same tick). The gate now holds the continuation's drum within 1e-4
+(measured 8.5e-6 on the water, 9.0e-6 on the energy, the scale to 2e-7), not bit for bit. A save that kept the evidence
+is engine work, beside the certification follow-up. Saving the cut's reads and wakes was tried and changed nothing (not
+kept).
 
 ### Moved references
 
@@ -253,17 +277,18 @@ Development runs of the new and edited classes (each a test added or edited, run
 |---|---|---|---|
 | selection | `83306c713` | `select --since 47c2ee7be`: test 599/787, holdGates 10/12, equipmentGates 14/44, columnGates none, regression skipped; no FULL. `LanguageFilesTest` and `UnitTextTest` left out (the translation commit's) | 866 lines |
 | run 1 | `83306c713` | `test holdGates equipmentGates`, `--max-workers=4`, the record init script | all green: test 598 classes, 3643 tests; holdGates 14 classes, 101 tests; equipmentGates 13 classes, 159 tests; 12 min 25 s |
+| run 2 | `7d771f8f9` (the level fix) | `select --since 33468035c`: test 21/787, the rest none; no FULL | all green: 21 classes, 151 tests (`BoilerOperationTest` 8/8 with the steady-feed gate, `BoilerCutTest` 2/2) |
+| GameTests | `7d771f8f9` | `runFluidGameTestServer -PfluidGameTestRunId=wp3-gt -PfluidGameTestBatches=...`, `--max-workers=4`: the persistence and unload batches WP1 ran (`fluid-persistence-certified`, `fluid-world-unloaded`, `fluid-property-reload`, `material-resource-reload`, `fluid-presentation-load`, `assembly-reload`, `column-dcs-unloaded`, `still-unloaded-fuel`, `exchanger-unloaded-edit`, `chunk-load-pipe-joint`, `water-intake-unloaded`) and `console-open` (it opens a desalter's view; no batch is named for the desalter) | "All 12 required tests passed". Not run: `review-operation` (a review world, a whole crude column with its desalter, run only when asked), the other batches, the campaign (the final lane's) |
 
-Gate numbers [measured]: conservation over 100 cycles water 9.1e-15, energy 2.4e-14, tags with the scale 6.2e-14
-(relative); a shut header peaks at 1032.9 kPa (set 1020, bound 1080), the account at 8.522 kg = 2 C `S_cap`, firing 0;
-the step 0.4261 to 0.7102 kg/s followed in 5 ticks and held; the blowdown 0.03798 of the steam (110/2890 = 0.03806),
-the drum at 2998.8 mg/kg over 1000 cycles; a cold 1 m³ drum at the delivery pressure by tick 5437; FEEDWATER unpiped
+Gate numbers after (d) [measured]: conservation over 100 cycles water 3.5e-15, energy 1.8e-14, tags with the scale
+6.5e-13 (relative); a shut header peaks at 1036.2 kPa (set 1020, bound 1080), the account at 8.522 kg = 2 C `S_cap`,
+firing 0; the step 0.4261 to 0.7102 kg/s followed in 5 ticks and held; the blowdown 0.038061 of the steam (110/2890 =
+0.038062), the drum at 3000.0 mg/kg over 1000 cycles; a cold 1 m³ drum at the delivery pressure by tick 5437; FEEDWATER unpiped
 LEVEL_LOW at 1738 then BOIL_DRY at 7138, STEAM unpiped the account at 2 C `S_cap` and the release stopped, BLOWDOWN
 unpiped HIGH_TDS and BLOWDOWN_HELD; no hold, `clamped()` 0 and `overdrawn()` 0 in every gate. `FormatsTableTest` and
 the desalter's `DesalterCutTest`, `DesalterOperationTest` and `DesalterControlsTest` (step 1's proof) were picked and
-passed. Due and not run: `select` marks the GameTest step due (`FluidNetwork.java` changed) and the campaign step due
-(`PlantSources.java` changed). No JUnit test reaches `FluidWorldAuthority`'s boiler wiring or the worker table path
-(every test uses `INLINE`); the persistence and unload GameTest batches WP1 ran would.
+passed. No JUnit test reaches `FluidWorldAuthority`'s boiler wiring or the worker table path (every test uses
+`INLINE`); the GameTest batches above load the authority, though none places a boiler.
 
 ### Follow-up: cut-unit outlets never certify
 
