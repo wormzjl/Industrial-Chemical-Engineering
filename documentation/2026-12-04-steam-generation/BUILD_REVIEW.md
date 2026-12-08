@@ -1569,15 +1569,39 @@ Development runs of the new cases, by name (at `5ea1a69f9`, D2 C):
 
 A Gradle rule broken: three builds ran on the machine during one compile (D2 C) (my count read 2 and the compile started anyway; every later run waited for fewer than two).
 
-Open after step 3:
-- Not run joined: no test runs a real column and a real steam-service kettle together (`PumparoundKettleHeat.give`,
-  `ColumnOperation.serves` on a real shell registration, the two waits). Read, not run: the world's pumparound side list
-  (`FluidWorldAuthority.utilitySides`) takes any side outside the column whose heat partner it holds, so a boiler shell
-  qualifies; `taken` of 0, or for a column with no run, returns before it books.
-- A column that does not cycle (awaiting its first solve) holds the drum's cycle until it does, as WP5's held tube island does.
-- `PA_KETTLE` checks the kind, not the service: a reboiler-service kettle fills it and cools as an exchanger's shell
-  would; the steam path needs the player's STEAM_GENERATOR service. The sheet's export sets no service (nor does WP9's
-  kettle).
-- The `shapes-20.snbt` line for a pumparound kettle column (above).
+### Follow-ups after the merge (main thread, 2026-12-09)
+
+Batch tip `5bdd75298` merged in (fast-forward). Commits `42e083161` (code), `05ba1b00d` (tests), `6c517e7cd` (corpus line).
+
+- **A column that is not cycling holds no drum.** `ColumnOperation.cycledThrough` is true where the serving column has no
+  run, or no table in force and none due to apply by the tick (a first solve refused, or not yet asked): such a column owes
+  nothing, and the drum cycles on with no heat. It waits only while a running column has a cycle due at or before the
+  tick, which includes a first solve due to apply by the tick with no answer yet. Waiting for that answer keeps a take a
+  function of ticks, not of when a worker answered.
+- **The service.** Send to block sends a column's pumparound kettle (`pa <id> cooler`, on a pumparound whose `cooler` is
+  `kettle`) with `Service.STEAM_GENERATOR`, as WP5's code does for WP9's kettle. In the world a pumparound whose kettle's
+  shell is no boiler unit (`BoilerCut.cut` false: built for a reboiler) has no room, so its cooler takes nothing:
+  PUMPAROUND_SHORT at 0 %, "pumparound N's kettle is in reboiler service, not steam service: it takes 0 % of its duty, the
+  condenser the rest" (`ColumnOperation.kettleService` renames the cycle's notice).
+- **The corpus.** `shapes-20.snbt` holds a column whose pumparound a kettle cools (`CoolerKinds:["KETTLE"]`); the
+  `everyKind` case faces north to match it.
+
+| Run | Code | Picks | Result |
+|---|---|---|---|
+| selection | `42e083161` (before the commit) | `select --since 5bdd75298`: test 286/794, holdGates 8/12, no FULL | 430 lines |
+| run 5 | the same | `test holdGates`, `--max-workers=4`, the record init script | test 1510 tests, 5 failed, 1 skipped; holdGates green. Failed: the three `...InChinese` tests (WP9's keys with no `zh_cn` line, as in run 3); two new `ColumnRunTest` cases, my rigs: the joined drum filled before its registration committed (the commit's empty drum stood at 1.2 bar, so no steam and a backlog of 7439 J), and the reboiler-service kettle registered as a heat side (a kettle's shell is always a reservoir). Both rigs fixed |
+| run 6 | `05ba1b00d` | `ColumnRunTest` (the edited class) | green: 76 tests |
+| run 7 | `6c517e7cd` | `EquipmentShapeCompatTest` by name (the corpus change sends select to FULL; owner's word: the rest for the final lane) | green: 30 tests |
+
+Measured [run 6]:
+- `aColumnsPumparoundRaisesSteamInARealKettle` (a real column, its pumparound of 200 W drawn at 280 °C, on a real kettle in
+  steam service at 10 bar, wired as `FluidWorldAuthority` wires it): the column removed 77000 J; the drum took 76000 J
+  and 1000 J (one cycle) is owed, to the joule; the duty booked whole, no notice; the drum at 1000001 Pa takes 200.0 W
+  and raises 8.5e-5 kg/s of steam (200 W over h_g less the 105 °C feed's enthalpy, about 2.34 MJ/kg); no island held.
+- `aKettleOnAColumnThatNeverStartsCyclesOnWithNoHeat` (every solve refused): the drum cycled from tick 403 to 3003 at
+  tick 3000, 26 cycles, took nothing, held its set (999999.99 Pa) with no steam; no island held.
+- `aPumparoundOnAReboilerServiceKettleReadsPumparoundShortNamingTheService`: the notice at 0 %, naming the service, 0 J owed.
+- `SheetSizingTest.sendToBlockSendsAPumparoundKettleInSteamService` (run 5, green): the pumparound's kettle sent in steam
+  service, the reboiler's as a reboiler.
 
 Due later: the GameTests and the campaign (select's STEP lines; `ColumnOperation` changed) are the final lane's.

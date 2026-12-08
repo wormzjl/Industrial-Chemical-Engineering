@@ -197,6 +197,8 @@ the main thread on 2026-12-08 (the owner: "decide by yourself tonight"); a Fable
   T_sat + 5 K (the sizer keeps 20 K as a design margin); the cooler kinds on the column choices' wire, protocol `icheme-41`.
 - 2026-12-09: WP6 step 3 after WP5 (`b39d3051c`, `1eeb0c9e6`): `PumparoundKettleHeat`, the source of a drum heated by `COLUMN` or a
   kettle in steam service whose shell a column holds as a pumparound's side; `through` waits for the column's cycle (D3).
+- 2026-12-09: WP6 follow-ups (`42e083161` to `6c517e7cd`): a column not cycling holds no drum; a real column raises steam in a
+  real kettle (joined test); the export's STEAM_GENERATOR; a reboiler-service kettle reads PUMPAROUND_SHORT; the shapes-20 line.
 
 ## Code areas (planned)
 
