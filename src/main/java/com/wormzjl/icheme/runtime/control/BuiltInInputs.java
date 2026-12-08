@@ -616,7 +616,8 @@ final class BuiltInInputs {
         } else if (input.role().startsWith(BOILER)) {
             return boilerReading(input, view == null ? null : view.boiler(), world.onlineTick());
         } else if (input.role().startsWith(TOWER)) {
-            return towerReading(input, Double.NaN, world.onlineTick());
+            var water = view == null || view.tower() == null ? null : view.tower().water();
+            return towerReading(input, water == null || water.tds() == null ? Double.NaN : water.tds(), world.onlineTick());
         } else if (input.role().equals("LEVEL")) {
             if (view != null && view.tank() != null && tick > 0) {
                 span = view.tank().levelHeight();

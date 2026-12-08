@@ -93,6 +93,22 @@ public final class TowerCut implements IslandCoordinator.Ports {
     public TowerControls.Sample sample(long id){return controls.last(id);}
     /** Tower {@code id}'s makeup and blowdown rates in force, kg/s ({@code [makeup, blowdown]}), or null for a tower with no run. */
     public double[] rates(long id){var r=runs.get(id);return r==null?null:new double[]{r.makeup,r.blowdown};}
+    /** What a controller plans for a tower's blowdown target, kg/kg (steam generation batch, WP8 after WP7); NaN for none. */
+    @FunctionalInterface public interface Plans{double tds(long id);}
+    private static final Plans NO_PLANS=id->Double.NaN;
+    private Plans controlPlans=NO_PLANS;
+    /** Where the blowdown law reads a controller's plan ({@code FluidWorldAuthority}: the set point handle TOWER_TDS). */
+    public void controlPlans(Plans value){controlPlans=java.util.Objects.requireNonNull(value);}
+    /**
+     * Tower {@code id}'s blowdown target in force, kg/kg: a plan above 0 inside {@link TowerLaws#TDS_MIN} to
+     * {@link TowerLaws#TDS_MAX}, else its facts' ({@link FluidDeviceSpec#towerTarget}). A plan moves the cycle's target, never
+     * the saved one.
+     */
+    public static double tdsSet(Plans plans,long id,FluidDeviceSpec spec){double t=plans.tds(id);return t>0?Math.clamp(t,TowerLaws.TDS_MIN,TowerLaws.TDS_MAX):spec.towerTarget();}
+    /** The target a controller holds tower {@code id} at, kg/kg, or null where no plan stands (the page's line). */
+    public Double held(long id){return held(controlPlans,id);}
+    /** As {@link #held(long)}, with {@code plans}. */
+    public static Double held(Plans plans,long id){double t=plans.tds(id);return t>0?Math.clamp(t,TowerLaws.TDS_MIN,TowerLaws.TDS_MAX):null;}
 
     // ---------------- runs ----------------
 
@@ -272,7 +288,7 @@ public final class TowerCut implements IslandCoordinator.Ports {
         if(sample==null||sample.tick()!=tick||last!=null&&last.tick()>=tick)return;
         double density=sample.density()>0?sample.density():1000,cycle=time.seconds(CYCLE_TICKS);
         boolean held=mass(u.held(TowerUnit.Account.OUT).account().moles())>HELD_CYCLES*cycle*TowerLaws.mostBlowdown(tower);
-        var d=controls.decide(r.unit,tower,spec.towerTarget(),sample,new TowerControls.Booked(r.given/density,r.taken),cycle,r.makeupLine,held);
+        var d=controls.decide(r.unit,tower,tdsSet(controlPlans,r.unit,spec),sample,new TowerControls.Booked(r.given/density,r.taken),cycle,r.makeupLine,held);
         r.makeup=d.makeup();r.blowdown=d.blowdown();r.alarms=d.alarms();r.given=0;r.taken=0;
     }
     /** Moves account {@code from} whole into account {@code to}. */

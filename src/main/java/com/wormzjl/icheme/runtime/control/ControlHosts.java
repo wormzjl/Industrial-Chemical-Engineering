@@ -648,6 +648,13 @@ final class ControlHosts {
         for (long host : equipmentPorts.keySet())
             if (!bindings.containsKey(host))
                 for (var input : boilerChannels(host, host)) sensors.put(input.instance(), input);
+        // A cooling tower's dissolved solids channel (WP8 after WP7): on its equipment's host, read at the basin a tower unit
+        // runs (whichever of the equipment's nodes it is), else on the basin's own data port.
+        for (var binding : bindings.values())
+            for (long node : binding.nodes())
+                if (towerBasin(node)) { var input = BuiltInInputs.towerTds(binding.host(), node); sensors.put(input.instance(), input); break; }
+        for (long host : equipmentPorts.keySet())
+            if (!bindings.containsKey(host) && towerBasin(host)) { var input = BuiltInInputs.towerTds(host, host); sensors.put(input.instance(), input); }
         for (var entry : equipmentPorts.entrySet())
             if (!bindings.containsKey(entry.getKey())) {
                 var r = world.registrations().get(entry.getKey());
@@ -660,6 +667,37 @@ final class ControlHosts {
         for (long host : monitors.keySet())
             for (var input : BuiltInInputs.monitor(host)) sensors.put(input.instance(), input);
         return sensors;
+    }
+
+    /**
+     * The registration whose boiler or tower unit host {@code host} serves (WP8): its own {@code record} where it is one, else
+     * the first node of its equipment that is (a kettle's shell behind its tubes, a tower's basin behind its fill); else
+     * {@code record}.
+     */
+    com.wormzjl.icheme.runtime.fluid.WorldTopologyLedger.Registration unitRecord(long host, com.wormzjl.icheme.runtime.fluid.WorldTopologyLedger.Registration record) {
+        if (cutUnit(record)) return record;
+        var binding = hostBinding(host);
+        if (binding != null) for (long node : binding.nodes()) {
+            var r = world.registrations().get(node);
+            if (cutUnit(r)) return r;
+        }
+        return record;
+    }
+
+    /** The host whose handles serve unit {@code unit}'s set points: itself, else the equipment host one of whose nodes it is. */
+    long unitHost(long unit) {
+        if (bindings.containsKey(unit)) return unit;
+        for (var binding : bindings.values()) if (binding.nodes().contains(unit)) return binding.host();
+        return unit;
+    }
+
+    private static boolean cutUnit(com.wormzjl.icheme.runtime.fluid.WorldTopologyLedger.Registration r) {
+        return com.wormzjl.icheme.runtime.fluid.BoilerCut.cut(r) || com.wormzjl.icheme.runtime.fluid.TowerCut.tower(r);
+    }
+
+    /** Whether {@code node} is a cooling tower's basin, which a tower unit runs (WP7). */
+    private boolean towerBasin(long node) {
+        return node > 0 && com.wormzjl.icheme.runtime.fluid.TowerCut.tower(world.registrations().get(node));
     }
 
     /** The boiler channels host {@code host} offers for drum {@code drum}: none where the drum is no boiler unit's. */

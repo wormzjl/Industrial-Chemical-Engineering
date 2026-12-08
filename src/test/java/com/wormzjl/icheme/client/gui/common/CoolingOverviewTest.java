@@ -171,10 +171,13 @@ class CoolingOverviewTest {
         var natural = Kind.NATURAL_DRAFT_COOLING_TOWER;
         var fanTower = towerRows(induced, tower(induced, 8), true, texts);
         var naturalTower = towerRows(natural, tower(natural, 8), false, texts);
+        var treated = waterRows(natural, treated(natural, .0008), true, List.of(), texts);
+        var alarmed = waterRows(natural, treated(natural, .0008), true, List.of("HIGH DISSOLVED SOLIDS", "BLOWDOWN HELD"), texts);
+        var treatedReader = waterRows(induced, treated(induced, null), false, List.of("BLOWDOWN HELD"), texts);
         for (int width = 300; width <= 790; width += 7) {
             int pane = CoolingOverview.layout(width, 254).readings().w();
             for (int available : new int[]{pane, pane - ScrollView.BAR - 4}) {
-                for (var rows : List.of(coolerBefore, manual, fanTower, naturalTower)) {
+                for (var rows : List.of(coolerBefore, manual, fanTower, naturalTower, treated, alarmed, treatedReader)) {
                     var column = Column.place(rows, 0, 0, available, measure, Column.Metrics.COMPACT);
                     column.slots();
                     Integer valueX = null;
@@ -203,9 +206,48 @@ class CoolingOverviewTest {
                     assertNotNull(before.get(key), key);
                     assertEquals(before.get(key), after.get(key), key);
                 }
+                var quiet = Column.place(treated, 0, 0, available, measure, Column.Metrics.COMPACT).slots();
+                var loud = Column.place(alarmed, 0, 0, available, measure, Column.Metrics.COMPACT).slots();
+                assertNotNull(quiet.get(CoolingOverview.TOWER_TDS));
+                assertEquals(quiet.get(CoolingOverview.TOWER_TDS), loud.get(CoolingOverview.TOWER_TDS), "alarms never move the entry");
             }
         }
         assertTrue(texts.missing.isEmpty(), texts.missing.toString());
+    }
+
+    @Test
+    void aTowerShowsItsWaterTreatmentWithTheBlowdownTargetEntryAndTheControllersLine() {
+        var natural = Kind.NATURAL_DRAFT_COOLING_TOWER;
+        var editor = waterRows(natural, treated(natural, .0008), true, List.of("HIGH DISSOLVED SOLIDS"), KEYS);
+        var water = group(editor, "overview.cooling.water_treatment");
+        assertEquals(List.of(CoolingOverview.TOWER_TDS), fields(List.of(water)), "an editor types the target");
+        var held = water.rows().stream().filter(Column.Paragraph.class::isInstance).map(Column.Paragraph.class::cast).toList();
+        assertEquals(2, held.size(), "the controller's line and the alarm");
+        assertEquals("HIGH DISSOLVED SOLIDS", held.getLast().text());
+        assertEquals(DeviceMeters.value(1300), reading(editor, "reading:tower_dissolved_solids").value(), "kg/kg in mg/kg");
+        assertEquals("mg/kg", reading(editor, "reading:tower_dissolved_solids").unit());
+        assertEquals(DeviceMeters.value(1.8), reading(editor, "reading:tower_makeup").value(), "0.03 kg/s per minute");
+        assertEquals(DeviceMeters.value(.6), reading(editor, "reading:tower_blowdown").value(), "0.01 kg/s per minute");
+
+        var reader = waterRows(Kind.INDUCED_DRAFT_COOLING_TOWER, treated(Kind.INDUCED_DRAFT_COOLING_TOWER, null), false, List.of(), KEYS);
+        assertEquals(DeviceMeters.value(550), reading(reader, "meter:" + CoolingOverview.TOWER_TDS).value(), "a reader sees the stored target");
+        assertTrue(group(reader, "overview.cooling.water_treatment").rows().stream().noneMatch(Column.Paragraph.class::isInstance),
+                "no controller line where no plan holds the target, and no alarm");
+        assertTrue(towerRows(natural, tower(natural, 8), true, KEYS).stream().map(Column.Group.class::cast)
+                .noneMatch(g -> g.title().equals("overview.cooling.water_treatment")), "no group without a published tower water");
+    }
+
+    private static FluidView treated(Kind kind, Double held) {
+        var view = tower(kind, 8);
+        return view.withTower(new FluidView.Tower(view.tower().specification(), view.tower().rates(),
+                new FluidView.TowerWater(550e-6, held, .0013, .03, .01, List.of())));
+    }
+
+    private static List<Column.Row> waterRows(Kind kind, FluidView view, boolean edit, List<String> alarms,
+                                              HeatControlColumn.Texts texts) {
+        var control = kind == Kind.INDUCED_DRAFT_COOLING_TOWER ? new DeviceColumn.TowerControl(edit, "299.0", "K") : null;
+        return CoolingOverview.rows(kind, meters(kind, view, texts), null, control, null,
+                new CoolingOverview.WaterControls(edit, alarms), texts);
     }
 
     private static FluidView cooler(double fanSpeed) {

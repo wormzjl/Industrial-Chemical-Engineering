@@ -1376,8 +1376,26 @@ Start commit `ea70d168f` (the batch tip with WP1, WP2, WP3 and WP12; the `select
   still's Fuel keys reused. `BoilerColumnTest.eachHeaterShowsWhatItFiresWith`; the pane gate sweeps SOLID too. Renders
   `boiler-solid`, `boiler-fuel`, `boiler-electric` (each with `-minimum`), `boiler-solid-tall`, `boiler-electric-tall`;
   the render tool now draws a column's push buttons.
-- **Tower.** `TOWER_TDS` and `BuiltInInputs.towerTds`/`towerReading` are built; no host offers them and no reader reads
-  the value until WP7 merges (`ControlOutputs.sets` passes `tower` false).
+- **Tower (after WP7's merge, fast-forward to `bd39dcc18`).** `TOWER_TDS` on WP7's `TowerCut`:
+  - The plan: `TowerCut.Plans` (new, `tds(id)`, NaN for none), wired in `FluidWorldAuthority` as the boiler's. The cycle's
+    target is `TowerCut.tdsSet` (a plan clamped to 250 to 5000 mg/kg, else the saved `towerTarget()`, a saved 0 the
+    default 550); `TowerCut.held` is the page's controller line. The saved target never moves.
+  - The handle host: handles sit on the equipment's binding host, node 0, and a tower's basin (or a kettle's shell) can be
+    a later node. `ControlHosts.unitRecord` (offer the unit's handles on the equipment host) and `ControlHosts.unitHost`
+    (read a unit's plans from the equipment host) find it through the binding's nodes. Before this, the boiler handles
+    only worked where the drum was node 0: a kettle offered none. Found here, fixed for both.
+  - The channel: `ControlHosts.inputs` offers `towerTds(host, basin)` at the basin node of each tower; `BuiltInInputs`
+    reads the published `view.tower().water().tds()`.
+  - The view: `FluidView.Tower.water` (`TowerWater`, appended, nullable: target, held, tds, makeup, blowdown, alarm
+    names), built in `ViewBuilder.towerWater` from `TowerCut`'s sample, rates and alarms.
+  - The page: the tower Overview's Water treatment group after Readings (`CoolingOverview.rows`, new overload with
+    `WaterControls`): Blowdown target (an editor's entry, else its meter, mg/kg), the controller's line, Dissolved solids,
+    Makeup, Blowdown, then the alarm lines in red. The entry is first, so alarms never move it. Both drafts show Apply.
+  - The edit: `FluidNetwork.Controls.towerTds` (appended, nullable), merged field by field; `FluidNetwork.towerTds` checks
+    250 to 5000 mg/kg and keeps a saved 0 when the default comes back. Queued with Apply like the other set points; no
+    wait on an engine update.
+  - New English keys: `device_field.tower_tds` (+ hint) beside `device_field.boiler_tds`; `overview.cooling.water_treatment`,
+    `dissolved_solids`, `makeup`, `blowdown` (+ hints) beside `overview.cooling.basin_fill`.
 
 ### Payload changes (display-only or edit form; no protocol number, the constant untouched)
 
@@ -1389,7 +1407,10 @@ Start commit `ea70d168f` (the batch tip with WP1, WP2, WP3 and WP12; the `select
   `waterConductivity`). Display only.
 - `FluidNetwork.Controls` (the edit form JSON, both ways): the appended nullable `boiler` (`BoilerSets`: delivery, set,
   tds, limit).
-No saved format changed: no facts or state field, no shape field (state 57 and shape fields 20 untouched).
+- `FluidView.Tower`: the appended nullable `water` (`TowerWater`). Display only.
+- `FluidNetwork.Controls`: the appended nullable `towerTds` (kg/kg). Edit form.
+No saved format changed: no facts or state field, no shape field (state 57 and shape fields 20 untouched). The tower's
+target is WP7's `FluidDeviceSpec.towerTds`.
 
 ### Moved references
 
@@ -1417,6 +1438,12 @@ arithmetic.
 | run 7 | the additions, tour lines shortened | `TutorialTextTest` by name (only `en_us.json` changed) | 6 tests green |
 | run 8 | the layout fix (unit slot, m²K/kW) | `select --since f8760e325`: test 9 classes, no FULL | 9 classes, 36 tests green (`BoilerColumnTest` 4 with the unit check) |
 | run 9 | the drum's contents (choice B), the `withIntegrity` fix | `select --since 5b1b7ac8f`: 557 lines, no FULL (test 511 with 164 exclusions, holdGates 14, equipmentGates 31) | all green: test about 375 classes, 2500 tests; holdGates 7 classes, 53 tests; equipmentGates 13 classes, 113 tests (counted from the result files) |
+| run 10 | `TOWER_TDS` on `bd39dcc18` | `select --since 02cf9f661` on the merged tree (WP7's changes with it): 987 lines, no FULL (test 648/799, holdGates 12/12, equipmentGates 42/44); `LanguageFilesTest` and `UnitTextTest` left out | `test` 647 classes, 4060 tests, 6 failed; holdGates 16 classes, 103 tests green; equipmentGates 41 classes, 426 tests green |
+| run 11 | the three test fixes | the edited classes by name: `CoolingOverviewTest`, `BoilerSetsTest`, `ControlSystemTest` | 46 tests green |
+
+Run 10: three failures were my new tests' set-ups (a tower spec needs its own open basin; the number format); fixed, run
+11. The other three, `SimulatorColumnsTest` (2) and `SizingPageTest`, check `zh_cn` and name only keys other packages
+added (`flowsheet.tile.shell_boiler`, `flowsheet.door.*`, `flowsheet.sizing.water_hardness`): the translation commit's.
 
 Run 1's two failures were the tests', not the code's: `ControlOutputsTest.theSetPointKindsHaveTheirDimensions` lists
 every set point kind and did not know the four new ones (the list extended); `ControlSystemTest.aBoilerPlanMovesTheCyclesSetAndNeverTheSavedOne`
@@ -1437,6 +1464,10 @@ keys). The sheets now draw what the game shows: the composition glass with the i
 and blowdown streams, and the figure and inventory card from the page's drum contents (`drumState`), the inventory's
 Contents the drum water's readings.
 
+The tower sheets, `-Donly=cooling-overview-built` (`CoolingOverviewRender` with the tower's water): the fan tower with
+the controller's line and HIGH DISSOLVED SOLIDS, the natural tower's reader, standard, minimum and tall, light and dark.
+Read: the Water treatment group after Readings, boxes and units in line, nothing cut.
+
 ### Open
 
 - Open to the parent's veto: `BOILER_TDS` and `TOWER_TDS` take kg/kg (SI, `Dimension.FRACTION`) where the plan writes
@@ -1447,8 +1478,8 @@ Contents the drum water's readings.
 - No JUnit test runs `ViewBuilder.boilerView` itself (it needs a world); `BoilerViewTest` covers `BoilerView.of` and the
   tank it builds.
 
-- WP4 and WP5: check the page and the channels on their units after their merge (the parent's message).
-- WP7: wire `TOWER_TDS` and the tower's `tds` channel.
+- No JUnit test runs `ControlHosts.unitRecord` or the tower channel's offer in a world; `unitHost` is checked on a
+  two-node binding, `tdsSet`/`held` and the edit range by unit tests.
 - No in-game check (the brief).
 
 ## WP6 The pumparound kettle (2026-12-09, sub-thread `steam-wp6`, branch `claude/steam-wp6-d165e1`)

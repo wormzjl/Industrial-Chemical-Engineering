@@ -32,6 +32,22 @@ class BoilerSetsTest {
     }
 
     @Test
+    void theServerChecksTheTowersBlowdownTarget() {
+        var natural = com.wormzjl.icheme.science.fluid.network.CoolingTower.natural(40);
+        var tower = new FluidDeviceSpec(natural.basinVolume(), 298.15, 101325, new double[]{1}, com.wormzjl.icheme.runtime.fluid.SlurryFeed.NONE,
+                com.wormzjl.icheme.science.fluid.network.CoolingTower.BASIN_DEPTH, true).withTower(natural);
+        assertSame(tower, FluidNetwork.towerTds(tower, 550e-6), "the default sent back: the saved 0 stays");
+        assertSame(tower, FluidNetwork.towerTds(tower, null), "no target sent");
+        assertEquals(1200e-6, FluidNetwork.towerTds(tower, 1200e-6).towerTarget());
+        assertEquals(250e-6, FluidNetwork.towerTds(tower, 250e-6).towerTarget(), "the range's ends");
+        assertEquals(5000e-6, FluidNetwork.towerTds(tower, 5000e-6).towerTarget());
+        assertThrows(IllegalArgumentException.class, () -> FluidNetwork.towerTds(tower, 200e-6));
+        assertThrows(IllegalArgumentException.class, () -> FluidNetwork.towerTds(tower, 6000e-6));
+        var drum = new FluidDeviceSpec(1, 298.15, 101325, new double[]{1});
+        assertSame(drum, FluidNetwork.towerTds(drum, 6000e-6), "no tower: nothing to set");
+    }
+
+    @Test
     void theFormOpensOnTheStoredSets() {
         var spec = new FluidDeviceSpec(1, 298.15, 101325, new double[]{1}).withBoiler(FIRED);
         var published = FluidNetwork.BoilerSets.of(spec);
