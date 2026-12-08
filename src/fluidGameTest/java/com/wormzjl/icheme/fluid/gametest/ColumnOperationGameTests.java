@@ -167,31 +167,17 @@ public final class ColumnOperationGameTests {
             IChemE.LOGGER.error("column_gametest build failed", e);
         }
         double[] warmed = new double[4];
-        var probe = new WarmProbe();
         helper.startSequence()
                 .thenWaitUntil(() -> helper.assertTrue(life.failed() || plant.valvesInstalled(), "Waiting for the valves"))
                 .thenIdle(20)
                 .thenExecute(() -> life.stage(() -> {
                     life.before = life.contents();
                     rig.start(life.failure);
-                    probe.tick(life, "start", false);
                 }))
-                .thenWaitUntil(() -> {
-                    boolean done = life.failed() || rig.paced() && atDesign(life);
-                    probe.tick(life, "", false);
-                    helper.assertTrue(done, "Waiting for the column at its design feed");
-                })
+                .thenWaitUntil(() -> helper.assertTrue(life.failed() || rig.paced() && atDesign(life), "Waiting for the column at its design feed"))
+                .thenExecute(() -> life.stage(() -> running(life)))
+                .thenWaitUntil(() -> helper.assertTrue(life.failed() || rig.paced() && warmedOver(life, warmed), "Waiting for the cooling water"))
                 .thenExecute(() -> life.stage(() -> {
-                    running(life);
-                    probe.tick(life, "running", true);
-                }))
-                .thenWaitUntil(() -> {
-                    boolean done = life.failed() || rig.paced() && warmedOver(life, warmed);
-                    probe.tick(life, warmed[0] == SETTLE_TICKS + 1 ? "windowStart" : done ? "windowEnd" : "", true);
-                    helper.assertTrue(done, "Waiting for the cooling water");
-                })
-                .thenExecute(() -> life.stage(() -> {
-                    probe.tick(life, "warms mean=" + warmed[1] / warmed[3] + " ticks=" + warmed[3], true);
                     warms(life, warmed[1] / warmed[3]);
                     // Nothing downstream of the smallest product's valve: its buffer fills and cuts the feed.
                     plant.level.removeBlock(rig.sinks.get(2), false);
@@ -603,87 +589,6 @@ public final class ColumnOperationGameTests {
         double taken = unit.totals().taken().total(), produced = unit.totals().produced().total();
         log("taken_mol={} produced_mol={}", taken, produced);
         life.check(taken > 0 && Math.abs(taken - produced) <= 1e-6 * taken, "What the column took it gave: " + taken + " and " + produced);
-    }
-
-    /**
-     * SINGLE-USE PROBE (batch 2026-12-08-flow-valve-pocket-hold, the warm-up GameTest on O4): logs, per committed slice of
-     * the water island (the island holding the water generator), the outlet, the tubes' inlet, the flows, the heat, the
-     * transits, the MINT records and the cumulative balances. Reads only ({@code probeObserve}, no flush); the view's flow
-     * only from {@code running} on, where the test reads the islands every tick already.
-     */
-    private static final class WarmProbe {
-        Object lastResult;
-        long lastTick = -1;
-        double cumWater, cumHeat, cumDuty, mintKg, mintJ;
-        int mints;
-        String lastMarks = "";
-
-        void tick(Life life, String mark, boolean afterRunning) {
-            try {
-                var rig = life.rig;
-                var world = rig.plant.world;
-                long generator = rig.id(rig.water);
-                var unit = life.unit();
-                long condenser = unit == null ? 0 : unit.condenser();
-                for (var s : world.probeObserve()) {
-                    var g = s.graph();
-                    if (g.reservoirs().stream().noneMatch(n -> n.id() == generator)) continue;
-                    var r = s.lastResult().orElse(null);
-                    boolean fresh = r != null && r != lastResult;
-                    if (!fresh && mark.isEmpty()) return;
-                    var model = world.diagnosticModel(s.id());
-                    double dt = fresh ? r.advancedSeconds() : 0, heatJ = 0, tube = Double.NaN, tOut = Double.NaN, tIn = Double.NaN, mOut = Double.NaN;
-                    boolean placeholder = false;
-                    long outId = 0;
-                    if (fresh) for (var b : r.boundaries()) {
-                        if (b.kind() == com.wormzjl.icheme.science.fluid.network.ConservativeTransport.BoundaryTransfer.Kind.HEAT) heatJ += b.totalEnergyJoule();
-                        if (b.kind() == com.wormzjl.icheme.science.fluid.network.ConservativeTransport.BoundaryTransfer.Kind.MINT) {
-                            mints++; mintJ += b.totalEnergyJoule();
-                            for (int c = 0; c < b.moles().length; c++) mintKg += b.moles()[c] * model.molecularWeight(c);
-                        }
-                    }
-                    for (var p : g.pipes()) if (p.heat() != null && g.reservoirs().get(p.first()).id() == condenser) {
-                        var out = g.reservoirs().get(p.second());
-                        outId = out.id(); tOut = out.state().temperature(); tIn = g.reservoirs().get(p.first()).state().temperature(); placeholder = out.inventory().placeholder();
-                        double m = 0; for (int c = 0; c < out.inventory().moles().length; c++) m += out.inventory().moles()[c] * model.molecularWeight(c);
-                        mOut = m;
-                    }
-                    if (fresh) {
-                        var rp = r.graph().pipes();
-                        for (int i = 0; i < rp.size(); i++) if (rp.get(i).heat() != null && r.graph().reservoirs().get(rp.get(i).first()).id() == condenser) tube = r.averageMassFlows()[i];
-                        if (tube == tube && tOut == tOut && tIn == tIn) cumWater += Math.abs(tube) * WATER_HEAT_CAPACITY * (tOut - tIn) * dt;
-                        cumHeat += heatJ;
-                    }
-                    double duty = Double.NaN;
-                    var view = life.view();
-                    if (view != null) duty = view.duties().stream().filter(d -> d.kind().name().equals("CONDENSER")).mapToDouble(OperationView.Duty::booked).sum();
-                    if (fresh && duty == duty && view.running()) cumDuty += Math.abs(duty) * dt;
-                    double viewFlow = afterRunning ? Math.abs(world.view(generator).massFlow()) : Double.NaN;
-                    double transit = world.probeTransits().values().stream().mapToDouble(Double::doubleValue).sum();
-                    log("warm_probe island={} tick={} dt={} mark={} out={} Tout={} placeholder={} mOut={} Tin={} tube={} viewFlow={} heatJ={} transitJ={} mints={} mintKg={} mintJ={} cumWater={} cumHeat={} cumDuty={} dutyW={} certified={} status={}",
-                            s.id(), s.clock().committedTick(), dt, mark.isEmpty() ? "-" : mark, outId, tOut, placeholder, mOut, tIn, tube, viewFlow, heatJ, transit, mints, mintKg, mintJ,
-                            cumWater, cumHeat, cumDuty, duty, s.certificate().isPresent(), s.status().length() > 40 ? s.status().substring(0, 40) : s.status());
-                    var marks = new StringBuilder();
-                    for (var n : g.reservoirs()) if (n.junction()) marks.append(n.id()).append(n.inventory().placeholder() ? "P" : "F").append(' ');
-                    if (!marks.toString().equals(lastMarks)) {
-                        lastMarks = marks.toString();
-                        var nodes = new StringBuilder();
-                        for (var n : g.reservoirs()) {
-                            double m = 0; for (int c = 0; c < n.inventory().moles().length; c++) m += n.inventory().moles()[c] * model.molecularWeight(c);
-                            nodes.append(n.id()).append(':').append(n.kind()).append(n.inventory().placeholder() ? "/P" : "").append(String.format(Locale.ROOT, "/z%.1f/T%.2f/P%.0f/m%.4g ", n.elevation(), n.state().temperature(), n.state().pressure(), m));
-                        }
-                        var pipes = new StringBuilder();
-                        for (var p : g.pipes()) pipes.append(g.reservoirs().get(p.first()).id()).append("->").append(g.reservoirs().get(p.second()).id()).append(p.heat() != null ? "/heat" : "").append(' ');
-                        log("warm_probe_nodes tick={} nodes={} pipes={}", s.clock().committedTick(), nodes.toString(), pipes.toString());
-                    }
-                    if (fresh) lastResult = r;
-                    lastTick = s.clock().committedTick();
-                    return;
-                }
-            } catch (RuntimeException e) {
-                IChemE.LOGGER.error("warm_probe failed", e);
-            }
-        }
     }
 
     /** Counts the settling ticks ({@code warmed[0]}), then sums the tubes' outlet temperature over the slices the water island commits, weighted by their ticks: {@code warmed[1]} the sum, {@code warmed[2]} the last slice's end, {@code warmed[3]} the ticks. */

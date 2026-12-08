@@ -370,9 +370,6 @@ public final class FluidWorldAuthority implements AutoCloseable {
     /** The model island {@code island} runs on, its own compound list (batch 2026-11-04-refinery-compounds, V2): the axis of
      * its {@link #diagnosticSnapshots} entry, which {@link IslandSets#amounts} maps onto the world list ({@link #model()}) by id. */
     public FluidThermodynamics diagnosticModel(long island){owned();return runtime.coordinator().model(island);}
-    // SINGLE-USE PROBE (batch 2026-12-08-flow-valve-pocket-hold, the GameTest warm-up): reads only, no flush, no materialising.
-    public List<IslandCoordinator.Snapshot> probeObserve(){owned();return runtime.coordinator().observe();}
-    public Map<Long,Double> probeTransits(){owned();return runtime.coordinator().transits();}
     /** Materialises every certified island to now, as a save does; the observer receives the replayed accounting. */
     public void materialiseAll(){owned();flush();runtime.coordinator().snapshots();}
     /** The rest and steady-flow certificate policy captured at server start. */
