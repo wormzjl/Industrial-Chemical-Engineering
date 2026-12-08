@@ -70,8 +70,10 @@ In a toy of the pocket each one alone solves every step of the fill. The toy doe
     restated with old and new values in the review.
   - The quick check: 199 of 199 seeds clean with flow valves on; passes 24,449 to 24,160, Newton iterations 106,831
     to 103,280, backtracks 74,885 to 63,662.
-  - The main thread read the production diff and the test world's assertions and checked the review's tables; it
-    did not run anything.
+  - The main thread read the production diff and the test world's assertions, and checked the split, the quick
+    check's lines and the first picked run's failures against the thread's stored reports; it ran nothing.
+  - Not covered: the lane's `regression`, `gametest` and `campaign` steps, and the cold, defaults and option-off
+    fuzz worlds. The quick check is one distribution with flow valves on.
 
 ## Open items
 
@@ -84,10 +86,18 @@ In a toy of the pocket each one alone solves every step of the fill. The toy doe
 - A network basis without nitrogen would now fail at every mint with a junction built on a fluid
   (`NetworkReduction.ambient`). The ambient is already read on other common paths and every picked test passed;
   whether any catalog lacks nitrogen was not checked.
-- Four assertions that pinned earlier rulings are restated: "a junction built on a fluid keeps it" ((z4)), a pocket's
-  rest on its built fluid's density, "a pocket built below its rest keeps its pressure", "a sealed pocket keeps its
-  built state". The owner's choice of O4 covers the first; the other three follow from it and are listed in the
-  review for the owner to see.
+- Four assertions that pinned earlier rules are restated. The owner's choice of O4 covers the first ("a junction
+  built on a fluid keeps it", (z4)). The other three reverse earlier fixes in effect; read from their commits:
+  - `813955557` (an evacuated train was minted at 400 Pa or at a 4 bar seed): its cause stays gone, an undriven
+    junction now takes the ambient, not a number of the balance.
+  - `2b9e90162` (a junction kept at its built 3.7 bar above empty tanks held `HoldClassWorldsTest`): the rest at the
+    lowest receiver's pressure stays, on the ambient's density. `HoldClassWorldsTest` and `DesalterFieldWorldTest`
+    were in the first picked run and passed unchanged (read from the run's log).
+  - `543670aee` ("a pocket built below its rest pressure keeps it", after a 0.5 bar pocket was raised to 1 atm):
+    this one is reversed. A pocket built below 1 atm now reads the ambient's 1 atm as a placeholder. It holds no
+    fluid, so nothing is raised or created, but a pocket in a vacuum part of a plant no longer shows its built
+    vacuum. No test covers a sub-atmospheric line started through such a junction.
+- `balanceStarts` has one caller, `mintJunctions` (read), so the change acts only at a mint.
 - `LiquidHighPointTest`'s water-built tests now start as its placeholder tests do; whether to prune them is open.
 - That O4 alone turns the test world green is not shown.
 - The red test world is on its own branch only.
