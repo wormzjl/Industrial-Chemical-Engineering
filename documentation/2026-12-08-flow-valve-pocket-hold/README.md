@@ -111,11 +111,19 @@ In a toy of the pocket each one alone solves every step of the fill. The toy doe
   reads at the column's rate) and checked the review's table against the probe's log at four ticks and its result
   lines. The lane's 13 deliveries are arithmetic on its stored line. The options go to the owner.
 
+- 2026-12-08: the owner chose "Plan O1", then "finish this whole task and get this merged with a minor version
+  bump". The main thread read `ColumnOperation.heatRead`, `rate`, `room`, `owed`, the relay's use of the due heat
+  and the F2 tests, and ran a toy (`tmp/condenser-rate/toy.mjs`, scratch): a lump per cycle reproduces the probed
+  run's booked heat within 0.05 % of a lump and the lane's 22.45 K at one window start; the rate rule keeps the
+  test's mean within 0.1 % at every phase. `CONDENSER_RATE_PLAN.md` holds the design: one statement in `heatRead`,
+  on the heat's magnitude so that the reboiler's negative due takes it too. The build thread (Opus, high) builds
+  it, runs the picked tests and the GameTest batch, and, past a gate, the lane again.
+
 ## Open items
 
-- **The failed GameTest** (above). The batch is not ready to merge. The owner's choice among O1 (the condenser and
-  the reboiler read at the column's rate), O2 and O3 (test only) is open; a fix means the lane's affected steps
-  again, on the owner's word.
+- **The failed GameTest** (above). The batch is not ready to merge until O1 is built and the lane is green.
+- O1's one choice the physics does not force: a backlog drains over the 240 s hold, the cooler's form, where the
+  condenser took it at the bound. Open to the owner's veto.
 - Not shown: how this batch changes the test's outcome in the lane. The plant's take in the full GameTest set went
   from 2134.13 to 1301.30 mol; the run alone on the same code took 1977.98 mol; the 2026-12-03 lane had 1301.30 mol
   and 12 deliveries. Conservation was measured in the run alone, not in the lane's set.
