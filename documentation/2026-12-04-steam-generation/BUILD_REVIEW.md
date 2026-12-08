@@ -2043,6 +2043,43 @@ Commits `9adc352e3` (the cap and the wake rule), `d1e392848` (merge of the batch
   - Iso paths: `tmp/equipment-drawings/wp7-towers/sheets/views/INDUCED_DRAFT_COOLING_TOWER-iso.png` and `tmp/equipment-drawings/wp7-natural-fix/sheets/views/NATURAL_DRAFT_COOLING_TOWER-iso.png`. The iso view faces away from the outlet wall, so the nozzles show in the `-+Y` top views beside them.
 - The two added nozzles are taken as the main thread's step, for the owner's veto in the batch review.
 
+### Batch review fixes F1, F2, F5, F8, F14 (2026-12-09)
+Merged the batch tip `0d6606a6c`; commit `7445705ed`.
+- **F1 (blocker): the mechanism is the review's candidate** [measured].
+  - The kettle GameTest, split into two placement orders, both held before the fix: "Package icheme:refinery holds no water", with 0 mol booked at the steam line's far void.
+  - With the steam line placed only after the boiler's first cycle, the line did not hold: 29 407 mol booked. The first try of that check waited for the shell's registration only, and the boiler's batch was still queued; it held too, so it decided nothing.
+  - The fix, in the list-formation stage: `PhysicalRegistry.Host.portCompounds(port, registration)` gets the registrations the compile holds (`current(changed, active, id)`).
+    - For a unit port, `FluidWorldAuthority` lets the unit's kind decide: `BoilerCut.cut` goes to `BoilerCut.compoundsOf`, `DesalterCut.cut` to `DesalterCut.compoundsOf`, anything else to none. The slot fallback is gone.
+    - `DesalterCut.compounds` answers only for a desalter's port, and `EventPathWorld`'s host follows.
+  - In the phase stage, `PortAccounts.onIsland(model, …)` returns null where an account holds water and the island's model is dry. The three cut units' outlets then queue the port's new revision, the growth every other compound gets, and give nothing into the dry island: never a hold.
+  - The boilers did not need the tower's stage-then-install order: the compile reads the boiler's kind from its own registrations.
+  - After the fix, all 7 GameTest batches pass: `kettle-steam`, `kettle-steam-later`, `shell-boiler`, `cooling-tower`, `fluid-persistence-certified`, `fluid-world-unloaded` and `fluid-property-reload`. Steam booked at the far void:
+    - the kettle with every line placed in one call: 29 277 mol;
+    - the steam line placed later: 28 209 mol;
+    - the shell boiler: 35 mol.
+  - Both GameTests now assert steam booked at the line's far end and no hold on the steam line (they had asserted the wiring only).
+- **F2:** `TowerCut.cycle` applies one rule to both give accounts, before the sample test: GIVE above `HELD_CYCLES` cycles of the most makeup sets the makeup in force to 0, as OUT above its bound stops the blowdown (`TowerCut.held`).
+  - `aHeldBasinStopsItsMakeupBeforeGiveOutgrowsThreeCycles` holds the basin's island for one process hour (72 000 ticks) while its worker fails every attempt. GIVE peaked at 102.4 kg against the 153.6 kg bound (three cycles of 10.24 kg/s over 5 s), the makeup stopped, and the audit stayed exact in mass and hardness.
+  - The 10 MW run is unchanged: E 3.7359, B 2.5108, M 6.2588 kg/s at 550.0 mg/kg.
+- **F5:**
+  - `PortAccounts.take(…, minted)` adds the moles its clamp made, by component.
+  - `PortAccounts.back` gives a void's booking back into its island.
+  - The three cut units book both through `WorldTopologyLedger.minted` (the port's MINT record, on the constructed totals). The counters and their logs stay for the gates.
+  - Energy needed no record: each account's energy is debited and credited at the full boundary energy.
+  - `UnitServiceEditTest.aClampIsBookedAsItsPortsMintRecord` covers it.
+- **F8:** `TowerControls`' class comment now says which sample is saved: the last decision's, in `TowerUnit.State.sample`, restored at a load. The cycle tick's sample, `Run.sample`, is engine state.
+- **F14:** `Placement.edit` calls `refuseUnitChange`, which refuses an edit that turns an island vessel into a cut unit (boiler or desalter) or back. A service change is then a rebuild. `UnitServiceEditTest.aVesselAndACutUnitNeverTurnIntoEachOtherInPlace` covers all four directions, and passes a vessel's and a unit's own edits.
+- **Tests** [measured]:
+  - `select --since 0d6606a6c` at `7445705ed`: test 401 classes (2702 tests), holdGates 5 classes passed, equipmentGates 1 class passed. No FULL line. `LanguageFilesTest` and `UnitTextTest` were left out of the picks.
+  - Failures: `SimulatorColumnsTest` ×2 and `SizingPageTest`, the Chinese keys, as before.
+  - `CoolingTowerRuntimeTest`, `UnitServiceEditTest` and the GameTests above pass.
+  - The 10 MW run's certified port-ticks rose from 34 165 to 152 026 (counter only; no rate moved).
+- **Moved references:**
+  - `CoolingTowerRuntimeTest`'s audit "both streams ran": more than 1000 kg each became more than 100 kg each, because the held-basin test takes the blowdown for 300 s only. The other bounds are exact.
+  - `ShellBoilerGameTests` timeout: 40 000 ticks became 80 000, to wait for steam.
+  - No process result moved.
+- **Seen, not fixed (outside the findings):** a generator's booking with a component below 0 (flow into the generator) is dropped by `PortAccounts.take` ("a negative entry takes nothing") in all three cut units, with no record. It is the reverse of F5's REVERSED. It is a candidate: no occurrence was seen.
+
 ## WP10 The tutorial's Steam chapter (2026-12-09, sub-thread `steam-wp10`, branch `claude/steam-wp10-ce9af0`)
 
 Start commit `ea70d168f` (the batch tip; the select base). Commits, in order:

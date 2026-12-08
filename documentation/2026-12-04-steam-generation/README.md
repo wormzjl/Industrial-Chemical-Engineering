@@ -211,6 +211,10 @@ the main thread on 2026-12-08 (the owner: "decide by yourself tonight"); a Fable
 - 2026-12-09: WP7 follow-up (`9adc352e3` to `551631419`): decision D A as `Ports.replayThrough` (a certified tower port island
   replays to its pending cycle, never past it), the boiler's deadband wake rule for towers (two of three port islands certify
   at 10 MW, audit exact), the natural tower's side roots on its round wall. Review: `BUILD_REVIEW.md` WP7 follow-up.
+- 2026-12-09: WP7's share of the batch review (`7445705ed`): F1 fixed (a unit port's compounds from the compile's own
+  registrations; water into a dry island grows it; both kettle orders and the shell boiler book steam at the line's end), F2
+  (a give account's bound stops its stream), F5 (clamps booked as MINT), F8, F14 (vessel to unit edits refused). Review:
+  `BUILD_REVIEW.md` WP7, batch review fixes.
 - 2026-12-09: WP6 follow-ups (`42e083161` to `6c517e7cd`): a column not cycling holds no drum; a real column raises steam in a
   real kettle (joined test); the export's STEAM_GENERATOR; a reboiler-service kettle reads PUMPAROUND_SHORT; the shapes-20 line.
 - 2026-12-09: WP10 built on `claude/steam-wp10-ce9af0`: the Steam chapter (nine steps, the cards water and blowdown,
