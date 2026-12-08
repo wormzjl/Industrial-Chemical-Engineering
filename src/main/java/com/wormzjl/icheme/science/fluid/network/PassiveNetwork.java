@@ -122,19 +122,6 @@ public record PassiveNetwork(List<Reservoir> reservoirs,List<Pipe> pipes,List<Sc
         for(var node:graph.reservoirs)if(unsized(node)) {
             var mint=new PassiveStepSolver(model).balanceStarts(graph);
             var sized=sizeJunctionHoldups(graph,model,mint.states());List<Reservoir> marked=null;
-            // SINGLE-USE PROBE (step P0 reach count, O4): counting only.
-            if(com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.ENABLED){
-                boolean guess=false;
-                com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.o4Mints.increment();
-                for(int i=0;i<sized.reservoirs.size();i++){var built=graph.reservoirs.get(i);if(!unsized(built))continue;
-                    com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.o4SizedJunctions.increment();
-                    if(!mint.placeholders()[i])continue;
-                    com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.o4Undriven.increment();
-                    if(built.inventory().placeholder()){com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.o4UndrivenAmbient.increment();continue;}
-                    guess=true;com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.o4UndrivenFluid.increment();
-                    com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.o4UndrivenFluidMilligrams.add(Math.round(bufferMass(sized.reservoirs.get(i),model)*1e6));}
-                if(guess)com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.o4MintsWithFluidGuess.increment();
-            }
             for(int i=0;i<sized.reservoirs.size();i++) {
                 var built=graph.reservoirs.get(i);if(!mint.placeholders()[i]||!unsized(built)||!built.inventory().placeholder())continue;
                 if(marked==null)marked=new ArrayList<>(sized.reservoirs);
