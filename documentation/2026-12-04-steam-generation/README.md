@@ -173,6 +173,10 @@ the main thread on 2026-12-08 (the owner: "decide by yourself tonight"); a Fable
   certifies. Review in `BUILD_REVIEW.md`, WP3, "Follow-up: cut-unit outlets certify".
 - 2026-12-09: the follow-up's review checks: the moved references diffed by script (the column's outlets take the
   PH branch too: `ColumnTagsTest`'s column totals moved), gate 6 records a certified steam island at BOIL_DRY.
+- 2026-12-09: the 492 K steam generator traced: WP3's port flash stated it liquid, whose debits at h_f left the latent heat
+  in the steam account (12 408 J/mol, up to 873 K); fixed by the follow-up's PH port state, now guarded in gate 6. Gate 6's
+  flows after BOIL_DRY are the accounts' stock and the drum's stored heat (blowdown interlock on BOIL_DRY: owner options);
+  the desalter's outlets certify once an hour, as at WP3's tip.
 - 2026-12-09: WP9 built on `claude/steam-wp9-ab9d00`: the sheet's shell boiler and kettle in steam service on the
   boiler's laws at steady state, the drum rows, the towers' makeup, blowdown and cycles, the sheet's water hardness (default
   110 mg/kg). Review in `BUILD_REVIEW.md`, WP9.

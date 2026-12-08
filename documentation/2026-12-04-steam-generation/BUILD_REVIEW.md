@@ -686,10 +686,63 @@ one class, so nothing was cached and later runs overwrote its XMLs. The final la
 - The steam island's horizon lies about 1 M ticks past its base in gate 7's run (1900 ticks in the held image), so no
   revalidation was run; gate 3 is the certificate end with the restated generator. The drift behind that horizon was
   not read.
-- The awake run's 492 K steam generator (a candidate above) is not traced.
-- Gate 6's FEEDWATER reading after BOIL_DRY now shows the steam and blowdown accounts still giving (0.1186 and
-  0.08522 kg/s, 0 before) [measured]; the cause is not traced [candidate: the outlets now give their account at their
-  own rate after the certificate ends]. A blowdown from a dry drum is the blowdown law's (WP3), not this follow-up's.
+- The awake run's 492 K steam generator and gate 6's flows after BOIL_DRY: traced in the next section.
+
+#### Follow-up: the 492 K steam generator and the flows after BOIL_DRY (2026-12-09)
+
+Traced on the batch tip `7a5451791` (WP5 and WP9 merged) with a scratch trace, every tick, of the steam account's molar
+enthalpy, each slice's debit at the steam generator and the generator's state, on gate 3's rig and gate 6's FEEDWATER
+rig; the same trace at WP3's tip `98762336a` (a scratch worktree). The trace is not kept.
+
+**1. The steam generator above the drum: the port's flash, before this follow-up; fixed by `9f32016b9`** [measured].
+
+- Expected: the steam account stores steam at h_g of the floor (4307.6 J/mol). Every credit is at it and every debit at
+  the account's own state, so its molar enthalpy never moves, and released steam is never hotter than the 454 K drum (no
+  heat reaches it; throttling saturated steam to the floor cools it).
+- At WP3's tip: the first credits (tick 347, gate 3's rig) bring 336.54 mol at 4307.6 J/mol. The port's T,P re-flash
+  states the generator liquid at 453.109 K (vapour 0 kg), and its first three slices debit 61.17 mol at h_f,
+  −32 156.3 J/mol. Each mole that leaves as liquid leaves its latent heat (36 464 J/mol) in the account: 275.37 mol at
+  12 407.9 J/mol ((336.54 × 4307.6 + 61.17 × 32 156.3) / 275.37). The next PH flash of that account is superheated
+  steam: the generator at 535.9 K, then 498.1 K as credits at 4307.6 dilute it (the credit's molar enthalpy solved from
+  the account's balance: 4307.6), and each new liquid slice raises it again. Highest: 686.6 K (gate 3's rig, tick 5438)
+  and 872.9 K (gate 6's FEEDWATER rig, tick 5737). The 492.26 K at tick 6000 of the base `ea70d168f` is the same path.
+  The credits were right; the port's state was not.
+- Now: the generator holds the PH state (`9f32016b9`): 453.109 K throughout, the account at 4307.60 J/mol, every debit
+  at 4307.6. Gate 6's FEEDWATER case asserts both (`0023928d8`): the account's molar enthalpy spread 7e−11 J/mol (bound
+  1), the generator at most 0.0019 K above the drum (bound 1 K).
+
+**2. Gate 6 after BOIL_DRY: the accounts' stock and the drum's stored heat; the blowdown's interlock is an owner
+choice** [measured]. The cycles fall at ticks 7037, 7137, 7237, 7338; the decision at 7137 raises BOIL_DRY and the
+firing is 0 from it.
+
+- Steam, 7137 to 7237: the account goes from 473.05 mol (8.52 kg, its 2 C `S_cap` stock) to 293.10 mol: 212.87 mol
+  debited, 32.92 mol credited. The credit is 0.593 kg, 0.1186 kg/s over the 5 s cycle: the drum's stored heat (1.19 MJ
+  at 2015 kJ/kg; its split between the water and the metal not read) raising steam as the drum falls to its floor
+  (999 918 Pa, 453.11 K). After 7237 nothing is credited; the account empties, 146.55 mol at 7338, 0 at 7438.
+- Blowdown: the law (step 6 of `BoilerOperation.decide`) draws while the drum stands at or above the delivery pressure.
+  At 7237 it drew 0.426 kg (0.08522 kg/s: HIGH_TDS opens it fully, since the feed is 0 and the drum concentrates). From
+  7338 the drum is below the delivery pressure and it draws nothing; the account empties by 7438.
+- Why it read 0 before: WP3 raised BOIL_DRY at 7138, so the gate printed at 7338, after the next cycle's update; now it
+  is 7137 and the print at 7337 shows the 7137 to 7237 cycle. One tick of phase, not physics.
+- BOIL_DRY is the level below `LOW_LOW` of the level volume, not an empty drum: the drum holds 0.32 m³ of water at
+  pressure, so an open blowdown valve drains it. Whether the low-low trip also closes the blowdown is a control choice
+  the physics does not force. Options for the owner: (A) leave it, the blowdown follows the pressure, as now; (B) the
+  trip closes the blowdown with the firing (step 6 reads the last decision's BOIL_DRY; 0.426 kg kept in this case).
+  Not built.
+
+**3. The desalter's outlets: no churn** [measured; one hour of online time, 72 000 ticks, `UNIT_STEADY`'s rig, the
+same probe at WP3's tip].
+
+| Island | WP3's tip: certified ticks, issued/ended, solves, substeps | Now |
+|---|---|---|
+| Crude | 0, 0/0, 732, 2171 | 71 264, 2/1, 20, 35 |
+| Wash | 0, 0/0, 732, 2169 | 0, 0/0, 732, 2169 |
+| Oil | 12 428, 1/1, 609, 1791 | 12 427, 1/1, 609, 1791 |
+| Brine | 16 527, 1/1, 568, 1668 | 16 526, 1/1, 568, 1668 |
+
+The oil and brine islands certify once and end once per hour, as they did at WP3's tip: the refusal "a fixed node
+changed" ends the one certificate, it is no cycle. It costs nothing over the old awake islands; the crude island saves
+712 of its 732 solves.
 
 ### Left out
 
