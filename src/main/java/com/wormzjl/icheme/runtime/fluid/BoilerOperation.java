@@ -50,7 +50,16 @@ public final class BoilerOperation {
      * A boiler's heat source: of {@code wanted} J over the cycle ending at {@code tick}, what it gives, J. A fired or electric
      * drum's planned firing; a kettle's tube side (a later package). The test boiler's source is free.
      */
-    public interface Heat{double give(long unit,FluidDeviceSpec.Heater heater,double wanted,long tick);}
+    public interface Heat{
+        double give(long unit,FluidDeviceSpec.Heater heater,double wanted,long tick);
+        /** The fuel the next cycle asks at the FUEL nozzle for a firing of {@code firing} W, kg/s: a fuel heater's (WP4); 0 for every other. */
+        default double fuel(long unit,FluidDeviceSpec.Heater heater,double firing){return 0;}
+        /**
+         * What the last {@link #give} at unit {@code unit} lacked (WP4, the still's rule): NO_FUEL where it asked fuel or items and
+         * got none, NO_POWER where it asked power and got none; null for nothing, and for a source that gave part of what it asked.
+         */
+        default EquipmentAlarm lacked(long unit,FluidDeviceSpec.Heater heater){return null;}
+    }
     /** A free source: every fired or electric drum gets what its firing asks; a kettle gets nothing (its tube side is a later package). */
     public static final Heat FREE=(unit,heater,wanted,tick)->heater.fired()?wanted:0;
 
@@ -211,7 +220,7 @@ public final class BoilerOperation {
         if(!(stored>0)) {
             // A refused set: the unit takes and fires nothing; its drum keeps its state, shown as it stands.
             if(refusal!=null)notices.add(SET_REFUSED+": "+refusal);r.notices=List.copyOf(notices);r.alarms=alarms;r.feed=0;r.firing=0;r.fuel=0;r.out=0;r.in=0;
-            cut.replanned(r.unit,BoilerCut.Nozzle.FEEDWATER,0,tick);
+            cut.replanned(r.unit,BoilerCut.Nozzle.FEEDWATER,0,tick);cut.replanned(r.unit,BoilerCut.Nozzle.FUEL,0,tick);
             var u=cut.unit(r.unit);var m=u.contents().account().moles();
             var shown=table.closure(waterIndex<0?0:m[waterIndex]*mw,u.contents().account().energy(),volume);
             r.reading=new Reading(shown.pressure(),shown.temperature(),shown.liquidVolume(),geometry.volumeAt(BoilerLaws.LEVEL_SHARE*geometry.height()),0,0,0,0,
@@ -257,7 +266,8 @@ public final class BoilerOperation {
         }
 
         // 2. The heat: the firing planned at the last cycle, as its source gives it.
-        double gave=r.firing>0?Math.max(0,heat.give(r.unit,b.heater(),r.firing*C,tick)):0;
+        double gave=0;
+        if(r.firing>0){gave=Math.max(0,heat.give(r.unit,b.heater(),r.firing*C,tick));var lacked=heat.lacked(r.unit,b.heater());if(lacked!=null)alarms.add(lacked);}
         energy+=gave;double firing=gave/C;
 
         double drumWater=waterIndex<0?0:n[waterIndex]*mw;
@@ -334,8 +344,12 @@ public final class BoilerOperation {
         double nextFiring=0;
         if(b.heater().fired()&&!dry&&!overpressure&&drumWater>0)
             nextFiring=BoilerLaws.firing(outAbove,inAbove,table.energyAt(drumWater,volume,set),energy,2*C,rating*limit);
-        r.feed=feedPlan;r.firing=nextFiring;r.fuel=0;r.out=outAbove;r.in=inAbove;
+        // The fuel the next firing asks (a fuel heater's, WP4): it arrives over the cycle and the next cycle burns it whole.
+        double fuelPlan=nextFiring>0?Math.max(0,heat.fuel(r.unit,b.heater(),nextFiring)):0;
+        if(!Double.isFinite(fuelPlan))fuelPlan=0;
+        r.feed=feedPlan;r.firing=nextFiring;r.fuel=fuelPlan;r.out=outAbove;r.in=inAbove;
         cut.replanned(r.unit,BoilerCut.Nozzle.FEEDWATER,feedPlan,tick);
+        cut.replanned(r.unit,BoilerCut.Nozzle.FUEL,fuelPlan,tick);
         if(refusal!=null)notices.add(SET_REFUSED+": "+refusal);
         r.notices=List.copyOf(notices);r.alarms=alarms;
 
