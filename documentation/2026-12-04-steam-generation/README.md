@@ -5,9 +5,10 @@ off the islands, as the desalter is, with a built-in level, blowdown and steam-p
 a hot stream or a column pumparound. A shell boiler is fired by solid fuel, fuel or electricity. Both cooling towers get
 a makeup float valve and a blowdown valve. The batch adds a Field Guide chapter.
 
-Status: decided 2026-12-04. The owner took every recommendation of plan section 7 (S1 to S6, T1 A, Q1 to Q6). Ready to
-build; nothing is built. Refreshed against main 0.40.4 on 2026-12-08. Open: Q7 and the `hardness_in_water` record (plan
-sections 7.5 and 3.1a), each awaiting the owner. Q8 decided: A.
+Status: decided 2026-12-04. The owner took every recommendation of plan section 7 (S1 to S6, T1 A, Q1 to Q6). Refreshed
+against main 0.40.4 on 2026-12-08. Building since 2026-12-08 on `claude/advisor-fable-e02a62`: WP1, WP2 and WP12 merged
+into it, WP3 under way, WP4 to WP11 to come; nothing in main. Open: Q7 and the `hardness_in_water` record (plan sections
+7.5 and 3.1a), each awaiting the owner. Q8 decided: A.
 
 ## Documents
 
