@@ -576,20 +576,20 @@ final class FluidFacts {
     /**
      * A tower unit's cycle state (WP7, state format 57): its next cycle's tick; the makeup and blowdown rates in force; the
      * basin's sample at the last decision (a list of none or one: tick, seconds, liquid volume, liquid water, dissolved solids,
-     * density); the makeup given and the dissolved solids taken since.
+     * density); the makeup given and the dissolved solids taken since; the GIVE and OUT accounts' bases.
      */
     private static void towerState(Fields f,TowerUnit.State s) {
         var x=s.sample();f.i64(s.nextCycle()).f64(s.makeup()).f64(s.blowdown())
          .list(x==null?List.<TowerControls.Sample>of():List.of(x),(q,v)->q.i64(v.tick()).f64(v.seconds()).f64(v.liquidVolume()).f64(v.liquidWater()).f64(v.salts()).f64(v.density()))
-         .f64(s.given()).f64(s.taken());
+         .f64(s.given()).f64(s.taken()).f64(s.giveBasis()).f64(s.outBasis());
     }
     /** A tower unit's cycle state, or null where it does not validate (dropped: the unit starts its cycles again). */
     private static TowerUnit.State towerState(Record f) {
         long next=f.i64(0);double makeup=f.f64(Double.NaN),blowdown=f.f64(Double.NaN);
         var sample=f.list(List.<TowerControls.Sample>of(),q->new TowerControls.Sample(q.i64(0),q.f64(Double.NaN),q.f64(Double.NaN),q.f64(Double.NaN),q.f64(Double.NaN),q.f64(Double.NaN)));
-        double given=f.f64(Double.NaN),taken=f.f64(Double.NaN);
+        double given=f.f64(Double.NaN),taken=f.f64(Double.NaN),giveBasis=f.f64(Double.NaN),outBasis=f.f64(Double.NaN);
         if(sample.size()>1)return null;
-        try{return new TowerUnit.State(next,makeup,blowdown,sample.isEmpty()?null:sample.getFirst(),given,taken);}catch(RuntimeException invalid){return null;}
+        try{return new TowerUnit.State(next,makeup,blowdown,sample.isEmpty()?null:sample.getFirst(),given,taken,giveBasis,outBasis);}catch(RuntimeException invalid){return null;}
     }
     private static void boilerSample(Fields q,BoilerUnit.Sample x){q.i64(x.tick()).f64(x.value()).f64(x.decision()).f64(x.drawn());}
     /** A boiler unit's cycle state, or null where it does not validate (dropped: the unit starts its cycles again). */
