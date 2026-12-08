@@ -397,6 +397,8 @@ public final class FluidWorldAuthority implements AutoCloseable {
     public BoilerCut boilers(){owned();return boilers;}
     /** The island holding device {@code id}'s node, or null for none (a cut unit's vessel has none). */
     public Long islandOf(long id){owned();return registry.owner(id);}
+    /** The island holding a cut unit's port node {@code node} (its line's), null for none: the GameTests' read (steam generation batch, WP4). */
+    public Long portIslandOf(long node){owned();return registry.portOwner(node);}
     // The build facts (batch 2026-11-03-save-corruption, REGISTRY_FIRST_PLAN.md 3.3 and 3.5): what the registry holds to
     // place a build again. The blocks keep copies for drawing and take them from here when they bind.
     /** The paint the registry holds for line {@code id}, or null for a bare line. */

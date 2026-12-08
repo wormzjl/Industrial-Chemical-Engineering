@@ -12,8 +12,8 @@ import java.util.List;
 
 /**
  * A packaged shell boiler (steam generation batch, plan section 3.6, 8a WP4): a lying fire-tube drum 1.2 to 3.8 m across in
- * 0.2 m steps, 2 to 10 m long, on two saddles {@link #SADDLE} m high, heated as its {@link BoilerHeater} says. Its rating
- * goes with the shell's volume ({@link #rating}): 0.35 MW on the 1.2 by 2 m drum, about 15 MW on the 3.8 by 9 m one, the
+ * 0.2 m steps, 3 to 10 m long, on two saddles {@link #SADDLE} m high, heated as its {@link BoilerHeater} says. Its rating
+ * goes with the shell's volume ({@link #rating}): 0.44 MW on the 1.2 by 3 m drum, 13.3 MW on the 3.8 by 9 m one, the
  * plan's 0.5 to 20 t/h; its heated area with the rating ({@link #area}).
  *
  * <p>Nozzles (8a WP4, the main thread's roles): the feedwater on top near the front ({@code FEEDWATER}, BULK), the steam on
@@ -31,7 +31,7 @@ public final class ShellBoilerDesign extends UnitDesign {
     /** The rating per cubic metre of shell, W/m³ [cand]: packaged three-pass boilers of 0.5 to 20 t/h hold 120 to 150 kW/m³. */
     static final double RATING_PER_VOLUME = 130e3;
     /** The heat flux over the heated area at the rating, W/m² [cand]: a fire-tube boiler's 25 to 35 kW/m². */
-    static final double RATED_FLUX = 26e3;
+    public static final double RATED_FLUX = 26e3;
     /** The smoke box's depth behind the rear plate, m. */
     static final double SMOKE_BOX = .6;
 
@@ -46,7 +46,9 @@ public final class ShellBoilerDesign extends UnitDesign {
 
     @Override
     public int minLength(double size) {
-        return Math.max(2, (int) Math.ceil(1.6 * size - 1e-9));
+        // Three rows at least: the feedwater and the fuel in the first, the steam in the second, the blowdown in the last,
+        // the saddles clear of the bottom nozzles' pipe blocks.
+        return Math.max(3, (int) Math.ceil(1.6 * size - 1e-9));
     }
 
     @Override
@@ -143,7 +145,7 @@ public final class ShellBoilerDesign extends UnitDesign {
         double water = Math.min(PipeSizes.MAX_OUTSIDE, .15 * d), steam = Math.min(PipeSizes.MAX_OUTSIDE, .2 * d);
         // Each at a cell centre over the shell: the feedwater and the fuel in the first row, the blowdown in the last, the
         // steam at the middle, at least one row behind the feedwater.
-        double zFeed = Math.floor(z0) + .5, zLast = Math.floor(z1 - 1e-9) - .5, zFuel = zFeed, zDrain = zLast;
+        double zFeed = Math.floor(z0) + .5, zLast = Math.ceil(z1 - 1e-9) - .5, zFuel = zFeed, zDrain = zLast;
         double zSteam = Math.min(zLast, Math.max(zFeed + 1, Math.floor((z0 + z1) / 2) + .5));
         u.radialNozzle(ProcessUnit.radial(Role.FEEDWATER, a, y, r, n, zFeed, 1, ColumnStructure.size(.05 * d, water)), r, n);
         u.radialNozzle(ProcessUnit.radial(Role.VAPOUR_OUTLET, a, y, r, n, zSteam, 1, ColumnStructure.size(.1 * d, steam)), r, n);

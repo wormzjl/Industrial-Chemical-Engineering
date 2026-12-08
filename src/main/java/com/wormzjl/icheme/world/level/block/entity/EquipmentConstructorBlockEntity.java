@@ -236,7 +236,9 @@ public final class EquipmentConstructorBlockEntity extends BlockEntity {
         }
 
         private EquipmentShape layoutShape(Direction facing) {
-            return shape(diameter, tangentLength, form, support, trays, connections, bank, boot, outlet, column, turns, duty, form.front(facing.getStepX(), facing.getStepZ())).withTowerBank(form.kind()==EquipmentShape.Kind.INDUCED_DRAFT_COOLING_TOWER?towerBank:com.wormzjl.icheme.science.equipment.TowerBank.ONE).withExchangerType(form.kind()==EquipmentShape.Kind.EXCHANGER?exchangerType:com.wormzjl.icheme.science.equipment.ExchangerType.STANDARD).withStill(form.kind()==EquipmentShape.Kind.BATCH_STILL?still:com.wormzjl.icheme.science.equipment.BatchStillOptions.DEFAULT);
+            return shape(diameter, tangentLength, form, support, trays, connections, bank, boot, outlet, column, turns, duty, form.front(facing.getStepX(), facing.getStepZ())).withTowerBank(form.kind()==EquipmentShape.Kind.INDUCED_DRAFT_COOLING_TOWER?towerBank:com.wormzjl.icheme.science.equipment.TowerBank.ONE).withExchangerType(form.kind()==EquipmentShape.Kind.EXCHANGER?exchangerType:com.wormzjl.icheme.science.equipment.ExchangerType.STANDARD).withStill(form.kind()==EquipmentShape.Kind.BATCH_STILL?still:com.wormzjl.icheme.science.equipment.BatchStillOptions.DEFAULT)
+                    // A shell boiler's heater is the draft's heater (steam generation batch, WP4: EquipmentShape.BoilerHeater.of).
+                    .withBoilerHeater(form.kind()==EquipmentShape.Kind.SHELL_BOILER?EquipmentShape.BoilerHeater.of(still.heater()):EquipmentShape.BoilerHeater.SOLID);
         }
 
         /** The shape built facing {@code facing}: as {@link #shape(Direction)} built, of this design's material where it carries one (a fluid device, a column), else carbon steel. */

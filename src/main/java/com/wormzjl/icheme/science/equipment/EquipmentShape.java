@@ -91,6 +91,18 @@ public record EquipmentShape(Kind kind, double diameter, double tangentLength, O
             return this != ELECTRIC;
         }
 
+        /**
+         * The boiler heater a constructor draft's heater picks (its still options' heater, shared by both kinds): the solid
+         * firebox the grate, the liquid burner the fuel burner, the electric heater the elements.
+         */
+        public static BoilerHeater of(BatchStillOptions.Heater heater) {
+            return switch (heater) {
+                case SOLID -> SOLID;
+                case LIQUID -> FUEL;
+                case ELECTRIC -> ELECTRIC;
+            };
+        }
+
         public String key() {
             return name().toLowerCase(java.util.Locale.ROOT);
         }

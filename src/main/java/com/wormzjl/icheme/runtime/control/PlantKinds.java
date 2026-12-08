@@ -84,6 +84,8 @@ public final class PlantKinds {
             case VERTICAL_HEATER -> new Kind("fired_heater", UnitType.VERTICAL_HEATER, "HEATER");
             case CABIN_HEATER -> new Kind("fired_heater", UnitType.CABIN_HEATER, "CABIN");
             case DESALTER -> new Kind("desalter", null, "LYING");
+            // A shell boiler (steam generation batch, WP4) on the sheet's shell boiler tile (WP9).
+            case SHELL_BOILER -> new Kind("shell_boiler", null, "LYING");
             case BATCH_STILL -> new Kind("batch_still", null, "STILL");
             case EJECTOR -> new Kind("ejector", null, "EJECTOR");
             case FLARE_STACK -> new Kind("flare", null, "FLARE");
