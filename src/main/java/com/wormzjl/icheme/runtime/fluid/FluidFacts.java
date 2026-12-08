@@ -273,9 +273,11 @@ final class FluidFacts {
             return world.build();
         });
     }
-    private static void tower(Fields f,com.wormzjl.icheme.science.fluid.network.CoolingTower t) {
+    /** A tower's facts; its blowdown target {@code tds} (steam generation batch, WP7) appended after the optional mark, written only when set (0 reads 550 mg/kg). */
+    private static void tower(Fields f,com.wormzjl.icheme.science.fluid.network.CoolingTower t,double tds) {
         f.name(t.draft()).f64(t.width()).f64(t.fillDepth()).f64(t.height()).count(t.columns()).count(t.rows())
             .name(t.mode()).f64(t.speed()).f64(t.setPoint());
+        if(tds>0)f.f64(tds);
     }
     private static com.wormzjl.icheme.science.fluid.network.CoolingTower tower(Record f) {
         var draft=f.name(com.wormzjl.icheme.science.fluid.network.CoolingTower.Draft.class,null);
@@ -284,6 +286,9 @@ final class FluidFacts {
         double speed=f.f64(0),target=f.f64(298.15);
         return valid(f,"cooling tower",()->new com.wormzjl.icheme.science.fluid.network.CoolingTower(draft,w,fill,height,columns,rows,mode,speed,target));
     }
+    /** A saved tower and its blowdown target, kg/kg (0: the default). */
+    private record Tower(com.wormzjl.icheme.science.fluid.network.CoolingTower tower,double tds) {}
+    private static Tower towerFacts(Record f){var t=tower(f);return new Tower(t,f.optional().f64(0));}
     static void registration(Fields f,WorldTopologyLedger.Registration r) {
         var d=r.device();var g=d.geometry();var s=r.spec();
         f.count(d.id());position(f,d.position());f.name(d.kind()).name(d.facing())
@@ -292,7 +297,7 @@ final class FluidFacts {
                 .list(d.ports(),(q,p)->{position(q,p.cell());q.name(p.face()).name(p.port()).name(p.role());})
                 .record(q->{q.f64(s.volume()).f64(s.temperature()).f64(s.pressure()).doubles(s.composition())
                         .record(feed->feed.f64(s.solids().volumeFraction()).list(s.solids().grades(),(e,grade)->e.text(grade.material()).text(grade.size().metres()).f64(grade.massShare())))
-                        .f64(s.levelHeight()).bool(s.open()).record(shape->geometry(shape,s.geometry())).list(s.tower()==null?List.<com.wormzjl.icheme.science.fluid.network.CoolingTower>of():List.of(s.tower()),FluidFacts::tower).f64(s.blanket()).f64(s.relief()).list(s.reliefFace()==null?List.<PhysicalFluidTopology.Direction>of():List.of(s.reliefFace()),(e,face)->e.name(face)).bool(s.breached()).bool(s.ambient()).name(s.metallurgy())
+                        .f64(s.levelHeight()).bool(s.open()).record(shape->geometry(shape,s.geometry())).list(s.tower()==null?List.<com.wormzjl.icheme.science.fluid.network.CoolingTower>of():List.of(s.tower()),(e,t)->tower(e,t,s.towerTds())).f64(s.blanket()).f64(s.relief()).list(s.reliefFace()==null?List.<PhysicalFluidTopology.Direction>of():List.of(s.reliefFace()),(e,face)->e.name(face)).bool(s.breached()).bool(s.ambient()).name(s.metallurgy())
                         .list(s.contents().entrySet(),(e,tag)->e.text(tag.getKey()).list(tag.getValue().entrySet(),(row,c)->row.text(c.getKey()).f64(c.getValue()))).f64(s.gridArea());
                     // A desalter's controls (batch 2026-11-24-test-world-desalter, D0 to D2), after the optional mark: written
                     // only when one is set, all three then.
@@ -321,7 +326,7 @@ final class FluidFacts {
                 return valid(g,"slurry grade",()->new SlurryFeed.Grade(material,new ParticleSize(size),share));});return valid(e,"slurry feed",()->new SlurryFeed(fraction,grades));});
             double levelHeight=q.f64(com.wormzjl.icheme.science.fluid.network.PassiveStepSolver.LEVEL_HEAD_HEIGHT);boolean open=q.bool(false);
             var shape=q.record(com.wormzjl.icheme.science.fluid.network.VesselGeometry.prism(volume,levelHeight),FluidFacts::geometry);
-            var towers=q.list(List.<com.wormzjl.icheme.science.fluid.network.CoolingTower>of(),FluidFacts::tower);if(towers.size()>1)throw q.invalid("Multiple cooling towers");
+            var towers=q.list(List.<Tower>of(),FluidFacts::towerFacts);if(towers.size()>1)throw q.invalid("Multiple cooling towers");
             double blanket=q.f64(0);
             double relief=q.f64(0);var faces=q.list(List.<PhysicalFluidTopology.Direction>of(),e->required(e.name(PhysicalFluidTopology.Direction.class,null),e,"relief face"));if(faces.size()>1)throw q.invalid("Multiple relief faces");
             boolean breached=q.bool(false);
@@ -338,7 +343,7 @@ final class FluidFacts {
             double operating=q.optional().f64(0),set=q.f64(0),height=q.f64(0),designFeed=q.f64(0),designRatio=q.f64(0),feedRate=q.f64(0),washRatio=q.f64(0);
             double boilerArea=q.f64(0),boilerRating=q.f64(0);var heater=q.name(FluidDeviceSpec.Heater.class,null);double delivery=q.f64(0),drumSet=q.f64(0),tds=q.f64(0),limit=q.f64(0);
             var boiler=heater==null?null:valid(q,"boiler",()->new FluidDeviceSpec.Boiler(boilerArea,boilerRating,heater,delivery,drumSet,tds,limit));
-            required(composition,q,"composition");return valid(q,"device spec",()->new FluidDeviceSpec(volume,temperature,pressure,composition,feed,levelHeight,open,shape,towers.isEmpty()?null:towers.getFirst(),blanket,relief,faces.isEmpty()?null:faces.getFirst(),breached,ambient,metallurgy,contents,gridArea,operating,set,height,designFeed,designRatio,feedRate,washRatio,boiler));});
+            required(composition,q,"composition");return valid(q,"device spec",()->new FluidDeviceSpec(volume,temperature,pressure,composition,feed,levelHeight,open,shape,towers.isEmpty()?null:towers.getFirst().tower(),blanket,relief,faces.isEmpty()?null:faces.getFirst(),breached,ambient,metallurgy,contents,gridArea,operating,set,height,designFeed,designRatio,feedRate,washRatio,boiler,towers.isEmpty()?0:towers.getFirst().tds()));});
         long revision=f.count(0);
         long joints=f.count(PhysicalFluidTopology.ALL_FACES);if(joints>PhysicalFluidTopology.ALL_FACES)throw f.invalid("joints "+joints);
         long slots=f.count(0);if(slots>RackGeometry.GRID_MAX_WIDTH)throw f.invalid("lane width "+slots);
