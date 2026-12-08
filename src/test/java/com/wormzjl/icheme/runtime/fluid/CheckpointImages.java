@@ -34,7 +34,7 @@ final class CheckpointImages {
         var models2=new HashMap<FluidCheckpointCodec.PackageKey,FluidThermodynamics>();for(var p:core.packages())models2.put(p.key(),models.apply(p.key()));
         var row=core.islands().stream().filter(x->x.id()==id).findFirst().orElseThrow();
         var entry=edit.apply(FluidCheckpointCodec.island(image.packs().get(row.unit().pack()),row,core.epoch(),strings,models2));
-        return withUnit(image,id,FluidCheckpointCodec.islandUnit(entry,row.generation(),strings,models2.get(entry.key()).components()),strings);
+        return withUnit(image,id,FluidCheckpointCodec.islandUnit(entry,row.generation(),strings,models2.get(entry.key()).components(),FluidFacts.tagIds(models2.get(entry.key()))),strings);
     }
     /**
      * A copy of {@code bytes} whose one entry {@code from} of a facts section's text table reads {@code to} (of the same

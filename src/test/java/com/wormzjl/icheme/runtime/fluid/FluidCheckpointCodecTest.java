@@ -554,10 +554,11 @@ class FluidCheckpointCodecTest {
     }
 
     /**
-     * A state whose tag count is not the island model's (here the data gained a tag) cannot be used: the load rebuilds the
-     * world from its facts, where the tags are kept by id.
+     * State format 57 (batch 2026-12-04-steam-generation, WP1): the state names its tags. Data that gained a tag loads the
+     * state exactly, the new tag 0 and every other by id; data that lost a tag the state lists refuses the state, and the
+     * load rebuilds the world from its facts, where the tags are kept by id.
      */
-    @Test void aStateWithAnotherTagCountSendsTheLoadToTheFacts() {
+    @Test void aStateNamesItsTagsSoAnAddedTagLoadsExactlyAndARemovedOneSendsTheLoadToTheFacts() {
         var world=new EventPathWorld();var catalog=EventPathWorld.CATALOG;
         long generator=world.place(0,64,0,com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind.GENERATOR,PhysicalFluidTopology.Direction.EAST,
                 new FluidDeviceSpec(1,298.15,150000,FluidDeviceSpec.water(catalog).composition()).withContents(Map.of("salt",Map.of("Water",1e-3))),.05);
@@ -574,16 +575,26 @@ class FluidCheckpointCodecTest {
         salt.addProperty("id","zz_trace");salt.addProperty("revision","zz_trace-r1");resources.put("data/icheme/materials/solutes/zz_trace.json",salt.toString());
         var wider=MaterialCatalog.parse(resources);var widerModel=FluidThermodynamics.forNetwork(wider,com.wormzjl.icheme.science.fluid.thermo.FluidMaterialCatalog.networkPackage(wider));
         assertEquals(network.tagModel().tagCount()+1,widerModel.tagModel().tagCount());
-        var loaded=FluidCheckpointStore.memory(image).load(image.core(),key->key.on(widerModel),wider);
+        var widened=FluidCheckpointStore.memory(image).load(image.core(),key->key.on(widerModel),wider);
+        assertEquals(FluidCheckpointStore.Route.EXACT,widened.route(),"an added tag keeps the state: "+widened.reason());
+        double savedSalt=heldTag(world.entries(),tank,network,"salt");assertTrue(savedSalt>0,"the tank holds salt");
+        assertEquals(savedSalt,heldTag(widened.checkpoint().islands(),tank,widerModel,"salt"),"its salt by id, bit for bit");
+        assertEquals(0,heldTag(widened.checkpoint().islands(),tank,widerModel,"zz_trace"),"none of the added tag");
+        // The same data less a tag the state lists (hardness, which no preset names).
+        var fewer=new HashMap<>(catalog.resources());assertNotNull(fewer.remove("data/icheme/materials/solutes/hardness.json"));
+        var narrower=MaterialCatalog.parse(fewer);var narrowerModel=FluidThermodynamics.forNetwork(narrower,com.wormzjl.icheme.science.fluid.thermo.FluidMaterialCatalog.networkPackage(narrower));
+        assertEquals(network.tagModel().tagCount()-1,narrowerModel.tagModel().tagCount());
+        var loaded=FluidCheckpointStore.memory(image).load(image.core(),key->key.on(narrowerModel),narrower);
         assertEquals(FluidCheckpointStore.Route.FACTS,loaded.route());
-        assertTrue(loaded.reason().contains("tags on an axis of "+network.tagModel().tagCount()+" tags"),loaded.reason());
-        // The facts keep the vessel's salt by id, on the wider axis.
-        int salted=-1;var ids=widerModel.tagModel().tags();for(int t=0;t<ids.size();t++)if(ids.get(t).id().equals("salt"))salted=t;
-        boolean found=false;
-        for(var entry:loaded.checkpoint().islands())for(var n:entry.snapshot().graph().reservoirs())if(n.id()==tank) {
-            var held=n.inventory().tags();assertNotNull(held,"the tank keeps its tags");assertTrue(held.total(salted)>0,"its salt");found=true;
-        }
-        assertTrue(found,"the tank is rebuilt");
+        assertTrue(loaded.reason().contains("holds tag hardness, which the island model lacks"),loaded.reason());
+        // The facts keep the vessel's salt by id, on the narrower axis.
+        assertEquals(savedSalt,heldTag(loaded.checkpoint().islands(),tank,narrowerModel,"salt"),"the tank is rebuilt with its salt");
         assertTrue(world.ledger.active().containsKey(generator));
+    }
+    /** The kg of tag {@code id} node {@code node} of {@code entries} holds, on {@code model}'s axis; NaN where the node is absent or holds no tags. */
+    private static double heldTag(List<FluidCheckpointCodec.IslandEntry> entries,long node,FluidThermodynamics model,String id) {
+        int t=FluidFacts.tagIds(model).indexOf(id);
+        for(var entry:entries)for(var n:entry.snapshot().graph().reservoirs())if(n.id()==node)return n.inventory().tags()==null?Double.NaN:n.inventory().tags().total(t);
+        return Double.NaN;
     }
 }
