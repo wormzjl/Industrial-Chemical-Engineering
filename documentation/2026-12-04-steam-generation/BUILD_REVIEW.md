@@ -623,7 +623,7 @@ not capped. In the GameTest the stream (an unthrottled 0.5 bar drop at 300 °C) 
 ends at its first reading (`taken` 1), so it proves the wiring and the worker path, not a steady kettle in a world.
 That the duty then goes on and off by cycle is [candidate], not measured. The totals stay exact and
 `DRUM_PRESSURE_HIGH` shows. The steady gates (1.14 MW on 56.25 m², 20 kW/m²) are under the flux. `KETTLE_FLUX` is a
-rating flux [cand] (plan section 3, "the heated surface at 40 kW/m²"), not a burnout flux: boiling water on a bundle
+rating flux [cand] (plan section 1.3, "the heated surface at 40 kW/m²"), not a burnout flux: boiling water on a bundle
 takes several times more before its film breaks down. The 10.9 MW is then the real duty of an unthrottled stream, and
 the release cap is the model's limit. Options, for the owner:
 
