@@ -259,7 +259,7 @@ valve source.
 
 | Nozzle | Node | Pressure (a fact) | What flows |
 |---|---|---|---|
-| FEEDWATER | void | the design pressure | the feed into its account, at the level law's target |
+| FEEDWATER | void | `P_high`, 1.1 times the stored drum set (Pressures, below) | the feed into its account, at the level law's target |
 | STEAM | generator | the delivery pressure (a player setting) | the steam account, stated by enthalpy |
 | BLOWDOWN | generator | the delivery pressure | the blowdown account: drum liquid with its tags and solids, by enthalpy (it flashes in the line, as real blowdown does) |
 | FUEL (fuel heater) | void | 1.5 bar absolute [cand] | the fuel the firing asks, into its account; the cycle burns it |
@@ -272,9 +272,8 @@ valve source.
   desalter's port nodes stand at `DesalterCut.storedSet(spec)`, the stored set unless a fitted safety valve refuses it
   (`FluidDeviceSpec.setRefused`: a set at or above the valve's set). A refused stored set leaves the ports at the
   ambient, so the unit takes nothing and its cycle names why (`DesalterCut.pressureRefusal`); a controller's refused
-  plan leaves the stored set in force [code]. The boiler takes the same rule for its delivery pressure and its drum
-  set: each is refused at or above a fitted safety valve's set. The drum set's top, 0.9 of the design pressure, stays
-  below a valve set at the design pressure.
+  plan leaves the stored set in force [code]. A boiler's drum set takes the same rule where a valve is fitted (the
+  next bullets).
 - **A fitted safety valve.** A player can fit one on any closed vessel (`Placement.reliefValve`: a `RESERVOIR`, not a
   burner, not open, with ports; its outlet a `RELIEF` port) [code], so a boiler's shell takes one with no layout change.
   On a cut desalter it is its own boundary node (`DesalterCut.reliefPort`, an identity range apart from the four
@@ -282,21 +281,32 @@ valve source.
   `DesalterCut.boundaries`; `PhysicalFluidTopology.cutConnection`, `guards` and `unitVessel`]. The boiler's compiles
   the same way (WP3 step 3). The drum's own pressure is no node, so the valve cannot see it: overpressure stays
   DRUM_PRESSURE_HIGH with the heat cut (Q2 for a kettle; the firing at 0 for a fired drum).
-- **Its default set must follow the boiler.** A fitted valve starts at `Placement.fittedRelief`: the larger of the
-  ambient plus 3 bar and 1.1 times `FluidDeviceSpec.controlPressure()`, which reads only a desalter's [code]. On a 10
-  bar boiler a default valve would stand at about 4 bar and refuse every set, so the unit would take nothing. WP3 makes
-  the boiler's valve start at its design pressure [cand; a real boiler's safety valve is set at or below its maximum
-  allowable working pressure], and `reliefTakes` refuses a valve set at or below the drum set, as it does a
-  desalter's at or below its control set.
+- **The safety valve stays an optional accessory** (owner, 2026-12-08). The boiler adds no relief nozzle and needs
+  none, and nothing in the boiler's laws reads a valve: `P_high` (Pressures, below) is the boiler's own. A fitted
+  valve keeps the accessory's existing rules, which read the vessel's set through `FluidDeviceSpec.controlPressure()`,
+  the desalter's alone [code]:
+  - `Placement.fittedRelief`: a valve starts at the larger of the ambient plus 3 bar and 1.1 times the set;
+  - `reliefTakes` and `FluidNetwork`'s valve edit: a valve at or below the set is refused;
+  - `FluidNetwork`'s set edit (D7): a set at or above the valve's set is refused.
+
+  On a boiler these read no set, so a default valve would stand at about 4 bar and refuse a 10 bar drum's set. WP3
+  gives them the boiler's drum set through a new `FluidDeviceSpec.pressureSet()`: the desalter's control set, else
+  the boiler's stored drum set. A default valve then stands at 1.1 times the drum set, which is `P_high`.
+  `controlPressure()` stays the desalter's: it also switches on the desalter's own controls (`desalterControls()` and
+  the desalter's edit path in `FluidNetwork`).
+  - A valve set between the drum set and `P_high` never lifts, since the drum is no node (the desalter's valve never
+    lifts either [code: `DesalterCut.boundaries`]). The drum still stops at `P_high` (DRUM_PRESSURE_HIGH, Q2).
+  - Above a 92 bar drum set no valve fits at its default (1.1 times the set passes `FluidDeviceSpec.MAX_RELIEF`,
+    101 bar); the boiler runs without one.
 - The throttle superheats only from a drum well above its delivery pressure: 17 bar to 4.5 bar gives 22 K (section
   1.4); 0.2 bar at 10 bar gives 0.26 K [tab].
-- The feed pump must reach the design pressure, whatever the drum's pressure is.
+- The feed pump must reach `P_high`, whatever the drum's pressure is.
 
 **The drum's state.** The contents are water (kg, liquid and vapour together), internal energy on the network's datum,
 tags and inert solids. The volume and the heated area are design facts.
 - The properties are the network model's: a table per model of the saturation pressure and each saturated phase's
-  volume, energy and enthalpy per kg, on a temperature grid from 273.16 K to saturation at 1.2 times the highest design
-  pressure. It is built once on a worker from the model's own flash and cached per whole model, as the cooling tower's
+  volume, energy and enthalpy per kg, on a temperature grid from 273.16 K to saturation at 133 bar,
+  1.2 times the highest `P_high` (1.1 times `EquipmentShape.MAX_OPERATING_PRESSURE`, 101 bar). It is built once on a worker from the model's own flash and cached per whole model, as the cooling tower's
   calibration is [code: `TowerTransfer.calibration`]. [premise: the model's call for one saturated phase's properties;
   WP3 reads `NetworkWater` first.]
 - **Closure.** With v the volume over the water and u the energy over the water, the pressure is where
@@ -356,9 +366,15 @@ islands have booked through its tick; arithmetic on the server thread):
   sets 500 to 5000.
 - **Blowdown stops** below the delivery pressure (a cold drum cannot blow down), and while its account holds more
   than 2 C `B_max` (BLOWDOWN_HELD).
-- **Pressures:** the drum's set `P_drum,set` is a handle, from the delivery pressure plus 0.2 bar to 0.9 of the design
-  pressure [cand]. The delivery pressure is a player setting (a fact; a change recompiles the port, as the desalter's
-  set does).
+- **Pressures.** The mod has no design pressure (owner, 2026-12-08); the design pressure and temperature package
+  will add one.
+  - The delivery pressure: a player setting (a fact; a change recompiles the port, as the desalter's set does).
+  - The drum's set `P_drum,set`: a player setting from the delivery pressure plus 0.2 bar to
+    `EquipmentShape.MAX_OPERATING_PRESSURE` (101 bar, the desalter's operating range) [code]. It is also a handle,
+    which a controller may lower but never raise above the stored set [cand].
+  - `P_high`, 1.1 times the stored drum set [cand; the factor of the safety valve's default, `Placement.fittedRelief`]:
+    the feedwater port's pressure, DRUM_PRESSURE_HIGH, and the pressure above which a kettle takes no heat (Q2). A
+    fact: it moves only with the stored set.
 
 The laws on a 5 t/h boiler with a 10 m³ drum, delivery 10 bar, header at 60 %, then 100 %, then shut [calc,
 `drum_cycle.py`]:
@@ -370,7 +386,8 @@ The laws on a 5 t/h boiler with a 10 m³ drum, delivery 10 bar, header at 60 %, 
 | delivery | delivery + 1.0 bar | 11.00 bar | the same; drum 10.77 bar at the lowest | drum peaks at 11.53 bar; firing 0 |
 
 - The first row is why the floor is the delivery pressure and not the set.
-- The peak is one cycle of firing with no outlet: 0.5 bar on this drum. So the set ends at 0.9 of the design pressure.
+- The peak is one cycle of firing with no outlet: 0.5 bar on this drum. At the 4.5, 10 and 17 bar classes a shut
+  header peaks 4 to 6 % above the set, inside `P_high` [calc: `drum_shut.py`].
 - A horizon of 1, 2 or 4 cycles gives the same rows.
 
 **Start-up, shutdown and unpiped nozzles:**
@@ -418,7 +435,7 @@ The laws on a 5 t/h boiler with a 10 m³ drum, delivery 10 bar, header at 60 %, 
 - Removal: none in this batch (Q5). The cleaning batch's acid wash (on hold) takes a scale mass as CaCO3, which this is.
 
 **Alarms** (`EquipmentAlarm`, appended by name): HIGH_TDS (blowdown at `B_max` and TDS above the target plus 10 %),
-BLOWDOWN_HELD (the blowdown line takes nothing), DRUM_PRESSURE_HIGH (above the design pressure). Reused: LEVEL_LOW
+BLOWDOWN_HELD (the blowdown line takes nothing), DRUM_PRESSURE_HIGH (above `P_high`). Reused: LEVEL_LOW
 (the feed falls short), BOIL_DRY (below the low-low level: the firing is cut), NO_FUEL, NO_POWER, FLAME_OUT.
 
 **Page:** pressure (drum and delivery), level, TDS and conductivity, hardness and sludge, steam, feed and blowdown
@@ -465,9 +482,9 @@ and the TDS target; "Controller: <value>" under an entry a control plan holds.
 ### 3.6 The shell boiler: solid, fuel and electric
 
 - One new kind `SHELL_BOILER`: a packaged fire-tube boiler on saddles, heater `SOLID`, `FUEL` or `ELECTRIC`. Sizes 0.5 to
-  20 t/h (about 0.35 to 14 MW) [cand]; design pressure 6 or 20 bar [cand]; a lying drum 1.2 to 3.8 m across. The
-  steam classes are 4.5 and 17 bar [code: `MachineDuty.Steam`]: a design pressure at the class itself would leave no
-  room for the drum's set above the delivery pressure, nor for the 0.5 bar a shut header adds (section 3.3).
+  20 t/h (about 0.35 to 14 MW) [cand]; a lying drum 1.2 to 3.8 m across. The steam classes are 4.5 and 17 bar
+  [code: `MachineDuty.Steam`]; a drum set 0.2 bar above either class peaks 4 to 6 % above it when its header shuts,
+  inside `P_high` (section 3.3).
 - Nozzles: FEEDWATER, STEAM, BLOWDOWN; FUEL (fuel heater); SOLIDS_INLET and SOLIDS_OUTLET for ash (solid); a power
   socket (electric); a stack on the rear smoke box (solid and fuel).
 - Heaters reuse the still's pieces, moved to one shared owner: items from a slot (solid); the fuel port and its
@@ -560,7 +577,7 @@ and the TDS target; "Controller: <value>" under an entry a control plan holds.
   `steam_flow`, `blowdown_flow`, `feed_flow`, `firing` (fired and electric), and one `alarm_<name>` per alarm. The
   simple loop form never regulates on a composition; a program's search law may [code].
 - **Handles** (`ControlOutput.Kind`, appended): `BOILER_PRESSURE` (the drum's set, Pa, from the delivery plus 0.2 bar to
-  0.9 of the design pressure); `BOILER_TDS` (500 to 5000 mg/kg); `BOILER_LIMIT` (the firing limit, 0 to 1, fired
+  the stored set: a plan lowers it, never raises it [cand]); `BOILER_TDS` (500 to 5000 mg/kg); `BOILER_LIMIT` (the firing limit, 0 to 1, fired
   and electric; 0 is off); `TOWER_TDS`. Plans are never saved and never change the saved set points, as the desalter's.
 - The delivery pressure has no handle: a change recompiles the port. The level has no handle.
 
@@ -572,8 +589,8 @@ Every new fact goes through `rules/saves.md`; `FORMATS.md` rows change in the sa
   so [code: `FORMATS.md`]):
   - a section `BoilerFacts`, last in `FactsSection.ALL`: per unit its nozzle accounts, its drum contents (water,
     energy, tags, solids), its scale and the solid heater's heat left in its item;
-  - the device spec's boiler fields, appended after the desalter's seven and written when one is not 0: the design
-    pressure, the heated area, the rating, the heater by name, and the four set points (delivery pressure, drum
+  - the device spec's boiler fields, appended after the desalter's seven and written when one is not 0: the
+    heated area, the rating, the heater by name, and the four set points (delivery pressure, drum
     set, TDS target, firing limit);
   - the towers' TDS target, with their controls;
   - the intake's contents use the spec's existing `contents` field.
@@ -666,8 +683,8 @@ true. What the cut gives up, and why it is acceptable:
 - **Start-up:** an empty drum's feed is bounded at 2 `S_cap`; a drum below its low-low level cuts the firing; a drum
   below its floor gives no steam and no blowdown (section 3.3).
 - **Tag cost:** WP1 reads the tag pass's counters on a water island before and after the tags (section 8a).
-- **The feed void stands at the design pressure,** not at the drum's: a feed pump sized for the drum's set alone
-  delivers nothing.
+- **The feed void stands at `P_high`,** 1.1 times the stored drum set, not at the drum's: a feed pump sized for the
+  drum's set alone delivers nothing.
 
 ## 7. Decisions
 
@@ -675,10 +692,10 @@ true. What the cut gives up, and why it is acceptable:
 - S1 to S6: yes.
 - T1: A, two new basin nozzles with built-in valves.
 - Q1: B, the steam stated at h_g of the floor pressure. Q2: B, a kettle above its design pressure takes no heat (a
-  trip, no vent). Q3: scale at 2000 kg/m³ and 1 W/mK, κ 0.015. Q4: M1, hidden valve devices set by a built-in loop;
-  if WP7's first read finds M1's premise false, T1 B instead (a booked drain). Under M1 the MAKEUP nozzle is a
-  spray-class inlet (the tower's air-break rule). Q5: A, no descale in this batch. Q6: A, other compounds pass to the
-  steam account with a notice.
+  trip, no vent; 2026-12-08: the mod has no design pressure, so the trip stands at `P_high`, section 3.3). Q3: scale
+  at 2000 kg/m³ and 1 W/mK, κ 0.015. Q4: M1, hidden valve devices set by a built-in loop; if WP7's first read finds
+  M1's premise false, T1 B instead (a booked drain). Under M1 the MAKEUP nozzle is a spray-class inlet (the tower's
+  air-break rule). Q5: A, no descale in this batch. Q6: A, other compounds pass to the steam account with a notice.
 - Section 7.3 stands as written.
 
 ### 7.1 Physics simplifications (decided: all yes) (AGENTS.md: each with its effect in numbers)
@@ -708,29 +725,36 @@ true. What the cut gives up, and why it is acceptable:
   pumparound's.
 - Superheat from existing coils; no superheater unit.
 - Two tags; moderate water 110 / 110 mg/kg from the intake, the converter and the hopper.
-- Default boiler TDS 3000 mg/kg flat (the alternative: the ASME band of the design pressure).
+- Default boiler TDS 3000 mg/kg flat (the alternative: the ASME band of the drum's set).
 - One `SHELL_BOILER` kind with three heaters; grate and fluidised-bed boilers stay drawings.
 - The player's feed pump; no built-in pump.
 - No foaming law; Souders–Brown carry-over does not apply inside a unit, so none.
 - Removal by the cleaning batch's acid wash (on hold); the next package is water treatment (an ion-exchange softener).
 - Later: CO2 from bicarbonate into the steam, silica, under-deposit attack, sludge settling and bottom blowdown.
-- From the review: a fired drum's release floor is the delivery pressure and a kettle's is its set; the set's range
-  ends at 0.9 of the design pressure; design pressures 6 and 20 bar; the feed is bounded at twice the rated steam;
+- From the review: a fired drum's release floor is the delivery pressure and a kettle's is its set; the feed is
+  bounded at twice the rated steam;
   the blowdown at 0.1 of it; no heat loss from a drum; the blowdown law on the tag inventory, for boilers and towers.
 - From the refresh against main 0.40.4 (2026-12-08):
   - a kettle in steam service blows down through its existing LIQUID_OUTLET (past the weir), so the service adds no
     nozzle;
   - hardness and dissolved salts stay out of the Free water group's pH (real hardness as bicarbonate raises it; the
     model has no carbonate chemistry);
-  - a safety valve fitted on a boiler starts at the boiler's design pressure, and a valve set at or below the drum
-    set is refused.
+  - the safety valve stays an optional accessory: its existing rules read the boiler's drum set (`pressureSet()`),
+    so a default valve stands at 1.1 times the drum set; nothing in the boiler's laws reads a valve.
+- From the owner's correction of 2026-12-08 (the mod has no design pressure):
+  - `P_high`, 1.1 times the stored drum set, takes the design pressure's roles: the feedwater port,
+    DRUM_PRESSURE_HIGH and Q2's trip;
+  - the drum's set from the delivery plus 0.2 bar to `EquipmentShape.MAX_OPERATING_PRESSURE`; a controller lowers it,
+    never raises it;
+  - the shell boiler's sizes differ by rating only (the 6 and 20 bar design pressures dropped);
+  - the steam table to 133 bar.
 
 ### 7.4 Questions the review raised (decided: the recommendations)
 
 | # | Question | Options and their effect in numbers | Recommendation |
 |---|---|---|---|
 | Q1 | The steam's stated enthalpy | A: h_g at the drum's pressure of each cycle. It moves 3.3 kJ/kg per bar (0.12 %), so the steam port is restated every cycle the drum moves: one PH flash, and the steam island cannot certify. B: h_g at the floor pressure, a constant; the difference stays in the drum, energy exact. A fired boiler's steam then leaves saturated at the delivery pressure; a kettle's keeps the throttle's superheat from its set | B |
-| Q2 | A kettle whose header takes less | A: the drum rises until T_sat nears the tube stream: 86 bar on a 300 °C stream, with DRUM_PRESSURE_HIGH only; the table must span to it. B: above its design pressure the unit takes no heat: the tube side's read answers stopped, the process stream passes uncooled, the alarm stands. It is a trip, not a relief: no steam is vented, and the table ends at 1.2 times the design pressure | B |
+| Q2 | A kettle whose header takes less | A: the drum rises until T_sat nears the tube stream: 86 bar on a 300 °C stream, with DRUM_PRESSURE_HIGH only; the table must span to it. B: above its design pressure (`P_high` since 2026-12-08: the mod has no design pressure) the unit takes no heat: the tube side's read answers stopped, the process stream passes uncooled, the alarm stands. It is a trip, not a relief: no steam is vented, and the table ends at 1.2 times the design pressure (133 bar since 2026-12-08) | B |
 | Q3 | The deposit's density and conductivity, and κ | One 505 h anchor, three deposits: the code's coke deposit 1200 kg/m³ × 1 W/mK gives κ 0.0078 (17 % of the feed's hardness on the wall); the plan's 2000 × 1 gives 0.015 (28 %); the carbonate paper's 2705 × 1.942 gives 0.110 (74 %), and with it even all the hardness takes 375 h | the plan's 2000 × 1 and κ 0.015: 1 W/mK is the code's value for every deposit, and 28 % is inside what the paper allows |
 | Q4 | The towers' valves (T1 A) | M1 hidden valve devices set by a built-in loop; M2 a port node and an account per nozzle; M3 a few lines in the step solver's port plans; or T1 B (section 8a, WP7). Under T1 A the MAKEUP nozzle also meets the tower's air-break rule: a spray-class inlet, or a change in the step solver (section 3.8) | M1 if its premise reads true, else T1 B |
 | Q5 | Scale with no cleaning in this batch | The cleaning batch is on hold and the heat page's Clean is gone. A default boiler is FOULED after 505 h and its furnace tube passes 540 °C mid-wall after about 1450 h (R 0.00143) [calc]. A: accept until the cleaning batch. B: a descale action in this batch | A |
@@ -894,11 +918,13 @@ Steps, each its own commit:
      the boiler's under `BoilerCut.cut(r)`; lines 220, 586 and 636 test either.
    - Proof: `DesalterCutTest`, `DesalterOperationTest`, `DesalterControlsTest`, exact.
 2. **Facts.**
-   - `FluidDeviceSpec`, appended after the desalter's seven fields and written when one is not 0:
-     `boilerDesignPressure` (Pa), `boilerArea` (m², heated), `boilerRating` (W; 0 for a kettle), `boilerHeater` (by
-     name: `SOLID`, `FUEL`, `ELECTRIC`, `PROCESS`, `COLUMN`), `boilerDelivery` (Pa), `boilerSet` (Pa), `boilerTds`
-     (kg/kg), `boilerLimit` (0 to 1).
-   - `BoilerCut.cut(r)`: a `RESERVOIR` whose `boilerDesignPressure` is above 0.
+   - `FluidDeviceSpec`, appended after the desalter's seven fields and written when one is not 0: `boilerArea` (m²,
+     heated), `boilerRating` (W; 0 for a kettle), `boilerHeater` (by name: `SOLID`, `FUEL`, `ELECTRIC`, `PROCESS`,
+     `COLUMN`; absent: no boiler), `boilerDelivery` (Pa), `boilerSet` (Pa), `boilerTds` (kg/kg), `boilerLimit` (0 to
+     1). No design pressure: the mod has none (owner, 2026-12-08).
+   - New `FluidDeviceSpec.pressureSet()`: the desalter's `controlPressure()`, else `boilerSet`. The safety valve's
+     rules read it (section 3.3).
+   - `BoilerCut.cut(r)`: a `RESERVOIR` with a `boilerHeater`.
    - New `runtime/fluid/BoilerUnit` on `DesalterUnit`'s pattern: one `Held` account per `BoilerCut.Nozzle`
      (`FEEDWATER`, `STEAM`, `BLOWDOWN`, `FUEL`), the contents, `scaleKg`, `heatLeft` (J, the burning item's), and
      `State` (next cycle, the level and salt samples, the plans in force, the accounts' logs).
@@ -911,12 +937,15 @@ Steps, each its own commit:
    every listed valve is a unit's, not only the desalter's four. `BoilerCut.boundaries`: the pressures of section
    3.3's table. A kettle's shell in steam service compiles no node and no pool (`PhysicalFluidTopology`, about
    lines 217 to 226 at 0.40.4).
-   - A fitted safety valve (section 3.3): `cutConnection`'s relief branch takes `UnitPorts.reliefPort`, and
-     `BoilerCut.boundaries` stocks the relief node at the drum set, as `DesalterCut.boundaries` stocks it at the
-     stored set. `FluidDeviceSpec.controlPressure()` (or `fittedRelief` and `reliefTakes`) reads the boiler's: the
-     valve's default is the design pressure, and a valve set at or below the drum set is refused.
-   - Tests: `DesalterCutTest` exact; a new `BoilerCutTest` case: a valve fitted at the default leaves the boiler
-     running; one fitted below the delivery pressure refuses the set and the cycle names why.
+   - The feedwater port stands at `P_high`, 1.1 times the stored drum set.
+   - A fitted safety valve, an optional accessory (section 3.3): `cutConnection`'s relief branch takes
+     `UnitPorts.reliefPort`, and `BoilerCut.boundaries` stocks the relief node at the stored drum set, as
+     `DesalterCut.boundaries` stocks it at the stored set. `Placement.fittedRelief`, `FluidDeviceSpec.reliefTakes`
+     and `FluidNetwork`'s set and valve edits read `pressureSet()` in place of `controlPressure()`; the desalter's
+     other uses of `controlPressure()` stay.
+   - Tests: `DesalterCutTest` and the desalter's valve tests exact. A new `BoilerCutTest`: a boiler with no valve
+     runs; a valve fitted at the default stands at 1.1 times the drum set and the boiler runs on; a drum set edit at
+     or above a fitted valve's set is refused.
 4. **New `science/fluid/network/BoilerTable`** (pure): the table of section 3.3, `closure(water, energy, volume)`,
    `releaseTo(water, energy, volume, floor)`, `energyAt(water, volume, pressure)`.
 5. **New `science/fluid/network/BoilerLaws`** (pure): `release`, `firing`, `feed`, `blowdown` (on
@@ -980,7 +1009,7 @@ Steps, each its own commit:
     as destroyed; the solid heater's item energy is `SolidFuelCatalog.energy`'s;
   - the flue: a read for the smoke, as `PrimeMovers.flue`; the SO2 of the fuel's sulfur through `Releases`;
   - the constructor, the reference item, `FlowsheetCatalog` (MODELLED), the drawings.
-- **Numbers:** design pressures 6 and 20 bar [cand]; the table of section 3.6.
+- **Numbers:** the table of section 3.6.
 - **Pitfalls:** the fuel's heating value is on no energy account [code: `runtime-units.md`]; NO_FUEL only where a
   cycle asked fuel and got none, so a lighting boiler shows no alarm (the still's rule).
 - **Tests:** `BoilerOperationTest`, new gates: each heater holds the drum against a header; NO_FUEL, NO_POWER;

@@ -91,6 +91,16 @@ build; nothing is built. Refreshed against main 0.40.4 on 2026-12-08.
     two tags, the valve's default).
   - Checked: every class the plan names against main's changes since the plan's base (`742414649`); 22 changed, each
     checked for what the plan cites. The tower air break (`againstTower`) and `heatRead` are unchanged.
+- 2026-12-08: the owner's correction: the mod has no design pressure, and the safety valve stays an optional
+  accessory.
+  - The design pressure leaves the plan (`boilerDesignPressure` removed). `P_high`, 1.1 times the stored drum set
+    [cand], takes its roles: the feedwater port, DRUM_PRESSURE_HIGH and Q2's trip (noted beside the owner's Q2).
+  - The drum set runs up to `EquipmentShape.MAX_OPERATING_PRESSURE`, and a controller only lowers it. The steam
+    table reaches 133 bar. The shell boiler's 6 and 20 bar design pressures are dropped.
+  - A fitted valve keeps its existing rules, read through a new `FluidDeviceSpec.pressureSet()` (not
+    `controlPressure()`, which also switches on the desalter's controls). Nothing in the boiler's laws reads a valve.
+  - A shut header peaks 4 to 6 % above the set at 4.5, 10 and 17 bar, inside `P_high` (`drum_shut.py`).
+  - Proposed, not written: hardness in the pH as bicarbonate (section 7.3's pH line stands until the owner decides).
 
 ## Code areas (planned)
 
