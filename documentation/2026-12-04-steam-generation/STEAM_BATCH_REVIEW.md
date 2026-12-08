@@ -156,12 +156,12 @@ books reverse flow in a sound run is not settled: no run has logged RETURNED.
 
 | Id | Severity | Where | Defect (read unless marked) | Disposition |
 |---|---|---|---|---|
-| G1 | important, latent | `TowerCut.java:275,290`; `TowerUnit.java:26-28`; `TowerControls.java:69` | A net return at the makeup-give port makes `run.given` negative; `TowerUnit.State` then throws on save, uncaught on the booking path. Reaching it needs the basin above the makeup generator's 5 bar (candidate) | WP7: `given` signed in the state stage, the level law on the signed net volume, a return test |
-| G2 | important by rule | `BoilerCut.java:425,451`; `DesalterCut.java:552,583`; `TowerCut.java:239,273` | A return's solids are debited from the generator's account instead of credited (up to 2 S, no record); only on a return | WP7: solids by direction in one `PortAccounts` helper |
-| G3 | minor | `BoilerCut.java:246`; `DesalterCut.java:304` | The cycle's own clamps (`moved`) book no MINT | WP7: to `topology.minted` |
+| G1 | important, latent | `TowerCut.java:275,290`; `TowerUnit.java:26-28`; `TowerControls.java:69` | A net return at the makeup-give port makes `run.given` negative; `TowerUnit.State` then throws on save, uncaught on the booking path. Reaching it needs the basin above the makeup generator's 5 bar (candidate) | Fixed `a50b6382b`: `given` signed in the state stage, the level law on the signed net volume; a 20 kg return saves, loads and decides |
+| G2 | important by rule | `BoilerCut.java:425,451`; `DesalterCut.java:552,583`; `TowerCut.java:239,273` | A return's solids are debited from the generator's account instead of credited (up to 2 S, no record); only on a return | Fixed `a50b6382b`: solids by direction in `PortAccounts.solids` and `give`; a return with solids closes exactly |
+| G3 | minor | `BoilerCut.java:246`; `DesalterCut.java:304` | The cycle's own clamps (`moved`) book no MINT | Fixed `a50b6382b` |
 | G4 | minor | `WorldTopologyLedger.java:707-713`; `PortAccounts.java:164-168,196` | `minted` carries moles only; a clamp's tags and a void's back-flow tags have no record (both counters 0 in every run, reported) | Owner note |
 | G5 | minor | `BoilerCut.java:379-387,403-409`; `FluidFacts.java:1113-1118` | The steam and blowdown islands name the FUEL account's compounds (solver cost, no conservation error) | Owner note |
-| G6 | minor (cleanup) | `BoilerCut`, `DesalterCut`, `TowerCut`, `PortAccounts` | Methods dead since F1, orphaned javadoc, `HELD_CYCLES`' javadoc | WP7: removed |
+| G6 | minor (cleanup) | `BoilerCut`, `DesalterCut`, `TowerCut`, `PortAccounts` | Methods dead since F1, orphaned javadoc, `HELD_CYCLES`' javadoc | Fixed `a50b6382b` |
 | G7 | note | `ColumnOperation.java:1964-1976,2013`; `Stills.java:563` | The column and the still are not on `give` and `tagsMoved` | Later package (owner note) |
 | G8 | note | `PortAccounts.java:164-168,196-197` | The mirror also acts in normal runs: an account-row debt at a void, a generator giving a debt, now with the right sign. Final lane after the mirror: chain-100 exact, GameTests green, campaign as 0.41.0 (reported) | Stated here |
 | G9 | note | `TowerCut.java:326-333` | A makeup held by F2's bound raises no alarm | Owner note |
