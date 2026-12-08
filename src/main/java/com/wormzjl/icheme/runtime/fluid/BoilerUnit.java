@@ -24,7 +24,7 @@ public record BoilerUnit(long id,List<DesalterUnit.Held> accounts,DesalterUnit.H
     public record State(long nextCycle,Sample level,Sample salts,double feed,double firing,double fuel,double out,double in,List<Entry> logs) {
         public State{logs=List.copyOf(logs);}
     }
-    /** A sample at the cycle of {@code tick}: what stood before the cycle (m³ of liquid, or kg of salts), the decision (per s) and what was drawn. */
+    /** A sample at the cycle of {@code tick}: what stood at the decision (m³ of liquid after the feed's take, or kg of salts before the blowdown), the decision (per s) and the cycle's own take or draw (the feed's volume, the salts blown down). */
     public record Sample(long tick,double value,double decision,double drawn) {}
     /**
      * One booking of a nozzle's account (state): an arrival into it or a gift out of it over online ticks {@code start} to

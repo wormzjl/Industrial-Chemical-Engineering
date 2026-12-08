@@ -313,11 +313,15 @@ public final class BoilerOperation {
 
         // 7. The next cycle's plans: the feed's target by the level law, the firing by the energy balance to the set.
         double liquidVolume=closed.liquidVolume(),density=closed.liquidMass()>0&&liquidVolume>0?closed.liquidMass()/liquidVolume:1/table.liquidVolume(table.saturationTemperature(delivery));
+        // The level's change since the last sample holds this cycle's feed (taken at step 1, after that sample), so the balance
+        // pairs it with this cycle's feed volume. Paired with the last cycle's, the loop read u(k-1) - u(k) + s for the outflow s
+        // and alternated with a root of -1.618 between the clamps (1.27 and 0.17 kg/s on a 0.68 kg/s load). The salts' sample
+        // (step 6) stands after the feed and before its own draw, so its drawn is the draw that moved it.
+        double feedVolume=density>0?(feedKg>BoilerCut.TRACE_KG?(waterIndex<0?0:feed.moles()[waterIndex]*mw):0)/density:0;
         double previous=Double.NaN,elapsed=C,mean=0;
-        if(r.level!=null&&r.level.tick()<tick){elapsed=time().seconds(tick-r.level.tick());previous=r.level.value();mean=r.level.drawn()/elapsed;}
+        if(r.level!=null&&r.level.tick()<tick){elapsed=time().seconds(tick-r.level.tick());previous=r.level.value();mean=feedVolume/elapsed;}
         double decision=InventoryControl.target(liquidVolume,levelVolume,mean,previous,elapsed,InventoryControl.horizon(C,elapsed,2*C),false);
         double feedPlan=BoilerLaws.feed(decision,density,capacity);
-        double feedVolume=density>0?(feedKg>BoilerCut.TRACE_KG?(waterIndex<0?0:feed.moles()[waterIndex]*mw):0)/density:0;
         r.level=new BoilerUnit.Sample(tick,liquidVolume,decision,feedVolume);
         if(liquidVolume<.9*levelVolume&&feedKg<.9*r.feed*C)alarms.add(EquipmentAlarm.LEVEL_LOW);
         boolean dry=liquidVolume<BoilerLaws.LOW_LOW*levelVolume;

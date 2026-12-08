@@ -307,25 +307,81 @@ class BoilerOperationTest {
     void aStepOfTheLoadIsFollowedWithinTwoCycles() {
         var w0 = new EventPathWorld();
         double design = capacity(w0) / 1.2;
+        var step = step(design);
+        assertEquals(.6 * design, step[0], .03 * design, "the valve takes 60 % before the step");
+        assertTrue(step[1] >= 0 && step[1] <= 2L * BoilerOperation.CYCLE_TICKS, "followed within two cycles: " + step[1]);
+        assertEquals(design, step[2], .03 * design, "the flow holds at 100 %");
+    }
+
+    /**
+     * The rig on the large drum at 60 % of {@code design}, stepped to 100 %: the valve's flow before the step, the ticks to
+     * within 3 % of the new take (-1: never), the lowest flow after, and the feed's lowest and highest cycle reading after.
+     */
+    static double[] step(double design) {
         var rig = rig(LARGE, .6 * design, Set.of(), true, TDS, 2000e-6);
         var w = rig.w;
         w.runTo(6000);
         double before = flow(rig);
         take(rig, design);
-        long from = w.ledger.onlineTick();
-        long followed = -1;
-        double lowest = Double.POSITIVE_INFINITY;
+        long from = w.ledger.onlineTick(), followed = -1, last = -1;
+        double lowest = Double.POSITIVE_INFINITY, feedLow = Double.POSITIVE_INFINITY, feedHigh = 0;
         while (w.ledger.onlineTick() < from + 40L * BoilerOperation.CYCLE_TICKS) {
             w.tick();
             double f = flow(rig);
             if (followed < 0 && Math.abs(f - design) <= .03 * design) followed = w.ledger.onlineTick() - from;
             if (followed >= 0) lowest = Math.min(lowest, f);
+            long cycle = w.boilers.operation().nextCycle(rig.id);
+            if (cycle != last) {
+                last = cycle;
+                var r = rig.reading();
+                if (r != null) { feedLow = Math.min(feedLow, r.feed()); feedHigh = Math.max(feedHigh, r.feed()); }
+            }
         }
-        System.out.println("BOILER_STEP before=" + before + " design=" + design + " followedAfter=" + followed + " ticks lowestAfter=" + lowest + " " + line(rig));
-        assertEquals(.6 * design, before, .03 * design, "the valve takes 60 % before the step");
-        assertTrue(followed >= 0 && followed <= 2L * BoilerOperation.CYCLE_TICKS, "followed within two cycles: " + followed);
-        assertEquals(design, lowest, .03 * design, "the flow holds at 100 %");
-        sound(rig, "a load step");
+        System.out.println("BOILER_STEP before=" + before + " design=" + design + " followedAfter=" + followed + " ticks lowestAfter=" + lowest
+                + " feed=[" + feedLow + "," + feedHigh + "] " + line(rig));
+        sound(rig, "a load step to " + design + " kg/s");
+        return new double[]{before, followed, lowest, feedLow, feedHigh};
+    }
+
+    /**
+     * The level law at a steady load: the feed pairs the level's change with the feed that moved it, so after the start it
+     * follows the steam and blowdown out with no alternation. Over 100 cycles the mean feed is the mean outflow within 3 %
+     * and successive feeds do not swing about their mean (the lag-1 correlation of their deviations above −0.5; paired with
+     * the last cycle's feed the loop alternated, 1.27 and 0.17 kg/s on 0.68, a correlation near −1).
+     */
+    @Test
+    void theFeedFollowsTheLoadWithoutAlternating() {
+        var w0 = new EventPathWorld();
+        double cap = capacity(w0);
+        var rig = rig(LARGE, .8 * cap, Set.of(), true, TDS, 2000e-6);
+        var w = rig.w;
+        w.runTo(6000);
+        var feeds = new ArrayList<Double>();
+        double out = 0;
+        long last = -1;
+        while (feeds.size() < 100) {
+            w.tick();
+            long cycle = w.boilers.operation().nextCycle(rig.id);
+            if (cycle == last) continue;
+            last = cycle;
+            var r = rig.reading();
+            feeds.add(r.feed());
+            out += r.steam() + r.blowdown();
+        }
+        double mean = feeds.stream().mapToDouble(Double::doubleValue).average().orElseThrow(), low = Double.POSITIVE_INFINITY, high = 0, num = 0, den = 0;
+        for (int k = 0; k < feeds.size(); k++) {
+            double d = feeds.get(k) - mean;
+            low = Math.min(low, feeds.get(k));
+            high = Math.max(high, feeds.get(k));
+            den += d * d;
+            if (k > 0) num += d * (feeds.get(k - 1) - mean);
+        }
+        double lag = den > 0 ? num / den : 0;
+        out /= feeds.size();
+        System.out.println("BOILER_FEED mean=" + mean + " out=" + out + " range=[" + low + "," + high + "] lag1=" + lag + " " + line(rig));
+        assertEquals(out, mean, .03 * out, "the feed follows the outflow");
+        assertTrue(lag > -.5, "no alternation: lag-1 correlation " + lag);
+        sound(rig, "a steady feed");
     }
 
     /**
