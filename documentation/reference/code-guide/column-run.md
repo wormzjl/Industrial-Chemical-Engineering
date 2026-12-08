@@ -40,7 +40,7 @@ Paths under `src/main/java/com/wormzjl/icheme/`. Lines at the snapshot.
 
 | Class | Role | Lines |
 |---|---|---|
-| [`runtime/fluid/ColumnOperation`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/ColumnOperation.java) | The runs, on the server thread, without Minecraft (`implements IslandCoordinator.Ports`): cycles, solves, plans, booking; one `Debt` per `Utility` (`CONDENSER`, `REBOILER`, `PUMPAROUND` j); `view`, `status`, `conditions`, `drop`, `feedRate`, `instrument`; the interfaces `Solves`, `Power`, `FeedPlans`; `compounds(device)`, `grow(submit)`, `move(submit)`; `clamped()` (the moles the accounts' clamps at 0 made: 0 in a sound run, the gates assert it); the trays' and wall's wear (`wear(settings, standards)`, `queueRepair`, `apply`, `hasEvents`: [integrity.md](integrity.md)); the fence `fence()` (0) and the counts of its waits `readyWaits`, `throughWaits` (test-visible, not saved); the constants `CYCLE_TICKS`, `INLET_AIM_CYCLES`, `BUFFER_CYCLES`, `CONDENSER_HOLD_CYCLES`, `SOLVE_SPACING`, `TRANSIENT_WAIT`, `APPLY_TICKS`, `KEEP_TICKS`, `APPROACH_KELVIN`, `TAKE_MARGIN` (`PortAccounts.TAKE_MARGIN`, shared with the desalter unit), `TRACE_KG`, `DIFFERENTIAL`, `MOVE_PASCAL` | 2226 |
+| [`runtime/fluid/ColumnOperation`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/ColumnOperation.java) | The runs, on the server thread, without Minecraft (`implements IslandCoordinator.Ports`): cycles, solves, plans, booking; one `Debt` per `Utility` (`CONDENSER`, `REBOILER`, `PUMPAROUND` j); `view`, `status`, `conditions`, `drop`, `feedRate`, `instrument`; the interfaces `Solves`, `Power`, `FeedPlans`; `compounds(device)`, `grow(submit)`, `move(submit)`; `clamped()` (the moles the accounts' clamps at 0 made: 0 in a sound run, the gates assert it); the trays' and wall's wear (`wear(settings, standards)`, `queueRepair`, `apply`, `hasEvents`: [integrity.md](integrity.md)); the fence `fence()` (0) and the counts of its waits `readyWaits`, `throughWaits` (test-visible, not saved); the constants `CYCLE_TICKS`, `INLET_AIM_CYCLES`, `BUFFER_CYCLES`, `CONDENSER_HOLD_CYCLES`, `SOLVE_SPACING`, `TRANSIENT_WAIT`, `APPLY_TICKS`, `KEEP_TICKS`, `APPROACH_KELVIN`, `TAKE_MARGIN` (`PortAccounts.TAKE_MARGIN`, shared with the desalter unit), `TRACE_KG`, `DIFFERENTIAL`, `MOVE_PASCAL` | 2233 |
 | [`runtime/fluid/ColumnUnit`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/ColumnUnit.java) | The facts of one column in the topology ledger: `Station`, `Totals`, `condensers`, `airSurface`, `Utilities`, `Members` (`NONE`, `CONDENSER`, `REFLUX_PUMP`, `pumparoundPump(j)`), `Probes`, `State`; the wear facts `trayFouling`, `wallLoss`, `material`; `MAXIMUM_STATIONS`, `MAXIMUM_CONDENSERS`, `lost` | 229 |
 | [`runtime/fluid/ColumnFacts`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/ColumnFacts.java) | The running columns' facts section (a `FactsSection`): the column units by identity, each unit's wear and each station's tags (`AccountTags`) | 88 |
 | [`runtime/fluid/ColumnPower`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/ColumnPower.java) | `ColumnOperation.Power` over `ElectricStores` and `ShaftTrains`: fan sides on their store (`ElectricStores.member`), a casing's rated shaft power on the pumped liquid and its suction volume flow on its train (`ShaftTrains.held`), an in-line pump on its own store; `undriven` | 78 |
@@ -278,10 +278,12 @@ sour water's): the largest spot's rate is `Run.wallRate`, lost on `wallLoss`; th
   owed after start − fence, `ceiling` the accepted condenser temperature less `APPROACH_KELVIN` (at least 1 K),
   `heatRate` the shell's share of the last cycle's water duty at or before start − fence (`waterRate`) plus
   excess/`condenserHoldSeconds()`. `ExchangerRelay.plan` gives the transit back over the slice, no more than keeps the
-  outlet at the ceiling; the rest stays owed. The condenser's water and the reboiler read all that is owed them; a
-  pumparound's cooler reads at most its duty's rate over the slice, `owedOverSlice(due, asked, seconds)` =
-  min(due, asked × seconds), asked = heatRate + excess/`condenserHoldSeconds()`, so a cooler gives its duty evenly and a
-  lump owed over many cycles is handed out at the rate, the rest staying owed.
+  outlet at the ceiling; the rest stays owed. Every utility side (the condenser's water, the reboiler's heating, a
+  pumparound's cooler) reads at most its duty's rate over the slice, on the heat's magnitude:
+  due = sign × `owedOverSlice(sign × due, asked, seconds)`, `owedOverSlice` = min(due, asked × seconds),
+  asked = heatRate + excess/`condenserHoldSeconds()`, sign = `Utility.sign()` (−1 for the reboiler, which gives). So a
+  side moves its duty evenly over the cycle, a lump owed over many cycles is handed out at the rate, and a due of the
+  other sign (more taken or given than owed) passes whole; the rest stays owed.
 - The water valve: on a water side the column serves (`FluidWorldAuthority.columnServed`, whatever its mode) whose flow station is complete, the
   coordinator adds `Operation.column(valve, WATER_RANGE)` to the read, and `PassiveStepSolver.couple` sets the feed
   valve's mass flow to heatRate/(h(T_out) − h(T_in)), T_out = min(T_in + 10 K, ceiling). Without a complete station
@@ -437,4 +439,4 @@ Off-line tools: `tools/column-operation/`, `tools/valve-hold-probes/`, `tools/co
   matching; the running column's solve and duty contract do not depend on them, and a layout or type mismatch is an
   assembly issue.
 
-**Snapshot:** `940246337`, 2026-12-06.
+**Snapshot:** `d1248e74f`, 2026-12-08.

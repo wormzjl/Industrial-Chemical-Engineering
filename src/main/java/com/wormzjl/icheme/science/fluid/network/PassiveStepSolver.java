@@ -475,6 +475,9 @@ public final class PassiveStepSolver {
         constants=SolveConstants.of(inputStates,inputGraph.pipes().size(),checkpoint,heldOpenings,ControlConstraints.standing(inputGraph),ControlConstraints.shutLines(inputGraph),ControlConstraints.series(inputGraph),inputGraph,rateOnly?0:dt);
         suctions.suctionFloors(inputGraph,inputStates,constants);suctions.readSuctions(inputGraph,rateOnly?0:dt,constants);suctions.vapourLocks(inputGraph,inputStates,constants.vapourLocked);
         SolverDiagnostics.count(SolverDiagnostics.implicitSolves);
+        // Diagnostics only (batch 2026-12-08-valve-law, step 0d): whether this solve's graph holds a flow valve; scanned only when enabled.
+        final boolean flowValveSolve=SolverDiagnostics.ENABLED&&inputGraph.pipes().stream().anyMatch(PassiveStepSolver::flowValve);
+        if(flowValveSolve)SolverDiagnostics.count(SolverDiagnostics.flowValveSolves);
         ownership.check("Each executing island job needs its own step workspace");
         lastSolve=null;
         if(!Double.isFinite(dt)||dt<=0)throw new IllegalArgumentException("Positive finite substep required");
@@ -626,7 +629,7 @@ public final class PassiveStepSolver {
         // end); a pass that carries another is this solve's own (see the carry after the converged point's flows).
         final CarriedPoint entered=carry;
         for(int pass=0;pass<maximumPasses;pass++) {
-            checkpoint.run();SolverDiagnostics.count(SolverDiagnostics.activeSetPasses);
+            checkpoint.run();SolverDiagnostics.count(SolverDiagnostics.activeSetPasses);if(flowValveSolve)SolverDiagnostics.count(SolverDiagnostics.flowValvePasses);
             graph=emptying==null?original:PhaseActiveSet.emptyingGraph(original,emptying);emptyings=emptying==null?null:phaseSet.emptyings(original,emptying,dt);
             for(int i=0;i<kinds.length;i++)kinds[i]=(byte)graph.reservoirs().get(i).kind().ordinal();
             // Decision D34: the phases a pass is laid out for are the flash's, decided here once per pass and never inside a
@@ -684,7 +687,7 @@ public final class PassiveStepSolver {
                 // this pass runs dry cannot hold a target above what reaches it; its regulation row has no root at any step size
                 // (a drained level-loop drum held its island at residual = the valve's flow). It is solved again open, passing
                 // what reaches it; the converged open point regulates again where it passes more than the target.
-                if(DeviceModes.openStarved(original,modes,emptying))continue;
+                if(DeviceModes.openStarved(original,modes,emptying)){if(flowValveSolve)SolverDiagnostics.count(SolverDiagnostics.valveFailureOpenings);continue;}
                 // A point the Newton never reached is not read as evidence about this pass's frozen junction donors or the
                 // junction basis they state (unlike the converged tests below): a diverged trial's flow sign handed a
                 // junction the tank's nitrogen as a seeded trace nothing delivers, and every swept pressure lost an interval
@@ -718,7 +721,7 @@ public final class PassiveStepSolver {
                 // The regulated pass that failed has not been decided (a column outlet's valve planned from 2 kg/s down to 0.148
                 // kg/s started from the old plan's flows and stalled with its void line reversed): the open pass may hand it back
                 // to regulation from its own point or the balance's, a new start for its key (PassRecord).
-                if(changedSeeds==null&&DeviceModes.openFailedRegulators(original,modes,openedOnFailure))continue;
+                if(changedSeeds==null&&DeviceModes.openFailedRegulators(original,modes,openedOnFailure)){if(flowValveSolve)SolverDiagnostics.count(SolverDiagnostics.valveFailureOpenings);continue;}
                 if(changedSeeds==null)throw new SparseNewton.Nonconvergence(failure.getMessage()+"; active-set pass="+pass,failure.lastVariables(),failure.phaseHold());
                 seeds=changedSeeds;continue;
             }
@@ -780,6 +783,10 @@ public final class PassiveStepSolver {
             // closure is never taken back within a solve, and a forbidden direction can be the symptom of a wrong device
             // mode, so the reversible correction comes first.
             if(deviceChange>=0) {
+                var deviceBefore=modes.get(deviceChange);
+                if(SolverDiagnostics.ENABLED&&flowValve(graph.pipes().get(deviceChange))
+                        &&(deviceBefore==FlowControl.Mode.VALVE_OPEN&&deviceNext==FlowControl.Mode.VALVE_REGULATING||deviceBefore==FlowControl.Mode.VALVE_REGULATING&&deviceNext==FlowControl.Mode.VALVE_OPEN))
+                    SolverDiagnostics.count(SolverDiagnostics.valveModeChanges);
                 modes.set(deviceChange,deviceNext);changed=true;
                 // Option E1 (START_HOLD_REVIEW.md): a flow valve regulating below a pump on its suction limit puts the pump on its law.
                 if(deviceNext==FlowControl.Mode.VALVE_REGULATING){var dp=graph.pipes().get(deviceChange);int law=DeviceModes.lawBelowSuctionLimit(graph,modes,deviceChange,deviceNext,flows,equations.drawn(deviceChange,0,equations.cachedTransport[dp.first()],flows[deviceChange]).density());if(law>=0)modes.set(law,FlowControl.Mode.MOVER_LAW);}
@@ -838,6 +845,7 @@ public final class PassiveStepSolver {
             // whose law flow stands past its cap starts at its transported flow, off the plateau ({@link #offPlateau}).
             double[] startLaw=lawFlows;
             if(deviceChange>=0&&deviceNext==FlowControl.Mode.VALVE_REGULATING&&graph.pipes().get(deviceChange).control() instanceof FlowControl.Valve valve&&!valve.pressureControl()) {
+                if(flowValveSolve)SolverDiagnostics.count(SolverDiagnostics.valveBalanceRestarts);
                 var regulated=balance.balanceStart(graph,new ArrayList<>(modes),boundaryClosed,keep,checkpoint);
                 if(regulated.converged()){
                     balanceLawFlows=offPlateau(regulated.lawFlows(),regulated.transported());var laid=seeding.changedArrivals(graph,states,balanceLawFlows,-1,modes,boundaryClosed,dt,checkpoint);
@@ -2465,8 +2473,8 @@ public final class PassiveStepSolver {
         takes.records.addAll(seeded.takeRecords());
         return nodes==null?into:new PassiveNetwork(nodes,into.pipes(),into.scheduledTransfers());
     }
-    /** The mint's junction states ({@link #balanceStarts}, null at a node that is not a junction) and which of them it left on
-     * the state they were built with: no source drives them and the balance states them nowhere ({@link PassiveNetwork#mintJunctions}). */
+    /** The mint's junction states ({@link #balanceStarts}, null at a node that is not a junction) and which of them are
+     * placeholders: no source drives them and the balance states them nowhere, so they hold the ambient ({@link PassiveNetwork#mintJunctions}). */
     record Mint(List<FluidThermodynamics.State> states,boolean[] placeholders){}
     /** The mint ({@link PassiveNetwork#mintJunctions}): every junction's state from the balance on the island's own states
      * under the start modes, its round 0 the supplier composition ({@link BalanceStart#supplierSeeds}); null for every other node.
@@ -2474,7 +2482,8 @@ public final class PassiveStepSolver {
      * built with, and one in a set no source drives is its built content at its rest pressure ({@link BalanceStart.Start#rest},
      * the top of the range its balance allows; PT at its built temperature, as the balance restates a junction with no buffer),
      * or its built state where that stands at or below its rest. A rest the head takes to 0 or below is no rest: the junction
-     * takes the balance's state.
+     * takes the balance's state. A junction built on a fluid is decided as if built on the ambient ({@link NetworkReduction#ambient};
+     * batch 2026-12-08-flow-valve-pocket-hold, O4): every undriven junction is a placeholder on the ambient.
      * The test world's crude train at the crude's opening (batch 2026-11-24-test-world-desalter, F6) stood at the range's
      * floor, 400 Pa, and kept at round 0, its lines behind a stopped pump held the wash supply's 4 bar water. */
     Mint balanceStarts(PassiveNetwork graph) {
@@ -2494,10 +2503,21 @@ public final class PassiveStepSolver {
         if(graph.pipes().stream().anyMatch(pipe->pipe.control() instanceof FlowControl.Mover)){boolean[] refused=InletPhase.decide(model,graph,null,0);for(int i=0;i<refused.length;i++)if(refused[i]){closed[i]=true;modes.set(i,FlowControl.Mode.INLET_WRONG_PHASE);}}
         closures.closeDeadHeads(graph,closed,null);relieveSealedPockets(graph,modes,closed);
         var start=balance.balanceStart(graph,modes,closed,null,()->{},null);
-        var states=new ArrayList<FluidThermodynamics.State>();boolean[] placeholders=new boolean[graph.reservoirs().size()];
+        var states=new ArrayList<FluidThermodynamics.State>();boolean[] placeholders=new boolean[graph.reservoirs().size()];FluidThermodynamics.State ambient=null;
         for(int i=0;i<graph.reservoirs().size();i++) {
             if(!graph.reservoirs().get(i).junction()){states.add(null);continue;}
-            var own=built.reservoirs().get(i).state();double rest=start.rest(i,own);
+            // One rule for every undriven junction (batch 2026-12-08-flow-valve-pocket-hold, O4, the hold of hold-fuzz seed 156):
+            // a junction holds nothing a placement put there, whatever it was built on, so one built on a fluid the island holds
+            // is decided on the ambient, as one built on an empty vessel's ambient is: whether it rests (its rest on the ambient's
+            // density), and the ambient at that rest. Its built state is read nowhere else: a junction the balance states takes
+            // the balance's state. Before, it kept the fluid as its guess, and in a dead end no flow washed it out: 5.85 kg of the
+            // generator's crude above a flow valve stood a heavy column on the valve's line. Deciding only the state on the
+            // ambient and the rest on the fluid left a line mixed: the 24 m top of LiquidHighPointTest's water-built line had no
+            // rest under its water (the head took it below zero) and kept the balance's water while the fittings below it held
+            // the ambient, and its first started step stalled.
+            var node=built.reservoirs().get(i);
+            if(!node.inventory().placeholder()&&ambient==null)ambient=NetworkReduction.ambient(model);
+            var own=node.inventory().placeholder()?node.state():ambient;double rest=start.rest(i,own);
             if(Double.isNaN(rest)){placeholders[i]=!start.stated()[i];states.add(start.stated()[i]?start.graph().reservoirs().get(i).state():own);continue;}
             placeholders[i]=true;
             // Built at or below its rest, it is still where it stands: nothing enters, and it has nothing to drain.
