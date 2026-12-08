@@ -432,10 +432,11 @@ public final class SheetSizing {
 
         /**
          * The drum a steam generator's run read (batch 2026-12-04-steam-generation WP9): its steam, blowdown and scale at design
-         * flow and {@code h_g − h_f(105 °C)} at its set. Null where the run made no steam.
+         * flow and {@code h_g − h_f(105 °C)} at its set. Null where the run made no steam. {@code report} is the drum's
+         * calculation: the unit's own, or a kettle's shell side ({@code <id>/shell}).
          */
-        SteamGeneratorSizing.@Nullable Load drum(String id) {
-            var r = readings(id);
+        SteamGeneratorSizing.@Nullable Load drum(String report) {
+            var r = readings(report);
             double set = r.getOrDefault("drum_pressure", 0.);
             if (!(set > 0)) return null;
             return SteamGeneratorSizing.Load.of(r, com.wormzjl.icheme.science.flowsheet.unit.SteamDrum.ratedEnthalpy(thermo.model(), set), basis);
@@ -453,8 +454,8 @@ public final class SheetSizing {
          * its surface's rating ({@link SteamGeneratorSizing#kettleRating}) beside its exchanger rows.
          */
         SizedUnit steamKettle(String id, UnitEntry entry) {
-            var load = drum(id);
-            var r = readings(id);
+            var load = drum(id + "/shell");
+            var r = readings(id + "/shell");
             double set = r.getOrDefault("drum_pressure", 0.);
             var feed = stream(id, "feed");
             var bath = set > 0 && !feed.empty() ? com.wormzjl.icheme.science.flowsheet.unit.SteamDrum.bath(thermo, feed, set) : feed;

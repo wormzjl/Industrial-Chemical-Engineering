@@ -164,7 +164,7 @@ final class SteamGeneratorUnitTest {
         streams.add(new Flowsheet.Stream("steam", "steam", new Flowsheet.End("E", "gas"), null, null));
         streams.add(new Flowsheet.Stream("blowdown", "blowdown", new Flowsheet.End("E", "liquid"), null, null));
         var run = run(sheet(units, streams, DesignBasis.DEFAULT));
-        var r = run.reports().get("E");
+        var r = run.reports().get("E/shell");
         var s = run.streams();
         double tubeHeat = s.get("hot").enthalpy() - s.get("cooled").enthalpy();
         assertTrue(tubeHeat > 0);
@@ -174,6 +174,16 @@ final class SteamGeneratorUnitTest {
         assertEquals(s.get("feed").enthalpy() + tubeHeat, s.get("steam").enthalpy() + s.get("blowdown").enthalpy(), 1e-9 * Math.abs(s.get("steam").enthalpy()), "energy: the tubes' heat is the drum's");
         assertEquals(s.get("feed").mass(), s.get("steam").mass() + s.get("blowdown").mass(), 1e-12, "mass");
         assertTrue(r.notes().stream().noneMatch(n -> n.key().startsWith("steam_generator.")), () -> "no notice: " + r.notes());
+        // Its sizing: the exchanger's rows and the drum's, on its surface's rating (40 kW/m²) and its scale over that surface.
+        var sheet = sheet(units, streams, DesignBasis.DEFAULT);
+        var sized = MaterialRuntime.with(CATALOG, NETWORK, () -> SheetSizing.rate(sheet, run, THERMO)).units().get("E");
+        var size = (com.wormzjl.icheme.science.flowsheet.sizing.ExchangerSizing.Size) sized.size();
+        assertNotNull(size);
+        assertNotNull(sized.rating().reading(Limit.EXCHANGER_SURFACE));
+        double steam = r.readings().get("steam") * 1.1, capacity = size.surface() * BoilerLaws.KETTLE_FLUX / SteamDrum.ratedEnthalpy(MODEL, 10.2e5);
+        assertEquals(steam * 3.6, sized.rating().reading(Limit.BOILER_CAPACITY).value(), 1e-9);
+        assertEquals(capacity * 3.6, sized.rating().reading(Limit.BOILER_CAPACITY).high(), 1e-9 * capacity, "S_cap of the surface's rating, t/h");
+        assertEquals(SteamGeneratorSizing.scaleHours(r.readings().get("scale") * 1.1, size.surface()), sized.rating().reading(Limit.BOILER_SCALE_LIFE).value(), 1e-6);
     }
 
     /**
