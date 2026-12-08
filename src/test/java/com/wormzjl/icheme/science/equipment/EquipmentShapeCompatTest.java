@@ -117,6 +117,11 @@ class EquipmentShapeCompatTest {
         double kettle = UnitDesign.of(Kind.KETTLE).minSize();int tubes = UnitDesign.of(Kind.KETTLE).defaultLength(kettle);
         shapes.add(EquipmentShape.designed(Kind.KETTLE, kettle, tubes, Heading.EAST, ProcessUnit.defaultSupport(Kind.KETTLE, kettle, tubes), ProcessUnit.Bank.ONE, 0)
                 .withService(EquipmentShape.Service.STEAM_GENERATOR));
+        // Shape fields 20 (steam generation batch, WP4): a shell boiler fired by a fuel burner and an electric one (the solid
+        // grate's is the kinds' loop's).
+        double boiler = UnitDesign.of(Kind.SHELL_BOILER).startSize();int shell = UnitDesign.of(Kind.SHELL_BOILER).defaultLength(boiler);
+        shapes.add(EquipmentShape.unit(Kind.SHELL_BOILER, boiler, shell, Heading.EAST, 0).withBoilerHeater(EquipmentShape.BoilerHeater.FUEL));
+        shapes.add(EquipmentShape.unit(Kind.SHELL_BOILER, boiler, shell, Heading.SOUTH, 0).withBoilerHeater(EquipmentShape.BoilerHeater.ELECTRIC));
         return shapes;
     }
 
@@ -308,6 +313,44 @@ class EquipmentShapeCompatTest {
         assertThrows(IllegalArgumentException.class, () -> EquipmentShape.unit(Kind.EXCHANGER, 1.5, 6, Heading.EAST, 3).withService(EquipmentShape.Service.STEAM_GENERATOR));
     }
 
+    /**
+     * A shell boiler's heater (shape fields 20, steam generation batch, WP4): saved by name only off the solid grate, read with
+     * no repair; part of the layout (the burner adds its FUEL nozzle under the front, a fired heater its stack); absent reads
+     * the grate; on a structure that is no shell boiler, or a name this build does not have, it reads the grate, a named repair.
+     */
+    @Test
+    void aShellBoilersHeaterIsSavedByNameAndShapesItsLayout() {
+        var design = UnitDesign.of(Kind.SHELL_BOILER);
+        double size = design.startSize();int length = design.defaultLength(size);
+        var solid = EquipmentShape.unit(Kind.SHELL_BOILER, size, length, Heading.EAST, 0);
+        assertEquals(EquipmentShape.BoilerHeater.SOLID, solid.boilerHeater());
+        assertFalse(saved(solid).contains("BoilerHeater"), "the solid grate is the default: no key");
+        var fuel = solid.withBoilerHeater(EquipmentShape.BoilerHeater.FUEL);
+        var tag = saved(fuel);
+        assertEquals("FUEL", tag.getString("BoilerHeater"));
+        var read = EquipmentShellBlockEntity.readShape(tag);
+        assertEquals(fuel, read.shape());
+        assertTrue(read.repairs().isEmpty(), read.repairs().toString());
+        var roles = fuel.nozzles().stream().map(EquipmentShape.Nozzle::role).toList();
+        assertEquals(List.of(EquipmentShape.Role.FEEDWATER, EquipmentShape.Role.VAPOUR_OUTLET, EquipmentShape.Role.DRAIN, EquipmentShape.Role.FUEL), roles,
+                "the boiler unit's nozzles in order: BULK 0, VAPOUR 0, LIQUID 0, BULK 1");
+        assertEquals(List.of(EquipmentShape.Role.FEEDWATER, EquipmentShape.Role.VAPOUR_OUTLET, EquipmentShape.Role.DRAIN), solid.nozzles().stream().map(EquipmentShape.Nozzle::role).toList(),
+                "no solids pair: the grate takes items from its slot");
+        var electric = solid.withBoilerHeater(EquipmentShape.BoilerHeater.ELECTRIC);
+        assertNotEquals(ShapeRasterizer.layout(solid).shell(), ShapeRasterizer.layout(electric).shell(), "the electric boiler has no stack");
+        var old = tag.copy();old.remove("BoilerHeater");
+        assertEquals(solid, EquipmentShellBlockEntity.readShape(old).shape());
+        var unknown = tag.copy();unknown.putString("BoilerHeater", "NO_SUCH_HEATER");
+        var repaired = EquipmentShellBlockEntity.readShape(unknown);
+        assertEquals(solid, repaired.shape());
+        assertEquals(List.of("boiler heater NO_SUCH_HEATER on a shell_boiler -> solid"), repaired.repairs());
+        var drum = saved(EquipmentShape.drum(2, 4, Orientation.VERTICAL, Heading.NORTH, 2));drum.putString("BoilerHeater", "ELECTRIC");
+        var onDrum = EquipmentShellBlockEntity.readShape(drum);
+        assertEquals(EquipmentShape.BoilerHeater.SOLID, onDrum.shape().boilerHeater());
+        assertEquals(List.of("boiler heater ELECTRIC on a drum -> solid"), onDrum.repairs());
+        assertThrows(IllegalArgumentException.class, () -> EquipmentShape.drum(2, 4, Orientation.VERTICAL, Heading.NORTH, 2).withBoilerHeater(EquipmentShape.BoilerHeater.FUEL));
+    }
+
     /** A constructor's draft keeps its demister across a save and a load and a form switch, and builds it only on a drum. */
     @Test
     void aConstructorKeepsItsDemisterAcrossAReload() {
@@ -464,7 +507,7 @@ class EquipmentShapeCompatTest {
             for (var key : tag.getAllKeys()) {
                 var less = tag.copy();less.remove(key);
                 var below = EquipmentShellBlockEntity.belowShapeFields(less);
-                if (List.of("Material", "Demister", "Components", "Turns", "Operating", "OperatingPressure", "Service", "Name").contains(key)) {
+                if (List.of("Material", "Demister", "Components", "Turns", "Operating", "OperatingPressure", "Service", "BoilerHeater", "Name").contains(key)) {
                     assertNull(below, key + " is optional: " + shape);
                     continue;
                 }
@@ -814,7 +857,7 @@ class EquipmentShapeCompatTest {
             var written = Path.of("build/compat/equipment/shapes-" + SHAPE_FIELDS + ".snbt");Files.createDirectories(written.getParent());
             var lines = new ArrayList<String>();
             for (var shape : everyKind()) {
-                var entry = new CompoundTag();entry.put("Saved", saved(shape));entry.putString("Expected", shape.toString().replace(", service=REBOILER]", "]").replace(", feedRate=0.0, washRatio=0.0]", "]").replace(", operatingPressure=0.0]", "]"));lines.add(entry.toString());
+                var entry = new CompoundTag();entry.put("Saved", saved(shape));entry.putString("Expected", shape.toString().replace(", boilerHeater=SOLID]", "]").replace(", service=REBOILER]", "]").replace(", feedRate=0.0, washRatio=0.0]", "]").replace(", operatingPressure=0.0]", "]"));lines.add(entry.toString());
             }
             Files.write(written, lines, StandardCharsets.UTF_8);
             fail("No corpus file of shape fields " + SHAPE_FIELDS + ": copy " + written.toAbsolutePath() + " to " + current);
@@ -831,7 +874,7 @@ class EquipmentShapeCompatTest {
                     assertNotNull(read.shape(), file + ": " + line);
                     // Shape fields 19: a shape with no operating pressure prints as it did before the field; shape fields 20: so
                     // does a shape in its default service.
-                    String expected = entry.getString("Expected"), shown = read.shape().toString().replace(", service=REBOILER]", "]").replace(", feedRate=0.0, washRatio=0.0]", "]").replace(", operatingPressure=0.0]", "]");
+                    String expected = entry.getString("Expected"), shown = read.shape().toString().replace(", boilerHeater=SOLID]", "]").replace(", service=REBOILER]", "]").replace(", feedRate=0.0, washRatio=0.0]", "]").replace(", operatingPressure=0.0]", "]");
                     // A machine whose saved design point gives other sizes now reads at them, its design point kept (batch
                     // 2026-12-04-test-world-pump-control, owner D1 "re-derive size"): the 125 mm discharge takes the pump of
                     // 120 m³/h saved at 0.15 m. The repair is named and only the sizes differ from what was saved.
