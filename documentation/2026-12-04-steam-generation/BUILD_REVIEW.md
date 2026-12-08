@@ -683,8 +683,51 @@ by-name runs; the totals are the run log's.
 - The level volume is still `0.65 h` for every boiler; a kettle's bundle top is about 0.81 D (the advisor's note).
 - No constructor or page UI to set the service (WP8, WP11); the boiler's `FluidView` (WP8).
 - The open point above (the duty cap).
-- The bath log is held in memory only: after a load, a kettle's tubes read no partner until the drum's first cycle
-  [read, `KettleHeat.read` and `cycled`]. No continuation gate covers a kettle; the persistence GameTests are the parent's.
+- ~~The bath log is held in memory only: after a load, a kettle's tubes read no partner until the drum's first cycle.~~
+  Fixed by the follow-up below (the bath is rebuilt from the drum; a continuation gate covers both id orders).
 - `EquipmentShape.withConnections` and `withDuty` rebuild through the 17-argument constructor, which drops the fields
   after it (`exchangerBypass`, `operatingPressure`, `feedRate`, `washRatio`, and now `service`); pre-existing. No kettle
   reaches them [read: `withDuty` only for `hasDuty()` machines, `withConnections` only on a drum].
+
+### Follow-up: the main thread's two requests for WP6 (2026-12-09)
+
+Commits `104674fc6` (code) and `0672472e5` (the gate).
+
+- **One structure for "a cycle waits for its heat source".** `BoilerOperation.Heat` gains
+  `default boolean through(long unit, Heater heater, long tick)`, true. `portsThrough` asks the drum's source once
+  (`source(heater)`: `kettles` for `PROCESS`, else the source `heat(Heat)` set), after its port islands. The kettle's wait
+  for its tube island moved from the clause in `BoilerOperation.due` into `KettleHeat.through` (now the override). WP6's
+  column source implements `through`; WP4's fired sources keep the default. The bath's restatement stays where it was:
+  `kettles.cycled` after each cycle in `due`. Step 2 is unchanged.
+- **The transit across a save and a load, either id order [measured].** The save keys the transit by the lower side
+  identity and writes it into the lower-id side's `HeatUnit.transitJoule` (`withHeatTransits`); the load seeds it by the
+  same key (`heatTransits()`, `FluidWorldAuthority` line 179). The shell keeps its `HeatUnit` as a boiler unit, so either
+  side holds it: no fix was needed. The gate `KettleSteamTest.theTransitAndTheBathSurviveALoadWhicheverSideHasTheLowerId`
+  saves as `capture` does (islands, then facts with the transits) at a tick where the tubes have booked past the drum's
+  last cycle:
+
+  | Case | Transit saved | Lower-id side holds it | Loaded transit | Rebuilt bath | Duty per cycle, 30 cycles | Drum water / energy |
+  |---|---|---|---|---|---|---|
+  | tubes' id lower | 4149640.4 J | yes, the other 0 | bit for bit; equal as of the next cycle | 453.972343 K = the last cycle's | within 2.1e-6 | 5.0e-4 / 5.1e-4 |
+  | shell's id lower | 568443.9 J | yes, the other 0 | bit for bit; equal as of the next cycle | 453.972339 K = the last cycle's | within 2.1e-6 | 8.4e-7 / 8.4e-7 |
+
+  The gate holds the drums to 1e-3, for a read cause outside the kettle: an island's certification evidence is not saved,
+  so after the load the islands certify differently (tubes' id lower, at the end: the world that saved has the tube island
+  certified and the feedwater's solving, the loaded one the reverse), and the port flows part, the blowdown's most
+  (0.018 kg/s at the first cycle, then 0.0008 to 0.003 kg/s, about 0.4 kg over 30 cycles). The heat the transit carries
+  agrees to 2e-6.
+- **Found by the gate, fixed: the bath after a load.** The baths are state and not saved, so a loaded kettle's tubes read
+  no partner and moved no heat until the drum's next cycle. `KettleHeat.ready` now rebuilds the bath where the log is empty
+  (`stated`): from the drum as it stands (`BoilerOperation.standing`, the closure of its contents on the steam table; the
+  contents and the scale are facts and change only at a cycle), by `cycled`'s rules, dated a cycle before the next. It
+  equals the last cycle's reading (the table above). Two new package methods in `BoilerOperation`: `tableNow()` and
+  `standing(unit)`.
+- **Moved references [measured].** A new kettle now reads its first bath from its first contents before its first cycle
+  (it read none before). `KettleSteamTest`'s steady run: `restated` 1 to 0, `woken` 1 to 0 (no restatement is needed after
+  the rebuilt one), `taken` 148 to 149, the tube island certified at 6076 to 6075; the duty (1136888 W), the steam
+  (0.4820 kg/s), the blowdown and the salts are unchanged, and so are the other three tests' numbers. The GameTest's reading:
+  tick 1855 to 2101 (when the reading was first taken), P 1610764 to 1642936 Pa, duty 10859311 to 10859942 W, the same
+  `DRUM_PRESSURE_HIGH`.
+- **Tests.** `select --since d2ff0ef7a`: test 24/790, the other tasks none, no FULL; run with the record init script:
+  24 classes, 163 tests, all green (`BoilerOperationTest`, `BoilerCutTest`, `KettleSteamTest` 5/5 among them). GameTest
+  `kettle-steam` again: "All 1 required tests passed".
