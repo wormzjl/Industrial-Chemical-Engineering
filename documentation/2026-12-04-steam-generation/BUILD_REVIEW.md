@@ -159,3 +159,133 @@ reading's window stopped at the last solved result.
   leaves as salt" of WP1's Done is not built.
 - Q7, WP2 to WP12, `FluidWorldAuthority` (not needed).
 - `MaterialCatalogTest` in the plan's test list is `MaterialSoluteTest` in the code (the solute records' class).
+
+## WP3 The boiler unit (2026-12-08, sub-thread of `steam generator works`, branch `claude/goofy-wescoff-65144b`)
+
+Start commit `47c2ee7be` (WP1 and its follow-ups merged; the select base). Commits, in order:
+
+| Commit | What |
+|---|---|
+| `a8056c5db` | step 1, a code move: `UnitPorts` (the cut units' port identities, out of `DesalterCut`); references exact |
+| `423edbd88` | steps 4 and 5: `BoilerTable`, `BoilerLaws` and their tests |
+| `1134634c3` | step 8: `EquipmentAlarm` `HIGH_TDS`, `BLOWDOWN_HELD`, `DRUM_PRESSURE_HIGH`; `en_us.json` |
+| `0440b976f` | step 7: `Integrity.unitBooked(..., metalTemperature)`, M8 on a fired wall; the desalter passes 0 |
+| `13ad77062` | steps 2, 3 and 6 in one commit (the facts name the cut's nozzles and boundaries, the compile and the cut need the facts: none compiles apart): boiler facts, `BoilerUnit`, `BoilerFacts`, the state in format 57, the compile, `BoilerCut`, `BoilerOperation`, `PlantSources`, `BOILER_CYCLE`; `BoilerOperationTest`, `BoilerCutTest`, `IntegrityTest`'s boiler gate |
+| `83306c713` | the corpus image `schema-37-boilers`, `FluidFactsCompatTest`, the `FORMATS.md` rows |
+| (this document) | this section and the README history line |
+
+### What was built
+
+- **Facts.** `FluidDeviceSpec.Boiler(area, rating, heater, delivery, set, tds, limit)`, `Heater` by name, written behind
+  the spec's optional mark after the desalter's seven (which a boiler then writes too); `pressureSet()` (the desalter's
+  `controlPressure()`, else the drum set) for the safety valve's rules (`Placement.fittedRelief`, `reliefTakes`,
+  `FluidNetwork`'s valve edit). `BoilerUnit` (four accounts, the drum's contents, `scaleKg`, `heatLeft`) in
+  `BoilerFacts`, last in `FactsSection.ALL`; `BoilerUnit.State` in state format 57 after the desalter units' (no new
+  number). `WorldTopologyLedger.boilers()`, `boiler(id)`, `removeBoiler(id)` (the scale booked destroyed as
+  `hardness`), `accountTags` with the units and the scale.
+- **Compile.** `PhysicalRegistry.outlets`: the four valves by `BoilerCut.Nozzle` (FEEDWATER BULK 0, STEAM VAPOR 0,
+  BLOWDOWN LIQUID 0, FUEL BULK 1); `OutletValve` carries its slot; `unitVessel` takes any vessel whose four slots are a
+  unit's. `BoilerCut.boundaries`: feedwater at `P_high`, steam and blowdown at the delivery pressure, fuel at 1.5 bar,
+  all at the ambient while a fitted valve refuses the set; a fitted relief node at the stored set. `DesalterCut` skips
+  boiler ports (`mine`). `PlantSources` maps a boiler's port nodes to its tile.
+- **The cut and the cycle.** `BoilerCut` (`DesalterCut`'s account and log machinery) and `BoilerOperation`: the eight
+  steps of plan section 3.3 on a table built on a common-pool worker and handed back on the server thread; a scheduler
+  kind `BOILER_CYCLE` (one external deadline per kind, so boilers cannot share `DESALTER_CYCLE`). A refused set shows
+  the drum as it stands with the notice. Alarms: LEVEL_LOW, BOIL_DRY (firing 0), DRUM_PRESSURE_HIGH (above `P_high`,
+  firing 0), BLOWDOWN_HELD (the account above 2 C `B_max`), HIGH_TDS (the law's rate at `B_max` and the drum above 1.1
+  times its target, judged before a held line zeroes the rate).
+- **The wall.** The cycle hands `Integrity.unitBooked` the table row's saturated liquid and `T_mid` (scaled by
+  firing/rating; 0 for a kettle). M8 replaces the digest's inside rate where it is larger.
+
+### Plan corrections [measured]
+
+- **(a) `S_cap` on the network's datum.** The plan's `S_cap = rating/(h_g − 440 kJ/kg)` takes 440 kJ/kg from the
+  steam tables. The network model's datum differs: at 10 bar it gives `h_g` 239.1 kJ/kg and `h_f` −1784.9 kJ/kg, so
+  `h_g − 440` was −200.9 kJ/kg and every capacity came out 0 (no feed, no steam: the first run's gates). Now
+  `BoilerLaws.FEED_TEMPERATURE` = 378.15 K and `S_cap = rating/(h_g − h_f(378.15 K))` on the model: 2346.9 kJ/kg at
+  10 bar (steam tables 2778.1 − 440.2 = 2337.9 kJ/kg, +0.4 %); `S_cap` of the 3.26 MW test drum 1.3891 kg/s.
+- **(b) The firing's credits above the drum's marginal energy.** The plan's `firing = out − in + (U* − U)/τ` holds only
+  where the feed balances the mass: on the network datum the liquid's enthalpy is about −1785 kJ/kg, so a drum with no
+  feed and a blowdown at `B_max` read `out − in` = 0.017 × 239 − 0.085 × 1785 = −148 kW and fired 36 kW: steam fell to
+  0.017 kg/s and the level fell for 20000 ticks without BOIL_DRY. Now each credit and take counts above
+  `BoilerTable.marginalEnergy(T_set) = (u_f v_g − u_g v_f)/(v_g − v_f)` (the energy a kg more or less moves in a drum of
+  fixed volume at its pressure). Where the feed balances the mass over a cycle the mass terms cancel and the firing is
+  the plan's. Per cycle they do not: the level law feeds in steps, so the old law's datum term also biased the drums
+  with feed. Last-cycle readings, old law against new: the 0.9 `S_cap` header gate's drum sent 0.507 kg/s against a
+  take of 0.767 (now 0.767); the conservation gate's, 0.415 kg/s against 0.682 (now 0.682). With no feed the drum now
+  fires `S h_fg` and BOIL_DRY comes at tick 7138.
+- **(c) The steam port's rate.** The plan's `min(cap, m/(2C))` reads the account at each slice start, so the rate fell
+  through every cycle. Now `min(cap, m_credit/(2C))`, the account as of its last credit, held through the cycle: at a
+  steady load the account stands at twice the release after each credit and the rate equals the release. The step
+  gate's flow then follows in 5 ticks.
+- **The design load (gate 3).** 100 % is `S_cap`/1.2 (the design excess rule). At 0.95 `S_cap` the feed's catch-up
+  after the step leaves the rating 5 %, and the flow dipped to 0.593 of 0.810 kg/s for some cycles.
+- **The blowdown window (gate 4).** 1000 cycles: the drum holds about 100 times a 200-cycle window's salts in, and
+  0.05 % of drift moved the 200-cycle ratio 6 % (0.0356 against 0.0381).
+
+### Premises read
+
+- `PlantSources`: an unmapped port node folds into nothing; the boiler's ports now map to its tile.
+- `Integrity.digest` scales tags by the state's amount over the held moles, so one mole of saturated liquid per table
+  row with the drum's tags serves (no worker job per cycle).
+- `WorldTopologyLedger.removeDesalter` books holdings as destroyed; `removeBoiler` mirrors it with the scale.
+- `IslandCoordinator.Ports.both` merges two cuts' plans.
+- Port classes: FEEDWATER (BULK), VAPOUR_OUTLET (VAPOR), LIQUID_OUTLET and DRAIN (LIQUID) exist; WP4's layout must
+  order FEEDWATER as the first BULK port and FUEL as the second.
+- The table against the model [measured, `BoilerTableTest`]: 4.5 bar `h_fg` 2124.2 kJ/kg, `v_g` 0.41547 m³/kg; 10 bar
+  2024.1 and 0.19598 (steam tables 2015.3 and 0.1944); 17 bar 1939.0 and 0.11827.
+
+### Moved references
+
+None: step 1 moved code only (`DesalterCutTest`, `DesalterOperationTest`, `DesalterControlsTest` in the selection,
+below). The desalter's `Integrity.unitBooked` call passes metal 0, the old path.
+
+### Tests [measured]
+
+Development runs of the new and edited classes (each a test added or edited, run by name): `BoilerTableTest` 3/3,
+`BoilerLawsTest` 4/4, `BoilerOperationTest` 7/7, `BoilerCutTest` 2/2 (the last run, option B, at `13ad77062`),
+`IntegrityTest` whole class green with the boiler gate, `FluidFactsCompatTest` 37/37 with the new image.
+
+| Run | Code | Picks | Result |
+|---|---|---|---|
+| selection | `83306c713` | `select --since 47c2ee7be`: test 599/787, holdGates 10/12, equipmentGates 14/44, columnGates none, regression skipped; no FULL. `LanguageFilesTest` and `UnitTextTest` left out (the translation commit's) | 866 lines |
+| run 1 | `83306c713` | `test holdGates equipmentGates`, `--max-workers=4`, the record init script | all green: test 598 classes, 3643 tests; holdGates 14 classes, 101 tests; equipmentGates 13 classes, 159 tests; 12 min 25 s |
+
+Gate numbers [measured]: conservation over 100 cycles water 9.1e-15, energy 2.4e-14, tags with the scale 6.2e-14
+(relative); a shut header peaks at 1032.9 kPa (set 1020, bound 1080), the account at 8.522 kg = 2 C `S_cap`, firing 0;
+the step 0.4261 to 0.7102 kg/s followed in 5 ticks and held; the blowdown 0.03798 of the steam (110/2890 = 0.03806),
+the drum at 2998.8 mg/kg over 1000 cycles; a cold 1 m³ drum at the delivery pressure by tick 5437; FEEDWATER unpiped
+LEVEL_LOW at 1738 then BOIL_DRY at 7138, STEAM unpiped the account at 2 C `S_cap` and the release stopped, BLOWDOWN
+unpiped HIGH_TDS and BLOWDOWN_HELD; no hold, `clamped()` 0 and `overdrawn()` 0 in every gate. Due and not run here:
+`select` marks the GameTest step due (`FluidNetwork.java` changed) and the campaign step due (`PlantSources.java`
+changed); both are the final lane's.
+
+### Follow-up: cut-unit outlets never certify
+
+- **What.** A cut unit's outlet island is woken by its own bookings: `BoilerCut.credit` and `DesalterCut.credit` call
+  `woken(key, mass(held), end)` for an outlet after the island's debit, which moves the account past the deadband from
+  what the plan read; `IslandCoordinator.movedAt` then drops the island's interval evidence (`inputsChangedAt`). So no
+  port island certifies (refusal "first qualifying interval" at every interval), the desalter's [read] and the boiler's
+  [measured]. It costs solver time, not results.
+- **The hold it hides.** With the boiler's wake limited to the blowdown (`if(p.nozzle==Nozzle.BLOWDOWN)` in place of
+  `if(!p.nozzle.inlet)`) and the steam rate held from the last credit, the steam island certified at a steady load (gate
+  7 as planned passed, certified by tick 6001). Gate 3's valve edit (0.4261 to 0.7102 kg/s at online tick 6000, the
+  4 m³ drum) then built island 14 from the certified island's replayed state with no solver caches, and it held at tick
+  6004 (committed 6000): "Substep refinement exhausted: Newton line search stalled at residual 4.629259964026897;
+  active-set pass=1; reasons={Newton line search stalled ... =12, Newton iteration limit ... =8}". The port's plan
+  stood at `S_cap` (the account full), above what the header took; before certification the same step solved warm and
+  was followed in 5 ticks.
+- **Saved.** `tmp/boiler-hold/` in this worktree (row in `tmp/INDEX.md`, `README.md` there): the checkpoint image at
+  tick 6000 before the edit and at tick 6004 held, with the reload recipe.
+- **Taken (owner's thread, option B).** The self-wake stays for both units; gate 7 asserts the island runs uncertified
+  (`theSteamIslandRunsUncertifiedAsTheDesaltersDo`). The follow-up, its own package after WP3, fixes both units' wakes
+  together, diagnoses the cold re-solve of a certified line after an edit, and flips gate 7 to certifying.
+
+### Left out
+
+- The `hardness_in_water` record and Q7 (the brief). FUEL burning and NO_FUEL (WP4): the fuel plan is 0 and gate 6
+  has no FUEL case. The kettle's shell in steam service compiling no node (WP5: no `service` field yet); the level
+  volume is `0.65 h` for every boiler. The drum set's edit path in `FluidNetwork` (WP8); `BoilerCutTest` tests the
+  refusal through a registry edit.
+- A shared base for `DesalterCut` and `BoilerCut` (their account and log machinery is a copy): a follow-up.
+- `FormatsTableTest`: no number moved (state format 57, facts schema 37), so no row value changed; the rows' text did.

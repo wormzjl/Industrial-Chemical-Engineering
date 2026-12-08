@@ -135,6 +135,12 @@ sections 7.5 and 3.1a), each awaiting the owner. Q8 decided: A.
   `dissolved_salts`, `minecraft:water`'s contents on converters and the intake, the free water's hardness, dissolved
   salts, TDS and conductivity readings, the closed bicarbonate pH law; on the owner's word, state format 57 names its
   tags (no reader for 56) and the hold captures were written again. Review in `BUILD_REVIEW.md`, WP1.
+- 2026-12-08: WP3 built on `claude/goofy-wescoff-65144b` (`a8056c5db` to `83306c713`): the boiler unit, a cut unit
+  with four nozzles, its steam table on a worker, the eight-step cycle, its alarms, its wall's M8, its facts and state
+  (format 57) and the corpus image `schema-37-boilers`. Plan corrections: `S_cap` and the firing on the network datum,
+  the steam port's rate held from its last credit. On the owner's thread (option B) its outlet islands run
+  uncertified, as the desalter's do; a certified steam line held after a valve edit, a follow-up package. Review in
+  `BUILD_REVIEW.md`, WP3.
 
 ## Code areas (planned)
 
@@ -154,7 +160,10 @@ sections 7.5 and 3.1a), each awaiting the owner. Q8 decided: A.
 
 - The owner's answers: Q7 (pre-existing: hot neutral water under the acid chloride onset) and the
   `hardness_in_water` record.
-- The build: WP2 to WP12 (plan sections 8 and 8a), on a batch branch; WP1 built (`BUILD_REVIEW.md`), not merged.
+- The build: WP2 and WP4 to WP12 (plan sections 8 and 8a), on a batch branch; WP1 and WP3 built (`BUILD_REVIEW.md`), not
+  merged.
+- The follow-up "cut-unit outlets never certify" (`BUILD_REVIEW.md`, WP3): both units' self-wake and a certified line's
+  hold after an edit.
 - The soil's anchors to read at their sources: the USGS salinity classes and the USDA soil reaction classes (plan
   section 10).
 - Two papers (plan section 10) to put κ on data.
