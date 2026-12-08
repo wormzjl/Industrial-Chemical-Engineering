@@ -15,7 +15,8 @@ Start commit `9c29340bb` (the batch branch: main 0.40.4 and the plan). Commits, 
 | `7806491ad` | state format 57: an island's state names its tags (the owner's decision, below); `FORMATS.md`'s state rows |
 | `2340c4166` | the four hold-gate captures written again at format 57 on the 33-tag axis |
 | `d8957492b` | my own test assertions corrected after the first runs (below) |
-| `626ba3147` | `LightCrackingEngineTest`'s moved route, the intake balance reported instead of asserted, `FORMATS.md`'s format-57 detail row |
+| `626ba3147` | `LightCrackingEngineTest`'s moved route, `FORMATS.md`'s format-57 detail row (the intake balance, printed there, is asserted again in the next commit) |
+| `b5f52db80` | the codec's writer refuses a tag set off the listed axis; `WaterIntakeOutfallTest`'s window ends at the last booked result, its exact balance restored |
 | (this document) | this section and the README history line |
 
 ### What was built
@@ -96,8 +97,13 @@ compat". Built in `7806491ad`:
   `RECAPTURE` lines in `build/test-results/test/`, copy `out/<name>/` over `src/test/resources/fluid/held/<name>/`,
   remove both copies. Result [measured]: all four reload `EXACT` (owner-1801 2 islands, 4 tag sets widened; run1-1808
   2, 8; report-2056 1, 18; run1-1808-stopped 1, 0). A later tag record needs no recapture: the captures name their tags.
-- **Facts corpus images** (`compat/fluid/schema-37*`) hold a format-56 state; their test rebuilds them from facts in
-  both routes, so they stay as they are (the facts corpus is frozen).
+- **Facts corpus images** (`compat/fluid/schema-37*`) hold a format-56 state, now refused, so they load from facts.
+  Their test (`everyCorpusImageRebuildsFromItsFactsToItsRecordedTotals`, a left-out method, run by name in run 6) forces
+  the facts route and passes. Not written again (the facts corpus is frozen): left to the parent, who asked that any
+  state corpus image hold the same state at 57.
+- **Writer guard:** a tag set whose row count is not the listed axis is refused at the write (`tags(Writer, TagSet, int)`).
+  The rows are named by `FluidFacts.tagIds(packageModel)`, `packageModel` being `models.apply(entry.key())`, the model
+  the reader maps by: the same axis.
 - **CHANGELOG note:** state format 57: an island's state names its tags. Every existing world's island state is refused
   once on first load and rebuilt from facts, as the saves rule says; facts are unaffected.
 
@@ -121,16 +127,22 @@ Every run ran `affected.mjs select`'s `PICK` lines (prefix stripped), `--max-wor
 | run 3 | `9c29340bb` | test 989 lines (`LanguageFilesTest` and `UnitTextTest` out) | 4739 tests, 1 failed (my intake balance, below), 1 skipped. Gradle Test Executor 8 ran out of heap in `Mesh.polygon` (equipment meshes, no WP1 code): 18 classes did not run, taken into run 4 |
 | run 4 | `cca45489c` (+ run 3's 18) | test 437 + 13, holdGates 14, equipmentGates 2 lines | test 2071 tests, 3 failed: `FormatsTableTest` (the format-56 detail row; fixed in the docs), `LightCrackingEngineTest.aSaveWrittenBeforeTheAccountsLoads` (moved: below), my intake balance; holdGates 53 tests green, `HeldIslandCapturesTest` 4/4 on the format-57 captures; equipmentGates `EquipmentShapeCompatTest` 27/27 |
 | run 5 | `d8957492b` | test 33 lines | 19 classes, 118 tests, all green (`LightCrackingEngineTest`, `WaterIntakeOutfallTest`, `FluidFactsCompatTest` and the classes that load them) |
+| run 6 | `626ba3147` (+ `FormatsTableTest`'s pick since `cca45489c`, + the left-out corpus method by name) | test 15 lines | 9 classes, 33 tests, all green: `FormatsTableTest` 1/1 (the format-57 row), `FluidFactsCompatTest.everyCorpusImageRebuildsFromItsFactsToItsRecordedTotals` 1/1, `WaterIntakeOutfallTest` with the window measurement (below) |
+| run 7 | the same list, after the intake's exact balance was restored | test 15 lines | all green, `WaterIntakeOutfallTest` 6/6 (the list was run whole again: a repeat of 8 unchanged classes) |
+| run 8 | `626ba3147` (the codec's writer guard) | test 222, holdGates 3, equipmentGates 1 classes | all green: test 222 classes, 1543 tests; holdGates 53 tests (`HeldIslandCapturesTest` 4/4); equipmentGates `EquipmentShapeCompatTest` 27/27 |
 
-`FormatsTableTest` is not picked again (a document change runs nothing); its row now states 57. Not run here: the
+Not run here: the
 GameTests (`select` marks them due, the codec changed: the lane's step), `slowGates`, `check`.
 
-**Open, reported (not asserted):** on the intake-to-outfall line (`WaterIntakeOutfallTest`, hard water, 7 commits,
-625.4 kg of water through, the line's water steady) each tag entered 1.2393e-3 kg (= 1.1e-4 × the water, as stated)
-and left 5.648e-4 kg; every node's tag bookings sum to 6.745e-4 kg, but the vessels' and junctions' held tags grew by
-8.084e-4 kg: 1.34e-4 kg per tag held and booked nowhere (no `MINT` or other booking of tags in the window). Mechanism
-not traced. Candidates: an island advancing between committed results (a replay) that the test's window does not
-book, or a gap in the tag ledger. The test prints it (`WATER_INTAKE_TAGS`).
+**For the parent: a steady replay carries tags on [measured].** On the intake-to-outfall line (`WaterIntakeOutfallTest`,
+hard water, 7 commits, 625.4 kg of water through) each tag entered 1.2393e-3 kg (1.1e-4 × the water, as stated) and
+left 5.648e-4 kg. At the last booked interval's end the line held 6.745e-4 kg more of each, exactly the bookings
+(the test asserts it, 1e-9). The island then went `STEADY: replaying 0.9970 kg/s`; its replayed state held 8.139e-4 kg
+of hardness against 6.800e-4 kg at that end, 1.339e-4 kg more, with no booking. The water was steady, the tags were
+not: half of what entered was still filling the line when the island was declared steady, and the replay goes on
+adding it. Expected: a line is steady when its tags are too (out = in, 1.1e-4 per kg at the outfall); a replay that
+moves tags books them. Not traced in the code (the steady test and the replay are not WP1's); the test's window
+stops at the last booked result, so WP1's checks do not rest on it.
 
 ### Left out
 
