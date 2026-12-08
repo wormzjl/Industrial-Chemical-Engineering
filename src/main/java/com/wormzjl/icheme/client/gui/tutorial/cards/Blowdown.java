@@ -94,11 +94,12 @@ public final class Blowdown implements Card {
         // Labels beside the bars where they fit in half the width; else each label on its own line over a full-width bar.
         boolean stacked = labelW > w / 2;
         int barX = stacked ? x0 : x0 + labelW + 6, barW = Math.max(10, x0 + w - valueW - 6 - barX);
-        int top = y + 14, lines = stacked ? 2 : 1;
+        var targetLines = m.wrap(target, w);
+        int top = y + 10 * targetLines.size() + 4, lines = stacked ? 2 : 1;
         int rowH = Math.clamp((area.bottom() - 2 - top) / ROWS.length, 10 * lines, 18 + 10 * (lines - 1)), bh = Math.max(4, rowH - 6 - 10 * (lines - 1));
         int barOffset = stacked ? 10 : 0;
         boolean over = k.blowdown() > MOST_BLOWDOWN;
-        c.text(m.cut(target, w), x0, y, Palette.WARN);
+        for (int i = 0; i < targetLines.size(); i++) c.text(m.cut(targetLines.get(i), w), x0, y + 10 * i, Palette.WARN);
         c.batch(() -> {
             for (int i = 0; i < ROWS.length; i++) {
                 int ry = top + i * rowH + barOffset;
@@ -119,7 +120,7 @@ public final class Blowdown implements Card {
             String limit = tr.apply(KEY + ".limit");
             int under = top + ROWS.length * rowH + 2;
             if (under + 8 <= area.bottom() - 2) c.text(m.cut(limit, w), x0, under, Palette.RED);
-            else if (m.width(target) + 8 + m.width(limit) <= w) c.text(limit, x0 + w - m.width(limit), y, Palette.RED);
+            else if (targetLines.size() == 1 && m.width(target) + 8 + m.width(limit) <= w) c.text(limit, x0 + w - m.width(limit), y, Palette.RED);
         }
     }
 }
