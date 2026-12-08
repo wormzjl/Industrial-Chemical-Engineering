@@ -114,6 +114,70 @@ public final class Speciation {
         return -DeterministicMath.log10(h);
     }
 
+    /**
+     * Equivalents of bicarbonate alkalinity per mole of the {@code hardness} tag (as calcium carbonate): carbonate hardness
+     * (batch 2026-12-04-steam-generation, plan 3.1a).
+     */
+    public static final double ALKALINITY_PER_HARDNESS = 2;
+    /**
+     * PHREEQC's analytic expressions ({@code phreeqc.dat}, USGS, public domain; Plummer and Busenberg 1982), read 2026-12-08:
+     * {@code log K = A1 + A2 T + A3/T + A4 log10 T + A5/T^2}. CO3-2 + H+ = HCO3- (log_k 10.329 at 25 C): pK2 is its log K.
+     * CO3-2 + 2 H+ = CO2 + H2O (log_k 16.681): pK1 is its log K less pK2. Kept beside the law rather than in an ionisation
+     * record: one slope from 25 C gives pK1 5.81 at 180 C against 7.04 (plan 3.1a), and a CO2 record would enrol CO2 as a
+     * volatile acid wherever it meets water.
+     */
+    static final double[] BICARBONATE = {107.8871, .03252849, -5151.79, -38.92561, 563713.9};
+    static final double[] CARBON_DIOXIDE = {464.1965, .09344813, -26986.16, -165.75951, 2248628.9};
+
+    private static double analytic(double[] a, double kelvin) {
+        return a[0] + a[1] * kelvin + a[2] / kelvin + a[3] * DeterministicMath.log10(kelvin) + a[4] / (kelvin * kelvin);
+    }
+
+    /** Carbonic acid's first dissociation constant, mol/kg, at {@code kelvin} (PHREEQC's analytic form): pK1 6.35 at 25 C. */
+    public static double carbonicK1(double kelvin) {
+        return DeterministicMath.pow(10, -(analytic(CARBON_DIOXIDE, kelvin) - analytic(BICARBONATE, kelvin)));
+    }
+
+    /** Bicarbonate's dissociation constant, mol/kg, at {@code kelvin} (PHREEQC's analytic form): pK2 10.33 at 25 C. */
+    public static double carbonicK2(double kelvin) {
+        return DeterministicMath.pow(10, -analytic(BICARBONATE, kelvin));
+    }
+
+    /**
+     * The pH of a wet stock on the law's acid side with its carbonate (batch 2026-12-04-steam-generation, plan 3.1a, the
+     * owner's yes of 2026-12-08): {@link #acidSidePh(double, double, double, double, double)}'s netting first (the caustic,
+     * then the base up to the acid), which leaves {@code s}, the net strong base per kg of water (below 0 for acid);
+     * {@code alkalinityEq} the water's bicarbonate alkalinity, eq ({@link #ALKALINITY_PER_HARDNESS} per mole of hardness),
+     * {@code A} per kg. A closed water keeps its own carbonate: its dissolved inorganic carbon equals {@code A}, and the pH
+     * solves {@code h + A + s - Kw/h - A (K1 h + 2 K1 K2)/(h^2 + K1 h + K1 K2) = 0}, whose left side rises with {@code h}:
+     * bisection on pH from -2 to 15, 80 halvings, as {@link #solve} does, with K1 and K2 at {@code kelvin}
+     * ({@link #carbonicK1}, {@link #carbonicK2}). No alkalinity (not above 0): today's closed form, bit for bit. NaN where
+     * {@code waterKg} or {@code kw} is not above 0, the alkalinity is infinite, or (with alkalinity) {@code kelvin} is not a
+     * temperature. 110 mg/kg of hardness reads 8.32 at 25 C, 7.99 at 80 C and 7.45 at 180 C.
+     */
+    public static double acidSidePh(double acidMol, double baseMol, double causticMol, double alkalinityEq, double waterKg, double kw, double kelvin) {
+        if (!(alkalinityEq > 0)) return acidSidePh(acidMol, baseMol, causticMol, waterKg, kw);
+        if (Double.isInfinite(alkalinityEq) || !(waterKg > 0) || Double.isInfinite(waterKg) || !(kw > 0) || Double.isInfinite(kw)
+                || !(kelvin > 0) || Double.isInfinite(kelvin)) return Double.NaN;
+        double a = acidMol > 0 && acidMol < Double.POSITIVE_INFINITY ? acidMol : 0;
+        double base = baseMol > 0 && baseMol < Double.POSITIVE_INFINITY ? baseMol : 0;
+        double caustic = causticMol > 0 && causticMol < Double.POSITIVE_INFINITY ? causticMol : 0;
+        double b = Math.min(base, Math.max(0, a - caustic));
+        double s = (caustic + b - a) / waterKg, alkalinity = alkalinityEq / waterKg;
+        double k1 = carbonicK1(kelvin), k2 = carbonicK2(kelvin);
+        double low = PH_LOW, high = PH_HIGH;
+        for (int i = 0; i < HALVINGS; i++) {
+            double mid = (low + high) / 2;
+            if (bicarbonate(DeterministicMath.pow(10, -mid), alkalinity, s, kw, k1, k2) > 0) low = mid; else high = mid;
+        }
+        return (low + high) / 2;
+    }
+
+    /** The closed bicarbonate balance's left side at {@code h} (plan 3.1a), every amount per kg of water. */
+    static double bicarbonate(double h, double alkalinity, double s, double kw, double k1, double k2) {
+        return h + alkalinity + s - kw / h - alkalinity * (k1 * h + 2 * k1 * k2) / (h * h + k1 * h + k1 * k2);
+    }
+
     /** The charge balance's left side at {@code h}: {@code h - Kw/h + (cations - anions)/W}; fills {@code ions}. */
     static double balance(double h, double kw, double w, double caustic, double[] k, double[] f, double[] total, double[] g, boolean[] acid, double[] ions) {
         ions(h, w, k, f, total, g, acid, ions);

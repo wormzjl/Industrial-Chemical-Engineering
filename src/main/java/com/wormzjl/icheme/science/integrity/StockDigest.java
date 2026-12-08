@@ -15,25 +15,29 @@ import java.util.List;
  * moles, the oil and the aqueous liquid. Without tags, the standard's static contents
  * ({@link CorrosionStandard#digest}, {@code kw} as given). With tags: the sulfur and acid tags per kg of each compound
  * ({@link TagModel#perKg} on the holdup's moles), the strong acid's and the base's ion tags and the caustic in mol
- * ({@link TagModel#mol}), scaled by the state's moles over the holdup's, with water's product {@code kw} for the pH.</p>
+ * ({@link TagModel#mol}), scaled by the state's moles over the holdup's, with water's product {@code kw} for the pH; the
+ * water's hardness likewise, its bicarbonate alkalinity in the pH (batch 2026-12-04-steam-generation, plan 3.1a).</p>
  */
 public final class StockDigest {
     private StockDigest() {}
 
-    /** The tag axis' indices the digest reads, -1 where the axis lacks one. */
-    public record Indices(int sulfur, int acid, int acidIon, int baseIon, int caustic) {
-        /** {@code tags}' indices of {@code sulfur}, {@code acid}, {@code caustic} and the ions {@code acidIon} and {@code baseIon} (null: none). */
+    /** The tag axis' indices the digest reads, -1 where the axis lacks one; {@code hardness} the water's (batch 2026-12-04-steam-generation, plan 3.1a). */
+    public record Indices(int sulfur, int acid, int acidIon, int baseIon, int caustic, int hardness) {
+        /** Indices without the hardness. */
+        public Indices(int sulfur, int acid, int acidIon, int baseIon, int caustic) { this(sulfur, acid, acidIon, baseIon, caustic, -1); }
+        /** {@code tags}' indices of {@code sulfur}, {@code acid}, {@code caustic}, {@code hardness} and the ions {@code acidIon} and {@code baseIon} (null: none). */
         public static Indices of(TagModel tags, @Nullable String acidIon, @Nullable String baseIon) {
-            int sulfur = -1, acid = -1, ai = -1, bi = -1, caustic = -1;
+            int sulfur = -1, acid = -1, ai = -1, bi = -1, caustic = -1, hardness = -1;
             for (int t = 0; t < tags.tagCount(); t++) {
                 var id = tags.tags().get(t).id();
                 if (id.equals("sulfur")) sulfur = t;
                 else if (id.equals("acid")) acid = t;
                 else if (id.equals("caustic")) caustic = t;
+                else if (id.equals("hardness")) hardness = t;
                 if (id.equals(acidIon)) ai = t;
                 if (id.equals(baseIon)) bi = t;
             }
-            return new Indices(sulfur, acid, ai, bi, caustic);
+            return new Indices(sulfur, acid, ai, bi, caustic, hardness);
         }
     }
 
@@ -82,6 +86,7 @@ public final class StockDigest {
         double basis = held0 > 0 && sum > 0 ? sum / held0 : 0;
         if (!Double.isFinite(basis)) basis = 0;
         return standard.digest(total, state.kelvin(), state.pascal(), l, a, tags.perKg(held, indices.sulfur(), heldMoles), tags.perKg(held, indices.acid(), heldMoles),
-                kw, basis * tags.mol(held, indices.acidIon()), basis * tags.mol(held, indices.baseIon()), basis * tags.mol(held, indices.caustic()));
+                kw, basis * tags.mol(held, indices.acidIon()), basis * tags.mol(held, indices.baseIon()), basis * tags.mol(held, indices.caustic()),
+                basis * tags.mol(held, indices.hardness()));
     }
 }

@@ -319,7 +319,7 @@ class LightCrackingEngineTest {
         }
     }
 
-    /** A save written before the accounts (the data without them) loads: the facts keep the tags by id, on the wider axis. */
+    /** A save written before the accounts (the data without them) loads exactly: its state names its tags (state format 57), the accounts read 0, the tank's salt by id. */
     @Test void aSaveWrittenBeforeTheAccountsLoads() {
         var olderModel = FluidThermodynamics.forNetwork(WITHOUT, FluidMaterialCatalog.networkPackage(WITHOUT));
         var network = FluidTestSupport.networkModel();
@@ -335,7 +335,7 @@ class LightCrackingEngineTest {
         store.commit(store.prepare(new FluidCheckpointCodec.Checkpoint(world.entries()), Optional.of(world.ledger.snapshot()), world.ledger.onlineTick(), key -> key.on(olderModel)));
         var image = store.image();
         var loaded = FluidCheckpointStore.memory(image).load(image.core(), key -> key.on(network), CATALOG);
-        assertEquals(FluidCheckpointStore.Route.FACTS, loaded.route(), loaded.reason());
+        assertEquals(FluidCheckpointStore.Route.EXACT, loaded.route(), loaded.reason());
         int salted = network.tagModel().indexOf("salt");
         boolean found = false;
         for (var entry : loaded.checkpoint().islands()) for (var n : entry.snapshot().graph().reservoirs()) if (n.id() == tank) {

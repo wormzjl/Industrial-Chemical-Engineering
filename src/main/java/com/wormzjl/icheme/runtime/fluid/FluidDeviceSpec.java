@@ -244,7 +244,13 @@ public record FluidDeviceSpec(double volume,double temperature,double pressure,d
      * carries {@code content * moles * molar mass} on each compound (0 where its map lacks the compound), every other tag
      * its default profile. A tag id or a compound id the model does not have is ignored.
      */
-    com.wormzjl.icheme.science.solute.TagSet stated(FluidThermodynamics model,double[] moles) {
+    com.wormzjl.icheme.science.solute.TagSet stated(FluidThermodynamics model,double[] moles){return stated(model,contents,moles);}
+    /**
+     * The tags of a stock of {@code moles} on {@code model}'s axis with stated contents {@code contents} (kg per kg of carrier
+     * by tag id and compound id): {@link #stated(FluidThermodynamics,double[])}'s rule, which a converter's fill shares
+     * (batch 2026-12-04-steam-generation, WP1: a conversion rule's contents on its water).
+     */
+    static com.wormzjl.icheme.science.solute.TagSet stated(FluidThermodynamics model,Map<String,Map<String,Double>> contents,double[] moles) {
         var axis=model.tagModel();var kg=axis.defaults(moles).kg();var ids=new ArrayList<>(model.compounds());ids.add(com.wormzjl.icheme.science.thermo.phase.CubicPhaseEvaluator.WATER);
         for(int t=0;t<axis.tagCount();t++) {
             var row=contents.get(axis.tags().get(t).id());if(row==null)continue;

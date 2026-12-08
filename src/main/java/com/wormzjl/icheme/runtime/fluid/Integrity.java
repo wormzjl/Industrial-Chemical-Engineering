@@ -206,20 +206,21 @@ public final class Integrity {
     private final Map<List<String>, Contents> contents = new HashMap<>();
 
     /** A list's tag axis and where the corrosion digest's two contents lie on it. */
-    private record Contents(com.wormzjl.icheme.science.solute.TagModel tags, int sulfur, int acid, int acidIon, int baseIon, int caustic, int fines) {
+    private record Contents(com.wormzjl.icheme.science.solute.TagModel tags, int sulfur, int acid, int acidIon, int baseIon, int caustic, int fines, int hardness) {
         /** {@code tags}' indices of the contents and (WP5) of the strong acid's ion {@code acidIon}, the base's {@code baseIon} and {@code caustic}. */
         static Contents of(com.wormzjl.icheme.science.solute.TagModel tags, String acidIon, String baseIon) {
-            int sulfur = -1, acid = -1, ai = -1, bi = -1, caustic = -1, fines = -1;
+            int sulfur = -1, acid = -1, ai = -1, bi = -1, caustic = -1, fines = -1, hardness = -1;
             for (int t = 0; t < tags.tagCount(); t++) {
                 var id = tags.tags().get(t).id();
                 if (id.equals("sulfur")) sulfur = t;
                 else if (id.equals("acid")) acid = t;
                 else if (id.equals("caustic")) caustic = t;
                 else if (id.equals("coke_fines")) fines = t;
+                else if (id.equals("hardness")) hardness = t;
                 if (id.equals(acidIon)) ai = t;
                 if (id.equals(baseIon)) bi = t;
             }
-            return new Contents(tags, sulfur, acid, ai, bi, caustic, fines);
+            return new Contents(tags, sulfur, acid, ai, bi, caustic, fines, hardness);
         }
 
         /** Tag {@code t}'s mol in {@code node}'s stock, signed (a debt below 0); 0 for no such tag ({@code TagModel.mol}). */
@@ -993,7 +994,7 @@ public final class Integrity {
         if (tags == null) return com.wormzjl.icheme.science.integrity.StockDigest.of(standard, phases, null, null, null, null, kw);
         var held = contents(view);
         return com.wormzjl.icheme.science.integrity.StockDigest.of(standard, phases, held.tags(), tags, node.inventory().moles(),
-                new com.wormzjl.icheme.science.integrity.StockDigest.Indices(held.sulfur(), held.acid(), held.acidIon(), held.baseIon(), held.caustic()), kw);
+                new com.wormzjl.icheme.science.integrity.StockDigest.Indices(held.sulfur(), held.acid(), held.acidIon(), held.baseIon(), held.caustic(), held.hardness()), kw);
     }
 
     /** The colder of {@code pipe}'s two end nodes (WP5), null when both are empty; the other where one is empty. */
