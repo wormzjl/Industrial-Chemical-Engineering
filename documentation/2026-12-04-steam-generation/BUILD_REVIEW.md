@@ -536,6 +536,7 @@ Start commit `ea70d168f` (the batch tip with WP1, WP2, WP3 and WP12; the `select
 | `8c44a0074` | the page (`BoilerColumn`, `FluidDeviceScreen`), the edit path (`FluidNetwork.BoilerSets`), `BoilerCut`'s sets in force as static functions, the render sheets |
 | `716853aca` | tests |
 | `b714e55af` | two test fixes after run 1 (below) |
+| `3de72bdc0` | the alarm channels' role back to `ALARM:<name>`; a pressure of 0 shown as none; `BoilerViewTest`, `BoilerSetsTest` |
 | (this document) | this section and the README history line |
 
 ### What was built
@@ -553,7 +554,9 @@ Start commit `ea70d168f` (the batch tip with WP1, WP2, WP3 and WP12; the `select
 - **Inputs** (`BuiltInInputs.boiler`, group `BOILER`): `drum_level` (m, % of the drum's height second), `drum_pressure`,
   `delivery_pressure`, `tds` (kind COMPOSITION, kg/kg: the simple loop form never regulates on it), `steam_flow`,
   `blowdown_flow`, `feed_flow`, `firing` (W, fired and electric only), and `alarm_<name>` for the heater's alarms
-  (`boilerAlarms`: the drum's five always; `NO_FUEL`, `FLAME_OUT` on fuel and solid; `NO_POWER` on electric). Each
+  (`boilerAlarms`: the drum's five always; `NO_FUEL`, `FLAME_OUT` on fuel and solid; `NO_POWER` on electric), role
+  `ALARM:<name>` as every unit's (`ControlAlarms` lists a console's alarms by that prefix), answered from the drum's
+  page in `read`'s alarm branch. Each
   reads the drum's published page (`boilerReading`): the last publication's values; before the first cycle every
   channel but the delivery pressure (a fact) reads 0 and unavailable. `ControlHosts.inputs` offers the group on the
   equipment binding's host where its first node is a cut boiler, else on the drum's own data port. One set for every
@@ -600,8 +603,10 @@ arithmetic.
 
 | Run | Code | Picks | Result |
 |---|---|---|---|
-| run 1 | `716853aca` | `select --since ea70d168f`: 771 lines (test 701, holdGates 28, equipmentGates 42), no FULL; `LanguageFilesTest` and `UnitTextTest` left out (the translation commit's) | `test` 3316 tests, 2 failed; holdGates 11 classes, 65 tests green; equipmentGates 23 classes, 209 tests green |
+| run 1 | `716853aca` | `select --since ea70d168f`: 771 lines, no FULL (test 525 classes and 175 left-out exclusions, holdGates 8 classes with their nested ones and 20 exclusions, equipmentGates 23 classes and 18 exclusions); `LanguageFilesTest` and `UnitTextTest` left out (the translation commit's) | `test` 3316 tests, 2 failed; holdGates 11 classes, 65 tests green; equipmentGates 23 classes, 209 tests green |
 | run 2 | `b714e55af` | the two edited test classes by name: `ControlOutputsTest`, `ControlSystemTest` | 2 classes, 51 tests green |
+| run 3 | `3de72bdc0` (before the last test edit) | `select --since b714e55af`: test 75 lines, no FULL | 478 tests, 1 failed: `BoilerViewTest.anEmptyDrumsCycleShowsNoPressure` compared a level of -0.0 exactly (the test, now to 1e-12) |
+| run 4 | `3de72bdc0` | `BoilerViewTest` by name (the edited test) | 4 tests green |
 
 Run 1's two failures were the tests', not the code's: `ControlOutputsTest.theSetPointKindsHaveTheirDimensions` lists
 every set point kind and did not know the four new ones (the list extended); `ControlSystemTest.aBoilerPlanMovesTheCyclesSetAndNeverTheSavedOne`
@@ -621,6 +626,14 @@ no text cut, the kettle without a firing limit, firing or metal temperature. The
 composition glass for the boiler (the drum has no state, so the game's glass reads waiting).
 
 ### Open
+
+- Open to the parent's veto: `BOILER_TDS` and `TOWER_TDS` take kg/kg (SI, `Dimension.FRACTION`) where the plan writes
+  the range in mg/kg; a program writing 3000 meaning mg/kg clamps to 5000 mg/kg at the read. The page shows mg/kg.
+- Files outside the brief's list (for WP4 and WP5's merges): `BoilerCut` (`held`, the sets in force made static),
+  `BoilerView` (new), `ViewBuilder` (`boilerView` and its one dispatch line), `FluidView`, `FluidNetwork` (`BoilerSets`,
+  the edit), `FluidDeviceScreen`, `ControlHosts` (the group's offer), `HoldLaws`, `ControlLaw`, `en_us.json`.
+- No JUnit test runs `ViewBuilder.boilerView` itself (it needs a world); `BoilerViewTest` covers `BoilerView.of` and the
+  tank it builds.
 
 - WP4 and WP5: check the page and the channels on their units after their merge (the parent's message).
 - WP7: wire `TOWER_TDS` and the tower's `tds` channel.
