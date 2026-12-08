@@ -157,7 +157,8 @@ merged into it, WP4 to WP11 to come; nothing in main. Open: Q7 and the `hardness
   The shape field `Service` (shape fields 20, `shapes-20.snbt`); the shell registers as a boiler unit heated by its
   tubes (`KettleHeat`: a bath at T_sat with the scaled film, the transit taken in step 2). Premise true, no fallback.
   The 17 to 10 bar duty ratio is 0.8118 (the enthalpy share), not the plan's linear 0.80. GameTest `kettle-steam`
-  passed. Open: the stream's duty has no cap (options A to C). Review in `BUILD_REVIEW.md`, WP5.
+  passed at its first reading. Open: the stream's duty has no cap, the release does (options A to C, for the owner).
+  Review in `BUILD_REVIEW.md`, WP5.
 
 ## Code areas (planned)
 

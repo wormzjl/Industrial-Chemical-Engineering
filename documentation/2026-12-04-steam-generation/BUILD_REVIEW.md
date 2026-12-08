@@ -619,18 +619,21 @@ JUnit test reaches. Result: "All 1 required tests passed". Its log line: tick 18
 [read, `BoilerOperation` lines 230 to 232] A kettle's `S_cap` is `area × KETTLE_FLUX` (40 kW/m², WP3) over
 `h_g − h_f(105 °C)`, so its release stops at that rate. The tube side's duty is the stream's (`ε C ΔT` on the bath),
 not capped. In the GameTest the stream (an unthrottled 0.5 bar drop at 300 °C) gave 10.9 MW while the release held
-1.28 kg/s (about 3 MW of steam). The drum rose to `P_high`, the bath was withdrawn (`restated` 2), and the duty goes on
-and off by cycle. The totals stay exact and `DRUM_PRESSURE_HIGH` shows. The steady gates (1.14 MW on 56.25 m², 20 kW/m²)
-are under the flux. Options:
+1.28 kg/s (about 3 MW of steam). The drum rose to `P_high` and the bath was withdrawn (`restated` 2). The GameTest
+ends at its first reading (`taken` 1), so it proves the wiring and the worker path, not a steady kettle in a world.
+That the duty then goes on and off by cycle is [candidate], not measured. The totals stay exact and
+`DRUM_PRESSURE_HIGH` shows. The steady gates (1.14 MW on 56.25 m², 20 kW/m²) are under the flux. `KETTLE_FLUX` is a
+rating flux [cand] (plan section 3, "the heated surface at 40 kW/m²"), not a burnout flux: boiling water on a bundle
+takes several times more before its film breaks down. The 10.9 MW is then the real duty of an unthrottled stream, and
+the release cap is the model's limit. Options, for the owner:
 
 - **A.** Leave it: the withdrawn bath acts as the relief; the player sees `DRUM_PRESSURE_HIGH` and throttles.
-- **B.** The film is capped so `U A (T_stream − T_sat)` cannot pass `area × KETTLE_FLUX` (a critical heat flux: past
-  it the tubes vapour-blanket and move less heat). Physical, one clause in `KettleHeat.cycled`'s film, a bath restated
-  only on the deadbands.
+- **B.** The bath's film is capped so the duty cannot pass `area × KETTLE_FLUX`: one clause in `KettleHeat.cycled`. It
+  holds the duty to the rating, which a real bundle does not; a cap at a burnout flux would need its own source.
 - **C.** A `PROCESS` kettle's `S_cap` follows the duty taken in the last cycle, not the flux. The release then matches
-  any stream, but there is no limit on a small kettle.
+  any stream; the drum's pressure then rises only as the steam line limits it.
 
-Recommended: B. Not built: it changes the bath law the brief set.
+Not built: each changes a law the brief or WP3 set.
 
 ### Hooks outside the brief's narrow scope
 
@@ -666,13 +669,13 @@ Development runs, each a test added or edited, run by name: `EquipmentShapeCompa
 | Run | Code | Picks | Result |
 |---|---|---|---|
 | GameTests | `a9574b87e` | `runFluidGameTestServer -PfluidGameTestRunId=wp5-gt -PfluidGameTestBatches=kettle-steam`, `--max-workers=4` | "All 1 required tests passed" |
-| selection | `a9574b87e` | `select --since 638cd8de6`: test 593/790, holdGates 7/12, equipmentGates 43/44, columnGates none, regression skipped; no FULL. `LanguageFilesTest` and `UnitTextTest` left out (the translation commit's) | 880 lines, `test holdGates equipmentGates`, `--max-workers=4`, the record init script: test 3788 tests, 1 failed (`SentDesignTagsTest.everyCorpusImageReadsAsItWasSaved`); holdGates 11 classes, 65 tests, green; equipmentGates 427 tests, 1 failed (`EquipmentLayoutGoldenTest.everyLayoutIsTheRecordedOne`); 10 min 19 s |
+| selection | `a9574b87e` | `select --since 638cd8de6`: test 593/790, holdGates 7/12, equipmentGates 43/44, columnGates none, regression skipped; no FULL. `LanguageFilesTest` and `UnitTextTest` left out (the translation commit's) | 880 lines, `test holdGates equipmentGates`, `--max-workers=4`, the record init script: test 592 classes, 3788 tests, 1 failed (`SentDesignTagsTest.everyCorpusImageReadsAsItWasSaved`); holdGates 11 classes, 65 tests, green; equipmentGates 42 classes, 427 tests, 1 failed (`EquipmentLayoutGoldenTest.everyLayoutIsTheRecordedOne`); 10 min 19 s |
 | by name | `d2ff0ef7a` | the two failed classes (edited) and two left-out tests near the change: `CrossflowEquipmentTest.constructorCorpusKeepsBuiltAndDormantConfigurations`, `EquipmentShapeCompatTest.anySavedValueReadsToAValidShapeOrARetiredKind` | all green: `SentDesignTagsTest` 6/6, `EquipmentLayoutGoldenTest` 6/6, the two left-out tests 1/1 each |
 
 Both failures were the record's toString: the new last component (`, service=REBOILER]`) blocked each test's strip
 chain of trailing defaults. `d2ff0ef7a` strips it first, as `EquipmentShapeCompatTest` does; no image changed. The
-left-out constructor corpus test also failed before this batch, on `, operatingPressure=0.0]` (shape fields 19, never
-stripped there; hidden by its `!`): it now strips that too. The per-class XMLs of the selection were replaced by the
+left-out constructor corpus test also failed before this batch [read: not run at the base], on
+`, operatingPressure=0.0]` (shape fields 19, never stripped there; hidden by its `!`): it now strips that too. The per-class XMLs of the selection were replaced by the
 by-name runs; the totals are the run log's.
 
 ### Left out
@@ -680,3 +683,8 @@ by-name runs; the totals are the run log's.
 - The level volume is still `0.65 h` for every boiler; a kettle's bundle top is about 0.81 D (the advisor's note).
 - No constructor or page UI to set the service (WP8, WP11); the boiler's `FluidView` (WP8).
 - The open point above (the duty cap).
+- The bath log is held in memory only: after a load, a kettle's tubes read no partner until the drum's first cycle
+  [read, `KettleHeat.read` and `cycled`]. No continuation gate covers a kettle; the persistence GameTests are the parent's.
+- `EquipmentShape.withConnections` and `withDuty` rebuild through the 17-argument constructor, which drops the fields
+  after it (`exchangerBypass`, `operatingPressure`, `feedRate`, `washRatio`, and now `service`); pre-existing. No kettle
+  reaches them [read: `withDuty` only for `hasDuty()` machines, `withConnections` only on a drum].
