@@ -135,6 +135,10 @@ sections 7.5 and 3.1a), each awaiting the owner. Q8 decided: A.
   `dissolved_salts`, `minecraft:water`'s contents on converters and the intake, the free water's hardness, dissolved
   salts, TDS and conductivity readings, the closed bicarbonate pH law; on the owner's word, state format 57 names its
   tags (no reader for 56) and the hold captures were written again. Review in `BUILD_REVIEW.md`, WP1.
+- 2026-12-08: WP12 built on `claude/great-lederberg-8356d0` (`8bfcc9cbd` to `30ff40f88`): `SoilWater`, the water's tags
+  on the ground as `tag:<id>` entries (spill, outfall, a flare's rain), the soil water pH in the ground snapshot (built
+  on the worker) and on the meter, the intake's line unchanged; selected tests and 5 pollution GameTests green. Open: the
+  flare's free water (the plan's premise reads false, options sent). Review in `BUILD_REVIEW.md`, WP12.
 
 ## Code areas (planned)
 
@@ -148,7 +152,7 @@ sections 7.5 and 3.1a), each awaiting the owner. Q8 decided: A.
   - `ColumnBlueprint`, `ColumnComponents`, the column runtime's pumparound path.
 - **Control:** `BuiltInInputs`, `ControlOutput`, `EquipmentAlarm`.
 - **Other:** the simulator's units and sizing, and the tutorial's `guide.json`, cards and pages.
-- **Pollution (WP12):** a new `science/pollution/SoilWater`, `Releases`, `GroundSnapshot`, `PollutionMeters`.
+- **Pollution (WP12):** a new `science/pollution/SoilWater`, `Releases`, `GroundSnapshot`, `GroundField`, `PollutionEngine`, `PollutionMeters`.
 
 ## Open items
 
