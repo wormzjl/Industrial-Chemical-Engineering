@@ -1388,12 +1388,15 @@ Start commit `ea70d168f` (the batch tip with WP1, WP2, WP3 and WP12; the `select
     reads the published `view.tower().water().tds()`.
   - The view: `FluidView.Tower.water` (`TowerWater`, appended, nullable: target, held, tds, makeup, blowdown, alarm
     names), built in `ViewBuilder.towerWater` from `TowerCut`'s sample, rates and alarms.
-  - The page: the tower Overview's Water treatment group after Readings (`CoolingOverview.rows`, new overload with
+  - The page: the tower Overview's Water treatment group above the live rows, after the fan tower's Control (`CoolingOverview.rows`, new overload with
     `WaterControls`): Blowdown target (an editor's entry, else its meter, mg/kg), the controller's line, Dissolved solids,
     Makeup, Blowdown, then the alarm lines in red. The entry is first, so alarms never move it. Both drafts show Apply.
   - The edit: `FluidNetwork.Controls.towerTds` (appended, nullable), merged field by field; `FluidNetwork.towerTds` checks
     250 to 5000 mg/kg and keeps a saved 0 when the default comes back. Queued with Apply like the other set points; no
-    wait on an engine update.
+    wait on an engine update. A natural-draft tower's form ends at the target (`FluidNetwork.towerTdsOnly`): its form
+    carries the passive tower, which the fan control's edit refuses (found in review, before any run of it).
+  - Threads: the cut's cycle (`TowerCut.decide`, from `IslandCoordinator.tick`, `owned()`) and the hosts' bindings are
+    both on the server thread. `unitHost` reads the hosts' `aliases` first (node to host), then the bindings.
   - New English keys: `device_field.tower_tds` (+ hint) beside `device_field.boiler_tds`; `overview.cooling.water_treatment`,
     `dissolved_solids`, `makeup`, `blowdown` (+ hints) beside `overview.cooling.basin_fill`.
 
@@ -1440,10 +1443,12 @@ arithmetic.
 | run 9 | the drum's contents (choice B), the `withIntegrity` fix | `select --since 5b1b7ac8f`: 557 lines, no FULL (test 511 with 164 exclusions, holdGates 14, equipmentGates 31) | all green: test about 375 classes, 2500 tests; holdGates 7 classes, 53 tests; equipmentGates 13 classes, 113 tests (counted from the result files) |
 | run 10 | `TOWER_TDS` on `bd39dcc18` | `select --since 02cf9f661` on the merged tree (WP7's changes with it): 987 lines, no FULL (test 648/799, holdGates 12/12, equipmentGates 42/44); `LanguageFilesTest` and `UnitTextTest` left out | `test` 647 classes, 4060 tests, 6 failed; holdGates 16 classes, 103 tests green; equipmentGates 41 classes, 426 tests green |
 | run 11 | the three test fixes | the edited classes by name: `CoolingOverviewTest`, `BoilerSetsTest`, `ControlSystemTest` | 46 tests green |
+| run 12 | the review fixes (natural tower edit, the group above the live rows, `unitHost` by aliases) | `select --since b92c067dd`: test 161 classes, no FULL; the two translation tests left out | 132 classes, 926 tests, 4 failed (Gradle's count): the same three `zh_cn` tests and `FluidControlEditsTest.aNaturalTowersFormEndsAtItsBlowdownTarget` (its form set-up: a null valve source) |
+| run 13 | the set-up fixed | `FluidControlEditsTest` by name | 4 tests green |
 
 Run 10: three failures were my new tests' set-ups (a tower spec needs its own open basin; the number format); fixed, run
 11. The other three, `SimulatorColumnsTest` (2) and `SizingPageTest`, check `zh_cn` and name only keys other packages
-added (`flowsheet.tile.shell_boiler`, `flowsheet.door.*`, `flowsheet.sizing.water_hardness`): the translation commit's.
+added (`flowsheet.tile.shell_boiler`, `flowsheet.door.*`, `flowsheet.sizing.water_hardness`): the translation commit's Attributed by the key names; no stored result at `bd39dcc18` was compared.
 
 Run 1's two failures were the tests', not the code's: `ControlOutputsTest.theSetPointKindsHaveTheirDimensions` lists
 every set point kind and did not know the four new ones (the list extended); `ControlSystemTest.aBoilerPlanMovesTheCyclesSetAndNeverTheSavedOne`
@@ -1466,7 +1471,7 @@ Contents the drum water's readings.
 
 The tower sheets, `-Donly=cooling-overview-built` (`CoolingOverviewRender` with the tower's water): the fan tower with
 the controller's line and HIGH DISSOLVED SOLIDS, the natural tower's reader, standard, minimum and tall, light and dark.
-Read: the Water treatment group after Readings, boxes and units in line, nothing cut.
+Read: the Water treatment group above the live rows, boxes and units in line, nothing cut.
 
 ### Open
 

@@ -971,6 +971,15 @@ public final class FluidNetwork {
      * Tower {@code spec} with the form's blowdown target {@code asked} (WP8 after WP7), kg/kg: from 250 to 5000 mg/kg; the
      * target in force sent back unchanged (a saved 0 stays 0); no tower or no target sent leaves {@code spec} as it is.
      */
+    /**
+     * Whether a tower's form ends at its blowdown target: a natural-draft tower has no fan control, so its target is all
+     * its form sets (its form still carries the tower from {@code from}, which the fan control's edit would refuse).
+     */
+    static boolean towerTdsOnly(FluidDeviceSpec spec, Controls controls) {
+        return spec.tower()!=null&&controls.towerTds!=null
+                &&(controls.tower==null||spec.tower().draft()!=com.wormzjl.icheme.science.fluid.network.CoolingTower.Draft.INDUCED);
+    }
+
     static FluidDeviceSpec towerTds(FluidDeviceSpec spec, Double asked) {
         if(spec.tower()==null||asked==null||asked==spec.towerTarget())return spec;
         double t=asked;
@@ -1113,6 +1122,7 @@ public final class FluidNetwork {
                     spec=spec.withValves(blanket,relief);break;
                 }
                 if(still!=null)break;
+                if(towerTdsOnly(spec,controls))break;
                 if(spec.tower()==null||controls.tower==null)throw new IllegalArgumentException("Reservoir contents are conserved; only cooling tower controls can be edited.");
                 var tower = towerTarget(spec.tower(), controls.tower);
                 world.model().domain().requireInputTemperature(tower.setPoint());

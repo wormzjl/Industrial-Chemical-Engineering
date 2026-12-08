@@ -63,6 +63,10 @@ public final class CoolingOverview {
         boolean induced = kind == Kind.INDUCED_DRAFT_COOLING_TOWER;
         if (airCooler && air != null) rows.add(airControls(air, texts));
         if (induced) rows.addAll(DeviceColumn.towerControl(tower, texts));
+        // The water treatment's entry stands above every live row (the conditional other losses meter included), so no
+        // reading moves it.
+        var treatment = airCooler || view.tower() == null ? null : view.tower().water();
+        if (treatment != null && water != null) rows.add(water(treatment, water, meters.flowRateUnit(), texts));
         if (airCooler) {
             rows.add(airKeyData(meters, texts));
         } else {
@@ -84,8 +88,6 @@ public final class CoolingOverview {
             }
         }
         rows.add(new Column.Group(texts.get("device_group.readings"), null, readings));
-        var treatment = view.tower() == null ? null : view.tower().water();
-        if (!airCooler && treatment != null && water != null) rows.add(water(treatment, water, meters.flowRateUnit(), texts));
 
         var heat = view.heat();
         if (airCooler) {

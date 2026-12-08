@@ -220,6 +220,7 @@ class CoolingOverviewTest {
         var natural = Kind.NATURAL_DRAFT_COOLING_TOWER;
         var editor = waterRows(natural, treated(natural, .0008), true, List.of("HIGH DISSOLVED SOLIDS"), KEYS);
         var water = group(editor, "overview.cooling.water_treatment");
+        assertSame(water, editor.getFirst(), "above every live row, so no reading moves the entry");
         assertEquals(List.of(CoolingOverview.TOWER_TDS), fields(List.of(water)), "an editor types the target");
         var held = water.rows().stream().filter(Column.Paragraph.class::isInstance).map(Column.Paragraph.class::cast).toList();
         assertEquals(2, held.size(), "the controller's line and the alarm");
@@ -230,6 +231,7 @@ class CoolingOverviewTest {
         assertEquals(DeviceMeters.value(.6), reading(editor, "reading:tower_blowdown").value(), "0.01 kg/s per minute");
 
         var reader = waterRows(Kind.INDUCED_DRAFT_COOLING_TOWER, treated(Kind.INDUCED_DRAFT_COOLING_TOWER, null), false, List.of(), KEYS);
+        assertEquals("overview.cooling.water_treatment", assertInstanceOf(Column.Group.class, reader.get(1)).title(), "after the fan control");
         assertEquals(DeviceMeters.value(550), reading(reader, "meter:" + CoolingOverview.TOWER_TDS).value(), "a reader sees the stored target");
         assertTrue(group(reader, "overview.cooling.water_treatment").rows().stream().noneMatch(Column.Paragraph.class::isInstance),
                 "no controller line where no plan holds the target, and no alarm");

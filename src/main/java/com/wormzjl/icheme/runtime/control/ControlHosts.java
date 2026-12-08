@@ -687,6 +687,8 @@ final class ControlHosts {
     /** The host whose handles serve unit {@code unit}'s set points: itself, else the equipment host one of whose nodes it is. */
     long unitHost(long unit) {
         if (bindings.containsKey(unit)) return unit;
+        var alias = aliases.get(unit);
+        if (alias != null) return alias;
         for (var binding : bindings.values()) if (binding.nodes().contains(unit)) return binding.host();
         return unit;
     }
