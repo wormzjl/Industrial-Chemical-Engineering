@@ -314,6 +314,30 @@ the chosen form, no test with a rule switched off.
     - Not explained: the junction above the valve shows 834.2376756109393 kg, the generator's mass to 12 digits.
     - Which device cycled is not known. Candidate only: the valve between open and closed. The proposed row states
       open and regulating; `CLOSED` against reverse flow stays a mode, so the row as proposed may not remove this hold.
+  - **Seed 156, diagnosed (2026-12-08, [SEED156_HOLD_REVIEW.md](SEED156_HOLD_REVIEW.md); one replay with a pass
+    probe, the hold repeated line for line).**
+    - Expected: the valve passes nothing upward, the lower tank's pressure rises to about 2.3 to 2.4 bar and the fill
+      stops; nothing moves above the tank. No hold.
+    - The code, three parts (measured and read):
+      1. The junction above the valve was sized with 5.85 kg of the generator's crude though no flow ever reached it:
+         the island's balance left it undriven, but it was built on a fluid the island holds, so it kept that fluid
+         as its guess (`PassiveNetwork.mintJunctions`, decisions D46 and D55). Nothing washes a guess out of a dead
+         end. It stands as a 1,637 Pa liquid column on a vapour line.
+      2. A flow valve at zero flow stands `VALVE_OPEN`, and its row (drop 0) passes the tank's pressure up to that
+         junction. `DeviceModes` closes a flow valve only on a reverse flow, and the line above is shut at every solve
+         start (the upper tank is dry), so the flow is exactly 0 and the valve never closes.
+      3. Once the tank passed about 1.03 bar, the interval solver's reopen test saw the junction's pressure above the
+         dry upper tank's and reopened that line. With it open, the open valve sent the tank's vapour up at 1.3 to
+         1.7 kg/s, closed, then reopened on the crude column's head (+430 Pa, rule K1): a cycle at every step size,
+         from 4 s down to 7.6e-6 s. 20 refusals and 20 failed solves, then the hold.
+    - My two candidates above are out: the valve never cycled before the line was reopened, and no pass had the
+      junction sealed.
+    - **The row as proposed does not remove it** (read): at zero flow its flow branch is positive, so the drop is 0,
+      the same pin as `VALVE_OPEN`; closing on reverse flow and K1 both stay.
+    - **What would:** a third branch that states the one-way limit in the row (no flow and no pressure passed
+      against the facing), so `CLOSED` for reverse flow and its reopening leave the mode rules; and, on its own, an
+      undriven junction as a placeholder whatever it was built on (the review's O4). The review's O1 to O4 are the
+      owner's options; none is built.
   - 58 of the 121 valves never carried flow; 32 of the 34 valves faced by the hash are among them.
 - **At the build.** The same 200 seeds on R with the plain minimum and R with the smooth minimum (three forms with
   today's). Read: holds by class, the counters above, `newtonBacktracks`, `newtonRefreshesStalled`. Then the watch-seed

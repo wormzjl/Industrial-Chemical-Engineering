@@ -3,8 +3,9 @@
 **Status:** Planned. Step 0 is built and ran (2026-12-08), but its count is not valid: the fuzz worlds put no flow
 through their flow valves. The second count (step 0d) is valid: the mode changes are 2.57 % of the passes of solves
 with a flow valve (1.67 % of all passes), and one seed (156) held in its flow valve's island. The restated stop rule
-says go on, by 0.57 points; the rule as first written says stop. The law is not built; the owner's decision on the
-next step is open.
+says go on, by 0.57 points; the rule as first written says stop. Seed 156 is diagnosed: the proposed row would not
+remove its hold; a one-way branch in the row and an undriven junction as a placeholder would bear on it. The law is
+not built and no fix is built; the owner's decision on the next step is open.
 
 The owner asked whether a control valve modelled as a pressure drop source makes the fluid solver easier or harder,
 then whether the current rule can be improved, then for the one-row law as a proposal with numbers.
@@ -29,7 +30,9 @@ then whether the current rule can be improved, then for the one-row law as a pro
 - [VALVE_LAW_PLAN.md](VALVE_LAW_PLAN.md): the proposal. Expected behaviour, what the code does, the two forms, the toy
   numbers, the rules one by one, the results that move, the measurement and the owner's options.
 - [STEP0_COUNT_REVIEW.md](STEP0_COUNT_REVIEW.md): step 0's 200-seed run, the counters and the validity table of the
-  flow valves.
+  flow valves; the second count (step 0d).
+- [SEED156_HOLD_REVIEW.md](SEED156_HOLD_REVIEW.md): the hold of seed 156 with a flow valve. Expected behaviour, what
+  the code did, the mechanism (measured, read, candidate), options O1 to O4.
 
 ## History
 
@@ -76,6 +79,15 @@ then whether the current rule can be improved, then for the one-row law as a pro
   message. The owner also started the proposed session "Hold-fuzz: devices in line" (its own batch folder,
   `2026-12-08-hold-fuzz-in-line`, cut from this batch's branch); it changes the bundled harness on its own branch.
 
+- 2026-12-08: the seed 156 diagnosis merged into the batch branch (a658e1f61): probe 0b9b6fd6b (the last commit that
+  holds it), its revert f770f2d92, the review 1597e6c77 and 5c0a1593f. One replay, alone; the hold repeated line for
+  line. The main thread read the review and the code it cites (`OneWayClosures.reopenable` and `closeIllegalStarts`,
+  `PassiveIntervalSolver` 379 to 385, `PassiveNetwork.mintJunctions`); the trace file itself (`tmp/seed156/` in the
+  thread's worktree) was not re-read. The outcome is in the plan's section 8. The session "Hold-fuzz: devices in
+  line" finished on its own branch (`claude/distracted-khorana-44748d`, batch folder `2026-12-08-hold-fuzz-in-line`,
+  not merged here): with its option on, 33 pumps, 13 compressors, 14 pressure valves and 23 filters carried flow in
+  200 seeds, and seeds 55 and 70 held.
+
 ## Code areas (if it is built)
 
 `science/fluid/network/`: `FlowControl.Mode`, `StepEquations.edgeRows`, `DeviceModes`, `PassiveStepSolver` (start modes,
@@ -84,11 +96,14 @@ pass loop, `saturates`, `couples`), `BalanceStart.BalanceNet`, `StartSeeds`; `sc
 
 ## Open items
 
-- The owner's decision on the next step: diagnose seed 156's hold (one replay, alone), build the law, or stop. Items 2
-  to 4 of the plan's section 9 at the build.
-- Seed 156 holds on today's code with a flow valve that points against the flow its line carried without it (0.27
-  kg/s out of a filling tank). Not replayed, not diagnosed. Candidate only: the proposed row may not cover it
-  (`CLOSED` against reverse flow stays a mode).
+- The owner's decision on the next step: the review's options for seed 156 (O1 to O4), a revised row with a one-way
+  branch, or stop. Items 2 to 4 of the plan's section 9 at the build.
+- Seed 156 holds on today's code. No option was built or run, so which of them removes the hold alone is not shown.
+  The seed may not be replayed again; its next run is the next final lane's, and that lane does not turn the
+  flow-valve option on.
+- The plan's sections 3 to 5 still state the two-branch row. They are not revised for the one-way branch.
+- Whether the crude in the undriven junction is the intended guess of `mintJunctions` (D46, D55) or to be changed is
+  the owner's.
 - How the 411 mode changes spread over the seeds is not known.
 - Why 58 of the 121 valves never carried flow is not traced (32 of the 34 hash-faced valves are among them).
 - The flow tally counts every solved result, a refused interval's too.
