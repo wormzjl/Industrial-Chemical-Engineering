@@ -41,6 +41,8 @@ public final class BoilerColumn {
         String flow(double kgPerSecond);
         /** The player's mass flow unit ("kg/s", "kg/min", "kg/h"). */
         String flowSymbol();
+        /** An item's name for the player, from its id ({@code minecraft:coal}); the id where none is known. */
+        default String itemName(String id) { return id; }
     }
 
     /**
@@ -48,8 +50,17 @@ public final class BoilerColumn {
      * stored sets for a reader.
      */
     public static List<Column.Row> rows(FluidView.Boiler page, boolean canEdit, Units u, HeatControlColumn.Texts t) {
+        return rows(page, canEdit, false, u, t);
+    }
+
+    /**
+     * As {@link #rows(FluidView.Boiler, boolean, Units, HeatControlColumn.Texts)}; a solid heater's Fuel group follows Controls
+     * ({@code loadPending}: a load the player asked for is queued, so Take out stays on).
+     */
+    public static List<Column.Row> rows(FluidView.Boiler page, boolean canEdit, boolean loadPending, Units u, HeatControlColumn.Texts t) {
         var rows = new ArrayList<Column.Row>();
         rows.add(controls(page, canEdit, u, t));
+        if (page.heater().equals("SOLID")) rows.add(fuel(page, canEdit, loadPending, u, t));
         rows.addAll(readings(page, u, t));
         return rows;
     }
@@ -89,6 +100,11 @@ public final class BoilerColumn {
         flows.add(meter("feed", page.feed() == null ? null : u.flow(page.feed()), u.flowSymbol(), t));
         flows.add(meter("blowdown", page.blowdown() == null ? null : u.flow(page.blowdown()), u.flowSymbol(), t));
         if (fired(page)) flows.add(meter("firing", page.firing() == null ? null : u.number(page.firing() / 1000), "kW", t));
+        var supply = page.supply();
+        if (page.heater().equals("FUEL"))
+            flows.add(meter("fuel_flow", supply == null || supply.fuelFlow() == null ? null : u.flow(supply.fuelFlow()), u.flowSymbol(), t));
+        if (page.heater().equals("ELECTRIC"))
+            flows.add(meter("stored_energy", supply == null || supply.stored() == null ? null : u.number(supply.stored() / 1e6), "MJ", t));
         var scale = new ArrayList<Column.Row>();
         scale.add(meter("scale_load", u.number(page.scaleLoad()), "kg/m²", t));
         scale.add(meter("scale_resistance", u.number(1000 * page.resistance()), "m²K/kW", t));
@@ -104,6 +120,30 @@ public final class BoilerColumn {
     public static List<Column.Row> aligned(List<Column.Row> rows) {
         return rows.stream().map(row -> row instanceof Column.Group group
                 ? new Column.Group(group.title(), group.hint(), group.rows(), UNIT_WIDTH, true) : row).toList();
+    }
+
+    /** The keys of a solid heater's slot: the still's server action, which serves a solid boiler's slot too. */
+    public static final String LOAD = "still_fuel:load", UNLOAD = "still_fuel:unload";
+
+    /**
+     * A solid heater's Fuel group: Load and Take out (an editor's), the item in the slot or Empty, its count and how long the
+     * slot and the burning item last at the last firing ({@link FluidDeviceSpec.Heater#drawn}: over the grate's efficiency).
+     */
+    public static Column.Group fuel(FluidView.Boiler page, boolean canEdit, boolean loadPending, Units u, HeatControlColumn.Texts t) {
+        var supply = page.supply();
+        boolean empty = supply == null || supply.fuel().isEmpty();
+        var rows = new ArrayList<Column.Row>();
+        rows.add(new Column.Buttons(List.of(
+                new Column.Button(LOAD, t.get("still_fuel.load"), canEdit, t.get("still_fuel.load.hint")),
+                new Column.Button(UNLOAD, t.get("still_fuel.unload"), canEdit && (!empty || loadPending), t.get("still_fuel.unload.hint")))));
+        rows.add(empty ? new Column.Line(t.get("still_fuel.empty"), com.wormzjl.icheme.client.gui.common.kit.Palette.MUTED)
+                : new Column.Paragraph(u.itemName(supply.fuel()), com.wormzjl.icheme.client.gui.common.kit.Palette.TEXT, null));
+        rows.add(new Column.Reading("boiler:fuel_count", t.get("still_fuel.count"), supply == null ? "—" : Integer.toString(supply.fuelCount()), "", t.get("still_fuel.count.hint")));
+        double heat = supply == null ? 0 : supply.fuelCount() * supply.fuelEnergy() + supply.burning();
+        double draw = page.firing() == null ? 0 : com.wormzjl.icheme.runtime.fluid.FluidDeviceSpec.Heater.SOLID.drawn(page.firing());
+        rows.add(new Column.Reading("boiler:fuel_left", t.get("still_fuel.left"), draw > 0 ? u.number(heat / draw / 60) : "—", "min",
+                t.get("boiler.fuel_left.hint", u.number(heat / 1e9))));
+        return new Column.Group(t.get("still_group.fuel"), t.get("still_group.fuel.hint"), rows);
     }
 
     /** Whether {@code page}'s boiler fires (fuel, solid or electric): it has a firing limit, a firing and a metal temperature. */

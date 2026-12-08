@@ -134,6 +134,7 @@ Every run ran `affected.mjs select`'s `PICK` lines (prefix stripped), `--max-wor
 | run 9 | `b5f52db80` (the intake test's window through the replay) | test 13 lines | 7 classes, 31 tests, all green; `WaterIntakeOutfallTest` 6/6 with the closure through the replay |
 | run 10 | after the batch merge (`795d9bec4`), the reservoir drawing's pool fill | `select --since 795d9bec4`: test 20 classes, no FULL | 20 classes, 92 tests green |
 | run 11 | the kettle's heat record and names (option a) | `select --since b521613be`: test 55 lines, no FULL | 293 tests, 1 failed: `SizingPageTest.theDoorFitsInEveryViewForEveryItemInChinese`, WP9's new key `gui.icheme.flowsheet.sizing.water_hardness` has no zh_cn line (the translation commit's; not WP8's code) |
+| run 12 | after WP4 (`9e066b0b7`), the heaters' supply | `select --since 9e066b0b7`: 729 lines, no FULL (test 658 with 203 exclusions, holdGates 28, equipmentGates 41) | 3153 tests, 3 failed, all Chinese gates on other packages' new flowsheet keys (the translation commit's): `SizingPageTest` (`sizing.water_hardness`, WP9), `SimulatorColumnsTest` twice (`door.*`, `tile.shell_boiler`, WP9 and WP4); holdGates and equipmentGates green |
 
 **GameTests [measured]** (after `b5f52db80`, one run, `runFluidGameTestServer -PfluidGameTestRunId=wp1-gt
 -PfluidGameTestBatches=...`, `--max-workers=4`, the second lane beside one other worktree's Gradle). `select` marks the
@@ -1359,12 +1360,30 @@ Start commit `ea70d168f` (the batch tip with WP1, WP2, WP3 and WP12; the `select
   `ViewBuilder.poolHeat` and `ViewBuilder.poolPort` (new), `ProcessOverviewData.view` (the names, the fill's state),
   `ProcessOverviewData.inventoryTank` (a state argument). `BoilerViewTest.aSteamKettlesShellPortsTakeThePoolsRoles`
   checks the roles and signs; the `boiler-kettle` sheets draw the kettle (light, dark, minimum).
+- **The shell boiler (after WP4's merge, fast-forward to `9e066b0b7`).** A shell boiler is a cut boiler unit, so it has
+  the page and the channels for its heater: the firing limit, the firing, the metal temperature and the alarm channels
+  (`ALARM:<name>`: NO_FUEL and FLAME_OUT for SOLID and FUEL, NO_POWER for ELECTRIC; WP4 raises NO_FUEL and NO_POWER,
+  nothing raises FLAME_OUT yet). WP4 left the page without what each heater fires with; added as display data,
+  `FluidView.Boiler.supply` (`BoilerSupply`, appended, nullable), built in `ViewBuilder.supply`:
+  - SOLID: the slot (`stillFuel`, which `StillFuelInventory` serves for a solid boiler) as the still's: item id, count,
+    one item's heat, and the burning item's heat left (`BoilerUnit.heatLeft`). The page's Fuel group follows Controls:
+    Load and Take out (the still's keys `still_fuel:load`/`unload`, whose server action serves the boiler's slot through
+    `EquipmentShellBlockEntity.fuel`), the item, Items, Fuel left (the heat over the last firing over 0.75).
+  - FUEL: the fuel flow at the last cycle's firing (`BoilerOperation.fuelFlow`, new: the heater's `Heat.fuel`), under
+    Flows in the player's flow unit.
+  - ELECTRIC: the store's energy (`ElectricStores.fieldJoules`), under Flows in MJ.
+  New English keys `boiler.fuel_flow`, `boiler.stored_energy`, `boiler.fuel_left.hint` (beside `boiler.firing`); the
+  still's Fuel keys reused. `BoilerColumnTest.eachHeaterShowsWhatItFiresWith`; the pane gate sweeps SOLID too. Renders
+  `boiler-solid`, `boiler-fuel`, `boiler-electric` (each with `-minimum`), `boiler-solid-tall`, `boiler-electric-tall`;
+  the render tool now draws a column's push buttons.
 - **Tower.** `TOWER_TDS` and `BuiltInInputs.towerTds`/`towerReading` are built; no host offers them and no reader reads
   the value until WP7 merges (`ControlOutputs.sets` passes `tower` false).
 
 ### Payload changes (display-only or edit form; no protocol number, the constant untouched)
 
 - `FluidView` (live JSON): the appended nullable `boiler` record, with `BoilerHeld`.
+- `FluidView.Boiler`: the appended nullable `supply` (`BoilerSupply`: `fuel`, `fuelCount`, `fuelEnergy`, `burning`, `fuelFlow`,
+  `stored`). Display only.
 - `FluidView.Boiler`: the appended nullable `inventory` (`BoilerInventory`: `liquid`, `vapour`, mol per component on
   the world list); a boiler's view now carries `contents` (`FluidView.Contents`: `waterHardness`, `waterTds`,
   `waterConductivity`). Display only.

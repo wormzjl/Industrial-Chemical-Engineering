@@ -626,9 +626,10 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         // A controller's hold on a desalter's set point coming or going (brief 17) adds or takes a line under its entry.
         var desalterHold=desalterHeld();String held=desalterHold==null?"":(desalterHold.pressure()!=null)+"/"+(desalterHold.interfaceHeight()!=null)+"/"+(desalterHold.feedRate()!=null)+"/"+(desalterHold.washRatio()!=null);
         if(!held.equals(desalterHeldShown)){desalterHeldShown=held;rebuildNext=true;}
-        // A boiler's page arriving, or a controller's hold on one of its set points coming or going (WP8), adds or takes rows.
+        // A boiler's page arriving, a controller's hold on one of its set points coming or going (WP8), or the item in a solid
+        // boiler's slot changing, adds, takes or renames rows.
         var boiler=boilerPage();var boilerHold=boiler==null?null:boiler.held();
-        String boilerShown=boiler==null?"":"boiler/"+(boilerHold!=null&&boilerHold.pressure()!=null)+"/"+(boilerHold!=null&&boilerHold.tds()!=null)+"/"+(boilerHold!=null&&boilerHold.limit()!=null);
+        String boilerShown=boiler==null?"":"boiler/"+(boilerHold!=null&&boilerHold.pressure()!=null)+"/"+(boilerHold!=null&&boilerHold.tds()!=null)+"/"+(boilerHold!=null&&boilerHold.limit()!=null)+"/"+(boiler.supply()==null?"":boiler.supply().fuel());
         if(!boilerShown.equals(boilerHeldShown)){boilerHeldShown=boilerShown;rebuildNext=true;}
         // The valve's Sensor group follows both the direct choices and the controller's linked input.
         if(data!=sensorsData){
@@ -1667,8 +1668,12 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
             public String number(double value){return value(value);}
             public String flow(double kgPerSecond){return value(flowRateUnit.display(kgPerSecond));}
             public String flowSymbol(){return flowRateUnit.unit("kg");}
+            public String itemName(String id){var key=net.minecraft.resources.ResourceLocation.tryParse(id);
+                var known=key==null?null:net.minecraft.core.registries.BuiltInRegistries.ITEM.getOptional(key).orElse(null);
+                return known==null?id:new net.minecraft.world.item.ItemStack(known).getHoverName().getString();}
         };
-        var rows=new ArrayList<Column.Row>(BoilerColumn.rows(page,canEdit()&&boilerSets()!=null,units,FluidDeviceScreen::tr));
+        boolean loadPending=pending.values().stream().anyMatch(p->p.action().equals("still_fuel.load"));
+        var rows=new ArrayList<Column.Row>(BoilerColumn.rows(page,canEdit()&&boilerSets()!=null,loadPending,units,FluidDeviceScreen::tr));
         rows.addAll(VesselOverview.accessories(canEdit(),blanket()?data.controls().blanket():null,relief()?data.controls().relief():null,data.view().relief(),pressureUnit,flowRateUnit,FluidDeviceScreen::tr));
         var wall=deviceMeters().wall(FluidDeviceScreen::assemblyText);
         if(wall!=null)rows.add(DeviceColumn.integrity(wall,FluidDeviceScreen::tr));
