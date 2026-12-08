@@ -1,7 +1,7 @@
 # A flow valve above a filling tank holds its island (2026-12-08)
 
-**Status:** Planned. The hold is diagnosed; the fix is not chosen and not built. A count of what each candidate
-change touches and a test world that shows the hold are being made (step P0).
+**Status:** Planned. The hold is diagnosed and counted; a test world shows it (red, on its own branch). The fix plan
+recommends O4; the owner's choice is open and nothing is built.
 
 Found by batch [2026-12-08-valve-law](../2026-12-08-valve-law/README.md): hold-fuzz seed 156 with a flow valve. The
 solver code is `main`'s (0.40.4), so the hold exists there; no stored campaign could reach it.
@@ -31,8 +31,8 @@ In a toy of the pocket each one alone solves every step of the fill. The toy doe
 
 ## Documents
 
-- `REACH_COUNT_REVIEW.md` (step P0, to come): the counts and the test world's first run.
-- `FIX_PLAN.md` (to come): the options with their numbers, for the owner.
+- [REACH_COUNT_REVIEW.md](REACH_COUNT_REVIEW.md) (step P0): the counts and the test world's first run.
+- [FIX_PLAN.md](FIX_PLAN.md): the options with their numbers, the recommendation and the build outline.
 
 ## History
 
@@ -41,7 +41,14 @@ In a toy of the pocket each one alone solves every step of the fill. The toy doe
   the 200 flow-valve seeds without seed 156, and a test world built from seed 156's layout. Its brief is the
   thread's message of that time. The branch is cut from the valve-law batch branch, which holds the harness option.
 
+- 2026-12-08: step P0 merged up to its review (023bdf346): probe 3ee695412 (the last commit that holds it), its
+  revert d706c994c, the review b440d5ad5. One run, 199 seeds, clean 199, refused 0; its counters equal step 0d's less
+  seed 156's share. The test world `FlowValveAboveFillingTankTest` (3da5bfd7f) fails with the stored hold; it stays
+  on `claude/valve-law-seed156-5d1cc1` and is not merged, so this branch stays green. The main thread checked the
+  counts against the run's report and that the probe left no change, then wrote `FIX_PLAN.md`.
+
 ## Open items
 
-- The counts and the test world (step P0).
-- The owner's choice among O3, O4 and O1, and the ruling on D46 and D55 if O4 is taken.
+- The owner's choice (the plan recommends O4) and the ruling on D46 and D55 if O4 is taken.
+- That O4 alone turns the test world green is not shown.
+- The red test world is on its own branch only.
