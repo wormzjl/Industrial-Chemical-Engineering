@@ -400,11 +400,11 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         if(exchanger()&&page==Page.OVERVIEW)return acceptedTrim != null || controllable();
         if(coolingOverview!=null){
             return page==Page.OVERVIEW&&(airCooler()&&controllable()
-                    ||inducedTower())
+                    ||inducedTower()||treatedTower())
                     ||page==Page.OVERVIEW&&(blanket()||relief());
         }
         // A desalter's set points are sent with Apply (batch 2026-11-24-test-world-desalter, D3; found missing 2026-12-01).
-        return (data.kind()!=TopologyCompiler.Kind.RESERVOIR||inducedTower()||blanket()||relief()||still()!=null||converter()!=null||desalterSets()!=null||boilerSets()!=null)
+        return (data.kind()!=TopologyCompiler.Kind.RESERVOIR||inducedTower()||treatedTower()||blanket()||relief()||still()!=null||converter()!=null||desalterSets()!=null||boilerSets()!=null)
                 &&data.kind()!=TopologyCompiler.Kind.FILTER
                 &&(data.kind()!=TopologyCompiler.Kind.HEAT_SIDE||page==Page.OVERVIEW&&controllable());
     }
@@ -417,6 +417,8 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     private boolean controllable(){var data=menu.clientData();return data!=null&&data.controls().heat()!=null;}
     /** The control mode as drafted, OFF while the switch stands at Off; the set points, low limit and bypass are drafts in {@link #fields}. */
     private HeatUnit.Mode heatMode=HeatUnit.Mode.OFF;
+    /** A tower whose blowdown target the player sets (WP8): either draft, so a natural-draft tower has Apply too. */
+    private boolean treatedTower(){return tower()&&menu.clientData().controls().towerTds()!=null;}
     private boolean tower(){return menu.clientData()!=null&&menu.clientData().controls().tower()!=null;}
     private boolean inducedTower(){return tower()&&menu.clientData().controls().tower().draft()==CoolingTower.Draft.INDUCED;}
     // A batch still's pot (batch 2026-11-09-batch-distiller, W6): its Firing, Reflux valve and Fuel lead its door column
@@ -667,6 +669,8 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         if(c.tower()!=null&&c.tower().draft()==CoolingTower.Draft.INDUCED){
             fields.put("towerTemperature",new NumericDraft(c.tower().setPoint(),temperatureUnit));
         }
+        // A tower's blowdown target (WP8), mg/kg: the entry prefilled with the target its facts hold.
+        if(c.tower()!=null&&c.towerTds()!=null)fields.put(CoolingOverview.TOWER_TDS,new NumericDraft(1e6*c.towerTds()));
         fields.put("maximumPressureRatio",new NumericDraft(c.maximumPressureRatio()));fields.put("massFlow",new NumericDraft(c.massFlow(),flowRateUnit));
         // A controllable heat side's control (W4): the outlet set point starts at 40 °C; no low limit is blank.
         var heat=c.heat();heatMode=heat==null?HeatUnit.Mode.OFF:heat.mode();heatTarget=heatMode==HeatUnit.Mode.OFF
@@ -1001,7 +1005,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
             var controls=new FluidNetwork.Controls(fields.get("temperature").si(),fields.get("pressure").si(),
                 fields.get("diameter").value(),PipeResistance.DEFAULT_ROUGHNESS_METRES,fields.get("volumeFlow").si(),
                 fields.get("maximumAddedPressure").si(),composition.moleFractions(),solids(),fields.get("maximumPressureRatio").value(),powerOn?FluidNetwork.Power.ON:FluidNetwork.Power.OFF,valveSource,fields.get("massFlow").si(),
-                heatControl(),towerControl()).withBlanket(blanket()?fields.get("blanket").si():0).withRelief(relief()?fields.get("relief").si():0).withSensor(valveSensor).withContentsOf(contentsOf).withDesalter(desalterForm()).withBoiler(boilerForm());
+                heatControl(),towerControl()).withBlanket(blanket()?fields.get("blanket").si():0).withRelief(relief()?fields.get("relief").si():0).withSensor(valveSensor).withContentsOf(contentsOf).withDesalter(desalterForm()).withBoiler(boilerForm()).withTowerTds(towerTdsForm());
             var form=still()!=null?controls.withStill(stillDrafts.controls(fields)):controls;
             submit("apply",generalDraft,command->FluidNetwork.sendEdit(menu,revision,command,form));
             saveName();
@@ -1679,6 +1683,19 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         if(wall!=null)rows.add(DeviceColumn.integrity(wall,FluidDeviceScreen::tr));
         return BoilerColumn.aligned(rows);
     }
+    /** A tower's blowdown target to send (WP8), kg/kg: the entry as it stands; left alone, the target it showed, exactly. */
+    private @Nullable Double towerTdsForm(){
+        var data=menu.clientData();var saved=data==null?null:data.controls().towerTds();var draft=fields.get(CoolingOverview.TOWER_TDS);
+        if(saved==null||draft==null)return null;
+        double tds=draft.value()/1e6;return Math.abs(tds-saved)<=1e-12?saved:tds;
+    }
+    /** The tower's Water treatment input (WP8): the alarms of its last decision in the player's language. */
+    private CoolingOverview.@Nullable WaterControls towerWater(){
+        var data=menu.clientData();var tower=data==null||data.view().tower()==null?null:data.view().tower().water();
+        if(tower==null)return null;
+        return new CoolingOverview.WaterControls(canEdit(),tower.alarms().stream()
+                .map(a->Component.translatable("gui.icheme.control.alarm."+a.toLowerCase(java.util.Locale.ROOT)).getString()).toList());
+    }
     /** The boiler's set points to send (WP8): the entries as they stand; an entry left alone sends the set it showed, exactly. */
     private @Nullable FluidNetwork.BoilerSets boilerForm(){
         var s=boilerSets();if(s==null)return null;
@@ -2089,7 +2106,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
             var air = airCooler() && controllable()
                     ? new CoolingOverview.AirControls(canEdit(), powerOn, temperatureUnit.symbol()) : null;
             return CoolingOverview.rows(coolingKind, meters, air, towerControlRows(),
-                    meters.wall(FluidDeviceScreen::assemblyText), FluidDeviceScreen::tr);
+                    meters.wall(FluidDeviceScreen::assemblyText), towerWater(), FluidDeviceScreen::tr);
         }
         if (boundaryKind != null) {
             var wall = menu.clientData().view().integrity();

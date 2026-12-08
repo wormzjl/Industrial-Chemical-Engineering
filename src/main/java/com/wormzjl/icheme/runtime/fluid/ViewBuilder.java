@@ -398,7 +398,7 @@ final class ViewBuilder {
                 authority.runtime.coordinator().bulkVolumeRates(owner),registration.device().geometry().area()));
         if(registration.spec().tower()!=null) {
             var rates=snapshot.lastResult().map(result->result.towers().get(id)).orElse(null);
-            view=view.withTower(new FluidView.Tower(registration.spec().tower(),rates));
+            view=view.withTower(new FluidView.Tower(registration.spec().tower(),rates,towerWater(id,registration.spec())));
             if(rates!=null&&!rates.status().equals("RUNNING"))view=view.withStatus(view.status()+" / "+rates.status());
         }
         // A fan unit's power (W5, reading A68): NO POWER, the notice UNMETERED, or its electric draw and store.
@@ -671,6 +671,21 @@ final class ViewBuilder {
             case PROCESS,COLUMN->null;
         };
     }
+
+    /**
+     * Tower {@code id}'s basin water treatment for its page and its {@code tds} channel (WP8 after WP7): the stored target, a
+     * controller's hold, the last sample's dissolved solids and the rates in force ({@link TowerCut}); null for a basin no
+     * tower unit runs.
+     */
+    private FluidView.TowerWater towerWater(long id,FluidDeviceSpec spec) {
+        var towers=authority.towers;
+        if(towers==null||authority.topology.tower(id)==null)return null;
+        var sample=towers.sample(id);var rates=towers.rates(id);
+        Double tds=sample==null?null:finiteOrNull(sample.concentration());
+        return new FluidView.TowerWater(spec.towerTarget(),towers.held(id),tds,rates==null?null:finiteOrNull(rates[0]),rates==null?null:finiteOrNull(rates[1]),
+                towers.alarms(id).stream().sorted().map(Enum::name).toList());
+    }
+    private static Double finiteOrNull(double v){return Double.isFinite(v)&&v>=0?v:null;}
 
     /** The drum water's Contents: its hardness and total dissolved solids, mg/kg, and their conductivity (WP1's fields). */
     static FluidView.Contents boilerContents(FluidView.Boiler page) {

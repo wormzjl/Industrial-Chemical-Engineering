@@ -262,7 +262,30 @@ public record FluidView(long identity,long inputRevision,long committedTick,long
             if(!(ratedFlow>0)||!(ratedHead>0)||!(efficiency>0&&efficiency<=1)||!(ratedSpeed>0)||!Double.isFinite(ratedFlow+ratedHead+ratedSpeed))throw new IllegalArgumentException("Invalid pump curve presentation");
         }
     }
-    public record Tower(com.wormzjl.icheme.science.fluid.network.CoolingTower specification,com.wormzjl.icheme.science.fluid.network.TowerExchange.Rates rates) {}
+    /**
+     * A cooling tower: its specification, its exchange's rates, and its basin water's treatment ({@code water}, WP8 after WP7;
+     * null for none).
+     */
+    public record Tower(com.wormzjl.icheme.science.fluid.network.CoolingTower specification,com.wormzjl.icheme.science.fluid.network.TowerExchange.Rates rates,
+                        @org.jetbrains.annotations.Nullable TowerWater water) {
+        /** Every field but the water's treatment. */
+        public Tower(com.wormzjl.icheme.science.fluid.network.CoolingTower specification,com.wormzjl.icheme.science.fluid.network.TowerExchange.Rates rates){this(specification,rates,null);}
+    }
+    /**
+     * A cooling tower basin's water treatment (steam generation batch, WP8 after WP7; plan 3.8), display data: the stored
+     * blowdown target, kg/kg (the default where 0 is saved); what a controller holds it at ({@code held}, null for none); from
+     * the last cycle (null before one): the basin water's dissolved solids, kg/kg, and the makeup and blowdown in force, kg/s;
+     * the alarms raised at the last cycle by name.
+     */
+    public record TowerWater(double target,Double held,Double tds,Double makeup,Double blowdown,List<String> alarms) {
+        public TowerWater {
+            alarms=List.copyOf(alarms);
+            if(!(target>0)||!Double.isFinite(target))throw new IllegalArgumentException("Invalid tower target");
+            for(Double v:new Double[]{held,tds,makeup,blowdown})if(v!=null&&(!(v>=0)||!Double.isFinite(v)))throw new IllegalArgumentException("Invalid tower water");
+        }
+        /** The target in force at the last publication, kg/kg: a controller's where one holds it, else the stored one. */
+        public double targetInForce(){return held!=null?held:target;}
+    }
     /**
      * A casing's driver (batch 2026-11-03-rotating-machinery, W7, option A's Drive group): the driver's kind by name
      * ({@code MOTOR}, {@code STEAM_TURBINE}, {@code CREATIVE_MOTOR}; empty: {@code NO DRIVER}), its rating (W) and a motor's

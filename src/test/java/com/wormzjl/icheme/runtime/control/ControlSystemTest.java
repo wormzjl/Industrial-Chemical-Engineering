@@ -46,6 +46,10 @@ class ControlSystemTest {
             return binding;
         });
         assertEquals(Set.of(column, member, second), hosts.visibleHosts(controller.id()));
+        // WP8: a unit on a later node (a kettle's shell, a tower's basin) reads the handles of its equipment's host.
+        assertEquals(member, hosts.unitHost(second));
+        assertEquals(member, hosts.unitHost(member));
+        assertEquals(999_998L, hosts.unitHost(999_998L), "a unit no binding holds is its own host");
         hosts.refreshColumnMembers(column, report, origin -> null);
         assertTrue(hosts.wired(controller.id(), second), "the last binding survives an unavailable member");
 
@@ -904,6 +908,39 @@ class ControlSystemTest {
         assertEquals(10.2e5, com.wormzjl.icheme.runtime.fluid.BoilerCut.drumSet(cut, boiler, spec));
         assertEquals(3000e-6, com.wormzjl.icheme.runtime.fluid.BoilerCut.tdsSet(cut, boiler, spec));
         assertNull(com.wormzjl.icheme.runtime.fluid.BoilerCut.held(cut, boiler, spec));
+    }
+
+    /**
+     * WP8: a controller's plan moves the tower's cycle's blowdown target, never the saved one: bounded to 250 to 5000 mg/kg,
+     * the saved target (a saved 0: the default 550 mg/kg) again once the plan leaves with its holder.
+     */
+    @Test
+    void aTowerPlanMovesTheCyclesTargetAndNeverTheSavedOne() {
+        long tower = 60;
+        var plans = new ControlPlans(null, unit -> null, () -> 1000L);
+        com.wormzjl.icheme.runtime.fluid.TowerCut.Plans cut = id -> { var v = plans.setPlan(ControlOutput.of(id, ControlOutput.Kind.TOWER_TDS)); return v == null ? Double.NaN : v; };
+        var natural = com.wormzjl.icheme.science.fluid.network.CoolingTower.natural(40);
+        var spec = new com.wormzjl.icheme.runtime.fluid.FluidDeviceSpec(natural.basinVolume(), 298.15, 101325, new double[]{1},
+                com.wormzjl.icheme.runtime.fluid.SlurryFeed.NONE, com.wormzjl.icheme.science.fluid.network.CoolingTower.BASIN_DEPTH, true).withTower(natural);
+        assertEquals(550e-6, com.wormzjl.icheme.runtime.fluid.TowerCut.tdsSet(cut, tower, spec), 1e-18, "a saved 0 reads the default");
+        spec = spec.withTowerTds(800e-6);
+        assertEquals(800e-6, com.wormzjl.icheme.runtime.fluid.TowerCut.tdsSet(cut, tower, spec), "no plan: the saved target");
+        assertNull(com.wormzjl.icheme.runtime.fluid.TowerCut.held(cut, tower));
+
+        var a = new UUID(0, 1);
+        plans.scanned(a, Map.of(ControlOutput.of(tower, ControlOutput.Kind.TOWER_TDS), new HandleWrite.Value(1500e-6)));
+        assertEquals(Set.of(tower), plans.commit());
+        assertEquals(1500e-6, com.wormzjl.icheme.runtime.fluid.TowerCut.tdsSet(cut, tower, spec));
+        assertEquals(1500e-6, com.wormzjl.icheme.runtime.fluid.TowerCut.held(cut, tower));
+        assertEquals(800e-6, spec.towerTarget(), "the saved target never moves");
+
+        plans.scanned(a, Map.of(ControlOutput.of(tower, ControlOutput.Kind.TOWER_TDS), new HandleWrite.Value(100e-6)));
+        plans.commit();
+        assertEquals(250e-6, com.wormzjl.icheme.runtime.fluid.TowerCut.tdsSet(cut, tower, spec), 1e-18, "the target's range");
+        plans.retain(Set.of());
+        plans.commit();
+        assertEquals(800e-6, com.wormzjl.icheme.runtime.fluid.TowerCut.tdsSet(cut, tower, spec));
+        assertNull(com.wormzjl.icheme.runtime.fluid.TowerCut.held(cut, tower));
     }
 
     /** WP8: two controllers on one boiler set point give OUTPUT CONFLICT; on two different ones each holds its own. */

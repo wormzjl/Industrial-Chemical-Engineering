@@ -266,6 +266,14 @@ public final class ControlService {
     }
 
     /** The plan the controllers hold for host {@code host}'s set point of kind {@code kind} (a converter's, a desalter's) at the last cadence, SI, NaN for none (brief 17). */
+    /**
+     * The plan for boiler or tower unit {@code unit}'s set point {@code kind} (WP8): its handle on the host that serves it, the
+     * unit itself or its equipment's host ({@link ControlHosts#unitHost}); NaN for none.
+     */
+    public double unitPlan(long unit, ControlOutput.Kind kind) {
+        return setPlan(hosts.unitHost(unit), kind);
+    }
+
     public double setPlan(long host, ControlOutput.Kind kind) {
         var v = plans.setPlan(ControlOutput.of(host, kind));
         return v == null ? Double.NaN : v;

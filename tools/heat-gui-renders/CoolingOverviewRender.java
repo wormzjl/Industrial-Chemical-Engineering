@@ -138,7 +138,10 @@ final class CoolingOverviewRender {
                 new FluidView.Outlet(2, Direction.WEST, PhasePort.SPRAY, -flow, -flow / waterWeight, FluidView.Outlet.NONE, 0),
                 new FluidView.Outlet(3, Direction.EAST, PhasePort.LIQUID, outletFlow, outletFlow / waterWeight, 1, 0));
         var view = new FluidView(1, 0, 0, 0, "STEADY", state, flow, List.of(), null, 1.0,
-                List.of(), null, null, connections, tank, null, new FluidView.Tower(spec, rates));
+                List.of(), null, null, connections, tank, null, new FluidView.Tower(spec, rates,
+                // WP8: the water treatment of the tower's last cycle; the fan tower's target held by a controller, with an alarm.
+                new FluidView.TowerWater(550e-6, induced ? 1200e-6 : null, induced ? 1190e-6 : 548e-6, loss * 1.4, loss * .4,
+                        induced ? List.of("HIGH_TDS") : List.of())));
         if (induced) view = view.withPower(new FluidView.Power(fan, fan / 20, .81, "POWERED"));
         var texts = GuiPrototypes.TEXTS;
         var level = new CoolingFigure.Instrument("LT", List.of(texts.get("body_level") + " LT-101", DeviceMeters.quantity(basinLevel, "m")));
@@ -214,7 +217,15 @@ final class CoolingOverviewRender {
             tower = new DeviceColumn.TowerControl(editor, setPoint, unit);
             drafts = Map.of("towerTemperature", setPoint);
         }
-        var rows = CoolingOverview.rows(sample.equipment(), meters, air, tower, null, GuiPrototypes.TEXTS);
+        var treatment = sample.view().tower() == null ? null : sample.view().tower().water();
+        CoolingOverview.WaterControls water = null;
+        if (treatment != null) {
+            water = new CoolingOverview.WaterControls(editor, treatment.alarms().stream()
+                    .map(a -> HeatDiagramRender.tr("gui.icheme.control.alarm." + a.toLowerCase(java.util.Locale.ROOT))).toList());
+            drafts = new java.util.HashMap<>(drafts);
+            drafts.put(CoolingOverview.TOWER_TDS, DeviceMeters.value(1e6 * treatment.target()));
+        }
+        var rows = CoolingOverview.rows(sample.equipment(), meters, air, tower, null, water, GuiPrototypes.TEXTS);
         int height = Column.place(rows, area.x(), area.y(), area.w(), d.m, Column.Metrics.COMPACT).bounds().h();
         int width = height > area.h() ? area.w() - ScrollView.BAR - 4 : area.w();
         var column = Column.place(rows, area.x(), area.y(), width, d.m, Column.Metrics.COMPACT);

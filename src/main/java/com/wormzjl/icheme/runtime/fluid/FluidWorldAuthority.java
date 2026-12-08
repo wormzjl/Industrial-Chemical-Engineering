@@ -291,10 +291,12 @@ public final class FluidWorldAuthority implements AutoCloseable {
             public double ratio(long id){return plan(id,com.wormzjl.icheme.runtime.control.ControlOutput.Kind.DESALTER_RATIO);}
         });
         // A boiler's planned drum set, blowdown target and firing limit (steam generation batch, WP8): read at its cycle.
+        // A cooling tower's planned blowdown target (WP8 after WP7): read at its cycle.
+        towers.controlPlans(id->unitPlan(id,com.wormzjl.icheme.runtime.control.ControlOutput.Kind.TOWER_TDS));
         boilers.controlPlans(new BoilerCut.Plans(){
-            public double pressure(long id){return plan(id,com.wormzjl.icheme.runtime.control.ControlOutput.Kind.BOILER_PRESSURE);}
-            public double tds(long id){return plan(id,com.wormzjl.icheme.runtime.control.ControlOutput.Kind.BOILER_TDS);}
-            public double limit(long id){return plan(id,com.wormzjl.icheme.runtime.control.ControlOutput.Kind.BOILER_LIMIT);}
+            public double pressure(long id){return unitPlan(id,com.wormzjl.icheme.runtime.control.ControlOutput.Kind.BOILER_PRESSURE);}
+            public double tds(long id){return unitPlan(id,com.wormzjl.icheme.runtime.control.ControlOutput.Kind.BOILER_TDS);}
+            public double limit(long id){return unitPlan(id,com.wormzjl.icheme.runtime.control.ControlOutput.Kind.BOILER_LIMIT);}
         });
         health=new MachineHealth(topology,registry::owner,runtime.coordinator(),id->MachineHealth.tracked(topology.active().get(id))
                 || MachineHealth.turbineFuel(topology.active().get(id)) && shafts.primeMovers().gasTurbineFuel(id),this::moverInForce,IChemE::wearSettings,IChemE::integritySettings);shafts.health(health);
@@ -1662,6 +1664,8 @@ public final class FluidWorldAuthority implements AutoCloseable {
     public @org.jetbrains.annotations.Nullable ColumnUnit columnUnit(long unit){owned();return topology.column(unit);}
     /** The plan the controllers hold for host {@code host}'s set point of kind {@code kind} at the last cadence (brief 17: a converter's, a desalter's), NaN for none. */
     private double plan(long host,com.wormzjl.icheme.runtime.control.ControlOutput.Kind kind){return controls==null?Double.NaN:controls.setPlan(host,kind);}
+    /** A boiler's or a tower's planned set point, read through the host that serves its unit (WP8). */
+    private double unitPlan(long unit,com.wormzjl.icheme.runtime.control.ControlOutput.Kind kind){return controls==null?Double.NaN:controls.unitPlan(unit,kind);}
     /**
      * Starts the column {@code request} names (plan 4.1), one queued ledger event: every device inside its boundary valves
      * (reached from its nozzles' pipe blocks without crossing a valve) is held by its column unit, and a port stands inside

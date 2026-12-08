@@ -34,7 +34,7 @@ final class ControlOutputs {
         var master = hosts.columnMaster(host);
         long unit = world.columnLoop(host, master);
         return channels(host, device, refluxes, unit != 0,
-                served && world.controlReserved(host), device != null && world.shafts().unitOf(host), sets(world, record, master, unit));
+                served && world.controlReserved(host), device != null && world.shafts().unitOf(host), sets(world, record, hosts.unitRecord(host, record), master, unit));
     }
 
     /**
@@ -43,13 +43,14 @@ final class ControlOutputs {
      * converter's on its vessel; a desalter's on a vessel with its built-in valves.
      */
     private static Sets sets(FluidWorldAuthority world, com.wormzjl.icheme.runtime.fluid.WorldTopologyLedger.Registration record,
-                             PhysicalFluidTopology.Position master, long unit) {
+                             com.wormzjl.icheme.runtime.fluid.WorldTopologyLedger.Registration cut, PhysicalFluidTopology.Position master, long unit) {
         // A column's host (its master) or its feed valve (the column loop's unit): both offer its set points (brief 17, step 3).
         var column = master != null ? world.column(master) : unit != 0 ? world.columnUnit(unit) : null;
         long host = record == null ? 0 : record.device().id();
         return new Sets(column != null && column.running() ? column.setpoints() : null,
                 host != 0 && world.converters().unit(host) != null && !world.converters().unit(host).hopper(), record != null && record.spec().desalterControls(),
-                boiler(record), boiler(record) && record.spec().boiler().heater().fired(), false);
+                // A boiler's and a tower's on their equipment's host, whichever node holds the unit (ControlHosts.unitRecord).
+                boiler(cut), boiler(cut) && cut.spec().boiler().heater().fired(), com.wormzjl.icheme.runtime.fluid.TowerCut.tower(cut));
     }
 
     /**
@@ -86,7 +87,7 @@ final class ControlOutputs {
         var master = hosts.columnMaster(host);
         long unit = world.columnLoop(host, master);
         return channels(host, device, device.stillPot() && world.stills().refluxes(host), unit != 0,
-                false, world.shafts().unitOf(host), sets(world, record, master, unit));
+                false, world.shafts().unitOf(host), sets(world, record, hosts.unitRecord(host, record), master, unit));
     }
 
     /**
