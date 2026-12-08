@@ -136,7 +136,10 @@ final class StructureRegistration {
         FluidWorldAuthority.find(level.getServer()).ifPresent(world -> {
             var shape = vessel.shape();
             var tower = shape.kind().coolingTower() ? shape.coolingTower() : null;
-            var record = world.placeVessel(Positions.of(level, node), ports(level, vessel), shape.volume(), shape.levelHeight(),
+            // A shell boiler's drum registers with its boiler facts (steam generation batch, WP4): a boiler unit off every island.
+            var record = shape.kind() == EquipmentShape.Kind.SHELL_BOILER
+                    ? world.placeBoiler(Positions.of(level, node), ports(level, vessel), shape.volume(), shape.levelHeight(), shape.fluidGeometry(), com.wormzjl.icheme.runtime.fluid.ShellBoilers.boiler(shape))
+                    : world.placeVessel(Positions.of(level, node), ports(level, vessel), shape.volume(), shape.levelHeight(),
                     open(vessel), shape.fluidGeometry(), tower, shape.gridArea(), shape.operatingPressure(), shape.feedRate(), shape.washRatio());
             if (level.getBlockEntity(node) instanceof EquipmentShellBlockEntity entity) entity.bindIdentity(record.device().id());
         });
@@ -426,6 +429,8 @@ final class StructureRegistration {
                     EquipmentStructure.unitRecords(world, EquipmentStructure.heldAtNodes(world, level, vessel)).values().stream().map(r -> r.device().id()).toList()));
             return;
         }
+        // A solid shell boiler's slot (WP4) drops its items, as a still's.
+        if (vessel.shape().kind() == EquipmentShape.Kind.SHELL_BOILER) dropStillFuel(level, vessel);
         var position = Positions.of(level, node(vessel));
         FluidWorldAuthority.find(level.getServer()).ifPresent(world -> EquipmentStructure.heldAt(world, position)
                 .ifPresent(record -> world.remove(record.device().id())));
@@ -697,7 +702,9 @@ final class StructureRegistration {
                         // An operating pressure that would stand as the set at or above the safety valve kept is refused: the
                         // former one stays (FluidDeviceSpec.refreshedOperatingPressure).
                         .withDesalter(FluidDeviceSpec.refreshedOperatingPressure(spec, vessel.shape().operatingPressure(), relief == null ? 0 : spec.relief()), spec.desalterPressure(), spec.interfaceHeight() < .9 * vessel.shape().levelHeight() ? spec.interfaceHeight() : 0)
-                        .withDesalterFeed(vessel.shape().feedRate(), vessel.shape().washRatio(), spec.feedRate(), spec.washRatio()));
+                        .withDesalterFeed(vessel.shape().feedRate(), vessel.shape().washRatio(), spec.feedRate(), spec.washRatio())
+                        // A shell boiler (WP4) keeps its set points, its area, rating and heater the drawing's; any other vessel its own.
+                        .withBoiler(vessel.shape().kind() == EquipmentShape.Kind.SHELL_BOILER ? com.wormzjl.icheme.runtime.fluid.ShellBoilers.boiler(spec.boiler(), vessel.shape()) : spec.boiler()));
         if (oldNode != null && !oldNode.equals(node) && level.getBlockEntity(oldNode) instanceof EquipmentShellBlockEntity old && old.fluidIdentity() == device.id()) old.releaseIdentity();
         if (level.getBlockEntity(node) instanceof EquipmentShellBlockEntity entity && entity.fluidIdentity() != device.id()) entity.bindIdentity(device.id());
         ShaftParts.structure(level, vessel.origin(), vessel.shape(), device.id());

@@ -2,13 +2,12 @@ package com.wormzjl.icheme.runtime.fluid;
 
 import com.wormzjl.icheme.science.fluid.network.Burners;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
-import java.util.Objects;
 
 /**
  * The boilers' heat sources (steam generation batch, plan section 3.6 and 8a WP4): the selecting source a world installs
  * ({@link BoilerOperation#heat}), which hands each cycle's ask to its unit's heater ({@link FluidDeviceSpec.Heater}): the solid
- * grate ({@link SolidBoilerHeat}), the fuel burner ({@link FuelBoilerHeat}), the electric elements ({@link ElectricBoilerHeat}),
- * and a kettle's tube side (the kettle's source, by default none; its package installs it, {@link #kettle}).
+ * grate ({@link SolidBoilerHeat}), the fuel burner ({@link FuelBoilerHeat}), the electric elements ({@link ElectricBoilerHeat}).
+ * A kettle's tube side is not here: {@link BoilerOperation} hands a {@code PROCESS} drum to its kettles' source (WP5).
  */
 public final class BoilerHeaters implements BoilerOperation.Heat {
     /**
@@ -23,7 +22,8 @@ public final class BoilerHeaters implements BoilerOperation.Heat {
     final SolidBoilerHeat solid;
     final FuelBoilerHeat fuel;
     final ElectricBoilerHeat electric;
-    private BoilerOperation.Heat kettle=(unit,heater,wanted,tick)->0;
+    /** No heat: a heater this source does not serve. */
+    private static final BoilerOperation.Heat NONE=(unit,heater,wanted,tick)->0;
 
     /**
      * @param electric      the world's stores; null: the elements run free
@@ -66,11 +66,8 @@ public final class BoilerHeaters implements BoilerOperation.Heat {
         double fuelFlow=h==FluidDeviceSpec.Heater.FUEL?fired/Heaters.fuelHeat(fuel.heat(unit)):0;
         return new PrimeMovers.Flue(rated>0?Math.clamp(fired/rated,0,1):0,reading.temperature()+STACK_APPROACH,Burners.flueFlow(fuelFlow,fired),water,phase);
     }
-    /** A kettle's tube side's heat (the kettle's package). */
-    public void kettle(BoilerOperation.Heat value){kettle=Objects.requireNonNull(value);}
-
     private BoilerOperation.Heat of(FluidDeviceSpec.Heater heater) {
-        return switch(heater){case SOLID->solid;case FUEL->fuel;case ELECTRIC->electric;case PROCESS,COLUMN->kettle;};
+        return switch(heater){case SOLID->solid;case FUEL->fuel;case ELECTRIC->electric;case PROCESS,COLUMN->NONE;};
     }
     @Override public double give(long unit,FluidDeviceSpec.Heater heater,double wanted,long tick){return of(heater).give(unit,heater,wanted,tick);}
     @Override public double fuel(long unit,FluidDeviceSpec.Heater heater,double firing){return of(heater).fuel(unit,heater,firing);}
