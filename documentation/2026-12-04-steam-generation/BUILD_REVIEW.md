@@ -1824,7 +1824,26 @@ Start commit `ea70d168f` (the batch tip; the select base). Commits, in order:
       because `TutorialTriggers` changed; WP10 touches no material or reaction file.
 - Not run: select's "gametest due" (`FluidNetwork` changed) and "campaign due" lines, which belong to the build
   thread and the final lane. No GameTest places a boiler page.
-- After WP4 merges, the 51 failures are expected to pass. The classes to run again are the failed ones.
+- **After WP4's merge** (`da5d05578`, batch tip `9e066b0b7`): `select --since 9e066b0b7` picked the same set (444 test
+  classes, holdGates 7, equipmentGates 14; 625 lines), at `609e99ab1`.
+  - **Run 3:** 276 classes, 1800 tests, then test executor 8 died of the same C2 fault on `Stills::arrive` (it
+    reproduces; `hs_err` in `tmp/wp10/`). Failures: the three Chinese layout gates, and `GuidePageTest`, whose
+    hard-coded chapter list lacked `steam`. The guide's door shows all ten chapters; the list is fixed in `4bf702bca`.
+    holdGates 53 tests and equipmentGates 163 tests were green.
+  - **Run 4:** the 168 classes run 3 never reached, plus the edited `GuidePageTest`: 169 classes, 1136 tests, all green.
+    That includes `GuideCoverageTest`, `GuideFileTest`, `TutorialTextTest`, `PhotoCoverageTest`, `CardViewTest`,
+    `EquipmentInfoCoverageTest` and `PageFilmsTest`. All 51 failures from before are gone, and
+    `FluidCheckpointCodecTest` now passes (the Q7 thread's fix).
+- **The renders after WP4** (`renderTutorialGuide -PtutorialGuideOnly=steam`, `tmp/wp10/renders/`) showed two
+  defects in the 320 by 240 window:
+  - The blowdown card's slider label ("Total dissolved solids target") left no room for the slider. The guide page
+    gives the slider what the label and Back leave. The labels are now one or two words, as the other cards' are:
+    "Target" and "Boiled off". The card's top line names the target in full ("Dissolved solids target: 500 mg/kg",
+    the boiler page's wording) and wraps.
+  - Fixed in `79ad8655d`, seen again: nothing cut, both sliders shown, at both sizes in both themes.
+- **Run 5**, for the fixes: `select --since 609e99ab1` at `79ad8655d`, 368 test classes, holdGates 5, equipmentGates
+  14. Result: 367 classes, 2333 tests, 3 failed (the Chinese layout gates); holdGates 51 tests and equipmentGates 163
+  tests green.
 
 ### Open points
 
