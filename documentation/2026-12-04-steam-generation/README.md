@@ -153,6 +153,11 @@ merged into it, WP4 to WP11 to come; nothing in main. Open: Q7 and the `hardness
 - 2026-12-08: WP3's level law fixed (`7d771f8f9`): it paired the level's change with the last cycle's feed and
   alternated (1.27 and 0.17 kg/s on 0.68); now the feed holds within 0.5 % and the drum its set. The due GameTests
   (12 batches) passed. Review in `BUILD_REVIEW.md`, WP3, (d).
+- 2026-12-09: WP5 built on `claude/elated-maxwell-67d99e` (`8db9ee629` to `d2ff0ef7a`): the kettle in steam service.
+  The shape field `Service` (shape fields 20, `shapes-20.snbt`); the shell registers as a boiler unit heated by its
+  tubes (`KettleHeat`: a bath at T_sat with the scaled film, the transit taken in step 2). Premise true, no fallback.
+  The 17 to 10 bar duty ratio is 0.8118 (the enthalpy share), not the plan's linear 0.80. GameTest `kettle-steam`
+  passed. Open: the stream's duty has no cap (options A to C). Review in `BUILD_REVIEW.md`, WP5.
 
 ## Code areas (planned)
 
