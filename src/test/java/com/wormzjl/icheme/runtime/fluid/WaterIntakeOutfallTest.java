@@ -40,8 +40,8 @@ class WaterIntakeOutfallTest {
      * What a run booked: per compound the exchanges at each watched boundary, and the island's inventory gain; the commits seen;
      * and per tag id the tag bookings at each watched boundary, kg, signed (into the island positive).
      */
-    record Run(Map<Long, Map<String, Double>> exchanged, Map<String, Double> gained, int commits, double drumWater, Map<Long, Map<String, Double>> tags) {
-        Run(Map<Long, Map<String, Double>> exchanged, Map<String, Double> gained, int commits, double drumWater) {this(exchanged, gained, commits, drumWater, Map.of());}
+    record Run(Map<Long, Map<String, Double>> exchanged, Map<String, Double> gained, int commits, double drumWater, Map<Long, Map<String, Double>> tags, Map<String, Double> tagsGained, Map<String, Map<String, Double>> tagsBooked) {
+        Run(Map<Long, Map<String, Double>> exchanged, Map<String, Double> gained, int commits, double drumWater) {this(exchanged, gained, commits, drumWater, Map.of(), Map.of(), Map.of());}
     }
 
     /**
@@ -51,9 +51,10 @@ class WaterIntakeOutfallTest {
     private static Run run(EventPathWorld w, long anchor, long drum, int intervals, long... watched) {
         var exchanged = new HashMap<Long, Map<String, Double>>();
         var tags = new HashMap<Long, Map<String, Double>>();
+        var booked = new TreeMap<String, Map<String, Double>>();
         for (long id : watched) {exchanged.put(id, new HashMap<>()); tags.put(id, new HashMap<>());}
         Optional<PassiveIntervalSolver.Result> seen = Optional.empty();
-        Map<String, Double> start = null;
+        Map<String, Double> start = null, startTags = null;
         int commits = 0;
         long limit = w.ledger.onlineTick() + 400L * intervals;
         while (commits < intervals) {
@@ -67,6 +68,7 @@ class WaterIntakeOutfallTest {
             var ids = w.coordinator.model(s.id()).components();
             if (start == null) {
                 start = held(s.graph(), ids);
+                startTags = heldTags(s.graph(), w.coordinator.model(s.id()).tagModel());
                 seen = s.lastResult();
                 continue;
             }
@@ -80,6 +82,8 @@ class WaterIntakeOutfallTest {
             }
             var axis = w.coordinator.model(s.id()).tagModel();
             for (var b : seen.get().tagBoundaries()) {
+                var kind = booked.computeIfAbsent(b.kind().name(), k -> new TreeMap<>());
+                for (int t = 0; t < axis.tagCount(); t++) if (b.kg().total(t) != 0) kind.merge(axis.tags().get(t).id(), b.direction() * b.kg().total(t), Double::sum);
                 var into = tags.get(b.nodeId());
                 if (into == null) continue;
                 for (int t = 0; t < axis.tagCount(); t++) if (b.kg().total(t) != 0) into.merge(axis.tags().get(t).id(), b.direction() * b.kg().total(t), Double::sum);
@@ -93,7 +97,21 @@ class WaterIntakeOutfallTest {
         for (var id : end.keySet()) gained.put(id, end.get(id) - start.getOrDefault(id, 0.));
         double water = 0;
         for (var n : s.graph().reservoirs()) if (n.id() == drum) water = n.inventory().moles()[ids.indexOf("Water")];
-        return new Run(exchanged, gained, commits, water, tags);
+        var endTags = heldTags(s.graph(), w.coordinator.model(s.id()).tagModel());
+        var tagsGained = new HashMap<String, Double>();
+        for (var id : endTags.keySet()) tagsGained.put(id, endTags.get(id) - startTags.getOrDefault(id, 0.));
+        return new Run(exchanged, gained, commits, water, tags, tagsGained, booked);
+    }
+
+    /** The tags every vessel and junction of {@code graph} holds, kg by tag id (a stock at its default contents holds the defaults). */
+    private static Map<String, Double> heldTags(PassiveNetwork graph, com.wormzjl.icheme.science.solute.TagModel axis) {
+        var out = new HashMap<String, Double>();
+        for (var n : graph.reservoirs()) {
+            if (n.kind() != PassiveNetwork.NodeKind.RESERVOIR && n.kind() != PassiveNetwork.NodeKind.JUNCTION) continue;
+            var held = n.inventory().tags() != null ? n.inventory().tags() : axis.defaults(n.inventory().moles());
+            for (int t = 0; t < axis.tagCount(); t++) out.merge(axis.tags().get(t).id(), held.total(t), Double::sum);
+        }
+        return out;
     }
 
     /** The moles every vessel and junction of {@code graph} holds, by compound id. */
@@ -171,8 +189,9 @@ class WaterIntakeOutfallTest {
     /**
      * WP1 (batch 2026-12-04-steam-generation, plan 3.2): an intake placed with the {@code minecraft:water} rule's contents states
      * them on its water, 110 mg/kg of hardness and of dissolved salts; the pure spec stays pure. A pump sends that water down a
-     * line into an outfall: the intake books 0.11 g of each tag per kg of water it gave, and the outfall books them as left
-     * in the same ratio to the water it took.
+     * line into an outfall: the intake books 0.11 g of each tag per kg of water it gave; the outfall books them as left, at
+     * most 0.11 g per kg of the water it took (the line's junctions were filled at their first flow with water at the default
+     * contents, the mint, which leaves first); and what entered less what left is what the line gained.
      */
     @Test void theIntakeStatesItsContentsAndAnOutfallBooksThemAsLeft() {
         var hard = Map.of("hardness", 1.1e-4, "dissolved_salts", 1.1e-4);
@@ -201,7 +220,11 @@ class WaterIntakeOutfallTest {
             double entered = run.tags().get(intake).getOrDefault(tag, 0.), left = -run.tags().get(out).getOrDefault(tag, 0.);
             assertEquals(1.1e-4 * gave, entered, 1e-6 * 1.1e-4 * gave, tag + " entered with the intake's water");
             assertTrue(left > 0, tag + " left at the outfall: " + run.tags());
-            assertEquals(1.1e-4, left / took, .01 * 1.1e-4, tag + " per kg of the water the outfall took");
+            assertTrue(left / took <= 1.1e-4 * (1 + 1e-9), tag + " per kg of the water the outfall took: " + left / took);
+            double bookings = 0;
+            for (var kind : run.tagsBooked().values()) bookings += kind.getOrDefault(tag, 0.);
+            assertEquals(bookings, run.tagsGained().getOrDefault(tag, 0.), 1e-9 * entered, tag + ": every node's bookings, the intake's, the outfall's and the junctions' fill (MINT), are what the line gained");
+            assertTrue(bookings - (entered - left) >= -1e-9 * entered, tag + ": beside the intake and the outfall, only a fill adds to the line: " + run.tagsBooked());
         }
     }
 

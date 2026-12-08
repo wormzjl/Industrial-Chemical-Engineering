@@ -390,7 +390,7 @@ class StockContentsTest {
      * WP1 (batch 2026-12-04-steam-generation, plan 3.1): the free water's hardness, dissolved salts, total dissolved solids and
      * conductivity, per kg of the free water. 1 kg of water with 1.1e-4 kg of hardness, 1.1e-4 kg of dissolved salts, 2.0e-4 kg
      * of salt and 0.5e-4 kg of hydrolysable chloride (both as Cl): hardness 110 and dissolved salts 110 mg/kg; TDS
-     * 110 + 110 + 1e6 x 2.5e-4 x 58.443 / 35.453 = 632.11 mg/kg (both chlorine tags times 1.648); conductivity TDS / 0.7 =
+     * 110 + 110 + 1e6 x 2.5e-4 x 58.443 / 35.453 = 632.12 mg/kg (both chlorine tags times 1.648); conductivity TDS / 0.7 =
      * 903.02 µS/cm. Without hardness or salts (a pure water) the four read 0; an oil alone reads none of them.
      */
     @Test
@@ -408,7 +408,7 @@ class StockContentsTest {
         assertEquals(110, r.waterHardness(), 1e-9);assertEquals(110, r.waterDissolvedSalts(), 1e-9);
         assertEquals(1.648, TagUnits.SODIUM_CHLORIDE_PER_CHLORINE, .0005, "sodium chloride over chlorine");
         assertEquals(110 + 110 + 1e6 * 2.5e-4 * 58.443 / 35.453, r.waterTds(), 1e-9, "the salt row joins: both chlorine tags as sodium chloride");
-        assertEquals(632.11, r.waterTds(), .005);
+        assertEquals(632.12, r.waterTds(), .005);
         assertEquals(r.waterSalt() + r.waterHardness() + r.waterDissolvedSalts(), r.waterTds(), 1e-9, "the total is the salt, hardness and dissolved salts rows");
         assertEquals(r.waterTds() / .7, r.waterConductivity(), 1e-9);assertEquals(903.02, r.waterConductivity(), .005);
         // Twice the water, the same tags: half of each reading.
@@ -429,7 +429,7 @@ class StockContentsTest {
         assertEquals(r.waterTds(), r.withPh(1.0).waterTds(), 0);assertEquals(r.waterHardness(), r.asDefault().waterHardness(), 0);
         // The view: each a number, the four on the composition card's free water group.
         var view = FluidView.Contents.of(r);
-        assertEquals(110, view.waterHardness(), 1e-9);assertEquals(632.11, view.waterTds(), .005);assertEquals(903.02, view.waterConductivity(), .005);
+        assertEquals(110, view.waterHardness(), 1e-9);assertEquals(632.12, view.waterTds(), .005);assertEquals(903.02, view.waterConductivity(), .005);
     }
 
     /**
