@@ -88,6 +88,12 @@ then whether the current rule can be improved, then for the one-row law as a pro
   not merged here): with its option on, 33 pumps, 13 compressors, 14 pressure valves and 23 filters carried flow in
   200 seeds, and seeds 55 and 70 held.
 
+- 2026-12-08: the owner said to continue. The diagnosis thread (Opus, high) builds a toy of the pocket on the
+  trace's numbers: today's rules, the row with a one-way branch, O1, O3, O4 and two combinations, validated first
+  against the review's table B. The main thread's hypothesis, to be refuted or kept: the cycle comes from the
+  valve line's column, which flips between the tank's vapour and the junction's crude, not from the valve's mode
+  rules. No Gradle run, no production change.
+
 ## Code areas (if it is built)
 
 `science/fluid/network/`: `FlowControl.Mode`, `StepEquations.edgeRows`, `DeviceModes`, `PassiveStepSolver` (start modes,
