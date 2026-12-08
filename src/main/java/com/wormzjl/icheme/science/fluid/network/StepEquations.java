@@ -437,6 +437,21 @@ final class StepEquations implements SparseNewton.Equations {
             // balance, 429851 Pa against the 439082 Pa its water column demands). On a flat island dz is zero and the
             // choice multiplies nothing. The rule is {@link PassiveStepSolver#columnFromFirst}, which the start estimate states too.
             columnEnds[edge]=only>=0?only:columnFromFirst(first,second,difference,dz,initialPoint[edgeOffset+edge]>=0)?0:1;
+            // SINGLE-USE PROBE (step P0 reach count, O3): counting only. One-way: a mover or a valve that is not bare (forward
+            // only), or a line with exactly one blocked direction; the allowed direction's donor is the first end, or the second
+            // for a line whose forward direction is blocked.
+            if(SolverDiagnostics.ENABLED){
+                var probeControl=pipe.control();boolean probeDevice=probeControl instanceof FlowControl.Mover||probeControl instanceof FlowControl.Valve probeValve&&!probeValve.bare();
+                boolean probeForwardBlocked=pipe.blocked(1),probeReverseBlocked=pipe.blocked(-1);
+                if(probeDevice&&!probeForwardBlocked||!probeDevice&&probeForwardBlocked!=probeReverseBlocked){
+                    SolverDiagnostics.o3Choices.increment();
+                    if(only>=0)SolverDiagnostics.o3Forced.increment();
+                    else if(columnEnds[edge]!=(probeDevice||probeReverseBlocked?0:1)){
+                        SolverDiagnostics.o3NotDonor.increment();
+                        if(Math.abs(first-second)*GRAVITY*Math.abs(dz)>1)SolverDiagnostics.o3NotDonorOver1Pa.increment();
+                    }
+                }
+            }
         }
         segments=startSegments();
     }

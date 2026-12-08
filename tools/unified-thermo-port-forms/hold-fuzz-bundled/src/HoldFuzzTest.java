@@ -750,7 +750,12 @@ class HoldFuzzTest {
                     // WPC-2: the tag pass, the reactions and the exchanges at an interval's start.
                     "tagPasses","tagSolves","reactionEvaluations","reactionPlans","speciationExchanges","solidExchanges","saltExchanges","accountExchanges",
                     // Batch 2026-12-08-valve-law, step 0: a flow valve's mode changes, failure openings and regulated balances.
-                    "valveModeChanges","valveFailureOpenings","valveBalanceRestarts","flowValveSolves","flowValvePasses"))
+                    "valveModeChanges","valveFailureOpenings","valveBalanceRestarts","flowValveSolves","flowValvePasses",
+                    // SINGLE-USE PROBE (batch 2026-12-08-flow-valve-pocket-hold, step P0 reach count): reverted after the one run.
+                    "o4Mints","o4MintsWithFluidGuess","o4SizedJunctions","o4Undriven","o4UndrivenAmbient","o4UndrivenFluid","o4UndrivenFluidMilligrams",
+                    "o3Choices","o3Forced","o3NotDonor","o3NotDonorOver1Pa",
+                    "o1FlowValves","o1UpstreamSealed","o1UpstreamSealedRunning","o1DownstreamSealed","o1DownstreamSealedRunning",
+                    "flickerAcceptedSolves","flickerSolves","flickerLines","flickerSolvesOver100Pa","flickerLinesOver100Pa"))
                 // restIntervals and restStops exist from t16 (2026-10-13) on; older code under test has no such counter.
                 try{report.append(' ').append(name).append('=').append(sample.value(name));}catch(IllegalArgumentException absent){}
             for(var name:RUNTIME_COUNTERS)report.append(' ').append(name).append('=').append(runtime.getOrDefault(name,0L));
