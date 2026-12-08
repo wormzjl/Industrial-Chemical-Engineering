@@ -135,6 +135,9 @@ sections 7.5 and 3.1a), each awaiting the owner. Q8 decided: A.
   `dissolved_salts`, `minecraft:water`'s contents on converters and the intake, the free water's hardness, dissolved
   salts, TDS and conductivity readings, the closed bicarbonate pH law; on the owner's word, state format 57 names its
   tags (no reader for 56) and the hold captures were written again. Review in `BUILD_REVIEW.md`, WP1.
+- 2026-12-08: WP2 built (fouling by hardness, S3 and S5; branch `claude/funny-stonebraker-57cbaa`, not merged):
+  water rows scale by the colder end's hardness, the hottest solved wall picks the row, a side boiling dry ends at the
+  cap times its hardness share (flow direction added, open to veto); `BUILD_REVIEW.md` WP2.
 
 ## Code areas (planned)
 

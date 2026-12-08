@@ -348,7 +348,9 @@ class IntegrityTest {
 
     @Test
     void aFlowingHeatSideFoulsTowardItsAsymptote() {
-        var rig = plant(1, nitrogen(101325), 1, 0, false);
+        // Water of the intake's hardness (batch 2026-12-04-steam-generation): the row as before the hardness scaled it.
+        var rig = waterSide(hard(water(298.15, 2e5, PassiveNetwork.NodeKind.GENERATOR), FoulingLaw.INTAKE_HARDNESS),
+                hard(water(298.15, 101325, PassiveNetwork.NodeKind.VOID), FoulingLaw.INTAKE_HARDNESS), 1, null);
         rig.booked();
         rig.cadence(MachineHealth.CADENCE);
         assertEquals(0, rig.integrity.fouling(SIDE), "the first cadence only reads the flow");
@@ -366,6 +368,101 @@ class IntegrityTest {
         still.cadence(MachineHealth.CADENCE);
         still.cadence(20 * 3600);
         assertEquals(0, still.integrity.fouling(SIDE));
+    }
+
+    // Batch 2026-12-04-steam-generation, plan 3.7 (WP2): scale by hardness, read at the colder end; S3 a side that boils dry; S5 the row by the wall.
+
+    /** {@code kelvin} water at {@code pascal}, one mole, as node {@code SUPPLY} (a generator) or {@code DRAIN} (any other kind). */
+    private static PassiveNetwork.Reservoir water(double kelvin, double pascal, PassiveNetwork.NodeKind kind) {
+        var n = new double[MODEL.componentCount()];
+        n[n.length - 1] = 1;
+        var state = MODEL.flashTP(kelvin, pascal, n, () -> {
+        });
+        return new PassiveNetwork.Reservoir(kind == PassiveNetwork.NodeKind.GENERATOR ? SUPPLY : DRAIN, 0, state, kind);
+    }
+
+    /** {@code node} with its defaults and {@code kgPerKg} kg of hardness per kg of its water. */
+    private static PassiveNetwork.Reservoir hard(PassiveNetwork.Reservoir node, double kgPerKg) {
+        var axis = MODEL.tagModel();
+        int h = axis.indexOf("hardness"), w = axis.water();
+        assertTrue(h >= 0, "the model's tag axis holds the hardness");
+        var moles = node.inventory().moles();
+        var kg = axis.defaults(moles).kg();
+        kg[h][w] = kgPerKg * moles[w] * axis.molarMassAt(w);
+        return new PassiveNetwork.Reservoir(node.id(), node.elevation(), node.state(), node.kind(),
+                node.inventory().withTags(com.wormzjl.icheme.science.solute.TagSet.of(kg, moles.length)));
+    }
+
+    /** A heat side alone from {@code first} to {@code second}, {@code flow} kg/s, its law {@code heat} (null: none). */
+    private static Rig waterSide(PassiveNetwork.Reservoir first, PassiveNetwork.Reservoir second, double flow, HeatLaw heat) {
+        var pipe = new PassiveNetwork.Pipe(PhysicalFluidTopology.sideIdentity(SIDE), 0, 1, HeatSides.tubePassage(1, 6));
+        if (heat != null) pipe = pipe.withHeat(heat);
+        return new Rig(1, List.of(side()), new PassiveNetwork(List.of(first, second), List.of(pipe)), new double[]{flow});
+    }
+
+    /** The deposit after one flowing hour on {@code rig}: the first cadence reads the flow, the second books the hour. */
+    private static double anHour(Rig rig) {
+        rig.booked();
+        rig.cadence(MachineHealth.CADENCE);
+        rig.cadence(20 * 3600);
+        return rig.integrity.fouling(SIDE);
+    }
+
+    private static double towards(double end) {
+        return FoulingLaw.step(0, end, 3600, 500);
+    }
+
+    /**
+     * The hardness is read at the side's colder end (the water arriving): twice the intake's there and none at the hotter end
+     * lays twice the row, the warm one by the hotter end's 57 °C; a stock without tags holds no hardness and lays none
+     * (0.000175 before the hardness scaled the row).
+     */
+    @Test
+    void aWaterSideScalesByTheHardnessOfItsColderEnd() {
+        double h = FoulingLaw.PLACEHOLDER_SHARE;
+        var cold = hard(water(298.15, 2e5, PassiveNetwork.NodeKind.GENERATOR), 2 * FoulingLaw.INTAKE_HARDNESS);
+        var hot = water(330.15, 101325, PassiveNetwork.NodeKind.VOID);
+        assertEquals(towards(h * FoulingLaw.WARM_WATER * 2), anHour(waterSide(cold, hot, 1, null)), 1e-15, "the colder end's hardness, twice the warm row");
+        assertEquals(towards(h * FoulingLaw.WARM_WATER * 2), anHour(waterSide(hot, cold, -1, null)), 1e-15, "whichever end of the pipe it is");
+        var plain = water(298.15, 2e5, PassiveNetwork.NodeKind.GENERATOR);
+        assertEquals(0, anHour(waterSide(plain, water(298.15, 101325, PassiveNetwork.NodeKind.VOID), 1, null)), "a stock without tags: no hardness, no scale");
+        assertEquals(0, anHour(waterSide(hard(plain, 0), water(298.15, 101325, PassiveNetwork.NodeKind.VOID), 1, null)), "condensate: none");
+    }
+
+    /**
+     * S3: a side whose water arrives liquid at its colder end and leaves as steam at its hotter end ends at the cap times its
+     * hardness over the intake's (0 before); the same ends with the flow the other way (steam condensing) lay none.
+     */
+    @Test
+    void aSideThatBoilsDryEndsAtTheCapTimesItsHardnessShare() {
+        var feed = hard(water(298.15, 2e5, PassiveNetwork.NodeKind.GENERATOR), FoulingLaw.INTAKE_HARDNESS);
+        var steam = water(450, 101325, PassiveNetwork.NodeKind.VOID);
+        assertEquals(0, steam.state().aqueousAmountsView()[MODEL.componentCount() - 1], "the hotter end holds no liquid water");
+        assertEquals(towards(FoulingLaw.CAP), anHour(waterSide(feed, steam, 1, null)), 1e-15, "intake water boiled dry: the cap");
+        var half = hard(water(298.15, 2e5, PassiveNetwork.NodeKind.GENERATOR), FoulingLaw.INTAKE_HARDNESS / 2);
+        assertEquals(towards(FoulingLaw.CAP / 2), anHour(waterSide(half, steam, 1, null)), 1e-15, "half the hardness: half the cap");
+        assertEquals(0, anHour(waterSide(feed, steam, -1, null)), "steam condensing towards the colder end boils nothing dry");
+        assertEquals(0, anHour(waterSide(hard(feed, 0), steam, 1, null)), "condensate boiled dry: none");
+    }
+
+    /**
+     * S5: on a side with a solved wall (a heat side with a partner) the hottest wall cell picks the row: 30 °C water on a 70 °C
+     * wall lays the warm row (0.000175 before), 60 °C water on a 40 °C wall the cool one (0.00035 before); a side without a
+     * partner keeps the stream's temperature.
+     */
+    @Test
+    void theHottestSolvedWallPicksTheWaterRow() {
+        double h = FoulingLaw.PLACEHOLDER_SHARE;
+        var cool = hard(water(303.15, 2e5, PassiveNetwork.NodeKind.GENERATOR), FoulingLaw.INTAKE_HARDNESS);
+        var coolOut = hard(water(303.15, 101325, PassiveNetwork.NodeKind.VOID), FoulingLaw.INTAKE_HARDNESS);
+        var hotWall = new HeatSide(1, HeatCurve.Films.DEFAULT, new double[]{320, 343.15}, 0, 0, 7, 1);
+        assertEquals(towards(h * FoulingLaw.WARM_WATER), anHour(waterSide(cool, coolOut, 1, hotWall)), 1e-15, "a 70 °C wall under 30 °C water: the warm row");
+        var alone = new HeatSide(1, HeatCurve.Films.DEFAULT, new double[]{320, 343.15}, 0, 0);
+        assertEquals(towards(h * FoulingLaw.WATER), anHour(waterSide(cool, coolOut, 1, alone)), 1e-15, "no partner, no solved wall: the stream's 30 °C");
+        var warm = hard(water(333.15, 2e5, PassiveNetwork.NodeKind.GENERATOR), FoulingLaw.INTAKE_HARDNESS);
+        var warmOut = hard(water(333.15, 101325, PassiveNetwork.NodeKind.VOID), FoulingLaw.INTAKE_HARDNESS);
+        var coolWall = new HeatSide(1, HeatCurve.Films.DEFAULT, new double[]{313.15, 310}, 0, 0, 7, 1);
+        assertEquals(towards(h * FoulingLaw.WATER), anHour(waterSide(warm, warmOut, 1, coolWall)), 1e-15, "a 40 °C wall under 60 °C water: the cool row");
     }
 
     @Test
@@ -479,7 +576,9 @@ class IntegrityTest {
      */
     @Test
     void aDepositStepQueuesOneRestateAfterItsFactsReachTheLedger() {
-        var rig = plant(1, nitrogen(101325), 1, 0, false);
+        // Water of the intake's hardness (batch 2026-12-04-steam-generation): the step's hours as before the hardness scaled the row.
+        var rig = waterSide(hard(water(298.15, 2e5, PassiveNetwork.NodeKind.GENERATOR), FoulingLaw.INTAKE_HARDNESS),
+                hard(water(298.15, 101325, PassiveNetwork.NodeKind.VOID), FoulingLaw.INTAKE_HARDNESS), 1, null);
         rig.settings = new Integrity.Settings(true, 20, true, true, true, 10);
         rig.booked();
         rig.cadence(MachineHealth.CADENCE);
@@ -1014,7 +1113,7 @@ class IntegrityTest {
         double share = 1e-3, erosion = com.wormzjl.icheme.science.integrity.ErosionLaw.wall(Metallurgy.CARBON_STEEL, share, 2);
         var wall = rig.integrity.wall(SIDE);
         System.out.printf(Locale.ROOT, "WP5_FINES share %.4e, erosion %.6e mm/y at 2 m/s (wall %s %.6e), particulate asymptote %.4e m2K/W%n",
-                share, erosion, wall.mechanism(), wall.rate(), FoulingLaw.asymptote(new com.wormzjl.icheme.science.integrity.CorrosionDigest(480, false, true, 0, 0, 0, 0, 0, 0, 0, 0), share));
+                share, erosion, wall.mechanism(), wall.rate(), FoulingLaw.asymptote(new com.wormzjl.icheme.science.integrity.CorrosionDigest(480, false, true, 0, 0, 0, 0, 0, 0, 0, 0), share, 0, false, 480));
         assertEquals(Mechanism.EROSION, wall.mechanism(), "the fines erode the wall");
         assertEquals(erosion, wall.rate(), 1e-9 * erosion, "1 g/kg at 2 m/s");
         // Without the fines the share is today's: none.

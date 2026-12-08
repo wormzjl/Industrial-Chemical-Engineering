@@ -92,4 +92,33 @@ class FoulingEffectTest {
         // A liquid film of 5000 behind 1 m²K/kW leaves 833: less conductance per face at every draught.
         for (double draught : new double[]{.25, .6, 1}) assertTrue(air.films(draught).liquid() < HeatSides.AIR.films(draught).liquid());
     }
+
+    /**
+     * Scale by hardness (batch 2026-12-04-steam-generation, plan 3.7 table): condensate, intake water once through, tower water at
+     * 2.5 and 5 cycles, end values on the cool and the warm row; FOULED is 0.0005. The key is the temperature given (S5): 30 °C
+     * water on a 70 °C wall lays the warm row; a side that boils dry ends at the cap times its hardness share (S3).
+     */
+    @Test
+    void hardnessScalesTheWaterRowsOfThePlansTable() {
+        var water = new com.wormzjl.icheme.science.integrity.CorrosionDigest(303.15, true, false, 0, 0, 0, 0, 0, 0, 0, 0);
+        double cool = 303.15, warm = 343.15;
+        // mg/kg, cool row's end value, warm row's.
+        double[][] rows = {{0, 0, 0}, {110, .000175, .00035}, {275, .0004375, .000875}, {550, .000875, .00175}};
+        for (var row : rows) {
+            double hardness = row[0] * 1e-6;
+            assertEquals(row[1], FoulingLaw.asymptote(water, 0, hardness, false, cool), 1e-15, row[0] + " mg/kg, cool row");
+            assertEquals(row[2], FoulingLaw.asymptote(water, 0, hardness, false, warm), 1e-15, row[0] + " mg/kg, warm row");
+        }
+        assertTrue(FoulingLaw.asymptote(water, 0, 275e-6, false, cool) < FoulingLaw.FOULED, "tower water at 2.5 cycles: cool walls under FOULED");
+        assertTrue(FoulingLaw.asymptote(water, 0, 275e-6, false, warm) > FoulingLaw.FOULED, "and warm walls over");
+        assertEquals(FoulingLaw.CAP, FoulingLaw.asymptote(water, 0, 1, false, warm), "never above the cap");
+        var dry = new com.wormzjl.icheme.science.integrity.CorrosionDigest(450, false, false, 0, 0, 0, 0, 0, 0, 0, 0);
+        assertEquals(0, FoulingLaw.asymptote(dry, 0, 110e-6, false, 450), "steam lays nothing");
+        assertEquals(FoulingLaw.CAP, FoulingLaw.asymptote(dry, 0, 110e-6, true, 450), 1e-18, "boiled dry on intake water: the cap");
+        assertEquals(FoulingLaw.CAP / 2, FoulingLaw.asymptote(dry, 0, 55e-6, true, 450), 1e-18, "on half its hardness: half");
+        assertEquals(FoulingLaw.CAP, FoulingLaw.asymptote(dry, 0, 550e-6, true, 450), "never above the cap");
+        assertEquals(0, FoulingLaw.asymptote(dry, 0, 0, true, 450), "condensate boiled dry: none");
+        double hours = -500 * Math.log(1 - FoulingLaw.FOULED / FoulingLaw.CAP);
+        assertEquals(144, hours, .5, "FOULED after 144 h of the default 500 h on intake water");
+    }
 }

@@ -89,4 +89,25 @@ public final class StockDigest {
                 kw, basis * tags.mol(held, indices.acidIon()), basis * tags.mol(held, indices.baseIon()), basis * tags.mol(held, indices.caustic()),
                 basis * tags.mol(held, indices.hardness()));
     }
+
+    /**
+     * {@code state}'s hardness, kg per kg of its free water (batch 2026-12-04-steam-generation, plan 3.7): tag {@code hardness} of
+     * {@code tags} in {@code held}, on the holdup's {@code heldMoles}, scaled onto the state's basis by the state's moles over
+     * the holdup's (a junction's relaxation state, as {@link #of} reads the tags), over the kg of water in the state's aqueous
+     * liquid (the free water the digest's {@code wet} reads). 0 with no tags, no such tag, no free water or a ratio that is not
+     * finite.
+     */
+    public static double hardness(Phases state, @Nullable TagModel tags, @Nullable TagSet held, @Nullable double[] heldMoles, int hardness) {
+        if (tags == null || held == null || heldMoles == null || hardness < 0) return 0;
+        var v = state.vapour(); var l = state.liquid(); var a = state.aqueous();
+        int water = tags.water();
+        if (water < 0 || water >= a.length) return 0;
+        double sum = 0, held0 = 0;
+        for (int c = 0; c < v.length; c++) sum += v[c] + l[c] + a[c];
+        for (double m : heldMoles) held0 += m;
+        double free = a[water] * tags.molarMassAt(water);
+        if (!(held0 > 0) || !(sum > 0) || !(free > 0)) return 0;
+        double perKg = held.total(hardness) * (sum / held0) / free;
+        return perKg > 0 && Double.isFinite(perKg) ? perKg : 0;
+    }
 }

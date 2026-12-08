@@ -969,11 +969,48 @@ public final class Integrity {
         w.corrodingInside = in.mechanism();
         if (w.kind == Kind.HEAT_SIDE) {
             w.flowing = edge >= 0 && Math.abs(view.flows[edge]) > IDLE_FLOW;
-            w.asymptote = FoulingLaw.asymptote(digest, share);
+            w.asymptote = FoulingLaw.asymptote(digest, share, hardness(cold != null ? cold : node, view), boilsDry(g, view, edge, cold, node, colder, digest),
+                    keyTemperature(g, edge, digest));
             w.oil = digest.oil();
         }
     }
 
+
+    /**
+     * The hardness of the water arriving at a heat side, kg per kg of {@code node}'s free water (batch 2026-12-04-steam-generation,
+     * plan 3.7): its stock's {@code hardness} tag on the state's basis ({@link com.wormzjl.icheme.science.integrity.StockDigest#hardness});
+     * 0 for no node, a stock with no tags or a list without the tag.
+     */
+    private double hardness(PassiveNetwork.Reservoir node, View view) {
+        if (node == null || node.inventory().tags() == null || view.tags == null) return 0;
+        var state = node.state();
+        var phases = new com.wormzjl.icheme.science.integrity.StockDigest.Phases(state.vaporAmountsView(), state.liquidAmountsView(), state.aqueousAmountsView(), state.temperature(), state.pressure());
+        return com.wormzjl.icheme.science.integrity.StockDigest.hardness(phases, view.tags, node.inventory().tags(), node.inventory().moles(), contents(view).hardness());
+    }
+
+    /**
+     * Whether the heat side at {@code edge} boils its water dry (S3 of batch 2026-12-04-steam-generation): its colder end is wet,
+     * its hotter end is not, and the flow leaves the colder end, so the water arrives liquid and leaves as vapour. A condensing
+     * side (steam in at the hotter end, condensate out at the colder) is not.
+     */
+    private static boolean boilsDry(PassiveNetwork g, View view, int edge, PassiveNetwork.Reservoir cold, PassiveNetwork.Reservoir hot,
+                             com.wormzjl.icheme.science.integrity.CorrosionDigest colder, com.wormzjl.icheme.science.integrity.CorrosionDigest hotter) {
+        if (edge < 0 || cold == null || hot == null || cold == hot || !colder.wet() || hotter.wet()) return false;
+        var pipe = g.pipes().get(edge);
+        double flow = view.flows[edge];
+        if (!(Math.abs(flow) > IDLE_FLOW)) return false;
+        return g.reservoirs().get(flow > 0 ? pipe.first() : pipe.second()) == cold;
+    }
+
+    /**
+     * The temperature that picks a water side's cool or warm row, K (S5 of batch 2026-12-04-steam-generation): the side's hottest
+     * wall cell where its law is a heat side with a partner (a wall the relay solved), else the stream's ({@code digest}'s).
+     */
+    private static double keyTemperature(PassiveNetwork g, int edge, com.wormzjl.icheme.science.integrity.CorrosionDigest digest) {
+        if (edge >= 0 && g.pipes().get(edge).heat() instanceof com.wormzjl.icheme.science.fluid.network.HeatSide side && side.coupled() && side.cells() > 0)
+            return side.hottestWall();
+        return digest.temperature();
+    }
 
     /**
      * The corrosion digest of {@code node}'s last state ({@link CorrosionDigest#EMPTY} for none). A stock with its own contents

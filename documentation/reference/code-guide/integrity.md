@@ -222,8 +222,11 @@ stopped and leaving the trays' fouling, the column runs again), `FluidFactsCompa
   water speed of the drop `sqrt(2Δp/1000)`, `σ_id = 1 + 0.8 (min(P1 − Pv, 20.7 bar)/5.97 bar)^0.11`; from σ 1 to 1.3 the
   value at 1.3 times `(σ − 1)/0.3`. Its flashing `α w_l (v_m/30)^2.6`. The trim books the three summed.
 - Fouling cap 0.002 m²K/W, step 5e-5, `FOULED` from 0.0005, deposit conductivity 1 W/mK; the end value `Rf∞` is half the
-  TEMA anchor (`PLACEHOLDER_SHARE`): water 0.000175 (0.00035 above 50 °C), oil 0, plus half of `min(0.0005, 0.02 φ)`
-  for solids. An oil's coke is the threshold law's: `F = a Re^-0.66 Pr^-0.33 exp(−4811/T)`, `R = c τ_w`, a 0.001763,
+  TEMA anchor (`PLACEHOLDER_SHARE`): water 0.000175 (0.00035 above 50 °C) times its hardness over the intake's 110 mg/kg
+  (`INTAKE_HARDNESS`; read per kg of free water at the side's colder end), oil 0, plus half of `min(0.0005, 0.02 φ)`
+  for solids. The 50 °C key is the side's hottest solved wall cell where its law is a `HeatSide` with a partner, else the
+  hotter end's temperature. A side whose water arrives liquid at its colder end and leaves as vapour at its hotter end
+  (the flow from the wet end) ends at `0.002 min(1, hardness/110 mg/kg)`. An oil's coke is the threshold law's: `F = a Re^-0.66 Pr^-0.33 exp(−4811/T)`, `R = c τ_w`, a 0.001763,
   c 4.875e-12 per Pa (the medium crude at 623.15 K and 1 m/s: Re 56 442, Pr 8.18, τ_w 1.65 Pa, FOULED in 500 h), from
   473.15 K. On a heat side its converted mass splits: the part `max(0, F − R)/F` goes to the wall (a `DEPOSIT` boundary of
   the tag ledger, 1200 kg/m³ at 1 W/mK), the rest leaves as `coke_fines`. The sizer designs a coking oil side on `FOULED`
