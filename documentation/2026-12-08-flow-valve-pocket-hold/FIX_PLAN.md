@@ -35,14 +35,17 @@ forward head on the other: the line above is reopened, the valve closes, reopens
 | O1: solve starts where a flow valve's upstream side is sealed and the valve starts open or regulating | 523 | 4.4 % of the 11,875 flow-valve starts |
 | Lines at rest whose column flipped beside a junction step above 100 Pa | 107 accepted solves | 0.55 % of 19,433 |
 
-The counts are per compile and per pass, not per distinct junction or line.
+The counts are per compile and per pass, not per distinct junction or line: a junction compiled again counts again,
+its mass too. The O4 counter takes every junction that is undriven at the compile and built on a fluid the island
+holds. It does not split seed 156's kind (a dead end no flow reaches) from a junction at rest between ends that hold
+fluid, where the kept fluid may be the right content.
 
 ## 4. The options
 
 | | O4: the junction's content | O3: the column | O1: the start rule |
 |---|---|---|---|
 | The change | A junction the island's balance leaves undriven is a placeholder, whatever it was built on | A one-way device's line stands in its upstream end's column | A one-way flow valve starts closed when its upstream side is sealed (D58 extended) |
-| What forces it | Physics: a placement puts nothing in a junction, and nothing washes a guess out of a dead end. It is also what `AGENTS.md` states: a junction on an empty line fills when flow first reaches it, booked as `MINT` | The mod's one-way rule: nothing enters such a line from downstream | Nothing forces it: it is a choice among consistent states |
+| What forces it | For seed 156's kind, physics: a placement puts nothing in a junction, and nothing washes a guess out of a dead end. For the other undriven junctions it is not shown. Two readings stand (below the table) | The mod's one-way rule: nothing enters such a line from downstream | Nothing forces it: it is a choice among consistent states |
 | Structure | Removes a condition in `mintJunctions` (one rule for every undriven junction) | Adds a case to the column choice | Adds a case to a start rule |
 | What it changes today | The sentence of D46 and D55 "one built on a fluid the island holds keeps that fluid as its guess" | Nothing an owner decision states | The scope of D58 |
 | Toy | Solves every step; one reopen and a second solve on the way | Solves every step; one reopen on coarse steps | Solves every step; no reopen |
@@ -52,11 +55,24 @@ The counts are per compile and per pass, not per distinct junction or line.
 Not options: the valve row with or without a one-way branch (toy: singular; `../2026-12-08-valve-law/VALVE_LAW_PLAN.md`
 section 11); the review's O2 (it ignores the junction's content as a supply, which physics does not allow).
 
+**The two readings of a fluid-built junction (O4 is the owner's ruling).**
+
+- **Today's code, option (z4) of 2026-11-25** (`../2026-11-27-port-lines-and-desalter-unit/README.md`): a junction
+  built on an empty vessel's ambient is a placeholder that takes what first reaches it. It answered "no nitrogen in
+  the system": fittings built on nitrogen had sent it into the vessel. A junction built on a fluid the island holds
+  "keeps that fluid as its guess, as before". The records of that batch show no weighing of the wider rule and no
+  reason against it (read by a search of its documents, not in full).
+- **`AGENTS.md`:** "A junction built on an empty line is filled when flow first reaches it. That fill is a mint."
+  Seed 156's junction stood on an empty line and was filled at the compile, with no record.
+
+A placeholder holds a pressure and no fluid, so O4 puts no nitrogen back into a line.
+
 ## 5. Recommendation
 
-**O4 as the fix, proven by the test world.** It removes the cause that is wrong on its own: 294 kg of fluid in 199
-seeds that no source delivered and no record books. It deletes a special case instead of adding one, and it makes
-the code do what `AGENTS.md` already says. The ruling on D46 and D55 is the owner's.
+**O4 as the fix, built against the red test world.** For seed 156's kind it removes the cause that is wrong on its
+own: a dead-end junction holding 5.85 kg that no flow delivered and no record books. It deletes a special case
+instead of adding one. Whether it is right for every undriven junction is not shown; the build's first step is to
+split the 265 by kind before anything changes. The ruling is the owner's.
 
 - **Not shown:** that O4 alone turns the test world green. In the toy the step still passes through one reopened
   solve, and the real run failed in that kind of solve in ways the toy does not model (13 of 20 failures). If the
@@ -67,22 +83,29 @@ the code do what `AGENTS.md` already says. The ruling on D46 and D55 is the owne
 
 ## 6. Build outline for O4 (one thread, Opus high; the brief is written after the owner's choice)
 
+0. Before any change: split the 265 by kind with the probe of `3ee695412` extended (a dead end, or a junction
+   between ends that hold fluid), on the same 199 seeds. If the second kind is common, report before building: the
+   rule may need to be "undriven and no open line to a fluid" instead of "undriven".
 1. `PassiveNetwork.mintJunctions` (lines 121 to 133): mark every unsized junction with `mint.placeholders()[i]`,
    dropping the test `built.inventory().placeholder()`. Restate its comment and the one at `PhysicalFluidTopology`
    843. Read first what else reads a junction's built guess (`sizeJunctionHoldups`, `StartSeeds.arrivingPhases`,
    `StartSeeds.minted`) so that a placeholder built on a fluid is taken and booked as one built on the ambient is.
-2. Expected: the test world passes: no hold to tick 3,400, no flow through the valve, the upper tank empty, and the
-   junction above the valve a placeholder with no stock.
+2. Expected: the test world passes: no hold, no flow through the valve, the upper tank empty, and the junction above
+   the valve a placeholder with no stock. The test ends at tick 3,400: past the reopen, before the end state near
+   2.3 bar. Its flow and empty-tank assertions have never run, and the end state needs a later end tick in the fix
+   run.
 3. Conservation stays exact: the mass no longer placed at a sizing was never booked (D46); a later first arrival is
    one `MINT` record at the fitting.
 4. Tests: the test world's class; then the classes `affected.mjs select --since <start>` picks. Every moved reference
    is listed with its old and new value. A `FULL` line is reported, not run.
 5. One 200-seed quick check with flow valves on, without seed 156 (its proof is the test world): the clean count
-   stays 199, `refused=0`, and the count of undriven junctions with a guessed fluid reads 0.
+   stays 199 and `refused=0`.
 6. Documents: this folder, the code guide's fluid-step chapter, `CHANGELOG.md` at the merge.
 7. Pitfalls: a junction undriven at the compile but reached later must start as the ambient placeholder does today
    (the 812 kg nitrogen case of D55 is the precedent); a replacement of one structure carries junction states
-   (`withJunctionStates`) and must not turn a carried fluid into a placeholder.
+   (`withJunctionStates`) and must not turn a carried fluid into a placeholder; in the reopened solve the first
+   pass still sends vapour up the open valve, now into a placeholder, so read where a placeholder's take is decided:
+   a pass that is undone must book no `MINT`.
 
 ## 7. Open, not part of this fix
 
