@@ -48,3 +48,28 @@ COUNTERS implicitSolves=20761 activeSetPasses=23388 newtonSolves=28826 newtonIte
 | Seed | Class | Layout has `fvalve[` | Island shows a `ControlValve` | Last mode |
 |---|---|---|---|---|
 | none (200 clean) | | | | |
+
+## Flow valve validity (main thread's addition, from the first run's verbose log)
+
+The first 200-seed run already had `-PholdFuzzVerbose=true`, and each seed replays exactly. So a second run on the 81 seeds would print the same
+island descriptions. I read them from that run's Gradle log and made no second run. The three counters for the 81-seed subset equal the
+200-seed values, 3, 0 and 3: a counter needs a mass-flow `ControlValve`, and the other 119 seeds have none. Only `activeSetPasses` for the
+subset is not known.
+
+Flow-valve connections in the 420 end islands, by last mode (average flow over the last interval):
+
+| Last mode | Connections | Average flow above 1e-9 kg/s | Seed, target, average flow |
+|---|---|---|---|
+| `VALVE_REGULATING` | 1 | 1 | 145: 0.2 kg/s, 0.2 |
+| `VALVE_OPEN` | 2 | 2 | 4: 2 kg/s, 0.0799; 55: 20 kg/s, 0.00532 |
+| `CLOSED` | 1 | 0 | 185: 2 kg/s, 0 |
+| other | 0 | 0 | |
+| no result | 0 | 0 | |
+
+- 99 of the 103 placed flow valves are no `ControlValve` connection at the end. From the layouts:
+  - 85 have a neighbour on only one face of their axis. The generator puts a device at the far end of its run, so they are dead ends that no flow can pass.
+  - 18 have pipes on both faces, and 4 of these are the connections above. I did not trace why the other 14 are not in an island.
+- Upright flow valves: control kept (the game fits a control valve on an upright straight pipe). This touched 22 of the 103, and none was registered `Passive`.
+- Target edits on a valve that carried flow: the end states cannot show flow at the time of an edit. The 4 valves in islands each took all 3 edits
+  (control revision 4), so at most 12 of the 247 edits reached a valve in an island. The 3 that had flow at the end took 9 of them. The other 235
+  edits went to valves in no end island.
