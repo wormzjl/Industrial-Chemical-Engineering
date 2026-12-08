@@ -256,6 +256,11 @@ the chosen form, no test with a rule switched off.
 - **Step 0c, today's code.** 200 seeds with the option on. Read the counters and the holds by class.
 - **Stop rule (my proposal).** If the first counter is under 2 % of `activeSetPasses` and no hold names a valve mode,
   stop: the moved references are not worth it.
+- **Step 0 result (2026-12-08, [STEP0_COUNT_REVIEW.md](STEP0_COUNT_REVIEW.md)).** 200 seeds, no hold: 3 mode changes,
+  0 rescued passes and 3 balance restarts in 23,388 passes. The stop rule is not applied on this run: 85 of the 103 flow
+  valves stood at a dead end and 4 were in an island at the end, so the worlds did not put flow through flow valves.
+  The generator places every device at the far end of its run (`HoldFuzzTest.world`, read); the same holds for the
+  pressure valves of every stored campaign (86 drawn here, 2 in an island at the end).
 - **At the build.** The same 200 seeds on R with the plain minimum and R with the smooth minimum (three forms with
   today's). Read: holds by class, the counters above, `newtonBacktracks`, `newtonRefreshesStalled`. Then the watch-seed
   campaign and the final lane, once, for the chosen form.

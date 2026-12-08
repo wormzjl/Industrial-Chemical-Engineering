@@ -1,6 +1,7 @@
 # A flow valve on one row (2026-12-08)
 
-**Status:** Planned. A proposal waits for the owner's decision on step 0; nothing is built and no test ran.
+**Status:** Planned. Step 0 is built and ran (2026-12-08), but its count is not valid: the fuzz worlds put no flow
+through their flow valves. The law is not built. The owner's decision on a second count is open.
 
 The owner asked whether a control valve modelled as a pressure drop source makes the fluid solver easier or harder,
 then whether the current rule can be improved, then for the one-row law as a proposal with numbers.
@@ -13,11 +14,17 @@ then whether the current rule can be improved, then for the one-row law as a pro
   "the drop is 0, or the flow is on the target", with one start rule.
 - The hold-fuzz worlds hold pressure valves only, so no campaign has run a flow valve's modes and none can count their
   cost. Step 0 adds a flow-valve option to the harness and three counters.
+- Step 0's 200 seeds ran with no hold and counted 3 mode changes, 0 rescued passes and 3 balance restarts in 23,388
+  passes. That is not the cost: 85 of the 103 flow valves stood at a dead end and 4 were in an island at the end. The
+  generator places every device at the far end of its run, so a valve carries flow only where a later item joins its
+  far face. The same holds for the pressure valves of the stored campaigns (86 drawn, 2 in an island at the end).
 
 ## Documents
 
 - [VALVE_LAW_PLAN.md](VALVE_LAW_PLAN.md): the proposal. Expected behaviour, what the code does, the two forms, the toy
   numbers, the rules one by one, the results that move, the measurement and the owner's options.
+- [STEP0_COUNT_REVIEW.md](STEP0_COUNT_REVIEW.md): step 0's 200-seed run, the counters and the validity table of the
+  flow valves.
 
 ## History
 
@@ -35,15 +42,26 @@ then whether the current rule can be improved, then for the one-row law as a pro
   write to the main checkout's `research/`). Lane: fluid step
   (`PassiveStepSolver`, counters only) and tools; no other unmerged branch touched these files on that day.
 
+- 2026-12-08: step 0 merged into the batch branch (41cf3614b): the counters (ad95d4419), the harness option
+  (2ff5e4b79), the review (04ebce06e, 9cdb72157). One run, 200 seeds, option on, `-PholdFuzzVerbose=true`: clean 200,
+  refused 0, 103 flow valves, 247 target edits. The main thread read both diffs: the production change only counts;
+  with the option off the layout and the `SEED` and `SUMMARY` lines are as before (read, not run). No test of the
+  production change ran; it waits for the batch's final lane. The stop rule is not applied (see "Answer so far").
+
 ## Code areas (if it is built)
 
 `science/fluid/network/`: `FlowControl.Mode`, `StepEquations.edgeRows`, `DeviceModes`, `PassiveStepSolver` (start modes,
 pass loop, `saturates`, `couples`), `BalanceStart.BalanceNet`, `StartSeeds`; `science/fluid/diagnostics/SolverDiagnostics`;
-`tools/floating-roof-tanks/hold-fuzz-bundled/src/HoldFuzzTest.java` (step 0).
+`tools/unified-thermo-port-forms/hold-fuzz-bundled/src/HoldFuzzTest.java` (step 0).
 
 ## Open items
 
-- The owner's decision on step 0 (the plan's section 9, item 1); items 2 to 4 at the build.
-- What the valve modes cost today is not counted.
+- The owner's decision on a second count: flow valves placed in line, then the 200 seeds once more; or stop. Items 2
+  to 4 of the plan's section 9 at the build.
+- What the valve modes cost today is not counted: step 0's worlds put no flow through their flow valves.
+- The fuzz campaigns barely run a valve of either kind (dead ends). Whether the movers and filters stand the same way
+  is not counted.
+- The three counters and the harness option have no test run of their own; the option-off identity is from reading.
+- The start rule's mode choices and the moves to and from `CLOSED` are not counted by the three counters.
 - The plan's section 5 is a candidate list until the 200-seed check.
 - The drive scale's floor for a line at rest is not chosen.
