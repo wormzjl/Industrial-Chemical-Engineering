@@ -122,9 +122,9 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
      * A duty a running column owes to utility sides through their heat in transit (C6b; W4 of batch
      * 2026-11-10-column-failure-modes): the condenser's cooling water, the reboiler's heating, pumparound {@code index}'s
      * cooler. A heating utility ({@link #gives}) gives the duty, its outlet no colder than the bottoms plus the approach; a
-     * cooling one takes it, its outlet no warmer than the condensate's or the draw tray's less the approach. The condenser's
-     * water and the reboiler read all that is owed them; a pumparound's cooler reads its duty's rate over a slice
-     * ({@link #owedOverSlice}).
+     * cooling one takes it, its outlet no warmer than the condensate's or the draw tray's less the approach. Each reads what is
+     * owed it at the duty's rate over its slice ({@link #owedOverSlice}), not a cycle's lump at once (batch
+     * 2026-12-08-flow-valve-pocket-hold, O1).
      */
     record Utility(Kind kind,int index) {
         enum Kind { CONDENSER, REBOILER, PUMPAROUND }
@@ -2147,8 +2147,9 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
      * A coupled side whose partner a running column holds (C6b, W4): a utility side reads the heat the column owes it as of
      * its slice start less the fence (the transit now, less what the column booked after that), its outlet stopped at its
      * bound: a cooling side's (the condenser's water, a pumparound cooler's) below the condensate or the draw tray by the
-     * approach, the reboiler's heating above the bottoms by the approach. The condenser's water and the reboiler read all that
-     * is owed; a pumparound's cooler reads at most the rate the column asks of it over the slice ({@link #owedOverSlice}). A
+     * approach, the reboiler's heating above the bottoms by the approach. Every utility side (the condenser's water, the
+     * reboiler's heating, a pumparound's cooler) reads at most the rate the column asks of it over the slice ({@link
+     * #owedOverSlice}, on the heat's magnitude); the rest stays owed (batch 2026-12-08-flow-valve-pocket-hold, O1). A
      * side of a member the column holds otherwise moves no heat (a member whose Start found no utility side, or a save before
      * W4: its duty is the column's own).
      */
@@ -2163,9 +2164,11 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
             // backlog beyond a cycle's lump and the slice over the hold.
             double rate=rate(r,u,utility,start-fence()),excess=Math.max(0,utility.sign()*due-rate*(seconds+cycleSeconds()));
             double asked=rate+excess/condenserHoldSeconds();
-            // A pumparound's cooler is owed its heat at the duty's rate (the table's specification): a cycle's lump is on the
-            // books at once, the cooler gives it over the cycle. The rest stays owed; a backlog raises the rate asked (excess).
-            if(utility.kind()==Utility.Kind.PUMPAROUND)due=owedOverSlice(due,asked,seconds);
+            // Every utility side is owed its heat at the duty's rate: a cycle's lump is on the books at once, the condenser's
+            // water, the reboiler's heating and a pumparound's cooler each move it over the cycle, as the equipment exchanges
+            // heat continuously. The rest stays owed; a backlog raises the rate asked (excess). On the heat's magnitude: the
+            // reboiler's due is negative (its side gives).
+            due=utility.sign()*owedOverSlice(utility.sign()*due,asked,seconds);
             double bound=utility.kind()==Utility.Kind.CONDENSER?Math.max(1,condenserTemperature(u)-APPROACH_KELVIN):bound(u,table,utility);
             return utility.gives()?com.wormzjl.icheme.science.fluid.network.ExchangerRelay.Read.heating(due,seconds,bound,asked)
                     :com.wormzjl.icheme.science.fluid.network.ExchangerRelay.Read.column(due,seconds,bound,asked,drawStream(r,u,table,utility,start-fence()));
@@ -2174,9 +2177,10 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         return held!=null&&held.device().suspended()?com.wormzjl.icheme.science.fluid.network.ExchangerRelay.Read.NONE:null;
     }
     /**
-     * The heat a pumparound's cooler is handed over a slice of {@code seconds}, J: what is due, at most the rate the column asks
+     * The heat's magnitude a utility side (the condenser's water, the reboiler's heating, a pumparound's cooler) is handed over
+     * a slice of {@code seconds}, J: what is due ({@code due}, signed by {@link Utility#sign}), at most the rate the column asks
      * of it ({@code asked}, W: its share of the last cycle's duty, plus a backlog over the hold). A due below it, or negative
-     * (more taken than owed), passes whole.
+     * (more taken or given than owed), passes whole.
      */
     static double owedOverSlice(double due,double asked,double seconds){return Math.min(due,asked*seconds);}
     /**
