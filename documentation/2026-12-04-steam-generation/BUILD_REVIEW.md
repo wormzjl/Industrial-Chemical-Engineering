@@ -1101,9 +1101,11 @@ Start commit `ea70d168f` (the batch tip; the select base). Commits, in order:
 | `fbc6b7768` | this section and the README history line |
 | `2cc39302f` | D2 C: the physical take, the pumparound's stream down to T_sat + 5 K; the sizer's 20 K as a design margin; the tests on curves |
 | `5ea1a69f9` | D4 A: the cooler kinds on `ColumnWire.writeChoices`, protocol `icheme-41` |
-| (this document) | this section, updated for D2 C and D4 |
-
-Step 3 (the unit's `COLUMN` heat source, `PumparoundKettleHeat`) waits for WP5's merge: written, not committed.
+| `260dff498`, `2b31036a4` | this section and the README, updated for D2 C and D4 |
+| `2c36273ba` | the batch tip `7a5451791` merged in (WP5, its follow-up, Q7 B, WP9); the review's and README's conflicts kept both sides |
+| `b39d3051c` | step 3: the unit's column source (`PumparoundKettleHeat`), `BoilerOperation.source`, the waits both ways, the world's wiring |
+| `1eeb0c9e6` | its tests: a served kettle takes the column's heat and waits on it; the cooler kind's shape field |
+| (this document) | this section, updated for step 3 |
 
 ### The physics [measured on the model]
 
@@ -1143,8 +1145,15 @@ Step 3 (the unit's `COLUMN` heat source, `PumparoundKettleHeat`) waits for WP5's
     `Kettles` hook). A take at t itself comes after the cycle at t.
   - When the unit takes less than it is owed, the transit fills the hold (12 cycles of the duty), and the cycle books
     what is left: PUMPAROUND_SHORT, a notice, by the cooler's existing rule. No new rule.
-- **The unit side** (`PumparoundKettleHeat`, behind `BoilerOperation.Heat`; heater `COLUMN`, every other heater passes
-  through):
+- **The unit side** (`PumparoundKettleHeat`, behind `BoilerOperation.Heat`):
+  - which drums: `BoilerOperation.source(unit, heater)` hands it a drum heated by `COLUMN` and a kettle in steam service
+    whose shell a running column holds as a pumparound's side (`ColumnOperation.serves`), set by
+    `BoilerOperation.columns(heat, serves)`. A kettle in steam service registers as `PROCESS` (`KettleHeat.boiler`, WP5),
+    and nothing sets `COLUMN`: the column's hold on the shell is topology (it follows the pipes), so it is read at each
+    cycle and nothing saved changes. Step 2 asks the source of every drum that is not fired (`!heater.fired()`);
+  - its wait (D3): `through` is `ColumnOperation.cycledThrough`, so the unit's cycle at tau follows the column's cycle
+    through tau; the column's cycle at t waits for the takes dated before t (`ColumnOperation.Kettles`, wired in
+    `FluidWorldAuthority` to the boiler units' `nextCycle`);
   - it takes `min(wanted, kettleTakes(owed(unit, tick), T_sat))` with T_sat from the unit's last reading, and books the
     take with `taken`;
   - a unit with no reading yet (its first cycle, or the first after a load) takes nothing that cycle, and the heat stays
@@ -1213,6 +1222,12 @@ Development runs of the new cases, by name (at `5ea1a69f9`, D2 C):
   All three run on a stand-in unit (a side in no island, its cycle driven by the test as `PumparoundKettleHeat` would),
   on WP5's hold.
 - `ColumnWireTest.aPumparoundsKettleCoolerCrossesWithTheChoices`.
+- `KettleSteamTest.aKettleAColumnsPumparoundServesTakesItsHeatFromTheColumnsSource` (step 3, on WP5's kettle rig, a
+  stand-in source of 200 kW): 20 gives in 20 cycles, each asked with no limit; the drum's firing 200000 W; the tubes'
+  transit not taken (0 kettle takes); with `through` false the cycle waits three cycles' time, then resumes.
+- `EquipmentShapeCompatTest.aPumparoundsCoolerKindReadsByNameAndAnUnknownOneIsAnExchanger`, and a pumparound-kettle
+  column in `everyKind` (its round trip with no repair). Not in the corpus image `shapes-20.snbt`: a changed test
+  resource sends `select` to FULL; the line is the final thread's to add (the test writes it under `build/` when asked).
 - `SheetSizingTest.aPumparoundKettleIsSizedOnItsCurveAgainstItsDrumsSaturation`.
 - `ColumnBlueprintTest` (with `aPumparoundKettleTakesThePumparoundThroughItsTubes`).
 - `LimitTest`.
@@ -1223,5 +1238,11 @@ Development runs of the new cases, by name (at `5ea1a69f9`, D2 C):
 | run 1 | `67987184c` | `test holdGates equipmentGates`, `--max-workers=4`, the record init script | all green: test 583 classes, 3750 tests; holdGates 13 classes, 67 tests; equipmentGates 41 classes, 422 tests |
 | selection | `5ea1a69f9` (the same tree, before the commits) | `select --since 67987184c`: test 562/789, holdGates 7/12, equipmentGates 42/44, columnGates none, regression skipped; no FULL. The two translation tests left out | 844 lines |
 | run 2 | `5ea1a69f9` | the same tasks and options | all green: test 561 classes, 3655 tests; holdGates 11 classes, 65 tests; equipmentGates up to date (Gradle kept run 1's 41 classes, 422 tests) |
+| selection | after the merge | `select --since 5ea1a69f9`: 1276 lines (test 780/791, columnGates 84/88, the regression): the merge's own changes; not run (owner: no tests on a branch merge) | |
+| selection | `b39d3051c` (before the commit) | `select --since 2c36273ba` (the merge): test 255/791, holdGates 1/12, equipmentGates 1/44; no FULL | 357 lines |
+| run 3 | the same | `test holdGates equipmentGates`, the same options | test 1710 tests, 5 failed; holdGates and equipmentGates green. Failed: the new KettleSteamTest case (19 gives in 20 cycles: the drum's first cycle after the fill gives nothing; fixed with a first cycle uncounted); `SimulatorColumnsTest` (2) and `SizingPageTest` (1) `...InChinese`: WP9's keys with no `zh_cn` line, the translation commit's; `FluidCheckpointCodecTest.aStateNamesItsTagsSoAnAddedTagLoadsExactlyAndARemovedOneSendsTheLoadToTheFacts`: it removes `solutes/hardness.json` and Q7's `reactions/hardness_in_water.json` then names an unknown tag (the batch's, not WP6's) |
+| run 4 | `1eeb0c9e6` | the edited classes and the gate classes that load them (select's picks of `KettleSteamTest` and `equipmentGates`) | all green: KettleSteamTest 6 tests; equipmentGates 7 classes, 83 tests |
+
+A Gradle rule broken: three builds ran on the machine during one compile (D2 C) (my count read 2 and the compile started anyway; every later run waited for fewer than two).
 
 Due later: the GameTests and the campaign (select's STEP lines; `ColumnOperation` changed) are the final lane's.
