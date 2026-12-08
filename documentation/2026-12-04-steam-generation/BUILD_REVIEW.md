@@ -584,8 +584,8 @@ Start commit `ea70d168f` (the batch tip; the select base). Commits, in order:
 |---|---|---|---|
 | `EquipmentShape.Kind.SHELL_BOILER` | `steam/boiler.json` (`equipment_built` kind) | WP4 | not yet |
 | page `equipment_shell_boiler` (`pages.json`), its reference item, film and lines | `guide.json` step `boiler` | WP4 | not yet |
-| `FluidView.Boiler` with `pressure()` (Pa, nullable), `steam()` (kg/s, nullable; null passed as 0), `setInForce()` (Pa: the held set where a plan holds it, else the stored set) (WP8's names, 2026-12-09) | the `deliver` hook | WP8 | not yet |
-| the boiler page's help tour (`tours.json`) | plan 3.12 | WP8 (proposed) | not yet |
+| `FluidView.Boiler` with `pressure()` (Pa, nullable), `steam()` (kg/s, nullable; null passed as 0), `setInForce()` (Pa: the held set where a plan holds it, else the stored set) (WP8's names, 2026-12-09) | the `deliver` hook | WP8 | read on WP8's branch at `6d3370c0a`; recheck at its merge |
+| the boiler page's help tour (`tours.json` `fluid_device.boiler`, 7 stops) | plan 3.12 | WP8 | read on WP8's branch at `6d3370c0a`; recheck at its merge |
 | the kettle's steam service (`KettleDesign.service`), its words "bypass" and "drum pressure" | step `kettle` (the page exists now) | WP5 | not yet |
 | the tower's float valve and blowdown valve, "makeup" | step `towers` | WP7 | not yet |
 | the boiler page's words: drum pressure, delivery pressure, set pressure | step `steam` | WP3 (built), WP8 (page) | WP3 checked |
