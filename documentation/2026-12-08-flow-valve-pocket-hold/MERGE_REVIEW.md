@@ -18,7 +18,8 @@ and get this merged with a minor version bump". No push was asked.
 | Documents | the two batch folders, `documentation/INDEX.md`, the code guide, `CHANGELOG.md` | |
 
 No saved format, no wire format, no language file, no Gradle file changes. `git diff main` at the lane's commit
-`acd8b2cbf`: 19 files, 1662 lines added, 49 removed; the preparation adds documents only.
+`acd8b2cbf`: 19 files, 1662 lines added, 49 removed. At the merge, with O1 and the preparation: 34 files, 2295 lines
+added, 86 removed (5 files of `src/main`, 4 of `src/test`).
 
 ## The checklist
 
@@ -60,13 +61,16 @@ No saved format, no wire format, no language file, no Gradle file changes. `git 
 - **Scratch, never tracked:** the toy and count scripts (`tmp/valve-law/` and `tmp/condenser-rate/` here, `tmp/seed156/` and
   `tmp/pocket-hold/` in the build thread's worktree). Their results are in the batch documents. They are deleted
   after the merge.
-- **Test run for the cleanup:** none. The preparation changed documents only.
+- **Test run for the cleanup:** none. The cleanup changed documents only; O1's runs are below.
+- **Not moved:** `runtime-units.md`'s snapshot (`940246337`). It also lists `ColumnOperation` (2226 lines there, 2233
+  now) and `DesalterOperation` (525 there, 558 now, from 0.40.3); its desalter text was not checked, so its
+  snapshot stays.
 
 ## The first lane (`acd8b2cbf`)
 
 One lane, `bash tools/merge-lane/lane.sh head`, on `acd8b2cbf`, in a thread of its own (Opus, medium; branch
 `claude/valve-law-final-lane-985331`; its folder `tmp/merge-lane/head` with `REPORT.txt` in that worktree). It ran
-once to its end. **One GameTest failed, so the batch is not ready to merge.** `main` did not move (`c8db37fe0`); the
+once to its end. **One GameTest failed**; O1 and the second lane below settled it. `main` did not move (`c8db37fe0`); the
 lane left no tracked change.
 
 | Step | Result (measured) |
@@ -162,6 +166,9 @@ lines with.
 - O1's one choice the physics does not force: a backlog drains over the 240 s hold, the cooler's form, where the
   condenser took it as fast as its bound allowed. Open to the owner's veto.
 - Not exercised by a test with a moved value: a stopped or cut column's leftover transit under O1.
+- What the runs did not cover, by the lane's design: the 226 left-out tests of the first lane did not run on O4;
+  under O1 the left-out methods ran only for the four classes `select` picked.
+- The owner's ruling on the valve law is still open; nothing is pushed; nothing of 0.41.0 was seen in a client.
 - How the pocket fix changed the GameTest's phase in the first lane is not traced. With O1 the phase no longer
   decides the test (toy: within 0.1 % at every phase).
 - The owner's ruling on the valve law (the main thread recommends not building the row).
