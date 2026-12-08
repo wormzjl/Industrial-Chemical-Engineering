@@ -641,6 +641,13 @@ final class ControlHosts {
                         });
         for (var binding : bindings.values())
             for (var input : BuiltInInputs.channels(binding)) sensors.put(input.instance(), input);
+        // A boiler's group (steam generation batch, WP8): on its equipment's host where its drum is the equipment's, else on
+        // the drum's own data port.
+        for (var binding : bindings.values())
+            for (var input : boilerChannels(binding.host(), binding.node(0))) sensors.put(input.instance(), input);
+        for (long host : equipmentPorts.keySet())
+            if (!bindings.containsKey(host))
+                for (var input : boilerChannels(host, host)) sensors.put(input.instance(), input);
         for (var entry : equipmentPorts.entrySet())
             if (!bindings.containsKey(entry.getKey())) {
                 var r = world.registrations().get(entry.getKey());
@@ -653,6 +660,12 @@ final class ControlHosts {
         for (long host : monitors.keySet())
             for (var input : BuiltInInputs.monitor(host)) sensors.put(input.instance(), input);
         return sensors;
+    }
+
+    /** The boiler channels host {@code host} offers for drum {@code drum}: none where the drum is no boiler unit's. */
+    private List<ControlInput> boilerChannels(long host, long drum) {
+        var r = drum > 0 ? world.registrations().get(drum) : null;
+        return com.wormzjl.icheme.runtime.fluid.BoilerCut.cut(r) ? BuiltInInputs.boiler(host, drum, r.spec().boiler().heater()) : List.of();
     }
 
     /** The equipment binding a built-in input reads: its source's unit, else its host's. */

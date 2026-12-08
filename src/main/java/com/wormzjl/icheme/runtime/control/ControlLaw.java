@@ -325,8 +325,9 @@ final class ControlLaw implements ProgramRun.Plant {
                 var value = unit == 0 ? null : plans.setPlan(ControlPlans.columnKey(unit, output));
                 yield value == null ? null : new ProgramRun.Put(output, new HandleWrite.Setpoint(unit, value));
             }
-            // A converter's or a desalter's set point (brief 17): its plan in force.
-            case CONVERTER_RUN, CONVERTER_RATE, DESALTER_PRESSURE, DESALTER_INTERFACE, DESALTER_FEED, DESALTER_RATIO ->
+            // A converter's, a desalter's, a boiler's or a tower's set point (brief 17): its plan in force.
+            case CONVERTER_RUN, CONVERTER_RATE, DESALTER_PRESSURE, DESALTER_INTERFACE, DESALTER_FEED, DESALTER_RATIO,
+                 BOILER_PRESSURE, BOILER_TDS, BOILER_LIMIT, TOWER_TDS ->
                     value(output, plans.setPlan(output));
             // An in-line mover's handles (brief 9): the write its order came from.
             case MOVER_RUN, MOVER_FLOW -> {
@@ -536,10 +537,17 @@ final class ControlLaw implements ProgramRun.Plant {
             // its pressure and interface above 0. Their bounds on the equipment (a safety valve's set, the vessel's height,
             // the page's most rate) are checked at their read (brief 17, 4.2).
             case CONVERTER_RUN -> new Decision("CONTROLLING", output, new HandleWrite.Value(value != 0 ? 1 : 0));
-            case CONVERTER_RATE, DESALTER_PRESSURE, DESALTER_INTERFACE, DESALTER_FEED, DESALTER_RATIO -> {
+            // A boiler's drum set and a boiler's or a tower's blowdown target above 0, a firing limit 0 to 1 (steam generation,
+            // plan 3.9); their bounds on the unit (the delivery pressure, the stored set, the target's range) at their read.
+            case CONVERTER_RATE, DESALTER_PRESSURE, DESALTER_INTERFACE, DESALTER_FEED, DESALTER_RATIO,
+                 BOILER_PRESSURE, BOILER_TDS, BOILER_LIMIT, TOWER_TDS -> {
                 if (!Double.isFinite(value)) throw new IllegalArgumentException("Invalid set point");
                 double held = switch (output.kind()) {
-                    case DESALTER_RATIO -> Math.clamp(value, 0, 1);
+                    case DESALTER_RATIO, BOILER_LIMIT -> Math.clamp(value, 0, 1);
+                    case BOILER_PRESSURE, BOILER_TDS, TOWER_TDS -> {
+                        if (!(value > 0)) throw new IllegalArgumentException("A drum set and a blowdown target above 0");
+                        yield value;
+                    }
                     case DESALTER_PRESSURE, DESALTER_INTERFACE -> {
                         if (!(value > 0)) throw new IllegalArgumentException("A pressure and an interface height above 0");
                         yield value;
