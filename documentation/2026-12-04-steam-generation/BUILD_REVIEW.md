@@ -535,6 +535,7 @@ Start commit `ea70d168f` (the batch tip; the `select --since` base). Commits, in
 | `0907f70af` | the sheet's water hardness: `DesignBasis.waterHardness`, `WiredUnit.Utilities`, `SheetMetallurgy.designFouling` with the basis's hardness, `FORMATS.md` |
 | `16c738112` | tests |
 | `905f5be77`, `822de0ee3` | fixes from the selections (below) |
+| `ce501ff75` | the advisor's review: a kettle in steam service sizes its tubes against the bath (`ExchangerSizing.Load.bath`), a drum that boils dry closes energy, no infinite `tds` reading; the corpus image `format-2-steam.json`; the tower on plan 3.8's numbers |
 | (this document) | this section and the README line |
 
 `cc9f31861` and `0907f70af` compile only together (the units read the hardness through `WiredUnit.Utilities`).
@@ -556,14 +557,18 @@ the sheet's water at 110 mg/kg hardness and the intake's 110 mg/kg dissolved sal
   design flow the steam is 5.5 t/h = 1.528 kg/s, so `S_cap` ≥ 1.833 kg/s, a rating ≥ 4.30 MW at 2347 kJ/kg: 5.6 MW on
   the plan's grid.
 - Towers (plan 3.8): makeup `M = E + B`, blowdown `B = E f/(b − f)`; on the intake's 220 mg/kg of dissolved solids at the
-  default 550 mg/kg, 2.5 cycles, `B = 2E/3`, `M = 5E/3` (plan 3.8's 10 MW tower: E 4.1, B 2.7, M 6.9 kg/s).
+  default 550 mg/kg, 2.5 cycles, `B = 2E/3`, `M = 5E/3`. The evaporation is the world's tower law (`TowerExchange.spray`,
+  Merkel with a Lewis number of one), not the duty over `h_fg`: plan 3.8's 10 MW tower (two 8 m cells, 2 m fill, 239 kg/s
+  from 308.15 to 298.15 K) evaporates 3.64 kg/s (about 89 % of the duty latent; the plan's 4.1 counted all of it), so
+  B 2.43 and M 6.07 kg/s, as WP7's `TowerLawsTest` measures [measured on the sheet, `planThreeEightsTowerAgreesWithTheWorld`].
 
 ### What was built
 - **`SteamDrum`** (`science/flowsheet/unit`, new): the boiler unit's cycle averaged out, on the sheet's model. Steam at
   `h_g(P_set)` throttled to the delivery pressure (Q1 B), blowdown at `h_f(P_set)` at the delivery pressure; salts are
   `dissolved_salts` + 1.648 Cl (plan 3.1; hardness precipitates); hardness to sludge and to scale with κ. Two forms: fired (the
   feed sets the steam, `(b − f)/b` of its water; the heat is the answer) and heated (a kettle: mass and energy set steam and
-  blowdown from the feed and the heat; a short feed reads `steam_generator.tds_high`, all boiled `steam_generator.boils_dry`).
+  blowdown from the feed and the heat; a short feed reads `steam_generator.tds_high`, all boiled `steam_generator.boils_dry`: the steam then takes the feed's
+  enthalpy and all the heat and leaves superheated, so energy closes).
   Other compounds pass with the steam (Q6 A, notice). A water stating no tags is the sheet's water (the basis's hardness, the
   intake's 110 mg/kg salts); outlets carry tags only where the feed states them. Saturated properties are stated as
   `BoilerTable` states a row (no table build on the sheet: the table's per-model cache is the world's).
@@ -592,9 +597,9 @@ the sheet's water at 110 mg/kg hardness and the intake's 110 mg/kg dissolved sal
   designs its drum side at FOULED (5e-4 m²K/W), not at the cap (0.002, ten times the boiling film's 2e-4): it holds its
   duty until its wall reads FOULED, and `BOILER_SCALE_LIFE` tells when that comes (6.2 h per m² on the reference water: the
   plan's 505 h needs about 81 m²). Open to veto: mirror `boilsDry` on the sheet (a moved reference for once-through coils).
-- **The towers' dissolved solids count the hardness** (asked of the parent, no answer at writing): in a basin nothing
-  boils, so the makeup's 220 mg/kg (110 + 110) gives plan 3.8's 2.5 cycles at 550 mg/kg. The boiler's salts exclude it
-  (WP3, precipitated). If WP7 counts otherwise, `CoolingTowerUnit.makeupSolids` is the one line.
+- **The towers' dissolved solids count the hardness** (confirmed by the main thread, 2026-12-09; WP7 builds the world's law
+  the same): in a basin nothing boils, so the makeup's 220 mg/kg (110 + 110) gives plan 3.8's 2.5 cycles at 550 mg/kg. The
+  boiler's salts exclude it (WP3, precipitated).
 - **The sheet's water has the intake's salts** (110 mg/kg) beside the basis's hardness: the only setting is the hardness.
 - **Untagged feed, untagged outlets:** a drum fed water that states no contents writes untagged steam and blowdown (a null
   is never a computed set); downstream they read as the sheet's water.
@@ -605,11 +610,20 @@ the sheet's water at 110 mg/kg hardness and the intake's 110 mg/kg dissolved sal
 | 1 | `16c738112` | `select --since ea70d168f`: test 436, holdGates 7, equipmentGates 14 classes (602 lines, `LanguageFilesTest` and `UnitTextTest` left out); no FULL | holdGates 53/53, equipmentGates 159/159; test 2914, 10 failed: my test wiring (2), `FlowsheetFileTest` (2: the basis wrote `water_hardness` always; now only off the intake's), `FlowsheetPaletteCoverageTest` (2: the tile before its kind; the towers' new entry), the missing `port.blowdown` key, and three Chinese gates |
 | 2 | `905f5be77` | `select --since 16c738112`: 541 lines | test 2606, 4 failed (the kettle's readings live on `E/shell`, and the three Chinese gates); holdGates 51/51, equipmentGates 159/159 |
 | 3 | `822de0ee3` | `select --since 905f5be77`: test 149, holdGates 7 classes | test 1197, 3 failed (the three Chinese gates); holdGates 53/53; `SteamGeneratorUnitTest` 10/10 |
+| 4 | `ce501ff75` less one test line | `select --since 822de0ee3`: test 284, holdGates 39 lines (`LanguageFilesTest` left out); no FULL | test 1755, 4 failed (the three translation-gated gates, and my new tower test's sign: the sheet reads a tower's duty negative); holdGates 53/53 |
+| 5 | `ce501ff75` | `SteamGeneratorUnitTest` (the edited test class alone) | 12/12 |
 
-- Red until the translation commit: `SimulatorColumnsTest.everyDoorFitsAtEveryWidthInChinese`, `everyPanelAndPageColumnFitsInChinese`
-  and `SizingPageTest.theDoorFitsInEveryViewForEveryItemInChinese`. Their fit checks pass; only the last assertion fails: the
-  new `gui.icheme.flowsheet.` keys that `zh_cn` lacks.
-- New: `SteamGeneratorUnitTest` (10): the shell boiler's feed, blowdown share 0.038062, drum at 3000 mg/kg, mass and energy
+- Translation-gated (accepted by the main thread; WP11's translation commit closes them):
+  `SimulatorColumnsTest.everyDoorFitsAtEveryWidthInChinese`, `everyPanelAndPageColumnFitsInChinese` and
+  `SizingPageTest.theDoorFitsInEveryViewForEveryItemInChinese`. Their fit checks pass; only the last assertion fails, on the 33
+  new `gui.icheme.flowsheet.` keys `zh_cn` lacks: `sizing.water_hardness`, `sizing.boiler_rating`, `sizing.size.shell_boiler`,
+  `limit.boiler_capacity`, `limit.boiler_rated`, `limit.boiler_blowdown`, `limit.boiler_scale_life`, `limit.tower_cycles`,
+  `tile.shell_boiler`, `port.blowdown`, `door.group.service`, `door.group.drum`, `door.group.drum_readings`,
+  `door.group.treatment`, `door.delivery_pressure`, `door.drum_pressure`, `door.tds_target`, `door.steam_target`, `door.steam`,
+  `door.feedwater`, `door.blowdown`, `door.makeup`, `door.cycles`, `door.drum_tds`, `door.feed_hardness`, `door.scale_growth`,
+  `door.option.reboiler`, `door.option.steam`, `cooling_tower.tds_target`, `steam_generator.feed_salts`,
+  `steam_generator.boils_dry`, `steam_generator.tds_high`, `steam_generator.other_compounds`.
+- New: `SteamGeneratorUnitTest` (12; with a drum fed short that boils dry and closes energy, and plan 3.8's tower): the shell boiler's feed, blowdown share 0.038062, drum at 3000 mg/kg, mass and energy
   closed, 3.26 MW within 1 %, scale 0.161 kg/h; the sheet's hardness (0 and 220 mg/kg); a fixed feed sets the steam; a feed at
   the target refused; a tagged water's quality; the kettle in steam service (energy closed, the law's blowdown, its sizing
   rows); the tower (2.5 cycles, B = 2E/3, M = 5E/3, `TOWER_CYCLES`); the boiler's Auto 5.6 MW, red at 1.4 MW, yellow at 4.2 MW;
@@ -618,10 +632,11 @@ the sheet's water at 110 mg/kg hardness and the intake's 110 mg/kg dissolved sal
   the induced tower and a steam kettle's doors), `FlowsheetPaletteCoverageTest`.
 - `select` called the GameTest step due (`FlowsheetCompiler`, `SizingFactsFile`); not run here (no GameTest places a sheet
   boiler): for the parent's build thread.
-- XMLs kept in `tmp/wp9/run1-xml/` to `run3-xml/`.
+- XMLs kept in `tmp/wp9/run1-xml/` to `run4-xml/`.
 
 ### Moved references
-None. At the default basis the design fouling reads 110 mg/kg as before (110/110 is 1.0 exactly); a reboiler's pool stays
+None. A new corpus image, `compat/flowsheet/format-2-steam.json` (a shell boiler, a `SHELL_BOILER` size with a later
+field, a basis `water_hardness` of 250 mg/kg), writes back whole (`FlowsheetFileTest`). At the default basis the design fouling reads 110 mg/kg as before (110/110 is 1.0 exactly); a reboiler's pool stays
 at 0; the corpus sheet images write back unchanged (`FlowsheetFileTest`).
 
 ### Left out, and what waits for WP4 and WP5
