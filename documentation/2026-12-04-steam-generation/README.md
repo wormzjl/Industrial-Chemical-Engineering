@@ -159,7 +159,7 @@ merged into it, WP4 to WP11 to come; nothing in main. Open: Q7 and the `hardness
   The 17 to 10 bar duty ratio is 0.8118 (the enthalpy share), not the plan's linear 0.80. GameTest `kettle-steam`
   passed at its first reading. Open: the stream's duty has no cap, the release does (options A to C, for the owner).
   Review in `BUILD_REVIEW.md`, WP5.
-- 2026-12-09: WP5 follow-up for WP6 (`104674fc6`, `0672472e5`): `BoilerOperation.Heat.through`, the one wait of a cycle
+- 2026-12-09: WP5 follow-up for WP6 (`104674fc6` to `ff942d086`): `BoilerOperation.Heat.through`, the one wait of a cycle
   for its heat source; the kettle's transit survives a load in either id order (gate, no fix needed); a loaded kettle's
   bath is rebuilt from its drum. Review in `BUILD_REVIEW.md`, WP5, follow-up.
 
