@@ -1092,7 +1092,7 @@ at 0; the corpus sheet images write back unchanged (`FlowsheetFileTest`).
 ### Decisions
 - **M1 read false** [read]:
   - A tower nozzle has no device of its own. Its cell is the vessel's (`Device.cells()` includes the port cells, `PhysicalFluidTopology.java:336`), and the ledger allows one device per cell (`WorldTopologyLedger.java:321`).
-  - The port lane takes only a void or a generator with one port (`Device` constructor, lines 189-191; `TopologyCompiler.fixed`). A rack lane takes only a plain pipe.
+  - The port lane takes only a void or a generator with one port (`Device` constructor, lines 190-192 at the merged tip; `TopologyCompiler.fixed`). A rack lane takes only a plain pipe.
   - A hidden in-line valve therefore needs new `Device` rules and changes to `across` and `joins` (WP5's hot file).
 - **T1 B's premise read false** [read]. The booked drain needs solver files and gives no level control.
 - **M2 taken by the main thread on 2026-12-08.** Each nozzle gets a port node and an account. MAKEUP's edge counts as SPRAY class. The cycle runs on the control cadence.
@@ -1158,7 +1158,7 @@ No process result moved: `BoilerLaws.blowdown` keeps its arithmetic (its body mo
 |---|---|---|---|
 | Layout revision, natural / mechanical draught (`CoolingTowerDesign`) | 6 / 7 | 7 / 8 | exact; six rows of `compat/layouts/layouts.txt` |
 | Tower nozzles (`CoolingTowerGeometryTest`, two tests) | 2 | 4 | exact |
-| Chunk budget, mechanical banks / natural tower (`CoolingTowerGeometryTest`) | 450 / 520 | 800 / 1000 | measured 636 and 771; the old budget per nozzle kept |
+| Chunk budget, mechanical banks / natural tower (`CoolingTowerGeometryTest`) | 450 / 520 | 800 / 1000 | 636 and 771 seen in the failing run |
 | Tower facing table (`ProcessUnitTest`) | — | WATER "2+", BLOWDOWN "2+" | exact |
 | Tower ports (`CoolingTowerGameTests`) | 2 | 4 | exact |
 | Corpus image registrations (`schema-37-towers`) | 70 | 74 | exact; the four hidden ports |
@@ -1194,13 +1194,14 @@ No process result moved: `BoilerLaws.blowdown` keeps its arithmetic (its body mo
 | `select --since 7a5451791` (after the WP5 merge) | `3f16c8f94` | test 611, holdGates 7, equipmentGates 42 | `equipmentGates`: the layout's six failures were mine and are fixed in `d54a1256d` (revision, nozzle counts, facing table, chunk budgets, layout table) |
 | `select --since 3f16c8f94` | `d54a1256d` | test 562, holdGates 8, equipmentGates 42 | holdGates 94 passed; equipmentGates 423 passed; test 3596, 4 failed, none WP7's (below) |
 | GameTests `cooling-tower`, `fluid-persistence-certified`, `fluid-world-unloaded`, `fluid-property-reload` | `d54a1256d` | 4 | All 4 required tests passed |
-| `select --since d54a1256d` (the audit and the join) | working tree | test 24 | 163 run, 3 failed (`SimulatorColumnsTest` ×2, `FluidCheckpointCodecTest`, below); `CoolingTowerRuntimeTest` passed with the audit |
-| GameTest `cooling-tower` (the join) | working tree | 1 | passed |
+| `select --since d54a1256d` (the audit and the join) | `61ea55032` | test 24 | 163 run, 3 failed (`SimulatorColumnsTest` ×2, `FluidCheckpointCodecTest`, below); `CoolingTowerRuntimeTest` passed with the audit |
+| GameTests, the same four batches | `61ea55032` less the join's fix | 4 | `fluid-persistence-certified`, `fluid-world-unloaded`, `fluid-property-reload` passed; `cooling-tower` failed on a dead-end pipe (below) |
+| GameTest `cooling-tower` (the join, closed line) | `61ea55032` | 1 | passed |
 
 - **The unit's audit** (`CoolingTowerRuntimeTest`, 10 MW, 30000 ticks) [measured]: per stream, what its void took less what its generator gave equals what its two accounts hold, to 1e-9, in mass and in hardness. Makeup: 17214.564 kg in, 17163.364 kg given, 51.200 kg held. Blowdown: 5837.448 kg taken, 5811.848 kg out, 25.600 kg held. Hardness held: 0.005632 kg (makeup, 110 mg/kg) and 0.007040 kg (blowdown, 275 mg/kg).
 - **The join under real registration** (`CoolingTowerGameTests`) [measured]: one pipe line from the BLOWDOWN nozzle to the WATER nozzle, one row out from the wall, is one island holding the makeup's void and the blowdown's generator, off the basin's island; the makeup's generator and the blowdown's void stand in the basin's island. A dead-end pipe at a nozzle belongs to no island (`PhysicalRegistry` line 728), so the line is closed.
 
-- **The four `test` failures are not WP7's** [read, not baselined: no run on a tree without WP7]. No WP7 class is in their stacks, and each cause is read below.
+- **The four `test` failures are not WP7's** [read, not baselined: no run on a tree without WP7]. No WP7 class is in their stacks, and each cause is read below. WP5's report (side-session notes, `WP5-REPORT.md`) lists the same four as not its own at its run.
   - `SimulatorColumnsTest` (two methods) and `SizingPageTest`: the Chinese keys of WP3, WP4 and WP9 wait for the translation commit.
   - `FluidCheckpointCodecTest.aStateNamesItsTagsSoAnAddedTagLoadsExactlyAndARemovedOneSendsTheLoadToTheFacts`: its test catalog has no `hardness` tag, which the `hardness_in_water` record (Q7 B) uses.
 - **Four `ProcessUnitTest` methods the lane leaves out** fail on other kinds when the whole class runs: `everyUnitsDecksAreWalkedAndLaddersClimbed`, `aColumnNozzleTakesTheLargestPipeItsPlaceClears`, `everyNozzleNeckAtItsLargestStandsClear` and `everyNozzleLeavesAFreeBlockForItsPipe`. The kinds are FLUID_CONVERTER, a column, STIRRED_REACTOR, GRATE_BOILER and MOTOR, never a tower.
@@ -1212,4 +1213,8 @@ No process result moved: `BoilerLaws.blowdown` keeps its arithmetic (its body mo
 - The salts law follows the inventory, so a basin filling at 1000 kg/s blows down at its most (the boiler's form). A start-up law on the concentration would save that water [candidate for the owner].
 - A save between a cycle tick's booking and its cycle loses that tick's sample; that cycle then keeps the rates in force (not exact for one cycle).
 - Equipment drawings for the two new nozzles are not regenerated (`tools/equipment-drawings`) and not checked in game. The layout table and the facing table pass. The free-block check is unverified for towers: `everyNozzleLeavesAFreeBlockForItsPipe` fails on MOTOR before it reaches them (the owner lifted that rule on 2026-11-10).
-- **Port islands never certify** [read]: `TowerCut.wake` wakes the basin's island and the two line islands at every cycle. Each already solves at least one slice per 100-tick cycle (`inputThrough` ends its slices there), so a plant around a tower stays awake. The fix is the boiler's rule: record what each plan read (`portRead`) and wake only past the deadband. Candidate for a follow-up.
+- **A certified port island can replay across a cycle tick** [read; decision for the main thread]. The unit's "no logs" premise needs every booking of a port island to end at the cycle tick. Awake islands do (`inputThrough`, `ready`). A certified island's replay does not: `Certificates.materialise` caps its target at the fence, the hold, the horizon, `shafts.inputThrough` and `coupling.replayThrough`, never `ports.inputThrough`. The per-cycle wake (`movedAt`) ends a certificate at each cycle tick, and `TowerCut.portsThrough` calls `coordinator.through`, which materialises to the tick; so a cycle decided on time is exact. A cycle decided late (another of the unit's port islands behind at the tick) can find a certified island already replayed past it by a save, a fence, its horizon or a coupling read. Then that cycle moves credits booked after the tick, misses its sample (the rates in force stay), and a replaying generator can overdraw its account (`TowerCut.overdrawn`, the clamped mass logged as an error, mass not conserved). Not seen: the 10 MW run, with certificates on (`CertificatePolicy.defaults()`), ended with no overdraw. Options:
+  - A (recommended): cap the replay at `ports.inputThrough` in `Certificates.materialise` (one `Math.min`; the certification follow-up's file; boilers and desalters keep their logs either way);
+  - B: give `TowerCut` the boiler's logs and split a crossing booking at the tick;
+  - C: keep the tower's port islands from certifying (a new `Ports` hook).
+- **Port islands certify little**: `TowerCut.wake` wakes the basin's island and the two line islands at every cycle, whether a plan moved or not. The boiler's rule (`portRead`, wake only past the deadband) is the follow-up.
