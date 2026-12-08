@@ -17,8 +17,17 @@ import org.jetbrains.annotations.Nullable;
 import java.util.HashMap;
 import java.util.Map;
 
-/** The single item slot belonging to each solid-fired pot, in the same checkpoint as its burning energy. */
+/**
+ * The single item slot belonging to each solid-fired pot or solid-fired boiler (steam generation batch, WP4), in the same
+ * checkpoint as its burning energy: the still's {@link StillUnit#fuelStack}, the boiler's {@link BoilerUnit#fuelStack}.
+ */
 final class StillFuelInventory {
+    /** A slot's owner: its stack as SNBT ("" empty) and how a new stack is written back. */
+    private interface Holder {
+        String stack();
+        void put(String stack);
+    }
+
     private final FluidWorldAuthority world;
 
     StillFuelInventory(FluidWorldAuthority world) {
@@ -28,12 +37,28 @@ final class StillFuelInventory {
     /** Validate saved stacks with the live registry before the first process slice. */
     void restore() {
         for (var saved : world.topology.stills().values()) {
-            if (saved.heater() == BatchStill.Heater.SOLID) contents(unit(saved.id()));
+            if (saved.heater() == BatchStill.Heater.SOLID) contents(holder(saved.id()));
         }
+        for (long id : world.topology.boilers().keySet()) contents(holder(id));
     }
 
     @Nullable IItemHandler slot(long pot) {
-        return unit(pot) == null ? null : new Port(pot);
+        return holder(pot) == null ? null : new Port(pot);
+    }
+
+    /** Unit {@code id}'s slot: a solid still's, else a solid boiler's (WP4); null for neither. */
+    private @Nullable Holder holder(long id) {
+        var still = unit(id);
+        if (still != null) return new Holder() {
+            public String stack() { return still.fuelStack(); }
+            public void put(String stack) { world.topology.still(world.topology.still(id).withFuelStack(stack)); }
+        };
+        var r = world.topology.active().get(id);
+        if (!BoilerCut.cut(r) || r.spec().boiler().heater() != com.wormzjl.icheme.runtime.fluid.FluidDeviceSpec.Heater.SOLID || world.boilers == null) return null;
+        return new Holder() {
+            public String stack() { var s = world.boilers.unit(id).fuelStack(); return s == null ? "" : s; }
+            public void put(String stack) { world.topology.boiler(world.boilers.unit(id).withFuelStack(stack)); }
+        };
     }
 
 
@@ -53,12 +78,12 @@ final class StillFuelInventory {
         return ItemStack.CODEC.parse(ops, tag).getOrThrow();
     }
 
-    private ItemStack contents(StillUnit u) {
-        if (u == null || u.fuelStack().isEmpty()) return ItemStack.EMPTY;
+    private ItemStack contents(Holder h) {
+        if (h == null || h.stack().isEmpty()) return ItemStack.EMPTY;
         try {
-            return decode(TagParser.parseTag(u.fuelStack()));
+            return decode(TagParser.parseTag(h.stack()));
         } catch (CommandSyntaxException e) {
-            throw new IllegalStateException("Invalid fuel item for still " + u.id(), e);
+            throw new IllegalStateException("Invalid fuel item in a fuel slot", e);
         }
     }
 
@@ -66,13 +91,14 @@ final class StillFuelInventory {
         return stack.isEmpty() ? "" : stack.save(world.server.registryAccess()).toString();
     }
 
+    /** Takes one item from unit {@code pot}'s slot: its heat, J ({@code SolidFuelCatalog.energy}); 0 for an empty slot or none. */
     double burn(long pot) {
-        var u = unit(pot);
-        var stack = contents(u);
+        var h = holder(pot);
+        var stack = contents(h);
         double energy = EquipmentShellBlockEntity.fuelEnergy(stack);
         if (!(energy > 0)) return 0;
         var next = stack.getCount() == 1 ? stack.getCraftingRemainingItem() : stack.copyWithCount(stack.getCount() - 1);
-        world.topology.still(u.withFuelStack(encode(next)));
+        h.put(encode(next));
         return energy;
     }
 
@@ -87,28 +113,28 @@ final class StillFuelInventory {
             return slot == 0 && EquipmentShellBlockEntity.fuelEnergy(stack) > 0;
         }
         @Override public ItemStack getStackInSlot(int slot) {
-            return slot == 0 ? contents(unit(pot)) : ItemStack.EMPTY;
+            return slot == 0 ? contents(holder(pot)) : ItemStack.EMPTY;
         }
         @Override public ItemStack insertItem(int slot, ItemStack stack, boolean simulate) {
-            var u = unit(pot);
-            if (u == null || !isItemValid(slot, stack)) return stack;
+            var h = holder(pot);
+            if (h == null || !isItemValid(slot, stack)) return stack;
             var inventory = new ItemStackHandler(1);
-            inventory.setStackInSlot(0, contents(u));
+            inventory.setStackInSlot(0, contents(h));
             var rest = inventory.insertItem(0, stack, simulate);
-            if (!simulate && rest.getCount() < stack.getCount()) commit(u, inventory);
+            if (!simulate && rest.getCount() < stack.getCount()) commit(h, inventory);
             return rest;
         }
         @Override public ItemStack extractItem(int slot, int amount, boolean simulate) {
-            var u = unit(pot);
-            if (slot != 0 || amount <= 0 || u == null) return ItemStack.EMPTY;
+            var h = holder(pot);
+            if (slot != 0 || amount <= 0 || h == null) return ItemStack.EMPTY;
             var inventory = new ItemStackHandler(1);
-            inventory.setStackInSlot(0, contents(u));
+            inventory.setStackInSlot(0, contents(h));
             var result = inventory.extractItem(0, amount, simulate);
-            if (!simulate && !result.isEmpty()) commit(u, inventory);
+            if (!simulate && !result.isEmpty()) commit(h, inventory);
             return result;
         }
-        private void commit(StillUnit u, ItemStackHandler inventory) {
-            world.topology.still(u.withFuelStack(encode(inventory.getStackInSlot(0))));
+        private void commit(Holder h, ItemStackHandler inventory) {
+            h.put(encode(inventory.getStackInSlot(0)));
             world.stillFuelChanged(pot);
         }
     }
