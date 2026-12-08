@@ -405,9 +405,63 @@ final class VesselOverviewRender {
         rows.addAll(VesselOverview.accessories(canEdit, null, 1_150_000.0, new FluidView.Relief(0, false),
                 com.wormzjl.icheme.science.display.DisplayUnit.PressureUnit.BAR, com.wormzjl.icheme.science.display.DisplayUnit.FlowRateUnit.PER_SECOND, t));
         rows.add(DeviceColumn.integrity(new DeviceColumn.Wall("98.0", "0.05", "620.0", "Uniform corrosion", "Carbon steel"), t));
-        drawColumn(d, VesselOverview.alignedUnits(rows), places.readings(), Map.of("boiler_delivery", "10.00", "boiler_set", "10.20", "boiler_tds", "3000",
+        drawColumn(d, com.wormzjl.icheme.client.gui.common.BoilerColumn.aligned(rows), places.readings(), Map.of("boiler_delivery", "10.00", "boiler_set", "10.20", "boiler_tds", "3000",
                 "boiler_limit", "100", "relief", "11.50"), focus, scroll);
-        if (!showReadings) drawFigure(d, s, places.figure(), null);
+        if (!showReadings) drawStatelessFigure(d, s, places.figure());
+        drawBoilerComposition(d, s, places.composition(), places.compact());
+    }
+
+    /**
+     * The composition glass every vessel Overview draws (the game's ‹ › keys step through its sources): the drum's
+     * inventory (empty, as the game shows it), the steam out (1.389 kg/s), the feed water in (1.442 kg/s, 105 °C) and the blowdown out (0.053 kg/s).
+     */
+    private static void drawBoilerComposition(GuiPrototypes.Door d, Sample s, Rect outer, boolean compact) {
+        var t = GuiPrototypes.TEXTS;
+        var glass = d.well(outer);
+        String title = t.get("overview.composition");
+        d.c.text(title, glass.x() + (glass.w() - d.m.width(title)) / 2, glass.y() + 5, Palette.MUTED);
+        var bounds = new Rect(glass.x() + 2, glass.y() + 20, glass.w() - 4, glass.h() - 21);
+        var table = new Rect(bounds.x(), bounds.y(), bounds.w() - ScrollView.BAR - 2, bounds.h());
+        var units = new OperationColumn.Units(com.wormzjl.icheme.science.display.DisplayUnit.TemperatureUnit.CELSIUS,
+                com.wormzjl.icheme.science.display.DisplayUnit.PressureUnit.BAR, com.wormzjl.icheme.science.display.DisplayUnit.FlowRateUnit.PER_HOUR, false);
+        var catalog = MaterialCatalog.bundled();
+        var order = OperationReadouts.componentOrder(catalog);
+        java.util.function.Function<String, String> names = id -> catalog.name(id).english().replace(" (estimated)", "");
+        var cards = new ArrayList<CompositionCard<String, CompositionPhase>>();
+        // The boiler's view publishes no inventory state (the drum is no island node): the game's card is the empty inventory.
+        cards.add(OperationReadouts.vesselCard("inventory", t.get("overview.inventory"), true,
+                VesselComposition.emptyInventory(), null, units, GuiPrototypes.DIALOG, names, order, compact));
+        record Stream(String key, String name, int phase, double kgPerSecond, double temperature) {}
+        for (var stream : List.of(new Stream("steam", "Steam", 2, 1.389, 453.4), new Stream("feed", "Feed water", 1, 1.442, 378.15),
+                new Stream("blowdown", "Blowdown", 1, .053, 453.4))) {
+            double[][] rows = {new double[8], new double[8], new double[8]};
+            rows[stream.phase()][3] = stream.kgPerSecond() / .018;
+            cards.add(OperationReadouts.vesselCard(stream.key(), stream.name(), false,
+                    VesselComposition.stream(rows, stream.temperature(), 1_017_000.0, COMPONENTS, WEIGHTS), null, units, GuiPrototypes.DIALOG, names, order, compact));
+        }
+        var reading = CompositionCard.layout(cards, table.w(), d.m, compact || CompositionCard.compactFor(table.w()));
+        var scroll = scroll(d, bounds, reading.height());
+        d.c.clip(bounds);
+        reading.draw(d.c, table, scroll.offset(), d.m, d.skin, null);
+        d.c.unclip();
+        scroll.drawBar(d.c, d.skin);
+        int y = outer.y() + 6, left = outer.x() + 7, right = outer.right() - 7;
+        EquipmentOverviewPrototypes.tab(d, new Rect(left, y, 18, 16), "‹", false);
+        EquipmentOverviewPrototypes.tab(d, new Rect(right - 18, y, 18, 16), "›", false);
+    }
+
+    /**
+     * The drum's drawing as the game draws a boiler today: its view carries a tank but no state, so
+     * {@code VesselOverviewData} reads no phase volumes and a fill level of 0 (the Drum group's Level meter has the page's).
+     */
+    private static void drawStatelessFigure(GuiPrototypes.Door d, Sample s, Rect area) {
+        var t = GuiPrototypes.TEXTS;
+        var contents = new VesselFigure.Contents(true, false, false, 0, 0, 0, List.of(), s.roofHeight());
+        var words = new VesselFigure.Texts(t.get("overview.inventory"), t.get("overview.vapour"), t.get("overview.organic"),
+                t.get("overview.aqueous"), t.get("phase.dense"), t.get("overview.unsettled"), t.get("overview.empty"),
+                t.get("overview.waiting"), t.get("overview.fill_height", metres(0)), "", t.get("overview.bottom_datum"));
+        var figure = new VesselFigure.Input(s.geometry(), contents, s.markers(), words, s.shellHeight(), s.bootCenter());
+        VesselFigure.draw(d.c, VesselFigure.layout(d.well(area), figure, d.m), null);
     }
 
     /** A pane's rows in {@code area}, scrolled to {@code focus}'s group when asked, its entries filled from {@code values}. */

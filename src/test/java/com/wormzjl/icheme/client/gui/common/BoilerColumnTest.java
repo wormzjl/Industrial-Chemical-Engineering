@@ -81,16 +81,18 @@ public class BoilerColumnTest {
                 String what = heater + (edit ? " editor" : " reader");
                 for (int width = 300; width <= 790; width += 7) {
                     int available = VesselOverview.layout(width, 254).readings().w() - ScrollView.BAR - 4;
-                    var column = Column.place(VesselOverview.alignedUnits(rows), 0, 0, available, M, Column.Metrics.COMPACT);
+                    var column = Column.place(BoilerColumn.aligned(rows), 0, 0, available, M, Column.Metrics.COMPACT);
                     Integer x = null;
                     for (var placed : column.rows()) {
                         if (!(placed.row() instanceof Column.Reading || placed.row() instanceof Column.Field)) continue;
+                        String unit = placed.row() instanceof Column.Reading r ? r.unit() : ((Column.Field) placed.row()).unit();
+                        assertTrue(M.width(unit) <= BoilerColumn.UNIT_WIDTH, what + " a unit wider than its slot: " + unit);
                         for (var t : placed.texts()) assertTrue(M.width(t) <= placed.rect().w(), what + " a text cut at " + width + ": " + t);
                         var box = placed.slots().values().iterator().next();
                         if (x == null) x = box.x();
                         assertEquals(x, box.x(), what + " a box out of line at " + width + ": " + placed.row());
                     }
-                    var waiting = Column.place(VesselOverview.alignedUnits(waitingRows), 0, 0, available, M, Column.Metrics.COMPACT);
+                    var waiting = Column.place(BoilerColumn.aligned(waitingRows), 0, 0, available, M, Column.Metrics.COMPACT);
                     assertEquals(column.rows().size(), waiting.rows().size(), what);
                     for (int i = 0; i < column.rows().size(); i++)
                         assertEquals(column.rows().get(i).slots(), waiting.rows().get(i).slots(), what + ": a widget moved at " + width);

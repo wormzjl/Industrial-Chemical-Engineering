@@ -22,6 +22,12 @@ public final class BoilerColumn {
     public static final String DELIVERY = "boiler_delivery", SET = "boiler_set", TDS = "boiler_tds", LIMIT = "boiler_limit";
 
     /**
+     * The pane's unit slot, px: wide enough for its longest units on one line (mg/kg, µS/cm, kg/m², m²K/kW), where the
+     * vessel Overview's shared slot breaks them at the slash.
+     */
+    public static final int UNIT_WIDTH = 36;
+
+    /**
      * How the pane writes its values: a pressure, a temperature and a mass flow in the player's units (the number, the
      * symbol), a plain number.
      */
@@ -85,13 +91,19 @@ public final class BoilerColumn {
         if (fired(page)) flows.add(meter("firing", page.firing() == null ? null : u.number(page.firing() / 1000), "kW", t));
         var scale = new ArrayList<Column.Row>();
         scale.add(meter("scale_load", u.number(page.scaleLoad()), "kg/m²", t));
-        scale.add(meter("scale_resistance", u.number(page.resistance()), "m²K/W", t));
+        scale.add(meter("scale_resistance", u.number(1000 * page.resistance()), "m²K/kW", t));
         if (fired(page))
             scale.add(meter("metal_temperature", page.metalTemperature() == null ? null : u.temperature(page.metalTemperature()), temperature, t));
         return List.of(new Column.Group(t.get("device_group.boiler_drum"), null, drum),
                 new Column.Group(t.get("device_group.boiler_water"), null, water),
                 new Column.Group(t.get("device_group.boiler_flows"), null, flows),
                 new Column.Group(t.get("device_group.boiler_scale"), t.get("boiler_scale.hint"), scale));
+    }
+
+    /** {@code rows} with every group's units in the pane's one slot, {@link #UNIT_WIDTH}: boxes and units in line down the column. */
+    public static List<Column.Row> aligned(List<Column.Row> rows) {
+        return rows.stream().map(row -> row instanceof Column.Group group
+                ? new Column.Group(group.title(), group.hint(), group.rows(), UNIT_WIDTH, true) : row).toList();
     }
 
     /** Whether {@code page}'s boiler fires (fuel, solid or electric): it has a firing limit, a firing and a metal temperature. */

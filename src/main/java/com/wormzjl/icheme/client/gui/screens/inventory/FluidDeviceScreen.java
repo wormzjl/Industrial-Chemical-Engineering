@@ -1672,7 +1672,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         rows.addAll(VesselOverview.accessories(canEdit(),blanket()?data.controls().blanket():null,relief()?data.controls().relief():null,data.view().relief(),pressureUnit,flowRateUnit,FluidDeviceScreen::tr));
         var wall=deviceMeters().wall(FluidDeviceScreen::assemblyText);
         if(wall!=null)rows.add(DeviceColumn.integrity(wall,FluidDeviceScreen::tr));
-        return VesselOverview.alignedUnits(rows);
+        return BoilerColumn.aligned(rows);
     }
     /** The boiler's set points to send (WP8): the entries as they stand; an entry left alone sends the set it showed, exactly. */
     private @Nullable FluidNetwork.BoilerSets boilerForm(){
