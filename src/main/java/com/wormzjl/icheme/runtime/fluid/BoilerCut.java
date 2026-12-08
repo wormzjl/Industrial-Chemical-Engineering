@@ -157,6 +157,16 @@ public final class BoilerCut implements IslandCoordinator.Ports {
     double tdsSet(long id,FluidDeviceSpec spec){double t=controlPlans.tds(id);return t>0?Math.clamp(t,BoilerLaws.TDS_MIN,BoilerLaws.TDS_MAX):spec.boiler().tds();}
     /** Boiler {@code id}'s firing limit in force, 0 to 1: a plan, else its facts'. */
     double limitSet(long id,FluidDeviceSpec spec){double l=controlPlans.limit(id);return l>=0?Math.min(1,l):spec.boiler().limit();}
+    /**
+     * What a control loop holds of boiler {@code id}'s sets while its plans stand (WP8: its page's lines), each the value in
+     * force as above; null for none. A plan on a refused stored set holds nothing: the unit takes nothing either way.
+     */
+    FluidView.BoilerHeld held(long id,FluidDeviceSpec spec){
+        var b=spec.boiler();if(b==null)return null;
+        double p=controlPlans.pressure(id);
+        return FluidView.BoilerHeld.of(p>0&&storedSet(spec)>0?drumSet(id,spec):null,controlPlans.tds(id)>0?tdsSet(id,spec):null,
+                b.heater().fired()&&controlPlans.limit(id)>=0?limitSet(id,spec):null);
+    }
     /** Why boiler {@code id}'s stored set takes nothing (a notice), or null where it stands. */
     String pressureRefusal(FluidDeviceSpec spec) {
         var b=spec.boiler();if(b==null||!spec.refusesSet(b.set()))return null;

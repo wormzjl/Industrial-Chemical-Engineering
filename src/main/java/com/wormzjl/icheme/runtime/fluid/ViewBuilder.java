@@ -269,6 +269,7 @@ final class ViewBuilder {
         FluidRuntimeDiagnostics.count(FluidRuntimeDiagnostics.viewBuilds);var registration=authority.registrations().get(id);if(registration==null)return new FluidView(id,0,0,authority.topology.onlineTick(),"REMOVED",null,0,List.of());
         Long owner=authority.registry.owner(id);
         if(owner==null&&authority.topology.desalter(id)!=null)return unitView(id,registration,islands);
+        if(owner==null&&BoilerCut.cut(registration))return boilerView(id,registration,islands);
         if (owner == null) {
             var view = new FluidView(id,registration.revision(),0,authority.topology.onlineTick(),heldClause(id)+islandless(registration.device(),id),null,0,List.of());
             var drive=drive(id);
@@ -566,6 +567,48 @@ final class ViewBuilder {
         if(state!=null)view=view.withContents(TankOutlets.contents(authority.contentsAxis,state,shown.tags(),authority.componentNames));
         var power=authority.electric.power(id);
         if(power!=null){view=view.withPower(power);if(!power.status().isEmpty()&&!(desalter!=null&&power.status().equals("NO POWER")))view=view.withStatus(view.status()+" / "+power.status());}
+        var integrity=wall(id,registration);
+        if(integrity!=null)view=view.withIntegrity(integrity,null);
+        return view;
+    }
+
+    /**
+     * Boiler unit {@code id}'s view (steam generation batch, WP8). Its drum is no island node: the view reads its last cycle's
+     * reading ({@link BoilerOperation#reading}), its saved scale and what its port islands' last slices carried through each
+     * nozzle; cached data only, nothing solved. Its tick is the online tick, its seconds a cycle's. The status is the unit's
+     * notices and alarms on RUNNING (WAITING before its first cycle).
+     */
+    private FluidView boilerView(long id,WorldTopologyLedger.Registration registration,Map<Long,IslandCoordinator.Snapshot> islands) {
+        var spec=registration.spec();var geometry=spec.geometry();
+        var reading=authority.boilers.operation().reading(id);
+        var unit=authority.topology.boiler(id);
+        var page=BoilerView.of(spec,reading,unit==null?0:unit.scaleKg(),authority.boilers.held(id,spec));
+        String status=reading==null?"WAITING: the unit's first cycle":"RUNNING";
+        if(reading!=null){for(var notice:reading.notices())status=notice+" / "+status;for(var alarm:page.alarms())status=EquipmentAlarm.valueOf(alarm).text+" / "+status;}
+        var device=registration.device();
+        var nozzles=new ArrayList<FluidView.VesselNozzle>();var outlets=new ArrayList<FluidView.Outlet>();
+        double[] weights=authority.model.molecularWeights();double flow=0;
+        var seen=new HashMap<PassiveNetwork.PhasePort,Integer>();
+        for(var port:device.ports()) {
+            int index=seen.merge(port.port(),1,Integer::sum)-1;
+            var contact=new PhysicalFluidTopology.Contact(port.cell(),port.face());
+            var nozzle=BoilerCut.Nozzle.of(port.port(),index);
+            long node=nozzle==null?0:BoilerCut.identity(id,nozzle,true);
+            Long island=nozzle==null?null:authority.registry.portOwner(node);
+            FluidWorldAuthority.ViewIndex ix=island==null?null:index(island,islands);
+            Integer at=ix==null?null:ix.nodes.get(node);
+            PassiveNetwork.Pipe line=null;int end=-1;
+            if(at!=null)for(int i:ix.incident(at)){line=ix.snapshot.graph().pipes().get(i);end=line.first()==at?0:1;break;}
+            if(line==null){nozzles.add(TankOutlets.unavailable(contact,authority.registry.nozzleAttached(device,contact)));continue;}
+            nozzles.add(TankOutlets.nozzleSample(contact,true,end==0?line.firstPort():line.secondPort(),at,ix,line,true,authority.contentsAxis,authority.componentNames));
+            var outlet=TankOutlets.outlet(line,end,ix.snapshot.lastResult().orElse(null),weights,0,port.face());
+            outlets.add(outlet);flow+=outlet.massFlow();
+        }
+        double seconds=authority.model.time().seconds(BoilerOperation.CYCLE_TICKS);
+        var view=new FluidView(id,registration.revision(),authority.topology.onlineTick(),authority.topology.onlineTick(),clauses(id,registration,status,""),null,flow,List.of(),null,seconds,List.of(),null);
+        Double top=page.pressure();
+        var tank=new FluidView.Tank(spec.levelHeight(),spec.vented(),0,0,geometry.capacity(),top,top,geometry,null,List.copyOf(nozzles),null);
+        view=view.withOutlets(List.copyOf(outlets)).withTank(tank).withBoiler(page);
         var integrity=wall(id,registration);
         if(integrity!=null)view=view.withIntegrity(integrity,null);
         return view;
