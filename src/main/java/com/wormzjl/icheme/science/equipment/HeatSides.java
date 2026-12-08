@@ -57,10 +57,10 @@ public final class HeatSides {
      */
     public static final double WATER_RANGE=10,WATER_APPROACH=5;
     /**
-     * A kettle in steam service on a column's pumparound (steam generation batch, plan section 3.5, WP6): the least its draw
-     * stands over its drum's T_sat for it to take any of the pumparound's heat, K, and the least the pumparound's return stands
-     * over T_sat for the simulator to size it for the whole duty. An HVGO pumparound returning at 220 °C raises 10 bar steam
-     * (40 K) but not 17 bar (16 K).
+     * A kettle in steam service on a column's pumparound (steam generation batch, plan section 3.5, WP6): the design approach the
+     * simulator sizes it on, K, the least its return stands over its drum's T_sat. An HVGO pumparound returning at 220 °C is
+     * sized for 10 bar steam (40 K) but not 17 bar (16 K). A design margin: the world's kettle cools the pumparound down to T_sat
+     * plus {@link #WATER_APPROACH} and takes what that gives, so a 17 bar kettle on it still raises steam, less of it.
      */
     public static final double KETTLE_APPROACH=20;
     /**

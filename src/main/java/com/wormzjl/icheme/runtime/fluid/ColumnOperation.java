@@ -2223,9 +2223,11 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
      * transit less every owe and take dated after it, {@link #heatRead}'s arithmetic); {@code most}, what one cycle hands over at
      * the duty's rate, J (the lesser of {@code owed} and the rate asked over a cycle, {@link #owedOverSlice}: the side's share of
      * the last cycle's duty, plus a backlog over the hold); {@code draw}, the draw tray's temperature as the table in force
-     * solved it, K: the kettle's bound ({@link #kettleTakes}).
+     * solved it, K; {@code stream}, the pumparound's own stream on the curve its table's solve sampled ({@link #drawStream}: the
+     * draw liquid entering at the draw tray, at the design circulation), null where no curve is known; {@code seconds}, one
+     * cycle's process seconds.
      */
-    public record Due(double owed,double most,double draw) {}
+    public record Due(double owed,double most,double draw,@org.jetbrains.annotations.Nullable com.wormzjl.icheme.science.fluid.network.ExchangerRelay.ColumnStream stream,double seconds) {}
     /**
      * Boiler {@code boiler}'s due from the pumparound it cools as of online tick {@code tick} (WP6), or null where no running
      * column owes it (no pumparound names it, or its column has no table yet): the unit then takes nothing.
@@ -2240,7 +2242,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         var debt=r.debts.get(utility);if(debt!=null)for(var o:debt.owed)if(o.tick()>tick-fence())due-=o.joule();
         double seconds=cycleSeconds(),rate=rate(r,u,utility,tick-fence()),excess=Math.max(0,due-rate*2*seconds);
         double asked=rate+excess/condenserHoldSeconds();
-        return new Due(due,Math.max(0,owedOverSlice(due,asked,seconds)),table.drawTemperature(utility.index()));
+        return new Due(due,Math.max(0,owedOverSlice(due,asked,seconds)),table.drawTemperature(utility.index()),drawStream(r,u,table,utility,tick-fence()),seconds);
     }
     /**
      * Whether the column that owes boiler {@code boiler} has cycled through online tick {@code tick} (WP6): the unit's cycle at
@@ -2269,20 +2271,21 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         PortAccounts.keep(owed,Owed::tick,tick-fence()-KEEP_TICKS);
     }
     /**
-     * The kettle's approach, K (WP6, plan section 3.5, {@link com.wormzjl.icheme.science.equipment.HeatSides#KETTLE_APPROACH}): a
-     * kettle on a pumparound boils at T_sat, and takes the pumparound's heat only while T_sat plus this stands below its bound,
-     * the draw tray's temperature. One approach, the simulator's: the brief's "draw less the approach" against "T_sat plus the
-     * approach" took 5 K twice and let a 17 bar drum (T_sat 204.4 °C on the model) take a 220 °C draw (D2 B, the parent's to veto).
-     */
-    static final double KETTLE_APPROACH=com.wormzjl.icheme.science.equipment.HeatSides.KETTLE_APPROACH;
-    /**
-     * What a kettle boiling at {@code saturation} (K) takes of {@code due} over one cycle, J (WP6): {@link Due#most}, or nothing
-     * while T_sat plus {@link #KETTLE_APPROACH} reaches the bound, the draw tray's temperature. What it leaves stays owed: the
-     * pumparound's room fills, and the cycle books what it takes (PUMPAROUND_SHORT, a notice, by the cooler's rule).
+     * What a kettle boiling at {@code saturation} (K) takes of {@code due} over one cycle, J (WP6, plan section 3.5; the main
+     * thread's D2 C): the pumparound's stream cools on its curve from the draw tray down to T_sat plus {@link #APPROACH_KELVIN}
+     * at its circulation, and the kettle takes the lesser of {@link Due#most} and what that cooling gives over the cycle. Nothing
+     * while T_sat plus the approach reaches the draw tray. Without a curve (a reload before its solve) the draw tray alone bounds
+     * it, as a cooler's ceiling does. What it leaves stays owed: the pumparound's room fills, and the cycle books what it takes
+     * (PUMPAROUND_SHORT, a notice, by the cooler's rule).
      */
     public static double kettleTakes(@org.jetbrains.annotations.Nullable Due due,double saturation) {
         if(due==null||!(due.most()>0)||!Double.isFinite(saturation))return 0;
-        return saturation+KETTLE_APPROACH>=due.draw()?0:due.most();
+        double floor=saturation+APPROACH_KELVIN;
+        if(!(floor<due.draw()))return 0;
+        var stream=due.stream();
+        if(stream==null)return due.most();
+        double gives=stream.massFlow()*(stream.inlet()-stream.curve().enthalpyAt(floor))*due.seconds();
+        return Math.max(0,Math.min(due.most(),gives));
     }
     /** {@code u} with station {@code s}'s tags (by its port and index) set to {@code set} on the world tag axis (WP7a). */
     private ColumnUnit withTags(ColumnUnit u,ColumnUnit.Station s,TagSet set) {

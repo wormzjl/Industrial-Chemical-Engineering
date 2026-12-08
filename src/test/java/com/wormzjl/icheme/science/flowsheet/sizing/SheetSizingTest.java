@@ -204,9 +204,9 @@ final class SheetSizingTest {
                 var rows = BlockSizing.kettleRows(new SheetSizing.SizedUnit(ExchangerSizing.auto(load).size(), rating), hot, cooled, saturation).rating();
                 var draw = rows.reading(Limit.KETTLE_DRAW_APPROACH);var back = rows.reading(Limit.KETTLE_RETURN_APPROACH);
                 assertEquals(553.15 - saturation, draw.value(), 1e-9);
-                assertTrue(draw.met(), "the draw stands more than 20 K over T_sat");
+                assertTrue(draw.met(), "the draw stands more than the world's 5 K over T_sat");
                 assertEquals(493.15 - saturation, back.value(), 1e-9);
-                assertEquals(pressure < 15e5, back.met(), "the return over T_sat against 20 K: 10 bar takes the whole duty, 17 bar does not");
+                assertEquals(pressure < 15e5, back.met(), "the return over T_sat against the 20 K design approach: met at 10 bar, not at 17 bar (the world's kettle still takes part of it there)");
                 System.out.printf(java.util.Locale.ROOT, "WP6_KETTLE_SIZING p=%.0f Pa tsat=%.2f K cold_end=%.2f K approach=%.2f K needed=%.1f m2%n", pressure, saturation, load.coldEnd(), load.approach(), load.needed());
                 ends[k++] = load.coldEnd();
             }

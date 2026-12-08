@@ -248,8 +248,8 @@ final class BlockSizing {
 
     /**
      * {@code cooler} with a pumparound kettle's two rows (WP6): its draw over T_sat, where the world's kettle takes any heat
-     * ({@link Limit#KETTLE_DRAW_APPROACH}), and its return over T_sat, the approach of the whole duty
-     * ({@link Limit#KETTLE_RETURN_APPROACH}). A size with no rating stays as it is.
+     * ({@link Limit#KETTLE_DRAW_APPROACH}, 5 K), and its return over T_sat, the design approach of the whole duty
+     * ({@link Limit#KETTLE_RETURN_APPROACH}, 20 K, a margin over the world's). A size with no rating stays as it is.
      */
     static SizedUnit kettleRows(SizedUnit cooler, FlowStream hot, FlowStream cooled, double saturation) {
         if (cooler.rating().readings().isEmpty()) return cooler;

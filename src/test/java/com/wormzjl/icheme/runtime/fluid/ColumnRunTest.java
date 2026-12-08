@@ -198,8 +198,7 @@ class ColumnRunTest {
             // A pumparound that preheats the feed gives its heat back with the feed: the products are priced from the feed at its
             // source and the condenser closes on the whole 1 kJ/mol.
             if(utility!=null){double q=setpoints.reboilerPerFeed(),pa=pumparound&&!preheat?-pumparoundPerFeed:0;
-                t=new SplitTable(t.axis(),t.products(),q,setpoints.pumparoundsPerFeed(),t.condenserPerFeed()-q-pa,t.reference(),t.held());
-                if(!Double.isNaN(pumparoundDraw))t=t.withPumparoundDraw(new double[]{pumparoundDraw});}
+                t=new SplitTable(t.axis(),t.products(),q,setpoints.pumparoundsPerFeed(),t.condenserPerFeed()-q-pa,t.reference(),t.held());}
             if(preheat){double h=model.flashTP(feedTemperature,300000,n2.clone(),()->{}).enthalpy()/sum(n2);var rows=s.enthalpy();
                 for(int i=0;i<m-1;i++)rows[0][i]=h-1000;s=new ColumnSolve.Solved(t,rows,null,s.solvedCondenser(),"test","");}
             if(waterShare!=1||!Double.isNaN(waterBelow)||productTemperature!=330||airArea.length>0) {
@@ -216,9 +215,9 @@ class ColumnRunTest {
     /** The rig's utility line, or none; its fluid (water), K and Pa; whether its unit names the side (false: a unit saved before W4). */
     /**
      * The rig's pumparound cooled by a stand-in boiler unit (WP6, before WP5's kettle): its outside side registered in no island,
-     * the unit's cycle driven by the test ({@link StandIn}); and its table's draw tray temperature, K (NaN: none stated).
+     * the unit's cycle driven by the test ({@link StandIn}), its solves {@link #kettleSolves}.
      */
-    private boolean kettle;private double pumparoundDraw=Double.NaN;
+    private boolean kettle;
     /** What holds the stand-in's side out of every island: no unit of the rig. */
     private static final long STAND_IN_HOLDER=9_999_999L;
     private Utility utility;private double utilityTemperature=450,utilityPressure=300000,utilityValveBore=Double.NaN,utilityBore=.05,utilityArea=1;private boolean utilitySaved=true;
@@ -2287,34 +2286,49 @@ class ColumnRunTest {
         public long nextCycle(long boiler){return boiler==side?next:Long.MAX_VALUE;}
     }
     /** Runs the rig to {@code until} with the stand-in's cycles at their ticks, each after the column's cycle at or before it. */
-    private static void runKettle(Rig r,StandIn k,long until) {
+    private static void runKettle(Rig r,Fake f,StandIn k,long until) {
         var world=r.world();var ops=r.ops();
         while(k.next<=until) {
-            world.runTo(k.next);
-            for(int guard=0;ops.run(r.unit()).nextCycle<=k.next;guard++){assertTrue(guard<2000,"the column cycles through the unit's tick "+k.next);world.runTo(world.ledger.onlineTick()+1);}
+            f.runTo(k.next);
+            for(int guard=0;ops.run(r.unit()).nextCycle<=k.next;guard++){assertTrue(guard<2000,"the column cycles through the unit's tick "+k.next);f.runTo(world.ledger.onlineTick()+1);}
             double take=ColumnOperation.kettleTakes(ops.owed(r.utilityTube(),k.next),k.saturation);
             ops.taken(r.utilityTube(),k.next,take);k.taken+=take;if(take>0)k.takes++;
             k.next+=ColumnOperation.CYCLE_TICKS;ops.decide();
         }
-        world.runTo(until);
+        f.runTo(until);
+    }
+    /**
+     * The kettle rig's solves (WP6): the pumparound's draw tray at {@code draw} K on an oil curve of 2000 J/kgK from 380 to 560 K
+     * (film 0.4 W/m²K, as L5's), the table at the duties each job asks. The pumparound's stream then circulates at the design
+     * 1/600 kg/s (the set 200 W over a 60 K fall), 3.33 W/K.
+     */
+    private Fake kettleSolves(double draw) {
+        var f=new Fake(0);
+        f.atDuties=(job,t)->{double[] d=job.pumparounds();var ref=t.reference();
+            var reference=new SplitTable.Reference(ref.feedFractions(),ref.feedEnthalpy(),ref.enthalpySlope(),ref.steamRatios(),ref.alpha(),ref.setpoints(),ref.feedTemperature(),ref.steamTemperatures(),d);
+            return new SplitTable(t.axis(),t.products(),0,d,t.condenserPerFeed()-(d.length>0?d[0]:0),reference,t.held()).withPumparoundDraw(new double[]{draw});};
+        var oil=com.wormzjl.icheme.science.fluid.network.HeatCurve.of(List.of(new double[]{0,380,.4},new double[]{2000*180,560,.4}));
+        f.curves=job->List.of(oil);
+        return f;
     }
     /** The heat the rig's pumparound pair holds in transit, J. */
     private static double pumparoundTransit(Rig r){return r.world().coordinator.transits().getOrDefault(PhysicalFluidTopology.sideIdentity(Math.min(r.utilityTube(),r.utilityShell())),0.);}
     /** T_sat at {@code pascal} on the rig's own steam table (the model's water, {@code BoilerTable}), K. */
     private static double saturation(Rig r,double pascal){return com.wormzjl.icheme.science.fluid.network.BoilerTable.of(r.world().model.on(List.of())).saturationTemperature(pascal);}
     /**
-     * WP6 (plan section 3.5): a pumparound cooled by a kettle in steam service at 10 bar. The draw tray stands at 220 °C; the drum
-     * boils at T_sat 179.9 °C [tab] (on the model's table, printed), well under the bound, so the unit takes what the column owes it
-     * at the duty's rate (400 J/mol at 0.5 mol/s, 200 W): the column books its whole duty with no notice, the unit took every joule
-     * the totals removed or it is still owed (at most two cycles of the duty), and the column's energy closes on its duties.
+     * WP6 (plan section 3.5, D2 C): a pumparound cooled by a kettle in steam service at 10 bar. The draw tray stands at 280 °C;
+     * the drum boils at T_sat 179.96 °C on the model's table. The stream cooled down to T_sat plus 5 K gives 3.33 W/K over 95 K,
+     * about 317 W, more than the set 200 W (400 J/mol at 0.5 mol/s), so the unit takes what the column owes it at the duty's
+     * rate: the column books its whole duty with no notice, the unit took every joule the totals removed or it is still owed (at
+     * most two cycles of the duty), and the column's energy closes on its duties.
      */
     @Test void aPumparoundOwedToABoilerUnitIsTakenInFullAt10Bar() {
-        utility=Utility.PUMPAROUND;kettle=true;openOutlet=true;pumparoundDraw=493.15;
-        var r=rig(0);double tsat=saturation(r,10e5);
-        assertEquals(453.03,tsat,1.5,"T_sat at 10 bar on the model's table");
+        utility=Utility.PUMPAROUND;kettle=true;openOutlet=true;
+        var f=kettleSolves(553.15);var r=rig(0,f);f.world=r.world();double tsat=saturation(r,10e5);
+        assertEquals(453.11,tsat,.05,"T_sat at 10 bar on the model's table");
         var k=new StandIn(r.utilityTube(),150,tsat);r.ops().kettles(k);
         assertNull(r.world().registry.owner(r.utilityTube()),"the unit's side stands in no island");
-        runKettle(r,k,3000);
+        runKettle(r,f,k,3000);
         var u=r.world().ledger.column(r.unit());var last=r.ops().last(r.unit());
         double removed=-u.totals().pumparounds(),transit=pumparoundTransit(r),cycle=pumparoundPerFeed*feedRate*r.world().coordinator.time().seconds(ColumnOperation.CYCLE_TICKS);
         System.out.printf(Locale.ROOT,"WP6_KETTLE_10 tsat=%.2f K removed=%.1f J taken=%.1f J transit=%.1f J takes=%d booked=%.2f J/mol status=%s%n",tsat,removed,k.taken,transit,k.takes,last.pumparounds()[0]/last.feedMoles(),r.ops().status(r.unit()));
@@ -2323,35 +2337,64 @@ class ColumnRunTest {
         assertTrue(transit>=0&&transit<=2*cycle*(1+1e-9),"at most two cycles owed: "+transit+" J against "+2*cycle);
         assertEquals(-pumparoundPerFeed,last.pumparounds()[0]/last.feedMoles(),1e-6*pumparoundPerFeed,"the column books its whole duty");
         assertNull(Condition.find(r.ops().conditions(r.unit()),Condition.PUMPAROUND_SHORT),r.ops().conditions(r.unit()).toString());
+        assertTrue(f.asked(DriftBands.Trigger.PUMPAROUND).isEmpty(),"no turndown solve");
         assertTrue(r.world().held.isEmpty(),"no island held: "+r.world().held);
         closesWithDuties(r);
     }
     /**
-     * WP6 (plan section 3.5): the same pumparound at 17 bar. The drum boils at T_sat 204.3 °C [tab]; with the approach it reaches
-     * the 220 °C draw tray's bound, so the unit takes nothing. The heat owed fills the pumparound's hold (12 cycles of its duty),
-     * then the column books none of it: PUMPAROUND short at 0 % (a notice), the feed kept at 0.5 mol/s, no island held, and
-     * every joule the totals removed still owed.
+     * WP6 (plan section 3.5, D2 C): the same pumparound, its draw tray at 220 °C, on a kettle at 17 bar. The drum boils at T_sat
+     * 204.41 °C; the stream cooled from 220 °C down to T_sat plus 5 K gives 3.33 W/K over 10.6 K, about 35 W, 17.6 % of the set
+     * 200 W. The unit takes that each cycle and leaves the rest owed: the pumparound's hold (12 cycles of its duty) fills, then
+     * the column books what the unit takes, PUMPAROUND short at about 17.6 % (a notice), the feed kept at 0.5 mol/s, no island
+     * held, every joule the totals removed taken or still owed.
      */
-    @Test void aBoilerUnitAt17BarOnA220DegreePumparoundTakesNothingAndTheColumnReadsPumparoundShort() {
-        utility=Utility.PUMPAROUND;kettle=true;openOutlet=true;pumparoundDraw=493.15;
-        var r=rig(0);double tsat=saturation(r,17e5);
-        assertEquals(477.46,tsat,1.5,"T_sat at 17 bar on the model's table");
+    @Test void aBoilerUnitAt17BarOnA220DegreePumparoundTakesWhatItsStreamGivesAndTheColumnReadsPumparoundShort() {
+        utility=Utility.PUMPAROUND;kettle=true;openOutlet=true;
+        var f=kettleSolves(493.15);var r=rig(0,f);f.world=r.world();double tsat=saturation(r,17e5);
+        assertEquals(477.56,tsat,.05,"T_sat at 17 bar on the model's table");
         var k=new StandIn(r.utilityTube(),150,tsat);r.ops().kettles(k);
-        runKettle(r,k,7000);
-        double before=r.world().ledger.column(r.unit()).totals().taken().total(),paBefore=r.world().ledger.column(r.unit()).totals().pumparounds();
-        runKettle(r,k,8000);
+        runKettle(r,f,k,7000);
+        var before=r.world().ledger.column(r.unit()).totals();double fedBefore=before.taken().total(),paBefore=before.pumparounds(),takenBefore=k.taken;
+        runKettle(r,f,k,8000);
         var u=r.world().ledger.column(r.unit());double removed=-u.totals().pumparounds(),transit=pumparoundTransit(r);
-        System.out.printf(Locale.ROOT,"WP6_KETTLE_17 tsat=%.2f K removed=%.1f J taken=%.1f J transit=%.1f J status=%s%n",tsat,removed,k.taken,transit,r.ops().status(r.unit()));
+        double seconds=r.world().coordinator.time().seconds(8000-7000),gives=2000/600.*(493.15-(tsat+5)),set=pumparoundPerFeed*feedRate;
+        double rate=(k.taken-takenBefore)/seconds,booked=(paBefore-u.totals().pumparounds())/seconds;
+        var notice=Condition.find(r.ops().conditions(r.unit()),Condition.PUMPAROUND_SHORT);
+        System.out.printf(Locale.ROOT,"WP6_KETTLE_17 tsat=%.2f K gives=%.2f W took=%.2f W booked=%.2f W removed=%.1f J taken=%.1f J transit=%.1f J notice=%s status=%s%n",tsat,gives,rate,booked,removed,k.taken,transit,notice,r.ops().status(r.unit()));
+        assertEquals(gives,rate,.02*gives,"the unit takes what the stream gives down to T_sat plus 5 K");
+        assertEquals(rate,booked,.05*rate,"the column books what the unit takes");
+        assertEquals(removed,k.taken+transit,1e-9*removed,"every joule removed is taken or still owed");
+        assertEquals(.5*50,u.totals().taken().total()-fedBefore,.5*5,"the column keeps its feed, 0.5 mol/s");
+        assertNotNull(notice,r.ops().conditions(r.unit()).toString());
+        assertEquals(0,notice.index(),"the first pumparound");
+        assertEquals(gives/set,notice.value(),.03,"the share of its duty taken");
+        assertTrue(EquipmentAlarm.column(r.ops().conditions(r.unit())).contains(EquipmentAlarm.COOLING_LIMITED));
+        assertTrue(r.world().held.isEmpty(),"no island held: "+r.world().held);
+        closesWithDuties(r);
+    }
+    /**
+     * WP6 (plan section 3.5, D2 C): a 17 bar kettle on a pumparound drawn at 480 K. T_sat plus the 5 K approach (482.56 K)
+     * reaches the draw tray, so the unit takes nothing: the heat owed fills the pumparound's hold, then the column books none of
+     * it, PUMPAROUND short at 0 %, the feed kept, no island held, every joule removed still owed.
+     */
+    @Test void aBoilerUnitWhoseSaturationAndApproachReachTheDrawTakesNothing() {
+        utility=Utility.PUMPAROUND;kettle=true;openOutlet=true;
+        var f=kettleSolves(480);var r=rig(0,f);f.world=r.world();double tsat=saturation(r,17e5);
+        assertTrue(tsat+5>=480,"T_sat plus the approach reaches the draw: "+tsat);
+        var k=new StandIn(r.utilityTube(),150,tsat);r.ops().kettles(k);
+        runKettle(r,f,k,7000);
+        double before=r.world().ledger.column(r.unit()).totals().taken().total(),paBefore=r.world().ledger.column(r.unit()).totals().pumparounds();
+        runKettle(r,f,k,8000);
+        var u=r.world().ledger.column(r.unit());double removed=-u.totals().pumparounds(),transit=pumparoundTransit(r);
+        System.out.printf(Locale.ROOT,"WP6_KETTLE_NONE tsat=%.2f K removed=%.1f J taken=%.1f J transit=%.1f J status=%s%n",tsat,removed,k.taken,transit,r.ops().status(r.unit()));
         assertEquals(0,k.taken,0,"the unit takes nothing");
         assertTrue(removed>0,"the column removed some heat before its hold filled: "+removed);
         assertEquals(removed,transit,1e-9*removed,"every joule removed is still owed");
         assertEquals(paBefore,u.totals().pumparounds(),1e-9*Math.abs(paBefore),"the column books no more of the duty");
-        double taken=u.totals().taken().total()-before;
-        assertEquals(.5*50,taken,.5*5,"the column keeps its feed, 0.5 mol/s: "+taken+" mol in 50 s");
+        assertEquals(.5*50,u.totals().taken().total()-before,.5*5,"the column keeps its feed, 0.5 mol/s");
         var notice=Condition.find(r.ops().conditions(r.unit()),Condition.PUMPAROUND_SHORT);
         assertNotNull(notice,r.ops().conditions(r.unit()).toString());
         assertEquals(0,notice.index(),"the first pumparound");assertEquals(0,notice.value(),1e-9,"none of its duty taken");
-        assertTrue(EquipmentAlarm.column(r.ops().conditions(r.unit())).contains(EquipmentAlarm.COOLING_LIMITED));
         assertTrue(r.world().held.isEmpty(),"no island held: "+r.world().held);
         closesWithDuties(r);
     }
