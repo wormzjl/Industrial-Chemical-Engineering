@@ -1,6 +1,9 @@
 # A flow valve on one row (2026-12-08)
 
-**Status:** Planned. Step 0 is built and ran (2026-12-08), but its count is not valid: the fuzz worlds put no flow
+**Status:** Planned; the main thread recommends not building the row (2026-12-08, the plan's section 11). The owner's
+decision is open: stop the law, and which change fixes seed 156's hold.
+
+Earlier on the same day: step 0 was built and ran, but its count was not valid: the fuzz worlds put no flow
 through their flow valves. The second count (step 0d) is valid: the mode changes are 2.57 % of the passes of solves
 with a flow valve (1.67 % of all passes), and one seed (156) held in its flow valve's island. The restated stop rule
 says go on, by 0.57 points; the rule as first written says stop. Seed 156 is diagnosed: the proposed row would not
@@ -94,6 +97,12 @@ then whether the current rule can be improved, then for the one-row law as a pro
   valve line's column, which flips between the tank's vapour and the junction's crude, not from the valve's mode
   rules. No Gradle run, no production change.
 
+- 2026-12-08: the toy merged into the batch branch (5e10c9fc1; review section cda23557f; script
+  `tmp/seed156/toy.mjs` in the thread's worktree, scratch). It reproduces the trace's cycle (pass 1: 102,980.05 Pa;
+  head +443.9 Pa against +441.6 Pa). The one-way branch alone goes singular; O1, O3 or O4 alone solves every step.
+  The main thread checked the section against the toy's output file and wrote the plan's section 11: do not build
+  the row; fix the hold as its own package.
+
 ## Code areas (if it is built)
 
 `science/fluid/network/`: `FlowControl.Mode`, `StepEquations.edgeRows`, `DeviceModes`, `PassiveStepSolver` (start modes,
@@ -102,8 +111,10 @@ pass loop, `saturates`, `couples`), `BalanceStart.BalanceNet`, `StartSeeds`; `sc
 
 ## Open items
 
-- The owner's decision on the next step: the review's options for seed 156 (O1 to O4), a revised row with a one-way
-  branch, or stop. Items 2 to 4 of the plan's section 9 at the build.
+- The owner's decision (the plan's section 11): stop the law; which of O3, O4, O1 fixes seed 156's hold, as its own
+  package with its own test world.
+- The toy is not the solver (no flash, a given tank pressure, one geometry, 7 of the 20 failed solves reproduced).
+- Whether a campaign of the lane turns the flow-valve option on is not decided.
 - Seed 156 holds on today's code. No option was built or run, so which of them removes the hold alone is not shown.
   The seed may not be replayed again; its next run is the next final lane's, and that lane does not turn the
   flow-valve option on.
