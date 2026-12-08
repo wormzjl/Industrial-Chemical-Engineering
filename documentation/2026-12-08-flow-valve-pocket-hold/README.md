@@ -1,7 +1,7 @@
 # A flow valve above a filling tank holds its island (2026-12-08)
 
-**Status:** In progress since 2026-12-08. The owner chose O4; it is being built against the red test world. Nothing
-of the fix is merged.
+**Status:** In progress since 2026-12-08. O4 is built and on the valve-law batch branch; the test world is green.
+Not on `main`: no final lane, no merge preparation yet.
 
 Found by batch [2026-12-08-valve-law](../2026-12-08-valve-law/README.md): hold-fuzz seed 156 with a flow valve. The
 solver code is `main`'s (0.40.4), so the hold exists there; no stored campaign could reach it.
@@ -33,6 +33,8 @@ In a toy of the pocket each one alone solves every step of the fill. The toy doe
 
 - [REACH_COUNT_REVIEW.md](REACH_COUNT_REVIEW.md) (step P0): the counts and the test world's first run.
 - [FIX_PLAN.md](FIX_PLAN.md): the options with their numbers, the recommendation and the build outline.
+- [O4_BUILD_REVIEW.md](O4_BUILD_REVIEW.md): the build. The split, the change, the test world with its end state, the
+  picked tests, the moved references, the quick check.
 
 ## History
 
@@ -54,8 +56,38 @@ In a toy of the pocket each one alone solves every step of the fill. The toy doe
   `PassiveNetwork.mintJunctions`, the test world with its end state, the tests `affected.mjs select` picks, one
   199-seed check with flow valves on, and `O4_BUILD_REVIEW.md`. Its brief is the thread's message of that time.
 
+- 2026-12-08: O4 merged into the valve-law batch branch (dfeede446). Commits: split probe 71c1fd108 (the last that
+  holds it) and its revert 342def2e4; the change 6f6b25d73 and its refinement 1f73b7dd7; the test world's assertions
+  801b7e0bb and c42891a20; the restated tests 20fcbc05e; the review 8e4bfb497 and 177c09954.
+  - The split: 251 of the 265 junctions are unfeedable, 14 feedable, so the rule is "undriven".
+  - The change: `PassiveStepSolver.balanceStarts` decides a junction not built as a placeholder on the ambient (its
+    rest, its verdict, its state); `PassiveNetwork.mintJunctions` marks every undriven junction. No saved format.
+  - The test world: green. No hold to tick 20,000, no flow through the valve, the upper tank empty, the junction
+    above the valve a placeholder. The fill ends on an asymptote: 0.00097 kg/s into the tank at tick 20,000, falling
+    at every sample, the tank at 2.149 bar under a 1.87 m head. The diagnosis's 2.3 to 2.4 bar assumed a 1 m head.
+  - Picked tests: 571 then 417 test classes and the hold gates; the only failures were three tests of
+    `LiquidHighPointTest` under the first form (fixed in the change) and four assertions that stated the old rule,
+    restated with old and new values in the review.
+  - The quick check: 199 of 199 seeds clean with flow valves on; passes 24,449 to 24,160, Newton iterations 106,831
+    to 103,280, backtracks 74,885 to 63,662.
+  - The main thread read the production diff and the test world's assertions and checked the review's tables; it
+    did not run anything.
+
 ## Open items
 
-- The build of O4 is running; nothing of it is merged.
+- Not on `main`. The final lane, the changelog, the version, the code guide and the translation commit wait for the
+  owner's word on merge preparation.
+- The lane's steps `regression`, `gametest` and `campaign` were due by the selection and did not run in the thread.
+- The refinement is wider than the split measured: a junction whose rest the built fluid's head took to 0 or below,
+  which the balance stated before, now rests on the ambient. The one known case is `LiquidHighPointTest`'s top; how
+  many such junctions the seeds hold is not counted.
+- A network basis without nitrogen would now fail at every mint with a junction built on a fluid
+  (`NetworkReduction.ambient`). The ambient is already read on other common paths and every picked test passed;
+  whether any catalog lacks nitrogen was not checked.
+- Four assertions that pinned earlier rulings are restated: "a junction built on a fluid keeps it" ((z4)), a pocket's
+  rest on its built fluid's density, "a pocket built below its rest keeps its pressure", "a sealed pocket keeps its
+  built state". The owner's choice of O4 covers the first; the other three follow from it and are listed in the
+  review for the owner to see.
+- `LiquidHighPointTest`'s water-built tests now start as its placeholder tests do; whether to prune them is open.
 - That O4 alone turns the test world green is not shown.
 - The red test world is on its own branch only.

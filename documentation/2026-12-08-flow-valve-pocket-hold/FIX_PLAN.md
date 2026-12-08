@@ -1,5 +1,8 @@
 # Fix plan: a flow valve above a filling tank (2026-12-08)
 
+**Outcome (2026-12-08):** the owner chose O4 and it is built; the test world is green (`O4_BUILD_REVIEW.md`). The
+text below is the proposal as written before the build.
+
 A proposal for the owner. Nothing is built. Labels: **measured** (a run or the trace), **read** (code), **toy** (the
 pocket model of `../2026-12-08-valve-law/SEED156_HOLD_REVIEW.md`), **candidate** (not shown).
 

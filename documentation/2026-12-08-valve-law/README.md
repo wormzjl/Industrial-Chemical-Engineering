@@ -111,8 +111,8 @@ pass loop, `saturates`, `couples`), `BalanceStart.BalanceNet`, `StartSeeds`; `sc
 
 ## Open items
 
-- The owner's decision (the plan's section 11): stop the law; which of O3, O4, O1 fixes seed 156's hold, as its own
-  package with its own test world.
+- The row is not built (the plan's section 11). Seed 156's hold is fixed by O4 in batch
+  [2026-12-08-flow-valve-pocket-hold](../2026-12-08-flow-valve-pocket-hold/README.md), on this branch, not on `main`.
 - The toy is not the solver (no flash, a given tank pressure, one geometry, 7 of the 20 failed solves reproduced).
 - Whether a campaign of the lane turns the flow-valve option on is not decided.
 - Seed 156 holds on today's code. No option was built or run, so which of them removes the hold alone is not shown.
