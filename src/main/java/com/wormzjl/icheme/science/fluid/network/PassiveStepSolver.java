@@ -2208,6 +2208,19 @@ public final class PassiveStepSolver {
                     var unit=model.flashTP(t,p,x,checkpoint);double factor=n.inventory().volume()/unit.volume();
                     for(int c=0;c<x.length;c++)x[c]*=factor;
                     var state=model.flashTP(t,p,x,checkpoint);
+                    // A pure fluid on its saturation line: T and P do not fix the state, the enthalpy does, and the T,P flash picks
+                    // a phase (a steam account 0.085 J/mol under the dew point at the port's 10 bar came back as 49 kmol of
+                    // saturated liquid; follow-up "cut-unit outlets certify"). Where that flash misses the account's enthalpy,
+                    // the generator holds the PH equilibrium's state, its phase split kept, scaled to the generator's volume.
+                    if(plan.byEnthalpy()&&!atEnthalpy(state,plan.enthalpy(),t)) {
+                        var unitPH=equilibriumState(plan,t,p,plan.moles(),checkpoint);
+                        if(unitPH!=null&&unitPH.volume()>0) {
+                            double scale=n.inventory().volume()/unitPH.volume();
+                            var scaledMoles=plan.moles();for(int c=0;c<scaledMoles.length;c++)scaledMoles[c]*=scale;
+                            var scaled=equilibriumState(plan,unitPH.temperature(),p,scaledMoles,checkpoint);
+                            if(scaled!=null&&atEnthalpy(scaled,plan.enthalpy(),t)){state=scaled;factor=scale;}
+                        }
+                    }
                     if(!plan.solids().empty())state=state.withSolids(plan.solids().scale(factor));
                     if(nodes==null)nodes=new ArrayList<>(graph.reservoirs());
                     var amounts=PhaseLayout.totalAmounts(state);
@@ -2262,6 +2275,13 @@ public final class PassiveStepSolver {
         FluidThermodynamics.State at;
         try{at=model.equilibriumPH(plan.temperature(),p,plan.enthalpy()*total,x.clone(),checkpoint);}catch(IllegalArgumentException refused){at=null;}
         return at!=null&&at.temperature()>0&&Double.isFinite(at.temperature())?at.temperature():plan.temperature();
+    }
+    /** The PH equilibrium of {@code x} at {@code p} holding the plan's enthalpy per mole, guessed at {@code t}; null where it does
+     * not converge (a rejected trial, never a hold: the T,P flash's state then stands). */
+    private FluidThermodynamics.State equilibriumState(PortPlan plan,double t,double p,double[] x,Runnable checkpoint) {
+        double total=0;for(double n:x)total+=n;
+        try{var at=model.equilibriumPH(t,p,plan.enthalpy()*total,x.clone(),checkpoint);return at!=null&&at.temperature()>0&&Double.isFinite(at.temperature())?at:null;}
+        catch(IllegalArgumentException refused){return null;}
     }
     /** Whether two generators' tags agree to 1e-12 relative per (tag, carrier), both null included (WP7a). */
     static boolean sameTags(com.wormzjl.icheme.science.solute.TagSet a,com.wormzjl.icheme.science.solute.TagSet b) {

@@ -42,7 +42,9 @@ final class SizingFactsFile {
         var given = fields.optionalObject("basis");
         if (given != null) {
             try {
-                basis = new DesignBasis(given.number("design_flow", basis.designFlow()), given.number("line_length", basis.lineLength()), given.number("pa_fall", basis.paFall()));
+                basis = new DesignBasis(given.number("design_flow", basis.designFlow()), given.number("line_length", basis.lineLength()), given.number("pa_fall", basis.paFall()),
+                        // The sheet's water hardness, kg per kg (batch 2026-12-04-steam-generation WP9): absent reads the intake's.
+                        given.number("water_hardness", basis.waterHardness()));
             } catch (IllegalArgumentException invalid) {
                 throw JsonFields.damaged(given.path);
             }
@@ -112,6 +114,8 @@ final class SizingFactsFile {
                 case "VACUUM_PUMP" -> new com.wormzjl.icheme.science.flowsheet.sizing.VacuumPumpSizing.Size(fields.name("type", com.wormzjl.icheme.science.machine.VacuumPump.Type.class), fields.whole("model"));
                 case "PRIME_MOVER" -> new com.wormzjl.icheme.science.flowsheet.sizing.PrimeMoverSizing.Size(fields.name("family", com.wormzjl.icheme.science.machine.PrimeMover.Family.class), fields.whole("model"), fields.bool("coil"));
                 case "FLARE" -> new FlareSizing.Size(fields.number("tip"));
+                // The shell boiler's rating, W (batch 2026-12-04-steam-generation WP9).
+                case "SHELL_BOILER" -> new com.wormzjl.icheme.science.flowsheet.sizing.SteamGeneratorSizing.Size(fields.number("rating"));
                 // The electric desalter (batch 2026-11-16-solute-reaction-system, WP6 P5a).
                 case "DESALTER" -> new com.wormzjl.icheme.science.flowsheet.sizing.DesalterSizing.Size(fields.number("diameter"), fields.whole("length"));
                 case "CHIMNEY" -> new com.wormzjl.icheme.science.flowsheet.sizing.ChimneySizing.Size(fields.name("form", com.wormzjl.icheme.science.equipment.EquipmentShape.Kind.class, com.wormzjl.icheme.science.equipment.EquipmentShape.Kind.STEEL_STACK), fields.number("diameter"), fields.whole("height"));
@@ -131,6 +135,8 @@ final class SizingFactsFile {
         basis.addProperty("design_flow", facts.basis().designFlow());
         basis.addProperty("line_length", facts.basis().lineLength());
         basis.addProperty("pa_fall", facts.basis().paFall());
+        // Written only off the intake's, so a sheet on the intake's water writes what it wrote before (WP9).
+        if (facts.basis().waterHardness() != DesignBasis.DEFAULT.waterHardness()) basis.addProperty("water_hardness", facts.basis().waterHardness());
         json.add("basis", JsonFields.beside(basis, facts.basisUnknown()));
         var units = new JsonObject();
         facts.units().forEach((id, unit) -> {
@@ -238,6 +244,10 @@ final class SizingFactsFile {
                 json.addProperty("kind", "DESALTER");
                 json.addProperty("diameter", desalter.diameter());
                 json.addProperty("length", desalter.length());
+            }
+            case com.wormzjl.icheme.science.flowsheet.sizing.SteamGeneratorSizing.Size boiler -> {
+                json.addProperty("kind", "SHELL_BOILER");
+                json.addProperty("rating", boiler.rating());
             }
             case FlareSizing.Size flare -> {
                 json.addProperty("kind", "FLARE");

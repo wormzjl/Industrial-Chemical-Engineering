@@ -104,7 +104,7 @@ public final class AirCoolerSizing {
             double flow = basis.designFlow();
             var side = ExchangerRating.side(thermo, in, Math.min(out.temperature(), air), in.temperature()).at(flow);
             var mean = thermo.atTemperature((in.temperature() + out.temperature()) / 2, in.pressure(), in.amountsView(), in.solids());
-            double fouling = SheetMetallurgy.designFouling(SheetMetallurgy.standard(thermo), in, out, thermo);
+            double fouling = SheetMetallurgy.designFouling(SheetMetallurgy.standard(thermo), in, out, thermo, basis.waterHardness());
             return new Load(LineSizing.Carried.of(mean, flow, thermo, scratch), needed(side, removed * flow, 1, fouling), out.temperature() - air, side, removed * flow, fouling);
         }
 

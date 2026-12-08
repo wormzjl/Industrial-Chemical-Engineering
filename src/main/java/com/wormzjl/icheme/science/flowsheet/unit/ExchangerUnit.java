@@ -48,7 +48,8 @@ public final class ExchangerUnit implements UnitModel {
         var ports = new ArrayList<Port>();
         ports.add(Port.optionalIn(TUBE_IN));
         ports.add(Port.out(TUBE_OUT));
-        ports.add(kettle ? Port.in(shellIn()) : Port.optionalIn(shellIn()));
+        // In steam service the shell is a drum whose level law sets a feed of water alone from the sheet's edge (WP9).
+        ports.add(kettle ? steam(params) ? new Port(shellIn(), Port.Direction.IN, true, true) : Port.in(shellIn()) : Port.optionalIn(shellIn()));
         for (var port : shellOutlets()) ports.add(Port.out(port));
         return ports;
     }
@@ -64,6 +65,7 @@ public final class ExchangerUnit implements UnitModel {
         if (shell == null) for (var port : shellOutlets()) if (u.wire(port) != null) throw new FlowsheetFailure("unit.free_inlet", shellIn());
         if (tube == null && shell == null) throw new FlowsheetFailure("unit.free_inlet", shellIn());
         String target = u.params().text("target", "outlet");
+        if (kettle && steam(u.params())) return steam(u, tube, shell, target);
         if (target.equals("area")) {
             if (tube == null || shell == null) throw new FlowsheetFailure("exchanger.area_pair");
             return List.of(area(u, tube, shell));
@@ -90,6 +92,60 @@ public final class ExchangerUnit implements UnitModel {
             }));
             calculations.add(rating(u, tube, shell, onTube, link));
         }
+        return calculations;
+    }
+
+    /** A kettle's service: {@code reboiler} (the default) or {@code steam}, a steam generator (batch 2026-12-04-steam-generation WP9, plan 3.4). */
+    public static boolean steam(Params params) {
+        return switch (params.text("service", "reboiler")) {
+            case "reboiler" -> false;
+            case "steam" -> true;
+            default -> throw new FlowsheetFailure("unit.setting", "service");
+        };
+    }
+
+    /**
+     * A kettle in steam service (WP9, plan 3.4): the tubes set to their outlet temperature give the heat, and the shell is a boiler
+     * drum ({@link SteamDrum#heated}) whose gas outlet is its steam and whose liquid outlet, past the weir, its blowdown. A feed of
+     * water alone from the sheet's edge is set by the blowdown law to carry the heat ({@link SteamDrum#feedForHeat}), as the
+     * drum's level law sets the world's feed. The door adds {@code delivery}, {@code pressure} (the drum's set) and {@code tds}.
+     * Only the tubes' outlet target: the duty a surface passes to a drum is the world's bath read, which the sheet leaves to sizing.
+     */
+    private List<Calculation> steam(WiredUnit u, @org.jetbrains.annotations.Nullable String tube, String shell, String target) {
+        if (!target.equals("outlet") || !u.params().text("side", SHELL).equals(TUBE)) throw new FlowsheetFailure("unit.setting", "service");
+        if (tube == null) throw new FlowsheetFailure("unit.free_inlet", TUBE_IN);
+        String link = u.part("heat");
+        var calculations = new ArrayList<Calculation>();
+        calculations.add(new Calculation(u.part(TUBE), u.id(), List.of(tube), outlets(u, true), List.of(), List.of(link), Calculation.Kind.STEP, (board, report) -> {
+            var in = board.stream(tube);
+            var out = set(u, true, in, false, report);
+            write(u, board, report, true, in, out, Double.NaN);
+            double heat = in.empty() ? 0 : out.enthalpy() - in.enthalpy();
+            board.link(link, heat);
+            report.reading("duty", Math.abs(heat));
+        }));
+        if (u.utilities().feeds().containsKey(shellIn()))
+            calculations.add(ColumnSides.utility(u, "feed", shellIn(), shellIn(), 0, List.of(), List.of(link), board -> -board.link(link), (board, report, typed, watts, pressure) -> {
+                double water = typed.amountsView()[u.thermo().water()];
+                if (typed.empty() || !(water > 0)) return Double.NaN;
+                double set = SteamDrum.pressures(u.params())[0];
+                var feed = SteamDrum.water(u.thermo(), typed, u.utilities().waterHardness());
+                double moles = SteamDrum.feedForHeat(SteamDrum.saturation(u.thermo().model(), set), typed.enthalpy() / typed.total(), watts, feed.salts(), SteamDrum.target(u.params()));
+                return moles / water;
+            }));
+        calculations.add(new Calculation(u.part(SHELL), u.id(), List.of(shell), outlets(u, false), List.of(link), List.of(), Calculation.Kind.STEP, (board, report) -> {
+            var in = board.stream(shell);
+            if (in.empty()) {
+                for (var port : shellOutlets()) u.write(board, report, port, in);
+                return;
+            }
+            double[] p = SteamDrum.pressures(u.params());
+            var state = SteamDrum.heated(u.thermo(), in, -board.link(link), p[0], p[1], SteamDrum.target(u.params()), u.utilities().waterHardness(), u.id(), report);
+            SteamDrum.read(report, state, p[0], p[1]);
+            u.write(board, report, "gas", state.steam());
+            u.write(board, report, "liquid", state.blowdown());
+        }));
+        calculations.add(rating(u, tube, shell, true, link));
         return calculations;
     }
 
