@@ -1003,7 +1003,7 @@ final class FluidFacts {
                     energy+=left-held.energy();
                     kept.add(new DesalterUnit.Held(new com.wormzjl.icheme.science.plant.column.ColumnCycle.Account(moles,left),restate?inventory(Solid.of(h.solids()),solid):h.solids(),axis.tagsById(h.tags(),removed)));
                 }
-                u=new BoilerUnit(u.id(),kept.subList(0,BoilerCut.Nozzle.values().length),kept.getLast(),u.scaleKg(),u.heatLeft(),null);
+                u=new BoilerUnit(u.id(),kept.subList(0,BoilerCut.Nozzle.values().length),kept.getLast(),u.scaleKg(),u.heatLeft(),u.fuelStack(),null);
             }
             boilers.put(u.id(),u);
         }

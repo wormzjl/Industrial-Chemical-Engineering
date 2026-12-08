@@ -853,4 +853,81 @@ class ControlSystemTest {
         assertEquals(Set.of(), Converters.alarms(Converters.Status.IDLE, t, Double.NaN, .5), "no published state raises nothing");
         assertEquals(Set.of(), Converters.alarms(Converters.Status.IDLE, new double[] {none, none, none, none}, 0, 1), "no thresholds raise nothing");
     }
+
+    /**
+     * WP8: a controller's plan moves the boiler's cycle's set, never the saved one. The plans reach the cut as
+     * FluidWorldAuthority wires them (each kind's plan in force, NaN for none); the drum set is bounded by the delivery plus
+     * 0.2 bar and the stored set; the plans leave with their holder and the saved sets act again.
+     */
+    @Test
+    void aBoilerPlanMovesTheCyclesSetAndNeverTheSavedOne() {
+        long boiler = 50;
+        long[] tick = {1000};
+        var plans = new ControlPlans(null, unit -> null, () -> tick[0]);
+        var cut = new com.wormzjl.icheme.runtime.fluid.BoilerCut.Plans() {
+            double plan(long id, ControlOutput.Kind kind) { var v = plans.setPlan(ControlOutput.of(id, kind)); return v == null ? Double.NaN : v; }
+            public double pressure(long id) { return plan(id, ControlOutput.Kind.BOILER_PRESSURE); }
+            public double tds(long id) { return plan(id, ControlOutput.Kind.BOILER_TDS); }
+            public double limit(long id) { return plan(id, ControlOutput.Kind.BOILER_LIMIT); }
+        };
+        var saved = new com.wormzjl.icheme.runtime.fluid.FluidDeviceSpec.Boiler(20, 3.26e6, com.wormzjl.icheme.runtime.fluid.FluidDeviceSpec.Heater.FUEL,
+                9e5, 10.2e5, 3000e-6, 1);
+        var spec = new com.wormzjl.icheme.runtime.fluid.FluidDeviceSpec(10, 298.15, 101325, new double[]{1}, com.wormzjl.icheme.runtime.fluid.SlurryFeed.NONE, 2.4)
+                .withBoiler(saved);
+        assertEquals(10.2e5, com.wormzjl.icheme.runtime.fluid.BoilerCut.drumSet(cut, boiler, spec), "no plan: the saved set");
+        assertNull(com.wormzjl.icheme.runtime.fluid.BoilerCut.held(cut, boiler, spec));
+
+        var a = new UUID(0, 1);
+        plans.scanned(a, Map.of(ControlOutput.of(boiler, ControlOutput.Kind.BOILER_PRESSURE), new HandleWrite.Value(10.1e5),
+                ControlOutput.of(boiler, ControlOutput.Kind.BOILER_TDS), new HandleWrite.Value(2500e-6),
+                ControlOutput.of(boiler, ControlOutput.Kind.BOILER_LIMIT), new HandleWrite.Value(.5)));
+        assertEquals(Set.of(boiler), plans.commit());
+        assertEquals(10.1e5, com.wormzjl.icheme.runtime.fluid.BoilerCut.drumSet(cut, boiler, spec));
+        assertEquals(2500e-6, com.wormzjl.icheme.runtime.fluid.BoilerCut.tdsSet(cut, boiler, spec));
+        assertEquals(.5, com.wormzjl.icheme.runtime.fluid.BoilerCut.limitSet(cut, boiler, spec));
+        assertEquals(new com.wormzjl.icheme.runtime.fluid.FluidView.BoilerHeld(10.1e5, 2500e-6, .5),
+                com.wormzjl.icheme.runtime.fluid.BoilerCut.held(cut, boiler, spec));
+        assertEquals(saved, spec.boiler(), "the saved sets never move");
+
+        plans.scanned(a, Map.of(ControlOutput.of(boiler, ControlOutput.Kind.BOILER_PRESSURE), new HandleWrite.Value(30e5),
+                ControlOutput.of(boiler, ControlOutput.Kind.BOILER_TDS), new HandleWrite.Value(9000e-6)));
+        plans.commit();
+        assertEquals(10.2e5, com.wormzjl.icheme.runtime.fluid.BoilerCut.drumSet(cut, boiler, spec), "a plan never raises the set above the saved one");
+        assertEquals(5000e-6, com.wormzjl.icheme.runtime.fluid.BoilerCut.tdsSet(cut, boiler, spec), 1e-18, "the target's range");
+        assertEquals(1, com.wormzjl.icheme.runtime.fluid.BoilerCut.limitSet(cut, boiler, spec), "the limit's plan left: the saved one");
+        plans.scanned(a, Map.of(ControlOutput.of(boiler, ControlOutput.Kind.BOILER_PRESSURE), new HandleWrite.Value(5e5)));
+        plans.commit();
+        assertEquals(9.2e5, com.wormzjl.icheme.runtime.fluid.BoilerCut.drumSet(cut, boiler, spec), 1e-6, "the delivery plus 0.2 bar at the least");
+
+        plans.retain(Set.of());
+        plans.commit();
+        assertEquals(10.2e5, com.wormzjl.icheme.runtime.fluid.BoilerCut.drumSet(cut, boiler, spec));
+        assertEquals(3000e-6, com.wormzjl.icheme.runtime.fluid.BoilerCut.tdsSet(cut, boiler, spec));
+        assertNull(com.wormzjl.icheme.runtime.fluid.BoilerCut.held(cut, boiler, spec));
+    }
+
+    /** WP8: two controllers on one boiler set point give OUTPUT CONFLICT; on two different ones each holds its own. */
+    @Test
+    void twoHoldersOfABoilerSetPointGiveOutputConflict() {
+        var set = ControlOutput.of(50, ControlOutput.Kind.BOILER_PRESSURE);
+        var tds = ControlOutput.of(50, ControlOutput.Kind.BOILER_TDS);
+        var a = boilerBox(new UUID(0, 1), set);
+        var b = boilerBox(new UUID(0, 2), tds);
+        var counts = ControlService.claimCounts(List.of(a, b), Set.of(), host -> false);
+        assertEquals(1, counts.get(ControlService.Claim.of(set)));
+        assertEquals(1, counts.get(ControlService.Claim.of(tds)));
+        var second = boilerBox(new UUID(0, 2), set);
+        assertEquals(2, ControlService.claimCounts(List.of(a, second), Set.of(), host -> false).get(ControlService.Claim.of(set)),
+                "two boxes on the drum set: OUTPUT CONFLICT");
+    }
+
+    private static ControlFacts.Panel boilerBox(UUID id, ControlOutput handle) {
+        var blocks = List.<com.wormzjl.icheme.science.control.Block>of(
+                new com.wormzjl.icheme.science.control.Block.Constant("k", com.wormzjl.icheme.science.control.Dimension.NUMBER, 1),
+                new com.wormzjl.icheme.science.control.Block.Handle("h", handle.id(), com.wormzjl.icheme.science.control.Block.Handle.Fail.HOLD, 0));
+        var program = new ProgramFacts(true, new com.wormzjl.icheme.science.control.Program(blocks, List.of(new com.wormzjl.icheme.science.control.Wire("k", 0, "h", 0))),
+                Map.of("k", new ProgramFacts.Place(0, 0), "h", new ProgramFacts.Place(60, 0)), Map.of("h", handle));
+        var settings = new ControlSettings("", false, new UUID(0, 9), 50, Sensor.Unit.KILOGRAM_PER_SECOND, 0, ControlSettings.Action.OUTLET, null);
+        return new ControlFacts.Panel(id, "minecraft:overworld", BlockPos.ZERO, false, 5, settings, program);
+    }
 }

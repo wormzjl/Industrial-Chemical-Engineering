@@ -408,6 +408,32 @@ public final class Releases {
     }
 
     /**
+     * A fuel a unit burnt off every island (steam generation batch, WP4: a shell boiler's fuel account, burnt whole at its
+     * cycle): {@code moles} (world axis) and its tags {@code tags} (kg per tag on {@code tagAxis}, each row on the world axis;
+     * null for none) leave by the unit's stack at {@code at}. As a burner's fuel, only its SO2: one per sulphur atom of the
+     * formulas, and the SO2 a tag's burning makes ({@code TagKind.burnsTo}). Never throws (as {@link #booked}).
+     */
+    public void burnt(PhysicalFluidTopology.Position at, double[] moles, com.wormzjl.icheme.science.solute.TagModel tagAxis, double[][] tags) {
+        try {
+            if (moles.length != axis.size()) throw new IllegalArgumentException("Releases: a burnt fuel of " + moles.length + " compounds on an axis of " + axis.size());
+            double so2 = 0;
+            if (tagAxis != null && tags != null)
+                for (int t = 0; t < Math.min(tagAxis.tagCount(), tags.length); t++) {
+                    var kind = tagAxis.tags().get(t);
+                    var burns = kind.burnsTo();
+                    if (burns.isEmpty() || !burns.get().compound().equals(so2Compound)) continue;
+                    double kg = 0;
+                    for (double x : tags[t]) kg += Math.max(0, x);
+                    if (kg > 0 && Double.isFinite(kg)) so2 += kg / kind.molarMass() * burns.get().molesPerMole();
+                }
+            emit(above(at, 0), Channel.CORROSIVE, (sulfur(moles, formulas) + so2) / so2Reference);
+        } catch (RuntimeException failure) {
+            if (failures++ % LOG_EVERY == 0)
+                LOGGER.error("pollution status=RELEASE_BOOKING_FAILED burnt-fuel failures={} detail={}", failures, String.valueOf(failure));
+        }
+    }
+
+    /**
      * The spill law (batch 2026-11-18-ground-pollution: one law for an open vessel's spill, a waste outfall and a destroyed
      * device's liquid): {@code moles} (world axis) split into what evaporates at 25 C ({@link #outfall}), to the air at
      * {@code at}, and the rest, with {@code solids} kg, to the ground there ({@link #ground}).

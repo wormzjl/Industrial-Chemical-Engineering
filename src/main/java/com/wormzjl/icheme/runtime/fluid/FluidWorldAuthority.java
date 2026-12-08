@@ -247,6 +247,13 @@ public final class FluidWorldAuthority implements AutoCloseable {
         // The boiler units (steam generation batch, WP3): their port nodes share the port hooks; their steam table on a worker.
         boilers=new BoilerCut(topology,runtime.coordinator(),registry::portOwner,model);
         boilers.operation().tables(boilers.operation().worker());
+        // A kettle on a column's pumparound (WP6): its drum takes what the pumparound owes it, and each waits for the other's cycle.
+        var kettleHeat=new PumparoundKettleHeat(columns,boilers.operation());
+        boilers.operation().columns(kettleHeat,kettleHeat::serves);
+        columns.kettles(new ColumnOperation.Kettles() {
+            public boolean boiler(long device){return topology.boiler(device)!=null;}
+            public long nextCycle(long boiler){return boilers.operation().nextCycle(boiler);}
+        });
         towers=new TowerCut(topology,runtime.coordinator(),registry::owner,model);
         stills.refresh();runtime.coordinator().ports(IslandCoordinator.Ports.both(columns,IslandCoordinator.Ports.both(stills,IslandCoordinator.Ports.both(ejectors,IslandCoordinator.Ports.both(converters,IslandCoordinator.Ports.both(desalters,IslandCoordinator.Ports.both(boilers,IslandCoordinator.Ports.both(towers,new Separators(runtime.coordinator())))))))));
         stills.solves((pot,island,job,done)->{
@@ -257,6 +264,12 @@ public final class FluidWorldAuthority implements AutoCloseable {
         });
         stillFuel.restore();
         stills.fuel(stillFuel::burn);
+        // The shell boilers' heaters (steam generation batch, WP4): the solid grate's items from the boiler's slot, the burner's
+        // burnt fuel to the releases (its SO2, premise F23), the elements on the electric stores.
+        var boilerHeaters=new BoilerHeaters(boilers,topology,electric,model,heatingValues(catalog,model));
+        boilerHeaters.items(stillFuel::burn);
+        boilerHeaters.releases(releases,formulas(catalog,model),model.tagModel());
+        boilers.operation().heat(boilerHeaters);
         // The data network's firing and reflux setpoints (owner decision O1): the control service's last cadence.
         stills.plans(new Stills.Plans(){
             public double firing(long pot){return controls==null?Double.NaN:controls.stillFiring(pot);}
@@ -276,6 +289,12 @@ public final class FluidWorldAuthority implements AutoCloseable {
             public double interfaceHeight(long id){return plan(id,com.wormzjl.icheme.runtime.control.ControlOutput.Kind.DESALTER_INTERFACE);}
             public double feed(long id){return plan(id,com.wormzjl.icheme.runtime.control.ControlOutput.Kind.DESALTER_FEED);}
             public double ratio(long id){return plan(id,com.wormzjl.icheme.runtime.control.ControlOutput.Kind.DESALTER_RATIO);}
+        });
+        // A boiler's planned drum set, blowdown target and firing limit (steam generation batch, WP8): read at its cycle.
+        boilers.controlPlans(new BoilerCut.Plans(){
+            public double pressure(long id){return plan(id,com.wormzjl.icheme.runtime.control.ControlOutput.Kind.BOILER_PRESSURE);}
+            public double tds(long id){return plan(id,com.wormzjl.icheme.runtime.control.ControlOutput.Kind.BOILER_TDS);}
+            public double limit(long id){return plan(id,com.wormzjl.icheme.runtime.control.ControlOutput.Kind.BOILER_LIMIT);}
         });
         health=new MachineHealth(topology,registry::owner,runtime.coordinator(),id->MachineHealth.tracked(topology.active().get(id))
                 || MachineHealth.turbineFuel(topology.active().get(id)) && shafts.primeMovers().gasTurbineFuel(id),this::moverInForce,IChemE::wearSettings,IChemE::integritySettings);shafts.health(health);
@@ -396,6 +415,8 @@ public final class FluidWorldAuthority implements AutoCloseable {
     public TowerCut towers(){owned();return towers;}
     /** The island holding device {@code id}'s node, or null for none (a cut unit's vessel has none). */
     public Long islandOf(long id){owned();return registry.owner(id);}
+    /** The island holding a cut unit's port node {@code node} (its line's), null for none: the GameTests' read (steam generation batch, WP4). */
+    public Long portIslandOf(long node){owned();return registry.portOwner(node);}
     // The build facts (batch 2026-11-03-save-corruption, REGISTRY_FIRST_PLAN.md 3.3 and 3.5): what the registry holds to
     // place a build again. The blocks keep copies for drawing and take them from here when they bind.
     /** The paint the registry holds for line {@code id}, or null for a bare line. */
@@ -1547,6 +1568,8 @@ public final class FluidWorldAuthority implements AutoCloseable {
     public WorldTopologyLedger.Registration placeVessel(PhysicalFluidTopology.Position node,List<PhysicalFluidTopology.Port> ports,double volume,double levelHeight,boolean open,com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry,com.wormzjl.icheme.science.fluid.network.CoolingTower tower,double gridArea,double operatingPressure){owned();return placement.placeVessel(node,ports,volume,levelHeight,open,geometry,tower,gridArea,operatingPressure);}
     /** {@link #placeVessel} with a desalter's shape's design feed rate, kg/s, and wash ratio (D7; 0: none). */
     public WorldTopologyLedger.Registration placeVessel(PhysicalFluidTopology.Position node,List<PhysicalFluidTopology.Port> ports,double volume,double levelHeight,boolean open,com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry,com.wormzjl.icheme.science.fluid.network.CoolingTower tower,double gridArea,double operatingPressure,double designFeed,double designRatio){owned();return placement.placeVessel(node,ports,volume,levelHeight,open,geometry,tower,gridArea,operatingPressure,designFeed,designRatio);}
+    /** A shell boiler's drum with its boiler facts {@code boiler} (steam generation batch, WP4): a boiler unit off every island. */
+    public WorldTopologyLedger.Registration placeBoiler(PhysicalFluidTopology.Position node,List<PhysicalFluidTopology.Port> ports,double volume,double levelHeight,com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry,FluidDeviceSpec.Boiler boiler){owned();return placement.placeBoiler(node,ports,volume,levelHeight,geometry,boiler);}
     /**
      * Queues a configuration change as a ledger event and returns it, or null when nothing would change. A fired heater's
      * coils share their burners and set point (batch 2026-10-27-heat-exchanger-design): a coil's new control moves its

@@ -1,6 +1,8 @@
 package com.wormzjl.icheme.science.flowsheet.sizing;
 
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
+import com.wormzjl.icheme.science.equipment.ShellBoilerDesign;
+import com.wormzjl.icheme.science.equipment.UnitDesign;
 import com.wormzjl.icheme.science.fluid.network.BoilerLaws;
 import com.wormzjl.icheme.science.integrity.FoulingLaw;
 import org.jetbrains.annotations.Nullable;
@@ -39,22 +41,39 @@ public final class SteamGeneratorSizing {
     public static final double KETTLE_FILM = 1 / (1 / BoilerLaws.BOILING_FILM + KETTLE_SCALE);
 
     /**
-     * The shell boiler's ratings, MW: the plan's 0.5 to 20 t/h at about 0.7 MW per t/h (plan 3.6). Provisional: the shell boiler's
-     * kind (WP4) gives its own list, and these follow it once it lands.
+     * The shell boiler's drums Auto picks from (WP4): each diameter of its kind at its default length
+     * ({@link ShellBoilerDesign#defaultLength}), 1.2 m by 3 m (0.44 MW) to 3.8 m by 9 m (13.3 MW), the plan's 0.5 to 20 t/h.
      */
-    static final double[] RATINGS = {.35, .7, 1.05, 1.4, 2.1, 2.8, 3.5, 4.2, 5.6, 7, 8.4, 10.5, 14};
+    static List<EquipmentShape> drums() {
+        var design = UnitDesign.of(EquipmentShape.Kind.SHELL_BOILER);
+        var out = new ArrayList<EquipmentShape>();
+        for (double d : design.sizes()) out.add(EquipmentShape.unit(EquipmentShape.Kind.SHELL_BOILER, d, design.defaultLength(d), EquipmentShape.Heading.NORTH, 0));
+        return out;
+    }
+
+    /** A drum's rating, W ({@link ShellBoilerDesign#rating}). */
+    static double rating(EquipmentShape drum) {
+        return ShellBoilerDesign.rating(drum.diameter(), drum.tangentLength());
+    }
 
     /**
-     * A shell boiler: its rating, W (the heat into the water at full firing).
+     * A shell boiler: its rating, W (the heat into the water at full firing). Its shape is the least of {@link #drums} that
+     * holds the rating (the largest past them), the solid grate's (the sheet names no heater).
      */
     public record Size(double rating) implements UnitSize {
         public Size {
             if (!(rating > 0) || !Double.isFinite(rating)) throw new IllegalArgumentException("Invalid boiler rating");
         }
 
-        /** None yet: the constructor has no shell boiler until WP4. */
-        @Override public @Nullable EquipmentShape shape() {
-            return null;
+        @Override public EquipmentShape shape() {
+            var drums = drums();
+            for (var drum : drums) if (SteamGeneratorSizing.rating(drum) >= rating * (1 - 1e-9)) return drum;
+            return drums.getLast();
+        }
+
+        /** The heated area of a boiler of this rating, m² ({@link ShellBoilerDesign#area}'s flux). */
+        public double area() {
+            return rating / ShellBoilerDesign.RATED_FLUX;
         }
     }
 
@@ -109,13 +128,13 @@ public final class SteamGeneratorSizing {
     /** Every limit of {@code load} at {@code size}. */
     public static Rating rate(@Nullable Load load, Size size) {
         if (load == null) return Rating.NONE;
-        return new Rating(rows(load, size.rating(), 0));
+        return new Rating(rows(load, size.rating(), size.area()));
     }
 
     /** Every rating, smallest first. */
     static List<Size> sizes() {
         var out = new ArrayList<Size>();
-        for (double mw : RATINGS) out.add(new Size(mw * 1e6));
+        for (var drum : drums()) out.add(new Size(rating(drum)));
         return out;
     }
 

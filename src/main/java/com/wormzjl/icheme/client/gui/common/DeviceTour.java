@@ -34,11 +34,12 @@ public final class DeviceTour {
      * The Overview's door layouts, by what leads the device column ({@code DeviceColumn.Input.lead}) and what the glass
      * draws: a batch still (with a column and its condenser: its reflux valve), a fluid converter, a cooling tower, a heat
      * unit's side, a built pump whose glass draws its curve, the other movers (pumps and compressors), a control valve, a
-     * pipe, a process boundary, and every other device (tanks, vessels, filters).
+     * pipe, a process boundary, every other device (tanks, vessels, filters), and a boiler unit of any kind (steam
+     * generation batch, WP8).
      */
     public enum Layout {
         STILL, STILL_COLUMN, STILL_CONDENSER, CONVERTER, TOWER, NATURAL_TOWER, COOLER, FURNACE, EXCHANGER, KETTLE, HEAT,
-        PUMP_CURVE, MOVER, PRIME_MOVER, VALVE, DIVERTER, PIPE, EJECTOR, FILTER, VESSEL, DESALTER, BOUNDARY, GENERATOR;
+        PUMP_CURVE, MOVER, PRIME_MOVER, VALVE, DIVERTER, PIPE, EJECTOR, FILTER, VESSEL, DESALTER, BOUNDARY, GENERATOR, BOILER;
 
         public String key() {
             return name().toLowerCase(Locale.ROOT);

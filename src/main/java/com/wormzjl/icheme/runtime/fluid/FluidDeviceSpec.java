@@ -52,7 +52,14 @@ public record FluidDeviceSpec(double volume,double temperature,double pressure,d
     /** A boiler's heat source (steam generation batch, plan section 8a WP3 step 2), saved by name. */
     public enum Heater{SOLID,FUEL,ELECTRIC,PROCESS,COLUMN;
         /** Whether the drum is fired or electric (its release floor the delivery pressure); else a kettle's (its floor the drum's set). */
-        public boolean fired(){return this==SOLID||this==FUEL||this==ELECTRIC;}}
+        public boolean fired(){return this==SOLID||this==FUEL||this==ELECTRIC;}
+        /**
+         * The heat into the water over the fuel's heat or the power drawn (plan section 3.6 [cand], typical packaged boilers;
+         * WP4): solid 0.75, fuel 0.85, electric 0.99; 1 for a kettle's tube side, whose heat is the process stream's.
+         */
+        public double efficiency(){return switch(this){case SOLID->.75;case FUEL->.85;case ELECTRIC->.99;case PROCESS,COLUMN->1;};}
+        /** The fuel's heat or the power drawn, W or J, for {@code heat} into the water. */
+        public double drawn(double heat){return Math.max(0,heat)/efficiency();}}
     /**
      * A boiler unit's facts (steam generation batch, plan section 3.3 and 8a WP3 step 2): its heated area, m²; its rating, W
      * (0 for a kettle, whose duty the process side sets); its heater; the delivery pressure its steam port stands at and the

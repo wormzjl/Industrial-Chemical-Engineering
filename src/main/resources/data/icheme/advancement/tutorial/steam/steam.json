@@ -1,0 +1,31 @@
+{
+  "parent": "icheme:tutorial/steam/boiler",
+  "display": {
+    "icon": {
+      "id": "icheme:field_guide",
+      "count": 1
+    },
+    "title": {
+      "translate": "tutorial.icheme.advancement.steam.steam"
+    },
+    "description": {
+      "translate": "tutorial.icheme.advancement.steam.steam.description"
+    },
+    "show_toast": false,
+    "announce_to_chat": false
+  },
+  "criteria": {
+    "running": {
+      "trigger": "icheme:boiler_state",
+      "conditions": {
+        "band": 0.02,
+        "steaming": true
+      }
+    }
+  },
+  "requirements": [
+    [
+      "running"
+    ]
+  ]
+}

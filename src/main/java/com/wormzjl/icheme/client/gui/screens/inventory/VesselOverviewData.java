@@ -100,7 +100,7 @@ final class VesselOverviewData {
                   HeatControlColumn.Texts texts) {
         var view = data == null ? null : data.view();
         var tank = view == null ? null : view.tank();
-        var state = view == null ? null : view.state();
+        var state = inventory(data);
         var geometry = tank == null ? planned : tank.geometry();
         var volumes = state == null ? new double[3] : state.phaseVolumes();
         boolean known = tank != null;
@@ -158,6 +158,17 @@ final class VesselOverviewData {
         var boot = shape.bootPlace();
         double bootCenter = boot == null ? .5 : 1 - boot.station() / shape.overallLength();
         return new Overview(new VesselFigure.Input(geometry, contents, markers, words, shellHeight, bootCenter), List.copyOf(sources));
+    }
+
+    /**
+     * What {@code data}'s vessel holds for its figure and its inventory card: the view's state, else a boiler drum's contents
+     * from its page ({@link FluidView.Boiler#drumState}: the drum is no island node and publishes no state); null for none.
+     */
+    static FluidView.@Nullable State inventory(FluidNetwork.@Nullable MenuData data) {
+        var view = data == null ? null : data.view();
+        if (view == null) return null;
+        if (view.state() != null || view.boiler() == null || view.tank() == null) return view.state();
+        return view.boiler().drumState(view.tank().geometry(), data.molecularWeights());
     }
 
     private static String heightReadout(HeatControlColumn.Texts texts, String key, double height) {

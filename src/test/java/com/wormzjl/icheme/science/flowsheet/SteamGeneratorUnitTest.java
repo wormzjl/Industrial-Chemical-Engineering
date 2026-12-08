@@ -184,6 +184,10 @@ final class SteamGeneratorUnitTest {
         assertEquals(steam * 3.6, sized.rating().reading(Limit.BOILER_CAPACITY).value(), 1e-9);
         assertEquals(capacity * 3.6, sized.rating().reading(Limit.BOILER_CAPACITY).high(), 1e-9 * capacity, "S_cap of the surface's rating, t/h");
         assertEquals(SteamGeneratorSizing.scaleHours(r.readings().get("scale") * 1.1, size.surface()), sized.rating().reading(Limit.BOILER_SCALE_LIFE).value(), 1e-6);
+        // Send to block (plan 3.10): the kettle arrives in steam service, so the constructor builds its shell as a boiler unit.
+        var sent = MaterialRuntime.with(CATALOG, NETWORK, () -> SheetSizing.designs(sheet, SheetSizing.rate(sheet, run, THERMO)));
+        assertEquals(com.wormzjl.icheme.science.equipment.EquipmentShape.Kind.KETTLE, sent.getFirst().shape().kind());
+        assertEquals(com.wormzjl.icheme.science.equipment.EquipmentShape.Service.STEAM_GENERATOR, sent.getFirst().shape().service(), "a steam-service kettle is sent as one");
     }
 
     /** A drum fed short: heat beyond the feed's boiling superheats the steam; energy closes, with the boils-dry notice and no blowdown. */
@@ -240,14 +244,19 @@ final class SteamGeneratorUnitTest {
 
     /**
      * Sizing the reference boiler: at 110 % design flow the steam is 5.5 t/h; Auto takes the least rating whose rated load
-     * {@code S_cap/1.2} holds it: {@code S_cap} ≥ 1.833 kg/s, about 4.3 MW at 2347 kJ/kg, so 5.6 MW on the plan's grid; 1.4 MW
-     * holds less than the steam, red.
+     * {@code S_cap/1.2} holds it: {@code S_cap} ≥ 1.833 kg/s, about 4.3 MW at 2347 kJ/kg, so the 2.8 m by 7 m drum, 5.603 MW, on
+     * the shell boiler's grid (WP4; 5.6 MW on WP9's provisional grid); 1.4 MW holds less than the steam, red.
      */
     @Test void aShellBoilerIsSizedOnItsCapacityAndRatedLoad() {
         var sheet = boiler(DOOR, DesignBasis.DEFAULT);
         var run = run(sheet);
         var sized = MaterialRuntime.with(CATALOG, NETWORK, () -> SheetSizing.rate(sheet, run, THERMO)).units().get("B");
-        assertEquals(new SteamGeneratorSizing.Size(5.6e6), sized.size());
+        assertEquals(new SteamGeneratorSizing.Size(com.wormzjl.icheme.science.equipment.ShellBoilerDesign.rating(2.8, 7)), sized.size());
+        assertEquals(5.603e6, ((SteamGeneratorSizing.Size) sized.size()).rating(), 1e3);
+        var drum = ((SteamGeneratorSizing.Size) sized.size()).shape();
+        assertEquals(com.wormzjl.icheme.science.equipment.EquipmentShape.Kind.SHELL_BOILER, drum.kind());
+        assertEquals(2.8, drum.diameter(), 1e-9);
+        assertEquals(7, drum.tangentLength(), 1e-9);
         assertEquals(com.wormzjl.icheme.science.flowsheet.sizing.Lamp.GREEN, sized.rating().lamp());
         assertEquals(STEAM * 1.1 * 3.6, sized.rating().reading(Limit.BOILER_RATED).value(), 1e-9, "the design steam, t/h");
         double dh = SteamDrum.ratedEnthalpy(MODEL, 10.2e5);

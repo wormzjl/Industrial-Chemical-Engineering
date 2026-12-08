@@ -214,6 +214,13 @@ public final class ColumnDesignTags {
         tag.put("Exchangers",writeExchangers(components.exchangers()));
         // What holds a vacuum top, by name (shape fields 12); written only where it is not the ejector, the design before it.
         if (components.vacuum() != ColumnComponents.Vacuum.EJECTOR) tag.putString("Vacuum", components.vacuum().name());
+        // What cools each pumparound, by name (shape fields 20, steam generation batch); written only where a pumparound has a
+        // kettle in steam service, so a design of exchangers keeps the image it had before the field.
+        if (components.anyKettleCooler()) {
+            var kinds = new ListTag();
+            for (var kind : components.coolerKinds()) kinds.add(StringTag.valueOf(kind.name()));
+            tag.put("CoolerKinds", kinds);
+        }
         return tag;
     }
 
@@ -268,7 +275,9 @@ public final class ColumnDesignTags {
         return new ShapeRepair.SavedComponents(tag.getString("Condenser"), tag.getString("RefluxPump"), pumps, tag.getBoolean("Ejector"), tag.getBoolean("Kettle"),
                 count(tag, "CondenserUnits"), count(tag, "KettleUnits"), coolers, count(tag, "TrimUnits"),readExchangers(tag),
                 // What holds a vacuum top, by name: the ejector where none is written (the writer leaves it out); resolved with the other kinds.
-                tag.contains("Vacuum") ? tag.getString("Vacuum") : ColumnComponents.Vacuum.EJECTOR.name());
+                tag.contains("Vacuum") ? tag.getString("Vacuum") : ColumnComponents.Vacuum.EJECTOR.name(),
+                // What cools each pumparound, by name: every one an exchanger where none is written (the writer leaves it out).
+                strings(tag, "CoolerKinds", ColumnTrays.MAX_PUMPAROUNDS + 1));
     }
 
     public static CompoundTag writeExchangers(ColumnComponents.Exchangers types) {

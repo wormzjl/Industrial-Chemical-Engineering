@@ -206,6 +206,11 @@ public class DeviceTourTest {
             var desalter = VesselOverview.desalter(tankMeters, desalterControls, "0.45", List.of(), null, null, T);
             out.add(new Sample("desalter" + who, "overview", DeviceTour.Layout.DESALTER, overview, edit, false,
                     w -> device(desalter, w)));
+            // A boiler unit's pane (steam generation batch, WP8), a fired drum and a kettle.
+            for (var heater : List.of("FUEL", "PROCESS")) {
+                var boiler = VesselOverview.alignedUnits(BoilerColumn.rows(BoilerColumnTest.page(heater, true, null), edit, BoilerColumnTest.UNITS, T));
+                out.add(new Sample("boiler " + heater + who, "overview", DeviceTour.Layout.BOILER, overview, edit, false, w -> device(boiler, w)));
+            }
             for (var tab : List.of("outlets", "datasheet"))
                 out.add(new Sample("tank " + tab + who, tab, DeviceTour.Layout.VESSEL, tankTabs, edit, true, w -> List.of()));
             var generator = plain(Kind.GENERATOR, edit, true);

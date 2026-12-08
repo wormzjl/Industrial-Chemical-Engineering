@@ -166,6 +166,9 @@ the main thread on 2026-12-08 (the owner: "decide by yourself tonight"); a Fable
 - 2026-12-09: WP5 follow-up for WP6 (`104674fc6` to `ff942d086`): `BoilerOperation.Heat.through`, the one wait of a cycle
   for its heat source; the kettle's transit survives a load in either id order (gate, no fix needed); a loaded kettle's
   bath is rebuilt from its drum. Review in `BUILD_REVIEW.md`, WP5, follow-up.
+- 2026-12-09: WP5's duty cap, choice C (`a3fcea8e7`, `7ce2127c3`): a stream-heated drum's `S_cap` is the duty it took;
+  a header that takes less holds the drum at `P_high` with its totals exact. Found: a world's steam line holds on the
+  refinery package (no water vapour), open for the main thread. Review in `BUILD_REVIEW.md`, WP5, choice C.
 - 2026-12-09: the follow-up "cut-unit outlets certify" (`9f32016b9`, `5e3b44411`): the certified steam line's hold was a
   port-state defect (a steam account on the dew line re-flashed as liquid by T and P; now the PH state); the plan's
   reads and wakes are the island's saved state, an island's own booking no longer wakes it, outlets are checked at each
@@ -173,14 +176,43 @@ the main thread on 2026-12-08 (the owner: "decide by yourself tonight"); a Fable
   certifies. Review in `BUILD_REVIEW.md`, WP3, "Follow-up: cut-unit outlets certify".
 - 2026-12-09: the follow-up's review checks: the moved references diffed by script (the column's outlets take the
   PH branch too: `ColumnTagsTest`'s column totals moved), gate 6 records a certified steam island at BOIL_DRY.
+- 2026-12-09: the 492 K steam generator traced: WP3's port flash stated it liquid, whose debits at h_f left the latent heat
+  in the steam account (12 408 J/mol, up to 873 K); fixed by the follow-up's PH port state, now guarded in gate 6. Gate 6's
+  flows after BOIL_DRY are the accounts' stock and the drum's stored heat (blowdown interlock on BOIL_DRY: owner options);
+  the desalter's outlets certify once an hour, as at WP3's tip.
+- 2026-12-09: decision B built: the boiler's low-low trip closes the blowdown with the firing (gate 6 asserts it).
 - 2026-12-09: WP9 built on `claude/steam-wp9-ab9d00`: the sheet's shell boiler and kettle in steam service on the
   boiler's laws at steady state, the drum rows, the towers' makeup, blowdown and cycles, the sheet's water hardness (default
   110 mg/kg). Review in `BUILD_REVIEW.md`, WP9.
+- 2026-12-09: WP8 built on `claude/steam-wp8-b09171` (`d082f8361` to `b714e55af`): the handles `BOILER_PRESSURE`,
+  `BOILER_TDS`, `BOILER_LIMIT`, `TOWER_TDS` planned into `BoilerCut.Plans`, the channel group `BOILER`, `FluidView.Boiler`
+  and one boiler page for every kind (`BoilerColumn`), the edit path `FluidNetwork.BoilerSets`; the tower's wiring waits
+  for WP7 (`BUILD_REVIEW.md`, WP8).
+- 2026-12-09: WP5's constructor service (`c600d7df8`, `9c88ede04`, `48f7a5977`): the kettle's design gets a Service group
+  (Reboiler, Steam generator), saved as built; the payload carries it (`icheme-41`, to be reserved on main); Send to
+  block sends a sheet's steam kettle as `STEAM_GENERATOR`. Review in `BUILD_REVIEW.md`, WP5, "the kettle's service".
+- 2026-12-09: WP6 built on `claude/steam-wp6-d165e1` (`ec9e8da7c` to `67987184c`): `PA_KETTLE`, `coolerKinds`, the column's
+  `owed`, `taken` and kettle gate (one 20 K approach on the draw tray, D2 B), the simulator's pumparound kettle; the unit's
+  `COLUMN` source waits for WP5. Review in `BUILD_REVIEW.md`, WP6.
+- 2026-12-09: WP6 D2 C and D4 (`2cc39302f`, `5ea1a69f9`): the kettle takes what the pumparound's stream gives down to
+  T_sat + 5 K (the sizer keeps 20 K as a design margin); the cooler kinds on the column choices' wire, protocol `icheme-41`.
+- 2026-12-09: WP6 step 3 after WP5 (`b39d3051c`, `1eeb0c9e6`): `PumparoundKettleHeat`, the source of a drum heated by `COLUMN` or a
+  kettle in steam service whose shell a column holds as a pumparound's side; `through` waits for the column's cycle (D3).
+- 2026-12-09: WP4 built on `claude/steam-wp4-3ce294` (`79f0ab0eb` to `f571067bb`): the shell boiler (`SHELL_BOILER`, its
+  `BoilerHeater` shape field) with its solid grate (0.75, items from its slot), fuel burner (0.85, the FUEL account burnt
+  whole, booked destroyed, its SO2 through `Releases.burnt`) and electric elements (0.99); no solids pair. Review in
+  `BUILD_REVIEW.md`, WP4.
+- 2026-12-09: the shell boiler's look (main thread, `4670476f2`): skid, front door, burner or stoker, cabinet, manway, smoke box and stack; electric terminal enclosure at the rear; layout revision 2.
 - 2026-12-09: WP7 built on `claude/steam-wp7-8ccba3` (`466a62e3d` to `d54a1256d`): the cooling tower's makeup and
   blowdown by M2 (the main thread's choice, M1 and T1 B read false): four hidden ports and a unit cycle, the tower's TDS
   with hardness, 550 mg/kg held at 10 MW (evaporation 3.74, blowdown 2.51, makeup 6.26 kg/s); `IslandCoordinator.ports`
   re-weighs loaded islands; the unit's audit and the pipe join under registration tested. Open: port islands never
   certify. Review: `BUILD_REVIEW.md` WP7.
+- 2026-12-09: WP6 follow-ups (`42e083161` to `6c517e7cd`): a column not cycling holds no drum; a real column raises steam in a
+  real kettle (joined test); the export's STEAM_GENERATOR; a reboiler-service kettle reads PUMPAROUND_SHORT; the shapes-20 line.
+- 2026-12-09: WP10 built on `claude/steam-wp10-ce9af0`: the Steam chapter (nine steps, the cards water and blowdown,
+  eight terms) and the `boiler_state` criterion; its `deliver` hook waits for WP8, its selection run for WP4. Review in
+  `BUILD_REVIEW.md`, WP10.
 
 ## Code areas (planned)
 

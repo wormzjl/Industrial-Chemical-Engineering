@@ -84,9 +84,29 @@ public record ColumnDoor(String assayId, int stages, int feedStage, double topPr
     /** The settings of the ejector's two pressures. */
     public static final String EJECTOR_DISCHARGE = "ejector_discharge", EJECTOR_MOTIVE = "ejector_motive";
 
-    /** A pumparound; {@code drop} is its cooler's cold side (Pa). */
-    public record Pumparound(String id, int returnTray, int drawTray, double duty, V3PumparoundSpec.Split split, double drop) {
+    /**
+     * A pumparound; {@code drop} is its cooler's cold side (Pa). {@code cooler} is what cools it (steam generation batch, plan
+     * section 3.5): an exchanger, or a kettle in steam service whose drum stands at {@code steamPressure}, Pa absolute (the row's
+     * {@code cooler} by name and {@code steam_pressure}; an exchanger and {@link #STEAM_PRESSURE} where absent).
+     */
+    public record Pumparound(String id, int returnTray, int drawTray, double duty, V3PumparoundSpec.Split split, double drop, ColumnComponents.CoolerKind cooler, double steamPressure) {
+        public Pumparound {
+            java.util.Objects.requireNonNull(cooler, "cooler");
+        }
+        /** A pumparound cooled by an exchanger. */
+        public Pumparound(String id, int returnTray, int drawTray, double duty, V3PumparoundSpec.Split split, double drop) {
+            this(id, returnTray, drawTray, duty, split, drop, ColumnComponents.CoolerKind.EXCHANGER, STEAM_PRESSURE);
+        }
+        /** Whether a kettle in steam service cools it. */
+        public boolean kettle() {
+            return cooler == ColumnComponents.CoolerKind.KETTLE;
+        }
     }
+
+    /** A pumparound kettle's drum pressure where its row states none, Pa absolute: the 10 bar class (plan section 3.5). */
+    public static final double STEAM_PRESSURE = 10e5;
+    /** A pumparound row's settings: what cools it, and a kettle's drum pressure. */
+    public static final String COOLER = "cooler", STEAM = "steam_pressure";
 
     /** This column on a feed: {@code flows} on {@code pack}'s components, mol/s. A column's steam stands as its rows set it. */
     public V3ColumnInput input(MaterialCatalog.Package pack, double[] flows, double temperature) {
@@ -108,7 +128,8 @@ public record ColumnDoor(String assayId, int stages, int feedStage, double topPr
         var pumparounds = new ArrayList<Pumparound>();
         var coolers = new ArrayList<Integer>();
         for (var row : p.rows("pumparounds")) {
-            pumparounds.add(new Pumparound(id(row, "pa", ids), (int) row.number("return_tray"), (int) row.number("draw_tray"), row.number("duty"), split(row), row.number("drop", 0)));
+            pumparounds.add(new Pumparound(id(row, "pa", ids), (int) row.number("return_tray"), (int) row.number("draw_tray"), row.number("duty"), split(row), row.number("drop", 0),
+                    cooler(row), steamPressure(row)));
             coolers.add(units(row, UNITS));
         }
         return new ColumnDoor(p.text("assay", ""), (int) p.number("stages"), (int) p.number("feed_stage"), p.number("top_pressure"), p.number("stage_drop"), p.number("diameter", 0),
@@ -135,7 +156,8 @@ public record ColumnDoor(String assayId, int stages, int feedStage, double topPr
      * 2026-11-03-rotating-machinery, D42): every pump is standard, and the assembly takes either kind in its slot.
      */
     public ColumnComponents.Choices choices() {
-        return new ColumnComponents.Choices(condenser, ColumnComponents.Pump.STANDARD, List.of(), units,exchangers,ejector.vacuum()).fit(pumparounds.size());
+        return new ColumnComponents.Choices(condenser, ColumnComponents.Pump.STANDARD, List.of(), units,exchangers,ejector.vacuum(),
+                pumparounds.stream().map(Pumparound::cooler).toList()).fit(pumparounds.size());
     }
 
     private static ColumnComponents.Exchangers readExchangers(JsonObject json) {
@@ -159,6 +181,22 @@ public record ColumnDoor(String assayId, int stages, int feedStage, double topPr
             for(int i=0;i<door.pumparounds().size();i++)if(door.pumparounds().get(i).id().equals(pa.pumparound()))types=types.withCooler(i,type);
         }
         if(!types.equals(previous))writeExchangers(json,types);
+    }
+
+    /** A pumparound row's cooler by name: an exchanger where absent; another name is refused by its setting. */
+    private static ColumnComponents.CoolerKind cooler(Params row) {
+        try {
+            return ColumnComponents.CoolerKind.valueOf(row.text(COOLER, ColumnComponents.CoolerKind.EXCHANGER.name()).toUpperCase(java.util.Locale.ROOT));
+        } catch (IllegalArgumentException unknown) {
+            throw new FlowsheetFailure("unit.setting", COOLER);
+        }
+    }
+
+    /** A pumparound kettle's drum pressure, Pa absolute: {@link #STEAM_PRESSURE} where absent; above 0 and at most the drum's top set, else refused. */
+    private static double steamPressure(Params row) {
+        double p = row.number(STEAM, STEAM_PRESSURE);
+        if (!(p > 0) || p > com.wormzjl.icheme.science.equipment.EquipmentShape.MAX_OPERATING_PRESSURE) throw new FlowsheetFailure("unit.setting", STEAM);
+        return p;
     }
 
     private static String id(Params row, String kind, HashSet<String> ids) {

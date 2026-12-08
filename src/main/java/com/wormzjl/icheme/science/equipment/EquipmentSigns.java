@@ -163,6 +163,8 @@ public final class EquipmentSigns {
                 if (shape.duty().power() > MotorDesign.LOW_VOLTAGE) out.add(Sign.W012);
             }
             case BATCH_STILL -> out.add(EquipmentServices.electricStill(shape) ? Sign.W012 : Sign.W017);
+            // A shell boiler (steam generation batch, WP4): its elements' electricity, else its fire.
+            case SHELL_BOILER -> out.add(shape.boilerHeater() == EquipmentShape.BoilerHeater.ELECTRIC ? Sign.W012 : Sign.W017);
             case CABIN_HEATER, VERTICAL_HEATER, GRATE_BOILER, FLUIDIZED_BED_BOILER -> out.add(Sign.W017);
             case STEAM_TURBINE, GAS_TURBINE, COMBUSTION_ENGINE -> {
                 out.add(Sign.W017);

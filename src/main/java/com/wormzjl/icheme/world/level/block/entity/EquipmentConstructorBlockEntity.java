@@ -59,7 +59,25 @@ public final class EquipmentConstructorBlockEntity extends BlockEntity {
                          @org.jetbrains.annotations.Nullable ColumnDesign column, List<ColumnTrays.Turn> turns, com.wormzjl.icheme.science.equipment.TowerBank towerBank, String name,
                          MachineDuty duty, com.wormzjl.icheme.science.equipment.ExchangerType exchangerType, com.wormzjl.icheme.science.equipment.BatchStillOptions still,
                          com.wormzjl.icheme.science.integrity.Metallurgy material, boolean demister, ExchangerBypass exchangerBypass,
-                         double operatingPressure) {
+                         double operatingPressure, EquipmentShape.Service service) {
+        /** A design of a reboiler (shape fields 20): every design saved before a kettle's service. */
+        public Design(double diameter, int tangentLength, VesselPlacement.Form form, int support, VesselPlacement placement, ColumnTrays trays,
+                      List<EquipmentShape.Connection> connections, Paint paint, ProcessUnit.Bank bank, boolean boot, int outlet,
+                      @org.jetbrains.annotations.Nullable ColumnDesign column, List<ColumnTrays.Turn> turns, com.wormzjl.icheme.science.equipment.TowerBank towerBank, String name,
+                      MachineDuty duty, com.wormzjl.icheme.science.equipment.ExchangerType exchangerType, com.wormzjl.icheme.science.equipment.BatchStillOptions still,
+                      com.wormzjl.icheme.science.integrity.Metallurgy material, boolean demister, ExchangerBypass exchangerBypass, double operatingPressure) {
+            this(diameter, tangentLength, form, support, placement, trays, connections, paint, bank, boot, outlet, column, turns, towerBank, name, duty,
+                    exchangerType, still, material, demister, exchangerBypass, operatingPressure, EquipmentShape.Service.REBOILER);
+        }
+
+        /**
+         * This design with a kettle's service {@code value} (shape fields 20, batch 2026-12-04-steam-generation, plan 3.10: a
+         * constructor choice). Kept across a form switch; only a kettle builds it ({@link #shape}).
+         */
+        public Design withService(EquipmentShape.Service value) {
+            return new Design(diameter, tangentLength, form, support, placement, trays, connections, paint, bank, boot, outlet,
+                    column, turns, towerBank, name, duty, exchangerType, still, material, demister, exchangerBypass, operatingPressure, value);
+        }
         /**
          * A design with no operating pressure of its own (D0): a desalter drafted by hand builds at
          * {@link EquipmentShape#DEFAULT_OPERATING_PRESSURE}.
@@ -79,7 +97,7 @@ public final class EquipmentConstructorBlockEntity extends BlockEntity {
          */
         public Design withOperatingPressure(double value) {
             return new Design(diameter, tangentLength, form, support, placement, trays, connections, paint, bank, boot, outlet,
-                    column, turns, towerBank, name, duty, exchangerType, still, material, demister, exchangerBypass, value);
+                    column, turns, towerBank, name, duty, exchangerType, still, material, demister, exchangerBypass, value, service);
         }
 
         /** The operating pressure a desalter of this design builds at, Pa absolute: its own, else the start value. */
@@ -97,7 +115,7 @@ public final class EquipmentConstructorBlockEntity extends BlockEntity {
 
         public Design withExchangerBypass(ExchangerBypass value) {
             return new Design(diameter, tangentLength, form, support, placement, trays, connections, paint, bank, boot, outlet,
-                    column, turns, towerBank, name, duty, exchangerType, still, material, demister, value, operatingPressure);
+                    column, turns, towerBank, name, duty, exchangerType, still, material, demister, value, operatingPressure, service);
         }
 
         /** A design without a demister (shape fields 14): every design saved before the pad. */
@@ -145,10 +163,10 @@ public final class EquipmentConstructorBlockEntity extends BlockEntity {
 
         /** This design whose structure is built named {@code value} (cleaned; empty: unnamed). */
         public Design withName(String value) {
-            return new Design(diameter,tangentLength,form,support,placement,trays,connections,paint,bank,boot,outlet,column,turns,towerBank,value,duty, exchangerType, still, material, demister, exchangerBypass, operatingPressure);
+            return new Design(diameter,tangentLength,form,support,placement,trays,connections,paint,bank,boot,outlet,column,turns,towerBank,value,duty, exchangerType, still, material, demister, exchangerBypass, operatingPressure, service);
         }
         public Design withExchangerType(com.wormzjl.icheme.science.equipment.ExchangerType value) {
-            return new Design(diameter,tangentLength,form,support,placement,trays,connections,paint,bank,boot,outlet,column,turns,towerBank,name,duty,value,still,material,demister,exchangerBypass,operatingPressure);
+            return new Design(diameter,tangentLength,form,support,placement,trays,connections,paint,bank,boot,outlet,column,turns,towerBank,name,duty,value,still,material,demister,exchangerBypass,operatingPressure, service);
         }
 
         /**
@@ -156,7 +174,7 @@ public final class EquipmentConstructorBlockEntity extends BlockEntity {
          * a form whose structure registers no fluid device builds carbon steel ({@link #shape}).
          */
         public Design withMaterial(com.wormzjl.icheme.science.integrity.Metallurgy value) {
-            return new Design(diameter,tangentLength,form,support,placement,trays,connections,paint,bank,boot,outlet,column,turns,towerBank,name,duty,exchangerType,still,value,demister,exchangerBypass,operatingPressure);
+            return new Design(diameter,tangentLength,form,support,placement,trays,connections,paint,bank,boot,outlet,column,turns,towerBank,name,duty,exchangerType,still,value,demister,exchangerBypass,operatingPressure, service);
         }
 
         /**
@@ -164,15 +182,15 @@ public final class EquipmentConstructorBlockEntity extends BlockEntity {
          * form switch, as the boot is; a form that builds no drum builds without ({@link #shape}).
          */
         public Design withDemister(boolean value) {
-            return new Design(diameter,tangentLength,form,support,placement,trays,connections,paint,bank,boot,outlet,column,turns,towerBank,name,duty,exchangerType,still,material,value,exchangerBypass,operatingPressure);
+            return new Design(diameter,tangentLength,form,support,placement,trays,connections,paint,bank,boot,outlet,column,turns,towerBank,name,duty,exchangerType,still,material,value,exchangerBypass,operatingPressure, service);
         }
 
         /** This design with batch still options {@code value} (W6: the constructor's heater, condenser and stages). */
         public Design withStill(com.wormzjl.icheme.science.equipment.BatchStillOptions value) {
-            return new Design(diameter,tangentLength,form,support,placement,trays,connections,paint,bank,boot,outlet,column,turns,towerBank,name,duty,exchangerType,value,material,demister,exchangerBypass,operatingPressure);
+            return new Design(diameter,tangentLength,form,support,placement,trays,connections,paint,bank,boot,outlet,column,turns,towerBank,name,duty,exchangerType,value,material,demister,exchangerBypass,operatingPressure, service);
         }
         public Design withTowerBank(com.wormzjl.icheme.science.equipment.TowerBank value) {
-            return new Design(diameter,tangentLength,form,support,placement,trays,connections,paint,bank,boot,outlet,column,turns,value,name,duty, exchangerType, still, material, demister, exchangerBypass,operatingPressure);
+            return new Design(diameter,tangentLength,form,support,placement,trays,connections,paint,bank,boot,outlet,column,turns,value,name,duty, exchangerType, still, material, demister, exchangerBypass,operatingPressure, service);
         }
         /** A new column's trays: twenty, fed in the middle. */
         public static final ColumnTrays TRAYS = ColumnTrays.simple(20, 10);
@@ -209,6 +227,7 @@ public final class EquipmentConstructorBlockEntity extends BlockEntity {
         }
 
         public Design {
+            Objects.requireNonNull(service, "service");
             Objects.requireNonNull(exchangerType);
             Objects.requireNonNull(exchangerBypass);
             if (material == null) material = com.wormzjl.icheme.science.integrity.Metallurgy.CARBON_STEEL;
@@ -236,7 +255,9 @@ public final class EquipmentConstructorBlockEntity extends BlockEntity {
         }
 
         private EquipmentShape layoutShape(Direction facing) {
-            return shape(diameter, tangentLength, form, support, trays, connections, bank, boot, outlet, column, turns, duty, form.front(facing.getStepX(), facing.getStepZ())).withTowerBank(form.kind()==EquipmentShape.Kind.INDUCED_DRAFT_COOLING_TOWER?towerBank:com.wormzjl.icheme.science.equipment.TowerBank.ONE).withExchangerType(form.kind()==EquipmentShape.Kind.EXCHANGER?exchangerType:com.wormzjl.icheme.science.equipment.ExchangerType.STANDARD).withStill(form.kind()==EquipmentShape.Kind.BATCH_STILL?still:com.wormzjl.icheme.science.equipment.BatchStillOptions.DEFAULT);
+            return shape(diameter, tangentLength, form, support, trays, connections, bank, boot, outlet, column, turns, duty, form.front(facing.getStepX(), facing.getStepZ())).withTowerBank(form.kind()==EquipmentShape.Kind.INDUCED_DRAFT_COOLING_TOWER?towerBank:com.wormzjl.icheme.science.equipment.TowerBank.ONE).withExchangerType(form.kind()==EquipmentShape.Kind.EXCHANGER?exchangerType:com.wormzjl.icheme.science.equipment.ExchangerType.STANDARD).withStill(form.kind()==EquipmentShape.Kind.BATCH_STILL?still:com.wormzjl.icheme.science.equipment.BatchStillOptions.DEFAULT)
+                    // A shell boiler's heater is the draft's heater (steam generation batch, WP4: EquipmentShape.BoilerHeater.of).
+                    .withBoilerHeater(form.kind()==EquipmentShape.Kind.SHELL_BOILER?EquipmentShape.BoilerHeater.of(still.heater()):EquipmentShape.BoilerHeater.SOLID);
         }
 
         /** The shape built facing {@code facing}: as {@link #shape(Direction)} built, of this design's material where it carries one (a fluid device, a column), else carbon steel. */
@@ -244,12 +265,13 @@ public final class EquipmentConstructorBlockEntity extends BlockEntity {
             var built = layoutShape(facing);
             return built.withMaterial(built.hasMaterial() ? material : com.wormzjl.icheme.science.integrity.Metallurgy.CARBON_STEEL).withDemister(built.drum() && demister)
                     .withExchangerBypass(built.kind() == EquipmentShape.Kind.EXCHANGER ? exchangerBypass : ExchangerBypass.NONE)
-                    .withOperatingPressure(built.kind() == EquipmentShape.Kind.DESALTER ? desalterPressure() : 0);
+                    .withOperatingPressure(built.kind() == EquipmentShape.Kind.DESALTER ? desalterPressure() : 0)
+                    .withService(built.kind() == EquipmentShape.Kind.KETTLE ? service : EquipmentShape.Service.REBOILER);
         }
 
         /** This design with the column's side nozzles turned as {@code next}. */
         public Design withTurns(List<ColumnTrays.Turn> next) {
-            return new Design(diameter, tangentLength, form, support, placement, trays, connections, paint, bank, boot, outlet, column, next, towerBank, name, duty, exchangerType, still, material, demister, exchangerBypass, operatingPressure);
+            return new Design(diameter, tangentLength, form, support, placement, trays, connections, paint, bank, boot, outlet, column, next, towerBank, name, duty, exchangerType, still, material, demister, exchangerBypass, operatingPressure, service);
         }
 
         /** Whether this design builds: anything but a column without an imported design. */
@@ -264,7 +286,7 @@ public final class EquipmentConstructorBlockEntity extends BlockEntity {
         public Design imported(ColumnDesign imported) {
             double d = imported.diameter();
             return new Design(d, tangentLength, VesselPlacement.Form.COLUMN, Math.max(support, EquipmentShape.minimumSkirt(d)), placement, trays, connections, paint,
-                    bank, boot, 0, imported, turns,towerBank, name, duty, exchangerType, still, material, demister, exchangerBypass, operatingPressure);
+                    bank, boot, 0, imported, turns,towerBank, name, duty, exchangerType, still, material, demister, exchangerBypass, operatingPressure, service);
         }
 
         /**
@@ -286,9 +308,10 @@ public final class EquipmentConstructorBlockEntity extends BlockEntity {
             boolean drum = kind == EquipmentShape.Kind.DRUM;
             var fitted = drum ? EquipmentShape.defaultConnections(shape.diameter(), length, shape.orientation(), shape.support(), shape.boot(), shape.outlet()) : connections;
             return new Design(shape.diameter(), length, to, shape.support(), placement, trays, fitted, paint, kind == EquipmentShape.Kind.AIR_COOLER ? shape.bank() : bank,
-                    drum ? shape.boot() : boot, shape.outlet(), column, turns, kind == EquipmentShape.Kind.INDUCED_DRAFT_COOLING_TOWER ? shape.towerBank() : towerBank, name, shape.duty(), kind == EquipmentShape.Kind.EXCHANGER ? shape.exchangerType() : exchangerType, kind == EquipmentShape.Kind.BATCH_STILL ? shape.still() : still, shape.material(), drum ? shape.demister() : demister,
+                    drum ? shape.boot() : boot, shape.outlet(), column, turns, kind == EquipmentShape.Kind.INDUCED_DRAFT_COOLING_TOWER ? shape.towerBank() : towerBank, name, shape.duty(), kind == EquipmentShape.Kind.EXCHANGER ? shape.exchangerType() : exchangerType, kind == EquipmentShape.Kind.BATCH_STILL ? shape.still() : kind == EquipmentShape.Kind.SHELL_BOILER ? still.withHeater(shape.boilerHeater().still()) : still, shape.material(), drum ? shape.demister() : demister,
                     kind == EquipmentShape.Kind.EXCHANGER ? shape.exchangerBypass() : exchangerBypass,
-                    kind == EquipmentShape.Kind.DESALTER ? shape.operatingPressure() : operatingPressure);
+                    kind == EquipmentShape.Kind.DESALTER ? shape.operatingPressure() : operatingPressure,
+                    kind == EquipmentShape.Kind.KETTLE ? shape.service() : service);
         }
 
         /** Preserves placement and paint when shape-dependent edits cannot be applied to a different form. */
@@ -296,7 +319,7 @@ public final class EquipmentConstructorBlockEntity extends BlockEntity {
             return new Design(result.diameter, result.tangentLength, result.form, result.support,
                     merge(placement, edited.placement, result.placement), result.trays, result.connections,
                     merge(paint, edited.paint, result.paint), result.bank, result.boot, result.outlet, result.column,
-                    result.turns, result.towerBank, result.name, result.duty, result.exchangerType, result.still, result.material, result.demister, result.exchangerBypass, result.operatingPressure);
+                    result.turns, result.towerBank, result.name, result.duty, result.exchangerType, result.still, result.material, result.demister, result.exchangerBypass, result.operatingPressure, result.service);
         }
 
         /** Applies edits made since this preview to the server's actual import result. */
@@ -322,7 +345,7 @@ public final class EquipmentConstructorBlockEntity extends BlockEntity {
                     result.name, merge(duty, edited.duty, result.duty), merge(exchangerType, edited.exchangerType, result.exchangerType),
                     merge(still, edited.still, result.still), merge(material, edited.material, result.material),
                     merge(demister, edited.demister, result.demister), merge(exchangerBypass, edited.exchangerBypass, result.exchangerBypass),
-                    merge(operatingPressure, edited.operatingPressure, result.operatingPressure));
+                    merge(operatingPressure, edited.operatingPressure, result.operatingPressure), merge(service, edited.service, result.service));
         }
 
         private static <T> T merge(T before, T edited, T result) {
@@ -332,7 +355,7 @@ public final class EquipmentConstructorBlockEntity extends BlockEntity {
         /** {@code edited}, a design the player sent, with this design's imported column: only an import sets it. */
         public Design keepingColumn(Design edited) {
             return new Design(edited.diameter, edited.tangentLength, edited.form, edited.support, edited.placement, edited.trays, edited.connections, edited.paint,
-                    edited.bank, edited.boot, edited.outlet, column, edited.turns,edited.towerBank, name, edited.duty, edited.exchangerType, edited.still, edited.material, edited.demister, edited.exchangerBypass, edited.operatingPressure);
+                    edited.bank, edited.boot, edited.outlet, column, edited.turns,edited.towerBank, name, edited.duty, edited.exchangerType, edited.still, edited.material, edited.demister, edited.exchangerBypass, edited.operatingPressure, edited.service);
         }
 
         /** The shape; an outlet the form does not turn to is refused ({@link EquipmentShape#outlets}); a machine carries its design point. */
@@ -484,6 +507,10 @@ public final class EquipmentConstructorBlockEntity extends BlockEntity {
         if(tag.contains("OperatingPressure")){double pressure=tag.getDouble("OperatingPressure");
             if(pressure>=EquipmentShape.MIN_OPERATING_PRESSURE&&pressure<=EquipmentShape.MAX_OPERATING_PRESSURE)design=design.withOperatingPressure(pressure);
             else repairs.accept("operating pressure "+pressure+" Pa -> none");}
+        // A kettle's service (shape fields 20), by name: written only when not a reboiler; a name the mod does not have reads a reboiler, a repair.
+        if(tag.contains("Service")){var service=EquipmentShape.Service.REBOILER;
+            try{service=EquipmentShape.Service.valueOf(tag.getString("Service"));}catch(IllegalArgumentException unknown){repairs.accept("service "+tag.getString("Service")+" -> reboiler");}
+            design=design.withService(service);}
         try{return design.withTowerBank(com.wormzjl.icheme.science.equipment.TowerBank.decode(tag.getIntArray("TowerBank")));}
         catch(IllegalArgumentException invalid){repairs.accept("tower bank -> one cell: "+invalid.getMessage());return design;}
     }
@@ -612,6 +639,8 @@ public final class EquipmentConstructorBlockEntity extends BlockEntity {
         if (design.demister()) tag.putBoolean("Demister", true);
         // A desalter's operating pressure (shape fields 19), Pa: only when the design has one of its own.
         if (design.operatingPressure() > 0) tag.putDouble("OperatingPressure", design.operatingPressure());
+        // A kettle's service (shape fields 20), by name, as a shell saves it: only when not a reboiler.
+        if (design.service() != EquipmentShape.Service.REBOILER) tag.putString("Service", design.service().name());
     }
 
     /** Server: the process simulator nearest this constructor within {@code reach} blocks, whose designs its Import lists; empty when there is none. A read: nothing is solved. */

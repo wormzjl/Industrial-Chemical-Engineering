@@ -189,8 +189,11 @@ final class BlockSizing {
             var draw = nodes.get(pumparound.drawTray());
             var hot = circulation(solved, draw, -pumparound.duty());
             var cooled = thermo.atTemperature(hot.temperature() - basis.paFall(), hot.pressure(), hot.amounts(), SolidInventory.EMPTY);
-            var load = sizing.water(id, ColumnUnit.pumparoundIn(pumparound), ColumnUnit.pumparoundOut(pumparound), hot, cooled);
+            // A kettle in steam service boils its drum's water on the pumparound's heat (steam generation batch, plan section 3.5);
+            // an exchanger cools it with the sheet's stream or tower water.
+            var load = pumparound.kettle() ? kettle(thermo, basis, scratch, hot, cooled, pumparound.steamPressure()) : sizing.water(id, ColumnUnit.pumparoundIn(pumparound), ColumnUnit.pumparoundOut(pumparound), hot, cooled);
             var cooler = exchanger(counted(entries.unit(member(id, PumparoundMember.name(pumparound.id(), PumparoundMember.COOLER))), counts.cooler(i)), load);
+            if (pumparound.kettle()) cooler = kettleRows(cooler, hot, cooled, thermo.model().saturationTemperature(pumparound.steamPressure()));
             out.put(member(id, PumparoundMember.name(pumparound.id(), PumparoundMember.COOLER)), cooler);
             var drawLine = memberLine(member(id, PumparoundMember.name(pumparound.id(), "draw")), hot, new Service.Ends(true, true), block.nozzle(EquipmentShape.Role.PUMPAROUND_DRAW, i + 1));
             var returnLine = memberLine(member(id, PumparoundMember.name(pumparound.id(), "return")), cooled, Service.Ends.OPEN, block.nozzle(EquipmentShape.Role.RETURN, i + 1));
@@ -218,6 +221,46 @@ final class BlockSizing {
         };
         return new UnitEntry(size, entry.type(), entry.hold(), entry.kept());
     }
+
+    /**
+     * A pumparound kettle's load (steam generation batch, plan section 3.5): the pumparound on its tubes from {@code hot} to
+     * {@code cooled}, its shell a pool of water boiling at T_sat of {@code pressure} (Pa absolute), as much as the duty boils. The
+     * pool stands at T_sat, so its feed's sensible heat is the drum's, not the bundle's: the shell is read from 0.5 K under T_sat
+     * (liquid) to 0.5 K over it (steam), and the cold end and approach are the return's temperature over that, 0.5 K on the safe
+     * side. Null where nothing boils (no duty, or no water on the sheet's list).
+     */
+    static ExchangerSizing.@Nullable Load kettle(FlowThermo thermo, DesignBasis basis, com.wormzjl.icheme.science.fluid.transport.MixtureViscosity.Workspace scratch,
+                                                FlowStream hot, FlowStream cooled, double pressure) {
+        int water = thermo.water();
+        double duty = hot.enthalpy() - cooled.enthalpy();
+        if (water < 0 || hot.empty() || !(duty > 0)) return null;
+        double saturation = thermo.model().saturationTemperature(pressure);
+        var one = new double[hot.amounts().length];
+        one[water] = 1;
+        double latent = thermo.atTemperature(saturation + POOL_BAND, pressure, one, SolidInventory.EMPTY).enthalpy()
+                - thermo.atTemperature(saturation - POOL_BAND, pressure, one, SolidInventory.EMPTY).enthalpy();
+        if (!(latent > 0)) return null;
+        var boiled = new double[one.length];
+        boiled[water] = duty / latent;
+        return ExchangerSizing.Load.of(true, hot, cooled, thermo.atTemperature(saturation - POOL_BAND, pressure, boiled, SolidInventory.EMPTY),
+                thermo.atTemperature(saturation + POOL_BAND, pressure, boiled, SolidInventory.EMPTY), basis, thermo, scratch);
+    }
+
+    /**
+     * {@code cooler} with a pumparound kettle's two rows (WP6): its draw over T_sat, where the world's kettle takes any heat
+     * ({@link Limit#KETTLE_DRAW_APPROACH}, 5 K), and its return over T_sat, the design approach of the whole duty
+     * ({@link Limit#KETTLE_RETURN_APPROACH}, 20 K, a margin over the world's). A size with no rating stays as it is.
+     */
+    static SizedUnit kettleRows(SizedUnit cooler, FlowStream hot, FlowStream cooled, double saturation) {
+        if (cooler.rating().readings().isEmpty()) return cooler;
+        var readings = new java.util.ArrayList<>(cooler.rating().readings());
+        readings.add(Limit.KETTLE_DRAW_APPROACH.read(hot.temperature() - saturation));
+        readings.add(Limit.KETTLE_RETURN_APPROACH.read(cooled.temperature() - saturation));
+        return new SizedUnit(cooler.size(), new Rating(readings, cooler.rating().values()));
+    }
+
+    /** How far under and over T_sat a pumparound kettle's pool is read, K: its liquid and its steam on either side of the plateau. */
+    static final double POOL_BAND = .5;
 
     /** The liquid a pumparound circulates to give {@code heat} W across its fall, at its draw tray. */
     FlowStream circulation(com.wormzjl.icheme.science.column.v3.V3ColumnInput solved, V3ColumnInspection.Node draw, double heat) {

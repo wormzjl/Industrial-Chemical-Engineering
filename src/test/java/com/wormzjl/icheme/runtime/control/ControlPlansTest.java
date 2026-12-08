@@ -283,4 +283,31 @@ class ControlPlansTest {
         assertEquals("pumparound:3", ControlPlans.entryKey(ControlOutput.of(UNIT, ControlOutput.Kind.COLUMN_PUMPAROUND, 4)));
         assertThrows(IllegalArgumentException.class, () -> ControlPlans.entryKey(ControlOutput.of(UNIT, ControlOutput.Kind.CONVERTER_RATE)));
     }
+
+    /** WP8: a boiler's and a tower's set points have no band; a change names its host; the writes' clamps. */
+    @Test
+    void aBoilersSetPointsHaveNoBand() {
+        long[] tick = {1000};
+        var plans = columnPlans(tick);
+        var set = ControlOutput.of(50, ControlOutput.Kind.BOILER_PRESSURE);
+        var tds = ControlOutput.of(50, ControlOutput.Kind.BOILER_TDS);
+        var tower = ControlOutput.of(51, ControlOutput.Kind.TOWER_TDS);
+        plans.scanned(A, Map.of(set, new HandleWrite.Value(10.1e5), tds, new HandleWrite.Value(2500e-6), tower, new HandleWrite.Value(550e-6)));
+        assertEquals(Set.of(50L, 51L), plans.commit());
+        assertEquals(10.1e5, plans.setPlan(set));
+        plans.scanned(A, Map.of(set, new HandleWrite.Value(10.1e5), tds, new HandleWrite.Value(2501e-6), tower, new HandleWrite.Value(550e-6)));
+        assertEquals(Set.of(50L), plans.commit(), "any change of a target takes at once");
+        plans.retain(Set.of());
+        assertEquals(Set.of(50L, 51L), plans.commit());
+        assertNull(plans.setPlan(set));
+        assertEquals(new HandleWrite.Value(1), write(ControlOutput.of(50, ControlOutput.Kind.BOILER_LIMIT), 1.5), "a limit of 0 to 1");
+        assertEquals(new HandleWrite.Value(0), write(ControlOutput.of(50, ControlOutput.Kind.BOILER_LIMIT), -1));
+        assertThrows(IllegalArgumentException.class, () -> write(set, 0));
+        assertThrows(IllegalArgumentException.class, () -> write(tds, -1e-6));
+        assertThrows(IllegalArgumentException.class, () -> write(tower, Double.NaN));
+    }
+
+    private static HandleWrite write(ControlOutput output, double value) {
+        return ControlLaw.write(output, value, output.dimension(), null, new UUID(0, 9), 1, 0).write();
+    }
 }

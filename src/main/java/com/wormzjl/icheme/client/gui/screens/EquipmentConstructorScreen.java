@@ -115,6 +115,8 @@ public final class EquipmentConstructorScreen extends Screen {
     private MachineDuty duty;
     private com.wormzjl.icheme.science.equipment.ExchangerType exchangerType;
     private ExchangerBypass exchangerBypass;
+    /** A kettle's service (shape fields 20, plan 3.10): kept across form switches; only a kettle builds it. */
+    private EquipmentShape.Service service = EquipmentShape.Service.REBOILER;
     /** A desalter's operating pressure's step, Pa. */
     private static final double PRESSURE_STEP = 5e4;
     /** A desalter's operating pressure, Pa absolute (D0); 0: the start value, {@link EquipmentShape#DEFAULT_OPERATING_PRESSURE}. */
@@ -235,6 +237,7 @@ public final class EquipmentConstructorScreen extends Screen {
         exchangerType=design.exchangerType();
         exchangerBypass = design.exchangerBypass();
         operatingPressure = design.operatingPressure();
+        service = design.service();
         still=design.still();
         material = design.material();
         boot = design.boot();
@@ -265,7 +268,7 @@ public final class EquipmentConstructorScreen extends Screen {
     /** The draft; always valid, because every stepper is clamped to the bounds of its parameter. */
     public Design design() {
         return new Design(diameter, tangentLength, form, support, new VesselPlacement(forward, right, up), trays, List.copyOf(connections), paint, bank, hasBoot(), outlet(),
-                column, List.copyOf(turns), towerBank, name, duty,exchangerType,still,material,demister,exchangerBypass,operatingPressure);
+                column, List.copyOf(turns), towerBank, name, duty,exchangerType,still,material,demister,exchangerBypass,operatingPressure,service);
     }
 
     private static Skin skin() {
@@ -350,7 +353,8 @@ public final class EquipmentConstructorScreen extends Screen {
             case DESIGN -> ConstructorColumn.design(new ConstructorColumn.Design(form, diameter, tangentLength, support, forward, right, up, bank,
                     form.column() ? new ConstructorColumn.Imported(column != null ? column.diameter() : diameter, shownTrays().trays() + 2, shownTrays().feed() + 1) : null,
                     new ConstructorColumn.Outlet(outlets(), outlet(), words()), EquipmentNetwork.IMPORT_REACH,towerBank,duty,exchangerType,still,material,exchangerBypass,
-                    form.kind() == EquipmentShape.Kind.DESALTER ? design().desalterPressure() : 0),
+                    form.kind() == EquipmentShape.Kind.DESALTER ? design().desalterPressure() : 0,
+                    form.kind() == EquipmentShape.Kind.KETTLE ? service : EquipmentShape.Service.REBOILER),
                     !form.designed()&&!form.column()?connectionInput():null,form.column()?nozzleInput():null,EquipmentConstructorScreen::tr);
             case PAINT -> ConstructorColumn.paint(channel, EquipmentConstructorScreen::tr);
             case TEMPLATES -> ConstructorColumn.templates(templateKeys(), templates.unreadable(), EquipmentConstructorScreen::tr);
@@ -503,6 +507,7 @@ public final class EquipmentConstructorScreen extends Screen {
         switch (what) {
             case "exchanger" -> {exchangerType=com.wormzjl.icheme.science.equipment.ExchangerType.valueOf(at);rebuildWidgets();}
             case "bypass" -> {exchangerBypass = ExchangerBypass.valueOf(at); rebuildWidgets();}
+            case "service" -> {service = EquipmentShape.Service.valueOf(at); rebuildWidgets();}
             case "material" -> {material = com.wormzjl.icheme.science.integrity.Metallurgy.byName(at);rebuildWidgets();}
             case "still_heater" -> {still=still.withHeater(com.wormzjl.icheme.science.equipment.BatchStillOptions.Heater.valueOf(at));refresh();}
             case "still_condenser" -> {still=still.withCondenser(com.wormzjl.icheme.science.equipment.BatchStillOptions.Condenser.valueOf(at));refresh();}

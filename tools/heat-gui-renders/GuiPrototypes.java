@@ -94,6 +94,7 @@ public final class GuiPrototypes {
         else if (only.startsWith("cooling-overview-built")) all = framed(CoolingOverviewRender.sheets());
         else if (only.startsWith("furnace-overview-built")) all = framed(FurnaceOverviewRender.sheets());
         else if (only.startsWith("equipment-constructor-heater-")) all = heaterConstructors();
+        else if (only.startsWith("equipment-constructor-kettle-")) all = kettleConstructors();
         else if (only.startsWith("exchanger-overview")) all = exchangerOverviews();
         else if (only.startsWith("door-removal")) all = framed(DoorRemovalPrototypes.sheets());
         else if (only.startsWith("guide-items")) all = GuideItemsRender.sheets();
@@ -139,6 +140,7 @@ public final class GuiPrototypes {
         out.addAll(controlPanels());
         out.addAll(flareStack());
         out.addAll(heaterConstructors());
+        out.addAll(kettleConstructors());
         out.addAll(batchStill());
         out.addAll(DesalterPrototypes.all());
         out.addAll(OperationPrototypes.reactions());
@@ -245,6 +247,25 @@ public final class GuiPrototypes {
         out.add(new Prototype("equipment-constructor-flare", 464, 254, (d, s) -> constructorDoor(d, flare, "Flare stack", "change", DIALOG.get(CONSTRUCTOR + "flare_rating", "212.4", "32"), Palette.ACCENT, Map.of()), true));
         out.add(new Prototype("equipment-constructor-choose-heat", 464, 254, (d, s) -> constructorDoor(d, ConstructorColumn.choose(ConstructorColumn.Category.HEAT,
                 ConstructorColumn.Equipment.INDUCED_DRAFT_COOLING_TOWER, 16, DIALOG), "Constructor", "back", null, 0, Map.of()), true));
+        return out;
+    }
+
+    /** A kettle's design page with its Service (batch 2026-12-04-steam-generation, plan 3.10): a reboiler and a steam generator. */
+    private static List<Prototype> kettleConstructors() {
+        var out = new ArrayList<Prototype>();
+        var form = VesselPlacement.Form.KETTLE;
+        var sizes = com.wormzjl.icheme.science.equipment.ConstructorDefaults.sizes(form);
+        var design = UnitDesign.of(form.kind());
+        var outlet = new ConstructorColumn.Outlet(1, 0, STANDING);
+        for (var service : EquipmentShape.Service.values()) {
+            var page = ConstructorColumn.design(new ConstructorColumn.Design(form, sizes.diameter(), sizes.length(),
+                    design.defaultSupport(sizes.diameter(), sizes.length()), 0, 0, 0, ProcessUnit.Bank.ONE, null, outlet, 16,
+                    com.wormzjl.icheme.science.equipment.TowerBank.ONE, MachineDuty.NONE, com.wormzjl.icheme.science.equipment.ExchangerType.STANDARD,
+                    com.wormzjl.icheme.science.equipment.BatchStillOptions.DEFAULT, com.wormzjl.icheme.science.integrity.Metallurgy.CARBON_STEEL,
+                    EquipmentShape.ExchangerBypass.NONE, 0, service), DIALOG);
+            out.add(new Prototype("equipment-constructor-kettle-" + service.name().toLowerCase(java.util.Locale.ROOT).replace('_', '-'), 464, 254,
+                    (d, theme) -> constructorDoor(d, page, "Kettle", "change", "", Palette.ACCENT, Map.of()), true));
+        }
         return out;
     }
 

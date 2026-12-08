@@ -222,6 +222,11 @@ public final class SheetSizing {
             String block = slash < 0 ? id : id.substring(0, slash), member = slash < 0 ? "" : id.substring(slash + 1);
             if (shape.column() || shape.fluidDevice()) shape = shape.withMaterial(material.apply(block));
             var source = units.get(block);
+            // A kettle in steam service by its door builds as one (plan 3.10): its shell a boiler unit, not a reboiler.
+            // So does a column's pumparound kettle (plan 3.5, WP6): the pumparound in its tubes, its shell a boiler unit.
+            if (shape.kind() == EquipmentShape.Kind.KETTLE && (member.isEmpty() && source != null && Sizing.steamService(source.params())
+                    || pumparoundKettle(source, member, sized.units().get(block))))
+                shape = shape.withService(EquipmentShape.Service.STEAM_GENERATOR);
             ColumnDesign column = null;
             if (size instanceof ColumnSizing.Size c) {
                 var specs = ColumnMemberSizingSpecs.of(sheet, sized, block, c, shape, source);
@@ -232,6 +237,14 @@ public final class SheetSizing {
             if (out.size() == SentDesign.MAX) break;
         }
         return out;
+    }
+
+    /** Whether member {@code member} of {@code source} is the cooler of one of its column's pumparounds that a kettle cools (WP6). */
+    static boolean pumparoundKettle(@Nullable Flowsheet.Unit source, String member, @Nullable SizedUnit block) {
+        if (source == null || member.isEmpty() || block == null || !(block.size() instanceof ColumnSizing.Size)) return false;
+        for (var pumparound : ColumnDoor.of(source.params()).pumparounds())
+            if (pumparound.kettle() && member.equals(PumparoundMember.name(pumparound.id(), PumparoundMember.COOLER))) return true;
+        return false;
     }
 
     static @Nullable UnitSize exportSize(Flowsheet sheet, String id, SizedUnit sized) {

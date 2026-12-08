@@ -74,6 +74,36 @@ class ColumnBlueprintTest {
     }
 
     /**
+     * A pumparound cooled by a kettle in steam service (steam generation batch, WP6, plan section 3.5): its cooler step asks for a
+     * kettle the pumparound passes through its tubes, its shell's nozzles the boiler unit's, with an exchanger filling it as the
+     * wrong kind; the other pumparound's step keeps its exchanger alone, as before the kind.
+     */
+    @Test
+    void aPumparoundKettleTakesThePumparoundThroughItsTubes() {
+        var c = new ColumnComponents(Condenser.AIR_COOLER, Pump.STANDARD, List.of(Pump.STANDARD, Pump.STANDARD), false, true)
+                .withCoolerKinds(List.of(ColumnComponents.CoolerKind.KETTLE));
+        assertEquals(List.of(ColumnComponents.CoolerKind.KETTLE, ColumnComponents.CoolerKind.EXCHANGER), c.coolerKinds(), "fitted to the pumparounds");
+        var blueprint = ColumnBlueprint.of(trays(c, List.of(), List.of(), List.of(new Pumparound(5, 3), new Pumparound(9, 7))));
+        var loops = blueprint.links().stream().filter(l -> l.name().equals("pumparound")).toList();
+        assertEquals(2, loops.size());
+        var kettle = loops.get(0).steps().get(1);
+        assertEquals(pumparoundCooler(1), kettle.slot());
+        var form = (UnitForm) kettle.form();
+        assertEquals(Kind.KETTLE, form.kind());
+        assertEquals(Role.TUBE_INLET, form.in());
+        assertEquals(Role.TUBE_OUTLET, form.out());
+        assertEquals(java.util.Set.of(Role.FEED, Role.VAPOUR_OUTLET, Role.LIQUID_OUTLET), form.utilities(), "the boiler unit's nozzles");
+        assertEquals(1, kettle.family().size(), "an exchanger fills it as the wrong kind");
+        assertEquals(Kind.EXCHANGER, ((UnitForm) kettle.family().getFirst()).kind());
+        var cooler = loops.get(1).steps().get(1);
+        assertEquals(Kind.EXCHANGER, ((UnitForm) cooler.form()).kind());
+        assertTrue(cooler.family().isEmpty(), "an exchanger's step as before the kind");
+        var plain = ColumnBlueprint.of(trays(new ColumnComponents(Condenser.AIR_COOLER, Pump.STANDARD, List.of(Pump.STANDARD, Pump.STANDARD), false, true),
+                List.of(), List.of(), List.of(new Pumparound(5, 3), new Pumparound(9, 7))));
+        assertEquals(loops.get(1), plain.links().stream().filter(l -> l.name().equals("pumparound")).toList().get(1), "the exchanger's loop is unchanged");
+    }
+
+    /**
      * An air-then-water condenser (COOLER_MODEL_PLAN.md section 6): the overhead passes the air cooler's banks, then the
      * water trim's shells, and ends there; the condensate starts after the trim. The trim's water sides cool the condenser.
      */

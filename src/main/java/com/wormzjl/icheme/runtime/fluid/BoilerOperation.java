@@ -29,7 +29,7 @@ import java.util.function.LongFunction;
  * <li>it releases steam by the release law into the steam account, at {@code h_g} of the release floor (Q1 B);</li>
  * <li>κ of the hardness the steam leaves behind moves from the drum's tags to the scale;</li>
  * <li>it blows down by the blowdown law into the blowdown account: drum liquid at {@code h_f} with its share of every tag and
- * solid;</li>
+ * solid; none while the low-low trip stands (the last decision's level below {@code LOW_LOW}), as the firing;</li>
  * <li>it plans the next cycle: the feed's target, the firing;</li>
  * <li>it hands the wall the drum's saturated liquid and the mid-wall metal temperature ({@link Integrity#unitBooked}).</li>
  * </ol>
@@ -52,6 +52,13 @@ public final class BoilerOperation {
      */
     public interface Heat{
         double give(long unit,FluidDeviceSpec.Heater heater,double wanted,long tick);
+        /** The fuel the next cycle asks at the FUEL nozzle for a firing of {@code firing} W, kg/s: a fuel heater's (WP4); 0 for every other. */
+        default double fuel(long unit,FluidDeviceSpec.Heater heater,double firing){return 0;}
+        /**
+         * What the last {@link #give} at unit {@code unit} lacked (WP4, the still's rule): NO_FUEL where it asked fuel or items and
+         * got none, NO_POWER where it asked power and got none; null for nothing, and for a source that gave part of what it asked.
+         */
+        default EquipmentAlarm lacked(long unit,FluidDeviceSpec.Heater heater){return null;}
         /**
          * Whether unit {@code unit}'s source has booked through {@code tick}, so its cycle there may take what it gave: a source
          * on a process island ({@link KettleHeat}: the kettle's tube island) waits for it. A cycle waits for its source as for
@@ -73,6 +80,11 @@ public final class BoilerOperation {
     private Heat heat=FREE;
     /** A kettle's heat source (WP5): its tube side's heat in transit, and the bath its tube side reads. */
     private final KettleHeat kettles;
+    /**
+     * A column's pumparound kettles' heat source (WP6, {@link PumparoundKettleHeat}), and the units it serves: a kettle in steam
+     * service whose shell a running column holds as a pumparound's side. By default none.
+     */
+    private Heat columns=FREE;private java.util.function.LongPredicate columnServes=unit->false;
     private Integrity integrity;
     private BoilerTable table;
     private boolean tableAsked;
@@ -121,6 +133,8 @@ public final class BoilerOperation {
     public KettleHeat kettles(){return kettles;}
     /** Where this world's fired and electric boilers take their heat (by default a free source); a kettle's is {@link #kettles}. */
     public void heat(Heat value){heat=Objects.requireNonNull(value);}
+    /** Where the drums a column's pumparound heats take their heat ({@code value}), and which units those are ({@code serves}): WP6. */
+    public void columns(Heat value,java.util.function.LongPredicate serves){columns=Objects.requireNonNull(value);columnServes=Objects.requireNonNull(serves);}
     /** Where the drums' walls wear; null: they do not. */
     void integrity(Integrity value){integrity=value;}
     /** The steam table's model: water alone, on the world's package. */
@@ -184,10 +198,18 @@ public final class BoilerOperation {
     private boolean portsThrough(Run r,long tick) {
         for(var n:BoilerCut.Nozzle.values()){Long island=owner.apply(BoilerCut.identity(r.unit,n,true));if(island!=null&&!coordinator.through(island,tick))return false;}
         var reg=topology.active().get(r.unit);var b=reg==null?null:reg.spec().boiler();
-        return b==null||source(b.heater()).through(r.unit,b.heater(),tick);
+        return b==null||source(r.unit,b.heater()).through(r.unit,b.heater(),tick);
     }
-    /** The heat source of a drum heated by {@code heater}: a kettle's tubes ({@link #kettles}) for {@code PROCESS}, else the one {@link #heat(Heat)} set. */
-    private Heat source(FluidDeviceSpec.Heater heater){return heater==FluidDeviceSpec.Heater.PROCESS?kettles:heat;}
+    /**
+     * The heat source of unit {@code unit}, a drum heated by {@code heater}: a column's pumparound ({@link #columns}) for
+     * {@code COLUMN}, and for a kettle in steam service whose shell a running column holds as a pumparound's side (WP6: its tube
+     * side is the column's, so no process island books into it); a kettle's tubes ({@link #kettles}) for any other
+     * {@code PROCESS}; else the one {@link #heat(Heat)} set.
+     */
+    private Heat source(long unit,FluidDeviceSpec.Heater heater) {
+        if(heater==FluidDeviceSpec.Heater.COLUMN||heater==FluidDeviceSpec.Heater.PROCESS&&columnServes.test(unit))return columns;
+        return heater==FluidDeviceSpec.Heater.PROCESS?kettles:heat;
+    }
     /**
      * The steam table, asked for where it is not in; null until it is. Asked from a tube slice's readiness
      * ({@link KettleHeat#ready}), so a table that comes in here runs no cycle (as inside {@link #due}): the next due does.
@@ -217,11 +239,22 @@ public final class BoilerOperation {
 
     // ---------------- the cycle ----------------
 
-    /** What a reader sees of a unit at its last cycle. */
+    /** What a reader sees of a unit at its last cycle; {@code liquidMass} and {@code vapourMass}, kg, the closure's split of the drum's water (the page's inventory). */
     public record Reading(double pressure,double temperature,double liquidVolume,double levelVolume,double steam,double feed,double blowdown,double firing,
-                          double tds,double hardness,double scaleKg,double resistance,double metalTemperature,List<String> notices,Set<EquipmentAlarm> alarms) {
+                          double tds,double hardness,double scaleKg,double resistance,double metalTemperature,List<String> notices,Set<EquipmentAlarm> alarms,
+                          double liquidMass,double vapourMass) {
         public Reading{notices=List.copyOf(notices);alarms=alarms.isEmpty()?Set.of():Set.copyOf(alarms);}
+        /** Every field but the water's split (none: the page shows no inventory). */
+        public Reading(double pressure,double temperature,double liquidVolume,double levelVolume,double steam,double feed,double blowdown,double firing,
+                       double tds,double hardness,double scaleKg,double resistance,double metalTemperature,List<String> notices,Set<EquipmentAlarm> alarms) {
+            this(pressure,temperature,liquidVolume,levelVolume,steam,feed,blowdown,firing,tds,hardness,scaleKg,resistance,metalTemperature,notices,alarms,0,0);
+        }
     }
+    /**
+     * Unit {@code unit}'s fuel flow at its last cycle's firing, kg/s, as its heater states it ({@link Heat#fuel}: a fuel heater's,
+     * 0 for every other); NaN before its first cycle. A read for the page.
+     */
+    public double fuelFlow(long unit,FluidDeviceSpec.Heater heater){var r=reading(unit);return r==null?Double.NaN:heat.fuel(unit,heater,r.firing());}
     /** Unit {@code unit}'s reading at its last cycle, or null for a unit with no cycle yet. */
     public Reading reading(long unit){var r=runs.get(unit);return r==null?null:r.reading;}
     /** Unit {@code unit}'s active alarms at its last cycle. */
@@ -244,18 +277,17 @@ public final class BoilerOperation {
         if(!(stored>0)) {
             // A refused set: the unit takes and fires nothing; its drum keeps its state, shown as it stands.
             if(refusal!=null)notices.add(SET_REFUSED+": "+refusal);r.notices=List.copyOf(notices);r.alarms=alarms;r.feed=0;r.firing=0;r.fuel=0;r.out=0;r.in=0;
-            cut.replanned(r.unit,BoilerCut.Nozzle.FEEDWATER,0,tick);
+            cut.replanned(r.unit,BoilerCut.Nozzle.FEEDWATER,0,tick);cut.replanned(r.unit,BoilerCut.Nozzle.FUEL,0,tick);
             var u=cut.unit(r.unit);var m=u.contents().account().moles();
             var shown=table.closure(waterIndex<0?0:m[waterIndex]*mw,u.contents().account().energy(),volume);
             r.reading=new Reading(shown.pressure(),shown.temperature(),shown.liquidVolume(),geometry.volumeAt(BoilerLaws.LEVEL_SHARE*geometry.height()),0,0,0,0,
-                    Double.NaN,Double.NaN,u.scaleKg(),BoilerLaws.resistance(u.scaleKg(),b.area()),Double.NaN,notices,alarms);
+                    Double.NaN,Double.NaN,u.scaleKg(),BoilerLaws.resistance(u.scaleKg(),b.area()),Double.NaN,notices,alarms,shown.liquidMass(),shown.vapourMass());
             return;
         }
         double set=cut.drumSet(r.unit,spec),high=b.high(),delivery=b.delivery(),floor=b.heater().fired()?delivery:set;
         double limit=cut.limitSet(r.unit,spec),target=cut.tdsSet(r.unit,spec);
         double rating=b.rating()>0?b.rating():b.area()*BoilerLaws.KETTLE_FLUX;
         double hStated=table.vapourEnthalpy(table.saturationTemperature(floor));
-        double capacity=BoilerLaws.capacity(rating,limit,hStated,table.liquidEnthalpy(BoilerLaws.FEED_TEMPERATURE)),bMax=BoilerLaws.BLOWDOWN_BOUND*capacity;
 
         var c=cut.unit(r.unit).contents();
         double[] n=c.account().moles().clone();double energy=c.account().energy();var solids=c.solids();
@@ -289,11 +321,19 @@ public final class BoilerOperation {
             }
         }
 
-        // 2. The heat: the firing planned at the last cycle, as its source gives it; a kettle's, its tube side's heat in transit
-        // as of the tick, signed, whatever it asks (WP5: the stream sets the duty).
-        double gave=b.heater()==FluidDeviceSpec.Heater.PROCESS?kettles.give(r.unit,b.heater(),Double.POSITIVE_INFINITY,tick)
-                :r.firing>0?Math.max(0,heat.give(r.unit,b.heater(),r.firing*C,tick)):0;
+        // 2. The heat: the firing planned at the last cycle, as its source gives it (a fired heater's lack raises its alarm,
+        // WP4); a kettle's, what its stream gives, whatever it asks (the stream sets the duty): its tube side's heat in transit
+        // as of the tick, signed (WP5), or what a column's pumparound owes it within its ceiling (WP6).
+        double gave=0;
+        if(!b.heater().fired())gave=source(r.unit,b.heater()).give(r.unit,b.heater(),Double.POSITIVE_INFINITY,tick);
+        else if(r.firing>0){gave=Math.max(0,heat.give(r.unit,b.heater(),r.firing*C,tick));var lacked=heat.lacked(r.unit,b.heater());if(lacked!=null)alarms.add(lacked);}
         energy+=gave;double firing=gave/C;
+        // The capacity S_cap (step 3 on): a fired or electric drum's on its rating; a drum heated by a stream (PROCESS, COLUMN)
+        // on the duty it just took, the heat its stream gave over the cycle, so it raises steam at the rate its heat comes in
+        // and its pressure rises only where the steam line holds the steam back (the owner's choice C, 2026-12-09). While its
+        // source gives none (before its bath is stated, or withdrawn above P_high or dry), area x KETTLE_FLUX stands.
+        if(!b.heater().fired())rating=firing>0?firing:b.area()*BoilerLaws.KETTLE_FLUX;
+        double capacity=BoilerLaws.capacity(rating,limit,hStated,table.liquidEnthalpy(BoilerLaws.FEED_TEMPERATURE)),bMax=BoilerLaws.BLOWDOWN_BOUND*capacity;
 
         double drumWater=waterIndex<0?0:n[waterIndex]*mw;
         double levelVolume=geometry.volumeAt(BoilerLaws.LEVEL_SHARE*geometry.height());
@@ -325,7 +365,11 @@ public final class BoilerOperation {
             double blowAccount=cut.massAsOf(r.unit,BoilerCut.Nozzle.BLOWDOWN,tick);
             boolean heldLine=blowAccount>2*C*bMax&&bMax>0;
             if(heldLine)alarms.add(EquipmentAlarm.BLOWDOWN_HELD);
-            if(!(closed.pressure()>=delivery)||heldLine)rate=0;
+            // The low-low trip inhibits the blowdown with the firing (the main thread's decision B, 2026-12-09): the last
+            // decision's level sample stood below LOW_LOW, so the trip stands and a drum already short is not drained. It
+            // resumes when a decision samples the level at LOW_LOW or above, as the firing does. HIGH_TDS may still show.
+            boolean tripped=r.level!=null&&r.level.value()<BoilerLaws.LOW_LOW*levelVolume;
+            if(!(closed.pressure()>=delivery)||heldLine||tripped)rate=0;
             double drawn=0;
             if(rate>0&&liquid>0) {
                 blow=Math.min(rate*C,liquid);double share=blow/liquid;
@@ -369,8 +413,12 @@ public final class BoilerOperation {
         double nextFiring=0;
         if(b.heater().fired()&&!dry&&!overpressure&&drumWater>0)
             nextFiring=BoilerLaws.firing(outAbove,inAbove,table.energyAt(drumWater,volume,set),energy,2*C,rating*limit);
-        r.feed=feedPlan;r.firing=nextFiring;r.fuel=0;r.out=outAbove;r.in=inAbove;
+        // The fuel the next firing asks (a fuel heater's, WP4): it arrives over the cycle and the next cycle burns it whole.
+        double fuelPlan=nextFiring>0?Math.max(0,heat.fuel(r.unit,b.heater(),nextFiring)):0;
+        if(!Double.isFinite(fuelPlan))fuelPlan=0;
+        r.feed=feedPlan;r.firing=nextFiring;r.fuel=fuelPlan;r.out=outAbove;r.in=inAbove;
         cut.replanned(r.unit,BoilerCut.Nozzle.FEEDWATER,feedPlan,tick);
+        cut.replanned(r.unit,BoilerCut.Nozzle.FUEL,fuelPlan,tick);
         if(refusal!=null)notices.add(SET_REFUSED+": "+refusal);
         r.notices=List.copyOf(notices);r.alarms=alarms;
 
@@ -394,6 +442,6 @@ public final class BoilerOperation {
         }
         double tdsRead=closed.liquidMass()>0?(salts(held)+waterTag(held,hardness))/closed.liquidMass():Double.NaN;
         double hardRead=closed.liquidMass()>0?waterTag(held,hardness)/closed.liquidMass():Double.NaN;
-        r.reading=new Reading(closed.pressure(),closed.temperature(),liquidVolume,levelVolume,steam/C,feedKg/C,blow/C,firing,tdsRead,hardRead,scale,resistance,metal,notices,alarms);
+        r.reading=new Reading(closed.pressure(),closed.temperature(),liquidVolume,levelVolume,steam/C,feedKg/C,blow/C,firing,tdsRead,hardRead,scale,resistance,metal,notices,alarms,closed.liquidMass(),closed.vapourMass());
     }
 }

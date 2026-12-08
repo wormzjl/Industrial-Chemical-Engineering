@@ -149,6 +149,13 @@ public class EngineeringExport {
   emit("DESALTER_DEFAULT",EquipmentShape.unit(EquipmentShape.Kind.DESALTER,3.5,16,heading,0));emit("KETTLE_SMALLEST",EquipmentShape.unit(EquipmentShape.Kind.KETTLE,.5,UnitDesign.of(EquipmentShape.Kind.KETTLE).minLength(.5),heading,2));
   emit("DESALTER_SMALLEST",EquipmentShape.unit(EquipmentShape.Kind.DESALTER,2,6,heading,0));emit("DESALTER_LONG",EquipmentShape.unit(EquipmentShape.Kind.DESALTER,3.5,24,heading,0));emit("DESALTER_LARGEST",EquipmentShape.unit(EquipmentShape.Kind.DESALTER,5,32,heading,0));emit("DESALTER_V101",EquipmentShape.unit(EquipmentShape.Kind.DESALTER,4.5,11,heading,0));emit("DESALTER_3M",EquipmentShape.unit(EquipmentShape.Kind.DESALTER,3,10,heading,0));emit("DESALTER_2_5M",EquipmentShape.unit(EquipmentShape.Kind.DESALTER,2.5,8,heading,0));
   emit("DESALTER_WASH_SMALL_PIPE", EquipmentShape.unit(EquipmentShape.Kind.DESALTER, 4.5, 11, heading, 0), 7);
+  // The shell boiler (steam generation batch, WP4): each heater at its start size, and the smallest and largest drums.
+  {var k=EquipmentShape.Kind.SHELL_BOILER;var design=UnitDesign.of(k);double d=design.startSize();int l=design.defaultLength(d);
+   emit("SHELL_BOILER_FUEL",EquipmentShape.unit(k,d,l,heading,0).withBoilerHeater(EquipmentShape.BoilerHeater.FUEL));
+   emit("SHELL_BOILER_ELECTRIC",EquipmentShape.unit(k,d,l,heading,0).withBoilerHeater(EquipmentShape.BoilerHeater.ELECTRIC));
+   emit("SHELL_BOILER_SOLID",EquipmentShape.unit(k,d,l,heading,0).withBoilerHeater(EquipmentShape.BoilerHeater.SOLID));
+   emit("SHELL_BOILER_SMALLEST",EquipmentShape.unit(k,design.minSize(),design.minLength(design.minSize()),heading,0).withBoilerHeater(EquipmentShape.BoilerHeater.FUEL));
+   emit("SHELL_BOILER_LARGEST",EquipmentShape.unit(k,design.maxSize(),design.maxLength(design.maxSize()),heading,0));}
   // The electrical substation (batch 2026-12-01-control-system): each of its eight sizes.
   {String[] ids={"SMALLEST","2_5MW","6MW","16MW","40MW","100MW","250MW","LARGEST"};double[] kw={1000,2500,6300,16000,40000,100000,250000,630000};for(int i=0;i<kw.length;i++)emit("SUBSTATION_"+ids[i],EquipmentShape.unit(EquipmentShape.Kind.SUBSTATION,kw[i],1,heading,0));}
   var horizontal=ConstructorDefaults.sizes(VesselPlacement.Form.LENGTHWISE);double bd=horizontal.diameter(),bl=horizontal.length();int bs=EquipmentShape.minimumBootSupport(bd,bl);

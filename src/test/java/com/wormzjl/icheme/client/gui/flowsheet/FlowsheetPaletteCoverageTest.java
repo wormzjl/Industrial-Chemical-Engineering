@@ -91,8 +91,7 @@ class FlowsheetPaletteCoverageTest {
 
     @Test
     void everyTileIsOneTheCatalogOrTheMixingPiecesName() {
-        // The shell boiler's tile runs before its kind: WP4 of batch 2026-12-04-steam-generation adds SHELL_BOILER.
-        var named = new HashSet<String>(List.of("mixer", "splitter", "shell_boiler"));
+        var named = new HashSet<String>(List.of("mixer", "splitter"));
         for (var entry : entries()) named.add(entry.tile());
         for (var tile : Tiles.all()) assertTrue(named.contains(tile.type()), tile.type() + " stands for no kind");
     }
