@@ -7,8 +7,8 @@ a makeup float valve and a blowdown valve. The batch adds a Field Guide chapter.
 
 Status: decided 2026-12-04. The owner took every recommendation of plan section 7 (S1 to S6, T1 A, Q1 to Q6). Refreshed
 against main 0.40.4 on 2026-12-08. Building since 2026-12-08 on `claude/advisor-fable-e02a62`: WP1, WP2, WP3 and WP12
-merged into it, WP4 to WP11 to come; nothing in main. Open: Q7 and the `hardness_in_water` record (plan sections
-7.5 and 3.1a), each awaiting the owner. Q8 decided: A.
+merged into it, WP4 to WP11 to come; nothing in main. Q8 decided: A. Q7 B and the `hardness_in_water` record taken by
+the main thread on 2026-12-08 (the owner: "decide by yourself tonight"); a Fable review precedes the merge.
 
 ## Documents
 
@@ -170,10 +170,9 @@ merged into it, WP4 to WP11 to come; nothing in main. Open: Q7 and the `hardness
 
 ## Open items
 
-- The owner's answers: Q7 (pre-existing: hot neutral water under the acid chloride onset) and the
-  `hardness_in_water` record.
-- The build: WP2 and WP4 to WP12 (plan sections 8 and 8a), on a batch branch; WP1 and WP3 built (`BUILD_REVIEW.md`), not
-  merged.
+- The build: WP4 to WP11, Q7 B with the `hardness_in_water` record (plan sections 7.5, 8 and 8a); WP1, WP2, WP3 and WP12
+  merged into the batch branch (`BUILD_REVIEW.md`).
+- The Fable review of the whole batch, before the merge.
 - The follow-up "cut-unit outlets never certify" (`BUILD_REVIEW.md`, WP3): both units' self-wake and a certified line's
   hold after an edit.
 - The soil's anchors to read at their sources: the USGS salinity classes and the USDA soil reaction classes (plan

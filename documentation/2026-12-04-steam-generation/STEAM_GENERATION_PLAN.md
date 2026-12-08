@@ -3,7 +3,7 @@
 Status: decided by the owner 2026-12-04: every recommendation of section 7 taken. Ready to build; nothing built.
 Refreshed against main 0.40.4 (`c8db37fe0`) on 2026-12-08: the format numbers, the desalter's safety-valve rules, the
 generic port sites and the readings.
-Open (2026-12-08), each the owner's: Q7 (section 7.5) and the `hardness_in_water` record (section 3.1a). Q8 decided: A.
+Decided by the main thread, 2026-12-08, the owner having delegated the night's decisions: Q7 B (section 7.5) and the `hardness_in_water` record taken (section 3.1a). Q8 decided: A.
 Third revision (the boiler as a cut unit, no scale kinetics).
 Reviewed 2026-12-04 (`STEAM_GENERATION_REVIEW.md`): the laws of section 3.3 are stated in full, premises P1 to P8 are
 read, section 7.4 holds the owner questions the review raised, and section 8a holds the detail per work package.
@@ -233,7 +233,7 @@ Two new `solutes` records, carrier `water`, class `dissolved`, distribution `pro
 ### 3.1a The water's pH and acid neutralisation (owner, 2026-12-08)
 
 The owner asked for hardness in the pH ("Yes, write it") and to think about acid neutralisation as a reaction
-package. The pH law below has the owner's yes. The reaction record is a proposal awaiting it, and no CO2 made rides
+package. The pH law below has the owner's yes. The reaction record was taken by the main thread, 2026-12-08, the owner having delegated the night's decisions; no CO2 made rides
 on it.
 
 **The pH law: hardness as bicarbonate, closed.**
@@ -340,6 +340,11 @@ run: whether a condensing steam side's liquid counts as aqueous.] The boiler's d
 
 A boiler's drum is no node of any island. It is a unit with its own contents, cycled like the desalter unit. A kettle
 in steam service and the shell boiler are both boiler units; they differ only in their heat source.
+
+Corrected at the build (WP3, `BUILD_REVIEW.md` WP3 items (a) to (d)): the capacity on the model's own liquid enthalpy
+at 105 °C, the firing counted above the drum's marginal energy at its set, the steam port's rate held from its last
+credit, and the level law pairing the level's change with the cycle's own feed. Where the laws below differ, the code
+and that review stand.
 
 ```
   feed island                 boiler unit (no island node)                 steam island
@@ -966,7 +971,7 @@ true. What the cut gives up, and why it is acceptable:
     nozzle;
   - hardness enters the pH as closed bicarbonate (the owner's yes, 2026-12-08); dissolved salts stay out, being
     neutral. Counted in any form, a drum's sludge too: open to veto, revisited with Q7 (section 3.1a);
-  - proposed, awaiting the owner's yes: acid neutralisation by hardness as the at-once record `hardness_in_water`, with
+  - taken (the main thread, 2026-12-08, the owner having delegated the night's decisions): acid neutralisation by hardness as the at-once record `hardness_in_water`, with
     no CO2 made (section 3.1a);
   - the safety valve stays an optional accessory: its existing rules read the boiler's drum set (`pressureSet()`),
     so a default valve stands at 1.1 times the drum set; nothing in the boiler's laws reads a valve.
@@ -1002,11 +1007,11 @@ true. What the cut gives up, and why it is acceptable:
 | Q5 | Scale with no cleaning in this batch | The cleaning batch is on hold and the heat page's Clean is gone. A default boiler is FOULED after 505 h and its furnace tube passes 540 °C mid-wall after about 1450 h (R 0.00143) [calc]. A: accept until the cleaning batch. B: a descale action in this batch | A |
 | Q6 | A feed that carries other compounds (blanket gas, oil) | The drum's model is water's. A: every other compound passes to the steam account in the same cycle, at the enthalpy it came with, with a notice. B: the unit takes no feed that holds more than a trace of them (LEVEL_LOW follows) | A |
 
-### 7.5 Open (2026-12-08)
+### 7.5 Open on 2026-12-08, decided the same night
 
 | # | Question | Options and their effect in numbers | Recommendation |
 |---|---|---|---|
-| Q7 | Hot neutral water under the acid chloride onset (section 3.1a; pre-existing, found on the way) | A: leave it: a wet stock above 157 °C with no acid corrodes at 0.42 mm/y (180 °C) to 0.59 (250 °C) on carbon steel. B: the attack needs acid: 0 where the water holds no net strong acid after its bases (the netting `acidSidePh` already does). C: Kw by PHREEQC's analytic form: neutral stays at 5.71 at 180 °C and 5.63 at 250 °C, but every hot pH reading and every hot sour-water wall moves | B: the law then reads what its name says; C moves results across the mod for a display it does not need |
+| Q7 | Hot neutral water under the acid chloride onset (section 3.1a; pre-existing, found on the way) | A: leave it: a wet stock above 157 °C with no acid corrodes at 0.42 mm/y (180 °C) to 0.59 (250 °C) on carbon steel. B: the attack needs acid: 0 where the water holds no net strong acid after its bases (the netting `acidSidePh` already does). C: Kw by PHREEQC's analytic form: neutral stays at 5.71 at 180 °C and 5.63 at 250 °C, but every hot pH reading and every hot sour-water wall moves | B: the law then reads what its name says; C moves results across the mod for a display it does not need. **Decided 2026-12-08: B** (the main thread, 2026-12-08, the owner having delegated the night's decisions) |
 | Q8 | The tags' index on the ground (section 3.13) | A: each tag adds its moles over a reference to the amount, so the index stays the amount's. A neutralised pair counts both: 3 kmol of acid and of NaOH read 8.91 at pH 8.32; 3 kmol of acid alone reads 0.42 at pH 3.13. B: the published index adds a pH term, 0.3 at pH 5.0 and 9.0: the pair reads 0.03 and the acid 22. But an acid column's stored amount is then its salinity alone (10 kmol: 0.057), so `cap` drops it first, the ledger books only that, and it seeds no fresh neighbour while dry | **Decided 2026-12-08: A.** One index, the amount's, for every reader and every rule of the field; B is the exact correlation, with an index that no longer follows the stored amount |
 
 ## 8. Work packages
@@ -1016,7 +1021,7 @@ holds each package's files, laws, pitfalls and tests.
 
 1. **WP1 Water tags and sources.** The two records; `TagUnits` rows; `StockContents` TDS and conductivity; the water
    rule's `contents` and its parser; the contents path in `Converters`; the intake's contents; the composition card;
-   the pH law and, if the owner takes it, the `hardness_in_water` record (section 3.1a). First: the tag pass's counter on a water island
+   the pH law and the `hardness_in_water` record (section 3.1a). First: the tag pass's counter on a water island
    before and after. Tests: `StockContentsTest`, `MaterialCatalogTest`, the conversion rules' tests, a tag-pass test
    of an evaporating basin keeping its tags, `SpeciationTest`, `CorrosionStandardTest`, the record's test.
 2. **WP2 Fouling by hardness.** First: read what the tag pass does with water tags along a passage whose outlet carries
@@ -1051,6 +1056,12 @@ holds each package's files, laws, pitfalls and tests.
 Order: the reservation commit; WP1; then WP2 and WP3 side by side; then WP4 beside WP5; WP6 after WP5; WP7 after WP5
 (WP3, WP5 and WP7 all change `PhysicalFluidTopology` or `PhysicalRegistry`, hot files with one writer at a time); WP8 to
 WP10 beside them. WP12 after WP1, beside the others: it changes `Releases` and the pollution classes, no hot file.
+
+Order as built (2026-12-08, the main thread): no reservation commit on main (the owner's "Wait"; the numbers are
+rechecked against main at the merge). WP4 and WP5 both write `EquipmentShape` (shape fields 20 hold both) and add heat
+in `BoilerOperation` step 2, so WP5 went first, alone, and WP4, WP6 and WP7 touch the hot files only after WP5 merged.
+WP8, WP9, WP10, Q7 with the `hardness_in_water` record, and the follow-up "cut-unit outlets never certify" ran beside
+them. A Fable review of the whole batch precedes the merge (the owner, 2026-12-08).
 
 ## 8a. Implementation detail (added by the review, 2026-12-04)
 
@@ -1104,7 +1115,7 @@ if it reads false, the package stops and reports. Paths are under `src/main/java
   - the alkalinity takes the caustic's route: `StockContents` (`Ions`), `science/integrity/CorrosionStandard.digest`,
     `StockDigest` and its `Indices` (built in `runtime/fluid/Integrity.digest`, about line 996), `ColumnParts`'
     products [premise: whether they carry hardness];
-  - new `materials/reactions/hardness_in_water.json`, if the owner takes it (section 3.1a).
+  - new `materials/reactions/hardness_in_water.json` (section 3.1a; built after WP1, with Q7, in wave 3).
 - **Laws:** TDS = `hardness` + `dissolved_salts` + 1.648 times the chlorine of `salt` and `hydrolysable_chloride`
   (the free water's salt row), per kg of the stock's liquid water; conductivity
   TDS/0.7 µS/cm. The pH and the neutralisation: section 3.1a.
