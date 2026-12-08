@@ -1900,28 +1900,40 @@ F13 option 1.
 - Test `aFuelThatGivesNoHeatRaisesNotCombustible` [measured]: a nitrogen fuel line gives NOT_COMBUSTIBLE, never NO_FUEL,
   and fires nothing. 142.685 mol brought = 142.685 mol destroyed + 0 held. `BuiltInInputsTest` names the new channel.
 
-**Moved references** [measured, against the stored pass `tmp/wp4-gradle/results4` (before the batch tip `0d6606a6c`, so
-the WP7 follow-up merged with it may share a kettle move); every bound holds]:
+**Moved references** [measured, against the batch tip `0d6606a6c`'s stored pass (the `hold-report-b589df` worktree,
+read only); "last" is the last cycle's reading; every bound holds]:
 
-| Reference | Old | New | Bound |
+| Reference | `0d6606a6c` | `66821cc77` | Bound |
 |---|---|---|---|
-| `KETTLE_STEAM` steam, kg/s (duty balance) | 0.4820 (0.4817) | 0.4822 (0.4816) | 2 % of the balance |
-| `KETTLE_STEAM` blowdown, kg/s | 0.01835 | 0.01863 | salts at target ±5 %: 0.003001 |
-| `KETTLE_BYPASS` steam, blowdown, kg/s | 0.2163, 0.00843 | 0.2178, 0.01255 | the test's own |
-| `KETTLE_SUPERHEAT` steam, kg/s; superheat, K | 0.4820; 146.55 | 0.4815; 146.71 | the test's own |
-| `KETTLE_DUTY` duties at 10 and 17 bar, W | 1144420, 928985 | the same | ratio 0.8118 both |
-| `KETTLE_LOAD` shell's continuation, water and energy | 1.2e-10, 1.2e-10 | 3.0e-6, 3.0e-6 | 1e-5 |
-| `KETTLE_LOAD` tubes' continuation, water and energy | 1.2e-9, 1.1e-9 | 1.2e-8, 1.2e-8 | 1e-5 |
-| `KETTLE_HEADER` peak over `P_high` (WP5's choice C test) | 1.051 (its javadoc) | 1.054 | under 1.1 |
-| `SteamGeneratorUnitTest` kettle BOILER_CAPACITY high | Q × 1.1 / (h_g − h_f(105 °C)) | Q × 1.1 / (h_g − h_f(set)) | 1e-9 |
+| `KETTLE_STEAM` mean steam, kg/s (duty balance) | 0.4818 (0.4817) | 0.4822 (0.4816) | 2 % of the balance |
+| `KETTLE_STEAM` mean blowdown, kg/s; certified at tick | 0.01830; 6147 | 0.01863; 6147 | salts at target ±5 %: 0.003001 |
+| `KETTLE_STEAM` last steam, feed, blowdown, kg/s | 0.4748, 0.5466, 0.00444 | 0.4826, 0.4955, 0.03663 | none (one cycle) |
+| `KETTLE_BYPASS` last steam, blowdown, kg/s | 0.2146, 0.01002 | 0.2178, 0.01255 | the test's own |
+| `KETTLE_SUPERHEAT` last steam, kg/s; superheat, K | 0.4764; 146.52 | 0.4815; 146.71 | the test's own |
+| `KETTLE_DUTY` duties at 10 and 17 bar, W; ratio | 1144420, 928985; 0.8118 | the same | 0.8118 |
+| `KETTLE_DUTY` last at 10 bar: steam, feed, blowdown, kg/s | 0.4863, 0.5186, 0.03301 | 0.4787, 0.5474, 0.00010 | none (one cycle) |
+| `KETTLE_LOAD` shell's continuation, water and energy | 1.4e-6, 1.5e-6 | 3.0e-6, 3.0e-6 | 1e-5 |
+| `KETTLE_LOAD` shell's blowdown gap between the worlds, kg/s | 0.000545 | 0.000601 | the test's own |
+| `KETTLE_LOAD` shell's FEEDWATER island at the save (saving world) | certified | solving | none |
+| `KETTLE_LOAD` tubes' continuation, water and energy | 5.4e-8, 5.4e-8 | 1.2e-8, 1.2e-8 | 1e-5 |
+| `KETTLE_HEADER` peak, Pa; over `P_high` (WP5's choice C test) | 1179171; 1.051 | 1182537; 1.054 | under 1.1 |
+| `KETTLE_SOURCE` (WP6 stand-in source, 200 kW) | steam 0.0852 | steam 0.0852 | the test's own |
+| `SteamGeneratorUnitTest` kettle BOILER_CAPACITY high | Q × 1.1 / (h_g − h_f(105 °C)) | Q × 1.1 / (h_g − h_f(set)), about 1.16 times | 1e-9 |
 | `BOILER_HEATER` FUEL low and high, Pa | 1019987.7, 1019996.7 | 1019978.8, 1020006.1 | delivery to `P_high` |
-| `BOILER_HEATER` FUEL firing, W | 1607493.7 | 1607477.7 | > 0 |
+| `BOILER_HEATER` FUEL mean firing, W | 1607493.7 | 1607477.7 | > 0 |
 | `BOILER_FUEL` methane brought, mol | 1878.4358 | 1878.4285 | brought = destroyed + held, 1e-9 |
 | `BOILER_DRY_FUEL` FUEL account after BOIL_DRY, kg | 0 | 1.59e-4 (unburnt, held) | takes no more, 1e-9 |
 
-- The `KETTLE_LOAD` shell's continuation moved four orders, inside its bound. Its blowdown differs between the saved and
-  the loaded world (0.000601 kg/s), and its STEAM island is certified in one of them. The cause is not traced: F3's cap
-  moves the feed and blowdown bounds, and the batch tip's port replay moved at the same time [candidate].
+- The kettle's last-cycle unevenness (a last blowdown of 0 or 0.0001 kg/s beside a 0.018 kg/s mean; the shell's load
+  continuation at 1e-6) was already at the batch tip [measured]. The older pass `results4` (02:21, before the WP7
+  follow-up's port replay) read 1.2e-10 and a steady last blowdown. F3 moves only the numbers in this table.
+- Mechanism of F3's kettle moves [candidate, read, not traced]: S_cap rises 16 % for a stream-heated drum. That widens the
+  release room (2 C S_cap less the steam account), the feed bound (2 S_cap), `B_max` (0.1 S_cap) and the held-line test
+  (2 C B_max). At a 1.137 MW duty the old cap was 0.486 kg/s, 1 % above the 0.482 kg/s steady steam, so a transient's
+  release or feed could meet a bound the new cap leaves open. The means move under 0.1 %. The kettle's steam island still
+  certifies at the same tick (6147), and the WP5 header test still peaks under 1.1 `P_high`.
+- The FUEL moves are F6's: the burner leaves unasked fuel on the account and the plan asks that much less. Solid and
+  electric drums, gate 1 and the cold start print the same digits as the batch tip.
 
 **Tests** [measured]: after `testClasses`, `select --since 0d6606a6c` picked test 275/801 and holdGates 8/12, with no
 FULL line: 413 PICK lines, run with `--max-workers=4`.
