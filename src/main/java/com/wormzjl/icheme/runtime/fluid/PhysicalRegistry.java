@@ -33,7 +33,7 @@ public final class PhysicalRegistry {
         boolean acceptsRecovery(UUID player);
         /** The compounds the running column or still holding port {@code port} may deliver through it (V2: they join its
          * island's compound list before the port gives them), Water named for every outlet (W3b option A); empty for none. */
-        default Set<String> portCompounds(long port){return Set.of();}
+        default Set<String> portCompounds(long port,java.util.function.LongFunction<WorldTopologyLedger.Registration> registration){return Set.of();}
         /** An applied event did nothing for the player who asked; the reason reaches them with the reply to their input. */
         void refused(UUID event,String reason);
         /** Whether a heat side's fouling deposit acts on its compiled passage (config {@code fouling.enabled}, batch 2026-11-16-fouling-corrosion WP5). */
@@ -689,7 +689,7 @@ public final class PhysicalRegistry {
                 throw new IllegalStateException("Topology event reached device "+device+" outside the islands it fenced");}
             // The island's own compound list (V2) and its graph on it; the recompile's junctions are minted there (start state,
             // decision D37, and buffer size, D25); nothing is booked (D46).
-            var compounds=compounds(island,affected,split,origins);
+            var compounds=compounds(island,affected,split,origins,id->current(changed,active,id));
             int carried=(int)compounds.stream().filter(c->!c.equals(com.wormzjl.icheme.science.thermo.phase.CubicPhaseEvaluator.WATER)).count();
             String held=carried>compoundCap?"an island carries at most "+compoundCap+" compounds and water; joined, this one would carry "+carried
                     +": separate its parts to run it":null;
@@ -742,13 +742,15 @@ public final class PhysicalRegistry {
      * every island it takes a device from, unless the batch splits that island: a list only grows while its island lives.
      * Water is on every list. In any order; the model puts it in the package's.
      */
-    private List<String> compounds(PhysicalFluidTopology.Island island,Set<Long> affected,Set<Long> split,Map<Long,IslandSets.Origin> origins) {
+    private List<String> compounds(PhysicalFluidTopology.Island island,Set<Long> affected,Set<Long> split,Map<Long,IslandSets.Origin> origins,
+                                   java.util.function.LongFunction<WorldTopologyLedger.Registration> registration) {
         var set=IslandSets.held(island.graph(),model,origins);
         // A cut desalter's generator delivers what its accounts hold (DesalterCut.compounds), as a column outlet does.
-        for(var node:island.graph().reservoirs())if(UnitPorts.slot(node.id())>=0)set.addAll(host.portCompounds(node.id()));
+        // Its unit's kind is the registration this compile holds (batch review F1): the unit's own batch included.
+        for(var node:island.graph().reservoirs())if(UnitPorts.slot(node.id())>=0)set.addAll(host.portCompounds(node.id(),registration));
         for(long device:island.physicalIds()) {
             // W3b option A: a column or still outlet names Water whatever its account holds now, so its island is wet.
-            if(fixedDevice(device)){set.addAll(host.portCompounds(device));continue;}
+            if(fixedDevice(device)){set.addAll(host.portCompounds(device,registration));continue;}
             Long holder=owners.get(device);
             if(holder!=null&&affected.contains(holder)&&!split.contains(holder)) {
                 var own=host.coordinator().model(holder);set.addAll(own.compounds());

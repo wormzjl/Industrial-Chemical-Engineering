@@ -3134,12 +3134,17 @@ public final class FluidWorldAuthority implements AutoCloseable {
         }
         public boolean acceptsRecovery(UUID player){var online=server.getPlayerList().getPlayer(player);return online!=null&&online.getInventory().getFreeSlot()>=0;}
         @Override public boolean fouling(){return IChemE.integritySettings().fouling();}
-        @Override public Set<String> portCompounds(long port){
+        @Override public Set<String> portCompounds(long port,java.util.function.LongFunction<WorldTopologyLedger.Registration> registration){
+            // A cut unit's port: the unit's kind, as the compile holds its registration, decides, never the slot (batch review F1).
+            if(UnitPorts.slot(port)>=0) {
+                var unit=registration.apply(UnitPorts.device(port));
+                if(BoilerCut.cut(unit))return boilers==null?Set.of():boilers.compoundsOf(port);
+                if(DesalterCut.cut(unit))return desalters==null?Set.of():desalters.compoundsOf(port);
+                return Set.of();
+            }
             var column=columns==null?Set.<String>of():columns.compounds(port);var still=stills==null?Set.<String>of():stills.compounds(port);
             var converter=converters==null?Set.<String>of():converters.compounds(port);
-            if(boilers!=null&&boilers.holds(port))return boilers.compounds(port);
             if(towers!=null&&towers.holds(port))return towers.compounds(port);
-            if(desalters!=null&&UnitPorts.slot(port)>=0)return desalters.compounds(port);
             if(still.isEmpty()&&converter.isEmpty())return column;if(column.isEmpty()&&converter.isEmpty())return still;if(column.isEmpty()&&still.isEmpty())return converter;
             var all=new java.util.TreeSet<>(column);all.addAll(still);all.addAll(converter);return all;
         }

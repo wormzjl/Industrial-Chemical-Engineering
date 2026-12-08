@@ -33,10 +33,11 @@ import java.util.Locale;
  * ({@code BoilerOperation.worker()}), which no JUnit test reaches. Its tubes carry water at 300 °C from 120 bar into 119.5
  * bar; its shell's FEED takes water at 105 °C and 20 bar, its VAPOUR_OUTLET goes to a void at 5 bar and its LIQUID_OUTLET (the
  * blowdown) to a void at the ambient. The empty drum fills, the stream heats it to its 10.2 bar set and it raises steam.
- * It logs the 30 cycles after its first steam and each line's island and status. Not asserted: that the drum releases its
- * duty's steam (the owner's choice C) while the 5 bar header takes it. The steam line's island holds in this world
- * ("Package icheme:refinery holds no water: its ideal-gas data has no water record", from its first slices), so the steam
- * account fills, the release stops and the drum stands above P_high; the JUnit gates of {@code KettleSteamTest} carry C.
+ * It logs the 30 cycles after its first steam and each line's island and status, and asserts the steam booked into the
+ * void at the steam line's far end (batch review F1: an island compiled in the boiler's own batch was once named no water,
+ * so the steam line held from its first slices). Two orders: every line placed with the kettle in one call, and the steam
+ * line placed after the shell registers. Not asserted: that the drum releases its duty's steam (the owner's choice C); the
+ * JUnit gates of {@code KettleSteamTest} carry C.
  */
 @GameTestHolder("icheme_fluid_test")
 @PrefixGameTestTemplate(false)
@@ -45,6 +46,16 @@ public final class KettleSteamGameTests {
 
     @GameTest(template = "empty", timeoutTicks = 9000, batch = "kettle-steam")
     public static void aKettleInSteamServiceRaisesSteamInTheWorld(GameTestHelper helper) {
+        run(helper, false);
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 9000, batch = "kettle-steam-later")
+    public static void aSteamLinePlacedAfterTheKettleRegistersTakesItsSteam(GameTestHelper helper) {
+        run(helper, true);
+    }
+
+    /** {@code steamLater}: the steam line is placed once the shell has registered, in an engine batch of its own. */
+    private static void run(GameTestHelper helper, boolean steamLater) {
         var plant = AssemblyGameTests.plant(helper);
         var world = plant.world;
         var water = FluidDeviceSpec.water(MaterialRuntime.active()).composition();
@@ -56,6 +67,17 @@ public final class KettleSteamGameTests {
         long[] ids = {0, 0};
         var readings = new ArrayList<com.wormzjl.icheme.runtime.fluid.BoilerOperation.Reading>();
         var ends = new ArrayList<BlockPos>();
+        // The steam booked into the steam line's far void, mol (a void's boundary moles are below 0 going in), by accepted interval.
+        double[] steam = {0};long[] steamEnd = {0};var seen = new java.util.HashMap<Long, Long>();
+        world.observe((changed, timings) -> {
+            if (steamEnd[0] == 0) return;
+            for (var snapshot : changed) {
+                var timing = timings.get(snapshot.id());
+                if (timing == null || !timing.accepted() || snapshot.lastResult().isEmpty() || seen.getOrDefault(snapshot.id(), -1L) >= timing.sequence()) continue;
+                seen.put(snapshot.id(), timing.sequence());
+                for (var b : snapshot.lastResult().get().boundaries()) if (b.nodeId() == steamEnd[0]) for (double n : b.moles()) steam[0] -= n;
+            }
+        });
         try {
             plant.hold();
             kettle[0] = plant.place(shape, 0, 3, 0);
@@ -66,10 +88,9 @@ public final class KettleSteamGameTests {
             sink(plant, ends.getLast(), 119.5e5, water);
             ends.add(line(plant, k, Role.FEED, ModBlocks.FLUID_GENERATOR.get().defaultBlockState()));
             generator(plant, ends.getLast(), 378.15, 20e5, water);
-            ends.add(line(plant, k, Role.VAPOUR_OUTLET, ModBlocks.FLUID_VOID.get().defaultBlockState()));
-            sink(plant, ends.getLast(), 5e5, water);
             ends.add(line(plant, k, Role.LIQUID_OUTLET, ModBlocks.FLUID_VOID.get().defaultBlockState()));
             sink(plant, ends.getLast(), 101_325, water);
+            if (!steamLater) steamLine(plant, k, ends, water, steamEnd);
         } catch (RuntimeException e) {
             failure[0] = "build: " + e.getMessage();
             IChemE.LOGGER.error("kettle_steam build failed", e);
@@ -80,6 +101,15 @@ public final class KettleSteamGameTests {
                     var found = EquipmentStructure.sideIdentities(plant.level, kettle[0]);
                     helper.assertTrue(found.length == 2 && found[0] != 0 && found[1] != 0, "Waiting for the kettle's tubes and shell");
                     ids[0] = found[0];ids[1] = found[1];
+                })
+                .thenWaitUntil(() -> {
+                    if (failure[0] != null || !steamLater) return;
+                    // The boiler applied and running: its first cycle has a reading (a registration alone may still wait in the engine's queue).
+                    helper.assertTrue(world.boilers().operation().reading(ids[1]) != null, "Waiting for the boiler's first cycle");
+                })
+                .thenExecute(() -> {
+                    if (failure[0] != null || !steamLater) return;
+                    try {steamLine(plant, kettle[0], ends, water, steamEnd);} catch (RuntimeException e) {failure[0] = "steam line: " + e.getMessage();}
                 })
                 .thenExecute(() -> {
                     if (failure[0] != null) return;
@@ -109,22 +139,33 @@ public final class KettleSteamGameTests {
                     var tubes = world.view(ids[0]);
                     IChemE.LOGGER.info("kettle_steam tick={} {} tubes={} shell_island={} restated={} taken={}", plant.level.getGameTime(), line(reading), tubes.status(),
                             world.islandOf(ids[1]), world.boilers().operation().kettles().restated(), world.boilers().operation().kettles().taken());
-                    var names = List.of("TUBE_INLET", "TUBE_OUTLET", "FEED", "VAPOUR_OUTLET", "LIQUID_OUTLET");
+                    var names = List.of("TUBE_INLET", "TUBE_OUTLET", "FEED", "LIQUID_OUTLET", "VAPOUR_OUTLET");
                     for (int e = 0; e < ends.size(); e++) {
                         long end = id(plant, ends.get(e));
                         IChemE.LOGGER.info("kettle_steam_line {} device={} island={} status={}", names.get(e), end, world.islandOf(end), world.view(end).status());
                     }
+                    long end = steamEnd[0];var line = world.view(end).status();
+                    IChemE.LOGGER.info("kettle_steam steam_booked_mol={} later={}", steam[0], steamLater);
                     if (world.islandOf(ids[1]) != null) failure[0] = "the shell compiled a node: island " + world.islandOf(ids[1]);
+                    else if (line != null && line.startsWith("HELD")) failure[0] = "the steam line holds: " + line;
+                    else if (!(steam[0] > 0)) failure[0] = "no steam booked at the steam line's far end: " + steam[0] + " mol";
                     else if (tubes.status() != null && tubes.status().startsWith("HELD")) failure[0] = "the tubes hold: " + tubes.status();
                     else if (world.boilers().overdrawn() != 0 || world.boilers().clamped() != 0) failure[0] = "an account was overdrawn";
                 })
-                .thenExecute(plant::remove)
+                .thenExecute(() -> {world.observe(null);plant.remove();})
                 .thenWaitUntil(() -> helper.assertTrue(plant.removed(), "Waiting for the kettle and its lines to leave"))
                 .thenExecute(() -> {
                     plant.release();
                     if (failure[0] != null) helper.fail(failure[0]);
                 })
                 .thenSucceed();
+    }
+
+    /** The steam line to a void at 5 bar; its far end is watched. */
+    static void steamLine(PlantBuilder plant, Vessel k, List<BlockPos> ends, double[] water, long[] steamEnd) {
+        ends.add(line(plant, k, Role.VAPOUR_OUTLET, ModBlocks.FLUID_VOID.get().defaultBlockState()));
+        sink(plant, ends.getLast(), 5e5, water);
+        steamEnd[0] = id(plant, ends.getLast());
     }
 
     static String line(com.wormzjl.icheme.runtime.fluid.BoilerOperation.Reading r) {

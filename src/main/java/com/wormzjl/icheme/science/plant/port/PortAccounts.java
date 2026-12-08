@@ -33,6 +33,16 @@ public final class PortAccounts {
      * {@code moles} on the world list {@code world} on an island's own list {@code own}: the same array where the lists are
      * equal, else a new one; null where a compound with moles is not on {@code own} (a compound with none is skipped).
      */
+    /**
+     * {@code moles} on island model {@code model}'s own list ({@link #onIsland(List,List,double[])}), and null also where they
+     * hold water and the model runs dry (batch review F1): a unit's outlet then grows its island, as for any compound off
+     * its list (a new revision of the port, so its list is formed again and names Water), and never gives water into a dry
+     * island, which would hold.
+     */
+    public static double[] onIsland(com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics model,List<String> world,double[] moles) {
+        if(!model.wet()){int w=world.indexOf(com.wormzjl.icheme.science.thermo.phase.CubicPhaseEvaluator.WATER);if(w>=0&&moles[w]>0)return null;}
+        return onIsland(model.components(),world,moles);
+    }
     public static double[] onIsland(List<String> own,List<String> world,double[] moles) {
         if(own.equals(world))return moles;
         var result=new double[own.size()];
@@ -112,11 +122,18 @@ public final class PortAccounts {
     /** What {@code taken} (mol by component; a negative entry takes nothing) holds beyond {@code held}, summed: the moles a clamp at 0 makes. */
     public static double beyond(double[] held,double[] taken){double over=0;for(int i=0;i<held.length;i++){double g=Math.max(0,taken[i]);if(g>held[i])over+=g-held[i];}return over;}
 
-    public static double take(double[] held,double[] given,Overdrawn overdrawn) {
+    public static double take(double[] held,double[] given,Overdrawn overdrawn){return take(held,given,overdrawn,null);}
+    /**
+     * {@link #take}, adding to {@code minted} (by component; null: not kept) the moles its clamp made, which the unit books as
+     * its port's MINT record (batch review F5): the island holds what it booked, and no account gave it.
+     */
+    public static double take(double[] held,double[] given,Overdrawn overdrawn,double[] minted) {
         double clamped=0;
-        for(int i=0;i<held.length;i++){double g=Math.max(0,given[i]);if(g>held[i]*(1+1e-9)+1e-12)overdrawn.component(i,held[i],g);if(g>held[i])clamped+=g-held[i];held[i]=Math.max(0,held[i]-g);}
+        for(int i=0;i<held.length;i++){double g=Math.max(0,given[i]);if(g>held[i]*(1+1e-9)+1e-12)overdrawn.component(i,held[i],g);if(g>held[i]){clamped+=g-held[i];if(minted!=null)minted[i]+=g-held[i];}held[i]=Math.max(0,held[i]-g);}
         return clamped;
     }
+    /** What a void port's booking {@code n} (mol by component, below 0 into the void) sent back into its island: its entries above 0, which no account gave (REVERSED; booked as the port's MINT record, batch review F5). */
+    public static double[] back(double[] n){var out=new double[n.length];for(int i=0;i<n.length;i++)out[i]=Math.max(0,n[i]);return out;}
 
     /**
      * Debits {@code account} by {@code given} (mol by component on the account's list; a negative entry gives nothing):

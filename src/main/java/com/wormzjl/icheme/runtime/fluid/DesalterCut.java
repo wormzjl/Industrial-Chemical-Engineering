@@ -455,7 +455,7 @@ public final class DesalterCut implements IslandCoordinator.Ports {
         read(island,key,m);take(island,key,0);
         if(!(m>TRACE_KG)||!(total>0)||!(dt>0))return PortAccounts.idle(node,node.id());
         var model=coordinator.model(island);
-        var mine=PortAccounts.onIsland(model.components(),axis,held.moles);
+        var mine=PortAccounts.onIsland(model,axis,held.moles);
         // A compound the island does not carry first grows it (a topology event, queued on the engine's tick), as a column outlet's.
         if(mine==null){growth.add(key.desalter);return PortAccounts.idle(node,node.id());}
         // Never more than the account over the slice less the shared margin, and that is the plan's bound ({@link PortPlan#most}):
@@ -519,8 +519,15 @@ public final class DesalterCut implements IslandCoordinator.Ports {
      * desalter's accounts and contents hold (what enters the vessel may leave by either outlet), so the first growth grows
      * both outlets' islands at once.
      */
-    public Set<String> compounds(long node) {
-        var p=mine(node);if(p==null||!p.generator())return Set.of();
+    public Set<String> compounds(long node){var p=port(node);return p==null||!desalter(topology,p.desalter)?Set.of():compoundsOf(node);}
+    /** Whether unit {@code id} of {@code topology} is a desalter: registered as one, or holding a desalter unit's facts. */
+    static boolean desalter(WorldTopologyLedger topology,long id){return !BoilerCut.boiler(topology,id)&&(cut(topology.active().get(id))||topology.desalter(id)!=null);}
+    /**
+     * {@link #compounds}, for port node {@code node} of a unit the caller knows is a desalter (the compile's registration
+     * decides the kind, never the slot number: batch review F1).
+     */
+    public Set<String> compoundsOf(long node) {
+        var p=port(node);if(p==null||!p.generator())return Set.of();
         var found=new TreeSet<String>();found.add(com.wormzjl.icheme.science.thermo.phase.CubicPhaseEvaluator.WATER);
         var u=topology.desalter(p.desalter);if(u==null)return found;
         for(var h:u.holdings()){var held=h.account().moles();for(int i=0;i<held.length;i++)if(held[i]>0)found.add(axis.get(i));}
@@ -566,6 +573,7 @@ public final class DesalterCut implements IslandCoordinator.Ports {
             // A void takes: its booking is what left the island, negative; the crystals melt into the account (as a column inlet's).
             var arrived=new double[n.length];double back=0;for(int i=0;i<n.length;i++){arrived[i]=Math.max(0,-n[i]);back+=Math.max(0,n[i]);}
             if(back>1e-12)IChemE.LOGGER.error("desalter status=REVERSED unit={} nozzle={} side=void mol={}",p.desalter,p.nozzle,back);
+            if(back>0)topology.minted(PortAccounts.back(n));
             double came=-joule;
             for(var c:solid.crystals()){var crystal=c.material().crystal();int i=axis.indexOf(crystal.component());arrived[i]+=c.massKg()/weights[i];came+=c.massKg()*crystal.energyOffset();}
             var inert=solid.withoutCrystals();var taken=kept==null?null:tag!=null?tag:tags.set(new double[tags.tagCount()][axis.size()]);
@@ -575,7 +583,9 @@ public final class DesalterCut implements IslandCoordinator.Ports {
             // A generator gives: exactly what the island booked, component by component, and exactly its energy.
             var given=new double[n.length];
             for(int i=0;i<n.length;i++)given[i]=Math.max(0,n[i]);
-            clamp(key,PortAccounts.take(held,given,(i,was,g)->{overdrawn++;IChemE.LOGGER.error("desalter status=OVERDRAWN unit={} nozzle={} component={} held={} given={}",p.desalter,p.nozzle,i,was,g);}));
+            var minted=new double[n.length];
+            clamp(key,PortAccounts.take(held,given,(i,was,g)->{overdrawn++;IChemE.LOGGER.error("desalter status=OVERDRAWN unit={} nozzle={} component={} held={} given={}",p.desalter,p.nozzle,i,was,g);},minted));
+            topology.minted(minted);
             energy-=joule;stock=stock.less(solid);if(kept!=null&&tag!=null)kept=less(kept,tag);
             entry=new Entry(start,end,false,given,joule,solid,tag,mass(given));
         }

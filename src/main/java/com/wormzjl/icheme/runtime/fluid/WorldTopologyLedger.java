@@ -699,6 +699,18 @@ public final class WorldTopologyLedger {
         owned();if(held.account().moles().length!=basis.components().size())throw new IllegalArgumentException("Destroyed holding axis mismatch");
         destroyed=destroyedPlus(List.of(held),Map.of());version++;
     }
+    /**
+     * A unit port's MINT record (batch review F5): moles its island booked that no account gave (a generator's take past its
+     * account, a void's booking back into its island), on the world list, booked as constructed, so the world's closure of
+     * stock, accounts and destroyed less constructed stays exact. Nothing for an empty record.
+     */
+    public void minted(double[] moles) {
+        owned();if(moles.length!=constructed.moles().length)throw new IllegalArgumentException("Minted axis mismatch");
+        var plus=constructed.moles();boolean any=false;
+        for(int c=0;c<moles.length;c++){double n=moles[c];if(!Double.isFinite(n)||n<0)throw new IllegalArgumentException("Invalid minted moles "+n);if(n>0){plus[c]+=n;any=true;}}
+        if(!any)return;
+        constructed=new MaterialTotal(plus,constructed.totalEnergy(),constructed.solidMasses(),constructed.tagMasses());version++;
+    }
     /** The destroyed totals with {@code holdings} and {@code moreTags} (kg by tag id) added. */
     private MaterialTotal destroyedPlus(List<DesalterUnit.Held> holdings,Map<String,Double> moreTags) {
         var moles=destroyed.moles();double energy=destroyed.totalEnergy();var solids=new TreeMap<>(destroyed.solidMasses());var tags=new TreeMap<>(destroyed.tagMasses());
