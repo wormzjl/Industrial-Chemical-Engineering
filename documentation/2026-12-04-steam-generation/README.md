@@ -6,8 +6,8 @@ a hot stream or a column pumparound. A shell boiler is fired by solid fuel, fuel
 a makeup float valve and a blowdown valve. The batch adds a Field Guide chapter.
 
 Status: decided 2026-12-04. The owner took every recommendation of plan section 7 (S1 to S6, T1 A, Q1 to Q6). Ready to
-build; nothing is built. Refreshed against main 0.40.4 on 2026-12-08. Open: Q7, Q8 and the `hardness_in_water` record
-(plan sections 7.5 and 3.1a), each awaiting the owner.
+build; nothing is built. Refreshed against main 0.40.4 on 2026-12-08. Open: Q7 and the `hardness_in_water` record (plan
+sections 7.5 and 3.1a), each awaiting the owner. Q8 decided: A.
 
 ## Documents
 
@@ -127,6 +127,8 @@ build; nothing is built. Refreshed against main 0.40.4 on 2026-12-08. Open: Q7, 
   - Then, on a review: the intake's line kept as today (`waterShares` skips `tag:` entries); the meter's pH for
     published columns only; the flare's share rule; a blowdown's sludge counted as salinity on the ground; the brine's
     3600 mg/kg marked an assumption.
+- 2026-12-08: the owner took Q8 A: the tags' index on the ground is linear in their moles; the pH term (B) joins the
+  ruled-out list.
 
 ## Code areas (planned)
 
@@ -144,8 +146,8 @@ build; nothing is built. Refreshed against main 0.40.4 on 2026-12-08. Open: Q7, 
 
 ## Open items
 
-- The owner's answers: Q7 (pre-existing: hot neutral water under the acid chloride onset), Q8 (the tags' index on
-  the ground: linear or by the pH) and the `hardness_in_water` record.
+- The owner's answers: Q7 (pre-existing: hot neutral water under the acid chloride onset) and the
+  `hardness_in_water` record.
 - The build: WP1 to WP12 (plan sections 8 and 8a), on a batch branch.
 - The soil's anchors to read at their sources: the USGS salinity classes and the USDA soil reaction classes (plan
   section 10).

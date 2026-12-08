@@ -3,7 +3,7 @@
 Status: decided by the owner 2026-12-04: every recommendation of section 7 taken. Ready to build; nothing built.
 Refreshed against main 0.40.4 (`c8db37fe0`) on 2026-12-08: the format numbers, the desalter's safety-valve rules, the
 generic port sites and the readings.
-Open (2026-12-08), each the owner's: Q7 and Q8 (section 7.5) and the `hardness_in_water` record (section 3.1a).
+Open (2026-12-08), each the owner's: Q7 (section 7.5) and the `hardness_in_water` record (section 3.1a). Q8 decided: A.
 Third revision (the boiler as a cut unit, no scale kinetics).
 Reviewed 2026-12-04 (`STEAM_GENERATION_REVIEW.md`): the laws of section 3.3 are stated in full, premises P1 to P8 are
 read, section 7.4 holds the owner questions the review raised, and section 8a holds the detail per work package.
@@ -760,7 +760,7 @@ moderate water, hardness 110 mg/kg as CaCO3 and dissolved salts 110 mg/kg as NaC
 3.1a's law gives it pH 8.32 and an alkalinity of 2250 mol per column, which 80 kg of `acid_chloride` (as Cl) or 90 kg
 of NaOH neutralises [calc: `soil.py`].
 
-What reaches the ground (both forms of Q8):
+What reaches the ground:
 - A listed tag that leaves at a spill-law source joins that source's deposit: an inventory entry named `tag:<id>`, in
   moles (the tag's kg over its molar mass), and an amount of `GROUND_REFERENCE` over the tag's reference moles (the
   amount's unit, air-mole equivalents), on the channel named:
@@ -778,7 +778,7 @@ What reaches the ground (both forms of Q8):
   `HazardStandard.volatileMoles`], so only the tags reach the soil, and every acid row below counts the tag. The
   compounds' route is unchanged.
 
-References of form A, each tag's moles per column at index 1 [calc: `soil.py`]:
+References, each tag's moles per column at index 1 [calc: `soil.py`]:
 
 | Tag | Index 1 per column | Anchor | pH at 0.1, 0.3, 1 and 3 on a natural column |
 |---|---|---|---|
@@ -814,8 +814,8 @@ The soil's pH, a reading (both forms): section 3.1a's law at 25 °C on the colum
   (`GroundField.waterShares`) [code]; `waterShares` skips the `tag:` entries, so the line reads as today (a tag as a
   mole fraction would also break the rule of one unit per tag). It gets no pH.
 
-Numbers: one column, no spread; a steady outfall holds its rate times 20 775 s [calc: `soil.py`]. A and B are Q8's
-forms.
+Numbers: one column, no spread; a steady outfall holds its rate times 20 775 s [calc: `soil.py`]. A is the owner's
+choice (Q8); B, not taken, for comparison.
 
 | Case | Soil pH | A | B |
 |---|---|---|---|
@@ -832,12 +832,12 @@ forms.
 | sour water, 1 kg/s at 2000 mg N/kg ammonium | 8.32 | 11.6 | 11.6 |
 | spent caustic, 1 kg/s at 1 % NaOH | 11.48 | 14.7 | 91 |
 
-The two forms (Q8, section 7.5):
-- **A (recommended):** every tag adds its moles over its reference to the amount, and the index stays the amount's,
+The two forms (Q8, section 7.5; the owner took A, 2026-12-08):
+- **A (taken):** every tag adds its moles over its reference to the amount, and the index stays the amount's,
   as today. Its costs: a neutralised pair still counts both (8.91 at pH 8.32, the price of caustic's pH 9.0 anchor);
   past the buffer a strong acid reads low (0.42 at pH 3.13); a weak one reads where the pH is still harmless (0.14 at
   6.45).
-- **B:** acid and caustic carry only their salinity (as NaCl) in the amount, and `GroundSnapshot.of` adds
+- **B (not taken):** acid and caustic carry only their salinity (as NaCl) in the amount, and `GroundSnapshot.of` adds
   10^(4.48 − pH) + 10^(pH − 9.52) beyond the natural column's (0.3 at pH 5.0 and 9.0). Its costs come from
   everything keyed on the stored amount: 10 kmol of acid stores 0.057 while it publishes 5.1, so `cap` drops such a
   column among the first, the ledger books its salinity alone, and it seeds no fresh neighbour while dry (a column
@@ -917,6 +917,7 @@ true. What the cut gives up, and why it is acceptable:
   M1's premise false, T1 B instead (a booked drain). Under M1 the MAKEUP nozzle is a spray-class inlet (the tower's
   air-break rule). Q5: A, no descale in this batch. Q6: A, other compounds pass to the steam account with a notice.
 - Section 7.3 stands as written.
+- Q8 (2026-12-08): A, the tags' index on the ground is linear in their moles (section 3.13).
 
 ### 7.1 Physics simplifications (decided: all yes) (AGENTS.md: each with its effect in numbers)
 
@@ -1000,7 +1001,7 @@ true. What the cut gives up, and why it is acceptable:
 | # | Question | Options and their effect in numbers | Recommendation |
 |---|---|---|---|
 | Q7 | Hot neutral water under the acid chloride onset (section 3.1a; pre-existing, found on the way) | A: leave it: a wet stock above 157 °C with no acid corrodes at 0.42 mm/y (180 °C) to 0.59 (250 °C) on carbon steel. B: the attack needs acid: 0 where the water holds no net strong acid after its bases (the netting `acidSidePh` already does). C: Kw by PHREEQC's analytic form: neutral stays at 5.71 at 180 °C and 5.63 at 250 °C, but every hot pH reading and every hot sour-water wall moves | B: the law then reads what its name says; C moves results across the mod for a display it does not need |
-| Q8 | The tags' index on the ground (section 3.13) | A: each tag adds its moles over a reference to the amount, so the index stays the amount's. A neutralised pair counts both: 3 kmol of acid and of NaOH read 8.91 at pH 8.32; 3 kmol of acid alone reads 0.42 at pH 3.13. B: the published index adds a pH term, 0.3 at pH 5.0 and 9.0: the pair reads 0.03 and the acid 22. But an acid column's stored amount is then its salinity alone (10 kmol: 0.057), so `cap` drops it first, the ledger books only that, and it seeds no fresh neighbour while dry | A: one index, the amount's, for every reader and every rule of the field; B is the exact correlation, with an index that no longer follows the stored amount |
+| Q8 | The tags' index on the ground (section 3.13) | A: each tag adds its moles over a reference to the amount, so the index stays the amount's. A neutralised pair counts both: 3 kmol of acid and of NaOH read 8.91 at pH 8.32; 3 kmol of acid alone reads 0.42 at pH 3.13. B: the published index adds a pH term, 0.3 at pH 5.0 and 9.0: the pair reads 0.03 and the acid 22. But an acid column's stored amount is then its salinity alone (10 kmol: 0.057), so `cap` drops it first, the ledger books only that, and it seeds no fresh neighbour while dry | **Decided 2026-12-08: A.** One index, the amount's, for every reader and every rule of the field; B is the exact correlation, with an index that no longer follows the stored amount |
 
 ## 8. Work packages
 
@@ -1038,7 +1039,7 @@ holds each package's files, laws, pitfalls and tests.
    `steam-generation.md`; `cooling-towers.md`, `integrity.md`, `solutes-reactions.md`, `runtime-units.md`,
    `column-run.md`, `pollution.md`), `FORMATS.md`, CHANGELOG, translation commit.
 12. **WP12 The soil's pH and the tags on the ground** (section 3.13). `SoilWater`; the tags' deposits in `Releases`;
-   the pH in the ground snapshot and on the meter; form A or B by Q8. Tests: `SoilWaterTest`, the releases' deposit
+   the pH in the ground snapshot and on the meter; form A (Q8). Tests: `SoilWaterTest`, the releases' deposit
    test, `GroundSnapshotTest`, `PollutionStoreTest`.
 
 Order: the reservation commit; WP1; then WP2 and WP3 side by side; then WP4 beside WP5; WP6 after WP5; WP7 after WP5
@@ -1368,8 +1369,8 @@ Steps, each its own commit:
     share, to `ground`, which adds each as `tag:<id>` with its channel amount and counts the coke fines with the
     solids; a deposit of tags alone now lands (`any`);
   - `science/pollution/GroundField.waterShares`: skips `tag:` entries, so the intake's line stays as it is;
-  - `science/pollution/GroundSnapshot`: the pH per column (NaN where none) from `SoilWater`; under B, the pH term in
-    the index;
+  - `science/pollution/GroundSnapshot`: the pH per column (NaN where none) from `SoilWater`; the index stays the
+    amount's (Q8 A);
   - `runtime/pollution/PollutionMeters`: the ground line with the pH; `en_us.json`
     (`pollution.icheme.meter.ground_ph`).
 - **Pitfalls:**
@@ -1384,8 +1385,8 @@ Steps, each its own commit:
   - the releases' deposit test [premise: its name]: a SPILL of water carrying `acid_chloride` and `salt` deposits
     `tag:acid_chloride` (CORROSIVE) and `tag:salt` (TOXIC) with their weights; a vent books no ion tag; a flare's rain
     carries the unburnt share; clean water deposits nothing, as today;
-  - `GroundSnapshotTest`: a column holding `tag:acid_chloride` publishes its pH, one without publishes none; under A
-    the index is today's;
+  - `GroundSnapshotTest`: a column holding `tag:acid_chloride` publishes its pH, one without publishes none; the
+    index is today's (Q8 A);
   - `PollutionStoreTest`: a `tag:` entry round-trips;
   - `GroundFieldTest` [premise: its name]: `waterShares` of a column holding `tag:` entries lists only its compounds,
     so the intake's line is unchanged.
@@ -1403,6 +1404,8 @@ Steps, each its own commit:
 - **An electrode boiler:** it couples power to TDS in a way the player cannot see.
 - **A soil effect of its own** (a growth or spoil rule keyed on the pH): the index's existing effects act on the tags'
   amount (section 3.13).
+- **A pH term in the published index** (Q8 B): an acid column's stored amount would be its salinity alone, so
+  `cap`, the ledger and the spread would follow another number than the effects read. The owner took A (2026-12-08).
 - **The intake drawing the ground's tags** (`GroundField.draw`, built for G5): the owner kept the intake out
   (2026-12-08).
 
