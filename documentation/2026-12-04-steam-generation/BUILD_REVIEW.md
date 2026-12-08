@@ -524,3 +524,58 @@ passed. No JUnit test reaches `FluidWorldAuthority`'s boiler wiring or the worke
   refusal through a registry edit.
 - A shared base for `DesalterCut` and `BoilerCut` (their account and log machinery is a copy): a follow-up.
 - `FormatsTableTest`: no number moved (state format 57, facts schema 37), so no row value changed; the rows' text did.
+
+## Q7 and the neutralisation record (2026-12-09, sub-thread of `steam generator works`, branch `claude/steam-acid-c2ffba`)
+
+Base `ea70d168f` (the night's decisions), also the `select --since` base. Commits: `9527458d5` Q7 B, `b1aed594b` the
+record, `542cbfbea` the tests, and this review.
+
+### What was built
+
+- **Q7 B.** The acid chloride attack is 0 where the water holds no strong acid after its bases. `Speciation` factors its
+  netting out bit for bit (`baseIons`, `netStrongAcid`: the acid less the caustic, then less the base up to the rest);
+  both `acidSidePh` forms use it. `CorrosionDigest` gains `strongAcid` (`netStrongAcid > 0`, set in
+  `CorrosionStandard.digest`, false where there is no pH); `CorrosionLaw`'s ACID_CHLORIDE case needs it. The pH readings
+  are unchanged. A digest built by hand with a pH (13 arguments) keeps `strongAcid = true`, so it reads the pH alone, as
+  before.
+- **The record.** `materials/reactions/hardness_in_water.json`, revision `hardness_in_water-r1`: uses `acid_chloride` 1
+  and `hardness` 1.4115871717485122 (0.10009 / 2 / 0.035453, CaCO3 per two HCl), makes `salt` 1 (placement `same`), law
+  `transfer` at once, window `free_water` required, sites vessel, heat_side and column_bottom, enthalpy `none`, no CO2.
+  Modelled on `caustic_in_water`; settled after it (catalog order), so the caustic takes the acid first. Index line in
+  `materials-index.json`; one `en_us.json` key.
+
+### Counters [measured]
+
+- Tag pass where acid meets hard water (`TagTransportTest` 16a), passes / factorizations / solves: no plan [1, 5, 12],
+  without the record [1, 5, 12], with it [1, 5, 12]. The record adds no tag-pass work.
+- Q7 B at a hot neutral wall: 453.15 K pH 5.3284, rate 0.4183 mm/y before, 0 after; 523.15 K pH 4.8982, 0.5917 mm/y
+  before, 0 after. WP1's wall lines unchanged (2.5618 / 1.9445; 3.2623 / 1.1057).
+
+### Selection and what ran [measured]
+
+- `select --since ea70d168f` gave 1225 PICK lines: test 776 of 789, holdGates 12 of 12, columnGates 84 of 88,
+  equipmentGates 18 of 44, with the fluidSolverRegression, GameTest and campaign steps due. Why: the record is a material
+  file, and every class that loads `MaterialCatalog` reads it.
+- On the main thread's decision (option B) the selection is treated like a FULL line. Ran: the 5 added or edited classes
+  (`CorrosionStandardTest`, `SpeciationTest`, `MaterialReactionTest`, `ReactionsTest`, `TagTransportTest`),
+  `CorrosionLawTest`, `IntegrityTest`, `ColumnPartsTest`, `FoulingAndWallTest`, `MaterialSelectionTest`,
+  `MaterialsPageTest` and every `Desalter*` pick: 26 classes, 213 tests, 0 failures, 0 skipped. The due GameTest batches
+  by name (`integrity_drum`, `integrity_material`, `integrity_repair_key`, `integrity_trim`, `integrity_fouling`): 5 of 5
+  passed.
+- Waits for the final lane: the rest of the 1225 lines (holdGates, columnGates, the other equipmentGates and test
+  classes), the regression and the campaign steps.
+
+### Moved references
+
+- None. No existing assertion failed; no desalter test carries hardness (grep: 0), so the record moves no desalter value.
+- One changed assertion: `MaterialReactionTest` required every record's source to name the solute batch; it now requires
+  each record's own batch (this record names 2026-12-04-steam-generation, plan 3.1a).
+
+### Open points
+
+- Alkalinity is not in the Q7 B gate: the netting counts the caustic and the ammonia only. Acid below the water's
+  bicarbonate alkalinity still reads at or under 5.5 when hot (110 mg/kg hardness at 180 °C: acid at 90 % of the
+  alkalinity 6.03, at 99 % 5.12, attack active). It matters only between the mixing point and the first vessel, where
+  the record removes the acid.
+- Under B the rate steps from 0 to about 0.42 mm/y at any positive net acid on a hot wall; no smoothing added.
+- No desalter world has hard wash water: the record is not exercised in a world.
