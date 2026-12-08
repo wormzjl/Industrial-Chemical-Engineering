@@ -137,8 +137,9 @@ sections 7.5 and 3.1a), each awaiting the owner. Q8 decided: A.
   tags (no reader for 56) and the hold captures were written again. Review in `BUILD_REVIEW.md`, WP1.
 - 2026-12-08: WP12 built on `claude/great-lederberg-8356d0` (`8bfcc9cbd` to `30ff40f88`): `SoilWater`, the water's tags
   on the ground as `tag:<id>` entries (spill, outfall, a flare's rain), the soil water pH in the ground snapshot (built
-  on the worker) and on the meter, the intake's line unchanged; selected tests and 5 pollution GameTests green. Open: the
-  flare's free water (the plan's premise reads false, options sent). Review in `BUILD_REVIEW.md`, WP12.
+  on the worker) and on the meter, the intake's line unchanged; selected tests and 5 pollution GameTests green. The
+  flare's water tags follow its water (decision C: a flare drops practically none; an out flare's free water to the
+  foot is left to a later package). Review in `BUILD_REVIEW.md`, WP12.
 
 ## Code areas (planned)
 

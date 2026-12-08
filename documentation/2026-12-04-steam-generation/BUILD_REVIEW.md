@@ -199,16 +199,24 @@ Start commit `75eb693e0` (the worktree fast-forwarded to the batch tip `47c2ee7b
 - No compound id holds a colon [code]: the world axis is the package's component names (`components/*.json` ids, none
   with a colon) plus `Water`; nothing generates ids. The component loader's regex (`MaterialCatalog`,
   `[A-Za-z][A-Za-z0-9_.:-]{0,127}`) would admit a colon, so the `tag:` prefix is safe on the shipped data only; a data
-  pack naming a component `tag:x` would be read as a tag. Not changed (out of scope).
+  pack naming a component `tag:x` would be read as a tag. WP12 relies on this guard but does not add it; the loader is
+  not changed (the parent's decision, 2026-12-08).
 - A vessel's node id is its device id [code]: `WorldTopologyLedger.active` is keyed by `device.id()`, and an `Edit` refuses
   a replacement whose device id differs. The tag outs key by `r.device().id()`, as the compounds do.
 - The releases' tests: `ReleasesTest` (recorder of releases) and `OutfallReleasesTest` (recorder of deposits); both
   extended.
-- **Reads false, sent to the parent as a decision (open):** `Flame.liquid` is the hydrocarbon liquid's share only
-  (`Flares.liquid`, phase 0 of the stream); free water at a tip counts as vapour, and with no oil liquid the flame has no
-  liquid at all. So water's "liquid share" is the water dissolved in oil, about 0, and a flare drops practically no
-  water tags. Built as the plan states (option A); option B (a free-water share in `Flares.Liquid`, read by the tags
-  only) waits on the answer.
+- **Reads false:** the plan's flare rule (3.13, "its water's liquid share at the tip") assumed the flame's liquid holds
+  the free water. `Flame.liquid` is the hydrocarbon liquid's share only (`Flares.java:183-197`, phase 0 of the stream);
+  free water at a tip counts as vapour, and with no oil liquid the flame has no liquid at all. So water's liquid share is
+  the water dissolved in oil, about 0. Options went to the parent: A (as written), B (a free-water share in
+  `Flares.Liquid`, read by the tags only), C (A, the gap left to a later package).
+- **Decision C (the parent, 2026-12-08):** tags follow their water as the flare code treats it; `Flares` unchanged. A
+  water tag falls by the share of its water that `Flame.liquidOf` counts as liquid, times the unburnt share while the
+  flame burns, whole while it is out: in practice a flare drops no water tags. Physics: at a burning tip free water
+  flashes in the flame and its salts leave with the plume, so this holds there. With the flame out, free water should
+  rain to the foot with its tags; today's flare code sends free water to the air as vapour, flame out or not (a
+  pre-existing simplification), and the tags follow their water rather than diverge from it. The code built is C (the
+  same as A). The parent corrects plan 3.13.
 
 ### WP1 interplay
 
@@ -238,5 +246,6 @@ None. No existing assertion changed; `ReleasesTest.aSpilledSourWaterBooksNoAcidG
 
 ### Left out
 
-- The flare's free water (decision above). Coke fines at a flare: unchanged (not booked there before either).
+- For a later flare package: an out flare's free water, and its tags, falling to the foot (decision C above). Coke
+  fines at a flare: unchanged (not booked there before either).
 - `FORMATS.md`: the pollution row names the `tag:` prefix; no schema number.
