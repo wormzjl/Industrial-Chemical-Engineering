@@ -59,11 +59,55 @@ No saved format, no wire format, no language file, no Gradle file changes. `git 
 
 ## The final lane
 
-One lane, `bash tools/merge-lane/lane.sh head`, on a tip that contains `acd8b2cbf`, in a thread of its own (Opus,
-medium; branch `claude/valve-law-final-lane-985331`). Running at the time of this commit; its result follows here.
+One lane, `bash tools/merge-lane/lane.sh head`, on `acd8b2cbf`, in a thread of its own (Opus, medium; branch
+`claude/valve-law-final-lane-985331`; its folder `tmp/merge-lane/head` with `REPORT.txt` in that worktree). It ran
+once to its end. **One GameTest failed, so the batch is not ready to merge.** `main` did not move (`c8db37fe0`); the
+lane left no tracked change.
+
+| Step | Result (measured) |
+|---|---|
+| `test` | 414 classes (403 of `test`, 11 of `holdGates`), 2,739 tests, no failure. `LiquidHighPointTest`, `PlaceholderJunctionTest`, `UndrivenPocketMintTest` and `FlowValveAboveFillingTankTest` ran and passed |
+| `regression` | chain-100 exact, not moved |
+| `gametest` | 184 run, 183 passed, **1 failed** |
+| `campaign` | cold 16 of 18 clean, bundled 14 of 14, coking 30 of 36; `refused=0` in every seed. Every held seed (cold 226, 514; coking 6, 246, 279, 431, 621, 908) held at the same tick in the lane of `1874b340f`: no new hold, none fixed |
+| Junction lines, `MIXED_GAS_COST` | 25 lines equal the lane of `1874b340f`; 8 `LIQUID_JUNCTION` lines equal an earlier lane but for round-off in `junctionShare`; `MIXED_GAS_COST` 310, not moved |
+| Counters against `1874b340f` (`main`'s changes since are in the difference too) | Newton solves: cold 68,715 to 68,854, bundled 13,209 to 13,507, coking 118,827 to 119,048 |
+
+**The failure.** `aColumnRunsInItsPlantStopsAndLeaves` (batch `column-operation`, `ColumnOperationGameTests.warms`):
+the condenser's cooling water warms by 22.45 K where its duty over its flow gives 21.22 K (+5.8 %, limit 5 %).
+
+| Lane | taken_mol | water_kg_s | warm_K | expected_K |
+|---|---|---|---|---|
+| 2026-12-03, `0493a22a3` | 1301.30 | 21.8488 | 20.6272 | 21.2211 |
+| `1874b340f` (0.40.2) | 2004.00 | 21.8257 | 21.0290 | 21.2436 |
+| `f905ee2a6` (`main`'s code) | 2134.13 | 21.8257 | 21.0290 | 21.2436 |
+| This lane, `acd8b2cbf` | 1301.30 | 21.8488 | 22.4535 | 21.2211 |
+
+- **Expected:** at a steady state the water leaves 21.22 K above its inlet (1.938 MW over 21.85 kg/s).
+- **Measured:** the mean over the test's 60 s window is 1.23 K higher: the water carried about 6.75 MJ more than
+  the duty's 116.3 MJ in that window.
+- **This batch moved it (read):** `git log f905ee2a6..main -- src/main/java src/fluidGameTest` is empty, and the lane
+  of `f905ee2a6` passed.
+- **Not known:** whether the excess is a backlog released in the window (conserved) or a standing imbalance (a
+  conservation defect of O4). The build thread diagnoses it with one probed run of that GameTest batch
+  (`GAMETEST_WARM_REVIEW.md`, to come). No fix is built. A fix means a second lane, which needs the owner's word.
+
+**Printed lines that moved against the lane of `1874b340f`** (15 classes differ, most by console noise):
+
+| Test | Old | New | Cause |
+|---|---|---|---|
+| `InlineFilterLineHoldTest`, junctions 4, 5, 7 | m=997.0549271126287 | m=1.0 | O4 (candidate): junctions built on water are placeholders now |
+| `DesalterOperationTest`, `UNIT_STEADY` heat | 987692.439363389 | 987681.8090069899 | `main` (read: `DesalterOperation` changed after `1874b340f`, not in this batch) |
+| `DesalterCutTest`, oil after | 19.741096545857268 | 19.741113774300494 | `main` (read), as above |
+| `DesalterFieldWorldTest`, power | 226.02941387929832 | 226.54680369586703 | `main` (read), as above |
+| `DesalterControlsTest`, water | 0.7499335787834616 | 0.7499335793011257 | `main` (read), as above |
+| `CrudeUnitSampleTest$SimulatorRunTest`, packed | 24528 | 24532 | Not attributed |
+
+No test asserts these lines; all of these classes passed.
 
 ## Open at the merge
 
+- **The failed GameTest.** The batch does not merge until its cause is known and settled.
 - The owner's ruling on the valve law (the main thread recommends not building the row).
 - The items of the two batch READMEs, among them: the rule of `543670aee` is reversed; the refinement `1f73b7dd7`
   is wider than the split measured; O3 and O1 are not built; no campaign turns the flow-valve option on.

@@ -1,8 +1,9 @@
 # A flow valve above a filling tank holds its island (2026-12-08)
 
 **Status:** In progress since 2026-12-08. O4 is built and on the valve-law batch branch; the test world is green.
-The merge is prepared (`MERGE_REVIEW.md`); the final lane is running. Not on `main`: the merge and the version are
-the owner's.
+The merge documents are written (`MERGE_REVIEW.md`). **Not ready to merge:** the final lane failed one GameTest (a
+column's cooling water warms 5.8 % more than its duty gives; this batch moved it); its diagnosis is running. Not on
+`main`.
 
 Found by batch [2026-12-08-valve-law](../2026-12-08-valve-law/README.md): hold-fuzz seed 156 with a flow valve. The
 solver code is `main`'s (0.40.4), so the hold exists there; no stored campaign could reach it.
@@ -88,8 +89,17 @@ In a toy of the pocket each one alone solves every step of the fill. The toy doe
   already reads the nitrogen ambient at its compile, so O4 adds no failure for a basis without nitrogen; no class of
   `src/main` became unreachable. The version and the merge are the owner's.
 
+- 2026-12-08: the final lane ran once on `acd8b2cbf` (thread on `claude/valve-law-final-lane-985331`). 2,739 unit
+  tests passed, chain-100 is exact, the campaign shows no new hold and `refused=0`. One of 184 GameTests failed:
+  `aColumnRunsInItsPlantStopsAndLeaves`, the cooling water's warm-up 22.45 K against 21.22 K expected (limit 5 %).
+  `main`'s code for that test is the code of the last lane that passed it (`f905ee2a6`, read), so this batch moved
+  it. The main thread sent the diagnosis to the build thread (Opus, high): code reading and one probed run of that
+  GameTest batch, to decide between a backlog released in the test's window and a standing energy imbalance; no
+  fix. The lane's table and the moved printed lines are in `MERGE_REVIEW.md`.
+
 ## Open items
 
+- **The failed GameTest** (above). The batch is not ready to merge. A fix means a second lane, on the owner's word.
 - Not on `main`. The merge, the version and any push are the owner's (`MERGE_REVIEW.md`).
 - The refinement is wider than the split measured: a junction whose rest the built fluid's head took to 0 or below,
   which the balance stated before, now rests on the ambient. The one known case is `LiquidHighPointTest`'s top; how
