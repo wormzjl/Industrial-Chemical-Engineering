@@ -153,6 +153,10 @@ the main thread on 2026-12-08 (the owner: "decide by yourself tonight"); a Fable
 - 2026-12-08: WP3's level law fixed (`7d771f8f9`): it paired the level's change with the last cycle's feed and
   alternated (1.27 and 0.17 kg/s on 0.68); now the feed holds within 0.5 % and the drum its set. The due GameTests
   (12 batches) passed. Review in `BUILD_REVIEW.md`, WP3, (d).
+- 2026-12-09: WP8 built on `claude/steam-wp8-b09171` (`d082f8361` to `b714e55af`): the handles `BOILER_PRESSURE`,
+  `BOILER_TDS`, `BOILER_LIMIT`, `TOWER_TDS` planned into `BoilerCut.Plans`, the channel group `BOILER`, `FluidView.Boiler`
+  and one boiler page for every kind (`BoilerColumn`), the edit path `FluidNetwork.BoilerSets`; the tower's wiring waits
+  for WP7 (`BUILD_REVIEW.md`, WP8).
 
 ## Code areas (planned)
 

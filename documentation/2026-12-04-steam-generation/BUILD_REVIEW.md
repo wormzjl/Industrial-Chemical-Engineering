@@ -524,3 +524,104 @@ passed. No JUnit test reaches `FluidWorldAuthority`'s boiler wiring or the worke
   refusal through a registry edit.
 - A shared base for `DesalterCut` and `BoilerCut` (their account and log machinery is a copy): a follow-up.
 - `FormatsTableTest`: no number moved (state format 57, facts schema 37), so no row value changed; the rows' text did.
+
+## WP8 Control system and the page (2026-12-09, sub-thread `steam-wp8`, branch `claude/steam-wp8-b09171`)
+
+Start commit `ea70d168f` (the batch tip with WP1, WP2, WP3 and WP12; the `select --since` base). Commits, in order:
+
+| Commit | What |
+|---|---|
+| `d082f8361` | the output kinds `BOILER_PRESSURE`, `BOILER_TDS`, `BOILER_LIMIT`, `TOWER_TDS` and their plans into `BoilerCut.Plans` |
+| `31eacd454` | the inputs (group `BOILER`, the tower's `tds`) and the view (`FluidView.Boiler`, `FluidView.BoilerHeld`, `BoilerView`, `ViewBuilder.boilerView`) |
+| `8c44a0074` | the page (`BoilerColumn`, `FluidDeviceScreen`), the edit path (`FluidNetwork.BoilerSets`), `BoilerCut`'s sets in force as static functions, the render sheets |
+| `716853aca` | tests |
+| `b714e55af` | two test fixes after run 1 (below) |
+| (this document) | this section and the README history line |
+
+### What was built
+
+- **Handles** (`ControlOutput.Kind`, appended): `BOILER_PRESSURE` (Pa), `BOILER_TDS` (kg/kg, `Dimension.FRACTION`; SI on
+  the wire, the page shows mg/kg), `BOILER_LIMIT` (0 to 1), `TOWER_TDS` (kg/kg). All four are `setpoint()`: a plan over
+  the saved fact, no band (`ControlPlans.commit` keeps them in `setPlans` as the desalter's). `ControlLaw.write`: a drum
+  set and a target above 0, a limit clamped to 0 to 1; their bounds on the unit at their read (`BoilerCut`, from WP3: the
+  drum set between the delivery plus 0.2 bar and the stored set, the target clamped to 500 to 5000 mg/kg).
+  `ControlOutputs.Sets` gains `boiler`, `fired`, `tower`: a boiler's drum offers the drum set and the target, a fired or
+  electric drum also the limit. `HoldLaws` lists them with the other set points (no native hold).
+- **Plans wiring** (`FluidWorldAuthority`, WP5's file, the only lines added): six lines after the desalter's
+  `controlPlans`, `boilers.controlPlans(new BoilerCut.Plans(){...})`, each kind read through the existing
+  `plan(id, kind)`.
+- **Inputs** (`BuiltInInputs.boiler`, group `BOILER`): `drum_level` (m, % of the drum's height second), `drum_pressure`,
+  `delivery_pressure`, `tds` (kind COMPOSITION, kg/kg: the simple loop form never regulates on it), `steam_flow`,
+  `blowdown_flow`, `feed_flow`, `firing` (W, fired and electric only), and `alarm_<name>` for the heater's alarms
+  (`boilerAlarms`: the drum's five always; `NO_FUEL`, `FLAME_OUT` on fuel and solid; `NO_POWER` on electric). Each
+  reads the drum's published page (`boilerReading`): the last publication's values; before the first cycle every
+  channel but the delivery pressure (a fact) reads 0 and unavailable. `ControlHosts.inputs` offers the group on the
+  equipment binding's host where its first node is a cut boiler, else on the drum's own data port. One set for every
+  boiler kind: it keys on `BoilerCut.cut(registration)`, not on the shape.
+- **View.** `FluidView` gains a nullable `boiler` (`FluidView.Boiler`: heater, delivery, stored set, `P_high`, stored
+  target and limit, the drum's height and level set; the last cycle's pressure, temperature, level, steam, feed, blowdown,
+  firing, dissolved solids, hardness, metal temperature; the saved scale, its load and resistance; the alarms; `held`).
+  `ViewBuilder.boilerView` builds a cut boiler's view, as `unitView` the desalter's: no state (the drum is no node), its
+  nozzles' samples and outlets, a `Tank` with the drum's pressure, the wall. `BoilerCut.held` gives what the plans hold.
+- **Page.** `BoilerColumn` (no Minecraft classes): Controls (Delivery pressure, Drum pressure set, Dissolved solids
+  target, Firing limit on a fired or electric drum), each with "Controller: <value>" while a plan holds it; then Drum,
+  Drum water (with the conductivity from `TagUnits.CONDUCTIVITY_PER_TDS`), Flows (in the player's flow unit) and Scale.
+  `FluidDeviceScreen` shows it on the Overview of any device whose view carries a boiler page, then the safety valve and
+  the Corrosion; the entries are sent with Apply as `FluidNetwork.BoilerSets`.
+- **Engine schedule.** The edit is the existing queued device edit (`queueDeviceSettings`, applied at its drain), merged
+  field by field (`mergeBoiler`), so the page shows it pending and keeps taking input; the server checks each range
+  (`FluidNetwork.boilerSets`) and a fitted safety valve; a change of the delivery or the set is a registration revision,
+  which recompiles the ports (WP3's rule). A plan moves only the cycle's set (`BoilerCut.drumSet/tdsSet/limitSet`, now
+  static functions of the plans); the saved facts never move (`ControlSystemTest`).
+- **Tower.** `TOWER_TDS` and `BuiltInInputs.towerTds`/`towerReading` are built; no host offers them and no reader reads
+  the value until WP7 merges (`ControlOutputs.sets` passes `tower` false).
+
+### Payload changes (display-only or edit form; no protocol number, the constant untouched)
+
+- `FluidView` (live JSON): the appended nullable `boiler` record, with `BoilerHeld`.
+- `FluidNetwork.Controls` (the edit form JSON, both ways): the appended nullable `boiler` (`BoilerSets`: delivery, set,
+  tds, limit).
+No saved format changed: no facts or state field, no shape field (state 57 and shape fields 20 untouched).
+
+### Moved references
+
+None: no solver, law or cycle code changed; `BoilerCut`'s sets in force moved into static functions with the same
+arithmetic.
+
+### Premises read
+
+- `BoilerCut.Plans` existed from WP3 with NaN defaults; the cut reads it at each cycle (`drumSet`, `tdsSet`, `limitSet`).
+- The desalter's control path (`ControlPlans.setPlans`, `ControlLaw` read-back, `FluidWorldAuthority.plan`) serves any
+  `setpoint()` kind without a band.
+- A boiler drum had no view: `ViewBuilder.view` sent an island-less RESERVOIR to the plain islandless view.
+- The edit path: `FluidNetwork.edit` queues the form (`queueDeviceSettings`); WP3 left the drum set's edit to WP8.
+
+### Tests
+
+| Run | Code | Picks | Result |
+|---|---|---|---|
+| run 1 | `716853aca` | `select --since ea70d168f`: 771 lines (test 701, holdGates 28, equipmentGates 42), no FULL; `LanguageFilesTest` and `UnitTextTest` left out (the translation commit's) | `test` 3316 tests, 2 failed; holdGates 11 classes, 65 tests green; equipmentGates 23 classes, 209 tests green |
+| run 2 | `b714e55af` | the two edited test classes by name: `ControlOutputsTest`, `ControlSystemTest` | 2 classes, 51 tests green |
+
+Run 1's two failures were the tests', not the code's: `ControlOutputsTest.theSetPointKindsHaveTheirDimensions` lists
+every set point kind and did not know the four new ones (the list extended); `ControlSystemTest.aBoilerPlanMovesTheCyclesSetAndNeverTheSavedOne`
+used a drum set equal to the delivery plus 0.2 bar, which leaves a plan no room to lower it (the delivery now 9 bar).
+The new and edited classes, all green: `BoilerColumnTest` (4), `BuiltInInputsTest` (the three boiler and tower cases),
+`ControlPlansTest` (`aBoilersSetPointsHaveNoBand`), `ControlOutputsTest` (`aBoilerOffersItsSetPoints`,
+`everyHandleKindHasItsNames` with the new names), `ControlSystemTest` (`aBoilerPlanMovesTheCyclesSetAndNeverTheSavedOne`,
+`twoHoldersOfABoilerSetPointGiveOutputConflict`); WP3's `BoilerCutTest`, `BoilerOperationTest` picked and green.
+
+### Renders
+
+`tools/heat-gui-renders/VesselOverviewRender.java`, `-Donly=vessel-overview-built-boiler` (gson on the class path, from
+PowerShell): `boiler-fired`, `boiler-fired-scale` (scrolled to Scale), `boiler-held` (the controller's lines),
+`boiler-reader`, `boiler-kettle`, each at 464 by 254 and at the minimum 304 by 224, light and dark, with the scrolled
+end; `boiler-fired-tall` (720 by 900, the whole pane). In `tmp/wp8-renders/` (git-ignored). Read: boxes and units in line,
+no text cut, the kettle without a firing limit, firing or metal temperature. The render tool draws the figure but not the
+composition glass for the boiler (the drum has no state, so the game's glass reads waiting).
+
+### Open
+
+- WP4 and WP5: check the page and the channels on their units after their merge (the parent's message).
+- WP7: wire `TOWER_TDS` and the tower's `tds` channel.
+- No in-game check (the brief).
