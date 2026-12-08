@@ -153,6 +153,9 @@ the main thread on 2026-12-08 (the owner: "decide by yourself tonight"); a Fable
 - 2026-12-08: WP3's level law fixed (`7d771f8f9`): it paired the level's change with the last cycle's feed and
   alternated (1.27 and 0.17 kg/s on 0.68); now the feed holds within 0.5 % and the drum its set. The due GameTests
   (12 batches) passed. Review in `BUILD_REVIEW.md`, WP3, (d).
+- 2026-12-09: WP6 built on `claude/steam-wp6-d165e1` (`ec9e8da7c` to `67987184c`): `PA_KETTLE`, `coolerKinds`, the column's
+  `owed`, `taken` and kettle gate (one 20 K approach on the draw tray, D2 B), the simulator's pumparound kettle; the unit's
+  `COLUMN` source waits for WP5. Review in `BUILD_REVIEW.md`, WP6.
 
 ## Code areas (planned)
 
