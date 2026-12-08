@@ -1102,8 +1102,10 @@ Start commit `ea70d168f`; the batch tip `7a5451791` merged at `8954aa373` after 
 | `6e39bf765` | `Kind.SHELL_BOILER`, the `BoilerHeater` shape field, `ShellBoilerDesign`, the registration, the authority's wiring, the slot's faces and drop |
 | `1f8fafefe` | the constructor, the sheet's sizing on the kind's drums, the reference item, the Field Guide page, services, signs, plant kind, drawings, English keys |
 | `dd300540d` | tests and `ShellBoilerGameTests` |
-| (corpus) | `shapes-20.snbt` extended; `layouts.txt` rows (below) |
-| (this document) | this section and the README line |
+| `f571067bb` | fixes from selection 2; `shapes-20.snbt` and `layouts.txt` extended (added lines only); this section |
+| `833029f78` | the steam nozzle two rows behind the feedwater (one free block between their pipes); the README line |
+| `63c728416` | `layouts.txt`'s shell boiler rows at the final stations |
+| `437cc11fe` | the GameTest waits for the fill (40 000 ticks) |
 
 ### Expected behaviour [calc on the game's `BoilerTable`]
 
@@ -1129,7 +1131,7 @@ NO_POWER (electric) with the firing at 0; BOIL_DRY cuts the firing and the fuel 
   25 to 35 kW/m²]. Auto's drums (each diameter at its default length `ceil(2.3 D)`): 1.2 × 3 m 0.44 MW to 3.8 × 9 m
   13.3 MW (plan 0.35 to 14 MW).
 - Nozzles, in the boiler unit's order: FEEDWATER (BULK 0) on top in the first row, VAPOUR_OUTLET (VAPOUR 0) on top at the
-  middle, DRAIN (LIQUID 0, the bottom blowdown) under the last row, FUEL (BULK 1) under the first row, burner only.
+  middle and two rows at least behind the feedwater, DRAIN (LIQUID 0, the bottom blowdown) under the last row, FUEL (BULK 1) under the first row, burner only.
 - **Deviation from plan 3.6 (main thread's decision):** no SOLIDS_INLET / SOLIDS_OUTLET. The grate takes items from the
   boiler's slot (`BoilerUnit.fuelStack`, `StillFuelInventory`), which a hopper can feed; ash is not modelled. A solids
   pair with a plan of 0 and a dead-end outlet would show players two nozzles that do nothing.
@@ -1184,7 +1186,21 @@ NO_POWER (electric) with the firing at 0; BOIL_DRY cuts the firing and the fuel 
 
 ### Tests
 
-RESULTS
+| Run | Code | Selection | Result |
+|---|---|---|---|
+| 1 | `4eb7088b2` | `select --since ea70d168f`: no FULL | test 363 classes 2287/2287, holdGates 9 classes 82/82, equipmentGates 1 class 27/27; `BoilerOperationTest` 12/12 |
+| compat | `1ff47dc9d` | `FluidFactsCompatTest` (its image added) | 37/37 |
+| 2 | `dd300540d` | `select --since 4eb7088b2` (the batch tip's merge included): 1274 lines, no FULL; `LanguageFilesTest` and `UnitTextTest` left out; `shapes-20.snbt` set aside so the test writes the image | test 766 classes 4806, 9 failed, 1 skipped; holdGates 16 classes 103/103; columnGates 84 classes 450/450; equipmentGates 42 classes 428, 3 failed. Mine: the two images (expected), `ProcessUnitTest`, `SizingCoverageTest`, `GuidePageTest`, `PlantKindsTest`, `TutorialTextTest` (fixed in `f571067bb`). Not mine: the three Chinese gates (WP9's translation-gated keys), `FluidCheckpointCodecTest.aStateNamesItsTags…` (below). A test worker ran out of heap in `UnitFilmsTest`; 15 classes it held did not run |
+| 3 | `f571067bb` | replay: the seven fixed classes and the 16 unrun ones | test 19 classes 88/88, holdGates 39/39 (`CrudeUnitSampleTest`), equipmentGates 3 classes 65/65 |
+| 4 | `833029f78` | `select --since f571067bb`: 25 classes, no FULL; plus `EquipmentLayoutGoldenTest`, `ProcessUnitTest`, `EquipmentShapeCompatTest`, `PlantKindsTest`, `SizingCoverageTest`, `GuidePageTest`: select's load map has no record of the new `ShellBoilerDesign`, so it missed the design's gates | test 28 classes 201, 1 failed (a Chinese gate); equipmentGates 65, 1 failed: the layout table (the steam nozzle moved) |
+| 5, 6 | `63c728416` | `EquipmentLayoutGoldenTest`: the shell boiler's rows dropped and written again (the kind never left this branch, revision 1) | 6: passes |
+| GameTests | `437cc11fe` | `runFluidGameTestServer -PfluidGameTestBatches=shell-boiler,kettle-steam,still-unloaded-fuel` | `kettle-steam` and `still-unloaded-fuel` pass; `shell-boiler` first failed at build (feedwater and steam pipes one block apart: the steam nozzle now two rows back), then at the 9000-tick timeout (the empty drum fills at the feed bound, 0.376 kg/s, and the burner stays off under BOIL_DRY: correct); passes at 40 000 ticks: tick 17266, liquid 1.341 m³ past LOW_LOW 1.33, firing 441342 W (the 0.441 MW rating), no alarm, the four port nodes on their lines |
+
+`BoilerOperationTest` 12/12, `KettleSteamTest` 5/5, `BoilerCutTest` 2/2, `SteamGeneratorUnitTest` 12/12 on the final code.
+
+- **Not mine, for the main thread:** `FluidCheckpointCodecTest.aStateNamesItsTagsSoAnAddedTagLoadsExactlyAndARemovedOneSendsTheLoadToTheFacts`
+  fails on the batch tip's merge: the test removes the `hardness` tag (WP1), and the `hardness_in_water` record (Q7 B) now
+  uses it, so the catalog refuses (`uses[1].tag: unknown tag hardness`) [read from the message; not run on the tip alone].
 
 ### Open points
 
