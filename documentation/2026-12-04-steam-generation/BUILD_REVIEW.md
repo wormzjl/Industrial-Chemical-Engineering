@@ -584,6 +584,22 @@ Start commit `ea70d168f` (the batch tip with WP1, WP2, WP3 and WP12; the `select
   (appended), chosen first after a boundary so a kettle's exchanger page takes it too; its seven lines
   `tutorial.icheme.tour.fluid_device.boiler.1` to `.7` beside the desalter's. `DeviceTourTest` samples a fired drum and a
   kettle.
+- **`BoilerCut` methods changed (WP5 and the certification follow-up edit this class).** `drumSet(long, FluidDeviceSpec)`,
+  `tdsSet(long, FluidDeviceSpec)` and `limitSet(long, FluidDeviceSpec)` now delegate to new static
+  `drumSet(Plans, long, FluidDeviceSpec)`, `tdsSet(Plans, long, FluidDeviceSpec)` and `limitSet(Plans, long, FluidDeviceSpec)`
+  (same arithmetic); new static `held(Plans, long, FluidDeviceSpec)` gives the page's `BoilerHeld`. Nothing else in the
+  class changed (one hunk, at the old instance methods).
+- **Page layout (the main thread's review).** The empty right part of the earlier sheets was the render tool's omission:
+  every vessel Overview draws the shared composition glass there (`VesselOverview.layout`: readings, figure, glass), and
+  the game draws it for the boiler too. The tool now draws it (`drawBoilerComposition`). The pane's units now stand on
+  one line: `BoilerColumn.aligned` gives every group one 36 px unit slot (`UNIT_WIDTH`, for mg/kg, µS/cm, kg/m²,
+  m²K/kW) where the vessel Overview's shared 24 px slot broke them at the slash; `BoilerColumnTest` asserts every unit
+  fits its slot at every width. The fouling resistance reads in m²K/kW, as the exchanger, furnace and cooling
+  Overviews show it (it read 0.0 in m²K/W). The firing limit lies under the fold at 464 by 254: the door scrolls, as
+  the desalter's does (its Readings group starts under the fold); the labels stand above their boxes because "Dissolved
+  solids target" does not wrap to two lines beside a box, as before this change. Pressures keep the form's number
+  (`PressureUnit.number`, as the desalter and `DeviceMeters`): a one-decimal format would read 1.0 MPa for both 10.0
+  and 10.2 bar.
 - **Tower.** `TOWER_TDS` and `BuiltInInputs.towerTds`/`towerReading` are built; no host offers them and no reader reads
   the value until WP7 merges (`ControlOutputs.sets` passes `tower` false).
 
@@ -618,6 +634,7 @@ arithmetic.
 | run 5 | the additions for WP10, before the tour fix | `select --since 3de72bdc0`: 725 lines, no FULL (test 491 classes and 165 exclusions, holdGates 8 and 20, equipmentGates 23 and 18) | `test` 3117 tests, 23 failed: every loader of `tours.json` refused the boiler tour, 8 stops where a tour takes 1 to 7 (the scale stop removed) |
 | run 6 | the additions, tour at 7 stops | the same selection | `test` 3117 tests, 1 failed: `TutorialTextTest`, tour lines 5 and 6 over 25 words (shortened); holdGates 11 classes, 65 tests green; equipmentGates 23 classes, 209 tests green |
 | run 7 | the additions, tour lines shortened | `TutorialTextTest` by name (only `en_us.json` changed) | 6 tests green |
+| run 8 | the layout fix (unit slot, m²K/kW) | `select --since f8760e325`: test 9 classes, no FULL | 9 classes, 36 tests green (`BoilerColumnTest` 4 with the unit check) |
 
 Run 1's two failures were the tests', not the code's: `ControlOutputsTest.theSetPointKindsHaveTheirDimensions` lists
 every set point kind and did not know the four new ones (the list extended); `ControlSystemTest.aBoilerPlanMovesTheCyclesSetAndNeverTheSavedOne`
@@ -632,9 +649,11 @@ The new and edited classes, all green: `BoilerColumnTest` (4), `BuiltInInputsTes
 `tools/heat-gui-renders/VesselOverviewRender.java`, `-Donly=vessel-overview-built-boiler` (gson on the class path, from
 PowerShell): `boiler-fired`, `boiler-fired-scale` (scrolled to Scale), `boiler-held` (the controller's lines),
 `boiler-reader`, `boiler-kettle`, each at 464 by 254 and at the minimum 304 by 224, light and dark, with the scrolled
-end; `boiler-fired-tall` (720 by 900, the whole pane). In `tmp/wp8-renders/` (git-ignored). Read: boxes and units in line,
-no text cut, the kettle without a firing limit, firing or metal temperature. The render tool draws the figure but not the
-composition glass for the boiler (the drum has no state, so the game's glass reads waiting).
+end; `boiler-fired-tall` (720 by 900, the whole pane). In `tmp/wp8-renders/` (git-ignored). Read: boxes and units in line, units on one line, no text cut, the kettle
+without a firing limit, firing or metal temperature, light and dark, the minimum window (the compact Vessel and Readings
+keys). The sheets now draw what the game shows: the composition glass with the inventory card and the steam, feed water
+and blowdown streams, and the figure from the published view, which carries a tank but no state, so the drum draws
+empty ("Empty") and the inventory card reads 0 kmol (see Open).
 
 ### Open
 
@@ -643,6 +662,13 @@ composition glass for the boiler (the drum has no state, so the game's glass rea
 - Files outside the brief's list (for WP4 and WP5's merges): `BoilerCut` (`held`, the sets in force made static),
   `BoilerView` (new), `ViewBuilder` (`boilerView` and its one dispatch line), `FluidView`, `FluidNetwork` (`BoilerSets`,
   the edit), `FluidDeviceScreen`, `ControlHosts` (the group's offer), `HoldLaws`, `ControlLaw`, `en_us.json`.
+- **For the parent: the drum's figure and inventory card read empty in game.** `ViewBuilder.boilerView` publishes
+  a tank but no `State` (the drum is no island node), so `VesselOverviewData` draws an empty drum with a fill level of
+  0 m and the inventory card reads 0 kmol, while the Drum group's Level meter reads the page's level. Options:
+  (A) leave it and say so; (B) client only: draw the figure's water from `FluidView.Boiler.level()` (its liquid volume)
+  and a vapour space above, the inventory card staying empty; (C) publish a drum `State` from the reading (water moles
+  from the liquid volume and the saturated densities, the vapour space all steam), which turns on every `state()`
+  reader for the drum and touches WP3/WP5 code. Recommended: B.
 - No JUnit test runs `ViewBuilder.boilerView` itself (it needs a world); `BoilerViewTest` covers `BoilerView.of` and the
   tank it builds.
 
