@@ -65,9 +65,12 @@ class ConvertersTest {
             while((drain?counting.drainSlices:counting.fillSlices)<start+slices){world.tick();assertTrue(world.ledger.onlineTick()<limit,"no slice moved fluid by "+limit+": "+converters.status(vessel)+" "+describeAll());}
         }
     }
-    static ConversionRules rules() throws IOException {
+    static ConversionRules rules() throws IOException {return rules(false);}
+    /** The fixture rules; {@code hard}: the water rule states Minecraft water's contents, 110 mg/kg of hardness and of dissolved salts (WP1). */
+    static ConversionRules rules(boolean hard) throws IOException {
         var folder=Path.of("src/test/resources/fluid_conversion/fixture");var files=new TreeMap<String,String>();
         try(var list=Files.list(folder)){for(var p:list.toList()){var name=p.getFileName().toString();files.put("test:"+name.substring(0,name.length()-5),Files.readString(p,StandardCharsets.UTF_8));}}
+        if(hard)files.put("test:water",files.get("test:water").replace("\"composition\": {\"Water\": 1.0},","\"composition\": {\"Water\": 1.0}, \"contents\": {\"hardness\": 1.1e-4, \"dissolved_salts\": 1.1e-4},"));
         var catalog=EventPathWorld.CATALOG;
         return ConversionRules.parse(files,ConversionRules.names(catalog,FluidMaterialCatalog.networkPackage(catalog)),ns->!ns.equals("absentmod"));
     }
@@ -76,7 +79,8 @@ class ConvertersTest {
         return PhysicalFluidTopology.Device.builder(id,at,kind,toward,g,new FlowControl.Passive()).ports(List.of(new PhysicalFluidTopology.Port(at,toward,PassiveNetwork.PhasePort.BULK))).build();
     }
     /** The open tank, its two lines and the converter (a Forge tank of {@code capacity} mB), off. */
-    static Rig rig(long capacity) throws IOException {
+    static Rig rig(long capacity) throws IOException {return rig(capacity,rules());}
+    static Rig rig(long capacity,ConversionRules set) throws IOException {
         var world=new EventPathWorld();var model=world.model;int m=model.componentCount();
         var water=new double[m];water[m-1]=1;
         var node=new PhysicalFluidTopology.Position(EventPathWorld.DIM,0,64,0);var top=new PhysicalFluidTopology.Position(EventPathWorld.DIM,0,65,0);
@@ -90,7 +94,6 @@ class ConvertersTest {
         long drain=world.ledger.nextIdentity(),fill=drain+1;
         world.registry.submit(List.of(new WorldTopologyLedger.Edit(drain,new WorldTopologyLedger.Registration(port(drain,3,64,Kind.VOID,Direction.WEST,g),new FluidDeviceSpec(1,298.15,50000,water),0)),
                 new WorldTopologyLedger.Edit(fill,new WorldTopologyLedger.Registration(port(fill,3,65,Kind.GENERATOR,Direction.WEST,g),new FluidDeviceSpec(1,298.15,200000,water),0))),fill+1,null);
-        var set=rules();
         var converters=new Converters(world.ledger,world.coordinator::model,world.model.time(),world.ledger::onlineTick,
                 id->{var island=world.registry.owner(id);if(island!=null)world.coordinator.portsMoved(island);},()->set);
         var counting=new Counting(converters,world,Set.of(drain,fill));counting.drain=drain;counting.fill=fill;
@@ -164,6 +167,35 @@ class ConvertersTest {
         // V = m / rho at the drawn water's density: the mass the engine booked at the drain port over the litres the Forge side gained.
         assertEquals(rig.counting.drainMass/litresOut*1000,per.density(),.01*per.density(),"the drawn water's density");
         System.out.println("CONVERTERS reverse slices="+rig.counting.drainSlices+" kg="+rig.counting.drainMass+" J="+rig.counting.drainEnergy+" L="+litresOut+" stored="+u.stored()+" remainder="+u.remainder());
+    }
+
+    /**
+     * WP1 (batch 2026-12-04-steam-generation, plan 3.2): a fill on a rule that states contents gives them on its water. The
+     * open tank's water then holds 110 mg/kg of hardness and of dissolved salts (a little more where some water evaporated:
+     * the dissolved tags stay), every kg booked at the fill port carried 0.11 g of each, and the Forge side still loses exactly
+     * the litres the engine booked.
+     */
+    @Test void aFillOnARuleWithContentsGivesItsWaterTheirTags() throws IOException {
+        var hard=rules(true);
+        assertEquals(Map.of("hardness",1.1e-4,"dissolved_salts",1.1e-4),hard.rule("test:water").toIChemE().contents());
+        var rig=rig(2000,hard);var world=rig.world;var c=rig.converters;long id=rig.vessel;
+        assertEquals(1500,rig.tank().fill(WATER,1500,false));
+        set(c,id,ConverterUnit.Mode.TO_ICHEME,.8,ConverterUnit.DEFAULT_DEADBAND);
+        rig.slices(100,false);
+        world.assertKeptUp("hard forward");
+        var u=rig.unit();
+        var per=ConversionLaws.perLitre(hard.rule("test:water").toIChemE(),world.coordinator.model(rig.island()));
+        double litresIn=1500-u.stored()-u.account();
+        assertEquals(ConversionLaws.litres(rig.counting.fillMass,per.density()),litresIn,1e-6,"the mB balance is unchanged");
+        var axis=world.coordinator.model(rig.island()).tagModel();var tags=rig.node().inventory().tags();
+        assertNotNull(tags,"the tank's water states its tags");
+        double water=rig.water();
+        for(var tag:List.of("hardness","dissolved_salts")) {
+            double kg=tags.get(axis.indexOf(tag),axis.water());
+            assertEquals(1.1e-4*rig.counting.fillMass,kg,.02*1.1e-4*rig.counting.fillMass,tag+": what came in");
+            assertTrue(kg/water>=1.1e-4*(1-1e-6)&&kg/water<1.1e-4*1.05,tag+" per kg of the tank's water: "+kg/water);
+        }
+        System.out.println("CONVERTERS hard forward kg="+rig.counting.fillMass+" water_kg="+water+" hardness_kg="+tags.get(axis.indexOf("hardness"),axis.water()));
     }
 
     /**

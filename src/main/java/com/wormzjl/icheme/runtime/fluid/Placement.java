@@ -174,7 +174,8 @@ final class Placement {
      */
     WorldTopologyLedger.Registration placeWaterIntake(PhysicalFluidTopology.Position position,PhysicalFluidTopology.Direction facing,boolean supplying) {
         authority.owned();long id=authority.topology.nextIdentity();
-        var record=waterIntake(id,position,facing,placedPipeDiameter(position),authority.catalog,supplying);
+        var record=waterIntake(id,position,facing,placedPipeDiameter(position),authority.catalog,supplying,
+                com.wormzjl.icheme.science.fluid.conversion.ConversionRuntime.active().contents(MINECRAFT_WATER));
         authority.submit(List.of(new WorldTopologyLedger.Edit(id,record)),Math.addExact(id,1));return record;
     }
     /**
@@ -183,14 +184,28 @@ final class Placement {
      * pressure (the water body's surface; a large body is unchanged by what a pump draws from it); 1 m at the joined
      * pipe's bore {@code bore}, its strainer an entry loss of {@link #INTAKE_LOSS} velocity heads, as the gas intake's.
      * Switched on ({@code generatorEnabled}) while its block touches a water body ({@code WaterBody}); off, it is a closed
-     * boundary. Which block it stands as: {@code FluidWorldAuthority.waterIntake}.
+     * boundary. Which block it stands as: {@code FluidWorldAuthority.waterIntake}. It states no contents: see
+     * {@link #waterIntake(long,PhysicalFluidTopology.Position,PhysicalFluidTopology.Direction,double,MaterialCatalog,boolean,Map)}.
      */
     static WorldTopologyLedger.Registration waterIntake(long id,PhysicalFluidTopology.Position position,PhysicalFluidTopology.Direction facing,double bore,MaterialCatalog catalog,boolean supplying) {
+        return waterIntake(id,position,facing,bore,catalog,supplying,Map.of());
+    }
+    /** The Forge fluid whose conversion rule states the water intake's contents (batch 2026-12-04-steam-generation, plan 3.2). */
+    static final String MINECRAFT_WATER="minecraft:water";
+    /**
+     * A water intake's registration, as above, whose water carries {@code contents}: kg of each tag per kg of the water by tag
+     * id, the {@code minecraft:water} rule's ({@code ConversionRules.contents}, batch 2026-12-04-steam-generation, plan 3.2:
+     * 110 mg/kg of hardness and of dissolved salts), in the spec's stated contents ({@link FluidDeviceSpec#contents}). The spec
+     * is a fact: an intake placed before keeps what it stated then. {@code FluidDeviceSpec.water} stays pure.
+     */
+    static WorldTopologyLedger.Registration waterIntake(long id,PhysicalFluidTopology.Position position,PhysicalFluidTopology.Direction facing,double bore,MaterialCatalog catalog,boolean supplying,Map<String,Double> contents) {
         var device=PhysicalFluidTopology.Device.builder(id,position,TopologyCompiler.Kind.GENERATOR,facing,new PipeResistance.Geometry(1,bore,PipeResistance.DEFAULT_ROUGHNESS_METRES,INTAKE_LOSS),new FlowControl.Passive()).generatorEnabled(supplying).build();
         double height=com.wormzjl.icheme.science.fluid.network.PassiveStepSolver.LEVEL_HEAD_HEIGHT;
         var spec=new FluidDeviceSpec(1,com.wormzjl.icheme.science.fluid.network.CoolingTower.AIR_TEMPERATURE,com.wormzjl.icheme.science.fluid.solver.PhaseLayout.AMBIENT_PRESSURE,
                 FluidDeviceSpec.water(catalog).composition(),SlurryFeed.NONE,height,false,com.wormzjl.icheme.science.fluid.network.VesselGeometry.prism(1,height),null,0,0,null,false,true);
-        return new WorldTopologyLedger.Registration(device,spec,0);
+        var stated=new TreeMap<String,Map<String,Double>>();
+        for(var e:contents.entrySet())stated.put(e.getKey(),Map.of(com.wormzjl.icheme.science.thermo.phase.CubicPhaseEvaluator.WATER,e.getValue()));
+        return new WorldTopologyLedger.Registration(device,stated.isEmpty()?spec:spec.withContents(stated),0);
     }
     /**
      * Registers a waste outfall at {@code position} (batch 2026-11-18-water-intake-outfall): a one-block sink open to the

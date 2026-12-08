@@ -51,8 +51,11 @@ class MaterialSoluteTest {
             new Row("cracked",P,TagClass.BOUND,null,Ion.NONE,Distribution.PROFILE,1),
             // T3 stage 2: what a hot coil cracked and paid the heat of (bound, as cracked).
             new Row("cracked_paid",P,TagClass.BOUND,null,Ion.NONE,Distribution.PROFILE,1),
+            // Batch 2026-12-04-steam-generation, WP1: the water's neutral salts and its hardness, stranded on the water.
+            new Row("dissolved_salts",W,TagClass.DISSOLVED,Stranded.WATER,Ion.NONE,Distribution.PROFILE,.05),
             new Row("ethane_account",PWC,TagClass.BOUND,null,Ion.NONE,Distribution.PROFILE,.5),
             new Row("ethylene_account",PWC,TagClass.BOUND,null,Ion.NONE,Distribution.PROFILE,.5),
+            new Row("hardness",W,TagClass.DISSOLVED,Stranded.WATER,Ion.NONE,Distribution.PROFILE,.05),
             new Row("hydrogen_account",PWC,TagClass.BOUND,null,Ion.NONE,Distribution.PROFILE,.5),
             new Row("hydrogen_given",P,TagClass.DISSOLVED,Stranded.STAY,Ion.NONE,Distribution.PROFILE,1),
             new Row("hydrolysable_chloride",PW,TagClass.DISSOLVED,Stranded.HEAVIEST_CUT,Ion.NONE,Distribution.HOLDUP,.05),
@@ -107,7 +110,8 @@ class MaterialSoluteTest {
             assertEquals(row.id().equals("sulfur")?java.util.Optional.of(new com.wormzjl.icheme.science.solute.TagKind.BurnsTo("SulfurDioxide",1)):java.util.Optional.empty(),tag.burnsTo(),row.id()+": burns_to (WP9 P5)");
             // WPK-2b: only an account rides on the compounds that are neither a cut nor the water.
             assertEquals(row.id().endsWith("_account"),tag.carriers().contains(Carrier.COMPOUNDS),row.id());
-            assertTrue(tag.source().contains("batch 2026-11-16-solute-reaction-system"),row.id());
+            boolean water=row.id().equals("hardness")||row.id().equals("dissolved_salts");
+            assertTrue(tag.source().contains(water?"batch 2026-12-04-steam-generation":"batch 2026-11-16-solute-reaction-system"),row.id());
             assertEquals(row.id().equals("coke_fines"),tag.particulate(),row.id());
             assertEquals(row.id().equals("coke_fines"),tag.solid().isPresent(),row.id());
             assertTrue(tag.hazard().isEmpty(),row.id());
@@ -119,6 +123,8 @@ class MaterialSoluteTest {
         var coke=catalog.solids().require("icheme:coke");
         assertEquals("coke-r1",coke.revision());assertEquals(1200,coke.density());assertEquals(1300,coke.heatCapacity());
         assertEquals(.032065,catalog.tag("sulfur").orElseThrow().molarMass());
+        // WP1: hardness counts calcium carbonate, the dissolved salts sodium chloride.
+        assertEquals(.10009,catalog.tag("hardness").orElseThrow().molarMass());assertEquals(.05844,catalog.tag("dissolved_salts").orElseThrow().molarMass());
         assertEquals(-1,catalog.tagIndex("chlorine"));assertTrue(catalog.tag("chlorine").isEmpty());
     }
 
@@ -129,6 +135,7 @@ class MaterialSoluteTest {
         refused(changed("solutes/coke_fines.json",o->o.getAsJsonObject("solid").addProperty("material","icheme:soot")),"solutes/coke_fines.json","solid.material: ");
         refused(changed("solutes/nitrogen.json",o->o.addProperty("ion","cation")),"solutes/nitrogen.json","ion: ");
         refused(changed("solutes/sulfur.json",o->o.addProperty("maximum_per_kg_carrier",1.5)),"solutes/sulfur.json","maximum_per_kg_carrier: ");
+        refused(changed("solutes/hardness.json",o->o.remove("maximum_per_kg_carrier")),"solutes/hardness.json","maximum_per_kg_carrier: ");
         refused(changed("solutes/sulfur.json",o->o.addProperty("class","solid")),"solutes/sulfur.json","class: ");
         refused(changed("solutes/sulfur.json",o->o.add("carriers",new JsonArray())),"solutes/sulfur.json","carriers: ");
         refused(changed("solutes/sulfur.json",o->{var a=new JsonArray();a.add("water");a.add("water");o.add("carriers",a);}),"solutes/sulfur.json","carriers: ");

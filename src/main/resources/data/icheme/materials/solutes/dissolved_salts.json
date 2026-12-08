@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "id": "dissolved_salts",
+  "revision": "dissolved_salts-r1",
+  "source": "A water tag of batch 2026-12-04-steam-generation (plan section 3.1); its amount counts kg of the water's neutral dissolved salts, sodium chloride and sulfate, as sodium chloride, 0.05844 kg/mol. It neither scales nor changes the pH. Minecraft water carries 110 mg/kg.",
+  "carriers": [
+    "water"
+  ],
+  "class": "dissolved",
+  "stranded": "water",
+  "molar_mass_kg_per_mol": 0.05844,
+  "distribution": "profile",
+  "maximum_per_kg_carrier": 0.05
+}

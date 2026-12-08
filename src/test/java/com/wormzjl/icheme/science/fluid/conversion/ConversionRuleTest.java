@@ -50,6 +50,26 @@ class ConversionRuleTest {
         assertEquals(ConversionRule.Reason.SYNTAX,refusal("{\"revision\":\"1\",\"fluid\":\"a:b\",\"phase\":\"plasma\",\"to_icheme\":{\"composition\":{\"Water\":1}}}"));
         assertEquals(ConversionRule.Reason.SYNTAX,refusal("{\"revision\":\"1\",\"fluid\":\"a:b\",\"phase\":\"liquid\",\"to_icheme\":{\"preset\":\"medium_crude\",\"composition\":{\"Water\":1}}}"));
     }
+    /**
+     * A forward rule's contents (batch 2026-12-04-steam-generation, WP1): kg of each water tag per kg of the stream's water. Absent
+     * reads none; an unknown tag, a tag the water does not carry, a value above the tag's maximum and contents on a rule that
+     * gives no water are refused by name.
+     */
+    @Test void aForwardRulesContentsParseAndAnUnknownTagIsRefused() {
+        var hard=ConversionRule.parse("test:rule",JsonParser.parseString("{\"revision\":\"1\",\"fluid\":\"a:b\",\"phase\":\"liquid\",\"to_icheme\":{\"composition\":{\"Water\":1},\"contents\":{\"hardness\":1.1e-4,\"dissolved_salts\":2e-4}}}").getAsJsonObject(),NAMES);
+        assertEquals(Map.of("hardness",1.1e-4,"dissolved_salts",2e-4),hard.toIChemE().contents());
+        var plain=ConversionRule.parse("test:rule",JsonParser.parseString("{\"revision\":\"1\",\"fluid\":\"a:b\",\"phase\":\"liquid\",\"to_icheme\":{\"composition\":{\"Water\":1}}}").getAsJsonObject(),NAMES);
+        assertEquals(Map.of(),plain.toIChemE().contents(),"absent: none");
+        assertFalse(plain.toJson().getAsJsonObject("to_icheme").has("contents"),"none is not written");
+        assertEquals(hard,ConversionRule.parse("test:rule",hard.toJson(),ConversionRule.RESOLVED),"the contents round-trip");
+        var unknown=assertThrows(ConversionRule.Refusal.class,()->ConversionRule.parse("test:rule",JsonParser.parseString("{\"revision\":\"1\",\"fluid\":\"a:b\",\"phase\":\"liquid\",\"to_icheme\":{\"composition\":{\"Water\":1},\"contents\":{\"unobtainium\":1e-4}}}").getAsJsonObject(),NAMES));
+        assertEquals(ConversionRule.Reason.UNKNOWN_TAG,unknown.reason);
+        assertTrue(unknown.getMessage().contains("unobtainium"),unknown.getMessage());
+        assertEquals(ConversionRule.Reason.UNKNOWN_TAG,refusal("{\"revision\":\"1\",\"fluid\":\"a:b\",\"phase\":\"liquid\",\"to_icheme\":{\"composition\":{\"Water\":1},\"contents\":{\"sulfur\":1e-4}}}"),"the water does not carry sulfur");
+        assertEquals(ConversionRule.Reason.CONTENTS,refusal("{\"revision\":\"1\",\"fluid\":\"a:b\",\"phase\":\"liquid\",\"to_icheme\":{\"composition\":{\"Water\":1},\"contents\":{\"hardness\":0.06}}}"),"above the record's 0.05");
+        assertEquals(ConversionRule.Reason.CONTENTS,refusal("{\"revision\":\"1\",\"fluid\":\"a:b\",\"phase\":\"liquid\",\"to_icheme\":{\"composition\":{\"Water\":1},\"contents\":{\"hardness\":-1e-4}}}"));
+        assertEquals(ConversionRule.Reason.CONTENTS,refusal("{\"revision\":\"1\",\"fluid\":\"a:b\",\"phase\":\"liquid\",\"to_icheme\":{\"composition\":{\"Nitrogen\":1},\"contents\":{\"hardness\":1e-4}}}"),"no water to ride");
+    }
     @Test void aRefusedFileLeavesTheOthersAndAnAbsentModIsSkippedSilently() throws IOException {
         var rules=fixtureRules();
         assertEquals(List.of("test:broken"),rules.refused().stream().map(ConversionRules.Refused::id).toList());
@@ -136,6 +156,11 @@ class ConversionRuleTest {
         assertEquals(List.of(),none.refused());
         assertEquals(List.of("icheme:c/crude_oil","icheme:minecraft/water"),none.rules().stream().map(ConversionRule::id).sorted().toList(),"without the other mods, water and the crude tag stay");
         assertEquals("icheme:minecraft/water",all.forward("minecraft:water",Set.of(),false).id());
+        // WP1 (plan 3.2): Minecraft's water is moderately hard, 110 mg/kg of hardness and of dissolved salts; revision 2.
+        assertEquals(Map.of("hardness",1.1e-4,"dissolved_salts",1.1e-4),all.forward("minecraft:water",Set.of(),false).toIChemE().contents());
+        assertEquals("2",all.rule("icheme:minecraft/water").revision());
+        assertEquals(Map.of("hardness",1.1e-4,"dissolved_salts",1.1e-4),none.contents("minecraft:water"),"the intake's contents");
+        assertEquals(Map.of(),all.contents("tfmg:crude_oil"),"a rule without contents states none");
         assertEquals("icheme:tfmg/crude_oil",all.forward("tfmg:crude_oil",Set.of("c:crude_oil"),false).id(),"an explicit id before the tag");
         assertEquals("icheme:c/crude_oil",none.forward("othermod:crude",Set.of("c:crude_oil"),false).id());
         assertEquals("icheme:minecraft/water",all.reverse(drawnWater(300),null,false).id());

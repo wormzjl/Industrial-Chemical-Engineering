@@ -155,6 +155,8 @@
   "data/icheme/materials/solutes/coke_fines.json",
   "data/icheme/materials/solutes/cracked.json",
   "data/icheme/materials/solutes/cracked_paid.json",
+  "data/icheme/materials/solutes/dissolved_salts.json",
+  "data/icheme/materials/solutes/hardness.json",
   "data/icheme/materials/solutes/hydrogen_given.json",
   "data/icheme/materials/solutes/hydrolysable_chloride.json",
   "data/icheme/materials/solutes/nickel.json",

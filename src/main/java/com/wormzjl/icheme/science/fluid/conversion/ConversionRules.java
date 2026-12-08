@@ -103,13 +103,22 @@ public final class ConversionRules {
         }
         return new ConversionRules(rules,refused);
     }
+    /**
+     * The contents forward rule {@code fluid} states (WP1), kg of each tag per kg of its water by tag id; empty where no
+     * liquid forward rule names the fluid or it states none. The water intake states {@code minecraft:water}'s.
+     */
+    public Map<String,Double> contents(String fluid) {
+        var r=forward(fluid,Set.of(),false);
+        return r==null?Map.of():r.toIChemE().contents();
+    }
     /** One rule from {@code json}. */
     public static ConversionRule parse(String id,JsonObject json,ConversionRule.Names names){return ConversionRule.parse(id,json,names);}
 
     /**
      * The names of {@code catalog}'s network package {@code packageId}: its compounds and water (aliases read as their
-     * canonical id), and its fluid presets as mole fractions (an assay on the package's own data). A preset is named by its
-     * id, with or without the {@code icheme:} namespace.
+     * canonical id), its fluid presets as mole fractions (an assay on the package's own data), and the catalog's tags the
+     * water carries with their {@code maximum_per_kg_carrier} (WP1). A preset is named by its id, with or without the
+     * {@code icheme:} namespace.
      */
     public static ConversionRule.Names names(MaterialCatalog catalog,String packageId) {
         var p=catalog.requirePackage(packageId);var ids=new ArrayList<>(p.components());ids.add("Water");var known=Set.copyOf(ids);
@@ -124,6 +133,10 @@ public final class ConversionRules {
                 var axis=new MaterialAxis(p.components());var fractions=MaterialPresets.moleFractions(p,preset.assayId());
                 for(int i=0;i<fractions.length;i++)if(fractions[i]>0)x.put(axis.ids().get(i),fractions[i]);
                 return x;
+            }
+            public double waterTag(String id) {
+                var tag=catalog.tag(id);
+                return tag.isPresent()&&tag.get().carriers().contains(com.wormzjl.icheme.science.solute.TagKind.Carrier.WATER)?tag.get().maximumPerKgCarrier():Double.NaN;
             }
         };
     }

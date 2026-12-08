@@ -21,9 +21,10 @@ class WaterIntakeOutfallTest {
     private static final PhysicalFluidTopology.Direction SOUTH = PhysicalFluidTopology.Direction.SOUTH;
     private static final int Y = 64;
 
-    private static long waterIntake(EventPathWorld w, int x, int y, int z, boolean supplying) {
+    private static long waterIntake(EventPathWorld w, int x, int y, int z, boolean supplying) {return waterIntake(w, x, y, z, supplying, Map.of());}
+    private static long waterIntake(EventPathWorld w, int x, int y, int z, boolean supplying, Map<String, Double> contents) {
         long id = w.ledger.nextIdentity();
-        var record = Placement.waterIntake(id, new PhysicalFluidTopology.Position(EventPathWorld.DIM, x, y, z), SOUTH, .05, w.catalog, supplying);
+        var record = Placement.waterIntake(id, new PhysicalFluidTopology.Position(EventPathWorld.DIM, x, y, z), SOUTH, .05, w.catalog, supplying, contents);
         w.registry.submit(List.of(new WorldTopologyLedger.Edit(id, record)), id + 1, null);
         return id;
     }
@@ -35,8 +36,13 @@ class WaterIntakeOutfallTest {
         return id;
     }
 
-    /** What a run booked: per compound the exchanges at each watched boundary, and the island's inventory gain; the commits seen. */
-    record Run(Map<Long, Map<String, Double>> exchanged, Map<String, Double> gained, int commits, double drumWater) {}
+    /**
+     * What a run booked: per compound the exchanges at each watched boundary, and the island's inventory gain; the commits seen;
+     * and per tag id the tag bookings at each watched boundary, kg, signed (into the island positive).
+     */
+    record Run(Map<Long, Map<String, Double>> exchanged, Map<String, Double> gained, int commits, double drumWater, Map<Long, Map<String, Double>> tags) {
+        Run(Map<Long, Map<String, Double>> exchanged, Map<String, Double> gained, int commits, double drumWater) {this(exchanged, gained, commits, drumWater, Map.of());}
+    }
 
     /**
      * Runs the island of {@code anchor} for {@code intervals} commits or until it is steady, summing the {@code EXCHANGE} transfers at {@code watched}
@@ -44,7 +50,8 @@ class WaterIntakeOutfallTest {
      */
     private static Run run(EventPathWorld w, long anchor, long drum, int intervals, long... watched) {
         var exchanged = new HashMap<Long, Map<String, Double>>();
-        for (long id : watched) exchanged.put(id, new HashMap<>());
+        var tags = new HashMap<Long, Map<String, Double>>();
+        for (long id : watched) {exchanged.put(id, new HashMap<>()); tags.put(id, new HashMap<>());}
         Optional<PassiveIntervalSolver.Result> seen = Optional.empty();
         Map<String, Double> start = null;
         int commits = 0;
@@ -71,6 +78,12 @@ class WaterIntakeOutfallTest {
                 if (into == null || t.kind() != ConservativeTransport.BoundaryTransfer.Kind.EXCHANGE) continue;
                 for (int c = 0; c < ids.size(); c++) into.merge(ids.get(c), t.moles()[c], Double::sum);
             }
+            var axis = w.coordinator.model(s.id()).tagModel();
+            for (var b : seen.get().tagBoundaries()) {
+                var into = tags.get(b.nodeId());
+                if (into == null) continue;
+                for (int t = 0; t < axis.tagCount(); t++) if (b.kg().total(t) != 0) into.merge(axis.tags().get(t).id(), b.direction() * b.kg().total(t), Double::sum);
+            }
         }
         w.assertKeptUp("water intake and outfall");
         var s = w.coordinator.observe(w.registry.owner(anchor));
@@ -80,7 +93,7 @@ class WaterIntakeOutfallTest {
         for (var id : end.keySet()) gained.put(id, end.get(id) - start.getOrDefault(id, 0.));
         double water = 0;
         for (var n : s.graph().reservoirs()) if (n.id() == drum) water = n.inventory().moles()[ids.indexOf("Water")];
-        return new Run(exchanged, gained, commits, water);
+        return new Run(exchanged, gained, commits, water, tags);
     }
 
     /** The moles every vessel and junction of {@code graph} holds, by compound id. */
@@ -153,6 +166,43 @@ class WaterIntakeOutfallTest {
         for (var e : run.exchanged().get(intake).entrySet())
             if (!e.getKey().equals("Water")) assertEquals(0, e.getValue(), 0, "the intake gives water only: " + e);
         assertCloses(run, "intake");
+    }
+
+    /**
+     * WP1 (batch 2026-12-04-steam-generation, plan 3.2): an intake placed with the {@code minecraft:water} rule's contents states
+     * them on its water, 110 mg/kg of hardness and of dissolved salts; the pure spec stays pure. A pump sends that water down a
+     * line into an outfall: the intake books 0.11 g of each tag per kg of water it gave, and the outfall books them as left
+     * in the same ratio to the water it took.
+     */
+    @Test void theIntakeStatesItsContentsAndAnOutfallBooksThemAsLeft() {
+        var hard = Map.of("hardness", 1.1e-4, "dissolved_salts", 1.1e-4);
+        var r = Placement.waterIntake(9, new PhysicalFluidTopology.Position(EventPathWorld.DIM, 0, Y, 0), SOUTH, .1, EventPathWorld.CATALOG, true, hard);
+        assertEquals(Map.of("hardness", Map.of("Water", 1.1e-4), "dissolved_salts", Map.of("Water", 1.1e-4)), r.spec().contents());
+        assertArrayEquals(FluidDeviceSpec.water(EventPathWorld.CATALOG).composition(), r.spec().composition(), 0, "still a water intake's charge");
+        assertTrue(FluidWorldAuthority.waterIntake(r));
+        assertEquals(Map.of(), Placement.waterIntake(9, r.device().position(), SOUTH, .1, EventPathWorld.CATALOG, true).spec().contents(), "no contents: pure");
+        assertTrue(FluidDeviceSpec.water(EventPathWorld.CATALOG).contents().isEmpty(), "FluidDeviceSpec.water stays pure");
+
+        var w = new EventPathWorld();
+        w.runTo(20);
+        long intake = waterIntake(w, 0, Y, 0, true, hard);
+        w.place(0, Y, 1, Kind.PIPE, SOUTH, .05);
+        w.place(0, Y, 2, Kind.PUMP, SOUTH, new FlowControl.Pump(.001, 3e5), null, .05);
+        w.place(0, Y, 3, Kind.PIPE, SOUTH, .05);
+        w.place(0, Y, 4, Kind.PIPE, SOUTH, .05);
+        long out = outfall(w, 0, Y, 5);
+        var run = run(w, out, -1, 40, intake, out);
+        System.out.println("WATER_INTAKE hard " + run);
+        double mw = w.model.molecularWeight(w.model.components().indexOf("Water"));
+        double gave = run.exchanged().get(intake).getOrDefault("Water", 0.) * mw, took = -run.exchanged().get(out).getOrDefault("Water", 0.) * mw;
+        assertTrue(gave > 0 && took > 0, "water ran from the intake to the outfall: " + run);
+        assertCloses(run, "hard water");
+        for (var tag : hard.keySet()) {
+            double entered = run.tags().get(intake).getOrDefault(tag, 0.), left = -run.tags().get(out).getOrDefault(tag, 0.);
+            assertEquals(1.1e-4 * gave, entered, 1e-6 * 1.1e-4 * gave, tag + " entered with the intake's water");
+            assertTrue(left > 0, tag + " left at the outfall: " + run.tags());
+            assertEquals(1.1e-4, left / took, .01 * 1.1e-4, tag + " per kg of the water the outfall took");
+        }
     }
 
     @Test void anIntakeWithNoWaterBodyGivesNothing() {
