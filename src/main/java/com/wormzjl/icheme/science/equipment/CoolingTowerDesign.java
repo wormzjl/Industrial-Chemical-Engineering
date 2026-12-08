@@ -193,9 +193,9 @@ final class CoolingTowerDesign extends UnitDesign {
         double lower=shellRadius(throat,shellScale,zthroat,b,base,base),upper=shellRadius(throat,shellScale,zthroat,b,base,base+4);
         double inletY=Math.floor(base+3.5)+.5,inletRadius=lower+(upper-lower)*(inletY-base)/4;
         nozzle(u,Role.HOT_WATER_INLET,axis,base+3.5,axis-r,2,-1,r-inletRadius+.1);
-        // The side nozzles stand 2 m off the round basin's axis line: their roots go in by the rim's fall there and the facet
-        // inset of the coarsest drawing (RenderDetail.LOW's 24 sides), so the neck meets the wall at every detail.
-        basinOutlet(u,axis,axis+r,-.1,r-Math.sqrt(r*r-4)*DeterministicMath.cos(Math.PI/24)+.1);
+        // The side nozzles stand 2 m off the round basin's axis line, where its wall falls away: their roots go in to the wall's
+        // mid-line there (r + 0.1 m), so each neck starts inside the wall's solid and its drawing.
+        basinOutlet(u,axis,axis+r,-.1,r+.1-Math.sqrt((r+.1)*(r+.1)-4));
     }
     private static double shellRadius(double throat,double scale,double zthroat,double b,double base,double y){
         return scale*throat*Math.sqrt(1+DeterministicMath.pow((y-base-zthroat)/b,2));
