@@ -32,7 +32,8 @@ import static org.junit.jupiter.api.Assertions.*;
  *
  * <p>System properties (the init script forwards the -P switches): {@code holdFuzz.seeds} ("1-300" or "5,17,42"),
  * {@code holdFuzz.threads} (8), {@code holdFuzz.slices} (120), {@code holdFuzz.out} (report file), {@code holdFuzz.verbose},
- * {@code holdFuzz.strict} (fail on any hold or exception).
+ * {@code holdFuzz.strict} (fail on any hold or exception), {@code holdFuzz.flowValves} (one mass-flow control valve per seed
+ * on a pipe between two boundaries, three target edits and a flow tally, {@link #FLOW_VALVES}; default off).
  */
 class HoldFuzzTest {
     static final String DIM="minecraft:overworld";
@@ -107,13 +108,13 @@ class HoldFuzzTest {
             String what=switch(kind){case RESERVOIR->"tank";case GENERATOR->"gen["+fluid+" "+Math.round(spec.temperature())+"K "+Math.round(spec.pressure()/1000)+"kPa]";case VOID->"void";case PIPE->"pipe"+bore;
                 case PUMP->"pump["+((FlowControl.Pump)control).targetVolumeFlow()+","+Math.round(((FlowControl.Pump)control).maximumAddedPressure()/1000)+"kPa]";
                 case COMPRESSOR->"comp["+((FlowControl.Compressor)control).targetVolumeFlow()+","+((FlowControl.Compressor)control).maximumPressureRatio()+"]";
-                case VALVE->"valve["+Math.round(((FlowControl.PressureValve)control).targetPressure()/1000)+"kPa]";case FILTER->"filter";default->kind.name().toLowerCase(java.util.Locale.ROOT);};
+                case VALVE->control instanceof FlowControl.ControlValve flow?"fvalve["+flow.massTarget()+"kg/s]":"valve["+Math.round(((FlowControl.PressureValve)control).targetPressure()/1000)+"kPa]";case FILTER->"filter";default->kind.name().toLowerCase(java.util.Locale.ROOT);};
             return what+"@"+x+","+y+","+z+(kind==Kind.PUMP||kind==Kind.COMPRESSOR||kind==Kind.VALVE||kind==Kind.FILTER?">"+facing:"");
         }
     }
     record Placement(long tick,Block block) {}
     record Held(long tick,long island,long committed,String status,String state) {}
-    record Outcome(long seed,List<Placement> placements,List<Held> held,List<String> exceptions,List<String> refused,long millis,long finalTick,String islands,Coking coking) {}
+    record Outcome(long seed,List<Placement> placements,List<Held> held,List<String> exceptions,List<String> refused,long millis,long finalTick,String islands,Coking coking,int flowValves,int retargets,FlowPlan plan,long[] tally,double maxFlow) {}
     /**
      * What a seed's world did with its coke (WPC-1): the kg of {@code icheme:coke} over its vessels at the end, the tick of the
      * first, the slices solved after it, the island-slices of islands holding coke after it and how many of them were
@@ -141,6 +142,14 @@ class HoldFuzzTest {
         if(b.kind==Kind.PUMP||b.kind==Kind.COMPRESSOR) {
             int axis=1<<b.facing.ordinal()|1<<opposite(b.facing).ordinal();
             return PhysicalFluidTopology.Device.builder(id,b.position(),Kind.PIPE,b.facing,geometry,b.facing.y==0?b.control:new FlowControl.Passive()).build().withJoints(axis);
+        }
+        // holdFuzz.flowValves (batch 2026-12-08-valve-law, step 0): a flow valve is a control on a straight pipe joined along its
+        // facing, as the fitting item installs one; the game fits it on an upright pipe too (PipelineFittingItem takes any straight
+        // run, SightGlassGeometry.supports, and limits only the movers by InlineMoverGeometry; Device's checks set no facing rule
+        // on a pipe's valve), so an upright one keeps its control.
+        if(b.kind==Kind.VALVE&&b.control instanceof FlowControl.ControlValve) {
+            int axis=1<<b.facing.ordinal()|1<<opposite(b.facing).ordinal();
+            return PhysicalFluidTopology.Device.builder(id,b.position(),Kind.PIPE,b.facing,geometry,b.control).build().withJoints(axis);
         }
         var builder=PhysicalFluidTopology.Device.builder(id,b.position(),b.kind,b.facing,geometry,b.control);
         if(b.kind==Kind.RESERVOIR&&!sides.isEmpty())builder.ports(sides.stream().map(d->new PhysicalFluidTopology.Port(b.position(),d,PassiveNetwork.PhasePort.BULK,PhysicalFluidTopology.ConnectionRole.VESSEL)).toList());
@@ -242,6 +251,76 @@ class HoldFuzzTest {
         return List.copyOf(at.values());
     }
     static void put(Map<List<Integer>,Block> at,Block b){at.put(List.of(b.x,b.y,b.z),b);}
+    /**
+     * {@code holdFuzz.flowValves} (batch 2026-12-08-valve-law, steps 0 and 0d, default off): one plain pipe per seed that stands
+     * between two boundaries becomes a mass-flow control valve ({@link #flowValves}); its target is edited three times after
+     * the last placement ({@link World#retarget}), and each solved interval adds to its flow tally ({@link World#tally}). Every choice is a hash of the seed and the block's position ({@link #hash}), no random draw, so
+     * a seed's layout and order stay; off, a seed's world, run and report are as before.
+     */
+    static final boolean FLOW_VALVES=Boolean.getBoolean("holdFuzz.flowValves");
+    /** The flow valves' sensor: any fixed identity (a control valve with no sensor is bare and regulates nothing). */
+    static final UUID FLOW_SENSOR=new UUID(0x7661_6c76_655f_6c61L,0x77_5f73_7465_7030L);
+    /** The flow valves' mass targets at placement and at the later edits, kg/s. */
+    static final double[] FLOW_TARGETS={.02,.2,2,20},FLOW_RETARGETS={0,.02,.2,2,20};
+    /** A 64-bit mix of the seed, the block's position and {@code salt}, as tools/floating-roof-tanks' {@code opens}. */
+    static long hash(long seed,Block b,long salt) {
+        long h=seed*0x9E3779B97F4A7C15L+(b.x*73856093L^b.y*19349663L^b.z*83492791L)+salt*0xD6E8FEB86659FD93L;
+        h^=h>>>33;h*=0xff51afd7ed558ccdL;h^=h>>>33;h*=0xc4ceb9fe1a85ec53L;h^=h>>>33;
+        return h;
+    }
+    /** The seed's placements with its flow valve, if any ({@link #flowValves}): the valve's block and how its facing was chosen. */
+    record FlowPlan(List<Placement> placements,Block valve,String facing) {}
+    /** Whether neighbours {@code a} and {@code n} ({@code n} at {@code a} + {@code d}) join, by the compiler's own rule on their registered devices. */
+    static boolean joined(Block a,Block n,PhysicalFluidTopology.Direction d){return device(a,1,List.of()).joins(device(n,2,List.of()),a.position(),d);}
+    /**
+     * The boundary kinds reached from {@code start} over joined blocks, never entering {@code skip} and never passing a
+     * boundary block (a vessel ends the line).
+     */
+    static Set<Kind> reach(Map<PhysicalFluidTopology.Position,Block> at,Block start,Block skip) {
+        var kinds=EnumSet.noneOf(Kind.class);var seen=new HashSet<PhysicalFluidTopology.Position>();var queue=new ArrayDeque<Block>();
+        queue.add(start);seen.add(start.position());seen.add(skip.position());
+        while(!queue.isEmpty()) {
+            var b=queue.poll();
+            if(boundary(b.kind)){kinds.add(b.kind);continue;}
+            for(var d:DIRECTIONS){var n=at.get(b.position().offset(d));if(n!=null&&!seen.contains(n.position())&&joined(b,n,d)){seen.add(n.position());queue.add(n);}}
+        }
+        return kinds;
+    }
+    /**
+     * Under {@link #FLOW_VALVES} (step 0d): the seed's flow valve. A candidate is a plain pipe with exactly two joined
+     * neighbours, on opposite faces, each reaching a boundary ({@link #reach}); the one with the smallest unsigned
+     * {@link #hash} becomes a mass-flow control valve, its target from hash bits 1 and 2. It faces the flow as a player fits
+     * it: positive flow runs from the valve's node out of the face it points at (PhysicalFluidTopology: an actuator's outlet
+     * is its facing face, and its control run is stated from its node), and a flow valve passes positive flow only. So it
+     * points away from the one side that reaches a generator; else toward the one side that reaches a void; else by hash
+     * bit 3. Drawn valves keep their pressure control. No random draw: a seed's layout and order stay.
+     */
+    static FlowPlan flowValves(long seed,List<Placement> placements) {
+        if(!FLOW_VALVES)return new FlowPlan(placements,null,"");
+        var at=new HashMap<PhysicalFluidTopology.Position,Block>();for(var p:placements)at.put(p.block().position(),p.block());
+        Block best=null;long bestHash=0;PhysicalFluidTopology.Direction axis=null;Set<Kind> plus=null,minus=null;
+        for(var p:placements) {
+            var b=p.block();if(b.kind!=Kind.PIPE)continue;
+            var sides=new ArrayList<PhysicalFluidTopology.Direction>();
+            for(var d:DIRECTIONS){var n=at.get(b.position().offset(d));if(n!=null&&joined(b,n,d))sides.add(d);}
+            if(sides.size()!=2||sides.get(1)!=opposite(sides.get(0)))continue;
+            var d=sides.get(0);
+            var a=reach(at,at.get(b.position().offset(d)),b);if(a.isEmpty())continue;
+            var c=reach(at,at.get(b.position().offset(opposite(d))),b);if(c.isEmpty())continue;
+            long h=hash(seed,b,0);
+            if(best==null||Long.compareUnsigned(h,bestHash)<0){best=b;bestHash=h;axis=d;plus=a;minus=c;}
+        }
+        if(best==null)return new FlowPlan(placements,null,"");
+        boolean genPlus=plus.contains(Kind.GENERATOR),genMinus=minus.contains(Kind.GENERATOR),voidPlus=plus.contains(Kind.VOID),voidMinus=minus.contains(Kind.VOID);
+        PhysicalFluidTopology.Direction facing;String how="layout";
+        if(genPlus!=genMinus)facing=genPlus?opposite(axis):axis;
+        else if(voidPlus!=voidMinus)facing=voidPlus?axis:opposite(axis);
+        else{facing=(bestHash>>>3&1)==0?axis:opposite(axis);how="hash";}
+        var valve=new Block(best.x,best.y,best.z,Kind.VALVE,facing,best.bore,new FlowControl.ControlValve(FlowControl.ValveSource.MASS_FLOW,FLOW_TARGETS[(int)(bestHash>>>1&3)],FLOW_SENSOR,1),best.spec,best.fluid);
+        var list=new ArrayList<Placement>();
+        for(var p:placements)list.add(p.block()==best?new Placement(p.tick(),valve):p);
+        return new FlowPlan(List.copyOf(list),valve,how);
+    }
     /** A random order and random online ticks: several blocks in one tick, a few ticks apart, or a slice or more apart. */
     static List<Placement> placements(Random r,List<Block> blocks) {
         var order=new ArrayList<>(blocks);Collections.shuffle(order,r);var list=new ArrayList<Placement>();long tick=100;
@@ -325,6 +404,44 @@ class HoldFuzzTest {
             var device=device(b,id,tankSides.getOrDefault(b.position(),List.of()));
             var spec=b.spec!=null?b.spec:FluidDeviceSpec.nitrogen(CATALOG);
             registry.submit(List.of(new WorldTopologyLedger.Edit(id,new WorldTopologyLedger.Registration(device,spec,0))),id+1,null);
+            if(device.control() instanceof FlowControl.ControlValve)flowValves.put(id,b);
+        }
+        /** Under {@link #FLOW_VALVES}: the placed flow valves by identity, and the target edits submitted. */
+        final Map<Long,Block> flowValves=new LinkedHashMap<>();int retargets;
+        /** Under {@link #FLOW_VALVES} (step 0d): the flow valve's tally over the solved intervals ({@link #tally}). */
+        long intervals,flowing,regulating,open,closed,otherModes;double maxFlow;
+        /**
+         * One solved interval's result, read once where the attempt completes: per flow valve connection (a mass-flow control
+         * valve that is not bare), one interval; flowing where its average flow exceeds 1e-3 kg/s in magnitude, by its end mode;
+         * closed where that mode is CLOSED. Every solved result counts: the harness does not see here whether the coordinator
+         * commits it.
+         */
+        void tally(PassiveIntervalSolver.Result result) {
+            var pipes=result.graph().pipes();var flows=result.averageMassFlows();var modes=result.endpointModes();
+            for(int i=0;i<pipes.size();i++) {
+                if(!(pipes.get(i).control() instanceof FlowControl.ControlValve v)||!v.massControl()||v.bare())continue;
+                intervals++;double f=i<flows.length?Math.abs(flows[i]):0;maxFlow=Math.max(maxFlow,f);
+                var mode=i<modes.size()?modes.get(i):null;
+                if(mode==FlowControl.Mode.CLOSED)closed++;
+                if(f>1e-3){flowing++;if(mode==FlowControl.Mode.VALVE_REGULATING)regulating++;else if(mode==FlowControl.Mode.VALVE_OPEN)open++;else otherModes++;}
+            }
+        }
+        /**
+         * Under {@link #FLOW_VALVES}: edit round {@code round} of the flow valves' targets, each from {@link #FLOW_RETARGETS} by the
+         * hash of the seed, its position and the round, submitted as a player's edit (RegulatingValveHoldTest); an equal target
+         * is skipped, a refused edit goes to the seed's refused list.
+         */
+        void retarget(long seed,int round,List<String> refused) {
+            for(var e:flowValves.entrySet()) {
+                long id=e.getKey();var reg=ledger.active().get(id);
+                if(reg==null||!(reg.device().control() instanceof FlowControl.ControlValve valve))continue;
+                double t=FLOW_RETARGETS[(int)Long.remainderUnsigned(hash(seed,e.getValue(),round),FLOW_RETARGETS.length)];
+                if(t==valve.massTarget())continue;
+                try {
+                    registry.submit(List.of(new WorldTopologyLedger.Edit(id,new WorldTopologyLedger.Registration(reg.device().withControl(valve.withTarget(t)),reg.spec(),reg.revision()+1))),ledger.nextIdentity(),null);
+                    retargets++;
+                } catch(IllegalArgumentException invalid){refused.add(e.getValue().label()+" retarget "+round+" to "+t+": "+invalid.getMessage());}
+            }
         }
         void tick() {
             ledger.tick();
@@ -341,6 +458,7 @@ class HoldFuzzTest {
             for(long request:List.copyOf(attempts.keySet())) {
                 var attempt=attempts.remove(request);var command=commands.remove(request);
                 var result=(ProcessSolveJobs.FluidIslandSolveResult)command.solve(NEVER);
+                if(FLOW_VALVES)result.candidate().ifPresent(this::tally);
                 if(COKING){result.candidate().ifPresent(c->closure(command.model(),command.snapshot(),c,attempt.islandId(),attempt.slice()));if(firstCoke>=0)solvedAfter++;}
                 coordinator.completed(attempt,Optional.of(result));
             }
@@ -493,7 +611,8 @@ class HoldFuzzTest {
     }
 
     static Outcome run(long seed,int slices,boolean verbose) {
-        var r=new Random(seed);var blocks=world(r);var placements=placements(r,blocks);
+        var r=new Random(seed);var drawn=world(r);var plan=flowValves(seed,placements(r,drawn));var placements=plan.placements();
+        var blocks=FLOW_VALVES?placements.stream().map(Placement::block).toList():drawn;
         var exceptions=new ArrayList<String>();var refused=new ArrayList<String>();long started=System.nanoTime();
         World w=null;String islands="";
         try {
@@ -511,6 +630,7 @@ class HoldFuzzTest {
                 w.tick();
                 if(COKING&&(w.ledger.onlineTick()==from+2000||w.ledger.onlineTick()==from+8000))w.tanks(Long.toString((w.ledger.onlineTick()-from)/100));
                 if(HOT&&w.ledger.onlineTick()==from+100)w.joins(refused);
+                if(FLOW_VALVES&&w.ledger.onlineTick()>from&&(w.ledger.onlineTick()-from)%3000==0&&w.ledger.onlineTick()-from<=9000)w.retarget(seed,(int)((w.ledger.onlineTick()-from)/3000),refused);
             }
             if(verbose)for(var h:w.held)System.out.println("FUZZ_VERBOSE_HELD seed="+seed+" tick="+h.tick()+"\n"+h.state());
             // WPC-3: the seed's end reading materialises every island (a save's read), after the last tick: it cannot change the run.
@@ -529,7 +649,8 @@ class HoldFuzzTest {
             coking=new Coking(kg,w.firstCoke,w.solvedAfter,w.islandSlicesAfter,w.certifiedAfter,Map.copyOf(w.refusals),w.massClosure,w.tagClosure,w.tanks.toString(),w.closureAt);
             if(Math.max(w.massClosure,w.tagClosure)>1e-9)exceptions.add(String.format(Locale.ROOT,"CLOSURE mass %.3e tags %.3e above 1e-9",w.massClosure,w.tagClosure));
         }
-        return new Outcome(seed,placements,w==null?List.of():List.copyOf(w.held),exceptions,refused,(System.nanoTime()-started)/1_000_000,w==null?-1:w.ledger.onlineTick(),islands,coking);
+        return new Outcome(seed,placements,w==null?List.of():List.copyOf(w.held),exceptions,refused,(System.nanoTime()-started)/1_000_000,w==null?-1:w.ledger.onlineTick(),islands,coking,w==null?0:w.flowValves.size(),w==null?0:w.retargets,plan,
+                w==null?new long[6]:new long[]{w.intervals,w.flowing,w.regulating,w.open,w.closed,w.otherModes},w==null?0:w.maxFlow);
     }
 
     /** The reproduction of one hold class (repro/): the seed's world, replayed alone, must commit without a hold or an
@@ -581,7 +702,7 @@ class HoldFuzzTest {
             perSeed.put(seed,line.toString());return o;}));
         var outcomes=new ArrayList<Outcome>();for(var f:futures)outcomes.add(f.get());
         pool.shutdown();long wall=(System.nanoTime()-started)/1_000_000;
-        var report=new StringBuilder();var classes=new TreeMap<String,List<Long>>();int clean=0;long cpu=0;
+        var report=new StringBuilder();var classes=new TreeMap<String,List<Long>>();int clean=0;long cpu=0;long flowValves=0,retargets=0,flowingValves=0,regulatingValves=0,openValves=0;
         for(var o:outcomes) {
             cpu+=o.millis;var seedClasses=new TreeSet<String>();
             for(var h:o.held)seedClasses.add(classify(h.status()));
@@ -589,9 +710,17 @@ class HoldFuzzTest {
             if(seedClasses.isEmpty())clean++;
             for(var c:seedClasses)classes.computeIfAbsent(c,k->new ArrayList<>()).add(o.seed);
             report.append("SEED ").append(o.seed).append(" blocks=").append(o.placements.size()).append(" ms=").append(o.millis).append(" end=").append(o.finalTick)
-                    .append(" holds=").append(o.held.size()).append(" classes=").append(seedClasses).append(" refused=").append(o.refused.size()).append(" islands=").append(o.islands).append('\n');
+                    .append(" holds=").append(o.held.size()).append(" classes=").append(seedClasses).append(" refused=").append(o.refused.size());
+            if(FLOW_VALVES){
+                boolean flows=o.flowValves>0&&o.tally[1]>0;
+                report.append(" fvalves=").append(o.flowValves).append(" flowing=").append(flows?1:0).append(" retargets=").append(o.retargets);
+                flowValves+=o.flowValves;retargets+=o.retargets;if(flows)flowingValves++;if(o.flowValves>0&&o.tally[2]>0)regulatingValves++;if(o.flowValves>0&&o.tally[3]>0)openValves++;
+            }
+            report.append(" islands=").append(o.islands).append('\n');
             if(perSeed.containsKey(o.seed))report.append("  COUNTERS_SEED").append(perSeed.get(o.seed)).append('\n');
             report.append("  layout ");for(var p:o.placements)report.append(p.tick).append(':').append(p.block.label()).append(' ');report.append('\n');
+            if(FLOW_VALVES&&o.flowValves>0)report.append("  FVALVE ").append(o.plan.valve().label()).append(" facing=").append(o.plan.facing()).append(" intervals=").append(o.tally[0]).append(" flowing=").append(o.tally[1])
+                    .append(" regulating=").append(o.tally[2]).append(" open=").append(o.tally[3]).append(" closed=").append(o.tally[4]).append(" other=").append(o.tally[5]).append(" maxFlow=").append(o.maxFlow).append('\n');
             for(var h:o.held)report.append("  HELD tick=").append(h.tick()).append(" island=").append(h.island()).append(" committed=").append(h.committed()).append(" class=").append(classify(h.status())).append(" status=").append(h.status()).append('\n').append("  STATE ").append(h.state()).append('\n');
             for(var e:o.exceptions)report.append("  EXCEPTION ").append(e).append('\n');
             for(var e:o.refused)report.append("  REFUSED ").append(e).append('\n');
@@ -610,14 +739,18 @@ class HoldFuzzTest {
             report.append(" kg/kg\n");
         }
         report.append("SUMMARY seeds=").append(outcomes.size()).append(" clean=").append(clean).append(" threads=").append(threads).append(" slices=").append(slices).append(" factor=").append(TIME.factor())
-                .append(" wallMs=").append(wall).append(" seedMsSum=").append(cpu).append('\n');
+                .append(" wallMs=").append(wall).append(" seedMsSum=").append(cpu);
+        if(FLOW_VALVES)report.append(" flowValves=").append(flowValves).append(" flowing=").append(flowingValves).append(" regulatingValves=").append(regulatingValves).append(" openValves=").append(openValves).append(" retargets=").append(retargets);
+        report.append('\n');
         if(counters) {
             com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.ENABLED=false;FluidRuntimeDiagnostics.ENABLED=false;
             var runtime=FluidRuntimeDiagnostics.sample();
             var sample=com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.sample();report.append("COUNTERS");
             for(var name:List.of("implicitSolves","activeSetPasses","newtonSolves","newtonIterations","jacobianBuilds","residualEvaluations","stepAttempts","stepAttemptsAccepted","equationGateRejections","reconstructCalls","restIntervals","restStops","junctionCrystalSettles","phaseSeeds","phaseRefusals","balanceStarts","balanceIterations","balanceSweeps","balanceLaws","balanceUnconverged","balanceFlashes","newtonSolvesPreconditioned","newtonIterationsPreconditioned","newtonIterationsFresh","newtonIterationsStale","newtonStepEvaluationsFresh","newtonStepEvaluationsStale","newtonRefreshesStalled","newtonRefreshesAged","newtonRefreshesFailed","newtonBacktracks",
                     // WPC-2: the tag pass, the reactions and the exchanges at an interval's start.
-                    "tagPasses","tagSolves","reactionEvaluations","reactionPlans","speciationExchanges","solidExchanges","saltExchanges","accountExchanges"))
+                    "tagPasses","tagSolves","reactionEvaluations","reactionPlans","speciationExchanges","solidExchanges","saltExchanges","accountExchanges",
+                    // Batch 2026-12-08-valve-law, step 0: a flow valve's mode changes, failure openings and regulated balances.
+                    "valveModeChanges","valveFailureOpenings","valveBalanceRestarts","flowValveSolves","flowValvePasses"))
                 // restIntervals and restStops exist from t16 (2026-10-13) on; older code under test has no such counter.
                 try{report.append(' ').append(name).append('=').append(sample.value(name));}catch(IllegalArgumentException absent){}
             for(var name:RUNTIME_COUNTERS)report.append(' ').append(name).append('=').append(runtime.getOrDefault(name,0L));

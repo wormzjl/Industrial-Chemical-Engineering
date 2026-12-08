@@ -15,6 +15,17 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 
 ## [Unreleased]
 
+## [0.41.0] - 2026-12-09
+
+### Changed
+
+- The hold-fuzz harness can run flow valves in flow: `-PholdFuzzFlowValves=true` fits one mass-flow valve per seed on a pipe between two boundaries and retargets it three times (off by default; the lane's campaign does not turn it on). Five diagnostic counters count a flow valve's mode changes, failure openings, balance restarts, solves and passes (`SolverDiagnostics`, off by default). The proposal they measured, a flow valve's open and regulating modes as one row, is not built: the mode changes cost at most 2.75 % of the passes of solves with a flow valve (`ad95d4419`, `2ff5e4b79`, `24a656121`, `0d0d2655c`) (`2026-12-08-valve-law`).
+- A distillation column's condenser cooling water and its reboiler's heating now take the column's heat at the duty's rate over each slice, as a pumparound's cooler does; before, a whole 20 s cycle's heat went into one slice and the next got none, so the water's outlet swung by about 28 K. A backlog drains over the column's 240 s hold, as a cooler's does (`d1248e74f`) (`2026-12-08-flow-valve-pocket-hold`).
+
+### Fixed
+
+- A flow valve above a filling tank no longer holds its island ("Phase/device active-set cycle"; hold-fuzz seed 156 with a flow valve). A junction in a dead end above the valve kept 5.85 kg of a guessed fluid that no flow had delivered; the valve's line read the tank's vapour on one pass and that fluid on the next, so the valve opened and closed without end. Every junction that nothing drives when its island is first balanced is now a placeholder, whatever it was built on: it holds the ambient pressure and no fluid until flow first reaches it, and that first fill is one booked mint. This reverses the rule of `543670aee` ("a pocket built below its rest pressure keeps it"): an undriven pocket built below 1 atm now reads 1 atm; it holds no fluid, so nothing is created. A test world of the layout guards the fix (`FlowValveAboveFillingTankTest`) (`6f6b25d73`, `1f73b7dd7`, `20fcbc05e`) (`2026-12-08-flow-valve-pocket-hold`).
+
 ## [0.40.4] - 2026-12-07
 
 ### Changed

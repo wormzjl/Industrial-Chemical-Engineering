@@ -22,6 +22,16 @@ public final class SolverDiagnostics {
     // ---- interval and step control ----
     public static final LongAdder implicitSolves=new LongAdder();
     public static final LongAdder activeSetPasses=new LongAdder();
+    /** Converged passes whose one device change moved a flow valve between VALVE_OPEN and VALVE_REGULATING, either way. */
+    public static final LongAdder valveModeChanges=new LongAdder();
+    /** Failed passes, in solves that hold a flow valve, solved again because DeviceModes.openStarved or openFailedRegulators opened a flow valve. */
+    public static final LongAdder valveFailureOpenings=new LongAdder();
+    /** Regulated balances started for a flow valve's change to regulation, in solves that hold a flow valve. */
+    public static final LongAdder valveBalanceRestarts=new LongAdder();
+    /** Implicit solves whose graph holds a flow valve (a mass- or volume-flow control valve that is not bare). */
+    public static final LongAdder flowValveSolves=new LongAdder();
+    /** The active-set passes of those solves. */
+    public static final LongAdder flowValvePasses=new LongAdder();
     // ---- Newton ----
     public static final LongAdder newtonSolves=new LongAdder();
     public static final LongAdder newtonIterations=new LongAdder();
@@ -269,6 +279,7 @@ public final class SolverDiagnostics {
     private static Map<String,LongAdder> counters() {
         var map=new LinkedHashMap<String,LongAdder>();
         map.put("implicitSolves",implicitSolves);map.put("activeSetPasses",activeSetPasses);
+        map.put("valveModeChanges",valveModeChanges);map.put("valveFailureOpenings",valveFailureOpenings);map.put("valveBalanceRestarts",valveBalanceRestarts);map.put("flowValveSolves",flowValveSolves);map.put("flowValvePasses",flowValvePasses);
         map.put("newtonSolves",newtonSolves);map.put("newtonIterations",newtonIterations);map.put("newtonBacktracks",newtonBacktracks);
         map.put("residualEvaluations",residualEvaluations);map.put("residualEvaluationsInJacobian",residualEvaluationsInJacobian);
         map.put("jacobianBuilds",jacobianBuilds);map.put("jacobianColors",jacobianColors);map.put("jacobianNonzeros",jacobianNonzeros);

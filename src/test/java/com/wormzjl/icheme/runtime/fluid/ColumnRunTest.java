@@ -2204,7 +2204,8 @@ class ColumnRunTest {
      * rig's whole surface (L5: it takes the set 200 W, 400 J/mol at 0.5 mol/s) with the condenser's cooling water beside it,
      * over ten cycles once steady: every read of the cooler's side hands over no more than the rate asked times the slice;
      * the heat its island books in each slice is the duty within 1 %; its store never passes one cycle and one slice of the
-     * duty. The condenser's water still reads all it is owed: a cycle's lump at its first slice, above its rate's slice.
+     * duty. Batch 2026-12-08-flow-valve-pocket-hold, O1: the condenser's water beside it is owed its heat by the same rule,
+     * every read handing it at most the rate asked times the slice (before, it read all it was owed at once).
      */
     @Test void aPumparoundCoolerIsOwedItsHeatAtTheDutysRate() {
         utility=Utility.PUMPAROUND;utilityTemperature=300;openOutlet=true;utilityArea=1;
@@ -2245,13 +2246,14 @@ class ColumnRunTest {
             assertEquals(duty,e.getValue()/length,.01*duty,"each slice books the duty: "+e.getValue()+" J over "+length+" s");
         }
         assertTrue(bySlice.size()>=3,"the cooler's island booked: "+bySlice.size());
-        // The condenser's water still reads all that is owed: each read hands over the whole transit it was given (nothing is
-        // owed after a slice's start at a fence of 0), where a cut would leave the rest.
+        // The condenser's water is owed its heat by the same rule (O1): each read hands it at most the rate asked over the slice.
         int water=0;double apart=0;
-        for(var read:r.counting().reads.getOrDefault(PhysicalFluidTopology.sideIdentity(r.tube()),List.of()))if(read[0]>=from){water++;apart=Math.max(apart,Math.abs(read[3]-read[2])/Math.max(1,Math.abs(read[2])));}
+        for(var read:r.counting().reads.getOrDefault(PhysicalFluidTopology.sideIdentity(r.tube()),List.of()))if(read[0]>=from){
+            water++;double seconds=read[1],due=read[3],asked=read[4];apart=Math.max(apart,Math.abs(read[3]-read[2])/Math.max(1,Math.abs(read[2])));
+            assertTrue(due<=asked*seconds*(1+1e-9),"the condenser's water is handed at most its rate over the slice: "+due+" J against "+asked*seconds);
+        }
         System.out.printf(Locale.ROOT,"F2_RATE reads=%d slices=%d duty=%.2f W cycle=%.1f J store_most=%.2f J condenser_reads=%d apart=%.3g%n",n,bySlice.size(),duty,cycle,most,water,apart);
         assertTrue(water>=2,"the condenser's water was read: "+water);
-        assertEquals(0,apart,1e-9,"the condenser's water is handed all its transit");
         closesWithDuties(r);
     }
     @Test void aPumparoundCoolersCutHandsALumpOutAtTheRate() {
@@ -2263,6 +2265,12 @@ class ColumnRunTest {
         assertEquals((asked+3*asked*20/240.)*seconds,ColumnOperation.owedOverSlice(1e9,asked+3*asked*20/240.,seconds),1e-9);
         assertEquals(150,ColumnOperation.owedOverSlice(150,asked,seconds),0);
         assertEquals(-50,ColumnOperation.owedOverSlice(-50,asked,seconds),0);
+        // A giving side (the reboiler's heating, O1) takes the call on the heat's magnitude, as heatRead makes it: a lump of
+        // -5 x asked x seconds comes out in five parts of -asked x seconds; a positive due (more given than owed) passes whole.
+        double sign=ColumnOperation.Utility.REBOILER.sign(),given=-5*asked*seconds;
+        for(int k=0;k<5;k++){double part=sign*ColumnOperation.owedOverSlice(sign*given,asked,seconds);assertEquals(-asked*seconds,part,1e-9);given-=part;}
+        assertEquals(0,given,1e-9,"the giving side's lump is out after the fifth slice");
+        assertEquals(150,sign*ColumnOperation.owedOverSlice(sign*150,asked,seconds),0);
     }
     /**
      * W0 of batch 2026-11-23-column-fence-lag: a feed step from 0.25 to 0.5 mol/s (a feed loop's plan lifted) on a running

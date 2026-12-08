@@ -110,13 +110,15 @@ class PlaceholderJunctionTest extends PortFixture {
         assertFalse(graph.reservoirs().get(1).inventory().placeholder(),"the fitting the generator drives is minted on what it sends");
     }
 
-    /** A junction built on a fluid the island holds (an air-filled tank's air, ConvertersTest's fittings) keeps that guess. */
-    @Test void aJunctionBuiltOnAFluidIsNoPlaceholder() {
+    /** A junction no source drives is a placeholder whatever it was built on: here a fluid the island holds (an air-filled
+     * tank's air, ConvertersTest's fittings), between two voids and behind a shut flow valve (batch
+     * 2026-12-08-flow-valve-pocket-hold, O4; before, it kept that fluid as its guess and was no placeholder). */
+    @Test void aJunctionNoSourceDrivesIsAPlaceholderWhateverItWasBuiltOn() {
         var air=nitrogenAt(101325);
         var graph=PassiveNetwork.mintJunctions(new PassiveNetwork(List.of(new PassiveNetwork.Reservoir(1,1,air,PassiveNetwork.NodeKind.VOID),
                 new PassiveNetwork.Reservoir(2,0,air,PassiveNetwork.NodeKind.JUNCTION),new PassiveNetwork.Reservoir(3,0,air,PassiveNetwork.NodeKind.VOID)),
                 List.of(new PassiveNetwork.Pipe(10,0,1,PIPE),new PassiveNetwork.Pipe(11,1,2,List.of(PIPE),new FlowControl.ControlValve(FlowControl.ValveSource.MASS_FLOW,0,SENSOR,1)))),model);
-        assertFalse(graph.reservoirs().get(1).inventory().placeholder(),"a fitting no source drives, built on a fluid, is no placeholder");
+        assertTrue(graph.reservoirs().get(1).inventory().placeholder(),"a fitting no source drives, built on a fluid, is a placeholder");
     }
 
     @Test void aCarriedJunctionKeepsItsMark() {
