@@ -157,6 +157,15 @@ the main thread on 2026-12-08 (the owner: "decide by yourself tonight"); a Fable
   attack needs strong acid after the caustic and base, so hot neutral water draws none; the record neutralises acid on
   hard water at once, after the caustic. 26 classes (213 tests) and 5 GameTests passed; the rest of select's 1225 lines
   waits for the final lane. No moved reference. Review in `BUILD_REVIEW.md`, Q7.
+- 2026-12-09: WP5 built on `claude/elated-maxwell-67d99e` (`8db9ee629` to `d2ff0ef7a`): the kettle in steam service.
+  The shape field `Service` (shape fields 20, `shapes-20.snbt`); the shell registers as a boiler unit heated by its
+  tubes (`KettleHeat`: a bath at T_sat with the scaled film, the transit taken in step 2). Premise true, no fallback.
+  The 17 to 10 bar duty ratio is 0.8118 (the enthalpy share), not the plan's linear 0.80. GameTest `kettle-steam`
+  passed at its first reading. Open: the stream's duty has no cap, the release does (options A to C, for the owner).
+  Review in `BUILD_REVIEW.md`, WP5.
+- 2026-12-09: WP5 follow-up for WP6 (`104674fc6` to `ff942d086`): `BoilerOperation.Heat.through`, the one wait of a cycle
+  for its heat source; the kettle's transit survives a load in either id order (gate, no fix needed); a loaded kettle's
+  bath is rebuilt from its drum. Review in `BUILD_REVIEW.md`, WP5, follow-up.
 
 ## Code areas (planned)
 

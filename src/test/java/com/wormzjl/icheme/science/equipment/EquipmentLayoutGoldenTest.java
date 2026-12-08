@@ -292,7 +292,8 @@ class EquipmentLayoutGoldenTest {
         // Shape fields 13: a carbon steel shape prints as it did before the material (which places no cell).
         // Shape fields 14: a shape without a demister prints as it did before the field (a pad places no cell).
         // Shape fields 19: a shape without an operating pressure prints as it did before the field (it places no cell).
-        var printed = shape.toString().replace(", feedRate=0.0, washRatio=0.0]", "]").replace(", operatingPressure=0.0]", "]").replace(", exchangerBypass=LEGACY]", "]").replace(", demister=false]", "]")
+        // Shape fields 20: a reboiler kettle (every shape without a steam service) prints as it did before the field.
+        var printed = shape.toString().replace(", service=REBOILER]", "]").replace(", feedRate=0.0, washRatio=0.0]", "]").replace(", operatingPressure=0.0]", "]").replace(", exchangerBypass=LEGACY]", "]").replace(", demister=false]", "]")
                 .replace(", material=CARBON_STEEL]", "]").replace(", baseSpeed=0.0]","]");
         // Shape fields 11: a shape with the default still options prints as it did before they existed.
         if (shape.still().equals(BatchStillOptions.DEFAULT)) printed = printed.replace(", still=" + BatchStillOptions.DEFAULT + "]", "]");

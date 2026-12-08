@@ -249,7 +249,16 @@ public final class BoilerCut implements IslandCoordinator.Ports {
     @Override public boolean ready(long island,PassiveNetwork graph,long start) {
         boolean ready=true;
         for(var node:graph.reservoirs()){var p=mine(node.id());if(p!=null&&!operation.cycledThrough(p.boiler,start))ready=false;}
-        return ready;
+        // A kettle's tube side waits for its drum's cycles through its start, as its ports do (WP5).
+        return ready&&operation.kettles().ready(graph,start,operation);
+    }
+    /**
+     * A kettle's tube side's read of its drum (steam generation batch, plan section 3.4, WP5): the bath of the drum's last cycle
+     * as of the slice start, T_sat and the film {@code 1/(1/h_boil + R)}; no partner while the drum is empty or stopped
+     * ({@link KettleHeat#read}). Null for any other side.
+     */
+    @Override public com.wormzjl.icheme.science.fluid.network.ExchangerRelay.Read heatRead(long side,long partner,long start,double seconds,double transit) {
+        return operation.kettles().read(side,partner,start,operation);
     }
     /** An outlet port island's slices end at its unit's cycle ticks (as a desalter's). */
     @Override public long inputThrough(long island,PassiveNetwork graph,long committed) {

@@ -10,7 +10,8 @@ import com.wormzjl.icheme.science.equipment.design.UnitRatings;
 
 import java.util.List;
 
-/** A kettle reboiler ({@link #build}): bundle 0.5 to 2 m in a shell of 1.6 bundles, tubes three bundles to 10 m long. */
+/** A kettle reboiler ({@link #build}): bundle 0.5 to 2 m in a shell of 1.6 bundles, tubes three bundles to 10 m long; in reboiler
+ * service by default, or in steam service (shape fields 20, {@link EquipmentShape.Service}), the same drawing. */
 final class KettleDesign extends UnitDesign {
     KettleDesign() {
         // minSupport: The kettle's bottom 2 m up leaves a block under its bottom nozzles for their pipes.
@@ -34,10 +35,17 @@ final class KettleDesign extends UnitDesign {
         return new Line("kettle_surface", size(UnitRatings.kettleShell(d)), number(UnitRatings.tubeSurface(d, shape.tangentLength())));
     }
 
+    /**
+     * The kettle's datasheet: its bundle and tubes; in steam service (shape fields 20, steam generation batch, WP5,
+     * {@link EquipmentShape.Service}) a line that says its shell raises steam as a boiler unit: FEED its feedwater, VAPOUR_OUTLET
+     * its steam, LIQUID_OUTLET past the weir its blowdown, no nozzle added.
+     */
     @Override
     public List<Line> datasheet(EquipmentShape shape) {
         double d = shape.diameter(), tubes = shape.tangentLength();
-        return List.of(new Line("bundle", size(d), size(UnitRatings.kettleShell(d))), new Line("tubes", number(tubes), number(UnitRatings.tubeSurface(d, tubes))));
+        var bundle = new Line("bundle", size(d), size(UnitRatings.kettleShell(d)));
+        var surface = new Line("tubes", number(tubes), number(UnitRatings.tubeSurface(d, tubes)));
+        return shape.steamService() ? List.of(bundle, surface, new Line("kettle_steam_service")) : List.of(bundle, surface);
     }
 
     /**

@@ -1059,6 +1059,7 @@
   "gui.icheme.vessel.shell": "Shell %s m",
   "gui.icheme.vessel.tubes": "Tubes %s m, surface about %s m²",
   "gui.icheme.vessel.bundle": "Bundle %s m in a %s m shell",
+  "gui.icheme.vessel.kettle_steam_service": "Steam service: the shell raises steam from its feedwater, the tubes' stream heats it",
   "gui.icheme.vessel.bay": "Bay %s × %s m, bundle face %s m²",
   "gui.icheme.vessel.bank": "%s bays in parallel × %s in series",
   "gui.icheme.vessel.fans": "%s fans of %s m per bay, %s %% of its bundle",
