@@ -698,7 +698,10 @@ Every new fact goes through `rules/saves.md`; `FORMATS.md` rows change in the sa
   - the intake's contents use the spec's existing `contents` field.
 - **Shape fields 20,** append-only with defaults: kettle `Service` (REBOILER); the `SHELL_BOILER` kind and its heater;
   `ColumnComponents` `coolerKind` (EXCHANGER); the towers' two nozzles (a layout change).
-- **State format 57:** each boiler unit's cycle state after the desalters', saved apart. No new valve source. No new
+- **State format 57:** the island state's tag rows saved by tag id, not by position (owner, 2026-12-08: "should by
+  name", "no back compat"; WP1). A tag the save lacks reads zero rows; a saved id the model lacks refuses the state. No
+  reader for 56: every world's island state is rebuilt from facts once. Then each boiler unit's cycle state after the
+  desalters', saved apart (WP3). No new valve source. No new
   heat law if WP5's first read holds (section 3.4); the fallback adds one heat tag.
 - **Wire `icheme-41`:** `FluidView.Boiler`, the new channels and handles, the constructor's fields; no compatibility
   work. Main holds `icheme-40` (0.40.4, 2026-12-08); take the next free number at the reservation.
