@@ -1415,6 +1415,7 @@
   "gui.icheme.assembly.operation.reactions.none": "none active",
   "gui.icheme.assembly.operation.reaction.chloride_hydrolysis": "Chloride hydrolysis",
   "gui.icheme.assembly.operation.reaction.caustic_in_water": "Caustic in water",
+  "gui.icheme.assembly.operation.reaction.hardness_in_water": "Hardness in water",
   "gui.icheme.assembly.operation.reaction.caustic_on_oil": "Caustic on oil",
   "gui.icheme.assembly.operation.reaction.asphaltene_reaction": "Asphaltene cracking",
   "gui.icheme.assembly.operation.reaction.resin_reaction": "Resin cracking",
