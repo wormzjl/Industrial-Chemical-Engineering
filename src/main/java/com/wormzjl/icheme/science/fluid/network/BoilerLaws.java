@@ -85,10 +85,12 @@ public final class BoilerLaws {
      * The blowdown rate, kg/s: the dissolved salts' flow decision ({@code InventoryControl.target} on the salts held, kg/s)
      * over their concentration {@code c} (kg per kg of liquid water), from 0 to {@code B_max}.
      */
-    public static double blowdown(double tagFlow,double concentration,double capacity) {
+    public static double blowdown(double tagFlow,double concentration,double capacity){return blowdownAtMost(tagFlow,concentration,BLOWDOWN_BOUND*capacity);}
+    /** {@link #blowdown} with its most {@code most} kg/s stated (a cooling tower's, {@link TowerLaws#mostBlowdown}; steam generation batch, WP7). */
+    public static double blowdownAtMost(double tagFlow,double concentration,double most) {
         if(!(tagFlow>0)||!(concentration>0))return 0;
         double b=tagFlow/concentration;
-        return Double.isFinite(b)?Math.min(BLOWDOWN_BOUND*capacity,b):BLOWDOWN_BOUND*capacity;
+        return Double.isFinite(b)?Math.min(most,b):most;
     }
     /**
      * The scale of one cycle's release, kg: κ of the hardness the released steam leaves behind, {@code steam} kg at the drum

@@ -457,7 +457,11 @@ public final class IslandCoordinator {
      * certificates at the next decision point and read the new speed at their next dispatch. */
     public void shaftsMoved(Collection<Long> moved){owned();for(long id:moved)if(islands.containsKey(id))toWake.add(id);}
     /** Installs the running columns' ports. */
-    public void ports(Ports value){owned();ports=Objects.requireNonNull(value);}
+    /**
+     * The units' ports. Islands registered before (a load registers its saved islands first) are weighed again: their slice
+     * bounds and readiness are the ports' ({@link Ports#inputThrough}, {@link Ports#ready}; steam generation batch, WP7).
+     */
+    public void ports(Ports value){owned();ports=Objects.requireNonNull(value);for(var island:List.copyOf(islands.values()))reconsider(island);}
     /**
      * Each island's transformations (batch 2026-11-16-solute-reaction-system, WP4r): the plan its next slice applies, read on
      * the server thread when the command is built ({@link Reactions#plan}). Immutable; {@code TagPlan.EMPTY} for none.
