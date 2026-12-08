@@ -1,6 +1,8 @@
 # Steam generation: water hardness, boiler units, scale and tower control
 
 Status: decided by the owner 2026-12-04: every recommendation of section 7 taken. Ready to build; nothing built.
+Refreshed against main 0.40.4 (`c8db37fe0`) on 2026-12-08: the format numbers, the desalter's safety-valve rules, the
+generic port sites and the readings.
 Third revision (the boiler as a cut unit, no scale kinetics).
 Reviewed 2026-12-04 (`STEAM_GENERATION_REVIEW.md`): the laws of section 3.3 are stated in full, premises P1 to P8 are
 read, section 7.4 holds the owner questions the review raised, and section 8a holds the detail per work package.
@@ -266,6 +268,19 @@ valve source.
   network sees the steam throttled to the delivery pressure.
 - A port's pressure is compiled from the registration. It moves only with a registration revision, never with a
   control plan [code: `DesalterCut.boundaries`, `PassiveStepSolver.ports`].
+- **Sets a safety valve refuses** (main since 0.40.0, owner decision D7 of the Codex GUI and runtime review): the
+  desalter's port nodes stand at `DesalterCut.storedSet(spec)`, the stored set unless a fitted safety valve refuses it
+  (`FluidDeviceSpec.setRefused`: a set at or above the valve's set). A refused stored set leaves the ports at the
+  ambient, so the unit takes nothing and its cycle names why (`DesalterCut.pressureRefusal`); a controller's refused
+  plan leaves the stored set in force [code]. The boiler takes the same rule for its delivery pressure and its drum
+  set: each is refused at or above a fitted safety valve's set. The drum set's top, 0.9 of the design pressure, stays
+  below a valve set at the design pressure.
+- **A fitted safety valve** on the desalter is its own boundary node (`DesalterCut.reliefPort`, an identity range apart
+  from the four accounts) at the stored set, behind a `PressureValve` at the valve's set: a closed branch that passes
+  nothing [code: `DesalterCut.boundaries`; the relief's `CutConnection` in `PhysicalFluidTopology`]. The planned
+  boiler layouts have no relief nozzle; one added later compiles the same way. The drum's own pressure is no node, so
+  such a valve cannot see it: overpressure stays DRUM_PRESSURE_HIGH with the heat cut (Q2 for a kettle; the firing at
+  0 for a fired drum).
 - The throttle superheats only from a drum well above its delivery pressure: 17 bar to 4.5 bar gives 22 K (section
   1.4); 0.2 bar at 10 bar gives 0.26 K [tab].
 - The feed pump must reach the design pressure, whatever the drum's pressure is.
@@ -294,6 +309,11 @@ islands have booked through its tick; arithmetic on the server thread):
 5. Scale: of the hardness the released steam leaves behind, κ H per kg of steam, at most the hardness the drum holds,
    moves from the drum's tags to the scale. The rest stays as sludge in the drum water.
 6. Blow down by the blowdown law, into the blowdown account: drum liquid at h_f with its share of every tag and solid.
+   That share is `DesalterOperation` step 7's per-draw rule (`held × min(1, fractions[AQ])`, main since 0.40.2) where
+   all the drum's liquid is aqueous: the blowdown's water over the drum's liquid water. The steam draws no aqueous
+   phase and takes no dissolved tag, as the desalter's oil outlet takes none. The desalter's two outlets draw from the
+   phases as they stood before either drew (0.40.3); the boiler keeps its order (release, scale, blowdown) on purpose:
+   the release changes the drum, and the blowdown carries the water the release left.
 7. Plan the next cycle: the feed target, the firing, the fuel target.
 8. Hand the wall the drum's state and the mid-wall metal temperature `T_mid` (`Integrity.unitBooked`).
 
@@ -554,8 +574,8 @@ Every new fact goes through `rules/saves.md`; `FORMATS.md` rows change in the sa
   `ColumnComponents` `coolerKind` (EXCHANGER); the towers' two nozzles (a layout change).
 - **State format 57:** each boiler unit's cycle state after the desalters', saved apart. No new valve source. No new
   heat law if WP5's first read holds (section 3.4); the fallback adds one heat tag.
-- **Wire `icheme-34`:** `FluidView.Boiler`, the new channels and handles, the constructor's fields; no compatibility
-  work. The code holds `icheme-33` today; `FORMATS.md` still names it as the next one (fixed in WP11).
+- **Wire `icheme-41`:** `FluidView.Boiler`, the new channels and handles, the constructor's fields; no compatibility
+  work. Main holds `icheme-40` (0.40.4, 2026-12-08); take the next free number at the reservation.
 - **Data with no identity:** the two solute records and the water rule's `contents` (the rule's revision moves).
 - **Corpus images:** one for the boiler section (`compat/fluid/schema-37-boilers`), one for the shape fields
   (`shapes-20.snbt`) [rules/saves.md].
@@ -753,8 +773,8 @@ if it reads false, the package stops and reports. Paths are under `src/main/java
   `rules/saves.md`, `rules/engine-schedule.md`; for WP4 and WP7 `rules/equipment.md` and the `models-and-sfx` skill;
   for WP8 the `gui-creation` skill.
 - **Numbers, reserved on `main` before the first code commit** (`COLLABORATION.md`, "Numbers"; one documentation
-  commit that adds the rows to `FORMATS.md`): state format 57, protocol `icheme-34`, shape fields 20. No facts
-  schema number (section 3.10).
+  commit that adds the rows to `FORMATS.md`): state format 57, protocol `icheme-41`, shape fields 20 (main at 0.40.4
+  holds state 56, `icheme-40` and shape fields 19; recheck at the reservation). No facts schema number (section 3.10).
 - **Hot files with one writer at a time:** `PhysicalFluidTopology`, `PhysicalRegistry`, `FluidWorldAuthority`,
   `IslandCoordinator`, `FluidFacts`, `FluidCheckpointCodec`, `FlowControl`, `EquipmentShape`, `ProcessUnit`,
   `ColumnOperation`. WP3, WP5 and WP7 touch the first two: they run one after the other.
@@ -780,6 +800,12 @@ if it reads false, the package stops and reports. Paths are under `src/main/java
     `PortPlan.tags`]; the liquid hopper takes the same path;
   - `runtime/fluid/Placement.waterIntake`: the spec's `contents` from the `minecraft:water` rule;
   - `TagUnits`, `StockContents` (TDS and conductivity readings), the composition card [premise: not opened].
+    Main since 0.40.2 has a Free water group in the Contents table (`StockContents.of`; package A of the
+    2026-12-07-contents-readings batch): the water's rows per kg of free water, salt as sodium chloride (the basis of
+    the TDS law's 1.648), the pH last and computed from those rows. Hardness, dissolved salts, TDS and conductivity
+    join that group; the two new tags stay out of the pH (neutral salts [cand]). The scope reads (`TankOutlets.leaving`,
+    `TankOutlets.contents`) take a stock's moles times its phase share and a junction's water on its buffer (findings
+    F1 and F7 of that batch).
 - **Laws:** TDS = `hardness` + `dissolved_salts` + 1.648 `salt`, per kg of the stock's liquid water; conductivity
   TDS/0.7 µS/cm.
 - **First step (measurement, no code):** on the world of `CoolingTowerRuntimeTest`, read `SolverDiagnostics.tagPasses`,
@@ -794,7 +820,8 @@ if it reads false, the package stops and reports. Paths are under `src/main/java
   - `ConversionRuleTest`: the contents parse; an unknown tag is refused;
   - `ConvertersTest`: a fill's stream carries 110 and 110 mg/kg; the mB balance is unchanged;
   - `WaterIntakeOutfallTest`: the intake states its contents; an outfall books them as left;
-  - `StockContentsTest`: TDS with the 1.648 factor; conductivity;
+  - `StockContentsTest`: TDS with the 1.648 factor; conductivity; the four rows in the Free water group and its pH
+    unchanged by the two tags; `ContentsTableTest`;
   - `MaterialCatalogTest`: the two records load; a record without `maximum_per_kg_carrier` is refused;
   - `TagTransportTest`, two new cases: an open basin with an `ATMOSPHERE` loss keeps its dissolved tags; a junction
     that holds only steam passes the water's tags with its flow (P2);
@@ -831,16 +858,25 @@ if it reads false, the package stops and reports. Paths are under `src/main/java
 
 Steps, each its own commit:
 
-1. **A code move (references exact).** New `runtime/fluid/UnitPorts`: `identity(device, slot, far)` and `slot(node)`,
-   the arithmetic of `DesalterCut.identity` and `port` (four slots a device; one identity range serves both units,
-   since device identities differ).
-   - The registry's and the compiler's generic sites (a port node's owner, its ambient seed, its guarded end:
-     `PhysicalRegistry` lines 204, 670, 716; `PhysicalFluidTopology` lines 793, 823) test `UnitPorts`.
-   - Each cut serves only its own units. `DesalterCut`'s loops (`ready`, `inputThrough`, `plans`, `booked`; lines
-     291 to 325 and 423 to 431) run for every node `port` names [code]; they must skip a port whose device is no
-     desalter unit, and `BoilerCut`'s the reverse, or a boiler's node gets a desalter run and a second plan.
-   - `PhysicalRegistry.outlets` (line 138) keeps the desalter's four valves under `DesalterCut.cut(r)` and adds
-     the boiler's under `BoilerCut.cut(r)`; lines 213, 560 and 610 test either.
+1. **A code move (references exact).** New `runtime/fluid/UnitPorts`: `identity(device, slot, far)`, `slot(node)`,
+   `reliefPort(device)` and `reliefOwner(node)`, the arithmetic of `DesalterCut` (`BASE + 8 device + 2 slot + (far ?
+   0 : 1)`, four slots a device; a safety outlet at `RELIEF_BASE + device` with `RELIEF_BASE = BASE/2`, a range
+   apart). One identity range serves both units, since device identities differ.
+   - The generic sites test `UnitPorts`. Line numbers are main's at 0.40.4 (`c8db37fe0`); they moved since the
+     plan's first read:
+     - `PhysicalRegistry`: `desalterPortOwner` (line 383, a process port's or a safety outlet's owner) and its users,
+       the port owners' loop (211, 395) and the replacement ports' (697); `portCompounds`' loop (746);
+     - `PhysicalFluidTopology`: the cut's `CutConnection`s (591, and 594 for the relief), the ambient seed (855),
+       the guarded end (886 to 899);
+     - `FluidWorldAuthority`: the port compounds (3007);
+     - `runtime/control/PlantSources` (the DCS plant sheet, new in 0.40.0): `islandNodes` (about 224) and
+       `desalterNode` (about 466) map a unit's port nodes to its tile. A boiler's ports need the same, or its lines
+       show as open runs.
+   - Each cut serves only its own units. `DesalterCut`'s loops (`ready` line 340, `inputThrough` 361, `plans` 366,
+     `booked` 472) run for every node `port` names [code]; they must skip a port whose device is no desalter unit,
+     and `BoilerCut`'s the reverse, or a boiler's node gets a desalter run and a second plan.
+   - `PhysicalRegistry.outlets` (line 142) keeps the desalter's four valves under `DesalterCut.cut(r)` and adds
+     the boiler's under `BoilerCut.cut(r)`; lines 220, 586 and 636 test either.
    - Proof: `DesalterCutTest`, `DesalterOperationTest`, `DesalterControlsTest`, exact.
 2. **Facts.**
    - `FluidDeviceSpec`, appended after the desalter's seven fields and written when one is not 0:
@@ -859,14 +895,14 @@ Steps, each its own commit:
    classes [premise: the classes its nozzles register with]. `PhysicalFluidTopology.unitVessel` takes any vessel whose
    every listed valve is a unit's, not only the desalter's four. `BoilerCut.boundaries`: the pressures of section
    3.3's table. A kettle's shell in steam service compiles no node and no pool (`PhysicalFluidTopology`, about
-   lines 207 to 211).
+   lines 217 to 226 at 0.40.4).
 4. **New `science/fluid/network/BoilerTable`** (pure): the table of section 3.3, `closure(water, energy, volume)`,
    `releaseTo(water, energy, volume, floor)`, `energyAt(water, volume, pressure)`.
 5. **New `science/fluid/network/BoilerLaws`** (pure): `release`, `firing`, `feed`, `blowdown` (on
    `InventoryControl.target`), `scale`, `midWall` (S6: `T_sat + q'' (1/h_boil + R + t/(2 k_w))`), with the constants
    of section 3.3.
 6. **New `runtime/fluid/BoilerCut implements IslandCoordinator.Ports`** and **`BoilerOperation`**, joined with
-   `Ports.both` in `FluidWorldAuthority` beside the desalters (about line 222).
+   `Ports.both` in `FluidWorldAuthority` beside the desalters (about line 243 at 0.40.4).
    - `ready`, `inputThrough`, `booked`, `decide`, the logs and the wakes: `DesalterCut`'s, on `UnitPorts`.
    - The feed's plan: the level law's target (no `room`: the cycle takes the account whole).
    - The steam's plan: `min(cap, m/(2C))`; the blowdown's: `DesalterCut.outletRate`'s form.
@@ -912,7 +948,9 @@ Steps, each its own commit:
   destroyed account, and `Releases`' list of burner sources [premise, review finding F23].
 - **Files:**
   - `EquipmentShape.Kind.SHELL_BOILER` (appended); new `science/equipment/ShellBoilerDesign extends UnitDesign`
-    (nozzles FEEDWATER, STEAM, BLOWDOWN, FUEL, the solids pair, the terminal; the look by the main thread);
+    (nozzles FEEDWATER, STEAM, BLOWDOWN, FUEL, the solids pair, the terminal, each placed through
+    `u.radialNozzle(ProcessUnit.radial(...), r, n)`, the one radial nozzle rule `KettleDesign` uses since 0.40.0; the
+    look by the main thread);
   - the heaters' shared owner: a code move out of `Stills` in its own commit; `StillRuntimeTest` and the still's
     tests stay exact;
   - `ElectricStores.Kind.BOILER` (appended), with the desalter field's draw and booking pattern;
@@ -933,6 +971,9 @@ Steps, each its own commit:
 - **First read:** `ExchangerCoupling` and `PassiveStepSolver.couple`: how a side whose partner is a pool books and
   debits the heat in transit, and which fields of `ExchangerRelay.Read` a bath partner needs [premise]. If a bath
   answered by a unit is not honoured, build the fallback of section 3.4 and state it in the batch review.
+- **The shell's nozzles:** steam service adds none. The kettle's three shell nozzles serve the unit: FEED as
+  FEEDWATER, VAPOUR_OUTLET as STEAM, LIQUID_OUTLET (past the weir) as BLOWDOWN [cand] [code: `KettleDesign`'s roles
+  at 0.40.4]. A nozzle added later goes through `u.radialNozzle`.
 - **Files:** `EquipmentShape` and `KettleDesign` (the shape field `Service`, by name, default `REBOILER`); the
   registration of a kettle (in steam service the shell registers with the boiler's spec fields, heater `PROCESS`,
   area `UnitRatings.tubeSurface`, and no pool); `BoilerCut.heatRead` (the bath: T_sat and the film of the unit's last
@@ -995,8 +1036,8 @@ Steps, each its own commit:
 - **WP9:** the sheet's steam generator unit and the towers' rows; the sheet's water hardness (default 110 mg/kg).
 - **WP10:** the chapter of section 3.12. `boiler_state` fires from `FluidNetwork.deliver`, as `still_state` does
   [code]; its condition: the drum within 2 % of its set and a steam rate above 0 [cand].
-- **WP11:** the `merge-prep` skill; `FORMATS.md` (and its stale line: the next protocol after `icheme-33`); the code
-  guide's new chapter `steam-generation.md`; the translation commit.
+- **WP11:** the `merge-prep` skill; `FORMATS.md`; the code guide's new chapter `steam-generation.md`; the translation
+  commit.
 
 ## 9. Ruled out, and why
 

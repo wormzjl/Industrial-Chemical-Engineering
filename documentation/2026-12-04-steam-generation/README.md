@@ -6,7 +6,7 @@ a hot stream or a column pumparound. A shell boiler is fired by solid fuel, fuel
 a makeup float valve and a blowdown valve. The batch adds a Field Guide chapter.
 
 Status: decided 2026-12-04. The owner took every recommendation of plan section 7 (S1 to S6, T1 A, Q1 to Q6). Ready to
-build; nothing is built.
+build; nothing is built. Refreshed against main 0.40.4 on 2026-12-08.
 
 ## Documents
 
@@ -74,6 +74,16 @@ build; nothing is built.
 - 2026-12-04: bulk, surface and metal temperatures told apart (owner's question). New S5: the water fouling row picked
   by the side's hottest wall cell (`HeatSide.wallTemperature`), not the stream. New S6: a boiler's overheating judged
   on the mid-wall metal, the steel's own drop included (540 °C at R 0.00143, not 0.0016).
+- 2026-12-08: main (0.40.4) merged into the branch (one INDEX row conflicted); the plan refreshed against it, no
+  decision changed:
+  - protocol `icheme-41` (main holds `icheme-40`); state 57 and shape fields 20 are still free;
+  - the desalter's safety-valve rules (0.40.0): a set at or above a fitted valve's set is refused (`storedSet`), and
+    the relief is a closed boundary of its own; the boiler takes both;
+  - WP3's `UnitPorts` carries the relief range; the moved call sites restated, and the DCS plant sheet's
+    (`PlantSources`) added;
+  - the blowdown's tag share is `DesalterOperation` step 7's per-draw rule (0.40.2); the readings join the Contents
+    table's Free water group;
+  - the kettle's shell nozzles mapped (FEED, VAPOUR_OUTLET, LIQUID_OUTLET); new nozzles through `radialNozzle`.
 
 ## Code areas (planned)
 
