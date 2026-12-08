@@ -153,6 +153,11 @@ the main thread on 2026-12-08 (the owner: "decide by yourself tonight"); a Fable
 - 2026-12-08: WP3's level law fixed (`7d771f8f9`): it paired the level's change with the last cycle's feed and
   alternated (1.27 and 0.17 kg/s on 0.68); now the feed holds within 0.5 % and the drum its set. The due GameTests
   (12 batches) passed. Review in `BUILD_REVIEW.md`, WP3, (d).
+- 2026-12-09: the follow-up "cut-unit outlets certify" (`9f32016b9`, `5e3b44411`): the certified steam line's hold was a
+  port-state defect (a steam account on the dew line re-flashed as liquid by T and P; now the PH state); the plan's
+  reads and wakes are the island's saved state, an island's own booking no longer wakes it, outlets are checked at each
+  cycle and against their take; the certification streak is saved, so the EXACT continuation is bit for bit; gate 7
+  certifies. Review in `BUILD_REVIEW.md`, WP3, "Follow-up: cut-unit outlets certify".
 
 ## Code areas (planned)
 
@@ -173,8 +178,7 @@ the main thread on 2026-12-08 (the owner: "decide by yourself tonight"); a Fable
 - The build: WP4 to WP11, Q7 B with the `hardness_in_water` record (plan sections 7.5, 8 and 8a); WP1, WP2, WP3 and WP12
   merged into the batch branch (`BUILD_REVIEW.md`).
 - The Fable review of the whole batch, before the merge.
-- The follow-up "cut-unit outlets never certify" (`BUILD_REVIEW.md`, WP3): both units' self-wake and a certified line's
-  hold after an edit.
+- The follow-up "cut-unit outlets certify" is built (2026-12-09); what it leaves is in its "Left" list.
 - The soil's anchors to read at their sources: the USGS salinity classes and the USDA soil reaction classes (plan
   section 10).
 - Two papers (plan section 10) to put κ on data.

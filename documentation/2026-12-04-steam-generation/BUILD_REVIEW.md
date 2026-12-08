@@ -516,6 +516,153 @@ passed. No JUnit test reaches `FluidWorldAuthority`'s boiler wiring or the worke
   thread's decision). The follow-up, its own package after WP3, fixes both units' wakes
   together, diagnoses the cold re-solve of a certified line after an edit, and flips gate 7 to certifying.
 
+### Follow-up: cut-unit outlets certify (2026-12-09, same sub-thread, from batch tip `ea70d168f`)
+
+#### Mechanism [read and measured, before any fix]
+
+- **(a) Why the outlets' self-wake exists [read].** `woken(key, now, tick)` queues a dated wake for every island whose
+  last plan read the account `key` at a mass that `now` leaves by more than `DEADBAND·max + TRACE_KG` (1e-3, 1e-9 kg);
+  `flushWakes` hands it to `IslandCoordinator.movedAt`. Three bookings call it: a cycle's credit or take (`moved`:
+  `BoilerCut` line 216, outlets; `DesalterCut` line 304, every nozzle), an island's own booking (`credit`: `BoilerCut`
+  line 400, outlets; `DesalterCut` line 524, every nozzle), and an inlet's rate change (`replanned`). For a certified
+  island `movedAt` materialises to the tick and ends the certificate: that is the wake's purpose, a replay must not run
+  on a plan whose input moved (an account the cycle refilled or emptied). For an awake island it only drops the interval
+  evidence (`Certificates.inputsChangedAt`). The booking-time call reads the island's own debit as an input change: the
+  account leaves the slice-start read by the slice's take (steam: 0.426 kg/s over a 5-tick slice from 7.18 kg is 1.5 %,
+  15 times the deadband), so the evidence drops every slice and the refusal stays "first qualifying interval".
+- **What certification needs from a port node [read].** `Certificates.qualify` compares two consecutive accepted
+  intervals; a generator owns no stock (`Summary.moles[n]` null), so it enters only through the flows and the discrete
+  check (a fixed node's inventory, T and P must repeat exactly). The port's plan reaches the graph through
+  `PassiveStepSolver.ports`: the generator is restated only when its composition or enthalpy leaves the deadband
+  (`ENTHALPY_DEADBAND` · R · T), the valve only when the target leaves `VALVE_DEADBAND`. A steady account therefore keeps
+  the graph, and a steady outlet can certify once nothing else drops the evidence.
+- **How a replay treats a port's plan [read].** `materialise` replays the certificate's base interval: the generator
+  stands at the base's state, the flows at the base's averages; the span is booked through `coupling.booked` to
+  `ports.booked`, so the cut debits the account at the base's rate and enthalpy. No plan is made during a replay.
+- **(b) The held case, replayed once [measured].** The one-line `credit` change (the steam wake off) and gate 3, with a
+  scratch trace of the stalled Newton's rows and of the pass start; one uncertified run of the same gate for the start
+  it is compared with; the saved image `tmp/boiler-hold/before-step/` read, not solved. Logs in this worktree's
+  `tmp/cut-certify/`.
+  - *The state the cold re-solve starts from.* The edit at tick 6000 rebuilds the island from the certified island's
+    replayed graph (certified since 4937, base interval [4837, 4937], horizon 6837, junction 95.25 mol of saturated
+    vapour at 453.107 K, generator 283.2 mol of vapour at 453.109 K, h 4307.614 J/mol). `ports` restates the steam
+    generator from the plan: the account at tick 6000 holds 398.54 mol at h = 4307.529 J/mol, 0.085 J/mol under the
+    base's saturated vapour, so at the port's 10 bar it lies on the dew line: the PH equilibrium gives T = 453.10889522 K
+    with a vapour volume fraction of 0.99999999. `enthalpyTemperature` keeps only that temperature, and `flashTP` at the
+    saturation temperature of a pure component cannot tell the phases apart: it returned saturated liquid, 49 239 mol in
+    the generator's volume (the blowdown generator's exact T and moles: the same flash). The island's own junction stands at
+    95.25 mol (the image); 1933.6 mol is the failing pass's seed, after the restated generator. The uncertified run at the same tick starts from a vapour generator (492.26 K, 255.7 mol) and a vapour
+    junction (7.93 mol).
+  - *The port's plan against the header's take.* Identical in both runs: S_cap = basis/2C = 0.8522 kg/s (account
+    7.17985 kg), against 0.4261 kg/s before the edit and 0.7102 after. The plan is not the cause.
+  - *Where the line search stalls.* The junction's rows (`PhaseLayout.junctionRows`): the first pass (two-phase
+    junction, 6 unknowns) stalls on the enthalpy row, 227.3; the last, after 12 line-search stalls and 8 iteration
+    limits down the substep refinement, on the amount normalisation row `Σn/amountScale − 1` = −4.629, the enthalpy row
+    next (1.69), the junction iterate at 224 K and 8.6 bar. The header junction must take the enthalpy of saturated
+    liquid arriving at 0.71 kg/s and more.
+- **So.** The hold is a port-state defect: a pure-component outlet whose account lies in
+  or on the two-phase dome at the port's pressure is restated as liquid. Physically a steam outlet is saturated vapour
+  at quality 1 − 1e-8; the generator should hold the PH state's phase split. 0.085 J/mol is outside `ENTHALPY_DEADBAND` · R · T
+  (1e-5 × 8.314 × 453 = 0.038 J/mol), so the restatement comes at the first plan after any certificate end, an edit or
+  the horizon's revalidation alike. The awake run is no clean reference either: at the same tick its generator stood
+  at 492.26 K, which steam from a 454 K drum cannot be [candidate, not traced: a slice with a liquid generator debits
+  at −32 156 J/mol, not +4 308, and leaves the difference in the account].
+
+#### The fix (the main thread approved the `ports` edit, 2026-12-09)
+
+- **The port's state (`PassiveStepSolver.ports`).** Where the T,P re-flash misses the account's enthalpy (the existing
+  `atEnthalpy` test), the generator holds the PH equilibrium's state, its phase split kept, scaled to its volume
+  (`equilibriumState`); where the re-flash passes, nothing changes. Outlets that take the branch: a pure fluid at its
+  saturation line, the boiler's steam (on the dew line, the hold's case) and blowdown (drum liquid flashing at the port,
+  quality about 0.08 %). A mixture's PH temperature reproduces its PH state under the T,P flash, so the columns' and the
+  desalter's outlets keep the old branch [read, not instrumented].
+- **The wakes (both cut units).** A plan's reads are the island's state (`IslandCoordinator.portRead`, by port
+  identity, saved with the island; the dated wakes too, `portWake`, `flushPortWakes`), so a certified island is still
+  woken after a load. An island's own booking no longer wakes it; other readers still are (the desalter's wash ← crude).
+  The plan's inputs move at the cycle: `moved` as before, and `cycled` compares each outlet account's readers at every
+  cycle tick, so a cycle that credits nothing (BOIL_DRY, firing 0) still wakes a certified outlet. Each plan states its
+  bound on its own account (the near port's identity): an outlet's take over a cycle, which the account must cover, and
+  a desalter inlet's room threshold `r T`, past which its own arrivals close the room it planned with.
+- **The outlets that take their whole account** (the blowdown, the desalter's oil and brine) aim at `TAKE_MARGIN`
+  (1 − 1e-6) of it, and their plan's bound (`PortPlan#most`) is their own rate, so no valve target standing within the
+  deadband above the plan (0.12 % measured, a FACTS load) takes more than the account a certified island replays.
+  Before, with no outlet certified, an awake slice's cap bounded it.
+- **A desalter inlet's set is a read** (`5e3b44411`). The crude set and the wash ratio (0 where the pressure set refuses)
+  a plan multiplied by its room are read on a key of their own (the port identity with bit 62 flipped), and each
+  decision compares them with the unit's sets now (`setsMoved`): a control loop's plan moves them with no booking
+  (`DesalterControlsTest`: a certified crude island kept 20 kg/s after the loop planned 10).
+- **The saved logs.** Each booking writes the unit's saved state's logs (`BoilerUnit.State`, `DesalterUnit.State`), not
+  only the cycle's save: a save between cycles carried an account with bookings its log lacked, and `asOf` read the
+  crude account 63 kg against 27 after a load (an old defect; no island certified across a save before).
+- **Exact continuation.** The island state appends (format 57, tagged records, absent in older images) the certification
+  streak (count, last interval's start and starting graph, its plan; the interval's end is the committed tick and its
+  result the last result) and the port reads with the pending wake. `Certificates.inputsChanged` touches the island when
+  it drops evidence, so a cached unit never keeps a dropped streak. `BoilerCutTest` is bit for bit again (its
+  `BOILER_CONTINUATION` print removed); `DesalterCutTest`'s EXACT continuation stays 0 and 0 (a lockstep of 6000 ticks,
+  every account equal at every tick, run once for the diagnosis).
+- **Tests changed.** Gate 7 is `theSteamIslandCertifiesAtASteadyLoad`: certified at tick 6001, 200 cycles, no hold, no
+  overdraw or clamp, the steam at its load. Gate 3 records that the steam island stands certified at the step. Both cut
+  tests take the store's save before reading `before` (a save materialises a certified island) and `DesalterCutTest`
+  materialises both worlds before the continuation's comparison (the reads after the load materialised one).
+
+#### Edits beside other packages (for the merge)
+
+- `FluidCheckpointCodec`: the island state only: `islandState` (writer, after the certificate fields) and the island
+  reader (after the certificate fields), `APPENDED_STREAK`/`APPENDED_PORT_READS`, the plan reader split into a count
+  overload, the class javadoc's state sentence. Nothing in the topology's state (WP7 appends the cooling towers there).
+- `BoilerCut`: `credit` (signature and wake), `woken`, `read`/`take`, `cycled`, `decide` (one call), `flushWakes`,
+  `give` (reads, take, bound), `outletRate`, `retire`. Not `ready` or `heatRead` (WP5).
+- `BoilerOperation`, `DesalterOperation`, `FluidFacts`: not touched.
+
+#### Step 4: the certified feed line [measured, a probe not kept]
+
+The feed island certifies (tick 4047, the small drum at 0.8 `S_cap`; on gate 3's large drum it is awake at the step:
+the level law's feed moves 0.4 % per cycle, past the 1e-3 deadband). An edit of the feed line's generator (20 to 18
+bar) at the certified island: no hold, no overdraw, no clamp, the feed 0.7092 kg/s 40 cycles later. An inlet is a void:
+no generator is restated.
+
+#### Moved references
+
+| Reference | Old | New | Bound |
+|---|---|---|---|
+| Gate 3, followed after (ticks) | 5 (uncertified) | 4 (certified at the step) | ≤ 2 cycles (40) |
+| Gate 7 | runs uncertified (−1) | certified at 6001 | certifies |
+| Gate 4, blowdown ratio | 0.03806140594425384 | same, bit for bit | ±3 % |
+| UNIT_STEADY oil (kg/s) | 19.742082879396996 | 19.742082898405222 | 1 % |
+| UNIT_STEP lag (ticks) | 232 | 233 | test's |
+| UNIT_DEAD_END crude account, t ≥ 16000 (kg) | 351.2749 | 350.0000 | the valve shut (unchanged) |
+| UNIT_DEAD_END crude account, t ≤ 12000 (kg) | 27.0 | 0.0 | none |
+| UNIT_LOAD oilBefore (kg/s) | 19.738677196650386 | 19.738677215895606 | 1 % |
+| UNIT_LOAD FACTS oilAfter (kg/s) | 19.740514230269742 | 19.74069863833763 | 1 % |
+| UNIT_SALT heldOil (kg) | 0.04932 → 0.04302 | 0.04666 → 0.04035 | none (an account's level) |
+
+The old values are `tmp/wp3/lane1-xml/` (WP3's run); the gate-3 old value is WP3's (d).
+
+#### Tests [measured]
+
+| Run | What | Result |
+|---|---|---|
+| Replay | the held case once (steam wake off, gate 3), with a scratch trace of the stalled rows; one uncertified run of the same gate; the image `before-step` read | the mechanism above |
+| select 1 | `select --since ea70d168f` (before `5e3b44411`): 620 test, 49 holdGates, 2 equipmentGates PICK lines | 2826 tests, 1 failed (`DesalterControlsTest`, the set read, fixed in `5e3b44411`); holdGates green; equipmentGates from cache |
+| select 2 | `select --since 9f32016b9`: 448 test, 35 holdGates, 2 equipmentGates PICK lines | test 314 classes, 2041 tests, 0 failed; holdGates 9 classes, 82 tests, 0 failed; equipmentGates up to date |
+| GameTests | `runFluidGameTestServer -PfluidGameTestBatches=` the 12 batches of WP3's run plus `tutorial-unit` | all 13 required tests passed |
+| Probes | not kept: the certified feed line's edit (step 4); the desalter's islands over 40000 ticks | as stated; below |
+
+`select` also names the regression step (due) and the campaign (due): the final lane's, not run.
+
+#### Left
+
+- **The desalter's outlets certify, and do not stay certified** [measured, probe]: oil at tick 537, brine at 538, nothing
+  overdrawn; after the next wake they refuse "a fixed node changed": the credits' composition drifts, so `ports`
+  restates the generator each slice and the discrete check wants a fixed node exactly repeated. A port generator
+  restated within a tolerance is a design question (the evidence's rule), for the owner or a later package.
+- **The wash island never certifies** ("first qualifying interval"): its plan reads the crude account's mass, which the
+  crude island's every booking moves. Its plan uses the crude arrival rate and its own room; a bound read as the
+  inlets' would let it certify. Not an outlet: outside this follow-up.
+- The steam island's horizon lies about 1 M ticks past its base in gate 7's run, so no revalidation was run; gate 3 is
+  the certificate end with the restated generator.
+- The awake run's 492 K steam generator (a candidate above) is not traced.
+
 ### Left out
 
 - The `hardness_in_water` record and Q7 (the brief). FUEL burning and NO_FUEL (WP4): the fuel plan is 0 and gate 6
