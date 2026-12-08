@@ -85,9 +85,13 @@ public final class WaterCard implements Card {
         String salts = Chain.fill(tr.apply(KEY + ".salts"), Long.toString(Math.round(1e6 * concentrated(BlowdownCase.FEED_SALTS, x))));
         String steam = Chain.fill(tr.apply(KEY + ".steam"), Math.round(100 * x) + " %");
         c.text(m.cut(steam, w), x0, area.y() + 3, STEAM);
+        // Each reading wraps beside its key where the card is narrow.
+        var hardLines = m.wrap(hardness, tw - 8);
+        var saltLines = m.wrap(salts, tw - 8);
+        int saltY = ty + hardLines.size() * 10 + 4;
         c.fill(tx, ty + 2, tx + 4, ty + 6, HARD);
-        c.text(m.cut(hardness, tw - 8), tx + 8, ty, Palette.TEXT);
-        c.fill(tx, ty + 16, tx + 4, ty + 20, SALT);
-        c.text(m.cut(salts, tw - 8), tx + 8, ty + 14, Palette.TEXT);
+        for (int i = 0; i < hardLines.size(); i++) c.text(m.cut(hardLines.get(i), tw - 8), tx + 8, ty + i * 10, Palette.TEXT);
+        c.fill(tx, saltY + 2, tx + 4, saltY + 6, SALT);
+        for (int i = 0; i < saltLines.size(); i++) c.text(m.cut(saltLines.get(i), tw - 8), tx + 8, saltY + i * 10, Palette.TEXT);
     }
 }

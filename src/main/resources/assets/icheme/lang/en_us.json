@@ -5280,6 +5280,7 @@
   "tutorial.icheme.card.blowdown.row.heat": "Heat lost",
   "tutorial.icheme.card.blowdown.row.fouled": "Time to fouled",
   "tutorial.icheme.card.blowdown.hours": "%s h",
+  "tutorial.icheme.card.blowdown.limit": "More than the blowdown valve gives at full load",
   "tutorial.icheme.term.pumparound": "pumparound",
   "tutorial.icheme.term.pumparound.def": "The tower's cooling loop: it draws liquid out, cools it and returns it higher up.",
   "tutorial.icheme.term.contents": "contents",

@@ -44,6 +44,8 @@ class SteamCardsTest {
             water = k.blowdown();
         }
         assertThrows(IllegalArgumentException.class, () -> BlowdownCase.of(BlowdownCase.FEED_SALTS));
+        assertEquals(.12, Blowdown.MOST_BLOWDOWN, 1e-12, "B_max at the design load");
+        assertTrue(card.at(1 / 9.0).blowdown() > Blowdown.MOST_BLOWDOWN && card.at(2 / 9.0).blowdown() < Blowdown.MOST_BLOWDOWN, "500 and 1000 mg/kg pass the valve's limit, 1500 does not");
     }
 
     @Test

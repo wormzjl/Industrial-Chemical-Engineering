@@ -558,8 +558,18 @@ Start commit `ea70d168f` (the batch tip; the select base). Commits, in order:
   5000 mg/kg in steps of 500 (`BoilerLaws.TDS_MIN`, `TDS_MAX`). It shows cycles, blowdown, heat lost and process
   hours to FOULED from plan 1.3's balance on `BoilerLaws.KAPPA`, `SCALE_DENSITY`, `SCALE_CONDUCTIVITY`,
   `KETTLE_FLUX` and `FoulingLaw.FOULED`, with steam-table enthalpies at 10 bar.
+- **The blowdown valve's limit on the card.** The unit blows down at most `B_max` = 0.1 `S_cap`. At the design load,
+  `S_cap`/1.2, that is 12 % of the steam (`Blowdown.MOST_BLOWDOWN`). On intake water a 500 mg/kg target asks 28.2 %
+  and 1000 mg/kg asks 12.4 %, so those two positions would give HIGH_TDS. The card draws their blowdown bar red and,
+  where there is room, adds "More than the blowdown valve gives at full load". From 1500 mg/kg up (7.9 %) the card
+  is within the limit.
+- **Renders.** `SteamRender` draws the two cards on their own (`steam-card-*-bare.png`, at the 330 by 140 and 176 by
+  120 card areas of `CardViewTest`, light and dark) before the guide's page. The first renders showed cut text in the
+  narrow area ("Hardness: 110", "Cycles of conce"). Fixed: the readings wrap, and the labels stand over full-width
+  bars where they do not fit in half the width. Seen again, nothing cut. The guide's own frames (`steam-step-*`,
+  `steam-card-*`, the terms) wait for WP4's page.
 
-### The blowdown card against plan 1.3 [measured, `SteamCardsTest`]
+### The blowdown card against plan 1.3 [calc on `BlowdownCase`'s formula; `SteamCardsTest` holds each within its tolerance]
 
 | Target mg/kg | Cycles | Blowdown % of steam | Heat lost % | Hours to FOULED | Plan row |
 |---|---|---|---|---|---|
@@ -579,11 +589,12 @@ Start commit `ea70d168f` (the batch tip; the select base). Commits, in order:
 | the kettle's steam service (`KettleDesign.service`), its words "bypass" and "drum pressure" | step `kettle` (the page exists now) | WP5 | not yet |
 | the tower's float valve and blowdown valve, "makeup" | step `towers` | WP7 | not yet |
 | the boiler page's words: drum pressure, delivery pressure, set pressure | step `steam` | WP3 (built), WP8 (page) | WP3 checked |
+| the shell boiler's heated area per rating (the card assumes duty over 40 kW/m², `KETTLE_FLUX`) | the hours to FOULED on the card (505 h at the default) | WP4 | not yet |
 
 ### Tests [measured]
 
 - Added classes run by name (`test`, `--max-workers=4`, the record init script, picks in `tmp/wp10/picks-added.txt`):
-  `BoilerConditionTest` 3/3 and `SteamCardsTest` 3/3, at `4ae8b1b28`.
+  `BoilerConditionTest` 3/3 at `4ae8b1b28`; `SteamCardsTest` 3/3 again after the valve-limit check was added.
 - `select --since ea70d168f` after `testClasses` picks test 419/791, holdGates 7/12 and equipmentGates 14/44, with no
   FULL line. It is not run yet. Every class that loads `GuideFile` fails until WP4 adds the page
   `equipment_shell_boiler` (`GuideFile` refuses an unknown page), and `GuideCoverageTest` needs the kind. The run goes
@@ -597,5 +608,7 @@ Start commit `ea70d168f` (the batch tip; the select base). Commits, in order:
   one is a download (parent's decision, asked).
 - **The renders.** `SteamRender` (`renderTutorialGuide -PtutorialGuideOnly=steam`) waits for WP4's page, like every
   guide render.
+- **The code guide** (`tutorial.md`): the criteria list, the chapter count and the test counts (`GuideCoverageTest` 13,
+  the new classes). Left to WP11's code guide update.
 - **Not in this chapter.** No card for the throttle's superheat, and no softener step (no softener exists; the next
   package).
