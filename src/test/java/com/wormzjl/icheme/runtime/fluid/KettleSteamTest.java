@@ -256,6 +256,52 @@ class KettleSteamTest {
     }
 
     /**
+     * WP6: a kettle in steam service whose shell a column's pumparound serves takes its heat from the column's source
+     * ({@link BoilerOperation#columns}), not from its tubes' transit: here a stand-in source gives 200 kW whatever is asked
+     * (the stream sets the duty), and the drum's firing reads it. While the source has not cycled through ({@code through}
+     * false) the drum's cycle waits; it resumes when the source has.
+     */
+    @Test
+    void aKettleAColumnsPumparoundServesTakesItsHeatFromTheColumnsSource() {
+        var rig = rig(10.2e5, HeatUnit.Control.OFF, false);
+        var op = rig.w.boilers.operation();
+        double duty = 2e5, seconds = rig.w.coordinator.time().seconds(BoilerOperation.CYCLE_TICKS);
+        int[] gives = {0};
+        boolean[] through = {true};
+        op.columns(new BoilerOperation.Heat() {
+            public double give(long unit, FluidDeviceSpec.Heater heater, double wanted, long tick) {
+                assertEquals(rig.shell, unit);
+                assertEquals(FluidDeviceSpec.Heater.PROCESS, heater);
+                assertEquals(Double.POSITIVE_INFINITY, wanted, 0, "the stream sets the duty");
+                gives[0]++;
+                return duty * seconds;
+            }
+            public boolean through(long unit, FluidDeviceSpec.Heater heater, long tick) {
+                return through[0];
+            }
+        }, unit -> unit == rig.shell);
+        long takenBefore = op.kettles().taken();
+        // A first cycle to start the drum on its plans (the unit's first cycle after the rig's fill gives nothing); then count.
+        for (int c = 0; c < 21; c++) {
+            if (c == 1) gives[0] = 0;
+            long next = op.nextCycle(rig.shell), stop = rig.w.ledger.onlineTick() + 4 * BoilerOperation.CYCLE_TICKS;
+            while (op.nextCycle(rig.shell) == next && rig.w.ledger.onlineTick() < stop) rig.w.tick();
+            assertNotEquals(next, op.nextCycle(rig.shell), "a cycle by tick " + rig.w.ledger.onlineTick());
+        }
+        System.out.printf(Locale.ROOT, "WP6_KETTLE_SOURCE gives=%d firing=%.0f W kettle_takes=%d %s%n", gives[0], rig.reading().firing(), op.kettles().taken() - takenBefore, line(rig.reading()));
+        assertEquals(20, gives[0], "one give a cycle");
+        assertEquals(duty, rig.reading().firing(), 1e-9 * duty, "the drum's firing is the column's");
+        assertEquals(0, op.kettles().taken() - takenBefore, "the tubes' transit is not taken");
+        through[0] = false;
+        long held = op.nextCycle(rig.shell);
+        for (int k = 0; k < 3 * BoilerOperation.CYCLE_TICKS; k++) rig.w.tick();
+        assertEquals(held, op.nextCycle(rig.shell), "the cycle waits for its source");
+        through[0] = true;
+        for (int k = 0; k < 2 * BoilerOperation.CYCLE_TICKS && op.nextCycle(rig.shell) == held; k++) rig.w.tick();
+        assertTrue(op.nextCycle(rig.shell) > held, "and resumes when the source has cycled through");
+    }
+
+    /**
      * The drum's set moves the duty (plan section 0): the same stream against a 17 bar set and a 10 bar set. The tubes' area
      * pinches the stream's outlet at T_sat (NTU about 14), so the duty is the stream's enthalpy from 300 °C down to T_sat on
      * its own curve: the expected share is (h(300 °C) - h(T_sat,17)) / (h(300 °C) - h(T_sat,10)) at 120 bar, T_sat from the
