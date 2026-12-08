@@ -55,7 +55,7 @@ import java.util.Objects;
 public record EquipmentShape(Kind kind, double diameter, double tangentLength, Orientation orientation, Heading front, int support,
                              @Nullable ColumnTrays trays, List<Connection> connections, ProcessUnit.Bank bank, boolean boot, int outlet, TowerBank towerBank, MachineDuty duty, ExchangerType exchangerType,
                              BatchStillOptions still, Metallurgy material, boolean demister, ExchangerBypass exchangerBypass,
-                             double operatingPressure, double feedRate, double washRatio) {
+                             double operatingPressure, double feedRate, double washRatio, Service service) {
     /** Legacy shells predate construction-time bypass piping. New designs make an explicit selection. */
     public enum ExchangerBypass {
         NONE, TUBE_PAIRED, SHELL_PAIRED;
@@ -67,6 +67,34 @@ public record EquipmentShape(Kind kind, double diameter, double tangentLength, O
         public boolean tube() {
             return this == TUBE_PAIRED;
         }
+    }
+
+    /**
+     * A kettle's service (shape fields 20, steam generation batch, plan section 3.4, WP5): a reboiler, its shell a vessel on
+     * its island boiled by its tubes (the default, every shape before the field); or a steam generator, its shell a boiler
+     * unit off every island, its tubes' process stream the heat source. Saved by name. Not part of the layout: it changes no
+     * cell, nozzle or stamp. A kettle only.
+     */
+    public enum Service { REBOILER, STEAM_GENERATOR }
+
+    /** A shape in its kind's default service ({@link Service#REBOILER}): every shape before shape fields 20. */
+    public EquipmentShape(Kind kind, double diameter, double tangentLength, Orientation orientation, Heading front, int support,
+                          @Nullable ColumnTrays trays, List<Connection> connections, ProcessUnit.Bank bank, boolean boot, int outlet, TowerBank towerBank, MachineDuty duty,
+                          ExchangerType exchangerType, BatchStillOptions still, Metallurgy material, boolean demister, ExchangerBypass exchangerBypass,
+                          double operatingPressure, double feedRate, double washRatio) {
+        this(kind, diameter, tangentLength, orientation, front, support, trays, connections, bank, boot, outlet, towerBank, duty, exchangerType, still, material,
+                demister, exchangerBypass, operatingPressure, feedRate, washRatio, Service.REBOILER);
+    }
+
+    /** This kettle in service {@code value} (shape fields 20, WP5); every other field kept. */
+    public EquipmentShape withService(Service value) {
+        return value == service ? this : new EquipmentShape(kind, diameter, tangentLength, orientation, front, support, trays, connections, bank, boot,
+                outlet, towerBank, duty, exchangerType, still, material, demister, exchangerBypass, operatingPressure, feedRate, washRatio, value);
+    }
+
+    /** Whether this is a kettle whose shell is a boiler unit (WP5). */
+    public boolean steamService() {
+        return service == Service.STEAM_GENERATOR;
     }
 
     /** A shape with no operating pressure (none but a desalter has one). */
@@ -92,7 +120,7 @@ public record EquipmentShape(Kind kind, double diameter, double tangentLength, O
      */
     public EquipmentShape withOperatingPoint(double feed, double ratio) {
         return feed == feedRate && ratio == washRatio ? this : new EquipmentShape(kind, diameter, tangentLength, orientation, front, support, trays, connections, bank, boot,
-                outlet, towerBank, duty, exchangerType, still, material, demister, exchangerBypass, operatingPressure, feed, ratio);
+                outlet, towerBank, duty, exchangerType, still, material, demister, exchangerBypass, operatingPressure, feed, ratio, service);
     }
 
     /**
@@ -102,7 +130,7 @@ public record EquipmentShape(Kind kind, double diameter, double tangentLength, O
      */
     public EquipmentShape withOperatingPressure(double value) {
         return value == operatingPressure ? this : new EquipmentShape(kind, diameter, tangentLength, orientation, front, support, trays, connections, bank, boot,
-                outlet, towerBank, duty, exchangerType, still, material, demister, exchangerBypass, value,feedRate, washRatio);
+                outlet, towerBank, duty, exchangerType, still, material, demister, exchangerBypass, value,feedRate, washRatio, service);
     }
 
     public EquipmentShape(Kind kind, double diameter, double tangentLength, Orientation orientation, Heading front, int support,
@@ -114,7 +142,7 @@ public record EquipmentShape(Kind kind, double diameter, double tangentLength, O
 
     public EquipmentShape withExchangerBypass(ExchangerBypass value) {
         return value == exchangerBypass ? this : new EquipmentShape(kind, diameter, tangentLength, orientation, front,
-                support, trays, connections, bank, boot, outlet, towerBank, duty, exchangerType, still, material, demister, value,operatingPressure,feedRate, washRatio);
+                support, trays, connections, bank, boot, outlet, towerBank, duty, exchangerType, still, material, demister, value,operatingPressure,feedRate, washRatio, service);
     }
     /** A shape with no demister. */
     public EquipmentShape(Kind kind, double diameter, double tangentLength, Orientation orientation, Heading front, int support,
@@ -128,7 +156,7 @@ public record EquipmentShape(Kind kind, double diameter, double tangentLength, O
      * ({@code Separation.DEMISTER}). Not part of the layout: it changes no cell, nozzle or stamp. A drum only.
      */
     public EquipmentShape withDemister(boolean value) {
-        return value==demister?this:new EquipmentShape(kind,diameter,tangentLength,orientation,front,support,trays,connections,bank,boot,outlet,towerBank,duty,exchangerType,still,material,value,exchangerBypass,operatingPressure,feedRate, washRatio);
+        return value==demister?this:new EquipmentShape(kind,diameter,tangentLength,orientation,front,support,trays,connections,bank,boot,outlet,towerBank,duty,exchangerType,still,material,value,exchangerBypass,operatingPressure,feedRate, washRatio, service);
     }
     public EquipmentShape(Kind kind, double diameter, double tangentLength, Orientation orientation, Heading front, int support,
                           @Nullable ColumnTrays trays, List<Connection> connections, ProcessUnit.Bank bank, boolean boot, int outlet, TowerBank towerBank, MachineDuty duty) {
@@ -151,21 +179,21 @@ public record EquipmentShape(Kind kind, double diameter, double tangentLength, O
      * material per structure). The material is not part of the layout: it changes no cell, nozzle or stamp.
      */
     public EquipmentShape withMaterial(Metallurgy value) {
-        return new EquipmentShape(kind,diameter,tangentLength,orientation,front,support,trays,connections,bank,boot,outlet,towerBank,duty,exchangerType,still,value,demister,exchangerBypass,operatingPressure,feedRate, washRatio);
+        return new EquipmentShape(kind,diameter,tangentLength,orientation,front,support,trays,connections,bank,boot,outlet,towerBank,duty,exchangerType,still,value,demister,exchangerBypass,operatingPressure,feedRate, washRatio, service);
     }
     public EquipmentShape withExchangerType(ExchangerType value) {
-        return new EquipmentShape(kind,diameter,tangentLength,orientation,front,support,trays,connections,bank,boot,outlet,towerBank,duty,value,still,material,demister,exchangerBypass,operatingPressure,feedRate, washRatio);
+        return new EquipmentShape(kind,diameter,tangentLength,orientation,front,support,trays,connections,bank,boot,outlet,towerBank,duty,value,still,material,demister,exchangerBypass,operatingPressure,feedRate, washRatio, service);
     }
     public EquipmentShape withTowerBank(TowerBank value) {
-        return new EquipmentShape(kind,diameter,tangentLength,orientation,front,support,trays,connections,bank,boot,outlet,value,duty,exchangerType,still,material,demister,exchangerBypass,operatingPressure,feedRate, washRatio);
+        return new EquipmentShape(kind,diameter,tangentLength,orientation,front,support,trays,connections,bank,boot,outlet,value,duty,exchangerType,still,material,demister,exchangerBypass,operatingPressure,feedRate, washRatio, service);
     }
     /** This batch still with options {@code value} (shape fields 11, batch 2026-11-09-batch-distiller). */
     public EquipmentShape withStill(BatchStillOptions value) {
-        return new EquipmentShape(kind,diameter,tangentLength,orientation,front,support,trays,connections,bank,boot,outlet,towerBank,duty,exchangerType,value,material,demister,exchangerBypass,operatingPressure,feedRate, washRatio);
+        return new EquipmentShape(kind,diameter,tangentLength,orientation,front,support,trays,connections,bank,boot,outlet,towerBank,duty,exchangerType,value,material,demister,exchangerBypass,operatingPressure,feedRate, washRatio, service);
     }
     /** This shape facing {@code value}, every other field kept. */
     public EquipmentShape withFront(Heading value) {
-        return new EquipmentShape(kind,diameter,tangentLength,orientation,value,support,trays,connections,bank,boot,outlet,towerBank,duty,exchangerType,still,material,demister,exchangerBypass,operatingPressure,feedRate, washRatio);
+        return new EquipmentShape(kind,diameter,tangentLength,orientation,value,support,trays,connections,bank,boot,outlet,towerBank,duty,exchangerType,still,material,demister,exchangerBypass,operatingPressure,feedRate, washRatio, service);
     }
     public com.wormzjl.icheme.science.fluid.network.CoolingTower coolingTower() {
         return kind==Kind.INDUCED_DRAFT_COOLING_TOWER
@@ -743,6 +771,8 @@ public record EquipmentShape(Kind kind, double diameter, double tangentLength, O
         Objects.requireNonNull(still, "still");
         if (kind != Kind.BATCH_STILL && !still.equals(BatchStillOptions.DEFAULT)) throw new IllegalArgumentException("Only a batch still has still options");
         if (demister && kind != Kind.DRUM) throw new IllegalArgumentException("Only a drum has a demister");
+        Objects.requireNonNull(service, "service");
+        if (service != Service.REBOILER && kind != Kind.KETTLE) throw new IllegalArgumentException("Only a kettle has a steam service");
         if (operatingPressure != 0 && (kind != Kind.DESALTER || !(operatingPressure >= MIN_OPERATING_PRESSURE && operatingPressure <= MAX_OPERATING_PRESSURE)))
             throw new IllegalArgumentException("Only a desalter has an operating pressure, " + MIN_OPERATING_PRESSURE + " to " + MAX_OPERATING_PRESSURE + " Pa: " + operatingPressure);
         if ((feedRate != 0 || washRatio != 0) && (kind != Kind.DESALTER || !(feedRate >= 0 && feedRate <= MAX_FEED_RATE) || !(washRatio >= 0 && washRatio <= MAX_WASH_RATIO)))

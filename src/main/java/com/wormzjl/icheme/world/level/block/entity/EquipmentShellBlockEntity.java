@@ -723,6 +723,9 @@ public final class EquipmentShellBlockEntity extends ModelledBlockEntity impleme
         // Its design feed rate, kg/s, and wash ratio (D7), each only when it has one.
         if (shape.feedRate() > 0) tag.putDouble("FeedRate", shape.feedRate());
         if (shape.washRatio() > 0) tag.putDouble("WashRatio", shape.washRatio());
+        // A kettle's service (shape fields 20, steam generation batch, WP5) by name, only when it is not a reboiler: absent
+        // reads a reboiler, so every shape keeps the image it had before the field.
+        if (shape.service() != EquipmentShape.Service.REBOILER) tag.putString("Service", shape.service().name());
     }
 
     /**
@@ -781,6 +784,19 @@ public final class EquipmentShellBlockEntity extends ModelledBlockEntity impleme
             else {
                 var repairs = new java.util.ArrayList<>(read.repairs());
                 repairs.add("feed rate " + feed + " kg/s and wash ratio " + ratio + " on a " + read.shape().kind().name().toLowerCase(Locale.ROOT) + " -> none");
+                read = new ShapeRepair.Read(read.shape(), read.retired(), repairs);
+            }
+        }
+        if (read.shape() != null && tag.contains("Service")) {
+            // Shape fields 20: absent is a reboiler with no repair; a name this build does not have, or a service on a structure
+            // that is no kettle, reads a reboiler, a repair.
+            var name = tag.getString("Service");
+            var service = java.util.Arrays.stream(EquipmentShape.Service.values()).filter(v -> v.name().equals(name)).findFirst().orElse(null);
+            if (service != null && (service == EquipmentShape.Service.REBOILER || read.shape().kind() == EquipmentShape.Kind.KETTLE))
+                read = new ShapeRepair.Read(read.shape().withService(service), read.retired(), read.repairs());
+            else {
+                var repairs = new java.util.ArrayList<>(read.repairs());
+                repairs.add("service " + name + " on a " + read.shape().kind().name().toLowerCase(Locale.ROOT) + " -> reboiler");
                 read = new ShapeRepair.Read(read.shape(), read.retired(), repairs);
             }
         }

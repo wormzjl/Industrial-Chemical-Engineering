@@ -71,7 +71,7 @@ final class PathWalk {
         if (unit == null) return null;
         String port = from.port();
         return switch (unit.type()) {
-            case "pump", "compressor", "steam_turbine", "drum", "desalter", "storage_tank" -> unit.id();
+            case "pump", "compressor", "steam_turbine", "drum", "desalter", "storage_tank", "shell_boiler" -> unit.id();
             case "kettle" -> port.equals("tube_out") ? null : unit.id();
             case COLUMN -> port.equals(ColumnUnit.CONDENSER_OUT) || port.equals(ColumnUnit.REBOILER_OUT) || port.startsWith(ColumnUnit.PUMPAROUND) ? null : unit.id();
             case "valve" -> set(unit) ? unit.id() : null;
@@ -99,8 +99,11 @@ final class PathWalk {
         String id = unit.id(), port = to.port();
         var params = unit.params();
         switch (unit.type()) {
+            // A boiler drum's feedwater (batch 2026-12-04-steam-generation WP9) must reach P_high, its feedwater port's pressure.
+            case "shell_boiler" -> end(walk, id, high(params), steps, null, paths);
             case "exchanger", "kettle" -> {
-                if (port.equals("tube_in")) through(walk, id, id, "tube_drop", params.number("tube_drop", 0), streamId, "tube_out", steps, seen, sized, paths);
+                if (port.equals("feed") && SheetSizing.Sizing.steamService(params)) end(walk, id, high(params), steps, null, paths);
+                else if (port.equals("tube_in")) through(walk, id, id, "tube_drop", params.number("tube_drop", 0), streamId, "tube_out", steps, seen, sized, paths);
                 else if (port.equals("shell_in")) through(walk, id, id, "shell_drop", params.number("shell_drop", 0), streamId, "shell_out", steps, seen, sized, paths);
                 else end(walk, id, null, steps, null, paths);
             }
@@ -133,6 +136,15 @@ final class PathWalk {
                 end(walk, id, held == null ? null : held / 1e5, steps, null, paths);
             }
             default -> end(walk, id, null, steps, null, paths);
+        }
+    }
+
+    /** A boiler drum's {@code P_high}, bar: 1.1 times its set ({@code BoilerLaws.high}); null for a door the run refuses. */
+    private static @Nullable Double high(com.wormzjl.icheme.science.flowsheet.Params params) {
+        try {
+            return com.wormzjl.icheme.science.fluid.network.BoilerLaws.high(com.wormzjl.icheme.science.flowsheet.unit.SteamDrum.pressures(params)[0]) / 1e5;
+        } catch (com.wormzjl.icheme.science.flowsheet.FlowsheetFailure refused) {
+            return null;
         }
     }
 

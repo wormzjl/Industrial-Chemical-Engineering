@@ -170,10 +170,13 @@ public final class CorrosionStandard {
         boolean hasOil = oil > TRACE * total && mass > 0 && Double.isFinite(mass);
         boolean isWet = wet > TRACE * total;
         double ph = Double.NaN;
+        boolean strongAcid = false;
         if (isWet && water >= 0 && aqueousMoles != null && kw > 0) {
             double a = (hcl < 0 ? 0 : amount(moles[hcl])) + finite(acidAccountMol), b = (nh3 < 0 ? 0 : amount(moles[nh3])) + finite(baseAccountMol);
             ph = Speciation.acidSidePh(a, b, finite(causticMol), Speciation.ALKALINITY_PER_HARDNESS * amount(hardnessMol),
                     amount(aqueousMoles[water]) * molarMass[water], kw, t);
+            // Q7 B: the same netting (the caustic, then the base up to the acid); hot neutral water reads under the onset.
+            strongAcid = Speciation.netStrongAcid(a, b, finite(causticMol)) > 0;
         }
         boolean steam = false;
         if (water >= 0) {
@@ -183,7 +186,7 @@ public final class CorrosionStandard {
         return new CorrosionDigest(t, isWet, hasOil,
                 hasOil ? sulfurMass / mass : 0, hasOil ? acidMass / mass : 0,
                 partial(moles, h2s, total, p), partial(moles, co2, total, p), partial(moles, so2, total, p),
-                partial(moles, nh3, total, p), partial(moles, o2, total, p), partial(moles, h2, total, p), ph, steam);
+                partial(moles, nh3, total, p), partial(moles, o2, total, p), partial(moles, h2, total, p), ph, steam, strongAcid);
     }
 
     private static double finite(double x) {

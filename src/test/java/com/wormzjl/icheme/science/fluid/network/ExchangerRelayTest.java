@@ -112,4 +112,28 @@ class ExchangerRelayTest {
         assertEquals(due/seconds,ExchangerRelay.plan(small,narrow,null,ExchangerRelay.Read.column(due,seconds,350,0),seconds).heat(narrow.curve(),narrow.inlet(),2),
                 1e-6*due,"no stream, the read before L5: the ceiling alone, the whole due on the same surface");
     }
+    /**
+     * A kettle in steam service (steam generation batch, WP5, plan section 3.4): its tubes read the boiler's drum as a bath at
+     * T_sat whose film is the boiling film behind the scale, 1/(1/h_boil + R). A liquid of 4180 J/kgK, 2 kg/s at 400 K, through
+     * 10 m² of tube films 2000 W/m²K, against a bath at 350 K: clean (h_boil 5000, R 0) UA = 10/(1/2000 + 1/5000) = 14286 W/K;
+     * at R 5e-4 m²K/W the bath film is 1429 W/m²K and UA = 8333 W/K. The heat follows C ΔT (1 − exp(−UA/C)) within the cells'
+     * error (C 8360 W/K: 342.4 and 263.9 kW), the planned UA is the series sum exactly, and the side takes no give-back.
+     */
+    @Test void aBathWhoseFilmHoldsAScaleMovesLessHeatByItsSeriesResistance() {
+        var own=side(10,2000);var stream=new ExchangerRelay.Stream(liquid(2000),h(400),2,own,true);
+        var read=new ExchangerRelay.Read(null,false,0,0,0);
+        double c=2*4180.;
+        for(double r:new double[]{0,5e-4}) {
+            double film=1/(1/5000.+r),ua=10/(1/2000.+1/film);
+            var bath=new ExchangerRelay.Bath(350,film);
+            var planned=ExchangerRelay.plan(own,stream,bath,read);
+            double heat=-planned.heat(stream.curve(),stream.inlet(),2),expected=c*50*(1-Math.exp(-ua/c));
+            assertEquals(expected,heat,.01*expected,"R "+r+": C dT (1 - exp(-UA/C)), UA "+ua+" W/K");
+            assertEquals(ua,planned.conductance().ua(),1e-9*ua,"R "+r+": the planned UA is the tubes' film in series with the bath's");
+            assertEquals(0,planned.giveBack(),0.,"a bath takes the heat in transit itself: the side gives none back");
+        }
+        var clean=ExchangerRelay.plan(own,stream,new ExchangerRelay.Bath(350,5000),read).heat(stream.curve(),stream.inlet(),2);
+        var scaled=ExchangerRelay.plan(own,stream,new ExchangerRelay.Bath(350,1/(1/5000.+5e-4)),read).heat(stream.curve(),stream.inlet(),2);
+        assertTrue(Math.abs(scaled)<.8*Math.abs(clean),"the scale cuts the duty: "+scaled+" against "+clean+" W");
+    }
 }

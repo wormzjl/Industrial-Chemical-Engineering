@@ -113,6 +113,10 @@ class EquipmentShapeCompatTest {
         shapes.add(EquipmentShape.drum(2, 6, Orientation.HORIZONTAL, Heading.EAST, EquipmentShape.defaultSupport(2, Orientation.HORIZONTAL)).withDemister(true));
         // Shape fields 19 (batch 2026-11-24-test-world-desalter, D0): a desalter with its operating pressure (V-101's sizing).
         shapes.add(EquipmentShape.unit(Kind.DESALTER, 4.5, 11, Heading.NORTH, 0).withOperatingPressure(1.421e6));
+        // Shape fields 20 (steam generation batch, WP5): a kettle in steam service.
+        double kettle = UnitDesign.of(Kind.KETTLE).minSize();int tubes = UnitDesign.of(Kind.KETTLE).defaultLength(kettle);
+        shapes.add(EquipmentShape.designed(Kind.KETTLE, kettle, tubes, Heading.EAST, ProcessUnit.defaultSupport(Kind.KETTLE, kettle, tubes), ProcessUnit.Bank.ONE, 0)
+                .withService(EquipmentShape.Service.STEAM_GENERATOR));
         return shapes;
     }
 
@@ -266,6 +270,42 @@ class EquipmentShapeCompatTest {
         var read = EquipmentShellBlockEntity.readShape(pump);
         assertFalse(read.shape().demister());
         assertEquals(List.of("demister on a pump -> none"), read.repairs());
+    }
+
+    /**
+     * A kettle's service (shape fields 20, steam generation batch, WP5): saved by name only off its default, read with no
+     * repair; not part of the layout; absent reads a reboiler; on a structure that is no kettle, or a name this build does not
+     * have, it reads a reboiler, a named repair.
+     */
+    @Test
+    void aKettlesServiceIsSavedByNameAndIsNoPartOfTheLayout() {
+        double size = UnitDesign.of(Kind.KETTLE).minSize();int length = UnitDesign.of(Kind.KETTLE).defaultLength(size);
+        var reboiler = EquipmentShape.designed(Kind.KETTLE, size, length, Heading.EAST, ProcessUnit.defaultSupport(Kind.KETTLE, size, length), ProcessUnit.Bank.ONE, 0);
+        assertEquals(EquipmentShape.Service.REBOILER, reboiler.service());
+        assertFalse(saved(reboiler).contains("Service"), "a reboiler keeps the image it had before the field");
+        var steam = reboiler.withService(EquipmentShape.Service.STEAM_GENERATOR);
+        assertTrue(steam.steamService());
+        var tag = saved(steam);
+        assertEquals("STEAM_GENERATOR", tag.getString("Service"));
+        var read = EquipmentShellBlockEntity.readShape(tag);
+        assertEquals(steam, read.shape());
+        assertTrue(read.repairs().isEmpty(), read.repairs().toString());
+        assertEquals(ShapeRasterizer.legacyStamp(reboiler), ShapeRasterizer.legacyStamp(steam), "the service is not part of the layout");
+        assertEquals(ShapeRasterizer.layoutRevision(reboiler), ShapeRasterizer.layoutRevision(steam));
+        assertEquals(ShapeRasterizer.layout(reboiler).shell(), ShapeRasterizer.layout(steam).shell());
+        assertEquals(reboiler.nozzles().stream().map(EquipmentShape.Nozzle::role).toList(), steam.nozzles().stream().map(EquipmentShape.Nozzle::role).toList(), "steam service adds no nozzle");
+        assertEquals(ShapeRasterizer.ports(reboiler), ShapeRasterizer.ports(steam));
+        var old = tag.copy();old.remove("Service");
+        assertEquals(reboiler, EquipmentShellBlockEntity.readShape(old).shape());
+        var unknown = tag.copy();unknown.putString("Service", "NO_SUCH_SERVICE");
+        var repaired = EquipmentShellBlockEntity.readShape(unknown);
+        assertEquals(reboiler, repaired.shape());
+        assertEquals(List.of("service NO_SUCH_SERVICE on a kettle -> reboiler"), repaired.repairs());
+        var drum = saved(EquipmentShape.drum(2, 4, Orientation.VERTICAL, Heading.NORTH, 2));drum.putString("Service", "STEAM_GENERATOR");
+        var onDrum = EquipmentShellBlockEntity.readShape(drum);
+        assertEquals(EquipmentShape.Service.REBOILER, onDrum.shape().service());
+        assertEquals(List.of("service STEAM_GENERATOR on a drum -> reboiler"), onDrum.repairs());
+        assertThrows(IllegalArgumentException.class, () -> EquipmentShape.unit(Kind.EXCHANGER, 1.5, 6, Heading.EAST, 3).withService(EquipmentShape.Service.STEAM_GENERATOR));
     }
 
     /** A constructor's draft keeps its demister across a save and a load and a form switch, and builds it only on a drum. */
@@ -424,7 +464,7 @@ class EquipmentShapeCompatTest {
             for (var key : tag.getAllKeys()) {
                 var less = tag.copy();less.remove(key);
                 var below = EquipmentShellBlockEntity.belowShapeFields(less);
-                if (List.of("Material", "Demister", "Components", "Turns", "Operating", "OperatingPressure", "Name").contains(key)) {
+                if (List.of("Material", "Demister", "Components", "Turns", "Operating", "OperatingPressure", "Service", "Name").contains(key)) {
                     assertNull(below, key + " is optional: " + shape);
                     continue;
                 }
@@ -757,9 +797,9 @@ class EquipmentShapeCompatTest {
      * column's member counts; 7: a column's water trim count and its air-then-water condenser; 8: a machine's design
      * point; 11: a batch still's options; 12: what holds a column's vacuum top; 13: the material of construction; 14: a
      * drum's demister; 15: a column's clean hydraulic reference; 16: designer specifications by assembly slot; 19: a
-     * desalter's operating pressure).
+     * desalter's operating pressure; 20: a kettle's service).
      */
-    private static final int SHAPE_FIELDS = 19;
+    private static final int SHAPE_FIELDS = 20;
 
 
     /**
@@ -774,7 +814,7 @@ class EquipmentShapeCompatTest {
             var written = Path.of("build/compat/equipment/shapes-" + SHAPE_FIELDS + ".snbt");Files.createDirectories(written.getParent());
             var lines = new ArrayList<String>();
             for (var shape : everyKind()) {
-                var entry = new CompoundTag();entry.put("Saved", saved(shape));entry.putString("Expected", shape.toString().replace(", feedRate=0.0, washRatio=0.0]", "]").replace(", operatingPressure=0.0]", "]"));lines.add(entry.toString());
+                var entry = new CompoundTag();entry.put("Saved", saved(shape));entry.putString("Expected", shape.toString().replace(", service=REBOILER]", "]").replace(", feedRate=0.0, washRatio=0.0]", "]").replace(", operatingPressure=0.0]", "]"));lines.add(entry.toString());
             }
             Files.write(written, lines, StandardCharsets.UTF_8);
             fail("No corpus file of shape fields " + SHAPE_FIELDS + ": copy " + written.toAbsolutePath() + " to " + current);
@@ -789,8 +829,9 @@ class EquipmentShapeCompatTest {
                     var tag = entry.getCompound("Saved");
                     var read = EquipmentShellBlockEntity.readShape(tag);
                     assertNotNull(read.shape(), file + ": " + line);
-                    // Shape fields 19: a shape with no operating pressure prints as it did before the field.
-                    String expected = entry.getString("Expected"), shown = read.shape().toString().replace(", feedRate=0.0, washRatio=0.0]", "]").replace(", operatingPressure=0.0]", "]");
+                    // Shape fields 19: a shape with no operating pressure prints as it did before the field; shape fields 20: so
+                    // does a shape in its default service.
+                    String expected = entry.getString("Expected"), shown = read.shape().toString().replace(", service=REBOILER]", "]").replace(", feedRate=0.0, washRatio=0.0]", "]").replace(", operatingPressure=0.0]", "]");
                     // A machine whose saved design point gives other sizes now reads at them, its design point kept (batch
                     // 2026-12-04-test-world-pump-control, owner D1 "re-derive size"): the 125 mm discharge takes the pump of
                     // 120 m³/h saved at 0.15 m. The repair is named and only the sizes differ from what was saved.

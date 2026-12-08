@@ -105,6 +105,10 @@ class DesalterCutTest {
         long oilNode = DesalterCut.identity(id, DesalterCut.Nozzle.OIL, true);
         double oil = planned(w, island(w, id, DesalterCut.Nozzle.OIL), oilNode);
         double capacity = DesalterOperationTest.SMALL.fluidGeometry().capacity();
+        // The store's save first: a save materialises any certified island (an outlet island certifies at a steady load), which
+        // books its span on the unit's accounts.
+        var store = FluidCheckpointStore.memory();
+        store.commit(store.prepare(new FluidCheckpointCodec.Checkpoint(w.entries()), java.util.Optional.of(w.ledger.snapshot()), w.ledger.onlineTick(), key -> key.on(w.model)));
         var before = w.ledger.desalter(id);
         assertNotNull(before.state(), "the unit has its cycle state");
         var saved = FluidCheckpointCodec.decodeTopology(FluidCheckpointCodec.encodeTopology(w.ledger.snapshot()), w.ledger.onlineTick(), k -> w.model);
@@ -113,8 +117,6 @@ class DesalterCutTest {
         sameHoldings(before, after, "round trip");
         sameState(before.state(), after.state(), "round trip");
         // The whole checkpoint through the store: loaded exactly, and (another state format) rebuilt from its facts.
-        var store = FluidCheckpointStore.memory();
-        store.commit(store.prepare(new FluidCheckpointCodec.Checkpoint(w.entries()), java.util.Optional.of(w.ledger.snapshot()), w.ledger.onlineTick(), key -> key.on(w.model)));
         var image = store.image();
         var core = image.core().copy();
         core.putInt("StateFormat", FluidCheckpointCodec.VERSION + 1);
@@ -145,6 +147,8 @@ class DesalterCutTest {
             if (exact) {
                 // The continuation: the world that saved, run on to the same tick, against the one loaded, bit for bit.
                 w.runTo(again.ledger.onlineTick());
+                // Both materialised to the same tick: the reads above materialised the loaded world's certified islands only.
+                w.coordinator.snapshots();again.coordinator.snapshots();
                 var a = w.ledger.desalter(id).contents();
                 var b = again.ledger.desalter(id).contents();
                 double moles = 0, scale = 0;

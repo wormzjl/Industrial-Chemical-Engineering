@@ -490,6 +490,29 @@ class TagTransportTest {
         }
     }
 
+    // 16a. Batch 2026-12-04-steam-generation, plan 3.1a: the tag pass's counters where acid meets hard water (a desalter's
+    // wash), with caustic_in_water alone (the plan before the record) and with hardness_in_water after it; and the pass
+    // without a plan. The at-once records settle after the solve, so they cost no factorization or solve.
+    @Test void hardnessInWaterAddsNoTagPassCounterWhereAcidMeetsHardWater() {
+        var state = vessel(330, 3e5, .3, .3);
+        var graph = new PassiveNetwork(List.of(tank(1, state, stock(state, "acid_chloride", water, 1e-3, "hardness", water, 1e-3, "salt", water, 0.0)), tank(2, vessel(330, 1e5, .1, .1), null)),
+                List.of(new PassiveNetwork.Pipe(3, 0, 1, LINE)));
+        var solved = solve(graph, 5);
+        var before = plan(Map.of(), Map.of(), Map.of(1L, List.of(record("caustic_in_water"))));
+        var after = plan(Map.of(), Map.of(), Map.of(1L, List.of(record("caustic_in_water"), record("hardness_in_water"))));
+        var none = counted(() -> TagTransport.apply(tags, graph, solved));
+        TagTransport.Applied[] out = new TagTransport.Applied[2];
+        var without = counted(() -> out[0] = TagTransport.run(tags, graph, solved, before));
+        var with = counted(() -> out[1] = TagTransport.run(tags, graph, solved, after));
+        System.out.println("HARDNESS_COUNTERS passes, factorizations, solves: no plan " + Arrays.toString(none) + " without the record " + Arrays.toString(without) + " with it " + Arrays.toString(with));
+        assertArrayEquals(without, with, "the record adds no counted work");
+        assertBalanced(tags, graph, out[0]); assertBalanced(tags, graph, out[1]);
+        int acid = tag("acid_chloride"), hardness = tag("hardness");
+        assertEquals(0, out[0].used()[hardness], "without the record the hardness stays");
+        assertTrue(out[1].used()[hardness] > 0, "with it the hardness takes the acid");
+        assertEquals(out[1].used()[hardness], out[1].used()[acid] * 0.10009 / 2 / 0.035453, 1e-15 * out[1].used()[hardness], "1.41159 kg per kg of chlorine");
+    }
+
     // 17. D-r4: a reacting tag costs its own factorization per carrier it is held on; the empty plan none.
     @Test void aReactingTagCostsOneFactorizationPerCarrierAndTheEmptyPlanNone() {
         var donor = vessel(350, 3e5, .5, 0);

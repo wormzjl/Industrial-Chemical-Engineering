@@ -104,14 +104,35 @@ public final class Speciation {
      */
     public static double acidSidePh(double acidMol, double baseMol, double causticMol, double waterKg, double kw) {
         if (!(waterKg > 0) || Double.isInfinite(waterKg) || !(kw > 0) || Double.isInfinite(kw)) return Double.NaN;
-        double a = acidMol > 0 && acidMol < Double.POSITIVE_INFINITY ? acidMol : 0;
-        double base = baseMol > 0 && baseMol < Double.POSITIVE_INFINITY ? baseMol : 0;
-        double caustic = causticMol > 0 && causticMol < Double.POSITIVE_INFINITY ? causticMol : 0;
-        double b = Math.min(base, Math.max(0, a - caustic));
+        double a = amount(acidMol), caustic = amount(causticMol), b = baseIons(acidMol, baseMol, causticMol);
         double c = (a - caustic - b) / waterKg, root = Math.sqrt(c * c + 4 * kw);
         // Above pH 7 (c below 0) the same root without the cancellation: h = 2 Kw / (root - c).
         double h = c >= 0 ? (c + root) / 2 : 2 * kw / (root - c);
         return -DeterministicMath.log10(h);
+    }
+
+    /**
+     * The netting of {@link #acidSidePh(double, double, double, double, double)}: the base's moles that are ions,
+     * {@code b = min(B, max(0, A - C))}, the caustic taking the acid first. An amount below 0 (a debt), NaN or infinite
+     * counts as 0.
+     */
+    static double baseIons(double acidMol, double baseMol, double causticMol) {
+        double a = amount(acidMol), caustic = amount(causticMol);
+        return Math.min(amount(baseMol), Math.max(0, a - caustic));
+    }
+
+    /**
+     * The strong acid a wet stock holds after its bases, mol: {@code A - C - b} of
+     * {@link #acidSidePh(double, double, double, double, double)}'s netting, 0 where the caustic and the base take all of it
+     * (batch 2026-12-04-steam-generation, Q7 B: the acid chloride attack needs it). The bicarbonate alkalinity is not netted.
+     */
+    public static double netStrongAcid(double acidMol, double baseMol, double causticMol) {
+        double net = amount(acidMol) - amount(causticMol) - baseIons(acidMol, baseMol, causticMol);
+        return net > 0 ? net : 0;
+    }
+
+    private static double amount(double x) {
+        return x > 0 && x < Double.POSITIVE_INFINITY ? x : 0;
     }
 
     /**
@@ -159,10 +180,7 @@ public final class Speciation {
         if (!(alkalinityEq > 0)) return acidSidePh(acidMol, baseMol, causticMol, waterKg, kw);
         if (Double.isInfinite(alkalinityEq) || !(waterKg > 0) || Double.isInfinite(waterKg) || !(kw > 0) || Double.isInfinite(kw)
                 || !(kelvin > 0) || Double.isInfinite(kelvin)) return Double.NaN;
-        double a = acidMol > 0 && acidMol < Double.POSITIVE_INFINITY ? acidMol : 0;
-        double base = baseMol > 0 && baseMol < Double.POSITIVE_INFINITY ? baseMol : 0;
-        double caustic = causticMol > 0 && causticMol < Double.POSITIVE_INFINITY ? causticMol : 0;
-        double b = Math.min(base, Math.max(0, a - caustic));
+        double a = amount(acidMol), caustic = amount(causticMol), b = baseIons(acidMol, baseMol, causticMol);
         double s = (caustic + b - a) / waterKg, alkalinity = alkalinityEq / waterKg;
         double k1 = carbonicK1(kelvin), k2 = carbonicK2(kelvin);
         double low = PH_LOW, high = PH_HIGH;
