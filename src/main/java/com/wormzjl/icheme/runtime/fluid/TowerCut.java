@@ -255,7 +255,11 @@ public final class TowerCut implements IslandCoordinator.Ports {
         for(long port:u.ports()){Long island=owner.apply(port);if(island!=null&&!coordinator.through(island,tick))return false;}
         return true;
     }
-    /** Each port island acts on its new plan from the cycle's tick (a port island never certifies, as a boiler's). */
+    /**
+     * Each port island acts on its new plan from the cycle's tick, woken at every cycle whether its plan moved or not, so a
+     * tower's port islands never certify. A boiler wakes a reader only past the deadband ({@code BoilerCut#woken}, follow-up
+     * "cut-unit outlets certify"); the tower has not taken that rule yet (WP7 review, open point).
+     */
     private void wake(TowerUnit u,long tick) {
         var seen=new HashSet<Long>();
         for(long port:u.ports()){Long island=owner.apply(port);if(island!=null&&seen.add(island))coordinator.movedAt(island,tick);}

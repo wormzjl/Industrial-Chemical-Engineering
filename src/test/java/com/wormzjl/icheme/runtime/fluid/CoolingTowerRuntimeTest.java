@@ -199,6 +199,9 @@ class CoolingTowerRuntimeTest {
         final long basin,makeupIn,give,take,blowdownOut,supply,ret;final TowerCut towers;
         final double loop=239,fillRate=1000,fillTds;long filledAt=-1;
         double[] held;double[][] heldTags;double heldMass;
+        /** What each of the unit's ports moved, in its order (makeup in, makeup give, blowdown take, blowdown out): kg, signed as booked (a void's in is below 0), and hardness, kg. */
+        final double[] portKg=new double[4],portHardness=new double[4];
+        int portIndex(long id){return id==makeupIn?0:id==give?1:id==take?2:id==blowdownOut?3:-1;}
         Plant(boolean makeupLine,boolean blowdownLine,boolean sprayMakeup,double startTds) {
             fillTds=startTds;w.runTo(20);
             basin=w.ledger.nextIdentity();double volume=tower.basinVolume();
@@ -245,6 +248,10 @@ class CoolingTowerRuntimeTest {
                 }
                 public void booked(long island,PassiveNetwork graph,long start,long end,PassiveIntervalSolver.Result result) {
                     var m=w.coordinator.model(island);
+                    // The unit's audit: what its ports moved, read off the same bookings it reads.
+                    for(var b:result.boundaries()){int k=portIndex(b.nodeId());if(k<0||b.kind()!=ConservativeTransport.BoundaryTransfer.Kind.EXCHANGE)continue;var n=b.moles();var mw=m.molecularWeights();for(int i=0;i<n.length;i++)portKg[k]+=n[i]*mw[i];}
+                    int hard=m.tagModel().indexOf("hardness");
+                    for(var b:result.tagBoundaries()){int k=portIndex(b.nodeId());if(k<0||hard<0||b.kind()!=ConservativeTransport.BoundaryTransfer.Kind.EXCHANGE)continue;for(double x:b.kg().kg()[hard])portHardness[k]+=x;}
                     for(var b:result.boundaries()) {
                         if(b.kind()!=ConservativeTransport.BoundaryTransfer.Kind.EXCHANGE||filledAt<0||(b.nodeId()!=ret&&b.nodeId()!=supply))continue;
                         if(held==null||held.length!=m.componentCount()){held=new double[m.componentCount()];heldTags=null;}
@@ -310,6 +317,20 @@ class CoolingTowerRuntimeTest {
         assertEquals(p.tower.basinVolume(),s.liquidVolume(),.02*p.tower.basinVolume(),"the basin's level");
         assertEquals(java.util.Set.of(),p.towers.alarms(p.basin));
         assertEquals(0,p.towers.overdrawn());
+        // The unit's audit: each stream's accounts hold exactly what its void took less what its generator gave, in mass and hardness.
+        var u=p.w.ledger.tower(p.basin);var mw=p.w.model.molecularWeights();int hard=p.w.model.tagModel().indexOf("hardness");
+        java.util.function.ToDoubleFunction<TowerUnit.Account> kg=a->PortAccounts.mass(mw,u.held(a).account().moles());
+        java.util.function.ToDoubleFunction<TowerUnit.Account> hardness=a->{var t=u.held(a).tags();if(t==null)return 0;var v=t.byId().get("hardness");if(v==null)return 0;double x=0;for(double y:v)x+=y;return x;};
+        double makeupHeld=kg.applyAsDouble(TowerUnit.Account.MAKEUP)+kg.applyAsDouble(TowerUnit.Account.GIVE),blowdownHeld=kg.applyAsDouble(TowerUnit.Account.BLOWDOWN)+kg.applyAsDouble(TowerUnit.Account.OUT);
+        double makeupMoved=-p.portKg[0]-p.portKg[1],blowdownMoved=-p.portKg[2]-p.portKg[3];
+        System.out.printf(java.util.Locale.ROOT,"WP7_AUDIT makeup in=%.3f given=%.3f held=%.6f blowdown taken=%.3f out=%.3f held=%.6f hardness makeup=%.9f/%.9f blowdown=%.9f/%.9f%n",
+                -p.portKg[0],p.portKg[1],makeupHeld,-p.portKg[2],p.portKg[3],blowdownHeld,p.portHardness[0]-p.portHardness[1],hardness.applyAsDouble(TowerUnit.Account.MAKEUP)+hardness.applyAsDouble(TowerUnit.Account.GIVE),
+                p.portHardness[2]-p.portHardness[3],hardness.applyAsDouble(TowerUnit.Account.BLOWDOWN)+hardness.applyAsDouble(TowerUnit.Account.OUT));
+        assertTrue(-p.portKg[0]>1000&&-p.portKg[2]>1000,"both streams ran");
+        assertEquals(makeupMoved,makeupHeld,1e-9*-p.portKg[0],"the makeup's accounts hold what it took less what it gave");
+        assertEquals(blowdownMoved,blowdownHeld,1e-9*-p.portKg[2],"the blowdown's accounts likewise");
+        assertEquals(p.portHardness[0]-p.portHardness[1],hardness.applyAsDouble(TowerUnit.Account.MAKEUP)+hardness.applyAsDouble(TowerUnit.Account.GIVE),1e-9*Math.max(1e-6,p.portHardness[0]),"the makeup's hardness");
+        assertEquals(p.portHardness[2]-p.portHardness[3],hardness.applyAsDouble(TowerUnit.Account.BLOWDOWN)+hardness.applyAsDouble(TowerUnit.Account.OUT),1e-9*Math.max(1e-6,p.portHardness[2]),"the blowdown's hardness");
     }
 
     /** A blowdown nozzle with no line: the OUT account fills, the blowdown stops, the basin stays salty: BLOWDOWN_HELD and HIGH_TDS. */
