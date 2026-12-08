@@ -1,7 +1,7 @@
 # A flow valve above a filling tank holds its island (2026-12-08)
 
-**Status:** Planned. The hold is diagnosed and counted; a test world shows it (red, on its own branch). The fix plan
-recommends O4; the owner's choice is open and nothing is built.
+**Status:** In progress since 2026-12-08. The owner chose O4; it is being built against the red test world. Nothing
+of the fix is merged.
 
 Found by batch [2026-12-08-valve-law](../2026-12-08-valve-law/README.md): hold-fuzz seed 156 with a flow valve. The
 solver code is `main`'s (0.40.4), so the hold exists there; no stored campaign could reach it.
@@ -47,8 +47,15 @@ In a toy of the pocket each one alone solves every step of the fill. The toy doe
   on `claude/valve-law-seed156-5d1cc1` and is not merged, so this branch stays green. The main thread checked the
   counts against the run's report and that the probe left no change, then wrote `FIX_PLAN.md`.
 
+- 2026-12-08: the owner chose O4 ("Yes, build O4"), which also rules on D46 and D55: a junction the balance leaves
+  undriven is a placeholder, whatever it was built on. The diagnosis thread (Opus, high) builds it on its branch
+  against the red test world: first a split of the 265 junctions into unfeedable and feedable (a gate: above 53
+  feedable it reports before any change, and the main thread decides the rule's scope), then the change in
+  `PassiveNetwork.mintJunctions`, the test world with its end state, the tests `affected.mjs select` picks, one
+  199-seed check with flow valves on, and `O4_BUILD_REVIEW.md`. Its brief is the thread's message of that time.
+
 ## Open items
 
-- The owner's choice (the plan recommends O4) and the ruling on D46 and D55 if O4 is taken.
+- The build of O4 is running; nothing of it is merged.
 - That O4 alone turns the test world green is not shown.
 - The red test world is on its own branch only.
