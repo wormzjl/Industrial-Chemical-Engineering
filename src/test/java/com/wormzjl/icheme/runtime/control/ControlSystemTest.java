@@ -871,7 +871,7 @@ class ControlSystemTest {
             public double limit(long id) { return plan(id, ControlOutput.Kind.BOILER_LIMIT); }
         };
         var saved = new com.wormzjl.icheme.runtime.fluid.FluidDeviceSpec.Boiler(20, 3.26e6, com.wormzjl.icheme.runtime.fluid.FluidDeviceSpec.Heater.FUEL,
-                10e5, 10.2e5, 3000e-6, 1);
+                9e5, 10.2e5, 3000e-6, 1);
         var spec = new com.wormzjl.icheme.runtime.fluid.FluidDeviceSpec(10, 298.15, 101325, new double[]{1}, com.wormzjl.icheme.runtime.fluid.SlurryFeed.NONE, 2.4)
                 .withBoiler(saved);
         assertEquals(10.2e5, com.wormzjl.icheme.runtime.fluid.BoilerCut.drumSet(cut, boiler, spec), "no plan: the saved set");
@@ -897,7 +897,7 @@ class ControlSystemTest {
         assertEquals(1, com.wormzjl.icheme.runtime.fluid.BoilerCut.limitSet(cut, boiler, spec), "the limit's plan left: the saved one");
         plans.scanned(a, Map.of(ControlOutput.of(boiler, ControlOutput.Kind.BOILER_PRESSURE), new HandleWrite.Value(5e5)));
         plans.commit();
-        assertEquals(10.2e5, com.wormzjl.icheme.runtime.fluid.BoilerCut.drumSet(cut, boiler, spec), 1e-6, "the delivery plus 0.2 bar at the least");
+        assertEquals(9.2e5, com.wormzjl.icheme.runtime.fluid.BoilerCut.drumSet(cut, boiler, spec), 1e-6, "the delivery plus 0.2 bar at the least");
 
         plans.retain(Set.of());
         plans.commit();

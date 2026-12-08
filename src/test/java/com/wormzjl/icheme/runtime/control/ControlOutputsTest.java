@@ -126,7 +126,8 @@ class ControlOutputsTest {
         var column = List.of(ControlOutput.Kind.COLUMN_CONDENSER, ControlOutput.Kind.COLUMN_REFLUX, ControlOutput.Kind.COLUMN_REBOILER,
                 ControlOutput.Kind.COLUMN_STEAM, ControlOutput.Kind.COLUMN_DRAW, ControlOutput.Kind.COLUMN_PUMPAROUND);
         var others = List.of(ControlOutput.Kind.CONVERTER_RUN, ControlOutput.Kind.CONVERTER_RATE, ControlOutput.Kind.DESALTER_PRESSURE,
-                ControlOutput.Kind.DESALTER_INTERFACE, ControlOutput.Kind.DESALTER_FEED, ControlOutput.Kind.DESALTER_RATIO);
+                ControlOutput.Kind.DESALTER_INTERFACE, ControlOutput.Kind.DESALTER_FEED, ControlOutput.Kind.DESALTER_RATIO,
+                ControlOutput.Kind.BOILER_PRESSURE, ControlOutput.Kind.BOILER_TDS, ControlOutput.Kind.BOILER_LIMIT, ControlOutput.Kind.TOWER_TDS);
         for (var kind : ControlOutput.Kind.values()) {
             assertEquals(column.contains(kind), kind.column(), kind.name());
             assertEquals(column.contains(kind) || others.contains(kind), kind.setpoint(), kind.name());
@@ -136,7 +137,8 @@ class ControlOutputsTest {
         }
         assertEquals(List.of(Dimension.TEMPERATURE, Dimension.NUMBER, Dimension.NUMBER, Dimension.NUMBER, Dimension.NUMBER, Dimension.NUMBER),
                 column.stream().map(ControlOutput.Kind::dimension).toList());
-        assertEquals(List.of(Dimension.STATE, Dimension.VOLUME_FLOW, Dimension.PRESSURE, Dimension.LEVEL, Dimension.MASS_FLOW, Dimension.FRACTION),
+        assertEquals(List.of(Dimension.STATE, Dimension.VOLUME_FLOW, Dimension.PRESSURE, Dimension.LEVEL, Dimension.MASS_FLOW, Dimension.FRACTION,
+                        Dimension.PRESSURE, Dimension.FRACTION, Dimension.FRACTION, Dimension.FRACTION),
                 others.stream().map(ControlOutput.Kind::dimension).toList());
     }
 
