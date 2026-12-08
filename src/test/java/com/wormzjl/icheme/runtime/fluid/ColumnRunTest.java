@@ -93,6 +93,7 @@ class ColumnRunTest {
      */
     private Rig rig(int lag,Fake solves,boolean steam,boolean blocked,boolean condenser) {
         var world=new EventPathWorld();world.lag=lag;var model=world.model;int m=model.componentCount();
+        if(!Double.isNaN(steamKettle))world.boilers();
         var n2=EventPathWorld.nitrogen().composition();
         var water=new double[m];water[m-1]=1;
         boolean liquid=pumped||feedSolids!=SlurryFeed.NONE;
@@ -131,7 +132,8 @@ class ColumnRunTest {
             world.place(end,64,20,Kind.VOID,Direction.EAST,new FluidDeviceSpec(1,300,200000,water),.05);}
         // The steam line is sized for its 0.1 mol/s (1 cm): a 5 cm valve regulating 6 g/s from 3 to 1.5 bar holds its island (README, open items).
         if(steam){steamSource=world.place(0,64,2,Kind.GENERATOR,Direction.EAST,new FluidDeviceSpec(1,450,300000,water),.05);world.place(1,64,2,Kind.PIPE,Direction.EAST,.01);steamValve=world.place(2,64,2,Kind.VALVE,Direction.EAST,FluidDeviceSpec.nitrogen(world.catalog),.01);}
-        var ops=new ColumnOperation(world.ledger,world.registry,world.coordinator,model);var counting=new Counting(ops,world);world.coordinator.ports(counting);
+        var ops=new ColumnOperation(world.ledger,world.registry,world.coordinator,model);var counting=new Counting(ops,world);
+        world.coordinator.ports(world.boilers==null?counting:IslandCoordinator.Ports.both(counting,IslandCoordinator.Ports.both(world.cut,world.boilers)));
         world.runTo(40);
         // Start: a feed port inside the feed valve, a distillate port inside the product valve.
         long unit=world.ledger.reserve(1);long feed=world.ledger.nextIdentity(),product=feed+1,steamPort=feed+2,tube=condenser?feed+3:0,shell=condenser?feed+4:0;
@@ -157,10 +159,26 @@ class ColumnRunTest {
         if(utility!=null) {
             var passage=com.wormzjl.icheme.science.equipment.HeatSides.tubePassage(.5,3);double area=utilityArea*com.wormzjl.icheme.science.equipment.design.UnitRatings.tubeSurface(.5,3);
             // A stand-in boiler unit's shell (WP6): a side outside the column, its partner held inside, in no island (held by no unit of its own).
+            if(!Double.isNaN(steamKettle)||reboilerKettle) {
+                // A kettle on the pumparound (WP6): its shell (a reservoir partnered with its tubes) the pumparound's side outside
+                // the column, its tubes held by the column. In steam service (joined) the shell is a boiler unit, with its boiler
+                // facts (KettleHeat's); built for a reboiler it has none.
+                double kettleArea=KettleSteamTest.AREA;var geometry=com.wormzjl.icheme.science.equipment.HeatSides.kettleShell(KettleSteamTest.BUNDLE,KettleSteamTest.TUBES);
+                var node=new PhysicalFluidTopology.Position(EventPathWorld.DIM,0,64,KETTLE_Z);
+                var shellDevice=PhysicalFluidTopology.Device.builder(utilityTube,node,Kind.RESERVOIR,Direction.NORTH,new com.wormzjl.icheme.science.fluid.network.PipeResistance.Geometry(1,.05,com.wormzjl.icheme.science.fluid.network.PipeResistance.DEFAULT_ROUGHNESS_METRES,0),new FlowControl.Passive())
+                        .ports(List.of(new PhysicalFluidTopology.Port(node,Direction.WEST,PassiveNetwork.PhasePort.BULK),new PhysicalFluidTopology.Port(node,Direction.NORTH,PassiveNetwork.PhasePort.VAPOR),new PhysicalFluidTopology.Port(node,Direction.SOUTH,PassiveNetwork.PhasePort.LIQUID)))
+                        .heat(new HeatUnit(com.wormzjl.icheme.science.equipment.HeatSides.Unit.KETTLE,com.wormzjl.icheme.science.equipment.HeatSides.Side.SHELL,kettleArea,utilityShell)).build();
+                var spec=new FluidDeviceSpec(geometry.capacity(),298.15,101325,FluidDeviceSpec.nitrogen(world.catalog).composition(),SlurryFeed.NONE,geometry.height(),false,geometry,null);
+                if(!Double.isNaN(steamKettle))spec=spec.withBoiler(new FluidDeviceSpec.Boiler(kettleArea,0,FluidDeviceSpec.Heater.PROCESS,steamKettle-com.wormzjl.icheme.science.fluid.network.BoilerLaws.SET_GAP,steamKettle,KettleSteamTest.TDS,1));
+                edits.add(new WorldTopologyLedger.Edit(utilityTube,new WorldTopologyLedger.Registration(shellDevice,spec,0)));
+                edits.add(new WorldTopologyLedger.Edit(utilityShell,new WorldTopologyLedger.Registration(heatSide(utilityShell,24,com.wormzjl.icheme.science.equipment.HeatSides.tubePassage(KettleSteamTest.BUNDLE,KettleSteamTest.TUBES),
+                        new HeatUnit(com.wormzjl.icheme.science.equipment.HeatSides.Unit.KETTLE,com.wormzjl.icheme.science.equipment.HeatSides.Side.TUBE,kettleArea,utilityTube)).withSuspendedBy(unit),FluidDeviceSpec.nitrogen(world.catalog),0)));
+            } else {
             var outside=heatSide(utilityTube,20,passage,new HeatUnit(com.wormzjl.icheme.science.equipment.HeatSides.Unit.EXCHANGER,com.wormzjl.icheme.science.equipment.HeatSides.Side.TUBE,area,utilityShell));
             edits.add(new WorldTopologyLedger.Edit(utilityTube,new WorldTopologyLedger.Registration(kettle?outside.withSuspendedBy(STAND_IN_HOLDER):outside,
                     preheat?new FluidDeviceSpec(1,feedTemperature,300000,n2):new FluidDeviceSpec(1,utilityTemperature,utilityPressure,water),0)));
             edits.add(new WorldTopologyLedger.Edit(utilityShell,new WorldTopologyLedger.Registration(heatSide(utilityShell,24,passage,new HeatUnit(com.wormzjl.icheme.science.equipment.HeatSides.Unit.EXCHANGER,com.wormzjl.icheme.science.equipment.HeatSides.Side.SHELL,area,utilityTube)).withSuspendedBy(unit),FluidDeviceSpec.nitrogen(world.catalog),0)));
+            }
             last=utilityShell;
         }
         // The air condenser's bank as a powered member (W5): its process side, held, with four fans on its electric store.
@@ -218,6 +236,12 @@ class ColumnRunTest {
      * the unit's cycle driven by the test ({@link StandIn}), its solves {@link #kettleSolves}.
      */
     private boolean kettle;
+    /** The pumparound's side a real kettle in steam service at this drum set, Pa (WP6, joined); NaN: none. */
+    private double steamKettle=Double.NaN;
+    /** The pumparound's side a kettle built for a reboiler (WP6): its shell, no boiler unit. */
+    private boolean reboilerKettle;
+    /** The row the joined kettle's shell stands on. */
+    private static final int KETTLE_Z=40;
     /** What holds the stand-in's side out of every island: no unit of the rig. */
     private static final long STAND_IN_HOLDER=9_999_999L;
     private Utility utility;private double utilityTemperature=450,utilityPressure=300000,utilityValveBore=Double.NaN,utilityBore=.05,utilityArea=1;private boolean utilitySaved=true;
@@ -2395,6 +2419,100 @@ class ColumnRunTest {
         var notice=Condition.find(r.ops().conditions(r.unit()),Condition.PUMPAROUND_SHORT);
         assertNotNull(notice,r.ops().conditions(r.unit()).toString());
         assertEquals(0,notice.index(),"the first pumparound");assertEquals(0,notice.value(),1e-9,"none of its duty taken");
+        assertTrue(r.world().held.isEmpty(),"no island held: "+r.world().held);
+        closesWithDuties(r);
+    }
+    /**
+     * The joined kettle's lines (WP6), as {@code KettleSteamTest}'s: the drum filled to its level at its set, its liquid at the
+     * blowdown target; its FEED from 105 °C water at 20 bar holding 110 mg/kg of dissolved salts and of hardness; its steam
+     * through a mass-flow valve that takes all the steam made into a 5 bar void; its blowdown to the ambient. Then the unit's
+     * heat as {@code FluidWorldAuthority} wires it: {@link PumparoundKettleHeat} for the drums the column serves, the column
+     * waiting on the units' cycles. Returns what the drum took, J, summed at each give.
+     */
+    private double[] steamKettleLines(Rig r,Fake f) {
+        var w=r.world();long shell=r.utilityTube();
+        var op=w.boilers.operation();var heat=new PumparoundKettleHeat(r.ops(),op);double[] took={0};
+        op.columns(new BoilerOperation.Heat() {
+            public double give(long unit,FluidDeviceSpec.Heater heater,double wanted,long tick){double g=heat.give(unit,heater,wanted,tick);took[0]+=g;return g;}
+            public boolean through(long unit,FluidDeviceSpec.Heater heater,long tick){return heat.through(unit,heater,tick);}
+        },heat::serves);
+        r.ops().kettles(new ColumnOperation.Kettles() {
+            public boolean boiler(long device){return w.ledger.boiler(device)!=null;}
+            public long nextCycle(long boiler){return op.nextCycle(boiler);}
+        });
+        // The shell's registration commits, then its drum is filled (KettleSteamTest's order).
+        f.runTo(w.ledger.onlineTick()+20);
+        BoilerOperationTest.prefill(w,shell,com.wormzjl.icheme.science.equipment.HeatSides.kettleShell(KettleSteamTest.BUNDLE,KettleSteamTest.TUBES),steamKettle,KettleSteamTest.TDS,0);
+        double[] water=KettleSteamTest.water(w);int z=KETTLE_Z;
+        w.place(-1,64,z,Kind.PIPE,Direction.NORTH,.05);
+        w.place(-2,64,z,Kind.GENERATOR,Direction.NORTH,new FluidDeviceSpec(1,378.15,20e5,water).withContents(Map.of("dissolved_salts",Map.of("Water",110e-6),"hardness",Map.of("Water",110e-6))),.05);
+        w.place(0,64,z-1,Kind.PIPE,Direction.NORTH,.1);
+        w.place(0,64,z-2,Kind.VALVE,Direction.NORTH,new FlowControl.ControlValve(FlowControl.ValveSource.MASS_FLOW,5,KettleSteamTest.STEAM_VALVE,1),null,.1);
+        w.place(0,64,z-3,Kind.PIPE,Direction.NORTH,.1);
+        w.place(0,64,z-4,Kind.VOID,Direction.NORTH,new FluidDeviceSpec(1,460,5e5,water),.1);
+        w.place(0,64,z+1,Kind.PIPE,Direction.NORTH,.05);
+        w.place(0,64,z+2,Kind.VOID,Direction.NORTH,new FluidDeviceSpec(1,298.15,101325,EventPathWorld.nitrogen().composition()),.05);
+        return took;
+    }
+    /**
+     * WP6, joined: a real column's pumparound (the set 200 W, its draw at 280 °C on the kettle rig's oil) on a real kettle in steam
+     * service at 10 bar, wired as the world wires it. The column serves the shell; the heat the column books is what the drum
+     * took or still owes, to the joule; the drum raises steam; the column books its whole duty with no notice; nothing holds.
+     */
+    @Test void aColumnsPumparoundRaisesSteamInARealKettle() {
+        utility=Utility.PUMPAROUND;openOutlet=true;steamKettle=10e5;
+        var f=kettleSolves(553.15);var r=rig(0,f);f.world=r.world();var took=steamKettleLines(r,f);
+        var op=r.world().boilers.operation();
+        assertTrue(r.ops().serves(r.utilityTube()),"the column serves the kettle's shell");
+        f.runTo(8000);
+        var u=r.world().ledger.column(r.unit());var last=r.ops().last(r.unit());var reading=op.reading(r.utilityTube());
+        double removed=-u.totals().pumparounds(),transit=pumparoundTransit(r);
+        System.out.printf(Locale.ROOT,"WP6_JOINED removed=%.1f J took=%.1f J transit=%.1f J booked=%.2f J/mol status=%s drum: firing=%.1f W steam=%.6f kg/s P=%.0f Pa alarms=%s notices=%s%n",
+                removed,took[0],transit,last.pumparounds()[0]/last.feedMoles(),r.ops().status(r.unit()),reading.firing(),reading.steam(),reading.pressure(),reading.alarms(),reading.notices());
+        assertTrue(removed>10000,"the pumparound removed heat: "+removed+" J");
+        assertEquals(removed,took[0]+transit,1e-9*removed,"the drum took what the column booked, or it is still owed");
+        assertTrue(transit>=0&&transit<=2*pumparoundPerFeed*feedRate*r.world().coordinator.time().seconds(ColumnOperation.CYCLE_TICKS)*(1+1e-9),"at most two cycles owed: "+transit);
+        assertEquals(-pumparoundPerFeed,last.pumparounds()[0]/last.feedMoles(),1e-6*pumparoundPerFeed,"the column books its whole duty");
+        assertNull(Condition.find(r.ops().conditions(r.unit()),Condition.PUMPAROUND_SHORT),r.ops().conditions(r.unit()).toString());
+        assertEquals(pumparoundPerFeed*feedRate,reading.firing(),1e-6*pumparoundPerFeed*feedRate,"the drum's last cycle took the duty");
+        assertTrue(reading.steam()>0,"the drum raises steam: "+reading.steam());
+        assertTrue(r.world().held.isEmpty(),"no island held: "+r.world().held);
+        closesWithDuties(r);
+    }
+    /**
+     * WP6: a column that never starts (its first solve refused, every retry too) leaves its kettle cycling with no heat: the
+     * drum's cycles go on at their ticks, it takes nothing, nothing holds.
+     */
+    @Test void aKettleOnAColumnThatNeverStartsCyclesOnWithNoHeat() {
+        utility=Utility.PUMPAROUND;openOutlet=true;steamKettle=10e5;
+        var f=kettleSolves(553.15);f.fail=j->true;var r=rig(0,f);f.world=r.world();var took=steamKettleLines(r,f);
+        var op=r.world().boilers.operation();
+        f.runTo(500);
+        long first=op.nextCycle(r.utilityTube());
+        f.runTo(3000);
+        long now=r.world().ledger.onlineTick(),next=op.nextCycle(r.utilityTube());
+        System.out.printf(Locale.ROOT,"WP6_NEVER_STARTS first=%d next=%d now=%d took=%.1f J column=%s drum=%s%n",first,next,now,took[0],r.ops().status(r.unit()),op.reading(r.utilityTube()));
+        assertNull(r.ops().run(r.unit()).table,"the column never starts");
+        assertTrue(next>now-BoilerOperation.CYCLE_TICKS,"the drum's cycles keep up: next "+next+" at "+now);
+        assertTrue(next-first>=20*BoilerOperation.CYCLE_TICKS,"twenty cycles and more: "+first+" to "+next);
+        assertEquals(0,took[0],0,"it takes nothing");
+        assertTrue(r.world().held.isEmpty(),"no island held: "+r.world().held);
+    }
+    /**
+     * WP6: a pumparound whose kettle was built for a reboiler (its shell no boiler unit) raises no steam: its cooler takes none
+     * of the duty, PUMPAROUND short at 0 % with its notice naming the service, the feed kept, nothing held, no heat owed.
+     */
+    @Test void aPumparoundOnAReboilerServiceKettleReadsPumparoundShortNamingTheService() {
+        utility=Utility.PUMPAROUND;utilityTemperature=300;openOutlet=true;reboilerKettle=true;
+        var f=kettleSolves(553.15);var r=rig(0,f);f.world=r.world();
+        f.runTo(3000);
+        var notice=Condition.find(r.ops().conditions(r.unit()),Condition.PUMPAROUND_SHORT);
+        System.out.printf(Locale.ROOT,"WP6_REBOILER_KETTLE notice=%s transit=%.1f J status=%s%n",notice,pumparoundTransit(r),r.ops().status(r.unit()));
+        assertNotNull(notice,r.ops().conditions(r.unit()).toString());
+        assertEquals(0,notice.value(),1e-12,"none of its duty taken");
+        assertTrue(notice.text().contains("reboiler service"),notice.text());
+        assertEquals(0,pumparoundTransit(r),0,"no heat owed to it");
+        assertTrue(r.ops().last(r.unit()).alpha()>.99,"the column keeps its feed");
         assertTrue(r.world().held.isEmpty(),"no island held: "+r.world().held);
         closesWithDuties(r);
     }
