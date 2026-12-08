@@ -3,7 +3,7 @@
 Status: decided by the owner 2026-12-04: every recommendation of section 7 taken. Ready to build; nothing built.
 Refreshed against main 0.40.4 (`c8db37fe0`) on 2026-12-08: the format numbers, the desalter's safety-valve rules, the
 generic port sites and the readings.
-Open (2026-12-08), each the owner's: Q7 (section 7.5) and the `hardness_in_water` record (section 3.1a).
+Open (2026-12-08), each the owner's: Q7 and Q8 (section 7.5) and the `hardness_in_water` record (section 3.1a).
 Third revision (the boiler as a cut unit, no scale kinetics).
 Reviewed 2026-12-04 (`STEAM_GENERATION_REVIEW.md`): the laws of section 3.3 are stated in full, premises P1 to P8 are
 read, section 7.4 holds the owner questions the review raised, and section 8a holds the detail per work package.
@@ -218,9 +218,11 @@ Two new `solutes` records, carrier `water`, class `dissolved`, distribution `pro
 - Record fields, as `salt.json` [code]: `schema_version` 1, `id`, `revision`, `source`, `carriers` (`water`), `class`,
   `stranded` (`water`), `molar_mass_kg_per_mol`, `distribution`, and `maximum_per_kg_carrier`, which the catalog
   requires in (0, 1]: 0.05 [cand], the most a stated content may be.
-- Readings per kg of the stock's liquid water: each tag; TDS = hardness + dissolved salts + 1.648 times the crude
-  unit's `salt` on the water. The `salt` tag counts kg of chlorine (0.035453 kg/mol) [code]; 1.648 is NaCl over Cl
-  [calc], so desalter brine reads true. Conductivity = TDS/0.7 µS/cm, display only.
+- Readings per kg of the stock's liquid water: each tag; TDS = hardness + dissolved salts + 1.648 times the chlorine
+  of the crude unit's `salt` and `hydrolysable_chloride` on the water, the free water's salt row today [code:
+  `StockContents`]. Both tags count kg of chlorine (0.035453 kg/mol) [code]; 1.648 is NaCl over Cl [calc], so desalter
+  brine reads true. (The second tag made explicit on 2026-12-08, section 3.13.) Conductivity = TDS/0.7 µS/cm,
+  display only.
 - A boiler's blowdown carries its sludge as `hardness`: the tag means hardness in any form. Its TDS reading then counts
   only `dissolved_salts` and `salt` (the unit states that its hardness is precipitated). The pH counts all of it
   (section 3.1a).
@@ -457,13 +459,13 @@ islands have booked through its tick; arithmetic on the server thread):
   flow plus the error over the horizon, at most 2 `S_cap` [cand]. Without that bound an empty 5 t/h drum asks 150 kg/s
   [calc]. The level is a design fact with no handle: a kettle's bundle top plus 0.1 of the shell's diameter; a shell
   boiler's 0.65 of its diameter (0.69 of its volume [calc]).
-- **Blowdown:** the same law on the dissolved salts the drum holds, T in kg (`dissolved_salts` plus 1.648 `salt`).
-  With c = T over the liquid water and c_t the target: the tag flow is `InventoryControl.target(T, c_t × liquid water,
-  mean tag flow, previous T, elapsed, horizon, outlet)`, and B is that flow over c, from 0 to `B_max` (0.1 `S_cap`
-  [cand]). It needs neither the feed's TDS nor the steam rate, so the towers use it unchanged (section 3.8). At
-  steady state it is `S f/(b − f)`. It is 0 below the target, so a start needs no clamp. Default target 3000 mg/kg
-  (about 4300 µS/cm), inside the ASME and ABMA bands up to 30 bar and the shell boiler range [src 3]; the player
-  sets 500 to 5000.
+- **Blowdown:** the same law on the dissolved salts the drum holds, T in kg (`dissolved_salts` plus 1.648 times the
+  chlorine of `salt` and `hydrolysable_chloride`). With c = T over the liquid water and c_t the target: the tag flow is
+  `InventoryControl.target(T, c_t × liquid water, mean tag flow, previous T, elapsed, horizon, outlet)`, and B is that
+  flow over c, from 0 to `B_max` (0.1 `S_cap` [cand]). It needs neither the feed's TDS nor the steam rate, so the towers
+  use it unchanged (section 3.8). At steady state it is `S f/(b − f)`. It is 0 below the target, so a start needs no
+  clamp. Default target 3000 mg/kg (about 4300 µS/cm), inside the ASME and ABMA bands up to 30 bar and the shell boiler
+  range [src 3]; the player sets 500 to 5000.
 - **Blowdown stops** below the delivery pressure (a cold drum cannot blow down), and while its account holds more
   than 2 C `B_max` (BLOWDOWN_HELD).
 - **Pressures.** The mod has no design pressure (owner, 2026-12-08); the design pressure and temperature package
@@ -701,6 +703,8 @@ Every new fact goes through `rules/saves.md`; `FORMATS.md` rows change in the sa
 - **Wire `icheme-41`:** `FluidView.Boiler`, the new channels and handles, the constructor's fields; no compatibility
   work. Main holds `icheme-40` (0.40.4, 2026-12-08); take the next free number at the reservation.
 - **Data with no identity:** the two solute records and the water rule's `contents` (the rule's revision moves).
+- **The ground (section 3.13):** a `tag:<id>` name in the pollution store's existing lists, no schema number [premise:
+  WP12]; `FORMATS.md`'s pollution row names the prefix.
 - **Corpus images:** one for the boiler section (`compat/fluid/schema-37-boilers`), one for the shape fields
   (`shapes-20.snbt`) [rules/saves.md].
 
@@ -731,6 +735,115 @@ After "Start-up" in `guide.json`, keys under `tutorial.icheme.guide.steam`:
 
 `boiler_state` is a SERVER criterion fired from the scheduled publication to an open boiler page, as `still_state`
 [code]. New kinds get their reference item, page film and lines; the boiler page gets a help tour.
+
+### 3.13 The soil's pH and the water's tags on the ground (owner, 2026-12-08)
+
+The owner: the pH correlates with the soil's pollution; the water's tags reach the ground, the other salts too; the
+intake is not affected.
+
+Today [code]:
+- The spill law (an open vessel's SPILL, a waste outfall, a flare's fallen liquid, a burst vessel) sends each
+  compound's volatile share at 25 °C to the air and leaves the rest as a ground deposit: its toxic and corrosive
+  amounts, its solids as particulate, and each compound that has a hazard term (`Releases.spill`, `Releases.ground`).
+  Water has none, so the tags it carries reach nothing: `Releases.book` reads a tag only for the SO2 its burning makes
+  and for particulate at a gas exit.
+- The ground keeps, per chunk column, one amount and an inventory of compound moles; a compound moves and decays with
+  its column's amount (half-life 4 h, a quarter of that in rain) (`GroundField`). The index is the amount over
+  `GROUND_REFERENCE`. Every effect, the meter and the map read the published snapshot, and `GroundSnapshot.of` is the
+  only reader of `GroundField.index`.
+- The levels: LOW 0.1 (water creatures are exposed; spoiled soil does not recover), MEDIUM 0.3 (growth stops, the
+  surface spoils), HIGH 1, EXTREME 3. The published byte saturates at 5.1 (`Exposure`, `GroundEffects`, `GroundSpoil`,
+  `MapColumns`).
+
+The soil's water: a column holds `REFERENCE_WATER`, 5.68e7 mol (1024 t) [code]. Its natural water is the intake's
+moderate water, hardness 110 mg/kg as CaCO3 and dissolved salts 110 mg/kg as NaCl (section 3.1). At 25 °C section
+3.1a's law gives it pH 8.32 and an alkalinity of 2250 mol per column, which 80 kg of `acid_chloride` (as Cl) or 90 kg
+of NaOH neutralises [calc: `soil.py`].
+
+What reaches the ground (both forms of Q8):
+- A listed tag that leaves at a spill-law source joins that source's deposit: an inventory entry named `tag:<id>`, in
+  moles (the tag's kg over its molar mass), and an amount of `GROUND_REFERENCE` over the tag's reference moles (the
+  amount's unit, air-mole equivalents), on the channel named:
+  - `acid_chloride` and `caustic`: CORROSIVE; `ammonium`: TOXIC;
+  - the salts `hardness`, `dissolved_salts`, `salt` and `hydrolysable_chloride`: TOXIC, counted as TDS;
+  - `coke_fines`, a particulate tag: with the spill's solids, by mass, as at a gas exit [code: `Releases.book`].
+- The sources: an open vessel's SPILL and a waste outfall, whole; a flare's fallen liquid by its share (the unburnt
+  share while the flame burns, all while it is out). No tag leaves with a vent's or a chimney's gas (unchanged).
+- A burst vessel deposits no tags: `FluidWorldAuthority.contents` reads the reservoir's compound moles only [code].
+- The other tags stay out: those bound to a cut (sulfur, nitrogen, the naphthenic acid, nickel, vanadium, asphaltenes,
+  resins, the cracking tags) and the accounts. Nickel and vanadium would have no reference and no reader.
+- A stream's acid in water is its `acid_chloride` tag plus any dissolved HCl compound, and its base the `ammonium` tag
+  plus any NH3 [code: `StockContents`]. The spill law sends both compounds whole to the air, as gases at 25 °C [code:
+  `HazardStandard.volatileMoles`], so only the tags reach the soil, and every acid row below counts the tag. The
+  compounds' route is unchanged.
+
+References of form A, each tag's moles per column at index 1 [calc: `soil.py`]:
+
+| Tag | Index 1 per column | Anchor | pH at 0.1, 0.3, 1 and 3 on a natural column |
+|---|---|---|---|
+| `acid_chloride` | 7216 mol (256 kg as Cl) | 0.3 where the natural column reaches pH 5.0, the top of the USDA class "very strongly acid" [cand] | 6.68, 5.00, 2.31, 1.72 |
+| `caustic` | 353 mol (14.1 kg NaOH) | 0.3 at pH 9.0, where the class "very strongly alkaline" begins [cand] | 8.62, 9.00, 9.55, 10.16 |
+| `ammonium` | 256 mol (3.6 kg N; 3.5 mg N/kg) | 0.1 at the EPA 2013 chronic criterion at the natural column's pH 8.3 and 25 °C, 0.35 mg N/kg; the acute 1.4 falls at 0.4 [src] | none: as a base it only takes acid |
+| the salts, as TDS | 10 238 kg (10 000 mg/kg) | the USGS classes: slightly saline from 1000 mg/kg (0.1), moderately from 3000 (0.3), highly from 10 000 (1) [cand] | none: neutral |
+
+- The two pH anchors are stored, not the moles: the moles follow from section 3.1a's law (Kw, K1, K2 and the
+  110 mg/kg background), and a test pins them, so a change of any of these moves them visibly.
+- Caustic weighs 20 times acid per mole: the natural water stands at pH 8.32, near the alkaline edge. 106 mol of NaOH
+  takes a column to pH 9.0; 2165 mol of acid takes it to 5.0.
+- Ammonium's anchor is the fish's. Plants take far more, so its growth stop at 1.05 mg N/kg overstates their harm.
+- TDS is section 3.1's reading: hardness + dissolved salts + 1.648 times the chlorine of `salt` and
+  `hydrolysable_chloride`, the free water's salt row today [code: `StockContents`].
+- The references live in code beside `GroundSettings` (a new `SoilWater` in `science/pollution`), not in the solute
+  records, where a new field would bump seven revisions [cand].
+
+The soil's pH, a reading (both forms): section 3.1a's law at 25 °C on the column's water, with acid
+`tag:acid_chloride`, base `tag:ammonium` (it takes the acid the caustic leaves, as `acidSidePh` does), caustic
+`tag:caustic`, and hardness 110 mg/kg plus `tag:hardness`.
+- It is solved when the engine builds the ground snapshot, on its schedule, and only for a column that holds one of
+  those four entries; the snapshot carries it (NaN elsewhere). A reading replays the snapshot
+  (`rules/engine-schedule.md`).
+- The meter's ground line adds it ("soil water pH 5.0"; a new key in `en_us.json`). The map is unchanged: its colour
+  reads the index, and its wire stays as it is.
+- The intake: nothing changes. Its status line already lists every inventory entry with its mole fraction
+  (`GroundField.waterShares`) [code], so `tag:` entries appear there by themselves; it gets no pH.
+
+Numbers: one column, no spread; a steady outfall holds its rate times 20 775 s [calc: `soil.py`]. A and B are Q8's
+forms.
+
+| Case | Soil pH | A | B |
+|---|---|---|---|
+| 1 kmol of `acid_chloride` (35 kg as Cl) | 6.45 | 0.14 | 0.006 |
+| 2.25 kmol of `acid_chloride` | 4.51 | 0.31 | 0.88 |
+| 3 kmol of `acid_chloride` | 3.13 | 0.42 | 22 (5.1 published) |
+| 0.5 kmol of NaOH (20 kg) | 9.72 | 1.42 | 1.53 |
+| acid and NaOH, 3 kmol each | 8.32 | 8.91 | 0.03 |
+| 500 kg of HCl as the tag spilled (13.7 kmol): at once, 12 h and 24 h later, dry | 1.95, 5.85, 7.32 | 1.90, 0.24, 0.03 | 336, 0.01, 0.001 |
+| boiler blowdown, 0.1 kg/s at 3000 mg/kg dissolved salts | 8.32 | 0.0006 | 0.0006 |
+| tower blowdown, 10 kg/s at 550 mg/kg TDS | 8.32 | 0.011 | 0.011 |
+| desalter brine, 10 kg/s at 3000 mg/kg (609 mg/kg held) | 8.32 | 0.061 | 0.061 |
+| sour water, 1 kg/s at 100 mg/kg HCl | 7.87 | 0.008 | 0.000 |
+| sour water, 1 kg/s at 2000 mg N/kg ammonium | 8.32 | 11.6 | 11.6 |
+| spent caustic, 1 kg/s at 1 % NaOH | 11.48 | 14.7 | 91 |
+
+The two forms (Q8, section 7.5):
+- **A (recommended):** every tag adds its moles over its reference to the amount, and the index stays the amount's,
+  as today. Its costs: a neutralised pair still counts both (8.91 at pH 8.32, the price of caustic's pH 9.0 anchor);
+  past the buffer a strong acid reads low (0.42 at pH 3.13); a weak one reads where the pH is still harmless (0.14 at
+  6.45).
+- **B:** acid and caustic carry only their salinity (as NaCl) in the amount, and `GroundSnapshot.of` adds
+  10^(4.48 − pH) + 10^(pH − 9.52) beyond the natural column's (0.3 at pH 5.0 and 9.0). Its costs come from
+  everything keyed on the stored amount: 10 kmol of acid stores 0.057 while it publishes 5.1, so `cap` drops such a
+  column among the first, the ledger books its salinity alone, and it seeds no fresh neighbour while dry (a column
+  seeds one from a stored index of 0.20, or 0.05 in rain [calc: `GroundSettings`, a 20 s pass]). Between 2.25 and
+  3 kmol of acid the index leaps from 0.88 to 22.
+
+Saves: a `tag:` entry is a new name in the pollution store's existing lists (`ground_compounds`, `ground_pending`,
+`ground_ledger_compounds`), and the store keeps a name as saved even when no package holds it [code: `PollutionStore`].
+No schema number [premise: WP12 reads `rules/saves.md` first, and that no compound id holds a colon]. `FORMATS.md`'s
+pollution row names the prefix.
+
+No new effect: the index's existing effects act (growth, spoil, the water's exposure). The intake's draw
+(`GroundField.draw`, built for G5) stays unused.
 
 ## 4. What the solver sees
 
@@ -850,6 +963,17 @@ true. What the cut gives up, and why it is acceptable:
     never raises it;
   - the shell boiler's sizes differ by rating only (the 6 and 20 bar design pressures dropped);
   - the steam table to 133 bar.
+- From the soil's pH (owner, 2026-12-08; section 3.13):
+  - the references: acid 0.3 at the natural column's pH 5.0, caustic 0.3 at pH 9.0, ammonium 0.1 at the EPA chronic
+    criterion at pH 8.3 and 25 °C, the salts 1 at 10 000 mg/kg TDS; the anchors stored, the moles derived and pinned;
+  - the channels: acid and caustic CORROSIVE, ammonium and the salts TOXIC, coke fines with the solids;
+  - in: the water's ions and salts and the coke fines; out: the tags bound to a cut, nickel, vanadium and the
+    accounts;
+  - a burst vessel's tags stay out (joining them needs its stored island's tags);
+  - section 3.1's TDS counts the chlorine of `salt` and `hydrolysable_chloride`, as the free water's salt row does: a
+    clarification. Read as `salt` alone, a desalter brine would read 3000 mg/kg where it reads 3600 (every assay holds
+    1/6 of its chlorine hydrolysable [code]);
+  - the soil's pH on the meter; the map and the intake unchanged; the references in code (`SoilWater`).
 
 ### 7.4 Questions the review raised (decided: the recommendations)
 
@@ -867,6 +991,7 @@ true. What the cut gives up, and why it is acceptable:
 | # | Question | Options and their effect in numbers | Recommendation |
 |---|---|---|---|
 | Q7 | Hot neutral water under the acid chloride onset (section 3.1a; pre-existing, found on the way) | A: leave it: a wet stock above 157 °C with no acid corrodes at 0.42 mm/y (180 °C) to 0.59 (250 °C) on carbon steel. B: the attack needs acid: 0 where the water holds no net strong acid after its bases (the netting `acidSidePh` already does). C: Kw by PHREEQC's analytic form: neutral stays at 5.71 at 180 °C and 5.63 at 250 °C, but every hot pH reading and every hot sour-water wall moves | B: the law then reads what its name says; C moves results across the mod for a display it does not need |
+| Q8 | The tags' index on the ground (section 3.13) | A: each tag adds its moles over a reference to the amount, so the index stays the amount's. A neutralised pair counts both: 3 kmol of acid and of NaOH read 8.91 at pH 8.32; 3 kmol of acid alone reads 0.42 at pH 3.13. B: the published index adds a pH term, 0.3 at pH 5.0 and 9.0: the pair reads 0.03 and the acid 22. But an acid column's stored amount is then its salinity alone (10 kmol: 0.057), so `cap` drops it first, the ledger books only that, and it seeds no fresh neighbour while dry | A: one index, the amount's, for every reader and every rule of the field; B is the exact correlation, with an index that no longer follows the stored amount |
 
 ## 8. Work packages
 
@@ -902,11 +1027,14 @@ holds each package's files, laws, pitfalls and tests.
 8. **WP8 Control system.** Channels, handles, alarms, page groups. Tests: `BuiltInInputsTest`, `ControlPlansTest`.
 9. **WP9 Simulator units and sizing** (with the sheet's water hardness, default 110 mg/kg). 10. **WP10 Tutorial.** 11. **WP11 Merge preparation:** code guide (a new chapter
    `steam-generation.md`; `cooling-towers.md`, `integrity.md`, `solutes-reactions.md`, `runtime-units.md`,
-   `column-run.md`), `FORMATS.md`, CHANGELOG, translation commit.
+   `column-run.md`, `pollution.md`), `FORMATS.md`, CHANGELOG, translation commit.
+12. **WP12 The soil's pH and the tags on the ground** (section 3.13). `SoilWater`; the tags' deposits in `Releases`;
+   the pH in the ground snapshot and on the meter; form A or B by Q8. Tests: `SoilWaterTest`, the releases' deposit
+   test, `GroundSnapshotTest`, `PollutionStoreTest`.
 
 Order: the reservation commit; WP1; then WP2 and WP3 side by side; then WP4 beside WP5; WP6 after WP5; WP7 after WP5
 (WP3, WP5 and WP7 all change `PhysicalFluidTopology` or `PhysicalRegistry`, hot files with one writer at a time); WP8 to
-WP10 beside them.
+WP10 beside them. WP12 after WP1, beside the others: it changes `Releases` and the pollution classes, no hot file.
 
 ## 8a. Implementation detail (added by the review, 2026-12-04)
 
@@ -961,7 +1089,8 @@ if it reads false, the package stops and reports. Paths are under `src/main/java
     `StockDigest` and its `Indices` (built in `runtime/fluid/Integrity.digest`, about line 996), `ColumnParts`'
     products [premise: whether they carry hardness];
   - new `materials/reactions/hardness_in_water.json`, if the owner takes it (section 3.1a).
-- **Laws:** TDS = `hardness` + `dissolved_salts` + 1.648 `salt`, per kg of the stock's liquid water; conductivity
+- **Laws:** TDS = `hardness` + `dissolved_salts` + 1.648 times the chlorine of `salt` and `hydrolysable_chloride`
+  (the free water's salt row), per kg of the stock's liquid water; conductivity
   TDS/0.7 µS/cm. The pH and the neutralisation: section 3.1a.
 - **First step (measurement, no code):** on the world of `CoolingTowerRuntimeTest`, read `SolverDiagnostics.tagPasses`,
   `tagFactorizations` and `tagSolves` per interval, with the intake pure and with it at 110 / 110. An expectation to
@@ -976,8 +1105,8 @@ if it reads false, the package stops and reports. Paths are under `src/main/java
   - `ConversionRuleTest`: the contents parse; an unknown tag is refused;
   - `ConvertersTest`: a fill's stream carries 110 and 110 mg/kg; the mB balance is unchanged;
   - `WaterIntakeOutfallTest`: the intake states its contents; an outfall books them as left;
-  - `StockContentsTest`: TDS with the 1.648 factor; conductivity; the four rows in the Free water group; a 110 mg/kg
-    water's pH 8.32 at 25 °C; a water without hardness unchanged; `ContentsTableTest`;
+  - `StockContentsTest`: TDS with the 1.648 factor on both chlorine tags; conductivity; the four rows in the Free
+    water group; a 110 mg/kg water's pH 8.32 at 25 °C; a water without hardness unchanged; `ContentsTableTest`;
   - `SpeciationTest`: section 3.1a's values (8.32, 8.34 and 7.80 at 25 °C on 110, 3000 and 1 mg/kg; 7.99 and 7.45 on
     110 mg/kg at 80 and 180 °C; 6.13 and 3.26 with 50 and 100 mg/kg HCl; 9.39 with 10 mg/kg NaOH); at zero
     alkalinity bit for bit today's;
@@ -1214,6 +1343,40 @@ Steps, each its own commit:
 - **WP11:** the `merge-prep` skill; `FORMATS.md`; the code guide's new chapter `steam-generation.md`; the translation
   commit.
 
+### WP12 The soil's pH and the tags on the ground
+
+- **Rules:** `rules/saves.md` (a new name in an existing list), `rules/engine-schedule.md` (the pH solved with the
+  snapshot), `rules/physics.md`.
+- **First reads [premise]:** that no compound id holds a colon; that a vessel's node id is its device id, so the tag
+  outs can key by the device as the compounds do; the name of the releases' test and its recorder.
+- **Files:**
+  - new `science/pollution/SoilWater`: the tag table (id, channel, reference or TDS factor), the two pH anchors and
+    the references derived from them at class load by section 3.1a's law; a column's pH from its entries; pure, no
+    Minecraft type;
+  - `runtime/fluid/Releases`: `book`'s tag loop also gathers each listed tag's moles out per source, keyed by the
+    device id as the compounds are (today an `Out` is made only for SO2 or particulate, keyed by the node id [code]);
+    the SPILL, outfall and flare-rain cases pass them to `ground`, which adds each as `tag:<id>` with its channel
+    amount and counts the coke fines with the solids; a deposit of tags alone now lands (`any`);
+  - `science/pollution/GroundSnapshot`: the pH per column (NaN where none) from `SoilWater`; under B, the pH term in
+    the index;
+  - `runtime/pollution/PollutionMeters`: the ground line with the pH; `en_us.json`
+    (`pollution.icheme.meter.ground_ph`).
+- **Pitfalls:**
+  - The deposits are bookings only: the tags have already left the island at its boundary, so no stream gains or
+    loses mass. The ground closes them per name, as it does compounds (`GroundLedger`).
+  - A tag's kg goes to moles by its record's molar mass (`TagKind.molarMass`).
+  - The pH solve runs once per snapshot, for the columns with a pH entry only (at most 16 384 columns [code]).
+  - Accounts can be negative; only the listed tags go to the ground.
+- **Tests:**
+  - `SoilWaterTest` (new): the natural column reads 8.32; 2.25 kmol of acid 4.51; 1 kmol of NaOH 10.12; acid and
+    NaOH at 3 kmol each 8.32; the references 7216 and 353 mol within 0.5 %, ammonium 256 mol, the salts 10 238 kg;
+  - the releases' deposit test [premise: its name]: a SPILL of water carrying `acid_chloride` and `salt` deposits
+    `tag:acid_chloride` (CORROSIVE) and `tag:salt` (TOXIC) with their weights; a vent books no ion tag; a flare's rain
+    carries the unburnt share; clean water deposits nothing, as today;
+  - `GroundSnapshotTest`: a column holding `tag:acid_chloride` publishes its pH, one without publishes none; under A
+    the index is today's;
+  - `PollutionStoreTest`: a `tag:` entry round-trips.
+
 ## 9. Ruled out, and why
 
 - **The drum as an island vessel with three built-in valves** (the last revision): it needed the first planned pressure
@@ -1225,6 +1388,10 @@ Steps, each its own commit:
 - **A superheater unit:** existing coils superheat.
 - **A PID or a tick controller:** AGENTS.md; dead-beat laws on the unit's own contents serve.
 - **An electrode boiler:** it couples power to TDS in a way the player cannot see.
+- **A soil effect of its own** (a growth or spoil rule keyed on the pH): the index's existing effects act on the tags'
+  amount (section 3.13).
+- **The intake drawing the ground's tags** (`GroundField.draw`, built for G5): the owner kept the intake out
+  (2026-12-08).
 
 ## 10. Sources
 
@@ -1250,6 +1417,21 @@ Open, read for this plan:
    boiling", J. Heat Transfer 119 (1997) 767–775, https://doi.org/10.1115/1.2824181 (the owner's copy). Read: the
    deposition model (equations 11, 16 and 42), table 3 (K_r0 9.8e11 m⁴/(kg s), E 122150 J/mol, deposit 1.942 W/mK and
    2705 kg/m³), table 2 and the measured fouling rates (figures 6 and 13).
+
+8. U.S. EPA, "Aquatic Life Ambient Water Quality Criteria for Ammonia – Freshwater 2013", EPA 822-R-18-002 (the
+   republication of EPA-822-R-13-001):
+   https://www.epa.gov/sites/default/files/2015-08/documents/aquatic-life-ambient-water-quality-criteria-for-ammonia-freshwater-2013.pdf.
+   Read: Table 5a, the acute criterion with Oncorhynchus present, 1.4 mg TAN/L at pH 8.3 and 25 °C; Table 6, the
+   chronic criterion, 0.35 mg TAN/L. The Federal Register notice (78 FR 52192,
+   https://www.govinfo.gov/content/pkg/FR-2013-08-22/html/2013-20307.htm): 17 and 1.9 mg TAN/L at pH 7 and 20 °C.
+
+To read, for the soil's anchors (section 3.13; taken from search summaries):
+1. USGS Water Science School, "Saline Water and Salinity":
+   https://www.usgs.gov/special-topics/water-science-school/science/saline-water-and-salinity. Its classes: fresh below
+   1000 ppm, slightly saline 1000 to 3000, moderately 3000 to 10 000, highly 10 000 to 35 000. The page refused an
+   automated read (HTTP 405).
+2. USDA NRCS, Soil Survey Manual (Agriculture Handbook 18), the soil reaction classes: very strongly acid 4.5 to 5.0,
+   very strongly alkaline above 9.0. Not opened.
 
 Paywalled, a second check only:
 1. Najibi, S.H., Müller-Steinhagen, H., Jamialahmadi, M., "Calcium sulphate scale formation during subcooled flow

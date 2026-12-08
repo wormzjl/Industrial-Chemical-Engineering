@@ -6,8 +6,8 @@ a hot stream or a column pumparound. A shell boiler is fired by solid fuel, fuel
 a makeup float valve and a blowdown valve. The batch adds a Field Guide chapter.
 
 Status: decided 2026-12-04. The owner took every recommendation of plan section 7 (S1 to S6, T1 A, Q1 to Q6). Ready to
-build; nothing is built. Refreshed against main 0.40.4 on 2026-12-08. Open: Q7 and the `hardness_in_water` record (plan
-sections 7.5 and 3.1a), each awaiting the owner.
+build; nothing is built. Refreshed against main 0.40.4 on 2026-12-08. Open: Q7, Q8 and the `hardness_in_water` record
+(plan sections 7.5 and 3.1a), each awaiting the owner.
 
 ## Documents
 
@@ -114,6 +114,16 @@ sections 7.5 and 3.1a), each awaiting the owner.
   - Then, on a review: section 0's "no reaction record" reconciled; the record marked a proposal; `acid_chloride` its
     first used tag, so islands without acid take no term (`Reactions.applies`); the drum's wall and the desalter's
     wash named; the corrosion test at one temperature.
+- 2026-12-08: the owner's request to correlate the pH with the soil's pollution: the water's tags reach the ground,
+  the other salts too, and the intake is not affected. New plan section 3.13 and WP12:
+  - the spill law's tags join the ground as `tag:<id>` entries with an amount by reference: acid 0.3 at the natural
+    column's pH 5.0, caustic 0.3 at pH 9.0, ammonium 0.1 at the EPA 2013 chronic criterion (0.35 mg N/kg at pH 8.3
+    and 25 °C, read in the criteria document), the salts 1 at 10 000 mg/kg TDS (USGS classes);
+  - the soil's pH, section 3.1a's law over the column's water and the intake's 110 / 110 background, solved with the
+    ground snapshot and shown on the meter; no new effect; no schema number;
+  - open as Q8: the linear form (A, recommended) or a pH term in the published index (B), with each one's costs;
+  - section 3.1's TDS names `hydrolysable_chloride` beside `salt`, as the free water's salt row already counts it.
+  - Scripts: `soil.py` (all the numbers), with `ph2.py`'s law.
 
 ## Code areas (planned)
 
@@ -127,11 +137,14 @@ sections 7.5 and 3.1a), each awaiting the owner.
   - `ColumnBlueprint`, `ColumnComponents`, the column runtime's pumparound path.
 - **Control:** `BuiltInInputs`, `ControlOutput`, `EquipmentAlarm`.
 - **Other:** the simulator's units and sizing, and the tutorial's `guide.json`, cards and pages.
+- **Pollution (WP12):** a new `science/pollution/SoilWater`, `Releases`, `GroundSnapshot`, `PollutionMeters`.
 
 ## Open items
 
-- The owner's answers: Q7 (pre-existing: hot neutral water under the acid chloride onset) and the `hardness_in_water`
-  record.
-- The build: WP1 to WP11 (plan sections 8 and 8a), on a batch branch.
+- The owner's answers: Q7 (pre-existing: hot neutral water under the acid chloride onset), Q8 (the tags' index on
+  the ground: linear or by the pH) and the `hardness_in_water` record.
+- The build: WP1 to WP12 (plan sections 8 and 8a), on a batch branch.
+- The soil's anchors to read at their sources: the USGS salinity classes and the USDA soil reaction classes (plan
+  section 10).
 - Two papers (plan section 10) to put κ on data.
 - The next package after this batch: water treatment (an ion-exchange softener).
