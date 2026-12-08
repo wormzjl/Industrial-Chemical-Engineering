@@ -378,6 +378,14 @@ public final class IslandCoordinator {
          * {@link Long#MAX_VALUE} for no bound.
          */
         default long inputThrough(long island,PassiveNetwork graph,long committed){return Long.MAX_VALUE;}
+        /**
+         * The tick a certified island's replay may reach from its committed tick {@code committed}, for a unit whose accounts
+         * must be exact at its cycle ticks with no logs (steam generation batch, WP7, the main thread's decision D A): a
+         * cooling tower's port island replays to its unit's next cycle and not past one that has not run. The island's
+         * horizon deadline waits while it stands below it; the unit re-weighs the island after its cycle.
+         * {@link Long#MAX_VALUE} for no bound.
+         */
+        default long replayThrough(long island,PassiveNetwork graph,long committed){return Long.MAX_VALUE;}
         /** Both {@code a} and {@code b}: ready when both are, their plans together, both booked; a side read by the first that answers. */
         static Ports both(Ports a,Ports b) {
             return new Ports() {
@@ -394,6 +402,7 @@ public final class IslandCoordinator {
                 }
                 public PassiveNetwork dispatch(long island,PassiveNetwork graph,IslandClock.Slice slice){return b.dispatch(island,a.dispatch(island,graph,slice),slice);}
                 public long inputThrough(long island,PassiveNetwork graph,long committed){return Math.min(a.inputThrough(island,graph,committed),b.inputThrough(island,graph,committed));}
+                public long replayThrough(long island,PassiveNetwork graph,long committed){return Math.min(a.replayThrough(island,graph,committed),b.replayThrough(island,graph,committed));}
             };
         }
         Ports NONE=new Ports(){
@@ -1234,7 +1243,7 @@ public final class IslandCoordinator {
             if(!stopped&&suspension==null) {
                 long wake=shafts.currentInput(island.id,island.graph,island.clock.committedTick())
                         ?Math.min(island.certificate.horizonTick(),shaftFence(island)):island.clock.committedTick();
-                if(wake!=Long.MAX_VALUE&&island.fence()>=wake&&coupling.replayThrough(island.id)>=wake)due=island.clock.epochTickAt(wake);
+                if(wake!=Long.MAX_VALUE&&island.fence()>=wake&&coupling.replayThrough(island.id)>=wake&&ports.replayThrough(island.id,island.graph,island.clock.committedTick())>=wake)due=island.clock.epochTickAt(wake);
             }
         }
         else if(!stopped&&suspension==null&&island.pendingEntries==0&&island.capability==null) {
@@ -1374,7 +1383,7 @@ public final class IslandCoordinator {
                 if(!stopped&&suspension==null) {
                     long wake=shafts.currentInput(island.id,island.graph,island.clock.committedTick())
                             ?Math.min(island.certificate.horizonTick(),shaftFence(island)):island.clock.committedTick();
-                    if(wake!=Long.MAX_VALUE&&island.fence()>=wake&&coupling.replayThrough(island.id)>=wake)due=island.clock.epochTickAt(wake);
+                    if(wake!=Long.MAX_VALUE&&island.fence()>=wake&&coupling.replayThrough(island.id)>=wake&&ports.replayThrough(island.id,island.graph,island.clock.committedTick())>=wake)due=island.clock.epochTickAt(wake);
                 }
             }
             else if(!stopped&&suspension==null&&island.pendingEntries==0&&island.capability==null) {

@@ -98,7 +98,7 @@ final class CoolingTowerDesign extends UnitDesign {
             u.mouth("fan_exhaust_"+(x*bank.rows()+z),cx,cz,mouth,top);
         }
         nozzle(u,Role.HOT_WATER_INLET,w/2,t.distributorHeight(),0,2,-1,.05);
-        basinOutlet(u,w/2,l,.05);
+        basinOutlet(u,w/2,l,.05,0);
         // One ladder up the end wall to the deck's corner, where the stack leaves room to step off; a rest hangs off the wall.
         double level=t.deckHeight(),station=.85;
         double[] x={1,0,0},z={0,0,1},back={-1,0,0},up={0,0,-1};
@@ -193,7 +193,9 @@ final class CoolingTowerDesign extends UnitDesign {
         double lower=shellRadius(throat,shellScale,zthroat,b,base,base),upper=shellRadius(throat,shellScale,zthroat,b,base,base+4);
         double inletY=Math.floor(base+3.5)+.5,inletRadius=lower+(upper-lower)*(inletY-base)/4;
         nozzle(u,Role.HOT_WATER_INLET,axis,base+3.5,axis-r,2,-1,r-inletRadius+.1);
-        basinOutlet(u,axis,axis+r,-.1);
+        // The side nozzles stand 2 m off the round basin's axis line, where its wall falls away: their roots go in to the wall's
+        // mid-line there (r + 0.1 m), so each neck starts inside the wall's solid and its drawing.
+        basinOutlet(u,axis,axis+r,-.1,r+.1-Math.sqrt((r+.1)*(r+.1)-4));
     }
     private static double shellRadius(double throat,double scale,double zthroat,double b,double base,double y){
         return scale*throat*Math.sqrt(1+DeterministicMath.pow((y-base-zthroat)/b,2));
@@ -201,14 +203,15 @@ final class CoolingTowerDesign extends UnitDesign {
     /**
      * Both tower kinds draw and register their only outlet in the bottom basin wall, its root {@code depth} inside the wall's
      * outer line: a fan tower's wall is flush with its casing, 0.1 m thick inside the cell line; a natural tower's basin wall
-     * stands outside its outlet's reference.
+     * stands outside its outlet's reference. {@code side}: how much deeper the two side nozzles' roots start (a round wall
+     * falls away from the outlet's line).
      */
-    private static void basinOutlet(ProcessUnit u,double x,double z,double depth){
+    private static void basinOutlet(ProcessUnit u,double x,double z,double depth,double side){
         nozzle(u,Role.COLD_WATER_OUTLET,x,.5,z,2,1,depth);
         // The makeup and blowdown nozzles (steam generation batch, WP7): on free cells of the same wall, 2 m to each side of
         // the outlet, each a hidden port's (its unit's makeup void and blowdown generator stand in their cells' port lanes).
-        nozzle(u,Role.WATER,x-2,.5,z,2,1,depth);
-        nozzle(u,Role.BLOWDOWN,x+2,.5,z,2,1,depth);
+        nozzle(u,Role.WATER,x-2,.5,z,2,1,depth+side);
+        nozzle(u,Role.BLOWDOWN,x+2,.5,z,2,1,depth+side);
     }
     /** The shared pipe-sized neck starts inside the wall; depth is measured inward from the external flange reference. */
     private static void nozzle(ProcessUnit u,Role role,double x,double y,double z,int axis,int sign,double depth){

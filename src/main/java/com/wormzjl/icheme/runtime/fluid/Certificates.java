@@ -48,6 +48,8 @@ final class Certificates {
         long gasChange=coordinator.shafts.inputThrough(island.id,committed);
         long target=Math.min(Math.min(Math.min(online,cap),island.fence()),Math.min(island.holdTick,wake));
         target=Math.min(Math.min(target,coordinator.coupling.replayThrough(island.id)),gasChange);
+        // A unit's cycle tick (Ports#replayThrough, WP7 decision D A): the replay never books past a cycle that has not run.
+        target=Math.min(target,coordinator.ports.replayThrough(island.id,island.graph,committed));
         if(target>committed) {
             // The island keeps its last solved interval as its result (what a save records and a view reads, whose
             // rates replay repeats); the replayed span with its scaled accounting goes to the replay listener only.

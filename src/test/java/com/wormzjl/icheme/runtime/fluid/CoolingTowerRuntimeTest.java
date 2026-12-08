@@ -201,6 +201,8 @@ class CoolingTowerRuntimeTest {
         double[] held;double[][] heldTags;double heldMass;
         /** What each of the unit's ports moved, in its order (makeup in, makeup give, blowdown take, blowdown out): kg, signed as booked (a void's in is below 0), and hardness, kg. */
         final double[] portKg=new double[4],portHardness=new double[4];
+        /** The port islands seen certified, and the ticks each of the four ports' islands stood certified. */
+        final java.util.Set<Long> certifiedIslands=new java.util.TreeSet<>();long certifiedTicks;
         int portIndex(long id){return id==makeupIn?0:id==give?1:id==take?2:id==blowdownOut?3:-1;}
         Plant(boolean makeupLine,boolean blowdownLine,boolean sprayMakeup,double startTds) {
             fillTds=startTds;w.runTo(20);
@@ -278,6 +280,7 @@ class CoolingTowerRuntimeTest {
         void runTo(long tick) {
             while(w.ledger.onlineTick()<tick) {
                 w.tick();
+                for(long port:new long[]{makeupIn,give,take,blowdownOut}){Long i=w.registry.owner(port);if(i!=null&&w.coordinator.certified(i)){certifiedIslands.add(i);certifiedTicks++;}}
                 if(filledAt<0) {
                     var island=w.registry.owner(basin);if(island==null)continue;
                     var node=w.coordinator.observe(island).graph().reservoirs().stream().filter(r->r.id()==basin).findFirst().orElse(null);
@@ -326,6 +329,8 @@ class CoolingTowerRuntimeTest {
         System.out.printf(java.util.Locale.ROOT,"WP7_AUDIT makeup in=%.3f given=%.3f held=%.6f blowdown taken=%.3f out=%.3f held=%.6f hardness makeup=%.9f/%.9f blowdown=%.9f/%.9f%n",
                 -p.portKg[0],p.portKg[1],makeupHeld,-p.portKg[2],p.portKg[3],blowdownHeld,p.portHardness[0]-p.portHardness[1],hardness.applyAsDouble(TowerUnit.Account.MAKEUP)+hardness.applyAsDouble(TowerUnit.Account.GIVE),
                 p.portHardness[2]-p.portHardness[3],hardness.applyAsDouble(TowerUnit.Account.BLOWDOWN)+hardness.applyAsDouble(TowerUnit.Account.OUT));
+        System.out.printf(java.util.Locale.ROOT,"WP7_CERTIFY islands=%s certifiedPortTicks=%d crossed=%d%n",p.certifiedIslands,p.certifiedTicks,p.towers.crossed());
+        assertEquals(0,p.towers.crossed(),"no port booking ends past a cycle that has not run");
         assertTrue(-p.portKg[0]>1000&&-p.portKg[2]>1000,"both streams ran");
         assertEquals(makeupMoved,makeupHeld,1e-9*-p.portKg[0],"the makeup's accounts hold what it took less what it gave");
         assertEquals(blowdownMoved,blowdownHeld,1e-9*-p.portKg[2],"the blowdown's accounts likewise");

@@ -41,6 +41,8 @@ import java.util.function.LongFunction;
 public final class TowerCut implements IslandCoordinator.Ports {
     static final int CYCLE_TICKS=PortAccounts.CYCLE_TICKS;
     static final double TRACE_KG=DesalterCut.TRACE_KG;
+    /** A port plan's input moves its island only past this share of the larger value ({@code BoilerCut}'s, the valves'). */
+    static final double DEADBAND=DesalterCut.DEADBAND;
     /**
      * The ports' pressures, Pa absolute [cand]: the makeup's void below what a pumped line or a header stands at, so a line
      * delivers into it; the generators above the basin's and an outfall's, so their valves alone set the rate.
@@ -66,6 +68,8 @@ public final class TowerCut implements IslandCoordinator.Ports {
     private static final class Run {
         final long unit;long nextCycle;
         double makeup,blowdown,given,taken;
+        /** The GIVE and OUT accounts' mass as the last cycle left them, kg: each generator gives its basis over a cycle. */
+        double giveBasis,outBasis;
         /** The basin's state at the last cycle tick its island booked through (engine state; the decided one is saved). */
         TowerControls.Sample sample;
         /** Whether the makeup's void meets a line (its island holds a pipe); without one the level is the player's. */
@@ -75,7 +79,7 @@ public final class TowerCut implements IslandCoordinator.Ports {
     }
     private final Map<Long,Run> runs=new TreeMap<>();
     private final Set<Long> growth=new LinkedHashSet<>();
-    private long overdrawn;private double clamped;
+    private long overdrawn,crossed;private double clamped;
 
     public TowerCut(WorldTopologyLedger topology,IslandCoordinator coordinator,LongFunction<Long> owner,FluidThermodynamics world) {
         this.topology=Objects.requireNonNull(topology);this.coordinator=Objects.requireNonNull(coordinator);this.owner=Objects.requireNonNull(owner);
@@ -85,6 +89,8 @@ public final class TowerCut implements IslandCoordinator.Ports {
     }
     /** Components given beyond what an account held: 0 in a sound run. */
     public long overdrawn(){return overdrawn;}
+    /** Bookings of a port island that ended past a cycle that had not run (decision D A keeps it 0). */
+    public long crossed(){return crossed;}
     /** The moles the accounts' clamps at 0 made: 0 in a sound run. */
     public double clamped(){return clamped;}
     /** Tower {@code id}'s alarms at its last decision. */
@@ -116,12 +122,12 @@ public final class TowerCut implements IslandCoordinator.Ports {
         var r=runs.get(tower);if(r!=null)return r;
         var u=topology.tower(tower);var s=u==null?null:u.state();
         if(s==null)r=new Run(tower,cycleAfter(tower,coordinator.now()));
-        else {r=new Run(tower,s.nextCycle());r.makeup=s.makeup();r.blowdown=s.blowdown();r.given=s.given();r.taken=s.taken();controls.restore(tower,s.sample());}
+        else {r=new Run(tower,s.nextCycle());r.makeup=s.makeup();r.blowdown=s.blowdown();r.given=s.given();r.taken=s.taken();r.giveBasis=s.giveBasis();r.outBasis=s.outBasis();controls.restore(tower,s.sample());}
         runs.put(tower,r);return r;
     }
     private void save(Run r) {
         var u=topology.tower(r.unit);if(u==null)return;
-        topology.tower(u.withState(new TowerUnit.State(r.nextCycle,r.makeup,r.blowdown,controls.last(r.unit),r.given,r.taken)));
+        topology.tower(u.withState(new TowerUnit.State(r.nextCycle,r.makeup,r.blowdown,controls.last(r.unit),r.given,r.taken,r.giveBasis,r.outBasis)));
     }
 
     // ---------------- reads ----------------
@@ -154,6 +160,15 @@ public final class TowerCut implements IslandCoordinator.Ports {
         for(var node:graph.reservoirs()){var u=unitOf(node.id());if(u!=null)through=Math.min(through,cycleAfter(u.id(),committed));}
         return through;
     }
+    /**
+     * A certified port island replays to its tower's next cycle and not past one that has not run (decision D A): the
+     * accounts and the basin's sample stay exact at the cycle tick with no logs.
+     */
+    @Override public long replayThrough(long island,PassiveNetwork graph,long committed) {
+        long through=Long.MAX_VALUE;
+        for(var node:graph.reservoirs()){var u=unitOf(node.id());if(u!=null){long next=run(u.id()).nextCycle;through=Math.min(through,next>=committed?next:cycleAfter(u.id(),committed));}}
+        return through;
+    }
     @Override public Map<Long,PortPlan> plans(long island,PassiveNetwork graph,IslandClock.Slice slice) {
         Map<Long,PortPlan> plans=null;
         for(var node:graph.reservoirs()) {
@@ -167,21 +182,29 @@ public final class TowerCut implements IslandCoordinator.Ports {
         var run=run(u.id());boolean live=tower(topology.active().get(u.id()));long id=node.id();
         if(id==u.makeupIn())run.makeupLine=!graph.pipes().isEmpty();
         if(!u.gives(id)) {
-            double rate=!live?0:id==u.makeupIn()?run.makeup:run.blowdown;
-            return new PortPlan(id,id,Double.isFinite(rate)&&rate>0?rate:0,0,null);
+            double rate=!live?0:id==u.makeupIn()?run.makeup:run.blowdown;rate=Double.isFinite(rate)&&rate>0?rate:0;
+            coordinator.portRead(island,id,rate);
+            return new PortPlan(id,id,rate,0,null);
         }
+        read(island,id,0,0);
         if(!live)return PortAccounts.idle(node,id);
         var h=u.held(u.account(id));var moles=h.account().moles();double total=0;for(double n:moles)total+=n;double m=mass(moles);
-        double dt=slice.seconds(time),left=time.seconds(Math.max(1,run.nextCycle-slice.startTick()));
+        double dt=slice.seconds(time),cycle=time.seconds(CYCLE_TICKS);
         if(!(m>TRACE_KG)||!(total>0)||!(dt>0))return PortAccounts.idle(node,id);
         var model=coordinator.model(island);
         var mine=PortAccounts.onIsland(model.components(),axis,moles);
         if(mine==null){growth.add(id);return PortAccounts.idle(node,id);}
-        double cap=m/dt*PortAccounts.TAKE_MARGIN,rate=Math.min(cap,m/Math.max(dt,left));
+        // The account as the last cycle left it, given over a cycle under the shared margin: every slice of the cycle plans
+        // the same rate, so a certified island's replay repeats it, and a cycle that refills the account as much keeps it.
+        double basis=id==u.makeupGive()?run.giveBasis:run.outBasis;if(!(basis>0))basis=m;
+        double cap=m/dt*PortAccounts.TAKE_MARGIN,rate=Math.min(cap,PortAccounts.TAKE_MARGIN*basis/cycle);
+        read(island,id,rate,rate*cycle);
         var planned=tagged()?PortAccounts.tagsOnIsland(model.components(),axis,tagsOf(h),model.tagModel()):null;
         double e=h.account().energy()/total;
         return new PortPlan(id,id,rate,node.state().temperature(),mine,h.solids(),Double.isFinite(e)?e:Double.NaN,planned,cap);
     }
+    /** What island {@code island}'s generator plan read: its rate (kg/s, on the port's identity) and its take over a cycle (kg, on its negation). */
+    private void read(long island,long port,double rate,double take){coordinator.portRead(island,port,rate);coordinator.portRead(island,-port,take);}
     /** The compounds port node {@code node} may give, for its island's list: Water, and those its account holds. */
     public Set<String> compounds(long node) {
         var u=unitOf(node);if(u==null||!u.gives(node))return Set.of();
@@ -225,6 +248,8 @@ public final class TowerCut implements IslandCoordinator.Ports {
             }
             for(var e:moles.entrySet())credit(e.getKey(),e.getValue(),energy.get(e.getKey()),solids.get(e.getKey()),moved.get(e.getKey()));
         }
+        // A booking past a cycle that has not run (none: inputThrough, ready and replayThrough end every one at the tick).
+        for(var node:graph.reservoirs()){var u=unitOf(node.id());if(u!=null&&end>run(u.id()).nextCycle){crossed++;IChemE.LOGGER.error("tower status=CROSSED unit={} island={} start={} end={} cycle={}",u.id(),island,start,end,run(u.id()).nextCycle);break;}}
         // The basin's state at its cycle tick: its island's slices end there.
         var reservoirs=result.graph().reservoirs();
         for(var node:reservoirs) {
@@ -264,25 +289,38 @@ public final class TowerCut implements IslandCoordinator.Ports {
             if(runs.get(r.unit)!=r)continue;
             var u=topology.tower(r.unit);
             if(u==null||!tower(topology.active().get(r.unit))){retire(r.unit);continue;}
-            while(r.nextCycle<=now&&portsThrough(u,r.nextCycle)){cycle(r,r.nextCycle);r.nextCycle+=CYCLE_TICKS;save(r);wake(u,r.nextCycle-CYCLE_TICKS);u=topology.tower(r.unit);}
+            while(r.nextCycle<=now&&portsThrough(u,r.nextCycle)){long tick=r.nextCycle;cycle(r,tick);r.nextCycle+=CYCLE_TICKS;save(r);u=topology.tower(r.unit);moved(u,r,tick);}
         }
+        coordinator.flushPortWakes();
     }
     private boolean portsThrough(TowerUnit u,long tick) {
         for(long port:u.ports()){Long island=owner.apply(port);if(island!=null&&!coordinator.through(island,tick))return false;}
         return true;
     }
     /**
-     * Each port island acts on its new plan from the cycle's tick, woken at every cycle whether its plan moved or not, so a
-     * tower's port islands never certify. A boiler wakes a reader only past the deadband ({@code BoilerCut#woken}, follow-up
-     * "cut-unit outlets certify"); the tower has not taken that rule yet (WP7 review, open point).
+     * After the cycle at {@code tick}, each island whose last plan read a port value the cycle moved past the deadband acts on
+     * its new plan from the tick, as a boiler's ({@code BoilerCut#woken}): a void's rate in force; a generator's rate on its
+     * new basis, or a take over a cycle its account no longer covers (a certified island would replay it and overdraw). The
+     * others keep replaying between moves. Every port island is re-weighed: its replay may now reach the next cycle.
      */
-    private void wake(TowerUnit u,long tick) {
-        var seen=new HashSet<Long>();
-        for(long port:u.ports()){Long island=owner.apply(port);if(island!=null&&seen.add(island))coordinator.movedAt(island,tick);}
+    private void moved(TowerUnit u,Run r,long tick) {
+        boolean live=tower(topology.active().get(u.id()));double cycle=time.seconds(CYCLE_TICKS);
+        for(long port:u.ports()) {
+            double now,held=Double.POSITIVE_INFINITY;
+            if(!u.gives(port))now=!live?0:port==u.makeupIn()?r.makeup:r.blowdown;
+            else{held=mass(u.held(u.account(port)).account().moles());now=!live||!(held>TRACE_KG)?0:PortAccounts.TAKE_MARGIN*held/cycle;}
+            var takes=u.gives(port)?coordinator.portReaders(-port):Map.<Long,Double>of();
+            for(var read:coordinator.portReaders(port).entrySet()) {
+                double was=read.getValue();Double take=takes.get(read.getKey());
+                if(Math.abs(now-was)>DEADBAND*Math.max(now,was)+TRACE_KG/cycle||take!=null&&held<take)coordinator.portWake(read.getKey(),tick);
+            }
+            Long island=owner.apply(port);if(island!=null)coordinator.reconsiderShaftInput(island);
+        }
     }
     private void cycle(Run r,long tick) {
         var u=topology.tower(r.unit);var spec=topology.active().get(r.unit).spec();var tower=spec.tower();
         u=move(u,TowerUnit.Account.MAKEUP,TowerUnit.Account.GIVE);u=move(u,TowerUnit.Account.BLOWDOWN,TowerUnit.Account.OUT);topology.tower(u);
+        r.giveBasis=mass(u.held(TowerUnit.Account.GIVE).account().moles());r.outBasis=mass(u.held(TowerUnit.Account.OUT).account().moles());
         var sample=r.sample;var last=controls.last(r.unit);
         // A decision needs the basin's state at this tick: its island held or gone, the rates in force stand.
         if(sample==null||sample.tick()!=tick||last!=null&&last.tick()>=tick)return;

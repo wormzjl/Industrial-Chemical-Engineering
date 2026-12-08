@@ -208,6 +208,9 @@ the main thread on 2026-12-08 (the owner: "decide by yourself tonight"); a Fable
   with hardness, 550 mg/kg held at 10 MW (evaporation 3.74, blowdown 2.51, makeup 6.26 kg/s); `IslandCoordinator.ports`
   re-weighs loaded islands; the unit's audit and the pipe join under registration tested. Open: port islands never
   certify. Review: `BUILD_REVIEW.md` WP7.
+- 2026-12-09: WP7 follow-up (`9adc352e3` to `551631419`): decision D A as `Ports.replayThrough` (a certified tower port island
+  replays to its pending cycle, never past it), the boiler's deadband wake rule for towers (two of three port islands certify
+  at 10 MW, audit exact), the natural tower's side roots on its round wall. Review: `BUILD_REVIEW.md` WP7 follow-up.
 - 2026-12-09: WP6 follow-ups (`42e083161` to `6c517e7cd`): a column not cycling holds no drum; a real column raises steam in a
   real kettle (joined test); the export's STEAM_GENERATOR; a reboiler-service kettle reads PUMPAROUND_SHORT; the shapes-20 line.
 - 2026-12-09: WP10 built on `claude/steam-wp10-ce9af0`: the Steam chapter (nine steps, the cards water and blowdown,
