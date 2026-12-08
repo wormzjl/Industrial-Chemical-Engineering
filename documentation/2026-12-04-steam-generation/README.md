@@ -218,6 +218,7 @@ the main thread on 2026-12-08 (the owner: "decide by yourself tonight"); a Fable
   `BUILD_REVIEW.md`, WP10.
 - 2026-12-09: WP10 checked against WP4, WP5's Service row, WP7 and WP8 (hook, page names, the shell boiler's 26 kW/m² on
   the blowdown card, κ kept by the main thread); the selection is green except the translation commit's three Chinese gates.
+- 2026-12-09: the Fable review of the whole batch (`STEAM_BATCH_REVIEW.md`): not merge-ready; F1 blocker (a boiler's steam line compiled dry: the port's compounds read by slot through the desalter), F2 to F4 and F12 important; the main thread's decisions: F3 option 1, F13 option 1, F15 kept for a later package, F10 and F16 owner notes.
 
 ## Code areas (planned)
 
