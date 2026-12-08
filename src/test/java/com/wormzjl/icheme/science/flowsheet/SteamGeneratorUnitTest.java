@@ -180,9 +180,16 @@ final class SteamGeneratorUnitTest {
         var size = (com.wormzjl.icheme.science.flowsheet.sizing.ExchangerSizing.Size) sized.size();
         assertNotNull(size);
         assertNotNull(sized.rating().reading(Limit.EXCHANGER_SURFACE));
-        double steam = r.readings().get("steam") * 1.1, capacity = size.surface() * BoilerLaws.KETTLE_FLUX / SteamDrum.ratedEnthalpy(MODEL, 10.2e5);
+        double steam = r.readings().get("steam") * 1.1, capacity = tubeHeat * 1.1 / SteamDrum.ratedEnthalpy(MODEL, 10.2e5);
         assertEquals(steam * 3.6, sized.rating().reading(Limit.BOILER_CAPACITY).value(), 1e-9);
-        assertEquals(capacity * 3.6, sized.rating().reading(Limit.BOILER_CAPACITY).high(), 1e-9 * capacity, "S_cap of the surface's rating, t/h");
+        assertEquals(capacity * 3.6, sized.rating().reading(Limit.BOILER_CAPACITY).high(), 1e-9 * capacity, "S_cap of the duty it takes (choice C), t/h");
+        assertNull(sized.rating().reading(Limit.BOILER_RATED), "its spare is its surface's");
+        // The run's check reads the tubes against the drum's bath at T_sat, through the clean boiling film.
+        double area = r.readings().containsKey("area_needed") ? r.readings().get("area_needed") : run.reports().get("E/rating").readings().get("area_needed");
+        double drum = r.readings().get("drum_temperature");
+        var bath = com.wormzjl.icheme.science.flowsheet.unit.ExchangerRating.rate(com.wormzjl.icheme.science.flowsheet.unit.ExchangerRating.side(THERMO, s.get("hot"), drum, s.get("hot").temperature()),
+                com.wormzjl.icheme.science.flowsheet.unit.ExchangerRating.Side.bath(drum, BoilerLaws.BOILING_FILM), tubeHeat);
+        assertEquals(bath.area(), area, 1e-9 * bath.area());
         assertEquals(SteamGeneratorSizing.scaleHours(r.readings().get("scale") * 1.1, size.surface()), sized.rating().reading(Limit.BOILER_SCALE_LIFE).value(), 1e-6);
         // Send to block (plan 3.10): the kettle arrives in steam service, so the constructor builds its shell as a boiler unit.
         var sent = MaterialRuntime.with(CATALOG, NETWORK, () -> SheetSizing.designs(sheet, SheetSizing.rate(sheet, run, THERMO)));
@@ -257,6 +264,14 @@ final class SteamGeneratorUnitTest {
         assertEquals(com.wormzjl.icheme.science.equipment.EquipmentShape.Kind.SHELL_BOILER, drum.kind());
         assertEquals(2.8, drum.diameter(), 1e-9);
         assertEquals(7, drum.tangentLength(), 1e-9);
+        // Send to block builds it with its door's heater (WP4): the grate by default, a fuel burner on "liquid".
+        var sent = MaterialRuntime.with(CATALOG, NETWORK, () -> SheetSizing.designs(sheet, SheetSizing.rate(sheet, run, THERMO)));
+        assertEquals(com.wormzjl.icheme.science.equipment.EquipmentShape.BoilerHeater.SOLID, sent.getFirst().shape().boilerHeater());
+        var fuelled = boiler(DOOR.replace("}", ", \"heater\": \"liquid\"}"), DesignBasis.DEFAULT);
+        var fuelledRun = run(fuelled);
+        var fuelledSent = MaterialRuntime.with(CATALOG, NETWORK, () -> SheetSizing.designs(fuelled, SheetSizing.rate(fuelled, fuelledRun, THERMO)));
+        assertEquals(com.wormzjl.icheme.science.equipment.EquipmentShape.BoilerHeater.FUEL, fuelledSent.getFirst().shape().boilerHeater());
+        assertThrows(FlowsheetFailure.class, () -> com.wormzjl.icheme.science.flowsheet.unit.ShellBoilerUnit.heater(params("{\"heater\": \"coal\"}")));
         assertEquals(com.wormzjl.icheme.science.flowsheet.sizing.Lamp.GREEN, sized.rating().lamp());
         assertEquals(STEAM * 1.1 * 3.6, sized.rating().reading(Limit.BOILER_RATED).value(), 1e-9, "the design steam, t/h");
         double dh = SteamDrum.ratedEnthalpy(MODEL, 10.2e5);

@@ -294,6 +294,8 @@ public final class UnitDoors {
             // The shell boiler (batch 2026-12-04-steam-generation WP9): the steam its feed is set to, then the drum.
             case "shell_boiler" -> {
                 r.group("set_point", r.entry("steam", x.text("door.steam_target"), Quantity.MASS_FLOW, com.wormzjl.icheme.science.flowsheet.unit.ShellBoilerUnit.STEAM_DEFAULT));
+                // Its heater (WP4's kinds), which Send to block builds: the drum's heat is the answer whatever heats it.
+                r.group("heater", r.choice("heater", "solid", "solid", "liquid", "electric"));
                 drum(r, x);
                 r.readings(Door.meter(x.text("door.duty"), r.reading("heat", 1e6, 2), "MW"));
             }

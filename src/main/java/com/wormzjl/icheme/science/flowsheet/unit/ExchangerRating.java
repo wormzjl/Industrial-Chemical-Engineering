@@ -66,7 +66,12 @@ public final class ExchangerRating {
 
         /** A side that takes any heat at {@code temperature}, as the air takes it from an air cooler, whose films hold the air's. */
         public static Side sink(double temperature) {
-            return new Side(new HeatCurve(new double[]{0, 1}, new double[]{temperature, temperature}, new double[]{SINK_FILM, SINK_FILM}), 1, 0);
+            return bath(temperature, SINK_FILM);
+        }
+
+        /** A pool boiling at {@code temperature} that takes any heat through a film of {@code film} W/m²K: a kettle's drum (WP9). */
+        public static Side bath(double temperature, double film) {
+            return new Side(new HeatCurve(new double[]{0, 1}, new double[]{temperature, temperature}, new double[]{film, film}), 1, 0);
         }
     }
 

@@ -264,6 +264,7 @@ public final class SheetEditor {
             // The shell boiler (batch 2026-12-04-steam-generation WP9): the plan's reference boiler, 5 t/h at 10 bar.
             case "shell_boiler" -> {
                 p.addProperty("steam", com.wormzjl.icheme.science.flowsheet.unit.ShellBoilerUnit.STEAM_DEFAULT);
+                p.addProperty("heater", "solid");
                 drum(p);
             }
             case "exchanger", "kettle" -> {

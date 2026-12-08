@@ -177,7 +177,7 @@ public final class ExchangerSizing {
             double flow = basis.designFlow(), duty = heat * flow, hotEnd = tubeIn.temperature() - temperature, coldEnd = tubeOut.temperature() - temperature;
             double tubeFouling = SheetMetallurgy.designFouling(SheetMetallurgy.standard(thermo), tubeIn, tubeOut, thermo, basis.waterHardness());
             var hot = ExchangerRating.side(thermo, tubeIn, Math.min(temperature, tubeOut.temperature()), tubeIn.temperature()).at(flow).fouled(tubeFouling);
-            var cold = new ExchangerRating.Side(new com.wormzjl.icheme.science.fluid.network.HeatCurve(new double[]{0, 1}, new double[]{temperature, temperature}, new double[]{film, film}), 1, 0);
+            var cold = ExchangerRating.Side.bath(temperature, film);
             double needed = Double.POSITIVE_INFINITY, approach = Math.min(hotEnd, coldEnd);
             if (approach > 0) {
                 var rated = ExchangerRating.rate(hot, cold, duty);

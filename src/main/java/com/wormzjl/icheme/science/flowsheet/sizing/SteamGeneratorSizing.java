@@ -120,9 +120,16 @@ public final class SteamGeneratorSizing {
         return FoulingLaw.FOULED * BoilerLaws.SCALE_DENSITY * BoilerLaws.SCALE_CONDUCTIVITY * area / scale / 3600;
     }
 
-    /** A kettle's rating in steam service, W: its tube surface times {@link BoilerLaws#KETTLE_FLUX}, as the world registers it. */
-    public static double kettleRating(ExchangerSizing.Size size) {
-        return size.surface() * BoilerLaws.KETTLE_FLUX;
+    /**
+     * The drum rows of a kettle in steam service taking {@code duty} W at design flow, on a tube surface of {@code area} m². Its
+     * capacity is the duty it takes, as the world's stream-heated drum counts it (the owner's choice C, 2026-12-09:
+     * {@code S_cap = Q/(h_g − h_f(105 °C))}); its tubes' surface, the exchanger rows, holds its spare, so it has no rated-load row.
+     * {@link Limit#BOILER_CAPACITY} reads red only where the feed comes hotter than 105 °C, as the world's drum then holds back steam.
+     */
+    public static List<Reading> kettleRows(Load load, double duty, double area) {
+        var readings = new ArrayList<Reading>();
+        for (var reading : rows(load, duty, area)) if (reading.limit() != Limit.BOILER_RATED) readings.add(reading);
+        return readings;
     }
 
     /** Every limit of {@code load} at {@code size}. */
