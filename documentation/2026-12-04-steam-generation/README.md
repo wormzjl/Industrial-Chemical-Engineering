@@ -153,6 +153,9 @@ the main thread on 2026-12-08 (the owner: "decide by yourself tonight"); a Fable
 - 2026-12-08: WP3's level law fixed (`7d771f8f9`): it paired the level's change with the last cycle's feed and
   alternated (1.27 and 0.17 kg/s on 0.68); now the feed holds within 0.5 % and the drum its set. The due GameTests
   (12 batches) passed. Review in `BUILD_REVIEW.md`, WP3, (d).
+- 2026-12-09: WP10 built on `claude/steam-wp10-ce9af0`: the Steam chapter (nine steps, the cards water and blowdown,
+  eight terms) and the `boiler_state` criterion; its `deliver` hook waits for WP8, its selection run for WP4. Review in
+  `BUILD_REVIEW.md`, WP10.
 
 ## Code areas (planned)
 

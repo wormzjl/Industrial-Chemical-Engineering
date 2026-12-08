@@ -524,3 +524,78 @@ passed. No JUnit test reaches `FluidWorldAuthority`'s boiler wiring or the worke
   refusal through a registry edit.
 - A shared base for `DesalterCut` and `BoilerCut` (their account and log machinery is a copy): a follow-up.
 - `FormatsTableTest`: no number moved (state format 57, facts schema 37), so no row value changed; the rows' text did.
+
+## WP10 The tutorial's Steam chapter (2026-12-09, sub-thread `steam-wp10`, branch `claude/steam-wp10-ce9af0`)
+
+Start commit `ea70d168f` (the batch tip; the select base). Commits, in order:
+
+| Commit | What |
+|---|---|
+| `bf2dccbbf` | 1, the trigger: `BoilerCondition`, `TutorialTriggers.BOILER_STATE` (`boiler_state`), `boilerShown(player, pressure, set, steam)` |
+| `74385d284` | 2, the chapter: `guide.json` (nine steps after Start-up), the cards `water` (`WaterCard`) and `blowdown` (`Blowdown`, on `BlowdownCase`), `advancement/tutorial/steam/*.json`, `control/loop` re-parented to `steam/condensate`, eight glossary terms, `en_us.json` lines |
+| `4ae8b1b28` | 3, tests: `BoilerConditionTest`, `SteamCardsTest`, `GuideCoverageTest` |
+| (this document) | 4, this section, the README line and `tools/tutorial-renders/SteamRender` |
+
+### What was built
+
+- **The trigger.** `boiler_state` is a SERVER criterion with two optional conditions: `band`, |drum − set| at most
+  that share of the set, and `steaming`, the steam rate above 0. The running step asks `band` 0.02 and `steaming` true
+  (plan 8a [cand]). A drum with no cycle yet (pressure null) or no set meets no band. The drum floor is the delivery
+  pressure, 0.2 bar under a default set of delivery + 0.2 bar. At 10.2 bar that is 1.96 % under the set, so it
+  passes. A shut header peaks at 1036 kPa on a 1020 kPa set (WP3 gate), 1.6 % over, which also passes. A shut header
+  sends no steam, though, so `steaming` refuses it. `BoilerConditionTest` holds those cases.
+- **The hook is not in place yet.** `FluidNetwork.deliver` sees only `data.view()`, and `FluidView` has no boiler
+  record until WP8 (`FluidView.Boiler`, plan 8a WP8). The line
+  `if(data.view().boiler()!=null)TutorialTriggers.boilerShown(player, ...)` goes beside the still's when WP8 merges.
+  It is a read of the published view, like the still's (engine schedule: no process update, no wait).
+- **The chapter** (plan 3.12): `water` (card), `boiler` (page `equipment_shell_boiler`; `equipment_built` kind
+  `SHELL_BOILER`), `steam` (`boiler_state`), `blowdown` (card), `scale` (read), `kettle` (page `equipment_kettle`),
+  `superheat`, `towers`, `condensate` (read). It sits after Start-up and before Control. Terms, each defined at its
+  first use: hardness, saturation, blowdown, cycles of concentration, scale, condensate, superheat, makeup. The
+  supplies are named in the `boiler` step: feedwater to the inlet, and coal, fuel or power to the heater.
+- **The cards.** `water`: a pot and a slider up to 90 % boiled off. Hardness and dissolved salts rise as 1/(1 − x)
+  from the intake's 110 mg/kg each (`water.json`, `FoulingLaw.INTAKE_HARDNESS`). `blowdown`: a stepped slider, 500 to
+  5000 mg/kg in steps of 500 (`BoilerLaws.TDS_MIN`, `TDS_MAX`). It shows cycles, blowdown, heat lost and process
+  hours to FOULED from plan 1.3's balance on `BoilerLaws.KAPPA`, `SCALE_DENSITY`, `SCALE_CONDUCTIVITY`,
+  `KETTLE_FLUX` and `FoulingLaw.FOULED`, with steam-table enthalpies at 10 bar.
+
+### The blowdown card against plan 1.3 [measured, `SteamCardsTest`]
+
+| Target mg/kg | Cycles | Blowdown % of steam | Heat lost % | Hours to FOULED | Plan row |
+|---|---|---|---|---|---|
+| 1500 | 13.6 | 7.91 | 1.08 | 867.7 | 13.6, 7.9, 1.1, 867 |
+| 2500 | 22.7 | 4.60 | 0.63 | 577.7 | 22.7, 4.6, 0.6, 577 |
+| 3000 | 27.3 | 3.806 | 0.52 | 505.6 | 27.3, 3.8, 0.5, 505; WP3's unit measured 0.038061 |
+| 3500 | 31.8 | 3.24 | 0.45 | 454.2 | 31.8, 3.2, 0.5, 454 |
+
+### Names this chapter takes from packages not yet merged (checked when each merges)
+
+| Name | Where used | Package | Checked |
+|---|---|---|---|
+| `EquipmentShape.Kind.SHELL_BOILER` | `steam/boiler.json` (`equipment_built` kind) | WP4 | not yet |
+| page `equipment_shell_boiler` (`pages.json`), its reference item, film and lines | `guide.json` step `boiler` | WP4 | not yet |
+| `FluidView.Boiler` with drum pressure, set in force and steam rate | the `deliver` hook | WP8 | not yet |
+| the boiler page's help tour (`tours.json`) | plan 3.12 | WP8 (proposed) | not yet |
+| the kettle's steam service (`KettleDesign.service`), its words "bypass" and "drum pressure" | step `kettle` (the page exists now) | WP5 | not yet |
+| the tower's float valve and blowdown valve, "makeup" | step `towers` | WP7 | not yet |
+| the boiler page's words: drum pressure, delivery pressure, set pressure | step `steam` | WP3 (built), WP8 (page) | WP3 checked |
+
+### Tests [measured]
+
+- Added classes run by name (`test`, `--max-workers=4`, the record init script, picks in `tmp/wp10/picks-added.txt`):
+  `BoilerConditionTest` 3/3 and `SteamCardsTest` 3/3, at `4ae8b1b28`.
+- `select --since ea70d168f` after `testClasses` picks test 419/791, holdGates 7/12 and equipmentGates 14/44, with no
+  FULL line. It is not run yet. Every class that loads `GuideFile` fails until WP4 adds the page
+  `equipment_shell_boiler` (`GuideFile` refuses an unknown page), and `GuideCoverageTest` needs the kind. The run goes
+  after WP4 and WP8 merge, with `LanguageFilesTest` and `UnitTextTest` taken out.
+- The text limits (at most 25 words and two sentences a step, one sentence a card line, no value in a fixed unit) were
+  checked offline on the lines. `TutorialTextTest` proves them in the selection run.
+
+### Open points
+
+- **The photo.** The chapter shows the `start` photo (a flare stack) for now: `PhotoCoverageTest` needs one, and a new
+  one is a download (parent's decision, asked).
+- **The renders.** `SteamRender` (`renderTutorialGuide -PtutorialGuideOnly=steam`) waits for WP4's page, like every
+  guide render.
+- **Not in this chapter.** No card for the throttle's superheat, and no softener step (no softener exists; the next
+  package).
