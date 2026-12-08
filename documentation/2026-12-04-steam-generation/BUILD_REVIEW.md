@@ -1286,10 +1286,10 @@ Start commit `ea70d168f` (the batch tip; the select base). Commits, in order:
   pressure, 0.2 bar under a default set of delivery + 0.2 bar. At 10.2 bar that is 1.96 % under the set, so it
   passes. A shut header peaks at 1036 kPa on a 1020 kPa set (WP3 gate), 1.6 % over, which also passes. A shut header
   sends no steam, though, so `steaming` refuses it. `BoilerConditionTest` holds those cases.
-- **The hook is not in place yet.** `FluidNetwork.deliver` sees only `data.view()`, and `FluidView` has no boiler
-  record until WP8 (`FluidView.Boiler`, plan 8a WP8). The line
-  `if(data.view().boiler()!=null)TutorialTriggers.boilerShown(player, ...)` goes beside the still's when WP8 merges.
-  It is a read of the published view, like the still's (engine schedule: no process update, no wait).
+- **The hook** (`3f89a4db4`, after WP8's merge at batch tip `f8be28ab8`): `FluidNetwork.deliver` calls
+  `boilerShown(player, boiler.pressure(), boiler.setInForce(), boiler.steam() == null ? 0 : boiler.steam())` where the
+  view carries a boiler, beside the still's line. It is a read of the published view: no process update, no wait. A
+  view before the first cycle has no pressure and meets no band.
 - **The chapter** (plan 3.12): `water` (card), `boiler` (page `equipment_shell_boiler`; `equipment_built` kind
   `SHELL_BOILER`), `steam` (`boiler_state`), `blowdown` (card), `scale` (read), `kettle` (page `equipment_kettle`),
   `superheat`, `towers`, `condensate` (read). It sits after Start-up and before Control. Terms, each defined at its
@@ -1326,23 +1326,41 @@ Start commit `ea70d168f` (the batch tip; the select base). Commits, in order:
 |---|---|---|---|
 | `EquipmentShape.Kind.SHELL_BOILER` | `steam/boiler.json` (`equipment_built` kind) | WP4 | not yet |
 | page `equipment_shell_boiler` (`pages.json`), its reference item, film and lines | `guide.json` step `boiler` | WP4 | not yet |
-| `FluidView.Boiler` with `pressure()` (Pa, nullable), `steam()` (kg/s, nullable; null passed as 0), `setInForce()` (Pa: the held set where a plan holds it, else the stored set) (WP8's names, 2026-12-09) | the `deliver` hook | WP8 | read on WP8's branch at `6d3370c0a`; recheck at its merge |
-| the boiler page's help tour (`tours.json` `fluid_device.boiler`, 7 stops) | plan 3.12 | WP8 | read on WP8's branch at `6d3370c0a`; recheck at its merge |
-| the kettle's steam service, its words "bypass" and "drum pressure" | step `kettle` (page `equipment_kettle`, which exists) | WP5 | checked at the merge `54c9dc8e9` (batch tip `7a5451791`): the shape field is `EquipmentShape.Service.STEAM_GENERATOR` (`steamService()`), the datasheet line reads "Steam service: ..." (`gui.icheme.vessel.kettle_steam_service`), "Bypass" is the heat side's label (`gui.icheme.fluid.bypass`). No constructor choice sets the service yet; the main thread gave it to WP5 (the constructor's Service row, carried in WP9's Send to block). The step's wording is checked against that row's label when it merges. "Drum pressure" is the boiler page's entry: WP8 |
+| `FluidView.Boiler` with `pressure()` (Pa, nullable), `steam()` (kg/s, nullable; null passed as 0), `setInForce()` (Pa: the held set where a plan holds it, else the stored set) (WP8's names, 2026-12-09) | the `deliver` hook | WP8 | checked at the merge `a26c20c10`; the hook compiles on them |
+| the boiler page's help tour (`tours.json` `fluid_device.boiler`, 7 stops, lines `tutorial.icheme.tour.fluid_device.boiler.1` to `.7`) | plan 3.12 | WP8 | checked at the merge `a26c20c10` |
+| the kettle's steam service, its words "bypass" and "drum pressure" | step `kettle` (page `equipment_kettle`, which exists) | WP5 | checked at the merge `54c9dc8e9` (batch tip `7a5451791`): the shape field is `EquipmentShape.Service.STEAM_GENERATOR` (`steamService()`), the datasheet line reads "Steam service: ..." (`gui.icheme.vessel.kettle_steam_service`), "Bypass" is the heat side's label (`gui.icheme.fluid.bypass`). No constructor choice sets the service yet; the main thread gave it to WP5 (the constructor's Service row, carried in WP9's Send to block). The step's wording is checked against that row's label when it merges. "Drum pressure" is the boiler page's reading (checked at the WP8 merge) |
 | the tower's float valve and blowdown valve, "makeup" | step `towers` | WP7 | not yet |
-| the boiler page's words: drum pressure, delivery pressure, set pressure | step `steam` | WP3 (built), WP8 (page) | WP3 checked |
+| the boiler page's words | step `steam` | WP8 | checked at the merge: the page's labels are "Drum pressure", "Drum pressure set" and "Delivery pressure"; the step now reads "the drum pressure holds at its set, at saturation, above the delivery pressure" (`3f89a4db4`) |
 | the shell boiler's heated area per rating (the card assumes duty over 40 kW/m², `KETTLE_FLUX`) | the hours to FOULED on the card (505 h at the default) | WP4 | not yet |
 
 ### Tests [measured]
 
-- Added classes run by name (`test`, `--max-workers=4`, the record init script, picks in `tmp/wp10/picks-added.txt`):
-  `BoilerConditionTest` 3/3 at `4ae8b1b28`; `SteamCardsTest` 3/3 again after the valve-limit check was added.
-- `select --since ea70d168f` after `testClasses` picks test 419/791, holdGates 7/12 and equipmentGates 14/44, with no
-  FULL line. It is not run yet. Every class that loads `GuideFile` fails until WP4 adds the page
-  `equipment_shell_boiler` (`GuideFile` refuses an unknown page), and `GuideCoverageTest` needs the kind. The run goes
-  after WP4 and WP8 merge, with `LanguageFilesTest` and `UnitTextTest` taken out.
-- The text limits (at most 25 words and two sentences a step, one sentence a card line, no value in a fixed unit) were
-  checked offline on the lines. `TutorialTextTest` proves them in the selection run.
+- Added classes run by name (`test`, `--max-workers=4`, the record init script): `BoilerConditionTest` 3/3 at
+  `4ae8b1b28`; `SteamCardsTest` 3/3 again after the valve-limit check.
+- **Selection** at `3f89a4db4`: `select --since f8be28ab8`, the batch tip merged at `a26c20c10`. Since then the branch
+  holds only WP10's own files (29 files). It picked test 444/796, holdGates 7/12, equipmentGates 14/44, columnGates
+  none, regression skipped, no FULL. `LanguageFilesTest` and `UnitTextTest` were struck (the translation commit's).
+  625 lines in `tmp/wp10/picks2.txt`; `test holdGates equipmentGates`, `--max-workers=4`, `--continue`, the record
+  init script.
+  - **Run 1:** test executor 23 died of a JVM fault, a C2 compiler internal error (`type.cpp:1283
+    ShouldNotReachHere`) while compiling `Stills::arrive`. That is a JDK defect, not a test result; `hs_err` and
+    replay are in `tmp/wp10/`. 276 test classes had run by then: 1788 tests, 34 failed. holdGates 53 tests and
+    equipmentGates 160 tests were green.
+  - **Run 2:** the 170 picks with no result from run 1, taken from the pick file (`picks2-rest.txt`). 168 classes,
+    1126 tests, 21 failed.
+  - **Together:** 444 test classes, 2914 tests, 55 failed, all for reasons outside WP10's code:
+    - **51, WP4 not merged yet:** every class that loads `GuideFile` stops at "Unknown page: equipment_shell_boiler".
+      `GuideCoverageTest`'s kind check finds no `SHELL_BOILER`. `TutorialTextTest` fails in its initialiser on the
+      same guide load.
+    - **3, the translation commit's:** `SimulatorColumnsTest` (2) and `SizingPageTest` (1) find WP9's new keys too
+      wide or missing in Chinese (`gui.icheme.flowsheet.door.blowdown`, `tile.shell_boiler`,
+      `sizing.water_hardness`, ...).
+    - **1, the Q7 record against a test fixture:** `FluidCheckpointCodecTest.aStateNamesItsTagsSoAnAddedTagLoadsExactlyAndARemovedOneSends`
+      reports `hardness_in_water.json: uses[1].tag: unknown tag hardness, not a solutes record`. It was picked
+      because `TutorialTriggers` changed; WP10 touches no material or reaction file.
+- Not run: select's "gametest due" (`FluidNetwork` changed) and "campaign due" lines, which belong to the build
+  thread and the final lane. No GameTest places a boiler page.
+- After WP4 merges, the 51 failures are expected to pass. The classes to run again are the failed ones.
 
 ### Open points
 
