@@ -26,8 +26,8 @@ public final class BoilerView {
         boolean fired = b.heater().fired();
         Double pressure = null, temperature = null, level = null, steam = null, feed = null, blowdown = null, firing = null, tds = null, hardness = null, metal = null;
         if (reading != null) {
-            pressure = finite(reading.pressure());
-            temperature = finite(reading.temperature());
+            pressure = positive(reading.pressure());
+            temperature = positive(reading.temperature());
             level = Double.isFinite(reading.liquidVolume()) ? geometry.heightAt(Math.clamp(reading.liquidVolume(), 0, geometry.capacity())) : null;
             steam = finite(reading.steam());
             feed = finite(reading.feed());
@@ -44,6 +44,11 @@ public final class BoilerView {
         return new FluidView.Boiler(b.heater().name(), b.delivery(), b.set(), b.high(), b.tds(), b.limit(), height, levelSet,
                 pressure, temperature, level, steam, feed, blowdown, firing, tds, hardness, metal,
                 scale, scale / b.area(), resistance, alarms, held);
+    }
+
+    /** {@code value} where it is a finite reading above 0 (a pressure, a temperature), else null. */
+    private static Double positive(double value) {
+        return Double.isFinite(value) && value > 0 ? value : null;
     }
 
     /** {@code value} where it is a finite reading at or above 0, else null. */

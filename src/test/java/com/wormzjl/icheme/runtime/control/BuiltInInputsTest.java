@@ -407,6 +407,8 @@ class BuiltInInputsTest {
                 "an identity derives from the host and the channel");
         assertEquals(Sensor.Kind.COMPOSITION, fuel.get(3).kind(), "the dissolved solids: a composition, which the simple loop form never regulates on");
         assertTrue(fuel.stream().noneMatch(BuiltInInputs::volumeAvailable));
+        assertTrue(fuel.stream().filter(i -> i.kind() == Sensor.Kind.ALARM).allMatch(i -> i.role().startsWith("ALARM:")),
+                "an alarm's role as every unit's, so the consoles list it");
     }
 
     /** WP8: the readings are the last publication's; before it, or a value the cycle has not given, 0 and unavailable. */

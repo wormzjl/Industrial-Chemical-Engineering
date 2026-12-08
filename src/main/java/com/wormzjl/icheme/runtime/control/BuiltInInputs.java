@@ -380,7 +380,8 @@ final class BuiltInInputs {
      * drum it is), one set for every boiler kind (plan 3.9): its drum's level (m, % of the drum's height second), its drum's
      * and its delivery pressure, the dissolved solids its water holds (kg/kg; the simple loop form never regulates on a
      * composition, a program's search law may), its steam, blowdown and feed flows, a fired or electric drum's firing (W,
-     * {@code fired}), and one {@code alarm_<name>} per alarm of its heater ({@code heater}, {@link #boilerAlarms}).
+     * {@code fired}), and one {@code alarm_<name>} per alarm of its heater ({@code heater}, {@link #boilerAlarms}; role
+     * {@code ALARM:<name>}, as every unit's, so the consoles list them, read from the drum's page).
      */
     static List<ControlInput> boiler(long host, long drum, FluidDeviceSpec.Heater heater) {
         var out = new ArrayList<ControlInput>();
@@ -393,7 +394,7 @@ final class BuiltInInputs {
         out.add(ControlInput.builtIn(host, drum, "feed_flow", Sensor.Kind.FLOW, BOILER + "FEED"));
         if (heater.fired()) out.add(ControlInput.builtIn(host, drum, "firing", Sensor.Kind.POWER, BOILER + "FIRING"));
         for (var alarm : boilerAlarms(heater))
-            out.add(ControlInput.builtIn(host, drum, "alarm_" + alarm.name().toLowerCase(Locale.ROOT), Sensor.Kind.ALARM, BOILER + "ALARM:" + alarm.name()));
+            out.add(ControlInput.builtIn(host, drum, "alarm_" + alarm.name().toLowerCase(Locale.ROOT), Sensor.Kind.ALARM, "ALARM:" + alarm.name()));
         return List.copyOf(out);
     }
 
@@ -419,7 +420,7 @@ final class BuiltInInputs {
         Double value = null;
         double secondary = 0, span = 0;
         if (page != null) {
-            String role = input.role().substring(BOILER.length());
+            String role = input.role().startsWith(BOILER) ? input.role().substring(BOILER.length()) : input.role();
             if (role.startsWith("ALARM:")) value = page.alarms().contains(role.substring(6)) ? 1.0 : 0.0;
             else value = switch (role) {
                 case "LEVEL" -> {
@@ -495,6 +496,8 @@ final class BuiltInInputs {
         double value = 0, secondary = 0, span = 0;
         var quality = Instrument.Availability.UNAVAILABLE;
         if (input.role().startsWith("ALARM:")) {
+            // A boiler's alarms (WP8): its drum's last publication.
+            if (view != null && view.boiler() != null) return boilerReading(input, view.boiler(), world.onlineTick());
             value = raised(input, world, binding) ? 1 : 0;
             tick = world.onlineTick();
             quality = Instrument.Availability.AVAILABLE;

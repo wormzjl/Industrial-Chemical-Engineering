@@ -19,7 +19,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class BoilerColumnTest {
     private static final Measure M = Measure.fixed(6);
     private static final BoilerColumn.Units UNITS = new BoilerColumn.Units() {
-        public String pressure(double pascals) { return String.format(java.util.Locale.ROOT, "%.4f", pascals / 1e5); }
+        public String pressure(double pascals) { return com.wormzjl.icheme.science.display.DisplayUnit.PressureUnit.BAR.number(pascals); }
         public String pressureSymbol() { return "bar"; }
         public String temperature(double kelvin) { return String.format(java.util.Locale.ROOT, "%.1f", kelvin - 273.15); }
         public String temperatureSymbol() { return "°C"; }
