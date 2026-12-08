@@ -745,4 +745,71 @@ class BoilerOperationTest {
         assertEquals(account, account(rig, BoilerCut.Nozzle.FUEL), 1e-9, "the FUEL account takes no more");
         sound(rig, "a fuel-fired drum boiled dry");
     }
+
+    /**
+     * The last fuel's heat is state, rebuilt after a load from the saved FUEL account (no saved field): a propane-fired drum
+     * saved half a cycle before its next (the topology through the codec; the account empty since the last burn, so the
+     * account's saved log gives the fuel) and loaded plans on propane's heat, not methane's;
+     * a firing asks the same fuel in both, and its first cycle after the load gives the heat and the firing of the run that was
+     * not loaded (the next plan follows the steam the reloaded islands book, which the load does not keep exact).
+     */
+    @Test
+    void aLoadRebuildsTheLastFuelsHeatFromItsAccount() {
+        var w0 = new EventPathWorld();
+        double cap = capacity(w0);
+        var h = heated(LARGE, .8 * cap, EnumSet.of(BoilerCut.Nozzle.FUEL), FluidDeviceSpec.Heater.FUEL, true);
+        var rig = h.rig();
+        var w = rig.w;
+        double[] propane = new double[w.model.components().size()];
+        propane[w.model.components().indexOf("Propane")] = 1;
+        w.place(1, Y, 0, Kind.PIPE, PhysicalFluidTopology.Direction.NORTH, .05);
+        w.place(2, Y, 0, Kind.GENERATOR, PhysicalFluidTopology.Direction.NORTH, new FluidDeviceSpec(1, 298.15, 3e5, propane), .05);
+        double[] gave = new double[1];
+        w.boilers.operation().heat(counted(h.heaters(), gave));
+        w.runTo(6000);
+        long next = w.boilers.operation().nextCycle(rig.id);
+        w.runTo(next - BoilerOperation.CYCLE_TICKS / 2);
+        double known = h.heaters().fuel.heat(rig.id);
+        double held = account(rig, BoilerCut.Nozzle.FUEL);
+        System.out.println("BOILER_FUEL_LOAD heat=" + known + " held=" + held + " " + line(rig));
+        assertTrue(Math.abs(known - 5e7) > .05 * 5e7, "propane's heat, not methane's 50 MJ/kg: " + known);
+        var saved = FluidCheckpointCodec.decodeTopology(FluidCheckpointCodec.encodeTopology(w.ledger.snapshot()), w.ledger.onlineTick(), k -> w.model);
+        var again = new EventPathWorld(1, saved, w.entries());
+        again.boilers();
+        var loaded = new BoilerHeaters(again.boilers, again.ledger, null, again.model, FluidWorldAuthority.heatingValues(EventPathWorld.CATALOG, again.model));
+        double[] gaveAgain = new double[1];
+        again.boilers.operation().heat(counted(loaded, gaveAgain));
+        assertEquals(known, loaded.fuel.heat(rig.id), 1e-12 * known, "the loaded burner's heat is the saved account's");
+        double plan = .8 * RATING;
+        assertEquals(h.heaters().fuel(rig.id, FluidDeviceSpec.Heater.FUEL, plan), loaded.fuel(rig.id, FluidDeviceSpec.Heater.FUEL, plan), 1e-12,
+                "a firing asks the same propane before the first cycle after the load");
+        gave[0] = 0;
+        // Each world through its cycle at {@code next} (a cycle waits for its islands to book through it).
+        for (var world : List.of(w, again))
+            while (!world.boilers.operation().cycledThrough(rig.id, next) && world.ledger.onlineTick() < next + 20L * BoilerOperation.CYCLE_TICKS) world.tick();
+        assertTrue(w.boilers.operation().cycledThrough(rig.id, next) && again.boilers.operation().cycledThrough(rig.id, next), "both worlds ran the cycle");
+        var a = rig.reading();
+        var b = again.boilers.operation().reading(rig.id);
+        System.out.println("BOILER_FUEL_LOAD first cycle gave=" + gave[0] + " loaded=" + gaveAgain[0] + " firing=" + a.firing() + " loaded=" + b.firing()
+                + " plan=" + w.boilers.operation().inletPlan(rig.id, BoilerCut.Nozzle.FUEL) + " loaded=" + again.boilers.operation().inletPlan(rig.id, BoilerCut.Nozzle.FUEL)
+                + " steam=" + a.steam() + " loaded=" + b.steam() + " feed=" + a.feed() + " loaded=" + b.feed());
+        assertTrue(gave[0] > 0, "the first cycle burns fuel");
+        assertEquals(gave[0], gaveAgain[0], 1e-9 * gave[0], "the first cycle's heat");
+        assertEquals(a.firing(), b.firing(), 1e-9 * a.firing(), "the firing");
+        sound(rig, "the run");
+        assertTrue(again.held.isEmpty(), "the loaded run holds nothing: " + again.held);
+    }
+
+    /** {@code heat} with the heat each give returned added to {@code gave[0]}, J. */
+    static BoilerOperation.Heat counted(BoilerOperation.Heat heat, double[] gave) {
+        return new BoilerOperation.Heat() {
+            @Override public double give(long unit, FluidDeviceSpec.Heater heater, double wanted, long tick) {
+                double g = heat.give(unit, heater, wanted, tick);
+                gave[0] += g;
+                return g;
+            }
+            @Override public double fuel(long unit, FluidDeviceSpec.Heater heater, double firing) {return heat.fuel(unit, heater, firing);}
+            @Override public EquipmentAlarm lacked(long unit, FluidDeviceSpec.Heater heater) {return heat.lacked(unit, heater);}
+        };
+    }
 }

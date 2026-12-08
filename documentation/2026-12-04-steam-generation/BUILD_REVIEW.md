@@ -1721,7 +1721,15 @@ NO_POWER (electric) with the firing at 0; BOIL_DRY cuts the firing and the fuel 
 
 - The heat drawn from fuel and items, and the electric draw, are on no energy account (as the still's); the heating value
   books nowhere.
-- `FuelBoilerHeat`'s last fuel heat is state, not saved: after a load the first fuel plan uses methane's heat for one cycle.
+- `FuelBoilerHeat`'s last fuel heat is state, not saved; after a load it is rebuilt from the saved FUEL account (its composition
+  at its heating value), or, where the account is empty since the last burn, from that burn in the account's saved log
+  (`BoilerCut.lastTaken`); no new field. Fixed after the merge (main thread's request, 2026-12-09):
+  `BoilerOperationTest.aLoadRebuildsTheLastFuelsHeatFromItsAccount` saves a propane-fired drum half a cycle before its next
+  (account empty) through the codec; the loaded burner's heat is propane's 46.33 MJ/kg, exact; the first cycle's heat
+  (8 031 307 J) and firing (1 606 261 W) equal the run without the load. Its next fuel plan does not (0.0408 vs 0.0075 kg/s):
+  the reloaded steam island booked 0.252 kg/s in that cycle against 0.682 [measured]; why is not traced (the islands' reload,
+  not the fuel). Runs: `select --since 9e066b0b7` test 28 classes 195 tests, 1 failed of mine (fixed in the test) and one
+  Chinese gate (`SizingPageTest`, not mine); then `BoilerOperationTest` 13/13.
 - The flue's flow leaves out a solid fuel's own mass (`Burners.flueFlow` on the air only).
 - `BoilerHeaters.flue` (the stack's read) is built and tested but not yet wired to the stack's smoke display
   (`Displays`): the look's package.

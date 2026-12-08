@@ -210,6 +210,18 @@ public final class BoilerCut implements IslandCoordinator.Ports {
         }
         return new Held(moles,energy,solids,held);
     }
+    /**
+     * The moles of the last cycle's take from account {@code nozzle} of {@code boiler} (a fuel burner's burn, WP4), from its live
+     * log, else from its saved state's log (a load restores the logs at the first cycle); null for none.
+     */
+    double[] lastTaken(long boiler,Nozzle nozzle) {
+        double[] last=null;
+        var log=logs.get(new Key(boiler,nozzle));
+        if(log!=null){for(var e:log)if(!e.arrival&&e.start==e.end)last=e.moles;return last;}
+        var s=unit(boiler).state();
+        if(s!=null)for(var e:s.logs())if(e.nozzle()==nozzle&&!e.arrival()&&e.start()==e.end()&&e.moles().length==axis.size())last=e.moles();
+        return last;
+    }
     /** Account {@code nozzle} of {@code boiler}'s mass as of {@code t}, kg. */
     double massAsOf(long boiler,Nozzle nozzle,long t){return mass(asOf(boiler,nozzle,t).moles);}
     private Entry lastCredit(Key key,long t) {

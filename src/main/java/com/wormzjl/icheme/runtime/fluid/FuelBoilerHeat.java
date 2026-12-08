@@ -22,8 +22,8 @@ import java.util.Set;
  * ({@link WorldTopologyLedger#destroyed}), so the ledger's closure holds;</li>
  * <li>what burnt goes to the stack ({@link Burnt}: its SO2, {@code Releases.burnt}).</li>
  * </ul>
- * The fuel target is the firing over the efficiency over the last fuel's heat (methane's until fuel has burnt,
- * {@link Heaters#fuelHeat}). NO_FUEL where the firing asked heat and the account held no fuel that gave any; a cycle that asks no
+ * The fuel target is the firing over the efficiency over the last fuel's heat ({@link #heat}: after a load, the saved FUEL
+ * account's at its heating value; methane's while the account holds none and none has burnt, {@link Heaters#fuelHeat}). NO_FUEL where the firing asked heat and the account held no fuel that gave any; a cycle that asks no
  * heat leaves the account as it stands.
  */
 final class FuelBoilerHeat implements BoilerOperation.Heat {
@@ -35,9 +35,9 @@ final class FuelBoilerHeat implements BoilerOperation.Heat {
     private final double[] weights,heatingValues;
     private final TagModel tags;
     private Burnt burnt=(unit,moles,tags,tick)->{};
-    /** Each unit's last fuel's heat, J/kg (state: a load starts from methane's for one cycle). */
+    /** Each unit's last fuel's heat, J/kg (state: after a load, rebuilt from the FUEL account, {@link #heat}). */
     private final Map<Long,Double> heats=new HashMap<>();
-    /** Each unit's last fuel's flue water, kg per kg of dry flue gas (state, a read for the stack). */
+    /** Each unit's last fuel's flue water, kg per kg of dry flue gas (state, a read for the stack; rebuilt as {@link #heat}). */
     private final Map<Long,Double> waters=new HashMap<>();
     /** Atoms of C, H, N, O, S per molecule on the world list (the stack's water); null: methane's water. */
     private double[][] formulas;
@@ -56,10 +56,26 @@ final class FuelBoilerHeat implements BoilerOperation.Heat {
     void burnt(Burnt value){burnt=java.util.Objects.requireNonNull(value);}
     /** The world's formulas, for the stack's water ({@link Burners#waterShare}). */
     void formulas(double[][] value){formulas=value==null?null:value.clone();}
-    /** Unit {@code unit}'s last fuel's flue water, kg per kg dry; methane's before its first. */
-    double water(long unit){return waters.getOrDefault(unit,Burners.METHANE_WATER);}
-    /** Unit {@code unit}'s last fuel's heat, J/kg; 0 before its first. */
-    double heat(long unit){return heats.getOrDefault(unit,0.);}
+    /** Unit {@code unit}'s last fuel's flue water, kg per kg dry: after a load the FUEL account's ({@link #heat}); methane's before its first. */
+    double water(long unit){rebuild(unit);return waters.getOrDefault(unit,Burners.METHANE_WATER);}
+    /**
+     * Unit {@code unit}'s last fuel's heat, J/kg. The value is state: after a load (or before the first burn) it is rebuilt
+     * from the saved FUEL account, its composition at the network's heating values (the fuel the next cycle burns), or, where
+     * the account is empty (a cycle burns it whole, the line refills it as its island books), from the last burn in the
+     * account's saved log; 0 while neither holds fuel that gives heat.
+     */
+    double heat(long unit){rebuild(unit);return heats.getOrDefault(unit,0.);}
+    /** Rebuilds unit {@code unit}'s last fuel's heat and flue water from its FUEL account where no burn has set them. */
+    private void rebuild(long unit) {
+        if(heats.containsKey(unit))return;
+        var m=cut.unit(unit).held(BoilerCut.Nozzle.FUEL).account().moles();
+        if(m.length!=weights.length||!(PortAccounts.mass(weights,m)>BoilerCut.TRACE_KG))m=cut.lastTaken(unit,BoilerCut.Nozzle.FUEL);
+        if(m==null||m.length!=weights.length||!(PortAccounts.mass(weights,m)>BoilerCut.TRACE_KG))return;
+        double perKilogram=Burners.perKilogram(m,weights,heatingValues);
+        if(!(perKilogram>0))return;
+        heats.put(unit,perKilogram);
+        if(formulas!=null&&formulas.length==weights.length)waters.put(unit,Burners.waterShare(m,formulas));
+    }
 
     @Override public double give(long unit,FluidDeviceSpec.Heater heater,double wanted,long tick) {
         lacking.remove(unit);
