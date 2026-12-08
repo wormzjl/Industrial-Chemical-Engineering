@@ -13,8 +13,12 @@ import static org.junit.jupiter.api.Assertions.*;
  * and a void sends nothing, so they carry nothing at any pressure up to the void's. The physical root is the top of that
  * range, the pocket drained into the void: its built gas at the void's pressure and the head from it. Solved as unknowns they
  * fell to the range's floor, the balance's hull floor, a thousandth of the supply's 4 bar, 400 Pa, from where the step's Newton
- * left the numerical box; kept at the mint's round 0 they held the supply's 4 bar water. Built below the void's pressure, or
- * sealed at both ends, the pocket keeps the state it was built with.
+ * left the numerical box; kept at the mint's round 0 they held the supply's 4 bar water.
+ *
+ * <p>Batch 2026-12-08-flow-valve-pocket-hold, O4: a junction holds nothing a placement put there, whatever it was built on,
+ * so the pocket's junctions are placeholders on the ambient (1 atm nitrogen at 298.15 K), not on their built 2 bar or 0.5 bar
+ * gas: open to the void, at the void's pressure and the ambient's head from it; built below the void's pressure the same;
+ * sealed at both ends, the ambient itself. Before, the pocket kept its built gas, at its rest or at its own pressure.
  */
 class UndrivenPocketMintTest extends PortFixture {
     private static final PipeResistance.Geometry LINE=new PipeResistance.Geometry(5,.1,PipeResistance.DEFAULT_ROUGHNESS_METRES,0);
@@ -33,29 +37,36 @@ class UndrivenPocketMintTest extends PortFixture {
 
     private static FlowControl.Machine stopped(){return new FlowControl.Machine(new CentrifugalPump(.02,50,.7,1475),0,true);}
 
-    @Test void aPocketOpenToAVoidRestsAtTheVoidsPressure() {
-        var gas=nitrogenAt(2e5);var minted=pocket(gas,false);
-        assertEquals(4e5,minted.reservoirs().get(1).state().pressure(),1,"the suction junction stands at its supply's pressure");
-        double rho=gas.mass()/gas.volume();
+    /** The pocket's junctions rest on the ambient at the void's pressure and the ambient's head from it, as placeholders. */
+    private void restsOnTheAmbient(PassiveNetwork minted,String built) {
+        var ambient=nitrogenAt(101325);double rho=ambient.mass()/ambient.volume();
         for(int i=2;i<=3;i++) {
-            var s=minted.reservoirs().get(i).state();double z=minted.reservoirs().get(i).elevation();
-            assertEquals(101325-rho*PassiveStepSolver.GRAVITY*z,s.pressure(),1,"junction "+minted.reservoirs().get(i).id()+" rests at the void's pressure and the head from it (2 bar built, 400 Pa as the hull's floor)");
-            assertTrue(FluidThermodynamics.holdsPhase(s,FluidThermodynamics.GAS)&&s.condensedVolume()==0,"junction "+minted.reservoirs().get(i).id()+" holds its built gas, not the supply's water");
-            assertEquals(gas.mass(),s.mass(),1e-9*gas.mass(),"junction "+minted.reservoirs().get(i).id()+" keeps its built content");
-            assertEquals(gas.temperature(),s.temperature(),1e-6,"at its built temperature");
+            var node=minted.reservoirs().get(i);var s=node.state();double z=node.elevation();
+            assertTrue(node.inventory().placeholder(),"junction "+node.id()+" is a placeholder");
+            assertEquals(101325-rho*PassiveStepSolver.GRAVITY*z,s.pressure(),1,"junction "+node.id()+" rests at the void's pressure and the ambient's head from it ("+built+" built, 400 Pa as the hull's floor)");
+            assertTrue(FluidThermodynamics.holdsPhase(s,FluidThermodynamics.GAS)&&s.condensedVolume()==0,"junction "+node.id()+" holds the ambient's gas, not the supply's water");
+            assertEquals(ambient.temperature(),s.temperature(),1e-6,"at the ambient's temperature");
         }
     }
 
-    @Test void aPocketBelowItsReceiverKeepsItsPressure() {
-        // Half an atmosphere under the 1 atm void: nothing can enter, and it is still at its own pressure (a root of its range).
-        var gas=nitrogenAt(5e4);var minted=pocket(gas,false);
-        for(int i=2;i<=3;i++)assertSame(gas,minted.reservoirs().get(i).state(),"junction "+minted.reservoirs().get(i).id()+" below the void's pressure keeps its built gas, at "
-                +minted.reservoirs().get(i).state().pressure()+" Pa");
+    @Test void aPocketOpenToAVoidRestsAtTheVoidsPressure() {
+        var minted=pocket(nitrogenAt(2e5),false);
+        assertEquals(4e5,minted.reservoirs().get(1).state().pressure(),1,"the suction junction stands at its supply's pressure");
+        restsOnTheAmbient(minted,"2 bar");
     }
 
-    @Test void aSealedPocketKeepsItsBuiltState() {
-        var gas=nitrogenAt(2e5);var minted=pocket(gas,true);
-        for(int i=2;i<=3;i++)assertSame(gas,minted.reservoirs().get(i).state(),"junction "+minted.reservoirs().get(i).id()+" sealed between two stopped pumps keeps its built gas, at "
-                +minted.reservoirs().get(i).state().pressure()+" Pa");
+    @Test void aPocketBuiltBelowItsReceiverRestsOnTheAmbient() {
+        // Built half an atmosphere under the 1 atm void: what it was built on is no fact, so it rests as the open pocket does.
+        restsOnTheAmbient(pocket(nitrogenAt(5e4),false),"0.5 bar");
+    }
+
+    @Test void aSealedPocketHoldsTheAmbient() {
+        var ambient=nitrogenAt(101325);var minted=pocket(nitrogenAt(2e5),true);
+        for(int i=2;i<=3;i++) {
+            var node=minted.reservoirs().get(i);var s=node.state();
+            assertTrue(node.inventory().placeholder(),"junction "+node.id()+" is a placeholder");
+            assertEquals(ambient.pressure(),s.pressure(),1e-6,"junction "+node.id()+" sealed between two stopped pumps holds the ambient, at its pressure");
+            assertEquals(ambient.mass(),s.mass(),1e-9*ambient.mass(),"junction "+node.id()+" holds the ambient's gas");
+        }
     }
 }

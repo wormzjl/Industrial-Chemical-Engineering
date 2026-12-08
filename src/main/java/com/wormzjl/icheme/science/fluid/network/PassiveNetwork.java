@@ -109,13 +109,16 @@ public record PassiveNetwork(List<Reservoir> reservoirs,List<Pipe> pipes,List<Sc
      * nothing a placement put there, so its buffer, the state of its relaxation row (D46), starts from a guess, which its
      * 0.05 s relaxation washes out: the island's quasi-steady balance on its own states ({@link PassiveStepSolver#balanceStarts},
      * owner decision of 2026-10-19), from which every junction is sized ({@link #sizeJunctionHoldups}), so on a fluid a source supplies. A graph built
-     * directly keeps the junction states it was given. A junction built on an empty vessel's ambient
-     * ({@link #placeholderJunction}) that the balance leaves there (no source drives it, and the balance states it
-     * nowhere) stays a placeholder ({@link Inventory#withPlaceholder}): it holds the ambient, a pressure and never a fluid
-     * (owner decision D55), until something first reaches it (owner, 2026-11-25, option (z4) of batch
-     * 2026-11-24-test-world-desalter, brought by batch 2026-11-27-port-lines-and-desalter-unit: H-101's passes, minted
-     * while V-101 stood empty, held 812 kg of the empty vessel's ambient nitrogen, which the feed's opening had to drive
-     * into the column). One built on a fluid the island holds keeps that fluid as its guess, as before. Its take, when
+     * directly keeps the junction states it was given. A junction the balance leaves undriven (no source drives it, and
+     * the balance states it nowhere) is a placeholder ({@link Inventory#withPlaceholder}), whatever it was built on: it
+     * holds the ambient, a pressure and never a fluid (owner decision D55), until something first reaches it (owner,
+     * 2026-11-25, option (z4) of batch 2026-11-24-test-world-desalter, brought by batch
+     * 2026-11-27-port-lines-and-desalter-unit: H-101's passes, minted while V-101 stood empty, held 812 kg of the empty
+     * vessel's ambient nitrogen, which the feed's opening had to drive into the column). One rule for every undriven
+     * junction (batch 2026-12-08-flow-valve-pocket-hold, O4): one built on a fluid the island holds is decided on the
+     * ambient as one built on an empty vessel's ambient ({@link #placeholderJunction}) is ({@link PassiveStepSolver#balanceStarts});
+     * before, it kept that fluid as its guess, and in a dead end nothing washed it out (hold-fuzz seed 156: 5.85 kg of the
+     * generator's crude above a flow valve, its column flipping on the valve's line, held the island). Its take, when
      * something first reaches it, is a mint booked at the fitting ({@code StartSeeds.minted}).
      */
     public static PassiveNetwork mintJunctions(PassiveNetwork graph,FluidThermodynamics model) {
@@ -123,7 +126,7 @@ public record PassiveNetwork(List<Reservoir> reservoirs,List<Pipe> pipes,List<Sc
             var mint=new PassiveStepSolver(model).balanceStarts(graph);
             var sized=sizeJunctionHoldups(graph,model,mint.states());List<Reservoir> marked=null;
             for(int i=0;i<sized.reservoirs.size();i++) {
-                var built=graph.reservoirs.get(i);if(!mint.placeholders()[i]||!unsized(built)||!built.inventory().placeholder())continue;
+                var built=graph.reservoirs.get(i);if(!mint.placeholders()[i]||!unsized(built))continue;
                 if(marked==null)marked=new ArrayList<>(sized.reservoirs);
                 var n=sized.reservoirs.get(i);marked.set(i,new Reservoir(n.id(),n.elevation(),n.state(),n.kind(),n.inventory().withPlaceholder(true)));
             }
