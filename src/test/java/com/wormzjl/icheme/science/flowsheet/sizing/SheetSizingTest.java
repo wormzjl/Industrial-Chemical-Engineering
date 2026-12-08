@@ -175,6 +175,47 @@ final class SheetSizingTest {
         assertNull(applied.unit("shell").size(), "a tower's size is no fact");
     }
 
+    /**
+     * WP6 (plan section 3.5): a pumparound kettle is sized on the pumparound's curve against its drum's T_sat. A crude pumparound
+     * cooled from 280 to 220 °C raises 10 bar steam with its return 40 K over T_sat (179.9 °C [tab]) and 17 bar steam with it
+     * 16 K over (204.3 °C [tab]): the load's cold end is the return over the pool (read 0.5 K under T_sat), its approach no more,
+     * and both are positive, so the world's counterflow rows pass; the steam boiled carries the duty at the latent heat, and the
+     * kettle's flux row is read. Its draw over T_sat (100 and 76 K) passes the world's 20 K; its return over T_sat passes the
+     * plan's 20 K at 10 bar and misses it at 17 bar.
+     */
+    @Test
+    void aPumparoundKettleIsSizedOnItsCurveAgainstItsDrumsSaturation() {
+        on(() -> {
+            var oil = scaled(DRY_CRUDE, 1);
+            var hot = at(553.15, 40e5, oil);var cooled = at(493.15, 40e5, oil);
+            double[] ends = new double[2];int k = 0;
+            for (double pressure : new double[]{10e5, 17e5}) {
+                double saturation = MODEL.saturationTemperature(pressure);
+                var load = BlockSizing.kettle(THERMO, DesignBasis.DEFAULT, new MixtureViscosity.Workspace(), hot, cooled, pressure);
+                assertNotNull(load, "a kettle at " + pressure + " Pa");
+                assertTrue(load.kettle(), "a kettle's load");
+                assertEquals(493.15 - saturation + BlockSizing.POOL_BAND, load.coldEnd(), 1e-6, "the cold end is the return over the pool");
+                assertTrue(load.approach() > 0 && load.approach() <= load.coldEnd() + 1e-9, "the approach: " + load.approach());
+                assertEquals((hot.enthalpy() - cooled.enthalpy()) * DesignBasis.DEFAULT.designFlow(), load.duty(), 1e-9 * load.duty(), "the duty is the pumparound's");
+                assertTrue(Double.isFinite(load.needed()) && load.needed() > 0, "a surface: " + load.needed());
+                var rating = ExchangerSizing.rate(load, ExchangerSizing.auto(load).size());
+                assertTrue(rating.readings().stream().anyMatch(r -> r.limit() == Limit.KETTLE_FLUX), "the flux row is read");
+                // The kettle's two rows: the draw over T_sat, where the world's kettle takes any heat, and the return over it.
+                var rows = BlockSizing.kettleRows(new SheetSizing.SizedUnit(ExchangerSizing.auto(load).size(), rating), hot, cooled, saturation).rating();
+                var draw = rows.reading(Limit.KETTLE_DRAW_APPROACH);var back = rows.reading(Limit.KETTLE_RETURN_APPROACH);
+                assertEquals(553.15 - saturation, draw.value(), 1e-9);
+                assertTrue(draw.met(), "the draw stands more than the world's 5 K over T_sat");
+                assertEquals(493.15 - saturation, back.value(), 1e-9);
+                assertEquals(pressure < 15e5, back.met(), "the return over T_sat against the 20 K design approach: met at 10 bar, not at 17 bar (the world's kettle still takes part of it there)");
+                System.out.printf(java.util.Locale.ROOT, "WP6_KETTLE_SIZING p=%.0f Pa tsat=%.2f K cold_end=%.2f K approach=%.2f K needed=%.1f m2%n", pressure, saturation, load.coldEnd(), load.approach(), load.needed());
+                ends[k++] = load.coldEnd();
+            }
+            assertEquals(40.7, ends[0], 1.5, "10 bar: the return 40 K over T_sat");
+            assertEquals(16.3, ends[1], 1.5, "17 bar: the return 16 K over T_sat");
+            return null;
+        });
+    }
+
     private static double[] dryCrude() {
         var crude = com.wormzjl.icheme.science.material.TiaJuanaTestCatalog.worldCrude();
         crude[WATER] = 0;

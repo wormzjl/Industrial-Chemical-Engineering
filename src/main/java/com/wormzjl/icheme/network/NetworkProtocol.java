@@ -68,6 +68,8 @@ package com.wormzjl.icheme.network;
  * beacon's settings view.
  * {@code icheme-41} carries a kettle's service ({@code EquipmentShape.Service}, by ordinal) last in the constructor's design
  * ({@code equipment_constructor}).
+ * {@code icheme-41} carries each pumparound's cooler kind ({@code ColumnComponents.CoolerKind}, a count then each by its enum) at
+ * the end of a column's component choices ({@code ColumnWire.writeChoices}).
  */
 public final class NetworkProtocol {
     /** The version every registrar of the mod carries. */

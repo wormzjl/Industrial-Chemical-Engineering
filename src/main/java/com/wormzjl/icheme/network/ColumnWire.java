@@ -53,6 +53,9 @@ public final class ColumnWire {
         buffer.writeEnum(types.condenser());buffer.writeEnum(types.trim());buffer.writeVarInt(types.coolers().size());
         for(var type:types.coolers())buffer.writeEnum(type);
         buffer.writeEnum(choices.vacuum());
+        // Each pumparound's cooler kind (steam generation WP6), by its enum.
+        buffer.writeVarInt(choices.coolerKinds().size());
+        for(var kind:choices.coolerKinds())buffer.writeEnum(kind);
     }
 
     static ColumnComponents.Choices readChoices(RegistryFriendlyByteBuf buffer) {
@@ -70,9 +73,12 @@ public final class ColumnWire {
         var types=new ArrayList<com.wormzjl.icheme.science.equipment.ExchangerType>(typeCount);
         for(int i=0;i<typeCount;i++)types.add(readKind(buffer,com.wormzjl.icheme.science.equipment.ExchangerType.class));
         var vacuum=readKind(buffer,ColumnComponents.Vacuum.class);
+        int kindCount=readCount(buffer,ColumnTrays.MAX_PUMPAROUNDS,"pumparound cooler kind",1);
+        var kinds=new ArrayList<ColumnComponents.CoolerKind>(kindCount);
+        for(int i=0;i<kindCount;i++)kinds.add(readKind(buffer,ColumnComponents.CoolerKind.class));
         try {
             return new ColumnComponents.Choices(condenser, reflux, pumps, new ColumnComponents.Units(condenserUnits, kettleUnits, counts, trimUnits),
-                    new ColumnComponents.Exchangers(condenserType,trimType,types),vacuum);
+                    new ColumnComponents.Exchangers(condenserType,trimType,types),vacuum,kinds);
         } catch (IllegalArgumentException invalid) {
             throw new DecoderException(invalid.getMessage());
         }

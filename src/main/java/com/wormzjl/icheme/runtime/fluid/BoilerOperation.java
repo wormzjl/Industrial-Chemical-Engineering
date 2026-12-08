@@ -73,6 +73,11 @@ public final class BoilerOperation {
     private Heat heat=FREE;
     /** A kettle's heat source (WP5): its tube side's heat in transit, and the bath its tube side reads. */
     private final KettleHeat kettles;
+    /**
+     * A column's pumparound kettles' heat source (WP6, {@link PumparoundKettleHeat}), and the units it serves: a kettle in steam
+     * service whose shell a running column holds as a pumparound's side. By default none.
+     */
+    private Heat columns=FREE;private java.util.function.LongPredicate columnServes=unit->false;
     private Integrity integrity;
     private BoilerTable table;
     private boolean tableAsked;
@@ -121,6 +126,8 @@ public final class BoilerOperation {
     public KettleHeat kettles(){return kettles;}
     /** Where this world's fired and electric boilers take their heat (by default a free source); a kettle's is {@link #kettles}. */
     public void heat(Heat value){heat=Objects.requireNonNull(value);}
+    /** Where the drums a column's pumparound heats take their heat ({@code value}), and which units those are ({@code serves}): WP6. */
+    public void columns(Heat value,java.util.function.LongPredicate serves){columns=Objects.requireNonNull(value);columnServes=Objects.requireNonNull(serves);}
     /** Where the drums' walls wear; null: they do not. */
     void integrity(Integrity value){integrity=value;}
     /** The steam table's model: water alone, on the world's package. */
@@ -184,10 +191,18 @@ public final class BoilerOperation {
     private boolean portsThrough(Run r,long tick) {
         for(var n:BoilerCut.Nozzle.values()){Long island=owner.apply(BoilerCut.identity(r.unit,n,true));if(island!=null&&!coordinator.through(island,tick))return false;}
         var reg=topology.active().get(r.unit);var b=reg==null?null:reg.spec().boiler();
-        return b==null||source(b.heater()).through(r.unit,b.heater(),tick);
+        return b==null||source(r.unit,b.heater()).through(r.unit,b.heater(),tick);
     }
-    /** The heat source of a drum heated by {@code heater}: a kettle's tubes ({@link #kettles}) for {@code PROCESS}, else the one {@link #heat(Heat)} set. */
-    private Heat source(FluidDeviceSpec.Heater heater){return heater==FluidDeviceSpec.Heater.PROCESS?kettles:heat;}
+    /**
+     * The heat source of unit {@code unit}, a drum heated by {@code heater}: a column's pumparound ({@link #columns}) for
+     * {@code COLUMN}, and for a kettle in steam service whose shell a running column holds as a pumparound's side (WP6: its tube
+     * side is the column's, so no process island books into it); a kettle's tubes ({@link #kettles}) for any other
+     * {@code PROCESS}; else the one {@link #heat(Heat)} set.
+     */
+    private Heat source(long unit,FluidDeviceSpec.Heater heater) {
+        if(heater==FluidDeviceSpec.Heater.COLUMN||heater==FluidDeviceSpec.Heater.PROCESS&&columnServes.test(unit))return columns;
+        return heater==FluidDeviceSpec.Heater.PROCESS?kettles:heat;
+    }
     /**
      * The steam table, asked for where it is not in; null until it is. Asked from a tube slice's readiness
      * ({@link KettleHeat#ready}), so a table that comes in here runs no cycle (as inside {@link #due}): the next due does.
@@ -294,9 +309,10 @@ public final class BoilerOperation {
             }
         }
 
-        // 2. The heat: the firing planned at the last cycle, as its source gives it; a kettle's, its tube side's heat in transit
-        // as of the tick, signed, whatever it asks (WP5: the stream sets the duty).
-        double gave=b.heater()==FluidDeviceSpec.Heater.PROCESS?kettles.give(r.unit,b.heater(),Double.POSITIVE_INFINITY,tick)
+        // 2. The heat: the firing planned at the last cycle, as its source gives it; a kettle's, what its stream gives, whatever
+        // it asks (the stream sets the duty): its tube side's heat in transit as of the tick, signed (WP5), or what a column's
+        // pumparound owes it within its ceiling (WP6).
+        double gave=!b.heater().fired()?source(r.unit,b.heater()).give(r.unit,b.heater(),Double.POSITIVE_INFINITY,tick)
                 :r.firing>0?Math.max(0,heat.give(r.unit,b.heater(),r.firing*C,tick)):0;
         energy+=gave;double firing=gave/C;
         // The capacity S_cap (step 3 on): a fired or electric drum's on its rating; a drum heated by a stream (PROCESS, COLUMN)

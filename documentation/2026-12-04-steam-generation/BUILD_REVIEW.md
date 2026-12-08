@@ -1410,3 +1410,174 @@ Contents the drum water's readings.
 - WP4 and WP5: check the page and the channels on their units after their merge (the parent's message).
 - WP7: wire `TOWER_TDS` and the tower's `tds` channel.
 - No in-game check (the brief).
+
+## WP6 The pumparound kettle (2026-12-09, sub-thread `steam-wp6`, branch `claude/steam-wp6-d165e1`)
+
+Start commit `ea70d168f` (the batch tip; the select base). Commits, in order:
+
+| Commit | What |
+|---|---|
+| `ec9e8da7c` | step 1: `ColumnBlueprint.PA_KETTLE`, `ColumnComponents.CoolerKind` and `coolerKinds` (with `Choices`), the shape field `CoolerKinds` |
+| `abe55c333` | step 2: `ColumnOperation.owed`, `taken`, `kettleTakes`, the `Kettles` wait |
+| `b19078a84` | step 4: the simulator's pumparound kettle (the door's `cooler` and `steam_pressure`, the kettle's sizing, the assembly diagram) |
+| `7b7838c0d` | D2 B: one kettle approach of 20 K, `HeatSides.KETTLE_APPROACH`, and the sizing rows |
+| `67987184c` | step 5: tests |
+| `fbc6b7768` | this section and the README history line |
+| `2cc39302f` | D2 C: the physical take, the pumparound's stream down to T_sat + 5 K; the sizer's 20 K as a design margin; the tests on curves |
+| `5ea1a69f9` | D4 A: the cooler kinds on `ColumnWire.writeChoices`, protocol `icheme-41` |
+| `260dff498`, `2b31036a4` | this section and the README, updated for D2 C and D4 |
+| `2c36273ba` | the batch tip `7a5451791` merged in (WP5, its follow-up, Q7 B, WP9); the review's and README's conflicts kept both sides |
+| `b39d3051c` | step 3: the unit's column source (`PumparoundKettleHeat`), `BoilerOperation.source`, the waits both ways, the world's wiring |
+| `1eeb0c9e6` | its tests: a served kettle takes the column's heat and waits on it; the cooler kind's shape field |
+| (this document) | this section, updated for step 3 |
+
+### The physics [measured on the model]
+
+- A kettle on a pumparound boils its drum at T_sat. It can take heat only while the pumparound runs hotter than the drum.
+  It takes the whole duty only while the return stands over T_sat by an approach.
+- T_sat on the model's table (`BoilerTable`; `FluidThermodynamics.saturationTemperature` gives the same) is 453.11 K
+  (179.96 °C) at 10 bar and 477.56 K (204.41 °C) at 17 bar. The steam tables give 179.88 and 204.31 °C.
+- A pumparound cooled from 280 to 220 °C, sized as a kettle: its return stands 40.54 K over T_sat at 10 bar and 16.09 K
+  at 17 bar (plan 3.5: 40 and 16 K). The pool is read 0.5 K under T_sat, so these are 0.5 K on the safe side.
+
+### What was built
+
+- **Blueprint and shape.** `PA_KETTLE` (the pumparound in through `TUBE_INLET` and out through `TUBE_OUTLET`; the shell's
+  `FEED`, `VAPOUR_OUTLET` and `LIQUID_OUTLET` are its utility ports) mirrors the reboiler's `KETTLE`. The cooler step takes
+  the form the design names. An exchanger fills a kettle's step as the wrong kind. An exchanger's step keeps its single
+  form, so an exchanger design's blueprint is unchanged (`ColumnBlueprintTest`).
+- `ColumnComponents.coolerKinds` holds one `CoolerKind` (`EXCHANGER`, `KETTLE`) per pumparound, fitted with `EXCHANGER`.
+  `ColumnDesignTags` writes `CoolerKinds` by name only where a pumparound has a kettle. `ShapeRepair` reads an unknown
+  name as an exchanger and names the repair. Shape fields 20, the batch's number (WP5 holds the corpus image).
+- **The column side.** The kettle's shell (the boiler unit's drum, outside the column) stands in the pumparound's
+  utility sides, as a cooler's water side does. Its partner is the tube side, which the column holds (D1 A). Then
+  `owe`, `room` and `rate` are unchanged: each cycle owes the duty into the pair's transit, a saved fact.
+  - `owed(boiler, tick)` returns `Due(owed, most, draw, stream, seconds)`:
+    - `owed`: the transit as of the tick, less every owe and take dated after it (`heatRead`'s arithmetic);
+    - `most`: `owedOverSlice(owed, asked, C)`, with asked the side's share of the last cycle's duty plus a backlog over
+      the hold;
+    - `draw`: the draw tray's temperature in the table in force;
+    - `stream`: the pumparound's own stream (`drawStream`, as a cooler's: the draw liquid on the curve its solve sampled,
+      entering at the draw tray, at the design circulation), null where no curve is known;
+    - `seconds`: one cycle's process seconds.
+  - `taken(boiler, tick, J)`: `coordinator.owe(shell, tube, -J)` and one `Owed(tick, -J, booked)`, so a read as of an
+    earlier tick (`room`) gives it back.
+  - `kettleTakes(due, T_sat)` (D2 C): the least of `most` and what the stream gives cooled on its curve down to
+    T_sat + 5 K (`APPROACH_KELVIN`, `HeatSides.WATER_APPROACH`, the cooler's): circulation x (h(draw) - h(T_sat + 5 K))
+    x seconds. Nothing while T_sat + 5 K reaches the draw. Without a curve (a reload before its solve), `most`.
+  - The column's waits: a cycle at t waits for every take dated before t (the boiler's `nextCycle >= t`, through the
+    `Kettles` hook). A take at t itself comes after the cycle at t.
+  - When the unit takes less than it is owed, the transit fills the hold (12 cycles of the duty), and the cycle books
+    what is left: PUMPAROUND_SHORT, a notice, by the cooler's existing rule. No new rule.
+- **The unit side** (`PumparoundKettleHeat`, behind `BoilerOperation.Heat`):
+  - which drums: `BoilerOperation.source(unit, heater)` hands it a drum heated by `COLUMN` and a kettle in steam service
+    whose shell a running column holds as a pumparound's side (`ColumnOperation.serves`), set by
+    `BoilerOperation.columns(heat, serves)`. A kettle in steam service registers as `PROCESS` (`KettleHeat.boiler`, WP5),
+    and nothing sets `COLUMN`: the column's hold on the shell is topology (it follows the pipes), so it is read at each
+    cycle and nothing saved changes. Step 2 asks the source of every drum that is not fired (`!heater.fired()`);
+  - its wait (D3): `through` is `ColumnOperation.cycledThrough`, so the unit's cycle at tau follows the column's cycle
+    through tau; the column's cycle at t waits for the takes dated before t (`ColumnOperation.Kettles`, wired in
+    `FluidWorldAuthority` to the boiler units' `nextCycle`);
+  - it takes `min(wanted, kettleTakes(owed(unit, tick), T_sat))` with T_sat from the unit's last reading, and books the
+    take with `taken`;
+  - a unit with no reading yet (its first cycle, or the first after a load) takes nothing that cycle, and the heat stays
+    owed;
+  - so does a unit whose last reading carries BOIL_DRY or DRUM_PRESSURE_HIGH (Q2).
+- **The simulator.**
+  - A column door's pumparound row reads `cooler` (by name) and `steam_pressure` (Pa absolute, 10 bar where absent), and
+    the design's choices carry the kinds.
+  - A kettle pumparound is sized with the pumparound on the tubes, against a pool boiling at T_sat, with as much water as
+    the duty boils: `ExchangerSizing.Load.of(kettle = true, ...)`, `KETTLES` sizes and the flux row.
+  - Two rows: `KETTLE_DRAW_APPROACH` (Must, the world's: the draw over T_sat above 5 K) and `KETTLE_RETURN_APPROACH`
+    (Should, plan 3.5: the return over T_sat at least the 20 K design approach, `HeatSides.KETTLE_APPROACH`).
+  - The assembly diagram asks for a kettle with the pumparound in its tubes.
+
+### Decisions (the parent's answers)
+
+- **D1 A: the kettle's debt lives in the pair's transit.** WP5 keeps `heat()` on the steam-service shell, with the tube
+  side as partner (`claude/elated-maxwell-67d99e`, `9655b169f`). Without it the column books nothing for a pumparound
+  with no side (`owe` returns, `room` is infinite), and a memory-only debt would lose untaken heat on a reload. A pair's
+  transit is saved only by the side with the lower identity (`withHeatTransits`). Nothing new is saved.
+- **D2 C: the physical take, with the cooler's 5 K approach.**
+  - The deviation from the brief: the brief's rule took the column's 5 K twice (T_sat + 5 K against the draw less
+    5 K, nothing while T_sat >= draw - 10 K) and gave the whole duty or nothing. Under it a 17 bar drum took all of a
+    220 °C draw [measured: all 78000 J taken]. D2 B (`7b7838c0d`, one 20 K approach, all or nothing) is replaced.
+  - Now the kettle takes what the pumparound's stream gives down to T_sat + 5 K, at most the duty's rate, so a drum
+    between the two limits takes part of the duty, and the column reads PUMPAROUND_SHORT at that share.
+  - On the tests' oil (2000 J/kgK, 1/600 kg/s, 3.33 W/K; set 200 W): at 10 bar on a 280 °C draw the stream gives about
+    317 W, the whole duty is taken; at 17 bar on a 220 °C draw it gives 3.33 x 10.59 = 35.3 W, 17.6 %.
+  - Sizing against the world: the simulator sizes on plan 3.5's 20 K design approach (the Should row, a design margin),
+    the world takes down to 5 K. A design the sizer marks short on its return (17 bar on the 220 °C return, 16 K) still
+    raises steam in the world, less than its duty. A design that meets 20 K takes its whole duty in the world.
+- **D3: the boiler's wait.** One hook shared with WP5: `Heat.through(unit, heater, tick)`, true by default, called once in
+  `BoilerOperation.portsThrough`. WP5 adds it; WP6 implements it for `COLUMN` with `ColumnOperation.cycledThrough` (the
+  column's cycle at tau done before the unit's cycle at tau) after WP5 merges.
+- **D4 A: the wire.** `ColumnWire.writeChoices` carries the kinds; protocol `icheme-41` (this package owns the batch's
+  bump).
+
+### Payloads and formats
+
+- Shape fields 20: `CoolerKinds` in a column's `Components`, a list of names, written only where a pumparound has a
+  kettle.
+- Sheet data: a pumparound row's `cooler` and `steam_pressure`, read by name with defaults; no number.
+- Protocol `icheme-41`: a column's component choices (`ColumnWire.writeChoices`) end with a VarInt count (at most the
+  pumparound limit), then each pumparound's `CoolerKind` by its enum. `NetworkProtocol.VERSION`, its doc line and the
+  `FORMATS.md` rows changed with it.
+- No state format or facts change. `en_us.json`: `gui.icheme.assembly.wanted.pa_kettle`,
+  `gui.icheme.flowsheet.limit.kettle_draw_approach`, `gui.icheme.flowsheet.limit.kettle_return_approach`.
+
+### Moved references
+
+None. An exchanger design's blueprint, shape image and sizing are unchanged: `CoolerKinds` is not written, and the step
+keeps its form. No column test's numbers move: a pumparound with a cooler side takes the old path.
+
+### Tests [measured]
+
+Development runs of the new cases, by name (at `5ea1a69f9`, D2 C):
+- `ColumnRunTest`, on an oil curve (2000 J/kgK, 380 to 560 K; the stream 1/600 kg/s, 3.33 W/K; set 200 W):
+  - `aPumparoundOwedToABoilerUnitIsTakenInFullAt10Bar` (draw 280 °C, T_sat 453.11 K): 26000 J removed, all taken in 26
+    takes, 0 left owed, the duty booked whole (-400.00 J/mol), no notice, no turndown solve;
+  - `aBoilerUnitAt17BarOnA220DegreePumparoundTakesWhatItsStreamGivesAndTheColumnReadsPumparoundShort` (T_sat 477.56 K):
+    the stream gives 35.30 W, the unit took 35.30 W and the column booked 35.30 W over the last 1000 ticks;
+    "pumparound 1's cooler takes 18 % of its duty, the condenser the rest" (0.1765); 25239 J removed = 13416 J taken
+    + 11824 J owed; the feed kept, no island held;
+  - `aBoilerUnitWhoseSaturationAndApproachReachTheDrawTakesNothing` (draw 480 K, T_sat + 5 K = 482.56 K): nothing taken,
+    the 12000 J hold owed, then nothing booked, the notice at 0 %.
+  All three run on a stand-in unit (a side in no island, its cycle driven by the test as `PumparoundKettleHeat` would),
+  on WP5's hold.
+- `ColumnWireTest.aPumparoundsKettleCoolerCrossesWithTheChoices`.
+- `KettleSteamTest.aKettleAColumnsPumparoundServesTakesItsHeatFromTheColumnsSource` (step 3, on WP5's kettle rig, a
+  stand-in source of 200 kW): 20 gives in 20 cycles, each asked with no limit; the drum's firing 200000 W; the tubes'
+  transit not taken (0 kettle takes); with `through` false the cycle waits three cycles' time, then resumes.
+- `EquipmentShapeCompatTest.aPumparoundsCoolerKindReadsByNameAndAnUnknownOneIsAnExchanger`, and a pumparound-kettle
+  column in `everyKind` (its round trip with no repair). Not in the corpus image `shapes-20.snbt`: a changed test
+  resource sends `select` to FULL; the line is the final thread's to add (the test writes it under `build/` when asked).
+- `SheetSizingTest.aPumparoundKettleIsSizedOnItsCurveAgainstItsDrumsSaturation`.
+- `ColumnBlueprintTest` (with `aPumparoundKettleTakesThePumparoundThroughItsTubes`).
+- `LimitTest`.
+
+| Run | Code | Picks | Result |
+|---|---|---|---|
+| selection | `67987184c` | `select --since ea70d168f`: test 584/789, holdGates 9/12, equipmentGates 42/44, columnGates none, regression skipped; no FULL. `LanguageFilesTest` and `UnitTextTest` left out (the translation commit's) | 881 lines |
+| run 1 | `67987184c` | `test holdGates equipmentGates`, `--max-workers=4`, the record init script | all green: test 583 classes, 3750 tests; holdGates 13 classes, 67 tests; equipmentGates 41 classes, 422 tests |
+| selection | `5ea1a69f9` (the same tree, before the commits) | `select --since 67987184c`: test 562/789, holdGates 7/12, equipmentGates 42/44, columnGates none, regression skipped; no FULL. The two translation tests left out | 844 lines |
+| run 2 | `5ea1a69f9` | the same tasks and options | all green: test 561 classes, 3655 tests; holdGates 11 classes, 65 tests; equipmentGates up to date (Gradle kept run 1's 41 classes, 422 tests) |
+| selection | after the merge | `select --since 5ea1a69f9`: 1276 lines (test 780/791, columnGates 84/88, the regression): the merge's own changes; not run (owner: no tests on a branch merge) | |
+| selection | `b39d3051c` (before the commit) | `select --since 2c36273ba` (the merge): test 255/791, holdGates 1/12, equipmentGates 1/44; no FULL | 357 lines |
+| run 3 | the same | `test holdGates equipmentGates`, the same options | test 1710 tests, 5 failed; holdGates and equipmentGates green. Failed: the new KettleSteamTest case (19 gives in 20 cycles; candidate, read: `nextCycle` reads `Long.MAX_VALUE` until the unit's run exists, so the loop counted the run's creation as a cycle; the test now leaves its first cycle uncounted); `SimulatorColumnsTest` (2) and `SizingPageTest` (1) `...InChinese`: WP9's keys with no `zh_cn` line, the translation commit's; `FluidCheckpointCodecTest.aStateNamesItsTagsSoAnAddedTagLoadsExactlyAndARemovedOneSendsTheLoadToTheFacts`: it removes `solutes/hardness.json` and Q7's `reactions/hardness_in_water.json` then names an unknown tag (the batch's, not WP6's) |
+| run 4 | `1eeb0c9e6` | the edited classes and the gate classes that load them (select's picks of `KettleSteamTest` and `equipmentGates`) | all green: KettleSteamTest 6 tests; equipmentGates 7 classes, 83 tests |
+
+A Gradle rule broken: three builds ran on the machine during one compile (D2 C) (my count read 2 and the compile started anyway; every later run waited for fewer than two).
+
+Open after step 3:
+- Not run joined: no test runs a real column and a real steam-service kettle together (`PumparoundKettleHeat.give`,
+  `ColumnOperation.serves` on a real shell registration, the two waits). Read, not run: the world's pumparound side list
+  (`FluidWorldAuthority.utilitySides`) takes any side outside the column whose heat partner it holds, so a boiler shell
+  qualifies; `taken` of 0, or for a column with no run, returns before it books.
+- A column that does not cycle (awaiting its first solve) holds the drum's cycle until it does, as WP5's held tube island does.
+- `PA_KETTLE` checks the kind, not the service: a reboiler-service kettle fills it and cools as an exchanger's shell
+  would; the steam path needs the player's STEAM_GENERATOR service. The sheet's export sets no service (nor does WP9's
+  kettle).
+- The `shapes-20.snbt` line for a pumparound kettle column (above).
+
+Due later: the GameTests and the campaign (select's STEP lines; `ColumnOperation` changed) are the final lane's.
