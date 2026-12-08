@@ -13,7 +13,8 @@ import com.wormzjl.icheme.science.math.DeterministicMath;
  * (anchor, then the end value):
  * <ul>
  * <li>gas, steam, a light clean liquid: 0;</li>
- * <li>water (a wet side without oil): anchor 0.00035, end 0.000175; above 50 °C anchor 0.0007, end 0.00035;</li>
+ * <li>water (a wet side without oil) of the intake's hardness: anchor 0.00035, end 0.000175; above 50 °C anchor 0.0007, end 0.00035;
+ * in proportion to the hardness (batch 2026-12-04-steam-generation);</li>
  * <li>oil: 0 (its coke is the threshold law's, above);</li>
  * <li>plus the anchor {@code min(0.0005, 0.02 φ)} for a liquid carrying solids (1 wt% adds anchor 0.0002, end 0.0001).</li>
  * </ul>
@@ -64,14 +65,25 @@ public final class FoulingLaw {
     public static final double SOLIDS_PER_SHARE = .02, SOLIDS_CAP = .0005;
 
     /**
+     * The intake water's hardness, kg of calcium carbonate per kg of water (batch 2026-12-04-steam-generation, plan 3.7): 110 mg/kg,
+     * the hardness on which the water rows' TEMA anchors are read. A sheet's water stream with no hardness stated takes it.
+     */
+    public static final double INTAKE_HARDNESS = 1.1e-4;
+
+    /**
      * The asymptotic deposit {@code Rf∞}, m²K/W, of a side carrying {@code d} with solid mass share {@code solidShare}:
      * {@link #PLACEHOLDER_SHARE} times the anchor (D14). An oil's base is 0 (WP4s): its particulate part stays.
+     * <p>Batch 2026-12-04-steam-generation, plan 3.7: the water row is scaled by {@code hardness} (kg per kg of the free water
+     * arriving) over {@link #INTAKE_HARDNESS}, so pure water lays no scale and intake water the row as before. The cool or the
+     * warm row is picked by {@code keyTemperature}, K (S5: the side's hottest solved wall cell, else the stream's temperature).
+     * A side that boils dry ({@code boilsDry}, S3: its water arrives liquid and leaves as vapour) ends at
+     * {@code CAP min(1, hardness / INTAKE_HARDNESS)}; an oil side keeps the oil's rule.</p>
      */
-    public static double asymptote(CorrosionDigest d, double solidShare) {
+    public static double asymptote(CorrosionDigest d, double solidShare, double hardness, boolean boilsDry, double keyTemperature) {
+        double share = hardness > 0 && Double.isFinite(hardness) ? hardness / INTAKE_HARDNESS : 0;
+        if (boilsDry && !d.oil()) return CAP * Math.min(1, share);
         if (!d.oil() && !d.wet()) return 0;
-        double t = d.temperature(), base;
-        if (d.oil()) base = 0;
-        else base = t > WARM_WATER_FROM ? WARM_WATER : WATER;
+        double base = d.oil() ? 0 : (keyTemperature > WARM_WATER_FROM ? WARM_WATER : WATER) * share;
         double solids = solidShare > 0 ? Math.min(SOLIDS_CAP, SOLIDS_PER_SHARE * solidShare) : 0;
         return Math.min(CAP, PLACEHOLDER_SHARE * (base + solids));
     }
