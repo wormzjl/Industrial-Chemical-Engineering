@@ -24,12 +24,19 @@ public record WiredUnit(String id, Params params, Map<String, String> wires, Flo
      * The sheet feeds of water alone on the unit's {@linkplain Port#utility utility} ports, by port, whose flow the unit sets
      * ({@code COOLER_MODEL_PLAN.md} section 8): the run gives them no source of their own. A pumparound's return is its draw less
      * {@code pumparoundFall} (K), the sheet's design basis, as sizing reads it: the column model has no circulation.
+     * {@code waterHardness} (kg per kg) is the basis's too: the hardness of a water stream that states no contents (batch
+     * 2026-12-04-steam-generation WP9), which a steam generator's scale reads.
      */
-    public record Utilities(Map<String, Flowsheet.Feed> feeds, double pumparoundFall) {
+    public record Utilities(Map<String, Flowsheet.Feed> feeds, double pumparoundFall, double waterHardness) {
         public static final Utilities NONE = new Utilities(Map.of(), com.wormzjl.icheme.science.flowsheet.sizing.DesignBasis.DEFAULT.paFall());
 
         public Utilities {
             feeds = Map.copyOf(feeds);
+        }
+
+        /** On the intake's water hardness. */
+        public Utilities(Map<String, Flowsheet.Feed> feeds, double pumparoundFall) {
+            this(feeds, pumparoundFall, com.wormzjl.icheme.science.flowsheet.sizing.DesignBasis.DEFAULT.waterHardness());
         }
     }
 
