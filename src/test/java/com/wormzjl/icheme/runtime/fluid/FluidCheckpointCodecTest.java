@@ -580,8 +580,10 @@ class FluidCheckpointCodecTest {
         double savedSalt=heldTag(world.entries(),tank,network,"salt");assertTrue(savedSalt>0,"the tank holds salt");
         assertEquals(savedSalt,heldTag(widened.checkpoint().islands(),tank,widerModel,"salt"),"its salt by id, bit for bit");
         assertEquals(0,heldTag(widened.checkpoint().islands(),tank,widerModel,"zz_trace"),"none of the added tag");
-        // The same data less a tag the state lists (hardness, which no preset names).
+        // The same data less a tag the state lists (hardness, which no preset names), and less the record that names it: the
+        // catalogue refuses a reaction naming an absent tag, so a data set drops a tag with its records (as withoutLightCracking does).
         var fewer=new HashMap<>(catalog.resources());assertNotNull(fewer.remove("data/icheme/materials/solutes/hardness.json"));
+        assertNotNull(fewer.remove("data/icheme/materials/reactions/hardness_in_water.json"));
         var narrower=MaterialCatalog.parse(fewer);var narrowerModel=FluidThermodynamics.forNetwork(narrower,com.wormzjl.icheme.science.fluid.thermo.FluidMaterialCatalog.networkPackage(narrower));
         assertEquals(network.tagModel().tagCount()-1,narrowerModel.tagModel().tagCount());
         var loaded=FluidCheckpointStore.memory(image).load(image.core(),key->key.on(narrowerModel),narrower);
