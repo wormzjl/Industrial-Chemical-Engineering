@@ -195,7 +195,7 @@ Start commit `75eb693e0` (`select --since`); the branch was fast-forwarded to th
 | Premise | Read | Result |
 |---|---|---|
 | S3: the water tags along a passage whose outlet carries no liquid | [code] `TagTransport`: an `ATMOSPHERE` removal books only the gas scope (line 445), so a dissolved tag stays; a junction whose free-water scope held and moved nothing (`S_i = 0`) passes its amount with its total flow. [measured] the two P2 cases below | true |
-| S5: `Integrity.evaluate` reaches the side's law in the committed graph | [code] `PassiveStepSolver.plan` and `couple` write the solved side into the pipe (`pipe.withHeat(planned)`); `PassiveIntervalSolver` steps from that `accepted` graph; `TagTransport.apply` rebuilds the result on `graph.pipes()`. [measured] `IntegrityTest.theHottestSolvedWallPicksTheWaterRow` reads a `HeatSide` on the result graph | true |
+| S5: `Integrity.evaluate` reaches the side's law in the committed graph | [code] `PassiveStepSolver.plan` and `couple` write the solved side into the pipe (`pipe.withHeat(planned)`); `PassiveIntervalSolver` steps from that `accepted` graph; `TagTransport.apply` rebuilds the result on `graph.pipes()`. `IntegrityTest.theHottestSolvedWallPicksTheWaterRow` proves only `evaluate`'s read of a `HeatSide` on a hand-built result graph, not the solver's write | true [code] |
 
 ### A decision taken, open to veto (reported to the parent at once)
 
@@ -209,9 +209,19 @@ in `Integrity.boilsDry`.
 
 - **The sheet has no side that boils dry:** the plan gives the sheet no `boilsDry`. A once-through boiling coil sized
   on a sheet designs on 0 while the world's wall goes to the cap. Not built: it would be an unlisted moved reference.
-- **Sheets with tagged streams:** a stream that states tags reads its own hardness. A tagged water stream at the
-  defaults (0) designs on 0 where it designed on 0.000175. No sample in the picked tests moved (`SheetSizingTest`,
-  `CrudeUnitSampleTest` and `SmallCrudeUnitTest` pass unchanged).
+- **Sheets with tagged streams (a decision, options below):** [code] a sheet stream carries tags only downstream of a
+  feed that states crude contents (`SheetTags.crude`, `FlowsheetSolver` line 472: a unit whose inlets state none gives
+  outlets that state none). A water feed stating nothing stays at 110 mg/kg, as today. A water-only side whose water came
+  with a crude (wash water after the desalter, brine, sour water) carries the crude's tags, whose hardness default is 0,
+  so it now designs on 0 where it designed on 0.000175 or 0.00035: an unlisted moved reference. The world's wall on the
+  same water also reads 0, so the sheet still sizes for what the wall grows to. Options: **A** (kept) the stream's own
+  hardness; **B** 110 mg/kg wherever the stream's hardness reads 0 while the water came from a stated crude. B departs from
+  the world. No picked sample moved (`SheetSizingTest`, `CrudeUnitSampleTest`, `SmallCrudeUnitTest` pass unchanged); the
+  tagged branch of `SheetMetallurgy.hardness` has no test of its own.
+- **Not covered by a test:** the junction basis scaling in `StockDigest.hardness` (every rig node has basis 1).
+- **Equal end temperatures:** `Integrity.colder` then picks the second node, so its hardness is read. Today's rule for
+  the digests; the tests tag both ends where the temperatures are equal.
+- **Commits:** `79e168f2e` to `bcd3c2d97` compile only together (the brief's split: law, `Integrity`, sheet).
 
 ### Moved references
 
