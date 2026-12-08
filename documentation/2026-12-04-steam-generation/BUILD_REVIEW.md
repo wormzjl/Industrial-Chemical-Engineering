@@ -1788,14 +1788,14 @@ Start commit `ea70d168f` (the batch tip; the select base). Commits, in order:
 
 | Name | Where used | Package | Checked |
 |---|---|---|---|
-| `EquipmentShape.Kind.SHELL_BOILER` | `steam/boiler.json` (`equipment_built` kind) | WP4 | not yet |
-| page `equipment_shell_boiler` (`pages.json`), its reference item, film and lines | `guide.json` step `boiler` | WP4 | not yet |
+| `EquipmentShape.Kind.SHELL_BOILER` | `steam/boiler.json` (`equipment_built` kind) | WP4 | checked at the merge `da5d05578` (batch tip `9e066b0b7`) |
+| page `equipment_shell_boiler` (`pages.json`), its reference item, film and lines | `guide.json` step `boiler` | WP4 | checked at the merge `da5d05578`: the page is in `pages.json` |
 | `FluidView.Boiler` with `pressure()` (Pa, nullable), `steam()` (kg/s, nullable; null passed as 0), `setInForce()` (Pa: the held set where a plan holds it, else the stored set) (WP8's names, 2026-12-09) | the `deliver` hook | WP8 | checked at the merge `a26c20c10`; the hook compiles on them |
 | the boiler page's help tour (`tours.json` `fluid_device.boiler`, 7 stops, lines `tutorial.icheme.tour.fluid_device.boiler.1` to `.7`) | plan 3.12 | WP8 | checked at the merge `a26c20c10` |
 | the kettle's steam service, its words "bypass" and "drum pressure" | step `kettle` (page `equipment_kettle`, which exists) | WP5 | checked at the merge `54c9dc8e9` (batch tip `7a5451791`): the shape field is `EquipmentShape.Service.STEAM_GENERATOR` (`steamService()`), the datasheet line reads "Steam service: ..." (`gui.icheme.vessel.kettle_steam_service`), "Bypass" is the heat side's label (`gui.icheme.fluid.bypass`). The constructor's row (batch tip `5bdd75298`): a "Service" group after Size, choices "Reboiler" and "Steam generator" (`gui.icheme.equipment_constructor.service.*`); the step now reads "Build a kettle with Service set to Steam generator: a hot process stream boils its water. Its bypass and drum pressure set the duty." "Drum pressure" is the boiler page's reading (checked at the WP8 merge) |
 | the tower's float valve and blowdown valve, "makeup" | step `towers` | WP7 | not yet |
 | the boiler page's words | step `steam` | WP8 | checked at the merge: the page's labels are "Drum pressure", "Drum pressure set" and "Delivery pressure"; the step now reads "the drum pressure holds at its set, at saturation, above the delivery pressure" (`3f89a4db4`) |
-| the card's heated area: duty over the reference boiler's 40 kW/m² (plan 1.3), now its own constant `BlowdownCase.FLUX`, no longer `BoilerLaws.KETTLE_FLUX` | the hours to FOULED (505 h at the default; they scale as one over the flux) | WP5 choice C, WP4 | at `5bdd75298`: a stream-heated kettle raises steam at the rate its heat comes in, so `KETTLE_FLUX` is no kettle's capacity; the card shows the reference drum, not a kettle, and its numbers did not move. The shell boiler's flux (WP4) is checked when it merges |
+| the card's heated area | the hours to FOULED | WP5 choice C, WP4 | at `9e066b0b7`: the shell boiler's heated area is its rating over `ShellBoilerDesign.RATED_FLUX`, 26 kW/m², not plan 1.3's 40. The card now shows the shell boiler at its rating: `BlowdownCase.of(target)` takes `RATED_FLUX`, and the plan's table stays pinned at `PLAN_FLUX` 40 kW/m² in `SteamCardsTest`. **Moved on the card:** hours to FOULED at the default target, 505.6 to 777.9 h (times 40/26); at 500 mg/kg 2369 to 3645 h; at 5000 mg/kg 362 to 557 h. Cycles, blowdown and heat lost do not move. A stream-heated kettle raises steam at the rate its heat comes in (choice C); the card does not show a kettle |
 
 ### Tests [measured]
 
@@ -1834,5 +1834,8 @@ Start commit `ea70d168f` (the batch tip; the select base). Commits, in order:
   guide render.
 - **The code guide** (`tutorial.md`): the criteria list, the chapter count and the test counts (`GuideCoverageTest` 13,
   the new classes). Left to WP11's code guide update.
+- **κ's anchor on the shell boiler.** Plan 1.3 calibrated κ so the default reaches FOULED in about 500 process hours
+  at 40 kW/m². WP4's shell boiler runs 26 kW/m² at its rating, so the same drum takes about 778 h (longer still at part
+  load). This is for the main thread, not changed here.
 - **Not in this chapter.** No card for the throttle's superheat, and no softener step (no softener exists; the next
   package).
