@@ -1141,6 +1141,7 @@ Start commit `ea70d168f` (the batch tip; the `select --since` base). Commits, in
 | `16c738112` | tests |
 | `905f5be77`, `822de0ee3` | fixes from the selections (below) |
 | `253785cf2` | after WP4 and WP5's merge (`9e066b0b7` merged in): a stream-heated kettle's capacity is its duty (choice C), its run check against the drum's bath, the shell boiler's heater on its door and in Send to block (below) |
+| `443df502d` | after WP7's merge (`bd39dcc18` merged in): the towers' blowdown by `TowerLaws.steadyBlowdown`, the makeup's solids by `TowerLaws.tds`, the door's target within the world's 250 to 5000 mg/kg |
 | `ce501ff75` | the advisor's review: a kettle in steam service sizes its tubes against the bath (`ExchangerSizing.Load.bath`), a drum that boils dry closes energy, no infinite `tds` reading; the corpus image `format-2-steam.json`; the tower on plan 3.8's numbers |
 | (this document) | this section and the README line |
 
@@ -1223,6 +1224,7 @@ the sheet's water at 110 mg/kg hardness and the intake's 110 mg/kg dissolved sal
 | 5 | `ce501ff75` | `SteamGeneratorUnitTest` (the edited test class alone) | 12/12 |
 | 6 | `253785cf2` (batch tip `9e066b0b7` merged in) | `select --since 9e066b0b7`: test 294, holdGates 39 lines (`LanguageFilesTest` left out); no FULL | test 1829, 3 failed (the three translation-gated gates); holdGates 53/53 |
 | GameTest | `253785cf2` | `runFluidGameTestServer -PfluidGameTestBatches=shell-boiler` (select called the fluid GameTest step due) | 1/1 passed; the run logs 29 `fluid_presentation device=1 status=FAILED` lines ("the view could not be presented at its bucket") from WP4's test, which passes. The `simulator` batch lives in the column namespace (`columnGameTestServer`, no batch filter) and was not run; no stamp written for a one-batch run |
+| 7 | `443df502d` (batch tip `bd39dcc18` merged in) | `select --since 253785cf2`: test 844, holdGates 65, equipmentGates 76 lines (`LanguageFilesTest` left out; most from the merge's 76 files); no FULL | test 4057, 3 failed (the three translation-gated gates); holdGates 103/103, equipmentGates 426/426. Select also called the GameTest step (`CoolingTowerGameTests`, WP7's) and the campaign (`BoilerOperation`) due: neither run here (PICK lines only), for the final lane |
 
 - Translation-gated (accepted by the main thread; WP11's translation commit closes them):
   `SimulatorColumnsTest.everyDoorFitsAtEveryWidthInChinese`, `everyPanelAndPageColumnFitsInChinese` and
@@ -1261,7 +1263,10 @@ at 0; the corpus sheet images write back unchanged (`FlowsheetFileTest`).
 - Choice C: `SteamGeneratorSizing.kettleRating` (surface × 40 kW/m²) replaced by `kettleRows(load, duty, area)` on the design
   duty; the run's check (`ExchangerUnit.bath`) now reads the tubes against the drum's bath at T_sat through the clean boiling
   film (5000 W/m²K), not the subcooled feed's curve. `ExchangerRating.Side.bath` is shared with sizing's `Load.bath`.
-- Waits for WP7: the tower's blowdown calls `TowerLaws.steadyBlowdown` once it is on the batch branch.
+- After WP7's merge (`443df502d`): `CoolingTowerUnit.treat` calls `TowerLaws.steadyBlowdown(E, b/f)` (`E/(N − 1)`, the same
+  as the copy it replaces), `makeupSolids` calls `TowerLaws.tds(hardness, 110 mg/kg, 0, 0)`, the default target is
+  `TowerLaws.TDS_DEFAULT`, and a door target outside `TDS_MIN` to `TDS_MAX` (250 to 5000 mg/kg) is refused, as the world's
+  fact is. Plan 3.8's tower still reads E 3.64, B 2.43, M 6.07 kg/s.
 - WP6's pumparound kettle on the sheet: not in this brief.
 - No code guide update (WP11's); `simulator-units.md` and `simulator-sizing.md` need the tile, the service, the rows and the
   basis entry.
