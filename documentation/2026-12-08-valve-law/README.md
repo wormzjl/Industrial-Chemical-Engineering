@@ -2,8 +2,9 @@
 
 **Status:** Planned. Step 0 is built and ran (2026-12-08), but its count is not valid: the fuzz worlds put no flow
 through their flow valves. The second count (step 0d) is valid: the mode changes are 2.57 % of the passes of solves
-with a flow valve, and one seed (156) held in its flow valve's island. The stop rule does not say stop. The law is not
-built; the owner's decision on the next step is open.
+with a flow valve (1.67 % of all passes), and one seed (156) held in its flow valve's island. The restated stop rule
+says go on, by 0.57 points; the rule as first written says stop. The law is not built; the owner's decision on the
+next step is open.
 
 The owner asked whether a control valve modelled as a pressure drop source makes the fluid solver easier or harder,
 then whether the current rule can be improved, then for the one-row law as a proposal with numbers.
@@ -79,8 +80,10 @@ pass loop, `saturates`, `couples`), `BalanceStart.BalanceNet`, `StartSeeds`; `sc
 
 - The owner's decision on the next step: diagnose seed 156's hold (one replay, alone), build the law, or stop. Items 2
   to 4 of the plan's section 9 at the build.
-- Seed 156 holds on today's code with a flow valve that points against the gas a filling tank pushes out. Not
-  diagnosed. The proposed row may not cover it (`CLOSED` against reverse flow stays a mode).
+- Seed 156 holds on today's code with a flow valve that points against the flow its line carried without it (0.27
+  kg/s out of a filling tank). Not replayed, not diagnosed. Candidate only: the proposed row may not cover it
+  (`CLOSED` against reverse flow stays a mode).
+- How the 411 mode changes spread over the seeds is not known.
 - Why 58 of the 121 valves never carried flow is not traced (32 of the 34 hash-faced valves are among them).
 - The flow tally counts every solved result, a refused interval's too.
 - The fuzz campaigns barely run a device in flow: in seeds 1 to 200 the end islands hold 6 valve, 3 pump and 7

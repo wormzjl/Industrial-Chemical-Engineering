@@ -287,24 +287,33 @@ the chosen form, no test with a rule switched off.
     reported beside it.
 - **Step 0d result (2026-12-08, [STEP0_COUNT_REVIEW.md](STEP0_COUNT_REVIEW.md), "Second count").** 200 seeds, refused 0.
   - **Gate met:** 121 flow valves, 63 carried flow, 37 while regulating, 53 while open.
-  - **The stop rule does not say stop.** `valveModeChanges` is 411: 2.57 % of the 15,982 passes of solves that hold a
-    flow valve (1.67 % of all 24,621 passes). One seed held, 156, in the island of its flow valve.
-  - **What the law can save, at most:** the 411 passes and the 396 regulated-balance restarts, and the 29 failure
-    openings. A solve with a flow valve takes 1.241 passes, one without 1.071; the mode changes are 411 of the 3,106
-    passes after the first (13 %).
+  - **The stop rule's answer rests on the denominator.** `valveModeChanges` is 411.
+    - Restated rule: 2.57 % of the 15,982 passes of solves that hold a flow valve. Above 2 %: go on.
+    - Rule as first written: 1.67 % of all 24,621 passes, and the one hold's status names no valve mode: stop.
+    - The margin over 2 % is 0.57 points. How the 411 spread over the seeds is not known (no per-seed counters in
+      this run).
+    - One seed held, 156, in the island of its flow valve.
+  - **What the row removes, at most (section 5):** the 411 passes started by a change between open and regulating and
+    the 29 passes solved again after a failure opening: 440 of 15,982 passes (2.75 %; 1.79 % of all passes). The 396
+    regulated-balance restarts run inside the changes to regulating, so they are not passes on top of the 411; with
+    the row the balance stays as a start value after a target fell (at most the run's 286 target edits).
+    A solve with a flow valve takes 1.241 passes, one without 1.071; the mode changes are 411 of the 3,106 passes
+    after the first (13 %).
   - **Against the first run** (same seeds, 4 valves in flow): passes 23,388 to 24,621 (+5.3 %), Newton iterations
     97,454 to 107,878 (+10.7 %), backtracks 90,130 to 76,312. These hold every effect of the valves, not the mode
     changes alone.
-  - **Seed 156 (read from the report, not replayed).** Clean in the first run (its island ended `FULL`). With the
-    flow valve: held at tick 2,861, "Phase/device active-set cycle" (7 times), singular Jacobian (5).
-    - The world: a generator fills the lower tank through its liquid port at 0.52 kg/s. The flow valve (2 kg/s, 0.1 m)
-      stands on the line from a junction above into that tank's vapour port and points down.
-    - Expected: the rising liquid pushes the tank's gas up against the valve; the valve passes nothing upward, so it
-      stands closed and the tank's pressure rises until the fill stops. The island steps on.
-    - The code: the valve stood `VALVE_OPEN` at flow 0 in all 21 solved intervals, never `CLOSED`, with 1.042 bar below
-      it and 1.026 bar above. Then the island held.
-    - Which device cycled is not known. Candidate: the valve between open and closed. The proposed row states open and
-      regulating only; `CLOSED` against reverse flow stays a mode, so the row as proposed may not remove this hold.
+  - **Seed 156 (read from the two runs' reports, not replayed, not diagnosed).**
+    - The world: a generator fills the lower tank through its liquid port. A 0.1 m line joins that tank's vapour port
+      to the upper tank.
+    - Without the flow valve (first run): that line carried 0.27 kg/s upward, out of the lower tank, and the island
+      ended `FULL` at tick 13,161, clean.
+    - With the flow valve on that line (2 kg/s, pointing down, faced by the hash, so against that flow): the valve
+      showed `VALVE_OPEN` at flow 0 in all 21 solved intervals and never `CLOSED`; the plain pipe above its junction
+      showed `CLOSED`; 1.042 bar stood below the valve and 1.026 bar above; the fill ran at 0.52 kg/s. The island held
+      at tick 2,861: "Phase/device active-set cycle" 7 times, singular Jacobian 5, line search stalled 7.
+    - Not explained: the junction above the valve shows 834.2376756109393 kg, the generator's mass to 12 digits.
+    - Which device cycled is not known. Candidate only: the valve between open and closed. The proposed row states
+      open and regulating; `CLOSED` against reverse flow stays a mode, so the row as proposed may not remove this hold.
   - 58 of the 121 valves never carried flow; 32 of the 34 valves faced by the hash are among them.
 - **At the build.** The same 200 seeds on R with the plain minimum and R with the smooth minimum (three forms with
   today's). Read: holds by class, the counters above, `newtonBacktracks`, `newtonRefreshesStalled`. Then the watch-seed
