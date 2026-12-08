@@ -35,6 +35,8 @@ public final class SteamGeneratorSizing {
 
     /** The design deposit of a kettle's drum in steam service, m²K/W: the FOULED status's. */
     public static final double KETTLE_SCALE = FoulingLaw.FOULED;
+    /** The film a kettle's tubes see in steam service, W/m²K: the boiling film in series with {@link #KETTLE_SCALE}, {@code 1/(1/h_boil + R)} (plan 3.4). */
+    public static final double KETTLE_FILM = 1 / (1 / BoilerLaws.BOILING_FILM + KETTLE_SCALE);
 
     /**
      * The shell boiler's ratings, MW: the plan's 0.5 to 20 t/h at about 0.7 MW per t/h (plan 3.6). Provisional: the shell boiler's

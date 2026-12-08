@@ -457,9 +457,7 @@ public final class SheetSizing {
             var load = drum(id + "/shell");
             var r = readings(id + "/shell");
             double set = r.getOrDefault("drum_pressure", 0.);
-            var feed = stream(id, "feed");
-            var bath = set > 0 && !feed.empty() ? com.wormzjl.icheme.science.flowsheet.unit.SteamDrum.bath(thermo, feed, set) : feed;
-            var exchanger = ExchangerSizing.Load.of(true, stream(id, "tube_in"), stream(id, "tube_out"), bath, bath, basis, thermo, scratch, SteamGeneratorSizing.KETTLE_SCALE);
+            var exchanger = set > 0 ? ExchangerSizing.Load.bath(stream(id, "tube_in"), stream(id, "tube_out"), r.getOrDefault("drum_temperature", 0.), SteamGeneratorSizing.KETTLE_FILM, basis, thermo, scratch) : null;
             java.util.function.Function<ExchangerSizing.Size, List<Reading>> rows = size -> load == null ? List.of() : SteamGeneratorSizing.rows(load, SteamGeneratorSizing.kettleRating(size), size.surface());
             return sized(entry, ExchangerSizing.Size.class, size -> ExchangerSizing.rate(exchanger, size, rows), () -> ExchangerSizing.auto(exchanger, rows));
         }

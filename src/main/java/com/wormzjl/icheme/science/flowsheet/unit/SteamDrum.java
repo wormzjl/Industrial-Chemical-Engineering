@@ -157,7 +157,7 @@ public final class SteamDrum {
         double others = otherEnthalpy(thermo, in, unit, report);
         double steam = moles * share, blowdown = moles - steam;
         double heat = steam * drum.vapour() + blowdown * drum.liquid() + others - in.enthalpy();
-        return state(thermo, in, steam, blowdown, others, drum, delivery, feed, heat);
+        return state(thermo, in, steam, blowdown, steam * drum.vapour() + others, drum, delivery, feed, heat);
     }
 
     /**
@@ -173,8 +173,10 @@ public final class SteamDrum {
         double others = otherEnthalpy(thermo, in, unit, report);
         double water = in.enthalpy() - others + heat;
         double steam = Math.max(0, Math.min(moles, (water - moles * drum.liquid()) / (drum.vapour() - drum.liquid())));
-        if (steam >= moles) report.note(Note.warning(unit, "steam_generator.boils_dry"));
-        var state = state(thermo, in, steam, moles - steam, others, drum, delivery, feed, heat);
+        boolean dry = steam >= moles;
+        if (dry) report.note(Note.warning(unit, "steam_generator.boils_dry"));
+        // A drum that boils all its feed passes the rest of the heat to the steam, which leaves superheated.
+        var state = state(thermo, in, steam, moles - steam, dry ? in.enthalpy() + heat : steam * drum.vapour() + others, drum, delivery, feed, heat);
         if (state.salts() > BoilerLaws.HIGH_TDS_FACTOR * target) report.note(Note.warning(unit, "steam_generator.tds_high"));
         return state;
     }
@@ -191,7 +193,7 @@ public final class SteamDrum {
         return in.enthalpy() - thermo.atTemperature(in.temperature(), in.pressure(), thermo.waterAlone(water), com.wormzjl.icheme.science.fluid.state.SolidInventory.EMPTY).enthalpy();
     }
 
-    private static State state(FlowThermo thermo, FlowStream in, double steam, double blowdown, double others, Saturation drum, double delivery, Water feed, double heat) {
+    private static State state(FlowThermo thermo, FlowStream in, double steam, double blowdown, double steamEnthalpy, Saturation drum, double delivery, Water feed, double heat) {
         double mw = thermo.waterMass(), feedKg = in.amountsView()[thermo.water()] * mw, steamKg = steam * mw, blowdownKg = blowdown * mw;
         // At steady state the salts leave with the blowdown alone; the hardness with the blowdown and the scale.
         double salts = blowdownKg > 0 ? feedKg * feed.salts() / blowdownKg : feed.salts() > 0 ? Double.POSITIVE_INFINITY : 0;
@@ -201,13 +203,12 @@ public final class SteamDrum {
         double[] steamAmounts = in.amounts(), blowdownAmounts = thermo.waterAlone(blowdown);
         steamAmounts[thermo.water()] = steam;
         var tags = tags(thermo, in, blowdown > 0, scale);
-        double steamEnthalpy = steam * drum.vapour() + others;
         var steamOut = thermo.atEnthalpy(delivery, steamEnthalpy, steamAmounts, drum.temperature(), in.solids(), tags == null ? null : tags[0]);
         var solids = com.wormzjl.icheme.science.fluid.state.SolidInventory.EMPTY;
         FlowStream blowdownOut;
         if (blowdown > 0) {
             // A blowdown short of liquid's own enthalpy (a kettle whose heat boils none of a cold feed) leaves at what it holds.
-            double h = steam > 0 ? blowdown * drum.liquid() : in.enthalpy() - others + heat;
+            double h = steam > 0 ? blowdown * drum.liquid() : in.enthalpy() + heat - steamEnthalpy;
             blowdownOut = thermo.atEnthalpy(delivery, h, blowdownAmounts, drum.temperature(), solids, tags == null ? null : tags[1]);
         } else blowdownOut = FlowStream.empty(blowdownAmounts.length);
         return new State(steamOut, blowdownOut, heat, steamKg, blowdownKg, salts, hardness, scale, drum, feed);
@@ -242,7 +243,7 @@ public final class SteamDrum {
         report.reading("feed", state.steamKg() + state.blowdownKg());
         report.reading("heat", state.heat());
         if (state.steamKg() > 0) report.reading("blowdown_share", state.blowdownKg() / state.steamKg());
-        report.reading("tds", state.salts());
+        if (Double.isFinite(state.salts())) report.reading("tds", state.salts());
         report.reading("drum_hardness", state.hardness());
         report.reading("feed_tds", state.feed().salts());
         report.reading("feed_hardness", state.feed().hardness());
@@ -250,17 +251,6 @@ public final class SteamDrum {
         report.reading("drum_pressure", set);
         report.reading("delivery_pressure", delivery);
         report.reading("drum_temperature", state.drum().temperature());
-    }
-
-    /**
-     * {@code feed}'s water as saturated liquid in the drum at {@code set}: the bath a kettle's tubes see in steam service (WP5's
-     * read, plan 3.4), on which a sizing rates the tube side. Its other compounds are left out.
-     */
-    public static FlowStream bath(FlowThermo thermo, FlowStream feed, double set) {
-        double moles = feed.amountsView()[thermo.water()];
-        if (!(moles > 0)) return FlowStream.empty(feed.amountsView().length);
-        var drum = saturation(thermo.model(), set);
-        return thermo.atEnthalpy(set, moles * drum.liquid(), thermo.waterAlone(moles), drum.temperature(), com.wormzjl.icheme.science.fluid.state.SolidInventory.EMPTY);
     }
 
     /** The door's drum set and delivery pressure, Pa: the set from the delivery plus 0.2 bar to 101 bar (plan 3.3), else refused. */

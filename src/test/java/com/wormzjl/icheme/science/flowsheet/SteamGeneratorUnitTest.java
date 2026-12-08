@@ -186,6 +186,19 @@ final class SteamGeneratorUnitTest {
         assertEquals(SteamGeneratorSizing.scaleHours(r.readings().get("scale") * 1.1, size.surface()), sized.rating().reading(Limit.BOILER_SCALE_LIFE).value(), 1e-6);
     }
 
+    /** A drum fed short: heat beyond the feed's boiling superheats the steam; energy closes, with the boils-dry notice and no blowdown. */
+    @Test void aDrumFedShortBoilsDryAndClosesEnergy() {
+        var in = THERMO.atTemperature(FEED_TEMPERATURE, FEED_PRESSURE, THERMO.waterAlone(0.1 / THERMO.waterMass()), com.wormzjl.icheme.science.fluid.state.SolidInventory.EMPTY, null);
+        var report = new Report();
+        double heat = 1e6;
+        var state = SteamDrum.heated(THERMO, in, heat, 10.2e5, 10e5, 3000e-6, 110e-6, "E", report);
+        assertTrue(report.notes().stream().anyMatch(n -> n.key().equals("steam_generator.boils_dry")), () -> "notes " + report.notes());
+        assertTrue(state.blowdown().empty(), "no blowdown");
+        assertEquals(0.1, state.steamKg(), 1e-12);
+        assertEquals(in.enthalpy() + heat, state.steam().enthalpy(), 1e-9 * heat, "energy");
+        assertTrue(state.steam().temperature() > state.drum().temperature() + 1, "superheated");
+    }
+
     /**
      * The towers' water treatment (plan 3.8): at the default 550 mg/kg on the intake's 220 mg/kg of dissolved solids, 2.5 cycles;
      * the blowdown is two thirds of the evaporation and the makeup five thirds.
@@ -205,6 +218,24 @@ final class SteamGeneratorUnitTest {
         assertEquals(evaporation * 5 / 3, r.get(CoolingTowerUnit.MAKEUP), 1e-12);
         var sized = MaterialRuntime.with(CATALOG, NETWORK, () -> SheetSizing.rate(sheet, run, THERMO)).units().get("CT");
         assertEquals(2.5, sized.rating().reading(Limit.TOWER_CYCLES).value(), 1e-12);
+    }
+
+    /**
+     * Plan 3.8's 10 MW tower on the sheet, by the world's tower law (WP7's {@code TowerLawsTest}: two 8 m cells, 2 m fill, 239 kg/s
+     * from 308.15 to 298.15 K): Merkel with a Lewis number of one evaporates 3.64 kg/s (about 89 % of the duty latent, not the
+     * plan's 4.1); at 2.5 cycles the blowdown is 2.43 kg/s and the makeup 6.07 kg/s.
+     */
+    @Test void planThreeEightsTowerAgreesWithTheWorld() {
+        var door = params("{\"cell_width\": 8, \"fill_depth\": 2, \"columns\": 2, \"rows\": 1, \"temperature\": 298.15}");
+        var units = List.of(new Flowsheet.Unit("CT", CoolingTowerUnit.INDUCED, "CT-101", 0, 0, door));
+        var streams = new ArrayList<Flowsheet.Stream>();
+        streams.add(new Flowsheet.Stream("in", "in", null, new Flowsheet.End("CT", "in"), water(239, 308.15, 101325)));
+        streams.add(new Flowsheet.Stream("out", "out", new Flowsheet.End("CT", "out"), null, null));
+        var r = run(sheet(units, streams, DesignBasis.DEFAULT)).reports().get("CT").readings();
+        assertEquals(-10e6, r.get(CoolingTowerUnit.DUTY), 1e6, "about 10 MW removed");
+        assertEquals(3.64, r.get(CoolingTowerUnit.EVAPORATION), 0.02);
+        assertEquals(2.43, r.get(CoolingTowerUnit.BLOWDOWN), 0.02);
+        assertEquals(6.07, r.get(CoolingTowerUnit.MAKEUP), 0.03);
     }
 
     /**

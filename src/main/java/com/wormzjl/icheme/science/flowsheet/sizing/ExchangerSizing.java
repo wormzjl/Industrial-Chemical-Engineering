@@ -138,15 +138,6 @@ public final class ExchangerSizing {
          * @param shellOut on a kettle, what leaves it
          */
         public static @Nullable Load of(boolean kettle, FlowStream tubeIn, FlowStream tubeOut, FlowStream shellIn, FlowStream shellOut, DesignBasis basis, FlowThermo thermo, MixtureViscosity.Workspace scratch) {
-            return of(kettle, tubeIn, tubeOut, shellIn, shellOut, basis, thermo, scratch, 0);
-        }
-
-        /**
-         * {@link #of(boolean,FlowStream,FlowStream,FlowStream,FlowStream,DesignBasis,FlowThermo,MixtureViscosity.Workspace)} with a
-         * kettle's pool rated at {@code poolFouling} m²K/W: 0 for a reboiler, whose pool grows none; a kettle in steam service's
-         * drum scale at its design deposit (batch 2026-12-04-steam-generation WP9, {@link SteamGeneratorSizing#KETTLE_SCALE}).
-         */
-        public static @Nullable Load of(boolean kettle, FlowStream tubeIn, FlowStream tubeOut, FlowStream shellIn, FlowStream shellOut, DesignBasis basis, FlowThermo thermo, MixtureViscosity.Workspace scratch, double poolFouling) {
             double heat = tubeOut.enthalpy() - tubeIn.enthalpy();
             if (tubeIn.empty() || shellIn.empty() || heat == 0) return null;
             boolean tubeHot = heat < 0;
@@ -159,7 +150,7 @@ public final class ExchangerSizing {
             Curves curves=null;
             // Each side rated dirty at its service's design deposit (WP5), so the unit sent to the block meets its duty fouled.
             var standard = SheetMetallurgy.standard(thermo);
-            double tubeFouling = SheetMetallurgy.designFouling(standard, tubeIn, tubeOut, thermo, basis.waterHardness()), shellFouling = kettle ? poolFouling : SheetMetallurgy.designFouling(standard, shellIn, shellOut, thermo, basis.waterHardness());
+            double tubeFouling = SheetMetallurgy.designFouling(standard, tubeIn, tubeOut, thermo, basis.waterHardness()), shellFouling = kettle ? 0 : SheetMetallurgy.designFouling(standard, shellIn, shellOut, thermo, basis.waterHardness());
             if (hotIn.temperature() > coldIn.temperature()) {
                 var hot = ExchangerRating.side(thermo, hotIn, coldIn.temperature(), hotIn.temperature()).at(flow).fouled(tubeHot ? tubeFouling : shellFouling);
                 var cold = ExchangerRating.side(thermo, coldIn, coldIn.temperature(), hotIn.temperature()).at(flow).fouled(tubeHot ? shellFouling : tubeFouling);
@@ -172,6 +163,29 @@ public final class ExchangerSizing {
             var tube = LineSizing.Carried.of(tubeIn, flow, thermo, scratch);
             var shell = kettle ? null : LineSizing.Carried.of(shellIn, flow, thermo, scratch);
             return new Load(kettle, tube, shell, drop(tubeIn, tubeOut, !tubeHot, thermo), kettle ? null : drop(shellIn, shellOut, tubeHot, thermo), needed, duty, hotEnd, coldEnd, approach, waterOut, null,curves,ExchangerType.STANDARD,tubeFouling,shellFouling);
+        }
+
+        /**
+         * A kettle in steam service (batch 2026-12-04-steam-generation WP9, plan 3.4): its tubes from {@code tubeIn} to
+         * {@code tubeOut} against its drum as a bath, as the world's tube side reads it ({@code ExchangerRelay}'s bath): the drum
+         * water at {@code temperature} (K, saturation at its set) whatever the heat, behind a film of {@code film} W/m²K (the
+         * boiling film in series with the scale). Null where the tubes pass no heat into the drum.
+         */
+        public static @Nullable Load bath(FlowStream tubeIn, FlowStream tubeOut, double temperature, double film, DesignBasis basis, FlowThermo thermo, MixtureViscosity.Workspace scratch) {
+            double heat = tubeIn.enthalpy() - tubeOut.enthalpy();
+            if (tubeIn.empty() || !(heat > 0) || !(film > 0)) return null;
+            double flow = basis.designFlow(), duty = heat * flow, hotEnd = tubeIn.temperature() - temperature, coldEnd = tubeOut.temperature() - temperature;
+            double tubeFouling = SheetMetallurgy.designFouling(SheetMetallurgy.standard(thermo), tubeIn, tubeOut, thermo, basis.waterHardness());
+            var hot = ExchangerRating.side(thermo, tubeIn, Math.min(temperature, tubeOut.temperature()), tubeIn.temperature()).at(flow).fouled(tubeFouling);
+            var cold = new ExchangerRating.Side(new com.wormzjl.icheme.science.fluid.network.HeatCurve(new double[]{0, 1}, new double[]{temperature, temperature}, new double[]{film, film}), 1, 0);
+            double needed = Double.POSITIVE_INFINITY, approach = Math.min(hotEnd, coldEnd);
+            if (approach > 0) {
+                var rated = ExchangerRating.rate(hot, cold, duty);
+                needed = rated.area();
+                approach = rated.approach();
+            }
+            var tube = LineSizing.Carried.of(tubeIn, flow, thermo, scratch);
+            return new Load(true, tube, null, drop(tubeIn, tubeOut, false, thermo), null, needed, duty, hotEnd, coldEnd, approach, null, null, new Curves(hot, cold), ExchangerType.STANDARD, tubeFouling, 0);
         }
 
         /** The row a side answers to, by the world's film along it: what boils, what comes in as a gas or to condense, or a liquid. */
