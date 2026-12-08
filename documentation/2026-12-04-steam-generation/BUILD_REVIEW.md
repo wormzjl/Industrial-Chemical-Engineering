@@ -1939,3 +1939,131 @@ No process result moved: `BoilerLaws.blowdown` keeps its arithmetic (its body mo
   - B: give `TowerCut` the boiler's logs and split a crossing booking at the tick;
   - C: keep the tower's port islands from certifying (a new `Ports` hook).
 - **Port islands certify little**: `TowerCut.wake` wakes the basin's island and the two line islands at every cycle, whether a plan moved or not. The boiler's rule (`portRead`, wake only past the deadband) is the follow-up.
+
+## WP10 The tutorial's Steam chapter (2026-12-09, sub-thread `steam-wp10`, branch `claude/steam-wp10-ce9af0`)
+
+Start commit `ea70d168f` (the batch tip; the select base). Commits, in order:
+
+| Commit | What |
+|---|---|
+| `bf2dccbbf` | 1, the trigger: `BoilerCondition`, `TutorialTriggers.BOILER_STATE` (`boiler_state`), `boilerShown(player, pressure, set, steam)` |
+| `74385d284` | 2, the chapter: `guide.json` (nine steps after Start-up), the cards `water` (`WaterCard`) and `blowdown` (`Blowdown`, on `BlowdownCase`), `advancement/tutorial/steam/*.json`, `control/loop` re-parented to `steam/condensate`, eight glossary terms, `en_us.json` lines |
+| `4ae8b1b28` | 3, tests: `BoilerConditionTest`, `SteamCardsTest`, `GuideCoverageTest` |
+| (this document) | 4, this section, the README line and `tools/tutorial-renders/SteamRender` |
+
+### What was built
+
+- **The trigger.** `boiler_state` is a SERVER criterion with two optional conditions: `band`, |drum − set| at most
+  that share of the set, and `steaming`, the steam rate above 0. The running step asks `band` 0.02 and `steaming` true
+  (plan 8a [cand]). A drum with no cycle yet (pressure null) or no set meets no band. The drum floor is the delivery
+  pressure, 0.2 bar under a default set of delivery + 0.2 bar. At 10.2 bar that is 1.96 % under the set, so it
+  passes. A shut header peaks at 1036 kPa on a 1020 kPa set (WP3 gate), 1.6 % over, which also passes. A shut header
+  sends no steam, though, so `steaming` refuses it. `BoilerConditionTest` holds those cases.
+- **The hook** (`3f89a4db4`, after WP8's merge at batch tip `f8be28ab8`): `FluidNetwork.deliver` calls
+  `boilerShown(player, boiler.pressure(), boiler.setInForce(), boiler.steam() == null ? 0 : boiler.steam())` where the
+  view carries a boiler, beside the still's line. It is a read of the published view: no process update, no wait. A
+  view before the first cycle has no pressure and meets no band.
+- **The chapter** (plan 3.12): `water` (card), `boiler` (page `equipment_shell_boiler`; `equipment_built` kind
+  `SHELL_BOILER`), `steam` (`boiler_state`), `blowdown` (card), `scale` (read), `kettle` (page `equipment_kettle`),
+  `superheat`, `towers`, `condensate` (read). It sits after Start-up and before Control. Terms, each defined at its
+  first use: hardness, saturation, blowdown, cycles of concentration, scale, condensate, superheat, makeup. The
+  supplies are named in the `boiler` step: feedwater to the inlet, and coal, fuel or power to the heater.
+- **The cards.** `water`: a pot and a slider up to 90 % boiled off. Hardness and dissolved salts rise as 1/(1 − x)
+  from the intake's 110 mg/kg each (`water.json`, `FoulingLaw.INTAKE_HARDNESS`). `blowdown`: a stepped slider, 500 to
+  5000 mg/kg in steps of 500 (`BoilerLaws.TDS_MIN`, `TDS_MAX`). It shows cycles, blowdown, heat lost and process
+  hours to FOULED from plan 1.3's balance on `BoilerLaws.KAPPA`, `SCALE_DENSITY`, `SCALE_CONDUCTIVITY`,
+  `KETTLE_FLUX` and `FoulingLaw.FOULED`, with steam-table enthalpies at 10 bar.
+- **The blowdown valve's limit on the card.** The unit blows down at most `B_max` = 0.1 `S_cap`. At the design load,
+  `S_cap`/1.2, that is 12 % of the steam (`Blowdown.MOST_BLOWDOWN`). On intake water a 500 mg/kg target asks 28.2 %
+  and 1000 mg/kg asks 12.4 %, so those two positions would give HIGH_TDS. The card draws their blowdown bar red and,
+  where there is room, adds "More than the blowdown valve gives at full load". From 1500 mg/kg up (7.9 %) the card
+  is within the limit.
+- **Renders.** `SteamRender` draws the two cards on their own (`steam-card-*-bare.png`, at the 330 by 140 and 176 by
+  120 card areas of `CardViewTest`, light and dark) before the guide's page. The first renders showed cut text in the
+  narrow area ("Hardness: 110", "Cycles of conce"). Fixed: the readings wrap, and the labels stand over full-width
+  bars where they do not fit in half the width. Seen again, nothing cut. The guide's own frames (`steam-step-*`,
+  `steam-card-*`, the terms) wait for WP4's page.
+
+### The blowdown card against plan 1.3 [calc on `BlowdownCase`'s formula; `SteamCardsTest` holds each within its tolerance]
+
+| Target mg/kg | Cycles | Blowdown % of steam | Heat lost % | Hours to FOULED | Plan row |
+|---|---|---|---|---|---|
+| 1500 | 13.6 | 7.91 | 1.08 | 867.7 | 13.6, 7.9, 1.1, 867 |
+| 2500 | 22.7 | 4.60 | 0.63 | 577.7 | 22.7, 4.6, 0.6, 577 |
+| 3000 | 27.3 | 3.806 | 0.52 | 505.6 | 27.3, 3.8, 0.5, 505; WP3's unit measured 0.038061 |
+| 3500 | 31.8 | 3.24 | 0.45 | 454.2 | 31.8, 3.2, 0.5, 454 |
+
+### Names this chapter takes from packages not yet merged (checked when each merges)
+
+| Name | Where used | Package | Checked |
+|---|---|---|---|
+| `EquipmentShape.Kind.SHELL_BOILER` | `steam/boiler.json` (`equipment_built` kind) | WP4 | checked at the merge `da5d05578` (batch tip `9e066b0b7`) |
+| page `equipment_shell_boiler` (`pages.json`), its reference item, film and lines | `guide.json` step `boiler` | WP4 | checked at the merge `da5d05578`: the page is in `pages.json` |
+| `FluidView.Boiler` with `pressure()` (Pa, nullable), `steam()` (kg/s, nullable; null passed as 0), `setInForce()` (Pa: the held set where a plan holds it, else the stored set) (WP8's names, 2026-12-09) | the `deliver` hook | WP8 | checked at the merge `a26c20c10`; the hook compiles on them |
+| the boiler page's help tour (`tours.json` `fluid_device.boiler`, 7 stops, lines `tutorial.icheme.tour.fluid_device.boiler.1` to `.7`) | plan 3.12 | WP8 | checked at the merge `a26c20c10` |
+| the kettle's steam service, its words "bypass" and "drum pressure" | step `kettle` (page `equipment_kettle`, which exists) | WP5 | checked at the merge `54c9dc8e9` (batch tip `7a5451791`): the shape field is `EquipmentShape.Service.STEAM_GENERATOR` (`steamService()`), the datasheet line reads "Steam service: ..." (`gui.icheme.vessel.kettle_steam_service`), "Bypass" is the heat side's label (`gui.icheme.fluid.bypass`). The constructor's row (batch tip `5bdd75298`): a "Service" group after Size, choices "Reboiler" and "Steam generator" (`gui.icheme.equipment_constructor.service.*`); the step now reads "Build a kettle with Service set to Steam generator: a hot process stream boils its water. Its bypass and drum pressure set the duty." "Drum pressure" is the boiler page's reading (checked at the WP8 merge) |
+| the tower's float valve and blowdown valve, "makeup" | step `towers` | WP7 | not yet |
+| the boiler page's words | step `steam` | WP8 | checked at the merge: the page's labels are "Drum pressure", "Drum pressure set" and "Delivery pressure"; the step now reads "the drum pressure holds at its set, at saturation, above the delivery pressure" (`3f89a4db4`) |
+| the card's heated area | the hours to FOULED | WP5 choice C, WP4 | at `9e066b0b7`: the shell boiler's heated area is its rating over `ShellBoilerDesign.RATED_FLUX`, 26 kW/m², not plan 1.3's 40. The card now shows the shell boiler at its rating: `BlowdownCase.of(target)` takes `RATED_FLUX`, and the plan's table stays pinned at `PLAN_FLUX` 40 kW/m² in `SteamCardsTest`. **Moved on the card:** hours to FOULED at the default target, 505.6 to 777.9 h (times 40/26); at 500 mg/kg 2369 to 3645 h; at 5000 mg/kg 362 to 557 h. Cycles, blowdown and heat lost do not move. A stream-heated kettle raises steam at the rate its heat comes in (choice C); the card does not show a kettle |
+
+### Tests [measured]
+
+- Added classes run by name (`test`, `--max-workers=4`, the record init script): `BoilerConditionTest` 3/3 at
+  `4ae8b1b28`; `SteamCardsTest` 3/3 again after the valve-limit check.
+- **Selection** at `3f89a4db4`: `select --since f8be28ab8`, the batch tip merged at `a26c20c10`. Since then the branch
+  holds only WP10's own files (29 files). It picked test 444/796, holdGates 7/12, equipmentGates 14/44, columnGates
+  none, regression skipped, no FULL. `LanguageFilesTest` and `UnitTextTest` were struck (the translation commit's).
+  625 lines in `tmp/wp10/picks2.txt`; `test holdGates equipmentGates`, `--max-workers=4`, `--continue`, the record
+  init script.
+  - **Run 1:** test executor 23 died of a JVM fault, a C2 compiler internal error (`type.cpp:1283
+    ShouldNotReachHere`) while compiling `Stills::arrive`. That is a JDK defect, not a test result; `hs_err` and
+    replay are in `tmp/wp10/`. 276 test classes had run by then: 1788 tests, 34 failed. holdGates 53 tests and
+    equipmentGates 160 tests were green.
+  - **Run 2:** the 170 picks with no result from run 1, taken from the pick file (`picks2-rest.txt`). 168 classes,
+    1126 tests, 21 failed.
+  - **Together:** 444 test classes, 2914 tests, 55 failed, all for reasons outside WP10's code:
+    - **51, WP4 not merged yet:** every class that loads `GuideFile` stops at "Unknown page: equipment_shell_boiler".
+      `GuideCoverageTest`'s kind check finds no `SHELL_BOILER`. `TutorialTextTest` fails in its initialiser on the
+      same guide load.
+    - **3, the translation commit's:** `SimulatorColumnsTest` (2) and `SizingPageTest` (1) find WP9's new keys too
+      wide or missing in Chinese (`gui.icheme.flowsheet.door.blowdown`, `tile.shell_boiler`,
+      `sizing.water_hardness`, ...).
+    - **1, the Q7 record against a test fixture:** `FluidCheckpointCodecTest.aStateNamesItsTagsSoAnAddedTagLoadsExactlyAndARemovedOneSends`
+      reports `hardness_in_water.json: uses[1].tag: unknown tag hardness, not a solutes record`. It was picked
+      because `TutorialTriggers` changed; WP10 touches no material or reaction file.
+- Not run: select's "gametest due" (`FluidNetwork` changed) and "campaign due" lines, which belong to the build
+  thread and the final lane. No GameTest places a boiler page.
+- **After WP4's merge** (`da5d05578`, batch tip `9e066b0b7`): `select --since 9e066b0b7` picked the same set (444 test
+  classes, holdGates 7, equipmentGates 14; 625 lines), at `609e99ab1`.
+  - **Run 3:** 276 classes, 1800 tests, then test executor 8 died of the same C2 fault on `Stills::arrive` (it
+    reproduces; `hs_err` in `tmp/wp10/`). Failures: the three Chinese layout gates, and `GuidePageTest`, whose
+    hard-coded chapter list lacked `steam`. The guide's door shows all ten chapters; the list is fixed in `4bf702bca`.
+    holdGates 53 tests and equipmentGates 163 tests were green.
+  - **Run 4:** the 168 classes run 3 never reached, plus the edited `GuidePageTest`: 169 classes, 1136 tests, all green.
+    That includes `GuideCoverageTest`, `GuideFileTest`, `TutorialTextTest`, `PhotoCoverageTest`, `CardViewTest`,
+    `EquipmentInfoCoverageTest` and `PageFilmsTest`. All 51 failures from before are gone, and
+    `FluidCheckpointCodecTest` now passes (the Q7 thread's fix).
+- **The renders after WP4** (`renderTutorialGuide -PtutorialGuideOnly=steam`, `tmp/wp10/renders/`) showed two
+  defects in the 320 by 240 window:
+  - The blowdown card's slider label ("Total dissolved solids target") left no room for the slider. The guide page
+    gives the slider what the label and Back leave. The labels are now one or two words, as the other cards' are:
+    "Target" and "Boiled off". The card's top line names the target in full ("Dissolved solids target: 500 mg/kg",
+    the boiler page's wording) and wraps.
+  - Fixed in `79ad8655d`, seen again: nothing cut, both sliders shown, at both sizes in both themes.
+- **Run 5**, for the fixes: `select --since 609e99ab1` at `79ad8655d`, 368 test classes, holdGates 5, equipmentGates
+  14. Result: 367 classes, 2333 tests, 3 failed (the Chinese layout gates); holdGates 51 tests and equipmentGates 163
+  tests green.
+
+### Open points
+
+- **The photo is missing.** The chapter shows the `start` photo (a flare stack); `PhotoCoverageTest` needs one. The
+  main thread's decision (2026-12-09): option B, no download; the owner approves a download of a boiler photo in person.
+- **The renders.** `SteamRender` (`renderTutorialGuide -PtutorialGuideOnly=steam`) waits for WP4's page, like every
+  guide render.
+- **The code guide** (`tutorial.md`): the criteria list, the chapter count and the test counts (`GuideCoverageTest` 13,
+  the new classes). Left to WP11's code guide update.
+- **κ's anchor on the shell boiler.** Plan 1.3 calibrated κ so the default reaches FOULED in about 500 process hours
+  at 40 kW/m². WP4's shell boiler runs 26 kW/m² at its rating, so the same drum takes about 778 h (longer still at part
+  load). This is for the main thread, not changed here.
+- **Not in this chapter.** No card for the throttle's superheat, and no softener step (no softener exists; the next
+  package).

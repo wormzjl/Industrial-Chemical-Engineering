@@ -210,6 +210,9 @@ the main thread on 2026-12-08 (the owner: "decide by yourself tonight"); a Fable
   certify. Review: `BUILD_REVIEW.md` WP7.
 - 2026-12-09: WP6 follow-ups (`42e083161` to `6c517e7cd`): a column not cycling holds no drum; a real column raises steam in a
   real kettle (joined test); the export's STEAM_GENERATOR; a reboiler-service kettle reads PUMPAROUND_SHORT; the shapes-20 line.
+- 2026-12-09: WP10 built on `claude/steam-wp10-ce9af0`: the Steam chapter (nine steps, the cards water and blowdown,
+  eight terms) and the `boiler_state` criterion; its `deliver` hook waits for WP8, its selection run for WP4. Review in
+  `BUILD_REVIEW.md`, WP10.
 
 ## Code areas (planned)
 

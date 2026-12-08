@@ -39,7 +39,7 @@ class GuideCoverageTest {
     private static final Path DATA = Path.of("src/main/resources/data/icheme"), ADVANCEMENTS = DATA.resolve("advancement/tutorial");
     private static final Set<String> TRIGGERS = Set.of("minecraft:tick", "icheme:guide_step", "icheme:equipment_built", "icheme:still_state", "icheme:still_stopped",
             "icheme:diverter_switched", "icheme:sheet_run", "icheme:design_sent", "icheme:assembly_state", "icheme:column_state",
-            "icheme:control_state");
+            "icheme:control_state", "icheme:boiler_state");
 
     private static JsonObject read(Path file) throws IOException {
         return JsonParser.parseString(Files.readString(file)).getAsJsonObject();
@@ -147,7 +147,8 @@ class GuideCoverageTest {
             files.add(ADVANCEMENTS.resolve(id + ".json"));
         }
         assertEquals("icheme:tutorial/control/reserve", parent);
-        assertEquals("icheme:tutorial/start/end", read(ADVANCEMENTS.resolve("control/loop.json")).get("parent").getAsString(), "chapter 8 after chapter 7");
+        assertEquals("icheme:tutorial/steam/condensate", read(ADVANCEMENTS.resolve("control/loop.json")).get("parent").getAsString(), "the control chapter after the steam chapter");
+        assertEquals("icheme:tutorial/start/end", read(ADVANCEMENTS.resolve("steam/water.json")).get("parent").getAsString(), "the steam chapter after the start-up chapter");
         assertEquals("icheme:tutorial/unit/next", read(ADVANCEMENTS.resolve("building/site.json")).get("parent").getAsString(), "chapter 6 after chapter 5");
         assertEquals("icheme:tutorial/simulator/send", read(ADVANCEMENTS.resolve("unit/whole.json")).get("parent").getAsString(), "chapter 5 after chapter 4");
         assertEquals("icheme:tutorial/crude/first", read(ADVANCEMENTS.resolve("still/build.json")).get("parent").getAsString(), "the still's build after chapter 1");
@@ -182,7 +183,7 @@ class GuideCoverageTest {
     @Test
     void everyCriterionIsRegisteredAndEveryKindIsAStructureKind() throws IOException {
         var source = Files.readString(Path.of("src/main/java/com/wormzjl/icheme/runtime/tutorial/TutorialTriggers.java"));
-        for (var name : List.of("guide_step", "equipment_built", "still_state", "still_stopped", "diverter_switched", "sheet_run", "design_sent", "assembly_state", "column_state", "control_state"))
+        for (var name : List.of("guide_step", "equipment_built", "still_state", "still_stopped", "diverter_switched", "sheet_run", "design_sent", "assembly_state", "column_state", "control_state", "boiler_state"))
             assertTrue(source.contains("register(\"" + name + "\""), name + " registered");
         var kinds = new HashSet<String>();
         for (var kind : EquipmentShape.Kind.values()) kinds.add(kind.name());
@@ -318,6 +319,23 @@ class GuideCoverageTest {
         var out = new ArrayList<String>();
         for (var e : conditions.getAsJsonArray("status")) out.add(e.getAsString());
         return out;
+    }
+
+    /**
+     * Steam generation WP10 (plan section 3.12): the steam chapter builds a shell boiler and asks it to run at its set
+     * pressure with steam leaving, within the plan's 2 % of the set.
+     */
+    @Test
+    void theSteamStepsAskWhatThePlanAsks() throws IOException {
+        assertEquals("SHELL_BOILER", conditions("steam", "boiler").get("kind").getAsString());
+        var running = conditions("steam", "steam");
+        assertEquals(.02, running.get("band").getAsDouble(), 0, "the drum within 2 % of its set");
+        assertTrue(running.get("steaming").getAsBoolean(), "steam leaving");
+        var steam = GuideFile.load().chapters().stream().filter(c -> c.id().equals("steam")).findFirst().orElseThrow();
+        assertEquals(List.of("water", "boiler", "steam", "blowdown", "scale", "kettle", "superheat", "towers", "condensate"), steam.steps().stream().map(Guide.Step::id).toList());
+        assertEquals(new Guide.Card("water"), steam.steps().get(0).media());
+        assertEquals(new Guide.Card("blowdown"), steam.steps().get(3).media());
+        assertEquals(new Guide.Page("equipment_kettle"), steam.steps().get(5).media());
     }
 
     @Test

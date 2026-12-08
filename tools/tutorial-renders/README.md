@@ -44,6 +44,10 @@ its `?` key), `card-<name>.png` for every card (P2a: chain at 1, 5, 16, 40 carbo
 heat 0, 0.5, 1; each with a dark 320 by 240 frame), `guide-crude.png` (chapter 1 open). `FieldGuideIcon.java` writes the Field Guide's placeholder
 texture: `java tools/tutorial-renders/FieldGuideIcon.java src/main/resources/assets/icheme/textures/item/field_guide.png`.
 
+## The steam chapter (steam generation WP10)
+
+`SteamRender.java` (`renderTutorialGuide -PtutorialGuideOnly=steam`): `steam-step-<step>.png` for each of the nine steps current, `steam-card-water.png` (0, 45 and 90 % boiled off) and `steam-card-blowdown.png` (500, 2000, 3000 and 5000 mg/kg), each in the four frames, and `steam-terms.png` (the eight terms' hovers).
+
 ## Equipment icons (P3)
 
 `IconRender.java` (task `renderTutorialIcons`, same source set) bakes the icon of every equipment reference item:
