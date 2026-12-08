@@ -210,8 +210,8 @@ Two new `solutes` records, carrier `water`, class `dissolved`, distribution `pro
 
 | Id | What | Basis | Unit shown |
 |---|---|---|---|
-| `hardness` | calcium and magnesium, dissolved or as sludge | as CaCO3, 0.10009 kg/mol | mg/kg |
-| `dissolved_salts` | the soluble rest: sodium chloride, sulfate and bicarbonate | as NaCl, 0.05844 kg/mol | mg/kg |
+| `hardness` | calcium and magnesium with their bicarbonate (carbonate hardness), dissolved or as sludge | as CaCO3, 0.10009 kg/mol | mg/kg |
+| `dissolved_salts` | the neutral rest: sodium chloride and sulfate | as NaCl, 0.05844 kg/mol | mg/kg |
 
 - Record fields, as `salt.json` [code]: `schema_version` 1, `id`, `revision`, `source`, `carriers` (`water`), `class`,
   `stranded` (`water`), `molar_mass_kg_per_mol`, `distribution`, and `maximum_per_kg_carrier`, which the catalog
@@ -220,10 +220,97 @@ Two new `solutes` records, carrier `water`, class `dissolved`, distribution `pro
   unit's `salt` on the water. The `salt` tag counts kg of chlorine (0.035453 kg/mol) [code]; 1.648 is NaCl over Cl
   [calc], so desalter brine reads true. Conductivity = TDS/0.7 µS/cm, display only.
 - A boiler's blowdown carries its sludge as `hardness`: the tag means hardness in any form. Its TDS reading then counts
-  only `dissolved_salts` and `salt` (the unit states that its hardness is precipitated).
+  only `dissolved_salts` and `salt` (the unit states that its hardness is precipitated). The pH counts all of it
+  (section 3.1a).
 - Both are stranded `water`: in a vessel whose water holds no liquid, a dissolved tag with no target stays where it is
   [code: `TagTransport.strand`].
 - No sludge tag, no carbonate and sulfate split (S1).
+
+### 3.1a The water's pH and acid neutralisation (owner, 2026-12-08)
+
+The owner asked for hardness in the pH ("Yes, write it") and to think about acid neutralisation as a reaction
+package. Both are here: a pH law in `Speciation`, and one reaction record (data only).
+
+**The pH law: hardness as bicarbonate, closed.**
+- Hardness is carbonate hardness: 2 eq of alkalinity (HCO3-) per mol of the tag, as CaCO3 [cand].
+- The water keeps its own carbonate (a closed system): its dissolved inorganic carbon equals its alkalinity. Today's
+  netting comes first (`Speciation.acidSidePh`: the caustic, then the ammonia up to the acid); `s` is the net strong
+  base it leaves (negative for acid), `A_lk` the alkalinity, both per kg of water. The pH solves
+  `h + A_lk + s - Kw/h - A_lk (K1 h + 2 K1 K2)/(h^2 + K1 h + K1 K2) = 0`. The left side rises with `h`, so there is one
+  root: bisection on pH from -2 to 15, 80 halvings, as `Speciation.solve` does. At zero alkalinity the law keeps
+  today's closed form, so a water without hardness reads exactly as before.
+- K1 and K2 from PHREEQC's database (`phreeqc.dat`, USGS, public domain; Plummer and Busenberg 1982), read
+  2026-12-08 from `usgs-coupled/phreeqc3`: `log K = A1 + A2 T + A3/T + A4 log10 T + A5/T^2`, with
+  - CO3-2 + H+ = HCO3-: 107.8871, 0.03252849, -5151.79, -38.92561, 563713.9 (log_k 10.329); pK2 is its log K;
+  - CO3-2 + 2 H+ = CO2 + H2O: 464.1965, 0.09344813, -26986.16, -165.75951, 2248628.9 (log_k 16.681); pK1 is its
+    log K less pK2.
+
+  One slope would not do: pK1 is least near 50 °C, and one slope from 25 °C gives 5.81 at 180 °C against 7.04
+  [calc]. So the constants stay in code beside the law, not in an ionisation record: that record has one slope, and a
+  CO2 record would enrol CO2 as a volatile acid in `SoluteExchange` and `TopSplit` wherever it meets water.
+- Kw is the mod's (`water_ionisation`, one slope), as the law receives it today. Molality, no activity, as today.
+
+| Water, per kg | Today, 25 °C | The law, 25 °C | 80 °C | 180 °C |
+|---|---|---|---|---|
+| pure | 7.00 | 7.00 | 6.24 | 5.33 |
+| hardness 1 mg | 7.00 | 7.80 | 7.02 | 5.95 |
+| hardness 110 mg | 7.00 | 8.32 | 7.99 | 7.45 |
+| hardness 3000 mg (a drum; a tower at any cycles) | 7.00 | 8.34 | 8.22 | 8.21 |
+
+- With 110 mg/kg hardness at 25 °C [calc, `ph2.py`]: hydrogen chloride 10, 50, 80, 100 and 200 mg/kg read 7.19,
+  6.13, 4.54, 3.26 and 2.48 (today 3.56, 2.86, 2.66, 2.56, 2.26); sodium hydroxide 10 and 88 mg/kg read 9.39 and
+  10.77 (today 10.40 and 11.34: the carbonate buffers the caustic too).
+- **Which hardness counts:** the tag in any form, a drum's sludge too, unlike the TDS (section 3.1). Without it a hot
+  drum would read the mod's neutral pH, 5.33 at 180 °C, under the acid chloride onset (Q7). A drum and its blowdown
+  read about 8.2 to 8.3; real drum water reads higher, its CO2 having left with the steam (later).
+- **Where it is read:** one law for the reading and the wall (owner, 2026-11-18: "Keep wall's pH"):
+  - the reading: `StockContents.of`, the Free water group's pH;
+  - the wall: `CorrosionStandard.digest`, through `StockDigest` (its `Indices` gain the hardness; built in
+    `Integrity.digest`, about line 996) and through `ColumnParts`' products [premise: whether a column's products
+    carry hardness; 0 where none does]. A sheet's Materials tab reads `StockDigest` too.
+  - `Speciation.solve` (`SoluteExchange`, `TopSplit`) is untouched: a column's own sour-water pH ignores hardness,
+    which is not volatile.
+- **What moves:** only the acid chloride attack, the one law that reads the pH (at pH 5.5 or below) [code:
+  `CorrosionLaw`]. With 110 mg/kg hardness, at the law's reference temperature [calc]: 10 mg/kg HCl from 0.87 to
+  0 mm/y, 100 mg/kg from 1.94 to 1.11, 200 mg/kg from 2.48 to 2.07. No reference moves: nothing carries hardness
+  before WP1. Whether a test world's stream will hold both HCl and intake water: [premise, WP1's first read].
+- **Limits:** carbonate hardness only; closed, so a tower basin reads 8.34 at every cycle (real untreated towers run
+  8.5 at 1 cycle to 9.2 at 5; the air's-CO2 form gives that, but it makes pure water read 5.60 and a basin differ from
+  its own outlet pipe, so it is not taken); no CO2 into the steam (later).
+
+**Acid neutralisation as a reaction record (the owner's reaction package).** The mod already neutralises acid this
+way: `caustic_in_water` is an at-once `transfer` in which hydrogen chloride and caustic in free water make salt
+[code]. Hardness gets the same:
+- new `materials/reactions/hardness_in_water.json`, revision `hardness_in_water-r1`:
+  - uses `acid_chloride` 1 and `hardness` 1.41159 (kg as CaCO3 per kg of chlorine: 2 HCl per CaCO3, 0.10009/2
+    over 0.035453);
+  - makes `salt` 1, placement `same` (the chloride stays as dissolved calcium chloride; the `salt` tag counts
+    chlorine);
+  - law `transfer`, `at_once` true; window `free_water` required; sites `vessel`, `heat_side`, `column_bottom`;
+    enthalpy `none`.
+- **Order:** at-once records settle at a vessel after each solve, in the catalog's order, which is by id [code:
+  `MaterialCatalog.reactions`, `Reactions`]. `caustic_in_water` sorts first, so the stronger base takes the acid
+  first, as in water.
+- **Effects:**
+  - the acid leaves the books at the first vessel, so walls downstream see none;
+  - the hardness it took no longer scales: acid dosed into a tower basin lowers its fouling (the real reason towers
+    are dosed), while an excess brings the acid chloride attack back (the real trade-off);
+  - the TDS rises 0.237 kg per kg of chlorine (1.648 of salt in, 1.41159 of hardness out), and the blowdown law
+    counts the salt (section 3.3).
+- **No CO2 made** [cand]: the 1.24 kg per kg of chlorine neutralised stays off the books, as `caustic_in_water`'s
+  water does. At a vessel it would leave with the gas. Making it (`carbon_dioxide_account`, which settles into
+  CarbonDioxide at the next interval) rests on a premise not read: that a water stock with 100 mg/kg of CO2 stays one
+  liquid phase.
+- Between the mixing point and the first vessel the pH law buffers the walls (6.13 for 50 mg/kg HCl on 110 mg/kg
+  hardness). At the vessel the acid is gone and the water reads 8.3 from the hardness left: the degassed limit.
+- No code: the record and its tests.
+
+**A pre-existing finding (owner question Q7).** The acid chloride law keys on the pH alone, and the mod's Kw has one
+slope. So neutral water reads under the 5.5 onset above 157 °C: 5.33 at 180 °C, 4.90 at 250 °C, where PHREEQC's
+analytic Kw gives 5.71 and 5.63 [calc]. A wet stock above 157 °C with no acid at all then draws acid chloride attack:
+0.42 mm/y on carbon steel at 180 °C, 0.59 at 250 °C [calc from the law]. [read: `CorrosionStandard.digest` computes
+the pH of every wet stock; `CorrosionLaw`'s ACID_CHLORIDE case; not run: whether a condensing steam side reaches it
+wet.] The boiler's drum and every steam condensate side stand in that range.
 
 ### 3.2 Moderate water from Minecraft
 
@@ -737,8 +824,9 @@ true. What the cut gives up, and why it is acceptable:
 - From the refresh against main 0.40.4 (2026-12-08):
   - a kettle in steam service blows down through its existing LIQUID_OUTLET (past the weir), so the service adds no
     nozzle;
-  - hardness and dissolved salts stay out of the Free water group's pH (real hardness as bicarbonate raises it; the
-    model has no carbonate chemistry);
+  - hardness enters the pH as closed bicarbonate (the owner's yes, 2026-12-08), counted in any form, a drum's sludge
+    too; dissolved salts stay out, being neutral (section 3.1a);
+  - acid neutralisation by hardness is the at-once record `hardness_in_water`, with no CO2 made (section 3.1a);
   - the safety valve stays an optional accessory: its existing rules read the boiler's drum set (`pressureSet()`),
     so a default valve stands at 1.1 times the drum set; nothing in the boiler's laws reads a valve.
 - From the owner's correction of 2026-12-08 (the mod has no design pressure):
@@ -760,15 +848,22 @@ true. What the cut gives up, and why it is acceptable:
 | Q5 | Scale with no cleaning in this batch | The cleaning batch is on hold and the heat page's Clean is gone. A default boiler is FOULED after 505 h and its furnace tube passes 540 °C mid-wall after about 1450 h (R 0.00143) [calc]. A: accept until the cleaning batch. B: a descale action in this batch | A |
 | Q6 | A feed that carries other compounds (blanket gas, oil) | The drum's model is water's. A: every other compound passes to the steam account in the same cycle, at the enthalpy it came with, with a notice. B: the unit takes no feed that holds more than a trace of them (LEVEL_LOW follows) | A |
 
+### 7.5 Open (2026-12-08)
+
+| # | Question | Options and their effect in numbers | Recommendation |
+|---|---|---|---|
+| Q7 | Hot neutral water under the acid chloride onset (section 3.1a; pre-existing, found on the way) | A: leave it: a wet stock above 157 °C with no acid corrodes at 0.42 mm/y (180 °C) to 0.59 (250 °C) on carbon steel. B: the attack needs acid: 0 where the water holds no net strong acid after its bases (the netting `acidSidePh` already does). C: Kw by PHREEQC's analytic form: neutral stays at 5.71 at 180 °C and 5.63 at 250 °C, but every hot pH reading and every hot sour-water wall moves | B: the law then reads what its name says; C moves results across the mod for a display it does not need |
+
 ## 8. Work packages
 
 Test runs follow AGENTS.md: classes by `node tools/merge-lane/affected.mjs select`, one final lane per batch. Section 8a
 holds each package's files, laws, pitfalls and tests.
 
 1. **WP1 Water tags and sources.** The two records; `TagUnits` rows; `StockContents` TDS and conductivity; the water
-   rule's `contents` and its parser; the contents path in `Converters`; the intake's contents; the composition card.
-   First: the tag pass's counter on a water island before and after. Tests: `StockContentsTest`, `MaterialCatalogTest`,
-   the conversion rules' tests, a tag-pass test of an evaporating basin keeping its tags.
+   rule's `contents` and its parser; the contents path in `Converters`; the intake's contents; the composition card;
+   the pH law and the `hardness_in_water` record (section 3.1a). First: the tag pass's counter on a water island
+   before and after. Tests: `StockContentsTest`, `MaterialCatalogTest`, the conversion rules' tests, a tag-pass test
+   of an evaporating basin keeping its tags, `SpeciationTest`, `CorrosionStandardTest`, the record's test.
 2. **WP2 Fouling by hardness.** First: read what the tag pass does with water tags along a passage whose outlet carries
    no liquid (S3's premise). Then the hardness factor, as a second argument `hardness` (mg/kg) to
    `FoulingLaw.asymptote` (`CorrosionDigest` has no tag field and stays as it is), read by `Integrity` from the node's
@@ -842,11 +937,18 @@ if it reads false, the package stops and reports. Paths are under `src/main/java
     2026-12-07-contents-readings batch): the water's rows per kg of free water, salt as sodium chloride (the basis of
     the TDS law's 1.648), the pH last and computed from those rows. Hardness, dissolved salts, TDS and conductivity
     join that group, with units beside the free water's (`TagUnits.WATER_SALT` and three more, mg per kg of free
-    water); the two new tags stay out of the pH (neutral salts [cand]). The scope reads (`TankOutlets.leaving`,
+    water); the pH counts the hardness (section 3.1a). The scope reads (`TankOutlets.leaving`,
     `TankOutlets.contents`) take a stock's moles times its phase share and a junction's water on its buffer (findings
     F1 and F7 of that batch).
+  - `science/solute/Speciation`: `acidSidePh` takes the alkalinity (eq) and the temperature; above zero alkalinity the
+    closed bicarbonate balance by bisection, at zero today's closed form; the carbonate constants beside it (section
+    3.1a);
+  - the alkalinity takes the caustic's route: `StockContents` (`Ions`), `science/integrity/CorrosionStandard.digest`,
+    `StockDigest` and its `Indices` (built in `runtime/fluid/Integrity.digest`, about line 996), `ColumnParts`'
+    products [premise: whether they carry hardness];
+  - new `materials/reactions/hardness_in_water.json` (section 3.1a).
 - **Laws:** TDS = `hardness` + `dissolved_salts` + 1.648 `salt`, per kg of the stock's liquid water; conductivity
-  TDS/0.7 µS/cm.
+  TDS/0.7 µS/cm. The pH and the neutralisation: section 3.1a.
 - **First step (measurement, no code):** on the world of `CoolingTowerRuntimeTest`, read `SolverDiagnostics.tagPasses`,
   `tagFactorizations` and `tagSolves` per interval, with the intake pure and with it at 110 / 110. An expectation to
   check, not a gate: 0, 0, 0 and 1, 1, 2. State the measured counts in the batch review.
@@ -859,13 +961,21 @@ if it reads false, the package stops and reports. Paths are under `src/main/java
   - `ConversionRuleTest`: the contents parse; an unknown tag is refused;
   - `ConvertersTest`: a fill's stream carries 110 and 110 mg/kg; the mB balance is unchanged;
   - `WaterIntakeOutfallTest`: the intake states its contents; an outfall books them as left;
-  - `StockContentsTest`: TDS with the 1.648 factor; conductivity; the four rows in the Free water group and its pH
-    unchanged by the two tags; `ContentsTableTest`;
+  - `StockContentsTest`: TDS with the 1.648 factor; conductivity; the four rows in the Free water group; a 110 mg/kg
+    water's pH 8.32 at 25 °C; a water without hardness unchanged; `ContentsTableTest`;
+  - `SpeciationTest`: section 3.1a's values (8.32, 8.34 and 7.80 at 25 °C on 110, 3000 and 1 mg/kg; 7.99 and 7.45 on
+    110 mg/kg at 80 and 180 °C; 6.13 and 3.26 with 50 and 100 mg/kg HCl; 9.39 with 10 mg/kg NaOH); at zero
+    alkalinity bit for bit today's;
+  - `CorrosionStandardTest`: 100 mg/kg HCl on 110 mg/kg hardness reads 3.26 and its acid chloride rate 1.11 mm/y at
+    the reference temperature; a water without hardness exact;
+  - the record: hydrogen chloride and hardness at a vessel make salt at 1.41159; where caustic stands too it takes
+    the acid first; `MaterialCatalogTest` loads it [premise: the at-once transfers' test class];
   - `MaterialCatalogTest`: the two records load; a record without `maximum_per_kg_carrier` is refused;
   - `TagTransportTest`, two new cases: an open basin with an `ATMOSPHERE` loss keeps its dissolved tags; a junction
     that holds only steam passes the water's tags with its flow (P2);
   - `ConversionRulesSyncTest`.
-- **Done:** intake, converter and hopper water read 110 / 110 mg/kg on the composition card; the counters are stated.
+- **Done:** intake, converter and hopper water read 110 / 110 mg/kg on the composition card and pH 8.3; hydrogen
+  chloride meeting it at a vessel leaves as salt; the counters are stated.
 
 ### WP2 Fouling by hardness
 

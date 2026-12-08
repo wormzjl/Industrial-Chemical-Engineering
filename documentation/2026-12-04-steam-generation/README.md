@@ -101,6 +101,15 @@ build; nothing is built. Refreshed against main 0.40.4 on 2026-12-08.
     `controlPressure()`, which also switches on the desalter's controls). Nothing in the boiler's laws reads a valve.
   - A shut header peaks 4 to 6 % above the set at 4.5, 10 and 17 bar, inside `P_high` (`drum_shut.py`).
   - Proposed, not written: hardness in the pH as bicarbonate (section 7.3's pH line stands until the owner decides).
+- 2026-12-08: the owner's yes to hardness in the pH, and the owner's question on acid neutralisation as a reaction
+  package. New plan section 3.1a:
+  - hardness as closed bicarbonate in `Speciation.acidSidePh`, with PHREEQC's analytic K1 and K2 (read from
+    `phreeqc.dat`); zero alkalinity keeps today's form, so no reference moves;
+  - acid neutralisation as an at-once record, `hardness_in_water`, on `caustic_in_water`'s pattern (data only, no CO2
+    made);
+  - section 3.1's tags aligned: hardness carries the bicarbonate, dissolved salts are neutral.
+  - Found on the way (pre-existing, open as Q7): with the mod's one-slope Kw, neutral water reads under the acid
+    chloride onset above 157 °C, so a hot wet stock with no acid corrodes (0.42 mm/y at 180 °C).
 
 ## Code areas (planned)
 
