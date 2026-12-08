@@ -250,6 +250,11 @@ public final class BoilerOperation {
             this(pressure,temperature,liquidVolume,levelVolume,steam,feed,blowdown,firing,tds,hardness,scaleKg,resistance,metalTemperature,notices,alarms,0,0);
         }
     }
+    /**
+     * Unit {@code unit}'s fuel flow at its last cycle's firing, kg/s, as its heater states it ({@link Heat#fuel}: a fuel heater's,
+     * 0 for every other); NaN before its first cycle. A read for the page.
+     */
+    public double fuelFlow(long unit,FluidDeviceSpec.Heater heater){var r=reading(unit);return r==null?Double.NaN:heat.fuel(unit,heater,r.firing());}
     /** Unit {@code unit}'s reading at its last cycle, or null for a unit with no cycle yet. */
     public Reading reading(long unit){var r=runs.get(unit);return r==null?null:r.reading;}
     /** Unit {@code unit}'s active alarms at its last cycle. */

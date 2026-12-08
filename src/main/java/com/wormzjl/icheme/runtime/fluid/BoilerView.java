@@ -29,6 +29,12 @@ public final class BoilerView {
      */
     public static FluidView.Boiler of(FluidDeviceSpec spec, BoilerOperation.Reading reading, double scaleKg, FluidView.BoilerHeld held,
                                       double[] contents, int water) {
+        return of(spec, reading, scaleKg, held, contents, water, null);
+    }
+
+    /** As above, with the heater's supply {@code supply} (a shell boiler's slot, fuel flow or store; null for none). */
+    public static FluidView.Boiler of(FluidDeviceSpec spec, BoilerOperation.Reading reading, double scaleKg, FluidView.BoilerHeld held,
+                                      double[] contents, int water, FluidView.BoilerSupply supply) {
         var b = spec == null ? null : spec.boiler();
         if (b == null) return null;
         var geometry = spec.geometry();
@@ -54,7 +60,7 @@ public final class BoilerView {
                 : reading.alarms().stream().sorted().map(Enum::name).toList();
         return new FluidView.Boiler(b.heater().name(), b.delivery(), b.set(), b.high(), b.tds(), b.limit(), height, levelSet,
                 pressure, temperature, level, steam, feed, blowdown, firing, tds, hardness, metal,
-                scale, scale / b.area(), resistance, alarms, held, inventory(reading, contents, water));
+                scale, scale / b.area(), resistance, alarms, held, inventory(reading, contents, water), supply);
     }
 
     /** The drum's {@code contents} split by {@code reading}'s closure; null before the first cycle or with no contents. */

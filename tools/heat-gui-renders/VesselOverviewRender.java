@@ -88,9 +88,18 @@ final class VesselOverviewRender {
             out.add(sheet("boiler-held" + suffix, compact, (d, s) -> drawBoiler(d, "FUEL", true, true, "device_group.boiler_controls", false)));
             out.add(sheet("boiler-reader" + suffix, compact, (d, s) -> drawBoiler(d, "ELECTRIC", false, false, "device_group.boiler_controls", false)));
             out.add(sheet("boiler-kettle" + suffix, compact, (d, s) -> drawBoiler(d, "PROCESS", false, true, "device_group.boiler_controls", false)));
+            // A shell boiler for each heater (after WP4): the solid's Fuel group (24 coal, 24 MJ each), the fuel's flow and the
+            // electric store, each scrolled to its group.
+            out.add(sheet("boiler-solid" + suffix, compact, (d, s) -> drawBoiler(d, "SOLID", false, true, "still_group.fuel", true)));
+            out.add(sheet("boiler-fuel" + suffix, compact, (d, s) -> drawBoiler(d, "FUEL", false, true, "device_group.boiler_flows", true)));
+            out.add(sheet("boiler-electric" + suffix, compact, (d, s) -> drawBoiler(d, "ELECTRIC", false, true, "device_group.boiler_flows", true)));
         }
         out.add(new GuiPrototypes.Prototype(PREFIX + "boiler-fired-tall", 720, 900,
                 (d, s) -> drawBoiler(d, "FUEL", true, true, "device_group.boiler_controls", false), true));
+        out.add(new GuiPrototypes.Prototype(PREFIX + "boiler-solid-tall", 720, 900,
+                (d, s) -> drawBoiler(d, "SOLID", false, true, "device_group.boiler_controls", false), true));
+        out.add(new GuiPrototypes.Prototype(PREFIX + "boiler-electric-tall", 720, 900,
+                (d, s) -> drawBoiler(d, "ELECTRIC", false, true, "device_group.boiler_controls", false), true));
         out.add(new GuiPrototypes.Prototype(PREFIX + "desalter-water-tall", 720, 900,
                 (d, s) -> drawDesalter(d, "Running", false, java.util.Set.of("inventory", "wash_in", "brine_out"), false), true));
         out.add(new GuiPrototypes.Prototype(PREFIX + "desalter-tall", 720, 720,
@@ -379,7 +388,14 @@ final class VesselOverviewRender {
         var page = new FluidView.Boiler(heater, 1_000_000, 1_020_000, 1_122_000, 3000e-6, 1, g.height(), .65 * g.height(),
                 1_017_000.0, 453.4, .65 * g.height(), 1.389, 1.442, .053, fired ? 3.26e6 : null, 2980e-6, 12e-6, fired ? 553.0 : null,
                 4.2, 4.2 / 60, com.wormzjl.icheme.science.fluid.network.BoilerLaws.resistance(4.2, 60), List.of(),
-                held ? new FluidView.BoilerHeld(1_010_000.0, 2500e-6, null) : null, new FluidView.BoilerInventory(moles[1], moles[2]));
+                held ? new FluidView.BoilerHeld(1_010_000.0, 2500e-6, null) : null, new FluidView.BoilerInventory(moles[1], moles[2]),
+                switch (heater) {
+                    // 24 coal at 24 MJ, 12 MJ left in the burning one; methane at 50 MJ/kg over the burner's 0.85; a 1.8 GJ store.
+                    case "SOLID" -> new FluidView.BoilerSupply("minecraft:coal", 24, 24e6, 12e6, null, null);
+                    case "FUEL" -> new FluidView.BoilerSupply("", 0, 0, 0, 3.26e6 / .85 / 50e6, null);
+                    case "ELECTRIC" -> new FluidView.BoilerSupply("", 0, 0, 0, null, 1.8e9);
+                    default -> null;
+                });
         d.title(s.title());
         d.name(s.tag(), false);
         d.tabs(0, "Overview", "Datasheet");
@@ -400,6 +416,7 @@ final class VesselOverviewRender {
             public String number(double value) { return DeviceMeters.value(value); }
             public String flow(double kgPerSecond) { return DeviceMeters.value(3600 * kgPerSecond); }
             public String flowSymbol() { return "kg/h"; }
+            public String itemName(String id) { return id.equals("minecraft:coal") ? "Coal" : id; }
         };
         var rows = new ArrayList<Column.Row>(com.wormzjl.icheme.client.gui.common.BoilerColumn.rows(page, canEdit, units, t));
         rows.addAll(VesselOverview.accessories(canEdit, null, 1_150_000.0, new FluidView.Relief(0, false),
@@ -502,6 +519,12 @@ final class VesselOverviewRender {
                 var slot = placed.slots().get(field.key());
                 if (scroll.visible(slot)) d.skin.field(d.c, scroll.onScreen(slot), values.getOrDefault(field.key(), ""), "", false);
             }
+            // Push buttons (a solid boiler's Load and Take out), as the game's widgets draw them.
+            else if (placed.row() instanceof Column.Buttons buttons)
+                for (var spec : buttons.buttons()) {
+                    var slot = placed.slots().get(spec.key());
+                    if (scroll.visible(slot)) d.skin.button(d.c, scroll.onScreen(slot), spec.text(), !spec.active() ? Skin.Press.OFF : Skin.Press.REST, false);
+                }
         d.c.unclip();
         scroll.drawBar(d.c, d.skin);
     }
