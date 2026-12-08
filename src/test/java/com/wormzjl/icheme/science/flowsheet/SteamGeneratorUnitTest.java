@@ -184,6 +184,10 @@ final class SteamGeneratorUnitTest {
         assertEquals(steam * 3.6, sized.rating().reading(Limit.BOILER_CAPACITY).value(), 1e-9);
         assertEquals(capacity * 3.6, sized.rating().reading(Limit.BOILER_CAPACITY).high(), 1e-9 * capacity, "S_cap of the surface's rating, t/h");
         assertEquals(SteamGeneratorSizing.scaleHours(r.readings().get("scale") * 1.1, size.surface()), sized.rating().reading(Limit.BOILER_SCALE_LIFE).value(), 1e-6);
+        // Send to block (plan 3.10): the kettle arrives in steam service, so the constructor builds its shell as a boiler unit.
+        var sent = MaterialRuntime.with(CATALOG, NETWORK, () -> SheetSizing.designs(sheet, SheetSizing.rate(sheet, run, THERMO)));
+        assertEquals(com.wormzjl.icheme.science.equipment.EquipmentShape.Kind.KETTLE, sent.getFirst().shape().kind());
+        assertEquals(com.wormzjl.icheme.science.equipment.EquipmentShape.Service.STEAM_GENERATOR, sent.getFirst().shape().service(), "a steam-service kettle is sent as one");
     }
 
     /** A drum fed short: heat beyond the feed's boiling superheats the steam; energy closes, with the boils-dry notice and no blowdown. */

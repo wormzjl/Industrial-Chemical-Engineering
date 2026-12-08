@@ -261,7 +261,6 @@ public final class BoilerOperation {
         double limit=cut.limitSet(r.unit,spec),target=cut.tdsSet(r.unit,spec);
         double rating=b.rating()>0?b.rating():b.area()*BoilerLaws.KETTLE_FLUX;
         double hStated=table.vapourEnthalpy(table.saturationTemperature(floor));
-        double capacity=BoilerLaws.capacity(rating,limit,hStated,table.liquidEnthalpy(BoilerLaws.FEED_TEMPERATURE)),bMax=BoilerLaws.BLOWDOWN_BOUND*capacity;
 
         var c=cut.unit(r.unit).contents();
         double[] n=c.account().moles().clone();double energy=c.account().energy();var solids=c.solids();
@@ -300,6 +299,12 @@ public final class BoilerOperation {
         double gave=b.heater()==FluidDeviceSpec.Heater.PROCESS?kettles.give(r.unit,b.heater(),Double.POSITIVE_INFINITY,tick)
                 :r.firing>0?Math.max(0,heat.give(r.unit,b.heater(),r.firing*C,tick)):0;
         energy+=gave;double firing=gave/C;
+        // The capacity S_cap (step 3 on): a fired or electric drum's on its rating; a drum heated by a stream (PROCESS, COLUMN)
+        // on the duty it just took, the heat its stream gave over the cycle, so it raises steam at the rate its heat comes in
+        // and its pressure rises only where the steam line holds the steam back (the owner's choice C, 2026-12-09). While its
+        // source gives none (before its bath is stated, or withdrawn above P_high or dry), area x KETTLE_FLUX stands.
+        if(!b.heater().fired())rating=firing>0?firing:b.area()*BoilerLaws.KETTLE_FLUX;
+        double capacity=BoilerLaws.capacity(rating,limit,hStated,table.liquidEnthalpy(BoilerLaws.FEED_TEMPERATURE)),bMax=BoilerLaws.BLOWDOWN_BOUND*capacity;
 
         double drumWater=waterIndex<0?0:n[waterIndex]*mw;
         double levelVolume=geometry.volumeAt(BoilerLaws.LEVEL_SHARE*geometry.height());

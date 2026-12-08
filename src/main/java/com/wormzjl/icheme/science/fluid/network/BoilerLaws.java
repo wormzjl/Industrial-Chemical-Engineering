@@ -42,7 +42,7 @@ public final class BoilerLaws {
     public static final double TUBE_FLUX=200e3,ELEMENT_FLUX=100e3;
     /** A furnace tube's wall, m, and conductivity, W/mK (carbon steel) [cand]; an element's sheath [cand]. */
     public static final double TUBE_WALL=.015,TUBE_CONDUCTIVITY=45,SHEATH_WALL=.001,SHEATH_CONDUCTIVITY=15;
-    /** A kettle's rating per m² of heated area, W/m² [cand]. */
+    /** A fired drum's rating per m² where it states none, and a stream-heated drum's while its source gives no duty, W/m² [cand]. */
     public static final double KETTLE_FLUX=40e3;
 
     /** {@code P_high}: 1.1 times the stored drum set, Pa. */

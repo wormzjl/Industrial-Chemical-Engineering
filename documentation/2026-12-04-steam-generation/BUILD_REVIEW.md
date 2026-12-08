@@ -1018,6 +1018,96 @@ Commits `104674fc6`, `0672472e5`, `ff942d086` (code and gate), and this text.
   the record init script without `KettleSteamTest` (passed on this code): 23 classes, 158 tests, all green
   (`BoilerOperationTest`, `BoilerCutTest` among them). GameTest `kettle-steam`: "All 1 required tests passed".
 
+
+### Follow-up: the duty cap, choice C (2026-12-09, after the WP5 merge)
+
+On the batch tip `7a5451791` (merged in, a fast-forward). Commits `a3fcea8e7` (code), `7ce2127c3` (gates), this text.
+
+- **Built.** `BoilerOperation`: for a non-fired heater (PROCESS and COLUMN) the capacity `S_cap` is computed after step 2 on
+  the duty the cycle just took (the heat its stream gave over the cycle just ended), so the drum raises steam at the rate its
+  heat comes in. `area × KETTLE_FLUX` stands while the source gives none (before its bath is stated, withdrawn above
+  `P_high` or dry), so the feed and blowdown bounds (2 `S_cap`, 0.1 `S_cap`) stand from the start. After a load the first
+  cycle takes the saved transit, so it has a duty too. Fired heaters keep their rating. Nothing reads the capacity before
+  step 2. `BoilerLaws.KETTLE_FLUX`'s comment states its new role.
+- **The header that takes less [measured].** `KettleSteamTest.aHeaderThatTakesLessHoldsTheDrumAtItsHighPressureWithItsTotalsExact`:
+  a 0.2 kg/s header under the 0.48 kg/s the 1.14 MW stream raises. The drum reaches `P_high` (1122 kPa) in 30 of 60 cycles,
+  the bath withdraws there (the duty swings from 0 to 1.14 MW), the drum peaks at 1179 kPa (1.051 `P_high`: the alarm's
+  cycle and the next still take heat booked before the withdrawal, about 1.5 cycles of duty, 2 K). The unit's water and
+  energy close to 6.2e-15 and 3.9e-15 with the heat taken; every cycle took its whole transit.
+- **The GameTest: not shown in the world.** The steam line's island (the `VAPOUR_OUTLET` line, island 24) holds from tick
+  1574 in every run of this package, the WP5 ones too: "Package icheme:refinery holds no water: its ideal-gas data has no
+  water record" (`NetworkPhaseEngine.basis`: the refinery package's network is dry for water vapour). The earlier runs
+  ended at the first reading, before the steam account filled. With the line held, the account fills, the release stops
+  and the drum stands above `P_high` (21 bar, feed and duty 0, cycle 5 on). The GameTest now logs 30 cycles and each line's
+  island and status, and asserts the wiring only. Pre-existing and outside WP5 (a world's steam line on the refinery
+  package): **an open point for the main thread**, before any boiler's steam is checked in a world.
+- **The drum parting after a load, re-measured [measured].** On the tip that saves the islands' certification streaks and
+  port reads: water 5.4e-8 (tubes' id lower) and 1.4e-6 (shell's id lower), from up to 5.0e-4. Not quite gone; the gate's
+  tolerance moved from 1e-3 to 1e-5. The islands still certify differently after the load [read, the gate's line], and the
+  saved world reads the bath its cycles stated last within the deadbands [candidate].
+- **Moved references [measured].** `KettleSteamTest`'s steady run: the duty unchanged (1136888 W); steam 0.4820 to
+  0.4818 kg/s (duty balance 0.4817), blowdown 0.01835 to 0.01830 kg/s, salts 0.003000 to 0.002999, the tube island
+  certified at 6076 to 6147 (the feed and blowdown bounds tightened from 2 `S_cap` at 2.25 MW to 2 `S_cap` at 1.14 MW).
+  The 10 to 17 bar ratio stays 0.8118; the bypass outlet 523.16 K; the superheat 146.55 to 146.52 K.
+- **Tests.** `KettleSteamTest` 6/6 by name. `select --since 7a5451791` (the merged tip): test 25/791, the other tasks none,
+  no FULL; run without `KettleSteamTest`: 24 classes, 170 tests, 1 failed:
+  `SizingPageTest.theDoorFitsInEveryViewForEveryItemInChinese`, the key `gui.icheme.flowsheet.sizing.water_hardness` (WP9)
+  with no zh_cn text: the translation commit's, not this change's. GameTest `kettle-steam`: passed (the wiring).
+
+### Follow-up: the kettle's service in the constructor (2026-12-09, the main thread's request)
+
+Plan 3.10: a kettle's service is a constructor choice. Before this, only the repair path set `Service`, so a player could
+not build a kettle in steam service.
+
+- **The row.** The constructor's KETTLE design shows a framed group "Service" right after its Size group, with two latched
+  position keys, "Reboiler" and "Steam generator" (keys `service:REBOILER`, `service:STEAM_GENERATOR`). The hover says what
+  each service does. No other kind shows the group. Renders: `tools/heat-gui-renders/GuiPrototypes.java`,
+  `-Donly=equipment-constructor-kettle-` (both services, both themes, the scrolled end); the kettle's column is 332 px in
+  a 170 px view and scrolls, as the other constructor pages do.
+- **Saved as built.** `EquipmentConstructorBlockEntity.Design` appends `service` (default `REBOILER`); `shape()` gives the
+  shape `withService(service)` for a kettle and `REBOILER` for every other kind, so a service chosen on a kettle and then
+  carried to another kind builds a reboiler. The draft writes `Service` by name only when it is not `REBOILER`; an unknown
+  name reads as a reboiler with the repair line `service <name> -> reboiler`. `landed` (Send to block) takes a kettle's
+  service from the sent shape; `rebase` merges it as an edited field.
+- **Wire: `icheme-41`.** `ConstructorPayload` appends `service` by ordinal, guarded by `Field.SERVICE`. `NetworkProtocol.VERSION`
+  moved to `icheme-41` (pins in `EquipmentNetworkCodecTest`, `FluidPacketCodecTest`; `FORMATS.md` rows and paragraph).
+  **Not reserved on main:** the main thread reserves it (COLLABORATION.md). WP4's constructor change is a payload change too
+  and shares this number.
+- **Send to block (WP9's file).** `SheetSizing.designs()`: a sheet's single kettle whose door is in steam service
+  (`Sizing.steamService`) is sent with `Service.STEAM_GENERATOR`; a reboiler kettle and a column's member kettle are unchanged.
+- **Files.** Kettle rows only: `ConstructorColumn` (`Design.service`, `service(...)` group, one `if` after the size group),
+  `EquipmentConstructorScreen` (the `service` field and its `service:` action), four `en_us.json` keys
+  (`gui.icheme.equipment_constructor.service`, `.hint`, `.reboiler`, `.steam_generator`). Shared, **merge risk with WP4**:
+  the new last component of `EquipmentConstructorBlockEntity.Design` (every wither passes `service`; a 22-argument
+  constructor keeps the old calls) and of `EquipmentNetwork.ConstructorPayload` (a 26-argument constructor keeps the old
+  calls), `NetworkProtocol`, `SheetSizing.designs`, `GuiPrototypes` (`kettleConstructors`).
+- **Gates.** `ConstructorColumnTest`: a steam kettle joins the width sweep; `aKettleChoosesItsServiceBesideItsSize` (both
+  keys, the latch follows the draft, the group sits after Size, no `service:` key on other kinds).
+  `EquipmentNetworkCodecTest.aKettlesServiceCrossesWithTheDraftAndBuildsInSteamService`: the round trip, a steam kettle
+  through the sent-design tags, `landed`, the payload codec and `design(...).shape()` reads `STEAM_GENERATOR`; the draft
+  tag, the repair, guarded writes; a drum with a steam service builds a reboiler. `SteamGeneratorUnitTest`: the sheet's
+  steam kettle is sent as `STEAM_GENERATOR`.
+- **Read, not run.** The press reaches the server: `ConstructorPayload.of` marks a field edited by comparing each `Field`
+  getter on the import's base and the draft, so `SERVICE` needs no hand flag. The build keeps it: `EquipmentNetwork.build`
+  → `constructor.vessel(design)` → `design.shape(facing)` → `EquipmentStructure.place(..., vessel.shape(), ...)`, and the
+  shell writes `Service` (WP5's `writeShape`). No draft corpus image was added: the draft's tag is shape fields 20's
+  `Service` under its own rule, as the desalter's draft `OperatingPressure` (shape fields 19) added none; the codec gate
+  writes, reads and repairs it.
+- **Stale, WP9's.** `SteamGeneratorSizing.kettleRating` says surface × `KETTLE_FLUX` is the rating "as the world registers
+  it"; under choice C the world registers that only as the floor before a duty is taken. Not changed (WP9's file).
+- **Tests [measured].** `select --since 1bebf5f0a`: test 445/791, holdGates 7/12, equipmentGates 24/44, no FULL (the
+  protocol class loads widely); run without `LanguageFilesTest` and `UnitTextTest`: test 285 classes, 1836 tests, 8 failed;
+  holdGates 11 classes / 53 green; equipmentGates 23 / 210 green. Mine, fixed in `48f7a5977` and run by name
+  (ConstructorColumnTest 14/14, EquipmentNetworkCodecTest 20/20): the latched service key is inactive like every
+  constructor position key (the gate expected it active); the slot sweep's design list lost its pairing; the material codec
+  test's hand-written bytes lacked the service byte. `FormatsTableTest` ran against the table before its `icheme-41` edit;
+  one row's value cell was missed, fixed; 1/1 by name. Left-out `CrossflowEquipmentTest.constructorCorpus…` (the
+  `Design.toString` reader) 1/1 by name. Not this change's (no file of theirs touched): `SizingPageTest` and
+  `SimulatorColumnsTest` (two) Chinese fits on WP9's flowsheet keys (`gui.icheme.flowsheet.door.*`,
+  `tile.shell_boiler`, `sizing.water_hardness`; none of the four constructor keys is listed): the translation commit's;
+  `FluidCheckpointCodecTest.aStateNamesItsTags…`: "hardness_in_water.json: uses[1].tag: unknown tag hardness, not a
+  solutes record" (WP1's record against that test's catalog) [candidate: pre-existing on the batch tip, not baselined].
+
 ## WP9 Simulator units and sizing (2026-12-09, sub-thread `steam-wp9`, branch `claude/steam-wp9-ab9d00`)
 
 Start commit `ea70d168f` (the batch tip; the `select --since` base). Commits, in order:
