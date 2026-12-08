@@ -61,15 +61,17 @@ public final class PollutionEngine {
         public Outcome run() {
             var air = PollutionField.step(field, ledger, releases, environment, seconds, settings);
             var groundResult = GroundField.step(ground, groundLedger, deposits, groundEnvironment, seconds, groundSettings);
-            return new Outcome(air, groundResult);
+            // The published ground, with its soil water pH (batch 2026-12-04-steam-generation, WP12), built here on the worker.
+            return new Outcome(air, groundResult, GroundSnapshot.of(groundResult.field(), groundSettings));
         }
     }
 
-    /** A pass's result: the air field's and the ground's. */
-    public record Outcome(PollutionField.Result air, GroundField.Result ground) {
+    /** A pass's result: the air field's and the ground's, and the ground's snapshot of it. */
+    public record Outcome(PollutionField.Result air, GroundField.Result ground, GroundSnapshot groundSnapshot) {
         public Outcome {
             Objects.requireNonNull(air, "air");
             Objects.requireNonNull(ground, "ground");
+            Objects.requireNonNull(groundSnapshot, "groundSnapshot");
         }
     }
 
@@ -276,7 +278,7 @@ public final class PollutionEngine {
         ledger = book;
         ground = outcome.ground().field();
         groundLedger = outcome.ground().ledger();
-        groundSnapshot = GroundSnapshot.of(ground, groundSettings);
+        groundSnapshot = outcome.groundSnapshot();
     }
 
     /** The pass failed: its releases wait again, the field stays, and the failure counts. Also counts a failure before any pass began. */

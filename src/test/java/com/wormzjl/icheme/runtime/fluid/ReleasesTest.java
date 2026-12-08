@@ -468,6 +468,89 @@ class ReleasesTest {
         assertEquals(2 * 0.064066, so2Kg(), 1e-12);
     }
 
+    // ---------------- WP12 (batch 2026-12-04-steam-generation): the water's tags on the ground ----------------
+
+    private record Deposited(PhysicalFluidTopology.Position at, double[] amounts, List<com.wormzjl.icheme.science.pollution.GroundField.Compound> compounds) {}
+
+    private final List<Deposited> deposits = new ArrayList<>();
+
+    private Releases soilReleases() {
+        return new Releases(ledger(), axis, standard(), formulas(), Releases.SO2_REFERENCE, id -> flame, id -> axis, id -> tags, () -> SimulationTime.ONLINE,
+                new Releases.Sink() {
+                    @Override public void release(PhysicalFluidTopology.Position position, Channel channel, double amount) { booked.add(new Booked(position, channel, amount)); }
+                    @Override public void deposit(PhysicalFluidTopology.Position position, double[] amounts, List<com.wormzjl.icheme.science.pollution.GroundField.Compound> compounds) {
+                        deposits.add(new Deposited(position, amounts.clone(), List.copyOf(compounds)));
+                    }
+                });
+    }
+
+    /** Tags on carrier 0, {@code id, kg} pairs. */
+    private com.wormzjl.icheme.science.solute.TagSet kgs(Object... pairs) {
+        var rows = new double[tags.tagCount()][tags.carrierCount()];
+        for (int i = 0; i < pairs.length; i += 2) rows[tag((String) pairs[i])][0] = (Double) pairs[i + 1];
+        return tags.set(rows);
+    }
+
+    private double moles(Deposited d, String name) {
+        double m = 0;
+        for (var c : d.compounds()) if (c.name().equals(name)) m += c.moles();
+        return m;
+    }
+
+    @Test
+    void aSpillOfSaltyAcidWaterDepositsItsTags() {
+        // 0.1 kg of acid_chloride (as Cl) and 0.2 kg of salt (as Cl) leave an open tank's spill over the span.
+        soilReleases().booked(7, 0, SPAN, tagged(List.of(), List.of(left(TANK, SPILL, kgs("acid_chloride", .1, "salt", .2)))));
+        assertEquals(List.of(), booked, "no gas of an ion tag");
+        assertEquals(1, deposits.size());
+        var d = deposits.getFirst();
+        assertEquals(at(0, 10), d.at(), "at the tank's foot");
+        double acidMol = .1 / 0.035453, saltMol = .2 / 0.035453;
+        assertEquals(acidMol, moles(d, "tag:acid_chloride"), 1e-12);
+        assertEquals(saltMol, moles(d, "tag:salt"), 1e-12);
+        double ref = com.wormzjl.icheme.science.pollution.GroundField.GROUND_REFERENCE;
+        assertEquals(acidMol / com.wormzjl.icheme.science.pollution.SoilWater.ACID_REFERENCE * ref, d.amounts()[Channel.CORROSIVE.ordinal()], 1e-9);
+        assertEquals(.2 * com.wormzjl.icheme.science.pollution.SoilWater.SODIUM_CHLORIDE_PER_CHLORINE / com.wormzjl.icheme.science.pollution.SoilWater.TDS_REFERENCE_KG * ref,
+                d.amounts()[Channel.TOXIC.ordinal()], 1e-9, "salt as total dissolved solids");
+    }
+
+    @Test
+    void aVentBooksNoIonTagAndCleanWaterNothing() {
+        soilReleases().booked(7, 0, SPAN, tagged(List.of(), List.of(left(TANK, VENT, kgs("acid_chloride", .1, "salt", .2)))));
+        assertEquals(List.of(), booked);
+        assertEquals(List.of(), deposits, "no tag leaves with a vent's gas");
+        // Clean water: no tag, nothing anywhere.
+        soilReleases().booked(7, 0, SPAN, tagged(List.of(transfer(TANK, out(axis.indexOf("Water"), 50), SPILL)), List.of()));
+        assertEquals(List.of(), booked);
+        assertEquals(List.of(), deposits);
+        // An unlisted tag (sulfur) spilled with water lies nowhere.
+        soilReleases().booked(7, 0, SPAN, tagged(List.of(), List.of(left(TANK, SPILL, kgs("sulfur", .1)))));
+        assertEquals(List.of(), deposits);
+    }
+
+    @Test
+    void aFlaresRainCarriesTheUnburntShareOfItsWatersTags() {
+        int water = axis.indexOf("Water");
+        assertTrue(water >= 0);
+        var liquid = new double[n];
+        liquid[water] = .5;
+        flame = new Releases.Flame(true, 0, liquid, 0, .2);
+        soilReleases().booked(7, 0, SPAN, tagged(List.of(), List.of(left(FLARE, EXCHANGE, kgs("acid_chloride", 1.)))));
+        assertEquals(1, deposits.size());
+        assertEquals(at(5, 0), deposits.getFirst().at(), "at the flare's foot");
+        assertEquals(.5 * .2 / 0.035453, moles(deposits.getFirst(), "tag:acid_chloride"), 1e-12, "the liquid share times the unburnt share");
+        // The flame out: the liquid share alone.
+        deposits.clear();
+        flame = new Releases.Flame(false, 0, liquid, 0, .2);
+        soilReleases().booked(7, 0, SPAN, tagged(List.of(), List.of(left(FLARE, EXCHANGE, kgs("acid_chloride", 1.)))));
+        assertEquals(.5 / 0.035453, moles(deposits.getFirst(), "tag:acid_chloride"), 1e-12);
+        // Steam at the tip (no liquid): none falls.
+        deposits.clear();
+        flame = new Releases.Flame(true, 0);
+        soilReleases().booked(7, 0, SPAN, tagged(List.of(), List.of(left(FLARE, EXCHANGE, kgs("acid_chloride", 1.)))));
+        assertEquals(List.of(), deposits);
+    }
+
     // ---------------- WP9 P5b: a still's burners book their releases ----------------
 
     @Test

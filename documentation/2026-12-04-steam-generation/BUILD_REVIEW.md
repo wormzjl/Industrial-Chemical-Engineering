@@ -271,3 +271,93 @@ The `hardness_in_water` record and Q7 (awaiting the owner).
   give 0; 275 mg/kg gives 2.5 times the row; the colder end is read, whether it is the inlet or the outlet.
 - [measured] `select --since f787fc071`: 16 `test` classes, no FULL, no gates. All 16 passed (`IntegrityTest` 30 of 30,
   `SheetSizingTest` 28 of 28).
+
+## WP12 The soil's pH and the tags on the ground (2026-12-08, sub-thread `steam-wp12`, branch `claude/great-lederberg-8356d0`)
+
+Start commit `75eb693e0` (the worktree fast-forwarded to the batch tip `47c2ee7be`). Plan sections 3.13 (Q8 A, linear) and
+8a "WP12". Commits, in order:
+
+| Commit | What |
+|---|---|
+| `8bfcc9cbd` | new `science/pollution/SoilWater`: the tag table, the two pH anchors, the references derived from them at class load, a column's pH |
+| `4c096072e` | `Releases`: the listed tags gathered per source (keyed by the device), deposited as `tag:<id>` at a spill, an outfall and a flare's foot; coke fines with a spill's or an outfall's solids; a deposit of tags alone lands |
+| `d9082e324` | `GroundSnapshot` carries each published column's pH; `GroundField.waterShares` skips `tag:` entries; `PollutionEngine.Outcome` carries the snapshot built on the worker |
+| `f414ed064` | the meter's ground line adds "Soil water pH 5.0" (`pollution.icheme.meter.ground_ph`, `en_us.json` only) |
+| `30ff40f88` | tests |
+| (this document) | this section, the README line, `FORMATS.md`'s pollution row |
+
+### What was built
+
+- `SoilWater` [code]: column water 1.0238e6 kg (`REFERENCE_WATER` × 0.01801528 kg/mol), Kw 1e-14 at 298.15 K (a test pins it
+  to the `water_ionisation` record), background hardness 110 mg/kg (1125 mol as CaCO3), pH by `Speciation.acidSidePh` with
+  the carbonate (WP1's law). References: `acid_chloride` 7216 mol and `caustic` 353 mol (from pH 5.0 and 9.0 at index 0.3,
+  bisection at class load), `ammonium` 256 mol (3.5 mg N/kg), the salts 10 238 kg of TDS (`salt` and
+  `hydrolysable_chloride` as NaCl, `TagUnits.SODIUM_CHLORIDE_PER_CHLORINE`). Channels: acid and caustic CORROSIVE,
+  ammonium and the four salts TOXIC.
+- `Releases`: an open vessel's SPILL and a waste outfall deposit their listed tags whole; a flare by its water's liquid
+  share at the tip (`Flame.liquid`) times the unburnt share while it burns, that share alone while it is out. Vents,
+  chimneys, burners and destroyed devices deposit no tags. A tag's kg becomes moles by its record's molar mass; only
+  positive amounts of the listed tags count (accounts and the cut-bound tags never reach the ground).
+- The pH is solved in `GroundSnapshot.of`, for a published column (byte above 0) that holds `tag:acid_chloride`,
+  `tag:ammonium`, `tag:caustic` or `tag:hardness`; NaN elsewhere. The index stays the amount's (Q8 A).
+- Beyond the plan's file list: `PollutionEngine.Pass.run` builds the snapshot on the worker and `Outcome` carries it, so
+  the solve runs off the server thread (`complete` installs it; a load still builds it once at `restore`). Cost by
+  counters: one 80-halving bisection per published column with a pH entry, at most 16 384 per pass.
+- The meter prints the pH under the ground line, in its colour, only where the ground line prints (index 0.01 and above).
+  The map and its wire are unchanged. Wire payloads: none changed (the meter's lines are chat components).
+
+### Premises read
+
+- No compound id holds a colon [code]: the world axis is the package's component names (`components/*.json` ids, none
+  with a colon) plus `Water`; nothing generates ids. The component loader's regex (`MaterialCatalog`,
+  `[A-Za-z][A-Za-z0-9_.:-]{0,127}`) would admit a colon, so the `tag:` prefix is safe on the shipped data only; a data
+  pack naming a component `tag:x` would be read as a tag. WP12 relies on this guard but does not add it; the loader is
+  not changed (the parent's decision, 2026-12-08).
+- A vessel's node id is its device id [code]: `WorldTopologyLedger.active` is keyed by `device.id()`, and an `Edit` refuses
+  a replacement whose device id differs. The tag outs key by `r.device().id()`, as the compounds do.
+- The releases' tests: `ReleasesTest` (recorder of releases) and `OutfallReleasesTest` (recorder of deposits); both
+  extended.
+- **Reads false:** the plan's flare rule (3.13, "its water's liquid share at the tip") assumed the flame's liquid holds
+  the free water. `Flame.liquid` is the hydrocarbon liquid's share only (`Flares.java:183-197`, phase 0 of the stream);
+  free water at a tip counts as vapour, and with no oil liquid the flame has no liquid at all. So water's liquid share is
+  the water dissolved in oil, about 0. Options went to the parent: A (as written), B (a free-water share in
+  `Flares.Liquid`, read by the tags only), C (A, the gap left to a later package).
+- **Decision C (the parent, 2026-12-08):** tags follow their water as the flare code treats it; `Flares` unchanged. A
+  water tag falls by the share of its water that `Flame.liquidOf` counts as liquid, times the unburnt share while the
+  flame burns, whole while it is out: in practice a flare drops no water tags. Physics: at a burning tip free water
+  flashes in the flame and its salts leave with the plume, so this holds there. With the flame out, free water should
+  rain to the foot with its tags; today's flare code sends free water to the air as vapour, flame out or not (a
+  pre-existing simplification), and the tags follow their water rather than diverge from it. The code built is C (the
+  same as A). The parent corrects plan 3.13.
+
+### WP1 interplay
+
+Every intake water now carries 110 mg/kg hardness and 110 mg/kg dissolved salts, so any spill or outfall of plain water
+deposits `tag:hardness` and `tag:dissolved_salts` [calc]: 220 mg/kg of TDS, index 2.1e-5 per tonne spilled on one
+column; a steady 10 kg/s outfall of intake water holds about 46 kg, index 0.0045 (below the meter's 0.01). The natural
+column's own background stays implicit (not stored). Tower and boiler blowdown read as plan 3.13's table (0.011, 0.0006).
+
+### Moved references
+
+None. No existing assertion changed; `ReleasesTest.aSpilledSourWaterBooksNoAcidGas` (no gas of an ion tag) stands.
+
+### Tests [measured]
+
+- `select --since 75eb693e0` after `testClasses` and `compileFluidGameTestJava`: 666 PICK lines (`test` 471 classes,
+  `holdGates` 6, `equipmentGates` 14); the `en_us.json` key selects every class that reads the lang file. Not run before
+  the translation commit: `LanguageFilesTest`, `UnitTextTest`. Run with `record.init.gradle -PlaneTests`, 4 workers:
+  `test` 3057 tests, `holdGates` 61, `equipmentGates` 159; 0 failures, 0 errors, 0 skipped.
+- New or extended: `SoilWaterTest` (6: natural 8.32, 2.25 kmol acid 4.51, 1 kmol NaOH 10.12, the pair 8.32, references
+  7216 and 353 within 0.5 %, 256 mol, 10 238 kg, Kw against the record), `GroundSnapshotTest` (1), `GroundFieldTest`
+  (`theWaterSharesLeaveTheTagsOut`), `PollutionStoreTest` (`aTagEntryOnTheGroundRoundTrips`), `ReleasesTest` (3: a spill's
+  tags with their weights, a vent's none and clean water nothing, a flare's rain share), `OutfallReleasesTest` (an
+  outfall's tags and fines).
+- The selection marks the GameTests and the campaign due (`Releases` changed). GameTests run by batch name:
+  `ground-pollution`, `ground-pollution-blocks`, `waste-outfall`, `water-intake`, `pollution_meter`: all 5 passed. Not
+  stamped (a partial run). The campaign is the final lane's.
+
+### Left out
+
+- For a later flare package: an out flare's free water, and its tags, falling to the foot (decision C above). Coke
+  fines at a flare: unchanged (not booked there before either).
+- `FORMATS.md`: the pollution row names the `tag:` prefix; no schema number.

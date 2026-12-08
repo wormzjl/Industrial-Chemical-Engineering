@@ -138,6 +138,11 @@ sections 7.5 and 3.1a), each awaiting the owner. Q8 decided: A.
 - 2026-12-08: WP2 built (fouling by hardness, S3 and S5; branch `claude/funny-stonebraker-57cbaa`, not merged):
   water rows scale by the colder end's hardness, the hottest solved wall picks the row, a side boiling dry ends at the
   cap times its hardness share (flow direction added, open to veto); `BUILD_REVIEW.md` WP2.
+- 2026-12-08: WP12 built on `claude/great-lederberg-8356d0` (`8bfcc9cbd` to `30ff40f88`): `SoilWater`, the water's tags
+  on the ground as `tag:<id>` entries (spill, outfall, a flare's rain), the soil water pH in the ground snapshot (built
+  on the worker) and on the meter, the intake's line unchanged; selected tests and 5 pollution GameTests green. The
+  flare's water tags follow its water (decision C: a flare drops practically none; an out flare's free water to the
+  foot is left to a later package). Review in `BUILD_REVIEW.md`, WP12.
 
 ## Code areas (planned)
 
@@ -151,7 +156,7 @@ sections 7.5 and 3.1a), each awaiting the owner. Q8 decided: A.
   - `ColumnBlueprint`, `ColumnComponents`, the column runtime's pumparound path.
 - **Control:** `BuiltInInputs`, `ControlOutput`, `EquipmentAlarm`.
 - **Other:** the simulator's units and sizing, and the tutorial's `guide.json`, cards and pages.
-- **Pollution (WP12):** a new `science/pollution/SoilWater`, `Releases`, `GroundSnapshot`, `PollutionMeters`.
+- **Pollution (WP12):** a new `science/pollution/SoilWater`, `Releases`, `GroundSnapshot`, `GroundField`, `PollutionEngine`, `PollutionMeters`.
 
 ## Open items
 

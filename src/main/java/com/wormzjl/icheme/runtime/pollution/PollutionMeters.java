@@ -156,7 +156,9 @@ public final class PollutionMeters {
             var snapshot = service.groundSnapshot(player.level().dimension());
             long column = com.wormzjl.icheme.science.pollution.MapColumns.column(pos.getX() >> 4, pos.getZ() >> 4);
             double ground = snapshot.index(column);
-            for (var line : fullReading(pos, indices[0], indices[1], indices[2], indices[3], cell, ground)) {
+            // Its soil water pH, from the same snapshot (batch 2026-12-04-steam-generation, WP12); NaN for none.
+            double groundPh = snapshot.ph(column);
+            for (var line : fullReading(pos, indices[0], indices[1], indices[2], indices[3], cell, ground, groundPh)) {
                 player.displayClientMessage(line, false);
             }
             var mask = respirator(RespiratorGear.worn(player));
@@ -244,6 +246,16 @@ public final class PollutionMeters {
      */
     public static List<Component> fullReading(BlockPos pos, double toxic, double combustible, double corrosive, double particulate,
             Environment.Cell cell, double ground) {
+        return fullReading(pos, toxic, combustible, corrosive, particulate, cell, ground, Double.NaN);
+    }
+
+    /**
+     * {@link #fullReading(BlockPos, double, double, double, double, Environment.Cell, double)} and, under the ground's line,
+     * the soil water pH {@code groundPh} of that column, one decimal, in the same colour (batch 2026-12-04-steam-generation,
+     * WP12); none where it is NaN or the ground line is not printed.
+     */
+    public static List<Component> fullReading(BlockPos pos, double toxic, double combustible, double corrosive, double particulate,
+            Environment.Cell cell, double ground, double groundPh) {
         var out = airReading(pos, toxic, combustible, corrosive, particulate, cell);
         if (!(ground > 0)) {
             return out;
@@ -251,6 +263,10 @@ public final class PollutionMeters {
         var word = Reading.groundWord(ground);
         out.add(Component.translatable("pollution.icheme.meter.ground", Integer.toString(pos.getX() >> 4), Integer.toString(pos.getZ() >> 4),
                 Reading.number(ground), Component.translatable(wordKey(word))).withStyle(colour(word)));
+        if (Double.isFinite(groundPh)) {
+            out.add(Component.translatable("pollution.icheme.meter.ground_ph", String.format(java.util.Locale.ROOT, "%.1f", groundPh))
+                    .withStyle(colour(word)));
+        }
         return out;
     }
 

@@ -9,6 +9,7 @@ import com.wormzjl.icheme.science.fluid.network.ShaftPlan;
 import com.wormzjl.icheme.science.plant.port.PortAccounts;
 import com.wormzjl.icheme.science.pollution.Channel;
 import com.wormzjl.icheme.science.pollution.GroundField;
+import com.wormzjl.icheme.science.pollution.SoilWater;
 
 import com.wormzjl.icheme.science.pollution.HazardStandard;
 import java.util.*;
@@ -54,7 +55,11 @@ import java.util.function.Supplier;
  * dioxide ({@code TagKind.burnsTo}: the sulfur tag, one SO2 per sulfur atom, 1.998 kg per kg) adds its SO2 to the formula
  * sulphur's wherever that burns: a burning flare's tip, a burner's and an engine's fuel ({@code Device.flare},
  * {@code burner}, {@code engineFuel}). A particulate tag (coke fines) that leaves with a gas, at a chimney's tip or an open
- * vessel's vent, is particulate by its mass. An ion tag stays with its water: a spill books no gas of it. A tag is a share of
+ * vessel's vent, is particulate by its mass. An ion tag stays with its water: a spill books no gas of it. The tags that reach
+ * the ground (batch 2026-12-04-steam-generation, WP12, plan 3.13: {@link SoilWater#tag}, the acid, the caustic, the ammonium
+ * and the salts) join a spill-law deposit as {@code tag:<id>} entries with their index: an open vessel's spill and a waste
+ * outfall whole, a flare's by its water's liquid share at the tip (times the unburnt share while it burns); a vent, a chimney
+ * and a destroyed device deposit none. Coke fines at a spill or an outfall go with its solids, by mass. A tag is a share of
  * its carrier's mass, so these are bookings in the pollution store only: no stream gains or loses mass or energy.
  * Each amount is in air-mole equivalents of its channel. Nothing is saved; no fluid fact, state or reference changes. A
  * fault here is caught and logged ({@link #booked}): it never stops the bookings after it.
@@ -206,11 +211,13 @@ public final class Releases {
 
     /**
      * What one node let out over the span by one kind of transfer: per compound net (island axis, signed), solids out (kg);
-     * of its tags (WP9 P5), the SO2 their burning makes, mol, and the particulate tags' mass out, kg.
+     * of its tags (WP9 P5), the SO2 their burning makes, mol, and the particulate tags' mass out, kg; of the tags that reach
+     * the ground ({@link SoilWater#tag}, WP12), each one's kg out on the island's tag axis (null for none).
      */
     private static final class Out {
         final double[] moles;
         double solids, so2, particulate;
+        double[] soil;
         Out(int components) {
             moles = new double[components];
         }
@@ -246,26 +253,37 @@ public final class Releases {
             for (int c = 0; c < moles.length; c++) out.moles[c] += moles[c];
             if (!b.solids().empty()) out.solids -= b.solidDirection() * b.solids().massKg();
         }
-        // The tags that left by the same sources (WP9 P5): the SO2 a burnt tag makes, the particulate tags' mass. Read only.
+        // The tags that left by the same sources (WP9 P5): the SO2 a burnt tag makes, the particulate tags' mass; and (WP12) the
+        // listed tags' kg, which a spill-law source sets on the ground. Read only. Keyed by the device, as the compounds are (a
+        // registration's key is its device's id).
         var tags = result.tagBoundaries().isEmpty() ? null : islandTags.apply(island);
         if (tags != null)
             for (var b : result.tagBoundaries()) {
                 var r = registrations.get(b.nodeId());
                 if (b.direction() != -1 || r == null || !source(b.kind(), r, nodes.get(b.nodeId()))) continue;
                 double so2 = 0, particulate = 0;
+                double[] soil = null;
                 for (int t = 0; t < Math.min(tags.tagCount(), b.kg().tags()); t++) {
                     var kind = tags.tags().get(t);
                     double kg = b.kg().total(t);
-                    if (!(kg > 0)) continue;
+                    if (!(kg > 0) || Double.isInfinite(kg)) continue;
                     var burns = kind.burnsTo();
                     if (burns.isPresent() && burns.get().compound().equals(so2Compound)) so2 += kg / kind.molarMass() * burns.get().molesPerMole();
                     if (kind.particulate()) particulate += kg;
+                    if (SoilWater.tag(kind.id()) != null) {
+                        if (soil == null) soil = new double[tags.tagCount()];
+                        soil[t] += kg;
+                    }
                 }
-                if (!(so2 > 0) && !(particulate > 0)) continue;
+                if (!(so2 > 0) && !(particulate > 0) && soil == null) continue;
                 if (outs == null) outs = new TreeMap<>();
-                var out = outs.computeIfAbsent(new Key(b.nodeId(), b.kind()), k -> new Out(own.size()));
+                var out = outs.computeIfAbsent(new Key(r.device().id(), b.kind()), k -> new Out(own.size()));
                 out.so2 += so2;
                 out.particulate += particulate;
+                if (soil != null) {
+                    if (out.soil == null) out.soil = new double[soil.length];
+                    for (int t = 0; t < soil.length; t++) out.soil[t] += soil[t];
+                }
             }
         if (outs == null) return;
         double scale = scale(time.get().seconds(end - start), result.advancedSeconds());
@@ -276,7 +294,8 @@ public final class Releases {
             var out = entry.getValue();
             var gone = leaving(out.moles, scale);
             double solids = Math.max(0, out.solids) * scale, so2 = out.so2 * scale, fines = out.particulate * scale;
-            if (!any(gone) && !(solids > 0) && !(so2 > 0) && !(fines > 0)) continue;
+            var soil = soilTags(tags, out.soil, scale);
+            if (!any(gone) && !(solids > 0) && !(so2 > 0) && !(fines > 0) && soil.isEmpty()) continue;
             var world = PortAccounts.onWorld(island, own, axis, gone);
             var at = r.device().position();
             switch (key.kind()) {
@@ -286,7 +305,8 @@ public final class Releases {
                     gas(roof, world);
                     emit(roof, Channel.PARTICULATE, HazardStandard.particulate(fines));
                 }
-                case SPILL -> spill(above(at, 0), world, solids);
+                // WP12: the listed tags whole, and the coke fines with the solids, by mass.
+                case SPILL -> spill(above(at, 0), world, solids + fines, soil);
                 case FLUSH -> gas(above(at, 0), world);
                 case ATMOSPHERE -> {
                     var tower = r.spec().tower();
@@ -307,6 +327,8 @@ public final class Releases {
                         // but for its unburnt share, which falls to the foot, as all of it does while the flame is out.
                         var liquid = flame.liquidOf(world);
                         var vapour = minus(world, liquid);
+                        // WP12: a water tag falls with its water's liquid share; steam at the tip carries none down.
+                        var rainTags = times(soil, waterRain(flame));
                         if (flame.burns()) {
                             var rain = times(liquid, Math.clamp(flame.unburnt(), 0, 1));
                             var burnt = minus(liquid, rain);
@@ -314,14 +336,15 @@ public final class Releases {
                             double whole = formulaMass(world, formulas), fired = whole > 0 ? 1 - formulaMass(rain, formulas) / whole : 1;
                             emit(tip, Channel.CORROSIVE, (sulfur(plus(vapour, burnt), formulas) + fired * so2) / so2Reference);
                             emit(tip, Channel.PARTICULATE, HazardStandard.particulate(gasSoot(vapour, formulas, flame.soot()) + liquidSoot(burnt, formulas, flame.liquidSoot())));
-                            spill(above(at, 0), rain, 0);
+                            spill(above(at, 0), rain, 0, rainTags);
                         } else {
                             gas(tip, vapour);
-                            spill(above(at, 0), liquid, 0);
+                            spill(above(at, 0), liquid, 0, rainTags);
                         }
                     } else if (FluidWorldAuthority.outfall(r)) {
-                        // A waste outfall (owner: "Ground only"): the spill law at its own cube.
-                        spill(above(at, 0), world, solids);
+                        // A waste outfall (owner: "Ground only"): the spill law at its own cube, the listed tags whole and the
+                        // coke fines with the solids (WP12).
+                        spill(above(at, 0), world, solids + fines, soil);
                     } else emit(above(at, 0), Channel.CORROSIVE, (sulfur(world, formulas) + so2) / so2Reference);
                 }
                 default -> {
@@ -390,17 +413,57 @@ public final class Releases {
      * {@code at}, and the rest, with {@code solids} kg, to the ground there ({@link #ground}).
      */
     private void spill(PhysicalFluidTopology.Position at, double[] moles, double solids) {
+        spill(at, moles, solids, List.of());
+    }
+
+    /** The spill law with the listed tags {@code tags} that leave with the liquid: they stay with its water, on the ground (WP12). */
+    private void spill(PhysicalFluidTopology.Position at, double[] moles, double solids, List<SoilOut> tags) {
         var split = outfall(standard, moles);
         gas(at, split[0]);
-        ground(at, split[1], solids);
+        ground(at, split[1], solids, tags);
+    }
+
+    /** A listed tag that reaches the ground ({@link SoilWater#tag}): its kg out and its record's molar mass, kg/mol. */
+    record SoilOut(SoilWater.Tag tag, double kg, double molarMass) {}
+
+    /** The listed tags of {@code kg} (island tag axis {@code tags}; null for none), times {@code scale}, in tag-axis order. */
+    private static List<SoilOut> soilTags(com.wormzjl.icheme.science.solute.TagModel tags, double[] kg, double scale) {
+        if (tags == null || kg == null || !(scale > 0)) return List.of();
+        var out = new ArrayList<SoilOut>();
+        for (int t = 0; t < kg.length && t < tags.tagCount(); t++) {
+            var kind = tags.tags().get(t);
+            var tag = SoilWater.tag(kind.id());
+            double mass = kg[t] * scale;
+            if (tag != null && mass > 0 && Double.isFinite(mass) && kind.molarMass() > 0) out.add(new SoilOut(tag, mass, kind.molarMass()));
+        }
+        return out;
+    }
+
+    private static List<SoilOut> times(List<SoilOut> tags, double factor) {
+        if (tags.isEmpty() || !(factor > 0)) return List.of();
+        var out = new ArrayList<SoilOut>(tags.size());
+        for (var t : tags) out.add(new SoilOut(t.tag(), t.kg() * factor, t.molarMass()));
+        return out;
+    }
+
+    /**
+     * The share of a flare's water tags that falls to its foot (WP12, plan 3.13): its water's liquid share at the tip
+     * ({@link Flame#liquidOf}), times the unburnt share while the flame burns; steam carries none down.
+     */
+    private double waterRain(Flame flame) {
+        int water = axis.indexOf("Water");
+        if (water < 0 || flame.liquid() == null || water >= flame.liquid().length) return 0;
+        double share = Math.clamp(Double.isFinite(flame.liquid()[water]) ? flame.liquid()[water] : 0, 0, 1);
+        return flame.burns() ? share * Math.clamp(Double.isFinite(flame.unburnt()) ? flame.unburnt() : 0, 0, 1) : share;
     }
 
     /**
      * A deposit on the ground at {@code at}: the toxic and corrosive amounts of {@code rest} (world axis), {@code solids}
      * kg as particulate (the ground adds them into its one amount), and each compound with a toxic or corrosive term (a
-     * compound with neither, water above all, is not kept: it carries no hazard).
+     * compound with neither, water above all, is not kept: it carries no hazard); each listed tag of {@code tags} as an
+     * entry {@code tag:<id>} in moles and its index on its channel, in air-mole equivalents ({@link SoilWater#index}, WP12).
      */
-    private void ground(PhysicalFluidTopology.Position at, double[] rest, double solids) {
+    private void ground(PhysicalFluidTopology.Position at, double[] rest, double solids, List<SoilOut> tags) {
         var amounts = new double[Channel.values().length];
         amounts[Channel.TOXIC.ordinal()] = standard.toxic(rest);
         amounts[Channel.CORROSIVE.ordinal()] = standard.corrosive(rest);
@@ -411,6 +474,12 @@ public final class Releases {
             double toxic = standard.term(Channel.TOXIC, i, rest[i]), corrosive = standard.term(Channel.CORROSIVE, i, rest[i]);
             if (!(toxic > 0) && !(corrosive > 0)) continue;
             compounds.add(new GroundField.Compound(axis.get(i), rest[i]));
+        }
+        for (var t : tags) {
+            double index = SoilWater.index(t.tag(), t.kg(), t.molarMass());
+            if (!(index > 0) || Double.isInfinite(index)) continue;
+            amounts[t.tag().channel().ordinal()] += index * GroundField.GROUND_REFERENCE;
+            compounds.add(new GroundField.Compound(SoilWater.entry(t.tag().id()), t.kg() / t.molarMass()));
         }
         boolean any = !compounds.isEmpty();
         for (double a : amounts) any |= a > 0 && Double.isFinite(a);
