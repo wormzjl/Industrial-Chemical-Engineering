@@ -134,6 +134,7 @@ Every run ran `affected.mjs select`'s `PICK` lines (prefix stripped), `--max-wor
 | run 9 | `b5f52db80` (the intake test's window through the replay) | test 13 lines | 7 classes, 31 tests, all green; `WaterIntakeOutfallTest` 6/6 with the closure through the replay |
 | run 10 | after the batch merge (`795d9bec4`), the reservoir drawing's pool fill | `select --since 795d9bec4`: test 20 classes, no FULL | 20 classes, 92 tests green |
 | run 11 | the kettle's heat record and names (option a) | `select --since b521613be`: test 55 lines, no FULL | 293 tests, 1 failed: `SizingPageTest.theDoorFitsInEveryViewForEveryItemInChinese`, WP9's new key `gui.icheme.flowsheet.sizing.water_hardness` has no zh_cn line (the translation commit's; not WP8's code) |
+| run 12 | after WP4 (`9e066b0b7`), the heaters' supply | `select --since 9e066b0b7`: 729 lines, no FULL (test 658 with 203 exclusions, holdGates 28, equipmentGates 41) | 3153 tests, 3 failed, all Chinese gates on other packages' new flowsheet keys (the translation commit's): `SizingPageTest` (`sizing.water_hardness`, WP9), `SimulatorColumnsTest` twice (`door.*`, `tile.shell_boiler`, WP9 and WP4); holdGates and equipmentGates green |
 
 **GameTests [measured]** (after `b5f52db80`, one run, `runFluidGameTestServer -PfluidGameTestRunId=wp1-gt
 -PfluidGameTestBatches=...`, `--max-workers=4`, the second lane beside one other worktree's Gradle). `select` marks the
@@ -728,7 +729,13 @@ firing is 0 from it.
   pressure, so an open blowdown valve drains it. Whether the low-low trip also closes the blowdown is a control choice
   the physics does not force. Options for the owner: (A) leave it, the blowdown follows the pressure, as now; (B) the
   trip closes the blowdown with the firing (step 6 reads the last decision's BOIL_DRY; 0.426 kg kept in this case).
-  Not built.
+  **Decision B taken (main thread, 2026-12-09) and built:** step 6 draws nothing while the last decision's level sample
+  stands below `LOW_LOW` (the saved `r.level`, so a load keeps the trip), and resumes when a decision samples the level
+  at `LOW_LOW` or above, as the firing does; HIGH_TDS still shows. Gate 6 [measured]: after the trip no blowdown is
+  credited (0.0 kg), and the drum's water falls 0.593089 kg in two cycles, the release its stored heat raises to the
+  floor (`BoilerTable.releaseTo` of the state the trip left, equal within 1e−9). Select since `5bdd75298`: 28 classes,
+  190 tests, 1 failed: `SizingPageTest`'s Chinese door, WP9's key `gui.icheme.flowsheet.sizing.water_hardness` not yet
+  in `zh_cn` (the translation commit's; picked because `DeterministicMathSourceTest` scans `BoilerOperation`).
 
 **3. The desalter's outlets: no churn** [measured; one hour of online time, 72 000 ticks, `UNIT_STEADY`'s rig, the
 same probe at WP3's tip].
@@ -1353,12 +1360,30 @@ Start commit `ea70d168f` (the batch tip with WP1, WP2, WP3 and WP12; the `select
   `ViewBuilder.poolHeat` and `ViewBuilder.poolPort` (new), `ProcessOverviewData.view` (the names, the fill's state),
   `ProcessOverviewData.inventoryTank` (a state argument). `BoilerViewTest.aSteamKettlesShellPortsTakeThePoolsRoles`
   checks the roles and signs; the `boiler-kettle` sheets draw the kettle (light, dark, minimum).
+- **The shell boiler (after WP4's merge, fast-forward to `9e066b0b7`).** A shell boiler is a cut boiler unit, so it has
+  the page and the channels for its heater: the firing limit, the firing, the metal temperature and the alarm channels
+  (`ALARM:<name>`: NO_FUEL and FLAME_OUT for SOLID and FUEL, NO_POWER for ELECTRIC; WP4 raises NO_FUEL and NO_POWER,
+  nothing raises FLAME_OUT yet). WP4 left the page without what each heater fires with; added as display data,
+  `FluidView.Boiler.supply` (`BoilerSupply`, appended, nullable), built in `ViewBuilder.supply`:
+  - SOLID: the slot (`stillFuel`, which `StillFuelInventory` serves for a solid boiler) as the still's: item id, count,
+    one item's heat, and the burning item's heat left (`BoilerUnit.heatLeft`). The page's Fuel group follows Controls:
+    Load and Take out (the still's keys `still_fuel:load`/`unload`, whose server action serves the boiler's slot through
+    `EquipmentShellBlockEntity.fuel`), the item, Items, Fuel left (the heat over the last firing over 0.75).
+  - FUEL: the fuel flow at the last cycle's firing (`BoilerOperation.fuelFlow`, new: the heater's `Heat.fuel`), under
+    Flows in the player's flow unit.
+  - ELECTRIC: the store's energy (`ElectricStores.fieldJoules`), under Flows in MJ.
+  New English keys `boiler.fuel_flow`, `boiler.stored_energy`, `boiler.fuel_left.hint` (beside `boiler.firing`); the
+  still's Fuel keys reused. `BoilerColumnTest.eachHeaterShowsWhatItFiresWith`; the pane gate sweeps SOLID too. Renders
+  `boiler-solid`, `boiler-fuel`, `boiler-electric` (each with `-minimum`), `boiler-solid-tall`, `boiler-electric-tall`;
+  the render tool now draws a column's push buttons.
 - **Tower.** `TOWER_TDS` and `BuiltInInputs.towerTds`/`towerReading` are built; no host offers them and no reader reads
   the value until WP7 merges (`ControlOutputs.sets` passes `tower` false).
 
 ### Payload changes (display-only or edit form; no protocol number, the constant untouched)
 
 - `FluidView` (live JSON): the appended nullable `boiler` record, with `BoilerHeld`.
+- `FluidView.Boiler`: the appended nullable `supply` (`BoilerSupply`: `fuel`, `fuelCount`, `fuelEnergy`, `burning`, `fuelFlow`,
+  `stored`). Display only.
 - `FluidView.Boiler`: the appended nullable `inventory` (`BoilerInventory`: `liquid`, `vapour`, mol per component on
   the world list); a boiler's view now carries `contents` (`FluidView.Contents`: `waterHardness`, `waterTds`,
   `waterConductivity`). Display only.
@@ -1584,16 +1609,40 @@ Development runs of the new cases, by name (at `5ea1a69f9`, D2 C):
 
 A Gradle rule broken: three builds ran on the machine during one compile (D2 C) (my count read 2 and the compile started anyway; every later run waited for fewer than two).
 
-Open after step 3:
-- Not run joined: no test runs a real column and a real steam-service kettle together (`PumparoundKettleHeat.give`,
-  `ColumnOperation.serves` on a real shell registration, the two waits). Read, not run: the world's pumparound side list
-  (`FluidWorldAuthority.utilitySides`) takes any side outside the column whose heat partner it holds, so a boiler shell
-  qualifies; `taken` of 0, or for a column with no run, returns before it books.
-- A column that does not cycle (awaiting its first solve) holds the drum's cycle until it does, as WP5's held tube island does.
-- `PA_KETTLE` checks the kind, not the service: a reboiler-service kettle fills it and cools as an exchanger's shell
-  would; the steam path needs the player's STEAM_GENERATOR service. The sheet's export sets no service (nor does WP9's
-  kettle).
-- The `shapes-20.snbt` line for a pumparound kettle column (above).
+### Follow-ups after the merge (main thread, 2026-12-09)
+
+Batch tip `5bdd75298` merged in (fast-forward). Commits `42e083161` (code), `05ba1b00d` (tests), `6c517e7cd` (corpus line).
+
+- **A column that is not cycling holds no drum.** `ColumnOperation.cycledThrough` is true where the serving column has no
+  run, or no table in force and none due to apply by the tick (a first solve refused, or not yet asked): such a column owes
+  nothing, and the drum cycles on with no heat. It waits only while a running column has a cycle due at or before the
+  tick, which includes a first solve due to apply by the tick with no answer yet. Waiting for that answer keeps a take a
+  function of ticks, not of when a worker answered.
+- **The service.** Send to block sends a column's pumparound kettle (`pa <id> cooler`, on a pumparound whose `cooler` is
+  `kettle`) with `Service.STEAM_GENERATOR`, as WP5's code does for WP9's kettle. In the world a pumparound whose kettle's
+  shell is no boiler unit (`BoilerCut.cut` false: built for a reboiler) has no room, so its cooler takes nothing:
+  PUMPAROUND_SHORT at 0 %, "pumparound N's kettle is in reboiler service, not steam service: it takes 0 % of its duty, the
+  condenser the rest" (`ColumnOperation.kettleService` renames the cycle's notice).
+- **The corpus.** `shapes-20.snbt` holds a column whose pumparound a kettle cools (`CoolerKinds:["KETTLE"]`); the
+  `everyKind` case faces north to match it.
+
+| Run | Code | Picks | Result |
+|---|---|---|---|
+| selection | `42e083161` (before the commit) | `select --since 5bdd75298`: test 286/794, holdGates 8/12, no FULL | 430 lines |
+| run 5 | the same | `test holdGates`, `--max-workers=4`, the record init script | test 1510 tests, 5 failed, 1 skipped; holdGates green. Failed: the three `...InChinese` tests (WP9's keys with no `zh_cn` line, as in run 3); two new `ColumnRunTest` cases, my rigs: the joined drum filled before its registration committed (the commit's empty drum stood at 1.2 bar, so no steam and a backlog of 7439 J), and the reboiler-service kettle registered as a heat side (a kettle's shell is always a reservoir). Both rigs fixed |
+| run 6 | `05ba1b00d` | `ColumnRunTest` (the edited class) | green: 76 tests |
+| run 7 | `6c517e7cd` | `EquipmentShapeCompatTest` by name (the corpus change sends select to FULL; owner's word: the rest for the final lane) | green: 30 tests |
+
+Measured [run 6]:
+- `aColumnsPumparoundRaisesSteamInARealKettle` (a real column, its pumparound of 200 W drawn at 280 °C, on a real kettle in
+  steam service at 10 bar, wired as `FluidWorldAuthority` wires it): the column removed 77000 J; the drum took 76000 J
+  and 1000 J (one cycle) is owed, to the joule; the duty booked whole, no notice; the drum at 1000001 Pa takes 200.0 W
+  and raises 8.5e-5 kg/s of steam (200 W over h_g less the 105 °C feed's enthalpy, about 2.34 MJ/kg); no island held.
+- `aKettleOnAColumnThatNeverStartsCyclesOnWithNoHeat` (every solve refused): the drum cycled from tick 403 to 3003 at
+  tick 3000, 26 cycles, took nothing, held its set (999999.99 Pa) with no steam; no island held.
+- `aPumparoundOnAReboilerServiceKettleReadsPumparoundShortNamingTheService`: the notice at 0 %, naming the service, 0 J owed.
+- `SheetSizingTest.sendToBlockSendsAPumparoundKettleInSteamService` (run 5, green): the pumparound's kettle sent in steam
+  service, the reboiler's as a reboiler.
 
 Due later: the GameTests and the campaign (select's STEP lines; `ColumnOperation` changed) are the final lane's.
 
@@ -1738,3 +1787,291 @@ NO_POWER (electric) with the firing at 0; BOIL_DRY cuts the firing and the fuel 
 - No relief valve geometry on the shell boiler (`ReliefValveGeometry` names drums and desalters); the safety valve stays an
   optional accessory (plan 3.3).
 - The item texture is the kettle's, a placeholder; the look is the main thread's.
+
+## The shell boiler's look (main thread, 2026-12-09)
+
+References: Babcock Wanson SteamPack, Hurst Euro, Alfa Laval Aalborg, Bosch UL-S proportions (cues L1 to L5 in the main
+thread's notes). `ShellBoilerDesign.build`, layout revision 2:
+- L1: the shell in cladding between flat tube plates; a channel skid along it, the saddles on the ground between its
+  channels (saddles on the skid left the case search without a support).
+- L2: the front door a little wider than the shell, its bolt ring and hinge post. Fuel: a monoblock burner on the door at
+  the furnace mouth (blast tube, fan box with louvre bars, motor on its +x flank). Solid: firing door, ash door, stoker
+  screw and hopper. A control cabinet stands before the front on every heater.
+- L3: a manway on the top's axis one row behind the feedwater.
+- L4: fired heaters: the rear smoke box, deep enough for the breeching (`smokeBox`), and a slender stack
+  (`ProcessUnit.stack`, od 0.08 + 0.25 d [cand], top 2 + 1.2 d over the shell). Electric: the elements' terminal
+  enclosure on the rear plate, no flue.
+- Nozzles and their pipe blocks unchanged (layout rows 137 to 139: box height and shell cells grow with the stack).
+
+Tests: `select --since 9e066b0b7` with the look alone, 32 classes (194 tests) plus `EquipmentLayoutGoldenTest` by the
+models skill's rule (select did not pick it: its load record predates the design). One failure outside the look:
+`SizingPageTest...InChinese` (translation commit). The golden test then failed on the three rows only; rows copied; the
+class by name green (6).
+
+Open for the review:
+- The drum's volume stays the 2:1-head formula (`EquipmentShape.volume`, +13 % over flat ends). A fire-tube shell's
+  water space is about 65 % of it (the tubes); the change alone picks 867 classes, so it waits for the owner.
+- The electric boiler's power case stands on its own post behind the shell: its second (FE) gland's lead finds no free
+  cell from a saddle. It predates the look (WP4's drawings came before its FE case commit `1f8fafefe`). The smallest fuel
+  boiler's case also stands on a post.
+- Not checked in game; the item texture is still WP4's placeholder.
+
+## WP7 Cooling tower makeup and blowdown (2026-12-09, sub-thread of `steam generator works`, branch `claude/steam-wp7-8ccba3`)
+
+### Decisions
+- **M1 read false** [read]:
+  - A tower nozzle has no device of its own. Its cell is the vessel's (`Device.cells()` includes the port cells, `PhysicalFluidTopology.java:336`), and the ledger allows one device per cell (`WorldTopologyLedger.java:321`).
+  - The port lane takes only a void or a generator with one port (`Device` constructor, lines 190-192 at the merged tip; `TopologyCompiler.fixed`). A rack lane takes only a plain pipe.
+  - A hidden in-line valve therefore needs new `Device` rules and changes to `across` and `joins` (WP5's hot file).
+- **T1 B's premise read false** [read]. The booked drain needs solver files and gives no level control.
+- **M2 taken by the main thread on 2026-12-08.** Each nozzle gets a port node and an account. MAKEUP's edge counts as SPRAY class. The cycle runs on the control cadence.
+- **Plan corrections, both accepted by the main thread:**
+  - (a) the makeup holds the basin's volume at its 1.0 m depth (`CoolingTower.BASIN_DEPTH = 2*1.5/3`), not 4/3 m;
+  - (b) the most blowdown is 0.02 × `referenceWater()` [cand], 5.1 kg/s on a 10 MW tower.
+- **Tower TDS (the main thread, 2026-12-08)** = `hardness` + `dissolved_salts` + 1.648 × (chlorine of `salt` + chlorine of `hydrolysable_chloride`), all on the basin's water.
+  - A boiler leaves hardness out. A basin does not boil, so its hardness leaves only with the blowdown.
+  - Intake water reads 220 mg/kg, 2.5 cycles at the default 550 mg/kg.
+
+### What was built
+- **`TowerLaws`** (science): the target and its range [cand] (550 mg/kg default; 250 to 5000 mg/kg settable; a saved 0 reads the default), `tds`, the most blowdown and the most makeup (0.02 and 0.04 × `referenceWater()` [cand]), the level (`basinVolume()`), and `blowdown`.
+  - The blowdown is `BoilerLaws.blowdownAtMost`, the boiler's body split out of `BoilerLaws.blowdown`, which is unchanged.
+  - HIGH_TDS is the boiler's rule: the blowdown at its most and the basin above 1.1 × target.
+- **`FluidDeviceSpec.towerTds`**: the player's blowdown target, appended to the tower's record behind `optional`.
+- **`TowerControls`**: the boiler's two inventory laws on a basin sample, paired with what moved since the last sample (WP3's lesson (d)):
+  - the makeup by the level law, inward;
+  - the blowdown by the salts law, outward;
+  - LEVEL_LOW when the basin is below 0.9 of its level with the makeup at its most.
+- **`TowerUnit`** (a fact; `TowerFacts`, right after `BoilerFacts`): the basin's identity, the four hidden ports and four accounts.
+  - The ports: `makeupIn`, a void at the MAKEUP nozzle; `makeupGive`, a generator on a SPRAY inside contact; `blowdownTake`, a void on a LIQUID inside contact; `blowdownOut`, a generator at the BLOWDOWN nozzle.
+  - The accounts: MAKEUP, GIVE, BLOWDOWN and OUT.
+  - Its cycle state goes in state format 57, after the boilers'.
+- **`TowerCut`** (`IslandCoordinator.Ports`), the boiler's rule: each account is written by one island and the cycle.
+  - Every port island ends its slices at the unit's 100-tick cycle tick (`inputThrough`) and starts none past a cycle that has not run (`ready`). The accounts and the basin's sample are therefore exact at the tick, with no logs.
+  - Once every port island is through the tick, the cycle moves MAKEUP whole into GIVE and BLOWDOWN whole into OUT, then decides.
+  - A void takes its rate in force. A generator gives its account over the time left to the next cycle, at the account's composition and energy per mole.
+  - BLOWDOWN_HELD: OUT holds more than 2 cycles of the most blowdown; the blowdown then stops.
+  - Each port island is woken at every cycle (`movedAt`), whether its plan moved or not, so a tower's port islands never certify. The merged follow-up "cut-unit outlets certify" lets a boiler's do so: `BoilerCut.woken` wakes a reader only past the deadband (`portRead`, `portWake`). The tower has not taken that rule (open point, below).
+- **Ledger and facts:**
+  - `WorldTopologyLedger` gets new methods only: `towers()`, `tower(id)`, `towerOf(port)`, `tower(unit)`, and `removeTower` (booked destroyed).
+  - Also in the ledger: the towers in `accountTags`, and the `Snapshot` component `towers`, with an overload that keeps the old constructor.
+  - The `FluidFacts` rebuild restates the accounts on the axis and keeps a tower's port ids while it is a tower. It removes the unit of a vessel that is no longer a tower, or whose ports are gone.
+  - `FluidCheckpointCodec`, four lines at the merged tip: `encodeTopology` passes `world.towers()` (line 265); the load path's empty check (285) and merge of `TopologyState.towers()` (297-298); and the `Snapshot` rebuild (311).
+
+### Port pressures [cand]
+- Outer void 0.8 bar, generators 5 bar, as the converter's. The basin's bottom stands at about 1.11 bar, so the blowdown void draws and a generator's valve alone sets its rate.
+- **Registration (after the WP5 release):**
+  - `FluidWorldAuthority.placeTower` registers the basin and its four hidden ports as one ledger event, then the unit.
+    - The blowdown void meets the basin by a LIQUID contact at its node, facing up. The makeup generator meets it by a SPRAY contact one row up, facing up.
+    - The outer void and generator stand in the port lanes of the WATER (makeup) and BLOWDOWN nozzle cells, facing out.
+    - A refresh keeps every identity, the contents, the tower settings and the blowdown target.
+  - `StructureRegistration`, own methods (`towerRole`, `towerServed`, `registerTower`, `towerDevices`) plus one branch each in `place`, `restoreBinding`, `refresh` and `unregister`. The two nozzles are also left out of `ports`.
+  - `CoolingTowerDesign.basinOutlet` draws WATER and BLOWDOWN on free cells of the outlet's wall, 2 m to each side, on both tower kinds. No existing nozzle moved; the two are added (the `models-and-sfx` skill keeps existing layouts unless the owner approves a change: this one is the main thread's step "the layout" of 2026-12-09, for the owner's veto).
+  - `TowerCut` joins the coordinator's ports, `portCompounds` and the growth.
+
+### Plan 3.8's numbers, recomputed on the model [measured]
+| | Plan 3.8 | Model (`TowerLawsTest`) | Run (`CoolingTowerRuntimeTest`, 1200 s mean) |
+|---|---|---|---|
+| Evaporation, kg/s | 4.1 | 3.6416 | 3.736 |
+| Blowdown, kg/s | 2.7 | 2.4277 | 2.511 |
+| Makeup, kg/s | 6.9 | 6.0693 | 6.259 |
+| Basin TDS, mg/kg | 550 | 550 | 550.0 |
+
+- **Plan 3.8's 4.1 kg/s is corrected.** It is 10 MW taken as latent heat alone. Merkel's rating with a Lewis number of one evaporates 3.64 kg/s (about 89 % of the latent share) for 239 kg/s returning at 308.15 K and leaving at 298.15 K, at the declared ambient (298.15 K, relative humidity 0.5). The rest of the heat leaves the water as sensible heat to the air.
+- The blowdown is `E / (n − 1)` at n = 550 / 220 = 2.5 cycles, and the makeup is `E + B`.
+- The run's rig takes 10.42 MW, not 10.0 (its basin water sits slightly cooler than the model's outlet). Its evaporation is 2.6 % above the model, and its blowdown and makeup follow, 3.4 % and 3.1 % above.
+
+### Moved references
+No process result moved: `BoilerLaws.blowdown` keeps its arithmetic (its body moved into `blowdownAtMost`). Structural references moved with the two nozzles, each exact:
+
+| Reference | Old | New | Bound |
+|---|---|---|---|
+| Layout revision, natural / mechanical draught (`CoolingTowerDesign`) | 6 / 7 | 7 / 8 | exact; six rows of `compat/layouts/layouts.txt` |
+| Tower nozzles (`CoolingTowerGeometryTest`, two tests) | 2 | 4 | exact |
+| Chunk budget, mechanical banks / natural tower (`CoolingTowerGeometryTest`) | 450 / 520 | 800 / 1000 | 636 and 771 seen in the failing run |
+| Tower facing table (`ProcessUnitTest`) | — | WATER "2+", BLOWDOWN "2+" | exact |
+| Tower ports (`CoolingTowerGameTests`) | 2 | 4 | exact |
+| Corpus image registrations (`schema-37-towers`) | 70 | 74 | exact; the four hidden ports |
+
+### Payloads and formats
+- Facts schema 37, appended with no new number:
+  - `FluidDeviceSpec.towerTds`, after the tower's nine fields, behind `optional`;
+  - `TowerFacts`, right after `BoilerFacts`;
+  - corpus image `schema-37-towers`, written again with a non-empty unit.
+- State format 57, appended: `TowerUnit.State` after the boilers' state.
+- Wire protocol: no change.
+
+### Outside WP7's files
+- `IslandCoordinator.ports` re-weighs every island already registered (one line).
+  - A load registers its saved islands before the units' ports are wired, so their first deadline ignored `inputThrough`, the bound desalter, boiler and tower port islands put on their slices.
+  - On a reused GameTest world the scheduler check failed: island 5/7/8, deadline 1465 where 1385 was expected.
+  - Desalters and boilers carried the same latent fault.
+- `TowerCut.stage` and `install`: `placeTower` stages the unit before its event and installs it after. An island compiled by the event or later weighs the ports at once.
+
+### Premises read
+- `PassiveStepSolver.againstTower` (line 2573) refuses flow into a tower by any port but SPRAY. `TowerExchange.stream` sums every SPRAY edge [read]. `CoolingTowerPortsTest` proves it holds with no solver change [measured]:
+  - the makeup generator's edge meets the basin by a SPRAY port;
+  - the fill counts it;
+  - the blowdown takes the basin's tags;
+  - the run keeps up.
+- `IslandCoordinator` dispatches an island's next slice only after its bookings. `Ports.decide` runs at the end of every tick's due deadlines [read]. The cycle needs no scheduler kind of its own.
+- A tag boundary is a magnitude (`BoilerCut.credit`) [read; the first rig took it signed and diluted the basin].
+
+### Tests [measured]
+| Run | Commit | Classes | Result |
+|---|---|---|---|
+| `TowerLawsTest`, `TowerControlsTest`, `CoolingTowerPortsTest`, `CoolingTowerRuntimeTest`, `FluidFactsCompatTest` | `716bd26ba` | 5 | 4 + 3 + 1 + 10 + 37 passed; the corpus image `schema-37-towers` written again on its first run |
+| `select --since 7a5451791` (after the WP5 merge) | `3f16c8f94` | test 611, holdGates 7, equipmentGates 42 | `equipmentGates`: the layout's six failures were mine and are fixed in `d54a1256d` (revision, nozzle counts, facing table, chunk budgets, layout table) |
+| `select --since 3f16c8f94` | `d54a1256d` | test 562, holdGates 8, equipmentGates 42 | holdGates 94 passed; equipmentGates 423 passed; test 3596, 4 failed, none WP7's (below) |
+| GameTests `cooling-tower`, `fluid-persistence-certified`, `fluid-world-unloaded`, `fluid-property-reload` | `d54a1256d` | 4 | All 4 required tests passed |
+| `select --since d54a1256d` (the audit and the join) | `61ea55032` | test 24 | 163 run, 3 failed (`SimulatorColumnsTest` ×2, `FluidCheckpointCodecTest`, below); `CoolingTowerRuntimeTest` passed with the audit |
+| GameTests, the same four batches | `61ea55032` less the join's fix | 4 | `fluid-persistence-certified`, `fluid-world-unloaded`, `fluid-property-reload` passed; `cooling-tower` failed on a dead-end pipe (below) |
+| GameTest `cooling-tower` (the join, closed line) | `61ea55032` | 1 | passed |
+
+- **The unit's audit** (`CoolingTowerRuntimeTest`, 10 MW, 30000 ticks) [measured]: per stream, what its void took less what its generator gave equals what its two accounts hold, to 1e-9, in mass and in hardness. Makeup: 17214.564 kg in, 17163.364 kg given, 51.200 kg held. Blowdown: 5837.448 kg taken, 5811.848 kg out, 25.600 kg held. Hardness held: 0.005632 kg (makeup, 110 mg/kg) and 0.007040 kg (blowdown, 275 mg/kg).
+- **The join under real registration** (`CoolingTowerGameTests`) [measured]: one pipe line from the BLOWDOWN nozzle to the WATER nozzle, one row out from the wall, is one island holding the makeup's void and the blowdown's generator, off the basin's island; the makeup's generator and the blowdown's void stand in the basin's island. A dead-end pipe at a nozzle belongs to no island (`PhysicalRegistry` line 728), so the line is closed.
+
+- **The four `test` failures are not WP7's** [read, not baselined: no run on a tree without WP7]. No WP7 class is in their stacks, and each cause is read below. WP5's report (side-session notes, `WP5-REPORT.md`) lists the same four as not its own at its run.
+  - `SimulatorColumnsTest` (two methods) and `SizingPageTest`: the Chinese keys of WP3, WP4 and WP9 wait for the translation commit.
+  - `FluidCheckpointCodecTest.aStateNamesItsTagsSoAnAddedTagLoadsExactlyAndARemovedOneSendsTheLoadToTheFacts`: its test catalog has no `hardness` tag, which the `hardness_in_water` record (Q7 B) uses.
+- **Four `ProcessUnitTest` methods the lane leaves out** fail on other kinds when the whole class runs: `everyUnitsDecksAreWalkedAndLaddersClimbed`, `aColumnNozzleTakesTheLargestPipeItsPlaceClears`, `everyNozzleNeckAtItsLargestStandsClear` and `everyNozzleLeavesAFreeBlockForItsPipe`. The kinds are FLUID_CONVERTER, a column, STIRRED_REACTOR, GRATE_BOILER and MOTOR, never a tower.
+- **CoolingTowerRuntimeTest's rig:** a return port and a supply port stand for the heat load and carry the basin's water back to the spray at 308.15 K one slice later. Its mass and tags are exact. The basin fills at 553 mg/kg, because the makeup dilutes it by 3 mg/kg during the fill.
+
+### Left out
+- No GUI for the tower's blowdown target or the unit's readings (rates, alarms). `TowerCut.rates`, `alarms` and `sample` are there for a page.
+- No `en_us.json` keys: the alarms reuse the boiler's.
+- The salts law follows the inventory, so a basin filling at 1000 kg/s blows down at its most (the boiler's form). A start-up law on the concentration would save that water [candidate for the owner].
+- A save between a cycle tick's booking and its cycle loses that tick's sample; that cycle then keeps the rates in force (not exact for one cycle).
+- Equipment drawings for the two new nozzles are not regenerated (`tools/equipment-drawings`) and not checked in game. The layout table and the facing table pass. The free-block check is unverified for towers: `everyNozzleLeavesAFreeBlockForItsPipe` fails on MOTOR before it reaches them (the owner lifted that rule on 2026-11-10).
+- **A certified port island can replay across a cycle tick** [read; decision for the main thread]. The unit's "no logs" premise needs every booking of a port island to end at the cycle tick. Awake islands do (`inputThrough`, `ready`). A certified island's replay does not: `Certificates.materialise` caps its target at the fence, the hold, the horizon, `shafts.inputThrough` and `coupling.replayThrough`, never `ports.inputThrough`. The per-cycle wake (`movedAt`) ends a certificate at each cycle tick, and `TowerCut.portsThrough` calls `coordinator.through`, which materialises to the tick; so a cycle decided on time is exact. A cycle decided late (another of the unit's port islands behind at the tick) can find a certified island already replayed past it by a save, a fence, its horizon or a coupling read. Then that cycle moves credits booked after the tick, misses its sample (the rates in force stay), and a replaying generator can overdraw its account (`TowerCut.overdrawn`, the clamped mass logged as an error, mass not conserved). Not seen: the 10 MW run, with certificates on (`CertificatePolicy.defaults()`), ended with no overdraw. Options:
+  - A (recommended): cap the replay at `ports.inputThrough` in `Certificates.materialise` (one `Math.min`; the certification follow-up's file; boilers and desalters keep their logs either way);
+  - B: give `TowerCut` the boiler's logs and split a crossing booking at the tick;
+  - C: keep the tower's port islands from certifying (a new `Ports` hook).
+- **Port islands certify little**: `TowerCut.wake` wakes the basin's island and the two line islands at every cycle, whether a plan moved or not. The boiler's rule (`portRead`, wake only past the deadband) is the follow-up.
+
+## WP10 The tutorial's Steam chapter (2026-12-09, sub-thread `steam-wp10`, branch `claude/steam-wp10-ce9af0`)
+
+Start commit `ea70d168f` (the batch tip; the select base). Commits, in order:
+
+| Commit | What |
+|---|---|
+| `bf2dccbbf` | 1, the trigger: `BoilerCondition`, `TutorialTriggers.BOILER_STATE` (`boiler_state`), `boilerShown(player, pressure, set, steam)` |
+| `74385d284` | 2, the chapter: `guide.json` (nine steps after Start-up), the cards `water` (`WaterCard`) and `blowdown` (`Blowdown`, on `BlowdownCase`), `advancement/tutorial/steam/*.json`, `control/loop` re-parented to `steam/condensate`, eight glossary terms, `en_us.json` lines |
+| `4ae8b1b28` | 3, tests: `BoilerConditionTest`, `SteamCardsTest`, `GuideCoverageTest` |
+| (this document) | 4, this section, the README line and `tools/tutorial-renders/SteamRender` |
+
+### What was built
+
+- **The trigger.** `boiler_state` is a SERVER criterion with two optional conditions: `band`, |drum − set| at most
+  that share of the set, and `steaming`, the steam rate above 0. The running step asks `band` 0.02 and `steaming` true
+  (plan 8a [cand]). A drum with no cycle yet (pressure null) or no set meets no band. The drum floor is the delivery
+  pressure, 0.2 bar under a default set of delivery + 0.2 bar. At 10.2 bar that is 1.96 % under the set, so it
+  passes. A shut header peaks at 1036 kPa on a 1020 kPa set (WP3 gate), 1.6 % over, which also passes. A shut header
+  sends no steam, though, so `steaming` refuses it. `BoilerConditionTest` holds those cases.
+- **The hook** (`3f89a4db4`, after WP8's merge at batch tip `f8be28ab8`): `FluidNetwork.deliver` calls
+  `boilerShown(player, boiler.pressure(), boiler.setInForce(), boiler.steam() == null ? 0 : boiler.steam())` where the
+  view carries a boiler, beside the still's line. It is a read of the published view: no process update, no wait. A
+  view before the first cycle has no pressure and meets no band.
+- **The chapter** (plan 3.12): `water` (card), `boiler` (page `equipment_shell_boiler`; `equipment_built` kind
+  `SHELL_BOILER`), `steam` (`boiler_state`), `blowdown` (card), `scale` (read), `kettle` (page `equipment_kettle`),
+  `superheat`, `towers`, `condensate` (read). It sits after Start-up and before Control. Terms, each defined at its
+  first use: hardness, saturation, blowdown, cycles of concentration, scale, condensate, superheat, makeup. The
+  supplies are named in the `boiler` step: feedwater to the inlet, and coal, fuel or power to the heater.
+- **The cards.** `water`: a pot and a slider up to 90 % boiled off. Hardness and dissolved salts rise as 1/(1 − x)
+  from the intake's 110 mg/kg each (`water.json`, `FoulingLaw.INTAKE_HARDNESS`). `blowdown`: a stepped slider, 500 to
+  5000 mg/kg in steps of 500 (`BoilerLaws.TDS_MIN`, `TDS_MAX`). It shows cycles, blowdown, heat lost and process
+  hours to FOULED from plan 1.3's balance on `BoilerLaws.KAPPA`, `SCALE_DENSITY`, `SCALE_CONDUCTIVITY`,
+  `KETTLE_FLUX` and `FoulingLaw.FOULED`, with steam-table enthalpies at 10 bar.
+- **The blowdown valve's limit on the card.** The unit blows down at most `B_max` = 0.1 `S_cap`. At the design load,
+  `S_cap`/1.2, that is 12 % of the steam (`Blowdown.MOST_BLOWDOWN`). On intake water a 500 mg/kg target asks 28.2 %
+  and 1000 mg/kg asks 12.4 %, so those two positions would give HIGH_TDS. The card draws their blowdown bar red and,
+  where there is room, adds "More than the blowdown valve gives at full load". From 1500 mg/kg up (7.9 %) the card
+  is within the limit.
+- **Renders.** `SteamRender` draws the two cards on their own (`steam-card-*-bare.png`, at the 330 by 140 and 176 by
+  120 card areas of `CardViewTest`, light and dark) before the guide's page. The first renders showed cut text in the
+  narrow area ("Hardness: 110", "Cycles of conce"). Fixed: the readings wrap, and the labels stand over full-width
+  bars where they do not fit in half the width. Seen again, nothing cut. The guide's own frames (`steam-step-*`,
+  `steam-card-*`, the terms) wait for WP4's page.
+
+### The blowdown card against plan 1.3 [calc on `BlowdownCase`'s formula; `SteamCardsTest` holds each within its tolerance]
+
+| Target mg/kg | Cycles | Blowdown % of steam | Heat lost % | Hours to FOULED | Plan row |
+|---|---|---|---|---|---|
+| 1500 | 13.6 | 7.91 | 1.08 | 867.7 | 13.6, 7.9, 1.1, 867 |
+| 2500 | 22.7 | 4.60 | 0.63 | 577.7 | 22.7, 4.6, 0.6, 577 |
+| 3000 | 27.3 | 3.806 | 0.52 | 505.6 | 27.3, 3.8, 0.5, 505; WP3's unit measured 0.038061 |
+| 3500 | 31.8 | 3.24 | 0.45 | 454.2 | 31.8, 3.2, 0.5, 454 |
+
+### Names this chapter takes from packages not yet merged (checked when each merges)
+
+| Name | Where used | Package | Checked |
+|---|---|---|---|
+| `EquipmentShape.Kind.SHELL_BOILER` | `steam/boiler.json` (`equipment_built` kind) | WP4 | checked at the merge `da5d05578` (batch tip `9e066b0b7`) |
+| page `equipment_shell_boiler` (`pages.json`), its reference item, film and lines | `guide.json` step `boiler` | WP4 | checked at the merge `da5d05578`: the page is in `pages.json` |
+| `FluidView.Boiler` with `pressure()` (Pa, nullable), `steam()` (kg/s, nullable; null passed as 0), `setInForce()` (Pa: the held set where a plan holds it, else the stored set) (WP8's names, 2026-12-09) | the `deliver` hook | WP8 | checked at the merge `a26c20c10`; the hook compiles on them |
+| the boiler page's help tour (`tours.json` `fluid_device.boiler`, 7 stops, lines `tutorial.icheme.tour.fluid_device.boiler.1` to `.7`) | plan 3.12 | WP8 | checked at the merge `a26c20c10` |
+| the kettle's steam service, its words "bypass" and "drum pressure" | step `kettle` (page `equipment_kettle`, which exists) | WP5 | checked at the merge `54c9dc8e9` (batch tip `7a5451791`): the shape field is `EquipmentShape.Service.STEAM_GENERATOR` (`steamService()`), the datasheet line reads "Steam service: ..." (`gui.icheme.vessel.kettle_steam_service`), "Bypass" is the heat side's label (`gui.icheme.fluid.bypass`). The constructor's row (batch tip `5bdd75298`): a "Service" group after Size, choices "Reboiler" and "Steam generator" (`gui.icheme.equipment_constructor.service.*`); the step now reads "Build a kettle with Service set to Steam generator: a hot process stream boils its water. Its bypass and drum pressure set the duty." "Drum pressure" is the boiler page's reading (checked at the WP8 merge) |
+| the tower's float valve and blowdown valve, "makeup" | step `towers` | WP7 | not yet |
+| the boiler page's words | step `steam` | WP8 | checked at the merge: the page's labels are "Drum pressure", "Drum pressure set" and "Delivery pressure"; the step now reads "the drum pressure holds at its set, at saturation, above the delivery pressure" (`3f89a4db4`) |
+| the card's heated area | the hours to FOULED | WP5 choice C, WP4 | at `9e066b0b7`: the shell boiler's heated area is its rating over `ShellBoilerDesign.RATED_FLUX`, 26 kW/m², not plan 1.3's 40. The card now shows the shell boiler at its rating: `BlowdownCase.of(target)` takes `RATED_FLUX`, and the plan's table stays pinned at `PLAN_FLUX` 40 kW/m² in `SteamCardsTest`. **Moved on the card:** hours to FOULED at the default target, 505.6 to 777.9 h (times 40/26); at 500 mg/kg 2369 to 3645 h; at 5000 mg/kg 362 to 557 h. Cycles, blowdown and heat lost do not move. A stream-heated kettle raises steam at the rate its heat comes in (choice C); the card does not show a kettle |
+
+### Tests [measured]
+
+- Added classes run by name (`test`, `--max-workers=4`, the record init script): `BoilerConditionTest` 3/3 at
+  `4ae8b1b28`; `SteamCardsTest` 3/3 again after the valve-limit check.
+- **Selection** at `3f89a4db4`: `select --since f8be28ab8`, the batch tip merged at `a26c20c10`. Since then the branch
+  holds only WP10's own files (29 files). It picked test 444/796, holdGates 7/12, equipmentGates 14/44, columnGates
+  none, regression skipped, no FULL. `LanguageFilesTest` and `UnitTextTest` were struck (the translation commit's).
+  625 lines in `tmp/wp10/picks2.txt`; `test holdGates equipmentGates`, `--max-workers=4`, `--continue`, the record
+  init script.
+  - **Run 1:** test executor 23 died of a JVM fault, a C2 compiler internal error (`type.cpp:1283
+    ShouldNotReachHere`) while compiling `Stills::arrive`. That is a JDK defect, not a test result; `hs_err` and
+    replay are in `tmp/wp10/`. 276 test classes had run by then: 1788 tests, 34 failed. holdGates 53 tests and
+    equipmentGates 160 tests were green.
+  - **Run 2:** the 170 picks with no result from run 1, taken from the pick file (`picks2-rest.txt`). 168 classes,
+    1126 tests, 21 failed.
+  - **Together:** 444 test classes, 2914 tests, 55 failed, all for reasons outside WP10's code:
+    - **51, WP4 not merged yet:** every class that loads `GuideFile` stops at "Unknown page: equipment_shell_boiler".
+      `GuideCoverageTest`'s kind check finds no `SHELL_BOILER`. `TutorialTextTest` fails in its initialiser on the
+      same guide load.
+    - **3, the translation commit's:** `SimulatorColumnsTest` (2) and `SizingPageTest` (1) find WP9's new keys too
+      wide or missing in Chinese (`gui.icheme.flowsheet.door.blowdown`, `tile.shell_boiler`,
+      `sizing.water_hardness`, ...).
+    - **1, the Q7 record against a test fixture:** `FluidCheckpointCodecTest.aStateNamesItsTagsSoAnAddedTagLoadsExactlyAndARemovedOneSends`
+      reports `hardness_in_water.json: uses[1].tag: unknown tag hardness, not a solutes record`. It was picked
+      because `TutorialTriggers` changed; WP10 touches no material or reaction file.
+- Not run: select's "gametest due" (`FluidNetwork` changed) and "campaign due" lines, which belong to the build
+  thread and the final lane. No GameTest places a boiler page.
+- **After WP4's merge** (`da5d05578`, batch tip `9e066b0b7`): `select --since 9e066b0b7` picked the same set (444 test
+  classes, holdGates 7, equipmentGates 14; 625 lines), at `609e99ab1`.
+  - **Run 3:** 276 classes, 1800 tests, then test executor 8 died of the same C2 fault on `Stills::arrive` (it
+    reproduces; `hs_err` in `tmp/wp10/`). Failures: the three Chinese layout gates, and `GuidePageTest`, whose
+    hard-coded chapter list lacked `steam`. The guide's door shows all ten chapters; the list is fixed in `4bf702bca`.
+    holdGates 53 tests and equipmentGates 163 tests were green.
+  - **Run 4:** the 168 classes run 3 never reached, plus the edited `GuidePageTest`: 169 classes, 1136 tests, all green.
+    That includes `GuideCoverageTest`, `GuideFileTest`, `TutorialTextTest`, `PhotoCoverageTest`, `CardViewTest`,
+    `EquipmentInfoCoverageTest` and `PageFilmsTest`. All 51 failures from before are gone, and
+    `FluidCheckpointCodecTest` now passes (the Q7 thread's fix).
+- **The renders after WP4** (`renderTutorialGuide -PtutorialGuideOnly=steam`, `tmp/wp10/renders/`) showed two
+  defects in the 320 by 240 window:
+  - The blowdown card's slider label ("Total dissolved solids target") left no room for the slider. The guide page
+    gives the slider what the label and Back leave. The labels are now one or two words, as the other cards' are:
+    "Target" and "Boiled off". The card's top line names the target in full ("Dissolved solids target: 500 mg/kg",
+    the boiler page's wording) and wraps.
+  - Fixed in `79ad8655d`, seen again: nothing cut, both sliders shown, at both sizes in both themes.
+- **Run 5**, for the fixes: `select --since 609e99ab1` at `79ad8655d`, 368 test classes, holdGates 5, equipmentGates
+  14. Result: 367 classes, 2333 tests, 3 failed (the Chinese layout gates); holdGates 51 tests and equipmentGates 163
+  tests green.
+
+### Open points
+
+- **The photo is missing.** The chapter shows the `start` photo (a flare stack); `PhotoCoverageTest` needs one. The
+  main thread's decision (2026-12-09): option B, no download; the owner approves a download of a boiler photo in person.
+- **The renders.** `SteamRender` (`renderTutorialGuide -PtutorialGuideOnly=steam`) waits for WP4's page, like every
+  guide render.
+- **The code guide** (`tutorial.md`): the criteria list, the chapter count and the test counts (`GuideCoverageTest` 13,
+  the new classes). Left to WP11's code guide update.
+- **κ's anchor on the shell boiler.** Plan 1.3 calibrated κ so the default reaches FOULED in about 500 process hours
+  at 40 kW/m². WP4's shell boiler runs 26 kW/m² at its rating, so the same drum takes about 778 h (longer still at part
+  load). This is for the main thread, not changed here.
+- **Not in this chapter.** No card for the throttle's superheat, and no softener step (no softener exists; the next
+  package).

@@ -92,6 +92,31 @@ final class SheetSizingTest {
         assertEquals(0, trials.solves());
     }
 
+    /** WP6: Send to block sends a pumparound's kettle in steam service (its shell a boiler unit); the reboiler's kettle stays a reboiler. */
+    @Test
+    void sendToBlockSendsAPumparoundKettleInSteamService() {
+        var choices = new ColumnComponents(ColumnComponents.Condenser.EXCHANGER, ColumnComponents.Pump.STANDARD,
+                List.of(ColumnComponents.Pump.STANDARD), true, true, ColumnComponents.Units.ONE).withCoolerKinds(List.of(ColumnComponents.CoolerKind.KETTLE));
+        var layout = new ColumnTrays(20, 10, List.of(), List.of(), List.of(new ColumnTrays.Pumparound(8, 6)), choices);
+        var params = new Params(JsonParser.parseString("""
+                {"stages":20,"feed_stage":10,"top_pressure":150000,"stage_drop":500,"condenser_temperature":330,"reflux":1.2,"reboiler_duty":2000000,
+                 "pumparounds":[{"id":"upper","draw_tray":8,"return_tray":6,"duty":-180000,"cooler":"kettle","steam_pressure":1000000}]}
+                """).getAsJsonObject());
+        var sheet = new Flowsheet(new Flowsheet.Basis(PACKAGE, "test", AXIS),
+                List.of(new Flowsheet.Unit("tower", "column", "T-201", 0, 0, params)), List.of(), FlowsheetSolver.Settings.DEFAULT);
+        var units = new LinkedHashMap<String, SheetSizing.SizedUnit>();
+        units.put("tower", new SheetSizing.SizedUnit(new ColumnSizing.Size(3, layout), Rating.NONE));
+        String cooler = SheetSizing.PumparoundMember.name("upper", SheetSizing.PumparoundMember.COOLER);
+        units.put("tower/" + cooler, new SheetSizing.SizedUnit(new ExchangerSizing.Size(true, 1, 1, 3), Rating.NONE));
+        units.put("tower/reboiler", new SheetSizing.SizedUnit(new ExchangerSizing.Size(true, 1, 2, 6), Rating.NONE));
+        var sent = SheetSizing.designs(sheet, new SheetSizing.Sized(Map.of(), units, List.of()));
+        var kettle = sent.stream().filter(d -> d.member().equals(cooler)).findFirst().orElseThrow();
+        var reboiler = sent.stream().filter(d -> d.member().equals("reboiler")).findFirst().orElseThrow();
+        assertEquals(EquipmentShape.Kind.KETTLE, kettle.shape().kind());
+        assertEquals(EquipmentShape.Service.STEAM_GENERATOR, kettle.shape().service(), "the pumparound's kettle in steam service");
+        assertEquals(EquipmentShape.Service.REBOILER, reboiler.shape().service(), "the reboiler's kettle stays a reboiler");
+    }
+
     @Test
     void sendToBlockKeepsTheDesignSpecificationsByAssemblySlot() {
         var choices = new ColumnComponents(ColumnComponents.Condenser.AIR_THEN_WATER, ColumnComponents.Pump.STANDARD,

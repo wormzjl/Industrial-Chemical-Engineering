@@ -583,7 +583,8 @@ final class ViewBuilder {
         var reading=authority.boilers.operation().reading(id);
         var unit=authority.topology.boiler(id);
         var page=BoilerView.of(spec,reading,unit==null?0:unit.scaleKg(),authority.boilers.held(id,spec),
-                unit==null?null:unit.contents().account().moles(),authority.model.components().indexOf(com.wormzjl.icheme.science.thermo.phase.CubicPhaseEvaluator.WATER));
+                unit==null?null:unit.contents().account().moles(),authority.model.components().indexOf(com.wormzjl.icheme.science.thermo.phase.CubicPhaseEvaluator.WATER),
+                supply(id,spec.boiler(),unit));
         String status=reading==null?"WAITING: the unit's first cycle":"RUNNING";
         if(reading!=null){for(var notice:reading.notices())status=notice+" / "+status;for(var alarm:page.alarms())status=EquipmentAlarm.valueOf(alarm).text+" / "+status;}
         var device=registration.device();
@@ -649,6 +650,26 @@ final class ViewBuilder {
         var p=along!=null?along:against;if(p==null)return null;
         double rate=along!=null?p.massFlow():-p.massFlow();
         return new FluidView.Port(role,p.temperature(),p.pressure(),rate,p.phaseMoles(),p.phaseVolumes(),p.solids(),p.contents());
+    }
+
+    /**
+     * Shell boiler {@code id}'s supply for its page (WP8, after WP4): a solid heater's slot as the still's
+     * ({@link #stillFuel}, which serves a solid boiler's slot too) and its burning item's heat left ({@link BoilerUnit#heatLeft});
+     * a fuel heater's fuel flow at its last firing ({@link BoilerOperation#fuelFlow}); an electric heater's store
+     * ({@link ElectricStores#fieldJoules}); null for a kettle.
+     */
+    private FluidView.BoilerSupply supply(long id,FluidDeviceSpec.Boiler boiler,BoilerUnit unit) {
+        if(boiler==null)return null;
+        return switch(boiler.heater()) {
+            case SOLID->{
+                var stack=stillFuel(id);String fuel="";int count=0;double energy=0;
+                if(!stack.isEmpty()){fuel=net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();count=stack.getCount();energy=EquipmentShellBlockEntity.fuelEnergy(stack);}
+                yield new FluidView.BoilerSupply(fuel,count,Math.max(0,finiteOr(energy)),unit==null?0:Math.max(0,finiteOr(unit.heatLeft())),null,null);
+            }
+            case FUEL->{double flow=authority.boilers.operation().fuelFlow(id,boiler.heater());yield new FluidView.BoilerSupply("",0,0,0,Double.isFinite(flow)&&flow>=0?flow:null,null);}
+            case ELECTRIC->{Double stored=null;if(authority.electric!=null){double j=authority.electric.fieldJoules(id);if(Double.isFinite(j)&&j>=0)stored=j;}yield new FluidView.BoilerSupply("",0,0,0,null,stored);}
+            case PROCESS,COLUMN->null;
+        };
     }
 
     /** The drum water's Contents: its hardness and total dissolved solids, mg/kg, and their conductivity (WP1's fields). */

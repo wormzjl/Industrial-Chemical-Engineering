@@ -49,12 +49,19 @@ public record FluidView(long identity,long inputRevision,long committedTick,long
     public record Boiler(String heater,double delivery,double set,double high,double tdsTarget,double limit,double height,double levelSet,
                          Double pressure,Double temperature,Double level,Double steam,Double feed,Double blowdown,Double firing,Double tds,Double hardness,
                          Double metalTemperature,double scaleKg,double scaleLoad,double resistance,List<String> alarms,@org.jetbrains.annotations.Nullable BoilerHeld held,
-                         @org.jetbrains.annotations.Nullable BoilerInventory inventory) {
+                         @org.jetbrains.annotations.Nullable BoilerInventory inventory,@org.jetbrains.annotations.Nullable BoilerSupply supply) {
+        /** Every field but the heater's supply. */
+        public Boiler(String heater,double delivery,double set,double high,double tdsTarget,double limit,double height,double levelSet,
+                      Double pressure,Double temperature,Double level,Double steam,Double feed,Double blowdown,Double firing,Double tds,Double hardness,
+                      Double metalTemperature,double scaleKg,double scaleLoad,double resistance,List<String> alarms,@org.jetbrains.annotations.Nullable BoilerHeld held,
+                      @org.jetbrains.annotations.Nullable BoilerInventory inventory) {
+            this(heater,delivery,set,high,tdsTarget,limit,height,levelSet,pressure,temperature,level,steam,feed,blowdown,firing,tds,hardness,metalTemperature,scaleKg,scaleLoad,resistance,alarms,held,inventory,null);
+        }
         /** Every field but the drum's contents. */
         public Boiler(String heater,double delivery,double set,double high,double tdsTarget,double limit,double height,double levelSet,
                       Double pressure,Double temperature,Double level,Double steam,Double feed,Double blowdown,Double firing,Double tds,Double hardness,
                       Double metalTemperature,double scaleKg,double scaleLoad,double resistance,List<String> alarms,@org.jetbrains.annotations.Nullable BoilerHeld held) {
-            this(heater,delivery,set,high,tdsTarget,limit,height,levelSet,pressure,temperature,level,steam,feed,blowdown,firing,tds,hardness,metalTemperature,scaleKg,scaleLoad,resistance,alarms,held,null);
+            this(heater,delivery,set,high,tdsTarget,limit,height,levelSet,pressure,temperature,level,steam,feed,blowdown,firing,tds,hardness,metalTemperature,scaleKg,scaleLoad,resistance,alarms,held,null,null);
         }
         public Boiler {
             Objects.requireNonNull(heater);alarms=List.copyOf(alarms);
@@ -82,6 +89,18 @@ public record FluidView(long identity,long inputRevision,long committedTick,long
             for(int i=0;i<liquid.length;i++)mass+=(liquid[i]+vapour[i])*weights.get(i);
             return new State(pressure,temperature,capacity,mass,new double[]{0,liquidVolume,capacity-liquidVolume},
                     new double[][]{new double[liquid.length],liquid,vapour},SolidInventory.EMPTY,capacity);
+        }
+    }
+    /**
+     * What a shell boiler's heater has to fire with (WP8, after WP4), display data: a solid heater's slot (its item id, ""
+     * for an empty slot, its count, one item's heat, J, and the heat left in the burning item, J); a fuel heater's fuel flow
+     * at its last cycle's firing, kg/s (null before one); an electric heater's store, J (null where the world has no stores).
+     */
+    public record BoilerSupply(String fuel,int fuelCount,double fuelEnergy,double burning,Double fuelFlow,Double stored) {
+        public BoilerSupply {
+            Objects.requireNonNull(fuel);
+            if(fuelCount<0||!(fuelEnergy>=0)||!Double.isFinite(fuelEnergy)||!(burning>=0)||!Double.isFinite(burning))throw new IllegalArgumentException("Invalid boiler fuel");
+            for(Double v:new Double[]{fuelFlow,stored})if(v!=null&&(!(v>=0)||!Double.isFinite(v)))throw new IllegalArgumentException("Invalid boiler supply");
         }
     }
     /**

@@ -74,7 +74,7 @@ public class BoilerColumnTest {
     @Test
     void thePaneFitsAndKeepsItsWidgetsAtEveryWidth() {
         var texts = new HeatControlColumnTest.Recording();
-        for (var heater : List.of("FUEL", "ELECTRIC", "PROCESS"))
+        for (var heater : List.of("SOLID", "FUEL", "ELECTRIC", "PROCESS"))
             for (boolean edit : new boolean[]{true, false}) {
                 var rows = BoilerColumn.rows(page(heater, true, new FluidView.BoilerHeld(10.1e5, 2500e-6, null)), edit, UNITS, texts);
                 var waitingRows = BoilerColumn.rows(page(heater, false, new FluidView.BoilerHeld(10.1e5, 2500e-6, null)), edit, UNITS, texts);
@@ -110,5 +110,56 @@ public class BoilerColumnTest {
         assertEquals("—", drum.value());
         assertEquals("4.2", DeviceMeters.value(4.2), "the scale is a fact, shown before the first cycle");
         assertTrue(readings.stream().anyMatch(r -> r instanceof Column.Reading reading && reading.key().equals("boiler:scale_load") && !reading.value().equals("—")));
+    }
+    /**
+     * A shell boiler's heater shows what it fires with (after WP4): a solid heater's Fuel group after Controls (Load and Take
+     * out, the item, its count, the time it lasts: 24 coal at 24 MJ and 12 MJ burning, 588 MJ over 3.26 MW / 0.75, 2.3 min), a
+     * fuel heater's fuel flow (0.0767 kg/s, 276.1 kg/h) and an electric heater's store (1.8 GJ, 1800 MJ) under Flows; a kettle
+     * none. Take out is off on an empty slot unless a load is queued.
+     */
+    @Test
+    void eachHeaterShowsWhatItFiresWith() {
+        var texts = new HeatControlColumnTest.Recording();
+        var solid = BoilerColumn.rows(supplied("SOLID", new FluidView.BoilerSupply("minecraft:coal", 24, 24e6, 12e6, null, null)), true, false, UNITS, texts);
+        var fuel = (Column.Group) solid.get(1);
+        assertEquals(texts.get("still_group.fuel"), fuel.title());
+        var keys = assertInstanceOf(Column.Buttons.class, fuel.rows().getFirst()).buttons().stream().map(Column.Button::key).toList();
+        assertEquals(List.of(BoilerColumn.LOAD, BoilerColumn.UNLOAD), keys);
+        assertEquals("24", reading(solid, "boiler:fuel_count").value());
+        assertEquals("2.3", reading(solid, "boiler:fuel_left").value());
+        var empty = (Column.Group) BoilerColumn.rows(supplied("SOLID", new FluidView.BoilerSupply("", 0, 0, 0, null, null)), true, false, UNITS, texts).get(1);
+        assertFalse(((Column.Buttons) empty.rows().getFirst()).buttons().get(1).active(), "nothing to take out");
+        var queued = (Column.Group) BoilerColumn.rows(supplied("SOLID", new FluidView.BoilerSupply("", 0, 0, 0, null, null)), true, true, UNITS, texts).get(1);
+        assertTrue(((Column.Buttons) queued.rows().getFirst()).buttons().get(1).active(), "a queued load can be taken out");
+        var burner = BoilerColumn.rows(supplied("FUEL", new FluidView.BoilerSupply("", 0, 0, 0, 3.26e6 / .85 / 50e6, null)), true, UNITS, texts);
+        assertEquals("276.1", reading(burner, "boiler:fuel_flow").value());
+        var elements = BoilerColumn.rows(supplied("ELECTRIC", new FluidView.BoilerSupply("", 0, 0, 0, null, 1.8e9)), true, UNITS, texts);
+        assertEquals("1800.0", reading(elements, "boiler:stored_energy").value());
+        assertEquals("—", reading(BoilerColumn.rows(page("ELECTRIC", true, null), true, UNITS, texts), "boiler:stored_energy").value(), "no store read");
+        var kettle = BoilerColumn.rows(page("PROCESS", true, null), true, UNITS, texts);
+        for (String key : List.of("boiler:fuel_flow", "boiler:stored_energy", "boiler:fuel_count"))
+            assertNull(find(kettle, key), "a kettle has no " + key);
+        assertNull(find(burner, "boiler:stored_energy"));
+        assertNull(find(elements, "boiler:fuel_flow"));
+        assertTrue(texts.missing.isEmpty(), texts.missing.toString());
+    }
+
+    private static FluidView.Boiler supplied(String heater, FluidView.BoilerSupply supply) {
+        var p = page(heater, true, null);
+        return new FluidView.Boiler(p.heater(), p.delivery(), p.set(), p.high(), p.tdsTarget(), p.limit(), p.height(), p.levelSet(), p.pressure(),
+                p.temperature(), p.level(), p.steam(), p.feed(), p.blowdown(), p.firing(), p.tds(), p.hardness(), p.metalTemperature(), p.scaleKg(),
+                p.scaleLoad(), p.resistance(), p.alarms(), p.held(), null, supply);
+    }
+
+    private static Column.Reading find(List<Column.Row> rows, String key) {
+        for (var row : rows)
+            if (row instanceof Column.Group g) for (var r : g.rows()) if (r instanceof Column.Reading reading && reading.key().equals(key)) return reading;
+        return null;
+    }
+
+    private static Column.Reading reading(List<Column.Row> rows, String key) {
+        var found = find(rows, key);
+        assertNotNull(found, key);
+        return found;
     }
 }

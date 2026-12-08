@@ -1612,7 +1612,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         var b=ColumnCycle.step(t,set,seconds,feedAvailable,steam,room,rooms,priced,false);
         // Rule A stays while the steam is short and its shortage inside the bands of the refused state; then rule B tries once more.
         if(r.ruleA&&(Condition.find(b.conditions(),Condition.STEAM_SHORT)==null||r.refused==null||!inside(r.refused,set,b,designDemand)))r.ruleA=false;
-        var step=r.ruleA?ColumnCycle.step(t,set,seconds,feedAvailable,steam,room,rooms,priced,true):b;
+        var step=kettleService(u,r.ruleA?ColumnCycle.step(t,set,seconds,feedAvailable,steam,room,rooms,priced,true):b);
         r.last=step;
         r.lastTable=t;
         r.lastSeconds=seconds;
@@ -2122,6 +2122,9 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
     private double room(Run r,ColumnUnit u,SplitTable t,Utility utility,long tick) {
         var sides=sides(u,utility);
         if(sides.isEmpty())return Double.POSITIVE_INFINITY;
+        // A pumparound's kettle in reboiler service (WP6): a kettle on a pumparound is a steam generator; one built for a
+        // reboiler raises no steam, so it takes none of the duty (PUMPAROUND_SHORT, its notice naming the service).
+        if(utility.kind()==Utility.Kind.PUMPAROUND&&reboilerKettle(u,utility))return 0;
         var debt=r.debts.get(utility);double owed=0;
         for(long side:sides) {
             double held=coordinator.transitAsOf(PhysicalFluidTopology.sideIdentity(side),PhysicalFluidTopology.sideIdentity(partnerOf(side)),tick-fence());
@@ -2133,6 +2136,29 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         double[] asked=running(u,t).pumparoundsPerFeed();
         double duty=utility.kind()==Utility.Kind.PUMPAROUND&&utility.index()<asked.length?asked[utility.index()]:perFeed(t,utility);
         return condenserHoldSeconds()*Math.abs(duty)*u.setpoints().designFeedRate()-sides.size()*owed;
+    }
+    /**
+     * Whether a side of {@code utility} is a kettle's shell not in steam service (WP6): a kettle's shell side that is no boiler
+     * unit ({@link BoilerCut#cut}), as one built for a reboiler registers.
+     */
+    private boolean reboilerKettle(ColumnUnit u,Utility utility) {
+        for(long side:sides(u,utility)) {
+            var reg=topology.active().get(side);var heat=reg==null?null:reg.device().heat();
+            if(heat!=null&&heat.unit()==com.wormzjl.icheme.science.equipment.HeatSides.Unit.KETTLE&&heat.side()==com.wormzjl.icheme.science.equipment.HeatSides.Side.SHELL&&!BoilerCut.cut(reg))return true;
+        }
+        return false;
+    }
+    /** {@code step} with each short pumparound whose kettle is in reboiler service named so in its notice (WP6). */
+    private ColumnCycle.Step kettleService(ColumnUnit u,ColumnCycle.Step step) {
+        List<Condition.Active> out=null;
+        for(int i=0;i<step.conditions().size();i++) {
+            var c=step.conditions().get(i);
+            if(c.condition()!=Condition.PUMPAROUND_SHORT||!reboilerKettle(u,Utility.pumparound(c.index())))continue;
+            if(out==null)out=new ArrayList<>(step.conditions());
+            out.set(i,new Condition.Active(c.condition(),c.value(),c.index(),String.format(Locale.ROOT,
+                    "pumparound %d's kettle is in reboiler service, not steam service: it takes %.0f %% of its duty, the condenser the rest",c.index()+1,100*c.value()),c.outlet()));
+        }
+        return out==null?step:new ColumnCycle.Step(step.alpha(),step.feed(),step.steam(),step.products(),step.reboiler(),step.pumparounds(),step.condenser(),step.solvedCondenser(),List.copyOf(out));
     }
     /** A cycle's {@code joule} owed to {@code utility} at {@code tick} (column sign reversed), and each side's heat rate for a valve the column sets (U2). */
     private void owed(Run r,ColumnUnit u,long tick,Utility utility,double joule) {
@@ -2250,13 +2276,18 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         return served!=null&&served.utility().kind()==Utility.Kind.PUMPAROUND;
     }
     /**
-     * Whether the column that owes boiler {@code boiler} has cycled through online tick {@code tick} (WP6): the unit's cycle at
-     * the tick reads every owe dated at or before it. True where no running column owes it.
+     * Whether boiler {@code boiler}'s cycle at online tick {@code tick} may read what its column owes it (WP6): the unit then
+     * reads every owe dated at or before the tick. It waits only while a running column that can owe heat has a cycle due at or
+     * before the tick. A column that is not running, or not yet cycling, owes nothing, and the drum cycles on with no heat:
+     * no run; or no table in force and none due to apply by the tick (a first solve refused, or not yet asked: no pending, or
+     * one applying after the tick). A first solve due to apply by the tick with no answer yet is waited for, so a take depends on
+     * ticks only, not on when a worker answered.
      */
     public boolean cycledThrough(long boiler,long tick) {
         var served=utilitySides.get(PhysicalFluidTopology.sideIdentity(boiler));
         var r=served==null?null:runs.get(served.unit());
-        return r==null||r.nextCycle>tick-fence();
+        if(r==null||r.nextCycle>tick-fence())return true;
+        return r.table==null&&(r.pending==null||r.pending.applyAt()>tick-fence());
     }
     /**
      * Boiler {@code boiler} took {@code joule} (J, at least 0) of its pumparound's heat at online tick {@code tick} (WP6): out of

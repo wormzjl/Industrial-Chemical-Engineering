@@ -119,7 +119,7 @@ class EquipmentShapeCompatTest {
                 .withService(EquipmentShape.Service.STEAM_GENERATOR));
         // Shape fields 20 (steam generation batch, WP6): a column whose pumparound is cooled by a kettle in steam service.
         shapes.add(EquipmentShape.column(3, new ColumnTrays(20, 15, List.of(8), List.of(21), List.of(new ColumnTrays.Pumparound(8, 6)),
-                COMPONENTS.withCoolerKinds(List.of(ColumnComponents.CoolerKind.KETTLE))), Heading.EAST, EquipmentShape.minimumSkirt(3)));
+                COMPONENTS.withCoolerKinds(List.of(ColumnComponents.CoolerKind.KETTLE))), Heading.NORTH, EquipmentShape.minimumSkirt(3)));
         // Shape fields 20 (steam generation batch, WP4): a shell boiler fired by a fuel burner and an electric one (the solid
         // grate's is the kinds' loop's).
         double boiler = UnitDesign.of(Kind.SHELL_BOILER).startSize();int shell = UnitDesign.of(Kind.SHELL_BOILER).defaultLength(boiler);

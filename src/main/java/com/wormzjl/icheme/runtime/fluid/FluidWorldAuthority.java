@@ -97,6 +97,8 @@ public final class FluidWorldAuthority implements AutoCloseable {
     final DesalterCut desalters;
     /** The boiler units' accounts, port plans and cycles (steam generation batch, WP3). */
     final BoilerCut boilers;
+    /** The cooling towers' makeup and blowdown units (steam generation batch, WP7). */
+    final TowerCut towers;
     /** The pumps' health (W10b). */
     final MachineHealth health;
     /** The walls of constructed equipment (batch 2026-11-16-fouling-corrosion, WP2). */
@@ -252,7 +254,8 @@ public final class FluidWorldAuthority implements AutoCloseable {
             public boolean boiler(long device){return topology.boiler(device)!=null;}
             public long nextCycle(long boiler){return boilers.operation().nextCycle(boiler);}
         });
-        stills.refresh();runtime.coordinator().ports(IslandCoordinator.Ports.both(columns,IslandCoordinator.Ports.both(stills,IslandCoordinator.Ports.both(ejectors,IslandCoordinator.Ports.both(converters,IslandCoordinator.Ports.both(desalters,IslandCoordinator.Ports.both(boilers,new Separators(runtime.coordinator()))))))));
+        towers=new TowerCut(topology,runtime.coordinator(),registry::owner,model);
+        stills.refresh();runtime.coordinator().ports(IslandCoordinator.Ports.both(columns,IslandCoordinator.Ports.both(stills,IslandCoordinator.Ports.both(ejectors,IslandCoordinator.Ports.both(converters,IslandCoordinator.Ports.both(desalters,IslandCoordinator.Ports.both(boilers,IslandCoordinator.Ports.both(towers,new Separators(runtime.coordinator())))))))));
         stills.solves((pot,island,job,done)->{
             var at=registrations().get(pot);if(at==null)return false;
             var dimension=net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.DIMENSION,net.minecraft.resources.ResourceLocation.parse(at.device().position().dimension()));
@@ -408,6 +411,8 @@ public final class FluidWorldAuthority implements AutoCloseable {
     public Optional<WorldTopologyLedger.Registration> at(PhysicalFluidTopology.Position position){owned();return registry.at(position);}
     /** The boiler units (steam generation batch): their cycles' readings and the kettles' heat source are reads. */
     public BoilerCut boilers(){owned();return boilers;}
+    /** The cooling towers' makeup and blowdown units (WP7). */
+    public TowerCut towers(){owned();return towers;}
     /** The island holding device {@code id}'s node, or null for none (a cut unit's vessel has none). */
     public Long islandOf(long id){owned();return registry.owner(id);}
     /** The island holding a cut unit's port node {@code node} (its line's), null for none: the GameTests' read (steam generation batch, WP4). */
@@ -1084,6 +1089,88 @@ public final class FluidWorldAuthority implements AutoCloseable {
     public java.util.Set<Long> converterDevices(long vessel) {
         owned();var u=topology.converter(vessel);if(u==null)return java.util.Set.of();
         var ids=new java.util.HashSet<Long>();for(long id:new long[]{u.id(),u.drain(),u.fill()})if(id>0&&registrations().containsKey(id))ids.add(id);return ids;
+    }
+    /**
+     * A cooling tower's devices (steam generation batch, WP7, mechanism M2): its basin at {@code node} with its nozzles
+     * {@code ports} (the MAKEUP and BLOWDOWN nozzles left out: their hidden ports serve them), its volume, level height,
+     * geometry and tower; the MAKEUP and BLOWDOWN nozzles ({@code makeup}, {@code blowdown}: a nozzle's cell and outward face,
+     * null for none); and the two inside contacts the inner ports meet the basin through, {@code take} (LIQUID, the blowdown's
+     * void) and {@code give} (SPRAY, the makeup's generator, its water passing the fill).
+     */
+    public record TowerDevices(PhysicalFluidTopology.Position node,List<PhysicalFluidTopology.Port> ports,double volume,double levelHeight,
+                               com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry,com.wormzjl.icheme.science.fluid.network.CoolingTower tower,
+                               PhysicalFluidTopology.Port makeup,PhysicalFluidTopology.Port blowdown,PhysicalFluidTopology.Port take,PhysicalFluidTopology.Port give) {
+        /** The basin's ports: its nozzles, then the inner ports' inside contacts. */
+        public List<PhysicalFluidTopology.Port> all(){var all=new ArrayList<>(ports);all.add(take);all.add(give);return List.copyOf(all);}
+        /** Whether it has both nozzles its unit needs. */
+        public boolean served(){return makeup!=null&&blowdown!=null;}
+    }
+    /**
+     * Registers a cooling tower as one ledger event (WP7): its basin (open) and, where it has both nozzles, its four hidden
+     * ports, each a void or a generator behind a converter's valve in a port lane ({@link TowerCut}), then its unit. With
+     * {@code former} a registered basin, the refresh of that tower onto {@code d}: the basin keeps its identity, what it holds,
+     * its tower settings and its blowdown target; each port keeps its identity and moves; one it lacks registers afresh.
+     * Returns the basin and its ports.
+     */
+    public List<WorldTopologyLedger.Registration> placeTower(TowerDevices d,long former) {
+        owned();var formerBasin=former>0?registrations().get(former):null;
+        var nitrogen=FluidDeviceSpec.nitrogen(catalog).composition();
+        var edits=new ArrayList<WorldTopologyLedger.Edit>();var placed=new ArrayList<WorldTopologyLedger.Registration>();
+        long next=topology.nextIdentity();long basin;
+        var ports=d.served()?d.all():d.ports();
+        if(formerBasin!=null&&formerBasin.device().kind()==TopologyCompiler.Kind.RESERVOIR) {
+            basin=former;var s=formerBasin.spec();
+            var spec=new FluidDeviceSpec(d.volume(),s.temperature(),s.pressure(),s.composition(),s.solids(),d.levelHeight(),true,d.geometry(),s.tower()!=null?s.tower():d.tower())
+                    .withBreached(s.breached()).withMetallurgy(s.metallurgy()).withContents(s.contents()).withTowerTds(s.towerTds());
+            var vessel=new WorldTopologyLedger.Registration(formerBasin.device().withPlacement(d.node(),ports),spec,Math.addExact(formerBasin.revision(),1));
+            placed.add(vessel);edits.add(new WorldTopologyLedger.Edit(former,vessel));
+        } else {
+            basin=next++;
+            var device=PhysicalFluidTopology.Device.builder(basin,d.node(),TopologyCompiler.Kind.RESERVOIR,PhysicalFluidTopology.Direction.NORTH,
+                    new PipeResistance.Geometry(1,.05,PipeResistance.DEFAULT_ROUGHNESS_METRES,0),new FlowControl.Passive()).ports(ports).build();
+            var spec=new FluidDeviceSpec(d.volume(),298.15,com.wormzjl.icheme.science.fluid.solver.PhaseLayout.AMBIENT_PRESSURE,nitrogen,SlurryFeed.NONE,d.levelHeight(),true,d.geometry(),d.tower());
+            var vessel=new WorldTopologyLedger.Registration(device,spec,0);placed.add(vessel);edits.add(new WorldTopologyLedger.Edit(basin,vessel));
+        }
+        var u=topology.tower(basin);
+        if(!d.served()) {
+            // A tower drawn without both nozzles has no unit: its ports, if any, leave with it.
+            if(u!=null)for(long id:u.ports())if(registrations().containsKey(id))edits.add(new WorldTopologyLedger.Edit(id,null));
+            submit(edits,next);
+            return placed;
+        }
+        long[] ids=u==null?new long[4]:new long[]{u.makeupIn(),u.makeupGive(),u.blowdownTake(),u.blowdownOut()};
+        var contacts=List.of(d.makeup(),d.give(),d.take(),d.blowdown());
+        for(int k=0;k<4;k++) {
+            var r=ids[k]>0?registrations().get(ids[k]):null;
+            var want=towerPort(r==null?next:ids[k],contacts.get(k),k==1||k==2,k%2==0?TopologyCompiler.Kind.VOID:TopologyCompiler.Kind.GENERATOR,nitrogen);
+            if(r==null){ids[k]=next++;placed.add(want);edits.add(new WorldTopologyLedger.Edit(ids[k],want));continue;}
+            var moved=new WorldTopologyLedger.Registration(r.device().withPlacement(want.device().position(),want.device().ports()).withGeometry(want.device().geometry()),r.spec(),Math.addExact(r.revision(),1));
+            placed.add(moved);edits.add(new WorldTopologyLedger.Edit(ids[k],moved));
+        }
+        // The unit is staged first: the islands this event compiles end their slices at its cycles from their first schedule.
+        var unit=u==null?TowerUnit.empty(basin,ids[0],ids[1],ids[2],ids[3],model.components().size()):u.withPorts(ids[0],ids[1],ids[2],ids[3]);
+        towers.stage(unit);
+        submit(edits,next);
+        towers.install(unit);
+        return placed;
+    }
+    /**
+     * A tower's hidden port meeting {@code contact}: an inner port ({@code inside}) in the port lane of the next cell, facing
+     * back, as a converter's; an outer one in the port lane of its nozzle's own cell, facing out, so the player's line meets it.
+     */
+    private static WorldTopologyLedger.Registration towerPort(long id,PhysicalFluidTopology.Port contact,boolean inside,TopologyCompiler.Kind kind,double[] nitrogen) {
+        var face=inside?PhysicalFluidTopology.opposite(contact.face()):contact.face();
+        var cell=(inside?contact.cell().offset(contact.face()):contact.cell()).withLane(PhysicalFluidTopology.PORT_LANE);
+        var device=PhysicalFluidTopology.Device.builder(id,cell,kind,face,new PipeResistance.Geometry(1,.1,PipeResistance.DEFAULT_ROUGHNESS_METRES,0),FlowControl.ControlValve.converter())
+                .ports(List.of(new PhysicalFluidTopology.Port(cell,face,com.wormzjl.icheme.science.fluid.network.PassiveNetwork.PhasePort.BULK))).build();
+        double pressure=kind==TopologyCompiler.Kind.VOID?TowerCut.VOID_PRESSURE:TowerCut.GENERATOR_PRESSURE;
+        return new WorldTopologyLedger.Registration(device,new FluidDeviceSpec(1,298.15,pressure,nitrogen),0);
+    }
+    /** The identities of the tower whose basin is {@code basin}: its basin and its registered hidden ports. */
+    public java.util.Set<Long> towerDevices(long basin) {
+        owned();var ids=new java.util.HashSet<Long>();if(registrations().containsKey(basin))ids.add(basin);
+        var u=topology.tower(basin);if(u!=null)for(long id:u.ports())if(registrations().containsKey(id))ids.add(id);
+        return ids;
     }
     /** A Forge fluid's tags in the fluid registry, without the hash; none for an id that names no fluid. */
     static Set<String> fluidTags(String fluid) {
@@ -2208,6 +2295,8 @@ public final class FluidWorldAuthority implements AutoCloseable {
         // So does a cut desalter's generator whose account holds a compound its island lacks (the island cut).
         desalters.grow(edits->submit(edits,topology.nextIdentity()));
         boilers.grow(edits->submit(edits,topology.nextIdentity()));
+        // So does a tower's generator whose account holds a compound its island lacks (WP7).
+        towers.grow(edits->submit(edits,topology.nextIdentity()));
         // So does a vessel holding the ions of an acid or base its island does not list (WP4b-2, Reactions.ions).
         reactions.grow(edits->submit(edits,topology.nextIdentity()));
         // A converter's queued settings (W4), each a fact its island reads at its next slice.
@@ -3045,6 +3134,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
             var column=columns==null?Set.<String>of():columns.compounds(port);var still=stills==null?Set.<String>of():stills.compounds(port);
             var converter=converters==null?Set.<String>of():converters.compounds(port);
             if(boilers!=null&&boilers.holds(port))return boilers.compounds(port);
+            if(towers!=null&&towers.holds(port))return towers.compounds(port);
             if(desalters!=null&&UnitPorts.slot(port)>=0)return desalters.compounds(port);
             if(still.isEmpty()&&converter.isEmpty())return column;if(column.isEmpty()&&converter.isEmpty())return still;if(column.isEmpty()&&still.isEmpty())return converter;
             var all=new java.util.TreeSet<>(column);all.addAll(still);all.addAll(converter);return all;
