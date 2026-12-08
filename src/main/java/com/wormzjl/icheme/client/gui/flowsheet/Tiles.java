@@ -52,7 +52,9 @@ public final class Tiles {
                     new Tile("desalter", Symbol.LYING, true), new Tile("storage_tank", Symbol.TANK, true), new Tile("adsorber", Symbol.ADSORBER, false), new Tile("cyclone", Symbol.CYCLONE, false),
                     // The batch still (batch 2026-11-09-batch-distiller): lit since W7, on its own symbol (owner O4).
                     new Tile("batch_still", Symbol.STILL, true))),
-            new Category("heat", List.of(new Tile("exchanger", Symbol.EXCHANGER, true), new Tile("kettle", Symbol.KETTLE, true), new Tile("cooler", Symbol.AIR_COOLER, true), new Tile("fired_heater", Symbol.HEATER, true),
+            new Category("heat", List.of(new Tile("exchanger", Symbol.EXCHANGER, true), new Tile("kettle", Symbol.KETTLE, true),
+                    // The shell boiler (batch 2026-12-04-steam-generation WP9): on the lying drum's symbol until its own is baked.
+                    new Tile("shell_boiler", Symbol.LYING, true), new Tile("cooler", Symbol.AIR_COOLER, true), new Tile("fired_heater", Symbol.HEATER, true),
                     new Tile(CoolingTowerUnit.INDUCED, Symbol.INDUCED_TOWER, true), new Tile(CoolingTowerUnit.NATURAL, Symbol.COOLING_TOWER, true), new Tile("flare", Symbol.FLARE, true),
                     // A chimney (batch 2026-11-10-chimney): on the flare's stack symbol until its own is baked.
                     new Tile("chimney", Symbol.FLARE, true))),
@@ -154,6 +156,7 @@ public final class Tiles {
             case "desalter" -> "V";
             case "storage_tank" -> "TK";
             case "exchanger", "kettle", "cooler" -> "E";
+            case "shell_boiler" -> "B";
             case CoolingTowerUnit.INDUCED, CoolingTowerUnit.NATURAL -> "CT";
             case "fired_heater" -> "H";
             case "flare" -> "FL";

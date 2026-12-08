@@ -138,6 +138,15 @@ public final class ExchangerSizing {
          * @param shellOut on a kettle, what leaves it
          */
         public static @Nullable Load of(boolean kettle, FlowStream tubeIn, FlowStream tubeOut, FlowStream shellIn, FlowStream shellOut, DesignBasis basis, FlowThermo thermo, MixtureViscosity.Workspace scratch) {
+            return of(kettle, tubeIn, tubeOut, shellIn, shellOut, basis, thermo, scratch, 0);
+        }
+
+        /**
+         * {@link #of(boolean,FlowStream,FlowStream,FlowStream,FlowStream,DesignBasis,FlowThermo,MixtureViscosity.Workspace)} with a
+         * kettle's pool rated at {@code poolFouling} m²K/W: 0 for a reboiler, whose pool grows none; a kettle in steam service's
+         * drum scale at its design deposit (batch 2026-12-04-steam-generation WP9, {@link SteamGeneratorSizing#KETTLE_SCALE}).
+         */
+        public static @Nullable Load of(boolean kettle, FlowStream tubeIn, FlowStream tubeOut, FlowStream shellIn, FlowStream shellOut, DesignBasis basis, FlowThermo thermo, MixtureViscosity.Workspace scratch, double poolFouling) {
             double heat = tubeOut.enthalpy() - tubeIn.enthalpy();
             if (tubeIn.empty() || shellIn.empty() || heat == 0) return null;
             boolean tubeHot = heat < 0;
@@ -150,7 +159,7 @@ public final class ExchangerSizing {
             Curves curves=null;
             // Each side rated dirty at its service's design deposit (WP5), so the unit sent to the block meets its duty fouled.
             var standard = SheetMetallurgy.standard(thermo);
-            double tubeFouling = SheetMetallurgy.designFouling(standard, tubeIn, tubeOut, thermo), shellFouling = kettle ? 0 : SheetMetallurgy.designFouling(standard, shellIn, shellOut, thermo);
+            double tubeFouling = SheetMetallurgy.designFouling(standard, tubeIn, tubeOut, thermo, basis.waterHardness()), shellFouling = kettle ? poolFouling : SheetMetallurgy.designFouling(standard, shellIn, shellOut, thermo, basis.waterHardness());
             if (hotIn.temperature() > coldIn.temperature()) {
                 var hot = ExchangerRating.side(thermo, hotIn, coldIn.temperature(), hotIn.temperature()).at(flow).fouled(tubeHot ? tubeFouling : shellFouling);
                 var cold = ExchangerRating.side(thermo, coldIn, coldIn.temperature(), hotIn.temperature()).at(flow).fouled(tubeHot ? shellFouling : tubeFouling);
@@ -216,12 +225,28 @@ public final class ExchangerSizing {
      * {@link Limit#AUTO_SPARE}: one more shell where fewer cannot hold the spare. No load, no size.
      */
     public static Selection.Choice<Size> auto(@Nullable Load load) {
+        return auto(load, size -> List.of());
+    }
+
+    /** {@link #rate} with {@code more}'s readings of the size beside its own: a kettle in steam service's drum rows (WP9). */
+    public static Rating rate(@Nullable Load load, Size size, java.util.function.Function<Size, List<Reading>> more) {
+        var rating = rate(load, size);
+        if (load == null) return rating;
+        var extra = more.apply(size);
+        if (extra.isEmpty()) return rating;
+        var readings = new ArrayList<>(rating.readings());
+        readings.addAll(extra);
+        return new Rating(readings, rating.values());
+    }
+
+    /** {@link #auto(Load)} on {@link #rate(Load, Size, java.util.function.Function)}. */
+    public static Selection.Choice<Size> auto(@Nullable Load load, java.util.function.Function<Size, List<Reading>> more) {
         if (load == null) return Selection.Choice.none();
         var loads=new java.util.EnumMap<ExchangerType,Load>(ExchangerType.class);
         for(var type:load.kettle()?List.of(ExchangerType.STANDARD):ExchangerType.CATALOG)loads.put(type,load.forType(type));
         var spare=new ArrayList<Size>();var rest=new ArrayList<Size>();
         for(var size:load.kettle()?KETTLES:EXCHANGERS)(size.surface()>=Selection.spared(loads.get(size.type()).needed())?spare:rest).add(size);
         spare.addAll(rest);
-        return Selection.smallest(spare,size->rate(loads.get(size.type()),size));
+        return Selection.smallest(spare,size->rate(loads.get(size.type()),size,more));
     }
 }
