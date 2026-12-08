@@ -322,6 +322,28 @@ public final class DesalterCut implements IslandCoordinator.Ports {
             if(moved||bounded)coordinator.portWake(island,tick);
         }
     }
+    /** The read key of the set inlet {@code nozzle}'s plan used: its port identity with bit 62 flipped, which no port identity has. */
+    private static long setKey(long desalter,Nozzle nozzle){return identity(desalter,nozzle,true)^(1L<<62);}
+    /** The set an inlet's plan multiplies by its room: the crude set or the wash ratio, 0 where the unit takes nothing. */
+    private double inletSet(long desalter,Nozzle nozzle,WorldTopologyLedger.Registration r) {
+        if(!cut(r)||!(pressureSet(desalter,r.spec())>0))return 0;
+        return nozzle==Nozzle.CRUDE?feedSet(desalter,r.spec()):ratioSet(desalter,r.spec());
+    }
+    /** Each inlet island whose plan used another set than the unit's now (a control loop's plan) solves against the new one. */
+    private void setsMoved() {
+        if(topology.desalters().isEmpty())return;
+        long now=topology.onlineTick();
+        for(long d:List.copyOf(topology.desalters().keySet())) {
+            var r=topology.active().get(d);if(r==null)continue;
+            for(var nozzle:new Nozzle[]{Nozzle.CRUDE,Nozzle.WASH}) {
+                double set=inletSet(d,nozzle,r);
+                for(var read:coordinator.portReaders(setKey(d,nozzle)).entrySet()) {
+                    double was=read.getValue();
+                    if(Math.abs(set-was)>DEADBAND*Math.max(Math.abs(set),Math.abs(was)))coordinator.portWake(read.getKey(),now);
+                }
+            }
+        }
+    }
     /** What island {@code island}'s plan read of account {@code key} (state, the island's). */
     private void read(long island,Key key,double value){coordinator.portRead(island,identity(key.desalter,key.nozzle,true),value);}
     /** A plan's bound on its own account (kg; the island's state, on the near port's identity): an outlet's take over one cycle
@@ -408,6 +430,8 @@ public final class DesalterCut implements IslandCoordinator.Ports {
         operation.unit(d);
         if(!p.generator()) {
             // An inlet's void: its valve takes the crude set (the wash its ratio of the crude account's arrivals) times its room.
+            // The set it planned with is a read too: a control loop's plan moves it with no booking ({@link #setsMoved}).
+            coordinator.portRead(island,setKey(d,p.nozzle),inletSet(d,p.nozzle,r));
             double target=0;
             if(cut(r)&&pressureSet(d,r.spec())>0) {
                 var spec=r.spec();
@@ -570,6 +594,7 @@ public final class DesalterCut implements IslandCoordinator.Ports {
         // The writers a ready check found behind: the coordinator's answer here (it may materialise a certified island).
         if(!waits.isEmpty()){var asked=List.copyOf(waits);waits.clear();for(var w:asked)if(coordinator.through(w.island,w.tick))passed.merge(w.island,w.tick,Math::max);}
         operation.decide();
+        setsMoved();
         cycled();
         flushWakes();
         prune();retire();
