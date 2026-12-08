@@ -3004,7 +3004,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
         @Override public Set<String> portCompounds(long port){
             var column=columns==null?Set.<String>of():columns.compounds(port);var still=stills==null?Set.<String>of():stills.compounds(port);
             var converter=converters==null?Set.<String>of():converters.compounds(port);
-            if(desalters!=null&&DesalterCut.port(port)!=null)return desalters.compounds(port);
+            if(desalters!=null&&UnitPorts.slot(port)>=0)return desalters.compounds(port);
             if(still.isEmpty()&&converter.isEmpty())return column;if(column.isEmpty()&&converter.isEmpty())return still;if(column.isEmpty()&&still.isEmpty())return converter;
             var all=new java.util.TreeSet<>(column);all.addAll(still);all.addAll(converter);return all;
         }

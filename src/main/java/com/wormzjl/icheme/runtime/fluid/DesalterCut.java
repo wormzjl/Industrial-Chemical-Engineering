@@ -52,14 +52,12 @@ public final class DesalterCut implements IslandCoordinator.Ports {
     static final double TRACE_KG=1e-6;
     /** A planned mass within this share of the one a reader read leaves its plan where it stands (no wake). */
     static final double DEADBAND=com.wormzjl.icheme.science.fluid.network.PassiveStepSolver.VALVE_DEADBAND;
-    private static final long BASE=Long.MIN_VALUE/128;
-    private static final long RELIEF_BASE=BASE/2;
 
     /**
      * The compiled node of desalter {@code desalter}'s {@code nozzle}: its line's end ({@code far}). The vessel's side ({@code far}
      * false) was island D's near node in the island cut and is no node of a unit; its identity stays reserved.
      */
-    public static long identity(long desalter,Nozzle nozzle,boolean far){return BASE+8*desalter+2L*nozzle.ordinal()+(far?0:1);}
+    public static long identity(long desalter,Nozzle nozzle,boolean far){return UnitPorts.identity(desalter,nozzle.ordinal(),far);}
     /** A port node: its desalter and its nozzle; {@code far} always true for a unit's node. */
     public record Port(long desalter,Nozzle nozzle,boolean far) {
         /** Whether it gives into its line (an outlet's); else it takes from it (an inlet's). */
@@ -69,14 +67,13 @@ public final class DesalterCut implements IslandCoordinator.Ports {
     }
     /** The port node {@code node} names, or null for any other node (a unit has only far nodes). */
     public static Port port(long node) {
-        if(node<BASE+8||node>=BASE/2)return null;
-        long x=node-BASE;if(x%2!=0)return null;
-        return new Port(x/8,Nozzle.values()[(int)(x%8)/2],true);
+        int slot=UnitPorts.slot(node);if(slot<0)return null;
+        return new Port(UnitPorts.device(node),Nozzle.values()[slot],true);
     }
     /** A fitted safety outlet's boundary is separate from the four process accounts. */
-    public static long reliefPort(long desalter){return RELIEF_BASE+desalter;}
+    public static long reliefPort(long desalter){return UnitPorts.reliefPort(desalter);}
     /** The desalter owning this safety outlet boundary, or zero for another node. */
-    public static long reliefOwner(long node){return node>RELIEF_BASE&&node<RELIEF_BASE/2?node-RELIEF_BASE:0;}
+    public static long reliefOwner(long node){return UnitPorts.reliefOwner(node);}
     /** Whether {@code r} is a desalter unit: a vessel with grids (option O-a (a1): every one; one with no set takes nothing). */
     public static boolean cut(WorldTopologyLedger.Registration r){return r!=null&&r.device().kind()==TopologyCompiler.Kind.RESERVOIR&&r.spec().gridArea()>0;}
     /** The pressure a port node stands at, Pa: its vessel's set {@code set} (the ambient where it has none). */

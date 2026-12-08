@@ -591,7 +591,7 @@ public final class PhysicalFluidTopology {
             return new CutConnection(DesalterCut.identity(device.id, nozzle, true), nozzle.inlet, FlowControl.ControlValve.port());
         }
         if (guards(device, cell, face, reliefs) && unitVessel(device, outlets))
-            return new CutConnection(DesalterCut.reliefPort(device.id), false, new FlowControl.PressureValve(reliefs.get(device.id).pressure()));
+            return new CutConnection(UnitPorts.reliefPort(device.id), false, new FlowControl.PressureValve(reliefs.get(device.id).pressure()));
         return null;
     }
     /**
@@ -852,7 +852,7 @@ public final class PhysicalFluidTopology {
             // reaches it (junction, PassiveNetwork.placeholderJunction).
             // A cut desalter's port node stands at the ambient too (DesalterCut.boundaries; batch 2026-11-26-desalter-unit, step
             // 5): its state is a pressure, never what its account gives, and it is its island's first boundary.
-            var first=boundaryStates.get(boundaries.getFirst());boolean ambient=first.empty()||DesalterCut.port(first.id())!=null||DesalterCut.reliefOwner(first.id())!=0;
+            var first=boundaryStates.get(boundaries.getFirst());boolean ambient=first.empty()||UnitPorts.owner(first.id())!=0;
             var boundarySeed=first.state();
             var seed=boundarySeed.solids().empty()?boundarySeed:boundarySeed.withSolids(com.wormzjl.icheme.science.fluid.state.SolidInventory.EMPTY);
             var reservoirs=new ArrayList<PassiveNetwork.Reservoir>();var indices=new HashMap<Long,Integer>();
@@ -896,7 +896,7 @@ public final class PhysicalFluidTopology {
                     int from=reliefStart?a:b,to=reliefStart?b:a;var fromPort=reliefStart?startPort:endPort;var farPort=reliefStart?endPort:startPort;
                     var valve=(FlowControl)guardLaws.get(guardedLink.id());
                     // The cut desalter has a prescribed pressure and no overpressure discharge account.
-                    int reliefCut = DesalterCut.reliefOwner(reservoirs.get(from).id()) != 0 ? 3 : 0;
+                    int reliefCut = UnitPorts.reliefOwner(reservoirs.get(from).id()) != 0 ? 3 : 0;
                     boolean farSink=far!=null&&(far.valvedSink()&&!far.flare()||far.kind==TopologyCompiler.Kind.RESERVOIR&&blanketLinks.contains(farLink.id()));
                     boolean farDriven=far!=null&&(far.stillOutlet()||far.actuator()&&outletLinks.contains(farLink.id()));
                     // A desalter's inlet valve (D7) passes into the vessel: its half runs from the middle junction to it.

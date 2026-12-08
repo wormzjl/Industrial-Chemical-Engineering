@@ -6,6 +6,7 @@ import com.wormzjl.icheme.runtime.fluid.DesalterCut;
 import com.wormzjl.icheme.runtime.fluid.FluidWorldAuthority;
 import com.wormzjl.icheme.runtime.fluid.IslandCoordinator;
 import com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology;
+import com.wormzjl.icheme.runtime.fluid.UnitPorts;
 import com.wormzjl.icheme.science.assembly.AssemblyReport;
 import com.wormzjl.icheme.science.assembly.Blueprint;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
@@ -464,7 +465,7 @@ final class PlantSources {
     }
 
     static PlantSheet.@Nullable Node desalterNode(long id, Map<Long, String> tileOf) {
-        long relief = DesalterCut.reliefOwner(id);
+        long relief = UnitPorts.reliefOwner(id);
         if (relief > 0) {
             String tile = tileOf.get(relief);
             return tile == null ? PlantSheet.Node.open(id, "") : new PlantSheet.Node(id, tile, "relief", "");

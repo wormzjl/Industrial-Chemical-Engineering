@@ -380,10 +380,7 @@ public final class PhysicalRegistry {
     public Long owner(long device){return owners.get(device);}
     /** The island that holds a cut desalter's process or safety outlet boundary, or null. */
     public Long portOwner(long node){return portOwners.get(node);}
-    private static long desalterPortOwner(long node) {
-        var process=DesalterCut.port(node);
-        return process==null?DesalterCut.reliefOwner(node):process.desalter();
-    }
+    private static long desalterPortOwner(long node){return UnitPorts.owner(node);}
     /**
      * {@code islands} with every island of each desalter unit one of them holds a port node of: the unit's vessel is no
      * node, so its port islands are one connected component of the registry through it, and an event that changes one
@@ -743,7 +740,7 @@ public final class PhysicalRegistry {
     private List<String> compounds(PhysicalFluidTopology.Island island,Set<Long> affected,Set<Long> split,Map<Long,IslandSets.Origin> origins) {
         var set=IslandSets.held(island.graph(),model,origins);
         // A cut desalter's generator delivers what its accounts hold (DesalterCut.compounds), as a column outlet does.
-        for(var node:island.graph().reservoirs())if(DesalterCut.port(node.id())!=null)set.addAll(host.portCompounds(node.id()));
+        for(var node:island.graph().reservoirs())if(UnitPorts.slot(node.id())>=0)set.addAll(host.portCompounds(node.id()));
         for(long device:island.physicalIds()) {
             // W3b option A: a column or still outlet names Water whatever its account holds now, so its island is wet.
             if(fixedDevice(device)){set.addAll(host.portCompounds(device));continue;}
