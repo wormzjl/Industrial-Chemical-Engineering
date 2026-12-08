@@ -262,7 +262,7 @@ public final class TowerCut implements IslandCoordinator.Ports {
             if(back>0)topology.minted(PortAccounts.back(n));
             double came=-joule;
             for(var c:solid.crystals()){var crystal=c.material().crystal();int i=axis.indexOf(crystal.component());arrived[i]+=c.massKg()/weights[i];came+=c.massKg()*crystal.energyOffset();}
-            var inert=solid.withoutCrystals();var taken=kept==null?null:tag!=null&&tag[1]!=null?tag[1]:none();
+            var inert=solid.withoutCrystals();var taken=kept==null?null:PortAccounts.arrived(tags,tag,axis.size());
             for(int i=0;i<held.length;i++)held[i]+=arrived[i];energy+=came;stock=stock.plus(inert);if(kept!=null)kept=kept.plus(taken);
             if(port==u.blowdownTake()&&taken!=null)run.taken+=tds(taken.kg(),water);
         } else {
