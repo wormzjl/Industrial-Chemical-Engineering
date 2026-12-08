@@ -2393,3 +2393,17 @@ From the batch tip `2c4b598c6` (main 0.41.0 merged in). Followed the `merge-prep
 - **Read in the code, for the main thread** (candidates, not tested): `FLAME_OUT` is in `EquipmentAlarm.BOILER` and
   offered as a fired boiler's channel, but no boiler code raises it; the `BOILER:` channels may be offered only where
   the binding's node 0 is the drum, and a kettle in steam service registers its tubes first.
+- **F7** `aa98db466`: the state format row (line 12) names `TowerUnit.State` beside `BoilerUnit.State`.
+- **The final lane, once, at `4c1bd1f22`** (main `7e4087325`; no other Gradle run, no dev client; console log in the
+  worktree's `tmp/wp11-lane/`, the lane folder `tmp/merge-lane/head/`). Selection: test 636/802, holdGates 12/12,
+  columnGates 84/88, equipmentGates 37/44, no FULL.
+  - Tests: 5004 run, 2 failed, both missing or overlong English lines, not translation lines:
+    `UnitTextTest.everyUnitsWordsFitTheirScreens` ("no gui.icheme.vessel.unit_support.shell_boiler": en_us has no
+    support line for the shell boiler, WP4) and `TutorialTextTest.everyTextHasItsEnglishLineWithinTheLimits`
+    (`tutorial.icheme.guide.steam.towers` over 25 words and over 2 sentences, the towers step as reworded in
+    `1b8448237`). `LanguageFilesTest` and the three Chinese flowsheet gates passed. No JVM crash, no heap failure.
+  - chain-100 exact (deviation 0 on every measure). The 33 junction lines and `MIXED_GAS_COST` printed; no stored
+    junction file in the 0.41.0 lane folder to compare with.
+  - GameTests: all 187 required passed.
+  - Campaign: cold 16 of 18 clean (226 E6, 514 E8), coking 30 of 36 (6 E1; 246, 279, 431, 621, 908 E5), bundled 14 of
+    14. The same seeds and classes as the 0.41.0 lane (`valve-law-seed156-5d1cc1`): no new hold, so no replay.
