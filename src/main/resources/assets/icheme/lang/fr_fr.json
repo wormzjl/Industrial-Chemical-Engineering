@@ -1079,7 +1079,7 @@
   "gui.icheme.vessel.kettle_steam_service": "Service vapeur : la calandre produit de la vapeur à partir de son eau d'alimentation, le courant des tubes la chauffe",
   "gui.icheme.vessel.shell_boiler": "%s m de diamètre, %s m de long, contient %s m³",
   "gui.icheme.vessel.shell_boiler.rating": "Puissance %s MW, surface chauffée %s m²",
-  "gui.icheme.vessel.shell_boiler.heater.solid": "Grille à combustible solide alimentée depuis sa fente ; cheminée sur la boîte à fumée arrière",
+  "gui.icheme.vessel.shell_boiler.heater.solid": "Grille à combustible solide chargée par sa fente ; cheminée à l'arrière",
   "gui.icheme.vessel.shell_boiler.heater.fuel": "Brûleur à combustible sur le fond avant, piquage de combustible en dessous ; cheminée sur la boîte à fumée arrière",
   "gui.icheme.vessel.shell_boiler.heater.electric": "Résistances électriques alimentées au coffret de service",
   "gui.icheme.vessel.bay": "Baie %s × %s m, face du faisceau %s m²",

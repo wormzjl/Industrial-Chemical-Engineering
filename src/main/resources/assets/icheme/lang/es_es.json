@@ -1079,7 +1079,7 @@
   "gui.icheme.vessel.kettle_steam_service": "Servicio de vapor: la carcasa produce vapor con su agua de alimentación, que calienta la corriente de los tubos",
   "gui.icheme.vessel.shell_boiler": "%s m de diámetro, %s m de largo, capacidad %s m³",
   "gui.icheme.vessel.shell_boiler.rating": "Potencia %s MW, área %s m²",
-  "gui.icheme.vessel.shell_boiler.heater.solid": "Parrilla de combustible sólido alimentada desde su ranura; chimenea en la caja de humos trasera",
+  "gui.icheme.vessel.shell_boiler.heater.solid": "Parrilla de combustible sólido cargada por su ranura; chimenea trasera",
   "gui.icheme.vessel.shell_boiler.heater.fuel": "Quemador en la placa frontal, tobera de combustible debajo; chimenea en la caja de humos trasera",
   "gui.icheme.vessel.shell_boiler.heater.electric": "Resistencias eléctricas alimentadas en la caja de servicio",
   "gui.icheme.vessel.bay": "Bahía %s × %s m, cara del haz %s m²",
