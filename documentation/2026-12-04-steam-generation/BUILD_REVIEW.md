@@ -1240,9 +1240,20 @@ Development runs of the new cases, by name (at `5ea1a69f9`, D2 C):
 | run 2 | `5ea1a69f9` | the same tasks and options | all green: test 561 classes, 3655 tests; holdGates 11 classes, 65 tests; equipmentGates up to date (Gradle kept run 1's 41 classes, 422 tests) |
 | selection | after the merge | `select --since 5ea1a69f9`: 1276 lines (test 780/791, columnGates 84/88, the regression): the merge's own changes; not run (owner: no tests on a branch merge) | |
 | selection | `b39d3051c` (before the commit) | `select --since 2c36273ba` (the merge): test 255/791, holdGates 1/12, equipmentGates 1/44; no FULL | 357 lines |
-| run 3 | the same | `test holdGates equipmentGates`, the same options | test 1710 tests, 5 failed; holdGates and equipmentGates green. Failed: the new KettleSteamTest case (19 gives in 20 cycles: the drum's first cycle after the fill gives nothing; fixed with a first cycle uncounted); `SimulatorColumnsTest` (2) and `SizingPageTest` (1) `...InChinese`: WP9's keys with no `zh_cn` line, the translation commit's; `FluidCheckpointCodecTest.aStateNamesItsTagsSoAnAddedTagLoadsExactlyAndARemovedOneSendsTheLoadToTheFacts`: it removes `solutes/hardness.json` and Q7's `reactions/hardness_in_water.json` then names an unknown tag (the batch's, not WP6's) |
+| run 3 | the same | `test holdGates equipmentGates`, the same options | test 1710 tests, 5 failed; holdGates and equipmentGates green. Failed: the new KettleSteamTest case (19 gives in 20 cycles; candidate, read: `nextCycle` reads `Long.MAX_VALUE` until the unit's run exists, so the loop counted the run's creation as a cycle; the test now leaves its first cycle uncounted); `SimulatorColumnsTest` (2) and `SizingPageTest` (1) `...InChinese`: WP9's keys with no `zh_cn` line, the translation commit's; `FluidCheckpointCodecTest.aStateNamesItsTagsSoAnAddedTagLoadsExactlyAndARemovedOneSendsTheLoadToTheFacts`: it removes `solutes/hardness.json` and Q7's `reactions/hardness_in_water.json` then names an unknown tag (the batch's, not WP6's) |
 | run 4 | `1eeb0c9e6` | the edited classes and the gate classes that load them (select's picks of `KettleSteamTest` and `equipmentGates`) | all green: KettleSteamTest 6 tests; equipmentGates 7 classes, 83 tests |
 
 A Gradle rule broken: three builds ran on the machine during one compile (D2 C) (my count read 2 and the compile started anyway; every later run waited for fewer than two).
+
+Open after step 3:
+- Not run joined: no test runs a real column and a real steam-service kettle together (`PumparoundKettleHeat.give`,
+  `ColumnOperation.serves` on a real shell registration, the two waits). Read, not run: the world's pumparound side list
+  (`FluidWorldAuthority.utilitySides`) takes any side outside the column whose heat partner it holds, so a boiler shell
+  qualifies; `taken` of 0, or for a column with no run, returns before it books.
+- A column that does not cycle (awaiting its first solve) holds the drum's cycle until it does, as WP5's held tube island does.
+- `PA_KETTLE` checks the kind, not the service: a reboiler-service kettle fills it and cools as an exchanger's shell
+  would; the steam path needs the player's STEAM_GENERATOR service. The sheet's export sets no service (nor does WP9's
+  kettle).
+- The `shapes-20.snbt` line for a pumparound kettle column (above).
 
 Due later: the GameTests and the campaign (select's STEP lines; `ColumnOperation` changed) are the final lane's.
