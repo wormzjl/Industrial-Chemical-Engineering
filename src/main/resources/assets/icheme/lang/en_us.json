@@ -1562,6 +1562,7 @@
   "gui.icheme.assembly.wanted.pump": "a centrifugal pump",
   "gui.icheme.assembly.wanted.inline_pump": "an in-line pump on the pipe",
   "gui.icheme.assembly.wanted.pa_cooler": "a heat exchanger, the pumparound on its shell side",
+  "gui.icheme.assembly.wanted.pa_kettle": "a kettle in steam service, the pumparound in its tubes",
   "gui.icheme.assembly.wanted.reboiler": "a kettle reboiler",
   "gui.icheme.assembly.found.drum": "lying drum with a boot",
   "gui.icheme.assembly.found.drum_no_boot": "lying drum without a boot",
