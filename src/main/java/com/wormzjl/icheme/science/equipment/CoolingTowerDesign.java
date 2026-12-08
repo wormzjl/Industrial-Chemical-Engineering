@@ -203,6 +203,10 @@ final class CoolingTowerDesign extends UnitDesign {
      */
     private static void basinOutlet(ProcessUnit u,double x,double z,double depth){
         nozzle(u,Role.COLD_WATER_OUTLET,x,.5,z,2,1,depth);
+        // The makeup and blowdown nozzles (steam generation batch, WP7): on free cells of the same wall, 2 m to each side of
+        // the outlet, each a hidden port's (its unit's makeup void and blowdown generator stand in their cells' port lanes).
+        nozzle(u,Role.WATER,x-2,.5,z,2,1,depth);
+        nozzle(u,Role.BLOWDOWN,x+2,.5,z,2,1,depth);
     }
     /** The shared pipe-sized neck starts inside the wall; depth is measured inward from the external flange reference. */
     private static void nozzle(ProcessUnit u,Role role,double x,double y,double z,int axis,int sign,double depth){

@@ -133,6 +133,10 @@ final class StructureRegistration {
                     Math.round(vessel.shape().volume()), Math.round(FluidDeviceSpec.MAX_VOLUME));
             return;
         }
+        if (vessel.shape().kind().coolingTower()) {
+            registerTower(level, vessel, 0);
+            return;
+        }
         FluidWorldAuthority.find(level.getServer()).ifPresent(world -> {
             var shape = vessel.shape();
             var tower = shape.kind().coolingTower() ? shape.coolingTower() : null;
@@ -177,6 +181,8 @@ final class StructureRegistration {
                 if(vessel.shape().reservoir()&&!record.spec().geometry().equals(vessel.shape().fluidGeometry()))reregister(level,vessel,node,List.of());
                 // A converter missing its facts or a hidden port (W3) is restated whole onto its vessel, which keeps what it holds.
                 if(converter&&world.converterDevices(record.device().id()).size()<3)reregister(level,vessel,node,List.of());
+                // So is a cooling tower missing a hidden port its layout serves (WP7).
+                if(vessel.shape().kind().coolingTower()&&towerServed(vessel.shape())&&world.towerDevices(record.device().id()).size()<5)reregister(level,vessel,node,List.of());
                 // A frame's displacement follows its shape.
                 var machine=restoredControl(vessel.shape(),record.device().control());
                 if(machine!=null)world.edit(record.device().id(),record.revision(),record.device().withControl(machine),record.spec());
@@ -369,6 +375,8 @@ final class StructureRegistration {
         for (var side : HeatSides.of(shape)) { passages.add(side.inlet()); passages.add(side.outlet()); }
         for (var port : ShapeRasterizer.ports(shape)) {
             if (passages.contains(nozzles.get(port.nozzle()).role())) continue;
+            // A cooling tower's MAKEUP and BLOWDOWN nozzles are its hidden ports', not the basin's (WP7).
+            if (shape.kind().coolingTower() && towerRole(nozzles.get(port.nozzle()).role())) continue;
             var role = PhysicalFluidTopology.ConnectionRole.VESSEL;
             if (shape.kind() == EquipmentShape.Kind.EJECTOR) {
                 // A steam ejector's suction, its motive steam as an inlet, its discharge (batch 2026-11-10-steam-ejector-flow).
@@ -420,6 +428,13 @@ final class StructureRegistration {
                     .ifPresent(record -> {var ids = new HashSet<>(world.converterDevices(record.device().id()));ids.add(record.device().id());world.removeUnit(List.copyOf(ids));}));
             return;
         }
+        if (vessel.shape().kind().coolingTower()) {
+            // A tower's basin and its hidden ports leave together (WP7); its unit follows its basin's removal.
+            var at = Positions.of(level, node(vessel));
+            FluidWorldAuthority.find(level.getServer()).ifPresent(world -> EquipmentStructure.heldAt(world, at)
+                    .ifPresent(record -> world.removeUnit(List.copyOf(world.towerDevices(record.device().id())))));
+            return;
+        }
         if (HeatSides.unit(vessel.shape().kind()) != null) {
             // A unit's sides leave together: no event leaves half a pair.
             FluidWorldAuthority.find(level.getServer()).ifPresent(world -> world.removeUnit(
@@ -447,6 +462,45 @@ final class StructureRegistration {
     /** A broken substation's buffer unit leaves with its store's fact: the energy it held is lost, as a broken motor's is. */
     static void forgetBuffer(ServerLevel level, Vessel vessel) {
         FluidWorldAuthority.find(level.getServer()).ifPresent(world -> world.removeBuffer(Positions.of(level, vessel.origin())));
+    }
+
+    // ---------------- the cooling tower's makeup and blowdown (steam generation batch, WP7) ----------------
+
+    /** Whether {@code role} is one of a cooling tower's unit nozzles: MAKEUP (water) and BLOWDOWN. */
+    private static boolean towerRole(EquipmentShape.Role role) {
+        return role == EquipmentShape.Role.WATER || role == EquipmentShape.Role.BLOWDOWN;
+    }
+
+    /** Whether a tower's layout draws both of its unit's nozzles. */
+    static boolean towerServed(EquipmentShape shape) {
+        boolean water = false, blowdown = false;
+        for (var n : shape.nozzles()) {water |= n.role() == EquipmentShape.Role.WATER;blowdown |= n.role() == EquipmentShape.Role.BLOWDOWN;}
+        return water && blowdown;
+    }
+
+    /**
+     * A whole cooling tower joins the fluid network as one event ({@link FluidWorldAuthority#placeTower}): its basin at its
+     * lowest inside cell with its nozzles, and its four hidden ports. The blowdown's void meets the basin through a LIQUID
+     * contact at its node, upward; the makeup's generator through a SPRAY contact one row up, upward, so its water passes the
+     * fill; the outer void and generator stand in the port lanes of the MAKEUP and BLOWDOWN nozzles. {@code former}: the basin
+     * it refreshes (0 for none).
+     */
+    private static void registerTower(ServerLevel level, Vessel vessel, long former) {
+        FluidWorldAuthority.find(level.getServer()).ifPresent(world -> {
+            var placed = world.placeTower(towerDevices(level, vessel), former);
+            long id = placed.getFirst().device().id();
+            if (level.getBlockEntity(node(vessel)) instanceof EquipmentShellBlockEntity entity && entity.fluidIdentity() != id) entity.bindIdentity(id);
+        });
+    }
+
+    /** {@code vessel}'s tower devices. */
+    static FluidWorldAuthority.TowerDevices towerDevices(Level level, Vessel vessel) {
+        var shape = vessel.shape();var node = node(vessel);
+        var makeup = rolePorts(level, vessel, EquipmentShape.Role.WATER);var blowdown = rolePorts(level, vessel, EquipmentShape.Role.BLOWDOWN);
+        var take = new PhysicalFluidTopology.Port(Positions.of(level, node), PhysicalFluidTopology.Direction.UP, PassiveNetwork.PhasePort.LIQUID);
+        var give = new PhysicalFluidTopology.Port(Positions.of(level, node.above()), PhysicalFluidTopology.Direction.UP, PassiveNetwork.PhasePort.SPRAY);
+        return new FluidWorldAuthority.TowerDevices(Positions.of(level, node), ports(level, vessel), shape.volume(), shape.levelHeight(), shape.fluidGeometry(), shape.coolingTower(),
+                makeup.isEmpty() ? null : makeup.getFirst(), blowdown.isEmpty() ? null : blowdown.getFirst(), take, give);
     }
 
     // ---------------- the fluid converter (batch 2026-11-12-fluid-conversion, W3) ----------------
@@ -668,6 +722,15 @@ final class StructureRegistration {
             var record = EquipmentStructure.heldAt(world, held).orElse(null);
             if (oldNode != null && !oldNode.equals(node(vessel)) && record != null && level.getBlockEntity(oldNode) instanceof EquipmentShellBlockEntity old && old.fluidIdentity() == record.device().id()) old.releaseIdentity();
             registerConverter(level, vessel, record == null ? 0 : record.device().id());
+            return;
+        }
+        if (vessel.shape().kind().coolingTower()) {
+            // A tower moves whole onto its new layout (WP7): its basin and hidden ports keep their identities and contents.
+            var world = FluidWorldAuthority.find(level.getServer()).orElse(null);
+            if (world == null) return;
+            var record = EquipmentStructure.heldAt(world, Positions.of(level, oldNode == null ? node(vessel) : oldNode)).orElse(null);
+            if (oldNode != null && !oldNode.equals(node(vessel)) && record != null && level.getBlockEntity(oldNode) instanceof EquipmentShellBlockEntity old && old.fluidIdentity() == record.device().id()) old.releaseIdentity();
+            registerTower(level, vessel, record == null ? 0 : record.device().id());
             return;
         }
         var node = node(vessel);
