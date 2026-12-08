@@ -176,6 +176,10 @@ the main thread on 2026-12-08 (the owner: "decide by yourself tonight"); a Fable
 - 2026-12-09: WP9 built on `claude/steam-wp9-ab9d00`: the sheet's shell boiler and kettle in steam service on the
   boiler's laws at steady state, the drum rows, the towers' makeup, blowdown and cycles, the sheet's water hardness (default
   110 mg/kg). Review in `BUILD_REVIEW.md`, WP9.
+- 2026-12-09: WP8 built on `claude/steam-wp8-b09171` (`d082f8361` to `b714e55af`): the handles `BOILER_PRESSURE`,
+  `BOILER_TDS`, `BOILER_LIMIT`, `TOWER_TDS` planned into `BoilerCut.Plans`, the channel group `BOILER`, `FluidView.Boiler`
+  and one boiler page for every kind (`BoilerColumn`), the edit path `FluidNetwork.BoilerSets`; the tower's wiring waits
+  for WP7 (`BUILD_REVIEW.md`, WP8).
 
 ## Code areas (planned)
 

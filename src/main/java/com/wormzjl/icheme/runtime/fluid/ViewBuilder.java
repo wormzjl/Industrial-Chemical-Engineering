@@ -269,6 +269,7 @@ final class ViewBuilder {
         FluidRuntimeDiagnostics.count(FluidRuntimeDiagnostics.viewBuilds);var registration=authority.registrations().get(id);if(registration==null)return new FluidView(id,0,0,authority.topology.onlineTick(),"REMOVED",null,0,List.of());
         Long owner=authority.registry.owner(id);
         if(owner==null&&authority.topology.desalter(id)!=null)return unitView(id,registration,islands);
+        if(owner==null&&BoilerCut.cut(registration))return boilerView(id,registration,islands);
         if (owner == null) {
             var view = new FluidView(id,registration.revision(),0,authority.topology.onlineTick(),heldClause(id)+islandless(registration.device(),id),null,0,List.of());
             var drive=drive(id);
@@ -569,6 +570,92 @@ final class ViewBuilder {
         var integrity=wall(id,registration);
         if(integrity!=null)view=view.withIntegrity(integrity,null);
         return view;
+    }
+
+    /**
+     * Boiler unit {@code id}'s view (steam generation batch, WP8). Its drum is no island node: the view reads its last cycle's
+     * reading ({@link BoilerOperation#reading}), its saved scale and what its port islands' last slices carried through each
+     * nozzle; cached data only, nothing solved. Its tick is the online tick, its seconds a cycle's. The status is the unit's
+     * notices and alarms on RUNNING (WAITING before its first cycle).
+     */
+    private FluidView boilerView(long id,WorldTopologyLedger.Registration registration,Map<Long,IslandCoordinator.Snapshot> islands) {
+        var spec=registration.spec();var geometry=spec.geometry();
+        var reading=authority.boilers.operation().reading(id);
+        var unit=authority.topology.boiler(id);
+        var page=BoilerView.of(spec,reading,unit==null?0:unit.scaleKg(),authority.boilers.held(id,spec),
+                unit==null?null:unit.contents().account().moles(),authority.model.components().indexOf(com.wormzjl.icheme.science.thermo.phase.CubicPhaseEvaluator.WATER));
+        String status=reading==null?"WAITING: the unit's first cycle":"RUNNING";
+        if(reading!=null){for(var notice:reading.notices())status=notice+" / "+status;for(var alarm:page.alarms())status=EquipmentAlarm.valueOf(alarm).text+" / "+status;}
+        var device=registration.device();
+        var nozzles=new ArrayList<FluidView.VesselNozzle>();var outlets=new ArrayList<FluidView.Outlet>();
+        double[] weights=authority.model.molecularWeights();double flow=0;
+        var seen=new HashMap<PassiveNetwork.PhasePort,Integer>();var shellPorts=new ArrayList<FluidView.Port>();
+        for(var port:device.ports()) {
+            int index=seen.merge(port.port(),1,Integer::sum)-1;
+            var contact=new PhysicalFluidTopology.Contact(port.cell(),port.face());
+            var nozzle=BoilerCut.Nozzle.of(port.port(),index);
+            long node=nozzle==null?0:BoilerCut.identity(id,nozzle,true);
+            Long island=nozzle==null?null:authority.registry.portOwner(node);
+            FluidWorldAuthority.ViewIndex ix=island==null?null:index(island,islands);
+            Integer at=ix==null?null:ix.nodes.get(node);
+            PassiveNetwork.Pipe line=null;int end=-1;
+            if(at!=null)for(int i:ix.incident(at)){line=ix.snapshot.graph().pipes().get(i);end=line.first()==at?0:1;break;}
+            if(line==null){nozzles.add(TankOutlets.unavailable(contact,authority.registry.nozzleAttached(device,contact)));continue;}
+            var sample=TankOutlets.nozzleSample(contact,true,end==0?line.firstPort():line.secondPort(),at,ix,line,true,authority.contentsAxis,authority.componentNames);
+            nozzles.add(sample);
+            var shellPort=poolPort(nozzle,sample);if(shellPort!=null)shellPorts.add(shellPort);
+            var outlet=TankOutlets.outlet(line,end,ix.snapshot.lastResult().orElse(null),weights,0,port.face());
+            outlets.add(outlet);flow+=outlet.massFlow();
+        }
+        double seconds=authority.model.time().seconds(BoilerOperation.CYCLE_TICKS);
+        var view=new FluidView(id,registration.revision(),authority.topology.onlineTick(),authority.topology.onlineTick(),clauses(id,registration,status,""),null,flow,List.of(),null,seconds,List.of(),null);
+        Double top=page.pressure();
+        var tank=new FluidView.Tank(spec.levelHeight(),spec.vented(),0,0,geometry.capacity(),top,top,geometry,null,List.copyOf(nozzles),null);
+        view=view.withOutlets(List.copyOf(outlets)).withTank(tank).withBoiler(page);
+        // A kettle's shell in steam service (WP5): its pool's heat record, so the screen draws the kettle (WP8, the main thread's
+        // option a). The tubes' ports from their own island (HeatPresentation.complete), the shell's from its nozzles' samples.
+        var heat=device.heat();
+        if(heat!=null&&heat.pool())view=view.withHeat(poolHeat(id,heat,reading==null?0:reading.firing(),shellPorts,islands));
+        // The drum water's dissolved solids and hardness on the inventory card's Contents (the page's readings, mg/kg).
+        if(page.tds()!=null||page.hardness()!=null)view=view.withContents(boilerContents(page));
+        var integrity=wall(id,registration);
+        if(integrity!=null)view=view.withIntegrity(integrity,null);
+        return view;
+    }
+
+    /**
+     * A boiler kettle's pool heat record: unit and side, the heat its tubes gave at the last cycle ({@code heatWatt}, W), the
+     * tubes' ports as {@link HeatPresentation#complete} reads them for any pool, then {@code shellPorts} under the roles a pool's
+     * own ports take (the drum is no node, so the pool reads none of its own).
+     */
+    private FluidView.Heat poolHeat(long id,HeatUnit heat,double heatWatt,List<FluidView.Port> shellPorts,Map<Long,IslandCoordinator.Snapshot> islands) {
+        var h=new FluidView.Heat(heat.unit().name(),heat.side().name(),heat.partner()!=0,0,Double.isFinite(heatWatt)?heatWatt:0,null,null,null,null,null,null);
+        h=HeatPresentation.complete(h,id,heat,null,authority.heatSource(islands));
+        var ports=new ArrayList<>(h.ports());
+        for(var p:shellPorts)if(ports.stream().noneMatch(q->q.role().equals(p.role())))ports.add(p);
+        return h.with(h.actuator(),h.effort(),h.limit(),List.copyOf(ports),h.lines());
+    }
+
+    /**
+     * Boiler nozzle {@code nozzle}'s stream from its {@code sample} under a pool's role (feed water {@code FEED}, steam
+     * {@code VAPOUR_OUTLET}, blowdown {@code LIQUID_OUTLET}), its rate positive in the role's direction; null for the fuel or
+     * a nozzle with no stream.
+     */
+    static FluidView.Port poolPort(BoilerCut.Nozzle nozzle,FluidView.VesselNozzle sample) {
+        if(nozzle==null||sample==null)return null;
+        String role=switch(nozzle){case FEEDWATER->"FEED";case STEAM->"VAPOUR_OUTLET";case BLOWDOWN->"LIQUID_OUTLET";case FUEL->null;};
+        if(role==null)return null;
+        var along=nozzle.inlet?sample.entering():sample.leaving();var against=nozzle.inlet?sample.leaving():sample.entering();
+        var p=along!=null?along:against;if(p==null)return null;
+        double rate=along!=null?p.massFlow():-p.massFlow();
+        return new FluidView.Port(role,p.temperature(),p.pressure(),rate,p.phaseMoles(),p.phaseVolumes(),p.solids(),p.contents());
+    }
+
+    /** The drum water's Contents: its hardness and total dissolved solids, mg/kg, and their conductivity (WP1's fields). */
+    static FluidView.Contents boilerContents(FluidView.Boiler page) {
+        Double tds=page.tds()==null?null:page.tds()*1e6,hardness=page.hardness()==null?null:page.hardness()*1e6;
+        Double conductivity=tds==null?null:tds*com.wormzjl.icheme.science.solute.TagUnits.CONDUCTIVITY_PER_TDS;
+        return new FluidView.Contents(null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,true,List.of(),hardness,null,tds,conductivity);
     }
 
     private FluidView withBoundaryNozzles(FluidView view, PhysicalFluidTopology.Device device,

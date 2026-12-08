@@ -274,6 +274,12 @@ public final class FluidWorldAuthority implements AutoCloseable {
             public double feed(long id){return plan(id,com.wormzjl.icheme.runtime.control.ControlOutput.Kind.DESALTER_FEED);}
             public double ratio(long id){return plan(id,com.wormzjl.icheme.runtime.control.ControlOutput.Kind.DESALTER_RATIO);}
         });
+        // A boiler's planned drum set, blowdown target and firing limit (steam generation batch, WP8): read at its cycle.
+        boilers.controlPlans(new BoilerCut.Plans(){
+            public double pressure(long id){return plan(id,com.wormzjl.icheme.runtime.control.ControlOutput.Kind.BOILER_PRESSURE);}
+            public double tds(long id){return plan(id,com.wormzjl.icheme.runtime.control.ControlOutput.Kind.BOILER_TDS);}
+            public double limit(long id){return plan(id,com.wormzjl.icheme.runtime.control.ControlOutput.Kind.BOILER_LIMIT);}
+        });
         health=new MachineHealth(topology,registry::owner,runtime.coordinator(),id->MachineHealth.tracked(topology.active().get(id))
                 || MachineHealth.turbineFuel(topology.active().get(id)) && shafts.primeMovers().gasTurbineFuel(id),this::moverInForce,IChemE::wearSettings,IChemE::integritySettings);shafts.health(health);
         // The walls of constructed equipment (batch 2026-11-16-fouling-corrosion, WP2): booked at the health's cadence.

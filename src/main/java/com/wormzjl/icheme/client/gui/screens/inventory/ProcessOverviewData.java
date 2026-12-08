@@ -253,6 +253,9 @@ final class ProcessOverviewData {
             ports.add(new ProcessEquipmentFigure.Port(key, label, label,
                     reading.entering() != null, flowing(reading), nozzleStatus(reading, texts)));
         }
+        // A kettle in steam service (steam generation batch, WP5 and WP8): its shell is a boiler drum, its pool's nozzles named
+        // for what a boiler carries (feed water in, steam and blowdown out).
+        boolean steam = kind == Kind.KETTLE && view != null && view.boiler() != null;
         for (var connection : connections) {
             if (kind == Kind.KETTLE) {
                 boolean tube = connection.role() == Role.TUBE_INLET || connection.role() == Role.TUBE_OUTLET;
@@ -265,7 +268,13 @@ final class ProcessOverviewData {
             var reading = readings.stream().filter(connection::matches).findFirst().orElse(null);
             if (kind == Kind.PUMP && connection.cell() == null && readings.size() == 2)
                 reading = readings.get(connection.inlet() ? 0 : 1);
-            String label = names.get("vessel.role." + connection.role().name().toLowerCase(Locale.ROOT));
+            var shown = steam ? switch (connection.role()) {
+                case FEED -> Role.FEEDWATER;
+                case VAPOUR_OUTLET -> Role.STEAM;
+                case LIQUID_OUTLET -> Role.BLOWDOWN;
+                default -> connection.role();
+            } : connection.role();
+            String label = names.get("vessel.role." + shown.name().toLowerCase(Locale.ROOT));
             var port = publishedPort(view, connection.role(), condenser);
             boolean flowing = flowing(reading);
             String status = nozzleStatus(reading, texts);
@@ -283,8 +292,8 @@ final class ProcessOverviewData {
                 flowing = port.massFlow() != 0;
                 status = texts.get(flowing ? "flowing" : "overview.no_flow");
             } else VesselOverviewData.addSources(sources, connection.key(), label, reading, texts);
-            String shortLabel = texts.get("overview.process." + switch (connection.role()) {
-                case DRAIN, BOTTOM -> "drain";
+            String shortLabel = texts.get("overview.process." + switch (shown) {
+                case DRAIN, BOTTOM, BLOWDOWN -> "drain";
                 case VAPOUR_OUTLET, VENT -> "gas";
                 case CHARGE -> "charge";
                 case FUEL -> "fuel";
@@ -310,7 +319,7 @@ final class ProcessOverviewData {
                 default -> 0;
             };
         } else if (inventory) {
-            process = inventoryTank(view, denseWeight, texts);
+            process = inventoryTank(view, VesselOverviewData.inventory(data), denseWeight, texts);
         } else if (isRotating()) {
             String rpm = RotatingOverview.speed(view, designSpeed);
             if (!"—".equals(rpm)) running = rpm + " rpm";
@@ -355,9 +364,9 @@ final class ProcessOverviewData {
                 : !reading.connected() ? "overview.unconnected" : reading.sampled() ? "overview.no_flow" : "overview.waiting");
     }
 
-    private ProcessEquipmentFigure.Tank inventoryTank(@Nullable FluidView view, double denseWeight, Texts texts) {
+    /** The inventory's drawing: {@code state} is what it holds ({@link VesselOverviewData#inventory}: a boiler drum's from its page). */
+    private ProcessEquipmentFigure.Tank inventoryTank(@Nullable FluidView view, FluidView.@Nullable State state, double denseWeight, Texts texts) {
         var tank = view == null ? null : view.tank();
-        var state = view == null ? null : view.state();
         var still = view == null ? null : view.still();
         double share = still != null ? still.filled() : tank == null ? Double.NaN
                 : state == null ? 0 : tank.level(state, denseWeight) / tank.levelHeight();

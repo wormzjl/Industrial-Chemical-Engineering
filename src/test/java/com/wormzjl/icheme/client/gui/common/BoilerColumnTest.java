@@ -1,0 +1,114 @@
+package com.wormzjl.icheme.client.gui.common;
+
+import com.wormzjl.icheme.client.gui.common.kit.Column;
+import com.wormzjl.icheme.client.gui.common.kit.Measure;
+import com.wormzjl.icheme.client.gui.common.kit.ScrollView;
+import com.wormzjl.icheme.runtime.fluid.FluidView;
+import java.util.ArrayList;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/**
+ * A boiler unit's pane (steam generation batch, WP8): one pane for every boiler kind; its set points lead, the firing
+ * limit on a fired or electric drum only; the controller's line under each set point a plan holds; every text has its
+ * English line; boxes in line and no text cut at every width the Overview's pane takes; no widget moves while the readings
+ * change or before the first publication.
+ */
+public class BoilerColumnTest {
+    private static final Measure M = Measure.fixed(6);
+    static final BoilerColumn.Units UNITS = new BoilerColumn.Units() {
+        public String pressure(double pascals) { return com.wormzjl.icheme.science.display.DisplayUnit.PressureUnit.BAR.number(pascals); }
+        public String pressureSymbol() { return "bar"; }
+        public String temperature(double kelvin) { return String.format(java.util.Locale.ROOT, "%.1f", kelvin - 273.15); }
+        public String temperatureSymbol() { return "°C"; }
+        public String number(double value) { return DeviceMeters.value(value); }
+        public String flow(double kgPerSecond) { return DeviceMeters.value(kgPerSecond * 3600); }
+        public String flowSymbol() { return "kg/h"; }
+    };
+
+    /** A 5 t/h drum at its rated steam ({@code reading}), or before its first cycle; {@code held} a controller's plans. */
+    static FluidView.Boiler page(String heater, boolean reading, FluidView.BoilerHeld held) {
+        boolean fired = !heater.equals("PROCESS") && !heater.equals("COLUMN");
+        return new FluidView.Boiler(heater, 10e5, 10.2e5, 11.22e5, 3000e-6, .8, 2.4, 1.56,
+                reading ? 10.17e5 : null, reading ? 453.4 : null, reading ? 1.56 : null, reading ? 1.389 : null, reading ? 1.442 : null,
+                reading ? .053 : null, reading && fired ? 3.26e6 : null, reading ? 2980e-6 : null, reading ? 12e-6 : null,
+                reading && fired ? 553.0 : null, 4.2, .07, 5e-5, List.of(), held);
+    }
+
+    private static List<Column.Row> setPoints(List<Column.Row> rows) {
+        return ((Column.Group) rows.getFirst()).rows();
+    }
+
+    @Test
+    void aFiredDrumLeadsWithItsFourSetPointsAKettleWithThree() {
+        var texts = new HeatControlColumnTest.Recording();
+        var fired = BoilerColumn.rows(page("FUEL", true, null), true, UNITS, texts);
+        assertEquals(List.of(BoilerColumn.DELIVERY, BoilerColumn.SET, BoilerColumn.TDS, BoilerColumn.LIMIT),
+                setPoints(fired).stream().map(r -> assertInstanceOf(Column.Field.class, r).key()).toList());
+        var kettle = BoilerColumn.rows(page("PROCESS", true, null), true, UNITS, texts);
+        assertEquals(List.of(BoilerColumn.DELIVERY, BoilerColumn.SET, BoilerColumn.TDS),
+                setPoints(kettle).stream().map(r -> assertInstanceOf(Column.Field.class, r).key()).toList(), "a kettle has no firing limit");
+        var reader = BoilerColumn.rows(page("ELECTRIC", true, null), false, UNITS, texts);
+        assertTrue(setPoints(reader).stream().allMatch(Column.Reading.class::isInstance), "a reader sees meters");
+        assertEquals("80.0", ((Column.Reading) setPoints(reader).getLast()).value(), "the limit in %");
+        assertEquals("3000.0", ((Column.Reading) setPoints(reader).get(2)).value(), "the target in mg/kg");
+        assertEquals(List.of(texts.get("device_group.boiler_controls"), texts.get("device_group.boiler_drum"), texts.get("device_group.boiler_water"),
+                texts.get("device_group.boiler_flows"), texts.get("device_group.boiler_scale")), fired.stream().map(r -> ((Column.Group) r).title()).toList());
+        assertTrue(texts.missing.isEmpty(), texts.missing.toString());
+    }
+
+    @Test
+    void aControllersLineStandsUnderEachSetPointAPlanHolds() {
+        var texts = new HeatControlColumnTest.Recording();
+        var rows = setPoints(BoilerColumn.rows(page("FUEL", true, new FluidView.BoilerHeld(10.1e5, null, .5)), true, UNITS, texts));
+        assertInstanceOf(Column.Paragraph.class, rows.get(2), "under the drum set");
+        assertInstanceOf(Column.Field.class, rows.get(3), "no line under the target");
+        assertInstanceOf(Column.Paragraph.class, rows.get(5), "under the limit");
+        assertEquals(6, rows.size());
+        assertEquals(4, setPoints(BoilerColumn.rows(page("FUEL", true, null), true, UNITS, texts)).size(), "no plan, no line");
+        assertTrue(texts.missing.isEmpty(), texts.missing.toString());
+    }
+
+    @Test
+    void thePaneFitsAndKeepsItsWidgetsAtEveryWidth() {
+        var texts = new HeatControlColumnTest.Recording();
+        for (var heater : List.of("FUEL", "ELECTRIC", "PROCESS"))
+            for (boolean edit : new boolean[]{true, false}) {
+                var rows = BoilerColumn.rows(page(heater, true, new FluidView.BoilerHeld(10.1e5, 2500e-6, null)), edit, UNITS, texts);
+                var waitingRows = BoilerColumn.rows(page(heater, false, new FluidView.BoilerHeld(10.1e5, 2500e-6, null)), edit, UNITS, texts);
+                String what = heater + (edit ? " editor" : " reader");
+                for (int width = 300; width <= 790; width += 7) {
+                    int available = VesselOverview.layout(width, 254).readings().w() - ScrollView.BAR - 4;
+                    var column = Column.place(BoilerColumn.aligned(rows), 0, 0, available, M, Column.Metrics.COMPACT);
+                    Integer x = null;
+                    for (var placed : column.rows()) {
+                        if (!(placed.row() instanceof Column.Reading || placed.row() instanceof Column.Field)) continue;
+                        String unit = placed.row() instanceof Column.Reading r ? r.unit() : ((Column.Field) placed.row()).unit();
+                        assertTrue(M.width(unit) <= BoilerColumn.UNIT_WIDTH, what + " a unit wider than its slot: " + unit);
+                        for (var t : placed.texts()) assertTrue(M.width(t) <= placed.rect().w(), what + " a text cut at " + width + ": " + t);
+                        var box = placed.slots().values().iterator().next();
+                        if (x == null) x = box.x();
+                        assertEquals(x, box.x(), what + " a box out of line at " + width + ": " + placed.row());
+                    }
+                    var waiting = Column.place(BoilerColumn.aligned(waitingRows), 0, 0, available, M, Column.Metrics.COMPACT);
+                    assertEquals(column.rows().size(), waiting.rows().size(), what);
+                    for (int i = 0; i < column.rows().size(); i++)
+                        assertEquals(column.rows().get(i).slots(), waiting.rows().get(i).slots(), what + ": a widget moved at " + width);
+                }
+            }
+        assertTrue(texts.missing.isEmpty(), texts.missing.toString());
+    }
+
+    @Test
+    void aReadingNotYetPublishedShowsADash() {
+        var texts = new HeatControlColumnTest.Recording();
+        var readings = new ArrayList<Column.Row>();
+        for (var g : BoilerColumn.readings(page("FUEL", false, null), UNITS, texts)) readings.addAll(((Column.Group) g).rows());
+        var drum = (Column.Reading) readings.getFirst();
+        assertEquals("—", drum.value());
+        assertEquals("4.2", DeviceMeters.value(4.2), "the scale is a fact, shown before the first cycle");
+        assertTrue(readings.stream().anyMatch(r -> r instanceof Column.Reading reading && reading.key().equals("boiler:scale_load") && !reading.value().equals("—")));
+    }
+}
