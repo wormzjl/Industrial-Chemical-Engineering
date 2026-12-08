@@ -89,11 +89,16 @@ public final class StockContents {
 
     /**
      * One stock: its tags (null: its default contents, {@code tags.defaults(moles)}), its moles on the conserved axis (the water
-     * last), its oil liquid's moles, its aqueous liquid's moles and water (kg), and water's ionisation constant at its
-     * temperature (NaN: no pH).
+     * last), its oil liquid's moles, its aqueous liquid's moles and water (kg), water's ionisation constant at its
+     * temperature (NaN: no pH), and that temperature, K (batch 2026-12-04-steam-generation, plan 3.1a: the carbonate's constants
+     * of a hard water's pH; NaN: a hard water reads no pH).
      */
-    public record Stock(@Nullable TagSet tags, double[] moles, double oilLiquidMoles, double aqueousMoles, double aqueousWaterKg, double kw) {
+    public record Stock(@Nullable TagSet tags, double[] moles, double oilLiquidMoles, double aqueousMoles, double aqueousWaterKg, double kw, double kelvin) {
         public Stock { Objects.requireNonNull(moles); }
+        /** A stock without its temperature: a water with hardness reads no pH. */
+        public Stock(@Nullable TagSet tags, double[] moles, double oilLiquidMoles, double aqueousMoles, double aqueousWaterKg, double kw) {
+            this(tags, moles, oilLiquidMoles, aqueousMoles, aqueousWaterKg, kw, Double.NaN);
+        }
     }
 
     /**
@@ -168,7 +173,7 @@ public final class StockContents {
         double waterKg = stock.aqueousWaterKg();
         boolean water = wet && waterKg > 0 && Double.isFinite(waterKg);
         var ions = water ? ions(axis, held, moles) : null;
-        double ph = ions == null ? Double.NaN : ions.ph(waterKg, stock.kw());
+        double ph = ions == null ? Double.NaN : ions.ph(waterKg, stock.kw(), stock.kelvin());
         int w = model.water();
         double waterChlorine = (axis.salt() < 0 ? 0 : amount(held.get(axis.salt(), w))) + (axis.hydrolysable() < 0 ? 0 : amount(held.get(axis.hydrolysable(), w)));
         double waterSalt = !water || axis.salt() < 0 && axis.hydrolysable() < 0 ? Double.NaN : TagUnits.WATER_SALT.scale() * TagUnits.SODIUM_CHLORIDE_PER_CHLORINE * waterChlorine / waterKg;
@@ -196,29 +201,32 @@ public final class StockContents {
     /**
      * The free water's acid, base and caustic as the pH takes them: {@code acid} the strong acid's compound moles plus its ion
      * tag's (a debt taken off), never below 0, mol; {@code base} likewise; {@code caustic} the caustic tag's mol and
-     * {@code causticKg} its kg, a debt counting 0.
+     * {@code causticKg} its kg, a debt counting 0; {@code alkalinity} the water's bicarbonate alkalinity, eq: its hardness in any
+     * form, {@link Speciation#ALKALINITY_PER_HARDNESS} per mole (batch 2026-12-04-steam-generation, plan 3.1a).
      */
-    record Ions(double acid, double base, double caustic, double causticKg) {
+    record Ions(double acid, double base, double caustic, double causticKg, double alkalinity) {
         /**
          * The free water's pH on the law's acid side, the one place the readings take it (owner, 2026-11-18: "Keep wall's
-         * pH"): {@link Speciation#acidSidePh} on these amounts and the free water's kg, the inputs the wall's digest takes.
-         * Exact while the acid is in excess; at exact neutralisation it reads 7.00 where the full speciation gives 5.90 (plan
-         * 7.4). NaN where {@code kw} is NaN.
+         * pH"): {@link Speciation#acidSidePh(double, double, double, double, double, double, double)} on these amounts, the free
+         * water's kg and its temperature, the inputs the wall's digest takes. Without alkalinity exact while the acid is in
+         * excess; at exact neutralisation it reads 7.00 where the full speciation gives 5.90 (plan 7.4). NaN where {@code kw} is
+         * NaN.
          */
-        double ph(double waterKg, double kw) {
-            return Speciation.acidSidePh(acid, base, caustic, waterKg, kw);
+        double ph(double waterKg, double kw, double kelvin) {
+            return Speciation.acidSidePh(acid, base, caustic, alkalinity, waterKg, kw, kelvin);
         }
     }
 
-    /** The free water's {@link Ions} in {@code held} and {@code moles}; null where the axis has no acid, base or caustic. */
+    /** The free water's {@link Ions} in {@code held} and {@code moles}; null where the axis has no acid, base, caustic or hardness. */
     static @Nullable Ions ions(Axis axis, TagSet held, double[] moles) {
-        if (axis.acidIon() < 0 && axis.baseIon() < 0 && axis.caustic() < 0) return null;
+        if (axis.acidIon() < 0 && axis.baseIon() < 0 && axis.caustic() < 0 && axis.hardness() < 0) return null;
         var model = axis.tags();
         double a = (axis.acidCompound() < 0 ? 0 : amount(moles[axis.acidCompound()])) + finite(model.mol(held, axis.acidIon()));
         double b = (axis.baseCompound() < 0 ? 0 : amount(moles[axis.baseCompound()])) + finite(model.mol(held, axis.baseIon()));
         double caustic = amount(finite(model.mol(held, axis.caustic())));
         double causticKg = axis.caustic() < 0 ? 0 : amount(held.total(axis.caustic()));
-        return new Ions(amount(a), amount(b), caustic, causticKg);
+        double alkalinity = Speciation.ALKALINITY_PER_HARDNESS * amount(finite(model.mol(held, axis.hardness())));
+        return new Ions(amount(a), amount(b), caustic, causticKg, alkalinity);
     }
 
     /** Tag {@code t}'s kg on the oil carriers of {@code held}, times {@code scale}, over {@code oilKg}; NaN without the tag or a basis. */

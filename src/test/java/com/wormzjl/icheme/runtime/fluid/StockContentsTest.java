@@ -400,8 +400,11 @@ class StockContentsTest {
         var n = new double[MODEL.componentCount()];n[water] = perKg;
         var kg = new double[model.tagCount()][model.carrierCount()];
         kg[tag("hardness")][water] = 1.1e-4;kg[tag("dissolved_salts")][water] = 1.1e-4;kg[tag("salt")][water] = 2.0e-4;kg[tag("hydrolysable_chloride")][water] = .5e-4;
-        var r = StockContents.of(AXIS, new StockContents.Stock(model.set(kg), n, 0, perKg, 1, kw));
+        var r = StockContents.of(AXIS, new StockContents.Stock(model.set(kg), n, 0, perKg, 1, kw, 298.15));
         assertNotNull(r);assertTrue(r.water());
+        // Plan 3.1a: the hardness is bicarbonate alkalinity; the salts are neutral. 110 mg/kg reads 8.32 at 25 C.
+        assertEquals(8.32, r.ph(), .005, "110 mg/kg of hardness");
+        assertTrue(Double.isNaN(StockContents.of(AXIS, new StockContents.Stock(model.set(kg), n, 0, perKg, 1, kw)).ph()), "a hard water without its temperature: no pH");
         assertEquals(110, r.waterHardness(), 1e-9);assertEquals(110, r.waterDissolvedSalts(), 1e-9);
         assertEquals(1.648, TagUnits.SODIUM_CHLORIDE_PER_CHLORINE, .0005, "sodium chloride over chlorine");
         assertEquals(110 + 110 + 1e6 * 2.5e-4 * 58.443 / 35.453, r.waterTds(), 1e-9, "the salt row joins: both chlorine tags as sodium chloride");
@@ -415,6 +418,8 @@ class StockContentsTest {
         // Pure water: the four at 0.
         n[water] = perKg;
         var pure = StockContents.of(AXIS, new StockContents.Stock(null, n, 0, perKg, 1, kw));
+        assertEquals(7, pure.ph(), 1e-9, "a water without hardness reads as before");
+        assertEquals(pure.ph(), StockContents.of(AXIS, new StockContents.Stock(null, n, 0, perKg, 1, kw, 298.15)).ph(), 0, "its temperature changes nothing");
         assertEquals(0, pure.waterHardness(), 0);assertEquals(0, pure.waterDissolvedSalts(), 0);assertEquals(0, pure.waterTds(), 0);assertEquals(0, pure.waterConductivity(), 0);
         // An oil alone: none of them.
         var oil = crude(0);

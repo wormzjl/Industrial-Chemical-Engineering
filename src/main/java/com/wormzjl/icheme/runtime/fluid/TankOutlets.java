@@ -157,7 +157,7 @@ public final class TankOutlets {
         var moles=new double[n];double oilMoles=0,aqueousMoles=0;
         for(int c=0;c<n;c++){moles[c]=rows[0][c]+rows[1][c]+rows[2][c];oilMoles+=rows[0][c];aqueousMoles+=rows[1][c];}
         var stock=new com.wormzjl.icheme.science.solute.StockContents.Stock(model.set(kg),moles,oilMoles,
-                aqueousMoles,rows[1][water]*model.molarMassAt(water),axis.kw(state.temperature()));
+                aqueousMoles,rows[1][water]*model.molarMassAt(water),axis.kw(state.temperature()),state.temperature());
         var reading=com.wormzjl.icheme.science.solute.StockContents.of(axis,stock);
         if(reading==null)return null;
         // A stock of no stated tags passes its default contents: the stream reads them, as the stock does, not as stated.
@@ -230,7 +230,7 @@ public final class TankOutlets {
         int water=axis.tags().water();
         double freeWater=total[water]>0?moles[water]*(Math.max(0,a[water])/total[water]):0;
         return contents(axis,new com.wormzjl.icheme.science.solute.StockContents.Stock(inventory.tags(),moles,oil,
-                aqueous,freeWater*axis.tags().molarMassAt(water),axis.kw(state.temperature())),components);
+                aqueous,freeWater*axis.tags().molarMassAt(water),axis.kw(state.temperature()),state.temperature()),components);
     }
     /**
      * What a desalter unit's contents hold, as {@link #contents(com.wormzjl.icheme.science.solute.StockContents.Axis,PassiveNetwork.Reservoir,List)}
@@ -246,7 +246,7 @@ public final class TankOutlets {
         for(int w=0;w<count;w++){moles[w]=rows[0][w]+rows[1][w]+rows[2][w];oil+=rows[0][w];aqueous+=rows[1][w];}
         int water=axis.tags().water();
         return contents(axis,new com.wormzjl.icheme.science.solute.StockContents.Stock(tags,moles,oil,aqueous,
-                Math.max(0,rows[1][water])*axis.tags().molarMassAt(water),axis.kw(s.temperature())),components);
+                Math.max(0,rows[1][water])*axis.tags().molarMassAt(water),axis.kw(s.temperature()),s.temperature()),components);
     }
     private static FluidView.@org.jetbrains.annotations.Nullable Contents contents(com.wormzjl.icheme.science.solute.StockContents.Axis axis,
             com.wormzjl.icheme.science.solute.StockContents.Stock stock,@org.jetbrains.annotations.Nullable List<String> components) {

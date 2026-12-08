@@ -182,4 +182,31 @@ class CorrosionStandardTest {
         // The other lists find no hydrogen chloride.
         assertEquals(-1, standard().hydrogenChloride());
     }
+
+    /**
+     * Batch 2026-12-04-steam-generation, plan 3.1a: the wall reads the water's hardness as bicarbonate alkalinity. At 311 K (the
+     * acid chloride law's reference), 100 mg/kg of hydrogen chloride on 110 mg/kg of hardness reads pH 3.26 and an acid chloride
+     * rate of 1.11 mm/y; without hardness 2.56 and 1.94. A water without hardness reads the digest before, bit for bit; 110 mg/kg
+     * of hardness alone reads 8.3, above the attack's onset.
+     */
+    @Test
+    void theHardnessBuffersTheWallsPhAndItsAcidChlorideRate() {
+        var zero = new double[4];
+        var s = new CorrosionStandard(WET_MOLAR, WET_FORMULAS, zero, zero, zero);
+        double water = 1 / 18.015e-3, kelvin = 311, kw = 1e-14 * Math.exp(-6710 * (1 / kelvin - 1 / 298.15));
+        double acid = 100e-6 / .036461, hardness = 110e-6 / .10009;
+        double[] compounds = {acid, 0, 0, water}, aqueous = {acid, 0, 0, water};
+        var soft = s.digest(compounds, kelvin, 2e5, null, aqueous, null, null, kw, 0, 0, 0);
+        var hard = s.digest(compounds, kelvin, 2e5, null, aqueous, null, null, kw, 0, 0, 0, hardness);
+        System.out.printf(java.util.Locale.ROOT, "WP1_WALL 311 K, 100 mg/kg HCl: soft pH %.4f rate %.4f mm/y; 110 mg/kg hardness pH %.4f rate %.4f mm/y%n",
+                soft.ph(), CorrosionLaw.rate(Mechanism.ACID_CHLORIDE, soft), hard.ph(), CorrosionLaw.rate(Mechanism.ACID_CHLORIDE, hard));
+        assertEquals(2.56, soft.ph(), .005);assertEquals(1.94, CorrosionLaw.rate(Mechanism.ACID_CHLORIDE, soft), .005);
+        assertEquals(3.26, hard.ph(), .005);assertEquals(1.11, CorrosionLaw.rate(Mechanism.ACID_CHLORIDE, hard), .005);
+        assertEquals(soft, s.digest(compounds, kelvin, 2e5, null, aqueous, null, null, kw, 0, 0, 0, 0), "no hardness: the digest before");
+        assertEquals(Double.doubleToRawLongBits(soft.ph()), Double.doubleToRawLongBits(s.digest(compounds, kelvin, 2e5, null, aqueous, null, null, kw, 0, 0, 0, 0).ph()));
+        double[] pure = {0, 0, 0, water};
+        var alone = s.digest(pure, 298.15, 2e5, null, pure, null, null, 1e-14, 0, 0, 0, hardness);
+        assertEquals(8.32, alone.ph(), .005, "110 mg/kg of hardness alone");
+        assertEquals(0, CorrosionLaw.rate(Mechanism.ACID_CHLORIDE, alone), 0, "above the onset: no attack");
+    }
 }

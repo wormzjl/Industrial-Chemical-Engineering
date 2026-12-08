@@ -134,6 +134,19 @@ public final class CorrosionStandard {
     public CorrosionDigest digest(double[] moles, double temperature, double pressurePa, double[] oilMoles, double[] aqueousMoles,
                                   double[] sulfurContent, double[] acidContent, double kw, double acidAccountMol, double baseAccountMol,
                                   double causticMol) {
+        return digest(moles, temperature, pressurePa, oilMoles, aqueousMoles, sulfurContent, acidContent, kw, acidAccountMol, baseAccountMol, causticMol, 0);
+    }
+
+    /**
+     * {@link #digest(double[], double, double, double[], double[], double[], double[], double, double, double, double)} with the
+     * stock's hardness, {@code hardnessMol} on the basis of {@code moles} (batch 2026-12-04-steam-generation, plan 3.1a): the
+     * aqueous liquid's bicarbonate alkalinity, {@link Speciation#ALKALINITY_PER_HARDNESS} eq per mole, in the pH
+     * ({@link Speciation#acidSidePh(double, double, double, double, double, double, double)} at {@code temperature}). 0: the
+     * digest before it, bit for bit.
+     */
+    public CorrosionDigest digest(double[] moles, double temperature, double pressurePa, double[] oilMoles, double[] aqueousMoles,
+                                  double[] sulfurContent, double[] acidContent, double kw, double acidAccountMol, double baseAccountMol,
+                                  double causticMol, double hardnessMol) {
         int n = size();
         if (moles.length != n || oilMoles != null && oilMoles.length != n || aqueousMoles != null && aqueousMoles.length != n
                 || sulfurContent != null && sulfurContent.length != n || acidContent != null && acidContent.length != n)
@@ -159,7 +172,8 @@ public final class CorrosionStandard {
         double ph = Double.NaN;
         if (isWet && water >= 0 && aqueousMoles != null && kw > 0) {
             double a = (hcl < 0 ? 0 : amount(moles[hcl])) + finite(acidAccountMol), b = (nh3 < 0 ? 0 : amount(moles[nh3])) + finite(baseAccountMol);
-            ph = Speciation.acidSidePh(a, b, finite(causticMol), amount(aqueousMoles[water]) * molarMass[water], kw);
+            ph = Speciation.acidSidePh(a, b, finite(causticMol), Speciation.ALKALINITY_PER_HARDNESS * amount(hardnessMol),
+                    amount(aqueousMoles[water]) * molarMass[water], kw, t);
         }
         boolean steam = false;
         if (water >= 0) {
