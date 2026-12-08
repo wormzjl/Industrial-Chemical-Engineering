@@ -270,6 +270,21 @@ the chosen form, no test with a rule switched off.
   - A second count needs: the flow valve fitted on a straight pipe that stands between two boundaries; a count per
     seed of the flow valves that carried flow, as the run's validity gate; and the stop rule's share taken over the
     passes of solves that hold a flow valve (a fourth counter), not over all passes.
+- **Step 0d, the second count (the owner, 2026-12-08: "Yes, second count"). Set before the run:**
+  - **The harness.** One flow valve per seed, on the plain pipe with the smallest hash among those with exactly two
+    joined neighbours on opposite faces, each face reaching a boundary without passing the pipe. By the stored layouts
+    121 of the 200 seeds have such a pipe (351 pipes). Drawn valves stay pressure valves. One valve only: two such
+    pipes of one seed mostly stand in series on one run.
+  - **Facing.** A flow valve passes flow one way (read: `DeviceModes.nextMode`, reverse flow closes it). It points away
+    from the side that alone reaches a generator, else toward the side that alone reaches a void, else by a hash bit.
+  - **Counters.** `flowValveSolves` and `flowValvePasses`: the implicit solves whose graph holds a flow valve, and
+    their passes. The failure openings and the balance restarts are counted in those solves only.
+  - **Validity gate.** Per solved interval the harness reads each flow valve's mode and average flow. The run is
+    valid when at least 40 valves carried more than 1e-3 kg/s in some interval, at least 10 of them while regulating
+    and at least 10 while open. A run that misses the gate is reported and not repeated.
+  - **Stop rule, restated.** Stop when `valveModeChanges` is under 2 % of `flowValvePasses` and no hold names a valve
+    mode. The share over `activeSetPasses` and the first run's counters (the same seeds with 4 valves in flow) are
+    reported beside it.
 - **At the build.** The same 200 seeds on R with the plain minimum and R with the smooth minimum (three forms with
   today's). Read: holds by class, the counters above, `newtonBacktracks`, `newtonRefreshesStalled`. Then the watch-seed
   campaign and the final lane, once, for the chosen form.

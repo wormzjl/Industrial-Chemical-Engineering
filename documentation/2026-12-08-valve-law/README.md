@@ -1,7 +1,7 @@
 # A flow valve on one row (2026-12-08)
 
 **Status:** Planned. Step 0 is built and ran (2026-12-08), but its count is not valid: the fuzz worlds put no flow
-through their flow valves. The law is not built. The owner's decision on a second count is open.
+through their flow valves. The owner took a second count (step 0d); it is being built. The law is not built.
 
 The owner asked whether a control valve modelled as a pressure drop source makes the fluid solver easier or harder,
 then whether the current rule can be improved, then for the one-row law as a proposal with numbers.
@@ -52,6 +52,13 @@ then whether the current rule can be improved, then for the one-row law as a pro
   The `COUNTERS` line gains the three names with the option off too; the lane's `compare.mjs` reads counters by name
   (read), so a stored lane still compares.
 
+- 2026-12-08: the owner took the second count ("Yes, second count"), step 0d. The gate and the restated stop rule are
+  in the plan's section 8, written before the run. The step 0 thread (Opus, medium) carries it out on its branch; its
+  brief is the scratch file `tmp/valve-law/STEP0D_BRIEF.md`. Read for the brief, from the first run's report and log
+  (scratch scripts `tmp/valve-law/candidates.mjs`, `end-devices.mjs`): 121 seeds hold a pipe a flow valve can be fitted
+  on; a flow valve passes flow one way only; the end islands of the first run held 3 pump and 7 compressor
+  connections (166 and 64 drawn).
+
 ## Code areas (if it is built)
 
 `science/fluid/network/`: `FlowControl.Mode`, `StepEquations.edgeRows`, `DeviceModes`, `PassiveStepSolver` (start modes,
@@ -60,12 +67,13 @@ pass loop, `saturates`, `couples`), `BalanceStart.BalanceNet`, `StartSeeds`; `sc
 
 ## Open items
 
-- The owner's decision on a second count (the plan's section 8, "Step 0 result"): flow valves fitted between two
-  boundaries, a validity gate on carried flow, a fourth counter, then the 200 seeds once more; or stop. Items 2 to 4
-  of the plan's section 9 at the build.
+- The second count (the plan's section 8, "Step 0d") is not run yet. Items 2 to 4 of the plan's section 9 at the
+  build.
 - What the valve modes cost today is not counted: step 0's worlds put no flow through their flow valves.
-- The fuzz campaigns barely run a valve of either kind (6 of 189 between two boundaries in seeds 1 to 200). The movers
-  and filters are placed by the same line; their share is not counted.
+- The fuzz campaigns barely run a device in flow: in seeds 1 to 200 the end islands hold 6 valve, 3 pump and 7
+  compressor connections (189, 166 and 64 drawn). The generator places each device at the far end of its run. Not
+  changed in this batch; the owner has not been asked. The filters are not reconciled (13 between two boundaries by
+  layout, 184 filter connections in the end islands).
 - The three counters and the harness option have no test run of their own; the option-off identity is from reading.
 - The start rule's mode choices and the moves to and from `CLOSED` are not counted by the three counters.
 - The plan's section 5 is a candidate list until the 200-seed check.
