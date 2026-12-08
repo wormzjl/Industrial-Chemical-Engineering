@@ -165,4 +165,14 @@ final class SpeciationTest {
                                 "alkalinity " + alkalinity + " at " + t + ": today's bits");
             }
     }
+
+    /** Batch 2026-12-04-steam-generation, Q7 B: the strong acid after the caustic and the base, acidSidePh's netting. */
+    @Test
+    void theNetStrongAcidIsTheAcidLessTheCausticThenTheBase() {
+        assertEquals(.3, Speciation.netStrongAcid(1, .5, .2), 1e-15, "1 less 0.2 of caustic less 0.5 of base");
+        assertEquals(0, Speciation.netStrongAcid(1, 2, 0), 0, "the base takes it all");
+        assertEquals(0, Speciation.netStrongAcid(1, 0, 3), 0, "the caustic takes it all");
+        assertEquals(0, Speciation.netStrongAcid(0, 0, 0), 0, "neutral");
+        assertEquals(1, Speciation.netStrongAcid(1, -1, Double.NaN), 0, "a debt and NaN count as 0");
+    }
 }

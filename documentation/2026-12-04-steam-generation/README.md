@@ -153,6 +153,10 @@ the main thread on 2026-12-08 (the owner: "decide by yourself tonight"); a Fable
 - 2026-12-08: WP3's level law fixed (`7d771f8f9`): it paired the level's change with the last cycle's feed and
   alternated (1.27 and 0.17 kg/s on 0.68); now the feed holds within 0.5 % and the drum its set. The due GameTests
   (12 batches) passed. Review in `BUILD_REVIEW.md`, WP3, (d).
+- 2026-12-09: Q7 B and the `hardness_in_water` record (`9527458d5`, `b1aed594b`, `542cbfbea`): the acid chloride
+  attack needs strong acid after the caustic and base, so hot neutral water draws none; the record neutralises acid on
+  hard water at once, after the caustic. 26 classes (213 tests) and 5 GameTests passed; the rest of select's 1225 lines
+  waits for the final lane. No moved reference. Review in `BUILD_REVIEW.md`, Q7.
 
 ## Code areas (planned)
 

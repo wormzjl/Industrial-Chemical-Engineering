@@ -138,6 +138,7 @@
   "data/icheme/materials/reactions/caustic_on_oil.json",
   "data/icheme/materials/reactions/chloride_hydrolysis.json",
   "data/icheme/materials/reactions/core_coking.json",
+  "data/icheme/materials/reactions/hardness_in_water.json",
   "data/icheme/materials/reactions/hydrogen_chloride_ionisation.json",
   "data/icheme/materials/reactions/resin_reaction.json",
   "data/icheme/materials/reactions/surface_coking.json",
