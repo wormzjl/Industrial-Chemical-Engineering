@@ -196,4 +196,18 @@ class GroundFieldTest {
         assertTrue(field.waterShares(MapColumns.column(0, 0)).isEmpty(), "a clean column names nothing");
         assertEquals(5683.2, field.moles(column, "a"), 0.0, "display only: nothing is drawn");
     }
+
+    @Test void theWaterSharesLeaveTheTagsOut() {
+        // WP12 (batch 2026-12-04-steam-generation): a tag on the ground is no compound; the intake's line reads as before.
+        long column = MapColumns.column(2, 7);
+        var field = GroundField.of(new long[] {column}, new double[] {15}, List.of(
+                new GroundField.Entry(column, "a", 5683.2),
+                new GroundField.Entry(column, "tag:acid_chloride", 1e6),
+                new GroundField.Entry(column, "tag:salt", 10)));
+        var shares = field.waterShares(column);
+        assertEquals(List.of("a"), shares.stream().map(GroundField.WaterShare::name).toList());
+        assertEquals(1e-4, shares.get(0).fraction(), 1e-16);
+        var tagsOnly = GroundField.of(new long[] {column}, new double[] {15}, List.of(new GroundField.Entry(column, "tag:salt", 10)));
+        assertTrue(tagsOnly.waterShares(column).isEmpty());
+    }
 }
