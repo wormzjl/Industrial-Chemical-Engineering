@@ -222,6 +222,7 @@ the main thread on 2026-12-08 (the owner: "decide by yourself tonight"); a Fable
 - 2026-12-09: WP4's review fixes (`66821cc77`): F3 a stream-heated drum's S_cap on h_g − h_f(set) (world and calculator),
   F4 trace compounds pass to the steam, F6 the burner burns what its firing asks, F13 NOT_COMBUSTIBLE for FLAME_OUT.
   Review: `BUILD_REVIEW.md` WP4, "Review fixes".
+- 2026-12-09: WP8 review fixes F12 and F9: a kettle's BOILER channels found at its shell through the handles' lookup (`ControlHosts.unitNode`); the safety valve's refusal names the drum set on a boiler. Run 14 green (`BUILD_REVIEW.md`, WP8).
 
 ## Code areas (planned)
 

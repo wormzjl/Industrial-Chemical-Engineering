@@ -906,6 +906,18 @@ public final class FluidNetwork {
         return target == asked.temperature() ? asked : asked.withBurnerSettings(target, Power.OFF);
     }
 
+    /**
+     * The refusal of safety valve set pressure {@code relief} on {@code spec} where it does not lie above the unit's pressure set
+     * ({@link FluidDeviceSpec#pressureSet}), naming that set: a desalter's pressure control set, else a boiler's drum pressure
+     * set; null where it does or the unit has neither.
+     */
+    static String reliefBelowSet(FluidDeviceSpec spec,double relief){
+        double set=spec.pressureSet();
+        if(!(spec.relief()>0&&set>0)||relief>set)return null;
+        return spec.controlPressure()>0?"The safety valve's set pressure must lie above the desalter's pressure control set"
+                :"The safety valve's set pressure must lie above the drum pressure set";
+    }
+
     /** An out-of-range radiant setpoint leaves the last valid target alone when switching the burners off. */
     static double stoppedBurnerTarget(com.wormzjl.icheme.science.fluid.thermo.FluidDomain domain, double current, double asked) {
         try {
@@ -1118,7 +1130,8 @@ public final class FluidNetwork {
                     if(spec.relief()>0&&!FluidDeviceSpec.reliefTakes(relief,blanket))throw new IllegalArgumentException(blanket>0&&FluidDeviceSpec.reliefTakes(relief,0)?"The safety valve's set pressure must lie above the blanketing valve's vent pressure":"Set pressure outside the safety valve's range");
                     // A desalter's safety valve stands above its pressure control's set (batch 2026-11-24-test-world-desalter, D1); a
                     // boiler's above its drum set (steam generation batch, WP3: FluidDeviceSpec.pressureSet).
-                    if(spec.relief()>0&&spec.pressureSet()>0&&!(relief>spec.pressureSet()))throw new IllegalArgumentException("The safety valve's set pressure must lie above the desalter's pressure control set");
+                    var below=reliefBelowSet(spec,relief);
+                    if(below!=null)throw new IllegalArgumentException(below);
                     spec=spec.withValves(blanket,relief);break;
                 }
                 if(still!=null)break;
