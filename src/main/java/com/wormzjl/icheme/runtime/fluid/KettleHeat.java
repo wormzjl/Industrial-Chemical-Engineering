@@ -18,13 +18,15 @@ import java.util.*;
  * {@code P_high} (Q2) or below its low-low level gives no partner: the side moves no heat. The cycle restates the bath only
  * when its temperature moves more than {@link #RESTATE_TEMPERATURE} or its film more than {@link #RESTATE_FILM} of itself,
  * or the partner comes or goes: the bath is a slice input, so a steady kettle's tube island keeps its graph and certifies.
- * Each restatement is dated by its cycle's tick and read as of a slice's start; it wakes the tube island as of that tick.</li>
+ * Each restatement is dated by its cycle's tick and read as of a slice's start; it wakes the tube island as of that tick.
+ * The baths are state and are not saved: after a load the bath the drum's last cycle left is rebuilt from its contents and
+ * scale ({@link #stated}), which are facts and change only at a cycle; a new drum's first bath is its first contents'.</li>
  * <li><b>The heat.</b> What the tube side books (its {@code HEAT} boundaries) waits in the pair's heat in transit
  * ({@link ExchangerCoupling#booked}); the cycle takes the transit as of its tick, signed, into the drum and owes it back
  * ({@link IslandCoordinator#owe}), so the energy the stream gave is the energy the drum gained, exactly: no heat law and no
  * {@code HEAT} boundary is added.</li>
- * <li><b>The order.</b> A cycle waits for the tube island through its tick ({@link #through}); a tube slice from {@code s}
- * waits for the cycles through {@code s} ({@link #ready}). So what a slice reads and what a cycle takes depend on ticks
+ * <li><b>The order.</b> A cycle waits for the tube island through its tick ({@link #through}, the source's wait of
+ * {@link BoilerOperation.Heat}); a tube slice from {@code s} waits for the cycles through {@code s} ({@link #ready}). So what a slice reads and what a cycle takes depend on ticks
  * only, not on when a worker finished.</li>
  * </ul>
  * Arithmetic on the server thread.
@@ -69,7 +71,7 @@ public final class KettleHeat implements BoilerOperation.Heat {
     private final Map<Long,ArrayDeque<Stated>> baths=new TreeMap<>();
     /** The tube islands whose bath moved, each with the earliest tick it moved at, acted on at the decision points. */
     private final Map<Long,Long> wakes=new TreeMap<>();
-    private long restated,woken,taken;
+    private long restated,woken,taken,rebuilt;
 
     KettleHeat(WorldTopologyLedger topology,IslandCoordinator coordinator,FluidThermodynamics water) {
         this.topology=Objects.requireNonNull(topology);this.coordinator=Objects.requireNonNull(coordinator);this.water=Objects.requireNonNull(water);
@@ -78,6 +80,10 @@ public final class KettleHeat implements BoilerOperation.Heat {
     public long restated(){return restated;}
     public long woken(){return woken;}
     public long taken(){return taken;}
+    /** The baths rebuilt from a loaded drum's contents (counter). */
+    public long rebuilt(){return rebuilt;}
+    /** The temperature, K, of the bath kettle {@code unit}'s tubes read last (NaN: none, or no partner); for the gates. */
+    double statedTemperature(long unit){var log=baths.get(unit);var last=log==null?null:log.peekLast();return last==null?Double.NaN:last.temperature();}
 
     /** Shell {@code unit}'s tube side's connection, or 0 where {@code unit} is no kettle in steam service. */
     private long tubes(long unit){var r=topology.active().get(unit);return steam(r)?PhysicalFluidTopology.sideIdentity(r.device().heat().partner()):0;}
@@ -104,22 +110,49 @@ public final class KettleHeat implements BoilerOperation.Heat {
         return due;
     }
     /** Whether kettle {@code unit}'s tube island has booked through {@code tick} (a certified one materialised to it): a cycle there may take its heat. */
-    boolean through(long unit,long tick) {
+    @Override public boolean through(long unit,FluidDeviceSpec.Heater heater,long tick) {
         long side=tubes(unit);if(side==0)return true;
         Long island=coordinator.sideOwners.get(side);
         return island==null||coordinator.through(island,tick);
     }
     /**
      * Whether each kettle tube side of {@code graph} may start a slice at {@code start}: its drum has cycled through it, so the
-     * bath as of {@code start} is stated.
+     * bath as of {@code start} is stated ({@link #stated}).
      */
     boolean ready(PassiveNetwork graph,long start,BoilerOperation operation) {
         for(var p:graph.pipes()) {
             if(!(p.heat() instanceof HeatSide law)||!law.coupled())continue;
             long shell=shell(p.id(),law.partner());
-            if(shell>=0&&!operation.cycledThrough(shell,start))return false;
+            if(shell>=0&&(!operation.cycledThrough(shell,start)||!stated(shell,operation)))return false;
         }
         return true;
+    }
+    /**
+     * Whether kettle {@code shell}'s bath is stated. A drum that has cycled in this world has; a loaded one has not (the baths
+     * are state, not saved), nor a new one before its first cycle: its bath is then rebuilt from the drum as it stands
+     * ({@link BoilerOperation#standing}: the state its last cycle left, or its first contents), by the rules of
+     * {@link #cycled}, and dated a cycle before its next. False while the steam table is
+     * not in. The world that saved may read an older statement within the deadbands, so the two part by at most
+     * {@link #RESTATE_TEMPERATURE} and {@link #RESTATE_FILM} until the next restatement.
+     */
+    private boolean stated(long shell,BoilerOperation operation) {
+        var log=baths.get(shell);if(log!=null&&!log.isEmpty())return true;
+        var r=topology.active().get(shell);var unit=topology.boiler(shell);
+        if(!steam(r)||unit==null)return true;
+        var table=operation.tableNow();var closed=table==null?null:operation.standing(shell);if(closed==null)return false;
+        var b=r.spec().boiler();var geometry=r.spec().geometry();
+        double temperature=closed.temperature(),liquid=closed.liquidVolume();
+        boolean gives=BoilerCut.storedSet(r.spec())>0&&temperature>0&&Double.isFinite(temperature)&&liquid>0&&!(closed.pressure()>b.high())
+                &&!(liquid<BoilerLaws.LOW_LOW*geometry.volumeAt(BoilerLaws.LEVEL_SHARE*geometry.height()));
+        double film=gives?film(BoilerLaws.resistance(unit.scaleKg(),b.area())):Double.NaN;
+        baths.computeIfAbsent(shell,k->new ArrayDeque<>()).addLast(new Stated(operation.nextCycle(shell)-BoilerOperation.CYCLE_TICKS,
+                gives?partner(table,temperature,film):null,gives?temperature:Double.NaN,film));
+        rebuilt++;
+        return true;
+    }
+    /** The partner a tube side reads of a drum at {@code temperature} with its film {@code film}: saturated liquid as a bath. */
+    private ExchangerRelay.Partner partner(BoilerTable table,double temperature,double film) {
+        return new ExchangerRelay.Partner(table.liquidState(temperature),PassiveNetwork.PhasePort.BULK,0,0,null,new ExchangerRelay.Bath(temperature,film)).withModel(water);
     }
 
     // ---------------- the bath ----------------
@@ -152,7 +185,7 @@ public final class KettleHeat implements BoilerOperation.Heat {
         if(last!=null&&(last.partner()==null)==!gives&&(!gives||Math.abs(temperature-last.temperature())<=RESTATE_TEMPERATURE&&Math.abs(film-last.film())<=RESTATE_FILM*last.film()))return;
         if(last==null&&!gives){log.addLast(new Stated(tick,null,Double.NaN,Double.NaN));return;}
         ExchangerRelay.Partner partner=null;
-        if(gives)partner=new ExchangerRelay.Partner(table.liquidState(temperature),PassiveNetwork.PhasePort.BULK,0,0,null,new ExchangerRelay.Bath(temperature,film)).withModel(water);
+        if(gives)partner=partner(table,temperature,film);
         log.addLast(new Stated(tick,partner,temperature,film));restated++;
         while(log.size()>KEPT)log.removeFirst();
         Long island=coordinator.sideOwners.get(PhysicalFluidTopology.sideIdentity(r.device().heat().partner()));
