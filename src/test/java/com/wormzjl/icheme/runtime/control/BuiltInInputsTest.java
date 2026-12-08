@@ -395,11 +395,13 @@ class BuiltInInputsTest {
     void aBoilersChannelsFollowItsHeater() {
         var fuel = BuiltInInputs.boiler(77, 78, FluidDeviceSpec.Heater.FUEL);
         assertEquals(List.of("drum_level", "drum_pressure", "delivery_pressure", "tds", "steam_flow", "blowdown_flow", "feed_flow", "firing",
-                        "alarm_high_tds", "alarm_blowdown_held", "alarm_drum_pressure_high", "alarm_level_low", "alarm_boil_dry", "alarm_no_fuel", "alarm_flame_out"),
+                        "alarm_high_tds", "alarm_blowdown_held", "alarm_drum_pressure_high", "alarm_level_low", "alarm_boil_dry", "alarm_no_fuel", "alarm_not_combustible"),
                 fuel.stream().map(ControlInput::channel).toList());
         assertTrue(fuel.stream().allMatch(i -> i.host() == 77 && i.source() == 78));
         var electric = BuiltInInputs.boiler(77, 78, FluidDeviceSpec.Heater.ELECTRIC).stream().map(ControlInput::channel).toList();
         assertTrue(electric.contains("firing") && electric.contains("alarm_no_power") && !electric.contains("alarm_no_fuel"));
+        var solid = BuiltInInputs.boiler(77, 78, FluidDeviceSpec.Heater.SOLID).stream().map(ControlInput::channel).toList();
+        assertTrue(solid.contains("alarm_no_fuel") && !solid.contains("alarm_not_combustible") && !solid.contains("alarm_flame_out"), "a grate: NO_FUEL only: " + solid);
         var kettle = BuiltInInputs.boiler(77, 78, FluidDeviceSpec.Heater.PROCESS).stream().map(ControlInput::channel).toList();
         assertEquals(12, kettle.size(), "a kettle: no firing, no burner or element alarm");
         assertFalse(kettle.contains("firing"));

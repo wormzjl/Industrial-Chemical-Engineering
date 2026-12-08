@@ -48,9 +48,11 @@ public final class BoilerLaws {
     /** {@code P_high}: 1.1 times the stored drum set, Pa. */
     public static double high(double storedSet){return HIGH_FACTOR*storedSet;}
     /**
-     * The capacity {@code S_cap}, kg/s: the rating times the firing limit over {@code h_g − h_f(105 °C)} (2338 kJ/kg at
-     * 10 bar on the steam tables), {@code steamEnthalpy} the stated steam's and {@code feedEnthalpy} the saturated liquid's at
-     * {@link #FEED_TEMPERATURE} (J/kg, one datum). 0 for no rating.
+     * The capacity {@code S_cap}, kg/s: the rating times the firing limit over {@code h_g − h_f}, {@code steamEnthalpy} the
+     * stated steam's and {@code feedEnthalpy} the reference liquid's (J/kg, one datum). A fired or electric drum's reference is
+     * the saturated liquid at {@link #FEED_TEMPERATURE} (2338 kJ/kg at 10 bar on the steam tables); a drum a stream heats
+     * (its rating the duty it took) states it on the saturated liquid at its set, the latent heat (2015 kJ/kg at 10 bar), so
+     * the cap holds what any feed below saturation raises. 0 for no rating.
      */
     public static double capacity(double rating,double limit,double steamEnthalpy,double feedEnthalpy) {
         double dh=steamEnthalpy-feedEnthalpy;

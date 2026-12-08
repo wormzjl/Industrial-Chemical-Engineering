@@ -82,7 +82,8 @@ public final class SteamGeneratorSizing {
      *
      * @param steam    the design steam, kg/s
      * @param blowdown the design blowdown, kg/s
-     * @param enthalpy {@code h_g − h_f(105 °C)} at the drum's set, J/kg
+     * @param enthalpy the enthalpy the capacity is stated on at the drum's set, J/kg: {@code h_g − h_f(105 °C)}, a kettle's
+     *                 {@code h_g − h_f(set)}
      * @param scale    the scale's growth at design flow, kg/s
      */
     public record Load(double steam, double blowdown, double enthalpy, double scale) {
@@ -123,8 +124,9 @@ public final class SteamGeneratorSizing {
     /**
      * The drum rows of a kettle in steam service taking {@code duty} W at design flow, on a tube surface of {@code area} m². Its
      * capacity is the duty it takes, as the world's stream-heated drum counts it (the owner's choice C, 2026-12-09:
-     * {@code S_cap = Q/(h_g − h_f(105 °C))}); its tubes' surface, the exchanger rows, holds its spare, so it has no rated-load row.
-     * {@link Limit#BOILER_CAPACITY} reads red only where the feed comes hotter than 105 °C, as the world's drum then holds back steam.
+     * {@code S_cap = Q/(h_g − h_f(set))}, the latent heat at its set: the owner's option 1, 2026-12-09); its tubes' surface, the
+     * exchanger rows, holds its spare, so it has no rated-load row. {@link Limit#BOILER_CAPACITY} holds every feed below
+     * saturation.
      */
     public static List<Reading> kettleRows(Load load, double duty, double area) {
         var readings = new ArrayList<Reading>();

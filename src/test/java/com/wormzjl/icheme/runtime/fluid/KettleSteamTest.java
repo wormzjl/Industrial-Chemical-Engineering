@@ -465,7 +465,7 @@ class KettleSteamTest {
      * The owner's choice C: a stream-heated drum's capacity is the duty it took, so the header, not a rating, holds its steam
      * back. Here the header's valve takes 0.2 kg/s, under the 0.48 kg/s the stream's 1.14 MW raises: the drum rises past its
      * 10.2 bar set to {@code P_high} (1.1 times the set), its bath is withdrawn there ({@code DRUM_PRESSURE_HIGH}: the tubes
-     * move no heat) and comes back below it, so the drum stays near {@code P_high}, under 1.1 times it (measured 1.051: the
+     * move no heat) and comes back below it, so the drum stays near {@code P_high}, under 1.1 times it (measured 1.054: the
      * cycle that raises the alarm and the next still take the heat booked before the bath was withdrawn, about 1.5 cycles of
      * the duty, 2 K on the drum). Over the 60 cycles
      * the unit's water and energy close (its holdings change by what its port islands booked plus the heat it took, the sum

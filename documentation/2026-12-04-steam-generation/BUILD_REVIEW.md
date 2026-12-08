@@ -1855,6 +1855,93 @@ NO_POWER (electric) with the firing at 0; BOIL_DRY cuts the firing and the fuel 
   optional accessory (plan 3.3).
 - The item texture is the kettle's, a placeholder; the look is the main thread's.
 
+### Review fixes F3, F4, F6 and F13 (2026-12-09, `STEAM_BATCH_REVIEW.md`)
+
+The batch tip `0d6606a6c` merged first (fast-forward). Code in `66821cc77`. The main thread's decisions taken: F3 option 1,
+F13 option 1.
+
+**F3: a stream-heated drum's capacity on the latent heat at its set.**
+- Physics [calc, steam tables at 10 bar]: a duty Q raises Q/(h_g − h_feed) of steam. The old cap Q/(h_g − h_f(105 °C)),
+  2338 kJ/kg, held 8.2 % of the duty in the drum at a 150 °C feed. The new cap Q/(h_g − h_f(set)), 2015 kJ/kg, is 16 %
+  above the old one and holds every feed below saturation.
+- `BoilerOperation`: for PROCESS and COLUMN heaters the feed reference is `h_f(T_sat(set))`. Fired and electric drums keep
+  `h_f(105 °C)`. The `KETTLE_FLUX` floor stands while no duty is taken, on the same latent heat.
+- The calculator's twin: `SheetSizing.steamKettle` sizes the drum rows on `SteamDrum.latentEnthalpy`, so its
+  BOILER_CAPACITY row reads the world's cap. The shell boiler's rows keep `ratedEnthalpy`.
+- Fired drums are bit-identical: `BOILER_HEATER` SOLID and ELECTRIC, `BOILER_CONSERVATION` and `BOILER_COLD` print the same
+  digits as the stored pass (`results4`) [measured].
+
+**F4: every compound other than water passes to the steam account.**
+- Step 1 credits the steam account with every non-zero amount, its tags, and the rest of the feed's enthalpy
+  (`feed.energy() − toDrum`, so the two shares sum to it). `TRACE_KG` now gates only the OTHER COMPOUNDS notice.
+- Where the feed holds no other compound, every tag stays in the drum.
+- Test `aTraceOfAnotherCompoundInTheFeedPassesToTheSteam` [measured]: 1e-8 kg/kg benzene, 3.5e-8 kg a cycle, under the
+  trace, so no notice. Over 60 cycles the benzene closes at −3.7e-16 of what came in, and the steam island took it on.
+  The water closes at 1.3e-14, the energy at 6.7e-15 and the tags at 9.2e-14. A drop would read −1 on the benzene and
+  9.3e-9 on the energy: the test resolves both.
+
+**F6: the burner burns what its firing asks.**
+- `FuelBoilerHeat.give` burns at most wanted / (0.85 × heating value). Moles, energy, solids and tags are scaled by one
+  share, and the rest stays on the account. Fuel that gives no heat still leaves whole.
+- The fuel plan (step 7) is the firing's fuel less `massAsOf(FUEL)/C`. The `Heat` interface is unchanged.
+- Test `theBurnerBurnsOnlyWhatItsFiringAsks` [measured]: full fire (2.000 MW), then the header steps to 10 % of S_cap.
+  - The first cycle after the step held 0.296 kg, burnt what 10 MJ asks and left 0.061 kg.
+  - No burn over 30 cycles gave more than it asked: worst +2.9e-16.
+  - Leftover after a burn was up to 0.212 kg, and the plan asked less than the firing's fuel.
+  - Methane: 65.893 mol brought = 65.891 mol burnt + 0.00165 mol held, exact to 1e-9.
+  - Heat given = 0.85 × LHV × mass burnt, exact to 1e-9.
+
+**F13: NOT_COMBUSTIBLE on a fuel boiler; FLAME_OUT gone.**
+- The burner keeps one lack per unit: NO_FUEL for an empty account, NOT_COMBUSTIBLE for fuel that gave no heat.
+- `EquipmentAlarm.BOILER` holds NOT_COMBUSTIBLE in FLAME_OUT's place. `boilerAlarms` offers it on FUEL only; the grate
+  never raises it, so SOLID keeps NO_FUEL alone.
+- The boiler page and the consoles name alarms by `gui.icheme.control.alarm.<name>`. `not_combustible` exists, and
+  `flame_out` stays for the flare: no `en_us.json` change.
+- Test `aFuelThatGivesNoHeatRaisesNotCombustible` [measured]: a nitrogen fuel line gives NOT_COMBUSTIBLE, never NO_FUEL,
+  and fires nothing. 142.685 mol brought = 142.685 mol destroyed + 0 held. `BuiltInInputsTest` names the new channel.
+
+**Moved references** [measured, against the batch tip `0d6606a6c`'s stored pass (the `hold-report-b589df` worktree,
+read only); "last" is the last cycle's reading; every bound holds]:
+
+| Reference | `0d6606a6c` | `66821cc77` | Bound |
+|---|---|---|---|
+| `KETTLE_STEAM` mean steam, kg/s (duty balance) | 0.4818 (0.4817) | 0.4822 (0.4816) | 2 % of the balance |
+| `KETTLE_STEAM` mean blowdown, kg/s; certified at tick | 0.01830; 6147 | 0.01863; 6147 | salts at target ±5 %: 0.003001 |
+| `KETTLE_STEAM` last steam, feed, blowdown, kg/s | 0.4748, 0.5466, 0.00444 | 0.4826, 0.4955, 0.03663 | none (one cycle) |
+| `KETTLE_BYPASS` last steam, blowdown, kg/s | 0.2146, 0.01002 | 0.2178, 0.01255 | the test's own |
+| `KETTLE_SUPERHEAT` last steam, kg/s; superheat, K | 0.4764; 146.52 | 0.4815; 146.71 | the test's own |
+| `KETTLE_DUTY` duties at 10 and 17 bar, W; ratio | 1144420, 928985; 0.8118 | the same | 0.8118 |
+| `KETTLE_DUTY` last at 10 bar: steam, feed, blowdown, kg/s | 0.4863, 0.5186, 0.03301 | 0.4787, 0.5474, 0.00010 | none (one cycle) |
+| `KETTLE_LOAD` shell's continuation, water and energy | 1.4e-6, 1.5e-6 | 3.0e-6, 3.0e-6 | 1e-5 |
+| `KETTLE_LOAD` shell's blowdown gap between the worlds, kg/s | 0.000545 | 0.000601 | the test's own |
+| `KETTLE_LOAD` shell's FEEDWATER island at the save (saving world) | certified | solving | none |
+| `KETTLE_LOAD` tubes' continuation, water and energy | 5.4e-8, 5.4e-8 | 1.2e-8, 1.2e-8 | 1e-5 |
+| `KETTLE_HEADER` peak, Pa; over `P_high` (WP5's choice C test) | 1179171; 1.051 | 1182537; 1.054 | under 1.1 |
+| `KETTLE_SOURCE` (WP6 stand-in source, 200 kW) | steam 0.0852 | steam 0.0852 | the test's own |
+| `SteamGeneratorUnitTest` kettle BOILER_CAPACITY high | Q × 1.1 / (h_g − h_f(105 °C)) | Q × 1.1 / (h_g − h_f(set)), about 1.16 times | 1e-9 |
+| `BOILER_HEATER` FUEL low and high, Pa | 1019987.7, 1019996.7 | 1019978.8, 1020006.1 | delivery to `P_high` |
+| `BOILER_HEATER` FUEL mean firing, W | 1607493.7 | 1607477.7 | > 0 |
+| `BOILER_FUEL` methane brought, mol | 1878.4358 | 1878.4285 | brought = destroyed + held, 1e-9 |
+| `BOILER_DRY_FUEL` FUEL account after BOIL_DRY, kg | 0 | 1.59e-4 (unburnt, held) | takes no more, 1e-9 |
+
+- The kettle's last-cycle unevenness (a last blowdown of 0 or 0.0001 kg/s beside a 0.018 kg/s mean; the shell's load
+  continuation at 1e-6) was already at the batch tip [measured]. The older pass `results4` (02:21, before the WP7
+  follow-up's port replay) read 1.2e-10 and a steady last blowdown. F3 moves only the numbers in this table.
+- Mechanism of F3's kettle moves [candidate, read, not traced]: S_cap rises 16 % for a stream-heated drum. That widens the
+  release room (2 C S_cap less the steam account), the feed bound (2 S_cap), `B_max` (0.1 S_cap) and the held-line test
+  (2 C B_max). At a 1.137 MW duty the old cap was 0.486 kg/s, 1 % above the 0.482 kg/s steady steam, so a transient's
+  release or feed could meet a bound the new cap leaves open. The means move under 0.1 %. The kettle's steam island still
+  certifies at the same tick (6147), and the WP5 header test still peaks under 1.1 `P_high`.
+- The FUEL moves are F6's: the burner leaves unasked fuel on the account and the plan asks that much less. Solid and
+  electric drums, gate 1 and the cold start print the same digits as the batch tip.
+
+**Tests** [measured]: after `testClasses`, `select --since 0d6606a6c` picked test 275/801 and holdGates 8/12, with no
+FULL line: 413 PICK lines, run with `--max-workers=4`.
+- test: 1980 tests, 3 failed. The failures are the Chinese gates (`SimulatorColumnsTest` ×2, `SizingPageTest`), which the
+  translation commit owns.
+- holdGates: green.
+- The `KettleSteamTest` javadoc's measured 1.051 became 1.054 after the run; that is a comment only, so no run.
+
 ## The shell boiler's look (main thread, 2026-12-09)
 
 References: Babcock Wanson SteamPack, Hurst Euro, Alfa Laval Aalborg, Bosch UL-S proportions (cues L1 to L5 in the main

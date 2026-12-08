@@ -295,8 +295,9 @@ public final class BoilerOperation {
         double scale=cut.unit(r.unit).scaleKg();
         double out=0,in=0,outKg=0,inKg=0;
 
-        // 1. The feed account, whole, into the drum: water, its tags and solids, enthalpy. Another compound passes on to the
-        // steam account in the same cycle at its share of the feed's enthalpy by mass, with a notice (Q6 A).
+        // 1. The feed account, whole, into the drum: water, its tags and solids, enthalpy. Every other compound, whatever its
+        // amount, passes on to the steam account in the same cycle with its tags, at its share of the feed's enthalpy by mass;
+        // above a trace, with a notice (Q6 A).
         var feed=cut.asOf(r.unit,BoilerCut.Nozzle.FEEDWATER,tick);
         double feedKg=PortAccounts.mass(weights,feed.moles());
         if(feedKg>BoilerCut.TRACE_KG) {
@@ -306,18 +307,20 @@ public final class BoilerOperation {
             double otherKg=PortAccounts.mass(weights,other);
             double share=feedKg>0?otherKg/feedKg:0;
             if(waterIndex>=0)n[waterIndex]+=feed.moles()[waterIndex];
-            double toDrum=feed.energy()*(1-share);energy+=toDrum;solids=solids.plus(feed.solids());
+            boolean passes=otherKg>0;
+            double toDrum=passes?feed.energy()*(1-share):feed.energy();energy+=toDrum;solids=solids.plus(feed.solids());
             TagSet otherTags=null;
             if(feed.tags()!=null) {
                 var kg=feed.tags().kg();var passing=new double[kg.length][kg.length==0?0:kg[0].length];
-                for(int q=0;q<kg.length;q++)for(int w=0;w<kg[q].length;w++)if(w!=waterIndex){passing[q][w]=kg[q][w];kg[q][w]=0;}
+                if(passes)for(int q=0;q<kg.length;q++)for(int w=0;w<kg[q].length;w++)if(w!=waterIndex){passing[q][w]=kg[q][w];kg[q][w]=0;}
                 held=held==null?tags.set(kg):held.plus(tags.set(kg));otherTags=tags.set(passing);
             }
-            if(otherKg>BoilerCut.TRACE_KG) {
-                double joule=feed.energy()*share;
+            if(passes) {
+                // The rest of the feed's enthalpy, so the drum's share and this one sum to it exactly.
+                double joule=feed.energy()-toDrum;
                 cut.moved(r.unit,BoilerCut.Nozzle.STEAM,tick,true,other,joule,SolidInventory.EMPTY,otherTags);
                 out+=joule;outKg+=otherKg;
-                notices.add(String.format(Locale.ROOT,"%s: %.3f kg of compounds other than water passed to the steam",OTHER_COMPOUNDS,otherKg));
+                if(otherKg>BoilerCut.TRACE_KG)notices.add(String.format(Locale.ROOT,"%s: %.3f kg of compounds other than water passed to the steam",OTHER_COMPOUNDS,otherKg));
             }
         }
 
@@ -331,9 +334,13 @@ public final class BoilerOperation {
         // The capacity S_cap (step 3 on): a fired or electric drum's on its rating; a drum heated by a stream (PROCESS, COLUMN)
         // on the duty it just took, the heat its stream gave over the cycle, so it raises steam at the rate its heat comes in
         // and its pressure rises only where the steam line holds the steam back (the owner's choice C, 2026-12-09). While its
-        // source gives none (before its bath is stated, or withdrawn above P_high or dry), area x KETTLE_FLUX stands.
+        // source gives none (before its bath is stated, or withdrawn above P_high or dry), area x KETTLE_FLUX stands. A stream's
+        // duty is stated on the latent heat at the drum's set, h_g - h_f(set) (the owner's option 1, 2026-12-09): the duty Q
+        // raises Q/(h_g - h_feed) of steam, so this cap holds every feed below saturation; on h_f(105 °C) a hotter feed raised
+        // more than the cap and the rest stayed in the drum, up to P_high.
         if(!b.heater().fired())rating=firing>0?firing:b.area()*BoilerLaws.KETTLE_FLUX;
-        double capacity=BoilerLaws.capacity(rating,limit,hStated,table.liquidEnthalpy(BoilerLaws.FEED_TEMPERATURE)),bMax=BoilerLaws.BLOWDOWN_BOUND*capacity;
+        double feedReference=b.heater().fired()?table.liquidEnthalpy(BoilerLaws.FEED_TEMPERATURE):table.liquidEnthalpy(table.saturationTemperature(set));
+        double capacity=BoilerLaws.capacity(rating,limit,hStated,feedReference),bMax=BoilerLaws.BLOWDOWN_BOUND*capacity;
 
         double drumWater=waterIndex<0?0:n[waterIndex]*mw;
         double levelVolume=geometry.volumeAt(BoilerLaws.LEVEL_SHARE*geometry.height());
@@ -413,8 +420,10 @@ public final class BoilerOperation {
         double nextFiring=0;
         if(b.heater().fired()&&!dry&&!overpressure&&drumWater>0)
             nextFiring=BoilerLaws.firing(outAbove,inAbove,table.energyAt(drumWater,volume,set),energy,2*C,rating*limit);
-        // The fuel the next firing asks (a fuel heater's, WP4): it arrives over the cycle and the next cycle burns it whole.
+        // The fuel the next firing asks (a fuel heater's, WP4) less what its account still holds: it arrives over the cycle and
+        // the next cycle burns what its firing asks.
         double fuelPlan=nextFiring>0?Math.max(0,heat.fuel(r.unit,b.heater(),nextFiring)):0;
+        if(fuelPlan>0&&b.heater()==FluidDeviceSpec.Heater.FUEL)fuelPlan=Math.max(0,fuelPlan-cut.massAsOf(r.unit,BoilerCut.Nozzle.FUEL,tick)/C);
         if(!Double.isFinite(fuelPlan))fuelPlan=0;
         r.feed=feedPlan;r.firing=nextFiring;r.fuel=fuelPlan;r.out=outAbove;r.in=inAbove;
         cut.replanned(r.unit,BoilerCut.Nozzle.FEEDWATER,feedPlan,tick);

@@ -49,8 +49,11 @@ public enum EquipmentAlarm {
      * the last cadence ({@link ElectricStores#bufferAlarms}).
      */
     public static final List<EquipmentAlarm> BUFFER = List.of(NO_POWER, LEVEL_LOW, OVER_CAPACITY);
-    /** A boiler unit's alarms (steam generation batch, plan section 3.3): its own three, then those it reuses. */
-    public static final List<EquipmentAlarm> BOILER = List.of(HIGH_TDS, BLOWDOWN_HELD, DRUM_PRESSURE_HIGH, LEVEL_LOW, BOIL_DRY, NO_FUEL, NO_POWER, FLAME_OUT);
+    /**
+     * A boiler unit's alarms (steam generation batch, plan section 3.3): its own three, then those it reuses; a fuel burner's
+     * NOT_COMBUSTIBLE is the fired heater's, for the same state (fuel arrives and gives no heat).
+     */
+    public static final List<EquipmentAlarm> BOILER = List.of(HIGH_TDS, BLOWDOWN_HELD, DRUM_PRESSURE_HIGH, LEVEL_LOW, BOIL_DRY, NO_FUEL, NO_POWER, NOT_COMBUSTIBLE);
     /** The charge, a share of its capacity, under which a substation raises LEVEL LOW. */
     public static final double LOW_CHARGE = .2;
 

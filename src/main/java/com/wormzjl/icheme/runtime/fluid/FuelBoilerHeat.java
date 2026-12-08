@@ -6,14 +6,13 @@ import com.wormzjl.icheme.science.plant.port.PortAccounts;
 import com.wormzjl.icheme.science.solute.TagModel;
 import com.wormzjl.icheme.science.solute.TagSet;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.Map;
-import java.util.Set;
 
 /**
  * A fuel-fired shell boiler's burner (steam generation batch, plan sections 3.3 and 3.6, 8a WP4). Its fuel arrives at the FUEL
- * nozzle's account (BULK 1, a void at 1.5 bar) at the rate the last cycle planned ({@link #fuel}), and each cycle that asks heat
- * burns the account whole:
+ * nozzle's account (BULK 1, a void at 1.5 bar) at the rate the last cycle planned ({@link #fuel}, less what the account still
+ * holds), and each cycle that asks heat burns of the account what its firing asks, the heat it wants over the efficiency over the
+ * fuel's heating value, at most the account (fuel that gives no heat leaves whole, NOT_COMBUSTIBLE); the rest stays on it:
  * <ul>
  * <li>the heat into the drum is the burner's efficiency (0.85, {@link FluidDeviceSpec.Heater#efficiency}) times the fuel's lower
  * heating value ({@link Burners#perKilogram} on the network's values, the burners' call) times its mass: the heating value is on
@@ -23,7 +22,8 @@ import java.util.Set;
  * <li>what burnt goes to the stack ({@link Burnt}: its SO2, {@code Releases.burnt}).</li>
  * </ul>
  * The fuel target is the firing over the efficiency over the last fuel's heat ({@link #heat}: after a load, the saved FUEL
- * account's at its heating value; methane's while the account holds none and none has burnt, {@link Heaters#fuelHeat}). NO_FUEL where the firing asked heat and the account held no fuel that gave any; a cycle that asks no
+ * account's at its heating value; methane's while the account holds none and none has burnt, {@link Heaters#fuelHeat}). NO_FUEL where the firing asked heat and the account held no fuel;
+ * NOT_COMBUSTIBLE (the fired heater's alarm for the same state) where it held fuel that gave no heat; a cycle that asks no
  * heat leaves the account as it stands.
  */
 final class FuelBoilerHeat implements BoilerOperation.Heat {
@@ -41,7 +41,8 @@ final class FuelBoilerHeat implements BoilerOperation.Heat {
     private final Map<Long,Double> waters=new HashMap<>();
     /** Atoms of C, H, N, O, S per molecule on the world list (the stack's water); null: methane's water. */
     private double[][] formulas;
-    private final Set<Long> lacking=new HashSet<>();
+    /** Each unit's lack at its last cycle that asked heat: NO_FUEL or NOT_COMBUSTIBLE (state, the cycle's). */
+    private final Map<Long,EquipmentAlarm> lacking=new HashMap<>();
 
     /**
      * @param weights       the world's molar masses, kg/mol, on its conserved list
@@ -61,7 +62,7 @@ final class FuelBoilerHeat implements BoilerOperation.Heat {
     /**
      * Unit {@code unit}'s last fuel's heat, J/kg. The value is state: after a load (or before the first burn) it is rebuilt
      * from the saved FUEL account, its composition at the network's heating values (the fuel the next cycle burns), or, where
-     * the account is empty (a cycle burns it whole, the line refills it as its island books), from the last burn in the
+     * the account is empty (a cycle that asked as much as it held burnt it all, the line refills it as its island books), from the last burn in the
      * account's saved log; 0 while neither holds fuel that gives heat.
      */
     double heat(long unit){rebuild(unit);return heats.getOrDefault(unit,0.);}
@@ -82,18 +83,27 @@ final class FuelBoilerHeat implements BoilerOperation.Heat {
         if(!(wanted>0))return 0;
         var f=cut.asOf(unit,BoilerCut.Nozzle.FUEL,tick);
         double kg=PortAccounts.mass(weights,f.moles());
-        if(!(kg>BoilerCut.TRACE_KG)){lacking.add(unit);return 0;}
+        if(!(kg>BoilerCut.TRACE_KG)){lacking.put(unit,EquipmentAlarm.NO_FUEL);return 0;}
         double perKilogram=Burners.perKilogram(f.moles(),weights,heatingValues);
-        cut.moved(unit,BoilerCut.Nozzle.FUEL,tick,false,f.moles(),f.energy(),f.solids(),f.tags());
-        topology.destroyed(new DesalterUnit.Held(new Account(f.moles(),f.energy()),f.solids(),f.tags()==null?null:AccountTags.of(f.tags(),null,tags)));
-        burnt.burnt(unit,f.moles(),f.tags(),tick);
-        if(!(perKilogram>0)){lacking.add(unit);return 0;}
+        // What the firing asks, kg: its heat over the efficiency over the heating value; one share of the account's moles, energy,
+        // solids and tags, the whole account where it asks as much or more (or the fuel gives no heat: it leaves whole).
+        double share=perKilogram>0?wanted/(heater.efficiency()*perKilogram)/kg:1;
+        var moles=f.moles();double energy=f.energy();var solids=f.solids();var tagged=f.tags();
+        if(share<1) {
+            moles=moles.clone();for(int i=0;i<moles.length;i++)moles[i]*=share;
+            energy*=share;solids=solids.empty()?solids:solids.scale(share);
+            if(tagged!=null){var t=tagged.kg();for(var row:t)for(int i=0;i<row.length;i++)row[i]*=share;tagged=tags.set(t);}
+        }
+        cut.moved(unit,BoilerCut.Nozzle.FUEL,tick,false,moles,energy,solids,tagged);
+        topology.destroyed(new DesalterUnit.Held(new Account(moles,energy),solids,tagged==null?null:AccountTags.of(tagged,null,tags)));
+        burnt.burnt(unit,moles,tagged,tick);
+        if(!(perKilogram>0)){lacking.put(unit,EquipmentAlarm.NOT_COMBUSTIBLE);return 0;}
         heats.put(unit,perKilogram);
-        if(formulas!=null&&formulas.length==weights.length)waters.put(unit,Burners.waterShare(f.moles(),formulas));
-        return heater.efficiency()*perKilogram*kg;
+        if(formulas!=null&&formulas.length==weights.length)waters.put(unit,Burners.waterShare(moles,formulas));
+        return heater.efficiency()*perKilogram*PortAccounts.mass(weights,moles);
     }
     @Override public double fuel(long unit,FluidDeviceSpec.Heater heater,double firing) {
         return heater==FluidDeviceSpec.Heater.FUEL&&firing>0?heater.drawn(firing)/Heaters.fuelHeat(heat(unit)):0;
     }
-    @Override public EquipmentAlarm lacked(long unit,FluidDeviceSpec.Heater heater){return lacking.contains(unit)?EquipmentAlarm.NO_FUEL:null;}
+    @Override public EquipmentAlarm lacked(long unit,FluidDeviceSpec.Heater heater){return lacking.get(unit);}
 }

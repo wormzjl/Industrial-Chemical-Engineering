@@ -99,6 +99,15 @@ public final class SteamDrum {
         return (saturation(model, pressure).vapour() - liquid(model, t, model.saturationPressure(t))) / mw;
     }
 
+    /**
+     * What one kg of a stream-heated drum's steam at {@code pressure} is stated on, J/kg: the latent heat {@code h_g − h_f} at
+     * that pressure on the model, the denominator of a kettle's {@link BoilerLaws#capacity} (the owner's option 1, 2026-12-09).
+     */
+    public static double latentEnthalpy(FluidThermodynamics model, double pressure) {
+        var s = saturation(model, pressure);
+        return (s.vapour() - s.liquid()) / model.molecularWeight(model.componentCount() - 1);
+    }
+
     /** The drum's capacity {@code S_cap}, kg/s, of a rating (W) at its set {@code pressure}: {@link BoilerLaws#capacity} at a firing limit of 1. */
     public static double capacity(FluidThermodynamics model, double rating, double pressure) {
         double dh = ratedEnthalpy(model, pressure);
