@@ -263,21 +263,7 @@ public final class SolverDiagnostics {
 
     public static void count(LongAdder target){if(ENABLED)target.increment();}
     public static void count(LongAdder target,long amount){if(ENABLED)target.add(amount);}
-    // SINGLE-USE PROBE (batch 2026-12-08-valve-law, seed 156 hold diagnosis): printing only, to the file named by the system
-    // property icheme.probe156; reverted after the one replay.
-    public static final String PROBE_FILE=System.getProperty("icheme.probe156");
-    public static volatile boolean probeActive;
-    private static java.io.PrintWriter probeOut;private static long probeLines;
-    public static boolean probing(){return PROBE_FILE!=null&&probeActive;}
-    public static synchronized void probe(String line) {
-        if(PROBE_FILE==null||!probeActive||probeLines>=1_500_000)return;
-        try{if(probeOut==null){probeOut=new java.io.PrintWriter(new java.io.BufferedWriter(new java.io.FileWriter(PROBE_FILE),1<<16));Runtime.getRuntime().addShutdownHook(new Thread(SolverDiagnostics::probeFlush));}}
-        catch(java.io.IOException e){return;}
-        probeOut.println(line);probeLines++;
-    }
-    public static synchronized void probeFlush(){if(probeOut!=null)probeOut.flush();}
     public static void attempt(int index,double step,boolean accepted,String dominant,double error) {
-        if(probing()){probe("ATTEMPT "+index+" step="+step+" ok="+accepted+" reason="+dominant+" err="+error);probeFlush();}
         if(!ENABLED)return;
         stepAttempts.increment();if(accepted)stepAttemptsAccepted.increment();
         synchronized(ATTEMPTS){if(ATTEMPTS.size()<MAXIMUM_ATTEMPTS)ATTEMPTS.add(new Attempt(index,step,accepted,dominant,error));}
