@@ -184,6 +184,12 @@ class BoilerOperationTest {
             if (node.kind() == PassiveNetwork.NodeKind.GENERATOR) molar[2] = Math.max(molar[2], node.state().temperature() - reading.temperature());
     }
 
+    /** The rig's drum contents (moles on the world list, energy J). */
+    static Account drum(Rig rig) {
+        var all = rig.w.ledger.boiler(rig.id).holdings();
+        return all.get(all.size() - 1).account();
+    }
+
     static void sound(Rig rig, String label) {
         assertTrue(rig.w.held.isEmpty(), label + ": no hold: " + rig.w.held);
         assertEquals(0, rig.w.boilers.overdrawn(), label + ": no account overdrawn");
@@ -503,7 +509,24 @@ class BoilerOperationTest {
                 if (low < 0 && a.contains(EquipmentAlarm.LEVEL_LOW)) low = rig.w.ledger.onlineTick();
                 if (dry < 0 && a.contains(EquipmentAlarm.BOIL_DRY)) dry = rig.w.ledger.onlineTick();
             }
-            rig.w.runTo(rig.w.ledger.onlineTick() + 2L * BoilerOperation.CYCLE_TICKS);
+            // The low-low trip inhibits the blowdown with the firing (decision B): from the decision that raised BOIL_DRY on,
+            // nothing is blown down, and the drum's water falls only by the steam its stored heat raises down to the floor.
+            var table = table(rig.w);
+            int iw = rig.w.model.components().indexOf("Water");
+            var left = drum(rig);
+            double waterLeft = left.moles()[iw] * table.molarMass();
+            double stored = table.releaseTo(waterLeft, left.energy(), SMALL.capacity(), DELIVERY, table.vapourEnthalpy(table.saturationTemperature(DELIVERY)));
+            double blowLeft = account(rig, BoilerCut.Nozzle.BLOWDOWN), blowRise = 0;
+            long until = rig.w.ledger.onlineTick() + 2L * BoilerOperation.CYCLE_TICKS;
+            while (rig.w.ledger.onlineTick() < until) {
+                double before = account(rig, BoilerCut.Nozzle.BLOWDOWN);
+                rig.w.tick();
+                blowRise = Math.max(blowRise, account(rig, BoilerCut.Nozzle.BLOWDOWN) - before);
+            }
+            double waterAfter = drum(rig).moles()[iw] * table.molarMass();
+            System.out.println("BOILER_TRIP blowLeft=" + blowLeft + " blowRise=" + blowRise + " waterLeft=" + waterLeft + " waterAfter=" + waterAfter + " stored=" + stored);
+            assertTrue(blowRise <= 1e-12, "no blowdown while BOIL_DRY stands: " + blowRise + " kg credited");
+            assertEquals(stored, waterLeft - waterAfter, 1e-9 * waterLeft, "the drum's water falls only by the steam its stored heat raises");
             System.out.println("BOILER_UNPIPED FEEDWATER low=" + low + " dry=" + dry + " certifiedAtDry=" + certifiedAtDry + " certifiedAfter=" + certified(rig)
                     + " steamAccount=" + account(rig, BoilerCut.Nozzle.STEAM) + " blowdownAccount=" + account(rig, BoilerCut.Nozzle.BLOWDOWN) + " " + line(rig));
             System.out.println("BOILER_STEAM_ACCOUNT molar=[" + molar[0] + "," + molar[1] + "] generatorOverDrum=" + molar[2]);
