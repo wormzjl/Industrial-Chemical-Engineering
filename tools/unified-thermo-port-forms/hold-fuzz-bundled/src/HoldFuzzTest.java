@@ -610,14 +610,7 @@ class HoldFuzzTest {
         }
     }
 
-    /** SINGLE-USE PROBE (step 0 of the O4 build, the split): per seed, the feedable/unfeedable counts and notes. */
-    static final Map<Long,String> SPLIT=new ConcurrentHashMap<>();
     static Outcome run(long seed,int slices,boolean verbose) {
-        com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.o4SplitHere.set(new long[2]);com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.o4SplitNotes.get().setLength(0);
-        try{return runSeed(seed,slices,verbose);}
-        finally{var c=com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.o4SplitHere.get();SPLIT.put(seed,c[0]+"/"+c[1]+com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.o4SplitNotes.get());}
-    }
-    static Outcome runSeed(long seed,int slices,boolean verbose) {
         var r=new Random(seed);var drawn=world(r);var plan=flowValves(seed,placements(r,drawn));var placements=plan.placements();
         var blocks=FLOW_VALVES?placements.stream().map(Placement::block).toList():drawn;
         var exceptions=new ArrayList<String>();var refused=new ArrayList<String>();long started=System.nanoTime();
@@ -725,7 +718,6 @@ class HoldFuzzTest {
             }
             report.append(" islands=").append(o.islands).append('\n');
             if(perSeed.containsKey(o.seed))report.append("  COUNTERS_SEED").append(perSeed.get(o.seed)).append('\n');
-            if(SPLIT.containsKey(o.seed)&&!SPLIT.get(o.seed).startsWith("0/0"))report.append("  SPLIT feedable/unfeedable=").append(SPLIT.get(o.seed)).append('\n');
             report.append("  layout ");for(var p:o.placements)report.append(p.tick).append(':').append(p.block.label()).append(' ');report.append('\n');
             if(FLOW_VALVES&&o.flowValves>0)report.append("  FVALVE ").append(o.plan.valve().label()).append(" facing=").append(o.plan.facing()).append(" intervals=").append(o.tally[0]).append(" flowing=").append(o.tally[1])
                     .append(" regulating=").append(o.tally[2]).append(" open=").append(o.tally[3]).append(" closed=").append(o.tally[4]).append(" other=").append(o.tally[5]).append(" maxFlow=").append(o.maxFlow).append('\n');
@@ -758,12 +750,7 @@ class HoldFuzzTest {
                     // WPC-2: the tag pass, the reactions and the exchanges at an interval's start.
                     "tagPasses","tagSolves","reactionEvaluations","reactionPlans","speciationExchanges","solidExchanges","saltExchanges","accountExchanges",
                     // Batch 2026-12-08-valve-law, step 0: a flow valve's mode changes, failure openings and regulated balances.
-                    "valveModeChanges","valveFailureOpenings","valveBalanceRestarts","flowValveSolves","flowValvePasses",
-                    // SINGLE-USE PROBE (batch 2026-12-08-flow-valve-pocket-hold, step P0 reach count): reverted after the one run.
-                    "o4Mints","o4MintsWithFluidGuess","o4SizedJunctions","o4Undriven","o4UndrivenAmbient","o4UndrivenFluid","o4UndrivenFluidMilligrams",
-                    "o3Choices","o3Forced","o3NotDonor","o3NotDonorOver1Pa",
-                    "o1FlowValves","o1UpstreamSealed","o1UpstreamSealedRunning","o1DownstreamSealed","o1DownstreamSealedRunning",
-                    "flickerAcceptedSolves","flickerSolves","flickerLines","flickerSolvesOver100Pa","flickerLinesOver100Pa","o4FluidFeedable","o4FluidUnfeedable"))
+                    "valveModeChanges","valveFailureOpenings","valveBalanceRestarts","flowValveSolves","flowValvePasses"))
                 // restIntervals and restStops exist from t16 (2026-10-13) on; older code under test has no such counter.
                 try{report.append(' ').append(name).append('=').append(sample.value(name));}catch(IllegalArgumentException absent){}
             for(var name:RUNTIME_COUNTERS)report.append(' ').append(name).append('=').append(runtime.getOrDefault(name,0L));

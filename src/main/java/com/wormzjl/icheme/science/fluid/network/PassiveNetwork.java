@@ -118,51 +118,10 @@ public record PassiveNetwork(List<Reservoir> reservoirs,List<Pipe> pipes,List<Sc
      * into the column). One built on a fluid the island holds keeps that fluid as its guess, as before. Its take, when
      * something first reaches it, is a mint booked at the fitting ({@code StartSeeds.minted}).
      */
-    /**
-     * SINGLE-USE PROBE (step 0 of the O4 build, the split): whether junction {@code j} is feedable: a search upstream from it
-     * through junctions reaches a node that is not a junction over lines each of which may carry flow toward {@code j}: not
-     * against a mover's or a non-bare valve's forward way, and allowed by {@link PassiveStepSolver#boundaryAllowed} (blocked ways,
-     * out of a void, into a generator, out of a dry end, a tower's air break). {@code why} gets the first such node's kind.
-     */
-    static boolean probeFeedable(PassiveNetwork g,int j,StringBuilder why) {
-        var seen=new boolean[g.reservoirs.size()];var queue=new java.util.ArrayDeque<Integer>();seen[j]=true;queue.add(j);
-        while(!queue.isEmpty()) {
-            int n=queue.poll();
-            for(var p:g.pipes) {
-                int m;double into;
-                if(p.second()==n&&p.first()!=n){m=p.first();into=1;}else if(p.first()==n&&p.second()!=n){m=p.second();into=-1;}else continue;
-                boolean device=p.control() instanceof FlowControl.Mover||p.control() instanceof FlowControl.Valve v&&!v.bare();
-                if(device&&into<0||!PassiveStepSolver.boundaryAllowed(g,p,into))continue;
-                var node=g.reservoirs.get(m);
-                if(!node.junction()){why.append(node.kind()).append(device?"/"+p.control().getClass().getSimpleName():"");return true;}
-                if(!seen[m]){seen[m]=true;queue.add(m);}
-            }
-        }
-        return false;
-    }
-    static int probeDegree(PassiveNetwork g,int j){int d=0;for(var p:g.pipes)if(p.first()==j||p.second()==j)d++;return d;}
     public static PassiveNetwork mintJunctions(PassiveNetwork graph,FluidThermodynamics model) {
         for(var node:graph.reservoirs)if(unsized(node)) {
             var mint=new PassiveStepSolver(model).balanceStarts(graph);
             var sized=sizeJunctionHoldups(graph,model,mint.states());List<Reservoir> marked=null;
-            // SINGLE-USE PROBE (step P0 reach count, O4): counting only.
-            if(com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.ENABLED){
-                boolean guess=false;
-                com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.o4Mints.increment();
-                for(int i=0;i<sized.reservoirs.size();i++){var built=graph.reservoirs.get(i);if(!unsized(built))continue;
-                    com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.o4SizedJunctions.increment();
-                    if(!mint.placeholders()[i])continue;
-                    com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.o4Undriven.increment();
-                    if(built.inventory().placeholder()){com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.o4UndrivenAmbient.increment();continue;}
-                    guess=true;com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.o4UndrivenFluid.increment();
-                    com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.o4UndrivenFluidMilligrams.add(Math.round(bufferMass(sized.reservoirs.get(i),model)*1e6));
-                    // Step 0 of the O4 build (the split): feedable where a line leads to it from a node that holds fluid ({@link #probeFeedable}).
-                    var probeWhy=new StringBuilder();boolean probeFed=probeFeedable(graph,i,probeWhy);
-                    (probeFed?com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.o4FluidFeedable:com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.o4FluidUnfeedable).increment();
-                    com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.o4SplitHere.get()[probeFed?0:1]++;
-                    com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.o4SplitNotes.get().append(probeFed?" F":" U").append("[id=").append(built.id()).append(" z=").append(built.elevation()).append(" lines=").append(probeDegree(graph,i)).append(" kg=").append(String.format(java.util.Locale.ROOT,"%.3g",bufferMass(sized.reservoirs.get(i),model))).append(probeFed?" from="+probeWhy:"").append(']');}
-                if(guess)com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.o4MintsWithFluidGuess.increment();
-            }
             for(int i=0;i<sized.reservoirs.size();i++) {
                 var built=graph.reservoirs.get(i);if(!mint.placeholders()[i]||!unsized(built)||!built.inventory().placeholder())continue;
                 if(marked==null)marked=new ArrayList<>(sized.reservoirs);
