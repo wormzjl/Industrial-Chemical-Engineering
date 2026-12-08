@@ -282,6 +282,25 @@ class ColumnWireTest {
             }
     }
 
+    /** A pumparound's cooler kind crosses with the choices (steam generation WP6, {@code icheme-41}): a kettle in steam service. */
+    @Test
+    void aPumparoundsKettleCoolerCrossesWithTheChoices() {
+        var choices = new com.wormzjl.icheme.science.equipment.ColumnComponents.Choices(com.wormzjl.icheme.science.equipment.ColumnComponents.Condenser.values()[0],
+                com.wormzjl.icheme.science.equipment.ColumnComponents.Pump.IN_LINE,
+                List.of(com.wormzjl.icheme.science.equipment.ColumnComponents.Pump.STANDARD, com.wormzjl.icheme.science.equipment.ColumnComponents.Pump.STANDARD),
+                com.wormzjl.icheme.science.equipment.ColumnComponents.Units.ONE)
+                .withCoolerKind(1, com.wormzjl.icheme.science.equipment.ColumnComponents.CoolerKind.KETTLE);
+        assertEquals(List.of(com.wormzjl.icheme.science.equipment.ColumnComponents.CoolerKind.EXCHANGER, com.wormzjl.icheme.science.equipment.ColumnComponents.CoolerKind.KETTLE), choices.coolerKinds());
+        RegistryFriendlyByteBuf buffer = buffer();
+        try {
+            ColumnWire.writeChoices(buffer, choices);
+            assertEquals(choices, ColumnWire.readChoices(buffer));
+            assertEquals(0, buffer.readableBytes());
+        } finally {
+            buffer.release();
+        }
+    }
+
     // ---- Column diameter and tray hydraulics
 
     @Test
