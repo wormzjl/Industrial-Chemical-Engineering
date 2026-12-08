@@ -184,10 +184,16 @@ public final class BoilerOperation {
 
     // ---------------- the cycle ----------------
 
-    /** What a reader sees of a unit at its last cycle. */
+    /** What a reader sees of a unit at its last cycle; {@code liquidMass} and {@code vapourMass}, kg, the closure's split of the drum's water (the page's inventory). */
     public record Reading(double pressure,double temperature,double liquidVolume,double levelVolume,double steam,double feed,double blowdown,double firing,
-                          double tds,double hardness,double scaleKg,double resistance,double metalTemperature,List<String> notices,Set<EquipmentAlarm> alarms) {
+                          double tds,double hardness,double scaleKg,double resistance,double metalTemperature,List<String> notices,Set<EquipmentAlarm> alarms,
+                          double liquidMass,double vapourMass) {
         public Reading{notices=List.copyOf(notices);alarms=alarms.isEmpty()?Set.of():Set.copyOf(alarms);}
+        /** Every field but the water's split (none: the page shows no inventory). */
+        public Reading(double pressure,double temperature,double liquidVolume,double levelVolume,double steam,double feed,double blowdown,double firing,
+                       double tds,double hardness,double scaleKg,double resistance,double metalTemperature,List<String> notices,Set<EquipmentAlarm> alarms) {
+            this(pressure,temperature,liquidVolume,levelVolume,steam,feed,blowdown,firing,tds,hardness,scaleKg,resistance,metalTemperature,notices,alarms,0,0);
+        }
     }
     /** Unit {@code unit}'s reading at its last cycle, or null for a unit with no cycle yet. */
     public Reading reading(long unit){var r=runs.get(unit);return r==null?null:r.reading;}
@@ -215,7 +221,7 @@ public final class BoilerOperation {
             var u=cut.unit(r.unit);var m=u.contents().account().moles();
             var shown=table.closure(waterIndex<0?0:m[waterIndex]*mw,u.contents().account().energy(),volume);
             r.reading=new Reading(shown.pressure(),shown.temperature(),shown.liquidVolume(),geometry.volumeAt(BoilerLaws.LEVEL_SHARE*geometry.height()),0,0,0,0,
-                    Double.NaN,Double.NaN,u.scaleKg(),BoilerLaws.resistance(u.scaleKg(),b.area()),Double.NaN,notices,alarms);
+                    Double.NaN,Double.NaN,u.scaleKg(),BoilerLaws.resistance(u.scaleKg(),b.area()),Double.NaN,notices,alarms,shown.liquidMass(),shown.vapourMass());
             return;
         }
         double set=cut.drumSet(r.unit,spec),high=b.high(),delivery=b.delivery(),floor=b.heater().fired()?delivery:set;
@@ -359,6 +365,6 @@ public final class BoilerOperation {
         }
         double tdsRead=closed.liquidMass()>0?(salts(held)+waterTag(held,hardness))/closed.liquidMass():Double.NaN;
         double hardRead=closed.liquidMass()>0?waterTag(held,hardness)/closed.liquidMass():Double.NaN;
-        r.reading=new Reading(closed.pressure(),closed.temperature(),liquidVolume,levelVolume,steam/C,feedKg/C,blow/C,firing,tdsRead,hardRead,scale,resistance,metal,notices,alarms);
+        r.reading=new Reading(closed.pressure(),closed.temperature(),liquidVolume,levelVolume,steam/C,feedKg/C,blow/C,firing,tdsRead,hardRead,scale,resistance,metal,notices,alarms,closed.liquidMass(),closed.vapourMass());
     }
 }

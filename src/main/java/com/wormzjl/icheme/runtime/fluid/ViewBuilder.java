@@ -582,7 +582,8 @@ final class ViewBuilder {
         var spec=registration.spec();var geometry=spec.geometry();
         var reading=authority.boilers.operation().reading(id);
         var unit=authority.topology.boiler(id);
-        var page=BoilerView.of(spec,reading,unit==null?0:unit.scaleKg(),authority.boilers.held(id,spec));
+        var page=BoilerView.of(spec,reading,unit==null?0:unit.scaleKg(),authority.boilers.held(id,spec),
+                unit==null?null:unit.contents().account().moles(),authority.model.components().indexOf(com.wormzjl.icheme.science.thermo.phase.CubicPhaseEvaluator.WATER));
         String status=reading==null?"WAITING: the unit's first cycle":"RUNNING";
         if(reading!=null){for(var notice:reading.notices())status=notice+" / "+status;for(var alarm:page.alarms())status=EquipmentAlarm.valueOf(alarm).text+" / "+status;}
         var device=registration.device();
@@ -609,9 +610,18 @@ final class ViewBuilder {
         Double top=page.pressure();
         var tank=new FluidView.Tank(spec.levelHeight(),spec.vented(),0,0,geometry.capacity(),top,top,geometry,null,List.copyOf(nozzles),null);
         view=view.withOutlets(List.copyOf(outlets)).withTank(tank).withBoiler(page);
+        // The drum water's dissolved solids and hardness on the inventory card's Contents (the page's readings, mg/kg).
+        if(page.tds()!=null||page.hardness()!=null)view=view.withContents(boilerContents(page));
         var integrity=wall(id,registration);
         if(integrity!=null)view=view.withIntegrity(integrity,null);
         return view;
+    }
+
+    /** The drum water's Contents: its hardness and total dissolved solids, mg/kg, and their conductivity (WP1's fields). */
+    static FluidView.Contents boilerContents(FluidView.Boiler page) {
+        Double tds=page.tds()==null?null:page.tds()*1e6,hardness=page.hardness()==null?null:page.hardness()*1e6;
+        Double conductivity=tds==null?null:tds*com.wormzjl.icheme.science.solute.TagUnits.CONDUCTIVITY_PER_TDS;
+        return new FluidView.Contents(null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,true,List.of(),hardness,null,tds,conductivity);
     }
 
     private FluidView withBoundaryNozzles(FluidView view, PhysicalFluidTopology.Device device,

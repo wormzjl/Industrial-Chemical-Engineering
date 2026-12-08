@@ -43,11 +43,19 @@ public record FluidView(long identity,long inputRevision,long committedTick,long
      * steam, feed and blowdown, kg/s; the firing, W (null for a kettle); the dissolved solids and the hardness its water
      * holds, kg/kg; the mid-wall metal temperature, K (null for a kettle). Always: the scale, kg, its load, kg/m², and its
      * resistance, m²K/W. The alarms raised at the last cycle by name, and what a controller holds ({@code held}, null for
-     * nothing).
+     * nothing). The drum's contents at the last cycle ({@code inventory}, null before the first): the composition card's
+     * inventory and the figure read them; the view publishes no island {@link State} for the drum.
      */
     public record Boiler(String heater,double delivery,double set,double high,double tdsTarget,double limit,double height,double levelSet,
                          Double pressure,Double temperature,Double level,Double steam,Double feed,Double blowdown,Double firing,Double tds,Double hardness,
-                         Double metalTemperature,double scaleKg,double scaleLoad,double resistance,List<String> alarms,@org.jetbrains.annotations.Nullable BoilerHeld held) {
+                         Double metalTemperature,double scaleKg,double scaleLoad,double resistance,List<String> alarms,@org.jetbrains.annotations.Nullable BoilerHeld held,
+                         @org.jetbrains.annotations.Nullable BoilerInventory inventory) {
+        /** Every field but the drum's contents. */
+        public Boiler(String heater,double delivery,double set,double high,double tdsTarget,double limit,double height,double levelSet,
+                      Double pressure,Double temperature,Double level,Double steam,Double feed,Double blowdown,Double firing,Double tds,Double hardness,
+                      Double metalTemperature,double scaleKg,double scaleLoad,double resistance,List<String> alarms,@org.jetbrains.annotations.Nullable BoilerHeld held) {
+            this(heater,delivery,set,high,tdsTarget,limit,height,levelSet,pressure,temperature,level,steam,feed,blowdown,firing,tds,hardness,metalTemperature,scaleKg,scaleLoad,resistance,alarms,held,null);
+        }
         public Boiler {
             Objects.requireNonNull(heater);alarms=List.copyOf(alarms);
             for(double v:new double[]{delivery,set,high,tdsTarget,limit,height,levelSet,scaleKg,scaleLoad,resistance})if(!(v>=0)||!Double.isFinite(v))throw new IllegalArgumentException("Invalid boiler presentation");
@@ -62,6 +70,32 @@ public record FluidView(long identity,long inputRevision,long committedTick,long
         public double setInForce(){return held!=null&&held.pressure()!=null?held.pressure():set;}
         /** The steam the drum released over its last cycle, kg/s; null before the first (WP10's trigger). */
         public Double steamRate(){return steam;}
+        /**
+         * The drum's contents as a vessel inventory for the page, built on the client from {@code inventory}: its water at the
+         * level's volume of {@code geometry}, its steam in the space above, at the drum's pressure and temperature; molar masses
+         * {@code weights}, kg/mol. Null before the first cycle. Display only: never the view's {@link #state()}.
+         */
+        public @org.jetbrains.annotations.Nullable State drumState(com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry,List<Double> weights) {
+            if(inventory==null||level==null||pressure==null||temperature==null||inventory.liquid().length!=weights.size())return null;
+            double capacity=geometry.capacity(),liquidVolume=Math.min(capacity,geometry.volumeAt(level)),mass=0;
+            double[] liquid=inventory.liquid(),vapour=inventory.vapour();
+            for(int i=0;i<liquid.length;i++)mass+=(liquid[i]+vapour[i])*weights.get(i);
+            return new State(pressure,temperature,capacity,mass,new double[]{0,liquidVolume,capacity-liquidVolume},
+                    new double[][]{new double[liquid.length],liquid,vapour},SolidInventory.EMPTY,capacity);
+        }
+    }
+    /**
+     * A boiler drum's contents at its last cycle (WP8), mol per component on the world list: the water its cycle's closure
+     * puts in the liquid ({@code liquid}, every other component with it) and the steam above ({@code vapour}). Display data.
+     */
+    public record BoilerInventory(double[] liquid,double[] vapour) {
+        public BoilerInventory {
+            liquid=liquid.clone();vapour=vapour.clone();
+            if(liquid.length!=vapour.length)throw new IllegalArgumentException("Boiler inventory phases on one list");
+            for(double[] phase:new double[][]{liquid,vapour})for(double n:phase)if(!(n>=0)||!Double.isFinite(n))throw new IllegalArgumentException("Invalid boiler inventory");
+        }
+        @Override public double[] liquid(){return liquid.clone();}
+        @Override public double[] vapour(){return vapour.clone();}
     }
     /**
      * What a data-network controller holds of a boiler's set points (WP8), each the value in force while a plan stands for
@@ -91,7 +125,7 @@ public record FluidView(long identity,long inputRevision,long committedTick,long
                      double intervalSeconds,List<PipeRoute> pipeRoutes,InlineFilter filter,PipeInfo pipeInfo,List<Outlet> outlets,Tank tank,Heat heat,Tower tower,Drive drive,Power power,Pump pump,Flare flare,Still still,Chimney chimney,Relief relief,Converter converter) {
         this(identity,inputRevision,committedTick,onlineTick,status,state,massFlow,pipeHistory,devicePressureChange,intervalSeconds,pipeRoutes,filter,pipeInfo,outlets,tank,heat,tower,drive,power,pump,flare,still,chimney,relief,converter,null,null);
     }
-    public FluidView withIntegrity(Integrity wall,Trim valve){return new FluidView(identity,inputRevision,committedTick,onlineTick,status,state,massFlow,pipeHistory,devicePressureChange,intervalSeconds,pipeRoutes,filter,pipeInfo,outlets,tank,heat,tower,drive,power,pump,flare,still,chimney,relief,converter,wall,valve,boundaryNozzles,contents);}
+    public FluidView withIntegrity(Integrity wall,Trim valve){return new FluidView(identity,inputRevision,committedTick,onlineTick,status,state,massFlow,pipeHistory,devicePressureChange,intervalSeconds,pipeRoutes,filter,pipeInfo,outlets,tank,heat,tower,drive,power,pump,flare,still,chimney,relief,converter,wall,valve,boundaryNozzles,contents,boiler);}
     /**
      * A constructed device's wall (batch 2026-11-16-fouling-corrosion, WP4), as its Integrity group shows it: the used
      * corrosion allowance, 0 to 1 (1 is through), the rate, mm per corrosion year, the governing mechanism by name (empty

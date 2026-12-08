@@ -84,4 +84,41 @@ class BoilerViewTest {
         assertNull(page.metalTemperature());
         assertEquals(1.389, page.steam());
     }
+
+    /**
+     * The drum's contents on the page (WP8, the main thread's choice B): a 2.4 m by 6 m drum at 65 % of its height, its
+     * water 887 kg/m³ and its steam 5.15 kg/m³ at 10.17 bar, a second component of 2 mol. The page carries the unit's moles
+     * whole, the water split by the closure's liquid and vapour mass, the rest in the liquid; the drum state built from it
+     * holds the level's volume of water, the steam above and the moles' mass. The boiler stays on the view through
+     * {@code withIntegrity}.
+     */
+    @Test
+    void thePageCarriesTheUnitsContentsSplitByTheClosure() {
+        double water = DRUM.volumeAt(.65 * DRUM.height()), vapour = DRUM.capacity() - water;
+        double liquidKg = 887 * water, steamKg = 5.15 * vapour;
+        double[] contents = {2, (liquidKg + steamKg) / .018};
+        var reading = new BoilerOperation.Reading(10.17e5, 453.4, water, water, 1.389, 1.442, .053, 3.26e6, 2980e-6, 12e-6, 4.2,
+                BoilerLaws.resistance(4.2, 60), 553, List.of(), Set.of(), liquidKg, steamKg);
+        var page = BoilerView.of(spec(FluidDeviceSpec.Heater.FUEL), reading, 4.2, null, contents, 1);
+        var inventory = page.inventory();
+        assertNotNull(inventory);
+        for (int i = 0; i < contents.length; i++)
+            assertEquals(contents[i], inventory.liquid()[i] + inventory.vapour()[i], 1e-12 * contents[i], "component " + i + " whole");
+        assertEquals(2, inventory.liquid()[0], 1e-12, "the other component in the liquid");
+        assertEquals(0, inventory.vapour()[0]);
+        assertEquals(liquidKg / .018, inventory.liquid()[1], 1e-9 * liquidKg / .018, "the closure's liquid");
+        assertEquals(steamKg / .018, inventory.vapour()[1], 1e-9 * liquidKg / .018, "the closure's steam");
+        var state = page.drumState(DRUM, List.of(.03, .018));
+        assertNotNull(state);
+        assertEquals(water, state.phaseVolumes()[1], 1e-9 * water, "the water at the level");
+        assertEquals(vapour, state.phaseVolumes()[2], 1e-9 * water, "the steam above");
+        assertEquals(0, state.phaseVolumes()[0]);
+        assertEquals(2 * .03 + liquidKg + steamKg, state.mass(), 1e-9 * liquidKg, "the moles' mass");
+        assertEquals(10.17e5, state.pressure());
+        assertNull(BoilerView.of(spec(FluidDeviceSpec.Heater.FUEL), null, 4.2, null, contents, 1).inventory(), "before the first cycle");
+        assertNull(BoilerView.of(spec(FluidDeviceSpec.Heater.FUEL), null, 4.2, null).drumState(DRUM, List.of(.03, .018)), "no contents, no state");
+        var view = new FluidView(1, 1, 0, 0, "RUNNING", null, 0, List.of(), null, 1, List.of(), null, null, List.of(), null, null, null, null, null, null, null, null, null, null)
+                .withBoiler(page).withIntegrity(null, null);
+        assertSame(page, view.boiler(), "withIntegrity keeps the boiler");
+    }
 }

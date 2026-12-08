@@ -1328,7 +1328,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
             return filter == null ? null : VesselComposition.captured(filter.captured());
         }
         if (source.inventory()) {
-            var state = data.view().state();
+            var state = VesselOverviewData.inventory(data);
             return state == null ? VesselComposition.emptyInventory()
                     : VesselComposition.inventoryReading(state, data.components(), data.molecularWeights(), vesselInventoryDense);
         }
