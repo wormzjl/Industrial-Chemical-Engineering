@@ -16,9 +16,9 @@ import static org.junit.jupiter.api.Assertions.*;
  * English line; boxes in line and no text cut at every width the Overview's pane takes; no widget moves while the readings
  * change or before the first publication.
  */
-class BoilerColumnTest {
+public class BoilerColumnTest {
     private static final Measure M = Measure.fixed(6);
-    private static final BoilerColumn.Units UNITS = new BoilerColumn.Units() {
+    static final BoilerColumn.Units UNITS = new BoilerColumn.Units() {
         public String pressure(double pascals) { return com.wormzjl.icheme.science.display.DisplayUnit.PressureUnit.BAR.number(pascals); }
         public String pressureSymbol() { return "bar"; }
         public String temperature(double kelvin) { return String.format(java.util.Locale.ROOT, "%.1f", kelvin - 273.15); }

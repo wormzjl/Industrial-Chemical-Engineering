@@ -230,6 +230,8 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         var data=menu.clientData();
         if (boundaryKind == BoundaryFigure.Kind.GENERATOR) return DeviceTour.Layout.GENERATOR;
         if(boundaryKind!=null)return DeviceTour.Layout.BOUNDARY;
+        // A boiler unit's page (WP8) leads, whatever equipment holds the drum (a kettle's exchanger too).
+        if(boilerPage()!=null)return DeviceTour.Layout.BOILER;
         if(airCooler())return DeviceTour.Layout.COOLER;
         if(furnace())return DeviceTour.Layout.FURNACE;
         if(exchanger())return DeviceTour.Layout.EXCHANGER;

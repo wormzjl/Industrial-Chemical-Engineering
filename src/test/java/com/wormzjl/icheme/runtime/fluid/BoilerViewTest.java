@@ -67,6 +67,13 @@ class BoilerViewTest {
         assertEquals(3.26e6, page.firing());
         assertEquals(553.0, page.metalTemperature());
         assertEquals(List.of("HIGH_TDS", "BLOWDOWN_HELD"), page.alarms(), "the alarms in their declared order");
+        // WP10's trigger: the drum pressure, the set in force and the steam rate of the last publication.
+        assertEquals(10.2e5, page.setInForce(), "no plan: the stored set");
+        assertEquals(1.389, page.steamRate());
+        var held = BoilerView.of(spec(FluidDeviceSpec.Heater.FUEL), reading(10.17e5, 453.4, liquid, 2980e-6, 553), 4.2,
+                new FluidView.BoilerHeld(10.1e5, null, null));
+        assertEquals(10.1e5, held.setInForce(), "a controller's plan in force");
+        assertNull(page(spec(FluidDeviceSpec.Heater.FUEL), null, 0).steamRate(), "before the first cycle");
     }
 
     @Test

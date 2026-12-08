@@ -55,6 +55,13 @@ public record FluidView(long identity,long inputRevision,long committedTick,long
         }
         /** Whether a controller holds any of its set points. */
         public boolean controlled(){return held!=null;}
+        /**
+         * The drum set in force at the last publication, Pa (WP10's trigger reads it in {@code FluidNetwork.deliver}): a
+         * controller's plan where one holds it ({@code BoilerCut.drumSet}), else the stored set.
+         */
+        public double setInForce(){return held!=null&&held.pressure()!=null?held.pressure():set;}
+        /** The steam the drum released over its last cycle, kg/s; null before the first (WP10's trigger). */
+        public Double steamRate(){return steam;}
     }
     /**
      * What a data-network controller holds of a boiler's set points (WP8), each the value in force while a plan stands for
