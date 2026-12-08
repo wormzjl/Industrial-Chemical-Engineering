@@ -2407,3 +2407,14 @@ From the batch tip `2c4b598c6` (main 0.41.0 merged in). Followed the `merge-prep
   - GameTests: all 187 required passed.
   - Campaign: cold 16 of 18 clean (226 E6, 514 E8), coking 30 of 36 (6 E1; 246, 279, 431, 621, 908 E5), bundled 14 of
     14. The same seeds and classes as the 0.41.0 lane (`valve-law-seed156-5d1cc1`): no new hold, so no replay.
+- **The lane's two English lines**, main thread `9dc93d7ff`: the shell boiler's support line (the desalter's wording)
+  and the towers step back to WP10's text (25 words, 2 sentences).
+- **The second lane** (`LANE_SINCE=4c1bd1f22`) at `f32ca0a0d`, after the two keys' translation top-up: test 90,
+  holdGates 1, equipmentGates 2; chain-100, GameTests and campaign not due (nothing they load changed). 677 tests,
+  1 failed: `UnitTextTest` found the solid heater line at 468 px (fr_fr) and 494 px (es_es) against 411 px.
+  - `4117a2c0d`: that line shortened (fr 356, es 366 px). `select --since f32ca0a0d`: 1128 tests, 0 failures.
+  - `848cda7df`: every new `vessel.*` line measured in five languages with `width.js`, since the test's fixture renders
+    only the solid heater. Over 411 px and shortened in every language: `shell_boiler.heater.fuel` (en 434, fr 593,
+    es 506), `kettle_steam_service` (en 422, fr 598, es 575; es had the heating backwards), fr
+    `kind.shell_boiler.fuel` (415). All now at most 406 px. `select --since 4117a2c0d`: 2792 tests, 0 failures.
+  - `git ls-files -i -c --exclude-standard` empty. Merged into the batch branch at `07595e1d5`.

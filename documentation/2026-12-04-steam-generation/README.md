@@ -6,9 +6,10 @@ a hot stream or a column pumparound. A shell boiler is fired by solid fuel, fuel
 a makeup float valve and a blowdown valve. The batch adds a Field Guide chapter.
 
 Status: decided 2026-12-04. The owner took every recommendation of plan section 7 (S1 to S6, T1 A, Q1 to Q6). Refreshed
-against main 0.40.4 on 2026-12-08. Building since 2026-12-08 on `claude/advisor-fable-e02a62`: WP1, WP2, WP3 and WP12
-merged into it, WP4 to WP11 to come; nothing in main. Q8 decided: A. Q7 B and the `hardness_in_water` record taken by
-the main thread on 2026-12-08 (the owner: "decide by yourself tonight"); a Fable review precedes the merge.
+against main 0.40.4 on 2026-12-08. Built 2026-12-08 to 2026-12-09 on `claude/advisor-fable-e02a62`: WP1 to WP12, the
+Fable review's fixes and the merge preparation merged into it, main 0.41.0 merged in; the final lane and a second lane
+green (2026-12-09). Ready to merge into main as 0.42.0 on the owner's word; nothing in main. Q8 decided: A. Q7 B and the
+`hardness_in_water` record taken by the main thread on 2026-12-08 (the owner: "decide by yourself tonight").
 
 ## Documents
 
@@ -234,6 +235,10 @@ the main thread on 2026-12-08 (the owner: "decide by yourself tonight"); a Fable
   (218 lines in four languages), the CHANGELOG entry, FORMATS.md checked against the constants, the code guide (new
   chapter `steam-generation.md`), tutorial and tooling: no change needed. Review in `BUILD_REVIEW.md`, WP11. The final lane waits
   for the Fable review's fixes.
+- 2026-12-09: the final lane at `4c1bd1f22`: 5004 tests, 2 English lines failed (fixed `9dc93d7ff`), chain-100 exact,
+  GameTests 187/187, campaign as 0.41.0's. The second lane at `f32ca0a0d` found datasheet lines over 411 px; WP11
+  shortened them in every language (`4117a2c0d`, `848cda7df`), and the selected runs passed (1128 and 2792 tests).
+  Merged at `07595e1d5`; ready to merge into main as 0.42.0 on the owner's word.
 
 ## Code areas (planned)
 
@@ -251,9 +256,14 @@ the main thread on 2026-12-08 (the owner: "decide by yourself tonight"); a Fable
 
 ## Open items
 
-- The build: WP4 to WP11, Q7 B with the `hardness_in_water` record (plan sections 7.5, 8 and 8a); WP1, WP2, WP3 and WP12
-  merged into the batch branch (`BUILD_REVIEW.md`).
-- The Fable review of the whole batch, before the merge.
+- The merge into main (0.42.0 proposed), on the owner's word.
+- For the owner (`STEAM_BATCH_REVIEW.md`, `BUILD_REVIEW.md`): the drum's water volume on 2:1 heads with no tubes
+  counted; the electric shell boiler's power case on its own post; κ slow (F10); the one-slope Kw law under Q7 B's gate
+  (F15, a later package); the makeup pump's 4.3 kW not drawn (F16); `ColumnOperation` and the stills drop a generator's
+  negative entries; generator solids ignore `solidDirection`; `ColumnRunTest` and `ColumnTagsTest` save the facts
+  first.
+- The Steam chapter's photo (an owner download) and the shell boiler's item texture (a placeholder). Nothing of the
+  batch has been seen in a client.
 - The follow-up "cut-unit outlets certify" is built (2026-12-09); what it leaves is in its "Left" list.
 - The soil's anchors to read at their sources: the USGS salinity classes and the USDA soil reaction classes (plan
   section 10).
