@@ -222,6 +222,9 @@ public final class SheetSizing {
             String block = slash < 0 ? id : id.substring(0, slash), member = slash < 0 ? "" : id.substring(slash + 1);
             if (shape.column() || shape.fluidDevice()) shape = shape.withMaterial(material.apply(block));
             var source = units.get(block);
+            // A kettle in steam service by its door builds as one (plan 3.10): its shell a boiler unit, not a reboiler.
+            if (shape.kind() == EquipmentShape.Kind.KETTLE && member.isEmpty() && source != null && Sizing.steamService(source.params()))
+                shape = shape.withService(EquipmentShape.Service.STEAM_GENERATOR);
             ColumnDesign column = null;
             if (size instanceof ColumnSizing.Size c) {
                 var specs = ColumnMemberSizingSpecs.of(sheet, sized, block, c, shape, source);

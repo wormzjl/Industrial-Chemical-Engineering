@@ -399,7 +399,17 @@ public final class ConstructorColumn {
      */
     public record Design(VesselPlacement.Form form, double diameter, int length, int support, int forward, int right, int up, ProcessUnit.Bank bank,
                          @Nullable Imported column, Outlet outlet, int reach,com.wormzjl.icheme.science.equipment.TowerBank towerBank, MachineDuty duty,com.wormzjl.icheme.science.equipment.ExchangerType exchangerType,com.wormzjl.icheme.science.equipment.BatchStillOptions still,
-                         com.wormzjl.icheme.science.integrity.Metallurgy material, ExchangerBypass exchangerBypass, double operatingPressure) {
+                         com.wormzjl.icheme.science.integrity.Metallurgy material, ExchangerBypass exchangerBypass, double operatingPressure,
+                         EquipmentShape.Service service) {
+        /** The draft of a reboiler (none but a kettle has another service, shape fields 20). */
+        public Design(VesselPlacement.Form form, double diameter, int length, int support, int forward, int right, int up, ProcessUnit.Bank bank,
+                      @Nullable Imported column, Outlet outlet, int reach, com.wormzjl.icheme.science.equipment.TowerBank towerBank,
+                      MachineDuty duty, com.wormzjl.icheme.science.equipment.ExchangerType exchangerType,
+                      com.wormzjl.icheme.science.equipment.BatchStillOptions still, com.wormzjl.icheme.science.integrity.Metallurgy material, ExchangerBypass exchangerBypass,
+                      double operatingPressure) {
+            this(form, diameter, length, support, forward, right, up, bank, column, outlet, reach, towerBank, duty, exchangerType, still, material, exchangerBypass,
+                    operatingPressure, EquipmentShape.Service.REBOILER);
+        }
         /** The draft of a form with no operating pressure (none but a desalter has one, D0). */
         public Design(VesselPlacement.Form form, double diameter, int length, int support, int forward, int right, int up, ProcessUnit.Bank bank,
                       @Nullable Imported column, Outlet outlet, int reach, com.wormzjl.icheme.science.equipment.TowerBank towerBank,
@@ -511,6 +521,7 @@ public final class ConstructorColumn {
         }
         if (form.designed() && UnitDesign.of(form.kind()).hasDuty()) rows.addAll(machine(in, t));
         else rows.add(new Column.Group(t.get(KEY + "group.size"), t.get(KEY + "shift"), size));
+        if (form.kind() == EquipmentShape.Kind.KETTLE) rows.add(service(in.service(), t));
         if (equipment == Equipment.GAS_TURBINE) rows.add(turbineExhaust(in.length(), t));
         if (form.kind() == EquipmentShape.Kind.BATCH_STILL) rows.addAll(still(in.still(), t));
         if (EquipmentShape.hasMaterial(form.kind())) rows.add(material(in.material(), t));
@@ -564,6 +575,16 @@ public final class ConstructorColumn {
      * form whose structure registers a fluid device, or a column (WP8), shows it; another
      * builds carbon steel. Keys {@code material:<constant>}.
      */
+    /**
+     * A kettle's Service (batch 2026-12-04-steam-generation, plan 3.10): Reboiler or Steam generator, two latched positions.
+     * Keys {@code service:REBOILER}, {@code service:STEAM_GENERATOR}.
+     */
+    static Column.Group service(EquipmentShape.Service current, HeatControlColumn.Texts t) {
+        return new Column.Group(t.get(KEY + "service"), t.get(KEY + "service.hint"), List.of(new Column.Buttons(List.of(
+                position("service:" + EquipmentShape.Service.REBOILER.name(), t.get(KEY + "service.reboiler"), current == EquipmentShape.Service.REBOILER, null),
+                position("service:" + EquipmentShape.Service.STEAM_GENERATOR.name(), t.get(KEY + "service.steam_generator"), current == EquipmentShape.Service.STEAM_GENERATOR, null)))));
+    }
+
     static Column.Group material(com.wormzjl.icheme.science.integrity.Metallurgy current, HeatControlColumn.Texts t) {
         var choices = new ArrayList<Column.Button>();
         for (var m : com.wormzjl.icheme.science.integrity.Metallurgy.values()) {

@@ -62,7 +62,8 @@ import java.util.function.Function;
  * protocol 23, batch 2026-11-10-custom-shader-system, W10). The structure's material of construction rides on the design
  * by name (protocol {@code icheme-5}, batch 2026-11-16-fouling-corrosion, WP3); a name the server does not have reads carbon steel.
  * A drum's demister rides after it (protocol {@code icheme-7}, batch 2026-11-17-three-phase-separator). A desalter's
- * operating pressure, Pa, rides last (protocol {@code icheme-28}, batch 2026-11-24-test-world-desalter, D0; 0: the start value).
+ * operating pressure, Pa, rides after it (protocol {@code icheme-28}, batch 2026-11-24-test-world-desalter, D0; 0: the start value).
+ * A kettle's service rides last, by its ordinal (protocol {@code icheme-41}, batch 2026-12-04-steam-generation, plan 3.10).
  */
 public final class EquipmentNetwork {
     /** A player edits or builds only within this distance of the constructor, blocks. */
@@ -89,7 +90,19 @@ public final class EquipmentNetwork {
     public record ConstructorPayload(BlockPos position, double diameter, int tangentLength, int form, int support, int forward, int right, int up,
                                      int[] trays, int[] connections, int[] paint, int[] bank, boolean boot, int outlet, int[] turns, Action action, int[] towerBank, MachineDuty duty,com.wormzjl.icheme.science.equipment.ExchangerType exchangerType,com.wormzjl.icheme.science.equipment.BatchStillOptions still,
                                      com.wormzjl.icheme.science.integrity.Metallurgy material, boolean demister, long afterImport, int editedFields, ExchangerBypass exchangerBypass,
-                                     double operatingPressure) implements CustomPacketPayload {
+                                     double operatingPressure, EquipmentShape.Service service) implements CustomPacketPayload {
+        public ConstructorPayload {
+            java.util.Objects.requireNonNull(service, "service");
+        }
+        /** A design of a reboiler (protocol {@code icheme-41}). */
+        public ConstructorPayload(BlockPos position, double diameter, int tangentLength, int form, int support, int forward, int right, int up,
+                                  int[] trays, int[] connections, int[] paint, int[] bank, boolean boot, int outlet, int[] turns, Action action, int[] towerBank, MachineDuty duty,
+                                  com.wormzjl.icheme.science.equipment.ExchangerType exchangerType, com.wormzjl.icheme.science.equipment.BatchStillOptions still,
+                                  com.wormzjl.icheme.science.integrity.Metallurgy material, boolean demister, long afterImport, int editedFields, ExchangerBypass exchangerBypass,
+                                  double operatingPressure) {
+            this(position, diameter, tangentLength, form, support, forward, right, up, trays, connections, paint, bank, boot, outlet, turns, action, towerBank, duty,
+                    exchangerType, still, material, demister, afterImport, editedFields, exchangerBypass, operatingPressure, EquipmentShape.Service.REBOILER);
+        }
         /** A design with no operating pressure of its own (protocol {@code icheme-28}, D0). */
         public ConstructorPayload(BlockPos position, double diameter, int tangentLength, int form, int support, int forward, int right, int up,
                                   int[] trays, int[] connections, int[] paint, int[] bank, boolean boot, int outlet, int[] turns, Action action, int[] towerBank, MachineDuty duty,
@@ -128,7 +141,8 @@ public final class EquipmentNetwork {
                 return new ConstructorPayload(b.readBlockPos(), b.readDouble(), b.readVarInt(), b.readVarInt(), b.readVarInt(), b.readVarInt(), b.readVarInt(),
                         b.readVarInt(), b.readVarIntArray(ColumnTrays.MAX_ENCODED), b.readVarIntArray(3 * EquipmentShape.MAX_CONNECTIONS), b.readVarIntArray(2), b.readVarIntArray(2), b.readBoolean(), b.readVarInt(),
                         b.readVarIntArray(3 * ColumnTrays.MAX_TURNS), b.readEnum(Action.class), b.readVarIntArray(2), readDuty(b),com.wormzjl.icheme.science.equipment.ExchangerType.valueOf(b.readUtf(64)),readStill(b),
-                        com.wormzjl.icheme.science.integrity.Metallurgy.byName(b.readUtf(64)), b.readBoolean(), b.readVarLong(), b.readVarInt(), b.readEnum(ExchangerBypass.class), b.readDouble());
+                        com.wormzjl.icheme.science.integrity.Metallurgy.byName(b.readUtf(64)), b.readBoolean(), b.readVarLong(), b.readVarInt(), b.readEnum(ExchangerBypass.class), b.readDouble(),
+                        b.readEnum(EquipmentShape.Service.class));
             }
 
             public void encode(RegistryFriendlyByteBuf b, ConstructorPayload p) {
@@ -157,6 +171,7 @@ public final class EquipmentNetwork {
                 b.writeVarInt(p.editedFields);
                 b.writeEnum(p.exchangerBypass);
                 b.writeDouble(p.operatingPressure);
+                b.writeEnum(p.service);
             }
         };
 
@@ -166,7 +181,8 @@ public final class EquipmentNetwork {
             TRAYS(Design::trays), CONNECTIONS(Design::connections, true), PAINT(Design::paint), BANK(Design::bank),
             BOOT(Design::boot, true), OUTLET(Design::outlet, true), TURNS(Design::turns), TOWER(Design::towerBank),
             DUTY(Design::duty, true), EXCHANGER(Design::exchangerType), STILL(Design::still),
-            MATERIAL(Design::material), DEMISTER(Design::demister), BYPASS(Design::exchangerBypass), PRESSURE(Design::operatingPressure);
+            MATERIAL(Design::material), DEMISTER(Design::demister), BYPASS(Design::exchangerBypass), PRESSURE(Design::operatingPressure),
+            SERVICE(Design::service);
 
             private final Function<Design, ?> value;
             private final boolean withForm;
@@ -197,7 +213,7 @@ public final class EquipmentNetwork {
             return new ConstructorPayload(position, design.diameter(), design.tangentLength(), design.form().ordinal(), design.support(), p.forward(), p.right(), p.up(),
                     design.trays().encode(), EquipmentShape.Connection.encode(design.connections()), design.paint().encode(), design.bank().encode(), design.boot(), design.outlet(),
                     ColumnTrays.encodeTurns(design.turns()), action, design.towerBank().encode(), design.duty(), design.exchangerType(), design.still(), design.material(), design.demister(),
-                    afterImport, edited, design.exchangerBypass(), design.operatingPressure());
+                    afterImport, edited, design.exchangerBypass(), design.operatingPressure(), design.service());
         }
 
         /**
@@ -223,7 +239,8 @@ public final class EquipmentNetwork {
                     value(Field.DUTY, duty, stored.duty()), value(Field.EXCHANGER, exchangerType, stored.exchangerType()),
                     value(Field.STILL, still, stored.still()), value(Field.MATERIAL, material, stored.material()), value(Field.DEMISTER, demister, stored.demister()),
                     value(Field.BYPASS, exchangerBypass, stored.exchangerBypass()),
-                    value(Field.PRESSURE, operatingPressure, stored.operatingPressure()));
+                    value(Field.PRESSURE, operatingPressure, stored.operatingPressure()),
+                    value(Field.SERVICE, service, stored.service()));
         }
 
         private <T> T value(Field field, T sent, T stored) {

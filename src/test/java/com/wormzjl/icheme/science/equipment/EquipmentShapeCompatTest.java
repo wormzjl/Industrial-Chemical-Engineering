@@ -117,6 +117,9 @@ class EquipmentShapeCompatTest {
         double kettle = UnitDesign.of(Kind.KETTLE).minSize();int tubes = UnitDesign.of(Kind.KETTLE).defaultLength(kettle);
         shapes.add(EquipmentShape.designed(Kind.KETTLE, kettle, tubes, Heading.EAST, ProcessUnit.defaultSupport(Kind.KETTLE, kettle, tubes), ProcessUnit.Bank.ONE, 0)
                 .withService(EquipmentShape.Service.STEAM_GENERATOR));
+        // Shape fields 20 (steam generation batch, WP6): a column whose pumparound is cooled by a kettle in steam service.
+        shapes.add(EquipmentShape.column(3, new ColumnTrays(20, 15, List.of(8), List.of(21), List.of(new ColumnTrays.Pumparound(8, 6)),
+                COMPONENTS.withCoolerKinds(List.of(ColumnComponents.CoolerKind.KETTLE))), Heading.EAST, EquipmentShape.minimumSkirt(3)));
         return shapes;
     }
 
@@ -404,6 +407,33 @@ class EquipmentShapeCompatTest {
         read = EquipmentShellBlockEntity.readShape(wrong);
         assertEquals(List.of("trim units 0 -> 1"), read.repairs());
         assertEquals(new ColumnComponents.Units(2, 1, List.of(1), 1), read.shape().trays().components().units(), "the other counts kept");
+    }
+
+    /**
+     * A pumparound's cooler kind (shape fields 20, WP6): saved by name only where a pumparound has a kettle, so an exchanger
+     * design keeps the image it had before the field; a design saved without it reads every pumparound an exchanger with no
+     * repair; a name this build does not have reads an exchanger and is named.
+     */
+    @Test
+    void aPumparoundsCoolerKindReadsByNameAndAnUnknownOneIsAnExchanger() {
+        var built = everyKind().stream().filter(s -> s.trays() != null && s.trays().components() != null && s.trays().components().anyKettleCooler()).findFirst().orElseThrow();
+        var tag = saved(built);
+        var kinds = tag.getCompound("Components").getList("CoolerKinds", net.minecraft.nbt.Tag.TAG_STRING);
+        assertEquals(1, kinds.size());
+        assertEquals("KETTLE", kinds.getString(0), "saved by name");
+        assertFalse(saved(everyKind().stream().filter(s -> s.trays() != null && s.trays().components() != null && !s.trays().components().anyKettleCooler()).findFirst().orElseThrow())
+                .getCompound("Components").contains("CoolerKinds"), "an exchanger design writes no field");
+        var older = tag.copy();
+        older.getCompound("Components").remove("CoolerKinds");
+        var read = EquipmentShellBlockEntity.readShape(older);
+        assertEquals(List.of(), read.repairs());
+        assertEquals(ColumnComponents.CoolerKind.EXCHANGER, read.shape().trays().components().coolerKind(0), "a design saved before it: an exchanger");
+        var unknown = tag.copy();
+        var names = new net.minecraft.nbt.ListTag();names.add(net.minecraft.nbt.StringTag.valueOf("AIR_FIN"));
+        unknown.getCompound("Components").put("CoolerKinds", names);
+        read = EquipmentShellBlockEntity.readShape(unknown);
+        assertEquals(List.of("pumparound 1 cooler kind AIR_FIN -> EXCHANGER"), read.repairs());
+        assertEquals(ColumnComponents.CoolerKind.EXCHANGER, read.shape().trays().components().coolerKind(0));
     }
 
     /**

@@ -77,6 +77,11 @@ class KettleSteamTest {
 
     /** {@link #rig(double, HeatUnit.Control, boolean)}; with {@code shellFirst} the shell takes the lower id, else the tubes do. */
     static Rig rig(double set, HeatUnit.Control control, boolean superheater, boolean shellFirst) {
+        return rig(set, control, superheater, shellFirst, 5);
+    }
+
+    /** {@link #rig(double, HeatUnit.Control, boolean, boolean)} with the header's valve taking {@code header} kg/s of steam at most. */
+    static Rig rig(double set, HeatUnit.Control control, boolean superheater, boolean shellFirst, double header) {
         var w = new EventPathWorld();
         w.boilers();
         w.runTo(100);
@@ -137,7 +142,7 @@ class KettleSteamTest {
             z = -5;
             w.place(0, Y, z--, Kind.PIPE, PhysicalFluidTopology.Direction.NORTH, .1);
         }
-        w.place(0, Y, z--, Kind.VALVE, PhysicalFluidTopology.Direction.NORTH, new FlowControl.ControlValve(FlowControl.ValveSource.MASS_FLOW, 5, STEAM_VALVE, 1), null, .1);
+        w.place(0, Y, z--, Kind.VALVE, PhysicalFluidTopology.Direction.NORTH, new FlowControl.ControlValve(FlowControl.ValveSource.MASS_FLOW, header, STEAM_VALVE, 1), null, .1);
         w.place(0, Y, z--, Kind.PIPE, PhysicalFluidTopology.Direction.NORTH, .1);
         w.place(0, Y, z, Kind.VOID, PhysicalFluidTopology.Direction.NORTH, new FluidDeviceSpec(1, 460, 5e5, water), .1);
         // The blowdown.
@@ -151,11 +156,19 @@ class KettleSteamTest {
 
     /** Runs {@code cycles} boiler cycles, keeping each cycle's reading; asserts the transit as of every cycle's tick was all taken. */
     static void run(Rig rig, int cycles) {
+        run(rig, cycles, () -> {});
+    }
+
+    /** {@link #run(Rig, int)}, calling {@code everyTick} after each tick. */
+    static void run(Rig rig, int cycles, Runnable everyTick) {
         var op = rig.w.boilers.operation();
         long tubesConn = PhysicalFluidTopology.sideIdentity(rig.tubes), shellConn = PhysicalFluidTopology.sideIdentity(rig.shell);
         for (int c = 0; c < cycles; c++) {
             long next = op.nextCycle(rig.shell), stop = rig.w.ledger.onlineTick() + 4 * BoilerOperation.CYCLE_TICKS;
-            while (op.nextCycle(rig.shell) == next && rig.w.ledger.onlineTick() < stop) rig.w.tick();
+            while (op.nextCycle(rig.shell) == next && rig.w.ledger.onlineTick() < stop) {
+                rig.w.tick();
+                everyTick.run();
+            }
             if (op.nextCycle(rig.shell) == next) fail("no cycle by tick " + rig.w.ledger.onlineTick() + ": " + rig.w.held);
             long cycled = op.nextCycle(rig.shell) - BoilerOperation.CYCLE_TICKS;
             double left = rig.w.coordinator.transitAsOf(tubesConn, shellConn, cycled);
@@ -256,6 +269,52 @@ class KettleSteamTest {
     }
 
     /**
+     * WP6: a kettle in steam service whose shell a column's pumparound serves takes its heat from the column's source
+     * ({@link BoilerOperation#columns}), not from its tubes' transit: here a stand-in source gives 200 kW whatever is asked
+     * (the stream sets the duty), and the drum's firing reads it. While the source has not cycled through ({@code through}
+     * false) the drum's cycle waits; it resumes when the source has.
+     */
+    @Test
+    void aKettleAColumnsPumparoundServesTakesItsHeatFromTheColumnsSource() {
+        var rig = rig(10.2e5, HeatUnit.Control.OFF, false);
+        var op = rig.w.boilers.operation();
+        double duty = 2e5, seconds = rig.w.coordinator.time().seconds(BoilerOperation.CYCLE_TICKS);
+        int[] gives = {0};
+        boolean[] through = {true};
+        op.columns(new BoilerOperation.Heat() {
+            public double give(long unit, FluidDeviceSpec.Heater heater, double wanted, long tick) {
+                assertEquals(rig.shell, unit);
+                assertEquals(FluidDeviceSpec.Heater.PROCESS, heater);
+                assertEquals(Double.POSITIVE_INFINITY, wanted, 0, "the stream sets the duty");
+                gives[0]++;
+                return duty * seconds;
+            }
+            public boolean through(long unit, FluidDeviceSpec.Heater heater, long tick) {
+                return through[0];
+            }
+        }, unit -> unit == rig.shell);
+        long takenBefore = op.kettles().taken();
+        // A first cycle to start the drum on its plans (the unit's first cycle after the rig's fill gives nothing); then count.
+        for (int c = 0; c < 21; c++) {
+            if (c == 1) gives[0] = 0;
+            long next = op.nextCycle(rig.shell), stop = rig.w.ledger.onlineTick() + 4 * BoilerOperation.CYCLE_TICKS;
+            while (op.nextCycle(rig.shell) == next && rig.w.ledger.onlineTick() < stop) rig.w.tick();
+            assertNotEquals(next, op.nextCycle(rig.shell), "a cycle by tick " + rig.w.ledger.onlineTick());
+        }
+        System.out.printf(Locale.ROOT, "WP6_KETTLE_SOURCE gives=%d firing=%.0f W kettle_takes=%d %s%n", gives[0], rig.reading().firing(), op.kettles().taken() - takenBefore, line(rig.reading()));
+        assertEquals(20, gives[0], "one give a cycle");
+        assertEquals(duty, rig.reading().firing(), 1e-9 * duty, "the drum's firing is the column's");
+        assertEquals(0, op.kettles().taken() - takenBefore, "the tubes' transit is not taken");
+        through[0] = false;
+        long held = op.nextCycle(rig.shell);
+        for (int k = 0; k < 3 * BoilerOperation.CYCLE_TICKS; k++) rig.w.tick();
+        assertEquals(held, op.nextCycle(rig.shell), "the cycle waits for its source");
+        through[0] = true;
+        for (int k = 0; k < 2 * BoilerOperation.CYCLE_TICKS && op.nextCycle(rig.shell) == held; k++) rig.w.tick();
+        assertTrue(op.nextCycle(rig.shell) > held, "and resumes when the source has cycled through");
+    }
+
+    /**
      * The drum's set moves the duty (plan section 0): the same stream against a 17 bar set and a 10 bar set. The tubes' area
      * pinches the stream's outlet at T_sat (NTU about 14), so the duty is the stream's enthalpy from 300 °C down to T_sat on
      * its own curve: the expected share is (h(300 °C) - h(T_sat,17)) / (h(300 °C) - h(T_sat,10)) at 120 bar, T_sat from the
@@ -330,14 +389,11 @@ class KettleSteamTest {
      * ({@code savedTopology.heatTransits()} into the coordinator). The loaded world reads the same transit, bit for bit, and
      * rebuilds the bath from the drum (the baths are state, not saved), at the temperature the drum's last cycle read.
      * Both worlds then run 30 cycles, each taking its whole transit: each cycle's duty agrees within 1e-5 (measured 2e-6).
-     * The drum's facts and cycle state load exactly. The drums then agree within 1e-3, not bit for bit (measured: water 1.0e-5
-     * with the tubes' id lower, 2.5e-4 with the shell's; an earlier save point gave 5.0e-4 and 8.4e-7, so the parting follows
-     * the save point, not the id order or the transit's size). The cause is a candidate, not read: the port flows part from
-     * the first cycle after the load (a whole cycle's blowdown, about 0.018 kg/s, drawn in one world and not the other, and
-     * the feed's swing with it), then by 0.0008 to 0.003 kg/s of blowdown, while each cycle's duty agrees. Seen beside it:
-     * the islands certify differently after the load (an island's certification evidence is not saved,
-     * {@code BoilerCutTest}). The bath adds less: the world that saved reads the bath its cycles stated last, within the
-     * deadbands (0.1 K, 1 %).
+     * The drum's facts and cycle state load exactly. The drums then agree within 1e-5, not bit for bit (measured on the batch
+     * tip that saves the islands' certification streaks and port reads: water 5.4e-8 with the tubes' id lower, 1.4e-6 with
+     * the shell's; before it, up to 5.0e-4). Seen beside it [candidate]: the islands still certify differently after the load,
+     * and the world that saved reads the bath its cycles stated last, within the deadbands (0.1 K, 1 %), where the loaded
+     * world reads the drum's state.
      */
     @Test
     void theTransitAndTheBathSurviveALoadWhicheverSideHasTheLowerId() {
@@ -397,11 +453,60 @@ class KettleSteamTest {
                     certified(rig), certified(other));
             assertEquals(1, kettles.rebuilt(), label + ": the loaded drum's bath is rebuilt once");
             assertTrue(worstDuty < 1e-5, label + " continuation: each cycle's duty, the heat the transit carried: " + worstDuty);
-            assertEquals(a.moles()[iw], b.moles()[iw], 1e-3 * a.moles()[iw], label + " continuation: the drum's water");
-            assertEquals(a.energy(), b.energy(), 1e-3 * Math.abs(a.energy()), label + " continuation: the drum's energy");
+            assertEquals(a.moles()[iw], b.moles()[iw], 1e-5 * a.moles()[iw], label + " continuation: the drum's water");
+            assertEquals(a.energy(), b.energy(), 1e-5 * Math.abs(a.energy()), label + " continuation: the drum's energy");
             assertEquals(tubeOutlet(rig), tubeOutlet(other), .5, label + " continuation: the tubes' outlet");
             sound(rig, label + ", the world that saved");
             sound(other, label + ", the loaded world");
         }
+    }
+
+    /**
+     * The owner's choice C: a stream-heated drum's capacity is the duty it took, so the header, not a rating, holds its steam
+     * back. Here the header's valve takes 0.2 kg/s, under the 0.48 kg/s the stream's 1.14 MW raises: the drum rises past its
+     * 10.2 bar set to {@code P_high} (1.1 times the set), its bath is withdrawn there ({@code DRUM_PRESSURE_HIGH}: the tubes
+     * move no heat) and comes back below it, so the drum stays near {@code P_high}, under 1.1 times it (measured 1.051: the
+     * cycle that raises the alarm and the next still take the heat booked before the bath was withdrawn, about 1.5 cycles of
+     * the duty, 2 K on the drum). Over the 60 cycles
+     * the unit's water and energy close (its holdings change by what its port islands booked plus the heat it took, the sum
+     * of each cycle's take), and each cycle took its whole transit.
+     */
+    @Test
+    void aHeaderThatTakesLessHoldsTheDrumAtItsHighPressureWithItsTotalsExact() {
+        var rig = rig(10.2e5, HeatUnit.Control.OFF, false, false, .2);
+        run(rig, 5);
+        var w = rig.w;
+        var unit = new BoilerOperationTest.Rig(w, rig.shell, 0);
+        int n = w.model.components().size(), width = n + 1 + w.model.tagModel().tagCount();
+        var bookings = new BoilerOperationTest.Bookings(width);
+        bookings.read(unit);
+        java.util.Arrays.fill(bookings.in, 0);
+        java.util.Arrays.fill(bookings.out, 0);
+        double[] start = BoilerOperationTest.held(unit);
+        int first = rig.readings.size();
+        run(rig, 60, () -> bookings.read(unit));
+        double[] end = BoilerOperationTest.held(unit);
+        double seconds = w.coordinator.time().seconds(BoilerOperation.CYCLE_TICKS), given = 0, maxDuty = 0, minDuty = Double.POSITIVE_INFINITY, maxPressure = 0;
+        int high = 0;
+        var tail = rig.readings.subList(first, rig.readings.size());
+        for (var x : tail) {
+            given += x.firing() * seconds;
+            maxDuty = Math.max(maxDuty, x.firing());
+            minDuty = Math.min(minDuty, x.firing());
+            maxPressure = Math.max(maxPressure, x.pressure());
+            if (x.alarms().contains(EquipmentAlarm.DRUM_PRESSURE_HIGH)) high++;
+        }
+        int iw = w.model.components().indexOf("Water");
+        double water = Math.abs(end[iw] - start[iw] - bookings.in[iw] + bookings.out[iw]) / bookings.in[iw];
+        double energy = Math.abs(end[n] - start[n] - bookings.in[n] + bookings.out[n] - given) / Math.max(Math.abs(given), Math.abs(bookings.in[n]));
+        double pHigh = BoilerLaws.high(10.2e5);
+        System.out.printf(Locale.ROOT, "KETTLE_HEADER cycles=%d high=%d maxP=%.0f Pa (P_high %.0f) duty %.0f to %.0f W heat=%.4g J water=%.3g energy=%.3g %s%n",
+                tail.size(), high, maxPressure, pHigh, minDuty, maxDuty, given, water, energy, line(rig.reading()));
+        assertTrue(high > 0, "the drum reaches P_high");
+        assertTrue(minDuty < .01 * maxDuty, "the bath is withdrawn above P_high: the tubes move no heat");
+        assertTrue(maxPressure < 1.1 * pHigh, "the drum stays near P_high: " + maxPressure);
+        assertTrue(water <= 1e-9, "the water closes: " + water);
+        assertTrue(energy <= 1e-9, "the energy closes with the heat taken: " + energy);
+        sound(rig, "a header that takes less");
     }
 }
