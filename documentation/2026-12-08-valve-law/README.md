@@ -70,6 +70,12 @@ then whether the current rule can be improved, then for the one-row law as a pro
   plan's section 8. No test of the production change ran (counting statements only); it waits for the batch's final
   lane. Seed 156 was read from the report only, not replayed.
 
+- 2026-12-08: the owner took the diagnosis of seed 156 ("Yes, diagnose 156"). One thread (Opus, high) on its own
+  branch: code reading, one replay of the seed alone with a single-use pass probe, then `SEED156_HOLD_REVIEW.md`
+  (expected behaviour, what the code did, the mechanism, fix options). No fix is built. Its brief is the thread's first
+  message. The owner also started the proposed session "Hold-fuzz: devices in line" (its own batch folder,
+  `2026-12-08-hold-fuzz-in-line`, cut from this batch's branch); it changes the bundled harness on its own branch.
+
 ## Code areas (if it is built)
 
 `science/fluid/network/`: `FlowControl.Mode`, `StepEquations.edgeRows`, `DeviceModes`, `PassiveStepSolver` (start modes,
