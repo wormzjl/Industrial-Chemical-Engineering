@@ -770,9 +770,12 @@ What reaches the ground:
   - `acid_chloride` and `caustic`: CORROSIVE; `ammonium`: TOXIC;
   - the salts `hardness`, `dissolved_salts`, `salt` and `hydrolysable_chloride`: TOXIC, counted as TDS;
   - `coke_fines`, a particulate tag: with the spill's solids, by mass, as at a gas exit [code: `Releases.book`].
-- The sources: an open vessel's SPILL and a waste outfall, whole. At a flare a water tag falls by its water's liquid
-  share at the tip (`Flame.liquidOf`) times the unburnt share while the flame burns, or by that liquid share alone
-  while it is out; steam at the tip carries none down. No tag leaves with a vent's or a chimney's gas (unchanged).
+- The sources: an open vessel's SPILL and a waste outfall, whole. At a flare a tag follows its water as the flare
+  treats it: it falls by the share of its water that `Flame.liquidOf` counts as liquid (the oil phase's water), times
+  the unburnt share while the flame burns, or whole while it is out. Free water counts as vapour at a tip [code:
+  `Flares.liquid`, read by WP12 2026-12-08], so in practice a flare drops no water tags: at a burning tip the water
+  flashes and its salts leave with the plume. An out flare's free water, and its tags, falling to the foot is a gap of
+  the flare's own model, left to a flare package. No tag leaves with a vent's or a chimney's gas (unchanged).
 - A burst vessel deposits no tags: `FluidWorldAuthority.contents` reads the reservoir's compound moles only [code].
 - The other tags stay out: those bound to a cut (sulfur, nitrogen, the naphthenic acid, nickel, vanadium, asphaltenes,
   resins, the cracking tags) and the accounts. Nickel and vanadium would have no reference and no reader.
