@@ -6311,6 +6311,7 @@
   "message.icheme.column_test.stopped": "Column test plant: the start stopped at %s. See the log.",
   "message.icheme.column_test.closed": "Column test plant: the world closed during the start; finish it by hand. See the log.",
   "pollution.icheme.meter.ground": "Ground of chunk %1$s, %2$s: %3$s (%4$s)",
+  "pollution.icheme.meter.ground_ph": "  Soil water pH %1$s",
   "gui.icheme.equipment_constructor.turbine_exhaust.route": "Exhaust route",
   "gui.icheme.equipment_constructor.turbine_exhaust.route.stack": "Direct stack",
   "gui.icheme.equipment_constructor.turbine_exhaust.route.recovery": "Heat recovery",
