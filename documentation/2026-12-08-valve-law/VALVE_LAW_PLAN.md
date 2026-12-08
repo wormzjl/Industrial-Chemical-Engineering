@@ -322,7 +322,7 @@ the chosen form, no test with a rule switched off.
       1. The junction above the valve was sized with 5.85 kg of the generator's crude though no flow ever reached it:
          the island's balance left it undriven, but it was built on a fluid the island holds, so it kept that fluid
          as its guess (`PassiveNetwork.mintJunctions`, decisions D46 and D55). Nothing washes a guess out of a dead
-         end. It stands as a 1,637 Pa liquid column on a vapour line.
+         end. It stands as a 1,637 Pa column of two-phase crude (167 kg/m3) on a vapour line.
       2. A flow valve at zero flow stands `VALVE_OPEN`, and its row (drop 0) passes the tank's pressure up to that
          junction. `DeviceModes` closes a flow valve only on a reverse flow, and the line above is shut at every solve
          start (the upper tank is dry), so the flow is exactly 0 and the valve never closes.
@@ -334,10 +334,16 @@ the chosen form, no test with a rule switched off.
       junction sealed.
     - **The row as proposed does not remove it** (read): at zero flow its flow branch is positive, so the drop is 0,
       the same pin as `VALVE_OPEN`; closing on reverse flow and K1 both stay.
-    - **What would:** a third branch that states the one-way limit in the row (no flow and no pressure passed
-      against the facing), so `CLOSED` for reverse flow and its reopening leave the mode rules; and, on its own, an
-      undriven junction as a placeholder whatever it was built on (the review's O4). The review's O1 to O4 are the
-      owner's options; none is built.
+    - So the hold is no reason to build the two-branch row. What remains for it is the count: at most 2.75 % of the
+      passes of solves with a flow valve.
+    - **Candidates, none shown to remove the hold:** a third branch that states the one-way limit in the row (no flow
+      and no pressure passed against the facing), so `CLOSED` for reverse flow and its reopening leave the mode
+      rules; and, apart from the valve, an undriven junction as a placeholder whatever it was built on (the review's
+      O4, which changes what D46 and D55 state today). The review's O1 to O4 are the owner's options; none is built.
+    - A one-way branch needs a plan and a toy on this seed's numbers before any build: the new mode would no longer
+      couple its ends in every state (section 5, the pocket redo), and every reader of a flow valve's `CLOSED`
+      (`OneWayClosures.reopenable`, `closeIllegalStarts`, the pocket redo, K1) has to be listed.
+    - No lane runs seed 156 with the flow-valve option on, so a fix needs its own test world, built from the layout.
   - 58 of the 121 valves never carried flow; 32 of the 34 valves faced by the hash are among them.
 - **At the build.** The same 200 seeds on R with the plain minimum and R with the smooth minimum (three forms with
   today's). Read: holds by class, the counters above, `newtonBacktracks`, `newtonRefreshesStalled`. Then the watch-seed

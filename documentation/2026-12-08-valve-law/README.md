@@ -82,8 +82,8 @@ then whether the current rule can be improved, then for the one-row law as a pro
 - 2026-12-08: the seed 156 diagnosis merged into the batch branch (a658e1f61): probe 0b9b6fd6b (the last commit that
   holds it), its revert f770f2d92, the review 1597e6c77 and 5c0a1593f. One replay, alone; the hold repeated line for
   line. The main thread read the review and the code it cites (`OneWayClosures.reopenable` and `closeIllegalStarts`,
-  `PassiveIntervalSolver` 379 to 385, `PassiveNetwork.mintJunctions`); the trace file itself (`tmp/seed156/` in the
-  thread's worktree) was not re-read. The outcome is in the plan's section 8. The session "Hold-fuzz: devices in
+  `PassiveIntervalSolver` 379 to 385, `PassiveNetwork.mintJunctions`) and solve #80 of the trace (`tmp/seed156/probe.txt`
+  in the thread's worktree): the review's table B stands line for line. The outcome is in the plan's section 8. The session "Hold-fuzz: devices in
   line" finished on its own branch (`claude/distracted-khorana-44748d`, batch folder `2026-12-08-hold-fuzz-in-line`,
   not merged here): with its option on, 33 pumps, 13 compressors, 14 pressure valves and 23 filters carried flow in
   200 seeds, and seeds 55 and 70 held.
