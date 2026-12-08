@@ -46,8 +46,8 @@ public final class ShellBoilerDesign extends UnitDesign {
 
     @Override
     public int minLength(double size) {
-        // Three rows at least: the feedwater and the fuel in the first, the steam in the second, the blowdown in the last,
-        // the saddles clear of the bottom nozzles' pipe blocks.
+        // Three rows at least: the feedwater and the fuel in the first, the steam and the blowdown in the last, one free
+        // block between the pipes on each side, the saddles clear of the bottom nozzles' pipe blocks.
         return Math.max(3, (int) Math.ceil(1.6 * size - 1e-9));
     }
 
@@ -144,9 +144,9 @@ public final class ShellBoilerDesign extends UnitDesign {
         // The nozzles, in the boiler unit's order: feedwater, steam, blowdown, fuel.
         double water = Math.min(PipeSizes.MAX_OUTSIDE, .15 * d), steam = Math.min(PipeSizes.MAX_OUTSIDE, .2 * d);
         // Each at a cell centre over the shell: the feedwater and the fuel in the first row, the blowdown in the last, the
-        // steam at the middle, at least one row behind the feedwater.
+        // steam at the middle, two rows at least behind the feedwater (one free block between their pipes).
         double zFeed = Math.floor(z0) + .5, zLast = Math.ceil(z1 - 1e-9) - .5, zFuel = zFeed, zDrain = zLast;
-        double zSteam = Math.min(zLast, Math.max(zFeed + 1, Math.floor((z0 + z1) / 2) + .5));
+        double zSteam = Math.min(zLast, Math.max(zFeed + 2, Math.floor((z0 + z1) / 2) + .5));
         u.radialNozzle(ProcessUnit.radial(Role.FEEDWATER, a, y, r, n, zFeed, 1, ColumnStructure.size(.05 * d, water)), r, n);
         u.radialNozzle(ProcessUnit.radial(Role.VAPOUR_OUTLET, a, y, r, n, zSteam, 1, ColumnStructure.size(.1 * d, steam)), r, n);
         u.radialNozzle(ProcessUnit.radial(Role.DRAIN, a, y, r, n, zDrain, -1, ColumnStructure.size(.03 * d, water)), r, n);

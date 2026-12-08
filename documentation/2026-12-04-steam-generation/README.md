@@ -176,6 +176,10 @@ the main thread on 2026-12-08 (the owner: "decide by yourself tonight"); a Fable
 - 2026-12-09: WP9 built on `claude/steam-wp9-ab9d00`: the sheet's shell boiler and kettle in steam service on the
   boiler's laws at steady state, the drum rows, the towers' makeup, blowdown and cycles, the sheet's water hardness (default
   110 mg/kg). Review in `BUILD_REVIEW.md`, WP9.
+- 2026-12-09: WP4 built on `claude/steam-wp4-3ce294` (`79f0ab0eb` to `f571067bb`): the shell boiler (`SHELL_BOILER`, its
+  `BoilerHeater` shape field) with its solid grate (0.75, items from its slot), fuel burner (0.85, the FUEL account burnt
+  whole, booked destroyed, its SO2 through `Releases.burnt`) and electric elements (0.99); no solids pair. Review in
+  `BUILD_REVIEW.md`, WP4.
 
 ## Code areas (planned)
 
