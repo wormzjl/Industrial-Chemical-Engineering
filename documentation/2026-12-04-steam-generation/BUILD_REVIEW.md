@@ -210,16 +210,19 @@ Start commit `47c2ee7be` (WP1 and its follow-ups merged; the select base). Commi
   0.017 kg/s and the level fell for 20000 ticks without BOIL_DRY. Now each credit and take counts above
   `BoilerTable.marginalEnergy(T_set) = (u_f v_g − u_g v_f)/(v_g − v_f)` (the energy a kg more or less moves in a drum of
   fixed volume at its pressure). Where the feed balances the mass over a cycle the mass terms cancel and the firing is
-  the plan's. Per cycle they do not: the level law feeds in steps, so the old law's datum term also biased the drums
-  with feed. Last-cycle readings, old law against new: the 0.9 `S_cap` header gate's drum sent 0.507 kg/s against a
-  take of 0.767 (now 0.767); the conservation gate's, 0.415 kg/s against 0.682 (now 0.682). With no feed the drum now
-  fires `S h_fg` and BOIL_DRY comes at tick 7138.
+  the plan's. Per cycle they do not: the level law feeds in steps (the feed alternates, about 1.27 and 0.17
+  kg/s on a steady 0.68 kg/s load), so the old law's datum term also underfired the drums with feed. Under the old law
+  the gates' drums read exactly 1000.0 kPa, the floor (10 of 12 readings; the shut header 1046 kPa), against about
+  1017 kPa after the fix with the steam at the valve's take; the release readings (0.507 kg/s on a 0.767 kg/s take,
+  0.415 on 0.682) are single-cycle snapshots, the valve's flow then unread. With no feed the drum now fires `S h_fg`
+  and BOIL_DRY comes at tick 7138.
 - **(c) The steam port's rate.** The plan's `min(cap, m/(2C))` reads the account at each slice start, so the rate fell
   through every cycle. Now `min(cap, m_credit/(2C))`, the account as of its last credit, held through the cycle: at a
   steady load the account stands at twice the release after each credit and the rate equals the release. The step
   gate's flow then follows in 5 ticks.
-- **The design load (gate 3).** 100 % is `S_cap`/1.2 (the design excess rule). At 0.95 `S_cap` the feed's catch-up
-  after the step leaves the rating 5 %, and the flow dipped to 0.593 of 0.810 kg/s for some cycles.
+- **The design load (gate 3), a deviation for the main thread to accept.** 100 % is `S_cap`/1.2 (the design excess
+  rule). At 0.95 `S_cap` the flow dipped to 0.593 of 0.810 kg/s for some cycles, likely the feed's catch-up after the
+  step with the level loop's alternating feed (above) leaving the rating 5 %. Not chased here.
 - **The blowdown window (gate 4).** 1000 cycles: the drum holds about 100 times a 200-cycle window's salts in, and
   0.05 % of drift moved the 200-cycle ratio 6 % (0.0356 against 0.0381).
 
@@ -256,9 +259,11 @@ Gate numbers [measured]: conservation over 100 cycles water 9.1e-15, energy 2.4e
 the step 0.4261 to 0.7102 kg/s followed in 5 ticks and held; the blowdown 0.03798 of the steam (110/2890 = 0.03806),
 the drum at 2998.8 mg/kg over 1000 cycles; a cold 1 m³ drum at the delivery pressure by tick 5437; FEEDWATER unpiped
 LEVEL_LOW at 1738 then BOIL_DRY at 7138, STEAM unpiped the account at 2 C `S_cap` and the release stopped, BLOWDOWN
-unpiped HIGH_TDS and BLOWDOWN_HELD; no hold, `clamped()` 0 and `overdrawn()` 0 in every gate. Due and not run here:
-`select` marks the GameTest step due (`FluidNetwork.java` changed) and the campaign step due (`PlantSources.java`
-changed); both are the final lane's.
+unpiped HIGH_TDS and BLOWDOWN_HELD; no hold, `clamped()` 0 and `overdrawn()` 0 in every gate. `FormatsTableTest` and
+the desalter's `DesalterCutTest`, `DesalterOperationTest` and `DesalterControlsTest` (step 1's proof) were picked and
+passed. Due and not run: `select` marks the GameTest step due (`FluidNetwork.java` changed) and the campaign step due
+(`PlantSources.java` changed). No JUnit test reaches `FluidWorldAuthority`'s boiler wiring or the worker table path
+(every test uses `INLINE`); the persistence and unload GameTest batches WP1 ran would.
 
 ### Follow-up: cut-unit outlets never certify
 
@@ -275,10 +280,13 @@ changed); both are the final lane's.
   active-set pass=1; reasons={Newton line search stalled ... =12, Newton iteration limit ... =8}". The port's plan
   stood at `S_cap` (the account full), above what the header took; before certification the same step solved warm and
   was followed in 5 ticks.
-- **Saved.** `tmp/boiler-hold/` in this worktree (row in `tmp/INDEX.md`, `README.md` there): the checkpoint image at
-  tick 6000 before the edit and at tick 6004 held, with the reload recipe.
-- **Taken (owner's thread, option B).** The self-wake stays for both units; gate 7 asserts the island runs uncertified
-  (`theSteamIslandRunsUncertifiedAsTheDesaltersDo`). The follow-up, its own package after WP3, fixes both units' wakes
+- **Saved.** `D:/Minecraft/Modding/1.21/CreateChemE/.claude/worktrees/goofy-wescoff-65144b/tmp/boiler-hold/` (git-ignored,
+  row in `tmp/INDEX.md`, `README.md` there): the checkpoint image at tick 6000 before the edit and at tick 6004 held,
+  in the corpus layout (not `HeldIslandCapturesTest`'s), never reloaded. The sure replay: the one-line `credit` change
+  above and gate 3, which held twice at the same residual.
+- **Taken (the batch's main thread, option B).** The self-wake stays for both units; gate 7 asserts the island runs uncertified
+  (`theSteamIslandRunsUncertifiedAsTheDesaltersDo`; the message of `13ad77062` says "the owner's thread": it was the main
+  thread's decision). The follow-up, its own package after WP3, fixes both units' wakes
   together, diagnoses the cold re-solve of a certified line after an edit, and flips gate 7 to certifying.
 
 ### Left out

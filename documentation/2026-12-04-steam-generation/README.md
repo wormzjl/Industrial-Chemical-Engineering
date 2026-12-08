@@ -138,7 +138,7 @@ sections 7.5 and 3.1a), each awaiting the owner. Q8 decided: A.
 - 2026-12-08: WP3 built on `claude/goofy-wescoff-65144b` (`a8056c5db` to `83306c713`): the boiler unit, a cut unit
   with four nozzles, its steam table on a worker, the eight-step cycle, its alarms, its wall's M8, its facts and state
   (format 57) and the corpus image `schema-37-boilers`. Plan corrections: `S_cap` and the firing on the network datum,
-  the steam port's rate held from its last credit. On the owner's thread (option B) its outlet islands run
+  the steam port's rate held from its last credit. On the main thread's decision (option B) its outlet islands run
   uncertified, as the desalter's do; a certified steam line held after a valve edit, a follow-up package. Review in
   `BUILD_REVIEW.md`, WP3.
 

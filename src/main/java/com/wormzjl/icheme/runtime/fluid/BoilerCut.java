@@ -394,8 +394,8 @@ public final class BoilerCut implements IslandCoordinator.Ports {
         }
         topology.boiler(u.with(p.nozzle,new DesalterUnit.Held(new Account(held,energy),stock,kept==null?null:AccountTags.of(kept,h.tags(),tags))));
         logs.computeIfAbsent(key,k->new ArrayDeque<>()).addLast(entry);
-        // An outlet island's own booking wakes it, as a desalter's does, so a port island never certifies (owner's thread,
-        // 2026-12-08, option B: a certified steam line held at its re-solve after a valve edit; the follow-up "cut-unit
+        // An outlet island's own booking wakes it, as a desalter's does, so a port island never certifies (the batch's main
+        // thread, 2026-12-08, option B: a certified steam line held at its re-solve after a valve edit; the follow-up "cut-unit
         // outlets never certify" takes both units).
         if(!p.nozzle.inlet)woken(key,mass(held),end);
     }
