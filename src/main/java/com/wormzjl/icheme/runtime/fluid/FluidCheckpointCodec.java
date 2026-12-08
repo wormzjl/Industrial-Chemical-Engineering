@@ -397,7 +397,8 @@ public final class FluidCheckpointCodec {
         w.text(s.status());
         var fences=new TreeMap<>(s.fences());w.varint(fences.size());
         for(var fence:fences.entrySet()){w.i64(fence.getKey().getMostSignificantBits());w.i64(fence.getKey().getLeastSignificantBits());w.i64(fence.getValue());}
-        int topologyStart=w.size();topology(w,graph);int stateStart=w.size();state(w,graph);
+        int axis=tagIds.size();
+        int topologyStart=w.size();topology(w,graph);int stateStart=w.size();state(w,graph,axis);
         var main=new Written(topologyStart,stateStart,w.size());
         if(result.isEmpty())w.u8(0);
         else {
@@ -416,13 +417,13 @@ public final class FluidCheckpointCodec {
             w.varint(r.towers().size());for(var towerEntry:new TreeMap<>(r.towers()).entrySet()){w.i64(towerEntry.getKey());towerRates(w,towerEntry.getValue());}
             // Format 53: the interval's tag bookings.
             w.varint(r.tagBoundaries().size());
-            for(var b:r.tagBoundaries()){w.i64(b.nodeId());w.u8(b.kind().ordinal());w.u8(b.direction()+1);tags(w,b.kg());}
+            for(var b:r.tagBoundaries()){w.i64(b.nodeId());w.u8(b.kind().ordinal());w.u8(b.direction()+1);tags(w,b.kg(),axis);}
         }
         if(persisted.isEmpty())w.u8(0);
         else {
             var saved=persisted.orElseThrow();var signature=saved.signature();w.u8(1);
             w.varint(strings.ref(signature.propertyRevision()));w.varint(strings.ref(signature.policy()));w.raw(replayField(signature.replay()));
-            related(w,saved.interval().before(),graph,main);
+            related(w,saved.interval().before(),graph,main,axis);
             // Appended in WP4r-2: the plan its span applies, absent for none (an older save reads as the empty plan).
             // WP4d-3: a wash is read from a wall at a dispatch and never saved.
             if(!saved.plan().steady().empty())plan(w,saved.plan().steady(),strings);
@@ -513,12 +514,12 @@ public final class FluidCheckpointCodec {
     private static boolean replayCharacter(byte b){return b>='a'&&b<='z'||b>='A'&&b<='Z'||b>='0'&&b<='9'||b=='_'||b=='.'||b=='-';}
     /** A graph beside the island's main one: 1 when it is the same graph (same topology and state bytes), 2 when it
      * shares the topology (then its state follows), 3 otherwise (its topology and state follow). */
-    private static void related(Writer w,PassiveNetwork other,PassiveNetwork main,Written written) {
+    private static void related(Writer w,PassiveNetwork other,PassiveNetwork main,Written written,int axis) {
         if(other==main){w.u8(1);return;}
-        int flag=w.size();w.u8(0);int topologyStart=w.size();topology(w,other);int stateStart=w.size();state(w,other);int end=w.size();
+        int flag=w.size();w.u8(0);int topologyStart=w.size();topology(w,other);int stateStart=w.size();state(w,other,axis);int end=w.size();
         boolean sameTopology=w.sameBytes(topologyStart,stateStart,written.topologyStart,written.stateStart);
         if(sameTopology&&w.sameBytes(stateStart,end,written.stateStart,written.end)){w.truncate(flag);w.u8(1);return;}
-        if(!sameTopology){w.truncate(flag);w.u8(3);topology(w,other);state(w,other);return;}
+        if(!sameTopology){w.truncate(flag);w.u8(3);topology(w,other);state(w,other,axis);return;}
         var state=new Writer();state.append(w,stateStart,end);w.truncate(flag);w.u8(2);w.append(state,0,state.size());
     }
     private static void geometry(Writer w,com.wormzjl.icheme.science.fluid.network.VesselGeometry g){w.text(g.form().name());w.f64(g.capacity());w.f64(g.height());w.f64(g.diameter());w.f64(g.length());w.f64(g.bootDiameter());w.f64(g.bootLength());w.bool(g.demister());}
@@ -619,14 +620,14 @@ public final class FluidCheckpointCodec {
     private static com.wormzjl.icheme.science.fluid.network.HeatControl.Limit limit(Reader r){int limit=r.u8();if(limit>=HEAT_LIMITS.length)throw r.invalid("unknown heat control limit "+limit);return HEAT_LIMITS[limit];}
     private static final com.wormzjl.icheme.science.fluid.network.HeatControl.Target[] HEAT_TARGETS=com.wormzjl.icheme.science.fluid.network.HeatControl.Target.values();
     private static final com.wormzjl.icheme.science.fluid.network.HeatControl.Limit[] HEAT_LIMITS=com.wormzjl.icheme.science.fluid.network.HeatControl.Limit.values();
-    private static void state(Writer w,PassiveNetwork graph) {
+    private static void state(Writer w,PassiveNetwork graph,int axis) {
         for(var n:graph.reservoirs()) {
             var inventory=n.inventory();var s=n.state();
             w.sparse(inventory.moles());w.f64(inventory.internalEnergy());solids(w,inventory.solids());w.bool(inventory.rigid());
             w.f64(s.temperature());w.f64(s.pressure());w.sparse(s.vaporAmountsView());w.sparse(s.liquidAmountsView());w.sparse(s.aqueousAmountsView());
             // Format 53: the node's tags, a flag for none (its default contents). Format 55, option (z4): the flag byte's
             // bit 1 marks a junction's placeholder (bit 0 still says tags follow).
-            w.u8((inventory.tags()!=null?1:0)|(inventory.placeholder()?2:0));if(inventory.tags()!=null)tags(w,inventory.tags());
+            w.u8((inventory.tags()!=null?1:0)|(inventory.placeholder()?2:0));if(inventory.tags()!=null)tags(w,inventory.tags(),axis);
         }
         for(var p:graph.pipes()) {
             w.varint(p.blockedDirections());var filter=p.filter();
@@ -640,8 +641,8 @@ public final class FluidCheckpointCodec {
         }
     }
     /** A tag set (format 57): the count of its rows that hold any amount, then per row its index on the state's tag list and its sparse amounts. */
-    private static void tags(Writer w,com.wormzjl.icheme.science.solute.TagSet tags) {
-        var kg=tags.kg();int held=0;for(var row:kg)if(holds(row))held++;
+    private static void tags(Writer w,com.wormzjl.icheme.science.solute.TagSet tags,int axis) {
+        var kg=tags.kg();if(kg.length!=axis)throw new IllegalArgumentException("A tag set of "+kg.length+" tags on a state that lists "+axis);int held=0;for(var row:kg)if(holds(row))held++;
         w.varint(held);for(int t=0;t<kg.length;t++)if(holds(kg[t])){w.varint(t);w.sparse(kg[t]);}
     }
     private static boolean holds(double[] row){for(double v:row)if(v!=0)return true;return false;}

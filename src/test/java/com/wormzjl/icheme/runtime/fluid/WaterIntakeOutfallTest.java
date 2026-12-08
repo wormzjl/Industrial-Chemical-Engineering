@@ -97,7 +97,11 @@ class WaterIntakeOutfallTest {
         for (var id : end.keySet()) gained.put(id, end.get(id) - start.getOrDefault(id, 0.));
         double water = 0;
         for (var n : s.graph().reservoirs()) if (n.id() == drum) water = n.inventory().moles()[ids.indexOf("Water")];
-        var endTags = heldTags(s.graph(), w.coordinator.model(s.id()).tagModel());
+        // The tags held at the end of the last booked interval: a certified island's graph is its state replayed to the
+        // committed tick, past the intervals whose bookings the window summed.
+        var endTags = heldTags(seen.map(PassiveIntervalSolver.Result::graph).orElse(s.graph()), w.coordinator.model(s.id()).tagModel());
+        var replayedTags = heldTags(s.graph(), w.coordinator.model(s.id()).tagModel());
+        System.out.println("WATER_INTAKE_WINDOW status=" + s.status() + " committed=" + s.clock().committedTick() + " replayed_minus_booked_end=" + replayedTags.get("hardness") + "-" + endTags.get("hardness"));
         var tagsGained = new HashMap<String, Double>();
         for (var id : endTags.keySet()) tagsGained.put(id, endTags.get(id) - startTags.getOrDefault(id, 0.));
         return new Run(exchanged, gained, commits, water, tags, tagsGained, booked);
@@ -221,10 +225,10 @@ class WaterIntakeOutfallTest {
             assertEquals(1.1e-4 * gave, entered, 1e-6 * 1.1e-4 * gave, tag + " entered with the intake's water");
             assertTrue(left > 0, tag + " left at the outfall: " + run.tags());
             assertTrue(left / took <= 1.1e-4 * (1 + 1e-9), tag + " per kg of the water the outfall took: " + left / took);
-            // Reported, not asserted (WP1 BUILD_REVIEW, open): the line's held gain against every node's bookings.
             double bookings = 0;
             for (var kind : run.tagsBooked().values()) bookings += kind.getOrDefault(tag, 0.);
             System.out.println("WATER_INTAKE_TAGS " + tag + " entered=" + entered + " left=" + left + " booked=" + bookings + " held_gain=" + run.tagsGained().getOrDefault(tag, 0.) + " by_kind=" + run.tagsBooked());
+            assertEquals(bookings, run.tagsGained().getOrDefault(tag, 0.), 1e-9 * entered, tag + ": every node's bookings are what the line gained by the last booked interval's end");
         }
     }
 
