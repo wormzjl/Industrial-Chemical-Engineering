@@ -168,7 +168,8 @@ class IntegrityTest {
             var active = new LinkedHashMap<Long, WorldTopologyLedger.Registration>();
             for (var r : registrations) active.put(r.device().id(), r);
             ledger = new WorldTopologyLedger(new WorldTopologyLedger.Snapshot(0, 1000, active, List.of(), empty.constructed(), empty.destroyed(), empty.basis()));
-            owner = id -> active.containsKey(id) ? 1L : null;
+            // A boiler unit's drum is no island's node (steam generation batch, WP3): it books its wall by its cycle.
+            owner = id -> active.containsKey(id) && !BoilerCut.cut(active.get(id)) ? 1L : null;
             health = new MachineHealth(ledger, owner::apply, coordinator, id -> id == PUMP && active.containsKey(PUMP), id -> null, () -> new Wear.Settings(true, 1, 1));
             coordinator.register(new IslandCoordinator.Snapshot(1, 0, graph, new IslandClock.Snapshot(0, 0, 0, 100), Optional.of(result(graph, flows)), "READY"), model.withTime(time));
             host.ledger = ledger;
@@ -261,6 +262,35 @@ class IntegrityTest {
         assertFalse(rig.integrity.set(7, 1, 0, false));
         rig.integrity.wreck(7);
         assertFalse(rig.integrity.wrecked(7), "a blast wrecks only constructed equipment");
+    }
+
+    /**
+     * A fired boiler's heated wall (steam generation batch, WP3, S6): its cycle books the drum's saturated water and the
+     * mid-wall metal temperature. Above the metallurgy's limit M8 sets the wall's inside rate, {@code 0.25 · 2^(ΔT/25)} mm per
+     * process year; a wall at no metal temperature (0, a desalter's or a kettle's) reads the digest alone.
+     */
+    @Test
+    void aBoilersMetalTemperatureReachesOverheating() {
+        long id = 7;
+        var r = vessel(id, false);
+        var boiler = new WorldTopologyLedger.Registration(r.device(), r.spec().withBoiler(new FluidDeviceSpec.Boiler(20, 2e6, FluidDeviceSpec.Heater.FUEL, 10e5, 10.2e5, 3000e-6, 1)), 0);
+        var rig = new Rig(1, List.of(boiler), new PassiveNetwork(List.of(new PassiveNetwork.Reservoir(VESSEL, 0, nitrogen(101325))), List.of()), new double[0]);
+        assertEquals(Integrity.Kind.VESSEL, rig.integrity.kindOf(id), "the drum has a wall");
+        var n = new double[MODEL.componentCount()];
+        n[n.length - 1] = 1;
+        var drum = new PassiveNetwork.Reservoir(id, 0, MODEL.flashTP(453, 10e5, n, () -> {
+        }));
+        double limit = Metallurgy.CARBON_STEEL.limit();
+        rig.integrity.unitBooked(id, drum, MODEL, 50, 0);
+        rig.cadence(100);
+        var cool = rig.integrity.wall(id);
+        assertNotEquals(Mechanism.OVERHEATING, cool.mechanism(), "no metal temperature: the digest alone");
+        rig.integrity.unitBooked(id, drum, MODEL, 150, limit + 50);
+        rig.cadence(100);
+        var hot = rig.integrity.wall(id);
+        System.out.println("BOILER_WALL limit=" + limit + " cool=" + cool.mechanism() + "@" + cool.rate() + " hot=" + hot.mechanism() + "@" + hot.rate());
+        assertEquals(Mechanism.OVERHEATING, hot.mechanism(), "M8 at 50 K over the limit");
+        assertEquals(Math.max(cool.rate(), CorrosionLaw.overheating(Metallurgy.CARBON_STEEL, limit + 50)), hot.rate(), 1e-12, "the inside rate is M8's: 1 mm per process year");
     }
 
     @Test

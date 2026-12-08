@@ -95,6 +95,8 @@ public final class FluidWorldAuthority implements AutoCloseable {
     final Converters converters;
     /** The cut desalters' accounts and port plans (batch 2026-11-24-test-world-desalter, the island cut). */
     final DesalterCut desalters;
+    /** The boiler units' accounts, port plans and cycles (steam generation batch, WP3). */
+    final BoilerCut boilers;
     /** The pumps' health (W10b). */
     final MachineHealth health;
     /** The walls of constructed equipment (batch 2026-11-16-fouling-corrosion, WP2). */
@@ -240,7 +242,10 @@ public final class FluidWorldAuthority implements AutoCloseable {
             return com.wormzjl.icheme.runtime.ProcessSolveServices.submitDesalter(server,request,new com.wormzjl.icheme.runtime.ProcessSolveJobs.DesalterCommand(job,unitModel)).accepted();
         });
         desalters.operation().electric(electric);
-        stills.refresh();runtime.coordinator().ports(IslandCoordinator.Ports.both(columns,IslandCoordinator.Ports.both(stills,IslandCoordinator.Ports.both(ejectors,IslandCoordinator.Ports.both(converters,IslandCoordinator.Ports.both(desalters,new Separators(runtime.coordinator())))))));
+        // The boiler units (steam generation batch, WP3): their port nodes share the port hooks; their steam table on a worker.
+        boilers=new BoilerCut(topology,runtime.coordinator(),registry::portOwner,model);
+        boilers.operation().tables(boilers.operation().worker());
+        stills.refresh();runtime.coordinator().ports(IslandCoordinator.Ports.both(columns,IslandCoordinator.Ports.both(stills,IslandCoordinator.Ports.both(ejectors,IslandCoordinator.Ports.both(converters,IslandCoordinator.Ports.both(desalters,IslandCoordinator.Ports.both(boilers,new Separators(runtime.coordinator()))))))));
         stills.solves((pot,island,job,done)->{
             var at=registrations().get(pot);if(at==null)return false;
             var dimension=net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.DIMENSION,net.minecraft.resources.ResourceLocation.parse(at.device().position().dimension()));
@@ -274,6 +279,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
         // The walls of constructed equipment (batch 2026-11-16-fouling-corrosion, WP2): booked at the health's cadence.
         integrity=new Integrity(topology,registry::owner,runtime.coordinator(),health,IChemE::integritySettings,new IntegrityHost(corrosionStandards(catalog,model)));shafts.integrity(integrity);
         desalters.operation().integrity(integrity);
+        boilers.operation().integrity(integrity);
         // The reactions at their sites (WP4r): their coefficients at the walls' cadence, each island's plan read at its dispatch.
         reactions=new Reactions(topology,registry::owner,runtime.coordinator(),catalog.reactions(),IChemE::integritySettings);integrity.deposits(reactions::depositRate);integrity.booksCoke(reactions::booksCoke);integrity.salts(catalog.reactions());reactions.saltLoads(integrity::saltLoad);shafts.reactions(reactions);runtime.coordinator().tagPlans(reactions::plan);
         // CK-2b: a coked side burns by the combustion mechanism; its island's job computes the term.
@@ -2168,6 +2174,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
         converters.grow(edits->submit(edits,topology.nextIdentity()));
         // So does a cut desalter's generator whose account holds a compound its island lacks (the island cut).
         desalters.grow(edits->submit(edits,topology.nextIdentity()));
+        boilers.grow(edits->submit(edits,topology.nextIdentity()));
         // So does a vessel holding the ions of an acid or base its island does not list (WP4b-2, Reactions.ions).
         reactions.grow(edits->submit(edits,topology.nextIdentity()));
         // A converter's queued settings (W4), each a fact its island reads at its next slice.
@@ -3004,6 +3011,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
         @Override public Set<String> portCompounds(long port){
             var column=columns==null?Set.<String>of():columns.compounds(port);var still=stills==null?Set.<String>of():stills.compounds(port);
             var converter=converters==null?Set.<String>of():converters.compounds(port);
+            if(boilers!=null&&boilers.holds(port))return boilers.compounds(port);
             if(desalters!=null&&UnitPorts.slot(port)>=0)return desalters.compounds(port);
             if(still.isEmpty()&&converter.isEmpty())return column;if(column.isEmpty()&&converter.isEmpty())return still;if(column.isEmpty()&&still.isEmpty())return converter;
             var all=new java.util.TreeSet<>(column);all.addAll(still);all.addAll(converter);return all;
@@ -3063,6 +3071,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
         for(long island:ids)for(long physical:registry.members(island))markDeviceAndExchangerPartner(physical);
         // A desalter unit's vessel is no island's member: it is presented with its port islands (batch 2026-11-26-desalter-unit).
         for(long unit:topology.desalters().keySet())for(var nozzle:DesalterCut.Nozzle.values()){Long port=registry.portOwner(new DesalterCut.Port(unit,nozzle,true).id());if(port!=null&&ids.contains(port)){presentation.markIfLoaded(unit);break;}}
+        for(long unit:topology.boilers().keySet())for(var nozzle:BoilerCut.Nozzle.values()){Long port=registry.portOwner(BoilerCut.identity(unit,nozzle,true));if(port!=null&&ids.contains(port)){presentation.markIfLoaded(unit);break;}}
         if(options.debugChat()&&(lastDebugChat==Long.MIN_VALUE||topology.onlineTick()-lastDebugChat>=20)) {
             changed.stream().filter(s->s.status().startsWith("HELD")).findFirst().ifPresent(s->{
                 lastDebugChat=topology.onlineTick();String message="Fluid network "+s.id()+": "+s.status();if(message.length()>180)message=message.substring(0,180)+" (see log)";

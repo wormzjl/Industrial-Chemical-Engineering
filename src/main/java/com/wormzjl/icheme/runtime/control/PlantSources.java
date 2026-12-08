@@ -2,6 +2,7 @@ package com.wormzjl.icheme.runtime.control;
 
 import com.wormzjl.icheme.runtime.assembly.AssemblyService;
 import com.wormzjl.icheme.runtime.assembly.AssemblyStore;
+import com.wormzjl.icheme.runtime.fluid.BoilerCut;
 import com.wormzjl.icheme.runtime.fluid.DesalterCut;
 import com.wormzjl.icheme.runtime.fluid.FluidWorldAuthority;
 import com.wormzjl.icheme.runtime.fluid.IslandCoordinator;
@@ -230,6 +231,12 @@ final class PlantSources {
                     nodes.add(DesalterCut.identity(device, nozzle, true));
                 if (record.device().reliefPort() != null) nodes.add(DesalterCut.reliefPort(device));
             }
+            // A boiler's lines likewise (steam generation batch, WP3): one island owner for each connected nozzle.
+            if (BoilerCut.cut(record)) {
+                for (var nozzle : BoilerCut.Nozzle.values())
+                    nodes.add(BoilerCut.identity(device, nozzle, true));
+                if (record.device().reliefPort() != null) nodes.add(UnitPorts.reliefPort(device));
+            }
         }
         return nodes;
     }
@@ -309,7 +316,7 @@ final class PlantSources {
                 nodes.add(new PlantSheet.Node(id, key, null, "", slot(tiles.get(key).slotOf.get(id))));
                 continue;
             }
-            var desalter = desalterNode(id, tileOf);
+            var desalter = BoilerCut.cut(registrations.get(UnitPorts.device(id))) ? boilerNode(id, tileOf) : desalterNode(id, tileOf);
             if (desalter != null) {
                 nodes.add(desalter);
                 continue;
@@ -462,6 +469,17 @@ final class PlantSources {
             firstPort = diverter.firstFacesInlet() ? outlet : "in";
         }
         runs.add(leg == 0 ? run : new PlantSheet.Run(run.id(), first, run.second(), firstPort, run.secondPort(), run.flow(), leg));
+    }
+
+    /**
+     * A boiler's port node (steam generation batch, WP3): on its boiler's tile, at its body until the plant kind names the
+     * nozzles (a later package); an open end where no tile holds the boiler.
+     */
+    static PlantSheet.@Nullable Node boilerNode(long id, Map<Long, String> tileOf) {
+        long device = UnitPorts.device(id);
+        if (device == 0) return desalterNode(id, tileOf);
+        String tile = tileOf.get(device);
+        return tile == null ? PlantSheet.Node.open(id, "") : new PlantSheet.Node(id, tile, null, "");
     }
 
     static PlantSheet.@Nullable Node desalterNode(long id, Map<Long, String> tileOf) {
