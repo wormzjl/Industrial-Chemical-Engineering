@@ -17,6 +17,7 @@ Start commit `9c29340bb` (the batch branch: main 0.40.4 and the plan). Commits, 
 | `d8957492b` | my own test assertions corrected after the first runs (below) |
 | `626ba3147` | `LightCrackingEngineTest`'s moved route, `FORMATS.md`'s format-57 detail row (the intake balance, printed there, is asserted again in the next commit) |
 | `b5f52db80` | the codec's writer refuses a tag set off the listed axis; `WaterIntakeOutfallTest`'s window ends at the last booked result, its exact balance restored |
+| `07dc88ed3` | the intake test's tag balance through the steady replay (below) |
 | (this document) | this section and the README history line |
 
 ### What was built
@@ -130,19 +131,27 @@ Every run ran `affected.mjs select`'s `PICK` lines (prefix stripped), `--max-wor
 | run 6 | `626ba3147` (+ `FormatsTableTest`'s pick since `cca45489c`, + the left-out corpus method by name) | test 15 lines | 9 classes, 33 tests, all green: `FormatsTableTest` 1/1 (the format-57 row), `FluidFactsCompatTest.everyCorpusImageRebuildsFromItsFactsToItsRecordedTotals` 1/1, `WaterIntakeOutfallTest` with the window measurement (below) |
 | run 7 | the same list, after the intake's exact balance was restored | test 15 lines | all green, `WaterIntakeOutfallTest` 6/6 (the list was run whole again: a repeat of 8 unchanged classes) |
 | run 8 | `626ba3147` (the codec's writer guard) | test 222, holdGates 3, equipmentGates 1 classes | all green: test 222 classes, 1543 tests; holdGates 53 tests (`HeldIslandCapturesTest` 4/4); equipmentGates `EquipmentShapeCompatTest` 27/27 |
+| run 9 | `b5f52db80` (the intake test's window through the replay) | test 13 lines | 7 classes, 31 tests, all green; `WaterIntakeOutfallTest` 6/6 with the closure through the replay |
 
-Not run here: the
-GameTests (`select` marks them due, the codec changed: the lane's step), `slowGates`, `check`.
+**GameTests [measured]** (after `b5f52db80`, one run, `runFluidGameTestServer -PfluidGameTestRunId=wp1-gt
+-PfluidGameTestBatches=...`, `--max-workers=4`, the second lane beside one other worktree's Gradle). `select` marks the
+step due by path (the codec changed), which names no batch; the batches run are the ones that save or reload the fluid
+checkpoint and the ones WP1's water sources reach: `fluid-persistence-certified`, `fluid-world-unloaded`,
+`fluid-property-reload`, `material-resource-reload`, `fluid-presentation-load`, `assembly-reload`, `column-dcs-unloaded`,
+`still-unloaded-fuel`, `exchanger-unloaded-edit`, `chunk-load-pipe-joint`, `water-intake`, `water-intake-unloaded`,
+`waste-outfall`, `converter-liquid`, `converter-gas`, `liquid-hopper`: 16 batches, one test each, all passed ("All 16
+required tests passed"). No stamp written: the lane's whole GameTest step stays due. Not run here: the other GameTest
+batches, `slowGates`, `check`.
 
-**For the parent: a steady replay carries tags on [measured].** On the intake-to-outfall line (`WaterIntakeOutfallTest`,
-hard water, 7 commits, 625.4 kg of water through) each tag entered 1.2393e-3 kg (1.1e-4 × the water, as stated) and
-left 5.648e-4 kg. At the last booked interval's end the line held 6.745e-4 kg more of each, exactly the bookings
-(the test asserts it, 1e-9). The island then went `STEADY: replaying 0.9970 kg/s`; its replayed state held 8.139e-4 kg
-of hardness against 6.800e-4 kg at that end, 1.339e-4 kg more, with no booking. The water was steady, the tags were
-not: half of what entered was still filling the line when the island was declared steady, and the replay goes on
-adding it. Expected: a line is steady when its tags are too (out = in, 1.1e-4 per kg at the outfall); a replay that
-moves tags books them. Not traced in the code (the steady test and the replay are not WP1's); the test's window
-stops at the last booked result, so WP1's checks do not rest on it.
+**The steady replay's tags: no defect; the window [measured].** On the intake-to-outfall line (`WaterIntakeOutfallTest`,
+hard water, 625.4 kg of water through) each tag entered 1.2393e-3 kg (1.1e-4 × the water, as stated) and left 5.648e-4
+kg by the last solved interval, which ends with the line holding 6.745e-4 kg more, exactly its bookings. The island
+then went `STEADY: replaying 0.9970 kg/s` and its replayed state held 1.339e-4 kg more. By design (solute batch, D-h and
+D-j; `IslandCertificate`'s class doc) tags move under a certificate, and a replayed span books them as the difference of
+two spans (`IslandCertificate.replay`, `span`, `difference`) through `coupling.booked` to the ports. The test now records
+every span the coupling books (a port recorder beside the world's own): island 7's spans from tick 21 to 347, the replay
+247 to 347 among them, book 8.0841e-4 kg of each tag and the line holds 8.0841e-4 kg more; asserted to 1e-9. The first
+reading's window stopped at the last solved result.
 
 ### Left out
 

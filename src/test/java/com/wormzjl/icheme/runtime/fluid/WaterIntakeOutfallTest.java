@@ -40,8 +40,9 @@ class WaterIntakeOutfallTest {
      * What a run booked: per compound the exchanges at each watched boundary, and the island's inventory gain; the commits seen;
      * and per tag id the tag bookings at each watched boundary, kg, signed (into the island positive).
      */
-    record Run(Map<Long, Map<String, Double>> exchanged, Map<String, Double> gained, int commits, double drumWater, Map<Long, Map<String, Double>> tags, Map<String, Double> tagsGained, Map<String, Map<String, Double>> tagsBooked) {
-        Run(Map<Long, Map<String, Double>> exchanged, Map<String, Double> gained, int commits, double drumWater) {this(exchanged, gained, commits, drumWater, Map.of(), Map.of(), Map.of());}
+    record Run(Map<Long, Map<String, Double>> exchanged, Map<String, Double> gained, int commits, double drumWater, Map<Long, Map<String, Double>> tags, Map<String, Double> tagsGained, Map<String, Map<String, Double>> tagsBooked,
+               Map<String, Double> replayedBooked, Map<String, Double> replayedGained) {
+        Run(Map<Long, Map<String, Double>> exchanged, Map<String, Double> gained, int commits, double drumWater) {this(exchanged, gained, commits, drumWater, Map.of(), Map.of(), Map.of(), Map.of(), Map.of());}
     }
 
     /**
@@ -52,6 +53,16 @@ class WaterIntakeOutfallTest {
         var exchanged = new HashMap<Long, Map<String, Double>>();
         var tags = new HashMap<Long, Map<String, Double>>();
         var booked = new TreeMap<String, Map<String, Double>>();
+        // Every booked span of every island, solved or replayed (a certificate's replay books its tags as the difference of
+        // two spans, IslandCertificate.replay, through the coupling to the ports), by its start tick.
+        record Booked(long island, long start, long end, PassiveIntervalSolver.Result result) {}
+        var spans = new ArrayList<Booked>();
+        w.coordinator.ports(IslandCoordinator.Ports.both(w.coordinator.ports, new IslandCoordinator.Ports() {
+            public boolean ready(long island, PassiveNetwork graph, long start) {return true;}
+            public Map<Long, com.wormzjl.icheme.science.fluid.network.PortPlan> plans(long island, PassiveNetwork graph, IslandClock.Slice slice) {return Map.of();}
+            public void booked(long island, PassiveNetwork graph, long start, long end, PassiveIntervalSolver.Result result) {spans.add(new Booked(island, start, end, result));}
+        }));
+        long startIsland = -1, startTick = -1;
         for (long id : watched) {exchanged.put(id, new HashMap<>()); tags.put(id, new HashMap<>());}
         Optional<PassiveIntervalSolver.Result> seen = Optional.empty();
         Map<String, Double> start = null, startTags = null;
@@ -69,6 +80,7 @@ class WaterIntakeOutfallTest {
             if (start == null) {
                 start = held(s.graph(), ids);
                 startTags = heldTags(s.graph(), w.coordinator.model(s.id()).tagModel());
+                startIsland = s.id(); startTick = s.clock().committedTick();
                 seen = s.lastResult();
                 continue;
             }
@@ -104,7 +116,18 @@ class WaterIntakeOutfallTest {
         System.out.println("WATER_INTAKE_WINDOW status=" + s.status() + " committed=" + s.clock().committedTick() + " replayed_minus_booked_end=" + replayedTags.get("hardness") + "-" + endTags.get("hardness"));
         var tagsGained = new HashMap<String, Double>();
         for (var id : endTags.keySet()) tagsGained.put(id, endTags.get(id) - startTags.getOrDefault(id, 0.));
-        return new Run(exchanged, gained, commits, water, tags, tagsGained, booked);
+        // Through the replay: every span the island booked from the first state seen to its committed tick, against what its
+        // vessels and junctions hold there (its graph, the replay's).
+        var axis = w.coordinator.model(s.id()).tagModel();
+        var replayedBooked = new TreeMap<String, Double>();
+        for (var span : spans) {
+            if (span.island() != startIsland || span.start() < startTick || span.end() > s.clock().committedTick()) continue;
+            for (var b : span.result().tagBoundaries()) for (int t = 0; t < axis.tagCount(); t++) if (b.kg().total(t) != 0) replayedBooked.merge(axis.tags().get(t).id(), b.direction() * b.kg().total(t), Double::sum);
+        }
+        var replayedGained = new TreeMap<String, Double>();
+        for (var id : replayedTags.keySet()) replayedGained.put(id, replayedTags.get(id) - startTags.getOrDefault(id, 0.));
+        System.out.println("WATER_INTAKE_REPLAY island=" + startIsland + " from=" + startTick + " to=" + s.clock().committedTick() + " spans=" + spans.stream().filter(x -> x.island() == s.id()).map(x -> x.start() + "-" + x.end()).toList() + " booked_hardness=" + replayedBooked.get("hardness") + " held_gain_hardness=" + replayedGained.get("hardness"));
+        return new Run(exchanged, gained, commits, water, tags, tagsGained, booked, replayedBooked, replayedGained);
     }
 
     /** The tags every vessel and junction of {@code graph} holds, kg by tag id (a stock at its default contents holds the defaults). */
@@ -229,6 +252,7 @@ class WaterIntakeOutfallTest {
             for (var kind : run.tagsBooked().values()) bookings += kind.getOrDefault(tag, 0.);
             System.out.println("WATER_INTAKE_TAGS " + tag + " entered=" + entered + " left=" + left + " booked=" + bookings + " held_gain=" + run.tagsGained().getOrDefault(tag, 0.) + " by_kind=" + run.tagsBooked());
             assertEquals(bookings, run.tagsGained().getOrDefault(tag, 0.), 1e-9 * entered, tag + ": every node's bookings are what the line gained by the last booked interval's end");
+            assertEquals(run.replayedBooked().getOrDefault(tag, 0.), run.replayedGained().getOrDefault(tag, 0.), 1e-9 * entered, tag + ": through the steady replay, what every span booked is what the line holds more");
         }
     }
 

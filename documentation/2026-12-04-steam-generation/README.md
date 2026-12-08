@@ -131,7 +131,7 @@ sections 7.5 and 3.1a), each awaiting the owner. Q8 decided: A.
     3600 mg/kg marked an assumption.
 - 2026-12-08: the owner took Q8 A: the tags' index on the ground is linear in their moles; the pH term (B) joins the
   ruled-out list.
-- 2026-12-08: WP1 built on `claude/steam-wp1-a05581` (`a7567d646` to `b5f52db80`): the water tags `hardness` and
+- 2026-12-08: WP1 built on `claude/steam-wp1-a05581` (`a7567d646` to `07dc88ed3`): the water tags `hardness` and
   `dissolved_salts`, `minecraft:water`'s contents on converters and the intake, the free water's hardness, dissolved
   salts, TDS and conductivity readings, the closed bicarbonate pH law; on the owner's word, state format 57 names its
   tags (no reader for 56) and the hold captures were written again. Review in `BUILD_REVIEW.md`, WP1.
