@@ -11,8 +11,10 @@ import java.util.Set;
 /**
  * Each cooling tower basin's makeup and blowdown decisions (steam generation batch, plan section 3.8; WP7), made at the
  * control cadence on the basin's committed state: the boiler unit's laws ({@code BoilerOperation} steps 6 and 7) on the
- * basin. Engine state, never saved: a tower's first decision after a load acts on its error alone, as the inventory law's
- * first decision does.
+ * basin. The last decision's sample ({@link #last}) is saved with the unit, in {@code TowerUnit.State.sample}, and
+ * {@link #restore restored} at a load, so the first decision after a load pairs with it as the running world's would. The
+ * basin's sample at a cycle tick that waits for its decision ({@code TowerCut}'s {@code Run.sample}) is engine state: a
+ * save between that tick's booking and its cycle loses it, and that cycle keeps the rates in force.
  *
  * <p>Each law pairs the change of its inventory since the last sample with the flow that moved it over the same interval
  * (WP3's lesson (d), {@code BUILD_REVIEW.md}): the caller books what the actuated stream carried between the two samples

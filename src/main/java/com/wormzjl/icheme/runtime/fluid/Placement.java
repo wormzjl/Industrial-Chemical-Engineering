@@ -290,12 +290,24 @@ final class Placement {
     WorldTopologyLedger.Event edit(long id,long expectedRevision,PhysicalFluidTopology.Device device,FluidDeviceSpec spec) {
         var old=authority.registrations().get(id);if(old==null||old.revision()!=expectedRevision||device.id()!=id)throw new IllegalStateException("Stale fluid controls");
         if(old.device().equals(device)&&old.spec().equals(spec))return null;
+        refuseUnitChange(old,device,spec);
         var edits=new ArrayList<WorldTopologyLedger.Edit>();edits.add(new WorldTopologyLedger.Edit(id,new WorldTopologyLedger.Registration(device,spec,Math.addExact(expectedRevision,1))));
         var heat=device.heat();var partner=heat!=null&&heat.burners()?authority.registrations().get(heat.partner()):null;
         if(partner!=null&&partner.device().heat()!=null&&!partner.device().heat().control().equals(heat.control()))
             edits.add(new WorldTopologyLedger.Edit(partner.device().id(),new WorldTopologyLedger.Registration(partner.device().withHeat(partner.device().heat().withControl(heat.control())),partner.spec(),Math.addExact(partner.revision(),1))));
         return authority.submit(edits,authority.topology.nextIdentity());
     }
+    /**
+     * Refuses an edit that turns an island vessel into a cut unit or a cut unit into an island vessel (batch review F14), for
+     * the desalter and the boiler alike: the registry compiles a vessel's contents into its island and a unit's into its
+     * accounts, and has no step that moves one into the other. A service change is a rebuild: remove the vessel, place it again.
+     */
+    static void refuseUnitChange(WorldTopologyLedger.Registration old,PhysicalFluidTopology.Device device,FluidDeviceSpec spec) {
+        boolean was=cutUnit(old),now=cutUnit(new WorldTopologyLedger.Registration(device,spec,old.revision()));
+        if(was!=now)throw new IllegalArgumentException("Device "+device.id()+" would turn "+(was?"from a unit into a vessel":"from a vessel into a unit")+" in place: a service change is a rebuild");
+    }
+    /** Whether {@code r} is a cut unit: a boiler or a desalter, whose contents are its accounts, not an island's node. */
+    static boolean cutUnit(WorldTopologyLedger.Registration r){return BoilerCut.cut(r)||DesalterCut.cut(r);}
     /**
      * Fits a closed vessel's gas blanketing valve, its gas inlet {@code port} (role {@code BLANKET}), or removes it
      * ({@code port} null), as one queued ledger event (batch 2026-11-11-gas-blanketing). A fitted valve starts at

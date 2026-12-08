@@ -344,7 +344,7 @@ public final class BoilerCut implements IslandCoordinator.Ports {
         read(island,key,m);take(island,key,0);
         if(!(m>TRACE_KG)||!(total>0)||!(dt>0))return PortAccounts.idle(node,node.id());
         var model=coordinator.model(island);
-        var mine=PortAccounts.onIsland(model.components(),axis,held.moles);
+        var mine=PortAccounts.onIsland(model,axis,held.moles);
         if(mine==null){growth.add(key.boiler);return PortAccounts.idle(node,node.id());}
         double cycle=time.seconds(BoilerOperation.CYCLE_TICKS);
         double cap=m/dt*PortAccounts.TAKE_MARGIN,rate;
@@ -392,8 +392,13 @@ public final class BoilerCut implements IslandCoordinator.Ports {
         }
     }
     /** The compounds port node {@code node} may give, for its island's list: Water, and those its boiler's accounts and contents hold. */
-    public Set<String> compounds(long node) {
-        var p=mine(node);if(p==null||!p.generator())return Set.of();
+    public Set<String> compounds(long node){return mine(node)==null?Set.of():compoundsOf(node);}
+    /**
+     * {@link #compounds}, for port node {@code node} of a unit the caller knows is a boiler (a compile reads the kind from the
+     * registrations it holds, so the boiler's own batch names Water before the ledger has the boiler: batch review F1).
+     */
+    public Set<String> compoundsOf(long node) {
+        var p=port(node);if(p==null||!p.generator())return Set.of();
         var found=new TreeSet<String>();found.add(com.wormzjl.icheme.science.thermo.phase.CubicPhaseEvaluator.WATER);
         var u=topology.boiler(p.boiler);if(u==null)return found;
         for(var h:u.holdings()){var held=h.account().moles();for(int i=0;i<held.length;i++)if(held[i]>0)found.add(axis.get(i));}
@@ -438,6 +443,7 @@ public final class BoilerCut implements IslandCoordinator.Ports {
         if(!p.generator()) {
             var arrived=new double[n.length];double back=0;for(int i=0;i<n.length;i++){arrived[i]=Math.max(0,-n[i]);back+=Math.max(0,n[i]);}
             if(back>1e-12)IChemE.LOGGER.error("boiler status=REVERSED unit={} nozzle={} side=void mol={}",p.boiler,p.nozzle,back);
+            if(back>0)topology.minted(PortAccounts.back(n));
             double came=-joule;
             for(var c:solid.crystals()){var crystal=c.material().crystal();int i=axis.indexOf(crystal.component());arrived[i]+=c.massKg()/weights[i];came+=c.massKg()*crystal.energyOffset();}
             var inert=solid.withoutCrystals();var taken=kept==null?null:tag!=null?tag:tags.set(new double[tags.tagCount()][axis.size()]);
@@ -446,7 +452,9 @@ public final class BoilerCut implements IslandCoordinator.Ports {
         } else {
             var given=new double[n.length];
             for(int i=0;i<n.length;i++)given[i]=Math.max(0,n[i]);
-            clamp(key,PortAccounts.take(held,given,(i,was,g)->{overdrawn++;IChemE.LOGGER.error("boiler status=OVERDRAWN unit={} nozzle={} component={} held={} given={}",p.boiler,p.nozzle,i,was,g);}));
+            var minted=new double[n.length];
+            clamp(key,PortAccounts.take(held,given,(i,was,g)->{overdrawn++;IChemE.LOGGER.error("boiler status=OVERDRAWN unit={} nozzle={} component={} held={} given={}",p.boiler,p.nozzle,i,was,g);},minted));
+            topology.minted(minted);
             energy-=joule;stock=stock.less(solid);if(kept!=null&&tag!=null)kept=less(kept,tag);
             entry=new Entry(start,end,false,given,joule,solid,tag,mass(given));
         }

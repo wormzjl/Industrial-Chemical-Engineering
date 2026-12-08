@@ -320,7 +320,35 @@ class CoolingTowerRuntimeTest {
         assertEquals(p.tower.basinVolume(),s.liquidVolume(),.02*p.tower.basinVolume(),"the basin's level");
         assertEquals(java.util.Set.of(),p.towers.alarms(p.basin));
         assertEquals(0,p.towers.overdrawn());
-        // The unit's audit: each stream's accounts hold exactly what its void took less what its generator gave, in mass and hardness.
+        audit(p);
+    }
+
+    /**
+     * Batch review F2: the basin's island held for an hour of process time (its worker fails every attempt) while the makeup
+     * line keeps running. The makeup stops once GIVE holds two cycles of the most makeup, so GIVE stays within three cycles of
+     * it (612 kg on 10 MW), and the unit's audit stays exact.
+     */
+    @Test void aHeldBasinStopsItsMakeupBeforeGiveOutgrowsThreeCycles(){
+        var p=new Plant(true,true,false,553e-6);
+        p.runTo(6000);
+        assertTrue(p.filledAt>0,"the basin fills");
+        long island=p.w.registry.owner(p.basin);p.w.failing.add(island);
+        var time=p.w.model.time();long hour=(long)Math.ceil(3600/time.seconds(1));
+        double bound=3*time.seconds(TowerCut.CYCLE_TICKS)*TowerLaws.mostMakeup(p.tower),most=0;
+        var mw=p.w.model.molecularWeights();
+        for(long end=p.w.ledger.onlineTick()+hour;p.w.ledger.onlineTick()<end;) {
+            p.runTo(p.w.ledger.onlineTick()+100);
+            most=Math.max(most,PortAccounts.mass(mw,p.w.ledger.tower(p.basin).held(TowerUnit.Account.GIVE).account().moles()));
+        }
+        System.out.printf(java.util.Locale.ROOT,"WP7_F2 held=%s hour_ticks=%d give_most=%.3f bound=%.3f makeup=%.4f%n",p.w.coordinator.observe(island).status(),hour,most,bound,p.towers.rates(p.basin)[0]);
+        assertTrue(p.w.coordinator.observe(island).status().startsWith("HELD"),"the basin's island held: "+p.w.coordinator.observe(island).status());
+        assertTrue(most>0&&most<=bound,"GIVE within three cycles of the most makeup: "+most+" of "+bound);
+        assertEquals(0,p.towers.rates(p.basin)[0],"the makeup stopped");
+        audit(p);
+    }
+
+    /** The unit's audit: each stream's accounts hold exactly what its void took less what its generator gave, in mass and hardness. */
+    private static void audit(Plant p){
         var u=p.w.ledger.tower(p.basin);var mw=p.w.model.molecularWeights();int hard=p.w.model.tagModel().indexOf("hardness");
         java.util.function.ToDoubleFunction<TowerUnit.Account> kg=a->PortAccounts.mass(mw,u.held(a).account().moles());
         java.util.function.ToDoubleFunction<TowerUnit.Account> hardness=a->{var t=u.held(a).tags();if(t==null)return 0;var v=t.byId().get("hardness");if(v==null)return 0;double x=0;for(double y:v)x+=y;return x;};
@@ -331,7 +359,7 @@ class CoolingTowerRuntimeTest {
                 p.portHardness[2]-p.portHardness[3],hardness.applyAsDouble(TowerUnit.Account.BLOWDOWN)+hardness.applyAsDouble(TowerUnit.Account.OUT));
         System.out.printf(java.util.Locale.ROOT,"WP7_CERTIFY islands=%s certifiedPortTicks=%d crossed=%d%n",p.certifiedIslands,p.certifiedTicks,p.towers.crossed());
         assertEquals(0,p.towers.crossed(),"no port booking ends past a cycle that has not run");
-        assertTrue(-p.portKg[0]>1000&&-p.portKg[2]>1000,"both streams ran");
+        assertTrue(-p.portKg[0]>100&&-p.portKg[2]>100,"both streams ran");
         assertEquals(makeupMoved,makeupHeld,1e-9*-p.portKg[0],"the makeup's accounts hold what it took less what it gave");
         assertEquals(blowdownMoved,blowdownHeld,1e-9*-p.portKg[2],"the blowdown's accounts likewise");
         assertEquals(p.portHardness[0]-p.portHardness[1],hardness.applyAsDouble(TowerUnit.Account.MAKEUP)+hardness.applyAsDouble(TowerUnit.Account.GIVE),1e-9*Math.max(1e-6,p.portHardness[0]),"the makeup's hardness");

@@ -31,14 +31,16 @@ import java.util.Map;
  * at the ambient, the FUEL from methane at 3 bar. The drum is no island node; the feedwater fills it and the burner fires on
  * the methane its FUEL line brings, with no NO_FUEL and no account overdrawn. The empty drum fills at the feed's bound, twice
  * its capacity (0.44 MW over about 2.4 MJ/kg: 0.37 kg/s), and the burner stays off under BOIL_DRY until the water passes
- * LOW_LOW, half the level volume (about 1.3 m³): about 18 000 ticks, so the test waits up to 40 000.
+ * LOW_LOW, half the level volume (about 1.3 m³): about 18 000 ticks. It then waits for steam booked into the void at the
+ * steam line's far end (batch review F1: the boiler's own batch once compiled that line's island with no water, and it held),
+ * so the test waits up to 80 000.
  */
 @GameTestHolder("icheme_fluid_test")
 @PrefixGameTestTemplate(false)
 public final class ShellBoilerGameTests {
     private ShellBoilerGameTests() {}
 
-    @GameTest(template = "empty", timeoutTicks = 40000, batch = "shell-boiler")
+    @GameTest(template = "empty", timeoutTicks = 80000, batch = "shell-boiler")
     public static void aFuelFiredShellBoilerRegistersAsABoilerUnitAndFires(GameTestHelper helper) {
         var plant = AssemblyGameTests.plant(helper);
         var world = plant.world;
@@ -50,6 +52,17 @@ public final class ShellBoilerGameTests {
         Vessel[] boiler = {null};
         long[] id = {0};
         var ends = new EnumMap<BoilerCut.Nozzle, BlockPos>(BoilerCut.Nozzle.class);
+        // The steam booked into the steam line's far void, mol, by accepted interval (a void's boundary moles are below 0 going in).
+        double[] steam = {0};long[] steamEnd = {0};var seen = new java.util.HashMap<Long, Long>();
+        world.observe((changed, timings) -> {
+            if (steamEnd[0] == 0) return;
+            for (var snapshot : changed) {
+                var timing = timings.get(snapshot.id());
+                if (timing == null || !timing.accepted() || snapshot.lastResult().isEmpty() || seen.getOrDefault(snapshot.id(), -1L) >= timing.sequence()) continue;
+                seen.put(snapshot.id(), timing.sequence());
+                for (var b : snapshot.lastResult().get().boundaries()) if (b.nodeId() == steamEnd[0]) for (double n : b.moles()) steam[0] -= n;
+            }
+        });
         try {
             plant.hold();
             boiler[0] = plant.place(shape, 0, 3, 0);
@@ -60,6 +73,7 @@ public final class ShellBoilerGameTests {
             ends.put(BoilerCut.Nozzle.FUEL, KettleSteamGameTests.line(plant, b, Role.FUEL, ModBlocks.FLUID_GENERATOR.get().defaultBlockState()));
             KettleSteamGameTests.generator(plant, ends.get(BoilerCut.Nozzle.FEEDWATER), 378.15, 20e5, water);
             KettleSteamGameTests.sink(plant, ends.get(BoilerCut.Nozzle.STEAM), 5e5, water);
+            steamEnd[0] = KettleSteamGameTests.id(plant, ends.get(BoilerCut.Nozzle.STEAM));
             KettleSteamGameTests.sink(plant, ends.get(BoilerCut.Nozzle.BLOWDOWN), 101_325, water);
             KettleSteamGameTests.generator(plant, ends.get(BoilerCut.Nozzle.FUEL), 298.15, 3e5, ReliefFlareGameTests.methane());
         } catch (RuntimeException e) {
@@ -103,7 +117,16 @@ public final class ShellBoilerGameTests {
                     else if (reading.alarms().contains(EquipmentAlarm.NO_FUEL)) failure[0] = "the burner had no fuel: " + KettleSteamGameTests.line(reading);
                     else if (world.boilers().overdrawn() != 0 || world.boilers().clamped() != 0) failure[0] = "an account was overdrawn";
                 })
-                .thenExecute(plant::remove)
+                .thenWaitUntil(() -> {
+                    if (failure[0] != null) return;
+                    var line = world.view(steamEnd[0]).status();
+                    if (line != null && line.startsWith("HELD")) {failure[0] = "the steam line holds: " + line;return;}
+                    helper.assertTrue(steam[0] > 0, "Waiting for steam at the steam line's far end: " + steam[0] + " mol, " + KettleSteamGameTests.line(world.boilers().operation().reading(id[0])));
+                })
+                .thenExecute(() -> {
+                    IChemE.LOGGER.info("shell_boiler steam_booked_mol={}", steam[0]);
+                    world.observe(null);plant.remove();
+                })
                 .thenWaitUntil(() -> helper.assertTrue(plant.removed(), "Waiting for the boiler and its lines to leave"))
                 .thenExecute(() -> {
                     plant.release();

@@ -192,7 +192,7 @@ public final class TowerCut implements IslandCoordinator.Ports {
         double dt=slice.seconds(time),cycle=time.seconds(CYCLE_TICKS);
         if(!(m>TRACE_KG)||!(total>0)||!(dt>0))return PortAccounts.idle(node,id);
         var model=coordinator.model(island);
-        var mine=PortAccounts.onIsland(model.components(),axis,moles);
+        var mine=PortAccounts.onIsland(model,axis,moles);
         if(mine==null){growth.add(id);return PortAccounts.idle(node,id);}
         // The account as the last cycle left it, given over a cycle under the shared margin: every slice of the cycle plans
         // the same rate, so a certified island's replay repeats it, and a cycle that refills the account as much keeps it.
@@ -265,6 +265,7 @@ public final class TowerCut implements IslandCoordinator.Ports {
         if(!u.gives(port)) {
             var arrived=new double[n.length];double back=0;for(int i=0;i<n.length;i++){arrived[i]=Math.max(0,-n[i]);back+=Math.max(0,n[i]);}
             if(back>1e-12)IChemE.LOGGER.error("tower status=REVERSED unit={} port={} side=void mol={}",u.id(),account,back);
+            if(back>0)topology.minted(PortAccounts.back(n));
             double came=-joule;
             for(var c:solid.crystals()){var crystal=c.material().crystal();int i=axis.indexOf(crystal.component());arrived[i]+=c.massKg()/weights[i];came+=c.massKg()*crystal.energyOffset();}
             var inert=solid.withoutCrystals();var taken=kept==null?null:tag!=null?tag:tags.set(new double[tags.tagCount()][axis.size()]);
@@ -272,7 +273,9 @@ public final class TowerCut implements IslandCoordinator.Ports {
             if(port==u.blowdownTake()&&taken!=null)run.taken+=tds(taken.kg(),water);
         } else {
             var given=new double[n.length];for(int i=0;i<n.length;i++)given[i]=Math.max(0,n[i]);
-            clamped+=PortAccounts.take(held,given,(i,was,g)->{overdrawn++;IChemE.LOGGER.error("tower status=OVERDRAWN unit={} port={} component={} held={} given={}",u.id(),account,i,was,g);});
+            var minted=new double[n.length];
+            clamped+=PortAccounts.take(held,given,(i,was,g)->{overdrawn++;IChemE.LOGGER.error("tower status=OVERDRAWN unit={} port={} component={} held={} given={}",u.id(),account,i,was,g);},minted);
+            topology.minted(minted);
             energy-=joule;stock=stock.less(solid);if(kept!=null&&tag!=null)kept=less(kept,tag);
             if(port==u.makeupGive())run.given+=mass(given);
         }
@@ -321,14 +324,21 @@ public final class TowerCut implements IslandCoordinator.Ports {
         var u=topology.tower(r.unit);var spec=topology.active().get(r.unit).spec();var tower=spec.tower();
         u=move(u,TowerUnit.Account.MAKEUP,TowerUnit.Account.GIVE);u=move(u,TowerUnit.Account.BLOWDOWN,TowerUnit.Account.OUT);topology.tower(u);
         r.giveBasis=mass(u.held(TowerUnit.Account.GIVE).account().moles());r.outBasis=mass(u.held(TowerUnit.Account.OUT).account().moles());
+        // The give accounts' bound (batch review F2), one rule for both and before the sample test, so it also holds while the
+        // basin's island is held, parked or suspended: a give account above HELD_CYCLES cycles of its stream's most stops the
+        // stream that fills it. GIVE then holds at most three cycles of the most makeup, OUT of the most blowdown.
+        double cycle=time.seconds(CYCLE_TICKS);
+        boolean makeupHeld=held(r.giveBasis,TowerLaws.mostMakeup(tower),cycle),blowdownHeld=held(r.outBasis,TowerLaws.mostBlowdown(tower),cycle);
+        if(makeupHeld)r.makeup=0;if(blowdownHeld)r.blowdown=0;
         var sample=r.sample;var last=controls.last(r.unit);
-        // A decision needs the basin's state at this tick: its island held or gone, the rates in force stand.
+        // A decision needs the basin's state at this tick: its island held or gone, the other rates in force stand.
         if(sample==null||sample.tick()!=tick||last!=null&&last.tick()>=tick)return;
-        double density=sample.density()>0?sample.density():1000,cycle=time.seconds(CYCLE_TICKS);
-        boolean held=mass(u.held(TowerUnit.Account.OUT).account().moles())>HELD_CYCLES*cycle*TowerLaws.mostBlowdown(tower);
-        var d=controls.decide(r.unit,tower,tdsSet(controlPlans,r.unit,spec),sample,new TowerControls.Booked(r.given/density,r.taken),cycle,r.makeupLine,held);
-        r.makeup=d.makeup();r.blowdown=d.blowdown();r.alarms=d.alarms();r.given=0;r.taken=0;
+        double density=sample.density()>0?sample.density():1000;
+        var d=controls.decide(r.unit,tower,tdsSet(controlPlans,r.unit,spec),sample,new TowerControls.Booked(r.given/density,r.taken),cycle,r.makeupLine,blowdownHeld);
+        r.makeup=makeupHeld?0:d.makeup();r.blowdown=d.blowdown();r.alarms=d.alarms();r.given=0;r.taken=0;
     }
+    /** Whether a give account holding {@code kg} stops the stream that fills it: above {@link #HELD_CYCLES} cycles of that stream's most, {@code most} kg/s. */
+    private static boolean held(double kg,double most,double cycle){return kg>HELD_CYCLES*cycle*most;}
     /** Moves account {@code from} whole into account {@code to}. */
     private TowerUnit move(TowerUnit u,TowerUnit.Account from,TowerUnit.Account to) {
         var a=u.held(from);if(a.empty())return u;var b=u.held(to);
