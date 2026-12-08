@@ -122,18 +122,17 @@ public final class DesalterCut implements IslandCoordinator.Ports {
     /** A booking at a nozzle (state): an arrival into its account or a gift out of it, over {@code start} to {@code end} (one tick, {@code start == end}, for a cycle's take or credit). */
     private record Entry(long start,long end,boolean arrival,double[] moles,double energy,SolidInventory solids,TagSet tags,double mass) {}
     private record Key(long desalter,Nozzle nozzle) {}
-    /** What a plan of an island read of an account: its mass. */
-    private record Read(long island,Key key) {}
     private final Map<Key,ArrayDeque<Entry>> logs=new HashMap<>();
-    private final Map<Read,Double> reads=new HashMap<>();
+    // What a plan of an island read of an account (its mass) is the island's state, saved with it: IslandCoordinator#portRead,
+    // keyed by the port node's identity. So are the dated wakes (IslandCoordinator#portWake).
+    /** Per outlet account, the last cycle tick its readers were compared at ({@link #cycled}); memory only: see there. */
+    private final Map<Key,Long> checked=new HashMap<>();
     /** Per island, the end of its last booking; per island, the last slice start it planned (state). */
     private final Map<Long,Long> booked=new HashMap<>(),asked=new HashMap<>();
     /** The writers a ready check found behind, to ask the coordinator at the next decision point; those it answered. */
     private record Wait(long island,long tick) {}
     private final Set<Wait> waits=new LinkedHashSet<>();
     private final Map<Long,Long> passed=new HashMap<>();
-    /** Dated wakes ({@link IslandCoordinator#movedAt}), by island, the earliest tick. */
-    private final Map<Long,Long> wakes=new HashMap<>();
     /** The desalters whose islands must grow before a generator gives (a registration bump, as a column's port's). */
     private final Set<Long> growth=new LinkedHashSet<>();
     private long overdrawn;
@@ -273,8 +272,12 @@ public final class DesalterCut implements IslandCoordinator.Ports {
         return Math.max(0,Math.min(1,2-m/(r*span)));
     }
     private double room(long island,Key key,long t,double slice) {
-        reads.put(new Read(island,key),mass(asOf(key.desalter,key.nozzle,t).moles));
-        return room(key.desalter,key.nozzle,t,slice);
+        double m=mass(asOf(key.desalter,key.nozzle,t).moles);read(island,key,m);
+        double room=room(key.desalter,key.nozzle,t,slice);
+        // The room stays 1 while the account holds at most r T (above a trace); where it is already below 1 every move counts.
+        double r=Math.max(rate(key,t,false),rate(key,t,true)),span=time.seconds(DesalterOperation.CYCLE_TICKS)+Math.max(0,slice);
+        take(island,key,room<1||!(r>0)?0:Math.max(TRACE_KG,r*span));
+        return room;
     }
     /** The last cycle's credit to outlet {@code nozzle} at or before {@code t}: its tick and its mass, or null for none in the log. */
     private Entry lastCredit(Key key,long t) {
@@ -301,13 +304,63 @@ public final class DesalterCut implements IslandCoordinator.Ports {
         if(kept!=null&&tag!=null)kept=arrival?kept.plus(tag):less(kept,tag);
         topology.desalter(u.with(nozzle,new DesalterUnit.Held(new Account(held,held_energy),stock,kept==null?null:AccountTags.of(kept,h.tags(),tags))));
         logs.computeIfAbsent(key,k->new ArrayDeque<>()).addLast(new Entry(tick,tick,arrival,moles.clone(),energy,solids,tag,mass(moles)));
-        woken(key,mass(held),tick);
+        woken(key,mass(held),tick,0);
     }
-    /** Every island whose last plan read {@code key} at a mass {@code now} moves past the deadband solves against it from {@code tick}. */
-    private void woken(Key key,double now,long tick) {
-        for(var read:reads.entrySet())if(read.getKey().key.equals(key)) {
-            double was=read.getValue();
-            if(Math.abs(now-was)>DEADBAND*Math.max(now,was)+TRACE_KG)wakes.merge(read.getKey().island,tick,Math::min);
+    /**
+     * Every island but {@code except} (0: none) whose last plan read {@code key} at a mass {@code now} moves past the deadband
+     * solves against it from {@code tick}.
+     */
+    private void woken(Key key,double now,long tick,long except) {
+        var bounds=coordinator.portReaders(identity(key.desalter,key.nozzle,false));
+        for(var read:coordinator.portReaders(identity(key.desalter,key.nozzle,true)).entrySet()) {
+            long island=read.getKey();double was=read.getValue();Double bound=bounds.get(island);
+            // The booking island's own move is what its plan gave, not a new input: its mass read is compared for the others only.
+            boolean moved=island!=except&&Math.abs(now-was)>DEADBAND*Math.max(now,was)+TRACE_KG;
+            // Each plan's bound on its own account: an outlet's take over a cycle, which the account must cover (a certified island
+            // replays it); an inlet's room threshold, past which its own arrivals close the room it planned with.
+            boolean bounded=bound!=null&&(key.nozzle.inlet?now>bound:island!=except&&now<bound);
+            if(moved||bounded)coordinator.portWake(island,tick);
+        }
+    }
+    /** The read key of the set inlet {@code nozzle}'s plan used: its port identity with bit 62 flipped, which no port identity has. */
+    private static long setKey(long desalter,Nozzle nozzle){return identity(desalter,nozzle,true)^(1L<<62);}
+    /** The set an inlet's plan multiplies by its room: the crude set or the wash ratio, 0 where the unit takes nothing. */
+    private double inletSet(long desalter,Nozzle nozzle,WorldTopologyLedger.Registration r) {
+        if(!cut(r)||!(pressureSet(desalter,r.spec())>0))return 0;
+        return nozzle==Nozzle.CRUDE?feedSet(desalter,r.spec()):ratioSet(desalter,r.spec());
+    }
+    /** Each inlet island whose plan used another set than the unit's now (a control loop's plan) solves against the new one. */
+    private void setsMoved() {
+        if(topology.desalters().isEmpty())return;
+        long now=topology.onlineTick();
+        for(long d:List.copyOf(topology.desalters().keySet())) {
+            var r=topology.active().get(d);if(r==null)continue;
+            for(var nozzle:new Nozzle[]{Nozzle.CRUDE,Nozzle.WASH}) {
+                double set=inletSet(d,nozzle,r);
+                for(var read:coordinator.portReaders(setKey(d,nozzle)).entrySet()) {
+                    double was=read.getValue();
+                    if(Math.abs(set-was)>DEADBAND*Math.max(Math.abs(set),Math.abs(was)))coordinator.portWake(read.getKey(),now);
+                }
+            }
+        }
+    }
+    /** What island {@code island}'s plan read of account {@code key} (state, the island's). */
+    private void read(long island,Key key,double value){coordinator.portRead(island,identity(key.desalter,key.nozzle,true),value);}
+    /** A plan's bound on its own account (kg; the island's state, on the near port's identity): an outlet's take over one cycle
+     * (its rate times the cycle), an inlet's room threshold ({@link #room(long,Key,long,double)}). */
+    private void take(long island,Key key,double kg){coordinator.portRead(island,identity(key.desalter,key.nozzle,false),kg);}
+    /**
+     * At each outlet account's cycle tick, its readers compared with the account as the cycle left it: a cycle that credited
+     * nothing books no move ({@link #moved}), and a certified island would otherwise replay a plan whose account no longer
+     * refills until it overdrew. A key seen for the first time (a load) is compared from its next cycle: by then the saving
+     * world had compared it at the same tick.
+     */
+    private void cycled() {
+        for(var key:List.copyOf(logs.keySet())) {
+            if(key.nozzle.inlet)continue;
+            long next=operation.nextCycle(key.desalter);if(next==Long.MAX_VALUE)continue;
+            long last=next-DesalterOperation.CYCLE_TICKS;Long was=checked.put(key,last);
+            if(was!=null&&last>was)woken(key,mass(asOf(key.desalter,key.nozzle,last).moles),last,0);
         }
     }
     /** The logs of {@code desalter}'s four accounts as saved state ({@link DesalterUnit.State#logs}). */
@@ -377,12 +430,14 @@ public final class DesalterCut implements IslandCoordinator.Ports {
         operation.unit(d);
         if(!p.generator()) {
             // An inlet's void: its valve takes the crude set (the wash its ratio of the crude account's arrivals) times its room.
+            // The set it planned with is a read too: a control loop's plan moves it with no booking ({@link #setsMoved}).
+            coordinator.portRead(island,setKey(d,p.nozzle),inletSet(d,p.nozzle,r));
             double target=0;
             if(cut(r)&&pressureSet(d,r.spec())>0) {
                 var spec=r.spec();
                 if(p.nozzle==Nozzle.CRUDE)target=feedSet(d,spec)*room(island,new Key(d,Nozzle.CRUDE),s,dt);
                 else {
-                    var crude=new Key(d,Nozzle.CRUDE);double arriving=rate(crude,s,true);reads.put(new Read(island,crude),mass(asOf(d,Nozzle.CRUDE,s).moles));
+                    var crude=new Key(d,Nozzle.CRUDE);double arriving=rate(crude,s,true);read(island,crude,mass(asOf(d,Nozzle.CRUDE,s).moles));
                     target=ratioSet(d,spec)*arriving*room(island,new Key(d,Nozzle.WASH),s,dt);
                 }
             }
@@ -397,7 +452,7 @@ public final class DesalterCut implements IslandCoordinator.Ports {
      */
     private PortPlan give(long island,PassiveNetwork.Reservoir node,Key key,long s,double dt) {
         var held=asOf(key.desalter,key.nozzle,s);double total=0;for(double n:held.moles)total+=n;double m=mass(held.moles);
-        reads.put(new Read(island,key),m);
+        read(island,key,m);take(island,key,0);
         if(!(m>TRACE_KG)||!(total>0)||!(dt>0))return PortAccounts.idle(node,node.id());
         var model=coordinator.model(island);
         var mine=PortAccounts.onIsland(model.components(),axis,held.moles);
@@ -407,9 +462,12 @@ public final class DesalterCut implements IslandCoordinator.Ports {
         // the unit's outlet law asks the whole account over a cycle, and a valve standing within its deadband (1e-3) above that
         // took 0.088 % more than the account held (measured at the build); the solver keeps no standing target above the bound.
         double cap=m/dt*PortAccounts.TAKE_MARGIN,rate=outletRate(key,s,m,cap);
+        take(island,key,rate*time.seconds(DesalterOperation.CYCLE_TICKS));
         var planned=held.tags==null?null:PortAccounts.tagsOnIsland(model.components(),axis,held.tags,model.tagModel());
         double h=held.energy/total;
-        return new PortPlan(node.id(),node.id(),rate,node.state().temperature(),mine,held.solids,Double.isFinite(h)?h:Double.NaN,planned,cap);
+        // The outlet takes its whole account over a cycle: its bound is its own rate, so no valve target standing within the
+        // deadband above it (0.12 % measured) takes more than the account a certified island replays.
+        return new PortPlan(node.id(),node.id(),rate,node.state().temperature(),mine,held.solids,Double.isFinite(h)?h:Double.NaN,planned,rate);
     }
     /**
      * The outlet law (plan section 3.5, the column's {@code outletPlan} form): the last cycle's credit over one cycle, the
@@ -421,13 +479,15 @@ public final class DesalterCut implements IslandCoordinator.Ports {
     private double outletRate(Key key,long s,double m,double cap) {
         double cycle=time.seconds(DesalterOperation.CYCLE_TICKS);
         var credit=lastCredit(key,s);
-        if(credit==null||!(credit.mass>0))return Math.min(cap,m/cycle);
+        // The shared margin (PortAccounts#TAKE_MARGIN) under the whole account: a certified island replays its interval's
+        // take each cycle, and a credit a rounding smaller would otherwise be overdrawn (follow-up "cut-unit outlets certify").
+        if(credit==null||!(credit.mass>0))return Math.min(cap,PortAccounts.TAKE_MARGIN*m/cycle);
         double produced=credit.mass/cycle,held=mass(asOf(key.desalter,key.nozzle,credit.end).moles);
         // An account its line did not empty drains over two cycles at least, whatever the credits since (a correction measured
         // at the build: the first full cycle's 88.6 kg met an oil island that could not yet take pentane, its room shut the next
         // take, the next credit was 0.007 kg, and the law gave 0.003 kg/s on an open line). At steady state the account at a
         // slice's start is at most one credit, so m / 2C stays at or below half the law and never sets the rate.
-        return Math.min(cap,Math.max(PortAccounts.outletRate(produced,held,produced*cycle,cap),m/(2*cycle)));
+        return Math.min(cap,PortAccounts.TAKE_MARGIN*Math.max(PortAccounts.outletRate(produced,held,produced*cycle,cap),m/(2*cycle)));
     }
     /**
      * Queues the growth of each outlet port island of {@code desalter} whose list lacks a compound the unit holds anywhere, so
@@ -494,11 +554,11 @@ public final class DesalterCut implements IslandCoordinator.Ports {
             if(defaults)for(var node:result.graph().reservoirs())if(node.inventory().tags()!=null){defaults=false;break;}
             if(defaults)for(var e:moles.entrySet()){var n=e.getValue().clone();for(int i=0;i<n.length;i++)n[i]=Math.abs(n[i]);moved.put(e.getKey(),tags.defaults(n));}
         }
-        for(var e:moles.entrySet())credit(mine(e.getKey()),e.getValue(),energy.get(e.getKey()),solids.get(e.getKey()),moved.get(e.getKey()),start,end);
+        for(var e:moles.entrySet())credit(island,mine(e.getKey()),e.getValue(),energy.get(e.getKey()),solids.get(e.getKey()),moved.get(e.getKey()),start,end);
         operation.booked();
     }
     /** Books one node's transfer into its nozzle's account, logs it, and dates a wake for each reader whose plan it moves. */
-    private void credit(Port p,double[] n,double joule,SolidInventory solid,TagSet tag,long start,long end) {
+    private void credit(long island,Port p,double[] n,double joule,SolidInventory solid,TagSet tag,long start,long end) {
         var key=new Key(p.desalter,p.nozzle);var u=unit(p.desalter);var h=u.held(p.nozzle);
         var held=h.account().moles();double energy=h.account().energy();var stock=h.solids();var kept=tagged()?tagsOf(h):null;
         Entry entry;
@@ -521,18 +581,27 @@ public final class DesalterCut implements IslandCoordinator.Ports {
         }
         topology.desalter(u.with(p.nozzle,new DesalterUnit.Held(new Account(held,energy),stock,kept==null?null:AccountTags.of(kept,h.tags(),tags))));
         logs.computeIfAbsent(key,k->new ArrayDeque<>()).addLast(entry);
-        woken(key,mass(held),end);
+        // The saved state's logs follow every booking, not only the cycle's save (DesalterOperation#save): a save between two
+        // cycles carries what the islands booked since the last one, which the account already holds (follow-up "cut-unit
+        // outlets certify": a certified island's span booked at the save, missing from the log, moved asOf after a load).
+        var v=unit(p.desalter);var st=v.state();
+        if(st!=null)topology.desalter(v.withState(new DesalterUnit.State(st.nextCycle(),st.inForce(),st.pending(),st.sample(),logs(p.desalter))));
+        // The booking island's own move is what its plan gave, never a new input to it: only the other readers are compared (the
+        // wash island reads the crude account's arrivals). Its plan's inputs move at the cycle ({@link #moved}, {@link #cycled}).
+        woken(key,mass(held),end,island);
     }
     @Override public void decide() {
         // The writers a ready check found behind: the coordinator's answer here (it may materialise a certified island).
         if(!waits.isEmpty()){var asked=List.copyOf(waits);waits.clear();for(var w:asked)if(coordinator.through(w.island,w.tick))passed.merge(w.island,w.tick,Math::max);}
         operation.decide();
+        setsMoved();
+        cycled();
         flushWakes();
         prune();retire();
     }
     /** The dated wakes: each island acts on its new plan as of the wake's tick ({@link IslandCoordinator#movedAt}). */
     void flushWakes() {
-        if(!wakes.isEmpty())for(long island:List.copyOf(wakes.keySet())){Long tick=wakes.get(island);if(tick!=null&&coordinator.movedAt(island,tick))wakes.remove(island,tick);}
+        coordinator.flushPortWakes();
     }
     /**
      * Drops each log's entries no reader can ask for again: before its readers' lowest planned start and its unit's next
@@ -552,6 +621,6 @@ public final class DesalterCut implements IslandCoordinator.Ports {
     /** A desalter no longer registered as a unit leaves with its accounts and contents, booked as destroyed. */
     private void retire() {
         if(topology.desalters().isEmpty())return;
-        for(long id:List.copyOf(topology.desalters().keySet()))if(!cut(topology.active().get(id))){topology.removeDesalter(id);logs.keySet().removeIf(k->k.desalter==id);operation.forget(id);}
+        for(long id:List.copyOf(topology.desalters().keySet()))if(!cut(topology.active().get(id))){topology.removeDesalter(id);logs.keySet().removeIf(k->k.desalter==id);checked.keySet().removeIf(k->k.desalter==id);operation.forget(id);}
     }
 }

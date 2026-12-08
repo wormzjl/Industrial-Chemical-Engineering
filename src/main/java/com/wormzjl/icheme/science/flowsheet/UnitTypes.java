@@ -37,6 +37,8 @@ public final class UnitTypes {
             Map.entry("desalter", new com.wormzjl.icheme.science.flowsheet.unit.DesalterUnit()),
             Map.entry("exchanger", new ExchangerUnit(false)),
             Map.entry("kettle", new ExchangerUnit(true)),
+            // The shell boiler (batch 2026-12-04-steam-generation WP9); a kettle in steam service is the kettle's door.
+            Map.entry("shell_boiler", new com.wormzjl.icheme.science.flowsheet.unit.ShellBoilerUnit()),
             Map.entry("cooler", new CoolerUnit()),
             Map.entry(CoolingTowerUnit.INDUCED, new CoolingTowerUnit(true)),
             Map.entry(CoolingTowerUnit.NATURAL, new CoolingTowerUnit(false)),

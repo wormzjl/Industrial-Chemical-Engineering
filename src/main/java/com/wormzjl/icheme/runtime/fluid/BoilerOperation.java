@@ -48,10 +48,18 @@ public final class BoilerOperation {
     public static final Tables INLINE=(model,done)->{done.accept(BoilerTable.of(model));return true;};
     /**
      * A boiler's heat source: of {@code wanted} J over the cycle ending at {@code tick}, what it gives, J. A fired or electric
-     * drum's planned firing; a kettle's tube side (a later package). The test boiler's source is free.
+     * drum's planned firing; a kettle's tube side ({@link KettleHeat}). The test boiler's source is free.
      */
-    public interface Heat{double give(long unit,FluidDeviceSpec.Heater heater,double wanted,long tick);}
-    /** A free source: every fired or electric drum gets what its firing asks; a kettle gets nothing (its tube side is a later package). */
+    public interface Heat{
+        double give(long unit,FluidDeviceSpec.Heater heater,double wanted,long tick);
+        /**
+         * Whether unit {@code unit}'s source has booked through {@code tick}, so its cycle there may take what it gave: a source
+         * on a process island ({@link KettleHeat}: the kettle's tube island) waits for it. A cycle waits for its source as for
+         * its ports ({@link #portsThrough}). True by default: a fired or electric drum's firing is the cycle's own plan.
+         */
+        default boolean through(long unit,FluidDeviceSpec.Heater heater,long tick){return true;}
+    }
+    /** A free source: every fired or electric drum gets what its firing asks; a kettle gets nothing (its tubes are {@link KettleHeat}). */
     public static final Heat FREE=(unit,heater,wanted,tick)->heater.fired()?wanted:0;
 
     private final BoilerCut cut;
@@ -63,6 +71,8 @@ public final class BoilerOperation {
     private final int waterIndex,hardness,dissolved,salt,hydrolysable;
     private Tables tables=INLINE;
     private Heat heat=FREE;
+    /** A kettle's heat source (WP5): its tube side's heat in transit, and the bath its tube side reads. */
+    private final KettleHeat kettles;
     private Integrity integrity;
     private BoilerTable table;
     private boolean tableAsked;
@@ -103,10 +113,13 @@ public final class BoilerOperation {
         water=world.on(List.of());
         axis=List.copyOf(world.components());weights=world.molecularWeights();tags=world.tagModel();waterIndex=axis.indexOf(CubicPhaseEvaluator.WATER);
         hardness=tags.indexOf(BoilerCut.SCALE_TAG);dissolved=tags.indexOf("dissolved_salts");salt=tags.indexOf("salt");hydrolysable=tags.indexOf("hydrolysable_chloride");
+        kettles=new KettleHeat(topology,coordinator,water);
     }
     /** Where this world's steam table is built (by default at once, on the calling thread). */
     public void tables(Tables value){tables=Objects.requireNonNull(value);}
-    /** Where this world's boilers take their heat (by default a free source). */
+    /** The kettles in steam service: their heat source and the bath their tube sides read (WP5). */
+    public KettleHeat kettles(){return kettles;}
+    /** Where this world's fired and electric boilers take their heat (by default a free source); a kettle's is {@link #kettles}. */
     public void heat(Heat value){heat=Objects.requireNonNull(value);}
     /** Where the drums' walls wear; null: they do not. */
     void integrity(Integrity value){integrity=value;}
@@ -124,7 +137,7 @@ public final class BoilerOperation {
     }
     boolean cycledThrough(long boiler,long tick){return unit(boiler).nextCycle>tick;}
     long nextCycle(long boiler){var r=runs.get(boiler);return r==null?Long.MAX_VALUE:r.nextCycle;}
-    void forget(long boiler){runs.remove(boiler);}
+    void forget(long boiler){runs.remove(boiler);kettles.forget(boiler);}
     /** Unit {@code unit}'s first cycle tick after {@code tick}: its cycles stand on one grid, staggered by its identity (the desalter's rule). */
     static long cycleAfter(long unit,long tick){return DesalterOperation.cycleAfter(unit,tick);}
     /** Inlet {@code nozzle}'s plan in force for boiler {@code boiler}, kg/s: the feed's target, or the fuel's. */
@@ -153,6 +166,7 @@ public final class BoilerOperation {
         if(cycling)return;
         drain();
         if(booked){booked=false;due();}
+        kettles.flush();
     }
     private void due() {
         if(cycling)return;cycling=true;
@@ -160,14 +174,33 @@ public final class BoilerOperation {
             long now=coordinator.now();
             for(var r:List.copyOf(runs.values())) {
                 if(runs.get(r.unit)!=r)continue;
-                while(r.nextCycle<=now&&portsThrough(r,r.nextCycle)&&tableIn()){cycle(r,r.nextCycle);r.nextCycle+=CYCLE_TICKS;save(r);cut.flushWakes();cut.growOutlets(r.unit);}
+                // A kettle's cycle waits for its tube island too, and restates the bath its tube side reads (WP5, KettleHeat).
+                while(r.nextCycle<=now&&portsThrough(r,r.nextCycle)&&tableIn()){cycle(r,r.nextCycle);kettles.cycled(r.unit,r.nextCycle,r.reading,table);r.nextCycle+=CYCLE_TICKS;save(r);cut.flushWakes();cut.growOutlets(r.unit);}
             }
         } finally{cycling=false;}
         schedule();
     }
+    /** Whether unit {@code r}'s port islands and its heat source ({@link Heat#through}) have booked through {@code tick}. */
     private boolean portsThrough(Run r,long tick) {
         for(var n:BoilerCut.Nozzle.values()){Long island=owner.apply(BoilerCut.identity(r.unit,n,true));if(island!=null&&!coordinator.through(island,tick))return false;}
-        return true;
+        var reg=topology.active().get(r.unit);var b=reg==null?null:reg.spec().boiler();
+        return b==null||source(b.heater()).through(r.unit,b.heater(),tick);
+    }
+    /** The heat source of a drum heated by {@code heater}: a kettle's tubes ({@link #kettles}) for {@code PROCESS}, else the one {@link #heat(Heat)} set. */
+    private Heat source(FluidDeviceSpec.Heater heater){return heater==FluidDeviceSpec.Heater.PROCESS?kettles:heat;}
+    /**
+     * The steam table, asked for where it is not in; null until it is. Asked from a tube slice's readiness
+     * ({@link KettleHeat#ready}), so a table that comes in here runs no cycle (as inside {@link #due}): the next due does.
+     */
+    BoilerTable tableNow(){boolean was=cycling;cycling=true;try{return tableIn()?table:null;}finally{cycling=was;}}
+    /**
+     * Unit {@code unit}'s drum as it stands, closed on the steam table: its contents change only at a cycle, so this is the
+     * state its last cycle left. Null while the table is not in or for a unit that is not cut.
+     */
+    BoilerTable.Closure standing(long unit) {
+        var reg=topology.active().get(unit);if(!BoilerCut.cut(reg)||tableNow()==null)return null;
+        var c=cut.unit(unit).contents();var m=c.account().moles();
+        return table.closure(waterIndex<0?0:m[waterIndex]*table.molarMass(),c.account().energy(),reg.spec().geometry().capacity());
     }
     /** Whether the steam table is in; asks for it once where it is not (a cycle waits for it, as a desalter's for its table). */
     private boolean tableIn() {
@@ -262,8 +295,10 @@ public final class BoilerOperation {
             }
         }
 
-        // 2. The heat: the firing planned at the last cycle, as its source gives it.
-        double gave=r.firing>0?Math.max(0,heat.give(r.unit,b.heater(),r.firing*C,tick)):0;
+        // 2. The heat: the firing planned at the last cycle, as its source gives it; a kettle's, its tube side's heat in transit
+        // as of the tick, signed, whatever it asks (WP5: the stream sets the duty).
+        double gave=b.heater()==FluidDeviceSpec.Heater.PROCESS?kettles.give(r.unit,b.heater(),Double.POSITIVE_INFINITY,tick)
+                :r.firing>0?Math.max(0,heat.give(r.unit,b.heater(),r.firing*C,tick)):0;
         energy+=gave;double firing=gave/C;
 
         double drumWater=waterIndex<0?0:n[waterIndex]*mw;

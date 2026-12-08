@@ -393,6 +393,10 @@ public final class FluidWorldAuthority implements AutoCloseable {
     public Map<Long,WorldTopologyLedger.Registration> registrations(){owned();return registry.registrations();}
     /** The registration at a position (every block-entity load and binding asks). */
     public Optional<WorldTopologyLedger.Registration> at(PhysicalFluidTopology.Position position){owned();return registry.at(position);}
+    /** The boiler units (steam generation batch): their cycles' readings and the kettles' heat source are reads. */
+    public BoilerCut boilers(){owned();return boilers;}
+    /** The island holding device {@code id}'s node, or null for none (a cut unit's vessel has none). */
+    public Long islandOf(long id){owned();return registry.owner(id);}
     // The build facts (batch 2026-11-03-save-corruption, REGISTRY_FIRST_PLAN.md 3.3 and 3.5): what the registry holds to
     // place a build again. The blocks keep copies for drawing and take them from here when they bind.
     /** The paint the registry holds for line {@code id}, or null for a bare line. */
@@ -714,8 +718,14 @@ public final class FluidWorldAuthority implements AutoCloseable {
      * passage and its unit's facts ({@link #placeUnit} names the partners). */
     public record UnitSide(PhysicalFluidTopology.Position node,List<PhysicalFluidTopology.Port> ports,PipeResistance.Geometry passage,HeatUnit heat){}
     /** A kettle's shell to place with its tubes (W7): a closed vessel at its pool's node, with its phase ports, its volume,
-     * level height and geometry, and its heat unit ({@link HeatUnit#pool}; {@link #placeUnit} names the partner). */
-    public record UnitVessel(PhysicalFluidTopology.Position node,List<PhysicalFluidTopology.Port> ports,double volume,double levelHeight,com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry,HeatUnit heat){}
+     * level height and geometry, and its heat unit ({@link HeatUnit#pool}; {@link #placeUnit} names the partner). A kettle in
+     * steam service (steam generation batch, WP5) adds its boiler facts ({@link KettleHeat#boiler}): its shell is then a boiler
+     * unit off every island ({@link BoilerCut#cut}), its four valves compile it as no node and no pool. */
+    public record UnitVessel(PhysicalFluidTopology.Position node,List<PhysicalFluidTopology.Port> ports,double volume,double levelHeight,com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry,HeatUnit heat,
+                             @org.jetbrains.annotations.Nullable FluidDeviceSpec.Boiler boiler){
+        /** A vessel with no boiler facts: a kettle's shell in reboiler service, a still's pot. */
+        public UnitVessel(PhysicalFluidTopology.Position node,List<PhysicalFluidTopology.Port> ports,double volume,double levelHeight,com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry,HeatUnit heat){this(node,ports,volume,levelHeight,geometry,heat,null);}
+    }
     /**
      * A fired heater's burners to place with its coils (batch 2026-11-09-furnace-fuel-power): the firebox, a void at the burner
      * tips' back pressure ({@link com.wormzjl.icheme.science.fluid.network.Burners#PRESSURE}) behind the FUEL port, its fuel
@@ -841,7 +851,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
             long id=first+1;
             var device=PhysicalFluidTopology.Device.builder(id,vessel.node(),TopologyCompiler.Kind.RESERVOIR,PhysicalFluidTopology.Direction.NORTH,
                     new PipeResistance.Geometry(1,.05,PipeResistance.DEFAULT_ROUGHNESS_METRES,0),new FlowControl.Passive()).ports(vessel.ports()).heat(vessel.heat().withPartner(first)).build();
-            var spec=new FluidDeviceSpec(vessel.volume(),298.15,com.wormzjl.icheme.science.fluid.solver.PhaseLayout.AMBIENT_PRESSURE,FluidDeviceSpec.nitrogen(catalog).composition(),SlurryFeed.NONE,vessel.levelHeight(),false,vessel.geometry(),null);
+            var spec=new FluidDeviceSpec(vessel.volume(),298.15,com.wormzjl.icheme.science.fluid.solver.PhaseLayout.AMBIENT_PRESSURE,FluidDeviceSpec.nitrogen(catalog).composition(),SlurryFeed.NONE,vessel.levelHeight(),false,vessel.geometry(),null).withBoiler(vessel.boiler());
             var record=new WorldTopologyLedger.Registration(device,spec,0);placed.add(record);edits.add(new WorldTopologyLedger.Edit(id,record));
         }
         if(burners!=null) {

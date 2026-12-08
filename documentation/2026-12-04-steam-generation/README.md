@@ -153,6 +153,29 @@ the main thread on 2026-12-08 (the owner: "decide by yourself tonight"); a Fable
 - 2026-12-08: WP3's level law fixed (`7d771f8f9`): it paired the level's change with the last cycle's feed and
   alternated (1.27 and 0.17 kg/s on 0.68); now the feed holds within 0.5 % and the drum its set. The due GameTests
   (12 batches) passed. Review in `BUILD_REVIEW.md`, WP3, (d).
+- 2026-12-09: Q7 B and the `hardness_in_water` record (`9527458d5`, `b1aed594b`, `542cbfbea`): the acid chloride
+  attack needs strong acid after the caustic and base, so hot neutral water draws none; the record neutralises acid on
+  hard water at once, after the caustic. 26 classes (213 tests) and 5 GameTests passed; the rest of select's 1225 lines
+  waits for the final lane. No moved reference. Review in `BUILD_REVIEW.md`, Q7.
+- 2026-12-09: WP5 built on `claude/elated-maxwell-67d99e` (`8db9ee629` to `d2ff0ef7a`): the kettle in steam service.
+  The shape field `Service` (shape fields 20, `shapes-20.snbt`); the shell registers as a boiler unit heated by its
+  tubes (`KettleHeat`: a bath at T_sat with the scaled film, the transit taken in step 2). Premise true, no fallback.
+  The 17 to 10 bar duty ratio is 0.8118 (the enthalpy share), not the plan's linear 0.80. GameTest `kettle-steam`
+  passed at its first reading. Open: the stream's duty has no cap, the release does (options A to C, for the owner).
+  Review in `BUILD_REVIEW.md`, WP5.
+- 2026-12-09: WP5 follow-up for WP6 (`104674fc6` to `ff942d086`): `BoilerOperation.Heat.through`, the one wait of a cycle
+  for its heat source; the kettle's transit survives a load in either id order (gate, no fix needed); a loaded kettle's
+  bath is rebuilt from its drum. Review in `BUILD_REVIEW.md`, WP5, follow-up.
+- 2026-12-09: the follow-up "cut-unit outlets certify" (`9f32016b9`, `5e3b44411`): the certified steam line's hold was a
+  port-state defect (a steam account on the dew line re-flashed as liquid by T and P; now the PH state); the plan's
+  reads and wakes are the island's saved state, an island's own booking no longer wakes it, outlets are checked at each
+  cycle and against their take; the certification streak is saved, so the EXACT continuation is bit for bit; gate 7
+  certifies. Review in `BUILD_REVIEW.md`, WP3, "Follow-up: cut-unit outlets certify".
+- 2026-12-09: the follow-up's review checks: the moved references diffed by script (the column's outlets take the
+  PH branch too: `ColumnTagsTest`'s column totals moved), gate 6 records a certified steam island at BOIL_DRY.
+- 2026-12-09: WP9 built on `claude/steam-wp9-ab9d00`: the sheet's shell boiler and kettle in steam service on the
+  boiler's laws at steady state, the drum rows, the towers' makeup, blowdown and cycles, the sheet's water hardness (default
+  110 mg/kg). Review in `BUILD_REVIEW.md`, WP9.
 - 2026-12-09: WP8 built on `claude/steam-wp8-b09171` (`d082f8361` to `b714e55af`): the handles `BOILER_PRESSURE`,
   `BOILER_TDS`, `BOILER_LIMIT`, `TOWER_TDS` planned into `BoilerCut.Plans`, the channel group `BOILER`, `FluidView.Boiler`
   and one boiler page for every kind (`BoilerColumn`), the edit path `FluidNetwork.BoilerSets`; the tower's wiring waits
@@ -177,8 +200,7 @@ the main thread on 2026-12-08 (the owner: "decide by yourself tonight"); a Fable
 - The build: WP4 to WP11, Q7 B with the `hardness_in_water` record (plan sections 7.5, 8 and 8a); WP1, WP2, WP3 and WP12
   merged into the batch branch (`BUILD_REVIEW.md`).
 - The Fable review of the whole batch, before the merge.
-- The follow-up "cut-unit outlets never certify" (`BUILD_REVIEW.md`, WP3): both units' self-wake and a certified line's
-  hold after an edit.
+- The follow-up "cut-unit outlets certify" is built (2026-12-09); what it leaves is in its "Left" list.
 - The soil's anchors to read at their sources: the USGS salinity classes and the USDA soil reaction classes (plan
   section 10).
 - Two papers (plan section 10) to put κ on data.
