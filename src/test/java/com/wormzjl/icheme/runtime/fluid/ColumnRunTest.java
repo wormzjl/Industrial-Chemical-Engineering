@@ -124,7 +124,7 @@ class ColumnRunTest {
             world.place(end,64,4+8*k,Kind.VOID,Direction.EAST,new FluidDeviceSpec(1,300,200000,water),.05);}
         // A reboiler's heating or a pumparound cooler's water (W4): one line on row 20 through an exchanger's tubes, its shell held by the column.
         long utilitySource=preheat?generator:0,utilityValve=0;
-        if(utility!=null&&!preheat){utilitySource=world.place(0,64,20,Kind.GENERATOR,Direction.EAST,new FluidDeviceSpec(1,utilityTemperature,utilityPressure,water),.05);
+        if(utility!=null&&!preheat&&!kettle){utilitySource=world.place(0,64,20,Kind.GENERATOR,Direction.EAST,new FluidDeviceSpec(1,utilityTemperature,utilityPressure,water),.05);
             world.place(1,64,20,Kind.PIPE,Direction.EAST,utilityBore);world.place(5,64,20,Kind.PIPE,Direction.EAST,utilityBore);int end=6;
             // With a bore for its valve, a flow station on the return the column sets (W4: a reboiler's tubes in the COLUMN mode).
             if(!Double.isNaN(utilityValveBore)){utilityValve=world.place(6,64,20,Kind.VALVE,Direction.EAST,new FlowControl.ControlValve(FlowControl.ValveSource.MASS_FLOW,.05,new UUID(6,6),1),null,utilityValveBore);world.place(7,64,20,Kind.PIPE,Direction.EAST,.05);end=8;}
@@ -156,7 +156,9 @@ class ColumnRunTest {
         }
         if(utility!=null) {
             var passage=com.wormzjl.icheme.science.equipment.HeatSides.tubePassage(.5,3);double area=utilityArea*com.wormzjl.icheme.science.equipment.design.UnitRatings.tubeSurface(.5,3);
-            edits.add(new WorldTopologyLedger.Edit(utilityTube,new WorldTopologyLedger.Registration(heatSide(utilityTube,20,passage,new HeatUnit(com.wormzjl.icheme.science.equipment.HeatSides.Unit.EXCHANGER,com.wormzjl.icheme.science.equipment.HeatSides.Side.TUBE,area,utilityShell)),
+            // A stand-in boiler unit's shell (WP6): a side outside the column, its partner held inside, in no island (held by no unit of its own).
+            var outside=heatSide(utilityTube,20,passage,new HeatUnit(com.wormzjl.icheme.science.equipment.HeatSides.Unit.EXCHANGER,com.wormzjl.icheme.science.equipment.HeatSides.Side.TUBE,area,utilityShell));
+            edits.add(new WorldTopologyLedger.Edit(utilityTube,new WorldTopologyLedger.Registration(kettle?outside.withSuspendedBy(STAND_IN_HOLDER):outside,
                     preheat?new FluidDeviceSpec(1,feedTemperature,300000,n2):new FluidDeviceSpec(1,utilityTemperature,utilityPressure,water),0)));
             edits.add(new WorldTopologyLedger.Edit(utilityShell,new WorldTopologyLedger.Registration(heatSide(utilityShell,24,passage,new HeatUnit(com.wormzjl.icheme.science.equipment.HeatSides.Unit.EXCHANGER,com.wormzjl.icheme.science.equipment.HeatSides.Side.SHELL,area,utilityTube)).withSuspendedBy(unit),FluidDeviceSpec.nitrogen(world.catalog),0)));
             last=utilityShell;
@@ -196,7 +198,8 @@ class ColumnRunTest {
             // A pumparound that preheats the feed gives its heat back with the feed: the products are priced from the feed at its
             // source and the condenser closes on the whole 1 kJ/mol.
             if(utility!=null){double q=setpoints.reboilerPerFeed(),pa=pumparound&&!preheat?-pumparoundPerFeed:0;
-                t=new SplitTable(t.axis(),t.products(),q,setpoints.pumparoundsPerFeed(),t.condenserPerFeed()-q-pa,t.reference(),t.held());}
+                t=new SplitTable(t.axis(),t.products(),q,setpoints.pumparoundsPerFeed(),t.condenserPerFeed()-q-pa,t.reference(),t.held());
+                if(!Double.isNaN(pumparoundDraw))t=t.withPumparoundDraw(new double[]{pumparoundDraw});}
             if(preheat){double h=model.flashTP(feedTemperature,300000,n2.clone(),()->{}).enthalpy()/sum(n2);var rows=s.enthalpy();
                 for(int i=0;i<m-1;i++)rows[0][i]=h-1000;s=new ColumnSolve.Solved(t,rows,null,s.solvedCondenser(),"test","");}
             if(waterShare!=1||!Double.isNaN(waterBelow)||productTemperature!=330||airArea.length>0) {
@@ -211,6 +214,13 @@ class ColumnRunTest {
     /** A rig's utility line (W4): a reboiler's heating, or the first pumparound's cooler. */
     private enum Utility { REBOILER, PUMPAROUND }
     /** The rig's utility line, or none; its fluid (water), K and Pa; whether its unit names the side (false: a unit saved before W4). */
+    /**
+     * The rig's pumparound cooled by a stand-in boiler unit (WP6, before WP5's kettle): its outside side registered in no island,
+     * the unit's cycle driven by the test ({@link StandIn}); and its table's draw tray temperature, K (NaN: none stated).
+     */
+    private boolean kettle;private double pumparoundDraw=Double.NaN;
+    /** What holds the stand-in's side out of every island: no unit of the rig. */
+    private static final long STAND_IN_HOLDER=9_999_999L;
     private Utility utility;private double utilityTemperature=450,utilityPressure=300000,utilityValveBore=Double.NaN,utilityBore=.05,utilityArea=1;private boolean utilitySaved=true;
     /** The rig's reboiler duty and its pumparound's removal, J per mol of feed. */
     private double reboilerPerFeed=400,pumparoundPerFeed=400;
@@ -2263,6 +2273,87 @@ class ColumnRunTest {
         assertEquals((asked+3*asked*20/240.)*seconds,ColumnOperation.owedOverSlice(1e9,asked+3*asked*20/240.,seconds),1e-9);
         assertEquals(150,ColumnOperation.owedOverSlice(150,asked,seconds),0);
         assertEquals(-50,ColumnOperation.owedOverSlice(-50,asked,seconds),0);
+    }
+    /**
+     * A stand-in boiler unit on the rig's pumparound (WP6, before WP5's kettle in steam service): a side outside the column in no
+     * island, whose partner the column holds, and a cycle the test runs on its own grid, as {@code BoilerOperation}'s would call
+     * {@code PumparoundKettleHeat}: at its tick, once the column has cycled through it, it takes
+     * {@link ColumnOperation#kettleTakes} of what the column owes it at its last T_sat and books it ({@link ColumnOperation#taken}).
+     */
+    private static final class StandIn implements ColumnOperation.Kettles {
+        final long side;final double saturation;long next;double taken;int takes;
+        StandIn(long side,long first,double saturation){this.side=side;this.next=first;this.saturation=saturation;}
+        public boolean boiler(long device){return device==side;}
+        public long nextCycle(long boiler){return boiler==side?next:Long.MAX_VALUE;}
+    }
+    /** Runs the rig to {@code until} with the stand-in's cycles at their ticks, each after the column's cycle at or before it. */
+    private static void runKettle(Rig r,StandIn k,long until) {
+        var world=r.world();var ops=r.ops();
+        while(k.next<=until) {
+            world.runTo(k.next);
+            for(int guard=0;ops.run(r.unit()).nextCycle<=k.next;guard++){assertTrue(guard<2000,"the column cycles through the unit's tick "+k.next);world.runTo(world.ledger.onlineTick()+1);}
+            double take=ColumnOperation.kettleTakes(ops.owed(r.utilityTube(),k.next),k.saturation);
+            ops.taken(r.utilityTube(),k.next,take);k.taken+=take;if(take>0)k.takes++;
+            k.next+=ColumnOperation.CYCLE_TICKS;ops.decide();
+        }
+        world.runTo(until);
+    }
+    /** The heat the rig's pumparound pair holds in transit, J. */
+    private static double pumparoundTransit(Rig r){return r.world().coordinator.transits().getOrDefault(PhysicalFluidTopology.sideIdentity(Math.min(r.utilityTube(),r.utilityShell())),0.);}
+    /** T_sat at {@code pascal} on the rig's own steam table (the model's water, {@code BoilerTable}), K. */
+    private static double saturation(Rig r,double pascal){return com.wormzjl.icheme.science.fluid.network.BoilerTable.of(r.world().model.on(List.of())).saturationTemperature(pascal);}
+    /**
+     * WP6 (plan section 3.5): a pumparound cooled by a kettle in steam service at 10 bar. The draw tray stands at 220 °C; the drum
+     * boils at T_sat 179.9 °C [tab] (on the model's table, printed), well under the bound, so the unit takes what the column owes it
+     * at the duty's rate (400 J/mol at 0.5 mol/s, 200 W): the column books its whole duty with no notice, the unit took every joule
+     * the totals removed or it is still owed (at most two cycles of the duty), and the column's energy closes on its duties.
+     */
+    @Test void aPumparoundOwedToABoilerUnitIsTakenInFullAt10Bar() {
+        utility=Utility.PUMPAROUND;kettle=true;openOutlet=true;pumparoundDraw=493.15;
+        var r=rig(0);double tsat=saturation(r,10e5);
+        assertEquals(453.03,tsat,1.5,"T_sat at 10 bar on the model's table");
+        var k=new StandIn(r.utilityTube(),150,tsat);r.ops().kettles(k);
+        assertNull(r.world().registry.owner(r.utilityTube()),"the unit's side stands in no island");
+        runKettle(r,k,3000);
+        var u=r.world().ledger.column(r.unit());var last=r.ops().last(r.unit());
+        double removed=-u.totals().pumparounds(),transit=pumparoundTransit(r),cycle=pumparoundPerFeed*feedRate*r.world().coordinator.time().seconds(ColumnOperation.CYCLE_TICKS);
+        System.out.printf(Locale.ROOT,"WP6_KETTLE_10 tsat=%.2f K removed=%.1f J taken=%.1f J transit=%.1f J takes=%d booked=%.2f J/mol status=%s%n",tsat,removed,k.taken,transit,k.takes,last.pumparounds()[0]/last.feedMoles(),r.ops().status(r.unit()));
+        assertTrue(removed>5000,"the pumparound removed heat: "+removed+" J");
+        assertEquals(removed,k.taken+transit,1e-9*removed,"the unit took it or it is still owed");
+        assertTrue(transit>=0&&transit<=2*cycle*(1+1e-9),"at most two cycles owed: "+transit+" J against "+2*cycle);
+        assertEquals(-pumparoundPerFeed,last.pumparounds()[0]/last.feedMoles(),1e-6*pumparoundPerFeed,"the column books its whole duty");
+        assertNull(Condition.find(r.ops().conditions(r.unit()),Condition.PUMPAROUND_SHORT),r.ops().conditions(r.unit()).toString());
+        assertTrue(r.world().held.isEmpty(),"no island held: "+r.world().held);
+        closesWithDuties(r);
+    }
+    /**
+     * WP6 (plan section 3.5): the same pumparound at 17 bar. The drum boils at T_sat 204.3 °C [tab]; with the approach it reaches
+     * the 220 °C draw tray's bound, so the unit takes nothing. The heat owed fills the pumparound's hold (12 cycles of its duty),
+     * then the column books none of it: PUMPAROUND short at 0 % (a notice), the feed kept at 0.5 mol/s, no island held, and
+     * every joule the totals removed still owed.
+     */
+    @Test void aBoilerUnitAt17BarOnA220DegreePumparoundTakesNothingAndTheColumnReadsPumparoundShort() {
+        utility=Utility.PUMPAROUND;kettle=true;openOutlet=true;pumparoundDraw=493.15;
+        var r=rig(0);double tsat=saturation(r,17e5);
+        assertEquals(477.46,tsat,1.5,"T_sat at 17 bar on the model's table");
+        var k=new StandIn(r.utilityTube(),150,tsat);r.ops().kettles(k);
+        runKettle(r,k,7000);
+        double before=r.world().ledger.column(r.unit()).totals().taken().total(),paBefore=r.world().ledger.column(r.unit()).totals().pumparounds();
+        runKettle(r,k,8000);
+        var u=r.world().ledger.column(r.unit());double removed=-u.totals().pumparounds(),transit=pumparoundTransit(r);
+        System.out.printf(Locale.ROOT,"WP6_KETTLE_17 tsat=%.2f K removed=%.1f J taken=%.1f J transit=%.1f J status=%s%n",tsat,removed,k.taken,transit,r.ops().status(r.unit()));
+        assertEquals(0,k.taken,0,"the unit takes nothing");
+        assertTrue(removed>0,"the column removed some heat before its hold filled: "+removed);
+        assertEquals(removed,transit,1e-9*removed,"every joule removed is still owed");
+        assertEquals(paBefore,u.totals().pumparounds(),1e-9*Math.abs(paBefore),"the column books no more of the duty");
+        double taken=u.totals().taken().total()-before;
+        assertEquals(.5*50,taken,.5*5,"the column keeps its feed, 0.5 mol/s: "+taken+" mol in 50 s");
+        var notice=Condition.find(r.ops().conditions(r.unit()),Condition.PUMPAROUND_SHORT);
+        assertNotNull(notice,r.ops().conditions(r.unit()).toString());
+        assertEquals(0,notice.index(),"the first pumparound");assertEquals(0,notice.value(),1e-9,"none of its duty taken");
+        assertTrue(EquipmentAlarm.column(r.ops().conditions(r.unit())).contains(EquipmentAlarm.COOLING_LIMITED));
+        assertTrue(r.world().held.isEmpty(),"no island held: "+r.world().held);
+        closesWithDuties(r);
     }
     /**
      * W0 of batch 2026-11-23-column-fence-lag: a feed step from 0.25 to 0.5 mol/s (a feed loop's plan lifted) on a running
