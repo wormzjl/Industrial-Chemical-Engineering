@@ -75,7 +75,15 @@ public record ControlOutput(UUID id, long host, Kind kind, int index) {
         /** A desalter's crude feed rate, kg/s. */
         DESALTER_FEED(Dimension.MASS_FLOW),
         /** A desalter's wash ratio, a share of the crude by mass. */
-        DESALTER_RATIO(Dimension.FRACTION);
+        DESALTER_RATIO(Dimension.FRACTION),
+        /** A boiler's drum set, Pa absolute (steam generation batch, plan 3.9): a plan lowers it, never above the stored set. */
+        BOILER_PRESSURE(Dimension.PRESSURE),
+        /** A boiler's blowdown target, the dissolved salts its drum water holds, kg/kg (500 to 5000 mg/kg). */
+        BOILER_TDS(Dimension.FRACTION),
+        /** A fired or electric boiler's firing limit, 0 to 1 (0 off). */
+        BOILER_LIMIT(Dimension.FRACTION),
+        /** A cooling tower's blowdown target, the dissolved salts its basin holds, kg/kg. */
+        TOWER_TDS(Dimension.FRACTION);
 
         final Dimension dimension;
 
@@ -114,10 +122,11 @@ public record ControlOutput(UUID id, long host, Kind kind, int index) {
             return this == COLUMN_STEAM || this == COLUMN_DRAW || this == COLUMN_PUMPAROUND;
         }
 
-        /** Whether it is a set point the engine reads as a plan over its saved fact (brief 17): a column's, a converter's, a desalter's. */
+        /** Whether it is a set point the engine reads as a plan over its saved fact (brief 17): a column's, a converter's, a desalter's, a boiler's, a tower's. */
         public boolean setpoint() {
             return column() || switch (this) {
-                case CONVERTER_RUN, CONVERTER_RATE, DESALTER_PRESSURE, DESALTER_INTERFACE, DESALTER_FEED, DESALTER_RATIO -> true;
+                case CONVERTER_RUN, CONVERTER_RATE, DESALTER_PRESSURE, DESALTER_INTERFACE, DESALTER_FEED, DESALTER_RATIO,
+                     BOILER_PRESSURE, BOILER_TDS, BOILER_LIMIT, TOWER_TDS -> true;
                 default -> false;
             };
         }
