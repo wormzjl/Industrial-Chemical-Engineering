@@ -310,7 +310,7 @@ final class ProcessOverviewData {
                 default -> 0;
             };
         } else if (inventory) {
-            process = inventoryTank(view, denseWeight, texts);
+            process = inventoryTank(view, VesselOverviewData.inventory(data), denseWeight, texts);
         } else if (isRotating()) {
             String rpm = RotatingOverview.speed(view, designSpeed);
             if (!"—".equals(rpm)) running = rpm + " rpm";
@@ -355,9 +355,9 @@ final class ProcessOverviewData {
                 : !reading.connected() ? "overview.unconnected" : reading.sampled() ? "overview.no_flow" : "overview.waiting");
     }
 
-    private ProcessEquipmentFigure.Tank inventoryTank(@Nullable FluidView view, double denseWeight, Texts texts) {
+    /** The inventory's drawing: {@code state} is what it holds ({@link VesselOverviewData#inventory}: a boiler drum's from its page). */
+    private ProcessEquipmentFigure.Tank inventoryTank(@Nullable FluidView view, FluidView.@Nullable State state, double denseWeight, Texts texts) {
         var tank = view == null ? null : view.tank();
-        var state = view == null ? null : view.state();
         var still = view == null ? null : view.still();
         double share = still != null ? still.filled() : tank == null ? Double.NaN
                 : state == null ? 0 : tank.level(state, denseWeight) / tank.levelHeight();

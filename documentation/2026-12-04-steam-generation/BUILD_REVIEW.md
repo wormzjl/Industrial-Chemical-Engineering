@@ -132,6 +132,7 @@ Every run ran `affected.mjs select`'s `PICK` lines (prefix stripped), `--max-wor
 | run 7 | the same list, after the intake's exact balance was restored | test 15 lines | all green, `WaterIntakeOutfallTest` 6/6 (the list was run whole again: a repeat of 8 unchanged classes) |
 | run 8 | `626ba3147` (the codec's writer guard) | test 222, holdGates 3, equipmentGates 1 classes | all green: test 222 classes, 1543 tests; holdGates 53 tests (`HeldIslandCapturesTest` 4/4); equipmentGates `EquipmentShapeCompatTest` 27/27 |
 | run 9 | `b5f52db80` (the intake test's window through the replay) | test 13 lines | 7 classes, 31 tests, all green; `WaterIntakeOutfallTest` 6/6 with the closure through the replay |
+| run 10 | after the batch merge (`795d9bec4`), the reservoir drawing's pool fill | `select --since 795d9bec4`: test 20 classes, no FULL | 20 classes, 92 tests green |
 
 **GameTests [measured]** (after `b5f52db80`, one run, `runFluidGameTestServer -PfluidGameTestRunId=wp1-gt
 -PfluidGameTestBatches=...`, `--max-workers=4`, the second lane beside one other worktree's Gradle). `select` marks the
@@ -1178,6 +1179,13 @@ Start commit `ea70d168f` (the batch tip with WP1, WP2, WP3 and WP12; the `select
   It passes the boiler now (the test above checks it).
 - **The desalter, the other cut unit:** its view publishes its unit's `State` (`ViewBuilder.unitView`), so its figure
   and inventory card read its contents; it has no empty card.
+- **The kettle in steam service (after WP5's merge, `795d9bec4`; read from the code, no client).** The shell's
+  registration is a RESERVOIR with boiler facts (heater PROCESS), so `ViewBuilder.view` sends it to `boilerView`; the
+  screen leads with the boiler page (`boilerRows`), and `BoilerColumn` leaves out the firing limit, the firing and the
+  metal temperature for PROCESS (`BoilerColumnTest`, the `boiler-kettle` sheets). The shell's view carries no `heat`
+  record, so the screen takes the generic reservoir drawing (`ProcessOverviewData.any(RESERVOIR)`), not the kettle's
+  (tubes, feed, vapour and liquid outlets): open for the parent. The drawing's pool fill now reads the drum's contents
+  too (`ProcessOverviewData.inventoryTank` takes `VesselOverviewData.inventory`).
 - **Tower.** `TOWER_TDS` and `BuiltInInputs.towerTds`/`towerReading` are built; no host offers them and no reader reads
   the value until WP7 merges (`ControlOutputs.sets` passes `tower` false).
 
