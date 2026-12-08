@@ -36,8 +36,9 @@ has none.
 **What is not known.**
 
 - What the valve modes cost today. The stored lanes hold one counter, `activeSetPasses`, for every cause. And the
-  campaign cannot count it: the hold-fuzz worlds hold pressure valves only (`HoldFuzzTest` 83, 94; **read**). No campaign
-  has ever run a flow valve's modes.
+  campaign cannot count it: the hold-fuzz worlds hold pressure valves only (**read**: the lane's harnesses,
+  `tools/unified-thermo-port-forms/hold-fuzz-bundled/src/HoldFuzzTest.java` 183 and 194, `hold-fuzz-cold` 103 and 114).
+  No campaign has ever run a flow valve's modes.
 - Whether the corner of the plain minimum costs Newton iterations in a real island.
 
 **Scope.** Flow valves with a mass or volume target. Pressure valves, a fitted bypass's two valves, bare valves, standing

@@ -29,6 +29,12 @@ then whether the current rule can be improved, then for the one-row law as a pro
   - the flow branch is stated on the law's flow (the carried flow reproduces the record 5.25 to -75.9 kg/s);
   - the reopening test K1 and the start above a mover's bound stay, as the row's start rule.
 
+- 2026-12-08: the owner took step 0 ("Yes, step 0"). One thread (Opus, medium) builds it on its own branch: three
+  counters in `SolverDiagnostics`, the option `-PholdFuzzFlowValves=true` in the lane's bundled harness, then 200 seeds on
+  today's code. Its brief is the main thread's scratch file `tmp/valve-law/STEP0_BRIEF.md` (not tracked; the worktree guard refuses a
+  write to the main checkout's `research/`). Lane: fluid step
+  (`PassiveStepSolver`, counters only) and tools; no other unmerged branch touched these files on that day.
+
 ## Code areas (if it is built)
 
 `science/fluid/network/`: `FlowControl.Mode`, `StepEquations.edgeRows`, `DeviceModes`, `PassiveStepSolver` (start modes,
