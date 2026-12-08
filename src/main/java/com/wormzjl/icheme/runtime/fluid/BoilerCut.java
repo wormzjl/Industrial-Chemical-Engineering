@@ -116,12 +116,12 @@ public final class BoilerCut implements IslandCoordinator.Ports {
 
     private record Entry(long start,long end,boolean arrival,double[] moles,double energy,SolidInventory solids,TagSet tags,double mass) {}
     private record Key(long boiler,Nozzle nozzle) {}
-    private record Read(long island,Key key) {}
     private final Map<Key,ArrayDeque<Entry>> logs=new HashMap<>();
-    /** What a plan of an island read: an outlet account's mass, or an inlet's planned rate. */
-    private final Map<Read,Double> reads=new HashMap<>();
+    // What a plan of an island read (an outlet account's mass, or an inlet's planned rate) is the island's state, saved with
+    // it: IslandCoordinator#portRead, keyed by the port node's identity. So are the dated wakes (IslandCoordinator#portWake).
     private final Map<Long,Long> booked=new HashMap<>(),asked=new HashMap<>();
-    private final Map<Long,Long> wakes=new HashMap<>();
+    /** Per outlet account, the last cycle tick its readers were compared at ({@link #cycled}); memory only: see there. */
+    private final Map<Key,Long> checked=new HashMap<>();
     private final Set<Long> growth=new LinkedHashSet<>();
     private long overdrawn;
     private final Map<Key,Double> clamped=new LinkedHashMap<>();
@@ -213,17 +213,27 @@ public final class BoilerCut implements IslandCoordinator.Ports {
         if(kept!=null&&tag!=null)kept=arrival?kept.plus(tag):less(kept,tag);
         topology.boiler(u.with(nozzle,new DesalterUnit.Held(new Account(held,heldEnergy),stock,kept==null?null:AccountTags.of(kept,h.tags(),tags))));
         logs.computeIfAbsent(key,k->new ArrayDeque<>()).addLast(new Entry(tick,tick,arrival,moles.clone(),energy,solids,tag,mass(moles)));
-        if(!nozzle.inlet)woken(key,mass(held),tick);
+        if(!nozzle.inlet)woken(key,mass(held),tick,0);
     }
-    /** Every island whose last plan read {@code key} at a value {@code now} moves past the deadband solves against it from {@code tick}. */
-    private void woken(Key key,double now,long tick) {
-        for(var read:reads.entrySet())if(read.getKey().key.equals(key)) {
-            double was=read.getValue();
-            if(Math.abs(now-was)>DEADBAND*Math.max(now,was)+TRACE_KG)wakes.merge(read.getKey().island,tick,Math::min);
+    /**
+     * Every island but {@code except} (0: none) whose last plan read {@code key} at a value {@code now} moves past the deadband
+     * solves against it from {@code tick}.
+     */
+    private void woken(Key key,double now,long tick,long except) {
+        var takes=except==0&&!key.nozzle.inlet?coordinator.portReaders(identity(key.boiler,key.nozzle,false)):Map.<Long,Double>of();
+        for(var read:coordinator.portReaders(identity(key.boiler,key.nozzle,true)).entrySet()) {
+            if(read.getKey()==except)continue;
+            double was=read.getValue();Double take=takes.get(read.getKey());
+            // An outlet's account that no longer covers its plan's take over a cycle (a certified island replays it) also moves it.
+            if(Math.abs(now-was)>DEADBAND*Math.max(now,was)+TRACE_KG||take!=null&&now<take)coordinator.portWake(read.getKey(),tick);
         }
     }
+    /** What island {@code island}'s plan read of account {@code key} (state, the island's). */
+    private void read(long island,Key key,double value){coordinator.portRead(island,identity(key.boiler,key.nozzle,true),value);}
+    /** An outlet plan's take over one cycle (kg, its rate times the cycle), the island's state, on the near port's identity. */
+    private void take(long island,Key key,double kg){coordinator.portRead(island,identity(key.boiler,key.nozzle,false),kg);}
     /** A cycle planned inlet {@code nozzle} of {@code boiler} anew at {@code tick}: each island whose plan read another rate solves against the new one. */
-    void replanned(long boiler,Nozzle nozzle,double rate,long tick){woken(new Key(boiler,nozzle),rate,tick);}
+    void replanned(long boiler,Nozzle nozzle,double rate,long tick){woken(new Key(boiler,nozzle),rate,tick,0);}
     /** The logs of {@code boiler}'s accounts as saved state. */
     List<BoilerUnit.Entry> logs(long boiler) {
         var out=new ArrayList<BoilerUnit.Entry>();
@@ -275,7 +285,7 @@ public final class BoilerCut implements IslandCoordinator.Ports {
             // the cycle takes the account whole).
             double target=cut(r)&&storedSet(r.spec())>0?operation.inletPlan(b,p.nozzle):0;
             if(!Double.isFinite(target)||target<0)target=0;
-            reads.put(new Read(island,new Key(b,p.nozzle)),target);
+            read(island,new Key(b,p.nozzle),target);
             return new PortPlan(node.id(),node.id(),target,0,null);
         }
         if(!cut(r))return PortAccounts.idle(node,node.id());
@@ -289,7 +299,7 @@ public final class BoilerCut implements IslandCoordinator.Ports {
      */
     private PortPlan give(long island,PassiveNetwork.Reservoir node,Key key,long s,double dt) {
         var held=asOf(key.boiler,key.nozzle,s);double total=0;for(double n:held.moles)total+=n;double m=mass(held.moles);
-        reads.put(new Read(island,key),m);
+        read(island,key,m);take(island,key,0);
         if(!(m>TRACE_KG)||!(total>0)||!(dt>0))return PortAccounts.idle(node,node.id());
         var model=coordinator.model(island);
         var mine=PortAccounts.onIsland(model.components(),axis,held.moles);
@@ -299,20 +309,26 @@ public final class BoilerCut implements IslandCoordinator.Ports {
         if(key.nozzle==Nozzle.STEAM) {
             var credit=lastCredit(key,s);
             double basis=credit==null?m:mass(asOf(key.boiler,key.nozzle,credit.end).moles);
-            reads.put(new Read(island,key),basis);
+            read(island,key,basis);
             rate=Math.min(cap,basis/(2*cycle));
         } else rate=outletRate(key,s,m,cap);
+        take(island,key,rate*cycle);
         var planned=held.tags==null?null:PortAccounts.tagsOnIsland(model.components(),axis,held.tags,model.tagModel());
         double h=held.energy/total;
-        return new PortPlan(node.id(),node.id(),rate,node.state().temperature(),mine,held.solids,Double.isFinite(h)?h:Double.NaN,planned,cap);
+        // The blowdown takes its whole account over a cycle: its bound is its own rate, so no valve target standing within the
+        // deadband above it takes more than the account a certified island replays (the steam keeps the slice's cap: it plans
+        // half its account per cycle).
+        return new PortPlan(node.id(),node.id(),rate,node.state().temperature(),mine,held.solids,Double.isFinite(h)?h:Double.NaN,planned,key.nozzle==Nozzle.STEAM?cap:rate);
     }
     /** The outlet law of {@link DesalterCut} (the column's {@code outletPlan} form). */
     private double outletRate(Key key,long s,double m,double cap) {
         double cycle=time.seconds(BoilerOperation.CYCLE_TICKS);
         var credit=lastCredit(key,s);
-        if(credit==null||!(credit.mass>0))return Math.min(cap,m/cycle);
+        // The shared margin (PortAccounts#TAKE_MARGIN) under the whole account: a certified island replays its interval's
+        // take each cycle, and a credit a rounding smaller would otherwise be overdrawn (follow-up "cut-unit outlets certify").
+        if(credit==null||!(credit.mass>0))return Math.min(cap,PortAccounts.TAKE_MARGIN*m/cycle);
         double produced=credit.mass/cycle,held=mass(asOf(key.boiler,key.nozzle,credit.end).moles);
-        return Math.min(cap,Math.max(PortAccounts.outletRate(produced,held,produced*cycle,cap),m/(2*cycle)));
+        return Math.min(cap,PortAccounts.TAKE_MARGIN*Math.max(PortAccounts.outletRate(produced,held,produced*cycle,cap),m/(2*cycle)));
     }
     /** Queues the growth of each outlet port island of {@code boiler} whose list lacks a compound the unit holds anywhere. */
     void growOutlets(long boiler) {
@@ -369,11 +385,11 @@ public final class BoilerCut implements IslandCoordinator.Ports {
             if(defaults)for(var node:result.graph().reservoirs())if(node.inventory().tags()!=null){defaults=false;break;}
             if(defaults)for(var e:moles.entrySet()){var n=e.getValue().clone();for(int i=0;i<n.length;i++)n[i]=Math.abs(n[i]);moved.put(e.getKey(),tags.defaults(n));}
         }
-        for(var e:moles.entrySet())credit(mine(e.getKey()),e.getValue(),energy.get(e.getKey()),solids.get(e.getKey()),moved.get(e.getKey()),start,end);
+        for(var e:moles.entrySet())credit(island,mine(e.getKey()),e.getValue(),energy.get(e.getKey()),solids.get(e.getKey()),moved.get(e.getKey()),start,end);
         operation.booked();
     }
     /** Books one node's transfer into its nozzle's account, logs it, and dates a wake for each reader whose plan it moves. */
-    private void credit(Port p,double[] n,double joule,SolidInventory solid,TagSet tag,long start,long end) {
+    private void credit(long island,Port p,double[] n,double joule,SolidInventory solid,TagSet tag,long start,long end) {
         var key=new Key(p.boiler,p.nozzle);var u=unit(p.boiler);var h=u.held(p.nozzle);
         var held=h.account().moles();double energy=h.account().energy();var stock=h.solids();var kept=tagged()?tagsOf(h):null;
         Entry entry;
@@ -394,19 +410,36 @@ public final class BoilerCut implements IslandCoordinator.Ports {
         }
         topology.boiler(u.with(p.nozzle,new DesalterUnit.Held(new Account(held,energy),stock,kept==null?null:AccountTags.of(kept,h.tags(),tags))));
         logs.computeIfAbsent(key,k->new ArrayDeque<>()).addLast(entry);
-        // An outlet island's own booking wakes it, as a desalter's does, so a port island never certifies (the batch's main
-        // thread, 2026-12-08, option B: a certified steam line held at its re-solve after a valve edit; the follow-up "cut-unit
-        // outlets never certify" takes both units).
-        if(!p.nozzle.inlet)woken(key,mass(held),end);
+        // The saved state's logs follow every booking, not only the cycle's save (BoilerOperation#save), as DesalterCut's.
+        var v=unit(p.boiler);var st=v.state();
+        if(st!=null)topology.boiler(v.withState(new BoilerUnit.State(st.nextCycle(),st.level(),st.salts(),st.feed(),st.firing(),st.fuel(),st.out(),st.in(),logs(p.boiler))));
+        // The booking island's own debit is what its plan gave, never a new input to it: only the other readers are compared.
+        // Its plan's inputs move at the cycle ({@link #moved}, {@link #cycled}).
+        if(!p.nozzle.inlet)woken(key,mass(held),end,island);
+    }
+    /**
+     * At each outlet account's cycle tick, its readers compared with the account as the cycle left it: a cycle that credited
+     * nothing books no move ({@link #moved}), and a certified island would otherwise replay a plan whose account no longer
+     * refills (firing stopped, BOIL_DRY) until it overdrew. A key seen for the first time (a load) is compared from its next
+     * cycle: by then the saving world had compared it at the same tick.
+     */
+    private void cycled() {
+        for(var key:List.copyOf(logs.keySet())) {
+            if(key.nozzle.inlet)continue;
+            long next=operation.nextCycle(key.boiler);if(next==Long.MAX_VALUE)continue;
+            long last=next-BoilerOperation.CYCLE_TICKS;Long was=checked.put(key,last);
+            if(was!=null&&last>was)woken(key,massAsOf(key.boiler,key.nozzle,last),last,0);
+        }
     }
     @Override public void decide() {
         operation.decide();
+        cycled();
         flushWakes();
         prune();retire();
     }
     /** The dated wakes: each island acts on its new plan as of the wake's tick. */
     void flushWakes() {
-        if(!wakes.isEmpty())for(long island:List.copyOf(wakes.keySet())){Long tick=wakes.get(island);if(tick!=null&&coordinator.movedAt(island,tick))wakes.remove(island,tick);}
+        coordinator.flushPortWakes();
     }
     /** Drops each log's entries no reader can ask for again (as {@link DesalterCut}'s). */
     private void prune() {
@@ -422,6 +455,6 @@ public final class BoilerCut implements IslandCoordinator.Ports {
     /** A boiler no longer registered as a unit leaves with its accounts, contents and scale, booked as destroyed. */
     private void retire() {
         if(topology.boilers().isEmpty())return;
-        for(long id:List.copyOf(topology.boilers().keySet()))if(!cut(topology.active().get(id))){topology.removeBoiler(id);logs.keySet().removeIf(k->k.boiler==id);operation.forget(id);}
+        for(long id:List.copyOf(topology.boilers().keySet()))if(!cut(topology.active().get(id))){topology.removeBoiler(id);logs.keySet().removeIf(k->k.boiler==id);checked.keySet().removeIf(k->k.boiler==id);operation.forget(id);}
     }
 }

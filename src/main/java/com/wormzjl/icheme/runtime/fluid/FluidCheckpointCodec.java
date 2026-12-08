@@ -44,8 +44,9 @@ import java.util.function.Function;
  * kinds, volumes, level heights and open flags, pipe ends, sections, controls as tag 0 passive, 1 pump, 2 valve,
  * 3 compressor, 4 control valve, 5 machine on its curve, the two ends' phase ports and the forbidden-direction mask) and its state; the last solved interval with
  * its end flows, which the island's next job starts from; and, for a certified island, its certificate signature and the
- * graph its certified interval started from. A certified island's unit records its certificate base, so while it stays
- * certified its unit never changes. Solids (every stock, stream, cake and pending recovery): each population as its
+ * graph its certified interval started from; then, appended in format 57, an awake island's certification streak and every
+ * island's port reads and pending port wake (tagged records, absent for none). A certified island's unit records its
+ * certificate base, so while it stays certified its unit never changes. Solids (every stock, stream, cake and pending recovery): each population as its
  * material's id, revision, density and heat capacity, then its size and mass; the id names a crystal the package admits
  * or a custom solid (owner decision D23), and the state reader refuses an id that names no record of the package or
  * saved constants that are not the record's (the facts path then reads the current record). An exact load reads both
@@ -422,6 +423,7 @@ public final class FluidCheckpointCodec {
             w.varint(r.tagBoundaries().size());
             for(var b:r.tagBoundaries()){w.i64(b.nodeId());w.u8(b.kind().ordinal());w.u8(b.direction()+1);tags(w,b.kg(),axis);}
         }
+        boolean appended=s.streak().isPresent()||s.portReads().isPresent();
         if(persisted.isEmpty())w.u8(0);
         else {
             var saved=persisted.orElseThrow();var signature=saved.signature();w.u8(1);
@@ -430,6 +432,21 @@ public final class FluidCheckpointCodec {
             // Appended in WP4r-2: the plan its span applies, absent for none (an older save reads as the empty plan).
             // WP4d-3: a wash is read from a wall at a dispatch and never saved.
             if(!saved.plan().steady().empty())plan(w,saved.plan().steady(),strings);
+            // A plan's entry count is never 0: a 0 stands for no plan where appended records follow.
+            else if(appended)w.varint(0);
+        }
+        // Appended in format 57 (unreleased, no new number), each a tag and its record, absent for none (an older format-57 save
+        // reads as none). STREAK: an awake island's certification streak: its count, its last interval's start tick and
+        // starting graph, and a flag with the plan that interval was solved with. PORT_READS: what the island's last plan read
+        // of each unit's port account (port identity, value) and its pending port wake.
+        if(s.streak().isPresent()) {
+            var t=s.streak().orElseThrow();w.u8(APPENDED_STREAK);w.varint(t.count());w.i64(t.startTick());related(w,t.before(),graph,main,axis);
+            if(t.plan().steady().empty())w.u8(0);else{w.u8(1);plan(w,t.plan().steady(),strings);}
+        }
+        if(s.portReads().isPresent()) {
+            var p=s.portReads().orElseThrow();w.u8(APPENDED_PORT_READS);w.varint(p.reads().size());
+            for(var e:p.reads().entrySet()){w.i64(e.getKey());w.f64(e.getValue());}
+            w.i64(p.wake());
         }
         return w.toByteArray();
     }
@@ -443,6 +460,8 @@ public final class FluidCheckpointCodec {
      * WP6 P3b: a vessel's salt law at entry (kind 7), no record: its site id, its two shares (f64), a flag (u8: 1, its settling
      * number follows as f64; 0, the number is infinite) and its wash ratio (f64), the same format.
      */
+    /** The tags of the island state's appended records (format 57). */
+    private static final int APPENDED_STREAK=1,APPENDED_PORT_READS=2;
     private static final int PLAN_NODE=0,PLAN_PIPE=1,PLAN_AT_ONCE=2,PLAN_PIPE_DEPOSIT=3,PLAN_SALT=4,PLAN_CRACK=5,PLAN_PASSAGE=6,PLAN_ENTRY=7;
     /**
      * A certificate's plan (WP4r-2): its entry count, then per entry its kind, its site (a node id or a heat side's
@@ -471,6 +490,10 @@ public final class FluidCheckpointCodec {
     /** A saved plan read against {@code records}: the plan, or null with {@code dropped[0]} naming the record that no longer holds. */
     private static com.wormzjl.icheme.science.reaction.TagPlan plan(Reader r,Strings strings,List<com.wormzjl.icheme.science.reaction.Reaction> records,String[] dropped,long island) {
         int count=r.varint(MAXIMUM_BOUNDARIES);if(count==0)throw r.invalid("an empty saved plan");
+        return plan(r,count,strings,records,dropped,island);
+    }
+    /** {@link #plan(Reader,Strings,List,String[],long)} after its entry count {@code count} (at least 1) was read. */
+    private static com.wormzjl.icheme.science.reaction.TagPlan plan(Reader r,int count,Strings strings,List<com.wormzjl.icheme.science.reaction.Reaction> records,String[] dropped,long island) {
         var nodes=new TreeMap<Long,List<com.wormzjl.icheme.science.reaction.TagPlan.Term>>();var pipes=new TreeMap<Long,List<com.wormzjl.icheme.science.reaction.TagPlan.Term>>();var atOnce=new TreeMap<Long,List<Integer>>();
         var salts=new TreeMap<Long,List<com.wormzjl.icheme.science.reaction.TagPlan.Salt>>();
         var cracks=new TreeMap<Long,List<com.wormzjl.icheme.science.reaction.TagPlan.Crack>>();var passages=new TreeMap<Long,List<com.wormzjl.icheme.science.reaction.TagPlan.Crack>>();
@@ -806,7 +829,7 @@ public final class FluidCheckpointCodec {
                 var kg=tags(r,model,axis,carriers);try{tagBoundaries.add(new TagTransport.Boundary(node,BOUNDARY_KINDS[kind],kg,direction));}catch(IllegalArgumentException e){throw r.invalid(e.getMessage());}}
             result=Optional.of(new PassiveIntervalSolver.Result(graph,seconds,flows,accepted,rejected,pumpWork,boundaries,reasons,endpointModes,heads,endFlows,transfers,List.of(),towers,tagBoundaries));
         }
-        IslandCertificate.Signature signature=null;PassiveNetwork certifiedFrom=null;
+        IslandCertificate.Signature signature=null;PassiveNetwork certifiedFrom=null;Optional<IslandCoordinator.Streak> streak=Optional.empty();
         var plan=com.wormzjl.icheme.science.reaction.TagPlan.EMPTY;String[] dropped={null};
         if(r.bool()) {
             String revision=strings.get(r.varint(Integer.MAX_VALUE),"certificate of island "+id),policy=strings.get(r.varint(Integer.MAX_VALUE),"certificate of island "+id);
@@ -814,7 +837,26 @@ public final class FluidCheckpointCodec {
             try{signature=new IslandCertificate.Signature(revision,policy,replay);}catch(IllegalArgumentException invalid){throw new IllegalArgumentException("Island "+id+": "+invalid.getMessage());}
             certifiedFrom=related(r,r.u8(),graph,topology,model,axis);
             // WP4r-2: the span's plan, read against the active catalog's records; a record gone or at another revision drops it whole.
-            if(!r.atEnd()){var read=plan(r,strings,com.wormzjl.icheme.science.material.MaterialRuntime.current().reactions(),dropped,id);if(read!=null)plan=read;}
+            if(!r.atEnd()){int count=r.varint(MAXIMUM_BOUNDARIES);if(count>0){var read=plan(r,count,strings,com.wormzjl.icheme.science.material.MaterialRuntime.current().reactions(),dropped,id);if(read!=null)plan=read;}}
+        }
+        // Format 57's appended records (state).
+        Optional<IslandCoordinator.PortReads> portReads=Optional.empty();int lastTag=0;
+        while(!r.atEnd()) {
+            int tag=r.u8();if(tag<=lastTag||tag>APPENDED_PORT_READS)throw r.invalid("appended record "+tag+" after "+lastTag);lastTag=tag;
+            if(tag==APPENDED_STREAK) {
+                // A plan whose record no longer holds drops the streak, and the island qualifies again.
+                int count=r.varint(Integer.MAX_VALUE);long start=r.i64();var before=related(r,r.u8(),graph,topology,model,axis);
+                var solved=com.wormzjl.icheme.science.reaction.TagPlan.EMPTY;boolean kept=true;
+                int flag=r.u8();if(flag>1)throw r.invalid("streak plan flag "+flag);
+                if(flag==1){String[] gone={null};var read=plan(r,strings,com.wormzjl.icheme.science.material.MaterialRuntime.current().reactions(),gone,id);if(read==null)kept=false;else solved=read;}
+                if(signature!=null||count<1||start<0||start>=row.committed||result.isEmpty())throw new IllegalArgumentException("Island "+id+": invalid certification streak "+count+" from tick "+start);
+                if(kept)streak=Optional.of(new IslandCoordinator.Streak(count,start,before,solved));
+            } else {
+                int count=r.varint(MAXIMUM_NODES);var reads=new TreeMap<Long,Double>();
+                for(int i=0;i<count;i++){long port=r.i64();double value=r.f64();if(!Double.isFinite(value)||reads.put(port,value)!=null)throw r.invalid("port read "+port);}
+                long wake=r.i64();if(wake<0)throw r.invalid("port wake "+wake);
+                portReads=Optional.of(new IslandCoordinator.PortReads(reads,wake));
+            }
         }
         r.end();
         if(row.online>epoch)throw new IllegalArgumentException("Island "+id+" at online tick "+row.online+" is ahead of the checkpoint's world epoch "+epoch);
@@ -822,7 +864,7 @@ public final class FluidCheckpointCodec {
         long generation=IslandCoordinator.freshPayloadGeneration();
         if(row.base==AWAKE) {
             if(row.since!=0||row.start!=0||row.horizon!=0||signature!=null)throw new IllegalArgumentException("Awake island "+id+" carries a certificate");
-            return new IslandEntry(dimension,packageId,compounds,wet,new IslandCoordinator.Snapshot(id,row.revision,graph,clock,result,status,fences,Optional.empty(),generation));
+            return new IslandEntry(dimension,packageId,compounds,wet,new IslandCoordinator.Snapshot(id,row.revision,graph,clock,result,status,fences,Optional.empty(),generation,streak,portReads));
         }
         if(row.base<0)throw new IllegalArgumentException("Island "+id+": invalid certificate base tick "+row.base);
         if(signature==null||result.isEmpty())throw new IllegalArgumentException("Certified island "+id+" lacks its certificate record");
@@ -834,7 +876,7 @@ public final class FluidCheckpointCodec {
         // On the island's model, so a restored certificate replays its base's tags (WP2c).
         var rebuilt=IslandCertificate.rebuild(persisted,model);
         var certified=new IslandCoordinator.Certified(rebuilt.drift(),row.since,row.base,row.horizon,rebuilt.largestFlow(),Optional.of(persisted));
-        return new IslandEntry(dimension,packageId,compounds,wet,new IslandCoordinator.Snapshot(id,row.revision,rebuilt.graphAt(row.committed),clock,result,status,fences,Optional.of(certified),generation));
+        return new IslandEntry(dimension,packageId,compounds,wet,new IslandCoordinator.Snapshot(id,row.revision,rebuilt.graphAt(row.committed),clock,result,status,fences,Optional.of(certified),generation,Optional.empty(),portReads));
     }
     /** Whether a certified island's state was materialised with a plan past its base (WP4r-2): its tags then moved since the facts' base. */
     private static boolean reacted(IslandEntry entry,IndexRow row) {
