@@ -1775,10 +1775,24 @@ NO_POWER (electric) with the firing at 0; BOIL_DRY cuts the firing and the fuel 
   (`BoilerCut.lastTaken`); no new field. Fixed after the merge (main thread's request, 2026-12-09):
   `BoilerOperationTest.aLoadRebuildsTheLastFuelsHeatFromItsAccount` saves a propane-fired drum half a cycle before its next
   (account empty) through the codec; the loaded burner's heat is propane's 46.33 MJ/kg, exact; the first cycle's heat
-  (8 031 307 J) and firing (1 606 261 W) equal the run without the load. Its next fuel plan does not (0.0408 vs 0.0075 kg/s):
-  the reloaded steam island booked 0.252 kg/s in that cycle against 0.682 [measured]; why is not traced (the islands' reload,
-  not the fuel). Runs: `select --since 9e066b0b7` test 28 classes 195 tests, 1 failed of mine (fixed in the test) and one
-  Chinese gate (`SizingPageTest`, not mine); then `BoilerOperationTest` 13/13.
+  (8 031 307 J), firing (1 606 261 W), steam (0.6818 kg/s) and next fuel plan (0.0408 kg/s) equal the run without the load,
+  exact. Runs: `select --since 9e066b0b7` test 28 classes 195 tests, 1 failed of mine (fixed in the test) and one Chinese gate
+  (`SizingPageTest`, not mine); then `BoilerOperationTest` 13/13.
+- **Traced (main thread's request): the next plan's difference was the test's save order, not a defect.** The test took
+  `ledger.snapshot()` before `entries()`; `IslandCoordinator.snapshots()` materialises a certified island's replay, which books
+  the steam island's take of ticks 5937 to 6000 (2.148 kg) on the steam account [measured]. Saved first, the facts held the
+  steam account at 8.522 kg while the saved island stood committed through 6000 (6.375 kg after the booking) [measured]; the
+  loaded world kept the 2.15 kg the island had already given, the release's room (`2·C·S_cap − account`) shrank, and the
+  first cycle released 0.252 kg/s against 0.682 [measured]. `FluidWorldAuthority.capture` takes the islands first ("Materialised
+  first") [read], so a game save is exact. With the test saving islands first, steam and the next plan match exactly
+  [measured]. The steam outlet's rate after a load comes from the restored log (the account at its last credit over two
+  cycles; `plan` restores the logs through `operation.unit`) [read]; the reloaded island resumes certified from its committed
+  tick [measured: certified=true, committed=6000 in both]. Follow-up, not changed: `ColumnRunTest` (5 reloads) and
+  `ColumnTagsTest` (1) take the facts before `entries()`, the same order [read; they pass].
+- Runs after the batch tip `bd39dcc18` merge: `select --since 0b5ce8ef3` test 648, holdGates 12, equipmentGates 42, no FULL
+  (985 lines, `LanguageFilesTest` and `UnitTextTest` left out): test 633 classes 3995 tests, 3 failed (the Chinese gates of
+  `SimulatorColumnsTest` and `SizingPageTest`, not mine), 1 skipped; a worker ran out of heap and 15 classes did not run,
+  replayed: 15 classes 63/63; holdGates 16 classes 103/103; equipmentGates 41 classes 426/426.
 - The flue's flow leaves out a solid fuel's own mass (`Burners.flueFlow` on the air only).
 - `BoilerHeaters.flue` (the stack's read) is built and tested but not yet wired to the stack's smoke display
   (`Displays`): the look's package.
