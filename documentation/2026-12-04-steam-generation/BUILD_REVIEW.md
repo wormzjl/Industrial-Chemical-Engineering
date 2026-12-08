@@ -576,6 +576,14 @@ Start commit `ea70d168f` (the batch tip with WP1, WP2, WP3 and WP12; the `select
   (`FluidNetwork.boilerSets`) and a fitted safety valve; a change of the delivery or the set is a registration revision,
   which recompiles the ports (WP3's rule). A plan moves only the cycle's set (`BoilerCut.drumSet/tdsSet/limitSet`, now
   static functions of the plans); the saved facts never move (`ControlSystemTest`).
+- **For WP10's tutorial (the main thread's addition).** `FluidView.Boiler.pressure()` (the drum's pressure, Pa),
+  `setInForce()` (the drum set in force, Pa: a controller's plan where one holds it, else the stored set) and
+  `steamRate()` (kg/s; null before the first cycle), all the last publication's, for WP10's trigger in
+  `FluidNetwork.deliver`. The page's help tour `fluid_device.boiler` in `tours.json` (seven stops, the most a tour takes:
+  the title, the figure, the glass, the Readings key, Controls, Drum water, the status), `DeviceTour.Layout.BOILER`
+  (appended), chosen first after a boundary so a kettle's exchanger page takes it too; its seven lines
+  `tutorial.icheme.tour.fluid_device.boiler.1` to `.7` beside the desalter's. `DeviceTourTest` samples a fired drum and a
+  kettle.
 - **Tower.** `TOWER_TDS` and `BuiltInInputs.towerTds`/`towerReading` are built; no host offers them and no reader reads
   the value until WP7 merges (`ControlOutputs.sets` passes `tower` false).
 
@@ -607,6 +615,9 @@ arithmetic.
 | run 2 | `b714e55af` | the two edited test classes by name: `ControlOutputsTest`, `ControlSystemTest` | 2 classes, 51 tests green |
 | run 3 | `3de72bdc0` (before the last test edit) | `select --since b714e55af`: test 75 lines, no FULL | 478 tests, 1 failed: `BoilerViewTest.anEmptyDrumsCycleShowsNoPressure` compared a level of -0.0 exactly (the test, now to 1e-12) |
 | run 4 | `3de72bdc0` | `BoilerViewTest` by name (the edited test) | 4 tests green |
+| run 5 | the additions for WP10, before the tour fix | `select --since 3de72bdc0`: 725 lines, no FULL (test 491 classes and 165 exclusions, holdGates 8 and 20, equipmentGates 23 and 18) | `test` 3117 tests, 23 failed: every loader of `tours.json` refused the boiler tour, 8 stops where a tour takes 1 to 7 (the scale stop removed) |
+| run 6 | the additions, tour at 7 stops | the same selection | `test` 3117 tests, 1 failed: `TutorialTextTest`, tour lines 5 and 6 over 25 words (shortened); holdGates 11 classes, 65 tests green; equipmentGates 23 classes, 209 tests green |
+| run 7 | the additions, tour lines shortened | `TutorialTextTest` by name (only `en_us.json` changed) | 6 tests green |
 
 Run 1's two failures were the tests', not the code's: `ControlOutputsTest.theSetPointKindsHaveTheirDimensions` lists
 every set point kind and did not know the four new ones (the list extended); `ControlSystemTest.aBoilerPlanMovesTheCyclesSetAndNeverTheSavedOne`
