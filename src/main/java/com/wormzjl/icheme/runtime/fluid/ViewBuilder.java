@@ -589,7 +589,7 @@ final class ViewBuilder {
         var device=registration.device();
         var nozzles=new ArrayList<FluidView.VesselNozzle>();var outlets=new ArrayList<FluidView.Outlet>();
         double[] weights=authority.model.molecularWeights();double flow=0;
-        var seen=new HashMap<PassiveNetwork.PhasePort,Integer>();
+        var seen=new HashMap<PassiveNetwork.PhasePort,Integer>();var shellPorts=new ArrayList<FluidView.Port>();
         for(var port:device.ports()) {
             int index=seen.merge(port.port(),1,Integer::sum)-1;
             var contact=new PhysicalFluidTopology.Contact(port.cell(),port.face());
@@ -601,7 +601,9 @@ final class ViewBuilder {
             PassiveNetwork.Pipe line=null;int end=-1;
             if(at!=null)for(int i:ix.incident(at)){line=ix.snapshot.graph().pipes().get(i);end=line.first()==at?0:1;break;}
             if(line==null){nozzles.add(TankOutlets.unavailable(contact,authority.registry.nozzleAttached(device,contact)));continue;}
-            nozzles.add(TankOutlets.nozzleSample(contact,true,end==0?line.firstPort():line.secondPort(),at,ix,line,true,authority.contentsAxis,authority.componentNames));
+            var sample=TankOutlets.nozzleSample(contact,true,end==0?line.firstPort():line.secondPort(),at,ix,line,true,authority.contentsAxis,authority.componentNames);
+            nozzles.add(sample);
+            var shellPort=poolPort(nozzle,sample);if(shellPort!=null)shellPorts.add(shellPort);
             var outlet=TankOutlets.outlet(line,end,ix.snapshot.lastResult().orElse(null),weights,0,port.face());
             outlets.add(outlet);flow+=outlet.massFlow();
         }
@@ -610,11 +612,43 @@ final class ViewBuilder {
         Double top=page.pressure();
         var tank=new FluidView.Tank(spec.levelHeight(),spec.vented(),0,0,geometry.capacity(),top,top,geometry,null,List.copyOf(nozzles),null);
         view=view.withOutlets(List.copyOf(outlets)).withTank(tank).withBoiler(page);
+        // A kettle's shell in steam service (WP5): its pool's heat record, so the screen draws the kettle (WP8, the main thread's
+        // option a). The tubes' ports from their own island (HeatPresentation.complete), the shell's from its nozzles' samples.
+        var heat=device.heat();
+        if(heat!=null&&heat.pool())view=view.withHeat(poolHeat(id,heat,reading==null?0:reading.firing(),shellPorts,islands));
         // The drum water's dissolved solids and hardness on the inventory card's Contents (the page's readings, mg/kg).
         if(page.tds()!=null||page.hardness()!=null)view=view.withContents(boilerContents(page));
         var integrity=wall(id,registration);
         if(integrity!=null)view=view.withIntegrity(integrity,null);
         return view;
+    }
+
+    /**
+     * A boiler kettle's pool heat record: unit and side, the heat its tubes gave at the last cycle ({@code heatWatt}, W), the
+     * tubes' ports as {@link HeatPresentation#complete} reads them for any pool, then {@code shellPorts} under the roles a pool's
+     * own ports take (the drum is no node, so the pool reads none of its own).
+     */
+    private FluidView.Heat poolHeat(long id,HeatUnit heat,double heatWatt,List<FluidView.Port> shellPorts,Map<Long,IslandCoordinator.Snapshot> islands) {
+        var h=new FluidView.Heat(heat.unit().name(),heat.side().name(),heat.partner()!=0,0,Double.isFinite(heatWatt)?heatWatt:0,null,null,null,null,null,null);
+        h=HeatPresentation.complete(h,id,heat,null,authority.heatSource(islands));
+        var ports=new ArrayList<>(h.ports());
+        for(var p:shellPorts)if(ports.stream().noneMatch(q->q.role().equals(p.role())))ports.add(p);
+        return h.with(h.actuator(),h.effort(),h.limit(),List.copyOf(ports),h.lines());
+    }
+
+    /**
+     * Boiler nozzle {@code nozzle}'s stream from its {@code sample} under a pool's role (feed water {@code FEED}, steam
+     * {@code VAPOUR_OUTLET}, blowdown {@code LIQUID_OUTLET}), its rate positive in the role's direction; null for the fuel or
+     * a nozzle with no stream.
+     */
+    static FluidView.Port poolPort(BoilerCut.Nozzle nozzle,FluidView.VesselNozzle sample) {
+        if(nozzle==null||sample==null)return null;
+        String role=switch(nozzle){case FEEDWATER->"FEED";case STEAM->"VAPOUR_OUTLET";case BLOWDOWN->"LIQUID_OUTLET";case FUEL->null;};
+        if(role==null)return null;
+        var along=nozzle.inlet?sample.entering():sample.leaving();var against=nozzle.inlet?sample.leaving():sample.entering();
+        var p=along!=null?along:against;if(p==null)return null;
+        double rate=along!=null?p.massFlow():-p.massFlow();
+        return new FluidView.Port(role,p.temperature(),p.pressure(),rate,p.phaseMoles(),p.phaseVolumes(),p.solids(),p.contents());
     }
 
     /** The drum water's Contents: its hardness and total dissolved solids, mg/kg, and their conductivity (WP1's fields). */

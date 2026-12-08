@@ -410,15 +410,37 @@ final class VesselOverviewRender {
         // The game's path: the figure and the inventory card read the page's drum contents (FluidView.Boiler.drumState).
         var drum = page.drumState(g, WEIGHTS);
         // The sample's state holds the same phase volumes as the page's drumState (the water at the level, the steam above).
-        if (!showReadings) drawFigure(d, s, places.figure(), null);
-        drawBoilerComposition(d, drum, page, places.composition(), places.compact());
+        // A kettle in steam service (heater PROCESS) keeps its kettle drawing (ProcessOverviewData: the pool's heat record),
+        // its shell nozzles named for a boiler, its pool filled from the drum's contents.
+        boolean kettle = heater.equals("PROCESS");
+        if (!showReadings && kettle) drawKettle(d, page, drum, g, places.figure());
+        else if (!showReadings) drawFigure(d, s, places.figure(), null);
+        drawBoilerComposition(d, drum, page, places.composition(), places.compact(), kettle);
     }
 
     /**
      * The composition glass every vessel Overview draws (the game's ‹ › keys step through its sources): the drum's
      * inventory (from the page's drum contents, as the game reads it), the steam out (1.389 kg/s), the feed water in (1.442 kg/s, 105 °C) and the blowdown out (0.053 kg/s).
      */
-    private static void drawBoilerComposition(GuiPrototypes.Door d, FluidView.State drum, FluidView.Boiler page, Rect outer, boolean compact) {
+    /**
+     * A steam kettle's shell drawing as {@code ProcessOverviewData} builds it: the shell's feed water in, steam and blowdown out
+     * (captions Water, Steam, Drain), the tubes on their own page; the pool's fill the level over the level height.
+     */
+    private static void drawKettle(GuiPrototypes.Door d, FluidView.Boiler page, FluidView.State drum, VesselGeometry g, Rect area) {
+        var t = GuiPrototypes.TEXTS;
+        var ports = List.of(
+                new com.wormzjl.icheme.client.gui.common.ProcessEquipmentFigure.Port("feed", t.get("overview.process.water"), "Feedwater", true, true, t.get("flowing")),
+                new com.wormzjl.icheme.client.gui.common.ProcessEquipmentFigure.Port("steam", t.get("overview.process.steam"), "Steam", false, true, t.get("flowing")),
+                new com.wormzjl.icheme.client.gui.common.ProcessEquipmentFigure.Port("blowdown", t.get("overview.process.drain"), "Blowdown", false, true, t.get("flowing")));
+        double share = page.level() / g.height();
+        String label = t.get("overview.kettle_pool"), fill = DeviceMeters.value(100 * share) + "%";
+        var v = drum.phaseVolumes();
+        var pool = new com.wormzjl.icheme.client.gui.common.ProcessEquipmentFigure.Tank(label, share, fill, List.of(label, t.get("overview.fill_height", fill)), v[0], v[1]);
+        var figure = new com.wormzjl.icheme.client.gui.common.ProcessEquipmentFigure.Input(com.wormzjl.icheme.client.gui.common.ProcessEquipmentFigure.Kind.KETTLE, ports, null, pool, 0, null);
+        com.wormzjl.icheme.client.gui.common.ProcessEquipmentFigure.draw(d.c, com.wormzjl.icheme.client.gui.common.ProcessEquipmentFigure.layout(d.well(area), figure), null);
+    }
+
+    private static void drawBoilerComposition(GuiPrototypes.Door d, FluidView.State drum, FluidView.Boiler page, Rect outer, boolean compact, boolean kettle) {
         var t = GuiPrototypes.TEXTS;
         var glass = d.well(outer);
         String title = t.get("overview.composition");
@@ -440,7 +462,8 @@ final class VesselOverviewRender {
                 VesselComposition.inventory(drum, COMPONENTS, WEIGHTS), null, units, GuiPrototypes.DIALOG, names, order, compact)
                 .withContents(com.wormzjl.icheme.client.gui.common.ContentsTable.table(water, tr), id -> null, false));
         record Stream(String key, String name, int phase, double kgPerSecond, double temperature) {}
-        for (var stream : List.of(new Stream("steam", "Steam", 2, 1.389, 453.4), new Stream("feed", "Feed water", 1, 1.442, 378.15),
+        // The drum's nozzle names on a vessel; a kettle's role names (vessel.role.*).
+        for (var stream : List.of(new Stream("steam", "Steam", 2, 1.389, 453.4), new Stream("feed", kettle ? "Feedwater" : "Feed water", 1, 1.442, 378.15),
                 new Stream("blowdown", "Blowdown", 1, .053, 453.4))) {
             double[][] rows = {new double[8], new double[8], new double[8]};
             rows[stream.phase()][3] = stream.kgPerSecond() / .018;

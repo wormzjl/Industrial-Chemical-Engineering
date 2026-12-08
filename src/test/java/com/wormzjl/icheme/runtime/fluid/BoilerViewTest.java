@@ -121,4 +121,28 @@ class BoilerViewTest {
                 .withBoiler(page).withIntegrity(null, null);
         assertSame(page, view.boiler(), "withIntegrity keeps the boiler");
     }
+
+    /**
+     * A kettle's shell in steam service shows its pool's ports (WP8, option a): feed water under {@code FEED}, steam under
+     * {@code VAPOUR_OUTLET}, blowdown under {@code LIQUID_OUTLET}, each rate positive in its role's direction and negative
+     * where the stream runs the other way; the fuel and a nozzle with no stream give none.
+     */
+    @Test
+    void aSteamKettlesShellPortsTakeThePoolsRoles() {
+        var cell = new PhysicalFluidTopology.Position("minecraft:overworld", 0, 64, 0);
+        var stream = new FluidView.Port("x", 453.4, 10.17e5, 1.442, new double[][]{{0}, {80}, {0}}, new double[]{0, .0016, 0});
+        var in = new FluidView.VesselNozzle(cell, PhysicalFluidTopology.Direction.NORTH, true, true, stream, null);
+        var out = new FluidView.VesselNozzle(cell, PhysicalFluidTopology.Direction.NORTH, true, true, null, stream);
+        var idle = new FluidView.VesselNozzle(cell, PhysicalFluidTopology.Direction.NORTH, true, true, null, null);
+        var feed = ViewBuilder.poolPort(BoilerCut.Nozzle.FEEDWATER, in);
+        assertEquals("FEED", feed.role());
+        assertEquals(1.442, feed.massFlow());
+        assertEquals(453.4, feed.temperature());
+        assertEquals("VAPOUR_OUTLET", ViewBuilder.poolPort(BoilerCut.Nozzle.STEAM, out).role());
+        assertEquals(1.442, ViewBuilder.poolPort(BoilerCut.Nozzle.STEAM, out).massFlow());
+        assertEquals("LIQUID_OUTLET", ViewBuilder.poolPort(BoilerCut.Nozzle.BLOWDOWN, out).role());
+        assertEquals(-1.442, ViewBuilder.poolPort(BoilerCut.Nozzle.BLOWDOWN, in).massFlow(), "a blowdown taking in");
+        assertNull(ViewBuilder.poolPort(BoilerCut.Nozzle.FUEL, in));
+        assertNull(ViewBuilder.poolPort(BoilerCut.Nozzle.STEAM, idle));
+    }
 }
