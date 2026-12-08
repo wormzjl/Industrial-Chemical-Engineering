@@ -29,14 +29,16 @@ import java.util.Map;
  * ({@link ShellBoilers#boiler}) and its four nozzles compile as the unit's port nodes, each on the line piped to it: the
  * FEEDWATER from water at 105 °C and 20 bar, the VAPOUR_OUTLET to a void at 5 bar, the DRAIN (the bottom blowdown) to a void
  * at the ambient, the FUEL from methane at 3 bar. The drum is no island node; the feedwater fills it and the burner fires on
- * the methane its FUEL line brings, with no NO_FUEL and no account overdrawn.
+ * the methane its FUEL line brings, with no NO_FUEL and no account overdrawn. The empty drum fills at the feed's bound, twice
+ * its capacity (0.44 MW over about 2.4 MJ/kg: 0.37 kg/s), and the burner stays off under BOIL_DRY until the water passes
+ * LOW_LOW, half the level volume (about 1.3 m³): about 18 000 ticks, so the test waits up to 40 000.
  */
 @GameTestHolder("icheme_fluid_test")
 @PrefixGameTestTemplate(false)
 public final class ShellBoilerGameTests {
     private ShellBoilerGameTests() {}
 
-    @GameTest(template = "empty", timeoutTicks = 9000, batch = "shell-boiler")
+    @GameTest(template = "empty", timeoutTicks = 40000, batch = "shell-boiler")
     public static void aFuelFiredShellBoilerRegistersAsABoilerUnitAndFires(GameTestHelper helper) {
         var plant = AssemblyGameTests.plant(helper);
         var world = plant.world;
