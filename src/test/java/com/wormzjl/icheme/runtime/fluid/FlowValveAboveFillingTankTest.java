@@ -61,7 +61,51 @@ class FlowValveAboveFillingTankTest {
     }
 
     /** The world run to {@code end}: the upper and lower tanks' identities, the flow valve's largest committed flow and where. */
-    record Run(EventPathWorld w,long upper,long lower,double most,String where) {}
+    record Run(EventPathWorld w,long upper,long lower,double most,String where,List<Sample> samples,double massDrop) {}
+    /**
+     * The lower tank at one tick, from its island's committed graph and last result: the net flow into it and the
+     * generator's flow (kg/s), its pressure (Pa), mass (kg), liquid volume (m3) and level (m, the liquid's share of its
+     * volume over its level height), its liquid's density (kg/m3), the feed junction's pressure (Pa) and elevation (m), the
+     * tank's elevation, and the feed line's loss at the flow into the tank (Pa, {@link PipeResistance#pressureDrop} on the
+     * tank's liquid).
+     */
+    record Sample(long tick,double inflow,double generator,double tankPressure,double mass,double liquid,double level,double rho,
+                  double junctionPressure,double junctionZ,double tankZ,double loss,double lineRho) {
+        /** The static head from the junction to the tank's liquid surface: the feed line (junction to the tank's bottom) on
+         * the junction's stream, which stands in it ({@code StepEquations.columnEnds}: the donor's column), and the tank's
+         * level on its liquid. */
+        double head(){return lineRho*PassiveStepSolver.GRAVITY*(tankZ-junctionZ)+rho*PassiveStepSolver.GRAVITY*level;}
+        /** P(feed junction) - P(tank) - that head. */
+        double residual(){return junctionPressure-tankPressure-head();}
+        /** The same on the tank's liquid alone, rho g (surface - z_junction). */
+        double oneDensityResidual(){return junctionPressure-tankPressure-rho*PassiveStepSolver.GRAVITY*(tankZ+level-junctionZ);}
+    }
+    static final long[] SAMPLES={5_000,10_000,15_000,20_000};
+    static Sample sample(EventPathWorld w,long lower) {
+        for(var s:w.coordinator.observe()) {
+            var g=s.graph();int tank=-1;
+            for(int i=0;i<g.reservoirs().size();i++)if(g.reservoirs().get(i).id()==lower)tank=i;
+            if(tank<0||s.lastResult().isEmpty())continue;
+            var model=w.coordinator.model(s.id());double[] flows=s.lastResult().get().averageMassFlows();var node=g.reservoirs().get(tank);var st=node.state();
+            double inflow=0,generator=0,junctionP=Double.NaN,junctionZ=Double.NaN,loss=Double.NaN,lineRho=Double.NaN;
+            double liquid=st.condensedVolume(),level=liquid/node.inventory().volume()*node.inventory().levelHeight();
+            double rho=liquid>0?model.liquidMass(st)/liquid:Double.NaN;
+            for(int i=0;i<g.pipes().size();i++) {
+                var p=g.pipes().get(i);
+                if(g.reservoirs().get(p.first()).kind()==PassiveNetwork.NodeKind.GENERATOR)generator+=flows[i];
+                if(p.first()!=tank&&p.second()!=tank)continue;
+                double into=p.second()==tank?flows[i]:-flows[i];inflow+=into;
+                int other=p.second()==tank?p.first():p.second();
+                if(p.control() instanceof FlowControl.Passive&&g.reservoirs().get(other).junction()) {
+                    var js=g.reservoirs().get(other).state();junctionP=js.pressure();junctionZ=g.reservoirs().get(other).elevation();lineRho=js.mass()/js.volume();
+                    double mu=model.phaseViscosity(st,com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics.OIL,new com.wormzjl.icheme.science.fluid.transport.MixtureViscosity.Workspace(),null,model.defaultParticles());
+                    loss=0;if(Math.abs(into)>0&&rho>0)for(var section:p.sections())loss+=PipeResistance.pressureDrop(section,Math.abs(into),rho,mu);
+                }
+            }
+            return new Sample(w.ledger.onlineTick(),inflow,generator,st.pressure(),st.mass(),liquid,level,rho,junctionP,junctionZ,node.elevation(),loss,lineRho);
+        }
+        return null;
+    }
     static Run run(long end) {
         EventPathWorld.time=SimulationTime.of(SimulationTime.DEFAULT_FACTOR);
         var w=new EventPathWorld();
@@ -76,16 +120,18 @@ class FlowValveAboveFillingTankTest {
         w.runTo(930);long lower=block(w,0,1,1,Kind.RESERVOIR,NORTH,.1,nitrogenTank());
         w.runTo(937);block(w,0,0,0,Kind.VOID,EAST,.02,nitrogenTank());
         w.runTo(1234);block(w,0,3,1,Kind.PIPE,NORTH,.1,null);
-        double most=0;String where="";
+        double most=0,lastMass=Double.NaN,massDrop=0;String where="";var samples=new ArrayList<Sample>();
         while(w.held.isEmpty()&&w.ledger.onlineTick()<end) {
             w.tick();
             for(var s:w.coordinator.observe()) {
+                for(var n:s.graph().reservoirs())if(n.id()==lower){double m=n.empty()?0:n.state().mass();if(lastMass==lastMass)massDrop=Math.max(massDrop,lastMass-m);lastMass=m;}
                 if(s.lastResult().isEmpty())continue;var r=s.lastResult().get();var pipes=r.graph().pipes();var flows=r.averageMassFlows();
                 for(int i=0;i<pipes.size()&&i<flows.length;i++)
                     if(pipes.get(i).control() instanceof FlowControl.ControlValve v&&v.massControl()&&Math.abs(flows[i])>most){most=Math.abs(flows[i]);where="island "+s.id()+" at tick "+w.ledger.onlineTick();}
             }
+            for(long t:SAMPLES)if(w.ledger.onlineTick()==t){var sample=sample(w,lower);if(sample!=null){samples.add(sample);System.out.println("POCKET sample "+sample+" residual="+sample.residual()+" head="+sample.head()+" oneDensityResidual="+sample.oneDensityResidual());}}
         }
-        return new Run(w,upper,lower,most,where);
+        return new Run(w,upper,lower,most,where,samples,massDrop);
     }
     /** No hold; the flow valve never carried flow; the upper tank holds nothing. */
     static void assertQuiet(Run run) {
@@ -130,28 +176,36 @@ class FlowValveAboveFillingTankTest {
         assertTrue(seen,"the flow valve is on an island");
     }
 
-    /** The online tick the end-state run ends at: the world without the valve stood full at 13,161; a margin past it. */
+    /** The online tick the end-state run ends at. */
     static final long FULL_END=20_000;
-    /** A flow at or below this, kg/s, into the lower tank is a stopped fill. */
-    static final double STOPPED=1e-6;
+    /** The flow into the lower tank at the end, as a share of the generator's flow, below which the fill is at its tail. */
+    static final double TAIL_SHARE=.005;
+    /** The hydrostatic balance's tolerance, as a share of the static head ({@link Sample#head}). */
+    static final double BALANCE_SHARE=.01;
+    /** The largest fall of the lower tank's mass from one tick to the next that is rounding, kg. */
+    static final double MASS_ROUNDING=1e-6;
 
     /**
-     * The fill's end: the lower tank stops filling (expected by the diagnosis at about 2.3 to 2.4 bar, the generator then
-     * passing about 0.8 kg/s to the void), the valve still passes nothing and the upper tank stays empty.
+     * The fill's end. A fill against a compressing, condensing vapour space approaches its end asymptotically, so the
+     * flow into the lower tank decays and does not stop: it decays monotonically over ticks 5,000 to 20,000, ends below
+     * 0.5 % of the generator's flow, and the feed junction stands over the tank by the static head to the tank's surface
+     * plus the feed line's loss at that flow, within 1 % of the head; the tank's mass never falls; the valve still passes
+     * nothing and the upper tank stays empty. The head is the feed line's 1 m on the junction's stream, which stands in it
+     * (crude with 7.7 % vapour by volume at 2.3 bar, 770 kg/m3, measured), and the tank's level on its settled liquid
+     * (834 kg/m3): on the liquid alone the residual is -622 Pa against a 6 Pa loss (measured at tick 20,000). The
+     * diagnosis expected 2.3 to 2.4 bar with a 1 m head; the tank stands at 2.149 bar under 1.87 m.
      */
     @Test void fillEndsWithTheValvePassingNothing() {
         var run=run(FULL_END);print(run);
+        System.out.println("POCKET largest mass fall "+run.massDrop()+" kg");
         assertQuiet(run);
-        boolean seen=false;
-        for(var s:run.w().coordinator.observe()) {
-            var g=s.graph();int tank=-1;
-            for(int i=0;i<g.reservoirs().size();i++)if(g.reservoirs().get(i).id()==run.lower())tank=i;
-            if(tank<0)continue;seen=true;
-            double[] flows=s.lastResult().orElseThrow().averageMassFlows();
-            for(int i=0;i<g.pipes().size();i++){var p=g.pipes().get(i);if(p.first()!=tank&&p.second()!=tank)continue;
-                assertTrue(Math.abs(flows[i])<=STOPPED,"the line "+g.reservoirs().get(p.first()).id()+"->"+g.reservoirs().get(p.second()).id()+" at the lower tank carries "+flows[i]+" kg/s");}
-            System.out.println("POCKET lower tank P="+g.reservoirs().get(tank).state().pressure()+" Pa (expected by the diagnosis 2.3e5 to 2.4e5)");
-        }
-        assertTrue(seen,"the lower tank is on an island");
+        var s=run.samples();
+        assertEquals(SAMPLES.length,s.size(),"a sample at every sampled tick");
+        for(int i=1;i<s.size();i++)assertTrue(s.get(i).inflow()<s.get(i-1).inflow(),"the flow into the lower tank decays: "+s.get(i-1).inflow()+" kg/s at "+s.get(i-1).tick()+", "+s.get(i).inflow()+" at "+s.get(i).tick());
+        var end=s.getLast();
+        assertTrue(end.inflow()>=0&&end.inflow()<TAIL_SHARE*end.generator(),"the flow into the lower tank at the end, "+end.inflow()+" kg/s, is below 0.5 % of the generator's "+end.generator());
+        assertTrue(end.inflow()<s.get(1).inflow(),"below its value at tick 10,000");
+        assertEquals(end.loss(),end.residual(),BALANCE_SHARE*end.head(),"the hydrostatic balance: residual "+end.residual()+" Pa against the line's loss "+end.loss()+" Pa, head "+end.head()+" Pa");
+        assertTrue(run.massDrop()<=MASS_ROUNDING,"the lower tank's mass never falls: largest fall "+run.massDrop()+" kg");
     }
 }
