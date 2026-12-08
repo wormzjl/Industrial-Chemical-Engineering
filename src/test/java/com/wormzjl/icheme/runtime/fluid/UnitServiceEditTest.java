@@ -46,4 +46,75 @@ final class UnitServiceEditTest {
         long version=ledger.version();ledger.minted(new double[n]);
         assertEquals(version,ledger.version(),"an empty record books nothing");
     }
+
+    /**
+     * A generator booking's entries below 0 are what flowed out of the island back into the port: they return into its
+     * account, with the tags the tag pass booked into the port (follow-up of batch review F5). Arithmetic: the account's change
+     * is the booking's negative, component by component; its energy falls by the booking's signed energy; its tags lose the
+     * gift's and gain the return's. No clamp, no mint.
+     */
+    @Test void aGeneratorsReturnIsCreditedToItsAccount(){
+        var model=new EventPathWorld().model;var tags=model.tagModel();int n=model.components().size(),salts=tags.indexOf("dissolved_salts"),water=model.components().indexOf("Water"),other=water==0?1:0;
+        double[] held=new double[n];held[water]=10;held[other]=1;
+        var kept=tags.defaults(held);var kg=kept.kg();kg[salts][water]+=.02;kept=tags.set(kg);
+        double[] booking=new double[n];booking[water]=4;booking[other]=-.75;
+        var out=new double[tags.tagCount()][n];out[salts][water]=.005;var in=new double[tags.tagCount()][n];in[salts][other]=.001;
+        double[] before=held.clone();var minted=new double[n];int[] overdrawn={0};
+        var gift=PortAccounts.give(held,5e5,kept,booking,1.2e5,tags.set(out),tags.set(in),tags,(i,was,g)->overdrawn[0]++,minted);
+        for(int i=0;i<n;i++)assertEquals(before[i]-booking[i],gift.held()[i],1e-15*Math.max(1,before[i]),"component "+i+": the account less the booking");
+        assertEquals(.75,gift.back(),0);assertEquals(.75,gift.returned()[other],0);assertEquals(4,gift.given()[water],0);
+        assertEquals(5e5-1.2e5,gift.energy(),0,"the booking's signed energy");
+        assertEquals(0,gift.clamped());assertEquals(0,overdrawn[0]);for(double m:minted)assertEquals(0,m);
+        var after=gift.tags().kg();
+        for(int t=0;t<tags.tagCount();t++)for(int c=0;c<n;c++)assertEquals(kg[t][c]-out[t][c]+in[t][c],after[t][c],1e-18,"tag "+t+" on "+c);
+    }
+
+    /**
+     * The same through a running boiler ({@link BoilerOperationTest}'s rig): a blowdown booking that gives water and takes
+     * nitrogen back. The account changes by exactly the booking's negative in moles, energy and tags (the island's side is
+     * the booking), RETURNED counts it, nothing is minted or clamped, and the account as of the booking's start is what it
+     * was before the booking (its log carries the return).
+     */
+    @Test void aRunningBoilersGeneratorReturnClosesItsAccount(){
+        var w0=new EventPathWorld();double cap=BoilerOperationTest.capacity(w0);
+        var rig=BoilerOperationTest.rig(BoilerOperationTest.SMALL,.8*cap,java.util.Set.of(),true,BoilerOperationTest.TDS,2000e-6);
+        var w=rig.w;w.runTo(3000);var cut=w.boilers;var nozzle=BoilerCut.Nozzle.BLOWDOWN;
+        long node=BoilerCut.identity(rig.id,nozzle,true);
+        var island=w.coordinator.snapshots().stream().filter(s->s.graph().reservoirs().stream().anyMatch(r->r.id()==node)).findFirst().orElseThrow();
+        var own=w.coordinator.model(island.id()).components();var world=w.model.components();var tags=w.model.tagModel();
+        int water=world.indexOf("Water"),nitrogen=world.indexOf("Nitrogen"),ownWater=own.indexOf("Water"),ownNitrogen=own.indexOf("Nitrogen");
+        assertTrue(ownWater>=0&&ownNitrogen>=0,"the blowdown island carries water and nitrogen: "+own);
+        var h=cut.unit(rig.id).held(nozzle);var held=h.account().moles();double energy=h.account().energy();var kept=cut.tagsOf(h);
+        assertTrue(held[water]>0,"the blowdown account holds water: "+held[water]);
+        long start=w.ledger.onlineTick(),end=start+100;
+        var was=cut.asOf(rig.id,nozzle,start);
+        double gave=.25*held[water],back=.5,joule=3e3;
+        var moles=new double[own.size()];moles[ownWater]=gave;moles[ownNitrogen]=-back;
+        var ownTags=w.coordinator.model(island.id()).tagModel();int salts=ownTags.indexOf("dissolved_salts");
+        var out=new double[ownTags.tagCount()][own.size()];var in=new double[ownTags.tagCount()][own.size()];
+        out[salts][ownWater]=.25*kept.get(tags.indexOf("dissolved_salts"),water);in[salts][ownNitrogen]=1e-4;
+        var transfer=new com.wormzjl.icheme.science.fluid.network.ConservativeTransport.BoundaryTransfer(node,moles,joule,com.wormzjl.icheme.science.fluid.state.SolidInventory.EMPTY,0,
+                com.wormzjl.icheme.science.fluid.network.ConservativeTransport.BoundaryTransfer.Kind.EXCHANGE);
+        var exchange=com.wormzjl.icheme.science.fluid.network.ConservativeTransport.BoundaryTransfer.Kind.EXCHANGE;
+        var result=new com.wormzjl.icheme.science.fluid.network.PassiveIntervalSolver.Result(island.graph(),5,new double[0],1,0,0,java.util.List.of(transfer),java.util.Map.of(),java.util.List.of(),new double[0],new double[0],java.util.List.of(),java.util.List.of(),java.util.Map.of(),
+                java.util.List.of(new com.wormzjl.icheme.science.fluid.network.TagTransport.Boundary(node,exchange,ownTags.set(out),1),new com.wormzjl.icheme.science.fluid.network.TagTransport.Boundary(node,exchange,ownTags.set(in),-1)));
+        long returned=cut.returned(),overdrawn=cut.overdrawn();double clamped=cut.clamped();var constructed=w.ledger.snapshot().constructed().moles();
+        cut.booked(island.id(),island.graph(),start,end,result);
+        var a=cut.unit(rig.id).held(nozzle);var after=a.account().moles();var tagsAfter=cut.tagsOf(a).kg();var tagsBefore=kept.kg();
+        for(int i=0;i<world.size();i++){double expect=held[i]-(i==water?gave:i==nitrogen?-back:0);assertEquals(expect,after[i],1e-12*Math.max(1,held[i]),world.get(i)+": the account less the booking");}
+        assertEquals(energy-joule,a.account().energy(),1e-9*Math.max(1,Math.abs(energy)),"the account's energy less the booking's");
+        int ws=tags.indexOf("dissolved_salts");
+        for(int t=0;t<tags.tagCount();t++)for(int c=0;c<world.size();c++) {
+            double expect=tagsBefore[t][c]-(t==ws&&c==water?out[salts][ownWater]:0)+(t==ws&&c==nitrogen?in[salts][ownNitrogen]:0);
+            assertEquals(expect,tagsAfter[t][c],1e-15+1e-12*Math.abs(expect),"tag "+t+" on "+world.get(c));
+        }
+        assertEquals(returned+1,cut.returned(),"RETURNED counts the booking");
+        assertEquals(overdrawn,cut.overdrawn());assertEquals(clamped,cut.clamped(),0);
+        assertArrayEquals(constructed,w.ledger.snapshot().constructed().moles(),0,"nothing minted");
+        var as=cut.asOf(rig.id,nozzle,start);
+        for(int i=0;i<world.size();i++)assertEquals(was.moles()[i],as.moles()[i],1e-12*Math.max(1,was.moles()[i]),world.get(i)+": the account as of the booking's start");
+        assertEquals(was.energy(),as.energy(),1e-9*Math.max(1,Math.abs(was.energy())),"its energy as of the start");
+        var tw=was.tags().kg();var ta=as.tags().kg();
+        for(int t=0;t<tw.length;t++)for(int c=0;c<tw[t].length;c++)assertEquals(tw[t][c],ta[t][c],1e-15+1e-12*Math.abs(tw[t][c]),"its tag "+t+" on "+world.get(c)+" as of the start");
+    }
 }

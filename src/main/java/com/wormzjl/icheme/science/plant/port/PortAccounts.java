@@ -134,6 +134,58 @@ public final class PortAccounts {
     }
     /** What a void port's booking {@code n} (mol by component, below 0 into the void) sent back into its island: its entries above 0, which no account gave (REVERSED; booked as the port's MINT record, batch review F5). */
     public static double[] back(double[] n){var out=new double[n.length];for(int i=0;i<n.length;i++)out[i]=Math.max(0,n[i]);return out;}
+    /**
+     * The tags each port node of {@code moles} (its booking by node, mol on the world list {@code world}) moved over island
+     * {@code island}'s interval {@code result}, on the world axis {@code axis}, by direction: {@code [0]} out of the port into
+     * the island (the tag pass's +1 records), {@code [1]} out of the island into the port (its -1 records); either null for
+     * none. For an island whose every stock stands at its defaults (no tag pass), each part is its moles at the default
+     * profile. One path for the three cut units (follow-up of batch review F5: a generator's return and a void's back flow
+     * kept apart from its gift and its arrival).
+     */
+    public static java.util.Map<Long,com.wormzjl.icheme.science.solute.TagSet[]> tagsMoved(long island,List<String> own,List<String> world,
+            com.wormzjl.icheme.science.solute.TagModel axis,com.wormzjl.icheme.science.fluid.network.PassiveIntervalSolver.Result result,java.util.Map<Long,double[]> moles) {
+        var moved=new java.util.HashMap<Long,com.wormzjl.icheme.science.solute.TagSet[]>();
+        for(var b:result.tagBoundaries()) {
+            if(b.kind()!=com.wormzjl.icheme.science.fluid.network.ConservativeTransport.BoundaryTransfer.Kind.EXCHANGE||!moles.containsKey(b.nodeId()))continue;
+            var parts=moved.computeIfAbsent(b.nodeId(),k->new com.wormzjl.icheme.science.solute.TagSet[2]);int side=b.direction()>0?0:1;
+            var kg=tagsOnWorld(island,own,world,b.kg(),axis);parts[side]=parts[side]==null?kg:parts[side].plus(kg);
+        }
+        boolean defaults=result.tagBoundaries().isEmpty();
+        if(defaults)for(var node:result.graph().reservoirs())if(node.inventory().tags()!=null){defaults=false;break;}
+        if(defaults)for(var e:moles.entrySet())moved.put(e.getKey(),new com.wormzjl.icheme.science.solute.TagSet[]{axis.defaults(back(e.getValue())),axis.defaults(returned(e.getValue()))});
+        return moved;
+    }
+    /** A port booking {@code n}'s entries below 0, as amounts above 0: what flowed out of the island into the port. */
+    public static double[] returned(double[] n){var out=new double[n.length];for(int i=0;i<n.length;i++)out[i]=Math.max(0,-n[i]);return out;}
+
+    /**
+     * A generator port's account after one booking ({@link #give}): its moles, energy (J) and tags (null untagged); what it
+     * gave (the booking's entries above 0) and what flowed back into it (its entries below 0, as amounts above 0), mol by
+     * component; the moles its clamp made ({@link #take}); and {@code back}, the returned moles summed.
+     */
+    public record Gift(double[] held,double energy,com.wormzjl.icheme.science.solute.TagSet tags,double[] given,double[] returned,double clamped,double back) {}
+
+    /**
+     * Books generator port booking {@code n} on its account {@code held} (mol by component, in place), {@code energy} and tags
+     * {@code kept} (null: untagged), by one path for the three cut units (boiler, desalter, cooling tower; follow-up of batch
+     * review F5). A booking is what the island moved at the port, by component: above 0 out of the account into the island,
+     * below 0 out of the island into the port. The entries above 0 are taken ({@link #take}: a clamp is reported to
+     * {@code overdrawn} and added to {@code minted}); the entries below 0 return into the account, as the flow does. The
+     * energy is the booking's signed sum {@code joule} (above 0 into the island), so the return's energy is in it already. The
+     * tags are the tag pass's records at the node by direction: {@code out} (+1, into the island) leaves the account,
+     * {@code in} (-1, into the port) joins it. The island and the account close exactly in moles, energy and tags.
+     */
+    public static Gift give(double[] held,double energy,com.wormzjl.icheme.science.solute.TagSet kept,double[] n,double joule,
+                            com.wormzjl.icheme.science.solute.TagSet out,com.wormzjl.icheme.science.solute.TagSet in,
+                            com.wormzjl.icheme.science.solute.TagModel axis,Overdrawn overdrawn,double[] minted) {
+        var given=back(n);var returned=returned(n);
+        double clamped=take(held,given,overdrawn,minted),back=0;
+        for(int i=0;i<held.length;i++){held[i]+=returned[i];back+=returned[i];}
+        var tags=kept;
+        if(tags!=null&&out!=null)tags=axis.set(axis.less(tags.kg(),out.kg()));
+        if(tags!=null&&in!=null)tags=tags.plus(in);
+        return new Gift(held,energy-joule,tags,given,returned,clamped,back);
+    }
 
     /**
      * Debits {@code account} by {@code given} (mol by component on the account's list; a negative entry gives nothing):
