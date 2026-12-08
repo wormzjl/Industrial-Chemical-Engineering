@@ -1086,3 +1086,115 @@ at 0; the corpus sheet images write back unchanged (`FlowsheetFileTest`).
 - The run's kettle rating CHECK still compares the tubes with the subcooled feed's curve; sizing uses the bath.
 - No code guide update (WP11's); `simulator-units.md` and `simulator-sizing.md` need the tile, the service, the rows and the
   basis entry.
+
+## WP7 Cooling tower makeup and blowdown (2026-12-09, sub-thread of `steam generator works`, branch `claude/steam-wp7-8ccba3`)
+
+### Decisions
+- **M1 read false** [read]:
+  - A tower nozzle has no device of its own. Its cell is the vessel's (`Device.cells()` includes the port cells, `PhysicalFluidTopology.java:336`), and the ledger allows one device per cell (`WorldTopologyLedger.java:314`).
+  - The port lane takes only a void or a generator with one port (`Device` constructor, lines 189-191; `TopologyCompiler.fixed`). A rack lane takes only a plain pipe.
+  - A hidden in-line valve therefore needs new `Device` rules and changes to `across` and `joins` (WP5's hot file).
+- **T1 B's premise read false** [read]. The booked drain needs solver files and gives no level control.
+- **M2 taken by the main thread on 2026-12-08.** Each nozzle gets a port node and an account. MAKEUP's edge counts as SPRAY class. The cycle runs on the control cadence.
+- **Plan corrections, both accepted by the main thread:**
+  - (a) the makeup holds the basin's volume at its 1.0 m depth (`CoolingTower.BASIN_DEPTH = 2*1.5/3`), not 4/3 m;
+  - (b) the most blowdown is 0.02 × `referenceWater()` [cand], 5.1 kg/s on a 10 MW tower.
+- **Tower TDS (the main thread, 2026-12-08)** = `hardness` + `dissolved_salts` + 1.648 × (chlorine of `salt` + chlorine of `hydrolysable_chloride`), all on the basin's water.
+  - A boiler leaves hardness out. A basin does not boil, so its hardness leaves only with the blowdown.
+  - Intake water reads 220 mg/kg, 2.5 cycles at the default 550 mg/kg.
+
+### What was built
+- **`TowerLaws`** (science): the target and its range [cand] (550 mg/kg default; 250 to 5000 mg/kg settable; a saved 0 reads the default), `tds`, the most blowdown and the most makeup (0.02 and 0.04 × `referenceWater()` [cand]), the level (`basinVolume()`), and `blowdown`.
+  - The blowdown is `BoilerLaws.blowdownAtMost`, the boiler's body split out of `BoilerLaws.blowdown`, which is unchanged.
+  - HIGH_TDS is the boiler's rule: the blowdown at its most and the basin above 1.1 × target.
+- **`FluidDeviceSpec.towerTds`**: the player's blowdown target, appended to the tower's record behind `optional`.
+- **`TowerControls`**: the boiler's two inventory laws on a basin sample, paired with what moved since the last sample (WP3's lesson (d)):
+  - the makeup by the level law, inward;
+  - the blowdown by the salts law, outward;
+  - LEVEL_LOW when the basin is below 0.9 of its level with the makeup at its most.
+- **`TowerUnit`** (a fact; `TowerFacts`, right after `BoilerFacts`): the basin's identity, the four hidden ports and four accounts.
+  - The ports: `makeupIn`, a void at the MAKEUP nozzle; `makeupGive`, a generator on a SPRAY inside contact; `blowdownTake`, a void on a LIQUID inside contact; `blowdownOut`, a generator at the BLOWDOWN nozzle.
+  - The accounts: MAKEUP, GIVE, BLOWDOWN and OUT.
+  - Its cycle state goes in state format 57, after the boilers'.
+- **`TowerCut`** (`IslandCoordinator.Ports`), the boiler's rule: each account is written by one island and the cycle.
+  - Every port island ends its slices at the unit's 100-tick cycle tick (`inputThrough`) and starts none past a cycle that has not run (`ready`). The accounts and the basin's sample are therefore exact at the tick, with no logs.
+  - Once every port island is through the tick, the cycle moves MAKEUP whole into GIVE and BLOWDOWN whole into OUT, then decides.
+  - A void takes its rate in force. A generator gives its account over the time left to the next cycle, at the account's composition and energy per mole.
+  - BLOWDOWN_HELD: OUT holds more than 2 cycles of the most blowdown; the blowdown then stops.
+  - Each port island is woken at the cycle (`movedAt`), so a port island never certifies.
+- **Ledger and facts:**
+  - `WorldTopologyLedger` gets new methods only: `towers()`, `tower(id)`, `towerOf(port)`, `tower(unit)`, and `removeTower` (booked destroyed).
+  - Also in the ledger: the towers in `accountTags`, and the `Snapshot` component `towers`, with an overload that keeps the old constructor.
+  - The `FluidFacts` rebuild restates the accounts on the axis and keeps a tower's port ids while it is a tower. It removes the unit of a vessel that is no longer a tower, or whose ports are gone.
+  - `FluidCheckpointCodec`, three lines: `encodeTopology` passes `world.towers()`; the load path's merge of `TopologyState.towers()` (lines 284 and 296-297); and the `Snapshot` rebuild at line 310.
+
+### Port pressures [cand]
+- Outer void 0.8 bar, generators 5 bar, as the converter's. The basin's bottom stands at about 1.11 bar, so the blowdown void draws and a generator's valve alone sets its rate.
+- **Registration (after the WP5 release):**
+  - `FluidWorldAuthority.placeTower` registers the basin and its four hidden ports as one ledger event, then the unit.
+    - The blowdown void meets the basin by a LIQUID contact at its node, facing up. The makeup generator meets it by a SPRAY contact one row up, facing up.
+    - The outer void and generator stand in the port lanes of the WATER (makeup) and BLOWDOWN nozzle cells, facing out.
+    - A refresh keeps every identity, the contents, the tower settings and the blowdown target.
+  - `StructureRegistration`, own methods (`towerRole`, `towerServed`, `registerTower`, `towerDevices`) plus one branch each in `place`, `restoreBinding`, `refresh` and `unregister`. The two nozzles are also left out of `ports`.
+  - `CoolingTowerDesign.basinOutlet` draws WATER and BLOWDOWN on free cells of the outlet's wall, 2 m to each side, on both tower kinds. No existing nozzle moved.
+  - `TowerCut` joins the coordinator's ports, `portCompounds` and the growth.
+
+### Plan 3.8's numbers, recomputed on the model [measured]
+| | Plan 3.8 | Model (`TowerLawsTest`) | Run (`CoolingTowerRuntimeTest`, 1200 s mean) |
+|---|---|---|---|
+| Evaporation, kg/s | 4.1 | 3.6416 | 3.736 |
+| Blowdown, kg/s | 2.7 | 2.4277 | 2.511 |
+| Makeup, kg/s | 6.9 | 6.0693 | 6.259 |
+| Basin TDS, mg/kg | 550 | 550 | 550.0 |
+
+- **Plan 3.8's 4.1 kg/s is corrected.** It is 10 MW taken as latent heat alone. Merkel's rating with a Lewis number of one evaporates 3.64 kg/s (about 89 % of the latent share) for 239 kg/s returning at 308.15 K and leaving at 298.15 K, at the declared ambient (298.15 K, relative humidity 0.5). The rest of the heat leaves the water as sensible heat to the air.
+- The blowdown is `E / (n − 1)` at n = 550 / 220 = 2.5 cycles, and the makeup is `E + B`.
+- The run's rig takes 10.42 MW, not 10.0 (its basin water sits slightly cooler than the model's outlet). Its evaporation is 2.6 % above the model, and its blowdown and makeup follow, 3.4 % and 3.1 % above.
+
+### Moved references
+- None. `BoilerLaws.blowdown` keeps its arithmetic; its body moved into `blowdownAtMost`.
+
+### Payloads and formats
+- Facts schema 37, appended with no new number:
+  - `FluidDeviceSpec.towerTds`, after the tower's nine fields, behind `optional`;
+  - `TowerFacts`, right after `BoilerFacts`;
+  - corpus image `schema-37-towers`, written again with a non-empty unit.
+- State format 57, appended: `TowerUnit.State` after the boilers' state.
+- Wire protocol: no change.
+
+### Outside WP7's files
+- `IslandCoordinator.ports` re-weighs every island already registered (one line).
+  - A load registers its saved islands before the units' ports are wired, so their first deadline ignored `inputThrough`, the bound desalter, boiler and tower port islands put on their slices.
+  - On a reused GameTest world the scheduler check failed: island 5/7/8, deadline 1465 where 1385 was expected.
+  - Desalters and boilers carried the same latent fault.
+- `TowerCut.stage` and `install`: `placeTower` stages the unit before its event and installs it after. An island compiled by the event or later weighs the ports at once.
+
+### Premises read
+- `PassiveStepSolver.againstTower` (line 2553) refuses flow into a tower by any port but SPRAY. `TowerExchange.stream` sums every SPRAY edge [read]. `CoolingTowerPortsTest` proves it holds with no solver change [measured]:
+  - the makeup generator's edge meets the basin by a SPRAY port;
+  - the fill counts it;
+  - the blowdown takes the basin's tags;
+  - the run keeps up.
+- `IslandCoordinator` dispatches an island's next slice only after its bookings. `Ports.decide` runs at the end of every tick's due deadlines [read]. The cycle needs no scheduler kind of its own.
+- A tag boundary is a magnitude (`BoilerCut.credit`) [read; the first rig took it signed and diluted the basin].
+
+### Tests [measured]
+| Run | Commit | Classes | Result |
+|---|---|---|---|
+| `TowerLawsTest`, `TowerControlsTest`, `CoolingTowerPortsTest`, `CoolingTowerRuntimeTest`, `FluidFactsCompatTest` | `716bd26ba` | 5 | 4 + 3 + 1 + 10 + 37 passed; the corpus image `schema-37-towers` written again on its first run |
+| `select --since 7a5451791` (after the WP5 merge) | `3f16c8f94` | test 611, holdGates 7, equipmentGates 42 | `equipmentGates`: the layout's six failures were mine and are fixed in `d54a1256d` (revision, nozzle counts, facing table, chunk budgets, layout table) |
+| `select --since 3f16c8f94` | `d54a1256d` | test 562, holdGates 8, equipmentGates 42 | holdGates 94 passed; equipmentGates 423 passed; test 3596, 4 failed, none WP7's (below) |
+| GameTests `cooling-tower`, `fluid-persistence-certified`, `fluid-world-unloaded`, `fluid-property-reload` | `d54a1256d` | 4 | All 4 required tests passed |
+
+- **The four `test` failures are not WP7's.** No WP7 class is in their stacks; they fail the same at `3f16c8f94`.
+  - `SimulatorColumnsTest` (two methods) and `SizingPageTest`: the Chinese keys of WP3, WP4 and WP9 wait for the translation commit.
+  - `FluidCheckpointCodecTest.aStateNamesItsTagsSoAnAddedTagLoadsExactlyAndARemovedOneSendsTheLoadToTheFacts`: its test catalog has no `hardness` tag, which the `hardness_in_water` record (Q7 B) uses.
+- **Four `ProcessUnitTest` methods the lane leaves out** fail on other kinds when the whole class runs: `everyUnitsDecksAreWalkedAndLaddersClimbed`, `aColumnNozzleTakesTheLargestPipeItsPlaceClears`, `everyNozzleNeckAtItsLargestStandsClear` and `everyNozzleLeavesAFreeBlockForItsPipe`. The kinds are FLUID_CONVERTER, a column, STIRRED_REACTOR, GRATE_BOILER and MOTOR, never a tower.
+- **CoolingTowerRuntimeTest's rig:** a return port and a supply port stand for the heat load and carry the basin's water back to the spray at 308.15 K one slice later. Its mass and tags are exact. The basin fills at 553 mg/kg, because the makeup dilutes it by 3 mg/kg during the fill.
+
+### Left out
+- No GUI for the tower's blowdown target or the unit's readings (rates, alarms). `TowerCut.rates`, `alarms` and `sample` are there for a page.
+- No `en_us.json` keys: the alarms reuse the boiler's.
+- The salts law follows the inventory, so a basin filling at 1000 kg/s blows down at its most (the boiler's form). A start-up law on the concentration would save that water [candidate for the owner].
+- A save between a cycle tick's booking and its cycle loses that tick's sample; that cycle then keeps the rates in force (not exact for one cycle).
+- Equipment drawings for the two new nozzles are not checked in game. The layout table, the facing table and the free-block checks pass.
