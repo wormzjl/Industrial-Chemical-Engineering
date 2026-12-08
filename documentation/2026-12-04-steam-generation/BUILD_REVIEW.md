@@ -584,7 +584,7 @@ Start commit `ea70d168f` (the batch tip; the select base). Commits, in order:
 |---|---|---|---|
 | `EquipmentShape.Kind.SHELL_BOILER` | `steam/boiler.json` (`equipment_built` kind) | WP4 | not yet |
 | page `equipment_shell_boiler` (`pages.json`), its reference item, film and lines | `guide.json` step `boiler` | WP4 | not yet |
-| `FluidView.Boiler` with drum pressure, set in force and steam rate | the `deliver` hook | WP8 | not yet |
+| `FluidView.Boiler` with `pressure()` (Pa), `setInForce()` (Pa), `steamRate()` (kg/s) (the main thread's names, 2026-12-09) | the `deliver` hook | WP8 | not yet |
 | the boiler page's help tour (`tours.json`) | plan 3.12 | WP8 (proposed) | not yet |
 | the kettle's steam service (`KettleDesign.service`), its words "bypass" and "drum pressure" | step `kettle` (the page exists now) | WP5 | not yet |
 | the tower's float valve and blowdown valve, "makeup" | step `towers` | WP7 | not yet |
@@ -604,8 +604,8 @@ Start commit `ea70d168f` (the batch tip; the select base). Commits, in order:
 
 ### Open points
 
-- **The photo.** The chapter shows the `start` photo (a flare stack) for now: `PhotoCoverageTest` needs one, and a new
-  one is a download (parent's decision, asked).
+- **The photo is missing.** The chapter shows the `start` photo (a flare stack); `PhotoCoverageTest` needs one. The
+  main thread's decision (2026-12-09): option B, no download; the owner approves a download of a boiler photo in person.
 - **The renders.** `SteamRender` (`renderTutorialGuide -PtutorialGuideOnly=steam`) waits for WP4's page, like every
   guide render.
 - **The code guide** (`tutorial.md`): the criteria list, the chapter count and the test counts (`GuideCoverageTest` 13,
