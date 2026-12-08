@@ -3598,6 +3598,7 @@
   "gui.icheme.flowsheet.port.oil": "Oil",
   "gui.icheme.flowsheet.port.water": "Aqueous phase",
   "gui.icheme.flowsheet.port.brine": "Brine",
+  "gui.icheme.flowsheet.port.blowdown": "Blowdown",
   "gui.icheme.flowsheet.port.wash": "Wash water",
   "gui.icheme.flowsheet.port.liquid": "Liquid",
   "gui.icheme.flowsheet.port.feed": "Feed",

@@ -115,7 +115,7 @@ final class SteamGeneratorUnitTest {
     @Test void aFixedFeedSetsTheSteam() {
         var units = List.of(new Flowsheet.Unit("M", "mixer", "M-101", 0, 0, Params.none()), new Flowsheet.Unit("B", "shell_boiler", "B-101", 0, 0, params(DOOR)));
         var streams = new ArrayList<Flowsheet.Stream>();
-        streams.add(new Flowsheet.Stream("w", "w", null, new Flowsheet.End("M", "in"), water(2, FEED_TEMPERATURE, FEED_PRESSURE)));
+        streams.add(new Flowsheet.Stream("w", "w", null, new Flowsheet.End("M", "in/1"), water(2, FEED_TEMPERATURE, FEED_PRESSURE)));
         streams.add(new Flowsheet.Stream("feed", "feed", new Flowsheet.End("M", "out"), new Flowsheet.End("B", "feed"), null));
         streams.add(new Flowsheet.Stream("steam", "steam", new Flowsheet.End("B", "steam"), null, null));
         streams.add(new Flowsheet.Stream("blowdown", "blowdown", new Flowsheet.End("B", "blowdown"), null, null));
@@ -158,8 +158,8 @@ final class SteamGeneratorUnitTest {
                 + " \"delivery\": 10e5, \"pressure\": 10.2e5, \"tds\": 3000e-6}");
         var units = List.of(new Flowsheet.Unit("E", "kettle", "E-101", 0, 0, door));
         var streams = new ArrayList<Flowsheet.Stream>();
-        streams.add(new Flowsheet.Stream("hot", "hot", null, new Flowsheet.End("E", "tube_in"), water(10, 573.15, 100e5)));
-        streams.add(new Flowsheet.Stream("cooled", "cooled", new Flowsheet.End("E", "tube_out"), null, null));
+        streams.add(new Flowsheet.Stream("hot", "hot", null, new Flowsheet.End("E", "tube_a"), water(10, 573.15, 100e5)));
+        streams.add(new Flowsheet.Stream("cooled", "cooled", new Flowsheet.End("E", "tube_b"), null, null));
         streams.add(new Flowsheet.Stream("feed", "feed", null, new Flowsheet.End("E", "feed"), water(1, FEED_TEMPERATURE, FEED_PRESSURE)));
         streams.add(new Flowsheet.Stream("steam", "steam", new Flowsheet.End("E", "gas"), null, null));
         streams.add(new Flowsheet.Stream("blowdown", "blowdown", new Flowsheet.End("E", "liquid"), null, null));

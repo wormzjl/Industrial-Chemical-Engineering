@@ -135,7 +135,8 @@ final class SizingFactsFile {
         basis.addProperty("design_flow", facts.basis().designFlow());
         basis.addProperty("line_length", facts.basis().lineLength());
         basis.addProperty("pa_fall", facts.basis().paFall());
-        basis.addProperty("water_hardness", facts.basis().waterHardness());
+        // Written only off the intake's, so a sheet on the intake's water writes what it wrote before (WP9).
+        if (facts.basis().waterHardness() != DesignBasis.DEFAULT.waterHardness()) basis.addProperty("water_hardness", facts.basis().waterHardness());
         json.add("basis", JsonFields.beside(basis, facts.basisUnknown()));
         var units = new JsonObject();
         facts.units().forEach((id, unit) -> {
