@@ -20,7 +20,8 @@ public final class InventoryControl {
     /**
      * The actuated volume flow that brings {@code volume} to {@code desired} over {@code horizon}. {@code previous} is the
      * volume at the earlier sample, {@code elapsed} (> 0) seconds before; NaN when there is no earlier sample.
-     * {@code meanFlow} is the actuated stream's mean volume flow over those {@code elapsed} seconds. A reading that has
+     * {@code meanFlow} is the actuated stream's net mean volume flow over those {@code elapsed} seconds, in its actuated
+     * direction: below 0 where the stream ran back on net (a cooling tower's makeup whose port took flow back). A reading that has
      * not advanced since the earlier sample has no balance (a zero interval): the caller holds the output in force, the
      * best estimate there is, and does not call this.
      */
@@ -38,7 +39,6 @@ public final class InventoryControl {
                 || sampled && !(elapsed > 0)
                 || volume < 0
                 || desired < 0
-                || meanFlow < 0
                 || elapsed < 0
                 || !(horizon > 0))
             throw new IllegalArgumentException("Invalid inventory control sample");

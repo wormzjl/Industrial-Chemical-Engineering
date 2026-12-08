@@ -19,13 +19,14 @@ public record TowerUnit(long id,long makeupIn,long makeupGive,long blowdownTake,
     public enum Account{MAKEUP,GIVE,BLOWDOWN,OUT}
     /**
      * The cycle's engine state (state format 57, after the boilers'): its next cycle's tick; the makeup and blowdown rates in
-     * force, kg/s; the basin's sample at the last decision (null for none); the mass the makeup gave into the basin and the
-     * dissolved solids the blowdown took out since that decision, kg; the GIVE and OUT accounts' mass as the last cycle left
+     * force, kg/s; the basin's sample at the last decision (null for none); the makeup's net mass into the basin since that
+     * decision, kg, signed (below 0 where more flowed back into its port than it gave), and the dissolved solids the blowdown
+     * took out since then, kg; the GIVE and OUT accounts' mass as the last cycle left
      * them, kg (each generator's plan gives its basis over a cycle).
      */
     public record State(long nextCycle,double makeup,double blowdown,TowerControls.Sample sample,double given,double taken,double giveBasis,double outBasis) {
         public State {
-            if(!Double.isFinite(makeup)||makeup<0||!Double.isFinite(blowdown)||blowdown<0||!Double.isFinite(given)||given<0||!Double.isFinite(taken)||taken<0
+            if(!Double.isFinite(makeup)||makeup<0||!Double.isFinite(blowdown)||blowdown<0||!Double.isFinite(given)||!Double.isFinite(taken)||taken<0
                     ||!Double.isFinite(giveBasis)||giveBasis<0||!Double.isFinite(outBasis)||outBasis<0)throw new IllegalArgumentException("Invalid tower cycle state");
         }
     }

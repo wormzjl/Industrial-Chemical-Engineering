@@ -347,6 +347,40 @@ class CoolingTowerRuntimeTest {
         audit(p);
     }
 
+    /**
+     * Batch review G1: a net return into the makeup's generator since the last decision leaves the makeup's net mass below
+     * 0. The unit saves that (signed) state, a save reads it back, and a cut that loads it decides on it: the level law pairs
+     * the basin's change with the signed net makeup.
+     */
+    @Test void aNetReturnIntoTheMakeupSavesLoadsAndDecides(){
+        var p=new Plant(true,true,false,553e-6);
+        p.runTo(6000);
+        assertTrue(p.filledAt>0,"the basin fills");
+        var w=p.w;long island=w.registry.owner(p.give);var graph=w.coordinator.observe(island).graph();var own=w.coordinator.model(island).components();
+        double given=w.ledger.tower(p.basin).state().given(),back=given+20;int water=own.indexOf("Water");
+        var n=new double[own.size()];n[water]=-back/w.coordinator.model(island).molecularWeights()[water];
+        var transfer=new ConservativeTransport.BoundaryTransfer(p.give,n,-back*4186*35,com.wormzjl.icheme.science.fluid.state.SolidInventory.EMPTY,0,ConservativeTransport.BoundaryTransfer.Kind.EXCHANGE);
+        long now=w.ledger.onlineTick();
+        p.towers.booked(island,graph,now,now+1,new PassiveIntervalSolver.Result(graph,.05,new double[0],1,0,0,List.of(transfer),java.util.Map.of(),List.of(),new double[0],new double[0],List.of(),List.of(),java.util.Map.of()));
+        var state=w.ledger.tower(p.basin).state();
+        System.out.printf(java.util.Locale.ROOT,"WP7_G1 given_before=%.3f returned=%.3f given_after=%.3f returned_count=%d%n",given,back,state.given(),p.towers.returned());
+        assertEquals(given-back,state.given(),1e-9*back,"the makeup's net mass, signed");
+        assertTrue(state.given()<0,"a net return: below 0");
+        assertEquals(1,p.towers.returned(),"RETURNED counts it");
+        var saved=FluidCheckpointCodec.decodeTopology(FluidCheckpointCodec.encodeTopology(w.ledger.snapshot()),w.ledger.onlineTick(),k->w.model).towers().get(p.basin);
+        assertEquals(state,saved.state(),"the signed state reads back");
+        // A cut that loads the saved unit decides on it.
+        w.ledger.tower(saved);
+        var loaded=new TowerCut(w.ledger,w.coordinator,w.registry::owner,w.model);
+        w.coordinator.ports(IslandCoordinator.Ports.both(IslandCoordinator.Ports.both(w.cut,loaded),p.load()));
+        long cycle=state.nextCycle();
+        p.runTo(cycle+2*TowerCut.CYCLE_TICKS);
+        var after=w.ledger.tower(p.basin).state();var rates=loaded.rates(p.basin);
+        System.out.printf(java.util.Locale.ROOT,"WP7_G1 loaded next=%d->%d makeup=%.4f blowdown=%.4f%n",cycle,after.nextCycle(),rates[0],rates[1]);
+        assertTrue(after.nextCycle()>cycle,"the loaded cut decided");
+        assertTrue(Double.isFinite(rates[0])&&rates[0]>=0&&Double.isFinite(rates[1])&&rates[1]>=0,"its rates: "+rates[0]+", "+rates[1]);
+    }
+
     /** The unit's audit: each stream's accounts hold exactly what its void took less what its generator gave, in mass and hardness. */
     private static void audit(Plant p){
         var u=p.w.ledger.tower(p.basin);var mw=p.w.model.molecularWeights();int hard=p.w.model.tagModel().indexOf("hardness");

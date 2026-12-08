@@ -31,7 +31,10 @@ public final class TowerControls {
         /** The salts' concentration, kg per kg of liquid water; 0 for a dry basin. */
         public double concentration(){return liquidWater>0?salts/liquidWater:0;}
     }
-    /** What the actuated streams carried since the last sample: the makeup's volume in (m³) and the salts the blowdown took out (kg). */
+    /**
+     * What the actuated streams carried since the last sample: the makeup's net volume in (m³, signed: below 0 where more
+     * flowed back into its port than it gave) and the salts the blowdown took out (kg).
+     */
     public record Booked(double makeupVolume,double blowdownSalts) {
         public static final Booked NONE=new Booked(0,0);
     }
@@ -66,7 +69,7 @@ public final class TowerControls {
         // The makeup: the level law on the liquid's volume, paired with the makeup's volume since the last sample.
         double makeup=0;
         if(makeupBuilt) {
-            double decision=InventoryControl.target(Math.max(0,now.liquidVolume()),TowerLaws.level(tower),sampled?Math.max(0,booked.makeupVolume())/elapsed:0,
+            double decision=InventoryControl.target(Math.max(0,now.liquidVolume()),TowerLaws.level(tower),sampled?booked.makeupVolume()/elapsed:0,
                     sampled?Math.max(0,before.liquidVolume()):Double.NaN,elapsed,horizon,false);
             double density=now.density()>0?now.density():1000;
             makeup=TowerLaws.makeup(decision,density,tower);
