@@ -332,12 +332,13 @@ final class Placement {
     }
     /**
      * The set pressure a newly fitted pressure safety valve starts at on a device with {@code spec}: the default, or just
-     * above its blanketing valve's vent pressure or a desalter's control pressure (D1) where that is higher; 0 where none fits.
+     * above its blanketing valve's vent pressure, or 1.1 times its pressure set (a desalter's control pressure, D1; a boiler's
+     * stored drum set, steam generation batch WP3: {@link FluidDeviceSpec#pressureSet}) where that is higher; 0 where none fits.
      */
     static double fittedRelief(FluidDeviceSpec spec) {
         double set=FluidDeviceSpec.DEFAULT_RELIEF;
         if(spec.blanket()>0)set=Math.max(set,Math.ceil(com.wormzjl.icheme.science.fluid.network.GasBlanket.ventPressure(spec.blanket())*1.1/1000)*1000);
-        if(spec.controlPressure()>0)set=Math.max(set,Math.ceil(spec.controlPressure()*1.1/1000)*1000);
+        if(spec.pressureSet()>0)set=Math.max(set,Math.ceil(spec.pressureSet()*1.1/1000)*1000);
         return spec.reliefTakes(set)?set:0;
     }
     /**

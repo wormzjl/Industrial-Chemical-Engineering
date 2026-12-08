@@ -6,8 +6,8 @@ a hot stream or a column pumparound. A shell boiler is fired by solid fuel, fuel
 a makeup float valve and a blowdown valve. The batch adds a Field Guide chapter.
 
 Status: decided 2026-12-04. The owner took every recommendation of plan section 7 (S1 to S6, T1 A, Q1 to Q6). Refreshed
-against main 0.40.4 on 2026-12-08. Building since 2026-12-08 on `claude/advisor-fable-e02a62`: WP1, WP2 and WP12 merged
-into it, WP3 under way, WP4 to WP11 to come; nothing in main. Open: Q7 and the `hardness_in_water` record (plan sections
+against main 0.40.4 on 2026-12-08. Building since 2026-12-08 on `claude/advisor-fable-e02a62`: WP1, WP2, WP3 and WP12
+merged into it, WP4 to WP11 to come; nothing in main. Open: Q7 and the `hardness_in_water` record (plan sections
 7.5 and 3.1a), each awaiting the owner. Q8 decided: A.
 
 ## Documents
@@ -144,6 +144,15 @@ into it, WP3 under way, WP4 to WP11 to come; nothing in main. Open: Q7 and the `
   on the worker) and on the meter, the intake's line unchanged; selected tests and 5 pollution GameTests green. The
   flare's water tags follow its water (decision C: a flare drops practically none; an out flare's free water to the
   foot is left to a later package). Review in `BUILD_REVIEW.md`, WP12.
+- 2026-12-08: WP3 built on `claude/goofy-wescoff-65144b` (`a8056c5db` to `83306c713`): the boiler unit, a cut unit
+  with four nozzles, its steam table on a worker, the eight-step cycle, its alarms, its wall's M8, its facts and state
+  (format 57) and the corpus image `schema-37-boilers`. Plan corrections: `S_cap` and the firing on the network datum,
+  the steam port's rate held from its last credit. On the main thread's decision (option B) its outlet islands run
+  uncertified, as the desalter's do; a certified steam line held after a valve edit, a follow-up package. Review in
+  `BUILD_REVIEW.md`, WP3.
+- 2026-12-08: WP3's level law fixed (`7d771f8f9`): it paired the level's change with the last cycle's feed and
+  alternated (1.27 and 0.17 kg/s on 0.68); now the feed holds within 0.5 % and the drum its set. The due GameTests
+  (12 batches) passed. Review in `BUILD_REVIEW.md`, WP3, (d).
 
 ## Code areas (planned)
 
@@ -163,7 +172,10 @@ into it, WP3 under way, WP4 to WP11 to come; nothing in main. Open: Q7 and the `
 
 - The owner's answers: Q7 (pre-existing: hot neutral water under the acid chloride onset) and the
   `hardness_in_water` record.
-- The build: WP2 to WP12 (plan sections 8 and 8a), on a batch branch; WP1 built (`BUILD_REVIEW.md`), not merged.
+- The build: WP2 and WP4 to WP12 (plan sections 8 and 8a), on a batch branch; WP1 and WP3 built (`BUILD_REVIEW.md`), not
+  merged.
+- The follow-up "cut-unit outlets never certify" (`BUILD_REVIEW.md`, WP3): both units' self-wake and a certified line's
+  hold after an edit.
 - The soil's anchors to read at their sources: the USGS salinity classes and the USDA soil reaction classes (plan
   section 10).
 - Two papers (plan section 10) to put κ on data.

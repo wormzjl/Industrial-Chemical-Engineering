@@ -130,14 +130,18 @@ public final class Integrity {
      * any island, so each cycle hands its table's state as a node value, on the table's own compound list, read as a
      * vessel's island node is.
      */
-    private record Unit(PassiveNetwork.Reservoir node, List<String> compounds, com.wormzjl.icheme.science.solute.TagModel tags, long end) {
+    private record Unit(PassiveNetwork.Reservoir node, List<String> compounds, com.wormzjl.icheme.science.solute.TagModel tags, long end, double metal) {
     }
 
     private final Map<Long, Unit> units = new HashMap<>();
 
-    /** Desalter unit {@code id}'s contents as {@code node}, on {@code model}'s list, at its cycle of online tick {@code end}. */
-    void unitBooked(long id, PassiveNetwork.Reservoir node, com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics model, long end) {
-        units.put(id, new Unit(node, model.components(), model.tagModel(), end));
+    /**
+     * Unit {@code id}'s contents as {@code node}, on {@code model}'s list, at its cycle of online tick {@code end}, with the
+     * mid-wall metal temperature {@code metalTemperature}, K, of a fired boiler's heated wall (steam generation batch, WP3, S6;
+     * 0 for none: a desalter's, a kettle's). The wall's inside rate is then the larger of the digest's and M8 at that metal.
+     */
+    void unitBooked(long id, PassiveNetwork.Reservoir node, com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics model, long end, double metalTemperature) {
+        units.put(id, new Unit(node, model.components(), model.tagModel(), end, Double.isFinite(metalTemperature) ? metalTemperature : 0));
     }
 
     private static final class Record {
@@ -783,6 +787,13 @@ public final class Integrity {
                 var u = units.get(id);
                 if (u.end <= w.evaluated) continue;
                 evaluate(id, w, new View(u));
+                // A fired boiler's heated wall (WP3, S6): M8 on its mid-wall metal, where it passes the digest's rate.
+                var held = u.metal() > 0 ? topology.active().get(id) : null;
+                double hot = held == null ? 0 : CorrosionLaw.overheating(held.spec().metallurgy(), u.metal());
+                if (hot > w.inside) {
+                    w.inside = Math.min(hot, CorrosionLaw.MAX_RATE);
+                    w.corrodingInside = Mechanism.OVERHEATING;
+                }
                 w.evaluated = u.end;
                 last = id;
                 done++;

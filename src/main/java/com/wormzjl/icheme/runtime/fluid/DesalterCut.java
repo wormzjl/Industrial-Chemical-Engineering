@@ -52,14 +52,12 @@ public final class DesalterCut implements IslandCoordinator.Ports {
     static final double TRACE_KG=1e-6;
     /** A planned mass within this share of the one a reader read leaves its plan where it stands (no wake). */
     static final double DEADBAND=com.wormzjl.icheme.science.fluid.network.PassiveStepSolver.VALVE_DEADBAND;
-    private static final long BASE=Long.MIN_VALUE/128;
-    private static final long RELIEF_BASE=BASE/2;
 
     /**
      * The compiled node of desalter {@code desalter}'s {@code nozzle}: its line's end ({@code far}). The vessel's side ({@code far}
      * false) was island D's near node in the island cut and is no node of a unit; its identity stays reserved.
      */
-    public static long identity(long desalter,Nozzle nozzle,boolean far){return BASE+8*desalter+2L*nozzle.ordinal()+(far?0:1);}
+    public static long identity(long desalter,Nozzle nozzle,boolean far){return UnitPorts.identity(desalter,nozzle.ordinal(),far);}
     /** A port node: its desalter and its nozzle; {@code far} always true for a unit's node. */
     public record Port(long desalter,Nozzle nozzle,boolean far) {
         /** Whether it gives into its line (an outlet's); else it takes from it (an inlet's). */
@@ -69,14 +67,13 @@ public final class DesalterCut implements IslandCoordinator.Ports {
     }
     /** The port node {@code node} names, or null for any other node (a unit has only far nodes). */
     public static Port port(long node) {
-        if(node<BASE+8||node>=BASE/2)return null;
-        long x=node-BASE;if(x%2!=0)return null;
-        return new Port(x/8,Nozzle.values()[(int)(x%8)/2],true);
+        int slot=UnitPorts.slot(node);if(slot<0)return null;
+        return new Port(UnitPorts.device(node),Nozzle.values()[slot],true);
     }
     /** A fitted safety outlet's boundary is separate from the four process accounts. */
-    public static long reliefPort(long desalter){return RELIEF_BASE+desalter;}
+    public static long reliefPort(long desalter){return UnitPorts.reliefPort(desalter);}
     /** The desalter owning this safety outlet boundary, or zero for another node. */
-    public static long reliefOwner(long node){return node>RELIEF_BASE&&node<RELIEF_BASE/2?node-RELIEF_BASE:0;}
+    public static long reliefOwner(long node){return UnitPorts.reliefOwner(node);}
     /** Whether {@code r} is a desalter unit: a vessel with grids (option O-a (a1): every one; one with no set takes nothing). */
     public static boolean cut(WorldTopologyLedger.Registration r){return r!=null&&r.device().kind()==TopologyCompiler.Kind.RESERVOIR&&r.spec().gridArea()>0;}
     /** The pressure a port node stands at, Pa: its vessel's set {@code set} (the ambient where it has none). */
@@ -337,10 +334,12 @@ public final class DesalterCut implements IslandCoordinator.Ports {
     private static List<Port> writers(Port p) {
         return p.nozzle==Nozzle.WASH?List.of(new Port(p.desalter,Nozzle.CRUDE,true)):List.of();
     }
+    /** The desalter port node {@code node} names, or null for any other node: a boiler's port is its own cut's (steam generation batch, WP3). */
+    private Port mine(long node){var p=port(node);return p!=null&&!BoilerCut.boiler(topology,p.desalter)?p:null;}
     @Override public boolean ready(long island,PassiveNetwork graph,long start) {
         boolean ready=true;
         for(var node:graph.reservoirs()) {
-            var p=port(node.id());if(p==null)continue;
+            var p=mine(node.id());if(p==null)continue;
             // Every cycle through the slice's start has run: it takes from the inlets' accounts and credits the outlets'.
             if(!operation.cycledThrough(p.desalter,start))ready=false;
             for(var w:writers(p)) {
@@ -360,13 +359,13 @@ public final class DesalterCut implements IslandCoordinator.Ports {
      */
     @Override public long inputThrough(long island,PassiveNetwork graph,long committed) {
         long through=Long.MAX_VALUE;
-        for(var node:graph.reservoirs()){var p=port(node.id());if(p!=null&&p.generator())through=Math.min(through,DesalterOperation.cycleAfter(p.desalter,committed));}
+        for(var node:graph.reservoirs()){var p=mine(node.id());if(p!=null&&p.generator())through=Math.min(through,DesalterOperation.cycleAfter(p.desalter,committed));}
         return through;
     }
     @Override public Map<Long,PortPlan> plans(long island,PassiveNetwork graph,IslandClock.Slice slice) {
         Map<Long,PortPlan> plans=null;
         for(var node:graph.reservoirs()) {
-            var p=port(node.id());if(p==null)continue;
+            var p=mine(node.id());if(p==null)continue;
             asked.merge(island,slice.startTick(),Math::max);
             var plan=plan(island,node,p,topology.active().get(p.desalter),slice);
             if(plan!=null){if(plans==null)plans=new HashMap<>();plans.put(node.id(),plan);}
@@ -461,7 +460,7 @@ public final class DesalterCut implements IslandCoordinator.Ports {
      * both outlets' islands at once.
      */
     public Set<String> compounds(long node) {
-        var p=port(node);if(p==null||!p.generator())return Set.of();
+        var p=mine(node);if(p==null||!p.generator())return Set.of();
         var found=new TreeSet<String>();found.add(com.wormzjl.icheme.science.thermo.phase.CubicPhaseEvaluator.WATER);
         var u=topology.desalter(p.desalter);if(u==null)return found;
         for(var h:u.holdings()){var held=h.account().moles();for(int i=0;i<held.length;i++)if(held[i]>0)found.add(axis.get(i));}
@@ -471,13 +470,13 @@ public final class DesalterCut implements IslandCoordinator.Ports {
     /** What the island's port nodes took and gave over {@code start} to {@code end}: an arrival into an account, a gift out of it. */
     @Override public void booked(long island,PassiveNetwork graph,long start,long end,PassiveIntervalSolver.Result result) {
         if(end<=start)return;
-        boolean holds=false;for(var node:graph.reservoirs())if(port(node.id())!=null){holds=true;break;}
+        boolean holds=false;for(var node:graph.reservoirs())if(mine(node.id())!=null){holds=true;break;}
         if(!holds)return;
         booked.merge(island,end,Math::max);
         Map<Long,double[]> moles=null;Map<Long,Double> energy=null;Map<Long,SolidInventory> solids=null;
         var own=coordinator.model(island).components();
         for(var b:result.boundaries()) {
-            if(b.kind()!=ConservativeTransport.BoundaryTransfer.Kind.EXCHANGE||port(b.nodeId())==null)continue;
+            if(b.kind()!=ConservativeTransport.BoundaryTransfer.Kind.EXCHANGE||mine(b.nodeId())==null)continue;
             if(moles==null){moles=new TreeMap<>();energy=new HashMap<>();solids=new HashMap<>();}
             var sum=moles.computeIfAbsent(b.nodeId(),id->new double[axis.size()]);var n=PortAccounts.onWorld(island,own,axis,b.moles());for(int i=0;i<n.length;i++)sum[i]+=n[i];
             energy.merge(b.nodeId(),b.totalEnergyJoule(),Double::sum);solids.merge(b.nodeId(),b.solids(),SolidInventory::plus);
@@ -495,7 +494,7 @@ public final class DesalterCut implements IslandCoordinator.Ports {
             if(defaults)for(var node:result.graph().reservoirs())if(node.inventory().tags()!=null){defaults=false;break;}
             if(defaults)for(var e:moles.entrySet()){var n=e.getValue().clone();for(int i=0;i<n.length;i++)n[i]=Math.abs(n[i]);moved.put(e.getKey(),tags.defaults(n));}
         }
-        for(var e:moles.entrySet())credit(port(e.getKey()),e.getValue(),energy.get(e.getKey()),solids.get(e.getKey()),moved.get(e.getKey()),start,end);
+        for(var e:moles.entrySet())credit(mine(e.getKey()),e.getValue(),energy.get(e.getKey()),solids.get(e.getKey()),moved.get(e.getKey()),start,end);
         operation.booked();
     }
     /** Books one node's transfer into its nozzle's account, logs it, and dates a wake for each reader whose plan it moves. */

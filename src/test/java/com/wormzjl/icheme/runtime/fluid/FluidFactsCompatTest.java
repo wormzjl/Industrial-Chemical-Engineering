@@ -165,6 +165,7 @@ class FluidFactsCompatTest {
         towerLane(world);
         substation(world);
         gridSeamLanes(world);
+        boilerUnit(world);
         world.runTo(world.ledger.onlineTick()+20);return world;
     }
     /** A rack lane's position: a lane number that is not a running column's port ({@code PORT_LANE}), seam lanes 16 and 17 included. */
@@ -231,6 +232,48 @@ class FluidFactsCompatTest {
         unit=unit.with(DesalterCut.Nozzle.CRUDE,new DesalterUnit.Held(new com.wormzjl.icheme.science.plant.column.ColumnCycle.Account(crude,-3.4e7),none,new AccountTags(new TreeMap<>(Map.of("salt",crudeSalt)))))
                 .withContents(new DesalterUnit.Held(new com.wormzjl.icheme.science.plant.column.ColumnCycle.Account(held,-1.4e9),none,new AccountTags(new TreeMap<>(Map.of("salt",heldSalt)))));
         world.ledger.desalter(unit);
+    }
+    /**
+     * Fluid facts schema 37, appended (batch 2026-12-04-steam-generation, WP3): a fired boiler, 1 m³, its boiler facts in its
+     * spec (2 MW, fuel, delivery 1000 kPa, set 1020 kPa, 3000 mg/kg, limit 0.9), and its unit: its feedwater account and its
+     * drum hold water with dissolved salts and hardness on the water, its wall 0.25 kg of scale and its burning item 1.5 MJ.
+     * The image {@code schema-37-boilers} holds them.
+     */
+    private static void boilerUnit(EventPathWorld world) {
+        var node=new PhysicalFluidTopology.Position(EventPathWorld.DIM,0,64,-100);
+        var faces=List.of(Direction.WEST,Direction.NORTH,Direction.SOUTH,Direction.EAST);
+        var ports=new ArrayList<PhysicalFluidTopology.Port>();
+        for(var n:BoilerCut.Nozzle.values())ports.add(new PhysicalFluidTopology.Port(node,faces.get(n.ordinal()),n.port));
+        long id=world.placeBoiler(node,ports,com.wormzjl.icheme.science.fluid.network.VesselGeometry.prism(1,1),
+                new FluidDeviceSpec.Boiler(20,2e6,FluidDeviceSpec.Heater.FUEL,10e5,10.2e5,3000e-6,.9));
+        world.runTo(world.ledger.onlineTick()+20);
+        var list=world.model.components();int water=list.indexOf("Water");
+        double[] feed=new double[list.size()],held=new double[list.size()],feedSalt=new double[list.size()],heldSalt=new double[list.size()],heldHard=new double[list.size()];
+        feed[water]=300;feedSalt[water]=.0006;held[water]=32000;heldSalt[water]=1.7;heldHard[water]=1.1;
+        var none=com.wormzjl.icheme.science.fluid.state.SolidInventory.EMPTY;
+        var unit=BoilerUnit.empty(id,list.size())
+                .with(BoilerCut.Nozzle.FEEDWATER,new DesalterUnit.Held(new com.wormzjl.icheme.science.plant.column.ColumnCycle.Account(feed,-1.1e7),none,new AccountTags(new TreeMap<>(Map.of("dissolved_salts",feedSalt)))))
+                .withContents(new DesalterUnit.Held(new com.wormzjl.icheme.science.plant.column.ColumnCycle.Account(held,-1.0e9),none,new AccountTags(new TreeMap<>(Map.of("dissolved_salts",heldSalt,"hardness",heldHard)))))
+                .withScale(.25).withHeatLeft(1.5e6);
+        world.ledger.boiler(unit);
+    }
+    /** The boiler units (facts schema 37, WP3): by unit, each account in nozzle order then the contents, its moles, energy and tags by id, then its scale and heat left. */
+    private static String boilers(WorldTopologyLedger.Snapshot world) {
+        var text=new StringBuilder();
+        for(var e:new TreeMap<>(world.boilers()).entrySet()) {
+            if(text.length()>0)text.append(';');
+            text.append(e.getKey()).append('=');
+            var holdings=e.getValue().holdings();
+            for(int k=0;k<holdings.size();k++) {
+                var h=holdings.get(k);
+                if(k>0)text.append('|');
+                text.append(Arrays.toString(h.account().moles())).append('@').append(h.account().energy()).append(h.tags()==null?"":h.tags().totals().toString());
+            }
+            text.append('/').append(e.getValue().scaleKg()).append('/').append(e.getValue().heatLeft());
+            var b=world.active().get(e.getKey());
+            if(b!=null)text.append('/').append(b.spec().boiler());
+        }
+        return text.toString();
     }
     /** The substations' buffer units (facts schema 37, brief 18): by identity, its origin and its rated power, W. */
     private static String buffers(WorldTopologyLedger.Snapshot world) {
@@ -1350,7 +1393,7 @@ class FluidFactsCompatTest {
 
     private static final Path CORPUS=Path.of("src/test/resources/compat/fluid");
     /** The newest corpus image: this build's facts schema with every section and name appended to it so far (the grid rack's, last). */
-    private static final String NEWEST="schema-37-grid";
+    private static final String NEWEST="schema-37-boilers";
     /** A package label for hand-written facts rows. */
     private static final String CORPUS_PACKAGE="icheme:tjl20_methane_nitrogen";
     /** A batch still's facts (schema 16) survive an exact load and a facts-only rebuild, every field as saved. */
@@ -1598,7 +1641,8 @@ class FluidFactsCompatTest {
      * into the corpus. A section appended to the current schema adds an image beside it and leaves it as it was (rules/saves.md:
      * a facts change adds a corpus image): {@code schema-37-buffers} holds the buffer units (control system brief 18), and
      * {@code schema-37}, written before them, reads none; {@code schema-37-grid} holds a grid rack's seam lanes (registry
-     * lanes 16 and 17) and its frame {@code GRID}. The newest image ({@link #NEWEST}) must exist.
+     * lanes 16 and 17) and its frame {@code GRID}; {@code schema-37-boilers} a boiler's facts and its unit (steam generation
+     * batch, WP3). The newest image ({@link #NEWEST}) must exist.
      */
     @Test void everyCorpusImageRebuildsFromItsFactsToItsRecordedTotals() throws IOException {
         assertTrue(NEWEST.equals("schema-"+FluidFacts.SCHEMA)||NEWEST.startsWith("schema-"+FluidFacts.SCHEMA+"-"),"the newest corpus image "+NEWEST+" is of facts schema "+FluidFacts.SCHEMA);
@@ -1644,6 +1688,8 @@ class FluidFactsCompatTest {
                 assertEquals(expected.getProperty("desalters",""),desalters(ledger),folder+": desalter units");
                 // An image written before the buffers section (control system brief 18) reads no buffer unit.
                 assertEquals(expected.getProperty("buffers",""),buffers(ledger),folder+": buffer units");
+                // An image written before the boilers section (steam generation batch, WP3) reads no boiler unit.
+                assertEquals(expected.getProperty("boilers",""),boilers(ledger),folder+": boiler units");
                 long vessels=rebuilt.checkpoint().islands().stream().flatMap(e->e.snapshot().graph().reservoirs().stream()).filter(n->n.kind()==PassiveNetwork.NodeKind.RESERVOIR).count();
                 assertEquals(Long.parseLong(expected.getProperty("rigid","0")),rigid(rebuilt.checkpoint()),folder+": rigid vessels");
                 assertEquals(expected.getProperty("vacuumPumps",""),vacuumPumps(ledger),folder+": vacuum pumps");
@@ -1684,6 +1730,7 @@ class FluidFactsCompatTest {
         props.setProperty("demisters",Long.toString(demisters(loaded.world().orElseThrow())));
         props.setProperty("desalters",desalters(loaded.world().orElseThrow()));
         props.setProperty("buffers",buffers(loaded.world().orElseThrow()));
+        props.setProperty("boilers",boilers(loaded.world().orElseThrow()));
         props.setProperty("vessels",Long.toString(contents(loaded.checkpoint()).values().stream().filter(v->v instanceof PassiveNetwork.Inventory).count()));
         props.setProperty("rigid",Long.toString(rigid(loaded.checkpoint())));
         props.setProperty("vacuumPumps",vacuumPumps(loaded.world().orElseThrow()));

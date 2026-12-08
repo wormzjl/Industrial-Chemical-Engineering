@@ -22,7 +22,10 @@ public enum EquipmentAlarm {
     // A fluid converter's (batch 2026-11-12-fluid-conversion, W4): its status's four, and its tanks' level thresholds.
     NO_RULE("NO RULE"), OFF_SPEC("OFF SPEC"), SOURCE_EMPTY("SOURCE EMPTY"), DESTINATION_FULL("DESTINATION FULL"), LEVEL_HIGH("LEVEL HIGH"), LEVEL_LOW("LEVEL LOW"),
     // A flare's (batch 2026-11-28-engine-equipment-tweaks): hydrocarbon liquid reaches its tip.
-    LIQUID_CARRYOVER("LIQUID CARRYOVER");
+    LIQUID_CARRYOVER("LIQUID CARRYOVER"),
+    // A boiler unit's (steam generation batch, WP3): the blowdown at its most with the drum's dissolved salts over the target,
+    // the blowdown line taking nothing, the drum above P_high.
+    HIGH_TDS("HIGH DISSOLVED SOLIDS"), BLOWDOWN_HELD("BLOWDOWN HELD"), DRUM_PRESSURE_HIGH("DRUM PRESSURE HIGH");
 
     public final String text;
 
@@ -46,6 +49,8 @@ public enum EquipmentAlarm {
      * the last cadence ({@link ElectricStores#bufferAlarms}).
      */
     public static final List<EquipmentAlarm> BUFFER = List.of(NO_POWER, LEVEL_LOW, OVER_CAPACITY);
+    /** A boiler unit's alarms (steam generation batch, plan section 3.3): its own three, then those it reuses. */
+    public static final List<EquipmentAlarm> BOILER = List.of(HIGH_TDS, BLOWDOWN_HELD, DRUM_PRESSURE_HIGH, LEVEL_LOW, BOIL_DRY, NO_FUEL, NO_POWER, FLAME_OUT);
     /** The charge, a share of its capacity, under which a substation raises LEVEL LOW. */
     public static final double LOW_CHARGE = .2;
 
