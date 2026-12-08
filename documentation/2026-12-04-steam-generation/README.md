@@ -156,6 +156,8 @@ the main thread on 2026-12-08 (the owner: "decide by yourself tonight"); a Fable
 - 2026-12-09: WP6 built on `claude/steam-wp6-d165e1` (`ec9e8da7c` to `67987184c`): `PA_KETTLE`, `coolerKinds`, the column's
   `owed`, `taken` and kettle gate (one 20 K approach on the draw tray, D2 B), the simulator's pumparound kettle; the unit's
   `COLUMN` source waits for WP5. Review in `BUILD_REVIEW.md`, WP6.
+- 2026-12-09: WP6 D2 C and D4 (`2cc39302f`, `5ea1a69f9`): the kettle takes what the pumparound's stream gives down to
+  T_sat + 5 K (the sizer keeps 20 K as a design margin); the cooler kinds on the column choices' wire, protocol `icheme-41`.
 
 ## Code areas (planned)
 
