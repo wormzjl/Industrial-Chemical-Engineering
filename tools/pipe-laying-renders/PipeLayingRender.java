@@ -11,8 +11,11 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
@@ -22,7 +25,7 @@ import java.util.regex.Pattern;
  * with the mod's sprites, back faces culled.
  *
  * <p>Args: {@code scene outPrefix [views]}; scenes {@code tier}, {@code exits}, {@code lowered}, {@code corner},
- * {@code widths}, {@code stacked}, {@code tower} and {@code preview} (see the README). Views as StorageRender: front, back, left, right, top, iso, iso2,
+ * {@code widths}, {@code stacked} and {@code tower} (see the README). Views as StorageRender: front, back, left, right, top, iso, iso2,
  * iso3, low. Run from the worktree root.
  */
 public class PipeLayingRender {
@@ -65,17 +68,6 @@ public class PipeLayingRender {
         highZ = Math.max(highZ, z + 1);
     }
 
-    /** Polygons drawn as the placement preview draws them: translucent in {@code rgb}. */
-    private static void ghost(int x, int y, int z, List<Mesh.Polygon> polygons, int rgb) {
-        var added = new ArrayList<Triangle>();
-        for (var polygon : polygons) add(added, polygon, x, y, z);
-        for (var t : added) TRIANGLES.add(new Triangle(t.p(), t.uv(), t.normal(), t.material(), rgb));
-        lowX = Math.min(lowX, x);
-        lowZ = Math.min(lowZ, z);
-        highX = Math.max(highX, x + 1);
-        highZ = Math.max(highZ, z + 1);
-    }
-
     /** A rack lane on {@code position} at {@code level}, of size {@code code}, with these arms, joined where {@code joined}. */
     private static RackGeometry.Lane lane(int position, int level, int code, int arms, int joined) {
         return new RackGeometry.Lane(RackGeometry.option(position, level), RackGeometry.width(PipeSizes.outsideOf(code)), arms, joined, code);
@@ -88,7 +80,14 @@ public class PipeLayingRender {
 
     /** A rack cell's lanes as the chunk model draws them, each with its spool pair where {@link RackGeometry#spool} puts one, {@code along} blocks along the run. */
     private static void lanes(RackGeometry.Rack frame, List<RackGeometry.Lane> lanes, int x, int y, int z, int along) {
-        for (var lane : lanes) place(x, y, z, RackGeometry.lane(frame, lane, RackGeometry.spool(frame, lane, along)));
+        for (var lane : lanes) {
+            place(x, y, z, RackGeometry.lane(frame, lane, RackGeometry.spool(frame, lane, along)));
+            if (frame.grid()) {
+                var obstacles = RackGeometry.flangeObstacles(frame, lanes, List.of(), 0, lane, null);
+                var flanges = RackGeometry.gridFlanges(frame, lane, x, y, z, obstacles);
+                place(x, y, z, RackGeometry.gridFlangePolygons(frame, lane, flanges, RenderDetail.NORMAL));
+            }
+        }
     }
 
     /** A rack cell's steel as the chunk model draws it ({@link RackGeometry#polygons}), its members kept for -Dclash. */
@@ -126,41 +125,6 @@ public class PipeLayingRender {
         }
         int facing = joints == 0 ? EAST : Integer.numberOfTrailingZeros(joints);
         place(x, y, z, LineGeometry.polygons(new Key(Kind.PIPE, facing, joints, code, faces, 0, false, offsets)));
-    }
-
-    /**
-     * A group of bare racks from a layout: levels split by '/', rows (z) by ';', one character per cell along x: N, S, E,
-     * W a rack placed looking that way (lower case: sneaking), '.' none. Placed in reading order, levels first, each shaped
-     * once by {@link RackGeometry#placed} and framed by {@link RackGeometry#steel}, as the block and its entity do in a
-     * world. Returns the frames by cell.
-     */
-    private static Map<String, RackGeometry.Rack> grid(String layout) {
-        int[][] steps = {{0, -1, 0}, {0, 1, 0}, {0, 0, -1}, {0, 0, 1}, {-1, 0, 0}, {1, 0, 0}};
-        var shaped = new java.util.LinkedHashMap<String, RackGeometry.Rack>();
-        var levels = layout.split("/");
-        for (int y = 0; y < levels.length; y++) {
-            var rows = levels[y].split(";");
-            for (int z = 0; z < rows.length; z++)
-                for (int x = 0; x < rows[z].length(); x++) {
-                    char c = rows[z].charAt(x);
-                    int look = "..NSWE".indexOf(Character.toUpperCase(c));
-                    if (look < 2) continue;
-                    int[] at = {x, y, z};
-                    RackGeometry.Neighbours around = face -> shaped.get((at[0] + steps[face][0]) + "," + (at[1] + steps[face][1]) + "," + (at[2] + steps[face][2]));
-                    shaped.put(x + "," + y + "," + z, RackGeometry.placed(around, look, Character.isLowerCase(c)));
-                }
-        }
-        var out = new java.util.TreeMap<String, RackGeometry.Rack>();
-        for (var e : shaped.entrySet()) {
-            var at = Arrays.stream(e.getKey().split(",")).mapToInt(Integer::parseInt).toArray();
-            RackGeometry.Neighbours around = face -> shaped.get((at[0] + steps[face][0]) + "," + (at[1] + steps[face][1]) + "," + (at[2] + steps[face][2]));
-            var rack = e.getValue();
-            int along = rack.facing() >= 4 ? at[0] : at[2];
-            var frame = RackGeometry.framed(rack, RackGeometry.steel(around, rack, along, 0), RackGeometry.BEAM_TOP);
-            out.put(e.getKey(), frame);
-            frame(frame, List.of(), at[0], at[1], at[2]);
-        }
-        return out;
     }
 
     /**
@@ -492,30 +456,181 @@ public class PipeLayingRender {
     }
 
     /**
-     * The placement preview (owner D4) as the client draws it, beside what stands: at x 0 a level look on the ground (a
-     * horizontal rack facing east); at x 3 a steep look (a tower facing east); at x 6 a tower three blocks tall, built,
-     * and the preview of the next block on it (the tower goes on, whatever the look); at x 9 a cell the rack cannot take,
-     * red. Each preview's steel from its neighbours, its row's bars and its marks (position 0 and the facing's arrow).
+     * A power cable from the least air cooler's FE gland (heading north: the gland faces north, 1.2 m up, off the cable
+     * grid's centre) down to a supply block on the ground three cells east. {@code -Dcable=current}: every joint between
+     * two cable cells at its face's centre, so the entry cell takes the whole offset and the turn ({@code cable-route}
+     * draws the router's points).
      */
-    private static void preview() {
-        var world = new java.util.HashMap<String, RackGeometry.Rack>();
-        for (int y = 0; y < 3; y++) world.put("6," + y + ",0", new RackGeometry.Rack(EAST, RackGeometry.VERTICAL));
-        for (int y = 0; y < 3; y++) cell(world, 6, y, 0);
-        int[][] at = {{0, 0}, {3, 0}, {6, 3}, {9, 0}};
-        boolean[] steep = {false, true, false, true};
-        for (int i = 0; i < at.length; i++) {
-            int x = at[i][0], y = at[i][1];
-            var shape = RackGeometry.placed(around(world, x, y, 0), EAST, steep[i], false);
-            world.put(x + "," + y + ",0", shape);
-            var frame = framed(world, x, y, 0, List.of());
-            world.remove(x + "," + y + ",0");
-            var preview = RackGeometry.preview(frame);
-            boolean refused = i == 3;
-            int red = 0xFF5555;
-            ghost(x, y, 0, preview.frame(), refused ? red : 0xB0D8FF);
-            ghost(x, y, 0, preview.row(), refused ? red : 0xE6F2FF);
-            ghost(x, y, 0, preview.marks(), refused ? red : 0xFFB020);
+    private static void cableGland(String form) {
+        var design = UnitDesign.of(EquipmentShape.Kind.AIR_COOLER);
+        double size = design.minSize();
+        int length = design.defaultLength(size);
+        var shape = EquipmentShape.designed(EquipmentShape.Kind.AIR_COOLER, size, length, EquipmentShape.Heading.NORTH, design.defaultSupport(size, length), ProcessUnit.Bank.ONE);
+        var socket = SocketGeometry.power(shape);
+        double[] centre = {socket.x(), socket.y(), socket.z()}, outward = LineGeometry.step(socket.face());
+        // The cooler's parts near the gland: its leg and the service case.
+        for (var polygon : ShapeRasterizer.renderPlacedBody(shape, RenderDetail.NORMAL)) {
+            double[] p = polygon.positions();
+            boolean near = true;
+            for (int v = 0; v < polygon.size(); v++)
+                if (Math.abs(p[3 * v] - centre[0]) > .9 || p[3 * v + 1] > 2.2 || Math.abs(p[3 * v + 2] - centre[2]) > .9) near = false;
+            if (near) add(TRIANGLES, polygon, 0, 0, 0);
         }
+        var medium = CableMedium.POWER;
+        int cx = (int) Math.floor(centre[0]), cy = (int) Math.floor(centre[1]), cz = (int) Math.floor(centre[2] - .075) - 1;
+        // -Du=<steps>: the gland moved sideways to that offset in its cell (1/32 m), as other kinds' glands sit.
+        if (System.getProperty("u") != null) centre[0] = cx + .5 + Integer.getInteger("u") / 32.0;
+        for (var polygon : SocketGeometry.polygons(centre, outward, false, medium, RenderDetail.NORMAL)) add(TRIANGLES, polygon, 0, 0, 0);
+        int u = (int) Math.round((centre[0] - cx - .5) * 32), v = (int) Math.round((centre[1] - cy - .5) * 32);
+        var entry = new ConduitGeometry.Key(0, 0, medium).connect(SOUTH, u, v);
+        var at = entry.point(SOUTH);
+        double[] end = {cx + at[0] - centre[0], cy + at[1] - centre[1], cz + at[2] - centre[2]};
+        for (var polygon : ConduitGeometry.lead(outward, end, outward, medium)) add(TRIANGLES, polygon, centre[0], centre[1], centre[2]);
+        // The run from the gland: its entry cell, the cell under it, one cell east; then the supply's centred socket.
+        int[] in = {SOUTH, UP, WEST}, out = {DOWN, EAST, EAST};
+        // -Dexit=<face 1, 4 or 5>: the entry cell turns up, west or east instead, and one cell runs on that way.
+        int exit = Integer.getInteger("exit", DOWN);
+        if (exit != DOWN) {
+            in = new int[]{SOUTH, exit ^ 1};
+            out = new int[]{exit, exit};
+        }
+        // -Dfront=true: the supply stands in front of the gland (north), so the second turn is square to the sideways offset.
+        boolean front = Boolean.getBoolean("front");
+        if (front) {
+            in = new int[]{SOUTH, UP, SOUTH};
+            out = new int[]{DOWN, NORTH, NORTH};
+        }
+        int[] between = new int[in.length - 1];
+        var run = new LinkedHashMap<List<Integer>, ConduitGeometry.Key>();
+        var marked = new HashSet<List<Integer>>();
+        for (int i = 0; i < in.length; i++) {
+            var key = i == 0 ? entry : new ConduitGeometry.Key(0, 0, medium).connect(in[i], step(between[i - 1]), step(between[i - 1] >> 5));
+            key = i < between.length ? key.connect(out[i], step(between[i]), step(between[i] >> 5)) : key.connect(out[i], 0, 0);
+            var to = LineGeometry.STEPS[exit];
+            if (exit != DOWN) run.put(List.of(cx + i * to[0], cy + i * to[1], cz + i * to[2]), key);
+            else {
+                var cell = List.of(cx + (i == 2 && !front ? 1 : 0), cy - (i == 0 ? 0 : 1), cz - (i == 2 && front ? 1 : 0));
+                run.put(cell, key);
+                if (i == 2) marked.add(cell);
+            }
+        }
+        placeCables(run, marked);
+        if (exit != DOWN) return;
+        var supply = new Mesh();
+        supply.block(front ? new double[]{cx + .5, cy - .5, cz - 1.5} : new double[]{cx + 2.5, cy - .5, cz + .5}, new double[]{.5, 0, 0}, new double[]{0, .5, 0}, new double[]{0, 0, .5}, Mesh.Material.MACHINE);
+        for (var polygon : LineGeometry.overhanging(supply)) add(TRIANGLES, polygon, 0, 0, 0);
+        lowX = cx - 1;
+        highX = cx + 3;
+        lowZ = cz;
+        highZ = cz + 2;
+    }
+
+    /**
+     * A power cable from the least air cooler's FE gland (as {@code cable-gland}; {@code -Du}, {@code -Dv} move the gland in its
+     * cell) through the cells {@code -Dfaces} names: each cell's leaving face, from the gland's cell on; the last cell ends at
+     * a centred joint, with a supply block after it where {@code -Dsupply=true}. {@code -Dcable=current}: centred joints.
+     * {@code solved}: the points {@link SubBlockRoute#solve} chooses. Either way each cell is drawn by
+     * {@link ConduitGeometry#polygons} of its real key, the built mesh.
+     */
+    private static int[] append(int[] values, int value) {
+        var out = Arrays.copyOf(values, values.length + 1);
+        out[values.length] = value;
+        return out;
+    }
+
+    private static void cableRoute(String form, String faces) {
+        var design = UnitDesign.of(EquipmentShape.Kind.AIR_COOLER);
+        double size = design.minSize();
+        int length = design.defaultLength(size);
+        var shape = EquipmentShape.designed(EquipmentShape.Kind.AIR_COOLER, size, length, EquipmentShape.Heading.NORTH, design.defaultSupport(size, length), ProcessUnit.Bank.ONE);
+        var socket = SocketGeometry.power(shape);
+        double[] centre = {socket.x(), socket.y(), socket.z()}, outward = LineGeometry.step(socket.face());
+        boolean moved = System.getProperty("u") != null || System.getProperty("v") != null;
+        if (!moved)
+            for (var polygon : ShapeRasterizer.renderPlacedBody(shape, RenderDetail.NORMAL)) {
+                double[] p = polygon.positions();
+                boolean near = true;
+                for (int k = 0; k < polygon.size(); k++)
+                    if (Math.abs(p[3 * k] - centre[0]) > .9 || p[3 * k + 1] > 2.2 || Math.abs(p[3 * k + 2] - centre[2]) > .9) near = false;
+                if (near) add(TRIANGLES, polygon, 0, 0, 0);
+            }
+        var medium = CableMedium.POWER;
+        int cx = (int) Math.floor(centre[0]), cy = (int) Math.floor(centre[1]), cz = (int) Math.floor(centre[2] - .075) - 1;
+        if (System.getProperty("u") != null) centre[0] = cx + .5 + Integer.getInteger("u") / 32.0;
+        if (System.getProperty("v") != null) centre[1] = cy + .5 + Integer.getInteger("v") / 32.0;
+        for (var polygon : SocketGeometry.polygons(centre, outward, false, medium, RenderDetail.NORMAL)) add(TRIANGLES, polygon, 0, 0, 0);
+        int u = (int) Math.round((centre[0] - cx - .5) * 32), v = (int) Math.round((centre[1] - cy - .5) * 32);
+        int first = (u & 31) | (v & 31) << 5;
+        var at = new ConduitGeometry.Key(0, 0, medium).connect(SOUTH, u, v).point(SOUTH);
+        double[] end = {cx + at[0] - centre[0], cy + at[1] - centre[1], cz + at[2] - centre[2]};
+        for (var polygon : ConduitGeometry.lead(outward, end, outward, medium)) add(TRIANGLES, polygon, centre[0], centre[1], centre[2]);
+        var leaving = Arrays.stream(faces.split(",")).mapToInt(Integer::parseInt).toArray();
+        int n = leaving.length;
+        int[] in = new int[n];
+        for (int i = 0; i < n; i++) in[i] = i == 0 ? SOUTH : leaving[i - 1] ^ 1;
+        double od = medium.outside();
+        int[] between = switch (form) {
+            // -Dfree=true: the far end takes the cable at any point of its face (an open end, or a block with no fixed terminal).
+            case "solved" -> Boolean.getBoolean("free") ? SubBlockRoute.solve(append(in, leaving[n - 1] ^ 1), append(leaving, -1), first, 0, od)
+                    : SubBlockRoute.solve(in, leaving, first, 0, od);
+            default -> new int[n - 1];
+        };
+        int[] cell = {cx, cy, cz};
+        var run = new LinkedHashMap<List<Integer>, ConduitGeometry.Key>();
+        int bends = 0, mitres = 0;
+        double least = 9;
+        for (int i = 0; i < n; i++) {
+            int pin = i == 0 ? first : between[i - 1], pout = i < between.length ? between[i] : 0;
+            var key = new ConduitGeometry.Key(0, 0, medium).connect(in[i], step(pin), step(pin >> 5)).connect(leaving[i], step(pout), step(pout >> 5));
+            run.put(List.of(cell[0], cell[1], cell[2]), key);
+            var to = LineGeometry.STEPS[leaving[i]];
+            for (int k = 0; k < 3; k++) cell[k] += to[k];
+        }
+        placeCables(run, Set.of());
+        int crossed = 0, reach = 0;
+        for (var e : run.entrySet()) {
+            var c = e.getKey();
+            var b = SubBlockRoute.bends(e.getValue(), (dx, dy, dz) -> run.get(List.of(c.get(0) + dx, c.get(1) + dy, c.get(2) + dz)));
+            if (b == null) continue;
+            if (b.crossedA()) crossed++;
+            if (b.crossedB()) crossed++;
+            reach = Math.max(reach, Math.max(b.reachA(), b.reachB()));
+            for (int r : b.radii()) {
+                bends++;
+                if (r / 128.0 < 1.05 * od / 2) mitres++;
+                least = Math.min(least, r / 128.0);
+            }
+            System.out.printf(java.util.Locale.ROOT, "  cell %s: drawn radii %s (1/128 m), reach %d/%d, crossed %b/%b%n", c, Arrays.toString(b.radii()), b.reachA(), b.reachB(), b.crossedA(), b.crossedB());
+        }
+        System.out.printf(java.util.Locale.ROOT, "%s: points %s, drawn %d bends, %d ball corners, least radius %.6f m, %d crossed face sides, furthest reach %d/128 m%n",
+                form, Arrays.toString(between), bends, mitres, least, crossed, reach);
+        if (Boolean.getBoolean("supply")) {
+            var supply = new Mesh();
+            supply.block(new double[]{cell[0] + .5, cell[1] + .5, cell[2] + .5}, new double[]{.5, 0, 0}, new double[]{0, .5, 0}, new double[]{0, 0, .5}, Mesh.Material.MACHINE);
+            for (var polygon : LineGeometry.overhanging(supply)) add(TRIANGLES, polygon, 0, 0, 0);
+        }
+        lowX = cx - 1;
+        highX = cx + 3;
+        lowZ = cz - 1;
+        highZ = cz + 2;
+    }
+
+    /**
+     * Draws a run's cable cells as the chunk model does: each with the bends the run's cells beside it allow
+     * ({@link SubBlockRoute#bends}); a cell outside the run (a rack, a socket) lends nothing.
+     */
+    private static void placeCables(Map<List<Integer>, ConduitGeometry.Key> run, Set<List<Integer>> marked) {
+        for (var e : run.entrySet()) {
+            var c = e.getKey();
+            var bends = SubBlockRoute.bends(e.getValue(), (dx, dy, dz) -> run.get(List.of(c.get(0) + dx, c.get(1) + dy, c.get(2) + dz)));
+            place(c.get(0), c.get(1), c.get(2), ConduitGeometry.polygons(e.getValue(), marked.contains(c), bends));
+        }
+    }
+
+    /** The signed step of a packed point's low five bits. */
+    private static int step(int packed) {
+        int value = packed & 31;
+        return value >= 16 ? value - 32 : value;
     }
 
     private static Meet meet(int face, RackGeometry.Rack rack, RackGeometry.Lane lane) {
@@ -538,10 +653,6 @@ public class PipeLayingRender {
             case "junctions" -> junctions(System.getProperty("junction", "tee"));
             case "proposal" -> proposal(Integer.getInteger("tiers", 2));
             case "flanges" -> flanges();
-            case "grid" -> {
-                // The layout in -Dlayout (see grid()); each cell's frame printed.
-                grid(System.getProperty("layout")).forEach((cell, frame) -> System.out.println(cell + " " + frame));
-            }
             case "tier" -> {
                 // A run facing east, x 0 to 3: 2" on position 0, 6" on 1, 14" on 2 and 3, each resting on the beams (P2).
                 for (int x = 0; x < 4; x++) {
@@ -628,8 +739,51 @@ public class PipeLayingRender {
                     pipe(x + 1, 1, 2, code, j(WEST));
                 }
             }
+            case "rack-exit-step" -> {
+                int code = 14;
+                var grid = new RackGeometry.Rack(NORTH, RackGeometry.GRID);
+                var world = Map.of("-1,0,0", grid, "-1,0,-1", grid);
+                var turn = new RackGeometry.Lane(2, 2, j(NORTH, EAST), j(NORTH, EAST), code);
+                var lead = new RackGeometry.Lane(2, 2, j(NORTH, SOUTH), j(SOUTH), code);
+                cell(world, -1, 0, -1, lead);
+                cell(world, -1, 0, 0, turn);
+                pipe(0, 0, 0, code, j(SOUTH, WEST), meet(WEST, grid, turn));
+                pipe(0, 0, 1, code, j(NORTH));
+            }
+            case "rack-flanges" -> {
+                var grid = new RackGeometry.Rack(NORTH, RackGeometry.GRID);
+                var world = Map.of("5,0,0", grid, "6,0,0", grid, "7,0,0", grid);
+                int straight = j(WEST, EAST);
+                int code = PipeSizes.code(.36);
+                int width = RackGeometry.width(PipeSizes.outsideOf(code));
+                cell(world, 5, 0, 0, new RackGeometry.Lane(2, width, straight, j(EAST), code));
+                cell(world, 6, 0, 0, new RackGeometry.Lane(2, width, straight, straight, code));
+                cell(world, 7, 0, 0, new RackGeometry.Lane(2, width, straight, j(WEST), code));
+            }
             case "tower" -> tower(c2, c4, c6);
-            case "preview" -> preview();
+            case "cable-gland" -> cableGland(System.getProperty("cable", "current"));
+            case "cable-route" -> cableRoute(System.getProperty("cable", "current"), System.getProperty("faces", "0,5,5"));
+            case "cable-rack-exit" -> {
+                // A power cable on a grid bay's east-west lane -Dlane (4 to 7), out of the bay's east side into a plain cell
+                // that turns south, then two cells on. -Dcable=current (centred joints) or solved (SubBlockRoute.solve).
+                var medium = CableMedium.POWER;
+                int code = PipeSizes.code(medium.outside());
+                var grid = new RackGeometry.Rack(NORTH, RackGeometry.GRID);
+                var world = Map.of("-1,0,0", grid);
+                var lane = new RackGeometry.Lane(Integer.getInteger("lane", 4), RackGeometry.width(PipeSizes.outsideOf(code)), j(WEST, EAST), j(EAST), code);
+                cell(world, -1, 0, 0, lane);
+                int first = RackGeometry.point(grid, lane.option(), lane.width(), lane.diameter(), EAST);
+                int[] in = {WEST, NORTH, NORTH}, leave = {SOUTH, SOUTH, SOUTH};
+                int[] between = System.getProperty("cable", "current").equals("solved") ? SubBlockRoute.solve(in, leave, first, 0, medium.outside()) : new int[2];
+                var run = new LinkedHashMap<List<Integer>, ConduitGeometry.Key>();
+                for (int i = 0; i < in.length; i++) {
+                    int enter = i == 0 ? first : between[i - 1];
+                    var key = new ConduitGeometry.Key(0, 0, medium).connect(in[i], step(enter), step(enter >> 5));
+                    key = i < between.length ? key.connect(leave[i], step(between[i]), step(between[i] >> 5)) : key.connect(leave[i], 0, 0);
+                    run.put(List.of(0, 0, i), key);
+                }
+                placeCables(run, Set.of(List.of(0, 0, 2)));
+            }
             default -> throw new IllegalArgumentException("No scene " + scene);
         }
         if (CLASH) clashes();

@@ -1,6 +1,6 @@
 ---
 name: models-and-sfx
-description: Rules, workflow and recipes for IChemE equipment 3D models and sound effects. Models: a unit kind's drawn mesh (UnitDesign, ProcessUnit, Mesh), its moving parts, block JSON models and their facing, layout rows, and the equipment drawings in tools/equipment-drawings. Sounds: running loops, one-shots, candidates for the owner, CC0 samples, sounds.json, subtitles and client playback (FxSounds, DriverSounds, MoverSounds). Use before designing, building, fixing or reviewing an equipment model or a sound, and whenever the owner comments on how equipment looks or sounds ("looks alike", "doesn't look like it", "not good", "too dirty", "cleaner", "facing reversed").
+description: Design, review, and repair IChemE equipment models and sound effects. Use for feedback on equipment geometry, pipe and cable joints, racks, collision, textures, native rendering, moving parts, or equipment audio. Covers reproducing reported visual defects, generating reference renders, and authoring or adjusting sounds.
 ---
 
 # Models and sound effects (IChemE)
@@ -22,22 +22,43 @@ batches. The owner judges models on rendered drawings and judges sounds by ear, 
   - `grilledFan`, rings and the large motor and generator bodies.
   Reuse its parts before writing new ones.
 - `Mesh` holds planar convex facets with a `Material` (a paint channel, or none) and a moving-part index.
-- `ShapeRasterizer` turns a shape into cells, solids and ports. `RenderDetail.NORMAL` and `RenderDetail.LOW` change only the drawing.
+- `ShapeRasterizer` turns a shape into cells, solids and ports. `RenderDetail` changes only the drawing.
+- For placed lines and racks, start with `LineGeometry`, `ConduitGeometry` and `RackGeometry`. Follow `LinePieces` or
+  `PipeRackModel` when the defect appears only across cells or in a particular render context. `PipeRoute` chooses the cells
+  of a new route. The line geometry draws its joints and bends.
 - Block models such as the constructor and simulator cabinets are JSON, authored in `tools/pump-sprites/`. Their blockstates
   turn them by facing. Their collision boxes are built by `HorizontalShapes.byFacing` from the north boxes.
 
 ### Workflow
 
+Use this sequence for new equipment or a substantial redraw. For a defect in a placed model, use the repair workflow below.
+
 1. Physics and the real machine first. Find out what the real package looks like and which three to five cues make it
-   recognisable. `references/model-cues.md` lists the cues by family.
+   recognisable. Use the family cues for the silhouette and the shared finish rules for paint and metal. [Model cues](references/model-cues.md)
 2. Build it in the kind's design, from existing `ProcessUnit` parts.
 3. Add drawing scenes to `tools/equipment-drawings/EngineeringExport.java` for the smallest size, the largest size and
    each option, such as a coil or a second stage.
 4. Render with `./tools/equipment-drawings/update.ps1 -Check`, then with `-Only <kinds or scenes>`. Look at every
    `sheets/views/*-iso.png`, `*-+X.png` and `*--Z.png` before you call it done.
-5. Show the owner the iso views. Copy them into `<worktree>/tmp/<name>/` and send them with SendUserFile. Where the
-   look is an open choice, render two to four options and let the owner pick.
-6. Gate the change and commit it. The gates are under "Verify a model" below.
+5. Share the iso views from `<worktree>/tmp/<name>/` as local previews or attachments. Where the look is an open choice,
+   compare two to four options under the same camera and lighting and let the owner pick.
+6. Verify the change and commit it under the project rules. [Verify a model](#verify-a-model)
+
+### Repair a reported model
+
+1. **Reproduce the reported case.** Verify the target worktree, branch and revision before using a previous capture or
+   starting a delegated render. Use the reported build or a minimal equivalent fixture. Record the parameters that can
+   change the result, such as equipment size and facing, pipe bore and offset, neighboring bays, or connected and capped
+   ends. Record the model and fixture changes included in each comparison.
+2. **Trace the affected paths.** For a joint, check the centreline, diameter and seat through the mesh, per-cell clipping
+   and ownership, collision and selection wherever they affect the symptom. Include a nearby case that could regress,
+   such as tangent versus intersecting clearance or placed versus item geometry. For a walkway, ladder or fan, exercise
+   passage, climb contact or fall blocking through the actual occupied cells. Keep the expected ports and layout facts.
+3. **Render the relevant view from current sources.** Match the fixture, camera, scale and relevant lighting before and
+   after. Use the reported angle and add the view that exposes the defect, such as a top view for rack alignment or an
+   end view for flange clearance. Reuse a baseline when its source and setup are known and match the comparison. The
+   drawing exporter records `snapshot` and `sourceDigest` for main Java and assets. Record changed exporter code and
+   fixture inputs separately. Share the resulting images with their verification limits. [Drawing tools](../../../tools/equipment-drawings/README.md)
 
 ### Rules
 
@@ -51,9 +72,8 @@ batches. The owner judges models on rendered drawings and judges sounds by ear, 
 - No weld seams. The owner's words on 2026-11-15: "these should not be visually presented". Do not draw plate
   courses or weld lines on a shell, in the mesh or in a sprite. Insulation band straps on cladding are not seams
   and stay (owner, 2026-11-15: "Keep straps").
-- No level gauge on a pressure vessel (a drum, sphere, exchanger or column). The owner's words on 2026-11-15, on a
-  sketch of a glass tube on a drum's bridle: "you don't put a level gauge like that on a pressure vessel"; asked
-  what replaces it, the owner chose "No gauge". The level sensor item is the only level device there.
+- Leave glass-tube level gauges off authored pressure-vessel models, including drums, spheres, exchangers and columns.
+  The player-installed Digital Level Meter is supported on its designated sensor mounts.
 - A manway sits on the vessel's axis (owner, 2026-11-15: "Manhole should be on the axis normally"). Do not shift it
   off the centreline in a model or in a sketch.
 - Detail goes into normal textures, not polygons. The owner's words on 2026-11-15: "Take advantage of the normal
@@ -61,11 +81,14 @@ batches. The owner judges models on rendered drawings and judges sounds by ear, 
   poly when you can". Bolts, straps, pads, fins, louvres and panel frames are relief from one height field
   (`tools/pbr-textures/`; chunk sprites follow decision X5 A of `2026-11-10-custom-shader-system`). Polygons are
   for parts with a silhouette. Count a mesh's polygons by material before and after a change.
+- For a finish change, identify which part owns the finish, including equipment paint, a connected line or a fixed
+  material. [Finish ownership](references/model-cues.md#finish-ownership)
 - Proportions come from the real machine. A stack is tall and slender above a transition piece, not a squat silo.
   Ducts join what they feed, and no part floats in the air.
 - Nozzle pipe blocks may stand next to each other. The owner lifted the old one-free-block rule on 2026-11-10. Lay
-  nozzles out as the real machine has them, and keep existing layouts as they are. Leave large columns and gasifiers
-  alone; report their defects instead.
+  nozzles out as the real machine has them and keep existing layouts unless the owner approves a layout change.
+  The large-column and gasifier exclusions were for the earlier visual redesign. Apply a requested local finish or
+  joint repair to those families when it falls within the task.
 - Saved structures refresh to the current layout (`EquipmentRefresh`). A nozzle pipe block that moves on an existing
   kind or size needs the owner's approval. When you extend a range, draw the new look only above the old range, as the
   steam turbine sections above 45 MW do, so that existing sizes keep their rows.
@@ -90,12 +113,16 @@ batches. The owner judges models on rendered drawings and judges sounds by ear, 
 
 ### Verify a model
 
-- Run the layout table, `EquipmentLayoutGoldenTest` in `equipmentGates`. A layout change updates `src/test/resources/compat/layouts/layouts.txt`.
-  Check that only the rows you meant to change moved.
-- Also run the shape and raster tests the change reaches: `ShapeRasterizerTest`, `ProcessUnitTest`, `EquipmentShapeCompatTest`
-  and the kind's own tests. Run them with `--tests`, never the whole suite.
-- A shape-field change needs a corpus image under `src/test/resources/compat/` (`AGENTS.md`, saves).
-- At most one in-game check per task, and only when the owner asks for it.
+- Reuse existing results where they still apply. Use `node tools/merge-lane/affected.mjs select` after `testClasses`
+  and pass the affected classes to `--tests`, within the task's scope. Include `EquipmentLayoutGoldenTest` when layout
+  can change. Update only approved layout rows in `src/test/resources/compat/layouts/layouts.txt`. A shape-field change
+  needs a corpus image under `src/test/resources/compat/`. [Measurement rules](../../../documentation/reference/rules/measurement.md) · [Save rules](../../../documentation/reference/rules/saves.md)
+- Native mesh and textured software views cover surfaces, joints, packaged sprites and baked shading. Geometry checks
+  and headless scenarios can exercise occupied cells, hits and placement. For defects involving world light, depth,
+  animated parts, chunk updates or reflections, check the affected render path and report what remains unverified in
+  game. At most one client check per task, when the owner requests it. [In-game rules](../../../documentation/reference/rules/in-game-checks.md) · [Minecraft MCP skill](../minecraft-mcp/SKILL.md)
+- In performance work, compare matched scenes and settings and identify the measured stage. For example, sampling a
+  cached reflection probe and capturing that probe have separate costs.
 
 ## Sound effects
 
@@ -118,7 +145,10 @@ batches. The owner judges models on rendered drawings and judges sounds by ear, 
 
 ### Workflow
 
-1. Physics first: take the sound's frequencies and level from the machine and the process.
+For an agreed existing sound or a playback adjustment, reuse the asset and check the affected behavior. [Verify a sound](#verify-a-sound)
+Use the candidate workflow below when the owner is choosing the character of a new sound.
+
+1. Take the sound's frequencies and level from the machine and the process.
    - Blade pass = rpm/60 × blades.
    - Firing = cylinders × rpm/120.
    - Gear mesh = teeth × rpm/60.
@@ -126,9 +156,8 @@ batches. The owner judges models on rendered drawings and judges sounds by ear, 
    - A valve's level follows its pressure drop: Lw = 70 + 20 log10(ΔP / 20 kPa).
 2. Synthesise three candidates, A, B and C, named `<sound>_<letter>_<style>.ogg`, that differ in character. Synthesis
    is the default route (decision X8 A). Recipes are in `references/sound-recipes.md`.
-3. Put them in `<worktree>/tmp/<name>/` and in the main checkout's `research/<batch>/sounds/`. Send them to the owner
-   with SendUserFile (`display: attach`), with one line per candidate. Ask the owner to pick. Keep the current sound
-   in place until they do.
+3. Put them in `<worktree>/tmp/<name>/` and in the main checkout's `research/<batch>/sounds/`. Share previews or
+   attachments with one line per candidate. Ask the owner to pick and keep the current sound in use until they do.
 4. Install the pick:
    - copy it into `assets/icheme/sounds/`;
    - wire it (sounds.json, registration, the watch or the event);
@@ -168,5 +197,7 @@ batches. The owner judges models on rendered drawings and judges sounds by ear, 
   should be of the order of the mean step or below.
 - RMS: the pump loop's 0.0926 (a pilot flame a third of it).
 - One-shot: silent first and last samples, peak 0.7.
-- A sound-only change needs no Gradle run. Wiring code runs the tests of the classes it changed. The subtitle lines
-  wait for the translation commit (`LanguageFilesTest`).
+- When changing audible range, check the asset attenuation, mixer selection and source-watch reach together. For
+  a reused movement sound, check the trigger and cadence against the actual movement and contact.
+- An asset-only audio change needs no Gradle run. For wiring or playback code, use the affected checks under
+  [Verify a model](#verify-a-model). Subtitle lines wait for the translation commit (`LanguageFilesTest`).

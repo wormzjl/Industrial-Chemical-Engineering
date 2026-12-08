@@ -56,6 +56,7 @@ public final class ClientConfig {
     public static final ModConfigSpec.BooleanValue WIRING_SHADER;
     public static final ModConfigSpec.BooleanValue REFLECTIONS;
     public static final ModConfigSpec.BooleanValue SIGHT_GLASS_SHADER;
+    public static final ModConfigSpec.BooleanValue WALL_TEXT_SHADER;
     public static final ModConfigSpec.DoubleValue REFLECTION_STRENGTH;
     public static final ModConfigSpec.IntValue REFLECTION_RANGE;
     /** The reflection pass's range, blocks: its bounds and default. */
@@ -87,7 +88,9 @@ public final class ClientConfig {
                 .defineInRange("lod_scale", 1.0, RenderLod.LEAST_SCALE, RenderLod.MOST_SCALE);
         EQUIPMENT_PAINTS = builder.comment("Constructor body and structure colours by player account: UUID:#RRGGBB:#RRGGBB. Remembered when the Paint page is edited.")
                 .defineListAllowEmpty("paint_schemes", List.<String>of(),
-                        () -> new UUID(0, 0) + ":#A1A1A0:#5B686D", EquipmentPaints::valid);
+                        () -> new UUID(0, 0) + ":" + Paint.hex(Paint.CONSTRUCTION_DEFAULT.body())
+                                + ":" + Paint.hex(Paint.CONSTRUCTION_DEFAULT.structure()),
+                        EquipmentPaints::valid);
         builder.pop();
         builder.comment("Flames, smoke, plumes, the instrument wiring's relief and the equipment's reflections, and every shader of the mod: each shader has its own switch below (batches 2026-11-10-custom-shader-system, 2026-11-18-equipment-reflections). A shader switched off, or under a shader pack, gives its effect the compatible drawing, never nothing. Drawing only: the server's process calculations never read these. Changes take effect on the next frame unless a line says otherwise.").push("effects");
         EFFECTS_MODE = builder.comment("The master switch. AUTO picks the path each frame: the mod's own shaders without a shader pack (each where its switch below is on), vanilla render types under one. COMPATIBLE never uses the mod's own shaders (use it if another mod conflicts with them). OFF draws no flames, smoke or plumes, and no reflections or wiring relief; sounds stay.")
@@ -106,6 +109,8 @@ public final class ClientConfig {
                 .defineInRange("reflection_range", REFLECTION_RANGE_DEFAULT, LEAST_REFLECTION_RANGE, MOST_REFLECTION_RANGE);
         SIGHT_GLASS_SHADER = builder.comment("Shader sight_glass: the bubbles in a sight glass, round, clipped to the glass, with a soft rim and a highlight. Off, or under a shader pack: the same bubbles drawn as rings.")
                 .define("sight_glass_shader", true);
+        WALL_TEXT_SHADER = builder.comment("Shader wall_text: the labels on a display wall, each letter's coverage of a screen pixel added up, so small text keeps its strokes at a distance. Off, or under a shader pack: Minecraft's text shader.")
+                .define("wall_text_shader", true);
         PBR_TEXTURES = builder.comment("The instrument wiring lit through its normal map, by the mod's shader without a shader pack or by the pack; under a pack, the equipment's relief sprites (nuts, louvres, straps) lit by the pack from their normal maps. Off: the same textures, lit flat, and the equipment keeps its baked relief. Reloads the chunks when changed, as low_polygon_mode does.")
                 .define("pbr_textures", true);
         HEAT_HAZE = builder.comment("Shader fx_haze: a heat shimmer over flames and hot stacks, one screen copy and a distortion. Only without a shader pack; it has no compatible drawing, so off (or under a pack) there is no shimmer.")
@@ -242,6 +247,7 @@ public final class ClientConfig {
             case WIRING -> get(WIRING_SHADER, true);
             case REFLECTION -> get(REFLECTIONS, true);
             case SIGHT_GLASS -> get(SIGHT_GLASS_SHADER, true);
+            case WALL_TEXT -> get(WALL_TEXT_SHADER, true);
         };
     }
 

@@ -95,4 +95,36 @@ class PlaceFactsTest {
         var big = new RegistryFriendlyByteBuf(Unpooled.buffer(), RegistryAccess.EMPTY);
         assertThrows(RuntimeException.class, () -> ControlNetwork.TilePlace.CODEC.encode(big, new ControlNetwork.TilePlace(7, 43, 5, "k".repeat(97), true, 0, 0)));
     }
+
+    @Test
+    void streamNamesPersistAndLayoutEditsStayIndependent() throws Exception {
+        var image = ControlFacts.load(TagParser.parseTag(Files.readString(Path.of("src/test/resources/compat/control/control-7-streams.snbt"))));
+        var before = image.panel(CONSOLE);
+        var stored = before.streams().get("open:10");
+        assertEquals("Feed 1", stored.name());
+        assertEquals(List.of(new ControlFacts.Place(14, -28), new ControlFacts.Place(56, 70)), stored.route());
+
+        var renamed = ControlFacts.Panel.styled(before.streams(), "open:10", "", null);
+        var moved = ControlFacts.Panel.styled(renamed, "open:10", null, List.of(new ControlFacts.Place(56, 42)));
+        var changed = ControlService.Intent.NONE.streams(moved).apply(before);
+        assertEquals(before.revision() + 1, changed.revision());
+        // A reset keeps only the route: the stream shows its device label again.
+        assertEquals(new ControlFacts.StreamStyle("", List.of(new ControlFacts.Place(56, 42))), changed.streams().get("open:10"));
+        assertEquals(changed, ControlFacts.Panel.load(changed.save()));
+        assertFalse(console(Map.of()).save().contains("streamStyles"));
+    }
+
+    @Test
+    void aGuardedRouteEditComparesTheQueuedRouteAndAllowsAnIndependentRename() {
+        String stream = "wire:14";
+        var original = List.of(new ControlFacts.Place(-28, 42));
+        var styles = ControlFacts.Panel.styled(Map.of(), stream, "Diesel", original);
+        var reset = new ControlService.StreamEdit(stream, null, List.of(), original);
+        assertTrue(reset.matches(styles));
+        var renamed = ControlFacts.Panel.styled(styles, stream, "Diesel product", null);
+        assertTrue(reset.matches(renamed));
+        var moved = ControlFacts.Panel.styled(renamed, stream, null, List.of(new ControlFacts.Place(14, 42)));
+        assertFalse(reset.matches(moved));
+        assertTrue(new ControlService.StreamEdit(stream, null, original, List.of()).matches(Map.of()));
+    }
 }

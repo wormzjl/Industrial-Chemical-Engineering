@@ -15,6 +15,76 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 
 ## [Unreleased]
 
+## [0.40.4] - 2026-12-07
+
+### Changed
+
+- Cables are routed inside their blocks by a general sub-block router: every leg runs along x, y or z, joined by quarter bends of one radius per block (1.5 outside diameters where the legs allow, a ball corner where none fits); the face points between a run's blocks are chosen by least total cost, exactly, never creating an offset; a bend may reach across a block face into the next cable cell, which lends it room, so an off-centre gland's cable takes a full-radius bend. Collision, picking, packets and saved data are unchanged. The interim offset carry rule never shipped, and the `ConduitBend` sweep for cables is removed (`7f2be3a04`, `4cedc3f1c`, `a16a5cd47`, `824efa3b3`, `6d214ffed`, `fbbd9aaed`, `d8b61a6a7`, `d841be954`, `2e5762797`, `8edfdde82`, `b1ee142d7`, `7663f6506`, `4abd69d13`) (`2026-12-07-cable-routing`).
+
+## [0.40.3] - 2026-12-07
+
+### Fixed
+
+- The desalter's oil outlet took slightly too little of each phase whenever the brine drew in the same cycle (about 0.6 % of the water in its oil): both outlets now draw from what stood before either drew, and share the free water's salt the same way (`b9b51a9bd`, `327d5fa95`) (`2026-12-07-contents-readings`).
+
+## [0.40.2] - 2026-12-07
+
+### Changed
+
+- The Contents table shows two groups, Oil and Free water: the oil's rows per kg of oil, and the free water's Salt (as sodium chloride), Hydrogen chloride, Ammonia, Caustic and pH per kg of free water, the pH worked out from those rows. A desalter's brine now shows the salt it washed out, and a column's sour water its hydrogen chloride (`922602312`) (`2026-12-07-contents-readings`).
+
+### Fixed
+
+- A stream entering a vessel from a pipe junction showed its contents many times too high (salt in the hundreds of thousands of mg/kg): it was read against the junction's state instead of its buffer (`28f24d32f`) (`2026-12-07-contents-readings`).
+- A pipe junction's own pH read far too low for the same reason (`12a586fad`) (`2026-12-07-contents-readings`).
+- The desalter's oil outlet took some of the washed salt with the water dissolved in the oil; that salt now stays with the free water and leaves in the brine (`4c615ab90`) (`2026-12-07-contents-readings`).
+- A wet vessel's water outlet read a pH near 7 while the vessel read acid: the stream dropped the dissolved acid. It now carries it (`b9965cfb6`) (`2026-12-07-contents-readings`).
+
+## [0.40.1] - 2026-12-07
+
+### Fixed
+
+- A power cable can be laid to an air cooler's FE gland again. The gland's lead slants up to 2.5 cm sideways to its entry, because the entry snaps to the 1/32 cable grid. The swept box of that slant reached the service case behind the gland, so laying stopped with "occupied". The gland's clearance room now takes the slant's side offset, sideways only (`LinePlacement.gland`, `215ff7b24`, `e6bc6bfe9`). The `power-socket-laying` GameTest lays power and data cables to the cooler at all four headings; `power-socket-sizes` previews them to every bay width and two banks; `socket-every-equipment` previews them to every gland of every equipment kind at all four headings (`fc68e84c0`, `03632dcb1`) (`2026-12-07-ac-power-cable`).
+
+## [0.40.0] - 2026-12-07
+
+### Added
+
+- Test world pump control: the charge pump P-101 and the wash pump P-102 hold their discharge (19.5 and 16 bar) through the pump's own target with their motors on Regulate pressure over a data cable, and the desalter's crude and wash valves hold the flows; the generated reflux and pumparound drives regulate their pumps' head; the tutorial's control chapter teaches pump control in four steps (pump, drive, decide, status) and says the column moves its own pumps (`b7d48aafa`, `2a9c68043`, `b3fbdf389`) (`2026-12-04-test-world-pump-control`).
+- Pump bores 65, 80 and 125 mm (ISO 2858 / EN 733) close the gaps in the pump series; a saved pump reads at its design point's bore with its duty kept (`768ae3e6e`) (`2026-12-04-test-world-pump-control`).
+- Codex GUI, control and runtime work, reviewed and consolidated: DCS stream names and routes editable with undo, redo and reset, port hovers, live stream details, trend scales and hover values; display walls of 2 to 16 columns by 1 to 10 rows, mirroring their linked terminal; both water cooling tower designs in the process simulator, furnaces with radiant and convection coils as their own connections, fixed-duty modes retired; a Field Guide Items browser linked from JEI; help tours audited; the Gradle build packages the mod independently of tests; protocols `icheme-34` to `icheme-39` (`32b58cd6d`) (`2026-12-04-test-world-pump-control`).
+- Codex equipment, rendering and piping work, reviewed and consolidated: pipe racks as direction-neutral grids with I-section steel, stacking, wide pipes across two bays, climbable sides and a saved grid anchor (`rack-3`, the `schema-37-grid` corpus image); the Piping Multitool lays, resizes and paints, with a Snap to Pipe Rack setting; fitted nozzle joints and collision, tube supports, continuous pipe and conduit bends, cable socket joints and lighting, the brighter test-world paint and aluminium-grey generated pipes, flange and motor enclosure finishes, native reflection finishes, running loops heard twice as far and ladder footsteps; six layout revisions bumped (`4f989c177`) (`2026-12-04-test-world-pump-control`).
+- Alarm beacon: its sound is chosen per beacon on its screen from eight industrial alarms (a console beeper, three sounder-table tones and four CC0 recordings), with a preview; the motor siren by default. The old horn is removed. Protocol `icheme-40` (`2026-12-04-test-world-pump-control`, ported from `2026-12-04-owner-jobs`).
+- DCS values: a console's recorded readings (picked with Record) stand as values in a strip at its Flowsheet glass's left, red in an alarm, with a bar where the instrument has a span, and on its linked display wall's right; a press on a value picks its instrument. The wall's old layout, title and readings stay inert saved facts. Display only, no protocol change (`2026-12-04-test-world-pump-control`; the plant-monitor branch's wall readings, moved to the DCS).
+
+### Changed
+
+- Merge lane: test classes picked by the methods they ran (load map version 2, `select --methods closure` by default), and a deleted test resource selects the classes that named it at the base commit; every thread runs only `affected.mjs select`'s picks (`14a170e47`, `ad8d778db`, `d8b9bdbb5`) (`2026-12-04-method-level-selection`, `2026-12-04-test-world-pump-control`; tools and documentation only).
+- Feed stop A and budget miss A: every CLOSURE trip on a table with a bottoms passes the feed to the bottoms, and a job past its round's budget runs on to the 45 s solve limit and commits alone; the "round deadline" hold is gone (`60a3b2e8c`, merged at `d88b1c8c7`) (`2026-12-04-test-world-pump-control`).
+- Accessories install wherever their aim and line of sight reach a free mount: blocks round the place no longer refuse it, and the red ghost and the sensor's "blocked" notice are gone (`e6ce57cc5`) (`2026-12-04-test-world-pump-control`).
+- Handrails collide at the drawn rail, 1.07 m (was 1.4 m), so a player can jump onto them; a line over a deck's rail keeps 1.4 m (`3bb0fd25a`) (`2026-12-04-test-world-pump-control`).
+- A level hold behind a `Min` or `Max` select, or straight on its valve's mass-flow handle, runs the engine's level law and answers in kg/s by the valve pipe's density (`a16012623`, `39dec1673`); control example 6's mix probe moved so all eight sockets cable, and a setup fault fails the test at once (`d69377c90`) (`2026-12-04-test-world-pump-control`).
+- Every client call in common code goes through `ClientHooks`, guarded by `ClientBoundaryTest` (`3bed0be69`) (`2026-12-04-test-world-pump-control`).
+- Dev runs: KubeJS's local web server is off by default; every run writes `"enabled": false` into its `kubejs/config/web_server.json` before the game starts, `-PkubejsWebServer=true` turns it on (build only; the mod is unchanged).
+- Client rendering: socket leads and rack cables are baked into their host cell's chunk mesh with their light, instead of drawn quad by quad every frame (69 % of the test client's Render-thread Java samples went there), and an equipment shape's box size is worked out once instead of every frame (`09dc8cc38`, `fc5677519`) (`2026-12-04-test-world-pump-control`).
+
+### Fixed
+
+- Cable laying: a lead that enters a recessed socket slightly off its axis no longer clashes with its own casting, so a data cable to a motor lays again (`9a345a0bf`); the accessory GameTests remove what they place (`80696cc63`) (`2026-12-04-test-world-pump-control`).
+- Fluid holds: island 1801's active-set cycle (each later converged pass replaces the open pass's point, `d84b81da0`); island 1808 (a converged balance hands the pass loop its own law flows, `2b0903dd3`, merged at `7e74a3621`; result that moved: chain-100 exact on 40 values at round-off, largest 3.9e-15 relative in moles and 4.2e-12 relative in flow, bound the step Newton's 1e-9, re-recorded at the final lane); hold 2056, an open rundown tank refused as a false phase cycle (the vessel pass loop keys its cycle test on the layout it closes, `aac489ad4`, merged at `c1592d8e0`); island 1808 with its exchanger partner stopped (a law flow past its cap starts the regulated pass at its transported flow, `1f14ed818`, merged at `53817d828`); `HeldIslandCapturesTest` in `holdGates` replays the four captures (`2026-12-04-test-world-pump-control`).
+- The test world's `review-operation` world runs the test world's own start, motor power included, and passes in a minute (`b7d48aafa`) (`2026-12-04-test-world-pump-control`).
+- The feed-stop probe's log lines and fields leave the engine (`FluidWorldAuthority`, `ColumnOperation`), and the probe GameTests `review-desalter-probe` and `review-yard-dump` leave `src` (merge preparation, `2026-12-04-test-world-pump-control`).
+
+## [0.39.2] - 2026-12-04
+
+### Changed
+
+- Service cases off their own posts: the case search tries every clear support point before a post, a natural-draft tower's case goes further round its basin wall, an air cooler's case sits on the corner leg's front face; the least standing drum is 1 m, the least lying drum 1.5 m and the least exchanger shell 0.75 m with tubes three shells long, the sizes whose case had no room on the vessel (`d4cd0149d`, `01cd78a16`) (`2026-12-03-performance-mod-compat`).
+
+### Fixed
+
+- Four older left-out test failures: safety signs keep out of a machine's shaft block (the small centrifugal compressor); the floating-roof converter tank's slab reaches under its ladder, so a player gets on it; the exchanger help tour's reading stop; the simulator column block's condenser name clear of the reflux pump and the pumparound mark as its tag PA1 (`dca421f4e`, `f54e28450`) (`2026-12-03-performance-mod-compat`).
+
 ## [0.39.1] - 2026-12-04
 
 ### Fixed

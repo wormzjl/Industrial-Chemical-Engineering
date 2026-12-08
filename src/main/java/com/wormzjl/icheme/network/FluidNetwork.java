@@ -10,7 +10,8 @@ import com.wormzjl.icheme.world.inventory.FluidDeviceMenu;
 import com.wormzjl.icheme.world.inventory.GaugeMenu;
 import com.wormzjl.icheme.world.inventory.PipelineToolMenu;
 import com.wormzjl.icheme.world.item.GaugeSettings;
-import com.wormzjl.icheme.world.item.PipelineToolItem;
+import com.wormzjl.icheme.world.item.PipeLayingToolItem;
+import com.wormzjl.icheme.world.item.PipelineToolMode;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.InteractionHand;
@@ -228,8 +229,12 @@ public final class FluidNetwork {
             // A crystal (owner decision D23) is made of a component of the axis, wherever the view shows solids.
             if(view.state()!=null)requireCrystalAxis(view.state().solids(),components);
             if(view.pipeInfo()!=null)requireCrystalAxis(view.pipeInfo().contents().solids(),components);
-            if (kind != TopologyCompiler.Kind.GENERATOR && kind != TopologyCompiler.Kind.VOID && !view.boundaryNozzles().isEmpty())
-                throw new IllegalArgumentException("Only a source or sink lists boundary nozzles");
+            if (!view.boundaryNozzles().isEmpty()) {
+                if (kind == TopologyCompiler.Kind.PUMP && view.boundaryNozzles().size() != 2)
+                    throw new IllegalArgumentException("Pump nozzle data needs one suction and one discharge");
+                if (kind != TopologyCompiler.Kind.GENERATOR && kind != TopologyCompiler.Kind.VOID && kind != TopologyCompiler.Kind.PUMP)
+                    throw new IllegalArgumentException("This device does not publish nozzle data");
+            }
             for (var nozzle : view.boundaryNozzles()) {
                 requireNozzleStreamAxis(nozzle.entering(), components);
                 requireNozzleStreamAxis(nozzle.leaving(), components);
@@ -260,18 +265,19 @@ public final class FluidNetwork {
     /** A sensor a control valve's screen lists: its instance, its label ("FT-0012 / FLOW"), its kind, and where it is ({@code position} 0 with {@code located} false where unknown). */
     public record ValveSensor(java.util.UUID id,String label,com.wormzjl.icheme.runtime.instrument.Sensor.Kind kind,boolean located,long position,boolean mount,long equipment){public ValveSensor{Objects.requireNonNull(id);Objects.requireNonNull(label);Objects.requireNonNull(kind);if(label.length()>64)throw new IllegalArgumentException("Sensor label too long");}}
     /**
-     * A valve's opening and its controller's words; {@code sensors} the sensors linked to a control valve that takes a
-     * selection (ValveSignal.choices), null for one that takes none (equipment or a running column works it).
+     * A valve's screen data: its opening and its controller's words; {@code sensors} the sensors linked to a control valve that
+     * takes a selection (ValveSignal.choices), null for one that takes none (equipment or a running column works it);
+     * {@code reserved}: a running column works it now, so its own controller waits (brief 8; display data);
+     * {@code controllerSensor} the linked input of its hosted controller's loop, shown apart from the direct choices.
      */
-    /** A valve's screen data; {@code reserved}: a running column works it now, so its own controller waits (brief 8; display data). */
-    public record ValveData(boolean configured,double opening,String status,List<ValveSensor> sensors,boolean reserved){
-        public ValveData(boolean configured,double opening,String status,List<ValveSensor> sensors){this(configured,opening,status,sensors,false);}
+    public record ValveData(boolean configured,double opening,String status,List<ValveSensor> sensors,boolean reserved,String controllerSensor){
+        public ValveData(boolean configured,double opening,String status,List<ValveSensor> sensors){this(configured,opening,status,sensors,false,null);}
         /** This data with {@code reserved}. */
-        public ValveData reserved(boolean value){return new ValveData(configured,opening,status,sensors,value);}
+        public ValveData reserved(boolean value){return new ValveData(configured,opening,status,sensors,value,controllerSensor);}
         /** The status a control valve with no signal reads: no sensor selected, or the selected one not linked. */
         public static final String NO_SIGNAL="NO SIGNAL";
         public ValveData(boolean configured,double opening,String status){this(configured,opening,status,null);}
-        public ValveData{if(!Double.isFinite(opening)||opening<0||opening>1)throw new IllegalArgumentException("Invalid opening");Objects.requireNonNull(status);if(sensors!=null){sensors=List.copyOf(sensors);if(sensors.size()>64)throw new IllegalArgumentException("Too many valve sensors");}}
+        public ValveData{if(!Double.isFinite(opening)||opening<0||opening>1)throw new IllegalArgumentException("Invalid opening");Objects.requireNonNull(status);if(sensors!=null){sensors=List.copyOf(sensors);if(sensors.size()>64)throw new IllegalArgumentException("Too many valve sensors");}if(controllerSensor!=null&&controllerSensor.length()>192)throw new IllegalArgumentException("Controller sensor label too long");}
         /** Whether this valve has no signal. */
         public boolean noSignal(){return NO_SIGNAL.equals(status);}
     }
@@ -508,7 +514,8 @@ public final class FluidNetwork {
         if(state==null||!(record.device().control() instanceof FlowControl.ControlValve law)||com.wormzjl.icheme.runtime.control.ValveSignal.exempt(law))return state;
         var sensors=com.wormzjl.icheme.runtime.control.ValveSignal.choices(world,record.device().id()).stream().limit(64)
             .map(c->new ValveSensor(c.sensor().instance(),c.label(),c.sensor().kind(),c.position()!=null,c.position()==null?0:c.position().asLong(),c.mount(),c.equipment())).toList();
-        return new ValveData(state.configured(),state.opening(),state.status(),sensors);
+        var controllerSensor=world.controls().valveSensorLabel(record.device().id());
+        return new ValveData(state.configured(),state.opening(),state.status(),sensors,false,controllerSensor);
     }
     /** A valve's opening and its controller's words, as its screen reads them; a control valve with no sensor selected, or one not linked, reads NO SIGNAL and stands open. */
     private static ValveData valveState(FluidWorldAuthority world,WorldTopologyLedger.Registration record,FluidView view){
@@ -921,6 +928,13 @@ public final class FluidNetwork {
                 edited(current.speed(), baseline.speed(), asked.speed()), edited(current.setPoint(), baseline.setPoint(), asked.setPoint()));
     }
 
+    /** Only a fan tower's leaving-water target can be edited. */
+    static CoolingTower towerTarget(CoolingTower current, CoolingTower asked) {
+        if (current.draft() != CoolingTower.Draft.INDUCED)
+            throw new IllegalArgumentException("Natural-draft cooling towers are passive.");
+        return current.withSetPoint(asked.setPoint());
+    }
+
     private static StillControls mergeStill(StillControls current, StillControls baseline, StillControls asked) {
         if (asked == null || baseline == null || current == null) return edited(current, baseline, asked);
         boolean refluxEdited = asked.closed() != baseline.closed() || asked.reflux() != baseline.reflux();
@@ -1009,7 +1023,7 @@ public final class FluidNetwork {
                     if(!(ratio<=com.wormzjl.icheme.science.equipment.EquipmentShape.MAX_WASH_RATIO))throw new IllegalArgumentException("Wash ratio outside the wash valve's range");
                     spec=spec.withDesalter(spec.operatingPressure(),set==spec.controlPressure()?spec.desalterPressure():set,height==spec.interfaceSet()?spec.interfaceHeight():height)
                             .withDesalterFeed(spec.designFeed(),spec.designRatio(),feed==spec.feedSet()?spec.feedRate():feed,ratio==spec.ratioSet()?spec.washRatio():ratio);
-                    if(spec.relief()>0&&!(spec.relief()>spec.controlPressure()))throw new IllegalArgumentException("The pressure control set must lie below the safety valve's set pressure");
+                    if(spec.refusesSet(spec.controlPressure()))throw new IllegalArgumentException("The pressure control set must lie below the safety valve's set pressure");
                     if(!(spec.blanket()>0||spec.relief()>0))break;
                 }
                 // A batch still's pot (W6): its firing and reflux valve, a fact its islands read at their next slice.
@@ -1025,9 +1039,9 @@ public final class FluidNetwork {
                 }
                 if(still!=null)break;
                 if(spec.tower()==null||controls.tower==null)throw new IllegalArgumentException("Reservoir contents are conserved; only cooling tower controls can be edited.");
-                var t=controls.tower;
-                world.model().domain().requireInputTemperature(t.setPoint());
-                spec=spec.withTower(spec.tower().withControl(t.mode(),t.speed(),t.setPoint()));
+                var tower = towerTarget(spec.tower(), controls.tower);
+                world.model().domain().requireInputTemperature(tower.setPoint());
+                spec=spec.withTower(tower);
             }
             // A heat side's passage is its unit's datasheet; a fired heater's burners switch and fire to its set point
             // (batch 2026-10-27-heat-exchanger-design; the edit moves both coils, FluidWorldAuthority.edit). An
@@ -1458,14 +1472,23 @@ public final class FluidNetwork {
         };
         @Override public Type<? extends CustomPacketPayload> type(){return TYPE;}
     }
-    /** Client to server: the pipeline tool's target diameter, and the laying tool's primary and secondary paint. Settings only: it does not read, edit or subscribe to a fluid process. */
-    public record PipelineToolSave(int menuId,double diameter,int paint,int secondary,boolean data,boolean power) implements CustomPacketPayload {
-        public PipelineToolSave(int menuId,double diameter,int paint,int secondary){this(menuId,diameter,paint,secondary,false,false);}
-        public PipelineToolSave(int menuId,double diameter,int paint,int secondary,boolean data){this(menuId,diameter,paint,secondary,data,false);}
-        public static final Type<PipelineToolSave> TYPE=new Type<>(ResourceLocation.fromNamespaceAndPath(IChemE.MOD_ID,"pipeline_tool_save"));
-        public static final StreamCodec<RegistryFriendlyByteBuf,PipelineToolSave> STREAM_CODEC=StreamCodec.composite(
-                ByteBufCodecs.VAR_INT,PipelineToolSave::menuId,ByteBufCodecs.DOUBLE,PipelineToolSave::diameter,ByteBufCodecs.INT,PipelineToolSave::paint,ByteBufCodecs.INT,PipelineToolSave::secondary,ByteBufCodecs.BOOL,PipelineToolSave::data,ByteBufCodecs.BOOL,PipelineToolSave::power,PipelineToolSave::new);
-        @Override public Type<? extends CustomPacketPayload> type(){return TYPE;}
+    /** Client to server: settings for the exact held tool. This does not edit or subscribe to a fluid process. */
+    public record PipelineToolSave(int menuId, double diameter, int paint, int secondary,
+                                   PipelineToolMode mode, boolean snapToPipeRack) implements CustomPacketPayload {
+        public static final Type<PipelineToolSave> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(IChemE.MOD_ID, "pipeline_tool_save"));
+        public static final StreamCodec<RegistryFriendlyByteBuf, PipelineToolSave> STREAM_CODEC = StreamCodec.of(
+                (buffer, payload) -> {
+                    buffer.writeVarInt(payload.menuId());
+                    buffer.writeDouble(payload.diameter());
+                    buffer.writeInt(payload.paint());
+                    buffer.writeInt(payload.secondary());
+                    buffer.writeEnum(payload.mode());
+                    buffer.writeBoolean(payload.snapToPipeRack());
+                },
+                buffer -> new PipelineToolSave(buffer.readVarInt(), buffer.readDouble(), buffer.readInt(), buffer.readInt(),
+                        buffer.readEnum(PipelineToolMode.class), buffer.readBoolean()));
+
+        @Override public Type<? extends CustomPacketPayload> type() { return TYPE; }
     }
     /**
      * Client to server: the laying tool's commands (batch 2026-10-26-pipe-laying-system, plan 4.1). The client decides
@@ -1539,8 +1562,9 @@ public final class FluidNetwork {
         var tools=event.registrar(NetworkProtocol.VERSION).executesOn(HandlerThread.MAIN);
         tools.playToServer(PipelineToolSave.TYPE,PipelineToolSave.STREAM_CODEC,(payload,context)->{
             if(!(context.player() instanceof ServerPlayer player)||!(player.containerMenu instanceof PipelineToolMenu menu)
-                    ||menu.containerId!=payload.menuId()||!menu.stillValid(player)||!PipelineToolItem.Settings.valid(payload.diameter())||!com.wormzjl.icheme.science.equipment.Paint.line(payload.paint())||!com.wormzjl.icheme.science.equipment.Paint.line(payload.secondary()))return;
-            menu.save(new PipelineToolItem.Settings(payload.diameter()),payload.paint(),payload.secondary(),payload.data(),payload.power());
+                    ||menu.containerId!=payload.menuId()||!menu.stillValid(player)||!PipeLayingToolItem.Settings.valid(payload.diameter())||!com.wormzjl.icheme.science.equipment.Paint.line(payload.paint())||!com.wormzjl.icheme.science.equipment.Paint.line(payload.secondary()))return;
+            menu.save(new PipeLayingToolItem.Settings(payload.diameter()), payload.paint(), payload.secondary(),
+                    payload.mode(), payload.snapToPipeRack());
             // The screen closes after sending Save. Also sync the inventory menu so its cached copy carries the new target.
             player.inventoryMenu.broadcastChanges();
         });
@@ -1573,9 +1597,10 @@ public final class FluidNetwork {
     public static void request(CustomPacketPayload.Type<Watch> kind,List<Target> watch,List<Target> unwatch){if(!watch.isEmpty()||!unwatch.isEmpty())PacketDistributor.sendToServer(new Watch(kind,watch,unwatch));}
     public static void requestInstruments(List<InstrumentTarget> watch,List<InstrumentTarget> unwatch){if(!watch.isEmpty()||!unwatch.isEmpty())PacketDistributor.sendToServer(new InstrumentWatch(watch,unwatch));}
     public static void saveGauge(int menu,GaugeSettings settings){PacketDistributor.sendToServer(new GaugeSave(menu,settings));}
-    public static void savePipelineTool(int menuId,double diameter,int paint,int secondary){PacketDistributor.sendToServer(new PipelineToolSave(menuId,diameter,paint,secondary));}
-    public static void savePipelineTool(int menuId,double diameter,int paint,int secondary,boolean data,boolean power){PacketDistributor.sendToServer(new PipelineToolSave(menuId,diameter,paint,secondary,data,power));}
-    public static void savePipelineTool(int menuId,double diameter,int paint,int secondary,boolean data){PacketDistributor.sendToServer(new PipelineToolSave(menuId,diameter,paint,secondary,data));}
+    public static void savePipelineTool(int menuId, double diameter, int paint, int secondary,
+                                        PipelineToolMode mode, boolean snapToPipeRack) {
+        PacketDistributor.sendToServer(new PipelineToolSave(menuId, diameter, paint, secondary, mode, snapToPipeRack));
+    }
     public static void openPipeLaying(boolean offHand){PacketDistributor.sendToServer(new PipeLayingOpen(offHand));}
 
     // ---- client: the last delivered view of each device ----

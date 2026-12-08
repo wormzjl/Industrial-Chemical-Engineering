@@ -102,7 +102,7 @@ public final class ProgramPage {
             out.add(new Key("page:overview", t.get(KEY + "overview"), new Rect(px, 29, tw, 18), Skin.Press.REST, false, t.get(KEY + "overview.hint")));
             px += tw + 4;
         }
-        out.add(new Key("page:simple", t.get(KEY + (s.hosted() ? "control" : "simple")), new Rect(px, 29, tw, 18), Skin.Press.REST, false,
+        out.add(new Key("page:simple", t.get(KEY + "simple"), new Rect(px, 29, tw, 18), Skin.Press.REST, false,
                 t.get(KEY + (s.program() ? "simple.drop_hint" : "simple.hint"))));
         px += tw + 4;
         out.add(new Key("page:program", t.get(KEY + "program"), new Rect(px, 29, tw, 18),
@@ -170,7 +170,7 @@ public final class ProgramPage {
         var rows = new ArrayList<Column.Row>();
         var keys = new ArrayList<Column.Button>();
         if (hosted) keys.add(new Column.Button("page:overview", t.get(KEY + "overview"), true, t.get(KEY + "overview.hint")));
-        keys.add(new Column.Button("page:simple", t.get(KEY + (hosted ? "control" : "simple")), true, t.get(KEY + "simple.hint"), true));
+        keys.add(new Column.Button("page:simple", t.get(KEY + "simple"), true, t.get(KEY + "simple.hint"), true));
         keys.add(new Column.Button("page:program", t.get(KEY + "program"), true, t.get(KEY + "program.hint")));
         rows.add(new Column.Buttons(keys));
         if (note != null) rows.add(new Column.Paragraph(note, refused ? Palette.RED : Palette.WARN));

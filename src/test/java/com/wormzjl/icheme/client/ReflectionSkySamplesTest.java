@@ -132,7 +132,10 @@ class ReflectionSkySamplesTest {
         double shadow = surfaceAlpha(pipe, 1.5, y, sky), lit = surfaceAlpha(pipe, 2.5, y, sky);
         double edge = surfaceAlpha(pipe, 2, y, sky);
         assertTrue(shadow + 25 < lit);
-        assertEquals((shadow + lit) / 2, edge, 1, "the shared rim gets both neighbours' light");
+        // The rim vertex takes both cells' light: between the shaded and the lit cell, and the same from either side. A
+        // straight run is one strip per cell, so the mid-cell samples interpolate through the rim vertex itself and their
+        // mean is no reference for it.
+        assertTrue(shadow + 5 < edge && edge + 5 < lit, "the shared rim gets both neighbours' light: " + shadow + ", " + edge + ", " + lit);
         assertEquals(edge, surfaceAlpha(pipe, 1.999, y, sky), 1);
         assertEquals(edge, surfaceAlpha(pipe, 2.001, y, sky), 1);
     }

@@ -2,7 +2,7 @@ package com.wormzjl.icheme.runtime.instrument;
 
 import com.mojang.serialization.JsonOps;
 import com.wormzjl.icheme.world.item.GaugeSettings;
-import com.wormzjl.icheme.world.item.PipelineToolItem;
+import com.wormzjl.icheme.world.item.PipeLayingToolItem;
 import com.wormzjl.icheme.world.item.GaugeSettings.*;
 import com.wormzjl.icheme.science.equipment.*;
 import com.wormzjl.icheme.science.fluid.network.PassiveStepSolver.PipeObservation;
@@ -48,34 +48,34 @@ class GaugeAccessoriesTest {
     }
     /** The pipeline tool's diameter setting, the other accessory item component: the same exact round trip and rejections. */
     @Test void pipelineToolSettingsRoundTripExactDiametersAndRejectInvalidStorageAndWireValues() {
-        for (double diameter : new double[]{.001, PipelineToolItem.Settings.DEFAULT.diameter(), .123456789012345, PipelineToolItem.Settings.MAX_DIAMETER}) {
-            var settings = new PipelineToolItem.Settings(diameter);
-            var saved = PipelineToolItem.Settings.CODEC.encodeStart(NbtOps.INSTANCE, settings).getOrThrow();
-            assertEquals(settings, PipelineToolItem.Settings.CODEC.parse(NbtOps.INSTANCE, saved).getOrThrow());
+        for (double diameter : new double[]{.001, PipeLayingToolItem.Settings.DEFAULT.diameter(), .123456789012345, PipeLayingToolItem.Settings.MAX_DIAMETER}) {
+            var settings = new PipeLayingToolItem.Settings(diameter);
+            var saved = PipeLayingToolItem.Settings.CODEC.encodeStart(NbtOps.INSTANCE, settings).getOrThrow();
+            assertEquals(settings, PipeLayingToolItem.Settings.CODEC.parse(NbtOps.INSTANCE, saved).getOrThrow());
             var buffer = Unpooled.buffer();
             try {
-                PipelineToolItem.Settings.STREAM_CODEC.encode(buffer, settings);
-                assertEquals(settings, PipelineToolItem.Settings.STREAM_CODEC.decode(buffer));
+                PipeLayingToolItem.Settings.STREAM_CODEC.encode(buffer, settings);
+                assertEquals(settings, PipeLayingToolItem.Settings.STREAM_CODEC.decode(buffer));
                 assertFalse(buffer.isReadable());
             } finally {
                 buffer.release();
             }
         }
         for (double diameter : new double[]{Double.NaN, Double.NEGATIVE_INFINITY, Double.POSITIVE_INFINITY, 0, -.1, .0009, .9501, 1}) {
-            assertThrows(IllegalArgumentException.class, () -> new PipelineToolItem.Settings(diameter));
-            assertTrue(PipelineToolItem.Settings.CODEC.parse(NbtOps.INSTANCE, DoubleTag.valueOf(diameter)).error().isPresent());
+            assertThrows(IllegalArgumentException.class, () -> new PipeLayingToolItem.Settings(diameter));
+            assertTrue(PipeLayingToolItem.Settings.CODEC.parse(NbtOps.INSTANCE, DoubleTag.valueOf(diameter)).error().isPresent());
             var buffer = Unpooled.buffer();
             try {
                 buffer.writeDouble(diameter);
-                assertThrows(IllegalArgumentException.class, () -> PipelineToolItem.Settings.STREAM_CODEC.decode(buffer));
+                assertThrows(IllegalArgumentException.class, () -> PipeLayingToolItem.Settings.STREAM_CODEC.decode(buffer));
             } finally {
                 buffer.release();
             }
         }
-        assertTrue(PipelineToolItem.Settings.CODEC.parse(JsonOps.INSTANCE, new com.google.gson.JsonPrimitive("invalid")).error().isPresent());
+        assertTrue(PipeLayingToolItem.Settings.CODEC.parse(JsonOps.INSTANCE, new com.google.gson.JsonPrimitive("invalid")).error().isPresent());
     }
     @Test void nativeReservoirSocketsStayDistinctUprightAndStableAcrossHeadingsAndSizes(){
-        for(var heading:EquipmentShape.Heading.values())for(double d:new double[]{.5,2,10}){
+        for(var heading:EquipmentShape.Heading.values())for(double d:new double[]{EquipmentShape.MIN_DRUM_DIAMETER,2,10}){
             var drum=EquipmentShape.drum(d,4,EquipmentShape.Orientation.VERTICAL,heading,0);var mounts=InstrumentHosts.reservoirMounts(drum,BlockPos.ZERO);
             assertEquals(Set.of("pressure_top","temperature_top"),mounts.stream().map(Instrument.Mount::id).collect(java.util.stream.Collectors.toSet()));
             for(var m:mounts){assertEquals(heading.name(),m.face().name());assertEquals(0,m.right().y);assertTrue(m.bounds().contains(m.centre()));}

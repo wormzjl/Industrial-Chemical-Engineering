@@ -8,13 +8,14 @@ import com.wormzjl.icheme.runtime.control.ControlFacts;
 import com.wormzjl.icheme.runtime.control.ControlSettings;
 import com.wormzjl.icheme.runtime.control.DataBus;
 import com.wormzjl.icheme.runtime.control.DataPort;
+import com.wormzjl.icheme.runtime.control.PlantSheet;
 import com.wormzjl.icheme.runtime.control.ProgramFacts;
-import com.wormzjl.icheme.runtime.control.WallFacts;
 import com.wormzjl.icheme.runtime.fluid.FluidWorldAuthority;
 import com.wormzjl.icheme.runtime.instrument.InstrumentHosts;
 import com.wormzjl.icheme.runtime.instrument.Sensor;
 import com.wormzjl.icheme.science.equipment.CableMedium;
 import com.wormzjl.icheme.science.equipment.ConduitGeometry;
+import com.wormzjl.icheme.science.equipment.SubBlockRoute;
 import com.wormzjl.icheme.world.level.block.entity.ConduitBlockEntity;
 import com.wormzjl.icheme.world.level.block.ControlPanelBlock;
 import com.wormzjl.icheme.world.level.block.DisplayPanelBlock;
@@ -48,7 +49,7 @@ import java.util.UUID;
 /**
  * The control yard's tools ({@link ControlYard}, {@link ControlExamples}): sensors fitted as a player fits them, the data sockets
  * of pipes, units and panels, Control stations, controller boxes and display walls placed as a player places them, and the facts
- * a player's screens would write: a station's trends and arrangement, a wall's settings, a box's settings or program, a valve's
+ * a player's screens would write: a station's trends and arrangement, a wall's pairing, a box's settings or program, a valve's
  * own controller. The facts are written directly into the control facts on the server tick, by the yard's jobs: not through
  * the queued-edit path a screen uses ({@code ControlService.Intent}, applied at the cadence). Each write is what an applied
  * edit leaves, one revision on with nothing computed; the engine reads it at its next cadence. A test world's builder only.
@@ -99,7 +100,7 @@ public final class YardKit {
                     IChemE.LOGGER.info("control_yard sensor={} kind={} at={} mount={} instance={}", what, kind, host.toShortString(), s.key().mount(), s.instance());
                     return s.instance();
                 }
-            tried.add(m.id() + (InstrumentHosts.clear(level, h, m) ? "" : " (blocked)"));
+            tried.add(m.id());
         }
         IChemE.LOGGER.warn("control_yard sensor={} kind={} at={}: no mount took it; mounts {}", what, kind, host.toShortString(), tried);
         return null;
@@ -139,7 +140,9 @@ public final class YardKit {
         for (int r = 0; r < rows; r++)
             for (int c = 0; c < cols; c++) {
                 var at = origin.relative(right, c).above(r);
-                plant.level.setBlock(at, ModBlocks.DISPLAY_PANEL.get().defaultBlockState().setValue(DisplayPanelBlock.FACING, facing), Block.UPDATE_ALL);
+                var state = ModBlocks.DISPLAY_PANEL.get().defaultBlockState().setValue(DisplayPanelBlock.FACING, facing);
+                // As a player's placement: the panel takes its joins to the left and below from its placed neighbours.
+                plant.level.setBlock(at, Block.updateFromNeighbourShapes(state, plant.level, at), Block.UPDATE_ALL);
                 plant.devices.add(at.immutable());
             }
     }
@@ -220,6 +223,7 @@ public final class YardKit {
             joints.put(p.cell(), joints.getOrDefault(p.cell(), new ConduitGeometry.Key(0, 0, CableMedium.DATA)).connect(p.face().ordinal(), p.u(), p.v()));
             ends.computeIfAbsent(p.cell(), c -> new EnumMap<>(Direction.class)).put(p.face(), p.id());
         }
+        carry(joints, ports, kept.keySet());
         var dimension = level.dimension().location().toString();
         for (var entry : joints.entrySet()) {
             var cable = new DataBus.Cable(new DataBus.Site(dimension, entry.getKey(), 0), entry.getValue(), 0, ends.getOrDefault(entry.getKey(), Map.of()));
@@ -230,6 +234,68 @@ public final class YardKit {
         return new ArrayList<>(joints.keySet());
     }
 
+    /**
+     * The face points of the plain chain of two-joint cells each socket starts, chosen as the laying tool chooses them
+     * ({@link SubBlockRoute#solve}). A chain ends before a junction, a kept cable or a cell with a second socket, at
+     * that cell's point, or at the next socket's cell, with that socket's point.
+     */
+    private static void carry(Map<BlockPos, ConduitGeometry.Key> joints, List<DataPort> ports, Set<BlockPos> kept) {
+        var at = new HashMap<BlockPos, List<DataPort>>();
+        for (var p : ports) at.computeIfAbsent(p.cell(), c -> new ArrayList<>()).add(p);
+        var done = new HashSet<UUID>();
+        for (var p : ports) {
+            if (!done.add(p.id())) continue;
+            var cells = new ArrayList<BlockPos>();
+            var in = new ArrayList<Integer>();
+            var out = new ArrayList<Integer>();
+            int first = (p.u() & 31) | (p.v() & 31) << 5, last = 0;
+            var cur = p.cell();
+            int face = p.face().ordinal();
+            while (true) {
+                var key = joints.get(cur);
+                var here = at.getOrDefault(cur, List.of());
+                boolean plain = key != null && Integer.bitCount(key.joints()) == 2 && (key.joints() & 1 << face) != 0
+                        && !kept.contains(cur) && !cells.contains(cur);
+                boolean start = cur.equals(p.cell());
+                if (!plain || (start ? here.size() != 1 : here.size() > 1)) {
+                    if (!start) last = key == null ? 0 : (int) (key.offsets() >> 10 * face) & 1023;
+                    break;
+                }
+                int leave = Integer.numberOfTrailingZeros(key.joints() & ~(1 << face));
+                if (!start && here.size() == 1) {
+                    var q = here.getFirst();
+                    if (q.face().ordinal() != leave) {
+                        last = (int) (key.offsets() >> 10 * face) & 1023;
+                        break;
+                    }
+                    done.add(q.id());
+                    cells.add(cur);
+                    in.add(face);
+                    out.add(leave);
+                    last = (q.u() & 31) | (q.v() & 31) << 5;
+                    break;
+                }
+                cells.add(cur);
+                in.add(face);
+                out.add(leave);
+                cur = cur.relative(Direction.from3DDataValue(leave));
+                face = leave ^ 1;
+            }
+            if (cells.size() < 2) continue;
+            var between = SubBlockRoute.solve(in.stream().mapToInt(i -> i).toArray(),
+                    out.stream().mapToInt(i -> i).toArray(), first, last, CableMedium.DATA.outside());
+            for (int i = 0; i < between.length; i++) {
+                int u = signed5(between[i] & 31), v = signed5(between[i] >> 5 & 31);
+                joints.put(cells.get(i), joints.get(cells.get(i)).connect(out.get(i), u, v));
+                joints.put(cells.get(i + 1), joints.get(cells.get(i + 1)).connect(in.get(i + 1), u, v));
+            }
+        }
+    }
+
+    private static int signed5(int value) {
+        return value >= 16 ? value - 32 : value;
+    }
+
     // ---- facts, as the cadence applies a screen's edit -------------------------------------------------------------
 
     private static ControlFacts.Panel panelFacts(FluidWorldAuthority world, UUID id) {
@@ -238,23 +304,36 @@ public final class YardKit {
         return p;
     }
 
-    /** A Control station's or a wall's chosen readings (its Trends) and its tile places, one revision on. */
-    static void console(FluidWorldAuthority world, UUID id, List<UUID> trends, Map<String, ControlFacts.Place> places) {
+    /**
+     * The generated station's trends, tile places and stream names: each registered source's or sink's name is saved as its
+     * stream's own name, as a player's rename writes it, so a reset gives the stream back to its device label.
+     */
+    static void console(PlantBuilder plant, UUID id, List<UUID> trends, Map<String, ControlFacts.Place> places,
+                        Map<BlockPos, String> names) {
+        var world = plant.world;
         var p = panelFacts(world, id);
         var kept = trends.stream().distinct().limit(ControlFacts.Panel.TRENDS).toList();
-        world.controls().facts().panel(p.edit(p.settings(), p.program(), kept, places));
+        var streams = p.streams();
+        for (var e : names.entrySet()) {
+            var boundary = world.at(plant.position(e.getKey()));
+            if (boundary.isPresent()) streams = ControlFacts.Panel.styled(streams, PlantSheet.boundaryKey(boundary.get().device().id()), e.getValue(), null);
+            else IChemE.LOGGER.warn("control_yard station={} stream={} at={}: no registered boundary", id, e.getValue(), e.getKey().toShortString());
+        }
+        world.controls().facts().panel(p.edit(p.settings(), p.program(), kept, places, streams));
+    }
+
+    static String lineLabel(String line) {
+        return Character.toUpperCase(line.charAt(0)) + line.substring(1);
     }
 
     /**
-     * Wall {@code id}'s settings: {@code layout}, {@code title}, {@code readings} (at most 8), "Fit all"; its tile places
-     * {@code places}; one revision on.
+     * Wall {@code id} linked to the terminal {@code source} it mirrors, one revision on, as a player's Link sets it. The wall shows
+     * the terminal only while its bus reaches it ({@code ControlService.wallSource} checks on every read); else "no link".
      */
-    static void wallSettings(FluidWorldAuthority world, UUID id, WallFacts.Layout layout, String title, List<UUID> readings, Map<String, ControlFacts.Place> places) {
+    static void pairWall(FluidWorldAuthority world, UUID id, UUID source) {
         var p = panelFacts(world, id);
         if (!p.isWall()) throw new IllegalStateException("Panel " + id + " is no display wall");
-        var kept = readings.stream().distinct().limit(WallFacts.READINGS).toList();
-        var edited = p.edit(p.settings(), p.program(), p.trends(), places);
-        world.controls().facts().panel(edited.withWall(edited.wall().set(layout, title, kept, null)));
+        world.controls().facts().panel(p.linkWall(source));
     }
 
     /** Box {@code id}'s settings, its program dropped, one revision on. */

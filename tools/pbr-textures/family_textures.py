@@ -9,7 +9,7 @@ greys whose mean is the paint's sprite value (Paint.SPRITE_VALUE, 236; the guard
 player's paint tints them as it tints the sprites they replace. The <name>_bare sprites are the line devices' unpainted
 copies (fluid_device.json): the same relief in the colour of the sprite they replace (equipment_machine).
 
-Every sprite but duct is 64 x 64 for one metre, tiled (Material period 1), image x is u, image y is v downwards; on a box's side
+Tiled sprites default to 64 x 64 for one metre (Material period 1), image x is u, image y is v downwards; on a box's side
 faces and up a band, image up is world up. One height field in millimetres per sprite. No weld seams or plate courses
 (models-and-sfx: "these should not be visually presented"); joints are bolted flanges, folded seams and cast parting lines.
 
@@ -47,6 +47,11 @@ stretched once over the face the design places them on (wrap off; their relief l
   rim, two pressed stiffener channels, a bolt row along the rim.
 - generator_grille: an alternator's round air-inlet grille on its non-drive end, stretched once: a rim, louvre blades,
   the hub's plain disc.
+- motor_cooler_top (64 x 128): the large motor cooler's one-piece lid, stretched across the width and along the shaft
+  with a folded perimeter and two pressed ribs.
+- motor_cooler_case (64 x 32): the large motor cooler's side and end sheet backing the louvres and cowl, with folded
+  edges and small corner fasteners. The sheet stretches once over each face.
+- motor_terminal_cover (32 x 32): the small motor terminal box's gasketed cover and four captive screws, fitted once.
 - intake_screen (bare only): a water intake's wedge-wire screen. Vertical bars with dark slots, two hoop bands.
 
 The electrical substation's (batch 2026-12-01-control-system, SUBSTATION_LOOK_REVIEW.md):
@@ -361,6 +366,49 @@ def generator_grille():
     return f, False
 
 
+def motor_cooler_top():
+    """A formed lid with a continuous rolled edge, pressed ribs and captive fasteners on its rim."""
+    f = Face(N, 2 * N, GREY, PAINT, 397, grain=1.8)
+    f.rect(1, 1, 63, 127, 2.0, grey(232), None, 2.5, 1.1)
+    f.rect(4, 4, 60, 124, 1.0, grey(221), None, 2.0, .9)
+    f.rect(6, 6, 58, 122, 3.2, grey(238), None, 3.0, 2.0)
+    for x in (20, 44):
+        f.rect(x - 2.3, 16, x + 2.3, 112, 5.4, None, None, 2.3, 1.9)
+    for x in (3, 61):
+        for y in (12, 46, 82, 116):
+            round_bolt(f, x, y, 1.25, 2.0, grey(212))
+    for x in (22, 42):
+        for y in (3, 125):
+            round_bolt(f, x, y, 1.25, 2.0, grey(212))
+    return f, False
+
+
+def motor_cooler_case():
+    """The folded end and side sheets below the lid, with a thin hem and corner fasteners."""
+    f = Face(N, N // 2, GREY, PAINT, 399, grain=2.0)
+    f.rect(1, 1, 63, 31, 2.0, grey(231), None, 1.2, 1.0)
+    f.rect(4, 4, 60, 28, 1.0, grey(220), None, 1.1, .9)
+    f.rect(5.5, 5.5, 58.5, 26.5, 2.1, grey(236), None, 1.5, 1.2)
+    for x in (3, 61):
+        for y in (3.4, 28.6):
+            round_bolt(f, x, y, 1.25, 2.0, grey(214))
+    return f, False
+
+
+def motor_terminal_cover():
+    """A die-cast lid with a gasket seam and four recessed captive screws."""
+    size = N // 2
+    f = Face(size, size, GREY, PAINT, 401, grain=1.6)
+    f.rect(1.5, 1.5, 30.5, 30.5, -.6, grey(205), lab_finish(.65, 13), 3.0, .7)
+    f.rect(3, 3, 29, 29, 1.9, grey(237), None, 3.0, 1.4)
+    for x in (7, 25):
+        for y in (7, 25):
+            f.disc(x, y, 2.15, .7, grey(218), None, .85)
+            f.disc(x, y, 1.15, 1.5, grey(223), None, .6)
+            f.rect(x - 1.1, y + .1, x + 1.1, y + .9, .85, grey(196), None, .2, .35)
+    return f, False
+
+
 def porcelain():
     """Brown glazed porcelain, tiled: a small shed every 125 mm up the part (a ramp out to its rim, its underside in shadow)."""
     f = Face(N, N, PORCELAIN, GLAZE, 401, grain=2.0)
@@ -452,6 +500,9 @@ SPRITES = {
     "generator_panel": (generator_panel, NEUTRAL, False),
     "generator_box": (generator_box, NEUTRAL, False, (31.0, 31.0)),
     "generator_grille": (generator_grille, NEUTRAL, False, (20.0, 20.0)),
+    "motor_cooler_top": (motor_cooler_top, NEUTRAL, False, (28.0, 25.0)),
+    "motor_cooler_case": (motor_cooler_case, NEUTRAL, False, (42.0, 23.0)),
+    "motor_terminal_cover": (motor_terminal_cover, NEUTRAL, False, (9.0, 7.0)),
     "intake_screen": (intake_screen, None, False),
     "porcelain": (porcelain, None, False),
     "battery_door": (battery_door, NEUTRAL, False, (14.0, 32.0)),

@@ -2,6 +2,7 @@ package com.wormzjl.icheme.client.gui.flowsheet;
 
 import com.wormzjl.icheme.client.gui.common.ConstructorColumn;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
+import com.wormzjl.icheme.science.flowsheet.unit.CoolingTowerUnit;
 import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler;
 
 /**
@@ -22,7 +23,8 @@ public final class FlowsheetCatalog {
     }
 
     private static final Entry COLUMN = modelled("column"), DRUM = modelled("drum"), TANK = modelled("storage_tank"), EXCHANGER = modelled("exchanger"), KETTLE = modelled("kettle"),
-            AIR_COOLER = modelled("cooler"), HEATER = modelled("fired_heater"), PUMP = modelled("pump"), COMPRESSOR = modelled("compressor"), COOLING_TOWER = drawn("cooling_tower"),
+            AIR_COOLER = modelled("cooler"), HEATER = modelled("fired_heater"), PUMP = modelled("pump"), COMPRESSOR = modelled("compressor"),
+            INDUCED_TOWER = modelled(CoolingTowerUnit.INDUCED), NATURAL_TOWER = modelled(CoolingTowerUnit.NATURAL),
             EJECTOR = modelled("ejector"), TURBINE = modelled("steam_turbine"), DRIVER = drawn("steam_turbine"), ADSORBER = drawn("adsorber"), CYCLONE = drawn("cyclone"), STIRRED = drawn("stirred_reactor"),
             TRICKLE = drawn("trickle_bed"), EBULLATED = drawn("ebullated_bed"), FCC = drawn("fcc_converter"), COKER = drawn("delayed_coker"), CFB = drawn("cfb_boiler"),
             FLUID_BED = drawn("fluid_bed_gasifier"), GRATE = drawn("grate_boiler"), FIXED_BED = drawn("fixed_bed_gasifier"), FLARE = modelled("flare"),
@@ -77,7 +79,8 @@ public final class FlowsheetCatalog {
             case FLUIDIZED_BED_GASIFIER -> FLUID_BED;
             case GRATE_BOILER -> GRATE;
             case FIXED_BED_GASIFIER -> FIXED_BED;
-            case INDUCED_DRAFT_COOLING_TOWER, NATURAL_DRAFT_COOLING_TOWER -> COOLING_TOWER;
+            case INDUCED_DRAFT_COOLING_TOWER -> INDUCED_TOWER;
+            case NATURAL_DRAFT_COOLING_TOWER -> NATURAL_TOWER;
             case FLARE_STACK -> FLARE;
             case BATCH_STILL -> STILL;
             case STEEL_STACK, BRICK_CHIMNEY -> CHIMNEY;
@@ -104,7 +107,8 @@ public final class FlowsheetCatalog {
             case KETTLE -> KETTLE;
             case AIR_COOLER -> AIR_COOLER;
             case VERTICAL_HEATER, CABIN_HEATER -> HEATER;
-            case INDUCED_DRAFT_COOLING_TOWER, NATURAL_DRAFT_COOLING_TOWER -> COOLING_TOWER;
+            case INDUCED_DRAFT_COOLING_TOWER -> INDUCED_TOWER;
+            case NATURAL_DRAFT_COOLING_TOWER -> NATURAL_TOWER;
             case FLARE_STACK -> FLARE;
             case BATCH_STILL -> STILL;
             case STEEL_STACK, BRICK_CHIMNEY -> CHIMNEY;

@@ -4,8 +4,10 @@ Batch `2026-11-24-test-world-desalter`. Writes the process simulator's bundled e
 `src/main/resources/assets/icheme/flowsheet_examples/crude_unit.json`, from the column test world's crude unit
 (`testworld/CrudeUnitPlant.sized`): the crude from storage through P-101, the pumparound coolers' crude sides, the startup
 heater H-102 and the desalter V-101 (its crude inlet; the wash water from P-102 into its own wash inlet), the last cooler, E-101 and H-101 into T-101;
-the brine and the products to their rundowns. It is written before Size all (the world's simulator beside spawn holds the
-sized case): a player opens it and sizes it. The sample gates (`SheetFixture.sample()`) run this sheet.
+the brine and the products to their rundowns. Both heaters have separate convection and radiant ports joined by a
+drawn crossover. The example is written before Size all, and the simulator beside spawn holds the same wiring with
+sizing facts. The placed plant uses its original sizing case. The numerical regression gates use a frozen baseline
+fixture, and `FlowsheetExamplesTest` checks the bundled example.
 
 ## Run
 
@@ -31,3 +33,4 @@ example's data moved; then re-pin the sample gates.
 
 - 2026-11-24: made, with the desalter, the wash water and the startup heater in the test world's crude unit.
 - 2026-11-24: the example written before Size all (the unsized design sheet); the sample gates re-pinned on it.
+- 2026-12-05: the exported example and the spawn simulator share the separate furnace connections.

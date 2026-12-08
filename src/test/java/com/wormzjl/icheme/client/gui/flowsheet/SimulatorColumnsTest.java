@@ -333,7 +333,7 @@ class SimulatorColumnsTest {
     void eachKindHasItsSetPoints() {
         var kinds = new java.util.LinkedHashMap<String, List<String>>();
         kinds.put("valve", List.of("set/target/outlet", "set/target/drop", "drop"));
-        kinds.put("exchanger", List.of("set/target/outlet", "set/target/duty", "set/target/area", "set/side/tube", "set/side/shell", "tube_drop", "shell_drop"));
+        kinds.put("exchanger", List.of("set/target/outlet", "set/target/area", "set/side/tube", "set/side/shell", "tube_drop", "shell_drop"));
         kinds.put("mixer", List.of("inlets", "inlets-", "inlets+"));
         kinds.put("splitter", List.of("set/mode/shares", "set/mode/flows", "add_outlet"));
         var x = context(new SheetFixture.Texts(), false);
@@ -373,6 +373,22 @@ class SimulatorColumnsTest {
         var editor = SheetFixture.editor(SheetFixture.line());
         var x = new SheetContext(editor, new SheetState(editor.sheet(), null, null, 0, null), SheetUnits.DEFAULT, texts, SheetFixture.M, SheetFixture.FLUIDS, SimulatorHost.NONE, java.util.List.of());
         assertTrue(SimulatorPage.portHover(x, editor.layout().place("p", "out")).contains("Holds S-1."));
+    }
+
+    @Test
+    void livePortHoversNameThePhysicalConnectionEvenWhenItFlowsBackward() {
+        var fixture = SheetFixture.line();
+        var reverse = new Flowsheet.Stream("s", "Return oil", new Flowsheet.End("q", "out"),
+                new Flowsheet.End("p", "out"), null);
+        var unnamed = new Flowsheet.Stream("f", "", null, new Flowsheet.End("q", "in"), null);
+        var sheet = new Flowsheet(fixture.basis(), fixture.units(), List.of(reverse, unnamed), fixture.settings());
+        var layout = SheetLayout.forPlant(sheet, SheetFixture.M);
+        var texts = new SheetFixture.Texts();
+
+        assertEquals("P-101, Outlet\nHolds Return oil.", PortHover.plant(layout, layout.place("p", "out"), texts));
+        assertEquals("P-102, Inlet\nConnected stream", PortHover.plant(layout, layout.place("q", "in"), texts));
+        assertEquals("P-101, Inlet\nUnconnected", PortHover.plant(layout, layout.place("p", "in"), texts));
+        assertEquals(Set.of(), texts.missing);
     }
 
     @Test

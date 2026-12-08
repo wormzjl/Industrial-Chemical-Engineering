@@ -123,7 +123,27 @@ public record FluidDeviceSpec(double volume,double temperature,double pressure,d
      * Whether {@code value} Pa absolute is a set pressure a pressure safety valve on a device with these settings takes: in
      * range, above its blanketing valve's vent pressure, and above a desalter's control pressure (D1).
      */
-    public boolean reliefTakes(double value){return reliefTakes(value,blanket)&&!(controlPressure()>0&&value<=controlPressure());}
+    public boolean reliefTakes(double value){return reliefTakes(value,blanket)&&!(controlPressure()>0&&setRefused(controlPressure(),value));}
+    /**
+     * Whether a pressure safety valve set to {@code relief} Pa (0: none fitted) refuses a desalter's pressure control set
+     * {@code set} Pa: one at or above the valve's set (D1; owner decision D7 of the Codex GUI/runtime review). The valve stays
+     * a closed branch in the model, so the vessel never runs at its set. The one test of the pair: a valve edit
+     * ({@link #reliefTakes}), a structure's re-registration ({@link #refreshedOperatingPressure}) and the unit's set in force
+     * ({@code DesalterCut.storedSet}, {@code pressureSet}) all read it.
+     */
+    public static boolean setRefused(double set,double relief){return relief>0&&set>=relief;}
+    /** Whether the safety valve these settings fit refuses a pressure control set {@code set} Pa ({@link #setRefused}). */
+    public boolean refusesSet(double set){return setRefused(set,relief);}
+    /**
+     * The operating pressure a desalter re-registered onto a rebuilt shape stores, Pa absolute: its shape's {@code shaped},
+     * unless that would be its set in force (the {@code former} settings hold no player's set) and the safety valve the new
+     * registration keeps, set to {@code relief} Pa (0: none kept), refuses it ({@link #setRefused}); the operating pressure
+     * the former settings hold then stays, as a refused valve edit or controller plan leaves the set in force. A design can
+     * put it there: the kept valve was fitted at 1.1 times the set of the vessel it was fitted on (1.32 MPa on the default
+     * 1.2 MPa), while a rebuilt shape's operating pressure is the sheet's or the constructor's, up to
+     * {@link com.wormzjl.icheme.science.equipment.EquipmentShape#MAX_OPERATING_PRESSURE}.
+     */
+    public static double refreshedOperatingPressure(FluidDeviceSpec former,double shaped,double relief){return former.desalterPressure==0&&setRefused(shaped,relief)?former.operatingPressure:shaped;}
     /** Whether a safety valve takes the set pressure {@code value} beside a blanketing valve set to {@code blanket} (0: none). */
     public static boolean reliefTakes(double value,double blanket){return value>=MIN_RELIEF&&value<=MAX_RELIEF&&(!(blanket>0)||value>com.wormzjl.icheme.science.fluid.network.GasBlanket.ventPressure(blanket));}
     /** The largest vessel volume, m³ (a floating-roof tank 40 m across with 23 m of fill holds about 28,900 m³, owner

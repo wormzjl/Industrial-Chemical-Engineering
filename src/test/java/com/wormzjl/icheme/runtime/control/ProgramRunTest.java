@@ -38,7 +38,7 @@ import org.junit.jupiter.api.Test;
 /**
  * A control box's saved program at a cadence (batch 2026-12-01-control-system, brief 3 step 3), run on a fake plant: the
  * template as a native pair, the filter changeover, the search hold, the refusals and fail actions, a reserved handle, an
- * output conflict, and cells over a save and a load.
+ * output conflict, cells over a save and a load, and a level hold behind a select (the override).
  */
 class ProgramRunTest {
     private static final String DIM = "minecraft:overworld";
@@ -93,6 +93,11 @@ class ProgramRunTest {
         }
 
         public ProgramRun.Put inForce(ControlOutput output) { return inForce.get(output); }
+
+        /** The density in the valve's pipe, kg/m³: NaN, none known, unless a test sets it. */
+        double density = Double.NaN;
+
+        public double density(long host) { return density; }
     }
 
     private static Sensor.Reading reading(ControlInput input, double value, double secondary) {
@@ -487,5 +492,106 @@ class ProgramRunTest {
         var law = ((HandleWrite.Valve) result.writes().get(MASS)).law();
         assertEquals(1, law.massTarget(), 1e-12);
         assertEquals(MASS.id(), law.sensor(), "a write by anything but a native pair names its handle");
+    }
+
+    // ---- (j) a level hold behind a select: the override (test-world control example 6) --------------------------------------
+
+    private static final ControlInput LEVEL = ControlInput.builtIn(80, 80, "level", Sensor.Kind.LEVEL, "LEVEL");
+    /** The level law's answer: a volume flow, m³/s. */
+    private static final double DRAIN = 6e-4;
+    /** Hot water's density at 80 °C, kg/m³. */
+    private static final double HOT_WATER = 972;
+
+    /**
+     * The Override template's shape: hold "hold" keeps a level at 20 % (REVERSE), hold "main" a temperature at 52.5 °C
+     * (DIRECT), each 0 to 1.5 kg/s, and {@code select} takes the two to the valve's mass flow.
+     */
+    private static Box override(Block select) {
+        var blocks = List.<Block>of(
+                new Block.Tag("level", LEVEL.instance(), Dimension.LEVEL_SHARE),
+                new Block.Constant("low", Dimension.LEVEL_SHARE, 20),
+                new Block.Hold("hold", 0, 1.5, Block.Hold.Action.REVERSE, Dimension.MASS_FLOW),
+                new Block.Tag("temp", HEAT.instance(), Dimension.TEMPERATURE),
+                new Block.Constant("set", Dimension.TEMPERATURE, 325.65),
+                new Block.Hold("main", 0, 1.5, Block.Hold.Action.DIRECT, Dimension.MASS_FLOW),
+                select,
+                new Block.Handle("out", MASS.id(), Block.Handle.Fail.HOLD, 0));
+        var wires = List.of(new Wire("level", 0, "hold", 0), new Wire("low", 0, "hold", 1), new Wire("temp", 0, "main", 0),
+                new Wire("set", 0, "main", 1), new Wire("hold", 0, select.id(), 0), new Wire("main", 0, select.id(), 1),
+                new Wire(select.id(), 0, "out", 0));
+        var box = new Box(facts(blocks, wires, Map.of("out", MASS)), LEVEL, HEAT);
+        box.plant.law = (block, pv, sp, cells) -> Scan.Regulated.of(Signal.of(DRAIN, Dimension.VOLUME_FLOW));
+        box.read(LEVEL, .5, 21);
+        box.read(HEAT, 320, 0);
+        return box;
+    }
+
+    @Test
+    void aLevelHoldBehindAMinRunsTheEnginesLevelLawInTheHoldsUnit() {
+        var box = override(new Block.Min("min"));
+        box.plant.density = HOT_WATER;
+        var result = box.scan();
+        assertEquals(ProgramRun.CONTROLLING, result.status());
+        // The level hold is the native pair (on the settings the simple form's level loop would hold); the temperature is not.
+        assertEquals(1, box.plant.natives.size());
+        var stands = box.plant.natives.getFirst();
+        assertEquals(List.of(LEVEL.instance(), VALVE, Sensor.Unit.HEIGHT_PERCENT, 20.0, ControlSettings.Action.OUTLET),
+                List.of(stands.sensor(), stands.output(), stands.unit(), stands.target(), stands.action()));
+        // The law's volume flow in the hold's kg/s, 6e-4 m³/s x 972 kg/m³ = 0.583 kg/s, under the main hold's first 0.75 kg/s
+        // (the middle of its limits): the Min writes it as a mass flow, naming its handle.
+        var law = ((HandleWrite.Valve) result.writes().get(MASS)).law();
+        assertEquals(FlowControl.ValveSource.MASS_FLOW, law.source());
+        assertEquals(DRAIN * HOT_WATER, law.massTarget(), 1e-12);
+        assertEquals(MASS.id(), law.sensor());
+        // With no density in the valve's pipe the hold is refused, and the handle holds its plan in force.
+        box.plant.density = Double.NaN;
+        var held = valve(LAW.withMassTarget(.7));
+        box.plant.inForce.put(MASS, new ProgramRun.Put(MASS, held));
+        result = box.scan();
+        assertEquals(ProgramRun.NO_DENSITY + ProgramRun.LAST_SETPOINT, result.status());
+        assertEquals(Map.of(MASS, held), result.writes());
+    }
+
+    @Test
+    void aLevelHoldStraightOnItsValvesMassFlowIsANativePair() {
+        var blocks = List.<Block>of(
+                new Block.Tag("level", LEVEL.instance(), Dimension.LEVEL_SHARE),
+                new Block.Constant("low", Dimension.LEVEL_SHARE, 20),
+                new Block.Hold("hold", 0, 1.5, Block.Hold.Action.REVERSE, Dimension.MASS_FLOW),
+                new Block.Handle("out", MASS.id(), Block.Handle.Fail.HOLD, 0));
+        var wires = List.of(new Wire("level", 0, "hold", 0), new Wire("low", 0, "hold", 1), new Wire("hold", 0, "out", 0));
+        var box = new Box(facts(blocks, wires, Map.of("out", MASS)), LEVEL);
+        box.plant.law = (block, pv, sp, cells) -> Scan.Regulated.of(Signal.of(DRAIN, Dimension.VOLUME_FLOW));
+        box.plant.density = HOT_WATER;
+        box.read(LEVEL, .5, 21);
+        var result = box.scan();
+        assertEquals(ProgramRun.CONTROLLING, result.status());
+        assertEquals(1, box.plant.natives.size());
+        // Straight, the law's volume flow in kg/s is the valve's mass target, written as a native pair's: its sensor's identity.
+        assertEquals(ControlLaw.write(MASS, DRAIN * HOT_WATER, Dimension.MASS_FLOW, box.plant.device(VALVE), LEVEL.instance(), 7, 0).write(),
+                result.writes().get(MASS));
+    }
+
+    @Test
+    void aHoldBehindAnyOtherBlockOrOnAnotherHandleKeepsTheSearchLaw() {
+        // Through a sum, not a select: the search law.
+        var box = override(new Block.Add("min"));
+        assertEquals(ProgramRun.CONTROLLING, box.scan().status());
+        assertTrue(box.plant.natives.isEmpty());
+        // A flow held on a still's reflux behind a Max: native straight (aCompositionHoldsAStillsRefluxThroughTheSearchLaw), but
+        // a select compares only a control valve's set points.
+        var blocks = List.<Block>of(
+                new Block.Tag("t", FLOW.instance(), Dimension.MASS_FLOW),
+                new Block.Constant("sp", Dimension.MASS_FLOW, 1.5),
+                new Block.Hold("hold", 0, 10, Block.Hold.Action.AUTO, Dimension.NUMBER),
+                new Block.Constant("floor", Dimension.NUMBER, 0),
+                new Block.Max("max"),
+                new Block.Handle("out", REFLUX.id(), Block.Handle.Fail.HOLD, 0));
+        var wires = List.of(new Wire("t", 0, "hold", 0), new Wire("sp", 0, "hold", 1), new Wire("hold", 0, "max", 0),
+                new Wire("floor", 0, "max", 1), new Wire("max", 0, "out", 0));
+        var reflux = new Box(facts(blocks, wires, Map.of("out", REFLUX)), FLOW);
+        reflux.read(FLOW, 1.2, .0012);
+        assertEquals(ProgramRun.CONTROLLING, reflux.scan().status());
+        assertTrue(reflux.plant.natives.isEmpty());
     }
 }

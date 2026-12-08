@@ -112,6 +112,7 @@ public final class InstrumentWiring {
                     Material.SHELL,
                     Material.HEAD,
                     Material.PIPE,
+                    Material.SERVICE_CONDUIT,
                     Material.FLANGE,
                     Material.BODY_FLANGE,
                     Material.SUPPORT,
@@ -119,12 +120,14 @@ public final class InstrumentWiring {
                     Material.FAN_GUARD,
                     Material.CONCRETE,
                     Material.GRATING,
-                    Material.SERVICE_CASE);
+                    Material.SERVICE_CASE,
+                    Material.STACK_SAMPLING_CASE);
     private static final Set<Material> PROCESS =
             Set.of(
                     Material.SHELL,
                     Material.HEAD,
                     Material.PIPE,
+                    Material.SERVICE_CONDUIT,
                     Material.CONCRETE);
 
     static Drawing build(

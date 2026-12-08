@@ -1,0 +1,182 @@
+diff --git a/src/main/java/com/wormzjl/icheme/science/fluid/network/BalanceStart.java b/src/main/java/com/wormzjl/icheme/science/fluid/network/BalanceStart.java
+index a41a2ad9fc..88669f17c6 100644
+--- a/src/main/java/com/wormzjl/icheme/science/fluid/network/BalanceStart.java
++++ b/src/main/java/com/wormzjl/icheme/science/fluid/network/BalanceStart.java
+@@ -258,6 +258,14 @@ final class BalanceStart {
+             boolean fwd=boundaryAllowed(current,pipe,1),rev=boundaryAllowed(current,pipe,-1);
+             if(forward>band&&!fwd&&!(reverse<-band&&rev)||reverse<-band&&!rev&&!(forward>band&&fwd)){closed[e]=true;law[e]=0;}
+         }
++        if(PassiveStepSolver.STALL_DEBUG){PassiveStepSolver.dbg("  BALANCE rateOnly="+solver.rateOnly+" converged="+converged+" residual="+net.finalResidual+" iterations="+net.iterations+" sweeps="+net.sweeps);
++            for(int e=0;e<edges;e++){var pipe=current.pipes().get(e);if(pipe.control() instanceof FlowControl.Passive&&e!=9)continue;
++                double pa=PortStreams.endPressure(model,current,pipe,pipe.first()),pb=PortStreams.endPressure(model,current,pipe,pipe.second());
++                var a=current.reservoirs().get(pipe.first());var b=current.reservoirs().get(pipe.second());
++                double first=PortStreams.columnDensity(model,a.state(),pipe.firstPort(),pipe.volume()),second=PortStreams.columnDensity(model,b.state(),pipe.secondPort(),pipe.volume()),dz=b.elevation()-a.elevation();
++                String only="";if(!PassiveStepSolver.donates(current,pipe,pipe.first())){first=second;only=" (first may not donate)";}else if(!PassiveStepSolver.donates(current,pipe,pipe.second())){second=first;only=" (second may not donate)";}
++                boolean statedValve=pipe.control() instanceof FlowControl.Valve&&(!Double.isNaN(net.prescribed[e])||!Double.isNaN(net.fixedOpenings[e]));
++                PassiveStepSolver.dbg("  BALANCE pipe"+e+" mode="+modes.get(e)+" closed="+closed[e]+" boundaryClosed="+boundaryClosed[e]+" law="+law[e]+" pa="+pa+" pb="+pb+" balanceColumns="+net.column[e][0]+"/"+net.column[e][1]+" restatedColumns="+first+"/"+second+only+" statedValve="+statedValve+" prescribed="+net.prescribed[e]+" unconvergedBranch="+(converged?"-":statedValve?"net.flow":PassiveStepSolver.columnBranch(first,second,pa-pb,dz,pa-pb>=0)));}}
+         boolean[] stated=new boolean[current.reservoirs().size()];
+         for(int i=0;i<stated.length;i++)stated[i]=current.reservoirs().get(i).junction()&&(net.unknown[i]>=0||!Double.isNaN(net.anchor[i]));
+         return new Start(current,law,closed,List.copyOf(modes),converged,stated,net.rests);
+diff --git a/src/main/java/com/wormzjl/icheme/science/fluid/network/PassiveStepSolver.java b/src/main/java/com/wormzjl/icheme/science/fluid/network/PassiveStepSolver.java
+index c0cd2ae8ce..df77aa2ac3 100644
+--- a/src/main/java/com/wormzjl/icheme/science/fluid/network/PassiveStepSolver.java
++++ b/src/main/java/com/wormzjl/icheme/science/fluid/network/PassiveStepSolver.java
+@@ -575,6 +575,7 @@ public final class PassiveStepSolver {
+             if(balanceFor==inputGraph&&balanceCache!=null&&Arrays.equals(balanceClosedFor,boundaryClosed))start=balanceCache;
+             else{start=balance.balanceStart(graph,modes,boundaryClosed,keep,checkpoint);balanceFor=inputGraph;balanceCache=start;balanceClosedFor=boundaryClosed.clone();}
+             graph=start.graph();balanceLawFlows=start.lawFlows();
++            if(STALL_DEBUG)dbg("SOLVE dt="+dt+" rateOnly="+rateOnly+" balance converged="+start.converged()+" law0="+(balanceLawFlows.length>0?balanceLawFlows[0]:Double.NaN)+(balanceLawFlows.length>10?" law10="+balanceLawFlows[10]:""));
+             for(int i=0;i<modes.size();i++)modes.set(i,start.modes().get(i));
+             carry=carry.withoutFlows();
+             for(int i=0;i<boundaryClosed.length;i++)if(start.closed()[i])boundaryClosed[i]=true;
+@@ -640,6 +641,7 @@ public final class PassiveStepSolver {
+             byte[] modeCodes=new byte[modes.size()];for(int i=0;i<modeCodes.length;i++)modeCodes[i]=(byte)modes.get(i).ordinal();
+             var supports=supports(graph,seeds,reachable,promoted);
+             var origin=new PassOrigin(carry,seeds,balanceLawFlows,passStart);
++            if(STALL_DEBUG)dbg("PASS "+pass+" dt="+dt+" rateOnly="+rateOnly+" carry="+(carry==null?"none":(carry==entered?"entered":"own"))+" passStart.restart="+(passStart.allowedRestart()!=null)+" lawFromBalance="+passStart.lawFlowsFromBalance()+" flashRestated="+(passStart.flashRestated()!=null)+" balanceLaw="+(balanceLawFlows!=null)+" emptying="+(emptying!=null)+" proposal="+(proposal!=null)+" restarts="+restarts+ctl(graph,modes,boundaryClosed)+" phases="+java.util.Arrays.toString(phases));
+             var equations=new StepEquations(this,model,graph,dt,modes,boundaryClosed,seeds,reachable,supports,pipeIdentities,checkpoint,passStart);passStart=PassStart.NONE;
+             // The active-set state is what varies between passes, so the structure key is also the cycle key: repeating one
+             // means the pass sequence cannot make progress. The frozen junction donors, the phase-port segments and the static
+@@ -664,27 +666,28 @@ public final class PassiveStepSolver {
+             double tolerance=NEWTON_TOLERANCE;
+             try{numerical=SparseNewton.solve(equations,equations.initial(),new SparseNewton.Settings(SparseNewton.ITERATIONS,tolerance,1e-6,24),checkpoint,workspace);}
+             catch(SparseNewton.Nonconvergence failure) {
++                if(STALL_DEBUG)dbg("  FAIL pass="+pass+" "+failure.getMessage());
+                 if(failure.lastVariables()==null)throw failure;
+                 double[] trialFlows=Arrays.copyOfRange(failure.lastVariables(),equations.edgeOffset,equations.edgeOffset+graph.pipes().size());
+                 // Owner decisions D59 (4) and D14: a pump whose law pulled its suction below the vapour pressure of the liquid
+                 // it draws cavitates; the pass is solved again with it on its suction limit.
+-                if(devices.cavitates(equations,failure.lastVariables(),modes,boundaryClosed,tolerance))continue;
++                if(devices.cavitates(equations,failure.lastVariables(),modes,boundaryClosed,tolerance)){if(STALL_DEBUG)dbg("  -> cavitates");continue;}
+                 // Batch 2026-11-10-rigid-reservoir: a rigid vessel holding no gas whose draw the iterate holds below its
+                 // vapour pressure flashes; the pass is solved again with it laid out at its fixed-volume equilibrium.
+                 var flashed=phaseSet.flashes(equations,failure.lastVariables(),seeds,flashedNodes,checkpoint);
+-                if(flashed!=null){seeds=flashed;continue;}
++                if(flashed!=null){if(STALL_DEBUG)dbg("  -> rigid flash");seeds=flashed;continue;}
+                 // Decision D54: a vessel the failed iterate drained to nothing runs dry within the step. Its end state has no
+                 // contents, so the pass laid out with them has no root (every step size fails the same way); it is solved
+                 // again with the vessel as a junction holding its stock, which ends the step empty (emptyingGraph).
+                 // The junction is laid out on its stock, the vessel's own start state (stockSeeds), not on what the failed
+                 // passes folded out of it.
+                 var drained=equations.runsDry(failure.lastVariables(),emptying);
+-                if(drained!=null){seeds=PhaseActiveSet.stockSeeds(original,seeds,drained,emptying);emptying=drained;continue;}
++                if(drained!=null){if(STALL_DEBUG)dbg("  -> runs dry");seeds=PhaseActiveSet.stockSeeds(original,seeds,drained,emptying);emptying=drained;continue;}
+                 // Owner option 1 of FEED_STEP_HOLD_REVIEW.md: a regulating flow valve fed only by vessels that hold nothing or that
+                 // this pass runs dry cannot hold a target above what reaches it; its regulation row has no root at any step size
+                 // (a drained level-loop drum held its island at residual = the valve's flow). It is solved again open, passing
+                 // what reaches it; the converged open point regulates again where it passes more than the target.
+-                if(DeviceModes.openStarved(original,modes,emptying))continue;
++                if(DeviceModes.openStarved(original,modes,emptying)){if(STALL_DEBUG)dbg("  -> open starved");continue;}
+                 // A point the Newton never reached is not read as evidence about this pass's frozen junction donors or the
+                 // junction basis they state (unlike the converged tests below): a diverged trial's flow sign handed a
+                 // junction the tank's nitrogen as a seeded trace nothing delivers, and every swept pressure lost an interval
+@@ -698,7 +701,7 @@ public final class PassiveStepSolver {
+                 // (a tank on its bubble point proposed 3.4e-6 of its moles as vapour and stalled at every step size).
+                 if(proposal!=null) {
+                     int refuted=proposal.phases()&FluidThermodynamics.collapsing(proposal.seed(),iterate.get(proposal.node()),PhaseActiveSet.rigid(graph.reservoirs().get(proposal.node())),PhaseActiveSet.open(graph.reservoirs().get(proposal.node())));
+-                    if(refuted!=0){foldedPhases[proposal.node()]|=refuted;SolverDiagnostics.count(SolverDiagnostics.phaseRefusals);seeds=proposal.point();proposal=null;continue;}
++                    if(refuted!=0){if(STALL_DEBUG)dbg("  -> proposal refuted");foldedPhases[proposal.node()]|=refuted;SolverDiagnostics.count(SolverDiagnostics.phaseRefusals);seeds=proposal.point();proposal=null;continue;}
+                 }
+                 var changedSeeds=phaseSet.foldedIterate(graph,iterate);
+                 // Decision D11: a phase a vessel's ports draw at their full capacity leaves the vessel within the step; a
+@@ -711,15 +714,17 @@ public final class PassiveStepSolver {
+                 // flashedNodes holds the rigid vessels' flashes too).
+                 if(changedSeeds==null) {
+                     var bubbled=seeding.bubbleFlashes(equations.graph,equations.modes,equations.boundaryClosed,seeds,iterate,flashedNodes,checkpoint);
+-                    if(bubbled!=null){seeds=bubbled.states();passStart=new PassStart(null,false,bubbled.flashRestated());continue;}
++                    if(bubbled!=null){if(STALL_DEBUG)dbg("  -> bubble flash");seeds=bubbled.states();passStart=new PassStart(null,false,bubbled.flashRestated());continue;}
+                 }
+                 // Option B of VALVE_HOLD_TRACE.md (batch 2026-11-16-review-plant-sizing): where nothing else changed, a flow valve
+                 // regulating in this pass is solved open, once per solve; asked for more than its line passes it has no root.
+                 // The regulated pass that failed has not been decided (a column outlet's valve planned from 2 kg/s down to 0.148
+                 // kg/s started from the old plan's flows and stalled with its void line reversed): the open pass may hand it back
+                 // to regulation from its own point or the balance's, a new start for its key (PassRecord).
+-                if(changedSeeds==null&&DeviceModes.openFailedRegulators(original,modes,openedOnFailure))continue;
++                if(changedSeeds==null&&DeviceModes.openFailedRegulators(original,modes,openedOnFailure)){if(STALL_DEBUG)dbg("  -> open failed regulator");continue;}
++                if(changedSeeds==null&&STALL_DEBUG)stallReport(equations,failure.lastVariables(),graph,pass,dt);
+                 if(changedSeeds==null)throw new SparseNewton.Nonconvergence(failure.getMessage()+"; active-set pass="+pass,failure.lastVariables(),failure.phaseHold());
++                if(STALL_DEBUG){int diff=0;for(int k=0;k<seeds.size();k++)if(phaseCode(seeds.get(k))!=phaseCode(changedSeeds.get(k)))diff++;dbg("  -> folded/drained seeds, phase changes at "+diff+" nodes");}
+                 seeds=changedSeeds;continue;
+             }
+             // A pass that converges ends the proposal it was laid out with (D39 B): the network's closure kept it.
+@@ -775,6 +780,7 @@ public final class PassiveStepSolver {
+             // start stands until then: a phase proposal on it starts from its seeds' law flows or the committed point, as before.
+             // Handing every converged point on failed SlotRatioStepTest's settled tank (iteration limit at pass 2); the cause is
+             // not diagnosed. A failed solve restores the carry it entered with.
++            if(STALL_DEBUG){var fb=new StringBuilder();for(int e=0;e<flows.length;e++)if(!(graph.pipes().get(e).control() instanceof FlowControl.Passive)||e==9)fb.append(" q").append(e).append("=").append(flows[e]).append("/law ").append(lawFlows[e]);dbg("  CONVERGED pass="+pass+" deviceChange="+deviceChange+(deviceChange>=0?"->"+deviceNext:"")+" illegalDirection="+illegalDirection+fb);}
+             if(carry!=entered)carry=new CarriedPoint(pipeIdentities,nodeIds,inputStates,states,rateOnly,flows.clone(),lawFlows,heads.clone(),List.copyOf(modes),taken);
+             // Decision A272: one active-set change per pass, a device's mode first, then a boundary closure. A boundary
+             // closure is never taken back within a solve, and a forbidden direction can be the symptom of a wrong device
+@@ -1858,6 +1864,39 @@ public final class PassiveStepSolver {
+      * ratio times the other side's flow as read. A target within {@link #VALVE_DEADBAND} of the valve's stands, so a steady
+      * plant keeps its graph.
+      */
++    // SCRATCH DEBUG (stopped-partner review): remove before commit.
++    public static volatile boolean STALL_DEBUG=false;
++    static void dbg(String s){System.out.println("SCRATCH "+s);}
++    static String columnBranch(double first,double second,double difference,double dz,boolean forward){
++        double a=difference-first*GRAVITY*dz,b=difference-second*GRAVITY*dz;
++        if(a>=0&&b>=0)return "both-drive-forward(first)";
++        if(a<=0&&b<=0)return "both-drive-back(second)";
++        if(a<0)return "towards-each-other(nearest rest: "+(Math.abs(a)<=Math.abs(b)?"first":"second")+")";
++        return "both-admissible(tie: forwardStart="+forward+" -> "+(forward?"first":"second")+")";
++    }
++    static String ctl(PassiveNetwork g,List<FlowControl.Mode> modes,boolean[] closed){var b=new StringBuilder();
++        for(int e=0;e<g.pipes().size();e++){if(!(g.pipes().get(e).control() instanceof FlowControl.Passive))b.append(" pipe").append(e).append("=").append(modes.get(e));if(closed[e])b.append(" closed").append(e);}
++        return b.toString();}
++    static void sides(String label,PassiveNetwork g){for(var p:g.pipes())if(p.heat() instanceof HeatSide h)dbg(label+" side pipe="+p.id()+" "+g.reservoirs().get(p.first()).id()+"->"+g.reservoirs().get(p.second()).id()+" coupled="+h.coupled()+" partner="+h.partner()+" area="+h.area()+" routing="+h.routing()+" bypass="+h.bypass()+" giveBack="+h.giveBack()+" active="+h.active()+" wall="+java.util.Arrays.toString(h.wall())+" ua="+h.conductance()+" control="+h.control());}
++    void stallReport(StepEquations eq,double[] x,PassiveNetwork g,int pass,double dt) {
++        dbg("STALL pass="+pass+" dt="+dt+" size="+eq.size());
++        double[] f;try{f=eq.residual(x);}catch(RuntimeException e){dbg("residual threw "+e);return;}
++        Integer[] rows=new Integer[f.length];for(int i=0;i<f.length;i++)rows[i]=i;
++        double[] w=new double[f.length];for(int i=0;i<f.length;i++){double[] one=new double[f.length];one[i]=f[i];w[i]=eq.residualNorm(one);}
++        java.util.Arrays.sort(rows,(a,b)->Double.compare(w[b],w[a]));
++        for(int k=0;k<Math.min(12,rows.length);k++){int r=rows[k];dbg("  row "+r+" weighted="+w[r]+" raw="+f[r]+" x="+x[r]+" at "+where(eq,g,r));}
++        var states=eq.states(x);
++        for(int i=0;i<g.reservoirs().size();i++){var n=g.reservoirs().get(i);var st=states.get(i);var s0=n.state();
++            dbg(String.format(java.util.Locale.ROOT,"  node %d id=%d %s T0=%.3f T=%.3f P0=%.1f P=%.1f m0=%.6g m=%.6g",i,n.id(),n.kind(),s0.temperature(),st.temperature(),s0.pressure(),st.pressure(),s0.mass(),st.mass()));}
++        for(int e=0;e<g.pipes().size();e++){var p=g.pipes().get(e);dbg("  pipe "+e+" id="+p.id()+" "+p.first()+"->"+p.second()+" flow="+x[eq.edgeOffset+e]+" control="+p.control().getClass().getSimpleName()+" heat="+(p.heat()==null?null:p.heat().getClass().getSimpleName()));}
++        sides("  STALL",g);
++    }
++    static String where(StepEquations eq,PassiveNetwork g,int r){
++        if(r>=eq.edgeOffset&&r<eq.edgeOffset+g.pipes().size()){var p=g.pipes().get(r-eq.edgeOffset);return "edge "+(r-eq.edgeOffset)+" pipe "+p.id();}
++        if(r>=eq.edgeOffset)return "control/filter/weir row";
++        int best=-1;for(int i=0;i<g.reservoirs().size();i++)if(eq.offsets[i]<=r&&(best<0||eq.offsets[i]>=eq.offsets[best])&&eq.layout[i]!=null)best=i;
++        return best<0?"?":"node "+best+" id="+g.reservoirs().get(best).id()+" "+g.reservoirs().get(best).kind()+" local "+(r-eq.offsets[best])+" of "+eq.layout[best].size();
++    }
+     public PassiveNetwork couple(PassiveNetwork graph,Map<Long,ExchangerRelay.Read> reads,double[] flows,double seconds,Runnable checkpoint) {
+         // The curves this call has sampled, by their inputs: a request with the same inputs takes the same curve.
+         var curves=new HashMap<CurveRequest,HeatCurve>();
+@@ -1947,7 +1986,7 @@ public final class PassiveStepSolver {
+             if(pipes==null)pipes=new ArrayList<>(graph.pipes());
+             pipes.set(e,pipe.withHeat(planned));
+         }
+-        return pipes==null?graph:new PassiveNetwork(graph.reservoirs(),pipes,graph.scheduledTransfers());
++        {var out=pipes==null?graph:new PassiveNetwork(graph.reservoirs(),pipes,graph.scheduledTransfers());if(STALL_DEBUG){dbg("COUPLE seconds="+seconds+" flowsKnown="+known+" reads="+reads.keySet());for(var e:reads.entrySet()){var r=e.getValue();dbg("COUPLE read "+e.getKey()+" stopped="+r.stopped()+" partner="+(r.partner()==null?null:("T="+r.partner().donor().temperature()+" P="+r.partner().donor().pressure()+" m="+r.partner().massFlow()))+" due="+r.transitDue()+" pSec="+r.partnerSeconds()+" sitOut="+r.sitOut()+" op="+r.operation()+" rate="+r.heatRate()+" ceil="+r.ceiling());}sides("COUPLE",out);}return out;}
+     }
+     /** The exchanger valve's target {@link #paired} set last: the passage leg's part, or its open target; and whether that leg
+      * regulates. */
+diff --git a/src/main/java/com/wormzjl/icheme/science/fluid/network/StartSeeds.java b/src/main/java/com/wormzjl/icheme/science/fluid/network/StartSeeds.java
+index c88e3e78e6..e2c942dcb6 100644
+--- a/src/main/java/com/wormzjl/icheme/science/fluid/network/StartSeeds.java
++++ b/src/main/java/com/wormzjl/icheme/science/fluid/network/StartSeeds.java
+@@ -445,6 +445,7 @@ final class StartSeeds {
+             // Decision D54: a dry end gives nothing, so an estimate out of one starts at rest (A190's rule for a carried flow).
+             flows[i]=outOfDryEnd(graph,pipe,estimate[i])?0:estimate[i];
+         }
++        if(PassiveStepSolver.STALL_DEBUG){var sb=new StringBuilder();for(int i=0;i<graph.pipes().size();i++)if(!(graph.pipes().get(i).control() instanceof FlowControl.Passive)||i==9)sb.append(" q").append(i).append("=").append(flows[i]);PassiveStepSolver.dbg("  START previous="+previousAvailable+" warm="+warmFlow+" source="+(estimate==null?"-":estimate==solver.balanceLawFlows?"balance":"law")+" flashRestated="+(passStart.flashRestated()!=null)+sb);}
+         if(passStart.flashRestated()!=null&&seeds!=null)restateFlashFlows(graph,modes,boundaryClosed,seeds,flows,passStart.flashRestated());
+         if(!hasSolids(graph)&&graph.pipes().stream().noneMatch(pipe->pipe.filter()!=null))return;
+         int nodes=graph.reservoirs().size();int[][] nodeEdges=incidence(graph);
+diff --git a/src/main/java/com/wormzjl/icheme/science/fluid/network/StepEquations.java b/src/main/java/com/wormzjl/icheme/science/fluid/network/StepEquations.java
+index 20dbda6519..b9216802ec 100644
+--- a/src/main/java/com/wormzjl/icheme/science/fluid/network/StepEquations.java
++++ b/src/main/java/com/wormzjl/icheme/science/fluid/network/StepEquations.java
+@@ -437,6 +437,7 @@ final class StepEquations implements SparseNewton.Equations {
+             // balance, 429851 Pa against the 439082 Pa its water column demands). On a flat island dz is zero and the
+             // choice multiplies nothing. The rule is {@link PassiveStepSolver#columnFromFirst}, which the start estimate states too.
+             columnEnds[edge]=only>=0?only:columnFromFirst(first,second,difference,dz,initialPoint[edgeOffset+edge]>=0)?0:1;
++            if(PassiveStepSolver.STALL_DEBUG&&(!(pipe.control() instanceof FlowControl.Passive)||edge==9))PassiveStepSolver.dbg("  EQ pipe"+edge+" start q="+initialPoint[edgeOffset+edge]+" columns first="+first+" second="+second+" only="+only+" difference="+difference+" dz="+dz+" columnEnd="+columnEnds[edge]+" branch="+(only>=0?"only":PassiveStepSolver.columnBranch(first,second,difference,dz,initialPoint[edgeOffset+edge]>=0))+" seedP="+start.pressure()+"/"+end.pressure()+" seedT="+start.temperature()+"/"+end.temperature());
+         }
+         segments=startSegments();
+     }

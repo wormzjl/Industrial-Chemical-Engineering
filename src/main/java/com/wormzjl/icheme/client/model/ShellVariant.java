@@ -38,10 +38,6 @@ public enum ShellVariant {
         return this == BAKED;
     }
 
-    /** A cell's quads in the model's cache: the variant they were baked on and the cell's key. */
-    public record Key<K>(ShellVariant variant, K cell) {
-    }
-
     /** The texture name of a material's flat sprite in a model JSON: its own name plus {@code _flat}. */
     public static String flatTexture(String texture) {
         return texture + "_flat";

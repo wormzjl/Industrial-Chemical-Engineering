@@ -25,11 +25,12 @@ final class VerticalHeaterDesign extends UnitDesign {
         // Computed in its overrides: minLength, maxLength.
         // Layout 2: the standard service case (K-A, batch 2026-12-01-equipment-visual-refinements).
         // Layout 4: the service case turned round its leg where its glands' cables reach free cells (batch 2026-12-03-performance-mod-compat).
+        // Layout 5: on another leg's pedestal where the first holds no case, not on its own post (2026-12-04).
         super(new Sizes(2.5, 12, .5,
                 Sizes.COMPUTED, Sizes.COMPUTED,
                 3, EquipmentShape.MAX_SUPPORT,
                 Orientation.VERTICAL, "radiant_diameter", null, "heater_floor", false,
-                4));
+                5));
     }
 
     @Override
@@ -203,8 +204,8 @@ final class VerticalHeaterDesign extends UnitDesign {
         u.nozzles.add(ProcessUnit.radialSide(Role.RADIANT_OUTLET, a, floor + .5, a, r, n, -1, feed));
         // The ring's front: a burner's riser where there is an odd number, else the chord between two.
         double zFuel = a - circle * (burners % 2 == 1 ? 1 : DeterministicMath.cos(Math.PI / burners)) + .03, fuel = .3;
-        u.nozzles.add(new Nozzle(Role.FUEL, new double[]{a, yFuel, zFuel}, 2, -1, zFuel - Math.floor(a - r - ProcessUnit.NECK),
-                ColumnStructure.size(.05 + .003 * duty, fuel), 0));
+        u.rootedNozzle(new Nozzle(Role.FUEL, new double[]{a, yFuel, zFuel}, 2, -1, zFuel - Math.floor(a - r - ProcessUnit.NECK),
+                ColumnStructure.size(.05 + .003 * duty, fuel), 0), .85 * pipe, Material.PIPE);
     }
 
     /** A girder from leg p to leg q, {x, z} each, from {@code low} to {@code high}, between the legs' casings ({@code depth} across). */

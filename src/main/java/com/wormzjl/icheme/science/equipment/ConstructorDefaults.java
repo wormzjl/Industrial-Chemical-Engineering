@@ -15,7 +15,7 @@ public final class ConstructorDefaults {
                     form.column()
                             ? EquipmentShape.MAX_COLUMN_DIAMETER
                             : EquipmentShape.MAX_DIAMETER;
-            double diameter = Math.round((EquipmentShape.MIN_DIAMETER + max) / 2 * 2) / 2.0;
+            double diameter = Math.round((EquipmentShape.minDiameter(form.kind(), form.orientation()) + max) / 2 * 2) / 2.0;
             return new Sizes(diameter, Math.max(2, (int) Math.round(1.5 * diameter)));
         }
         var design = UnitDesign.of(form.kind());

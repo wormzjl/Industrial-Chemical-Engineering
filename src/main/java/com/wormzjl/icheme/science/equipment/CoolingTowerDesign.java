@@ -14,12 +14,15 @@ final class CoolingTowerDesign extends UnitDesign {
         // Computed in its overrides: minSize, maxSize, sizeStep, minLength, maxLength, sizeRow, lengthRow, moves.
         // Layout 2: the standard service case (K-A, batch 2026-12-01-equipment-visual-refinements).
         // Layout 5: the fan tower's basin wall flush with its casing, the service case's glands' cables reaching free cells
-        // (batch 2026-12-03-performance-mod-compat).
+        // (batch 2026-12-03-performance-mod-compat). Layout 6: a large natural-draft tower's case further round its basin wall,
+        // not on its own post (2026-12-04).
+        // Layout 7: the fan tower's rotor collision occupies shell cells even between the drawn blades (owner approved,
+        // 2026-12-06).
         super(new Sizes(Sizes.COMPUTED, Sizes.COMPUTED, Sizes.COMPUTED,
                 Sizes.COMPUTED, Sizes.COMPUTED,
                 0, 0,
                 Orientation.VERTICAL, null, null, null, false,
-                5));
+                natural ? 6 : 7));
         this.natural=natural;
     }
     @Override public double minSize(){return natural?40:8;}
@@ -88,7 +91,7 @@ final class CoolingTowerDesign extends UnitDesign {
             u.solids.add(ProcessUnit.Solid.hollowCone(cx,cz,deck,bell,flare,r+.1,.1));
             u.solids.add(ProcessUnit.Solid.ring(cx,cz,bell,top,r,mouth,0,2*Math.PI));
             // The fan's floor and rotor collide as one disc: nobody walks through the blades.
-            u.solids.add(ProcessUnit.Solid.rod(new double[]{cx,0,cz},1,bell-.2,bell+.45,r,0));
+            u.shellSolid(ProcessUnit.Solid.rod(new double[]{cx,0,cz},1,bell-.2,bell+.45,r,0));
             // The exhaust leaves the fan stack's mouth (batch 2026-11-10-custom-shader-system, W4): one mark per cell, row by row.
             u.mouth("fan_exhaust_"+(x*bank.rows()+z),cx,cz,mouth,top);
         }

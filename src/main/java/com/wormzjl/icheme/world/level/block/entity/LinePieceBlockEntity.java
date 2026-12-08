@@ -57,7 +57,7 @@ public final class LinePieceBlockEntity extends BlockEntity implements LinePiece
         LinePieces.clientCopy(this, pieces);
         if (level instanceof ServerLevel server) {
             if (pieces.isEmpty()) server.scheduleTick(worldPosition, getBlockState().getBlock(), 1);
-            else for (var p : pieces) LinePieces.queue(server.getServer(), p.parent());
+            else LinePieces.proxyLoaded(server, worldPosition, pieces);
         }
     }
 

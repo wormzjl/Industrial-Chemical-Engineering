@@ -87,6 +87,21 @@ class LineInteractionTest {
     }
 
     @Test
+    void offsetStraightConduitSelectionFollowsItsFacePoints() {
+        int west = Direction.WEST.ordinal();
+        int east = Direction.EAST.ordinal();
+        int joints = (1 << west) | (1 << east);
+        long offsets = LineGeometry.Key.offsets(west, 12, -10)
+                | LineGeometry.Key.offsets(east, 12, -10);
+        for (var medium : CableMedium.values()) {
+            var shape = LineShapes.shape(joints, east, PipeSizes.code(medium.outside()), offsets);
+            assertEquals(
+                    List.of(new AABB(0, 25 / 32.0, 3 / 32.0, 1, 31 / 32.0, 9 / 32.0)),
+                    shape.toAabbs());
+        }
+    }
+
+    @Test
     void pickingAndBreakParticlesStayBoundedForEveryJunctionAndOffsets() {
         for (var medium : CableMedium.values())
             for (int mask = 0; mask < 64; mask++)

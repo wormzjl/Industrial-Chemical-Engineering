@@ -44,11 +44,12 @@ final class FluidizedBedBoilerDesign extends UnitDesign {
 
     FluidizedBedBoilerDesign() {
         // Computed in its overrides: minLength, maxLength.
+        // Layout 3: the drain's tube-support clamps (1e59a7275, batch 2026-12-04-test-world-pump-control).
         super(new Sizes(3, 26, 1,
                 Sizes.COMPUTED, Sizes.COMPUTED,
                 5, 8,
                 Orientation.VERTICAL, "fluidized_bed_boiler.width", "fluidized_bed_boiler.cyclones", "fluidized_bed_boiler.grid", true,
-                2));
+                3));
     }
 
     /** The fewest cyclones none of which is wider than 8.7 m or than a quarter of the furnace's height. */

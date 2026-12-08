@@ -206,19 +206,22 @@ final class EbullatedBedReactorDesign extends UnitDesign {
         // ---- The motor's pressure housing: banded, its dished bottom cover, the terminal box towards the front opening.
         int nm = ProcessUnit.sides(dm), nc = ProcessUnit.sides(2 * ring);
         u.mesh.prism(up, dm / 2, yM, yLow, nm, Material.MACHINE);
-        u.mesh.ring(up, 0, dm / 2 + .06, yM - .08, yM, nm, 3, Material.FLANGE);
+        u.mesh.ring(up, 0, dm / 2 + .06, yM - .08, yM, nm, 3, Material.MACHINE);
         u.mesh.head(Frame.of(axis, 1, -1), dm / 2, -(yM - .08), dm / 4, nm, Material.MACHINE);
         for (double y = yM + .4; y < yLow - .35; y += .5) u.mesh.ring(up, dm / 2, dm / 2 + .03, y, y + .05, nm, 3, Material.MACHINE);
         double yBox = yM + .55 * lm, zBox = a - dm / 2 - .1;
         u.mesh.block(new double[]{a, yBox, zBox}, new double[]{.18, 0, 0}, new double[]{0, .2, 0}, new double[]{0, 0, .12}, Material.MOTOR);
         u.line(.03, Material.PIPE, new double[]{a, yBox - .2, zBox}, new double[]{a, EquipmentShape.PLATE, zBox});
+        double motorSeat = TubeSupport.seatingRadius(u.mesh, dm / 2, nm);
+        TubeSupport.draw(u.mesh, Frame.of(new double[]{a, yM + .23, zBox}, 1, 1),
+                .03, 6, new double[]{0, 0, -1}, a - zBox - motorSeat + .005);
         u.solids.add(Solid.rod(axis, 1, yM - .08 - dm / 4, yLow, dm / 2 + .06, 0));
         u.solids.add(ProcessUnit.span(new double[]{a - .18, EquipmentShape.PLATE, zBox - .12}, new double[]{a + .18, yBox + .2, zBox + .12}));
 
         // ---- The joint ring (the signature): the motor's flange and the casing's, the gasket between, 24 or 32 studs.
-        u.mesh.cylinder(up, ring, yLow, yLow + tj, nc, Material.FLANGE);
+        u.mesh.cylinder(up, ring, yLow, yLow + tj, nc, Material.MACHINE);
         u.mesh.prism(up, .96 * ring, yLow + tj, yJ, nc, Material.BOLT);
-        u.mesh.cylinder(up, ring, yJ, yJ + tj, nc, Material.FLANGE);
+        u.mesh.cylinder(up, ring, yJ, yJ + tj, nc, Material.MACHINE);
         u.studs(a, a, (dc / 2 + ring) / 2, yLow, yJ + tj, dc < 1.2 ? 24 : 32, Math.max(.03, .04 * dc));
         // The forged casing, its bolted cover and the suction's hub.
         u.mesh.prism(up, dc / 2, yJ + tj, yC - .08, ProcessUnit.sides(dc), Material.MACHINE);
@@ -269,8 +272,10 @@ final class EbullatedBedReactorDesign extends UnitDesign {
         plenumLine(u, a, xF, a, yB, shell, odc, PORT_ROW);
         pipework.sphere(new double[]{xF, PORT_ROW, a}, .55 * odc, ProcessUnit.sides(odc), Material.PIPE);
         double corner = skirt + EquipmentShape.BASE_RING + .15, zFeed = Math.floor(a - corner), zH2 = Math.ceil(a + corner);
-        u.nozzles.add(new Nozzle(Role.FEED, new double[]{xF, PORT_ROW, a}, 2, -1, a - zFeed, PipeSizes.od(odF, .1, odF), 0));
-        u.nozzles.add(new Nozzle(Role.HYDROGEN, new double[]{xF, PORT_ROW, a}, 2, 1, zH2 - a, PipeSizes.od(odH, .1, odH), 0));
+        u.rootedNozzle(new Nozzle(Role.FEED, new double[]{xF, PORT_ROW, a}, 2, -1, a - zFeed, PipeSizes.od(odF, .1, odF), 0),
+                odF / 2, Material.PIPE);
+        u.rootedNozzle(new Nozzle(Role.HYDROGEN, new double[]{xF, PORT_ROW, a}, 2, 1, zH2 - a, PipeSizes.od(odH, .1, odH), 0),
+                odH / 2, Material.PIPE);
 
         // ---- The withdrawal vessel at grade to the left, as near the skirt as its line's sleeve keeps off the openings.
         double dv = catalystVessel(d), rv = dv / 2, tv = catalystVesselLength(d);
@@ -346,7 +351,8 @@ final class EbullatedBedReactorDesign extends UnitDesign {
         double p = Math.min(PipeSizes.MAX_OUTSIDE, .12 * d);
         var run = topNozzle(u, a, a, yT + wall, p, deck);
         double zEff = Math.floor(a - wall - TOP_DECK - .05);
-        u.nozzles.add(new Nozzle(Role.EFFLUENT, new double[]{a, run[0], run[1]}, 2, -1, run[1] - zEff, PipeSizes.od(.12 * d, .1, p), 0));
+        u.rootedNozzle(new Nozzle(Role.EFFLUENT, new double[]{a, run[0], run[1]}, 2, -1, run[1] - zEff, PipeSizes.od(.12 * d, .1, p), 0),
+                p / 2, Material.PIPE);
         u.davit(a, a, -3 * Math.PI / 4, wall + .6, deck, Math.max(deck + 3, run[0] + p / 2 + 1.4), -.2);
 
         // ---- The catalyst addition vessel on legs on the top head behind the nozzle (clear of its flanges, on a cell

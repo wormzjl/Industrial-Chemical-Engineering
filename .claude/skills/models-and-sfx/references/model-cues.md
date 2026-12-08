@@ -53,9 +53,22 @@ against its family's cues before you show it. Reuse the named parts.
 ## Vessels and units
 
 - **Drum:** 2:1 heads, saddles (horizontal) or a skirt (vertical), nozzles with flanges, a manway.
-- **Column:** a skirt, platforms at the manways, caged ladders, a davit at the top. Leave large columns alone.
+- **Column:** a skirt, platforms at the manways, caged ladders, a davit at the top.
 - **Air cooler:** tube bundles on a steel frame, fans under rings, a plenum.
 - **Cooling tower:** fan cells with fan stacks on top, or a hollow natural-draught shell; a basin.
+
+## Finish ownership
+
+| Surface | Finish source |
+| --- | --- |
+| Casing joints, casing flanges and end-cover rings | Paint or material of the adjacent equipment body. |
+| Nozzle necks and the flanges at the piping connection | The connected line's primary finish on the neck and secondary finish on the terminal flange. Keep the authored neck finish when disconnected. Bare and disconnected terminal flanges use steel. |
+| Exposed equipment pipe with one defined source port | That port's connected-line finish through the shared nozzle finish and reflection paths. Internal tubing, insulation and fittings shared by multiple ports keep their authored materials. |
+| External connector boxes, doors, instrument junction covers, separate bolts and gaskets | Their assigned materials and textures. |
+| Built-in motor enclosure covers | Dedicated body-tinted textures for the large motor cooler lid and casing panels and for the small motor terminal-box lid. The external cable connector retains its own finish. |
+
+For a finish change, compare painted and bare or disconnected cases where the render path differs. Check the packaged sprite
+and native reflection material when both draw the part. For a seam, compare the mating rings, normals and texture coordinates.
 
 ## Finishes that read wrong
 

@@ -31,7 +31,7 @@ ambient whole and adds the buffer at the model's default contents, as every boun
 applies the plan. A vessel's speciation, salt and accounts settle at the next interval's start (`SoluteExchange`).
 
 The readings a player sees (`StockContents`, `TagUnits`) are pure functions of a stock's amounts: a vessel's page, a sheet's
-stream and a column's products read the same numbers.
+stream and a column's products read the same numbers, the oil's per kg of oil and the free water's per kg of that water.
 
 ## Class map
 
@@ -43,8 +43,8 @@ stream and a column's products read the same numbers.
 | [`TagModel`](../../../src/main/java/com/wormzjl/icheme/science/solute/TagModel.java) | The tag axis of one fluid model: `profile`, `molarMass`, `carries`, `cutLowerKelvin`, the holdup weights (`holdupAt`, `withHoldup`), the accounts (`accountAt`, `accountsOf`, `set`); the plans it carries (`speciation`, `solids`, `salts`, `accountPlan`, `cracking`); `perKg` and `mol`, the one home of a stock's per-kg and per-mol readings; `heaviestCut`, `cutWeights`, `spread`, `less` | 281 |
 | [`TagSet`](../../../src/main/java/com/wormzjl/icheme/science/solute/TagSet.java) | A stock's amounts, immutable; `of` (strict, or with the account mask), `defaults`, `plus`, `rescaled`, `mapped` | 131 |
 | [`ContentProfile`](../../../src/main/java/com/wormzjl/icheme/science/solute/ContentProfile.java) | A crude's contents from its numbers: `contents` (factor times profile, capped), `whole`, `fit` (the factor that gives a whole-crude target), `holdup` (a `HOLDUP` tag's row), `bounded` (sum groups) | 177 |
-| [`StockContents`](../../../src/main/java/com/wormzjl/icheme/science/solute/StockContents.java) | A stock's readings: `Axis` (which carriers are oil, the tags' indices), `Stock`, `of` (a `Reading`), `oilKg`, `carriers` (each carrier's own tags, `Carried`); `TRACE` | 210 |
-| [`TagUnits`](../../../src/main/java/com/wormzjl/icheme/science/solute/TagUnits.java) | Each tag's shown unit and its scale from kg per kg: `Unit`, the rows (`ROWS`), `of`, `other`, `salt`; `SODIUM_CHLORIDE_PER_CHLORINE`, `ACID_UNIT` | 71 |
+| [`StockContents`](../../../src/main/java/com/wormzjl/icheme/science/solute/StockContents.java) | A stock's readings: `Axis` (which carriers are oil, the tags' indices), `Stock`, `of` (a `Reading`: the oil's rows, the free water's rows and its pH; `water`, `withPh`, `asDefault`), `Ions` (the free water's acid, base and caustic, one count for its rows and its pH), `oilKg`, `carriers` (each carrier's own tags, `Carried`; account tags left out); `TRACE` | 256 |
+| [`TagUnits`](../../../src/main/java/com/wormzjl/icheme/science/solute/TagUnits.java) | Each tag's shown unit and its scale from kg per kg: `Unit`, the rows (`ROWS`), the free water's (`WATER_SALT`, `WATER_ACID`, `WATER_BASE`, `WATER_CAUSTIC`, mg/kg), `of`, `other`, `salt`; `SODIUM_CHLORIDE_PER_CHLORINE`, `ACID_UNIT` | 80 |
 | [`PhaseSplit`](../../../src/main/java/com/wormzjl/icheme/science/solute/PhaseSplit.java) | A vessel's tags into its phase outlets by the tag's class (a sheet's drum and kettle) | 98 |
 | [`Speciation`](../../../src/main/java/com/wormzjl/icheme/science/solute/Speciation.java), [`SpeciationPlan`](../../../src/main/java/com/wormzjl/icheme/science/solute/SpeciationPlan.java) | The ionisation of volatile acids and bases on one holdup's free water and its pH (`solve`, `acidSidePh`); a model's acids, bases, ions and caustic | 134, 65 |
 | [`SolidPlan`](../../../src/main/java/com/wormzjl/icheme/science/solute/SolidPlan.java), [`SaltPlan`](../../../src/main/java/com/wormzjl/icheme/science/solute/SaltPlan.java), [`AccountPlan`](../../../src/main/java/com/wormzjl/icheme/science/solute/AccountPlan.java) | A model's tags that become solids, its salt records with their two gases, its `account` records with their compounds | 47, 73, 47 |
@@ -87,7 +87,8 @@ stream and a column's products read the same numbers.
 5. **The job.** Before the solve: `Decoke.apply` and `CrackingCoil.apply` on the committed interval. The interval's start:
    `SoluteExchange` settles accounts, salts and speciation. After the solve: `TagTransport` runs the pass with the plan.
 6. **Readings.** `ViewBuilder` reads `StockContents.of` and `StockContents.carriers` into `FluidView.Contents`
-   ([runtime-presentation.md](runtime-presentation.md)); the screens show them in `TagUnits`
+   ([runtime-presentation.md](runtime-presentation.md)); a nozzle's stream reads its donor's tags by the pass's rule
+   (`TankOutlets.leaving`); the screens show them in `TagUnits`, in two groups, Oil and Free water
    ([client-screens.md](client-screens.md)).
 
 ## Contracts
@@ -128,9 +129,24 @@ stream and a column's products read the same numbers.
   Cl), by their whole moles. Sulfur, asphaltenes, resins and `cracked` (with `cracked_paid`) in wt% of the oil; nickel,
   vanadium, hydrolysable chloride and coke fines in mg/kg; the acid number in mg KOH/g (shown "mg/g"); salt in mg of sodium
   chloride per kg of oil: the chlorine of `salt` and `hydrolysable_chloride` on the oil carriers over the oil's kg, times
-  58.443 / 35.453. No density enters. The free water's pH is `Speciation.acidSidePh` on the speciation plan's strong acid
-  and base and caustic. A row is NaN without its tag, or with the oil (the free water, for the pH) below `TRACE` (1e-9) of
-  the stock's moles; a stock without tags reads its default contents (`stated` false).
+  58.443 / 35.453. No density enters. The free water's rows are mg per kg of the aqueous liquid's water (`aqueousWaterKg`):
+  its salt, the water carrier's `salt` and `hydrolysable_chloride` as sodium chloride (the oil's basis); hydrogen chloride
+  and ammonia, each the speciation plan's compound moles plus its ion account's (a debt taken off, never below 0) times the
+  compound's molar mass; the caustic tag's kg. The free water's pH is `Speciation.acidSidePh` on the same amounts
+  (`StockContents.Ions`), so it follows from the rows. A row is NaN without its tag or compound on the axis, or with the oil
+  (the free water, for the water's rows) below `TRACE` (1e-9) of the stock's moles or no free water's kg; a stock without
+  tags reads its default contents (`stated` false).
+- **A nozzle's stream** (`TankOutlets.leaving`): every tag of the donor stock, an account and its debt included, per mole
+  of its carrier in its scope times the stream's moles there: a bound tag every phase, a dissolved tag the liquids, an acid
+  gas the liquids where the stock holds liquid of the carrier, else the gas; on the water with free water a dissolved tag and
+  an acid gas the aqueous row (scope `FREE`). A scope's moles are the stock's moles times the state's share of the carrier
+  in that scope, so a junction reads on its buffer; `TankOutlets.contents` reads a junction's phases and free water the same
+  way.
+- **A desalter unit's outlets** (`DesalterOperation.cycle`, step 7, `DesalterOperation.draw`): each outlet draws its
+  fractions of the phases as they stood before the cycle's draws, and takes each tag by its carrier's mole share of what
+  stands, except a dissolved or acid-gas tag on the water where the contents hold free water: that goes with its fraction
+  of the aqueous phase over the fraction the outlets before it left, `min(1, fractions[AQ] / (1 − drawn))`; the water
+  dissolved in the oil it draws carries none.
 - **Units** (`TagUnits`): sulfur, nitrogen, asphaltenes, resins and the cracked share in wt%; salt in mg of sodium chloride
   per kg; the acid number in mg KOH/g; every other tag in mg/kg. The readings, the composition card's contents table and a
   carrier's hover, the crude's entries, the desalter's meters and the column pages read this one table.
@@ -265,4 +281,4 @@ Numbers and their notes: [FORMATS.md](../FORMATS.md).
 - A record whose law uses or makes no tag (`Ionisation`, `Equilibrium`, `Cracking`) is skipped by the tag pass's record
   loop and by `Reactions`' first-order sites; its own path applies it.
 
-**Snapshot:** `bfb1f9b4c`, 2026-11-30.
+**Snapshot:** `327d5fa95`, 2026-12-07.

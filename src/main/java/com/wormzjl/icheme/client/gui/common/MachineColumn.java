@@ -67,15 +67,16 @@ public final class MachineColumn {
         }
     }
 
-    /** What a variable-speed driver holds: a set speed, its first casing's flow or its discharge pressure. */
+    /** What a variable-speed driver holds: speed, its linked casing's flow or discharge pressure, or a pump's rated head. */
     public enum Mode {
-        SPEED, FLOW, PRESSURE;
+        SPEED, FLOW, PRESSURE, HEAD;
 
         public static Mode of(ShaftTrain.Mode mode) {
             return switch (mode) {
                 case SPEED -> SPEED;
                 case REGULATE_FLOW -> FLOW;
                 case REGULATE_PRESSURE -> PRESSURE;
+                case REGULATE_HEAD -> HEAD;
             };
         }
 
@@ -84,6 +85,7 @@ public final class MachineColumn {
                 case SPEED -> ShaftTrain.Mode.SPEED;
                 case FLOW -> ShaftTrain.Mode.REGULATE_FLOW;
                 case PRESSURE -> ShaftTrain.Mode.REGULATE_PRESSURE;
+                case HEAD -> ShaftTrain.Mode.REGULATE_HEAD;
             };
         }
     }
@@ -145,11 +147,15 @@ public final class MachineColumn {
             boolean motor=in.kind()==Kind.MOTOR;
             if(motor)regulate.add(new Column.Buttons(List.of(position("mode:manual",t.get(KEY+"mode.manual"),t.get(KEY+"regulate.speed.hint"),in.mode()==Mode.SPEED,true),position("mode:auto",t.get(KEY+"mode.auto"),t.get(KEY+"auto.hint"),in.mode()!=Mode.SPEED,true))));
             if (!motor || in.mode() != Mode.SPEED) {
-                for(var m:Mode.values())if(!motor||m!=Mode.SPEED)
-                    keys.add(position("regulate:"+m.name().toLowerCase(Locale.ROOT),t.get(KEY+"regulate."+m.name().toLowerCase(Locale.ROOT)),t.get(KEY+"regulate."+m.name().toLowerCase(Locale.ROOT)+".hint"),in.mode()==m,true));
+                boolean supportsHead = motor || in.kind() == Kind.CREATIVE_MOTOR;
+                for (var mode : Mode.values()) {
+                    if ((motor && mode == Mode.SPEED) || (mode == Mode.HEAD && !supportsHead)) continue;
+                    String key = mode.name().toLowerCase(Locale.ROOT);
+                    keys.add(position("regulate:" + key, t.get(KEY + "regulate." + key), t.get(KEY + "regulate." + key + ".hint"), in.mode() == mode, true));
+                }
                 regulate.add(new Column.Buttons(keys));
             }
-            // Flow and pressure targets are the casing's own set points: their keys' hovers say so (panel rule 1).
+            // Automatic targets come from the linked casing, including rated head for a centrifugal pump.
             if (in.mode() == Mode.SPEED) regulate.add(speedField(in, t));
             rows.add(new Column.Group(t.get(KEY + "regulate"), t.get(KEY + "regulate.hint"), regulate));
         }

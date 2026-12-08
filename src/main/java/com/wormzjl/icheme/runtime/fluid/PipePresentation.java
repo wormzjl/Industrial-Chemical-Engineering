@@ -33,6 +33,11 @@ public final class PipePresentation {
         }
         return new FluidView.PipeInfo(total.finish(),List.of(),false,false);
     }
+    /**
+     * A pipe device's page over the interval: its contents from all the fluid that passed either way (composition, phases),
+     * averaged over its mapped pipes (a junction: what left it); its flow and each connection's mass rate the net transport
+     * a meter reads ({@link PipeTransfer#netMassKg}, D11, as the DCS stream sample), a junction's the net outflows it sent.
+     */
     public static FluidView.PipeInfo inspect(PhysicalFluidTopology.Device device,PassiveNetwork graph,
             List<PhysicalFluidTopology.View> mappings,List<PipeTransfer> history,double seconds,int components){
         if(!Double.isFinite(seconds)||seconds<0)throw new IllegalArgumentException("Invalid history interval");
@@ -43,31 +48,38 @@ public final class PipePresentation {
         var ids=new LinkedHashSet<Long>();for(var mapping:mappings)if(pipes.containsKey(mapping.pipeId()))ids.add(mapping.pipeId());
         double divisor=junction?1:Math.max(1,ids.size());
         var total=new Sum(components);var metrics=new ArrayList<FluidView.PipeConnection>();boolean reversal=false;
+        double netMass=0,netMoles=0;
         for(long id:ids){
             var pipe=pipes.get(id);var t=transfers.get(id);
             double mass=0,volume=0;boolean reverse=false;
             if(t!=null){
-                mass=t.forward().massKg()+t.reverse().massKg();
-                volume=volume(t.forward())+volume(t.reverse());reverse=t.reverse().massKg()>t.forward().massKg();
+                mass=Math.abs(t.netMassKg());
+                volume=volume(t.forward())+volume(t.reverse());reverse=t.netMassKg()<0;
                 reversal|=t.forward().massKg()>0&&t.reverse().massKg()>0;
                 if(junction){
-                    if(pipe.first()==node)total.add(t.forward(),1);
-                    else if(pipe.second()==node)total.add(t.reverse(),1);
-                }else{total.add(t.forward(),1/divisor);total.add(t.reverse(),1/divisor);}
+                    // Out of the junction: forward where it is the pipe's first end, reverse where its second.
+                    double sign=pipe.first()==node?1:pipe.second()==node?-1:0;
+                    if(sign>0)total.add(t.forward(),1);
+                    else if(sign<0)total.add(t.reverse(),1);
+                    netMass+=Math.max(0,sign*t.netMassKg());netMoles+=Math.max(0,sign*t.netMoles());
+                }else{
+                    total.add(t.forward(),1/divisor);total.add(t.reverse(),1/divisor);
+                    netMass+=mass/divisor;netMoles+=Math.abs(t.netMoles())/divisor;
+                }
             }
             double length=pipe.sections().stream().mapToDouble(PipeResistance.Geometry::length).sum();
             double difference=Math.abs(graph.reservoirs().get(pipe.first()).state().pressure()-graph.reservoirs().get(pipe.second()).state().pressure());
             metrics.add(new FluidView.PipeConnection(id,seconds>0?mass/seconds:0,
                 seconds>0?volume/seconds/device.geometry().area():0,difference/length,reverse));
         }
-        return new FluidView.PipeInfo(total.finish(),metrics,junction,reversal);
+        return new FluidView.PipeInfo(total.finish(),metrics,junction,reversal,null,netMass,netMoles);
     }
     /** Replace the single-interval speed with the server's previous-five-seconds bulk volume rate. */
     static FluidView.PipeInfo withBulkSpeed(FluidView.PipeInfo info,Map<Long,Double> volumeRates,double area) {
         var connections=info.connections().stream().map(c->new FluidView.PipeConnection(c.pipeId(),
             c.massRateKgPerSecond(),volumeRates.getOrDefault(c.pipeId(),0.0)/area,
             c.pressureDropPascalPerMetre(),c.reverse())).toList();
-        return new FluidView.PipeInfo(info.contents(),connections,info.junction(),info.changedDirection());
+        return info.withConnections(connections);
     }
     static double volume(PipeTransfer.Stream stream){return Arrays.stream(stream.phaseVolumes()).sum()+stream.solids().volume();}
     private static final class Sum {

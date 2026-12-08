@@ -2,6 +2,7 @@
   "parent": "icheme:block/fluid_device",
   "loader": "icheme:pipe_rack",
   "textures": {
-    "concrete": "icheme:block/equipment_concrete"
+    "concrete": "icheme:block/equipment_concrete",
+    "steelwork": "icheme:block/rack_steelwork"
   }
 }

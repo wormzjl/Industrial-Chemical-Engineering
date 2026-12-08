@@ -1,7 +1,10 @@
 package com.wormzjl.icheme.client.gui.flowsheet;
 
 import com.google.gson.JsonParser;
+import com.wormzjl.icheme.science.flowsheet.Flowsheet;
 import com.wormzjl.icheme.science.flowsheet.FlowsheetFile;
+import com.wormzjl.icheme.science.flowsheet.Wiring;
+import com.wormzjl.icheme.science.flowsheet.unit.FiredHeaterUnit;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -60,6 +63,35 @@ final class FlowsheetExamplesTest {
             String data = com.wormzjl.icheme.science.flowsheet.RevisionNotice.data(example.sheet(), SheetFixture.CATALOG);
             assertEquals(data, example.sheet().basis().revision(), example.stem() + ": the data its compounds run on moved, re-record the example (write it again on the new data, revision " + data + ", and run the sample gates)");
             assertEquals(basis.components(), example.sheet().basis().components(), example.stem() + ": the package's components changed, re-record the example");
+        }
+    }
+
+    @Test void theCrudeExamplesConnectTheConvectionAndRadiantPassages() {
+        for (var stem : List.of("crude_unit", "small_crude_unit")) {
+            var drawn = SheetFixture.example(stem);
+            var sheet = Wiring.roles(drawn);
+            var layout = SheetLayout.of(drawn, SheetFixture.M);
+            var heaters = sheet.units().stream().filter(unit -> unit.type().equals("fired_heater")).toList();
+            assertEquals(List.of("H-101", "H-102"), heaters.stream().map(Flowsheet.Unit::id).toList(), stem);
+            for (var heater : heaters) {
+                var id = heater.id();
+                assertTrue(FiredHeaterUnit.separateCoils(heater.params()), stem + " " + id);
+                assertTrue(heater.params().number("convection_temperature") < heater.params().number("temperature"), id);
+
+                var inlet = new Flowsheet.End(id, "convection_in");
+                var hot = new Flowsheet.End(id, "radiant_out");
+                assertEquals(1, sheet.streams().stream().filter(stream -> inlet.equals(stream.to())).count(), id + " inlet");
+                assertEquals(1, sheet.streams().stream().filter(stream -> hot.equals(stream.from())).count(), id + " outlet");
+
+                var crossover = sheet.streams().stream().filter(stream -> new Flowsheet.End(id, "convection_out").equals(stream.from())).toList();
+                assertEquals(1, crossover.size(), id + " crossover");
+                assertEquals(new Flowsheet.End(id, "radiant_in"), crossover.getFirst().to());
+                assertNull(crossover.getFirst().feed(), "a crossover has no external feed");
+                var line = layout.line(crossover.getFirst().id());
+                assertNotNull(line, id + " crossover is drawn");
+                assertNull(line.start());
+                assertNull(line.end());
+            }
         }
     }
 

@@ -182,8 +182,10 @@ final class VacuumPumpDesign extends UnitDesign {
         // The discharge: out of the front head's side, along the skid and into the separator's side.
         double rp = Math.max(.04, .4 * od), px = ax + Math.max(.3, .55 * rh), py = ys - .2 * rh;
         int np = ProcessUnit.sides(2 * rp);
-        pipework.cylinder(Frame.of(new double[]{0, py, suction}, 0, 1), rp, ax + .4 * rh, px + rp, np, Material.MACHINE);
+        var crossDischarge = Frame.of(new double[]{0, py, suction}, 0, 1);
+        pipework.cylinder(crossDischarge, rp, ax + .4 * rh, px + rp, np, Material.MACHINE);
         pipework.cylinder(Frame.of(new double[]{px, py, 0}, 2, 1), rp, sepZ, suction + rp, np, Material.MACHINE);
+        u.pipeSolid(rp, crossDischarge.along(ax + .4 * rh), crossDischarge.along(px + rp));
         u.solids.add(Solid.rod(new double[]{px, py, 0}, 2, sepZ, suction + rp, rp, 0));
         // The separator: a vertical vessel on the skid, a 2:1 head on top, the gas outlet up out of it.
         double top = deck + 1.3 + 2.4 * rs, apex = .5 * rs;

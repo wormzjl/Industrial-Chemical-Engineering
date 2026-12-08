@@ -89,20 +89,21 @@ final class SheetFixture {
         return new Flowsheet.Stream(id, id, from == null ? null : new Flowsheet.End(from, fromPort), to == null ? null : new Flowsheet.End(to, toPort), feed);
     }
 
-    /**
-     * The design sheets' crude unit: the bundled example a player opens (owner 2026-11-04, "Crude unit (CDU)"), so the sample gates run the
-     * sheet players get. V-101 sets 2.80 bar, not the design sheets' 2.72, so its path keeps a spare (S4c).
-     */
+    /** The bundled Crude unit (CDU) as it opens in the simulator, its heaters' coils set apart and crossed over on the sheet. */
     static Flowsheet sample() {
         return example("crude_unit");
     }
+
 
     /**
      * The sample with its crude feed stating no crude (no Crude block: no salt, the cuts' default contents), as the sample stood
      * before the test world's crude unit, with the medium crude's chloride on its feed, became it (batch 2026-11-24-test-world-desalter).
      */
     static Flowsheet plainSample() {
-        var sheet = sample();
+        return plainCrude(sample());
+    }
+
+    static Flowsheet plainCrude(Flowsheet sheet) {
         var streams = new java.util.ArrayList<Flowsheet.Stream>();
         for (var s : sheet.streams()) {
             if (s.feed() != null && s.feed().crude() != null) {

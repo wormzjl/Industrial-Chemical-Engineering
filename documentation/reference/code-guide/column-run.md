@@ -40,16 +40,16 @@ Paths under `src/main/java/com/wormzjl/icheme/`. Lines at the snapshot.
 
 | Class | Role | Lines |
 |---|---|---|
-| [`runtime/fluid/ColumnOperation`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/ColumnOperation.java) | The runs, on the server thread, without Minecraft (`implements IslandCoordinator.Ports`): cycles, solves, plans, booking; one `Debt` per `Utility` (`CONDENSER`, `REBOILER`, `PUMPAROUND` j); `view`, `status`, `conditions`, `drop`, `feedRate`, `instrument`; the interfaces `Solves`, `Power`, `FeedPlans`; `compounds(device)`, `grow(submit)`, `move(submit)`; `clamped()` (the moles the accounts' clamps at 0 made: 0 in a sound run, the gates assert it); the trays' and wall's wear (`wear(settings, standards)`, `queueRepair`, `apply`, `hasEvents`: [integrity.md](integrity.md)); the fence `fence()` (0) and the counts of its waits `readyWaits`, `throughWaits` (test-visible, not saved); the constants `CYCLE_TICKS`, `INLET_AIM_CYCLES`, `BUFFER_CYCLES`, `CONDENSER_HOLD_CYCLES`, `SOLVE_SPACING`, `TRANSIENT_WAIT`, `APPLY_TICKS`, `KEEP_TICKS`, `APPROACH_KELVIN`, `TAKE_MARGIN` (`PortAccounts.TAKE_MARGIN`, shared with the desalter unit), `TRACE_KG`, `DIFFERENTIAL`, `MOVE_PASCAL` | 2150 |
-| [`runtime/fluid/ColumnUnit`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/ColumnUnit.java) | The facts of one column in the topology ledger: `Station`, `Totals`, `condensers`, `airSurface`, `Utilities`, `Members` (`NONE`, `CONDENSER`, `REFLUX_PUMP`, `pumparoundPump(j)`), `Probes`, `State`; the wear facts `trayFouling`, `wallLoss`, `material`; `MAXIMUM_STATIONS`, `MAXIMUM_CONDENSERS`, `lost` | 224 |
-| [`runtime/fluid/ColumnFacts`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/ColumnFacts.java) | The running columns' facts section (a `FactsSection`): the column units by identity, each unit's wear and each station's tags (`AccountTags`) | 91 |
-| [`runtime/fluid/ColumnPower`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/ColumnPower.java) | `ColumnOperation.Power` over `ElectricStores` and `ShaftTrains`: fan sides on their store (`ElectricStores.member`), a casing's rated shaft power on its train (`ShaftTrains.held`), an in-line pump on its own store; `undriven` | 68 |
+| [`runtime/fluid/ColumnOperation`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/ColumnOperation.java) | The runs, on the server thread, without Minecraft (`implements IslandCoordinator.Ports`): cycles, solves, plans, booking; one `Debt` per `Utility` (`CONDENSER`, `REBOILER`, `PUMPAROUND` j); `view`, `status`, `conditions`, `drop`, `feedRate`, `instrument`; the interfaces `Solves`, `Power`, `FeedPlans`; `compounds(device)`, `grow(submit)`, `move(submit)`; `clamped()` (the moles the accounts' clamps at 0 made: 0 in a sound run, the gates assert it); the trays' and wall's wear (`wear(settings, standards)`, `queueRepair`, `apply`, `hasEvents`: [integrity.md](integrity.md)); the fence `fence()` (0) and the counts of its waits `readyWaits`, `throughWaits` (test-visible, not saved); the constants `CYCLE_TICKS`, `INLET_AIM_CYCLES`, `BUFFER_CYCLES`, `CONDENSER_HOLD_CYCLES`, `SOLVE_SPACING`, `TRANSIENT_WAIT`, `APPLY_TICKS`, `KEEP_TICKS`, `APPROACH_KELVIN`, `TAKE_MARGIN` (`PortAccounts.TAKE_MARGIN`, shared with the desalter unit), `TRACE_KG`, `DIFFERENTIAL`, `MOVE_PASCAL` | 2226 |
+| [`runtime/fluid/ColumnUnit`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/ColumnUnit.java) | The facts of one column in the topology ledger: `Station`, `Totals`, `condensers`, `airSurface`, `Utilities`, `Members` (`NONE`, `CONDENSER`, `REFLUX_PUMP`, `pumparoundPump(j)`), `Probes`, `State`; the wear facts `trayFouling`, `wallLoss`, `material`; `MAXIMUM_STATIONS`, `MAXIMUM_CONDENSERS`, `lost` | 229 |
+| [`runtime/fluid/ColumnFacts`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/ColumnFacts.java) | The running columns' facts section (a `FactsSection`): the column units by identity, each unit's wear and each station's tags (`AccountTags`) | 88 |
+| [`runtime/fluid/ColumnPower`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/ColumnPower.java) | `ColumnOperation.Power` over `ElectricStores` and `ShaftTrains`: fan sides on their store (`ElectricStores.member`), a casing's rated shaft power on the pumped liquid and its suction volume flow on its train (`ShaftTrains.held`), an in-line pump on its own store; `undriven` | 78 |
 | [`runtime/assembly/ColumnStarts`](../../../src/main/java/com/wormzjl/icheme/runtime/assembly/ColumnStarts.java) | From a complete assembly report to a start request (`build`, `port`): ports, the condenser's water sides, the air condenser's surface, the reboiler's and pumparound coolers' heat sides, the fan sides and the pumps' movers | 159 |
 | `runtime/fluid/FluidWorldAuthority` (`startColumn`, `stopColumn`, `editColumn`, `columnRemoved`, `columnView`, `columnCondenser`, `columnAlarms`, `columnLoop`, `columnInstrument`) | Start and Stop as one queued ledger event each; utility sides (`utilitySides`), held members; [runtime-registry.md](runtime-registry.md) | |
-| [`runtime/fluid/SavedEquipment`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/SavedEquipment.java) | Reads the built shape by origin for a solve and for assembly member inputs. Uses the registry's build facts and caches the saved-shell search for older worlds. | |
-| [`science/fluid/network/PortPlan`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/PortPlan.java), `PassiveStepSolver.ports` | One slice's mass target on a port's valve; an outlet's generator stated at its product | 47 |
+| [`runtime/fluid/SavedEquipment`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/SavedEquipment.java) | Reads the built shape by origin for a solve and for assembly member inputs. Uses the registry's build facts and caches the saved-shell search for older worlds. | 118 |
+| [`science/fluid/network/PortPlan`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/PortPlan.java), `PassiveStepSolver.ports` | One slice's mass target on a port's valve; an outlet's generator stated at its product | 53 |
 | [`science/equipment/ColumnOperatingPoint`](../../../src/main/java/com/wormzjl/icheme/science/equipment/ColumnOperatingPoint.java) | The design's solved input, a shape field of `ColumnTrays` (`operating`): package, assay, components, feed, pressures, condenser, reflux, reboiler, steam, draws, pumparounds; `of(input)`, `fits`, `input(trays, diameter)` | 167 |
-| [`client/gui/common/OperationColumn`](../../../src/main/java/com/wormzjl/icheme/client/gui/common/OperationColumn.java) | The Operation page ([client-equipment-screens.md](client-equipment-screens.md)) | 591 |
+| [`client/gui/common/OperationColumn`](../../../src/main/java/com/wormzjl/icheme/client/gui/common/OperationColumn.java) | The Operation page ([client-equipment-screens.md](client-equipment-screens.md)) | 595 |
 
 ## Main flow
 
@@ -158,10 +158,11 @@ after the fence (`Gift`, `givenSince`): the account as of the cycle's tick, sinc
 has booked past it. Each utility's room, the air's most feed and the members' power (`powered`) go
 into `ColumnCycle.Rooms`. After the step: accounts move, every inert solid that arrived by the tick moves to the
 bottoms, a `Credit` is logged, totals grow, each utility is owed its duty (`owed`), new levels are logged, `publish` sets
-conditions, status and phase, and `save` writes the state. A trip asks a solve on the attempted take: STEAM_RATIO where
-rule B's steam is short, else the first band the state left, else CLOSURE. A state standing inside a refused state's
-bands passes (`ColumnCycle.step`'s `refused`), and a passing cycle asks its solve of the state it was given (feed and
-steam at its ratio), the closure's where no band was left; the air fans stand while it passes. A solve whose product holds a crystal, or whose coldest tray does where it is colder than every product (`ColumnSolve.coldestTray`, one
+conditions, status and phase, and `save` writes the state. Every CLOSURE trip passes the feed to the bottoms
+(`ColumnCycle.step`), and a passing cycle asks its solve of the state it was given (feed and steam at its ratio), the
+closure's where no band was left; the air fans stand while it passes. A trip that takes nothing (a table without a
+bottoms) closes the inlets and asks a solve on the attempted take: STEAM_RATIO where rule B's steam is short, else the
+first band the state left, else CLOSURE. A solve whose product holds a crystal, or whose coldest tray does where it is colder than every product (`ColumnSolve.coldestTray`, one
 equilibrium at most; CO2 is a column component like any other)
 (`ColumnSolve.Frozen`: the compound, the node, its temperature and the crystal) installs no table and raises `FROZEN` (`Run.frozen`, memory
 only): the cycle takes nothing and asks a solve of the attempted take, none inside the frozen state's bands, until a solve
@@ -318,9 +319,15 @@ the scheduled snapshot, with no process command.
 `pumparoundPump(i)`; `startColumn` keeps those it holds (`ColumnUnit.Members`). While `energy.machinesNeedPower` is on,
 a member pump whose casing's train has no driver refuses Start (`ColumnPower.undriven`, `Refusal.NO_DRIVER`). Each
 cycle (`powered`) each fan side books its fans over the span that ran at the last speed and says whether it has power
-(banks without power hold natural draught: `airFeed(powered, natural)`, NO_POWER of member 0); each pump books its rated
-shaft power (`InlineMovers.ratedShaftPower`) times the last cycle's share; a pump without power gives NO_POWER with
-share 0. With the setting off, or `Members.NONE`, nothing books.
+(banks without power hold natural draught: `airFeed(powered, natural)`, NO_POWER of member 0); each pump books its own
+rated shaft power on the liquid it pumps (`InlineMovers.ratedShaftPower(mover, density)`) times the last cycle's share.
+The density is the loop's organic liquid at its accepted node (`Run.pumpDensities`: the condenser, then each pumparound's
+draw tray; free water left out, `organicLiquid`); with none yet, the 1000 kg/m³ design liquid. A casing on a shaft train
+also hands its train a suction volume flow (`ColumnPower.pump`, `ShaftTrains.held`): the loop's modelled circulation
+over its n parallel casings (`ColumnOperation.pumps`). The reflux loop's is the condensate returned plus the distillate
+drawn (`refluxVolumeFlow`); a pumparound's is its draw stream over its density. With no estimate, the casing's rated
+flow times the share. A pump without power gives NO_POWER with share 0. With the setting off, or `Members.NONE`,
+nothing books.
 
 **Time factor.** A cycle is `CYCLE_TICKS` online ticks and advances `cycleSeconds()` of process time; every per-cycle
 rate divides by it. The windows are counts of cycles, so they answer in the same play time at any factor
@@ -383,7 +390,7 @@ view after the event commits. [Wired control and FE power](wired-control-power.m
 
 | Change | Owner | Tests (`--tests` filter) |
 |---|---|---|
-| Conservation, the fence, plans, booking, solves' timing, rules A and B in the world, Stop and dismantle, utilities, power, reloads | `ColumnOperation` | `ColumnRunTest` (with `aColumnsProductsDoNotDependOnWhenItsIslandsJobsComplete`, `aHorizonPassedBeforeItsDeadlineFiresWithACycleDueBehindIt`, `aStoppedUnitWithNoStationsSurvivesTheFacts`) |
+| Conservation, the fence, plans, booking, solves' timing, rules A and B in the world, Stop and dismantle, utilities, power, reloads | `ColumnOperation` | `ColumnRunTest` (with `aColumnsProductsDoNotDependOnWhenItsIslandsJobsComplete`, `aHorizonPassedBeforeItsDeadlineFiresWithACycleDueBehindIt`, `aStoppedUnitWithNoStationsSurvivesTheFacts`, `aHeldPumpBooksItsRatedShaftPowerOnTheLiquidItPumps`, `parallelPumpsOnALoopEachTakeAnEqualShareOfItsFlow`) |
 | Held devices, ports | `startColumn`, `PhysicalFluidTopology` | `ColumnSuspensionTest` |
 | Tags in the accounts: closure, products, defaults, reloads, removal | `ColumnOperation`, `TagSplit`, `PortAccounts` | `ColumnTagsTest`, `TagSplitTest` |
 | The column's bottom as a reaction site: hydrolysis, cores, coke and its deposit, the cracking, the sump's residence | `BottomSite`, `SiteReaction.crack`, `SplitTable.Sump`, `ColumnOperation` | `BottomSiteTest`, `ColumnTagsTest` (`theBottomHydrolysesTheChlorideAndMakesCoresInTheSump`, `aHotLongSumpCokesAndItsDepositFoulsTheTrays`, `withoutAnOffGasTheCrackedGasStaysInTheBottoms`) |
@@ -430,4 +437,4 @@ Off-line tools: `tools/column-operation/`, `tools/valve-hold-probes/`, `tools/co
   matching; the running column's solve and duty contract do not depend on them, and a layout or type mismatch is an
   assembly issue.
 
-**Snapshot:** `1da737731`, 2026-12-01.
+**Snapshot:** `940246337`, 2026-12-06.

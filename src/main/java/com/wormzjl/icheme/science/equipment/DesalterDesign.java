@@ -58,12 +58,13 @@ final class DesalterDesign extends UnitDesign {
         // 4: the built-in control valves, the oil outlet's run across the crown (batch 2026-11-24-test-world-desalter, D5);
         // 5: the feed inlet's static mixer, tee, crude and wash valves and the wash water inlet (D7); 6: the dressed transformer
         // and the standard service case on the front saddle, its FE feed to the transformers (batch 2026-12-01-equipment-visual-refinements);
-        // 8: saddles 2 m high, the service case's glands reaching free cells under the vessel (batch 2026-12-03-performance-mod-compat).
+        // 8: saddles 2 m high, the service case's glands reaching free cells under the vessel (batch 2026-12-03-performance-mod-compat);
+        // 9: the FE conduit's tube-support straps (1e59a7275, batch 2026-12-04-test-world-pump-control).
         super(new Sizes(2, 5, .5,
                 6, 32,
                 0, 0,
                 Orientation.HORIZONTAL, "desalter.diameter", "desalter.length", null, false,
-                8));
+                9));
     }
 
     @Override
@@ -159,8 +160,8 @@ final class DesalterDesign extends UnitDesign {
         // The two built-in control valves at their lines' default sizes: the pressure valve on the oil outlet's run across
         // the crown, midway between its elbow and its face flange; the interface valve on the brine neck.
         double oilOd = oil.defaultOd(), oilFace = oil.face()[0] - PipeSizes.hub(oilOd) - PipeSizes.flangeThickness(oilOd);
-        new Valve(new double[]{(a + oilOd + oilFace) / 2, oil.base()[1], oil.base()[2]}, oilOd, 5).draw(u);
-        brineValve(brine, y, r, depth, z0).draw(u);
+        new Valve(new double[]{(a + oilOd + oilFace) / 2, oil.base()[1], oil.base()[2]}, oilOd, 5).draw(u, Material.DESALTER_OIL_OUT);
+        brineValve(brine, y, r, depth, z0).draw(u, Material.DESALTER_BRINE_OUT);
 
         // The transformers on bushing housings on the crown, each with its radiators on its east side and its LV terminal box
         // on its west side.
@@ -207,24 +208,34 @@ final class DesalterDesign extends UnitDesign {
             up.add(new double[]{start[0], rise, z});
         }
         double to = DeterministicMath.acos(Math.clamp((xw - a) / ring, -1, 1));
+        // The wrap keeps one straight leg per 10 degrees or less of arc, so its cells match the layout.
         int steps = Math.max(2, (int) Math.ceil((to - from) / Math.toRadians(10)));
         for (int i = 0; i <= steps; i++) {
             double phi = from + (to - from) * i / steps;
             up.add(new double[]{a + ring * DeterministicMath.cos(phi), y + ring * DeterministicMath.sin(phi), z});
         }
         double crown = up.getLast()[1];
-        var sorted = new java.util.ArrayList<>(boxes);
-        sorted.sort(java.util.Comparator.comparingDouble(b -> Math.abs(b[2] - z)));
-        var first = sorted.getFirst();
-        up.add(new double[]{xw, crown, first[2]});
-        up.add(first.clone());
-        var lines = new java.util.ArrayList<List<double[]>>();
-        lines.add(up);
-        for (int i = 1; i < sorted.size(); i++) {
-            var box = sorted.get(i);
-            lines.add(List.of(new double[]{xw, crown, first[2]}, new double[]{xw, crown, box[2]}, box.clone()));
+        var first = boxes.getFirst();
+        if (boxes.size() == 1) {
+            up.add(new double[]{xw, crown, first[2]});
+            up.add(first.clone());
+            return List.of(up);
         }
-        return lines;
+        var last = boxes.getLast();
+        if (z > Math.min(first[2], last[2]) && z < Math.max(first[2], last[2])) {
+            // The wrap enters the side of the main between the two transformers.
+            return List.of(up, List.of(first.clone(), new double[]{xw, crown, first[2]},
+                    new double[]{xw, crown, last[2]}, last.clone()));
+        }
+        if (Math.abs(first[2] - z) > Math.abs(last[2] - z)) {
+            var nearer = last;
+            last = first;
+            first = nearer;
+        }
+        // Keep the main straight through the near transformer's tee. An elbow here would miss the branch.
+        up.add(new double[]{xw, crown, last[2]});
+        up.add(last.clone());
+        return List.of(up, List.of(new double[]{xw, crown, first[2]}, first.clone()));
     }
 
     /** The FE feed's axis off the shell, m: a 50 mm conduit on 10 mm spacers. */
@@ -322,13 +333,14 @@ final class DesalterDesign extends UnitDesign {
         double zTee = zMix + 1, zCrude = zTee + 1, xWash = a + 1;
         double crudePlane = Math.ceil(zCrude + ValveGeometry.pressureBodySize(od)[1] + VALVE_GAP + PipeSizes.hub(od) + PipeSizes.flangeThickness(od) - 1e-9);
         double washPlane = Math.ceil(xWash + ValveGeometry.pressureBodySize(washOd)[1] + VALVE_GAP + PipeSizes.hub(washOd) + PipeSizes.flangeThickness(washOd) - 1e-9);
-        u.nozzles.add(new Nozzle(Role.FEED, new double[]{a, at, start}, 2, 1, crudePlane - start, od, 0));
-        u.nozzles.add(new Nozzle(Role.WATER, new double[]{a, at, zTee}, 0, 1, washPlane - a, washOd, 0));
-        staticMixer(u, a, at, zMix, od);
-        new Valve(new double[]{a, at, zCrude}, od, 3).draw(u);
-        new Valve(new double[]{xWash, at, zTee}, washOd, 5).draw(u);
-        // The tee: a ball where the wash branch meets the feed line.
         double ball = .6 * od;
+        u.nozzles.add(new Nozzle(Role.FEED, new double[]{a, at, start}, 2, 1, crudePlane - start, od, 0));
+        u.rootedNozzle(new Nozzle(Role.WATER, new double[]{a, at, zTee}, 0, 1, washPlane - a, washOd, 0),
+                Math.min(washOd / 2, .8 * ball), Material.PIPE);
+        staticMixer(u, a, at, zMix, od);
+        new Valve(new double[]{a, at, zCrude}, od, 3).draw(u, Material.DESALTER_OIL_IN);
+        new Valve(new double[]{xWash, at, zTee}, washOd, 5).draw(u, Material.DESALTER_WATER_IN);
+        // The tee: a ball where the wash branch meets the feed line.
         u.mesh.pipework().sphere(new double[]{a, at, zTee}, ball, ProcessUnit.sides(2 * ball), Material.PIPE);
         u.solids.add(ProcessUnit.span(new double[]{a - ball, at - ball, zTee - ball}, new double[]{a + ball, at + ball, zTee + ball}));
     }
@@ -374,10 +386,10 @@ final class DesalterDesign extends UnitDesign {
             return new Mesh.Transform(Mesh.Transform.IDENTITY.matrix(), new double[]{centre[0] - .5, centre[1] - .5, centre[2] - .5});
         }
 
-        void draw(ProcessUnit u) {
+        void draw(ProcessUnit u, Material cover) {
             var was = u.mesh.transform();
             u.mesh.transform(was.after(place()));
-            ValveGeometry.pressureOnPipe(u.mesh, key());
+            ValveGeometry.pressureOnPipe(u.mesh, key(), cover);
             // Its data gland on the positioner (D6, O9): the desalter's one data port carries the valve's channels.
             ValveGeometry.gland(u.mesh, key());
             u.mesh.transform(was);

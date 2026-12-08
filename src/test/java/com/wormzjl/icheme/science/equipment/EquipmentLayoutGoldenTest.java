@@ -143,10 +143,10 @@ class EquipmentLayoutGoldenTest {
 
     @Test
     void foldedStationEnvelopesScaleWithTubeLength() {
-        int[] lengths = {2, 5, 9, 12};
+        int[] lengths = {3, 5, 9, 12};
         int[] spans = {2, 3, 5, 7};
         for (int i = 0; i < lengths.length; i++) {
-            var standard = EquipmentShape.unit(Kind.EXCHANGER, .5, lengths[i], Heading.NORTH, 2);
+            var standard = EquipmentShape.unit(Kind.EXCHANGER, .75, lengths[i], Heading.NORTH, 2);
             var crossflow = standard.withExchangerType(ExchangerType.CROSSFLOW);
             var tubeStation = ExchangerBypassRoute.of(standard.withExchangerBypass(ExchangerBypass.TUBE_PAIRED));
             var crossflowStation = ExchangerBypassRoute.of(crossflow.withExchangerBypass(ExchangerBypass.SHELL_PAIRED));
@@ -156,7 +156,7 @@ class EquipmentLayoutGoldenTest {
             assertFalse(tubeStation.supports().isEmpty());
             assertTrue(tubeStation.supports().stream().allMatch(cell -> cell.z() == returnSupportRow));
         }
-        var shortStandard = EquipmentShape.unit(Kind.EXCHANGER, .5, 2, Heading.NORTH, 2)
+        var shortStandard = EquipmentShape.unit(Kind.EXCHANGER, .75, 3, Heading.NORTH, 2)
                 .withExchangerBypass(ExchangerBypass.SHELL_PAIRED);
         assertStationSpan(ExchangerBypassRoute.of(shortStandard), 2);
     }
@@ -174,7 +174,7 @@ class EquipmentLayoutGoldenTest {
 
     @Test
     void minimumBypassPreviewConnectsTheValveToBothPipeFacesAtBothDetailLevels() {
-        var shape = EquipmentShape.unit(Kind.EXCHANGER, .5, 2, Heading.NORTH, 2);
+        var shape = EquipmentShape.unit(Kind.EXCHANGER, .75, 3, Heading.NORTH, 2);
         for (var side : List.of(ExchangerBypass.TUBE_PAIRED, ExchangerBypass.SHELL_PAIRED)) {
             var route = ExchangerBypassRoute.of(shape.withExchangerBypass(side));
             var valve = route.valve();
@@ -210,7 +210,7 @@ class EquipmentLayoutGoldenTest {
     static List<EquipmentShape> shapes() {
         var shapes = new ArrayList<EquipmentShape>();
         for (var orientation : List.of(Orientation.VERTICAL, Orientation.HORIZONTAL))
-            for (double diameter : sizes(EquipmentShape.MIN_DIAMETER, EquipmentShape.MAX_DIAMETER)) {
+            for (double diameter : sizes(EquipmentShape.minDiameter(Kind.DRUM, orientation), EquipmentShape.MAX_DIAMETER)) {
                 double length = Math.min(EquipmentShape.MAX_TANGENT_LENGTH, Math.rint(2 * diameter));
                 shapes.add(EquipmentShape.drum(diameter, length, orientation, Heading.NORTH, EquipmentShape.defaultSupport(diameter, orientation)));
             }
@@ -234,7 +234,7 @@ class EquipmentLayoutGoldenTest {
                 shapes.add(EquipmentShape.designed(kind, diameter, length, Heading.NORTH, ProcessUnit.defaultSupport(kind, diameter, length), ProcessUnit.Bank.ONE, 0));
             }
         }
-        for (double diameter : new double[]{.5, 1.5, 2.5}) {
+        for (double diameter : new double[]{.75, 1.5, 2.5}) {
             int length = UnitDesign.of(Kind.EXCHANGER).defaultLength(diameter);
             shapes.add(EquipmentShape.unit(Kind.EXCHANGER, diameter, length, Heading.NORTH, ProcessUnit.defaultSupport(Kind.EXCHANGER, diameter, length))
                     .withExchangerType(ExchangerType.CROSSFLOW));
@@ -256,6 +256,12 @@ class EquipmentLayoutGoldenTest {
         // "A: only the 50 mm OH2 drops"): its lowest head and the highest head step that still drops.
         for (double head : new double[]{5, 80})
             shapes.add(EquipmentShape.unit(Kind.PUMP, .05, 1, Heading.NORTH, 0).withDuty(MachineDuty.pump(com.wormzjl.icheme.science.equipment.design.UnitRatings.pumpFlow(.05), head, 2)));
+        // The 65, 80 and 125 mm discharges (batch 2026-12-04-test-world-pump-control, owner P2 and D2) and the 100 and 150 mm round them, at
+        // their rated flow and 100 m, and the 65 mm at its lowest head, on the deep baseplate (only the 50 mm drops onto the
+        // thin foundation).
+        for (double d : new double[]{.065, .08, .1, .125, .15})
+            shapes.add(EquipmentShape.unit(Kind.PUMP, d, 1, Heading.NORTH, 0));
+        shapes.add(EquipmentShape.unit(Kind.PUMP, .065, 1, Heading.NORTH, 0).withDuty(MachineDuty.pump(com.wormzjl.icheme.science.equipment.design.UnitRatings.pumpFlow(.065), 5, 2)));
         // A desalter's default size and one long enough for its second transformer (batch 2026-11-16-solute-reaction-system, WP6).
         for (int length : new int[]{16, 24}) shapes.add(EquipmentShape.unit(Kind.DESALTER, 3.5, length, Heading.NORTH, 0));
         var turbineDesign = UnitDesign.of(Kind.GAS_TURBINE);

@@ -437,6 +437,12 @@ final class SimulatorIcons {
                 p.mark(line(9, 42, 41, 42));
                 p.dash(line(8, 47, 42, 47));
             }
+            case INDUCED_TOWER -> {
+                p.body(rect(4, 14, 44, 42), rect(0, 19, 4, 23), rect(44, 33, 48, 37),
+                        poly(11, 14, 15, 9, 15, 2, 33, 2, 33, 9, 37, 14));
+                p.mark(line(15, 6, 33, 6), line(4, 32, 44, 32));
+                for (int y = 19; y <= 28; y += 3) p.fine(line(10, y, 38, y));
+            }
             // A flare stack: a tapered foot, the riser, the tip with its windshield, and the flame over it (batch 2026-11-09-flare-stack).
             case FLARE -> {
                 p.body(poly(5, 60, 15, 60, 12, 52, 8, 52), rect(8.5, 20, 11.5, 52), rect(6, 16, 14, 20));

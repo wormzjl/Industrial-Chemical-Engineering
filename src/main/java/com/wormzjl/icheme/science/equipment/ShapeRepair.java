@@ -369,7 +369,13 @@ public final class ShapeRepair {
         var fields = new Fields(kind, front, orientation, saved.diameter(), saved.length(), saved.support(), trays, connections, saved.boot(), saved.outlet(), bank, duty);
         for (var step : LADDER) {
             try {
-                return new Read(fields.build(), null, repairs);
+                var shape = fields.build();
+                // A machine's sizes follow its design point: where that gives other sizes than the saved ones (a pump of
+                // 21.2 to 54.3 m³/h saved at 0.1 m before the 65 and 80 mm discharges, batch 2026-12-04-test-world-pump-control),
+                // the shape is not the one that placed the cells, so they are stale (EquipmentRefresh.placedRevision).
+                if (fields.duty != null && (Math.abs(shape.diameter() - fields.diameter) > 1e-9 || shape.tangentLength() != fields.length))
+                    repairs.add("sizes " + fields.diameter + " x " + fields.length + " -> " + shape.diameter() + " x " + shape.tangentLength() + " (its design point's)");
+                return new Read(shape, null, repairs);
             } catch (IllegalArgumentException | NullPointerException invalid) {
                 var next = step.apply(fields);
                 describe(fields, next, repairs);
@@ -397,7 +403,7 @@ public final class ShapeRepair {
                     : UnitDesign.of(f.kind).defaultLength(diameter);
         } else {
             double maximum = f.kind == Kind.COLUMN ? EquipmentShape.MAX_COLUMN_DIAMETER : EquipmentShape.MAX_DIAMETER;
-            diameter = Double.isFinite(f.diameter) ? clamp(Math.rint(f.diameter * 2) / 2, EquipmentShape.MIN_DIAMETER, maximum) : 2;
+            diameter = Double.isFinite(f.diameter) ? clamp(Math.rint(f.diameter * 2) / 2, EquipmentShape.minDiameter(f.kind, f.orientation), maximum) : 2;
             length = Double.isFinite(f.length) ? clamp(Math.rint(f.length), 1, EquipmentShape.MAX_TANGENT_LENGTH) : 4;
         }
         return new Fields(f.kind, f.front, f.orientation, diameter, length, f.support, f.trays, f.connections, f.boot, f.outlet, f.bank, f.duty);

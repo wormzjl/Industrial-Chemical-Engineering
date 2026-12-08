@@ -21,6 +21,8 @@ final class ControlYardTest {
         var layout = ControlYard.place(SPAWN, ControlYard.meets(plant(SPAWN.getZ() + 4), SPAWN.offset(2, 0, 2)));
         assertEquals(0, layout.shift());
         assertEquals(new BlockPos(100, -60, 196), layout.station());
+        assertEquals(new BlockPos(101, -60, 196), layout.displayGuide());
+        assertTrue(layout.yard().contains(layout.displayGuide()));
         assertEquals(new BlockPos(100, -60, 197), layout.operator());
         assertEquals(new BlockPos(97, -56, 190), layout.wall(), "the main wall's origin: its west end, 10 north of the spawn, on its base");
         assertTrue(layout.yard().z1() < SPAWN.getZ(), "the yard stays north of the spawn");
@@ -88,7 +90,11 @@ final class ControlYardTest {
             assertTrue(lines.size() <= 4, e + ": a sign has four lines");
             for (var line : lines) assertTrue(ControlYard.signWidth(line) <= ControlYard.SIGN_WIDTH, e + ": \"" + line + "\" is " + ControlYard.signWidth(line) + " px");
             for (var line : e.hints) assertTrue(line.length() <= ControlYard.SIGN_CHARACTERS, e + ": \"" + line + "\"");
-            assertTrue(e.title.length() <= 32, e + ": a wall's title");
+        }
+        assertTrue(ControlYard.DISPLAY_GUIDE.size() <= 4, "the pairing guide: a sign has four lines");
+        for (var line : ControlYard.DISPLAY_GUIDE) {
+            assertTrue(line.length() <= ControlYard.SIGN_CHARACTERS, line);
+            assertTrue(ControlYard.signWidth(line) <= ControlYard.SIGN_WIDTH, line);
         }
         // The brief's measures: "High-level cutoff" fits on one line, "Filter changeover" does not.
         assertEquals(86, ControlYard.signWidth("High-level cutoff"));

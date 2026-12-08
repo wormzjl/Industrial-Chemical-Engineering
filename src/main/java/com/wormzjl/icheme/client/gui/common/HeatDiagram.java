@@ -274,7 +274,8 @@ public final class HeatDiagram {
     // The fired heater, vertical cylindrical: the convection section over the radiant firebox, the transition cone between
     // them, the stack on top, the burners under the floor.
 
-    static HeatDiagram furnace() {
+    /** A furnace schematic with a separate heat duty tag for each coil. */
+    public static HeatDiagram furnace() {
         var d = new HeatDiagram();
         d.heater();
         d.tag(230, 68, Align.CENTRE, Value.of(Show.DUTY, "coil:CONVECTION"));

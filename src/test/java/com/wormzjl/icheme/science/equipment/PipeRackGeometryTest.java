@@ -2,9 +2,11 @@ package com.wormzjl.icheme.science.equipment;
 
 import com.wormzjl.icheme.science.equipment.PipeRoute.Cell;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeSet;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -18,14 +20,13 @@ import static org.junit.jupiter.api.Assertions.*;
  * line passes through to its route, the free slot nearest the point is its lane, and a cell with no free slot gives the
  * nearest one, not fitting.</p>
  *
- * <p>Rack cells placed together (RACK_JUNCTION_PLAN J1 and J2): the shape each takes once, as it is placed, from the
- * racks whose runs point into it and the player's look, one test per row of the J2 table; groups and turns built block
- * by block; and the steel they draw.</p>
+ * <p>Directional racks, read from saved worlds: groups and turns and the steel they draw (RACK_JUNCTION_PLAN). Vertical
+ * racks (batch 2026-12-01-equipment-visual-refinements, VERTICAL_RACK_PLAN: L1, S2, J-a): their lanes meet a horizontal
+ * rack's risers and drops straight, at every position and width; up to four risers share a cell's level, never with a
+ * lane passing along it; their steel, guides and lugs stay clear of every lane; aiming.</p>
  *
- * <p>Vertical racks (batch 2026-12-01-equipment-visual-refinements, VERTICAL_RACK_PLAN: L1, S2, J-a, owner D4): their
- * lanes meet a horizontal rack's risers and drops straight, at every position and width; up to four risers share a
- * cell's level, never with a lane passing along it; their steel, guides and lugs stay clear of every lane; a steep look,
- * or a tower below or above, places one, facing what it continues; aiming and the placement preview.</p>
+ * <p>Grid bays: their frame, seam lanes, openings and flanges, the steel a lone bay draws before its neighbours are
+ * read, and the climb rule of their exposed faces.</p>
  */
 class PipeRackGeometryTest {
     /** Test sizes as outside codes (1/64 m): 2", the largest of each width, and both sides of the lowered support. */
@@ -33,6 +34,477 @@ class PipeRackGeometryTest {
     private static final int NORTH = 2, SOUTH = 3, WEST = 4, EAST = 5;
     private static final double SMALL = PipeSizes.outsideOf(PipeSizes.code(.0625)), SIX = PipeSizes.outsideOf(PipeSizes.code(.17));
     private static final Cell O = new Cell(0, 0, 0);
+    private static final RackGeometry.Rack GRID = new RackGeometry.Rack(RackGeometry.GRID_FACING, RackGeometry.GRID);
+    private static final double COLUMN = 3.75 / 32, HALF_COLUMN = COLUMN / 2;
+
+    @Test
+    void gridSpoolsFollowEitherRunAndClearTheSleepers() {
+        var rack = gridFrame(0, 1, 0);
+        int code = PipeSizes.code(.30);
+        int width = RackGeometry.width(PipeSizes.outsideOf(code));
+        for (int face : new int[]{NORTH, WEST}) {
+            int arms = 3 << face;
+            var lane = new RackGeometry.Lane(8, width, arms, arms, code);
+            var obstacles = RackGeometry.flangeObstacles(rack, List.of(lane), List.of(), 0, lane, null);
+            var at = RackGeometry.gridFlanges(rack, lane, face == WEST ? 12 : 1, 1, face == NORTH ? -12 : 1, obstacles);
+            assertTrue(at.spool() > 0 && Math.abs(at.spool() - .5) >= 1 / 32.0, "the spool clears the centre sleeper");
+            assertTrue(RackGeometry.gridFlangePolygons(rack, lane, at, RenderDetail.NORMAL).stream()
+                    .anyMatch(polygon -> polygon.material() == Mesh.Material.FLANGE));
+            assertEquals(RackGeometry.GridFlanges.NONE, RackGeometry.gridFlanges(rack, lane, 1, 1, 1, obstacles));
+
+            var nearGround = new ArrayList<>(obstacles);
+            nearGround.add(new double[]{0, -1, 0, 1, 0, 1});
+            assertEquals(RackGeometry.GridFlanges.NONE, RackGeometry.gridFlanges(rack, lane, 0, 1, 0, nearGround));
+            var open = new RackGeometry.Lane(lane.option(), width, arms, 1 << face, code);
+            assertEquals(1 << (face ^ 1), RackGeometry.gridFlanges(rack, open, 1, 1, 1, obstacles).blind());
+        }
+        var riser = new RackGeometry.Lane(8, width, 3, 3, code);
+        var obstacles = RackGeometry.flangeObstacles(rack, List.of(riser), List.of(), 0, riser, null);
+        assertTrue(RackGeometry.gridFlanges(rack, riser, 1, 12, 1, obstacles).spool() > 0);
+        var neighbor = new RackGeometry.Lane(1, 1, 3 << NORTH, 3 << NORTH, PipeSizes.code(.10));
+        assertFalse(RackGeometry.gridSpoolStation(neighbor, 1, 1, 12));
+        assertTrue(RackGeometry.gridSpoolStation(neighbor, 1, 1, -9));
+    }
+
+    @Test
+    void wideBlindFlangeCanTouchTheFloorAndTheNextBayEndPlane() {
+        for (int seam : new int[]{WEST, NORTH}) {
+            int face = seam == WEST ? SOUTH : EAST;
+            var open = RackGeometry.seamLane(seam, .8);
+            var lane = new RackGeometry.Lane(open.option(), open.width(), open.arms(), 1 << (face ^ 1), open.outside());
+            double[] floor = {-1, -1, -1, 2, 0, 2};
+            double[] nextBeam = face == EAST ? new double[]{1, .4, 0, 2, .8, 1} : new double[]{0, .4, 1, 1, .8, 2};
+            assertEquals(1 << face, RackGeometry.gridFlanges(GRID, lane, 1, 1, 1, List.of(floor, nextBeam)).blind());
+
+            nextBeam[LineGeometry.axis(face)] -= 1 / 32.0;
+            assertEquals(0, RackGeometry.gridFlanges(GRID, lane, 1, 1, 1, List.of(floor, nextBeam)).blind(),
+                    "A beam that actually enters the flange region still obstructs it");
+        }
+    }
+
+    @Test
+    void gridWideSpoolUsesTheCompleteNormalFlangeAcrossTheSeam() {
+        var rack = gridFrame(3 << WEST | 3 << NORTH, 2, 0);
+        var aim = RackGeometry.aim(rack, List.of(), .95, new double[]{.2, 0, .8}, 1 << WEST, List.of());
+        assertNotNull(aim);
+        int code = PipeSizes.code(.95);
+        var lane = new RackGeometry.Lane(aim.option(), RackGeometry.width(PipeSizes.outsideOf(code)), 3 << NORTH, 3 << NORTH, code);
+        var obstacles = RackGeometry.flangeObstacles(rack, List.of(lane), List.of(), 0, lane, null);
+        var fittings = RackGeometry.gridFlanges(rack, lane, 2, 1, 12, obstacles);
+        var flanges = RackGeometry.gridFlangePolygons(rack, lane, fittings, RenderDetail.NORMAL).stream()
+                .filter(polygon -> polygon.material() == Mesh.Material.FLANGE).toList();
+        assertTrue(flanges.stream().anyMatch(polygon -> bounds(polygon.positions())[0] < -.25), "the flange crosses into the other bay");
+        assertTrue(flanges.stream().anyMatch(polygon -> bounds(polygon.positions())[4] > 1), "the flange keeps its diameter into the upper clearance");
+        var narrow = gridFrame(1 << WEST, 1, 0);
+        var narrowObstacles = RackGeometry.flangeObstacles(narrow, List.of(lane), List.of(), 0, lane, null);
+        assertEquals(RackGeometry.GridFlanges.NONE, RackGeometry.gridFlanges(narrow, lane, 1, 1, 12, narrowObstacles));
+    }
+
+    @Test
+    void aWideSeamPipeDrawsASliceInBothBays() {
+        var lane = RackGeometry.seamLane(WEST, .95);
+        assertFalse(RackGeometry.laneSlice(GRID, lane, false, RenderDetail.NORMAL, 0, 0).isEmpty(), "the owner's half");
+        assertFalse(RackGeometry.laneSlice(GRID, lane, false, RenderDetail.NORMAL, -1, 0).isEmpty(), "the half over the bay to the west");
+    }
+
+    @Test
+    void aPlacedGridBayWithoutModelDataDrawsAllFourCornerPosts() {
+        // The frame the model draws before the block entity's model data arrives.
+        var members = RackGeometry.members(RackGeometry.framed(GRID, RackGeometry.bareSteel(GRID), RackGeometry.BEAM_TOP));
+        for (double x : new double[]{0, 1 - COLUMN})
+            for (double z : new double[]{0, 1 - COLUMN}) {
+                var corner = new double[]{x, .125, z, x + COLUMN, 26.5 / 32, z + COLUMN};
+                assertEquals(1, members.stream().filter(box -> box[1] < .125 && box[4] == 1 && overlaps(box, corner)).count(),
+                        "a full post at the corner " + x + ", " + z);
+            }
+    }
+
+    @Test
+    void anExposedGridFaceIsALadderOnlyWhileThePlayerPushesIntoIt() {
+        double width = .6;
+        for (double distance : new double[]{-RackGeometry.CLIMB_INSIDE, 0, width / 2}) {
+            assertTrue(RackGeometry.climbs(.5, distance, width, true), "pushing into the face at " + distance);
+            assertFalse(RackGeometry.climbs(.5, distance, width, false), "walking or sprinting past at " + distance);
+        }
+        assertFalse(RackGeometry.climbs(.5, width / 2 + RackGeometry.CLIMB_GAP + .01, width, true), "out of reach");
+        assertFalse(RackGeometry.climbs(.5, -RackGeometry.CLIMB_INSIDE - .01, width, true), "deep inside the bay");
+        assertFalse(RackGeometry.climbs(1, 0, width, true), "beside the face, not before it");
+    }
+
+    @Test
+    void perimeterGirderContinuesStraightPastAOneBayBranch() {
+        for (int face : new int[]{WEST, EAST, NORTH, SOUTH}) {
+            int across = LineGeometry.axis(face), along = across ^ 2;
+            boolean high = (face & 1) == 1;
+            var main = new Cell(high ? 1 : 2, 0, high ? 1 : 2);
+            var branch = main.step(face);
+            int direction = across == 0 ? NORTH : WEST;
+            var before = main.step(direction);
+            var after = main.step(direction ^ 1);
+            var world = Map.of(main, GRID, branch, GRID, before, GRID, after, GRID);
+            double edge = high ? 1 - COLUMN : 0;
+            for (var cell : List.of(before, main, after)) {
+                assertTrue(RackGeometry.members(gridFrame(world, cell)).stream().anyMatch(box ->
+                                box[1] >= 26.5 / 32 && box[along] < .5 && box[along + 3] > .5
+                                        && box[across] == edge && box[across + 3] == edge + COLUMN),
+                        "The three girder spans share the same perimeter footprint");
+            }
+            assertFalse(RackGeometry.members(gridFrame(world, branch)).stream().anyMatch(box ->
+                            box[1] >= 26.5 / 32 && box[along] < .5 && box[along + 3] > .5
+                                    && (high ? box[across] == 0 : box[across + 3] == 1)),
+                    "The branch shares that girder without drawing another half");
+        }
+    }
+
+    @Test
+    void branchPerimeterContinuesThroughTheEntireSharedGirder() {
+        for (int face : new int[]{EAST, SOUTH}) {
+            int along = LineGeometry.axis(face), across = along ^ 2;
+            int acrossFace = face == EAST ? SOUTH : EAST;
+            var first = face == EAST ? new Cell(0, 0, 1) : new Cell(1, 0, 0);
+            var second = first.step(face);
+            var branch = second.step(face);
+            var world = Map.of(first, GRID, second, GRID, branch, GRID,
+                    first.step(acrossFace), GRID, second.step(acrossFace), GRID);
+            for (var cell : List.of(first, second, branch)) {
+                assertTrue(RackGeometry.members(gridFrame(world, cell)).stream().anyMatch(box ->
+                                box[1] >= 26.5 / 32 && box[along] < .5 && box[along + 3] > .5
+                                        && box[across] == 1 - COLUMN && box[across + 3] == 1),
+                        "The inset above the branch continues through both bays on the common seam");
+            }
+        }
+    }
+
+    @Test
+    void bothHalvesOfABentMeetOnTheIntegerSeamBelowTheNextTier() {
+        for (int axis : new int[]{0, 2}) {
+            int negative = axis == 0 ? WEST : NORTH;
+            int joined = 1 << negative | 1 << (negative ^ 1) | 1 << 1;
+            for (int seam : new int[]{-2, 2}) {
+                var before = RackGeometry.members(gridRowFrame(joined, axis, seam - 1));
+                var after = RackGeometry.members(gridRowFrame(joined, axis, seam));
+                var beforePosts = facadePosts(before, axis);
+                var afterPosts = facadePosts(after, axis);
+                assertEquals(1, beforePosts.size(), "One half post before the station");
+                assertEquals(1, afterPosts.size(), "One half post after the station");
+                var first = beforePosts.getFirst();
+                var second = afterPosts.getFirst();
+                assertEquals(seam - HALF_COLUMN, seam - 1 + first[axis], 1e-9);
+                assertEquals(seam, seam - 1 + first[axis + 3], 1e-9);
+                assertEquals(seam, seam + second[axis], 1e-9);
+                assertEquals(seam + HALF_COLUMN, seam + second[axis + 3], 1e-9);
+                assertGridGirder(before, axis ^ 2, 1 - HALF_COLUMN, 1);
+                assertGridGirder(after, axis ^ 2, 0, HALF_COLUMN);
+            }
+        }
+    }
+
+    @Test
+    void theCentralColumnJoinsFourQuarterPostsAtEachTier() {
+        var world = twoTierGrid();
+        for (int tier = 0; tier < 2; tier++) {
+            double volume = 0, bottom = Double.NaN;
+            for (var cell : world.keySet()) {
+                if (cell.y() != tier) continue;
+                var corner = stationQuarter(cell, 0, 1);
+                var parts = RackGeometry.members(gridFrame(world, cell)).stream()
+                        .filter(box -> box[0] == corner[0] && box[2] == corner[2] && box[3] == corner[3]
+                                && box[5] == corner[5] && box[4] > 26.5 / 32).toList();
+                assertFalse(parts.isEmpty(), cell + " holds its quarter of the column");
+                double low = parts.stream().mapToDouble(box -> box[1]).min().orElseThrow();
+                double high = parts.stream().mapToDouble(box -> box[4]).max().orElseThrow();
+                if (Double.isNaN(bottom)) bottom = low;
+                assertEquals(bottom, low, 1e-9, cell + " starts at the same height as its other quarters");
+                assertTrue(low < .125, "The shaft reaches the floor of its tier");
+                assertEquals(1, high, 1e-9, "The column meets the tier boundary");
+                for (var box : parts) volume += (box[3] - box[0]) * (box[4] - box[1]) * (box[5] - box[2]);
+            }
+            assertEquals(COLUMN * COLUMN * (1 - bottom), volume, 1e-9, "The four quarters occupy one column");
+        }
+
+        var northWest = new Cell(1, 0, 1);
+        world.remove(northWest.step(EAST).step(SOUTH));
+        world.remove(northWest.step(EAST).step(SOUTH).step(1));
+        var corner = new double[]{1 - COLUMN, .125, 1 - COLUMN, 1, 26.5 / 32, 1};
+        var cornerPosts = RackGeometry.members(gridFrame(world, northWest)).stream()
+                .filter(box -> box[1] < .125 && box[4] == 1 && overlaps(box, corner)).toList();
+        assertEquals(1, cornerPosts.size(), "The reentrant corner carries one full shaft on the inside bay");
+        var post = cornerPosts.getFirst();
+        assertEquals(COLUMN, post[3] - post[0], 1e-9);
+        assertEquals(COLUMN, post[5] - post[2], 1e-9);
+    }
+
+    @Test
+    void theTwoTierPortalClearsTheCentralColumnAtTheCrossing() {
+        var world = twoTierGrid();
+        int code = PipeSizes.code(.95);
+        var aim = RackGeometry.aim(GRID, List.of(), .95, new double[]{.2, .5, .8}, 1 << WEST, List.of());
+        assertNotNull(aim);
+        var pipe = new RackGeometry.Lane(aim.option(), RackGeometry.width(PipeSizes.outsideOf(code)), 3 << NORTH, 0, code);
+        for (var cell : world.keySet()) {
+            var rack = gridFrame(world, cell);
+            boolean owner = cell.x() == 2;
+            if (cell.y() == 0) {
+                var members = RackGeometry.members(rack, owner ? List.of(pipe) : List.of(), owner ? List.of() : List.of(pipe), 0);
+                var opening = stationQuarter(cell, .125, 1);
+                assertFalse(members.stream().anyMatch(box -> overlaps(box, opening)), cell + " has no column through the lower portal");
+            } else {
+                var members = RackGeometry.members(rack, List.of(), List.of(), 1 << (owner ? WEST : EAST));
+                double headerBottom = 26.5 / 32;
+                var opening = stationQuarter(cell, 0, headerBottom);
+                var header = stationQuarter(cell, headerBottom, 1);
+                assertFalse(members.stream().anyMatch(box -> overlaps(box, opening)), cell + " has no column through the upper portal");
+                assertTrue(members.stream().anyMatch(box -> overlaps(box, header)), cell + " still has a header over the opening");
+            }
+        }
+    }
+
+    @Test
+    void girdersHaveNoMoreThanTwoBlocksBetweenPostsAtEitherEndOrBetweenBents() {
+        for (int axis : new int[]{0, 2}) {
+            int negative = axis == 0 ? WEST : NORTH;
+            int positive = negative ^ 1;
+            for (int origin : new int[]{-3, -2, 0, 1}) {
+                for (int length = 1; length <= 7; length++) {
+                    var stations = new TreeSet<Double>();
+                    for (int i = 0; i < length; i++) {
+                        int neighbours = (i > 0 ? 1 << negative : 0) | (i + 1 < length ? 1 << positive : 0) | 1 << 1;
+                        int position = origin + i;
+                        var posts = facadePosts(RackGeometry.members(gridRowFrame(neighbours, axis, position - origin)), axis);
+                        for (var post : posts) {
+                            double low = post[axis], high = post[axis + 3];
+                            if (low == 0 && high == HALF_COLUMN && i > 0) {
+                                stations.add((double) position);
+                            } else if (low == 1 - HALF_COLUMN && high == 1 && i + 1 < length) {
+                                stations.add(position + 1.0);
+                            } else {
+                                assertTrue(i == 0 && low == 0 && high == COLUMN
+                                                || i + 1 == length && low == 1 - COLUMN && high == 1,
+                                        "Only a terminal bay has a full-width post, flush with the outside edge");
+                                stations.add(position + (low + high) / 2);
+                            }
+                        }
+                    }
+                    assertTrue(stations.size() >= 2);
+                    assertEquals(origin + HALF_COLUMN, stations.first(), 1e-9);
+                    assertEquals(origin + length - HALF_COLUMN, stations.last(), 1e-9);
+                    double previous = stations.first();
+                    for (double station : stations) {
+                        assertTrue(station - previous <= 2 + 1e-9, "Unsupported span along " + axis + ": " + stations);
+                        previous = station;
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    void gridSteelClearsBothSeamDirectionsAndAnOrdinaryPipeOrRiser() {
+        for (int side : new int[]{WEST, NORTH}) {
+            double[] point = side == WEST ? new double[]{.2, .5, .8} : new double[]{.8, .5, .2};
+            var aim = RackGeometry.aim(GRID, List.of(), .95, point, 1 << side, List.of());
+            assertNotNull(aim);
+            assertEquals(side, RackGeometry.seamSide(aim.option()));
+            var wide = laid(GRID, aim.option(), PipeSizes.drawn(.95), 1 << aim.open() | 1 << aim.through());
+            assertGridOpening(gridFrame(1 << side | 1 << 1, 1, 1), List.of(wide), List.of(), "seam owner " + side);
+            assertGridOpening(gridFrame(1 << (side ^ 1) | 1 << 1, 1, 1), List.of(), List.of(wide), "seam flank " + side);
+        }
+        var middle = gridFrame(63, 1, 1);
+        assertGridOpening(middle, List.of(laid(GRID, 0, 46 / 64.0, 3 << NORTH)), List.of(), "horizontal tier");
+        assertGridOpening(middle, List.of(laid(GRID, 0, 46 / 64.0, 3)), List.of(), "centre riser");
+    }
+
+    @Test
+    void aSetbackPlacesTransferSteelBelowTheUpperPostsAndSleepsTheLine() {
+        var complete = new RackGeometry.Neighbours() {
+            @Override public RackGeometry.Rack rack(int face) { return GRID; }
+            @Override public RackGeometry.Rack diagonal(int first, int second) { return GRID; }
+        };
+        var interior = RackGeometry.framed(GRID, RackGeometry.gridSteel(complete, complete, 2, 2, 0, 0), RackGeometry.BEAM_TOP);
+        var above = RackGeometry.gridSteel(complete, face -> face == WEST || face == NORTH ? null : GRID, 2, 2, 0, 0);
+        var setback = RackGeometry.framed(GRID, above, RackGeometry.BEAM_TOP);
+        assertFalse(RackGeometry.members(interior).stream()
+                .anyMatch(box -> box[0] == 0 && box[2] == 0 && box[3] == COLUMN && box[5] == COLUMN && box[1] < .125));
+        assertTrue(RackGeometry.members(setback).stream()
+                .anyMatch(box -> box[0] == 0 && box[2] == 0 && box[3] == COLUMN && box[5] == COLUMN && box[1] < .125 && box[4] == 1),
+                "A lower interior bay carries the outside post of a narrower upper tier");
+
+        var pipe = laid(GRID, 0, .25, 3 << NORTH);
+        var bottom = RackGeometry.envelope(setback, pipe).getFirst()[1];
+        var stool = RackGeometry.members(setback, List.of(pipe), List.of(), 0).stream()
+                .anyMatch(box -> box[1] > 0 && Math.abs(box[4] - bottom) < 1e-9);
+        assertTrue(stool, "A low support holds its pipe shoe under the laid line");
+    }
+
+    @Test
+    void stackedWideOpeningClearsBothHalvesAtTheIntermediateTier() {
+        for (int seam : new int[]{WEST, NORTH}) {
+            int across = LineGeometry.axis(seam);
+            var owner = seam == WEST ? new Cell(2, 0, 1) : new Cell(1, 0, 2);
+            var companion = owner.step(seam);
+            var pipe = RackGeometry.seamLane(seam, .95);
+            var world = twoTierGrid();
+            for (int upperMask : new int[]{1, 2, 3}) {
+                var occupied = new HashMap<>(world);
+                if ((upperMask & 1) == 0) occupied.remove(owner.step(1));
+                if ((upperMask & 2) == 0) occupied.remove(companion.step(1));
+                var ownerRack = gridFrame(occupied, owner);
+                var companionRack = gridFrame(occupied, companion);
+                assertPortalClear(ownerRack, List.of(pipe), List.of(), across, false);
+                assertPortalClear(companionRack, List.of(), List.of(pipe), across, true);
+            }
+
+            int arms = 1 << (seam ^ 1);
+            var single = gridFrame(arms, companion.x(), companion.z());
+            var singleSteel = RackGeometry.members(single, List.of(), List.of(pipe), 0);
+            assertTrue(singleSteel.stream().anyMatch(box -> box[across] < .5 && box[across + 3] > .5 && box[1] >= 26.5 / 32),
+                    "An unstacked rack can keep a girder where its pipe leaves room");
+
+            for (int side : new int[]{seam, seam ^ 1}) {
+                var upper = gridFrame(1 << side | 1, 2, 2);
+                var steel = RackGeometry.members(upper, List.of(), List.of(), 1 << side);
+                assertTrue(steel.stream().anyMatch(box -> box[across] < .5 && box[across + 3] > .5 && box[1] >= 26.5 / 32));
+                assertFalse(steel.stream().anyMatch(box -> box[across] < .5 && box[across + 3] > .5 && box[1] < 26.5 / 32));
+            }
+        }
+    }
+
+    private static void assertPortalClear(RackGeometry.Rack rack, List<RackGeometry.Lane> own,
+                                          List<RackGeometry.Lane> spanning, int across, boolean companion) {
+        double[] aperture = {0, .125, 0, 1, 1, 1};
+        if (companion) aperture[across] = COLUMN;
+        else aperture[across + 3] = 1 - COLUMN;
+        assertFalse(RackGeometry.members(rack, own, spanning, 0).stream().anyMatch(box -> overlaps(box, aperture)),
+                "The intermediate aperture has no collision across either bay");
+        assertFalse(RackGeometry.polygons(rack, own, spanning, 0).stream().anyMatch(polygon -> overlaps(bounds(polygon.positions()), aperture)),
+                "The intermediate aperture has no drawn girder, brace or post");
+    }
+
+    @Test
+    void wideBlindFlangeRecessesBehindAlignedUpperAndLowerPosts() {
+        for (int side : new int[]{WEST, NORTH}) {
+            int across = side == WEST ? 0 : 2;
+            int along = across ^ 2;
+            int forward = side == WEST ? SOUTH : EAST;
+            var owner = side == WEST ? new Cell(2, 0, 1) : new Cell(1, 0, 2);
+            var world = twoTierGrid();
+            var rack = gridFrame(world, owner);
+            var open = RackGeometry.seamLane(side, .95);
+            var lane = new RackGeometry.Lane(open.option(), open.width(), open.arms(), 1 << forward, open.outside());
+            var steel = RackGeometry.members(rack, List.of(lane), List.of(), 0);
+            var roof = RackGeometry.members(gridFrame(world, owner.step(1)), List.of(), List.of(), 1 << side);
+            for (var tier : List.of(steel, roof))
+                assertTrue(tier.stream().anyMatch(box -> box[4] - box[1] > .7 && box[along] == 0
+                                && box[along + 3] == COLUMN && box[across] == 1 - COLUMN && box[across + 3] == 1),
+                        "Both tiers share the original column footprint");
+
+            assertTrue(steel.stream().anyMatch(box -> box[1] == 26.5 / 32 && box[along] == COLUMN
+                    && box[across + 3] == 1 && box[along + 3] > .5), "The beam's outside flange is continuous");
+            assertEquals(0, RackGeometry.envelope(rack, lane).getFirst()[along]);
+            var visible = RackGeometry.drawnEnvelope(rack, lane).getFirst();
+            assertTrue(visible[along] > COLUMN);
+            assertEquals(1, visible[along + 3]);
+            assertEquals(visible[along], RackGeometry.boxes(rack, lane).getFirst()[along]);
+            assertEquals(visible[along], RackGeometry.laneSlice(rack, lane, false, RenderDetail.NORMAL, 0, 0).stream()
+                    .map(polygon -> bounds(polygon.positions())[along]).min(Double::compareTo).orElseThrow(), 1e-9);
+
+            var obstacles = RackGeometry.flangeObstacles(rack, List.of(lane), List.of(), 0, lane, null);
+            var flange = RackGeometry.gridFlanges(rack, lane, owner.x(), 1, owner.z(), obstacles);
+            assertEquals(1 << (forward ^ 1), flange.blind(), "The blind flange fits behind the aligned column");
+            assertEquals(visible[along], RackGeometry.gridFlangePolygons(rack, lane, flange, RenderDetail.NORMAL).stream()
+                    .map(polygon -> bounds(polygon.positions())[along]).min(Double::compareTo).orElseThrow(), 1e-3);
+
+            var joined = new RackGeometry.Lane(open.option(), open.width(), open.arms(), open.arms(), open.outside());
+            assertArrayEquals(RackGeometry.envelope(rack, joined).getFirst(), RackGeometry.drawnEnvelope(rack, joined).getFirst());
+        }
+    }
+
+    /** A bay with grid bays beyond the faces in {@code neighbours}; a bay with one above sees the same footprint up there. */
+    private static RackGeometry.Rack gridFrame(int neighbours, int x, int z) {
+        RackGeometry.Neighbours around = face -> (neighbours & 1 << face) != 0 ? GRID : null;
+        RackGeometry.Neighbours above = (neighbours & 1 << 1) != 0 ? around : face -> null;
+        int steel = RackGeometry.gridSteel(around, above, x, z, 0, 0);
+        return RackGeometry.framed(GRID, steel, RackGeometry.BEAM_TOP);
+    }
+
+    private static RackGeometry.Rack gridRowFrame(int neighbours, int axis, int position) {
+        return gridFrame(neighbours, axis == 0 ? position : 0, axis == 2 ? position : 0);
+    }
+
+    private static Map<Cell, RackGeometry.Rack> twoTierGrid() {
+        var world = new HashMap<Cell, RackGeometry.Rack>();
+        for (int y = 0; y < 2; y++)
+            for (int x = 1; x <= 2; x++)
+                for (int z = 1; z <= 2; z++) world.put(new Cell(x, y, z), GRID);
+        return world;
+    }
+
+    private static RackGeometry.Rack gridFrame(Map<Cell, RackGeometry.Rack> world, Cell cell) {
+        int alignment = RackGeometry.gridAlignments(world.keySet(), 0, 0).getOrDefault(cell, 0);
+        int steel = RackGeometry.gridSteel(around(world, cell), around(world, cell.step(1)), cell.x(), cell.z(), 0, alignment);
+        return RackGeometry.framed(GRID, steel, RackGeometry.BEAM_TOP);
+    }
+
+    private static double[] stationQuarter(Cell cell, double lowY, double highY) {
+        double lowX = (cell.x() & 1) == 0 ? 0 : 1 - HALF_COLUMN;
+        double lowZ = (cell.z() & 1) == 0 ? 0 : 1 - HALF_COLUMN;
+        return new double[]{lowX, lowY, lowZ, lowX + HALF_COLUMN, highY, lowZ + HALF_COLUMN};
+    }
+
+    private static boolean overlaps(double[] first, double[] second) {
+        for (int axis = 0; axis < 3; axis++)
+            if (first[axis + 3] <= second[axis] || second[axis + 3] <= first[axis]) return false;
+        return true;
+    }
+
+    private static List<double[]> facadePosts(List<double[]> members, int axis) {
+        return members.stream().filter(box -> box[1] < .125 && box[4] == 1 && box[axis ^ 2] == 0).toList();
+    }
+
+    private static void assertGridGirder(List<double[]> members, int along, double crossLow, double crossHigh) {
+        int across = along ^ 2;
+        var section = members.stream().filter(box -> box[along] == COLUMN && box[along + 3] == 1 - COLUMN
+                && box[across] >= crossLow && box[across + 3] <= crossHigh && box[1] >= 26.5 / 32 && box[4] <= 1).toList();
+        assertEquals(3, section.size(), "A grid girder has two flanges and a web");
+        double bottom = section.stream().mapToDouble(box -> box[1]).min().orElseThrow();
+        double top = section.stream().mapToDouble(box -> box[4]).max().orElseThrow();
+        assertEquals(5.5 / 32, top - bottom, 1e-9, "Girder section depth");
+        assertEquals(2, section.stream().filter(box -> box[across] == crossLow && box[across + 3] == crossHigh).count(),
+                "The two half-flanges extend from the seam to the edge of the section");
+    }
+
+    private static void assertGridOpening(RackGeometry.Rack rack, List<RackGeometry.Lane> own,
+                                          List<RackGeometry.Lane> spanning, String label) {
+        var openings = new ArrayList<double[]>();
+        for (var lane : own) openings.addAll(RackGeometry.envelope(rack, lane));
+        for (var lane : spanning) {
+            var step = LineGeometry.STEPS[RackGeometry.seamSide(lane.option())];
+            for (var box : RackGeometry.envelope(rack, lane)) {
+                for (int axis = 0; axis < 3; axis++) {
+                    box[axis] -= step[axis];
+                    box[axis + 3] -= step[axis];
+                }
+                openings.add(box);
+            }
+        }
+        var solid = RackGeometry.members(rack, own, spanning, 0);
+        var mesh = RackGeometry.polygons(rack, own, spanning, 0);
+        assertFalse(solid.isEmpty(), label + " still has a solid frame");
+        assertFalse(mesh.isEmpty(), label + " still draws a frame");
+        for (var opening : openings) {
+            for (var box : solid) assertGridClear(box, opening, label + " collision");
+            for (var polygon : mesh) assertGridClear(bounds(polygon.positions()), opening, label + " mesh");
+        }
+    }
+
+    private static void assertGridClear(double[] member, double[] opening, String label) {
+        // The low shoe bears on the pipe without entering its body.
+        if (member[4] <= opening[1] + 1e-9 && member[4] < 3 / 32.0) return;
+        for (int axis = 0; axis < 3; axis++)
+            if (member[axis + 3] <= opening[axis] - RackGeometry.CLEARANCE + 1e-9
+                    || member[axis] >= opening[axis + 3] + RackGeometry.CLEARANCE - 1e-9) return;
+        fail(label + ": " + Arrays.toString(member) + " intrudes into the opening around " + Arrays.toString(opening));
+    }
 
     @Test
     void aLineTakesThePositionsItsSizeNeedsAndRestsOnTheBeam() {
@@ -352,135 +824,38 @@ class PipeRackGeometryTest {
             assertTrue(RackGeometry.valid(tee, aim.option(), 1, 1 << aim.through() | 1 << aim.open()), "suits its leg: " + aim);
     }
 
-    // ---- the J2 table ----------------------------------------------------------------------------------------------
+    // ---- groups of directional racks (saved worlds) ------------------------------------------------------------------
 
     @Test
-    void noFeedAndNoRackBesideGoesAlongTheLook() {
+    void straightRacksSideBySideJoinAndStandBentsAtTheirRunsEnds() {
+        // Two racks wide and three long, every block facing north.
         var world = new HashMap<Cell, RackGeometry.Rack>();
-        assertEquals(new RackGeometry.Rack(EAST, RackGeometry.STRAIGHT), place(world, O, EAST));
-        // A rack under it is no feed: a run across it stands on it (crossing at two heights, X1).
-        assertEquals(new RackGeometry.Rack(NORTH, RackGeometry.STRAIGHT), place(world, new Cell(0, 1, 0), NORTH));
-    }
-
-    @Test
-    void noFeedBesideARunFacesTheLook() {
-        var world = new HashMap<Cell, RackGeometry.Rack>();
-        run(world, new Cell(1, 0, 0), NORTH, 1);
-        assertEquals(new RackGeometry.Rack(EAST, RackGeometry.STRAIGHT), place(world, O, EAST), "the look, whatever stands beside");
-    }
-
-    @Test
-    void oneFeedInLineWithTheLookRunsOn() {
-        var world = new HashMap<Cell, RackGeometry.Rack>();
-        run(world, new Cell(0, 0, 1), SOUTH, 1);
-        assertEquals(new RackGeometry.Rack(NORTH, RackGeometry.STRAIGHT), place(world, O, NORTH), "on along the feed's run, facing the look");
-    }
-
-    @Test
-    void oneFeedAcrossTheLookTurnsTowardsTheLook() {
-        var world = new HashMap<Cell, RackGeometry.Rack>();
-        run(world, new Cell(0, 0, 1), NORTH, 1);
-        var corner = place(world, O, EAST);
-        assertTrue(corner.cornered(), "a corner");
-        assertEquals(EAST, corner.facing(), "facing the look");
-        assertEquals(faces(SOUTH, EAST), RackGeometry.runs(corner), "from the run (south) towards the look (east)");
-        // Out of a corner's side the next block runs on away from it.
-        assertEquals(new RackGeometry.Rack(EAST, RackGeometry.STRAIGHT), place(world, new Cell(1, 0, 0), EAST));
-    }
-
-    @Test
-    void twoFeedsInLineWithTheLookAlongThemFillTheGap() {
-        var world = new HashMap<Cell, RackGeometry.Rack>();
-        run(world, new Cell(-1, 0, 0), WEST, 1);
-        run(world, new Cell(1, 0, 0), WEST, 1);
-        assertEquals(new RackGeometry.Rack(EAST, RackGeometry.STRAIGHT), place(world, O, EAST), "facing the look");
-    }
-
-    @Test
-    void twoFeedsInLineWithTheLookAcrossMakeATeeTowardsTheLook() {
-        var world = new HashMap<Cell, RackGeometry.Rack>();
-        run(world, new Cell(0, 0, -1), NORTH, 1);
-        run(world, new Cell(0, 0, 1), NORTH, 1);
-        var tee = place(world, O, EAST);
-        assertEquals(new RackGeometry.Rack(EAST, RackGeometry.TEE), tee, "the branch opens towards the look");
-        assertEquals(faces(NORTH, SOUTH, EAST), RackGeometry.runs(tee));
-    }
-
-    @Test
-    void twoFeedsAtACornerMakeTheCornerJoiningThem() {
-        for (int look : new int[]{NORTH, SOUTH, WEST, EAST}) {
-            var world = new HashMap<Cell, RackGeometry.Rack>();
-            run(world, new Cell(0, 0, 1), NORTH, 1);
-            run(world, new Cell(1, 0, 0), EAST, 1);
-            var corner = place(world, O, look);
-            assertTrue(corner.cornered() && corner.facing() == look, "look " + look + ": " + corner);
-            assertEquals(faces(SOUTH, EAST), RackGeometry.runs(corner), "look " + look);
+        run(world, new Cell(0, 0, 2), NORTH, 3);
+        run(world, new Cell(1, 0, 2), NORTH, 3);
+        for (var cell : world.keySet()) {
+            int steel = steel(world, cell);
+            assertEquals(cell.x() == 0 ? RackGeometry.RIGHT_JOINED : RackGeometry.LEFT_JOINED, steel & (RackGeometry.LEFT_JOINED | RackGeometry.RIGHT_JOINED), cell + " joins the rack beside it");
+            assertEquals(cell.z() != 1, (steel & 3) != 0, cell + " has a bent at the run's ends only");
         }
     }
 
     @Test
-    void threeFeedsMakeTheTeeJoiningThem() {
-        var world = new HashMap<Cell, RackGeometry.Rack>();
-        run(world, new Cell(0, 0, -1), NORTH, 1);
-        run(world, new Cell(0, 0, 1), SOUTH, 1);
-        run(world, new Cell(-1, 0, 0), WEST, 1);
-        assertEquals(new RackGeometry.Rack(WEST, RackGeometry.TEE), place(world, O, NORTH), "the branch is the feed with none across from it; the tee faces it");
-    }
-
-    @Test
-    void fourFeedsPlaceAStraightRackAlongTheLook() {
-        var world = new HashMap<Cell, RackGeometry.Rack>();
-        for (int face : new int[]{NORTH, SOUTH}) run(world, O.step(face), NORTH, 1);
-        for (int face : new int[]{WEST, EAST}) run(world, O.step(face), EAST, 1);
-        assertEquals(new RackGeometry.Rack(EAST, RackGeometry.STRAIGHT), place(world, O, EAST), "no cross block (X1)");
-    }
-
-    @Test
-    void sneakingPlacesAPlainStraightRackAlongTheLook() {
-        var world = new HashMap<Cell, RackGeometry.Rack>();
-        run(world, new Cell(0, 0, 1), NORTH, 1);
-        assertEquals(new RackGeometry.Rack(EAST, RackGeometry.STRAIGHT), place(world, O, EAST, true), "no corner while sneaking");
-    }
-
-    // ---- groups ----------------------------------------------------------------------------------------------------
-
-    @Test
-    void aGroupPlacedLookingAlongItIsOneStraightRack() {
-        // Two racks wide and three long, every block placed looking north, row by row or column by column.
-        for (boolean rows : new boolean[]{true, false}) {
-            var world = new HashMap<Cell, RackGeometry.Rack>();
-            for (int i = 0; i < 6; i++) place(world, rows ? new Cell(i % 2, 0, i / 2) : new Cell(i / 3, 0, i % 3), NORTH);
-            for (var cell : world.keySet()) {
-                assertEquals(RackGeometry.STRAIGHT, world.get(cell).corner(), cell + " straight");
-                int steel = steel(world, cell);
-                assertEquals(cell.x() == 0 ? RackGeometry.RIGHT_JOINED : RackGeometry.LEFT_JOINED, steel & (RackGeometry.LEFT_JOINED | RackGeometry.RIGHT_JOINED), cell + " joins the rack beside it");
-                assertEquals(cell.z() != 1, (steel & 3) != 0, cell + " has a bent at the run's ends only");
-            }
-        }
-    }
-
-    @Test
-    void aTwoWideTurnBuiltRunByRunNestsItsCornersOnTheDiagonal() {
+    void aTwoWideTurnNestsItsCornersOnTheDiagonalAndItsRunsEndAgainstThem() {
         // Two runs side by side going north, x 0 and 1, turning east into two runs at z 0 and 1: each turns at its own
-        // corner, (0, 0) for the outer and (1, 1) for the inner (rack-7). The runs are laid first, each looking along
-        // itself; each corner then looking towards the turn; then the turned runs looking east.
-        var north = List.of(new Cell(0, 0, 3), new Cell(1, 0, 3), new Cell(0, 0, 2), new Cell(1, 0, 2), new Cell(0, 0, 1));
-        var east = List.of(new Cell(1, 0, 0), new Cell(2, 0, 0), new Cell(3, 0, 0), new Cell(2, 0, 1), new Cell(3, 0, 1));
-        var corners = List.of(O, new Cell(1, 0, 1));
-        for (boolean cornersFirst : new boolean[]{true, false}) {
-            var world = new HashMap<Cell, RackGeometry.Rack>();
-            for (var cell : north) place(world, cell, NORTH);
-            var order = new ArrayList<Cell>();
-            if (cornersFirst) order.addAll(corners);
-            order.addAll(east);
-            if (!cornersFirst) order.addAll(corners);
-            for (var cell : order) place(world, cell, EAST);
-            for (var cell : world.keySet()) {
-                boolean corner = corners.contains(cell);
-                assertEquals(corner, world.get(cell).cornered(), cell + (cornersFirst ? ", corners first" : ", corners last"));
-                if (corner) assertEquals(faces(SOUTH, EAST), RackGeometry.runs(world.get(cell)), cell + " turns from the south to the east");
-            }
+        // corner, (0, 0) for the outer and (1, 1) for the inner (rack-7).
+        var world = new HashMap<Cell, RackGeometry.Rack>();
+        run(world, new Cell(0, 0, 3), NORTH, 3);
+        run(world, new Cell(1, 0, 3), NORTH, 2);
+        run(world, new Cell(1, 0, 0), EAST, 3);
+        run(world, new Cell(2, 0, 1), EAST, 2);
+        for (var corner : List.of(O, new Cell(1, 0, 1))) {
+            world.put(corner, new RackGeometry.Rack(EAST, RackGeometry.FRONT_RIGHT));
+            assertEquals(faces(SOUTH, EAST), RackGeometry.runs(world.get(corner)), corner + " turns from the south to the east");
         }
+        for (var cell : List.of(new Cell(0, 0, 1), new Cell(1, 0, 2)))
+            assertTrue((steel(world, cell) & RackGeometry.END_FRONT) != 0, cell + " ends against its corner with a whole bent");
+        for (var cell : List.of(new Cell(1, 0, 0), new Cell(2, 0, 1)))
+            assertTrue((steel(world, cell) & RackGeometry.END_BACK) != 0, cell + " starts from its corner with a whole bent");
     }
 
     // ---- helpers ---------------------------------------------------------------------------------------------------
@@ -622,33 +997,6 @@ class PipeRackGeometryTest {
     }
 
     @Test
-    void aSteepLookOrATowerBelowPlacesAVerticalRackFacingWhatItContinues() {
-        var empty = new HashMap<Cell, RackGeometry.Rack>();
-        assertEquals(new RackGeometry.Rack(EAST, RackGeometry.VERTICAL), RackGeometry.placed(around(empty, O), EAST, true, false), "a steep look: a tower facing the look");
-        assertEquals(new RackGeometry.Rack(EAST, RackGeometry.STRAIGHT), RackGeometry.placed(around(empty, O), EAST, false, false), "a level look: a horizontal rack");
-        assertTrue(RackGeometry.steep(-61) && RackGeometry.steep(61) && !RackGeometry.steep(59) && !RackGeometry.steep(-45));
-        var world = new HashMap<Cell, RackGeometry.Rack>();
-        tower(world, 0, -3, -1, EAST);
-        assertEquals(new RackGeometry.Rack(EAST, RackGeometry.VERTICAL), RackGeometry.placed(around(world, O), NORTH, false, false), "on a tower: it goes on, facing it");
-        assertEquals(new RackGeometry.Rack(EAST, RackGeometry.STRAIGHT), RackGeometry.placed(around(world, O), NORTH, false, true), "sneaking: a horizontal rack, run on the tower's axis");
-        assertEquals(new RackGeometry.Rack(WEST, RackGeometry.STRAIGHT), RackGeometry.placed(around(world, O), WEST, false, true), "the look where it lies on that axis");
-        assertEquals(new RackGeometry.Rack(NORTH, RackGeometry.VERTICAL), RackGeometry.placed(around(world, O), NORTH, true, true), "steep and sneaking: plain, along the look");
-        var rack = new HashMap<Cell, RackGeometry.Rack>();
-        rack.put(new Cell(0, -1, 0), new RackGeometry.Rack(NORTH, RackGeometry.STRAIGHT));
-        assertEquals(new RackGeometry.Rack(NORTH, RackGeometry.VERTICAL), RackGeometry.placed(around(rack, O), EAST, true, false), "on a rack: its positions meet the row");
-        assertEquals(new RackGeometry.Rack(SOUTH, RackGeometry.VERTICAL), RackGeometry.placed(around(rack, O), SOUTH, true, false), "or its opposite, along the look");
-        // A tower beside a cell is no feed: a level look places a horizontal rack along the look.
-        var beside = new HashMap<Cell, RackGeometry.Rack>();
-        tower(beside, 1, 0, 2, NORTH);
-        assertEquals(new RackGeometry.Rack(NORTH, RackGeometry.STRAIGHT), RackGeometry.placed(around(beside, O), NORTH, false, false));
-        // Built block by block: a steep look starts the tower, level looks continue it.
-        var built = new HashMap<Cell, RackGeometry.Rack>();
-        built.put(O, RackGeometry.placed(around(built, O), SOUTH, true, false));
-        for (int y = 1; y < 4; y++) built.put(new Cell(0, y, 0), RackGeometry.placed(around(built, new Cell(0, y, 0)), y % 2 == 0 ? EAST : WEST, false, false));
-        for (int y = 0; y < 4; y++) assertEquals(new RackGeometry.Rack(SOUTH, RackGeometry.VERTICAL), built.get(new Cell(0, y, 0)));
-    }
-
-    @Test
     void aimingAtATowerStartsThroughTheNearerEndAtTheNearestPosition() {
         // Facing north, the row runs west to east across x at z 1/2; the lower half aims down, the upper half up.
         var tower = new RackGeometry.Rack(NORTH, RackGeometry.VERTICAL);
@@ -656,22 +1004,6 @@ class PipeRackGeometryTest {
         assertEquals(new RackGeometry.Aim(RackGeometry.option(0, RackGeometry.TIER), UP, DOWN, true), RackGeometry.aim(tower, List.of(), SMALL, new double[]{.2, .9, .5}));
         var taken = List.of(lane(RackGeometry.option(3, RackGeometry.TIER), 1, 1 << DOWN | 1 << UP, 4));
         assertEquals(new RackGeometry.Aim(RackGeometry.option(2, RackGeometry.TIER), DOWN, UP, true), RackGeometry.aim(tower, taken, SMALL, new double[]{.8, .2, .5}), "the nearest free one");
-    }
-
-    @Test
-    void thePreviewDrawsTheFrameTheRowAndTheMarksInsideTheCell() {
-        for (int corner : new int[]{RackGeometry.STRAIGHT, RackGeometry.VERTICAL}) {
-            var rack = new RackGeometry.Rack(NORTH, corner, RackGeometry.BENT_BACK | RackGeometry.BENT_FRONT | RackGeometry.END_BACK | RackGeometry.END_FRONT | RackGeometry.GROUNDED, RackGeometry.BEAM_TOP);
-            var preview = RackGeometry.preview(rack);
-            assertFalse(preview.frame().isEmpty() || preview.row().isEmpty() || preview.marks().isEmpty(), "shape " + corner);
-            for (var list : List.of(preview.frame(), preview.row(), preview.marks()))
-                for (var polygon : list)
-                    for (double v : polygon.positions()) assertTrue(v >= -1e-9 && v <= 1 + 1e-9, "shape " + corner + ": the preview leaves its cell");
-            // Position 0 is among the marks, at the left of the row as seen along the facing (west, facing north).
-            double west = 1;
-            for (var polygon : preview.marks()) west = Math.min(west, bounds(polygon.positions())[0]);
-            assertEquals(6.5 / 32, west, 1e-9, "shape " + corner + ": position 0's bar at the west");
-        }
     }
 
     private static RackGeometry.Lane lane(int option, int width, int arms, int code) {
@@ -836,18 +1168,17 @@ class PipeRackGeometryTest {
     }
 
     private static RackGeometry.Neighbours around(Map<Cell, RackGeometry.Rack> world, Cell cell) {
-        return face -> world.get(cell.step(face));
-    }
+        return new RackGeometry.Neighbours() {
+            @Override
+            public RackGeometry.Rack rack(int face) {
+                return world.get(cell.step(face));
+            }
 
-    /** The world after placing a rack at {@code cell} looking {@code look}: its shape decided from what stands there, nothing reshaped (J1). */
-    private static RackGeometry.Rack place(Map<Cell, RackGeometry.Rack> world, Cell cell, int look, boolean sneaking) {
-        var rack = RackGeometry.placed(around(world, cell), look, sneaking);
-        world.put(cell, rack);
-        return rack;
-    }
-
-    private static RackGeometry.Rack place(Map<Cell, RackGeometry.Rack> world, Cell cell, int look) {
-        return place(world, cell, look, false);
+            @Override
+            public RackGeometry.Rack diagonal(int first, int second) {
+                return world.get(cell.step(first).step(second));
+            }
+        };
     }
 
     /** A straight run of racks facing {@code facing} from {@code from}, {@code length} blocks along it. */

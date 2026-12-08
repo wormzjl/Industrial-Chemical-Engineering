@@ -1,0 +1,23 @@
+{
+  "parent": "minecraft:block/block",
+  "textures": {
+    "particle": "icheme:block/pump_casting",
+    "glass": "icheme:block/display_panel_glass",
+    "rear": "icheme:block/display_panel_rear",
+    "case": "icheme:block/display_panel_trim"
+  },
+  "elements": [
+    {
+      "from": [0, 0, 0],
+      "to": [16, 16, 16],
+      "faces": {
+        "north": { "texture": "#glass", "cullface": "north" },
+        "east": { "texture": "#case", "cullface": "east" },
+        "south": { "texture": "#rear", "cullface": "south" },
+        "west": { "texture": "#case", "cullface": "west" },
+        "up": { "texture": "#case", "cullface": "up" },
+        "down": { "texture": "#case", "cullface": "down" }
+      }
+    }
+  ]
+}

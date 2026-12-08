@@ -401,34 +401,37 @@ public record FluidView(long identity,long inputRevision,long committedTick,long
      * What a vessel or a generator holds (batch 2026-11-16-solute-reaction-system, WP9 P1; a generator's, P4), as {@code StockContents.Reading} gives it from the
      * committed stock at the island's bucket: sulfur, asphaltenes, resins and {@code cracked}, wt% of the oil; nickel, vanadium,
      * hydrolysable chloride (as Cl) and coke fines, mg/kg of oil; the acid number, mg KOH/g; salt, mg of sodium chloride per kg
-     * of oil; {@code ph}, the free water's pH on the law's acid side (the wall's pH). Each is null where it has no value: Gson leaves a null field out, so no NaN reaches the
-     * wire. {@code stated} is false where the stock had no tags and its default contents were read. {@code carriers}: each
+     * of oil; {@code ph}, the free water's pH on the law's acid side (the wall's pH); the free water's salt (as sodium
+     * chloride), hydrogen chloride, ammonia and caustic, mg per kg of the free water. Each is null where it has no value: Gson
+     * leaves a null field out, so no NaN reaches the wire, and a field missing on the wire reads null. {@code stated} is false where the stock had no tags and its default contents were read. {@code carriers}: each
      * carrier's own tags (the composition rows' hover and the copy), in the stock's component order; empty where none was read
      * (a missing field on the wire reads empty). Display data only.
      */
     public record Contents(Double sulfur,Double nickel,Double vanadium,Double asphaltenes,Double resins,Double cracked,Double hydrolysableChloride,
-                           Double cokeFines,Double acidNumber,Double salt,Double ph,boolean stated,List<Carrier> carriers) {
+                           Double cokeFines,Double acidNumber,Double salt,Double ph,Double waterSalt,Double waterAcid,Double waterBase,Double waterCaustic,
+                           boolean stated,List<Carrier> carriers) {
         /** At most this many carriers, each with at most {@link #MAX_TAGS} tags: a stock's components and the model's tags. */
         public static final int MAX_CARRIERS=512,MAX_TAGS=64;
         public Contents {
-            for(var v:new Double[]{sulfur,nickel,vanadium,asphaltenes,resins,cracked,hydrolysableChloride,cokeFines,acidNumber,salt,ph})
+            for(var v:new Double[]{sulfur,nickel,vanadium,asphaltenes,resins,cracked,hydrolysableChloride,cokeFines,acidNumber,salt,ph,waterSalt,waterAcid,waterBase,waterCaustic})
                 if(v!=null&&!Double.isFinite(v))throw new IllegalArgumentException("Invalid contents presentation");
             carriers=carriers==null?List.of():List.copyOf(carriers);
             if(carriers.size()>MAX_CARRIERS)throw new IllegalArgumentException("Too many contents carriers");
         }
         public Contents(Double sulfur,Double nickel,Double vanadium,Double asphaltenes,Double resins,Double cracked,Double hydrolysableChloride,
-                        Double cokeFines,Double acidNumber,Double salt,Double ph,boolean stated) {
-            this(sulfur,nickel,vanadium,asphaltenes,resins,cracked,hydrolysableChloride,cokeFines,acidNumber,salt,ph,stated,List.of());
+                        Double cokeFines,Double acidNumber,Double salt,Double ph,Double waterSalt,Double waterAcid,Double waterBase,Double waterCaustic,boolean stated) {
+            this(sulfur,nickel,vanadium,asphaltenes,resins,cracked,hydrolysableChloride,cokeFines,acidNumber,salt,ph,waterSalt,waterAcid,waterBase,waterCaustic,stated,List.of());
         }
         /** These contents with {@code value} as their carriers. */
-        public Contents withCarriers(List<Carrier> value){return new Contents(sulfur,nickel,vanadium,asphaltenes,resins,cracked,hydrolysableChloride,cokeFines,acidNumber,salt,ph,stated,value);}
+        public Contents withCarriers(List<Carrier> value){return new Contents(sulfur,nickel,vanadium,asphaltenes,resins,cracked,hydrolysableChloride,cokeFines,acidNumber,salt,ph,waterSalt,waterAcid,waterBase,waterCaustic,stated,value);}
         /** {@code component}'s own tags, or null where it carries none. */
         public @org.jetbrains.annotations.Nullable Carrier carrier(String component){for(var c:carriers)if(c.component().equals(component))return c;return null;}
         /** The view of {@code r}: each NaN becomes null; null for none. */
         public static Contents of(@org.jetbrains.annotations.Nullable com.wormzjl.icheme.science.solute.StockContents.Reading r) {
             if(r==null)return null;
             return new Contents(value(r.sulfur()),value(r.nickel()),value(r.vanadium()),value(r.asphaltenes()),value(r.resins()),value(r.cracked()),
-                    value(r.hydrolysableChloride()),value(r.cokeFines()),value(r.acidNumber()),value(r.salt()),value(r.ph()),r.stated());
+                    value(r.hydrolysableChloride()),value(r.cokeFines()),value(r.acidNumber()),value(r.salt()),value(r.ph()),
+                    value(r.waterSalt()),value(r.waterAcid()),value(r.waterBase()),value(r.waterCaustic()),r.stated());
         }
         /**
          * The carriers of {@code carried} on {@code axis}: each carrier's component id from {@code components} (the stock's
@@ -483,17 +486,28 @@ public record FluidView(long identity,long inputRevision,long committedTick,long
             if(!Double.isFinite(massFlow)||!Double.isFinite(moleFlow)||drawn<NONE||drawn>2||!Double.isFinite(head)||head<0)throw new IllegalArgumentException("Invalid tank outlet");
         }
     }
-    /** Nonnegative interval transport; a junction counts outgoing material once. A void aggregates incoming rates
-     * from independent islands as one second of transport (intervalSeconds = 1), never its dummy boundary inventory. */
-    public record PipeInfo(PipeTransfer.Stream contents,List<PipeConnection> connections,boolean junction,boolean changedDirection,Reading reading){
+    /**
+     * Nonnegative interval transport; a junction counts outgoing material once. A void aggregates incoming rates from
+     * independent islands as one second of transport (intervalSeconds = 1), never its dummy boundary inventory. {@code contents}
+     * is all the fluid that passed either way (composition, phases); {@code netMassKg} and {@code netMoles} are what a flow meter
+     * reads over the interval (D11, {@link PipeTransfer#netMassKg}): equal to the contents' where nothing ran backward.
+     */
+    public record PipeInfo(PipeTransfer.Stream contents,List<PipeConnection> connections,boolean junction,boolean changedDirection,Reading reading,
+                           double netMassKg,double netMoles){
         public PipeInfo(PipeTransfer.Stream contents,List<PipeConnection> connections,boolean junction,boolean changedDirection){this(contents,connections,junction,changedDirection,null);}
+        /** Transport in one direction only: the net is all of {@code contents}. */
+        public PipeInfo(PipeTransfer.Stream contents,List<PipeConnection> connections,boolean junction,boolean changedDirection,Reading reading){
+            this(contents,connections,junction,changedDirection,reading,contents.massKg(),Arrays.stream(contents.componentMoles()).sum());
+        }
         public PipeInfo {
             Objects.requireNonNull(contents);connections=List.copyOf(connections);
             if(connections.size()>12||connections.stream().map(PipeConnection::pipeId).distinct().count()!=connections.size())
                 throw new IllegalArgumentException("Invalid pipe inspection connections");
+            if(!Double.isFinite(netMassKg)||netMassKg<0||!Double.isFinite(netMoles)||netMoles<0)throw new IllegalArgumentException("Invalid pipe net transport");
         }
         public static PipeInfo empty(int components){return new PipeInfo(new PipeTransfer.Stream(0,new double[3][components],new double[3]),List.of(),false,false);}
-        public PipeInfo withReading(Reading value){return new PipeInfo(contents,connections,junction,changedDirection,value);}
+        public PipeInfo withReading(Reading value){return new PipeInfo(contents,connections,junction,changedDirection,value,netMassKg,netMoles);}
+        public PipeInfo withConnections(List<PipeConnection> value){return new PipeInfo(contents,value,junction,changedDirection,reading,netMassKg,netMoles);}
     }
     /**
      * A hydraulic observation. A pipe carries its line-gauge temperature and pressure at the block. A mover carries the

@@ -21,6 +21,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
@@ -54,8 +55,11 @@ public final class DisplayWallGameTests {
         return facts(helper).panels().stream().filter(p -> p.isWall() && p.dimension().equals(dimension) && pad.isInside(p.position())).toList();
     }
 
+    /** A panel set as {@code /setblock} sets it: its joins from the panels already beside and below it. */
     private static void panel(GameTestHelper helper, BlockPos at) {
-        helper.getLevel().setBlock(at, ModBlocks.DISPLAY_PANEL.get().defaultBlockState().setValue(DisplayPanelBlock.FACING, Direction.SOUTH), 3);
+        var level = helper.getLevel();
+        var state = ModBlocks.DISPLAY_PANEL.get().defaultBlockState().setValue(DisplayPanelBlock.FACING, Direction.SOUTH);
+        level.setBlock(at, Block.updateFromNeighbourShapes(state, level, at), 3);
     }
 
     private static void clear(GameTestHelper helper, BlockPos at) {
@@ -80,9 +84,10 @@ public final class DisplayWallGameTests {
         helper.assertTrue(helper.getLevel().getBlockEntity(a) instanceof DisplayPanelBlockEntity be
                         && wall.id().equals(be.wall()) && be.state() == WallShapes.State.WALL && be.origin(),
                 "The origin panel shows its wall");
-        helper.assertTrue(helper.getLevel().getBlockState(a).getValue(DisplayPanelBlock.RIGHT)
-                        && !helper.getLevel().getBlockState(a).getValue(DisplayPanelBlock.LEFT),
-                "The origin panel joins its neighbour on the viewer's right and has a bezel on its left");
+        helper.assertTrue(helper.getLevel().getBlockState(b).getValue(DisplayPanelBlock.LEFT)
+                        && !helper.getLevel().getBlockState(a).getValue(DisplayPanelBlock.LEFT)
+                        && !helper.getLevel().getBlockState(a).getValue(DisplayPanelBlock.DOWN),
+                "The neighbour joins the origin on its left; the origin, with no panel on its left or below, draws the rear service assembly");
         clear(helper, b);
         helper.assertTrue(walls(helper).size() == 1 && walls(helper).getFirst().id().equals(wall.id()),
                 "A record whose wall became too small stays (rule 2)");

@@ -2,63 +2,21 @@
   "parent": "minecraft:block/block",
   "textures": {
     "particle": "icheme:block/pump_casting",
-    "case": "icheme:block/pump_casting",
-    "metal": "icheme:block/equipment_steelwork",
     "glass": "icheme:block/display_panel_glass",
-    "rear": "icheme:block/display_panel_rear",
-    "hatch": "icheme:block/display_panel_hatch",
-    "trim": "icheme:block/display_panel_trim",
-    "lamp": "icheme:block/display_panel_lamp",
-    "rail": "icheme:block/display_panel_rail"
+    "rear": "icheme:block/pump_casting",
+    "case": "icheme:block/display_panel_trim"
   },
   "elements": [
     {
-      "name": "cabinet, glass to the north",
-      "from": [0.0, 0.0, 12.0],
-      "to": [16.0, 16.0, 15.5],
+      "from": [0, 0, 0],
+      "to": [16, 16, 16],
       "faces": {
-        "north": { "uv": [0.0, 0.0, 16.0, 16.0], "texture": "#glass" },
-        "east": { "uv": [0.0, 0.0, 3.5, 16.0], "texture": "#trim" },
-        "south": { "uv": [0.0, 0.0, 16.0, 16.0], "texture": "#rear" },
-        "west": { "uv": [0.0, 0.0, 3.5, 16.0], "texture": "#trim" },
-        "up": { "uv": [0.0, 0.0, 16.0, 3.5], "texture": "#trim" },
-        "down": { "uv": [0.0, 0.0, 16.0, 3.5], "texture": "#trim" }
-      }
-    },
-    {
-      "name": "mounting rail, the viewer's right from behind",
-      "from": [3.0, 0.0, 15.5],
-      "to": [4.5, 16.0, 16.0],
-      "faces": {
-        "east": { "uv": [0.0, 0.0, 2.0, 16.0], "texture": "#rail" },
-        "south": { "uv": [0.0, 0.0, 6.0, 16.0], "texture": "#rail" },
-        "west": { "uv": [0.0, 0.0, 2.0, 16.0], "texture": "#rail" },
-        "up": { "uv": [8.0, 0.0, 14.0, 2.0], "texture": "#rail" },
-        "down": { "uv": [8.0, 0.0, 14.0, 2.0], "texture": "#rail" }
-      }
-    },
-    {
-      "name": "mounting rail, the viewer's left from behind",
-      "from": [11.5, 0.0, 15.5],
-      "to": [13.0, 16.0, 16.0],
-      "faces": {
-        "east": { "uv": [0.0, 0.0, 2.0, 16.0], "texture": "#rail" },
-        "south": { "uv": [0.0, 0.0, 6.0, 16.0], "texture": "#rail" },
-        "west": { "uv": [0.0, 0.0, 2.0, 16.0], "texture": "#rail" },
-        "up": { "uv": [8.0, 0.0, 14.0, 2.0], "texture": "#rail" },
-        "down": { "uv": [8.0, 0.0, 14.0, 2.0], "texture": "#rail" }
-      }
-    },
-    {
-      "name": "service hatch",
-      "from": [5.5, 4.0, 15.5],
-      "to": [10.5, 12.0, 15.8],
-      "faces": {
-        "east": { "uv": [0.0, 0.0, 0.3000000000000007, 8.0], "texture": "#case" },
-        "south": { "uv": [0.0, 0.0, 10.0, 16.0], "texture": "#hatch" },
-        "west": { "uv": [0.0, 0.0, 0.3000000000000007, 8.0], "texture": "#case" },
-        "up": { "uv": [0.0, 0.0, 5.0, 0.3000000000000007], "texture": "#case" },
-        "down": { "uv": [0.0, 0.0, 5.0, 0.3000000000000007], "texture": "#case" }
+        "north": { "texture": "#glass", "cullface": "north" },
+        "east": { "texture": "#case", "cullface": "east" },
+        "south": { "texture": "#rear", "cullface": "south" },
+        "west": { "texture": "#case", "cullface": "west" },
+        "up": { "texture": "#case", "cullface": "up" },
+        "down": { "texture": "#case", "cullface": "down" }
       }
     }
   ]

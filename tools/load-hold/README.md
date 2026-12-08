@@ -1,17 +1,12 @@
 # load-hold
 
-Scratch test of the crude island's round-deadline hold (batch `2026-11-16-review-plant-sizing`, `LOAD_HOLD_REVIEW.md`).
-Run as a test, never committed under `src/test`.
+Scratch tests and readers for held islands and saved worlds, run as tests, never committed under `src/test`: the review
+world's readbacks, the motor hold's replay, `reader/` (save readers without Gradle), the hold gates' capture writer and the
+stopped-partner replay.
 
-- `LoadHoldScratchTest.java`: loads a copy of a world's fluid checkpoint from `tmp/load-hold/world/data` (the `data/`
-  folder of a save), reloads it into `EventPathWorld` at factor 4, runs ticks and prints each job's solver counters;
-  decodes island 1402 from an older pack (offsets of `fluid-3.pack` hard-coded) and runs it beside the other islands;
-  solves the island's first job from the committed interval and fresh, with the pump's speed stepped, and with
-  rebuilt but equal graphs. Prints, asserts nothing.
-
-Run: copy it into `src/test/java/com/wormzjl/icheme/runtime/fluid/`, then
-`./gradlew test --tests com.wormzjl.icheme.runtime.fluid.LoadHoldScratchTest --max-workers=4`, read the `SCRATCH` lines
-of `build/test-results/test/TEST-com.wormzjl.icheme.runtime.fluid.LoadHoldScratchTest.xml`, and remove the copy.
+Run a scratch test: copy it into `src/test/java/com/wormzjl/icheme/runtime/fluid/`, then
+`./gradlew test --tests com.wormzjl.icheme.runtime.fluid.<Class> --max-workers=4`, read the `SCRATCH` lines (or the class's
+own prefix) of `build/test-results/test/TEST-com.wormzjl.icheme.runtime.fluid.<Class>.xml`, and remove the copy.
 
 ## The review world's readbacks (batch `2026-11-27-port-lines-and-desalter-unit`)
 
@@ -42,6 +37,10 @@ factor and the wall budget among them) and the unsolvable island, which the repl
 - 2026-12-01: `reader/`, the readers without Gradle (batch `2026-12-01-fouling-step-cold-restart`: the owner's test
   world, read while its client ran).
 - 2026-12-01: `MotorHoldScratchTest`, the motor hold's replay (same batch, `MOTOR_FEED_HOLD_REVIEW.md`).
+- 2026-12-04: `OwnerHoldScratchTest`, the owner's held island replayed from a save copy (batch `2026-12-04-test-world-pump-control`).
+- 2026-12-06: `HeldCaptureScratchTest`, the hold gates' capture writer, replacing `OwnerHoldScratchTest` (same batch, `HOLD_2056_REVIEW.md` section 10).
+- 2026-12-06: `StoppedPartnerScratchTest` and `stall-report.patch`, island 1808 with its exchanger's partner side not moving (same batch, `STOPPED_PARTNER_REVIEW.md`).
+- 2026-12-07: merge preparation: `LoadHoldScratchTest` removed as single-use (section "Removed"); `StoppedPartnerScratchTest` and `stall-report.patch` kept, as the writer of the tracked capture `run1-1808-stopped`.
 
 ## The motor hold's replay (batch `2026-12-01-fouling-step-cold-restart`)
 
@@ -51,7 +50,7 @@ for another) dispatches, and prints that job's inputs (node states, pipe control
 real wall budget with the worker's time and the solver counters, and the job again with the desalter outlet's first credit
 scaled (0.25 to 1.0, with its rate and bound) at two slices. `-Dmotorhold.caps=true` adds the job solved under
 residual-evaluation caps with no clock, at its slice and at one tick. The `test` task passes no `-D` to its JVM: change the
-two defaults in the copy. Prints, asserts nothing. Run as `LoadHoldScratchTest`.
+two defaults in the copy. Prints, asserts nothing. Run as above.
 
 ## Readers without Gradle (batch `2026-12-01-fouling-step-cold-restart`)
 
@@ -72,3 +71,41 @@ They print and assert nothing. The time factor is 4 and the package `icheme:refi
 
 Run: `bash tools/load-hold/reader/run.sh <checkout with build/> tmp/<name>/reader <Class> tmp/<name>/data [args]`.
 Copy the save's `data/` folder first: the game deletes a pack once two later saves no longer name it.
+
+## Hold gate captures (batch `2026-12-04-test-world-pump-control`)
+
+`HeldCaptureScratchTest.java` writes a hold gate's capture for `HeldIslandCapturesTest` (`src/test/resources/fluid/held/`,
+its README) from a copy of a save's `data/` folder. A player's hold report, unzipped, is one.
+
+For each case (name, folder, held island) it does the following. Prints, asserts nothing.
+
+- Reloads the whole world as the server starts (one synchronous worker, factor 4) and runs it to the tick before the held
+  island's retry.
+- Keeps the held island, the islands that hold its exchangers' partner sides, and the cut desalter of any port node among
+  them: the desalter's registration, its accounts and its live nozzle logs.
+- Writes that with the save's codec to `tmp/hold-gates/fixtures/<name>/`, each pack gzipped.
+- Runs the whole world through the retry, reloads the capture as the gate does and replays it.
+- Prints both retries' port plans, exchanger reads, flows and outcomes, and `SAME <name> flows=true` when the flows agree.
+
+To run it:
+
+1. Copy the class into `src/test/java/com/wormzjl/icheme/runtime/fluid/`.
+2. Edit `ALL` or the `capture.only` default. The `test` task passes no `-D`.
+3. Run `./gradlew test --tests com.wormzjl.icheme.runtime.fluid.HeldCaptureScratchTest --max-workers=4`.
+4. Read the `SCRATCH` lines in `build/test-results/test/`, then remove the copy.
+5. Copy the folder to `src/test/resources/fluid/held/<name>/` and add a test to the gate.
+
+Results: `HOLD_2056_REVIEW.md` section 10.
+
+It replaced `OwnerHoldScratchTest.java`, the owner hold readback. That class reloaded a save, ran it to the held island's
+retry and solved that job again with a 60 s limit, printing time and counters (`FEED_STOP_REVIEW.md` sections 8 to 10).
+Restore it with `git show 2ef2f3778:tools/load-hold/OwnerHoldScratchTest.java`. The reload and the run to the retry moved
+into the gate; the capture writer above prints the retry's outcome.
+
+## Removed
+
+Removed 2026-12-06 in the merge preparation of batch `2026-12-04-test-world-pump-control` as single-use (its run done and
+written up). Restore it with `git show 8338d8b1a:tools/load-hold/<file>`.
+
+- `LoadHoldScratchTest.java`: the crude island's round-deadline hold (batch `2026-11-16-review-plant-sizing`, `LOAD_HOLD_REVIEW.md`);
+  that hold no longer exists (budget miss A, `FEED_STOP_REVIEW.md`), and it decoded island 1402 at offsets of an old pack.

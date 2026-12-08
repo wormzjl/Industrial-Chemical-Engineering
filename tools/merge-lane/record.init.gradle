@@ -4,6 +4,9 @@
 //   -PlaneRecord=<folder> records what each test JVM loads and initializes, in <folder>/<task>-<pid>-<time>.log
 //                        (-Xlog splits a path at ':', so the folder is relative to the worktree root). -PlaneGroup
 //                        test classes (8) share a JVM, and each takes the JVM's loads as its load set.
+//                        With it, the method recorder (method-agent/, README.md "Method-level selection") writes
+//                        the methods each test class ran to <folder>/<task>-<pid>-<time>.hits; -PlaneMethods=false
+//                        leaves it out. Its jar is built from the tracked sources into build/lane-method-agent/.
 // The logs are no declared output, so a recorded run never comes up to date or from the cache.
 // The filter file is read through providers.fileContents: its text is an input of the configuration cache.
 // With -PlaneTests, the build stops at configuration, before any test starts, where a line of the file is not
@@ -14,6 +17,32 @@ if (lane('laneRecord') || lane('laneTests')) allprojects { p ->
     def record = p.providers.gradleProperty('laneRecord').getOrNull()
     def picksFile = p.providers.gradleProperty('laneTests').getOrNull()
     def group = (p.providers.gradleProperty('laneGroup').getOrElse('8')) as int
+    def methods = record && p.providers.gradleProperty('laneMethods').getOrElse('true') != 'false'
+    def agentJar = p.rootProject.layout.buildDirectory.file('lane-method-agent/lane-method-agent.jar')
+    if (methods && p == p.rootProject) p.pluginManager.withPlugin('java') {
+        def sources = p.file('tools/merge-lane/method-agent')
+        // Compiled against the test runtime classpath, for the JUnit listener, with the project's toolchain and release.
+        def classes = p.tasks.register('laneMethodAgentClasses', JavaCompile) {
+            source = p.fileTree(sources) { include '**/*.java' }
+            classpath = p.configurations.named('testRuntimeClasspath').get()
+            destinationDirectory = p.layout.buildDirectory.dir('lane-method-agent/classes')
+        }
+        // Hits goes on the bootstrap class path (Boot-Class-Path), so that a probed class reaches it from any loader:
+        // a test's own loader over the platform loader as well (TutorialNetworkCodecTest's ServerSide).
+        def hits = p.tasks.register('laneMethodHitsJar', Jar) {
+            from(classes) { include 'lane/Hits*.class' }
+            destinationDirectory = p.layout.buildDirectory.dir('lane-method-agent')
+            archiveFileName = 'lane-method-hits.jar'
+        }
+        p.tasks.register('laneMethodAgentJar', Jar) {
+            dependsOn hits
+            from(classes) { include '**/*.class'; exclude 'lane/Hits*.class' }
+            from(sources) { include 'META-INF/**' }
+            destinationDirectory = p.layout.buildDirectory.dir('lane-method-agent')
+            archiveFileName = 'lane-method-agent.jar'
+            manifest { attributes('Premain-Class': 'lane.Agent', 'Boot-Class-Path': 'lane-method-hits.jar') }
+        }
+    }
     def picks = [:]
     if (picksFile) {
         def bad = []
@@ -40,6 +69,10 @@ if (lane('laneRecord') || lane('laneTests')) allprojects { p ->
             task.forkEvery = group
             // %t as well as %p: Windows reuses process ids, and filecount=0 stops -Xlog rotating an older file away.
             task.jvmArgs "-Xlog:class+load=info,class+init=info:file=${record}/${task.name}-%p-%t.log:uptime,level,tags:filecount=0"
+            if (methods) {
+                task.dependsOn ':laneMethodAgentJar'
+                task.jvmArgs "-javaagent:${agentJar.get().asFile.absolutePath}=${p.file(record).absolutePath}/${task.name}"
+            }
             task.outputs.cacheIf { false }
             task.outputs.upToDateWhen { false }
             def folder = p.file(record)

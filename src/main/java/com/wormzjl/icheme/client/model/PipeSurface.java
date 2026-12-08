@@ -7,6 +7,7 @@ import com.wormzjl.icheme.science.equipment.ShapeRasterizer;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
+import java.util.ArrayList;
 
 /** An immutable chunk-model geometry key for the static pipeline surface in one block. */
 public interface PipeSurface {
@@ -17,6 +18,25 @@ public interface PipeSurface {
         public ReflectionMesh mesh(RenderDetail detail) {
             return ReflectionMesh.of(ShapeRasterizer.nozzleSurface(cell, detail));
         }
+    }
+
+    record FinishedNozzle(ShapeRasterizer.CellKey cell, int slot, int painted) implements PipeSurface {
+        @Override
+        public ReflectionMesh mesh(RenderDetail detail) {
+            return ReflectionMesh.of(ShapeRasterizer.nozzleSurface(cell, detail, slot), material -> {
+                int channel = paintChannel(material);
+                return channel >= 0 && (painted >> channel & 1) != 0 ? ReflectionClass.PAINT : ReflectionClass.of(material);
+            });
+        }
+    }
+
+    static List<PipeSurface> nozzles(ShapeRasterizer.CellKey key, int paints) {
+        if (!ShapeRasterizer.hasNozzles(key)) return List.of();
+        if (paints == 0) return List.of(new Nozzle(key));
+        int count = ShapeRasterizer.nozzleIndices(key).length;
+        var out = new ArrayList<PipeSurface>(count);
+        for (int slot = 0; slot < count; slot++) out.add(new FinishedNozzle(key, slot, paints >> (2 * slot) & 3));
+        return List.copyOf(out);
     }
 
     static ReflectionMesh lineMesh(List<Mesh.Polygon> polygons, int painted, boolean fittings) {

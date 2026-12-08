@@ -478,6 +478,36 @@ public final class CableLayingClient {
         markers.end();
     }
 
+    /**
+     * A previewed cable cell's bends as the chunk model will draw them once laid: the cells up to two away read from the
+     * planned run first, then from the cables already in the world.
+     */
+    private static SubBlockRoute.Bends drawnBends(
+            Map<BlockPos, ConduitGeometry.Key> planned, BlockPos at, ConduitGeometry.Key key) {
+        var level = Minecraft.getInstance().level;
+        return SubBlockRoute.bends(
+                key,
+                (dx, dy, dz) -> {
+                    var cell = at.offset(dx, dy, dz);
+                    var run = planned.get(cell);
+                    if (run != null) return run;
+                    return level != null && level.getBlockEntity(cell) instanceof ConduitBlockEntity cable
+                            ? cable.geometry()
+                            : null;
+                });
+    }
+
+    /** The planned cable cells by place, as the world will hold them: a cell on a rack is no cable cell and lends nothing. */
+    private static Map<BlockPos, ConduitGeometry.Key> planned(
+            net.minecraft.world.level.Level level, List<DataBus.Cable> cables) {
+        var planned = new HashMap<BlockPos, ConduitGeometry.Key>();
+        for (var cable : cables)
+            if (cable.site().lane() == 0
+                    && !(level.getBlockEntity(cable.site().cell()) instanceof PipeRackBlockEntity))
+                planned.put(cable.site().cell(), cable.geometry());
+        return planned;
+    }
+
     public static void draw(PoseStack pose, MultiBufferSource buffers, Vec3 camera) {
         var mc = Minecraft.getInstance();
         if (mc.player == null || mc.screen != null || !holding(mc.player)) return;
@@ -486,10 +516,10 @@ public final class CableLayingClient {
                 var attachment = attachGhost;
                 if (attachment != null) {
                     boolean refused = attachRefused;
-                    var cable =
+                    var wires =
                             ConduitLineBackend.wires(
-                                            mc.level, attachment.layout(), settings().profile())
-                                    .getFirst();
+                                    mc.level, attachment.layout(), settings().profile());
+                    var cable = wires.getFirst();
                     var at = cable.site().cell();
                     DataControlRenderer.draw(
                             pose,
@@ -498,18 +528,18 @@ public final class CableLayingClient {
                             Vec3.atLowerCornerOf(at),
                             ConduitGeometry.polygons(
                                     cable.geometry(),
-                                    ConduitGeometry.markedAt(at.getX(), at.getY(), at.getZ())),
+                                    ConduitGeometry.markedAt(at.getX(), at.getY(), at.getZ()),
+                                    drawnBends(planned(mc.level, wires), at, cable.geometry())),
                             refused ? 0xff5555 : medium().colour(),
                             135);
                     if (!refused)
-                        DataControlRenderer.drawLead(
+                        DataControlRenderer.drawLeadGhost(
                                 pose,
                                 buffers,
                                 camera,
                                 DataControlRenderer.ports(
                                                 mc.level, mc.player.position(), 96, medium())
-                                        .get(hovered.port()),
-                                true);
+                                        .get(hovered.port()));
                 }
             }
             if (!mc.player.isShiftKeyDown()
@@ -546,6 +576,9 @@ public final class CableLayingClient {
                 }
             }
         }
+        var run = new ArrayList<DataBus.Cable>(ghost);
+        run.addAll(hostGhost);
+        var planned = planned(mc.level, run);
         for (var cable : ghost) {
             var at = cable.site().cell();
             List<Mesh.Polygon> polygons;
@@ -561,7 +594,8 @@ public final class CableLayingClient {
                 polygons =
                         ConduitGeometry.polygons(
                                 cable.geometry(),
-                                ConduitGeometry.markedAt(at.getX(), at.getY(), at.getZ()));
+                                ConduitGeometry.markedAt(at.getX(), at.getY(), at.getZ()),
+                                drawnBends(planned, at, cable.geometry()));
             DataControlRenderer.draw(
                     pose,
                     buffers,
@@ -578,7 +612,7 @@ public final class CableLayingClient {
                             DataControlRenderer.ports(mc.level, mc.player.position(), 96, medium())
                                     .get(click.port());
                     if (port != null)
-                        DataControlRenderer.drawLead(pose, buffers, camera, port, true);
+                        DataControlRenderer.drawLeadGhost(pose, buffers, camera, port);
                 }
             }
         for (var wire : hostGhost) {
@@ -588,7 +622,8 @@ public final class CableLayingClient {
                     mc.level.getBlockEntity(at) instanceof PipeRackBlockEntity rack
                             ? ConduitGeometry.lane(
                                     rack.rack(), rack.cableLane(wire), wire.geometry(), marked)
-                            : ConduitGeometry.polygons(wire.geometry(), marked);
+                            : ConduitGeometry.polygons(
+                                    wire.geometry(), marked, drawnBends(planned, at, wire.geometry()));
             DataControlRenderer.draw(
                     pose,
                     buffers,

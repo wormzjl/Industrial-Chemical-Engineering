@@ -17,3 +17,5 @@ run lowered "$out/lowered" iso,iso2,front
 run corner "$out/corner" iso,iso2,top
 run widths "$out/widths" iso,top
 run stacked "$out/stacked" iso,iso2
+run rack-exit-step "$out/rack-exit-step" iso,front,right
+run rack-flanges "$out/rack-flanges" iso,iso2,front

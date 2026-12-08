@@ -3,6 +3,7 @@ import java.nio.file.*;
 import java.util.*;
 import java.lang.reflect.*;
 import com.google.gson.Gson;
+import com.wormzjl.icheme.science.equipment.design.UnitRatings;
 public class EngineeringExport {
  static Gson gson=new Gson();static Path out;static List<Map<String,Object>> entries=new ArrayList<>(),excluded=new ArrayList<>();
  static EquipmentShape.Heading heading;static Set<String> selected;static String snapshot;
@@ -26,7 +27,16 @@ public class EngineeringExport {
    }
    else if(kind.storage())s=new EquipmentShape(kind,size.diameter(),size.length(),UnitDesign.of(kind).orientation(),heading,UnitDesign.of(kind).minSupport(size.diameter(),size.length()),null,List.of(),ProcessUnit.Bank.ONE,false,0,TowerBank.ONE,MachineDuty.NONE);
    else {int support=UnitDesign.of(kind).minSupport(size.diameter(),size.length());s=EquipmentShape.unit(kind,size.diameter(),size.length(),heading,support);}
-   if(kind==EquipmentShape.Kind.MOTOR||kind==EquipmentShape.Kind.GENERATOR){emit(kind.name()+"_SMALL",EquipmentShape.unit(kind,250,1,heading,0));emit(kind.name()+"_LARGE",EquipmentShape.unit(kind,2500,1,heading,0));if(kind==EquipmentShape.Kind.GENERATOR){emit("GENERATOR_TURBO",EquipmentShape.unit(kind,400000,1,heading,0).withDuty(MachineDuty.generator(400000,2)));emit("GENERATOR_LARGEST",EquipmentShape.unit(kind,200000,1,heading,0));emit("GENERATOR_TURBO_AIR",EquipmentShape.unit(kind,100000,1,heading,0).withDuty(MachineDuty.generator(100000,2)));emit("GENERATOR_LADDER_1000",EquipmentShape.unit(kind,1000,1,heading,0));emit("GENERATOR_LADDER_5000",EquipmentShape.unit(kind,5000,1,heading,0));emit("GENERATOR_LADDER_10000",EquipmentShape.unit(kind,10000,1,heading,0));emit("GENERATOR_LADDER_31500",EquipmentShape.unit(kind,31500,1,heading,0));emit("GENERATOR_LADDER2_31500",EquipmentShape.unit(kind,31500,1,heading,0).withDuty(MachineDuty.generator(31500,2)));emit("GENERATOR_LADDER2_250000",EquipmentShape.unit(kind,250000,1,heading,0).withDuty(MachineDuty.generator(250000,2)));}}
+   if(kind==EquipmentShape.Kind.MOTOR){
+    var powers=MachineDuty.MOTOR_POWERS;
+    emit("MOTOR_SMALLEST",EquipmentShape.unit(kind,powers.getFirst(),1,heading,0));
+    emit("MOTOR_SMALL",EquipmentShape.unit(kind,250,1,heading,0));
+    emit("MOTOR_LARGE_MIN",EquipmentShape.unit(kind,MachineDuty.step(powers,MotorDesign.LOW_VOLTAGE,1),1,heading,0));
+    emit("MOTOR_LARGE",EquipmentShape.unit(kind,2500,1,heading,0));
+    emit("MOTOR_5600",EquipmentShape.unit(kind,5600,1,heading,0));
+    emit("MOTOR_LARGEST",EquipmentShape.unit(kind,powers.getLast(),1,heading,0));
+   }
+   else if(kind==EquipmentShape.Kind.GENERATOR){emit("GENERATOR_SMALL",EquipmentShape.unit(kind,250,1,heading,0));emit("GENERATOR_LARGE",EquipmentShape.unit(kind,2500,1,heading,0));emit("GENERATOR_TURBO",EquipmentShape.unit(kind,400000,1,heading,0).withDuty(MachineDuty.generator(400000,2)));emit("GENERATOR_LARGEST",EquipmentShape.unit(kind,200000,1,heading,0));emit("GENERATOR_TURBO_AIR",EquipmentShape.unit(kind,100000,1,heading,0).withDuty(MachineDuty.generator(100000,2)));emit("GENERATOR_LADDER_1000",EquipmentShape.unit(kind,1000,1,heading,0));emit("GENERATOR_LADDER_5000",EquipmentShape.unit(kind,5000,1,heading,0));emit("GENERATOR_LADDER_10000",EquipmentShape.unit(kind,10000,1,heading,0));emit("GENERATOR_LADDER_31500",EquipmentShape.unit(kind,31500,1,heading,0));emit("GENERATOR_LADDER2_31500",EquipmentShape.unit(kind,31500,1,heading,0).withDuty(MachineDuty.generator(31500,2)));emit("GENERATOR_LADDER2_250000",EquipmentShape.unit(kind,250000,1,heading,0).withDuty(MachineDuty.generator(250000,2)));}
    else if(kind==EquipmentShape.Kind.STEAM_TURBINE){emit("STEAM_TURBINE",EquipmentShape.unit(kind,1.6,1,heading,0).withDuty(MachineDuty.turbine(12800,MachineDuty.Steam.HP,10)));emit("STEAM_TURBINE_MP",EquipmentShape.unit(kind,1,1,heading,0).withDuty(MachineDuty.turbine(5000,MachineDuty.Steam.MP,10)));emit("STEAM_TURBINE_LP",EquipmentShape.unit(kind,1,1,heading,0).withDuty(MachineDuty.turbine(5000,MachineDuty.Steam.LP,10)));emit("STEAM_TURBINE_LP_TANDEM",EquipmentShape.unit(kind,3,1,heading,0).withDuty(MachineDuty.turbine(63000,MachineDuty.Steam.LP,10)));emit("STEAM_TURBINE_LP_DOUBLE",EquipmentShape.unit(kind,3,1,heading,0).withDuty(MachineDuty.turbine(150000,MachineDuty.Steam.LP,10)));emit("STEAM_TURBINE_TANDEM_80",EquipmentShape.unit(kind,3,1,heading,0).withDuty(MachineDuty.turbine(80000,MachineDuty.Steam.MP,10)));emit("STEAM_TURBINE_TANDEM_300",EquipmentShape.unit(kind,3,1,heading,0).withDuty(MachineDuty.turbine(300000,MachineDuty.Steam.HP,10)));}
    else if(kind==EquipmentShape.Kind.GAS_TURBINE){
     emit("GAS_TURBINE",s);
@@ -47,7 +57,21 @@ public class EngineeringExport {
      emit(ids.get(i)+"_LOW",engine,0,RenderDetail.LOW);
     }
    }
-   else if(kind==EquipmentShape.Kind.PUMP){emit("PUMP_OH2",EquipmentShape.unit(kind,.1,1,heading,0));for(double[] at:new double[][]{{.05,5},{.05,80},{.4,100}})emit(at[1]==5?"PUMP_OH2_SMALLEST":at[1]==80?"PUMP_OH2_LOW_LIMIT":"PUMP_OH2_LARGEST",EquipmentShape.unit(kind,at[0],1,heading,0).withDuty(MachineDuty.pump(com.wormzjl.icheme.science.equipment.design.UnitRatings.pumpFlow(at[0]),at[1],2)));emit("PUMP_BB2",EquipmentShape.unit(kind,.4,1,heading,0));for(double[] at:new double[][]{{.05,600},{.25,2411},{.6,3000}})emit(at[0]==.05?"PUMP_BB5_SMALLEST":at[0]==.25?"PUMP_BB5_HYDROTREATER":"PUMP_BB5_LARGEST",EquipmentShape.unit(kind,at[0],1,heading,0).withDuty(MachineDuty.pump(com.wormzjl.icheme.science.equipment.design.UnitRatings.pumpFlow(at[0]),at[1],2)));}
+   else if(kind==EquipmentShape.Kind.PUMP){
+    emit("PUMP_OH2",EquipmentShape.unit(kind,.1,1,heading,0));
+    for(double[] at:new double[][]{{.05,5},{.05,80},{.15,100},{.4,100}}){
+     String id=at[0]==.15?"PUMP_OH2_FLUSH_SUPPORT":at[0]==.4?"PUMP_OH2_LARGEST":at[1]==5?"PUMP_OH2_SMALLEST":"PUMP_OH2_LOW_LIMIT";
+     emit(id,EquipmentShape.unit(kind,at[0],1,heading,0).withDuty(MachineDuty.pump(UnitRatings.pumpFlow(at[0]),at[1],2)));
+    }
+    emit("PUMP_OH2_65",EquipmentShape.unit(kind,.065,1,heading,0));
+    emit("PUMP_OH2_80",EquipmentShape.unit(kind,.08,1,heading,0));
+    emit("PUMP_OH2_125",EquipmentShape.unit(kind,.125,1,heading,0));
+    emit("PUMP_OH2_65_LOW_HEAD",EquipmentShape.unit(kind,.065,1,heading,0).withDuty(MachineDuty.pump(UnitRatings.pumpFlow(.065),5,2)));
+    emit("PUMP_BB2",EquipmentShape.unit(kind,.4,1,heading,0));
+    for(double[] at:new double[][]{{.05,600},{.25,2411},{.6,3000}})
+     emit(at[0]==.05?"PUMP_BB5_SMALLEST":at[0]==.25?"PUMP_BB5_HYDROTREATER":"PUMP_BB5_LARGEST",
+       EquipmentShape.unit(kind,at[0],1,heading,0).withDuty(MachineDuty.pump(UnitRatings.pumpFlow(at[0]),at[1],2)));
+   }
    else if(kind==EquipmentShape.Kind.BATCH_STILL){emit("BATCH_STILL",s);emit("BATCH_STILL_SMALL",EquipmentShape.unit(kind,100,1,heading,0));emit("BATCH_STILL_LIQUID_COLUMN",s.withStill(new BatchStillOptions(BatchStillOptions.Heater.LIQUID,BatchStillOptions.Condenser.BUILT_IN,5)));emit("BATCH_STILL_ELECTRIC_VAPOUR",s.withStill(new BatchStillOptions(BatchStillOptions.Heater.ELECTRIC,BatchStillOptions.Condenser.NONE,0)));emit("BATCH_STILL_LARGE_COLUMN",EquipmentShape.unit(kind,2000,1,heading,0).withStill(new BatchStillOptions(BatchStillOptions.Heater.SOLID,BatchStillOptions.Condenser.BUILT_IN,8)));}
    else if(kind==EquipmentShape.Kind.AIR_COOLER){
     var design=UnitDesign.of(kind);
@@ -69,9 +93,9 @@ public class EngineeringExport {
     emit("EXCHANGER_STANDARD", s);
     emit("EXCHANGER_CROSSFLOW", s.withExchangerType(ExchangerType.CROSSFLOW));
     // The body flanges' bolts at the small shells (batch 2026-12-01-equipment-visual-refinements).
-    emit("EXCHANGER_SMALLEST", EquipmentShape.unit(kind, .5, 2, heading, 2));
+    emit("EXCHANGER_SMALLEST", EquipmentShape.unit(kind, .75, 3, heading, 2));
     emit("EXCHANGER_1M", EquipmentShape.unit(kind, 1, 3, heading, 2));
-    var small = EquipmentShape.unit(kind, .5, 2, heading, 2);
+    var small = EquipmentShape.unit(kind, .75, 3, heading, 2);
     var large = EquipmentShape.unit(kind, 2.5, 12, heading, 2);
     exchangerBypass("EXCHANGER_TUBE_PAIRED", s, EquipmentShape.ExchangerBypass.TUBE_PAIRED);
     exchangerBypass("EXCHANGER_SHELL_PAIRED", s, EquipmentShape.ExchangerBypass.SHELL_PAIRED);
@@ -92,14 +116,39 @@ public class EngineeringExport {
     emit(form.name(),s);
     emit("CABIN_HEATER_SINGLE",EquipmentShape.unit(kind,8,16,heading,3));
     emit("CABIN_HEATER_SMALLEST",EquipmentShape.unit(kind,4,6,heading,3));
+    emit("CABIN_HEATER_TWIN_PLATFORM",EquipmentShape.unit(kind,11,45,heading,3));
     emit("CABIN_HEATER_LARGEST",EquipmentShape.unit(kind,12,48,heading,3));
    }
    else if(kind.converter()){emit(form.name(),s);emit(form.name()+"_SMALLEST",EquipmentShape.unit(kind,1,2,heading,0));emit(form.name()+"_LARGEST",EquipmentShape.unit(kind,20,24,heading,0));if(kind==EquipmentShape.Kind.FLUID_CONVERTER){var cd=UnitDesign.of(kind);for(int cs:new int[]{3,4,5})emit(form.name()+"_"+cs+"M",EquipmentShape.unit(kind,cs,cd.defaultLength(cs),heading,0));}}
+   else if (kind == EquipmentShape.Kind.STIRRED_REACTOR || kind == EquipmentShape.Kind.TRICKLE_BED_REACTOR) {
+    emit(form.name(), s);
+    var design = UnitDesign.of(kind);
+    double small = design.minSize(), large = design.maxSize();
+    int shortLength = design.minLength(small), longLength = design.maxLength(large);
+    emit(form.name() + "_SMALLEST", EquipmentShape.unit(kind, small, shortLength, heading, design.minSupport(small, shortLength)));
+    emit(form.name() + "_LARGEST", EquipmentShape.unit(kind, large, longLength, heading, design.minSupport(large, longLength)));
+    if (kind == EquipmentShape.Kind.TRICKLE_BED_REACTOR) {
+     emit(form.name() + "_LARGEST_MIRRORED", EquipmentShape.unit(kind, large, longLength, heading,
+             design.minSupport(large, longLength), ProcessUnit.Bank.ONE, 1));
+    }
+   }
+   else if(kind==EquipmentShape.Kind.GRATE_BOILER || kind==EquipmentShape.Kind.FLUIDIZED_BED_BOILER
+     || kind==EquipmentShape.Kind.EBULLATED_BED_REACTOR || kind==EquipmentShape.Kind.FLARE_STACK){
+    emit(form.name(),s);
+    var design=UnitDesign.of(kind);
+    double first=kind==EquipmentShape.Kind.GRATE_BOILER?GrateBoilerDesign.BI_DRUM_WIDTH+design.sizeStep():design.minSize();
+    for(double d:new double[]{first,design.maxSize()}){
+     int length=d==first?design.minLength(d):design.maxLength(d);
+     String suffix=d==first?(kind==EquipmentShape.Kind.GRATE_BOILER?"_BACK_PASS_SMALLEST":"_SMALLEST"):"_LARGEST";
+     emit(form.name()+suffix,EquipmentShape.unit(kind,d,length,heading,design.minSupport(d,length)));
+    }
+   }
    else {emit(form.name(),s);if(kind==EquipmentShape.Kind.TANK){emit("TANK_COMPACT",new EquipmentShape(kind,4,4,s.orientation(),s.front(),0,null,List.of(),ProcessUnit.Bank.ONE,false,0,TowerBank.ONE,MachineDuty.NONE));emit("TANK_SLENDER",new EquipmentShape(kind,4,8,s.orientation(),s.front(),0,null,List.of(),ProcessUnit.Bank.ONE,false,0,TowerBank.ONE,MachineDuty.NONE));}if(kind==EquipmentShape.Kind.SPHERE)emit("SPHERE_SMALL",new EquipmentShape(kind,6,1,s.orientation(),s.front(),2,null,List.of(),ProcessUnit.Bank.ONE,false,0,TowerBank.ONE,MachineDuty.NONE));}
   }
   // The electric desalter (batch 2026-11-16-solute-reaction-system, WP6): its smallest, one with two transformers, its largest.
-  emit("DESALTER_DEFAULT",EquipmentShape.unit(EquipmentShape.Kind.DESALTER,3.5,16,heading,0));emit("FLARE_STACK_SMALLEST",EquipmentShape.unit(EquipmentShape.Kind.FLARE_STACK,.1,1,heading,0));emit("KETTLE_SMALLEST",EquipmentShape.unit(EquipmentShape.Kind.KETTLE,.5,UnitDesign.of(EquipmentShape.Kind.KETTLE).minLength(.5),heading,2));
+  emit("DESALTER_DEFAULT",EquipmentShape.unit(EquipmentShape.Kind.DESALTER,3.5,16,heading,0));emit("KETTLE_SMALLEST",EquipmentShape.unit(EquipmentShape.Kind.KETTLE,.5,UnitDesign.of(EquipmentShape.Kind.KETTLE).minLength(.5),heading,2));
   emit("DESALTER_SMALLEST",EquipmentShape.unit(EquipmentShape.Kind.DESALTER,2,6,heading,0));emit("DESALTER_LONG",EquipmentShape.unit(EquipmentShape.Kind.DESALTER,3.5,24,heading,0));emit("DESALTER_LARGEST",EquipmentShape.unit(EquipmentShape.Kind.DESALTER,5,32,heading,0));emit("DESALTER_V101",EquipmentShape.unit(EquipmentShape.Kind.DESALTER,4.5,11,heading,0));emit("DESALTER_3M",EquipmentShape.unit(EquipmentShape.Kind.DESALTER,3,10,heading,0));emit("DESALTER_2_5M",EquipmentShape.unit(EquipmentShape.Kind.DESALTER,2.5,8,heading,0));
+  emit("DESALTER_WASH_SMALL_PIPE", EquipmentShape.unit(EquipmentShape.Kind.DESALTER, 4.5, 11, heading, 0), 7);
   // The electrical substation (batch 2026-12-01-control-system): each of its eight sizes.
   {String[] ids={"SMALLEST","2_5MW","6MW","16MW","40MW","100MW","250MW","LARGEST"};double[] kw={1000,2500,6300,16000,40000,100000,250000,630000};for(int i=0;i<kw.length;i++)emit("SUBSTATION_"+ids[i],EquipmentShape.unit(EquipmentShape.Kind.SUBSTATION,kw[i],1,heading,0));}
   var horizontal=ConstructorDefaults.sizes(VesselPlacement.Form.LENGTHWISE);double bd=horizontal.diameter(),bl=horizontal.length();int bs=EquipmentShape.minimumBootSupport(bd,bl);
@@ -145,6 +194,7 @@ public class EngineeringExport {
   extra("FILTER_LARGE",LineGeometry.filterPolygons(wide),false,false);
   // The largest basket strainer (300 mm) and the tee strainer above it (owner 2026-12-01: "Tee strainer"), to the largest line.
   for(var size:new double[][]{{.3,0},{.9,1}}){var key=new LineGeometry.Key(com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind.PIPE,5,48,PipeSizes.code(PipeSizes.outside(size[0])),0,0,false);extra(size[1]==0?"FILTER_BASKET_LARGEST":"FILTER_HUGE",LineGeometry.filterPolygons(key),false,false);}
+  rackGrids();
   for(boolean level:new boolean[]{false,true}){var sensor=new ArrayList<Mesh.Polygon>();for(var q:InstrumentGeometry.transmitter(level)){var v=q.vertices();double[] uv=new double[v.length/3*2],n=new double[v.length];sensor.add(new Mesh.Polygon(v,uv,n,Mesh.Material.MACHINE));}extra(level?"LEVEL_SENSOR_HOUSING":"SENSOR_HOUSING",sensor,false,false);}
   var instrumentAssets=new LinkedHashMap<String,Object>();
   for(boolean thermometer:new boolean[]{false,true})instrumentAssets.put(thermometer?"temperature_connection":"pressure_connection",InstrumentGeometry.connection(new double[]{0,-.4,0},true,thermometer).stream().map(q->Map.of("v",q.vertices(),"colour",q.colour())).toList());
@@ -155,6 +205,194 @@ public class EngineeringExport {
   if(entries.isEmpty())throw new IllegalArgumentException("No equipment matched "+selected);
   Files.writeString(out.resolve("manifest.json"),gson.toJson(Map.of("snapshot",snapshot,"profile","native-current-model","heading",heading.name(),"units","m; one Minecraft block = one metre","entries",entries,"excluded",excluded)));
  }
+
+ private record RackBay(int x, int y, int z) {
+  RackBay adjacent(int face) {
+   var step = LineGeometry.step(face);
+   return new RackBay(x + (int) step[0], y + (int) step[1], z + (int) step[2]);
+  }
+ }
+
+ private static void rackGrids() throws Exception {
+  var aligned = new LinkedHashMap<RackBay, RackGeometry.Lane>();
+  addRackBays(aligned, 0, 0, 5, 4);
+  addRackBays(aligned, 1, 0, 5, 4);
+  rackGrid("PIPE_RACK_GRID_ALIGNED", aligned, Map.of("bay arrangement", "Two aligned 5 by 4 tiers"));
+
+  var empty = new LinkedHashMap<RackBay, RackGeometry.Lane>();
+  addRackBays(empty, 0, 0, 3, 4);
+  addRackBays(empty, 1, 1, 2, 3);
+  rackGrid("PIPE_RACK_GRID_EMPTY", empty, Map.of("bay arrangement", "3 by 4 base, 2 by 3 upper tier"));
+
+  var regular = new LinkedHashMap<RackBay, RackGeometry.Lane>();
+  addRackBays(regular, 0, 0, 3, 4);
+  addRackBays(regular, 1, 1, 3, 2);
+  int alongZ = (1 << 2) | (1 << 3), alongX = (1 << 4) | (1 << 5);
+  for (int z = 0; z < 4; z++) {
+   int joined = (z > 0 ? 1 << 2 : 0) | (z < 3 ? 1 << 3 : 0);
+   regular.put(new RackBay(0, 0, z), rackLane(1, .25, alongZ, joined));
+   regular.put(new RackBay(2, 0, z), rackLane(0, .6, alongZ, joined));
+  }
+  for (int x = 0; x < 3; x++) {
+   int joined = (x > 0 ? 1 << 4 : 0) | (x < 2 ? 1 << 5 : 0);
+   regular.put(new RackBay(x, 1, 2), rackLane(RackGeometry.POSITIONS + 1, .12, alongX, joined));
+  }
+  rackGrid("PIPE_RACK_GRID_REGULAR", regular, Map.of("lanes", "Two lower runs and one transverse upper run"));
+
+  var wide = new LinkedHashMap<RackBay, RackGeometry.Lane>();
+  addRackBays(wide, 0, 0, 2, 4);
+  addRackBays(wide, 1, 0, 2, 4);
+  int westSeam = java.util.stream.IntStream.range(0, RackGeometry.OPTIONS)
+    .filter(option -> RackGeometry.seamSide(option) == 4).findFirst().orElseThrow();
+  for (int z = 0; z < 4; z++) {
+   int joined = (z > 0 ? 1 << 2 : 0) | (z < 3 ? 1 << 3 : 0);
+   wide.put(new RackBay(1, 0, z), rackLane(westSeam, PipeSizes.MAX_LINE_OUTSIDE, alongZ, joined));
+   wide.put(new RackBay(0, 0, z), rackLane(0, .25, alongZ, joined));
+  }
+  rackGrid("PIPE_RACK_GRID_WIDE", wide, Map.of("lanes", "Maximum-size run and a flanking line on the lower tier", "opening", "Two bays wide and two tiers high"));
+
+  var junction = new LinkedHashMap<RackBay, RackGeometry.Lane>();
+  for (int z = -14; z <= -12; z++) {
+   junction.put(new RackBay(-34, 0, z), null);
+   junction.put(new RackBay(-33, 0, z), null);
+  }
+  junction.put(new RackBay(-32, 0, -13), null);
+  rackGrid("PIPE_RACK_GRID_JUNCTION", junction, Map.of("bay arrangement", "Seven bays with a one-bay branch"));
+  var opening = new LinkedHashMap<>(junction);
+  opening.put(new RackBay(-34, 0, -12), rackLane(RackGeometry.seamLane(2, .8).option(), .8, alongX, 1 << 5));
+  opening.put(new RackBay(-33, 0, -12), rackLane(RackGeometry.seamLane(2, .8).option(), .8, alongX, 1 << 4));
+  rackGrid("PIPE_RACK_GRID_OPENING", opening, Map.of("bay arrangement", "Branched rack", "lanes", "800 mm seam pipe"));
+ }
+
+ private static void addRackBays(Map<RackBay, RackGeometry.Lane> bays, int y, int startZ, int sizeX, int sizeZ) {
+  for (int z = startZ; z < startZ + sizeZ; z++) {
+   for (int x = 0; x < sizeX; x++) bays.put(new RackBay(x, y, z), null);
+  }
+ }
+
+ private static RackGeometry.Lane rackLane(int option, double outside, int arms, int joined) {
+  int size = PipeSizes.code(outside);
+  return new RackGeometry.Lane(option, RackGeometry.width(PipeSizes.outsideOf(size)), arms, joined, size);
+ }
+
+ private static void rackGrid(String id, Map<RackBay, RackGeometry.Lane> bays, Map<String, String> parameters) throws Exception {
+  if (!selected.isEmpty() && !selected.contains(id) && !selected.contains("PIPE_RACK")) return;
+  var plain = new RackGeometry.Rack(RackGeometry.GRID_FACING, RackGeometry.GRID);
+  var scene = new ArrayList<Mesh.Polygon>();
+  int originX = bays.keySet().stream().mapToInt(RackBay::x).min().orElseThrow();
+  int originZ = bays.keySet().stream().mapToInt(RackBay::z).min().orElseThrow();
+  var positions = new HashSet<PipeRoute.Cell>();
+  for (var bay : bays.keySet()) positions.add(new PipeRoute.Cell(bay.x(), bay.y(), bay.z()));
+  var alignments = RackGeometry.gridAlignments(positions, originX, originZ);
+  // Each bay's frame, lines, spans and headroom first, so that a lane's flanges can read the bays round it.
+  var frames = new LinkedHashMap<RackBay, RackGeometry.FlangeBay>();
+  for (var entry : bays.entrySet()) {
+   var bay = entry.getKey();
+   var lane = entry.getValue();
+   var own = lane == null ? List.<RackGeometry.Lane>of() : List.of(lane);
+   var spans = new ArrayList<RackGeometry.Lane>();
+   var below = bay.adjacent(0);
+   int lowerSeam = rackSeam(bays.get(below));
+   int headroom = lowerSeam < 0 ? 0 : 1 << lowerSeam;
+   for (int face = 2; face < 6; face++) {
+    var neighbourLane = bays.get(bay.adjacent(face));
+    if (rackSeam(neighbourLane) == (face ^ 1)) spans.add(neighbourLane);
+    if (rackSeam(bays.get(below.adjacent(face))) == (face ^ 1)) headroom |= 1 << face;
+   }
+   var neighbours = rackNeighbours(bays, bay, plain);
+   var upperNeighbours = rackNeighbours(bays, bay.adjacent(1), plain);
+   int alignment = alignments.getOrDefault(new PipeRoute.Cell(bay.x(), bay.y(), bay.z()), 0);
+   int steel = RackGeometry.gridSteel(neighbours, upperNeighbours, bay.x() - originX, bay.z() - originZ, 0, alignment);
+   frames.put(bay, new RackGeometry.FlangeBay(RackGeometry.framed(plain, steel, RackGeometry.beam(plain, own)), own, List.copyOf(spans), headroom));
+  }
+  for (var entry : frames.entrySet()) {
+   var bay = entry.getKey();
+   var frame = entry.getValue();
+   var rack = frame.rack();
+   appendRackPolygons(scene, bay, RackGeometry.polygons(rack, frame.lanes(), frame.spanning(), frame.headroom()));
+   for (var lane : frame.lanes()) {
+    // A grid lane carries no directional spool; its spools and blind flanges are the game's grid flanges.
+    appendRackPolygons(scene, bay, RackGeometry.laneSlice(rack, lane, false, RenderDetail.NORMAL, 0, 0));
+    var flanges = RackGeometry.gridFlanges(frame, lane, bay.x(), bay.y(), bay.z(), rackSurroundings(frames, bay));
+    if (!flanges.equals(RackGeometry.GridFlanges.NONE))
+     appendRackPolygons(scene, bay, RackGeometry.gridFlangePolygons(rack, lane, flanges, RenderDetail.NORMAL));
+   }
+   for (var span : frame.spanning()) {
+    var offset = LineGeometry.step(RackGeometry.seamSide(span.option()));
+    appendRackPolygons(scene, bay, RackGeometry.laneSlice(rack, span, false, RenderDetail.NORMAL, (int) offset[0], (int) offset[2]));
+   }
+  }
+  var data = base(id, scene);
+  data.put("kind", "PIPE_RACK");
+  data.put("parameters", parameters);
+  data.put("power", false);
+  data.put("builtIn", false);
+  finish(id, data);
+ }
+
+ private static RackGeometry.Neighbours rackNeighbours(Map<RackBay, RackGeometry.Lane> bays, RackBay origin, RackGeometry.Rack rack) {
+  return new RackGeometry.Neighbours() {
+   @Override
+   public RackGeometry.Rack rack(int face) {
+    return bays.containsKey(origin.adjacent(face)) ? rack : null;
+   }
+
+   @Override
+   public RackGeometry.Rack diagonal(int first, int second) {
+    return bays.containsKey(origin.adjacent(first).adjacent(second)) ? rack : null;
+   }
+  };
+ }
+
+ /**
+  * What stands round {@code bay} in a drawing, as the game's grid flanges read a world: the other bays, each colliding as
+  * its block entity's shape does (its steel, its lanes' boxes, the part of a seam lane spanning into it), and the ground
+  * under the lowest tier as a full block.
+  */
+ private static RackGeometry.Surroundings rackSurroundings(Map<RackBay, RackGeometry.FlangeBay> frames, RackBay bay) {
+  return new RackGeometry.Surroundings() {
+   @Override
+   public List<double[]> collisions(int dx, int dy, int dz) {
+    var at = new RackBay(bay.x() + dx, bay.y() + dy, bay.z() + dz);
+    var other = frames.get(at);
+    if (other == null) return at.y() < 0 ? List.of(new double[]{dx, dy, dz, dx + 1, dy + 1, dz + 1}) : List.of();
+    var out = new ArrayList<double[]>();
+    for (var box : rackCollision(other)) out.add(new double[]{box[0] + dx, box[1] + dy, box[2] + dz, box[3] + dx, box[4] + dy, box[5] + dz});
+    return out;
+   }
+
+   @Override
+   public RackGeometry.FlangeBay bay(int dx, int dz) {
+    return frames.get(new RackBay(bay.x() + dx, bay.y(), bay.z() + dz));
+   }
+  };
+ }
+
+ /** A bay's collision boxes as {@code PipeRackBlockEntity.shape} builds them, without cables. */
+ private static List<double[]> rackCollision(RackGeometry.FlangeBay bay) {
+  var plain = new RackGeometry.Rack(RackGeometry.GRID_FACING, RackGeometry.GRID);
+  var out = new ArrayList<>(RackGeometry.members(bay.rack(), bay.lanes(), bay.spanning(), bay.headroom()));
+  for (var lane : bay.lanes()) out.addAll(RackGeometry.boxes(bay.rack(), lane));
+  for (var lane : bay.spanning()) {
+   var step = LineGeometry.step(RackGeometry.seamSide(lane.option()));
+   for (var box : RackGeometry.drawnEnvelope(plain, lane)) {
+    double x0 = Math.max(0, box[0] - step[0]), z0 = Math.max(0, box[2] - step[2]);
+    double x1 = Math.min(1, box[3] - step[0]), z1 = Math.min(1, box[5] - step[2]);
+    double y0 = Math.max(0, box[1]), y1 = Math.min(1, box[4]);
+    if (x0 < x1 && y0 < y1 && z0 < z1) out.add(new double[]{x0, y0, z0, x1, y1, z1});
+   }
+  }
+  return out;
+ }
+
+ private static int rackSeam(RackGeometry.Lane lane) {
+  return lane == null ? -1 : RackGeometry.seamSide(lane.option());
+ }
+
+ private static void appendRackPolygons(List<Mesh.Polygon> scene, RackBay bay, List<Mesh.Polygon> polygons) {
+  for (var polygon : polygons) scene.add(polygon.shifted(bay.x(), bay.y(), bay.z()));
+ }
+
  static void exchangerBypass(String id, EquipmentShape shape, EquipmentShape.ExchangerBypass bypass) throws Exception {
   var configured = shape.withExchangerBypass(bypass);
   emit(id, configured, 0, RenderDetail.NORMAL);

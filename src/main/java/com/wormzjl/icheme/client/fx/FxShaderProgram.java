@@ -19,7 +19,9 @@ public enum FxShaderProgram {
     /** {@code equipment_reflection}: neutral satin highlights on equipment surfaces. Compatible: the baked sheen in the chunk mesh. */
     REFLECTION(false, "reflections"),
     /** {@code sight_glass}: a sight glass's bubbles, round and clipped to the glass. Compatible: the same bubbles as rings on {@code entityTranslucentCull}. */
-    SIGHT_GLASS(false, "sight_glass_shader");
+    SIGHT_GLASS(false, "sight_glass_shader"),
+    /** {@code wall_text}: a display wall's labels, each glyph's coverage integrated over the pixel. Compatible: Minecraft's text shader. */
+    WALL_TEXT(false, "wall_text_shader");
 
     /** Whether the effect is one of the flames, smoke, plumes or haze that {@link FxMode#OFF} takes away; the rest fall back. */
     public final boolean effect;
@@ -33,7 +35,7 @@ public enum FxShaderProgram {
 
     /**
      * The path this program's effect draws on this frame: {@code mode} the master switch ({@link FxMode#OFF} draws no
-     * flames, smoke, plumes or haze, and puts the wiring and the reflections on their compatible paths; COMPATIBLE
+     * flames, smoke, plumes or haze, and puts the other programs on their compatible paths; COMPATIBLE
      * puts every program on its compatible path); under AUTO the program's own shader runs only when Iris is confirmed
      * absent or confirmed to have no pack ({@code irisKnown}, {@code packInUse}), the program compiled ({@code loaded})
      * and its switch is on ({@code on}).

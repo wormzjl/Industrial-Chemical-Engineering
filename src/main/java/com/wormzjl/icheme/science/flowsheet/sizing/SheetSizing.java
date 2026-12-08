@@ -414,6 +414,8 @@ public final class SheetSizing {
                 case "chimney" -> chimney(id, entry, unit.params());
                 case "batch_still" -> still(id, entry, unit.params());
                 case "steam_turbine" -> turbine(id, entry, unit.params().number("exhaust", TurbineUnit.EXHAUST_PRESSURE));
+                case com.wormzjl.icheme.science.flowsheet.unit.CoolingTowerUnit.INDUCED -> tower(true, unit.params());
+                case com.wormzjl.icheme.science.flowsheet.unit.CoolingTowerUnit.NATURAL -> tower(false, unit.params());
                 default -> null;
             };
         }
@@ -615,6 +617,21 @@ public final class SheetSizing {
         SizedUnit turbine(String id, UnitEntry entry, double exhaust) {
             var load = TurbineSizing.Load.of(stream(id, "in"), readings(id).getOrDefault("power", 0.), exhaust, basis);
             return sized(entry, TurbineSizing.Size.class, size -> TurbineSizing.rate(load, size), () -> TurbineSizing.auto(load));
+        }
+
+        /**
+         * A cooling tower at its tile's own geometry, the tower the run cooled on: its size follows from the sheet, whatever the
+         * item's mode, so Send to block stores that tower. A geometry the run refused sizes nothing.
+         */
+        static @Nullable SizedUnit tower(boolean induced, com.wormzjl.icheme.science.flowsheet.Params params) {
+            com.wormzjl.icheme.science.fluid.network.CoolingTower tower;
+            try {
+                tower = com.wormzjl.icheme.science.flowsheet.unit.CoolingTowerUnit.geometry(induced, params);
+            } catch (com.wormzjl.icheme.science.flowsheet.FlowsheetFailure refused) {
+                return null;
+            }
+            var size = CoolingTowerSizing.Size.of(tower);
+            return new SizedUnit(size, CoolingTowerSizing.rate(size));
         }
 
         /** What the run read on unit {@code id}, nothing where it has no report. */

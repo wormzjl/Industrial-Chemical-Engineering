@@ -26,6 +26,13 @@ anything's drifting abnormally"). Not a gate; never committed under `src/`.
   half) and lists those beyond the bands: temperature 0.5 K/min, pressure 1 kPa/min and 1 %/min, mass, flow and heat
   1 %/min, level 1 cm/min, scatter 5 %. Per island: statuses, held samples, commit lag, rejected substeps.
 
+- `ColumnTestWorldReviewWorld.java`: the column test world's preset path without a client (batch
+  `review-column-test-world`, moved out of `src/fluidGameTest` on 2026-12-06). It loads the preset, builds the plant through
+  `ColumnTestWorld.build`, runs the preset's paced start to its end, then reviews 1 600 ticks: the charge and wash pumps
+  hold their discharge targets, the desalter takes its wash water and the column's feed still carries the charge. It logs
+  `review_operation` lines. Run it the same way as the soak, with `-PreviewBatch=review-column-test-world` and its own
+  file copied in and removed after.
+
 Run (no dev client open; one Gradle lane):
 
 ```

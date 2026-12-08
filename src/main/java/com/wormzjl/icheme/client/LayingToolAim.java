@@ -36,6 +36,7 @@ public final class LayingToolAim {
 
     public static List<AABB> freeSlots(PipeRackBlockEntity rack) {
         var frame = rack.rack();
+        if (frame.grid()) return List.of();
         int taken = RackGeometry.taken(frame, rack.layingLanes());
         var boxes = new ArrayList<AABB>();
         for (int position = 0; position < RackGeometry.POSITIONS; position++) {
@@ -72,8 +73,11 @@ public final class LayingToolAim {
         if (click == null
                 || !(level.getBlockEntity(click.clicked()) instanceof PipeRackBlockEntity rack))
             return null;
-        var aim = PipeAnchor.aimed(rack, click.local(), outside);
+        var resolved = PipeAnchor.rack(click.clicked(), rack, click.local(), outside);
+        var aim = resolved.anchor() == null ? PipeAnchor.aimed(rack, click.local(), outside) : resolved.anchor().aim();
         if (aim == null) return null;
+        if (resolved.anchor() != null && !resolved.anchor().cell().equals(click.clicked())
+                && level.getBlockEntity(resolved.anchor().cell()) instanceof PipeRackBlockEntity owner) rack = owner;
         int code = PipeSizes.code(outside), width = RackGeometry.width(PipeSizes.outsideOf(code));
         return new Slot(
                 rack,
@@ -130,6 +134,10 @@ public final class LayingToolAim {
                 if (last && vanilla != null && onLane.test(rack, vanilla)) return vanilla;
                 double tier = rack.frame().beam() * LineGeometry.OFFSET,
                         crossing = along[1] == 0 ? -1 : (cell.getY() + tier - eye.y) / along[1];
+                if (rack.rack().grid()) {
+                    double exit = Math.min(reach, Math.min(next[0], Math.min(next[1], next[2])));
+                    if (crossing < t || crossing > exit) crossing = (t + exit) / 2;
+                }
                 if (crossing >= 0) {
                     double x = eye.x + crossing * look.x - cell.getX(),
                             z = eye.z + crossing * look.z - cell.getZ();

@@ -21,6 +21,7 @@ import com.wormzjl.icheme.client.gui.common.kit.Skin;
 import com.wormzjl.icheme.client.gui.common.kit.SkinButton;
 import com.wormzjl.icheme.client.gui.common.kit.SkinField;
 import com.wormzjl.icheme.client.gui.screens.inventory.ColumnTemplates;
+import com.wormzjl.icheme.client.gui.tutorial.TourHost;
 import com.wormzjl.icheme.network.EquipmentNetwork;
 import com.wormzjl.icheme.science.equipment.ColumnDesign;
 import com.wormzjl.icheme.science.equipment.ColumnTrays;
@@ -34,6 +35,7 @@ import com.wormzjl.icheme.science.equipment.ShapeRasterizer;
 import com.wormzjl.icheme.science.equipment.TurbineExhaustLayout;
 import com.wormzjl.icheme.science.equipment.UnitDesign;
 import com.wormzjl.icheme.science.equipment.VesselPlacement;
+import com.wormzjl.icheme.science.tutorial.equipment.EquipmentInfo;
 import com.wormzjl.icheme.world.level.block.EquipmentDeconstruction;
 import com.wormzjl.icheme.world.level.block.EquipmentStructure;
 import com.wormzjl.icheme.world.level.block.entity.EquipmentConstructorBlockEntity;
@@ -157,7 +159,8 @@ public final class EquipmentConstructorScreen extends Screen {
     /** The hint under the pointer this frame, drawn after the widgets. */
     private @Nullable String hovered;
     /** The page's help tour (batch 2026-11-12-tutorial-system, P6), opened by the ? key left of Change or Back. */
-    private final com.wormzjl.icheme.client.gui.tutorial.TourHost tour = new com.wormzjl.icheme.client.gui.tutorial.TourHost(() -> tourPage().page(), this::anchor);
+    private final TourHost tour = new TourHost(() -> tourPage().page(), this::anchor)
+            .withRelatedPage(() -> page == Page.DESIGN ? EquipmentInfo.itemId(form.kind()) : null);
 
     /** The page as its tour names it: a column's design page has its own (ScreenTours.Constructor). */
     private ScreenTours.Constructor tourPage() {
@@ -804,7 +807,8 @@ public final class EquipmentConstructorScreen extends Screen {
     /** {@code value} on the vessels' 0.5 m grid, within this form's range. */
     private double vesselDiameter(double value) {
         double maximum = form.column() ? EquipmentShape.MAX_COLUMN_DIAMETER : EquipmentShape.MAX_DIAMETER;
-        return Math.max(EquipmentShape.MIN_DIAMETER, Math.min(maximum, Math.round(value * 2) / 2.0));
+        double minimum = EquipmentShape.minDiameter(form.kind(), form.orientation());
+        return Math.max(minimum, Math.min(maximum, Math.round(value * 2) / 2.0));
     }
 
     /**
@@ -1087,8 +1091,7 @@ public final class EquipmentConstructorScreen extends Screen {
     public void removed() {
         if (editedPaint != null && paintPlayer != null) ClientConfig.rememberEquipmentPaint(paintPlayer, editedPaint);
         if (!sent) saveDraft();
-        sent = true;
-
+        if (!tour.presenting()) sent = true;
     }
 
     @Override

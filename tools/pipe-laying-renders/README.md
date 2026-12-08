@@ -2,7 +2,7 @@
 
 Purpose: offline software renders of pipe racks and transition pipes, drawn from the same polygons the chunk models use (`RackGeometry.polygons`, `RackGeometry.lane`, `LineGeometry.polygons`), with the mod's sprites. These renders judged the drawing work of W3, W4 and the layered rack (R4) without a dev client.
 
-Batch: `documentation/2026-10-26-pipe-laying-system/`. No code in a tracked path. The rasteriser is adapted from `tools/storage-vessel-renders/StorageRender`.
+Batches: `documentation/2026-10-26-pipe-laying-system/`, `documentation/2026-12-04-test-world-pump-control/` (rack exit and spool scenes). No code in a tracked path. The rasteriser is adapted from `tools/storage-vessel-renders/StorageRender`.
 
 ## How to run
 
@@ -12,7 +12,7 @@ From the worktree root, after `./gradlew compileJava processResources`:
 bash tools/pipe-laying-renders/render.sh [out dir]
 ```
 
-The default output is `build/tmp/pipe-laying-render/`. The script compiles `PipeLayingRender.java` against `build/classes/java/main` and renders the layered rack scenes `tier`, `exits`, `lowered`, `corner`, `widths` and `stacked`. Every lane passes `RackGeometry.fits` before it is drawn, or the scene stops. The `left` and `right` views look along a run (end-on): `java ... PipeLayingRender tier <prefix> left`.
+The default output is `build/tmp/pipe-laying-render/`. The script compiles `PipeLayingRender.java` against `build/classes/java/main` and renders the layered rack scenes `tier`, `exits`, `lowered`, `corner`, `widths` and `stacked`, and the grid-rack scenes `rack-exit-step` and `rack-flanges`. Every lane passes `RackGeometry.fits` before it is drawn, or the scene stops. The `left` and `right` views look along a run (end-on): `java ... PipeLayingRender tier <prefix> left`.
 
 ## Entry points
 
@@ -22,13 +22,16 @@ The default output is `build/tmp/pipe-laying-render/`. The script compiles `Pipe
   - `lowered`: a 28" line on lowered beams, and a 22" line (the largest resting one) turning down past the front bent's beam.
   - `corner`: a run facing east, a corner turning right, a run facing south; four lines in nested bends.
   - `widths`: the largest line of each width (and a 28" line) leaving a rack's front into a transition pipe that turns.
+  - `rack-exit-step`: the saved test-world rack exit with an 11/32 m vertical offset.
+  - `rack-flanges`: a straight line through three grid bays with a shifted spool pair and two blind flanges.
+  - `cable-gland`: a power cable from the least air cooler's FE gland (heading north) down to a supply block three cells east, with the cooler's leg and service case. Every joint between cable cells is drawn at its face centre (the shape before the sub-block router). `-Du=<steps>` moves the gland sideways to that offset in its cell (1/32 m). `-Dexit=<face 1, 4 or 5>` turns the entry cell up, west or east instead and runs one cell on. `-Dfront=true` puts the supply in front of the gland (north).
+  - `cable-rack-exit`: a power cable on a grid bay's east-west lane `-Dlane` (4 to 7), out of the bay's east side into a plain cell that turns south, then two cells on; `-Dcable=current` (centred joints) or `solved` (`SubBlockRoute.solve`).
+  - `cable-route`: a power cable from the least air cooler's FE gland through the cells `-Dfaces` names (each cell's leaving face; default `0,5,5`), ending at a centred joint, a supply block after it with `-Dsupply=true`. `-Dcable=current` centres every joint; `-Dcable=solved` takes the points `SubBlockRoute.solve` chooses, `-Dfree=true` with an open far end. Every cell is drawn by `ConduitGeometry.polygons` of its real key with the bends the run's cells beside it allow (`SubBlockRoute.bends`, as the chunk model draws it). `-Du`, `-Dv` move the gland in its cell. It prints the points, bends, ball corners and least radius, and each cell's drawn radii, reach and crossed faces.
   - `stacked`: two tiers, the lower one's posts running up to the upper one.
   - `flanges`: a run facing east, x -1 to 12, on two tiers framed by `RackGeometry.steel` as in a world, lines on every position, blind-flanged at both run ends, spool pairs every 12 blocks staggered three a position (x 0, 3, 6, 9). `-Dbig=true` puts a 20" line on the upper tier.
   - Every scene draws each lane with its spool pair where `RackGeometry.spool` puts one, the cell's coordinate along its run as in the world.
-  - `grid`: bare racks from `-Dlayout` (levels split by `/`, rows along z by `;`, one character per cell along x: `N`, `S`, `E`, `W` the look, lower case sneaking, or `.`), placed in reading order, levels first, each shaped once by `RackGeometry.placed` and framed by `steel` as in a world. Each cell's frame is printed. Example: `-Dlayout="NN;NN;NN"`, a 2x3 group placed looking north.
   - `junctions`: the junction cells of `RACK_JUNCTION_PLAN.md` as the mod draws them. `-Djunction=corner|tee|cross|wide`. A tee's lanes use its legs (`RUN`, `TURN_LEFT`, `TURN_RIGHT`); every lane passes `RackGeometry.fits`.
   - `tower`: a vertical rack (`documentation/2026-12-01-equipment-visual-refinements/VERTICAL_RACK_PLAN.md`): a run facing east on the ground whose four lines turn up at x 2 into a tower four blocks tall; one line turns out of the tower's front at y 3, the other three into a run on the tower. Every cell's steel from its neighbours (`RackGeometry.steel`).
-  - `preview`: the rack placement preview as the client draws it (`RackGeometry.preview`, translucent at the game's alpha): a level look on the ground, a steep look, the next block on a built tower, and a refused cell in red.
   - `proposal`: the sturdy frame of `RACK_FRAME_PLAN.md` as the mod draws it. Racks facing east, x 0 to 5, two wide, on `-Dtiers` levels (1 or 2), with a riser and a flat exit. `-Dexits=true` with `-Dtiers=1` is the clash rig: exits under and over the tier at a bent and at a run end, crossings under the tier, and a 28" line on lowered beams.
   - Every scene draws the steel with `RackGeometry.polygons(frame, lanes)`, the chunk model's mesh.
 - `-Dclash=true` on `PipeLayingRender`: samples every pipe and flange surface every 0.4/32 m and tests it against every steel box and bar the mod draws (`RackGeometry.steelwork(frame, lanes).drawn()`). It prints the samples inside steel and the closest approach (0.00 = lines resting on the beam tops). `-Dclash.eps` (1/32 m, default 0.05) is the tolerance.
@@ -56,5 +59,11 @@ The default output is `build/tmp/pipe-laying-render/`. The script compiles `Pipe
 - 2026-10-26 (sturdy frame, owner: "Structure needs to look more sturdy"; no mod code change): `proposed` and `junctionFrame` made heavier (RACK_FRAME_PLAN 3a), with doubled bents (`sturdyBents`, `ends`) and junction columns at the outer corners only. `-Dclash`, `-Dexits` and `Montage.java` (before/after sheets) were added. Clash check: no sample inside steel in proposal t1, t2, the clash rig, tee, corner, cross and wide.
 - 2026-10-26 (commit 527ba706, junction model and sturdy frame built in the mod): the scenes draw the mod's own steel (`RackGeometry.polygons`, `steelwork`) and tee lanes; `proposed`, `junctionFrame`, `sturdyBents`, `ends`, the harness `box`, `bar` and `column`, and `-Dparts` removed. `grid` places each cell by `RackGeometry.placed`. Clash check: no sample inside steel in 13 scenes (proposal t1, t2, the clash rig, the four junctions, `tier`, `exits`, `lowered`, `corner`, `widths`, `stacked`).
 - 2026-10-26 (commits 84da49e5 and 3f6a39e6, rack flanges and slot aim): lanes are drawn with their spool pairs (`lanes` helper, `RackGeometry.spool` at the cell's coordinate along its run); new `flanges` scene, `FlangeProbe.java` and `Crop.java`. Clash check on `flanges`: no sample inside steel of 2.5 million. Renders `renders-2026-10-26/flanges-*.png` (iso, both run ends, the 20" variant).
+- 2026-12-06 (commit 4bf17738e, batch 2026-12-04-test-world-pump-control): `rack-exit-step` and `rack-flanges` scenes added for the tangent rack-exit bend and the grid-rack spool pairs (CODEX_EQUIPMENT_REVIEW).
+- 2026-12-06 (batch 2026-12-04-test-world-pump-control, owner decision R1: racks are grid bays only): the `grid` and `preview` scenes removed with `RackGeometry.placed` and `preview`; the directional scenes stay, as saved worlds still hold those racks.
 
 Large files (AGENTS.md, batch 2026-11-15-tools-large-files): the 63 images, Gradle results, worlds and other large files of this folder are git-ignored here; their copies are in the main checkout's `research/tools/pipe-laying-renders/`, at the same relative paths.
+- 2026-12-07 (commit aee96e0a0, batch 2026-12-07-cable-routing): `cable-gland` scene added for the owner's report on a cable from an air cooler's gland; it showed the entry cell taking both offsets and its turn in one block.
+- 2026-12-07 (batch 2026-12-07-cable-routing): `cable-rack-exit` scene and `-Dexit` added. They showed that a turn cell whose one continuous bend fits (the gland turning up or to its far side, a rack lane's exit) looks better taking the whole offset than passing it on; the rule was narrowed to the cells where that bend does not fit.
+- 2026-12-07 (batch 2026-12-07-cable-routing, sub-block router stage 1): `cable-route` draws the mod's own `SubBlockRoute` points and cable mesh; the `carried` forms of `cable-gland` and `cable-route` removed with the carry rule; `cable-rack-exit` takes `-Dcable=solved`. The prototype folder `tools/subblock-router/` was removed (last commit holding it 6861ac98e).
+- 2026-12-07 (batch 2026-12-07-cable-routing, cross-face bends): `cable-route`, `cable-gland` and `cable-rack-exit` draw each cell with the bends its run neighbours allow, so a bend may reach across a block face as in game.

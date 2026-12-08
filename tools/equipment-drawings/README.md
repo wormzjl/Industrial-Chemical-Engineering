@@ -47,6 +47,8 @@ python tools/equipment-drawings/update.py --only PUMP,EXCHANGER --sprites
 
 `-Only` / `--only` accepts scene IDs (such as `PUMP_OH2`, `PUMP_BB2`, `EXCHANGER_STANDARD`, `EXCHANGER_CROSSFLOW`, `LENGTHWISE_BOOT`, `MOTOR_SMALL`) or native equipment-kind names. Omit it for all references. Crosswise drums use the same native geometry turned to another heading. Scene sizes and variants are defined in `EngineeringExport.java`; add relevant min/max sizes or other variants there when a model change needs them. These references are not an exhaustive constructor-size sweep.
 
+The PIPE_RACK_GRID_JUNCTION, PIPE_RACK_GRID_OPENING and PIPE_RACK_GRID_WIDE scenes use the same connected-bay girder layout as the placed rack.
+
 ## Exchanger connection proposal
 
 Draw the proposed two-valve station and its four labelled connection faces from a fresh export of the bare shells and native control valve. Use the same Python interpreter for both commands. The export directory must be new.
@@ -119,6 +121,15 @@ The source fingerprint detects a changed authoring input; it is not a material r
 The default book draws actual `ShapeRasterizer` meshes. It does not apply unimplemented enclosure, nozzle, sensor or control-system proposals. Active proposal drawings remain separate; use the fresh exported geometry as their native input and keep their proposed overlays clearly labelled. Do not replace a reviewed proposal with an unlabelled native reference or describe a proposal as implemented.
 
 The software rasterizer uses neutral engineering material colours and approximate lighting. It does not reproduce the Minecraft texture atlas. For a texture/finish change, supplement the updated sheet with the relevant existing asset-render workflow in [simulator-sizing](../simulator-sizing/README.md), [pump-sprites](../pump-sprites/README.md) or the subsystem's renderer. Record texture/render evidence alongside the sheet. Live lighting/chunk checks still follow `AGENTS.md` and require an owner-requested client check.
+
+### Pipe rack references
+
+`-Only PIPE_RACK` selects six native references. The aligned reference stacks two levels with identical footprints and shows the automatic two-block support spacing. The empty reference has joined bays and a partial upper tier. The regular reference has two parallel lower runs and a transverse upper run. The wide reference shows a maximum-size line and a smaller flanking line on the lower tier of a two-bay-wide, two-tier-high opening. The junction and opening references use the branched seven-bay footprint, empty and with an 800 mm seam pipe. The scenes use a north-oriented grid and draw the two parts of each seam lane in their respective bays. Each lane's spools and blind flanges come from the game's grid flange rule (`RackGeometry.gridFlanges` with the bay's surroundings, owner decision R4): the other bays collide as their block entities do, and the ground stands under the lowest tier, so a flange change shows in these drawings.
+
+```powershell
+./tools/equipment-drawings/update.ps1 -Only PIPE_RACK -OutputDirectory tmp/equipment-drawings/rack-reference
+python tools/equipment-drawings/textured.py src/main/resources/assets/icheme/models/block/pipe_rack.json tmp/equipment-drawings/rack-reference/textured tmp/equipment-drawings/rack-reference/geometry PIPE_RACK_GRID_ALIGNED PIPE_RACK_GRID_EMPTY PIPE_RACK_GRID_REGULAR PIPE_RACK_GRID_WIDE PIPE_RACK_GRID_JUNCTION PIPE_RACK_GRID_OPENING
+```
 
 ### Reviewed interface proposal (historical)
 

@@ -7,6 +7,8 @@ Use `-Donly=operation-outlet-limit` for a distillate outlet limit at standard an
 
 Use `-Donly=process-equipment-overview-remaining-` to render the kettle pool and tubes, still pot and condenser, steam ejector, one-block reservoir, inline filter, control valve, diverter, instrumented pipe and pipe safety valve. Each sheet shows the shared Overview components with illustrative data in both themes. The compact sheets show both Diagram and Readings. Use `tmp/remaining-overview/renders` for output.
 
+Use `-Donly=process-equipment-overview-pump` to render the pump's suction and discharge composition cards and their distinct pressures at standard and compact sizes. The second pair brings the discharge card into view.
+
 The 0.22.0 equipment-protection follow-up (`efa22cfe`, 2026-11-07) adds `equipment-constructor-removal` to `GuiPrototypes.java`: the shared constructor builder with its physical target and Deconstruct action, in both themes and at both scroll positions. Use `-Donly=equipment-constructor-removal` with the existing prototype recipe; output belongs in an indexed worktree `tmp/` folder.
 
 Purpose: software renders of IChemE screens so their layout can be judged offline.
@@ -42,6 +44,17 @@ java -Duser.language=en -Djava.awt.headless=true -cp "build/classes/java/main;bu
 ```
 
 After `./gradlew compileJava compileTestJava` (the machine pages take `MachineColumnSamples` from the test classes). It writes one sheet per screen to `tmp/gui-prototypes/`, both doors side by side: the fluid device pages (pump, generator, valve, tank), the column calculator, the assembly, the equipment constructor, the pipeline tool, the gauge and the vessel datasheet.
+
+The DCS Flowsheet and linked wall previews use the game's NBT classes. From PowerShell after `testClasses`, use the libraries listed in ModDevGradle's generated `build/moddev/clientLegacyClasspath.txt`. These commands draw offline, including the live stream panel and its composition table.
+
+```powershell
+$libraries = (Get-Content build/moddev/clientLegacyClasspath.txt) -join ';'
+$classpath = "build/classes/java/main;build/classes/java/test;build/resources/main;build/moddev/artifacts/neoforge-21.1.219-merged.jar;$libraries"
+$out = 'tmp/dcs-flowsheet-renders'
+New-Item -ItemType Directory -Force "$out/classes" | Out-Null
+javac -cp $classpath -sourcepath tools/heat-gui-renders -d "$out/classes" tools/heat-gui-renders/ControlPrototypes.java
+java '-Donly=dcs-flowsheet' '-Djava.awt.headless=true' '-Duser.language=en' -cp "$out/classes;$classpath" ControlPrototypes src/main/resources/assets/icheme/lang/en_us.json "$out/renders"
+```
 
 The process simulator's design sheets (`SimulatorPrototypes.java`, batch 2026-11-02-process-simulator, numbers from `tools/process-simulator/SampleFlowsheetProbe.java` and `LoopProbe.java`; finished sheets go to the main checkout's `research/2026-11-02-process-simulator/renders/`):
 
@@ -90,7 +103,19 @@ Flow basis: `SimulatorRender` draws in moles; add `-Dbasis=MASS` or `-Dbasis=VOL
 - `SimulatorIcons.java`: the simulator's equipment symbols as vector shapes, in three styles, drawn at any size.
 - `SimulatorSizing.java`: the Sizing tab. Its numbers come from `tools/process-simulator/sizing-sample.tsv`, which `SizingProbe` writes, so a sheet cannot drift from the probe.
 
+Use `-Donly=machine-motor-head` to render the motor’s Head setting in light and dark themes, including its scrolled readings.
+
+Use `-Donly=guide-items` with `GuiPrototypes` to render the Field Guide item browser in both themes, including wide and compact list, detail and filter states.
+
 ## History
+
+- 2026-12-06, batch 2026-12-04-test-world-pump-control (the alarm sound port): `GuiPrototypes.alarmBeaconWindow` draws the alarm beacon's screen at the heights that 464 by 254 and 320 by 240 windows give it (`alarm-beacon-sound-464x254`, `alarm-beacon-sound-320x240`), at the top and scrolled to the Sound group, in both themes. Run `-Donly=alarm-beacon -Dfocus=Sound` with Gson on the class path; `alarm-beacon-sound` shows the full column.
+
+- 2026-12-05: added the approved Field Guide Items split view and its compact and scrolled renders.
+
+- 2026-12-05, batch 2026-12-04-test-world-pump-control: `CoolingOverviewRender.java` shows one target-temperature field for induced draft and measured readings for both tower designs. Run `GuiPrototypes` with `-Donly=cooling-overview-built`.
+
+- 2026-12-05: the DCS Trends and picked instrument previews draw the chart scale and a sample's hover value through the shipped TrendPlot. The `instrument-hover` case scrolls the Flowsheet panel to show the chart at compact sizes.
 
 - 2026-12-02, batch 2026-12-01-control-system, brief 18: `GuiPrototypes.substationPages` (`-Donly=substation`, the class path with gson as for the vessel renders) draws the substation's page as shipped (`SubstationColumn`): charging, empty (NO POWER), a 630 MW one at its rating (OVER CAPACITY) and before the first view, at 790 by 524, 464 by 254 and 304 by 224 (the 320 by 240 window, scrolled to its end too), both themes.
 - 2026-10-28: written for the heat GUI task. First as SVG; changed to PNG because the in-app browser cannot open local files and PNGs can be read directly. Utility lines drawn after the parts, as the screen does (the kettle's bundle and weir lie inside the drum). Font 9 px, the game font's height; the kettle's bundle moved under the drum's label.
@@ -203,5 +228,14 @@ Flow basis: `SimulatorRender` draws in moles; add `-Dbasis=MASS` or `-Dbasis=VOL
 - 2026-12-02, batch 2026-12-01-control-system, brief 10: `DcsSheets.java` draws sheets 10 and 11 as shipped, the DCS console's Loops (`10-shipped-loops-<size>.png`, eight controllers, one a program, one with no data link; `10-shipped-reader-<size>.png`) and Tags (`11-shipped-tags-full|find|none-<size>.png`) through `DcsColumns`, at 464 by 254, 320 by 240 and 944 by 524, light and dark, with `-end` images scrolled to the page's end. Run `ControlPrototypes` with `-Donly=dcs` (class path as before, with the gson jar; compiled with `-sourcepath tools/heat-gui-renders`).
 - 2026-12-02, batch 2026-12-01-control-system, the DCS's Flowsheet page (design): `ControlPrototypes.flowsheetSheets` draws design sheet 16 with `-Donly=flowsheet` (`16-dcs-flowsheet.png`, nothing picked: the plant with instruments, controllers and an alarm, the panel listing alarms and controllers; `16-dcs-flowsheet-pump.png`, `-loop.png` and `-reading.png`, a picked equipment, controller and instrument with its trend; `16-dcs-flowsheet-464x254.png`, a small window at reading size; the owner's consolidation: tabs Flowsheet, Tags, Trends). The plant is the bundled crude unit example (`FlowsheetExamples`) through the shipped `SheetLayout`, `SheetPainter` and `SheetView`; the bubbles, signal lines and the panel are the sheet's own drawing. Class path as the other control sheets (the gson jar as a Windows path).
 - 2026-12-03, batch 2026-12-01-control-system, brief 17: `OperationPrototypes` draws `operation-held`, `operation-held-790x524` and `operation-held-320x240` (a controller holding the reflux at its saved value, the condenser 3 K warmer and the first draw 10 % up: the "Controller:" lines under the entries); `ProcessEquipmentOverviewRender` and `VesselOverviewRender` take `-Dheld=true` (the converter run at 0 and its rate held at the saved 48 L/min; the desalter's pressure held at the saved 14.21 bar and its wash ratio at 4.5 %). The vessel and process renders need gson on the class path; from PowerShell, quote each `-D` argument.
+- 2026-12-05: `WallSheets.java` draws the wall’s DCS source picker in both themes, including a disconnected saved source and its unlink action. `ControlPrototypes -Donly=wall` renders the regular and compact layouts.
 - 2026-12-03, batch 2026-12-01-control-system, brief 20: `WallSheets.java` draws sheet 20 as shipped, a display wall's face through `WallPainter` (128 px a panel, dark skin) on the crude unit example of sheet 16: layouts A, B and C on walls of 2 by 1, 4 by 2, 7 by 4 and 8 by 5 panels, with one alarm not acknowledged and with none (`20-wall-<a|b|c>-<cols>x<rows>[-alarm].png`), and each layout's hit list outlined at 4 by 2 (`20-wall-<a|b|c>-4x2-hits.png`). Step 5 adds the Wall page as shipped at 464 by 254 and 320 by 240, an editor's (layout B changed, not applied, reading 2 pressed) and a reader's, at its top and scrolled to its end, light and dark (`20-wall-page-<editor|reader>-<size>[-end]`), the wall's picture scaled on the glass through `ScaledCanvas`. Run `ControlPrototypes` with `-Donly=wall` (class path as `-Donly=dcs-flowsheet`'s).
 - 2026-12-03, batch 2026-12-01-control-system, brief 22: `ControlPageSheets.templateSheets` draws each Program page template as Use leaves it, picked and a value on every output, at zoom 1 (`Scene.fit` false; every other scene still fits), at 464 by 254 and 320 by 240, light and dark: `07-template-<name>-<size>.png`, alone with `-Donly=templates`. The heat sheets lose the duty mode: `ExchangerOverviewPrototypes` draws `shell-open-reader` in place of the shell duty case.
+- 2026-12-05, batch 2026-12-04-test-world-pump-control: `SimulatorRender -Donly=cooling-towers` draws the Heat palette, both water cooling tower doors and the induced-draft door scrolled to its readings, in light and dark at 790 x 524 and 464 x 254. It supplies illustrative readings without running the flowsheet.
+- 2026-12-05, batch 2026-12-04-test-world-pump-control: `SimulatorRender -Donly=furnace-ports` draws two separately fed coils, a drawn stream between the coils, and the furnace Design door in light and dark at 790 x 524 and 464 x 254. It uses illustrative readings and draws the compact door's scrolled end.
+- 2026-12-05, batch 2026-12-04-test-world-pump-control: `SimulatorRender -Donly=bundled-furnaces` opens the packaged Crude unit and Small crude unit and draws each full sheet and both furnace connections in both themes at 790 x 524 and 464 x 254. The preview reads the example resources directly and skips flowsheet execution.
+- 2026-12-05, batch 2026-12-04-test-world-pump-control: `ControlPrototypes -Donly=dcs-flowsheet` draws four named column products, a moved and selected diesel outlet, the wide Rename stream button, and a linked wall's mirrored flowsheet. The console views use both themes at 944 x 524, 464 x 254 and 320 x 240.
+- 2026-12-05, batch 2026-12-04-test-world-pump-control: The same command draws the selected stream's live readings and route controls (`stream-live`), the composition table at the end of the panel (`stream-composition`), and the two empty states (`stream-no-flow`, `stream-unavailable`). The compact renders open the stream panel and include its Back button. Values are illustrative and require no running plant.
+- 2026-12-06: the wall's own layout sheets removed with the dead layout code (codex GUI/runtime review). `WallSheets.java` keeps only the wall's source settings sheets (`20-wall-page-*`).
+- 2026-12-06, batch 2026-12-04-test-world-pump-control, DCS value display: an option sheet (a tool file since removed) drew three places for a console's values on its Flowsheet page and its linked wall: A a strip on the glass, B callouts at the sensors, C meters in the panel. The owner picked A, with the readings picked by Record and the wall's old facts kept inert. `ControlPrototypes -Donly=dcs-flowsheet` now draws `16-shipped-flowsheet-values[-instrument]-<size>` (the shipped `ValueStrip` at 944 by 524, 464 by 254 and 320 by 240, light and dark) and `16-shipped-flowsheet-values-wall-<5x3|2x1>` (the wall's strip through `WallPainter.mirror`).
+- 2026-12-07, batch 2026-12-07-contents-readings: `VesselOverviewRender` draws the Contents in two groups, Oil and Free water, on the desalter (`-Donly=vessel-overview-built-desalter`): `desalter-water` (the brine with a little oil), `desalter-sour` (the wash water as the column's sour water: hydrogen chloride 973 mg/kg, pH 1.57), `desalter-held` (the vessel's contents, both groups), each also `-minimum` (320 by 240), and `desalter-water-tall` with all three open. Scrolled to its end, a sheet with one open card shows that card's Contents' last rows. Run it as the other vessel renders, with gson on the class path.

@@ -1,8 +1,8 @@
 """Software preview of a display wall built from the display panel's block models.
 
 It reads the JSON models and sprites the game reads, places them as the blockstate's multipart rules do for a wall
-facing north (base on every panel, a trim on each edge with no neighbour, the lamp at the lower right corner), lays an
-optional picture half a pixel in front of the glass as `DisplayWallRenderer` does, and draws orthographic views with a
+facing north (with the rear service assembly on the lower-left panel seen from the front), lays an optional picture
+one logical display pixel in front of the glass as `DisplayWallRenderer` does, and draws orthographic views with a
 depth buffer and the game's face shades. It judges the look; it does not show the game's lighting.
 
 usage: wall_preview.py <assets/icheme> <out folder> <cols> <rows> [<picture.png> [<crop x,y,w,h>]]
@@ -52,11 +52,11 @@ class Scene:
             for face, f in e['faces'].items():
                 tex = self.sprite(m['textures'][f['texture'][1:]])
                 tl, tr, bl = (np.array(c) + at for c in corners(face, a, b))
-                self.quads.append((tl, tr, bl, tex, f['uv'], SHADE[face]))
+                self.quads.append((tl, tr, bl, tex, f.get('uv', (0, 0, 16, 16)), SHADE[face]))
 
     def picture(self, image, cols, rows):
         tex = np.asarray(image.convert('RGB'), dtype=np.float32)
-        z = 11.5 / 16
+        z = -1 / 128
         tl, tr, bl = np.array((cols, rows, z)), np.array((0, rows, z)), np.array((cols, 0, z))
         self.quads.append((tl, tr, bl, tex, None, 1.0))
 
@@ -64,12 +64,7 @@ class Scene:
         for c in range(cols):  # c from the viewer's left; the viewer's left is +x
             for r in range(rows):
                 at = np.array((cols - 1 - c, r, 0.0))
-                self.model('display_panel', at)
-                if c == 0: self.model('display_panel_bezel_left', at)
-                if c == cols - 1: self.model('display_panel_bezel_right', at)
-                if r == rows - 1: self.model('display_panel_bezel_up', at)
-                if r == 0: self.model('display_panel_bezel_down', at)
-                if r == 0 and c == cols - 1: self.model('display_panel_lamp', at)
+                self.model('display_panel_origin' if c == 0 and r == 0 else 'display_panel', at)
         if picture is not None: self.picture(picture, cols, rows)
 
     def render(self, yaw, pitch, scale, background=(24, 28, 32)):

@@ -20,7 +20,7 @@ public final class FieldGuideItem extends Item {
     @Override
     public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
         var stack = player.getItemInHand(hand);
-        if (level.isClientSide()) com.wormzjl.icheme.client.gui.tutorial.GuideClient.open();
+        if (level.isClientSide()) com.wormzjl.icheme.ClientHooks.client().openGuide();
         return InteractionResultHolder.sidedSuccess(stack, level.isClientSide());
     }
 }

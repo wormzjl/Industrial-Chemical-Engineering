@@ -10,9 +10,18 @@ import org.jetbrains.annotations.Nullable;
  * what the constructor can build: {@link #shape} is what Send to block stores, and a size it refuses reads red in {@link #built}, so
  * a rate function never throws for a Fixed size. Every number a rating reads comes from the shape's own laws.
  */
-public sealed interface UnitSize permits PumpSizing.Size, PumpSizing.Plunger, ExchangerSizing.Size, AirCoolerSizing.Size, HeaterSizing.Size, CompressorSizing.Size, DrumSizing.Size, TankSizing.Size, ValveSizing.Size, ColumnSizing.Size, EjectorSizing.Size, TurbineSizing.Size, FlareSizing.Size, StillSizing.Size, ChimneySizing.Size, DesalterSizing.Size, VacuumPumpSizing.Size, PrimeMoverSizing.Size {
+public sealed interface UnitSize permits PumpSizing.Size, PumpSizing.Plunger, ExchangerSizing.Size, AirCoolerSizing.Size, HeaterSizing.Size, CompressorSizing.Size, DrumSizing.Size, TankSizing.Size, ValveSizing.Size, ColumnSizing.Size, EjectorSizing.Size, TurbineSizing.Size, FlareSizing.Size, StillSizing.Size, ChimneySizing.Size, DesalterSizing.Size, VacuumPumpSizing.Size, PrimeMoverSizing.Size, CoolingTowerSizing.Size {
     /** The shape one of these builds, null for a unit the constructor has no kind for. Throws {@link IllegalArgumentException} for a size it refuses. */
     @Nullable EquipmentShape shape();
+
+    /**
+     * Whether this size is a sizing fact: Auto's proposal that Size all keeps, or the size a Fixed item holds. False for a size
+     * that follows from the sheet alone: a column's (its door's diameter), a valve's (its inlet line's bore) and a cooling
+     * tower's (its tile's geometry). Such a size is never written to the sheet's sizing facts.
+     */
+    default boolean fact() {
+        return true;
+    }
 
     /** How many stand in parallel on the row (D16). */
     default int count() {
@@ -26,11 +35,7 @@ public sealed interface UnitSize permits PumpSizing.Size, PumpSizing.Plunger, Ex
 
     /** Every main size of {@code kind} the constructor offers, smallest first, each on its grid. */
     static double[] grid(EquipmentShape.Kind kind) {
-        var design = UnitDesign.of(kind);
-        int steps = (int) Math.round((design.maxSize() - design.minSize()) / design.sizeStep());
-        double[] sizes = new double[steps + 1];
-        for (int step = 0; step <= steps; step++) sizes[step] = UnitDesign.of(kind).snap(design.minSize() + step * design.sizeStep());
-        return sizes;
+        return UnitDesign.of(kind).sizes().stream().mapToDouble(Double::doubleValue).toArray();
     }
 
     /** {@code size}'s shape, null if the constructor refuses it. */

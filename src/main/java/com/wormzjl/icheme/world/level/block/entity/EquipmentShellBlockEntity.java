@@ -56,6 +56,9 @@ import java.util.WeakHashMap;
 public final class EquipmentShellBlockEntity extends ModelledBlockEntity implements com.wormzjl.icheme.runtime.instrument.Instrument.Holder, FluidView.Receiver {
     /** Model data read by the shell model while the chunk is meshed. */
     public static final ModelProperty<ShapeRasterizer.CellKey> CELL = new ModelProperty<>();
+    public static final ModelProperty<Integer> NOZZLE_PAINT = new ModelProperty<>();
+    public static final int FIRST_NOZZLE_TINT = 2;
+    private static final int[] BARE_NOZZLES = {};
     /** A saved cell or box beyond this many cells along any side is corrupt (the largest unit is under 100). */
     private static final int MAX_CELL = 512;
     /** The cell's tag for the layout it was placed by (batch 2026-11-13-codebase-review, E20): {@link ShapeRasterizer#layoutRevision}. */
@@ -63,6 +66,9 @@ public final class EquipmentShellBlockEntity extends ModelledBlockEntity impleme
     private @Nullable EquipmentShape shape;
     private int cellX, cellY, cellZ;
     private long nozzles;
+    /** Connected line finishes from the update tag, with two channels per local nozzle slot. */
+    private int[] nozzleFinishes = BARE_NOZZLES;
+    private int nozzlePaintMask;
     /** The vessel's paint, the same on every cell; the client tints the cell's painted parts with it. */
     private Paint paint = Paint.DEFAULT;
     /**
@@ -228,8 +234,8 @@ public final class EquipmentShellBlockEntity extends ModelledBlockEntity impleme
      * them, a floating-roof tank's node cell for the client that draws its roof, and a nozzle's cell for the laying tool.
      */
     private void trackMoving() {
-        if(level!=null&&level.isClientSide())com.wormzjl.icheme.client.MoverSounds.track(this);
-        if(level!=null&&level.isClientSide())com.wormzjl.icheme.client.DriverSounds.track(this);if(level!=null&&level.isClientSide())com.wormzjl.icheme.client.fx.state.ProcessStates.track(this);
+        if(level!=null&&level.isClientSide())com.wormzjl.icheme.ClientHooks.client().moverTracked(this);
+        if(level!=null&&level.isClientSide())com.wormzjl.icheme.ClientHooks.client().shellTracked(this);
         moving = new int[0];
         CLIENT_MOVING.remove(this);
         CLIENT_TANKS.remove(this);
@@ -307,22 +313,22 @@ public final class EquipmentShellBlockEntity extends ModelledBlockEntity impleme
 
     @Override
     public void setRemoved() {
-        super.setRemoved();com.wormzjl.icheme.runtime.instrument.InstrumentHosts.unloaded(this);if(level!=null&&level.isClientSide())com.wormzjl.icheme.client.InstrumentRenderer.forget(worldPosition);
+        super.setRemoved();com.wormzjl.icheme.runtime.instrument.InstrumentHosts.unloaded(this);if(level!=null&&level.isClientSide())com.wormzjl.icheme.ClientHooks.client().instrumentsForgotten(worldPosition);
         released();
     }
 
     /** Unloaded or removed: publications stop marking the drum; the client stops moving its parts. */
     private void released() {
         com.wormzjl.icheme.runtime.instrument.InstrumentHosts.unloaded(this);
-        if(level!=null&&level.isClientSide())com.wormzjl.icheme.client.InstrumentRenderer.forget(worldPosition);
-        if(level!=null&&level.isClientSide())com.wormzjl.icheme.client.MoverSounds.forget(this);
-        if(level!=null&&level.isClientSide())com.wormzjl.icheme.client.DriverSounds.forget(this);if(level!=null&&level.isClientSide())com.wormzjl.icheme.client.fx.state.ProcessStates.forget(this);
+        if(level!=null&&level.isClientSide())com.wormzjl.icheme.ClientHooks.client().instrumentsForgotten(worldPosition);
+        if(level!=null&&level.isClientSide())com.wormzjl.icheme.ClientHooks.client().moverForgotten(this);
+        if(level!=null&&level.isClientSide())com.wormzjl.icheme.ClientHooks.client().shellForgotten(this);
         CLIENT_MOVING.remove(this);
         CLIENT_TANKS.remove(this);
         CLIENT_PORTS.remove(this);
         CLIENT_NAMED.remove(this);
         leaveStructure();
-        if (level != null && level.isClientSide()) com.wormzjl.icheme.client.WallWeeps.forget(this);
+        if (level != null && level.isClientSide()) com.wormzjl.icheme.ClientHooks.client().weepsForgotten(this);
         if (level != null) FloatingRoofs.of(level).remove(worldPosition);
         if (identity != 0 && level instanceof ServerLevel serverLevel && serverLevel.getServer().isSameThread())
             FluidWorldAuthority.find(serverLevel.getServer()).ifPresent(world -> world.deviceUnloaded(identity));
@@ -491,6 +497,15 @@ public final class EquipmentShellBlockEntity extends ModelledBlockEntity impleme
         return paint;
     }
 
+    public int nozzleFinish(int index) {
+        return index >= 0 && index < nozzleFinishes.length ? nozzleFinishes[index] : Paint.BARE;
+    }
+
+    /** Which nozzle channels use the painted sprite rather than the default finish. */
+    public int nozzlePaintMask() {
+        return nozzlePaintMask;
+    }
+
     /** The structure's name, empty when it has none. */
     public String name() {
         return name;
@@ -577,6 +592,11 @@ public final class EquipmentShellBlockEntity extends ModelledBlockEntity impleme
         shape = null;
         key = null;
         paint = Paint.DEFAULT;
+        nozzleFinishes = tag.contains("NozzleFinishes", net.minecraft.nbt.Tag.TAG_INT_ARRAY)
+                ? tag.getIntArray("NozzleFinishes") : BARE_NOZZLES;
+        nozzlePaintMask = 0;
+        for (int i = 0; i < nozzleFinishes.length; i++)
+            if (nozzleFinishes[i] != Paint.BARE) nozzlePaintMask |= 1 << i;
         name = DeviceNames.read(tag, "equipment_compat at=" + worldPosition.toShortString());
         layoutRevision = EquipmentRefresh.STALE;
         box = new int[3];
@@ -871,6 +891,10 @@ public final class EquipmentShellBlockEntity extends ModelledBlockEntity impleme
     public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
         var tag = new CompoundTag();instruments.write(tag);
         write(tag);
+        if (level instanceof ServerLevel server) {
+            var finishes = EquipmentStructure.nozzleFinishes(server, this);
+            if (finishes.length != 0) tag.putIntArray("NozzleFinishes", finishes);
+        }
         if(identity!=0)tag.putLong("FluidIdentity",identity);
         // A weeping wall (batch 2026-11-16-fouling-corrosion, WP4): presentation only, never saved.
         if (!weeps.isEmpty()) tag.putBoolean("Weeping", true);
@@ -882,13 +906,15 @@ public final class EquipmentShellBlockEntity extends ModelledBlockEntity impleme
         trackMoving();
         trackRoof();
         if (level != null && level.isClientSide()) {
-            if (weeping) com.wormzjl.icheme.client.WallWeeps.track(this);
-            else com.wormzjl.icheme.client.WallWeeps.forget(this);
+            if (weeping) com.wormzjl.icheme.ClientHooks.client().weepsTracked(this);
+            else com.wormzjl.icheme.ClientHooks.client().weepsForgotten(this);
         }
     }
 
     @Override
     public ModelData getModelData() {
-        return key == null ? ModelData.EMPTY : ModelData.of(CELL, key);
+        if (key == null) return ModelData.EMPTY;
+        if (nozzlePaintMask == 0) return ModelData.of(CELL, key);
+        return ModelData.builder().with(CELL, key).with(NOZZLE_PAINT, nozzlePaintMask).build();
     }
 }

@@ -157,9 +157,9 @@ final class CompressorDesign extends UnitDesign {
             distancePiece(u, g1, p1, sx, yc, z, piece, c.pieceLength() > 1.1 ? 2 : 1, b, c.stroke(), (k / 2) / (double) throwCount);
             // The cylinder: crank-end flange, body, head flange with its studs, head cover; the clearance pocket and its wheel.
             var fx = Frame.of(new double[]{xb, yc, z}, 0, sx);
-            u.mesh.cylinder(fx, cyl / 2 + .05, -lc / 2 - .06, -lc / 2 + .02, n, Material.FLANGE);
+            u.mesh.cylinder(fx, cyl / 2 + .05, -lc / 2 - .06, -lc / 2 + .02, n, Material.COMPRESSOR_FRAME);
             u.mesh.prism(fx, cyl / 2, -lc / 2 + .02, lc / 2, n, Material.COMPRESSOR_FRAME);
-            u.mesh.cylinder(fx, cyl / 2 + .03, lc / 2, lc / 2 + .07, n, Material.FLANGE);
+            u.mesh.cylinder(fx, cyl / 2 + .03, lc / 2, lc / 2 + .07, n, Material.COMPRESSOR_FRAME);
             u.mesh.bolts(fx, Math.min(cyl, PipeSizes.MAX_OUTSIDE), .35 * cyl, cyl / 2 + .03, lc / 2 + .07, 1, Material.BOLT);
             u.mesh.cylinder(fx, .42 * cyl, lc / 2 + .07, lc / 2 + .12, n, Material.COMPRESSOR_FRAME);
             if (pocket > 0) {
@@ -183,11 +183,16 @@ final class CompressorDesign extends UnitDesign {
                         u.mesh.cylinder(cf, cap, cyl / 2 - .04, cyl / 2 + capHeight, 12, Material.FLANGE);
                     }
             // The necks to the bottles; the outboard support under the head.
-            var up = Frame.of(new double[]{xb, 0, z}, 1, 1);
-            pipework.prism(up, neck, yc + cyl / 2 - .05, ysb - .45 * ds, 12, Material.PIPE);
+            var connectionAxis = new double[]{xb, 0, z};
+            var up = Frame.of(connectionAxis, 1, 1);
+            double suctionStart = yc + cyl / 2 - .05, suctionEnd = ysb - .45 * ds;
+            pipework.prism(up, neck, suctionStart, suctionEnd, 12, Material.PIPE);
             pipework.ring(up, neck, 1.6 * neck, yc + cyl / 2 + .05, yc + cyl / 2 + .09, 12, 3, Material.FLANGE);
-            pipework.prism(up, neck, ydb + .45 * dd, yc - cyl / 2 + .05, 12, Material.PIPE);
+            double dischargeStart = ydb + .45 * dd, dischargeEnd = yc - cyl / 2 + .05;
+            pipework.prism(up, neck, dischargeStart, dischargeEnd, 12, Material.PIPE);
             pipework.ring(up, neck, 1.6 * neck, yc - cyl / 2 - .09, yc - cyl / 2 - .05, 12, 3, Material.FLANGE);
+            u.pipeSolid(neck, up.along(suctionStart), up.along(suctionEnd));
+            u.pipeSolid(neck, up.along(dischargeStart), up.along(dischargeEnd));
             double xs = xb + sx * (lc / 2 + .04);
             u.box(new double[]{xs - .04, .03, z - .2 * cyl}, new double[]{xs + .04, yc - .4 * cyl, z + .2 * cyl}, Material.STEELWORK, true);
             u.box(new double[]{xs - .12, 0, z - .2 * cyl - .06}, new double[]{xs + .12, .03, z + .2 * cyl + .06}, Material.STEELWORK, false);
@@ -212,12 +217,14 @@ final class CompressorDesign extends UnitDesign {
         // suction bottles, the inlet on top of its middle; the discharge header from both discharge bottles' front heads,
         // the outlet at the front of its middle.
         double xl = a - c.out(), xr = a + c.out(), zh = Math.ceil(lo + .1 + hs / 2 - .5) + .5, yh = Math.ceil(ysb + ds / 2 + .2 + hs / 2 - .5) + .5, into = ysb + .3 * ds;
-        u.header(hs, new double[]{xl, into, zh}, new double[]{xl, yh, zh}, new double[]{xr, yh, zh}, new double[]{xr, into, zh});
-        u.nozzles.add(ProcessUnit.radial(Role.SUCTION, a, yh, hs / 2, ProcessUnit.sides(hs), zh, 1, ColumnStructure.size(hs, hs)));
+        u.header(hs, Role.SUCTION, new double[]{xl, into, zh}, new double[]{xl, yh, zh}, new double[]{xr, yh, zh}, new double[]{xr, into, zh});
+        u.rootedNozzle(ProcessUnit.radial(Role.SUCTION, a, yh, hs / 2, ProcessUnit.sides(hs), zh, 1,
+                ColumnStructure.size(hs, hs)), .35 * hs, Material.PIPE);
         double head = lo - .7 * depth;
-        u.header(hd, new double[]{xl, ydb, head}, new double[]{xl, ydb, zd}, new double[]{xr, ydb, zd}, new double[]{xr, ydb, head});
+        u.header(hd, Role.DISCHARGE, new double[]{xl, ydb, head}, new double[]{xl, ydb, zd}, new double[]{xr, ydb, zd}, new double[]{xr, ydb, head});
         double start = zd + .03, face = Math.floor(zd - hd / 2 - ProcessUnit.NECK);
-        u.nozzles.add(new Nozzle(Role.DISCHARGE, new double[]{a, ydb, start}, 2, -1, start - face, ColumnStructure.size(hd, hd), 0));
+        u.rootedNozzle(new Nozzle(Role.DISCHARGE, new double[]{a, ydb, start}, 2, -1, start - face,
+                ColumnStructure.size(hd, hd), 0), .25 * hd, Material.PIPE);
         // The shaft end uses the pumps' coupling and guard. A large torque-sized hub needs a shelf below the table top
         // to enclose its underside without raising the crankshaft or moving the existing shaft and process connections.
         double rpm = UnitRatings.compressorSpeed(b), rs = ProcessUnit.shaftRadius(1000 * UnitRatings.compressorPower(b, throwCount), rpm);

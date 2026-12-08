@@ -54,6 +54,6 @@ public final class EquipmentInfoItem extends Item {
 
     /** Client only. Opens the Field Guide at the kind's own page (batch 2026-11-12-tutorial-system, P5). */
     private static void openGuide(EquipmentShape.Kind kind) {
-        com.wormzjl.icheme.client.gui.tutorial.GuideClient.openPage(EquipmentInfo.itemId(kind));
+        com.wormzjl.icheme.ClientHooks.client().openGuidePage(EquipmentInfo.itemId(kind));
     }
 }

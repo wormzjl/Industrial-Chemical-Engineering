@@ -75,6 +75,11 @@ public class SizingCoverageTest {
         out.add(new com.wormzjl.icheme.science.flowsheet.sizing.PrimeMoverSizing.Size(com.wormzjl.icheme.science.machine.PrimeMover.Family.ENGINE, 3, false));
         out.add(new com.wormzjl.icheme.science.flowsheet.sizing.PrimeMoverSizing.Size(com.wormzjl.icheme.science.machine.PrimeMover.Family.GAS_TURBINE, 4, true));
         out.add(new ValveSizing.Size(.3));
+        // The cooling towers, each at a geometry its tile can hold: two induced cells across two rows, and a natural shell.
+        out.add(new com.wormzjl.icheme.science.flowsheet.sizing.CoolingTowerSizing.Size(EquipmentShape.Kind.INDUCED_DRAFT_COOLING_TOWER, 10, 2,
+                new com.wormzjl.icheme.science.equipment.TowerBank(2, 2)));
+        out.add(new com.wormzjl.icheme.science.flowsheet.sizing.CoolingTowerSizing.Size(EquipmentShape.Kind.NATURAL_DRAFT_COOLING_TOWER, 60,
+                com.wormzjl.icheme.science.fluid.network.CoolingTower.naturalHeight(60), com.wormzjl.icheme.science.equipment.TowerBank.ONE));
         // The Pump tile's plunger pump (batch 2026-11-15-supercritical-fluids, S8), last: ConstructorColumnTest reads the samples by index.
         out.add(new PumpSizing.Plunger(2));
         return out;

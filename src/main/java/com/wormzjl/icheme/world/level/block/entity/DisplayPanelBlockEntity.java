@@ -98,8 +98,8 @@ public final class DisplayPanelBlockEntity extends BlockEntity implements DataPo
         if (level instanceof ServerLevel server)
             FluidWorldAuthority.find(server.getServer()).ifPresent(w -> w.controls().wallLoaded(this));
         else if (level != null) {
-            com.wormzjl.icheme.client.DataControlRenderer.loaded(this);
-            com.wormzjl.icheme.client.DisplayWallClient.loaded(this);
+            com.wormzjl.icheme.ClientHooks.client().socketLoaded(this);
+            com.wormzjl.icheme.ClientHooks.client().wallPanelLoaded(this);
         }
     }
 
@@ -107,8 +107,8 @@ public final class DisplayPanelBlockEntity extends BlockEntity implements DataPo
     public void setRemoved() {
         super.setRemoved();
         if (level != null && level.isClientSide()) {
-            com.wormzjl.icheme.client.DataControlRenderer.unloaded(this);
-            com.wormzjl.icheme.client.DisplayWallClient.unloaded(this);
+            com.wormzjl.icheme.ClientHooks.client().socketUnloaded(this);
+            com.wormzjl.icheme.ClientHooks.client().wallPanelUnloaded(this);
         }
     }
 
@@ -158,8 +158,8 @@ public final class DisplayPanelBlockEntity extends BlockEntity implements DataPo
     public void handleUpdateTag(CompoundTag tag, HolderLookup.Provider provider) {
         loadAdditional(tag, provider);
         if (level != null) {
-            com.wormzjl.icheme.client.DataControlRenderer.loaded(this);
-            com.wormzjl.icheme.client.DisplayWallClient.loaded(this);
+            com.wormzjl.icheme.ClientHooks.client().socketLoaded(this);
+            com.wormzjl.icheme.ClientHooks.client().wallPanelLoaded(this);
         }
     }
 }

@@ -5,6 +5,7 @@ import com.wormzjl.icheme.runtime.assembly.AssemblyService;
 import com.wormzjl.icheme.runtime.assembly.AssemblyStore;
 import com.wormzjl.icheme.runtime.fluid.FluidWorldAuthority;
 import com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology;
+import com.wormzjl.icheme.runtime.fluid.WorldTopologyLedger.LinePaint;
 import com.wormzjl.icheme.science.assembly.AssemblyReport.State;
 import com.wormzjl.icheme.science.assembly.ColumnBlueprint;
 import com.wormzjl.icheme.science.equipment.ColumnComponents;
@@ -30,6 +31,7 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Block;
 import org.jetbrains.annotations.Nullable;
 import java.util.*;
+import java.util.function.Predicate;
 import com.mojang.authlib.GameProfile;
 import com.wormzjl.icheme.IChemE;
 import com.wormzjl.icheme.registry.ModItems;
@@ -73,7 +75,6 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
 import net.neoforged.neoforge.common.util.FakePlayerFactory;
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumMap;
@@ -103,6 +104,8 @@ public final class PlantBuilder {
     private boolean removing;
     public final FluidWorldAuthority world;
     public final BlockPos base, low, high;
+    private final Paint equipmentPaint;
+    private final @Nullable LinePaint pipePaint;
     public final List<Vessel> structures = new ArrayList<>();
     public final LinkedHashSet<BlockPos> devices = new LinkedHashSet<>();
     public final Set<BlockPos> reserved = new HashSet<>();
@@ -124,11 +127,17 @@ public final class PlantBuilder {
      * {@code base} in the same box; nothing of the plant reads a GameTest's helper.
      */
     public PlantBuilder(ServerLevel level, BlockPos base, BlockPos below, BlockPos above) {
+        this(level, base, below, above, Paint.DEFAULT, null);
+    }
+
+    PlantBuilder(ServerLevel level, BlockPos base, BlockPos below, BlockPos above, Paint equipmentPaint, @Nullable LinePaint pipePaint) {
         this.level = level;
         world = FluidWorldAuthority.find(level.getServer()).orElseThrow();
         this.base = base;
         low = base.offset(below);
         high = base.offset(above);
+        this.equipmentPaint = equipmentPaint;
+        this.pipePaint = pipePaint;
     }
 
     /** Holds the plant's chunks loaded while it is built and checked: a claim of the test world's ledger ({@link ForcedChunks}). */
@@ -307,7 +316,7 @@ public final class PlantBuilder {
 
     public Vessel place(EquipmentShape shape, int dx, int dy, int dz) {
         var origin = base.offset(dx, dy, dz);
-        EquipmentStructure.place(level, origin, shape, Paint.DEFAULT, Integer.MAX_VALUE);
+        EquipmentStructure.place(level, origin, shape, equipmentPaint, Integer.MAX_VALUE);
         var vessel = new Vessel(origin, shape);
         structures.add(vessel);
         for (var p : ShapeRasterizer.ports(shape)) reserved.add(origin.offset(p.cell().x() + p.dx(), p.cell().y() + p.dy(), p.cell().z() + p.dz()));
@@ -419,7 +428,12 @@ public final class PlantBuilder {
         // shape updates, which neither redraw its faces nor tell the nozzle beside it (NOZZLE_JOIN_REVIEW.md, the trace).
         var state = ModBlocks.FLUID_PIPE.get().defaultBlockState();
         var facing = PhysicalFluidTopology.Direction.valueOf(state.getValue(FluidDeviceBlock.FACING).name());
-        level.setBlock(at, FluidDeviceBlock.withFaces(state, world.placedFaces(position(at), TopologyCompiler.Kind.PIPE, facing)), Block.UPDATE_ALL);
+        var connected = FluidDeviceBlock.withFaces(state, world.placedFaces(position(at), TopologyCompiler.Kind.PIPE, facing));
+        if (level.setBlock(at, connected, Block.UPDATE_ALL) && pipePaint != null
+                && level.getBlockEntity(at) instanceof FluidDeviceBlockEntity pipe) {
+            world.paint(pipe.fluidIdentity(), pipePaint.primary(), pipePaint.secondary());
+            pipe.applyLinePaint(pipePaint);
+        }
         devices.add(at.immutable());
     }
 
@@ -626,7 +640,7 @@ public final class PlantBuilder {
 
     /**
      * A cable of {@code medium} through {@code ports} in order: each leg the shortest run of free cells inside the plant's box,
-     * a cable block in each cell with joints to its neighbours on the run and its socket's joint where a port's cell is, as
+     * preferring fewer bends and straight socket approaches. A cable block in each cell connects to its neighbours and sockets, as
      * the laying tool leaves a line. A cell that already holds a cable of {@code medium} (a second cable to a socket already
      * cabled) keeps its joints and sockets and takes the new run's, as the laying tool joins a run to a standing cable: a new
      * block there replaced it and cut the first cable off its socket. Returns each cell's cable fact, in order.
@@ -643,7 +657,9 @@ public final class PlantBuilder {
             // Nor through another port's cell, which its own legs reach.
             for (var p : ports) taken.add(p.cell());
             taken.remove(ports.get(i + 1).cell());
-            var leg = cableRoute(plant, ports.get(i).cell(), ports.get(i + 1).cell(), taken, medium);
+            var from = ports.get(i);
+            var to = ports.get(i + 1);
+            var leg = cableRoute(plant, from.cell(), to.cell(), taken, medium, from.face().getOpposite(), to.face());
             if (!path.isEmpty()) leg.removeFirst();
             path.addAll(leg);
         }
@@ -691,9 +707,7 @@ public final class PlantBuilder {
 
     /** The shortest run of air cells from {@code from} to {@code to} inside the plant's box, past no pipe or structure and none of {@code taken}. */
     public static List<BlockPos> cableRoute(PlantBuilder plant, BlockPos from, BlockPos to, Set<BlockPos> taken) {
-        var path = route(plant, from, to, taken, null);
-        if (path == null) throw new IllegalStateException("No free cable path from " + from.toShortString() + " to " + to.toShortString());
-        return path;
+        return cableRoute(plant, from, to, taken, null, null, null);
     }
 
     /**
@@ -702,35 +716,35 @@ public final class PlantBuilder {
      * such as the test world's monitoring station).
      */
     public static List<BlockPos> cableRoute(PlantBuilder plant, BlockPos from, BlockPos to, Set<BlockPos> taken, CableMedium medium) {
-        var path = route(plant, from, to, taken, null);
-        if (path == null) path = route(plant, from, to, taken, medium);
+        return cableRoute(plant, from, to, taken, medium, null, null);
+    }
+
+    private static List<BlockPos> cableRoute(
+            PlantBuilder plant, BlockPos from, BlockPos to, Set<BlockPos> taken,
+            @Nullable CableMedium medium, @Nullable Direction start, @Nullable Direction finish) {
+        var path = routeCable(plant, from, to, taken, null, start, finish);
+        if (path == null && medium != null) path = routeCable(plant, from, to, taken, medium, start, finish);
         if (path == null) throw new IllegalStateException("No free cable path from " + from.toShortString() + " to " + to.toShortString());
         return path;
     }
 
-    /** The shortest run, through air cells and (where {@code through} is not null) cables of that medium; null where none reaches. */
-    private static @Nullable List<BlockPos> route(PlantBuilder plant, BlockPos from, BlockPos to, Set<BlockPos> taken, @Nullable CableMedium through) {
-        var previous = new HashMap<BlockPos, BlockPos>();
-        var queue = new ArrayDeque<BlockPos>();
-        previous.put(from, from);
-        queue.add(from);
-        while (!queue.isEmpty()) {
-            var cell = queue.removeFirst();
-            if (cell.equals(to)) {
-                var path = new ArrayList<BlockPos>();
-                for (var c = to; !c.equals(from); c = previous.get(c)) path.addFirst(c);
-                path.addFirst(from);
-                return path;
-            }
-            for (var d : Direction.values()) {
-                var next = cell.relative(d);
-                if (previous.containsKey(next) || !plant.inside(next) || next.getY() < plant.base.getY()) continue;
-                if (!next.equals(to) && (!passable(plant, next, through) || taken.contains(next) || plant.reserved.contains(next))) continue;
-                previous.put(next, cell);
-                queue.addLast(next);
-            }
-        }
-        return null;
+    private static @Nullable List<BlockPos> routeCable(
+            PlantBuilder plant, BlockPos from, BlockPos to, Set<BlockPos> taken,
+            @Nullable CableMedium through, @Nullable Direction start, @Nullable Direction finish) {
+        if (!from.equals(to) && (!plant.inside(to) || to.getY() < plant.base.getY())) return null;
+        return shortestCableRoute(from, to, start, finish, next -> plant.inside(next)
+                && next.getY() >= plant.base.getY() && !taken.contains(next) && !plant.reserved.contains(next)
+                && passable(plant, next, through));
+    }
+
+    /** Find the shortest distance first, then compare bends only on paths with that distance. */
+    static @Nullable List<BlockPos> shortestCableRoute(BlockPos from, BlockPos to,
+            @Nullable Direction start, @Nullable Direction finish, Predicate<BlockPos> free) {
+        if (from.equals(to)) return new ArrayList<>(List.of(from));
+        var socketFaces = new HashMap<BlockPos, Set<Direction>>();
+        if (start != null) socketFaces.put(from, Set.of(start.getOpposite()));
+        if (finish != null) socketFaces.put(to, Set.of(finish));
+        return CableTree.shortestRun(Set.of(from), Set.of(to), socketFaces, next -> next.equals(to) || free.test(next));
     }
 
     private static boolean passable(PlantBuilder plant, BlockPos cell, @Nullable CableMedium through) {

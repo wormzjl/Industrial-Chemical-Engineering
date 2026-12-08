@@ -1,6 +1,5 @@
 package com.wormzjl.icheme.client.gui.control;
 
-import com.wormzjl.icheme.client.gui.common.DcsColumns;
 import com.wormzjl.icheme.client.gui.common.HeatControlColumn;
 import com.wormzjl.icheme.client.gui.common.kit.Rect;
 import com.wormzjl.icheme.runtime.control.PlantSheet;
@@ -8,18 +7,20 @@ import com.wormzjl.icheme.runtime.control.WallFacts;
 import com.wormzjl.icheme.runtime.instrument.Sensor;
 import com.wormzjl.icheme.science.control.Dimension;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
 
 /**
  * A display wall's view as the server sends it (control system brief 20, sections 4.2 and 4.3: {@code ControlPublication}'s
- * wall view) read into what {@link WallPainter} draws, in the looking client's units and language: the bubbles' values and tones
- * as the console's Flowsheet page shows them, the chosen readings as readouts, the alarm line as the console's status line reads
- * it, the alarms not acknowledged first, the plotted readings' points. No Minecraft class beyond the tag.
+ * linked view, a mirror of its DCS terminal's current page) read into what {@link WallPainter#mirror} draws of a Flowsheet page,
+ * in the looking client's units and language: the bubbles' values and tones as the console's Flowsheet page shows them, the alarm
+ * line as the console's status line reads it, the framed part of the sheet, the console's values. No Minecraft class beyond the tag.
  */
 public final class WallViews {
     private WallViews() {}
@@ -34,26 +35,18 @@ public final class WallViews {
         }
     }
 
-    /** {@code view} read for the painter; the facts' layout, title, readings and framed part replaced by {@code facts} where given (the Wall page's draft). */
-    public static WallView of(CompoundTag view, @Nullable WallFacts facts, ProgramUnits u, HeatControlColumn.Texts t) {
-        var f = facts != null ? facts : facts(view);
-        var layout = f == null ? WallFacts.Layout.SHEET_READINGS : f.layout();
-        var alarms = view.getList("alarms", Tag.TAG_COMPOUND);
+    /** {@code view} read for the painter. */
+    public static WallView of(CompoundTag view, ProgramUnits u, HeatControlColumn.Texts t) {
         var alarmByInstance = new HashMap<String, Integer>();
-        var lines = new ArrayList<WallView.Alarm>();
-        var open = new ArrayList<WallView.Alarm>();
-        var acknowledged = new ArrayList<WallView.Alarm>();
-        for (var a : alarms) {
+        var open = new ArrayList<String>();
+        for (var a : view.getList("alarms", Tag.TAG_COMPOUND)) {
             var tag = (CompoundTag) a;
             boolean ack = tag.getBoolean("acknowledged");
-            String key = tag.hasUUID("instance") ? tag.getUUID("instance").toString() : "";
-            if (!key.isEmpty()) alarmByInstance.merge(key, ack ? 3 : 2, Math::min);
-            (ack ? acknowledged : open).add(new WallView.Alarm(key, words(tag, t), ack));
+            if (tag.hasUUID("instance")) alarmByInstance.merge(tag.getUUID("instance").toString(), ack ? 3 : 2, Math::min);
+            if (!ack) open.add(words(tag, t));
         }
-        lines.addAll(open);
-        lines.addAll(acknowledged);
-        String line = open.isEmpty() ? "" : open.size() == 1 ? t.get("control.flowsheet.status.unacknowledged", open.getFirst().line())
-                : t.get("control.flowsheet.status.unacknowledged.many", open.size(), open.getFirst().line());
+        String line = open.isEmpty() ? "" : open.size() == 1 ? t.get("control.flowsheet.status.unacknowledged", open.getFirst())
+                : t.get("control.flowsheet.status.unacknowledged.many", open.size(), open.getFirst());
 
         PlantSheet plant = null;
         var shown = new HashMap<String, PlantOverlay.Shown>();
@@ -75,33 +68,47 @@ public final class WallViews {
                 }
         }
 
-        var readouts = new ArrayList<WallView.Readout>();
-        for (var r : view.getList("readings", Tag.TAG_COMPOUND)) {
-            var row = (CompoundTag) r;
-            String key = row.hasUUID("instance") ? row.getUUID("instance").toString() : "";
+        var f = facts(view);
+        Rect framed = f == null || f.view() == null ? null : new Rect(f.view().x(), f.view().y(), f.view().width(), f.view().height());
+        var values = readouts(tags(view.getList("values", Tag.TAG_COMPOUND)), tags(view.getList("alarms", Tag.TAG_COMPOUND)), u, t);
+        return new WallView(plant, shown, line, framed, values);
+    }
+
+    private static List<CompoundTag> tags(ListTag list) {
+        var out = new ArrayList<CompoundTag>();
+        for (var e : list) out.add((CompoundTag) e);
+        return out;
+    }
+
+    /**
+     * A console's recorded readings' rows (its view's {@code recorded}, a wall's {@code values}) as readouts, in their order, in the
+     * client's units: a reading in alarm with its alarm's word and tone (2 not acknowledged, 3 acknowledged), one with no signal
+     * muted, one no longer on the network with the gone word; a bar where the row has a span.
+     */
+    public static List<ValueStrip.Readout> readouts(List<CompoundTag> rows, List<CompoundTag> alarms, ProgramUnits u, HeatControlColumn.Texts t) {
+        var out = new ArrayList<ValueStrip.Readout>();
+        for (var row : rows) {
+            if (!row.hasUUID("instance")) continue;
+            String key = row.getUUID("instance").toString();
+            int alarm = 0;
+            String mode = "";
+            for (var a : alarms)
+                if (a.hasUUID("instance") && a.getUUID("instance").toString().equals(key)) {
+                    int tone = a.getBoolean("acknowledged") ? 3 : 2;
+                    if (alarm == 0 || tone < alarm) {
+                        alarm = tone;
+                        mode = a.hasUUID("panel") ? a.getString("text") : t.get("control.alarm." + a.getString("alarm").toLowerCase(Locale.ROOT));
+                    }
+                }
             boolean has = row.contains("value", Tag.TAG_DOUBLE);
-            var value = has ? value(row, u) : new String[]{"—", ""};
-            int alarm = alarmByInstance.getOrDefault(key, 0);
-            String mode = alarm > 0 ? alarmWord(alarms, key, t) : row.getString("mode");
+            var value = value(row, u);
             double fraction = has && row.contains("span", Tag.TAG_DOUBLE) && row.getDouble("span") > 0
                     ? Math.clamp(row.getDouble("value") / row.getDouble("span"), 0, 1) : Double.NaN;
             boolean reached = row.contains("id", Tag.TAG_STRING);
-            readouts.add(new WallView.Readout(key, reached ? row.getString("id") : "—", mode, reached ? row.getString("name") : t.get("control.wall.reading.gone"),
-                    value[0], value[1], fraction, alarm > 0 ? alarm : has ? 0 : 1));
+            out.add(new ValueStrip.Readout(key, reached ? row.getString("id") : t.get("control.dcs.trends.gone"), mode,
+                    row.getString("name"), value[0], value[1], fraction, alarm > 0 ? alarm : has ? 0 : 1));
         }
-
-        var trends = new ArrayList<TrendPlot.Line>();
-        if (layout == WallFacts.Layout.PANES && view.contains("trends", Tag.TAG_COMPOUND)) {
-            int i = 0;
-            for (var r : view.getCompound("trends").getList("readings", Tag.TAG_COMPOUND)) {
-                var bits = ((CompoundTag) r).getIntArray("points");
-                var points = new float[bits.length];
-                for (int k = 0; k < bits.length; k++) points[k] = Float.intBitsToFloat(bits[k]);
-                trends.add(new TrendPlot.Line(points, DcsColumns.TREND_COLOURS.get(i++ % DcsColumns.TREND_COLOURS.size())));
-            }
-        }
-        Rect framed = f == null || f.view() == null ? null : new Rect(f.view().x(), f.view().y(), f.view().width(), f.view().height());
-        return new WallView(f == null ? "" : f.title(), layout, plant, shown, readouts, line, lines, trends, framed);
+        return out;
     }
 
     /** A reading row's value and unit in the client's units; an alarm reading reads its state word. */
@@ -123,16 +130,5 @@ public final class WallViews {
     static String words(CompoundTag alarm, HeatControlColumn.Texts t) {
         return (alarm.getString("label") + " " + (alarm.hasUUID("panel") ? alarm.getString("text")
                 : t.get("control.alarm." + alarm.getString("alarm").toLowerCase(Locale.ROOT)))).strip();
-    }
-
-    /** The word of the first alarm raised on reading {@code key}, not acknowledged first. */
-    private static String alarmWord(net.minecraft.nbt.ListTag alarms, String key, HeatControlColumn.Texts t) {
-        CompoundTag first = null;
-        for (var a : alarms) {
-            var tag = (CompoundTag) a;
-            if (!tag.hasUUID("instance") || !tag.getUUID("instance").toString().equals(key)) continue;
-            if (first == null || first.getBoolean("acknowledged") && !tag.getBoolean("acknowledged")) first = tag;
-        }
-        return first == null ? "" : t.get("control.alarm." + first.getString("alarm").toLowerCase(Locale.ROOT));
     }
 }

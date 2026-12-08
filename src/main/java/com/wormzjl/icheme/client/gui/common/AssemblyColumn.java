@@ -210,7 +210,7 @@ public final class AssemblyColumn {
         };
         String number = switch (key) {
             case COUNT, TRAYS, FEED_TRAY, BAYS_ACROSS, BAYS_ALONG, MODEL, SPEED -> Long.toString(Math.round(value));
-            case DIAMETER, BUNDLE_DIAMETER, DISCHARGE_BORE, SUCTION_BORE -> String.format(Locale.ROOT, "%.2f", value);
+            case DIAMETER, BUNDLE_DIAMETER, DISCHARGE_BORE, SUCTION_BORE -> String.format(Locale.ROOT, Math.abs(value * 100 - Math.rint(value * 100)) < 1e-6 ? "%.2f" : "%.3f", value);
             default -> {
                 double shown = unit.equals("kW") ? value / 1000 : value;
                 yield Math.abs(shown) >= 10000 ? String.format(Locale.ROOT, "%.3g", shown) : Format.number(shown);

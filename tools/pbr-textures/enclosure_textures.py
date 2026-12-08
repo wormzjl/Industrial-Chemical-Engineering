@@ -49,8 +49,13 @@ class Face:
                 self.height[y][x] = underneath + min(1, inset / bevel) * (level - underneath)
 
     def albedo(self):
-        return [[(clamp(self.base[y][x] + .30 * plate(x, y, SIZE, self.seed)),) * 3
-                 for x in range(SIZE)] for y in range(SIZE)]
+        return [[self.colour(x, y) for x in range(SIZE)] for y in range(SIZE)]
+
+    def colour(self, x, y):
+        base = self.base[y][x]
+        rgb = (base,) * 3 if isinstance(base, int) else base
+        texture = .30 * plate(x, y, SIZE, self.seed)
+        return tuple(clamp(channel + texture) for channel in rgb)
 
 
 def screw(face, x, y, deck, radius=3):
@@ -102,10 +107,45 @@ def stack_sampler():
     return face
 
 
-def positioner_cover():
+# Match DesalterPlantPorts.OIL and .WATER.
+OIL_MARKING = (230, 172, 104)
+WATER_MARKING = (118, 203, 210)
+
+
+def flow_mark(face, inward, top):
+    """A pipe-marker arrow in the band's inner area, into a vessel wall (inlet) or out of it (outlet)."""
+    ink = (21, 29, 32)
+    mid = top + 7
+
+    def fill(x0, y0, x1, y1):
+        for y in range(y0, y1):
+            for x in range(x0, x1):
+                face.base[y][x] = ink
+
+    wall, tail, tip = (48, 12, 45) if inward else (13, 19, 52)
+    fill(wall, top + 2, wall + 3, top + 13)
+    fill(tail, mid - 1, tip - 7, mid + 2)
+    # The head: a triangle 9 texels tall narrowing to a point at the tip.
+    for k in range(8):
+        half = 4 - 4 * k // 7
+        fill(tip - 8 + k, mid - half, tip - 7 + k, mid + half + 1)
+
+
+def positioner_cover(marker=None):
     face = Face(189, 74)
     face.raised((3, 3, 61, 61), 1.5, 132, GASKET, 10)
     face.raised((5, 5, 59, 59), 5, 208, radius=9, bevel=3)
+    if marker is not None:
+        inward, colour = marker
+        # A stream-coloured pipe-marker band above and below the cable gland that the model mounts at the centre, each
+        # with the flow arrow: into the vessel wall for an inlet, out of it for an outlet. No words.
+        for top in (8, 41):
+            face.raised((5, top, 59, top + 15), 5.6, (43, 48, 49), PAINT, 2)
+            face.raised((6, top + 1, 58, top + 14), 6.1, colour, PAINT, 1)
+            flow_mark(face, inward, top + 1)
+        for x in (12, 52):
+            screw(face, x, 32, 5)
+        return face
     for x, y in ((13, 13), (51, 13), (13, 51), (51, 51)):
         screw(face, x, y, 5)
     face.raised((19, 18, 42, 24), 5.8, 173, SATIN_ALUMINIUM, 1)
@@ -167,6 +207,13 @@ def main():
         ("valve_positioner_cover", positioner_cover(), (3.5, 4)),
     ):
         write_face(out, name, face, texel, pbr=True)
+    for name, inward, colour in (
+        ("desalter_oil_in", True, OIL_MARKING),
+        ("desalter_water_in", True, WATER_MARKING),
+        ("desalter_oil_out", False, OIL_MARKING),
+        ("desalter_brine_out", False, WATER_MARKING),
+    ):
+        write_face(out, name, positioner_cover((inward, colour)), (3.5, 4), pbr=True)
     for name, face, texel in (
         ("local_controller_case", controller_case(), (8, 10)),
         ("local_controller_service", controller_service(), (8, 10)),

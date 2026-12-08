@@ -62,7 +62,7 @@ public record TankDisplay(float level,float waterLevel,float height,int oilArgb,
         var tank=view.tank();if(tank==null)return null;
         float height=(float)tank.levelHeight();
         var tower=view.tower();
-        float fan=tower==null?0:(float)(tower.rates()!=null?tower.rates().fill().speed():tower.specification().mode()==com.wormzjl.icheme.science.fluid.network.CoolingTower.Mode.TARGET_TEMPERATURE?0:tower.specification().speed());
+        float fan=tower==null?0:(float)(tower.rates()!=null?tower.rates().fill().speed():0);
         var state=view.state();if(state==null)return new TankDisplay(0,0,height,0,0,fan);
         var volumes=state.phaseVolumes();double footprint=state.capacity()/tank.levelHeight();
         float level=(float)(tank.level(state));float water=(float)Math.min(level,tank.geometry().heightAt(volumes[1]));

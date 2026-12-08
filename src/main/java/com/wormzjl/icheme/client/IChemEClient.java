@@ -27,16 +27,25 @@ public final class IChemEClient {
         event.register(ModMenus.PIPELINE_TOOL.get(), com.wormzjl.icheme.client.gui.screens.inventory.PipelineToolScreen::new);
     }
 
+    /** Common code reaches client-only classes through {@link com.wormzjl.icheme.ClientHooks}, so a dedicated server never loads them. */
+    @SubscribeEvent
+    public static void setup(net.neoforged.fml.event.lifecycle.FMLClientSetupEvent event) {
+        com.wormzjl.icheme.ClientHooks.install(new ClientHookCalls());
+    }
+
     /** The display wall's face, drawn by its origin panel (control system brief 20). */
     @SubscribeEvent
     public static void registerRenderers(net.neoforged.neoforge.client.event.EntityRenderersEvent.RegisterRenderers event) {
         event.registerBlockEntityRenderer(com.wormzjl.icheme.registry.ModBlockEntities.DISPLAY_PANEL.get(), DisplayWallRenderer::new);
     }
 
-    /** The field guide's files and laid-out pages drop at a resource reload, a language change included (code review finding 4). */
+    /** Resource reloads invalidate the guide's pages and the display walls' font-dependent geometry. */
     @SubscribeEvent
     public static void registerReloadListeners(net.neoforged.neoforge.client.event.RegisterClientReloadListenersEvent event) {
-        event.registerReloadListener((net.minecraft.server.packs.resources.ResourceManagerReloadListener) manager -> com.wormzjl.icheme.client.gui.tutorial.GuideClient.reloaded());
+        event.registerReloadListener((net.minecraft.server.packs.resources.ResourceManagerReloadListener) manager -> {
+            com.wormzjl.icheme.client.gui.tutorial.GuideClient.reloaded();
+            DisplayWallTextures.reloaded();
+        });
     }
 
     /** The field guide's key (batch 2026-11-12-tutorial-system, P1): default H. */

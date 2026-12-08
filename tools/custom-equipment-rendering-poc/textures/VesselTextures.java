@@ -11,6 +11,7 @@ import java.io.File;
  *   <li>vessel_head.png 64x64: a pressed head, seamless, without its tangent line weld (the same rule).</li>
  *   <li>vessel_support.png 32x32: 2 m of painted support steel, darker, plain.</li>
  *   <li>painted_shell.png and painted_head.png 128x128: 4 m of neutral satin paint, at the same texel scale as laid pipe.</li>
+ *   <li>rack_steelwork.png 16x16: light gray rack framing with the equipment steelwork's grain.</li>
  *   <li>equipment_*.png (process equipment task 2026-10-16), one per remaining Mesh.Material: 32x32 for 1 m of pipe and
  *   flange, 16x16 for the other 1 m parts (opening, grating, handrail, steelwork, machine, motor, actuator, feed, drain).
  *   The cladding sprites, with their band straps, are written by tools/pbr-textures/equipment_textures.py since
@@ -33,6 +34,7 @@ public class VesselTextures {
         ImageIO.write(grating(), "png", new File(out, "equipment_grating.png"));
         ImageIO.write(plain(16, HANDRAIL, 6, .6), "png", new File(out, "equipment_handrail.png"));
         ImageIO.write(plain(16, STEELWORK, 7, .9), "png", new File(out, "equipment_steelwork.png"));
+        ImageIO.write(plain(16, RACK_STEELWORK, 7, .9), "png", new File(out, "rack_steelwork.png"));
         ImageIO.write(plain(16, MACHINE, 8, 1), "png", new File(out, "equipment_machine.png"));
         ImageIO.write(motor(), "png", new File(out, "equipment_motor.png"));
         ImageIO.write(plain(16, ACTUATOR, 10, .7), "png", new File(out, "equipment_actuator.png"));
@@ -163,7 +165,8 @@ public class VesselTextures {
      * and sink (dark red) boxes of the debug devices.
      */
     static final int[] PIPE = {161, 161, 160}, FLANGE = {135, 136, 136}, CLADDING = {196, 199, 201}, GRATING = {142, 145, 140},
-            HANDRAIL = {214, 172, 36}, STEELWORK = {104, 110, 117}, MACHINE = {124, 130, 136}, MOTOR = {58, 94, 140},
+            HANDRAIL = {214, 172, 36}, STEELWORK = {104, 110, 117}, RACK_STEELWORK = {145, 151, 156},
+            MACHINE = {124, 130, 136}, MOTOR = {58, 94, 140},
             ACTUATOR = {168, 52, 44}, FEED = {58, 150, 84}, DRAIN = {120, 42, 52};
     /** Flange nuts and studs: black-oxide steel, darker than the flanges (owner request 2026-10-16: bolts on all flanges). */
     static final int[] BOLT = {66, 68, 72};

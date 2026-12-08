@@ -24,10 +24,15 @@ public final class DrumSizing {
     private DrumSizing() {
     }
 
+    /** The least diameter of a standing or a lying drum, m. */
+    private static double least(UnitType type) {
+        return EquipmentShape.minDiameter(EquipmentShape.Kind.DRUM, type == UnitType.LYING_DRUM ? EquipmentShape.Orientation.HORIZONTAL : EquipmentShape.Orientation.VERTICAL);
+    }
+
     /** Every size the constructor builds, by volume. */
     private static List<Size> sizes(UnitType type, boolean boot) {
         var sizes = new ArrayList<Size>();
-        for (double diameter = EquipmentShape.MIN_DIAMETER; diameter <= EquipmentShape.MAX_DIAMETER; diameter += DIAMETER_STEP)
+        for (double diameter = least(type); diameter <= EquipmentShape.MAX_DIAMETER; diameter += DIAMETER_STEP)
             for (int length = 1; length <= EquipmentShape.MAX_TANGENT_LENGTH; length++) {
                 var size = new Size(type, diameter, length, boot);
                 if (UnitSize.built(size) != null) sizes.add(size);
@@ -59,6 +64,11 @@ public final class DrumSizing {
         /** This size with a demister or without one. */
         public Size withDemister(boolean value) {
             return new Size(type, diameter, length, boot, value);
+        }
+
+        /** The least diameter the constructor builds a drum of this type at, m. */
+        public double leastDiameter() {
+            return least(type);
         }
 
         private boolean lying() {

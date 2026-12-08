@@ -10,6 +10,7 @@ import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
 import com.wormzjl.icheme.science.plant.column.ColumnCycle.Account;
 import com.wormzjl.icheme.science.plant.port.PortAccounts;
 import com.wormzjl.icheme.science.solute.Desalting;
+import com.wormzjl.icheme.science.solute.TagKind;
 import com.wormzjl.icheme.science.solute.TagModel;
 import com.wormzjl.icheme.science.solute.TagSet;
 import com.wormzjl.icheme.science.thermo.phase.CubicPhaseEvaluator;
@@ -53,7 +54,7 @@ public final class DesalterOperation {
     /** The temperature a first table starts from, K, where no table was solved before: the job's guess only. */
     static final double GUESS=380;
     /** The notices a unit's status names. */
-    public static final String NO_SET="NO SET PRESSURE",TABLE_REFUSED="TABLE REFUSED",BRINE_HELD="BRINE HELD",OVERFULL="OVERFULL";
+    public static final String NO_SET="NO SET PRESSURE",TABLE_REFUSED="TABLE REFUSED",BRINE_HELD="BRINE HELD",OVERFULL="OVERFULL",SET_REFUSED="SET PRESSURE REFUSED";
 
     /** Where the tables are solved: on a worker, the outcome handed back on the server thread (null: the worker did not finish it). */
     public interface Solves {
@@ -315,13 +316,16 @@ public final class DesalterOperation {
         if(!DesalterCut.cut(reg))return;
         var spec=reg.spec();var geometry=spec.geometry();double capacity=geometry.capacity(),set=cut.pressureSet(r.unit,spec),C=time().seconds(CYCLE_TICKS);
         var notices=new ArrayList<String>();for(var x:r.notices)if(x.startsWith(TABLE_REFUSED))notices.add(x);
+        // A pressure set the safety valve refuses (DesalterCut.pressureSet): a controller's plan, the stored set acting; or the stored set, none acting. Named here.
+        var refusal=cut.pressureRefusal(r.unit,spec);if(refusal!=null)notices.add(SET_REFUSED+": "+refusal);
         var c=cut.unit(r.unit).contents();
         double[] n=c.account().moles().clone();double energy=c.account().energy();var solids=c.solids();
         TagSet held=tagged()?cut.tagsOf(c):null;
         var t=r.table;
         r.field=0;
-        // A unit with no set pressure takes nothing until the player sets one (option O-a (a1)).
-        if(!(set>0)){notices.add(NO_SET+": the vessel takes nothing until it has a set pressure");r.notices=List.copyOf(notices);r.oilIn=r.oilOut=r.waterIn=r.waterOut=0;return;}
+        // A unit with no set pressure takes nothing until the player sets one (option O-a (a1)); one whose set the safety valve
+        // refuses likewise, its refusal named above.
+        if(!(set>0)){if(refusal==null)notices.add(NO_SET+": the vessel takes nothing until it has a set pressure");r.notices=List.copyOf(notices);r.oilIn=r.oilOut=r.waterIn=r.waterOut=0;return;}
 
         // 1-2. The inlets as of the tick, times the oil account's room. No cap by the vessel's room (a correction to the plan's
         // "while filling, at most the volume room", measured at the build: read at every cycle, the brine's draw left that room
@@ -419,25 +423,42 @@ public final class DesalterOperation {
             double waterIn=water<0?0:taken[water]*weights[water],oilIn=PortAccounts.mass(weights,taken)-waterIn;r.wash=oilIn>0?waterIn/oilIn:0;
         }
 
-        // 7. The credits, at the table's prices for the phases drawn; the solids by the mass share drawn; the tags by each
-        // carrier's share; their energy off the contents.
+        // 7. The credits. Steps 5 and 6 state each outlet's fractions of the phases as they stand before the draws, so each
+        // nozzle draws its fractions of those phases, at the table's prices, whichever draws first. The solids by the mass
+        // share of the fluid standing at its turn; the tags by each carrier's share of what stands, except the water's ions
+        // where the contents hold free water: a dissolved or an acid-gas tag on the water rides the aqueous phase's water
+        // alone (the tag pass's scope FREE), so a nozzle takes the share of the aqueous phase standing at its turn that it
+        // draws, never any with the water dissolved in the oil; their energy off the contents.
+        double[] before=n.clone(),drawn=new double[3];
         if(t!=null)for(var nozzle:List.of(DesalterCut.Nozzle.BRINE,DesalterCut.Nozzle.OIL)) {
             var fractions=nozzle==DesalterCut.Nozzle.BRINE?brineDraw:oilDraw;
-            double[] moles=new double[n.length];double joule=0;
+            // Each component's fraction drawn of it (its phases' fractions on the table's shares) and its price per mole.
+            double[] part=new double[n.length],price=new double[n.length];
             for(int w=0;w<n.length;w++) {
                 if(!(n[w]>0))continue;
-                double part=0,price=0;
-                for(int q=0;q<3;q++){double f=fractions[q]*share(t,q,w);part+=f;price+=f*t.enthalpy[q][w];}
-                if(!(part>0))continue;
-                // Never more than the contents hold: a draw rounded past a component's moles takes them all.
-                moles[w]=Math.min(n[w],n[w]*part);joule+=moles[w]*price/part;
+                for(int q=0;q<3;q++){double f=fractions[q]*share(t,q,w);part[w]+=f;price[w]+=f*t.enthalpy[q][w];}
             }
+            var draw=draw(before,n,part,fractions[AQ],drawn[AQ]);
+            for(int q=0;q<3;q++)drawn[q]+=fractions[q];
+            double[] moles=draw.moles();double joule=0;
+            for(int w=0;w<n.length;w++)if(moles[w]>0)joule+=moles[w]*price[w]/part[w];
             double mass=PortAccounts.mass(weights,moles),fluid=PortAccounts.mass(weights,n);
             if(!(mass>0))continue;
             var s=fluid>0&&!solids.empty()?solids.scale(Math.min(1,mass/fluid)):SolidInventory.EMPTY;
             if(!s.empty())joule+=s.moments().enthalpy(t.temperature,t.pressure);
             TagSet tg=null;
-            if(held!=null){var kg=held.kg();for(var row:kg)for(int w=0;w<row.length;w++)row[w]=n[w]>0?row[w]*Math.min(1,moles[w]/n[w]):0;tg=tags.set(kg);}
+            if(held!=null) {
+                var kg=held.kg();
+                // Free water at this point of the loop: the nozzle takes the share draw.ions() of the water's ions standing.
+                boolean free=water>=0&&t.holds(AQ)&&n[water]>0&&share(t,AQ,water)>0;
+                double aqueous=draw.ions();
+                for(int q=0;q<kg.length;q++) {
+                    var row=kg[q];var cls=tags.tags().get(q).tagClass();
+                    boolean ion=free&&cls!=TagKind.TagClass.BOUND;
+                    for(int w=0;w<row.length;w++)row[w]=ion&&w==water?row[w]*aqueous:n[w]>0?row[w]*Math.min(1,moles[w]/n[w]):0;
+                }
+                tg=tags.set(kg);
+            }
             cut.moved(r.unit,nozzle,tick,true,moles,joule,s,tg);
             for(int w=0;w<n.length;w++)n[w]=Math.max(0,n[w]-moles[w]);
             energy-=joule;solids=solids.less(s);
@@ -455,6 +476,21 @@ public final class DesalterOperation {
 
         // 8. The next table, on the contents as of the tick.
         request(r,tick,contents,set,spec);
+    }
+    /** One nozzle's draw in step 7: its moles, and the share of the water's ions standing at its turn that it takes. */
+    record Draw(double[] moles,double ions) {}
+
+    /**
+     * One nozzle's draw in step 7. Its moles: {@code before[w] × part[w]}, its fraction of each component before the cycle's
+     * draws, never more than {@code standing[w]} (a draw rounded past a component's moles takes them all). Its share of the
+     * water's ions standing: its fraction of the aqueous phase before the draws, {@code aqueous}, over the fraction the
+     * nozzles before it left, {@code 1 − drawn}; at most 1, and 0 where they left none.
+     */
+    static Draw draw(double[] before,double[] standing,double[] part,double aqueous,double drawn) {
+        double[] moles=new double[standing.length];
+        for(int w=0;w<standing.length;w++)if(standing[w]>0&&part[w]>0)moles[w]=Math.min(standing[w],before[w]*part[w]);
+        double left=1-drawn;
+        return new Draw(moles,left>0?Math.min(1,aqueous/left):0);
     }
     private TagSet times(TagSet set,double share){var kg=set.kg();for(var row:kg)for(int c=0;c<row.length;c++)row[c]*=share;return tags.set(kg);}
     /** The process seconds of island {@code island}'s slice: its cadence. */

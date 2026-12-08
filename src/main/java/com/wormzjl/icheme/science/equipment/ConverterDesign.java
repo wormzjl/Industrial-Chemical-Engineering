@@ -42,12 +42,14 @@ final class ConverterDesign extends UnitDesign {
 
     ConverterDesign(boolean gas) {
         // Layout 2: the standard service case (K-A, batch 2026-12-01-equipment-visual-refinements). A liquid converter's
-        // layout 3: its process tank from 4 m is the floating-roof tank (same batch).
+        // layout 3: its process tank from 4 m is the floating-roof tank (same batch); layout 4: the slab reaches under that
+        // tank's ladder (batch 2026-12-03-performance-mod-compat, posted-case follow-up).
+        // Layout 5 (liquid) and 3 (gas): the closed service conduit joints (34a2b899b, batch 2026-12-04-test-world-pump-control).
         super(new Sizes(1, 20, 1,
                 2, 24,
                 0, 0,
                 Orientation.VERTICAL, "converter.diameter", null, null, false,
-                gas ? 2 : 3));
+                gas ? 3 : 5));
         this.gas = gas;
     }
 
@@ -177,11 +179,13 @@ final class ConverterDesign extends UnitDesign {
         double a = ProcessUnit.centre(r + MARGIN), xl = a, xr = a + Math.ceil(d) + bay(d), zc = a, xm = (xl + xr) / 2;
         int n = u.mesh.detail().sides(Math.max(12, 4 * (int) Math.ceil(.75 * Math.PI * d)));
         double pipe = ProcessUnit.clamp(.03 + .02 * d, .05, .2);
-        // The slab: under both tanks and the bay between them.
-        u.box(new double[]{xl - r - MARGIN, 0, zc - r - MARGIN}, new double[]{xr + r + MARGIN, SLAB, zc + r + MARGIN}, Material.CONCRETE, true);
+        var floating = floatingRoof(d, gas) ? tank(d, h) : null;
+        // The slab: under both tanks and the bay between them, and on a floating-roof tank's side under its ladder's climb
+        // zone, so the player stands at the ladder's foot (on the slab) to climb it.
+        double slabEnd = xr + r + (floating == null ? MARGIN : Math.max(MARGIN, Access.STANDOFF + Access.Climb.REACH));
+        u.box(new double[]{xl - r - MARGIN, 0, zc - r - MARGIN}, new double[]{slabEnd, SLAB, zc + r + MARGIN}, Material.CONCRETE, true);
         double base = gas ? SLAB + skirt(d) : SLAB, top = base + h;
         panelTank(u, xl, zc, r, top);
-        var floating = floatingRoof(d, gas) ? tank(d, h) : null;
         if (floating != null) {
             // The storage tank's own builder: its shell, access and client-drawn roof, with the converter's gauge place.
             var g = gaugePlace(d, h);
@@ -227,6 +231,12 @@ final class ConverterDesign extends UnitDesign {
         u.mesh.bar(new double[]{xm, y0, drop}, new double[]{xm, run, drop}, .04, new double[]{1, 0, 0}, Material.PIPE);
         u.mesh.bar(new double[]{xm, run, drop}, new double[]{xm, run, zc}, .04, new double[]{0, 1, 0}, Material.PIPE);
         u.mesh.bar(new double[]{xm, run, zc}, new double[]{xm, ym - body, zc}, .04, new double[]{1, 0, 0}, Material.PIPE);
+        int spans = Math.max(2, (int) Math.ceil((zc - drop) / 2));
+        for (int i = 1; i < spans; i++) {
+            double station = drop + (zc - drop) * i / spans;
+            var clip = new Frame(new double[]{xm, run, station}, new double[]{0, 0, 1}, Mesh.unit(1, 1, 0));
+            TubeSupport.draw(u.mesh, clip, Math.sqrt(2) * .02, 4, new double[]{0, 1, 0}, run - SLAB);
+        }
 
         // A catwalk from roof to roof where the shells stand 4 m or more: its deck, two rails each side on posts. A floating-roof
         // process tank takes it at its top angle onto its rim's safety grating; one whose rim is open to its rolling ladder

@@ -20,6 +20,7 @@ import com.wormzjl.icheme.registry.ModBlocks;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
 import com.wormzjl.icheme.science.equipment.ShapeRasterizer;
 import com.wormzjl.icheme.science.equipment.UnitDesign;
+import com.wormzjl.icheme.science.tutorial.equipment.EquipmentInfo;
 import com.wormzjl.icheme.world.level.block.EquipmentStructure;
 import com.wormzjl.icheme.world.level.block.entity.EquipmentShellBlockEntity;
 import java.util.ArrayList;
@@ -54,7 +55,12 @@ public final class VesselScreen extends Screen implements com.wormzjl.icheme.cli
     private @Nullable Rect glassBox;
     private @Nullable String hovered;
     /** The datasheet's help tour (batch 2026-11-12-tutorial-system, P6), opened by the ? key at the title strip's right. */
-    private final com.wormzjl.icheme.client.gui.tutorial.TourHost tour = new com.wormzjl.icheme.client.gui.tutorial.TourHost(() -> ScreenTours.VESSEL, this::anchor);
+    private final com.wormzjl.icheme.client.gui.tutorial.TourHost tour = new com.wormzjl.icheme.client.gui.tutorial.TourHost(() -> ScreenTours.VESSEL, this::anchor)
+            .withRelatedPage(this::tourReference);
+
+    private String tourReference() {
+        return EquipmentInfo.itemId(vessel.shape().kind());
+    }
 
     /** A tour's anchor on the screen: the title, the glass, Done or Apply, else a door row's widget or group (ScreenTours.vessel). */
     private @Nullable Rect anchor(String key, boolean reveal) {

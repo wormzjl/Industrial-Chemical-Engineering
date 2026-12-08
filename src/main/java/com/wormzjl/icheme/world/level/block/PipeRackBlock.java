@@ -11,12 +11,15 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.StringRepresentable;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Explosion;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelAccessor;
+import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.block.BaseEntityBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.RenderShape;
@@ -28,6 +31,8 @@ import net.minecraft.world.level.block.state.properties.DirectionProperty;
 import net.minecraft.world.level.block.state.properties.EnumProperty;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.phys.shapes.EntityCollisionContext;
+import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -37,26 +42,20 @@ import org.jetbrains.annotations.Nullable;
 import java.util.Locale;
 
 /**
- * A layered pipe rack cell (batch 2026-10-26-pipe-laying-system, RACK_LAYERS_PLAN option A): one tier of four positions
- * across its run, carrying up to four laid lanes ({@link PipeRackBlockEntity}). Its facing orders the positions and sets
- * the run; racks in line join into one run whatever their facings. Its shape, straight, a corner or a tee, is decided
- * once when it is placed, from the racks whose runs point into it and the player's look ({@link RackGeometry#placed},
- * RACK_JUNCTION_PLAN J1 and J2; sneaking places it straight along the look), and never changes after: neighbours placed
- * or broken later redraw only its steel and joins. A rack that carries lanes is not broken (owner decision D9): its
- * pipes are dismantled first, with the laying tool.
- *
- * <p>A vertical rack (shape {@code vertical}, batch 2026-12-01-equipment-visual-refinements, VERTICAL_RACK_PLAN) is the
- * same block: the rack item places one where the player looks steeply up or down, or on or under another, and the
- * client shows the shape a click would place before it ({@code RackPlacementPreview}).</p>
+ * A pipe rack support. Every new support is a grid bay, the same whatever the player's look; neighbours join the steel
+ * at the open seams while the laid lanes stay at their recorded positions. Racks of the directional shapes (straight,
+ * corner, tee, vertical) come only from saved worlds and the registry's realignment ({@link #stateFor}); they keep their
+ * saved facing and shape, which locate their lanes, and still draw and collide. A rack supporting lines has to be
+ * cleared before it can be mined.
  */
 public final class PipeRackBlock extends BaseEntityBlock {
     public static final MapCodec<PipeRackBlock> CODEC = simpleCodec(PipeRackBlock::new);
     public static final DirectionProperty FACING = BlockStateProperties.HORIZONTAL_FACING;
     public static final EnumProperty<Shape> SHAPE = EnumProperty.create("shape", Shape.class);
 
-    /** A rack cell's shape, in {@link RackGeometry}'s shape order: straight, a corner from an end to a side, a tee, or vertical. Saved by name: new shapes go last. */
+    /** A rack cell's shape, in {@link RackGeometry}'s order. Saved by name: new shapes go last. */
     public enum Shape implements StringRepresentable {
-        STRAIGHT, BACK_LEFT, BACK_RIGHT, FRONT_LEFT, FRONT_RIGHT, TEE, VERTICAL;
+        STRAIGHT, BACK_LEFT, BACK_RIGHT, FRONT_LEFT, FRONT_RIGHT, TEE, VERTICAL, GRID;
 
         @Override
         public String getSerializedName() {
@@ -66,7 +65,7 @@ public final class PipeRackBlock extends BaseEntityBlock {
 
     public PipeRackBlock(Properties properties) {
         super(properties);
-        registerDefaultState(stateDefinition.any().setValue(FACING, Direction.NORTH).setValue(SHAPE, Shape.STRAIGHT));
+        registerDefaultState(stateDefinition.any().setValue(FACING, Direction.NORTH).setValue(SHAPE, Shape.GRID));
     }
 
     @Override
@@ -81,12 +80,14 @@ public final class PipeRackBlock extends BaseEntityBlock {
 
     /** The lane geometry of a rack cell in this state: its facing and corner. */
     public static RackGeometry.Rack rack(BlockState state) {
-        return new RackGeometry.Rack(state.getValue(FACING).ordinal(), state.getValue(SHAPE).ordinal());
+        var shape = state.getValue(SHAPE);
+        int facing = shape == Shape.GRID ? RackGeometry.GRID_FACING : state.getValue(FACING).ordinal();
+        return new RackGeometry.Rack(facing, shape.ordinal());
     }
 
     /** A rack cell's frame as the registry keeps it for its lanes (batch 2026-11-03-save-corruption, schema 9). */
     public static WorldTopologyLedger.RackFrame frame(BlockState state) {
-        return new WorldTopologyLedger.RackFrame(PhysicalFluidTopology.Direction.valueOf(state.getValue(FACING).name()), WorldTopologyLedger.RackShape.valueOf(state.getValue(SHAPE).name()));
+        return frame(rack(state));
     }
 
     /** The rack cell of {@code frame}. */
@@ -99,36 +100,58 @@ public final class PipeRackBlock extends BaseEntityBlock {
         return new WorldTopologyLedger.RackFrame(PhysicalFluidTopology.Direction.values()[rack.facing()], WorldTopologyLedger.RackShape.values()[rack.corner()]);
     }
 
-    /** Shaped once by the racks next door and the player's look, its pitch choosing a vertical rack; sneaking, plain along the look. */
     @Override
-    public @Nullable BlockState getStateForPlacement(BlockPlaceContext context) {
-        return placed(context.getLevel(), context.getClickedPos(), context.getHorizontalDirection(), steep(context.getPlayer()), context.isSecondaryUseActive());
+    public BlockState getStateForPlacement(BlockPlaceContext context) {
+        return defaultBlockState();
     }
 
-    /** Whether {@code player} looks steeply enough up or down to place a vertical rack ({@link RackGeometry#steep}); no player (a machine) never does. */
-    public static boolean steep(@Nullable Player player) {
-        return player != null && RackGeometry.steep(player.getXRot());
+    /** The hand used by the rack placement preview and the placement outline. */
+    public @Nullable InteractionHand placementHand(Player player) {
+        var item = asItem();
+        if (player.getMainHandItem().is(item)) return InteractionHand.MAIN_HAND;
+        return player.getMainHandItem().isEmpty() && player.getOffhandItem().is(item) ? InteractionHand.OFF_HAND : null;
     }
 
-    /** The state a rack placed at {@code position} with the player looking {@code look} takes ({@link RackGeometry#placed}). */
-    public BlockState placed(BlockGetter level, BlockPos position, Direction look, boolean sneaking) {
-        return placed(level, position, look, false, sneaking);
-    }
-
-    /**
-     * The state a rack placed at {@code position} with the player looking {@code look}, {@code steep}ly or not, takes
-     * ({@link RackGeometry#placed}): the server's placement and the client's preview both call it.
-     */
-    public BlockState placed(BlockGetter level, BlockPos position, Direction look, boolean steep, boolean sneaking) {
-        var rack = RackGeometry.placed(neighbours(level, position), look.ordinal(), steep, sneaking);
-        return defaultBlockState().setValue(FACING, Direction.values()[rack.facing()]).setValue(SHAPE, Shape.values()[rack.corner()]);
+    /** The frame of a new support beside the racks visible here. Also used by collision during placement. */
+    public static RackGeometry.Rack gridFrame(BlockGetter level, BlockPos position) {
+        var grid = new RackGeometry.Rack(RackGeometry.GRID_FACING, RackGeometry.GRID);
+        var anchor = PipeRackAnchors.prospective(level, position);
+        return RackGeometry.framed(grid, RackGeometry.gridSteel(neighbours(level, position), neighbours(level, position.above()),
+                position.getX() - anchor.x(), position.getZ() - anchor.z(), 0, 0), RackGeometry.BEAM_TOP);
     }
 
     /** The racks next to {@code position}, as {@link RackGeometry} sees them. */
     public static RackGeometry.Neighbours neighbours(BlockGetter level, BlockPos position) {
-        return face -> {
-            var neighbour = level.getBlockState(position.relative(Direction.values()[face]));
-            return neighbour.getBlock() instanceof PipeRackBlock ? rack(neighbour) : null;
+        return new RackGeometry.Neighbours() {
+            @Override
+            public RackGeometry.Rack rack(int face) {
+                return at(position.relative(Direction.values()[face]));
+            }
+
+            @Override
+            public RackGeometry.Rack diagonal(int first, int second) {
+                return at(position.relative(Direction.values()[first]).relative(Direction.values()[second]));
+            }
+
+            @Override
+            public boolean known(int face) {
+                return loaded(position.relative(Direction.values()[face]));
+            }
+
+            @Override
+            public boolean diagonalKnown(int first, int second) {
+                return loaded(position.relative(Direction.values()[first]).relative(Direction.values()[second]));
+            }
+
+            private @Nullable RackGeometry.Rack at(BlockPos at) {
+                if (!loaded(at)) return null;
+                var state = level.getBlockState(at);
+                return state.getBlock() instanceof PipeRackBlock ? PipeRackBlock.rack(state) : null;
+            }
+
+            private boolean loaded(BlockPos at) {
+                return !(level instanceof Level world) || world.isLoaded(at);
+            }
         };
     }
 
@@ -144,20 +167,96 @@ public final class PipeRackBlock extends BaseEntityBlock {
 
     @Override
     protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos position, CollisionContext context) {
-        return LinePieces.shape(level,position,level.getBlockEntity(position) instanceof PipeRackBlockEntity rack ? rack.shape() : PipeRackBlockEntity.frame(rack(state)));
+        // A rack item can click any face of the bay, including above its open centre.
+        if (state.getValue(SHAPE) == Shape.GRID && context instanceof EntityCollisionContext entity
+                && entity.getEntity() instanceof Player player && placementHand(player) != null) {
+            return Shapes.block();
+        }
+        return physicalShape(state, level, position);
     }
 
-    /** A neighbour changed: the shape stays (J1); the drawn steel and the faces its lanes meet redraw once the change is in the world. */
+    @Override
+    protected VoxelShape getCollisionShape(BlockState state, BlockGetter level, BlockPos position, CollisionContext context) {
+        return physicalShape(state, level, position);
+    }
+
+    private static VoxelShape physicalShape(BlockState state, BlockGetter level, BlockPos position) {
+        var shape = level.getBlockEntity(position) instanceof PipeRackBlockEntity rack ? rack.shape()
+                : PipeRackBlockEntity.frame(state.getValue(SHAPE) == Shape.GRID ? gridFrame(level, position) : rack(state));
+        return LinePieces.shape(level, position, shape);
+    }
+
+    /** The player climbs an exposed face of the bay its feet are in while it pushes into it ({@link RackGeometry#climbs}). */
+    @Override
+    public boolean isLadder(BlockState state, LevelReader level, BlockPos position, LivingEntity entity) {
+        if (!(entity instanceof Player player) || state.getValue(SHAPE) != Shape.GRID
+                || position.getY() != player.blockPosition().getY()) return false;
+        for (var face : Direction.Plane.HORIZONTAL)
+            if (climbs(player, position, face) && exposed(level, position.relative(face))) return true;
+        return false;
+    }
+
+    /**
+     * Vanilla checks the cell containing the feet. A flush post can stop the player in the cell next to it: the bay whose
+     * exposed face the player pushes into from beside it, or null.
+     */
+    public static @Nullable BlockPos ladderBeside(Player player) {
+        var level = player.level();
+        var feet = player.blockPosition();
+        for (var toward : Direction.Plane.HORIZONTAL) {
+            var rack = feet.relative(toward);
+            if (climbs(player, rack, toward.getOpposite()) && level.hasChunkAt(rack)
+                    && grid(level.getBlockState(rack)) && exposed(level, feet)) return rack;
+        }
+        return null;
+    }
+
+    private static boolean exposed(LevelReader level, BlockPos beyond) {
+        return level.hasChunkAt(beyond) && !grid(level.getBlockState(beyond));
+    }
+
+    private static boolean grid(BlockState state) {
+        return state.getBlock() instanceof PipeRackBlock && state.getValue(SHAPE) == Shape.GRID;
+    }
+
+    /** Whether {@code player} climbs face {@code face} of the bay at {@code rack}: in reach and pushing into it. */
+    private static boolean climbs(Player player, BlockPos rack, Direction face) {
+        boolean eastWest = face.getAxis() == Direction.Axis.X;
+        int outward = face.getStepX() + face.getStepZ();
+        double across = eastWest ? player.getZ() - rack.getZ() : player.getX() - rack.getX();
+        double from = eastWest ? player.getX() - rack.getX() : player.getZ() - rack.getZ();
+        double distance = outward > 0 ? from - 1 : -from;
+        return RackGeometry.climbs(across, distance, player.getBbWidth(), player.horizontalCollision);
+    }
+
+    @Override
+    protected void onPlace(BlockState state, Level level, BlockPos position, BlockState previous, boolean moved) {
+        super.onPlace(state, level, position, previous, moved);
+        if (level instanceof ServerLevel server && grid(state) && !grid(previous)) PipeRackAnchors.changed(server, position);
+    }
+
+    /** When a neighbour changes, redraw the steel and the joins without relocating any lanes. */
     @Override
     protected BlockState updateShape(BlockState state, Direction direction, BlockState neighbour, LevelAccessor level, BlockPos position, BlockPos neighbourPosition) {
         if (level instanceof ServerLevel server) server.getServer().execute(() -> {
             if (server.getBlockEntity(position) instanceof PipeRackBlockEntity rack) rack.redraw();
+            if (direction.getAxis().isHorizontal()) {
+                if (server.getBlockEntity(position.below()) instanceof PipeRackBlockEntity support) support.redraw();
+                // A new or removed diagonal bay completes or opens up the interior column.
+                for (var side : Direction.Plane.HORIZONTAL) {
+                    if (side.getAxis() == direction.getAxis()) continue;
+                    var at = position.relative(side);
+                    if (server.isLoaded(at) && server.getBlockEntity(at) instanceof PipeRackBlockEntity diagonal)
+                        diagonal.redraw();
+                }
+            }
         });
         return super.updateShape(state, direction, neighbour, level, position, neighbourPosition);
     }
 
     private static boolean carries(BlockGetter level, BlockPos position) {
-        return level.getBlockEntity(position) instanceof PipeRackBlockEntity rack && (!rack.lanes().isEmpty()||!rack.cables().isEmpty());
+        return level.getBlockEntity(position) instanceof PipeRackBlockEntity rack
+                && (!rack.lanes().isEmpty() || !rack.cables().isEmpty() || rack.hasSpanningLane());
     }
 
     /** A rack with lanes cannot be mined (D9): its pipes come out first. */
@@ -198,11 +297,15 @@ public final class PipeRackBlock extends BaseEntityBlock {
     /** Removed any other way (a command), its lanes leave the ledger with it; not while {@link FluidDeviceBlock#quietly} edits the world. */
     @Override
     protected void onRemove(BlockState state, Level level, BlockPos position, BlockState replacement, boolean moved) {
-        if (!FluidDeviceBlock.registered && state.getBlock() != replacement.getBlock() && level instanceof ServerLevel server && level.getBlockEntity(position) instanceof PipeRackBlockEntity rack)
+        if (!FluidDeviceBlock.registered && state.getBlock() != replacement.getBlock() && level instanceof ServerLevel server
+                && level.getBlockEntity(position) instanceof PipeRackBlockEntity rack) {
             FluidWorldAuthority.find(server.getServer()).ifPresent(world -> {
                 for (var lane : rack.lanes()) world.remove(lane.identity());
-                for(var cable:rack.cables())world.controls().removeCable(cable.site());
+                for (var cable : rack.cables()) world.controls().removeCable(cable.site());
             });
+            rack.removeSpanningLanes();
+        }
         super.onRemove(state, level, position, replacement, moved);
+        if (level instanceof ServerLevel server && grid(state) && !grid(replacement)) PipeRackAnchors.changed(server, position);
     }
 }

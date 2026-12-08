@@ -221,7 +221,7 @@ final class PrimeMoverDesign extends UnitDesign {
         u.mesh.cylinder(c, .55 * r, .25 * r, .75 * r, n, Material.AC_FINS);
         double xc = tx + sg * 1.05 * r;
         double turn = y - 1.55 * r, inlet = xc + sg * 1.15 * r;
-        u.smoothPipe(.37 * r, 10, new double[]{xc, y - .50 * r, z}, new double[]{xc, turn, z},
+        u.smoothSolidPipe(.37 * r, 10, new double[]{xc, y - .50 * r, z}, new double[]{xc, turn, z},
                 new double[]{inlet, turn, z}, new double[]{inlet, block, z});
         double x0 = Math.min(tx - .95 * r, xc + sg * .75 * r), x1 = Math.max(tx + .95 * r, xc + sg * .75 * r);
         x0 = Math.min(x0, tx + sg * .95 * r);
@@ -478,10 +478,10 @@ final class PrimeMoverDesign extends UnitDesign {
             pipework.cylinder(header, rm, zb0 + .12, zb1 - .12, sides, Material.PIPE);
             u.solids.add(Solid.rod(header.origin(), 2, zb0 + .12, zb1 - .12, rm, 0));
             if (twin) {
-                u.smoothPipe(.82 * rm, sides, new double[]{mx, my, zt - .24 * width}, new double[]{mx, my, zt},
+                u.smoothSolidPipe(.82 * rm, sides, new double[]{mx, my, zt - .24 * width}, new double[]{mx, my, zt},
                         new double[]{mx, exhaustInlet, zt});
             } else {
-                u.smoothPipe(.70 * rm, sides, new double[]{mx, my, zt}, new double[]{mx, exhaustInlet, zt},
+                u.smoothSolidPipe(.70 * rm, sides, new double[]{mx, my, zt}, new double[]{mx, exhaustInlet, zt},
                         new double[]{tx, exhaustInlet, zt});
             }
         }
@@ -894,7 +894,7 @@ final class PrimeMoverDesign extends UnitDesign {
                 compactCasingFlange(mesh, casing, body, sides, .57, .63, .67 * rc);
                 compactCasingFlange(mesh, casing, body, sides, .71, .77, .69 * rc);
                 compactCasingFlange(mesh, casing, body, sides, .94, 1, .68 * rc);
-                compactServiceTubes(mesh, casing, body, rc);
+                compactServiceTubes(mesh, casing, body, rc, sides);
             }
             case "AE-50" -> {
                 // Keep the interstage flange close to the taper and the inlet flange at the plenum.
@@ -909,9 +909,9 @@ final class PrimeMoverDesign extends UnitDesign {
     private static void compactCasingFlange(Mesh mesh, Frame casing, CasingRun body, int sides,
             double from, double to, double radius) {
         double start = body.station(from), end = to == 1 ? body.end() : body.station(to);
-        mesh.prism(casing, radius, start, end, sides, Material.FLANGE);
-        mesh.annulus(casing, body.radiusAt(start), radius, start, sides, -1, Material.FLANGE);
-        if (to < 1) mesh.annulus(casing, body.radiusAt(end), radius, end, sides, 1, Material.FLANGE);
+        mesh.prism(casing, radius, start, end, sides, Material.TURBINE_CASTING);
+        mesh.annulus(casing, body.radiusAt(start), radius, start, sides, -1, Material.TURBINE_CASTING);
+        if (to < 1) mesh.annulus(casing, body.radiusAt(end), radius, end, sides, 1, Material.TURBINE_CASTING);
     }
 
     /** A separate upstream module with a full flange face where it meets the smaller casting. */
@@ -920,9 +920,9 @@ final class PrimeMoverDesign extends UnitDesign {
         double rimEnd = module.station(flangeEnd);
         mesh.casingFrustum(casing, module.radiusAt(rimEnd), module.endRadius(), rimEnd, module.end(),
                 sides, atlasStart, atlasEnd);
-        mesh.prism(casing, flangeRadius, module.start(), rimEnd, sides, Material.FLANGE);
-        mesh.annulus(casing, body.endRadius(), flangeRadius, module.start(), sides, -1, Material.FLANGE);
-        mesh.annulus(casing, module.radiusAt(rimEnd), flangeRadius, rimEnd, sides, 1, Material.FLANGE);
+        mesh.prism(casing, flangeRadius, module.start(), rimEnd, sides, Material.TURBINE_CASTING);
+        mesh.annulus(casing, body.endRadius(), flangeRadius, module.start(), sides, -1, Material.TURBINE_CASTING);
+        mesh.annulus(casing, module.radiusAt(rimEnd), flangeRadius, rimEnd, sides, 1, Material.TURBINE_CASTING);
     }
 
     private static void compactSplit(Mesh mesh, Frame casing, CasingRun body, double from, double to,
@@ -930,7 +930,7 @@ final class PrimeMoverDesign extends UnitDesign {
         double x = casing.origin()[0], y = casing.origin()[1];
         double start = body.station(from), end = body.station(to);
         for (int side : new int[]{-1, 1})
-            ProcessUnit.ledge(mesh, x, side, start, body.radiusAt(start), end, body.radiusAt(end),
+            ProcessUnit.flangeLedge(mesh, x, side, start, body.radiusAt(start), end, body.radiusAt(end),
                     y - thickness / 2, y + thickness / 2, width, true, to < 1, Material.TURBINE_CASTING);
     }
 
@@ -969,13 +969,22 @@ final class PrimeMoverDesign extends UnitDesign {
                 .070 * rc, casing.axis(), Material.INSTRUMENT_STEEL);
     }
 
-    private static void compactServiceTubes(Mesh mesh, Frame casing, CasingRun body, double rc) {
+    private static void compactServiceTubes(Mesh mesh, Frame casing, CasingRun body, double rc, int casingSides) {
         double from = body.station(.15), to = body.station(.53), standOff = body.radiusAt(to) + .13 * rc;
+        double station = (from + to) / 2, tubeRadius = .021 * rc;
+        // The casing tapers under the foot. Seat its whole width into the narrower end.
+        double footHalf = TubeSupport.footHalfLength(tubeRadius);
+        double shell = Math.min(body.radiusAt(station - footHalf), body.radiusAt(station + footHalf));
+        double seat = TubeSupport.seatingRadius(mesh, shell, casingSides) - .004 * rc;
         int sides = mesh.detail() == RenderDetail.LOW ? 4 : 6;
-        for (double angle : new double[]{Math.toRadians(40), Math.toRadians(55)})
-            bentTube(mesh.pipework(), .021 * rc, sides, .09 * rc, Material.STAINLESS_LINE,
+        for (double angle : new double[]{Math.toRadians(40), Math.toRadians(55)}) {
+            bentTube(mesh.pipework(), tubeRadius, sides, .09 * rc, Material.STAINLESS_LINE,
                     casing.at(angle, body.radiusAt(from) - .055 * rc, from), casing.at(angle, standOff, from),
                     casing.at(angle, standOff, to), casing.at(angle, body.radiusAt(to) - .055 * rc, to));
+            var radial = Mesh.sub(casing.at(angle, 1, station), casing.along(station));
+            var tube = new Frame(casing.at(angle, standOff, station), casing.axis(), Mesh.cross(radial, casing.axis()));
+            TubeSupport.draw(mesh, tube, tubeRadius, sides, radial, standOff - seat);
+        }
     }
 
     private static void compactBleedValve(Mesh mesh, Frame casing, CasingRun body, double rc) {
@@ -1440,7 +1449,7 @@ final class PrimeMoverDesign extends UnitDesign {
             if (endsAtStep)
                 u.mesh.annulus(along, nextRadius, run.endRadius(), run.end(), casingSides, 1, Material.TURBINE_CASTING);
             for (int side = -1; side <= 1; side += 2) {
-                ProcessUnit.ledge(u.mesh, ax, side, start, run.radiusAt(start), run.end(), run.endRadius(),
+                ProcessUnit.flangeLedge(u.mesh, ax, side, start, run.radiusAt(start), run.end(), run.endRadius(),
                         ys - th / 2, ys + th / 2, e, startCap, last, Material.TURBINE_CASTING);
                 if (endsAtStep)
                     splitLedgeStepCap(u.mesh, along, run, side, casingSides, th / 2, e);
@@ -1784,10 +1793,10 @@ final class PrimeMoverDesign extends UnitDesign {
         double wallX = x + halfWidth, bottom = foundation + .63, top = bottom + .89;
         double cabinetZ = portZ;
         mesh.box(new double[]{wallX - .01, bottom, cabinetZ - .32}, new double[]{wallX + .26, top, cabinetZ + .32},
-                Mesh.ALL_FACES & ~1, Material.SERVICE_CASE);
-        mesh.boxWithCover(new double[]{wallX + .26, bottom + .04, cabinetZ - .29},
-                new double[]{wallX + .292, top - .04, cabinetZ + .29}, Mesh.ALL_FACES & ~1, 1,
-                Material.STACK_SAMPLING_COVER);
+                Mesh.ALL_FACES & ~1, Material.STACK_SAMPLING_CASE);
+        mesh.box(new double[]{wallX + .26, bottom + .04, cabinetZ - .29},
+                new double[]{wallX + .292, top - .04, cabinetZ + .29}, Mesh.ALL_FACES & ~1,
+                Material.STACK_SAMPLING_CASE, 1, Material.STACK_SAMPLING_COVER);
         mesh.box(new double[]{wallX + .29, bottom + .42, cabinetZ - .21}, new double[]{wallX + .324, bottom + .56, cabinetZ - .13},
                 Mesh.ALL_FACES & ~1, Material.INSTRUMENT_STEEL);
 

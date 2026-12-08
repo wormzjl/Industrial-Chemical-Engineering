@@ -1,5 +1,7 @@
 package com.wormzjl.icheme.client.gui.common.kit;
 
+import com.mojang.blaze3d.platform.GlStateManager.DestFactor;
+import com.mojang.blaze3d.platform.GlStateManager.SourceFactor;
 import com.mojang.blaze3d.systems.RenderSystem;
 import java.util.List;
 import net.minecraft.client.Minecraft;
@@ -212,7 +214,9 @@ public final class GuiCanvas implements Canvas {
         var location = LOCATIONS.computeIfAbsent(sprite.texture(), ResourceLocation::parse);
         Minecraft.getInstance().getTextureManager().getTexture(location).setFilter(true, false);
         RenderSystem.enableBlend();
-        RenderSystem.defaultBlendFunc();
+        // A sprite's partially covered pixels must preserve the opacity already in the render target.
+        RenderSystem.blendFuncSeparate(SourceFactor.SRC_ALPHA, DestFactor.ONE_MINUS_SRC_ALPHA,
+                SourceFactor.ONE, DestFactor.ONE_MINUS_SRC_ALPHA);
         g.setColor((argb >> 16 & 255) / 255f, (argb >> 8 & 255) / 255f, (argb & 255) / 255f, (argb >>> 24) / 255f);
         g.pose().pushPose();
         g.pose().translate(x0, y0, 0);
@@ -220,6 +224,7 @@ public final class GuiCanvas implements Canvas {
         g.blit(location, 0, 0, sprite.w(), sprite.h(), sprite.u(), sprite.v(), sprite.w(), sprite.h(), sprite.atlasWidth(), sprite.atlasHeight());
         g.pose().popPose();
         g.setColor(1, 1, 1, 1);
+        RenderSystem.defaultBlendFunc();
         RenderSystem.disableBlend();
     }
 

@@ -18,6 +18,7 @@ import com.wormzjl.icheme.client.gui.common.FluidGuiLayout;
 import com.wormzjl.icheme.client.gui.tutorial.TourLayout;
 import com.wormzjl.icheme.science.tutorial.guide.Tour;
 import com.wormzjl.icheme.science.tutorial.guide.TourFile;
+import com.wormzjl.icheme.world.item.PipelineToolMode;
 
 import java.awt.image.BufferedImage;
 import java.nio.file.Path;
@@ -45,7 +46,8 @@ final class CoverageRender {
     }
 
     /** Dark sheets: two tours, one device page and one dialog page. */
-    static final List<String> DARK = List.of("fluid_device.vessel", "control.loop");
+    static final List<String> DARK = List.of("fluid_device.vessel", "fluid_device.natural_tower",
+            "fluid_device.desalter", "control.loop", "control.program", "control.wall", "pipeline_tool.settings.paint");
 
     static void render(Path out) throws Exception {
         var m = measure();
@@ -60,12 +62,17 @@ final class CoverageRender {
         }
         // The dialogs, the datasheet and the machine.
         add(tours, ScreenTours.GAUGE, ScreenToursTest.gauge(246 - 20, m), "Pressure gauge", false);
-        add(tours, ScreenTours.PIPELINE_TOOL, ScreenToursTest.pipelineTool(230 - 20, m), "Pipe Laying Tool", false);
+        var tool = ScreenToursTest.pipelineTool(230 - 20, m);
+        for (var mode : PipelineToolMode.values()) {
+            add(tours, ScreenTours.pipelineTool(mode), tool.stream().filter(v -> v.name().equals(mode.name())).toList(),
+                    "Piping Multitool", false);
+        }
         add(tours, ScreenTours.VESSEL, ScreenToursTest.vessel(400, 250, m), "Vertical drum", false);
         add(tours, ScreenTours.MACHINE, ScreenToursTest.machine(w, h, m), "Motor", true);
         for (var page : ScreenTours.CONTROL_PAGES) add(tours, ScreenTours.control(page), ScreenToursTest.control(page, w, h, m), "Control station", false);
         // Brief 16: the DCS console's pages, each stop on the page that shows it.
         add(tours, ScreenTours.CONSOLE, ScreenToursTest.console(w, h, m), "DCS console", false);
+        add(tours, ScreenTours.WALL, ScreenToursTest.wall(w, h, m), "Display wall settings", false);
         for (var page : ScreenTours.Constructor.values()) {
             String title = page == ScreenTours.Constructor.CHOOSE ? GuideRender.tr.apply("gui.icheme.equipment_constructor.title_short")
                     : page == ScreenTours.Constructor.DESIGN_COLUMN || page == ScreenTours.Constructor.TEMPLATES ? "Distillation column" : "Vertical drum";
@@ -107,7 +114,10 @@ final class CoverageRender {
     static String title(DeviceTour.Layout layout) {
         return switch (layout) {
             case CONVERTER -> "Fluid converter";
-            case TOWER -> "Cooling tower";
+            case TOWER -> "Induced-draft cooling tower";
+            case NATURAL_TOWER -> "Natural-draft cooling tower";
+            case DESALTER -> "Desalter";
+            case GENERATOR -> "Fluid Generator";
             case COOLER -> "Air cooler";
             case FURNACE -> "Fired heater";
             case HEAT, EXCHANGER -> "Heat exchanger";
@@ -183,6 +193,7 @@ final class CoverageRender {
             String key = e.getKey();
             var r = e.getValue();
             if (key.equals(anchor)) lit = r;
+            if (key.equals("wall:list") || key.equals("wall:link")) continue;
             // Apply stands over Copy where a tank shows both (the screen adds Apply last).
             if (key.equals("copy") && p.frame().containsKey("apply")) continue;
             if (key.equals("title")) skin.title(c, r.x() + 4, r.y() + 4, c.measure().cut(p.labels().getOrDefault("title", "Title"), r.w() - 8));

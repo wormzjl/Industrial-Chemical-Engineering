@@ -3,7 +3,6 @@ package com.wormzjl.icheme.client.model;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.wormzjl.icheme.science.equipment.Mesh;
-import java.util.HashMap;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
@@ -32,16 +31,6 @@ class ShellVariantTest {
         assertFalse(ShellVariant.FLAT.sheen());
     }
 
-    @Test
-    void theCacheKeepsTheVariantsOfOneCellApart() {
-        var cache = new HashMap<ShellVariant.Key<String>, String>();
-        cache.put(new ShellVariant.Key<>(ShellVariant.BAKED, "cell"), "baked quads");
-        cache.put(new ShellVariant.Key<>(ShellVariant.FLAT, "cell"), "flat quads");
-        assertEquals(2, cache.size());
-        assertEquals("baked quads", cache.get(new ShellVariant.Key<>(ShellVariant.BAKED, "cell")));
-        assertEquals("flat quads", cache.get(new ShellVariant.Key<>(ShellVariant.FLAT, "cell")));
-        assertNull(cache.get(new ShellVariant.Key<>(ShellVariant.BAKED, "other")));
-    }
 
     @Test
     void aMaterialWithoutAFlatSpriteKeepsItsBakedOne() {

@@ -244,6 +244,30 @@ def prepareMcpControlMod = tasks.register('prepareMcpControlMod', Copy) {
 }
 tasks.matching { it.name == 'runMcpClient' }.configureEach { dependsOn prepareMcpControlMod }
 
+// KubeJS (an optional mod in every dev run) starts a local web server on port 61423 unless kubejs/config/web_server.json
+// in the run's game directory says "enabled": false. Every run writes false there before the game starts and keeps the
+// file's other keys; -PkubejsWebServer=true writes true instead.
+def kubejsWebServer = providers.gradleProperty('kubejsWebServer').map { it != 'false' }.getOrElse(false)
+tasks.withType(net.neoforged.moddevgradle.internal.RunGameTask).configureEach {
+    def webServerConfig = gameDirectory.file('kubejs/config/web_server.json')
+    doFirst {
+        def file = webServerConfig.get().asFile
+        def settings = [:]
+        if (file.isFile()) {
+            try {
+                settings = new groovy.json.JsonSlurper().parse(file) as Map
+            } catch (Exception ignored) {
+                // An unreadable file is replaced; KubeJS writes its other keys again at start.
+            }
+        }
+        if (settings.enabled != kubejsWebServer) {
+            settings.enabled = kubejsWebServer
+            file.parentFile.mkdirs()
+            file.text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(settings))
+        }
+    }
+}
+
 dependencies {
     // EJML 0.44's sparse LU is the reference of the fluid solver's own LU (UpLookingLu, derived from it): the parity gate
     // UpLookingLuParityTest alone needs it. The mod neither ships nor loads it.
@@ -517,7 +541,7 @@ def columnGates = gateGroup('column', 'science/column/v3',
 def equipmentGates = gateGroup('equipment', 'science/equipment',
         ['science/assembly/Blueprint*', 'science/assembly/ColumnBlueprint*', 'science/assembly/PortGraph$Fitting*',
          'client/gui/common/ConstructorColumn$Category*', 'client/gui/common/ConstructorColumn$Equipment*', 'science/tutorial/equipment/EquipmentInfo*',
-         'client/model/ReflectionClass*', 'client/model/ReflectionMesh*',
+         'client/model/ReflectionClass*', 'client/model/ReflectionMesh*', 'client/model/PipeSurface*',
          'science/material', 'science/solute', 'science/reaction', 'science/math', 'science/machine', 'science/integrity/Metallurgy*', 'science/integrity/Mechanism*', 'science/fluid/topology/TopologyCompiler*', 'science/thermo/IdealGasFunction*',
          'science/thermo/PengRobinsonKernel*', 'science/thermo/ThermoRefusal*', 'runtime/fluid/FluidView*', 'runtime/instrument/Instrument*', 'runtime/control/DataPort*',
          'science/column/v3/V3ColumnInput*',
@@ -543,11 +567,12 @@ def equipmentGates = gateGroup('equipment', 'science/equipment',
          'assets/icheme/textures/block/pump_casting.png', 'assets/icheme/textures/block/equipment_steelwork.png'])
 
 // The slow gates (3 s or more each): the everyday `test` leaves them out and `holdGates` runs them. `slowGates` runs those
-// and the gate groups; `check` (so `build`) and the final lane run it with `test`.
+// and the gate groups. The `check` task and the final lane run those groups with `test`.
 def slowGateClasses = ['runtime.fluid.HoldClassWorldsTest', 'runtime.fluid.JunctionSeedingGateTest', 'runtime.fluid.IslandSchedulerTest',
         'runtime.fluid.ExtremeTopologyIslandTest', 'science.flowsheet.FlowsheetColumnTest', 'science.flowsheet.ColumnEjectorTest',
         'client.gui.flowsheet.CrudeUnitSampleTest', 'client.gui.flowsheet.UtilityRegulationTest',
-        'client.gui.flowsheet.SmallCrudeUnitTest', 'client.gui.flowsheet.SmallUnitRecordingTest', 'science.fluid.network.PortLineFirstOpeningTest'].collect { "com.wormzjl.icheme.${it}" }
+        'client.gui.flowsheet.SmallCrudeUnitTest', 'client.gui.flowsheet.SmallUnitRecordingTest', 'science.fluid.network.PortLineFirstOpeningTest',
+        'runtime.fluid.HeldIslandCapturesTest'].collect { "com.wormzjl.icheme.${it}" }
 // A class of @Nested groups needs its nested classes named too (CrudeUnitSampleTest$SimulatorRunTest and the like).
 slowGateClasses += ['com.wormzjl.icheme.client.gui.flowsheet.CrudeUnitSampleTest$*']
 tasks.named('test', Test) {
@@ -576,6 +601,12 @@ def slowGates = tasks.register('slowGates') {
     dependsOn holdGates, columnGates, equipmentGates
 }
 tasks.named('check') { dependsOn slowGates }
+
+// Keep packaging independent of verification. The Java plugin normally makes build depend on both tasks.
+tasks.named('build') {
+    description = 'Assembles the mod artifacts.'
+    setDependsOn([tasks.named('assemble')])
+}
 
 tasks.named('wrapper', Wrapper).configure {
     distributionType = Wrapper.DistributionType.BIN

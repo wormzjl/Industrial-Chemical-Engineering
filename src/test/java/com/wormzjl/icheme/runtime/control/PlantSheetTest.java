@@ -5,12 +5,15 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
+import com.wormzjl.icheme.science.flowsheet.Flowsheet;
 import com.wormzjl.icheme.science.flowsheet.Params;
+import com.wormzjl.icheme.science.flowsheet.unit.ColumnDoor;
 import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler;
 import java.io.ByteArrayOutputStream;
 import java.io.DataOutputStream;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 import net.minecraft.nbt.NbtIo;
 import org.junit.jupiter.api.Test;
@@ -46,6 +49,51 @@ class PlantSheetTest {
     }
 
     @Test
+    void boundaryNameAndRouteFollowItsPhysicalEndWhenFlowReverses() {
+        var specs = List.of(drum("a", "V-1", 0));
+        var nodes = List.of(port(1, "a", "free"), PlantSheet.Node.fold(-4), PlantSheet.Node.open(5, "Crude tank"));
+        String key = PlantSheet.boundaryKey(5);
+        var styles = Map.of(key, new ControlFacts.StreamStyle("Crude charge",
+                List.of(new ControlFacts.Place(14, 28), new ControlFacts.Place(42, 56))));
+        var forward = new PlantSheet.Island(nodes, List.of(new PlantSheet.Run(91, 0, 1, null, null, 1),
+                new PlantSheet.Run(18, 1, 2, null, null, 1)));
+        var backward = new PlantSheet.Island(nodes, List.of(new PlantSheet.Run(91, 0, 1, null, null, -1),
+                new PlantSheet.Run(18, 1, 2, null, null, -1)));
+        var outward = PlantSheet.build(specs, List.of(forward), Map.of(), styles);
+        var inward = PlantSheet.build(specs, List.of(backward), Map.of(), styles);
+        var out = outward.streams().getFirst();
+        var in = inward.streams().getFirst();
+        assertEquals("18", in.id());
+        assertEquals("91", out.id());
+        assertEquals(key, out.key());
+        assertEquals(out.key(), in.key());
+        assertEquals("Crude charge", in.name());
+        assertEquals("Crude tank", in.defaultName(), "a reset gives the stream back to its device label");
+        assertEquals(List.of(new Flowsheet.Point(14, 28), new Flowsheet.Point(42, 56)), in.route());
+        assertEquals(in.route().reversed(), out.route());
+        assertEquals(out, PlantSheet.load(outward.save()).streams().getFirst());
+    }
+
+    @Test
+    void aCrossKeepsBothInletsAndBothOutletsPointingTheRightWay() {
+        var specs = List.of(drum("a", "V-1", 0), drum("b", "V-2", 10), drum("c", "V-3", 40), drum("d", "V-4", 50));
+        var nodes = List.of(port(1, "a", "oil"), port(2, "b", "oil"), PlantSheet.Node.fold(-1), port(3, "c", "in"), port(4, "d", "in"));
+        var runs = List.of(new PlantSheet.Run(11, 0, 2, null, null, 1), new PlantSheet.Run(12, 1, 2, null, null, 1),
+                new PlantSheet.Run(13, 2, 3, null, null, 1), new PlantSheet.Run(14, 2, 4, null, null, 1));
+        var sheet = PlantSheet.build(specs, List.of(new PlantSheet.Island(nodes, runs)));
+        assertEquals(5, sheet.streams().size(), "four physical lines and the connector between the two symbols");
+        assertTrue(sheet.streams().stream().noneMatch(stream -> stream.from().isOpen() || stream.to().isOpen()));
+        assertEquals(List.of("V-1", "V-2"), sheet.streams().stream().filter(s -> s.to().tile().equals("tee:-1")).map(s -> s.from().tile()).sorted().toList());
+        assertEquals(List.of("V-3", "V-4"), sheet.streams().stream().filter(s -> s.from().tile().equals("tee:-1:out")).map(s -> s.to().tile()).sorted().toList());
+        var moved = PlantSheet.build(specs, List.of(new PlantSheet.Island(nodes, runs)), Map.of("tee:-1", new ControlFacts.Place(840, 126),
+                "c", new ControlFacts.Place(480, 84), "d", new ControlFacts.Place(600, 224)));
+        var splitter = moved.tiles().stream().filter(t -> t.id().equals("tee:-1:out")).findFirst().orElseThrow();
+        assertEquals(896, splitter.x(), "the default splitter remains east of an explicitly placed mixer");
+        assertEquals(154, splitter.y(), "two arranged neighbours use the midpoint of their rows");
+        assertEquals(sheet.streams(), moved.streams());
+    }
+
+    @Test
     void streamsRunTileToTileFromAnOutletToAnInletAndASinkTakesItsRun() {
         var nodes = List.of(tile(1, "p"), tile(2, "d"), port(3, "v", "a"), port(4, "v", "b"), PlantSheet.Node.open(5, PlantSheet.SINK + "Sink 1"));
         // The pump's run is listed from the drum's end: the roles turn it.
@@ -57,6 +105,31 @@ class PlantSheetTest {
         assertEquals(0, sheet.hidden());
         assertEquals(List.of("10", "11", "12"), sheet.streams().stream().map(PlantSheet.Stream::id).toList());
         assertEquals(10L, sheet.streams().getFirst().pipe());
+    }
+
+    @Test
+    void externalRunsBetweenTheColumnsPumparoundsAndTheFurnacesCoilsStayConnected() {
+        var column = new PlantSheet.Spec("column", "T-101", "", PlantKinds.COLUMN, ColumnDoor.drawn(PlantKindsTest.ASSEMBLED),
+                List.of(2L, 3L, 4L, 5L, 10L), "", 10, 0);
+        var kind = EquipmentShape.Kind.VERTICAL_HEATER;
+        var heater = new PlantSheet.Spec("heater", "H-101", "", PlantKinds.structure(kind, false, null),
+                PlantKinds.params(kind), List.of(6L, 7L, 8L, 9L), "", 20, 0);
+        var nodes = List.of(port(1, "pump", "out"), port(2, "column", "pa/1/a"), port(3, "column", "pa/1/b"),
+                port(4, "column", "pa/2/a"), port(5, "column", "pa/2/b"), port(6, "heater", "convection_a"),
+                port(7, "heater", "convection_b"), port(8, "heater", "radiant_a"), port(9, "heater", "radiant_b"),
+                port(10, "column", "feed"), PlantSheet.Node.fold(-1));
+        var runs = List.of(new PlantSheet.Run(30, 0, 1, null, null, Double.NaN),
+                new PlantSheet.Run(31, 3, 10, null, null, Double.NaN),
+                new PlantSheet.Run(32, 10, 2, null, null, Double.NaN),
+                new PlantSheet.Run(33, 4, 5, null, null, Double.NaN),
+                new PlantSheet.Run(34, 7, 6, null, null, Double.NaN),
+                new PlantSheet.Run(35, 8, 9, null, null, Double.NaN));
+        var sheet = PlantSheet.build(List.of(pump("pump", "P-101"), column, heater), List.of(new PlantSheet.Island(nodes, runs)));
+
+        assertEquals("P-101.out>T-101.pa/1/a T-101.pa/1/b>T-101.pa/2/a T-101.pa/2/b>H-101.convection_a "
+                + "H-101.convection_b>H-101.radiant_a H-101.radiant_b>T-101.feed", text(sheet));
+        assertEquals(sheet.streamOf().get(31L), sheet.streamOf().get(32L));
+        assertTrue(sheet.inner().isEmpty());
     }
 
     @Test
@@ -100,6 +173,63 @@ class PlantSheetTest {
         var mixing = List.of(tile(1, "p"), tile(2, "q"), PlantSheet.Node.fold(-1), tile(3, "a"));
         var into = List.of(new PlantSheet.Run(1, 0, 2, "out", null, 1), new PlantSheet.Run(2, 1, 2, "out", null, 1), new PlantSheet.Run(3, 2, 3, null, "in", 1));
         assertEquals("P-0007.out>tee:-1.in/1 P-0008.out>tee:-1.in/2 tee:-1.out>V-0001.in", text(PlantSheet.build(two, List.of(new PlantSheet.Island(mixing, into)))));
+    }
+
+    @Test
+    void aStalledExchangerAndTwoInletsKeepAllThreeSplitterLegs() {
+        var exchanger = new PlantSheet.Spec("hx", "HX-0016", "", PlantKinds.structure(EquipmentShape.Kind.EXCHANGER, false, null),
+                Params.none(), List.of(16L), "", 0, 0);
+        var specs = List.of(exchanger, drum("a", "V-1", 10), drum("b", "V-2", 20));
+        var nodes = List.of(port(18, "a", "in"), port(21, "b", "in"), PlantSheet.Node.fold(-1), port(16, "hx", "tube_b"));
+        var runs = List.of(new PlantSheet.Run(2, 0, 2, null, null, 0), new PlantSheet.Run(3, 1, 2, null, null, 0),
+                new PlantSheet.Run(1, 3, 2, null, null, 0));
+        var sheet = PlantSheet.build(specs, List.of(new PlantSheet.Island(nodes, runs)));
+        assertEquals("tee:-1.out/1>V-1.in tee:-1.out/2>V-2.in HX-0016.tube_b>tee:-1.in", text(sheet));
+        assertEquals(Map.of("1", true, "2", false, "3", false), sheet.pipeForward());
+    }
+
+    @Test
+    void aReversedChainSamplesItsFirstDrawnPipeAndKeepsTheRouteWhenFlowReverses() {
+        var specs = List.of(drum("a", "V-1", 0), drum("b", "V-2", 10));
+        var nodes = List.of(port(1, "a", "in"), PlantSheet.Node.fold(-1), port(2, "b", "oil"));
+        var runs = List.of(new PlantSheet.Run(17, 0, 1, null, null, 0), new PlantSheet.Run(18, 1, 2, null, null, 0));
+        var sheet = PlantSheet.build(specs, List.of(new PlantSheet.Island(nodes, runs))).withPipeNodes(Map.of(18L, 2L));
+        assertEquals("V-2.oil>V-1.in", text(sheet));
+        assertEquals(Map.of("18", false), sheet.pipeForward());
+        assertEquals(1, PlantStreamDetails.flowDirections(sheet, node -> Map.of(18L, -1)).getByte("18"));
+        assertEquals(-1, PlantStreamDetails.flowDirections(sheet, node -> Map.of(18L, 1)).getByte("18"));
+        assertTrue(PlantStreamDetails.flowDirections(sheet, node -> Map.of()).isEmpty());
+    }
+
+    @Test
+    void anAutomaticTeeFollowsMovedNeighboursAndKeepsAnExplicitPlace() {
+        var specs = List.of(pump("p", "P-0007"), drum("a", "V-0001", 50), drum("b", "V-0002", 100));
+        var nodes = List.of(tile(1, "p"), PlantSheet.Node.fold(-1), tile(2, "a"), tile(3, "b"));
+        var runs = List.of(new PlantSheet.Run(1, 0, 1, "out", null, 1), new PlantSheet.Run(2, 1, 2, null, "in", 1),
+                new PlantSheet.Run(3, 1, 3, null, "in", 1));
+        var islands = List.of(new PlantSheet.Island(nodes, runs));
+        var world = PlantSheet.build(specs, islands);
+        var worldTee = world.tiles().stream().filter(t -> t.id().equals("tee:-1")).findFirst().orElseThrow();
+        assertEquals(602, worldTee.x());
+        assertEquals(0, worldTee.y());
+        assertFalse(worldTee.placed());
+
+        var places = new java.util.HashMap<>(Map.of("p", new ControlFacts.Place(14, 28), "a", new ControlFacts.Place(154, 98),
+                "b", new ControlFacts.Place(154, 294)));
+        var moved = PlantSheet.build(specs, islands, places);
+        var movedTee = moved.tiles().stream().filter(t -> t.id().equals("tee:-1")).findFirst().orElseThrow();
+        assertEquals(112, movedTee.x());
+        assertEquals(98, movedTee.y(), "the far end does not pull the junction away from the middle row");
+        assertFalse(movedTee.placed());
+
+        places.put("tee:-1", new ControlFacts.Place(35, 63));
+        var pinned = PlantSheet.build(specs, islands, places);
+        var pinnedTee = pinned.tiles().stream().filter(t -> t.id().equals("tee:-1")).findFirst().orElseThrow();
+        assertEquals(35, pinnedTee.x());
+        assertEquals(63, pinnedTee.y());
+        assertTrue(pinnedTee.placed());
+        assertEquals(world.streams(), moved.streams());
+        assertEquals(world.streams(), pinned.streams());
     }
 
     @Test

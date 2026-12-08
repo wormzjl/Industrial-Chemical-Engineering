@@ -52,7 +52,7 @@ class NameplateTest {
         // service case, batch 2026-12-01-equipment-visual-refinements) have none: the search centres on the box, off their
         // 0.9 m plinth (a follow-up for Nameplate). The 50 mm OH2 with its shaft at 0.5 m (the table's 5 m and 80 m rows,
         // same batch) has none either: its plate stood on the tall block's face, and no flat face 0.15 m tall is left.
-        assertEquals(java.util.List.of("DRUM 0.5", "EXCHANGER 0.5", "EJECTOR 0.05", "EJECTOR 0.45", "CYCLONE 0.3", "MOTOR 0.75", "GENERATOR 0.75", "FLARE_STACK 0.1", "FLARE_STACK 0.35", "EXCHANGER 0.5", "PUMP 0.05", "PUMP 0.05"), none, "shapes with no plate");
+        assertEquals(java.util.List.of("EJECTOR 0.05", "EJECTOR 0.45", "CYCLONE 0.3", "MOTOR 0.75", "GENERATOR 0.75", "FLARE_STACK 0.1", "FLARE_STACK 0.35", "PUMP 0.05", "PUMP 0.05"), none, "shapes with no plate");
         assertTrue(front >= 75, "plates facing the front: " + front);
     }
 

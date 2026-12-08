@@ -1,6 +1,8 @@
 package com.wormzjl.icheme.runtime.fluid;
 
 import com.wormzjl.icheme.science.equipment.HeatSides;
+import com.wormzjl.icheme.science.equipment.PipeSizes;
+import com.wormzjl.icheme.science.equipment.RackGeometry;
 import com.wormzjl.icheme.science.fluid.network.*;
 import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler;
 import java.util.*;
@@ -15,26 +17,30 @@ public final class PhysicalFluidTopology {
     }
     /**
      * A device's place: its block, and for a pipe in a rack its lane (batch 2026-10-26-pipe-laying-system, plan 5.1): 0
-     * for the block itself, else one more than the lane's option in its cell, 1 to {@link #RACK_PLACES} (RACK_LAYERS_PLAN I1:
-     * a tier lane's first position and side level, or a crossing level). Lanes in one rack cell take different options, so
+     * for the block itself, else one more than the lane's option in its cell (RACK_LAYERS_PLAN I1:
+     * a tier lane's first position and side level, a crossing level, or a shared tier). Lanes in one rack cell take different options, so
      * each has its own place.
      */
     public record Position(String dimension,int x,int y,int z,int lane) {
         public Position(String dimension,int x,int y,int z){this(dimension,x,y,z,0);}
-        public Position {Objects.requireNonNull(dimension);if(dimension.isBlank())throw new IllegalArgumentException("Missing dimension");if(lane<0||lane>PORT_LANE)throw new IllegalArgumentException("Invalid rack lane "+lane);}
+        public Position {Objects.requireNonNull(dimension);if(dimension.isBlank())throw new IllegalArgumentException("Missing dimension");if(lane!=0&&lane!=PORT_LANE&&!RackGeometry.isRackLane(lane))throw new IllegalArgumentException("Invalid rack lane "+lane);}
         Position offset(Direction d){return new Position(dimension,Math.addExact(x,d.x),Math.addExact(y,d.y),Math.addExact(z,d.z),lane);}
         public Position withLane(int value){return value==lane?this:new Position(dimension,x,y,z,value);}
     }
     /** A rack lane's places (options) in its cell, and its widest width in positions (RACK_LAYERS_PLAN, RD10). */
-    public static final int RACK_PLACES=14,RACK_WIDTH=4;
+    public static final int RACK_PLACES=RackGeometry.PLACES,RACK_WIDTH=4;
     /**
-     * The place of a running column's port in its cell (batch 2026-10-28-column-operation, plan 4.2): one past the rack
-     * lanes. A port stands in the cell inside a boundary valve, beside the suspended device there, and meets the valve
+     * The saved place of a running column's port in its cell (batch 2026-10-28-column-operation, plan 4.2): 15,
+     * one past the original rack lanes. A port stands in the cell inside a boundary valve, beside the suspended device there, and meets the valve
      * alone ({@link #across}).
      */
-    public static final int PORT_LANE=RACK_PLACES+1;
+    public static final int PORT_LANE=RackGeometry.PORT_LANE;
     /** Whether a rack lane of number lane (option + 1) may be slots positions wide: a tier lane within its four positions, a crossing one wide. */
-    public static boolean laneFits(int lane,int slots){return lane>=1&&lane<=RACK_PLACES&&slots>=1&&slots<=RACK_WIDTH&&(lane<=12?(lane-1)%4+slots<=4:slots==1);}
+    public static boolean laneFits(int lane,int slots) {
+        if (!RackGeometry.isRackLane(lane)) return false;
+        if (RackGeometry.seamSide(lane - 1) >= 0) return slots == 5 || slots == 6;
+        return slots >= 1 && slots <= RACK_WIDTH && (lane <= 12 ? (lane - 1) % 4 + slots <= 4 : slots == 1);
+    }
     /** A reservoir's phase outlet, a mover's explicitly directed process connection, or a heat side's inlet or outlet. Stable checkpoint codes. */
     public enum ConnectionRole {
         VESSEL(0),SUCTION(1),DISCHARGE(2),INLET(3),OUTLET(4),
@@ -170,6 +176,14 @@ public final class PhysicalFluidTopology {
             if(converter&&!onPortLane&&!(kind==TopologyCompiler.Kind.GENERATOR&&ports.isEmpty()&&position.lane()==0))throw new IllegalArgumentException("A converter's port stands in its vessel's port lane");
             boolean sink=(burner&&kind==TopologyCompiler.Kind.VOID)||flare||outlet||fired||chimney||engine;
             if(position.lane()==0||onPortLane?slots!=0||points!=0:!laneFits(position.lane(),slots)||(points>>>60)!=0)throw new IllegalArgumentException("Invalid rack lane "+position.lane()+" of "+slots+" positions");
+            int seamSide = position.lane() > 0 ? RackGeometry.seamSide(position.lane() - 1) : -1;
+            if (seamSide >= 0) {
+                int axis = seamSide == Direction.NORTH.ordinal() ? Direction.WEST.ordinal() : Direction.NORTH.ordinal();
+                int arms = 3 << axis;
+                if (kind != TopologyCompiler.Kind.PIPE || !ports.isEmpty() || (joints & ~arms) != 0 || (arms & 1 << facing.ordinal()) == 0
+                        || geometry.diameter() > PipeSizes.MAX_LINE_BORE || slots != RackGeometry.width(PipeSizes.drawn(geometry.diameter())))
+                    throw new IllegalArgumentException("A shared rack tier takes one straight fluid pipe");
+            }
             if(suspendedBy<0||onPortLane&&suspendedBy!=0)throw new IllegalArgumentException("Invalid column suspension");
             if(held&&onPortLane)throw new IllegalArgumentException("A column's port has no block to hold");
             // A column's port (plan 4.2): a void or a generator meeting its valve through one face of its own cell.
@@ -428,7 +442,7 @@ public final class PhysicalFluidTopology {
          * (VAPOR), {@code DOWN} the bottom outlet (LIQUID), a horizontal face the side outlet (BULK); every other end
          * (generator, void, junction, actuator, filter) BULK.
          */
-        PassiveNetwork.PhasePort portAt(Position cell,Direction face) {
+        public PassiveNetwork.PhasePort portAt(Position cell,Direction face) {
             if(kind!=TopologyCompiler.Kind.RESERVOIR)return PassiveNetwork.PhasePort.BULK;
             for(var port:ports)if(port.face==face&&port.cell.equals(cell))return port.port;
             return face==Direction.UP?PassiveNetwork.PhasePort.VAPOR:face==Direction.DOWN?PassiveNetwork.PhasePort.LIQUID:PassiveNetwork.PhasePort.BULK;
@@ -442,9 +456,17 @@ public final class PhysicalFluidTopology {
     /** A physical device at one end of a compiled pipe. Both ends may be boundary devices. */
     record BoundaryEnd(long device, long pipe) {}
 
-    public record Island(Set<Long> physicalIds, PassiveNetwork graph, Optional<String> error, Map<BoundaryEnd, Contact> boundaryContacts) {
+    /** A diverter folded into a pipe, measured from the compiled pipe's first node toward its second. */
+    public record DiverterWaypoint(long device,double fraction,boolean firstFacesInlet,int outlet) {}
+
+    public record Island(Set<Long> physicalIds, PassiveNetwork graph, Optional<String> error, Map<BoundaryEnd, Contact> boundaryContacts,
+                         Map<Long,List<DiverterWaypoint>> pipeDiverters) {
         public Island(Set<Long> physicalIds, PassiveNetwork graph, Optional<String> error) {
             this(physicalIds, graph, error, Map.of());
+        }
+
+        public Island(Set<Long> physicalIds, PassiveNetwork graph, Optional<String> error, Map<BoundaryEnd, Contact> boundaryContacts) {
+            this(physicalIds, graph, error, boundaryContacts, Map.of());
         }
 
         public Island {
@@ -452,6 +474,13 @@ public final class PhysicalFluidTopology {
             Objects.requireNonNull(graph);
             Objects.requireNonNull(error);
             boundaryContacts = Map.copyOf(boundaryContacts);
+            if(pipeDiverters.isEmpty())pipeDiverters=Map.of();
+            else {
+                var sortedDiverters=new HashMap<Long,List<DiverterWaypoint>>();
+                pipeDiverters.forEach((id,waypoints)->sortedDiverters.put(id,waypoints.stream()
+                        .sorted(Comparator.comparingDouble(DiverterWaypoint::fraction).thenComparingLong(DiverterWaypoint::device)).toList()));
+                pipeDiverters=Map.copyOf(sortedDiverters);
+            }
         }
     }
     /**
@@ -489,7 +518,11 @@ public final class PhysicalFluidTopology {
             // A lane: the plain device in the next cell, or the lane there whose point on the shared face is this lane's.
             var plain=at.apply(next.withLane(0));if(plain!=null)return plain;
             int point=from.point(direction);
-            for(int lane=1;lane<=RACK_PLACES;lane++){var candidate=at.apply(next.withLane(lane));if(candidate!=null&&device.apply(candidate).jointAt(back)&&device.apply(candidate).point(back)==point)return candidate;}
+            for(int lane=1;lane<=RackGeometry.OPTIONS;lane++){
+                if (!RackGeometry.isRackLane(lane)) continue;
+                var candidate=at.apply(next.withLane(lane));
+                if(candidate!=null&&device.apply(candidate).jointAt(back)&&device.apply(candidate).point(back)==point)return candidate;
+            }
             return null;
         }
         // A running column's port stands in the cell inside its valve, beside the suspended device there (plan 4.2): it is
@@ -499,8 +532,19 @@ public final class PhysicalFluidTopology {
         var found=at.apply(next);
         if(found!=null)return found;
         if(from.kind!=TopologyCompiler.Kind.PIPE||!from.ports.isEmpty())return null;
-        for(int lane=1;lane<=RACK_PLACES;lane++){var candidate=at.apply(next.withLane(lane));if(candidate!=null&&device.apply(candidate).jointAt(back))return candidate;}
+        for(int lane=1;lane<=RackGeometry.OPTIONS;lane++){
+            if (!RackGeometry.isRackLane(lane)) continue;
+            var candidate=at.apply(next.withLane(lane));
+            if(candidate!=null&&device.apply(candidate).jointAt(back))return candidate;
+        }
         return null;
+    }
+    /** The identity of the device the compiled topology joins across this contact, or null. */
+    public static <R> Long connectedDevice(java.util.function.Function<Position,R> at,java.util.function.Function<R,Device> device,Device from,Contact contact) {
+        var record=across(at,device,from,contact.cell(),contact.direction());
+        if(record==null)return null;
+        var other=device.apply(record);
+        return from.joins(other,contact.cell(),contact.direction())?other.id():null;
     }
     private record Point(double x,double y,double z) {}
     /** Whether {@code device}'s pressure safety valve's outlet leaves {@code cell} towards {@code face}: a vessel's relief port, or a pipe's outlet face. */
@@ -534,6 +578,21 @@ public final class PhysicalFluidTopology {
         var valves=outlets.get(device.id);if(valves==null||device.kind!=TopologyCompiler.Kind.RESERVOIR)return null;
         var valve=builtIn(device,cell,face,valves);
         return valve==null||DesalterCut.Nozzle.of(valve.port(),valve.index())==null?null:valve;
+    }
+
+    private record CutConnection(long node, boolean inlet, FlowControl.Valve law) {}
+
+    /** A process nozzle or the fitted relief outlet of a cut desalter. */
+    private static CutConnection cutConnection(Device device, Position cell, Direction face,
+            Map<Long, Relief> reliefs, Map<Long, List<OutletValve>> outlets) {
+        var valve = cutNozzle(device, cell, face, outlets);
+        if (valve != null) {
+            var nozzle = DesalterCut.Nozzle.of(valve.port(), valve.index());
+            return new CutConnection(DesalterCut.identity(device.id, nozzle, true), nozzle.inlet, FlowControl.ControlValve.port());
+        }
+        if (guards(device, cell, face, reliefs) && unitVessel(device, outlets))
+            return new CutConnection(DesalterCut.reliefPort(device.id), false, new FlowControl.PressureValve(reliefs.get(device.id).pressure()));
+        return null;
     }
     /**
      * Whether {@code device} is a desalter unit's vessel (batch 2026-11-26-desalter-unit): a vessel with a built-in valve on
@@ -679,7 +738,9 @@ public final class PhysicalFluidTopology {
     public static Compiled compile(Collection<Device> devices,Map<Long,PassiveNetwork.Reservoir> boundaryStates,Map<Long,InlineFilter> filterStock,com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics.State idleSeed,Set<Long> flowmeters,Map<Long,Relief> reliefs,Set<Long> closedSides,Map<Long,Integer> fouling,Map<Long,List<OutletValve>> outlets) {
         var physical=new TreeMap<Long,Device>();var positions=new HashMap<Position,Device>();var points=new HashMap<Long,Point>();
         var nodes=new ArrayList<TopologyCompiler.Node>();var links=new ArrayList<TopologyCompiler.Link>();var linkOwner=new HashMap<Long,Long>();
+        boolean hasDiverters=false;
         for(var d:devices) {
+            hasDiverters|=d.kind==TopologyCompiler.Kind.DIVERTER_VALVE;
             if(physical.putIfAbsent(d.id,d)!=null)throw new IllegalArgumentException("Duplicate physical identity or position");
             for(var cell:d.cells())if(positions.putIfAbsent(cell,d)!=null)throw new IllegalArgumentException("Duplicate physical identity or position");
             var p=d.position;points.put(d.id,new Point(p.x,p.y,p.z));
@@ -705,25 +766,26 @@ public final class PhysicalFluidTopology {
             var other=across(positions::get,x->x,d,contact.cell(),direction);
             if(other==null||other.id<=d.id||!d.joins(other,contact.cell(),direction))continue;
             if(next.lane()!=other.position.lane())next=other.position;
-            // A desalter unit's valved nozzle (batch 2026-11-24-test-world-desalter's island cut; batch 2026-11-26-desalter-unit):
-            // the line ends at the nozzle's port node; the vessel is no node. Its other ports join nothing.
-            var cutValve=cutNozzle(d,contact.cell(),direction,outlets);
-            if(cutValve!=null||(cutValve=cutNozzle(other,next,opposite(direction),outlets))!=null) {
-                boolean vesselFirst=cutNozzle(d,contact.cell(),direction,outlets)!=null;
-                var vessel=vesselFirst?d:other;var far=vesselFirst?other:d;var vesselCell=vesselFirst?contact.cell():next;var farCell=vesselFirst?next:contact.cell();
+            // A line at the desalter ends at its own port node. The cut vessel itself stays outside this island.
+            var fromCut = cutConnection(d, contact.cell(), direction, reliefs, outlets);
+            var toCut = cutConnection(other, next, opposite(direction), reliefs, outlets);
+            if (fromCut != null || toCut != null) {
+                boolean vesselFirst = fromCut != null;
+                var cut = vesselFirst ? fromCut : toCut;
+                var far=vesselFirst?other:d;var vesselCell=vesselFirst?contact.cell():next;var farCell=vesselFirst?next:contact.cell();
                 var outward=vesselFirst?direction:opposite(direction);
-                var nozzle=DesalterCut.Nozzle.of(cutValve.port(),cutValve.index());
-                var a=new DesalterCut.Port(vessel.id,nozzle,true);
-                var state=boundaryStates.get(a.id());
-                if(state==null||state.id()!=a.id()||state.kind()!=a.kind()||state.elevation()!=vesselCell.y())throw new IllegalArgumentException("Missing or incompatible port state for desalter "+vessel.id+" "+nozzle);
-                nodes.add(new TopologyCompiler.Node(a.id(),a.kind()==PassiveNetwork.NodeKind.VOID?TopologyCompiler.Kind.VOID:TopologyCompiler.Kind.GENERATOR,vesselCell.y()));
-                points.put(a.id(),new Point(vesselCell.x(),vesselCell.y(),vesselCell.z()));
+                var state=boundaryStates.get(cut.node());
+                var kind = cut.inlet() ? PassiveNetwork.NodeKind.VOID : PassiveNetwork.NodeKind.GENERATOR;
+                if (state == null || state.id() != cut.node() || state.kind() != kind || state.elevation() != vesselCell.y())
+                    throw new IllegalArgumentException("Missing or incompatible desalter port state " + cut.node());
+                nodes.add(new TopologyCompiler.Node(cut.node(),cut.inlet()?TopologyCompiler.Kind.VOID:TopologyCompiler.Kind.GENERATOR,vesselCell.y()));
+                points.put(cut.node(),new Point(vesselCell.x(),vesselCell.y(),vesselCell.z()));
                 // The line into (an inlet) or out of (an outlet) its port node, the port valve the unit plans on it, the far end's rules kept.
                 var farFace=opposite(outward);
-                links.add(new TopologyCompiler.Link(linkId,far.id,a.id(),scaled(far.geometry,.5)));linkDirections.put(linkId,farFace);
+                links.add(new TopologyCompiler.Link(linkId,far.id,cut.node(),scaled(far.geometry,.5)));linkDirections.put(linkId,farFace);
                 if(far.kind==TopologyCompiler.Kind.RESERVOIR){tankContacts.put(linkId,new Contact(farCell,farFace));tankPorts.put(linkId,far.portAt(farCell,farFace));}
                 if(far.blanketAt(farCell,farFace))blanketLinks.add(linkId);if(far.outletAt(farCell,farFace))outletLinks.add(linkId);if(far.motiveAt(farCell,farFace))motiveLinks.add(linkId);
-                reliefLinks.put(linkId,a.id());guardLaws.put(linkId,FlowControl.ControlValve.port());if(nozzle.inlet)inwardLinks.add(linkId);
+                reliefLinks.put(linkId,cut.node());guardLaws.put(linkId,cut.law());if(cut.inlet())inwardLinks.add(linkId);
                 linkOwner.put(linkId++,far.id);
                 continue;
             }
@@ -790,7 +852,7 @@ public final class PhysicalFluidTopology {
             // reaches it (junction, PassiveNetwork.placeholderJunction).
             // A cut desalter's port node stands at the ambient too (DesalterCut.boundaries; batch 2026-11-26-desalter-unit, step
             // 5): its state is a pressure, never what its account gives, and it is its island's first boundary.
-            var first=boundaryStates.get(boundaries.getFirst());boolean ambient=first.empty()||DesalterCut.port(first.id())!=null;
+            var first=boundaryStates.get(boundaries.getFirst());boolean ambient=first.empty()||DesalterCut.port(first.id())!=null||DesalterCut.reliefOwner(first.id())!=0;
             var boundarySeed=first.state();
             var seed=boundarySeed.solids().empty()?boundarySeed:boundarySeed.withSolids(com.wormzjl.icheme.science.fluid.state.SolidInventory.EMPTY);
             var reservoirs=new ArrayList<PassiveNetwork.Reservoir>();var indices=new HashMap<Long,Integer>();
@@ -803,6 +865,7 @@ public final class PhysicalFluidTopology {
             }
             var pipes=new ArrayList<PassiveNetwork.Pipe>();int islandIndex=islands.size();var positiveFilterEdges=new HashMap<Long,Set<Long>>();var motiveEdges=new HashMap<Long,Set<Long>>();
             var boundaryContacts = new HashMap<BoundaryEnd, Contact>();
+            Map<Long,List<DiverterWaypoint>> pipeDiverters=hasDiverters?new HashMap<>():Map.of();
             for(var run:runsOf.get(group)) {
                 // A passive return to the same zero-holdup node has no driving pressure or owned stock.
                 if(run.first()==run.second()){for(var segment:run.segments())diagnostics.put(linkOwner.get(segment.linkId()),"NO FLOW: passive return loop");continue;}
@@ -832,6 +895,8 @@ public final class PhysicalFluidTopology {
                     var guarded=reliefStart?start:end;var far=reliefStart?end:start;var farLink=reliefStart?endLink:startLink;var guardedLink=reliefStart?startLink:endLink;
                     int from=reliefStart?a:b,to=reliefStart?b:a;var fromPort=reliefStart?startPort:endPort;var farPort=reliefStart?endPort:startPort;
                     var valve=(FlowControl)guardLaws.get(guardedLink.id());
+                    // The cut desalter has a prescribed pressure and no overpressure discharge account.
+                    int reliefCut = DesalterCut.reliefOwner(reservoirs.get(from).id()) != 0 ? 3 : 0;
                     boolean farSink=far!=null&&(far.valvedSink()&&!far.flare()||far.kind==TopologyCompiler.Kind.RESERVOIR&&blanketLinks.contains(farLink.id()));
                     boolean farDriven=far!=null&&(far.stillOutlet()||far.actuator()&&outletLinks.contains(farLink.id()));
                     // A desalter's inlet valve (D7) passes into the vessel: its half runs from the middle junction to it.
@@ -840,7 +905,7 @@ public final class PhysicalFluidTopology {
                         int middle=reservoirs.size();reservoirs.add(junction(virtual--,.5*(reservoirs.get(a).elevation()+reservoirs.get(b).elevation()),seed,ambient));
                         var halves=sections.stream().map(g->scaled(g,.5)).toList();
                         if(inward){pipes.add(new PassiveNetwork.Pipe(pipeId,middle,from,halves.reversed(),valve).withPorts(PassiveNetwork.PhasePort.BULK,fromPort).withActuatorArea(halves.getLast().area()));mapViews(views,run,linkOwner,linkDirections,physical,islandIndex,pipeId,!reliefStart,true);}
-                        else{pipes.add(new PassiveNetwork.Pipe(pipeId,from,middle,halves,valve).withPorts(fromPort,PassiveNetwork.PhasePort.BULK).withActuatorArea(halves.getFirst().area()));mapViews(views,run,linkOwner,linkDirections,physical,islandIndex,pipeId,reliefStart,true);}
+                        else{pipes.add(new PassiveNetwork.Pipe(pipeId,from,middle,halves,valve).withPorts(fromPort,PassiveNetwork.PhasePort.BULK).withActuatorArea(halves.getFirst().area()).withForbiddenDirections(reliefCut));mapViews(views,run,linkOwner,linkDirections,physical,islandIndex,pipeId,reliefStart,true);}
                         reliefPipes.add(pipeId);
                         if(guarded!=null&&guarded.kind==TopologyCompiler.Kind.RESERVOIR)contacts.computeIfAbsent(guarded.id,k->new HashMap<>()).put(pipeId,tankContacts.get(guardedLink.id()));
                         pipeId=runIdentity(run,linkOwner,1);if(!pipeIdentities.add(pipeId))throw new IllegalStateException("Compiled pipe identity collision");
@@ -855,7 +920,7 @@ public final class PhysicalFluidTopology {
                         // A chimney's stack (batch 2026-11-10-chimney), or a flare's tip bore (owner D6), is the last section of the run into its tip.
                         if(far!=null&&(far.chimney()||far.flare())){var all=new ArrayList<>(sections);if(reliefStart)all.add(far.geometry());else all.addFirst(far.geometry());sections=List.copyOf(all);}
                         pipes.add(new PassiveNetwork.Pipe(pipeId,from,to,sections,valve).withPorts(fromPort,farPort)
-                                .withForbiddenDirections(checkRestrictions(start,end,startLink,endLink,points,reliefEnd)).withActuatorArea((reliefStart?sections.getFirst():sections.getLast()).area()));
+                                .withForbiddenDirections(reliefCut | checkRestrictions(start,end,startLink,endLink,points,reliefEnd)).withActuatorArea((reliefStart?sections.getFirst():sections.getLast()).area()));
                         mapViews(views,run,linkOwner,linkDirections,physical,islandIndex,pipeId,reliefStart);reliefPipes.add(pipeId);
                         if(start!=null&&start.kind==TopologyCompiler.Kind.RESERVOIR)contacts.computeIfAbsent(start.id,k->new HashMap<>()).put(pipeId,tankContacts.get(startLink.id()));
                         if(end!=null&&end.kind==TopologyCompiler.Kind.RESERVOIR)contacts.computeIfAbsent(end.id,k->new HashMap<>()).put(pipeId,tankContacts.get(endLink.id()));
@@ -928,6 +993,7 @@ public final class PhysicalFluidTopology {
                         if(end!=null&&end.kind==TopologyCompiler.Kind.RESERVOIR)contacts.computeIfAbsent(end.id,k->new HashMap<>()).put(pipeId,tankContacts.get(endLink.id()));
                     }
                 }
+                if(hasDiverters)mapDiverters(pipeDiverters,run,byLink,linkDirections,physical,pipes,firstPipe,a,b);
                 // Each end of the run on a device's own junction moves there, whatever law the run carries: the run's pipe at that end.
                 ownJunction(start,startLink,run.first(),endPipe(pipes,firstPipe,a),points,outletLinks,motiveLinks,positiveFilterEdges,motiveEdges);
                 ownJunction(end,endLink,run.second(),endPipe(pipes,firstPipe,b),points,outletLinks,motiveLinks,positiveFilterEdges,motiveEdges);
@@ -1027,7 +1093,7 @@ public final class PhysicalFluidTopology {
                 }
                 if(!measurementPoints.isEmpty())pipes.set(p,pipe.withObservationPoints(measurementPoints));
             }
-            islands.add(new Island(ids, new PassiveNetwork(reservoirs, pipes), error, boundaryContacts));
+            islands.add(new Island(ids, new PassiveNetwork(reservoirs, pipes), error, boundaryContacts, pipeDiverters));
         }
         for(var d:physical.values())if(d.kind==TopologyCompiler.Kind.PIPE&&!views.containsKey(d.id))diagnostics.putIfAbsent(d.id,"NO FLOW: unconnected pipe");
         // An unconnected filter still owns its cake. Equal fixed property ports have exactly zero flow
@@ -1214,6 +1280,42 @@ public final class PhysicalFluidTopology {
         return own>0?new PipeResistance.Geometry(half.length(),half.diameter(),half.roughness(),half.minorLoss()+own,half.channels()):half;
     }
     private static PipeResistance.Geometry scaled(PipeResistance.Geometry g,double fraction){return new PipeResistance.Geometry(g.length()*fraction,g.diameter(),g.roughness(),g.minorLoss()*fraction,g.channels());}
+
+    /** Records the diverter nodes a run folded. A split run's physical midpoint divides its waypoints between the generated pipes. */
+    private static void mapDiverters(Map<Long,List<DiverterWaypoint>> result,TopologyCompiler.Run run,Map<Long,TopologyCompiler.Link> links,
+                                     Map<Long,Direction> directions,Map<Long,Device> physical,List<PassiveNetwork.Pipe> pipes,int firstPipe,
+                                     int firstNode,int secondNode) {
+        boolean split=pipes.size()>firstPipe+1;
+        var first=pipes.get(firstPipe);
+        var second=split?pipes.get(firstPipe+1):first;
+        if(split&&first.first()!=firstNode&&first.second()!=firstNode){
+            var swap=first;
+            first=second;
+            second=swap;
+        }
+        double total=run.segments().stream().mapToDouble(s->s.geometry().length()).sum();
+        double distance=0;
+        for(var segment:run.segments()) {
+            distance+=segment.geometry().length();
+            var link=links.get(segment.linkId());
+            long next=segment.forward()?link.second():link.first();
+            var device=physical.get(next);
+            if(next==run.second()||device==null||device.kind!=TopologyCompiler.Kind.DIVERTER_VALVE)continue;
+            double fraction=distance/total;
+            boolean firstHalf=!split||fraction<=.5;
+            var pipe=firstHalf?first:second;
+            boolean forward=firstHalf?pipe.first()==firstNode:pipe.second()==secondNode;
+            if(split)fraction=firstHalf?fraction*2:(fraction-.5)*2;
+            if(!forward)fraction=1-fraction;
+            var direction=directions.get(segment.linkId());
+            if(direction==null)continue;
+            var entering=segment.forward()?opposite(direction):direction;
+            boolean firstFacesInlet=(entering==device.facing)==forward;
+            var waypoint=new DiverterWaypoint(next,fraction,firstFacesInlet,diverterOutlet(device.facing,device.joints));
+            result.computeIfAbsent(pipe.id(),id->new ArrayList<>()).add(waypoint);
+        }
+    }
+
     private static void mapViews(Map<Long,List<View>> views,TopologyCompiler.Run run,Map<Long,Long> owners,Map<Long,Direction> linkDirections,Map<Long,Device> physical,int island,long pipe,boolean forward) {mapViews(views,run,owners,linkDirections,physical,island,pipe,forward,false);}
     private static void mapViews(Map<Long,List<View>> views,TopologyCompiler.Run run,Map<Long,Long> owners,Map<Long,Direction> linkDirections,Map<Long,Device> physical,int island,long pipe,boolean forward,boolean split) {
         double total=run.segments().stream().mapToDouble(s->s.geometry().length()).sum(),cursor=0;var spans=new LinkedHashMap<Long,double[]>();

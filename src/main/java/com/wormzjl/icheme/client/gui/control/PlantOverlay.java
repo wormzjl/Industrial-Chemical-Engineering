@@ -59,13 +59,15 @@ public final class PlantOverlay {
                 sizing = sizing.with(t.id(), new SizingFacts.UnitFacts(SizingFacts.Mode.FIXED, t.variant(), null, null, new JsonObject(), new JsonObject()));
         }
         var streams = new ArrayList<Flowsheet.Stream>();
-        for (var s : plant.streams()) {
-            String name = !s.from().isOpen() || s.from().name().isEmpty() ? s.to().name() : s.from().name();
-            streams.add(new Flowsheet.Stream(s.id(), name, end(s.from()), end(s.to()), null, List.of(), new JsonObject()));
-        }
+        for (var s : plant.streams())
+            streams.add(new Flowsheet.Stream(s.id(), s.name(), end(s.from()), end(s.to()), null, s.route(), new JsonObject()));
         var basis = new Flowsheet.Basis("plant", "", List.of());
         var sheet = new Flowsheet(basis, units, streams, FlowsheetSolver.Settings.DEFAULT, sizing, new JsonObject());
         return separate(sheet, plant, m);
+    }
+
+    public static SheetLayout layout(PlantSheet plant, Measure m) {
+        return SheetLayout.forPlant(sheet(plant, m), m);
     }
 
     private static Flowsheet.@Nullable End end(PlantSheet.End e) {
@@ -149,6 +151,12 @@ public final class PlantOverlay {
      * Where none is free, the candidate that overlaps least. A label that crosses a line (a stream's or a column frame's edge) is {@code backed}: it draws on the glass's colour. Then the signal lines.
      */
     public static Overlay place(SheetLayout layout, List<PlantBubbles.Bubble> bubbles, java.util.function.ToIntFunction<PlantBubbles.Bubble> labelWidth) {
+        return place(layout, bubbles, labelWidth, H);
+    }
+
+    /** Places instrument labels with the line height reserved by the presentation. */
+    static Overlay place(SheetLayout layout, List<PlantBubbles.Bubble> bubbles,
+                         java.util.function.ToIntFunction<PlantBubbles.Bubble> labelWidth, int labelHeight) {
         var blocked = new ArrayList<Rect>();
         for (var b : layout.boxes()) {
             if (b.column() && b.block() != null) {
@@ -188,7 +196,7 @@ public final class PlantOverlay {
                         default -> anchor.y() + anchor.h() / 2;
                     };
                     var box = new Rect(cx - W / 2, cy - H / 2, W, H);
-                    var label = new Rect(box.right() + GAP, box.y(), lw, H);
+                    var label = new Rect(box.right() + GAP, cy - labelHeight / 2, lw, labelHeight);
                     var p = new Placed(bubble, cx, cy, box, label, anchor.x() + anchor.w() / 2, anchor.y() + anchor.h() / 2, lw > 0 && crosses(label, layout));
                     long area = overlap(box, blocked) + (lw > 0 ? overlap(label, blocked) : 0);
                     if (area == 0) chosen = p;
@@ -309,7 +317,7 @@ public final class PlantOverlay {
      */
     public record Pick(String kind, String key, String slot) {}
 
-    /** What a press at design ({@code x}, {@code y}) picks at {@code zoom}: a bubble first, then a column's part that holds a member, then a tile; null for none. */
+    /** Pick live overlays before the shared sheet's equipment and streams. */
     public static @Nullable Pick pick(SheetLayout layout, Overlay overlay, PlantSheet plant, double x, double y, double zoom) {
         for (int i = overlay.bubbles().size() - 1; i >= 0; i--) {
             var b = overlay.bubbles().get(i);
@@ -326,7 +334,13 @@ public final class PlantOverlay {
             }
         var hit = layout.at(x, y, zoom);
         if (hit != null && hit.unit() != null) return new Pick("tile", hit.unit(), "");
+        if (hit != null && hit.stream() != null)
+            for (var stream : plant.streams()) if (stream.id().equals(hit.stream())) return pick(stream);
         return null;
+    }
+
+    public static Pick pick(PlantSheet.Stream stream) {
+        return new Pick("stream", stream.id(), stream.key());
     }
 
     /**
@@ -366,6 +380,7 @@ public final class PlantOverlay {
             for (var sig : overlay.signals()) p.wire(sig.points(), sig.arrow(), true, SIGNAL);
             boolean dots = zoom < DOTS, ids = zoom >= IDS;
             int r = dots ? Math.max(2, p.px(3)) : Math.max(5, p.px(9));
+            int rowOffset = Math.max(5, (int) Math.ceil(p.lineHeight() / (2 * zoom)));
             if (!dots)
                 for (var b : overlay.bubbles())
                     if (!b.bubble().controller())
@@ -387,7 +402,8 @@ public final class PlantOverlay {
                     var value = shown.getOrDefault(bubble.key(), new Shown("", 0)).value();
                     if (ids || !value.isEmpty()) {
                         float fs = p.fontScale(), lh = p.lineHeight();
-                        int top = p.y(b.y() + (ids ? -5 : 0)), bottom = p.y(b.y() + (value.isEmpty() ? -5 : ids ? 5 : 0));
+                        int top = p.y(b.y() - (ids ? rowOffset : 0));
+                        int bottom = p.y(b.y() + (value.isEmpty() ? -rowOffset : ids ? rowOffset : 0));
                         int w = (int) Math.ceil(Math.max(ids ? c.measure().width(bubble.id()) : 0, c.measure().width(value)) * fs);
                         int lx = p.x(b.label().x());
                         c.fill(lx - 1, (int) Math.floor(top - lh / 2 + fs) - 1, lx + w + 1, (int) Math.ceil(bottom + lh / 2 + fs) + 1, glass);
@@ -400,9 +416,9 @@ public final class PlantOverlay {
                 var value = shown.getOrDefault(bubble.key(), new Shown("", 0));
                 if (p.labels()) p.label(bubble.letters(), b.x(), b.y(), .5f, look(bubble, shown, good, alarm, acknowledged, loop).text());
                 int lx = b.label().x();
-                if (ids) p.label(bubble.id(), lx, b.y() - 5, 0f, com.wormzjl.icheme.client.gui.common.kit.Palette.MUTED);
+                if (ids) p.label(bubble.id(), lx, b.y() - rowOffset, 0f, com.wormzjl.icheme.client.gui.common.kit.Palette.MUTED);
                 if (!value.value().isEmpty())
-                    p.label(value.value(), lx, b.y() + (ids ? 5 : 0), 0f, value.tone() >= 2 ? 0xFFFF8A80 : value.tone() == 1 ? com.wormzjl.icheme.client.gui.common.kit.Palette.MUTED
+                    p.label(value.value(), lx, b.y() + (ids ? rowOffset : 0), 0f, value.tone() >= 2 ? 0xFFFF8A80 : value.tone() == 1 ? com.wormzjl.icheme.client.gui.common.kit.Palette.MUTED
                             : com.wormzjl.icheme.client.gui.common.kit.Palette.ACCENT);
             }
         });

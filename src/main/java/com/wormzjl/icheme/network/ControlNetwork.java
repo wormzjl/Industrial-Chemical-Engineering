@@ -4,8 +4,11 @@ import com.wormzjl.icheme.IChemE;
 import com.wormzjl.icheme.runtime.control.ColumnCommands;
 import com.wormzjl.icheme.runtime.control.ConsoleOpens;
 import com.wormzjl.icheme.runtime.control.ConverterCommands;
+import com.wormzjl.icheme.runtime.control.ControlFacts;
 import com.wormzjl.icheme.runtime.control.ControlSettings;
+import com.wormzjl.icheme.runtime.control.PlantSheet;
 import com.wormzjl.icheme.runtime.fluid.FluidWorldAuthority;
+import com.wormzjl.icheme.science.flowsheet.Flowsheet;
 import com.wormzjl.icheme.world.inventory.AlarmBeaconMenu;
 import com.wormzjl.icheme.world.inventory.ControlPanelMenu;
 
@@ -121,68 +124,36 @@ public final class ControlNetwork {
         }
     }
 
-    /**
-     * A console's chosen readings (control system brief 11): the menu, a request sequence, the console's revision and the
-     * list in the order chosen. The decoder takes at most {@link #MAX_READINGS}; the server refuses more than a console plots.
-     */
-    /**
-     * A display wall's own settings (control system brief 20, section 4.4, {@code icheme-33}): its layout, title, chosen
-     * readings and framed part of the sheet ({@code view}, null for "Fit all"), queued as the wall's own edit
-     * ({@code ControlService.wall}). The decoder takes at most {@link #MAX_READINGS} readings and a title of {@link #MAX_TITLE}
-     * characters; the server answers past the facts' limits itself.
-     */
-    public record WallEdit(int menu, long sequence, long revision, com.wormzjl.icheme.runtime.control.WallFacts.Layout layout, String title,
-                           List<UUID> readings, com.wormzjl.icheme.runtime.control.WallFacts.View view) implements CustomPacketPayload {
-        public static final int MAX_READINGS = 16, MAX_TITLE = 64;
-        public static final Type<WallEdit> TYPE = ControlNetwork.type("control_wall");
-        public static final StreamCodec<RegistryFriendlyByteBuf, WallEdit> CODEC =
-                StreamCodec.of(
-                        (b, p) -> {
-                            b.writeVarInt(p.menu);
-                            b.writeVarLong(p.sequence);
-                            b.writeVarLong(p.revision);
-                            b.writeVarInt(p.layout.ordinal());
-                            b.writeUtf(p.title, MAX_TITLE);
-                            b.writeVarInt(p.readings.size());
-                            for (var reading : p.readings) b.writeUUID(reading);
-                            b.writeBoolean(p.view != null);
-                            if (p.view != null) {
-                                b.writeVarInt(p.view.x());
-                                b.writeVarInt(p.view.y());
-                                b.writeVarInt(p.view.width());
-                                b.writeVarInt(p.view.height());
-                            }
-                        },
-                        b -> {
-                            int menu = b.readVarInt();
-                            long sequence = b.readVarLong(), revision = b.readVarLong();
-                            int layout = b.readVarInt();
-                            var layouts = com.wormzjl.icheme.runtime.control.WallFacts.Layout.values();
-                            if (layout < 0 || layout >= layouts.length) throw new io.netty.handler.codec.DecoderException("Unknown wall layout: " + layout);
-                            String title = b.readUtf(MAX_TITLE);
-                            int count = b.readVarInt();
-                            if (count < 0 || count > MAX_READINGS) throw new io.netty.handler.codec.DecoderException("Too many wall readings: " + count);
-                            var readings = new java.util.ArrayList<UUID>(count);
-                            for (int i = 0; i < count; i++) readings.add(b.readUUID());
-                            com.wormzjl.icheme.runtime.control.WallFacts.View view = null;
-                            if (b.readBoolean()) {
-                                try {
-                                    view = new com.wormzjl.icheme.runtime.control.WallFacts.View(b.readVarInt(), b.readVarInt(), b.readVarInt(), b.readVarInt());
-                                } catch (IllegalArgumentException invalid) {
-                                    throw new io.netty.handler.codec.DecoderException("Invalid wall view");
-                                }
-                            }
-                            return new WallEdit(menu, sequence, revision, layouts[layout], title, readings, view);
-                        });
-
-        public WallEdit {
-            java.util.Objects.requireNonNull(layout);
-            java.util.Objects.requireNonNull(title);
-            readings = List.copyOf(readings);
-        }
+    /** The source DCS chosen from a wall's menu. Unlink names the wall itself. */
+    public record WallLink(int menu, long sequence, UUID source, long revision, boolean linked) implements CustomPacketPayload {
+        public static final Type<WallLink> TYPE = ControlNetwork.type("control_wall_link");
+        public static final StreamCodec<RegistryFriendlyByteBuf, WallLink> CODEC = StreamCodec.of(
+                (b, p) -> {
+                    b.writeVarInt(p.menu);
+                    b.writeVarLong(p.sequence);
+                    b.writeUUID(p.source);
+                    b.writeVarLong(p.revision);
+                    b.writeBoolean(p.linked);
+                },
+                b -> new WallLink(b.readVarInt(), b.readVarLong(), b.readUUID(), b.readVarLong(), b.readBoolean()));
 
         @Override
-        public Type<WallEdit> type() {
+        public Type<WallLink> type() {
+            return TYPE;
+        }
+    }
+
+    public record DcsViewport(int menu, com.wormzjl.icheme.runtime.control.DcsDisplay display) implements CustomPacketPayload {
+        public static final Type<DcsViewport> TYPE = ControlNetwork.type("control_dcs_viewport");
+        public static final StreamCodec<RegistryFriendlyByteBuf, DcsViewport> CODEC = StreamCodec.of(
+                (b, p) -> {
+                    b.writeVarInt(p.menu);
+                    p.display.write(b);
+                },
+                b -> new DcsViewport(b.readVarInt(), com.wormzjl.icheme.runtime.control.DcsDisplay.read(b)));
+
+        @Override
+        public Type<DcsViewport> type() {
             return TYPE;
         }
     }
@@ -228,16 +199,15 @@ public final class ControlNetwork {
      * A watched display wall's view (brief 20, section 4.3): its origin, what its painter reads of its station's snapshot
      * ({@code ControlPublication.wallView}) and the online tick it was published at. Display only: no protocol number.
      */
-    public record WallDisplay(BlockPos origin, CompoundTag view, long tick) implements CustomPacketPayload {
+    public record WallDisplay(BlockPos origin, CompoundTag view) implements CustomPacketPayload {
         public static final Type<WallDisplay> TYPE = ControlNetwork.type("control_wall_display");
         public static final StreamCodec<RegistryFriendlyByteBuf, WallDisplay> CODEC =
                 StreamCodec.of(
                         (b, p) -> {
                             b.writeBlockPos(p.origin);
                             b.writeNbt(p.view);
-                            b.writeVarLong(p.tick);
                         },
-                        b -> new WallDisplay(b.readBlockPos(), Objects.requireNonNull(b.readNbt()), b.readVarLong()));
+                        b -> new WallDisplay(b.readBlockPos(), Objects.requireNonNull(b.readNbt())));
 
         @Override
         public Type<WallDisplay> type() {
@@ -246,11 +216,11 @@ public final class ControlNetwork {
     }
 
     /**
-     * A right-click on a display wall (brief 20, section 4.3): the wall's origin, and what the hit list found under the click:
-     * {@code kind} ({@code tile}, {@code instrument}, {@code controller}, {@code alarm}, empty for nothing) and its key. The
-     * server opens the wall's station menu ({@code ControlPanelMenu.openWall}).
+     * A right-click on a display wall: the origin and the kind, {@code settings} for a sneak-right-click, else empty. The server
+     * opens the wall's settings or the linked terminal ({@link ControlPanelMenu#openWall}); a wall mirrors its terminal, so
+     * nothing is picked on it (D13).
      */
-    public record WallOpen(BlockPos origin, String kind, String key) implements CustomPacketPayload {
+    public record WallOpen(BlockPos origin, String kind) implements CustomPacketPayload {
         public static final int MAX_KIND = 16;
         public static final Type<WallOpen> TYPE = ControlNetwork.type("control_wall_open");
         public static final StreamCodec<RegistryFriendlyByteBuf, WallOpen> CODEC =
@@ -258,14 +228,12 @@ public final class ControlNetwork {
                         (b, p) -> {
                             b.writeBlockPos(p.origin);
                             b.writeUtf(p.kind, MAX_KIND);
-                            b.writeUtf(p.key, TilePlace.MAX_KEY);
                         },
-                        b -> new WallOpen(b.readBlockPos(), b.readUtf(MAX_KIND), b.readUtf(TilePlace.MAX_KEY)));
+                        b -> new WallOpen(b.readBlockPos(), b.readUtf(MAX_KIND)));
 
         public WallOpen {
             Objects.requireNonNull(origin);
             kind = kind == null || kind.length() > MAX_KIND ? "" : kind;
-            key = key == null || key.length() > TilePlace.MAX_KEY ? "" : key;
         }
 
         @Override
@@ -274,6 +242,10 @@ public final class ControlNetwork {
         }
     }
 
+    /**
+     * A console's chosen readings (control system brief 11): the menu, a request sequence, the console's revision and the
+     * list in the order chosen. The decoder takes at most {@link #MAX_READINGS}; the server refuses more than a console plots.
+     */
     public record TrendEdit(int menu, long sequence, long revision, List<UUID> readings) implements CustomPacketPayload {
         /** The most readings the decoder takes: the server answers past {@code ControlFacts.Panel.TRENDS} itself. */
         public static final int MAX_READINGS = 16;
@@ -334,6 +306,71 @@ public final class ControlNetwork {
         }
     }
 
+    /** One stream label or canonical route edit. An empty value gives that part back to its default. */
+    public record StreamEdit(int menu, long sequence, long revision, String key, String name, List<ControlFacts.Place> route,
+                             List<ControlFacts.Place> expectedRoute)
+            implements CustomPacketPayload {
+        public static final Type<StreamEdit> TYPE = ControlNetwork.type("control_stream");
+        public static final StreamCodec<RegistryFriendlyByteBuf, StreamEdit> CODEC =
+                StreamCodec.of((b, p) -> {
+                    b.writeVarInt(p.menu());
+                    b.writeVarLong(p.sequence());
+                    b.writeVarLong(p.revision());
+                    b.writeUtf(p.key(), ControlFacts.Panel.KEY_LENGTH);
+                    b.writeBoolean(p.name() != null);
+                    if (p.name() != null) {
+                        b.writeUtf(p.name(), ControlFacts.StreamStyle.MAX_NAME);
+                    } else {
+                        writeRoute(b, p.route());
+                        b.writeBoolean(p.expectedRoute() != null);
+                        if (p.expectedRoute() != null) writeRoute(b, p.expectedRoute());
+                    }
+                }, b -> {
+                    int menu = b.readVarInt();
+                    long sequence = b.readVarLong(), revision = b.readVarLong();
+                    String key = b.readUtf(ControlFacts.Panel.KEY_LENGTH);
+                    if (b.readBoolean()) {
+                        return new StreamEdit(menu, sequence, revision, key, b.readUtf(ControlFacts.StreamStyle.MAX_NAME), null);
+                    }
+                    var route = readRoute(b);
+                    var expectedRoute = b.readBoolean() ? readRoute(b) : null;
+                    return new StreamEdit(menu, sequence, revision, key, null, route, expectedRoute);
+                });
+
+        private static void writeRoute(RegistryFriendlyByteBuf b, List<ControlFacts.Place> points) {
+            b.writeVarInt(points.size());
+            for (var point : points) {
+                b.writeVarInt(point.x());
+                b.writeVarInt(point.y());
+            }
+        }
+
+        private static List<ControlFacts.Place> readRoute(RegistryFriendlyByteBuf b) {
+            int count = Wire.count(b, ControlFacts.StreamStyle.MAX_ROUTE, 2, "stream route point");
+            var route = new ArrayList<ControlFacts.Place>(count);
+            for (int i = 0; i < count; i++) route.add(new ControlFacts.Place(b.readVarInt(), b.readVarInt()));
+            return route;
+        }
+
+        public StreamEdit(int menu, long sequence, long revision, String key, String name, List<ControlFacts.Place> route) {
+            this(menu, sequence, revision, key, name, route, null);
+        }
+
+        public StreamEdit {
+            if ((name == null) == (route == null) || route != null && route.size() > ControlFacts.StreamStyle.MAX_ROUTE
+                    || expectedRoute != null && (route == null || expectedRoute.size() > ControlFacts.StreamStyle.MAX_ROUTE)) {
+                throw new IllegalArgumentException("Invalid stream edit");
+            }
+            if (route != null) route = List.copyOf(route);
+            if (expectedRoute != null) expectedRoute = List.copyOf(expectedRoute);
+        }
+
+        @Override
+        public Type<StreamEdit> type() {
+            return TYPE;
+        }
+    }
+
     public record View(int menu, UUID panel, CompoundTag data) implements CustomPacketPayload {
         public static final Type<View> TYPE = ControlNetwork.type("control_view");
         public static final StreamCodec<RegistryFriendlyByteBuf, View> CODEC =
@@ -360,10 +397,10 @@ public final class ControlNetwork {
      * {@code DcsView.FIND_LIMIT} characters) and page (brief 10); the Trends page's span ({@code DcsView.Span} ordinal; anything
      * else reads as 5 minutes) and whether its reading picker is open (brief 11); the Flowsheet page's picked reading, and its
      * picked equipment: a tile's key (at most {@link TilePlace#MAX_KEY} characters) and a column part's slot (at most
-     * {@link #MAX_SLOT}), empty for none (brief 13). A box's and the alarm beacon's menus read the first two.
+     * {@link #MAX_SLOT}), or a stable stream key. Each pick is empty for none. A box's and the alarm beacon's menus read the first two.
      */
     public record Browse(int menu, int controllers, int devices, int tab, int kind, String find, int tagPage, int span, boolean picking, UUID pick,
-                         String pickTile, String pickSlot)
+                         String pickTile, String pickSlot, String pickStream)
             implements CustomPacketPayload {
         public static final int MAX_SLOT = 48;
 
@@ -375,10 +412,16 @@ public final class ControlNetwork {
             this(menu, controllers, devices, tab, kind, find, tagPage, span, picking, null, "", "");
         }
 
+        public Browse(int menu, int controllers, int devices, int tab, int kind, String find, int tagPage, int span, boolean picking,
+                      UUID pick, String pickTile, String pickSlot) {
+            this(menu, controllers, devices, tab, kind, find, tagPage, span, picking, pick, pickTile, pickSlot, "");
+        }
+
         public Browse {
             find = com.wormzjl.icheme.runtime.control.DcsView.find(find);
             pickTile = pickTile == null || pickTile.length() > TilePlace.MAX_KEY ? "" : pickTile;
             pickSlot = pickSlot == null || pickSlot.length() > MAX_SLOT || pickTile.isEmpty() ? "" : pickSlot;
+            pickStream = pickStream == null || pickStream.length() > TilePlace.MAX_KEY ? "" : pickStream;
         }
 
         public static final Type<Browse> TYPE = ControlNetwork.type("control_browse");
@@ -400,10 +443,12 @@ public final class ControlNetwork {
                             // Its picked equipment (brief 13): a tile's key and a part's slot, empty for none.
                             b.writeUtf(p.pickTile, TilePlace.MAX_KEY);
                             b.writeUtf(p.pickSlot, MAX_SLOT);
+                            b.writeUtf(p.pickStream, TilePlace.MAX_KEY);
                         },
                         b -> new Browse(b.readVarInt(), b.readVarInt(), b.readVarInt(), b.readVarInt(), b.readVarInt(),
                                 b.readUtf(com.wormzjl.icheme.runtime.control.DcsView.FIND_LIMIT * 4), b.readVarInt(), b.readVarInt(), b.readBoolean(),
-                                b.readBoolean() ? b.readUUID() : null, b.readUtf(TilePlace.MAX_KEY), b.readUtf(MAX_SLOT)));
+                                b.readBoolean() ? b.readUUID() : null, b.readUtf(TilePlace.MAX_KEY), b.readUtf(MAX_SLOT),
+                                b.readUtf(TilePlace.MAX_KEY)));
 
         @Override
         public Type<Browse> type() {
@@ -697,17 +742,17 @@ public final class ControlNetwork {
                             && menu.containerId == p.menu)
                         FluidWorldAuthority.find(player.server).ifPresent(w -> w.controls().trends(menu, p.sequence, p.revision, p.readings));
                 });
-        // A display wall's own settings (brief 20, icheme-33): queued as a trend edit is.
-        r.playToServer(
-                WallEdit.TYPE,
-                WallEdit.CODEC,
-                (p, c) -> {
-                    if (c.player() instanceof ServerPlayer player
-                            && player.containerMenu instanceof ControlPanelMenu menu
-                            && menu.containerId == p.menu)
-                        FluidWorldAuthority.find(player.server)
-                                .ifPresent(w -> w.controls().wall(menu, p.sequence, p.revision, p.layout, p.title, p.readings, p.view));
-                });
+        r.playToServer(WallLink.TYPE, WallLink.CODEC, (p, c) -> {
+            if (c.player() instanceof ServerPlayer player
+                    && player.containerMenu instanceof ControlPanelMenu menu && menu.containerId == p.menu && menu.wallSettings())
+                FluidWorldAuthority.find(player.server)
+                        .ifPresent(w -> w.controls().linkWall(menu, p.sequence, p.source, p.revision, p.linked));
+        });
+        r.playToServer(DcsViewport.TYPE, DcsViewport.CODEC, (p, c) -> {
+            if (c.player() instanceof ServerPlayer player
+                    && player.containerMenu instanceof ControlPanelMenu menu && menu.containerId == p.menu)
+                FluidWorldAuthority.find(player.server).ifPresent(w -> w.controls().display(menu, p.display));
+        });
         // A console's Open page and Back (brief 14): checked at receipt; Open from the console's own menu, Back from any screen.
         r.playToServer(
                 ConsoleOpen.TYPE,
@@ -717,6 +762,7 @@ public final class ControlNetwork {
                             && player.containerMenu instanceof ControlPanelMenu menu
                             && menu.containerId == p.menu
                             && menu.dcs()
+                            && !menu.wallSettings()
                             && menu.stillValid(player))
                         FluidWorldAuthority.find(player.server).ifPresent(w -> w.controls().consoleOpen(player, menu, p.sequence, p.tile, p.part, p.unit));
                 });
@@ -728,6 +774,7 @@ public final class ControlNetwork {
                             && player.containerMenu instanceof ControlPanelMenu menu
                             && menu.containerId == p.menu
                             && menu.dcs()
+                            && !menu.wallSettings()
                             && menu.stillValid(player))
                         FluidWorldAuthority.find(player.server).ifPresent(w -> w.controls().consoleController(menu, p.sequence, p.host));
                 });
@@ -739,6 +786,7 @@ public final class ControlNetwork {
                             && player.containerMenu instanceof ControlPanelMenu menu
                             && menu.containerId == p.menu
                             && menu.dcs()
+                            && !menu.wallSettings()
                             && menu.stillValid(player))
                         FluidWorldAuthority.find(player.server).ifPresent(w -> w.controls().acknowledge(menu, p.sequence, p.alarm.orElse(null), p.alarm.isEmpty()));
                 });
@@ -758,6 +806,16 @@ public final class ControlNetwork {
                         FluidWorldAuthority.find(player.server).ifPresent(w -> w.controls().place(menu, p.sequence, p.revision, p.key, p.reset, p.x, p.y));
                 });
         r.playToServer(
+                StreamEdit.TYPE,
+                StreamEdit.CODEC,
+                (p, c) -> {
+                    if (c.player() instanceof ServerPlayer player
+                            && player.containerMenu instanceof ControlPanelMenu menu
+                            && menu.containerId == p.menu())
+                        FluidWorldAuthority.find(player.server).ifPresent(w ->
+                                w.controls().stream(menu, p.sequence(), p.revision(), p.key(), p.name(), p.route(), p.expectedRoute()));
+                });
+        r.playToServer(
                 Browse.TYPE,
                 Browse.CODEC,
                 (p, c) -> {
@@ -769,7 +827,7 @@ public final class ControlNetwork {
                             if (menu.dcs())
                                 w.controls().browse(menu, p.controllers, p.devices, com.wormzjl.icheme.runtime.control.DcsView.Tab.of(p.tab),
                                         com.wormzjl.icheme.runtime.control.DcsView.TagKind.of(p.kind), p.find, p.tagPage,
-                                        com.wormzjl.icheme.runtime.control.DcsView.Span.of(p.span), p.picking, p.pick, p.pickTile, p.pickSlot);
+                                        com.wormzjl.icheme.runtime.control.DcsView.Span.of(p.span), p.picking, p.pick, p.pickTile, p.pickSlot, p.pickStream);
                             else w.controls().browse(menu, p.controllers, p.devices);
                         });
                     else if (c.player() instanceof ServerPlayer player
@@ -786,6 +844,7 @@ public final class ControlNetwork {
                             && player.containerMenu instanceof ControlPanelMenu menu
                             && menu.containerId == p.menu
                             && menu.dcs()
+                            && !menu.wallSettings()
                             && menu.stillValid(player))
                         FluidWorldAuthority.find(player.server).ifPresent(w -> w.controls().selectColumn(menu, p.host));
                 });
@@ -841,6 +900,7 @@ public final class ControlNetwork {
                             && player.containerMenu instanceof ControlPanelMenu menu
                             && menu.containerId == p.menu
                             && menu.dcs()
+                            && !menu.wallSettings()
                             && menu.stillValid(player))
                         FluidWorldAuthority.find(player.server).ifPresent(w -> w.controls().selectBox(menu, p.box));
                 });
@@ -889,12 +949,12 @@ public final class ControlNetwork {
                     if (c.player() instanceof ServerPlayer player)
                         FluidWorldAuthority.find(player.server).ifPresent(w -> w.controls().watchWalls(player, p.watch, p.drop));
                 });
-        r.playToClient(WallDisplay.TYPE, WallDisplay.CODEC, (p, c) -> com.wormzjl.icheme.client.DisplayWallViews.accept(p.origin, p.view, p.tick));
+        r.playToClient(WallDisplay.TYPE, WallDisplay.CODEC, (p, c) -> com.wormzjl.icheme.client.DisplayWallViews.accept(p.origin, p.view));
         r.playToServer(
                 WallOpen.TYPE,
                 WallOpen.CODEC,
                 (p, c) -> {
-                    if (c.player() instanceof ServerPlayer player) ControlPanelMenu.openWall(player, p.origin, p.kind, p.key);
+                    if (c.player() instanceof ServerPlayer player) ControlPanelMenu.openWall(player, p.origin, p.kind);
                 });
         r.playToClient(
                 View.TYPE,
@@ -934,10 +994,12 @@ public final class ControlNetwork {
         PacketDistributor.sendToServer(new TrendEdit(menu, sequence, revision, readings));
     }
 
-    /** A display wall's own settings (brief 20): its layout, title, readings in order and framed part (null: "Fit all"). */
-    public static void wall(int menu, long sequence, long revision, com.wormzjl.icheme.runtime.control.WallFacts.Layout layout, String title,
-                            List<UUID> readings, com.wormzjl.icheme.runtime.control.WallFacts.View view) {
-        PacketDistributor.sendToServer(new WallEdit(menu, sequence, revision, layout, title, readings, view));
+    public static void linkWall(int menu, long sequence, UUID source, long revision, boolean linked) {
+        PacketDistributor.sendToServer(new WallLink(menu, sequence, source, revision, linked));
+    }
+
+    public static void display(int menu, com.wormzjl.icheme.runtime.control.DcsDisplay display) {
+        PacketDistributor.sendToServer(new DcsViewport(menu, display));
     }
 
     /** The walls this client watches from now (brief 20): {@code watch} added, {@code drop} let go. */
@@ -945,14 +1007,27 @@ public final class ControlNetwork {
         PacketDistributor.sendToServer(new WallWatch(watch, drop));
     }
 
-    /** A right-click on display wall {@code origin} (brief 20): {@code kind} and {@code key} of the item under it, empty for none. */
-    public static void openWall(BlockPos origin, String kind, String key) {
-        PacketDistributor.sendToServer(new WallOpen(origin, kind, key));
+    /** A right-click on display wall {@code origin} (brief 20): {@code kind} {@code settings} for its settings, else empty. */
+    public static void openWall(BlockPos origin, String kind) {
+        PacketDistributor.sendToServer(new WallOpen(origin, kind));
     }
 
     /** A tile's place on a console's plant sheet (brief 13), sent when a drag ends; {@code reset} gives it back to the default rule. */
     public static void place(int menu, long sequence, long revision, String key, boolean reset, int x, int y) {
         PacketDistributor.sendToServer(new TilePlace(menu, sequence, revision, key, reset, x, y));
+    }
+
+    public static void renameStream(int menu, long sequence, long revision, String key, String name) {
+        PacketDistributor.sendToServer(new StreamEdit(menu, sequence, revision, key, name.strip(), null));
+    }
+
+    /** Adds an optional prior route in canonical order for an undo, redo or reset. */
+    public static void routeStream(int menu, long sequence, long revision, PlantSheet.Stream stream, List<Flowsheet.Point> route,
+                                   List<Flowsheet.Point> expectedRoute) {
+        var canonical = stream.routeReversed() ? route.reversed() : route;
+        PacketDistributor.sendToServer(new StreamEdit(menu, sequence, revision, stream.key(), null,
+                canonical.stream().map(p -> new ControlFacts.Place(p.x(), p.y())).toList(),
+                expectedRoute == null ? null : expectedRoute.stream().map(p -> new ControlFacts.Place(p.x(), p.y())).toList()));
     }
 
     /**
@@ -964,7 +1039,7 @@ public final class ControlNetwork {
     public static void back(ServerPlayer player, BlockPos console) {
         if (player.level().isLoaded(console)
                 && player.level().getBlockEntity(console) instanceof com.wormzjl.icheme.world.level.block.entity.DisplayPanelBlockEntity panel && panel.origin()) {
-            ControlPanelMenu.openWall(player, console, "", "");
+            ControlPanelMenu.openWall(player, console, "");
             return;
         }
         if (ConsoleOpens.back(player.level().isLoaded(console), player.canInteractWithBlock(console, 4))) ControlPanelMenu.open(player, console);
@@ -1029,7 +1104,12 @@ public final class ControlNetwork {
     /** As {@link #browse(int, int, int, int, int, String, int, int, boolean, UUID)}, with the picked equipment's tile key and part slot. */
     public static void browse(int menu, int controllers, int devices, int tab, int kind, String find, int tagPage, int span, boolean picking, UUID pick,
                               String pickTile, String pickSlot) {
-        PacketDistributor.sendToServer(new Browse(menu, controllers, devices, tab, kind, find, tagPage, span, picking, pick, pickTile, pickSlot));
+        browse(menu, controllers, devices, tab, kind, find, tagPage, span, picking, pick, pickTile, pickSlot, "");
+    }
+
+    public static void browse(int menu, int controllers, int devices, int tab, int kind, String find, int tagPage, int span, boolean picking, UUID pick,
+                              String pickTile, String pickSlot, String pickStream) {
+        PacketDistributor.sendToServer(new Browse(menu, controllers, devices, tab, kind, find, tagPage, span, picking, pick, pickTile, pickSlot, pickStream));
     }
 
     public static void sendAlarm(ServerPlayer p, int menu, UUID alarm, CompoundTag data) {

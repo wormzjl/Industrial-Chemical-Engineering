@@ -2,6 +2,7 @@ package com.wormzjl.icheme.science.flowsheet;
 
 import com.wormzjl.icheme.science.flowsheet.unit.BatchStillUnit;
 import com.wormzjl.icheme.science.flowsheet.unit.CoolerUnit;
+import com.wormzjl.icheme.science.flowsheet.unit.CoolingTowerUnit;
 import com.wormzjl.icheme.science.flowsheet.unit.ColumnUnit;
 import com.wormzjl.icheme.science.flowsheet.unit.EjectorUnit;
 import com.wormzjl.icheme.science.flowsheet.unit.ExchangerUnit;
@@ -37,6 +38,8 @@ public final class UnitTypes {
             Map.entry("exchanger", new ExchangerUnit(false)),
             Map.entry("kettle", new ExchangerUnit(true)),
             Map.entry("cooler", new CoolerUnit()),
+            Map.entry(CoolingTowerUnit.INDUCED, new CoolingTowerUnit(true)),
+            Map.entry(CoolingTowerUnit.NATURAL, new CoolingTowerUnit(false)),
             Map.entry("fired_heater", new FiredHeaterUnit()),
             Map.entry("flare", new FlareUnit()),
             Map.entry("chimney", new com.wormzjl.icheme.science.flowsheet.unit.ChimneyUnit()),

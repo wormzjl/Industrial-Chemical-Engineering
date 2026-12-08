@@ -27,7 +27,15 @@ public final class LineAnchors {
         // A fluid socket is a fixed terminal. In particular, a station flange must not be edited as a branchable pipe.
         if (settings.profile() == LineProfile.FLUID) {
             var port = backend.socket(level, target, settings);
-            if (port.recognized()) return socket(level, port);
+            if (port.recognized()) {
+                // A pipe-mounted relief outlet is fixed, but laying from it builds a joint on its host.
+                var host = target.port() != null && port.socket() != null && port.socket().owner().equals(at)
+                        ? backend.hosts(level, at, settings.profile()).stream().findFirst().orElse(null)
+                        : null;
+                if (host != null && (host.joints() & 1 << target.face().ordinal()) == 0 && meetsRack(level, host))
+                    return new Resolved(null, PipeAnchor.Refusal.TRANSITION);
+                return socket(level, port, host);
+            }
         }
         var hosts = backend.hosts(level, at, settings.profile());
         LineBackend.Host host = null;
@@ -112,7 +120,7 @@ public final class LineAnchors {
                             new PipeAnchor.Fit(
                                     RackGeometry.width(
                                             PipeSizes.outsideOf(PipeSizes.code(host.outside()))),
-                                    RackGeometry.MAX_WIDTH,
+                                    rack.rack().grid() ? RackGeometry.GRID_MAX_WIDTH : RackGeometry.MAX_WIDTH,
                                     -1);
                 }
                 if (host.fluidTransition()
@@ -143,12 +151,12 @@ public final class LineAnchors {
         }
         if (settings.profile() != LineProfile.FLUID) {
             var port = backend.socket(level, target, settings);
-            if (port.recognized()) return socket(level, port);
+            if (port.recognized()) return socket(level, port, null);
         }
         return wrap(PipeAnchor.open(level, target.click(), settings.outside()), null, null, -1, -1);
     }
 
-    private static Resolved socket(Level level, LineBackend.PortResult port) {
+    private static Resolved socket(Level level, LineBackend.PortResult port, LineBackend.Host host) {
         if (port.socket() == null) return new Resolved(null, port.refusal());
         var socket = port.socket();
         var result =
@@ -165,7 +173,7 @@ public final class LineAnchors {
                                 socket.point(),
                                 PipeAnchor.Fit.ANY,
                                 null));
-        return wrap(result, null, socket, -1, socket.point());
+        return wrap(result, host, socket, host == null ? -1 : socket.face().getOpposite().ordinal(), socket.point());
     }
 
     private static boolean meetsRack(Level level, LineBackend.Host host) {

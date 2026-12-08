@@ -56,7 +56,7 @@ select_tests(){ [ -s "$SEL" ] && return 0
   if $force; then printf '%s\n' 'TASK test ALL' 'TASK holdGates ALL' 'TASK columnGates ALL' 'TASK equipmentGates ALL' \
       'STEP regression due --all' 'STEP gametest due --all' 'STEP campaign due --all' > "$SEL"; return 0; fi
   gradle "$OUT/classes.gradle.txt" testClasses compileFluidGameTestJava || { echo "compile failed: $OUT/classes.gradle.txt"; exit 2; }
-  node "$LANE/affected.mjs" select ${LANE_SINCE:+--since $LANE_SINCE} > "$SEL" || { echo "selection failed"; exit 2; }
+  node "$LANE/affected.mjs" select ${LANE_SINCE:+--since $LANE_SINCE} ${LANE_METHODS:+--methods $LANE_METHODS} > "$SEL" || { echo "selection failed"; exit 2; }
   grep -E '^(FULL|TASK|STEP|NOTE)' "$SEL" | cut -c1-200; }
 step_due(){ select_tests > /dev/null; grep -q "^STEP $1 due" "$SEL"; }
 why(){ grep "^STEP $1 " "$SEL" | cut -d' ' -f4-; }
@@ -80,7 +80,7 @@ for s in $steps; do
           [ -s "$OUT/junction.txt" ] && wc -l < "$OUT/junction.txt" || { rm -f "$OUT/junction.txt"; echo "   junction tests not selected: the baseline's lines stand"; }
           save test "$OUT/results";;
     regression) if step_due regression; then
-          gradle "$OUT/chain-100.gradle.txt" --no-configuration-cache fluidSolverRegression -PfluidRegressionMode=exact $(record regression); grep -iE "max deviation|differ|BUILD" "$OUT/chain-100.gradle.txt" | sed -E 's/ in [0-9]+m? ?[0-9]*s$//' | tail -4
+          gradle "$OUT/chain-100.gradle.txt" --no-configuration-cache fluidSolverRegression -PfluidRegressionMode=exact $(record regression) -PlaneMethods=false; grep -iE "max deviation|differ|BUILD" "$OUT/chain-100.gradle.txt" | sed -E 's/ in [0-9]+m? ?[0-9]*s$//' | tail -4
           save regression build/test-results/fluidSolverRegression
           else echo "== regression skipped: $(why regression)"; fi;;
     gametest) if step_due gametest; then

@@ -11,7 +11,6 @@ import com.wormzjl.icheme.runtime.control.ControlSettings;
 import com.wormzjl.icheme.runtime.control.DataPort;
 import com.wormzjl.icheme.runtime.control.ProgramFacts;
 import com.wormzjl.icheme.runtime.control.ValveSignal;
-import com.wormzjl.icheme.runtime.control.WallFacts;
 import com.wormzjl.icheme.runtime.fluid.FluidDeviceSpec;
 import com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology;
 import com.wormzjl.icheme.runtime.instrument.Instrument;
@@ -54,7 +53,7 @@ import java.util.UUID;
  * example is a {@link Plan}, pure: its vessels, its lines of pipes in pad cells, its fittings and its sensors, so a unit test
  * checks the cells without a world. The world builds the plan at once; its job then waits for the valves' commit, fits the
  * sensors and the valves' own flowmeters with their set flows, cables the network, and writes the facts a player's screens
- * would queue: a valve's own controller, a box's program, a beacon's settings, the station's trends and the wall's settings.
+ * would queue: a valve's own controller, a box's program, a beacon's settings, the station's trends and the wall's pairing.
  * Vessels are placed empty (D54) and fill from their own feed.
  *
  * <p>Sized for the default time factor ({@code SimulationTime.DEFAULT_FACTOR}, 4: a second of play is 4 process seconds,
@@ -265,7 +264,10 @@ public final class ControlExamples {
     /**
      * 6. Override: the hot tank at (5, 0, 6), refilled with water at 80 °C through a flow valve at 0.625 kg/s (its line from the
      * pad's front, {@link #feed}); its liquid out north through a flow valve whose handle the box's Override program writes, to
-     * a tee with cold water at 1 kg/s from the north-east; the mix north past a temperature probe to a void. The program holds
+     * a tee with cold water at 1 kg/s from the north-east; the mix north to the back row, then west past a temperature probe
+     * at (5, 0, 0) to a void. A level pipe's four taps stand on top in one place, so the fitter's aim takes the west tap,
+     * whose data socket opens south: on this east-west cell into the free cell (5, 0, 1), where on the north-south run it
+     * would open into the tee. The program holds
      * the mix at 52.5 °C (hot 1 kg/s) unless the tank would fall under 20 %; it is written off and switched on once the tank
      * holds 35 %.
      */
@@ -275,17 +277,17 @@ public final class ControlExamples {
         var vent = run(tank.front(Role.VAPOUR_OUTLET), Direction.UP, 3);
         var hot = run(tank.front(Role.LIQUID_OUTLET), Direction.NORTH, 3);
         var cold = List.of(cell(8, 0, 1), cell(8, 0, 2), cell(7, 0, 2));
-        var mix = run(cell(6, 0, 2), Direction.NORTH, 2);
+        var mix = cells(run(cell(6, 0, 2), Direction.NORTH, 3), List.of(cell(5, 0, 0)));
         return new Plan(ControlYard.Example.OVERRIDE, List.of(tank),
                 List.of(new Line("refill", refill, null, new End(refill.getLast().east(), true, Fluid.HOT_WATER, WATER_SUPPLY), BORE_SMALL),
                         new Line("vent", vent, null, new End(vent.getLast().above(), false, Fluid.NITROGEN, ATMOSPHERE), BORE_SMALL),
                         new Line("hot", hot, null, null, BORE_LARGE),
                         new Line("cold", cold, new End(cell(8, 0, 0), true, Fluid.WATER, WATER_SUPPLY), null, BORE_SMALL),
-                        new Line("mix", mix, null, new End(cell(6, 0, 0), false, Fluid.WATER, ATMOSPHERE), BORE_LARGE)),
+                        new Line("mix", mix, null, new End(cell(4, 0, 0), false, Fluid.WATER, ATMOSPHERE), BORE_LARGE)),
                 List.of(new Fitting(refill.get(refill.size() - 2), FittingKind.FLOW_VALVE, Direction.WEST, "refill", REFILL),
                         new Fitting(hot.get(1), FittingKind.FLOW_VALVE, Direction.NORTH, "hot", 0),
                         new Fitting(cell(8, 0, 1), FittingKind.FLOW_VALVE, Direction.SOUTH, "cold", 1)),
-                List.of(new Probe("level", Sensor.Kind.LEVEL, null, "tank"), new Probe("mix", Sensor.Kind.TEMPERATURE, cell(6, 0, 1), null)), BOX, null,
+                List.of(new Probe("level", Sensor.Kind.LEVEL, null, "tank"), new Probe("mix", Sensor.Kind.TEMPERATURE, cell(5, 0, 0), null)), BOX, null,
                 List.of(hot.getLast(), cold.getLast(), mix.getFirst()));
     }
 
@@ -474,7 +476,8 @@ public final class ControlExamples {
             this.pad = pad;
             this.plan = plan;
             var low = pad.at(0, 0, 0);
-            plant = new PlantBuilder(level, low, BlockPos.ZERO, new BlockPos(ControlYard.PAD_WIDTH - 1, ControlYard.HEIGHT, ControlYard.PAD_DEPTH - 1));
+            plant = ColumnTestWorld.refineryBuilder(level, low, BlockPos.ZERO,
+                    new BlockPos(ControlYard.PAD_WIDTH - 1, ControlYard.HEIGHT, ControlYard.PAD_DEPTH - 1));
             for (var u : plan.units) vessels.put(u.name, plant.place(u.shape, u.at.getX(), u.at.getY(), u.at.getZ()));
             for (var line : plan.lines) {
                 for (var at : line.pipes) plant.pipe(world(at));
@@ -719,7 +722,7 @@ public final class ControlExamples {
             return phase == Phase.WATCH && pending == null;
         }
 
-        /** The facts of section 4: the example's control, then the station's trends and arrangement and the wall's settings. */
+        /** The facts of section 4: the example's control, then the station's trends and arrangement and the wall's pairing. */
         private void facts(UUID wall) {
             var world = plant.world;
             var dimension = plant.level.dimension().location().toString();
@@ -787,10 +790,22 @@ public final class ControlExamples {
             }
             var places = places();
             var trends = new ArrayList<UUID>(readings.values());
-            YardKit.console(world, station.identity(), trends, places);
-            var layout = plan.example == ControlYard.Example.FILL_AND_DRAIN ? WallFacts.Layout.PANES : WallFacts.Layout.SHEET_READINGS;
-            YardKit.wallSettings(world, wall, layout, plan.example.title, trends, places);
+            YardKit.console(plant, station.identity(), trends, places, streamNames());
+            YardKit.pairWall(world, wall, station.identity());
             IChemE.LOGGER.info("control_yard example={} station={} wall={} readings={}", plan.example.number, station.identity(), wall, readings.keySet());
+        }
+
+        private Map<BlockPos, String> streamNames() {
+            var names = new LinkedHashMap<BlockPos, String>();
+            for (var line : plan.lines) {
+                var label = YardKit.lineLabel(line.name);
+                if (line.start != null && line.finish != null) {
+                    names.put(world(line.start.at), label + (line.start.supply ? " supply" : " outlet"));
+                    names.put(world(line.finish.at), label + (line.finish.supply ? " supply" : " outlet"));
+                } else if (line.start != null) names.put(world(line.start.at), label);
+                else if (line.finish != null) names.put(world(line.finish.at), label);
+            }
+            return names;
         }
 
         /** The station's arrangement: the vessels, the fittings and the ends at their plan places. */

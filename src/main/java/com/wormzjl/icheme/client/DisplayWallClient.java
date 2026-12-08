@@ -1,8 +1,6 @@
 package com.wormzjl.icheme.client;
 
 import com.wormzjl.icheme.IChemE;
-import com.wormzjl.icheme.client.gui.control.ConsoleViews;
-import com.wormzjl.icheme.client.gui.control.PlantOverlay;
 import com.wormzjl.icheme.client.gui.control.WallPainter;
 import com.wormzjl.icheme.client.gui.control.WallView;
 import com.wormzjl.icheme.network.ControlNetwork;
@@ -14,6 +12,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
@@ -52,8 +51,8 @@ public final class DisplayWallClient {
     public static final double WATCH_REACH = 48, KEEP_REACH = 96;
     /** How near a wall must be for the look line, blocks. */
     public static final double LOOK_REACH = 8;
-    /** How far in front of its cell's centre a panel's screen lies, blocks: the cabinet stands at the back of its cell. */
-    public static final double SCREEN = .5 - DisplayPanelBlock.DEPTH / 16;
+    /** The display is on the front face of the full block. */
+    public static final double SCREEN = .5;
 
     private static final Set<DisplayPanelBlockEntity> PANELS = Collections.newSetFromMap(new WeakHashMap<>());
     private static final Set<BlockPos> WATCHING = new LinkedHashSet<>();
@@ -70,11 +69,6 @@ public final class DisplayWallClient {
 
     public static void unloaded(DisplayPanelBlockEntity panel) {
         PANELS.remove(panel);
-    }
-
-    /** Whether the wall at {@code origin} is watched now. */
-    public static boolean watching(BlockPos origin) {
-        return WATCHING.contains(origin);
     }
 
     // ---- The wall's geometry ----
@@ -98,6 +92,14 @@ public final class DisplayWallClient {
         var n = facing.getNormal();
         return Vec3.atCenterOf(origin).add(r.scale((cols - 1) / 2.0)).add(0, (rows - 1) / 2.0, 0)
                 .add(n.getX() * SCREEN, 0, n.getZ() * SCREEN);
+    }
+
+    /** The whole formed wall, including its origin cell and the rows above it. */
+    static AABB bounds(BlockPos origin, Direction facing, int cols, int rows) {
+        var near = Vec3.atLowerCornerOf(origin);
+        var far = near.add(right(facing).scale(cols - 1)).add(0, rows - 1, 0);
+        return new AABB(Math.min(near.x, far.x), near.y, Math.min(near.z, far.z),
+                Math.max(near.x, far.x) + 1, far.y + 1, Math.max(near.z, far.z) + 1);
     }
 
     /** Whether {@code eye} stands in front of the wall's face (its screen faces it). */
@@ -135,55 +137,27 @@ public final class DisplayWallClient {
         var uv = canvas(at, origin, facing, panel.cols(), panel.rows());
         if (uv == null) return null;
         var hit = WallPainter.at(picture.hits(), uv[0], uv[1]);
-        return hit == null ? null : new Found(origin, picture.view(), hit);
+        return hit == null ? null : new Found(picture.view(), hit);
     }
 
-    /** A hit list item found on a wall: the wall's origin, the view its picture shows, the item. */
-    record Found(BlockPos origin, WallView view, WallPainter.Hit hit) {}
+    /** A hit list item found on a wall: the view its picture shows, the item. */
+    record Found(WallView view, WallPainter.Hit hit) {}
 
     // ---- The right-click ----
 
-    /**
-     * A right-click on panel {@code pos} at world point {@code at}: the wall's station menu opens on the server, on the
-     * Flowsheet page with the item under the click picked (the console's kept view says so to the screen), or on the Wall page
-     * when nothing is under it. False where the panel is no formed wall's.
-     */
-    public static boolean use(BlockPos pos, Vec3 at) {
+    /** A right-click opens the source DCS or the wall's settings. Sneaking always requests settings. */
+    public static boolean use(BlockPos pos, boolean settings) {
         var mc = Minecraft.getInstance();
         if (mc.level == null) return false;
         var panel = formed(mc.level, pos);
         if (panel == null) return false;
-        var found = found(panel, at);
-        var origin = origin(panel);
-        var pick = found == null ? null : pick(found);
-        String kind = pick == null ? found != null && found.hit().kind() == WallPainter.Kind.ALARM ? "alarm" : "" : pick.kind();
-        String tab = kind.isEmpty() ? "WALL" : "FLOWSHEET";
-        // No zoom kept: the Flowsheet page fits the sheet and centres the pick (ControlFlowsheetPage.open).
-        ConsoleViews.keep(panel.wall(), new ConsoleViews.Kept(tab, Double.NaN, Double.NaN, Double.NaN, pick));
-        ControlNetwork.openWall(origin, kind, pick == null ? "" : pick.key());
+        ControlNetwork.openWall(origin(panel), settings ? "settings" : "");
         return true;
-    }
-
-    /** What the Flowsheet page picks for a hit list item: a tile, a reading's or a controller's bubble; null for an alarm line. */
-    static PlantOverlay.@Nullable Pick pick(Found found) {
-        var hit = found.hit();
-        return switch (hit.kind()) {
-            case TILE -> new PlantOverlay.Pick("tile", hit.key(), "");
-            case BUBBLE -> new PlantOverlay.Pick(controller(found.view(), hit.key()) ? "controller" : "instrument", hit.key(), "");
-            case READOUT -> new PlantOverlay.Pick("instrument", hit.key(), "");
-            case ALARM -> hit.key().isEmpty() ? null : new PlantOverlay.Pick("instrument", hit.key(), "");
-        };
-    }
-
-    private static boolean controller(WallView view, String key) {
-        if (view.plant() == null) return false;
-        for (var b : view.plant().bubbles()) if (b.key().equals(key)) return b.controller();
-        return false;
     }
 
     // ---- The look line ----
 
-    /** What the look line says of an item: a tile's name, a bubble's tag and value, a readout's, an alarm's line. */
+    /** What the look line says of an item: a tile's name, a bubble's tag and value, a readout's tag, name and value. */
     static String line(WallView view, WallPainter.Hit hit) {
         return switch (hit.kind()) {
             case TILE -> {
@@ -199,13 +173,10 @@ public final class DisplayWallClient {
                 yield shown == null || shown.value().isEmpty() ? tag : tag + "  " + shown.value();
             }
             case READOUT -> {
-                for (var r : view.readouts())
-                    if (r.key().equals(hit.key())) yield (r.tag() + "  " + r.value() + " " + r.unit()).strip();
-                yield hit.key();
-            }
-            case ALARM -> {
-                if (!hit.key().isEmpty()) for (var a : view.alarms()) if (a.key().equals(hit.key())) yield a.line();
-                yield view.alarm();
+                for (var r : view.values())
+                    if (r.key().equals(hit.key()))
+                        yield String.join("  ", java.util.stream.Stream.of(r.tag(), r.name(), (r.value() + " " + r.unit()).strip()).filter(x -> !x.isEmpty()).toList());
+                yield "";
             }
         };
     }

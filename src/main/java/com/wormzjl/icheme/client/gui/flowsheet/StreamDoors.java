@@ -1,6 +1,5 @@
 package com.wormzjl.icheme.client.gui.flowsheet;
 
-import com.wormzjl.icheme.client.gui.common.CalculatorColumn;
 import com.wormzjl.icheme.client.gui.common.ContentsTable;
 import com.wormzjl.icheme.client.gui.common.kit.Canvas;
 import com.wormzjl.icheme.client.gui.common.kit.Column;
@@ -8,29 +7,31 @@ import com.wormzjl.icheme.client.gui.common.kit.Palette;
 import com.wormzjl.icheme.client.gui.common.kit.Rect;
 import com.wormzjl.icheme.client.gui.common.kit.ScrollView;
 import com.wormzjl.icheme.client.gui.common.kit.Skin;
+import com.wormzjl.icheme.science.fluid.state.ParticleSize;
 import com.wormzjl.icheme.science.flowsheet.FlowStream;
 import com.wormzjl.icheme.science.flowsheet.Flowsheet;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import org.jetbrains.annotations.Nullable;
 
 /**
  * A stream's door (batch 2026-11-02-process-simulator, sheets 07, 08, 10). A feed is the Fluid Generator's page: set point, flow, phases; its Composition tab
- * is the calculator's feed table, Amount a part of the whole, and the flow holds as a part changes. A stream a unit makes is a reader, every value a
- * meter. Copy and Paste use {@link SheetClipboard}.
+ * defines relative fluid amounts and the Solids tab sets each particle grade's mass flow. A stream that a unit makes
+ * shows read-only results. Copy and Paste use {@link SheetClipboard}.
  */
 public final class StreamDoors {
-    private static final int TOP_SEARCH = 24;
-
     private StreamDoors() {
     }
 
     public static Door door(SheetContext x, String id, Door.View view) {
         var stream = x.editor().stream(id);
-        return stream.feed() != null && stream.from() == null ? feed(x, stream, view) : product(x, stream, view);
+        return isFeed(stream) ? feed(x, stream, view) : product(x, stream, view);
+    }
+
+    public static boolean isFeed(@Nullable Flowsheet.Stream stream) {
+        return stream != null && stream.feed() != null && stream.from() == null;
     }
 
     /**
@@ -111,6 +112,7 @@ public final class StreamDoors {
         var cells = new ArrayList<String[]>();
         var hints = new ArrayList<String>();
         var headings = new java.util.HashSet<Integer>();
+        var groups = new java.util.HashSet<Integer>();
         headings.add(0);
         if (phase == 3) {
             for (var row : solidRows(x, solved)) {
@@ -133,15 +135,19 @@ public final class StreamDoors {
             cells.add(new String[]{tr.apply("contents_heading", new Object[0]), tr.apply("contents_value", new Object[0]), tr.apply("contents_unit", new Object[0])});
             hints.add(tr.apply(contents.stated() ? "contents.hint" : "contents.default_hint", new Object[0]));
             for (var row : rows) {
+                if (row.heading()) groups.add(cells.size());
                 cells.add(new String[]{tr.apply("contents_" + row.key(), new Object[0]), row.value(), row.unit()});
                 hints.add(tr.apply("contents_" + row.key() + ".hint", new Object[0]));
             }
         }
-        return new Rows(cells, hints, headings);
+        return new Rows(cells, hints, headings, groups);
     }
 
-    /** Rows of three cells on 12 px; a heading has its line under it, and a heading after the first a gap of {@link #HEADING_GAP} above it. */
-    record Rows(List<String[]> cells, List<String> hints, java.util.Set<Integer> headings) {
+    /**
+     * Rows of three cells on 12 px; a heading has its line under it, and a heading after the first a gap of {@link #HEADING_GAP}
+     * above it; a group's heading row (the Contents' Oil and Free water) its name alone in the heading's colour.
+     */
+    record Rows(List<String[]> cells, List<String> hints, java.util.Set<Integer> headings, java.util.Set<Integer> groups) {
         static final int PITCH = 12, HEADING_GAP = 6;
 
         /** Row {@code row}'s text top from the table's top. */
@@ -174,7 +180,7 @@ public final class StreamDoors {
                 int x = box.x() + 3;
                 for (int i = 0; i < widths.length; i++) {
                     String cell = m.cut(cells.get(r)[i], widths[i] - 4);
-                    int colour = heading ? Palette.MUTED : i == 0 ? Palette.TEXT : Palette.ACCENT;
+                    int colour = heading || groups.contains(r) ? Palette.MUTED : i == 0 ? Palette.TEXT : Palette.ACCENT;
                     c.text(cell, i == 0 ? x : x + widths[i] - 4 - m.width(cell), y, colour);
                     x += widths[i];
                 }
@@ -253,21 +259,48 @@ public final class StreamDoors {
             rows.add(Door.group(x.text("door.group.clipboard"), new Column.Line(full ? held.source() : x.text("door.clipboard_empty"), full ? Palette.ACCENT : Palette.MUTED), new Column.Line(full ? x.text("door.clipboard_holds", u.t(held.temperature()), u.temperature().symbol(), u.p(held.pressure()), u.pressure().symbol(), held.amounts().size()) : "", Palette.MUTED), new Column.Buttons(List.of(Door.key("copy", x.text("door.copy"), total(feed) > 0, null), Door.key("paste", x.text("door.paste"), true, x.text("door.hint_paste")))),
                     new Column.Buttons(List.of(Door.key("paste_state", x.text("door.paste_state"), true, x.text("door.hint_paste_state"))))));
             rows.add(Door.group(x.text("door.group.total"), Door.meter(x.text("door.parts"), Integer.toString(feed.amounts().size()), ""), Door.meter(x.text("door.share"), feed.amounts().isEmpty() ? "" : "100.0", "%")));
-            glass = table(x, stream);
+            var mixture = view.mixture.get(x.fluids(), feed);
+            rows.add(Door.group(x.t().get("fluid.composition"), new Column.Buttons(List.of(
+                    Door.position("mole_basis", x.t().get("fluid.mole_basis_short"), !mixture.mass()),
+                    Door.position("mass_basis", x.t().get("fluid.mass_basis_short"), mixture.mass())))));
+            glass = new FeedGlass(x, feed, view, false);
         } else {
             rows.add(Door.group(x.text("door.group.solids"), new Column.Line(feed.solids().isEmpty() ? x.text("door.no_solids") : x.text("door.solids_count", feed.solids().size()), Palette.MUTED)));
-            glass = solids(x, feed.solids());
+            glass = new FeedGlass(x, feed, view, true);
         }
         var status = view.said != null ? view.said : feedStatus(x, stream);
         return new Door(x.text("door.feed"), Door.tabs(view.tab, x.t().get("fluid.overview"), x.t().get("fluid.composition"), x.t().get("fluid.solids")), view.tab, status, Palette.ACCENT, false, List.of(rows), values, glass, List.of(), new Door.Actions() {
             @Override public void entry(String key, String text) {
-                writeFeed(x, stream.id(), key, text);
+                if (!x.editor().editable()) return;
+                if (key.equals("add_part") || key.startsWith("part/")) {
+                    var mixture = view.mixture.get(x.fluids(), x.editor().stream(stream.id()).feed());
+                    if (key.equals("add_part")) mixture.add(Integer.parseInt(text));
+                    else mixture.set(Integer.parseInt(key.substring(5)), text);
+                    view.mixture.write(x, stream.id(), key.equals("add_part") ? null : "entry " + stream.id() + " " + key);
+                } else if (key.equals("add_solid") || key.startsWith("solid/") || key.startsWith("rate/")) {
+                    if (editSolids(x, stream.id(), key, text)) view.said = null;
+                    else view.said = x.t().get("fluid.invalid_solid");
+                } else writeFeed(x, stream.id(), key, text);
             }
 
             @Override public void button(String key) {
                 if (view.press(key)) return;
-                if (key.startsWith("remove/")) removePart(x, stream.id(), key.substring(7));
-                else if (key.equals("copy")) view.said = copy(x, stream);
+                if (key.equals("mass_basis") || key.equals("mole_basis")) {
+                    var mixture = view.mixture.get(x.fluids(), x.editor().stream(stream.id()).feed());
+                    if (mixture.mass() != key.equals("mass_basis")) {
+                        try {
+                            mixture.toggleBasis();
+                        } catch (IllegalArgumentException invalid) {
+                            view.said = x.t().get("column.relative_amount.hint");
+                        }
+                    }
+                } else if (key.startsWith("remove/part/") && x.editor().editable()) {
+                    var mixture = view.mixture.get(x.fluids(), x.editor().stream(stream.id()).feed());
+                    mixture.remove(Integer.parseInt(key.substring(12)));
+                    view.mixture.write(x, stream.id(), null);
+                } else if (key.startsWith("remove/solid/") && x.editor().editable()) {
+                    editSolids(x, stream.id(), key, "");
+                } else if (key.equals("copy")) view.said = copy(x, stream);
                 else if (key.equals("paste")) view.said = paste(x, stream.id(), false);
                 else if (key.equals("paste_state")) view.said = paste(x, stream.id(), true);
                 else if (key.equals("crude/state")) {
@@ -312,10 +345,6 @@ public final class StreamDoors {
             x.editor().rename(id, text);
             return;
         }
-        if (key.equals("add")) {
-            add(x, id, text);
-            return;
-        }
         if (key.startsWith("crude/")) {
             writeCrude(x, id, key.substring(6), text);
             return;
@@ -335,26 +364,9 @@ public final class StreamDoors {
                 for (var e : feed.amounts().entrySet()) amounts.put(e.getKey(), e.getValue() * scale);
                 next = new Flowsheet.Feed(feed.temperature(), feed.pressure(), amounts, feed.solids(), feed.unknown(), feed.crude());
             }
-            default -> {
-                if (!key.startsWith("part/") || value < 0) return;
-                next = part(feed, key.substring(5), value);
-            }
+            default -> { return; }
         }
         x.editor().setFeed(id, next, step);
-    }
-
-    /** A component's part of the whole, the flow held. With no flow yet, a part is that many kmol/h, for the mixture must start somewhere. */
-    private static Flowsheet.Feed part(Flowsheet.Feed feed, String component, double percent) {
-        double total = total(feed);
-        var amounts = new LinkedHashMap<>(feed.amounts());
-        if (total == 0) amounts.put(component, percent * SheetUnits.KMOL_PER_HOUR);
-        else {
-            double others = total - amounts.getOrDefault(component, 0.0), share = Math.min(percent, 100) / 100;
-            double scale = others == 0 ? 1 : (1 - share) / (others / total);
-            for (var e : feed.amounts().entrySet()) amounts.put(e.getKey(), e.getValue() * scale);
-            amounts.put(component, share * total);
-        }
-        return new Flowsheet.Feed(feed.temperature(), feed.pressure(), amounts, feed.solids(), feed.unknown(), feed.crude());
     }
 
     /**
@@ -431,28 +443,36 @@ public final class StreamDoors {
         }
     }
 
-    /** Adds the one component the text names, as the player types it. */
-    private static void add(SheetContext x, String id, String text) {
+    /** Edits the existing per-grade mass flows without converting them through a carrier density. */
+    private static boolean editSolids(SheetContext x, String id, String key, String text) {
         var feed = x.editor().stream(id).feed();
-        String want = text.strip().toLowerCase(Locale.ROOT);
-        if (want.isEmpty()) return;
-        String found = null;
-        for (var component : x.fluids().axis()) {
-            if (feed.amounts().containsKey(component) || !x.fluids().names().apply(component).toLowerCase(Locale.ROOT).startsWith(want)) continue;
-            if (found != null) return;
-            found = component;
+        var grades = new ArrayList<>(feed.solids());
+        String step = null;
+        if (key.equals("add_solid")) {
+            String material = FeedGlass.solidMaterials(x).get(Integer.parseInt(text));
+            grades.add(new Flowsheet.Solid(material, "100", 0));
+        } else if (key.startsWith("remove/")) {
+            grades.remove(Integer.parseInt(key.substring(13)));
+        } else {
+            int index = Integer.parseInt(key.substring(key.indexOf('/') + 1));
+            var old = grades.get(index);
+            if (key.startsWith("solid/")) {
+                String diameter = text.strip();
+                try {
+                    ParticleSize.micrometres(diameter);
+                } catch (IllegalArgumentException invalid) {
+                    return false;
+                }
+                grades.set(index, new Flowsheet.Solid(old.material(), diameter, old.massFlow(), old.unknown()));
+            } else {
+                var rate = SheetContext.number(text);
+                if (rate == null || rate < 0) return false;
+                grades.set(index, new Flowsheet.Solid(old.material(), old.micrometres(), rate, old.unknown()));
+            }
+            step = "entry " + id + " " + key;
         }
-        if (found == null) return;
-        var amounts = new LinkedHashMap<>(feed.amounts());
-        amounts.put(found, 0.0);
-        x.editor().setFeed(id, new Flowsheet.Feed(feed.temperature(), feed.pressure(), amounts, feed.solids(), feed.unknown(), feed.crude()), null);
-    }
-
-    private static void removePart(SheetContext x, String id, String component) {
-        var feed = x.editor().stream(id).feed();
-        var amounts = new LinkedHashMap<>(feed.amounts());
-        amounts.remove(component);
-        x.editor().setFeed(id, new Flowsheet.Feed(feed.temperature(), feed.pressure(), amounts, feed.solids(), feed.unknown(), feed.crude()), null);
+        x.editor().setFeed(id, new Flowsheet.Feed(feed.temperature(), feed.pressure(), feed.amounts(), grades, feed.unknown(), feed.crude()), step);
+        return true;
     }
 
     /**
@@ -501,66 +521,6 @@ public final class StreamDoors {
         return said + " " + x.text("door.paste_left", String.join(", ", left));
     }
 
-    private record Table(CalculatorColumn.FeedTable table, Map<Integer, String> components, Rect area) {
-    }
-
-    private static Table placed(SheetContext x, Flowsheet.Stream stream, Rect box) {
-        var feed = stream.feed();
-        var u = x.units();
-        double total = total(feed);
-        var rows = new ArrayList<CalculatorColumn.FeedRow>();
-        var components = new LinkedHashMap<Integer, String>();
-        var axis = x.fluids().axis();
-        for (var e : feed.amounts().entrySet()) {
-            int row = rows.size();
-            double share = total == 0 ? 0 : 100 * e.getValue() / total, weight = x.fluids().weight(axis.indexOf(e.getKey()));
-            rows.add(new CalculatorColumn.FeedRow(row, x.fluids().names().apply(e.getKey()), SheetUnits.number(1, share), u.moles(e.getValue()), u.tonnes(e.getValue() * weight)));
-            components.put(row, e.getKey());
-        }
-        var area = new Rect(box.x() + 2, box.y() + TOP_SEARCH, box.w() - 8 - ScrollView.BAR, box.h() - TOP_SEARCH - 2);
-        var header = List.of(x.text("door.component"), x.text("door.amount"), x.text("label.mole_percent"), u.molesUnit(), u.tonnesUnit());
-        return new Table(CalculatorColumn.feedTable(header, rows, area, x.m()), components, area);
-    }
-
-    /** The calculator's feed table, under a search box that adds a component. */
-    private static Door.Glass table(SheetContext x, Flowsheet.Stream stream) {
-        return new Door.Glass() {
-            @Override public void draw(Canvas c, Skin skin, Rect box) {
-                var t = placed(x, stream, box);
-                c.clip(t.area());
-                CalculatorColumn.draw(c, t.table(), t.area(), 0);
-                c.unclip();
-                var view = new ScrollView();
-                view.layout(new Rect(box.x(), t.area().y(), box.w(), t.area().h()), box.right() - ScrollView.BAR, t.table().height());
-                view.drawBar(c, skin);
-            }
-
-            @Override public List<Door.Slot> slots(Rect box) {
-                var t = placed(x, stream, box);
-                var slots = new ArrayList<Door.Slot>();
-                slots.add(Door.Slot.entry("add", new Rect(box.x() + 3, box.y() + 3, box.w() - 6, 16), "", x.text("door.add_component")));
-                double total = total(stream.feed());
-                for (var e : t.table().entries()) {
-                    if (e.amount().bottom() > t.area().bottom()) break;
-                    String component = t.components().get(e.row().id());
-                    double share = total == 0 ? 0 : 100 * stream.feed().amounts().get(component) / total;
-                    slots.add(Door.Slot.entry("part/" + component, e.amount(), SheetUnits.number(2, share), null));
-                    slots.add(Door.Slot.key("remove/" + component, e.remove(), "x", false));
-                }
-                return slots;
-            }
-        };
-    }
-
-    private static Door.Glass solids(SheetContext x, List<Flowsheet.Solid> solids) {
-        return (c, skin, box) -> {
-            var rows = new ArrayList<String[]>();
-            rows.add(new String[]{x.text("door.material"), x.text("door.size"), "kg/s"});
-            for (var solid : solids) rows.add(new String[]{solid.material(), solid.micrometres() + " µm", SheetUnits.number(2, solid.massFlow())});
-            Door.table(c, box, new int[]{box.w() - 120, 60, 60}, rows);
-        };
-    }
-
     // ---- A stream a unit makes ----
 
     private static @Nullable String from(SheetContext x, Flowsheet.Stream stream) {
@@ -571,13 +531,7 @@ public final class StreamDoors {
 
     /** A port's name for the player. */
     public static String portName(SheetContext x, String port) {
-        var parts = port.split("/");
-        return switch (parts[0]) {
-            case "pa" -> x.text("port.pa_" + parts[2], parts[1]);
-            // A numbered port names its row; an unnumbered one, such as a gas turbine coil's steam, its own key.
-            case "in", "out", "steam", "draw", "cut" -> parts.length > 1 ? x.text("port." + parts[0] + "_row", parts[1]) : x.text("port." + port);
-            default -> x.text("port." + port);
-        };
+        return PortHover.name(x.t(), port);
     }
 
     private static Door product(SheetContext x, Flowsheet.Stream stream, Door.View view) {

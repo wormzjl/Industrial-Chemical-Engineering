@@ -81,12 +81,16 @@ public final class DeviceColumn {
      * A control valve's Sensor group (batch 2026-11-16-review-plant-sizing, owner's pick A of VALVE_SENSOR_REVIEW.md: "The
      * control valve needs to select sensor first in order to function"): None, then each sensor physically linked to the
      * valve, a mark on the selected one; "No sensor linked" where none is. An editor's choices act, a reader's do not. The
-     * screen leads the valve's column with it, before its set points.
+     * screen leads the valve's column with it, before its set points. With {@code controllerSensor}, the input of the
+     * valve's hosted controller leads the group, and no direct sensor is missing.
      */
-    public static List<Column.Row> sensors(List<SensorChoice> choices, boolean canEdit, HeatControlColumn.Texts t) {
+    public static List<Column.Row> sensors(List<SensorChoice> choices, @Nullable String controllerSensor,
+                                           boolean canEdit, HeatControlColumn.Texts t) {
         var rows = new ArrayList<Column.Row>();
-        if (choices.isEmpty()) rows.add(new Column.Paragraph(t.get("sensor_unlinked"), Palette.WARN, t.get("sensor_unlinked.hint")));
-        else {
+        if (controllerSensor != null) rows.add(new Column.Paragraph(t.get("sensor_controller", controllerSensor), Palette.TEXT, null));
+        if (choices.isEmpty()) {
+            if (controllerSensor == null) rows.add(new Column.Paragraph(t.get("sensor_unlinked"), Palette.WARN, t.get("sensor_unlinked.hint")));
+        } else {
             boolean none = choices.stream().noneMatch(SensorChoice::selected);
             rows.add(new Column.Choice(t.get("sensor_none"), t.get("sensor_none.hint"), none, canEdit ? SENSOR_NONE : null));
             for (var c : choices) rows.add(new Column.Choice(c.label(), c.hint(), c.selected(), canEdit ? c.key() : null));
@@ -480,15 +484,16 @@ public final class DeviceColumn {
         return List.of(new Column.Group(t.get("accessory.relief.group"), null, rows));
     }
 
-    /** A fan tower's control: manual speed or a leaving-water target. A natural tower has none. */
-    public static List<Column.Row> towerControl(boolean fans, boolean target, boolean canEdit, String temperatureUnit, HeatControlColumn.Texts t) {
-        if (!fans) return List.of();
-        String targetHint = t.get("tower_auto.hint");
-        return List.of(group(t.get("tower_control"),
-                new Column.Buttons(List.of(new Column.Button("tower:manual", t.get("tower_manual"), canEdit, null, !target, false),
-                        new Column.Button("tower:auto", t.get("tower_auto"), canEdit, targetHint, target, false))),
-                new Column.Field(target ? "towerTemperature" : "towerSpeed", t.get(target ? "tower_temperature" : "tower_speed"),
-                        target ? temperatureUnit : "%", target ? targetHint : null)));
+    public record TowerControl(boolean canEdit, String setPoint, String temperatureUnit) {}
+
+    /** A fan tower regulates the temperature leaving its fill. A natural-draft tower has no control. */
+    public static List<Column.Row> towerControl(@Nullable TowerControl control, HeatControlColumn.Texts t) {
+        if (control == null) return List.of();
+        String label = t.get("tower_auto");
+        String hint = t.get("tower_auto.hint");
+        Column.Row target = control.canEdit() ? new Column.Field("towerTemperature", label, control.temperatureUnit(), hint)
+                : new Column.Reading("reading:tower_target", label, control.setPoint(), control.temperatureUnit(), hint);
+        return List.of(group(t.get("heat_group.control"), target));
     }
     static List<Column.Row> settings(Input in, HeatControlColumn.Texts t) {
         if(in.fixedDuty()!=null)return List.of(new Column.Group(t.get("inline.rating"),null,List.of(new Column.Paragraph(in.fixedDuty(),Palette.TEXT))));

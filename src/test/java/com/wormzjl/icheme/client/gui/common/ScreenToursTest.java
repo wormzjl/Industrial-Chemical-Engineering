@@ -2,6 +2,8 @@ package com.wormzjl.icheme.client.gui.common;
 
 import com.wormzjl.icheme.client.gui.common.ConstructorColumn.Category;
 import com.wormzjl.icheme.client.gui.common.ConstructorColumn.Equipment;
+import com.wormzjl.icheme.client.gui.control.ProgramPage;
+import com.wormzjl.icheme.client.gui.control.WallColumns;
 import com.wormzjl.icheme.client.gui.common.kit.Column;
 import com.wormzjl.icheme.client.gui.common.kit.Measure;
 import com.wormzjl.icheme.client.gui.common.kit.Palette;
@@ -10,13 +12,19 @@ import com.wormzjl.icheme.client.gui.common.kit.ScrollView;
 import com.wormzjl.icheme.science.plant.column.OperationView;
 import com.wormzjl.icheme.science.display.DisplayUnit;
 import com.wormzjl.icheme.science.equipment.VesselPlacement.Form;
+import com.wormzjl.icheme.science.machine.ShaftNetwork.Kind;
+import com.wormzjl.icheme.science.tutorial.guide.PageFile;
 import com.wormzjl.icheme.science.tutorial.guide.TourFile;
+import com.wormzjl.icheme.world.item.PipelineToolMode;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
 import java.util.function.BiFunction;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -89,15 +97,12 @@ public class ScreenToursTest {
         return out;
     }
 
-    /** The pipeline tools' variants: the laying tool laying pipe (first), the sizing tool, a bare secondary, a data cable. */
+    /** All five Piping Multitool modes, laying a fluid pipe first. */
     public static List<Variant> pipelineTool(int door, Measure m) {
         var out = new ArrayList<Variant>();
-        var names = List.of("laying pipe", "sizing", "bare secondary", "data cable");
-        var tools = List.of(new DialogColumns.PipelineTool(true, 0, false, true), new DialogColumns.PipelineTool(false, 0, false, true),
-                new DialogColumns.PipelineTool(true, 1, true, false), new DialogColumns.PipelineTool(true, 0, false, true, true));
-        for (int i = 0; i < tools.size(); i++) {
-            var tool = tools.get(i);
-            out.add(dialog(names.get(i), 230, door, DialogColumns.pipelineTool(tool, T), tool.paints() ? "Pipe Laying Tool" : "Pipe Sizing Tool", List.of("cancel", "save"), m));
+        for (var mode : PipelineToolMode.values()) {
+            var tool = new DialogColumns.PipelineTool(mode, 0, false, true);
+            out.add(dialog(mode.name(), 230, door, DialogColumns.pipelineTool(tool, T), "Piping Multitool", List.of("cancel", "save"), m));
         }
         return out;
     }
@@ -185,6 +190,7 @@ public class ScreenToursTest {
 
     /** The control panel's page {@code page} in a window {@code w} by {@code h}: a DCS and a controller box where each shows it, a level and a flow loop, one and three list pages. */
     public static List<Variant> control(String page, int w, int h, Measure m) {
+        if (page.equals("program")) return program(w, h);
         var out = new ArrayList<Variant>();
         for (boolean dcs : new boolean[]{true, false}) {
             var layout = ControlColumns.layout(w, h, dcs);
@@ -219,6 +225,22 @@ public class ScreenToursTest {
         return out;
     }
 
+    /** Both program subpages, with a device or box controller and editable or reader controls. */
+    private static List<Variant> program(int w, int h) {
+        if (w < 320) return List.of();
+        var layout = ProgramPage.layout(w, h);
+        var out = new ArrayList<Variant>();
+        for (var sub : ProgramPage.Page.values())
+            for (boolean hosted : new boolean[]{false, true})
+                for (boolean editor : new boolean[]{true, false}) {
+                    var state = new ProgramPage.State(sub, editor, 0, 0, false, false, true, false,
+                            true, "K", "kPa", "/s", hosted);
+                    out.add(new Variant(sub + (hosted ? " device" : " box") + (editor ? " editor" : " reader"),
+                            layout.w(), layout.h(), ScreenTours.program(layout, state, T), List.of(), layout.h()));
+                }
+        return out;
+    }
+
     /**
      * A DCS console's pages in a window {@code w} by {@code h} (brief 16): the Flowsheet page with and without its panel, the Tags
      * page, the Trends page for an editor and a reader; the frame's places as the screen gives them.
@@ -240,31 +262,36 @@ public class ScreenToursTest {
         var empty = DcsColumns.trendTable(List.of(), -1, "empty", DcsColumns.tableWidth(area.w()), m, T);
         for (boolean editor : new boolean[]{true, false}) {
             var rows = DcsColumns.trends(DcsColumns.trendStatus(0, 1, T), Palette.MUTED, 1, 0, false, editor, empty, DcsColumns.plotHeight(f.height()), area.w(), m, T);
-            out.add(new Variant("trends" + (editor ? "" : " reader"), f.width(), f.height(), ScreenTours.console(f.tabs(), null, null),
-                    List.of(Column.place(rows, area.x(), area.y(), area.w(), m, Column.Metrics.COMPACT)), area.bottom()));
+            var column = Column.place(rows, area.x(), area.y(), area.w(), m, Column.Metrics.COMPACT);
+            var anchors = ScreenTours.console(f.tabs(), null, null);
+            var plot = ScreenTours.trendPlot(column);
+            assertNotNull(plot);
+            anchors.put("trend_plot", plot);
+            out.add(new Variant("trends" + (editor ? "" : " reader"), f.width(), f.height(), anchors, List.of(column), area.bottom()));
         }
         return out;
     }
 
-    /**
-     * A display wall's Wall page in a window {@code w} by {@code h} (brief 20): an editor's and a reader's, with no reading and with
-     * eight; the glass as the screen gives it, from the placed rows' first gap.
-     */
+    /** The wall settings for an editor or a reader, with or without a reachable terminal. */
     public static List<Variant> wall(int w, int h, Measure m) {
         var out = new ArrayList<Variant>();
-        var f = DcsColumns.frame(w, h, true, m, T);
+        var f = DcsColumns.wallSettings(w, h);
         var area = f.wide();
-        for (boolean editor : new boolean[]{true, false})
-            for (int n : new int[]{0, 8}) {
-                var readings = new ArrayList<com.wormzjl.icheme.client.gui.control.WallColumns.Reading>();
-                for (int i = 0; i < n; i++) readings.add(new com.wormzjl.icheme.client.gui.control.WallColumns.Reading(String.format(java.util.Locale.ROOT, "LT-%04d", i + 1), "Level", "71.0 %"));
-                var page = new com.wormzjl.icheme.client.gui.control.WallColumns.Page(editor, com.wormzjl.icheme.runtime.control.WallFacts.Layout.SHEET_READINGS, readings,
-                        -1, "", false, "A display wall", Palette.MUTED, 4, 2);
-                var column = Column.place(com.wormzjl.icheme.client.gui.control.WallColumns.rows(page, area.w(), f.height(), m, T), area.x(), area.y(), area.w(), m, Column.Metrics.COMPACT);
-                var glass = com.wormzjl.icheme.client.gui.control.WallColumns.glass(column);
-                out.add(new Variant("wall " + (editor ? "editor" : "reader") + " " + n, f.width(), f.height(), ScreenTours.wall(f.tabs(), glass == null ? null : glass.rect()),
-                        List.of(column), area.bottom()));
+        var viewport = new Rect(area.x() - 2, area.y(), area.w() + 4, area.h());
+        var reachable = new WallColumns.Source(new UUID(0, 1), "Crude unit DCS", "20, 64, -20", false, true);
+        for (boolean editor : new boolean[]{true, false}) {
+            for (boolean reached : new boolean[]{true, false}) {
+                var rows = WallColumns.sources(new WallColumns.Sources(editor, false, reached ? List.of(reachable) : List.of(),
+                        0, 1, Set.of(), false, false), area.w(), m, T);
+                var column = Column.place(rows, area.x(), area.y(), area.w(), m, Column.Metrics.COMPACT);
+                var anchors = new LinkedHashMap<>(ScreenTours.wall(f.width(), T.get("control.wall.screen"), m, viewport));
+                var link = ScreenTours.wallLink(column);
+                if (link != null) anchors.put("wall:link", link);
+                assertEquals(reached && editor, link != null);
+                out.add(new Variant("wall settings " + (editor ? "editor" : "reader") + (reached ? " source available" : " no source"),
+                        f.width(), f.height(), anchors, List.of(column), area.bottom()));
             }
+        }
         return out;
     }
 
@@ -331,7 +358,10 @@ public class ScreenToursTest {
 
     @Test
     void thePipelineToolsTourStands() {
-        stands(ScreenTours.PIPELINE_TOOL, doors(230).stream().map(door -> pipelineTool(door, M)).toList());
+        for (var mode : PipelineToolMode.values())
+            stands(ScreenTours.pipelineTool(mode), doors(230).stream()
+                    .map(door -> pipelineTool(door, M).stream().filter(variant -> variant.name().equals(mode.name())).toList())
+                    .toList());
     }
 
     @Test
@@ -348,6 +378,18 @@ public class ScreenToursTest {
         for (int w = 300; w <= 790; w += 7)
             for (int h : new int[]{FluidGuiLayout.imageHeight(240), FluidGuiLayout.imageHeight(480)}) sizes.add(machine(w, h, M));
         stands(ScreenTours.MACHINE, sizes);
+    }
+
+    @Test
+    void builtMachinesLinkToTheirOwnEquipmentReference() {
+        var pages = PageFile.load();
+        for (var kind : List.of(Kind.MOTOR, Kind.GENERATOR, Kind.GEARBOX, Kind.STEAM_TURBINE, Kind.COMBUSTION_ENGINE, Kind.GAS_TURBINE)) {
+            String id = ScreenTours.machineReference(kind);
+            assertEquals("equipment_" + kind.name().toLowerCase(Locale.ROOT), id);
+            assertNotNull(pages.page(id), id);
+        }
+        assertNull(ScreenTours.machineReference(Kind.CREATIVE_MOTOR));
+        assertNull(ScreenTours.machineReference(Kind.CREATE_COUPLING));
     }
 
     @Test
@@ -381,7 +423,7 @@ public class ScreenToursTest {
             assertNotNull(v.at("tabs"), v.name() + ": the tabs stand on every page");
     }
 
-    /** Brief 20: the Wall page's tour stands at the least windows and the reference size. */
+    /** The wall settings tour stands at the smallest window and the reference size. */
     @Test
     void theWallPagesTourStands() {
         var sizes = new ArrayList<List<Variant>>();

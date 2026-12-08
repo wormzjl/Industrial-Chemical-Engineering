@@ -94,8 +94,9 @@ class DcsColumnsTest {
 
     @Test
     void theTabsAndKindsFollowTheViewsOrder() {
-        assertEquals(DcsView.Tab.values().length, DcsColumns.TABS.size());
-        for (var tab : DcsView.Tab.values()) assertEquals(tab.name().toLowerCase(Locale.ROOT), DcsColumns.TABS.get(tab.ordinal()));
+        var consoleTabs = List.of(DcsView.Tab.FLOWSHEET, DcsView.Tab.TAGS, DcsView.Tab.TRENDS);
+        assertEquals(consoleTabs.stream().map(tab -> tab.name().toLowerCase(Locale.ROOT)).toList(), DcsColumns.TABS);
+        assertTrue(DcsColumns.wallSettings(472, 262).tabs().isEmpty(), "wall settings use their own screen");
         assertEquals(DcsView.Tab.FLOWSHEET, DcsView.Tab.of(0), "a console opens on the Flowsheet page");
         assertEquals(DcsView.TagKind.values().length, DcsColumns.KINDS.size());
         for (var kind : DcsView.TagKind.values()) assertEquals(kind.name().toLowerCase(Locale.ROOT), DcsColumns.KINDS.get(kind.ordinal()));
@@ -614,6 +615,7 @@ class DcsColumnsTest {
         assertEquals("1 minute 1 second ago", com.wormzjl.icheme.client.gui.control.TrendPlot.ago(61, texts));
         assertEquals("12 minutes ago", com.wormzjl.icheme.client.gui.control.TrendPlot.ago(720, texts));
         assertEquals("1 hour 20 minutes ago", com.wormzjl.icheme.client.gui.control.TrendPlot.ago(4800, texts));
+        assertEquals("11 min 50 s ago", com.wormzjl.icheme.client.gui.control.TrendPlot.compactAgo(710, texts));
         assertEquals(Set.of(), texts.missing);
     }
 }

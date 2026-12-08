@@ -140,7 +140,7 @@ final class HydroprocessingParts {
     static double[] topNozzle(ProcessUnit u, double x, double z, double apex, double p, double deck) {
         var pipework = u.mesh.pipework();
         double rn = .65 * p, rf = 1.075 * p, tf = Math.max(.04, .45 * p), gap = .01 + .01 * p, hub = .5 * p, bend = 1.5 * p;
-        double y0 = apex + .25 + .3 * p, y1 = y0 + tf + gap, y2 = y1 + tf + hub, over = deck + Access.FENCE + .05 + PipeSizes.MAX_OUTSIDE / 2;
+        double y0 = apex + .25 + .3 * p, y1 = y0 + tf + gap, y2 = y1 + tf + hub, over = deck + Access.OVER_RAIL + .05 + PipeSizes.MAX_OUTSIDE / 2;
         double run = Math.ceil(Math.max(y2 + .05 + bend, over) - .5) + .5, e0 = run - bend;
         var up = Frame.of(new double[]{x, 0, z}, 1, 1);
         int nf = ProcessUnit.sides(2 * rf), np = ProcessUnit.sides(p);

@@ -1,0 +1,50 @@
+# Test world pump control: review (2026-12-04)
+
+Labels: **measured** (seen in a log), **read** (from the code), **candidate** (not proven).
+
+## 1. The desalter check
+
+The owner's report: the test world's desalter put out no products; the wash water seemed short at first; the charge and wash pumps' pages showed odd set points; no automatic test caught it.
+
+Expected (25 °C, wash water at 4 bar): 159 kg/s of crude through the desalter at 14.2 bar; the wash 5 % of the crude, 8 kg/s (29 m³/h), raised to the desalter's pressure, about 105 m of head and 10 kW of hydraulic power; about 159 kg/s of desalted crude to the column; brine at about 8 kg/s once the water layer reaches its interface set point.
+
+Found:
+
+- **No products.** Measured in the owner's client: the column's feed valve stood shut at 0 kg/s for long stretches (t=5 758 to 7 398) while the network still ran; warm to done took 2 361 ticks, against 301 in the probe run. Read: the valve shuts when the column's inlet account is full (`ColumnOperation.inletTarget`), so the line behind the desalter fills and the desalter stops taking crude. Candidate: the column's solve lags the game at 20 TPS; the tests wait for every solve, so they never see it. Measured after it: island 1801 held on a round deadline (each solve past its 5 s budget) from t=8 800 and never cleared; its lines and counters are unknown.
+- **Wash water.** Measured: for about 20 s after the start the wash pump stood dead-headed (LOW FLOW at its 18.5 bar shutoff rise): the wash valve takes its ratio of the crude arrived, averaged over 400 ticks, and the crude had barely arrived. Then 7.97 kg/s at 21.0 kW on a 22 kW motor. Read: the sizer chose a 50 mm casing rated 21.2 m³/h for 31.7 m³/h (149 %); the bore grid steps 50 mm, and the next, 100 mm at 85 m³/h (37 %), misses further. Computed: the motor's 22 kW is reached at about 30.6 m³/h, 7 % over the duty.
+- **Odd set points.** Measured: both pump pages read a suction flow of 0 and a discharge target of 101 kPa; both drives on Speed at 100 %. Read: with a desalter the test world set each motor to a fixed speed (D7 of the desalter systems batch); the pumps' own targets were never written or used.
+- **Who decides (read, `ShaftTrains.step`).** A controller's order on the drive wins over everything. Below it the motor's Regulate key: on Speed the motor's speed wins and the pump's targets are ignored; on Flow or Pressure the motor follows the target of the one pump its data cables reach (none: NO DATA LINK; several: MULTIPLE DUTIES; no target: NO DUTY TARGET; each holds at most its last speed, LAST SPEED).
+- **Tests.** The test world review GameTest runs only by name and asserted only the column's feed at its end: a run passed with hold lines, 1.2 % wash and no brine in its log.
+
+Proposals given: P1 pumps controlled; P2 pump bores 65 and 80 mm (the wash pump at 88 % of rated); P3 the pump page says when its targets are unused; P4 tests on these faults; P5 diagnose the round-deadline hold. The owner chose P1 for the test world only, and a clear tutorial on pump control.
+
+## 2. The change
+
+- `CrudeUnitPlant.Rig.holdCharge`: with a desalter, the charge pump P-101 and the wash pump P-102 hold their discharge at `CHARGE_PRESSURE` (19.5 bar) and `WASH_PRESSURE` (16 bar) through the pump's own target (`FlowControl.Machine.setPressure`, the edit the page's Apply queues), their motors on `REGULATE_PRESSURE` over a data cable from the motor's port to the pump's. The desalter's crude and wash valves hold the flows. Pressure, not flow: a flow loop on a pump fights the valve in series with it, and the desalter's inlet valve is the void node itself, which the drive's trim (`seriesValveDrop`, flow control valves only) does not see. Without a desalter the charge pump keeps its set flow on `REGULATE_FLOW`, as before. `openCrude` starts the drives in the same mode.
+- The column's reflux and pumparound pumps are its members: the column moves their flows and books their rated power on their trains (`ColumnOperation.powered`); their drives keep the default.
+- `washSetFlow` removed from `SizedPlant` and `Desalting` (it served the fixed-speed form only).
+- `Rig.chargeCheck` checks each pump (`Rig.pump`): its drive in the mode `holdCharge` set, no automatic word (`ShaftTrains.machine`), below its top speed, and its discharge (suction plus the booked rise, as the drive regulates it) within 2 % of its target; else `chargeFault` names the first that fails. It waits for a report at which both pumps flow: a pump whose downstream valve is shut stands at its dead head, where its discharge says nothing of its drive; a pump that never flows again leaves the check unreached, which the review worlds fail on. Logged at every report with `set_kPa`, `mode`, `word`.
+- `ColumnTestWorldReviewWorld.assertPumpsAndWash`: the check was reached and passed, and the desalter takes at least half its set wash share (`salt.wash()` against `WASH_SHARE`).
+- `ColumnOperationReviewWorld` (`review-operation`) runs the test world's own start (`ColumnTestWorld.Start`, paced) instead of its own copy of it. The copy had drifted: since `b21c35337` (2026-12-01) the review plant runs on motors fed with FE, and the start lays the motors' power cables (`Rig.motorsWired`) before anything starts; the copy never did, so the motors and the burners' fans had no power and the review waited at the heaters' fuel for ever (timeout unlimited; a run on this branch stood 16 minutes there, the server at 20 TPS, no `filling` line). The start also checks the column's multistructure first and ends a step that is not reached within 6 000 ticks.
+- Tutorial, control chapter after the Controller box: `pump` (a pump's targets are its Suction flow and Discharge target, typed on its page; its motor follows one only when told to; shows the pump's page), `drive` (lay a data cable from the motor's data socket to the pump's; set Regulate to Flow or Pressure and press Apply), `decide` (on Speed the motor keeps its speed and the targets do nothing; on Flow or Pressure it follows the matching one; a controller's order wins), `status` (NO DATA LINK or NO DUTY TARGET with LAST SPEED). Their advancements chain `box` → `pump` → `drive` → `decide` → `status` → `program`. `building.pumps` now says the column sets its own pumps' flows and their drivers give power.
+
+## 3. Tests
+
+- Selection (`affected.mjs select --since 901cc7f45`, this branch's changes only; the plain select also reaches 0.39.2's changes, whose load sets are older): test 322 classes, holdGates 7, equipmentGates 11. `LanguageFilesTest` and `UnitTextTest` are left out until the translation commit. Four left-out methods of the guide's classes run by name (`GuidePageTest.theCurrentStepIsTheFirstNotDone`, `TutorialTextTest.everyMarkedTermIsDefinedOnTheStepOfItsFirstUse`, `GuideCoverageTest.everyFilmAndCardResolves`, `GuideFileTest.theGuideLoadsWithNoMinecraftClass`). After the last wording change: 2 102 tests (1 914, 46, 142), all pass. After the check's last change, the two classes that load `CrudeUnitPlant` (load map): `ChimneyTest` 7, `DesalterMixedInletTest` 1, pass.
+- `review-column-test-world` (measured, paced; two runs, the second after the last change): passes both times. The pumps' check at the first flowing report 800 ticks after the first flow: both hold. At every report:
+
+| Pump | Mode | Target | Discharge | Flow | Speed | Word |
+|---|---|---|---|---|---|---|
+| P-101 charge | Regulate pressure | 1 950 kPa | 1 950.0 kPa (rise 1 800 kPa) | 159.42 kg/s (0.184 m³/s) | 894 of 900 rpm design (share 0.993) | none, RUNNING |
+| P-102 wash | Regulate pressure | 1 600 kPa | 1 600.0 kPa (rise 1 200 kPa) | 7.97 kg/s (0.0080 m³/s) | 2 866 of 2 950 rpm design (share 0.971) | none, RUNNING |
+
+- The desalter at the end of the first run (t=7 603): 1 421 kPa, 392.7 K, interface 0.455 m (its set), wash 0.0496 kg per kg of oil against 0.05, salt 146.4 to 14.6 mg/kg (90 % removed). Its four nozzles: crude in 159.42 kg/s, wash in 7.97, desalted crude out 159.69 (the column's feed), brine out 7.905 (the log gives faces, not roles; matched by flow). The column's feed 715.0 mol/s against the design's 710.3. No island held in the first run (no `HELD` or `round deadline` in the log). The second run logged round-deadline holds on six islands from t=6 132 to 7 923, and ended with the feed at 160.4 kg/s, the wash at 4.96 % and the brine at 7.96 kg/s. Candidate: the 5 s wall-clock budget under load, since another thread's GameTests ran at the same time; not checked.
+- `review-operation` (measured): passes in 1.0 minute through the test world's start (done at t=6 103); the pumps' check holds for both.
+- Probe `review-desalter-probe` with the control yard built beside the plant (measured): the yard's monitoring cable on every socket gives no MULTIPLE DUTIES and no NO DATA LINK; at t=7 757 both pumps stand at their targets. From t≈6 350 to 7 300 the charge line stopped (`STEADY: no flow`, after `WAITING: an exchanger's other side changed`), so the wash valve shut and the wash pump stood dead-headed at 2 378 rpm and 1 639.9 kPa. The heater's island (1785) had held on a round deadline for 21 ticks just before (t=6 224 to 6 245). That stop is the owner's symptom (the feed stops). Candidate chain: a round-deadline hold, then the exchanger wait, then the charge stops. Not proven. The check now waits for a flowing report, so a dead-headed pump does not read as a drive fault.
+- Limit: the runs are paced (they wait for every solve), so they do not reproduce the client's pace. The wash pump still runs at 149 % of its rated flow (P2); its 22 kW motor limit lies about 7 % above the duty flow.
+
+## 4. Open
+
+- P2, P3, P5 and the column feed valve's closure in the client are not started; nor the charge pump's 194 m in one stage at 900 rpm (a real pump needs about 2 980 rpm, or two stages at 1 480 rpm).
+- The pump page still shows its targets when the motor is on Speed (P3).
+- Code guide and tutorial chapter: at the merge. Translation commit: at the merge.

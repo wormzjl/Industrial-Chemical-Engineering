@@ -1,32 +1,45 @@
 package com.wormzjl.icheme.client.gui.common.kit;
 
 /**
- * A canvas that draws a picture laid out in its own px onto another canvas at ({@code x}, {@code y}), scaled by {@code scale}:
- * the display wall's face on the Wall page's glass (control system brief 20). Text is measured in the picture's px (the
- * picture lays out as it does on the wall) and drawn at the scaled size; a fill keeps at least 1 px so a line stays drawn.
+ * A canvas that draws a picture laid out in its own px onto another canvas scaled by {@code scale}: the display wall's face in
+ * its framebuffer (control system brief 20). A fill keeps at least 1 px so a line stays drawn. Text keeps its native size,
+ * pixel-aligned, and its measurements reserve enough logical px.
  */
 public final class ScaledCanvas implements Canvas {
     private final Canvas c;
-    private final double x, y, scale;
+    private final double scale;
+    private final Measure measure;
 
-    public ScaledCanvas(Canvas c, double x, double y, double scale) {
+    /** Keeps the font at its target pixel size when the geometry is scaled down into a framebuffer. */
+    public static ScaledCanvas withNativeText(Canvas c, double scale) {
+        return new ScaledCanvas(c, scale);
+    }
+
+    private ScaledCanvas(Canvas c, double scale) {
         this.c = c;
-        this.x = x;
-        this.y = y;
         this.scale = scale;
+        var font = c.measure();
+        measure = new Measure() {
+            @Override public int width(String text) { return (int) Math.ceil(font.width(text) / scale); }
+            @Override public int height() { return (int) Math.ceil(font.height() / scale); }
+            @Override public String cut(String text, int width) { return font.cut(text, Math.max(0, (int) Math.floor(width * scale))); }
+            @Override public java.util.List<String> wrap(String text, int width) {
+                return font.wrap(text, Math.max(1, (int) Math.floor(width * scale)));
+            }
+        };
     }
 
     private int sx(double v) {
-        return (int) Math.floor(x + v * scale);
+        return (int) Math.floor(v * scale);
     }
 
     private int sy(double v) {
-        return (int) Math.floor(y + v * scale);
+        return (int) Math.floor(v * scale);
     }
 
     @Override
     public Measure measure() {
-        return c.measure();
+        return measure;
     }
 
     @Override
@@ -42,12 +55,12 @@ public final class ScaledCanvas implements Canvas {
 
     @Override
     public void text(String text, float x0, float y0, float s, int argb) {
-        c.text(text, (float) (x + x0 * scale), (float) (y + y0 * scale), (float) (s * scale), argb);
+        c.text(text, sx(x0), sy(y0), s, argb);
     }
 
     @Override
     public void sprite(Sprite sprite, float x0, float y0, float x1, float y1, int argb) {
-        c.sprite(sprite, (float) (x + x0 * scale), (float) (y + y0 * scale), (float) (x + x1 * scale), (float) (y + y1 * scale), argb);
+        c.sprite(sprite, (float) (x0 * scale), (float) (y0 * scale), (float) (x1 * scale), (float) (y1 * scale), argb);
     }
 
     @Override

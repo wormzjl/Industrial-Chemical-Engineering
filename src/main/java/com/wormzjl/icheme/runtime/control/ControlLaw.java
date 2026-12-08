@@ -289,6 +289,12 @@ final class ControlLaw implements ProgramRun.Plant {
     }
 
     @Override
+    public double density(long host) {
+        var reading = world.instrumentPipeReading(host);
+        return reading == null ? Double.NaN : reading.density();
+    }
+
+    @Override
     public ProgramRun.Put inForce(ControlOutput output) {
         long host = output.host();
         return switch (output.kind()) {

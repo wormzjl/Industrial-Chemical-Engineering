@@ -60,7 +60,7 @@ function cargoAllowed(segment, inRust) {
 // test task carries --tests, and no filter takes in a whole package tree. The lane runs every step whole, and the
 // campaign on more than its watch seeds, only on the owner's word: LANE_FULL=owner in the command says so.
 const GRADLE = /\bgradle(?:w|w\.bat)?\b/;
-const WHOLE_ONLY = /^(?:check|build|slowGates)$/, FILTERED = /^(?:test|holdGates|columnGates|equipmentGates|nativeSmoke)$/;
+const WHOLE_ONLY = /^(?:check|slowGates)$/, FILTERED = /^(?:test|holdGates|columnGates|equipmentGates|nativeSmoke)$/;
 const BROAD = /^(?:\*+|\*+\.\*+|\*+Tests?|com(?:\.wormzjl(?:\.icheme(?:\.\w+)?)?)?\.\*+)$/;
 const OWNER = /\bLANE_FULL=owner\b/;
 // A quoted --tests filter is no data: keep its text (as TESTS:<filter>) so a broad one stays visible.
@@ -84,7 +84,7 @@ function testRule(segment, whole) {
       if (WHOLE_ONLY.test(w) || (FILTERED.test(w) && words[i + 1] !== '--tests' && !laneFiltered)) {
         return ['a whole test task (`' + w + '` with no --tests)',
           'run only the test classes your changes can reach, with --tests (`node tools/merge-lane/affected.mjs select` lists them); '
-            + 'a whole task runs once per batch, through `bash tools/merge-lane/lane.sh head`; `assemble` builds the jar without tests'];
+            + 'a whole task runs once per batch, through `bash tools/merge-lane/lane.sh head`; `build` and `assemble` package the jar'];
       }
       if (w === '--tests' && BROAD.test((words[i + 1] || '').replace(/^TESTS:/, ''))) {
         return ['a --tests filter that takes in a whole package tree', 'name the test classes your changes can reach'];

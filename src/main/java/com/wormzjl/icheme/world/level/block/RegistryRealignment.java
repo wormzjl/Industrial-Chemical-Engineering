@@ -162,7 +162,7 @@ public final class RegistryRealignment {
         if (d.port() || !d.position().dimension().equals(level.dimension().location().toString())) return Check.NONE;
         var at = new BlockPos(d.position().x(), d.position().y(), d.position().z());
         if (!level.hasChunkAt(at)) return Check.NONE; // unloaded since: its next load queues it again
-        if (d.position().lane() > 0) return lane(level, world, at, d);
+        if (RackGeometry.isRackLane(d.position().lane())) return lane(level, world, at, d);
         var wanted = FluidDeviceBlock.stateFor(record);
         if (wanted == null) return Check.NONE;
         var present = level.getBlockState(at);
@@ -273,6 +273,7 @@ public final class RegistryRealignment {
         if (!level.hasChunkAt(at)) return Check.NONE;
         var present = level.getBlockState(at);
         boolean held = facts.held(site);
+        if (site.lane() != 0 && !RackGeometry.isRackLane(site.lane())) return holdCable(facts, site, held);
         Outcome outcome;
         if (site.lane() == 0) {
             var wanted = (cable.geometry().medium() == CableMedium.POWER ? ModBlocks.POWER_CABLE : ModBlocks.DATA_CABLE).get();
@@ -404,6 +405,7 @@ public final class RegistryRealignment {
     private static WorldTopologyLedger.@Nullable RackFrame cableFrame(ControlFacts facts, DataBus.Site site) {
         var lanes = new ArrayList<DataBus.Cable>();
         for (int lane = 1; lane <= RackGeometry.OPTIONS; lane++) {
+            if (!RackGeometry.isRackLane(lane)) continue;
             var c = facts.cable(new DataBus.Site(site.dimension(), site.cell(), lane));
             if (c != null) lanes.add(c);
         }
@@ -425,8 +427,8 @@ public final class RegistryRealignment {
     /** The registered lanes of the rack cell at {@code cell}, in option order. */
     private static List<PhysicalFluidTopology.Device> lanes(FluidWorldAuthority world, PhysicalFluidTopology.Position cell) {
         var out = new ArrayList<PhysicalFluidTopology.Device>();
-        for (int option = 0; option < RackGeometry.OPTIONS; option++)
-            world.at(cell.withLane(option + 1)).ifPresent(r -> out.add(r.device()));
+        for (int lane = 1; lane <= RackGeometry.OPTIONS; lane++)
+            if (RackGeometry.isRackLane(lane)) world.at(cell.withLane(lane)).ifPresent(r -> out.add(r.device()));
         return out;
     }
 

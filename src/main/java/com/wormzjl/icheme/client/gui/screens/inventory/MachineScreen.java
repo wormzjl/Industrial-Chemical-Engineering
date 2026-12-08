@@ -70,7 +70,8 @@ public final class MachineScreen extends AbstractContainerScreen<MachineMenu> im
     private @Nullable String hovered;
     private String signature = "";
     /** The page's help tour (batch 2026-11-12-tutorial-system, P6), opened by the ? key left of the theme key. */
-    private final com.wormzjl.icheme.client.gui.tutorial.TourHost tour = new com.wormzjl.icheme.client.gui.tutorial.TourHost(() -> ScreenTours.MACHINE, this::anchor);
+    private final com.wormzjl.icheme.client.gui.tutorial.TourHost tour = new com.wormzjl.icheme.client.gui.tutorial.TourHost(() -> ScreenTours.MACHINE, this::anchor)
+            .withRelatedPage(() -> ScreenTours.machineReference(menu.kind()));
 
     /** A tour's anchor on the screen: the title, the tab, the display, the glass, the footer's keys, else a door row's widget or group (ScreenTours.machine). */
     private @Nullable Rect anchor(String key, boolean reveal) {
@@ -158,8 +159,7 @@ public final class MachineScreen extends AbstractContainerScreen<MachineMenu> im
         door.keep(this::box, (spec, slot) -> addRenderableWidget(SkinButton.of(spec, slot, this::act, MachineScreen::skin)),
                 (spec, slot) -> addRenderableWidget(RotarySwitchWidget.of(spec, slot, MachineScreen::skin, this::settingsPending, this::act)));
         signature = signature(rows);
-        // The Overview tab, latched; a drive's or a generator's Control and Program (brief 8) open its own controller
-        // (control_host), off with their hover while it may hold none (held, or a running column works its train); the theme key.
+        // The Overview tab is latched. Control opens the machine's controller when the machine can host one.
         boolean hosts = com.wormzjl.icheme.runtime.control.BuiltInHosts.drive(menu.kind());
         var tabs = FluidGuiLayout.tabs(imageWidth, hosts ? 1 + com.wormzjl.icheme.client.gui.common.DeviceTour.DOORS.size() : 1);
         var tab = tabs.getFirst();

@@ -289,18 +289,19 @@ final class FlowsheetColumnTest {
         assertEquals(90e6, Double.parseDouble(limit.arguments().get(1)), 1, "and what it may give");
     }
 
-    @Test void aFurnaceOnAFixedDutyCloses() {
+    @Test void aFurnaceAtItsFiringLimitCloses() {
         var held = Held.RUN;
-        double duty = held.reports().get("H-101").readings().get("duty") - 8e6;
-        var run = onDuty(duty).run(held);
+        double limit = held.reports().get("H-101").readings().get("duty") - 8e6;
+        var run = atLimit(limit).run(held);
         closed(run, 1e-3);
         assertTrue(run.streams().get("S-6").temperature() < 638.15, "8 MW less fire leaves the coil cooler");
         assertTrue(run.loops().getFirst().closed());
         assertTrue(run.loops().getFirst().passes() > 2, "now the column's feed moves with the residue");
     }
 
-    private static Sheet onDuty(double duty) {
-        return sample("{\"target\":\"duty\",\"duty\":" + duty + ",\"radiant_drop\":5.1e5,\"convection_drop\":2.5e5}").feed("CRUDE", "P-101", "in", crude(298.15, 8e5)).product("RESIDUE", "E-102", "b");
+    /** The sample with its furnace at full fire: an outlet of 638.15 K it cannot reach within {@code limit} W, so it fires {@code limit}. */
+    private static Sheet atLimit(double limit) {
+        return sample("{\"temperature\":638.15,\"limit\":" + limit + ",\"radiant_drop\":5.1e5,\"convection_drop\":2.5e5}").feed("CRUDE", "P-101", "in", crude(298.15, 8e5)).product("RESIDUE", "E-102", "b");
     }
 
     /**
@@ -309,8 +310,8 @@ final class FlowsheetColumnTest {
      * with liquid on every tray (E30 of batch 2026-11-04-open-thermo-data), so the cold run closes on the state a first estimate of the
      * residue reaches.
      */
-    @Test void aFurnaceOnADutyClosesColdAsFromAFirstEstimate() {
-        var cold = onDuty(70.4e6).run();
+    @Test void aFurnaceAtItsLimitClosesColdAsFromAFirstEstimate() {
+        var cold = atLimit(70.4e6).run();
         closed(cold, 1e-3);
         assertTrue(cold.loops().getFirst().closed());
         assertTrue(cold.passes().getFirst().steps().stream().noneMatch(FlowsheetRun.Step::failed), () -> "the cold first pass solves: " + cold.passes().getFirst());
@@ -318,7 +319,7 @@ final class FlowsheetColumnTest {
         var amounts = new LinkedHashMap<String, Double>();
         var heavy = BASE.componentBasis().componentIds();
         amounts.put(heavy.getLast(), 220.);
-        var run = onDuty(70.4e6).estimate("S-9", new Flowsheet.Feed(bottoms.temperature(), bottoms.pressure(), amounts, List.of())).run();
+        var run = atLimit(70.4e6).estimate("S-9", new Flowsheet.Feed(bottoms.temperature(), bottoms.pressure(), amounts, List.of())).run();
         closed(run, 1e-3);
         assertTrue(run.loops().getFirst().closed());
         // Each run's tear closed to the sheet's tolerances, so the two answers differ by at most twice them.

@@ -26,11 +26,12 @@ final class AirCoolerDesign extends UnitDesign {
         // Computed in its overrides: minLength.
         // Layout 2: the standard service case (K-A, batch 2026-12-01-equipment-visual-refinements).
         // Layout 4: the service case turned round its corner leg where its glands' cables reach free cells (batch 2026-12-03-performance-mod-compat).
+        // Layout 5: on the corner leg's front face where a motor-level beam blocks the inner face's leads (owner's pick E, 2026-12-04).
         super(new Sizes(1.5, 6, .5,
                 Sizes.COMPUTED, ProcessUnit.MAX_BAY_LENGTH,
                 3, EquipmentShape.MAX_SUPPORT,
                 Orientation.HORIZONTAL, "bay", null, "bundle_height", true,
-                4));
+                5));
     }
 
     /** The shortest bay of width {@code size} whose fans cover {@link ProcessUnit#FAN_COVERAGE} of its bundle face. */
@@ -235,6 +236,7 @@ final class AirCoolerDesign extends UnitDesign {
             for (int i = 0; i < columns; i++) {
                 var f = Frame.of(new double[]{x0 + (i + .5) * bw, 0, zIn}, 1, 1);
                 u.mesh.prism(f, stub / 2, high, ym, ProcessUnit.sides(stub), Material.PIPE);
+                u.pipeSolid(stub / 2, f.along(high), f.along(ym));
                 u.mesh.ring(f, stub / 2, PipeSizes.flange(stub) / 2, high, high + .03, ProcessUnit.sides(stub), 3, Material.FLANGE);
                 u.mesh.flangeBolts(f, stub, stub / 2, PipeSizes.flange(stub) / 2, high + .03, 1, Material.BOLT);
             }

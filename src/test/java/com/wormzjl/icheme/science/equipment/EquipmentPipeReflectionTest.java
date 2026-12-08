@@ -1,5 +1,6 @@
 package com.wormzjl.icheme.science.equipment;
 
+import com.wormzjl.icheme.client.model.PipeSurface;
 import com.wormzjl.icheme.client.model.ReflectionClass;
 import com.wormzjl.icheme.client.model.ReflectionMesh;
 import com.wormzjl.icheme.science.equipment.EquipmentShape.Heading;
@@ -73,17 +74,33 @@ class EquipmentPipeReflectionTest {
         };
     }
 
-    /** Compare the textured body and the renderer's packed mesh, independently of the run tag. */
+    /**
+     * The whole body's reflective polygons, after checking that the two passes that draw them reflect each one: the placed
+     * pass packs the body without its connected-finish pipework ({@link ShapeRasterizer#renderPlacedBody}), and each nozzle
+     * cell's layer ({@link PipeSurface.Nozzle}) packs every reflective polygon of the pipework it draws.
+     */
     private static List<Mesh.Polygon> checkReflectiveBody(EquipmentShape shape, RenderDetail detail) {
-        var expected = ShapeRasterizer.renderBody(shape, detail).stream()
-                .filter(polygon -> ReflectionClass.of(polygon.material()) != null).toList();
+        var placed = ShapeRasterizer.renderPlacedBody(shape, detail).stream().filter(EquipmentPipeReflectionTest::reflective).toList();
         var actual = ReflectionMesh.polygons(shape, detail);
         String name = shape.kind() + " " + shape.diameter() + " " + detail;
-        assertEquals(expected.size(), actual.size(), name + " reflective polygons");
-        assertEquals(ReflectionMesh.triangles(expected), ReflectionMesh.triangles(actual), name + " triangles by material");
-        int triangles = expected.stream().mapToInt(polygon -> polygon.size() - 2).sum();
-        assertEquals(triangles, ReflectionMesh.of(shape, detail).triangles(), name + " packed triangles");
-        return actual;
+        assertEquals(placed.size(), actual.size(), name + " reflective polygons");
+        assertEquals(ReflectionMesh.triangles(placed), ReflectionMesh.triangles(actual), name + " triangles by material");
+        assertEquals(triangles(placed), ReflectionMesh.of(shape, detail).triangles(), name + " packed triangles");
+        for (var cell : ShapeRasterizer.layout(shape).shell()) {
+            var key = ShapeRasterizer.key(shape, cell.x(), cell.y(), cell.z());
+            if (!ShapeRasterizer.hasNozzles(key)) continue;
+            var drawn = ShapeRasterizer.nozzleSurface(key, detail).stream().filter(EquipmentPipeReflectionTest::reflective).toList();
+            assertEquals(triangles(drawn), new PipeSurface.Nozzle(key).mesh(detail).triangles(), name + " nozzle layer at " + cell);
+        }
+        return ShapeRasterizer.renderBody(shape, detail).stream().filter(EquipmentPipeReflectionTest::reflective).toList();
+    }
+
+    private static boolean reflective(Mesh.Polygon polygon) {
+        return ReflectionClass.of(polygon.material()) != null;
+    }
+
+    private static int triangles(List<Mesh.Polygon> polygons) {
+        return polygons.stream().mapToInt(polygon -> polygon.size() - 2).sum();
     }
 
     @ParameterizedTest

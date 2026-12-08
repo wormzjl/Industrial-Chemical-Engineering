@@ -477,6 +477,31 @@ class EquipmentShapeCompatTest {
         assertEquals("condensing_turbine", EquipmentShellBlockEntity.readShape(turbine).retired());
     }
 
+    /**
+     * The 65 and 80 mm discharges (batch 2026-12-04-test-world-pump-control, owner P2). A pump saved at 0.1 m with a rated flow
+     * of 21.2 to 54.3 m³/h, which the 0.05 m grid sized to 0.1 m, keeps its design point and reads at the bore that design point
+     * gives now: 31.5 m³/h at 65 mm, 50 at 80 mm. The read names the change, so the placed cells are stale and the structure is
+     * rebuilt (EquipmentRefresh.placedRevision). A pump saved at 0.065 or 0.08 m, and one at 0.1 m whose flow still needs it,
+     * reads as saved with no repair.
+     */
+    @Test
+    void aPumpSavedAtTheOldGridReadsAtItsDesignPointsBoreAndIsRefreshed() throws com.mojang.brigadier.exceptions.CommandSyntaxException {
+        record Case(double saved, double flow, double read) {}
+        for (var c : List.of(new Case(.1, 31.5, .065), new Case(.1, 50, .08), new Case(.1, 63, .1), new Case(.15, 120, .125), new Case(.125, 132, .125), new Case(.065, 35.8, .065), new Case(.08, 54, .08))) {
+            var tag = TagParser.parseTag("{Diameter:" + c.saved() + "d,Duty:{BaseSpeed:0.0d,Drive:\"FIXED\",Exhaust:0.0d,Flow:" + c.flow()
+                    + "d,Head:100.0d,Poles:2,PolytropicHead:0.0d,Power:0.0d},Front:\"north\",Kind:\"pump\",Orientation:\"horizontal\",Outlet:0,Support:0,TangentLength:1.0d}");
+            var read = EquipmentShellBlockEntity.readShape(tag);
+            assertEquals(c.read(), read.shape().diameter(), 0, c.toString());
+            assertEquals(c.flow(), read.shape().duty().flow(), 0, c + ": the design point is kept");
+            assertEquals(100, read.shape().duty().head(), 0, c.toString());
+            if (c.read() == c.saved()) assertEquals(List.of(), read.repairs(), c.toString());
+            else {
+                assertEquals(List.of("sizes " + c.saved() + " x 1.0 -> " + c.read() + " x 1.0 (its design point's)"), read.repairs(), c.toString());
+                assertEquals(EquipmentRefresh.STALE, EquipmentRefresh.placedRevision(read.shape(), true, ShapeRasterizer.layoutRevision(read.shape())), c + ": its cells are stale");
+            }
+        }
+    }
+
     /** Any saved value: the reader gives a valid shape or a retired kind, and never throws. */
     @Test
     void anySavedValueReadsToAValidShapeOrARetiredKind() {
@@ -632,8 +657,8 @@ class EquipmentShapeCompatTest {
         tag.putIntArray("Offsets", new int[]{3, -1, 0});tag.putIntArray("Paint", new Paint(0x123456, 0x654321).encode());
         var repairs = new ArrayList<String>();
         var design = EquipmentConstructorBlockEntity.readDesign(tag, fresh, repairs::add);
-        assertEquals(EquipmentShape.MIN_DIAMETER, design.diameter());assertEquals(new VesselPlacement(3, -1, 0), design.placement());
-        assertEquals(new Paint(0x123456, 0x654321), design.paint());assertTrue(repairs.contains("diameter 0.2 -> 0.5"), repairs.toString());
+        assertEquals(EquipmentShape.MIN_DRUM_DIAMETER, design.diameter());assertEquals(new VesselPlacement(3, -1, 0), design.placement());
+        assertEquals(new Paint(0x123456, 0x654321), design.paint());assertTrue(repairs.contains("diameter 0.2 -> 1.0"), repairs.toString());
         // A form this build no longer has: the default shape, with the saved placement and paint.
         tag.putString("Form", "pressure_cooker");repairs.clear();
         var retired = EquipmentConstructorBlockEntity.readDesign(tag, fresh, repairs::add);
@@ -754,6 +779,7 @@ class EquipmentShapeCompatTest {
             Files.write(written, lines, StandardCharsets.UTF_8);
             fail("No corpus file of shape fields " + SHAPE_FIELDS + ": copy " + written.toAbsolutePath() + " to " + current);
         }
+        int rederived = 0;
         try (var files = Files.list(CORPUS)) {
             // The shapes images read whole; the repair images (everyRepairImageReadsRepairedAndNamed) do not.
             for (var file : files.filter(f -> f.getFileName().toString().startsWith("shapes-")).sorted().toList())
@@ -762,11 +788,24 @@ class EquipmentShapeCompatTest {
                     var entry = TagParser.parseTag(line);
                     var tag = entry.getCompound("Saved");
                     var read = EquipmentShellBlockEntity.readShape(tag);
-                    assertNotNull(read.shape(), file + ": " + line);assertTrue(read.repairs().isEmpty(), file + ": " + read.repairs());
+                    assertNotNull(read.shape(), file + ": " + line);
                     // Shape fields 19: a shape with no operating pressure prints as it did before the field.
-                    assertEquals(entry.getString("Expected"), read.shape().toString().replace(", feedRate=0.0, washRatio=0.0]", "]").replace(", operatingPressure=0.0]", "]"), file.toString());
+                    String expected = entry.getString("Expected"), shown = read.shape().toString().replace(", feedRate=0.0, washRatio=0.0]", "]").replace(", operatingPressure=0.0]", "]");
+                    // A machine whose saved design point gives other sizes now reads at them, its design point kept (batch
+                    // 2026-12-04-test-world-pump-control, owner D1 "re-derive size"): the 125 mm discharge takes the pump of
+                    // 120 m³/h saved at 0.15 m. The repair is named and only the sizes differ from what was saved.
+                    if (!read.repairs().isEmpty()) {
+                        double savedSize = tag.getDouble("Diameter"), savedLength = tag.getDouble("TangentLength");
+                        assertEquals(List.of("sizes " + savedSize + " x " + savedLength + " -> " + read.shape().diameter() + " x " + read.shape().tangentLength() + " (its design point's)"),
+                                read.repairs(), file + ": " + line);
+                        expected = expected.replace("diameter=" + savedSize + ",", "diameter=" + read.shape().diameter() + ",")
+                                .replace("tangentLength=" + savedLength + ",", "tangentLength=" + read.shape().tangentLength() + ",");
+                        rederived++;
+                    }
+                    assertEquals(expected, shown, file.toString());
                 }
         }
+        assertEquals(1, rederived, "corpus shapes read at their design point's sizes: the 0.15 m pump of 120 m³/h, now 125 mm");
     }
 
     /** A saved name this build does not have, in a repair image: {@code NO_SUCH_} and capitals. */

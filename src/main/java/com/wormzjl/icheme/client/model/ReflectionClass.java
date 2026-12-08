@@ -7,50 +7,49 @@ import java.util.EnumMap;
 import java.util.Map;
 
 /**
- * Equipment surface finishes for the native satin pass and LabPBR textures. The native shader uses the grey sheen
- * share and highlight parameters. Shader packs use independent roughness and F0 channels written by
- * {@code tools/pbr-textures/equipment_textures.py} and checked by {@code ReflectionClassTest}.
+ * Equipment surface finishes for the native satin pass and LabPBR textures. The native shader uses the sheen share,
+ * highlight and environment blur. Shader packs read the LabPBR roughness and F0 channels that
+ * {@code tools/pbr-textures/equipment_textures.py} bakes into the textures (the test side's {@code LabFinish} checks them).
  */
 public enum ReflectionClass {
     /** Satin paint on shells, covers, frames and safety yellow handrails. */
-    PAINT(.11, .24, 36, .24, .40, 13),
+    PAINT(.11, .24, 36, .24, .68),
     /** Bare steel on equipment bodies, pipework and hardware. */
-    STEEL(.37, .24, 22, .32, .47, 230),
+    STEEL(.37, .24, 42, .42, .34),
     /** Metal insulation jacketing with a broad, soft highlight. */
-    CLADDING(.37, .24, 22, .32, .55, 232),
+    CLADDING(.42, .20, 24, .29, .57),
     /** Weathered hot-dip galvanised grating. LabPBR uses iron as its nearest metal ID. */
-    GALVANISED(.07, .12, 15, .10, .70, 230),
+    GALVANISED(.07, .12, 15, .10, .85),
     /** Painted cast housings, volutes and their cast fins. */
-    CAST(.08, .16, 18, .16, .62, 13),
-    /** Drawn copper tubing, with the same neutral satin sheen as steel in the native pass. */
-    COPPER(.37, .24, 22, .32, .47, 234);
+    CAST(.08, .16, 18, .16, .74),
+    /** Drawn copper tubing, with a soft neutral highlight in the native pass. */
+    COPPER(.37, .24, 22, .32, .47);
 
     /** Head-on sheen share and the maximum extra share toward grazing angles. */
     public final double sheen, grazingGain;
     /** The highlight's power and strength. */
     public final double exponent, strength;
-    private final double roughness;
-    private final int labF0;
+    private final int environmentBlur;
 
-    ReflectionClass(double sheen, double grazingGain, double exponent, double strength, double roughness, int labF0) {
+    ReflectionClass(double sheen, double grazingGain, double exponent, double strength, double environmentBlur) {
         this.sheen = sheen;
         this.grazingGain = grazingGain;
         this.exponent = exponent;
         this.strength = strength;
-        this.roughness = roughness;
-        this.labF0 = labF0;
+        this.environmentBlur = (int) Math.round(255 * environmentBlur);
     }
 
     /** The finishes of the materials eligible for the pass. */
     private static final Map<Mesh.Material, ReflectionClass> CLASSES = new EnumMap<>(Mesh.Material.class);
 
     static {
-        for (var m : new Mesh.Material[]{Mesh.Material.SHELL, Mesh.Material.HEAD, Mesh.Material.SUPPORT, Mesh.Material.HEATER,
+        for (var m : new Mesh.Material[]{Mesh.Material.SHELL, Mesh.Material.HEAD, Mesh.Material.BODY_FLANGE, Mesh.Material.SUPPORT, Mesh.Material.HEATER,
                 Mesh.Material.MACHINE, Mesh.Material.MOTOR, Mesh.Material.AC_HEADER, Mesh.Material.PUMP_JOINT,
-                Mesh.Material.MOTOR_FRAME, Mesh.Material.MOTOR_PLAIN, Mesh.Material.HANDRAIL, Mesh.Material.BODY_FLANGE,
+                Mesh.Material.MOTOR_FRAME, Mesh.Material.MOTOR_PLAIN, Mesh.Material.HANDRAIL, Mesh.Material.PUMP_FLANGE_RIM,
                 Mesh.Material.DUCT, Mesh.Material.CONVEYOR, Mesh.Material.FAN_HOUSING, Mesh.Material.BURNER, Mesh.Material.CABINET,
                 Mesh.Material.TRANSFORMER, Mesh.Material.CABINET_DOOR, Mesh.Material.GENERATOR_PANEL, Mesh.Material.GENERATOR_BOX,
-                Mesh.Material.GENERATOR_GRILLE, Mesh.Material.BATTERY_DOOR, Mesh.Material.SWITCHGEAR_PANEL})
+                Mesh.Material.GENERATOR_GRILLE, Mesh.Material.BATTERY_DOOR, Mesh.Material.SWITCHGEAR_PANEL,
+                Mesh.Material.MOTOR_TERMINAL_COVER})
             CLASSES.put(m, PAINT);
         for (var m : new Mesh.Material[]{Mesh.Material.PUMP_CASTING, Mesh.Material.PUMP_VOLUTE, Mesh.Material.PUMP_FINS,
                 Mesh.Material.TURBINE_CASING, Mesh.Material.TURBINE_CASTING, Mesh.Material.GEARBOX_CASING, Mesh.Material.COMPRESSOR_FRAME,
@@ -72,13 +71,8 @@ public enum ReflectionClass {
         return CLASSES.get(material);
     }
 
-    /** LabPBR 1.3 perceptual smoothness, 0 to 255, from {@code 1 - sqrt(roughness)}. */
-    public int labSmoothness() {
-        return (int) Math.round(255 * (1 - Math.sqrt(roughness)));
-    }
-
-    /** LabPBR 1.3 green channel, with linear dielectric F0 values through 229 and metal IDs from 230. */
-    public int labF0() {
-        return labF0;
+    /** The environment blur stored in the green byte of the native reflection vertices. */
+    public int environmentBlur() {
+        return environmentBlur;
     }
 }

@@ -9,6 +9,7 @@ import com.wormzjl.icheme.science.flowsheet.Flowsheet;
 import com.wormzjl.icheme.science.flowsheet.FlowsheetRun;
 import com.wormzjl.icheme.science.flowsheet.FlowsheetRuns;
 import com.wormzjl.icheme.science.flowsheet.Params;
+import com.wormzjl.icheme.science.flowsheet.unit.FiredHeaterUnit;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -82,21 +83,27 @@ public final class SmallUnitRecorder {
                 kg.put(e.getKey(), sum);
                 shares.put(e.getKey(), sum / crude);
             }
-            // Each unit's duty: its last step's, over the run's passes; a unit outside the loops (P5: H-102, the steam
-            // heater) its report's.
+            // Keep the last reading for each unit, falling back to the report for units outside the loops.
             for (var pass : run.passes())
                 for (var step : pass.steps())
                     if (!Double.isNaN(step.duty())) duties.put(step.unit(), step.duty());
             run.reports().forEach((unit, report) -> {
                 if (!duties.containsKey(unit) && report.duty() != 0 && Double.isFinite(report.duty())) duties.put(unit, report.duty());
             });
+            var readings = new SheetResults(sheet, run);
+            for (var unit : sheet.units()) {
+                if (!unit.type().equals("fired_heater") || !FiredHeaterUnit.separateCoils(unit.params())) continue;
+                double duty = readings.reading(unit.id(), "duty");
+                if (Double.isFinite(duty)) duties.put(unit.id(), duty);
+                duties.remove(unit.id() + "/convection");
+                duties.remove(unit.id() + "/radiant");
+            }
         }
         return new Run(kelvin, run.status(), crude, kg, shares, duties);
     }
 
     /** The two runs: as bundled, and with H-101's outlet at {@link #SECOND_KELVIN}. */
-    public static List<Run> record() {
-        var sheet = bundled();
+    static List<Run> record(Flowsheet sheet) {
         return List.of(run(sheet), run(withHeater(sheet, SECOND_KELVIN)));
     }
 

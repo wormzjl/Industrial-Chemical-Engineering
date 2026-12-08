@@ -263,7 +263,8 @@ public final class AssemblyNetwork {
             }
         }
         // The streams' contents (the contents display of batch 2026-11-16-solute-reaction-system), display only, after the
-        // reactions: a count, then per stream its kind, index, the eleven readings and the stated flag, and its carriers (a
+        // reactions: a count, then per stream its kind, index, the fifteen readings (the eleven, then the free water's salt,
+        // acid, base and caustic: batch 2026-12-07-contents-readings, display only, no protocol number) and the stated flag, and its carriers (a
         // count; each its id, density, water flag and a count of tag ids and kg per kg).
         b.writeVarInt(o.contents().size());
         for (var c : o.contents()) {
@@ -271,7 +272,7 @@ public final class AssemblyNetwork {
             b.writeVarInt(c.index());
             var r = c.reading();
             for (double v : new double[]{r.sulfur(), r.nickel(), r.vanadium(), r.asphaltenes(), r.resins(), r.cracked(), r.hydrolysableChloride(),
-                    r.cokeFines(), r.acidNumber(), r.salt(), r.ph()}) b.writeDouble(v);
+                    r.cokeFines(), r.acidNumber(), r.salt(), r.ph(), r.waterSalt(), r.waterAcid(), r.waterBase(), r.waterCaustic()}) b.writeDouble(v);
             b.writeBoolean(r.stated());
             b.writeVarInt(c.carriers().size());
             for (var carrier : c.carriers()) {
@@ -368,11 +369,12 @@ public final class AssemblyNetwork {
                 bottom = new OperationView.Bottom(residence, conversions);
             }
             var contents = new ArrayList<OperationView.Tagged>();
-            for (int i = 0, n = Wire.count(b, OperationView.MAX_TAGGED, 2 + 11 * Double.BYTES + 2, "stream contents"); i < n; i++) {
+            for (int i = 0, n = Wire.count(b, OperationView.MAX_TAGGED, 2 + 15 * Double.BYTES + 2, "stream contents"); i < n; i++) {
                 var kind = b.readEnum(OperationView.CompositionKind.class);
                 int index = b.readVarInt();
                 var reading = new com.wormzjl.icheme.science.solute.StockContents.Reading(b.readDouble(), b.readDouble(), b.readDouble(), b.readDouble(), b.readDouble(),
-                        b.readDouble(), b.readDouble(), b.readDouble(), b.readDouble(), b.readDouble(), b.readDouble(), b.readBoolean());
+                        b.readDouble(), b.readDouble(), b.readDouble(), b.readDouble(), b.readDouble(), b.readDouble(),
+                        b.readDouble(), b.readDouble(), b.readDouble(), b.readDouble(), b.readBoolean());
                 var carriers = new ArrayList<OperationView.Carrier>();
                 for (int j = 0, m = Wire.count(b, OperationView.MAX_CARRIERS, 2 + 2, "contents carrier"); j < m; j++) {
                     String component = b.readUtf(MAX_TEXT);

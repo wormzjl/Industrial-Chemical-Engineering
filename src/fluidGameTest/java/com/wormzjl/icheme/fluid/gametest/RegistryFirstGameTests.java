@@ -18,7 +18,7 @@ import com.wormzjl.icheme.science.equipment.PipeRoute;
 import com.wormzjl.icheme.science.equipment.PipeSizes;
 import com.wormzjl.icheme.science.equipment.ShapeRasterizer;
 import com.wormzjl.icheme.science.fluid.network.PassiveNetwork;
-import com.wormzjl.icheme.world.item.PipelineToolItem;
+import com.wormzjl.icheme.world.item.PipeLayingToolItem;
 import com.wormzjl.icheme.world.level.block.ControlPanelBlock;
 import com.wormzjl.icheme.world.level.block.CreativeMotorBlock;
 import com.wormzjl.icheme.world.level.block.DcsBlock;
@@ -35,6 +35,7 @@ import com.wormzjl.icheme.world.level.block.entity.ControlPanelBlockEntity;
 import com.wormzjl.icheme.world.level.block.entity.EquipmentShellBlockEntity;
 import com.wormzjl.icheme.world.level.block.entity.FluidDeviceBlockEntity;
 import com.wormzjl.icheme.world.level.block.entity.PipeRackBlockEntity;
+import com.wormzjl.icheme.world.item.PipelineToolMode;
 import net.minecraft.commands.CommandSource;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.core.BlockPos;
@@ -345,16 +346,12 @@ public final class RegistryFirstGameTests {
         for (var at : placed) level.setBlock(at, Blocks.AIR.defaultBlockState(), 3);
         level.setBlock(west, ModBlocks.FLUID_RESERVOIR.get().defaultBlockState(), 3);
         level.setBlock(south, ModBlocks.FLUID_RESERVOIR.get().defaultBlockState(), 3);
-        // As the laying test places them: one looking east, a corner at its end looking south, one more south of it.
-        var racks = ModBlocks.PIPE_RACK.get();
-        level.setBlock(straight, racks.placed(level, straight, Direction.EAST, false), 3);
-        level.setBlock(corner, racks.placed(level, corner, Direction.SOUTH, false), 3);
-        level.setBlock(turned, racks.placed(level, turned, Direction.SOUTH, false), 3);
+        placeRackCorner(level, straight, corner, turned);
         var player = FakePlayerFactory.get(level, new GameProfile(UUID.randomUUID(), "RegistryFirstRack"));
         player.setGameMode(GameType.SURVIVAL);
         player.setPos(west.getX() + 2.5, west.getY(), west.getZ() - 1.5);
         var tool = new ItemStack(ModItems.PIPE_LAYING_TOOL.get());
-        tool.set(ModItems.PIPE_LAYING_SETTINGS.get(), new PipelineToolItem.Settings(.1));
+        tool.set(ModItems.PIPE_LAYING_SETTINGS.get(), new PipeLayingToolItem.Settings(.1));
         player.setItemInHand(InteractionHand.MAIN_HAND, tool);
         player.getInventory().add(new ItemStack(ModItems.FLUID_PIPE.get(), 5));
         var start = new PipeAnchor.Click(west, Direction.EAST);
@@ -588,16 +585,12 @@ public final class RegistryFirstGameTests {
         for (var at : placed) level.setBlock(at, Blocks.AIR.defaultBlockState(), 3);
         level.setBlock(west, ModBlocks.FLUID_RESERVOIR.get().defaultBlockState(), 3);
         level.setBlock(south, ModBlocks.FLUID_RESERVOIR.get().defaultBlockState(), 3);
-        // The racks of GameTest e, and a painted tool.
-        var racks = ModBlocks.PIPE_RACK.get();
-        level.setBlock(straight, racks.placed(level, straight, Direction.EAST, false), 3);
-        level.setBlock(corner, racks.placed(level, corner, Direction.SOUTH, false), 3);
-        level.setBlock(turned, racks.placed(level, turned, Direction.SOUTH, false), 3);
+        placeRackCorner(level, straight, corner, turned);
         var player = FakePlayerFactory.get(level, new GameProfile(UUID.randomUUID(), "RegistryFirstLearning"));
         player.setGameMode(GameType.SURVIVAL);
         player.setPos(west.getX() + 2.5, west.getY(), west.getZ() - 1.5);
         var tool = new ItemStack(ModItems.PIPE_LAYING_TOOL.get());
-        tool.set(ModItems.PIPE_LAYING_SETTINGS.get(), new PipelineToolItem.Settings(.1));
+        tool.set(ModItems.PIPE_LAYING_SETTINGS.get(), new PipeLayingToolItem.Settings(.1));
         tool.set(ModItems.PIPE_LAYING_PAINT.get(), SKY_BLUE);
         tool.set(ModItems.PIPE_LAYING_SECONDARY.get(), FLAME_RED);
         player.setItemInHand(InteractionHand.MAIN_HAND, tool);
@@ -787,7 +780,7 @@ public final class RegistryFirstGameTests {
         var player = FakePlayerFactory.get(level, new GameProfile(UUID.randomUUID(), "RegistryFirstCable"));
         player.setGameMode(GameType.CREATIVE);
         var tool = new ItemStack(ModItems.PIPE_LAYING_TOOL.get());
-        tool.set(ModItems.PIPE_LAYING_DATA.get(), true);
+        tool.set(ModItems.PIPE_LAYING_MODE.get(), PipelineToolMode.DATA);
         player.setItemInHand(InteractionHand.MAIN_HAND, tool);
         player.setPos(a.getX() + 4.5, a.getY(), a.getZ() + 2.5);
         String[] failure = {null};
@@ -974,6 +967,14 @@ public final class RegistryFirstGameTests {
         var fact = facts.cable(site(level, at));
         return fact != null && level.getBlockEntity(at) instanceof ConduitBlockEntity wire && wire.geometry().equals(fact.geometry())
                 && wire.cable().endpoints().equals(fact.endpoints());
+    }
+
+    /** A rack run turning a corner: a straight bay facing east at {@code straight}, the corner bay and a straight bay facing south at {@code turned}. */
+    private static void placeRackCorner(ServerLevel level, BlockPos straight, BlockPos corner, BlockPos turned) {
+        var rack = ModBlocks.PIPE_RACK.get().defaultBlockState().setValue(PipeRackBlock.SHAPE, PipeRackBlock.Shape.STRAIGHT);
+        level.setBlock(straight, rack.setValue(PipeRackBlock.FACING, Direction.EAST), 3);
+        level.setBlock(corner, rack.setValue(PipeRackBlock.FACING, Direction.SOUTH).setValue(PipeRackBlock.SHAPE, PipeRackBlock.Shape.FRONT_RIGHT), 3);
+        level.setBlock(turned, rack.setValue(PipeRackBlock.FACING, Direction.SOUTH), 3);
     }
 
     /** A creative motor at {@code motor} facing east, and shafts along X at {@code line}, placed as a player places them. */

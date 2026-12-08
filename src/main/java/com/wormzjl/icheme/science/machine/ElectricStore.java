@@ -74,11 +74,6 @@ public final class ElectricStore {
         return Math.max(0, ratedPower) * bufferSeconds;
     }
 
-    /** The play minutes a substation's buffer carries its rated power: {@link #BUFFER_TICKS} in play seconds. */
-    public static double bufferMinutes() {
-        return com.wormzjl.icheme.science.fluid.SimulationTime.playSeconds(BUFFER_TICKS) / 60;
-    }
-
     /**
      * The most a substation takes in, or gives out, in one tick, J (brief 18, D4: its rated power is its only transfer limit):
      * its rated power over {@code tickSeconds}, the process seconds of one tick; in and out are counted apart.

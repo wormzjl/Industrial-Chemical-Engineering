@@ -22,12 +22,13 @@ final class CabinHeaterDesign extends UnitDesign {
         // Computed in its overrides: minLength.
         // Layout 2: the standard service case (K-A, batch 2026-12-01-equipment-visual-refinements); 3: the safety signs;
         // 4: the narrow convection walkway and its gable landing on posts behind the back end; 5: the front galleries;
-        // 6: the back galleries; 7: no walkway between the hearth's and the eaves'.
+        // 6: the back galleries; 7: no walkway between the hearth's and the eaves'; 8: the service case may turn toward the
+        // heater's middle again (2026-12-04); 9: the smoothed header elbows (c5dd69268, batch 2026-12-04-test-world-pump-control).
         super(new Sizes(4, 12, 1,
                 Sizes.COMPUTED, 2 * ProcessUnit.MAX_CABIN_CELL,
                 3, EquipmentShape.MAX_SUPPORT,
                 Orientation.HORIZONTAL, "radiant_width", null, "heater_floor", false,
-                7));
+                9));
     }
 
     @Override
@@ -164,8 +165,10 @@ final class CabinHeaterDesign extends UnitDesign {
                 }
             }
             double cross = .06 + .008 * w, yCross = Math.floor(y1 - 1.2) + .5, zCross = ze + ProcessUnit.HEADER_BOX + .35;
-            u.line(cross, Material.CLADDING, new double[]{ac + out, yCross, ze + ProcessUnit.HEADER_BOX - .05}, new double[]{ac + out, yCross, zCross}, new double[]{ac - out, yCross, zCross},
-                    new double[]{ac - out, yCross, ze + ProcessUnit.HEADER_BOX - .05});
+            double rearFace = ze + ProcessUnit.HEADER_BOX - .05;
+            u.sweptHeader(cross, Material.CLADDING, null, new double[]{ac + out, yCross, rearFace},
+                    new double[]{ac + out, yCross, zCross}, new double[]{ac - out, yCross, zCross},
+                    new double[]{ac - out, yCross, rearFace});
         }
         if (cells == 2) u.mesh.flat(List.of(new double[]{a - gap / 2, yr, zs}, new double[]{a + gap / 2, yr, zs}, new double[]{a + gap / 2, yr, ze}, new double[]{a - gap / 2, yr, ze}),
                 new double[]{0, -1, 0}, Material.HEATER);
@@ -220,14 +223,24 @@ final class CabinHeaterDesign extends UnitDesign {
             u.nozzles.add(ProcessUnit.front(Role.RADIANT_OUTLET, a - out, yOut, zIn, feed));
         } else {
             double manifold = feed / 2 + .05, zm = zs - ProcessUnit.HEADER_BOX - manifold - .1, face = zs - ProcessUnit.HEADER_BOX;
-            for (double[] ends : new double[][]{{cellX[0] + out, cellX[1] - out, yIn}, {cellX[0] - out, cellX[1] + out, yOut}})
-                u.line(manifold, Material.PIPE, new double[]{ends[0], ends[2], face}, new double[]{ends[0], ends[2], zm}, new double[]{ends[1], ends[2], zm}, new double[]{ends[1], ends[2], face});
+            double inletLeft = cellX[0] + out, inletRight = cellX[1] - out;
+            double outletLeft = cellX[0] - out, outletRight = cellX[1] + out;
+            u.sweptHeader(manifold, Material.PIPE, Role.RADIANT_INLET, new double[]{inletLeft, yIn, face},
+                    new double[]{inletLeft, yIn, zm}, new double[]{inletRight, yIn, zm},
+                    new double[]{inletRight, yIn, face});
+            u.sweptHeader(manifold, Material.PIPE, Role.RADIANT_OUTLET, new double[]{outletLeft, yOut, face},
+                    new double[]{outletLeft, yOut, zm}, new double[]{outletRight, yOut, zm},
+                    new double[]{outletRight, yOut, face});
+            // The neck must begin inside the fixed header even when the connected line is wider than it.
+            var root = new ProcessUnit.NozzleRoot(feed / 2, manifold, Double.POSITIVE_INFINITY, Material.PIPE);
+            u.nozzleRoots.put(u.nozzles.size(), root);
             u.nozzles.add(ProcessUnit.front(Role.RADIANT_INLET, a, yIn, zm, feed));
+            u.nozzleRoots.put(u.nozzles.size(), root);
             u.nozzles.add(ProcessUnit.front(Role.RADIANT_OUTLET, a, yOut, zm, feed));
         }
         double zFuel = zHeader + .03, fuel = .3;
-        u.nozzles.add(new Nozzle(Role.FUEL, new double[]{a, yFuel, zFuel}, 2, -1, zFuel - Math.floor(zs - ProcessUnit.NECK),
-                ColumnStructure.size(.05 + .003 * duty, fuel), 0));
+        u.rootedNozzle(new Nozzle(Role.FUEL, new double[]{a, yFuel, zFuel}, 2, -1, zFuel - Math.floor(zs - ProcessUnit.NECK),
+                ColumnStructure.size(.05 + .003 * duty, fuel), 0), .85 * pipe, Material.PIPE);
         // The walkways and ladders of each eave wall: the hearth walkway; on walls 6 m or more a side walkway under the
         // eaves, reached from the hearth walkway by one side-step ladder however long (owner 2026-12-01: no walkway
         // between, "one 10m ladder"); the convection walkway from it. Peep doors over each walkway in every bay but where a
@@ -309,8 +322,8 @@ final class CabinHeaterDesign extends UnitDesign {
             var ahead = forward.get((side + 1) / 2);
             u.platform(new Access.Line(new double[]{wallX, 0, start}, along, outward, length + .6), floor, walk, !ahead.contains(floor), false,
                     zGrade - Access.WALK_THROUGH - start, zGrade + Access.WALK_THROUGH - start);
-            if (ahead.contains(floor)) toFront(u, wallX, side, walk, floor, zBack, start);
-            toFront(u, wallX, side, walk, floor, start + length + .6, zRing);
+            if (ahead.contains(floor)) toFront(u, wallX, side, walk, false, floor, zBack, start);
+            toFront(u, wallX, side, walk, false, floor, start + length + .6, zRing);
             // The climb from grade up the walkway's outer edge.
             double zRest = Math.min(zGrade, zGrade - in * 1.2) - .6;
             u.climb(new Access.Line(new double[]{wallX + side * walk, 0, zRest}, along, outward, 2.4), 0, floor + Access.DECK, zGrade - zRest);
@@ -326,10 +339,10 @@ final class CabinHeaterDesign extends UnitDesign {
                 boolean front = ahead.contains(walkways.get(i)), ring = i == count - 1;
                 u.platform(new Access.Line(new double[]{wallX, 0, from}, along, outward, to - from), walkways.get(i), walk, from == closed && !front,
                         to == closed && !ring);
-                if (ring) toFront(u, wallX, side, walk, walkways.get(i), to == closed ? to : zl + .55, zRing);
+                if (ring) toFront(u, wallX, side, walk, false, walkways.get(i), to == closed ? to : zl + .55, zRing);
                 // On to the front gallery: from its closed front end, or from beside its ladder at the front (the climber
                 // steps off either way).
-                if (front) toFront(u, wallX, side, walk, walkways.get(i), zBack, from == closed ? from : zl - .55);
+                if (front) toFront(u, wallX, side, walk, false, walkways.get(i), zBack, from == closed ? from : zl - .55);
                 u.ladder(wallX + side * Access.STANDOFF, zl, outward, Access.STANDOFF, top + Access.DECK, walkways.get(i) + Access.DECK + Access.LANDING, false);
                 top = walkways.get(i);
             }
@@ -338,15 +351,18 @@ final class CabinHeaterDesign extends UnitDesign {
             // the crossing behind its back header box. No crossing at the front: the convection nozzles stand on the front
             // header box at the walkway's height and their pipes leave straight ahead.
             double back = zRing;
-            u.platform(new Access.Line(new double[]{edge, 0, zs}, along, outward, length), convection, ROOF_WALK, !ahead.contains(convection), false);
-            if (ahead.contains(convection)) toFront(u, edge, side, ROOF_WALK, convection, zs - ProcessUnit.HEADER_BOX, zs);
-            u.platform(new Access.Line(new double[]{edge, 0, ze}, along, outward, back - ze), convection, ROOF_WALK, Access.RAILED | Access.WALL_EDGE, false, true);
+            u.platform(new Access.Line(new double[]{edge, 0, zs}, along, outward, length), convection, ROOF_WALK,
+                    Access.ALL_PARTS | Access.NARROW | Access.NARROW_SIDE, !ahead.contains(convection), false);
+            if (ahead.contains(convection)) toFront(u, edge, side, ROOF_WALK, true, convection, zs - ProcessUnit.HEADER_BOX, zs);
+            u.platform(new Access.Line(new double[]{edge, 0, ze}, along, outward, back - ze), convection, ROOF_WALK,
+                    Access.RAILED | Access.WALL_EDGE | Access.NARROW | Access.NARROW_SIDE, false, true);
             if (side == gable) {
                 // The crossing on brackets off the back header box, open onto the side walkways at its ends, and its ladder
                 // walked through near this side's corner, up the back gable from the highest back gallery.
                 double xl = edge - side * .6;
                 double[] across = {1, 0, 0}, behind = {0, 0, 1};
-                u.platform(new Access.Line(new double[]{c0, 0, ze + ProcessUnit.HEADER_BOX}, across, behind, c1 - c0), convection, ROOF_WALK, false, false,
+                u.platform(new Access.Line(new double[]{c0, 0, ze + ProcessUnit.HEADER_BOX}, across, behind, c1 - c0), convection, ROOF_WALK,
+                        Access.ALL_PARTS | Access.NARROW_SIDE, false, false,
                         xl - c0 - Access.WALK_THROUGH, xl - c0 + Access.WALK_THROUGH);
                 u.ladder(xl, back + .05, behind, .05, top + Access.DECK, convection + Access.DECK + Access.LANDING, true);
             }
@@ -416,7 +432,8 @@ final class CabinHeaterDesign extends UnitDesign {
                 }
             for (var piece : pieces) {
                 double x0 = piece[0], x1 = piece[1];
-                u.platform(new Access.Line(new double[]{x0, 0, back}, across, down, x1 - x0), g.level(), GALLERY, g.conv() ? Access.ALL_PARTS : Access.RAILED | Access.WALL_EDGE,
+                u.platform(new Access.Line(new double[]{x0, 0, back}, across, down, x1 - x0), g.level(), GALLERY,
+                        g.conv() ? Access.ALL_PARTS | Access.NARROW : Access.RAILED | Access.WALL_EDGE,
                         true, true);
                 var gaps = new ArrayList<Double>();
                 for (var o : openings) {
@@ -457,12 +474,18 @@ final class CabinHeaterDesign extends UnitDesign {
     /**
      * A walkway's piece {@code width} out from the wall line at {@code x} towards {@code side}, at {@code level}, from a
      * front gallery's back edge {@code from} to the walkway's front end {@code to}: open at both ends, railed on both edges
-     * (in front of the end wall nothing stands at its inner edge).
+     * (in front of the end wall nothing stands at its inner edge). A {@code roof} piece runs from the convection walkway.
      */
-    private static void toFront(ProcessUnit u, double x, int side, double width, int level, double from, double to) {
+    private static void toFront(ProcessUnit u, double x, int side, double width, boolean roof, int level, double from, double to) {
         double[] along = {0, 0, 1};
-        u.platform(new Access.Line(new double[]{x, 0, from}, along, new double[]{side, 0, 0}, to - from), level, width, Access.RAILED | Access.WALL_EDGE, false, false);
-        u.rails(new Access.Line(new double[]{x + side * width, 0, from}, along, new double[]{-side, 0, 0}, to - from), level, width - Access.GAP, false, false);
+        // The convection header is inset from the casing. Let the inner guard follow that
+        // recess so the player's shoulder clears it when coming along the side walkway.
+        double extra = roof ? 1.0 / ShapeRasterizer.SOLID_RESOLUTION : 0;
+        int narrowSide = roof ? Access.NARROW_SIDE : 0;
+        u.platform(new Access.Line(new double[]{x - side * extra, 0, from}, along, new double[]{side, 0, 0}, to - from),
+                level, width + extra, Access.RAILED | Access.WALL_EDGE | narrowSide, false, false);
+        u.rails(new Access.Line(new double[]{x + side * width, 0, from}, along, new double[]{-side, 0, 0}, to - from),
+                level, width + extra - Access.GAP, narrowSide, false, false);
     }
 
     /**

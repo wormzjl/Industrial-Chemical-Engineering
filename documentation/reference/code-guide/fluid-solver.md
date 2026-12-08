@@ -17,12 +17,12 @@ Up: [code guide](README.md). The step that drives it: [fluid-step.md](fluid-step
 
 ## Class map
 
-Under `src/main/java/com/wormzjl/icheme/science/fluid/`. Lines at `979e92dea`.
+Under `src/main/java/com/wormzjl/icheme/science/fluid/`. Lines at the snapshot.
 
 | Class | Role | Lines |
 |---|---|---|
-| [`solver/PhaseLayout`](../../../src/main/java/com/wormzjl/icheme/science/fluid/solver/PhaseLayout.java) | One node's unknowns and rows for a frozen phase set: variable encoding (`encode`, `decode`, `reactivate`), vessel and junction rows (`residual`, `equilibriumResidual`, `junctionClosure`), a vessel's closure with its Jacobian from the base state's tangents (`wallClosure`, its `differentiateEntries`), the wall row (`wallRow`, `Wall`, `rigid`, `bagVolume`), the kernel support of its evaluations (`support`, `carried`, `carriedState`), the atmosphere by height (`atmosphere`), Kahan `sum`; nested `Vanished` | 827 |
-| [`solver/SparseNewton`](../../../src/main/java/com/wormzjl/icheme/science/fluid/solver/SparseNewton.java) | Damped Newton: the `Equations` contract, coloured FD or block Jacobian, chord reuse, line search, `Workspace` (forks share one LU storage per structure), `KeptFactors` (storages of solves on their own workspace), `Settings`, `Nonconvergence`, `ITERATIONS` | 437 |
+| [`solver/PhaseLayout`](../../../src/main/java/com/wormzjl/icheme/science/fluid/solver/PhaseLayout.java) | One node's unknowns and rows for a frozen phase set: variable encoding (`encode`, `decode`, `reactivate`), vessel and junction rows (`residual`, `equilibriumResidual`, `junctionClosure`), a vessel's closure with its Jacobian from the base state's tangents (`wallClosure`, its `differentiateEntries`), the wall row (`wallRow`, `Wall`, `rigid`, `bagVolume`), the kernel support of its evaluations (`support`, `carried`, `carriedState`), the atmosphere by height (`atmosphere`), Kahan `sum`; nested `Vanished` | 934 |
+| [`solver/SparseNewton`](../../../src/main/java/com/wormzjl/icheme/science/fluid/solver/SparseNewton.java) | Damped Newton: the `Equations` contract, coloured FD or block Jacobian, chord reuse, line search, `Workspace` (forks share one LU storage per structure), `KeptFactors` (storages of solves on their own workspace), `Settings`, `Nonconvergence`, `ITERATIONS` | 444 |
 | [`solver/StepPhaseRules`](../../../src/main/java/com/wormzjl/icheme/science/fluid/solver/StepPhaseRules.java) | Static phase rules of a step on the model they judge: `phaseCheck` (with `tpSeed` and a vessel's `crossing`) and a pipe junction's own split `junctionSplit` | 174 |
 | [`linalg/SparseLuSolver`](../../../src/main/java/com/wormzjl/icheme/science/fluid/linalg/SparseLuSolver.java) | Sparse LU on `UpLookingLu`: `Ordering` (RCM), equilibration, backward-error check, `Storage` (one worker's LU and buffers, refilled in place), `Factorization`, `SolveFailure` | 310 |
 | [`linalg/UpLookingLu`](../../../src/main/java/com/wormzjl/icheme/science/fluid/linalg/UpLookingLu.java) | The mod's own column-by-column (Gilbert-Peierls) LU with row pivoting, bit for bit EJML 0.44's `LuUpLooking_DSCC` without a fill-reducing permutation; keeps each column's reach while the pattern and the earlier pivots repeat; `searches()` | 278 |
@@ -113,4 +113,4 @@ EJML is a test dependency of the parity gate only; the jar keeps EJML's Apache-2
 - **`SolverDiagnostics` is measurement, never state.** Its counters are off by default and process-wide.
 - **The block sweep is not exact, except where an entry has its closed form** (a junction's mixing and normalization rows, every node's equilibrium rows). A forward difference misses an entry by 1e-7 to 1e-5 of itself, which the equilibrium rows cannot afford: along a direction that scales a small phase their entries of order 1 cancel. A perturbed node's phases are first order in volume, enthalpy, heat capacity and ln phi (exact in T, P, amounts and water's share); a column whose composition shift passes `FluidThermodynamics.TANGENT_COMPOSITION_STEP` takes the exact phase. The Newton reaches the same root. The same holds for the vessel closure's Jacobian: a closure that iterates ends within its tolerance at the same root, in other last digits than differences gave.
 
-**Snapshot:** `b1de3cc1c`, 2026-11-30.
+**Snapshot:** `940246337`, 2026-12-06.

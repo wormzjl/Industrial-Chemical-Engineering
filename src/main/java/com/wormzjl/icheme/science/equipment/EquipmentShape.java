@@ -173,6 +173,21 @@ public record EquipmentShape(Kind kind, double diameter, double tangentLength, O
             : com.wormzjl.icheme.science.fluid.network.CoolingTower.natural(diameter,tangentLength);
     }
     public static final double MIN_DIAMETER = .5, MAX_DIAMETER = 10, MAX_COLUMN_DIAMETER = 15, MAX_TANGENT_LENGTH = 64;
+    /**
+     * A standing drum's least diameter, m (owner, 2026-12-04: "make min size larger"): a 0.5 m drum's service case had no
+     * place on its skirt that an instrument cable reaches; a column keeps {@link #MIN_DIAMETER}.
+     */
+    public static final double MIN_DRUM_DIAMETER = 1;
+    /**
+     * A lying drum's least diameter, m (owner's pick, 2026-12-04): a 1 m drum on 1 m saddles fills a one-block frame, and its
+     * service case has nothing to stand on at its height.
+     */
+    public static final double MIN_LYING_DRUM_DIAMETER = 1.5;
+
+    /** The least diameter of a column, or of a drum lying or standing, m. */
+    public static double minDiameter(Kind kind, Orientation orientation) {
+        return kind == Kind.COLUMN ? MIN_DIAMETER : orientation != null && orientation.horizontal() ? MIN_LYING_DRUM_DIAMETER : MIN_DRUM_DIAMETER;
+    }
     /** The largest vessel the fluid model holds, m³. */
     public static final double MAX_VOLUME = 30_000;
     public static final int MAX_SUPPORT = 16;
@@ -391,6 +406,21 @@ public record EquipmentShape(Kind kind, double diameter, double tangentLength, O
 
         Role(PortClass port) {
             this.port = port;
+        }
+
+        /**
+         * The way a nozzle of this role sends its stream by its design: true in, false out, null where the design leaves it to
+         * the plant (a drum's side nozzle, a tank's bottom nozzle: filled and drawn through the same nozzle).
+         */
+        public @Nullable Boolean inlet() {
+            return switch (this) {
+                case SIDE, BOTTOM -> null;
+                case VAPOUR_OUTLET, LIQUID_OUTLET, BOOT_DRAIN, DRAW, PUMPAROUND_DRAW, BOTTOMS, TUBE_OUTLET, SHELL_OUTLET,
+                     PROCESS_OUTLET, DISCHARGE, CONVECTION_OUTLET, RADIANT_OUTLET, PRODUCT, COOLANT_OUTLET, REGENERATION_OUTLET,
+                     EFFLUENT, BLOWDOWN, VENT, EXHAUST, FLUE_GAS, RELIEF, SYNGAS, DRAIN, CONDENSATE, CATALYST_OUTLET,
+                     SOLIDS_OUTLET, OVERFLOW, COLD_WATER_OUTLET, DISTILLATE, WATER_OUTLET -> false;
+                default -> true;
+            };
         }
     }
 
@@ -734,9 +764,9 @@ public record EquipmentShape(Kind kind, double diameter, double tangentLength, O
             UnitDesign.of(kind).check(diameter, (int) tangentLength, duty);
             if (boot) throw new IllegalArgumentException("Only a lying drum has a boot");
         } else {
-            double maximum = kind == Kind.COLUMN ? MAX_COLUMN_DIAMETER : MAX_DIAMETER;
-            if (!(diameter >= MIN_DIAMETER && diameter <= maximum) || diameter * 2 != Math.rint(diameter * 2))
-                throw new IllegalArgumentException("Diameter must be 0.5 to " + (int) maximum + " m in 0.5 m steps, not " + diameter);
+            double minimum = minDiameter(kind, orientation), maximum = kind == Kind.COLUMN ? MAX_COLUMN_DIAMETER : MAX_DIAMETER;
+            if (!(diameter >= minimum && diameter <= maximum) || diameter * 2 != Math.rint(diameter * 2))
+                throw new IllegalArgumentException("Diameter must be " + minimum + " to " + (int) maximum + " m in 0.5 m steps, not " + diameter);
             if (!(tangentLength >= 1 && tangentLength <= MAX_TANGENT_LENGTH) || tangentLength != Math.rint(tangentLength))
                 throw new IllegalArgumentException("Tangent length must be 1 to 64 whole metres, not " + tangentLength);
             if (kind == Kind.COLUMN) {
@@ -1176,7 +1206,28 @@ public record EquipmentShape(Kind kind, double diameter, double tangentLength, O
         return box()[2];
     }
 
+    /** The box's size in cells along world x, y and z, in one lookup: a fresh array. */
+    public int[] size() {
+        return box().clone();
+    }
+
+    /**
+     * Each shape's box size, built once (bench F4, batch 2026-12-04-test-world-pump-control): renderers ask for it every
+     * frame, and building it builds the shape's nozzles. The values are those {@link #buildBox()} gives; the arrays are never
+     * handed out. Built outside the cache's lock (get, then put), so a build that asks another shape's size cannot recurse
+     * into it; two threads may build the same box once each.
+     */
+    private static final BoundedCache<EquipmentShape, int[]> BOXES = new BoundedCache<>(4096);
+
     private int[] box() {
+        var cached = BOXES.get(this);
+        if (cached != null) return cached;
+        var built = buildBox();
+        BOXES.put(this, built);
+        return built;
+    }
+
+    int[] buildBox() {
         var t = transform();
         var f = frameBox();
         double[] a = t.point(new double[]{f[0], f[1], f[2]}), b = t.point(new double[]{f[3], f[4], f[5]});

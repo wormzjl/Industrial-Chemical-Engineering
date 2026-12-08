@@ -6,8 +6,10 @@ import com.wormzjl.icheme.world.item.GaugeSettings;
 import com.wormzjl.icheme.world.level.block.*;
 import com.wormzjl.icheme.world.level.block.entity.*;
 import net.minecraft.core.*;
+import net.minecraft.util.Mth;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.*;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
@@ -27,18 +29,62 @@ public final class InstrumentHosts {
     private static final Object INDEX_LOCK=new Object();
     public static void loaded(BlockEntity be){
         com.wormzjl.icheme.runtime.power.PowerNetwork.loaded(be);
-        if(be.getLevel()==null||!(be instanceof FluidDeviceBlockEntity pipe&&pipe.getBlockState().getBlock() instanceof FluidDeviceBlock block&&(block.kind()==TopologyCompiler.Kind.PIPE||block.kind()==TopologyCompiler.Kind.DIVERTER_VALVE)||be instanceof EquipmentShellBlockEntity shell&&shell.shape()!=null&&(shell.fluidIdentity()>0||shell.instruments().dataPort()!=null||shell.instruments().powerPort()!=null)||be instanceof CreativePowerBlockEntity))return;
+        var level = be.getLevel();
+        if (level == null) return;
+        if (!(be instanceof FluidDeviceBlockEntity pipe && pipe.getBlockState().getBlock() instanceof FluidDeviceBlock block
+                && (block.kind() == TopologyCompiler.Kind.PIPE || block.kind() == TopologyCompiler.Kind.DIVERTER_VALVE)
+                || be instanceof EquipmentShellBlockEntity shell && shell.shape() != null
+                && (shell.fluidIdentity() > 0 || shell.instruments().dataPort() != null || shell.instruments().powerPort() != null)
+                || be instanceof CreativePowerBlockEntity)) {
+            if (level.isClientSide() && be instanceof EquipmentShellBlockEntity) unloaded(be);
+            return;
+        }
         double extent=2;
         if(be instanceof EquipmentShellBlockEntity shell){var s=shell.shape();extent=Math.sqrt((double)s.sizeX()*s.sizeX()+(double)s.sizeY()*s.sizeY()+(double)s.sizeZ()*s.sizeZ())+2;}
+        boolean hasSocket = be instanceof Instrument.Holder h
+                && (h.instruments().dataPort() != null || h.instruments().powerPort() != null);
+        boolean hadEquipment;
         // The index and its equipped subset are published together; callers inspect hosts outside the lock.
         synchronized(INDEX_LOCK){
-            LOADED.computeIfAbsent(be.getLevel(),l->new HashMap<>()).put(be.getBlockPos().immutable(),extent);
-            var equipped=INSTALLED.computeIfAbsent(be.getLevel(),l->new HashMap<>());
-            if(be instanceof Instrument.Holder h&&(!h.instruments().installed().isEmpty()||!h.instruments().sensors().isEmpty()||h.instruments().dataPort()!=null||h.instruments().powerPort()!=null||h.instruments().fitting()!=null||h.instruments().safetyValve()))equipped.put(be.getBlockPos().immutable(),extent);else equipped.remove(be.getBlockPos());
+            LOADED.computeIfAbsent(level,l->new HashMap<>()).put(be.getBlockPos().immutable(),extent);
+            var equipped=INSTALLED.computeIfAbsent(level,l->new HashMap<>());
+            hadEquipment = equipped.containsKey(be.getBlockPos());
+            if(be instanceof Instrument.Holder h&&(!h.instruments().installed().isEmpty()||!h.instruments().sensors().isEmpty()||hasSocket||h.instruments().fitting()!=null||h.instruments().safetyValve()))equipped.put(be.getBlockPos().immutable(),extent);else equipped.remove(be.getBlockPos());
+        }
+        if (level.isClientSide() && (hasSocket || hadEquipment))
+            com.wormzjl.icheme.ClientHooks.client().socketsChanged(level);
+        // A pipe at a fitted valve's flange takes its offset from this index, so one that loaded first is refreshed now.
+        if (level instanceof net.minecraft.server.level.ServerLevel server && be instanceof EquipmentShellBlockEntity shell
+                && (shell.instruments().safetyValve() || shell.instruments().blanketValve())) {
+            var position = be.getBlockPos().immutable();
+            server.getServer().execute(() -> refreshValvePipes(server, position));
+        }
+    }
+    /** Refreshes the pipes joined to the flanges of the valves fitted on the host at {@code position}. */
+    private static void refreshValvePipes(net.minecraft.server.level.ServerLevel level, BlockPos position) {
+        var host = at(level, position);
+        if (host == null) return;
+        for (var type : List.of(Instrument.Type.SAFETY_VALVE, Instrument.Type.BLANKET_VALVE)) {
+            var port = valvePort(host, type);
+            if (port == null) continue;
+            var cell = port.pipeCell();
+            if (level.hasChunkAt(cell) && level.getBlockEntity(cell) instanceof FluidDeviceBlockEntity pipe) pipe.refreshFacesAndSync();
         }
     }
     private static Map<BlockPos,Double> loaded(Level level,boolean installed){synchronized(INDEX_LOCK){return Map.copyOf((installed?INSTALLED:LOADED).getOrDefault(level,Map.of()));}}
-    public static void unloaded(BlockEntity be){synchronized(INDEX_LOCK){var set=LOADED.get(be.getLevel());if(set!=null)set.remove(be.getBlockPos());var equipped=INSTALLED.get(be.getLevel());if(equipped!=null)equipped.remove(be.getBlockPos());}}
+    public static void unloaded(BlockEntity be) {
+        var level = be.getLevel();
+        if (level == null) return;
+        boolean hadEquipment;
+        synchronized (INDEX_LOCK) {
+            var set = LOADED.get(level);
+            if (set != null) set.remove(be.getBlockPos());
+            var equipped = INSTALLED.get(level);
+            hadEquipment = equipped != null && equipped.remove(be.getBlockPos()) != null;
+        }
+        if (level.isClientSide() && hadEquipment)
+            com.wormzjl.icheme.ClientHooks.client().socketsChanged(level);
+    }
     public static List<com.wormzjl.icheme.runtime.control.DataPort> dataPorts(Level level,Vec3 centre,double radius){
         var result=new ArrayList<com.wormzjl.icheme.runtime.control.DataPort>();
         for(var entry:loaded(level,true).entrySet()){
@@ -53,6 +99,121 @@ public final class InstrumentHosts {
             if(level.getBlockEntity(pos) instanceof Instrument.Holder holder)for(var port:holder.powerPorts())if(port.centre().distanceToSqr(centre)<=radius*radius)result.add(port);
         }return List.copyOf(result);
     }
+
+    /** A fitted valve's fluid flange. Its cell may be outside the host's blocks. */
+    public record ValvePort(UUID id, Instrument.Type type, BlockPos owner, BlockPos cell,
+                            Direction face, Vec3 centre, double radius) {
+        public LineTarget target() {
+            return new LineTarget(id, owner, face, new Vec3(.5, .5, .5), 0);
+        }
+
+        public BlockPos pipeCell() {
+            return cell.relative(face);
+        }
+
+        public int point() {
+            var offset = centre.subtract(cell.getCenter());
+            double[] coordinates = {offset.x, offset.y, offset.z};
+            int axis = face.getAxis().ordinal();
+            int u = Mth.clamp((int) Math.round(coordinates[(axis + 1) % 3] / LineGeometry.OFFSET), -16, 15);
+            int v = Mth.clamp((int) Math.round(coordinates[(axis + 2) % 3] / LineGeometry.OFFSET), -16, 15);
+            return (int) LineGeometry.Key.offsets(0, u, v);
+        }
+    }
+
+    public static List<ValvePort> valvePorts(Level level, Vec3 centre, double radius) {
+        var ports = new ArrayList<ValvePort>();
+        for (var entry : loaded(level, true).entrySet()) {
+            var position = entry.getKey();
+            double reach = radius + entry.getValue();
+            if (position.getCenter().distanceToSqr(centre) > reach * reach || !level.hasChunkAt(position))
+                continue;
+            if (!(level.getBlockEntity(position) instanceof Instrument.Holder holder)
+                    || !holder.instruments().safetyValve() && !holder.instruments().blanketValve())
+                continue;
+            var host = at(level, position);
+            if (host == null) continue;
+            for (var type : List.of(Instrument.Type.SAFETY_VALVE, Instrument.Type.BLANKET_VALVE)) {
+                var port = valvePort(host, type);
+                if (port != null && port.centre().distanceToSqr(centre) <= radius * radius)
+                    ports.add(port);
+            }
+        }
+        return ports;
+    }
+
+    public static ValvePort valvePort(Level level, LineTarget target) {
+        if (target.port() == null || target.lane() != 0) return null;
+        var host = at(level, target.clicked());
+        if (host == null || !host.entity().getBlockPos().equals(target.clicked())) return null;
+        for (var fitting : new Instrument.Fitting[]{host.metadata().relief(), host.metadata().fitting()}) {
+            if (fitting == null || !fitting.instance().equals(target.port())) continue;
+            var port = valvePort(host, fitting.type());
+            return port != null && port.face() == target.face() ? port : null;
+        }
+        return null;
+    }
+
+    public static ValvePort valvePort(Level level, BlockPos cell, Direction face) {
+        for (var port : valvePorts(level, cell.getCenter(), 1))
+            if (port.cell().equals(cell) && port.face() == face) return port;
+        return null;
+    }
+
+    public static ValvePort aimValvePort(Level level, Vec3 eye, Vec3 look, double reach) {
+        ValvePort aimed = null;
+        double nearest = reach;
+        for (var port : valvePorts(level, eye, reach + .15)) {
+            var outward = Vec3.atLowerCornerOf(port.face().getNormal());
+            double angle = look.dot(outward);
+            if (angle >= -1e-6) continue;
+            double distance = port.centre().subtract(eye).dot(outward) / angle;
+            if (distance < 0 || distance > nearest) continue;
+            double radius = port.radius() + .02;
+            if (eye.add(look.scale(distance)).distanceToSqr(port.centre()) <= radius * radius) {
+                aimed = port;
+                nearest = distance;
+            }
+        }
+        return aimed;
+    }
+
+    public static ValvePort aimValvePort(Player player) {
+        var eye = player.getEyePosition();
+        double reach = player.blockInteractionRange();
+        var hit = player.pick(reach, 1, false);
+        if (hit.getType() == HitResult.Type.BLOCK)
+            reach = Math.min(reach, hit.getLocation().distanceTo(eye) + .001);
+        return aimValvePort(player.level(), eye, player.getViewVector(1), reach);
+    }
+
+    private static ValvePort valvePort(Host host, Instrument.Type type) {
+        var owner = host.entity().getBlockPos();
+        if (type == Instrument.Type.SAFETY_VALVE && host.metadata().safetyValve()) {
+            var valve = ReliefValve.of(host);
+            if (valve == null) return null;
+            return new ValvePort(host.metadata().relief().instance(), type, owner,
+                    valve.port() == null ? owner : block(valve.port()),
+                    Direction.valueOf(valve.face().name()), valve.centre(), valve.radius());
+        }
+        if (type == Instrument.Type.BLANKET_VALVE && host.metadata().blanketValve()) {
+            var valve = BlanketValve.of(host);
+            if (valve != null)
+                return new ValvePort(host.metadata().fitting().instance(), type, owner, block(valve.port()),
+                        Direction.valueOf(valve.port().face().name()), valve.centre(), valve.radius());
+        }
+        return null;
+    }
+
+    static BlockPos block(com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology.Port port) {
+        var cell = port.cell();
+        return new BlockPos(cell.x(), cell.y(), cell.z());
+    }
+
+    private static Vec3 worldPoint(BlockPos origin, double[] local) {
+        return Vec3.atLowerCornerOf(origin).add(local[0], local[1], local[2]);
+    }
+
     public static List<Host> nearby(Level level,Vec3 centre,double radius){return nearby(level,centre,radius,false);}
     public static List<Host> nearby(Level level,Vec3 centre,double radius,boolean installedOnly){
         var result=new LinkedHashMap<Long,Host>();
@@ -120,24 +281,72 @@ public final class InstrumentHosts {
      * 2026-11-28-engine-equipment-tweaks): a drum's top flange or a tall column's gauge stands out of reach of the ground.
      */
     public static Host clicked(net.minecraft.world.entity.player.Player player){
-        var hit=player.pick(player.blockInteractionRange(),0,false);if(!(hit instanceof BlockHitResult b)||hit.getType()!=HitResult.Type.BLOCK)return null;
-        var host=at(player.level(),b.getBlockPos());return host==null||host.pipe()?null:host;
+        var host = clickedHost(player);
+        return host == null || host.pipe() ? null : host;
     }
-    /** Whether the player may install on {@code mount} of {@code host}: the place in reach and sight ({@link #reachable}), or a click on that vessel ({@link #clicked}). */
-    public static boolean installable(net.minecraft.world.entity.player.Player player,Host host,Instrument.Selectable mount){
-        if(reachable(player,host,mount))return true;if(host.pipe())return false;
-        var on=clicked(player);return on!=null&&on.identity()==host.identity();
+
+    private static Host clickedHost(net.minecraft.world.entity.player.Player player) {
+        var hit = player.pick(player.blockInteractionRange(), 0, false);
+        return hit instanceof BlockHitResult block && hit.getType() == HitResult.Type.BLOCK
+                ? at(player.level(), block.getBlockPos()) : null;
+    }
+
+    static boolean clickedVessel(net.minecraft.world.entity.player.Player player, Host host) {
+        if (host.pipe()) return false;
+        var clicked = clicked(player);
+        return clicked != null && clicked.identity() == host.identity();
+    }
+
+    /**
+     * Whether the player may install on {@code mount} of {@code host}: it is aimed ({@link #aimed}). Blocks round the place do
+     * not refuse it. The server's install and the client's placement ghosts use this one rule.
+     */
+    public static boolean installable(net.minecraft.world.entity.player.Player player, Host host, Instrument.Selectable mount) {
+        return aimed(player, host, mount);
+    }
+
+    /**
+     * Whether the player aims an install at {@code mount} of {@code host}: the mount within reach and in sight
+     * ({@link #reachable}), a click on that vessel, from below too ({@link #clickedVessel}), or on a pipe a click on the pipe
+     * ({@link #pipeReachable}).
+     */
+    public static boolean aimed(net.minecraft.world.entity.player.Player player, Host host, Instrument.Selectable mount) {
+        if (reachable(player, host, mount)) return true;
+        return host.pipe() ? pipeReachable(player, host) : clickedVessel(player, host);
+    }
+
+    /**
+     * Whether the block at {@code position} stands for {@code host} on the sight ray: one of the host's own cells, or a
+     * pipe drawn joined to one of them. Reads block states and block entities only, so the client decides as the server does.
+     */
+    private static boolean hostBlock(Level level, Host host, BlockPos position) {
+        if (ownCell(level, host, position)) return true;
+        var state = level.getBlockState(position);
+        if (!(state.getBlock() instanceof FluidDeviceBlock)) return false;
+        int faces = FluidDeviceBlock.connectionMask(state);
+        for (var direction : Direction.values())
+            if ((faces & 1 << direction.ordinal()) != 0 && ownCell(level, host, position.relative(direction))) return true;
+        return false;
+    }
+
+    /** Whether {@code position} is a cell of {@code host}: its own block, or a shell cell of the same structure. */
+    private static boolean ownCell(Level level, Host host, BlockPos position) {
+        if (position.equals(host.entity().getBlockPos())) return true;
+        if (!(host.entity() instanceof EquipmentShellBlockEntity root) || root.origin() == null || !level.hasChunkAt(position))
+            return false;
+        return level.getBlockEntity(position) instanceof EquipmentShellBlockEntity shell && root.origin().equals(shell.origin())
+                && (root.shape() == shell.shape() || Objects.equals(root.shape(), shell.shape()));
     }
     /** The free place for a gauge of {@code kind} on the vessel the player clicks ({@link #clicked}), the one nearest the click, or null. */
     public static Selection clickedMount(net.minecraft.world.entity.player.Player player,GaugeSettings.Kind kind){
         var hit=player.pick(player.blockInteractionRange(),0,false);if(!(hit instanceof BlockHitResult b)||hit.getType()!=HitResult.Type.BLOCK)return null;
         var host=at(player.level(),b.getBlockPos());if(host==null||host.pipe())return null;var at=hit.getLocation();
-        var mount=host.mounts().stream().filter(m->m.kinds().contains(kind)&&!host.occupied(m)&&clear(player.level(),host,m)).min(Comparator.comparingDouble(m->m.centre().distanceToSqr(at))).orElse(null);
+        var mount=host.mounts().stream().filter(m->m.kinds().contains(kind)&&!host.occupied(m)).min(Comparator.comparingDouble(m->m.centre().distanceToSqr(at))).orElse(null);
         return mount==null?null:new Selection(host,mount,at.distanceTo(player.getEyePosition()));
     }
-    /** The free place for a fitting of {@code type} on the vessel the player clicks ({@link #clicked}): a safety valve's outlet toward them; or null. */
+    /** The fitting's mount on the clicked host: a safety valve can also go on a pipe, with its outlet toward the player. */
     public static FittingSelection clickedFitting(net.minecraft.world.entity.player.Player player,Instrument.Type type){
-        var host=clicked(player);if(host==null||type==null)return null;
+        var host=type==Instrument.Type.SAFETY_VALVE?clickedHost(player):clicked(player);if(host==null||type==null)return null;
         var mount=type==Instrument.Type.SAFETY_VALVE?ReliefValve.of(host,toward(player.getLookAngle())):vesselFitting(host,type);
         return mount==null?null:new FittingSelection(host,mount,mount.bounds().getCenter().distanceTo(player.getEyePosition()));
     }
@@ -147,8 +356,33 @@ public final class InstrumentHosts {
     public static Instrument.Mount equipmentMount(EquipmentInstruments.Probe probe,BlockPos origin){var p=probe.centre();var tap=probe.tap();var n=probe.normal();return new Instrument.Mount(probe.id(),new Vec3(origin.getX()+p[0],origin.getY()+p[1],origin.getZ()+p[2]),Direction.values()[probe.face()],probe.quantity()==EquipmentInstruments.Quantity.COMPOSITION?Set.of():Set.of(probe.quantity()==EquipmentInstruments.Quantity.TEMPERATURE?GaugeSettings.Kind.TEMPERATURE:GaugeSettings.Kind.PRESSURE),probe.id().equals("pressure_top"),new Vec3(origin.getX()+tap[0],origin.getY()+tap[1],origin.getZ()+tap[2]),probe.top(),probe.depth(),new Vec3(n[0],n[1],n[2]));}
 
     public static Selection select(Collection<Host> hosts,Vec3 eye,Vec3 direction,double reach,GaugeSettings.Kind kind,boolean installedOnly){Selection best=null;Vec3 end=eye.add(direction.scale(reach));for(var h:hosts)for(var m:h.mounts){if(kind!=null&&!m.kinds().contains(kind))continue;if(installedOnly&&h.metadata().installed().stream().noneMatch(i->i.key().mount().equals(m.id())))continue;var hit=m.bounds().clip(eye,end);if(hit.isEmpty())continue;double d=hit.get().distanceTo(eye);if(best==null||d<best.distance)best=new Selection(h,m,d);}return best;}
-    public static boolean reachable(net.minecraft.world.entity.player.Player player,Host host,Instrument.Selectable mount){var eye=player.getEyePosition();if(mount.bounds().distanceToSqr(eye)>player.blockInteractionRange()*player.blockInteractionRange())return false;var point=mount.bounds().clip(eye,mount.bounds().getCenter()).orElse(mount.bounds().getCenter());var hit=player.level().clip(new net.minecraft.world.level.ClipContext(eye,point,net.minecraft.world.level.ClipContext.Block.COLLIDER,net.minecraft.world.level.ClipContext.Fluid.NONE,player));return hit.getType()==HitResult.Type.MISS||hit.getLocation().distanceTo(eye)+.025>=point.distanceTo(eye);}
-    public static boolean clear(Level level,Host host,Instrument.Selectable mount){for(var pos:BlockPos.betweenClosedStream(mount.bounds()).map(BlockPos::immutable).toList()){if(!level.hasChunkAt(pos))return false;if(pos.equals(host.entity().getBlockPos())||level.getBlockState(pos).canBeReplaced())continue;var owner=at(level,pos);if(owner==null||owner.identity()!=host.identity())return false;}return true;}
+    private static boolean inReach(net.minecraft.world.entity.player.Player player, Instrument.Selectable mount) {
+        double reach = player.blockInteractionRange();
+        return mount.bounds().distanceToSqr(player.getEyePosition()) <= reach * reach;
+    }
+    /**
+     * Whether {@code mount} is within the player's reach and in sight: no block's collision shape crosses the ray from the
+     * eye to the near side of its bounds, other than a block of {@code host} ({@link #hostBlock}). Install, removal and
+     * channel edits share it.
+     */
+    public static boolean reachable(net.minecraft.world.entity.player.Player player, Host host, Instrument.Selectable mount) {
+        if (!inReach(player, mount)) return false;
+        var level = player.level();
+        var eye = player.getEyePosition();
+        var bounds = mount.bounds();
+        var point = bounds.clip(eye, bounds.getCenter()).orElse(bounds.getCenter());
+        double sight = point.distanceTo(eye) - .025;
+        var context = net.minecraft.world.phys.shapes.CollisionContext.of(player);
+        Boolean blocked = net.minecraft.world.level.BlockGetter.<Boolean, Object>traverseBlocks(eye, point, null, (ignored, at) -> {
+            if (!level.hasChunkAt(at)) return Boolean.TRUE;
+            var state = level.getBlockState(at);
+            if (state.isAir()) return null;
+            var hit = state.getCollisionShape(level, at, context).clip(eye, point, at);
+            if (hit == null || hit.getLocation().distanceTo(eye) >= sight || hostBlock(level, host, at.immutable())) return null;
+            return Boolean.TRUE;
+        }, ignored -> Boolean.FALSE);
+        return !blocked;
+    }
     public record FittingSelection(Host host,Instrument.Selectable mount,double distance){}
     public static FittingSelection selectFitting(Collection<Host> hosts,Vec3 eye,Vec3 direction,double reach,boolean installedOnly){return selectFitting(hosts,eye,direction,reach,installedOnly,null);}
     /**
@@ -184,7 +418,7 @@ public final class InstrumentHosts {
      * A pressure safety valve (batch 2026-11-11-gas-blanketing): its bounds, and its outlet: on a drum the relief port it gives
      * the drum ({@code port}), on a pipe the face it leaves by ({@code face}).
      */
-    public record ReliefValve(AABB bounds,com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology.Port port,com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology.Direction face) implements Instrument.Selectable {
+    public record ReliefValve(AABB bounds,com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology.Port port,com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology.Direction face,Vec3 centre,double radius) implements Instrument.Selectable {
         @Override public String id(){return "safety_valve";}
         /** A fitted valve, its outlet out of its registration's face; on a host without one, the valve as fitted with the default face. */
         public static ReliefValve of(Host host){return of(host,null);}
@@ -204,16 +438,23 @@ public final class InstrumentHosts {
             var position=new com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology.Position(level.dimension().location().toString(),origin.getX()+cell[0],origin.getY()+cell[1],origin.getZ()+cell[2]);
             var direction=com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology.Direction.valueOf(Direction.fromDelta(face[0],face[1],face[2]).name());
             return new ReliefValve(new AABB(b[0],b[1],b[2],b[3],b[4],b[5]).move(origin).inflate(.008),
-                    new com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology.Port(position,direction,com.wormzjl.icheme.science.fluid.network.PassiveNetwork.PhasePort.VAPOR,com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology.ConnectionRole.RELIEF),direction);
+                    new com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology.Port(position,direction,com.wormzjl.icheme.science.fluid.network.PassiveNetwork.PhasePort.VAPOR,com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology.ConnectionRole.RELIEF),direction,
+                    worldPoint(origin,place.outletCentre()),place.outletRadius());
         }
         /** The valve on {@code pipe}, its outlet out of {@code face} (null: {@link #outletFace}); null where that face is not a free side across the pipe. */
         static ReliefValve onPipe(FluidDeviceBlockEntity pipe,Direction face){
-            var state=pipe.getBlockState();int mask=FluidDeviceBlock.connectionMask(state);
-            var axis=pipeAxis(mask,state.getValue(FluidDeviceBlock.FACING));
+            int mask=runFaces(pipe);
+            var axis=pipeAxis(mask,pipe.getBlockState().getValue(FluidDeviceBlock.FACING));
             if(face==null)face=outletFace(mask,axis);if(face==null||face.getAxis()==axis||face.getAxis()==Direction.Axis.Y||(mask&1<<face.ordinal())!=0)return null;
             var place=ReliefValveGeometry.onPipe(face.getAxis().ordinal(),face.getAxisDirection().getStep(),axis.ordinal(),PipeSizes.outside(pipe.bore()));
             var b=place.bounds();
-            return new ReliefValve(new AABB(b[0],b[1],b[2],b[3],b[4],b[5]).move(pipe.getBlockPos()).inflate(.008),null,com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology.Direction.valueOf(face.name()));
+            return new ReliefValve(new AABB(b[0],b[1],b[2],b[3],b[4],b[5]).move(pipe.getBlockPos()).inflate(.008),null,com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology.Direction.valueOf(face.name()),
+                    worldPoint(pipe.getBlockPos(),place.outletCentre()),place.outletRadius());
+        }
+        public static int runFaces(FluidDeviceBlockEntity pipe) {
+            int mask = FluidDeviceBlock.connectionMask(pipe.getBlockState());
+            var outlet = pipe.instruments().reliefFace();
+            return pipe.instruments().safetyValve() && outlet != null ? mask & ~(1 << outlet.ordinal()) : mask;
         }
         /** A pipe's axis: that of its first connection, or its facing's on a pipe without one. */
         public static Direction.Axis pipeAxis(int mask,Direction facing){for(var d:Direction.values())if((mask&1<<d.ordinal())!=0)return d.getAxis();return facing.getAxis();}
@@ -228,7 +469,7 @@ public final class InstrumentHosts {
     /** The type of the fitting {@link #vesselFitting} places, or null. */
     public static Instrument.Type vesselType(Host host){return LevelGauge.of(host)!=null?Instrument.Type.LEVEL_GAUGE:BlanketValve.of(host)!=null?Instrument.Type.BLANKET_VALVE:null;}
     /** A drum's gas blanketing valve (batch 2026-11-11-gas-blanketing): its bounds, and the port its gas inlet gives the drum. */
-    public record BlanketValve(AABB bounds,com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology.Port port) implements Instrument.Selectable {
+    public record BlanketValve(AABB bounds,com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology.Port port,Vec3 centre,double radius) implements Instrument.Selectable {
         @Override public String id(){return "blanket_valve";}
         public static BlanketValve of(Host host){
             if(!(host.entity() instanceof EquipmentShellBlockEntity shell)||shell.shape()==null||shell.getLevel()==null)return null;
@@ -240,10 +481,11 @@ public final class InstrumentHosts {
             var position=new com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology.Position(level.dimension().location().toString(),origin.getX()+cell[0],origin.getY()+cell[1],origin.getZ()+cell[2]);
             var direction=com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology.Direction.valueOf(Direction.fromDelta(face[0],face[1],face[2]).name());
             return new BlanketValve(new AABB(b[0],b[1],b[2],b[3],b[4],b[5]).move(origin).inflate(.008),
-                    new com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology.Port(position,direction,com.wormzjl.icheme.science.fluid.network.PassiveNetwork.PhasePort.VAPOR,com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology.ConnectionRole.BLANKET));
+                    new com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology.Port(position,direction,com.wormzjl.icheme.science.fluid.network.PassiveNetwork.PhasePort.VAPOR,com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology.ConnectionRole.BLANKET),
+                    worldPoint(origin,place.inletCentre()),place.inletRadius());
         }
     }
-    /** Full accessory bounds shared by install ghosts, clearance, hover and wrench validation. */
+    /** Full accessory bounds shared by install ghosts, hover and wrench validation. */
     public record LevelGauge(AABB bounds) implements Instrument.Selectable {
         private static final Map<EquipmentShape,AABB> BOUNDS=new ConcurrentHashMap<>();
         @Override public String id(){return "tank_level";}

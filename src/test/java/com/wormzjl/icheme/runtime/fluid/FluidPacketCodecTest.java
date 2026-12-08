@@ -18,6 +18,8 @@ import net.minecraft.core.*;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import java.util.*;
 import org.junit.jupiter.api.Test;
+import com.wormzjl.icheme.world.item.PipelineToolMode;
+
 import static org.junit.jupiter.api.Assertions.*;
 
 class FluidPacketCodecTest {
@@ -330,10 +332,10 @@ class FluidPacketCodecTest {
         var gson=new Gson();
         var plain=new FluidView.Tank(5,false,0,0,10,200000.0,200049.03325);
         java.util.function.Function<FluidView.Contents,String> json=c->gson.toJson(live(new FluidNetwork.MenuData(TopologyCompiler.Kind.RESERVOIR,new FluidView(9,4,1200,1300,"READY",state,0,List.of()).withTank(plain).withContents(c),base.controls(),base.components(),List.of(),"",base.materialNames(),base.molecularWeights())));
-        var full=new FluidView.Contents(1.5,15.0,40.0,4.0,6.0,0.0,15.17,0.2,0.31,45.7,6.2,true);
-        var reading=new com.wormzjl.icheme.science.solute.StockContents.Reading(Double.NaN,Double.NaN,Double.NaN,Double.NaN,Double.NaN,Double.NaN,Double.NaN,Double.NaN,Double.NaN,Double.NaN,2.56,false);
+        var full=new FluidView.Contents(1.5,15.0,40.0,4.0,6.0,0.0,15.17,0.2,0.31,45.7,6.2,2700.0,973.0,12.0,5.0,true);
+        var reading=new com.wormzjl.icheme.science.solute.StockContents.Reading(Double.NaN,Double.NaN,Double.NaN,Double.NaN,Double.NaN,Double.NaN,Double.NaN,Double.NaN,Double.NaN,Double.NaN,2.56,99.9,99.9,Double.NaN,Double.NaN,false);
         var waterOnly=FluidView.Contents.of(reading);
-        assertNull(waterOnly.sulfur());assertEquals(2.56,waterOnly.ph());
+        assertNull(waterOnly.sulfur());assertEquals(2.56,waterOnly.ph());assertEquals(99.9,waterOnly.waterAcid());assertNull(waterOnly.waterBase());
         var buffer=new RegistryFriendlyByteBuf(Unpooled.buffer(),RegistryAccess.EMPTY);
         try {
             FluidNetwork.LivePayload.STREAM_CODEC.encode(buffer,new FluidNetwork.LivePayload(3,9,json.apply(full)));
@@ -341,7 +343,7 @@ class FluidPacketCodecTest {
             assertEquals(full,view.contents());assertEquals(plain,view.tank());
         }finally{buffer.release();}
         String missing=json.apply(waterOnly);
-        assertFalse(missing.contains("NaN"),"no NaN literal on the wire");assertFalse(missing.contains("\"sulfur\""),"a missing row is left out");
+        assertFalse(missing.contains("NaN"),"no NaN literal on the wire");assertFalse(missing.contains("\"sulfur\""),"a missing row is left out");assertFalse(missing.contains("\"waterBase\""),"a missing water row is left out");
         assertEquals(waterOnly,FluidNetwork.decodeLive(missing).view().contents());
         assertNull(FluidNetwork.decodeLive(json.apply(null)).view().contents());
         // A generator's view (WP9 P4) carries its contents the same way, with no tank.
@@ -349,7 +351,7 @@ class FluidPacketCodecTest {
         var back=FluidNetwork.decodeLive(generator).view();
         assertEquals(full,back.contents());assertNull(back.tank());
         assertNull(FluidView.Contents.of(null));
-        assertThrows(IllegalArgumentException.class,()->new FluidView.Contents(Double.POSITIVE_INFINITY,null,null,null,null,null,null,null,null,null,null,true));
+        assertThrows(IllegalArgumentException.class,()->new FluidView.Contents(Double.POSITIVE_INFINITY,null,null,null,null,null,null,null,null,null,null,null,null,null,null,true));
     }
 
     // ---------------- distinct static and live payloads ----------------
@@ -372,7 +374,7 @@ class FluidPacketCodecTest {
     @Test void theProtocolIsFluidTwentyWithDistinctStaticAndLivePayloads() {
         // One protocol for every registrar since icheme-1 (codebase review P3-22); the fluid menu payloads were fluid-24.
         // icheme-2: the pollution map's payloads joined (WP9).
-        assertEquals("icheme-33",com.wormzjl.icheme.network.NetworkProtocol.VERSION);
+        assertEquals("icheme-40",com.wormzjl.icheme.network.NetworkProtocol.VERSION);
         var ids=java.util.Set.of(FluidNetwork.EditPayload.TYPE.id(),FluidNetwork.RecoverPayload.TYPE.id(),FluidNetwork.StaticPayload.TYPE.id(),FluidNetwork.LivePayload.TYPE.id());
         assertEquals(4,ids.size());
         var base=generatorMenu("");int count=base.components().size();
@@ -461,8 +463,6 @@ class FluidPacketCodecTest {
     }
     /** W7: the machine page's view, edit and driver payloads round-trip; a view with a bad number is refused on read. */
     @Test void theMachinePayloadsRoundTripOnTheirOwnRegistrar() {
-        // The machine payloads ride on the one protocol since icheme-1 (P3-22); they were machine-4. icheme-2 since WP9, icheme-3 since the fluid interfaces batch, icheme-5 since the material of construction (batch 2026-11-16-fouling-corrosion), icheme-27 since the solute readings (batch 2026-11-16-solute-reaction-system), icheme-29 since the Clean keys left (batch 2026-11-28-engine-equipment-tweaks), icheme-28 the port-lines batch's on its branch (a desalter's design and commands), icheme-30 the two together (main 0.37.3 merged into batch 2026-11-27-port-lines-and-desalter-unit).
-        assertEquals("icheme-33",com.wormzjl.icheme.network.NetworkProtocol.VERSION);
         var settings=new ShaftUnit.Settings(true,com.wormzjl.icheme.science.machine.ShaftTrain.Mode.REGULATE_FLOW,.8,0,0);
         var view=new MachineView(7,com.wormzjl.icheme.science.machine.ShaftNetwork.Kind.MOTOR,"RUNNING",2950,24900,26700,534,settings,
                 com.wormzjl.icheme.science.machine.ShaftTrain.Trip.NONE,30000,2950,2,true,.72,370,"FV-101",0,2.9,40e5,4e5,null);
@@ -583,7 +583,23 @@ class FluidPacketCodecTest {
         assertThrows(IllegalArgumentException.class,()->new FluidNetwork.MenuData(TopologyCompiler.Kind.PIPE,base.view(),base.controls(),
             base.components(),base.presets(),"",base.materialNames(),base.molecularWeights()));
     }
-    /** fluid-16 (the heat GUI): a pipe's line reading crosses the live payload, still or flowing; an invalid one is refused. */
+    @Test void pipelineToolSaveKeepsTheSelectedModeAndSettings() {
+        var buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(), RegistryAccess.EMPTY);
+        try {
+            for (var mode : PipelineToolMode.values()) {
+                for (boolean snap : new boolean[]{true, false}) {
+                    var payload = new FluidNetwork.PipelineToolSave(12, 0.05, 0xA1A1A0, -1, mode, snap);
+                    FluidNetwork.PipelineToolSave.STREAM_CODEC.encode(buffer, payload);
+                    assertEquals(payload, FluidNetwork.PipelineToolSave.STREAM_CODEC.decode(buffer));
+                    assertFalse(buffer.isReadable());
+                    buffer.clear();
+                }
+            }
+        } finally {
+            buffer.release();
+        }
+    }
+
     @Test void aPipesLineReadingRoundTrips(){
         var base=generatorMenu("");int count=base.components().size();
         for(boolean flowing:new boolean[]{true,false}) {

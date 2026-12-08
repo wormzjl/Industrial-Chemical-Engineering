@@ -5,6 +5,7 @@ import com.wormzjl.icheme.client.gui.common.CoolingFigure.Connection;
 import com.wormzjl.icheme.client.gui.common.CoolingFigure.Flow;
 import com.wormzjl.icheme.client.gui.common.CoolingFigure.Kind;
 import com.wormzjl.icheme.client.gui.common.CoolingOverview;
+import com.wormzjl.icheme.client.gui.common.DeviceColumn;
 import com.wormzjl.icheme.client.gui.common.DeviceMeters;
 import com.wormzjl.icheme.client.gui.common.FluidGuiLayout;
 import com.wormzjl.icheme.client.gui.common.OperationColumn;
@@ -201,7 +202,7 @@ final class CoolingOverviewRender {
         var meters = new DeviceMeters(data, null, DeviceMeters.PhaseRatioBasis.VOLUME, units.temperature(), units.pressure(),
                 units.time(), units.mass(), GuiPrototypes.TEXTS);
         CoolingOverview.AirControls air = null;
-        CoolingOverview.TowerControls tower = null;
+        DeviceColumn.TowerControl tower = null;
         Map<String, String> drafts = Map.of();
         String unit = units.temperature().symbol();
         if (sample.airControl() != null) {
@@ -209,8 +210,9 @@ final class CoolingOverviewRender {
             drafts = Map.of("heatTemperature", temperature(sample.airControl().target(), units));
         } else if (sample.view().tower().specification().draft() == CoolingTower.Draft.INDUCED) {
             var spec = sample.view().tower().specification();
-            tower = new CoolingOverview.TowerControls(editor, spec.mode() == CoolingTower.Mode.TARGET_TEMPERATURE, unit);
-            drafts = Map.of("towerTemperature", temperature(spec.setPoint(), units), "towerSpeed", DeviceMeters.value(spec.speed() * 100));
+            var setPoint = temperature(spec.setPoint(), units);
+            tower = new DeviceColumn.TowerControl(editor, setPoint, unit);
+            drafts = Map.of("towerTemperature", setPoint);
         }
         var rows = CoolingOverview.rows(sample.equipment(), meters, air, tower, null, GuiPrototypes.TEXTS);
         int height = Column.place(rows, area.x(), area.y(), area.w(), d.m, Column.Metrics.COMPACT).bounds().h();

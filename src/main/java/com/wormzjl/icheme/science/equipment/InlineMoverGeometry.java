@@ -42,9 +42,9 @@ public final class InlineMoverGeometry {
             body.frustum(up,.72*r,.82*r,lid,gearBottom,n,Material.MACHINE);
             body.frustum(up,.82*r,.94*r,gearBottom,gearBottom+.12*r,n,Material.MACHINE);
             body.prism(up,.94*r,gearBottom+.12*r,split-.025,n,Material.MACHINE);
-            body.ring(up,.70*r,1.02*r,split-.025,split-.002,n,3,Material.FLANGE);
+            body.ring(up,.70*r,1.02*r,split-.025,split-.002,n,3,Material.MACHINE);
             body.prism(up,1.015*r,split-.002,split+.002,n,Material.OPENING);
-            body.ring(up,.70*r,1.02*r,split+.002,split+.025,n,3,Material.FLANGE);
+            body.ring(up,.70*r,1.02*r,split+.002,split+.025,n,3,Material.MACHINE);
             body.bolts(up,od,.74*r,1.02*r,split+.025,1,Material.BOLT);
             body.frustum(up,.90*r,.55*r,split+.025,gearTop,n,Material.MACHINE);
             body.annulus(up,0,.55*r,gearTop,n,1,Material.MACHINE);
@@ -97,10 +97,10 @@ public final class InlineMoverGeometry {
         ellipticalBand(m,up,.66*axial,.68*r,low+.15*r,-.10*r,1,1,sides,Material.MACHINE);
         ellipticalCap(m,up,.66*axial*.64,.68*r*.64,0,low,-1,sides,Material.MACHINE);
         ellipticalBand(m,up,axial,.83*r,.05*r,lid-.02,1,.98,sides,Material.MACHINE);
-        ellipticalBand(m,up,axial,r,lid-.022,lid-.003,1.04,1.04,sides,Material.FLANGE);
+        ellipticalBand(m,up,axial,r,lid-.022,lid-.003,1.04,1.04,sides,Material.MACHINE);
         ellipticalBand(m,up,axial,r,lid-.003,lid+.001,1.025,1.025,sides,Material.OPENING);
-        ellipticalBand(m,up,axial,r,lid+.001,lid+.015,1.04,1.04,sides,Material.FLANGE);
-        ellipticalCap(m,up,1.04*axial,1.04*r,0,lid+.015,1,sides,Material.FLANGE);
+        ellipticalBand(m,up,axial,r,lid+.001,lid+.015,1.04,1.04,sides,Material.MACHINE);
+        ellipticalCap(m,up,1.04*axial,1.04*r,0,lid+.015,1,sides,Material.MACHINE);
         for(int i=0;i<8;i++){
             var at=ellipsePoint(up,.88*axial,.88*r,(i+.5)*Math.PI/4,lid+.015);
             m.nut(new Frame(at,UP,up.ref()),Math.max(.004,.03*r),-.001,.012,6,Material.BOLT);
@@ -124,16 +124,22 @@ public final class InlineMoverGeometry {
     }
     private static double[] castingPoint(Frame f,double along,double y,double side){return plus(f.along(y),plus(scale(f.ref(),along),scale(f.side(),side)));}
     /** Curved cast passages blend the same-level flanges into the lower inlet bowl and upper scroll. */
-    private static void flowPassage(Mesh m,Frame f,double root,double axial,double r,double low,double od,boolean suction,int sides){
+    static void flowPassage(Mesh m,Frame f,double root,double axial,double r,double low,double od,boolean suction,int sides){
         double sign=suction?-1:1;double[][] c={castingPoint(f,sign*root,0,0),castingPoint(f,sign*.62*root,0,0),
-                suction?castingPoint(f,-.50*axial,.47*low,0):castingPoint(f,.48*axial,.10*r,-.63*r),
-                suction?castingPoint(f,-.08*axial,.59*low,0):castingPoint(f,.12*axial,.05*r,-.65*r)};
+                suction?castingPoint(f,-.50*axial,.47*low,0):castingPoint(f,.44*axial,.18*r,-.37*r),
+                suction?castingPoint(f,-.08*axial,.59*low,0):castingPoint(f,.12*axial,.25*r,-.14*r)};
         int segments=10,around=Math.min(20,sides);double[][] previous=null;double[] oldCentre=null;double travelled=0;
         for(int i=0;i<=segments;i++){
             double t=i/(double)segments,u=1-t;var centre=new double[3];var tangent=new double[3];
             for(int k=0;k<3;k++){centre[k]=u*u*u*c[0][k]+3*u*u*t*c[1][k]+3*u*t*t*c[2][k]+t*t*t*c[3][k];tangent[k]=3*u*u*(c[1][k]-c[0][k])+6*u*t*(c[2][k]-c[1][k])+3*t*t*(c[3][k]-c[2][k]);}
             tangent=unit(tangent);var vertical=unit(sub(UP,scale(tangent,dot(UP,tangent))));var sideways=cross(tangent,vertical);
             double radius=(1-t)*.50*od+t*Math.max(.47*r,.51*od)+com.wormzjl.icheme.science.math.DeterministicMath.sin(Math.PI*t)*.16*r;
+            if (!suction) {
+                // The inner rim must disappear inside the upper scroll, even when the flange takes the largest pipe.
+                double blend = Math.clamp((t - .22) / .78, 0, 1);
+                double innerRadius = Math.min(.14 * r, .22 * axial);
+                radius += (innerRadius - radius) * blend * blend * (3 - 2 * blend);
+            }
             // Large bores widen the casting laterally; the swept wall must remain behind its mating flange.
             double va=dot(vertical,f.ref()),sa=dot(sideways,f.ref()),extent=radius*Math.sqrt(va*va+sa*sa);
             double room=Math.max(0,root-Math.abs(dot(sub(centre,f.origin()),f.ref()))),squeeze=extent==0?1:Math.min(1,room/extent);

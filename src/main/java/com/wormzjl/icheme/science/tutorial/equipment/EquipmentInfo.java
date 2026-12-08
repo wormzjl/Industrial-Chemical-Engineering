@@ -1,6 +1,7 @@
 package com.wormzjl.icheme.science.tutorial.equipment;
 
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.EnumSet;
@@ -36,12 +37,10 @@ public final class EquipmentInfo {
             EquipmentShape.Kind.FIXED_BED_GASIFIER));
 
     /**
-     * Kinds that work in the world (the cooling towers as reservoirs that cool their water, the drivers on the shaft
-     * trains, the converters as a vessel with two hidden ports, the substation as a power circuit's buffer) while the
-     * process simulator draws them only (its catalog's DRAWING_ONLY).
+     * Drivers, converters and substations work in the world. Their simulator entries are drawing only.
      */
-    public static final Set<EquipmentShape.Kind> SIMULATOR_SHAPE = Set.copyOf(EnumSet.of(EquipmentShape.Kind.INDUCED_DRAFT_COOLING_TOWER,
-            EquipmentShape.Kind.NATURAL_DRAFT_COOLING_TOWER, EquipmentShape.Kind.MOTOR, EquipmentShape.Kind.GENERATOR, EquipmentShape.Kind.GEARBOX,
+    public static final Set<EquipmentShape.Kind> SIMULATOR_SHAPE = Set.copyOf(EnumSet.of(
+            EquipmentShape.Kind.MOTOR, EquipmentShape.Kind.GENERATOR, EquipmentShape.Kind.GEARBOX,
             EquipmentShape.Kind.FLUID_CONVERTER, EquipmentShape.Kind.GAS_CONVERTER, EquipmentShape.Kind.SUBSTATION));
 
     /** The ids of the mod's other items that need something to work (a {@code .needs} line beside their {@code .serves}). */
@@ -114,9 +113,27 @@ public final class EquipmentInfo {
         return null;
     }
 
-    /** The page lines of one of the mod's other items: its {@code .serves}, and its {@code .needs} where it needs something. */
+    /** The description keys the Field Guide's Items tab and JEI show for the item {@code itemId}: a reference item's page, else its own lines. */
+    public static List<String> descriptionKeys(String itemId) {
+        var kind = kindOf(itemId);
+        return kind == null ? itemPageKeys(itemId) : pageKeys(kind);
+    }
+
+    /** The heading a description line stands under ({@code function}, {@code needs}, {@code use}, {@code place}), or null for none. */
+    public static @Nullable String heading(String key) {
+        return switch (key.substring(key.lastIndexOf('.') + 1)) {
+            case "serves" -> "function";
+            case "needs" -> "needs";
+            case "use" -> "use";
+            case "place" -> "place";
+            default -> null;
+        };
+    }
+
+    /** The shared Field Guide and JEI description keys for an ordinary item. */
     public static List<String> itemPageKeys(String itemId) {
-        var serves = "tutorial.icheme.item." + itemId + ".serves";
-        return ITEMS_THAT_NEED.contains(itemId) ? List.of(serves, "tutorial.icheme.item." + itemId + ".needs") : List.of(serves);
+        var key = "tutorial.icheme.item." + itemId;
+        if (itemId.equals("pipe_laying_tool")) return List.of(key + ".serves", key + ".use");
+        return ITEMS_THAT_NEED.contains(itemId) ? List.of(key + ".serves", key + ".needs") : List.of(key + ".serves");
     }
 }
