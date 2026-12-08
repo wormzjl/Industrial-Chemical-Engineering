@@ -134,7 +134,7 @@ F2, F4 and F12 fixed in their stages (all small); F3 chosen by the owner.
 | F5 | Fixed: a clamp booked as MINT; then its mirror, a generator's return credited to its account (RETURNED), decided after this review | WP7 `d3ece924e`, `a75a745dc`, `4c1bd1f22` |
 | F6 | Fixed: the burner burns what its firing asks | WP4 `07eb3823a` |
 | F7 | Fixed in FORMATS.md | WP11 `aa98db466` |
-| F8 | Fixed (comments) | WP7 `d3ece924e` |
+| F8 | Fixed (`TowerControls`' class comment; `TowerUnit` unchanged) | WP7 `d3ece924e` |
 | F9 | Fixed: the refusal names the drum set on a boiler | WP8 `3c88df299` |
 | F10 | Owner note: κ slow | README open items |
 | F11 | Falls away with F1's fix (the port's kind no longer read by slot) | WP7 `d3ece924e` |
@@ -145,4 +145,28 @@ F2, F4 and F12 fixed in their stages (all small); F3 chosen by the owner.
 | F16 | Owner note: the makeup pump's 4.3 kW not drawn | README open items |
 
 Verified by the threads' targeted runs, the final lane at `4c1bd1f22` and the second lane's selected reruns, and read
-by the main thread at each merge. A Fable re-read of the fixes follows below when it is in.
+by the main thread at each merge.
+
+## Fable re-read of the fixes (2026-12-09, `0d6606a6c..f14dfbd16`, `src/main` without `lang/`; read only)
+
+Verdict: no blocker. F1 to F9 and F11 to F14 closed (read); F5's mirror closes moles, energy and tags for the boiler and
+the desalter (the energy is the booking's signed sum; components netted per booking, so no double credit with MINT; tag
+directions as `TagTransport`). Saves, formats and the engine schedule untouched by the fixes. Whether a generator port
+books reverse flow in a sound run is not settled: no run has logged RETURNED.
+
+| Id | Severity | Where | Defect (read unless marked) | Disposition |
+|---|---|---|---|---|
+| G1 | important, latent | `TowerCut.java:275,290`; `TowerUnit.java:26-28`; `TowerControls.java:69` | A net return at the makeup-give port makes `run.given` negative; `TowerUnit.State` then throws on save, uncaught on the booking path. Reaching it needs the basin above the makeup generator's 5 bar (candidate) | WP7: `given` signed in the state stage, the level law on the signed net volume, a return test |
+| G2 | important by rule | `BoilerCut.java:425,451`; `DesalterCut.java:552,583`; `TowerCut.java:239,273` | A return's solids are debited from the generator's account instead of credited (up to 2 S, no record); only on a return | WP7: solids by direction in one `PortAccounts` helper |
+| G3 | minor | `BoilerCut.java:246`; `DesalterCut.java:304` | The cycle's own clamps (`moved`) book no MINT | WP7: to `topology.minted` |
+| G4 | minor | `WorldTopologyLedger.java:707-713`; `PortAccounts.java:164-168,196` | `minted` carries moles only; a clamp's tags and a void's back-flow tags have no record (both counters 0 in every run, reported) | Owner note |
+| G5 | minor | `BoilerCut.java:379-387,403-409`; `FluidFacts.java:1113-1118` | The steam and blowdown islands name the FUEL account's compounds (solver cost, no conservation error) | Owner note |
+| G6 | minor (cleanup) | `BoilerCut`, `DesalterCut`, `TowerCut`, `PortAccounts` | Methods dead since F1, orphaned javadoc, `HELD_CYCLES`' javadoc | WP7: removed |
+| G7 | note | `ColumnOperation.java:1964-1976,2013`; `Stills.java:563` | The column and the still are not on `give` and `tagsMoved` | Later package (owner note) |
+| G8 | note | `PortAccounts.java:164-168,196-197` | The mirror also acts in normal runs: an account-row debt at a void, a generator giving a debt, now with the right sign. Final lane after the mirror: chain-100 exact, GameTests green, campaign as 0.41.0 (reported) | Stated here |
+| G9 | note | `TowerCut.java:326-333` | A makeup held by F2's bound raises no alarm | Owner note |
+| G10 | note | `BoilerOperation.java:342-343` | Option 1's cap: a feed above saturation at the set (10 bar, 200 °C) raises Q/1926 against the cap's Q/2015, 4.6 % of the duty left in the drum | Owner note (option 1's stated limit) |
+| G11 | note | `Placement.java:305-308`; `StructureRegistration.java:347,761` | F14's refusal is uncaught on the structure refresh; no refresh flips a unit today | None now |
+
+Not covered: anything that needs a run; whether a port's valve passes a reverse drive; the desalter's and tower's
+return branches and the dry-island growth path have no run or test; the alarm and channel reader; `lang/`, GUI, models.
