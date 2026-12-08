@@ -66,10 +66,12 @@ package com.wormzjl.icheme.network;
  * {@code WallEdit}) was removed in the same batch. A built vessel's plant-sheet tile names each nozzle port's direction.
  * {@code icheme-40} carries an alarm beacon's horn sound ({@code AlarmSound}, by name) in {@code alarm_edit}'s settings and the
  * beacon's settings view.
+ * {@code icheme-41} carries a kettle's service ({@code EquipmentShape.Service}, by ordinal) last in the constructor's design
+ * ({@code equipment_constructor}).
  */
 public final class NetworkProtocol {
     /** The version every registrar of the mod carries. */
-    public static final String VERSION = "icheme-40";
+    public static final String VERSION = "icheme-41";
 
     private NetworkProtocol() {
     }
