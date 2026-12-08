@@ -81,6 +81,8 @@ final class Certificates {
     }
     /** A new dependency plan supersedes the previous plan's qualifying intervals and any horizon comparison. */
     void inputsChanged(Island island) {
+        // The evidence is saved (the island's streak): dropping it changes what a checkpoint records.
+        if(island.lastInterval!=null||island.streak!=0||island.revalidating!=null)island.touch();
         if(island.revalidating!=null)island.certifiedSince=-1;
         island.revalidating=null;island.lastInterval=null;island.streak=0;island.evidence=null;
     }

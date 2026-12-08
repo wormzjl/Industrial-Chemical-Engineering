@@ -209,4 +209,37 @@ class CorrosionStandardTest {
         assertEquals(8.32, alone.ph(), .005, "110 mg/kg of hardness alone");
         assertEquals(0, CorrosionLaw.rate(Mechanism.ACID_CHLORIDE, alone), 0, "above the onset: no attack");
     }
+
+    /**
+     * Batch 2026-12-04-steam-generation, Q7 B: the acid chloride attack needs strong acid after the water's caustic and base.
+     * With the mod's Kw (one slope, 6710 K) neutral water reads pH 5.33 at 180 C and 4.90 at 250 C, under the 5.5 onset; the
+     * pH reading stays, the rate is 0 (0.42 and 0.59 mm/y before). Ammonia at or above the acid nets it to 0: no attack. A
+     * trace of net acid brings the attack back at the pH's rate.
+     */
+    @Test
+    void hotNeutralWaterReadsItsPhButDrawsNoAcidChlorideAttack() {
+        var zero = new double[4];
+        var s = new CorrosionStandard(WET_MOLAR, WET_FORMULAS, zero, zero, zero);
+        double water = 1 / 18.015e-3;
+        double[] pure = {0, 0, 0, water};
+        for (double[] at : new double[][]{{453.15, 5.33}, {523.15, 4.90}}) {
+            double kelvin = at[0], kw = 1e-14 * Math.exp(-6710 * (1 / kelvin - 1 / 298.15));
+            var d = s.digest(pure, kelvin, 2e6, null, pure, null, null, kw, 0, 0, 0);
+            assertEquals(at[1], d.ph(), .005, "the hot neutral reading stays at " + kelvin);
+            assertFalse(d.strongAcid(), "no acid");
+            assertEquals(0, CorrosionLaw.rate(Mechanism.ACID_CHLORIDE, d), 0, "under the onset, no acid: no attack at " + kelvin);
+            var before = new CorrosionDigest(d.temperature(), d.wet(), d.oil(), d.sulfur(), d.acid(), d.h2s(), d.co2(), d.so2(), d.nh3(), d.o2(), d.h2(), d.ph(), d.steam());
+            System.out.printf(java.util.Locale.ROOT, "Q7B %.2f K: pH %.4f, rate before %.4f mm/y, after 0%n", kelvin, d.ph(), CorrosionLaw.rate(Mechanism.ACID_CHLORIDE, before));
+            assertEquals(kelvin < 500 ? .42 : .59, CorrosionLaw.rate(Mechanism.ACID_CHLORIDE, before), .005, "the law on the pH alone (before Q7 B)");
+            double acid = 1e-3;
+            double[] sour = {acid, 2 * acid, 0, water};
+            var netted = s.digest(sour, kelvin, 2e6, null, sour, null, null, kw, 0, 0, 0);
+            assertFalse(netted.strongAcid(), "the ammonia takes the acid");
+            assertEquals(0, CorrosionLaw.rate(Mechanism.ACID_CHLORIDE, netted), 0);
+            double[] acidic = {acid, 0, 0, water};
+            var hot = s.digest(acidic, kelvin, 2e6, null, acidic, null, null, kw, 0, 0, 0);
+            assertTrue(hot.strongAcid());
+            assertTrue(CorrosionLaw.rate(Mechanism.ACID_CHLORIDE, hot) > 0, "net acid: the attack at its pH");
+        }
+    }
 }

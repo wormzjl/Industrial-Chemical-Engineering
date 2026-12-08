@@ -18,7 +18,8 @@ import com.wormzjl.icheme.science.math.DeterministicMath;
  * <li><b>M7 aerated water</b>, wet with O2: {@code 0.25 min(2, p_O2/0.21) 2^((min(T, 353) − 298)/30)}; air-saturated at
  * 35 °C: 0.32.</li>
  * <li><b>M12 acid chloride</b> (batch 2026-11-16-solute-reaction-system, WP5), wet at {@code pH ≤ 5.5}:
- * {@code min(25, 2.5 · 10^(−0.35 (pH − 2.25))) · 2^((min(T, 366) − 311)/55)}; pH 2.25: 2.5 at 38 °C, 5 at 93 °C.</li>
+ * {@code min(25, 2.5 · 10^(−0.35 (pH − 2.25))) · 2^((min(T, 366) − 311)/55)}; pH 2.25: 2.5 at 38 °C, 5 at 93 °C. Only where the water holds strong acid after its caustic and base
+ * ({@link CorrosionDigest#strongAcid}, batch 2026-12-04-steam-generation, Q7 B): hot neutral water draws none.</li>
  * <li><b>M13 under the salt</b> ({@link #underSalt}): 2.5 on a heat side whose wall holds salt and whose colder end's
  * vapour holds water.</li>
  * </ul>
@@ -112,7 +113,7 @@ public final class CorrosionLaw {
             }
             case ACID_CHLORIDE -> {
                 double ph = d.ph();
-                if (!d.wet() || !(ph <= CHLORIDE_ONSET_PH)) yield 0;
+                if (!d.wet() || !d.strongAcid() || !(ph <= CHLORIDE_ONSET_PH)) yield 0;
                 double r0 = Math.min(CHLORIDE_CAP, CHLORIDE_RATE * DeterministicMath.pow(10, -CHLORIDE_DECADE * (ph - CHLORIDE_PH)));
                 yield r0 * DeterministicMath.pow(2, (Math.min(t, CHLORIDE_TOP) - CHLORIDE_REFERENCE) / CHLORIDE_DOUBLING);
             }

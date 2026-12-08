@@ -205,6 +205,7 @@ public final class SizingPage {
             case FlareSizing.Size f -> "flare";
             case ChimneySizing.Size c -> "chimney";
             case com.wormzjl.icheme.science.flowsheet.sizing.DesalterSizing.Size d -> "desalter";
+            case com.wormzjl.icheme.science.flowsheet.sizing.SteamGeneratorSizing.Size b -> "shell_boiler";
             case StillSizing.Size s -> "batch_still";
             case TurbineSizing.Size s -> "steam_turbine";
             case ExchangerSizing.Size e -> e.kettle() ? "kettle" : "exchanger";
@@ -330,6 +331,7 @@ public final class SizingPage {
             case com.wormzjl.icheme.science.flowsheet.sizing.PrimeMoverSizing.Size m -> x.text("sizing.size.prime_mover", com.wormzjl.icheme.science.equipment.UnitDesign.primeMoverModel(m.shape()).name());
             case FlareSizing.Size f -> x.text("sizing.size.flare", SheetUnits.number(2, f.tip()));
             case ChimneySizing.Size c -> x.text("sizing.size.chimney", SheetUnits.number(2, c.diameter()), c.height());
+            case com.wormzjl.icheme.science.flowsheet.sizing.SteamGeneratorSizing.Size b -> x.text("sizing.size.shell_boiler", SheetUnits.number(2, b.rating() / 1e6));
             case com.wormzjl.icheme.science.flowsheet.sizing.DesalterSizing.Size d -> x.text("sizing.size.desalter", SheetUnits.number(1, d.diameter()), d.length());
             case StillSizing.Size s -> x.text("sizing.size.still", SheetUnits.number(0, s.pot()));
             case TurbineSizing.Size s -> x.text("sizing.size.turbine", SheetUnits.number(0, s.power()), s.steam().name(), SheetUnits.number(0, s.exhaust()));
@@ -367,7 +369,7 @@ public final class SizingPage {
                 new Column.Buttons(List.of(Door.position(KEY + "view/0", x.text("sizing.units"), state.view == View.UNITS), Door.position(KEY + "view/1", x.text("sizing.lines"), state.view == View.LINES))),
                 new Column.Buttons(List.of(Door.position(KEY + "view/2", x.text("sizing.pressure"), state.view == View.PRESSURE), Door.position(KEY + "view/3", x.text("sizing.build"), state.view == View.BUILD)))));
         rows.add(Door.group(x.text("sizing.design"), Door.entry(KEY + "design_flow", x.text("sizing.design_flow"), "%"), Door.entry(KEY + "line_length", x.text("sizing.line_length"), "m"),
-                Door.entry(KEY + "pa_fall", x.text("sizing.pa_fall"), "K")));
+                Door.entry(KEY + "pa_fall", x.text("sizing.pa_fall"), "K"), Door.entry(KEY + "water_hardness", x.text("sizing.water_hardness"), "mg/kg")));
         var sized = sized(x);
         if (sized == null) return rows;
         switch (state.view) {
@@ -422,6 +424,7 @@ public final class SizingPage {
             case com.wormzjl.icheme.science.flowsheet.sizing.VacuumPumpSizing.Size v -> group.add(Door.entry(KEY + "size/model", x.text("sizing.model"), ""));
             case com.wormzjl.icheme.science.flowsheet.sizing.PrimeMoverSizing.Size m -> group.add(Door.entry(KEY + "size/model", x.text("sizing.model"), ""));
             case FlareSizing.Size f -> group.add(Door.entry(KEY + "size/tip", x.text("sizing.tip"), "m"));
+            case com.wormzjl.icheme.science.flowsheet.sizing.SteamGeneratorSizing.Size b -> group.add(Door.entry(KEY + "size/rating", x.text("sizing.boiler_rating"), "MW"));
             case com.wormzjl.icheme.science.flowsheet.sizing.DesalterSizing.Size d -> {
                 group.add(Door.entry(KEY + "size/diameter", x.text("sizing.diameter"), "m"));
                 group.add(Door.entry(KEY + "size/length", x.text("sizing.length"), "m"));
@@ -644,6 +647,7 @@ public final class SizingPage {
         values.put(KEY + "design_flow", SheetUnits.number(0, basis.designFlow() * 100));
         values.put(KEY + "line_length", SheetUnits.number(0, basis.lineLength()));
         values.put(KEY + "pa_fall", SheetUnits.number(0, basis.paFall()));
+        values.put(KEY + "water_hardness", SheetUnits.number(0, basis.waterHardness() * 1e6));
         var sized = sized(x);
         if (sized == null) return values;
         String unit = unit(state, sized);
@@ -655,6 +659,7 @@ public final class SizingPage {
                 case com.wormzjl.icheme.science.flowsheet.sizing.VacuumPumpSizing.Size v -> values.put(KEY + "size/model", Integer.toString(v.model()));
                 case com.wormzjl.icheme.science.flowsheet.sizing.PrimeMoverSizing.Size m -> values.put(KEY + "size/model", Integer.toString(m.model()));
                 case FlareSizing.Size f -> values.put(KEY + "size/tip", SheetUnits.number(2, f.tip()));
+                case com.wormzjl.icheme.science.flowsheet.sizing.SteamGeneratorSizing.Size b -> values.put(KEY + "size/rating", SheetUnits.number(2, b.rating() / 1e6));
                 case com.wormzjl.icheme.science.flowsheet.sizing.DesalterSizing.Size d -> {
                     values.put(KEY + "size/diameter", SheetUnits.number(1, d.diameter()));
                     values.put(KEY + "size/length", Integer.toString(d.length()));
@@ -714,13 +719,17 @@ public final class SizingPage {
         try {
             switch (key) {
                 case "design_flow" -> {
-                    if (value != null) x.editor().sizing(facts.with(new DesignBasis(value / 100, basis.lineLength(), basis.paFall())), step);
+                    if (value != null) x.editor().sizing(facts.with(new DesignBasis(value / 100, basis.lineLength(), basis.paFall(), basis.waterHardness())), step);
                 }
                 case "line_length" -> {
-                    if (value != null) x.editor().sizing(facts.with(new DesignBasis(basis.designFlow(), value, basis.paFall())), step);
+                    if (value != null) x.editor().sizing(facts.with(new DesignBasis(basis.designFlow(), value, basis.paFall(), basis.waterHardness())), step);
                 }
                 case "pa_fall" -> {
-                    if (value != null) x.editor().sizing(facts.with(new DesignBasis(basis.designFlow(), basis.lineLength(), value)), step);
+                    if (value != null) x.editor().sizing(facts.with(new DesignBasis(basis.designFlow(), basis.lineLength(), value, basis.waterHardness())), step);
+                }
+                // The sheet's water hardness, mg/kg (batch 2026-12-04-steam-generation WP9).
+                case "water_hardness" -> {
+                    if (value != null) x.editor().sizing(facts.with(basis.withWaterHardness(value / 1e6)), step);
                 }
                 default -> typed(x, state, key, value, step);
             }
@@ -775,6 +784,7 @@ public final class SizingPage {
             case com.wormzjl.icheme.science.flowsheet.sizing.VacuumPumpSizing.Size v -> field.equals("model") ? new com.wormzjl.icheme.science.flowsheet.sizing.VacuumPumpSizing.Size(v.type(), whole) : null;
             case com.wormzjl.icheme.science.flowsheet.sizing.PrimeMoverSizing.Size m -> field.equals("model") ? new com.wormzjl.icheme.science.flowsheet.sizing.PrimeMoverSizing.Size(m.family(), whole, m.coil()) : null;
             case FlareSizing.Size f -> field.equals("tip") ? new FlareSizing.Size(value) : null;
+            case com.wormzjl.icheme.science.flowsheet.sizing.SteamGeneratorSizing.Size b -> field.equals("rating") ? new com.wormzjl.icheme.science.flowsheet.sizing.SteamGeneratorSizing.Size(value * 1e6) : null;
             case com.wormzjl.icheme.science.flowsheet.sizing.DesalterSizing.Size d -> switch (field) {
                 case "diameter" -> new com.wormzjl.icheme.science.flowsheet.sizing.DesalterSizing.Size(value, d.length());
                 case "length" -> new com.wormzjl.icheme.science.flowsheet.sizing.DesalterSizing.Size(d.diameter(), whole);

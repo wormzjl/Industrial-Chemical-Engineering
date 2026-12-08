@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "id": "hardness_in_water",
+  "revision": "hardness_in_water-r1",
+  "source": "Hardness in free water neutralises hydrogen chloride at once (batch 2026-12-04-steam-generation, plan 3.1a, acid neutralisation as a reaction record): 2 HCl per CaCO3, 0.10009 / 2 / 0.035453 = 1.41159 kg of hardness as calcium carbonate per kg chlorine; the chloride stays dissolved as calcium chloride, so the salt's chlorine is the acid chloride's (ratio 1). No carbon dioxide made. caustic_in_water sorts first and takes the acid first.",
+  "uses": [
+    {
+      "tag": "acid_chloride",
+      "ratio": 1
+    },
+    {
+      "tag": "hardness",
+      "ratio": 1.4115871717485122
+    }
+  ],
+  "makes": [
+    {
+      "tag": "salt",
+      "ratio": 1,
+      "placement": "same"
+    }
+  ],
+  "law": {
+    "type": "transfer",
+    "at_once": true
+  },
+  "window": {
+    "free_water": "required"
+  },
+  "sites": [
+    "vessel",
+    "heat_side",
+    "column_bottom"
+  ],
+  "enthalpy": "none"
+}

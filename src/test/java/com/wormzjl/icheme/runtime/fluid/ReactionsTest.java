@@ -610,4 +610,37 @@ class ReactionsTest {
         dryRig.book(result(dry, List.of()));
         assertEquals(List.of(), dryRig.plan().washes(pipe), "a dry side washes nothing");
     }
+
+    // Batch 2026-12-04-steam-generation, plan 3.1a: hardness in free water neutralises hydrogen chloride at once as salt,
+    // 1.41159 kg of hardness (as CaCO3) per kg of chlorine; caustic_in_water sorts first and takes the acid first; a water
+    // with hardness and no acid gets no at-once record (the record's first used tag is the acid).
+    @Test void hardnessInWaterTakesTheAcidAfterTheCausticAndKeepsTheChlorine() {
+        double ratio = RECORDS.get(record("hardness_in_water")).uses().get(1).ratio(), soda = RECORDS.get(record("caustic_in_water")).uses().get(1).ratio();
+        int acid = tag("acid_chloride"), hardness = tag("hardness"), caustic = tag("caustic"), salt = tag("salt");
+        var state = crude(330, 3e5, .3, .3);
+        // {acid, hardness, caustic}, kg on the water: hardness short, acid short, and caustic with hardness.
+        for (double[] amounts : new double[][]{{1e-3, 1e-3, 0}, {1e-3, 3e-3, 0}, {1e-3, 1e-3, 4e-4}}) {
+            var graph = new PassiveNetwork(List.of(node(VESSEL, state, NodeKind.RESERVOIR,
+                    stock(state, "acid_chloride", water, amounts[0], "hardness", water, amounts[1], "caustic", water, amounts[2]))), List.of());
+            var rig = new Rig(List.of(vessel()), graph);
+            var first = solve(graph, 5, rig.plan());
+            rig.book(first);
+            assertEquals(List.of(record("caustic_in_water"), record("hardness_in_water")), rig.plan().atOnce(VESSEL), "free water with acid: both, in the catalog's order");
+            var start = held(first.graph(), VESSEL);
+            var end = held(solve(first.graph(), 5, rig.plan()).graph(), VESSEL);
+            double byCaustic = Math.min(start.total(acid), start.total(caustic) / soda);
+            double byHardness = Math.min(start.total(acid) - byCaustic, start.total(hardness) / ratio);
+            assertEquals(start.total(caustic) - byCaustic * soda, end.total(caustic), 1e-15, "the caustic first");
+            assertEquals(start.total(hardness) - byHardness * ratio, end.total(hardness), 1e-15, "then the hardness, by its ratio");
+            assertEquals(start.total(acid) - byCaustic - byHardness, end.total(acid), 1e-15, "the acid left");
+            assertTrue(end.total(acid) == 0 || end.total(hardness) == 0, "only the excess of one reactant");
+            assertEquals(start.total(salt) + byCaustic + byHardness, end.total(salt), 1e-15, "salt by the chlorine");
+            double chlorine = start.total(acid) + start.total(salt);
+            assertEquals(chlorine, end.total(acid) + end.total(salt), 1e-15 * chlorine, "chlorine exact");
+        }
+        var alone = new PassiveNetwork(List.of(node(VESSEL, state, NodeKind.RESERVOIR, stock(state, "hardness", water, 1e-3, "acid_chloride", water, 0.0))), List.of());
+        var rig = new Rig(List.of(vessel()), alone);
+        rig.book(solve(alone, 5, rig.plan()));
+        assertEquals(List.of(), rig.plan().atOnce(VESSEL), "hardness without acid: no at-once record");
+    }
 }

@@ -31,7 +31,7 @@ class MaterialReactionTest {
         // (old list: the seventeen records without them; then 25). T1: the thermal cracking law (old list: the 25 records; now 26). T4: eight accounts and nine cracking steps (old list: the 26; now 43).
         assertEquals(List.of("ammonia_ionisation","ammonium_chloride","asphaltene_reaction","butene_1_account","carbon_dioxide_account","carbon_dioxide_gasification","carbon_hydrogasification",
                         "carbon_monoxide_account","carbon_oxidation","carbon_steam_gasification","caustic_in_water","caustic_on_oil",
-                        "chloride_hydrolysis","core_coking","ethane_account","ethane_dehydrogenation","ethylene_account","hydrogen_account","hydrogen_chloride_ionisation","hydrogen_oxidation","isobutane_account","isobutane_dehydrogenation","isobutane_to_propylene","isobutene_account","methane_account","methane_partial_oxidation",
+                        "chloride_hydrolysis","core_coking","ethane_account","ethane_dehydrogenation","ethylene_account","hardness_in_water","hydrogen_account","hydrogen_chloride_ionisation","hydrogen_oxidation","isobutane_account","isobutane_dehydrogenation","isobutane_to_propylene","isobutene_account","methane_account","methane_partial_oxidation",
                         "methane_steam_reforming","n_butane_account","n_butane_dehydrogenation","n_butane_to_ethylene","n_butane_to_ethylene_hydrogen","n_butane_to_propylene",
                         "oxygen_account","propane_account","propane_dehydrogenation","propane_to_ethylene","propylene_account","resin_reaction","surface_coking","thermal_cracking","water_account","water_gas_shift","water_ionisation"),
                 CATALOG.reactions().stream().map(Reaction::id).toList(),"sorted by id");
@@ -39,7 +39,8 @@ class MaterialReactionTest {
         for(var r:CATALOG.reactions()){
             String revision=r.id().equals("core_coking")?"-r3":r.id().equals("surface_coking")||r.id().equals("ammonium_chloride")||r.id().equals("asphaltene_reaction")||r.id().equals("resin_reaction")?"-r2":"-r1";
             assertEquals(r.id()+revision,r.revision(),"surface_coking at r2 since WP4s's law, core_coking at r3 since T2 took its heat away, ammonium_chloride since its solid (WP4d-4), the asphaltenes' and resins' records since they make cracked (T2)");
-            assertTrue(r.source().contains("batch 2026-11-16-solute-reaction-system"),r.id());
+            // Steam generation (plan 3.1a): hardness_in_water names its own batch (old assertion: every record names the solute batch).
+            assertTrue(r.source().contains(r.id().equals("hardness_in_water")?"batch 2026-12-04-steam-generation":"batch 2026-11-16-solute-reaction-system"),r.id());
         }
         // The heat: none states one per kg made since T2 (old: core_coking 0.5 MJ per kg of coke fines, D-r11 of WP4c): the
         // thermal cracking law books the cracking heat, per mole made (owner's X4).
@@ -61,6 +62,15 @@ class MaterialReactionTest {
             assertEquals(id.equals("caustic_on_oil")?new Reaction.Window(0,true,false,false):new Reaction.Window(0,false,true,false),r.window());
             assertEquals(ALL,r.sites());
         }
+        // Batch 2026-12-04-steam-generation, plan 3.1a: hardness in free water, 2 HCl per CaCO3; acid_chloride first, so a water
+        // without acid takes no term.
+        var hard=record("hardness_in_water");
+        assertEquals(new Reaction.Transfer(true),hard.law());
+        assertEquals(List.of(new Reaction.Use("acid_chloride",1),new Reaction.Use("hardness",.10009/2/.035453)),hard.uses());
+        assertEquals(1.41159,hard.uses().get(1).ratio(),5e-6,"the plan's 1.41159");
+        assertEquals(.10009/2/.035453,CATALOG.tag("hardness").orElseThrow().molarMass()/2/CATALOG.tag("acid_chloride").orElseThrow().molarMass(),1e-15,"by the tags' molar masses");
+        assertEquals(List.of(new Reaction.Make("salt",1,Placement.SAME)),hard.makes(),"chlorine kept");
+        assertEquals(new Reaction.Window(0,false,true,false),hard.window());assertEquals(ALL,hard.sites());
         // The two tags count kg of chlorine and kg of sodium hydroxide.
         assertEquals(CAUSTIC,CATALOG.tag("caustic").orElseThrow().molarMass()/CATALOG.tag("hydrolysable_chloride").orElseThrow().molarMass(),1e-15);
         assertEquals(CATALOG.tag("salt").orElseThrow().molarMass(),CATALOG.tag("acid_chloride").orElseThrow().molarMass(),"both count chlorine");

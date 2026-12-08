@@ -41,7 +41,9 @@ public final class UnitDoors {
     enum Quantity {
         PRESSURE, TEMPERATURE, MEGAWATT, PLAIN, LENGTH,
         /** A volume stored in m³, shown in litres; a time stored in s, shown in hours; a share stored 0 to 1, shown in percent. */
-        LITRES, HOURS, PERCENT
+        LITRES, HOURS, PERCENT,
+        /** A mass flow, kg/s; a content stored in kg per kg, shown in mg/kg (batch 2026-12-04-steam-generation WP9). */
+        MASS_FLOW, CONTENT
     }
 
     private UnitDoors() {
@@ -98,6 +100,8 @@ public final class UnitDoors {
                 case LITRES -> trim(1000 * value);
                 case HOURS -> trim(value / 3600);
                 case PERCENT -> trim(100 * value);
+                case MASS_FLOW -> trim(value);
+                case CONTENT -> trim(1e6 * value);
             });
             return Door.entry(field, label, symbol(quantity, field, u));
         }
@@ -143,6 +147,8 @@ public final class UnitDoors {
             case LITRES -> "L";
             case HOURS -> "h";
             case PERCENT -> "%";
+            case MASS_FLOW -> "kg/s";
+            case CONTENT -> "mg/kg";
         };
     }
 
@@ -213,6 +219,26 @@ public final class UnitDoors {
             readings.add(Door.meter(x.text("door.tower.fan_power"), r.reading(CoolingTowerUnit.FAN_POWER, 1e3, 1), "kW"));
         }
         r.readings(readings.toArray(Column.Row[]::new));
+        // The basin's water treatment (batch 2026-12-04-steam-generation WP9, plan 3.8): its blowdown target and what it asks.
+        r.group("treatment", r.entry(CoolingTowerUnit.TDS, x.text("door.tds_target"), Quantity.CONTENT, CoolingTowerUnit.TDS_DEFAULT),
+                Door.meter(x.text("door.makeup"), r.reading(CoolingTowerUnit.MAKEUP, 1, 2), "kg/s"),
+                Door.meter(x.text("door.blowdown"), r.reading(CoolingTowerUnit.BLOWDOWN, 1, 2), "kg/s"),
+                Door.meter(x.text("door.cycles"), r.reading(CoolingTowerUnit.CYCLES, 1, 2), ""));
+    }
+
+    /**
+     * A boiler drum's rows (WP9): its pressures and blowdown target, then what the run read: the steam, feed and blowdown, the
+     * drum water's dissolved solids and the scale's growth.
+     */
+    private static void drum(Rows r, SheetContext x) {
+        double delivery = r.number("delivery");
+        if (Double.isNaN(delivery)) delivery = com.wormzjl.icheme.science.flowsheet.unit.SteamDrum.DELIVERY;
+        r.group("drum", r.entry("delivery", x.text("door.delivery_pressure"), Quantity.PRESSURE, com.wormzjl.icheme.science.flowsheet.unit.SteamDrum.DELIVERY),
+                r.entry("pressure", x.text("door.drum_pressure"), Quantity.PRESSURE, delivery + com.wormzjl.icheme.science.fluid.network.BoilerLaws.SET_GAP),
+                r.entry("tds", x.text("door.tds_target"), Quantity.CONTENT, com.wormzjl.icheme.science.fluid.network.BoilerLaws.TDS_DEFAULT));
+        r.group("drum_readings", Door.meter(x.text("door.steam"), r.reading("steam", 1, 3), "kg/s"), Door.meter(x.text("door.feedwater"), r.reading("feed", 1, 3), "kg/s"),
+                Door.meter(x.text("door.blowdown"), r.reading("blowdown", 1, 3), "kg/s"), Door.meter(x.text("door.drum_tds"), r.reading("tds", 1e-6, 0), "mg/kg"),
+                Door.meter(x.text("door.feed_hardness"), r.reading("feed_hardness", 1e-6, 0), "mg/kg"), Door.meter(x.text("door.scale_growth"), r.reading("scale", 1. / 3600, 3), "kg/h"));
     }
 
     /** The door of {@code id}, whose type has a door here: every lit unit but the column, which {@link ColumnDoors} builds. */
@@ -265,6 +291,12 @@ public final class UnitDoors {
                 r.readings(Door.meter(x.text("door.temperature"), Reader.of(x, id).temperature(u), u.temperature().symbol()), Door.meter(x.text("door.pressure"), Reader.of(x, id).pressure(u), u.pressure().symbol()));
             }
             case "desalter" -> DesalterDoor.design(r, x, id);
+            // The shell boiler (batch 2026-12-04-steam-generation WP9): the steam its feed is set to, then the drum.
+            case "shell_boiler" -> {
+                r.group("set_point", r.entry("steam", x.text("door.steam_target"), Quantity.MASS_FLOW, com.wormzjl.icheme.science.flowsheet.unit.ShellBoilerUnit.STEAM_DEFAULT));
+                drum(r, x);
+                r.readings(Door.meter(x.text("door.duty"), r.reading("heat", 1e6, 2), "MW"));
+            }
             case "storage_tank" -> {
                 r.group("pressure", r.entry("ambient", x.text("door.ambient"), Quantity.PRESSURE));
                 heat(r);
@@ -283,6 +315,11 @@ public final class UnitDoors {
                 if (sized(x, unit)) r.group("drops_flow", drop(r, x, "tube_drop", "door.tube"), kettle ? r.entry("shell_drop", x.text("door.shell"), Quantity.PRESSURE) : drop(r, x, "shell_drop", "door.shell"));
                 else r.group("drops", r.entry("tube_drop", x.text("door.tube"), Quantity.PRESSURE), r.entry("shell_drop", x.text("door.shell"), Quantity.PRESSURE));
                 r.readings(Door.meter(x.text("door.duty"), r.reading("duty", 1e6, 2), "MW"), Door.meter(x.text("door.approach"), r.reading("approach", 1, 1), "K"), Door.meter(x.text("door.area_needed"), r.reading("area_needed", 1, 0), "m²"));
+                // A kettle's service (batch 2026-12-04-steam-generation WP9): in steam service its shell is a boiler drum.
+                if (kettle) {
+                    r.group("service", r.choice("service", "reboiler", "reboiler", "steam"));
+                    if (r.text("service", "reboiler").equals("steam")) drum(r, x);
+                }
                 if (unit.type().equals("exchanger") && view.tab == 0) glass = UnitGlass.heat(x, unit, HeatSides.Unit.EXCHANGER, HeatSides.Side.TUBE);
             }
             case "cooler" -> {
@@ -516,6 +553,8 @@ public final class UnitDoors {
             case LITRES -> value / 1000;
             case HOURS -> value * 3600;
             case PERCENT -> value / 100;
+            case MASS_FLOW -> value;
+            case CONTENT -> value / 1e6;
         }, step);
     }
 
