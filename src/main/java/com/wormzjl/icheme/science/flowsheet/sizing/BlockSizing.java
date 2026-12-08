@@ -193,6 +193,7 @@ final class BlockSizing {
             // an exchanger cools it with the sheet's stream or tower water.
             var load = pumparound.kettle() ? kettle(thermo, basis, scratch, hot, cooled, pumparound.steamPressure()) : sizing.water(id, ColumnUnit.pumparoundIn(pumparound), ColumnUnit.pumparoundOut(pumparound), hot, cooled);
             var cooler = exchanger(counted(entries.unit(member(id, PumparoundMember.name(pumparound.id(), PumparoundMember.COOLER))), counts.cooler(i)), load);
+            if (pumparound.kettle()) cooler = kettleRows(cooler, hot, cooled, thermo.model().saturationTemperature(pumparound.steamPressure()));
             out.put(member(id, PumparoundMember.name(pumparound.id(), PumparoundMember.COOLER)), cooler);
             var drawLine = memberLine(member(id, PumparoundMember.name(pumparound.id(), "draw")), hot, new Service.Ends(true, true), block.nozzle(EquipmentShape.Role.PUMPAROUND_DRAW, i + 1));
             var returnLine = memberLine(member(id, PumparoundMember.name(pumparound.id(), "return")), cooled, Service.Ends.OPEN, block.nozzle(EquipmentShape.Role.RETURN, i + 1));
@@ -243,6 +244,19 @@ final class BlockSizing {
         boiled[water] = duty / latent;
         return ExchangerSizing.Load.of(true, hot, cooled, thermo.atTemperature(saturation - POOL_BAND, pressure, boiled, SolidInventory.EMPTY),
                 thermo.atTemperature(saturation + POOL_BAND, pressure, boiled, SolidInventory.EMPTY), basis, thermo, scratch);
+    }
+
+    /**
+     * {@code cooler} with a pumparound kettle's two rows (WP6): its draw over T_sat, where the world's kettle takes any heat
+     * ({@link Limit#KETTLE_DRAW_APPROACH}), and its return over T_sat, the approach of the whole duty
+     * ({@link Limit#KETTLE_RETURN_APPROACH}). A size with no rating stays as it is.
+     */
+    static SizedUnit kettleRows(SizedUnit cooler, FlowStream hot, FlowStream cooled, double saturation) {
+        if (cooler.rating().readings().isEmpty()) return cooler;
+        var readings = new java.util.ArrayList<>(cooler.rating().readings());
+        readings.add(Limit.KETTLE_DRAW_APPROACH.read(hot.temperature() - saturation));
+        readings.add(Limit.KETTLE_RETURN_APPROACH.read(cooled.temperature() - saturation));
+        return new SizedUnit(cooler.size(), new Rating(readings, cooler.rating().values()));
     }
 
     /** How far under and over T_sat a pumparound kettle's pool is read, K: its liquid and its steam on either side of the plateau. */

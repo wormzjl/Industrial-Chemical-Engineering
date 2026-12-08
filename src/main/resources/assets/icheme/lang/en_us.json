@@ -3403,6 +3403,8 @@
   "gui.icheme.flowsheet.limit.exchanger_over_need": "Surface over the need",
   "gui.icheme.flowsheet.limit.exchanger_water_out": "Cooling water out",
   "gui.icheme.flowsheet.limit.kettle_flux": "Heat flux",
+  "gui.icheme.flowsheet.limit.kettle_draw_approach": "Draw over steam temperature",
+  "gui.icheme.flowsheet.limit.kettle_return_approach": "Return over steam temperature",
   "gui.icheme.flowsheet.limit.air_cooler_surface": "Bare surface",
   "gui.icheme.flowsheet.limit.air_cooler_outlet": "Approach to the air",
   "gui.icheme.flowsheet.limit.air_cooler_drop": "Air cooler pressure drop",

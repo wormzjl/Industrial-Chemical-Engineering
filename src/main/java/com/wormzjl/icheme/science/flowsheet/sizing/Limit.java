@@ -162,6 +162,12 @@ public enum Limit {
     EXCHANGER_OVER_NEED(SHOULD, most(100), "%", "This plan", SURPLUS),
     EXCHANGER_WATER_OUT(SHOULD, most(45), "°C", "[BLOG]", QUIET),
     KETTLE_FLUX(SHOULD, most(38), "kW/m²", "[ET]"),
+    /**
+     * A pumparound kettle (steam generation batch, plan section 3.5, WP6): its draw over its drum's T_sat, K, where the world's
+     * kettle takes any heat; and its return over T_sat, K, the approach that takes the whole duty.
+     */
+    KETTLE_DRAW_APPROACH(MUST, above(com.wormzjl.icheme.science.equipment.HeatSides.KETTLE_APPROACH), "K", "World: `ColumnOperation.kettleTakes`"),
+    KETTLE_RETURN_APPROACH(SHOULD, least(com.wormzjl.icheme.science.equipment.HeatSides.KETTLE_APPROACH), "K", "Steam generation plan, section 3.5"),
 
     /**
      * An air-then-water condenser's member that takes no duty, MW (C2): a trim below a receiver at the air's split or above it, or

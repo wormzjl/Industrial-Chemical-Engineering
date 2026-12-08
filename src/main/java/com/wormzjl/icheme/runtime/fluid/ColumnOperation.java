@@ -2223,7 +2223,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
      * transit less every owe and take dated after it, {@link #heatRead}'s arithmetic); {@code most}, what one cycle hands over at
      * the duty's rate, J (the lesser of {@code owed} and the rate asked over a cycle, {@link #owedOverSlice}: the side's share of
      * the last cycle's duty, plus a backlog over the hold); {@code draw}, the draw tray's temperature as the table in force
-     * solved it, K.
+     * solved it, K: the kettle's bound ({@link #kettleTakes}).
      */
     public record Due(double owed,double most,double draw) {}
     /**
@@ -2243,6 +2243,15 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         return new Due(due,Math.max(0,owedOverSlice(due,asked,seconds)),table.drawTemperature(utility.index()));
     }
     /**
+     * Whether the column that owes boiler {@code boiler} has cycled through online tick {@code tick} (WP6): the unit's cycle at
+     * the tick reads every owe dated at or before it. True where no running column owes it.
+     */
+    public boolean cycledThrough(long boiler,long tick) {
+        var served=utilitySides.get(PhysicalFluidTopology.sideIdentity(boiler));
+        var r=served==null?null:runs.get(served.unit());
+        return r==null||r.nextCycle>tick-fence();
+    }
+    /**
      * Boiler {@code boiler} took {@code joule} (J, at least 0) of its pumparound's heat at online tick {@code tick} (WP6): out of
      * the pair's transit, and one owe of its negative dated at the tick, as an outlet's booking makes ({@link #owe}), so a read
      * as of an earlier tick (a cycle's room, {@link #room}) gives it back. A column cycle waiting on the unit looks again.
@@ -2260,18 +2269,20 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         PortAccounts.keep(owed,Owed::tick,tick-fence()-KEEP_TICKS);
     }
     /**
-     * The kettle's approach, K (WP6, plan section 3.5): a kettle on a pumparound boils at T_sat, and takes the pumparound's heat
-     * only while T_sat plus this stands below its bound, the draw tray less {@link #APPROACH_KELVIN}.
+     * The kettle's approach, K (WP6, plan section 3.5, {@link com.wormzjl.icheme.science.equipment.HeatSides#KETTLE_APPROACH}): a
+     * kettle on a pumparound boils at T_sat, and takes the pumparound's heat only while T_sat plus this stands below its bound,
+     * the draw tray's temperature. One approach, the simulator's: the brief's "draw less the approach" against "T_sat plus the
+     * approach" took 5 K twice and let a 17 bar drum (T_sat 204.4 °C on the model) take a 220 °C draw (D2 B, the parent's to veto).
      */
-    static final double KETTLE_APPROACH=APPROACH_KELVIN;
+    static final double KETTLE_APPROACH=com.wormzjl.icheme.science.equipment.HeatSides.KETTLE_APPROACH;
     /**
      * What a kettle boiling at {@code saturation} (K) takes of {@code due} over one cycle, J (WP6): {@link Due#most}, or nothing
-     * while T_sat plus {@link #KETTLE_APPROACH} reaches the bound, the draw tray less {@link #APPROACH_KELVIN}. What it leaves stays
-     * owed: the pumparound's room fills, and the cycle books what it takes (PUMPAROUND_SHORT, a notice, by the cooler's rule).
+     * while T_sat plus {@link #KETTLE_APPROACH} reaches the bound, the draw tray's temperature. What it leaves stays owed: the
+     * pumparound's room fills, and the cycle books what it takes (PUMPAROUND_SHORT, a notice, by the cooler's rule).
      */
     public static double kettleTakes(@org.jetbrains.annotations.Nullable Due due,double saturation) {
         if(due==null||!(due.most()>0)||!Double.isFinite(saturation))return 0;
-        return saturation+KETTLE_APPROACH>=Math.max(1,due.draw()-APPROACH_KELVIN)?0:due.most();
+        return saturation+KETTLE_APPROACH>=due.draw()?0:due.most();
     }
     /** {@code u} with station {@code s}'s tags (by its port and index) set to {@code set} on the world tag axis (WP7a). */
     private ColumnUnit withTags(ColumnUnit u,ColumnUnit.Station s,TagSet set) {
