@@ -1,7 +1,8 @@
 # A flow valve above a filling tank holds its island (2026-12-08)
 
 **Status:** In progress since 2026-12-08. O4 is built and on the valve-law batch branch; the test world is green.
-Not on `main`: no final lane, no merge preparation yet.
+The merge is prepared (`MERGE_REVIEW.md`); the final lane is running. Not on `main`: the merge and the version are
+the owner's.
 
 Found by batch [2026-12-08-valve-law](../2026-12-08-valve-law/README.md): hold-fuzz seed 156 with a flow valve. The
 solver code is `main`'s (0.40.4), so the hold exists there; no stored campaign could reach it.
@@ -10,8 +11,9 @@ solver code is `main`'s (0.40.4), so the hold exists there; no stored campaign c
 
 - **The world:** a generator fills a tank through its liquid port. A flow valve stands on the line from a junction
   above into that tank's vapour port and points down. Above the junction is an empty tank.
-- **Expected:** the valve passes nothing upward. The tank's pressure rises to about 2.3 to 2.4 bar and the fill
-  stops. Nothing moves above the tank.
+- **Expected:** the valve passes nothing upward. The tank's pressure rises and the fill slows toward the generator's
+  head. Nothing moves above the tank. Measured after the fix: 2.149 bar under a 1.87 m head at tick 20,000, the
+  fill on an asymptote. The diagnosis's "2.3 to 2.4 bar and the fill stops" assumed a 1 m head.
 - **The code:** the island holds once the tank passes about 1.03 bar ("Phase/device active-set cycle").
 - **The mechanism** (measured and read, `../2026-12-08-valve-law/SEED156_HOLD_REVIEW.md`):
   1. the junction above the valve holds 5.85 kg of the generator's crude that no flow delivered;
@@ -19,13 +21,13 @@ solver code is `main`'s (0.40.4), so the hold exists there; no stored campaign c
   3. the open valve at zero flow passes the tank's pressure up to the junction;
   4. the line to the empty tank is reopened, the valve sends vapour up, closes, and reopens on the crude's head.
 
-## Candidate changes (none chosen)
+## The changes weighed (O4 chosen by the owner and built)
 
-| Change | What it does | Open |
+| Change | What it does | State |
 |---|---|---|
-| O3 | A one-way device's line stands in its upstream end's column | How many columns it changes |
-| O4 | A junction no source drives holds the ambient, whatever it was built on | It changes what D46 and D55 state; how many junctions |
-| O1 | A one-way flow valve starts closed when its upstream side is sealed | How often that start occurs |
+| O4 | A junction no source drives holds the ambient, whatever it was built on | Built. It changes what D46 and D55 state; 265 junctions in 199 seeds |
+| O3 | A one-way device's line stands in its upstream end's column | Not built; 337 column choices in 199 seeds |
+| O1 | A one-way flow valve starts closed when its upstream side is sealed | Not built; 523 solve starts in 199 seeds |
 
 In a toy of the pocket each one alone solves every step of the fill. The toy does not rank them.
 
@@ -35,6 +37,8 @@ In a toy of the pocket each one alone solves every step of the fill. The toy doe
 - [FIX_PLAN.md](FIX_PLAN.md): the options with their numbers, the recommendation and the build outline.
 - [O4_BUILD_REVIEW.md](O4_BUILD_REVIEW.md): the build. The split, the change, the test world with its end state, the
   picked tests, the moved references, the quick check.
+- [MERGE_REVIEW.md](MERGE_REVIEW.md): the merge preparation of the branch (this batch and the valve-law batch): the
+  changelog, the version proposal, the code guide, the tutorial, the tooling cleanup and the final lane.
 
 ## History
 
@@ -78,17 +82,22 @@ In a toy of the pocket each one alone solves every step of the fill. The toy doe
     the junction's stream (770 kg/m3, what fills it), the tank's level on its settled liquid (834 kg/m3). On one
     density the residual would miss the line's loss by 4.2 % of the head.
 
+- 2026-12-08: the owner asked for the merge preparation ("Yes, prepare the merge"). The main thread wrote the
+  changelog lines, the code guide (four chapters), the tool index row and `MERGE_REVIEW.md`; one thread (Opus,
+  medium) runs the batch's one final lane on its own branch and reports it. Read before the lane: a game network
+  already reads the nitrogen ambient at its compile, so O4 adds no failure for a basis without nitrogen; no class of
+  `src/main` became unreachable. The version and the merge are the owner's.
+
 ## Open items
 
-- Not on `main`. The final lane, the changelog, the version, the code guide and the translation commit wait for the
-  owner's word on merge preparation.
-- The lane's steps `regression`, `gametest` and `campaign` were due by the selection and did not run in the thread.
+- Not on `main`. The merge, the version and any push are the owner's (`MERGE_REVIEW.md`).
 - The refinement is wider than the split measured: a junction whose rest the built fluid's head took to 0 or below,
   which the balance stated before, now rests on the ambient. The one known case is `LiquidHighPointTest`'s top; how
   many such junctions the seeds hold is not counted.
-- A network basis without nitrogen would now fail at every mint with a junction built on a fluid
-  (`NetworkReduction.ambient`). The ambient is already read on other common paths and every picked test passed;
-  whether any catalog lacks nitrogen was not checked.
+- Closed (read, 2026-12-08): a basis without nitrogen. `NetworkReduction.ambient` throws on one
+  (`FluidThermodynamics.initialNitrogenCharge`), and `balanceStarts` now calls it at a mint. Every game network is
+  already compiled with that ambient (`FluidFacts` 995, `PhysicalRegistry` 196 and 655), so such a basis fails at
+  the compile, before any mint. O4 adds no failure there. A graph a test builds directly was not read.
 - Four assertions that pinned earlier rules are restated. The owner's choice of O4 covers the first ("a junction
   built on a fluid keeps it", (z4)). The other three reverse earlier fixes in effect; read from their commits:
   - `813955557` (an evacuated train was minted at 400 Pa or at a 4 bar seed): its cause stays gone, an undriven
@@ -102,5 +111,7 @@ In a toy of the pocket each one alone solves every step of the fill. The toy doe
     vacuum. No test covers a sub-atmospheric line started through such a junction.
 - `balanceStarts` has one caller, `mintJunctions` (read), so the change acts only at a mint.
 - `LiquidHighPointTest`'s water-built tests now start as its placeholder tests do; whether to prune them is open.
-- That O4 alone turns the test world green is not shown.
-- The red test world is on its own branch only.
+- The proof of the fix is the test world: red on `3da5bfd7f` (in this branch's history, on `main`'s solver), green
+  on the fix. Seed 156 itself was not run on the fix and may not be replayed; the lane's campaign does not turn
+  the flow-valve option on, so only the test world guards this hold.
+- Not built: O3 (the column flicker, 107 accepted solves in 199 seeds) and O1.

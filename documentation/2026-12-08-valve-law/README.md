@@ -1,14 +1,17 @@
 # A flow valve on one row (2026-12-08)
 
 **Status:** Planned; the main thread recommends not building the row (2026-12-08, the plan's section 11). The owner's
-decision is open: stop the law, and which change fixes seed 156's hold.
+ruling to stop the law is open. Seed 156's hold is fixed by O4 in batch
+[2026-12-08-flow-valve-pocket-hold](../2026-12-08-flow-valve-pocket-hold/README.md). The counters and the harness
+option of this batch are prepared for the merge with that fix (its `MERGE_REVIEW.md`); not on `main`.
 
 Earlier on the same day: step 0 was built and ran, but its count was not valid: the fuzz worlds put no flow
 through their flow valves. The second count (step 0d) is valid: the mode changes are 2.57 % of the passes of solves
 with a flow valve (1.67 % of all passes), and one seed (156) held in its flow valve's island. The restated stop rule
 says go on, by 0.57 points; the rule as first written says stop. Seed 156 is diagnosed: the proposed row would not
 remove its hold; a one-way branch in the row and an undriven junction as a placeholder would bear on it. The law is
-not built and no fix is built; the owner's decision on the next step is open.
+not built. Later the same day a toy showed the one-way branch alone goes singular, and the owner chose the
+placeholder rule (O4) as the fix, built in the pocket-hold batch.
 
 The owner asked whether a control valve modelled as a pressure drop source makes the fluid solver easier or harder,
 then whether the current rule can be improved, then for the one-row law as a proposal with numbers.
@@ -103,6 +106,11 @@ then whether the current rule can be improved, then for the one-row law as a pro
   The main thread checked the section against the toy's output file and wrote the plan's section 11: do not build
   the row; fix the hold as its own package.
 
+- 2026-12-08: the owner chose O4 for seed 156's hold and then asked for the merge preparation ("Yes, prepare the
+  merge"). The fix, its build and the preparation of this branch are recorded in batch
+  `2026-12-08-flow-valve-pocket-hold` (`O4_BUILD_REVIEW.md`, `MERGE_REVIEW.md`). This batch's part of the merge: the
+  five counters and the harness option; its changelog line is under Changed.
+
 ## Code areas (if it is built)
 
 `science/fluid/network/`: `FlowControl.Mode`, `StepEquations.edgeRows`, `DeviceModes`, `PassiveStepSolver` (start modes,
@@ -115,12 +123,11 @@ pass loop, `saturates`, `couples`), `BalanceStart.BalanceNet`, `StartSeeds`; `sc
   [2026-12-08-flow-valve-pocket-hold](../2026-12-08-flow-valve-pocket-hold/README.md), on this branch, not on `main`.
 - The toy is not the solver (no flash, a given tank pressure, one geometry, 7 of the 20 failed solves reproduced).
 - Whether a campaign of the lane turns the flow-valve option on is not decided.
-- Seed 156 holds on today's code. No option was built or run, so which of them removes the hold alone is not shown.
-  The seed may not be replayed again; its next run is the next final lane's, and that lane does not turn the
-  flow-valve option on.
+- Seed 156 was not run on the fix. O4's proof is the test world of the seed's layout; O3 and O1 were not built or
+  run. The seed may not be replayed again, and the lane does not turn the flow-valve option on.
 - The plan's sections 3 to 5 still state the two-branch row. They are not revised for the one-way branch.
-- Whether the crude in the undriven junction is the intended guess of `mintJunctions` (D46, D55) or to be changed is
-  the owner's.
+- Ruled (owner, "Yes, build O4"): the crude in the undriven junction is not kept; an undriven junction is a
+  placeholder, whatever it was built on.
 - How the 411 mode changes spread over the seeds is not known.
 - Why 58 of the 121 valves never carried flow is not traced (32 of the 34 hash-faced valves are among them).
 - The flow tally counts every solved result, a refused interval's too.
@@ -128,7 +135,9 @@ pass loop, `saturates`, `couples`), `BalanceStart.BalanceNet`, `StartSeeds`; `sc
   compressor connections (189, 166 and 64 drawn). The generator places each device at the far end of its run. Not
   changed in this batch; the owner has not been asked. The filters are not reconciled (13 between two boundaries by
   layout, 184 filter connections in the end islands).
-- The three counters and the harness option have no test run of their own; the option-off identity is from reading.
-- The start rule's mode choices and the moves to and from `CLOSED` are not counted by the three counters.
+- The five counters and the harness option have no test of their own. The option-off identity was from reading
+  until the batch's final lane, whose campaign runs the harness with the option off (`MERGE_REVIEW.md` of the
+  pocket-hold batch).
+- The start rule's mode choices and the moves to and from `CLOSED` are not counted by the counters.
 - The plan's section 5 is a candidate list until the 200-seed check.
 - The drive scale's floor for a line at rest is not chosen.
