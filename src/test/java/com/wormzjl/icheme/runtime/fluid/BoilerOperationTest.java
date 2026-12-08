@@ -773,8 +773,8 @@ class BoilerOperationTest {
      * The last fuel's heat is state, rebuilt after a load from the saved FUEL account (no saved field): a propane-fired drum
      * saved half a cycle before its next (the topology through the codec; the account empty since the last burn, so the
      * account's saved log gives the fuel) and loaded plans on propane's heat, not methane's;
-     * a firing asks the same fuel in both, and its first cycle after the load gives the heat and the firing of the run that was
-     * not loaded (the next plan follows the steam the reloaded islands book, which the load does not keep exact).
+     * a firing asks the same fuel in both, and its first cycle after the load gives the heat, the firing, the steam and the next
+     * fuel plan of the run that was not loaded. The save takes the islands before the facts, as {@code FluidWorldAuthority.capture}.
      */
     @Test
     void aLoadRebuildsTheLastFuelsHeatFromItsAccount() {
@@ -796,8 +796,11 @@ class BoilerOperationTest {
         double held = account(rig, BoilerCut.Nozzle.FUEL);
         System.out.println("BOILER_FUEL_LOAD heat=" + known + " held=" + held + " " + line(rig));
         assertTrue(Math.abs(known - 5e7) > .05 * 5e7, "propane's heat, not methane's 50 MJ/kg: " + known);
+        // Saved as FluidWorldAuthority.capture saves: the islands first (a certified island's replay books its takes on the
+        // unit's accounts through the save tick), then the facts that carry those bookings.
+        var islands = w.entries();
         var saved = FluidCheckpointCodec.decodeTopology(FluidCheckpointCodec.encodeTopology(w.ledger.snapshot()), w.ledger.onlineTick(), k -> w.model);
-        var again = new EventPathWorld(1, saved, w.entries());
+        var again = new EventPathWorld(1, saved, islands);
         again.boilers();
         var loaded = new BoilerHeaters(again.boilers, again.ledger, null, again.model, FluidWorldAuthority.heatingValues(EventPathWorld.CATALOG, again.model));
         double[] gaveAgain = new double[1];
@@ -819,6 +822,9 @@ class BoilerOperationTest {
         assertTrue(gave[0] > 0, "the first cycle burns fuel");
         assertEquals(gave[0], gaveAgain[0], 1e-9 * gave[0], "the first cycle's heat");
         assertEquals(a.firing(), b.firing(), 1e-9 * a.firing(), "the firing");
+        assertEquals(a.steam(), b.steam(), 1e-9 * a.steam(), "the steam");
+        double fuelPlan = w.boilers.operation().inletPlan(rig.id, BoilerCut.Nozzle.FUEL);
+        assertEquals(fuelPlan, again.boilers.operation().inletPlan(rig.id, BoilerCut.Nozzle.FUEL), 1e-9 * fuelPlan, "the next fuel plan");
         sound(rig, "the run");
         assertTrue(again.held.isEmpty(), "the loaded run holds nothing: " + again.held);
     }
