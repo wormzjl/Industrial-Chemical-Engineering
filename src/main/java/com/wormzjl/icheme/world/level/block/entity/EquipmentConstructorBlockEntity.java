@@ -288,7 +288,7 @@ public final class EquipmentConstructorBlockEntity extends BlockEntity {
             boolean drum = kind == EquipmentShape.Kind.DRUM;
             var fitted = drum ? EquipmentShape.defaultConnections(shape.diameter(), length, shape.orientation(), shape.support(), shape.boot(), shape.outlet()) : connections;
             return new Design(shape.diameter(), length, to, shape.support(), placement, trays, fitted, paint, kind == EquipmentShape.Kind.AIR_COOLER ? shape.bank() : bank,
-                    drum ? shape.boot() : boot, shape.outlet(), column, turns, kind == EquipmentShape.Kind.INDUCED_DRAFT_COOLING_TOWER ? shape.towerBank() : towerBank, name, shape.duty(), kind == EquipmentShape.Kind.EXCHANGER ? shape.exchangerType() : exchangerType, kind == EquipmentShape.Kind.BATCH_STILL ? shape.still() : still, shape.material(), drum ? shape.demister() : demister,
+                    drum ? shape.boot() : boot, shape.outlet(), column, turns, kind == EquipmentShape.Kind.INDUCED_DRAFT_COOLING_TOWER ? shape.towerBank() : towerBank, name, shape.duty(), kind == EquipmentShape.Kind.EXCHANGER ? shape.exchangerType() : exchangerType, kind == EquipmentShape.Kind.BATCH_STILL ? shape.still() : kind == EquipmentShape.Kind.SHELL_BOILER ? still.withHeater(shape.boilerHeater().still()) : still, shape.material(), drum ? shape.demister() : demister,
                     kind == EquipmentShape.Kind.EXCHANGER ? shape.exchangerBypass() : exchangerBypass,
                     kind == EquipmentShape.Kind.DESALTER ? shape.operatingPressure() : operatingPressure);
         }

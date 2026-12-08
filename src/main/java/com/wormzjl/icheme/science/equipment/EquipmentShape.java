@@ -103,6 +103,15 @@ public record EquipmentShape(Kind kind, double diameter, double tangentLength, O
             };
         }
 
+        /** The constructor draft's still heater that builds this boiler heater: the inverse of {@link #of}. */
+        public BatchStillOptions.Heater still() {
+            return switch (this) {
+                case SOLID -> BatchStillOptions.Heater.SOLID;
+                case FUEL -> BatchStillOptions.Heater.LIQUID;
+                case ELECTRIC -> BatchStillOptions.Heater.ELECTRIC;
+            };
+        }
+
         public String key() {
             return name().toLowerCase(java.util.Locale.ROOT);
         }

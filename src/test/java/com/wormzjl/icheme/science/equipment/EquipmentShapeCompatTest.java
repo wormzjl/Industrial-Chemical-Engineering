@@ -378,6 +378,32 @@ class EquipmentShapeCompatTest {
         assertFalse(column.shape(net.minecraft.core.Direction.NORTH).demister());
     }
 
+    /**
+     * A shell boiler's heater rides on the draft's still heater (no payload field of its own): a fuel or electric draft
+     * survives a save and a load and builds that boiler heater, a landed boiler gives its heater back to the draft, and a
+     * still heater on any other form builds a solid (no) boiler heater.
+     */
+    @Test
+    void aConstructorKeepsItsBoilerHeaterAcrossAReload() {
+        var fresh = EquipmentConstructorBlockEntity.Design.DEFAULT;
+        for (var heater : EquipmentShape.BoilerHeater.values()) {
+            var boiler = fresh.landed(new SentDesign("H-101", "", 1,
+                    EquipmentShape.unit(Kind.SHELL_BOILER, 1.6, 4, Heading.NORTH, 0).withBoilerHeater(heater), null));
+            assertEquals(VesselPlacement.Form.SHELL_BOILER, boiler.form());
+            assertEquals(heater.still(), boiler.still().heater());
+            var tag = new CompoundTag();
+            EquipmentConstructorBlockEntity.writeDesign(tag, boiler);
+            var repairs = new ArrayList<String>();
+            var read = EquipmentConstructorBlockEntity.readDesign(tag, fresh, repairs::add);
+            assertTrue(repairs.isEmpty(), repairs.toString());
+            assertEquals(boiler, read);
+            assertEquals(heater, read.shape(net.minecraft.core.Direction.NORTH).boilerHeater());
+            assertEquals(heater, EquipmentShape.BoilerHeater.of(heater.still()));
+        }
+        var liquid = fresh.withStill(fresh.still().withHeater(com.wormzjl.icheme.science.equipment.BatchStillOptions.Heater.LIQUID));
+        assertEquals(EquipmentShape.BoilerHeater.SOLID, liquid.shape(net.minecraft.core.Direction.NORTH).boilerHeater());
+    }
+
     @Test
     void obsoleteSingleValveLayoutsAreRefused() {
         var shape = EquipmentShape.unit(Kind.EXCHANGER, 1.5, 6, Heading.EAST, 3);
