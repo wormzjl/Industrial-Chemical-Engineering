@@ -799,6 +799,21 @@ record, `542cbfbea` the tests, and this review.
 - One changed assertion: `MaterialReactionTest` required every record's source to name the solute batch; it now requires
   each record's own batch (this record names 2026-12-04-steam-generation, plan 3.1a).
 
+### Decisions for the main thread
+
+- **The draft's heater.** A saved draft's `Still{Heater:liquid}` now builds a burner on a shell boiler, as it builds an oil
+  fire on a still. Reason: one heater field per draft, no payload or draft field added; the three names map one to one
+  (solid, liquid → fuel, electric) and a still heater on any other form builds nothing. Alternative: a draft field of its own.
+- **Bodies changed against "change no existing helper":** `WorldTopologyLedger.removeDesalter` and `removeBoiler` (book
+  through `destroyedPlus`, results exact) and `Placement.placeVessel` (its body moved into a private overload that takes the
+  boiler facts, null for every other vessel).
+- **The hand list of run 4** (above) went beyond `select`'s picks.
+- **Volume.** `EquipmentShape.volume()` gives the shell boiler 2:1 heads (πD³/12), as a drum; the drawn drum and the rating
+  have flat plates. The fluid volume is D/(3L) larger: +13 % on 1.2 × 3 m and on 2.8 × 7 m (the GameTest's LOW_LOW 1.33 m³
+  rests on it). Left as is for the look's package to decide the heads; a flat-plate case in `volume()` would remove the 13 %.
+- **Not mine:** `FluidCheckpointCodecTest` fails on the merged tip (above).
+- `kettle-steam`'s `DRUM_PRESSURE_HIGH` at 15 to 16 bar predates the merge: WP5's own record shows it.
+
 ### Open points
 
 - Alkalinity is not in the Q7 B gate: the netting counts the caustic and the ammonia only. Acid below the water's
@@ -1581,6 +1596,140 @@ Open after step 3:
 - The `shapes-20.snbt` line for a pumparound kettle column (above).
 
 Due later: the GameTests and the campaign (select's STEP lines; `ColumnOperation` changed) are the final lane's.
+
+## WP4 The shell boiler: solid, fuel and electric (2026-12-09, sub-thread of `steam generator works`, branch `claude/steam-wp4-3ce294`)
+
+Start commit `ea70d168f`; the batch tip `7a5451791` merged at `8954aa373` after WP5's release. Commits, in order:
+
+| Commit | What |
+|---|---|
+| `79f0ab0eb` | code move: the still's solid refill, electric power check and unknown fuel heat into `Heaters`; the still's references exact |
+| `e4cc7141b` | `ElectricStores.Kind.BOILER` (appended; cycled, no draw at rest); `FluidDeviceSpec.Heater.efficiency()` and `drawn()` |
+| `4eb7088b2` | the heat sources (`SolidBoilerHeat`, `FuelBoilerHeat`, `ElectricBoilerHeat`) and the selecting `BoilerHeaters`; the fuel plan; NO_FUEL and NO_POWER; the flue read; `Releases.burnt`; `WorldTopologyLedger.destroyed`; the gates |
+| `4e2a72d4a` | `BoilerUnit.fuelStack` (facts, optional appended text); `StillFuelInventory` serves a solid boiler's slot |
+| `1ff47dc9d` | corpus image `schema-37-boiler-slot`; the `FORMATS.md` rows |
+| `8954aa373` | merge of the batch tip; `BoilerOperation`'s two conflicts resolved, both sides kept |
+| `6e39bf765` | `Kind.SHELL_BOILER`, the `BoilerHeater` shape field, `ShellBoilerDesign`, the registration, the authority's wiring, the slot's faces and drop |
+| `1f8fafefe` | the constructor, the sheet's sizing on the kind's drums, the reference item, the Field Guide page, services, signs, plant kind, drawings, English keys |
+| `dd300540d` | tests and `ShellBoilerGameTests` |
+| `f571067bb` | fixes from selection 2; `shapes-20.snbt` and `layouts.txt` extended (added lines only); this section |
+| `833029f78` | the steam nozzle two rows behind the feedwater (one free block between their pipes); the README line |
+| `63c728416` | `layouts.txt`'s shell boiler rows at the final stations |
+| `437cc11fe` | the GameTest waits for the fill (40 000 ticks) |
+| `bd482b2de` | this section's runs and GameTests |
+| `3f14e6107` | a landed shell boiler gives its heater back to the constructor draft (`BoilerHeater.still`); `aConstructorKeepsItsBoilerHeaterAcrossAReload`; the `FORMATS.md` row names `BoilerHeater` |
+
+### Expected behaviour [calc on the game's `BoilerTable`]
+
+Plan 3.6's reference drum, 5 t/h of 10 bar steam from 105 °C feed with 3.8 % blowdown: the water absorbs 3.2765 MW
+(plan 3.26). Per heater, input = absorbed / efficiency:
+
+| Heater | Efficiency | Input | Supply | Plan |
+|---|---|---|---|---|
+| solid | 0.75 | 4.369 MW | 6.797 coal items per process hour (2.314 GJ each, `SolidFuelCatalog.energy`) | 4.35 MW, 6.8 |
+| fuel | 0.85 | 3.855 MW | 0.0771 kg/s of methane (50.03 MJ/kg on the model) | 3.84 MW, 0.077 |
+| electric | 0.99 | 3.310 MW | the FE store (desalter field's pattern) | 3.30 MW |
+
+The fuel account is burnt whole each cycle that asks heat: its moles, energy, inert solids and tags leave the world booked
+as destroyed (`WorldTopologyLedger.destroyed`), so the ledger closes; the heating value is on no energy account, as every
+burner's and the still's. Measured (`BoilerOperationTest`): methane in 1878.436 mol = destroyed 1878.436 mol, none held;
+heat 5.003e7 J/kg; each heater holds the drum at 1019988 to 1020006 Pa on a 0.6818 kg/s take; NO_FUEL (fuel, solid) and
+NO_POWER (electric) with the firing at 0; BOIL_DRY cuts the firing and the fuel plan to 0 (tick 7238).
+
+### The kind
+
+- Sizes: 1.2 to 3.8 m in 0.2 m steps (plan 3.6), 3 to 10 m long, saddles 1 m high. Rating 130 kW per m³ of shell
+  [cand: packaged three-pass boilers of 0.5 to 20 t/h hold 120 to 150 kW/m³]; heated area at 26 kW/m² [cand: fire-tube
+  25 to 35 kW/m²]. Auto's drums (each diameter at its default length `ceil(2.3 D)`): 1.2 × 3 m 0.44 MW to 3.8 × 9 m
+  13.3 MW (plan 0.35 to 14 MW).
+- Nozzles, in the boiler unit's order: FEEDWATER (BULK 0) on top in the first row, VAPOUR_OUTLET (VAPOUR 0) on top at the
+  middle and two rows at least behind the feedwater, DRAIN (LIQUID 0, the bottom blowdown) under the last row, FUEL (BULK 1) under the first row, burner only.
+- **Deviation from plan 3.6 (main thread's decision):** no SOLIDS_INLET / SOLIDS_OUTLET. The grate takes items from the
+  boiler's slot (`BoilerUnit.fuelStack`, `StillFuelInventory`), which a hopper can feed; ash is not modelled. A solids
+  pair with a plan of 0 and a dead-end outlet would show players two nozzles that do nothing.
+- Body: plain (shell, flat end plates, firing front, rear smoke box, stack for a fired heater); the main thread replaces
+  the look. Service case on a saddle (as the kettle's); FE at its gland for the electric heater; signs W017 fired,
+  W012 electric; plant tag prefix H (the boilers').
+- Facts at registration (`ShellBoilers.boiler`): area, rating, heater, delivery 10 bar, drum set 10.2 bar (the kettle's
+  defaults), the default blowdown target, limit 1. A refresh keeps the player's set points and takes area, rating and
+  heater from the drawing.
+
+### Shape field and formats
+
+- `EquipmentShape.boilerHeater` (`BoilerHeater` SOLID, FUEL, ELECTRIC) under shape fields 20, appended after WP5's
+  `service`; saved by name as `BoilerHeater` only off SOLID; absent reads SOLID; an unknown name or a heater on another
+  kind reads SOLID with a named repair. Part of the layout (the burner's FUEL nozzle, a fired heater's stack).
+  `shapes-20.snbt` extended with the three boilers; `SHAPE_FIELDS` stays 20.
+- Facts schema 37 (no new number): `BoilerUnit.fuelStack`, optional appended text (`BoilerFacts`), written only where an
+  engine owns one; image `schema-37-boiler-slot`.
+- **Payloads:** none changed. The constructor draft carries the heater as its still options' heater
+  (`EquipmentShape.BoilerHeater.of`: solid, liquid → fuel, electric), the still's existing field in
+  ConstructorPayload` and in the constructor's saved draft; the still's LIQUID heater already maps to the engine's FUEL.
+  A landed boiler gives its heater back (`BoilerHeater.still`, the inverse); the draft's `Still` compound keeps it across a
+  save and a load (`aConstructorKeepsItsBoilerHeaterAcrossAReload`). A still heater on any other form builds SOLID.
+
+### Premises read
+
+- **F23 read false.** `Releases`' source list does not take a unit's fuel port: a cut unit's FUEL account is off every
+  island, so no island's releases see what it burns. Option A (main thread): `Releases.burnt(position, moles, tags)`,
+  called when a cycle burns the FUEL account; CORROSIVE `(sulfur + tag SO2)/so2Reference` at the boiler's cell.
+- The solid item's heat is `SolidFuelCatalog.energy`'s, through the slot: holds.
+
+### Edits to shared files
+
+- `BoilerOperation`: `Heat.fuel` and `Heat.lacked` defaults; step 2 adds the source's alarm; step 7 plans the FUEL account
+  (`replanned(FUEL, …)`), the refused set replans it to 0. WP3's FREE source and gates exact.
+- `FluidWorldAuthority`: the `BoilerHeaters` install (items, releases); `placeBoiler`; `portIslandOf` (GameTest read).
+- `Placement`: `placeBoiler`, and the vessel placement's body moved into a private overload with the boiler facts (null
+  for every other vessel).
+- `StructureRegistration`: the shell boiler's `placeBoiler` branch; the reservoir refresh keeps `spec.boiler()` (a shell
+  boiler's through `ShellBoilers`); the slot's drop on removal. No helper changed.
+- `WorldTopologyLedger`: `destroyed(Held)`, and `removeDesalter` / `removeBoiler` now book through `destroyedPlus`
+  (bodies changed, results exact).
+- `FluidFacts`: one token (`u.fuelStack()`) in the `BoilerUnit` restatement. `Releases`: `burnt`.
+- `StillFuelInventory`: a holder for a solid boiler beside a solid still. `BoilerHeaters.kettle` removed (WP5 routes PROCESS
+  drums to `kettles`).
+- `en_us.json`: new keys beside the kettle's and the still heater's.
+
+### Moved references
+
+- `SteamGeneratorUnitTest.aShellBoilerIsSizedOnItsCapacityAndRatedLoad`: Auto's pick 5.6 MW (WP9's provisional grid) →
+  5.603 MW, the 2.8 m × 7 m drum (the least drum ≥ the 4.30 MW `S_cap` needs; the grid's next below, 2.6 × 6 m, is 4.14 MW).
+- The sheet's shell boiler rows gain BOILER_SCALE_LIFE (the heated area is now known).
+- WP3's and WP5's gates: exact.
+
+### Tests
+
+| Run | Code | Selection | Result |
+|---|---|---|---|
+| 1 | `4eb7088b2` | `select --since ea70d168f`: no FULL | test 363 classes 2287/2287, holdGates 9 classes 82/82, equipmentGates 1 class 27/27; `BoilerOperationTest` 12/12 |
+| compat | `1ff47dc9d` | `FluidFactsCompatTest` (its image added) | 37/37 |
+| 2 | `dd300540d` | `select --since 4eb7088b2` (the batch tip's merge included): 1274 lines, no FULL; `LanguageFilesTest` and `UnitTextTest` left out; `shapes-20.snbt` set aside so the test writes the image | test 766 classes 4806, 9 failed, 1 skipped; holdGates 16 classes 103/103; columnGates 84 classes 450/450; equipmentGates 42 classes 428, 3 failed. Mine: the two images (expected), `ProcessUnitTest`, `SizingCoverageTest`, `GuidePageTest`, `PlantKindsTest`, `TutorialTextTest` (fixed in `f571067bb`). Not mine: the three Chinese gates (WP9's translation-gated keys), `FluidCheckpointCodecTest.aStateNamesItsTags…` (below). A test worker ran out of heap in `UnitFilmsTest`; 15 classes it held did not run |
+| 3 | `f571067bb` | replay: the seven fixed classes and the 16 unrun ones | test 19 classes 88/88, holdGates 39/39 (`CrudeUnitSampleTest`), equipmentGates 3 classes 65/65 |
+| 4 | `833029f78` | `select --since f571067bb`: 25 classes, no FULL; plus `EquipmentLayoutGoldenTest`, `ProcessUnitTest`, `EquipmentShapeCompatTest`, `PlantKindsTest`, `SizingCoverageTest`, `GuidePageTest`: select's load map has no record of the new `ShellBoilerDesign`, so it missed the design's gates [cand: the tool's load-map code not read]. This hand list went beyond select's picks | test 28 classes 201, 1 failed (a Chinese gate); equipmentGates 65, 1 failed: the layout table (the steam nozzle moved) |
+| 5, 6 | `63c728416` | `EquipmentLayoutGoldenTest`: the shell boiler's rows dropped and written again (the kind never left this branch, revision 1) | 6: passes |
+| 7 | `3f14e6107` | `select --since 63c728416` on the final code: test 580, holdGates 7, equipmentGates 43, no FULL; `LanguageFilesTest` and `UnitTextTest` left out (862 lines); replays run 2's equipmentGates on the moved nozzle | test 579 classes 3761, 4 failed: the three Chinese gates and `FluidCheckpointCodecTest` (not mine, below); holdGates 11 classes 65/65; equipmentGates 42 classes 429/429, `aConstructorKeepsItsBoilerHeaterAcrossAReload` among them |
+| GameTests | `437cc11fe` | `runFluidGameTestServer -PfluidGameTestBatches=shell-boiler,kettle-steam,still-unloaded-fuel` | `kettle-steam` and `still-unloaded-fuel` pass; `shell-boiler` first failed at build (feedwater and steam pipes one block apart: the steam nozzle now two rows back), then at the 9000-tick timeout (the empty drum fills at the feed bound, 0.376 kg/s, and the burner stays off under BOIL_DRY: correct); passes at 40 000 ticks: tick 17266, liquid 1.341 m³ past LOW_LOW 1.33, firing 441342 W (the 0.441 MW rating), no alarm, the four port nodes on their lines |
+
+`BoilerOperationTest` 12/12, `KettleSteamTest` 5/5, `BoilerCutTest` 2/2, `SteamGeneratorUnitTest` 12/12 on the final code.
+
+- **Not mine, for the main thread:** `FluidCheckpointCodecTest.aStateNamesItsTagsSoAnAddedTagLoadsExactlyAndARemovedOneSendsTheLoadToTheFacts`
+  fails on the batch tip's merge: the test removes the `hardness` tag (WP1), and the `hardness_in_water` record (Q7 B) now
+  uses it, so the catalog refuses (`uses[1].tag: unknown tag hardness`) [read from the message; not run on the tip alone].
+
+### Open points
+
+- The heat drawn from fuel and items, and the electric draw, are on no energy account (as the still's); the heating value
+  books nowhere.
+- `FuelBoilerHeat`'s last fuel heat is state, not saved: after a load the first fuel plan uses methane's heat for one cycle.
+- The flue's flow leaves out a solid fuel's own mass (`Burners.flueFlow` on the air only).
+- `BoilerHeaters.flue` (the stack's read) is built and tested but not yet wired to the stack's smoke display
+  (`Displays`): the look's package.
+- No boiler channels in `BuiltInInputs` (drum level, pressure, steam, electric power) and no boiler page in the device screen:
+  WP6's or a later package's.
+- No relief valve geometry on the shell boiler (`ReliefValveGeometry` names drums and desalters); the safety valve stays an
+  optional accessory (plan 3.3).
+- The item texture is the kettle's, a placeholder; the look is the main thread's.
 
 ## WP10 The tutorial's Steam chapter (2026-12-09, sub-thread `steam-wp10`, branch `claude/steam-wp10-ce9af0`)
 

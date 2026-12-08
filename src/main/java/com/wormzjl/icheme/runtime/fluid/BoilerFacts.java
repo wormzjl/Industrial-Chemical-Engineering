@@ -17,7 +17,8 @@ import java.util.*;
  * {@link FactsSection#ALL} inside facts schema 37, as {@link BufferFacts} was: a record that ends before it reads no boiler
  * units). One field, the boiler units by identity, each its identity, its four accounts in {@link BoilerCut.Nozzle} order
  * (the account, its inert solids and its tags by id), its drum's contents in the same form, its scale (kg of
- * {@code hardness}) and its solid heater's heat left in its item (J).
+ * {@code hardness}) and its solid heater's heat left in its item (J); then (WP4, appended) its solid heater's slot, the item stack
+ * as text, written only where the engine owns one (a record that ends before it reads none).
  */
 final class BoilerFacts implements FactsSection {
     @Override public void write(Fields f,WorldTopologyLedger.Snapshot s) {
@@ -29,6 +30,7 @@ final class BoilerFacts implements FactsSection {
     }
     private static void unit(Fields f,BoilerUnit u) {
         f.count(u.id()).list(u.accounts(),BoilerFacts::held).record(q->held(q,u.contents())).f64(u.scaleKg()).f64(u.heatLeft());
+        if(u.fuelStack()!=null)f.text(u.fuelStack());
     }
     private static void held(Fields q,DesalterUnit.Held h){q.record(a->account(a,h.account()));solids(q,Solid.of(h.solids()));FluidFacts.tags(q,h.tags()==null?null:h.tags().byId());}
     private static DesalterUnit.Held held(Record q,String what) {
@@ -40,6 +42,8 @@ final class BoilerFacts implements FactsSection {
         var accounts=f.list(List.<DesalterUnit.Held>of(),q->held(q,"boiler account"));
         var contents=f.record(null,q->held(q,"boiler contents"));required(contents,f,"boiler contents");
         double scale=f.f64(0),heat=f.f64(0);
-        return valid(f,"boiler unit "+id,()->new BoilerUnit(id,accounts,contents,scale,heat,null));
+        // The solid heater's slot (WP4) is written only once the engine owns one.
+        String fuel=f.optional().text(null);
+        return valid(f,"boiler unit "+id,()->new BoilerUnit(id,accounts,contents,scale,heat,fuel,null));
     }
 }

@@ -39,7 +39,9 @@ public final class FlowsheetCatalog {
             // The fluid converters (batch 2026-11-12-fluid-conversion): a sheet has no Forge fluid, so they stand on the storage tank's tile, drawn only.
             CONVERTER = drawn("storage_tank"),
             // The electric desalter (batch 2026-11-16-solute-reaction-system, WP6): drawn only on the drum's tile until P5a, its own unit since (DesalterUnit).
-            DESALTER = modelled("desalter");
+            DESALTER = modelled("desalter"),
+            // The shell boiler (steam generation batch, WP4) on the sheet's shell boiler tile (WP9, ShellBoilerUnit).
+            SHELL_BOILER = modelled("shell_boiler");
 
     private FlowsheetCatalog() {
     }
@@ -93,6 +95,7 @@ public final class FlowsheetCatalog {
             case DESALTER -> DESALTER;
             // The electrical substation (batch 2026-12-01-control-system) passes power, no stream: drawn only, on the drivers' tile.
             case SUBSTATION -> DRIVER;
+            case SHELL_BOILER -> SHELL_BOILER;
         };
     }
 
@@ -136,6 +139,7 @@ public final class FlowsheetCatalog {
             case FLUID_CONVERTER, GAS_CONVERTER -> CONVERTER;
             case PLUNGER_PUMP -> PUMP;
             case DESALTER -> DESALTER;
+            case SHELL_BOILER -> SHELL_BOILER;
         };
     }
 

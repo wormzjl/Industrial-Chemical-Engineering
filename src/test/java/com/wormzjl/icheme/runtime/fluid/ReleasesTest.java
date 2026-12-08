@@ -407,6 +407,30 @@ class ReleasesTest {
         assertEquals(1, booked.stream().filter(b -> b.channel() == Channel.CORROSIVE).count(), "one booking of SO2");
     }
 
+    /**
+     * Steam generation WP4: a shell boiler's fuel account, burnt whole at its cycle off every island (its port node is no
+     * registration, so no island span books it): the SO2 of its formula sulphur and of its sulfur tag, one booking at its cell; a
+     * fuel with no sulphur books none.
+     */
+    @Test
+    void aBoilersBurntFuelBooksItsSulfurDioxide() {
+        var cell = at(9, 64);
+        var moles = new double[n];
+        moles[TOXIC_GAS] = 2;
+        moles[FUEL] = 10;
+        var rows = new double[tags.tagCount()][tags.carrierCount()];
+        rows[tag("sulfur")][0] = .03;
+        tagReleases().burnt(cell, moles, tags, rows);
+        assertEquals(SO2_PER_SULFUR * .03 + 2 * 0.064066, so2Kg(), 1e-12, "the formula sulphur's SO2 and the tag's, summed");
+        assertEquals(1, booked.size(), "one booking of SO2");
+        for (var b : booked) assertEquals(cell, b.at(), "at the boiler's cell");
+        booked.clear();
+        var methane = new double[n];
+        methane[FUEL] = 10;
+        tagReleases().burnt(cell, methane, null, null);
+        assertEquals(List.of(), booked, "a fuel with no sulphur books nothing");
+    }
+
     @Test
     void aBurningFlaresSulfurTagBooksItsSulfurDioxideAndAnOutFlameNone() {
         flame = new Releases.Flame(true, 0);

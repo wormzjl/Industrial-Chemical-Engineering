@@ -415,11 +415,11 @@ public final class EquipmentShellBlockEntity extends ModelledBlockEntity impleme
         if (level != null) level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 2);
     }
 
-    /** All faces of a solid still expose its registered pot's engine inventory. */
+    /** All faces of a solid still, and of a solid shell boiler (WP4), expose its registered unit's engine inventory. */
     public net.neoforged.neoforge.items.@Nullable IItemHandler fuel() {
-        if (shape == null || shape.kind() != EquipmentShape.Kind.BATCH_STILL
-                || shape.still().heater() != com.wormzjl.icheme.science.equipment.BatchStillOptions.Heater.SOLID
-                || !(level instanceof ServerLevel server)) return null;
+        boolean still = shape != null && shape.kind() == EquipmentShape.Kind.BATCH_STILL && shape.still().heater() == com.wormzjl.icheme.science.equipment.BatchStillOptions.Heater.SOLID;
+        boolean boiler = shape != null && shape.kind() == EquipmentShape.Kind.SHELL_BOILER && shape.boilerHeater() == EquipmentShape.BoilerHeater.SOLID;
+        if (!still && !boiler || !(level instanceof ServerLevel server)) return null;
         var pot = ShapeRasterizer.fluidCell(shape);
         var origin = origin();
         if (pot == null || origin == null) return null;
@@ -726,6 +726,9 @@ public final class EquipmentShellBlockEntity extends ModelledBlockEntity impleme
         // A kettle's service (shape fields 20, steam generation batch, WP5) by name, only when it is not a reboiler: absent
         // reads a reboiler, so every shape keeps the image it had before the field.
         if (shape.service() != EquipmentShape.Service.REBOILER) tag.putString("Service", shape.service().name());
+        // A shell boiler's heater (shape fields 20, steam generation batch, WP4) by name, only when it is not the solid grate:
+        // absent reads the solid grate, so every other shape keeps its image.
+        if (shape.boilerHeater() != EquipmentShape.BoilerHeater.SOLID) tag.putString("BoilerHeater", shape.boilerHeater().name());
     }
 
     /**
@@ -797,6 +800,19 @@ public final class EquipmentShellBlockEntity extends ModelledBlockEntity impleme
             else {
                 var repairs = new java.util.ArrayList<>(read.repairs());
                 repairs.add("service " + name + " on a " + read.shape().kind().name().toLowerCase(Locale.ROOT) + " -> reboiler");
+                read = new ShapeRepair.Read(read.shape(), read.retired(), repairs);
+            }
+        }
+        if (read.shape() != null && tag.contains("BoilerHeater")) {
+            // Shape fields 20 (WP4): absent is the solid grate with no repair; a name this build does not have, or a heater on a
+            // structure that is no shell boiler, reads the solid grate, a repair.
+            var name = tag.getString("BoilerHeater");
+            var heater = java.util.Arrays.stream(EquipmentShape.BoilerHeater.values()).filter(v -> v.name().equals(name)).findFirst().orElse(null);
+            if (heater != null && (heater == EquipmentShape.BoilerHeater.SOLID || read.shape().kind() == EquipmentShape.Kind.SHELL_BOILER))
+                read = new ShapeRepair.Read(read.shape().withBoilerHeater(heater), read.retired(), read.repairs());
+            else {
+                var repairs = new java.util.ArrayList<>(read.repairs());
+                repairs.add("boiler heater " + name + " on a " + read.shape().kind().name().toLowerCase(Locale.ROOT) + " -> solid");
                 read = new ShapeRepair.Read(read.shape(), read.retired(), repairs);
             }
         }

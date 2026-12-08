@@ -79,6 +79,11 @@ class BoilerOperationTest {
      * {@code salts} and {@code hardness} kg per kg.
      */
     static Rig rig(VesselGeometry geometry, double steam, Set<BoilerCut.Nozzle> unpiped, boolean prefill, double salts, double hardness) {
+        return rig(geometry, steam, unpiped, prefill, salts, hardness, BOILER);
+    }
+
+    /** The rig with the boiler facts {@code boiler}; a fuel heater's FUEL nozzle, unless unpiped, runs to a methane supply at 3 bar. */
+    static Rig rig(VesselGeometry geometry, double steam, Set<BoilerCut.Nozzle> unpiped, boolean prefill, double salts, double hardness, FluidDeviceSpec.Boiler boiler) {
         var w = new EventPathWorld();
         w.boilers();
         w.runTo(100);
@@ -87,7 +92,7 @@ class BoilerOperationTest {
                 BoilerCut.Nozzle.BLOWDOWN, PhysicalFluidTopology.Direction.SOUTH, BoilerCut.Nozzle.FUEL, PhysicalFluidTopology.Direction.EAST);
         var ports = new ArrayList<PhysicalFluidTopology.Port>();
         for (var n : BoilerCut.Nozzle.values()) ports.add(new PhysicalFluidTopology.Port(node, faces.get(n), n.port));
-        long id = w.placeBoiler(node, ports, geometry, BOILER);
+        long id = w.placeBoiler(node, ports, geometry, boiler);
         w.runTo(w.ledger.onlineTick() + 20);
         if (prefill) prefill(w, id, geometry, DELIVERY, salts, hardness);
         double[] water = new double[w.model.components().size()];
@@ -108,6 +113,12 @@ class BoilerOperationTest {
         if (!unpiped.contains(BoilerCut.Nozzle.BLOWDOWN)) {
             w.place(0, Y, 1, Kind.PIPE, PhysicalFluidTopology.Direction.NORTH, .05);
             w.place(0, Y, 2, Kind.VOID, PhysicalFluidTopology.Direction.NORTH, new FluidDeviceSpec(1, 298.15, 101325, nitrogen), .05);
+        }
+        if (boiler.heater() == FluidDeviceSpec.Heater.FUEL && !unpiped.contains(BoilerCut.Nozzle.FUEL)) {
+            double[] methane = new double[w.model.components().size()];
+            methane[w.model.components().indexOf("Methane")] = 1;
+            w.place(1, Y, 0, Kind.PIPE, PhysicalFluidTopology.Direction.NORTH, .05);
+            w.place(2, Y, 0, Kind.GENERATOR, PhysicalFluidTopology.Direction.NORTH, new FluidDeviceSpec(1, 298.15, 3e5, methane), .05);
         }
         return new Rig(w, id, valve);
     }
@@ -566,5 +577,172 @@ class BoilerOperationTest {
         assertEquals(0, w.boilers.clamped(), "no clamp");
         assertEquals(.8 * cap, flow(rig), .03 * cap, "the steam at its load");
         sound(rig, "a certified steam island");
+    }
+
+    // ---------------- WP4: the shell boiler's heaters ----------------
+
+    /** One coal item's heat, J: 833 kg/m³ over 9 items a cubic metre, at 25 MJ/kg (the bundled coal record). */
+    static final double COAL_ITEM = 833.0 / 9 * 25e6;
+
+    /** The rig's boiler on heater {@code heater}, its heat from the world's heaters ({@link BoilerHeaters}). */
+    static FluidDeviceSpec.Boiler boiler(FluidDeviceSpec.Heater heater) {
+        return new FluidDeviceSpec.Boiler(20, RATING, heater, DELIVERY, SET, TDS, 1);
+    }
+
+    /** A heated rig: the rig, its heaters, its stores (an electric heater's; else null) and the coal items its slot gave. */
+    record Heated(Rig rig, BoilerHeaters heaters, ElectricStores stores, int[] items) {}
+
+    /**
+     * The rig on {@code heater} with the world's heaters installed: a solid one's slot gives coal items while {@code supplied},
+     * an electric one's store is refilled each tick while {@code supplied}; a fuel one burns what its FUEL line brings.
+     */
+    static Heated heated(VesselGeometry geometry, double steam, Set<BoilerCut.Nozzle> unpiped, FluidDeviceSpec.Heater heater, boolean supplied) {
+        var rig = rig(geometry, steam, unpiped, true, TDS, 2000e-6, boiler(heater));
+        var w = rig.w;
+        ElectricStores stores = null;
+        if (heater == FluidDeviceSpec.Heater.ELECTRIC) {
+            stores = new ElectricStores(w.ledger, w.registry::owner, w.coordinator, () -> ElectricStores.Settings.DEFAULT);
+            w.electric = stores;
+            var s = stores;
+            if (supplied) w.beforeSolves = () -> s.receive(rig.id, Integer.MAX_VALUE, false);
+        }
+        var heaters = new BoilerHeaters(w.boilers, w.ledger, stores, w.model, FluidWorldAuthority.heatingValues(EventPathWorld.CATALOG, w.model));
+        int[] items = new int[1];
+        heaters.items(unit -> {
+            if (!supplied) return 0;
+            items[0]++;
+            return COAL_ITEM;
+        });
+        w.boilers.operation().heat(heaters);
+        return new Heated(rig, heaters, stores, items);
+    }
+
+    /**
+     * Plan section 3.6's table on the game's model: 5 t/h of 10 bar steam from 105 °C feed with 3.8 % blowdown absorbs 3.26 MW
+     * (steam tables; the model's datum gives h_g − h_f(105 °C) 0.4 % above them, BUILD_REVIEW WP3 (a)); the solid heater draws it
+     * over 0.75, the fuel heater over 0.85, the electric over 0.99; a coal item lasts its 2.31 GJ.
+     */
+    @Test
+    void theHeatersInputsFollowThePlansTable() {
+        var w = new EventPathWorld();
+        var t = table(w);
+        double steam = 5000.0 / 3600, blow = .038 * steam, saturated = t.saturationTemperature(DELIVERY), feed = t.liquidEnthalpy(BoilerLaws.FEED_TEMPERATURE);
+        double absorbed = steam * (t.vapourEnthalpy(saturated) - feed) + blow * (t.liquidEnthalpy(saturated) - feed);
+        double solid = FluidDeviceSpec.Heater.SOLID.drawn(absorbed), fuel = FluidDeviceSpec.Heater.FUEL.drawn(absorbed), electric = FluidDeviceSpec.Heater.ELECTRIC.drawn(absorbed);
+        System.out.println("BOILER_TABLE absorbed=" + absorbed + " solid=" + solid + " items/h=" + solid * 3600 / COAL_ITEM + " fuel=" + fuel + " kg/s at 50 MJ/kg=" + fuel / 5e7 + " electric=" + electric);
+        assertEquals(3.26e6, absorbed, .01 * 3.26e6, "the water absorbs 3.26 MW");
+        assertEquals(4.35e6, solid, .015 * 4.35e6, "the solid heater draws 4.35 MW");
+        assertEquals(3.84e6, fuel, .015 * 3.84e6, "the fuel heater draws 3.84 MW");
+        assertEquals(3.30e6, electric, .015 * 3.30e6, "the electric heater draws 3.30 MW");
+        assertEquals(6.8, solid * 3600 / COAL_ITEM, .15, "about 6.8 coal items per process hour");
+        assertEquals(.077, fuel / 5e7, .002, "0.077 kg/s of a 50 MJ/kg fuel");
+    }
+
+    /**
+     * Each heater holds the drum against a header taking 80 % of S_cap: over 100 cycles after the start the drum stays between
+     * the delivery pressure and P_high, the valve takes its load, and no NO_FUEL or NO_POWER shows (a lighting boiler shows
+     * none: the still's rule). The fuel heater's burnt fuel leaves the world booked as destroyed: the methane the FUEL line
+     * brought is the methane destroyed plus what the account still holds, and the heat it gave is 0.85 of its heating value.
+     */
+    @Test
+    void eachHeaterHoldsTheDrumAgainstAHeader() {
+        var w0 = new EventPathWorld();
+        double cap = capacity(w0), C = w0.model.time().seconds(BoilerOperation.CYCLE_TICKS);
+        for (var heater : List.of(FluidDeviceSpec.Heater.SOLID, FluidDeviceSpec.Heater.FUEL, FluidDeviceSpec.Heater.ELECTRIC)) {
+            var h = heated(LARGE, .8 * cap, Set.of(), heater, true);
+            var rig = h.rig();
+            var w = rig.w;
+            int im = w.model.components().indexOf("Methane");
+            Set<EquipmentAlarm> seen = EnumSet.noneOf(EquipmentAlarm.class);
+            var bookings = new Bookings(w.model.components().size() + 1 + w.model.tagModel().tagCount());
+            double destroyed0 = w.ledger.snapshot().destroyed().moles()[im];
+            double low = Double.POSITIVE_INFINITY, high = 0, firing = 0;
+            int cycles = 0;
+            long last = -1;
+            while (w.ledger.onlineTick() < 6000 + 100L * BoilerOperation.CYCLE_TICKS) {
+                w.tick();
+                bookings.read(rig);
+                seen.addAll(w.boilers.operation().alarms(rig.id));
+                long cycle = w.boilers.operation().nextCycle(rig.id);
+                if (w.ledger.onlineTick() < 6000 || cycle == last) continue;
+                last = cycle;
+                var r = rig.reading();
+                low = Math.min(low, r.pressure());
+                high = Math.max(high, r.pressure());
+                firing += r.firing();
+                cycles++;
+            }
+            System.out.println("BOILER_HEATER " + heater + " low=" + low + " high=" + high + " firing=" + firing / cycles + " items=" + h.items()[0] + " alarms=" + seen + " " + line(rig));
+            assertTrue(low >= DELIVERY * (1 - 1e-6) && high < BOILER.high(), heater + ": the drum between the delivery pressure and P_high: " + low + ", " + high);
+            assertEquals(.8 * cap, flow(rig), .03 * cap, heater + ": the header takes its load");
+            assertTrue(firing / cycles > 0, heater + ": it fires");
+            assertFalse(seen.contains(EquipmentAlarm.NO_FUEL) || seen.contains(EquipmentAlarm.NO_POWER), heater + ": no NO_FUEL or NO_POWER: " + seen);
+            switch (heater) {
+                case SOLID -> assertTrue(h.items()[0] > 0, "the grate took coal items");
+                case FUEL -> {
+                    double brought = bookings.in[im], gone = w.ledger.snapshot().destroyed().moles()[im] - destroyed0;
+                    double held = w.ledger.boiler(rig.id).held(BoilerCut.Nozzle.FUEL).account().moles()[im];
+                    System.out.println("BOILER_FUEL brought=" + brought + " destroyed=" + gone + " held=" + held + " heat=" + h.heaters().fuel.heat(rig.id));
+                    assertTrue(brought > 0, "the FUEL line brought methane");
+                    assertEquals(brought, gone + held, 1e-9 * brought + 1e-12, "the methane brought is destroyed or still held");
+                    assertEquals(5.0e7, h.heaters().fuel.heat(rig.id), .03 * 5e7, "methane's lower heating value, about 50 MJ/kg");
+                }
+                case ELECTRIC -> assertTrue(h.stores().powered(rig.id), "the elements' store has power");
+                default -> {}
+            }
+            sound(rig, heater + " heater");
+        }
+    }
+
+    /**
+     * NO_FUEL and NO_POWER (the still's rule: only where a cycle asked fuel or power and got none): a fuel heater whose FUEL
+     * nozzle is unpiped, a solid heater whose slot is empty, an electric heater whose store is never charged. Each fires
+     * nothing; the drum falls to its floor; nothing holds.
+     */
+    @Test
+    void aHeaterWithNoFuelOrPowerRaisesItsAlarm() {
+        var w0 = new EventPathWorld();
+        double cap = capacity(w0);
+        for (var heater : List.of(FluidDeviceSpec.Heater.FUEL, FluidDeviceSpec.Heater.SOLID, FluidDeviceSpec.Heater.ELECTRIC)) {
+            var h = heated(LARGE, .5 * cap, heater == FluidDeviceSpec.Heater.FUEL ? EnumSet.of(BoilerCut.Nozzle.FUEL) : Set.of(), heater, false);
+            var rig = h.rig();
+            rig.w.runTo(4000);
+            var a = rig.w.boilers.operation().alarms(rig.id);
+            var expected = heater == FluidDeviceSpec.Heater.ELECTRIC ? EquipmentAlarm.NO_POWER : EquipmentAlarm.NO_FUEL;
+            System.out.println("BOILER_LACK " + heater + " alarms=" + a + " " + line(rig));
+            assertTrue(a.contains(expected), heater + ": " + expected + ": " + a);
+            assertEquals(0, rig.reading().firing(), heater + ": nothing fired");
+            sound(rig, heater + " with nothing to fire");
+        }
+    }
+
+    /**
+     * BOIL_DRY cuts the firing for a real heater: a fuel-fired drum with its FEEDWATER unpiped boils down; once BOIL_DRY shows,
+     * the firing is 0, the fuel plan is 0 and the FUEL account takes no more.
+     */
+    @Test
+    void boilDryCutsTheFuelFiring() {
+        var w0 = new EventPathWorld();
+        double cap = capacity(w0);
+        var h = heated(SMALL, .9 * cap, EnumSet.of(BoilerCut.Nozzle.FEEDWATER), FluidDeviceSpec.Heater.FUEL, true);
+        var rig = h.rig();
+        var w = rig.w;
+        long dry = -1;
+        double fired = 0;
+        while (w.ledger.onlineTick() < 20000 && dry < 0) {
+            w.tick();
+            var r = rig.reading();
+            if (r != null) fired = Math.max(fired, r.firing());
+            if (w.boilers.operation().alarms(rig.id).contains(EquipmentAlarm.BOIL_DRY)) dry = w.ledger.onlineTick();
+        }
+        w.runTo(w.ledger.onlineTick() + 3L * BoilerOperation.CYCLE_TICKS);
+        double account = account(rig, BoilerCut.Nozzle.FUEL);
+        w.runTo(w.ledger.onlineTick() + 3L * BoilerOperation.CYCLE_TICKS);
+        System.out.println("BOILER_DRY_FUEL dry=" + dry + " fired=" + fired + " account=" + account + " then=" + account(rig, BoilerCut.Nozzle.FUEL) + " " + line(rig));
+        assertTrue(dry > 0 && fired > 0, "the drum fired, then boiled dry: " + dry);
+        assertEquals(0, rig.reading().firing(), "BOIL_DRY cuts the firing");
+        assertEquals(0, w.boilers.operation().inletPlan(rig.id, BoilerCut.Nozzle.FUEL), "and the fuel plan");
+        assertEquals(account, account(rig, BoilerCut.Nozzle.FUEL), 1e-9, "the FUEL account takes no more");
+        sound(rig, "a fuel-fired drum boiled dry");
     }
 }

@@ -197,6 +197,10 @@ the main thread on 2026-12-08 (the owner: "decide by yourself tonight"); a Fable
   T_sat + 5 K (the sizer keeps 20 K as a design margin); the cooler kinds on the column choices' wire, protocol `icheme-41`.
 - 2026-12-09: WP6 step 3 after WP5 (`b39d3051c`, `1eeb0c9e6`): `PumparoundKettleHeat`, the source of a drum heated by `COLUMN` or a
   kettle in steam service whose shell a column holds as a pumparound's side; `through` waits for the column's cycle (D3).
+- 2026-12-09: WP4 built on `claude/steam-wp4-3ce294` (`79f0ab0eb` to `f571067bb`): the shell boiler (`SHELL_BOILER`, its
+  `BoilerHeater` shape field) with its solid grate (0.75, items from its slot), fuel burner (0.85, the FUEL account burnt
+  whole, booked destroyed, its SO2 through `Releases.burnt`) and electric elements (0.99); no solids pair. Review in
+  `BUILD_REVIEW.md`, WP4.
 - 2026-12-09: WP10 built on `claude/steam-wp10-ce9af0`: the Steam chapter (nine steps, the cards water and blowdown,
   eight terms) and the `boiler_state` criterion; its `deliver` hook waits for WP8, its selection run for WP4. Review in
   `BUILD_REVIEW.md`, WP10.
