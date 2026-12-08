@@ -95,3 +95,31 @@ conservation check failed in the picked runs: the gate is passed. **measured**
   shown.
 - The stopped or cut column's transit (due x dt / 240 s per slice) and a backlog's drain over the hold were not
   exercised by a picked test with a moved value; no destroyed-energy record moved in the picked tests' printed lines.
+
+## The left-out tests
+
+The lane never runs the methods of `left-out.txt`. The 8 that `select --since acd8b2cbf` printed on its `!` lines for
+the classes O1 reaches ran by name, once, at `38334813d`: one `test` run with `-PlaneTests` holding one line per method,
+the lane's init script and 4 workers. It started after the two other Gradle runs on the machine dropped to one.
+**measured**
+
+| Method | Result |
+|---|---|
+| `ColumnRunTest.aCondensersWaterValveCarriesItsDutyOverTheWatersRise` | pass |
+| `ColumnRunTest.withoutItsValveACondensersWaterRunsAsBefore` | pass |
+| `ColumnRunTest.anAirCondensersFansWithoutPowerHoldWhatNaturalDraughtHoldsAndPowerBackResumes` | pass |
+| `ColumnRunTest.aDismantledColumnLeavesWithItsPorts` | pass |
+| `ColumnRunTest.aFullBufferDoesNotDependOnWhenItsIslandsJobsComplete` | pass |
+| `ColumnRunTest.aHorizonPassedBeforeItsDeadlineFiresWithACycleDueBehindIt` | pass |
+| `ColumnRunTest.solidsInTheFeedLeaveByTheBottoms` | pass |
+| `DeadEndPruningTest.aFilterBranchOnATanksJunctionIsPrunedKeepsItsCakeAndRejoinsWithADestination` | pass |
+
+- Nothing was restated and nothing changed.
+- The condenser-water methods' printed lines, **measured**:
+  - `U2_VALVE` at three set points: target equals expected, 0.011965, 0.017094 and 0.005982 kg/s; outlets 310.00 and
+    325.00 K.
+  - `W5_FANS_UNPOWERED`: LIMITED, power 80 %, fans 0 %.
+  - `W5_FANS_POWERED`: draw 590.5 W, RUNNING, fans 40 %.
+- No stored result for these methods exists to compare against. No stored `ColumnRunTest` XML in any worktree's `tmp/`
+  holds a test case for them, and no stored file holds a `U2_VALVE` or `W5_FANS` line. **read**
+- The XMLs are kept in `tmp/condenser-rate/left-out-results/` (git-ignored).
