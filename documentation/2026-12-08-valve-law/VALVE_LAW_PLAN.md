@@ -257,10 +257,19 @@ the chosen form, no test with a rule switched off.
 - **Stop rule (my proposal).** If the first counter is under 2 % of `activeSetPasses` and no hold names a valve mode,
   stop: the moved references are not worth it.
 - **Step 0 result (2026-12-08, [STEP0_COUNT_REVIEW.md](STEP0_COUNT_REVIEW.md)).** 200 seeds, no hold: 3 mode changes,
-  0 rescued passes and 3 balance restarts in 23,388 passes. The stop rule is not applied on this run: 85 of the 103 flow
-  valves stood at a dead end and 4 were in an island at the end, so the worlds did not put flow through flow valves.
-  The generator places every device at the far end of its run (`HoldFuzzTest.world`, read); the same holds for the
-  pressure valves of every stored campaign (86 drawn here, 2 in an island at the end).
+  0 rescued passes and 3 balance restarts in 23,388 passes. By the rule as written (0.013 %, no hold) the answer is
+  "stop". The run does not carry that answer: 85 of the 103 flow valves stood at a dead end and 4 were in an island at
+  the end, so the worlds did not put flow through flow valves.
+  - The generator places every device at the far end of its run (`HoldFuzzTest.world`, read; the cold harness has the
+    same line, read).
+  - Traced from the run's layouts (`tmp/valve-law/trace.mjs`, scratch; its joining rule is an approximation of the
+    harness): 18 flow valves have both faces joined, and 4 of them stand between two boundaries (tank, generator,
+    void). Those 4 are the 4 in an island (seeds 4, 55, 145, 185). The other 14 have a boundary on one side only.
+  - The pressure valves of the same run: 86 drawn, 6 with both faces joined, 2 between two boundaries. So of the 189
+    valves of seeds 1 to 200, 6 can carry flow.
+  - A second count needs: the flow valve fitted on a straight pipe that stands between two boundaries; a count per
+    seed of the flow valves that carried flow, as the run's validity gate; and the stop rule's share taken over the
+    passes of solves that hold a flow valve (a fourth counter), not over all passes.
 - **At the build.** The same 200 seeds on R with the plain minimum and R with the smooth minimum (three forms with
   today's). Read: holds by class, the counters above, `newtonBacktracks`, `newtonRefreshesStalled`. Then the watch-seed
   campaign and the final lane, once, for the chosen form.

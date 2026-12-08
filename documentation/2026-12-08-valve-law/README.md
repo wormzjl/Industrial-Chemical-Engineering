@@ -15,9 +15,11 @@ then whether the current rule can be improved, then for the one-row law as a pro
 - The hold-fuzz worlds hold pressure valves only, so no campaign has run a flow valve's modes and none can count their
   cost. Step 0 adds a flow-valve option to the harness and three counters.
 - Step 0's 200 seeds ran with no hold and counted 3 mode changes, 0 rescued passes and 3 balance restarts in 23,388
-  passes. That is not the cost: 85 of the 103 flow valves stood at a dead end and 4 were in an island at the end. The
-  generator places every device at the far end of its run, so a valve carries flow only where a later item joins its
-  far face. The same holds for the pressure valves of the stored campaigns (86 drawn, 2 in an island at the end).
+  passes. By the stop rule as written (0.013 %, no hold) that says "stop", but it is not the cost: 85 of the 103 flow
+  valves stood at a dead end and 4 were in an island at the end. The generator places every device at the far end of
+  its run (read, bundled and cold harness), so a valve carries flow only where a later item joins its far face and
+  leads to a boundary. By the run's layouts 4 flow valves and 2 pressure valves, of 189 valves in seeds 1 to 200, stand
+  between two boundaries (`tmp/valve-law/trace.mjs`, scratch; the 4 are the 4 in an island).
 
 ## Documents
 
@@ -47,6 +49,8 @@ then whether the current rule can be improved, then for the one-row law as a pro
   refused 0, 103 flow valves, 247 target edits. The main thread read both diffs: the production change only counts;
   with the option off the layout and the `SEED` and `SUMMARY` lines are as before (read, not run). No test of the
   production change ran; it waits for the batch's final lane. The stop rule is not applied (see "Answer so far").
+  The `COUNTERS` line gains the three names with the option off too; the lane's `compare.mjs` reads counters by name
+  (read), so a stored lane still compares.
 
 ## Code areas (if it is built)
 
@@ -56,11 +60,12 @@ pass loop, `saturates`, `couples`), `BalanceStart.BalanceNet`, `StartSeeds`; `sc
 
 ## Open items
 
-- The owner's decision on a second count: flow valves placed in line, then the 200 seeds once more; or stop. Items 2
-  to 4 of the plan's section 9 at the build.
+- The owner's decision on a second count (the plan's section 8, "Step 0 result"): flow valves fitted between two
+  boundaries, a validity gate on carried flow, a fourth counter, then the 200 seeds once more; or stop. Items 2 to 4
+  of the plan's section 9 at the build.
 - What the valve modes cost today is not counted: step 0's worlds put no flow through their flow valves.
-- The fuzz campaigns barely run a valve of either kind (dead ends). Whether the movers and filters stand the same way
-  is not counted.
+- The fuzz campaigns barely run a valve of either kind (6 of 189 between two boundaries in seeds 1 to 200). The movers
+  and filters are placed by the same line; their share is not counted.
 - The three counters and the harness option have no test run of their own; the option-off identity is from reading.
 - The start rule's mode choices and the moves to and from `CLOSED` are not counted by the three counters.
 - The plan's section 5 is a candidate list until the 200-seed check.
