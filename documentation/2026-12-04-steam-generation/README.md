@@ -84,6 +84,13 @@ build; nothing is built. Refreshed against main 0.40.4 on 2026-12-08.
   - the blowdown's tag share is `DesalterOperation` step 7's per-draw rule (0.40.2); the readings join the Contents
     table's Free water group;
   - the kettle's shell nozzles mapped (FEED, VAPOUR_OUTLET, LIQUID_OUTLET); new nozzles through `radialNozzle`.
+  - Second pass: a player can already fit a safety valve on any closed vessel, a boiler's shell included, and its
+    default set (ambient plus 3 bar, or 1.1 times a desalter's control set) would refuse a boiler's sets; WP3 starts
+    a boiler's valve at its design pressure. Two more moved lines (`ColumnOperation`, `FluidWorldAuthority`); the
+    free water's `TagUnits`. Three new candidates in section 7.3 (the kettle's blowdown nozzle, the pH without the
+    two tags, the valve's default).
+  - Checked: every class the plan names against main's changes since the plan's base (`742414649`); 22 changed, each
+    checked for what the plan cites. The tower air break (`againstTower`) and `heatRead` are unchanged.
 
 ## Code areas (planned)
 

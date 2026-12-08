@@ -275,12 +275,19 @@ valve source.
   plan leaves the stored set in force [code]. The boiler takes the same rule for its delivery pressure and its drum
   set: each is refused at or above a fitted safety valve's set. The drum set's top, 0.9 of the design pressure, stays
   below a valve set at the design pressure.
-- **A fitted safety valve** on the desalter is its own boundary node (`DesalterCut.reliefPort`, an identity range apart
-  from the four accounts) at the stored set, behind a `PressureValve` at the valve's set: a closed branch that passes
-  nothing [code: `DesalterCut.boundaries`; the relief's `CutConnection` in `PhysicalFluidTopology`]. The planned
-  boiler layouts have no relief nozzle; one added later compiles the same way. The drum's own pressure is no node, so
-  such a valve cannot see it: overpressure stays DRUM_PRESSURE_HIGH with the heat cut (Q2 for a kettle; the firing at
-  0 for a fired drum).
+- **A fitted safety valve.** A player can fit one on any closed vessel (`Placement.reliefValve`: a `RESERVOIR`, not a
+  burner, not open, with ports; its outlet a `RELIEF` port) [code], so a boiler's shell takes one with no layout change.
+  On a cut desalter it is its own boundary node (`DesalterCut.reliefPort`, an identity range apart from the four
+  accounts) at the stored set, behind a `PressureValve` at the valve's set: a closed branch that passes nothing [code:
+  `DesalterCut.boundaries`; `PhysicalFluidTopology.cutConnection`, `guards` and `unitVessel`]. The boiler's compiles
+  the same way (WP3 step 3). The drum's own pressure is no node, so the valve cannot see it: overpressure stays
+  DRUM_PRESSURE_HIGH with the heat cut (Q2 for a kettle; the firing at 0 for a fired drum).
+- **Its default set must follow the boiler.** A fitted valve starts at `Placement.fittedRelief`: the larger of the
+  ambient plus 3 bar and 1.1 times `FluidDeviceSpec.controlPressure()`, which reads only a desalter's [code]. On a 10
+  bar boiler a default valve would stand at about 4 bar and refuse every set, so the unit would take nothing. WP3 makes
+  the boiler's valve start at its design pressure [cand; a real boiler's safety valve is set at or below its maximum
+  allowable working pressure], and `reliefTakes` refuses a valve set at or below the drum set, as it does a
+  desalter's at or below its control set.
 - The throttle superheats only from a drum well above its delivery pressure: 17 bar to 4.5 bar gives 22 K (section
   1.4); 0.2 bar at 10 bar gives 0.26 K [tab].
 - The feed pump must reach the design pressure, whatever the drum's pressure is.
@@ -710,6 +717,13 @@ true. What the cut gives up, and why it is acceptable:
 - From the review: a fired drum's release floor is the delivery pressure and a kettle's is its set; the set's range
   ends at 0.9 of the design pressure; design pressures 6 and 20 bar; the feed is bounded at twice the rated steam;
   the blowdown at 0.1 of it; no heat loss from a drum; the blowdown law on the tag inventory, for boilers and towers.
+- From the refresh against main 0.40.4 (2026-12-08):
+  - a kettle in steam service blows down through its existing LIQUID_OUTLET (past the weir), so the service adds no
+    nozzle;
+  - hardness and dissolved salts stay out of the Free water group's pH (real hardness as bicarbonate raises it; the
+    model has no carbonate chemistry);
+  - a safety valve fitted on a boiler starts at the boiler's design pressure, and a valve set at or below the drum
+    set is refused.
 
 ### 7.4 Questions the review raised (decided: the recommendations)
 
@@ -803,7 +817,8 @@ if it reads false, the package stops and reports. Paths are under `src/main/java
     Main since 0.40.2 has a Free water group in the Contents table (`StockContents.of`; package A of the
     2026-12-07-contents-readings batch): the water's rows per kg of free water, salt as sodium chloride (the basis of
     the TDS law's 1.648), the pH last and computed from those rows. Hardness, dissolved salts, TDS and conductivity
-    join that group; the two new tags stay out of the pH (neutral salts [cand]). The scope reads (`TankOutlets.leaving`,
+    join that group, with units beside the free water's (`TagUnits.WATER_SALT` and three more, mg per kg of free
+    water); the two new tags stay out of the pH (neutral salts [cand]). The scope reads (`TankOutlets.leaving`,
     `TankOutlets.contents`) take a stock's moles times its phase share and a junction's water on its buffer (findings
     F1 and F7 of that batch).
 - **Laws:** TDS = `hardness` + `dissolved_salts` + 1.648 `salt`, per kg of the stock's liquid water; conductivity
@@ -870,8 +885,8 @@ Steps, each its own commit:
        the guarded end (886 to 899);
      - `FluidWorldAuthority`: the port compounds (3007);
      - `runtime/control/PlantSources` (the DCS plant sheet, new in 0.40.0): `islandNodes` (about 224) and
-       `desalterNode` (about 466) map a unit's port nodes to its tile. A boiler's ports need the same, or its lines
-       show as open runs.
+       `desalterNode` (about 466) map a unit's port nodes to its tile. A boiler's ports need the same [premise: what
+       the sheet draws for a port node it cannot map; WP3 reads `PlantSources` first].
    - Each cut serves only its own units. `DesalterCut`'s loops (`ready` line 340, `inputThrough` 361, `plans` 366,
      `booked` 472) run for every node `port` names [code]; they must skip a port whose device is no desalter unit,
      and `BoilerCut`'s the reverse, or a boiler's node gets a desalter run and a second plan.
@@ -896,6 +911,12 @@ Steps, each its own commit:
    every listed valve is a unit's, not only the desalter's four. `BoilerCut.boundaries`: the pressures of section
    3.3's table. A kettle's shell in steam service compiles no node and no pool (`PhysicalFluidTopology`, about
    lines 217 to 226 at 0.40.4).
+   - A fitted safety valve (section 3.3): `cutConnection`'s relief branch takes `UnitPorts.reliefPort`, and
+     `BoilerCut.boundaries` stocks the relief node at the drum set, as `DesalterCut.boundaries` stocks it at the
+     stored set. `FluidDeviceSpec.controlPressure()` (or `fittedRelief` and `reliefTakes`) reads the boiler's: the
+     valve's default is the design pressure, and a valve set at or below the drum set is refused.
+   - Tests: `DesalterCutTest` exact; a new `BoilerCutTest` case: a valve fitted at the default leaves the boiler
+     running; one fitted below the delivery pressure refuses the set and the cycle names why.
 4. **New `science/fluid/network/BoilerTable`** (pure): the table of section 3.3, `closure(water, energy, volume)`,
    `releaseTo(water, energy, volume, floor)`, `energyAt(water, volume, pressure)`.
 5. **New `science/fluid/network/BoilerLaws`** (pure): `release`, `firing`, `feed`, `blowdown` (on
@@ -992,7 +1013,7 @@ Steps, each its own commit:
 - **The path:** `utilitySides` finds only registered sides outside the column [code], so the unit asks instead.
   - `ColumnOperation.owed(boiler, tick)`: the pumparound's heat due as of the tick, by the arithmetic of `heatRead`
     (the debt less the owes dated after), and its bound, the draw tray's temperature less the approach.
-  - `ColumnOperation.taken(boiler, tick, joule)`: one `Owed` entry, as a side's booking makes [code: line 2082].
+  - `ColumnOperation.taken(boiler, tick, joule)`: one `Owed` entry, as a side's booking makes [code: line 2143 at 0.40.4].
   - The cycle takes the lesser of what is owed and one cycle at the duty's rate, and nothing while T_sat plus the
     approach reaches the bound. The column then raises PUMPAROUND_SHORT by its existing rule.
 - **Tests:** `ColumnRunTest`, two cases: a pumparound owed to a unit is taken in full at 10 bar; at 17 bar on a 220 °C
@@ -1025,7 +1046,7 @@ Steps, each its own commit:
 
 - **Files:** `runtime/control/ControlOutput.Kind` (appended: `BOILER_PRESSURE`, `BOILER_TDS`, `BOILER_LIMIT`,
   `TOWER_TDS`), `ControlOutputs`, `ControlPlans` (to `BoilerCut.Plans`, as the desalter's in `FluidWorldAuthority`
-  about line 254), `BuiltInInputs` (group `BOILER`), `FluidView.Boiler` and its held values, the page.
+  about line 266 at 0.40.4), `BuiltInInputs` (group `BOILER`), `FluidView.Boiler` and its held values, the page.
 - **Engine schedule:** an entry's edit is a queued engine event; the page shows it pending and keeps taking input;
   the readings are the last publication's.
 - **Tests:** `BuiltInInputsTest`, `ControlPlansTest`, `ControlSystemTest` (a plan moves the cycle's set and never the
