@@ -116,5 +116,35 @@ final class UnitServiceEditTest {
         assertEquals(was.energy(),as.energy(),1e-9*Math.max(1,Math.abs(was.energy())),"its energy as of the start");
         var tw=was.tags().kg();var ta=as.tags().kg();
         for(int t=0;t<tw.length;t++)for(int c=0;c<tw[t].length;c++)assertEquals(tw[t][c],ta[t][c],1e-15+1e-12*Math.abs(tw[t][c]),"its tag "+t+" on "+world.get(c)+" as of the start");
+        // A -1 tag record with no moles back (the tag pass books one with none): the account gains the tags, its log carries
+        // them, and the account as of the booking's start is again what it was before it.
+        long second=end,secondEnd=second+100;var before2=cut.asOf(rig.id,nozzle,second);var kept2=cut.tagsOf(cut.unit(rig.id).held(nozzle)).kg();
+        var given=new double[own.size()];given[ownWater]=.1*gave;
+        var tagOnly=new double[ownTags.tagCount()][own.size()];tagOnly[salts][ownWater]=2e-4;
+        cut.booked(island.id(),island.graph(),second,secondEnd,new com.wormzjl.icheme.science.fluid.network.PassiveIntervalSolver.Result(island.graph(),5,new double[0],1,0,0,
+                java.util.List.of(new com.wormzjl.icheme.science.fluid.network.ConservativeTransport.BoundaryTransfer(node,given,0,com.wormzjl.icheme.science.fluid.state.SolidInventory.EMPTY,0,exchange)),
+                java.util.Map.of(),java.util.List.of(),new double[0],new double[0],java.util.List.of(),java.util.List.of(),java.util.Map.of(),
+                java.util.List.of(new com.wormzjl.icheme.science.fluid.network.TagTransport.Boundary(node,exchange,ownTags.set(tagOnly),-1))));
+        assertEquals(returned+1,cut.returned(),"no moles came back: RETURNED does not count it");
+        assertEquals(kept2[ws][water]+tagOnly[salts][ownWater],cut.tagsOf(cut.unit(rig.id).held(nozzle)).get(ws,water),1e-15,"the account gains the tags booked into the port");
+        var as2=cut.asOf(rig.id,nozzle,second);var b2=before2.tags().kg();var a2=as2.tags().kg();
+        for(int i=0;i<world.size();i++)assertEquals(before2.moles()[i],as2.moles()[i],1e-12*Math.max(1,before2.moles()[i]),world.get(i)+": as of the second booking's start");
+        for(int t=0;t<b2.length;t++)for(int c=0;c<b2[t].length;c++)assertEquals(b2[t][c],a2[t][c],1e-15+1e-12*Math.abs(b2[t][c]),"tag "+t+" on "+world.get(c)+" as of the second booking's start");
+    }
+
+    /**
+     * A void's account receives its -1 records, less its +1 records on the account rows only: there a +1 record is a debt
+     * that arrived; on any other row it is back flow, which stays in the island.
+     */
+    @Test void aVoidReceivesItsArrivalAndItsAccountRowsDebts(){
+        var tags=new EventPathWorld().model.tagModel();int n=new EventPathWorld().model.components().size(),rows=tags.tagCount();
+        int account=-1,plain=-1;for(int t=0;t<rows;t++){if(tags.accountAt(t)&&account<0)account=t;if(!tags.accountAt(t)&&plain<0)plain=t;}
+        assertTrue(plain>=0,"a plain row");
+        var in=new double[rows][n];var out=new double[rows][n];in[plain][0]=.3;out[plain][0]=.1;
+        if(account>=0){in[account][0]=.2;out[account][0]=.05;}
+        var got=PortAccounts.arrived(tags,new com.wormzjl.icheme.science.solute.TagSet[]{tags.set(out),tags.set(in)},n).kg();
+        assertEquals(.3,got[plain][0],0,"a plain row: the arrival alone");
+        if(account>=0)assertEquals(.2-.05,got[account][0],0,"an account row: the arrival less the debt that arrived");
+        var none=PortAccounts.arrived(tags,null,n);assertTrue(none.zero(),"no records: nothing");
     }
 }

@@ -2187,17 +2187,19 @@ Merged the batch tip `0d6606a6c`; commit `7445705ed`.
 - **Seen, not fixed (outside the findings):** a generator's booking with a component below 0 (flow into the generator) is dropped by `PortAccounts.take` ("a negative entry takes nothing") in all three cut units, with no record. It is the reverse of F5's REVERSED. It is a candidate: no occurrence was seen.
 
 ### F5's mirror: a generator's return credited (2026-12-09)
-Merged the batch tip `d3ece924e`; commit `a75a745dc`. Decided by the main thread: a generator booking's entries below 0 return into its account.
+Merged the batch tip `d3ece924e`; commits `a75a745dc` and the fix commit that follows it. Decided by the main thread: a generator booking's entries below 0 return into its account.
 - **Expected:** a booking at a generator port is what the island moved there, by component. Above 0 left the account into the island; below 0 left the island into the port, so the account holds it.
 - **What the code did** [read]:
   - Moles: `PortAccounts.take` dropped the entries below 0, so the island lost them and no account gained them.
   - Energy: the account was debited the booking's signed energy (`totalEnergyJoule`, above 0 into the island), which already held the return. No energy term was missing, so no share was added; one would have counted it twice.
-  - Tags: the three units summed the tag pass's records at a port without their direction (`TagTransport.Boundary.direction`, +1 into the island, -1 into the port). A generator was debited its return's tags as if given, and a void was credited its back flow's tags as if arrived. The defaults path used the booking's absolute value the same way.
+  - Tags: the three units summed the tag pass's records at a port without their direction (`TagTransport.Boundary.direction`, +1 into the island, -1 into the port). A generator was debited its return's tags as if given, and a void was credited its +1 records as if arrived. The defaults path used the booking's absolute value the same way.
+  - A direction is not always a flow: the tag pass books a negative amount on an account row as the same amount in the other direction (`TagTransport`, the debt rewrite), and books -1 records at a fixed node without moles. So a -1 record can come with no moles back, and a +1 record at a void can be a debt that arrived.
 - **The fix, one path for the boiler, desalter and tower cuts:**
   - `PortAccounts.give` takes the entries above 0 (`take`: a clamp is OVERDRAWN and MINT, as F5), adds the entries below 0 to the account, sets the energy to the account's less the booking's, and the tags to the account's less the +1 records plus the -1 records.
   - Each unit counts a return above 1e-12 mol as `returned()` and logs `status=RETURNED`, beside `overdrawn()`. Every amount is credited. No MINT and no clamp: it is a transfer.
-  - `PortAccounts.tagsMoved` builds both directions per port node, on the world axis; the defaults path takes the booking's entries above 0 and below 0 apart. A void's arrival now takes the -1 records only; its +1 records stay in the island, as its back flow's moles (F5's MINT; the ledger mints moles only).
-  - The boiler's and desalter's logs carry a return as an arrival row over the booking's span: its moles and tags, energy 0 (the gift row keeps the whole signed energy). `asOf` then rebuilds the account before the booking exactly. No saved field was added.
+  - `PortAccounts.tagsMoved` builds both directions per port node, on the world axis; the defaults path takes the booking's entries above 0 and below 0 apart.
+  - A void's account receives `PortAccounts.arrived`: its -1 records, less its +1 records on the account rows only (a debt that arrived). On any other row a +1 record is back flow and stays in the island with its moles (F5's MINT; the ledger mints moles only).
+  - The boiler's and desalter's logs carry a return as an arrival row over the booking's span: its moles and tags, energy 0 (the gift row keeps the whole signed energy). The row is written whenever moles came back or a -1 tag record is not zero. `asOf` then rebuilds the account before the booking exactly. No saved field was added. No reader takes a log's last row; `DesalterCut.rate` counts the return row as an arrival, so it reaches the room.
   - The tower has no log; its level law pairs the makeup's net mass (given less returned).
 - **Tests** [measured]:
   - `UnitServiceEditTest.aGeneratorsReturnIsCreditedToItsAccount`: the arithmetic. The account changes by the booking's negative, energy by the signed energy, tags by -out +in. No clamp, no mint.
@@ -2205,12 +2207,16 @@ Merged the batch tip `d3ece924e`; commit `a75a745dc`. Decided by the main thread
     - The account closes with the booking in moles (1e-12), energy and tags.
     - RETURNED counts it, `overdrawn`, `clamped` and the constructed totals are unchanged.
     - `asOf` at the booking's start equals the account before it in moles, energy and tags.
-  - `select --since d3ece924e` at `a75a745dc` (`LanguageFilesTest`, `UnitTextTest` stripped; no FULL line):
-    - test: 379 classes, 2570 tests. Failures: `SimulatorColumnsTest` ×2 and `SizingPageTest` (the Chinese keys, as before).
+    - A second booking gives water only, with a -1 tag record: the account gains the tags, RETURNED does not count it, and `asOf` at its start equals the account before it.
+  - `UnitServiceEditTest.aVoidReceivesItsArrivalAndItsAccountRowsDebts`: a plain row receives the -1 records alone; an account row receives them less its +1 records.
+  - The boiler's return is run; the desalter's and the tower's return branches are the same calls, checked by reading only (their ordinary path passed in the selection).
+  - `select --since d3ece924e` at `a75a745dc`, then `select --since a75a745dc` for the fix (the same picks; `LanguageFilesTest`, `UnitTextTest` stripped; no FULL line):
+    - test: 379 classes, 2571 tests. Failures: `SimulatorColumnsTest` ×2 and `SizingPageTest` (the Chinese keys, as before), and the new void test on a tolerance of 1e-17 (0.2 − 0.05 gives 0.15000000000000002). It now compares with `.2-.05` exactly, and `UnitServiceEditTest` passed alone (5 tests).
     - holdGates: 5 classes, 82 tests, passed.
-    - equipmentGates: 1 class, up to date (Gradle: its inputs unchanged, stored pass).
+    - equipmentGates: 1 class (`EquipmentShapeCompatTest`), UP-TO-DATE in Gradle both times; its stored result is from 05:26, before this change. Not a pass on this commit.
   - No test run logged RETURNED except the new test, and none logged REVERSED.
-  - Select marks the GameTests and the campaign due; they are the final lane's.
+  - Select marks the GameTests and the campaign due; they were not run here (the final lane's).
+  - `returned()` is read by the new tests only; no gate prints or asserts it yet.
 - **Moved references:** none. A return never occurred in a run, so no result moved.
 - **Seen, not fixed:**
   - `ColumnOperation` (`PortAccounts.debit`) and `Stills` drop a generator booking's negative entries the same way ("a negative entry gives nothing"). They are outside the three cut units.

@@ -440,7 +440,7 @@ public final class BoilerCut implements IslandCoordinator.Ports {
             if(back>0)topology.minted(PortAccounts.back(n));
             double came=-joule;
             for(var c:solid.crystals()){var crystal=c.material().crystal();int i=axis.indexOf(crystal.component());arrived[i]+=c.massKg()/weights[i];came+=c.massKg()*crystal.energyOffset();}
-            var inert=solid.withoutCrystals();var taken=kept==null?null:tag!=null&&tag[1]!=null?tag[1]:none();
+            var inert=solid.withoutCrystals();var taken=kept==null?null:PortAccounts.arrived(tags,tag,axis.size());
             for(int i=0;i<held.length;i++)held[i]+=arrived[i];energy+=came;stock=stock.plus(inert);if(kept!=null)kept=kept.plus(taken);
             entries.add(new Entry(start,end,true,arrived,came,inert,taken,mass(arrived)));
         } else {
@@ -449,9 +449,10 @@ public final class BoilerCut implements IslandCoordinator.Ports {
             clamp(key,gift.clamped());topology.minted(minted);
             if(gift.back()>1e-12){returned++;IChemE.LOGGER.warn("boiler status=RETURNED unit={} nozzle={} side=generator mol={}",p.boiler,p.nozzle,gift.back());}
             energy=gift.energy();kept=gift.tags();stock=stock.less(solid);
-            // The gift's row carries the booking's whole energy; the return, an arrival over the same span, carries none.
+            // The gift's row carries the booking's whole energy; the return (its moles, and the tags booked into the port,
+            // which may come without moles), an arrival over the same span, carries none.
             entries.add(new Entry(start,end,false,gift.given(),joule,solid,tag==null?null:tag[0],mass(gift.given())));
-            if(gift.back()>0)entries.add(new Entry(start,end,true,gift.returned(),0,SolidInventory.EMPTY,kept==null?null:tag!=null&&tag[1]!=null?tag[1]:none(),mass(gift.returned())));
+            if(gift.back()>0||kept!=null&&tag!=null&&tag[1]!=null&&!tag[1].zero())entries.add(new Entry(start,end,true,gift.returned(),0,SolidInventory.EMPTY,kept==null?null:tag!=null&&tag[1]!=null?tag[1]:none(),mass(gift.returned())));
         }
         topology.boiler(u.with(p.nozzle,new DesalterUnit.Held(new Account(held,energy),stock,kept==null?null:AccountTags.of(kept,h.tags(),tags))));
         logs.computeIfAbsent(key,k->new ArrayDeque<>()).addAll(entries);

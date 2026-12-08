@@ -155,6 +155,17 @@ public final class PortAccounts {
         if(defaults)for(var e:moles.entrySet())moved.put(e.getKey(),new com.wormzjl.icheme.science.solute.TagSet[]{axis.defaults(back(e.getValue())),axis.defaults(returned(e.getValue()))});
         return moved;
     }
+    /**
+     * The tags a void port's account receives from its records {@code tag} ({@link #tagsMoved}; null: none) on axis
+     * {@code axis}: its -1 records, less its +1 records on the account rows only. On an account row a +1 record is a debt
+     * that arrived (the tag pass books a negative amount as the same amount in the other direction); on any other row it
+     * is back flow, which stays in the island with its moles (F5's MINT).
+     */
+    public static com.wormzjl.icheme.science.solute.TagSet arrived(com.wormzjl.icheme.science.solute.TagModel axis,com.wormzjl.icheme.science.solute.TagSet[] tag,int carriers) {
+        var kg=tag!=null&&tag[1]!=null?tag[1].kg():new double[axis.tagCount()][carriers];
+        if(tag!=null&&tag[0]!=null){var out=tag[0].kg();for(int t=0;t<kg.length;t++)if(axis.accountAt(t))for(int c=0;c<carriers;c++)kg[t][c]-=out[t][c];}
+        return axis.set(kg);
+    }
     /** A port booking {@code n}'s entries below 0, as amounts above 0: what flowed out of the island into the port. */
     public static double[] returned(double[] n){var out=new double[n.length];for(int i=0;i<n.length;i++)out[i]=Math.max(0,-n[i]);return out;}
 
