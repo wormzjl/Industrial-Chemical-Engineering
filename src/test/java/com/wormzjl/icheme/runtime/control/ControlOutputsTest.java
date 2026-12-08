@@ -309,4 +309,17 @@ class ControlOutputsTest {
         assertEquals(ControlOutput.Kind.VALVE_MASS_FLOW, ControlOutputs.valveKind(new FlowControl.ControlValve(FlowControl.ValveSource.MASS_FLOW, 2, new UUID(5, 1), 1)));
         assertEquals(ControlOutput.Kind.VALVE_SWITCH, ControlOutputs.valveKind(FlowControl.ControlValve.onOff()));
     }
+
+    /** WP8: a fired or electric drum offers its drum set, its target and its firing limit; a kettle no limit; a tower its target. */
+    @Test
+    void aBoilerOffersItsSetPoints() {
+        assertEquals(List.of(ControlOutput.Kind.BOILER_PRESSURE, ControlOutput.Kind.BOILER_TDS, ControlOutput.Kind.BOILER_LIMIT),
+                kinds(ControlOutputs.channels(HOST, null, false, false, false, false, new ControlOutputs.Sets(null, false, false, true, true, false))));
+        assertEquals(List.of(ControlOutput.Kind.BOILER_PRESSURE, ControlOutput.Kind.BOILER_TDS),
+                kinds(ControlOutputs.channels(HOST, null, false, false, false, false, new ControlOutputs.Sets(null, false, false, true, false, false))));
+        assertEquals(List.of(ControlOutput.Kind.TOWER_TDS),
+                kinds(ControlOutputs.channels(HOST, null, false, false, false, false, new ControlOutputs.Sets(null, false, false, false, false, true))));
+        for (var kind : List.of(ControlOutput.Kind.BOILER_PRESSURE, ControlOutput.Kind.BOILER_TDS, ControlOutput.Kind.BOILER_LIMIT, ControlOutput.Kind.TOWER_TDS))
+            assertTrue(kind.setpoint() && !kind.column(), kind + ": a plan over its saved fact, no band");
+    }
 }
