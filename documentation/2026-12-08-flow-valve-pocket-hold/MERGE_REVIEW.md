@@ -3,7 +3,8 @@
 Branch `claude/nostalgic-ishizaka-66196c`, on `main` `c8db37fe0` (0.40.4). It holds two batches:
 [2026-12-08-flow-valve-pocket-hold](README.md) (this folder) and
 [2026-12-08-valve-law](../2026-12-08-valve-law/README.md). The owner asked for the preparation ("Yes, prepare the
-merge"). The merge to `main`, the version and any push are the owner's.
+merge"), then, after the first lane failed one GameTest, chose the fix ("Plan O1") and said "finish this whole task
+and get this merged with a minor version bump". No push was asked.
 
 ## What merges
 
@@ -13,18 +14,18 @@ merge"). The merge to `main`, the version and any push are the owner's.
 | Its tests | `FlowValveAboveFillingTankTest` (new), `PlaceholderJunctionTest`, `UndrivenPocketMintTest` (four assertions restated) | The test world of hold-fuzz seed 156; the old rule's assertions with old and new values in `O4_BUILD_REVIEW.md` |
 | Counters | `SolverDiagnostics`, counting statements in `PassiveStepSolver` | `valveModeChanges`, `valveFailureOpenings`, `valveBalanceRestarts`, `flowValveSolves`, `flowValvePasses`; off by default |
 | Harness option | `tools/unified-thermo-port-forms/hold-fuzz-bundled/` | `-PholdFuzzFlowValves=true`; off by default, the lane does not turn it on |
-| Documents | the two batch folders, `documentation/INDEX.md` | |
+| The condenser rate rule O1 | `ColumnOperation.heatRead` (one statement), `ColumnRunTest` (one assertion restated, the giving side added) | Every utility side is handed the column's heat at the duty's rate over its slice |
+| Documents | the two batch folders, `documentation/INDEX.md`, the code guide, `CHANGELOG.md` | |
 
 No saved format, no wire format, no language file, no Gradle file changes. `git diff main` at the lane's commit
 `acd8b2cbf`: 19 files, 1662 lines added, 49 removed; the preparation adds documents only.
 
 ## The checklist
 
-- **Changelog:** two lines under `[Unreleased]`: the fix under Fixed, the harness option and the counters under
-  Changed. The fix line names the reversed rule of `543670aee`.
-- **Version (proposal, the owner chooses):** 0.40.5, a patch: one fix and measurement tooling. The other reading is
-  0.41.0, since the fix changes a solver rule (the changelog's rule gives a solver change a minor). Earlier solver
-  fixes of this size went out as patches (0.38.1, 0.38.2). Not bumped.
+- **Changelog:** three lines under `[0.41.0]`: the pocket fix under Fixed; the condenser rate rule and the harness
+  option with its counters under Changed. The fix line names the reversed rule of `543670aee`.
+- **Version:** 0.41.0, a minor version, on the owner's word. The branch holds two solver rule changes (the
+  placeholder rule, the condenser rate rule).
 - **Translation commit:** none. `en_us.json` did not change (read from the diff).
 - **Code guide:** four chapters, snapshot `1f73b7dd7` (the last commit that changes `src/main`), 2026-12-08:
   - `fluid-step.md`: the Placeholders paragraph states the rule for every undriven junction and where it is decided;
@@ -33,7 +34,10 @@ No saved format, no wire format, no language file, no Gradle file changes. `git 
   - `fluid-solver.md`: the five counters named; `SolverDiagnostics` 351 to 362 lines.
   - `runtime-registry.md`: `PhysicalFluidTopology` 1334 to 1335 lines (a comment).
   - Checked: in these four chapters no other table row's line count differs from its file.
-- **Tutorial: no change.** Nothing a player meets changed: no block, screen, key, number or picture.
+  - `column-run.md` and `heat-units.md` (O1): one rule for the condenser's water, the reboiler's heating and a
+    cooler; snapshot `d1248e74f`, 2026-12-08.
+- **Tutorial: no change.** Nothing a player meets changed: no block, screen, key, number or picture. The guide's
+  cooling water lines state no temperature (read: the `tutorial.icheme` lines of `en_us.json`).
 - **`FORMATS.md`:** no change. The placeholder mark is already in the state format (55).
 - **Ignored files:** `git ls-files -i -c --exclude-standard` is empty.
 
@@ -41,7 +45,8 @@ No saved format, no wire format, no language file, no Gradle file changes. `git 
 
 - **Probes, single use, removed.** Each was committed and reverted on its thread's branch; the last commit that holds
   it: `0b9b6fd6b` (the pass probe of seed 156's replay; reverted by `f770f2d92`), `3ee695412` (the reach counts;
-  reverted by `d706c994c`), `71c1fd108` (the split of the 265 junctions; reverted by `342def2e4`). `git diff main`
+  reverted by `d706c994c`), `71c1fd108` (the split of the 265 junctions; reverted by `342def2e4`), `9c7030638` (the GameTest's warm-up probe;
+  reverted by `87965fafc`). `git diff main`
   holds no probe line (read: the four `src/main` files' diffs are the fix, the counters and comments).
 - **Kept in `src/main`:** the five counters. They are `SolverDiagnostics` counters like the others, off by default,
   and the harness prints them on its `COUNTERS` line.
@@ -52,12 +57,12 @@ No saved format, no wire format, no language file, no Gradle file changes. `git 
   `src/main`.
 - **Tool folders:** none created, none removed. The branch used `tools/unified-thermo-port-forms` and
   `tools/merge-lane`; both are live.
-- **Scratch, never tracked:** the toy and count scripts (`tmp/valve-law/` here, `tmp/seed156/` and
+- **Scratch, never tracked:** the toy and count scripts (`tmp/valve-law/` and `tmp/condenser-rate/` here, `tmp/seed156/` and
   `tmp/pocket-hold/` in the build thread's worktree). Their results are in the batch documents. They are deleted
   after the merge.
 - **Test run for the cleanup:** none. The preparation changed documents only.
 
-## The final lane
+## The first lane (`acd8b2cbf`)
 
 One lane, `bash tools/merge-lane/lane.sh head`, on `acd8b2cbf`, in a thread of its own (Opus, medium; branch
 `claude/valve-law-final-lane-985331`; its folder `tmp/merge-lane/head` with `REPORT.txt` in that worktree). It ran
@@ -84,8 +89,8 @@ the condenser's cooling water warms by 22.45 K where its duty over its flow give
 | This lane, `acd8b2cbf` | 1301.30 | 21.8488 | 22.4535 | 21.2211 |
 
 - **Expected:** at a steady state the water leaves 21.22 K above its inlet (1.938 MW over 21.85 kg/s).
-- **Measured:** the mean over the test's 60 s window is 1.23 K higher: the water carried about 6.75 MJ more than
-  the duty's 116.3 MJ in that window.
+- **Measured:** the mean over the test's 243 s window is 1.23 K higher: the water carried about 27 MJ more than
+  the duty's 471 MJ in that window. (An earlier version of this line took the window as 60 s.)
 - **This batch moved it (read):** `git log f905ee2a6..main -- src/main/java src/fluidGameTest` is empty, and the lane
   of `f905ee2a6` passed.
 - **Diagnosed** ([GAMETEST_WARM_REVIEW.md](GAMETEST_WARM_REVIEW.md); one probed run of the batch alone, on this
@@ -108,7 +113,7 @@ the condenser's cooling water warms by 22.45 K where its duty over its flow give
     deliveries. The lump rule itself is `main`'s code: this batch does not touch `ColumnOperation`.
   - The test's later stages (cut, Stop, kept contents, accounts) did not run in the lane; they passed in the run
     alone.
-- **Options (none built; the owner's choice).** A fix means the lane's affected steps again, on the owner's word.
+- **Options as put to the owner; O1 was chosen and built** (`CONDENSER_RATE_PLAN.md`, `CONDENSER_RATE_REVIEW.md`).
   - O1: the condenser's and the reboiler's sides read at the column's rate over their slice, as the cooler does.
     Candidate effect: a steady outlet near 319.4 K, the test passing unchanged at any phase, references moving in
     column and exchanger tests. A condenser delivers continuously. Unread parts: F2 of 2026-11-28 kept the lump for
@@ -132,9 +137,29 @@ the condenser's cooling water warms by 22.45 K where its duty over its flow give
 
 No test asserts these lines; all of these classes passed.
 
+## The second lane (`bf2a7763c`, O1 built)
+
+The same command, once, in the build thread's worktree (`claude/valve-law-seed156-5d1cc1`), on the owner's word. It
+ran what changed since the first lane. The batch branch's tree equals `bf2a7763c` in `src`, `tools` and the build
+files (read: an empty diff). The main thread read the lane's folder: no `FAILED` line, every Gradle step successful.
+
+| Step | Result (measured) |
+|---|---|
+| `test` | 4 classes (`ColumnRunTest`, `DeadEndPruningTest`, `DesalterOperationTest`, `DeterministicMathSourceTest`), 84 tests, no failure |
+| `regression`, the gates | not due: nothing they load changed |
+| `gametest` | 184 of 184 passed. The column's line: 21.2605 K against 21.2233 K expected (+0.18 %), 2472.47 mol taken; its later stages (cut feed, Stop, kept contents, accounts) ran and passed |
+| `campaign` | cold 16 of 18, bundled 14 of 14, coking 30 of 36; `refused=0`; every held seed and its tick as in the first lane; Newton solves, iterations and implicit solves equal the first lane's to the count |
+| Printed lines | one moved: `F2_RATE ... apart` 1.21e-15 to 1.50e-9, the restated assertion |
+
+LEFT_OUT_SECTION
+
 ## Open at the merge
 
-- **The failed GameTest.** The batch does not merge until its cause is known and settled.
+- O1's one choice the physics does not force: a backlog drains over the 240 s hold, the cooler's form, where the
+  condenser took it as fast as its bound allowed. Open to the owner's veto.
+- Not exercised by a test with a moved value: a stopped or cut column's leftover transit under O1.
+- How the pocket fix changed the GameTest's phase in the first lane is not traced. With O1 the phase no longer
+  decides the test (toy: within 0.1 % at every phase).
 - The owner's ruling on the valve law (the main thread recommends not building the row).
 - The items of the two batch READMEs, among them: the rule of `543670aee` is reversed; the refinement `1f73b7dd7`
   is wider than the split measured; O3 and O1 are not built; no campaign turns the flow-valve option on.
