@@ -90,7 +90,8 @@ the condenser's cooling water warms by 22.45 K where its duty over its flow give
   of `f905ee2a6` passed.
 - **Diagnosed** ([GAMETEST_WARM_REVIEW.md](GAMETEST_WARM_REVIEW.md); one probed run of the batch alone, on this
   code; probe `9c7030638`, reverted by `87965fafc`):
-  - **Not a defect of O4 (measured).** Over the whole run the water carried 9.0768e8 J against 9.0697e8 J booked to
+  - **No conservation defect in the run alone (measured there, not in the lane's full set).** Over the whole run the
+    water carried 9.0768e8 J against 9.0697e8 J booked to
     it (0.08 %, the outlet node's hold-up). The heat in transit stays between 7.7e6 and 1.2e8 J with no trend. The
     water line's two junctions are not placeholders and no `MINT` was booked there.
   - **The cause (measured and read).** `ColumnOperation.heatRead` hands the condenser's water all the heat owed at
@@ -102,14 +103,21 @@ the condenser's cooling water warms by 22.45 K where its duty over its flow give
     is 1.72 K, 8.1 % of the warm-up, against the 5 % limit. 12 deliveries give 20.6 to 21.0 K (the three earlier
     lanes and the probed run); 13 give 22.45 K (this lane). The count for this lane is arithmetic on its stored
     line, not a probed series: the probed run took 1977.98 mol and passed at 21.029 K.
-  - **Not shown:** why O4 moves the plant's take in the lane's full GameTest set from 2134.13 to 1301.30 mol, which
-    is what moved the window's phase.
+  - **Not shown:** how this batch changes the outcome in the lane. The plant's take in the full GameTest set went
+    from 2134.13 to 1301.30 mol; the run alone took 1977.98 mol; the 2026-12-03 lane had 1301.30 mol and 12
+    deliveries. The lump rule itself is `main`'s code: this batch does not touch `ColumnOperation`.
+  - The test's later stages (cut, Stop, kept contents, accounts) did not run in the lane; they passed in the run
+    alone.
 - **Options (none built; the owner's choice).** A fix means the lane's affected steps again, on the owner's word.
   - O1: the condenser's and the reboiler's sides read at the column's rate over their slice, as the cooler does.
     Candidate effect: a steady outlet near 319.4 K, the test passing unchanged at any phase, references moving in
-    column and exchanger tests. It removes the exception; a condenser delivers continuously.
-  - O2: the test's window on whole column cycles. O3: the test checks energy, not temperature. Both are test
-    only; the outlet's swing of about 28 K stays in the game.
+    column and exchanger tests. A condenser delivers continuously. Unread parts: F2 of 2026-11-28 kept the lump for
+    the condenser and the reboiler "as before" with no reason recorded; `ColumnRunTest` pins "the condenser's water
+    handed all its transit"; the reboiler's due is negative, which `owedOverSlice` passes whole, so it needs a
+    signed form. It needs a plan before a build.
+  - O2: the test's window on whole column cycles; its error is not shown. O3: the test checks energy, not
+    temperature; measured at 0.1 % in the run alone. Both are test only; the outlet's swing of about 28 K stays
+    in the game.
 
 **Printed lines that moved against the lane of `1874b340f`** (15 classes differ, most by console noise):
 
