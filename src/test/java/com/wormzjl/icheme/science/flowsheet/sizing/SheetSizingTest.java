@@ -206,6 +206,37 @@ final class SheetSizingTest {
         return wall;
     }
 
+    /** {@code stream} stating its tags at the axis' defaults, with {@code kgPerKg} kg of hardness per kg of its water. */
+    private static FlowStream hard(FlowStream stream, double kgPerKg) {
+        var tags = THERMO.tagModel();
+        int h = tags.indexOf("hardness"), w = tags.water();
+        assertTrue(h >= 0, "the sheet's axis holds the hardness");
+        var amounts = stream.amountsView();
+        var kg = tags.defaults(amounts).kg();
+        kg[h][w] = kgPerKg * amounts[w] * tags.molarMassAt(w);
+        return stream.withTags(tags.set(kg));
+    }
+
+    /**
+     * Scale by hardness on a sheet (batch 2026-12-04-steam-generation, plan 3.7): a water stream stating no tags designs on the
+     * intake's 110 mg/kg, the row as before; one stating tags reads its own hardness, so tags without hardness design on 0
+     * and 275 mg/kg (tower water at 2.5 cycles) on 2.5 times the row. The hardness is read at the colder end.
+     */
+    @Test void aSheetsWaterSideDesignsOnTheStreamsOwnHardness() {
+        on(() -> {
+            var standard = com.wormzjl.icheme.science.flowsheet.metallurgy.SheetMetallurgy.standard(THERMO);
+            var in = at(300, 8e5, pure(WATER, 2000));
+            var out = at(315, 8e5, pure(WATER, 2000));
+            double row = com.wormzjl.icheme.science.integrity.FoulingLaw.PLACEHOLDER_SHARE * com.wormzjl.icheme.science.integrity.FoulingLaw.WATER;
+            assertEquals(row, com.wormzjl.icheme.science.flowsheet.metallurgy.SheetMetallurgy.designFouling(standard, in, out, THERMO), 1e-15, "no tags: the intake's 110 mg/kg");
+            assertEquals(0, com.wormzjl.icheme.science.flowsheet.metallurgy.SheetMetallurgy.designFouling(standard, hard(in, 0), hard(out, 0), THERMO), "tags without hardness: 0");
+            assertEquals(2.5 * row, com.wormzjl.icheme.science.flowsheet.metallurgy.SheetMetallurgy.designFouling(standard, hard(in, 275e-6), hard(out, 275e-6), THERMO), 1e-15, "275 mg/kg: 2.5 times the row");
+            assertEquals(2.5 * row, com.wormzjl.icheme.science.flowsheet.metallurgy.SheetMetallurgy.designFouling(standard, hard(in, 275e-6), hard(out, 0), THERMO), 1e-15, "the colder end's, the inlet here");
+            assertEquals(2.5 * row, com.wormzjl.icheme.science.flowsheet.metallurgy.SheetMetallurgy.designFouling(standard, hard(out, 0), hard(in, 275e-6), THERMO), 1e-15, "the colder end's, the outlet here");
+            return null;
+        });
+    }
+
     /** The door's surface for a duty, set on the world's own wall: that surface passes that duty, to the cells' own error. */
     @Test void theDoorsSurfaceIsWhatTheWorldPassesAtThatDuty() {
         on(() -> {

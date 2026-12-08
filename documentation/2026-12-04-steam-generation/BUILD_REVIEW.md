@@ -217,8 +217,8 @@ in `Integrity.boilsDry`.
   same water also reads 0, so the sheet still sizes for what the wall grows to. Options: **A** (kept) the stream's own
   hardness; **B** 110 mg/kg wherever the stream's hardness reads 0 while the water came from a stated crude. B departs from
   the world. No picked sample moved (`SheetSizingTest`, `CrudeUnitSampleTest`, `SmallCrudeUnitTest` pass unchanged); the
-  tagged branch of `SheetMetallurgy.hardness` has no test of its own.
-- **Not covered by a test:** the junction basis scaling in `StockDigest.hardness` (every rig node has basis 1).
+  tagged branch of `SheetMetallurgy.hardness` is tested since the follow-up (below).
+- **Junction basis scaling:** covered since the follow-up (below).
 - **Equal end temperatures:** `Integrity.colder` then picks the second node, so its hardness is read. Today's rule for
   the digests; the tests tag both ends where the temperatures are equal.
 - **Commits:** `79e168f2e` to `bcd3c2d97` compile only together (the brief's split: law, `Integrity`, sheet).
@@ -262,3 +262,12 @@ methods below it.
 ### Left out
 
 The `hardness_in_water` record and Q7 (awaiting the owner).
+
+### Follow-up: the two missing tests (2026-12-08, the parent's request after the merge)
+
+- `IntegrityTest.aJunctionsHardnessIsReadOnItsStatesBasis`: a junction whose inventory holds ten times its state's water,
+  at twice the intake's hardness per kg, lays twice the row. Read unscaled it would lay 20 times, which is the cap.
+- `SheetSizingTest.aSheetsWaterSideDesignsOnTheStreamsOwnHardness`: no tags give the row (110 mg/kg); tags without hardness
+  give 0; 275 mg/kg gives 2.5 times the row; the colder end is read, whether it is the inlet or the outlet.
+- [measured] `select --since f787fc071`: 16 `test` classes, no FULL, no gates. All 16 passed (`IntegrityTest` 30 of 30,
+  `SheetSizingTest` 28 of 28).

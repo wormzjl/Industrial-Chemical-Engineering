@@ -430,6 +430,25 @@ class IntegrityTest {
     }
 
     /**
+     * A junction's state is a relaxation state whose moles are not its inventory's (the plan's pitfall): the hardness is read on
+     * the state's basis, the tag scaled by the state's moles over the inventory's. A junction whose inventory holds ten times
+     * its state's water at twice the intake's hardness per kg lays twice the row; read unscaled, it would lay 20 times (the cap).
+     */
+    @Test
+    void aJunctionsHardnessIsReadOnItsStatesBasis() {
+        double h = FoulingLaw.PLACEHOLDER_SHARE;
+        var state = water(298.15, 2e5, PassiveNetwork.NodeKind.GENERATOR).state();
+        var moles = com.wormzjl.icheme.science.fluid.solver.PhaseLayout.totalAmounts(state);
+        for (int c = 0; c < moles.length; c++) moles[c] *= 10;
+        var inventory = new PassiveNetwork.Inventory(10 * state.volume(), moles, 10 * state.internalEnergy(), state.solids());
+        var junction = hard(new PassiveNetwork.Reservoir(SUPPLY, 0, state, PassiveNetwork.NodeKind.JUNCTION, inventory), 2 * FoulingLaw.INTAKE_HARDNESS);
+        assertEquals(10, junction.inventory().moles()[MODEL.componentCount() - 1] / state.aqueousAmountsView()[MODEL.componentCount() - 1], 1e-9,
+                "the inventory holds ten times the state's water");
+        var hot = water(300.15, 101325, PassiveNetwork.NodeKind.VOID);
+        assertEquals(towards(h * FoulingLaw.WATER * 2), anHour(waterSide(junction, hot, 1, null)), 1e-15, "twice the row, on the state's basis");
+    }
+
+    /**
      * S3: a side whose water arrives liquid at its colder end and leaves as steam at its hotter end ends at the cap times its
      * hardness over the intake's (0 before); the same ends with the flow the other way (steam condensing) lay none.
      */
