@@ -194,11 +194,13 @@ public final class GroundField {
 
     /**
      * What a column's ground gives its water (plan G5, the intake's status line): each compound's moles over
-     * {@link #REFERENCE_WATER}, the largest first (name order on a tie). Display only: nothing is drawn.
+     * {@link #REFERENCE_WATER}, the largest first (name order on a tie). A solute tag's entry ({@link SoilWater#TAG_PREFIX},
+     * batch 2026-12-04-steam-generation, WP12) is no compound: it is left out, so the intake's line reads as before. Display
+     * only: nothing is drawn.
      */
     public List<WaterShare> waterShares(long column) {
         var out = new ArrayList<WaterShare>();
-        for (var e : compounds(column).entrySet()) if (e.getValue() > 0.0) out.add(new WaterShare(e.getKey(), e.getValue() / REFERENCE_WATER));
+        for (var e : compounds(column).entrySet()) if (e.getValue() > 0.0 && !SoilWater.isTag(e.getKey())) out.add(new WaterShare(e.getKey(), e.getValue() / REFERENCE_WATER));
         out.sort(Comparator.comparingDouble(WaterShare::fraction).reversed().thenComparing(WaterShare::name));
         return out;
     }
