@@ -20,7 +20,7 @@ import java.util.*;
  * or the partner comes or goes: the bath is a slice input, so a steady kettle's tube island keeps its graph and certifies.
  * Each restatement is dated by its cycle's tick and read as of a slice's start; it wakes the tube island as of that tick.
  * The baths are state and are not saved: after a load the bath the drum's last cycle left is rebuilt from its contents and
- * scale ({@link #stated}), which are facts and change only at a cycle; a new drum's first bath is its first contents'.</li>
+ * scale ({@link #stated}), which are facts and change only at a cycle.</li>
  * <li><b>The heat.</b> What the tube side books (its {@code HEAT} boundaries) waits in the pair's heat in transit
  * ({@link ExchangerCoupling#booked}); the cycle takes the transit as of its tick, signed, into the drum and owes it back
  * ({@link IslandCoordinator#owe}), so the energy the stream gave is the energy the drum gained, exactly: no heat law and no
@@ -128,17 +128,17 @@ public final class KettleHeat implements BoilerOperation.Heat {
         return true;
     }
     /**
-     * Whether kettle {@code shell}'s bath is stated. A drum that has cycled in this world has; a loaded one has not (the baths
-     * are state, not saved), nor a new one before its first cycle: its bath is then rebuilt from the drum as it stands
-     * ({@link BoilerOperation#standing}: the state its last cycle left, or its first contents), by the rules of
-     * {@link #cycled}, and dated a cycle before its next. False while the steam table is
+     * Whether kettle {@code shell}'s bath is stated. A drum that has cycled in this world has; a loaded one with its cycle
+     * state has not (the baths are state, not saved): its bath is then rebuilt from the drum as it stands
+     * ({@link BoilerOperation#standing}: the state its last cycle left), by the rules of {@link #cycled}, and dated at that
+     * cycle. A drum with no cycle state (new, or loaded by facts) reads no partner until its first cycle, as before. False while the steam table is
      * not in. The world that saved may read an older statement within the deadbands, so the two part by at most
      * {@link #RESTATE_TEMPERATURE} and {@link #RESTATE_FILM} until the next restatement.
      */
     private boolean stated(long shell,BoilerOperation operation) {
         var log=baths.get(shell);if(log!=null&&!log.isEmpty())return true;
         var r=topology.active().get(shell);var unit=topology.boiler(shell);
-        if(!steam(r)||unit==null)return true;
+        if(!steam(r)||unit==null||unit.state()==null)return true;
         var table=operation.tableNow();var closed=table==null?null:operation.standing(shell);if(closed==null)return false;
         var b=r.spec().boiler();var geometry=r.spec().geometry();
         double temperature=closed.temperature(),liquid=closed.liquidVolume();

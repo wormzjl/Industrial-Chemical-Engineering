@@ -188,8 +188,11 @@ public final class BoilerOperation {
     }
     /** The heat source of a drum heated by {@code heater}: a kettle's tubes ({@link #kettles}) for {@code PROCESS}, else the one {@link #heat(Heat)} set. */
     private Heat source(FluidDeviceSpec.Heater heater){return heater==FluidDeviceSpec.Heater.PROCESS?kettles:heat;}
-    /** The steam table, asked for where it is not in; null until it is. */
-    BoilerTable tableNow(){return tableIn()?table:null;}
+    /**
+     * The steam table, asked for where it is not in; null until it is. Asked from a tube slice's readiness
+     * ({@link KettleHeat#ready}), so a table that comes in here runs no cycle (as inside {@link #due}): the next due does.
+     */
+    BoilerTable tableNow(){boolean was=cycling;cycling=true;try{return tableIn()?table:null;}finally{cycling=was;}}
     /**
      * Unit {@code unit}'s drum as it stands, closed on the steam table: its contents change only at a cycle, so this is the
      * state its last cycle left. Null while the table is not in or for a unit that is not cut.

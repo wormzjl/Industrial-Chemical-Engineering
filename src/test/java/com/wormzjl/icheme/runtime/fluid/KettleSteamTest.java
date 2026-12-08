@@ -330,13 +330,14 @@ class KettleSteamTest {
      * ({@code savedTopology.heatTransits()} into the coordinator). The loaded world reads the same transit, bit for bit, and
      * rebuilds the bath from the drum (the baths are state, not saved), at the temperature the drum's last cycle read.
      * Both worlds then run 30 cycles, each taking its whole transit: each cycle's duty agrees within 1e-5 (measured 2e-6).
-     * The drums agree within 1e-3, not bit for bit (measured 5.0e-4 on the water and 5.1e-4 on the energy, tubes' id lower),
-     * for a read cause outside the kettle: an island's certification evidence is not saved ({@code BoilerCutTest}), so after the
-     * load the islands certify differently (read at the end of the run: in the world that saved the tube island certified and
-     * the feedwater's solving, in the loaded one the feedwater's certified and the tube island solving). The port flows then
-     * part, the blowdown's most (0.018 kg/s at the first cycle, then 0.0008 to 0.003 kg/s more in the world that saved,
-     * growing by cycle, about 0.4 kg over the 30 cycles; with the shell's id lower the drums agree within 1e-6). The bath adds less: the world that saved reads the bath its cycles stated last, within the deadbands (0.1 K,
-     * 1 %), the loaded world the drum's state.
+     * The drum's facts and cycle state load exactly. The drums then agree within 1e-3, not bit for bit (measured: water 1.0e-5
+     * with the tubes' id lower, 2.5e-4 with the shell's; an earlier save point gave 5.0e-4 and 8.4e-7, so the parting follows
+     * the save point, not the id order or the transit's size). The cause is a candidate, not read: the port flows part from
+     * the first cycle after the load (a whole cycle's blowdown, about 0.018 kg/s, drawn in one world and not the other, and
+     * the feed's swing with it), then by 0.0008 to 0.003 kg/s of blowdown, while each cycle's duty agrees. Seen beside it:
+     * the islands certify differently after the load (an island's certification evidence is not saved,
+     * {@code BoilerCutTest}). The bath adds less: the world that saved reads the bath its cycles stated last, within the
+     * deadbands (0.1 K, 1 %).
      */
     @Test
     void theTransitAndTheBathSurviveALoadWhicheverSideHasTheLowerId() {
@@ -366,6 +367,10 @@ class KettleSteamTest {
             var again = new EventPathWorld(1, world, loaded.checkpoint().islands());
             again.boilers();
             world.heatTransits().forEach(again.coordinator::transit);
+            var held = w.ledger.boiler(rig.shell);
+            var back = again.ledger.boiler(rig.shell);
+            BoilerCutTest.sameHoldings(held, back, label + ": the drum's facts load exactly");
+            BoilerCutTest.sameState(held.state(), back.state(), label + ": the cycle state loads exactly");
             assertEquals(Double.doubleToLongBits(transit), Double.doubleToLongBits(again.coordinator.transits().getOrDefault(pair, 0.)), label + ": the loaded world reads the same transit");
             assertEquals(again.coordinator.transitAsOf(tubesConn, shellConn, w.boilers.operation().nextCycle(rig.shell)),
                     w.coordinator.transitAsOf(tubesConn, shellConn, w.boilers.operation().nextCycle(rig.shell)), 1e-9 * Math.abs(transit), label + ": and the same as of the next cycle");
