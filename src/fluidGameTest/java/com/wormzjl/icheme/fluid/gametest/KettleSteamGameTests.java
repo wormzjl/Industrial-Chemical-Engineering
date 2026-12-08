@@ -33,6 +33,10 @@ import java.util.Locale;
  * ({@code BoilerOperation.worker()}), which no JUnit test reaches. Its tubes carry water at 300 °C from 120 bar into 119.5
  * bar; its shell's FEED takes water at 105 °C and 20 bar, its VAPOUR_OUTLET goes to a void at 5 bar and its LIQUID_OUTLET (the
  * blowdown) to a void at the ambient. The empty drum fills, the stream heats it to its 10.2 bar set and it raises steam.
+ * It logs the 30 cycles after its first steam and each line's island and status. Not asserted: that the drum releases its
+ * duty's steam (the owner's choice C) while the 5 bar header takes it. The steam line's island holds in this world
+ * ("Package icheme:refinery holds no water: its ideal-gas data has no water record", from its first slices), so the steam
+ * account fills, the release stops and the drum stands above P_high; the JUnit gates of {@code KettleSteamTest} carry C.
  */
 @GameTestHolder("icheme_fluid_test")
 @PrefixGameTestTemplate(false)
@@ -50,15 +54,22 @@ public final class KettleSteamGameTests {
         String[] failure = {null};
         Vessel[] kettle = {null};
         long[] ids = {0, 0};
+        var readings = new ArrayList<com.wormzjl.icheme.runtime.fluid.BoilerOperation.Reading>();
+        var ends = new ArrayList<BlockPos>();
         try {
             plant.hold();
             kettle[0] = plant.place(shape, 0, 3, 0);
             var k = kettle[0];
-            generator(plant, line(plant, k, Role.TUBE_INLET, ModBlocks.FLUID_GENERATOR.get().defaultBlockState()), 573.15, 120e5, water);
-            sink(plant, line(plant, k, Role.TUBE_OUTLET, ModBlocks.FLUID_VOID.get().defaultBlockState()), 119.5e5, water);
-            generator(plant, line(plant, k, Role.FEED, ModBlocks.FLUID_GENERATOR.get().defaultBlockState()), 378.15, 20e5, water);
-            sink(plant, line(plant, k, Role.VAPOUR_OUTLET, ModBlocks.FLUID_VOID.get().defaultBlockState()), 5e5, water);
-            sink(plant, line(plant, k, Role.LIQUID_OUTLET, ModBlocks.FLUID_VOID.get().defaultBlockState()), 101_325, water);
+            ends.add(line(plant, k, Role.TUBE_INLET, ModBlocks.FLUID_GENERATOR.get().defaultBlockState()));
+            generator(plant, ends.getLast(), 573.15, 120e5, water);
+            ends.add(line(plant, k, Role.TUBE_OUTLET, ModBlocks.FLUID_VOID.get().defaultBlockState()));
+            sink(plant, ends.getLast(), 119.5e5, water);
+            ends.add(line(plant, k, Role.FEED, ModBlocks.FLUID_GENERATOR.get().defaultBlockState()));
+            generator(plant, ends.getLast(), 378.15, 20e5, water);
+            ends.add(line(plant, k, Role.VAPOUR_OUTLET, ModBlocks.FLUID_VOID.get().defaultBlockState()));
+            sink(plant, ends.getLast(), 5e5, water);
+            ends.add(line(plant, k, Role.LIQUID_OUTLET, ModBlocks.FLUID_VOID.get().defaultBlockState()));
+            sink(plant, ends.getLast(), 101_325, water);
         } catch (RuntimeException e) {
             failure[0] = "build: " + e.getMessage();
             IChemE.LOGGER.error("kettle_steam build failed", e);
@@ -83,12 +94,26 @@ public final class KettleSteamGameTests {
                     helper.assertTrue(reading != null && reading.steam() > 0 && reading.firing() > 0,
                             "Waiting for steam: " + (reading == null ? "no cycle" : line(reading)));
                 })
+                .thenWaitUntil(() -> {
+                    if (failure[0] != null) return;
+                    var reading = world.boilers().operation().reading(ids[1]);
+                    if (reading != null && (readings.isEmpty() || readings.getLast() != reading)) {
+                        readings.add(reading);
+                        IChemE.LOGGER.info("kettle_steam_cycle {} {}", readings.size(), line(reading));
+                    }
+                    helper.assertTrue(readings.size() >= 30, "Waiting for 30 cycles after the first steam: " + readings.size());
+                })
                 .thenExecute(() -> {
                     if (failure[0] != null) return;
                     var reading = world.boilers().operation().reading(ids[1]);
                     var tubes = world.view(ids[0]);
                     IChemE.LOGGER.info("kettle_steam tick={} {} tubes={} shell_island={} restated={} taken={}", plant.level.getGameTime(), line(reading), tubes.status(),
                             world.islandOf(ids[1]), world.boilers().operation().kettles().restated(), world.boilers().operation().kettles().taken());
+                    var names = List.of("TUBE_INLET", "TUBE_OUTLET", "FEED", "VAPOUR_OUTLET", "LIQUID_OUTLET");
+                    for (int e = 0; e < ends.size(); e++) {
+                        long end = id(plant, ends.get(e));
+                        IChemE.LOGGER.info("kettle_steam_line {} device={} island={} status={}", names.get(e), end, world.islandOf(end), world.view(end).status());
+                    }
                     if (world.islandOf(ids[1]) != null) failure[0] = "the shell compiled a node: island " + world.islandOf(ids[1]);
                     else if (tubes.status() != null && tubes.status().startsWith("HELD")) failure[0] = "the tubes hold: " + tubes.status();
                     else if (world.boilers().overdrawn() != 0 || world.boilers().clamped() != 0) failure[0] = "an account was overdrawn";
