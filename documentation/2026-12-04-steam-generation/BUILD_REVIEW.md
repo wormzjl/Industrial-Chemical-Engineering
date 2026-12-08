@@ -962,3 +962,127 @@ Commits `104674fc6`, `0672472e5`, `ff942d086` (code and gate), and this text.
 - **Tests.** `KettleSteamTest` 5/5 by name. `select --since 0672472e5`: test 24/790, the other tasks none, no FULL; run with
   the record init script without `KettleSteamTest` (passed on this code): 23 classes, 158 tests, all green
   (`BoilerOperationTest`, `BoilerCutTest` among them). GameTest `kettle-steam`: "All 1 required tests passed".
+
+## WP9 Simulator units and sizing (2026-12-09, sub-thread `steam-wp9`, branch `claude/steam-wp9-ab9d00`)
+
+Start commit `ea70d168f` (the batch tip; the `select --since` base). Commits, in order:
+
+| Commit | What |
+|---|---|
+| `cc9f31861` | the units and rows: `SteamDrum`, `ShellBoilerUnit` (tile `shell_boiler`), the kettle's `service`, the towers' treatment, `SteamGeneratorSizing`, the `Limit` rows, the paths to `P_high`, the doors, tiles, Sizing page and English keys |
+| `0907f70af` | the sheet's water hardness: `DesignBasis.waterHardness`, `WiredUnit.Utilities`, `SheetMetallurgy.designFouling` with the basis's hardness, `FORMATS.md` |
+| `16c738112` | tests |
+| `905f5be77`, `822de0ee3` | fixes from the selections (below) |
+| `ce501ff75` | the advisor's review: a kettle in steam service sizes its tubes against the bath (`ExchangerSizing.Load.bath`), a drum that boils dry closes energy, no infinite `tds` reading; the corpus image `format-2-steam.json`; the tower on plan 3.8's numbers |
+| (this document) | this section and the README line |
+
+`cc9f31861` and `0907f70af` compile only together (the units read the hardness through `WiredUnit.Utilities`).
+
+### Expected behaviour [calc, then measured on the game's model]
+
+The reference boiler (plan 1.3, WP3's gates): 5 t/h of steam, the drum at 10.2 bar delivering 10 bar, feed at 105 °C,
+the sheet's water at 110 mg/kg hardness and the intake's 110 mg/kg dissolved salts, target 3000 mg/kg.
+
+- Blowdown law at steady state: `B = S f/(b − f)` = 1.3889 × 110/2890 = 0.05286 kg/s (3.81 % of the steam, WP3's gate
+  0.038061); feed `F = S b/(b − f)` = 1.4418 kg/s.
+- Heat: `S h_g(P_set) + B h_f(P_set) − F h_F` ≈ 3.26 MW on the steam tables (plan 3.6); the model's `h_g − h_f(105 °C)`
+  is 0.4 % above the tables (WP3 correction (a)).
+- Hardness: at steady state `F H = (B + κ S) c`, so the drum water holds c = 1.4418 × 110e-6/(0.05286 + 0.015 × 1.3889)
+  = 2152 mg/kg (sludge included) and the scale grows at `κ S c` = 4.48e-5 kg/s = 0.161 kg/h.
+- Hours to FOULED on A m² of heated surface: `FOULED ρ_s k_s A / ṁ` = 5e-4 × 2000 × 1 × A/0.161 = 6.2 A h (1 kg/m² of
+  scale reads 5e-4 m²K/W).
+- Capacity (WP3's law, `BoilerLaws.capacity`): `S_cap = rating/(h_g − h_f(105 °C))`; rated load `S_cap/1.2`. At 110 %
+  design flow the steam is 5.5 t/h = 1.528 kg/s, so `S_cap` ≥ 1.833 kg/s, a rating ≥ 4.30 MW at 2347 kJ/kg: 5.6 MW on
+  the plan's grid.
+- Towers (plan 3.8): makeup `M = E + B`, blowdown `B = E f/(b − f)`; on the intake's 220 mg/kg of dissolved solids at the
+  default 550 mg/kg, 2.5 cycles, `B = 2E/3`, `M = 5E/3`. The evaporation is the world's tower law (`TowerExchange.spray`,
+  Merkel with a Lewis number of one), not the duty over `h_fg`: plan 3.8's 10 MW tower (two 8 m cells, 2 m fill, 239 kg/s
+  from 308.15 to 298.15 K) evaporates 3.64 kg/s (about 89 % of the duty latent; the plan's 4.1 counted all of it), so
+  B 2.43 and M 6.07 kg/s, as WP7's `TowerLawsTest` measures [measured on the sheet, `planThreeEightsTowerAgreesWithTheWorld`].
+
+### What was built
+- **`SteamDrum`** (`science/flowsheet/unit`, new): the boiler unit's cycle averaged out, on the sheet's model. Steam at
+  `h_g(P_set)` throttled to the delivery pressure (Q1 B), blowdown at `h_f(P_set)` at the delivery pressure; salts are
+  `dissolved_salts` + 1.648 Cl (plan 3.1; hardness precipitates); hardness to sludge and to scale with κ. Two forms: fired (the
+  feed sets the steam, `(b − f)/b` of its water; the heat is the answer) and heated (a kettle: mass and energy set steam and
+  blowdown from the feed and the heat; a short feed reads `steam_generator.tds_high`, all boiled `steam_generator.boils_dry`: the steam then takes the feed's
+  enthalpy and all the heat and leaves superheated, so energy closes).
+  Other compounds pass with the steam (Q6 A, notice). A water stating no tags is the sheet's water (the basis's hardness, the
+  intake's 110 mg/kg salts); outlets carry tags only where the feed states them. Saturated properties are stated as
+  `BoilerTable` states a row (no table build on the sheet: the table's per-model cache is the world's).
+- **Tile `shell_boiler`** (`ShellBoilerUnit`): `feed` (required, a utility port), `steam`, `blowdown`. A feed of water alone
+  from the sheet's edge is set to the door's `steam` (5 t/h by default), as the level law sets the world's feed. Door:
+  `delivery` (10 bar), `pressure` (the drum's set, delivery + 0.2 bar to 101 bar), `tds` (500 to 5000 mg/kg, 3000).
+- **The kettle in steam service:** the kettle tile's `service` (`reboiler` default, `steam`). In steam service the shell is
+  the drum (`gas` the steam, `liquid` the blowdown), the tubes' outlet target gives the heat, and an edge feed is set by
+  `SteamDrum.feedForHeat` to carry it at the law's blowdown. Only the tubes' outlet target (area is refused: the world's
+  bath read belongs to sizing).
+- **Towers:** a `tds` target (550 mg/kg) on both tiles; readings `makeup`, `blowdown`, `cycles` (drift left out).
+- **Sizing** (`SteamGeneratorSizing`, new; `Limit`): `BOILER_CAPACITY` (Must, design steam within `S_cap`), `BOILER_RATED`
+  (Should, within `S_cap/1.2`), `BOILER_BLOWDOWN` (Must, within `0.1 S_cap`), `BOILER_SCALE_LIFE` (Should, hours to FOULED at
+  least the 500 h corrosion year, where the heated area is known), `TOWER_CYCLES` (Must, above 1). The shell boiler's size is
+  its rating on the plan's grid (0.35 to 14 MW, provisional until WP4; `shape()` null, so Send to block skips it). A kettle in
+  steam service rates its tubes against the bath at its set (saturated water, the world's read) with the drum's scale at
+  FOULED, and adds the drum rows on its surface's rating (40 kW/m²). Feedwater paths (`PathWalk`) end at `P_high`, 1.1 times
+  the set; the shell boiler starts its outlets' paths.
+- **The sheet's water hardness:** `DesignBasis.waterHardness` (default 1.1e-4), the Sizing page's fourth basis entry
+  (mg/kg), saved as `basis.water_hardness` only where it differs from the intake's; the water sides' design fouling and the
+  drums read it.
+
+### Decisions taken (open to the parent's veto)
+- **Boiling dry (WP2's gap):** the sheet still has no boiling-dry rule; a once-through boiling coil designs on 0. The
+  steam generator is always a drum: its scale is a mass (κ), never WP2's once-through cap. The kettle in steam service
+  designs its drum side at FOULED (5e-4 m²K/W), not at the cap (0.002, ten times the boiling film's 2e-4): it holds its
+  duty until its wall reads FOULED, and `BOILER_SCALE_LIFE` tells when that comes (6.2 h per m² on the reference water: the
+  plan's 505 h needs about 81 m²). Open to veto: mirror `boilsDry` on the sheet (a moved reference for once-through coils).
+- **The towers' dissolved solids count the hardness** (confirmed by the main thread, 2026-12-09; WP7 builds the world's law
+  the same): in a basin nothing boils, so the makeup's 220 mg/kg (110 + 110) gives plan 3.8's 2.5 cycles at 550 mg/kg. The
+  boiler's salts exclude it (WP3, precipitated).
+- **The sheet's water has the intake's salts** (110 mg/kg) beside the basis's hardness: the only setting is the hardness.
+- **Untagged feed, untagged outlets:** a drum fed water that states no contents writes untagged steam and blowdown (a null
+  is never a computed set); downstream they read as the sheet's water.
+
+### Tests [measured]
+| Run | Code | Picks | Result |
+|---|---|---|---|
+| 1 | `16c738112` | `select --since ea70d168f`: test 436, holdGates 7, equipmentGates 14 classes (602 lines, `LanguageFilesTest` and `UnitTextTest` left out); no FULL | holdGates 53/53, equipmentGates 159/159; test 2914, 10 failed: my test wiring (2), `FlowsheetFileTest` (2: the basis wrote `water_hardness` always; now only off the intake's), `FlowsheetPaletteCoverageTest` (2: the tile before its kind; the towers' new entry), the missing `port.blowdown` key, and three Chinese gates |
+| 2 | `905f5be77` | `select --since 16c738112`: 541 lines | test 2606, 4 failed (the kettle's readings live on `E/shell`, and the three Chinese gates); holdGates 51/51, equipmentGates 159/159 |
+| 3 | `822de0ee3` | `select --since 905f5be77`: test 149, holdGates 7 classes | test 1197, 3 failed (the three Chinese gates); holdGates 53/53; `SteamGeneratorUnitTest` 10/10 |
+| 4 | `ce501ff75` less one test line | `select --since 822de0ee3`: test 284, holdGates 39 lines (`LanguageFilesTest` left out); no FULL | test 1755, 4 failed (the three translation-gated gates, and my new tower test's sign: the sheet reads a tower's duty negative); holdGates 53/53 |
+| 5 | `ce501ff75` | `SteamGeneratorUnitTest` (the edited test class alone) | 12/12 |
+
+- Translation-gated (accepted by the main thread; WP11's translation commit closes them):
+  `SimulatorColumnsTest.everyDoorFitsAtEveryWidthInChinese`, `everyPanelAndPageColumnFitsInChinese` and
+  `SizingPageTest.theDoorFitsInEveryViewForEveryItemInChinese`. Their fit checks pass; only the last assertion fails, on the 33
+  new `gui.icheme.flowsheet.` keys `zh_cn` lacks: `sizing.water_hardness`, `sizing.boiler_rating`, `sizing.size.shell_boiler`,
+  `limit.boiler_capacity`, `limit.boiler_rated`, `limit.boiler_blowdown`, `limit.boiler_scale_life`, `limit.tower_cycles`,
+  `tile.shell_boiler`, `port.blowdown`, `door.group.service`, `door.group.drum`, `door.group.drum_readings`,
+  `door.group.treatment`, `door.delivery_pressure`, `door.drum_pressure`, `door.tds_target`, `door.steam_target`, `door.steam`,
+  `door.feedwater`, `door.blowdown`, `door.makeup`, `door.cycles`, `door.drum_tds`, `door.feed_hardness`, `door.scale_growth`,
+  `door.option.reboiler`, `door.option.steam`, `cooling_tower.tds_target`, `steam_generator.feed_salts`,
+  `steam_generator.boils_dry`, `steam_generator.tds_high`, `steam_generator.other_compounds`.
+- New: `SteamGeneratorUnitTest` (12; with a drum fed short that boils dry and closes energy, and plan 3.8's tower): the shell boiler's feed, blowdown share 0.038062, drum at 3000 mg/kg, mass and energy
+  closed, 3.26 MW within 1 %, scale 0.161 kg/h; the sheet's hardness (0 and 220 mg/kg); a fixed feed sets the steam; a feed at
+  the target refused; a tagged water's quality; the kettle in steam service (energy closed, the law's blowdown, its sizing
+  rows); the tower (2.5 cycles, B = 2E/3, M = 5E/3, `TOWER_CYCLES`); the boiler's Auto 5.6 MW, red at 1.4 MW, yellow at 4.2 MW;
+  the scale life; the file round trip and an old file.
+- Gates edited: `SizingCoverageTest` (a sample; the rating has no kind until WP4), `SimulatorColumnsTest` (the shell boiler,
+  the induced tower and a steam kettle's doors), `FlowsheetPaletteCoverageTest`.
+- `select` called the GameTest step due (`FlowsheetCompiler`, `SizingFactsFile`); not run here (no GameTest places a sheet
+  boiler): for the parent's build thread.
+- XMLs kept in `tmp/wp9/run1-xml/` to `run4-xml/`.
+
+### Moved references
+None. A new corpus image, `compat/flowsheet/format-2-steam.json` (a shell boiler, a `SHELL_BOILER` size with a later
+field, a basis `water_hardness` of 250 mg/kg), writes back whole (`FlowsheetFileTest`). At the default basis the design fouling reads 110 mg/kg as before (110/110 is 1.0 exactly); a reboiler's pool stays
+at 0; the corpus sheet images write back unchanged (`FlowsheetFileTest`).
+
+### Left out, and what waits for WP4 and WP5
+- WP4: the shell boiler's kind and sizes (the grid follows `UnitDesign.of(SHELL_BOILER)`, `shape()` builds it, the tile
+  enters `FlowsheetCatalog` as MODELLED and the palette's exception goes), its heated area (then `BOILER_SCALE_LIFE` on a shell
+  boiler) and its heaters' efficiencies (a fuel or power reading).
+- WP5: the kettle's `Service` field in the sent design (Send to block sets `STEAM_GENERATOR`).
+- WP6's pumparound kettle on the sheet: not in this brief.
+- The run's kettle rating CHECK still compares the tubes with the subcooled feed's curve; sizing uses the bath.
+- No code guide update (WP11's); `simulator-units.md` and `simulator-sizing.md` need the tile, the service, the rows and the
+  basis entry.

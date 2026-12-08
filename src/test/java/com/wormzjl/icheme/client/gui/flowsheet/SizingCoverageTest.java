@@ -70,6 +70,8 @@ public class SizingCoverageTest {
         out.add(new com.wormzjl.icheme.science.flowsheet.sizing.ChimneySizing.Size(EquipmentShape.Kind.STEEL_STACK, 1, 30));
         out.add(new com.wormzjl.icheme.science.flowsheet.sizing.ChimneySizing.Size(EquipmentShape.Kind.BRICK_CHIMNEY, 2.5, 60));
         out.add(new com.wormzjl.icheme.science.flowsheet.sizing.DesalterSizing.Size(3.5, 16));
+        // The shell boiler's rating (batch 2026-12-04-steam-generation WP9): no kind builds it until WP4's SHELL_BOILER.
+        out.add(new com.wormzjl.icheme.science.flowsheet.sizing.SteamGeneratorSizing.Size(3.5e6));
         out.add(new StillSizing.Size(StillSizing.pots().get(4), new BatchStillOptions(BatchStillOptions.Heater.LIQUID, BatchStillOptions.Condenser.BUILT_IN, 4)));
         for (var type : com.wormzjl.icheme.science.machine.VacuumPump.Type.values()) out.add(new com.wormzjl.icheme.science.flowsheet.sizing.VacuumPumpSizing.Size(type, 2));
         out.add(new com.wormzjl.icheme.science.flowsheet.sizing.PrimeMoverSizing.Size(com.wormzjl.icheme.science.machine.PrimeMover.Family.ENGINE, 3, false));
@@ -111,6 +113,10 @@ public class SizingCoverageTest {
             var shape = size.shape();
             if (size.getClass() == SizingCoverage.NO_KIND) {
                 assertNull(shape, "a valve is laid with the pipe tool");
+                continue;
+            }
+            if (size.getClass() == com.wormzjl.icheme.science.flowsheet.sizing.SteamGeneratorSizing.Size.class) {
+                assertNull(shape, "the shell boiler's kind comes with WP4");
                 continue;
             }
             assertNotNull(shape, size.toString());

@@ -387,6 +387,12 @@ public final class SheetLayout {
                 case RELIEF -> new int[]{3 * w / 4, 0, T};
                 default -> new int[]{w / 2, h, B};
             };
+            // The shell boiler (WP9): feedwater at the left, steam from the crown, blowdown from the bottom.
+            case "shell_boiler" -> switch (id) {
+                case "feed" -> new int[]{0, h / 2, L};
+                case "steam" -> new int[]{w / 2, 0, T};
+                default -> new int[]{w / 2, h, B};
+            };
             case "drum", "storage_tank" -> switch (id) {
                 case "in" -> new int[]{0, h / 2, L};
                 case BLANKET -> new int[]{w / 4, 0, T};
