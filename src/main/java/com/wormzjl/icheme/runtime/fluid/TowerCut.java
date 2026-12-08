@@ -79,7 +79,7 @@ public final class TowerCut implements IslandCoordinator.Ports {
     }
     private final Map<Long,Run> runs=new TreeMap<>();
     private final Set<Long> growth=new LinkedHashSet<>();
-    private long overdrawn,crossed;private double clamped;
+    private long overdrawn,crossed,returned;private double clamped;
 
     public TowerCut(WorldTopologyLedger topology,IslandCoordinator coordinator,LongFunction<Long> owner,FluidThermodynamics world) {
         this.topology=Objects.requireNonNull(topology);this.coordinator=Objects.requireNonNull(coordinator);this.owner=Objects.requireNonNull(owner);
@@ -89,6 +89,8 @@ public final class TowerCut implements IslandCoordinator.Ports {
     }
     /** Components given beyond what an account held: 0 in a sound run. */
     public long overdrawn(){return overdrawn;}
+    /** Generator bookings that sent moles back into their account (logged RETURNED; credited, follow-up of batch review F5). */
+    public long returned(){return returned;}
     /** Bookings of a port island that ended past a cycle that had not run (decision D A keeps it 0). */
     public long crossed(){return crossed;}
     /** The moles the accounts' clamps at 0 made: 0 in a sound run. */
@@ -136,6 +138,7 @@ public final class TowerCut implements IslandCoordinator.Ports {
     private double mass(double[] moles){return PortAccounts.mass(weights,moles);}
     private TagSet tagsOf(DesalterUnit.Held h){return h.tags()==null?tags.defaults(h.account().moles()):AccountTags.onAxis(h.tags(),tags);}
     private TagSet less(TagSet a,TagSet b){return tags.set(tags.less(a.kg(),b.kg()));}
+    private TagSet none(){return tags.set(new double[tags.tagCount()][axis.size()]);}
     private double tag(double[][] kg,int tag,int component){return tag<0||component<0?0:Math.max(0,kg[tag][component]);}
     /** The dissolved solids a tag set holds on its water, kg ({@link TowerLaws#tds}). */
     private double tds(double[][] kg,int component){return TowerLaws.tds(tag(kg,hardness,component),tag(kg,dissolved,component),tag(kg,salt,component),tag(kg,hydrolysable,component));}
@@ -236,16 +239,7 @@ public final class TowerCut implements IslandCoordinator.Ports {
             energy.merge(b.nodeId(),b.totalEnergyJoule(),Double::sum);solids.merge(b.nodeId(),b.solids(),SolidInventory::plus);
         }
         if(moles!=null) {
-            Map<Long,TagSet> moved=new HashMap<>();
-            if(tagged()) {
-                for(var b:result.tagBoundaries()) {
-                    if(b.kind()!=ConservativeTransport.BoundaryTransfer.Kind.EXCHANGE||!moles.containsKey(b.nodeId()))continue;
-                    moved.merge(b.nodeId(),PortAccounts.tagsOnWorld(island,own,axis,b.kg(),tags),TagSet::plus);
-                }
-                boolean defaults=result.tagBoundaries().isEmpty();
-                if(defaults)for(var node:result.graph().reservoirs())if(node.inventory().tags()!=null){defaults=false;break;}
-                if(defaults)for(var e:moles.entrySet()){var n=e.getValue().clone();for(int i=0;i<n.length;i++)n[i]=Math.abs(n[i]);moved.put(e.getKey(),tags.defaults(n));}
-            }
+            Map<Long,TagSet[]> moved=tagged()?PortAccounts.tagsMoved(island,own,axis,tags,result,moles):Map.of();
             for(var e:moles.entrySet())credit(e.getKey(),e.getValue(),energy.get(e.getKey()),solids.get(e.getKey()),moved.get(e.getKey()));
         }
         // A booking past a cycle that has not run (none: inputThrough, ready and replayThrough end every one at the tick).
@@ -259,7 +253,7 @@ public final class TowerCut implements IslandCoordinator.Ports {
         }
     }
     /** Books one port's transfer into its account: a void's arrival, a generator's gift. */
-    private void credit(long port,double[] n,double joule,SolidInventory solid,TagSet tag) {
+    private void credit(long port,double[] n,double joule,SolidInventory solid,TagSet[] tag) {
         var u=unitOf(port);var account=u.account(port);var h=u.held(account);var run=run(u.id());
         var held=h.account().moles();double energy=h.account().energy();var stock=h.solids();var kept=tagged()?tagsOf(h):null;
         if(!u.gives(port)) {
@@ -268,16 +262,17 @@ public final class TowerCut implements IslandCoordinator.Ports {
             if(back>0)topology.minted(PortAccounts.back(n));
             double came=-joule;
             for(var c:solid.crystals()){var crystal=c.material().crystal();int i=axis.indexOf(crystal.component());arrived[i]+=c.massKg()/weights[i];came+=c.massKg()*crystal.energyOffset();}
-            var inert=solid.withoutCrystals();var taken=kept==null?null:tag!=null?tag:tags.set(new double[tags.tagCount()][axis.size()]);
+            var inert=solid.withoutCrystals();var taken=kept==null?null:tag!=null&&tag[1]!=null?tag[1]:none();
             for(int i=0;i<held.length;i++)held[i]+=arrived[i];energy+=came;stock=stock.plus(inert);if(kept!=null)kept=kept.plus(taken);
             if(port==u.blowdownTake()&&taken!=null)run.taken+=tds(taken.kg(),water);
         } else {
-            var given=new double[n.length];for(int i=0;i<n.length;i++)given[i]=Math.max(0,n[i]);
             var minted=new double[n.length];
-            clamped+=PortAccounts.take(held,given,(i,was,g)->{overdrawn++;IChemE.LOGGER.error("tower status=OVERDRAWN unit={} port={} component={} held={} given={}",u.id(),account,i,was,g);},minted);
-            topology.minted(minted);
-            energy-=joule;stock=stock.less(solid);if(kept!=null&&tag!=null)kept=less(kept,tag);
-            if(port==u.makeupGive())run.given+=mass(given);
+            var gift=PortAccounts.give(held,energy,kept,n,joule,tag==null?null:tag[0],tag==null?null:tag[1],tags,(i,was,g)->{overdrawn++;IChemE.LOGGER.error("tower status=OVERDRAWN unit={} port={} component={} held={} given={}",u.id(),account,i,was,g);},minted);
+            clamped+=gift.clamped();topology.minted(minted);
+            if(gift.back()>1e-12){returned++;IChemE.LOGGER.warn("tower status=RETURNED unit={} port={} side=generator mol={}",u.id(),account,gift.back());}
+            energy=gift.energy();kept=gift.tags();stock=stock.less(solid);
+            // The level law pairs the basin's change with the makeup's net flow: what it gave less what flowed back.
+            if(port==u.makeupGive())run.given+=mass(gift.given())-mass(gift.returned());
         }
         topology.tower(u.with(account,new DesalterUnit.Held(new Account(held,energy),stock,kept==null?null:AccountTags.of(kept,h.tags(),tags))));
         // What the makeup gave and the blowdown took since the last decision is state: a save between cycles keeps it.
