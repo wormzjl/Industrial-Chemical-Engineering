@@ -14,6 +14,7 @@ Status words:
 
 | Batch | Purpose | Status |
 |---|---|---|
+| [2026-12-08-valve-law/](2026-12-08-valve-law/README.md) | A flow valve's open and regulating modes as one row ("the drop is 0, or the flow is on the target") with one start rule | Planned (proposal 2026-12-08; four owner decisions open) |
 | [2026-12-07-cable-routing/](2026-12-07-cable-routing/README.md) | Cables and pipes inside blocks: a general router (legs on x, y, z, quarter bends, face points chosen by least cost) to replace the hand-made shapes; the carry rule built first is superseded | Merged 2026-12-07 as 0.40.4 (cables: legs on axes, bends may cross a block face); client look and pipes open |
 | [2026-12-07-contents-readings/](2026-12-07-contents-readings/README.md) | Salt, hydrogen chloride and pH on the Contents readings: a stream from a junction read its contents times the buffer over the state; the water's dissolved contents have no rows | Implemented 2026-12-07 (0.40.2; F9 fix 0.40.3) |
 | [2026-12-07-ac-power-cable/](2026-12-07-ac-power-cable/README.md) | Power cables refused at an air cooler's FE gland: the gland's room takes its lead's slant; cable previews to every gland of every equipment kind | Implemented 2026-12-07 (0.40.1) |
