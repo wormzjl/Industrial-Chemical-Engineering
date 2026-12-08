@@ -227,6 +227,14 @@ public final class SheetSizing {
             if (shape.kind() == EquipmentShape.Kind.KETTLE && (member.isEmpty() && source != null && Sizing.steamService(source.params())
                     || pumparoundKettle(source, member, sized.units().get(block))))
                 shape = shape.withService(EquipmentShape.Service.STEAM_GENERATOR);
+            // A shell boiler builds with its door's heater (WP4); a door the run refused builds the grate.
+            if (shape.kind() == EquipmentShape.Kind.SHELL_BOILER && source != null) {
+                try {
+                    shape = shape.withBoilerHeater(com.wormzjl.icheme.science.flowsheet.unit.ShellBoilerUnit.heater(source.params()));
+                } catch (com.wormzjl.icheme.science.flowsheet.FlowsheetFailure refused) {
+                    // the grate, as Auto's shape has it
+                }
+            }
             ColumnDesign column = null;
             if (size instanceof ColumnSizing.Size c) {
                 var specs = ColumnMemberSizingSpecs.of(sheet, sized, block, c, shape, source);
@@ -464,14 +472,15 @@ public final class SheetSizing {
         /**
          * A kettle in steam service (WP9, plan 3.4): its tubes rated against the drum as a bath, saturated water at its set (the
          * world's read), with the drum's scale at its design deposit ({@link SteamGeneratorSizing#KETTLE_SCALE}); its drum rows on
-         * its surface's rating ({@link SteamGeneratorSizing#kettleRating}) beside its exchanger rows.
+         * the duty it takes at design flow ({@link SteamGeneratorSizing#kettleRows}, the world's choice C) beside its exchanger rows.
          */
         SizedUnit steamKettle(String id, UnitEntry entry) {
             var load = drum(id + "/shell");
             var r = readings(id + "/shell");
             double set = r.getOrDefault("drum_pressure", 0.);
             var exchanger = set > 0 ? ExchangerSizing.Load.bath(stream(id, "tube_in"), stream(id, "tube_out"), r.getOrDefault("drum_temperature", 0.), SteamGeneratorSizing.KETTLE_FILM, basis, thermo, scratch) : null;
-            java.util.function.Function<ExchangerSizing.Size, List<Reading>> rows = size -> load == null ? List.of() : SteamGeneratorSizing.rows(load, SteamGeneratorSizing.kettleRating(size), size.surface());
+            double duty = r.getOrDefault("heat", 0.) * basis.designFlow();
+            java.util.function.Function<ExchangerSizing.Size, List<Reading>> rows = size -> load == null || !(duty > 0) ? List.of() : SteamGeneratorSizing.kettleRows(load, duty, size.surface());
             return sized(entry, ExchangerSizing.Size.class, size -> ExchangerSizing.rate(exchanger, size, rows), () -> ExchangerSizing.auto(exchanger, rows));
         }
 

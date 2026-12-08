@@ -110,6 +110,7 @@ public final class ExchangerUnit implements UnitModel {
      * water alone from the sheet's edge is set by the blowdown law to carry the heat ({@link SteamDrum#feedForHeat}), as the
      * drum's level law sets the world's feed. The door adds {@code delivery}, {@code pressure} (the drum's set) and {@code tds}.
      * Only the tubes' outlet target: the duty a surface passes to a drum is the world's bath read, which the sheet leaves to sizing.
+     * The run's check reads the tubes against that bath, the drum's water boiling at its set through the clean boiling film.
      */
     private List<Calculation> steam(WiredUnit u, @org.jetbrains.annotations.Nullable String tube, String shell, String target) {
         if (!target.equals("outlet") || !u.params().text("side", SHELL).equals(TUBE)) throw new FlowsheetFailure("unit.setting", "service");
@@ -145,8 +146,31 @@ public final class ExchangerUnit implements UnitModel {
             u.write(board, report, "gas", state.steam());
             u.write(board, report, "liquid", state.blowdown());
         }));
-        calculations.add(rating(u, tube, shell, true, link));
+        calculations.add(bath(u, tube, shell, link));
         return calculations;
+    }
+
+    /**
+     * A kettle in steam service's check (WP9): the surface the tubes' heat needs against the drum as a bath, saturated water at
+     * its set taking any heat through the boiling film ({@link com.wormzjl.icheme.science.fluid.network.BoilerLaws#BOILING_FILM},
+     * clean), as the world reads it; not against the subcooled feed, whose sensible heat the drum's pool gives.
+     */
+    private static Calculation bath(WiredUnit u, String tube, String shell, String link) {
+        return new Calculation(u.part("rating"), u.id(), List.of(tube, shell), List.of(), List.of(link), List.of(), Calculation.Kind.CHECK, (board, report) -> {
+            var t = board.stream(tube);
+            double heat = -board.link(link);
+            if (t.empty() || board.stream(shell).empty() || !(heat > 0)) return;
+            double drum = SteamDrum.saturation(u.thermo().model(), SteamDrum.pressures(u.params())[0]).temperature();
+            if (!(t.temperature() > drum)) {
+                report.note(Note.warning(u.id(), "exchanger.heat_cross"));
+                return;
+            }
+            var result = ExchangerRating.rate(ExchangerRating.side(u.thermo(), t, drum, t.temperature()),
+                    ExchangerRating.Side.bath(drum, com.wormzjl.icheme.science.fluid.network.BoilerLaws.BOILING_FILM), heat);
+            report.reading("approach", result.approach());
+            if (Double.isFinite(result.area())) report.reading("area_needed", result.area());
+            else report.note(Note.warning(u.id(), "exchanger.heat_cross"));
+        });
     }
 
     private List<String> outlets(WiredUnit u, boolean tube) {

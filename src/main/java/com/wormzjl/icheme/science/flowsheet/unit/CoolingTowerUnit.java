@@ -34,7 +34,7 @@ public final class CoolingTowerUnit implements UnitModel {
      */
     public static final String TDS = "tds", MAKEUP = "makeup", BLOWDOWN = "blowdown", CYCLES = "cycles";
     /** The default blowdown target, kg per kg: 550 mg/kg, 2.5 cycles of the intake's water (S4). */
-    public static final double TDS_DEFAULT = 550e-6;
+    public static final double TDS_DEFAULT = com.wormzjl.icheme.science.fluid.network.TowerLaws.TDS_DEFAULT;
     private static final double DEFAULT_CELL_WIDTH = 10, DEFAULT_FILL_DEPTH = 2, DEFAULT_DIAMETER = 60, DEFAULT_TEMPERATURE = 298.15;
     private static final int DEFAULT_COLUMNS = 1, DEFAULT_ROWS = 1;
 
@@ -68,7 +68,8 @@ public final class CoolingTowerUnit implements UnitModel {
         var thermo = unit.thermo();
         var tower = specification(unit.params(), thermo);
         double target = unit.params().number(TDS, TDS_DEFAULT);
-        if (!(target > 0)) throw new FlowsheetFailure("unit.setting", TDS);
+        if (!(target >= com.wormzjl.icheme.science.fluid.network.TowerLaws.TDS_MIN && target <= com.wormzjl.icheme.science.fluid.network.TowerLaws.TDS_MAX))
+            throw new FlowsheetFailure("unit.setting", TDS);
         double makeup = makeupSolids(unit.utilities().waterHardness());
         return List.of(unit.through("in", "out", (board, report) -> {
             var feed = board.stream(unit.wire("in"));
@@ -79,16 +80,18 @@ public final class CoolingTowerUnit implements UnitModel {
     }
 
     /**
-     * The dissolved solids of the makeup, kg per kg: the sheet's water, its hardness and the intake's dissolved salts. In a basin
-     * nothing boils, so the hardness stays dissolved and counts (plan 3.8: 2.5 cycles at 550 mg/kg on the intake's 220).
+     * The dissolved solids of the makeup, kg per kg, by the world's basin law ({@code TowerLaws.tds}): the sheet's water, its
+     * hardness and the intake's dissolved salts. In a basin nothing boils, so the hardness stays dissolved and counts (plan 3.8:
+     * 2.5 cycles at 550 mg/kg on the intake's 220).
      */
     public static double makeupSolids(double sheetHardness) {
-        return sheetHardness + SteamDrum.INTAKE_SALTS;
+        return com.wormzjl.icheme.science.fluid.network.TowerLaws.tds(sheetHardness, SteamDrum.INTAKE_SALTS, 0, 0);
     }
 
     /**
      * The basin's steady water balance (plan 3.8): with the evaporation {@code E} (kg/s) and the makeup's solids {@code f} against
-     * the target {@code b}, the blowdown law holds the basin at {@code b} with {@code B = E f/(b − f)} and the makeup
+     * the target {@code b}, the blowdown law holds the basin at {@code b} with {@code B = E/(N − 1)}, {@code N = b/f} the cycles
+     * (the world's {@code TowerLaws.steadyBlowdown}, {@code E f/(b − f)}), and the makeup
      * {@code M = E + B}; the cycles of concentration are {@code b/f}. A makeup at or above the target cannot be held: a notice and
      * no blowdown rates. Drift is left out.
      */
@@ -98,7 +101,7 @@ public final class CoolingTowerUnit implements UnitModel {
             report.note(Note.warning(unit, "cooling_tower.tds_target"));
             return;
         }
-        double blowdown = evaporation * makeup / (target - makeup);
+        double blowdown = com.wormzjl.icheme.science.fluid.network.TowerLaws.steadyBlowdown(evaporation, target / makeup);
         report.reading(BLOWDOWN, blowdown);
         report.reading(MAKEUP, evaporation + blowdown);
     }
