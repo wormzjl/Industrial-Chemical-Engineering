@@ -141,7 +141,7 @@ public final class BoilerCut implements IslandCoordinator.Ports {
     public BoilerOperation operation(){return operation;}
     /** Components given beyond what an account held: 0 in a sound run. */
     public long overdrawn(){return overdrawn;}
-    /** Generator bookings that sent moles back into their account (logged RETURNED; credited, follow-up of batch review F5). */
+    /** Generator bookings that sent moles or solids back into their account (logged RETURNED; credited, follow-up of batch review F5 and G2). */
     public long returned(){return returned;}
     /** The moles the accounts' clamps at 0 made: 0 in a sound run (the gates assert it). */
     public double clamped(){double sum=0;for(double c:clamped.values())sum+=c;return sum;}
@@ -243,7 +243,10 @@ public final class BoilerCut implements IslandCoordinator.Ports {
         var key=new Key(boiler,nozzle);var u=unit(boiler);var h=u.held(nozzle);
         var held=h.account().moles().clone();double heldEnergy=h.account().energy();var stock=h.solids();var kept=tagged()?tagsOf(h):null;
         double sign=arrival?1:-1;
-        for(int i=0;i<held.length;i++){held[i]+=sign*moles[i];if(held[i]<0){if(held[i]<-1e-12*Math.max(1,moles[i])){overdrawn++;IChemE.LOGGER.error("boiler status=OVERDRAWN unit={} nozzle={} component={} short={}",boiler,nozzle,i,-held[i]);}clamp(key,-held[i]);held[i]=0;}}
+        // A clamp at 0 makes moles no account gave: booked as the port's MINT record, as a booking's clamp is (batch review G3).
+        var minted=new double[held.length];
+        for(int i=0;i<held.length;i++){held[i]+=sign*moles[i];if(held[i]<0){if(held[i]<-1e-12*Math.max(1,moles[i])){overdrawn++;IChemE.LOGGER.error("boiler status=OVERDRAWN unit={} nozzle={} component={} short={}",boiler,nozzle,i,-held[i]);}clamp(key,-held[i]);minted[i]-=held[i];held[i]=0;}}
+        topology.minted(minted);
         heldEnergy+=sign*energy;
         stock=arrival?stock.plus(solids):stock.less(solids);
         if(kept!=null&&tag!=null)kept=arrival?kept.plus(tag):less(kept,tag);
@@ -394,11 +397,10 @@ public final class BoilerCut implements IslandCoordinator.Ports {
             submit.accept(List.of(new WorldTopologyLedger.Edit(device,new WorldTopologyLedger.Registration(r.device(),r.spec(),Math.addExact(r.revision(),1)))));
         }
     }
-    /** The compounds port node {@code node} may give, for its island's list: Water, and those its boiler's accounts and contents hold. */
-    public Set<String> compounds(long node){return mine(node)==null?Set.of():compoundsOf(node);}
     /**
-     * {@link #compounds}, for port node {@code node} of a unit the caller knows is a boiler (a compile reads the kind from the
-     * registrations it holds, so the boiler's own batch names Water before the ledger has the boiler: batch review F1).
+     * The compounds port node {@code node} may give, for its island's list: Water, and those its boiler's accounts and contents
+     * hold. For a unit the caller knows is a boiler: a compile reads the kind from the registrations it holds, so the boiler's
+     * own batch names Water before the ledger has the boiler (batch review F1).
      */
     public Set<String> compoundsOf(long node) {
         var p=port(node);if(p==null||!p.generator())return Set.of();
@@ -407,8 +409,6 @@ public final class BoilerCut implements IslandCoordinator.Ports {
         for(var h:u.holdings()){var held=h.account().moles();for(int i=0;i<held.length;i++)if(held[i]>0)found.add(axis.get(i));}
         return found;
     }
-    /** Whether {@code node} is a boiler's port node. */
-    public boolean holds(long node){return mine(node)!=null;}
 
     /** What the island's port nodes took and gave over {@code start} to {@code end}: an arrival into an account, a gift out of it. */
     @Override public void booked(long island,PassiveNetwork graph,long start,long end,PassiveIntervalSolver.Result result) {
@@ -416,13 +416,13 @@ public final class BoilerCut implements IslandCoordinator.Ports {
         boolean holds=false;for(var node:graph.reservoirs())if(mine(node.id())!=null){holds=true;break;}
         if(!holds)return;
         booked.merge(island,end,Math::max);
-        Map<Long,double[]> moles=null;Map<Long,Double> energy=null;Map<Long,SolidInventory> solids=null;
+        Map<Long,double[]> moles=null;Map<Long,Double> energy=null;Map<Long,SolidInventory[]> solids=null;
         var own=coordinator.model(island).components();
         for(var b:result.boundaries()) {
             if(b.kind()!=ConservativeTransport.BoundaryTransfer.Kind.EXCHANGE||mine(b.nodeId())==null)continue;
             if(moles==null){moles=new TreeMap<>();energy=new HashMap<>();solids=new HashMap<>();}
             var sum=moles.computeIfAbsent(b.nodeId(),id->new double[axis.size()]);var n=PortAccounts.onWorld(island,own,axis,b.moles());for(int i=0;i<n.length;i++)sum[i]+=n[i];
-            energy.merge(b.nodeId(),b.totalEnergyJoule(),Double::sum);solids.merge(b.nodeId(),b.solids(),SolidInventory::plus);
+            energy.merge(b.nodeId(),b.totalEnergyJoule(),Double::sum);PortAccounts.solids(solids,b);
         }
         if(moles==null)return;
         Map<Long,TagSet[]> moved=tagged()?PortAccounts.tagsMoved(island,own,axis,tags,result,moles):Map.of();
@@ -430,29 +430,30 @@ public final class BoilerCut implements IslandCoordinator.Ports {
         operation.booked();
     }
     /** Books one node's transfer into its nozzle's account, logs it, and dates a wake for each reader whose plan it moves. */
-    private void credit(long island,Port p,double[] n,double joule,SolidInventory solid,TagSet[] tag,long start,long end) {
+    private void credit(long island,Port p,double[] n,double joule,SolidInventory[] solid,TagSet[] tag,long start,long end) {
         var key=new Key(p.boiler,p.nozzle);var u=unit(p.boiler);var h=u.held(p.nozzle);
         var held=h.account().moles();double energy=h.account().energy();var stock=h.solids();var kept=tagged()?tagsOf(h):null;
         var entries=new ArrayList<Entry>(2);
         if(!p.generator()) {
             var arrived=new double[n.length];double back=0;for(int i=0;i<n.length;i++){arrived[i]=Math.max(0,-n[i]);back+=Math.max(0,n[i]);}
-            if(back>1e-12)IChemE.LOGGER.error("boiler status=REVERSED unit={} nozzle={} side=void mol={}",p.boiler,p.nozzle,back);
+            // Solids out of a void into the island ({@code solid[0]}) are back flow as its moles are: no account gave them.
+            if(back>1e-12||!solid[0].empty())IChemE.LOGGER.error("boiler status=REVERSED unit={} nozzle={} side=void mol={} solidsKg={}",p.boiler,p.nozzle,back,solid[0].massKg());
             if(back>0)topology.minted(PortAccounts.back(n));
-            double came=-joule;
-            for(var c:solid.crystals()){var crystal=c.material().crystal();int i=axis.indexOf(crystal.component());arrived[i]+=c.massKg()/weights[i];came+=c.massKg()*crystal.energyOffset();}
-            var inert=solid.withoutCrystals();var taken=kept==null?null:PortAccounts.arrived(tags,tag,axis.size());
+            var melted=PortAccounts.melt(solid[1],axis,weights,arrived);double came=-joule+melted.energy();
+            var inert=melted.inert();var taken=kept==null?null:PortAccounts.arrived(tags,tag,axis.size());
             for(int i=0;i<held.length;i++)held[i]+=arrived[i];energy+=came;stock=stock.plus(inert);if(kept!=null)kept=kept.plus(taken);
             entries.add(new Entry(start,end,true,arrived,came,inert,taken,mass(arrived)));
         } else {
             var minted=new double[n.length];
-            var gift=PortAccounts.give(held,energy,kept,n,joule,tag==null?null:tag[0],tag==null?null:tag[1],tags,(i,was,g)->{overdrawn++;IChemE.LOGGER.error("boiler status=OVERDRAWN unit={} nozzle={} component={} held={} given={}",p.boiler,p.nozzle,i,was,g);},minted);
+            var gift=PortAccounts.give(held,energy,kept,stock,n,joule,solid,tag==null?null:tag[0],tag==null?null:tag[1],tags,axis,weights,(i,was,g)->{overdrawn++;IChemE.LOGGER.error("boiler status=OVERDRAWN unit={} nozzle={} component={} held={} given={}",p.boiler,p.nozzle,i,was,g);},minted);
             clamp(key,gift.clamped());topology.minted(minted);
-            if(gift.back()>1e-12){returned++;IChemE.LOGGER.warn("boiler status=RETURNED unit={} nozzle={} side=generator mol={}",p.boiler,p.nozzle,gift.back());}
-            energy=gift.energy();kept=gift.tags();stock=stock.less(solid);
-            // The gift's row carries the booking's whole energy; the return (its moles, and the tags booked into the port,
-            // which may come without moles), an arrival over the same span, carries none.
-            entries.add(new Entry(start,end,false,gift.given(),joule,solid,tag==null?null:tag[0],mass(gift.given())));
-            if(gift.back()>0||kept!=null&&tag!=null&&tag[1]!=null&&!tag[1].zero())entries.add(new Entry(start,end,true,gift.returned(),0,SolidInventory.EMPTY,kept==null?null:tag!=null&&tag[1]!=null?tag[1]:none(),mass(gift.returned())));
+            if(gift.back()>1e-12||!gift.returnedSolids().empty()){returned++;IChemE.LOGGER.warn("boiler status=RETURNED unit={} nozzle={} side=generator mol={}",p.boiler,p.nozzle,gift.back());}
+            energy=gift.energy();kept=gift.tags();stock=gift.stock();
+            // The gift's row carries the booking's whole energy; the return (its moles with its crystals melted in, its inert
+            // solids, and the tags booked into the port, which may come without moles), an arrival over the same span, carries
+            // its crystals' melting energy.
+            entries.add(new Entry(start,end,false,gift.given(),joule,solid[0],tag==null?null:tag[0],mass(gift.given())));
+            if(gift.returnedAny()||kept!=null&&tag!=null&&tag[1]!=null&&!tag[1].zero())entries.add(new Entry(start,end,true,gift.returned(),gift.returnedEnergy(),gift.returnedSolids(),kept==null?null:tag!=null&&tag[1]!=null?tag[1]:none(),mass(gift.returned())));
         }
         topology.boiler(u.with(p.nozzle,new DesalterUnit.Held(new Account(held,energy),stock,kept==null?null:AccountTags.of(kept,h.tags(),tags))));
         logs.computeIfAbsent(key,k->new ArrayDeque<>()).addAll(entries);

@@ -206,7 +206,7 @@ public final class DesalterCut implements IslandCoordinator.Ports {
     }
     /** Components given beyond what an account held (logged OVERDRAWN): 0 in a sound run. */
     public long overdrawn(){return overdrawn+operation.overdrawn();}
-    /** Generator bookings that sent moles back into their account (logged RETURNED; credited, follow-up of batch review F5). */
+    /** Generator bookings that sent moles or solids back into their account (logged RETURNED; credited, follow-up of batch review F5 and G2). */
     public long returned(){return returned;}
     /** The moles the accounts' clamps at 0 made, summed over every account: 0 in a sound run (the gates assert it). */
     public double clamped(){double sum=0;for(double c:clamped.values())sum+=c;return sum;}
@@ -301,7 +301,10 @@ public final class DesalterCut implements IslandCoordinator.Ports {
         var key=new Key(desalter,nozzle);var u=unit(desalter);var h=u.held(nozzle);
         var held=h.account().moles().clone();double held_energy=h.account().energy();var stock=h.solids();var kept=tagged()?tagsOf(h):null;
         double sign=arrival?1:-1;
-        for(int i=0;i<held.length;i++){held[i]+=sign*moles[i];if(held[i]<0){if(held[i]<-1e-12*Math.max(1,moles[i])){overdrawn++;IChemE.LOGGER.error("desalter status=OVERDRAWN unit={} nozzle={} component={} short={}",desalter,nozzle,i,-held[i]);}clamp(key,-held[i]);held[i]=0;}}
+        // A clamp at 0 makes moles no account gave: booked as the port's MINT record, as a booking's clamp is (batch review G3).
+        var minted=new double[held.length];
+        for(int i=0;i<held.length;i++){held[i]+=sign*moles[i];if(held[i]<0){if(held[i]<-1e-12*Math.max(1,moles[i])){overdrawn++;IChemE.LOGGER.error("desalter status=OVERDRAWN unit={} nozzle={} component={} short={}",desalter,nozzle,i,-held[i]);}clamp(key,-held[i]);minted[i]-=held[i];held[i]=0;}}
+        topology.minted(minted);
         held_energy+=sign*energy;
         stock=arrival?stock.plus(solids):stock.less(solids);
         if(kept!=null&&tag!=null)kept=arrival?kept.plus(tag):less(kept,tag);
@@ -390,7 +393,11 @@ public final class DesalterCut implements IslandCoordinator.Ports {
     private static List<Port> writers(Port p) {
         return p.nozzle==Nozzle.WASH?List.of(new Port(p.desalter,Nozzle.CRUDE,true)):List.of();
     }
-    /** The desalter port node {@code node} names, or null for any other node: a boiler's port is its own cut's (steam generation batch, WP3). */
+    /**
+     * The desalter port node {@code node} names, or null for any other node. Only boilers and desalters name their ports by
+     * slot ({@code UnitPorts}), so a slot port that is not a boiler's is a desalter's; a boiler's port is its own cut's
+     * (steam generation batch, WP3).
+     */
     private Port mine(long node){var p=port(node);return p!=null&&!BoilerCut.boiler(topology,p.desalter)?p:null;}
     @Override public boolean ready(long island,PassiveNetwork graph,long start) {
         boolean ready=true;
@@ -520,14 +527,8 @@ public final class DesalterCut implements IslandCoordinator.Ports {
     /**
      * The compounds port node {@code node} may give, for its island's list: Water (a desalter is wet), and those its
      * desalter's accounts and contents hold (what enters the vessel may leave by either outlet), so the first growth grows
-     * both outlets' islands at once.
-     */
-    public Set<String> compounds(long node){var p=port(node);return p==null||!desalter(topology,p.desalter)?Set.of():compoundsOf(node);}
-    /** Whether unit {@code id} of {@code topology} is a desalter: registered as one, or holding a desalter unit's facts. */
-    static boolean desalter(WorldTopologyLedger topology,long id){return !BoilerCut.boiler(topology,id)&&(cut(topology.active().get(id))||topology.desalter(id)!=null);}
-    /**
-     * {@link #compounds}, for port node {@code node} of a unit the caller knows is a desalter (the compile's registration
-     * decides the kind, never the slot number: batch review F1).
+     * both outlets' islands at once. For a unit the caller knows is a desalter: the compile's registration decides the kind,
+     * never the slot number (batch review F1).
      */
     public Set<String> compoundsOf(long node) {
         var p=port(node);if(p==null||!p.generator())return Set.of();
@@ -543,13 +544,13 @@ public final class DesalterCut implements IslandCoordinator.Ports {
         boolean holds=false;for(var node:graph.reservoirs())if(mine(node.id())!=null){holds=true;break;}
         if(!holds)return;
         booked.merge(island,end,Math::max);
-        Map<Long,double[]> moles=null;Map<Long,Double> energy=null;Map<Long,SolidInventory> solids=null;
+        Map<Long,double[]> moles=null;Map<Long,Double> energy=null;Map<Long,SolidInventory[]> solids=null;
         var own=coordinator.model(island).components();
         for(var b:result.boundaries()) {
             if(b.kind()!=ConservativeTransport.BoundaryTransfer.Kind.EXCHANGE||mine(b.nodeId())==null)continue;
             if(moles==null){moles=new TreeMap<>();energy=new HashMap<>();solids=new HashMap<>();}
             var sum=moles.computeIfAbsent(b.nodeId(),id->new double[axis.size()]);var n=PortAccounts.onWorld(island,own,axis,b.moles());for(int i=0;i<n.length;i++)sum[i]+=n[i];
-            energy.merge(b.nodeId(),b.totalEnergyJoule(),Double::sum);solids.merge(b.nodeId(),b.solids(),SolidInventory::plus);
+            energy.merge(b.nodeId(),b.totalEnergyJoule(),Double::sum);PortAccounts.solids(solids,b);
         }
         if(moles==null)return;
         // The tags each node took or gave, on the world axis, as a column port's (WP7a): the tag pass's bookings, or, for an
@@ -559,32 +560,33 @@ public final class DesalterCut implements IslandCoordinator.Ports {
         operation.booked();
     }
     /** Books one node's transfer into its nozzle's account, logs it, and dates a wake for each reader whose plan it moves. */
-    private void credit(long island,Port p,double[] n,double joule,SolidInventory solid,TagSet[] tag,long start,long end) {
+    private void credit(long island,Port p,double[] n,double joule,SolidInventory[] solid,TagSet[] tag,long start,long end) {
         var key=new Key(p.desalter,p.nozzle);var u=unit(p.desalter);var h=u.held(p.nozzle);
         var held=h.account().moles();double energy=h.account().energy();var stock=h.solids();var kept=tagged()?tagsOf(h):null;
         var entries=new ArrayList<Entry>(2);
         if(!p.generator()) {
             // A void takes: its booking is what left the island, negative; the crystals melt into the account (as a column inlet's).
             var arrived=new double[n.length];double back=0;for(int i=0;i<n.length;i++){arrived[i]=Math.max(0,-n[i]);back+=Math.max(0,n[i]);}
-            if(back>1e-12)IChemE.LOGGER.error("desalter status=REVERSED unit={} nozzle={} side=void mol={}",p.desalter,p.nozzle,back);
+            // Solids out of a void into the island ({@code solid[0]}) are back flow as its moles are: no account gave them.
+            if(back>1e-12||!solid[0].empty())IChemE.LOGGER.error("desalter status=REVERSED unit={} nozzle={} side=void mol={} solidsKg={}",p.desalter,p.nozzle,back,solid[0].massKg());
             if(back>0)topology.minted(PortAccounts.back(n));
-            double came=-joule;
-            for(var c:solid.crystals()){var crystal=c.material().crystal();int i=axis.indexOf(crystal.component());arrived[i]+=c.massKg()/weights[i];came+=c.massKg()*crystal.energyOffset();}
-            var inert=solid.withoutCrystals();var taken=kept==null?null:PortAccounts.arrived(tags,tag,axis.size());
+            var melted=PortAccounts.melt(solid[1],axis,weights,arrived);double came=-joule+melted.energy();
+            var inert=melted.inert();var taken=kept==null?null:PortAccounts.arrived(tags,tag,axis.size());
             for(int i=0;i<held.length;i++)held[i]+=arrived[i];energy+=came;stock=stock.plus(inert);if(kept!=null)kept=kept.plus(taken);
             entries.add(new Entry(start,end,true,arrived,came,inert,taken,mass(arrived)));
         } else {
             // A generator gives exactly what the island booked, component by component, and exactly its energy; what flowed
             // back into the port returns into its account ({@link PortAccounts#give}).
             var minted=new double[n.length];
-            var gift=PortAccounts.give(held,energy,kept,n,joule,tag==null?null:tag[0],tag==null?null:tag[1],tags,(i,was,g)->{overdrawn++;IChemE.LOGGER.error("desalter status=OVERDRAWN unit={} nozzle={} component={} held={} given={}",p.desalter,p.nozzle,i,was,g);},minted);
+            var gift=PortAccounts.give(held,energy,kept,stock,n,joule,solid,tag==null?null:tag[0],tag==null?null:tag[1],tags,axis,weights,(i,was,g)->{overdrawn++;IChemE.LOGGER.error("desalter status=OVERDRAWN unit={} nozzle={} component={} held={} given={}",p.desalter,p.nozzle,i,was,g);},minted);
             clamp(key,gift.clamped());topology.minted(minted);
-            if(gift.back()>1e-12){returned++;IChemE.LOGGER.warn("desalter status=RETURNED unit={} nozzle={} side=generator mol={}",p.desalter,p.nozzle,gift.back());}
-            energy=gift.energy();kept=gift.tags();stock=stock.less(solid);
-            // The gift's row carries the booking's whole energy; the return (its moles, and the tags booked into the port,
-            // which may come without moles), an arrival over the same span, carries none.
-            entries.add(new Entry(start,end,false,gift.given(),joule,solid,tag==null?null:tag[0],mass(gift.given())));
-            if(gift.back()>0||kept!=null&&tag!=null&&tag[1]!=null&&!tag[1].zero())entries.add(new Entry(start,end,true,gift.returned(),0,SolidInventory.EMPTY,kept==null?null:tag!=null&&tag[1]!=null?tag[1]:none(),mass(gift.returned())));
+            if(gift.back()>1e-12||!gift.returnedSolids().empty()){returned++;IChemE.LOGGER.warn("desalter status=RETURNED unit={} nozzle={} side=generator mol={}",p.desalter,p.nozzle,gift.back());}
+            energy=gift.energy();kept=gift.tags();stock=gift.stock();
+            // The gift's row carries the booking's whole energy; the return (its moles with its crystals melted in, its inert
+            // solids, and the tags booked into the port, which may come without moles), an arrival over the same span, carries
+            // its crystals' melting energy.
+            entries.add(new Entry(start,end,false,gift.given(),joule,solid[0],tag==null?null:tag[0],mass(gift.given())));
+            if(gift.returnedAny()||kept!=null&&tag!=null&&tag[1]!=null&&!tag[1].zero())entries.add(new Entry(start,end,true,gift.returned(),gift.returnedEnergy(),gift.returnedSolids(),kept==null?null:tag!=null&&tag[1]!=null?tag[1]:none(),mass(gift.returned())));
         }
         topology.desalter(u.with(p.nozzle,new DesalterUnit.Held(new Account(held,energy),stock,kept==null?null:AccountTags.of(kept,h.tags(),tags))));
         logs.computeIfAbsent(key,k->new ArrayDeque<>()).addAll(entries);

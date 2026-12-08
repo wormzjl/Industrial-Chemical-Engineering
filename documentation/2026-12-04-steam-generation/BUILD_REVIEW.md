@@ -2222,6 +2222,38 @@ Merged the batch tip `d3ece924e`; commits `a75a745dc` and the fix commit that fo
   - `ColumnOperation` (`PortAccounts.debit`) and `Stills` drop a generator booking's negative entries the same way ("a negative entry gives nothing"). They are outside the three cut units.
   - A generator's solids are debited without the boundary's `solidDirection`, in all three units.
 
+### Fable re-read fixes G1-G3, G6 (2026-12-09)
+Merged the batch tip `9007cba4b`. The main thread's items from the Fable re-read of the review fixes; G4, G5, G7 and G9-G11 stay owner notes.
+- **G1 (a net return into the makeup):**
+  - Expected: what the makeup moved into the basin since the last decision is a net mass, and a return larger than the gift makes it negative.
+  - What the code did: `TowerCut` booked the net mass (F5's mirror), but `TowerUnit.State` refused `given < 0`. A net return right after a decision would have thrown "Invalid tower cycle state" on the booking path, which nothing catches.
+  - The fix, in the state stage: `State.given` is the makeup's signed net mass, and its check allows a negative value. `TowerControls.Booked.makeupVolume` is signed, and the level law takes it unclamped.
+  - `InventoryControl.target` now accepts a signed net mean flow; it had refused one below 0. Its balance was already `max(0, meanFlow ± change / elapsed)`, and callers that pass a flow of 0 or more are unchanged.
+  - State 57 is this batch's own number: no bump. Both `FORMATS.md` rows now say the field is the net mass, signed. The facts reader reads any finite value.
+- **G2 (a generator's solids by direction):**
+  - The three units merged each port node's solids without `solidDirection`. A generator then debited a return's solids from its stock, clamped at 0, and never credited them.
+  - `PortAccounts.solids` keeps each node's solids by direction, as `tagsMoved` does for tags.
+  - `PortAccounts.give` books both directions: +1 leaves the stock. -1 joins the account, its crystals melted into the moles at their energy offset (`PortAccounts.melt`, the void's own rule, now shared) and the rest into the stock. Its javadoc's closure claim covers solids.
+  - A void's arrival takes the -1 solids. Its +1 solids are back flow and are logged with REVERSED.
+  - The boiler's and desalter's return row carries the returned solids and the crystals' energy, so `asOf` stays exact. RETURNED counts a return of moles or solids.
+- **G3:** the cycle's own bookings (`BoilerCut.moved`, `DesalterCut.moved`) now book their clamp at 0 as the port's MINT record, as a booking's clamp is.
+- **G6 (cleanup; main, test and the GameTests searched first):**
+  - Deleted `BoilerCut.compounds` and `holds`, `DesalterCut.compounds` and `desalter`, `TowerCut.less` and `none`. The kept `compoundsOf` carry their javadoc.
+  - The two orphaned javadoc blocks in `PortAccounts` now sit above `onIsland(List, List, double[])` and `take`. `HELD_CYCLES` names GIVE and OUT.
+  - `DesalterCut.mine` keeps its rule, a slot port that is not a boiler's. Its javadoc now says why that is a desalter's: only boilers and desalters name ports by slot (`UnitPorts`). That is the same answer `compounds` gave.
+- **Tests** [measured]:
+  - `select --since 5a83a43fa` (after the merge of `9007cba4b`; `LanguageFilesTest`, `UnitTextTest` stripped; no FULL line):
+    - test: 547 classes, 3498 tests. One failure, the new solids test: a solid id without a namespace. It was fixed, and `UnitServiceEditTest` passed alone (6 tests).
+    - holdGates: 13 classes, 94 tests, passed.
+    - equipmentGates: 14 classes, 138 tests, passed.
+  - `CoolingTowerRuntimeTest.aNetReturnIntoTheMakeupSavesLoadsAndDecides`: a 20 kg net return into the makeup's generator right after a decision. `given` reads -20.000 kg; the state survives `encodeTopology` and `decodeTopology` equal; a cut that loads it decides (next cycle 6037 to 6237, makeup 10.24 kg/s, blowdown 0).
+  - `UnitServiceEditTest.aGeneratorsReturnedSolidsJoinItsAccount`: 0.3 kg of sand given, then 0.018 kg of ice and 0.1 kg of sand back. The stock is 0.8 kg, the ice melts into the water, and the energy closes with the offset.
+  - The F2 test's GIVE peak is unchanged: 102.4016 kg.
+  - The selection marked the GameTests and a campaign due (`InventoryControl` changed). The GameTest batches that place boilers and towers ran: `kettle-steam`, `kettle-steam-later`, `shell-boiler` and `cooling-tower`, all 4 passed. No GameTest batch places a desalter (`review-operation` is a hand-check world). No campaign.
+    - Steam booked at the far void when each test passed: kettle 30 011 mol (29 277 at `7445705ed`), kettle later 29 052 (28 209), shell boiler 10.8 (35). A test passes at the first tick its condition holds, so these counts are not references. The batch's other fixes merged since `7445705ed` (WP4, WP8) are the candidate for the move: none of G1-G3 acts in a sound boiler run.
+    - The log's `fluid_presentation ... Invalid heat side presentation` errors (`ViewBuilder.poolHeat`) were already in the run at `7445705ed` (113 there, 131 here). Not WP7's.
+- **Moved references:** none expected. The tower's net makeup was never below 0 in a run (the state would have thrown), no tower port carries solids, and the cycle's clamps are 0 in a sound run. The 10 MW run's own line was not kept: the follow-up single-class run replaced the stored XML. The test's 5 % bounds passed.
+
 ## WP10 The tutorial's Steam chapter (2026-12-09, sub-thread `steam-wp10`, branch `claude/steam-wp10-ce9af0`)
 
 Start commit `ea70d168f` (the batch tip; the select base). Commits, in order:

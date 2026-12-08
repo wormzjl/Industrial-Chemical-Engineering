@@ -30,10 +30,6 @@ public final class PortAccounts {
     private PortAccounts(){}
 
     /**
-     * {@code moles} on the world list {@code world} on an island's own list {@code own}: the same array where the lists are
-     * equal, else a new one; null where a compound with moles is not on {@code own} (a compound with none is skipped).
-     */
-    /**
      * {@code moles} on island model {@code model}'s own list ({@link #onIsland(List,List,double[])}), and null also where they
      * hold water and the model runs dry (batch review F1): a unit's outlet then grows its island, as for any compound off
      * its list (a new revision of the port, so its list is formed again and names Water), and never gives water into a dry
@@ -43,6 +39,10 @@ public final class PortAccounts {
         if(!model.wet()){int w=world.indexOf(com.wormzjl.icheme.science.thermo.phase.CubicPhaseEvaluator.WATER);if(w>=0&&moles[w]>0)return null;}
         return onIsland(model.components(),world,moles);
     }
+    /**
+     * {@code moles} on the world list {@code world} on an island's own list {@code own}: the same array where the lists are
+     * equal, else a new one; null where a compound with moles is not on {@code own} (a compound with none is skipped).
+     */
     public static double[] onIsland(List<String> own,List<String> world,double[] moles) {
         if(own.equals(world))return moles;
         var result=new double[own.size()];
@@ -113,15 +113,15 @@ public final class PortAccounts {
      */
     public record Debit(Account account,double moles,double energy,double clamped) {}
 
+    /** What {@code taken} (mol by component; a negative entry takes nothing) holds beyond {@code held}, summed: the moles a clamp at 0 makes. */
+    public static double beyond(double[] held,double[] taken){double over=0;for(int i=0;i<held.length;i++){double g=Math.max(0,taken[i]);if(g>held[i])over+=g-held[i];}return over;}
+
     /**
      * Takes {@code given} (mol by component; a negative entry takes nothing) from {@code held}, in place, each component never
      * below 0, and returns the moles that clamp made: what was given beyond what was held, summed. A booking is what the
      * island moved, so a clamp makes moles from nothing; the units count them and their gates assert 0. A component given
      * beyond {@code held·(1+1e-9)+1e-12} is reported to {@code overdrawn}.
      */
-    /** What {@code taken} (mol by component; a negative entry takes nothing) holds beyond {@code held}, summed: the moles a clamp at 0 makes. */
-    public static double beyond(double[] held,double[] taken){double over=0;for(int i=0;i<held.length;i++){double g=Math.max(0,taken[i]);if(g>held[i])over+=g-held[i];}return over;}
-
     public static double take(double[] held,double[] given,Overdrawn overdrawn){return take(held,given,overdrawn,null);}
     /**
      * {@link #take}, adding to {@code minted} (by component; null: not kept) the moles its clamp made, which the unit books as
@@ -170,32 +170,66 @@ public final class PortAccounts {
     public static double[] returned(double[] n){var out=new double[n.length];for(int i=0;i<n.length;i++)out[i]=Math.max(0,-n[i]);return out;}
 
     /**
-     * A generator port's account after one booking ({@link #give}): its moles, energy (J) and tags (null untagged); what it
-     * gave (the booking's entries above 0) and what flowed back into it (its entries below 0, as amounts above 0), mol by
-     * component; the moles its clamp made ({@link #take}); and {@code back}, the returned moles summed.
+     * Adds boundary {@code b}'s solids to its node's pair in {@code solids} by their direction (batch review G2, as
+     * {@link #tagsMoved} for tags): {@code [0]} out of the port into the island ({@code solidDirection} +1), {@code [1]} out
+     * of the island into the port (-1). A node seen gets its pair, both parts empty where none crossed.
      */
-    public record Gift(double[] held,double energy,com.wormzjl.icheme.science.solute.TagSet tags,double[] given,double[] returned,double clamped,double back) {}
+    public static void solids(java.util.Map<Long,com.wormzjl.icheme.science.fluid.state.SolidInventory[]> solids,com.wormzjl.icheme.science.fluid.network.ConservativeTransport.BoundaryTransfer b) {
+        var pair=solids.computeIfAbsent(b.nodeId(),k->new com.wormzjl.icheme.science.fluid.state.SolidInventory[]{com.wormzjl.icheme.science.fluid.state.SolidInventory.EMPTY,com.wormzjl.icheme.science.fluid.state.SolidInventory.EMPTY});
+        if(b.solids().empty())return;int side=b.solidDirection()>0?0:1;pair[side]=pair[side].plus(b.solids());
+    }
+    /** What {@link #melt} leaves: the energy the crystals bring as they melt into the account, J, and the inert solids. */
+    public record Melted(double energy,com.wormzjl.icheme.science.fluid.state.SolidInventory inert) {}
+    /**
+     * Melts {@code solids}' crystals into {@code moles} (mol on the world list {@code world}, molar masses {@code weights}, in
+     * place), each at its record's energy offset, as an account takes crystals in (a void's arrival, a generator's return);
+     * the rest is inert.
+     */
+    public static Melted melt(com.wormzjl.icheme.science.fluid.state.SolidInventory solids,List<String> world,double[] weights,double[] moles) {
+        double energy=0;
+        for(var c:solids.crystals()){var crystal=c.material().crystal();int i=world.indexOf(crystal.component());moles[i]+=c.massKg()/weights[i];energy+=c.massKg()*crystal.energyOffset();}
+        return new Melted(energy,solids.withoutCrystals());
+    }
 
     /**
-     * Books generator port booking {@code n} on its account {@code held} (mol by component, in place), {@code energy} and tags
-     * {@code kept} (null: untagged), by one path for the three cut units (boiler, desalter, cooling tower; follow-up of batch
-     * review F5). A booking is what the island moved at the port, by component: above 0 out of the account into the island,
-     * below 0 out of the island into the port. The entries above 0 are taken ({@link #take}: a clamp is reported to
-     * {@code overdrawn} and added to {@code minted}); the entries below 0 return into the account, as the flow does. The
-     * energy is the booking's signed sum {@code joule} (above 0 into the island), so the return's energy is in it already. The
-     * tags are the tag pass's records at the node by direction: {@code out} (+1, into the island) leaves the account,
-     * {@code in} (-1, into the port) joins it. The island and the account close exactly in moles, energy and tags.
+     * A generator port's account after one booking ({@link #give}): its moles, energy (J), tags (null untagged) and inert
+     * solids; what it gave (the booking's entries above 0, mol by component); what came back into it, its return: the
+     * booking's entries below 0 as amounts above 0 with the returned crystals melted in (mol), the crystals' melting energy
+     * (J) and the returned inert solids; the moles its clamp made ({@link #take}); and {@code back}, the returned moles summed.
      */
-    public static Gift give(double[] held,double energy,com.wormzjl.icheme.science.solute.TagSet kept,double[] n,double joule,
+    public record Gift(double[] held,double energy,com.wormzjl.icheme.science.solute.TagSet tags,com.wormzjl.icheme.science.fluid.state.SolidInventory stock,
+                       double[] given,double[] returned,double returnedEnergy,com.wormzjl.icheme.science.fluid.state.SolidInventory returnedSolids,double clamped,double back) {
+        /** Whether anything came back into the port: moles or solids. */
+        public boolean returnedAny(){return back>0||!returnedSolids.empty();}
+    }
+
+    /**
+     * Books generator port booking {@code n} on its account {@code held} (mol by component on the world list {@code world},
+     * in place), {@code energy}, tags {@code kept} (null: untagged) and inert solids {@code stock}, by one path for the three
+     * cut units (boiler, desalter, cooling tower; follow-up of batch review F5, and G2). A booking is what the island moved at
+     * the port, by component: above 0 out of the account into the island, below 0 out of the island into the port. The
+     * entries above 0 are taken ({@link #take}: a clamp is reported to {@code overdrawn} and added to {@code minted}); the
+     * entries below 0 return into the account, as the flow does. The energy is the booking's signed sum {@code joule} (above
+     * 0 into the island), so the return's energy is in it already. The tags are the tag pass's records at the node by
+     * direction: {@code out} (+1, into the island) leaves the account, {@code in} (-1, into the port) joins it. The solids
+     * likewise by their direction ({@link #solids}): {@code solids[0]} leaves the stock, {@code solids[1]} joins the account,
+     * its crystals melted into the moles at their energy offset ({@link #melt}) and the rest into the stock. The island and
+     * the account close exactly in moles, energy, tags and solids.
+     */
+    public static Gift give(double[] held,double energy,com.wormzjl.icheme.science.solute.TagSet kept,com.wormzjl.icheme.science.fluid.state.SolidInventory stock,
+                            double[] n,double joule,com.wormzjl.icheme.science.fluid.state.SolidInventory[] solids,
                             com.wormzjl.icheme.science.solute.TagSet out,com.wormzjl.icheme.science.solute.TagSet in,
-                            com.wormzjl.icheme.science.solute.TagModel axis,Overdrawn overdrawn,double[] minted) {
+                            com.wormzjl.icheme.science.solute.TagModel axis,List<String> world,double[] weights,Overdrawn overdrawn,double[] minted) {
         var given=back(n);var returned=returned(n);
-        double clamped=take(held,given,overdrawn,minted),back=0;
+        double clamped=take(held,given,overdrawn,minted);
+        var came=solids==null?com.wormzjl.icheme.science.fluid.state.SolidInventory.EMPTY:solids[1];
+        var melted=melt(came,world,weights,returned);double back=0;
         for(int i=0;i<held.length;i++){held[i]+=returned[i];back+=returned[i];}
         var tags=kept;
         if(tags!=null&&out!=null)tags=axis.set(axis.less(tags.kg(),out.kg()));
         if(tags!=null&&in!=null)tags=tags.plus(in);
-        return new Gift(held,energy-joule,tags,given,returned,clamped,back);
+        var left=solids==null?stock:stock.less(solids[0]);
+        return new Gift(held,energy-joule+melted.energy(),tags,left.plus(melted.inert()),given,returned,melted.energy(),melted.inert(),clamped,back);
     }
 
     /**

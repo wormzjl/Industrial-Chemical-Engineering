@@ -60,7 +60,7 @@ final class UnitServiceEditTest {
         double[] booking=new double[n];booking[water]=4;booking[other]=-.75;
         var out=new double[tags.tagCount()][n];out[salts][water]=.005;var in=new double[tags.tagCount()][n];in[salts][other]=.001;
         double[] before=held.clone();var minted=new double[n];int[] overdrawn={0};
-        var gift=PortAccounts.give(held,5e5,kept,booking,1.2e5,tags.set(out),tags.set(in),tags,(i,was,g)->overdrawn[0]++,minted);
+        var gift=PortAccounts.give(held,5e5,kept,com.wormzjl.icheme.science.fluid.state.SolidInventory.EMPTY,booking,1.2e5,null,tags.set(out),tags.set(in),tags,model.components(),model.molecularWeights(),(i,was,g)->overdrawn[0]++,minted);
         for(int i=0;i<n;i++)assertEquals(before[i]-booking[i],gift.held()[i],1e-15*Math.max(1,before[i]),"component "+i+": the account less the booking");
         assertEquals(.75,gift.back(),0);assertEquals(.75,gift.returned()[other],0);assertEquals(4,gift.given()[water],0);
         assertEquals(5e5-1.2e5,gift.energy(),0,"the booking's signed energy");
@@ -146,5 +146,30 @@ final class UnitServiceEditTest {
         assertEquals(.3,got[plain][0],0,"a plain row: the arrival alone");
         if(account>=0)assertEquals(.2-.05,got[account][0],0,"an account row: the arrival less the debt that arrived");
         var none=PortAccounts.arrived(tags,null,n);assertTrue(none.zero(),"no records: nothing");
+    }
+    /**
+     * Batch review G2: a generator's solids by their direction. What left the port (+1) leaves the stock; what came back (-1)
+     * joins the account, its crystals melted into the moles at their energy offset and the rest into the stock. The stock,
+     * the moles and the energy close exactly.
+     */
+    @Test void aGeneratorsReturnedSolidsJoinItsAccount(){
+        var model=new EventPathWorld().model;var world=model.components();var weights=model.molecularWeights();int n=world.size(),water=world.indexOf("Water");
+        var ice=new com.wormzjl.icheme.science.material.SolidMaterialCatalog.SolidMaterial("icheme:ice","1",917,2100,new com.wormzjl.icheme.science.material.SolidMaterialCatalog.SolidMaterial.Crystal("Water",-333550));
+        var sand=new com.wormzjl.icheme.science.material.SolidMaterialCatalog.SolidMaterial("icheme:sand","1",2650,830);
+        var size=new com.wormzjl.icheme.science.fluid.state.ParticleSize(".001");
+        java.util.function.BiFunction<com.wormzjl.icheme.science.material.SolidMaterialCatalog.SolidMaterial,Double,com.wormzjl.icheme.science.fluid.state.SolidInventory> of=
+                (m,kg)->new com.wormzjl.icheme.science.fluid.state.SolidInventory(java.util.List.of(new com.wormzjl.icheme.science.fluid.state.SolidInventory.Population(m,size,kg)));
+        var stock=of.apply(sand,1.);
+        double[] held=new double[n];held[water]=10;double[] booking=new double[n];booking[water]=2;
+        var solids=new com.wormzjl.icheme.science.fluid.state.SolidInventory[]{of.apply(sand,.3),of.apply(ice,.018).plus(of.apply(sand,.1))};
+        var minted=new double[n];
+        var gift=PortAccounts.give(held,5e5,null,stock,booking,1e4,solids,null,null,model.tagModel(),world,weights,(i,was,g)->fail("no overdraw"),minted);
+        assertEquals(.8,gift.stock().massKg(),1e-15,"the stock: 1 kg less the 0.3 kg given, plus the 0.1 kg of sand back");
+        assertEquals(.1,gift.returnedSolids().massKg(),0,"the inert return");
+        assertEquals(.018/weights[water],gift.returned()[water],0,"the ice melts into the account's water");
+        assertEquals(10-2+.018/weights[water],gift.held()[water],1e-14,"the account's water");
+        assertEquals(.018*-333550,gift.returnedEnergy(),0,"the crystals' energy offset (ice lies below liquid water)");
+        assertEquals(5e5-1e4+.018*-333550,gift.energy(),1e-9,"the account's energy: the booking's signed energy, and the melting");
+        assertTrue(gift.returnedAny());for(double m:minted)assertEquals(0,m);
     }
 }
