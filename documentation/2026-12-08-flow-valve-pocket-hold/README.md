@@ -74,6 +74,9 @@ In a toy of the pocket each one alone solves every step of the fill. The toy doe
     check's lines and the first picked run's failures against the thread's stored reports; it ran nothing.
   - Not covered: the lane's `regression`, `gametest` and `campaign` steps, and the cold, defaults and option-off
     fuzz worlds. The quick check is one distribution with flow valves on.
+  - The test world's hydrostatic balance is read on two densities, accepted by the main thread: the 1 m feed line on
+    the junction's stream (770 kg/m3, what fills it), the tank's level on its settled liquid (834 kg/m3). On one
+    density the residual would miss the line's loss by 4.2 % of the head.
 
 ## Open items
 
