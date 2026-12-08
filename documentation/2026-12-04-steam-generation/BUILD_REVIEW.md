@@ -600,12 +600,31 @@ Start commit `ea70d168f` (the batch tip with WP1, WP2, WP3 and WP12; the `select
   solids target" does not wrap to two lines beside a box, as before this change. Pressures keep the form's number
   (`PressureUnit.number`, as the desalter and `DeviceMeters`): a one-decimal format would read 1.0 MPa for both 10.0
   and 10.2 bar.
+- **The drum's contents on the page (the main thread's choice B, 2026-12-09).** The drum is no island node, so its view
+  published a tank and no `State`: the figure drew an empty drum at 0 m and the inventory card read 0 kmol. Now
+  `BoilerView.of` puts the unit's contents (`BoilerUnit.contents()`, mol per component) on the page as
+  `FluidView.BoilerInventory`, the water split into liquid and steam by the cycle's closure (`BoilerOperation.Reading`
+  `liquidMass`, `vapourMass`, appended), every other component in the liquid; `ViewBuilder.boilerView` adds the drum
+  water's hardness, total dissolved solids and conductivity as the view's `Contents` (WP1's fields, the inventory card's
+  Contents). The client builds the drum's state from the page (`FluidView.Boiler.drumState`: the water at the level's
+  volume, the steam above) for the figure and the inventory card (`VesselOverviewData.inventory`, used by
+  `VesselOverviewData.view` and `FluidDeviceScreen`'s inventory card). No island `State` is published: no `state()`
+  reader sees the drum. `BoilerViewTest.thePageCarriesTheUnitsContentsSplitByTheClosure` checks the page's moles against
+  the unit's (whole to 1e-12, the split to 1e-9) and the state built from them.
+- **A defect found on the way.** `FluidView.withIntegrity` built the view through the 29-argument constructor, which
+  leaves out the boiler: `boilerView` calls it after `withBoiler`, so every boiler with a wall reading lost its page.
+  It passes the boiler now (the test above checks it).
+- **The desalter, the other cut unit:** its view publishes its unit's `State` (`ViewBuilder.unitView`), so its figure
+  and inventory card read its contents; it has no empty card.
 - **Tower.** `TOWER_TDS` and `BuiltInInputs.towerTds`/`towerReading` are built; no host offers them and no reader reads
   the value until WP7 merges (`ControlOutputs.sets` passes `tower` false).
 
 ### Payload changes (display-only or edit form; no protocol number, the constant untouched)
 
 - `FluidView` (live JSON): the appended nullable `boiler` record, with `BoilerHeld`.
+- `FluidView.Boiler`: the appended nullable `inventory` (`BoilerInventory`: `liquid`, `vapour`, mol per component on
+  the world list); a boiler's view now carries `contents` (`FluidView.Contents`: `waterHardness`, `waterTds`,
+  `waterConductivity`). Display only.
 - `FluidNetwork.Controls` (the edit form JSON, both ways): the appended nullable `boiler` (`BoilerSets`: delivery, set,
   tds, limit).
 No saved format changed: no facts or state field, no shape field (state 57 and shape fields 20 untouched).
@@ -635,6 +654,7 @@ arithmetic.
 | run 6 | the additions, tour at 7 stops | the same selection | `test` 3117 tests, 1 failed: `TutorialTextTest`, tour lines 5 and 6 over 25 words (shortened); holdGates 11 classes, 65 tests green; equipmentGates 23 classes, 209 tests green |
 | run 7 | the additions, tour lines shortened | `TutorialTextTest` by name (only `en_us.json` changed) | 6 tests green |
 | run 8 | the layout fix (unit slot, m²K/kW) | `select --since f8760e325`: test 9 classes, no FULL | 9 classes, 36 tests green (`BoilerColumnTest` 4 with the unit check) |
+| run 9 | the drum's contents (choice B), the `withIntegrity` fix | `select --since 5b1b7ac8f`: 557 lines, no FULL (test 511 with 164 exclusions, holdGates 14, equipmentGates 31) | all green: test about 375 classes, 2500 tests; holdGates 7 classes, 53 tests; equipmentGates 13 classes, 113 tests (counted from the result files) |
 
 Run 1's two failures were the tests', not the code's: `ControlOutputsTest.theSetPointKindsHaveTheirDimensions` lists
 every set point kind and did not know the four new ones (the list extended); `ControlSystemTest.aBoilerPlanMovesTheCyclesSetAndNeverTheSavedOne`
@@ -652,8 +672,8 @@ PowerShell): `boiler-fired`, `boiler-fired-scale` (scrolled to Scale), `boiler-h
 end; `boiler-fired-tall` (720 by 900, the whole pane). In `tmp/wp8-renders/` (git-ignored). Read: boxes and units in line, units on one line, no text cut, the kettle
 without a firing limit, firing or metal temperature, light and dark, the minimum window (the compact Vessel and Readings
 keys). The sheets now draw what the game shows: the composition glass with the inventory card and the steam, feed water
-and blowdown streams, and the figure from the published view, which carries a tank but no state, so the drum draws
-empty ("Empty") and the inventory card reads 0 kmol (see Open).
+and blowdown streams, and the figure and inventory card from the page's drum contents (`drumState`), the inventory's
+Contents the drum water's readings.
 
 ### Open
 
@@ -662,13 +682,6 @@ empty ("Empty") and the inventory card reads 0 kmol (see Open).
 - Files outside the brief's list (for WP4 and WP5's merges): `BoilerCut` (`held`, the sets in force made static),
   `BoilerView` (new), `ViewBuilder` (`boilerView` and its one dispatch line), `FluidView`, `FluidNetwork` (`BoilerSets`,
   the edit), `FluidDeviceScreen`, `ControlHosts` (the group's offer), `HoldLaws`, `ControlLaw`, `en_us.json`.
-- **For the parent: the drum's figure and inventory card read empty in game.** `ViewBuilder.boilerView` publishes
-  a tank but no `State` (the drum is no island node), so `VesselOverviewData` draws an empty drum with a fill level of
-  0 m and the inventory card reads 0 kmol, while the Drum group's Level meter reads the page's level. Options:
-  (A) leave it and say so; (B) client only: draw the figure's water from `FluidView.Boiler.level()` (its liquid volume)
-  and a vapour space above, the inventory card staying empty; (C) publish a drum `State` from the reading (water moles
-  from the liquid volume and the saturated densities, the vapour space all steam), which turns on every `state()`
-  reader for the drum and touches WP3/WP5 code. Recommended: B.
 - No JUnit test runs `ViewBuilder.boilerView` itself (it needs a world); `BoilerViewTest` covers `BoilerView.of` and the
   tank it builds.
 
