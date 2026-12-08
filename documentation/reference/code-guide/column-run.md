@@ -40,7 +40,7 @@ Paths under `src/main/java/com/wormzjl/icheme/`. Lines at the snapshot.
 
 | Class | Role | Lines |
 |---|---|---|
-| [`runtime/fluid/ColumnOperation`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/ColumnOperation.java) | The runs, on the server thread, without Minecraft (`implements IslandCoordinator.Ports`): cycles, solves, plans, booking; one `Debt` per `Utility` (`CONDENSER`, `REBOILER`, `PUMPAROUND` j); `view`, `status`, `conditions`, `drop`, `feedRate`, `instrument`; the interfaces `Solves`, `Power`, `FeedPlans`; `compounds(device)`, `grow(submit)`, `move(submit)`; `clamped()` (the moles the accounts' clamps at 0 made: 0 in a sound run, the gates assert it); the trays' and wall's wear (`wear(settings, standards)`, `queueRepair`, `apply`, `hasEvents`: [integrity.md](integrity.md)); the fence `fence()` (0) and the counts of its waits `readyWaits`, `throughWaits` (test-visible, not saved); the constants `CYCLE_TICKS`, `INLET_AIM_CYCLES`, `BUFFER_CYCLES`, `CONDENSER_HOLD_CYCLES`, `SOLVE_SPACING`, `TRANSIENT_WAIT`, `APPLY_TICKS`, `KEEP_TICKS`, `APPROACH_KELVIN`, `TAKE_MARGIN` (`PortAccounts.TAKE_MARGIN`, shared with the desalter unit), `TRACE_KG`, `DIFFERENTIAL`, `MOVE_PASCAL` | 2233 |
+| [`runtime/fluid/ColumnOperation`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/ColumnOperation.java) | The runs, on the server thread, without Minecraft (`implements IslandCoordinator.Ports`): cycles, solves, plans, booking; one `Debt` per `Utility` (`CONDENSER`, `REBOILER`, `PUMPAROUND` j); `view`, `status`, `conditions`, `drop`, `feedRate`, `instrument`; the interfaces `Solves`, `Power`, `FeedPlans`, `Kettles`; a pumparound kettle's side (`Due`, `owed`, `taken`, `serves`, `cycledThrough`, `kettleTakes`); `compounds(device)`, `grow(submit)`, `move(submit)`; `clamped()` (the moles the accounts' clamps at 0 made: 0 in a sound run, the gates assert it); the trays' and wall's wear (`wear(settings, standards)`, `queueRepair`, `apply`, `hasEvents`: [integrity.md](integrity.md)); the fence `fence()` (0) and the counts of its waits `readyWaits`, `throughWaits` (test-visible, not saved); the constants `CYCLE_TICKS`, `INLET_AIM_CYCLES`, `BUFFER_CYCLES`, `CONDENSER_HOLD_CYCLES`, `SOLVE_SPACING`, `TRANSIENT_WAIT`, `APPLY_TICKS`, `KEEP_TICKS`, `APPROACH_KELVIN`, `TAKE_MARGIN` (`PortAccounts.TAKE_MARGIN`, shared with the desalter unit), `TRACE_KG`, `DIFFERENTIAL`, `MOVE_PASCAL` | 2360 |
 | [`runtime/fluid/ColumnUnit`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/ColumnUnit.java) | The facts of one column in the topology ledger: `Station`, `Totals`, `condensers`, `airSurface`, `Utilities`, `Members` (`NONE`, `CONDENSER`, `REFLUX_PUMP`, `pumparoundPump(j)`), `Probes`, `State`; the wear facts `trayFouling`, `wallLoss`, `material`; `MAXIMUM_STATIONS`, `MAXIMUM_CONDENSERS`, `lost` | 229 |
 | [`runtime/fluid/ColumnFacts`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/ColumnFacts.java) | The running columns' facts section (a `FactsSection`): the column units by identity, each unit's wear and each station's tags (`AccountTags`) | 88 |
 | [`runtime/fluid/ColumnPower`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/ColumnPower.java) | `ColumnOperation.Power` over `ElectricStores` and `ShaftTrains`: fan sides on their store (`ElectricStores.member`), a casing's rated shaft power on the pumped liquid and its suction volume flow on its train (`ShaftTrains.held`), an in-line pump on its own store; `undriven` | 78 |
@@ -310,6 +310,31 @@ ceiling alone bounds it; the reboiler's side reads `ExchangerRelay.Read.heating`
 bottoms' temperature plus the approach. A kettle's tube side the column serves takes its feed station, and the column sets its feed
 valve to heatRate/(h(inlet) − h(floor)).
 
+**A pumparound's kettle in steam service.** Where the design names a kettle for a pumparound
+(`ColumnComponents.CoolerKind.KETTLE`, [machine-assemblies.md](machine-assemblies.md)), the pumparound passes its tubes,
+which the column holds, and its shell is a boiler unit ([steam-generation.md](steam-generation.md)): no node of any
+island, kept in the pumparound's utility sides as a cooler's water side is. `owe`, `room` and `rate` are the cooler's:
+each cycle owes the duty into the pair's heat in transit (a saved fact). The unit takes it at its own cycle through
+`PumparoundKettleHeat`:
+- `owed(boiler, tick)` gives `Due(owed, most, draw, stream, seconds)`: the transit as of the tick less every owe and take
+  dated after it; `most` = `owedOverSlice(owed, asked, seconds)` with `asked` = rate + max(0, owed − 2 cycles at the
+  rate)/`condenserHoldSeconds()`; the draw tray's temperature in the table in force; the pumparound's stream
+  (`drawStream`, null without a curve); one cycle's process seconds. Null where no running column with a table owes it.
+- `kettleTakes(due, T_sat)` = min(`most`, circulation × (h(draw) − h(T_sat + `APPROACH_KELVIN`)) × seconds), the stream
+  cooled on its curve down to T_sat + 5 K (`HeatSides.WATER_APPROACH`); 0 while T_sat + 5 K reaches the draw tray; `most`
+  without a curve. `PumparoundKettleHeat.give` takes min(wanted, that), nothing where the drum has no reading yet or its
+  last cycle raised BOIL_DRY or DRUM_PRESSURE_HIGH.
+- `taken(boiler, tick, J)`: `coordinator.owe(shell, tubes, −J)` and one booked `Owed(tick, −J)`, so a read as of an earlier
+  tick (`room`) gives it back. What the kettle leaves stays owed: the room fills and the cycle books what it takes
+  (PUMPAROUND_SHORT, a notice), with no hold.
+- The waits: a column cycle at t waits (`throughWaits`) while a kettle side's unit has a cycle before t not yet run
+  (`Kettles.nextCycle`, wired in `FluidWorldAuthority` to `BoilerOperation.nextCycle`); the unit's cycle at τ waits for
+  `cycledThrough(boiler, τ)`: no run, a run whose next cycle is after τ, or one with no table and no solve due by τ, owes
+  nothing and does not hold it. So a take depends on ticks only.
+- A kettle's shell on a pumparound that is no boiler unit (a kettle built for reboiler service) has room 0
+  (`reboilerKettle`); `kettleService` rewrites its PUMPAROUND_SHORT text to name the service ("pumparound N's kettle is in
+  reboiler service, not steam service: …").
+
 **PA composition readouts.** The draw card uses the accepted solved tray's organic liquid. For an attached single cooler,
 `ExchangerCoupling.booked` can retain a modeled process outlet temperature from the same dispatched curve, circulation and
 accepted utility heat. `ColumnOperation` publishes it only with the matching draw curve and bulk composition. The PA return
@@ -383,7 +408,11 @@ view after the event commits. [Wired control and FE power](wired-control-power.m
   unreadable one repairs to none). `BuildFacts` already stores the complete shape by origin. When a legacy save
   lacks the build record, `SavedEquipment` reads existing shell tags through region storage without loading chunks.
   The lookup caches a found shape or a miss until the registry changes that origin or a searched chunk loads.
-  Corpus `src/test/resources/compat/equipment/shapes-4.snbt`.
+  Corpus `src/test/resources/compat/equipment/shapes-4.snbt`. The design's `CoolerKinds` (shape fields 20): one
+  `ColumnComponents.CoolerKind` per pumparound by name, written only where a pumparound has a kettle; absent, every
+  pumparound an exchanger; an unknown name reads an exchanger with a repair line (`ShapeRepair`). A column's component
+  choices carry them on the wire, a count then each by its enum, last (`ColumnWire.writeChoices`, `readChoices`, read by
+  `ProcessSimulatorNetwork`; protocol `icheme-41`).
 - **Protocol**: the assembly protocol's operation view (`AssemblyView.operation`, `OperationPayload`,
   `AssemblyNetwork.encodeOperation`, `decodeOperation`; the DCS page reads the same bytes). Every number:
   [FORMATS.md](../FORMATS.md).
@@ -393,6 +422,7 @@ view after the event commits. [Wired control and FE power](wired-control-power.m
 | Change | Owner | Tests (`--tests` filter) |
 |---|---|---|
 | Conservation, the fence, plans, booking, solves' timing, rules A and B in the world, Stop and dismantle, utilities, power, reloads | `ColumnOperation` | `ColumnRunTest` (with `aColumnsProductsDoNotDependOnWhenItsIslandsJobsComplete`, `aHorizonPassedBeforeItsDeadlineFiresWithACycleDueBehindIt`, `aStoppedUnitWithNoStationsSurvivesTheFacts`, `aHeldPumpBooksItsRatedShaftPowerOnTheLiquidItPumps`, `parallelPumpsOnALoopEachTakeAnEqualShareOfItsFlow`) |
+| A pumparound's kettle in steam service: the due, the take, the waits, reboiler service | `ColumnOperation` (`owed`, `taken`, `kettleTakes`, `cycledThrough`, `Kettles`), `PumparoundKettleHeat` | `ColumnRunTest` (`aPumparoundOwedToABoilerUnitIsTakenInFullAt10Bar`, `aBoilerUnitAt17BarOnA220DegreePumparoundTakesWhatItsStreamGivesAndTheColumnReadsPumparoundShort`, `aBoilerUnitWhoseSaturationAndApproachReachTheDrawTakesNothing`, `aColumnsPumparoundRaisesSteamInARealKettle`, `aKettleOnAColumnThatNeverStartsCyclesOnWithNoHeat`, `aPumparoundOnAReboilerServiceKettleReadsPumparoundShortNamingTheService`), `KettleSteamTest.aKettleAColumnsPumparoundServesTakesItsHeatFromTheColumnsSource`; the cooler kinds on the wire `ColumnWireTest.aPumparoundsKettleCoolerCrossesWithTheChoices`, in the shape `EquipmentShapeCompatTest.aPumparoundsCoolerKindReadsByNameAndAnUnknownOneIsAnExchanger` |
 | Held devices, ports | `startColumn`, `PhysicalFluidTopology` | `ColumnSuspensionTest` |
 | Tags in the accounts: closure, products, defaults, reloads, removal | `ColumnOperation`, `TagSplit`, `PortAccounts` | `ColumnTagsTest`, `TagSplitTest` |
 | The column's bottom as a reaction site: hydrolysis, cores, coke and its deposit, the cracking, the sump's residence | `BottomSite`, `SiteReaction.crack`, `SplitTable.Sump`, `ColumnOperation` | `BottomSiteTest`, `ColumnTagsTest` (`theBottomHydrolysesTheChlorideAndMakesCoresInTheSump`, `aHotLongSumpCokesAndItsDepositFoulsTheTrays`, `withoutAnOffGasTheCrackedGasStaysInTheBottoms`) |
@@ -439,4 +469,4 @@ Off-line tools: `tools/column-operation/`, `tools/valve-hold-probes/`, `tools/co
   matching; the running column's solve and duty contract do not depend on them, and a layout or type mismatch is an
   assembly issue.
 
-**Snapshot:** `d1248e74f`, 2026-12-08.
+**Snapshot:** `2c4b598c6`, 2026-12-09.

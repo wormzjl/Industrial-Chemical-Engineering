@@ -36,7 +36,7 @@ at the snapshot. "pp" = package-private.
 |---|---|---|
 | [`Flowsheet`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/Flowsheet.java) | The sheet's facts: basis, units, streams, settings, sizing facts, unknown fields kept; a feed's optional `Crude` (a label, one factor per tag id, a target per `HOLDUP` tag in kg per kg of oil: salt, hydrolysable chloride; `carriers`, per tag id its kg per kg of each carrier: a pasted stream's own tags) | 243 |
 | [`FlowsheetFile`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/FlowsheetFile.java) | The JSON format: `read`, `save`, `FORMAT`; keeps unknown fields, refuses a newer (`file.newer`) and an older format (`file.older`) | 307 |
-| `SizingFactsFile` (pp), `JsonFields` (pp) | Sizing's facts in the file (absent on a sheet never sized: every item on Auto; a unit's `material`, the Materials tab's choice by name); one object's checked fields, `damaged`, `beside` | 260, 167 |
+| `SizingFactsFile` (pp), `JsonFields` (pp) | Sizing's facts in the file (absent on a sheet never sized: every item on Auto; a unit's `material`, the Materials tab's choice by name; the basis's `water_hardness`, written only off the default); one object's checked fields, `damaged`, `beside` | 279, 174 |
 | [`Params`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/Params.java) | A door's settings as the file holds them: SI values under stable keys, the JSON kept whole | 67 |
 | [`FlowsheetCompiler`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/FlowsheetCompiler.java) | A sheet into `Calculation`s and warm-start estimates (`compile`, `estimates`, `typed`); reads the sheet's ends as roles (`Wiring.roles`); a unit that cannot run is a failing calculation; routes a utility port's water feed to its unit (`waterAlone`, `livePorts`) | 199 |
 | [`Calculation`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/Calculation.java) | One graph node (`Kind` STEP, BLOCK, CHECK): reads, writes, needs and gives (links), a `Law` | 50 |
@@ -50,7 +50,7 @@ at the snapshot. "pp" = package-private.
 | [`FlowStream`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/FlowStream.java), [`StreamThermo`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/StreamThermo.java), [`FlowThermo`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/FlowThermo.java) | T, P, amounts on the sheet's axis (water last), enthalpy, mass, phases, solids, `tags` (kg/s per tag and carrier; null: no contents stated, read as the static digest); what the solver asks of a thermo; the world's flash as a stream thermo, with an enthalpy search, the release-pressure reads and `catalog()`, `water()`, `waterMass`, `waterAlone`; its builders take the tags as they take the solids, `tagModel()` the model's own on the sheet's list | 81, 18, 352 |
 | [`SheetTags`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/SheetTags.java) | Tags through the units: `crude` (a feed's tags, `ContentProfile.contents` of the default profile times its factors; a `HOLDUP` tag (salt, hydrolysable chloride) has no profile and stands at `min(cap, target h / H)` on every cut the feed holds, `ContentProfile.holdup` on the oil's shares and the cuts' holdup weights, as an assay's; a factor for a tag the data lacks, or a target for a tag that is not `HOLDUP`, refuses the feed with `crude.tag`; a tag the crude states per carrier, `Flowsheet.Crude.carriers` (a pasted stream's own tags), stands exactly at its kg per kg on each carrier the feed holds, uncapped, and with a factor or target too refuses the feed with `crude.twice`, on a compound that does not carry it with `crude.content.carrier`), `mix` (a sum; an inlet with none beside a tagged one counts as its default contents: the only computed default), `share` (a splitter's outlet), `phases` (a drum's and a kettle's phase outlets by `science/solute/PhaseSplit`, the network's rule per carrier: bound with the moles, dissolved with the carrier's liquid and stranded as the network strands it, an acid gas with the liquids where the carrier has liquid), `split` (a column's, a still's products by `TagSplit`, a dissolved tag to the liquid product), `speciate` (a drum's or a kettle's held stream with tags and free water through the world's law, `SoluteExchange.speciate`, at its T and P before `phases`; reading `ph`), `top` (a column's acid and base gases split on the sour water by `TopSplit.splitWith`, the receiver at the sour water's T and P, a compound with no overhead product by the products' own shares, a kept debt on the sour water's water, else the bottoms; then `split` on the rest; reading `ph`). Both restate a moved product at its own T and P and book the fluid mass and enthalpy turned into ions with `Report.leaves`, so the unit's and the run's balances close (a stream's `mass` counts no tag); a sheet with no crude carries none | 323 |
 | [`SheetReactions`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/SheetReactions.java) | A sheet's reaction sites: `records` (a site's first-order and at-once records; on a heat side the chloride's hydrolysis and the caustic's; thermal cracking, surface coking and the heat side's salt held back in `heldBack`, each a 0 conversion reading; a fired heater cracks no light compound either), `residence` (a passage's volume over the mean oil-liquid volume flow of its ends, the world's), `side` (a heat side's records over its passage, `k` the Simpson mean of its ends, through `science/reaction/SiteReaction`, which `BottomSite` also calls; the tags change, no mole or enthalpy), `autoCoils` (an unsized fired heater's Auto coils from its own duty), `autoExchanger` (an unsized exchanger's Auto sides where one calculation solves both; else `residence_unknown`), `bottom` (a column's sump by `BottomSite.apply` on `SplitTable.Sump` of the door's diameter; `records` passes no cracking record, so the sump's cracking, `SiteReaction.crack`, waits with `heldBack`). Readings: `residence`, `conversion/<record>`, `deposit`. `Passages.volume` gives a sized passage's volume; a sheet whose feed states a crude runs on the speciation volatiles too (`SheetCompounds.of`) | 214 |
-| [`UnitModel`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/UnitModel.java), [`UnitTypes`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/UnitTypes.java), [`WiredUnit`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/WiredUnit.java), [`Port`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/Port.java) | A tile's ports, passages and calculations; the tiles by their stable type strings (no aliases: a type it does not hold reads as a placeholder); a unit with its settings, wires, thermo, passages, regulated utility feeds (`Utilities`) and last report (`last`); a port (id, direction, required, utility) | 20, 63, 110, 45 |
+| [`UnitModel`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/UnitModel.java), [`UnitTypes`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/UnitTypes.java), [`WiredUnit`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/WiredUnit.java), [`Port`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/Port.java) | A tile's ports, passages and calculations; the tiles by their stable type strings (no aliases: a type it does not hold reads as a placeholder); a unit with its settings, wires, thermo, passages, regulated utility feeds (`Utilities`, with the basis's pumparound fall and `waterHardness`) and last report (`last`); a port (id, direction, required, utility) | 20, 65, 117, 45 |
 | [`Passage`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/Passage.java), [`Wiring`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/Wiring.java), [`Passages`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/Passages.java) | A reversible passage's two ends and the roles its model reads them by (`THROUGH`, `named`); a sheet's ends read as roles (`roles`); a unit's passage drop laws (typed drops without a size, `SizedPassages` with one) | 35, 130, 36 |
 | [`FlowsheetFailure`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/FlowsheetFailure.java) | A law's refusal, carrying a note key | 26 |
 | [`Members`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/Members.java) | A block's member names, saved names: `member` (`T-101/condenser`), `TRIM`, `COOLER`, `Pumparound` (`pa <id> <part>`); the tiles read them here, so `unit/` names nothing of `sizing/` | 41 |
@@ -102,12 +102,14 @@ at the snapshot. "pp" = package-private.
   `WiredUnit` gives a free outlet its own stream `unit:port`. A unit that writes a stream nobody reads makes a mass gap.
 - **Utility feeds.** A sheet feed of water alone on a port with `utility = true` is not a boundary feed:
   `FlowsheetCompiler` hands it to the unit (`WiredUnit.Utilities`), whose utility calculation writes the feed at the
-  flow its duty needs (note `flow.set_by`) ([simulator-units.md](simulator-units.md)).
+  flow its duty needs (note `flow.set_by`) ([simulator-units.md](simulator-units.md)). A boiler drum's `feed` (the
+  `shell_boiler` tile's, a steam kettle's) is such a port: the drum's blowdown law sets the feed, as its level law sets
+  the world's. `Utilities` also carries the basis's water hardness, the hardness of a water stream that states no tags.
 - **Ports and passages.** A unit's ports are the roles its calculations read (`UnitModel.ports`). A passage that works
   either way (`UnitModel.passages`): the valve, filter, cooler, and a heater with its coils in series (`a`, `b`);
   a heater's two coils set apart (`convection_a`, `_b`, `radiant_a`, `_b`); the exchanger's tube and shell sides; the kettle's
   tubes; in the column only the heat members' utility sides (`condenser_a`, `_b`, `reboiler_a`, `_b`, `pa/<id>/a`,
-  `b`). Fixed: machines, the mixer, the splitter, vessels, cooling towers, the column's process ports, stripping steam and placeholders.
+  `b`). Fixed: machines, the mixer, the splitter, vessels, the shell boiler, cooling towers, the column's process ports, stripping steam and placeholders.
   `Wiring`: an end that is a stream's `to` is the inlet, one that is a `from` the outlet, and the other end takes the
   other role; the first stream on either end decides; an end against that plays none and stays open.
   `Wiring.roles(sheet)` names every end by its role, and the compiler, `SheetSizing` and the doors read that sheet. The
@@ -135,7 +137,7 @@ at the snapshot. "pp" = package-private.
 - `FlowGraph`: `TRIALS` tear trials, deterministic.
 - Cooling water leaves a utility at min(T_in + 10 K, process cold end − 5 K) (`HeatSides.coolingWaterOutlet`); kettle
   steam leaves as saturated condensate; stripping steam flows at its row's rate through an isenthalpic inlet valve to the
-  stage pressure.
+  stage pressure; a boiler drum's feed flows at S b/(b − f) (`SteamDrum.feedForSteam`, `feedForHeat`).
 
 ## Formats
 
@@ -144,7 +146,9 @@ The flowsheet file (`FlowsheetFile.FORMAT`; no compatibility: another format is 
 the run results (`SimulatorResults.FORMAT`, state: dropped on a mismatch), the sent designs (`SentDesignTags`, a fact;
 corpus `compat/simulator/designs-<n>.snbt`) and the packets (on `NetworkProtocol.VERSION`): [FORMATS.md](../FORMATS.md).
 The file keeps fields it does not know (a unit's sizing facts carry the Materials tab's `material` by name; an unknown
-name reads Auto and stays in the row; a feed's `crude` with its `factors`, `targets` and `carriers`, absent reading none; all within format 2); a format change re-records the corpus and the block keeps an old body as
+name reads Auto and stays in the row; a feed's `crude` with its `factors`, `targets` and `carriers`, absent reading none;
+the basis's `water_hardness` in kg/kg, absent reading 110 mg/kg; a `SHELL_BOILER` size's `rating`; all within format 2;
+corpus image `format-2-steam.json`); a format change re-records the corpus and the block keeps an old body as
 unreadable. `SheetLayout` reads a stream's `route`, so a change to it is a format change.
 
 - Packets (`ProcessSimulatorNetwork`, handlers on the server thread):
@@ -152,7 +156,7 @@ unreadable. `SheetLayout` reads a stream's `route`, so a change to it is a forma
   | Payload | Direction | Server rule |
   |---|---|---|
   | `simulator_sheet_part` (`SheetPart`) | both | To the client: the replay on open. To the server: an upload from the holder whose menu is this container, near its block; a bad body is refused while the stored sheet stands |
-  | `simulator_save_design` (`SaveDesign`) | to server | Holder only: `ColumnDesign.of(input, choices)` (`ColumnWire`), stored as the block's design; a refusal gives its reason |
+  | `simulator_save_design` (`SaveDesign`) | to server | Holder only: `ColumnDesign.of(input, choices)` (`ColumnWire`; the choices end with each pumparound's cooler kind, protocol `icheme-41`), stored as the block's design; a refusal gives its reason |
   | `simulator_send_designs` (`SendDesigns`) | to server | Holder only; the list whole, not empty, at most 64; it replaces the earlier list |
   | `simulator_answer` (`Answer`) | to client | Each request's answer key (`store.saved`, `store.design_saved`, `store.design_refused`, `store.designs_sent`, `store.designs_refused`, or `READ_ONLY`), detail up to 256 characters |
 
@@ -167,7 +171,7 @@ unreadable. `SheetLayout` reads a stream's `route`, so a change to it is a forma
 | Change | Owner | Tests (`--tests` filter) |
 |---|---|---|
 | Order, tears, loops | `FlowGraph`, `FlowsheetSolver` | `FlowGraphTest`, `FlowsheetSolverTest` |
-| The file | `FlowsheetFile`, `SizingFactsFile` | `FlowsheetFileTest` (the corpus) |
+| The file | `FlowsheetFile`, `SizingFactsFile` | `FlowsheetFileTest` (the corpus), `SteamGeneratorUnitTest.theWaterHardnessAndARatingCrossAFile` |
 | Which end of a passage is its inlet | `Passage`, `Wiring`, `UnitModel.passages`, `SheetEditor.takes` | `WiringTest`, `PassageEndsTest` |
 | The block's store, uploads, packets | `SheetStore`, `SheetBody`, `ProcessSimulatorNetwork`, `ProcessSimulatorBlockEntity` | `SheetStoreTest`, `SimulatorBlockTest`, GameTests `ProcessSimulatorGameTests` (`runColumnGameTestServer`: the old id, a reload with no update tag, a damaged sheet kept, Import, a second player reads, uploads only from the screen near the block, a bad upload refused, the holder freed, a replay that runs no solver) |
 | Where a run starts | `FlowsheetCompiler.compile`, `estimates`, `Report.Warm` | `SimulatorBlockTest.aStoredSteadyRunStartsTheNextRunsLoops`, `CrudeUnitSampleTest.SimulatorRunTest.aRunFromASteadyOneStartsTheColumnWhereItEnded` (`holdGates`) |
@@ -192,4 +196,4 @@ nothing solved) and `design_sent` after Send to block ([tutorial.md](tutorial.md
 - `SheetCompounds` is derived, never stored: a sheet holds compound ids, and its view is rebuilt per run. It moves a stream's tags between the axes with its moles.
 - A stream's tags are state: never saved in the file and not on the block's results wire (`SimulatorResults` FORMAT 4). A unit's free-water pH is its report's reading `ph` (NaN where nothing was solved), which the wire carries as any reading. A null is never replaced by a computed default set (the default profile is not the static standard); a tear closes on its tags with its moles (`FlowsheetSolver.tagsClosed`).
 
-**Snapshot:** `940246337`, 2026-12-06.
+**Snapshot:** `2c4b598c6`, 2026-12-09.

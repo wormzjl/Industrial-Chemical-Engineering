@@ -230,6 +230,10 @@ the main thread on 2026-12-08 (the owner: "decide by yourself tonight"); a Fable
   F4 trace compounds pass to the steam, F6 the burner burns what its firing asks, F13 NOT_COMBUSTIBLE for FLAME_OUT.
   Review: `BUILD_REVIEW.md` WP4, "Review fixes".
 - 2026-12-09: WP8 review fixes F12 and F9: a kettle's BOILER channels found at its shell through the handles' lookup (`ControlHosts.unitNode`); the safety valve's refusal names the drum set on a boiler. Run 14 green (`BUILD_REVIEW.md`, WP8).
+- 2026-12-09: WP11 merge preparation on `claude/steam-wp11-2a812c` (`3aa2f10dc` to the docs commit): the translation commit
+  (218 lines in four languages), the CHANGELOG entry, FORMATS.md checked against the constants, the code guide (new
+  chapter `steam-generation.md`), tutorial and tooling: no change needed. Review in `BUILD_REVIEW.md`, WP11. The final lane waits
+  for the Fable review's fixes.
 
 ## Code areas (planned)
 

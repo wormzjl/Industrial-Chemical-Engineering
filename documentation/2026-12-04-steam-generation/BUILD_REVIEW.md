@@ -2357,3 +2357,33 @@ Start commit `ea70d168f` (the batch tip; the select base). Commits, in order:
   `hs_err_pid38596.log`, with `replay_pid240.log` and `replay_pid38596.log` beside them. It can hit the final lane.
 - **Not in this chapter.** No card for the throttle's superheat, and no softener step (no softener exists; the next
   package).
+
+## WP11 Merge preparation (2026-12-09, sub-thread `steam-wp11`, branch `claude/steam-wp11-2a812c`)
+
+From the batch tip `2c4b598c6` (main 0.41.0 merged in). Followed the `merge-prep` and `translation-commit` skills.
+
+- **Translation commit** `3aa2f10dc`: zh_cn, fr_fr, es_es and ja_jp take en_us's 218 new lines (en_us changed or
+  removed none). `check.js`: OK 6609 keys in each; `status-words.js`: no status word dropped in a new line; the three
+  new alarm names stay in English, as every existing alarm name does. Lines over the constructor's widths were
+  shortened by `width.js` (fr and es `shell_boiler.held`). The older `english_changed` lines `stale-translations.js`
+  lists (zh 43, ja 17, fr 6, es 2) predate the batch and were left. `LanguageFilesTest`, `UnitTextTest` and the three
+  Chinese flowsheet gates (`SimulatorColumnsTest` x2, `SizingPageTest`) run in the final lane: `select --since
+  2c4b598c6` picks 458 lines after the lang files (the tutorial text loaders read them), the lane's own selection.
+- **CHANGELOG** and **FORMATS.md** `5989f308a`. FORMATS.md: the two `icheme-41` paragraphs joined, naming the rules
+  sync's `contents`, the assembly page's water readings, the boiler view and set points and the tower water and target;
+  WP6's `CoolerKinds` in the shape fields 20 row; `BoilerFacts`' place (`TowerFacts` is now last); checked against
+  `FluidCheckpointCodec.VERSION` 57 (`TowerUnit.State` with `giveBasis` and `outBasis`), `FactsSection.SCHEMA` 37,
+  `EquipmentShapeCompatTest.SHAPE_FIELDS` 20 and `NetworkProtocol.VERSION` `icheme-41`. Main 0.41.0 holds 56,
+  37, 19 and `icheme-40`: the numbers are free. WP1's rules sync change rides in `icheme-41` with WP5's and WP6's.
+- **Code guide** `1cb438c4f`: new chapter `steam-generation.md`; `README.md` 149 lines; snapshot lines at
+  `2c4b598c6`. Where the code differs from the plan, the guide follows the code (capacity on the network's enthalpies,
+  the tower's 1 m basin depth, no solids nozzles on the shell boiler).
+- **Tutorial:** the Steam chapter is WP10's (nine steps, eight terms, the shell boiler's equipment page); nothing a player
+  meets is left without its step. Open: its photo (WP10's open point).
+- **Tooling cleanup:** the batch added no `tools/` folder (it extended `tutorial-renders` with `SteamRender`, and
+  `heat-gui-renders` and `equipment-drawings`, all kept); no earlier folder became single-use. `main-reach.pl` lists
+  six unreached classes, all older than the batch (compat bridges and `ConversionLines`); no probe, switch or Gradle
+  change in `src/main` or `build.gradle`. Nothing removed.
+- **Read in the code, for the main thread** (candidates, not tested): `FLAME_OUT` is in `EquipmentAlarm.BOILER` and
+  offered as a fired boiler's channel, but no boiler code raises it; the `BOILER:` channels may be offered only where
+  the binding's node 0 is the drum, and a kettle in steam service registers its tubes first.
