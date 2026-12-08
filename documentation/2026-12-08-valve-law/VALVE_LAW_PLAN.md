@@ -7,9 +7,10 @@ its line), **arithmetic**, **toy** (the script of section 4) or **candidate** (n
 
 **Outcome (2026-12-08, section 11): the main thread recommends not building the row.** The count gives it at most
 2.75 % of the passes of solves with a flow valve; it does not remove the one hold the count found (seed 156); and the
-one-way branch that would cover that hold needs a per-pass closed flag, a mode by another name. The hold comes from
-the valve line's column and from a junction's guessed content, and three changes outside the row each remove it in
-a toy. The sections below are the proposal as written before the counts.
+one-way branch that would cover that hold needs a per-pass closed flag, a mode by another name. The hold does not come
+from the open and regulating pair the row replaces: it needs the valve line's flipping column and the open valve's
+pin at zero flow together, and three changes outside the row each remove it in a toy. The sections below are the
+proposal as written before the counts.
 
 **Decisions asked of the owner** (options in section 9). Only the first is needed now:
 
@@ -400,7 +401,7 @@ The brief with exact methods, test commands and done criteria is written when th
 | What does the one-way branch need? | A per-pass closed flag and a consistent column. About 20 places read a flow valve's `CLOSED` to decide structure (listed in the review) | toy, read |
 | What removes the hold? | Any one of: the valve line in its allowed direction's donor column (O3); the undriven junction holding the ambient (O4); the valve starting closed when its upstream side is sealed (O1) | toy |
 
-**Why the hold is not the valve's modes.** The cycle needs two things together: the line's column flips between the
+**Why the hold is not the open and regulating pair.** The cycle needs two things together: the line's column flips between the
 tank's vapour (22 Pa) and the junction's crude (1,640 Pa) from pass to pass, and the open valve at zero flow passes
 the tank's pressure up. With one consistent column, today's rules solve every step of the toy's fill and end with the
 valve closed against 1.35 to 1.39 bar and the upper tank empty, as expected.
@@ -412,14 +413,20 @@ valve closed against 1.35 to 1.39 bar and the upper tank empty, as expected.
 2. Fix seed 156's hold as its own package, outside this plan. The three changes, for the owner:
    - **O3, the column.** A one-way device passes nothing against its facing, so its line can only hold what its
      upstream end gave. The column then no longer depends on the sign of a drive that is zero within roundoff. One
-     place (`StepEquations` 439). It leaves the junction's crude where it is.
+     place in the code (`StepEquations` 439), but it changes the column of every one-way line at rest; how many
+     references move is not counted. It leaves the junction's crude where it is.
    - **O4, the junction's content.** A junction that no source drives holds the ambient, whatever it was built on.
      It removes 5.85 kg of crude that nothing delivered. It changes what D46 and D55 state today ("one built on a
      fluid the island holds keeps that fluid as its guess"), and how many junctions it touches is not counted.
-   - **O1, the start rule.** One more case in the sealed-pocket rule (D58). The cheapest in passes; it adds a rule
-     where O3 and O4 remove a cause.
-   The main thread's order: O3 first (the smallest, and the one-way rule forces it); O4 as the owner's ruling on D46
-   and D55, after a count of the junctions it changes; O1 not needed if O3 or O4 is taken.
+   - **O1, the start rule.** One more case in the sealed-pocket rule (D58): the valve starts closed when its
+     upstream side is sealed. It adds a rule where O3 and O4 remove a cause.
+   The toy does not rank them:
+   - With O3 on coarse steps and with O4 on both grids, the step still goes through one reopen and a kept-open solve
+     (3 passes). With O1 it never does (1 pass). The run's own steps moved the tank by hundreds of Pa, so the coarse
+     rows are the ones that apply.
+   - In the trace that kept-open solve failed at pass 0 for steps of 0.25 s and more, and 13 of the 20 failures were
+     on the laid-out upper tank. The toy models neither.
+   So the choice belongs to a fix plan: counts of what O3 and O4 change, and a test world from seed 156's layout.
 3. The toy is not the solver: it has no flash, a given tank pressure and one geometry, and it reproduces 7 of the 20
    failed solves (the cycle), not the 13 that failed on the laid-out upper tank. A fix is proven by its own test
    world built from seed 156's layout, because no lane runs that seed with the flow-valve option on.
