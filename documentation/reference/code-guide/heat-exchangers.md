@@ -47,7 +47,7 @@ Paths under `src/main/java/com/wormzjl/icheme/`. Lines at the snapshot.
 | [`HeatControl`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/HeatControl.java) | The built-in controller: `Target` MANUAL, OUTLET_TEMPERATURE; `value`, `lowLimit`, `manual`; `Limit` NONE, LOWEST, HIGHEST, LOW_LIMIT; `setting` (an Illinois root on the side's own law) | 82 |
 | [`Pool`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/Pool.java) | A kettle's pool on its vessel's `Inventory`: facts `id`, `partner`, `area`, the bundle's `bottom` and diameter; slice inputs `wall`, `giveBack` (W), `active`; `wetted`, `film`, `heat` | 128 |
 | **`science/equipment/`** | | |
-| [`HeatSides`](../../../src/main/java/com/wormzjl/icheme/science/equipment/HeatSides.java) | `Unit` EXCHANGER, KETTLE, AIR_COOLER, FIRED_HEATER, PRIME_MOVER; `Side` TUBE, SHELL, PROCESS, CONVECTION, RADIANT, EXHAUST; `unit(kind)`, `of(shape)` (each side's nozzle roles, surface and passage, in registration order), `pool(kind)`, `kettleBundle`, `kettleShell`, `heatSide(...)`, `coilDuty`, `airFilms`, `fanPower`, `airCoolerSurface`; `AIR`, `AIR_TEMPERATURE`, `EXCHANGER_CELLS`, `CONVECTION_U`, `NATURAL_DRAUGHT`; the cooling utilities the column and the simulator share: `AIR_SPLIT_TEMPERATURE`, `airSplit`, `TOWER_WATER_TEMPERATURE`, `WATER_RANGE`, `WATER_APPROACH`, `coolingWaterOutlet` | 265 |
+| [`HeatSides`](../../../src/main/java/com/wormzjl/icheme/science/equipment/HeatSides.java) | `Unit` EXCHANGER, KETTLE, AIR_COOLER, FIRED_HEATER, PRIME_MOVER; `Side` TUBE, SHELL, PROCESS, CONVECTION, RADIANT, EXHAUST; `unit(kind)`, `of(shape)` (each side's nozzle roles, surface and passage, in registration order), `pool(kind)`, `kettleBundle`, `kettleShell`, `heatSide(...)`, `coilDuty`, `airFilms`, `fanPower`, `airCoolerSurface`; `AIR`, `AIR_TEMPERATURE`, `EXCHANGER_CELLS`, `CONVECTION_U`, `NATURAL_DRAUGHT`; the cooling utilities the column and the simulator share: `AIR_SPLIT_TEMPERATURE`, `airSplit`, `TOWER_WATER_TEMPERATURE`, `WATER_RANGE`, `WATER_APPROACH`, `coolingWaterOutlet`; `KETTLE_APPROACH` (20 K, the design approach the simulator sizes a pumparound's kettle in steam service on; the world's take uses `WATER_APPROACH`, [column-run.md](column-run.md)) | 272 |
 | [`ExchangerType`](../../../src/main/java/com/wormzjl/icheme/science/equipment/ExchangerType.java) | The exchanger configuration catalog (`CATALOG`: `STANDARD`, `CROSSFLOW`), saved by name: `key`, `cells`, `routing(side)`, `Layout`, `tubePassage`, `shellPassage` | 71 |
 
 ## Main flow
@@ -136,6 +136,12 @@ One coupled exchanger side in one slice (the engine side is in [heat-units.md](h
   boiling film over vapour or the liquid film without it, dry tubes the gas film); a kettle that boils dry stops
   heating. A vapour port's capacity adds the pool's heat over the latent heat, so it draws the boil-up. The LIQUID_OUTLET
   is a plain vessel port: no weir.
+- **A kettle in steam service** has no pool: its shell is a boiler unit's drum ([steam-generation.md](steam-generation.md)).
+  Its tubes read a `Partner` with a `Bath` that the drum's unit answers (`IslandCoordinator.Ports.heatRead`, `BoilerCut`
+  then `KettleHeat.read`): T_sat at the drum's last cycle and the film 1/(1/h_boil + R), R the scale's resistance
+  (`BoilerLaws.resistance`). `PassiveStepSolver.couple` plans it as a pool's bath (`ExchangerRelay.plan` with the bath, no
+  give-back); no partner while the drum gives none (before its first cycle, a refused set, empty, DRUM_PRESSURE_HIGH or
+  BOIL_DRY), and the side moves no heat.
 - **Control** (`HeatControl.setting`): the effort whose heat meets the target on the side's own law (an Illinois root),
   the give-back not counted. A target past full effort takes full effort (`HIGHEST`); one past the inlet, or below the
   lowest effort's heat, the lowest (`LOWEST`); on a cooled side the low limit then holds the effort back (`LOW_LIMIT`),
@@ -208,7 +214,7 @@ The laws' facts are a heat unit's registration facts; their slice inputs and the
 |---|---|---|
 | A curve, films, the march, a plateau's ends | `HeatCurve` | `HeatCurveTest` (the kernel against the analytic exponential and latent knots; a film step; a pure condensing stream against water; the boundary's resolution bounds the condensing march); `LiquidFilmTest` (the liquid film of viscosity, conductivity and heat capacity); `FoulingEffectTest` (a deposit's films and passage) |
 | An exchanger side's heat, bypass, reversal, zero flow, a boiling junction | `HeatSide`, `StepEquations.sideHeat`, `bookedHeat`, `ConservativeTransport` | `HeatSideNetworkTest` |
-| The wall, the give-back, the plan, the column's reads | `ExchangerRelay` | `ExchangerRelayTest` (`aColumnsHeatingSideGivesItsDueDownToTheFloor`) |
+| The wall, the give-back, the plan, the column's reads | `ExchangerRelay` | `ExchangerRelayTest` (`aColumnsHeatingSideGivesItsDueDownToTheFloor`, `aBathWhoseFilmHoldsAScaleMovesLessHeatByItsSeriesResistance`) |
 | The unit's UA | `ExchangerRelay.Conductance`, `AirCooled.conductance` | `ConductanceTest` |
 | The controller | `HeatControl` | `HeatControlTest` |
 | A fired heater's coils, the steam coil | `FiredCoil`, `ConvectionCoil`, `ExhaustCoil` | `FiredCoilTest`, `FiredCoilOutletTest`, `ConvectionCoilTest`, `ExhaustCoilTest` |
@@ -226,4 +232,4 @@ The laws' facts are a heat unit's registration facts; their slice inputs and the
 - The air is a constant 25 °C (no weather, biome or altitude).
 - The curve's extension past its end knots raises no notice: the property models' own data-range notices do.
 
-**Snapshot:** `940246337`, 2026-12-06.
+**Snapshot:** `2c4b598c6`, 2026-12-09.

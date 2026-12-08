@@ -39,12 +39,13 @@ Paths are relative to `src/main/java/com/wormzjl/icheme/`.
 | `Respirator` | The respirator's law: breathed index = index / 50 while the filter has capacity; the filter load of a pass, Σ of the channels' indices at or above 0.1 × pass seconds, from 600 index-seconds; `protect` returns the cube's levels array itself when no working gear is worn. |
 | `GroundField`, `GroundSettings`, `GroundLedger`, `GroundEnvironment` | The ground: one entry per chunk column, one amount and a compound inventory (name → moles); `step` (land, spread, decay, truncate, cap), `draw` (a water draw, G5 law); reference 100 × `CUBE_AIR_MOLES`; ledger `DEPOSITED` = stored + `DECAYED` + `DRAWN` + `CAPPED`, for the amount and per compound. |
 | `GroundSpoil` | The block changes' law: limits 0.3 and 0.1, 0.2952 picks per pass and unit index (half a column in 10 min at index 1), at most 8, random rounding. |
-| `GroundSnapshot`, `GroundEffects` | The published ground: column → one byte (the map's scale); growth stops at index ≥ 0.3; the water acts on the toxic table at the ground index. |
+| `GroundSnapshot`, `GroundEffects` | The published ground: column → one byte (the map's scale) and its soil water pH (`ph(column)`, NaN where the column holds no entry the pH reads), built on the worker; growth stops at index ≥ 0.3; the water acts on the toxic table at the ground index. |
+| `SoilWater` | The solute tags that reach the ground and the soil water's pH: `tag(id)`, `entry` (`tag:<id>`), `isTag`, `index`, `ph`. See [The ground](#the-ground). |
 | `MapColumns` | The map overlay's summary: per chunk column the largest index of each kind, one byte each (steps of 0.02, 255 = 5.1 or more); the 32-chunk radius, the cap of 4096 columns (nearest first), the square's colour and alpha. |
 | **Runtime (`runtime/pollution/`)** | |
 | `PollutionService` | One per server, server thread. `tick` (pass every 100 ticks, effects every 20, ignition every 10, blasts every tick), `release`, `burn`, `index`, `field`, `cell`. Damage reads `measuredIndex` from cubes with known air volumes. |
 | `PollutionTerrain`, `CellCache`, `WaterCache` | Terrain snapshots from live sections or the existing saved chunk palettes and surface heightmaps through `SavedChunkData`. A missing heightmap can be derived from its saved block states. Reads never ticket or generate a chunk. |
-| `PollutionEngine` | One dimension: installed field and ground, their ledgers, pending releases and deposits, the pass in flight (`begin`, `complete`, `failed`), `burn`. |
+| `PollutionEngine` | One dimension: installed field and ground, their ledgers, pending releases and deposits, the pass in flight (`begin`, `complete`, `failed`), `burn`. A pass's `Outcome` carries the air's result, the ground's and the ground's `GroundSnapshot`, which `complete` installs. |
 | `PollutionStore` | `icheme_pollution` on the overworld, for every dimension. Never throws. |
 | `PollutionCommands` | `/icheme pollution get|add|clear|ledger`. |
 | `PollutionEffects` | Status effects, damage and corroded armour in up to 256 cubes per pass. `water` handles exposure while swimming in a polluted column. |
@@ -53,11 +54,11 @@ Paths are relative to `src/main/java/com/wormzjl/icheme/`.
 | `Ignition`, `Blasts` | Ignition sources in flammable cubes, combustion and the chain queue. Fully loaded footprints use the normal explosion. Partial footprints use the same vanilla block rays over live and saved terrain for registered standalone devices: `PlantExplosion` runs its own copy of Minecraft 1.21.1's ray march in `explode()`, never `Explosion.explode`, so a mod that rewrites that method (Moonrise, Lithium) neither changes it nor collides with it; there is no mixin. |
 | `BurstPipes` | Marks standalone blast removals and aggregates their committed release sounds by cube and tick. |
 | `Breaches` | The vanilla `Detonate` listener and pollution blasts share the structure damage law. Recorded builds supply shell geometry. Unrecorded registrations from older saves use saved shell cells in the blast footprint. |
-| `PollutionMeters`, `MonitorSignals` | The handheld meter's server side (with the worn respirator's segment); the fixed monitor's lamp and alarm levels. |
+| `PollutionMeters`, `MonitorSignals` | The handheld meter's server side (with the worn respirator's segment; under the ground line the column's soil water pH, one decimal, `pollution.icheme.meter.ground_ph`); the fixed monitor's lamp and alarm levels. |
 | `RespiratorGear` | `worn(Player)`: the helmet slot's respirator, else a Curios slot's; `protect`: the levels a pass uses for effects and damage, and the filter load, booked by the cube the player stands in. |
 | `PollutionMaps` | The map overlay's server side: subscriptions by player, one answer on request and one per pass, access by `pollution.mapOverlay`. |
 | **Hooks elsewhere** | |
-| `runtime/fluid/Releases` | On `ShaftTrains.booked`: turns what an island let out into releases. At a flare's tip the liquid's burnt share books its soot (`Flare.liquidSoot`) and the unburnt share falls at the foot by the spill law (all of it with the flame out); a liquid's mass from its formula (`formulaMass`). |
+| `runtime/fluid/Releases` | On `ShaftTrains.booked`: turns what an island let out into releases. At a flare's tip the liquid's burnt share books its soot (`Flare.liquidSoot`) and the unburnt share falls at the foot by the spill law (all of it with the flame out); a liquid's mass from its formula (`formulaMass`). The listed solute tags join a spill-law deposit as `tag:<id>` entries. `burnt` books the SO2 of a fuel a unit burnt off every island (a shell boiler's fuel account, through `BoilerHeaters`; [steam-generation.md](steam-generation.md)). |
 | `FluidWorldAuthority` | `releasePollution` (the sink), `flames` (the plant's own ignition sources), `releaseContents` (a burst device), `breach`, `repair`. |
 | `ProcessSolveJobs.PollutionCommand` | The pass as the fourth job family ([runtime-engine.md](runtime-engine.md)). |
 | `world/item/PollutionMeterItem`, `world/level/block/PollutionMonitorBlock` | The meter; the monitor, a data host `AT-nnnn` ([wired-control-power.md](wired-control-power.md)). |
@@ -85,11 +86,12 @@ Paths are relative to `src/main/java/com/wormzjl/icheme/`.
 | Flare | `Releases` | Burning: SO2 (formula sulfur and a tag that `burns_to` SO2) and soot (yield 0.01). Flame out: the gas; a tag, nothing |
 | Flush, cooling tower air | `Releases` | As booked |
 | Burner, a liquid-fired still's burners and engine fuel | `Releases` | The SO2 of the fuel's sulfur, formula and tag (1.998 kg per kg of the sulfur tag) |
+| A fuel-fired shell boiler's stack | `Releases.burnt`, above the unit | The same SO2 of the fuel account it burnt at its cycle |
 | Waste outfall | `Releases` (`outfall`), at its own cube | The spill law (`Releases.spill`, also used by an open spill and a destroyed device) on all it discharges (a gas at 25 °C whole): the vapour to the air; the rest (toxic, corrosive) and its solids (particulate) to the ground of its chunk column (`Sink.deposit`, `PollutionService.deposit`; the air ledger books it `RELEASED` and `GROUND` together), never the air field |
 | A pipe, valve or one-block tank a blast destroys | `FluidDeviceBlock` / `PlantExplosion` → queued rupture → `PhysicalRegistry` at the removal fence | A vessel node's inventory; a line block's holdup, estimated from its last interval. One dense fluid splits by its liquid-like weight `w` instead of its slot (`DenseReadings.release`, `moved`: a line's side by the node it left), and the volatile share of its liquid-like part counts as the gas heard (`DenseReadings.heard`): dense carbon dioxide reads gas, a dense heavy cut liquid |
 | A breached vessel | It stands open, so the first row applies | |
 
-Not sources: the blanketing vent, a still pot and a still's outlet, a relief run, a device a player breaks, a plain fluid void (only a void whose spec is `ambient`, the waste outfall, books), clean water at an outfall (water has no reference).
+Not sources: the blanketing vent, a still pot and a still's outlet, a relief run, a device a player breaks, a plain fluid void (only a void whose spec is `ambient`, the waste outfall, books), clean water at an outfall (water has no reference; the hardness and dissolved salts it carries deposit as tags, below).
 
 ## The respirator
 
@@ -103,7 +105,22 @@ Not sources: the blanketing vent, a still pot and a still's outlet, a relief run
 - Deposits: the spill law only (`PollutionService.deposit`, queued like a release); the amount is the sum of its channels' amounts, which the air ledger books `RELEASED` and `GROUND` each. The air's settling does not reach the ground store (owner, 2026-11-18: off for now); the ground gives the air nothing.
 - Each pass lands deposits, spreads to the four face columns (5e-4 per 20 s, ×4 in rain, ×4 across a water face, each face at most 0.2) and decays the column (half-life 4 h, ÷4 in rain). Spread and decay use columns with known terrain. Amounts and compounds move by the same donor share. The pass truncates below index 1e-4 (booked decayed) and caps at 16 384 columns (lowest peak first, booked capped).
 - Water columns: a surface mostly water (9 of 16 samples), read at most 256 columns a pass and cached.
-- `GroundSnapshot` is installed with the field; the map, the meter, `GroundGrowth` and `PollutionEffects.water` read only it.
+- `GroundSnapshot` is built on the worker with the pass and installed with the field; the map, the meter, `GroundGrowth`
+  and `PollutionEffects.water` read only it.
+- Solute tags (`SoilWater`): a tag the spill law lets out lies on the ground as an inventory entry `tag:<id>` in moles and
+  adds its index to its column's amount on its channel. An open vessel's spill and a waste outfall deposit them whole; a
+  flare's foot its water's liquid share at the tip (times the unburnt share while it burns); a vent, a chimney and a
+  destroyed device deposit none. Coke fines at a spill or an outfall go with its solids, by mass. The listed tags:
+  - `acid_chloride` and `caustic`, CORROSIVE: index 0.3 at the moles that take the natural column to pH 5.0 and 9.0
+    (7216 and 353 mol at index 1, solved at class load by bisection on the law below);
+  - `ammonium`, TOXIC: index 1 at 3.5 mg N/kg (256 mol), so 0.1 at the EPA chronic criterion of 0.35;
+  - `hardness`, `dissolved_salts`, `salt`, `hydrolysable_chloride`, TOXIC, as total dissolved solids (the chlorine of the
+    last two as sodium chloride): index 1 at 10 000 mg/kg (10 238 kg per column).
+- The soil water: a column holds 1.024e6 kg of water (`GroundField.REFERENCE_WATER`) at 298.15 K, Kw 1e-14, with 110
+  mg/kg of natural hardness (1125 mol). Its pH is `Speciation.acidSidePh`'s closed bicarbonate law on `tag:acid_chloride`,
+  `tag:ammonium` (a base), `tag:caustic` and the natural hardness plus `tag:hardness` ([solutes-reactions.md](solutes-reactions.md)):
+  8.32 untouched. `SoilWater.ph` is NaN for a column with none of the four entries. The index stays the amount's.
+- `GroundField.waterShares` (the intake's status line) leaves the `tag:` entries out.
 - `clear` books the cleared ground as capped.
 - Block changes (`pollution.groundBlocks`): each world pass a column at or above 0.3 gets random picks; a pick removes `icheme:pollution_kills` blocks with no drops and turns the first `icheme:pollution_spoils` block into polluted soil; polluted soil turns back to dirt on a random tick below 0.1. Nothing is taken from the ground.
 - The dirty water intake's draw law (`GroundField.draw`) is built; nothing calls it. A water intake's status names its column's compounds as x = moles / 5.68e7 (`FluidWorldAuthority.groundWater`), display only.
@@ -154,6 +171,7 @@ Not sources: the blanketing vent, a still pot and a still's outlet, a relief run
 | Levels, readings, monitor signals, data files | `ExposureTest`, `ReadingTest`, `MonitorSignalsTest`, `PollutionDataTest` |
 | The respirator's law, its data, its component | `RespiratorTest`, `RespiratorDataTest`, `RespiratorFilterCodecTest` |
 | The monitor on a bus | `ControlSystemTest` |
+| The soil water and its tags, the snapshot's pH, the tag deposits, a boiler's burnt fuel | `SoilWaterTest`, `GroundSnapshotTest`, `ReleasesTest`, `OutfallReleasesTest`, `FlareRuntimeTest` |
 | The ground: step, closure, draw; its store; layers; effects; spoiling; the layer key | `GroundFieldTest`, `GroundStoreTest`, `MapLayersTest`, `GroundEffectsTest`, `GroundSpoilTest`, `MapLayerTest` |
 | The map summary, its payloads, access | `MapColumnsTest`, `PollutionMapNetworkCodecTest`, `PollutionMapsTest` |
 | In a server | `Pollution*GameTests` in `src/fluidGameTest` (batches `pollution…`) |
@@ -171,4 +189,4 @@ Not sources: the blanketing vent, a still pot and a still's outlet, a relief run
 - No class outside `compat/curios/` may name a Curios type (`RespiratorDataTest`). Curios is compile-only; no test loads it, and only a dev client with Curios proves the Curios slot and its look.
 - `LargeMapScreen` and `refreshIconsIfOpen` are FTB internals, not its API. A new FTB version that moves them turns the overlay off, not the game.
 
-**Snapshot:** `f31d91f5a`, 2026-12-03.
+**Snapshot:** `2c4b598c6`, 2026-12-09.
