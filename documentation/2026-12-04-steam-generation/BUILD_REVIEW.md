@@ -963,6 +963,42 @@ Commits `104674fc6`, `0672472e5`, `ff942d086` (code and gate), and this text.
   the record init script without `KettleSteamTest` (passed on this code): 23 classes, 158 tests, all green
   (`BoilerOperationTest`, `BoilerCutTest` among them). GameTest `kettle-steam`: "All 1 required tests passed".
 
+
+### Follow-up: the duty cap, choice C (2026-12-09, after the WP5 merge)
+
+On the batch tip `7a5451791` (merged in, a fast-forward). Commits `a3fcea8e7` (code), `7ce2127c3` (gates), this text.
+
+- **Built.** `BoilerOperation`: for a non-fired heater (PROCESS and COLUMN) the capacity `S_cap` is computed after step 2 on
+  the duty the cycle just took (the heat its stream gave over the cycle just ended), so the drum raises steam at the rate its
+  heat comes in. `area × KETTLE_FLUX` stands while the source gives none (before its bath is stated, withdrawn above
+  `P_high` or dry), so the feed and blowdown bounds (2 `S_cap`, 0.1 `S_cap`) stand from the start. After a load the first
+  cycle takes the saved transit, so it has a duty too. Fired heaters keep their rating. Nothing reads the capacity before
+  step 2. `BoilerLaws.KETTLE_FLUX`'s comment states its new role.
+- **The header that takes less [measured].** `KettleSteamTest.aHeaderThatTakesLessHoldsTheDrumAtItsHighPressureWithItsTotalsExact`:
+  a 0.2 kg/s header under the 0.48 kg/s the 1.14 MW stream raises. The drum reaches `P_high` (1122 kPa) in 30 of 60 cycles,
+  the bath withdraws there (the duty swings from 0 to 1.14 MW), the drum peaks at 1179 kPa (1.051 `P_high`: the alarm's
+  cycle and the next still take heat booked before the withdrawal, about 1.5 cycles of duty, 2 K). The unit's water and
+  energy close to 6.2e-15 and 3.9e-15 with the heat taken; every cycle took its whole transit.
+- **The GameTest: not shown in the world.** The steam line's island (the `VAPOUR_OUTLET` line, island 24) holds from tick
+  1574 in every run of this package, the WP5 ones too: "Package icheme:refinery holds no water: its ideal-gas data has no
+  water record" (`NetworkPhaseEngine.basis`: the refinery package's network is dry for water vapour). The earlier runs
+  ended at the first reading, before the steam account filled. With the line held, the account fills, the release stops
+  and the drum stands above `P_high` (21 bar, feed and duty 0, cycle 5 on). The GameTest now logs 30 cycles and each line's
+  island and status, and asserts the wiring only. Pre-existing and outside WP5 (a world's steam line on the refinery
+  package): **an open point for the main thread**, before any boiler's steam is checked in a world.
+- **The drum parting after a load, re-measured [measured].** On the tip that saves the islands' certification streaks and
+  port reads: water 5.4e-8 (tubes' id lower) and 1.4e-6 (shell's id lower), from up to 5.0e-4. Not quite gone; the gate's
+  tolerance moved from 1e-3 to 1e-5. The islands still certify differently after the load [read, the gate's line], and the
+  saved world reads the bath its cycles stated last within the deadbands [candidate].
+- **Moved references [measured].** `KettleSteamTest`'s steady run: the duty unchanged (1136888 W); steam 0.4820 to
+  0.4818 kg/s (duty balance 0.4817), blowdown 0.01835 to 0.01830 kg/s, salts 0.003000 to 0.002999, the tube island
+  certified at 6076 to 6147 (the feed and blowdown bounds tightened from 2 `S_cap` at 2.25 MW to 2 `S_cap` at 1.14 MW).
+  The 10 to 17 bar ratio stays 0.8118; the bypass outlet 523.16 K; the superheat 146.55 to 146.52 K.
+- **Tests.** `KettleSteamTest` 6/6 by name. `select --since 7a5451791` (the merged tip): test 25/791, the other tasks none,
+  no FULL; run without `KettleSteamTest`: 24 classes, 170 tests, 1 failed:
+  `SizingPageTest.theDoorFitsInEveryViewForEveryItemInChinese`, the key `gui.icheme.flowsheet.sizing.water_hardness` (WP9)
+  with no zh_cn text: the translation commit's, not this change's. GameTest `kettle-steam`: passed (the wiring).
+
 ## WP9 Simulator units and sizing (2026-12-09, sub-thread `steam-wp9`, branch `claude/steam-wp9-ab9d00`)
 
 Start commit `ea70d168f` (the batch tip; the `select --since` base). Commits, in order:

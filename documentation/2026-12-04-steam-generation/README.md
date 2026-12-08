@@ -166,6 +166,9 @@ the main thread on 2026-12-08 (the owner: "decide by yourself tonight"); a Fable
 - 2026-12-09: WP5 follow-up for WP6 (`104674fc6` to `ff942d086`): `BoilerOperation.Heat.through`, the one wait of a cycle
   for its heat source; the kettle's transit survives a load in either id order (gate, no fix needed); a loaded kettle's
   bath is rebuilt from its drum. Review in `BUILD_REVIEW.md`, WP5, follow-up.
+- 2026-12-09: WP5's duty cap, choice C (`a3fcea8e7`, `7ce2127c3`): a stream-heated drum's `S_cap` is the duty it took;
+  a header that takes less holds the drum at `P_high` with its totals exact. Found: a world's steam line holds on the
+  refinery package (no water vapour), open for the main thread. Review in `BUILD_REVIEW.md`, WP5, choice C.
 - 2026-12-09: the follow-up "cut-unit outlets certify" (`9f32016b9`, `5e3b44411`): the certified steam line's hold was a
   port-state defect (a steam account on the dew line re-flashed as liquid by T and P; now the PH state); the plan's
   reads and wakes are the island's saved state, an island's own booking no longer wakes it, outlets are checked at each
