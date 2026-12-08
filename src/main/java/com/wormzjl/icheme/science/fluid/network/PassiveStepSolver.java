@@ -2453,8 +2453,8 @@ public final class PassiveStepSolver {
         takes.records.addAll(seeded.takeRecords());
         return nodes==null?into:new PassiveNetwork(nodes,into.pipes(),into.scheduledTransfers());
     }
-    /** The mint's junction states ({@link #balanceStarts}, null at a node that is not a junction) and which of them it left on
-     * the state they were built with: no source drives them and the balance states them nowhere ({@link PassiveNetwork#mintJunctions}). */
+    /** The mint's junction states ({@link #balanceStarts}, null at a node that is not a junction) and which of them are
+     * placeholders: no source drives them and the balance states them nowhere, so they hold the ambient ({@link PassiveNetwork#mintJunctions}). */
     record Mint(List<FluidThermodynamics.State> states,boolean[] placeholders){}
     /** The mint ({@link PassiveNetwork#mintJunctions}): every junction's state from the balance on the island's own states
      * under the start modes, its round 0 the supplier composition ({@link BalanceStart#supplierSeeds}); null for every other node.
@@ -2462,7 +2462,8 @@ public final class PassiveStepSolver {
      * built with, and one in a set no source drives is its built content at its rest pressure ({@link BalanceStart.Start#rest},
      * the top of the range its balance allows; PT at its built temperature, as the balance restates a junction with no buffer),
      * or its built state where that stands at or below its rest. A rest the head takes to 0 or below is no rest: the junction
-     * takes the balance's state.
+     * takes the balance's state. Either undriven junction is decided on the ambient ({@link NetworkReduction#ambient}) where it
+     * was built on a fluid (batch 2026-12-08-flow-valve-pocket-hold, O4): every undriven junction is a placeholder.
      * The test world's crude train at the crude's opening (batch 2026-11-24-test-world-desalter, F6) stood at the range's
      * floor, 400 Pa, and kept at round 0, its lines behind a stopped pump held the wash supply's 4 bar water. */
     Mint balanceStarts(PassiveNetwork graph) {
@@ -2485,7 +2486,14 @@ public final class PassiveStepSolver {
         var states=new ArrayList<FluidThermodynamics.State>();boolean[] placeholders=new boolean[graph.reservoirs().size()];
         for(int i=0;i<graph.reservoirs().size();i++) {
             if(!graph.reservoirs().get(i).junction()){states.add(null);continue;}
-            var own=built.reservoirs().get(i).state();double rest=start.rest(i,own);
+            var node=built.reservoirs().get(i);var own=node.state();double rest=start.rest(i,own);
+            // One rule for every undriven junction (batch 2026-12-08-flow-valve-pocket-hold, O4, the hold of hold-fuzz seed 156):
+            // a junction no source drives holds nothing a placement put there, whatever it was built on, so one built on a fluid
+            // the island holds is decided on the ambient, as one built on an empty vessel's ambient is: its rest on the ambient's
+            // density, and the ambient at that rest. Before, it kept the fluid as its guess, and in a dead end no flow washed it
+            // out: 5.85 kg of the generator's crude above a flow valve stood a heavy column on the valve's line.
+            boolean undriven=!Double.isNaN(rest)||!start.stated()[i];
+            if(undriven&&!node.inventory().placeholder()){own=NetworkReduction.ambient(model);rest=start.rest(i,own);if(Double.isNaN(rest)){placeholders[i]=true;states.add(own);continue;}}
             if(Double.isNaN(rest)){placeholders[i]=!start.stated()[i];states.add(start.stated()[i]?start.graph().reservoirs().get(i).state():own);continue;}
             placeholders[i]=true;
             // Built at or below its rest, it is still where it stands: nothing enters, and it has nothing to drain.

@@ -841,7 +841,8 @@ public final class PhysicalFluidTopology {
             if(boundaries.isEmpty()){for(long id:members)if(physical.containsKey(id))diagnostics.put(id,"NO FLOW: no reservoir or boundary");continue;}
             // A junction is built with the island's first boundary state as a placeholder; its start
             // guess is decided where it is minted, the island's fixed point (PassiveNetwork.mintJunctions,
-            // decision D54), and never with any boundary's stock.
+            // decision D54), and never with any boundary's stock. One the mint leaves undriven is a placeholder holding the
+            // ambient whatever it was built on (batch 2026-12-08-flow-valve-pocket-hold, O4, the hold of hold-fuzz seed 156).
             // Solids are stock: carrying them over mints the generator's whole charge of particles on
             // every junction the compiler creates, on every topology edit, including the junction on
             // the far side of a filter edge, where no connection can ever deliver them. See
