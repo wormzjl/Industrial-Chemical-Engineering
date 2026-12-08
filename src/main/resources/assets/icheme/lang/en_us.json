@@ -6037,7 +6037,7 @@
   "tutorial.icheme.equipment.kettle.needs": "A hot stream, such as steam or hot oil, for its tubes.",
   "tutorial.icheme.equipment.kettle.place": "At the bottom of a tower, boiling some liquid back up into it.",
   "tutorial.icheme.equipment.shell_boiler.serves": "Raises steam from feedwater with its own fire or electric elements.",
-  "tutorial.icheme.equipment.shell_boiler.needs": "Feedwater, a steam header, and fuel items, a fuel line or FE for its heater.",
+  "tutorial.icheme.equipment.shell_boiler.needs": "Feedwater, a steam header, and fuel items, a fuel line or FE.",
   "tutorial.icheme.equipment.shell_boiler.place": "In a utility area, feeding the plant's steam header.",
   "tutorial.icheme.equipment.air_cooler.serves": "Cools a stream in finned tubes with air blown by fans.",
   "tutorial.icheme.equipment.air_cooler.needs": "Power for its fans.",

@@ -639,6 +639,9 @@ class ProcessUnitTest {
                 // A desalter's oil out over the top, on a run across the crown to the east (batch 2026-11-24-test-world-desalter, D5 H2),
                 // its brine out of the front head, its feed into the far head (batch 2026-11-16-solute-reaction-system, WP6).
                 Map.entry(Kind.DESALTER, Map.of(Role.LIQUID_OUTLET, "0+", Role.BOOT_DRAIN, "2-", Role.FEED, "2+", Role.WATER, "0+")),
+                // A shell boiler's feedwater and steam on top, its blowdown underneath (steam generation batch, WP4; the solid grate's:
+                // a burner adds its FUEL underneath).
+                Map.entry(Kind.SHELL_BOILER, Map.of(Role.FEEDWATER, "1+", Role.VAPOUR_OUTLET, "1+", Role.DRAIN, "1-")),
                 Map.entry(Kind.STEAM_TURBINE, Map.of(Role.STEAM, "0+", Role.EXHAUST, "1+")),
                 // A prime mover's fuel out of its +x side; a gas turbine's coil steam and feed water on top (batch 2026-11-10-prime-movers).
                 Map.entry(Kind.COMBUSTION_ENGINE, Map.of(Role.FUEL, "0+", Role.EXHAUST, "1+")),

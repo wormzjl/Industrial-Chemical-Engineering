@@ -115,10 +115,6 @@ public class SizingCoverageTest {
                 assertNull(shape, "a valve is laid with the pipe tool");
                 continue;
             }
-            if (size.getClass() == com.wormzjl.icheme.science.flowsheet.sizing.SteamGeneratorSizing.Size.class) {
-                assertNull(shape, "the shell boiler's kind comes with WP4");
-                continue;
-            }
             assertNotNull(shape, size.toString());
             assertEquals(size.getClass(), SizingCoverage.of(shape.kind()).size(), size + " builds a " + shape.kind());
             built.add(shape.kind());

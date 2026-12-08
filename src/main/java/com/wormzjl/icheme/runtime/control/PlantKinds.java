@@ -262,6 +262,13 @@ public final class PlantKinds {
                 case RELIEF -> "relief";
                 default -> null;
             };
+            // A shell boiler (WP4) on its tile's three ports (ShellBoilerUnit); its burner's fuel has none (the sheet's heat is the answer).
+            case "shell_boiler" -> switch (role) {
+                case FEEDWATER -> "feed";
+                case VAPOUR_OUTLET -> "steam";
+                case DRAIN -> "blowdown";
+                default -> null;
+            };
             case "exchanger" -> switch (role) {
                 case TUBE_INLET -> "tube_a";
                 case TUBE_OUTLET -> "tube_b";
