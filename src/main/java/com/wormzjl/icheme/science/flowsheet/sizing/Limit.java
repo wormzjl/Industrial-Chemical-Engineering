@@ -324,6 +324,18 @@ public enum Limit {
     /** The rated fuel over the load's, as {@link #AUTO_SPARE}'s 20 %: the owner's "always have enough excess". */
     PRIME_MOVER_SPARE(SHOULD, least(20), "%", "This plan", QUIET),
 
+    // ---- Steam generators (batch 2026-12-04-steam-generation WP9, plan sections 3.3 and 3.11) ----
+    /** The design steam against the drum's capacity {@code S_cap} (World: {@code BoilerLaws.capacity}), t/h: above it the drum falls to its floor. */
+    BOILER_CAPACITY(MUST, given(Sense.MOST), "t/h", "World: `BoilerLaws.capacity`"),
+    /** The design steam against the rated load, {@code S_cap/1.2}: the owner's design excess rule. */
+    BOILER_RATED(SHOULD, given(Sense.MOST), "t/h", "This plan: the design excess rule"),
+    /** The blowdown the law asks at design steam against its most, {@code 0.1 S_cap} (World: {@code BoilerLaws.BLOWDOWN_BOUND}), t/h: past it the drum's salts climb (HIGH TDS). */
+    BOILER_BLOWDOWN(MUST, given(Sense.MOST), "t/h", "World: `BoilerLaws.BLOWDOWN_BOUND`"),
+    /** The process hours until the drum's scale reads FOULED, at least a corrosion year: nothing descales a drum in this batch. */
+    BOILER_SCALE_LIFE(SHOULD, least(com.wormzjl.icheme.science.integrity.WallState.DEFAULT_YEAR_PROCESS_HOURS), "h", "World: `BoilerLaws.KAPPA`, `FoulingLaw.FOULED`"),
+    /** A cooling tower's blowdown target over its makeup's dissolved solids, the cycles of concentration: at 1 or under, the blowdown cannot hold the target. */
+    TOWER_CYCLES(MUST, above(1), "", "World: the blowdown law, plan 3.8"),
+
     // ---- Types, section 3.10: what section 3.4 has no row for ----
     /** Above the largest cabin, a count of cabins. */
     TYPE_CABIN_LARGEST(RULE, most(largestHeater(EquipmentShape.Kind.CABIN_HEATER)), "MW", "[FH-TYPE], World"),

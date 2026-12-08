@@ -169,6 +169,13 @@ class BoilerOperationTest {
         return kg;
     }
 
+    /** Which of the rig's outlet islands stand certified: the steam island 1, the blowdown island 2 (no materialisation). */
+    static int certified(Rig rig) {
+        var w = rig.w;
+        Long steam = w.registry.owner(rig.valve), blow = w.registry.portOwner(BoilerCut.identity(rig.id, BoilerCut.Nozzle.BLOWDOWN, true));
+        return (steam != null && w.coordinator.certified(steam) ? 1 : 0) + (blow != null && !blow.equals(steam) && w.coordinator.certified(blow) ? 2 : 0);
+    }
+
     static void sound(Rig rig, String label) {
         assertTrue(rig.w.held.isEmpty(), label + ": no hold: " + rig.w.held);
         assertEquals(0, rig.w.boilers.overdrawn(), label + ": no account overdrawn");
@@ -312,7 +319,8 @@ class BoilerOperationTest {
     /**
      * Gate 3: a step of the header's take from 60 to 100 % of the design load, S_cap over 1.2 (the design excess rule: real
      * equipment with a 20 % spare; at 0.95 S_cap the feed's catch-up after the step leaves the rating 5 % and the steam dips
-     * for some cycles). The valve's flow follows within two cycles and holds.
+     * for some cycles). The steam island stands certified before it; the valve's flow follows within two cycles and holds,
+     * and nothing holds at the re-solve.
      */
     @Test
     void aStepOfTheLoadIsFollowedWithinTwoCycles() {
@@ -322,6 +330,7 @@ class BoilerOperationTest {
         assertEquals(.6 * design, step[0], .03 * design, "the valve takes 60 % before the step");
         assertTrue(step[1] >= 0 && step[1] <= 2L * BoilerOperation.CYCLE_TICKS, "followed within two cycles: " + step[1]);
         assertEquals(design, step[2], .03 * design, "the flow holds at 100 %");
+        assertEquals(1, ((int) step[5]) & 1, "the steam island certified at the step");
     }
 
     /**
@@ -333,6 +342,10 @@ class BoilerOperationTest {
         var w = rig.w;
         w.runTo(6000);
         double before = flow(rig);
+        // The steam island stands certified when the step comes (follow-up "cut-unit outlets certify"): the edit ends its
+        // certificate and the island re-solves from the certified state. The feed island's state is reported (2: certified).
+        Long steamIsland = w.registry.owner(rig.valve), feedIsland = w.registry.portOwner(BoilerCut.identity(rig.id, BoilerCut.Nozzle.FEEDWATER, true));
+        double certified = (steamIsland != null && w.coordinator.certified(steamIsland) ? 1 : 0) + (feedIsland != null && w.coordinator.certified(feedIsland) ? 2 : 0);
         take(rig, design);
         long from = w.ledger.onlineTick(), followed = -1, last = -1;
         double lowest = Double.POSITIVE_INFINITY, feedLow = Double.POSITIVE_INFINITY, feedHigh = 0;
@@ -348,10 +361,10 @@ class BoilerOperationTest {
                 if (r != null) { feedLow = Math.min(feedLow, r.feed()); feedHigh = Math.max(feedHigh, r.feed()); }
             }
         }
-        System.out.println("BOILER_STEP before=" + before + " design=" + design + " followedAfter=" + followed + " ticks lowestAfter=" + lowest
+        System.out.println("BOILER_STEP certifiedAtStep=" + certified + " before=" + before + " design=" + design + " followedAfter=" + followed + " ticks lowestAfter=" + lowest
                 + " feed=[" + feedLow + "," + feedHigh + "] " + line(rig));
         sound(rig, "a load step to " + design + " kg/s");
-        return new double[]{before, followed, lowest, feedLow, feedHigh};
+        return new double[]{before, followed, lowest, feedLow, feedHigh, certified};
     }
 
     /**
@@ -465,7 +478,11 @@ class BoilerOperationTest {
             var rig = rig(SMALL, .9 * cap, EnumSet.of(BoilerCut.Nozzle.FEEDWATER), true, TDS, 2000e-6);
             Set<EquipmentAlarm> seen = EnumSet.noneOf(EquipmentAlarm.class);
             long low = -1, dry = -1;
+            // Whether the steam (1) and blowdown (2) islands stood certified when the firing was cut: a cycle that credits
+            // nothing must still wake a certified outlet (BoilerCut.cycled), which sound() then proves (no overdraw, no clamp).
+            int certifiedAtDry = 0;
             while (rig.w.ledger.onlineTick() < 20000 && dry < 0) {
+                certifiedAtDry = certified(rig);
                 rig.w.tick();
                 var a = rig.w.boilers.operation().alarms(rig.id);
                 seen.addAll(a);
@@ -473,7 +490,8 @@ class BoilerOperationTest {
                 if (dry < 0 && a.contains(EquipmentAlarm.BOIL_DRY)) dry = rig.w.ledger.onlineTick();
             }
             rig.w.runTo(rig.w.ledger.onlineTick() + 2L * BoilerOperation.CYCLE_TICKS);
-            System.out.println("BOILER_UNPIPED FEEDWATER low=" + low + " dry=" + dry + " " + line(rig));
+            System.out.println("BOILER_UNPIPED FEEDWATER low=" + low + " dry=" + dry + " certifiedAtDry=" + certifiedAtDry + " certifiedAfter=" + certified(rig)
+                    + " steamAccount=" + account(rig, BoilerCut.Nozzle.STEAM) + " blowdownAccount=" + account(rig, BoilerCut.Nozzle.BLOWDOWN) + " " + line(rig));
             assertTrue(low > 0 && dry > low, "LEVEL_LOW, then BOIL_DRY: " + low + ", " + dry);
             assertEquals(0, rig.reading().firing(), "BOIL_DRY cuts the firing");
             sound(rig, "feedwater unpiped");
@@ -503,30 +521,34 @@ class BoilerOperationTest {
     }
 
     /**
-     * Gate 7, as option B took it (owner's thread, 2026-12-08): at a steady load the steam island runs uncertified, as a
-     * desalter's outlet islands do. Its own bookings wake it, so it never certifies; the steam holds its load and nothing
-     * holds. The follow-up "cut-unit outlets never certify" flips this gate to certifying (the plan's gate 7: Q1 B states the
-     * steam at h_g of the floor and the port's rate holds through a cycle, so a stationary interval is there).
+     * Gate 7: at a steady load the steam island certifies (the plan's gate 7: Q1 B states the steam at h_g of the floor and the
+     * port's rate holds through a cycle, so a stationary interval is there) and runs on certified for 200 cycles: nothing
+     * holds, no account is overdrawn or clamped, and the steam holds its load. (Its certificate's horizon lies past the run;
+     * a certificate's end restating the generator is gate 3's case.)
      */
     @Test
-    void theSteamIslandRunsUncertifiedAsTheDesaltersDo() {
+    void theSteamIslandCertifiesAtASteadyLoad() {
         var w0 = new EventPathWorld();
         double cap = capacity(w0);
         var rig = rig(LARGE, .8 * cap, Set.of(), true, TDS, 2000e-6);
         var w = rig.w;
         w.runTo(6000);
-        long from = w.ledger.onlineTick(), certified = -1;
+        long from = w.ledger.onlineTick(), certified = -1, horizon = -1;
         Long island = null;
         while (w.ledger.onlineTick() < from + 200L * BoilerOperation.CYCLE_TICKS) {
             w.tick();
             island = w.registry.owner(rig.valve);
-            if (certified < 0 && island != null && w.coordinator.snapshot(island).certificate().isPresent()) certified = w.ledger.onlineTick();
+            var c = island == null ? null : w.coordinator.snapshot(island).certificate().orElse(null);
+            if (certified < 0 && c != null) {certified = w.ledger.onlineTick(); horizon = c.horizonTick();}
         }
         String refusal = island == null ? "no island" : w.coordinator.certificationRefusal(island);
-        System.out.println("BOILER_UNCERTIFIED certified=" + certified + " island=" + island + " refusal=" + refusal + " " + line(rig));
-        assertEquals(-1, certified, "the steam island runs uncertified, as a desalter's outlets do");
+        System.out.println("BOILER_CERTIFIED certified=" + certified + " horizon=" + horizon + " end=" + w.ledger.onlineTick() + " island=" + island + " refusal=" + refusal + " " + line(rig));
+        assertTrue(certified >= 0, "the steam island certifies: " + refusal);
+        assertTrue(w.held.isEmpty(), "no hold: " + w.held);
+        assertEquals(0, w.boilers.overdrawn(), "no account overdrawn");
+        assertEquals(0, w.boilers.clamped(), "no clamp");
         assertEquals(.8 * cap, flow(rig), .03 * cap, "the steam at its load");
-        sound(rig, "an uncertified steam island");
+        sound(rig, "a certified steam island");
     }
 
     // ---------------- WP4: the shell boiler's heaters ----------------

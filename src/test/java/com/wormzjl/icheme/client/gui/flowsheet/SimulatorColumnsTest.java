@@ -35,13 +35,19 @@ class SimulatorColumnsTest {
 
     /** One of every lit type a door draws, in a line that runs. */
     private static Flowsheet sheet() {
-        var names = List.of("pump", "valve", "exchanger", "fired_heater", "cooler", "drum", "mixer", "splitter", "filter", "storage_tank", "kettle", "compressor", "steam_turbine", "desalter");
+        var names = List.of("pump", "valve", "exchanger", "fired_heater", "cooler", "drum", "mixer", "splitter", "filter", "storage_tank", "kettle", "compressor", "steam_turbine", "desalter",
+                // The steam generation batch's doors (WP9): the shell boiler and the induced tower's water treatment.
+                "shell_boiler", com.wormzjl.icheme.science.flowsheet.unit.CoolingTowerUnit.INDUCED);
         var units = new ArrayList<Flowsheet.Unit>();
         int x = 40;
         for (var type : names) {
             units.add(new Flowsheet.Unit("u-" + type, type, type.toUpperCase(java.util.Locale.ROOT), x, 60, SheetEditor.defaults(type, SheetFixture::column)));
             x += 100;
         }
+        // A kettle in steam service: its drum's rows below its exchanger rows.
+        var steam = SheetEditor.defaults("kettle", SheetFixture::column).json().deepCopy();
+        steam.addProperty("service", "steam");
+        units.add(new Flowsheet.Unit("u-kettle-steam", "kettle", "KETTLE-STEAM", x, 60, new com.wormzjl.icheme.science.flowsheet.Params(steam)));
         var streams = new ArrayList<Flowsheet.Stream>();
         streams.add(new Flowsheet.Stream("feed", "FEED", null, new Flowsheet.End("u-pump", "in"), SheetFixture.water(100), List.of(new Flowsheet.Point(10, 70)), new JsonObject()));
         streams.add(new Flowsheet.Stream("a", "A", new Flowsheet.End("u-pump", "out"), new Flowsheet.End("u-valve", "a"), null, List.of(), new JsonObject()));

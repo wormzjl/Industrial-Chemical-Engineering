@@ -107,8 +107,8 @@ class BoilerCutTest {
 
     /**
      * The unit's accounts, contents and scale are facts and its cycle state is state (format 57). A save carries both exactly.
-     * A world loaded from it by route EXACT takes both back and runs on with the world that saved (its drum within 1e-4: an
-     * island's certification evidence is not saved); by route FACTS
+     * A world loaded from it by route EXACT takes both back and runs on, bit for bit with the world that saved (an island's
+     * certification streak is saved, so the steady feed island certifies at the same tick in both); by route FACTS
      * (another state format) it takes the facts back, starts its cycles again and runs on: no hold, steam at its flow.
      */
     @Test
@@ -161,17 +161,7 @@ class BoilerCutTest {
             if (exact) {
                 w.runTo(again.ledger.onlineTick());
                 assertTrue(again.ledger.onlineTick() - from >= 30L * BoilerOperation.CYCLE_TICKS, "over 30 cycles");
-                // Not bit for bit: an island's certification evidence (its stationary streak) is not saved, so the steady feed
-                // island certifies in the world that saved (48 ticks after the save) and not at that tick in the loaded one, and
-                // a certificate's replay books its interval again where the loaded world solves. The drum stays within 1e-4.
-                var a = w.ledger.boiler(id).contents().account();
-                var b = again.ledger.boiler(id).contents().account();
-                int iw = w.model.components().indexOf("Water");
-                System.out.println("BOILER_CONTINUATION water=" + Math.abs(a.moles()[iw] / b.moles()[iw] - 1) + " energy=" + Math.abs(a.energy() / b.energy() - 1)
-                        + " scale=" + w.ledger.boiler(id).scaleKg() + "/" + again.ledger.boiler(id).scaleKg());
-                assertEquals(a.moles()[iw], b.moles()[iw], 1e-4 * a.moles()[iw], route + " continuation: the drum's water");
-                assertEquals(a.energy(), b.energy(), 1e-4 * Math.abs(a.energy()), route + " continuation: the drum's energy");
-                assertEquals(w.ledger.boiler(id).scaleKg(), again.ledger.boiler(id).scaleKg(), 1e-3 * w.ledger.boiler(id).scaleKg(), route + " continuation: the scale");
+                sameHoldings(w.ledger.boiler(id), again.ledger.boiler(id), route + " continuation");
             }
         }
     }

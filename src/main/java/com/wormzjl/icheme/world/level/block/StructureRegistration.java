@@ -212,9 +212,11 @@ final class StructureRegistration {
             var side = sides.get(i);
             placing.add(new FluidWorldAuthority.UnitSide(Positions.of(level, nodes.get(i)), sidePorts(level, vessel, side), side.passage(), new HeatUnit(unit, side.side(), side.area(), 0).withFans(HeatSides.fans(shape)).withExchangerType(shape.exchangerType()).withExchangerBypass(shape.exchangerBypass())));
         }
-        // A kettle's shell (W7): a closed vessel at its pool's node, its phase ports the drum's, its surface its tubes'.
+        // A kettle's shell (W7): a closed vessel at its pool's node, its phase ports the drum's, its surface its tubes'. In steam
+        // service (steam generation batch, WP5) its boiler facts on the same surface make it a boiler unit: no node, no pool.
         var pool = HeatSides.pool(shape.kind()) ? new FluidWorldAuthority.UnitVessel(Positions.of(level, nodes.get(sides.size())), ports(level, vessel), shape.volume(), shape.levelHeight(),
-                shape.fluidGeometry(), new HeatUnit(unit, HeatSides.Side.SHELL, sides.getFirst().area(), 0)) : null;
+                shape.fluidGeometry(), new HeatUnit(unit, HeatSides.Side.SHELL, sides.getFirst().area(), 0),
+                shape.steamService() ? com.wormzjl.icheme.runtime.fluid.KettleHeat.boiler(sides.getFirst().area()) : null) : null;
         // A fired heater's burners (batch 2026-11-09-furnace-fuel-power): the firebox behind its FUEL nozzle, after its coils.
         var burners = HeatSides.burners(shape.kind()) ? burners(level, vessel, nodes.get(sides.size())) : null;
         FluidWorldAuthority.find(level.getServer()).ifPresent(world -> {
@@ -330,7 +332,9 @@ final class StructureRegistration {
         var moved = device.withPlacement(Positions.of(level, node), ports(level, vessel)).withHeat(device.heat().withArea(sides.getFirst().area()));
         var spec = record.spec();
         // A breach (WP6b) is a fact the refresh keeps.
-        var respec = new FluidDeviceSpec(shape.volume(), spec.temperature(), spec.pressure(), spec.composition(), spec.solids(), shape.levelHeight(), false, shape.fluidGeometry(), null).withBreached(spec.breached()).withMetallurgy(shape.material()).withContents(spec.contents());
+        // A kettle in steam service (WP5) keeps its boiler facts, its set points the player's, its area the drawing's.
+        var respec = new FluidDeviceSpec(shape.volume(), spec.temperature(), spec.pressure(), spec.composition(), spec.solids(), shape.levelHeight(), false, shape.fluidGeometry(), null).withBreached(spec.breached()).withMetallurgy(shape.material()).withContents(spec.contents())
+                .withBoiler(shape.steamService() ? com.wormzjl.icheme.runtime.fluid.KettleHeat.boiler(spec.boiler(), sides.getFirst().area()) : null);
         if (!moved.equals(device) || !respec.equals(spec)) world.edit(device.id(), record.revision(), moved, respec);
         for (var other : nodes)
             if (!other.equals(node) && level.getBlockEntity(other) instanceof EquipmentShellBlockEntity stale && stale.fluidIdentity() == device.id()) stale.releaseIdentity();

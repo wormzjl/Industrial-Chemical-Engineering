@@ -28,6 +28,13 @@ public final class CoolingTowerUnit implements UnitModel {
             DIAMETER = "diameter", TEMPERATURE = "temperature";
     public static final String DUTY = "duty", EVAPORATION = "evaporation", FILL_TEMPERATURE = "fill_temperature",
             OUTLET_TEMPERATURE = "outlet_temperature", FAN_POWER = "fan_power", FAN_SPEED = "fan_speed";
+    /**
+     * The basin's water treatment (batch 2026-12-04-steam-generation WP9, plan 3.8): the door's blowdown target {@code tds} (kg of
+     * dissolved solids per kg of water) and the readings of the makeup, the blowdown (kg/s) and the cycles of concentration.
+     */
+    public static final String TDS = "tds", MAKEUP = "makeup", BLOWDOWN = "blowdown", CYCLES = "cycles";
+    /** The default blowdown target, kg per kg: 550 mg/kg, 2.5 cycles of the intake's water (S4). */
+    public static final double TDS_DEFAULT = 550e-6;
     private static final double DEFAULT_CELL_WIDTH = 10, DEFAULT_FILL_DEPTH = 2, DEFAULT_DIAMETER = 60, DEFAULT_TEMPERATURE = 298.15;
     private static final int DEFAULT_COLUMNS = 1, DEFAULT_ROWS = 1;
 
@@ -60,11 +67,45 @@ public final class CoolingTowerUnit implements UnitModel {
     @Override public List<Calculation> calculations(WiredUnit unit) {
         var thermo = unit.thermo();
         var tower = specification(unit.params(), thermo);
+        double target = unit.params().number(TDS, TDS_DEFAULT);
+        if (!(target > 0)) throw new FlowsheetFailure("unit.setting", TDS);
+        double makeup = makeupSolids(unit.utilities().waterHardness());
         return List.of(unit.through("in", "out", (board, report) -> {
             var feed = board.stream(unit.wire("in"));
             var out = cool(unit.id(), thermo, tower, feed, report);
+            treat(unit.id(), report, out.empty() ? 0 : evaporation(report), makeup, target);
             unit.write(board, report, "out", out);
         }));
+    }
+
+    /**
+     * The dissolved solids of the makeup, kg per kg: the sheet's water, its hardness and the intake's dissolved salts. In a basin
+     * nothing boils, so the hardness stays dissolved and counts (plan 3.8: 2.5 cycles at 550 mg/kg on the intake's 220).
+     */
+    public static double makeupSolids(double sheetHardness) {
+        return sheetHardness + SteamDrum.INTAKE_SALTS;
+    }
+
+    /**
+     * The basin's steady water balance (plan 3.8): with the evaporation {@code E} (kg/s) and the makeup's solids {@code f} against
+     * the target {@code b}, the blowdown law holds the basin at {@code b} with {@code B = E f/(b − f)} and the makeup
+     * {@code M = E + B}; the cycles of concentration are {@code b/f}. A makeup at or above the target cannot be held: a notice and
+     * no blowdown rates. Drift is left out.
+     */
+    static void treat(String unit, Report report, double evaporation, double makeup, double target) {
+        if (makeup > 0) report.reading(CYCLES, target / makeup);
+        if (!(target > makeup)) {
+            report.note(Note.warning(unit, "cooling_tower.tds_target"));
+            return;
+        }
+        double blowdown = evaporation * makeup / (target - makeup);
+        report.reading(BLOWDOWN, blowdown);
+        report.reading(MAKEUP, evaporation + blowdown);
+    }
+
+    private static double evaporation(Report report) {
+        Double value = report.readings().get(EVAPORATION);
+        return value == null ? 0 : value;
     }
 
     private CoolingTower specification(Params params, FlowThermo thermo) {
