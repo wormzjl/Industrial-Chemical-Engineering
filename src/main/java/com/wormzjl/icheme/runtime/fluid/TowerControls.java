@@ -73,6 +73,10 @@ public final class TowerControls {
         last.put(id,now);
         return new Decision(makeup,blowdown,alarms);
     }
+    /** Tower {@code id}'s last sample, or null. */
+    public Sample last(long id){return last.get(id);}
+    /** Restores tower {@code id}'s last sample from saved state (null: none). */
+    public void restore(long id,Sample sample){if(sample==null)last.remove(id);else last.put(id,sample);}
     /** Forgets tower {@code id}'s last sample (it was removed, or its island rebuilt): its next decision acts on its error alone. */
     public void forget(long id){last.remove(id);}
 }

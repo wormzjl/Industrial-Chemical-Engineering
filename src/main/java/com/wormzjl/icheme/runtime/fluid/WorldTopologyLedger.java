@@ -708,6 +708,8 @@ public final class WorldTopologyLedger {
     public Map<Long,TowerUnit> towers(){owned();return Map.copyOf(towers);}
     /** Tower {@code id}'s unit, or null. */
     public TowerUnit tower(long id){owned();return towers.get(id);}
+    /** The tower unit port {@code port} is one of, or null (a scan: a world holds few towers). */
+    public TowerUnit towerOf(long port){owned();for(var u:towers.values())if(u.makeupIn()==port||u.makeupGive()==port||u.blowdownTake()==port||u.blowdownOut()==port)return u;return null;}
     /** Installs or replaces a tower's unit, keyed by its basin's identity, on the basis. */
     public void tower(TowerUnit unit) {
         owned();if(unit.id()>=nextIdentity)throw new IllegalArgumentException("Invalid tower identity "+unit.id());

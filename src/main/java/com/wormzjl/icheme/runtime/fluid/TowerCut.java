@@ -1,9 +1,285 @@
 package com.wormzjl.icheme.runtime.fluid;
 
+import com.wormzjl.icheme.IChemE;
+import com.wormzjl.icheme.science.fluid.SimulationTime;
+import com.wormzjl.icheme.science.fluid.network.ConservativeTransport;
+import com.wormzjl.icheme.science.fluid.network.PassiveIntervalSolver;
+import com.wormzjl.icheme.science.fluid.network.PassiveNetwork;
+import com.wormzjl.icheme.science.fluid.network.PortPlan;
+import com.wormzjl.icheme.science.fluid.network.TowerLaws;
+import com.wormzjl.icheme.science.fluid.state.SolidInventory;
+import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
 import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler;
+import com.wormzjl.icheme.science.plant.column.ColumnCycle.Account;
+import com.wormzjl.icheme.science.plant.port.PortAccounts;
+import com.wormzjl.icheme.science.solute.TagModel;
+import com.wormzjl.icheme.science.solute.TagSet;
+import com.wormzjl.icheme.science.thermo.phase.CubicPhaseEvaluator;
+import java.util.*;
+import java.util.function.Consumer;
+import java.util.function.LongFunction;
 
-/** A cooling tower's makeup and blowdown ports (steam generation batch, WP7, mechanism M2). */
-public final class TowerCut {
+/**
+ * A cooling tower's makeup and blowdown (steam generation batch, plan section 3.8; WP7, mechanism M2, the main thread's
+ * decision of 2026-12-08). The tower's four hidden port devices ({@link TowerUnit}) are fixed nodes of the islands they meet:
+ * the makeup's void ({@code makeupIn}) on the player's makeup line, the makeup's generator ({@code makeupGive}) and the
+ * blowdown's void ({@code blowdownTake}) on the basin's island, the blowdown's generator ({@code blowdownOut}) on the player's
+ * blowdown line. Each account is written by one island and by the unit's cycle (the boiler's rule, {@link BoilerCut}):
+ * <ul>
+ * <li>the cycle runs every {@link #CYCLE_TICKS} of committed online time on the boiler's grid, once every port's island has
+ * booked through its tick; every port island ends its slices at the cycle ticks and starts none past a cycle that has not
+ * run, so the accounts and the basin's sample are read exactly at the tick;</li>
+ * <li>it moves the MAKEUP account whole into GIVE and the BLOWDOWN account whole into OUT, then decides the makeup (the level
+ * law) and the blowdown (the salts law) on the basin's state at the tick ({@link TowerControls}), paired with what the makeup
+ * gave and the blowdown took since the last decision;</li>
+ * <li>a void takes its rate in force; a generator gives what its account holds over the time left to the next cycle, at the
+ * account's composition and energy per mole, never more than it holds.</li>
+ * </ul>
+ * BLOWDOWN_HELD: the OUT account holds more than {@link #HELD_CYCLES} cycles of the blowdown's most (the line takes less than
+ * the tower gives); the blowdown then stops. Arithmetic on the server thread; the accounts are facts, the cycle's state state.
+ */
+public final class TowerCut implements IslandCoordinator.Ports {
+    static final int CYCLE_TICKS=PortAccounts.CYCLE_TICKS;
+    static final double TRACE_KG=DesalterCut.TRACE_KG;
+    /**
+     * The ports' pressures, Pa absolute [cand]: the makeup's void below what a pumped line or a header stands at, so a line
+     * delivers into it; the generators above the basin's and an outfall's, so their valves alone set the rate.
+     */
+    public static final double VOID_PRESSURE=.8e5,GENERATOR_PRESSURE=5e5;
+    /** BLOWDOWN_HELD: the OUT account holds more than this many cycles of the blowdown's most. */
+    public static final double HELD_CYCLES=2;
+
     /** Whether {@code r} is a cooling tower: a vessel with tower facts. */
     public static boolean tower(WorldTopologyLedger.Registration r){return r!=null&&r.device().kind()==TopologyCompiler.Kind.RESERVOIR&&r.spec().tower()!=null;}
+    /** Unit {@code unit}'s first cycle tick after {@code tick}: the boiler's grid, staggered by its identity. */
+    static long cycleAfter(long unit,long tick){return DesalterOperation.cycleAfter(unit,tick);}
+
+    private final WorldTopologyLedger topology;
+    private final IslandCoordinator coordinator;
+    private final LongFunction<Long> owner;
+    private final SimulationTime time;
+    private final List<String> axis;private final double[] weights;private final TagModel tags;
+    private final int water,hardness,dissolved,salt,hydrolysable;
+    private final TowerControls controls=new TowerControls();
+
+    /** One tower's run (state). */
+    private static final class Run {
+        final long unit;long nextCycle;
+        double makeup,blowdown,given,taken;
+        /** The basin's state at the last cycle tick its island booked through (engine state; the decided one is saved). */
+        TowerControls.Sample sample;
+        /** Whether the makeup's void meets a line (its island holds a pipe); without one the level is the player's. */
+        boolean makeupLine;
+        Set<EquipmentAlarm> alarms=Set.of();
+        Run(long unit,long nextCycle){this.unit=unit;this.nextCycle=nextCycle;}
+    }
+    private final Map<Long,Run> runs=new TreeMap<>();
+    private final Set<Long> growth=new LinkedHashSet<>();
+    private long overdrawn;private double clamped;
+
+    public TowerCut(WorldTopologyLedger topology,IslandCoordinator coordinator,LongFunction<Long> owner,FluidThermodynamics world) {
+        this.topology=Objects.requireNonNull(topology);this.coordinator=Objects.requireNonNull(coordinator);this.owner=Objects.requireNonNull(owner);
+        time=world.time();axis=List.copyOf(world.components());weights=world.molecularWeights();tags=world.tagModel();
+        water=axis.indexOf(CubicPhaseEvaluator.WATER);
+        hardness=tags.indexOf("hardness");dissolved=tags.indexOf("dissolved_salts");salt=tags.indexOf("salt");hydrolysable=tags.indexOf("hydrolysable_chloride");
+    }
+    /** Components given beyond what an account held: 0 in a sound run. */
+    public long overdrawn(){return overdrawn;}
+    /** The moles the accounts' clamps at 0 made: 0 in a sound run. */
+    public double clamped(){return clamped;}
+    /** Tower {@code id}'s alarms at its last decision. */
+    public Set<EquipmentAlarm> alarms(long id){var r=runs.get(id);return r==null?Set.of():r.alarms;}
+    /** Tower {@code id}'s basin sample at its last decision, or null. */
+    public TowerControls.Sample sample(long id){return controls.last(id);}
+    /** Tower {@code id}'s makeup and blowdown rates in force, kg/s ({@code [makeup, blowdown]}), or null for a tower with no run. */
+    public double[] rates(long id){var r=runs.get(id);return r==null?null:new double[]{r.makeup,r.blowdown};}
+
+    // ---------------- runs ----------------
+
+    private Run run(long tower) {
+        var r=runs.get(tower);if(r!=null)return r;
+        var u=topology.tower(tower);var s=u==null?null:u.state();
+        if(s==null)r=new Run(tower,cycleAfter(tower,coordinator.now()));
+        else {r=new Run(tower,s.nextCycle());r.makeup=s.makeup();r.blowdown=s.blowdown();r.given=s.given();r.taken=s.taken();controls.restore(tower,s.sample());}
+        runs.put(tower,r);return r;
+    }
+    private void save(Run r) {
+        var u=topology.tower(r.unit);if(u==null)return;
+        topology.tower(u.withState(new TowerUnit.State(r.nextCycle,r.makeup,r.blowdown,controls.last(r.unit),r.given,r.taken)));
+    }
+
+    // ---------------- reads ----------------
+
+    private boolean tagged(){return tags.tagCount()>0;}
+    private double mass(double[] moles){return PortAccounts.mass(weights,moles);}
+    private TagSet tagsOf(DesalterUnit.Held h){return h.tags()==null?tags.defaults(h.account().moles()):AccountTags.onAxis(h.tags(),tags);}
+    private TagSet less(TagSet a,TagSet b){return tags.set(tags.less(a.kg(),b.kg()));}
+    private double tag(double[][] kg,int tag,int component){return tag<0||component<0?0:Math.max(0,kg[tag][component]);}
+    /** The dissolved solids a tag set holds on its water, kg ({@link TowerLaws#tds}). */
+    private double tds(double[][] kg,int component){return TowerLaws.tds(tag(kg,hardness,component),tag(kg,dissolved,component),tag(kg,salt,component),tag(kg,hydrolysable,component));}
+    /** The basin's state at tick {@code tick} from its node on an island of {@code model}. */
+    private TowerControls.Sample sample(PassiveNetwork.Reservoir node,FluidThermodynamics model,long tick) {
+        var state=node.state();double volume=Math.max(0,state.liquidSlotVolume())+Math.max(0,state.aqueousSlotVolume());
+        double liquid=model.liquidMass(state);int w=model.components().indexOf(CubicPhaseEvaluator.WATER);
+        double waterKg=w<0?0:(state.liquidAmountsView()[w]+state.aqueousAmounts()[w])*model.molecularWeights()[w];
+        var held=node.inventory().tags();double salts=held==null||w<0?0:tds(held.kg(),w);
+        return new TowerControls.Sample(tick,time.seconds(tick),volume,waterKg,salts,volume>0&&liquid>0?liquid/volume:0);
+    }
+
+    // ---------------- the islands' ports ----------------
+
+    @Override public boolean ready(long island,PassiveNetwork graph,long start) {
+        for(var node:graph.reservoirs()){var u=topology.towerOf(node.id());if(u!=null&&run(u.id()).nextCycle<=start)return false;}
+        return true;
+    }
+    /** A port island's slices end at its tower's cycle ticks. */
+    @Override public long inputThrough(long island,PassiveNetwork graph,long committed) {
+        long through=Long.MAX_VALUE;
+        for(var node:graph.reservoirs()){var u=topology.towerOf(node.id());if(u!=null)through=Math.min(through,cycleAfter(u.id(),committed));}
+        return through;
+    }
+    @Override public Map<Long,PortPlan> plans(long island,PassiveNetwork graph,IslandClock.Slice slice) {
+        Map<Long,PortPlan> plans=null;
+        for(var node:graph.reservoirs()) {
+            var u=topology.towerOf(node.id());if(u==null)continue;
+            var plan=plan(island,graph,node,u,slice);
+            if(plans==null)plans=new HashMap<>();plans.put(node.id(),plan);
+        }
+        return plans==null?Map.of():plans;
+    }
+    private PortPlan plan(long island,PassiveNetwork graph,PassiveNetwork.Reservoir node,TowerUnit u,IslandClock.Slice slice) {
+        var run=run(u.id());boolean live=tower(topology.active().get(u.id()));long id=node.id();
+        if(id==u.makeupIn())run.makeupLine=!graph.pipes().isEmpty();
+        if(!u.gives(id)) {
+            double rate=!live?0:id==u.makeupIn()?run.makeup:run.blowdown;
+            return new PortPlan(id,id,Double.isFinite(rate)&&rate>0?rate:0,0,null);
+        }
+        if(!live)return PortAccounts.idle(node,id);
+        var h=u.held(u.account(id));var moles=h.account().moles();double total=0;for(double n:moles)total+=n;double m=mass(moles);
+        double dt=slice.seconds(time),left=time.seconds(Math.max(1,run.nextCycle-slice.startTick()));
+        if(!(m>TRACE_KG)||!(total>0)||!(dt>0))return PortAccounts.idle(node,id);
+        var model=coordinator.model(island);
+        var mine=PortAccounts.onIsland(model.components(),axis,moles);
+        if(mine==null){growth.add(id);return PortAccounts.idle(node,id);}
+        double cap=m/dt*PortAccounts.TAKE_MARGIN,rate=Math.min(cap,m/Math.max(dt,left));
+        var planned=tagged()?PortAccounts.tagsOnIsland(model.components(),axis,tagsOf(h),model.tagModel()):null;
+        double e=h.account().energy()/total;
+        return new PortPlan(id,id,rate,node.state().temperature(),mine,h.solids(),Double.isFinite(e)?e:Double.NaN,planned,cap);
+    }
+    /** The compounds port node {@code node} may give, for its island's list: Water, and those its account holds. */
+    public Set<String> compounds(long node) {
+        var u=topology.towerOf(node);if(u==null||!u.gives(node))return Set.of();
+        var found=new TreeSet<String>();found.add(CubicPhaseEvaluator.WATER);
+        var held=u.held(u.account(node)).account().moles();for(int i=0;i<held.length;i++)if(held[i]>0)found.add(axis.get(i));
+        return found;
+    }
+    /** Whether {@code node} is a tower's port node. */
+    public boolean holds(long node){return topology.towerOf(node)!=null;}
+    /** Queues, through {@code submit}, a new revision of each generator port whose account holds a compound its island lacks. */
+    public void grow(Consumer<List<WorldTopologyLedger.Edit>> submit) {
+        if(growth.isEmpty())return;
+        var waiting=List.copyOf(growth);growth.clear();
+        for(long device:waiting) {
+            var r=topology.latest().get(device);if(r==null||topology.pending(device))continue;
+            submit.accept(List.of(new WorldTopologyLedger.Edit(device,new WorldTopologyLedger.Registration(r.device(),r.spec(),Math.addExact(r.revision(),1)))));
+        }
+    }
+
+    /** What the island's tower ports took and gave over {@code start} to {@code end}, and the basin's state at a cycle tick. */
+    @Override public void booked(long island,PassiveNetwork graph,long start,long end,PassiveIntervalSolver.Result result) {
+        if(end<=start)return;
+        Map<Long,double[]> moles=null;Map<Long,Double> energy=null;Map<Long,SolidInventory> solids=null;
+        var model=coordinator.model(island);var own=model.components();
+        for(var b:result.boundaries()) {
+            if(b.kind()!=ConservativeTransport.BoundaryTransfer.Kind.EXCHANGE||topology.towerOf(b.nodeId())==null)continue;
+            if(moles==null){moles=new TreeMap<>();energy=new HashMap<>();solids=new HashMap<>();}
+            var sum=moles.computeIfAbsent(b.nodeId(),k->new double[axis.size()]);var n=PortAccounts.onWorld(island,own,axis,b.moles());for(int i=0;i<n.length;i++)sum[i]+=n[i];
+            energy.merge(b.nodeId(),b.totalEnergyJoule(),Double::sum);solids.merge(b.nodeId(),b.solids(),SolidInventory::plus);
+        }
+        if(moles!=null) {
+            Map<Long,TagSet> moved=new HashMap<>();
+            if(tagged()) {
+                for(var b:result.tagBoundaries()) {
+                    if(b.kind()!=ConservativeTransport.BoundaryTransfer.Kind.EXCHANGE||!moles.containsKey(b.nodeId()))continue;
+                    moved.merge(b.nodeId(),PortAccounts.tagsOnWorld(island,own,axis,b.kg(),tags),TagSet::plus);
+                }
+                boolean defaults=result.tagBoundaries().isEmpty();
+                if(defaults)for(var node:result.graph().reservoirs())if(node.inventory().tags()!=null){defaults=false;break;}
+                if(defaults)for(var e:moles.entrySet()){var n=e.getValue().clone();for(int i=0;i<n.length;i++)n[i]=Math.abs(n[i]);moved.put(e.getKey(),tags.defaults(n));}
+            }
+            for(var e:moles.entrySet())credit(e.getKey(),e.getValue(),energy.get(e.getKey()),solids.get(e.getKey()),moved.get(e.getKey()));
+        }
+        // The basin's state at its cycle tick: its island's slices end there.
+        var reservoirs=result.graph().reservoirs();
+        for(var node:reservoirs) {
+            var u=topology.towerOf(node.id());if(u==null||node.id()!=u.makeupGive())continue;
+            var run=run(u.id());if(end<run.nextCycle)continue;
+            for(var basin:reservoirs)if(basin.id()==u.id()){run.sample=sample(basin,model,end);break;}
+        }
+    }
+    /** Books one port's transfer into its account: a void's arrival, a generator's gift. */
+    private void credit(long port,double[] n,double joule,SolidInventory solid,TagSet tag) {
+        var u=topology.towerOf(port);var account=u.account(port);var h=u.held(account);var run=run(u.id());
+        var held=h.account().moles();double energy=h.account().energy();var stock=h.solids();var kept=tagged()?tagsOf(h):null;
+        if(!u.gives(port)) {
+            var arrived=new double[n.length];double back=0;for(int i=0;i<n.length;i++){arrived[i]=Math.max(0,-n[i]);back+=Math.max(0,n[i]);}
+            if(back>1e-12)IChemE.LOGGER.error("tower status=REVERSED unit={} port={} side=void mol={}",u.id(),account,back);
+            double came=-joule;
+            for(var c:solid.crystals()){var crystal=c.material().crystal();int i=axis.indexOf(crystal.component());arrived[i]+=c.massKg()/weights[i];came+=c.massKg()*crystal.energyOffset();}
+            var inert=solid.withoutCrystals();var taken=kept==null?null:tag!=null?tag:tags.set(new double[tags.tagCount()][axis.size()]);
+            for(int i=0;i<held.length;i++)held[i]+=arrived[i];energy+=came;stock=stock.plus(inert);if(kept!=null)kept=kept.plus(taken);
+            if(port==u.blowdownTake()&&taken!=null)run.taken+=tds(taken.kg(),water);
+        } else {
+            var given=new double[n.length];for(int i=0;i<n.length;i++)given[i]=Math.max(0,n[i]);
+            clamped+=PortAccounts.take(held,given,(i,was,g)->{overdrawn++;IChemE.LOGGER.error("tower status=OVERDRAWN unit={} port={} component={} held={} given={}",u.id(),account,i,was,g);});
+            energy-=joule;stock=stock.less(solid);if(kept!=null&&tag!=null)kept=less(kept,tag);
+            if(port==u.makeupGive())run.given+=mass(given);
+        }
+        topology.tower(u.with(account,new DesalterUnit.Held(new Account(held,energy),stock,kept==null?null:AccountTags.of(kept,h.tags(),tags))));
+        // What the makeup gave and the blowdown took since the last decision is state: a save between cycles keeps it.
+        if(port==u.makeupGive()||port==u.blowdownTake())save(run);
+    }
+
+    // ---------------- the cycle ----------------
+
+    @Override public void decide() {
+        long now=coordinator.now();
+        for(var r:List.copyOf(runs.values())) {
+            if(runs.get(r.unit)!=r)continue;
+            var u=topology.tower(r.unit);
+            if(u==null||!tower(topology.active().get(r.unit))){retire(r.unit);continue;}
+            while(r.nextCycle<=now&&portsThrough(u,r.nextCycle)){cycle(r,r.nextCycle);r.nextCycle+=CYCLE_TICKS;save(r);wake(u,r.nextCycle-CYCLE_TICKS);u=topology.tower(r.unit);}
+        }
+    }
+    private boolean portsThrough(TowerUnit u,long tick) {
+        for(long port:u.ports()){Long island=owner.apply(port);if(island!=null&&!coordinator.through(island,tick))return false;}
+        return true;
+    }
+    /** Each port island acts on its new plan from the cycle's tick (a port island never certifies, as a boiler's). */
+    private void wake(TowerUnit u,long tick) {
+        var seen=new HashSet<Long>();
+        for(long port:u.ports()){Long island=owner.apply(port);if(island!=null&&seen.add(island))coordinator.movedAt(island,tick);}
+    }
+    private void cycle(Run r,long tick) {
+        var u=topology.tower(r.unit);var spec=topology.active().get(r.unit).spec();var tower=spec.tower();
+        u=move(u,TowerUnit.Account.MAKEUP,TowerUnit.Account.GIVE);u=move(u,TowerUnit.Account.BLOWDOWN,TowerUnit.Account.OUT);topology.tower(u);
+        var sample=r.sample;var last=controls.last(r.unit);
+        // A decision needs the basin's state at this tick: its island held or gone, the rates in force stand.
+        if(sample==null||sample.tick()!=tick||last!=null&&last.tick()>=tick)return;
+        double density=sample.density()>0?sample.density():1000,cycle=time.seconds(CYCLE_TICKS);
+        boolean held=mass(u.held(TowerUnit.Account.OUT).account().moles())>HELD_CYCLES*cycle*TowerLaws.mostBlowdown(tower);
+        var d=controls.decide(r.unit,tower,spec.towerTarget(),sample,new TowerControls.Booked(r.given/density,r.taken),cycle,r.makeupLine,held);
+        r.makeup=d.makeup();r.blowdown=d.blowdown();r.alarms=d.alarms();r.given=0;r.taken=0;
+    }
+    /** Moves account {@code from} whole into account {@code to}. */
+    private TowerUnit move(TowerUnit u,TowerUnit.Account from,TowerUnit.Account to) {
+        var a=u.held(from);if(a.empty())return u;var b=u.held(to);
+        var moles=b.account().moles();var add=a.account().moles();for(int i=0;i<moles.length;i++)moles[i]+=add[i];
+        AccountTags kept=null;
+        if(tagged()&&(a.tags()!=null||b.tags()!=null))kept=AccountTags.of(tagsOf(b).plus(tagsOf(a)),b.tags()!=null?b.tags():a.tags(),tags);
+        var sum=new DesalterUnit.Held(new Account(moles,b.account().energy()+a.account().energy()),b.solids().plus(a.solids()),kept);
+        return u.with(to,sum).with(from,DesalterUnit.Held.empty(moles.length));
+    }
+    /** A tower no longer registered leaves with its accounts, booked as destroyed. */
+    private void retire(long id){topology.removeTower(id);controls.forget(id);runs.remove(id);}
 }

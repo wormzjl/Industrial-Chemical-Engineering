@@ -16,7 +16,7 @@ import java.util.*;
  * The cooling towers' makeup and blowdown facts section (steam generation batch, WP7; appended to {@link FactsSection#ALL}
  * after {@link BoilerFacts}, inside facts schema 37: a record that ends before it reads no tower units). One field, the tower
  * units by identity, each its identity, its four ports' identities (makeup in, makeup give, blowdown take, blowdown out) and its
- * two accounts in {@link TowerUnit.Account} order (the account, its inert solids and its tags by id).
+ * four accounts in {@link TowerUnit.Account} order (the account, its inert solids and its tags by id).
  */
 final class TowerFacts implements FactsSection {
     @Override public void write(Fields f,WorldTopologyLedger.Snapshot s) {

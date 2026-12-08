@@ -110,8 +110,9 @@ class FluidFactsCompatTest {
                 new WorldTopologyLedger.Edit(port,new WorldTopologyLedger.Registration(feed,new FluidDeviceSpec(1,330,260000,FluidDeviceSpec.nitrogen(CATALOG).composition()),0))),port+1,null);
         // Facts schema 7: a tower's bank and control on a basin; schema 37 appended (steam generation batch, WP7): its blowdown target, 800 mg/kg.
         var tower=CoolingTower.induced(8,2,3,2).withControl(CoolingTower.Mode.TARGET_TEMPERATURE,.4,299);
-        world.place(50,64,0,Kind.RESERVOIR,Direction.EAST,new FluidDeviceSpec(tower.basinVolume(),298.15,101325,
+        long basin=world.place(50,64,0,Kind.RESERVOIR,Direction.EAST,new FluidDeviceSpec(tower.basinVolume(),298.15,101325,
             FluidDeviceSpec.water(CATALOG).composition(),SlurryFeed.NONE,CoolingTower.BASIN_DEPTH,true).withTower(tower).withTowerTds(800e-6),.05);
+        towerUnit(world,basin);
         world.runTo(800);
         shafts(world);
         world.runTo(820);
@@ -256,6 +257,39 @@ class FluidFactsCompatTest {
                 .withContents(new DesalterUnit.Held(new com.wormzjl.icheme.science.plant.column.ColumnCycle.Account(held,-1.0e9),none,new AccountTags(new TreeMap<>(Map.of("dissolved_salts",heldSalt,"hardness",heldHard)))))
                 .withScale(.25).withHeatLeft(1.5e6);
         world.ledger.boiler(unit);
+    }
+    /**
+     * A tower's makeup and blowdown unit (facts schema 37 appended, steam generation batch WP7): its four hidden port devices
+     * in the port lane beside the basin, and accounts that hold makeup water with its hardness and blowdown water with its
+     * dissolved salts. The image {@code schema-37-towers} holds it.
+     */
+    private static void towerUnit(EventPathWorld world,long basin) {
+        var ids=new long[4];var faces=List.of(Direction.EAST,Direction.WEST,Direction.EAST,Direction.WEST);var kinds=List.of(Kind.VOID,Kind.GENERATOR,Kind.VOID,Kind.GENERATOR);
+        for(int k=0;k<4;k++) {
+            long id=world.ledger.nextIdentity();var cell=new PhysicalFluidTopology.Position(EventPathWorld.DIM,60+k,64,0).withLane(PhysicalFluidTopology.PORT_LANE);
+            var device=PhysicalFluidTopology.Device.builder(id,cell,kinds.get(k),faces.get(k),new com.wormzjl.icheme.science.fluid.network.PipeResistance.Geometry(1,.1,com.wormzjl.icheme.science.fluid.network.PipeResistance.DEFAULT_ROUGHNESS_METRES,0),com.wormzjl.icheme.science.fluid.network.FlowControl.ControlValve.converter())
+                    .ports(List.of(new PhysicalFluidTopology.Port(cell,faces.get(k),PassiveNetwork.PhasePort.BULK))).build();
+            world.registry.submit(List.of(new WorldTopologyLedger.Edit(id,new WorldTopologyLedger.Registration(device,new FluidDeviceSpec(1,298.15,k%2==0?TowerCut.VOID_PRESSURE:TowerCut.GENERATOR_PRESSURE,FluidDeviceSpec.water(CATALOG).composition()),0))),id+1,null);
+            ids[k]=id;
+        }
+        world.runTo(world.ledger.onlineTick()+20);
+        var list=world.model.components();int water=list.indexOf("Water");var none=com.wormzjl.icheme.science.fluid.state.SolidInventory.EMPTY;
+        double[] makeup=new double[list.size()],hard=new double[list.size()],out=new double[list.size()],salt=new double[list.size()];
+        makeup[water]=2500;hard[water]=.005;out[water]=1200;salt[water]=.012;
+        var unit=TowerUnit.empty(basin,ids[0],ids[1],ids[2],ids[3],list.size())
+                .with(TowerUnit.Account.MAKEUP,new DesalterUnit.Held(new com.wormzjl.icheme.science.plant.column.ColumnCycle.Account(makeup,-7.1e7),none,new AccountTags(new TreeMap<>(Map.of("hardness",hard)))))
+                .with(TowerUnit.Account.OUT,new DesalterUnit.Held(new com.wormzjl.icheme.science.plant.column.ColumnCycle.Account(out,-3.4e7),none,new AccountTags(new TreeMap<>(Map.of("dissolved_salts",salt)))));
+        world.ledger.tower(unit);
+    }
+    /** The tower units (facts schema 37, WP7): by unit, its four ports, then each account in order, its moles, energy and tags by id. */
+    private static String towerUnits(WorldTopologyLedger.Snapshot world) {
+        var text=new StringBuilder();
+        for(var u:new TreeMap<>(world.towers()).values()) {
+            if(text.length()>0)text.append(';');
+            text.append(u.id()).append('=').append(u.makeupIn()).append(',').append(u.makeupGive()).append(',').append(u.blowdownTake()).append(',').append(u.blowdownOut());
+            for(var h:u.accounts())text.append('|').append(Arrays.toString(h.account().moles())).append('@').append(h.account().energy()).append(h.tags()==null?"":h.tags().totals().toString());
+        }
+        return text.toString();
     }
     /** Each tower's blowdown target, kg/kg, by vessel (facts schema 37 appended, steam generation batch WP7). The image {@code schema-37-towers} holds one at 800 mg/kg. */
     private static String towers(WorldTopologyLedger.Snapshot world) {
@@ -1699,6 +1733,8 @@ class FluidFactsCompatTest {
                 // An image written before the boilers section (steam generation batch, WP3) reads no boiler unit.
                 assertEquals(expected.getProperty("boilers",""),boilers(ledger),folder+": boiler units");
                 // An image written before the towers' blowdown target (steam generation batch, WP7) reads the default, 550 mg/kg, on every tower.
+                // An image written before the tower units (steam generation batch, WP7) reads none.
+                assertEquals(expected.getProperty("towerUnits",""),towerUnits(ledger),folder+": tower units");
                 if(expected.getProperty("towers")!=null)assertEquals(expected.getProperty("towers"),towers(ledger),folder+": tower blowdown targets");
                 else for(var r:ledger.active().values())if(r.spec().tower()!=null)assertEquals(com.wormzjl.icheme.science.fluid.network.TowerLaws.TDS_DEFAULT,r.spec().towerTarget(),folder+": tower "+r.device().id()+" reads the default target");
                 long vessels=rebuilt.checkpoint().islands().stream().flatMap(e->e.snapshot().graph().reservoirs().stream()).filter(n->n.kind()==PassiveNetwork.NodeKind.RESERVOIR).count();
@@ -1743,6 +1779,7 @@ class FluidFactsCompatTest {
         props.setProperty("buffers",buffers(loaded.world().orElseThrow()));
         props.setProperty("boilers",boilers(loaded.world().orElseThrow()));
         props.setProperty("towers",towers(loaded.world().orElseThrow()));
+        props.setProperty("towerUnits",towerUnits(loaded.world().orElseThrow()));
         props.setProperty("vessels",Long.toString(contents(loaded.checkpoint()).values().stream().filter(v->v instanceof PassiveNetwork.Inventory).count()));
         props.setProperty("rigid",Long.toString(rigid(loaded.checkpoint())));
         props.setProperty("vacuumPumps",vacuumPumps(loaded.world().orElseThrow()));

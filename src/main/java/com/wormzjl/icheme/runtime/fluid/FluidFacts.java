@@ -473,6 +473,11 @@ final class FluidFacts {
     }
     /** {@code boilers}: the boiler units whose cycle state ({@link BoilerUnit.State}) is kept, after the desalters' (state format 57, steam generation batch WP3). */
     static byte[] topologyState(List<WorldTopologyLedger.Event> events,Map<Long,ColumnUnit> columns,Map<Long,ShaftUnit> shafts,Map<Long,WorldTopologyLedger.Registration> active,Map<Long,DesalterUnit> desalters,Map<Long,BoilerUnit> boilers) {
+        return topologyState(events,columns,shafts,active,desalters,boilers,Map.of());
+    }
+    /** {@code towers}: the tower units whose cycle state ({@link TowerUnit.State}) is kept, after the boilers' (state format 57, steam generation batch WP7). */
+    static byte[] topologyState(List<WorldTopologyLedger.Event> events,Map<Long,ColumnUnit> columns,Map<Long,ShaftUnit> shafts,Map<Long,WorldTopologyLedger.Registration> active,Map<Long,DesalterUnit> desalters,Map<Long,BoilerUnit> boilers,Map<Long,TowerUnit> towers) {
+        var cooling=new ArrayList<TowerUnit>();for(var u:towers.values())if(u.state()!=null)cooling.add(u);cooling.sort(Comparator.comparingLong(TowerUnit::id));
         var boiling=new ArrayList<BoilerUnit>();for(var u:boilers.values())if(u.state()!=null)boiling.add(u);boiling.sort(Comparator.comparingLong(BoilerUnit::id));
         var cycles=new ArrayList<DesalterUnit>();for(var u:desalters.values())if(u.state()!=null)cycles.add(u);cycles.sort(Comparator.comparingLong(DesalterUnit::id));
         var states=new ArrayList<ColumnUnit>();for(var u:columns.values())if(u.state()!=null)states.add(u);states.sort(Comparator.comparingLong(ColumnUnit::id));
@@ -490,14 +495,17 @@ final class FluidFacts {
         }).list(states,(q,u)->columnState(q.count(u.id()),u.state()))
           .list(speeds,(q,u)->shaftState(q.count(u.id()),u.state())).list(held,(q,id)->q.count(id))
           .list(cycles,(q,u)->desalterState(q.count(u.id()),u.state()))
-          .list(boiling,(q,u)->boilerState(q.count(u.id()),u.state())));
+          .list(boiling,(q,u)->boilerState(q.count(u.id()),u.state()))
+          .list(cooling,(q,u)->towerState(q.count(u.id()),u.state())));
     }
     static byte[] events(List<WorldTopologyLedger.Event> events){return topologyState(events,Map.of());}
     /**
      * A topology unit's state: its events, the column states that validate (one that does not is dropped: that unit solves
      * again), the shaft drivers' speeds (W3), and the identities of its held devices and shaft parts.
      */
-    record TopologyState(List<WorldTopologyLedger.Event> events,Map<Long,ColumnUnit.State> columns,Map<Long,ShaftUnit.State> shafts,Set<Long> held,Map<Long,DesalterUnit.State> desalters,Map<Long,BoilerUnit.State> boilers) {}
+    record TopologyState(List<WorldTopologyLedger.Event> events,Map<Long,ColumnUnit.State> columns,Map<Long,ShaftUnit.State> shafts,Set<Long> held,Map<Long,DesalterUnit.State> desalters,Map<Long,BoilerUnit.State> boilers,Map<Long,TowerUnit.State> towers) {
+        TopologyState(List<WorldTopologyLedger.Event> events,Map<Long,ColumnUnit.State> columns,Map<Long,ShaftUnit.State> shafts,Set<Long> held,Map<Long,DesalterUnit.State> desalters,Map<Long,BoilerUnit.State> boilers){this(events,columns,shafts,held,desalters,boilers,Map.of());}
+    }
     static TopologyState topologyState(byte[] data,int offset,int length) {
         return readState(data,offset,length,"state of the topology unit",f->{
             var events=f.list(List.<WorldTopologyLedger.Event>of(),q->{
@@ -535,7 +543,11 @@ final class FluidFacts {
             var boilers=new HashMap<Long,BoilerUnit.State>();
             for(var entry:f.list(List.<Map.Entry<Long,BoilerUnit.State>>of(),q->{long id=q.count(0);return new AbstractMap.SimpleEntry<>(id,boilerState(q));}))
                 if(entry.getValue()!=null&&boilers.put(entry.getKey(),entry.getValue())!=null)throw new IllegalArgumentException("Invalid saved topology state: duplicate boiler unit "+entry.getKey());
-            return new TopologyState(events,columns,shafts,Set.copyOf(held),Map.copyOf(desalters),Map.copyOf(boilers));
+            // State format 57 (WP7): each tower unit's cycle state, after the boilers'; one that does not validate is dropped.
+            var towers=new HashMap<Long,TowerUnit.State>();
+            for(var entry:f.list(List.<Map.Entry<Long,TowerUnit.State>>of(),q->{long id=q.count(0);return new AbstractMap.SimpleEntry<>(id,towerState(q));}))
+                if(entry.getValue()!=null&&towers.put(entry.getKey(),entry.getValue())!=null)throw new IllegalArgumentException("Invalid saved topology state: duplicate tower unit "+entry.getKey());
+            return new TopologyState(events,columns,shafts,Set.copyOf(held),Map.copyOf(desalters),Map.copyOf(boilers),Map.copyOf(towers));
         });
     }
     static List<WorldTopologyLedger.Event> events(byte[] data,int offset,int length){return topologyState(data,offset,length).events();}
@@ -560,6 +572,24 @@ final class FluidFacts {
          .list(s.salts()==null?List.<BoilerUnit.Sample>of():List.of(s.salts()),FluidFacts::boilerSample)
          .f64(s.feed()).f64(s.firing()).f64(s.fuel()).f64(s.out()).f64(s.in())
          .list(s.logs(),(q,e)->{q.name(e.nozzle()).i64(e.start()).i64(e.end()).bool(e.arrival()).doubles(e.moles()).f64(e.energy());solids(q,Solid.of(e.solids()));tags(q,e.tags()==null?null:e.tags().byId());q.f64(e.mass());});
+    }
+    /**
+     * A tower unit's cycle state (WP7, state format 57): its next cycle's tick; the makeup and blowdown rates in force; the
+     * basin's sample at the last decision (a list of none or one: tick, seconds, liquid volume, liquid water, dissolved solids,
+     * density); the makeup given and the dissolved solids taken since.
+     */
+    private static void towerState(Fields f,TowerUnit.State s) {
+        var x=s.sample();f.i64(s.nextCycle()).f64(s.makeup()).f64(s.blowdown())
+         .list(x==null?List.<TowerControls.Sample>of():List.of(x),(q,v)->q.i64(v.tick()).f64(v.seconds()).f64(v.liquidVolume()).f64(v.liquidWater()).f64(v.salts()).f64(v.density()))
+         .f64(s.given()).f64(s.taken());
+    }
+    /** A tower unit's cycle state, or null where it does not validate (dropped: the unit starts its cycles again). */
+    private static TowerUnit.State towerState(Record f) {
+        long next=f.i64(0);double makeup=f.f64(Double.NaN),blowdown=f.f64(Double.NaN);
+        var sample=f.list(List.<TowerControls.Sample>of(),q->new TowerControls.Sample(q.i64(0),q.f64(Double.NaN),q.f64(Double.NaN),q.f64(Double.NaN),q.f64(Double.NaN),q.f64(Double.NaN)));
+        double given=f.f64(Double.NaN),taken=f.f64(Double.NaN);
+        if(sample.size()>1)return null;
+        try{return new TowerUnit.State(next,makeup,blowdown,sample.isEmpty()?null:sample.getFirst(),given,taken);}catch(RuntimeException invalid){return null;}
     }
     private static void boilerSample(Fields q,BoilerUnit.Sample x){q.i64(x.tick()).f64(x.value()).f64(x.decision()).f64(x.drawn());}
     /** A boiler unit's cycle state, or null where it does not validate (dropped: the unit starts its cycles again). */
@@ -994,8 +1024,8 @@ final class FluidFacts {
             towers.put(u.id(),u);
         }
         var ports=new HashSet<Long>();
-        // A tower's four hidden ports stay with it (WP7).
-        for(var u:towers.values())ports.addAll(u.ports());
+        // A tower's four hidden ports stay with it while it is a tower (WP7); a gone tower's ports leave with it.
+        for(var u:towers.values())if(TowerCut.tower(registrations.get(u.id())))ports.addAll(u.ports());
         for(var u:columns.values())for(var s:u.stations())if(s.device()!=0)ports.add(s.device());
         // A fluid converter's ports stay with it (schema 24).
         var converters=new HashMap<Long,ConverterUnit>();for(var u:world.converters){converters.put(u.id(),u);if(u.drain()!=0)ports.add(u.drain());if(u.fill()!=0)ports.add(u.fill());}
