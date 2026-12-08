@@ -21,6 +21,8 @@ sections 7.5 and 3.1a), each awaiting the owner. Q8 decided: A.
     the control system, formats, the simulator and the tutorial;
   - the effects on other water users;
   - the owner decisions, the work packages, what is ruled out, and the papers for the owner to fetch.
+- [BUILD_REVIEW.md](BUILD_REVIEW.md): the build, one section per work package (counters, premises read, moved references,
+  tests).
 
 ## History
 
@@ -129,6 +131,10 @@ sections 7.5 and 3.1a), each awaiting the owner. Q8 decided: A.
     3600 mg/kg marked an assumption.
 - 2026-12-08: the owner took Q8 A: the tags' index on the ground is linear in their moles; the pH term (B) joins the
   ruled-out list.
+- 2026-12-08: WP1 built on `claude/steam-wp1-a05581` (`a7567d646` to `626ba3147`): the water tags `hardness` and
+  `dissolved_salts`, `minecraft:water`'s contents on converters and the intake, the free water's hardness, dissolved
+  salts, TDS and conductivity readings, the closed bicarbonate pH law; on the owner's word, state format 57 names its
+  tags (no reader for 56) and the hold captures were written again. Review in `BUILD_REVIEW.md`, WP1.
 
 ## Code areas (planned)
 
@@ -148,7 +154,7 @@ sections 7.5 and 3.1a), each awaiting the owner. Q8 decided: A.
 
 - The owner's answers: Q7 (pre-existing: hot neutral water under the acid chloride onset) and the
   `hardness_in_water` record.
-- The build: WP1 to WP12 (plan sections 8 and 8a), on a batch branch.
+- The build: WP2 to WP12 (plan sections 8 and 8a), on a batch branch; WP1 built (`BUILD_REVIEW.md`), not merged.
 - The soil's anchors to read at their sources: the USGS salinity classes and the USDA soil reaction classes (plan
   section 10).
 - Two papers (plan section 10) to put κ on data.

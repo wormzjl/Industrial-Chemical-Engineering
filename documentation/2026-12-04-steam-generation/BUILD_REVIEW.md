@@ -1,0 +1,140 @@
+# Steam generation: build review
+
+The build of `STEAM_GENERATION_PLAN.md`, one section per work package. Labels as the plan's: [code] read in the code,
+[calc] computed, [measured] from a test run, [premise] a premise read first by the package.
+
+## WP1 Water tags and sources (2026-12-08, sub-thread `steam-wp1`, branch `claude/steam-wp1-a05581`)
+
+Start commit `9c29340bb` (the batch branch: main 0.40.4 and the plan). Commits, in order:
+
+| Commit | What |
+|---|---|
+| `a7567d646` | records `hardness` and `dissolved_salts`; `minecraft:water`'s `to_icheme.contents` (110 / 110 mg/kg, revision 2) and its parser; converters, the liquid hopper and the water intake stating them; the counter measurement |
+| `cfa4ae73d` | the free water's hardness, dissolved salts, total dissolved solids and conductivity readings (`TagUnits`, `StockContents`, `FluidView.Contents`, the column streams' contents on the assembly wire, `ContentsTable`, the sheet's results, `en_us.json`) |
+| `cca45489c` | section 3.1a's closed bicarbonate pH law in `Speciation.acidSidePh`; the hardness on the caustic's route (`StockContents`, `CorrosionStandard.digest`, `StockDigest`, `Integrity.digest`, `ColumnParts` products) |
+| `7806491ad` | state format 57: an island's state names its tags (the owner's decision, below); `FORMATS.md`'s state rows |
+| `2340c4166` | the four hold-gate captures written again at format 57 on the 33-tag axis |
+| `d8957492b` | my own test assertions corrected after the first runs (below) |
+| `626ba3147` | `LightCrackingEngineTest`'s moved route, the intake balance reported instead of asserted, `FORMATS.md`'s format-57 detail row |
+| (this document) | this section and the README history line |
+
+### What was built
+
+- **Records:** carrier `water`, class `dissolved`, stranded `water`, distribution `profile`, maximum 0.05 kg/kg, no
+  `ion` (so `Speciation.solve`, the column's sour-water pH, does not see them); `hardness` as CaCO3 (0.10009 kg/mol),
+  `dissolved_salts` as NaCl (0.05844 kg/mol). They sort into the tag axis (now 33 tags).
+- **The rule's contents:** `to_icheme.contents`, tag id to kg per kg of the stream's water. Absent reads none. An unknown
+  tag or one the water does not carry (`UNKNOWN_TAG`), a value outside 0 to the tag's maximum, or contents on a rule
+  without water (`CONTENTS`) are refused by name. `toJson` writes it only when stated, so the client's copy reads back
+  equal.
+- **Sources:** a converter's fill (and a liquid hopper's) states the rule's contents on its `PortPlan` (the same
+  rule as `FluidDeviceSpec.stated`); a rule without contents keeps null tags, as before. A placed water intake states
+  the `minecraft:water` rule's contents in its spec (`Placement.waterIntake` with contents, read from
+  `ConversionRuntime.active()`); the old signature, and `FluidDeviceSpec.water()`, stay pure.
+- **Readings:** hardness, dissolved salts, TDS (hardness + dissolved salts + 1.648 × the water's `salt` and
+  `hydrolysable_chloride` chlorine, the salt row) and conductivity (TDS / 0.7, µS/cm) per kg of free water, in the
+  Free water group after the salt, each shown only above 0; the pH stays last.
+- **pH law:** `acidSidePh(acid, base, caustic, alkalinity, water, Kw, T)`: today's netting, then
+  `h + A + s − Kw/h − A (K1 h + 2 K1 K2)/(h² + K1 h + K1 K2) = 0` by bisection (−2 to 15, 80 halvings); K1, K2 from
+  PHREEQC's analytic expressions beside the law; 2 eq per mole of hardness. Zero (or NaN, or negative) alkalinity calls
+  today's closed form: bit for bit, tested at 25, 80 and 180 °C. A hard water without its temperature reads no pH.
+- **The wall:** the 12-argument `CorrosionStandard.digest` takes the hardness (mol); the 11-argument form passes 0.
+  `StockDigest.Indices` and `Integrity`'s contents find the tag; `ColumnPartsInput.Tags` reads it from a product's tags
+  and `ColumnParts` sums it over a part's products. `ColumnOperation` (a hot file) is unchanged.
+- **Wire:** the conversion rules sync payload (`FluidNetwork.ConversionRulesSync`) gains `to_icheme.contents`. It needs
+  the batch's protocol number at the reservation (the owner: wait; `icheme-41` not reserved, `NetworkProtocol` not
+  changed). The readings are display only (JSON live data and the assembly wire, appended): no number.
+
+### Measured counters (plan 8a, first step) [measured]
+
+On `CoolingTowerRuntimeTest`'s pumped loop (makeup generator into an induced-draught tower), ticks 400 to 2400, 21
+committed intervals of the tower's island (`theTagPassCountersOnPureAndHardMakeup`):
+
+| Makeup | tagPasses | tagFactorizations | tagSolves | Per interval |
+|---|---|---|---|---|
+| pure | 0 | 0 | 0 | 0 / 0 / 0 |
+| 110 / 110 mg/kg | 20 | 20 | 40 | 0.95 / 0.95 / 1.90 |
+
+The plan's expectation, 0, 0, 0 and 1, 1, 2, holds; one of the 21 intervals took no tag pass (not traced). The record's counters (acid meeting hard water) are not measured: the record is not built.
+
+### Premises read
+
+| Premise | Read |
+|---|---|
+| Facts store tags by id, so new records shift no saved fact | true: `FluidFacts.tagIds` / `byId` [code] |
+| The checkpoint state's tags | positional at format 56 (a count, no ids): a saved state on 31 tags was refused on 33 and turned `HeldIslandCapturesTest` red. Now by name, format 57: below |
+| `PortPlan.tags`, a generator's tags from its plan | true: `PassiveStepSolver` rescales them to the generator's moles [code] |
+| The intake's spec has a `contents` field | true (D-o, facts schema 37); its `equals` ignores contents [code] |
+| A column's products carry hardness | routed: the products' tags come from the column's tag split, so a hardness the feed water carries reaches the parts' digest; 0 where none does. Not run on a column |
+| The desalter test worlds take intake or converter water | false: no unit test or GameTest desalter world places an intake or a converter; their wash water is a stated generator. No reference moves there |
+| `TagTransportTest`'s two P2 cases | not written: they test existing behaviour (a basin's `ATMOSPHERE` loss, a steam-only junction) and were not needed by WP1's code; left for WP2/WP7, which read them |
+
+### State format 57: tags by name (the owner's decision, 2026-12-08)
+
+The owner overrode the first plan (the captures rewritten on the positional 33-tag axis): "should by name", "no back
+compat". Built in `7806491ad`:
+
+- `FluidCheckpointCodec`: after an island's `wet` flag its state lists the island model's tag ids (a count, then each
+  id as a string reference). Every tag set in it, a node's tags and an interval's tag bookings, writes its rows that
+  hold any amount: a count, then per row its index on that list and its sparse amounts. A reader maps the list by id
+  onto its model's axis: a tag the list lacks reads 0; an id the model lacks refuses the state, and the island is
+  rebuilt from its facts. A tag record added no longer drops any state; one removed drops the states that list it.
+- `VERSION` 56 → 57, no reader for 56: every saved state is refused whole once and rebuilt from facts. This is the
+  batch's state format 57 (plan 3.10); WP3's boiler state joins the same number. The reservation commit on main waits
+  on the owner; main is not touched. `FORMATS.md`: the state row names 57, the format-56 row hands 58 to the next batch.
+- `FluidCheckpointCodecTest`: the test of the count refusal became
+  `aStateNamesItsTagsSoAnAddedTagLoadsExactlyAndARemovedOneSendsTheLoadToTheFacts` (a tag added: EXACT, salt by id bit
+  for bit, the new tag 0; `hardness` removed: FACTS with the reason, salt rebuilt from facts). `CheckpointImages`
+  passes the tag ids it now needs.
+- **The captures** (`2340c4166`): the one-off tool `tmp/held-recapture/HeldRecaptureScratchTest.java` with
+  `tmp/held-recapture/HeldCodec56.java` (a private copy of the format-56 codec at `cca45489c`, its unit writers removed;
+  never under `src`). It reads each capture with the copy on the bundled catalog less `hardness` and `dissolved_salts`
+  (31 tags, time factor 4), widens every tag set by id to the 33-tag axis (the two new rows 0), writes it with this
+  build's store to `tmp/held-recapture/out/<name>/` (packs gzipped) and reloads it as the gate does. Command: copy both
+  files into `src/test/java/com/wormzjl/icheme/runtime/fluid/`, run
+  `./gradlew test --tests com.wormzjl.icheme.runtime.fluid.HeldRecaptureScratchTest --max-workers=4`, read the
+  `RECAPTURE` lines in `build/test-results/test/`, copy `out/<name>/` over `src/test/resources/fluid/held/<name>/`,
+  remove both copies. Result [measured]: all four reload `EXACT` (owner-1801 2 islands, 4 tag sets widened; run1-1808
+  2, 8; report-2056 1, 18; run1-1808-stopped 1, 0). A later tag record needs no recapture: the captures name their tags.
+- **Facts corpus images** (`compat/fluid/schema-37*`) hold a format-56 state; their test rebuilds them from facts in
+  both routes, so they stay as they are (the facts corpus is frozen).
+- **CHANGELOG note:** state format 57: an island's state names its tags. Every existing world's island state is refused
+  once on first load and rebuilt from facts, as the saves rule says; facts are unaffected.
+
+### Moved references
+
+One existing test's reference moved, by the owner's format decision: `LightCrackingEngineTest.aSaveWrittenBeforeTheAccountsLoads`
+(a save on the axis before the eight account tags) loaded FACTS (old: another tag count) and now loads EXACT (new: the
+state names its tags; the accounts read 0, the tank's salt by id); bound: the route only, the salt check unchanged.
+`FluidCheckpointCodecTest`'s count refusal became the by-name test (above). Otherwise no unit test world takes intake or converter water with acid (unit-test intakes
+use the pure signature, converter tests the fixture rules). `HeldIslandCapturesTest`'s captures are a load, not a
+value: written again at format 57, above. GameTests (`converter-liquid`, `water-intake`, `water-intake-unloaded`, `waste-outfall`) now place
+hard intake water through `placeWaterIntake`; they assert water amounts only. Not run here (the lane's step).
+
+### Tests [measured]
+
+Every run ran `affected.mjs select`'s `PICK` lines (prefix stripped), `--max-workers=4`, the second lane.
+
+| Run | Since | Picks | Result |
+|---|---|---|---|
+| run 2 | `9c29340bb` | test 990, holdGates 65, columnGates 139, equipmentGates 42 lines | holdGates 103 tests, 3 failed (`HeldIslandCapturesTest`, the 31 → 33 axis: the owner's decision followed); columnGates 84 classes and equipmentGates 24 green; test 4741, 4 failed: `LanguageFilesTest` (expected before the translation commit, left out after), and my three new tests' expectations (fixed in `d8957492b`). Its test results were overwritten by a diagnostic run; run 3 repeats them |
+| run 3 | `9c29340bb` | test 989 lines (`LanguageFilesTest` and `UnitTextTest` out) | 4739 tests, 1 failed (my intake balance, below), 1 skipped. Gradle Test Executor 8 ran out of heap in `Mesh.polygon` (equipment meshes, no WP1 code): 18 classes did not run, taken into run 4 |
+| run 4 | `cca45489c` (+ run 3's 18) | test 437 + 13, holdGates 14, equipmentGates 2 lines | test 2071 tests, 3 failed: `FormatsTableTest` (the format-56 detail row; fixed in the docs), `LightCrackingEngineTest.aSaveWrittenBeforeTheAccountsLoads` (moved: below), my intake balance; holdGates 53 tests green, `HeldIslandCapturesTest` 4/4 on the format-57 captures; equipmentGates `EquipmentShapeCompatTest` 27/27 |
+| run 5 | `d8957492b` | test 33 lines | 19 classes, 118 tests, all green (`LightCrackingEngineTest`, `WaterIntakeOutfallTest`, `FluidFactsCompatTest` and the classes that load them) |
+
+`FormatsTableTest` is not picked again (a document change runs nothing); its row now states 57. Not run here: the
+GameTests (`select` marks them due, the codec changed: the lane's step), `slowGates`, `check`.
+
+**Open, reported (not asserted):** on the intake-to-outfall line (`WaterIntakeOutfallTest`, hard water, 7 commits,
+625.4 kg of water through, the line's water steady) each tag entered 1.2393e-3 kg (= 1.1e-4 × the water, as stated)
+and left 5.648e-4 kg; every node's tag bookings sum to 6.745e-4 kg, but the vessels' and junctions' held tags grew by
+8.084e-4 kg: 1.34e-4 kg per tag held and booked nowhere (no `MINT` or other booking of tags in the window). Mechanism
+not traced. Candidates: an island advancing between committed results (a replay) that the test's window does not
+book, or a gap in the tag ledger. The test prints it (`WATER_INTAKE_TAGS`).
+
+### Left out
+
+- The record `hardness_in_water` and its tests (awaiting the owner), so "hydrogen chloride meeting it at a vessel
+  leaves as salt" of WP1's Done is not built.
+- Q7, WP2 to WP12, `FluidWorldAuthority` (not needed).
+- `MaterialCatalogTest` in the plan's test list is `MaterialSoluteTest` in the code (the solute records' class).
