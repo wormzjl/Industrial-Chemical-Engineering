@@ -5176,7 +5176,7 @@
   "tutorial.icheme.guide.steam": "Steam",
   "tutorial.icheme.guide.steam.water": "Intake water carries {hardness:hardness} and dissolved salts. Boiling sends pure steam away, so what was dissolved stays behind and grows stronger.",
   "tutorial.icheme.guide.steam.boiler": "Build a shell boiler from the constructor. Pipe water to its feedwater inlet and give its heater coal, fuel or power.",
-  "tutorial.icheme.guide.steam.steam": "Pipe its steam outlet to a header and open its page: the drum holds its set pressure at {saturation:saturation}, above the delivery pressure.",
+  "tutorial.icheme.guide.steam.steam": "Pipe its steam outlet to a header and open its page: the drum pressure holds at its set, at {saturation:saturation}, above the delivery pressure.",
   "tutorial.icheme.guide.steam.blowdown": "Salts the steam leaves behind are drained as {blowdown:blowdown}. Move the target: higher {cycles:cycles} save water and heat but scale the drum sooner.",
   "tutorial.icheme.guide.steam.scale": "Hardness settles on the hot wall as {scale:scale}, and the metal under it runs hotter. Returning {condensate:condensate}, which holds no salts, slows it.",
   "tutorial.icheme.guide.steam.kettle": "A kettle in steam service boils water with a hot process stream, not a fire. Its bypass and its drum pressure set its duty.",
