@@ -5,36 +5,40 @@ its line), **arithmetic**, **toy** (the script of section 4) or **candidate** (n
 
 ## Summary
 
-**Decisions asked of the owner** (options in section 9):
+**Decisions asked of the owner** (options in section 9). Only the first is needed now:
 
-1. Whether to take step 0: three diagnostics counters and one 200-seed quick check of three forms.
-2. The row: a plain minimum (exact, with a corner) or a smooth one (no corner; flow up to 1 % under the target).
-3. A moved result: a throttled line follows the velocity cap's law in every state.
-4. A pressure valve and a flow valve in one series: keep "lower target wins", decided at the solve's start.
+1. Step 0: a flow-valve option in the hold-fuzz harness and three counters, then 200 seeds on today's code. No solver change.
+2. At the build: the row as a plain minimum (exact, with a corner) or a smooth one (no corner, flow under the target).
+3. At the build: a moved result, a throttled line follows the velocity cap's law in every state.
+4. At the build: a pressure valve and a flow valve in one series keep today's pair of modes.
 
 **What is proposed.** A flow valve that regulates gets one row in place of two modes:
 "its drop is 0, or its flow is on the target". The drop stays an unknown, as today. One start rule goes with it: the
 valve's start point is on the branch that today's reopening test picks.
 
 **What it is for.** Today a pass converges with the valve open or regulating, the mode changes, and a new pass starts.
-Section 5 lists the rules that guard that change; most record a hold or a failed pass. With one row, a pass that states
-a target the line cannot reach has a root (the valve open), where today it has none.
+Section 5 lists the rules that guard that change. Their comments name at least ten fixes in eight batches between
+2026-11-11 and 2026-12-04, most of them a hold. With one row, a pass that states a target the line cannot reach has a root (the valve open), where today it
+has none.
 
-**What the toy check shows** (4 unknowns, section 4; it decides no cost):
+**What the toy check shows** (2 to 4 unknowns, section 4; it decides no cost). It changed the row three times:
 
-- A valve set to 60 kg/s behind a set-flow pump that passes 50.9: today's regulating row converges at a discharge of
-  -441.6 bar. The one row ends at 50.9 kg/s with the valve open. With a damped Newton its pressures stay above 3.9 bar;
-  with full steps one iterate reaches -44 bar. The start rule is therefore part of the proposal.
-- A column outlet whose open line passes 147 kg/s, set to 5.46: from the start rule's point the row is solved in 0
-  iterations. From a closed start a damped Newton stays under 7.2 kg/s; full steps go far past the open line.
-- The target as a cap in the line's law (no row, no drop unknown) was the form I expected to be best. It is not
-  proposed: on its plateau the Newton has no slope to leave it (no convergence with full steps, 13 to 30 damped
-  iterations near an unreachable target), and it is exact only where it is flat.
+- **The drop is scaled by the connection's drive, not by the island's pressure.** With the island's pressure, a valve on
+  its drop on a 60 or 300 bar island leaves for the open line on a full Newton step (1843 kg/s for a 5.46 kg/s target).
+- **The flow branch is stated on the law's flow, not on the carried flow.** On the carried flow, a start on the cap's
+  plateau steps from 5.25 to -75.2 kg/s. The record at `PassiveStepSolver` 823 has 5.25 to -75.9.
+- **The start rule is part of the row.** Behind a set-flow pump that passes 50.9 kg/s, a target of 60 ends with the valve
+  open at 50.9 kg/s, where today's regulating row ends at -441.6 bar. But one full-step iterate reaches -44 bar; a damped
+  Newton stays above 3.9 bar.
+- The target as a cap in the line's law (no row, no drop unknown) is not proposed: on its plateau the Newton has no
+  slope to leave it.
 
 **What is not known.**
 
-- What the valve modes cost today. The stored lanes hold one counter, `activeSetPasses`, for every cause. Step 0 counts it.
-- Whether the corner of the plain minimum costs Newton iterations in a real island. The 200-seed check decides it.
+- What the valve modes cost today. The stored lanes hold one counter, `activeSetPasses`, for every cause. And the
+  campaign cannot count it: the hold-fuzz worlds hold pressure valves only (`HoldFuzzTest` 83, 94; **read**). No campaign
+  has ever run a flow valve's modes.
+- Whether the corner of the plain minimum costs Newton iterations in a real island.
 
 **Scope.** Flow valves with a mass or volume target. Pressure valves, a fitted bypass's two valves, bare valves, standing
 valves and the turbine keep their rows and modes. Mass, energy and component accounting do not change: the row only
@@ -58,7 +62,7 @@ drop is 1.498 bar; at a target of 200 kg/s the valve is open and the line carrie
   enters the hydraulic row beside the line's loss (1767 to 1772).
 - The actuator row depends on the mode (1792 to 1797): `VALVE_REGULATING` states `flow = target` (or
   `P_upstream = target`, or a bypass's mix row); `VALVE_OPEN` states `drop = 0`; `CLOSED` states `flow = 0`.
-- The mode changes only after a converged pass (`DeviceModes.nextMode`, 106 to 129): regulating to open at
+- The mode changes after a converged pass (`DeviceModes.nextMode`, 106 to 129): regulating to open at
   `drop < -0.01 Pa` or a target above the cap; open to regulating at `flow > target`; either to closed on a reverse flow.
 - A regulating valve's line is not saturated at the velocity cap; an open one is (`PassiveStepSolver.saturates`, 2329).
 - So today's model is already "the valve finds the drop that meets the target". The proposal changes how the limit
@@ -70,12 +74,15 @@ drop is 1.498 bar; at a target of 200 kg/s the valve is open and the line carrie
 
 For a flow valve that is not bare, not standing, has no held opening, no bypass row and a target above 0:
 
-`f = min( drop / pressureScale , (target - flow) / max(0.001, target) )`, at a tie the flow branch.
+`f = min( drop / driveScale , (yT - y) / max(0.001, yT) )`, at a tie the flow branch.
 
-- The two arguments are today's two rows with today's scalings (1793, 1794). At a root one is 0 and the other is 0 or
-  more: the same points as today's accepted modes, with no scale in them. `pressureScale` is constant through a solve
-  (`StepEquations.pressureScales`, 186) and only selects the branch away from the root.
-- `flow` is the transported flow. The valve's line is saturated at the velocity cap in every state.
+- `y` is the law's flow, the connection's own unknown. The line carries `saturated(y)` in every state.
+- `yT = target (1 - (target/cap)^8)^(-1/8)` is the law flow at which the saturated line carries the target, the inverse of
+  `PassiveStepSolver.saturated`. At a target at or above the cap it is infinite and the row is `drop = 0`.
+- `driveScale` is the connection's drive on the pass's seeds (end pressures and column, no drop), with a floor. It is
+  constant through a pass, as `pressureScales` is (`StepEquations` 186), and only selects the branch away from a root.
+- At a root one argument is 0 and the other is 0 or more: the valve open with the flow at or under the target, or the
+  flow exactly on the target with a drop of 0 or more. No scale stands in a root.
 - One mode, `VALVE_LAW`, appended to `FlowControl.Mode`. `CLOSED` stays for a target of 0 and for a reverse flow.
 - Precedent in the same switch: the pump's suction limit is `max(-flow, (p - limit)/scale)` (1790).
 - Smooth variant: `(a + b - sqrt((a - b)^2 + eps^2)) / 2`, `eps` 0.02 as `PositiveDisplacement.ROUNDING`. Its root is
@@ -87,18 +94,18 @@ the valve starts:
 - open (`drop = 0`, its own law flow) where its line, open on the start pressures, passes less than the target (the test
   of `DeviceModes` 126), where the target is above a set-flow mover's bound in its series (`moverBounds`), or where its
   supply is starved (`InletPhase.starved`);
-- else on the target (`flow = target`, the drop the drive leaves at that flow).
+- else on the target (`y = yT`, the drop the drive leaves at that flow).
 
 The balance states the same: a flow valve's line carries the lesser of its law flow and its target
 (`BalanceStart` 382 prescribes the target only in `VALVE_REGULATING` today).
 
 ### L, the target as a cap in the line's law (not proposed)
 
-The line carries `min(saturated(y), target)`, `y` the open line's law flow. There is no drop unknown and no actuator row;
-the drop is what the drive leaves. It has the same roots as R. Reasons against it:
+The line carries `min(saturated(y), target)`. There is no drop unknown and no actuator row; the drop is what the drive
+leaves. It has the same roots as R. Reasons against it:
 
 - **toy:** on the plateau the limiter is a prescribed flow to the linearization, and nothing in the Jacobian leaves it
-  (section 4.1).
+  (section 4.1: no convergence with full steps, 13 to 30 damped iterations near an unreachable target).
 - **arithmetic:** with a slope it is not exact. The cap's own law (exponent 8) carries 6.1 % under the target where the
   valve takes 10 % of the drive (section 4.2).
 - **read:** the drop's readers (`PipeObservation.valveDrop`, `FlowControl.opening`, and what reads those) take it from
@@ -108,21 +115,32 @@ the drop is what the drive leaves. It has the same roots as R. Reasons against i
 
 ## 4. Numbers
 
-The script is `tmp/valve-law/toy.mjs` (scratch, not tracked; `node tmp/valve-law/toy.mjs`). It holds no solver code: a
-pump on `PositiveDisplacement`'s law (constants copied), quadratic line losses, a numeric Jacobian, full Newton steps or
-a halving line search on the residual norm.
+The script is `tmp/valve-law/toy.mjs` (scratch, not tracked; `node tmp/valve-law/toy.mjs`). It holds no solver code.
+Its parts: the pump law of `PositiveDisplacement` (constants copied), line losses `k q |q| + c q` with 1 % of the loss
+linear at the open flow, a numeric Jacobian, and either full Newton steps or a halving line search on the residual norm.
+The solver's Newton backtracks (`SolverDiagnostics.newtonBacktracks`), so the damped column is the nearer one. The toy
+has no property box, no phases and no step limit; its iteration counts are not a cost.
 
 ### 4.1 Where the first steps land (toy)
 
-Case K1 is the record of `DeviceModes` 121: 2.5 bar into 1.0 bar, open line 147 kg/s, target 5.46 kg/s.
-Case P is the record of `DeviceModes` 186: a set-flow pump (51 kg/s, relief rise 10 bar) on a line that passes 50.9 kg/s;
-the start is the point carried at 40 kg/s.
+- **K1**, the record of `DeviceModes` 121: 2.5 bar into 1.0 bar, open line 147 kg/s, target 5.46 kg/s.
+- **P**, the record of `DeviceModes` 186: a set-flow pump (51 kg/s, relief rise 10 bar, suction 1 bar), 1 bar of friction
+  to a junction, the valve's line (2 bar of friction at 51 kg/s) to a 2 bar sink. The line passes 50.9 kg/s. The start is
+  the point carried at 40 kg/s.
+- **S**: K1's line on islands at 2.5, 60 and 300 bar; the start is the valve on its drop with the flow 5 % short.
+- **C**, the record of `PassiveStepSolver` 823: a line capped at 3.65 kg/s whose open law flow is 5.25; the start is the
+  open, capped point; the target falls to 0.75 kg/s.
 
 | Case, start | Form | Full steps | Damped |
 |---|---|---|---|
-| K1, closed | R | 4 it, largest flow far past 147 kg/s | 3 it, largest flow 7.2 kg/s |
+| K1, closed, drop over 2.5 bar | R | 4 it, flow far past 147 kg/s | 3 it, largest flow 7.2 kg/s |
+| K1, closed, drop over the drive | R | 2 it, never above 5.46 | 2 it |
 | K1, start rule | R | 0 it | 0 it |
 | K1, balance | L | 0 it, never above 5.46 | 0 it |
+| S, drop over the island's 60 or 300 bar | R | 4 it, largest flow 1843 kg/s | 3 it, 5.47 kg/s |
+| S, drop over the drive, any island | R | 2 it, never above 5.46 | 2 it |
+| C, flow branch on the carried flow | R | diverges; first step to -75.2 kg/s | 3 it |
+| C, flow branch on the law flow | R | 2 it, never above 5.25 | 2 it |
 | P, target 60 | today's regulating row | ends at -441.6 bar, flow 60 | the same |
 | P, target 60 | R | 5 it, lowest discharge -44 bar, ends 50.9 | 6 it, lowest 3.9 bar |
 | P, target 60 | L, plain minimum | no convergence, -421 bar | 13 it, lowest 3.9 bar |
@@ -134,8 +152,10 @@ the start is the point carried at 40 kg/s.
 
 - -441.6 bar is 44 relief rises down the pump's slip line: `(60/51 - 1) / 0.004`. The comment at `PassiveStepSolver` 519
   records the same law for 50 kg/s of a 10 kg/s pump: a thousand relief rises.
-- The solver's Newton backtracks (`SolverDiagnostics.newtonBacktracks`), so the damped column is the nearer one. The toy
-  has no property box, no phases and no step limit; its iteration counts are not a cost.
+- In C the carried flow's slope in the law flow is 0.036 at 5.25 kg/s, so the step to the target is 28 times too long.
+  The same slope is 0.53 at a target of 0.9 of the cap and 0.056 at 0.99 of it. Stated on the law flow, the branch is
+  linear.
+- The P rows used the drop over a 10 bar scale and the flow branch on the flow; no cap acts in P.
 
 ### 4.2 The corner (arithmetic)
 
@@ -150,11 +170,9 @@ Flow carried over the target, by the share of the drive the valve takes (liquid,
 | 75 % | 1 | 0.9995 | 0.9999 |
 | 90 % | 1 | 0.99999 | 0.99995 |
 
-R's smooth variant runs under the target by `eps^2 / (4 a)` of it, `a` the drop over the pressure scale
-(`max(1e5 Pa, the ends' pressures)`). For a drop of 0.5 bar: 0.02 % on an atmospheric island, 1.2 % at 60 bar, 6 % at
-300 bar. An open valve keeps a drop of `eps^2 / (4 b)` scales, `b` the share the flow is under the target: 100 Pa at 1 bar
-and 6 kPa at 60 bar for a flow 10 % under. A solver scale would enter a regulated flow. This is the reason for the
-plain minimum.
+R's smooth variant runs under the target by `eps^2 / (4 a)` of it, `a` the valve's share of the drive: 0.02 % at a share
+of 50 %, 0.1 % at 10 %, 1 % at 1 %. An open valve keeps a drop of `eps^2 / (4 b)` of the drive, `b` the share the flow is
+under the target: 0.1 % of the drive for a flow 10 % under. The plain minimum has neither offset.
 
 ### 4.3 A target near the velocity cap (arithmetic, a moved result)
 
@@ -165,25 +183,25 @@ flow is 1.05 targets, two points are consistent today:
 - regulating: the line carries the target with a drop of 9.3 % of the drive, above 0, so it stays regulating.
 
 Which one a solve reaches depends on its start. The window is every target between `saturated(y)` and `min(y, cap)`;
-it is 8.3 % of the cap wide at `y = cap`, 0.05 % at `y = 2 cap` and 0.02 % at `y = cap / 2`. With one saturated mode there is
-one point: the open one in this window. A regulated flow outside the window does not move. Its drop reading moves by the
-difference of the line's loss at the law flow and at the target: none at a tenth of the cap, 0.1 % of the line's friction
-at half the cap, 15 % at 0.9 of the cap.
+it is 8.3 % of the cap wide at `y = cap`, 0.05 % at `y = 2 cap` and 0.02 % at `y = cap / 2`. With one saturated mode there
+is one point: the open one in this window. A regulated flow outside the window does not move. Its drop reading moves by
+the difference of the line's loss at `yT` and at the target: none at a tenth of the cap, 0.1 % of the line's friction at
+half the cap, 15 % at 0.9 of the cap.
 
 ## 5. The rules, one by one
 
 Each rule is classed by the cause its comment records (`rules/physics.md`: a measured reason blocks a removal unless the
-cause goes). All **read**; the last column is a **candidate** until the 200-seed check.
+cause goes). The first two columns are **read**; the last is a **candidate** until the 200-seed check.
 
 | Rule | Recorded cause | With the row |
 |---|---|---|
 | Open to regulating and back, `nextMode` 114 to 119 | the pair itself | removed |
-| Target above the cap opens, 116 | a regulating line is not saturated | removed: the row reads the saturated flow |
+| Target above the cap opens, 116 | a regulating line is not saturated | removed: `yT` is infinite there |
 | Reopening test K1, 120 to 127 | open first, 147 kg/s before 5.46 failed at every step size | becomes the start rule |
 | Start open above a mover's bound, `PassiveStepSolver` 517 to 526 | 50 kg/s of a 10 kg/s pump, a thousand relief rises down | becomes the start rule |
 | Start open when starved, 526, and `openStarved` | a drained drum has nothing to regulate | start rule; the re-solve is removed (the open branch is a root) |
 | `openFailedRegulators` | 60 kg/s on a line that passes 51: no root | removed for these valves: the pass has a root |
-| Regulated-balance restart and `offPlateau`, 823 to 849 | a law flow on the cap's plateau: 5.25, -75.9, 48 | stays as a start value, keyed to a target that fell |
+| Regulated-balance restart and `offPlateau`, 823 to 849 | a law flow on the cap's plateau: 5.25, -75.9, 48 | stays as a start value, keyed to a target that fell; toy C says the valve's own row no longer needs it |
 | `changedArrivals`, `StartSeeds` 185 | a junction laid out for the old flow | stays, keyed to a target change |
 | `lawBelowSuctionLimit` | a valve at 167 kg/s behind a pump on its limit at 216: no root | stays; its trigger moves to the solve's start |
 | `regulatesInSeries` | a pressure valve and a flow valve both regulating leave their junction in no row | owner option 4 |
@@ -208,57 +226,66 @@ moves to the same form.
 
 ## 7. Risks (candidates)
 
-- **The corner.** A plain minimum has no derivative at `drop = 0, flow = target`. The Jacobian is differenced per block,
+- **The corner.** A plain minimum has no derivative at `drop = 0, y = yT`. The Jacobian is differenced per block,
   and the counters `newtonIterationsStale` and `newtonRefreshesStalled` show it is reused across iterations. A branch
   change inside a pass can therefore stall once.
+- **The branch away from a root.** The smaller argument is the active one, so the two scalings decide the path. Toy S
+  and toy C each found a scaling that leaves for a far point on a full step. The toy tested four cases; a real island
+  can hold a fifth. The drive scale needs a floor for a line at rest, and the floor is not chosen.
 - **A junction behind the flow branch.** On the flow branch the valve's end pressure stands only in its hydraulic row.
   A junction with no other open connection is then singular for that iterate. The open branch is the root there; the
-  start rule starts it open (the line passes less than the target). The smooth variant never has an empty column.
+  start rule starts it open. The smooth variant never has an empty column.
 - **A wrong start.** The start rule reads start pressures. Where it picks the target branch for a target the island
   cannot reach, the Newton must cross the corner under its own damping (toy: 6 to 12 iterations, pressures positive).
   A pass that fails there fails for good: `openFailedRegulators` no longer rescues it.
-- **Series with a pressure valve.** Both can bind inside one pass. See option 4.
+- **Series with a pressure valve.** With both on a regulating row their junction's pressure is in no row, the Jacobian is
+  singular and the pass fails. Today a mode change prevents it; inside one row nothing does. Hence option 4 B.
 
 ## 8. Measurement
 
 By `rules/measurement.md`: at most three forms on the 200-seed quick check, counters only, no times, one campaign for
 the chosen form, no test with a rule switched off.
 
-- **Step 0, counters.** Three `SolverDiagnostics` counters, a diagnostics-only commit: passes started by a flow valve's
+- **Step 0a, the harness.** The hold-fuzz worlds draw `PressureValve` only. Add an option (off by default, so the stored
+  seeds keep their worlds) that draws part of the valves as flow valves with a mass target, and changes a target between
+  slices. Without it every count below reads 0.
+- **Step 0b, counters.** Three `SolverDiagnostics` counters, a diagnostics-only commit: passes started by a flow valve's
   change between open and regulating; passes rescued by `openFailedRegulators` or `openStarved`; regulated-balance
   restarts. They are read beside `activeSetPasses`, `newtonIterations` and `stepAttempts`.
-- **The check.** Three forms on the 200 seeds: today with the counters, R with the plain minimum, R with the smooth
-  minimum. Read: holds by class, the counters above, `newtonBacktracks`, `newtonRefreshesStalled`.
-- **Stop rule (my proposal).** If the first counter is under 2 % of `activeSetPasses` on today's form and none of the
-  check's holds on today's form names a valve mode, stop: the moved references are not worth it.
-- **Then** the watch-seed campaign and the final lane, once, for the chosen form.
+- **Step 0c, today's code.** 200 seeds with the option on. Read the counters and the holds by class.
+- **Stop rule (my proposal).** If the first counter is under 2 % of `activeSetPasses` and no hold names a valve mode,
+  stop: the moved references are not worth it.
+- **At the build.** The same 200 seeds on R with the plain minimum and R with the smooth minimum (three forms with
+  today's). Read: holds by class, the counters above, `newtonBacktracks`, `newtonRefreshesStalled`. Then the watch-seed
+  campaign and the final lane, once, for the chosen form.
 
 ## 9. Owner decisions
 
-1. **Step 0.** A: take it (recommended; it costs one diagnostics commit and one 200-seed run of three forms).
-   B: stop here.
-2. **The row.** A: plain minimum (recommended: exact targets, no solver scale in a flow). B: smooth minimum, `eps` 0.02
-   (no corner; offsets of section 4.2). The 200-seed check measures both; this decision is which one wins a tie.
+1. **Step 0.** A: take it (recommended). It costs a harness option, three counters and one 200-seed run; it changes no
+   solver behaviour, and the flow-valve worlds are useful to every later valve change. B: stop here.
+2. **The row.** A: plain minimum (recommended: exact targets). B: smooth minimum, `eps` 0.02 (no corner; offsets of
+   section 4.2). The 200-seed check measures both; this decision is which one wins a tie.
 3. **The window near the cap.** A: accept the moved result of section 4.3 (recommended: one point in place of two, and
    a throttled line no longer carries more than the same line open). B: keep a regulating line unsaturated; the row then
    needs the cap as a third argument.
-4. **A pressure valve and a flow valve in one series.** A: keep "lower target wins" as decided on 2026-11-02; the
-   pressure valve stands open where the flow valve's target is under the series' carried flow, decided at the solve's
-   start and on each converged point (recommended for this step). B: leave such a series on today's pair until the
-   pressure valve has its own row.
+4. **A pressure valve and a flow valve in one series** (`ControlConstraints.series`). A: the flow valve takes the row;
+   the pressure valve stands open where the flow valve's target is under the series' carried flow, decided at the solve's
+   start. A pass in which both come to regulate fails with nothing to rescue it. B: the valves of such a series keep
+   today's pair until the pressure valve has its own row (recommended: the pair's code stays for the bypass anyway, and
+   no new failing case appears).
 
-## 10. Build outline (after the decisions)
+## 10. Build outline (after step 0 and the decisions)
 
 One implementation thread (Opus, high; a solver change with Gradle runs), in its own worktree.
 
-1. `SolverDiagnostics`, `PassiveStepSolver`, `DeviceModes`: the three counters. Run the 200-seed check on this commit.
-2. `FlowControl.Mode`: append `VALVE_LAW`. `PassiveStepSolver.saturates`, `couples`, the accepted-mode check.
-3. `StepEquations.edgeRows`: the row. `DeviceModes.nextMode` and `initialModes`: a flow valve is `VALVE_LAW` or
-   `CLOSED`; the bypass and pressure branches unchanged.
-4. The start rule: `PassiveStepSolver.solve` (carried start, target change), `BalanceStart.BalanceNet` (the lesser of the
+1. `FlowControl.Mode`: append `VALVE_LAW`. `PassiveStepSolver.saturates`, `couples`, the accepted-mode check.
+2. `StepEquations.edgeRows`: the row, with `yT` from the pass's `cap` and the drive scale beside `pressureScales`.
+   `DeviceModes.nextMode` and `initialModes`: a flow valve is `VALVE_LAW` or `CLOSED`; the bypass, pressure and series
+   branches unchanged.
+3. The start rule: `PassiveStepSolver.solve` (carried start, target change), `BalanceStart.BalanceNet` (the lesser of the
    law flow and the target), `StartSeeds.changedFlows`.
-5. `lawBelowSuctionLimit` and option 4 at the solve's start. Remove what section 5 marks removed, for these valves.
-6. Tests that state the pair's behaviour (`RegulatingValveHoldTest`, `PumpAheadOfFlowValveTest`,
+4. `lawBelowSuctionLimit` at the solve's start. Remove what section 5 marks removed, for these valves.
+5. Tests that state the pair's behaviour (`RegulatingValveHoldTest`, `PumpAheadOfFlowValveTest`,
    `StarvedRegulatingValveTest`, `FlowValveCapacityTest`, `FlowControlTest`) keep their end states; a test of a mode
    sequence is restated on the end state. Code guide: `fluid-step.md` (device modes), `fluid-laws.md`,
    `process-control.md`.

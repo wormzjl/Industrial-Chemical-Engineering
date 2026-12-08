@@ -1,6 +1,6 @@
 # A flow valve on one row (2026-12-08)
 
-**Status:** Planned. A proposal waits for four owner decisions; nothing is built and no test ran.
+**Status:** Planned. A proposal waits for the owner's decision on step 0; nothing is built and no test ran.
 
 The owner asked whether a control valve modelled as a pressure drop source makes the fluid solver easier or harder,
 then whether the current rule can be improved, then for the one-row law as a proposal with numbers.
@@ -11,6 +11,8 @@ then whether the current rule can be improved, then for the one-row law as a pro
   A set drop would be harder (not passive, ill-conditioned, targets no longer exact).
 - The valve's two limits are modes today (open, regulating). The proposal states them in one row,
   "the drop is 0, or the flow is on the target", with one start rule.
+- The hold-fuzz worlds hold pressure valves only, so no campaign has run a flow valve's modes and none can count their
+  cost. Step 0 adds a flow-valve option to the harness and three counters.
 
 ## Documents
 
@@ -20,17 +22,22 @@ then whether the current rule can be improved, then for the one-row law as a pro
 ## History
 
 - 2026-12-08: code read (`StepEquations.edgeRows`, `DeviceModes`, `ControlConstraints`, `PassiveStepSolver` pass loop,
-  `BalanceStart`); toy check `tmp/valve-law/toy.mjs` (scratch, not tracked); proposal written. The toy changed the
-  recommendation: the target as a cap in the line's law did not converge with full Newton steps, so the row with the
-  drop unknown is the proposed form. No Gradle run.
+  `BalanceStart`, `HoldFuzzTest`); toy check `tmp/valve-law/toy.mjs` (scratch, not tracked); proposal written
+  (f0793a9fd), then revised after a review. No Gradle run. The toy changed the proposal four times:
+  - the target as a cap in the line's law did not converge with full Newton steps, so the row keeps the drop unknown;
+  - the drop is scaled by the connection's drive, not by the island's pressure;
+  - the flow branch is stated on the law's flow (the carried flow reproduces the record 5.25 to -75.9 kg/s);
+  - the reopening test K1 and the start above a mover's bound stay, as the row's start rule.
 
 ## Code areas (if it is built)
 
 `science/fluid/network/`: `FlowControl.Mode`, `StepEquations.edgeRows`, `DeviceModes`, `PassiveStepSolver` (start modes,
-pass loop, `saturates`, `couples`), `BalanceStart.BalanceNet`, `StartSeeds`; `science/fluid/diagnostics/SolverDiagnostics`.
+pass loop, `saturates`, `couples`), `BalanceStart.BalanceNet`, `StartSeeds`; `science/fluid/diagnostics/SolverDiagnostics`;
+`tools/floating-roof-tanks/hold-fuzz-bundled/src/HoldFuzzTest.java` (step 0).
 
 ## Open items
 
-- The four owner decisions of the plan's section 9.
-- What the valve modes cost today is not counted: the stored lanes hold only `activeSetPasses`.
+- The owner's decision on step 0 (the plan's section 9, item 1); items 2 to 4 at the build.
+- What the valve modes cost today is not counted.
 - The plan's section 5 is a candidate list until the 200-seed check.
+- The drive scale's floor for a line at rest is not chosen.
