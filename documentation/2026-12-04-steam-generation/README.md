@@ -6,7 +6,8 @@ a hot stream or a column pumparound. A shell boiler is fired by solid fuel, fuel
 a makeup float valve and a blowdown valve. The batch adds a Field Guide chapter.
 
 Status: decided 2026-12-04. The owner took every recommendation of plan section 7 (S1 to S6, T1 A, Q1 to Q6). Ready to
-build; nothing is built. Refreshed against main 0.40.4 on 2026-12-08.
+build; nothing is built. Refreshed against main 0.40.4 on 2026-12-08. Open: Q7 and the `hardness_in_water` record (plan
+sections 7.5 and 3.1a), each awaiting the owner.
 
 ## Documents
 
@@ -110,6 +111,9 @@ build; nothing is built. Refreshed against main 0.40.4 on 2026-12-08.
   - section 3.1's tags aligned: hardness carries the bicarbonate, dissolved salts are neutral.
   - Found on the way (pre-existing, open as Q7): with the mod's one-slope Kw, neutral water reads under the acid
     chloride onset above 157 °C, so a hot wet stock with no acid corrodes (0.42 mm/y at 180 °C).
+  - Then, on a review: section 0's "no reaction record" reconciled; the record marked a proposal; `acid_chloride` its
+    first used tag, so islands without acid take no term (`Reactions.applies`); the drum's wall and the desalter's
+    wash named; the corrosion test at one temperature.
 
 ## Code areas (planned)
 
@@ -126,6 +130,8 @@ build; nothing is built. Refreshed against main 0.40.4 on 2026-12-08.
 
 ## Open items
 
+- The owner's answers: Q7 (pre-existing: hot neutral water under the acid chloride onset) and the `hardness_in_water`
+  record.
 - The build: WP1 to WP11 (plan sections 8 and 8a), on a batch branch.
 - Two papers (plan section 10) to put κ on data.
 - The next package after this batch: water treatment (an ion-exchange softener).
