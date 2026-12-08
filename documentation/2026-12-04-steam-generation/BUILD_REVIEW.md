@@ -2053,6 +2053,16 @@ Start commit `ea70d168f` (the batch tip; the select base). Commits, in order:
 - **Run 5**, for the fixes: `select --since 609e99ab1` at `79ad8655d`, 368 test classes, holdGates 5, equipmentGates
   14. Result: 367 classes, 2333 tests, 3 failed (the Chinese layout gates); holdGates 51 tests and equipmentGates 163
   tests green.
+- **After WP7** (batch tip `bd39dcc18`, a fast-forward, with WP10 merged), at `dc51595d8` (the towers step):
+  `select --since 79ad8655d` (my last pass) picked test 648/799, holdGates 12/12, equipmentGates 42/44, no FULL;
+  985 lines.
+  - **Run 6:** test 633 classes, 3994 tests, 3 failed (the Chinese layout gates). Test executor 3 then ran out of heap
+    (`-Xmx512m`, "failed reallocation of scalar replaced objects") in `UnitFilmsTest` building the crude unit's film,
+    after many classes in that JVM. holdGates 103 tests and equipmentGates 426 tests were green.
+  - **Run 7:** the 15 classes run 6 never reached, plus `UnitFilmsTest` and holdGates' `CrudeUnitSampleTest`: 16
+    test classes (66 tests) and holdGates, all green.
+- Not run: select's "gametest due" (`CoolingTowerGameTests`, `KettleSteamGameTests` and `FluidNetwork` changed) and
+  "campaign due" lines, which belong to the build thread and the final lane.
 
 ### Open points
 

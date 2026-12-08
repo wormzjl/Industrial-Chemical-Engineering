@@ -213,6 +213,8 @@ the main thread on 2026-12-08 (the owner: "decide by yourself tonight"); a Fable
 - 2026-12-09: WP10 built on `claude/steam-wp10-ce9af0`: the Steam chapter (nine steps, the cards water and blowdown,
   eight terms) and the `boiler_state` criterion; its `deliver` hook waits for WP8, its selection run for WP4. Review in
   `BUILD_REVIEW.md`, WP10.
+- 2026-12-09: WP10 checked against WP4, WP5's Service row, WP7 and WP8 (hook, page names, the shell boiler's 26 kW/m² on
+  the blowdown card, κ kept by the main thread); the selection is green except the translation commit's three Chinese gates.
 
 ## Code areas (planned)
 
