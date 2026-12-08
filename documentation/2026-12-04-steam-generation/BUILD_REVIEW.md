@@ -2186,6 +2186,36 @@ Merged the batch tip `0d6606a6c`; commit `7445705ed`.
   - No process result moved.
 - **Seen, not fixed (outside the findings):** a generator's booking with a component below 0 (flow into the generator) is dropped by `PortAccounts.take` ("a negative entry takes nothing") in all three cut units, with no record. It is the reverse of F5's REVERSED. It is a candidate: no occurrence was seen.
 
+### F5's mirror: a generator's return credited (2026-12-09)
+Merged the batch tip `d3ece924e`; commit `a75a745dc`. Decided by the main thread: a generator booking's entries below 0 return into its account.
+- **Expected:** a booking at a generator port is what the island moved there, by component. Above 0 left the account into the island; below 0 left the island into the port, so the account holds it.
+- **What the code did** [read]:
+  - Moles: `PortAccounts.take` dropped the entries below 0, so the island lost them and no account gained them.
+  - Energy: the account was debited the booking's signed energy (`totalEnergyJoule`, above 0 into the island), which already held the return. No energy term was missing, so no share was added; one would have counted it twice.
+  - Tags: the three units summed the tag pass's records at a port without their direction (`TagTransport.Boundary.direction`, +1 into the island, -1 into the port). A generator was debited its return's tags as if given, and a void was credited its back flow's tags as if arrived. The defaults path used the booking's absolute value the same way.
+- **The fix, one path for the boiler, desalter and tower cuts:**
+  - `PortAccounts.give` takes the entries above 0 (`take`: a clamp is OVERDRAWN and MINT, as F5), adds the entries below 0 to the account, sets the energy to the account's less the booking's, and the tags to the account's less the +1 records plus the -1 records.
+  - Each unit counts a return above 1e-12 mol as `returned()` and logs `status=RETURNED`, beside `overdrawn()`. Every amount is credited. No MINT and no clamp: it is a transfer.
+  - `PortAccounts.tagsMoved` builds both directions per port node, on the world axis; the defaults path takes the booking's entries above 0 and below 0 apart. A void's arrival now takes the -1 records only; its +1 records stay in the island, as its back flow's moles (F5's MINT; the ledger mints moles only).
+  - The boiler's and desalter's logs carry a return as an arrival row over the booking's span: its moles and tags, energy 0 (the gift row keeps the whole signed energy). `asOf` then rebuilds the account before the booking exactly. No saved field was added.
+  - The tower has no log; its level law pairs the makeup's net mass (given less returned).
+- **Tests** [measured]:
+  - `UnitServiceEditTest.aGeneratorsReturnIsCreditedToItsAccount`: the arithmetic. The account changes by the booking's negative, energy by the signed energy, tags by -out +in. No clamp, no mint.
+  - `UnitServiceEditTest.aRunningBoilersGeneratorReturnClosesItsAccount`: a running boiler's blowdown account is given a booking by hand, water 0.25 of the account out and 0.5 mol nitrogen back, with tag records both ways.
+    - The account closes with the booking in moles (1e-12), energy and tags.
+    - RETURNED counts it, `overdrawn`, `clamped` and the constructed totals are unchanged.
+    - `asOf` at the booking's start equals the account before it in moles, energy and tags.
+  - `select --since d3ece924e` at `a75a745dc` (`LanguageFilesTest`, `UnitTextTest` stripped; no FULL line):
+    - test: 379 classes, 2570 tests. Failures: `SimulatorColumnsTest` ×2 and `SizingPageTest` (the Chinese keys, as before).
+    - holdGates: 5 classes, 82 tests, passed.
+    - equipmentGates: 1 class, up to date (Gradle: its inputs unchanged, stored pass).
+  - No test run logged RETURNED except the new test, and none logged REVERSED.
+  - Select marks the GameTests and the campaign due; they are the final lane's.
+- **Moved references:** none. A return never occurred in a run, so no result moved.
+- **Seen, not fixed:**
+  - `ColumnOperation` (`PortAccounts.debit`) and `Stills` drop a generator booking's negative entries the same way ("a negative entry gives nothing"). They are outside the three cut units.
+  - A generator's solids are debited without the boundary's `solidDirection`, in all three units.
+
 ## WP10 The tutorial's Steam chapter (2026-12-09, sub-thread `steam-wp10`, branch `claude/steam-wp10-ce9af0`)
 
 Start commit `ea70d168f` (the batch tip; the select base). Commits, in order:

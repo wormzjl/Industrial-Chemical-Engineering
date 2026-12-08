@@ -215,6 +215,9 @@ the main thread on 2026-12-08 (the owner: "decide by yourself tonight"); a Fable
   registrations; water into a dry island grows it; both kettle orders and the shell boiler book steam at the line's end), F2
   (a give account's bound stops its stream), F5 (clamps booked as MINT), F8, F14 (vessel to unit edits refused). Review:
   `BUILD_REVIEW.md` WP7, batch review fixes.
+- 2026-12-09: F5's mirror (`a75a745dc`): a generator booking's flow back into its port is credited to its account (moles,
+  tags by the tag pass's direction; the energy was already net), counted RETURNED, in the boiler, desalter and tower cuts.
+  Review: `BUILD_REVIEW.md` WP7, F5's mirror.
 - 2026-12-09: WP6 follow-ups (`42e083161` to `6c517e7cd`): a column not cycling holds no drum; a real column raises steam in a
   real kettle (joined test); the export's STEAM_GENERATOR; a reboiler-service kettle reads PUMPAROUND_SHORT; the shapes-20 line.
 - 2026-12-09: WP10 built on `claude/steam-wp10-ce9af0`: the Steam chapter (nine steps, the cards water and blowdown,
