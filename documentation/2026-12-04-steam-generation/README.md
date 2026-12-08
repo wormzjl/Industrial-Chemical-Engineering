@@ -218,6 +218,10 @@ the main thread on 2026-12-08 (the owner: "decide by yourself tonight"); a Fable
   `BUILD_REVIEW.md`, WP10.
 - 2026-12-09: WP10 checked against WP4, WP5's Service row, WP7 and WP8 (hook, page names, the shell boiler's 26 kW/m² on
   the blowdown card, κ kept by the main thread); the selection is green except the translation commit's three Chinese gates.
+- 2026-12-09: WP11 merge preparation on `claude/steam-wp11-2a812c` (`3aa2f10dc` to the docs commit): the translation commit
+  (218 lines in four languages), the CHANGELOG entry, FORMATS.md checked against the constants, the code guide (new
+  chapter `steam-generation.md`), tutorial and tooling: no change needed. Review in `BUILD_REVIEW.md`, WP11. The final lane waits
+  for the Fable review's fixes.
 
 ## Code areas (planned)
 
