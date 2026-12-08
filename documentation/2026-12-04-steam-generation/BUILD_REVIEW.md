@@ -1730,3 +1730,32 @@ NO_POWER (electric) with the firing at 0; BOIL_DRY cuts the firing and the fuel 
 - No relief valve geometry on the shell boiler (`ReliefValveGeometry` names drums and desalters); the safety valve stays an
   optional accessory (plan 3.3).
 - The item texture is the kettle's, a placeholder; the look is the main thread's.
+
+## The shell boiler's look (main thread, 2026-12-09)
+
+References: Babcock Wanson SteamPack, Hurst Euro, Alfa Laval Aalborg, Bosch UL-S proportions (cues L1 to L5 in the main
+thread's notes). `ShellBoilerDesign.build`, layout revision 2:
+- L1: the shell in cladding between flat tube plates; a channel skid along it, the saddles on the ground between its
+  channels (saddles on the skid left the case search without a support).
+- L2: the front door a little wider than the shell, its bolt ring and hinge post. Fuel: a monoblock burner on the door at
+  the furnace mouth (blast tube, fan box with louvre bars, motor on its +x flank). Solid: firing door, ash door, stoker
+  screw and hopper. A control cabinet stands before the front on every heater.
+- L3: a manway on the top's axis one row behind the feedwater.
+- L4: fired heaters: the rear smoke box, deep enough for the breeching (`smokeBox`), and a slender stack
+  (`ProcessUnit.stack`, od 0.08 + 0.25 d [cand], top 2 + 1.2 d over the shell). Electric: the elements' terminal
+  enclosure on the rear plate, no flue.
+- Nozzles and their pipe blocks unchanged (layout rows 137 to 139: box height and shell cells grow with the stack).
+
+Tests: `select --since 9e066b0b7` with the look alone, 32 classes (194 tests) plus `EquipmentLayoutGoldenTest` by the
+models skill's rule (select did not pick it: its load record predates the design). One failure outside the look:
+`SizingPageTest...InChinese` (translation commit). The golden test then failed on the three rows only; rows copied; the
+class by name green (6).
+
+Open for the review:
+- The drum's volume stays the 2:1-head formula (`EquipmentShape.volume`, +13 % over flat ends). A fire-tube shell's
+  water space is about 65 % of it (the tubes); the change alone picks 867 classes, so it waits for the owner.
+- The electric boiler's power case stands on its own post behind the shell: its second (FE) gland's lead finds no free
+  cell from a saddle. It predates the look (WP4's drawings came before its FE case commit `1f8fafefe`). The smallest fuel
+  boiler's case also stands on a post.
+- Not checked in game; the item texture is still WP4's placeholder.
+

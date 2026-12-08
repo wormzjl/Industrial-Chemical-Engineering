@@ -226,3 +226,4 @@ the main thread on 2026-12-08 (the owner: "decide by yourself tonight"); a Fable
   section 10).
 - Two papers (plan section 10) to put κ on data.
 - The next package after this batch: water treatment (an ion-exchange softener).
+- 2026-12-09: the shell boiler's look (main thread): skid, front door, burner or stoker, cabinet, manway, smoke box and stack; electric terminal enclosure at the rear; layout revision 2.
