@@ -1202,4 +1202,74 @@ class TagTransportTest {
         var plan = com.wormzjl.icheme.science.reaction.TagPlan.EMPTY.withBurns(Map.of(3L, new com.wormzjl.icheme.science.reaction.TagPlan.Burn(new int[]{plain}, new double[]{.001})));
         assertThrows(IllegalStateException.class, () -> TagTransport.run(axis, graph, solved, plan));
     }
+
+    // P2 of batch 2026-12-04-steam-generation (plan sections 3.7 and 8a WP1): the water's tags where its water leaves as vapour.
+
+    /** {@code state}'s defaults with {@code kgPerKgWater} kg of hardness per kg of its water, on the water carrier. */
+    private TagSet hard(double[] moles, double kgPerKgWater) {
+        var kg = tags.defaults(moles).kg(); int h = tag("hardness");
+        assertEquals(0, tags.profileAt(h, water), "the hardness' default is 0: a stock without tags holds none");
+        kg[h][water] = kgPerKgWater * moles[water] * mw[water];
+        return TagSet.of(kg, mw.length);
+    }
+    private FluidThermodynamics.State water(double t, double p, double cubicMetres) {
+        var n = new double[mw.length]; n[water] = 1;
+        double scale = cubicMetres / MODEL.flashTP(t, p, n, NOOP).volume(); n[water] *= scale;
+        return MODEL.flashTP(t, p, n, NOOP);
+    }
+
+    /**
+     * An open basin's evaporation is an {@code ATMOSPHERE} loss of water vapour: the hardness dissolved in its water stays in the
+     * basin, none of it is booked as left, and the basin ends with what it held and what its feed brought.
+     */
+    @Test void anOpenBasinsAtmosphereLossKeepsItsDissolvedTags() {
+        int h = tag("hardness");
+        var tower = CoolingTower.induced(8, 2, 1, 1);
+        var feedState = water(308.15, 250000, 1);
+        var supply = new PassiveNetwork.Reservoir(1, 2 + tower.distributorHeight(), feedState, NodeKind.GENERATOR);
+        supply = new PassiveNetwork.Reservoir(1, supply.elevation(), feedState, NodeKind.GENERATOR, supply.inventory().withTags(hard(supply.inventory().moles(), 1.1e-4)));
+        var held = water(308.15, com.wormzjl.icheme.science.fluid.solver.PhaseLayout.atmosphere(CoolingTower.BASIN_DEPTH), 64);
+        var amounts = com.wormzjl.icheme.science.fluid.solver.PhaseLayout.totalAmounts(held);
+        var stock = new PassiveNetwork.Inventory(tower.basinVolume(), amounts, held.internalEnergy(), held.solids(), CoolingTower.BASIN_DEPTH, true)
+                .withTower(tower).withTags(hard(amounts, 1.1e-4));
+        var basin = new PassiveNetwork.Reservoir(2, 0, held, NodeKind.RESERVOIR, stock);
+        var graph = new PassiveNetwork(List.of(supply, basin),
+                List.of(new PassiveNetwork.Pipe(5, 0, 1, LINE).withPorts(PhasePort.BULK, PhasePort.SPRAY)));
+        var result = solve(graph, 5);
+        assertTrue(result.boundaries().stream().anyMatch(b -> b.nodeId() == 2 && b.kind() == BoundaryTransfer.Kind.ATMOSPHERE),
+                "the basin lost water to the air");
+        assertBalanced(tags, graph, result);
+        assertEquals(0, booked(result, 2, -1, h, -1), "no hardness left with the vapour");
+        double entered = booked(result, 1, 1, h, -1), before = stock.tags().total(h);
+        assertTrue(entered > 0, "the feed brought hardness");
+        assertEquals(before + entered, result.graph().reservoirs().get(1).inventory().tags().total(h), 1e-12 * (before + entered),
+                "the basin keeps what it held and what came in");
+    }
+
+    /**
+     * A junction that holds only steam (a once-through coil's outlet) holds no free water to keep the water's dissolved tags on:
+     * it passes them with its total flow to the vessel downstream, nothing piles up and nothing is lost (plan section 3.7, S3).
+     */
+    @Test void aSteamOnlyJunctionPassesTheWatersTagsWithItsFlow() {
+        int h = tag("hardness");
+        var steam = water(450, 3e5, 1);
+        assertTrue(steam.aqueousAmountsView()[water] == 0 && steam.liquidAmountsView()[water] == 0, "superheated: no liquid water");
+        var source = tank(1, steam, null);
+        // A junction holding the steam of its last interval (sized: an unsized one holds nothing), with the water's hardness on it.
+        var held = new PassiveNetwork.Inventory(steam.volume(), com.wormzjl.icheme.science.fluid.solver.PhaseLayout.totalAmounts(steam), steam.internalEnergy(), steam.solids());
+        double load = 1e-3 * held.moles()[water] * mw[water];
+        assertTrue(load > 0);
+        var junction = new PassiveNetwork.Reservoir(2, 0, steam, NodeKind.JUNCTION, held.withTags(hard(held.moles(), 1e-3)));
+        var receiver = tank(3, vessel(300, 1e5, 0, .5), null);
+        var graph = new PassiveNetwork(List.of(source, junction, receiver),
+                List.of(new PassiveNetwork.Pipe(4, 0, 1, LINE), new PassiveNetwork.Pipe(5, 1, 2, LINE)));
+        var result = solve(graph, 5);
+        assertBalanced(tags, graph, result);
+        double kept = result.graph().reservoirs().get(1).inventory().tags().total(h), arrived = result.graph().reservoirs().get(2).inventory().tags().total(h);
+        double flowed = result.pipeTransfers().stream().filter(p -> p.pipeId() == 5).findFirst().orElseThrow().forward().massKg();
+        assertTrue(flowed > 0, "steam flowed on");
+        assertTrue(arrived > 0 && kept < load, "the junction passed the hardness on: kept " + kept + " of " + load + ", arrived " + arrived);
+        assertEquals(load, kept + arrived + result.graph().reservoirs().get(0).inventory().tags().total(h), 1e-12 * load, "nothing lost");
+        assertTrue(result.tagBoundaries().stream().noneMatch(b -> b.kg().total(h) != 0), "nothing crossed a boundary");
+    }
 }

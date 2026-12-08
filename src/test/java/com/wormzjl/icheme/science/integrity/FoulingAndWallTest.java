@@ -12,28 +12,33 @@ class FoulingAndWallTest {
         return new CorrosionDigest(celsius + K, wet, oil, 0, 0, 0, 0, 0, 0, 0, 0);
     }
 
+    /** {@link FoulingLaw#asymptote} on the intake's hardness, keyed on the stream: the rows before batch 2026-12-04-steam-generation. */
+    private static double intake(CorrosionDigest d, double solidShare) {
+        return FoulingLaw.asymptote(d, solidShare, FoulingLaw.INTAKE_HARDNESS, false, d.temperature());
+    }
+
     /**
      * The game's end values are half the TEMA anchors (D14, 2026-11-16); before D14 the end value was the anchor itself
      * (0.00035, 0.0007, 0.0005, 0.0009, 0.0018, 0.0002, 0.00085, the cap 0.002), each row exactly twice the value it asserts now.
      */
     @Test
     void theAsymptoteFollowsThePlansTable() {
-        assertEquals(0, FoulingLaw.asymptote(side(200, false, false, .0005), 0), "gas and steam");
-        assertEquals(0, FoulingLaw.asymptote(side(200, false, false, 0), .05), "gas carries no solids");
-        assertEquals(0, FoulingLaw.asymptote(side(100, false, true, 0), 0), "a light clean liquid");
-        assertEquals(.000175, FoulingLaw.asymptote(side(30, true, false, 0), 0), "water (0.00035 before D14)");
-        assertEquals(.000175, FoulingLaw.asymptote(side(50, true, false, 0), 0), "water at 50 °C (0.00035 before D14)");
-        assertEquals(.00035, FoulingLaw.asymptote(side(51, true, false, 0), 0), "water above 50 °C (0.0007 before D14)");
+        assertEquals(0, intake(side(200, false, false, .0005), 0), "gas and steam");
+        assertEquals(0, intake(side(200, false, false, 0), .05), "gas carries no solids");
+        assertEquals(0, intake(side(100, false, true, 0), 0), "a light clean liquid");
+        assertEquals(.000175, intake(side(30, true, false, 0), 0), "water (0.00035 before D14)");
+        assertEquals(.000175, intake(side(50, true, false, 0), 0), "water at 50 °C (0.00035 before D14)");
+        assertEquals(.00035, intake(side(51, true, false, 0), 0), "water above 50 °C (0.0007 before D14)");
         // An oil's base is 0 since WP4s: its coke is the threshold law's (crude 0.00025 and 0.00045, residue 0.0009 before).
-        assertEquals(0, FoulingLaw.asymptote(side(200, false, true, .0005), 0), "crude below 260 °C (0.00025 before WP4s)");
-        assertEquals(0, FoulingLaw.asymptote(side(260, false, true, .0005), 0), "crude from 260 °C (0.00045 before WP4s)");
-        assertEquals(0, FoulingLaw.asymptote(side(350, false, true, .0018), 0), "residue, hot (0.0009 before WP4s)");
-        assertEquals(0, FoulingLaw.asymptote(side(200, true, true, .0005), 0), "oil with free water reads the oil (0.00025 before WP4s)");
-        assertEquals(.0001, FoulingLaw.asymptote(side(30, false, true, 0), .01), 1e-15, "1 wt% solids adds 0.0001 (0.0002 before D14)");
-        assertEquals(.000175 + .00025, FoulingLaw.asymptote(side(30, true, false, 0), .5), 1e-15, "at most + 0.00025 (0.00035 + 0.0005 before D14)");
-        assertEquals(.00025, FoulingLaw.asymptote(side(350, false, true, .0018), .1), 1e-15, "hot residue with solids: the particulate part alone (0.00115 before WP4s)");
+        assertEquals(0, intake(side(200, false, true, .0005), 0), "crude below 260 °C (0.00025 before WP4s)");
+        assertEquals(0, intake(side(260, false, true, .0005), 0), "crude from 260 °C (0.00045 before WP4s)");
+        assertEquals(0, intake(side(350, false, true, .0018), 0), "residue, hot (0.0009 before WP4s)");
+        assertEquals(0, intake(side(200, true, true, .0005), 0), "oil with free water reads the oil (0.00025 before WP4s)");
+        assertEquals(.0001, intake(side(30, false, true, 0), .01), 1e-15, "1 wt% solids adds 0.0001 (0.0002 before D14)");
+        assertEquals(.000175 + .00025, intake(side(30, true, false, 0), .5), 1e-15, "at most + 0.00025 (0.00035 + 0.0005 before D14)");
+        assertEquals(.00025, intake(side(350, false, true, .0018), .1), 1e-15, "hot residue with solids: the particulate part alone (0.00115 before WP4s)");
         for (double x : new double[]{Double.NaN, -1, Double.POSITIVE_INFINITY}) {
-            double r = FoulingLaw.asymptote(new CorrosionDigest(x, true, true, x, x, x, x, x, x, x, x), x);
+            double r = intake(new CorrosionDigest(x, true, true, x, x, x, x, x, x, x, x), x);
             assertTrue(r >= 0 && r <= FoulingLaw.CAP, x + ": " + r);
         }
     }
@@ -43,11 +48,11 @@ class FoulingAndWallTest {
     void theEndValueIsHalfTheAnchor() {
         assertEquals(.5, FoulingLaw.PLACEHOLDER_SHARE);
         double h = FoulingLaw.PLACEHOLDER_SHARE;
-        assertEquals(h * FoulingLaw.WATER, FoulingLaw.asymptote(side(30, true, false, 0), 0), "water");
-        assertEquals(h * FoulingLaw.WARM_WATER, FoulingLaw.asymptote(side(60, true, false, 0), 0), "warm water");
-        assertEquals(h * (FoulingLaw.WATER + FoulingLaw.SOLIDS_PER_SHARE * .01), FoulingLaw.asymptote(side(30, true, false, 0), .01), 1e-18, "water with 1 wt% solids");
-        assertEquals(h * FoulingLaw.SOLIDS_CAP, FoulingLaw.asymptote(side(200, false, true, .0005), .5), 1e-18, "crude with the solids' cap: the particulate part (h (0.0005 + cap) before WP4s)");
-        assertEquals(3, FoulingLaw.level(FoulingLaw.asymptote(side(30, true, false, 0), 0)), "water 0.000175: 3 steps of 5e-5");
+        assertEquals(h * FoulingLaw.WATER, intake(side(30, true, false, 0), 0), "water");
+        assertEquals(h * FoulingLaw.WARM_WATER, intake(side(60, true, false, 0), 0), "warm water");
+        assertEquals(h * (FoulingLaw.WATER + FoulingLaw.SOLIDS_PER_SHARE * .01), intake(side(30, true, false, 0), .01), 1e-18, "water with 1 wt% solids");
+        assertEquals(h * FoulingLaw.SOLIDS_CAP, intake(side(200, false, true, .0005), .5), 1e-18, "crude with the solids' cap: the particulate part (h (0.0005 + cap) before WP4s)");
+        assertEquals(3, FoulingLaw.level(intake(side(30, true, false, 0), 0)), "water 0.000175: 3 steps of 5e-5");
     }
 
     @Test
