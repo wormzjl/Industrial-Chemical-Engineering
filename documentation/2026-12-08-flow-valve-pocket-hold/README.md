@@ -2,8 +2,9 @@
 
 **Status:** In progress since 2026-12-08. O4 is built and on the valve-law batch branch; the test world is green.
 The merge documents are written (`MERGE_REVIEW.md`). **Not ready to merge:** the final lane failed one GameTest (a
-column's cooling water warms 5.8 % more than its duty gives; this batch moved it); its diagnosis is running. Not on
-`main`.
+column's cooling water warms 5.8 % more than its duty gives). Diagnosed: not a defect of O4; the condenser hands its
+water whole 20 s cycles of heat, so the test's mean is quantised by 8.1 % against its 5 % limit, and O4 moved the
+window's phase (`GAMETEST_WARM_REVIEW.md`). The owner's choice of a fix is open. Not on `main`.
 
 Found by batch [2026-12-08-valve-law](../2026-12-08-valve-law/README.md): hold-fuzz seed 156 with a flow valve. The
 solver code is `main`'s (0.40.4), so the hold exists there; no stored campaign could reach it.
@@ -38,6 +39,8 @@ In a toy of the pocket each one alone solves every step of the fill. The toy doe
 - [FIX_PLAN.md](FIX_PLAN.md): the options with their numbers, the recommendation and the build outline.
 - [O4_BUILD_REVIEW.md](O4_BUILD_REVIEW.md): the build. The split, the change, the test world with its end state, the
   picked tests, the moved references, the quick check.
+- [GAMETEST_WARM_REVIEW.md](GAMETEST_WARM_REVIEW.md): the diagnosis of the final lane's failed GameTest. The
+  condenser's water reads whole column cycles; the series per water slice; options O1 to O3.
 - [MERGE_REVIEW.md](MERGE_REVIEW.md): the merge preparation of the branch (this batch and the valve-law batch): the
   changelog, the version proposal, the code guide, the tutorial, the tooling cleanup and the final lane.
 
@@ -97,9 +100,21 @@ In a toy of the pocket each one alone solves every step of the fill. The toy doe
   GameTest batch, to decide between a backlog released in the test's window and a standing energy imbalance; no
   fix. The lane's table and the moved printed lines are in `MERGE_REVIEW.md`.
 
+- 2026-12-08: the diagnosis merged into the batch branch (049ace60d): probe `9c7030638` (the last commit that holds
+  it), its revert `87965fafc`, the review `3cd74664f` and `c20460a66`. One run of the batch `column-operation`
+  alone; it passed (21.029 K, 1977.98 mol taken), so it was not in the lane's state. Measured on this code: energy
+  conserved to 0.08 %, the transit bounded, no placeholder and no `MINT` on the water line, the outlet swinging
+  between 298.5 and 327.2 K as the water takes whole 20 s cycles of the condenser's heat. The main thread read
+  `ColumnOperation.heatRead` (the condenser and the reboiler read all that is owed; only the pumparound's cooler
+  reads at the column's rate) and checked the review's table against the probe's log at four ticks and its result
+  lines. The lane's 13 deliveries are arithmetic on its stored line. The options go to the owner.
+
 ## Open items
 
-- **The failed GameTest** (above). The batch is not ready to merge. A fix means a second lane, on the owner's word.
+- **The failed GameTest** (above). The batch is not ready to merge. The owner's choice among O1 (the condenser and
+  the reboiler read at the column's rate), O2 and O3 (test only) is open; a fix means the lane's affected steps
+  again, on the owner's word.
+- Not shown: why O4 moves the column plant's take in the full GameTest set from 2134.13 to 1301.30 mol.
 - Not on `main`. The merge, the version and any push are the owner's (`MERGE_REVIEW.md`).
 - The refinement is wider than the split measured: a junction whose rest the built fluid's head took to 0 or below,
   which the balance stated before, now rests on the ambient. The one known case is `LiquidHighPointTest`'s top; how

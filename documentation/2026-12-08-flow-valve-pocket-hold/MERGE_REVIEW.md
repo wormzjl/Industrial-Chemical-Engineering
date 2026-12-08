@@ -88,9 +88,28 @@ the condenser's cooling water warms by 22.45 K where its duty over its flow give
   the duty's 116.3 MJ in that window.
 - **This batch moved it (read):** `git log f905ee2a6..main -- src/main/java src/fluidGameTest` is empty, and the lane
   of `f905ee2a6` passed.
-- **Not known:** whether the excess is a backlog released in the window (conserved) or a standing imbalance (a
-  conservation defect of O4). The build thread diagnoses it with one probed run of that GameTest batch
-  (`GAMETEST_WARM_REVIEW.md`, to come). No fix is built. A fix means a second lane, which needs the owner's word.
+- **Diagnosed** ([GAMETEST_WARM_REVIEW.md](GAMETEST_WARM_REVIEW.md); one probed run of the batch alone, on this
+  code; probe `9c7030638`, reverted by `87965fafc`):
+  - **Not a defect of O4 (measured).** Over the whole run the water carried 9.0768e8 J against 9.0697e8 J booked to
+    it (0.08 %, the outlet node's hold-up). The heat in transit stays between 7.7e6 and 1.2e8 J with no trend. The
+    water line's two junctions are not placeholders and no `MINT` was booked there.
+  - **The cause (measured and read).** `ColumnOperation.heatRead` hands the condenser's water all the heat owed at
+    its slice start; the column books each 20 s cycle as one lump. So the water gets one whole cycle's duty
+    (3.876e7 J) in one slice and little or nothing in another: the outlet swings between about 298.5 and 327.2 K. A
+    pumparound's cooler reads at the column's rate over its slice (`owedOverSlice`); the condenser and the reboiler
+    do not.
+  - **The test's mean is quantised.** Its window is 243 s, 12.15 cycles: it holds 12 or 13 deliveries. One delivery
+    is 1.72 K, 8.1 % of the warm-up, against the 5 % limit. 12 deliveries give 20.6 to 21.0 K (the three earlier
+    lanes and the probed run); 13 give 22.45 K (this lane). The count for this lane is arithmetic on its stored
+    line, not a probed series: the probed run took 1977.98 mol and passed at 21.029 K.
+  - **Not shown:** why O4 moves the plant's take in the lane's full GameTest set from 2134.13 to 1301.30 mol, which
+    is what moved the window's phase.
+- **Options (none built; the owner's choice).** A fix means the lane's affected steps again, on the owner's word.
+  - O1: the condenser's and the reboiler's sides read at the column's rate over their slice, as the cooler does.
+    Candidate effect: a steady outlet near 319.4 K, the test passing unchanged at any phase, references moving in
+    column and exchanger tests. It removes the exception; a condenser delivers continuously.
+  - O2: the test's window on whole column cycles. O3: the test checks energy, not temperature. Both are test
+    only; the outlet's swing of about 28 K stays in the game.
 
 **Printed lines that moved against the lane of `1874b340f`** (15 classes differ, most by console noise):
 
