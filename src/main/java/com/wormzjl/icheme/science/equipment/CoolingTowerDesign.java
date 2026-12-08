@@ -18,11 +18,13 @@ final class CoolingTowerDesign extends UnitDesign {
         // not on its own post (2026-12-04).
         // Layout 7: the fan tower's rotor collision occupies shell cells even between the drawn blades (owner approved,
         // 2026-12-06).
+        // Layout 8 (natural 7): the makeup (WATER) and BLOWDOWN nozzles on free cells beside the basin outlet (steam
+        // generation batch, WP7); no existing nozzle moved.
         super(new Sizes(Sizes.COMPUTED, Sizes.COMPUTED, Sizes.COMPUTED,
                 Sizes.COMPUTED, Sizes.COMPUTED,
                 0, 0,
                 Orientation.VERTICAL, null, null, null, false,
-                natural ? 6 : 7));
+                natural ? 7 : 8));
         this.natural=natural;
     }
     @Override public double minSize(){return natural?40:8;}
@@ -203,6 +205,10 @@ final class CoolingTowerDesign extends UnitDesign {
      */
     private static void basinOutlet(ProcessUnit u,double x,double z,double depth){
         nozzle(u,Role.COLD_WATER_OUTLET,x,.5,z,2,1,depth);
+        // The makeup and blowdown nozzles (steam generation batch, WP7): on free cells of the same wall, 2 m to each side of
+        // the outlet, each a hidden port's (its unit's makeup void and blowdown generator stand in their cells' port lanes).
+        nozzle(u,Role.WATER,x-2,.5,z,2,1,depth);
+        nozzle(u,Role.BLOWDOWN,x+2,.5,z,2,1,depth);
     }
     /** The shared pipe-sized neck starts inside the wall; depth is measured inward from the external flange reference. */
     private static void nozzle(ProcessUnit u,Role role,double x,double y,double z,int axis,int sign,double depth){

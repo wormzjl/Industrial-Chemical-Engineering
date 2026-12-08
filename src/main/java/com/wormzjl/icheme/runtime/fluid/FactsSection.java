@@ -22,7 +22,7 @@ interface FactsSection {
     /** The sections in stream order: the registry (schema 1), the columns (6), the machines (10 to 12), the build facts (15),
      *  the batch stills (16), the fluid converters (24), the walls (29), the ruptures, the desalters and the substations'
      *  buffer units, the boiler units (the last appended inside 37). */
-    List<FactsSection> ALL=List.of(new RegistryFacts(),new ColumnFacts(),new MachineFacts(),new BuildFacts(),new StillFacts(),new ConverterFacts(),new IntegritySection(),new RuptureFacts(),new DesalterFacts(),new BufferFacts(),new BoilerFacts());
+    List<FactsSection> ALL=List.of(new RegistryFacts(),new ColumnFacts(),new MachineFacts(),new BuildFacts(),new StillFacts(),new ConverterFacts(),new IntegritySection(),new RuptureFacts(),new DesalterFacts(),new BufferFacts(),new BoilerFacts(),new TowerFacts());
     /** Writes this section's fields of the root record {@code f} from {@code s}. */
     void write(Fields f,WorldTopologyLedger.Snapshot s);
     /** Reads this section's fields of the root record {@code f}, each at its default when the record ends before it, into {@code world}. */

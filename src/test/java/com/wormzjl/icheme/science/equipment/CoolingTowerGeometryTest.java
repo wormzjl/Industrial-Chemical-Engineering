@@ -55,7 +55,8 @@ class CoolingTowerGeometryTest {
         var shape=EquipmentShape.unit(EquipmentShape.Kind.INDUCED_DRAFT_COOLING_TOWER,8,2,EquipmentShape.Heading.NORTH,0).withTowerBank(new TowerBank(8,2));
         var unit=ProcessUnit.of(shape);
         assertEquals(16,unit.motions.size());
-        assertEquals(2,shape.nozzles().size());
+        // The spray inlet, the basin outlet and the unit's makeup and blowdown (WP7).
+        assertEquals(4,shape.nozzles().size());
         assertEquals(16*64,shape.volume(),1e-9);
         assertTrue(ShapeRasterizer.layout(shape).interior().isEmpty());
         assertThrows(IllegalArgumentException.class,()->EquipmentShape.unit(EquipmentShape.Kind.INDUCED_DRAFT_COOLING_TOWER,16,2,EquipmentShape.Heading.NORTH,0));
@@ -125,7 +126,8 @@ class CoolingTowerGeometryTest {
             assertTrue(service<=200,"One compact service housing: "+service);
             assertTrue(body-service<=200*bank.cells(),width+" m "+bank+": body "+body+", service "+service);
             assertTrue(ladder<=1000+6*width*(bank.columns()+bank.rows()),width+" m "+bank+": "+ladder);
-            assertTrue(chunks<=450,width+" m "+bank+": only the nozzles and the rest's grating stay in the chunks: "+chunks);
+            // Four nozzles since WP7 (the makeup and the blowdown beside the outlet): the budget for each stays.
+            assertTrue(chunks<=800,width+" m "+bank+": only the nozzles and the rest's grating stay in the chunks: "+chunks);
         }
     }
     /** The deck is a walkway: a vanilla player walks the square round the stack, between the bell and the rail. */
@@ -202,7 +204,8 @@ class CoolingTowerGeometryTest {
         assertTrue(triangles<8000,"A bounded whole tower: "+triangles);
         long chunks=0;var cells=ShapeRasterizer.layout(shape).shell();
         for(var cell:cells)chunks+=ShapeRasterizer.chunkSurface(ShapeRasterizer.key(shape,cell.x(),cell.y(),cell.z())).size();
-        assertTrue(chunks<=520,"Only the nozzles stay in the chunks: "+chunks);
+        // Four nozzles since WP7: the budget for each stays.
+        assertTrue(chunks<=1000,"Only the nozzles stay in the chunks: "+chunks);
         assertTrue(cells.size()<=42000,"A cell for what collides, none for hidden packing: "+cells.size());
         for(var polygon:chimney)for(int i=1;i<polygon.positions().length;i+=3)
             assertTrue(polygon.positions()[i]>=shape.coolingTower().shellBaseHeight()-1e-9);
@@ -225,7 +228,8 @@ class CoolingTowerGeometryTest {
         var unit=ProcessUnit.of(shape);double axis=40.5;
         assertFalse(unit.inside(new double[]{axis,80,axis}));
         assertFalse(unit.filled(new double[]{axis,80,axis}));
-        assertEquals(2,shape.nozzles().size());
+        // The spray inlet, the basin outlet and the unit's makeup and blowdown (WP7).
+        assertEquals(4,shape.nozzles().size());
         assertEquals(1,shape.nozzles().stream().filter(n->n.role()==EquipmentShape.Role.HOT_WATER_INLET).count());
         assertEquals(1,shape.nozzles().stream().filter(n->n.role()==EquipmentShape.Role.COLD_WATER_OUTLET).count());
         var layout=ShapeRasterizer.layout(shape);

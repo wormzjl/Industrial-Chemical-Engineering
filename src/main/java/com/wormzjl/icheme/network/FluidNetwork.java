@@ -570,6 +570,9 @@ public final class FluidNetwork {
         }
         // The field guide's still steps (batch 2026-11-12-tutorial-system, P2b): what this player was shown, a read.
         if(data.view().still()!=null)com.wormzjl.icheme.runtime.tutorial.TutorialTriggers.stillShown(player,data.view().still());
+        // The steam chapter's running step (steam generation WP10): the boiler page's published view, a read.
+        var boiler=data.view().boiler();
+        if(boiler!=null)com.wormzjl.icheme.runtime.tutorial.TutorialTriggers.boilerShown(player,boiler.pressure(),boiler.setInForce(),boiler.steam()==null?0:boiler.steam());
     }
 
     // ---- server: inputs are queued, never answered here ----

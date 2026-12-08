@@ -180,6 +180,7 @@ the main thread on 2026-12-08 (the owner: "decide by yourself tonight"); a Fable
   in the steam account (12 408 J/mol, up to 873 K); fixed by the follow-up's PH port state, now guarded in gate 6. Gate 6's
   flows after BOIL_DRY are the accounts' stock and the drum's stored heat (blowdown interlock on BOIL_DRY: owner options);
   the desalter's outlets certify once an hour, as at WP3's tip.
+- 2026-12-09: decision B built: the boiler's low-low trip closes the blowdown with the firing (gate 6 asserts it).
 - 2026-12-09: WP9 built on `claude/steam-wp9-ab9d00`: the sheet's shell boiler and kettle in steam service on the
   boiler's laws at steady state, the drum rows, the towers' makeup, blowdown and cycles, the sheet's water hardness (default
   110 mg/kg). Review in `BUILD_REVIEW.md`, WP9.
@@ -201,6 +202,17 @@ the main thread on 2026-12-08 (the owner: "decide by yourself tonight"); a Fable
   `BoilerHeater` shape field) with its solid grate (0.75, items from its slot), fuel burner (0.85, the FUEL account burnt
   whole, booked destroyed, its SO2 through `Releases.burnt`) and electric elements (0.99); no solids pair. Review in
   `BUILD_REVIEW.md`, WP4.
+- 2026-12-09: the shell boiler's look (main thread, `4670476f2`): skid, front door, burner or stoker, cabinet, manway, smoke box and stack; electric terminal enclosure at the rear; layout revision 2.
+- 2026-12-09: WP7 built on `claude/steam-wp7-8ccba3` (`466a62e3d` to `d54a1256d`): the cooling tower's makeup and
+  blowdown by M2 (the main thread's choice, M1 and T1 B read false): four hidden ports and a unit cycle, the tower's TDS
+  with hardness, 550 mg/kg held at 10 MW (evaporation 3.74, blowdown 2.51, makeup 6.26 kg/s); `IslandCoordinator.ports`
+  re-weighs loaded islands; the unit's audit and the pipe join under registration tested. Open: port islands never
+  certify. Review: `BUILD_REVIEW.md` WP7.
+- 2026-12-09: WP6 follow-ups (`42e083161` to `6c517e7cd`): a column not cycling holds no drum; a real column raises steam in a
+  real kettle (joined test); the export's STEAM_GENERATOR; a reboiler-service kettle reads PUMPAROUND_SHORT; the shapes-20 line.
+- 2026-12-09: WP10 built on `claude/steam-wp10-ce9af0`: the Steam chapter (nine steps, the cards water and blowdown,
+  eight terms) and the `boiler_state` criterion; its `deliver` hook waits for WP8, its selection run for WP4. Review in
+  `BUILD_REVIEW.md`, WP10.
 
 ## Code areas (planned)
 

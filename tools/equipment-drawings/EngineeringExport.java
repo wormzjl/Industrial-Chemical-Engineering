@@ -153,6 +153,7 @@ public class EngineeringExport {
   {var k=EquipmentShape.Kind.SHELL_BOILER;var design=UnitDesign.of(k);double d=design.startSize();int l=design.defaultLength(d);
    emit("SHELL_BOILER_FUEL",EquipmentShape.unit(k,d,l,heading,0).withBoilerHeater(EquipmentShape.BoilerHeater.FUEL));
    emit("SHELL_BOILER_ELECTRIC",EquipmentShape.unit(k,d,l,heading,0).withBoilerHeater(EquipmentShape.BoilerHeater.ELECTRIC));
+   emit("SHELL_BOILER_SOLID",EquipmentShape.unit(k,d,l,heading,0).withBoilerHeater(EquipmentShape.BoilerHeater.SOLID));
    emit("SHELL_BOILER_SMALLEST",EquipmentShape.unit(k,design.minSize(),design.minLength(design.minSize()),heading,0).withBoilerHeater(EquipmentShape.BoilerHeater.FUEL));
    emit("SHELL_BOILER_LARGEST",EquipmentShape.unit(k,design.maxSize(),design.maxLength(design.maxSize()),heading,0));}
   // The electrical substation (batch 2026-12-01-control-system): each of its eight sizes.

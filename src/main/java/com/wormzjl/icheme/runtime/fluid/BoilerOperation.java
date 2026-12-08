@@ -29,7 +29,7 @@ import java.util.function.LongFunction;
  * <li>it releases steam by the release law into the steam account, at {@code h_g} of the release floor (Q1 B);</li>
  * <li>κ of the hardness the steam leaves behind moves from the drum's tags to the scale;</li>
  * <li>it blows down by the blowdown law into the blowdown account: drum liquid at {@code h_f} with its share of every tag and
- * solid;</li>
+ * solid; none while the low-low trip stands (the last decision's level below {@code LOW_LOW}), as the firing;</li>
  * <li>it plans the next cycle: the feed's target, the firing;</li>
  * <li>it hands the wall the drum's saturated liquid and the mid-wall metal temperature ({@link Integrity#unitBooked}).</li>
  * </ol>
@@ -250,6 +250,11 @@ public final class BoilerOperation {
             this(pressure,temperature,liquidVolume,levelVolume,steam,feed,blowdown,firing,tds,hardness,scaleKg,resistance,metalTemperature,notices,alarms,0,0);
         }
     }
+    /**
+     * Unit {@code unit}'s fuel flow at its last cycle's firing, kg/s, as its heater states it ({@link Heat#fuel}: a fuel heater's,
+     * 0 for every other); NaN before its first cycle. A read for the page.
+     */
+    public double fuelFlow(long unit,FluidDeviceSpec.Heater heater){var r=reading(unit);return r==null?Double.NaN:heat.fuel(unit,heater,r.firing());}
     /** Unit {@code unit}'s reading at its last cycle, or null for a unit with no cycle yet. */
     public Reading reading(long unit){var r=runs.get(unit);return r==null?null:r.reading;}
     /** Unit {@code unit}'s active alarms at its last cycle. */
@@ -360,7 +365,11 @@ public final class BoilerOperation {
             double blowAccount=cut.massAsOf(r.unit,BoilerCut.Nozzle.BLOWDOWN,tick);
             boolean heldLine=blowAccount>2*C*bMax&&bMax>0;
             if(heldLine)alarms.add(EquipmentAlarm.BLOWDOWN_HELD);
-            if(!(closed.pressure()>=delivery)||heldLine)rate=0;
+            // The low-low trip inhibits the blowdown with the firing (the main thread's decision B, 2026-12-09): the last
+            // decision's level sample stood below LOW_LOW, so the trip stands and a drum already short is not drained. It
+            // resumes when a decision samples the level at LOW_LOW or above, as the firing does. HIGH_TDS may still show.
+            boolean tripped=r.level!=null&&r.level.value()<BoilerLaws.LOW_LOW*levelVolume;
+            if(!(closed.pressure()>=delivery)||heldLine||tripped)rate=0;
             double drawn=0;
             if(rate>0&&liquid>0) {
                 blow=Math.min(rate*C,liquid);double share=blow/liquid;
