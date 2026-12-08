@@ -159,3 +159,96 @@ reading's window stopped at the last solved result.
   leaves as salt" of WP1's Done is not built.
 - Q7, WP2 to WP12, `FluidWorldAuthority` (not needed).
 - `MaterialCatalogTest` in the plan's test list is `MaterialSoluteTest` in the code (the solute records' class).
+
+## WP2 Fouling by hardness (2026-12-08, sub-thread `steam-wp2`, branch `claude/funny-stonebraker-57cbaa`)
+
+Start commit `75eb693e0` (`select --since`); the branch was fast-forwarded to the batch tip `47c2ee7be`. Commits, in order:
+
+| Commit | What |
+|---|---|
+| `79e168f2e` | `FoulingLaw.asymptote(digest, solidShare, hardness, boilsDry, keyTemperature)` (the two-argument form removed), `INTAKE_HARDNESS` 1.1e-4 kg/kg; `StockDigest.hardness` |
+| `7888f7b95` | `Integrity.evaluate` only, with three new private helpers: `hardness`, `boilsDry`, `keyTemperature` |
+| `bcd3c2d97` | `SheetMetallurgy.designFouling` and a new `hardness(stream, model)` |
+| `f787fc071` | tests |
+| (this document) | this section, the README line, the code guide's two fouling sentences (`integrity.md`, `simulator-sizing.md`) |
+
+### What was built
+
+- **The law** (plan 3.7): water rows `min(CAP, 0.5 (base × hardness / 110 mg/kg + solids))`. The row is picked by the
+  key temperature passed in. A side that boils dry: `CAP min(1, hardness / 110 mg/kg)`. An oil side keeps the oil's rule,
+  so an oil digest wins over `boilsDry`.
+- **The hardness read** (`StockDigest.hardness`, shared by the walls and the sheet): the tag `hardness` in kg, scaled
+  by the state's moles over the holdup's (a junction's relaxation state, as the digest's pH read does), over the kg of
+  water in the state's aqueous liquid. That is the free water the digest's `wet` and its pH read. Not `TagModel.perKg`,
+  which divides by the water in every phase and reads low on a boiling node. It returns 0 with no tags, no tag, no free
+  water or a non-finite ratio. The tag's default profile on water is 0 (asserted in `TagTransportTest`), so "a stock with
+  no tags holds none" agrees with "a null stock is at its defaults".
+- **`Integrity.evaluate`:** the hardness is read at `cold` (else `node`). The key is `HeatSide.hottestWall()` (it
+  already existed) where `pipe.heat()` is a `HeatSide` with `coupled()`, else the hotter end's digest temperature.
+  `boilsDry` holds where the colder end's digest is wet, the hotter end's is not, both ends differ, and the flow (over
+  `IDLE_FLOW`) leaves the colder end.
+- **The sheet:** the hardness of the arriving stream (the one that is not the hotter end), 110 mg/kg where it states no
+  tags; the key is the hotter end's temperature; `boilsDry` false (below).
+
+### Premises read
+
+| Premise | Read | Result |
+|---|---|---|
+| S3: the water tags along a passage whose outlet carries no liquid | [code] `TagTransport`: an `ATMOSPHERE` removal books only the gas scope (line 445), so a dissolved tag stays; a junction whose free-water scope held and moved nothing (`S_i = 0`) passes its amount with its total flow. [measured] the two P2 cases below | true |
+| S5: `Integrity.evaluate` reaches the side's law in the committed graph | [code] `PassiveStepSolver.plan` and `couple` write the solved side into the pipe (`pipe.withHeat(planned)`); `PassiveIntervalSolver` steps from that `accepted` graph; `TagTransport.apply` rebuilds the result on `graph.pipes()`. [measured] `IntegrityTest.theHottestSolvedWallPicksTheWaterRow` reads a `HeatSide` on the result graph | true |
+
+### A decision taken, open to veto (reported to the parent at once)
+
+The plan's test for a side that boils dry ("colder end wet, hotter end not") also matches a **condensing** side: steam
+in at the hotter end, condensate out at the colder end. By S3 a once-through coil's steam carries its feed's hardness,
+so such a condenser would have moved from 0 to the cap. The plan lists no such move. Built **A**: digests plus flow
+direction (the flow leaves the wet colder end). Option B, the digests alone, is the one-line removal of the flow test
+in `Integrity.boilsDry`.
+
+### Gaps left to the parent
+
+- **The sheet has no side that boils dry:** the plan gives the sheet no `boilsDry`. A once-through boiling coil sized
+  on a sheet designs on 0 while the world's wall goes to the cap. Not built: it would be an unlisted moved reference.
+- **Sheets with tagged streams:** a stream that states tags reads its own hardness. A tagged water stream at the
+  defaults (0) designs on 0 where it designed on 0.000175. No sample in the picked tests moved (`SheetSizingTest`,
+  `CrudeUnitSampleTest` and `SmallCrudeUnitTest` pass unchanged).
+
+### Moved references
+
+| Reference | Old | New | Bound |
+|---|---|---|---|
+| Water side on water without hardness (untagged stock, condensate) | 0.000175 / 0.00035 m²K/W | 0 | exact |
+| Water side on intake water (110 mg/kg) | 0.000175 / 0.00035 | the same | exact (110/110 is 1.0 in IEEE) |
+| Water side at 275 / 550 mg/kg (tower water at 2.5 / 5 cycles), cool row | 0.000175 | 0.0004375 / 0.000875 | 1e-15 |
+| The same, warm row | 0.00035 | 0.000875 / 0.00175 | 1e-15 |
+| A side that boils dry (S3), intake water | 0 | 0.002 (FOULED after 144 h at 500 h) | 1e-18 |
+| A side that boils dry on condensate | 0 | 0 | exact |
+| S5: 30 °C water on a 70 °C solved wall, intake water | 0.000175 | 0.00035 | 1e-15 |
+| S5 downward (not in the plan's list): 60 °C water on a 40 °C solved wall | 0.00035 | 0.000175 | 1e-15 |
+| `IntegrityTest.aFlowingHeatSideFoulsTowardItsAsymptote`, `aDepositStepQueuesOneRestateAfterItsFactsReachTheLedger`: their rigs now carry intake water (before: untagged water, which now lays nothing) | `step(0, 0.000175, 3600, 500)`; level 1 after 4 h at τ 10 h | the same | 1e-12, exact |
+
+### Tests [measured]
+
+- `select --since 75eb693e0` after `testClasses` and `compileFluidGameTestJava`: no FULL; 477 `test` and 17 `holdGates`
+  PICK lines (345 of 783 and 5 of 12 classes); `columnGates`, `equipmentGates`, `fluidSolverRegression` none; STEP
+  gametest and campaign due (`Integrity` changed). No `LanguageFilesTest` or `UnitTextTest` was picked.
+- Run 1 (the PICK lines, `--max-workers=4`): 2471 tests, 2 failed, both in my own test code. (a) The steam junction case
+  built an unsized junction, which holds no moles; it now gets a sized steam inventory. (b) `IntegrityTest`'s restate
+  case ran on untagged water, the moved reference above; its rig now carries intake water. The hold gates passed.
+  XMLs kept in `tmp/wp2/run1-xml/`.
+- Run 2 (the two edited classes): `IntegrityTest` 29 of 29, `TagTransportTest` 44 of 44.
+- GameTests `integrity_drum, integrity_fouling, integrity_material, integrity_repair_key, integrity_trim` (namespace
+  `icheme_fluid_test`, run id `wp2`): all 5 passed.
+- New: `FoulingEffectTest.hardnessScalesTheWaterRowsOfThePlansTable`; `IntegrityTest.aWaterSideScalesByTheHardnessOfItsColderEnd`,
+  `aSideThatBoilsDryEndsAtTheCapTimesItsHardnessShare`, `theHottestSolvedWallPicksTheWaterRow`;
+  `TagTransportTest.anOpenBasinsAtmosphereLossKeepsItsDissolvedTags`, `aSteamOnlyJunctionPassesTheWatersTagsWithItsFlow`.
+- Not run: the campaign (the final lane's).
+
+### Payloads and formats
+
+No saved or wire format changed. No hot file touched. `Integrity` edits are confined to `evaluate` and three new private
+methods below it.
+
+### Left out
+
+The `hardness_in_water` record and Q7 (awaiting the owner).

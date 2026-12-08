@@ -154,7 +154,8 @@ Outside the package: [`science/equipment/SentDesign`](../../../src/main/java/com
   with the cube of the speed; `Sized.fanPower()` is the sheet's total.
 - **Design fouling**: each heat side is rated dirty, at the deposit the
   world's walls grow towards on its service (`SheetMetallurgy.designFouling`: `FoulingLaw.asymptote` of the hotter
-  end's digest and solid share; a kettle's pool none). `Load.tubeFouling`, `shellFouling` and `AirCoolerSizing.Load.fouling`
+  end's digest and solid share, the colder end's hardness, 110 mg/kg where the stream states no tags; a kettle's pool
+  none). `Load.tubeFouling`, `shellFouling` and `AirCoolerSizing.Load.fouling`
   carry it: the curves take `ExchangerRating.Side.fouled`, the air cooler `HeatSides.airFilms(fans, fouling)`, and the
   design drops the narrowed passages (`SizedPassages.tube`, `shell`, `bank` with `rf`). The run's drops stay the clean
   plant's. A clean service (gas, steam, a light clean liquid) rates as before; a fired heater sizes on its duty and
