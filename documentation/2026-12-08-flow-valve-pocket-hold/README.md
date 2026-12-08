@@ -1,12 +1,9 @@
 # A flow valve above a filling tank holds its island (2026-12-08)
 
-**Status:** In progress since 2026-12-08. O4 is built and on the valve-law batch branch; the test world is green.
-The merge documents are written (`MERGE_REVIEW.md`). **Not ready to merge:** the final lane failed one GameTest (a
-column's cooling water warms 5.8 % more than its duty gives). Diagnosed (`GAMETEST_WARM_REVIEW.md`): the condenser
-hands its water whole 20 s cycles of heat, so the test's mean is quantised by 8.1 % against its 5 % limit; that
-code is `main`'s. In a run of the test alone on this code, energy is conserved and O4 does not touch the water line.
-This batch changed the test's outcome in the lane; how is not traced. The owner's choice of a fix is open. Not on
-`main`.
+**Status:** Implemented on 2026-12-09, version 0.41.0, with batch 2026-12-08-valve-law's counters and harness
+option. Two rule changes: every junction the mint leaves undriven is a placeholder (O4); every utility side of a
+column is handed its heat at the duty's rate (the condenser rate rule O1, which the first lane's failed GameTest
+led to). The second lane is green (`MERGE_REVIEW.md`).
 
 Found by batch [2026-12-08-valve-law](../2026-12-08-valve-law/README.md): hold-fuzz seed 156 with a flow valve. The
 solver code is `main`'s (0.40.4), so the hold exists there; no stored campaign could reach it.
@@ -43,6 +40,9 @@ In a toy of the pocket each one alone solves every step of the fill. The toy doe
   picked tests, the moved references, the quick check.
 - [GAMETEST_WARM_REVIEW.md](GAMETEST_WARM_REVIEW.md): the diagnosis of the final lane's failed GameTest. The
   condenser's water reads whole column cycles; the series per water slice; options O1 to O3.
+- [CONDENSER_RATE_PLAN.md](CONDENSER_RATE_PLAN.md) and [CONDENSER_RATE_REVIEW.md](CONDENSER_RATE_REVIEW.md): the
+  condenser rate rule O1. The design with the toy's numbers; the build, its tests, the second lane, the left-out
+  tests.
 - [MERGE_REVIEW.md](MERGE_REVIEW.md): the merge preparation of the branch (this batch and the valve-law batch): the
   changelog, the version proposal, the code guide, the tutorial, the tooling cleanup and the final lane.
 
@@ -119,25 +119,32 @@ In a toy of the pocket each one alone solves every step of the fill. The toy doe
   on the heat's magnitude so that the reboiler's negative due takes it too. The build thread (Opus, high) builds
   it, runs the picked tests and the GameTest batch, and, past a gate, the lane again.
 
+- 2026-12-09: O1 merged into the batch branch (d9e45c6c4, 08b7901d9): the change `d1248e74f` (one statement in
+  `ColumnOperation.heatRead`, one F2 assertion restated, the giving side added), its documents `bf2a7763c`, the lane's
+  section `19c4b92d7` and `38334813d`, the left-out tests `ecddb3841` (`CONDENSER_RATE_REVIEW.md`).
+  - Picked tests: 4 classes, 84 tests, no failure. The GameTest batch alone: the water warms 21.26 K against 21.22 K.
+  - The lane again at `bf2a7763c`, on the owner's word: 84 tests, 184 of 184 GameTests (the column at +0.18 %, its
+    later stages run), the campaign's holds and counters as in the first lane, `refused=0`.
+  - The 8 left-out methods of the classes the change reaches ran by name and pass.
+  - The main thread read the production and test diffs against the plan, the lane's folder (no `FAILED` line, the
+    GameTest and campaign lines) and the left-out tests' result files; it ran nothing but the toy.
+- 2026-12-09: merge preparation finished at 0.41.0 (the owner's minor version): the changelog's heading, the
+  version, `MERGE_REVIEW.md`. Merged into `main`; not pushed.
+
 ## Open items
 
-- **The failed GameTest** (above). The batch is not ready to merge until O1 is built and the lane is green.
 - O1's one choice the physics does not force: a backlog drains over the 240 s hold, the cooler's form, where the
   condenser took it at the bound. Open to the owner's veto.
-- Not shown: how this batch changes the test's outcome in the lane. The plant's take in the full GameTest set went
-  from 2134.13 to 1301.30 mol; the run alone on the same code took 1977.98 mol; the 2026-12-03 lane had 1301.30 mol
-  and 12 deliveries. Conservation was measured in the run alone, not in the lane's set.
-- The test's later stages (the cut feed, Stop, the kept contents, the accounts) have not run on O4 in the lane's
-  full set: the test stopped at the warm-up. They passed in the run alone. The next lane's GameTest step is their
-  first run there.
-- O1 has unread parts: F2 of 2026-11-28 (`../2026-11-27-port-lines-and-desalter-unit/README.md`) gave the cooler the
-  rate rule and kept "the condenser's water and the reboiler read all that is owed, as before", with no reason
-  recorded against the wider rule; `ColumnRunTest.aPumparoundCoolerIsOwedItsHeatAtTheDutysRate` pins "the
-  condenser's water handed all its transit"; the reboiler's due is negative, and `owedOverSlice` passes a negative
-  due whole, so the reboiler needs a signed form. O1's effects are candidates until a plan checks them.
-- Of the test-only options only O3's balance was measured (0.1 % in the run alone). O2's error for a window on whole
-  cycles is not shown: deliveries land on water slices, with caps and remainders.
-- Not on `main`. The merge, the version and any push are the owner's (`MERGE_REVIEW.md`).
+- Not shown: how the pocket fix changed the GameTest's outcome in the first lane. The plant's take in the full
+  GameTest set went from 2134.13 to 1301.30 mol; the run alone on the same code took 1977.98 mol; the 2026-12-03
+  lane had 1301.30 mol and 12 deliveries. With O1 the phase no longer decides the test (toy: within 0.1 %).
+- Conservation under the lump rule was measured in the run alone, not in the lane's set. Under O1 the column
+  GameTest's own balances (the duties booked as solved, the accounts, what the column took it gave) passed in the
+  second lane's full set.
+- O1 reverses F2's "the condenser's water and the reboiler read all that is owed, as before" (2026-11-28). The
+  record gave no reason against the wider rule.
+- Not pushed. Nothing of 0.41.0 was seen in a client.
+- A stopped or cut column's leftover transit under O1 was not exercised by a test with a moved value.
 - The refinement is wider than the split measured: a junction whose rest the built fluid's head took to 0 or below,
   which the balance stated before, now rests on the ambient. The one known case is `LiquidHighPointTest`'s top; how
   many such junctions the seeds hold is not counted.
@@ -161,4 +168,6 @@ In a toy of the pocket each one alone solves every step of the fill. The toy doe
 - The proof of the fix is the test world: red on `3da5bfd7f` (in this branch's history, on `main`'s solver), green
   on the fix. Seed 156 itself was not run on the fix and may not be replayed; the lane's campaign does not turn
   the flow-valve option on, so only the test world guards this hold.
-- Not built: O3 (the column flicker, 107 accepted solves in 199 seeds) and O1.
+- Not built, of the pocket hold's options: O3 (the column flicker, 107 accepted solves in 199 seeds) and its O1
+  (a one-way flow valve starts closed when its upstream side is sealed). The condenser rate rule is another O1,
+  of `GAMETEST_WARM_REVIEW.md`.

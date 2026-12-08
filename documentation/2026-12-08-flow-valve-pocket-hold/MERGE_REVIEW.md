@@ -151,7 +151,11 @@ files (read: an empty diff). The main thread read the lane's folder: no `FAILED`
 | `campaign` | cold 16 of 18, bundled 14 of 14, coking 30 of 36; `refused=0`; every held seed and its tick as in the first lane; Newton solves, iterations and implicit solves equal the first lane's to the count |
 | Printed lines | one moved: `F2_RATE ... apart` 1.21e-15 to 1.50e-9, the restated assertion |
 
-LEFT_OUT_SECTION
+**The left-out tests.** The lane never runs the methods of `left-out.txt`. The 8 left-out methods of the classes O1
+reaches ran by name, once, at `38334813d` (same source as the lane): 7 of `ColumnRunTest`, among them the three
+that read a condenser's water, and 1 of `DeadEndPruningTest`. All pass; nothing was restated. The main thread read
+the result files (7 and 1 tests, no failure). No stored result of these methods exists to compare their printed
+lines with.
 
 ## Open at the merge
 

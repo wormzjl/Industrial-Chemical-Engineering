@@ -15,6 +15,8 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 
 ## [Unreleased]
 
+## [0.41.0] - 2026-12-09
+
 ### Changed
 
 - The hold-fuzz harness can run flow valves in flow: `-PholdFuzzFlowValves=true` fits one mass-flow valve per seed on a pipe between two boundaries and retargets it three times (off by default; the lane's campaign does not turn it on). Five diagnostic counters count a flow valve's mode changes, failure openings, balance restarts, solves and passes (`SolverDiagnostics`, off by default). The proposal they measured, a flow valve's open and regulating modes as one row, is not built: the mode changes cost at most 2.75 % of the passes of solves with a flow valve (`ad95d4419`, `2ff5e4b79`, `24a656121`, `0d0d2655c`) (`2026-12-08-valve-law`).

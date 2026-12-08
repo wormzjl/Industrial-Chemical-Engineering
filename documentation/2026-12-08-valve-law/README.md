@@ -3,7 +3,7 @@
 **Status:** Planned; the main thread recommends not building the row (2026-12-08, the plan's section 11). The owner's
 ruling to stop the law is open. Seed 156's hold is fixed by O4 in batch
 [2026-12-08-flow-valve-pocket-hold](../2026-12-08-flow-valve-pocket-hold/README.md). The counters and the harness
-option of this batch are prepared for the merge with that fix (its `MERGE_REVIEW.md`); not on `main`.
+option of this batch merged with that fix as 0.41.0 on 2026-12-09 (its `MERGE_REVIEW.md`); not pushed.
 
 Earlier on the same day: step 0 was built and ran, but its count was not valid: the fuzz worlds put no flow
 through their flow valves. The second count (step 0d) is valid: the mode changes are 2.57 % of the passes of solves
@@ -120,7 +120,7 @@ pass loop, `saturates`, `couples`), `BalanceStart.BalanceNet`, `StartSeeds`; `sc
 ## Open items
 
 - The row is not built (the plan's section 11). Seed 156's hold is fixed by O4 in batch
-  [2026-12-08-flow-valve-pocket-hold](../2026-12-08-flow-valve-pocket-hold/README.md), on this branch, not on `main`.
+  [2026-12-08-flow-valve-pocket-hold](../2026-12-08-flow-valve-pocket-hold/README.md), merged as 0.41.0.
 - The toy is not the solver (no flash, a given tank pressure, one geometry, 7 of the 20 failed solves reproduced).
 - Whether a campaign of the lane turns the flow-valve option on is not decided.
 - Seed 156 was not run on the fix. O4's proof is the test world of the seed's layout; O3 and O1 were not built or
