@@ -122,3 +122,27 @@ F2, F4 and F12 fixed in their stages (all small); F3 chosen by the owner.
   exposure in play). `ControlHosts.unitPlan`.
 - Test code, except the lines cited.
 - `BUILD_REVIEW.md` outside lines 368-762, 922-1078 and 1702-2045; plan sections other than 0, 3, 7, 8 and 8a.
+
+## Dispositions (main thread, 2026-12-09)
+
+| Finding | Disposition | Where |
+|---|---|---|
+| F1 | Fixed: a unit port's compounds from the compile's own registration; water into a dry island grows the port. Steam booked at the line's far end in three GameTests | WP7 `d3ece924e` |
+| F2 | Fixed: a give account above `HELD_CYCLES` stops its stream | WP7 `d3ece924e` |
+| F3 | Fixed, option 1: a stream-heated drum's cap on the latent heat at its set; the calculator's kettle rows match | WP4 `07eb3823a` |
+| F4 | Fixed: every non-zero amount passes to the steam | WP4 `07eb3823a` |
+| F5 | Fixed: a clamp booked as MINT; then its mirror, a generator's return credited to its account (RETURNED), decided after this review | WP7 `d3ece924e`, `a75a745dc`, `4c1bd1f22` |
+| F6 | Fixed: the burner burns what its firing asks | WP4 `07eb3823a` |
+| F7 | Fixed in FORMATS.md | WP11 `aa98db466` |
+| F8 | Fixed (comments) | WP7 `d3ece924e` |
+| F9 | Fixed: the refusal names the drum set on a boiler | WP8 `3c88df299` |
+| F10 | Owner note: κ slow | README open items |
+| F11 | Falls away with F1's fix (the port's kind no longer read by slot) | WP7 `d3ece924e` |
+| F12 | Fixed: a kettle's BOILER channels found at its shell | WP8 `3c88df299` |
+| F13 | Fixed, option 1: NOT_COMBUSTIBLE replaces FLAME_OUT on boilers | WP4 `07eb3823a` |
+| F14 | Fixed: vessel to cut-unit edits refused (`Placement.refuseUnitChange`) | WP7 `d3ece924e` |
+| F15 | Kept for a later package (pH against neutral at temperature moves every hot acid reference) | README open items |
+| F16 | Owner note: the makeup pump's 4.3 kW not drawn | README open items |
+
+Verified by the threads' targeted runs, the final lane at `4c1bd1f22` and the second lane's selected reruns, and read
+by the main thread at each merge. A Fable re-read of the fixes follows below when it is in.

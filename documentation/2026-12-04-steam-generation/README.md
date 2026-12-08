@@ -7,8 +7,8 @@ a makeup float valve and a blowdown valve. The batch adds a Field Guide chapter.
 
 Status: decided 2026-12-04. The owner took every recommendation of plan section 7 (S1 to S6, T1 A, Q1 to Q6). Refreshed
 against main 0.40.4 on 2026-12-08. Built 2026-12-08 to 2026-12-09 on `claude/advisor-fable-e02a62`: WP1 to WP12, the
-Fable review's fixes and the merge preparation merged into it, main 0.41.0 merged in; the final lane and a second lane
-green (2026-12-09). Ready to merge into main as 0.42.0 on the owner's word; nothing in main. Q8 decided: A. Q7 B and the
+Fable review's fixes and the merge preparation merged into it, main 0.41.0 merged in; the final lane (2 English lines failed) and a
+second lane (1 width failure) run, each failure fixed and its selected tests green (2026-12-09). Ready to merge into main as 0.42.0 on the owner's word; nothing in main. Q8 decided: A. Q7 B and the
 `hardness_in_water` record taken by the main thread on 2026-12-08 (the owner: "decide by yourself tonight").
 
 ## Documents
