@@ -684,7 +684,7 @@ public final class PassiveStepSolver {
                 // this pass runs dry cannot hold a target above what reaches it; its regulation row has no root at any step size
                 // (a drained level-loop drum held its island at residual = the valve's flow). It is solved again open, passing
                 // what reaches it; the converged open point regulates again where it passes more than the target.
-                if(DeviceModes.openStarved(original,modes,emptying))continue;
+                if(DeviceModes.openStarved(original,modes,emptying)){SolverDiagnostics.count(SolverDiagnostics.valveFailureOpenings);continue;}
                 // A point the Newton never reached is not read as evidence about this pass's frozen junction donors or the
                 // junction basis they state (unlike the converged tests below): a diverged trial's flow sign handed a
                 // junction the tank's nitrogen as a seeded trace nothing delivers, and every swept pressure lost an interval
@@ -718,7 +718,7 @@ public final class PassiveStepSolver {
                 // The regulated pass that failed has not been decided (a column outlet's valve planned from 2 kg/s down to 0.148
                 // kg/s started from the old plan's flows and stalled with its void line reversed): the open pass may hand it back
                 // to regulation from its own point or the balance's, a new start for its key (PassRecord).
-                if(changedSeeds==null&&DeviceModes.openFailedRegulators(original,modes,openedOnFailure))continue;
+                if(changedSeeds==null&&DeviceModes.openFailedRegulators(original,modes,openedOnFailure)){SolverDiagnostics.count(SolverDiagnostics.valveFailureOpenings);continue;}
                 if(changedSeeds==null)throw new SparseNewton.Nonconvergence(failure.getMessage()+"; active-set pass="+pass,failure.lastVariables(),failure.phaseHold());
                 seeds=changedSeeds;continue;
             }
@@ -780,6 +780,10 @@ public final class PassiveStepSolver {
             // closure is never taken back within a solve, and a forbidden direction can be the symptom of a wrong device
             // mode, so the reversible correction comes first.
             if(deviceChange>=0) {
+                var deviceBefore=modes.get(deviceChange);
+                if(SolverDiagnostics.ENABLED&&flowValve(graph.pipes().get(deviceChange))
+                        &&(deviceBefore==FlowControl.Mode.VALVE_OPEN&&deviceNext==FlowControl.Mode.VALVE_REGULATING||deviceBefore==FlowControl.Mode.VALVE_REGULATING&&deviceNext==FlowControl.Mode.VALVE_OPEN))
+                    SolverDiagnostics.count(SolverDiagnostics.valveModeChanges);
                 modes.set(deviceChange,deviceNext);changed=true;
                 // Option E1 (START_HOLD_REVIEW.md): a flow valve regulating below a pump on its suction limit puts the pump on its law.
                 if(deviceNext==FlowControl.Mode.VALVE_REGULATING){var dp=graph.pipes().get(deviceChange);int law=DeviceModes.lawBelowSuctionLimit(graph,modes,deviceChange,deviceNext,flows,equations.drawn(deviceChange,0,equations.cachedTransport[dp.first()],flows[deviceChange]).density());if(law>=0)modes.set(law,FlowControl.Mode.MOVER_LAW);}
@@ -838,6 +842,7 @@ public final class PassiveStepSolver {
             // whose law flow stands past its cap starts at its transported flow, off the plateau ({@link #offPlateau}).
             double[] startLaw=lawFlows;
             if(deviceChange>=0&&deviceNext==FlowControl.Mode.VALVE_REGULATING&&graph.pipes().get(deviceChange).control() instanceof FlowControl.Valve valve&&!valve.pressureControl()) {
+                SolverDiagnostics.count(SolverDiagnostics.valveBalanceRestarts);
                 var regulated=balance.balanceStart(graph,new ArrayList<>(modes),boundaryClosed,keep,checkpoint);
                 if(regulated.converged()){
                     balanceLawFlows=offPlateau(regulated.lawFlows(),regulated.transported());var laid=seeding.changedArrivals(graph,states,balanceLawFlows,-1,modes,boundaryClosed,dt,checkpoint);
