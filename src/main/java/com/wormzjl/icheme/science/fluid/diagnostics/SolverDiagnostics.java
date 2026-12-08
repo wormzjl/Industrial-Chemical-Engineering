@@ -32,6 +32,16 @@ public final class SolverDiagnostics {
     public static final LongAdder flowValveSolves=new LongAdder();
     /** The active-set passes of those solves. */
     public static final LongAdder flowValvePasses=new LongAdder();
+    // SINGLE-USE PROBE (batch 2026-12-08-flow-valve-pocket-hold, step P0 reach count): counting only; reverted after the one run.
+    public static final LongAdder o4Mints=new LongAdder(),o4MintsWithFluidGuess=new LongAdder(),o4SizedJunctions=new LongAdder(),o4Undriven=new LongAdder(),
+            o4UndrivenAmbient=new LongAdder(),o4UndrivenFluid=new LongAdder(),o4UndrivenFluidMilligrams=new LongAdder(),
+            o3Choices=new LongAdder(),o3Forced=new LongAdder(),o3NotDonor=new LongAdder(),o3NotDonorOver1Pa=new LongAdder(),
+            o1FlowValves=new LongAdder(),o1UpstreamSealed=new LongAdder(),o1UpstreamSealedRunning=new LongAdder(),o1DownstreamSealed=new LongAdder(),o1DownstreamSealedRunning=new LongAdder(),
+            flickerSolves=new LongAdder(),flickerLines=new LongAdder(),flickerSolvesOver100Pa=new LongAdder(),flickerLinesOver100Pa=new LongAdder(),flickerAcceptedSolves=new LongAdder(),
+            o4FluidFeedable=new LongAdder(),o4FluidUnfeedable=new LongAdder();
+    /** SINGLE-USE PROBE (step 0 of the O4 build, the split): per thread, the feedable and unfeedable fluid-built undriven junctions and a note of each. */
+    public static final ThreadLocal<long[]> o4SplitHere=ThreadLocal.withInitial(()->new long[2]);
+    public static final ThreadLocal<StringBuilder> o4SplitNotes=ThreadLocal.withInitial(StringBuilder::new);
     // ---- Newton ----
     public static final LongAdder newtonSolves=new LongAdder();
     public static final LongAdder newtonIterations=new LongAdder();
@@ -279,6 +289,11 @@ public final class SolverDiagnostics {
     private static Map<String,LongAdder> counters() {
         var map=new LinkedHashMap<String,LongAdder>();
         map.put("implicitSolves",implicitSolves);map.put("activeSetPasses",activeSetPasses);
+        map.put("o4Mints",o4Mints);map.put("o4MintsWithFluidGuess",o4MintsWithFluidGuess);map.put("o4SizedJunctions",o4SizedJunctions);map.put("o4Undriven",o4Undriven);
+        map.put("o4UndrivenAmbient",o4UndrivenAmbient);map.put("o4UndrivenFluid",o4UndrivenFluid);map.put("o4UndrivenFluidMilligrams",o4UndrivenFluidMilligrams);
+        map.put("o3Choices",o3Choices);map.put("o3Forced",o3Forced);map.put("o3NotDonor",o3NotDonor);map.put("o3NotDonorOver1Pa",o3NotDonorOver1Pa);
+        map.put("o1FlowValves",o1FlowValves);map.put("o1UpstreamSealed",o1UpstreamSealed);map.put("o1UpstreamSealedRunning",o1UpstreamSealedRunning);map.put("o1DownstreamSealed",o1DownstreamSealed);map.put("o1DownstreamSealedRunning",o1DownstreamSealedRunning);
+        map.put("flickerSolves",flickerSolves);map.put("flickerLines",flickerLines);map.put("flickerSolvesOver100Pa",flickerSolvesOver100Pa);map.put("flickerLinesOver100Pa",flickerLinesOver100Pa);map.put("flickerAcceptedSolves",flickerAcceptedSolves);map.put("o4FluidFeedable",o4FluidFeedable);map.put("o4FluidUnfeedable",o4FluidUnfeedable);
         map.put("valveModeChanges",valveModeChanges);map.put("valveFailureOpenings",valveFailureOpenings);map.put("valveBalanceRestarts",valveBalanceRestarts);map.put("flowValveSolves",flowValveSolves);map.put("flowValvePasses",flowValvePasses);
         map.put("newtonSolves",newtonSolves);map.put("newtonIterations",newtonIterations);map.put("newtonBacktracks",newtonBacktracks);
         map.put("residualEvaluations",residualEvaluations);map.put("residualEvaluationsInJacobian",residualEvaluationsInJacobian);

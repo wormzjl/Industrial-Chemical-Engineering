@@ -585,6 +585,15 @@ public final class PassiveStepSolver {
         closures.closeIllegalStarts(graph,modes,boundaryClosed,keep);
         // Owner decision D58: a running mover with a sealed side carries nothing and starts closed.
         relieveSealedPockets(graph,modes,boundaryClosed);
+        // SINGLE-USE PROBE (step P0 reach count, O1): counting only. A flow valve whose first (upstream) side can take no inflow,
+        // or whose second side can let nothing out, by the D58 rule (sealedWithout), and of those the ones that start running.
+        if(SolverDiagnostics.ENABLED&&!rateOnly){int[][] probeEdges=null;
+            for(int e=0;e<modes.size();e++){var p=graph.pipes().get(e);if(!flowValve(p))continue;
+                SolverDiagnostics.o1FlowValves.increment();if(boundaryClosed[e])continue;
+                if(probeEdges==null)probeEdges=incidence(graph);
+                boolean running=modes.get(e)==FlowControl.Mode.VALVE_OPEN||modes.get(e)==FlowControl.Mode.VALVE_REGULATING;
+                if(sealedWithout(graph,probeEdges,modes,boundaryClosed,p.first(),e,-1)){SolverDiagnostics.o1UpstreamSealed.increment();if(running)SolverDiagnostics.o1UpstreamSealedRunning.increment();}
+                if(sealedWithout(graph,probeEdges,modes,boundaryClosed,p.second(),e,1)){SolverDiagnostics.o1DownstreamSealed.increment();if(running)SolverDiagnostics.o1DownstreamSealedRunning.increment();}}}
         // The species this island can carry, and the trial states built from them, are read off the connections this pass
         // leaves open, so they are stated after the closure above: a connection the closure has taken delivers nothing,
         // and an entry trace seeded behind it for a component only it could bring puts an unknown on a nonnegativity
@@ -968,6 +977,18 @@ public final class PassiveStepSolver {
             // The retained last solve keeps its equations and point, not their per-node decode caches (states, transport
             // rows): a later reader re-decodes (review 8.7 (c) E2). The node bundles stay, retired, with their kernel
             // workspaces, for the next step (batch 2026-11-15-fluid-step-cost, S2).
+            // SINGLE-USE PROBE (step P0 reach count, the flicker): counting only. An open line at rest (|flow| <= 1e-10 kg/s here and
+            // at the previous accepted solve of the same structure) whose column code changed; with a junction end that moved > 100 Pa.
+            if(SolverDiagnostics.ENABLED&&!rateOnly){byte[] codes=equations.columnCodes();double[] pr=new double[endStates.size()];for(int i=0;i<pr.length;i++)pr[i]=endStates.get(i).pressure();
+                SolverDiagnostics.flickerAcceptedSolves.increment();
+                if(probePrevCodes!=null&&probePrevCodes.length==codes.length&&probePrevPipes.equals(pipeIdentities)&&Arrays.equals(probePrevNodes,nodeIds)){int lines=0,big=0;
+                    for(int e=0;e<codes.length;e++){if(acceptedModes.get(e)==FlowControl.Mode.CLOSED||acceptedModes.get(e)==FlowControl.Mode.INLET_WRONG_PHASE||Math.abs(flows[e])>1e-10||Math.abs(probePrevFlows[e])>1e-10||codes[e]==probePrevCodes[e])continue;
+                        lines++;var p=graph.pipes().get(e);double jump=0;
+                        for(int n:new int[]{p.first(),p.second()})if(graph.reservoirs().get(n).junction())jump=Math.max(jump,Math.abs(pr[n]-probePrevP[n]));
+                        if(jump>100)big++;}
+                    if(lines>0){SolverDiagnostics.flickerSolves.increment();SolverDiagnostics.flickerLines.add(lines);}
+                    if(big>0){SolverDiagnostics.flickerSolvesOver100Pa.increment();SolverDiagnostics.flickerLinesOver100Pa.add(big);}}
+                probePrevCodes=codes;probePrevPipes=pipeIdentities;probePrevNodes=nodeIds;probePrevP=pr;probePrevFlows=flows.clone();}
             equations.releaseDecodeCache();
             return accepted;
         }
@@ -2357,6 +2378,8 @@ public final class PassiveStepSolver {
     private static boolean anchors(PassiveNetwork.Pipe pipe,FlowControl.Mode mode){return mode==FlowControl.Mode.VALVE_REGULATING&&!flowValve(pipe)||mode==FlowControl.Mode.PUMP_SUCTION_LIMIT;}
     /** Whether {@code pipe} is a configured valve on a flow target. */
     private static boolean flowValve(PassiveNetwork.Pipe pipe){return pipe.control() instanceof FlowControl.Valve valve&&!valve.bare()&&!valve.pressureControl();}
+    // SINGLE-USE PROBE (step P0 reach count, the flicker): the previous accepted solve's column codes, structure, pressures and flows.
+    private byte[] probePrevCodes;private List<PassiveNetwork.Pipe.Identity> probePrevPipes;private long[] probePrevNodes;private double[] probePrevP,probePrevFlows;
     static boolean closedEdge(FlowControl.Mode mode,boolean closed){return closed||mode==FlowControl.Mode.CLOSED||mode==FlowControl.Mode.INLET_WRONG_PHASE;}
     private static int root(int[] parent,int node){while(parent[node]!=node){parent[node]=parent[parent[node]];node=parent[node];}return node;}
     /**
