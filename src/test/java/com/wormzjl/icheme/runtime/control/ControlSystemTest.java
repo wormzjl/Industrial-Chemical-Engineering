@@ -943,6 +943,43 @@ class ControlSystemTest {
         assertNull(com.wormzjl.icheme.runtime.fluid.TowerCut.held(cut, tower));
     }
 
+    /**
+     * F12 (steam batch review): a steam-service kettle registers its tube sides first and its shell, the drum, after them; its
+     * binding's host (node 0, a tube side) offers the whole BOILER group read at the shell, BOIL_DRY among its alarms, and the
+     * handles find the same node. A column's pumparound kettle is a member binding of the same shape.
+     */
+    @Test
+    void aSteamServiceKettlesBindingOffersTheBoilerChannelsReadAtItsShell() {
+        long tube = 70, tubeOut = 71, shell = 72;
+        var dim = "minecraft:overworld";
+        var records = new HashMap<Long, com.wormzjl.icheme.runtime.fluid.WorldTopologyLedger.Registration>();
+        for (long id : List.of(tube, tubeOut, shell)) {
+            var kind = id == shell ? com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind.RESERVOIR
+                    : com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind.PIPE;
+            var device = com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology.Device.builder(id, new Position(dim, (int) id, 64, 0), kind,
+                    com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology.Direction.EAST, new com.wormzjl.icheme.science.fluid.network.PipeResistance.Geometry(1, .05, .000045, 0),
+                    new com.wormzjl.icheme.science.fluid.network.FlowControl.Passive()).build();
+            var spec = new com.wormzjl.icheme.runtime.fluid.FluidDeviceSpec(1, 298.15, 101325, new double[]{1});
+            if (id == shell) spec = spec.withBoiler(new com.wormzjl.icheme.runtime.fluid.FluidDeviceSpec.Boiler(20, 0,
+                    com.wormzjl.icheme.runtime.fluid.FluidDeviceSpec.Heater.PROCESS, 10e5, 10.2e5, 3000e-6, 1));
+            records.put(id, new com.wormzjl.icheme.runtime.fluid.WorldTopologyLedger.Registration(device, spec, 0));
+        }
+        var nodes = List.of(tube, tubeOut, shell);
+        assertEquals(shell, ControlHosts.unitNode(nodes, records::get, com.wormzjl.icheme.runtime.fluid.BoilerCut::cut), "the drum behind the tube sides");
+        var channels = ControlHosts.unitChannels(tube, nodes, records::get);
+        assertEquals(BuiltInInputs.boiler(tube, shell, com.wormzjl.icheme.runtime.fluid.FluidDeviceSpec.Heater.PROCESS), channels, "the whole group, on the host");
+        var names = channels.stream().map(ControlInput::channel).toList();
+        assertTrue(names.containsAll(List.of("drum_level", "drum_pressure", "tds", "steam_flow", "blowdown_flow", "feed_flow", "alarm_boil_dry")), names.toString());
+        var dry = channels.stream().filter(c -> c.channel().equals("alarm_boil_dry")).findFirst().orElseThrow();
+        assertEquals(Sensor.Kind.ALARM, dry.kind(), "a beacon lists the host's alarm channels");
+        assertEquals("ALARM:BOIL_DRY", dry.role());
+        assertEquals(tube, dry.host());
+        assertEquals(shell, dry.source(), "read at the shell's page");
+        assertTrue(ControlHosts.unitChannels(tube, List.of(tube, tubeOut), records::get).isEmpty(), "no boiler unit, no group");
+        assertEquals(channels, ControlHosts.unitChannels(shell, List.of(shell), records::get).stream()
+                .map(c -> ControlInput.builtIn(tube, c.source(), c.channel(), c.kind(), c.role())).toList(), "the drum's own data port offers the same group");
+    }
+
     /** WP8: two controllers on one boiler set point give OUTPUT CONFLICT; on two different ones each holds its own. */
     @Test
     void twoHoldersOfABoilerSetPointGiveOutputConflict() {

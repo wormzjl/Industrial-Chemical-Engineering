@@ -1504,6 +1504,25 @@ Read: the Water treatment group above the live rows, boxes and units in line, no
   two-node binding, `tdsSet`/`held` and the edit range by unit tests.
 - No in-game check (the brief).
 
+### Follow-up: the batch review's F12 and F9 (2026-12-09, from batch tip `0d6606a6c`)
+
+- **F12** (`ControlHosts`): one lookup, `unitNode(nodes, registrations, unit)`, finds the first node of a binding that is
+  a boiler or tower unit. `unitRecord` (the handles) and the new static `unitChannels(host, nodes, registrations)` (the
+  BOILER group at the drum, the tower's TDS at the basin) both use it. The node-0 case and `boilerChannels`/`towerBasin`
+  are gone. A steam-service kettle (tube sides first, shell after them) now offers the whole BOILER group on its host,
+  read at the shell; its `alarm_boil_dry` is an `ALARM:` channel on the host, which a beacon lists (the beacon's
+  choices are the inputs on its visible hosts). A column's pumparound kettle is a member binding, `remember`ed into the
+  same map, so the same loop serves it on its own host, which the column's `visibleHosts` already reaches [read].
+- **F9** (`FluidNetwork.reliefBelowSet`): the refusal names the desalter's pressure control set where the unit has one,
+  else the drum pressure set. The message is a literal, not a lang key: no `en_us.json` change.
+- Tests: `ControlSystemTest.aSteamServiceKettlesBindingOffersTheBoilerChannelsReadAtItsShell`,
+  `BoilerSetsTest.theSafetyValvesRefusalNamesTheUnitsPressureSet`.
+- Run 14: `select --since 0d6606a6c`, test 162 lines (129 classes), holdGates, columnGates and equipmentGates none, no
+  FULL: 129 classes, 773 tests, all green [measured]. `select` marks the GameTest and campaign steps due (the final
+  lane's).
+- Still open: `inputs()` itself runs in no JUnit test (it needs a world); `unitChannels` and `unitNode` are tested on
+  fake registrations.
+
 ## WP6 The pumparound kettle (2026-12-09, sub-thread `steam-wp6`, branch `claude/steam-wp6-d165e1`)
 
 Start commit `ea70d168f` (the batch tip; the select base). Commits, in order:

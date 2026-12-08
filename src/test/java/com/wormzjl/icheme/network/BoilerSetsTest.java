@@ -47,6 +47,15 @@ class BoilerSetsTest {
         assertSame(drum, FluidNetwork.towerTds(drum, 6000e-6), "no tower: nothing to set");
     }
 
+    /** F9 (steam batch review): a boiler's safety valve below its drum set is refused naming the drum pressure set. */
+    @Test
+    void theSafetyValvesRefusalNamesTheUnitsPressureSet() {
+        var boiler = new FluidDeviceSpec(1, 298.15, 101325, new double[]{1}).withBoiler(FIRED).withValves(0, 12e5);
+        assertEquals("The safety valve's set pressure must lie above the drum pressure set", FluidNetwork.reliefBelowSet(boiler, 10e5));
+        assertNull(FluidNetwork.reliefBelowSet(boiler, 11e5), "above the drum set (10.2 bar)");
+        assertNull(FluidNetwork.reliefBelowSet(new FluidDeviceSpec(1, 298.15, 101325, new double[]{1}).withValves(0, 12e5), 2e5), "no pressure set");
+    }
+
     @Test
     void theFormOpensOnTheStoredSets() {
         var spec = new FluidDeviceSpec(1, 298.15, 101325, new double[]{1}).withBoiler(FIRED);
