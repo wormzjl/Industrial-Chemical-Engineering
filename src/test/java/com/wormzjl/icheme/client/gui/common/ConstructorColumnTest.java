@@ -118,8 +118,9 @@ class ConstructorColumnTest {
                 out.add(design(form, form.column() ? 15 : 10, 64, 16, VesselPlacement.MAX_FORWARD, -VesselPlacement.MAX_SHIFT, -VesselPlacement.MAX_SHIFT));
             }
         }
-        // A kettle in steam service (plan 3.10) at its largest.
+        // A kettle in steam service (plan 3.10) at its smallest and largest (the pairs feed the slot sweep).
         var kettle = UnitDesign.of(EquipmentShape.Kind.KETTLE);
+        out.add(serviced(design(Form.KETTLE, kettle.minSize(), kettle.minLength(kettle.minSize()), 1, 1, 0, 0), EquipmentShape.Service.STEAM_GENERATOR));
         out.add(serviced(design(Form.KETTLE, kettle.maxSize(), kettle.maxLength(kettle.maxSize()), 16, VesselPlacement.MAX_FORWARD, -VesselPlacement.MAX_SHIFT,
                 -VesselPlacement.MAX_SHIFT, true), EquipmentShape.Service.STEAM_GENERATOR));
         return out;
@@ -146,7 +147,7 @@ class ConstructorColumnTest {
                 var button = keys.get("service:" + other.name());
                 assertNotNull(button, "the key of " + other);
                 assertEquals(other == service, button.latched(), other + " latched only where it is the draft's");
-                assertTrue(button.active(), other + " stays a key");
+                assertEquals(other != service, button.active(), other + " is a key only where it moves the draft");
             }
             int size = -1, chosen = -1;
             for (int i = 0; i < page.rows().size(); i++)
@@ -556,8 +557,8 @@ class ConstructorColumnTest {
             for (int i = 0; i < designs.size(); i += 2) {
                 var small = designs.get(i);
                 var large = designs.get(i + 1);
-                var moved = new ConstructorColumn.Design(small.form(), large.diameter(), large.length(), large.support(), large.forward(), large.right(), large.up(), large.bank(),
-                        large.column(), small.outlet(), small.reach(), small.towerBank(), large.duty());
+                var moved = serviced(new ConstructorColumn.Design(small.form(), large.diameter(), large.length(), large.support(), large.forward(), large.right(), large.up(), large.bank(),
+                        large.column(), small.outlet(), small.reach(), small.towerBank(), large.duty()), small.service());
                 assertEquals(widgets(ConstructorColumn.design(small, t), width), widgets(ConstructorColumn.design(moved, t), width), small.form() + " at " + width);
             }
             for (boolean horizontal : new boolean[]{false, true}) {

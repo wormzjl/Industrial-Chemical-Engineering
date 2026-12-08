@@ -140,8 +140,8 @@ class EquipmentNetworkCodecTest {
         var buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(), RegistryAccess.EMPTY);
         try {
             ConstructorPayload.STREAM_CODEC.encode(buffer, ConstructorPayload.of(AT, DRAFT, Action.KEEP));
-            // Replace the UTF field and preserve the demister, zero import request, zero field mask, bypass and operating pressure.
-            int materialStart = buffer.writerIndex() - "CARBON_STEEL".length() - 13;
+            // Replace the UTF field and preserve the demister, zero import request, zero field mask, bypass, operating pressure and service.
+            int materialStart = buffer.writerIndex() - "CARBON_STEEL".length() - 14;
             buffer.writerIndex(materialStart);
             buffer.writeUtf("TITANIUM", 64);
             buffer.writeBoolean(false);
@@ -149,6 +149,7 @@ class EquipmentNetworkCodecTest {
             buffer.writeVarInt(0);
             buffer.writeEnum(EquipmentShape.ExchangerBypass.NONE);
             buffer.writeDouble(0);
+            buffer.writeEnum(EquipmentShape.Service.REBOILER);
             var decoded = ConstructorPayload.STREAM_CODEC.decode(buffer);
             assertEquals(com.wormzjl.icheme.science.integrity.Metallurgy.CARBON_STEEL, decoded.material());
             assertEquals(0, buffer.readableBytes());
