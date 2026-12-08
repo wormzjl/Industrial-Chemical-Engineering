@@ -58,4 +58,35 @@ conservation check failed in the picked runs: the gate is passed. **measured**
 
 ## The lane
 
-(Section filled in after the lane runs.)
+ once, at , in this worktree; folder  (git-ignored). Compared with
+the first lane,  (), by  and the reports. **measured**
+
+- Steps due:  (4 of 784 classes: the four above), , . Skipped:   (it loads nothing that changed), , ,  (nothing picked), chain-100
+  (not run), junction lines (nothing the junction tests load changed; the baseline stands).
+- : tests=84, failures 0, errors 0. No  line anywhere in the lane.
+- GameTests: "All 184 required tests passed". The column's line:  (+0.18 %), . The first lane read 22.4535 K
+  against 21.2211 K and failed.
+- Campaigns: every held seed is the first lane's, at the same tick, and  in every run. Newton solves,
+  Newton iterations and implicit solves are equal to the count (cold 68854 / 482452 / 30881; bundled 13507 / 107670 / 8273).
+
+| Run | Seeds | Clean | Refused | Held (tick), this lane | Held (tick), first lane |
+|---|---|---|---|---|---|
+| cold random | 18 | 16 | 0 | 226 (2705), 514 (2421) | the same |
+| bundled random | 14 | 14 | 0 | none | none |
+| bundled defaults | - | - | - | not run (no watch seed) | - |
+| coking random | 36 | 30 | 0 | 6 (1702), 246 (10991), 279 (2348), 431 (2110), 621 (2179), 908 (24979) | the same |
+
+- Printed lines that moved:  1.21e-15 to 1.50e-9 (the restated test, above). Two other diff lines
+  carry no value: a  identity hash in ColumnRunTest's "queued port gate" line ( to
+  , the rest of the 1189 characters equal) and a Log4j console warning in DesalterOperationTest's output.
+- After the lane:  empty; main =  (unchanged).
+
+## Not shown
+
+- The 7  methods and the 1  method that select leaves out ( lines, for cost)
+  did not run, here or in the lane. Three of them read a condenser's water: ,
+  , .
+  Whether they pass under O1 is not shown (**candidate**: they read rates over many cycles, where the rule moves heat
+  by slice, not in total).
+- The stopped or cut column's transit (due x dt / 240 s per slice) and a backlog's drain over the hold were not
+  exercised by a picked test with a moved value; no destroyed-energy record moved in the picked tests' printed lines.
