@@ -1,0 +1,142 @@
+package com.wormzjl.icheme.fluid.gametest;
+
+import com.wormzjl.icheme.IChemE;
+import com.wormzjl.icheme.registry.ModBlocks;
+import com.wormzjl.icheme.runtime.fluid.FluidDeviceSpec;
+import com.wormzjl.icheme.runtime.fluid.FluidWorldAuthority;
+import com.wormzjl.icheme.science.equipment.EquipmentShape;
+import com.wormzjl.icheme.science.equipment.EquipmentShape.Kind;
+import com.wormzjl.icheme.science.equipment.EquipmentShape.Role;
+import com.wormzjl.icheme.science.equipment.ProcessUnit;
+import com.wormzjl.icheme.science.equipment.UnitDesign;
+import com.wormzjl.icheme.science.equipment.design.UnitRatings;
+import com.wormzjl.icheme.science.material.MaterialRuntime;
+import com.wormzjl.icheme.testworld.PlantBuilder;
+import com.wormzjl.icheme.world.level.block.EquipmentStructure;
+import com.wormzjl.icheme.world.level.block.EquipmentStructure.Vessel;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * The first boiler in a world (steam generation batch, WP5): a kettle in steam service placed as a structure, so its shell
+ * registers through {@link FluidWorldAuthority} as a boiler unit and its cycles build their steam table on a worker
+ * ({@code BoilerOperation.worker()}), which no JUnit test reaches. Its tubes carry water at 300 °C from 120 bar into 119.5
+ * bar; its shell's FEED takes water at 105 °C and 20 bar, its VAPOUR_OUTLET goes to a void at 5 bar and its LIQUID_OUTLET (the
+ * blowdown) to a void at the ambient. The empty drum fills, the stream heats it to its 10.2 bar set and it raises steam.
+ */
+@GameTestHolder("icheme_fluid_test")
+@PrefixGameTestTemplate(false)
+public final class KettleSteamGameTests {
+    private KettleSteamGameTests() {}
+
+    @GameTest(template = "empty", timeoutTicks = 9000, batch = "kettle-steam")
+    public static void aKettleInSteamServiceRaisesSteamInTheWorld(GameTestHelper helper) {
+        var plant = AssemblyGameTests.plant(helper);
+        var world = plant.world;
+        var water = FluidDeviceSpec.water(MaterialRuntime.active()).composition();
+        double size = UnitDesign.of(Kind.KETTLE).minSize();int length = UnitDesign.of(Kind.KETTLE).defaultLength(size);
+        var shape = EquipmentShape.designed(Kind.KETTLE, size, length, EquipmentShape.Heading.NORTH, UnitDesign.of(Kind.KETTLE).defaultSupport(size, length), ProcessUnit.Bank.ONE)
+                .withService(EquipmentShape.Service.STEAM_GENERATOR);
+        String[] failure = {null};
+        Vessel[] kettle = {null};
+        long[] ids = {0, 0};
+        try {
+            plant.hold();
+            kettle[0] = plant.place(shape, 0, 3, 0);
+            var k = kettle[0];
+            generator(plant, line(plant, k, Role.TUBE_INLET, ModBlocks.FLUID_GENERATOR.get().defaultBlockState()), 573.15, 120e5, water);
+            sink(plant, line(plant, k, Role.TUBE_OUTLET, ModBlocks.FLUID_VOID.get().defaultBlockState()), 119.5e5, water);
+            generator(plant, line(plant, k, Role.FEED, ModBlocks.FLUID_GENERATOR.get().defaultBlockState()), 378.15, 20e5, water);
+            sink(plant, line(plant, k, Role.VAPOUR_OUTLET, ModBlocks.FLUID_VOID.get().defaultBlockState()), 5e5, water);
+            sink(plant, line(plant, k, Role.LIQUID_OUTLET, ModBlocks.FLUID_VOID.get().defaultBlockState()), 101_325, water);
+        } catch (RuntimeException e) {
+            failure[0] = "build: " + e.getMessage();
+            IChemE.LOGGER.error("kettle_steam build failed", e);
+        }
+        helper.startSequence()
+                .thenWaitUntil(() -> {
+                    if (failure[0] != null) return;
+                    var found = EquipmentStructure.sideIdentities(plant.level, kettle[0]);
+                    helper.assertTrue(found.length == 2 && found[0] != 0 && found[1] != 0, "Waiting for the kettle's tubes and shell");
+                    ids[0] = found[0];ids[1] = found[1];
+                })
+                .thenExecute(() -> {
+                    if (failure[0] != null) return;
+                    var shell = world.registrations().get(ids[1]);
+                    var boiler = shell == null ? null : shell.spec().boiler();
+                    if (boiler == null || boiler.heater() != FluidDeviceSpec.Heater.PROCESS) failure[0] = "the shell is no boiler unit: " + (shell == null ? "none" : shell.spec());
+                    else if (Math.abs(boiler.area() - UnitRatings.tubeSurface(size, length)) > 1e-9) failure[0] = "the boiler's area is not the tubes' surface: " + boiler.area();
+                })
+                .thenWaitUntil(() -> {
+                    if (failure[0] != null) return;
+                    var reading = world.boilers().operation().reading(ids[1]);
+                    helper.assertTrue(reading != null && reading.steam() > 0 && reading.firing() > 0,
+                            "Waiting for steam: " + (reading == null ? "no cycle" : line(reading)));
+                })
+                .thenExecute(() -> {
+                    if (failure[0] != null) return;
+                    var reading = world.boilers().operation().reading(ids[1]);
+                    var tubes = world.view(ids[0]);
+                    IChemE.LOGGER.info("kettle_steam tick={} {} tubes={} shell_island={} restated={} taken={}", plant.level.getGameTime(), line(reading), tubes.status(),
+                            world.islandOf(ids[1]), world.boilers().operation().kettles().restated(), world.boilers().operation().kettles().taken());
+                    if (world.islandOf(ids[1]) != null) failure[0] = "the shell compiled a node: island " + world.islandOf(ids[1]);
+                    else if (tubes.status() != null && tubes.status().startsWith("HELD")) failure[0] = "the tubes hold: " + tubes.status();
+                    else if (world.boilers().overdrawn() != 0 || world.boilers().clamped() != 0) failure[0] = "an account was overdrawn";
+                })
+                .thenExecute(plant::remove)
+                .thenWaitUntil(() -> helper.assertTrue(plant.removed(), "Waiting for the kettle and its lines to leave"))
+                .thenExecute(() -> {
+                    plant.release();
+                    if (failure[0] != null) helper.fail(failure[0]);
+                })
+                .thenSucceed();
+    }
+
+    static String line(com.wormzjl.icheme.runtime.fluid.BoilerOperation.Reading r) {
+        return String.format(Locale.ROOT, "P=%.0f T=%.2f liquid=%.4f level=%.4f steam=%.4f feed=%.4f blow=%.5f duty=%.0f alarms=%s notices=%s",
+                r.pressure(), r.temperature(), r.liquidVolume(), r.levelVolume(), r.steam(), r.feed(), r.blowdown(), r.firing(), r.alarms(), r.notices());
+    }
+
+    static void generator(PlantBuilder plant, BlockPos at, double temperature, double pressure, double[] water) {
+        TankCharge.run(plant.world, id(plant, at), new FluidDeviceSpec(1, temperature, pressure, water));
+    }
+
+    static void sink(PlantBuilder plant, BlockPos at, double pressure, double[] water) {
+        long id = id(plant, at);
+        var r = plant.world.registrations().get(id);
+        plant.world.edit(id, r.revision(), r.device(), new FluidDeviceSpec(1, 298.15, pressure, water));
+    }
+
+    static long id(PlantBuilder plant, BlockPos at) {
+        return plant.world.at(plant.position(at)).orElseThrow(() -> new IllegalStateException("Nothing registered at " + at.toShortString())).device().id();
+    }
+
+    /** A line out of {@code role}'s nozzle: its pipe block, two pipes along the nozzle (square to it where that is taken), then {@code end}. */
+    static BlockPos line(PlantBuilder plant, Vessel v, Role role, BlockState end) {
+        var at = PlantBuilder.front(v, role);var d = PlantBuilder.out(v, role);
+        var tries = new ArrayList<Direction>(List.of(d));
+        for (var q : Direction.values()) if (q.getAxis() != d.getAxis()) tries.add(q);
+        for (var q : tries) {
+            if (!plant.free(at, PlantBuilder.around(at, at.relative(q)))) break;
+            boolean clear = true;
+            for (int k = 1; k <= 3 && clear; k++) clear = plant.free(at.relative(q, k), PlantBuilder.around(at.relative(q, k - 1), at.relative(q, k + 1)));
+            if (!clear) continue;
+            plant.pipe(at);
+            for (int k = 1; k <= 2; k++) plant.pipe(at.relative(q, k));
+            plant.level.setBlock(at.relative(q, 3), end, Block.UPDATE_ALL);
+            plant.devices.add(at.relative(q, 3));
+            return at.relative(q, 3);
+        }
+        throw new IllegalStateException("No room for the line at " + at.toShortString());
+    }
+}
