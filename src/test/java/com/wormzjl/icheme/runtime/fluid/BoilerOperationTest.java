@@ -165,6 +165,25 @@ class BoilerOperationTest {
         return (steam != null && w.coordinator.certified(steam) ? 1 : 0) + (blow != null && !blow.equals(steam) && w.coordinator.certified(blow) ? 2 : 0);
     }
 
+    /**
+     * Folds the steam account's molar enthalpy (J/mol, while it holds over 1 mol) into {@code molar[0..1]} as its lowest and
+     * highest, and the steam generator's temperature over the drum's into {@code molar[2]} as its highest (K).
+     */
+    static void steamState(Rig rig, double[] molar) {
+        var w = rig.w;
+        var u = w.ledger.boiler(rig.id);
+        if (u == null) return;
+        var a = u.held(BoilerCut.Nozzle.STEAM).account();
+        double n = 0;
+        for (double v : a.moles()) n += v;
+        if (n > 1) {molar[0] = Math.min(molar[0], a.energy() / n);molar[1] = Math.max(molar[1], a.energy() / n);}
+        Long island = w.registry.owner(rig.valve);
+        var reading = rig.reading();
+        if (island == null || reading == null || w.coordinator.lastResult(island).isEmpty()) return;
+        for (var node : w.coordinator.lastResult(island).get().graph().reservoirs())
+            if (node.kind() == PassiveNetwork.NodeKind.GENERATOR) molar[2] = Math.max(molar[2], node.state().temperature() - reading.temperature());
+    }
+
     static void sound(Rig rig, String label) {
         assertTrue(rig.w.held.isEmpty(), label + ": no hold: " + rig.w.held);
         assertEquals(0, rig.w.boilers.overdrawn(), label + ": no account overdrawn");
@@ -470,9 +489,15 @@ class BoilerOperationTest {
             // Whether the steam (1) and blowdown (2) islands stood certified when the firing was cut: a cycle that credits
             // nothing must still wake a certified outlet (BoilerCut.cycled), which sound() then proves (no overdraw, no clamp).
             int certifiedAtDry = 0;
+            // The steam account stores steam at h_g of the floor: every credit is at it and every debit at the account's own
+            // state, so its molar enthalpy never moves, and the port's generator is never hotter than the drum (no heat
+            // reaches released steam). At WP3's tip a T,P re-flash stated the generator liquid for its first slices; their
+            // debits at h_f left the latent heat in the account, which then stood at 12 408 J/mol and its generator at 873 K.
+            double[] molar = {Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY, 0};
             while (rig.w.ledger.onlineTick() < 20000 && dry < 0) {
                 certifiedAtDry = certified(rig);
                 rig.w.tick();
+                steamState(rig, molar);
                 var a = rig.w.boilers.operation().alarms(rig.id);
                 seen.addAll(a);
                 if (low < 0 && a.contains(EquipmentAlarm.LEVEL_LOW)) low = rig.w.ledger.onlineTick();
@@ -481,8 +506,11 @@ class BoilerOperationTest {
             rig.w.runTo(rig.w.ledger.onlineTick() + 2L * BoilerOperation.CYCLE_TICKS);
             System.out.println("BOILER_UNPIPED FEEDWATER low=" + low + " dry=" + dry + " certifiedAtDry=" + certifiedAtDry + " certifiedAfter=" + certified(rig)
                     + " steamAccount=" + account(rig, BoilerCut.Nozzle.STEAM) + " blowdownAccount=" + account(rig, BoilerCut.Nozzle.BLOWDOWN) + " " + line(rig));
+            System.out.println("BOILER_STEAM_ACCOUNT molar=[" + molar[0] + "," + molar[1] + "] generatorOverDrum=" + molar[2]);
             assertTrue(low > 0 && dry > low, "LEVEL_LOW, then BOIL_DRY: " + low + ", " + dry);
             assertEquals(0, rig.reading().firing(), "BOIL_DRY cuts the firing");
+            assertEquals(molar[0], molar[1], 1, "the steam account's molar enthalpy stays at its credits'");
+            assertTrue(molar[2] <= 1, "the steam generator is never hotter than the drum: " + molar[2] + " K over");
             sound(rig, "feedwater unpiped");
         }
         {
