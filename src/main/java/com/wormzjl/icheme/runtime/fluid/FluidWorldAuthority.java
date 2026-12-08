@@ -245,6 +245,13 @@ public final class FluidWorldAuthority implements AutoCloseable {
         // The boiler units (steam generation batch, WP3): their port nodes share the port hooks; their steam table on a worker.
         boilers=new BoilerCut(topology,runtime.coordinator(),registry::portOwner,model);
         boilers.operation().tables(boilers.operation().worker());
+        // A kettle on a column's pumparound (WP6): its drum takes what the pumparound owes it, and each waits for the other's cycle.
+        var kettleHeat=new PumparoundKettleHeat(columns,boilers.operation());
+        boilers.operation().columns(kettleHeat,kettleHeat::serves);
+        columns.kettles(new ColumnOperation.Kettles() {
+            public boolean boiler(long device){return topology.boiler(device)!=null;}
+            public long nextCycle(long boiler){return boilers.operation().nextCycle(boiler);}
+        });
         stills.refresh();runtime.coordinator().ports(IslandCoordinator.Ports.both(columns,IslandCoordinator.Ports.both(stills,IslandCoordinator.Ports.both(ejectors,IslandCoordinator.Ports.both(converters,IslandCoordinator.Ports.both(desalters,IslandCoordinator.Ports.both(boilers,new Separators(runtime.coordinator()))))))));
         stills.solves((pot,island,job,done)->{
             var at=registrations().get(pot);if(at==null)return false;

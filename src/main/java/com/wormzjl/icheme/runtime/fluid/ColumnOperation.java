@@ -2244,6 +2244,11 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         double asked=rate+excess/condenserHoldSeconds();
         return new Due(due,Math.max(0,owedOverSlice(due,asked,seconds)),table.drawTemperature(utility.index()),drawStream(r,u,table,utility,tick-fence()),seconds);
     }
+    /** Whether a column holds boiler {@code boiler}'s shell as a pumparound's side (WP6): its heat is the pumparound's. */
+    public boolean serves(long boiler) {
+        var served=utilitySides.get(PhysicalFluidTopology.sideIdentity(boiler));
+        return served!=null&&served.utility().kind()==Utility.Kind.PUMPAROUND;
+    }
     /**
      * Whether the column that owes boiler {@code boiler} has cycled through online tick {@code tick} (WP6): the unit's cycle at
      * the tick reads every owe dated at or before it. True where no running column owes it.
