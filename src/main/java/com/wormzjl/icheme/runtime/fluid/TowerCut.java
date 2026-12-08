@@ -129,19 +129,19 @@ public final class TowerCut implements IslandCoordinator.Ports {
     // ---------------- the islands' ports ----------------
 
     @Override public boolean ready(long island,PassiveNetwork graph,long start) {
-        for(var node:graph.reservoirs()){var u=topology.towerOf(node.id());if(u!=null&&run(u.id()).nextCycle<=start)return false;}
+        for(var node:graph.reservoirs()){var u=unitOf(node.id());if(u!=null&&run(u.id()).nextCycle<=start)return false;}
         return true;
     }
     /** A port island's slices end at its tower's cycle ticks. */
     @Override public long inputThrough(long island,PassiveNetwork graph,long committed) {
         long through=Long.MAX_VALUE;
-        for(var node:graph.reservoirs()){var u=topology.towerOf(node.id());if(u!=null)through=Math.min(through,cycleAfter(u.id(),committed));}
+        for(var node:graph.reservoirs()){var u=unitOf(node.id());if(u!=null)through=Math.min(through,cycleAfter(u.id(),committed));}
         return through;
     }
     @Override public Map<Long,PortPlan> plans(long island,PassiveNetwork graph,IslandClock.Slice slice) {
         Map<Long,PortPlan> plans=null;
         for(var node:graph.reservoirs()) {
-            var u=topology.towerOf(node.id());if(u==null)continue;
+            var u=unitOf(node.id());if(u==null)continue;
             var plan=plan(island,graph,node,u,slice);
             if(plans==null)plans=new HashMap<>();plans.put(node.id(),plan);
         }
@@ -168,13 +168,13 @@ public final class TowerCut implements IslandCoordinator.Ports {
     }
     /** The compounds port node {@code node} may give, for its island's list: Water, and those its account holds. */
     public Set<String> compounds(long node) {
-        var u=topology.towerOf(node);if(u==null||!u.gives(node))return Set.of();
+        var u=unitOf(node);if(u==null||!u.gives(node))return Set.of();
         var found=new TreeSet<String>();found.add(CubicPhaseEvaluator.WATER);
         var held=u.held(u.account(node)).account().moles();for(int i=0;i<held.length;i++)if(held[i]>0)found.add(axis.get(i));
         return found;
     }
     /** Whether {@code node} is a tower's port node. */
-    public boolean holds(long node){return topology.towerOf(node)!=null;}
+    public boolean holds(long node){return unitOf(node)!=null;}
     /** Queues, through {@code submit}, a new revision of each generator port whose account holds a compound its island lacks. */
     public void grow(Consumer<List<WorldTopologyLedger.Edit>> submit) {
         if(growth.isEmpty())return;
@@ -191,7 +191,7 @@ public final class TowerCut implements IslandCoordinator.Ports {
         Map<Long,double[]> moles=null;Map<Long,Double> energy=null;Map<Long,SolidInventory> solids=null;
         var model=coordinator.model(island);var own=model.components();
         for(var b:result.boundaries()) {
-            if(b.kind()!=ConservativeTransport.BoundaryTransfer.Kind.EXCHANGE||topology.towerOf(b.nodeId())==null)continue;
+            if(b.kind()!=ConservativeTransport.BoundaryTransfer.Kind.EXCHANGE||unitOf(b.nodeId())==null)continue;
             if(moles==null){moles=new TreeMap<>();energy=new HashMap<>();solids=new HashMap<>();}
             var sum=moles.computeIfAbsent(b.nodeId(),k->new double[axis.size()]);var n=PortAccounts.onWorld(island,own,axis,b.moles());for(int i=0;i<n.length;i++)sum[i]+=n[i];
             energy.merge(b.nodeId(),b.totalEnergyJoule(),Double::sum);solids.merge(b.nodeId(),b.solids(),SolidInventory::plus);
@@ -212,14 +212,14 @@ public final class TowerCut implements IslandCoordinator.Ports {
         // The basin's state at its cycle tick: its island's slices end there.
         var reservoirs=result.graph().reservoirs();
         for(var node:reservoirs) {
-            var u=topology.towerOf(node.id());if(u==null||node.id()!=u.makeupGive())continue;
+            var u=unitOf(node.id());if(u==null||node.id()!=u.makeupGive())continue;
             var run=run(u.id());if(end<run.nextCycle)continue;
             for(var basin:reservoirs)if(basin.id()==u.id()){run.sample=sample(basin,model,end);break;}
         }
     }
     /** Books one port's transfer into its account: a void's arrival, a generator's gift. */
     private void credit(long port,double[] n,double joule,SolidInventory solid,TagSet tag) {
-        var u=topology.towerOf(port);var account=u.account(port);var h=u.held(account);var run=run(u.id());
+        var u=unitOf(port);var account=u.account(port);var h=u.held(account);var run=run(u.id());
         var held=h.account().moles();double energy=h.account().energy();var stock=h.solids();var kept=tagged()?tagsOf(h):null;
         if(!u.gives(port)) {
             var arrived=new double[n.length];double back=0;for(int i=0;i<n.length;i++){arrived[i]=Math.max(0,-n[i]);back+=Math.max(0,n[i]);}
@@ -280,6 +280,25 @@ public final class TowerCut implements IslandCoordinator.Ports {
         var sum=new DesalterUnit.Held(new Account(moles,b.account().energy()+a.account().energy()),b.solids().plus(a.solids()),kept);
         return u.with(to,sum).with(from,DesalterUnit.Held.empty(moles.length));
     }
-    /** A tower no longer registered leaves with its accounts, booked as destroyed. */
-    private void retire(long id){topology.removeTower(id);controls.forget(id);runs.remove(id);}
+    /** Units registered but not yet in the ledger, by port: the islands {@code placeTower}'s event compiles see them. */
+    private final Map<Long,TowerUnit> staged=new HashMap<>();
+    /** The unit port {@code port} is one of: the ledger's, else a staged one; null for none. */
+    private TowerUnit unitOf(long port){var u=topology.towerOf(port);return u!=null?u:staged.isEmpty()?null:staged.get(port);}
+    /**
+     * Stages tower {@code unit} before the event that registers its ports: the islands that event compiles end their slices
+     * at its cycles from their first schedule. {@link #install} then puts it in the ledger.
+     */
+    public void stage(TowerUnit unit){for(long port:unit.ports())staged.put(port,unit);}
+    /**
+     * Installs or replaces tower {@code unit}: each island that holds one of its ports is weighed again, since its slices
+     * now end at the unit's cycle ticks ({@link #inputThrough}) and wait for its cycles ({@link #ready}).
+     */
+    public void install(TowerUnit unit) {
+        var before=topology.tower(unit.id());
+        topology.tower(unit);for(long port:unit.ports())staged.remove(port,unit);
+        reconsider(unit);if(before!=null)reconsider(before);
+    }
+    private void reconsider(TowerUnit u){for(long port:u.ports()){Long island=owner.apply(port);if(island!=null)coordinator.reconsiderShaftInput(island);}}
+    /** A tower no longer registered leaves with its accounts, booked as destroyed; an island still holding a port is weighed again. */
+    private void retire(long id){var u=topology.tower(id);topology.removeTower(id);controls.forget(id);runs.remove(id);if(u!=null)reconsider(u);}
 }

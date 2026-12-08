@@ -18,11 +18,13 @@ final class CoolingTowerDesign extends UnitDesign {
         // not on its own post (2026-12-04).
         // Layout 7: the fan tower's rotor collision occupies shell cells even between the drawn blades (owner approved,
         // 2026-12-06).
+        // Layout 8 (natural 7): the makeup (WATER) and BLOWDOWN nozzles on free cells beside the basin outlet (steam
+        // generation batch, WP7); no existing nozzle moved.
         super(new Sizes(Sizes.COMPUTED, Sizes.COMPUTED, Sizes.COMPUTED,
                 Sizes.COMPUTED, Sizes.COMPUTED,
                 0, 0,
                 Orientation.VERTICAL, null, null, null, false,
-                natural ? 6 : 7));
+                natural ? 7 : 8));
         this.natural=natural;
     }
     @Override public double minSize(){return natural?40:8;}

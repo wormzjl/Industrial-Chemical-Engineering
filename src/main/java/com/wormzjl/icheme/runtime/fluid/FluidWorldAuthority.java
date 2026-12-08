@@ -1126,8 +1126,11 @@ public final class FluidWorldAuthority implements AutoCloseable {
             var moved=new WorldTopologyLedger.Registration(r.device().withPlacement(want.device().position(),want.device().ports()).withGeometry(want.device().geometry()),r.spec(),Math.addExact(r.revision(),1));
             placed.add(moved);edits.add(new WorldTopologyLedger.Edit(ids[k],moved));
         }
+        // The unit is staged first: the islands this event compiles end their slices at its cycles from their first schedule.
+        var unit=u==null?TowerUnit.empty(basin,ids[0],ids[1],ids[2],ids[3],model.components().size()):u.withPorts(ids[0],ids[1],ids[2],ids[3]);
+        towers.stage(unit);
         submit(edits,next);
-        topology.tower(u==null?TowerUnit.empty(basin,ids[0],ids[1],ids[2],ids[3],model.components().size()):u.withPorts(ids[0],ids[1],ids[2],ids[3]));
+        towers.install(unit);
         return placed;
     }
     /**
