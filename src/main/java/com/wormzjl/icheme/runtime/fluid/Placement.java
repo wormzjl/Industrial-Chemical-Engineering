@@ -268,10 +268,17 @@ final class Placement {
     }
     /** {@link #placeVessel} with a desalter's shape's design feed rate, kg/s, and wash ratio (D7; 0: none). */
     WorldTopologyLedger.Registration placeVessel(PhysicalFluidTopology.Position node,List<PhysicalFluidTopology.Port> ports,double volume,double levelHeight,boolean open,com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry,com.wormzjl.icheme.science.fluid.network.CoolingTower tower,double gridArea,double operatingPressure,double designFeed,double designRatio) {
+        return placeVessel(node,ports,volume,levelHeight,open,geometry,tower,gridArea,operatingPressure,designFeed,designRatio,null);
+    }
+    /** A shell boiler's drum (steam generation batch, WP4): a closed vessel with its boiler facts {@code boiler}, a boiler unit off every island. */
+    WorldTopologyLedger.Registration placeBoiler(PhysicalFluidTopology.Position node,List<PhysicalFluidTopology.Port> ports,double volume,double levelHeight,com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry,FluidDeviceSpec.Boiler boiler) {
+        return placeVessel(node,ports,volume,levelHeight,false,geometry,null,0,0,0,0,java.util.Objects.requireNonNull(boiler));
+    }
+    private WorldTopologyLedger.Registration placeVessel(PhysicalFluidTopology.Position node,List<PhysicalFluidTopology.Port> ports,double volume,double levelHeight,boolean open,com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry,com.wormzjl.icheme.science.fluid.network.CoolingTower tower,double gridArea,double operatingPressure,double designFeed,double designRatio,FluidDeviceSpec.Boiler boiler) {
         long id=authority.topology.nextIdentity();
         var device=PhysicalFluidTopology.Device.builder(id,node,TopologyCompiler.Kind.RESERVOIR,PhysicalFluidTopology.Direction.NORTH,
                 new PipeResistance.Geometry(1,.05,PipeResistance.DEFAULT_ROUGHNESS_METRES,0),new FlowControl.Passive()).ports(ports).build();
-        var spec=new FluidDeviceSpec(volume,298.15,com.wormzjl.icheme.science.fluid.solver.PhaseLayout.AMBIENT_PRESSURE,FluidDeviceSpec.nitrogen(authority.catalog).composition(),SlurryFeed.NONE,levelHeight,open,geometry,tower).withGridArea(gridArea).withDesalter(operatingPressure,0,0).withDesalterFeed(designFeed,designRatio,0,0);
+        var spec=new FluidDeviceSpec(volume,298.15,com.wormzjl.icheme.science.fluid.solver.PhaseLayout.AMBIENT_PRESSURE,FluidDeviceSpec.nitrogen(authority.catalog).composition(),SlurryFeed.NONE,levelHeight,open,geometry,tower).withGridArea(gridArea).withDesalter(operatingPressure,0,0).withDesalterFeed(designFeed,designRatio,0,0).withBoiler(boiler);
         var record=new WorldTopologyLedger.Registration(device,spec,0);
         authority.submit(List.of(new WorldTopologyLedger.Edit(id,record)),Math.addExact(id,1));return record;
     }

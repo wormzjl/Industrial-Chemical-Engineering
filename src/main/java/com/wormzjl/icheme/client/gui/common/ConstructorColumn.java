@@ -101,6 +101,8 @@ public final class ConstructorColumn {
 
         EXCHANGER(Category.HEAT), KETTLE(Category.HEAT), AIR_COOLER(Category.HEAT),
         VERTICAL_HEATER(Category.HEAT), CABIN_HEATER(Category.HEAT),
+        // The shell boiler (steam generation batch, WP4): a packaged fire-tube boiler.
+        SHELL_BOILER(Category.HEAT),
         INDUCED_DRAFT_COOLING_TOWER(Category.HEAT), NATURAL_DRAFT_COOLING_TOWER(Category.HEAT),
 
         PUMP(Category.ROTATING), PLUNGER_PUMP(Category.ROTATING), LIQUID_RING_PUMP(Category.ROTATING), DRY_SCREW_PUMP(Category.ROTATING),
@@ -524,6 +526,7 @@ public final class ConstructorColumn {
         if (form.kind() == EquipmentShape.Kind.KETTLE) rows.add(service(in.service(), t));
         if (equipment == Equipment.GAS_TURBINE) rows.add(turbineExhaust(in.length(), t));
         if (form.kind() == EquipmentShape.Kind.BATCH_STILL) rows.addAll(still(in.still(), t));
+        if (form.kind() == EquipmentShape.Kind.SHELL_BOILER) rows.add(boilerHeater(in.still(), t));
         if (EquipmentShape.hasMaterial(form.kind())) rows.add(material(in.material(), t));
         // A bottom outlet leaving through the skirt turns where the design lets it (a trickle-bed reactor's effluent).
         if (form.designed() && Integer.bitCount(in.outlet().allowed()) > 1) rows.add(outlet(in.outlet(), t));
@@ -593,6 +596,20 @@ public final class ConstructorColumn {
                     t.get(KEY + "material." + id + ".hint")));
         }
         return new Column.Group(t.get(KEY + "group.material"), t.get(KEY + "group.material.hint"), List.of(new Column.Buttons(choices)));
+    }
+
+    /**
+     * A shell boiler's heater (steam generation batch, WP4; shape fields 20): the solid fuel's grate, the fuel burner or the
+     * electric elements, one latched at a time. The draft keeps it as its still options' heater
+     * ({@code EquipmentShape.BoilerHeater.of}), so the keys are the still's, {@code still_heater:<heater>}.
+     */
+    private static Column.Row boilerHeater(com.wormzjl.icheme.science.equipment.BatchStillOptions o, HeatControlColumn.Texts t) {
+        var heaters = new ArrayList<Column.Button>();
+        for (var h : com.wormzjl.icheme.science.equipment.BatchStillOptions.Heater.values()) {
+            var key = EquipmentShape.BoilerHeater.of(h).key();
+            heaters.add(position("still_heater:" + h.name(), t.get(KEY + "boiler.heater." + key), h == o.heater(), t.get(KEY + "boiler.heater." + key + ".hint")));
+        }
+        return new Column.Group(t.get(KEY + "group.boiler.heater"), t.get(KEY + "group.boiler.heater.hint"), List.of(new Column.Buttons(heaters)));
     }
 
     /**

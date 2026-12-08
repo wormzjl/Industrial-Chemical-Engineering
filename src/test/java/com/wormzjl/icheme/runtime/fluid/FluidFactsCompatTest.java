@@ -237,7 +237,8 @@ class FluidFactsCompatTest {
      * Fluid facts schema 37, appended (batch 2026-12-04-steam-generation, WP3): a fired boiler, 1 m³, its boiler facts in its
      * spec (2 MW, fuel, delivery 1000 kPa, set 1020 kPa, 3000 mg/kg, limit 0.9), and its unit: its feedwater account and its
      * drum hold water with dissolved salts and hardness on the water, its wall 0.25 kg of scale and its burning item 1.5 MJ.
-     * The image {@code schema-37-boilers} holds them.
+     * The image {@code schema-37-boilers} holds them. Appended (WP4): the boiler is solid-fired and its slot holds five coal
+     * items (its {@code fuelStack}); the image {@code schema-37-boiler-slot} holds it.
      */
     private static void boilerUnit(EventPathWorld world) {
         var node=new PhysicalFluidTopology.Position(EventPathWorld.DIM,0,64,-100);
@@ -245,7 +246,7 @@ class FluidFactsCompatTest {
         var ports=new ArrayList<PhysicalFluidTopology.Port>();
         for(var n:BoilerCut.Nozzle.values())ports.add(new PhysicalFluidTopology.Port(node,faces.get(n.ordinal()),n.port));
         long id=world.placeBoiler(node,ports,com.wormzjl.icheme.science.fluid.network.VesselGeometry.prism(1,1),
-                new FluidDeviceSpec.Boiler(20,2e6,FluidDeviceSpec.Heater.FUEL,10e5,10.2e5,3000e-6,.9));
+                new FluidDeviceSpec.Boiler(20,2e6,FluidDeviceSpec.Heater.SOLID,10e5,10.2e5,3000e-6,.9));
         world.runTo(world.ledger.onlineTick()+20);
         var list=world.model.components();int water=list.indexOf("Water");
         double[] feed=new double[list.size()],held=new double[list.size()],feedSalt=new double[list.size()],heldSalt=new double[list.size()],heldHard=new double[list.size()];
@@ -254,10 +255,13 @@ class FluidFactsCompatTest {
         var unit=BoilerUnit.empty(id,list.size())
                 .with(BoilerCut.Nozzle.FEEDWATER,new DesalterUnit.Held(new com.wormzjl.icheme.science.plant.column.ColumnCycle.Account(feed,-1.1e7),none,new AccountTags(new TreeMap<>(Map.of("dissolved_salts",feedSalt)))))
                 .withContents(new DesalterUnit.Held(new com.wormzjl.icheme.science.plant.column.ColumnCycle.Account(held,-1.0e9),none,new AccountTags(new TreeMap<>(Map.of("dissolved_salts",heldSalt,"hardness",heldHard)))))
-                .withScale(.25).withHeatLeft(1.5e6);
+                .withScale(.25).withHeatLeft(1.5e6).withFuelStack("{count:5,id:\"minecraft:coal\"}");
         world.ledger.boiler(unit);
     }
-    /** The boiler units (facts schema 37, WP3): by unit, each account in nozzle order then the contents, its moles, energy and tags by id, then its scale and heat left. */
+    /**
+     * The boiler units (facts schema 37, WP3): by unit, each account in nozzle order then the contents, its moles, energy and tags
+     * by id, then its scale and heat left, and (WP4) its slot where it holds one.
+     */
     private static String boilers(WorldTopologyLedger.Snapshot world) {
         var text=new StringBuilder();
         for(var e:new TreeMap<>(world.boilers()).entrySet()) {
@@ -270,6 +274,7 @@ class FluidFactsCompatTest {
                 text.append(Arrays.toString(h.account().moles())).append('@').append(h.account().energy()).append(h.tags()==null?"":h.tags().totals().toString());
             }
             text.append('/').append(e.getValue().scaleKg()).append('/').append(e.getValue().heatLeft());
+            if(e.getValue().fuelStack()!=null)text.append("/fuel=").append(e.getValue().fuelStack());
             var b=world.active().get(e.getKey());
             if(b!=null)text.append('/').append(b.spec().boiler());
         }
@@ -1393,7 +1398,7 @@ class FluidFactsCompatTest {
 
     private static final Path CORPUS=Path.of("src/test/resources/compat/fluid");
     /** The newest corpus image: this build's facts schema with every section and name appended to it so far (the grid rack's, last). */
-    private static final String NEWEST="schema-37-boilers";
+    private static final String NEWEST="schema-37-boiler-slot";
     /** A package label for hand-written facts rows. */
     private static final String CORPUS_PACKAGE="icheme:tjl20_methane_nitrogen";
     /** A batch still's facts (schema 16) survive an exact load and a facts-only rebuild, every field as saved. */
@@ -1642,7 +1647,7 @@ class FluidFactsCompatTest {
      * a facts change adds a corpus image): {@code schema-37-buffers} holds the buffer units (control system brief 18), and
      * {@code schema-37}, written before them, reads none; {@code schema-37-grid} holds a grid rack's seam lanes (registry
      * lanes 16 and 17) and its frame {@code GRID}; {@code schema-37-boilers} a boiler's facts and its unit (steam generation
-     * batch, WP3). The newest image ({@link #NEWEST}) must exist.
+     * batch, WP3); {@code schema-37-boiler-slot} a solid boiler's slot (WP4). The newest image ({@link #NEWEST}) must exist.
      */
     @Test void everyCorpusImageRebuildsFromItsFactsToItsRecordedTotals() throws IOException {
         assertTrue(NEWEST.equals("schema-"+FluidFacts.SCHEMA)||NEWEST.startsWith("schema-"+FluidFacts.SCHEMA+"-"),"the newest corpus image "+NEWEST+" is of facts schema "+FluidFacts.SCHEMA);

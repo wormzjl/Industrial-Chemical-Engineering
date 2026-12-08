@@ -271,7 +271,7 @@ public final class Stills implements IslandCoordinator.Ports {
         double available=switch(u.heater()) {
             case SOLID->asked>0?Math.min(1,u.burning()*u.heater().efficiency()/(asked*seconds)):0;
             case LIQUID->asked>0?Math.min(1,fireAt(r,fence)*u.heater().efficiency()/asked):0;
-            case ELECTRIC->{if(!electric.powered(u.id()))electric.restart(u.id());yield electric.powered(u.id())?1:0;}
+            case ELECTRIC->Heaters.powered(electric,u.id())?1:0;
         };
         // A liquid still's fuel is missing where its burners' valve asked fuel and none burned, as of the fence. While the
         // fire lights (no span that asked fuel is a fence old yet: a start, a load, a fire waiting for its column's first
@@ -318,8 +318,7 @@ public final class Stills implements IslandCoordinator.Ports {
         if((heatAt(r,fence).cut()&CUT)!=0)return 0;
         double fired=u.heater().drawn(firing(u)*u.design().rating());
         // Until fuel has arrived its heat is unknown: methane's, 50 MJ/kg, as the fired heaters ask.
-        double perKilogram=r.perKilogram>0?r.perKilogram:5e7;
-        return fired*Burners.MARGIN/perKilogram;
+        return fired*Burners.MARGIN/Heaters.fuelHeat(r.perKilogram);
     }
 
     // ---------------- the ports ----------------
@@ -512,9 +511,9 @@ public final class Stills implements IslandCoordinator.Ports {
         double drawn=u.heater().drawn(joule);
         switch(u.heater()) {
             case SOLID->{
-                double burning=Math.max(0,u.burning()-drawn);
                 double want=u.heater().drawn(firing(u)*u.design().rating())*refillSeconds();
-                for(int item=0;item<64&&burning<want;item++){double next=fuel.take(u.id());if(!(next>0))break;burning+=next;}
+                long pot=u.id();
+                double burning=Heaters.refill(Math.max(0,u.burning()-drawn),want,()->fuel.take(pot));
                 // Taking a fuel item also updates the pot's inventory fact.
                 u=topology.still(u.id());
                 if(burning!=u.burning())u=u.withBurning(burning);

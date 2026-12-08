@@ -59,6 +59,8 @@ public final class SizingCoverage {
             case STEEL_STACK, BRICK_CHIMNEY -> sized(ChimneySizing.Size.class);
             // The electric desalter's diameter and length (batch 2026-11-16-solute-reaction-system, WP6 P5a).
             case DESALTER -> sized(DesalterSizing.Size.class);
+            // The shell boiler's rating (steam generation batch, WP9 and WP4), built on the kind's drums.
+            case SHELL_BOILER -> sized(SteamGeneratorSizing.Size.class);
             // The vacuum pumps by type and model (batch 2026-11-10-vacuum-pump).
             case LIQUID_RING_PUMP, DRY_SCREW_PUMP -> sized(VacuumPumpSizing.Size.class);
             // The prime movers by family and model (batch 2026-11-10-prime-movers).

@@ -660,13 +660,7 @@ public final class WorldTopologyLedger {
     /** A desalter gone from the registry: its accounts and its contents leave the world, booked as destroyed, as a dismantled column's are. */
     public void removeDesalter(long id) {
         owned();var unit=desalters.remove(id);if(unit==null)return;
-        var moles=destroyed.moles();double energy=destroyed.totalEnergy();var solids=new TreeMap<>(destroyed.solidMasses());var tags=new TreeMap<>(destroyed.tagMasses());
-        for(var h:unit.holdings()) {
-            var n=h.account().moles();for(int c=0;c<n.length;c++)moles[c]+=n[c];energy+=h.account().energy();
-            for(var p:h.solids().populations())solids.merge(p.material().id()+"@"+p.size().metres(),p.massKg(),Double::sum);
-            bookTags(tags,h.tags());
-        }
-        destroyed=new MaterialTotal(moles,energy,solids,tags);version++;
+        destroyed=destroyedPlus(unit.holdings(),Map.of());version++;
     }
     /** The boiler units (steam generation batch, WP3): a copy, by their vessels' identities. */
     public Map<Long,BoilerUnit> boilers(){owned();return Map.copyOf(boilers);}
@@ -684,14 +678,26 @@ public final class WorldTopologyLedger {
      */
     public void removeBoiler(long id) {
         owned();var unit=boilers.remove(id);if(unit==null)return;
+        destroyed=destroyedPlus(unit.holdings(),unit.scaleKg()>0?Map.of(BoilerCut.SCALE_TAG,unit.scaleKg()):Map.of());version++;
+    }
+    /**
+     * A unit's holding that leaves the world whole (steam generation batch, WP4: a boiler's fuel account, burnt at its cycle):
+     * its moles, energy, inert solids and tags booked as destroyed, as a removed unit's holdings are.
+     */
+    public void destroyed(DesalterUnit.Held held) {
+        owned();if(held.account().moles().length!=basis.components().size())throw new IllegalArgumentException("Destroyed holding axis mismatch");
+        destroyed=destroyedPlus(List.of(held),Map.of());version++;
+    }
+    /** The destroyed totals with {@code holdings} and {@code moreTags} (kg by tag id) added. */
+    private MaterialTotal destroyedPlus(List<DesalterUnit.Held> holdings,Map<String,Double> moreTags) {
         var moles=destroyed.moles();double energy=destroyed.totalEnergy();var solids=new TreeMap<>(destroyed.solidMasses());var tags=new TreeMap<>(destroyed.tagMasses());
-        for(var h:unit.holdings()) {
+        for(var h:holdings) {
             var n=h.account().moles();for(int c=0;c<n.length;c++)moles[c]+=n[c];energy+=h.account().energy();
             for(var p:h.solids().populations())solids.merge(p.material().id()+"@"+p.size().metres(),p.massKg(),Double::sum);
             bookTags(tags,h.tags());
         }
-        if(unit.scaleKg()>0)tags.merge(BoilerCut.SCALE_TAG,unit.scaleKg(),Double::sum);
-        destroyed=new MaterialTotal(moles,energy,solids,tags);version++;
+        for(var e:moreTags.entrySet())tags.merge(e.getKey(),e.getValue(),Double::sum);
+        return new MaterialTotal(moles,energy,solids,tags);
     }
     /**
      * The live total of the units' account tags by tag id, kg, for the world's closure: the column stations' (WP7a), the
