@@ -2002,7 +2002,7 @@ Start commit `ea70d168f` (the batch tip; the select base). Commits, in order:
 | `FluidView.Boiler` with `pressure()` (Pa, nullable), `steam()` (kg/s, nullable; null passed as 0), `setInForce()` (Pa: the held set where a plan holds it, else the stored set) (WP8's names, 2026-12-09) | the `deliver` hook | WP8 | checked at the merge `a26c20c10`; the hook compiles on them |
 | the boiler page's help tour (`tours.json` `fluid_device.boiler`, 7 stops, lines `tutorial.icheme.tour.fluid_device.boiler.1` to `.7`) | plan 3.12 | WP8 | checked at the merge `a26c20c10` |
 | the kettle's steam service, its words "bypass" and "drum pressure" | step `kettle` (page `equipment_kettle`, which exists) | WP5 | checked at the merge `54c9dc8e9` (batch tip `7a5451791`): the shape field is `EquipmentShape.Service.STEAM_GENERATOR` (`steamService()`), the datasheet line reads "Steam service: ..." (`gui.icheme.vessel.kettle_steam_service`), "Bypass" is the heat side's label (`gui.icheme.fluid.bypass`). The constructor's row (batch tip `5bdd75298`): a "Service" group after Size, choices "Reboiler" and "Steam generator" (`gui.icheme.equipment_constructor.service.*`); the step now reads "Build a kettle with Service set to Steam generator: a hot process stream boils its water. Its bypass and drum pressure set the duty." "Drum pressure" is the boiler page's reading (checked at the WP8 merge) |
-| the tower's float valve and blowdown valve, "makeup" | step `towers` | WP7 | not yet |
+| the tower's makeup and blowdown | step `towers` | WP7 | checked at batch tip `bd39dcc18` (fast-forwarded): `TowerLaws` and `TowerControls` hold the basin's level by the makeup and its dissolved solids by the blowdown, through `TowerCut`'s hidden ports at the nozzles of roles WATER and BLOWDOWN. The game names those nozzles "Water" and "Blowdown" (`gui.icheme.vessel.role.*`). No float valve is visible to the player. The step now reads "Pipe makeup water to its Water nozzle and its Blowdown nozzle to a drain: both run themselves" (`dc51595d8`). The target's entry (`TOWER_TDS` on WP8's page) is still being built, so the step does not name it. HIGH_TDS and LEVEL_LOW reuse the boiler's alarm keys |
 | the boiler page's words | step `steam` | WP8 | checked at the merge: the page's labels are "Drum pressure", "Drum pressure set" and "Delivery pressure"; the step now reads "the drum pressure holds at its set, at saturation, above the delivery pressure" (`3f89a4db4`) |
 | the card's heated area | the hours to FOULED | WP5 choice C, WP4 | at `9e066b0b7`: the shell boiler's heated area is its rating over `ShellBoilerDesign.RATED_FLUX`, 26 kW/m², not plan 1.3's 40. The card now shows the shell boiler at its rating: `BlowdownCase.of(target)` takes `RATED_FLUX`, and the plan's table stays pinned at `PLAN_FLUX` 40 kW/m² in `SteamCardsTest`. **Moved on the card:** hours to FOULED at the default target, 505.6 to 777.9 h (times 40/26); at 500 mg/kg 2369 to 3645 h; at 5000 mg/kg 362 to 557 h. Cycles, blowdown and heat lost do not move. A stream-heated kettle raises steam at the rate its heat comes in (choice C); the card does not show a kettle |
 
@@ -2062,8 +2062,12 @@ Start commit `ea70d168f` (the batch tip; the select base). Commits, in order:
   guide render.
 - **The code guide** (`tutorial.md`): the criteria list, the chapter count and the test counts (`GuideCoverageTest` 13,
   the new classes). Left to WP11's code guide update.
-- **κ's anchor on the shell boiler.** Plan 1.3 calibrated κ so the default reaches FOULED in about 500 process hours
-  at 40 kW/m². WP4's shell boiler runs 26 kW/m² at its rating, so the same drum takes about 778 h (longer still at part
-  load). This is for the main thread, not changed here.
+- **κ's anchor, decided by the main thread (2026-12-09).** κ stays at plan 1.3's anchor: about 500 process hours
+  to FOULED at 40 kW/m². On WP4's shell boiler (26 kW/m² at its rating) the default fouls at about 778 h. That is
+  physical: the deposit per area follows the flux. The card's moved hours stand.
+- **The JVM C2 crash, for WP11.** Twice, a test executor died while C2 compiled
+  `com.wormzjl.icheme.runtime.fluid.Stills::arrive` (`type.cpp:1283 ShouldNotReachHere`, JDK 21.0.11). The reports
+  are `D:/Minecraft/Modding/1.21/CreateChemE/.claude/worktrees/steam-wp10-ce9af0/tmp/wp10/hs_err_pid240.log` and
+  `hs_err_pid38596.log`, with `replay_pid240.log` and `replay_pid38596.log` beside them. It can hit the final lane.
 - **Not in this chapter.** No card for the throttle's superheat, and no softener step (no softener exists; the next
   package).
