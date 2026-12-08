@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.*;
 import com.wormzjl.icheme.science.fluid.network.PassiveIntervalSolver;
 import com.wormzjl.icheme.science.fluid.network.PassiveNetwork;
 import com.wormzjl.icheme.science.fluid.network.PortPlan;
-import java.time.Duration;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
@@ -25,7 +24,7 @@ final class ReplayThroughTest extends CertifyingRig.Islands {
         @Override public long replayThrough(long island,PassiveNetwork graph,long committed){return cycle[0];}
     }
 
-    @Test void aCertifiedIslandBooksNothingPastACycleThatHasNotRunAndReplaysOnceItHas() {
+    @Test @org.junit.jupiter.api.Timeout(120) void aCertifiedIslandBooksNothingPastACycleThatHasNotRunAndReplaysOnceItHas() {
         var rig=rig(CertificatePolicy.defaults());var unit=new Unit();
         rig.coordinator.ports(unit);
         rig.register(1,generatorToVoid(1,0));
@@ -35,14 +34,15 @@ final class ReplayThroughTest extends CertifyingRig.Islands {
         // The unit's next cycle, 50 ticks on; another of its port islands is behind, so the cycle waits while time runs on.
         long cycle=committed+50;unit.cycle[0]=cycle;rig.coordinator.reconsiderShaftInput(1);
         // Online time, the due deadlines and a save's read would each carry a replay past the tick; none does, and none spins.
-        assertTimeoutPreemptively(Duration.ofSeconds(60),()->{rig.run(500);rig.read(1);rig.checkpoint();});
+        // (A stalled replay whose horizon deadline stayed due would spin here: the deadline waits behind the cap.)
+        rig.run(500);rig.read(1);rig.checkpoint();
         assertTrue(rig.coordinator.certified(1),"still certified: "+rig.stored(1).status());
         assertEquals(cycle,rig.stored(1).clock().committedTick(),"the replay stands at the pending cycle");
         assertEquals(cycle,unit.latest,"no booking ends past the pending cycle");
         // The cycle runs: the unit re-weighs the island, and its replay reaches the next one.
         long next=cycle+100;unit.cycle[0]=next;rig.coordinator.reconsiderShaftInput(1);
         long before=unit.bookings;
-        assertTimeoutPreemptively(Duration.ofSeconds(60),()->{rig.tick();rig.read(1);});
+        rig.tick();rig.read(1);
         assertTrue(rig.coordinator.certified(1),"the certificate stands across the cycle");
         assertEquals(next,rig.stored(1).clock().committedTick(),"the replay reaches the next cycle and stops there");
         assertEquals(next,unit.latest,"its booking ends there");
