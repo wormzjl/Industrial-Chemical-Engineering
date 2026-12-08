@@ -148,24 +148,35 @@ public final class BoilerCut implements IslandCoordinator.Ports {
     // ---------------- the sets in force ----------------
 
     /** Boiler {@code id}'s drum set in force, Pa: a controller's plan, never above the stored set, else the stored set; 0 for none. */
-    double drumSet(long id,FluidDeviceSpec spec) {
+    double drumSet(long id,FluidDeviceSpec spec){return drumSet(controlPlans,id,spec);}
+    /** Boiler {@code id}'s blowdown target in force, kg/kg: a plan inside the range, else its facts'. */
+    double tdsSet(long id,FluidDeviceSpec spec){return tdsSet(controlPlans,id,spec);}
+    /** Boiler {@code id}'s firing limit in force, 0 to 1: a plan, else its facts'. */
+    double limitSet(long id,FluidDeviceSpec spec){return limitSet(controlPlans,id,spec);}
+    /**
+     * The drum set in force under {@code plans} (WP8: the cycle's set; the saved set in {@code spec} never moves): a plan
+     * between the delivery plus 0.2 bar and the stored set, else the stored set; 0 where the stored set is refused.
+     */
+    public static double drumSet(Plans plans,long id,FluidDeviceSpec spec) {
         double stored=storedSet(spec);var b=spec.boiler();if(!(stored>0)||b==null)return 0;
-        double p=controlPlans.pressure(id);
+        double p=plans.pressure(id);
         return p>0?Math.max(b.delivery()+BoilerLaws.SET_GAP,Math.min(stored,p)):stored;
     }
-    /** Boiler {@code id}'s blowdown target in force, kg/kg: a plan inside the range, else its facts'. */
-    double tdsSet(long id,FluidDeviceSpec spec){double t=controlPlans.tds(id);return t>0?Math.clamp(t,BoilerLaws.TDS_MIN,BoilerLaws.TDS_MAX):spec.boiler().tds();}
-    /** Boiler {@code id}'s firing limit in force, 0 to 1: a plan, else its facts'. */
-    double limitSet(long id,FluidDeviceSpec spec){double l=controlPlans.limit(id);return l>=0?Math.min(1,l):spec.boiler().limit();}
+    /** The blowdown target in force under {@code plans}, kg/kg: a plan clamped to 500 to 5000 mg/kg, else the saved one. */
+    public static double tdsSet(Plans plans,long id,FluidDeviceSpec spec){double t=plans.tds(id);return t>0?Math.clamp(t,BoilerLaws.TDS_MIN,BoilerLaws.TDS_MAX):spec.boiler().tds();}
+    /** The firing limit in force under {@code plans}, 0 to 1: a plan, else the saved one. */
+    public static double limitSet(Plans plans,long id,FluidDeviceSpec spec){double l=plans.limit(id);return l>=0?Math.min(1,l):spec.boiler().limit();}
     /**
      * What a control loop holds of boiler {@code id}'s sets while its plans stand (WP8: its page's lines), each the value in
      * force as above; null for none. A plan on a refused stored set holds nothing: the unit takes nothing either way.
      */
-    FluidView.BoilerHeld held(long id,FluidDeviceSpec spec){
+    FluidView.BoilerHeld held(long id,FluidDeviceSpec spec){return held(controlPlans,id,spec);}
+    /** What {@code plans} hold of boiler {@code id}'s sets, each the value in force; null for none. */
+    public static FluidView.BoilerHeld held(Plans plans,long id,FluidDeviceSpec spec){
         var b=spec.boiler();if(b==null)return null;
-        double p=controlPlans.pressure(id);
-        return FluidView.BoilerHeld.of(p>0&&storedSet(spec)>0?drumSet(id,spec):null,controlPlans.tds(id)>0?tdsSet(id,spec):null,
-                b.heater().fired()&&controlPlans.limit(id)>=0?limitSet(id,spec):null);
+        double p=plans.pressure(id);
+        return FluidView.BoilerHeld.of(p>0&&storedSet(spec)>0?drumSet(plans,id,spec):null,plans.tds(id)>0?tdsSet(plans,id,spec):null,
+                b.heater().fired()&&plans.limit(id)>=0?limitSet(plans,id,spec):null);
     }
     /** Why boiler {@code id}'s stored set takes nothing (a notice), or null where it stands. */
     String pressureRefusal(FluidDeviceSpec spec) {

@@ -79,6 +79,18 @@ final class VesselOverviewRender {
             out.add(sheet("desalter-sour" + suffix, compact, (d, s) -> drawDesalter(d, "Running", false, java.util.Set.of("wash_in"), false)));
             out.add(sheet("desalter-held" + suffix, compact, (d, s) -> drawDesalter(d, "Running", false, java.util.Set.of("inventory"), false)));
         }
+        // A boiler unit's pane (steam generation batch, WP8): a fuel fired drum for an editor, the same with a controller's
+        // holds, a reader's, and a kettle in steam service (no firing limit, firing or metal temperature).
+        for (boolean compact : new boolean[]{false, true}) {
+            String suffix = compact ? "-minimum" : "";
+            out.add(sheet("boiler-fired" + suffix, compact, (d, s) -> drawBoiler(d, "FUEL", false, true, "device_group.boiler_controls", false)));
+            out.add(sheet("boiler-fired-scale" + suffix, compact, (d, s) -> drawBoiler(d, "FUEL", false, true, "device_group.boiler_scale", true)));
+            out.add(sheet("boiler-held" + suffix, compact, (d, s) -> drawBoiler(d, "FUEL", true, true, "device_group.boiler_controls", false)));
+            out.add(sheet("boiler-reader" + suffix, compact, (d, s) -> drawBoiler(d, "ELECTRIC", false, false, "device_group.boiler_controls", false)));
+            out.add(sheet("boiler-kettle" + suffix, compact, (d, s) -> drawBoiler(d, "PROCESS", false, true, "device_group.boiler_controls", false)));
+        }
+        out.add(new GuiPrototypes.Prototype(PREFIX + "boiler-fired-tall", 720, 900,
+                (d, s) -> drawBoiler(d, "FUEL", true, true, "device_group.boiler_controls", false), true));
         out.add(new GuiPrototypes.Prototype(PREFIX + "desalter-water-tall", 720, 900,
                 (d, s) -> drawDesalter(d, "Running", false, java.util.Set.of("inventory", "wash_in", "brine_out"), false), true));
         out.add(new GuiPrototypes.Prototype(PREFIX + "desalter-tall", 720, 720,
@@ -342,6 +354,60 @@ final class VesselOverviewRender {
                 t.get("overview.waiting"), level, split, t.get("overview.bottom_datum"));
         var figure = new VesselFigure.Input(g, contents, s.markers(), words, s.shellHeight(), s.bootCenter());
         VesselFigure.draw(d.c, VesselFigure.layout(d.well(area), figure, d.m), target);
+    }
+
+    /**
+     * A boiler unit's Overview (WP8): a 5 t/h drum, 2.4 m by 6 m, delivery 10 bar, drum set 10.2 bar, at its rated steam
+     * (1.389 kg/s, feed 1.442, blowdown 0.053), its water at 2980 mg/kg against a 3000 mg/kg target, 4.2 kg of scale on
+     * 60 m². {@code heater} by name; {@code held}: a controller holds the drum set at 10.1 bar and the target at 2500 mg/kg;
+     * {@code canEdit}: entries, else meters; the column scrolled to {@code focus} where {@code scroll}.
+     */
+    static void drawBoiler(GuiPrototypes.Door d, String heater, boolean held, boolean canEdit, String focus, boolean scroll) {
+        var t = GuiPrototypes.TEXTS;
+        var g = VesselGeometry.round(HORIZONTAL_DRUM, 2.4, 6, 0, 0);
+        double water = g.volumeAt(.65 * g.height()), vapour = g.capacity() - water;
+        double[][] moles = {new double[8], {0, 0, 0, 887 * water / .018, 0, 0, 0, 0}, {0, 0, 0, 5.15 * vapour / .018, 0, 0, 0, 0}};
+        var markers = List.of(
+                marker("steam", NOZZLE, .50, 1, TOP, OUT, "Steam"),
+                marker("feed", NOZZLE, .05, .45, LEFT, IN, "Feed water"),
+                marker("blowdown", NOZZLE, .90, 0, BOTTOM, OUT, "Blowdown"),
+                marker("pressure", INSTRUMENT, .30, .95, TOP, IDLE, "PT"),
+                marker("level", INSTRUMENT, .70, .45, RIGHT, IDLE, "LT"));
+        var drumView = view(g, 0, water, vapour, moles, 453.4, 1_017_000, 1_030_000, .02, false);
+        var s = new Sample("Boiler", "B-101", g, drumView, g.height(), .5, Double.NaN, markers, List.of(), true);
+        boolean fired = !heater.equals("PROCESS") && !heater.equals("COLUMN");
+        var page = new FluidView.Boiler(heater, 1_000_000, 1_020_000, 1_122_000, 3000e-6, 1, g.height(), .65 * g.height(),
+                1_017_000.0, 453.4, .65 * g.height(), 1.389, 1.442, .053, fired ? 3.26e6 : null, 2980e-6, 12e-6, fired ? 553.0 : null,
+                4.2, 4.2 / 60, com.wormzjl.icheme.science.fluid.network.BoilerLaws.resistance(4.2, 60), List.of(),
+                held ? new FluidView.BoilerHeld(1_010_000.0, 2500e-6, null) : null);
+        d.title(s.title());
+        d.name(s.tag(), false);
+        d.tabs(0, "Overview", "Datasheet");
+        d.status("Running", Palette.ACCENT);
+        if (canEdit) d.footer(2, "Close", "Apply", "Mole", "°C", "bar", "/h");
+        else d.footer(1, "Close", "Mole", "°C", "bar", "/h");
+        var places = VesselOverview.layout(d.w, d.h);
+        boolean showReadings = places.compact();
+        if (places.compact()) {
+            EquipmentOverviewPrototypes.tab(d, places.vesselTab(), t.get("overview.vessel"), false);
+            EquipmentOverviewPrototypes.tab(d, places.readingsTab(), t.get("device_group.readings"), true);
+        }
+        var units = new com.wormzjl.icheme.client.gui.common.BoilerColumn.Units() {
+            public String pressure(double pascals) { return com.wormzjl.icheme.science.display.DisplayUnit.PressureUnit.BAR.number(pascals); }
+            public String pressureSymbol() { return "bar"; }
+            public String temperature(double kelvin) { return DeviceMeters.value(kelvin - 273.15); }
+            public String temperatureSymbol() { return "°C"; }
+            public String number(double value) { return DeviceMeters.value(value); }
+            public String flow(double kgPerSecond) { return DeviceMeters.value(3600 * kgPerSecond); }
+            public String flowSymbol() { return "kg/h"; }
+        };
+        var rows = new ArrayList<Column.Row>(com.wormzjl.icheme.client.gui.common.BoilerColumn.rows(page, canEdit, units, t));
+        rows.addAll(VesselOverview.accessories(canEdit, null, 1_150_000.0, new FluidView.Relief(0, false),
+                com.wormzjl.icheme.science.display.DisplayUnit.PressureUnit.BAR, com.wormzjl.icheme.science.display.DisplayUnit.FlowRateUnit.PER_SECOND, t));
+        rows.add(DeviceColumn.integrity(new DeviceColumn.Wall("98.0", "0.05", "620.0", "Uniform corrosion", "Carbon steel"), t));
+        drawColumn(d, VesselOverview.alignedUnits(rows), places.readings(), Map.of("boiler_delivery", "10.00", "boiler_set", "10.20", "boiler_tds", "3000",
+                "boiler_limit", "100", "relief", "11.50"), focus, scroll);
+        if (!showReadings) drawFigure(d, s, places.figure(), null);
     }
 
     /** A pane's rows in {@code area}, scrolled to {@code focus}'s group when asked, its entries filled from {@code values}. */
