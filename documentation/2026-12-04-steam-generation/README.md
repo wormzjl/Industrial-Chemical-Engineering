@@ -180,6 +180,7 @@ the main thread on 2026-12-08 (the owner: "decide by yourself tonight"); a Fable
   in the steam account (12 408 J/mol, up to 873 K); fixed by the follow-up's PH port state, now guarded in gate 6. Gate 6's
   flows after BOIL_DRY are the accounts' stock and the drum's stored heat (blowdown interlock on BOIL_DRY: owner options);
   the desalter's outlets certify once an hour, as at WP3's tip.
+- 2026-12-09: decision B built: the boiler's low-low trip closes the blowdown with the firing (gate 6 asserts it).
 - 2026-12-09: WP9 built on `claude/steam-wp9-ab9d00`: the sheet's shell boiler and kettle in steam service on the
   boiler's laws at steady state, the drum rows, the towers' makeup, blowdown and cycles, the sheet's water hardness (default
   110 mg/kg). Review in `BUILD_REVIEW.md`, WP9.

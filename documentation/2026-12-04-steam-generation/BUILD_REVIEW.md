@@ -728,7 +728,13 @@ firing is 0 from it.
   pressure, so an open blowdown valve drains it. Whether the low-low trip also closes the blowdown is a control choice
   the physics does not force. Options for the owner: (A) leave it, the blowdown follows the pressure, as now; (B) the
   trip closes the blowdown with the firing (step 6 reads the last decision's BOIL_DRY; 0.426 kg kept in this case).
-  Not built.
+  **Decision B taken (main thread, 2026-12-09) and built:** step 6 draws nothing while the last decision's level sample
+  stands below `LOW_LOW` (the saved `r.level`, so a load keeps the trip), and resumes when a decision samples the level
+  at `LOW_LOW` or above, as the firing does; HIGH_TDS still shows. Gate 6 [measured]: after the trip no blowdown is
+  credited (0.0 kg), and the drum's water falls 0.593089 kg in two cycles, the release its stored heat raises to the
+  floor (`BoilerTable.releaseTo` of the state the trip left, equal within 1e−9). Select since `5bdd75298`: 28 classes,
+  190 tests, 1 failed: `SizingPageTest`'s Chinese door, WP9's key `gui.icheme.flowsheet.sizing.water_hardness` not yet
+  in `zh_cn` (the translation commit's; picked because `DeterministicMathSourceTest` scans `BoilerOperation`).
 
 **3. The desalter's outlets: no churn** [measured; one hour of online time, 72 000 ticks, `UNIT_STEADY`'s rig, the
 same probe at WP3's tip].

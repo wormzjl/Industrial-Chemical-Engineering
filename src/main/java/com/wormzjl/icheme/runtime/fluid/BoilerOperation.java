@@ -29,7 +29,7 @@ import java.util.function.LongFunction;
  * <li>it releases steam by the release law into the steam account, at {@code h_g} of the release floor (Q1 B);</li>
  * <li>κ of the hardness the steam leaves behind moves from the drum's tags to the scale;</li>
  * <li>it blows down by the blowdown law into the blowdown account: drum liquid at {@code h_f} with its share of every tag and
- * solid;</li>
+ * solid; none while the low-low trip stands (the last decision's level below {@code LOW_LOW}), as the firing;</li>
  * <li>it plans the next cycle: the feed's target, the firing;</li>
  * <li>it hands the wall the drum's saturated liquid and the mid-wall metal temperature ({@link Integrity#unitBooked}).</li>
  * </ol>
@@ -360,7 +360,11 @@ public final class BoilerOperation {
             double blowAccount=cut.massAsOf(r.unit,BoilerCut.Nozzle.BLOWDOWN,tick);
             boolean heldLine=blowAccount>2*C*bMax&&bMax>0;
             if(heldLine)alarms.add(EquipmentAlarm.BLOWDOWN_HELD);
-            if(!(closed.pressure()>=delivery)||heldLine)rate=0;
+            // The low-low trip inhibits the blowdown with the firing (the main thread's decision B, 2026-12-09): the last
+            // decision's level sample stood below LOW_LOW, so the trip stands and a drum already short is not drained. It
+            // resumes when a decision samples the level at LOW_LOW or above, as the firing does. HIGH_TDS may still show.
+            boolean tripped=r.level!=null&&r.level.value()<BoilerLaws.LOW_LOW*levelVolume;
+            if(!(closed.pressure()>=delivery)||heldLine||tripped)rate=0;
             double drawn=0;
             if(rate>0&&liquid>0) {
                 blow=Math.min(rate*C,liquid);double share=blow/liquid;
