@@ -124,6 +124,9 @@ build; nothing is built. Refreshed against main 0.40.4 on 2026-12-08. Open: Q7, 
   - open as Q8: the linear form (A, recommended) or a pH term in the published index (B), with each one's costs;
   - section 3.1's TDS names `hydrolysable_chloride` beside `salt`, as the free water's salt row already counts it.
   - Scripts: `soil.py` (all the numbers), with `ph2.py`'s law.
+  - Then, on a review: the intake's line kept as today (`waterShares` skips `tag:` entries); the meter's pH for
+    published columns only; the flare's share rule; a blowdown's sludge counted as salinity on the ground; the brine's
+    3600 mg/kg marked an assumption.
 
 ## Code areas (planned)
 

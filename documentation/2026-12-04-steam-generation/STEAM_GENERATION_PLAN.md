@@ -767,8 +767,9 @@ What reaches the ground (both forms of Q8):
   - `acid_chloride` and `caustic`: CORROSIVE; `ammonium`: TOXIC;
   - the salts `hardness`, `dissolved_salts`, `salt` and `hydrolysable_chloride`: TOXIC, counted as TDS;
   - `coke_fines`, a particulate tag: with the spill's solids, by mass, as at a gas exit [code: `Releases.book`].
-- The sources: an open vessel's SPILL and a waste outfall, whole; a flare's fallen liquid by its share (the unburnt
-  share while the flame burns, all while it is out). No tag leaves with a vent's or a chimney's gas (unchanged).
+- The sources: an open vessel's SPILL and a waste outfall, whole. At a flare a water tag falls by its water's liquid
+  share at the tip (`Flame.liquidOf`) times the unburnt share while the flame burns, or by that liquid share alone
+  while it is out; steam at the tip carries none down. No tag leaves with a vent's or a chimney's gas (unchanged).
 - A burst vessel deposits no tags: `FluidWorldAuthority.contents` reads the reservoir's compound moles only [code].
 - The other tags stay out: those bound to a cut (sulfur, nitrogen, the naphthenic acid, nickel, vanadium, asphaltenes,
   resins, the cracking tags) and the accounts. Nickel and vanadium would have no reference and no reader.
@@ -793,6 +794,9 @@ References of form A, each tag's moles per column at index 1 [calc: `soil.py`]:
 - Ammonium's anchor is the fish's. Plants take far more, so its growth stop at 1.05 mg N/kg overstates their harm.
 - TDS is section 3.1's reading: hardness + dissolved salts + 1.648 times the chlorine of `salt` and
   `hydrolysable_chloride`, the free water's salt row today [code: `StockContents`].
+- The ground counts `hardness` in any form, as the tag means (section 3.1). A boiler's blowdown carries its sludge as
+  the tag, so the ground counts that as salinity where the unit's own TDS reading leaves it out: about 0.0006 more at
+  the blowdown row (sludge near 3000 mg/kg) [calc]. On the ground it also buffers the pH, as lime does.
 - The references live in code beside `GroundSettings` (a new `SoilWater` in `science/pollution`), not in the solute
   records, where a new field would bump seven revisions [cand].
 
@@ -802,10 +806,13 @@ The soil's pH, a reading (both forms): section 3.1a's law at 25 °C on the colum
 - It is solved when the engine builds the ground snapshot, on its schedule, and only for a column that holds one of
   those four entries; the snapshot carries it (NaN elsewhere). A reading replays the snapshot
   (`rules/engine-schedule.md`).
-- The meter's ground line adds it ("soil water pH 5.0"; a new key in `en_us.json`). The map is unchanged: its colour
-  reads the index, and its wire stays as it is.
-- The intake: nothing changes. Its status line already lists every inventory entry with its mole fraction
-  (`GroundField.waterShares`) [code], so `tag:` entries appear there by themselves; it gets no pH.
+- The meter's ground line adds it ("soil water pH 5.0"; a new key in `en_us.json`). The meter prints that line only
+  for a published column, index 0.01 and above [code: `GroundSnapshot.of`, `PollutionMeters`], so the sour-water
+  column at pH 7.87 (index 0.008) shows none. The map is unchanged: its colour reads the index, and its wire stays as
+  it is.
+- The intake: nothing changes. Its status line lists every inventory entry with its mole fraction
+  (`GroundField.waterShares`) [code]; `waterShares` skips the `tag:` entries, so the line reads as today (a tag as a
+  mole fraction would also break the rule of one unit per tag). It gets no pH.
 
 Numbers: one column, no spread; a steady outfall holds its rate times 20 775 s [calc: `soil.py`]. A and B are Q8's
 forms.
@@ -971,9 +978,11 @@ true. What the cut gives up, and why it is acceptable:
     accounts;
   - a burst vessel's tags stay out (joining them needs its stored island's tags);
   - section 3.1's TDS counts the chlorine of `salt` and `hydrolysable_chloride`, as the free water's salt row does: a
-    clarification. Read as `salt` alone, a desalter brine would read 3000 mg/kg where it reads 3600 (every assay holds
-    1/6 of its chlorine hydrolysable [code]);
-  - the soil's pH on the meter; the map and the intake unchanged; the references in code (`SoilWater`).
+    clarification. Read as `salt` alone, a desalter brine would read 3000 mg/kg where it reads 3600, if the brine keeps
+    the assays' split (each assay holds 1/6 of its chlorine hydrolysable [code]; the brine's split is assumed);
+  - the ground counts a blowdown's sludge `hardness` as salinity (0.0006 at the blowdown row);
+  - the soil's pH on the meter, for published columns only; the map unchanged; the intake's line unchanged
+    (`waterShares` skips `tag:` entries); the references in code (`SoilWater`).
 
 ### 7.4 Questions the review raised (decided: the recommendations)
 
@@ -1355,8 +1364,10 @@ Steps, each its own commit:
     Minecraft type;
   - `runtime/fluid/Releases`: `book`'s tag loop also gathers each listed tag's moles out per source, keyed by the
     device id as the compounds are (today an `Out` is made only for SO2 or particulate, keyed by the node id [code]);
-    the SPILL, outfall and flare-rain cases pass them to `ground`, which adds each as `tag:<id>` with its channel
-    amount and counts the coke fines with the solids; a deposit of tags alone now lands (`any`);
+    the SPILL and outfall cases pass them whole and the flare's case by its water's liquid share times the unburnt
+    share, to `ground`, which adds each as `tag:<id>` with its channel amount and counts the coke fines with the
+    solids; a deposit of tags alone now lands (`any`);
+  - `science/pollution/GroundField.waterShares`: skips `tag:` entries, so the intake's line stays as it is;
   - `science/pollution/GroundSnapshot`: the pH per column (NaN where none) from `SoilWater`; under B, the pH term in
     the index;
   - `runtime/pollution/PollutionMeters`: the ground line with the pH; `en_us.json`
@@ -1375,7 +1386,9 @@ Steps, each its own commit:
     carries the unburnt share; clean water deposits nothing, as today;
   - `GroundSnapshotTest`: a column holding `tag:acid_chloride` publishes its pH, one without publishes none; under A
     the index is today's;
-  - `PollutionStoreTest`: a `tag:` entry round-trips.
+  - `PollutionStoreTest`: a `tag:` entry round-trips;
+  - `GroundFieldTest` [premise: its name]: `waterShares` of a column holding `tag:` entries lists only its compounds,
+    so the intake's line is unchanged.
 
 ## 9. Ruled out, and why
 
