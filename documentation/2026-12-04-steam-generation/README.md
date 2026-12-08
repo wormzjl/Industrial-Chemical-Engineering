@@ -179,6 +179,9 @@ the main thread on 2026-12-08 (the owner: "decide by yourself tonight"); a Fable
 - 2026-12-09: WP9 built on `claude/steam-wp9-ab9d00`: the sheet's shell boiler and kettle in steam service on the
   boiler's laws at steady state, the drum rows, the towers' makeup, blowdown and cycles, the sheet's water hardness (default
   110 mg/kg). Review in `BUILD_REVIEW.md`, WP9.
+- 2026-12-09: WP5's constructor service (`c600d7df8`, `9c88ede04`, `48f7a5977`): the kettle's design gets a Service group
+  (Reboiler, Steam generator), saved as built; the payload carries it (`icheme-41`, to be reserved on main); Send to
+  block sends a sheet's steam kettle as `STEAM_GENERATOR`. Review in `BUILD_REVIEW.md`, WP5, "the kettle's service".
 
 ## Code areas (planned)
 

@@ -999,6 +999,60 @@ On the batch tip `7a5451791` (merged in, a fast-forward). Commits `a3fcea8e7` (c
   `SizingPageTest.theDoorFitsInEveryViewForEveryItemInChinese`, the key `gui.icheme.flowsheet.sizing.water_hardness` (WP9)
   with no zh_cn text: the translation commit's, not this change's. GameTest `kettle-steam`: passed (the wiring).
 
+### Follow-up: the kettle's service in the constructor (2026-12-09, the main thread's request)
+
+Plan 3.10: a kettle's service is a constructor choice. Before this, only the repair path set `Service`, so a player could
+not build a kettle in steam service.
+
+- **The row.** The constructor's KETTLE design shows a framed group "Service" right after its Size group, with two latched
+  position keys, "Reboiler" and "Steam generator" (keys `service:REBOILER`, `service:STEAM_GENERATOR`). The hover says what
+  each service does. No other kind shows the group. Renders: `tools/heat-gui-renders/GuiPrototypes.java`,
+  `-Donly=equipment-constructor-kettle-` (both services, both themes, the scrolled end); the kettle's column is 332 px in
+  a 170 px view and scrolls, as the other constructor pages do.
+- **Saved as built.** `EquipmentConstructorBlockEntity.Design` appends `service` (default `REBOILER`); `shape()` gives the
+  shape `withService(service)` for a kettle and `REBOILER` for every other kind, so a service chosen on a kettle and then
+  carried to another kind builds a reboiler. The draft writes `Service` by name only when it is not `REBOILER`; an unknown
+  name reads as a reboiler with the repair line `service <name> -> reboiler`. `landed` (Send to block) takes a kettle's
+  service from the sent shape; `rebase` merges it as an edited field.
+- **Wire: `icheme-41`.** `ConstructorPayload` appends `service` by ordinal, guarded by `Field.SERVICE`. `NetworkProtocol.VERSION`
+  moved to `icheme-41` (pins in `EquipmentNetworkCodecTest`, `FluidPacketCodecTest`; `FORMATS.md` rows and paragraph).
+  **Not reserved on main:** the main thread reserves it (COLLABORATION.md). WP4's constructor change is a payload change too
+  and shares this number.
+- **Send to block (WP9's file).** `SheetSizing.designs()`: a sheet's single kettle whose door is in steam service
+  (`Sizing.steamService`) is sent with `Service.STEAM_GENERATOR`; a reboiler kettle and a column's member kettle are unchanged.
+- **Files.** Kettle rows only: `ConstructorColumn` (`Design.service`, `service(...)` group, one `if` after the size group),
+  `EquipmentConstructorScreen` (the `service` field and its `service:` action), four `en_us.json` keys
+  (`gui.icheme.equipment_constructor.service`, `.hint`, `.reboiler`, `.steam_generator`). Shared, **merge risk with WP4**:
+  the new last component of `EquipmentConstructorBlockEntity.Design` (every wither passes `service`; a 22-argument
+  constructor keeps the old calls) and of `EquipmentNetwork.ConstructorPayload` (a 26-argument constructor keeps the old
+  calls), `NetworkProtocol`, `SheetSizing.designs`, `GuiPrototypes` (`kettleConstructors`).
+- **Gates.** `ConstructorColumnTest`: a steam kettle joins the width sweep; `aKettleChoosesItsServiceBesideItsSize` (both
+  keys, the latch follows the draft, the group sits after Size, no `service:` key on other kinds).
+  `EquipmentNetworkCodecTest.aKettlesServiceCrossesWithTheDraftAndBuildsInSteamService`: the round trip, a steam kettle
+  through the sent-design tags, `landed`, the payload codec and `design(...).shape()` reads `STEAM_GENERATOR`; the draft
+  tag, the repair, guarded writes; a drum with a steam service builds a reboiler. `SteamGeneratorUnitTest`: the sheet's
+  steam kettle is sent as `STEAM_GENERATOR`.
+- **Read, not run.** The press reaches the server: `ConstructorPayload.of` marks a field edited by comparing each `Field`
+  getter on the import's base and the draft, so `SERVICE` needs no hand flag. The build keeps it: `EquipmentNetwork.build`
+  → `constructor.vessel(design)` → `design.shape(facing)` → `EquipmentStructure.place(..., vessel.shape(), ...)`, and the
+  shell writes `Service` (WP5's `writeShape`). No draft corpus image was added: the draft's tag is shape fields 20's
+  `Service` under its own rule, as the desalter's draft `OperatingPressure` (shape fields 19) added none; the codec gate
+  writes, reads and repairs it.
+- **Stale, WP9's.** `SteamGeneratorSizing.kettleRating` says surface × `KETTLE_FLUX` is the rating "as the world registers
+  it"; under choice C the world registers that only as the floor before a duty is taken. Not changed (WP9's file).
+- **Tests [measured].** `select --since 1bebf5f0a`: test 445/791, holdGates 7/12, equipmentGates 24/44, no FULL (the
+  protocol class loads widely); run without `LanguageFilesTest` and `UnitTextTest`: test 285 classes, 1836 tests, 8 failed;
+  holdGates 11 classes / 53 green; equipmentGates 23 / 210 green. Mine, fixed in `48f7a5977` and run by name
+  (ConstructorColumnTest 14/14, EquipmentNetworkCodecTest 20/20): the latched service key is inactive like every
+  constructor position key (the gate expected it active); the slot sweep's design list lost its pairing; the material codec
+  test's hand-written bytes lacked the service byte. `FormatsTableTest` ran against the table before its `icheme-41` edit;
+  one row's value cell was missed, fixed; 1/1 by name. Left-out `CrossflowEquipmentTest.constructorCorpus…` (the
+  `Design.toString` reader) 1/1 by name. Not this change's (no file of theirs touched): `SizingPageTest` and
+  `SimulatorColumnsTest` (two) Chinese fits on WP9's flowsheet keys (`gui.icheme.flowsheet.door.*`,
+  `tile.shell_boiler`, `sizing.water_hardness`; none of the four constructor keys is listed): the translation commit's;
+  `FluidCheckpointCodecTest.aStateNamesItsTags…`: "hardness_in_water.json: uses[1].tag: unknown tag hardness, not a
+  solutes record" (WP1's record against that test's catalog) [candidate: pre-existing on the batch tip, not baselined].
+
 ## WP9 Simulator units and sizing (2026-12-09, sub-thread `steam-wp9`, branch `claude/steam-wp9-ab9d00`)
 
 Start commit `ea70d168f` (the batch tip; the `select --since` base). Commits, in order:
