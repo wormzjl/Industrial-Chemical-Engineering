@@ -1,7 +1,9 @@
 # A flow valve on one row (2026-12-08)
 
 **Status:** Planned. Step 0 is built and ran (2026-12-08), but its count is not valid: the fuzz worlds put no flow
-through their flow valves. The owner took a second count (step 0d); it is being built. The law is not built.
+through their flow valves. The second count (step 0d) is valid: the mode changes are 2.57 % of the passes of solves
+with a flow valve, and one seed (156) held in its flow valve's island. The stop rule does not say stop. The law is not
+built; the owner's decision on the next step is open.
 
 The owner asked whether a control valve modelled as a pressure drop source makes the fluid solver easier or harder,
 then whether the current rule can be improved, then for the one-row law as a proposal with numbers.
@@ -59,6 +61,14 @@ then whether the current rule can be improved, then for the one-row law as a pro
   on; a flow valve passes flow one way only; the end islands of the first run held 3 pump and 7 compressor
   connections (166 and 64 drawn).
 
+- 2026-12-08: step 0d merged into the batch branch (5f29ca010): counters `flowValveSolves` and `flowValvePasses`
+  (24a656121), one flow valve per seed on a pipe between two boundaries with a flow tally (0d0d2655c), the review's
+  "Second count" (2df70d63e). Runs: one compile, seeds 1 to 24, seeds 1 to 200 once. Gate met (63 flowing, 37
+  regulating, 53 open). 411 mode changes, 396 balance restarts and 29 failure openings in 15,982 passes; seed 156 held.
+  The main thread read both diffs and checked the review's lines against the stored report. The result is in the
+  plan's section 8. No test of the production change ran (counting statements only); it waits for the batch's final
+  lane. Seed 156 was read from the report only, not replayed.
+
 ## Code areas (if it is built)
 
 `science/fluid/network/`: `FlowControl.Mode`, `StepEquations.edgeRows`, `DeviceModes`, `PassiveStepSolver` (start modes,
@@ -67,9 +77,12 @@ pass loop, `saturates`, `couples`), `BalanceStart.BalanceNet`, `StartSeeds`; `sc
 
 ## Open items
 
-- The second count (the plan's section 8, "Step 0d") is not run yet. Items 2 to 4 of the plan's section 9 at the
-  build.
-- What the valve modes cost today is not counted: step 0's worlds put no flow through their flow valves.
+- The owner's decision on the next step: diagnose seed 156's hold (one replay, alone), build the law, or stop. Items 2
+  to 4 of the plan's section 9 at the build.
+- Seed 156 holds on today's code with a flow valve that points against the gas a filling tank pushes out. Not
+  diagnosed. The proposed row may not cover it (`CLOSED` against reverse flow stays a mode).
+- Why 58 of the 121 valves never carried flow is not traced (32 of the 34 hash-faced valves are among them).
+- The flow tally counts every solved result, a refused interval's too.
 - The fuzz campaigns barely run a device in flow: in seeds 1 to 200 the end islands hold 6 valve, 3 pump and 7
   compressor connections (189, 166 and 64 drawn). The generator places each device at the far end of its run. Not
   changed in this batch; the owner has not been asked. The filters are not reconciled (13 between two boundaries by
