@@ -744,6 +744,21 @@ record, `542cbfbea` the tests, and this review.
 - One changed assertion: `MaterialReactionTest` required every record's source to name the solute batch; it now requires
   each record's own batch (this record names 2026-12-04-steam-generation, plan 3.1a).
 
+### Decisions for the main thread
+
+- **The draft's heater.** A saved draft's `Still{Heater:liquid}` now builds a burner on a shell boiler, as it builds an oil
+  fire on a still. Reason: one heater field per draft, no payload or draft field added; the three names map one to one
+  (solid, liquid → fuel, electric) and a still heater on any other form builds nothing. Alternative: a draft field of its own.
+- **Bodies changed against "change no existing helper":** `WorldTopologyLedger.removeDesalter` and `removeBoiler` (book
+  through `destroyedPlus`, results exact) and `Placement.placeVessel` (its body moved into a private overload that takes the
+  boiler facts, null for every other vessel).
+- **The hand list of run 4** (above) went beyond `select`'s picks.
+- **Volume.** `EquipmentShape.volume()` gives the shell boiler 2:1 heads (πD³/12), as a drum; the drawn drum and the rating
+  have flat plates. The fluid volume is D/(3L) larger: +13 % on 1.2 × 3 m and on 2.8 × 7 m (the GameTest's LOW_LOW 1.33 m³
+  rests on it). Left as is for the look's package to decide the heads; a flat-plate case in `volume()` would remove the 13 %.
+- **Not mine:** `FluidCheckpointCodecTest` fails on the merged tip (above).
+- `kettle-steam`'s `DRUM_PRESSURE_HIGH` at 15 to 16 bar predates the merge: WP5's own record shows it.
+
 ### Open points
 
 - Alkalinity is not in the Q7 B gate: the netting counts the caustic and the ammonia only. Acid below the water's
@@ -1106,6 +1121,8 @@ Start commit `ea70d168f`; the batch tip `7a5451791` merged at `8954aa373` after 
 | `833029f78` | the steam nozzle two rows behind the feedwater (one free block between their pipes); the README line |
 | `63c728416` | `layouts.txt`'s shell boiler rows at the final stations |
 | `437cc11fe` | the GameTest waits for the fill (40 000 ticks) |
+| `bd482b2de` | this section's runs and GameTests |
+| `3f14e6107` | a landed shell boiler gives its heater back to the constructor draft (`BoilerHeater.still`); `aConstructorKeepsItsBoilerHeaterAcrossAReload`; the `FORMATS.md` row names `BoilerHeater` |
 
 ### Expected behaviour [calc on the game's `BoilerTable`]
 
@@ -1152,7 +1169,9 @@ NO_POWER (electric) with the firing at 0; BOIL_DRY cuts the firing and the fuel 
   engine owns one; image `schema-37-boiler-slot`.
 - **Payloads:** none changed. The constructor draft carries the heater as its still options' heater
   (`EquipmentShape.BoilerHeater.of`: solid, liquid → fuel, electric), the still's existing field in
-  `ConstructorPayload` and in the constructor's saved draft; the still's LIQUID heater already maps to the engine's FUEL.
+  ConstructorPayload` and in the constructor's saved draft; the still's LIQUID heater already maps to the engine's FUEL.
+  A landed boiler gives its heater back (`BoilerHeater.still`, the inverse); the draft's `Still` compound keeps it across a
+  save and a load (`aConstructorKeepsItsBoilerHeaterAcrossAReload`). A still heater on any other form builds SOLID.
 
 ### Premises read
 
@@ -1192,7 +1211,7 @@ NO_POWER (electric) with the firing at 0; BOIL_DRY cuts the firing and the fuel 
 | compat | `1ff47dc9d` | `FluidFactsCompatTest` (its image added) | 37/37 |
 | 2 | `dd300540d` | `select --since 4eb7088b2` (the batch tip's merge included): 1274 lines, no FULL; `LanguageFilesTest` and `UnitTextTest` left out; `shapes-20.snbt` set aside so the test writes the image | test 766 classes 4806, 9 failed, 1 skipped; holdGates 16 classes 103/103; columnGates 84 classes 450/450; equipmentGates 42 classes 428, 3 failed. Mine: the two images (expected), `ProcessUnitTest`, `SizingCoverageTest`, `GuidePageTest`, `PlantKindsTest`, `TutorialTextTest` (fixed in `f571067bb`). Not mine: the three Chinese gates (WP9's translation-gated keys), `FluidCheckpointCodecTest.aStateNamesItsTags…` (below). A test worker ran out of heap in `UnitFilmsTest`; 15 classes it held did not run |
 | 3 | `f571067bb` | replay: the seven fixed classes and the 16 unrun ones | test 19 classes 88/88, holdGates 39/39 (`CrudeUnitSampleTest`), equipmentGates 3 classes 65/65 |
-| 4 | `833029f78` | `select --since f571067bb`: 25 classes, no FULL; plus `EquipmentLayoutGoldenTest`, `ProcessUnitTest`, `EquipmentShapeCompatTest`, `PlantKindsTest`, `SizingCoverageTest`, `GuidePageTest`: select's load map has no record of the new `ShellBoilerDesign`, so it missed the design's gates | test 28 classes 201, 1 failed (a Chinese gate); equipmentGates 65, 1 failed: the layout table (the steam nozzle moved) |
+| 4 | `833029f78` | `select --since f571067bb`: 25 classes, no FULL; plus `EquipmentLayoutGoldenTest`, `ProcessUnitTest`, `EquipmentShapeCompatTest`, `PlantKindsTest`, `SizingCoverageTest`, `GuidePageTest`: select's load map has no record of the new `ShellBoilerDesign`, so it missed the design's gates [cand: the tool's load-map code not read]. This hand list went beyond select's picks | test 28 classes 201, 1 failed (a Chinese gate); equipmentGates 65, 1 failed: the layout table (the steam nozzle moved) |
 | 5, 6 | `63c728416` | `EquipmentLayoutGoldenTest`: the shell boiler's rows dropped and written again (the kind never left this branch, revision 1) | 6: passes |
 | GameTests | `437cc11fe` | `runFluidGameTestServer -PfluidGameTestBatches=shell-boiler,kettle-steam,still-unloaded-fuel` | `kettle-steam` and `still-unloaded-fuel` pass; `shell-boiler` first failed at build (feedwater and steam pipes one block apart: the steam nozzle now two rows back), then at the 9000-tick timeout (the empty drum fills at the feed bound, 0.376 kg/s, and the burner stays off under BOIL_DRY: correct); passes at 40 000 ticks: tick 17266, liquid 1.341 m³ past LOW_LOW 1.33, firing 441342 W (the 0.441 MW rating), no alarm, the four port nodes on their lines |
 
