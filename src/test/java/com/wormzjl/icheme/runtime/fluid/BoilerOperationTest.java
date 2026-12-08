@@ -158,6 +158,13 @@ class BoilerOperationTest {
         return kg;
     }
 
+    /** Which of the rig's outlet islands stand certified: the steam island 1, the blowdown island 2 (no materialisation). */
+    static int certified(Rig rig) {
+        var w = rig.w;
+        Long steam = w.registry.owner(rig.valve), blow = w.registry.portOwner(BoilerCut.identity(rig.id, BoilerCut.Nozzle.BLOWDOWN, true));
+        return (steam != null && w.coordinator.certified(steam) ? 1 : 0) + (blow != null && !blow.equals(steam) && w.coordinator.certified(blow) ? 2 : 0);
+    }
+
     static void sound(Rig rig, String label) {
         assertTrue(rig.w.held.isEmpty(), label + ": no hold: " + rig.w.held);
         assertEquals(0, rig.w.boilers.overdrawn(), label + ": no account overdrawn");
@@ -460,7 +467,11 @@ class BoilerOperationTest {
             var rig = rig(SMALL, .9 * cap, EnumSet.of(BoilerCut.Nozzle.FEEDWATER), true, TDS, 2000e-6);
             Set<EquipmentAlarm> seen = EnumSet.noneOf(EquipmentAlarm.class);
             long low = -1, dry = -1;
+            // Whether the steam (1) and blowdown (2) islands stood certified when the firing was cut: a cycle that credits
+            // nothing must still wake a certified outlet (BoilerCut.cycled), which sound() then proves (no overdraw, no clamp).
+            int certifiedAtDry = 0;
             while (rig.w.ledger.onlineTick() < 20000 && dry < 0) {
+                certifiedAtDry = certified(rig);
                 rig.w.tick();
                 var a = rig.w.boilers.operation().alarms(rig.id);
                 seen.addAll(a);
@@ -468,7 +479,8 @@ class BoilerOperationTest {
                 if (dry < 0 && a.contains(EquipmentAlarm.BOIL_DRY)) dry = rig.w.ledger.onlineTick();
             }
             rig.w.runTo(rig.w.ledger.onlineTick() + 2L * BoilerOperation.CYCLE_TICKS);
-            System.out.println("BOILER_UNPIPED FEEDWATER low=" + low + " dry=" + dry + " " + line(rig));
+            System.out.println("BOILER_UNPIPED FEEDWATER low=" + low + " dry=" + dry + " certifiedAtDry=" + certifiedAtDry + " certifiedAfter=" + certified(rig)
+                    + " steamAccount=" + account(rig, BoilerCut.Nozzle.STEAM) + " blowdownAccount=" + account(rig, BoilerCut.Nozzle.BLOWDOWN) + " " + line(rig));
             assertTrue(low > 0 && dry > low, "LEVEL_LOW, then BOIL_DRY: " + low + ", " + dry);
             assertEquals(0, rig.reading().firing(), "BOIL_DRY cuts the firing");
             sound(rig, "feedwater unpiped");

@@ -574,8 +574,10 @@ passed. No JUnit test reaches `FluidWorldAuthority`'s boiler wiring or the worke
   `atEnthalpy` test), the generator holds the PH equilibrium's state, its phase split kept, scaled to its volume
   (`equilibriumState`); where the re-flash passes, nothing changes. Outlets that take the branch: a pure fluid at its
   saturation line, the boiler's steam (on the dew line, the hold's case) and blowdown (drum liquid flashing at the port,
-  quality about 0.08 %). A mixture's PH temperature reproduces its PH state under the T,P flash, so the columns' and the
-  desalter's outlets keep the old branch [read, not instrumented].
+  quality about 0.08 %) [candidate for the blowdown]. The column's outlets take it too (`ColumnOperation` plans them by
+  enthalpy): `ColumnTagsTest`'s printed column totals, which held the outlets' booking differences, now equal the
+  ledger's conversions in all four cases (below, moved references) [measured; the branch as their cause is a candidate,
+  not instrumented]. The desalter's outlets: not instrumented.
 - **The wakes (both cut units).** A plan's reads are the island's state (`IslandCoordinator.portRead`, by port
   identity, saved with the island; the dated wakes too, `portWake`, `flushPortWakes`), so a certified island is still
   woken after a load. An island's own booking no longer wakes it; other readers still are (the desalter's wash ← crude).
@@ -601,7 +603,10 @@ passed. No JUnit test reaches `FluidWorldAuthority`'s boiler wiring or the worke
   `BOILER_CONTINUATION` print removed); `DesalterCutTest`'s EXACT continuation stays 0 and 0 (a lockstep of 6000 ticks,
   every account equal at every tick, run once for the diagnosis).
 - **Tests changed.** Gate 7 is `theSteamIslandCertifiesAtASteadyLoad`: certified at tick 6001, 200 cycles, no hold, no
-  overdraw or clamp, the steam at its load. Gate 3 records that the steam island stands certified at the step. Both cut
+  overdraw or clamp, the steam at its load. Gate 3 records that the steam island stands certified at the step. Gate 6's
+  FEEDWATER case records which outlet islands stand certified when BOIL_DRY cuts the firing: the steam island does
+  (`certifiedAtDry=1`), it is awake two cycles later, and `sound()` holds (no hold, overdraw or clamp), so a cycle that
+  credits nothing wakes a certified outlet (`cycled`) [measured]. Both cut
   tests take the store's save before reading `before` (a save materialises a certified island) and `DesalterCutTest`
   materialises both worlds before the continuation's comparison (the reads after the load materialised one).
 
@@ -635,8 +640,23 @@ no generator is restated.
 | UNIT_LOAD oilBefore (kg/s) | 19.738677196650386 | 19.738677215895606 | 1 % |
 | UNIT_LOAD FACTS oilAfter (kg/s) | 19.740514230269742 | 19.74069863833763 | 1 % |
 | UNIT_SALT heldOil (kg) | 0.04932 → 0.04302 | 0.04666 → 0.04035 | none (an account's level) |
+| WP7C_CLOSURE column totals (J): ammonia, bottom700, acid, bottom620 | 4.260941e5, −2.091097e6, 4.263597e5, 4.127763e5 | −2.655216e2, −2.448181e6, −1.414375e−3, −1.358338e4 (each now the ledger's conversions) | none (printed only) |
+| WP7C_CLOSURE chlorine closure, worst | 4.808e−16 | 3.914e−16 | 1e−12 |
+| Gate 6 FEEDWATER, LEVEL_LOW / BOIL_DRY (tick) | 1738 / 7138 | 1737 / 7137 | LEVEL_LOW before BOIL_DRY |
+| Gate 6 FEEDWATER reading two cycles after BOIL_DRY: steam, blowdown (kg/s) | 0, 0 | 0.1186, 0.08522 (the accounts still held 2.64 and 0.426 kg) | none (the gate asserts firing 0) |
+| Gate 1 conservation, water / energy / tags (relative) | 3.5e−15 / 1.8e−14 / 6.5e−13 | 4.6e−15 / 1.8e−14 / 6.6e−13 | 1e−12 |
+| Gate 2 header peak (kPa) | 1036.2 | 1036.15 | 1080 |
 
-The old values are `tmp/wp3/lane1-xml/` (WP3's run); the gate-3 old value is WP3's (d).
+The old values: the desalter's and the column's from `tmp/wp3/lane1-xml/` (WP3's run at `83306c713`: before the level
+law's fix and without WP2 and WP12, which touch neither); the boiler's from WP3's (d) above (after the level law's fix;
+no stored print of `BoilerCutTest` after it, so its `BOILER_VALVE` and `BOILER_LOAD` prints have no old value). The diff
+is scripted (`tmp/cut-certify/refdiff.py`, timing fields removed) over every class in both runs: 322 classes, 12 with
+moved lines, of which 4 move only by timing or allocated bytes (`ExtremeTopologyIslandTest`,
+`LiquidJunctionTransientTest`, `MixedGasJunctionTransientTest`, `ReliefValveWorldTest`) and one by a packed size of
+one byte (`CrudeUnitSampleTest$SimulatorRunTest`, 24528 to 24529). Select 2's XMLs came back from the build cache
+(no test ran). Not compared: the 186 picks that only select 1 ran (`tmp/cut-certify/select1-only.txt`, among them
+`ColumnSetpointEditsTest`, `BatchStillTest`, `StillHeadTest`, `PortRestartTest`, `DesalterDrawTest`): select 1 failed
+one class, so nothing was cached and later runs overwrote its XMLs. The final lane's output covers them.
 
 #### Tests [measured]
 
@@ -647,21 +667,27 @@ The old values are `tmp/wp3/lane1-xml/` (WP3's run); the gate-3 old value is WP3
 | select 2 | `select --since 9f32016b9`: 448 test, 35 holdGates, 2 equipmentGates PICK lines | test 314 classes, 2041 tests, 0 failed; holdGates 9 classes, 82 tests, 0 failed; equipmentGates up to date |
 | GameTests | `runFluidGameTestServer -PfluidGameTestBatches=` the 12 batches of WP3's run plus `tutorial-unit` | all 13 required tests passed |
 | Probes | not kept: the certified feed line's edit (step 4); the desalter's islands over 40000 ticks | as stated; below |
+| Cache restore | select 2's command again, for its XMLs (the reference diff) | `test` from the cache, `holdGates` up to date: no test ran |
+| Gate 6 record | `BoilerOperationTest` (the edited class) | 8/8 passed; `certifiedAtDry=1`, `certifiedAfter=0` |
 
 `select` also names the regression step (due) and the campaign (due): the final lane's, not run.
 
 #### Left
 
 - **The desalter's outlets certify, and do not stay certified** [measured, probe]: oil at tick 537, brine at 538, nothing
-  overdrawn; after the next wake they refuse "a fixed node changed": the credits' composition drifts, so `ports`
+  overdrawn; after the next wake they refuse "a fixed node changed" [measured]; the cause [candidate]: the credits' composition drifts, so `ports`
   restates the generator each slice and the discrete check wants a fixed node exactly repeated. A port generator
   restated within a tolerance is a design question (the evidence's rule), for the owner or a later package.
-- **The wash island never certifies** ("first qualifying interval"): its plan reads the crude account's mass, which the
+- **The wash island never certifies** ("first qualifying interval") [measured]; the cause [candidate]: its plan reads the crude account's mass, which the
   crude island's every booking moves. Its plan uses the crude arrival rate and its own room; a bound read as the
   inlets' would let it certify. Not an outlet: outside this follow-up.
-- The steam island's horizon lies about 1 M ticks past its base in gate 7's run, so no revalidation was run; gate 3 is
-  the certificate end with the restated generator.
+- The steam island's horizon lies about 1 M ticks past its base in gate 7's run (1900 ticks in the held image), so no
+  revalidation was run; gate 3 is the certificate end with the restated generator. The drift behind that horizon was
+  not read.
 - The awake run's 492 K steam generator (a candidate above) is not traced.
+- Gate 6's FEEDWATER reading after BOIL_DRY now shows the steam and blowdown accounts still giving (0.1186 and
+  0.08522 kg/s, 0 before) [measured]; the cause is not traced [candidate: the outlets now give their account at their
+  own rate after the certificate ends]. A blowdown from a dry drum is the blowdown law's (WP3), not this follow-up's.
 
 ### Left out
 

@@ -158,6 +158,8 @@ the main thread on 2026-12-08 (the owner: "decide by yourself tonight"); a Fable
   reads and wakes are the island's saved state, an island's own booking no longer wakes it, outlets are checked at each
   cycle and against their take; the certification streak is saved, so the EXACT continuation is bit for bit; gate 7
   certifies. Review in `BUILD_REVIEW.md`, WP3, "Follow-up: cut-unit outlets certify".
+- 2026-12-09: the follow-up's review checks: the moved references diffed by script (the column's outlets take the
+  PH branch too: `ColumnTagsTest`'s column totals moved), gate 6 records a certified steam island at BOIL_DRY.
 
 ## Code areas (planned)
 
