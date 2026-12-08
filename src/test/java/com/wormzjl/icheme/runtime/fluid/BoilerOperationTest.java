@@ -307,6 +307,69 @@ class BoilerOperationTest {
     }
 
     /**
+     * A trace of another compound in the feed passes to the steam account whatever its amount, at its share of the feed's
+     * enthalpy (review F4): feedwater with 1e-8 kg/kg of benzene, about 3e-8 kg a cycle, under {@code TRACE_KG} (no notice).
+     * Over 60 cycles the unit's benzene closes on what its port islands booked (the steam island takes it on), and its water,
+     * energy and tags close as gate 1's. Dropped, the benzene would close at -1 of what came in and the energy at about 1e-8
+     * of the feed's enthalpy.
+     */
+    @Test
+    void aTraceOfAnotherCompoundInTheFeedPassesToTheSteam() {
+        var w0 = new EventPathWorld();
+        double cap = capacity(w0);
+        var rig = rig(LARGE, .8 * cap, EnumSet.of(BoilerCut.Nozzle.FEEDWATER), true, TDS, 2000e-6);
+        var w = rig.w;
+        int n = w.model.components().size(), iw = w.model.components().indexOf("Water"), ib = w.model.components().indexOf("Benzene");
+        assertTrue(ib >= 0, "the world carries benzene");
+        var weights = w.model.molecularWeights();
+        double[] feed = new double[n];
+        feed[iw] = 1;
+        feed[ib] = 1e-8 * weights[iw] / weights[ib];
+        w.place(-1, Y, 0, Kind.PIPE, PhysicalFluidTopology.Direction.NORTH, .05);
+        w.place(-2, Y, 0, Kind.GENERATOR, PhysicalFluidTopology.Direction.NORTH, new FluidDeviceSpec(1, 378.15, 20e5, feed)
+                .withContents(Map.of("dissolved_salts", Map.of("Water", FEED_SALTS), "hardness", Map.of("Water", FEED_HARDNESS))), .05);
+        w.runTo(6000);
+        int width = n + 1 + w.model.tagModel().tagCount();
+        var bookings = new Bookings(width);
+        bookings.read(rig);
+        java.util.Arrays.fill(bookings.in, 0);
+        java.util.Arrays.fill(bookings.out, 0);
+        double[] start = held(rig);
+        double heat = rig.heat[0];
+        long from = w.ledger.onlineTick();
+        boolean noticed = false;
+        while (w.ledger.onlineTick() < from + 60L * BoilerOperation.CYCLE_TICKS) {
+            w.tick();
+            bookings.read(rig);
+            var r = rig.reading();
+            if (r != null && r.notices().stream().anyMatch(s -> s.startsWith(BoilerOperation.OTHER_COMPOUNDS))) noticed = true;
+        }
+        double[] end = held(rig);
+        double given = rig.heat[0] - heat;
+        double benzene = (end[ib] - start[ib] - bookings.in[ib] + bookings.out[ib]) / bookings.in[ib];
+        double water = Math.abs(end[iw] - start[iw] - bookings.in[iw] + bookings.out[iw]) / bookings.in[iw];
+        double energy = Math.abs(end[n] - start[n] - bookings.in[n] + bookings.out[n] - given) / Math.max(Math.abs(given), Math.abs(bookings.in[n]));
+        double resolution = 1e-8 * Math.abs(bookings.in[n]) / Math.max(Math.abs(given), Math.abs(bookings.in[n]));
+        double tags = 0;
+        var tm = w.model.tagModel();
+        for (var tag : List.of("dissolved_salts", BoilerCut.SCALE_TAG)) {
+            int k = n + 1 + tm.indexOf(tag);
+            tags = Math.max(tags, Math.abs(end[k] - start[k] - bookings.in[k] + bookings.out[k]) / bookings.in[k]);
+        }
+        double perCycle = bookings.in[ib] * weights[ib] / 60;
+        System.out.println("BOILER_TRACE benzene=" + benzene + " in=" + bookings.in[ib] + " out=" + bookings.out[ib] + " kg/cycle=" + perCycle
+                + " water=" + water + " energy=" + energy + " (a drop would read " + resolution + ") tags=" + tags + " noticed=" + noticed + " " + line(rig));
+        assertTrue(bookings.in[ib] > 0 && perCycle < BoilerCut.TRACE_KG, "benzene came in under the trace each cycle: " + perCycle);
+        assertTrue(bookings.out[ib] > 0, "the steam island took benzene on");
+        assertFalse(noticed, "no notice under the trace");
+        assertTrue(Math.abs(benzene) <= 1e-9, "the benzene closes: " + benzene);
+        assertTrue(water <= 1e-9, "the water closes: " + water);
+        assertTrue(energy <= 1e-9, "the energy closes: " + energy);
+        assertTrue(tags <= 1e-9, "the tags close with the scale: " + tags);
+        sound(rig, "a trace of benzene");
+    }
+
+    /**
      * Gate 2: a header that takes less. At a steady load the valve shuts. The steam account fills and stays at or under
      * 2 C S_cap, the firing reaches 0 and the drum peaks within 0.6 bar of its set (section 3.3: one cycle of firing with no
      * outlet).
@@ -740,6 +803,43 @@ class BoilerOperationTest {
     }
 
     /**
+     * Fuel that arrives and gives no heat (review F13): a fuel boiler's FUEL line brings nitrogen. Its burner raises the fired
+     * heater's NOT_COMBUSTIBLE, not NO_FUEL; nothing fires; the nitrogen leaves the world booked as destroyed (what the line
+     * brought is what was destroyed plus what the account holds); nothing holds.
+     */
+    @Test
+    void aFuelThatGivesNoHeatRaisesNotCombustible() {
+        var w0 = new EventPathWorld();
+        double cap = capacity(w0);
+        var h = heated(LARGE, .5 * cap, EnumSet.of(BoilerCut.Nozzle.FUEL), FluidDeviceSpec.Heater.FUEL, true);
+        var rig = h.rig();
+        var w = rig.w;
+        int in2 = w.model.components().indexOf("Nitrogen");
+        double[] nitrogen = new double[w.model.components().size()];
+        nitrogen[in2] = 1;
+        w.place(1, Y, 0, Kind.PIPE, PhysicalFluidTopology.Direction.NORTH, .05);
+        w.place(2, Y, 0, Kind.GENERATOR, PhysicalFluidTopology.Direction.NORTH, new FluidDeviceSpec(1, 298.15, 3e5, nitrogen), .05);
+        var bookings = new Bookings(w.model.components().size() + 1 + w.model.tagModel().tagCount());
+        double destroyed0 = w.ledger.snapshot().destroyed().moles()[in2];
+        Set<EquipmentAlarm> seen = EnumSet.noneOf(EquipmentAlarm.class);
+        while (w.ledger.onlineTick() < 4000) {
+            w.tick();
+            bookings.read(rig);
+            seen.addAll(w.boilers.operation().alarms(rig.id));
+        }
+        var a = w.boilers.operation().alarms(rig.id);
+        double brought = bookings.in[in2], gone = w.ledger.snapshot().destroyed().moles()[in2] - destroyed0;
+        double held = w.ledger.boiler(rig.id).held(BoilerCut.Nozzle.FUEL).account().moles()[in2];
+        System.out.println("BOILER_INERT alarms=" + a + " seen=" + seen + " brought=" + brought + " destroyed=" + gone + " held=" + held + " " + line(rig));
+        assertTrue(a.contains(EquipmentAlarm.NOT_COMBUSTIBLE), "NOT_COMBUSTIBLE: " + a);
+        assertFalse(seen.contains(EquipmentAlarm.NO_FUEL), "never NO_FUEL while nitrogen arrives: " + seen);
+        assertEquals(0, rig.reading().firing(), "nothing fired");
+        assertTrue(brought > 0 && gone > 0, "the line brought nitrogen and the burner let it go");
+        assertEquals(brought, gone + held, 1e-9 * brought, "the nitrogen brought is destroyed or still held");
+        sound(rig, "a burner on nitrogen");
+    }
+
+    /**
      * BOIL_DRY cuts the firing for a real heater: a fuel-fired drum with its FEEDWATER unpiped boils down; once BOIL_DRY shows,
      * the firing is 0, the fuel plan is 0 and the FUEL account takes no more.
      */
@@ -827,6 +927,73 @@ class BoilerOperationTest {
         assertEquals(fuelPlan, again.boilers.operation().inletPlan(rig.id, BoilerCut.Nozzle.FUEL), 1e-9 * fuelPlan, "the next fuel plan");
         sound(rig, "the run");
         assertTrue(again.held.isEmpty(), "the loaded run holds nothing: " + again.held);
+    }
+
+    /**
+     * The burner burns what its firing asks (review F6): a fuel drum at full fire (its header taking S_cap) whose header then
+     * takes 10 %. Each cycle's burn gives at most the heat its firing asked; fuel the island brought beyond it stays on the
+     * account, and the fuel plan asks the firing's fuel less what the account holds. Over the 30 cycles after the step the
+     * methane closes (what the account held, plus what the line brought, is what burnt plus what it holds) and the heat given
+     * is 0.85 times methane's heating value times the mass burnt.
+     */
+    @Test
+    void theBurnerBurnsOnlyWhatItsFiringAsks() {
+        var w0 = new EventPathWorld();
+        double cap = capacity(w0), C = w0.model.time().seconds(BoilerOperation.CYCLE_TICKS);
+        var h = heated(LARGE, cap, Set.of(), FluidDeviceSpec.Heater.FUEL, true);
+        var rig = h.rig();
+        var w = rig.w;
+        int im = w.model.components().indexOf("Methane");
+        double mw = w.model.molecularWeights()[im];
+        List<double[]> gives = new ArrayList<>();
+        w.boilers.operation().heat(new BoilerOperation.Heat() {
+            @Override public double give(long unit, FluidDeviceSpec.Heater heater, double wanted, long tick) {
+                // The plan the last cycle made (replanned only after this give) against the fuel this firing asks.
+                double before = account(rig, BoilerCut.Nozzle.FUEL), plan = w.boilers.operation().inletPlan(unit, BoilerCut.Nozzle.FUEL);
+                double asks = h.heaters().fuel(unit, heater, wanted / C);
+                double g = h.heaters().give(unit, heater, wanted, tick);
+                gives.add(new double[]{tick, wanted, g, before, account(rig, BoilerCut.Nozzle.FUEL), plan, asks});
+                return g;
+            }
+            @Override public double fuel(long unit, FluidDeviceSpec.Heater heater, double firing) {return h.heaters().fuel(unit, heater, firing);}
+            @Override public EquipmentAlarm lacked(long unit, FluidDeviceSpec.Heater heater) {return h.heaters().lacked(unit, heater);}
+        });
+        w.runTo(6000);
+        var full = rig.reading();
+        var bookings = new Bookings(w.model.components().size() + 1 + w.model.tagModel().tagCount());
+        bookings.read(rig);
+        java.util.Arrays.fill(bookings.in, 0);
+        java.util.Arrays.fill(bookings.out, 0);
+        double held0 = w.ledger.boiler(rig.id).held(BoilerCut.Nozzle.FUEL).account().moles()[im], destroyed0 = w.ledger.snapshot().destroyed().moles()[im];
+        take(rig, .1 * cap);
+        int first = gives.size();
+        double leftover = 0, worst = 0;
+        boolean lessHeld = false;
+        while (w.ledger.onlineTick() < 6000 + 30L * BoilerOperation.CYCLE_TICKS) {
+            w.tick();
+            bookings.read(rig);
+        }
+        double gave = 0;
+        for (var g : gives.subList(first, gives.size())) {
+            gave += g[2];
+            worst = Math.max(worst, (g[2] - g[1]) / g[1]);
+            leftover = Math.max(leftover, g[4]);
+            if (g[6] > 0 && g[5] < g[6] * (1 - 1e-9)) lessHeld = true;
+        }
+        double brought = bookings.in[im], burnt = w.ledger.snapshot().destroyed().moles()[im] - destroyed0;
+        double held = w.ledger.boiler(rig.id).held(BoilerCut.Nozzle.FUEL).account().moles()[im];
+        double heat = h.heaters().fuel.heat(rig.id);
+        var g0 = gives.get(first);
+        System.out.println("BOILER_BURN full firing=" + full.firing() + " first after the step: wanted=" + g0[1] + " gave=" + g0[2] + " account " + g0[3] + " -> " + g0[4]
+                + " kg; gives=" + (gives.size() - first) + " worst=" + worst + " leftover=" + leftover + " lessHeld=" + lessHeld
+                + " held0=" + held0 + " brought=" + brought + " burnt=" + burnt + " held=" + held + " gave=" + gave + " " + line(rig));
+        assertTrue(full.firing() > .9 * RATING, "full fire before the step: " + full.firing());
+        assertTrue(worst <= 1e-12, "no burn gives more heat than its firing asked: " + worst);
+        assertTrue(leftover > BoilerCut.TRACE_KG, "fuel stays on the account after a burn: " + leftover);
+        assertTrue(lessHeld, "the fuel plan asks the firing's fuel less what the account holds");
+        assertEquals(held0 + brought, burnt + held, 1e-9 * (held0 + brought), "the methane closes");
+        assertEquals(.85 * heat * burnt * mw, gave, 1e-9 * gave, "the heat given is 0.85 of the heating value of the mass burnt");
+        sound(rig, "a burner after a step down");
     }
 
     /** {@code heat} with the heat each give returned added to {@code gave[0]}, J. */

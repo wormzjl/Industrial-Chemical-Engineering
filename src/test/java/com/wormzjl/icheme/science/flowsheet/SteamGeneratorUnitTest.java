@@ -180,9 +180,9 @@ final class SteamGeneratorUnitTest {
         var size = (com.wormzjl.icheme.science.flowsheet.sizing.ExchangerSizing.Size) sized.size();
         assertNotNull(size);
         assertNotNull(sized.rating().reading(Limit.EXCHANGER_SURFACE));
-        double steam = r.readings().get("steam") * 1.1, capacity = tubeHeat * 1.1 / SteamDrum.ratedEnthalpy(MODEL, 10.2e5);
+        double steam = r.readings().get("steam") * 1.1, capacity = tubeHeat * 1.1 / SteamDrum.latentEnthalpy(MODEL, 10.2e5);
         assertEquals(steam * 3.6, sized.rating().reading(Limit.BOILER_CAPACITY).value(), 1e-9);
-        assertEquals(capacity * 3.6, sized.rating().reading(Limit.BOILER_CAPACITY).high(), 1e-9 * capacity, "S_cap of the duty it takes (choice C), t/h");
+        assertEquals(capacity * 3.6, sized.rating().reading(Limit.BOILER_CAPACITY).high(), 1e-9 * capacity, "S_cap of the duty it takes over the latent heat at the set (choice C, option 1), t/h");
         assertNull(sized.rating().reading(Limit.BOILER_RATED), "its spare is its surface's");
         // The run's check reads the tubes against the drum's bath at T_sat, through the clean boiling film.
         double area = r.readings().containsKey("area_needed") ? r.readings().get("area_needed") : run.reports().get("E/rating").readings().get("area_needed");

@@ -453,19 +453,22 @@ public final class SheetSizing {
 
         /**
          * The drum a steam generator's run read (batch 2026-12-04-steam-generation WP9): its steam, blowdown and scale at design
-         * flow and {@code h_g − h_f(105 °C)} at its set. Null where the run made no steam. {@code report} is the drum's
-         * calculation: the unit's own, or a kettle's shell side ({@code <id>/shell}).
+         * flow and the enthalpy its capacity is stated on at its set: a fired drum's {@code h_g − h_f(105 °C)}, a kettle's
+         * ({@code kettle}) latent heat {@code h_g − h_f(set)}, as the world's drum. Null where the run made no steam.
+         * {@code report} is the drum's calculation: the unit's own, or a kettle's shell side ({@code <id>/shell}).
          */
-        SteamGeneratorSizing.@Nullable Load drum(String report) {
+        SteamGeneratorSizing.@Nullable Load drum(String report, boolean kettle) {
             var r = readings(report);
             double set = r.getOrDefault("drum_pressure", 0.);
             if (!(set > 0)) return null;
-            return SteamGeneratorSizing.Load.of(r, com.wormzjl.icheme.science.flowsheet.unit.SteamDrum.ratedEnthalpy(thermo.model(), set), basis);
+            var model = thermo.model();
+            return SteamGeneratorSizing.Load.of(r, kettle ? com.wormzjl.icheme.science.flowsheet.unit.SteamDrum.latentEnthalpy(model, set)
+                    : com.wormzjl.icheme.science.flowsheet.unit.SteamDrum.ratedEnthalpy(model, set), basis);
         }
 
         /** A shell boiler (WP9): the least rating whose drum rows hold the run's steam and blowdown at design flow. */
         SizedUnit shellBoiler(String id, UnitEntry entry) {
-            var load = drum(id);
+            var load = drum(id, false);
             return sized(entry, SteamGeneratorSizing.Size.class, size -> SteamGeneratorSizing.rate(load, size), () -> SteamGeneratorSizing.auto(load));
         }
 
@@ -475,7 +478,7 @@ public final class SheetSizing {
          * the duty it takes at design flow ({@link SteamGeneratorSizing#kettleRows}, the world's choice C) beside its exchanger rows.
          */
         SizedUnit steamKettle(String id, UnitEntry entry) {
-            var load = drum(id + "/shell");
+            var load = drum(id + "/shell", true);
             var r = readings(id + "/shell");
             double set = r.getOrDefault("drum_pressure", 0.);
             var exchanger = set > 0 ? ExchangerSizing.Load.bath(stream(id, "tube_in"), stream(id, "tube_out"), r.getOrDefault("drum_temperature", 0.), SteamGeneratorSizing.KETTLE_FILM, basis, thermo, scratch) : null;
