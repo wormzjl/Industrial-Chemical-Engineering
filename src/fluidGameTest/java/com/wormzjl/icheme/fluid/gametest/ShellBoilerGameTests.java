@@ -141,7 +141,8 @@ public final class ShellBoilerGameTests {
      * A solid shell boiler's item ports (batch 2026-12-09-boiler-revision D7): the coal hopper's open top takes fuel items into
      * its three fuel slots and gives nothing back; the ash spout's open bottom gives its two ash slots and takes nothing; no
      * other face of those cells, and no face of the drum's cell, has an item handler (WP4's slot on every face is gone). The
-     * page's first fuel slot is the inlet's first.
+     * page's first fuel slot is the inlet's first. The ash pit's fill (D5): 9 ash items and 37.5 kg under one item read
+     * (9 × 80 + 37.5) / (128 × 80) = 0.0740, in the engine and on the view's {@code BoilerSupply.ash}.
      */
     @GameTest(template = "empty", timeoutTicks = 2000, batch = "shell-boiler-ports")
     public static void aSolidShellBoilersItemPortsAreItsOnlyItemFaces(GameTestHelper helper) {
@@ -192,6 +193,16 @@ public final class ShellBoilerGameTests {
                     helper.assertTrue(out.insertItem(0, new net.minecraft.world.item.ItemStack(com.wormzjl.icheme.registry.ModItems.ASH.get()), false).getCount() == 1, "The ash outlet took ash in");
                     helper.assertTrue(world.stillFuel(id[0]).getStackInSlot(0).getCount() == 5, "The page's first fuel slot is not the inlet's");
                     helper.assertTrue(world.stillFuel(id[0]).extractItem(0, 5, false).getCount() == 5, "The first fuel slot did not give its coal back");
+                    var unit = world.powerTopology().boiler(id[0]);
+                    var slots = unit.slots() == null ? com.wormzjl.icheme.runtime.fluid.ItemSlots.EMPTY : unit.slots();
+                    String nine = new net.minecraft.world.item.ItemStack(com.wormzjl.icheme.registry.ModItems.ASH.get(), 9).save(level.registryAccess()).toString();
+                    world.powerTopology().boiler(unit.withSlots(slots.withAsh(0, nine).withAshKg(37.5)));
+                    double pit = (9 * 80 + 37.5) / (128 * 80.);
+                    var fill = world.stillAshFill(id[0]);
+                    helper.assertTrue(fill != null && Math.abs(fill - pit) < 1e-12 && Math.abs(pit - .0740) < 5e-5, "The engine's ash pit fill: " + fill);
+                    var page = world.view(id[0]).boiler();
+                    var supply = page == null ? null : page.supply();
+                    helper.assertTrue(supply != null && supply.ash() != null && Math.abs(supply.ash() - pit) < 1e-12, "The view's ash pit fill: " + supply);
                 })
                 .thenExecute(plant::remove)
                 .thenWaitUntil(() -> helper.assertTrue(plant.removed(), "Waiting for the boiler to leave"))
