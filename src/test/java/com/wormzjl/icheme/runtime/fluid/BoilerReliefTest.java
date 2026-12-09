@@ -18,7 +18,7 @@ import static org.junit.jupiter.api.Assertions.*;
 /**
  * A boiler's safety valve lifts (batch 2026-12-09-boiler-revision, plan 2.2 and D4). Where the drum stands over the valve's
  * set P_r, the cycle releases the steam at h_g(P_r) that takes it down to P_r, at most the valve's capacity (1.1 times the
- * drum's rated steam, no firing limit) over the cycle, into the RELIEF account; the account's generator gives it into the
+ * drum's rated steam) over the cycle, into the RELIEF account; the account's generator gives it into the
  * valve's outlet pipe, or, where no island holds the outlet, the steam leaves to the air at once, booked as destroyed.
  *
  * <p>The rig ({@link BoilerOperationTest}'s, 4 m³): a drum heated by a stream its controls cannot cut (heater {@code COLUMN},
@@ -32,7 +32,7 @@ class BoilerReliefTest {
 
     /** The boiler facts of a drum a stream heats (its duty is its rating). */
     static FluidDeviceSpec.Boiler streamHeated() {
-        return new FluidDeviceSpec.Boiler(20, 0, FluidDeviceSpec.Heater.COLUMN, BoilerOperationTest.DELIVERY, BoilerOperationTest.SET, BoilerOperationTest.TDS, 1);
+        return new FluidDeviceSpec.Boiler(20, 0, FluidDeviceSpec.Heater.COLUMN, BoilerOperationTest.DELIVERY, BoilerOperationTest.SET, BoilerOperationTest.TDS, true);
     }
 
     /**
@@ -154,7 +154,7 @@ class BoilerReliefTest {
         var t = BoilerOperationTest.table(w);
         double C = w.model.time().seconds(BoilerOperation.CYCLE_TICKS);
         double expected = DUTY / (t.vapourEnthalpy(t.saturationTemperature(VALVE)) - t.liquidEnthalpy(BoilerLaws.FEED_TEMPERATURE));
-        double capacity = BoilerLaws.RELIEF_CAPACITY * BoilerLaws.capacity(DUTY, 1, t.vapourEnthalpy(t.saturationTemperature(BoilerOperationTest.SET)), t.liquidEnthalpy(t.saturationTemperature(BoilerOperationTest.SET)));
+        double capacity = BoilerLaws.RELIEF_CAPACITY * BoilerLaws.capacity(DUTY, t.vapourEnthalpy(t.saturationTemperature(BoilerOperationTest.SET)), t.liquidEnthalpy(t.saturationTemperature(BoilerOperationTest.SET)));
         double water = Math.abs(end[iw] - start[iw] - bookings.in[iw] + bookings.out[iw]) / bookings.in[iw];
         double energy = Math.abs(end[n] - start[n] - bookings.in[n] + bookings.out[n] - given) / given;
         System.out.println(String.format(Locale.ROOT, "BOILER_RELIEF_PIPED low=%.0f high=%.0f lift=%.4f kg/s expected=%.4f capacity=%.4f account=%.3f piped=%.3f kg water=%.2e energy=%.2e alarms=%s %s",
@@ -190,7 +190,8 @@ class BoilerReliefTest {
         double given = heat[0], gone0 = w.ledger.snapshot().destroyed().moles()[iw], joule0 = w.ledger.snapshot().destroyed().totalEnergy();
         long from = w.ledger.onlineTick();
         double high = 0, lift = 0;
-        long last = -1;
+        // The cycles that run inside the window: the one standing at its start was booked before it.
+        long last = w.boilers.operation().nextCycle(rig.id);
         int cycles = 0;
         while (w.ledger.onlineTick() < from + 50L * BoilerOperation.CYCLE_TICKS) {
             w.tick();

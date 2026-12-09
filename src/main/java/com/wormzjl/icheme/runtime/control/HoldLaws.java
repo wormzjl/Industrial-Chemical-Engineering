@@ -83,7 +83,7 @@ final class HoldLaws implements Scan.Regulator {
             case VALVE_SWITCH, DIVERTER_OUTLET, DRIVE_RUN, GENERATOR_RUN, HEAT_EFFORT, MOVER_RUN,
                  COLUMN_CONDENSER, COLUMN_REFLUX, COLUMN_REBOILER, COLUMN_STEAM, COLUMN_DRAW, COLUMN_PUMPAROUND,
                  CONVERTER_RUN, CONVERTER_RATE, DESALTER_PRESSURE, DESALTER_INTERFACE, DESALTER_FEED, DESALTER_RATIO,
-                 BOILER_PRESSURE, BOILER_TDS, BOILER_LIMIT, TOWER_TDS ->
+                 BOILER_PRESSURE, BOILER_TDS, TOWER_TDS ->
                     throw new IllegalStateException("No hold acts on " + output.kind());
         };
     }

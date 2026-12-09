@@ -80,8 +80,6 @@ public record ControlOutput(UUID id, long host, Kind kind, int index) {
         BOILER_PRESSURE(Dimension.PRESSURE),
         /** A boiler's blowdown target, the dissolved salts its drum water holds, kg/kg (500 to 5000 mg/kg). */
         BOILER_TDS(Dimension.FRACTION),
-        /** A fired or electric boiler's firing limit, 0 to 1 (0 off). */
-        BOILER_LIMIT(Dimension.FRACTION),
         /** A cooling tower's blowdown target, the dissolved salts its basin holds, kg/kg. */
         TOWER_TDS(Dimension.FRACTION);
 
@@ -126,7 +124,7 @@ public record ControlOutput(UUID id, long host, Kind kind, int index) {
         public boolean setpoint() {
             return column() || switch (this) {
                 case CONVERTER_RUN, CONVERTER_RATE, DESALTER_PRESSURE, DESALTER_INTERFACE, DESALTER_FEED, DESALTER_RATIO,
-                     BOILER_PRESSURE, BOILER_TDS, BOILER_LIMIT, TOWER_TDS -> true;
+                     BOILER_PRESSURE, BOILER_TDS, TOWER_TDS -> true;
                 default -> false;
             };
         }

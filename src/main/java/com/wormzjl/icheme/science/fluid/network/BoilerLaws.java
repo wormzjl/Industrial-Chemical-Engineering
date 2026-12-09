@@ -73,15 +73,15 @@ public final class BoilerLaws {
     /** {@code P_high}: 1.1 times the stored drum set, Pa. */
     public static double high(double storedSet){return HIGH_FACTOR*storedSet;}
     /**
-     * The capacity {@code S_cap}, kg/s: the rating times the firing limit over {@code h_g − h_f}, {@code steamEnthalpy} the
+     * The capacity {@code S_cap}, kg/s: the rating over {@code h_g − h_f}, {@code steamEnthalpy} the
      * stated steam's and {@code feedEnthalpy} the reference liquid's (J/kg, one datum). A fired or electric drum's reference is
      * the saturated liquid at {@link #FEED_TEMPERATURE} (2338 kJ/kg at 10 bar on the steam tables); a drum a stream heats
      * (its rating the duty it took) states it on the saturated liquid at its set, the latent heat (2015 kJ/kg at 10 bar), so
      * the cap holds what any feed below saturation raises. 0 for no rating.
      */
-    public static double capacity(double rating,double limit,double steamEnthalpy,double feedEnthalpy) {
+    public static double capacity(double rating,double steamEnthalpy,double feedEnthalpy) {
         double dh=steamEnthalpy-feedEnthalpy;
-        return rating>0&&limit>0&&dh>0?rating*Math.min(1,limit)/dh:0;
+        return rating>0&&dh>0?rating/dh:0;
     }
     /**
      * The steam release of one cycle, kg: the lesser of what tops the steam account ({@code account} kg) up to
@@ -95,7 +95,7 @@ public final class BoilerLaws {
     }
     /**
      * A safety valve's capacity over the drum's rated steam (batch 2026-12-09-boiler-revision, plan 2.2) [cand]: EN 12953-8
-     * sizes a shell boiler's valves to discharge its full output; 1.1 of it at the rating with no firing limit.
+     * sizes a shell boiler's valves to discharge its full output; 1.1 of it at the rating.
      */
     public static final double RELIEF_CAPACITY=1.1;
     /**

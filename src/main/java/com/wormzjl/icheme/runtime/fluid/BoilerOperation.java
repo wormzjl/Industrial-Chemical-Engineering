@@ -301,7 +301,7 @@ public final class BoilerOperation {
             return;
         }
         double set=cut.drumSet(r.unit,spec),high=b.high(),delivery=b.delivery(),floor=b.heater().fired()?delivery:set;
-        double limit=cut.limitSet(r.unit,spec),target=cut.tdsSet(r.unit,spec);
+        double target=cut.tdsSet(r.unit,spec);
         double rating=b.rating()>0?b.rating():b.area()*BoilerLaws.KETTLE_FLUX;
         double hStated=table.vapourEnthalpy(table.saturationTemperature(floor));
 
@@ -364,7 +364,7 @@ public final class BoilerOperation {
         // more than the cap and the rest stayed in the drum, up to P_high.
         if(!b.heater().fired())rating=firing>0?firing:b.area()*BoilerLaws.KETTLE_FLUX;
         double feedReference=b.heater().fired()?table.liquidEnthalpy(BoilerLaws.FEED_TEMPERATURE):table.liquidEnthalpy(table.saturationTemperature(set));
-        double capacity=BoilerLaws.capacity(rating,limit,hStated,feedReference),bMax=BoilerLaws.BLOWDOWN_BOUND*capacity;
+        double capacity=BoilerLaws.capacity(rating,hStated,feedReference),bMax=BoilerLaws.BLOWDOWN_BOUND*capacity;
 
         double drumWater=waterIndex<0?0:n[waterIndex]*mw;
         // The level and the low-low trip (batch 2026-12-09-boiler-revision, D3): over the drum's internals where it has them.
@@ -384,13 +384,13 @@ public final class BoilerOperation {
             }
             // 4b. The safety valve's lift (batch 2026-12-09-boiler-revision, plan 2.2): where the drum stands over the valve's
             // set, the steam at h_g of the set that takes it down to the set, at most the valve's capacity (1.1 times the rated
-            // steam, with no firing limit) over the cycle, into the RELIEF account its outlet pipe takes; where no island holds
+            // steam) over the cycle, into the RELIEF account its outlet pipe takes; where no island holds
             // the valve's outlet (open, or nothing piped), out to the air at once, booked as leaving the world.
             if(spec.relief()>0&&reg.device().reliefPort()!=null&&drumWater>0) {
                 double valveSet=spec.relief(),hRelief=table.vapourEnthalpy(table.saturationTemperature(valveSet));
                 boolean open=owner.apply(BoilerCut.identity(r.unit,BoilerCut.Nozzle.RELIEF,true))==null;
                 double reliefHeld=open?0:cut.massAsOf(r.unit,BoilerCut.Nozzle.RELIEF,tick);
-                relieved=BoilerLaws.relief(table,drumWater,energy,volume,valveSet,hRelief,reliefHeld,C,BoilerLaws.capacity(rating,1,hStated,feedReference));
+                relieved=BoilerLaws.relief(table,drumWater,energy,volume,valveSet,hRelief,reliefHeld,C,capacity);
                 // An outlet no island holds (its pipe removed) lets what its account held go to the air with the lift.
                 var stranded=open?cut.asOf(r.unit,BoilerCut.Nozzle.RELIEF,tick):null;
                 if(stranded!=null&&PortAccounts.mass(weights,stranded.moles())>0) {
@@ -468,7 +468,7 @@ public final class BoilerOperation {
         double outAbove=(out-outKg*reference)/C,inAbove=(in-inKg*reference)/C;
         double nextFiring=0;
         if(b.heater().fired()&&!dry&&!overpressure&&drumWater>0)
-            nextFiring=BoilerLaws.firing(outAbove,inAbove,table.energyAt(drumWater,volume,set),energy,2*C,rating*limit);
+            nextFiring=BoilerLaws.firing(outAbove,inAbove,table.energyAt(drumWater,volume,set),energy,2*C,b.on()?rating:0);
         // The fuel the next firing asks (a fuel heater's, WP4): it arrives over the cycle and the next cycle burns what its firing
         // asks. A fuel burner (D9) keeps its FUEL account as its buffer, one minute of rated firing: it asks what its firing needs
         // plus what the buffer lacks over a minute (less what it holds over its buffer), never below 0, firing or not; a trip

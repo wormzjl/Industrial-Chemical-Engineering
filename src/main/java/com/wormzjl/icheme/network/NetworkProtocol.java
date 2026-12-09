@@ -70,10 +70,12 @@ package com.wormzjl.icheme.network;
  * ({@code equipment_constructor}).
  * {@code icheme-41} carries each pumparound's cooler kind ({@code ColumnComponents.CoolerKind}, a count then each by its enum) at
  * the end of a column's component choices ({@code ColumnWire.writeChoices}).
+ * {@code icheme-42} (batch 2026-12-09-boiler-revision, on its branch): a boiler's set points on the edit form
+ * ({@code FluidNetwork.BoilerSets}) carry its on/off switch in place of the firing limit.
  */
 public final class NetworkProtocol {
     /** The version every registrar of the mod carries. */
-    public static final String VERSION = "icheme-41";
+    public static final String VERSION = "icheme-42";
 
     private NetworkProtocol() {
     }

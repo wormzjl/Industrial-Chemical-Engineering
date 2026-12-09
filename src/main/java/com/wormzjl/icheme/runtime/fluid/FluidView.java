@@ -38,7 +38,7 @@ public record FluidView(long identity,long inputRevision,long committedTick,long
      * A boiler unit's page (steam generation batch, WP8; plan 3.3 "Page"), from its last cycle's reading
      * ({@code BoilerOperation.Reading}) and its facts; display data, no protocol number. Its heater by name ({@code SOLID},
      * {@code FUEL}, {@code ELECTRIC}, {@code PROCESS}, {@code COLUMN}: {@link FluidDeviceSpec.Heater}); its delivery pressure, stored drum set and {@code P_high}, Pa absolute;
-     * its stored blowdown target, kg/kg, and firing limit, 0 to 1; its drum's height and the level it holds, m. From the last
+     * its stored blowdown target, kg/kg, and whether its burners or heater are on; its drum's height and the level it holds, m. From the last
      * cycle, null before the first: the drum's pressure, Pa, and temperature, K; the level, m over the drum's bottom; the
      * steam, feed and blowdown, kg/s; the firing, W (null for a kettle); the dissolved solids and the hardness its water
      * holds, kg/kg; the mid-wall metal temperature, K (null for a kettle). Always: the scale, kg, its load, kg/m², and its
@@ -48,34 +48,34 @@ public record FluidView(long identity,long inputRevision,long committedTick,long
      * relieved over the last cycle, kg/s ({@code relieving}, batch 2026-12-09-boiler-revision D4; null with no valve or before
      * the first cycle).
      */
-    public record Boiler(String heater,double delivery,double set,double high,double tdsTarget,double limit,double height,double levelSet,
+    public record Boiler(String heater,double delivery,double set,double high,double tdsTarget,boolean on,double height,double levelSet,
                          Double pressure,Double temperature,Double level,Double steam,Double feed,Double blowdown,Double firing,Double tds,Double hardness,
                          Double metalTemperature,double scaleKg,double scaleLoad,double resistance,List<String> alarms,@org.jetbrains.annotations.Nullable BoilerHeld held,
                          @org.jetbrains.annotations.Nullable BoilerInventory inventory,@org.jetbrains.annotations.Nullable BoilerSupply supply,
                          @org.jetbrains.annotations.Nullable Double relieving) {
         /** Every field but the safety valve's reading. */
-        public Boiler(String heater,double delivery,double set,double high,double tdsTarget,double limit,double height,double levelSet,
+        public Boiler(String heater,double delivery,double set,double high,double tdsTarget,boolean on,double height,double levelSet,
                       Double pressure,Double temperature,Double level,Double steam,Double feed,Double blowdown,Double firing,Double tds,Double hardness,
                       Double metalTemperature,double scaleKg,double scaleLoad,double resistance,List<String> alarms,@org.jetbrains.annotations.Nullable BoilerHeld held,
                       @org.jetbrains.annotations.Nullable BoilerInventory inventory,@org.jetbrains.annotations.Nullable BoilerSupply supply) {
-            this(heater,delivery,set,high,tdsTarget,limit,height,levelSet,pressure,temperature,level,steam,feed,blowdown,firing,tds,hardness,metalTemperature,scaleKg,scaleLoad,resistance,alarms,held,inventory,supply,null);
+            this(heater,delivery,set,high,tdsTarget,on,height,levelSet,pressure,temperature,level,steam,feed,blowdown,firing,tds,hardness,metalTemperature,scaleKg,scaleLoad,resistance,alarms,held,inventory,supply,null);
         }
         /** Every field but the heater's supply. */
-        public Boiler(String heater,double delivery,double set,double high,double tdsTarget,double limit,double height,double levelSet,
+        public Boiler(String heater,double delivery,double set,double high,double tdsTarget,boolean on,double height,double levelSet,
                       Double pressure,Double temperature,Double level,Double steam,Double feed,Double blowdown,Double firing,Double tds,Double hardness,
                       Double metalTemperature,double scaleKg,double scaleLoad,double resistance,List<String> alarms,@org.jetbrains.annotations.Nullable BoilerHeld held,
                       @org.jetbrains.annotations.Nullable BoilerInventory inventory) {
-            this(heater,delivery,set,high,tdsTarget,limit,height,levelSet,pressure,temperature,level,steam,feed,blowdown,firing,tds,hardness,metalTemperature,scaleKg,scaleLoad,resistance,alarms,held,inventory,null);
+            this(heater,delivery,set,high,tdsTarget,on,height,levelSet,pressure,temperature,level,steam,feed,blowdown,firing,tds,hardness,metalTemperature,scaleKg,scaleLoad,resistance,alarms,held,inventory,null);
         }
         /** Every field but the drum's contents. */
-        public Boiler(String heater,double delivery,double set,double high,double tdsTarget,double limit,double height,double levelSet,
+        public Boiler(String heater,double delivery,double set,double high,double tdsTarget,boolean on,double height,double levelSet,
                       Double pressure,Double temperature,Double level,Double steam,Double feed,Double blowdown,Double firing,Double tds,Double hardness,
                       Double metalTemperature,double scaleKg,double scaleLoad,double resistance,List<String> alarms,@org.jetbrains.annotations.Nullable BoilerHeld held) {
-            this(heater,delivery,set,high,tdsTarget,limit,height,levelSet,pressure,temperature,level,steam,feed,blowdown,firing,tds,hardness,metalTemperature,scaleKg,scaleLoad,resistance,alarms,held,null,null);
+            this(heater,delivery,set,high,tdsTarget,on,height,levelSet,pressure,temperature,level,steam,feed,blowdown,firing,tds,hardness,metalTemperature,scaleKg,scaleLoad,resistance,alarms,held,null,null);
         }
         public Boiler {
             Objects.requireNonNull(heater);alarms=List.copyOf(alarms);
-            for(double v:new double[]{delivery,set,high,tdsTarget,limit,height,levelSet,scaleKg,scaleLoad,resistance})if(!(v>=0)||!Double.isFinite(v))throw new IllegalArgumentException("Invalid boiler presentation");
+            for(double v:new double[]{delivery,set,high,tdsTarget,height,levelSet,scaleKg,scaleLoad,resistance})if(!(v>=0)||!Double.isFinite(v))throw new IllegalArgumentException("Invalid boiler presentation");
             for(Double v:new Double[]{pressure,temperature,level,steam,feed,blowdown,firing,tds,hardness,metalTemperature,relieving})if(v!=null&&(!Double.isFinite(v)||v<0))throw new IllegalArgumentException("Invalid boiler reading");
         }
         /** Whether a controller holds any of its set points. */
@@ -132,14 +132,14 @@ public record FluidView(long identity,long inputRevision,long committedTick,long
     }
     /**
      * What a data-network controller holds of a boiler's set points (WP8), each the value in force while a plan stands for
-     * it, null where none does: the drum set, Pa; the blowdown target, kg/kg; the firing limit, 0 to 1. Display data.
+     * it, null where none does: the drum set, Pa; the blowdown target, kg/kg. Display data.
      */
-    public record BoilerHeld(Double pressure,Double tds,Double limit) {
+    public record BoilerHeld(Double pressure,Double tds) {
         public BoilerHeld {
-            for(Double v:new Double[]{pressure,tds,limit})if(v!=null&&(!(v>=0)||!Double.isFinite(v)))throw new IllegalArgumentException("Invalid boiler hold");
+            for(Double v:new Double[]{pressure,tds})if(v!=null&&(!(v>=0)||!Double.isFinite(v)))throw new IllegalArgumentException("Invalid boiler hold");
         }
         /** Null where nothing is held. */
-        public static @org.jetbrains.annotations.Nullable BoilerHeld of(Double pressure,Double tds,Double limit){return pressure==null&&tds==null&&limit==null?null:new BoilerHeld(pressure,tds,limit);}
+        public static @org.jetbrains.annotations.Nullable BoilerHeld of(Double pressure,Double tds){return pressure==null&&tds==null?null:new BoilerHeld(pressure,tds);}
     }
     /** Physical process contacts of a standalone source or sink, including the inlet of a flare or chimney. */
     public FluidView withBoundaryNozzles(List<VesselNozzle> nozzles) {

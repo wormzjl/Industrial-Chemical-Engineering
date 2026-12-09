@@ -255,7 +255,7 @@ class FluidFactsCompatTest {
         // Its safety valve (batch 2026-12-09-boiler-revision, D4): its outlet a relief port on the top, at its default set.
         ports.add(new PhysicalFluidTopology.Port(node,Direction.UP,PassiveNetwork.PhasePort.VAPOR,PhysicalFluidTopology.ConnectionRole.RELIEF));
         long id=world.placeBoiler(node,ports,com.wormzjl.icheme.science.fluid.network.VesselGeometry.round(com.wormzjl.icheme.science.fluid.network.VesselGeometry.Form.HORIZONTAL_CYLINDER,1.2,4,0,0).withInternals(0,.9,.522),
-                new FluidDeviceSpec.Boiler(20,2e6,FluidDeviceSpec.Heater.SOLID,10e5,10.2e5,3000e-6,.9));
+                new FluidDeviceSpec.Boiler(20,2e6,FluidDeviceSpec.Heater.SOLID,10e5,10.2e5,3000e-6,true));
         world.runTo(world.ledger.onlineTick()+20);
         var placed=world.registry.registrations().get(id);
         world.registry.submit(List.of(new WorldTopologyLedger.Edit(id,new WorldTopologyLedger.Registration(placed.device(),placed.spec().withRelief(Placement.fittedRelief(placed.spec()),null),placed.revision()+1))),world.ledger.nextIdentity(),null);
@@ -1489,6 +1489,22 @@ class FluidFactsCompatTest {
         assertTrue(expected.contains("/fuel=/slots="),"the corpus boiler's first slot is empty and its other slots hold items: "+expected);
         for(var restored:List.of(load(saved,key->key.on(model),CATALOG),load(edited(saved,tag->tag.putInt("StateFormat",Integer.MAX_VALUE)),key->key.on(model),CATALOG)))
             assertEquals(expected,boilers(restored.world().orElseThrow()),restored.route()+": the boiler as saved");
+    }
+    /**
+     * A boiler's on/off switch (batch 2026-12-09-boiler-revision, the owner: "remove that limit %", "add a on/off switch"), in
+     * the field that held the firing limit: a boiler switched off is saved 0 and reads off on both routes. A saved share above
+     * 0 reads on: every corpus image's boiler was saved at a limit of 0.9 and reads on (their expected readings).
+     */
+    @Test void aBoilerSwitchedOffReadsOffOnBothLoads(){
+        var world=corpusWorld();
+        long id=world.registry.registrations().entrySet().stream().filter(e->e.getValue().spec().boiler()!=null).mapToLong(Map.Entry::getKey).findFirst().orElseThrow();
+        var r=world.registry.registrations().get(id);
+        world.registry.submit(List.of(new WorldTopologyLedger.Edit(id,new WorldTopologyLedger.Registration(r.device(),r.spec().withBoiler(r.spec().boiler().withOn(false)),r.revision()+1))),world.ledger.nextIdentity(),null);
+        world.runTo(world.ledger.onlineTick()+20);
+        assertFalse(world.registry.registrations().get(id).spec().boiler().on(),"switched off");
+        var saved=image(world);
+        for(var restored:List.of(load(saved,key->key.on(model),CATALOG),load(edited(saved,tag->tag.putInt("StateFormat",Integer.MAX_VALUE)),key->key.on(model),CATALOG)))
+            assertEquals(List.of(false),restored.world().orElseThrow().active().values().stream().filter(x->x.spec().boiler()!=null).map(x->x.spec().boiler().on()).toList(),restored.route()+": off as saved");
     }
     @Test void towerSettingsSurviveBothExactAndFactsOnlyLoads(){
         var world=corpusWorld();var saved=image(world);
