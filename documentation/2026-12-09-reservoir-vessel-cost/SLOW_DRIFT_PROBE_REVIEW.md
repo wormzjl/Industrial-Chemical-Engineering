@@ -1,9 +1,9 @@
 # Slow drift, step 0: the probe's numbers (2026-12-09)
 
 Step 0 of [SLOW_DRIFT_PLAN.md](SLOW_DRIFT_PLAN.md). The probe is
-`src/test/java/com/wormzjl/icheme/runtime/fluid/SlowDriftProbeTest.java` (commit `f18d8ccfc`). It drives a real
+`src/test/java/com/wormzjl/icheme/runtime/fluid/SlowDriftProbeTest.java` (commits `f18d8ccfc` and `62a2eebe4`). It drives a real
 `IslandCoordinator` on time factor 4, a 5 s cadence (100 ticks, 20 s intervals) and `CertificatePolicy.defaults()`.
-No production code changed. Every number below is **measured** by the probe at `f18d8ccfc` unless it says "derived"
+No production code changed. Every number below is **measured** by the probe at `62a2eebe4` unless it says "derived"
 (arithmetic on measured numbers) or "plan" (the candidate it replaces). The run was green, 3 tests, on the one class
 `select --since bfbef171f` picked.
 
@@ -15,7 +15,8 @@ The density is 799 kg/m³ (plan 750).
 
 **K/P (premise: 40).** Measured 31.1 from `isothermalAcousticBound` (ρc²/P, isothermal) and 33.1 by the finite
 difference (1e-6 more moles at the same energy per mole). The solver's own ratio d_state/d_inv is 33.4 in every
-interval. **The premise is about 17 % high.** Each drift is therefore 0.84 of the plan's d_state.
+interval. **The measured K/P is 17 % below the premise** (40 is 20 % high). With the density, each d_state is
+0.78 of the plan's (0.84 × 0.94).
 
 **Drifts per interval.** d_inv: A 1.00e-7, B 2.00e-8, C 2.00e-9, D 2.00e-10. stateChange (pressure): A 3.35e-6,
 B 6.69e-7, C 6.69e-8, D 6.69e-9 (plan 4.3e-6, 8.5e-7, 8.5e-8, 8.5e-9). V_min for tol 1e-7 is about 1.3e7 m³
@@ -35,7 +36,7 @@ to 1e-16.
 3. The third slice certifies.
 
 Since k = floor(1e-6/d), (k+1)·d is about B_inv for every volume, so a drifting certificate never renews.
-Share solved: C 11 of 53 (21 %), D 11 of 458 (2.4 %). The plan gave 21 % and 2.5 %.
+Share solved per cycle, 3/(k+3) (derived): C 3 of 17 (17.6 %), D 3 of 152 (2.0 %); the plan gave 21 % and 2.5 %.
 
 **Flow.** The regulating valve holds 1.600000 kg/s, and the pair's flow change is exactly 0 at every volume. The
 fixed 10 mm line (31.4 m, 1.59993 kg/s) changes its flow by 0.536·dP/P per interval (plan 0.55). At A the fixed line's
@@ -45,9 +46,10 @@ flow measure, 1.001e-7 (its moves term), is also above tol, so A has a second re
 expects. **Conservation over replay:** the vessel's stock change against the replayed boundary transfers is within
 5.5e-4 of the 1e-12 scale (C, D, fixed D); the generator island's crossings sum to 0.
 
-**Solver cost.** Each solved interval takes 3 Newton solves (3 steps), 3 iterations and 6 residual evaluations at
-A and B. A revalidating slice takes 4, 4 and 8. A fresh start takes 6, 13 and 25. The vessel's size changes none of
-these.
+**Solver cost.** Every solved interval takes 3 accepted steps and 0 rejected, at every volume and with either valve.
+Newton solves, iterations and residual evaluations per interval: A, B and C 3, 3, 6; D 4, 3, 7 with either valve
+(one more Newton solve with no iteration; the cause was not determined); a revalidating slice 4, 4, 8. The first
+interval takes 6, 13, 25 on the regulating valve and 4 or 5, 3, 7 or 8 on the fixed line.
 
 **T1 horizons from the measured d (derived).** With B_inv 1e-6 (the plan's table): A 9, B 49, C 499, D 4,992
 (plan 9, 46, 468, 4,688); B_inv still limits every case. With B_inv 1e-5, B_state 1e-4 limits: 29, 149, 1,494,
@@ -102,7 +104,7 @@ The revalidating slice's flowChange is 5.38e-7, which is (k+1) times larger, for
 | Renewal: the revalidating stateChange covers k+1 intervals | read | 1.004e-6 = (k+1)·d | confirmed |
 | Renewal costs 3 solved intervals | read | [3, 3, 3] in C, D and fixed D | confirmed |
 | Fixed choke flow drift | 0.55·dP/P | 0.536·dP/P | confirmed |
-| An interval takes at least 3 steps | read | 3 Newton solves per interval | confirmed |
+| An interval takes at least 3 steps | read | 3 accepted, 0 rejected in every interval | confirmed |
 | Generator certifies; replay conserves | read | 2 solved, K_max; ledger exact within 5.5e-4 of 1e-12 | confirmed |
 | The vessel stays liquid-full | assumed | no gas in any interval; bubble point 16.6 MPa | confirmed |
 
@@ -110,8 +112,10 @@ The revalidating slice's flowChange is 5.38e-7, which is (k+1) times larger, for
 
 `./gradlew testClasses` (and `compileFluidGameTestJava`, which `select` needs), then
 `node tools/merge-lane/affected.mjs select --since bfbef171f`. It picked `test SlowDriftProbeTest` only, with no FULL
-line. Three runs of the class, with `--max-workers=4` beside another worktree's lane:
+line. Four runs of the class, with `--max-workers=4` beside another worktree's lane:
 1. Failed. The probe read each interval's evidence one interval late, because `qualify` runs in `closeRound` during
    the pump, not in `completed`.
 2. Green, with that fixed. This is the run the numbers come from.
 3. Green, with the measured assertions added.
+4. Green, with the accepted and rejected steps printed and island 3's ledger required to book a crossing
+   (416 mol through the boundaries). Its numbers are the same as run 2's.
