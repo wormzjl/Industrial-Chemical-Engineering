@@ -30,8 +30,12 @@ public class BoilerColumnTest {
 
     /** A 5 t/h drum at its rated steam ({@code reading}), or before its first cycle; {@code held} a controller's plans. */
     static FluidView.Boiler page(String heater, boolean reading, FluidView.BoilerHeld held) {
+        return page(heater, reading, held, true);
+    }
+
+    static FluidView.Boiler page(String heater, boolean reading, FluidView.BoilerHeld held, boolean on) {
         boolean fired = !heater.equals("PROCESS") && !heater.equals("COLUMN");
-        return new FluidView.Boiler(heater, 10e5, 10.2e5, 11.22e5, 3000e-6, true, 2.4, 1.56,
+        return new FluidView.Boiler(heater, 10e5, 10.2e5, 11.22e5, 3000e-6, on, 2.4, 1.56,
                 reading ? 10.17e5 : null, reading ? 453.4 : null, reading ? 1.56 : null, reading ? 1.389 : null, reading ? 1.442 : null,
                 reading ? .053 : null, reading && fired ? 3.26e6 : null, reading ? 2980e-6 : null, reading ? 12e-6 : null,
                 reading && fired ? 553.0 : null, 4.2, .07, 5e-5, List.of(), held);
@@ -42,13 +46,14 @@ public class BoilerColumnTest {
     }
 
     @Test
-    void aFiredDrumLeadsWithItsThreeSetPointsAndItsSwitchAKettleWithTheSetPoints() {
+    void aFiredDrumLeadsWithItsSwitchThenItsThreeSetPointsAKettleWithTheSetPoints() {
         var texts = new HeatControlColumnTest.Recording();
         var fired = BoilerColumn.rows(page("FUEL", true, null), true, UNITS, texts);
         var rows = setPoints(fired);
         assertEquals(List.of(BoilerColumn.DELIVERY, BoilerColumn.SET, BoilerColumn.TDS),
-                rows.subList(0, 3).stream().map(r -> assertInstanceOf(Column.Field.class, r).key()).toList());
-        var selector = assertInstanceOf(Column.Selector.class, rows.get(3), "the switch where the limit stood");
+                rows.subList(1, 4).stream().map(r -> assertInstanceOf(Column.Field.class, r).key()).toList());
+        // The switch first, as a furnace's burners and a cooler's fans: in view at the page's smallest size.
+        var selector = assertInstanceOf(Column.Selector.class, rows.getFirst(), "the switch first");
         assertEquals(List.of(BoilerColumn.OFF, BoilerColumn.ON), List.of(selector.off().key(), selector.on().key()));
         assertEquals(texts.get("boiler_switch.fuel"), selector.title());
         assertTrue(selector.on().latched() && !selector.on().active() && selector.off().active(), "on: Off is the key to press");
@@ -57,12 +62,12 @@ public class BoilerColumnTest {
         assertEquals(List.of(BoilerColumn.DELIVERY, BoilerColumn.SET, BoilerColumn.TDS),
                 setPoints(kettle).stream().map(r -> assertInstanceOf(Column.Field.class, r).key()).toList(), "a kettle has no switch");
         var reader = BoilerColumn.rows(page("ELECTRIC", true, null), false, UNITS, texts);
-        assertTrue(setPoints(reader).subList(0, 3).stream().allMatch(Column.Reading.class::isInstance), "a reader sees meters");
-        var shown = assertInstanceOf(Column.Selector.class, setPoints(reader).getLast());
+        assertTrue(setPoints(reader).subList(1, 4).stream().allMatch(Column.Reading.class::isInstance), "a reader sees meters");
+        var shown = assertInstanceOf(Column.Selector.class, setPoints(reader).getFirst());
         assertFalse(shown.off().active() || shown.on().active(), "a reader cannot switch");
-        assertEquals("3000.0", ((Column.Reading) setPoints(reader).get(2)).value(), "the target in mg/kg");
+        assertEquals("3000.0", ((Column.Reading) setPoints(reader).get(3)).value(), "the target in mg/kg");
         // A queued switch shows the state it asks.
-        var queued = assertInstanceOf(Column.Selector.class, setPoints(BoilerColumn.rows(page("SOLID", true, null), true, false, UNITS, texts)).get(3));
+        var queued = assertInstanceOf(Column.Selector.class, setPoints(BoilerColumn.rows(page("SOLID", true, null), true, false, UNITS, texts)).getFirst());
         assertTrue(queued.off().latched() && queued.on().active(), "a queued Off shows Off");
         assertEquals(texts.get("boiler_switch.solid"), queued.title());
         assertEquals(List.of(texts.get("device_group.boiler_controls"), texts.get("device_group.boiler_drum"), texts.get("device_group.boiler_water"),
@@ -70,13 +75,26 @@ public class BoilerColumnTest {
         assertTrue(texts.missing.isEmpty(), texts.missing.toString());
     }
 
+    /** A drum switched off says so on the status line, in its switch's words; the engine's words stand otherwise. */
+    @Test
+    void aSwitchedOffDrumsStatusSaysItIsOff() {
+        var texts = new HeatControlColumnTest.Recording();
+        assertEquals(texts.get("boiler_status.off.solid"), BoilerColumn.status(page("SOLID", true, null, false), "STEADY", texts));
+        assertEquals(texts.get("boiler_status.off.fuel"), BoilerColumn.status(page("FUEL", true, null, false), "STEADY", texts));
+        assertEquals(texts.get("boiler_status.off.electric"), BoilerColumn.status(page("ELECTRIC", true, null, false), "STEADY", texts));
+        assertNull(BoilerColumn.status(page("FUEL", true, null, true), "STEADY", texts), "on: the engine's words");
+        assertNull(BoilerColumn.status(page("PROCESS", true, null, false), "STEADY", texts), "a kettle has no switch");
+        assertNull(BoilerColumn.status(page("FUEL", true, null, false), "HELD: the island waits", texts), "a hold first");
+        assertTrue(texts.missing.isEmpty(), texts.missing.toString());
+    }
+
     @Test
     void aControllersLineStandsUnderEachSetPointAPlanHolds() {
         var texts = new HeatControlColumnTest.Recording();
         var rows = setPoints(BoilerColumn.rows(page("FUEL", true, new FluidView.BoilerHeld(10.1e5, null)), true, UNITS, texts));
-        assertInstanceOf(Column.Paragraph.class, rows.get(2), "under the drum set");
-        assertInstanceOf(Column.Field.class, rows.get(3), "no line under the target");
-        assertInstanceOf(Column.Selector.class, rows.get(4), "the switch last");
+        assertInstanceOf(Column.Selector.class, rows.get(0), "the switch first");
+        assertInstanceOf(Column.Paragraph.class, rows.get(3), "under the drum set");
+        assertInstanceOf(Column.Field.class, rows.get(4), "no line under the target");
         assertEquals(5, rows.size());
         assertEquals(4, setPoints(BoilerColumn.rows(page("FUEL", true, null), true, UNITS, texts)).size(), "no plan, no line");
         assertTrue(texts.missing.isEmpty(), texts.missing.toString());

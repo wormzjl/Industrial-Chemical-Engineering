@@ -997,6 +997,42 @@ limit %", "add a on/off switch".
   holdGates 57 green; equipmentGates 437 with the layout row the one failure, green after the row was written. The
   three GameTests pass. Their logs keep the two older errors (pool heat side, tank geometry).
 
+### Package C follow-up: the off boiler's render (after D, 8a424d0fb)
+
+- The fixture drew no switch: `VesselOverviewRender.drawColumn` drew fields and push buttons only, and a Selector's keys are
+  game widgets. It now draws the rotary switch. In the column the switch also stood 3 px under the visible area at the
+  page's standard size (rows to y 206, area to 203), so the game hid it too until a scroll: the switch now leads the
+  Controls group, as a furnace's burners and a cooler's fans do (`BoilerColumn.controls`).
+- The status line read "Running" off or on: the game shows the engine's words for a boiler, and the still has no status
+  words of its own (only the furnace has, "Burners out"). `BoilerColumn.status`: a fired or electric drum switched off reads
+  "Off: the damper is shut", "Off: the burners are out" or "Off: the heater is off"; a hold, an error or the first cycle
+  keeps the engine's words. `FluidDeviceScreen` and the fixture both use it. Tests: `BoilerColumnTest` (the switch first,
+  the status words).
+- Renders: `tmp/boiler-c/renders/boiler-overview-built-off.png` (solid, off), `-off-electric.png`, `-reader.png` (electric,
+  on, read only), `-held.png` (fuel, on).
+
+### Package C follow-up: the main thread's review fixes (after D, 4305a3f73)
+
+| Item | Defect | Fix | Test |
+|---|---|---|---|
+| 1 | A boiler's page never published: its `Tank` held the page's pressure with no state, which `FluidNetwork.MenuData` refuses ("Tank geometry differs from its state"). | `ViewBuilder.boilerView` publishes the tank's pressures as null. The boiler overview reads `FluidView.Boiler.pressure`, not `tank.topPressure`. | GameTest logs |
+| 2 | A steam kettle's page never published: its pool heat stated outlet temperature 0, which `FluidView.Heat` refuses ("Invalid heat side presentation"). | `poolHeat` states the drum's temperature: the reading's, else the saturation at the drum set (`BoilerTable`), else 373.15 K. The check is not widened. | GameTest logs |
+| 3 | The fuel buffer refill had a loop gain of C/60 (6 at factor 72), and the plan swung to 0. | The difference is paid over max(60 s, C). | `BoilerOperationTest.atTimeFactorSeventyTwo...`: account after each burn 2.8218 kg against a buffer of 2.8235, 0 zero plans of 20 |
+| 4 | LOW_FUEL compared the account before the burn, which at factor 72 holds the cycle's whole inflow. | It compares the account after the burn with the buffer. | `...aLineCappedUnderTheBurn...`: valve cut to 0.9 x 0.0170 kg/s, LOW_FUEL 144 s after the cut (C 360 s) |
+| 5 | A RELIEF account was vented only while a valve was fitted and the drum held water, so the account was stranded when the valve was removed. | Every cycle, an outlet that no island holds vents its account to the air, outside the valve gate. | `BoilerReliefTest.aValveRemovedAfterALift...`: 0.7764 kg held, 0.7764 kg destroyed, 0 left |
+| 6 | `FluidView.Still` refused fuel counts over 192, but the slots hold up to 297. | The bound is `ItemSlots.FUEL x Item.ABSOLUTE_MAX_STACK_SIZE`; the overview hopper fill stays clamped to 1. | `StillViewTest` |
+| 7 | A still refresh dropped its head and vent tags. | `StillUnit.moved` keeps every fact; `placeStill` uses it. | `StillRuntimeTest.aRefreshedStillKeepsItsAccountsTags` |
+
+- Fired lift (`BoilerReliefTest.aFiredDrumOverItsValvesSetIsHeldAtTheLiftPressure`): a solid drum at 11 bar under a shut header, valve at 10.4 bar.
+  - The valve lifts for 3 cycles (9.146 kg, all booked as destroyed).
+  - The drum holds at 10.400 bar while the valve lifts, then settles at 10.363 bar. It never goes above the valve or below its 10.2 bar set, and nothing trips. Water and energy close to 2e-16.
+  - Because the firing law counts the relieved steam as outflow, the burners fire into the lift: 2 MW in cycle 2 and 1.04 MW mean over the 3 lifting cycles. The set term ends the lift in cycle 3.
+  - A valve at 10.8 bar never lifts on a fired drum: the law holds the drum at its set, and the drum peaks at 10.75 bar.
+- FORMATS: the record does end `buffer, ash`, so "ash last" was right. The paragraph now names `buffer` and the 297 bound, in place of E's "up to 192".
+- Runs:
+  - `select --since 68a7dc6fb`: 584 picks; test 2,585, holdGates 56, equipmentGates 168. The only failure was the fired-lift test's first form (valve at 10.8 bar). BoilerReliefTest was rerun after the change: 6 of 6 pass.
+  - GameTests (shell-boiler, shell-boiler-ports, kettle-steam, still-feeder): all 4 pass. Presentation failures: 112 before (33 heat side, 79 tank geometry), 0 after.
+
 ## Final review (2026-12-10, two reviewers on Opus xhigh, `34fe76e29..23b4ba0e3`, review only)
 
 The main thread checked findings R1, R2 and E1 in the code. Every finding below goes to a thread for a fix before the merge, unless marked otherwise.

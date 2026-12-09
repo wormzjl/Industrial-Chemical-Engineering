@@ -608,6 +608,27 @@ class StillRuntimeTest {
     }
 
     /**
+     * A still refreshed onto its layout (a restated structure: {@code FluidWorldAuthority.placeStill} with its former pot,
+     * through {@link StillUnit#moved}) keeps every fact: its head's and vent's accounts with their tags, its fire and slots.
+     */
+    @Test
+    void aRefreshedStillKeepsItsAccountsTags() {
+        var rig = crudeStill(true, .6, 300);
+        rig.run(1500);
+        var u = rig.ledger.still(POT);
+        assertNotNull(u.headTags(), "the head's tags are stated");
+        assertNotNull(u.ventingTags(), "the vent's tags are stated");
+        var moved = u.moved(u.id(), u.water(), u.distillate(), u.vent(), u.burners(), new BatchStill.Design(u.volume(), u.heater(), u.condenser(), u.stages()));
+        assertEquals(u, moved, "a refresh onto the same layout keeps the still whole");
+        var bigger = u.moved(u.id(), u.water(), u.distillate(), u.vent(), u.burners(), new BatchStill.Design(2 * u.volume(), u.heater(), u.condenser(), u.stages()));
+        assertSame(u.headTags(), bigger.headTags(), "the head's tags kept");
+        assertSame(u.ventingTags(), bigger.ventingTags(), "the vent's tags kept");
+        assertEquals(u.head(), bigger.head());
+        assertEquals(u.slots(), bigger.slots());
+        assertEquals(2 * u.volume(), bigger.volume(), 0);
+    }
+
+    /**
      * A still whose pot has left the registry the way the world removes it (in neither the latest nor the active registry)
      * leaves with its accounts' tags stated: the destroyed total gains exactly the head's and the vent's moles, energy and
      * tag masses by id, and nothing throws. Facts of other material than the stored ones are refused.

@@ -183,6 +183,7 @@ public final class BoilerOverviewData {
                 : texts.get(KEY + "switch", texts.get("boiler_switch." + heater.toLowerCase(java.util.Locale.ROOT)),
                 texts.get(page.on() ? "heat_switch.on" : "heat_switch.off"));
         if ("SOLID".equals(heater)) {
+            // Full at three stacks of 64; a datapack item stacking to 99 (three slots, 297) stays full.
             hopper = supply == null ? null : Math.min(1.0, supply.fuelCount() / (double) STACK);
             var hint = new ArrayList<String>();
             hint.add(texts.get(KEY + "hopper.hint"));
