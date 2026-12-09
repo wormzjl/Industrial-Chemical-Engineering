@@ -97,7 +97,7 @@ class SlowDriftProbeTest {
     /** One solved interval as the probe saw it. */
     private record Row(long startTick, long endTick, boolean revalidation, double dInv, double stateChange, double drift, double evidenceDrift,
                        IslandCertificate.Stationarity stationarity, String outcome, long horizonIntervals, long newtonSolves, long newtonIterations,
-                       long residualEvaluations, double flow, double pressure, int phases, double seconds) {}
+                       long residualEvaluations, int accepted, int rejected, String rejections, double flow, double pressure, int phases, double seconds) {}
 
     /** A coordinator on its own epoch, on factor 4, whose worker solves each admitted slice at once, recording each solve. */
     private static final class Probe {
@@ -176,6 +176,7 @@ class SlowDriftProbeTest {
                     var vessel = result.graph().reservoirs().get(0);
                     rows.add(new Row(attempt.slice().startTick(), attempt.slice().endTick(), revalidation, inventoryDrift(summary), summary.stateChange, summary.drift(),
                             evidence == null ? Double.NaN : evidence.drift(), evidence == null ? null : evidence.stationarity(), outcome, horizon, s, i, r,
+                            result.acceptedSubsteps(), result.rejectedSubsteps(), result.rejectionReasons().toString(),
                             result.averageMassFlows()[0], vessel.state().pressure(), summary.phases[0], result.advancedSeconds()));
                 }
                 coordinator.pump();
@@ -203,22 +204,23 @@ class SlowDriftProbeTest {
                 double scale = 1e-12 * Math.max(Math.max(Math.abs(initial[c]), through[c]), 1);
                 worst = Math.max(worst, Math.abs(after[c] - initial[c] - crossed[c]) / scale);
             }
+            assertTrue(through[METHANE] > 0, name + ": the replayed span booked a crossing");
             ledgerError = worst;
-            ledger = String.format(Locale.ROOT, "replayed %d to %d (%s): largest |stock change - crossed| %.3g of its 1e-12 scale; %s crossed %.6g mol", saved.baseTick(), target,
-                    finite ? "vessel" : "no finite node", worst, finite ? "vessel" : "generator and void", crossed[METHANE]);
+            ledger = String.format(Locale.ROOT, "replayed %d to %d (%s): largest |stock change - crossed| %.3g of its 1e-12 scale; %s crossed %.6g mol (%.6g mol through the boundaries)", saved.baseTick(), target,
+                    finite ? "vessel" : "no finite node", worst, finite ? "vessel" : "generator and void", crossed[METHANE], through[METHANE]);
         }
 
         void report() {
             var out = new StringBuilder();
             out.append(String.format(Locale.ROOT, "SLOW_DRIFT island %s: live oil %.2f methane by mole, bubble %.4g Pa at %.1f K; K/P acoustic %.4g, finite difference %.4g; start mass %.4g kg%n",
                     name, METHANE_FRACTION, BUBBLE, T, kAcoustic, kDifference, mass(start.reservoirs().get(0))));
-            out.append("SLOW_DRIFT   tick | reval | d_inv | stateChange | drift (mine / evidence) | stat: state component energy flow flowChange flowMoves | q kg/s | P Pa | solves iters residuals | outcome\n");
+            out.append("SLOW_DRIFT   tick | reval | d_inv | stateChange | drift (mine / evidence) | stat: state component energy flow flowChange flowMoves | q kg/s | P Pa | solves iters residuals | steps accepted/rejected [reasons] | outcome\n");
             for (var r : rows) {
                 var st = r.stationarity();
-                out.append(String.format(Locale.ROOT, "SLOW_DRIFT   %d-%d | %s | %.3e | %.3e | %.3e / %.3e | %s | %.6f | %.8e | %d %d %d | %s%n",
+                out.append(String.format(Locale.ROOT, "SLOW_DRIFT   %d-%d | %s | %.3e | %.3e | %.3e / %.3e | %s | %.6f | %.8e | %d %d %d | %d/%d %s | %s%n",
                         r.startTick(), r.endTick(), r.revalidation() ? "R" : "-", r.dInv(), r.stateChange(), r.drift(), r.evidenceDrift(),
                         st == null ? "none" : String.format(Locale.ROOT, "%.3e %.3e %.3e %.3e %.3e %.3e%s", st.state(), st.component(), st.energy(), st.flow(), st.flowChange(), st.flowMoves(), st.discrete() == null ? "" : " [" + st.discrete() + "]"),
-                        r.flow(), r.pressure(), r.newtonSolves(), r.newtonIterations(), r.residualEvaluations(), r.outcome()));
+                        r.flow(), r.pressure(), r.newtonSolves(), r.newtonIterations(), r.residualEvaluations(), r.accepted(), r.rejected(), r.rejections(), r.outcome()));
             }
             long committed = coordinator.observe(ISLAND).clock().committedTick();
             long replayedIntervals = committed / CADENCE - rows.size();
