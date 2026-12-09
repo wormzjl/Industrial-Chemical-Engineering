@@ -222,6 +222,19 @@ public final class SheetSizing {
             String block = slash < 0 ? id : id.substring(0, slash), member = slash < 0 ? "" : id.substring(slash + 1);
             if (shape.column() || shape.fluidDevice()) shape = shape.withMaterial(material.apply(block));
             var source = units.get(block);
+            // A kettle in steam service by its door builds as one (plan 3.10): its shell a boiler unit, not a reboiler.
+            // So does a column's pumparound kettle (plan 3.5, WP6): the pumparound in its tubes, its shell a boiler unit.
+            if (shape.kind() == EquipmentShape.Kind.KETTLE && (member.isEmpty() && source != null && Sizing.steamService(source.params())
+                    || pumparoundKettle(source, member, sized.units().get(block))))
+                shape = shape.withService(EquipmentShape.Service.STEAM_GENERATOR);
+            // A shell boiler builds with its door's heater (WP4); a door the run refused builds the grate.
+            if (shape.kind() == EquipmentShape.Kind.SHELL_BOILER && source != null) {
+                try {
+                    shape = shape.withBoilerHeater(com.wormzjl.icheme.science.flowsheet.unit.ShellBoilerUnit.heater(source.params()));
+                } catch (com.wormzjl.icheme.science.flowsheet.FlowsheetFailure refused) {
+                    // the grate, as Auto's shape has it
+                }
+            }
             ColumnDesign column = null;
             if (size instanceof ColumnSizing.Size c) {
                 var specs = ColumnMemberSizingSpecs.of(sheet, sized, block, c, shape, source);
@@ -232,6 +245,14 @@ public final class SheetSizing {
             if (out.size() == SentDesign.MAX) break;
         }
         return out;
+    }
+
+    /** Whether member {@code member} of {@code source} is the cooler of one of its column's pumparounds that a kettle cools (WP6). */
+    static boolean pumparoundKettle(@Nullable Flowsheet.Unit source, String member, @Nullable SizedUnit block) {
+        if (source == null || member.isEmpty() || block == null || !(block.size() instanceof ColumnSizing.Size)) return false;
+        for (var pumparound : ColumnDoor.of(source.params()).pumparounds())
+            if (pumparound.kettle() && member.equals(PumparoundMember.name(pumparound.id(), PumparoundMember.COOLER))) return true;
+        return false;
     }
 
     static @Nullable UnitSize exportSize(Flowsheet sheet, String id, SizedUnit sized) {
@@ -399,7 +420,8 @@ public final class SheetSizing {
             return switch (unit.type()) {
                 case COLUMN -> new BlockSizing(this).column(id, entry, unit.params());
                 case "exchanger" -> exchanger(id, entry, false);
-                case "kettle" -> exchanger(id, entry, true);
+                case "kettle" -> steamService(unit.params()) ? steamKettle(id, entry) : exchanger(id, entry, true);
+                case "shell_boiler" -> shellBoiler(id, entry);
                 case "cooler" -> cooler(id, entry);
                 case "fired_heater" -> heater(id, entry);
                 case "compressor" -> compressor(id, entry);
@@ -414,10 +436,64 @@ public final class SheetSizing {
                 case "chimney" -> chimney(id, entry, unit.params());
                 case "batch_still" -> still(id, entry, unit.params());
                 case "steam_turbine" -> turbine(id, entry, unit.params().number("exhaust", TurbineUnit.EXHAUST_PRESSURE));
-                case com.wormzjl.icheme.science.flowsheet.unit.CoolingTowerUnit.INDUCED -> tower(true, unit.params());
-                case com.wormzjl.icheme.science.flowsheet.unit.CoolingTowerUnit.NATURAL -> tower(false, unit.params());
+                case com.wormzjl.icheme.science.flowsheet.unit.CoolingTowerUnit.INDUCED -> treated(id, tower(true, unit.params()));
+                case com.wormzjl.icheme.science.flowsheet.unit.CoolingTowerUnit.NATURAL -> treated(id, tower(false, unit.params()));
                 default -> null;
             };
+        }
+
+        /** Whether a kettle's door puts it in steam service; a door the run refused is a reboiler here. */
+        static boolean steamService(com.wormzjl.icheme.science.flowsheet.Params params) {
+            try {
+                return com.wormzjl.icheme.science.flowsheet.unit.ExchangerUnit.steam(params);
+            } catch (com.wormzjl.icheme.science.flowsheet.FlowsheetFailure refused) {
+                return false;
+            }
+        }
+
+        /**
+         * The drum a steam generator's run read (batch 2026-12-04-steam-generation WP9): its steam, blowdown and scale at design
+         * flow and the enthalpy its capacity is stated on at its set: a fired drum's {@code h_g − h_f(105 °C)}, a kettle's
+         * ({@code kettle}) latent heat {@code h_g − h_f(set)}, as the world's drum. Null where the run made no steam.
+         * {@code report} is the drum's calculation: the unit's own, or a kettle's shell side ({@code <id>/shell}).
+         */
+        SteamGeneratorSizing.@Nullable Load drum(String report, boolean kettle) {
+            var r = readings(report);
+            double set = r.getOrDefault("drum_pressure", 0.);
+            if (!(set > 0)) return null;
+            var model = thermo.model();
+            return SteamGeneratorSizing.Load.of(r, kettle ? com.wormzjl.icheme.science.flowsheet.unit.SteamDrum.latentEnthalpy(model, set)
+                    : com.wormzjl.icheme.science.flowsheet.unit.SteamDrum.ratedEnthalpy(model, set), basis);
+        }
+
+        /** A shell boiler (WP9): the least rating whose drum rows hold the run's steam and blowdown at design flow. */
+        SizedUnit shellBoiler(String id, UnitEntry entry) {
+            var load = drum(id, false);
+            return sized(entry, SteamGeneratorSizing.Size.class, size -> SteamGeneratorSizing.rate(load, size), () -> SteamGeneratorSizing.auto(load));
+        }
+
+        /**
+         * A kettle in steam service (WP9, plan 3.4): its tubes rated against the drum as a bath, saturated water at its set (the
+         * world's read), with the drum's scale at its design deposit ({@link SteamGeneratorSizing#KETTLE_SCALE}); its drum rows on
+         * the duty it takes at design flow ({@link SteamGeneratorSizing#kettleRows}, the world's choice C) beside its exchanger rows.
+         */
+        SizedUnit steamKettle(String id, UnitEntry entry) {
+            var load = drum(id + "/shell", true);
+            var r = readings(id + "/shell");
+            double set = r.getOrDefault("drum_pressure", 0.);
+            var exchanger = set > 0 ? ExchangerSizing.Load.bath(stream(id, "tube_in"), stream(id, "tube_out"), r.getOrDefault("drum_temperature", 0.), SteamGeneratorSizing.KETTLE_FILM, basis, thermo, scratch) : null;
+            double duty = r.getOrDefault("heat", 0.) * basis.designFlow();
+            java.util.function.Function<ExchangerSizing.Size, List<Reading>> rows = size -> load == null || !(duty > 0) ? List.of() : SteamGeneratorSizing.kettleRows(load, duty, size.surface());
+            return sized(entry, ExchangerSizing.Size.class, size -> ExchangerSizing.rate(exchanger, size, rows), () -> ExchangerSizing.auto(exchanger, rows));
+        }
+
+        /** A cooling tower's size with its water treatment's row (WP9, plan 3.8): the cycles of concentration its run read. */
+        @Nullable SizedUnit treated(String id, @Nullable SizedUnit tower) {
+            Double cycles = readings(id).get(com.wormzjl.icheme.science.flowsheet.unit.CoolingTowerUnit.CYCLES);
+            if (tower == null || cycles == null) return tower;
+            var readings = new ArrayList<>(tower.rating().readings());
+            readings.add(Limit.TOWER_CYCLES.read(cycles));
+            return new SizedUnit(tower.size(), new Rating(readings, tower.rating().values()));
         }
 
         /** {@code entry}'s size if it is of class {@code type}, rated; else Auto's. */

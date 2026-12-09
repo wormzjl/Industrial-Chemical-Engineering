@@ -331,6 +331,23 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
     private Power power=Power.NONE;
     /** Where this world's column members draw their power. */
     public void power(Power power){this.power=Objects.requireNonNull(power);}
+    /**
+     * The boiler units that cool pumparounds (steam generation batch, plan section 3.5, WP6): a kettle in steam service whose
+     * tube side the column holds. Its shell is a boiler unit, no node of any island, standing in the pumparound's utility sides
+     * as a cooler's water side does; the column owes it the pumparound's duty through the pair's heat in transit, and the unit
+     * takes it at its own cycle ({@link #owed}, {@link #taken}).
+     */
+    public interface Kettles {
+        /** Whether registered device {@code device} is a boiler unit's drum. */
+        boolean boiler(long device);
+        /** Boiler {@code boiler}'s next cycle not yet run, online tick; {@link Long#MAX_VALUE} where it has no run. */
+        long nextCycle(long boiler);
+        /** No boiler units: every utility side is an island's. */
+        Kettles NONE=new Kettles(){public boolean boiler(long device){return false;}public long nextCycle(long boiler){return Long.MAX_VALUE;}};
+    }
+    private Kettles kettles=Kettles.NONE;
+    /** Where this world's columns find the boiler units on their pumparounds. */
+    public void kettles(Kettles kettles){this.kettles=Objects.requireNonNull(kettles);}
     /** The walls' switches and time scales (config {@code corrosion.*}, {@code erosion.*}, {@code fouling.*}), read at each cycle. */
     private java.util.function.Supplier<Integrity.Settings> integrity=()->Integrity.Settings.DEFAULT;
     /** The corrosion standard of a compound list, or null where it cannot be built: no corrosion part (WP8). */
@@ -1438,6 +1455,11 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         }
         // The utility sides (the condenser's water, W4: the reboiler's and the pumparound coolers'), through the fence the cycle reads their transit at.
         for(var utility:utilities(u))for(long side:sideList(u,utility)){Long owner=registry.owner(side);if(owner!=null&&!coordinator.through(owner,tick-fence())){throughWaits++;return false;}}
+        // A boiler unit on a pumparound (WP6): every take it dated before the tick is in (its cycles before the tick have run). A
+        // take at the tick itself comes after this cycle, which it reads (owed): one wait strict, the other not, so they never
+        // wait on each other at one tick.
+        for(var utility:utilities(u))if(utility.kind()==Utility.Kind.PUMPAROUND)for(long side:sideList(u,utility))
+            if(kettles.boiler(side)&&kettles.nextCycle(side)<tick){throughWaits++;return false;}
         return true;
     }
 
@@ -1590,7 +1612,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         var b=ColumnCycle.step(t,set,seconds,feedAvailable,steam,room,rooms,priced,false);
         // Rule A stays while the steam is short and its shortage inside the bands of the refused state; then rule B tries once more.
         if(r.ruleA&&(Condition.find(b.conditions(),Condition.STEAM_SHORT)==null||r.refused==null||!inside(r.refused,set,b,designDemand)))r.ruleA=false;
-        var step=r.ruleA?ColumnCycle.step(t,set,seconds,feedAvailable,steam,room,rooms,priced,true):b;
+        var step=kettleService(u,r.ruleA?ColumnCycle.step(t,set,seconds,feedAvailable,steam,room,rooms,priced,true):b);
         r.last=step;
         r.lastTable=t;
         r.lastSeconds=seconds;
@@ -2100,6 +2122,9 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
     private double room(Run r,ColumnUnit u,SplitTable t,Utility utility,long tick) {
         var sides=sides(u,utility);
         if(sides.isEmpty())return Double.POSITIVE_INFINITY;
+        // A pumparound's kettle in reboiler service (WP6): a kettle on a pumparound is a steam generator; one built for a
+        // reboiler raises no steam, so it takes none of the duty (PUMPAROUND_SHORT, its notice naming the service).
+        if(utility.kind()==Utility.Kind.PUMPAROUND&&reboilerKettle(u,utility))return 0;
         var debt=r.debts.get(utility);double owed=0;
         for(long side:sides) {
             double held=coordinator.transitAsOf(PhysicalFluidTopology.sideIdentity(side),PhysicalFluidTopology.sideIdentity(partnerOf(side)),tick-fence());
@@ -2111,6 +2136,29 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         double[] asked=running(u,t).pumparoundsPerFeed();
         double duty=utility.kind()==Utility.Kind.PUMPAROUND&&utility.index()<asked.length?asked[utility.index()]:perFeed(t,utility);
         return condenserHoldSeconds()*Math.abs(duty)*u.setpoints().designFeedRate()-sides.size()*owed;
+    }
+    /**
+     * Whether a side of {@code utility} is a kettle's shell not in steam service (WP6): a kettle's shell side that is no boiler
+     * unit ({@link BoilerCut#cut}), as one built for a reboiler registers.
+     */
+    private boolean reboilerKettle(ColumnUnit u,Utility utility) {
+        for(long side:sides(u,utility)) {
+            var reg=topology.active().get(side);var heat=reg==null?null:reg.device().heat();
+            if(heat!=null&&heat.unit()==com.wormzjl.icheme.science.equipment.HeatSides.Unit.KETTLE&&heat.side()==com.wormzjl.icheme.science.equipment.HeatSides.Side.SHELL&&!BoilerCut.cut(reg))return true;
+        }
+        return false;
+    }
+    /** {@code step} with each short pumparound whose kettle is in reboiler service named so in its notice (WP6). */
+    private ColumnCycle.Step kettleService(ColumnUnit u,ColumnCycle.Step step) {
+        List<Condition.Active> out=null;
+        for(int i=0;i<step.conditions().size();i++) {
+            var c=step.conditions().get(i);
+            if(c.condition()!=Condition.PUMPAROUND_SHORT||!reboilerKettle(u,Utility.pumparound(c.index())))continue;
+            if(out==null)out=new ArrayList<>(step.conditions());
+            out.set(i,new Condition.Active(c.condition(),c.value(),c.index(),String.format(Locale.ROOT,
+                    "pumparound %d's kettle is in reboiler service, not steam service: it takes %.0f %% of its duty, the condenser the rest",c.index()+1,100*c.value()),c.outlet()));
+        }
+        return out==null?step:new ColumnCycle.Step(step.alpha(),step.feed(),step.steam(),step.products(),step.reboiler(),step.pumparounds(),step.condenser(),step.solvedCondenser(),List.copyOf(out));
     }
     /** A cycle's {@code joule} owed to {@code utility} at {@code tick} (column sign reversed), and each side's heat rate for a valve the column sets (U2). */
     private void owed(Run r,ColumnUnit u,long tick,Utility utility,double joule) {
@@ -2199,6 +2247,85 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         double drop=curve.enthalpyAt(draw)-curve.enthalpyAt(draw-fall),duty=j<asked.length?Math.abs(asked[j])*u.setpoints().designFeedRate():0;
         if(!(drop>0)||!(duty>0)||!(fall>0))return null;
         return new com.wormzjl.icheme.science.fluid.network.ExchangerRelay.ColumnStream(curve,curve.enthalpyAt(draw),duty*fall/(drop*com.wormzjl.icheme.science.flowsheet.sizing.DesignBasis.DEFAULT.paFall()));
+    }
+    /**
+     * What a pumparound owes a boiler unit at the unit's cycle (WP6): {@code owed}, the heat due as of the tick, J (the pair's
+     * transit less every owe and take dated after it, {@link #heatRead}'s arithmetic); {@code most}, what one cycle hands over at
+     * the duty's rate, J (the lesser of {@code owed} and the rate asked over a cycle, {@link #owedOverSlice}: the side's share of
+     * the last cycle's duty, plus a backlog over the hold); {@code draw}, the draw tray's temperature as the table in force
+     * solved it, K; {@code stream}, the pumparound's own stream on the curve its table's solve sampled ({@link #drawStream}: the
+     * draw liquid entering at the draw tray, at the design circulation), null where no curve is known; {@code seconds}, one
+     * cycle's process seconds.
+     */
+    public record Due(double owed,double most,double draw,@org.jetbrains.annotations.Nullable com.wormzjl.icheme.science.fluid.network.ExchangerRelay.ColumnStream stream,double seconds) {}
+    /**
+     * Boiler {@code boiler}'s due from the pumparound it cools as of online tick {@code tick} (WP6), or null where no running
+     * column owes it (no pumparound names it, or its column has no table yet): the unit then takes nothing.
+     */
+    public @org.jetbrains.annotations.Nullable Due owed(long boiler,long tick) {
+        var served=utilitySides.get(PhysicalFluidTopology.sideIdentity(boiler));
+        if(served==null||served.utility().kind()!=Utility.Kind.PUMPAROUND)return null;
+        var r=runs.get(served.unit());var table=r==null?null:r.tableAt(tick-fence());
+        if(table==null)return null;
+        var utility=served.utility();var u=topology.column(served.unit());
+        double due=coordinator.transitAsOf(PhysicalFluidTopology.sideIdentity(boiler),PhysicalFluidTopology.sideIdentity(partnerOf(boiler)),tick-fence());
+        var debt=r.debts.get(utility);if(debt!=null)for(var o:debt.owed)if(o.tick()>tick-fence())due-=o.joule();
+        double seconds=cycleSeconds(),rate=rate(r,u,utility,tick-fence()),excess=Math.max(0,due-rate*2*seconds);
+        double asked=rate+excess/condenserHoldSeconds();
+        return new Due(due,Math.max(0,owedOverSlice(due,asked,seconds)),table.drawTemperature(utility.index()),drawStream(r,u,table,utility,tick-fence()),seconds);
+    }
+    /** Whether a column holds boiler {@code boiler}'s shell as a pumparound's side (WP6): its heat is the pumparound's. */
+    public boolean serves(long boiler) {
+        var served=utilitySides.get(PhysicalFluidTopology.sideIdentity(boiler));
+        return served!=null&&served.utility().kind()==Utility.Kind.PUMPAROUND;
+    }
+    /**
+     * Whether boiler {@code boiler}'s cycle at online tick {@code tick} may read what its column owes it (WP6): the unit then
+     * reads every owe dated at or before the tick. It waits only while a running column that can owe heat has a cycle due at or
+     * before the tick. A column that is not running, or not yet cycling, owes nothing, and the drum cycles on with no heat:
+     * no run; or no table in force and none due to apply by the tick (a first solve refused, or not yet asked: no pending, or
+     * one applying after the tick). A first solve due to apply by the tick with no answer yet is waited for, so a take depends on
+     * ticks only, not on when a worker answered.
+     */
+    public boolean cycledThrough(long boiler,long tick) {
+        var served=utilitySides.get(PhysicalFluidTopology.sideIdentity(boiler));
+        var r=served==null?null:runs.get(served.unit());
+        if(r==null||r.nextCycle>tick-fence())return true;
+        return r.table==null&&(r.pending==null||r.pending.applyAt()>tick-fence());
+    }
+    /**
+     * Boiler {@code boiler} took {@code joule} (J, at least 0) of its pumparound's heat at online tick {@code tick} (WP6): out of
+     * the pair's transit, and one owe of its negative dated at the tick, as an outlet's booking makes ({@link #owe}), so a read
+     * as of an earlier tick (a cycle's room, {@link #room}) gives it back. A column cycle waiting on the unit looks again.
+     */
+    public void taken(long boiler,long tick,double joule) {
+        if(!(joule>=0)||!Double.isFinite(joule))throw new IllegalArgumentException("Invalid heat taken: "+joule);
+        var served=utilitySides.get(PhysicalFluidTopology.sideIdentity(boiler));
+        if(served==null||served.utility().kind()!=Utility.Kind.PUMPAROUND)return;
+        bookedWhileDue=true;
+        var r=runs.get(served.unit());
+        if(r==null||joule==0)return;
+        coordinator.owe(PhysicalFluidTopology.sideIdentity(boiler),PhysicalFluidTopology.sideIdentity(partnerOf(boiler)),-joule);
+        var owed=r.debt(served.utility()).owed;
+        owed.addLast(new Owed(tick,-joule,true));
+        PortAccounts.keep(owed,Owed::tick,tick-fence()-KEEP_TICKS);
+    }
+    /**
+     * What a kettle boiling at {@code saturation} (K) takes of {@code due} over one cycle, J (WP6, plan section 3.5; the main
+     * thread's D2 C): the pumparound's stream cools on its curve from the draw tray down to T_sat plus {@link #APPROACH_KELVIN}
+     * at its circulation, and the kettle takes the lesser of {@link Due#most} and what that cooling gives over the cycle. Nothing
+     * while T_sat plus the approach reaches the draw tray. Without a curve (a reload before its solve) the draw tray alone bounds
+     * it, as a cooler's ceiling does. What it leaves stays owed: the pumparound's room fills, and the cycle books what it takes
+     * (PUMPAROUND_SHORT, a notice, by the cooler's rule).
+     */
+    public static double kettleTakes(@org.jetbrains.annotations.Nullable Due due,double saturation) {
+        if(due==null||!(due.most()>0)||!Double.isFinite(saturation))return 0;
+        double floor=saturation+APPROACH_KELVIN;
+        if(!(floor<due.draw()))return 0;
+        var stream=due.stream();
+        if(stream==null)return due.most();
+        double gives=stream.massFlow()*(stream.inlet()-stream.curve().enthalpyAt(floor))*due.seconds();
+        return Math.max(0,Math.min(due.most(),gives));
     }
     /** {@code u} with station {@code s}'s tags (by its port and index) set to {@code set} on the world tag axis (WP7a). */
     private ColumnUnit withTags(ColumnUnit u,ColumnUnit.Station s,TagSet set) {

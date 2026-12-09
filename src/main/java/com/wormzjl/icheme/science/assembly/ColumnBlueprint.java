@@ -44,6 +44,9 @@ public final class ColumnBlueprint {
             ANY_DRUM = new UnitForm(Kind.DRUM, false, Role.SIDE, null, Set.of()),
             PA_COOLER = new UnitForm(Kind.EXCHANGER, false, Role.SHELL_INLET, Role.SHELL_OUTLET, Set.of(Role.TUBE_INLET, Role.TUBE_OUTLET)),
             KETTLE = new UnitForm(Kind.KETTLE, false, Role.FEED, null, Set.of(Role.TUBE_INLET, Role.TUBE_OUTLET)),
+            // A kettle in steam service on a pumparound (steam generation batch, plan section 3.5): the pumparound passes its tubes,
+            // and its shell's nozzles are the boiler unit's feedwater, steam and blowdown. The mirror of the reboiler's form.
+            PA_KETTLE = new UnitForm(Kind.KETTLE, false, Role.TUBE_INLET, Role.TUBE_OUTLET, Set.of(Role.FEED, Role.VAPOUR_OUTLET, Role.LIQUID_OUTLET)),
             LIQUID_RING = new UnitForm(Kind.LIQUID_RING_PUMP, false, Role.SUCTION, Role.DISCHARGE, Set.of()),
             DRY_SCREW = new UnitForm(Kind.DRY_SCREW_PUMP, false, Role.SUCTION, Role.DISCHARGE, Set.of());
 
@@ -127,7 +130,7 @@ public final class ColumnBlueprint {
             slots.add(pumparoundPump(i));
             slots.add(pumparoundCooler(i));
             // The pump and the cooler in either order: a cooler before the pump is common where the draw is hot.
-            var steps = List.of(pump(pumparoundPump(i), c.pumparoundPumps().get(i - 1)).withAnyOrder(), Step.of(pumparoundCooler(i), ((UnitForm)PA_COOLER).withExchangerType(c.exchangers().cooler(i-1))).withCount(c.units().cooler(i - 1)));
+            var steps = List.of(pump(pumparoundPump(i), c.pumparoundPumps().get(i - 1)).withAnyOrder(), cooler(i, c).withCount(c.units().cooler(i - 1)));
             links.add(new Link("pumparound", Start.at(COLUMN, Role.PUMPAROUND_DRAW, i - 1), steps, new ToPort(new PortSpec(COLUMN, Role.RETURN, i - 1)),
                     false, pumparoundCooler(i)));
         }
@@ -155,6 +158,16 @@ public final class ColumnBlueprint {
             case EXCHANGER -> CONDENSER;
             case AIR_THEN_WATER -> TRIM_CONDENSER;
         };
+    }
+
+    /**
+     * Pumparound {@code i}'s cooler step (from 1): an exchanger of its configured type, or a kettle in steam service where the
+     * design names one ({@link ColumnComponents#coolerKind}), where an exchanger fills it as the wrong kind. An exchanger's step
+     * keeps the form it had before the kettle (no other form), so a design of exchangers matches as before.
+     */
+    private static Step cooler(int i, ColumnComponents c) {
+        var exchanger = ((UnitForm) PA_COOLER).withExchangerType(c.exchangers().cooler(i - 1));
+        return c.coolerKind(i - 1) == ColumnComponents.CoolerKind.KETTLE ? Step.of(pumparoundCooler(i), PA_KETTLE, exchanger) : Step.of(pumparoundCooler(i), exchanger);
     }
 
     /** A pump step of the designed kind; the other kind fills it as the wrong kind. */

@@ -108,10 +108,11 @@ class FluidFactsCompatTest {
         var held0=world.registry.registrations().get(pipe);
         world.registry.submit(List.of(new WorldTopologyLedger.Edit(pipe,new WorldTopologyLedger.Registration(held0.device().withSuspendedBy(unit),held0.spec(),held0.revision()+1)),
                 new WorldTopologyLedger.Edit(port,new WorldTopologyLedger.Registration(feed,new FluidDeviceSpec(1,330,260000,FluidDeviceSpec.nitrogen(CATALOG).composition()),0))),port+1,null);
-        // Facts schema 7: a tower's bank and control on a basin.
+        // Facts schema 7: a tower's bank and control on a basin; schema 37 appended (steam generation batch, WP7): its blowdown target, 800 mg/kg.
         var tower=CoolingTower.induced(8,2,3,2).withControl(CoolingTower.Mode.TARGET_TEMPERATURE,.4,299);
-        world.place(50,64,0,Kind.RESERVOIR,Direction.EAST,new FluidDeviceSpec(tower.basinVolume(),298.15,101325,
-            FluidDeviceSpec.water(CATALOG).composition(),SlurryFeed.NONE,CoolingTower.BASIN_DEPTH,true).withTower(tower),.05);
+        long basin=world.place(50,64,0,Kind.RESERVOIR,Direction.EAST,new FluidDeviceSpec(tower.basinVolume(),298.15,101325,
+            FluidDeviceSpec.water(CATALOG).composition(),SlurryFeed.NONE,CoolingTower.BASIN_DEPTH,true).withTower(tower).withTowerTds(800e-6),.05);
+        towerUnit(world,basin);
         world.runTo(800);
         shafts(world);
         world.runTo(820);
@@ -165,6 +166,7 @@ class FluidFactsCompatTest {
         towerLane(world);
         substation(world);
         gridSeamLanes(world);
+        boilerUnit(world);
         world.runTo(world.ledger.onlineTick()+20);return world;
     }
     /** A rack lane's position: a lane number that is not a running column's port ({@code PORT_LANE}), seam lanes 16 and 17 included. */
@@ -231,6 +233,92 @@ class FluidFactsCompatTest {
         unit=unit.with(DesalterCut.Nozzle.CRUDE,new DesalterUnit.Held(new com.wormzjl.icheme.science.plant.column.ColumnCycle.Account(crude,-3.4e7),none,new AccountTags(new TreeMap<>(Map.of("salt",crudeSalt)))))
                 .withContents(new DesalterUnit.Held(new com.wormzjl.icheme.science.plant.column.ColumnCycle.Account(held,-1.4e9),none,new AccountTags(new TreeMap<>(Map.of("salt",heldSalt)))));
         world.ledger.desalter(unit);
+    }
+    /**
+     * Fluid facts schema 37, appended (batch 2026-12-04-steam-generation, WP3): a fired boiler, 1 m³, its boiler facts in its
+     * spec (2 MW, fuel, delivery 1000 kPa, set 1020 kPa, 3000 mg/kg, limit 0.9), and its unit: its feedwater account and its
+     * drum hold water with dissolved salts and hardness on the water, its wall 0.25 kg of scale and its burning item 1.5 MJ.
+     * The image {@code schema-37-boilers} holds them. Appended (WP4): the boiler is solid-fired and its slot holds five coal
+     * items (its {@code fuelStack}); the image {@code schema-37-boiler-slot} holds it.
+     */
+    private static void boilerUnit(EventPathWorld world) {
+        var node=new PhysicalFluidTopology.Position(EventPathWorld.DIM,0,64,-100);
+        var faces=List.of(Direction.WEST,Direction.NORTH,Direction.SOUTH,Direction.EAST);
+        var ports=new ArrayList<PhysicalFluidTopology.Port>();
+        for(var n:BoilerCut.Nozzle.values())ports.add(new PhysicalFluidTopology.Port(node,faces.get(n.ordinal()),n.port));
+        long id=world.placeBoiler(node,ports,com.wormzjl.icheme.science.fluid.network.VesselGeometry.prism(1,1),
+                new FluidDeviceSpec.Boiler(20,2e6,FluidDeviceSpec.Heater.SOLID,10e5,10.2e5,3000e-6,.9));
+        world.runTo(world.ledger.onlineTick()+20);
+        var list=world.model.components();int water=list.indexOf("Water");
+        double[] feed=new double[list.size()],held=new double[list.size()],feedSalt=new double[list.size()],heldSalt=new double[list.size()],heldHard=new double[list.size()];
+        feed[water]=300;feedSalt[water]=.0006;held[water]=32000;heldSalt[water]=1.7;heldHard[water]=1.1;
+        var none=com.wormzjl.icheme.science.fluid.state.SolidInventory.EMPTY;
+        var unit=BoilerUnit.empty(id,list.size())
+                .with(BoilerCut.Nozzle.FEEDWATER,new DesalterUnit.Held(new com.wormzjl.icheme.science.plant.column.ColumnCycle.Account(feed,-1.1e7),none,new AccountTags(new TreeMap<>(Map.of("dissolved_salts",feedSalt)))))
+                .withContents(new DesalterUnit.Held(new com.wormzjl.icheme.science.plant.column.ColumnCycle.Account(held,-1.0e9),none,new AccountTags(new TreeMap<>(Map.of("dissolved_salts",heldSalt,"hardness",heldHard)))))
+                .withScale(.25).withHeatLeft(1.5e6).withFuelStack("{count:5,id:\"minecraft:coal\"}");
+        world.ledger.boiler(unit);
+    }
+    /**
+     * A tower's makeup and blowdown unit (facts schema 37 appended, steam generation batch WP7): its four hidden port devices
+     * in the port lane beside the basin, and accounts that hold makeup water with its hardness and blowdown water with its
+     * dissolved salts. The image {@code schema-37-towers} holds it.
+     */
+    private static void towerUnit(EventPathWorld world,long basin) {
+        var ids=new long[4];var faces=List.of(Direction.EAST,Direction.WEST,Direction.EAST,Direction.WEST);var kinds=List.of(Kind.VOID,Kind.GENERATOR,Kind.VOID,Kind.GENERATOR);
+        for(int k=0;k<4;k++) {
+            long id=world.ledger.nextIdentity();var cell=new PhysicalFluidTopology.Position(EventPathWorld.DIM,60+k,64,0).withLane(PhysicalFluidTopology.PORT_LANE);
+            var device=PhysicalFluidTopology.Device.builder(id,cell,kinds.get(k),faces.get(k),new com.wormzjl.icheme.science.fluid.network.PipeResistance.Geometry(1,.1,com.wormzjl.icheme.science.fluid.network.PipeResistance.DEFAULT_ROUGHNESS_METRES,0),com.wormzjl.icheme.science.fluid.network.FlowControl.ControlValve.converter())
+                    .ports(List.of(new PhysicalFluidTopology.Port(cell,faces.get(k),PassiveNetwork.PhasePort.BULK))).build();
+            world.registry.submit(List.of(new WorldTopologyLedger.Edit(id,new WorldTopologyLedger.Registration(device,new FluidDeviceSpec(1,298.15,k%2==0?TowerCut.VOID_PRESSURE:TowerCut.GENERATOR_PRESSURE,FluidDeviceSpec.water(CATALOG).composition()),0))),id+1,null);
+            ids[k]=id;
+        }
+        world.runTo(world.ledger.onlineTick()+20);
+        var list=world.model.components();int water=list.indexOf("Water");var none=com.wormzjl.icheme.science.fluid.state.SolidInventory.EMPTY;
+        double[] makeup=new double[list.size()],hard=new double[list.size()],out=new double[list.size()],salt=new double[list.size()];
+        makeup[water]=2500;hard[water]=.005;out[water]=1200;salt[water]=.012;
+        var unit=TowerUnit.empty(basin,ids[0],ids[1],ids[2],ids[3],list.size())
+                .with(TowerUnit.Account.MAKEUP,new DesalterUnit.Held(new com.wormzjl.icheme.science.plant.column.ColumnCycle.Account(makeup,-7.1e7),none,new AccountTags(new TreeMap<>(Map.of("hardness",hard)))))
+                .with(TowerUnit.Account.OUT,new DesalterUnit.Held(new com.wormzjl.icheme.science.plant.column.ColumnCycle.Account(out,-3.4e7),none,new AccountTags(new TreeMap<>(Map.of("dissolved_salts",salt)))));
+        world.ledger.tower(unit);
+    }
+    /** The tower units (facts schema 37, WP7): by unit, its four ports, then each account in order, its moles, energy and tags by id. */
+    private static String towerUnits(WorldTopologyLedger.Snapshot world) {
+        var text=new StringBuilder();
+        for(var u:new TreeMap<>(world.towers()).values()) {
+            if(text.length()>0)text.append(';');
+            text.append(u.id()).append('=').append(u.makeupIn()).append(',').append(u.makeupGive()).append(',').append(u.blowdownTake()).append(',').append(u.blowdownOut());
+            for(var h:u.accounts())text.append('|').append(Arrays.toString(h.account().moles())).append('@').append(h.account().energy()).append(h.tags()==null?"":h.tags().totals().toString());
+        }
+        return text.toString();
+    }
+    /** Each tower's blowdown target, kg/kg, by vessel (facts schema 37 appended, steam generation batch WP7). The image {@code schema-37-towers} holds one at 800 mg/kg. */
+    private static String towers(WorldTopologyLedger.Snapshot world) {
+        var text=new StringBuilder();
+        for(var r:new TreeMap<>(world.active()).values())if(r.spec().tower()!=null){if(text.length()>0)text.append(';');text.append(r.device().id()).append('=').append(r.spec().towerTarget());}
+        return text.toString();
+    }
+    /**
+     * The boiler units (facts schema 37, WP3): by unit, each account in nozzle order then the contents, its moles, energy and tags
+     * by id, then its scale and heat left, and (WP4) its slot where it holds one.
+     */
+    private static String boilers(WorldTopologyLedger.Snapshot world) {
+        var text=new StringBuilder();
+        for(var e:new TreeMap<>(world.boilers()).entrySet()) {
+            if(text.length()>0)text.append(';');
+            text.append(e.getKey()).append('=');
+            var holdings=e.getValue().holdings();
+            for(int k=0;k<holdings.size();k++) {
+                var h=holdings.get(k);
+                if(k>0)text.append('|');
+                text.append(Arrays.toString(h.account().moles())).append('@').append(h.account().energy()).append(h.tags()==null?"":h.tags().totals().toString());
+            }
+            text.append('/').append(e.getValue().scaleKg()).append('/').append(e.getValue().heatLeft());
+            if(e.getValue().fuelStack()!=null)text.append("/fuel=").append(e.getValue().fuelStack());
+            var b=world.active().get(e.getKey());
+            if(b!=null)text.append('/').append(b.spec().boiler());
+        }
+        return text.toString();
     }
     /** The substations' buffer units (facts schema 37, brief 18): by identity, its origin and its rated power, W. */
     private static String buffers(WorldTopologyLedger.Snapshot world) {
@@ -1350,7 +1438,7 @@ class FluidFactsCompatTest {
 
     private static final Path CORPUS=Path.of("src/test/resources/compat/fluid");
     /** The newest corpus image: this build's facts schema with every section and name appended to it so far (the grid rack's, last). */
-    private static final String NEWEST="schema-37-grid";
+    private static final String NEWEST="schema-37-towers";
     /** A package label for hand-written facts rows. */
     private static final String CORPUS_PACKAGE="icheme:tjl20_methane_nitrogen";
     /** A batch still's facts (schema 16) survive an exact load and a facts-only rebuild, every field as saved. */
@@ -1365,6 +1453,8 @@ class FluidFactsCompatTest {
         for(var restored:List.of(load(saved,key->key.on(model),CATALOG),load(edited(saved,tag->tag.putInt("StateFormat",Integer.MAX_VALUE)),key->key.on(model),CATALOG))){
             var towers=restored.world().orElseThrow().active().values().stream().map(r->r.spec().tower()).filter(java.util.Objects::nonNull).toList();
             assertEquals(List.of(CoolingTower.induced(8,2,3,2).withControl(CoolingTower.Mode.TARGET_TEMPERATURE,.4,299)),towers);
+            // WP7 of the steam generation batch: the blowdown target rides with the tower's controls.
+            assertEquals(List.of(800e-6),restored.world().orElseThrow().active().values().stream().filter(r->r.spec().tower()!=null).map(r->r.spec().towerTarget()).toList(),restored.route()+": the blowdown target");
         }
     }
 
@@ -1598,7 +1688,7 @@ class FluidFactsCompatTest {
      * into the corpus. A section appended to the current schema adds an image beside it and leaves it as it was (rules/saves.md:
      * a facts change adds a corpus image): {@code schema-37-buffers} holds the buffer units (control system brief 18), and
      * {@code schema-37}, written before them, reads none; {@code schema-37-grid} holds a grid rack's seam lanes (registry
-     * lanes 16 and 17) and its frame {@code GRID}. The newest image ({@link #NEWEST}) must exist.
+    private static final String NEWEST="schema-37-towers";
      */
     @Test void everyCorpusImageRebuildsFromItsFactsToItsRecordedTotals() throws IOException {
         assertTrue(NEWEST.equals("schema-"+FluidFacts.SCHEMA)||NEWEST.startsWith("schema-"+FluidFacts.SCHEMA+"-"),"the newest corpus image "+NEWEST+" is of facts schema "+FluidFacts.SCHEMA);
@@ -1644,6 +1734,13 @@ class FluidFactsCompatTest {
                 assertEquals(expected.getProperty("desalters",""),desalters(ledger),folder+": desalter units");
                 // An image written before the buffers section (control system brief 18) reads no buffer unit.
                 assertEquals(expected.getProperty("buffers",""),buffers(ledger),folder+": buffer units");
+                // An image written before the boilers section (steam generation batch, WP3) reads no boiler unit.
+                assertEquals(expected.getProperty("boilers",""),boilers(ledger),folder+": boiler units");
+                // An image written before the towers' blowdown target (steam generation batch, WP7) reads the default, 550 mg/kg, on every tower.
+                // An image written before the tower units (steam generation batch, WP7) reads none.
+                assertEquals(expected.getProperty("towerUnits",""),towerUnits(ledger),folder+": tower units");
+                if(expected.getProperty("towers")!=null)assertEquals(expected.getProperty("towers"),towers(ledger),folder+": tower blowdown targets");
+                else for(var r:ledger.active().values())if(r.spec().tower()!=null)assertEquals(com.wormzjl.icheme.science.fluid.network.TowerLaws.TDS_DEFAULT,r.spec().towerTarget(),folder+": tower "+r.device().id()+" reads the default target");
                 long vessels=rebuilt.checkpoint().islands().stream().flatMap(e->e.snapshot().graph().reservoirs().stream()).filter(n->n.kind()==PassiveNetwork.NodeKind.RESERVOIR).count();
                 assertEquals(Long.parseLong(expected.getProperty("rigid","0")),rigid(rebuilt.checkpoint()),folder+": rigid vessels");
                 assertEquals(expected.getProperty("vacuumPumps",""),vacuumPumps(ledger),folder+": vacuum pumps");
@@ -1684,6 +1781,9 @@ class FluidFactsCompatTest {
         props.setProperty("demisters",Long.toString(demisters(loaded.world().orElseThrow())));
         props.setProperty("desalters",desalters(loaded.world().orElseThrow()));
         props.setProperty("buffers",buffers(loaded.world().orElseThrow()));
+        props.setProperty("boilers",boilers(loaded.world().orElseThrow()));
+        props.setProperty("towers",towers(loaded.world().orElseThrow()));
+        props.setProperty("towerUnits",towerUnits(loaded.world().orElseThrow()));
         props.setProperty("vessels",Long.toString(contents(loaded.checkpoint()).values().stream().filter(v->v instanceof PassiveNetwork.Inventory).count()));
         props.setProperty("rigid",Long.toString(rigid(loaded.checkpoint())));
         props.setProperty("vacuumPumps",vacuumPumps(loaded.world().orElseThrow()));

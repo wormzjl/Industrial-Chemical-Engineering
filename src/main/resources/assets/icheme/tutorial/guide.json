@@ -38,7 +38,15 @@
     "cascade": "control/cascade",
     "faceplate": "control/console",
     "channel": "control/analyser",
-    "display_wall": "control/wall"
+    "display_wall": "control/wall",
+    "hardness": "steam/water",
+    "saturation": "steam/steam",
+    "blowdown": "steam/blowdown",
+    "cycles": "steam/blowdown",
+    "scale": "steam/scale",
+    "condensate": "steam/scale",
+    "superheat": "steam/superheat",
+    "makeup": "steam/towers"
   },
   "chapters": [
     {
@@ -142,6 +150,21 @@
         { "id": "limit", "media": "card:limit", "check": "server", "criterion": "column_state" },
         { "id": "products", "check": "server", "criterion": "column_state" },
         { "id": "end", "media": "read" }
+      ]
+    },
+    {
+      "id": "steam",
+      "photos": [ "start" ],
+      "steps": [
+        { "id": "water", "media": "card:water" },
+        { "id": "boiler", "media": "page:equipment_shell_boiler", "check": "server", "criterion": "equipment_built" },
+        { "id": "steam", "check": "server", "criterion": "boiler_state" },
+        { "id": "blowdown", "media": "card:blowdown" },
+        { "id": "scale", "media": "read" },
+        { "id": "kettle", "media": "page:equipment_kettle" },
+        { "id": "superheat", "media": "read" },
+        { "id": "towers", "media": "read" },
+        { "id": "condensate", "media": "read" }
       ]
     },
     {

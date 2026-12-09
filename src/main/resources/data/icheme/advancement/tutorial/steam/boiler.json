@@ -1,0 +1,30 @@
+{
+  "parent": "icheme:tutorial/steam/water",
+  "display": {
+    "icon": {
+      "id": "icheme:field_guide",
+      "count": 1
+    },
+    "title": {
+      "translate": "tutorial.icheme.advancement.steam.boiler"
+    },
+    "description": {
+      "translate": "tutorial.icheme.advancement.steam.boiler.description"
+    },
+    "show_toast": false,
+    "announce_to_chat": false
+  },
+  "criteria": {
+    "boiler": {
+      "trigger": "icheme:equipment_built",
+      "conditions": {
+        "kind": "SHELL_BOILER"
+      }
+    }
+  },
+  "requirements": [
+    [
+      "boiler"
+    ]
+  ]
+}

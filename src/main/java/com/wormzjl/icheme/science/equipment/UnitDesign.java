@@ -329,6 +329,7 @@ public abstract class UnitDesign {
         DESIGNS.put(Kind.FLUID_CONVERTER, new ConverterDesign(false));
         DESIGNS.put(Kind.GAS_CONVERTER, new ConverterDesign(true));
         DESIGNS.put(Kind.PLUNGER_PUMP, new PlungerPumpDesign());
+        DESIGNS.put(Kind.SHELL_BOILER, new ShellBoilerDesign());
     }
 
     /** The design of a designed kind ({@link Kind#designed()}): a storage vessel's or a unit's. */

@@ -242,7 +242,7 @@ class CrossflowEquipmentTest {
                         .writeDesign(tag, design);
                 var image = new CompoundTag();
                 image.put("Saved", tag);
-                image.putString("Expected", design.toString());
+                image.putString("Expected", design.toString().replace(", boilerHeater=SOLID]", "]").replace(", service=REBOILER]", "]"));
                 lines.add(image.toString());
             }
             var written = java.nio.file.Path.of("build/compat/constructor/designs-1.snbt");
@@ -265,7 +265,7 @@ class CrossflowEquipmentTest {
                         .writeDesign(tag, design);
                 var image = new CompoundTag();
                 image.put("Saved", tag);
-                image.putString("Expected", design.toString());
+                image.putString("Expected", design.toString().replace(", boilerHeater=SOLID]", "]").replace(", service=REBOILER]", "]"));
                 lines.add(image.toString());
             }
             var written = java.nio.file.Path.of("build/compat/constructor/designs-2.snbt");
@@ -279,7 +279,9 @@ class CrossflowEquipmentTest {
                 var read =
                         com.wormzjl.icheme.world.level.block.entity.EquipmentConstructorBlockEntity
                                 .readDesign(image.getCompound("Saved"), fresh, repair -> fail(repair));
-                assertEquals(image.getString("Expected"), read.toString(), file.toString());
+                // A shape without a steam service (shape fields 20) or an operating pressure (shape fields 19) prints as it did
+                // before the field.
+                assertEquals(image.getString("Expected"), read.toString().replace(", boilerHeater=SOLID]", "]").replace(", service=REBOILER]", "]").replace(", operatingPressure=0.0]", "]"), file.toString());
             }
     }
 }

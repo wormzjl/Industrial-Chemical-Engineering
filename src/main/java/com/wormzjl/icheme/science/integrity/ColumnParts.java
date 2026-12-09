@@ -68,11 +68,17 @@ public final class ColumnParts {
      * {@code sulfur} and {@code acid} kg per kg of each compound from its tags (null: the standard's static values), and its
      * ion accounts and caustic, mol, signed (a debt below 0). A feed ({@link Stream#FEED}, WP7g) also carries its flash at
      * its temperature and pressure: {@code oil} its liquid oil's moles and {@code aqueous} its free water's (null: none, a
-     * feed all vapour); every other product leaves both null.
+     * feed all vapour); every other product leaves both null. {@code hardness}: its water's hardness, mol (batch
+     * 2026-12-04-steam-generation, plan 3.1a: bicarbonate alkalinity in the pH; 0 where the product carries none).
      */
     public record Product(Stream port, int index, double[] moles, double kelvin, double pascal, double[] sulfur, double[] acid,
-                          double acidIon, double baseIon, double caustic, double[] oil, double[] aqueous) {
+                          double acidIon, double baseIon, double caustic, double[] oil, double[] aqueous, double hardness) {
         public Product { Objects.requireNonNull(port); Objects.requireNonNull(moles); }
+        /** A product without hardness. */
+        public Product(Stream port, int index, double[] moles, double kelvin, double pascal, double[] sulfur, double[] acid,
+                       double acidIon, double baseIon, double caustic, double[] oil, double[] aqueous) {
+            this(port, index, moles, kelvin, pascal, sulfur, acid, acidIon, baseIon, caustic, oil, aqueous, 0);
+        }
         /** A product with its tags and no flash. */
         public Product(Stream port, int index, double[] moles, double kelvin, double pascal, double[] sulfur, double[] acid,
                        double acidIon, double baseIon, double caustic) { this(port, index, moles, kelvin, pascal, sulfur, acid, acidIon, baseIon, caustic, null, null); }
@@ -155,7 +161,7 @@ public final class ColumnParts {
         var oil = p.oil() == null ? new double[n] : p.oil();
         var aqueous = p.aqueous() == null ? new double[n] : p.aqueous();
         return standard.digest(p.moles(), p.kelvin(), p.pascal(), oil, aqueous, p.sulfur(), p.acid(), constant(kw, p.kelvin()),
-                p.acidIon(), p.baseIon(), p.caustic());
+                p.acidIon(), p.baseIon(), p.caustic(), p.hardness());
     }
 
     /**
@@ -198,7 +204,7 @@ public final class ColumnParts {
         var aqueous = new double[oil.length];
         if (water >= 0) { aqueous[water] = oil[water]; oil[water] = 0; }
         return standard.digest(p.moles(), p.kelvin(), pascal, oil, aqueous, p.sulfur(), p.acid(), constant(kw, p.kelvin()),
-                p.acidIon(), p.baseIon(), p.caustic());
+                p.acidIon(), p.baseIon(), p.caustic(), p.hardness());
     }
 
     /**
@@ -208,9 +214,9 @@ public final class ColumnParts {
     private static CorrosionDigest digest(CorrosionStandard standard, Product[] products, double[] weights, double[] moles, double kelvin, double pascal,
                                           double[] oil, double[] aqueous, DoubleUnaryOperator kw, double reflux, Product distillate) {
         int n = moles.length;
-        double acidIon = 0, baseIon = 0, caustic = 0;
+        double acidIon = 0, baseIon = 0, caustic = 0, hardness = 0;
         boolean contents = false;
-        for (var p : products) if (p != null) { acidIon += p.acidIon(); baseIon += p.baseIon(); caustic += p.caustic(); contents |= p.sulfur() != null || p.acid() != null; }
+        for (var p : products) if (p != null) { acidIon += p.acidIon(); baseIon += p.baseIon(); caustic += p.caustic(); hardness += p.hardness(); contents |= p.sulfur() != null || p.acid() != null; }
         double[] sulfur = null, acid = null;
         if (contents) {
             sulfur = new double[n]; acid = new double[n];
@@ -228,7 +234,7 @@ public final class ColumnParts {
             }
             for (int c = 0; c < n; c++) if (mass[c] > 0) { sulfur[c] /= mass[c]; acid[c] /= mass[c]; }
         }
-        return standard.digest(moles, kelvin, pascal, oil, aqueous, sulfur, acid, constant(kw, kelvin), acidIon, baseIon, caustic);
+        return standard.digest(moles, kelvin, pascal, oil, aqueous, sulfur, acid, constant(kw, kelvin), acidIon, baseIon, caustic, hardness);
     }
 
     private static double constant(DoubleUnaryOperator kw, double kelvin) {

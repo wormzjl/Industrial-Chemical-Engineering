@@ -1,0 +1,137 @@
+package com.wormzjl.icheme.fluid.gametest;
+
+import com.wormzjl.icheme.IChemE;
+import com.wormzjl.icheme.registry.ModBlocks;
+import com.wormzjl.icheme.runtime.fluid.BoilerCut;
+import com.wormzjl.icheme.runtime.fluid.EquipmentAlarm;
+import com.wormzjl.icheme.runtime.fluid.FluidDeviceSpec;
+import com.wormzjl.icheme.runtime.fluid.FluidWorldAuthority;
+import com.wormzjl.icheme.runtime.fluid.ShellBoilers;
+import com.wormzjl.icheme.science.equipment.EquipmentShape;
+import com.wormzjl.icheme.science.equipment.EquipmentShape.Kind;
+import com.wormzjl.icheme.science.equipment.EquipmentShape.Role;
+import com.wormzjl.icheme.science.equipment.ShapeRasterizer;
+import com.wormzjl.icheme.science.equipment.UnitDesign;
+import com.wormzjl.icheme.science.material.MaterialRuntime;
+import com.wormzjl.icheme.world.level.block.EquipmentStructure.Vessel;
+import net.minecraft.core.BlockPos;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+import java.util.EnumMap;
+import java.util.Map;
+
+/**
+ * A shell boiler in a world (steam generation batch, WP4): the smallest drum (1.2 m by 3 m) with a fuel burner placed as a
+ * structure, so it registers through {@link FluidWorldAuthority} as a boiler unit with its shape's facts
+ * ({@link ShellBoilers#boiler}) and its four nozzles compile as the unit's port nodes, each on the line piped to it: the
+ * FEEDWATER from water at 105 °C and 20 bar, the VAPOUR_OUTLET to a void at 5 bar, the DRAIN (the bottom blowdown) to a void
+ * at the ambient, the FUEL from methane at 3 bar. The drum is no island node; the feedwater fills it and the burner fires on
+ * the methane its FUEL line brings, with no NO_FUEL and no account overdrawn. The empty drum fills at the feed's bound, twice
+ * its capacity (0.44 MW over about 2.4 MJ/kg: 0.37 kg/s), and the burner stays off under BOIL_DRY until the water passes
+ * LOW_LOW, half the level volume (about 1.3 m³): about 18 000 ticks. It then waits for steam booked into the void at the
+ * steam line's far end (batch review F1: the boiler's own batch once compiled that line's island with no water, and it held),
+ * so the test waits up to 80 000.
+ */
+@GameTestHolder("icheme_fluid_test")
+@PrefixGameTestTemplate(false)
+public final class ShellBoilerGameTests {
+    private ShellBoilerGameTests() {}
+
+    @GameTest(template = "empty", timeoutTicks = 80000, batch = "shell-boiler")
+    public static void aFuelFiredShellBoilerRegistersAsABoilerUnitAndFires(GameTestHelper helper) {
+        var plant = AssemblyGameTests.plant(helper);
+        var world = plant.world;
+        var water = FluidDeviceSpec.water(MaterialRuntime.active()).composition();
+        var design = UnitDesign.of(Kind.SHELL_BOILER);
+        double size = design.minSize();int length = design.defaultLength(size);
+        var shape = EquipmentShape.unit(Kind.SHELL_BOILER, size, length, EquipmentShape.Heading.NORTH, 0).withBoilerHeater(EquipmentShape.BoilerHeater.FUEL);
+        String[] failure = {null};
+        Vessel[] boiler = {null};
+        long[] id = {0};
+        var ends = new EnumMap<BoilerCut.Nozzle, BlockPos>(BoilerCut.Nozzle.class);
+        // The steam booked into the steam line's far void, mol, by accepted interval (a void's boundary moles are below 0 going in).
+        double[] steam = {0};long[] steamEnd = {0};var seen = new java.util.HashMap<Long, Long>();
+        world.observe((changed, timings) -> {
+            if (steamEnd[0] == 0) return;
+            for (var snapshot : changed) {
+                var timing = timings.get(snapshot.id());
+                if (timing == null || !timing.accepted() || snapshot.lastResult().isEmpty() || seen.getOrDefault(snapshot.id(), -1L) >= timing.sequence()) continue;
+                seen.put(snapshot.id(), timing.sequence());
+                for (var b : snapshot.lastResult().get().boundaries()) if (b.nodeId() == steamEnd[0]) for (double n : b.moles()) steam[0] -= n;
+            }
+        });
+        try {
+            plant.hold();
+            boiler[0] = plant.place(shape, 0, 3, 0);
+            var b = boiler[0];
+            ends.put(BoilerCut.Nozzle.FEEDWATER, KettleSteamGameTests.line(plant, b, Role.FEEDWATER, ModBlocks.FLUID_GENERATOR.get().defaultBlockState()));
+            ends.put(BoilerCut.Nozzle.STEAM, KettleSteamGameTests.line(plant, b, Role.VAPOUR_OUTLET, ModBlocks.FLUID_VOID.get().defaultBlockState()));
+            ends.put(BoilerCut.Nozzle.BLOWDOWN, KettleSteamGameTests.line(plant, b, Role.DRAIN, ModBlocks.FLUID_VOID.get().defaultBlockState()));
+            ends.put(BoilerCut.Nozzle.FUEL, KettleSteamGameTests.line(plant, b, Role.FUEL, ModBlocks.FLUID_GENERATOR.get().defaultBlockState()));
+            KettleSteamGameTests.generator(plant, ends.get(BoilerCut.Nozzle.FEEDWATER), 378.15, 20e5, water);
+            KettleSteamGameTests.sink(plant, ends.get(BoilerCut.Nozzle.STEAM), 5e5, water);
+            steamEnd[0] = KettleSteamGameTests.id(plant, ends.get(BoilerCut.Nozzle.STEAM));
+            KettleSteamGameTests.sink(plant, ends.get(BoilerCut.Nozzle.BLOWDOWN), 101_325, water);
+            KettleSteamGameTests.generator(plant, ends.get(BoilerCut.Nozzle.FUEL), 298.15, 3e5, ReliefFlareGameTests.methane());
+        } catch (RuntimeException e) {
+            failure[0] = "build: " + e.getMessage();
+            IChemE.LOGGER.error("shell_boiler build failed", e);
+        }
+        helper.startSequence()
+                .thenWaitUntil(() -> {
+                    if (failure[0] != null) return;
+                    var cell = ShapeRasterizer.fluidCell(boiler[0].shape());
+                    var node = boiler[0].origin().offset(cell.x(), cell.y(), cell.z());
+                    var held = world.at(plant.position(node)).orElse(null);
+                    helper.assertTrue(held != null && held.spec().boiler() != null, "Waiting for the boiler's registration");
+                    id[0] = held.device().id();
+                })
+                .thenExecute(() -> {
+                    if (failure[0] != null) return;
+                    var facts = world.registrations().get(id[0]).spec().boiler();
+                    if (!facts.equals(ShellBoilers.boiler(shape))) failure[0] = "the boiler facts are not the shape's: " + facts;
+                    else if (facts.heater() != FluidDeviceSpec.Heater.FUEL) failure[0] = "the heater is not the burner: " + facts.heater();
+                })
+                .thenWaitUntil(() -> {
+                    if (failure[0] != null) return;
+                    for (var nozzle : BoilerCut.Nozzle.values()) {
+                        Long port = world.portIslandOf(BoilerCut.identity(id[0], nozzle, true));
+                        Long line = world.islandOf(KettleSteamGameTests.id(plant, ends.get(nozzle)));
+                        helper.assertTrue(port != null && port.equals(line), "Waiting for the " + nozzle + " port node on its line: port " + port + ", line " + line);
+                    }
+                })
+                .thenWaitUntil(() -> {
+                    if (failure[0] != null) return;
+                    var reading = world.boilers().operation().reading(id[0]);
+                    helper.assertTrue(reading != null && reading.feed() > 0 && reading.firing() > 0,
+                            "Waiting for the feedwater and the firing: " + (reading == null ? "no cycle" : KettleSteamGameTests.line(reading)));
+                })
+                .thenExecute(() -> {
+                    if (failure[0] != null) return;
+                    var reading = world.boilers().operation().reading(id[0]);
+                    IChemE.LOGGER.info("shell_boiler tick={} {}", plant.level.getGameTime(), KettleSteamGameTests.line(reading));
+                    if (world.islandOf(id[0]) != null) failure[0] = "the drum compiled a node: island " + world.islandOf(id[0]);
+                    else if (reading.alarms().contains(EquipmentAlarm.NO_FUEL)) failure[0] = "the burner had no fuel: " + KettleSteamGameTests.line(reading);
+                    else if (world.boilers().overdrawn() != 0 || world.boilers().clamped() != 0) failure[0] = "an account was overdrawn";
+                })
+                .thenWaitUntil(() -> {
+                    if (failure[0] != null) return;
+                    var line = world.view(steamEnd[0]).status();
+                    if (line != null && line.startsWith("HELD")) {failure[0] = "the steam line holds: " + line;return;}
+                    helper.assertTrue(steam[0] > 0, "Waiting for steam at the steam line's far end: " + steam[0] + " mol, " + KettleSteamGameTests.line(world.boilers().operation().reading(id[0])));
+                })
+                .thenExecute(() -> {
+                    IChemE.LOGGER.info("shell_boiler steam_booked_mol={}", steam[0]);
+                    world.observe(null);plant.remove();
+                })
+                .thenWaitUntil(() -> helper.assertTrue(plant.removed(), "Waiting for the boiler and its lines to leave"))
+                .thenExecute(() -> {
+                    plant.release();
+                    if (failure[0] != null) helper.fail(failure[0]);
+                })
+                .thenSucceed();
+    }
+}

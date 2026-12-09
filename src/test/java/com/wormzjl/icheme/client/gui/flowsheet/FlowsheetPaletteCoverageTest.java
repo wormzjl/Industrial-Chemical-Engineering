@@ -124,8 +124,8 @@ class FlowsheetPaletteCoverageTest {
         var induced = UnitDoors.door(x, "induced", new Door.View());
         var natural = UnitDoors.door(x, "natural", new Door.View());
         assertEquals(Set.of("name", CoolingTowerUnit.TEMPERATURE, CoolingTowerUnit.CELL_WIDTH, CoolingTowerUnit.FILL_DEPTH,
-                CoolingTowerUnit.COLUMNS, CoolingTowerUnit.ROWS), induced.values().keySet());
-        assertEquals(Set.of("name", CoolingTowerUnit.DIAMETER), natural.values().keySet());
+                CoolingTowerUnit.COLUMNS, CoolingTowerUnit.ROWS, CoolingTowerUnit.TDS), induced.values().keySet());
+        assertEquals(Set.of("name", CoolingTowerUnit.DIAMETER, CoolingTowerUnit.TDS), natural.values().keySet());
         assertEquals("25.0", induced.values().get(CoolingTowerUnit.TEMPERATURE));
         assertTrue(texts.missing.isEmpty(), texts.missing.toString());
 

@@ -577,7 +577,7 @@ public final class PhysicalFluidTopology {
     private static OutletValve cutNozzle(Device device,Position cell,Direction face,Map<Long,List<OutletValve>> outlets) {
         var valves=outlets.get(device.id);if(valves==null||device.kind!=TopologyCompiler.Kind.RESERVOIR)return null;
         var valve=builtIn(device,cell,face,valves);
-        return valve==null||DesalterCut.Nozzle.of(valve.port(),valve.index())==null?null:valve;
+        return valve==null||valve.slot()<0?null:valve;
     }
 
     private record CutConnection(long node, boolean inlet, FlowControl.Valve law) {}
@@ -587,11 +587,10 @@ public final class PhysicalFluidTopology {
             Map<Long, Relief> reliefs, Map<Long, List<OutletValve>> outlets) {
         var valve = cutNozzle(device, cell, face, outlets);
         if (valve != null) {
-            var nozzle = DesalterCut.Nozzle.of(valve.port(), valve.index());
-            return new CutConnection(DesalterCut.identity(device.id, nozzle, true), nozzle.inlet, FlowControl.ControlValve.port());
+            return new CutConnection(UnitPorts.identity(device.id, valve.slot(), true), valve.inlet(), FlowControl.ControlValve.port());
         }
         if (guards(device, cell, face, reliefs) && unitVessel(device, outlets))
-            return new CutConnection(DesalterCut.reliefPort(device.id), false, new FlowControl.PressureValve(reliefs.get(device.id).pressure()));
+            return new CutConnection(UnitPorts.reliefPort(device.id), false, new FlowControl.PressureValve(reliefs.get(device.id).pressure()));
         return null;
     }
     /**
@@ -601,9 +600,10 @@ public final class PhysicalFluidTopology {
      */
     static boolean unitVessel(Device device,Map<Long,List<OutletValve>> outlets) {
         var valves=outlets.get(device.id);if(valves==null||device.kind!=TopologyCompiler.Kind.RESERVOIR)return false;
-        var seen=java.util.EnumSet.noneOf(DesalterCut.Nozzle.class);
-        for(var valve:valves){var nozzle=DesalterCut.Nozzle.of(valve.port(),valve.index());if(nozzle!=null)seen.add(nozzle);}
-        return seen.size()==DesalterCut.Nozzle.values().length;
+        // Every slot of a cut unit (a desalter's four nozzles, a boiler's four; steam generation batch, WP3).
+        var seen=new java.util.HashSet<Integer>();
+        for(var valve:valves)if(valve.slot()>=0)seen.add(valve.slot());
+        return seen.size()==UnitPorts.SLOTS;
     }
     /** Books link {@code link} as the outlet of {@code device}'s built-in valve where it leaves {@code cell} towards {@code face} ({@link #guardLaw}); false where none does. */
     private static boolean guard(Device device,Position cell,Direction face,Map<Long,Relief> reliefs,Map<Long,List<OutletValve>> outlets,long link,Map<Long,Long> links,Map<Long,FlowControl.Valve> laws,Set<Long> piped,Set<Long> inward) {
@@ -691,8 +691,15 @@ public final class PhysicalFluidTopology {
      * from the vessel, as a pressure safety valve's run carries its valve ({@link Relief}), with the same far-end rules.
      * With nothing piped to the port there is no run and no valve.
      */
-    public record OutletValve(PassiveNetwork.PhasePort port,int index,FlowControl.Valve control,boolean inlet) {
-        public OutletValve{java.util.Objects.requireNonNull(port);java.util.Objects.requireNonNull(control);if(index<0)throw new IllegalArgumentException("Invalid port index");}
+    public record OutletValve(PassiveNetwork.PhasePort port,int index,FlowControl.Valve control,boolean inlet,int slot) {
+        public OutletValve{java.util.Objects.requireNonNull(port);java.util.Objects.requireNonNull(control);if(index<0||slot<-1||slot>=UnitPorts.SLOTS)throw new IllegalArgumentException("Invalid port index");}
+        /**
+         * A desalter's built-in valve on the {@code index}-th port of class {@code port}: its cut unit's nozzle slot is the
+         * desalter nozzle's ({@link DesalterCut.Nozzle}), -1 for none (steam generation batch, WP3: a boiler's valves state
+         * their slots).
+         */
+        public OutletValve(PassiveNetwork.PhasePort port,int index,FlowControl.Valve control,boolean inlet){this(port,index,control,inlet,desalterSlot(port,index));}
+        private static int desalterSlot(PassiveNetwork.PhasePort port,int index){var n=DesalterCut.Nozzle.of(port,index);return n==null?-1:n.ordinal();}
         /** The valve on the first port of class {@code port}, an outlet. */
         public OutletValve(PassiveNetwork.PhasePort port,FlowControl.Valve control){this(port,0,control,false);}
     }
@@ -853,7 +860,7 @@ public final class PhysicalFluidTopology {
             // reaches it (junction, PassiveNetwork.placeholderJunction).
             // A cut desalter's port node stands at the ambient too (DesalterCut.boundaries; batch 2026-11-26-desalter-unit, step
             // 5): its state is a pressure, never what its account gives, and it is its island's first boundary.
-            var first=boundaryStates.get(boundaries.getFirst());boolean ambient=first.empty()||DesalterCut.port(first.id())!=null||DesalterCut.reliefOwner(first.id())!=0;
+            var first=boundaryStates.get(boundaries.getFirst());boolean ambient=first.empty()||UnitPorts.owner(first.id())!=0;
             var boundarySeed=first.state();
             var seed=boundarySeed.solids().empty()?boundarySeed:boundarySeed.withSolids(com.wormzjl.icheme.science.fluid.state.SolidInventory.EMPTY);
             var reservoirs=new ArrayList<PassiveNetwork.Reservoir>();var indices=new HashMap<Long,Integer>();
@@ -897,7 +904,7 @@ public final class PhysicalFluidTopology {
                     int from=reliefStart?a:b,to=reliefStart?b:a;var fromPort=reliefStart?startPort:endPort;var farPort=reliefStart?endPort:startPort;
                     var valve=(FlowControl)guardLaws.get(guardedLink.id());
                     // The cut desalter has a prescribed pressure and no overpressure discharge account.
-                    int reliefCut = DesalterCut.reliefOwner(reservoirs.get(from).id()) != 0 ? 3 : 0;
+                    int reliefCut = UnitPorts.reliefOwner(reservoirs.get(from).id()) != 0 ? 3 : 0;
                     boolean farSink=far!=null&&(far.valvedSink()&&!far.flare()||far.kind==TopologyCompiler.Kind.RESERVOIR&&blanketLinks.contains(farLink.id()));
                     boolean farDriven=far!=null&&(far.stillOutlet()||far.actuator()&&outletLinks.contains(farLink.id()));
                     // A desalter's inlet valve (D7) passes into the vessel: its half runs from the middle junction to it.

@@ -92,6 +92,31 @@ final class SheetSizingTest {
         assertEquals(0, trials.solves());
     }
 
+    /** WP6: Send to block sends a pumparound's kettle in steam service (its shell a boiler unit); the reboiler's kettle stays a reboiler. */
+    @Test
+    void sendToBlockSendsAPumparoundKettleInSteamService() {
+        var choices = new ColumnComponents(ColumnComponents.Condenser.EXCHANGER, ColumnComponents.Pump.STANDARD,
+                List.of(ColumnComponents.Pump.STANDARD), true, true, ColumnComponents.Units.ONE).withCoolerKinds(List.of(ColumnComponents.CoolerKind.KETTLE));
+        var layout = new ColumnTrays(20, 10, List.of(), List.of(), List.of(new ColumnTrays.Pumparound(8, 6)), choices);
+        var params = new Params(JsonParser.parseString("""
+                {"stages":20,"feed_stage":10,"top_pressure":150000,"stage_drop":500,"condenser_temperature":330,"reflux":1.2,"reboiler_duty":2000000,
+                 "pumparounds":[{"id":"upper","draw_tray":8,"return_tray":6,"duty":-180000,"cooler":"kettle","steam_pressure":1000000}]}
+                """).getAsJsonObject());
+        var sheet = new Flowsheet(new Flowsheet.Basis(PACKAGE, "test", AXIS),
+                List.of(new Flowsheet.Unit("tower", "column", "T-201", 0, 0, params)), List.of(), FlowsheetSolver.Settings.DEFAULT);
+        var units = new LinkedHashMap<String, SheetSizing.SizedUnit>();
+        units.put("tower", new SheetSizing.SizedUnit(new ColumnSizing.Size(3, layout), Rating.NONE));
+        String cooler = SheetSizing.PumparoundMember.name("upper", SheetSizing.PumparoundMember.COOLER);
+        units.put("tower/" + cooler, new SheetSizing.SizedUnit(new ExchangerSizing.Size(true, 1, 1, 3), Rating.NONE));
+        units.put("tower/reboiler", new SheetSizing.SizedUnit(new ExchangerSizing.Size(true, 1, 2, 6), Rating.NONE));
+        var sent = SheetSizing.designs(sheet, new SheetSizing.Sized(Map.of(), units, List.of()));
+        var kettle = sent.stream().filter(d -> d.member().equals(cooler)).findFirst().orElseThrow();
+        var reboiler = sent.stream().filter(d -> d.member().equals("reboiler")).findFirst().orElseThrow();
+        assertEquals(EquipmentShape.Kind.KETTLE, kettle.shape().kind());
+        assertEquals(EquipmentShape.Service.STEAM_GENERATOR, kettle.shape().service(), "the pumparound's kettle in steam service");
+        assertEquals(EquipmentShape.Service.REBOILER, reboiler.shape().service(), "the reboiler's kettle stays a reboiler");
+    }
+
     @Test
     void sendToBlockKeepsTheDesignSpecificationsByAssemblySlot() {
         var choices = new ColumnComponents(ColumnComponents.Condenser.AIR_THEN_WATER, ColumnComponents.Pump.STANDARD,
@@ -175,6 +200,47 @@ final class SheetSizingTest {
         assertNull(applied.unit("shell").size(), "a tower's size is no fact");
     }
 
+    /**
+     * WP6 (plan section 3.5): a pumparound kettle is sized on the pumparound's curve against its drum's T_sat. A crude pumparound
+     * cooled from 280 to 220 °C raises 10 bar steam with its return 40 K over T_sat (179.9 °C [tab]) and 17 bar steam with it
+     * 16 K over (204.3 °C [tab]): the load's cold end is the return over the pool (read 0.5 K under T_sat), its approach no more,
+     * and both are positive, so the world's counterflow rows pass; the steam boiled carries the duty at the latent heat, and the
+     * kettle's flux row is read. Its draw over T_sat (100 and 76 K) passes the world's 20 K; its return over T_sat passes the
+     * plan's 20 K at 10 bar and misses it at 17 bar.
+     */
+    @Test
+    void aPumparoundKettleIsSizedOnItsCurveAgainstItsDrumsSaturation() {
+        on(() -> {
+            var oil = scaled(DRY_CRUDE, 1);
+            var hot = at(553.15, 40e5, oil);var cooled = at(493.15, 40e5, oil);
+            double[] ends = new double[2];int k = 0;
+            for (double pressure : new double[]{10e5, 17e5}) {
+                double saturation = MODEL.saturationTemperature(pressure);
+                var load = BlockSizing.kettle(THERMO, DesignBasis.DEFAULT, new MixtureViscosity.Workspace(), hot, cooled, pressure);
+                assertNotNull(load, "a kettle at " + pressure + " Pa");
+                assertTrue(load.kettle(), "a kettle's load");
+                assertEquals(493.15 - saturation + BlockSizing.POOL_BAND, load.coldEnd(), 1e-6, "the cold end is the return over the pool");
+                assertTrue(load.approach() > 0 && load.approach() <= load.coldEnd() + 1e-9, "the approach: " + load.approach());
+                assertEquals((hot.enthalpy() - cooled.enthalpy()) * DesignBasis.DEFAULT.designFlow(), load.duty(), 1e-9 * load.duty(), "the duty is the pumparound's");
+                assertTrue(Double.isFinite(load.needed()) && load.needed() > 0, "a surface: " + load.needed());
+                var rating = ExchangerSizing.rate(load, ExchangerSizing.auto(load).size());
+                assertTrue(rating.readings().stream().anyMatch(r -> r.limit() == Limit.KETTLE_FLUX), "the flux row is read");
+                // The kettle's two rows: the draw over T_sat, where the world's kettle takes any heat, and the return over it.
+                var rows = BlockSizing.kettleRows(new SheetSizing.SizedUnit(ExchangerSizing.auto(load).size(), rating), hot, cooled, saturation).rating();
+                var draw = rows.reading(Limit.KETTLE_DRAW_APPROACH);var back = rows.reading(Limit.KETTLE_RETURN_APPROACH);
+                assertEquals(553.15 - saturation, draw.value(), 1e-9);
+                assertTrue(draw.met(), "the draw stands more than the world's 5 K over T_sat");
+                assertEquals(493.15 - saturation, back.value(), 1e-9);
+                assertEquals(pressure < 15e5, back.met(), "the return over T_sat against the 20 K design approach: met at 10 bar, not at 17 bar (the world's kettle still takes part of it there)");
+                System.out.printf(java.util.Locale.ROOT, "WP6_KETTLE_SIZING p=%.0f Pa tsat=%.2f K cold_end=%.2f K approach=%.2f K needed=%.1f m2%n", pressure, saturation, load.coldEnd(), load.approach(), load.needed());
+                ends[k++] = load.coldEnd();
+            }
+            assertEquals(40.7, ends[0], 1.5, "10 bar: the return 40 K over T_sat");
+            assertEquals(16.3, ends[1], 1.5, "17 bar: the return 16 K over T_sat");
+            return null;
+        });
+    }
+
     private static double[] dryCrude() {
         var crude = com.wormzjl.icheme.science.material.TiaJuanaTestCatalog.worldCrude();
         crude[WATER] = 0;
@@ -204,6 +270,37 @@ final class SheetSizingTest {
         double[] wall = new double[HeatSides.EXCHANGER_CELLS];
         Arrays.fill(wall, temperature);
         return wall;
+    }
+
+    /** {@code stream} stating its tags at the axis' defaults, with {@code kgPerKg} kg of hardness per kg of its water. */
+    private static FlowStream hard(FlowStream stream, double kgPerKg) {
+        var tags = THERMO.tagModel();
+        int h = tags.indexOf("hardness"), w = tags.water();
+        assertTrue(h >= 0, "the sheet's axis holds the hardness");
+        var amounts = stream.amountsView();
+        var kg = tags.defaults(amounts).kg();
+        kg[h][w] = kgPerKg * amounts[w] * tags.molarMassAt(w);
+        return stream.withTags(tags.set(kg));
+    }
+
+    /**
+     * Scale by hardness on a sheet (batch 2026-12-04-steam-generation, plan 3.7): a water stream stating no tags designs on the
+     * intake's 110 mg/kg, the row as before; one stating tags reads its own hardness, so tags without hardness design on 0
+     * and 275 mg/kg (tower water at 2.5 cycles) on 2.5 times the row. The hardness is read at the colder end.
+     */
+    @Test void aSheetsWaterSideDesignsOnTheStreamsOwnHardness() {
+        on(() -> {
+            var standard = com.wormzjl.icheme.science.flowsheet.metallurgy.SheetMetallurgy.standard(THERMO);
+            var in = at(300, 8e5, pure(WATER, 2000));
+            var out = at(315, 8e5, pure(WATER, 2000));
+            double row = com.wormzjl.icheme.science.integrity.FoulingLaw.PLACEHOLDER_SHARE * com.wormzjl.icheme.science.integrity.FoulingLaw.WATER;
+            assertEquals(row, com.wormzjl.icheme.science.flowsheet.metallurgy.SheetMetallurgy.designFouling(standard, in, out, THERMO), 1e-15, "no tags: the intake's 110 mg/kg");
+            assertEquals(0, com.wormzjl.icheme.science.flowsheet.metallurgy.SheetMetallurgy.designFouling(standard, hard(in, 0), hard(out, 0), THERMO), "tags without hardness: 0");
+            assertEquals(2.5 * row, com.wormzjl.icheme.science.flowsheet.metallurgy.SheetMetallurgy.designFouling(standard, hard(in, 275e-6), hard(out, 275e-6), THERMO), 1e-15, "275 mg/kg: 2.5 times the row");
+            assertEquals(2.5 * row, com.wormzjl.icheme.science.flowsheet.metallurgy.SheetMetallurgy.designFouling(standard, hard(in, 275e-6), hard(out, 0), THERMO), 1e-15, "the colder end's, the inlet here");
+            assertEquals(2.5 * row, com.wormzjl.icheme.science.flowsheet.metallurgy.SheetMetallurgy.designFouling(standard, hard(out, 0), hard(in, 275e-6), THERMO), 1e-15, "the colder end's, the outlet here");
+            return null;
+        });
     }
 
     /** The door's surface for a duty, set on the world's own wall: that surface passes that duty, to the cells' own error. */

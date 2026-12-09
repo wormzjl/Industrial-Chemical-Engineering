@@ -45,7 +45,9 @@ public record VesselPlacement(int forward, int right, int up) {
         // The electric desalter (batch 2026-11-16-solute-reaction-system, WP6).
         DESALTER(EquipmentShape.Kind.DESALTER),
         // The electrical substation (batch 2026-12-01-control-system, brief 18).
-        SUBSTATION(EquipmentShape.Kind.SUBSTATION);
+        SUBSTATION(EquipmentShape.Kind.SUBSTATION),
+        // The shell boiler (steam generation batch, WP4).
+        SHELL_BOILER(EquipmentShape.Kind.SHELL_BOILER);
 
         private final EquipmentShape.Kind kind;
 

@@ -180,7 +180,11 @@ public final class ShapeRepair {
      */
     public record SavedComponents(String condenser, String refluxPump, List<String> pumparoundPumps, boolean ejector, boolean kettle,
                                   int condenserUnits, int kettleUnits, int[] coolerUnits, int trimUnits,SavedExchangers exchangers,
-                                  String vacuum) {
+                                  String vacuum, List<String> coolerKinds) {
+        /** A design saved before its cooler kinds (shape fields 20): every pumparound an exchanger. */
+        public SavedComponents(String condenser,String refluxPump,List<String> pumparoundPumps,boolean ejector,boolean kettle,int condenserUnits,int kettleUnits,int[] coolerUnits,int trimUnits,SavedExchangers exchangers,String vacuum) {
+            this(condenser,refluxPump,pumparoundPumps,ejector,kettle,condenserUnits,kettleUnits,coolerUnits,trimUnits,exchangers,vacuum,List.of());
+        }
         /** A design saved before its vacuum (shape fields 12): a steam ejector. */
         public SavedComponents(String condenser,String refluxPump,List<String> pumparoundPumps,boolean ejector,boolean kettle,int condenserUnits,int kettleUnits,int[] coolerUnits,int trimUnits,SavedExchangers exchangers) {
             this(condenser,refluxPump,pumparoundPumps,ejector,kettle,condenserUnits,kettleUnits,coolerUnits,trimUnits,exchangers,ColumnComponents.Vacuum.EJECTOR.name());
@@ -192,6 +196,7 @@ public final class ShapeRepair {
             pumparoundPumps = List.copyOf(pumparoundPumps);
             coolerUnits = coolerUnits.clone();
             Objects.requireNonNull(vacuum, "vacuum");
+            coolerKinds = List.copyOf(coolerKinds);
         }
 
         /** A design saved before its member counts. */
@@ -217,7 +222,24 @@ public final class ShapeRepair {
             for (int i = 0; i < Math.min(coolerUnits.length, pumparoundPumps.size()); i++) coolers.add(count(coolerUnits[i], "pumparound cooler " + (i + 1) + " units", repairs));
             if (coolerUnits.length > pumparoundPumps.size()) repairs.accept("cooler units (" + coolerUnits.length + " for " + pumparoundPumps.size() + " pumparounds) -> " + pumparoundPumps.size());
             int trimCount = count(trimUnits, "trim units", repairs);
-            return ColumnComponents.named(condenser, refluxPump, pumparoundPumps, ejector, kettle, new ColumnComponents.Units(condenserCount, kettleCount, coolers, trimCount)).withExchangers(exchangers.resolve(repairs)).withVacuum(constant(ColumnComponents.Vacuum.class, vacuum, Map.of()).orElseThrow(() -> new IllegalArgumentException("no vacuum " + vacuum)));
+            return ColumnComponents.named(condenser, refluxPump, pumparoundPumps, ejector, kettle, new ColumnComponents.Units(condenserCount, kettleCount, coolers, trimCount)).withExchangers(exchangers.resolve(repairs)).withVacuum(constant(ColumnComponents.Vacuum.class, vacuum, Map.of()).orElseThrow(() -> new IllegalArgumentException("no vacuum " + vacuum)))
+                    .withCoolerKinds(coolerKinds(repairs));
+        }
+
+        /**
+         * The cooler kinds by name, one per pumparound (shape fields 20): a name this build does not have reads as an exchanger and
+         * is named to {@code repairs}, as is a kind past the pumparounds (dropped).
+         */
+        private List<ColumnComponents.CoolerKind> coolerKinds(java.util.function.Consumer<String> repairs) {
+            var out = new ArrayList<ColumnComponents.CoolerKind>();
+            for (int i = 0; i < Math.min(coolerKinds.size(), pumparoundPumps.size()); i++) {
+                var name = coolerKinds.get(i);
+                var kind = constant(ColumnComponents.CoolerKind.class, name, Map.of());
+                if (kind.isEmpty()) repairs.accept("pumparound " + (i + 1) + " cooler kind " + name + " -> " + ColumnComponents.CoolerKind.EXCHANGER);
+                out.add(kind.orElse(ColumnComponents.CoolerKind.EXCHANGER));
+            }
+            if (coolerKinds.size() > pumparoundPumps.size()) repairs.accept("cooler kinds (" + coolerKinds.size() + " for " + pumparoundPumps.size() + " pumparounds) -> " + pumparoundPumps.size());
+            return out;
         }
 
         private static int count(int saved, String field, java.util.function.Consumer<String> repairs) {
@@ -229,11 +251,11 @@ public final class ShapeRepair {
         @Override public boolean equals(Object o) {
             return o instanceof SavedComponents s && condenser.equals(s.condenser) && refluxPump.equals(s.refluxPump) && pumparoundPumps.equals(s.pumparoundPumps)
                     && ejector == s.ejector && kettle == s.kettle && condenserUnits == s.condenserUnits && kettleUnits == s.kettleUnits && Arrays.equals(coolerUnits, s.coolerUnits)
-                    && trimUnits == s.trimUnits && vacuum.equals(s.vacuum);
+                    && trimUnits == s.trimUnits && vacuum.equals(s.vacuum) && coolerKinds.equals(s.coolerKinds);
         }
 
         @Override public int hashCode() {
-            return Objects.hash(condenser, refluxPump, pumparoundPumps, ejector, kettle, condenserUnits, kettleUnits, Arrays.hashCode(coolerUnits), trimUnits, vacuum);
+            return Objects.hash(condenser, refluxPump, pumparoundPumps, ejector, kettle, condenserUnits, kettleUnits, Arrays.hashCode(coolerUnits), trimUnits, vacuum, coolerKinds);
         }
     }
 

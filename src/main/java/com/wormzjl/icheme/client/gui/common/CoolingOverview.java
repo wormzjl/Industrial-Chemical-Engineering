@@ -22,6 +22,19 @@ public final class CoolingOverview {
 
     public record AirControls(boolean canEdit, boolean powerOn, String temperatureUnit) {}
 
+    /**
+     * A tower's Water treatment input (steam generation batch, WP8): whether the player edits the blowdown target, and the
+     * alarm words of the tower's last decision, already in the player's language.
+     */
+    public record WaterControls(boolean canEdit, List<String> alarms) {
+        public WaterControls {
+            alarms = List.copyOf(alarms);
+        }
+    }
+
+    /** The tower's blowdown target entry, mg/kg. */
+    public static final String TOWER_TDS = "tower_tds";
+
     public static boolean supports(Kind kind) {
         return kind == Kind.AIR_COOLER || kind.coolingTower();
     }
@@ -38,12 +51,22 @@ public final class CoolingOverview {
     public static List<Column.Row> rows(Kind kind, DeviceMeters meters, @Nullable AirControls air,
                                         @Nullable DeviceColumn.TowerControl tower, @Nullable DeviceColumn.Wall wall,
                                         HeatControlColumn.Texts texts) {
+        return rows(kind, meters, air, tower, wall, null, texts);
+    }
+
+    public static List<Column.Row> rows(Kind kind, DeviceMeters meters, @Nullable AirControls air,
+                                        @Nullable DeviceColumn.TowerControl tower, @Nullable DeviceColumn.Wall wall,
+                                        @Nullable WaterControls water, HeatControlColumn.Texts texts) {
         var rows = new ArrayList<Column.Row>();
         var view = meters.data().view();
         boolean airCooler = kind == Kind.AIR_COOLER;
         boolean induced = kind == Kind.INDUCED_DRAFT_COOLING_TOWER;
         if (airCooler && air != null) rows.add(airControls(air, texts));
         if (induced) rows.addAll(DeviceColumn.towerControl(tower, texts));
+        // The water treatment's entry stands above every live row (the conditional other losses meter included), so no
+        // reading moves it.
+        var treatment = airCooler || view.tower() == null ? null : view.tower().water();
+        if (treatment != null && water != null) rows.add(water(treatment, water, meters.flowRateUnit(), texts));
         if (airCooler) {
             rows.add(airKeyData(meters, texts));
         } else {
@@ -79,6 +102,32 @@ public final class CoolingOverview {
             rows.add(VesselOverview.corrosion(wall, 100 * view.integrity().usedShare(), texts));
         }
         return VesselOverview.alignedUnits(rows);
+    }
+
+    /**
+     * The Water treatment group: the blowdown target (an editor's entry, else its meter), the controller's line while a plan
+     * holds another, the basin's dissolved solids, the makeup and the blowdown of the last cycle, then the alarms. The entry
+     * stands first, so the readings and the alarm lines never move it.
+     */
+    private static Column.Group water(FluidView.TowerWater treatment, WaterControls in, FlowRateUnit unit,
+                                      HeatControlColumn.Texts texts) {
+        var rows = new ArrayList<Column.Row>();
+        String label = texts.get("device_field." + TOWER_TDS), hint = texts.get("device_field." + TOWER_TDS + ".hint");
+        rows.add(in.canEdit() ? new Column.Field(TOWER_TDS, label, "mg/kg", hint)
+                : new Column.Reading("meter:" + TOWER_TDS, label, DeviceMeters.value(1e6 * treatment.target()), "mg/kg", hint));
+        if (treatment.held() != null) rows.add(ControllerHeld.row(DeviceMeters.value(1e6 * treatment.held()) + " mg/kg", texts));
+        String flow = unit.unit("kg");
+        rows.add(new Column.Reading("reading:tower_dissolved_solids", texts.get(KEY + "dissolved_solids"),
+                treatment.tds() == null ? UNAVAILABLE : DeviceMeters.value(1e6 * treatment.tds()), "mg/kg",
+                texts.get(KEY + "dissolved_solids.hint")));
+        rows.add(new Column.Reading("reading:tower_makeup", texts.get(KEY + "makeup"),
+                treatment.makeup() == null ? UNAVAILABLE : DeviceMeters.value(unit.display(treatment.makeup())), flow,
+                texts.get(KEY + "makeup.hint")));
+        rows.add(new Column.Reading("reading:tower_blowdown", texts.get(KEY + "blowdown"),
+                treatment.blowdown() == null ? UNAVAILABLE : DeviceMeters.value(unit.display(treatment.blowdown())), flow,
+                texts.get(KEY + "blowdown.hint")));
+        for (var alarm : in.alarms()) rows.add(new Column.Paragraph(alarm, com.wormzjl.icheme.client.gui.common.kit.Palette.RED, null));
+        return new Column.Group(texts.get(KEY + "water_treatment"), texts.get(KEY + "water_treatment.hint"), rows);
     }
 
     private static Column.Group airKeyData(DeviceMeters meters, HeatControlColumn.Texts texts) {

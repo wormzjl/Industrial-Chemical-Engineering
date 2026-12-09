@@ -93,7 +93,9 @@ public final class AssemblyDiagram {
         // The pumparound loops: the pump, then the cooler's shell side, back to the return tray.
         for (int i = 1; i <= trays.pumparounds().size(); i++) {
             d.pump(pumparoundPump(i), c.pumparoundPumps().get(i - 1), t("part.pa_pump", i), t("where.pa_pump", i));
-            d.part(pumparoundCooler(i), t("part.pa_cooler", i), t("where.pa_cooler", i), t("wanted.pa_cooler"));
+            // A kettle in steam service takes the pumparound through its tubes (steam generation batch, WP6).
+            boolean kettle = c.coolerKind(i - 1) == ColumnComponents.CoolerKind.KETTLE;
+            d.part(pumparoundCooler(i), t("part.pa_cooler", i), t("where.pa_cooler", i), t(kettle ? "wanted.pa_kettle" : "wanted.pa_cooler"));
         }
         // The side draws out, then the feed and the steam in, each through its valve; the kettle on the bottoms.
         for (int j = 1; j <= trays.draws().size(); j++) d.valve(drawValve(j));
@@ -134,8 +136,9 @@ public final class AssemblyDiagram {
         for (int i = 1; i <= trays.pumparounds().size(); i++) {
             port(COLUMN, Role.PUMPAROUND_DRAW, i - 1, pumparoundPump(i));
             port(COLUMN, Role.RETURN, i - 1, pumparoundCooler(i));
-            port(pumparoundCooler(i), Role.SHELL_INLET, 0, pumparoundPump(i));
-            port(pumparoundCooler(i), Role.SHELL_OUTLET, 0, COLUMN);
+            boolean kettle = c.coolerKind(i - 1) == ColumnComponents.CoolerKind.KETTLE;
+            port(pumparoundCooler(i), kettle ? Role.TUBE_INLET : Role.SHELL_INLET, 0, pumparoundPump(i));
+            port(pumparoundCooler(i), kettle ? Role.TUBE_OUTLET : Role.SHELL_OUTLET, 0, COLUMN);
             if (c.pumparoundPumps().get(i - 1) == ColumnComponents.Pump.STANDARD) {
                 port(pumparoundPump(i), Role.SUCTION, 0, COLUMN);
                 port(pumparoundPump(i), Role.DISCHARGE, 0, pumparoundCooler(i));

@@ -261,7 +261,17 @@ public final class SheetEditor {
                 p.addProperty("ambient", 101325);
                 heat(p);
             }
+            // The shell boiler (batch 2026-12-04-steam-generation WP9): the plan's reference boiler, 5 t/h at 10 bar.
+            case "shell_boiler" -> {
+                p.addProperty("steam", com.wormzjl.icheme.science.flowsheet.unit.ShellBoilerUnit.STEAM_DEFAULT);
+                p.addProperty("heater", "solid");
+                drum(p);
+            }
             case "exchanger", "kettle" -> {
+                if (type.equals("kettle")) {
+                    p.addProperty("service", "reboiler");
+                    drum(p);
+                }
                 p.addProperty("target", "outlet");
                 p.addProperty("side", "tube");
                 p.addProperty("temperature", 323.15);
@@ -309,6 +319,13 @@ public final class SheetEditor {
             }
         }
         return new Params(p);
+    }
+
+    /** A boiler drum's door (WP9): delivery at 10 bar, the drum 0.2 bar above it, the blowdown at 3000 mg/kg. */
+    private static void drum(JsonObject p) {
+        p.addProperty("delivery", com.wormzjl.icheme.science.flowsheet.unit.SteamDrum.DELIVERY);
+        p.addProperty("pressure", com.wormzjl.icheme.science.flowsheet.unit.SteamDrum.DELIVERY + com.wormzjl.icheme.science.fluid.network.BoilerLaws.SET_GAP);
+        p.addProperty("tds", com.wormzjl.icheme.science.fluid.network.BoilerLaws.TDS_DEFAULT);
     }
 
     private static void heat(JsonObject p) {

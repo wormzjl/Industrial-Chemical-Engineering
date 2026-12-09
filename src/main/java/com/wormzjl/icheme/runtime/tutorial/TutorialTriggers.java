@@ -6,6 +6,7 @@ import com.wormzjl.icheme.IChemE;
 import com.wormzjl.icheme.runtime.fluid.FluidView;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
 import com.wormzjl.icheme.science.tutorial.guide.AssemblyCondition;
+import com.wormzjl.icheme.science.tutorial.guide.BoilerCondition;
 import com.wormzjl.icheme.science.tutorial.guide.ColumnCondition;
 import com.wormzjl.icheme.science.tutorial.guide.ControlCondition;
 import com.wormzjl.icheme.science.tutorial.guide.SheetCondition;
@@ -36,7 +37,8 @@ import java.util.Optional;
  * {@code icheme:design_sent} where it stores what the player's Send to block sent. P5 stage B: {@code icheme:assembly_state}
  * and {@code icheme:column_state} where a column's assembly screen gets its view (the scheduled send to its open screen),
  * conditions an {@link AssemblyCondition} and a {@link ColumnCondition}. Control system brief 19: {@code icheme:control_state}
- * where a control view goes to one player ({@code ControlPanelMenu.send}), a {@link ControlCondition} per controller row. Each mirrors the game's
+ * where a control view goes to one player ({@code ControlPanelMenu.send}), a {@link ControlCondition} per controller row. Steam generation WP10: {@code icheme:boiler_state} where a boiler's published view goes to one player
+ * ({@code FluidNetwork.deliver}, as the still's), a {@link BoilerCondition}. Each mirrors the game's
  * {@code ConstructBeaconTrigger}: an instance record with its optional player predicate and a record codec. No client
  * class: loads on a dedicated server.
  */
@@ -52,6 +54,7 @@ public final class TutorialTriggers {
     public static final DeferredHolder<CriterionTrigger<?>, AssemblyState> ASSEMBLY_STATE = TRIGGERS.register("assembly_state", AssemblyState::new);
     public static final DeferredHolder<CriterionTrigger<?>, ColumnState> COLUMN_STATE = TRIGGERS.register("column_state", ColumnState::new);
     public static final DeferredHolder<CriterionTrigger<?>, ControlState> CONTROL_STATE = TRIGGERS.register("control_state", ControlState::new);
+    public static final DeferredHolder<CriterionTrigger<?>, BoilerState> BOILER_STATE = TRIGGERS.register("boiler_state", BoilerState::new);
 
     private TutorialTriggers() {
     }
@@ -249,6 +252,39 @@ public final class TutorialTriggers {
 
             public ControlCondition condition() {
                 return new ControlCondition(status, program);
+            }
+        }
+    }
+
+    /**
+     * A boiler's published view reached one player (steam generation WP10; the scheduled publication and the replay at
+     * opening, as {@link #stillShown}): its drum {@code pressure} (Pa; null before the unit's first cycle), the drum
+     * {@code set} in force (Pa) and its {@code steam} rate (kg/s). A read of what was sent.
+     */
+    public static void boilerShown(ServerPlayer player, Double pressure, double set, double steam) {
+        BOILER_STATE.get().trigger(player, pressure, set, steam);
+    }
+
+    /** A boiler the player watches, as its published view shows it: optionally the drum within a share of its set, optionally steam leaving. */
+    public static final class BoilerState extends SimpleCriterionTrigger<BoilerState.Instance> {
+        @Override
+        public Codec<Instance> codec() {
+            return Instance.CODEC;
+        }
+
+        public void trigger(ServerPlayer player, Double pressure, double set, double steam) {
+            trigger(player, instance -> instance.condition().matches(pressure, set, steam));
+        }
+
+        public record Instance(Optional<ContextAwarePredicate> player, Optional<Double> band, Optional<Boolean> steaming) implements SimpleCriterionTrigger.SimpleInstance {
+            public static final Codec<Instance> CODEC = RecordCodecBuilder.create(i -> i.group(
+                    EntityPredicate.ADVANCEMENT_CODEC.optionalFieldOf("player").forGetter(Instance::player),
+                    Codec.doubleRange(1e-6, .5).optionalFieldOf("band").forGetter(Instance::band),
+                    Codec.BOOL.optionalFieldOf("steaming").forGetter(Instance::steaming)
+            ).apply(i, Instance::new));
+
+            public BoilerCondition condition() {
+                return new BoilerCondition(band, steaming);
             }
         }
     }

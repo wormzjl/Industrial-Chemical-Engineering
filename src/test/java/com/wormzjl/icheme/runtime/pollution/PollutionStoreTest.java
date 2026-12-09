@@ -73,6 +73,26 @@ class PollutionStoreTest {
     }
 
     @Test
+    void aTagEntryOnTheGroundRoundTrips() {
+        // WP12 (batch 2026-12-04-steam-generation): a tag is a new name in the existing lists; no schema number.
+        long column = com.wormzjl.icheme.science.pollution.MapColumns.column(3, -2);
+        var ground = com.wormzjl.icheme.science.pollution.GroundField.of(new long[] {column}, new double[] {Math.PI * 1e6},
+                List.of(new com.wormzjl.icheme.science.pollution.GroundField.Entry(column, "HydrogenSulfide", 0.1),
+                        new com.wormzjl.icheme.science.pollution.GroundField.Entry(column, "tag:acid_chloride", 1.0 / 3)));
+        var pending = new com.wormzjl.icheme.science.pollution.GroundField.Deposit(column, 7.5,
+                List.of(new com.wormzjl.icheme.science.pollution.GroundField.Compound("tag:salt", 2.0 / 7)));
+        var saved = Map.of(OVERWORLD, new PollutionStore.Saved(PollutionField.EMPTY, PollutionLedger.EMPTY, List.of(), ground,
+                com.wormzjl.icheme.science.pollution.GroundLedger.EMPTY, List.of(pending)));
+        var loaded = PollutionStore.read(PollutionStore.write(saved));
+        assertFalse(loaded.setAside());
+        assertEquals(List.of(), loaded.notes());
+        var back = loaded.dimensions().get(OVERWORLD);
+        assertEquals(ground.entries(), back.ground().entries());
+        assertEquals(List.of(pending), back.groundPending());
+        assertEquals(PollutionStore.write(saved), PollutionStore.write(loaded.dimensions()), "written again, the same tag");
+    }
+
+    @Test
     void aNewerSchemaIsSetAside() {
         var tag = PollutionStore.write(sample());
         tag.putInt("schema", PollutionStore.SCHEMA + 1);

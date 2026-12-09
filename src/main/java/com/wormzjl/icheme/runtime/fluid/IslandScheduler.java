@@ -31,6 +31,8 @@ public final class IslandScheduler {
         COLUMN_CYCLE,
         /** The desalter units' next cycle (batch 2026-11-26-desalter-unit, plan section 6). */
         DESALTER_CYCLE,
+        /** The boiler units' next cycle (steam generation batch, WP3). */
+        BOILER_CYCLE,
         /** A certified island's horizon (rest and steady-flow certificates). */
         CERTIFICATE_HORIZON
         // Presentation buckets are not entries here: FluidPresentation keeps its one next-bucket tick, checked in

@@ -584,6 +584,17 @@
       {"anchor": "status"}
     ]
   },
+  "fluid_device.boiler": {
+    "stops": [
+      { "anchor": "title" },
+      { "anchor": "figure" },
+      { "anchor": "glass" },
+      { "anchor": "overview:readings" },
+      { "anchor": "group:device_group.boiler_controls" },
+      { "anchor": "group:device_group.boiler_water" },
+      { "anchor": "status" }
+    ]
+  },
   "fluid_device.generator": {
     "show": "still/charge",
     "stops": [

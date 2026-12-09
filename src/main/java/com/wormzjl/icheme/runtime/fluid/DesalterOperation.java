@@ -471,7 +471,7 @@ public final class DesalterOperation {
         if(t!=null&&integrity!=null) {
             var j=t.from.job;
             var inventory=new com.wormzjl.icheme.science.fluid.network.PassiveNetwork.Inventory(capacity,j.moles(),j.energy(),j.solids(),spec.levelHeight(),false,geometry,null,null,false).withTags(j.tags());
-            integrity.unitBooked(r.unit,new com.wormzjl.icheme.science.fluid.network.PassiveNetwork.Reservoir(r.unit,reg.device().position().y(),t.state,com.wormzjl.icheme.science.fluid.network.PassiveNetwork.NodeKind.RESERVOIR,inventory),t.from.model,tick);
+            integrity.unitBooked(r.unit,new com.wormzjl.icheme.science.fluid.network.PassiveNetwork.Reservoir(r.unit,reg.device().position().y(),t.state,com.wormzjl.icheme.science.fluid.network.PassiveNetwork.NodeKind.RESERVOIR,inventory),t.from.model,tick,0);
         }
 
         // 8. The next table, on the contents as of the tick.

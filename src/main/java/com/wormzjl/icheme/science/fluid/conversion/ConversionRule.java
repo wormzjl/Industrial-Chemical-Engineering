@@ -12,8 +12,9 @@ import java.util.*;
  *
  * <ul>
  * <li>{@code toIChemE} (forward, Forge to IChemE, optional): the stream a litre of the fluid becomes, its composition by
- * compound id (mole fractions summing to 1; a preset resolved at load), its temperature and pressure (K, Pa), and for a gas
- * rule its moles per litre.</li>
+ * compound id (mole fractions summing to 1; a preset resolved at load), its temperature and pressure (K, Pa), for a gas
+ * rule its moles per litre, and its {@code contents} (batch 2026-12-04-steam-generation, WP1; optional, appended): kg of
+ * each water tag per kg of the stream's water, by tag id ({@code minecraft:water}'s hardness and dissolved salts).</li>
  * <li>{@code toForge} (reverse, IChemE to Forge, optional): the drawn phase a converter turns into the fluid, by component
  * ranges on a mole or mass basis, the most of the unnamed compounds, and its temperature and pressure ranges.</li>
  * </ul>
@@ -26,7 +27,7 @@ public record ConversionRule(String id,String revision,int priority,String fluid
     /** The basis of a reverse rule's component ranges. */
     public enum Basis {MOLE,MASS}
     /** Why a rule is refused at load; each refuses that rule alone. */
-    public enum Reason {SYNTAX,REVISION,UNKNOWN_COMPOUND,UNKNOWN_PRESET,FRACTIONS_SUM,EMPTY_RANGE,GAS_WITHOUT_MOLES_PER_LITRE,NO_DIRECTION,TAG_TO_FORGE}
+    public enum Reason {SYNTAX,REVISION,UNKNOWN_COMPOUND,UNKNOWN_PRESET,FRACTIONS_SUM,EMPTY_RANGE,GAS_WITHOUT_MOLES_PER_LITRE,NO_DIRECTION,TAG_TO_FORGE,UNKNOWN_TAG,CONTENTS}
     /** A rule refused at load, with its reason and a message that names the field. */
     public static final class Refusal extends IllegalArgumentException {
         public final Reason reason;
@@ -47,9 +48,15 @@ public record ConversionRule(String id,String revision,int priority,String fluid
         /** The range with each bound moved out by {@code share} of its own magnitude (the hysteresis of 3.3). */
         public Range widened(double share){return new Range(min-share*Math.abs(min),max+share*Math.abs(max));}
     }
-    /** What a litre of the fluid becomes: a composition by compound id (mole fractions), at {@code temperature} and {@code pressure}; {@code molesPerLitre} for a gas rule, NaN for a liquid. */
-    public record ToIChemE(Map<String,Double> composition,double temperature,double pressure,double molesPerLitre) {
-        public ToIChemE {composition=Collections.unmodifiableMap(new LinkedHashMap<>(composition));}
+    /**
+     * What a litre of the fluid becomes: a composition by compound id (mole fractions), at {@code temperature} and
+     * {@code pressure}; {@code molesPerLitre} for a gas rule, NaN for a liquid; {@code contents}, kg of each tag per kg of the
+     * stream's water by tag id (WP1), empty for none: the stream's tags then stay its default profile.
+     */
+    public record ToIChemE(Map<String,Double> composition,double temperature,double pressure,double molesPerLitre,Map<String,Double> contents) {
+        public ToIChemE {composition=Collections.unmodifiableMap(new LinkedHashMap<>(composition));contents=Collections.unmodifiableMap(new TreeMap<>(contents));}
+        /** A stream that states no contents. */
+        public ToIChemE(Map<String,Double> composition,double temperature,double pressure,double molesPerLitre){this(composition,temperature,pressure,molesPerLitre,Map.of());}
     }
     /** What a drawn phase must be to become the fluid. */
     public record ToForge(Basis basis,Map<String,Range> components,double othersMax,Range temperature,Range pressure) {
@@ -60,12 +67,14 @@ public record ConversionRule(String id,String revision,int priority,String fluid
             return new ToForge(basis,wide,othersMax+share*othersMax,temperature.widened(share),pressure.widened(share));
         }
     }
-    /** The names a rule may use: the network package's compounds (water included), and its presets as compositions. */
+    /** The names a rule may use: the network package's compounds (water included), its presets as compositions, and the water's tags. */
     public interface Names {
         /** The canonical id of compound {@code id}, or null where the package has none. */
         String compound(String id);
         /** Preset {@code id} as mole fractions by compound id, or null where there is none. */
         Map<String,Double> preset(String id);
+        /** The most a stated content of tag {@code id} may be, kg per kg of water ({@code maximum_per_kg_carrier}), or NaN where no tag of that id rides the water (WP1). */
+        double waterTag(String id);
     }
 
     public ConversionRule {
@@ -86,6 +95,7 @@ public record ConversionRule(String id,String revision,int priority,String fluid
     public static final Names RESOLVED=new Names() {
         public String compound(String id){return id;}
         public Map<String,Double> preset(String id){return null;}
+        public double waterTag(String id){return 1;}
     };
     /**
      * The rule as a rule file with its names resolved (batch 2026-11-15-fluid-interfaces, W5): a preset as its composition
@@ -99,7 +109,9 @@ public record ConversionRule(String id,String revision,int priority,String fluid
         if(toIChemE!=null) {
             var f=new JsonObject();var c=new JsonObject();
             for(var e:toIChemE.composition().entrySet())c.addProperty(e.getKey(),e.getValue());
-            f.add("composition",c);f.addProperty("temperature",toIChemE.temperature());f.addProperty("pressure",toIChemE.pressure());
+            f.add("composition",c);
+            if(!toIChemE.contents().isEmpty()){var t=new JsonObject();for(var e:toIChemE.contents().entrySet())t.addProperty(e.getKey(),e.getValue());f.add("contents",t);}
+            f.addProperty("temperature",toIChemE.temperature());f.addProperty("pressure",toIChemE.pressure());
             if(!Double.isNaN(toIChemE.molesPerLitre()))f.addProperty("moles_per_litre",toIChemE.molesPerLitre());
             o.add("to_icheme",f);
         }
@@ -169,7 +181,26 @@ public record ConversionRule(String id,String revision,int priority,String fluid
             if(!o.has("moles_per_litre"))throw new Refusal(Reason.GAS_WITHOUT_MOLES_PER_LITRE,"to_icheme.moles_per_litre: a gas rule needs it");
             perLitre=JsonFields.positive(o,"moles_per_litre");
         }
-        return new ToIChemE(composition,t,p,perLitre);
+        return new ToIChemE(composition,t,p,perLitre,o.has("contents")?contents(JsonFields.object(o,"contents"),composition,names):Map.of());
+    }
+    /**
+     * A forward rule's {@code contents} (WP1): kg of each tag per kg of the stream's water, by tag id. A tag no record of the
+     * catalog names, or one the water does not carry, is refused by name; so is a value outside 0 to the tag's
+     * {@code maximum_per_kg_carrier}, and contents on a rule that gives no water.
+     */
+    private static Map<String,Double> contents(JsonObject o,Map<String,Double> composition,Names names) {
+        var out=new TreeMap<String,Double>();
+        for(var e:o.entrySet()) {
+            double most=names.waterTag(e.getKey());
+            if(Double.isNaN(most))throw new Refusal(Reason.UNKNOWN_TAG,"to_icheme.contents: \""+e.getKey()+"\" is no tag the water carries");
+            double x=number(e.getValue(),"to_icheme.contents."+e.getKey());
+            if(!(x>=0&&x<=most))throw new Refusal(Reason.CONTENTS,"to_icheme.contents."+e.getKey()+": "+x+" lies outside 0 to "+most+" kg per kg of water");
+            out.put(e.getKey(),x);
+        }
+        String water=names.compound(com.wormzjl.icheme.science.thermo.phase.CubicPhaseEvaluator.WATER);
+        if(!out.isEmpty()&&!(composition.getOrDefault(water==null?com.wormzjl.icheme.science.thermo.phase.CubicPhaseEvaluator.WATER:water,0.)>0))
+            throw new Refusal(Reason.CONTENTS,"to_icheme.contents: the contents ride the water, and the rule gives none");
+        return out;
     }
     private static ToForge reverse(JsonObject o,Names names) {
         Basis basis=Basis.MOLE;

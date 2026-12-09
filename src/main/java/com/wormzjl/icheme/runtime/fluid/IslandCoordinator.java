@@ -103,8 +103,42 @@ public final class IslandCoordinator {
         @Override public int hashCode(){return Objects.hash(drift,sinceTick,baseTick,horizonTick,largestFlow,saved.map(Certified::identity));}
         private static List<Object> identity(IslandCertificate.Saved s){return List.of(s.interval().startTick(),s.interval().endTick(),s.signature(),s.plan());}
     }
+    /**
+     * An awake island's certification evidence as a checkpoint keeps it (state): the length {@code count} of the stationary
+     * streak its last accepted interval ends, that interval's start tick and the graph it started from, and the plan it was
+     * solved with. The interval ends at the island's committed tick and its result is the island's last result, so a load
+     * rebuilds the same summary and the streak runs on as it would have. Equal when they say the same: the graph has no
+     * value equality of its own, so it is compared by nothing.
+     */
+    public record Streak(int count,long startTick,PassiveNetwork before,com.wormzjl.icheme.science.reaction.TagPlan plan) {
+        public Streak {
+            Objects.requireNonNull(before);Objects.requireNonNull(plan);
+            if(count<1||startTick<0)throw new IllegalArgumentException("Invalid certification streak "+count+" from tick "+startTick);
+        }
+        @Override public boolean equals(Object other){return other instanceof Streak t&&count==t.count&&startTick==t.startTick&&plan.equals(t.plan);}
+        @Override public int hashCode(){return Objects.hash(count,startTick,plan);}
+        @Override public String toString(){return "Streak["+count+" from "+startTick+"]";}
+    }
+    /**
+     * What the island's last plan read of each unit's port account, by port identity (state, saved with the island): the value a
+     * port law compares a booking or a cycle with to decide whether the island solves against a new plan
+     * ({@link #portRead}), and the earliest dated wake that reached it before it could act ({@link #portWake}; {@link
+     * Long#MAX_VALUE} for none). A certified island never plans, so without its reads nothing could wake it after a load.
+     */
+    public record PortReads(SortedMap<Long,Double> reads,long wake) {
+        public PortReads {
+            reads=java.util.Collections.unmodifiableSortedMap(new TreeMap<>(reads));
+            if(wake<0)throw new IllegalArgumentException("Invalid port wake "+wake);
+            for(double v:reads.values())if(!Double.isFinite(v))throw new IllegalArgumentException("Invalid port read "+v);
+        }
+    }
     public record Snapshot(long id,long revision,PassiveNetwork graph,IslandClock.Snapshot clock,
-                           Optional<PassiveIntervalSolver.Result> lastResult,String status,Map<UUID,Long> fences,Optional<Certified> certificate,long payloadGeneration) {
+                           Optional<PassiveIntervalSolver.Result> lastResult,String status,Map<UUID,Long> fences,Optional<Certified> certificate,long payloadGeneration,
+                           Optional<Streak> streak,Optional<PortReads> portReads) {
+        /** A snapshot with no certification streak and no port reads. */
+        public Snapshot(long id,long revision,PassiveNetwork graph,IslandClock.Snapshot clock,Optional<PassiveIntervalSolver.Result> lastResult,String status,Map<UUID,Long> fences,Optional<Certified> certificate,long payloadGeneration) {
+            this(id,revision,graph,clock,lastResult,status,fences,certificate,payloadGeneration,Optional.empty(),Optional.empty());
+        }
         public Snapshot(long id,long revision,PassiveNetwork graph,IslandClock.Snapshot clock,Optional<PassiveIntervalSolver.Result> lastResult,String status) {
             this(id,revision,graph,clock,lastResult,status,Map.of());
         }
@@ -118,7 +152,9 @@ public final class IslandCoordinator {
         public Snapshot {
             FluidRuntimeDiagnostics.count(FluidRuntimeDiagnostics.islandSnapshots);
             if(id<=0||revision<0||payloadGeneration<0)throw new IllegalArgumentException("Invalid island identity");
-            Objects.requireNonNull(graph);Objects.requireNonNull(clock);Objects.requireNonNull(lastResult);Objects.requireNonNull(status);Objects.requireNonNull(certificate);
+            Objects.requireNonNull(graph);Objects.requireNonNull(clock);Objects.requireNonNull(lastResult);Objects.requireNonNull(status);Objects.requireNonNull(certificate);Objects.requireNonNull(streak);Objects.requireNonNull(portReads);
+            if(streak.isPresent()&&(certificate.isPresent()||lastResult.isEmpty()||streak.orElseThrow().startTick()>=clock.committedTick()))
+                throw new IllegalArgumentException("Island "+id+": a certification streak needs an awake island with its last result, starting before its committed tick "+clock.committedTick());
             fences=Map.copyOf(fences);
             if(fences.values().stream().anyMatch(t->t<clock.committedTick()))throw new IllegalArgumentException("Persisted fence precedes state");
             if(certificate.isPresent()&&(certificate.orElseThrow().baseTick()>clock.committedTick()||certificate.orElseThrow().horizonTick()<clock.committedTick()))
@@ -191,6 +227,9 @@ public final class IslandCoordinator {
         double[][] particles;
         IslandCertificate.Summary lastInterval;
         int streak;
+        // The port reads and the pending port wake (state, saved): see {@link PortReads}.
+        final Map<Long,Double> portReads=new HashMap<>();
+        long portWake=Long.MAX_VALUE;
         // The decoking terms the accepted slice's job set, by pipe id (CK-2b; state, never saved): the sides' notices.
         java.util.Map<Long,com.wormzjl.icheme.science.combustion.Decoke.Term> decokeTerms=java.util.Map.of();
         // Why the last closed interval did not certify the island (null once it did), and what the last comparison
@@ -214,12 +253,27 @@ public final class IslandCoordinator {
             clock=new IslandClock(saved.clock,epoch);lastResult=saved.lastResult;status=saved.status;fences.putAll(saved.fences);fencesChanged();
             notice=releaseLine(saved.lastResult,model)+com.wormzjl.icheme.science.fluid.thermo.DataRangeNotices.suffix(saved.status);
             payloadGeneration=saved.payloadGeneration!=0?saved.payloadGeneration:PAYLOAD_GENERATIONS.incrementAndGet();
+            saved.portReads.ifPresent(p->{portReads.putAll(p.reads());portWake=p.wake();});
+            // The saved evidence (state): the same summary the saving world held, or none where it no longer fits the island.
+            if(saved.streak.isPresent()) {
+                var t=saved.streak.orElseThrow();
+                try{lastInterval=new IslandCertificate.Summary(new IslandCertificate.Interval(t.startTick(),saved.clock.committedTick(),t.before(),saved.lastResult.orElseThrow()),model,t.plan());streak=t.count();}
+                catch(IllegalArgumentException mismatch){lastInterval=null;streak=0;}
+            }
         }
         Snapshot snapshot(){return new Snapshot(id,revision,graph,clock.snapshot(),lastResult,
                 !suspended&&!clock.busy()&&fence()==clock.committedTick()?"WAITING: event alignment":status,frozenFences(),
                 certificate==null?Optional.empty():Optional.of(new Certified(certificate.drift(),certifiedSince,certificate.baseTick(),certificate.horizonTick(),certificate.largestFlow(),
                         savesCertificate()?Optional.of(new IslandCertificate.Saved(certifiedSince,certificate.horizonTick(),certificate.interval(),signature,certificate.summary().plan)):Optional.empty())),
-                payloadGeneration);}
+                payloadGeneration,savedStreak(),portReads.isEmpty()&&portWake==Long.MAX_VALUE?Optional.empty():Optional.of(new PortReads(new TreeMap<>(portReads),portWake)));}
+        /** The evidence a checkpoint keeps: the streak while awake, its last interval ending at the committed tick with the
+         * island's last result; none otherwise (a revalidation or a suspension starts over). */
+        Optional<Streak> savedStreak() {
+            var last=lastInterval;
+            if(certificate!=null||revalidating!=null||suspended||last==null||streak<1||lastResult.isEmpty()||last.result!=lastResult.orElseThrow()
+                    ||last.endTick!=clock.committedTick())return Optional.empty();
+            return Optional.of(new Streak(streak,last.startTick,last.before,last.plan));
+        }
         /** Dated wakes are memory only. Save the materialized state when replay has a pending dependency limit. */
         boolean savesCertificate() {
             long wake=replayThrough.getAsLong();
@@ -324,6 +378,14 @@ public final class IslandCoordinator {
          * {@link Long#MAX_VALUE} for no bound.
          */
         default long inputThrough(long island,PassiveNetwork graph,long committed){return Long.MAX_VALUE;}
+        /**
+         * The tick a certified island's replay may reach from its committed tick {@code committed}, for a unit whose accounts
+         * must be exact at its cycle ticks with no logs (steam generation batch, WP7, the main thread's decision D A): a
+         * cooling tower's port island replays to its unit's next cycle and not past one that has not run. The island's
+         * horizon deadline waits while it stands below it; the unit re-weighs the island after its cycle.
+         * {@link Long#MAX_VALUE} for no bound.
+         */
+        default long replayThrough(long island,PassiveNetwork graph,long committed){return Long.MAX_VALUE;}
         /** Both {@code a} and {@code b}: ready when both are, their plans together, both booked; a side read by the first that answers. */
         static Ports both(Ports a,Ports b) {
             return new Ports() {
@@ -340,6 +402,7 @@ public final class IslandCoordinator {
                 }
                 public PassiveNetwork dispatch(long island,PassiveNetwork graph,IslandClock.Slice slice){return b.dispatch(island,a.dispatch(island,graph,slice),slice);}
                 public long inputThrough(long island,PassiveNetwork graph,long committed){return Math.min(a.inputThrough(island,graph,committed),b.inputThrough(island,graph,committed));}
+                public long replayThrough(long island,PassiveNetwork graph,long committed){return Math.min(a.replayThrough(island,graph,committed),b.replayThrough(island,graph,committed));}
             };
         }
         Ports NONE=new Ports(){
@@ -403,7 +466,11 @@ public final class IslandCoordinator {
      * certificates at the next decision point and read the new speed at their next dispatch. */
     public void shaftsMoved(Collection<Long> moved){owned();for(long id:moved)if(islands.containsKey(id))toWake.add(id);}
     /** Installs the running columns' ports. */
-    public void ports(Ports value){owned();ports=Objects.requireNonNull(value);}
+    /**
+     * The units' ports. Islands registered before (a load registers its saved islands first) are weighed again: their slice
+     * bounds and readiness are the ports' ({@link Ports#inputThrough}, {@link Ports#ready}; steam generation batch, WP7).
+     */
+    public void ports(Ports value){owned();ports=Objects.requireNonNull(value);for(var island:List.copyOf(islands.values()))reconsider(island);}
     /**
      * Each island's transformations (batch 2026-11-16-solute-reaction-system, WP4r): the plan its next slice applies, read on
      * the server thread when the command is built ({@link Reactions#plan}). Immutable; {@code TagPlan.EMPTY} for none.
@@ -509,6 +576,40 @@ public final class IslandCoordinator {
         var persisted=saved.certificate.flatMap(Certified::saved);
         if(persisted.isPresent())certificates.restore(island,persisted.orElseThrow());
         islands.put(saved.id,island);ready.register(saved.id,false);index(island);indexStock(island);reconsider(island);
+        for(long port:island.portReads.keySet())portReaders.computeIfAbsent(port,k->new HashSet<>()).add(saved.id);
+        if(island.portWake!=Long.MAX_VALUE)portWakes.add(saved.id);
+    }
+    /** The islands with a pending port wake, in id order. */
+    private final TreeSet<Long> portWakes=new TreeSet<>();
+    /** Port identity to the islands whose plans read it (an index of {@link Island#portReads}; a gone island is skipped and dropped). */
+    private final Map<Long,Set<Long>> portReaders=new HashMap<>();
+    /** A unit's port law read port account {@code port} at {@code value} for island {@code id}'s plan (at its dispatch). */
+    public void portRead(long id,long port,double value) {
+        owned();var island=islands.get(id);if(island==null)return;
+        Double was=island.portReads.put(port,value);
+        if(was==null)portReaders.computeIfAbsent(port,k->new HashSet<>()).add(id);
+        if(was==null||Double.doubleToLongBits(was)!=Double.doubleToLongBits(value))island.touch();
+    }
+    /** The islands whose last plan read port account {@code port}, with the value each read. */
+    public Map<Long,Double> portReaders(long port) {
+        owned();var ids=portReaders.get(port);if(ids==null)return Map.of();
+        var out=new TreeMap<Long,Double>();
+        for(var it=ids.iterator();it.hasNext();){long id=it.next();var island=islands.get(id);Double v=island==null?null:island.portReads.get(port);if(v==null)it.remove();else out.put(id,v);}
+        return out;
+    }
+    /** Dates a wake of island {@code id} at {@code tick}: its plan's input moved ({@link #movedAt}, acted on at {@link #flushPortWakes}). */
+    public void portWake(long id,long tick) {
+        owned();var island=islands.get(id);if(island==null||tick>=island.portWake)return;
+        island.portWake=tick;island.touch();portWakes.add(id);
+    }
+    /** Acts on each pending port wake ({@link #movedAt}); one that cannot act yet stays, saved with its island. */
+    public void flushPortWakes() {
+        owned();
+        for(long id:List.copyOf(portWakes)) {
+            var island=islands.get(id);if(island==null||island.portWake==Long.MAX_VALUE){portWakes.remove(id);continue;}
+            long tick=island.portWake;
+            if(movedAt(id,tick)&&island.portWake==tick){island.portWake=Long.MAX_VALUE;island.touch();portWakes.remove(id);}
+        }
     }
     /**
      * A restored island's observation points (its pipes' flowmeter taps), by pipe identity. A checkpoint does not carry
@@ -640,6 +741,8 @@ public final class IslandCoordinator {
     }
     /** Why the island's last closed interval did not certify it, or null; diagnostics only, never a decision. */
     public String certificationRefusal(long id){owned();return require(id).refusal;}
+    /** Whether the island holds a certificate now, read without materialising it. */
+    public boolean certified(long id){owned();return require(id).certificate!=null;}
     /**
      * What the entry evidence measured at the island's last usable solved interval (ending at {@code endTick}):
      * its comparison with the interval before it, null when there was no consecutive usable one, and the
@@ -733,7 +836,7 @@ public final class IslandCoordinator {
      */
     public void schedule(IslandScheduler.Kind kind,long epochTick,Runnable action) {
         owned();Objects.requireNonNull(action);
-        if(kind!=IslandScheduler.Kind.RECOVERY_RETRY&&kind!=IslandScheduler.Kind.COLUMN_CYCLE&&kind!=IslandScheduler.Kind.DESALTER_CYCLE)throw new IllegalArgumentException("Not an external deadline kind: "+kind);
+        if(kind!=IslandScheduler.Kind.RECOVERY_RETRY&&kind!=IslandScheduler.Kind.COLUMN_CYCLE&&kind!=IslandScheduler.Kind.DESALTER_CYCLE&&kind!=IslandScheduler.Kind.BOILER_CYCLE)throw new IllegalArgumentException("Not an external deadline kind: "+kind);
         if(stopped)return;
         externalActions.put(kind,action);
         if(Objects.equals(externalTicks.get(kind),epochTick))return;
@@ -813,7 +916,7 @@ public final class IslandCoordinator {
                     if(shrinkTick!=due.tick())continue;
                     FluidRuntimeDiagnostics.count(FluidRuntimeDiagnostics.deadlinesFired);shrinkTick=Long.MAX_VALUE;shrinkDue=true;
                 }
-                case RECOVERY_RETRY,COLUMN_CYCLE,DESALTER_CYCLE->{
+                case RECOVERY_RETRY,COLUMN_CYCLE,DESALTER_CYCLE,BOILER_CYCLE->{
                     var tick=externalTicks.get(due.kind());if(tick==null||tick!=due.tick())continue;
                     FluidRuntimeDiagnostics.count(FluidRuntimeDiagnostics.deadlinesFired);externalTicks.remove(due.kind());externalActions.get(due.kind()).run();
                 }
@@ -1140,7 +1243,7 @@ public final class IslandCoordinator {
             if(!stopped&&suspension==null) {
                 long wake=shafts.currentInput(island.id,island.graph,island.clock.committedTick())
                         ?Math.min(island.certificate.horizonTick(),shaftFence(island)):island.clock.committedTick();
-                if(wake!=Long.MAX_VALUE&&island.fence()>=wake&&coupling.replayThrough(island.id)>=wake)due=island.clock.epochTickAt(wake);
+                if(wake!=Long.MAX_VALUE&&island.fence()>=wake&&coupling.replayThrough(island.id)>=wake&&ports.replayThrough(island.id,island.graph,island.clock.committedTick())>=wake)due=island.clock.epochTickAt(wake);
             }
         }
         else if(!stopped&&suspension==null&&island.pendingEntries==0&&island.capability==null) {
@@ -1224,7 +1327,7 @@ public final class IslandCoordinator {
             case SLICE_DUE,RETRY,CERTIFICATE_HORIZON->{var island=islands.get(entry.id());yield island!=null&&island.generation==entry.generation();}
             case ROUND_TIMEOUT->rounds.stream().anyMatch(round->round.id==entry.id());
             case ALLOCATOR_SHRINK->shrinkTick==entry.tick();
-            case RECOVERY_RETRY,COLUMN_CYCLE,DESALTER_CYCLE->Objects.equals(externalTicks.get(entry.kind()),entry.tick());
+            case RECOVERY_RETRY,COLUMN_CYCLE,DESALTER_CYCLE,BOILER_CYCLE->Objects.equals(externalTicks.get(entry.kind()),entry.tick());
             default->false;
         };
     }
@@ -1280,7 +1383,7 @@ public final class IslandCoordinator {
                 if(!stopped&&suspension==null) {
                     long wake=shafts.currentInput(island.id,island.graph,island.clock.committedTick())
                             ?Math.min(island.certificate.horizonTick(),shaftFence(island)):island.clock.committedTick();
-                    if(wake!=Long.MAX_VALUE&&island.fence()>=wake&&coupling.replayThrough(island.id)>=wake)due=island.clock.epochTickAt(wake);
+                    if(wake!=Long.MAX_VALUE&&island.fence()>=wake&&coupling.replayThrough(island.id)>=wake&&ports.replayThrough(island.id,island.graph,island.clock.committedTick())>=wake)due=island.clock.epochTickAt(wake);
                 }
             }
             else if(!stopped&&suspension==null&&island.pendingEntries==0&&island.capability==null) {

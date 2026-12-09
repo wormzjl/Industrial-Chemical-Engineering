@@ -44,8 +44,11 @@ public final class ColumnPartsInput {
                 reflux.temperatureKelvin(), refluxMass, vapourMass);
     }
 
-    /** The tag axis' indices the parts read: the sulfur and acid tags, the speciation plan's strong acid's and base's ions and the caustic; -1 for none. */
-    public record Tags(int sulfur, int acid, int acidIon, int baseIon, int caustic) {
+    /**
+     * The tag axis' indices the parts read: the sulfur and acid tags, the speciation plan's strong acid's and base's ions, the
+     * caustic and the water's hardness (batch 2026-12-04-steam-generation, plan 3.1a); -1 for none.
+     */
+    public record Tags(int sulfur, int acid, int acidIon, int baseIon, int caustic, int hardness) {
         public static Tags of(TagModel tags) {
             var plan = tags.speciation();
             int acidIon = -1, baseIon = -1, caustic = -1;
@@ -57,14 +60,14 @@ public final class ColumnPartsInput {
                 }
                 caustic = plan.caustic();
             }
-            return new Tags(index(tags, "sulfur"), index(tags, "acid"), acidIon, baseIon, caustic);
+            return new Tags(index(tags, "sulfur"), index(tags, "acid"), acidIon, baseIon, caustic, index(tags, "hardness"));
         }
     }
 
     /** A product as the parts read it: its moles {@code n}, temperature and pressure, its tags {@code kg} ({@code [tag][carrier]}; null: static, no accounts). */
     public static ColumnParts.Product product(TagModel tags, Tags at, ColumnParts.Stream port, int index, double[] n, double kelvin, double pascal, double @Nullable [][] kg) {
         return new ColumnParts.Product(port, index, n, kelvin, pascal, tags.perKg(kg, at.sulfur(), n), tags.perKg(kg, at.acid(), n), tags.mol(kg, at.acidIon()),
-                tags.mol(kg, at.baseIon()), tags.mol(kg, at.caustic()));
+                tags.mol(kg, at.baseIon()), tags.mol(kg, at.caustic()), null, null, tags.mol(kg, at.hardness()));
     }
 
     /**
@@ -85,7 +88,7 @@ public final class ColumnPartsInput {
             }
         }
         return new ColumnParts.Product(ColumnParts.Stream.FEED, index, n, kelvin, pascal, tags.perKg(wetted, at.sulfur(), liquid), tags.perKg(wetted, at.acid(), liquid),
-                tags.mol(wetted, at.acidIon()), tags.mol(wetted, at.baseIon()), tags.mol(wetted, at.caustic()), oil, aqueous);
+                tags.mol(wetted, at.acidIon()), tags.mol(wetted, at.baseIon()), tags.mol(wetted, at.caustic()), oil, aqueous, tags.mol(wetted, at.hardness()));
     }
 
     /**

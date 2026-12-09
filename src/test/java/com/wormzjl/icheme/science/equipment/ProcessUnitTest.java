@@ -615,8 +615,8 @@ class ProcessUnitTest {
         // coils' inlets and outlets and its fuel gas towards the front.
         // The new units' faces (2026-10-18, NEW_UNITS_PLAN.md) as their designs place them; every unit kind is listed.
         var expected = Map.ofEntries(
-                Map.entry(Kind.INDUCED_DRAFT_COOLING_TOWER,Map.of(Role.HOT_WATER_INLET,"2-",Role.COLD_WATER_OUTLET,"2+")),
-                Map.entry(Kind.NATURAL_DRAFT_COOLING_TOWER,Map.of(Role.HOT_WATER_INLET,"2-",Role.COLD_WATER_OUTLET,"2+")),
+                Map.entry(Kind.INDUCED_DRAFT_COOLING_TOWER,Map.of(Role.HOT_WATER_INLET,"2-",Role.COLD_WATER_OUTLET,"2+",Role.WATER,"2+",Role.BLOWDOWN,"2+")),
+                Map.entry(Kind.NATURAL_DRAFT_COOLING_TOWER,Map.of(Role.HOT_WATER_INLET,"2-",Role.COLD_WATER_OUTLET,"2+",Role.WATER,"2+",Role.BLOWDOWN,"2+")),
                 Map.entry(Kind.EXCHANGER, Map.of(Role.TUBE_INLET, "1-", Role.TUBE_OUTLET, "1+", Role.SHELL_INLET, "1+", Role.SHELL_OUTLET, "1-")),
                 Map.entry(Kind.KETTLE, Map.of(Role.TUBE_INLET, "1+", Role.TUBE_OUTLET, "1-", Role.FEED, "1-", Role.VAPOUR_OUTLET, "1+", Role.LIQUID_OUTLET, "2+")),
                 Map.entry(Kind.AIR_COOLER, Map.of(Role.PROCESS_INLET, "1+", Role.PROCESS_OUTLET, "1-")),
@@ -639,6 +639,9 @@ class ProcessUnitTest {
                 // A desalter's oil out over the top, on a run across the crown to the east (batch 2026-11-24-test-world-desalter, D5 H2),
                 // its brine out of the front head, its feed into the far head (batch 2026-11-16-solute-reaction-system, WP6).
                 Map.entry(Kind.DESALTER, Map.of(Role.LIQUID_OUTLET, "0+", Role.BOOT_DRAIN, "2-", Role.FEED, "2+", Role.WATER, "0+")),
+                // A shell boiler's feedwater and steam on top, its blowdown underneath (steam generation batch, WP4; the solid grate's:
+                // a burner adds its FUEL underneath).
+                Map.entry(Kind.SHELL_BOILER, Map.of(Role.FEEDWATER, "1+", Role.VAPOUR_OUTLET, "1+", Role.DRAIN, "1-")),
                 Map.entry(Kind.STEAM_TURBINE, Map.of(Role.STEAM, "0+", Role.EXHAUST, "1+")),
                 // A prime mover's fuel out of its +x side; a gas turbine's coil steam and feed water on top (batch 2026-11-10-prime-movers).
                 Map.entry(Kind.COMBUSTION_ENGINE, Map.of(Role.FUEL, "0+", Role.EXHAUST, "1+")),

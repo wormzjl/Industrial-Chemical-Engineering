@@ -174,7 +174,8 @@ final class Placement {
      */
     WorldTopologyLedger.Registration placeWaterIntake(PhysicalFluidTopology.Position position,PhysicalFluidTopology.Direction facing,boolean supplying) {
         authority.owned();long id=authority.topology.nextIdentity();
-        var record=waterIntake(id,position,facing,placedPipeDiameter(position),authority.catalog,supplying);
+        var record=waterIntake(id,position,facing,placedPipeDiameter(position),authority.catalog,supplying,
+                com.wormzjl.icheme.science.fluid.conversion.ConversionRuntime.active().contents(MINECRAFT_WATER));
         authority.submit(List.of(new WorldTopologyLedger.Edit(id,record)),Math.addExact(id,1));return record;
     }
     /**
@@ -183,14 +184,28 @@ final class Placement {
      * pressure (the water body's surface; a large body is unchanged by what a pump draws from it); 1 m at the joined
      * pipe's bore {@code bore}, its strainer an entry loss of {@link #INTAKE_LOSS} velocity heads, as the gas intake's.
      * Switched on ({@code generatorEnabled}) while its block touches a water body ({@code WaterBody}); off, it is a closed
-     * boundary. Which block it stands as: {@code FluidWorldAuthority.waterIntake}.
+     * boundary. Which block it stands as: {@code FluidWorldAuthority.waterIntake}. It states no contents: see
+     * {@link #waterIntake(long,PhysicalFluidTopology.Position,PhysicalFluidTopology.Direction,double,MaterialCatalog,boolean,Map)}.
      */
     static WorldTopologyLedger.Registration waterIntake(long id,PhysicalFluidTopology.Position position,PhysicalFluidTopology.Direction facing,double bore,MaterialCatalog catalog,boolean supplying) {
+        return waterIntake(id,position,facing,bore,catalog,supplying,Map.of());
+    }
+    /** The Forge fluid whose conversion rule states the water intake's contents (batch 2026-12-04-steam-generation, plan 3.2). */
+    static final String MINECRAFT_WATER="minecraft:water";
+    /**
+     * A water intake's registration, as above, whose water carries {@code contents}: kg of each tag per kg of the water by tag
+     * id, the {@code minecraft:water} rule's ({@code ConversionRules.contents}, batch 2026-12-04-steam-generation, plan 3.2:
+     * 110 mg/kg of hardness and of dissolved salts), in the spec's stated contents ({@link FluidDeviceSpec#contents}). The spec
+     * is a fact: an intake placed before keeps what it stated then. {@code FluidDeviceSpec.water} stays pure.
+     */
+    static WorldTopologyLedger.Registration waterIntake(long id,PhysicalFluidTopology.Position position,PhysicalFluidTopology.Direction facing,double bore,MaterialCatalog catalog,boolean supplying,Map<String,Double> contents) {
         var device=PhysicalFluidTopology.Device.builder(id,position,TopologyCompiler.Kind.GENERATOR,facing,new PipeResistance.Geometry(1,bore,PipeResistance.DEFAULT_ROUGHNESS_METRES,INTAKE_LOSS),new FlowControl.Passive()).generatorEnabled(supplying).build();
         double height=com.wormzjl.icheme.science.fluid.network.PassiveStepSolver.LEVEL_HEAD_HEIGHT;
         var spec=new FluidDeviceSpec(1,com.wormzjl.icheme.science.fluid.network.CoolingTower.AIR_TEMPERATURE,com.wormzjl.icheme.science.fluid.solver.PhaseLayout.AMBIENT_PRESSURE,
                 FluidDeviceSpec.water(catalog).composition(),SlurryFeed.NONE,height,false,com.wormzjl.icheme.science.fluid.network.VesselGeometry.prism(1,height),null,0,0,null,false,true);
-        return new WorldTopologyLedger.Registration(device,spec,0);
+        var stated=new TreeMap<String,Map<String,Double>>();
+        for(var e:contents.entrySet())stated.put(e.getKey(),Map.of(com.wormzjl.icheme.science.thermo.phase.CubicPhaseEvaluator.WATER,e.getValue()));
+        return new WorldTopologyLedger.Registration(device,stated.isEmpty()?spec:spec.withContents(stated),0);
     }
     /**
      * Registers a waste outfall at {@code position} (batch 2026-11-18-water-intake-outfall): a one-block sink open to the
@@ -253,10 +268,17 @@ final class Placement {
     }
     /** {@link #placeVessel} with a desalter's shape's design feed rate, kg/s, and wash ratio (D7; 0: none). */
     WorldTopologyLedger.Registration placeVessel(PhysicalFluidTopology.Position node,List<PhysicalFluidTopology.Port> ports,double volume,double levelHeight,boolean open,com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry,com.wormzjl.icheme.science.fluid.network.CoolingTower tower,double gridArea,double operatingPressure,double designFeed,double designRatio) {
+        return placeVessel(node,ports,volume,levelHeight,open,geometry,tower,gridArea,operatingPressure,designFeed,designRatio,null);
+    }
+    /** A shell boiler's drum (steam generation batch, WP4): a closed vessel with its boiler facts {@code boiler}, a boiler unit off every island. */
+    WorldTopologyLedger.Registration placeBoiler(PhysicalFluidTopology.Position node,List<PhysicalFluidTopology.Port> ports,double volume,double levelHeight,com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry,FluidDeviceSpec.Boiler boiler) {
+        return placeVessel(node,ports,volume,levelHeight,false,geometry,null,0,0,0,0,java.util.Objects.requireNonNull(boiler));
+    }
+    private WorldTopologyLedger.Registration placeVessel(PhysicalFluidTopology.Position node,List<PhysicalFluidTopology.Port> ports,double volume,double levelHeight,boolean open,com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry,com.wormzjl.icheme.science.fluid.network.CoolingTower tower,double gridArea,double operatingPressure,double designFeed,double designRatio,FluidDeviceSpec.Boiler boiler) {
         long id=authority.topology.nextIdentity();
         var device=PhysicalFluidTopology.Device.builder(id,node,TopologyCompiler.Kind.RESERVOIR,PhysicalFluidTopology.Direction.NORTH,
                 new PipeResistance.Geometry(1,.05,PipeResistance.DEFAULT_ROUGHNESS_METRES,0),new FlowControl.Passive()).ports(ports).build();
-        var spec=new FluidDeviceSpec(volume,298.15,com.wormzjl.icheme.science.fluid.solver.PhaseLayout.AMBIENT_PRESSURE,FluidDeviceSpec.nitrogen(authority.catalog).composition(),SlurryFeed.NONE,levelHeight,open,geometry,tower).withGridArea(gridArea).withDesalter(operatingPressure,0,0).withDesalterFeed(designFeed,designRatio,0,0);
+        var spec=new FluidDeviceSpec(volume,298.15,com.wormzjl.icheme.science.fluid.solver.PhaseLayout.AMBIENT_PRESSURE,FluidDeviceSpec.nitrogen(authority.catalog).composition(),SlurryFeed.NONE,levelHeight,open,geometry,tower).withGridArea(gridArea).withDesalter(operatingPressure,0,0).withDesalterFeed(designFeed,designRatio,0,0).withBoiler(boiler);
         var record=new WorldTopologyLedger.Registration(device,spec,0);
         authority.submit(List.of(new WorldTopologyLedger.Edit(id,record)),Math.addExact(id,1));return record;
     }
@@ -268,12 +290,24 @@ final class Placement {
     WorldTopologyLedger.Event edit(long id,long expectedRevision,PhysicalFluidTopology.Device device,FluidDeviceSpec spec) {
         var old=authority.registrations().get(id);if(old==null||old.revision()!=expectedRevision||device.id()!=id)throw new IllegalStateException("Stale fluid controls");
         if(old.device().equals(device)&&old.spec().equals(spec))return null;
+        refuseUnitChange(old,device,spec);
         var edits=new ArrayList<WorldTopologyLedger.Edit>();edits.add(new WorldTopologyLedger.Edit(id,new WorldTopologyLedger.Registration(device,spec,Math.addExact(expectedRevision,1))));
         var heat=device.heat();var partner=heat!=null&&heat.burners()?authority.registrations().get(heat.partner()):null;
         if(partner!=null&&partner.device().heat()!=null&&!partner.device().heat().control().equals(heat.control()))
             edits.add(new WorldTopologyLedger.Edit(partner.device().id(),new WorldTopologyLedger.Registration(partner.device().withHeat(partner.device().heat().withControl(heat.control())),partner.spec(),Math.addExact(partner.revision(),1))));
         return authority.submit(edits,authority.topology.nextIdentity());
     }
+    /**
+     * Refuses an edit that turns an island vessel into a cut unit or a cut unit into an island vessel (batch review F14), for
+     * the desalter and the boiler alike: the registry compiles a vessel's contents into its island and a unit's into its
+     * accounts, and has no step that moves one into the other. A service change is a rebuild: remove the vessel, place it again.
+     */
+    static void refuseUnitChange(WorldTopologyLedger.Registration old,PhysicalFluidTopology.Device device,FluidDeviceSpec spec) {
+        boolean was=cutUnit(old),now=cutUnit(new WorldTopologyLedger.Registration(device,spec,old.revision()));
+        if(was!=now)throw new IllegalArgumentException("Device "+device.id()+" would turn "+(was?"from a unit into a vessel":"from a vessel into a unit")+" in place: a service change is a rebuild");
+    }
+    /** Whether {@code r} is a cut unit: a boiler or a desalter, whose contents are its accounts, not an island's node. */
+    static boolean cutUnit(WorldTopologyLedger.Registration r){return BoilerCut.cut(r)||DesalterCut.cut(r);}
     /**
      * Fits a closed vessel's gas blanketing valve, its gas inlet {@code port} (role {@code BLANKET}), or removes it
      * ({@code port} null), as one queued ledger event (batch 2026-11-11-gas-blanketing). A fitted valve starts at
@@ -317,12 +351,13 @@ final class Placement {
     }
     /**
      * The set pressure a newly fitted pressure safety valve starts at on a device with {@code spec}: the default, or just
-     * above its blanketing valve's vent pressure or a desalter's control pressure (D1) where that is higher; 0 where none fits.
+     * above its blanketing valve's vent pressure, or 1.1 times its pressure set (a desalter's control pressure, D1; a boiler's
+     * stored drum set, steam generation batch WP3: {@link FluidDeviceSpec#pressureSet}) where that is higher; 0 where none fits.
      */
     static double fittedRelief(FluidDeviceSpec spec) {
         double set=FluidDeviceSpec.DEFAULT_RELIEF;
         if(spec.blanket()>0)set=Math.max(set,Math.ceil(com.wormzjl.icheme.science.fluid.network.GasBlanket.ventPressure(spec.blanket())*1.1/1000)*1000);
-        if(spec.controlPressure()>0)set=Math.max(set,Math.ceil(spec.controlPressure()*1.1/1000)*1000);
+        if(spec.pressureSet()>0)set=Math.max(set,Math.ceil(spec.pressureSet()*1.1/1000)*1000);
         return spec.reliefTakes(set)?set:0;
     }
     /**

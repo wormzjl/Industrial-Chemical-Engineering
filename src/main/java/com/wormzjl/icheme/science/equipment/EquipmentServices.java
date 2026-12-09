@@ -272,7 +272,7 @@ public final class EquipmentServices {
         return switch (shape.kind()) {
             case DESALTER, DRUM, COLUMN, TANK, SPHERE, STEEL_STACK, BRICK_CHIMNEY, FLARE_STACK, AIR_COOLER, EXCHANGER, KETTLE,
                     COMPRESSOR, VERTICAL_HEATER, CABIN_HEATER, PUMP, CENTRIFUGAL_COMPRESSOR, INDUCED_DRAFT_COOLING_TOWER,
-                    NATURAL_DRAFT_COOLING_TOWER, STEAM_TURBINE, FLUID_CONVERTER, GAS_CONVERTER -> true;
+                    NATURAL_DRAFT_COOLING_TOWER, STEAM_TURBINE, FLUID_CONVERTER, GAS_CONVERTER, SHELL_BOILER -> true;
             // The vacuum and plunger pumps' channels (BuiltInInputs, as every mover's) take a data case at their shaft end.
             case LIQUID_RING_PUMP, DRY_SCREW_PUMP, PLUNGER_PUMP -> true;
             case MOTOR, GENERATOR -> unit != null && unit.terminalBox != null;
@@ -293,6 +293,8 @@ public final class EquipmentServices {
         return switch (shape.kind()) {
             case MOTOR, GENERATOR, AIR_COOLER, INDUCED_DRAFT_COOLING_TOWER, VERTICAL_HEATER, CABIN_HEATER, DESALTER, SUBSTATION -> true;
             case BATCH_STILL -> electricStill(shape);
+            // An electric shell boiler's elements (steam generation batch, WP4).
+            case SHELL_BOILER -> shape.boilerHeater() == EquipmentShape.BoilerHeater.ELECTRIC;
             default -> false;
         };
     }
@@ -369,7 +371,7 @@ public final class EquipmentServices {
                 carrier = Set.of(Material.STEELWORK);
                 anchor = nearest(surface, new double[] {leg[0] + 1, y, leg[2]}, new double[] {-1, 0, 0}, Set.of(Material.STEELWORK), 1.2);
             }
-            case EXCHANGER, KETTLE, COMPRESSOR, VERTICAL_HEATER, CABIN_HEATER -> {
+            case EXCHANGER, KETTLE, COMPRESSOR, VERTICAL_HEATER, CABIN_HEATER, SHELL_BOILER -> {
                 further = surface.supports(y, false, fit.zones);
                 anchor = further.isEmpty() ? null : further.getFirst();
             }
@@ -428,7 +430,7 @@ public final class EquipmentServices {
         }
         // A lying vessel in a narrow frame (its saddles' ends on the frame's sides): on a saddle's web, facing along the vessel.
         if (switch (kind) {
-            case DESALTER, EXCHANGER, KETTLE -> true;
+            case DESALTER, EXCHANGER, KETTLE, SHELL_BOILER -> true;
             case DRUM -> north.orientation().horizontal();
             default -> false;
         })

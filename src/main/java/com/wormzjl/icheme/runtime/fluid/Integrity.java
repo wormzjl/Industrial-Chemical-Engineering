@@ -130,14 +130,18 @@ public final class Integrity {
      * any island, so each cycle hands its table's state as a node value, on the table's own compound list, read as a
      * vessel's island node is.
      */
-    private record Unit(PassiveNetwork.Reservoir node, List<String> compounds, com.wormzjl.icheme.science.solute.TagModel tags, long end) {
+    private record Unit(PassiveNetwork.Reservoir node, List<String> compounds, com.wormzjl.icheme.science.solute.TagModel tags, long end, double metal) {
     }
 
     private final Map<Long, Unit> units = new HashMap<>();
 
-    /** Desalter unit {@code id}'s contents as {@code node}, on {@code model}'s list, at its cycle of online tick {@code end}. */
-    void unitBooked(long id, PassiveNetwork.Reservoir node, com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics model, long end) {
-        units.put(id, new Unit(node, model.components(), model.tagModel(), end));
+    /**
+     * Unit {@code id}'s contents as {@code node}, on {@code model}'s list, at its cycle of online tick {@code end}, with the
+     * mid-wall metal temperature {@code metalTemperature}, K, of a fired boiler's heated wall (steam generation batch, WP3, S6;
+     * 0 for none: a desalter's, a kettle's). The wall's inside rate is then the larger of the digest's and M8 at that metal.
+     */
+    void unitBooked(long id, PassiveNetwork.Reservoir node, com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics model, long end, double metalTemperature) {
+        units.put(id, new Unit(node, model.components(), model.tagModel(), end, Double.isFinite(metalTemperature) ? metalTemperature : 0));
     }
 
     private static final class Record {
@@ -206,20 +210,21 @@ public final class Integrity {
     private final Map<List<String>, Contents> contents = new HashMap<>();
 
     /** A list's tag axis and where the corrosion digest's two contents lie on it. */
-    private record Contents(com.wormzjl.icheme.science.solute.TagModel tags, int sulfur, int acid, int acidIon, int baseIon, int caustic, int fines) {
+    private record Contents(com.wormzjl.icheme.science.solute.TagModel tags, int sulfur, int acid, int acidIon, int baseIon, int caustic, int fines, int hardness) {
         /** {@code tags}' indices of the contents and (WP5) of the strong acid's ion {@code acidIon}, the base's {@code baseIon} and {@code caustic}. */
         static Contents of(com.wormzjl.icheme.science.solute.TagModel tags, String acidIon, String baseIon) {
-            int sulfur = -1, acid = -1, ai = -1, bi = -1, caustic = -1, fines = -1;
+            int sulfur = -1, acid = -1, ai = -1, bi = -1, caustic = -1, fines = -1, hardness = -1;
             for (int t = 0; t < tags.tagCount(); t++) {
                 var id = tags.tags().get(t).id();
                 if (id.equals("sulfur")) sulfur = t;
                 else if (id.equals("acid")) acid = t;
                 else if (id.equals("caustic")) caustic = t;
                 else if (id.equals("coke_fines")) fines = t;
+                else if (id.equals("hardness")) hardness = t;
                 if (id.equals(acidIon)) ai = t;
                 if (id.equals(baseIon)) bi = t;
             }
-            return new Contents(tags, sulfur, acid, ai, bi, caustic, fines);
+            return new Contents(tags, sulfur, acid, ai, bi, caustic, fines, hardness);
         }
 
         /** Tag {@code t}'s mol in {@code node}'s stock, signed (a debt below 0); 0 for no such tag ({@code TagModel.mol}). */
@@ -782,6 +787,13 @@ public final class Integrity {
                 var u = units.get(id);
                 if (u.end <= w.evaluated) continue;
                 evaluate(id, w, new View(u));
+                // A fired boiler's heated wall (WP3, S6): M8 on its mid-wall metal, where it passes the digest's rate.
+                var held = u.metal() > 0 ? topology.active().get(id) : null;
+                double hot = held == null ? 0 : CorrosionLaw.overheating(held.spec().metallurgy(), u.metal());
+                if (hot > w.inside) {
+                    w.inside = Math.min(hot, CorrosionLaw.MAX_RATE);
+                    w.corrodingInside = Mechanism.OVERHEATING;
+                }
                 w.evaluated = u.end;
                 last = id;
                 done++;
@@ -968,11 +980,48 @@ public final class Integrity {
         w.corrodingInside = in.mechanism();
         if (w.kind == Kind.HEAT_SIDE) {
             w.flowing = edge >= 0 && Math.abs(view.flows[edge]) > IDLE_FLOW;
-            w.asymptote = FoulingLaw.asymptote(digest, share);
+            w.asymptote = FoulingLaw.asymptote(digest, share, hardness(cold != null ? cold : node, view), boilsDry(g, view, edge, cold, node, colder, digest),
+                    keyTemperature(g, edge, digest));
             w.oil = digest.oil();
         }
     }
 
+
+    /**
+     * The hardness of the water arriving at a heat side, kg per kg of {@code node}'s free water (batch 2026-12-04-steam-generation,
+     * plan 3.7): its stock's {@code hardness} tag on the state's basis ({@link com.wormzjl.icheme.science.integrity.StockDigest#hardness});
+     * 0 for no node, a stock with no tags or a list without the tag.
+     */
+    private double hardness(PassiveNetwork.Reservoir node, View view) {
+        if (node == null || node.inventory().tags() == null || view.tags == null) return 0;
+        var state = node.state();
+        var phases = new com.wormzjl.icheme.science.integrity.StockDigest.Phases(state.vaporAmountsView(), state.liquidAmountsView(), state.aqueousAmountsView(), state.temperature(), state.pressure());
+        return com.wormzjl.icheme.science.integrity.StockDigest.hardness(phases, view.tags, node.inventory().tags(), node.inventory().moles(), contents(view).hardness());
+    }
+
+    /**
+     * Whether the heat side at {@code edge} boils its water dry (S3 of batch 2026-12-04-steam-generation): its colder end is wet,
+     * its hotter end is not, and the flow leaves the colder end, so the water arrives liquid and leaves as vapour. A condensing
+     * side (steam in at the hotter end, condensate out at the colder) is not.
+     */
+    private static boolean boilsDry(PassiveNetwork g, View view, int edge, PassiveNetwork.Reservoir cold, PassiveNetwork.Reservoir hot,
+                             com.wormzjl.icheme.science.integrity.CorrosionDigest colder, com.wormzjl.icheme.science.integrity.CorrosionDigest hotter) {
+        if (edge < 0 || cold == null || hot == null || cold == hot || !colder.wet() || hotter.wet()) return false;
+        var pipe = g.pipes().get(edge);
+        double flow = view.flows[edge];
+        if (!(Math.abs(flow) > IDLE_FLOW)) return false;
+        return g.reservoirs().get(flow > 0 ? pipe.first() : pipe.second()) == cold;
+    }
+
+    /**
+     * The temperature that picks a water side's cool or warm row, K (S5 of batch 2026-12-04-steam-generation): the side's hottest
+     * wall cell where its law is a heat side with a partner (a wall the relay solved), else the stream's ({@code digest}'s).
+     */
+    private static double keyTemperature(PassiveNetwork g, int edge, com.wormzjl.icheme.science.integrity.CorrosionDigest digest) {
+        if (edge >= 0 && g.pipes().get(edge).heat() instanceof com.wormzjl.icheme.science.fluid.network.HeatSide side && side.coupled() && side.cells() > 0)
+            return side.hottestWall();
+        return digest.temperature();
+    }
 
     /**
      * The corrosion digest of {@code node}'s last state ({@link CorrosionDigest#EMPTY} for none). A stock with its own contents
@@ -993,7 +1042,7 @@ public final class Integrity {
         if (tags == null) return com.wormzjl.icheme.science.integrity.StockDigest.of(standard, phases, null, null, null, null, kw);
         var held = contents(view);
         return com.wormzjl.icheme.science.integrity.StockDigest.of(standard, phases, held.tags(), tags, node.inventory().moles(),
-                new com.wormzjl.icheme.science.integrity.StockDigest.Indices(held.sulfur(), held.acid(), held.acidIon(), held.baseIon(), held.caustic()), kw);
+                new com.wormzjl.icheme.science.integrity.StockDigest.Indices(held.sulfur(), held.acid(), held.acidIon(), held.baseIon(), held.caustic(), held.hardness()), kw);
     }
 
     /** The colder of {@code pipe}'s two end nodes (WP5), null when both are empty; the other where one is empty. */

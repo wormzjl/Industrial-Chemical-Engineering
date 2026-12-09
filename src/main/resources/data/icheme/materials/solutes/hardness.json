@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "id": "hardness",
+  "revision": "hardness-r1",
+  "source": "A water tag of batch 2026-12-04-steam-generation (plan section 3.1); its amount counts kg of calcium and magnesium with their bicarbonate (carbonate hardness) as calcium carbonate, 0.10009 kg/mol, in any form: dissolved, or precipitated as a boiler's sludge. The water's pH reads it as two equivalents of bicarbonate alkalinity per mole (plan section 3.1a). Minecraft water carries 110 mg/kg, the USGS class moderately hard (61 to 120 mg/kg as calcium carbonate).",
+  "carriers": [
+    "water"
+  ],
+  "class": "dissolved",
+  "stranded": "water",
+  "molar_mass_kg_per_mol": 0.10009,
+  "distribution": "profile",
+  "maximum_per_kg_carrier": 0.05
+}

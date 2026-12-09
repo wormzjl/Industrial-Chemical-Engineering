@@ -1,10 +1,14 @@
 {
-  "revision": "1",
+  "revision": "2",
   "fluid": "minecraft:water",
   "phase": "liquid",
   "to_icheme": {
     "composition": {
       "Water": 1
+    },
+    "contents": {
+      "hardness": 1.1e-4,
+      "dissolved_salts": 1.1e-4
     },
     "temperature": "ambient",
     "pressure": "ambient"

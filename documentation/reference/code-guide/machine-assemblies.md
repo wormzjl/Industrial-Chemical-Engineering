@@ -38,7 +38,7 @@ Paths are relative to `src/main/java/com/wormzjl/icheme/`.
 |---|---|---|
 | [`science/assembly/PortGraph`](../../../src/main/java/com/wormzjl/icheme/science/assembly/PortGraph.java) | The pipes as the check sees them: `run(Port)` from a unit's port to its end, `branches(Junction, Run arrived)`; `Unit(origin, kind, lying, boot, nozzles, size)` with `Size` (diameter, length, bank, exchanger type: what makes units in parallel identical; null where not known), `Port(unit, role, ordinal)`; `Element(kind, direction, position, pipesBefore)` with `Fitting` CONTROL_VALVE, INLINE_PUMP, OTHER, FLOWMETER (codes by ordinal: a new kind goes last); ends `AtPort`, `Junction`, `Terminal`, `OpenEnd`, `NotLoaded`, `Unconnected`; `Run(elements, end, pipes, positions)` | 114 |
 | [`science/assembly/Blueprint`](../../../src/main/java/com/wormzjl/icheme/science/assembly/Blueprint.java) | Slots and links: `Slot(part, index)` (lang key `gui.icheme.assembly.slot.<part>`); forms `UnitForm(kind, lyingWithBoot, in, out, utilities, exchangerType)`, `FittingForm`, `TeeForm(branches)`; `Step(slot, form, family, anyOrder, count)` (the first form is designed, the others fill the slot as the wrong kind; `withCount`: the identical units in parallel); `Start` at a slot's port or after a slot; finishes `AtUnit`, `ToPort`, `Outside`; `Link(name, start, steps, finish, upstream, owner)` | 146 |
-| [`science/assembly/ColumnBlueprint`](../../../src/main/java/com/wormzjl/icheme/science/assembly/ColumnBlueprint.java) | `of(trays)`: the column's slots and links from its `ColumnComponents`, each heat-transfer step with its member count and its exchangers' `ExchangerType`; refuses trays without components; `waterCooled(condenser)`: the slot whose units' water sides cool the condenser | 164 |
+| [`science/assembly/ColumnBlueprint`](../../../src/main/java/com/wormzjl/icheme/science/assembly/ColumnBlueprint.java) | `of(trays)`: the column's slots and links from its `ColumnComponents`, each heat-transfer step with its member count and its exchangers' `ExchangerType`; a pumparound's cooler step by its `ColumnComponents.coolerKind` (`cooler`: `PA_COOLER`, or `PA_KETTLE` with the exchanger as the wrong kind); refuses trays without components; `waterCooled(condenser)`: the slot whose units' water sides cool the condenser | 177 |
 | [`science/assembly/ExchangerBlueprint`](../../../src/main/java/com/wormzjl/icheme/science/assembly/ExchangerBlueprint.java) | An exchanger's control lines: `Lines` NONE, BYPASS, RATIO, FEED; `Design(tube, shell)`, `any()`; the slots per side (inlet tee, bypass valve, outlet tee, feed valve, meter, feed meter); `of(design)` (refuses a design without lines); `operated(side, lines)`: the slot whose valve the side's control works | 148 |
 | [`science/assembly/AssemblyMatcher`](../../../src/main/java/com/wormzjl/icheme/science/assembly/AssemblyMatcher.java) | `match(blueprint, graph, master, taken)`: binds slots along the links in order, the worst fault per slot; `EXTERNAL_REACH`; units in parallel (`parallel`, `merge`, at most `MAX_MANIFOLD_RUNS` runs a manifold); tee branches by score | 661 |
 | [`science/assembly/AssemblyReport`](../../../src/main/java/com/wormzjl/icheme/science/assembly/AssemblyReport.java) | `SlotReport(slot, state, member, at, detail, parallel)` (`units()`: the member, then the units beside it), `State` with its `Colour`, `PortReport(unit, role, ordinal, PortState)`, `footprint`, `members` (master first); `connected`, `misplaced`, `missing`, `complete`; `NONE` | 117 |
@@ -75,7 +75,7 @@ or with `ColumnComponents.Vacuum` `LIQUID_RING` or `DRY_SCREW` the vacuum pump a
 | feed (upstream) | column FEED | a control valve | outside |
 | steam i (upstream) | column STEAM i | a control valve | outside |
 | draw i | column DRAW i | a control valve | outside |
-| pumparound i | column PUMPAROUND_DRAW i | the pump and the cooler in either order (`anyOrder`; the cooler on its shell side, tubes a utility) | the column's RETURN i |
+| pumparound i | column PUMPAROUND_DRAW i | the pump and the cooler in either order (`anyOrder`; an exchanger on its shell side, tubes a utility; where the design names a kettle in steam service, `PA_KETTLE`: its TUBE_INLET → TUBE_OUTLET, the shell's FEED, VAPOUR_OUTLET and LIQUID_OUTLET utilities, an exchanger the wrong kind; an exchanger design keeps its single form) | the column's RETURN i |
 | reboiler, vapour_return, bottoms (with a kettle) | column BOTTOMS → kettle FEED; kettle VAPOUR_OUTLET → column VAPOUR_RETURN; kettle LIQUID_OUTLET → a control valve | | outside |
 | bottoms (no kettle) | column BOTTOMS | a control valve | outside (no vapour return) |
 
@@ -182,7 +182,7 @@ All under `test`.
 
 | Rule | Owner | Test |
 |---|---|---|
-| What a column asks for (slots, links, families, member counts); the blueprint names every nozzle of the built column and no other | `ColumnBlueprint` | `ColumnBlueprintTest` |
+| What a column asks for (slots, links, families, member counts); the blueprint names every nozzle of the built column and no other | `ColumnBlueprint` | `ColumnBlueprintTest` (`aPumparoundKettleTakesThePumparoundThroughItsTubes`) |
 | Units in parallel: the split, the merge, their faults | `AssemblyMatcher` (`parallel`, `merge`), `Blueprint.Step.count`, `PortGraph.Size` | `AssemblyParallelTest` (on `TestGraph`'s manifold `Hub`s) |
 | An exchanger's lines; a bypass tee's branches; the flowmeter fitting | `ExchangerBlueprint`, `AssemblyMatcher`, `PortGraph.Fitting`, `LevelGround.piece` | `ExchangerBlueprintTest` (on `TestGraph`) |
 | How a slot is filled or faulted; tee branches; outside lines; the same graph gives the same report | `AssemblyMatcher` | `AssemblyMatcherTest` (`theSamePipesGiveTheSameReport`, on the hand-built `TestGraph`) |
@@ -203,4 +203,4 @@ Filters: `--tests 'com.wormzjl.icheme.science.assembly.*'`, `--tests 'com.wormzj
 - **The exchanger's lines are not saved on the shell**: a change of control that asks for other lines makes a new
   design, and the old entry is forgotten ([assembly-service.md](assembly-service.md)).
 
-**Snapshot:** `1da737731`, 2026-12-01.
+**Snapshot:** `2c4b598c6`, 2026-12-09.

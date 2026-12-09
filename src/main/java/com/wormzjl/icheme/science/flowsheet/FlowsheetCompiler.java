@@ -48,7 +48,7 @@ public final class FlowsheetCompiler {
         double fall = sheet.sizing().basis().paFall();
         var left = last != null && last.status() == FlowsheetRun.Status.STEADY ? last.reports() : Map.<String, Report>of();
         for (var unit : sheet.units())
-            calculations.addAll(unit(unit, sheet.sizing(), wires.getOrDefault(unit.id(), Map.of()), outlets.getOrDefault(unit.id(), List.of()), new WiredUnit.Utilities(utilities.getOrDefault(unit.id(), Map.of()), fall), left.get(unit.id()), thermo));
+            calculations.addAll(unit(unit, sheet.sizing(), wires.getOrDefault(unit.id(), Map.of()), outlets.getOrDefault(unit.id(), List.of()), new WiredUnit.Utilities(utilities.getOrDefault(unit.id(), Map.of()), fall, sheet.sizing().basis().waterHardness()), left.get(unit.id()), thermo));
         return calculations;
     }
 

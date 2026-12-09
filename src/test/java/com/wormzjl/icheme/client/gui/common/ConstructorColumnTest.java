@@ -118,7 +118,49 @@ class ConstructorColumnTest {
                 out.add(design(form, form.column() ? 15 : 10, 64, 16, VesselPlacement.MAX_FORWARD, -VesselPlacement.MAX_SHIFT, -VesselPlacement.MAX_SHIFT));
             }
         }
+        // A kettle in steam service (plan 3.10) at its smallest and largest (the pairs feed the slot sweep).
+        var kettle = UnitDesign.of(EquipmentShape.Kind.KETTLE);
+        out.add(serviced(design(Form.KETTLE, kettle.minSize(), kettle.minLength(kettle.minSize()), 1, 1, 0, 0), EquipmentShape.Service.STEAM_GENERATOR));
+        out.add(serviced(design(Form.KETTLE, kettle.maxSize(), kettle.maxLength(kettle.maxSize()), 16, VesselPlacement.MAX_FORWARD, -VesselPlacement.MAX_SHIFT,
+                -VesselPlacement.MAX_SHIFT, true), EquipmentShape.Service.STEAM_GENERATOR));
         return out;
+    }
+
+    /** {@code d} with a kettle's service {@code service}. */
+    static ConstructorColumn.Design serviced(ConstructorColumn.Design d, EquipmentShape.Service service) {
+        return new ConstructorColumn.Design(d.form(), d.diameter(), d.length(), d.support(), d.forward(), d.right(), d.up(), d.bank(), d.column(), d.outlet(), d.reach(),
+                d.towerBank(), d.duty(), d.exchangerType(), d.still(), d.material(), d.exchangerBypass(), d.operatingPressure(), service);
+    }
+
+    /**
+     * A kettle's Service (plan 3.10): Reboiler and Steam generator, the draft's latched and the other a key that moves it
+     * there, in a group right after the kettle's Size; no other form shows it.
+     */
+    @Test void aKettleChoosesItsServiceBesideItsSize() {
+        var t = new HeatControlColumnTest.Recording("gui.icheme.");
+        var kettle = UnitDesign.of(EquipmentShape.Kind.KETTLE);
+        var reboiler = design(Form.KETTLE, kettle.minSize(), kettle.minLength(kettle.minSize()), 1, 1, 0, 0);
+        for (var service : EquipmentShape.Service.values()) {
+            var page = ConstructorColumn.design(serviced(reboiler, service), t);
+            var keys = buttons(page);
+            for (var other : EquipmentShape.Service.values()) {
+                var button = keys.get("service:" + other.name());
+                assertNotNull(button, "the key of " + other);
+                assertEquals(other == service, button.latched(), other + " latched only where it is the draft's");
+                assertEquals(other != service, button.active(), other + " is a key only where it moves the draft");
+            }
+            int size = -1, chosen = -1;
+            for (int i = 0; i < page.rows().size(); i++)
+                if (page.rows().get(i) instanceof Column.Group g) {
+                    if (g.title().equals(t.get(ConstructorColumn.KEY + "group.size"))) size = i;
+                    if (g.title().equals(t.get(ConstructorColumn.KEY + "service"))) chosen = i;
+                }
+            assertEquals(size + 1, chosen, "the Service group follows the Size group");
+        }
+        assertEquals(t.get(ConstructorColumn.KEY + "service.steam_generator"), buttons(ConstructorColumn.design(reboiler, t)).get("service:STEAM_GENERATOR").text());
+        for (var form : List.of(Form.EXCHANGER, Form.VERTICAL, Form.PUMP))
+            assertTrue(buttons(ConstructorColumn.design(design(form, form.designed() ? UnitDesign.of(form.kind()).minSize() : 2, 4, 2, 1, 0, 0), t)).keySet().stream()
+                    .noneMatch(k -> k.startsWith("service:")), form + " shows no service");
     }
 
     private static ConstructorColumn.Connections connections(int count, int selected, boolean horizontal, int offset, String way, boolean room, boolean boot, int outlets) {
@@ -515,8 +557,8 @@ class ConstructorColumnTest {
             for (int i = 0; i < designs.size(); i += 2) {
                 var small = designs.get(i);
                 var large = designs.get(i + 1);
-                var moved = new ConstructorColumn.Design(small.form(), large.diameter(), large.length(), large.support(), large.forward(), large.right(), large.up(), large.bank(),
-                        large.column(), small.outlet(), small.reach(), small.towerBank(), large.duty());
+                var moved = serviced(new ConstructorColumn.Design(small.form(), large.diameter(), large.length(), large.support(), large.forward(), large.right(), large.up(), large.bank(),
+                        large.column(), small.outlet(), small.reach(), small.towerBank(), large.duty()), small.service());
                 assertEquals(widgets(ConstructorColumn.design(small, t), width), widgets(ConstructorColumn.design(moved, t), width), small.form() + " at " + width);
             }
             for (boolean horizontal : new boolean[]{false, true}) {

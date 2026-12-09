@@ -53,6 +53,7 @@
     "equipment_gas_converter": { "film": "page_gas_converter" },
     "equipment_plunger_pump": { "film": "page_plunger_pump" },
     "equipment_desalter": { "film": "page_desalter" },
+    "equipment_shell_boiler": { "film": "page_shell_boiler" },
     "equipment_substation": {},
     "pressure_control_valve": {}
   }

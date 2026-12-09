@@ -10,6 +10,7 @@ import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler;
 import com.wormzjl.icheme.science.material.MaterialCatalog;
 import com.wormzjl.icheme.science.solute.StockContents;
 import com.wormzjl.icheme.science.solute.TagSet;
+import com.wormzjl.icheme.science.solute.TagUnits;
 import java.util.*;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
@@ -383,6 +384,52 @@ class StockContentsTest {
         // The copies keep every field but the one they set.
         assertEquals(1.0, owed.withPh(1.0).ph(), 0);assertEquals(owed.waterAcid(), owed.withPh(1.0).waterAcid(), 0);
         assertFalse(owed.asDefault().stated());assertEquals(owed.waterAcid(), owed.asDefault().waterAcid(), 0);
+    }
+
+    /**
+     * WP1 (batch 2026-12-04-steam-generation, plan 3.1): the free water's hardness, dissolved salts, total dissolved solids and
+     * conductivity, per kg of the free water. 1 kg of water with 1.1e-4 kg of hardness, 1.1e-4 kg of dissolved salts, 2.0e-4 kg
+     * of salt and 0.5e-4 kg of hydrolysable chloride (both as Cl): hardness 110 and dissolved salts 110 mg/kg; TDS
+     * 110 + 110 + 1e6 x 2.5e-4 x 58.443 / 35.453 = 632.12 mg/kg (both chlorine tags times 1.648); conductivity TDS / 0.7 =
+     * 903.02 µS/cm. Without hardness or salts (a pure water) the four read 0; an oil alone reads none of them.
+     */
+    @Test
+    void theFreeWatersHardnessDissolvedSaltsTdsAndConductivity() {
+        var model = MODEL.tagModel();int water = model.water();double kw = AXIS.kw(298.15);double perKg = 1 / model.molarMassAt(water);
+        assertEquals(tag("hardness"), AXIS.hardness());assertEquals(tag("dissolved_salts"), AXIS.dissolvedSalts());
+        var n = new double[MODEL.componentCount()];n[water] = perKg;
+        var kg = new double[model.tagCount()][model.carrierCount()];
+        kg[tag("hardness")][water] = 1.1e-4;kg[tag("dissolved_salts")][water] = 1.1e-4;kg[tag("salt")][water] = 2.0e-4;kg[tag("hydrolysable_chloride")][water] = .5e-4;
+        var r = StockContents.of(AXIS, new StockContents.Stock(model.set(kg), n, 0, perKg, 1, kw, 298.15));
+        assertNotNull(r);assertTrue(r.water());
+        // Plan 3.1a: the hardness is bicarbonate alkalinity; the salts are neutral. 110 mg/kg reads 8.32 at 25 C.
+        assertEquals(8.32, r.ph(), .005, "110 mg/kg of hardness");
+        assertTrue(Double.isNaN(StockContents.of(AXIS, new StockContents.Stock(model.set(kg), n, 0, perKg, 1, kw)).ph()), "a hard water without its temperature: no pH");
+        assertEquals(110, r.waterHardness(), 1e-9);assertEquals(110, r.waterDissolvedSalts(), 1e-9);
+        assertEquals(1.648, TagUnits.SODIUM_CHLORIDE_PER_CHLORINE, .0005, "sodium chloride over chlorine");
+        assertEquals(110 + 110 + 1e6 * 2.5e-4 * 58.443 / 35.453, r.waterTds(), 1e-9, "the salt row joins: both chlorine tags as sodium chloride");
+        assertEquals(632.12, r.waterTds(), .005);
+        assertEquals(r.waterSalt() + r.waterHardness() + r.waterDissolvedSalts(), r.waterTds(), 1e-9, "the total is the salt, hardness and dissolved salts rows");
+        assertEquals(r.waterTds() / .7, r.waterConductivity(), 1e-9);assertEquals(903.02, r.waterConductivity(), .005);
+        // Twice the water, the same tags: half of each reading.
+        n[water] = 2 * perKg;
+        var diluted = StockContents.of(AXIS, new StockContents.Stock(model.set(kg), n, 0, 2 * perKg, 2, kw));
+        assertEquals(r.waterTds() / 2, diluted.waterTds(), 1e-9);assertEquals(55, diluted.waterHardness(), 1e-9);
+        // Pure water: the four at 0.
+        n[water] = perKg;
+        var pure = StockContents.of(AXIS, new StockContents.Stock(null, n, 0, perKg, 1, kw));
+        assertEquals(7, pure.ph(), 1e-9, "a water without hardness reads as before");
+        assertEquals(pure.ph(), StockContents.of(AXIS, new StockContents.Stock(null, n, 0, perKg, 1, kw, 298.15)).ph(), 0, "its temperature changes nothing");
+        assertEquals(0, pure.waterHardness(), 0);assertEquals(0, pure.waterDissolvedSalts(), 0);assertEquals(0, pure.waterTds(), 0);assertEquals(0, pure.waterConductivity(), 0);
+        // An oil alone: none of them.
+        var oil = crude(0);
+        var dry = StockContents.of(AXIS, stock(tags(oil), oil, 0, Double.NaN));
+        assertTrue(Double.isNaN(dry.waterHardness()) && Double.isNaN(dry.waterDissolvedSalts()) && Double.isNaN(dry.waterTds()) && Double.isNaN(dry.waterConductivity()));
+        // The copies keep them.
+        assertEquals(r.waterTds(), r.withPh(1.0).waterTds(), 0);assertEquals(r.waterHardness(), r.asDefault().waterHardness(), 0);
+        // The view: each a number, the four on the composition card's free water group.
+        var view = FluidView.Contents.of(r);
+        assertEquals(110, view.waterHardness(), 1e-9);assertEquals(632.12, view.waterTds(), .005);assertEquals(903.02, view.waterConductivity(), .005);
     }
 
     /**

@@ -472,7 +472,19 @@ public final class Converters implements IslandCoordinator.Ports {
         if(!(litres>0))return new Outcome(null,Status.IDLE);
         planned.put(u.id(),new Planned(Direction.TO_ICHEME,rule.id(),fluid,per.density(),per,slice.endTick()));
         double target=ConversionLaws.kilograms(litres,per.density())/dt;
-        return new Outcome(new PortPlan(u.fill(),u.fillValve(),target,rule.toIChemE().temperature(),per.moles(litres)),Status.CONVERTING);
+        var moles=per.moles(litres);
+        return new Outcome(new PortPlan(u.fill(),u.fillValve(),target,rule.toIChemE().temperature(),moles,com.wormzjl.icheme.science.fluid.state.SolidInventory.EMPTY,Double.NaN,tags(rule.toIChemE(),model,moles)),Status.CONVERTING);
+    }
+    /**
+     * The tags a fill of {@code moles} gives on {@code model}'s axis (batch 2026-12-04-steam-generation, WP1): the rule's
+     * contents on the stream's water, every other tag its default profile, as a generator's stated contents
+     * ({@link FluidDeviceSpec#stated}); null for a rule that states none (the default profile on its moles).
+     */
+    static com.wormzjl.icheme.science.solute.TagSet tags(ConversionRule.ToIChemE rule,FluidThermodynamics model,double[] moles) {
+        if(rule.contents().isEmpty())return null;
+        var stated=new java.util.TreeMap<String,Map<String,Double>>();
+        for(var e:rule.contents().entrySet())stated.put(e.getKey(),Map.of(com.wormzjl.icheme.science.thermo.phase.CubicPhaseEvaluator.WATER,e.getValue()));
+        return FluidDeviceSpec.stated(model,stated,moles);
     }
     /** A forward rule's stream per litre on {@code model}'s list: a flash once per rule revision and list. A dry and a wet
      * model list the same ids (water last), so the key names which it is: an island that grew wet asks again. */

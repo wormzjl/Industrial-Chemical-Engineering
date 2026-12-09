@@ -16,8 +16,9 @@ import org.jetbrains.annotations.Nullable;
  * in two groups (the owner's 2026-12-07 pick, batch 2026-12-07-contents-readings), each under its heading row where it has a
  * row. Oil, per kg of oil: sulfur, nickel, vanadium, asphaltenes and salt, the hydrolysable chloride under the salt, then
  * resins, the acid number, coke fines and the cracked share (these four and the hydrolysable chloride only above 0). Free
- * water, per kg of that water: salt, hydrogen chloride, ammonia and caustic (these three only above 0), the pH last, a result
- * of them. A carrier's rows read each of its tags on that carrier alone, in its Contents row's unit (sulfur wt% of the cut,
+ * water, per kg of that water: salt, hardness, dissolved salts, total dissolved solids and conductivity (batch
+ * 2026-12-04-steam-generation, WP1), hydrogen chloride, ammonia and caustic (all but the salt only above 0), the pH last, a
+ * result of them. A carrier's rows read each of its tags on that carrier alone, in its Contents row's unit (sulfur wt% of the cut,
  * nickel mg/kg of the cut, salt mg of sodium chloride per kg of the cut); a tag with no Contents row in mg/kg of the carrier;
  * the water leads with the free water's rows. Every unit is {@link TagUnits}'. Minecraft-free.
  */
@@ -67,11 +68,18 @@ public final class ContentsTable {
         return List.copyOf(rows);
     }
 
-    /** The free water's rows of {@code c}: salt and the pH whenever they are numbers, hydrogen chloride, ammonia and caustic above 0. */
+    /**
+     * The free water's rows of {@code c}: salt and the pH whenever they are numbers; hardness, dissolved salts, total dissolved
+     * solids, conductivity, hydrogen chloride, ammonia and caustic above 0.
+     */
     static List<Row> waterRows(FluidView.@Nullable Contents c) {
         if (c == null) return List.of();
         var rows = new ArrayList<Row>();
         row(rows, TagUnits.WATER_SALT, c.waterSalt(), true);
+        row(rows, TagUnits.WATER_HARDNESS, c.waterHardness(), false);
+        row(rows, TagUnits.WATER_DISSOLVED_SALTS, c.waterDissolvedSalts(), false);
+        row(rows, TagUnits.WATER_TDS, c.waterTds(), false);
+        row(rows, TagUnits.WATER_CONDUCTIVITY, c.waterConductivity(), false);
         row(rows, TagUnits.WATER_ACID, c.waterAcid(), false);
         row(rows, TagUnits.WATER_BASE, c.waterBase(), false);
         row(rows, TagUnits.WATER_CAUSTIC, c.waterCaustic(), false);
@@ -79,8 +87,8 @@ public final class ContentsTable {
         return rows;
     }
 
-    /** The water's tags its free water's rows show (salt as sodium chloride with the hydrolysable chloride, and the caustic): no line of their own on its hover. */
-    private static final java.util.Set<String> WATER_ROWS = java.util.Set.of("salt", "hydrolysable_chloride", "caustic");
+    /** The water's tags its free water's rows show (salt as sodium chloride with the hydrolysable chloride, the caustic, the hardness and the dissolved salts): no line of their own on its hover. */
+    private static final java.util.Set<String> WATER_ROWS = java.util.Set.of("salt", "hydrolysable_chloride", "caustic", "hardness", "dissolved_salts");
 
     /**
      * {@code carrier}'s own rows, in the order of the whole stream's rows, then the tags with no Contents row by id: each row's

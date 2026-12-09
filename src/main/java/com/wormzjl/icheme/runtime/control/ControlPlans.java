@@ -370,8 +370,9 @@ final class ControlPlans {
                         case DRIVE_RUN, DRIVE_SPEED, DRIVE_FLOW, DRIVE_PRESSURE, GENERATOR_RUN, GENERATOR_POWER ->
                                 nextDrive.computeIfAbsent(host, h -> new LinkedHashMap<>()).put(e.getKey(), value);
                         case MOVER_RUN, MOVER_FLOW -> nextMover.computeIfAbsent(host, h -> new LinkedHashMap<>()).put(e.getKey(), value);
-                        // A converter's and a desalter's set points (brief 17): no band.
-                        case CONVERTER_RUN, CONVERTER_RATE, DESALTER_PRESSURE, DESALTER_INTERFACE, DESALTER_FEED, DESALTER_RATIO ->
+                        // A converter's, a desalter's, a boiler's and a tower's set points (brief 17; steam generation, plan 3.9): no band.
+                        case CONVERTER_RUN, CONVERTER_RATE, DESALTER_PRESSURE, DESALTER_INTERFACE, DESALTER_FEED, DESALTER_RATIO,
+                             BOILER_PRESSURE, BOILER_TDS, BOILER_LIMIT, TOWER_TDS ->
                                 nextSet.put(e.getKey(), value.value());
                         default -> throw new IllegalArgumentException("No value plan for " + e.getKey());
                     }

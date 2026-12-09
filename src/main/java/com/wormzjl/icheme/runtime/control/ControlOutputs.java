@@ -34,7 +34,7 @@ final class ControlOutputs {
         var master = hosts.columnMaster(host);
         long unit = world.columnLoop(host, master);
         return channels(host, device, refluxes, unit != 0,
-                served && world.controlReserved(host), device != null && world.shafts().unitOf(host), sets(world, record, master, unit));
+                served && world.controlReserved(host), device != null && world.shafts().unitOf(host), sets(world, record, hosts.unitRecord(host, record), master, unit));
     }
 
     /**
@@ -43,20 +43,34 @@ final class ControlOutputs {
      * converter's on its vessel; a desalter's on a vessel with its built-in valves.
      */
     private static Sets sets(FluidWorldAuthority world, com.wormzjl.icheme.runtime.fluid.WorldTopologyLedger.Registration record,
-                             PhysicalFluidTopology.Position master, long unit) {
+                             com.wormzjl.icheme.runtime.fluid.WorldTopologyLedger.Registration cut, PhysicalFluidTopology.Position master, long unit) {
         // A column's host (its master) or its feed valve (the column loop's unit): both offer its set points (brief 17, step 3).
         var column = master != null ? world.column(master) : unit != 0 ? world.columnUnit(unit) : null;
         long host = record == null ? 0 : record.device().id();
         return new Sets(column != null && column.running() ? column.setpoints() : null,
-                host != 0 && world.converters().unit(host) != null && !world.converters().unit(host).hopper(), record != null && record.spec().desalterControls());
+                host != 0 && world.converters().unit(host) != null && !world.converters().unit(host).hopper(), record != null && record.spec().desalterControls(),
+                // A boiler's and a tower's on their equipment's host, whichever node holds the unit (ControlHosts.unitRecord).
+                boiler(cut), boiler(cut) && cut.spec().boiler().heater().fired(), com.wormzjl.icheme.runtime.fluid.TowerCut.tower(cut));
     }
 
     /**
      * What set points a host offers beside its devices' handles (brief 17): a running column's {@code column} set points (null
      * for none), a converter's run and rate, a desalter's four.
      */
-    record Sets(Setpoints column, boolean converter, boolean desalter) {
+    record Sets(Setpoints column, boolean converter, boolean desalter, boolean boiler, boolean fired, boolean tower) {
         static final Sets NONE = new Sets(null, false, false);
+        /** No boiler's or tower's set points. */
+        Sets(Setpoints column, boolean converter, boolean desalter) {
+            this(column, converter, desalter, false, false, false);
+        }
+    }
+
+    /**
+     * Whether {@code record} is a boiler unit's drum (steam generation batch, plan 3.9): a fired or electric drum, a kettle in
+     * steam service or a shell boiler, one handle set for all three.
+     */
+    private static boolean boiler(com.wormzjl.icheme.runtime.fluid.WorldTopologyLedger.Registration record) {
+        return record != null && record.spec().boiler() != null;
     }
 
     /**
@@ -73,7 +87,7 @@ final class ControlOutputs {
         var master = hosts.columnMaster(host);
         long unit = world.columnLoop(host, master);
         return channels(host, device, device.stillPot() && world.stills().refluxes(host), unit != 0,
-                false, world.shafts().unitOf(host), sets(world, record, master, unit));
+                false, world.shafts().unitOf(host), sets(world, record, hosts.unitRecord(host, record), master, unit));
     }
 
     /**
@@ -161,6 +175,14 @@ final class ControlOutputs {
             for (var kind : List.of(ControlOutput.Kind.DESALTER_PRESSURE, ControlOutput.Kind.DESALTER_INTERFACE,
                     ControlOutput.Kind.DESALTER_FEED, ControlOutput.Kind.DESALTER_RATIO))
                 out.add(ControlOutput.of(host, kind));
+        // A boiler's drum set and blowdown target, and a fired or electric one's firing limit (steam generation, plan 3.9).
+        if (sets.boiler()) {
+            out.add(ControlOutput.of(host, ControlOutput.Kind.BOILER_PRESSURE));
+            out.add(ControlOutput.of(host, ControlOutput.Kind.BOILER_TDS));
+            if (sets.fired()) out.add(ControlOutput.of(host, ControlOutput.Kind.BOILER_LIMIT));
+        }
+        // A cooling tower's blowdown target (plan 3.8).
+        if (sets.tower()) out.add(ControlOutput.of(host, ControlOutput.Kind.TOWER_TDS));
         return List.copyOf(out);
     }
 

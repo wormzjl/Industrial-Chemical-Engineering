@@ -6,6 +6,7 @@ import com.wormzjl.icheme.fluid.support.FluidTestSupport;
 import com.wormzjl.icheme.science.fluid.network.*;
 import com.wormzjl.icheme.science.fluid.solver.PhaseLayout;
 import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind;
+import com.wormzjl.icheme.science.plant.port.PortAccounts;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -60,6 +61,50 @@ class CoolingTowerRuntimeTest {
             assertTrue(last.averageMassFlows()[pump]>0,"the pump circulates: "+last.endpointModes());
             assertTrue(rates.loss(rates.fill().losses().length-1)>0,"the fill runs: "+rates);
             assertFalse(new IslandCertificate.Summary(new IslandCertificate.Interval(0,100,snapshot.graph(),last),w.coordinator.model(snapshot.id()).molecularWeights()).flushed,"Evaporation is a rate a steady tower repeats, not a flush");
+        }
+    }
+
+    /**
+     * WP1's measurement (batch 2026-12-04-steam-generation, plan 8a "First step"): the tag pass's counters on the pumped loop
+     * above, its makeup pure and at Minecraft water's 110 / 110 mg/kg of hardness and dissolved salts, per committed interval
+     * of the tower's island. Pure water carries no tag, so the pass never runs; hard water runs it. The counts per interval
+     * are printed for the batch review (an expectation to check, not a gate: 0, 0, 0 and 1, 1, 2).
+     */
+    @Test void theTagPassCountersOnPureAndHardMakeup(){
+        for(boolean hard:new boolean[]{false,true}){
+            var w=new EventPathWorld();w.runTo(20);
+            var control=CoolingTower.induced(8,2,1,1);
+            long id=tower(w,control,new PhysicalFluidTopology.Port(at(1,0,0),NORTH,PassiveNetwork.PhasePort.SPRAY),new PhysicalFluidTopology.Port(at(0,0,2),WEST,PassiveNetwork.PhasePort.SPRAY),new PhysicalFluidTopology.Port(at(1,0,4),SOUTH,PassiveNetwork.PhasePort.LIQUID));
+            var makeup=water(320,400000);
+            if(hard)makeup=makeup.withContents(java.util.Map.of("hardness",java.util.Map.of("Water",1.1e-4),"dissolved_salts",java.util.Map.of("Water",1.1e-4)));
+            w.place(-1,0,2,Kind.PIPE,WEST,.05);w.place(-2,0,2,Kind.GENERATOR,WEST,makeup,.05);
+            w.place(1,0,5,Kind.PIPE,SOUTH,.1);w.place(2,0,5,Kind.PIPE,EAST,.1);
+            w.place(3,0,5,Kind.PUMP,EAST,new FlowControl.Pump(.02,800000),null,.1);
+            w.place(4,0,5,Kind.PIPE,EAST,.1);w.place(5,0,5,Kind.PIPE,EAST,.1);
+            for(int z=4;z>=-1;z--)w.place(5,0,z,Kind.PIPE,NORTH,.1);
+            for(int x=4;x>=1;x--)w.place(x,0,-1,Kind.PIPE,WEST,.1);
+            w.runTo(400);
+            boolean enabled=com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.ENABLED;
+            com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.reset();com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.ENABLED=true;
+            long intervals=0,passes,factorizations,solves;
+            try{
+                Optional<PassiveIntervalSolver.Result> seen=Optional.empty();
+                while(w.ledger.onlineTick()<2400){
+                    w.tick();
+                    var island=w.registry.owner(id);if(island==null)continue;
+                    var last=w.coordinator.observe(island).lastResult();
+                    if(last.isPresent()&&!last.equals(seen)){seen=last;intervals++;}
+                }
+                passes=com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.tagPasses.sum();
+                factorizations=com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.tagFactorizations.sum();
+                solves=com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.tagSolves.sum();
+            }finally{com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.ENABLED=enabled;}
+            w.assertKeptUp(hard?"hard makeup":"pure makeup");
+            System.out.printf(java.util.Locale.ROOT,"WP1_TAG_COUNTERS makeup=%s intervals=%d passes=%d factorizations=%d solves=%d per_interval=%.3f/%.3f/%.3f%n",
+                    hard?"110/110":"pure",intervals,passes,factorizations,solves,passes/(double)intervals,factorizations/(double)intervals,solves/(double)intervals);
+            assertTrue(intervals>0,"the island commits");
+            if(!hard)assertEquals(0,passes,"pure makeup carries no tag: the pass never runs");
+            else assertTrue(passes>0,"hard makeup runs the pass");
         }
     }
 
@@ -126,5 +171,259 @@ class CoolingTowerRuntimeTest {
         assertEquals(initial.internalEnergy()+exchange.totalEnergyJoule(),end.internalEnergy(),1);
         assertEquals(solved.boundaries().getFirst().totalEnergyJoule()*2,exchange.totalEnergyJoule());
         assertEquals(solved.towers(),replayed.towers(),"Rates remain rates during replay");
+    }
+    // ---------------- WP7: the tower's makeup and blowdown (steam generation batch, mechanism M2) ----------------
+
+    private static PhysicalFluidTopology.Position lane(int x,int y,int z){return at(x,y,z).withLane(PhysicalFluidTopology.PORT_LANE);}
+    /** A hidden port device (as a structure registers a tower's, and a converter's): a void or a generator in the port lane of {@code cell}, its one port facing {@code face}. */
+    private static long port(EventPathWorld w,PhysicalFluidTopology.Position cell,PhysicalFluidTopology.Direction face,Kind kind,double pressure,double diameter) {
+        long id=w.ledger.nextIdentity();
+        var device=PhysicalFluidTopology.Device.builder(id,cell,kind,face,new PipeResistance.Geometry(1,diameter,PipeResistance.DEFAULT_ROUGHNESS_METRES,0),FlowControl.ControlValve.converter())
+                .ports(List.of(new PhysicalFluidTopology.Port(cell,face,PassiveNetwork.PhasePort.BULK))).build();
+        w.registry.submit(List.of(new WorldTopologyLedger.Edit(id,new WorldTopologyLedger.Registration(device,water(298.15,pressure),0))),id+1,null);
+        return id;
+    }
+    /** Intake water at {@code temperature}: Minecraft water's 110 / 110 mg/kg of hardness and dissolved salts (220 mg/kg of the tower's TDS). */
+    private static FluidDeviceSpec intake(double temperature,double pressure) {
+        return water(temperature,pressure).withContents(java.util.Map.of("hardness",java.util.Map.of("Water",1.1e-4),"dissolved_salts",java.util.Map.of("Water",1.1e-4)));
+    }
+    /**
+     * A 10 MW tower (two 8 m cells) with its makeup and blowdown unit, on a heat load the test plays: a return port takes the
+     * basin's water at {@code loop} kg/s and a supply port gives the same water back into the spray inlet at 308.15 K one slice
+     * later (a heater the test stands for, mass and tags carried exactly). Before {@code filled} the supply fills the basin with
+     * water at 550 mg/kg instead (a placed vessel holds nothing). {@code makeupLine}, {@code blowdownLine}: the player's lines
+     * at the MAKEUP and BLOWDOWN nozzles; {@code sprayMakeup}: intake water piped into a second spray inlet instead.
+     */
+    private final class Plant {
+        final EventPathWorld w=new EventPathWorld();final CoolingTower tower=CoolingTower.induced(8,2,2,1);
+        final long basin,makeupIn,give,take,blowdownOut,supply,ret;final TowerCut towers;
+        final double loop=239,fillRate=1000,fillTds;long filledAt=-1;
+        double[] held;double[][] heldTags;double heldMass;
+        /** What each of the unit's ports moved, in its order (makeup in, makeup give, blowdown take, blowdown out): kg, signed as booked (a void's in is below 0), and hardness, kg. */
+        final double[] portKg=new double[4],portHardness=new double[4];
+        /** The port islands seen certified, and the ticks each of the four ports' islands stood certified. */
+        final java.util.Set<Long> certifiedIslands=new java.util.TreeSet<>();long certifiedTicks;
+        int portIndex(long id){return id==makeupIn?0:id==give?1:id==take?2:id==blowdownOut?3:-1;}
+        Plant(boolean makeupLine,boolean blowdownLine,boolean sprayMakeup,double startTds) {
+            fillTds=startTds;w.runTo(20);
+            basin=w.ledger.nextIdentity();double volume=tower.basinVolume();
+            var ports=new java.util.ArrayList<>(List.of(new PhysicalFluidTopology.Port(at(1,0,0),NORTH,PassiveNetwork.PhasePort.SPRAY),new PhysicalFluidTopology.Port(at(1,0,4),SOUTH,PassiveNetwork.PhasePort.LIQUID),
+                    new PhysicalFluidTopology.Port(at(1,0,1),EAST,PassiveNetwork.PhasePort.SPRAY),new PhysicalFluidTopology.Port(at(1,0,1),WEST,PassiveNetwork.PhasePort.LIQUID)));
+            if(sprayMakeup)ports.add(new PhysicalFluidTopology.Port(at(0,0,2),WEST,PassiveNetwork.PhasePort.SPRAY));
+            var device=PhysicalFluidTopology.Device.builder(basin,at(1,0,1),Kind.RESERVOIR,NORTH,new PipeResistance.Geometry(1,.05,PipeResistance.DEFAULT_ROUGHNESS_METRES,0),new FlowControl.Passive()).ports(ports).build();
+            var spec=new FluidDeviceSpec(volume,298.15,101325,FluidDeviceSpec.nitrogen(w.catalog).composition(),SlurryFeed.NONE,CoolingTower.BASIN_DEPTH,true,VesselGeometry.prism(volume,CoolingTower.BASIN_DEPTH),tower);
+            w.registry.submit(List.of(new WorldTopologyLedger.Edit(basin,new WorldTopologyLedger.Registration(device,spec,0))),basin+1,null);
+            // The unit's four hidden ports: the inner pair at the basin's node cell, the outer pair at the nozzles.
+            give=port(w,lane(2,0,1),WEST,Kind.GENERATOR,TowerCut.GENERATOR_PRESSURE,.1);take=port(w,lane(0,0,1),EAST,Kind.VOID,TowerCut.VOID_PRESSURE,.1);
+            makeupIn=port(w,lane(6,0,1),EAST,Kind.VOID,TowerCut.VOID_PRESSURE,.1);blowdownOut=port(w,lane(6,0,4),EAST,Kind.GENERATOR,TowerCut.GENERATOR_PRESSURE,.1);
+            // Makeup at the return's temperature, so the fill sees plan 3.8's load.
+            if(makeupLine){w.place(7,0,1,Kind.PIPE,EAST,.1);w.place(8,0,1,Kind.GENERATOR,EAST,intake(308.15,300000),.1);}
+            if(blowdownLine){w.place(7,0,4,Kind.PIPE,EAST,.1);w.place(8,0,4,Kind.VOID,EAST,water(298.15,101325),.1);}
+            if(sprayMakeup){w.place(-1,0,2,Kind.PIPE,WEST,.02);w.place(-2,0,2,Kind.GENERATOR,WEST,intake(308.15,150000),.02);}
+            // The heat load's ports.
+            w.place(1,0,-1,Kind.PIPE,NORTH,.4);supply=port(w,lane(1,0,-2),SOUTH,Kind.GENERATOR,TowerCut.GENERATOR_PRESSURE,.4);
+            w.place(1,0,5,Kind.PIPE,SOUTH,.4);ret=port(w,lane(1,0,6),NORTH,Kind.VOID,TowerCut.VOID_PRESSURE,.4);
+            w.ledger.tower(TowerUnit.empty(basin,makeupIn,give,take,blowdownOut,w.model.components().size()));
+            towers=new TowerCut(w.ledger,w.coordinator,w.registry::owner,w.model);
+            w.coordinator.ports(IslandCoordinator.Ports.both(IslandCoordinator.Ports.both(w.cut,towers),load()));
+        }
+        private IslandCoordinator.Ports load() {
+            return new IslandCoordinator.Ports() {
+                public boolean ready(long island,PassiveNetwork graph,long start){return true;}
+                public java.util.Map<Long,PortPlan> plans(long island,PassiveNetwork graph,IslandClock.Slice slice) {
+                    var plans=new java.util.HashMap<Long,PortPlan>();var m=w.coordinator.model(island);double dt=slice.seconds(m.time());
+                    for(var node:graph.reservoirs()) {
+                        if(node.id()==ret)plans.put(ret,new PortPlan(ret,ret,filledAt<0?0:loop,0,null));
+                        if(node.id()!=supply)continue;
+                        int water=m.components().indexOf("Water");var tags=m.tagModel();
+                        if(filledAt<0) {
+                            // The fill: water at the start's TDS, half hardness and half dissolved salts.
+                            var n=new double[m.componentCount()];n[water]=1;double kg=m.molecularWeights()[water];
+                            var kgs=new double[tags.tagCount()][m.componentCount()];kgs[tags.indexOf("hardness")][water]=kg*fillTds/2;kgs[tags.indexOf("dissolved_salts")][water]=kg*fillTds/2;
+                            plans.put(supply,new PortPlan(supply,supply,fillRate(graph,dt),298.15,n,com.wormzjl.icheme.science.fluid.state.SolidInventory.EMPTY,Double.NaN,tags.set(kgs)));
+                        } else if(held!=null&&heldMass>1e-6&&held.length==m.componentCount()) {
+                            double rate=Math.min(loop,heldMass/dt*PortAccounts.TAKE_MARGIN);
+                            plans.put(supply,new PortPlan(supply,supply,rate,308.15,held.clone(),com.wormzjl.icheme.science.fluid.state.SolidInventory.EMPTY,Double.NaN,heldTags==null?null:tags.set(copy(heldTags)),heldMass/dt*PortAccounts.TAKE_MARGIN));
+                        } else plans.put(supply,PortAccounts.idle(node,supply));
+                    }
+                    return plans;
+                }
+                public void booked(long island,PassiveNetwork graph,long start,long end,PassiveIntervalSolver.Result result) {
+                    var m=w.coordinator.model(island);
+                    // The unit's audit: what its ports moved, read off the same bookings it reads.
+                    for(var b:result.boundaries()){int k=portIndex(b.nodeId());if(k<0||b.kind()!=ConservativeTransport.BoundaryTransfer.Kind.EXCHANGE)continue;var n=b.moles();var mw=m.molecularWeights();for(int i=0;i<n.length;i++)portKg[k]+=n[i]*mw[i];}
+                    int hard=m.tagModel().indexOf("hardness");
+                    for(var b:result.tagBoundaries()){int k=portIndex(b.nodeId());if(k<0||hard<0||b.kind()!=ConservativeTransport.BoundaryTransfer.Kind.EXCHANGE)continue;for(double x:b.kg().kg()[hard])portHardness[k]+=x;}
+                    for(var b:result.boundaries()) {
+                        if(b.kind()!=ConservativeTransport.BoundaryTransfer.Kind.EXCHANGE||filledAt<0||(b.nodeId()!=ret&&b.nodeId()!=supply))continue;
+                        if(held==null||held.length!=m.componentCount()){held=new double[m.componentCount()];heldTags=null;}
+                        var n=b.moles();for(int i=0;i<n.length;i++)held[i]=Math.max(0,held[i]-n[i]);
+                        heldMass=PortAccounts.mass(m.molecularWeights(),held);
+                    }
+                    for(var b:result.tagBoundaries()) {
+                        if(b.kind()!=ConservativeTransport.BoundaryTransfer.Kind.EXCHANGE||filledAt<0||(b.nodeId()!=ret&&b.nodeId()!=supply))continue;
+                        var kg=b.kg().kg();if(heldTags==null)heldTags=new double[kg.length][kg[0].length];
+                        // A tag boundary is a magnitude (as BoilerCut.credit reads it): the return takes it in, the supply gives it out.
+                        double sign=b.nodeId()==ret?1:-1;
+                        for(int t=0;t<kg.length;t++)for(int c=0;c<kg[t].length;c++)heldTags[t][c]=Math.max(0,heldTags[t][c]+sign*kg[t][c]);
+                    }
+                }
+            };
+        }
+        /** The fill's rate: up to {@code fillRate}, never past the basin's level (its liquid volume over one slice at 1000 kg/m³). */
+        private double fillRate(PassiveNetwork graph,double dt) {
+            for(var node:graph.reservoirs())if(node.id()==basin){double v=node.state().liquidSlotVolume()+node.state().aqueousSlotVolume();return Math.max(0,Math.min(fillRate,(tower.basinVolume()-v)*1000/dt));}
+            return fillRate;
+        }
+        private static double[][] copy(double[][] a){var out=new double[a.length][];for(int i=0;i<a.length;i++)out[i]=a[i].clone();return out;}
+        /** Runs to {@code tick}, switching the supply from the fill to the loop once the basin holds its level. */
+        void runTo(long tick) {
+            while(w.ledger.onlineTick()<tick) {
+                w.tick();
+                for(long port:new long[]{makeupIn,give,take,blowdownOut}){Long i=w.registry.owner(port);if(i!=null&&w.coordinator.certified(i)){certifiedIslands.add(i);certifiedTicks++;}}
+                if(filledAt<0) {
+                    var island=w.registry.owner(basin);if(island==null)continue;
+                    var node=w.coordinator.observe(island).graph().reservoirs().stream().filter(r->r.id()==basin).findFirst().orElse(null);
+                    if(node!=null&&node.state().liquidSlotVolume()+node.state().aqueousSlotVolume()>=.999*tower.basinVolume())filledAt=w.ledger.onlineTick();
+                }
+            }
+        }
+        PassiveNetwork.Reservoir basinNode(){return w.coordinator.observe(w.registry.owner(basin)).graph().reservoirs().stream().filter(r->r.id()==basin).findFirst().orElseThrow();}
+        TowerExchange.Rates rates(){return w.coordinator.observe(w.registry.owner(basin)).lastResult().orElseThrow().towers().get(basin);}
+    }
+
+    /**
+     * Plan 3.8 on the model (WP7): a 10 MW tower, its makeup on a line of intake water (220 mg/kg) and its blowdown to an
+     * outfall, holds its basin's level and 550 mg/kg; the evaporation, the blowdown and the makeup each stand within 5 % of
+     * {@code TowerLawsTest}'s 3.64, 2.43 and 6.07 kg/s (2.5 cycles: {@code B = E / 1.5}, the makeup {@code E + B}).
+     */
+    @Test void aTenMegawattTowerHoldsItsLevelAndItsDissolvedSolids(){
+        // The fill at 553 mg/kg: the makeup (1 % of the fill at 220 mg/kg) brings the basin to its target as it fills.
+        var p=new Plant(true,true,false,553e-6);
+        p.runTo(30000);
+        assertTrue(p.filledAt>0,"the basin fills");
+        long from=p.w.ledger.onlineTick();double makeup=0,blowdown=0,evaporation=0;int n=0;
+        // 1200 s of decisions: the level loop swings with the rig's one-slice return, the mean is the steady state.
+        while(p.w.ledger.onlineTick()<from+24000){
+            p.runTo(p.w.ledger.onlineTick()+100);
+            var r=p.towers.rates(p.basin);makeup+=r[0];blowdown+=r[1];evaporation+=p.rates().waterLoss();n++;
+        }
+        makeup/=n;blowdown/=n;evaporation/=n;
+        p.w.assertKeptUp("10 MW tower with its makeup and blowdown");
+        var s=p.towers.sample(p.basin);
+        System.out.printf(java.util.Locale.ROOT,"WP7_TOWER_RUN filled=%d evaporation=%.4f blowdown=%.4f makeup=%.4f tds=%.1f volume=%.3f duty=%.4e alarms=%s overdrawn=%d clamped=%.3e%n",
+                p.filledAt,evaporation,blowdown,makeup,s.concentration()*1e6,s.liquidVolume(),p.rates().coolingDutyWatt(),p.towers.alarms(p.basin),p.towers.overdrawn(),p.towers.clamped());
+        assertEquals(3.6416,evaporation,.05*3.6416,"the evaporation");
+        assertEquals(2.4277,blowdown,.05*2.4277,"the blowdown");
+        assertEquals(6.0693,makeup,.05*6.0693,"the makeup");
+        assertEquals(550,s.concentration()*1e6,.05*550,"the basin's dissolved solids");
+        assertEquals(p.tower.basinVolume(),s.liquidVolume(),.02*p.tower.basinVolume(),"the basin's level");
+        assertEquals(java.util.Set.of(),p.towers.alarms(p.basin));
+        assertEquals(0,p.towers.overdrawn());
+        audit(p);
+    }
+
+    /**
+     * Batch review F2: the basin's island held for an hour of process time (its worker fails every attempt) while the makeup
+     * line keeps running. The makeup stops once GIVE holds two cycles of the most makeup, so GIVE stays within three cycles of
+     * it (612 kg on 10 MW), and the unit's audit stays exact.
+     */
+    @Test void aHeldBasinStopsItsMakeupBeforeGiveOutgrowsThreeCycles(){
+        var p=new Plant(true,true,false,553e-6);
+        p.runTo(6000);
+        assertTrue(p.filledAt>0,"the basin fills");
+        long island=p.w.registry.owner(p.basin);p.w.failing.add(island);
+        var time=p.w.model.time();long hour=(long)Math.ceil(3600/time.seconds(1));
+        double bound=3*time.seconds(TowerCut.CYCLE_TICKS)*TowerLaws.mostMakeup(p.tower),most=0;
+        var mw=p.w.model.molecularWeights();
+        for(long end=p.w.ledger.onlineTick()+hour;p.w.ledger.onlineTick()<end;) {
+            p.runTo(p.w.ledger.onlineTick()+100);
+            most=Math.max(most,PortAccounts.mass(mw,p.w.ledger.tower(p.basin).held(TowerUnit.Account.GIVE).account().moles()));
+        }
+        System.out.printf(java.util.Locale.ROOT,"WP7_F2 held=%s hour_ticks=%d give_most=%.3f bound=%.3f makeup=%.4f%n",p.w.coordinator.observe(island).status(),hour,most,bound,p.towers.rates(p.basin)[0]);
+        assertTrue(p.w.coordinator.observe(island).status().startsWith("HELD"),"the basin's island held: "+p.w.coordinator.observe(island).status());
+        assertTrue(most>0&&most<=bound,"GIVE within three cycles of the most makeup: "+most+" of "+bound);
+        assertEquals(0,p.towers.rates(p.basin)[0],"the makeup stopped");
+        audit(p);
+    }
+
+    /**
+     * Batch review G1: a net return into the makeup's generator since the last decision leaves the makeup's net mass below
+     * 0. The unit saves that (signed) state, a save reads it back, and a cut that loads it decides on it: the level law pairs
+     * the basin's change with the signed net makeup.
+     */
+    @Test void aNetReturnIntoTheMakeupSavesLoadsAndDecides(){
+        var p=new Plant(true,true,false,553e-6);
+        p.runTo(6000);
+        assertTrue(p.filledAt>0,"the basin fills");
+        var w=p.w;long island=w.registry.owner(p.give);var graph=w.coordinator.observe(island).graph();var own=w.coordinator.model(island).components();
+        double given=w.ledger.tower(p.basin).state().given(),back=given+20;int water=own.indexOf("Water");
+        var n=new double[own.size()];n[water]=-back/w.coordinator.model(island).molecularWeights()[water];
+        var transfer=new ConservativeTransport.BoundaryTransfer(p.give,n,-back*4186*35,com.wormzjl.icheme.science.fluid.state.SolidInventory.EMPTY,0,ConservativeTransport.BoundaryTransfer.Kind.EXCHANGE);
+        long now=w.ledger.onlineTick();
+        p.towers.booked(island,graph,now,now+1,new PassiveIntervalSolver.Result(graph,.05,new double[0],1,0,0,List.of(transfer),java.util.Map.of(),List.of(),new double[0],new double[0],List.of(),List.of(),java.util.Map.of()));
+        var state=w.ledger.tower(p.basin).state();
+        System.out.printf(java.util.Locale.ROOT,"WP7_G1 given_before=%.3f returned=%.3f given_after=%.3f returned_count=%d%n",given,back,state.given(),p.towers.returned());
+        assertEquals(given-back,state.given(),1e-9*back,"the makeup's net mass, signed");
+        assertTrue(state.given()<0,"a net return: below 0");
+        assertEquals(1,p.towers.returned(),"RETURNED counts it");
+        var saved=FluidCheckpointCodec.decodeTopology(FluidCheckpointCodec.encodeTopology(w.ledger.snapshot()),w.ledger.onlineTick(),k->w.model).towers().get(p.basin);
+        assertEquals(state,saved.state(),"the signed state reads back");
+        // A cut that loads the saved unit decides on it.
+        w.ledger.tower(saved);
+        var loaded=new TowerCut(w.ledger,w.coordinator,w.registry::owner,w.model);
+        w.coordinator.ports(IslandCoordinator.Ports.both(IslandCoordinator.Ports.both(w.cut,loaded),p.load()));
+        long cycle=state.nextCycle();
+        p.runTo(cycle+2*TowerCut.CYCLE_TICKS);
+        var after=w.ledger.tower(p.basin).state();var rates=loaded.rates(p.basin);
+        System.out.printf(java.util.Locale.ROOT,"WP7_G1 loaded next=%d->%d makeup=%.4f blowdown=%.4f%n",cycle,after.nextCycle(),rates[0],rates[1]);
+        assertTrue(after.nextCycle()>cycle,"the loaded cut decided");
+        assertTrue(Double.isFinite(rates[0])&&rates[0]>=0&&Double.isFinite(rates[1])&&rates[1]>=0,"its rates: "+rates[0]+", "+rates[1]);
+    }
+
+    /** The unit's audit: each stream's accounts hold exactly what its void took less what its generator gave, in mass and hardness. */
+    private static void audit(Plant p){
+        var u=p.w.ledger.tower(p.basin);var mw=p.w.model.molecularWeights();int hard=p.w.model.tagModel().indexOf("hardness");
+        java.util.function.ToDoubleFunction<TowerUnit.Account> kg=a->PortAccounts.mass(mw,u.held(a).account().moles());
+        java.util.function.ToDoubleFunction<TowerUnit.Account> hardness=a->{var t=u.held(a).tags();if(t==null)return 0;var v=t.byId().get("hardness");if(v==null)return 0;double x=0;for(double y:v)x+=y;return x;};
+        double makeupHeld=kg.applyAsDouble(TowerUnit.Account.MAKEUP)+kg.applyAsDouble(TowerUnit.Account.GIVE),blowdownHeld=kg.applyAsDouble(TowerUnit.Account.BLOWDOWN)+kg.applyAsDouble(TowerUnit.Account.OUT);
+        double makeupMoved=-p.portKg[0]-p.portKg[1],blowdownMoved=-p.portKg[2]-p.portKg[3];
+        System.out.printf(java.util.Locale.ROOT,"WP7_AUDIT makeup in=%.3f given=%.3f held=%.6f blowdown taken=%.3f out=%.3f held=%.6f hardness makeup=%.9f/%.9f blowdown=%.9f/%.9f%n",
+                -p.portKg[0],p.portKg[1],makeupHeld,-p.portKg[2],p.portKg[3],blowdownHeld,p.portHardness[0]-p.portHardness[1],hardness.applyAsDouble(TowerUnit.Account.MAKEUP)+hardness.applyAsDouble(TowerUnit.Account.GIVE),
+                p.portHardness[2]-p.portHardness[3],hardness.applyAsDouble(TowerUnit.Account.BLOWDOWN)+hardness.applyAsDouble(TowerUnit.Account.OUT));
+        System.out.printf(java.util.Locale.ROOT,"WP7_CERTIFY islands=%s certifiedPortTicks=%d crossed=%d%n",p.certifiedIslands,p.certifiedTicks,p.towers.crossed());
+        assertEquals(0,p.towers.crossed(),"no port booking ends past a cycle that has not run");
+        assertTrue(-p.portKg[0]>100&&-p.portKg[2]>100,"both streams ran");
+        assertEquals(makeupMoved,makeupHeld,1e-9*-p.portKg[0],"the makeup's accounts hold what it took less what it gave");
+        assertEquals(blowdownMoved,blowdownHeld,1e-9*-p.portKg[2],"the blowdown's accounts likewise");
+        assertEquals(p.portHardness[0]-p.portHardness[1],hardness.applyAsDouble(TowerUnit.Account.MAKEUP)+hardness.applyAsDouble(TowerUnit.Account.GIVE),1e-9*Math.max(1e-6,p.portHardness[0]),"the makeup's hardness");
+        assertEquals(p.portHardness[2]-p.portHardness[3],hardness.applyAsDouble(TowerUnit.Account.BLOWDOWN)+hardness.applyAsDouble(TowerUnit.Account.OUT),1e-9*Math.max(1e-6,p.portHardness[2]),"the blowdown's hardness");
+    }
+
+    /** A blowdown nozzle with no line: the OUT account fills, the blowdown stops, the basin stays salty: BLOWDOWN_HELD and HIGH_TDS. */
+    @Test void anUnpipedBlowdownRaisesItsAlarms(){
+        var p=new Plant(true,false,false,650e-6);
+        p.runTo(6000);
+        var alarms=p.towers.alarms(p.basin);
+        System.out.println("WP7_UNPIPED alarms="+alarms+" rates="+java.util.Arrays.toString(p.towers.rates(p.basin))+" tds="+p.towers.sample(p.basin).concentration()*1e6);
+        assertTrue(alarms.contains(EquipmentAlarm.BLOWDOWN_HELD),"held: "+alarms);
+        assertTrue(alarms.contains(EquipmentAlarm.HIGH_TDS),"over its target with the blowdown at its most: "+alarms);
+        assertEquals(0,p.towers.rates(p.basin)[1],"a held blowdown takes nothing");
+        assertEquals(0,p.towers.overdrawn());
+    }
+
+    /**
+     * Makeup piped into the common spray inlet (no line at the MAKEUP nozzle): the unit plans no makeup, the player's water
+     * sets the level, and the blowdown law still holds the dissolved solids at or below their target.
+     */
+    @Test void makeupByTheSprayInletStillHoldsTheDissolvedSolids(){
+        var p=new Plant(false,true,true,550e-6);
+        p.runTo(9000);
+        var s=p.towers.sample(p.basin);
+        System.out.println("WP7_SPRAY_MAKEUP rates="+java.util.Arrays.toString(p.towers.rates(p.basin))+" tds="+s.concentration()*1e6+" volume="+s.liquidVolume()+" alarms="+p.towers.alarms(p.basin));
+        assertEquals(0,p.towers.rates(p.basin)[0],"no makeup line: the unit plans none");
+        assertTrue(s.concentration()<=1.05*550e-6,"held at or below the target: "+s.concentration());
+        assertFalse(p.towers.alarms(p.basin).contains(EquipmentAlarm.HIGH_TDS));
+        assertEquals(0,p.towers.overdrawn());
     }
 }

@@ -51,7 +51,9 @@ Paths under `src/main/java/com/wormzjl/icheme/`. Lines at the snapshot.
 1. **Build.** A whole exchanger, kettle, air cooler, fired heater or gas turbine registers through
    `EquipmentStructure` ([equipment-structure.md](equipment-structure.md)): one `UnitSide` per `HeatSides.of(shape)` entry at its first
    inlet's cell (`ShapeRasterizer.fluidCells`), its nozzles as `INLET` and `OUTLET` ports, its passage geometry and a new
-   `HeatUnit`; a kettle adds its shell as a `UnitVessel`. `FluidWorldAuthority.placeUnit` places them in one ledger event
+   `HeatUnit`; a kettle adds its shell as a `UnitVessel`, which in steam service (`EquipmentShape.steamService()`)
+   carries boiler facts (`KettleHeat.boiler`: the tubes' surface, heater PROCESS, delivery 10 bar, drum set 0.2 bar above;
+   a refresh keeps the held set points, `KettleHeat.boiler(held, area)`). `FluidWorldAuthority.placeUnit` places them in one ledger event
    and names the partners. A refresh moves or restates the sides with their identities, partner, control and transit; a
    removal takes all of them in one event (`removeUnit`).
 2. **Compile.** `PhysicalFluidTopology.compile` treats a `HEAT_SIDE` as an inline filter: its inlet runs end at its node,
@@ -59,7 +61,16 @@ Paths under `src/main/java/com/wormzjl/icheme/`. Lines at the snapshot.
    `sideIdentity(id)` carries its passage (`PipeResistance.Geometry` with its channel count) and
    `withHeat(heat.heatSide())`. The nozzles are 1 m stubs at the line's bore. An exchanger side without a partner has no
    law. A kettle's shell compiles as a reservoir whose `Inventory.pool` is a `Pool` keyed `sideIdentity(shell)`,
-   partnered with `sideIdentity(tubes)`. `PassiveNetwork.sizeJunctionHoldups` skips a heat side's passage: it holds no
+   partnered with `sideIdentity(tubes)`. A kettle's shell in steam service is a boiler unit
+   ([steam-generation.md](steam-generation.md)): with its boiler valves it compiles no node and no pool
+   (`PhysicalFluidTopology.unitVessel`), and keeps its `HeatUnit(KETTLE, SHELL, tubes)` and the pair's transit. Its tube
+   side stays on its process island and reads the drum as a bath (`KettleHeat.read`, [heat-exchangers.md](heat-exchangers.md));
+   what the tubes book waits in the transit, and the drum's cycle takes it as of its tick and owes it back
+   (`KettleHeat.give`). A tube slice from s waits until its drum has cycled through s (`KettleHeat.ready`); a cycle waits
+   for the tube island through its tick (`KettleHeat.through`). A bath moved past 0.1 K or 1 % of its film
+   (`RESTATE_TEMPERATURE`, `RESTATE_FILM`) is restated, dated at its cycle, and wakes the tube island as of that tick
+   (`IslandCoordinator.movedAt`); the baths are state, rebuilt after a load from the drum as it stands.
+   `PassiveNetwork.sizeJunctionHoldups` skips a heat side's passage: it holds no
    fluid, so its ends are sized on their lines.
 3. **The fence.** `ExchangerCoupling.coupledThrough` is a readiness condition of the coordinator (in `reconsider`, the
    pump's predicate and `verify`): each of the island's coupled sides' partners has committed through the island's
@@ -220,6 +231,7 @@ The heat laws and their constants: [heat-exchangers.md](heat-exchangers.md). Her
 | A side's registration, compile, outlet junction; the air cooler and the coils in the world | `PhysicalFluidTopology` (`HEAT_SIDE`, `sideIdentity`), `placeUnit`, `removeUnit` | `HeatSideTopologyTest`, `HeatUnitPowerTest`, GameTest `ElectricGameTests.anAirCoolerWithoutPowerHoldsNaturalDraughtUntilItsPortIsFilled` |
 | The lines | `ExchangerBlueprint`, `ExchangerLines`, `AssemblyMatcher`, `lines`, `operate` | `ExchangerBlueprintTest`, `ExchangerChunkGameTests`, `ExchangerRestartReviewWorld` |
 | A running column's condenser and utilities | `ColumnOperation.heatRead`, `owe`; `ExchangerCoupling.owe` | `ColumnRunTest` ([column-run.md](column-run.md)) |
+| A kettle in steam service: the bath, the take, the waits, the transit and the bath over a load | `KettleHeat`, `BoilerCut.heatRead` | `KettleSteamTest` (`aHotStreamRaisesSteamWithItsLevelAndSaltsHeld`, `theDutyAtA17BarSetIsItsShareOfTheDutyAt10Bar`, `theBypassHoldsTheOutlet`, `theTransitAndTheBathSurviveALoadWhicheverSideHasTheLowerId`), GameTest `KettleSteamGameTests` (batch `kettle-steam`) |
 | Facts, state | `HeatUnit`, `FluidFacts`, `FluidCheckpointCodec` | `FluidFactsCompatTest`, `FluidCheckpointCodecTest` |
 | A controller's order on a heat side (brief 9) | `HeatOrder`, `ControlPlans.heatControl`, `FluidWorldAuthority.trimControl` | `HeatOrderTest`, `HeatMoverLawTest`, `HeatMoverControlGameTests` |
 | What the screen receives and shows | `HeatPresentation`, `FluidView.Heat`, `HeatControlColumn`, `HeatDiagram` | `HeatPresentationTest`, `FluidPacketCodecTest`, `HeatControlColumnTest` (`aSideAColumnServesSetsNothingAndShowsTheFlowItsColumnSets`, `aKettlesTubesAColumnServesAreAReboilersUtility`), `HeatDiagramTest` |
@@ -246,4 +258,4 @@ studies: `tools/heat-exchanger-design/`.
 - Not built: the split-range pass valve, a LIMITED status for a saturated real valve, operating a valve outside the
   side's own island.
 
-**Snapshot:** `d1248e74f`, 2026-12-08.
+**Snapshot:** `2c4b598c6`, 2026-12-09.

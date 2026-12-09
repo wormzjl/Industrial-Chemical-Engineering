@@ -69,7 +69,8 @@ class EquipmentNetworkCodecTest {
         // icheme-29: without the heat page's Clean and the column's CLEAN action (batch 2026-11-28-engine-equipment-tweaks).
         // icheme-30: the two together (main 0.37.3 merged into batch 2026-11-27-port-lines-and-desalter-unit).
         // icheme-32: a control box's program edit and push press (batch 2026-12-01-control-system, brief 5), a handle's index (brief 17).
-        assertEquals("icheme-40", NetworkProtocol.VERSION);
+        // icheme-41 (batch 2026-12-04-steam-generation, plan 3.10): the constructor's design carries a kettle's service.
+        assertEquals("icheme-41", NetworkProtocol.VERSION);
         var request = new EquipmentNetwork.Deconstruct(AT, AT.north(5), 12345, 99, new VesselPlacement(4, -3, 2));
         assertEquals(request, roundTrip(EquipmentNetwork.Deconstruct.STREAM_CODEC, request));
 
@@ -139,8 +140,8 @@ class EquipmentNetworkCodecTest {
         var buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(), RegistryAccess.EMPTY);
         try {
             ConstructorPayload.STREAM_CODEC.encode(buffer, ConstructorPayload.of(AT, DRAFT, Action.KEEP));
-            // Replace the UTF field and preserve the demister, zero import request, zero field mask, bypass and operating pressure.
-            int materialStart = buffer.writerIndex() - "CARBON_STEEL".length() - 13;
+            // Replace the UTF field and preserve the demister, zero import request, zero field mask, bypass, operating pressure and service.
+            int materialStart = buffer.writerIndex() - "CARBON_STEEL".length() - 14;
             buffer.writerIndex(materialStart);
             buffer.writeUtf("TITANIUM", 64);
             buffer.writeBoolean(false);
@@ -148,6 +149,7 @@ class EquipmentNetworkCodecTest {
             buffer.writeVarInt(0);
             buffer.writeEnum(EquipmentShape.ExchangerBypass.NONE);
             buffer.writeDouble(0);
+            buffer.writeEnum(EquipmentShape.Service.REBOILER);
             var decoded = ConstructorPayload.STREAM_CODEC.decode(buffer);
             assertEquals(com.wormzjl.icheme.science.integrity.Metallurgy.CARBON_STEEL, decoded.material());
             assertEquals(0, buffer.readableBytes());
@@ -176,6 +178,52 @@ class EquipmentNetworkCodecTest {
             assertTrue(read.design(STORED).shape(net.minecraft.core.Direction.NORTH).demister());
         }
         assertFalse(roundTrip(ConstructorPayload.STREAM_CODEC, ConstructorPayload.of(AT, DRAFT, Action.KEEP)).demister());
+    }
+
+    /**
+     * A kettle's service (icheme-41, shape fields 20, plan 3.10): a sent design carries it in its shape and lands it on the
+     * draft; it crosses on the draft and a guarded write keeps it where the player chose it; the draft saves it by name; the
+     * constructor builds the kettle in steam service. A form that builds no kettle keeps the choice and builds a reboiler.
+     */
+    @Test
+    void aKettlesServiceCrossesWithTheDraftAndBuildsInSteamService() {
+        var kettle = com.wormzjl.icheme.science.equipment.UnitDesign.of(EquipmentShape.Kind.KETTLE);
+        double size = kettle.minSize();
+        int length = kettle.defaultLength(size);
+        var shape = EquipmentShape.designed(EquipmentShape.Kind.KETTLE, size, length, EquipmentShape.Heading.NORTH, kettle.defaultSupport(size, length),
+                com.wormzjl.icheme.science.equipment.ProcessUnit.Bank.ONE).withService(EquipmentShape.Service.STEAM_GENERATOR);
+        var sent = new SentDesign("E-1", "", 1, shape, null);
+        var stored = SentDesignTags.read(SentDesignTags.write(List.of(sent), List.of()));
+        assertTrue(stored.whole(), stored.repairs().toString());
+        assertEquals(List.of(sent), stored.designs());
+        var draft = Design.DEFAULT.landed(sent);
+        assertEquals(VesselPlacement.Form.KETTLE, draft.form());
+        assertEquals(EquipmentShape.Service.STEAM_GENERATOR, draft.service());
+        var read = roundTrip(ConstructorPayload.STREAM_CODEC, ConstructorPayload.of(AT, draft, Action.BUILD));
+        assertEquals(EquipmentShape.Service.STEAM_GENERATOR, read.service());
+        var built = read.design(STORED).shape(net.minecraft.core.Direction.NORTH);
+        assertEquals(EquipmentShape.Kind.KETTLE, built.kind());
+        assertEquals(EquipmentShape.Service.STEAM_GENERATOR, built.service(), "the constructor builds the kettle in steam service");
+        // The draft saves the service by name and reads it back; an unknown name reads a reboiler, a repair.
+        var tag = new net.minecraft.nbt.CompoundTag();
+        com.wormzjl.icheme.world.level.block.entity.EquipmentConstructorBlockEntity.writeDesign(tag, draft);
+        assertEquals("STEAM_GENERATOR", tag.getString("Service"));
+        assertEquals(EquipmentShape.Service.STEAM_GENERATOR, com.wormzjl.icheme.world.level.block.entity.EquipmentConstructorBlockEntity.readDesign(tag, Design.DEFAULT, r -> fail(r)).service());
+        tag.putString("Service", "NO_SUCH_SERVICE");
+        var repairs = new java.util.ArrayList<String>();
+        assertEquals(EquipmentShape.Service.REBOILER, com.wormzjl.icheme.world.level.block.entity.EquipmentConstructorBlockEntity.readDesign(tag, Design.DEFAULT, repairs::add).service());
+        assertEquals(List.of("service NO_SUCH_SERVICE -> reboiler"), repairs);
+        var reboiler = new net.minecraft.nbt.CompoundTag();
+        com.wormzjl.icheme.world.level.block.entity.EquipmentConstructorBlockEntity.writeDesign(reboiler, draft.withService(EquipmentShape.Service.REBOILER));
+        assertFalse(reboiler.contains("Service"), "a reboiler writes no service");
+        // A guarded write: the player's choice after the import stands, an untouched field takes the server's.
+        var chosen = roundTrip(ConstructorPayload.STREAM_CODEC, ConstructorPayload.of(AT, draft, Action.KEEP, 48, draft.withService(EquipmentShape.Service.REBOILER)));
+        assertEquals(EquipmentShape.Service.STEAM_GENERATOR, chosen.design(draft.withService(EquipmentShape.Service.REBOILER)).service());
+        var untouched = roundTrip(ConstructorPayload.STREAM_CODEC, ConstructorPayload.of(AT, draft, Action.KEEP, 48, draft));
+        assertEquals(EquipmentShape.Service.REBOILER, untouched.design(draft.withService(EquipmentShape.Service.REBOILER)).service());
+        // Another form keeps the choice and builds no kettle; a new draft is a reboiler.
+        assertEquals(EquipmentShape.Service.REBOILER, Design.DEFAULT.withService(EquipmentShape.Service.STEAM_GENERATOR).shape(net.minecraft.core.Direction.NORTH).service());
+        assertEquals(EquipmentShape.Service.REBOILER, roundTrip(ConstructorPayload.STREAM_CODEC, ConstructorPayload.of(AT, DRAFT, Action.KEEP)).service());
     }
 
     @Test

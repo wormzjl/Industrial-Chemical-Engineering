@@ -363,7 +363,101 @@ final class BuiltInInputs {
                 && !input.role().startsWith("AIR:")
                 && !input.role().startsWith("PORT:")
                 && !input.role().startsWith(POWER)
+                && !input.role().startsWith(BOILER)
+                && !input.role().startsWith(TOWER)
                 && !input.role().equals(BUFFER_CHARGE);
+    }
+
+    /** The roles of a boiler's channels start with this (steam generation batch, WP8). */
+    static final String BOILER = "BOILER:";
+    /** The role of a cooling tower's dissolved solids channel (WP8; its value from WP7's blowdown law). */
+    static final String TOWER_TDS = "TOWER:TDS";
+    /** The roles of a cooling tower's own channels start with this. */
+    static final String TOWER = "TOWER:";
+
+    /**
+     * Group {@code BOILER}: the channels of boiler unit {@code drum}, hosted by {@code host} (its drum, or the equipment whose
+     * drum it is), one set for every boiler kind (plan 3.9): its drum's level (m, % of the drum's height second), its drum's
+     * and its delivery pressure, the dissolved solids its water holds (kg/kg; the simple loop form never regulates on a
+     * composition, a program's search law may), its steam, blowdown and feed flows, a fired or electric drum's firing (W,
+     * {@code fired}), and one {@code alarm_<name>} per alarm of its heater ({@code heater}, {@link #boilerAlarms}; role
+     * {@code ALARM:<name>}, as every unit's, so the consoles list them, read from the drum's page).
+     */
+    static List<ControlInput> boiler(long host, long drum, FluidDeviceSpec.Heater heater) {
+        var out = new ArrayList<ControlInput>();
+        out.add(ControlInput.builtIn(host, drum, "drum_level", Sensor.Kind.LEVEL, BOILER + "LEVEL"));
+        out.add(ControlInput.builtIn(host, drum, "drum_pressure", Sensor.Kind.PRESSURE, BOILER + "PRESSURE"));
+        out.add(ControlInput.builtIn(host, drum, "delivery_pressure", Sensor.Kind.PRESSURE, BOILER + "DELIVERY"));
+        out.add(ControlInput.builtIn(host, drum, "tds", Sensor.Kind.COMPOSITION, BOILER + "TDS"));
+        out.add(ControlInput.builtIn(host, drum, "steam_flow", Sensor.Kind.FLOW, BOILER + "STEAM"));
+        out.add(ControlInput.builtIn(host, drum, "blowdown_flow", Sensor.Kind.FLOW, BOILER + "BLOWDOWN"));
+        out.add(ControlInput.builtIn(host, drum, "feed_flow", Sensor.Kind.FLOW, BOILER + "FEED"));
+        if (heater.fired()) out.add(ControlInput.builtIn(host, drum, "firing", Sensor.Kind.POWER, BOILER + "FIRING"));
+        for (var alarm : boilerAlarms(heater))
+            out.add(ControlInput.builtIn(host, drum, "alarm_" + alarm.name().toLowerCase(Locale.ROOT), Sensor.Kind.ALARM, "ALARM:" + alarm.name()));
+        return List.copyOf(out);
+    }
+
+    /**
+     * The alarms a boiler with heater {@code heater} can raise ({@link EquipmentAlarm#BOILER}): the drum's five on every
+     * boiler; NO_FUEL on a fuel or solid fired one; NOT_COMBUSTIBLE on a fuel fired one (its burner's fuel gives no heat);
+     * NO_POWER on an electric one.
+     */
+    static List<EquipmentAlarm> boilerAlarms(FluidDeviceSpec.Heater heater) {
+        return EquipmentAlarm.BOILER.stream().filter(a -> switch (a) {
+            case NO_FUEL -> heater == FluidDeviceSpec.Heater.SOLID || heater == FluidDeviceSpec.Heater.FUEL;
+            case NOT_COMBUSTIBLE -> heater == FluidDeviceSpec.Heater.FUEL;
+            case NO_POWER -> heater == FluidDeviceSpec.Heater.ELECTRIC;
+            default -> true;
+        }).toList();
+    }
+
+    /**
+     * A boiler channel's reading from its drum's published page {@code page} (null before its view exists), at online tick
+     * {@code tick}: the last cycle's values (the readings are the last publication's); a value the cycle has not given yet,
+     * or no page, reads 0 and unavailable. An alarm reads 1 while the last cycle raised it; a delivery pressure is a fact and
+     * always available with a page.
+     */
+    static Sensor.Reading boilerReading(ControlInput input, FluidView.Boiler page, long tick) {
+        Double value = null;
+        double secondary = 0, span = 0;
+        if (page != null) {
+            String role = input.role().startsWith(BOILER) ? input.role().substring(BOILER.length()) : input.role();
+            if (role.startsWith("ALARM:")) value = page.alarms().contains(role.substring(6)) ? 1.0 : 0.0;
+            else value = switch (role) {
+                case "LEVEL" -> {
+                    span = page.height();
+                    if (page.level() != null && span > 0) secondary = 100 * page.level() / span;
+                    yield page.level();
+                }
+                case "PRESSURE" -> page.pressure();
+                case "DELIVERY" -> page.delivery();
+                case "TDS" -> page.tds();
+                case "STEAM" -> page.steam();
+                case "BLOWDOWN" -> page.blowdown();
+                case "FEED" -> page.feed();
+                case "FIRING" -> page.firing();
+                default -> null;
+            };
+        }
+        boolean known = value != null && Double.isFinite(value);
+        return new Sensor.Reading(input.instance(), input.kind(), input.channel(), known ? value : 0, known ? secondary : 0, known ? span : 0,
+                Math.max(0, tick), known ? Instrument.Availability.AVAILABLE : Instrument.Availability.UNAVAILABLE);
+    }
+
+    /**
+     * A cooling tower's dissolved solids channel ({@code tds}, kg/kg, plan 3.8), hosted by {@code host} and read at its basin
+     * {@code basin}.
+     */
+    static ControlInput towerTds(long host, long basin) {
+        return ControlInput.builtIn(host, basin, "tds", Sensor.Kind.COMPOSITION, TOWER_TDS);
+    }
+
+    /** A tower channel's reading: {@code tds} the basin's dissolved solids, kg/kg (NaN: not known, unavailable). */
+    static Sensor.Reading towerReading(ControlInput input, double tds, long tick) {
+        boolean known = Double.isFinite(tds) && tds >= 0;
+        return new Sensor.Reading(input.instance(), input.kind(), input.channel(), known ? tds : 0, 0, 0, Math.max(0, tick),
+                known ? Instrument.Availability.AVAILABLE : Instrument.Availability.UNAVAILABLE);
     }
 
     private static void stream(
@@ -404,6 +498,8 @@ final class BuiltInInputs {
         double value = 0, secondary = 0, span = 0;
         var quality = Instrument.Availability.UNAVAILABLE;
         if (input.role().startsWith("ALARM:")) {
+            // A boiler's alarms (WP8): its drum's last publication.
+            if (view != null && view.boiler() != null) return boilerReading(input, view.boiler(), world.onlineTick());
             value = raised(input, world, binding) ? 1 : 0;
             tick = world.onlineTick();
             quality = Instrument.Availability.AVAILABLE;
@@ -519,6 +615,11 @@ final class BuiltInInputs {
                     default -> {}
                 }
             }
+        } else if (input.role().startsWith(BOILER)) {
+            return boilerReading(input, view == null ? null : view.boiler(), world.onlineTick());
+        } else if (input.role().startsWith(TOWER)) {
+            var water = view == null || view.tower() == null ? null : view.tower().water();
+            return towerReading(input, water == null || water.tds() == null ? Double.NaN : water.tds(), world.onlineTick());
         } else if (input.role().equals("LEVEL")) {
             if (view != null && view.tank() != null && tick > 0) {
                 span = view.tank().levelHeight();

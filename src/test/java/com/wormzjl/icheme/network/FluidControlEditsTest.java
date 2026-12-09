@@ -7,6 +7,8 @@ import com.wormzjl.icheme.science.fluid.network.CoolingTower;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class FluidControlEditsTest {
@@ -43,6 +45,28 @@ class FluidControlEditsTest {
         assertThrows(IllegalArgumentException.class, () -> CoolingTower.induced(10, 2, 2, 1).withControl(CoolingTower.Mode.FAN_SPEED, .4, 298.15),
                 "a fan tower has no manual fan speed");
         assertThrows(IllegalArgumentException.class, () -> FluidNetwork.towerTarget(CoolingTower.natural(60), requested));
+    }
+
+    /** WP8 after WP7: a natural-draft tower's form ends at its blowdown target; a fan tower's goes on to its fan control. */
+    @Test
+    void aNaturalTowersFormEndsAtItsBlowdownTarget() {
+        var natural = CoolingTower.natural(40);
+        var fan = CoolingTower.induced(10, 2, 2, 1);
+        var basin = new com.wormzjl.icheme.runtime.fluid.FluidDeviceSpec(natural.basinVolume(), 298.15, 101325, new double[]{1}, SlurryFeed.NONE,
+                CoolingTower.BASIN_DEPTH, true);
+        var fanBasin = new com.wormzjl.icheme.runtime.fluid.FluidDeviceSpec(fan.basinVolume(), 298.15, 101325, new double[]{1}, SlurryFeed.NONE,
+                CoolingTower.BASIN_DEPTH, true).withTower(fan);
+        assertTrue(FluidNetwork.towerTdsOnly(basin.withTower(natural), towerForm(natural).withTowerTds(800e-6)), "the form carries the passive tower");
+        assertTrue(FluidNetwork.towerTdsOnly(basin.withTower(natural), towerForm(null).withTowerTds(800e-6)));
+        assertFalse(FluidNetwork.towerTdsOnly(fanBasin, towerForm(fan).withTowerTds(800e-6)), "a fan tower's target goes on to its fan control");
+        assertTrue(FluidNetwork.towerTdsOnly(fanBasin, towerForm(null).withTowerTds(800e-6)));
+        assertFalse(FluidNetwork.towerTdsOnly(basin.withTower(natural), towerForm(natural)), "no target sent");
+        assertFalse(FluidNetwork.towerTdsOnly(basin, towerForm(null).withTowerTds(800e-6)), "no tower");
+    }
+
+    private static Controls towerForm(CoolingTower tower) {
+        return new Controls(298.15, 101325, 0.05, 0.000045, 0, 500000, new double[]{1}, SlurryFeed.NONE,
+                FluidNetwork.DEFAULT_PRESSURE_RATIO, Power.ON, com.wormzjl.icheme.science.fluid.network.FlowControl.ValveSource.PRESSURE, 0, null, tower);
     }
 
     private static Controls form(Power power, double pressure, double flow) {

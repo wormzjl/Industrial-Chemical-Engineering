@@ -10,7 +10,8 @@ import java.util.Map;
  * entries, the desalter's meters and the column pages all read it. Sulfur, nitrogen, asphaltenes, resins and the cracked
  * share read wt%; nickel, vanadium, the hydrolysable chloride (as Cl), coke fines and every tag with no row of its own read
  * mg/kg; salt reads mg of sodium chloride per kg (the chlorine of the salt and the hydrolysable chloride, times
- * {@link #SODIUM_CHLORIDE_PER_CHLORINE}); the acid number reads mg KOH per g. No Minecraft class.
+ * {@link #SODIUM_CHLORIDE_PER_CHLORINE}); the acid number reads mg KOH per g; the free water's conductivity reads µS/cm. No
+ * Minecraft class.
  */
 public final class TagUnits {
     /** kg of sodium chloride per kg of its chlorine: 58.443 / 35.453 (the molar masses of NaCl and Cl, plan 5.1). */
@@ -49,6 +50,18 @@ public final class TagUnits {
     public static final Unit WATER_ACID = new Unit("water_acid", "mg/kg", 1e6, 1);
     public static final Unit WATER_BASE = new Unit("water_base", "mg/kg", 1e6, 1);
     public static final Unit WATER_CAUSTIC = new Unit("water_caustic", "mg/kg", 1e6, 1);
+    /**
+     * The free water's hardness (as calcium carbonate), its neutral dissolved salts (as sodium chloride) and its total dissolved
+     * solids, mg per kg of the free water (batch 2026-12-04-steam-generation, WP1, plan 3.1): the total is the hardness, the
+     * dissolved salts and the salt row (the chlorine of {@code salt} and {@code hydrolysable_chloride} as sodium chloride).
+     */
+    public static final Unit WATER_HARDNESS = new Unit("water_hardness", "mg/kg", 1e6, 1);
+    public static final Unit WATER_DISSOLVED_SALTS = new Unit("water_dissolved_salts", "mg/kg", 1e6, 1);
+    public static final Unit WATER_TDS = new Unit("water_tds", "mg/kg", 1e6, 1);
+    /** µS/cm per mg/kg of total dissolved solids: 1/0.7, the usual factor for natural water (plan 3.1). Display only. */
+    public static final double CONDUCTIVITY_PER_TDS = 1 / .7;
+    /** The free water's conductivity from its total dissolved solids, µS/cm. */
+    public static final Unit WATER_CONDUCTIVITY = new Unit("water_conductivity", "µS/cm", 1e6 * CONDUCTIVITY_PER_TDS, 0);
 
     /** The rows of an oil's Contents, in their order (salt counts the hydrolysable chloride's chlorine too). */
     public static final List<Unit> ROWS = List.of(SULFUR, NICKEL, VANADIUM, ASPHALTENES, SALT, HYDROLYSABLE, RESINS, ACID, FINES, CRACKED);

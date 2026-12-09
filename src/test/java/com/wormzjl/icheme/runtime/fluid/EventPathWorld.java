@@ -89,8 +89,13 @@ class EventPathWorld {
             }
             public boolean acceptsRecovery(UUID player){return true;}
             // W3b option A: a running column's outlet names its compounds and Water (as FluidWorldAuthority's host does).
-            public Set<String> portCompounds(long port) {
-                if(cut!=null&&DesalterCut.port(port)!=null)return cut.compounds(port);
+            public Set<String> portCompounds(long port,java.util.function.LongFunction<WorldTopologyLedger.Registration> registration) {
+                if(UnitPorts.slot(port)>=0) {
+                    var unit=registration.apply(UnitPorts.device(port));
+                    if(BoilerCut.cut(unit))return boilers==null?Set.of():boilers.compoundsOf(port);
+                    if(DesalterCut.cut(unit))return cut==null?Set.of():cut.compoundsOf(port);
+                    return Set.of();
+                }
                 var column=columns==null?Set.<String>of():columns.compounds(port);var converter=converters==null?Set.<String>of():converters.compounds(port);
                 if(converter.isEmpty())return column;var all=new java.util.TreeSet<>(column);all.addAll(converter);return all;
             }
@@ -104,6 +109,22 @@ class EventPathWorld {
     }
     /** The cut desalters' accounts and port plans (batch 2026-11-24-test-world-desalter). */
     DesalterCut cut;
+    /** The boiler units, where a test runs them ({@link #boilers()}; steam generation batch, WP3). */
+    BoilerCut boilers;
+    /** Runs the boiler units beside the desalters, as FluidWorldAuthority wires them, their steam table built at once. */
+    BoilerCut boilers() {
+        boilers=new BoilerCut(ledger,coordinator,registry::portOwner,model);
+        coordinator.ports(IslandCoordinator.Ports.both(cut,boilers));
+        return boilers;
+    }
+    /** A boiler as a structure registers it (WP3): an empty reservoir of {@code geometry} with its ports and its boiler facts. */
+    long placeBoiler(PhysicalFluidTopology.Position node,List<PhysicalFluidTopology.Port> ports,com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry,FluidDeviceSpec.Boiler boiler) {
+        long id=ledger.nextIdentity();
+        var device=PhysicalFluidTopology.Device.builder(id,node,Kind.RESERVOIR,PhysicalFluidTopology.Direction.NORTH,new PipeResistance.Geometry(1,.05,PipeResistance.DEFAULT_ROUGHNESS_METRES,0),new FlowControl.Passive()).ports(ports).build();
+        var spec=new FluidDeviceSpec(geometry.capacity(),298.15,101325,FluidDeviceSpec.nitrogen(catalog).composition(),SlurryFeed.NONE,geometry.height(),false,geometry,null).withBoiler(boiler);
+        registry.submit(List.of(new WorldTopologyLedger.Edit(id,new WorldTopologyLedger.Registration(device,spec,0))),id+1,null);
+        return id;
+    }
     /** Online ticks more that one island's jobs take: a slow island beside quick ones. */
     final Map<Long,Integer> lags=new HashMap<>();
 
@@ -216,6 +237,7 @@ class EventPathWorld {
     void tick() {
         // A cut desalter's generator whose account holds a compound its island lacks grows it (as FluidWorldAuthority.tick does).
         if(cut!=null)cut.grow(edits->registry.submit(edits,ledger.nextIdentity(),null));
+        if(boilers!=null)boilers.grow(edits->registry.submit(edits,ledger.nextIdentity(),null));
         if(electric!=null&&ledger.onlineTick()%ElectricStores.CADENCE==0)electric.cadence();
         ledger.tick();coordinator.tick();
         if(ledger.hasPendingEvents()){registry.applyPending();coordinator.pumpIfUseful();}

@@ -330,22 +330,58 @@ public final class SheetMetallurgy {
      * The design fouling deposit of a heat side whose stream enters as {@code in} and leaves as {@code out}, m²K/W (batch
      * 2026-11-16-fouling-corrosion, WP5, plan section 12): the deposit the walls grow towards on it,
      * {@link FoulingLaw#asymptote} of the hotter end's digest and solid share, as the walls read a side by the hotter end of
-     * its passage. 0 for a clean service (gas, steam, a light clean liquid), and where no standard can be built. An oil side
+     * its passage, with the hardness of the water arriving (the colder end's, {@link #hardness}) and the row keyed on the
+     * hotter end's temperature (a sheet solves no wall; no side boils dry here). 0 for a clean service (gas, steam, a light clean liquid), and where no standard can be built. An oil side
      * the surface coking law fouls (WP4s, S5) is sized on {@link FoulingLaw#FOULED} plus its particulate part, capped: its
      * hotter end at or above the record's window with an oil liquid whose factor {@code p} (from the cuts' default contents,
      * the static path) is above 0; {@code model} is the stream's model (its tag axis), {@code records} the catalog's.
      */
     public static double designFouling(@Nullable CorrosionStandard standard, FlowStream in, @Nullable FlowStream out, FluidThermodynamics model,
                                        java.util.List<com.wormzjl.icheme.science.reaction.Reaction> records) {
+        return designFouling(standard, in, out, model, records, FoulingLaw.INTAKE_HARDNESS);
+    }
+
+    /**
+     * {@link #designFouling(CorrosionStandard,FlowStream,FlowStream,FluidThermodynamics,java.util.List)} on a sheet whose water
+     * holds {@code waterHardness} (kg per kg, the design basis's, batch 2026-12-04-steam-generation WP9): a water stream that
+     * states no contents carries it.
+     */
+    public static double designFouling(@Nullable CorrosionStandard standard, FlowStream in, @Nullable FlowStream out, FluidThermodynamics model,
+                                       java.util.List<com.wormzjl.icheme.science.reaction.Reaction> records, double waterHardness) {
         var end = out == null || out.empty() || out.state() == null || in.state() != null && !in.empty() && in.temperature() >= out.temperature() ? in : out;
         if (standard == null || end.empty() || end.state() == null || standard.size() != end.state().componentCount()) return 0;
-        double asymptote = FoulingLaw.asymptote(digest(standard, end.state()), solidShare(end.state()));
+        var digest = digest(standard, end.state());
+        var arriving = end == in ? out == null || out.empty() || out.state() == null ? in : out : in;
+        double asymptote = FoulingLaw.asymptote(digest, solidShare(end.state()), hardness(arriving, model, waterHardness), false, digest.temperature());
         return cokes(end.state(), model, records) ? Math.min(FoulingLaw.CAP, FoulingLaw.FOULED + asymptote) : asymptote;
+    }
+
+    /**
+     * The hardness of {@code stream}'s free water, kg per kg (batch 2026-12-04-steam-generation, plan 3.7): its tags' where it
+     * states them, {@link FoulingLaw#INTAKE_HARDNESS} (the intake's 110 mg/kg) where it states none, so a sheet without water
+     * tags sizes water exchangers as before.
+     */
+    static double hardness(FlowStream stream, FluidThermodynamics model) {
+        return hardness(stream, model, FoulingLaw.INTAKE_HARDNESS);
+    }
+
+    /** {@link #hardness(FlowStream,FluidThermodynamics)} with {@code waterHardness} (the sheet's, kg per kg) where the stream states no tags. */
+    public static double hardness(FlowStream stream, FluidThermodynamics model, double waterHardness) {
+        if (stream.tags() == null || stream.state() == null) return waterHardness;
+        var state = stream.state();
+        var tags = model.tagModel();
+        return StockDigest.hardness(new StockDigest.Phases(state.vaporAmountsView(), state.liquidAmountsView(), state.aqueousAmountsView(), state.temperature(), state.pressure()),
+                tags, stream.tags(), stream.amountsView(), tags.indexOf("hardness"));
     }
 
     /** {@link #designFouling(CorrosionStandard,FlowStream,FlowStream,FluidThermodynamics,java.util.List)} on {@code thermo}'s model and catalog. */
     public static double designFouling(@Nullable CorrosionStandard standard, FlowStream in, @Nullable FlowStream out, FlowThermo thermo) {
         return designFouling(standard, in, out, thermo.model(), thermo.catalog().reactions());
+    }
+
+    /** The same on a sheet whose water holds {@code waterHardness}, kg per kg (WP9). */
+    public static double designFouling(@Nullable CorrosionStandard standard, FlowStream in, @Nullable FlowStream out, FlowThermo thermo, double waterHardness) {
+        return designFouling(standard, in, out, thermo.model(), thermo.catalog().reactions(), waterHardness);
     }
 
     /** Whether the surface coking record fouls an oil side whose hotter end is {@code state} (S5): in its window, with a factor above 0. */

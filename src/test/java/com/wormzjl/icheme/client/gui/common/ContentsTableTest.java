@@ -77,6 +77,16 @@ class ContentsTableTest {
         assertEquals(ContentsTable.Row.heading("group.oil"), oil.getFirst());
         assertEquals(List.of("group.oil", "sulfur", "nickel", "vanadium", "asphaltenes", "salt"), oil.stream().map(ContentsTable.Row::key).toList());
         assertEquals(List.of(), ContentsTable.rows(null));
+        // WP1 (batch 2026-12-04-steam-generation): the hardness, the dissolved salts, the total dissolved solids and the
+        // conductivity join the free water's group after its salt, each only above 0; the pH stays last.
+        var hard = ContentsTable.rows(new FluidView.Contents(null, null, null, null, null, null, null, null, null, null, 8.32, 0.0, 0.0, 0.0, 0.0, true, List.of(),
+                110.0, 110.0, 220.0, 314.3));
+        assertEquals(List.of(ContentsTable.Row.heading("group.water"), new ContentsTable.Row("water_salt", "0.0", "mg/kg"), new ContentsTable.Row("water_hardness", "110.0", "mg/kg"),
+                new ContentsTable.Row("water_dissolved_salts", "110.0", "mg/kg"), new ContentsTable.Row("water_tds", "220.0", "mg/kg"),
+                new ContentsTable.Row("water_conductivity", "314", "µS/cm"), new ContentsTable.Row("ph", "8.32", "")), hard);
+        var none = ContentsTable.rows(new FluidView.Contents(null, null, null, null, null, null, null, null, null, null, 7.0, 0.0, 0.0, 0.0, 0.0, true, List.of(),
+                0.0, 0.0, 0.0, 0.0));
+        assertEquals(List.of("group.water", "water_salt", "ph"), none.stream().map(ContentsTable.Row::key).toList(), "pure water: the four hidden at 0");
     }
 
     /**

@@ -55,7 +55,12 @@ public final class ElectricStores {
          * A substation's buffer (batch 2026-12-01-control-system, brief 18): its port takes and gives, at most its rated power
          * each way per tick, counted apart; never unpowered, it books no draw and wakes no island. Keyed by its buffer unit.
          */
-        BUFFER;
+        BUFFER,
+        /**
+         * An electric shell boiler's elements (steam generation batch, WP4): its cycle draws what its firing gave the drum over
+         * the element's efficiency, as a desalter's field draws what its cycle heated; keyed by its vessel.
+         */
+        BOILER;
 
         public boolean generator() {
             return this == GENERATOR;
@@ -171,11 +176,18 @@ public final class ElectricStores {
     public static boolean powered(WorldTopologyLedger.Registration r) {
         if(r.device().kind()==com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind.PIPE&&r.device().control() instanceof FlowControl.Mover)return true;
         if (r.spec().gridArea() > 0) return true;
+        if (electricBoiler(r)) return true;
         var heat = r.device().heat();
         if (heat != null && heat.fans()) return true;
         if (r.device().burner()) return true;
         var tower = r.spec().tower();
         return tower != null && tower.draft() == CoolingTower.Draft.INDUCED;
+    }
+
+    /** Whether registration {@code r} is an electric boiler unit (steam generation batch, WP4). */
+    static boolean electricBoiler(WorldTopologyLedger.Registration r) {
+        var b = r.spec().boiler();
+        return b != null && b.heater() == FluidDeviceSpec.Heater.ELECTRIC;
     }
 
     /** Whether batch still {@code u} is a powered unit: an electric one (batch 2026-11-09-batch-distiller, W4). */
@@ -197,6 +209,7 @@ public final class ElectricStores {
         var r = topology.active().get(id);
         if (r == null || !powered(r)) return null;
         if (r.spec().gridArea() > 0) return Kind.DESALTER;
+        if (electricBoiler(r)) return Kind.BOILER;
         return r.device().control() instanceof FlowControl.Mover ? Kind.INLINE : r.device().burner() ? Kind.BURNERS : r.device().heat() != null ? Kind.FANS : Kind.TOWER;
     }
 
@@ -232,6 +245,11 @@ public final class ElectricStores {
                 var u = topology.still(id);
                 yield u == null ? 0 : com.wormzjl.icheme.science.plant.still.BatchStill.Heater.ELECTRIC.drawn(u.design().rating());
             }
+            // An electric boiler's elements at its rating (WP4): the rating over the element's efficiency.
+            case BOILER -> {
+                var r = topology.active().get(id);
+                yield r == null || r.spec().boiler() == null ? 0 : FluidDeviceSpec.Heater.ELECTRIC.drawn(r.spec().boiler().rating());
+            }
             // A substation's rated power (brief 18): the most it takes in or gives out.
             case BUFFER -> {
                 var u = topology.buffer(id);
@@ -258,24 +276,30 @@ public final class ElectricStores {
         draw(s, power, start, end, false);
     }
 
+    /** Whether a store of {@code kind} draws only what its unit's cycle booked (a desalter's field, a boiler's elements): no draw at rest. */
+    private static boolean cycled(Kind kind) {
+        return kind == Kind.DESALTER || kind == Kind.BOILER;
+    }
+
     /**
-     * What desalter {@code id}'s store can give, J: its content, or positive infinity where it runs free (no store, an
-     * unmetered one, or a world whose machines need no power). A read.
+     * What desalter or boiler {@code id}'s store can give, J: its content, or positive infinity where it runs free (no store,
+     * an unmetered one, or a world whose machines need no power). A read.
      */
     double fieldJoules(long id) {
         var s = store(id);
-        if (s == null || s.kind != Kind.DESALTER) return 0;
+        if (s == null || !cycled(s.kind)) return 0;
         return free(s) ? Double.POSITIVE_INFINITY : Math.max(0, s.joules);
     }
 
     /**
      * Books the {@code joules} J desalter {@code id}'s field took over a committed or replayed span (WP6 P2): the heat its
      * vessel's liquid gained, so the store's loss is the liquid's gain. {@code shortfall}: the field asked more than the store
-     * held, and the store stops at the next cadence (a read wakes nothing).
+     * held, and the store stops at the next cadence (a read wakes nothing). A boiler's elements book the same way (WP4): the
+     * energy drawn for its cycle's heat.
      */
     void bookedField(long id, double joules, boolean shortfall, long start, long end) {
         var s = stores.get(id);
-        if (s == null || s.kind != Kind.DESALTER || end <= Math.max(start, s.bookedTick)) return;
+        if (s == null || !cycled(s.kind) || end <= Math.max(start, s.bookedTick)) return;
         s.power = joules / ((end - Math.max(start, s.bookedTick)) * coordinator.time().tickSeconds());
         s.bookedTick = end;
         if (free(s)) return;
@@ -666,9 +690,10 @@ public final class ElectricStores {
         for (var e : stores.entrySet()) {
             var s = e.getValue();
             long id = e.getKey();
-            if (s.kind == Kind.FANS || s.kind == Kind.TOWER || s.kind == Kind.INLINE || s.kind == Kind.BURNERS || s.kind == Kind.STILL || s.kind == Kind.DESALTER) {
-                // A desalter's field draws only what a committed slice heated its liquid with (WP6 P2): no draw at rest.
-                boolean changed = s.kind != Kind.DESALTER && now - s.bookedTick >= CADENCE && draw(s, s.power, s.bookedTick, now, true);
+            if (s.kind == Kind.FANS || s.kind == Kind.TOWER || s.kind == Kind.INLINE || s.kind == Kind.BURNERS || s.kind == Kind.STILL || cycled(s.kind)) {
+                // A desalter's field draws only what a committed slice heated its liquid with (WP6 P2), a boiler's elements only
+                // what its cycle gave the drum (WP4): no draw at rest.
+                boolean changed = !cycled(s.kind) && now - s.bookedTick >= CADENCE && draw(s, s.power, s.bookedTick, now, true);
                 if (s.shortfall) {
                     s.shortfall = false;
                     if (!s.unpowered && needPower()) {

@@ -108,6 +108,14 @@ class AssemblyNetworkCodecTest {
                         new com.wormzjl.icheme.science.plant.column.OperationView.Share("sulfur", .031), new com.wormzjl.icheme.science.plant.column.OperationView.Share("nickel", 7e-5)), false),
                         new com.wormzjl.icheme.science.plant.column.OperationView.Carrier("Water", List.of(new com.wormzjl.icheme.science.plant.column.OperationView.Share("salt", 8e-5)), true)))));
         assertEquals(tagged, AssemblyNetwork.decodeOperation(AssemblyNetwork.encodeOperation(tagged)));
+        // WP1 (batch 2026-12-04-steam-generation): the free water's hardness, dissolved salts, total dissolved solids and
+        // conductivity cross after the stated flag.
+        var hard = reacting.withContents(List.of(new com.wormzjl.icheme.science.plant.column.OperationView.Tagged(
+                com.wormzjl.icheme.science.plant.column.OperationView.CompositionKind.BOTTOMS, 0,
+                new com.wormzjl.icheme.science.solute.StockContents.Reading(Double.NaN, Double.NaN, Double.NaN, Double.NaN, Double.NaN, Double.NaN, Double.NaN, Double.NaN, Double.NaN, Double.NaN,
+                        8.32, 0.0, 0.0, 0.0, Double.NaN, true, 110.0, 110.0, 220.0, 314.3), List.of())));
+        assertEquals(hard, AssemblyNetwork.decodeOperation(AssemblyNetwork.encodeOperation(hard)));
+        assertEquals(314.3, AssemblyNetwork.decodeOperation(AssemblyNetwork.encodeOperation(hard)).contents().getFirst().reading().waterConductivity(), 0);
         assertEquals(List.of(), AssemblyNetwork.decodeOperation(AssemblyNetwork.encodeOperation(reacting)).contents());
         // Brief 17: what a controller holds, by entry key, each the value in force (one at the saved value); none reads as none.
         var held = reacting.withHeld(java.util.Map.of("reflux", s.refluxRatio(), "condenser", 318.15, "pumparound:0", -42_000.0));

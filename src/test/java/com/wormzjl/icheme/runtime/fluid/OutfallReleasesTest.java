@@ -201,6 +201,35 @@ class OutfallReleasesTest {
         assertEquals(1, split[0][index("HydrogenSulfide")], 0, "a gas goes whole");
     }
 
+    @Test void anOutfallSetsItsWatersTagsAndFinesOnTheGround() {
+        // WP12 (batch 2026-12-04-steam-generation): a waste outfall's listed tags go whole to the ground; its coke fines with
+        // its solids, by mass. 1 kg of dissolved salts and 0.5 kg of coke fines leave over the span; an unlisted tag (sulfur) none.
+        var tags = model.tagModel();
+        var rows = new double[tags.tagCount()][tags.carrierCount()];
+        rows[tags.indexOf("dissolved_salts")][0] = 1;
+        rows[tags.indexOf("coke_fines")][0] = .5;
+        rows[tags.indexOf("sulfur")][0] = .3;
+        var plain = result();
+        var result = new PassiveIntervalSolver.Result(plain.graph(), SECONDS, new double[0], 1, 0, 0, List.of(), Map.of(), List.of(), new double[0], new double[0],
+                List.of(), List.of(), Map.of(), List.of(new TagTransport.Boundary(OUTFALL, EXCHANGE, tags.set(rows), -1)));
+        var h = FluidWorldAuthority.hazardColumns(catalog, model);
+        var releases = new Releases(ledger(), axis, standard(), new double[n][5], Releases.so2Reference(h[1], new double[n][5]), id -> Releases.Flame.OUT, id -> axis, id -> tags,
+                () -> SimulationTime.ONLINE, new Releases.Sink() {
+                    @Override public void release(PhysicalFluidTopology.Position position, Channel channel, double amount) { booked.add(new Booked(position, channel, amount)); }
+                    @Override public void deposit(PhysicalFluidTopology.Position position, double[] amounts, List<com.wormzjl.icheme.science.pollution.GroundField.Compound> compounds) {
+                        for (var channel : Channel.values()) if (amounts[channel.ordinal()] > 0) grounded.add(new Booked(position, channel, amounts[channel.ordinal()]));
+                        deposited.addAll(compounds);
+                    }
+                });
+        releases.booked(7, 0, SPAN, result);
+        assertEquals(List.of(), booked, "nothing to the air");
+        assertEquals(List.of(new com.wormzjl.icheme.science.pollution.GroundField.Compound("tag:dissolved_salts", 1 / 0.05844)), deposited);
+        double ref = com.wormzjl.icheme.science.pollution.GroundField.GROUND_REFERENCE;
+        assertEquals(1 / com.wormzjl.icheme.science.pollution.SoilWater.TDS_REFERENCE_KG * ref, ground(Channel.TOXIC), 1e-9);
+        assertEquals(HazardStandard.particulate(.5), ground(Channel.PARTICULATE), 1e-12 * HazardStandard.particulate(.5));
+        for (var b : grounded) assertEquals(at(6, 40), b.at());
+    }
+
     private static double[] negated(double[] m) {
         var out = new double[m.length];
         for (int i = 0; i < m.length; i++) out[i] = -m[i];

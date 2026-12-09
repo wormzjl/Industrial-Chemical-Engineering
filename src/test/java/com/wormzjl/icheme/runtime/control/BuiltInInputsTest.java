@@ -389,4 +389,64 @@ class BuiltInInputsTest {
             assertEquals(0, r.value(), 0);
         }
     }
+
+    /** WP8: group BOILER, one set for every boiler kind; the firing and the burners' or the elements' alarms by heater. */
+    @Test
+    void aBoilersChannelsFollowItsHeater() {
+        var fuel = BuiltInInputs.boiler(77, 78, FluidDeviceSpec.Heater.FUEL);
+        assertEquals(List.of("drum_level", "drum_pressure", "delivery_pressure", "tds", "steam_flow", "blowdown_flow", "feed_flow", "firing",
+                        "alarm_high_tds", "alarm_blowdown_held", "alarm_drum_pressure_high", "alarm_level_low", "alarm_boil_dry", "alarm_no_fuel", "alarm_not_combustible"),
+                fuel.stream().map(ControlInput::channel).toList());
+        assertTrue(fuel.stream().allMatch(i -> i.host() == 77 && i.source() == 78));
+        var electric = BuiltInInputs.boiler(77, 78, FluidDeviceSpec.Heater.ELECTRIC).stream().map(ControlInput::channel).toList();
+        assertTrue(electric.contains("firing") && electric.contains("alarm_no_power") && !electric.contains("alarm_no_fuel"));
+        var solid = BuiltInInputs.boiler(77, 78, FluidDeviceSpec.Heater.SOLID).stream().map(ControlInput::channel).toList();
+        assertTrue(solid.contains("alarm_no_fuel") && !solid.contains("alarm_not_combustible") && !solid.contains("alarm_flame_out"), "a grate: NO_FUEL only: " + solid);
+        var kettle = BuiltInInputs.boiler(77, 78, FluidDeviceSpec.Heater.PROCESS).stream().map(ControlInput::channel).toList();
+        assertEquals(12, kettle.size(), "a kettle: no firing, no burner or element alarm");
+        assertFalse(kettle.contains("firing"));
+        assertEquals(fuel.getFirst().instance(), BuiltInInputs.boiler(77, 99, FluidDeviceSpec.Heater.FUEL).getFirst().instance(),
+                "an identity derives from the host and the channel");
+        assertEquals(Sensor.Kind.COMPOSITION, fuel.get(3).kind(), "the dissolved solids: a composition, which the simple loop form never regulates on");
+        assertTrue(fuel.stream().noneMatch(BuiltInInputs::volumeAvailable));
+        assertTrue(fuel.stream().filter(i -> i.kind() == Sensor.Kind.ALARM).allMatch(i -> i.role().startsWith("ALARM:")),
+                "an alarm's role as every unit's, so the consoles list it");
+    }
+
+    /** WP8: the readings are the last publication's; before it, or a value the cycle has not given, 0 and unavailable. */
+    @Test
+    void aBoilersReadingsAreItsLastPublications() {
+        var inputs = BuiltInInputs.boiler(77, 78, FluidDeviceSpec.Heater.FUEL);
+        var page = new FluidView.Boiler("FUEL", 10e5, 10.2e5, 11.22e5, 3000e-6, 1, 2.4, 1.56, 10.17e5, 453.4, 1.2, 1.389, 1.442, .053, 3.26e6,
+                2980e-6, 12e-6, 553.0, 4.2, .07, 5e-5, List.of("HIGH_TDS"), null);
+        Map<String, Sensor.Reading> read = new HashMap<>();
+        for (var input : inputs) read.put(input.channel(), BuiltInInputs.boilerReading(input, page, 600));
+        assertEquals(1.2, read.get("drum_level").value(), 0);
+        assertEquals(2.4, read.get("drum_level").span(), 0);
+        assertEquals(50, read.get("drum_level").secondary(), 1e-12);
+        assertEquals(10.17e5, read.get("drum_pressure").value(), 0);
+        assertEquals(10e5, read.get("delivery_pressure").value(), 0);
+        assertEquals(2980e-6, read.get("tds").value(), 0);
+        assertEquals(1.389, read.get("steam_flow").value(), 0);
+        assertEquals(.053, read.get("blowdown_flow").value(), 0);
+        assertEquals(1.442, read.get("feed_flow").value(), 0);
+        assertEquals(3.26e6, read.get("firing").value(), 0);
+        assertEquals(1, read.get("alarm_high_tds").value(), 0);
+        assertEquals(0, read.get("alarm_boil_dry").value(), 0);
+        assertTrue(read.values().stream().allMatch(r -> r.availability() == Instrument.Availability.AVAILABLE && r.tick() == 600));
+        var waiting = new FluidView.Boiler("FUEL", 10e5, 10.2e5, 11.22e5, 3000e-6, 1, 2.4, 1.56, null, null, null, null, null, null, null,
+                null, null, null, 0, 0, 0, List.of(), null);
+        assertEquals(Instrument.Availability.UNAVAILABLE, BuiltInInputs.boilerReading(inputs.get(1), waiting, 600).availability());
+        assertEquals(Instrument.Availability.AVAILABLE, BuiltInInputs.boilerReading(inputs.get(2), waiting, 600).availability(), "the delivery is a fact");
+        for (var input : inputs) assertEquals(Instrument.Availability.UNAVAILABLE, BuiltInInputs.boilerReading(input, null, 600).availability());
+    }
+
+    /** WP8: a tower's dissolved solids channel reads unavailable until its basin's value is known (WP7). */
+    @Test
+    void aTowersDissolvedSolidsChannelReadsItsBasin() {
+        var input = BuiltInInputs.towerTds(80, 81);
+        assertEquals("tds", input.channel());
+        assertEquals(Instrument.Availability.UNAVAILABLE, BuiltInInputs.towerReading(input, Double.NaN, 5).availability());
+        assertEquals(550e-6, BuiltInInputs.towerReading(input, 550e-6, 5).value(), 0);
+    }
 }
