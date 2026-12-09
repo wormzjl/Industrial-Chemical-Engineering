@@ -496,15 +496,17 @@ public final class ConstructorColumn {
                 size.add(step("series", "series", Integer.toString(in.bank().series()), "", t));
             }
             default -> {
-                // A unit's rows, as its design names them: its size, its second size and its support where it has them.
+                // A unit's rows, as its design names them in its service: its size, its second size and its support where it
+                // has them (a steam kettle shows its shell alone, batch 2026-12-09-boiler-revision D1).
                 var design = UnitDesign.of(form.kind());
                 if (design.hasDuty()) break;
-                size.add(step("size", design.sizeRow(), design.sizeText(in.diameter()), design.sizeUnit(), t));
-                if (design.lengthRow() != null) size.add(step("length", design.lengthRow(), length, design.lengthInMetres() ? "m" : "", t));
+                var service = service(form.kind(), in.service());
+                size.add(step("size", design.sizeRow(service), design.sizeText(in.diameter(), service), design.sizeUnit(), t));
+                if (design.lengthRow(service) != null) size.add(step("length", design.lengthRow(service), length, design.lengthInMetres() ? "m" : "", t));
                 // A desalter's operating pressure, absolute (batch 2026-11-24-test-world-desalter, D0): its pressure control's default.
                 if (form.kind() == EquipmentShape.Kind.DESALTER)
                     size.add(step("pressure", "desalter.pressure", Long.toString(Math.round(in.operatingPressure() / 1e3)), "kPa", t));
-                if (design.supportRow() != null && !design.fixedProportions())
+                if (design.supportRow() != null && !design.fixedProportions(service))
                     size.add(step("support", design.supportRow(), support, "m", t));
             }
         }
@@ -533,7 +535,7 @@ public final class ConstructorColumn {
         var place = new ArrayList<Column.Row>();
         if (form.designed()) {
             var design = UnitDesign.of(form.kind());
-            if (design.fixedProportions() && design.supportRow() != null)
+            if (design.fixedProportions(service(form.kind(), in.service())) && design.supportRow() != null)
                 place.add(step("support", design.supportRow(), support, "m", t));
         }
         if (equipment == Equipment.HORIZONTAL_DRUM)
@@ -582,6 +584,11 @@ public final class ConstructorColumn {
      * A kettle's Service (batch 2026-12-04-steam-generation, plan 3.10): Reboiler or Steam generator, two latched positions.
      * Keys {@code service:REBOILER}, {@code service:STEAM_GENERATOR}.
      */
+    /** The service {@code kind} builds in from the draft's {@code service}: only a kettle has another than its one. */
+    static EquipmentShape.Service service(EquipmentShape.Kind kind, EquipmentShape.Service service) {
+        return kind == EquipmentShape.Kind.KETTLE ? service : EquipmentShape.Service.REBOILER;
+    }
+
     static Column.Group service(EquipmentShape.Service current, HeatControlColumn.Texts t) {
         return new Column.Group(t.get(KEY + "service"), t.get(KEY + "service.hint"), List.of(new Column.Buttons(List.of(
                 position("service:" + EquipmentShape.Service.REBOILER.name(), t.get(KEY + "service.reboiler"), current == EquipmentShape.Service.REBOILER, null),

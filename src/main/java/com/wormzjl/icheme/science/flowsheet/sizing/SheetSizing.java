@@ -484,7 +484,8 @@ public final class SheetSizing {
             var exchanger = set > 0 ? ExchangerSizing.Load.bath(stream(id, "tube_in"), stream(id, "tube_out"), r.getOrDefault("drum_temperature", 0.), SteamGeneratorSizing.KETTLE_FILM, basis, thermo, scratch) : null;
             double duty = r.getOrDefault("heat", 0.) * basis.designFlow();
             java.util.function.Function<ExchangerSizing.Size, List<Reading>> rows = size -> load == null || !(duty > 0) ? List.of() : SteamGeneratorSizing.kettleRows(load, duty, size.surface());
-            return sized(entry, ExchangerSizing.Size.class, size -> ExchangerSizing.rate(exchanger, size, rows), () -> ExchangerSizing.auto(exchanger, rows));
+            // Auto draws the steam kettle's own sizes, its tubes its shell's (batch 2026-12-09-boiler-revision, D1).
+            return sized(entry, ExchangerSizing.Size.class, size -> ExchangerSizing.rate(exchanger, size, rows), () -> ExchangerSizing.steamAuto(exchanger, rows));
         }
 
         /** A cooling tower's size with its water treatment's row (WP9, plan 3.8): the cycles of concentration its run read. */
@@ -548,6 +549,11 @@ public final class SheetSizing {
 
         static SizedUnit exchanger(UnitEntry entry, ExchangerSizing.@Nullable Load load) {
             return sized(entry, ExchangerSizing.Size.class, size -> ExchangerSizing.rate(load, size), () -> ExchangerSizing.auto(load));
+        }
+
+        /** A kettle in steam service on {@code load}: Auto draws only its own sizes, its tubes its shell's (batch 2026-12-09-boiler-revision, D1). */
+        static SizedUnit steamKettle(UnitEntry entry, ExchangerSizing.@Nullable Load load) {
+            return sized(entry, ExchangerSizing.Size.class, size -> ExchangerSizing.rate(load, size), () -> ExchangerSizing.steamAuto(load, size -> List.of()));
         }
 
         SizedUnit airCooler(String id, UnitEntry entry) {

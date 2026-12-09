@@ -507,7 +507,7 @@ public final class EquipmentConstructorScreen extends Screen {
         switch (what) {
             case "exchanger" -> {exchangerType=com.wormzjl.icheme.science.equipment.ExchangerType.valueOf(at);rebuildWidgets();}
             case "bypass" -> {exchangerBypass = ExchangerBypass.valueOf(at); rebuildWidgets();}
-            case "service" -> {service = EquipmentShape.Service.valueOf(at); rebuildWidgets();}
+            case "service" -> {service = EquipmentShape.Service.valueOf(at); followService(); rebuildWidgets();}
             case "material" -> {material = com.wormzjl.icheme.science.integrity.Metallurgy.byName(at);rebuildWidgets();}
             case "still_heater" -> {still=still.withHeater(com.wormzjl.icheme.science.equipment.BatchStillOptions.Heater.valueOf(at));refresh();}
             case "still_condenser" -> {still=still.withCondenser(com.wormzjl.icheme.science.equipment.BatchStillOptions.Condenser.valueOf(at));refresh();}
@@ -793,7 +793,8 @@ public final class EquipmentConstructorScreen extends Screen {
             double next = design.step(diameter, steps);
             if (next == diameter) return;
             diameter = next;
-            tangentLength = design.fixedProportions() ? design.defaultLength(diameter) : unitLength(kind, tangentLength);
+            var in = serviceOf(kind);
+            tangentLength = design.fixedProportions(in) ? design.defaultLength(diameter, in) : unitLength(kind, tangentLength);
             if (kind == EquipmentShape.Kind.AIR_COOLER) support = design.defaultSupport(diameter, tangentLength);
             return;
         }
@@ -801,6 +802,23 @@ public final class EquipmentConstructorScreen extends Screen {
         boolean followed = standing && support == Math.max(EquipmentShape.defaultSupport(diameter, EquipmentShape.Orientation.VERTICAL), minimumSupport());
         diameter = vesselDiameter(diameter + .5 * steps);
         support = Math.max(followed ? EquipmentShape.defaultSupport(diameter, EquipmentShape.Orientation.VERTICAL) : support, minimumSupport());
+    }
+
+    /** The service the draft builds a kind in: a kettle's the player's, every other kind's its one (shape fields 20). */
+    private EquipmentShape.Service serviceOf(EquipmentShape.Kind kind) {
+        return kind == EquipmentShape.Kind.KETTLE ? service : EquipmentShape.Service.REBOILER;
+    }
+
+    /**
+     * A service that fixes the unit's proportions sets its second size from its size (batch 2026-12-09-boiler-revision, D1):
+     * a kettle switched to steam service takes the tubes its shell gives; switched back, it keeps them.
+     */
+    private void followService() {
+        if (!form.designed()) return;
+        var kind = form.kind();
+        var design = UnitDesign.of(kind);
+        var in = serviceOf(kind);
+        if (design.fixedProportions(in) && !design.fixedProportions()) tangentLength = design.defaultLength(diameter, in);
     }
 
     /** A unit's length (tubes, throws, radiant height or length) within its kind's range at the draft's size, on its step from the least (a compressor's throws even). */
@@ -834,6 +852,7 @@ public final class EquipmentConstructorScreen extends Screen {
             var kind = form.kind();
             diameter = UnitDesign.of(kind).snap(diameter);
             tangentLength = unitLength(kind, tangentLength);
+            if (changedKind) followService();
             if (changedKind) support = ProcessUnit.defaultSupport(kind, diameter, tangentLength);
             // A machine keeps its design point; a new kind takes the one its starting sizes give, which its sizes follow.
             var design = UnitDesign.of(kind);
