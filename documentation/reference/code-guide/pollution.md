@@ -58,7 +58,7 @@ Paths are relative to `src/main/java/com/wormzjl/icheme/`.
 | `RespiratorGear` | `worn(Player)`: the helmet slot's respirator, else a Curios slot's; `protect`: the levels a pass uses for effects and damage, and the filter load, booked by the cube the player stands in. |
 | `PollutionMaps` | The map overlay's server side: subscriptions by player, one answer on request and one per pass, access by `pollution.mapOverlay`. |
 | **Hooks elsewhere** | |
-| `runtime/fluid/Releases` | On `ShaftTrains.booked`: turns what an island let out into releases. At a flare's tip the liquid's burnt share books its soot (`Flare.liquidSoot`) and the unburnt share falls at the foot by the spill law (all of it with the flame out); a liquid's mass from its formula (`formulaMass`). The listed solute tags join a spill-law deposit as `tag:<id>` entries. `burnt` books the SO2 of a fuel a unit burnt off every island (a shell boiler's fuel account, through `BoilerHeaters`; [steam-generation.md](steam-generation.md)). |
+| `runtime/fluid/Releases` | On `ShaftTrains.booked`: turns what an island let out into releases. At a flare's tip the liquid's burnt share books its soot (`Flare.liquidSoot`) and the unburnt share falls at the foot by the spill law (all of it with the flame out); a liquid's mass from its formula (`formulaMass`). The listed solute tags join a spill-law deposit as `tag:<id>` entries. `burnt` books the SO2 of a fuel a unit burnt off every island (a shell boiler's fuel account, through `BoilerHeaters`; [steam-generation.md](steam-generation.md)). `ash` books a solid fire's fly ash (`AshPit.FLY_SHARE`, 10 % of an item's ash) as particulate at its stack's or flue's top (`EquipmentShellBlockEntity.fireTop`), a solid still's and a solid shell boiler's ([batch-still.md](batch-still.md)); like `burnt` it never throws. |
 | `FluidWorldAuthority` | `releasePollution` (the sink), `flames` (the plant's own ignition sources), `releaseContents` (a burst device), `breach`, `repair`. |
 | `ProcessSolveJobs.PollutionCommand` | The pass as the fourth job family ([runtime-engine.md](runtime-engine.md)). |
 | `world/item/PollutionMeterItem`, `world/level/block/PollutionMonitorBlock` | The meter; the monitor, a data host `AT-nnnn` ([wired-control-power.md](wired-control-power.md)). |
@@ -171,7 +171,7 @@ Not sources: the blanketing vent, a still pot and a still's outlet, a relief run
 | Levels, readings, monitor signals, data files | `ExposureTest`, `ReadingTest`, `MonitorSignalsTest`, `PollutionDataTest` |
 | The respirator's law, its data, its component | `RespiratorTest`, `RespiratorDataTest`, `RespiratorFilterCodecTest` |
 | The monitor on a bus | `ControlSystemTest` |
-| The soil water and its tags, the snapshot's pH, the tag deposits, a boiler's burnt fuel | `SoilWaterTest`, `GroundSnapshotTest`, `ReleasesTest`, `OutfallReleasesTest`, `FlareRuntimeTest` |
+| The soil water and its tags, the snapshot's pH, the tag deposits, a boiler's burnt fuel, a solid fire's fly ash | `SoilWaterTest`, `GroundSnapshotTest`, `ReleasesTest`, `OutfallReleasesTest`, `FlareRuntimeTest` |
 | The ground: step, closure, draw; its store; layers; effects; spoiling; the layer key | `GroundFieldTest`, `GroundStoreTest`, `MapLayersTest`, `GroundEffectsTest`, `GroundSpoilTest`, `MapLayerTest` |
 | The map summary, its payloads, access | `MapColumnsTest`, `PollutionMapNetworkCodecTest`, `PollutionMapsTest` |
 | In a server | `Pollution*GameTests` in `src/fluidGameTest` (batches `pollution…`) |
@@ -189,4 +189,4 @@ Not sources: the blanketing vent, a still pot and a still's outlet, a relief run
 - No class outside `compat/curios/` may name a Curios type (`RespiratorDataTest`). Curios is compile-only; no test loads it, and only a dev client with Curios proves the Curios slot and its look.
 - `LargeMapScreen` and `refreshIconsIfOpen` are FTB internals, not its API. A new FTB version that moves them turns the overlay off, not the game.
 
-**Snapshot:** `2c4b598c6`, 2026-12-09.
+**Snapshot:** `9a9fd2ca2`, 2026-12-10.

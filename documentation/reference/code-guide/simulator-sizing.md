@@ -33,9 +33,9 @@ the snapshot. "pp" = package-private.
 
 | Class | Role | Lines |
 |---|---|---|
-| [`SheetSizing`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/sizing/SheetSizing.java) | The whole sheet sized and rated, in the physics' order: `rate` (cheap, no trial columns), `pass`, `designs` (a steam kettle's and a pumparound kettle's service, `pumparoundKettle`; a shell boiler's heater), the entries and results, `PumparoundMember`, `tower` (a cooling tower at its tile's geometry) and `treated` (its `TOWER_CYCLES` row), `Sizing.steamService`, `drum`, `shellBoiler`, `steamKettle` | 829 |
+| [`SheetSizing`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/sizing/SheetSizing.java) | The whole sheet sized and rated, in the physics' order: `rate` (cheap, no trial columns), `pass`, `designs` (a steam kettle's and a pumparound kettle's service, `pumparoundKettle`; a shell boiler's heater), the entries and results, `PumparoundMember`, `tower` (a cooling tower at its tile's geometry) and `treated` (its `TOWER_CYCLES` row), `Sizing.steamService`, `drum`, `shellBoiler`, `steamKettle` (also by sheet and id: a door's steam kettle or a pumparound kettle) | 850 |
 | [`Proposal`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/sizing/Proposal.java) | Size all: `sizeAll` (every Auto size on a copy, its column doors and member counts with it, one warm re-run where a size moves the run), `applied`, `pruned` | 145 |
-| `BlockSizing` (pp) | One sizing's column and its block: the column at its diameter, then its members and their lines; the first trial warm from the run's `Report.Warm`; a pumparound kettle's load and rows (`kettle`, `kettleRows`, `POOL_BAND` 0.5 K) | 286 |
+| `BlockSizing` (pp) | One sizing's column and its block: the column at its diameter, then its members and their lines; the first trial warm from the run's `Report.Warm`; a pumparound kettle's load and rows (`kettle`, `kettleRows`, `POOL_BAND` 0.5 K), on the steam kettle's sizes (`SheetSizing.Sizing.steamKettle`) | 287 |
 | `PathWalk` (pp), [`PressurePath`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/sizing/PressurePath.java) | The pressure paths from each stream that starts one (a shell boiler's outlets among them; a drum's feedwater ends at `P_high`); one path: available, lost, spare (bar), `spare()` | 207, 75 |
 | [`SizedPassages`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/sizing/SizedPassages.java) | A sized unit's passages: the world's own law of each at flow times a stream's rate, read by the sizers and the run alike; `tube`, `shell`, `bank` with a design deposit `rf` (the narrowed passage) | 319 |
 | [`Limit`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/sizing/Limit.java) | Every rated row with its bound, unit and source (enum; `Kind` MUST, SHOULD, RULE; `Rank` CLOSEST, QUIET, PAID); the name is the stable id; a value changes here and nowhere else | 448 |
@@ -49,7 +49,7 @@ the snapshot. "pp" = package-private.
 | [`PumpSizing`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/sizing/PumpSizing.java) The Pump tile's two types (`type`: Auto's choice): the smallest discharge whose rated flow fits the window (`Size`), or the smallest plunger pump model that holds the spared flow (`Plunger`, `autoPlunger`); `Duty` (flow, head, shaft power, NPSH3, proposed motor; `plungerDuty`), `Load` (`mostHead`, m: the bare pump's 2 MPa as head of the reference liquid, 204.5 m; `npsh`, `edge`, `boils`, `reducedDensity`, `pressure`, `exponent`) | 363 |
 | [`CompressorSizing`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/sizing/CompressorSizing.java) | The type by its inlet flow, then the smallest frame; stages here alone; the discharge one stage's polytropic estimate on the world's exponent | 152 |
 | [`TurbineSizing`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/sizing/TurbineSizing.java) | A steam turbine's design point, rated power, inlet steam class and exhaust | 105 |
-| [`ExchangerSizing`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/sizing/ExchangerSizing.java) | An exchanger or a kettle on `ExchangerRating`, over shells, shell sizes, tubes and the `ExchangerType` catalog (a kettle Standard only); rated on each side's design deposit (`Load.tubeFouling`, `shellFouling`); `Load.bath` (a steam kettle's tubes against its drum); `rate` and `auto` with extra rows per size (`more`) | 266 |
+| [`ExchangerSizing`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/sizing/ExchangerSizing.java) | An exchanger or a kettle on `ExchangerRating`, over shells, shell sizes, tubes and the `ExchangerType` catalog (a kettle Standard only); rated on each side's design deposit (`Load.tubeFouling`, `shellFouling`); `Load.bath` (a steam kettle's tubes against its drum); `rate` and `auto` with extra rows per size (`more`); `steamAuto` over `STEAM_KETTLES` (a steam kettle's sizes: from the 1.25 m shell, each with its shell's tubes) | 292 |
 | [`AirCoolerSizing`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/sizing/AirCoolerSizing.java), [`CoolerSizing`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/sizing/CoolerSizing.java) | An air cooler, the least face within its drop, `fans`, its tubes' design deposit (`Load.fouling`); coolers on air and tower water | 177, 96 |
 | [`HeaterSizing`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/sizing/HeaterSizing.java) | A fired heater: a vertical while the largest vertical holds the design duty with the spare, else a cabin | 102 |
 | [`DrumSizing`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/sizing/DrumSizing.java), [`TankSizing`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/sizing/TankSizing.java) | A drum (lying with a boot for a second liquid) from the least diameter of its orientation (`EquipmentShape.minDiameter`: 1 m standing, 1.5 m lying), its gas and settling rows read on the world's law (`Separation.gasLimit` at half full, a short standing drum's limit lower, a Fixed size's demister doubling it, Auto's sizes pad-free; `Separation.numbers`); a storage tile (floating roof, fixed roof or sphere by the storage pressure) | 202, 126 |
@@ -184,18 +184,21 @@ Outside the package: [`science/equipment/SentDesign`](../../../src/main/java/com
   S_cap), `BOILER_RATED` (SHOULD, within S_cap/1.2), `BOILER_BLOWDOWN` (MUST, the design blowdown within
   `BoilerLaws.BLOWDOWN_BOUND` 0.1 S_cap), and where the heated area is known `BOILER_SCALE_LIFE` (SHOULD, the process hours
   to `FoulingLaw.FOULED`, FOULED ρ_s k_s A/ṁ, at least `WallState.DEFAULT_YEAR_PROCESS_HOURS` 500 h). A shell boiler's size
-  is its rating (`SteamGeneratorSizing.Size`); Auto takes the least of the kind's drums at their default length (1.2 by 3 m,
-  0.44 MW, to 3.8 by 9 m, 13.3 MW) whose rated load holds the design steam first; its heated area is the rating over
+  is its rating (`SteamGeneratorSizing.Size`); Auto takes the least of the kind's drums at their default length (1.2 by 4 m,
+  0.59 MW, to 3.8 by 9 m, 13.3 MW; the length follows the diameter) whose rated load holds the design steam first; its heated area is the rating over
   `ShellBoilerDesign.RATED_FLUX` (26 kW/m²). On the reference boiler (5 t/h at 10 bar, 110 % design flow) Auto takes the
   2.8 by 7 m drum, 5.603 MW. A kettle in steam service (`SheetSizing.steamKettle`) rates its tubes against its drum as a
   bath at T_sat (`ExchangerSizing.Load.bath`) through `KETTLE_FILM`, the boiling film in series with the drum's scale at
   `KETTLE_SCALE` (FOULED), and adds `kettleRows`: the drum rows on the duty it takes at design flow (its S_cap is that
   duty over the latent heat h_g − h_f(set), `SteamDrum.latentEnthalpy`, as the world's stream-heated drum, so
-  `BOILER_CAPACITY` holds every feed below saturation), with no `BOILER_RATED` row; its spare is its surface's.
+  `BOILER_CAPACITY` holds every feed below saturation), with no `BOILER_RATED` row; its spare is its surface's. It has one size, its shell, from the 1.25 m shell
+  up (`KettleDesign.minSize(STEAM_GENERATOR)`), its tubes the length its shell gives: Auto draws only those sizes
+  (`ExchangerSizing.steamAuto`, `STEAM_KETTLES`), and the page shows no tubes entry and steps the shell on the steam sizes
+  (`SizingPage.steamKettle`, `stepped`).
 - **Pumparound kettles** (`BlockSizing.kettle`, `kettleRows`). A pumparound whose door row's `cooler` is `kettle` is
   sized with the pumparound on the tubes, from its draw to its return, against a pool of water boiling at T_sat of its
   `steam_pressure`, as much water as the duty boils, read 0.5 K under and over T_sat (`POOL_BAND`): `ExchangerSizing.Load.of`
-  with `kettle` true, the `KETTLES` sizes and the flux row. Two rows join its cooler: `KETTLE_DRAW_APPROACH` (MUST, the draw
+  with `kettle` true, the steam kettle's sizes (`SheetSizing.Sizing.steamKettle`, `ExchangerSizing.steamAuto`) and the flux row. Two rows join its cooler: `KETTLE_DRAW_APPROACH` (MUST, the draw
   over T_sat above `HeatSides.WATER_APPROACH` 5 K, where the world's kettle takes any heat) and `KETTLE_RETURN_APPROACH`
   (SHOULD, the return over T_sat at least `HeatSides.KETTLE_APPROACH` 20 K). Send to block sends that member kettle in steam
   service (`SheetSizing.pumparoundKettle`).
@@ -261,4 +264,4 @@ Sizing facts are facts of the sheet (`SizingFactsFile`, in the flowsheet file); 
 - A steam kettle's drum readings are on `<id>/shell`, the shell calculation's report; `SheetSizing.drum` takes the report id.
 - A pumparound kettle changes nothing in the run: only `BlockSizing` and `SheetSizing.designs` read the row's `cooler`.
 
-**Snapshot:** `a50b6382b`, 2026-12-09.
+**Snapshot:** `9a9fd2ca2`, 2026-12-10.

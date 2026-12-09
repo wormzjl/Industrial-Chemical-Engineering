@@ -5,7 +5,7 @@ valve place, a water holdup that leaves room for the tubes, a boiler figure draw
 its own item screen, ash by fuel through an ash port, a liquid fuel buffer, control valves on the model, and the look
 and textures from real references.
 
-Status: planning, 2026-12-09, on `claude/boiler-revision` (from main `34fe76e29`, 0.42.0).
+Status: built, final review fixed, merge preparation on `claude/boiler-merge-prep-b4b03b`, 2026-12-10 (from main `34fe76e29`, 0.42.0; to merge as 0.42.1).
 
 ## The owner's requests (2026-12-09)
 

@@ -68,7 +68,7 @@ model continues, value and slope continuous.
 | [`LiquidMixtureCorrection`](../../../src/main/java/com/wormzjl/icheme/science/material/LiquidMixtureCorrection.java) | A method's `cut_pair_v1` term (`Rule`): delta = G((Σ_C x)² − Σ_C x²) added to Σ x ln mu | 74 |
 | [`LiquidParticles`](../../../src/main/java/com/wormzjl/icheme/science/material/LiquidParticles.java) | A method's `liquid_particles` block (`mooney_excess_v1`): the particle factor's tags and constants, its default band and revision, which the method's identity names; `MaterialCatalog.liquidParticles` | 51 |
 | [`SolidMaterialCatalog`](../../../src/main/java/com/wormzjl/icheme/science/material/SolidMaterialCatalog.java) | `solids` records, apart from the fluid axis: `SolidMaterial` (U = cp(T − 298.15 K)) and `Crystal` (a crystal formed from the fluid, u = c(T − 298.15) + u0) | 67 |
-| [`SolidFuelCatalog`](../../../src/main/java/com/wormzjl/icheme/science/material/SolidFuelCatalog.java) | Kind `fuels`: an item's or tag's fuel, its heat in a firebox = mass × lower heating value, mass = bulk density over the 9 items of a cubic metre; `energy` for an item without a record | 104 |
+| [`SolidFuelCatalog`](../../../src/main/java/com/wormzjl/icheme/science/material/SolidFuelCatalog.java) | Kind `fuels`: an item's or tag's fuel, its heat in a firebox = mass × lower heating value, mass = bulk density over the 9 items of a cubic metre; `energy` for an item without a record; its ash (`ash_fraction`, required, a share of the mass as fired, 0 to under 1; revision r2: coal, coal block and coke 0.1, charcoal 0.03, logs 0.008), one item's `ash` in kg, else `UNKNOWN_ASH_PER_JOULE` (0.53 g/MJ) of its heat | 133 |
 
 **`material/`** (the Minecraft adapter)
 
@@ -297,4 +297,4 @@ Helpers: `MaterialTestBasis`, `SubRecords`, and the catalog extensions `TjlRefer
 - Ethanol's activity fits cost about four times water's, because a pair the group model gives one liquid also scans
   `SCAN_POINTS` points per trial (`DerivedPairs.Context.shape`, `oneLiquid`); a list without ethanol pays nothing.
 
-**Snapshot:** `b4f0e1ce4`, 2026-11-22.
+**Snapshot:** `9a9fd2ca2`, 2026-12-10.
