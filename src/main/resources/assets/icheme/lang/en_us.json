@@ -6451,7 +6451,7 @@
   "tutorial.icheme.item.respirator.serves": "A mask that lets you breathe in polluted air while its filter lasts.",
   "tutorial.icheme.item.respirator.needs": "A filter, used up in minutes in heavy air and slowly in light air.",
   "tutorial.icheme.item.respirator_filter.serves": "A respirator's filter; it does not stop fire, blasts or rusting armour.",
-  "tutorial.icheme.item.ash.serves": "80 kg of bottom ash from a solid-fired boiler or still, given at its ash outlet.",
+  "tutorial.icheme.item.ash.serves": "Bottom ash from a solid-fired boiler or still, 80 kg an item.",
   "pollution.icheme.meter.respirator": "Mask %1$s%% %2$s",
   "pollution.icheme.meter.respirator.protected": "protected",
   "pollution.icheme.meter.respirator.spent": "filter spent",
