@@ -36,6 +36,7 @@ class SlowDriftProbeTest {
     private static final PipeResistance.Geometry LINE = new PipeResistance.Geometry(10, .05, PipeResistance.DEFAULT_ROUGHNESS_METRES, 0, 1);
     private static final int METHANE = MODEL.components().indexOf("Methane"), PC05 = MODEL.components().indexOf("crude_pc05"), PC11 = MODEL.components().indexOf("crude_pc11");
     private static final double[] MW = MODEL.molecularWeights();
+    private static final List<String> COMPOUNDS = List.of("Methane", "crude_pc05", "crude_pc11");
     /** The live oil per cubic metre of liquid at T, P: crude_pc05 and crude_pc11 at 3:1 by mass, with the most methane that keeps the bubble point at or below 0.8 P. */
     private static final double[] LIVE_OIL;
     private static final double METHANE_FRACTION, BUBBLE;
@@ -87,6 +88,7 @@ class SlowDriftProbeTest {
             run.report();
             run.assertCommon();
             run.assertRenewals(horizons[k]);
+            if (k == 0) run.assertRestores();
             var certified = run.coordinator.observe(ISLAND).certificate().orElseThrow();
             double flowDrift = certified.saved().orElseThrow().flowDrift();
             if (k == 0) assertEquals(1.79e-6, flowDrift, .02e-6, "d_flow of the fixed line at 4e5 m3");
@@ -113,6 +115,35 @@ class SlowDriftProbeTest {
         assertNull(issued.certificate());
         assertTrue(issued.refusal().endsWith("per interval exceeds the state budget"), issued.refusal());
         System.out.println("SLOW_DRIFT transient: " + issued.refusal());
+        var policy = CertificatePolicy.defaults();
+        long inventoryLimit = (long) Math.floor(policy.inventoryBudget() / summary.inventoryDrift());
+        // B_state sets the horizon: the pressure moves 2e-6 per interval (B_state / d_state about 50, below B_inv / d_inv 1,000).
+        var slow = falling(2e-6);
+        long stateLimit = (long) Math.floor(policy.stateBudget() / slow.stateChange);
+        assertTrue(stateLimit < inventoryLimit);
+        assertEquals(stateLimit, horizon(IslandCertificate.issue(slow, policy)), "B_state / d_state sets the horizon");
+        // B_flow sets it: no state drift, d_flow 1e-5 (B_flow / d_flow 10).
+        var still = falling(0);
+        assertEquals(0, still.stateChange);
+        assertEquals((long) Math.floor(policy.flowBudget() / 1e-5), horizon(IslandCertificate.issue(still, policy, 1e-5)), "B_flow / d_flow sets the horizon");
+        // A flow drift above B_flow is refused with the flow budget's text.
+        var loud = IslandCertificate.issue(still, policy, 2e-4);
+        assertNull(loud.certificate());
+        assertTrue(loud.refusal().endsWith("per interval exceeds the flow budget"), loud.refusal());
+    }
+    /** A 1,000 m3 vessel's hand-built interval: its inventory falls 1e-9, its pressure by {@code fall} of itself. */
+    private static IslandCertificate.Summary falling(double fall) {
+        var before = vessel(1e3);
+        var end = fall == 0 ? before.state() : unit(T, P * (1 - fall), 1e3);
+        var inventory = before.inventory(); var moles = inventory.moles();
+        for (int c = 0; c < moles.length; c++) moles[c] *= 1 - 1e-9;
+        var after = new PassiveNetwork.Reservoir(VESSEL, 0, end, NodeKind.RESERVOIR, inventory.with(moles, inventory.internalEnergy() * (1 - 1e-9), inventory.solids()));
+        var result = new PassiveIntervalSolver.Result(new PassiveNetwork(List.of(after), List.of()), 20, new double[0], 3, 0, 0, List.of(), Map.of(), List.of(), new double[0], new double[0], List.of());
+        return new IslandCertificate.Summary(new IslandCertificate.Interval(0, CADENCE, new PassiveNetwork(List.of(before), List.of()), result), MODEL);
+    }
+    private static long horizon(IslandCertificate.Result issued) {
+        assertNotNull(issued.certificate(), issued.refusal());
+        return (issued.certificate().horizonTick() - issued.certificate().baseTick()) / CADENCE;
     }
 
     @Test void islandThreeGeneratorControl() {
@@ -288,7 +319,13 @@ class SlowDriftProbeTest {
             assertEquals(2, rows.get(1).endTick() / CADENCE, name + ": certified at the second interval");
             Row certified = null;
             for (var r : rows) {
-                if (r.horizonIntervals() >= 0) { assertEquals(horizon, r.horizonIntervals(), name + ": horizon at " + r.endTick()); if (!r.revalidation()) certified = r; }
+                if (r.horizonIntervals() >= 0) {
+                    assertEquals(horizon, r.horizonIntervals(), name + ": horizon at " + r.endTick());
+                    // (a): the horizon is the one the interval's own summary gives, B_inv / d_inv (B_inv limits every case here).
+                    double quotient = CertificatePolicy.defaults().inventoryBudget() / r.dInv();
+                    assertEquals((long) Math.floor(quotient), r.horizonIntervals(), name + ": floor(B_inv / d_inv) at " + r.endTick());
+                    if (!r.revalidation()) { certified = r; System.out.printf(Locale.ROOT, "SLOW_DRIFT %s horizon: d_inv %.12e, B_inv / d_inv %.6f%n", name, r.dInv(), quotient); }
+                }
                 if (r.revalidation()) {
                     assertTrue(r.outcome().startsWith("renewed"), name + " at " + r.endTick() + ": " + r.outcome());
                     assertEquals(certified.stateChange(), r.stateChange(), .01 * certified.stateChange(), name + ": the revalidating slice reads one interval's drift");
@@ -303,6 +340,31 @@ class SlowDriftProbeTest {
             assertEquals(31.12, kAcoustic, .05, name + ": K/P from the acoustic bound");
             assertEquals(33.09, kDifference, .05, name + ": K/P by the finite difference");
             for (var r : rows) assertEquals(kDifference, r.stateChange() / r.dInv(), .02 * kDifference, name + ": d_state / d_inv at " + r.endTick());
+        }
+        /**
+         * A drifting certificate survives a save: the island, certified on a renewed base (a revalidating slice whose start
+         * graph is the replay's, its states stale) with a flow drift, is encoded, decoded and registered in a fresh coordinator,
+         * which restores the certificate with the same horizon (restore re-derives it from the saved start states and d_flow).
+         */
+        void assertRestores() {
+            var stored = coordinator.snapshot(ISLAND);
+            var saved = stored.certificate().orElseThrow().saved().orElseThrow();
+            assertTrue(saved.flowDrift() > 0, name + ": the certificate has a flow drift");
+            assertTrue(saved.interval().result().startStates().length > 0, name + ": its interval has start states");
+            var entry = new FluidCheckpointCodec.IslandEntry("minecraft:overworld", "icheme:refinery", COMPOUNDS, stored);
+            var image = FluidCheckpointCodec.encode(new FluidCheckpointCodec.Checkpoint(List.of(entry)), key -> MODEL);
+            var loaded = FluidCheckpointCodec.decode(image, key -> MODEL).islands().getFirst().snapshot();
+            var reloaded = loaded.certificate().orElseThrow().saved().orElseThrow();
+            assertEquals(saved.flowDrift(), reloaded.flowDrift(), 0, name + ": d_flow saved");
+            assertArrayEquals(saved.interval().result().startStates(), reloaded.interval().result().startStates(), 0, name + ": start states saved");
+            var fresh = new Probe(name + " reloaded"); fresh.epoch[0] = loaded.clock().onlineTick();
+            long restoredBefore = FluidRuntimeDiagnostics.certificatesRestored.sum();
+            fresh.coordinator.register(loaded, MODEL);
+            var restored = fresh.coordinator.observe(ISLAND).certificate();
+            assertTrue(restored.isPresent(), name + ": restored, not discarded: " + fresh.coordinator.certificationRefusal(ISLAND));
+            assertEquals(1, FluidRuntimeDiagnostics.certificatesRestored.sum() - restoredBefore, name + ": counted as restored");
+            assertEquals(saved.horizonTick(), restored.orElseThrow().horizonTick(), name + ": the same horizon");
+            System.out.printf(Locale.ROOT, "SLOW_DRIFT %s: saved and restored at base %d, horizon %d, d_flow %.4e%n", name, saved.baseTick(), saved.horizonTick(), saved.flowDrift());
         }
         void assertCommon() {
             for (var r : rows) {
