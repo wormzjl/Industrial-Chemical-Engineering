@@ -152,6 +152,14 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     private ProcessOverviewData processOverview;
     private ProcessOverviewData.Overview processModel;
     private ProcessEquipmentFigure.Layout processFigureLayout;
+    /**
+     * A shell boiler's or a steam kettle's figure (batch 2026-12-09-boiler-revision, D5): drawn on its boiler page in place of the
+     * process figure, which still serves a kettle's tube side; its sources are the drum's inventory and its shell nozzles.
+     */
+    private BoilerOverviewData boilerOverview;
+    private BoilerOverviewData.Overview boilerModel;
+    private com.wormzjl.icheme.client.gui.common.BoilerFigure.Layout boilerFigureLayout;
+    private com.wormzjl.icheme.client.gui.common.BoilerFigure.Input drawnBoiler;
     private boolean hasPerformance;
     private HeatUnit.Control acceptedTrim;
     private boolean trimAutomatic;
@@ -321,6 +329,8 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
                 ? new VesselOverviewData(vessel, FluidDeviceScreen::tr, FluidDeviceScreen::assemblyText) : null;
         boundaryKind = BoundaryOverviewData.kind(block, vessel);
         if (vessel != null) processOverview = ProcessOverviewData.of(vessel, position);
+        if (vessel != null && BoilerOverviewData.supports(vessel.shape()))
+            boilerOverview = new BoilerOverviewData(vessel.shape(), vessel.origin().getX(), vessel.origin().getY(), vessel.origin().getZ());
         else if (block instanceof FluidDeviceBlock device) {
             var kind = FluidDeviceBlock.hasPump(state) ? TopologyCompiler.Kind.PUMP
                     : FluidDeviceBlock.hasCompressor(state) ? TopologyCompiler.Kind.COMPRESSOR
@@ -779,6 +789,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         furnaceModel = null;
         exchangerModel = null;
         processModel = null;
+        boilerModel = null;
         overviewCards = null;
         vesselFigureLayout = null;
         boundaryFigureLayout = null;
@@ -786,6 +797,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         furnaceFigureLayout = null;
         exchangerFigureLayout = null;
         processFigureLayout = null;
+        boilerFigureLayout = null;
         shownRows = null;
         placedRows = null;
         door.view().shown(true);
@@ -1267,6 +1279,15 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
             }
             return furnaceModel.sources();
         }
+        if (boilerFigure()) {
+            if (boilerModel == null || newView) {
+                if (data != null) vesselInventoryDense = dense(metersFor(data, null));
+                boilerModel = boilerOverview.view(view, data == null ? 0 : data.controls().relief(), boilerUnits(),
+                        FluidDeviceScreen::tr, FluidDeviceScreen::assemblyText);
+                updateSampleCards(boilerModel.sources());
+            }
+            return boilerModel.sources();
+        }
         if (processOverview != null) {
             if (processModel == null || newView) {
                 if (processOverview.hasInventory() && data != null) vesselInventoryDense = dense(metersFor(data, null));
@@ -1383,6 +1404,8 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
             renderCoolingFigure(canvas, source, measure);
         } else if (furnaceModel != null) {
             renderFurnaceFigure(canvas, source);
+        } else if (boilerModel != null && boilerFigure()) {
+            renderBoilerFigure(canvas, source);
         } else if (processModel != null) {
             if (overviewFigureGlass == null) processFigureLayout = null;
             else {
@@ -1551,6 +1574,21 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         if (!tip.isEmpty()) hovered = String.join("\n", tip);
     }
 
+    private void renderBoilerFigure(GuiCanvas canvas, @Nullable OverviewSample source) {
+        if (overviewFigureGlass == null) {
+            boilerFigureLayout = null;
+            return;
+        }
+        var input = boilerModel.figure();
+        if (boilerFigureLayout == null || drawnBoiler != input || !boilerFigureLayout.area().equals(overviewFigureGlass)) {
+            boilerFigureLayout = com.wormzjl.icheme.client.gui.common.BoilerFigure.layout(overviewFigureGlass, input, canvas.measure());
+            drawnBoiler = input;
+        }
+        com.wormzjl.icheme.client.gui.common.BoilerFigure.draw(canvas, boilerFigureLayout, source == null ? null : source.nozzle());
+        var tip = boilerFigureLayout.tip(hoverX, hoverY);
+        if (!tip.isEmpty()) hovered = String.join("\n", tip);
+    }
+
     private String overviewComponentName(String id) {
         return materialName(MaterialRuntime.active().name(id), InformationDetail.NORMAL);
     }
@@ -1585,6 +1623,10 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         }
         if (furnaceModel != null) {
             var connection = furnaceFigureLayout == null ? null : furnaceFigureLayout.hit(x, y);
+            return connection != null && showConnection(overviewSources(), connection);
+        }
+        if (boilerModel != null && boilerFigure()) {
+            var connection = boilerFigureLayout == null ? null : boilerFigureLayout.hit(x, y);
             return connection != null && showConnection(overviewSources(), connection);
         }
         if (processModel != null) {
@@ -1662,9 +1704,11 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     /** A boiler's set points as published (WP8), or null for a device that is no boiler. */
     private @Nullable FluidNetwork.BoilerSets boilerSets(){var data=menu.clientData();return data==null?null:data.controls().boiler();}
     /** The boiler's pane: its Controls and Readings (BoilerColumn), then its relief valve and its wall's Corrosion. */
-    private List<Column.Row> boilerRows(){
-        var data=menu.clientData();var page=boilerPage();
-        var units=new BoilerColumn.Units(){
+    /** Whether the Overview draws the boiler figure: a shell boiler always; a kettle in steam service on its shell, which has the boiler page. */
+    private boolean boilerFigure(){return boilerOverview!=null&&(equipmentKind==EquipmentShape.Kind.SHELL_BOILER||boilerPage()!=null);}
+    /** The boiler's pane and figure write their values in the player's units. */
+    private BoilerColumn.Units boilerUnits(){
+        return new BoilerColumn.Units(){
             public String pressure(double pascals){return pressureUnit.number(pascals);}
             public String pressureSymbol(){return pressureUnit.symbol();}
             public String temperature(double kelvin){return temperatureValue(kelvin);}
@@ -1676,6 +1720,9 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
                 var known=key==null?null:net.minecraft.core.registries.BuiltInRegistries.ITEM.getOptional(key).orElse(null);
                 return known==null?id:new net.minecraft.world.item.ItemStack(known).getHoverName().getString();}
         };
+    }
+    private List<Column.Row> boilerRows(){
+        var data=menu.clientData();var page=boilerPage();var units=boilerUnits();
         boolean loadPending=pending.values().stream().anyMatch(p->p.action().equals("still_fuel.load"));
         var rows=new ArrayList<Column.Row>(BoilerColumn.rows(page,canEdit()&&boilerSets()!=null,loadPending,units,FluidDeviceScreen::tr));
         rows.addAll(VesselOverview.accessories(canEdit(),blanket()?data.controls().blanket():null,relief()?data.controls().relief():null,data.view().relief(),pressureUnit,flowRateUnit,FluidDeviceScreen::tr));

@@ -143,6 +143,63 @@ public final class ShellBoilerDesign extends UnitDesign {
         return shape.transform().point(new double[]{ProcessUnit.centre(r), SADDLE + d, row});
     }
 
+    /**
+     * The boiler's side elevation for the Overview's figure (batch 2026-12-09-boiler-revision, D5), in the frame
+     * {@link #build} draws in, from the same numbers: the shell between its plates, the front (the feeder's hopper, screw,
+     * firing and ash doors and the ash spout; the burner's fan box; nothing for an electric boiler), the rear smoke box and
+     * its stack (fired) or the elements' enclosure (electric), the saddles. The furnace tube, the tube passes and the reversal
+     * chamber are drawn inside the internals' band ({@link EquipmentShape#BOILER_INTERNALS_TOP}), as a drawing, not a model.
+     */
+    public static BoilerElevation elevation(EquipmentShape shape) {
+        var heater = shape.boilerHeater();
+        double d = shape.diameter(), r = d / 2, length = shape.tangentLength();
+        double y = SADDLE + r, top = y + r, z0 = front(heater), z1 = z0 + length, plate = .06;
+        double back = z1 + plate, frontPlate = z0 - plate, furnace = y - .3 * r;
+        var pieces = new java.util.ArrayList<BoilerElevation.Piece>();
+        double w = ProcessUnit.saddleWidth(r);
+        for (double zc : new double[]{ProcessUnit.saddleAt(z0 + .2 * length, w, z0, z1, new double[0]), ProcessUnit.saddleAt(z1 - .2 * length, w, z0, z1, new double[0])})
+            pieces.add(new BoilerElevation.Piece(BoilerElevation.Kind.SADDLE, zc - w / 2 - .15, 0, zc + w / 2 + .15, SADDLE + .12 * d));
+        if (heater.fired()) {
+            double box = smokeBox(d), rh = .9 * r, door = .07 + .02 * r;
+            double od = stackOd(d), zs = back + (box - door) / 2;
+            pieces.add(new BoilerElevation.Piece(BoilerElevation.Kind.STACK, zs - od / 2, y + rh, zs + od / 2, top + 2 + 1.2 * d));
+            pieces.add(new BoilerElevation.Piece(BoilerElevation.Kind.SMOKE_BOX, back, y - rh, back + box, y + rh));
+        } else {
+            pieces.add(new BoilerElevation.Piece(BoilerElevation.Kind.ELEMENTS, back, y - .55 * r, back + .22 + .1 * r, y + .5 * r));
+        }
+        pieces.add(new BoilerElevation.Piece(BoilerElevation.Kind.SHELL, frontPlate, SADDLE, back, top));
+        double band = SADDLE + EquipmentShape.BOILER_INTERNALS_TOP * d, reversal = Math.max(.3, .12 * d);
+        if (heater.fired()) {
+            pieces.add(new BoilerElevation.Piece(BoilerElevation.Kind.TUBES, z0 + .05, furnace + .2 * d + .03 * d, z1 - reversal, band));
+            pieces.add(new BoilerElevation.Piece(BoilerElevation.Kind.FURNACE, z0, furnace - .2 * d, z1 - reversal, furnace + .2 * d));
+            pieces.add(new BoilerElevation.Piece(BoilerElevation.Kind.REVERSAL, z1 - reversal, SADDLE + .12 * d, z1, band));
+        } else {
+            pieces.add(new BoilerElevation.Piece(BoilerElevation.Kind.ELEMENT_RODS, z1 - .55 * length, SADDLE + .1 * d, z1, band));
+        }
+        double face = frontPlate - (.1 + .06 * r), rd = r + .05;
+        switch (heater) {
+            case SOLID -> {
+                pieces.add(new BoilerElevation.Piece(BoilerElevation.Kind.DOOR, face, y - rd, frontPlate, y + rd));
+                double hf = Math.max(.22, .3 * r), ashLow = y - .85 * r;
+                double rs = .08 + .03 * d, ys = furnace - .35 * hf, zh = .5, h0 = ys + rs, mouth = Math.ceil(h0 + .45);
+                pieces.add(new BoilerElevation.Piece(BoilerElevation.Kind.FIRING_DOOR, face - .07, furnace + .1 * hf, face, furnace + 1.2 * hf));
+                pieces.add(new BoilerElevation.Piece(BoilerElevation.Kind.ASH_DOOR, face - .06, ashLow, face, ashLow + .9 * hf));
+                pieces.add(new BoilerElevation.Piece(BoilerElevation.Kind.SCREW, zh - .3, ys - rs, face, ys + rs));
+                pieces.add(new BoilerElevation.Piece(BoilerElevation.Kind.HOPPER, zh - .4, h0, zh + .4, mouth, rs + .04));
+                pieces.add(new BoilerElevation.Piece(BoilerElevation.Kind.ASH_SPOUT, zh - .13, 1, zh + .13, 1.45));
+            }
+            case FUEL -> {
+                pieces.add(new BoilerElevation.Piece(BoilerElevation.Kind.DOOR, face, y - rd, frontPlate, y + rd));
+                var box = fanBox(ProcessUnit.centre(r), furnace, face, d);
+                pieces.add(new BoilerElevation.Piece(BoilerElevation.Kind.BURNER, box[0][2], box[0][1], box[1][2], box[1][1]));
+            }
+            case ELECTRIC -> {
+            }
+        }
+        double[] row = rows(heater, length);
+        return new BoilerElevation(pieces, SADDLE, d, row[3], row[1]);
+    }
+
     @Override
     void build(ProcessUnit u) {
         var heater = u.shape.boilerHeater();

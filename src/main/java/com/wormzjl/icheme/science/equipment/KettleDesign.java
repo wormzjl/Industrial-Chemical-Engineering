@@ -195,13 +195,55 @@ final class KettleDesign extends UnitDesign {
      */
     public static double[] reliefFoot(EquipmentShape shape) {
         if (!shape.steamService()) return null;
-        double db = shape.diameter(), dk = UnitRatings.kettleShell(db), rk = dk / 2;
+        double row = reliefRow(shape);
+        if (Double.isNaN(row)) return null;
+        double dk = UnitRatings.kettleShell(shape.diameter());
+        return shape.transform().point(new double[]{ProcessUnit.centre(dk / 2), shape.support() + dk, row});
+    }
+
+    /** The safety valve's row along the frame's z ({@link #reliefFoot}), NaN where neither row lies on the shell. */
+    static double reliefRow(EquipmentShape shape) {
+        double db = shape.diameter(), dk = UnitRatings.kettleShell(db);
         double channel = .5 * db + .2, zn = Math.ceil(.08 + channel / 2 - .5) + .5, ch1 = zn + channel / 2;
         double s0 = ch1 + .1 + Math.max(.3, .6 * (dk - db)), s1 = s0 + .9 * shape.tangentLength() + .3;
         double steam = Math.floor((s0 + s1) / 2) + .5, row = steam + 1;
         if (row > s1 - .3) row = steam - 1;
-        if (row < s0 + .3) return null;
-        return shape.transform().point(new double[]{ProcessUnit.centre(rk), shape.support() + dk, row});
+        return row < s0 + .3 ? Double.NaN : row;
+    }
+
+    /**
+     * The kettle's side elevation for the Overview's figure in steam service (batch 2026-12-09-boiler-revision, D5), in the
+     * frame {@link #build} draws in, from the same numbers: the channel, the eccentric cone flat along its bottom, the shell
+     * with its dished back head, the bundle on the shell's bottom ({@link #BUNDLE_CLEARANCE}) as long as the tubes, the weir
+     * past it 0.08 shells over the top tubes (plan 2.1), the saddles. The instruments' station is the first row beside the
+     * steam outlet, toward the front first, on the shell and clear of the safety valve.
+     */
+    public static BoilerElevation elevation(EquipmentShape shape) {
+        double db = shape.diameter(), rb = db / 2, dk = UnitRatings.kettleShell(db), rk = dk / 2, bottom = shape.support();
+        double yb = bottom + BUNDLE_CLEARANCE * dk + rb;
+        double channel = .5 * db + .2, zn = Math.ceil(.08 + channel / 2 - .5) + .5;
+        double c0 = zn - channel / 2 - .08, ch1 = zn + channel / 2, cone = Math.max(.3, .6 * (dk - db)), s0 = ch1 + .1 + cone, s1 = s0 + .9 * shape.tangentLength() + .3;
+        double liquid = Math.min(PipeSizes.MAX_OUTSIDE, db / 2), flange = PipeSizes.flange(liquid);
+        double zFeed = Math.max(Math.ceil(s0 + flange / 2 + .1 - .5) + .5, zn + 2);
+        var pieces = new java.util.ArrayList<BoilerElevation.Piece>();
+        double w = ProcessUnit.saddleWidth(rk), length = s1 - s0;
+        for (double zc : new double[]{ProcessUnit.saddleAt(s0 + .2 * length, w, s0, s1, zFeed), ProcessUnit.saddleAt(s1 - .2 * length, w, s0, s1, zFeed)})
+            pieces.add(new BoilerElevation.Piece(BoilerElevation.Kind.SADDLE, zc - w / 2 - .15, 0, zc + w / 2 + .15, bottom + .12 * dk));
+        pieces.add(new BoilerElevation.Piece(BoilerElevation.Kind.CHANNEL, c0, yb - rb, ch1 + .1, yb + rb));
+        pieces.add(new BoilerElevation.Piece(BoilerElevation.Kind.CONE, ch1 + .1, bottom, s0, bottom + dk, yb + 1.05 * rb));
+        pieces.add(new BoilerElevation.Piece(BoilerElevation.Kind.SHELL, s0, bottom, s1, bottom + dk, dk / 4));
+        double end = Math.min(ch1 + .1 + shape.tangentLength(), s1 - .2);
+        pieces.add(new BoilerElevation.Piece(BoilerElevation.Kind.BUNDLE, ch1 + .1, yb - rb, end, yb + rb));
+        double weir = Math.min(end + .15, s1 + dk / 8);
+        pieces.add(new BoilerElevation.Piece(BoilerElevation.Kind.WEIR, weir - .03, bottom, weir + .03, yb + rb + .08 * dk));
+        double relief = reliefRow(shape), steam = Math.floor((s0 + s1) / 2) + .5, station = steam;
+        for (double step : new double[]{-1, 1, -2, 2}) {
+            double z = steam + step;
+            if (z < s0 + .3 || z > s1 - .3 || z == relief) continue;
+            station = z;
+            break;
+        }
+        return new BoilerElevation(pieces, bottom, dk, relief, station);
     }
 
 }
