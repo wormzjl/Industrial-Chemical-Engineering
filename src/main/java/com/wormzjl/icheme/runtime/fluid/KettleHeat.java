@@ -143,7 +143,7 @@ public final class KettleHeat implements BoilerOperation.Heat {
         var b=r.spec().boiler();var geometry=r.spec().geometry();
         double temperature=closed.temperature(),liquid=closed.liquidVolume();
         boolean gives=BoilerCut.storedSet(r.spec())>0&&temperature>0&&Double.isFinite(temperature)&&liquid>0&&!(closed.pressure()>b.high())
-                &&!(liquid<BoilerLaws.LOW_LOW*geometry.volumeAt(BoilerLaws.LEVEL_SHARE*geometry.height()));
+                &&!(liquid<BoilerLaws.lowLow(geometry));
         double film=gives?film(BoilerLaws.resistance(unit.scaleKg(),b.area())):Double.NaN;
         baths.computeIfAbsent(shell,k->new ArrayDeque<>()).addLast(new Stated(operation.nextCycle(shell)-BoilerOperation.CYCLE_TICKS,
                 gives?partner(table,temperature,film):null,gives?temperature:Double.NaN,film));

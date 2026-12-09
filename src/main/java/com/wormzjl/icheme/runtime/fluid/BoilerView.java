@@ -39,7 +39,7 @@ public final class BoilerView {
         if (b == null) return null;
         var geometry = spec.geometry();
         double height = geometry.height();
-        double levelSet = reading != null && reading.levelVolume() > 0 ? geometry.heightAt(reading.levelVolume()) : BoilerLaws.LEVEL_SHARE * height;
+        double levelSet = geometry.heightAt(reading != null && reading.levelVolume() > 0 ? reading.levelVolume() : BoilerLaws.level(geometry));
         boolean fired = b.heater().fired();
         Double pressure = null, temperature = null, level = null, steam = null, feed = null, blowdown = null, firing = null, tds = null, hardness = null, metal = null;
         if (reading != null) {

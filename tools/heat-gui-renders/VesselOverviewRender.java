@@ -366,15 +366,16 @@ final class VesselOverviewRender {
     }
 
     /**
-     * A boiler unit's Overview (WP8): a 5 t/h drum, 2.4 m by 6 m, delivery 10 bar, drum set 10.2 bar, at its rated steam
+     * A boiler unit's Overview (WP8): a 5 t/h drum, 2.4 m by 6 m (its shell boiler's flat cylinder with its internals, batch
+     * 2026-12-09-boiler-revision D3: the level 0.83 D over the tubes' band), delivery 10 bar, drum set 10.2 bar, at its rated steam
      * (1.389 kg/s, feed 1.442, blowdown 0.053), its water at 2980 mg/kg against a 3000 mg/kg target, 4.2 kg of scale on
      * 60 m². {@code heater} by name; {@code held}: a controller holds the drum set at 10.1 bar and the target at 2500 mg/kg;
      * {@code canEdit}: entries, else meters; the column scrolled to {@code focus} where {@code scroll}.
      */
     static void drawBoiler(GuiPrototypes.Door d, String heater, boolean held, boolean canEdit, String focus, boolean scroll) {
         var t = GuiPrototypes.TEXTS;
-        var g = VesselGeometry.round(HORIZONTAL_DRUM, 2.4, 6, 0, 0);
-        double water = g.volumeAt(.65 * g.height()), vapour = g.capacity() - water;
+        var g = com.wormzjl.icheme.science.equipment.EquipmentShape.shellBoilerDrum(2.4, 6);
+        double water = com.wormzjl.icheme.science.fluid.network.BoilerLaws.level(g), vapour = g.capacity() - water, levelSet = g.heightAt(water);
         double[][] moles = {new double[8], {0, 0, 0, 887 * water / .018, 0, 0, 0, 0}, {0, 0, 0, 5.15 * vapour / .018, 0, 0, 0, 0}};
         var markers = List.of(
                 marker("steam", NOZZLE, .50, 1, TOP, OUT, "Steam"),
@@ -385,8 +386,8 @@ final class VesselOverviewRender {
         var drumView = view(g, 0, water, vapour, moles, 453.4, 1_017_000, 1_030_000, .02, false);
         var s = new Sample("Boiler", "B-101", g, drumView, g.height(), .5, Double.NaN, markers, List.of(), true);
         boolean fired = !heater.equals("PROCESS") && !heater.equals("COLUMN");
-        var page = new FluidView.Boiler(heater, 1_000_000, 1_020_000, 1_122_000, 3000e-6, 1, g.height(), .65 * g.height(),
-                1_017_000.0, 453.4, .65 * g.height(), 1.389, 1.442, .053, fired ? 3.26e6 : null, 2980e-6, 12e-6, fired ? 553.0 : null,
+        var page = new FluidView.Boiler(heater, 1_000_000, 1_020_000, 1_122_000, 3000e-6, 1, g.height(), levelSet,
+                1_017_000.0, 453.4, levelSet, 1.389, 1.442, .053, fired ? 3.26e6 : null, 2980e-6, 12e-6, fired ? 553.0 : null,
                 4.2, 4.2 / 60, com.wormzjl.icheme.science.fluid.network.BoilerLaws.resistance(4.2, 60), List.of(),
                 held ? new FluidView.BoilerHeld(1_010_000.0, 2500e-6, null) : null, new FluidView.BoilerInventory(moles[1], moles[2]),
                 switch (heater) {

@@ -126,7 +126,7 @@ class BoilerOperationTest {
     /** The drum holds water at saturation at {@code pressure} up to its level, the liquid at {@code salts} and {@code hardness} kg/kg. */
     static void prefill(EventPathWorld w, long id, VesselGeometry geometry, double pressure, double salts, double hardness) {
         var t = table(w);
-        double temperature = t.saturationTemperature(pressure), level = geometry.volumeAt(BoilerLaws.LEVEL_SHARE * geometry.height());
+        double temperature = t.saturationTemperature(pressure), level = BoilerLaws.level(geometry);
         double liquid = level / t.liquidVolume(temperature), water = liquid + (geometry.capacity() - level) / t.vapourVolume(temperature);
         double energy = t.energyAt(water, geometry.capacity(), pressure);
         int n = w.model.components().size(), iw = w.model.components().indexOf("Water");
@@ -137,6 +137,22 @@ class BoilerOperationTest {
         kg[tm.indexOf("dissolved_salts")][iw] = salts * liquid;
         kg[tm.indexOf(BoilerCut.SCALE_TAG)][iw] = hardness * liquid;
         w.ledger.boiler(BoilerUnit.empty(id, n).withContents(new DesalterUnit.Held(new Account(moles, energy), SolidInventory.EMPTY, AccountTags.of(tm.set(kg), null, tm))));
+    }
+
+    /**
+     * The drum holds {@code liquid} m³ of water, all liquid at saturation at {@code pressure} (a drum a build before batch
+     * 2026-12-09-boiler-revision saved: its water to 0.65 D of a 2:1-headed drum), at {@code salts} kg/kg of dissolved salts.
+     */
+    static void overfill(EventPathWorld w, long id, double liquid, double pressure, double salts) {
+        var t = table(w);
+        double temperature = t.saturationTemperature(pressure), water = liquid / t.liquidVolume(temperature);
+        int n = w.model.components().size(), iw = w.model.components().indexOf("Water");
+        double[] moles = new double[n];
+        moles[iw] = water / t.molarMass();
+        var tm = w.model.tagModel();
+        double[][] kg = new double[tm.tagCount()][n];
+        kg[tm.indexOf("dissolved_salts")][iw] = salts * water;
+        w.ledger.boiler(BoilerUnit.empty(id, n).withContents(new DesalterUnit.Held(new Account(moles, water * t.liquidEnergy(temperature)), SolidInventory.EMPTY, AccountTags.of(tm.set(kg), null, tm))));
     }
 
     /** The steam valve's take set to {@code kg} kg/s, as an edit of its law. */
@@ -304,6 +320,61 @@ class BoilerOperationTest {
         assertTrue(tags <= 1e-9, "the tags close with the scale: " + tags);
         assertTrue(rig.reading().scaleKg() > 0, "scale laid down");
         sound(rig, "conservation");
+    }
+
+    /**
+     * The overfull rule (batch 2026-12-09-boiler-revision, plan 2.1): a drum a build before it saved holds its water to 0.65 D of
+     * a 2:1-headed drum, 0.78 of the shell's cylinder, while its flooded volume is now 0.58 of it. The water is a fact: none is
+     * removed. On the 1.2 m by 4 m shell boiler's drum (2.62 m³ flooded, its level 2.11 m³) with 3.53 m³ of water at 10 bar,
+     * the closure holds it as liquid at saturation, its liquid's volume over the capacity; the level law reads it over its set
+     * and plans no feed; the steam release takes the drum down to its level, with no hold. The unit's water and energy close
+     * on what its port islands booked and the heat its source gave, to rounding.
+     */
+    @Test
+    void anOverfullSavedDrumIsHeldAsLiquidAndItsSteamTakesItDown() {
+        var drum = com.wormzjl.icheme.science.equipment.EquipmentShape.shellBoilerDrum(1.2, 4);
+        var w0 = new EventPathWorld();
+        double cap = capacity(w0), cylinder = Math.PI * 1.2 * 1.2 / 4 * 4, level = BoilerLaws.level(drum);
+        var rig = rig(drum, .9 * cap, Set.of(), false, TDS, 2000e-6);
+        overfill(rig.w, rig.id, .78 * cylinder, DELIVERY, TDS);
+        var w = rig.w;
+        int n = w.model.components().size(), width = n + 1 + w.model.tagModel().tagCount(), iw = w.model.components().indexOf("Water");
+        var bookings = new Bookings(width);
+        bookings.read(rig);
+        java.util.Arrays.fill(bookings.in, 0);
+        java.util.Arrays.fill(bookings.out, 0);
+        double[] start = held(rig);
+        double heat = rig.heat[0];
+        double first = Double.NaN, lowest = Double.POSITIVE_INFINITY, fedOver = 0;
+        long down = -1;
+        BoilerOperation.Reading last = null;
+        while (w.ledger.onlineTick() < 30000 && down < 0) {
+            w.tick();
+            bookings.read(rig);
+            var r = rig.reading();
+            if (r == null || r == last) continue;
+            last = r;
+            if (Double.isNaN(first)) {
+                first = r.liquidVolume();
+                assertTrue(first > drum.capacity(), "the saved water stands over the capacity: " + first + " of " + drum.capacity() + " m³");
+            }
+            // The level law sees the level over its set: from the second cycle on, no feed while the drum stands over its level.
+            else if (r.liquidVolume() > level) fedOver += r.feed();
+            lowest = Math.min(lowest, r.liquidVolume());
+            if (r.liquidVolume() <= level) down = w.ledger.onlineTick();
+        }
+        double[] end = held(rig);
+        double given = rig.heat[0] - heat;
+        double water = Math.abs(end[iw] - start[iw] - bookings.in[iw] + bookings.out[iw]) / start[iw];
+        double energy = Math.abs(end[n] - start[n] - bookings.in[n] + bookings.out[n] - given) / Math.abs(start[n]);
+        System.out.println("BOILER_OVERFULL first=" + first + " capacity=" + drum.capacity() + " level=" + level + " down=" + down
+                + " fedOver=" + fedOver + " water=" + water + " energy=" + energy + " " + line(rig));
+        assertEquals(0, fedOver, "no feed while the drum stands over its level");
+        assertTrue(down > 0, "the steam release takes the drum down to its level: lowest " + lowest + " m³ of " + level);
+        assertTrue(bookings.out[iw] > 0, "steam left the drum");
+        assertTrue(water <= 1e-9, "the water closes: " + water);
+        assertTrue(energy <= 1e-9, "the energy closes: " + energy);
+        sound(rig, "overfull");
     }
 
     /**

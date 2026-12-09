@@ -24,10 +24,35 @@ public final class BoilerLaws {
     public static final double HIGH_FACTOR=1.1;
     /** The least gap between the drum's set and the delivery pressure, Pa. */
     public static final double SET_GAP=.2e5;
-    /** The low-low level, a share of the level's volume [cand]: below it the firing is cut. */
-    public static final double LOW_LOW=.5;
-    /** The level, a share of a lying drum's diameter (0.69 of its volume): a shell boiler's design fact. */
-    public static final double LEVEL_SHARE=.65;
+    /**
+     * A drum without internals: its level a share of its height (0.69 of a lying 2:1 drum's volume), its low-low trip a share of
+     * the level's volume [cand]. Every drum that has internals sets both over them instead ({@link #level}, {@link #lowLow}).
+     */
+    static final double PLAIN_LEVEL=.65,PLAIN_LOW_LOW=.5;
+    /**
+     * The normal level and the low-low trip over the internals' top, shares of the shell's diameter (batch 2026-12-09-boiler-revision,
+     * plan 2.1): the lowest water stands 50 to 100 mm over the highest heating surface (36 to 114 mm at 0.03 D on 1.2 to 3.8 m
+     * shells); the normal level 0.08 D over it (a kettle's weir 13 cm over its top tubes on a 1.6 m shell; sources 5 to 15 cm).
+     */
+    public static final double LEVEL_OVER=.08,LOW_LOW_OVER=.03;
+    /**
+     * The drum's normal level as a volume, m³: 0.08 D over its internals' top ({@link #LEVEL_OVER}); without internals 0.65 of
+     * its height ({@link #PLAIN_LEVEL}). A shell boiler stands at 0.83 D, a steam kettle at 0.755 Ds.
+     */
+    public static double level(VesselGeometry geometry) {
+        return geometry.internals()?geometry.volumeAt(Math.min(geometry.height(),geometry.internalsHigh()+LEVEL_OVER*geometry.diameter()))
+                :geometry.volumeAt(PLAIN_LEVEL*geometry.height());
+    }
+    /**
+     * The low-low trip's volume, m³: below it the firing and the blowdown stop (BOIL_DRY). 0.03 D over the internals' top
+     * ({@link #LOW_LOW_OVER}); without internals half the level's volume ({@link #PLAIN_LOW_LOW}).
+     */
+    public static double lowLow(VesselGeometry geometry) {
+        return geometry.internals()?geometry.volumeAt(Math.min(geometry.height(),geometry.internalsHigh()+LOW_LOW_OVER*geometry.diameter()))
+                :PLAIN_LOW_LOW*level(geometry);
+    }
+    /** The level-low alarm's volume, m³ [cand]: halfway between the level's and the low-low's volumes. */
+    public static double levelLow(VesselGeometry geometry){return (level(geometry)+lowLow(geometry))/2;}
     /** HIGH_TDS stands above the target times this, with the blowdown at its most. */
     public static final double HIGH_TDS_FACTOR=1.1;
     /** The share of hardness the released steam leaves behind that lands on the wall (Q3) [cand]. */
