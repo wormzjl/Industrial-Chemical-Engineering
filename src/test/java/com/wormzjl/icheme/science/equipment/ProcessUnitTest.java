@@ -420,6 +420,8 @@ class ProcessUnitTest {
             if (options.heater().fired()) want.addAll(Set.of("door", "fire_bed", "flue_top"));
             else want.add("lamp");
             if (options.heater() == BatchStillOptions.Heater.LIQUID) want.add("burner");
+            // Boiler revision M (D7): a solid fired still's screw feeder marks its intake mouth.
+            if (options.heater() == BatchStillOptions.Heater.SOLID) want.add("item_inlet");
             if (options.column()) want.add("reflux_valve");
             var marks = ShapeRasterizer.marks(shape);
             assertEquals(want, marks.keySet(), shape.toString());
@@ -641,7 +643,8 @@ class ProcessUnitTest {
                 Map.entry(Kind.DESALTER, Map.of(Role.LIQUID_OUTLET, "0+", Role.BOOT_DRAIN, "2-", Role.FEED, "2+", Role.WATER, "0+")),
                 // A shell boiler's feedwater and steam on top, its blowdown underneath (steam generation batch, WP4; the solid grate's:
                 // a burner adds its FUEL underneath).
-                Map.entry(Kind.SHELL_BOILER, Map.of(Role.FEEDWATER, "1+", Role.VAPOUR_OUTLET, "1+", Role.DRAIN, "1-")),
+                // Boiler revision M (batch 2026-12-09-boiler-revision): the blowdown left the shell's underside for its +x side.
+                Map.entry(Kind.SHELL_BOILER, Map.of(Role.FEEDWATER, "1+", Role.VAPOUR_OUTLET, "1+", Role.DRAIN, "0+")),
                 Map.entry(Kind.STEAM_TURBINE, Map.of(Role.STEAM, "0+", Role.EXHAUST, "1+")),
                 // A prime mover's fuel out of its +x side; a gas turbine's coil steam and feed water on top (batch 2026-11-10-prime-movers).
                 Map.entry(Kind.COMBUSTION_ENGINE, Map.of(Role.FUEL, "0+", Role.EXHAUST, "1+")),
