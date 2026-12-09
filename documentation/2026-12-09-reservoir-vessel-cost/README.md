@@ -1,7 +1,8 @@
 # Slow drift and a reservoir-sized vessel (2026-12-09)
 
-**Status:** Planned (2026-12-09). The cost review is concluded. Step 0 (the probe) is done and confirms the plan's
-three findings; T1 waits for the owner's go-ahead and its budgets. No production code has changed.
+**Status:** Built, not merged (2026-12-09). The cost review is concluded, step 0 confirmed the plan's findings, and
+T1 (trend certificates) is built with the owner's budgets (B_state = B_flow = 1e-4, B_inv 1e-6). Merge prep and the
+final lane are not done.
 
 The owner asked what it costs the fluid solver to simulate a very large pressure vessel equal to a natural crude
 reservoir, drained at a normal well's rate. The owner then named the real problem: a very small rate of change, and
@@ -29,6 +30,8 @@ how to carry it cheaply.
   the pitfalls.
 - [SLOW_DRIFT_PROBE_REVIEW.md](SLOW_DRIFT_PROBE_REVIEW.md): step 0's measured K/P, drifts, horizons, renewal cost and
   solver counters (`SlowDriftProbeTest`).
+- [SLOW_DRIFT_BUILD_REVIEW.md](SLOW_DRIFT_BUILD_REVIEW.md): T1 as built, its measured horizons and renewal cost, the
+  moved results and the commits.
 
 ## Code areas
 
@@ -45,6 +48,8 @@ how to carry it cheaply.
   intervals.
 - 2026-12-09: step 0 probe `SlowDriftProbeTest` (`f18d8ccfc`) and its review: K/P 33 (not 40), horizons 14 and 149
   (C, D), every renewal 3 solved intervals, A and B never certify; T1's premises hold.
+- 2026-12-09: T1 built (`a82f900d6`, `db7f837af`, `12392c04b`): horizons 9, 49, 499, 4,993 (A to D), each renewal one
+  solved interval; replay revision `replay-2`; three `IslandCertificateTest` results moved as designed.
 
 ## Open items
 
