@@ -127,4 +127,4 @@ read of this tick's state needs, and keeps what changes with the facts:
   sensor port chosen at a cell (`ControlHosts`), the listed panels (`ControlPublication`), the sensor IDs assigned at
   load (`ControlService`'s constructor) and its panel lists. Test: `IdOrderTest`.
 
-**Snapshot:** `2c4b598c6`, 2026-12-09.
+**Snapshot:** `a50b6382b`, 2026-12-09.
