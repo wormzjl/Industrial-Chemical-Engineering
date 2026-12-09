@@ -165,7 +165,7 @@ The rerun of `ProcessUnitTest` also ran its left-out tests. After the main threa
 
 | Left-out test | On main | After M and its fixes | Label |
 |---|---|---|---|
-| `everyNozzleNeckAtItsLargestStandsClear` | fails: GRATE_BOILER 6.5 to 11.5 m FEEDWATER, STIRRED_REACTOR 3.2 m VAPOUR_OUTLET | the same, **plus every SHELL_BOILER size 1.2 to 3.8 m: FEEDWATER and DRAIN, VAPOUR_OUTLET from 1.8 m** | **the SHELL_BOILER rows are new with M (type b, open)**; the rest is old |
+| `everyNozzleNeckAtItsLargestStandsClear` | fails: GRATE_BOILER 6.5 to 11.5 m FEEDWATER, STIRRED_REACTOR 3.2 m VAPOUR_OUTLET | the same, **plus every SHELL_BOILER size 1.2 to 3.8 m: FEEDWATER and DRAIN, VAPOUR_OUTLET from 1.8 m** | the SHELL_BOILER rows were new with M; **fixed in `02f853463`** (the port valves are their nozzles' own lines), and they pass after the merge. The rest is old |
 | `aColumnNozzleTakesTheLargestPipeItsPlaceClears` | fails: the 3.0 m column's REFLUX missing | the same | old |
 | `everyNozzleLeavesAFreeBlockForItsPipe` | fails: MOTOR 1400 max axis 0 | the same (the kettle leak is gone after the fix) | old |
 | `everyUnitsDecksAreWalkedAndLaddersClimbed` | fails: FLUID_CONVERTER 4.0 m climb from 0.15 | the same | old |
@@ -180,10 +180,11 @@ By `rules/measurement.md`, a listed test that fails leaves the list. That is the
 
 ### After the design fixes
 
-`449211924` merged. Rerun by name: `DeterministicMathSourceTest`, `EquipmentShapeCompatTest`, `ShapeRasterizerTest`, `BoilerPortPlacesTest` and `EquipmentLayoutGoldenTest` pass, as do the selected `ProcessUnitTest` methods (123 tests; the only failures are the four left-out ones above). The design fixes resolve type (b) items 1 to 4. The boiler neck rows stay open.
+`449211924` merged. Rerun by name: `DeterministicMathSourceTest`, `EquipmentShapeCompatTest`, `ShapeRasterizerTest`, `BoilerPortPlacesTest` and `EquipmentLayoutGoldenTest` pass, as do the selected `ProcessUnitTest` methods (123 tests; the only failures are the four left-out ones above). The design fixes resolve type (b) items 1 to 4. `02f853463` merged next: the same classes rerun, and the SHELL_BOILER neck rows pass. The four left-out failures match the main baseline row for row: on main before the batch (read; candidate `3bb0fd25a`, the handrail collision, not traced). The regenerated golden table equals the committed one, and `EquipmentLayoutGoldenTest` passes. No type (b) item is open.
 
 ### Commits
 
 - `010586d6d` the golden layout table; the two type (a) test updates.
 - `99e38d31d` this section; a follow-up commit: the left-out table, the golden-table note, the second GameTest run, the boiler-face comment.
 - `264eb1b3c` the compat test after the main thread's layout decision; the regenerated golden table.
+- `5e5a1a978` the kettle 2.0 counts; the `02f853463` merge; this record.
