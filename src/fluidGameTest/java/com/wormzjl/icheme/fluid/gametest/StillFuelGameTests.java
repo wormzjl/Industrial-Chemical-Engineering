@@ -238,7 +238,8 @@ public final class StillFuelGameTests {
             helper.assertTrue(record != null && world.stillFuel(record.device().id()) != null, "Waiting for the still's slots");
             device[0] = record.device().id();
         }).thenExecute(() -> {
-            var player = helper.makeMockServerPlayerInLevel();
+            // A fake player: it joins no player list, so no login sync is sent to it.
+            var player = net.neoforged.neoforge.common.util.FakePlayerFactory.get(level, new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(), "FeederTest"));
             var slots = world.stillFuel(device[0]);
             var menu = new com.wormzjl.icheme.world.inventory.FeederMenu(1, player.getInventory(), vessel.origin(), 64, device[0], slots);
             helper.assertTrue(com.wormzjl.icheme.network.FeederNetwork.feederCell(vessel, inletCell(vessel)) && !com.wormzjl.icheme.network.FeederNetwork.feederCell(vessel, pot(vessel)),
