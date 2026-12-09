@@ -93,14 +93,14 @@ class BoilerFigureTest {
         double water = BoilerLaws.level(g), levelSet = g.heightAt(water);
         String heater = shape.kind() == Kind.SHELL_BOILER ? shape.boilerHeater().name() : "PROCESS";
         var supply = switch (heater) {
-            case "SOLID" -> new FluidView.BoilerSupply("minecraft:coal", 24, 24 * 24e6, 12e6, null, null);
-            case "FUEL" -> new FluidView.BoilerSupply("", 0, 0, 0, .08, null);
+            case "SOLID" -> new FluidView.BoilerSupply("minecraft:coal", 24, 24 * 24e6, 12e6, null, null, null, .35);
+            case "FUEL" -> new FluidView.BoilerSupply("", 0, 0, 0, .08, null, .6);
             case "ELECTRIC" -> new FluidView.BoilerSupply("", 0, 0, 0, null, 1.8e9);
             default -> null;
         };
-        var page = new FluidView.Boiler(heater, 1_000_000, 1_020_000, 1_122_000, 3000e-6, 1, g.height(), levelSet,
+        var page = new FluidView.Boiler(heater, 1_000_000, 1_020_000, 1_122_000, 3000e-6, true, g.height(), levelSet,
                 1_017_000.0, 453.4, levelSet, 1.389, 1.442, .053, supply == null ? null : 3.26e6, 2980e-6, 12e-6, null,
-                4.2, .07, 1e-5, List.of(), null, null, supply);
+                4.2, .07, 1e-5, List.of(), null, null, supply, .42);
         var nozzles = new ArrayList<FluidView.VesselNozzle>();
         var all = shape.nozzles();
         for (var port : ShapeRasterizer.ports(shape)) {
@@ -254,6 +254,16 @@ class BoilerFigureTest {
             assertTrue(overview.sources().stream().anyMatch(s -> s.nozzle().equals(port.key())), port.key());
         assertEquals("PT-1 10.17 bar", overview.figure().readouts().getFirst().text());
         assertEquals(2, overview.figure().readouts().size());
+        // C's readings: the valve lifts (its tag red, its flow in its hover), the burner's buffer, the furnace lit while on.
+        assertTrue(overview.figure().relief().relieving());
+        assertTrue(overview.figure().relief().tooltip().stream().anyMatch(line -> line.startsWith("Relieving")));
+        assertEquals(.6, overview.figure().buffer());
+        assertEquals(Boolean.TRUE, overview.figure().firing());
+        assertTrue(overview.figure().pieceTips().get(com.wormzjl.icheme.science.equipment.BoilerElevation.Kind.BURNER).contains("Burners: On"));
+        var solid = shape.withBoilerHeater(BoilerHeater.SOLID);
+        var pit = new BoilerOverviewData(solid, 0, 0, 0).view(view(solid), 1_150_000, UNITS, TEXTS, NAMES).figure();
+        assertEquals(.35, pit.ashPit());
+        assertEquals(24 / 192.0, pit.hopper(), 1e-12);
         // The fittings' detail only where the shell is drawn tall enough: the page-scale figure shows bow ties alone.
         var input = overview.figure();
         assertFalse(BoilerFigure.layout(glass(464, 254), input, FONT).detailed());

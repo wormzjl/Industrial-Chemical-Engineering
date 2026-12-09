@@ -190,6 +190,23 @@ final class StillFuelInventory {
      * {@code rating}, W, at the grate's {@code efficiency}, its burning item holding {@code burning} J still; null for a unit with
      * no slots. A read of the facts.
      */
+    /** Unit {@code pot}'s ash pit's fill, 0 to 1 (its feeder's and its Overview's); null for a unit with no slots. */
+    @Nullable Double pitFill(long pot) {
+        var h = holder(pot);
+        return h == null ? null : pit(h);
+    }
+
+    /** The ash items' and the remainder's mass over what the ash slots hold. */
+    private double pit(Holder h) {
+        int items = 0, capacity = 0;
+        for (int i = 0; i < ItemSlots.ASH; i++) {
+            var stack = contents(h, ItemSlots.FUEL + i);
+            if (stack.is(com.wormzjl.icheme.registry.ModItems.ASH.get())) items += stack.getCount();
+            capacity += ash(1).getMaxStackSize();
+        }
+        return (items * AshPit.ITEM_KG + Math.max(0, h.slots().ashKg())) / (capacity * AshPit.ITEM_KG);
+    }
+
     @Nullable FeederView view(long pot, double heat, double rating, double efficiency, double burning) {
         var h = holder(pot);
         if (h == null) return null;
@@ -207,13 +224,7 @@ final class StillFuelInventory {
             var record = com.wormzjl.icheme.science.material.MaterialRuntime.current().fuels().of(item, stack.getTags().map(tag -> tag.location().toString()).toList());
             if (record != null) share = record.ashFraction();
         }
-        int items = 0, capacity = 0;
-        for (int i = 0; i < ItemSlots.ASH; i++) {
-            var stack = contents(h, ItemSlots.FUEL + i);
-            if (stack.is(com.wormzjl.icheme.registry.ModItems.ASH.get())) items += stack.getCount();
-            capacity += ash(1).getMaxStackSize();
-        }
-        double pit = (items * AshPit.ITEM_KG + Math.max(0, h.slots().ashKg())) / (capacity * AshPit.ITEM_KG);
+        double pit = pit(h);
         Double firing = Double.isFinite(heat) && rating > 0 ? Math.max(0, heat) / rating : null;
         double draw = Double.isFinite(heat) && efficiency > 0 ? Math.max(0, heat) / efficiency : 0;
         return new FeederView(pot, firing, draw > 0 ? stock / draw : null, share, pit, item, slot);

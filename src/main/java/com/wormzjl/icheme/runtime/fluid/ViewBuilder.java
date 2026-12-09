@@ -679,7 +679,7 @@ final class ViewBuilder {
      * Shell boiler {@code id}'s supply for its page (WP8, after WP4): a solid heater's slot as the still's
      * ({@link #stillFuel}, which serves a solid boiler's slot too) and its burning item's heat left ({@link BoilerUnit#heatLeft});
      * a fuel heater's fuel flow at its last firing ({@link BoilerOperation#fuelFlow}); an electric heater's store
-     * ({@link ElectricStores#fieldJoules}); null for a kettle.
+     * ({@link ElectricStores#fieldJoules}); null for a kettle. A solid heater's ash pit fill ({@link FluidWorldAuthority#stillAshFill}).
      */
     private FluidView.BoilerSupply supply(long id,FluidDeviceSpec.Boiler boiler,BoilerUnit unit) {
         if(boiler==null)return null;
@@ -688,7 +688,9 @@ final class ViewBuilder {
                 var stack=stillFuel(id);String fuel="";
                 if(!stack.isEmpty())fuel=net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
                 int count=fuelItems(id);double energy=fuelStock(id);
-                yield new FluidView.BoilerSupply(fuel,count,Math.max(0,finiteOr(energy)),unit==null?0:Math.max(0,finiteOr(unit.heatLeft())),null,null,null);
+                Double pit=authority.stillAshFill(id);
+                yield new FluidView.BoilerSupply(fuel,count,Math.max(0,finiteOr(energy)),unit==null?0:Math.max(0,finiteOr(unit.heatLeft())),null,null,null,
+                        pit!=null&&Double.isFinite(pit)?Math.clamp(pit,0,1):null);
             }
             case FUEL->{
                 double flow=authority.boilers.operation().fuelFlow(id,boiler.heater());

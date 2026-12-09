@@ -157,7 +157,7 @@ public final class BoilerOverviewData {
                 List.of(texts.get(KEY + "lt"), texts.get(KEY + "lt.hint"), texts.get(KEY + "level", level, set))));
         // No temperature probe: the drum's water is at saturation at its pressure, and the composition pane gives it.
 
-        Double relieving = page == null ? null : relieving(page);
+        Double relieving = page == null ? null : page.relieving();
         boolean lifting = relieving != null && relieving > 0;
         BoilerFigure.Relief relief = null;
         String reliefSetText = trim(u.pressure(reliefSet)) + " " + p;
@@ -177,11 +177,16 @@ public final class BoilerOverviewData {
 
         var supply = page == null ? null : page.supply();
         var tips = new EnumMap<BoilerElevation.Kind, List<String>>(BoilerElevation.Kind.class);
-        Double hopper = null, buffer = null;
+        Double hopper = null, buffer = null, ashPit = null;
+        // The damper's, burners' or heater's switch (C): its state leads the heater's hover.
+        String switched = page == null || heater == null ? null
+                : texts.get(KEY + "switch", texts.get("boiler_switch." + heater.toLowerCase(java.util.Locale.ROOT)),
+                texts.get(page.on() ? "heat_switch.on" : "heat_switch.off"));
         if ("SOLID".equals(heater)) {
             hopper = supply == null ? null : Math.min(1.0, supply.fuelCount() / (double) STACK);
             var hint = new ArrayList<String>();
             hint.add(texts.get(KEY + "hopper.hint"));
+            if (switched != null) hint.add(switched);
             if (supply != null) {
                 hint.add(supply.fuel().isEmpty() ? texts.get("still_fuel.empty") : texts.get(KEY + "hopper.items", supply.fuelCount(), u.itemName(supply.fuel())));
                 double left = supply.fuelStock() + supply.burning();
@@ -189,17 +194,22 @@ public final class BoilerOverviewData {
                 if (draw > 0) hint.add(texts.get(KEY + "fuel_left", u.number(left / draw / 60)));
             }
             tips.put(BoilerElevation.Kind.HOPPER, hint);
-            tips.put(BoilerElevation.Kind.ASH_DOOR, List.of(texts.get(KEY + "ash_pit.hint")));
+            ashPit = supply == null ? null : supply.ash();
+            var pit = new ArrayList<>(List.of(texts.get(KEY + "ash_pit.hint")));
+            if (ashPit != null) pit.add(texts.get(KEY + "ash_fill", u.number(100 * ashPit)));
+            tips.put(BoilerElevation.Kind.ASH_DOOR, pit);
         }
         if ("FUEL".equals(heater)) {
-            buffer = supply == null ? null : buffer(supply);
+            buffer = supply == null ? null : supply.buffer();
             var hint = new ArrayList<>(List.of(texts.get(KEY + "burner.hint")));
+            if (switched != null) hint.add(switched);
             if (buffer != null) hint.add(texts.get(KEY + "buffer", u.number(100 * buffer)));
             if (supply != null && supply.fuelFlow() != null) hint.add(texts.get(KEY + "fuel_flow", u.flow(supply.fuelFlow()) + " " + u.flowSymbol()));
             tips.put(BoilerElevation.Kind.BURNER, hint);
         }
         if ("ELECTRIC".equals(heater)) {
             var hint = new ArrayList<>(List.of(texts.get(KEY + "elements.hint")));
+            if (switched != null) hint.add(switched);
             if (supply != null && supply.stored() != null) hint.add(texts.get(KEY + "stored", u.number(supply.stored() / 1e6)));
             tips.put(BoilerElevation.Kind.ELEMENTS, hint);
         }
@@ -207,23 +217,14 @@ public final class BoilerOverviewData {
             tips.put(BoilerElevation.Kind.WEIR, List.of(texts.get(KEY + "weir.hint")));
             tips.put(BoilerElevation.Kind.CHANNEL, List.of(texts.get(KEY + "channel.hint")));
         }
-        Boolean firing = page == null || heater == null || page.firing() == null ? null : page.firing() > 0;
+        // The furnace glows while it fires: switched on, and firing at the last cycle.
+        Boolean firing = page == null || heater == null || page.firing() == null ? null : page.on() && page.firing() > 0;
         var words = new BoilerFigure.Texts(texts.get(KEY + "steam"), texts.get(KEY + "water"),
                 List.of(texts.get(KEY + "water"), texts.get(KEY + "level", level, set), texts.get("overview.bottom_datum")),
                 List.of(texts.get(KEY + "steam"), pressure, temperature));
         var figure = new BoilerFigure.Input(kind, elevation, ports, instruments, relief, page == null ? null : page.level(),
-                page == null ? null : page.levelSet(), firing, hopper, null, buffer, tips, readouts, words);
+                page == null ? null : page.levelSet(), firing, hopper, ashPit, buffer, tips, readouts, words);
         return new Overview(figure, List.copyOf(sources));
-    }
-
-    /** What the safety valve relieved over the last cycle, kg/s; null where the view does not publish it yet. */
-    private static @Nullable Double relieving(FluidView.Boiler page) {
-        return null;
-    }
-
-    /** The liquid fuel buffer's fill, 0 to 1; null where the view does not publish it yet. */
-    private static @Nullable Double buffer(FluidView.BoilerSupply supply) {
-        return null;
     }
 
     /** A number as the pane writes it, its trailing zeros dropped (10.170000 reads 10.17). */

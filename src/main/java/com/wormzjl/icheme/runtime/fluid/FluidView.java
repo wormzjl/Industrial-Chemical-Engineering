@@ -106,14 +106,18 @@ public record FluidView(long identity,long inputRevision,long committedTick,long
      * that burns next, "" for empty slots, the items in all three, their heat, J, and the heat left in the burning item, J); a fuel heater's fuel flow
      * at its last cycle's firing, kg/s (null before one), and its buffer's fill, the FUEL account over one minute of rated firing
      * ({@code buffer}, batch 2026-12-09-boiler-revision D9; null before a cycle); an electric heater's store, J (null where
-     * the world has no stores).
+     * the world has no stores). A solid heater's ash pit fill, its ash items' and remainder's mass over what its ash slots hold, 0
+     * to 1 ({@code ash}, batch 2026-12-09-boiler-revision D5, the figure's pit; null for other heaters).
      */
-    public record BoilerSupply(String fuel,int fuelCount,double fuelStock,double burning,Double fuelFlow,Double stored,Double buffer) {
+    public record BoilerSupply(String fuel,int fuelCount,double fuelStock,double burning,Double fuelFlow,Double stored,Double buffer,Double ash) {
         public BoilerSupply {
             Objects.requireNonNull(fuel);
             if(fuelCount<0||!(fuelStock>=0)||!Double.isFinite(fuelStock)||!(burning>=0)||!Double.isFinite(burning))throw new IllegalArgumentException("Invalid boiler fuel");
             for(Double v:new Double[]{fuelFlow,stored,buffer})if(v!=null&&(!(v>=0)||!Double.isFinite(v)))throw new IllegalArgumentException("Invalid boiler supply");
+            if(ash!=null&&!(ash>=0&&ash<=1))throw new IllegalArgumentException("Invalid boiler ash pit fill");
         }
+        /** Every field but the ash pit's fill. */
+        public BoilerSupply(String fuel,int fuelCount,double fuelStock,double burning,Double fuelFlow,Double stored,Double buffer){this(fuel,fuelCount,fuelStock,burning,fuelFlow,stored,buffer,null);}
         /** Every field but a fuel burner's buffer. */
         public BoilerSupply(String fuel,int fuelCount,double fuelEnergy,double burning,Double fuelFlow,Double stored){this(fuel,fuelCount,fuelEnergy,burning,fuelFlow,stored,null);}
     }

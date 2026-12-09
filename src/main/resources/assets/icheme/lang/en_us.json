@@ -2524,6 +2524,8 @@
   "gui.icheme.fluid.boiler_figure.ash.hint": "The ash conveyor's spout: the ash leaves as items here, into a hopper or a bin under it",
   "gui.icheme.fluid.boiler_figure.ash_pit.hint": "The ash pit under the firing door",
   "gui.icheme.fluid.boiler_figure.hopper.hint": "The coal hopper over the stoker's screw",
+  "gui.icheme.fluid.boiler_figure.switch": "%s: %s",
+  "gui.icheme.fluid.boiler_figure.ash_fill": "Ash pit %s %% full",
   "gui.icheme.fluid.boiler_figure.hopper.items": "%s %s in the three fuel slots",
   "gui.icheme.fluid.boiler_figure.fuel_left": "Fuel left %s min",
   "gui.icheme.fluid.boiler_figure.burner.hint": "The liquid fuel burner on the front plate",

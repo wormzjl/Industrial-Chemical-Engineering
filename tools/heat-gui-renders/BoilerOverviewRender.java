@@ -39,7 +39,7 @@ final class BoilerOverviewRender {
     private static final List<Double> WEIGHTS = List.of(.01604, .04410, .05812, .01802, .112, .189, .288, .52);
 
     /** What the sheet shows: the drum running, waiting for its first cycle, or relieving through its safety valve. */
-    enum State { RUNNING, WAITING, RELIEVING }
+    enum State { RUNNING, WAITING, RELIEVING, OFF }
 
     /** One sheet: the unit (a heater, or null for the steam kettle), its diameter, its state, who reads it, the pane's focus. */
     record Case(String name, BoilerHeater heater, double diameter, State state, boolean held, boolean canEdit, String focus, boolean scroll) {}
@@ -60,7 +60,10 @@ final class BoilerOverviewRender {
                 new Case("smallest", BoilerHeater.FUEL, 1.2, State.RUNNING, false, true, "device_group.boiler_controls", false),
                 new Case("largest", BoilerHeater.SOLID, 3.8, State.RUNNING, false, true, "device_group.boiler_controls", false),
                 new Case("kettle-smallest", null, .75, State.RUNNING, false, true, "device_group.boiler_controls", false),
-                new Case("kettle-largest", null, 2.0, State.RUNNING, false, true, "device_group.boiler_controls", false));
+                new Case("kettle-largest", null, 2.0, State.RUNNING, false, true, "device_group.boiler_controls", false),
+                // The safety valve lifting at 11.3 bar, 0.42 kg/s to its discharge; the burners switched off.
+                new Case("relieving", BoilerHeater.FUEL, 2.4, State.RELIEVING, false, true, "device_group.boiler_controls", false),
+                new Case("off", BoilerHeater.SOLID, 2.4, State.OFF, false, true, "device_group.boiler_controls", false));
         for (var c : cases) {
             out.add(new GuiPrototypes.Prototype(PREFIX + c.name(), 464, 254, (d, s) -> draw(d, c, false), true));
             out.add(new GuiPrototypes.Prototype(PREFIX + c.name() + "-minimum", 304, 224, (d, s) -> draw(d, c, true), false));
@@ -103,16 +106,19 @@ final class BoilerOverviewRender {
         double[] liquid = {0, 0, 0, 887 * water / .018, 0, 0, 0, 0}, steam = {0, 0, 0, 5.15 * vapour / .018, 0, 0, 0, 0};
         String heater = c.heater() == null ? "PROCESS" : c.heater().name();
         double share = c.heater() == null ? .2 : 1;
-        return new FluidView.Boiler(heater, 1_000_000, 1_020_000, 1_122_000, 3000e-6, 1, g.height(), levelSet,
-                1_017_000.0, 453.4, levelSet, 1.389 * share, 1.442 * share, .053 * share, c.heater() != null ? 3.26e6 : null, 2980e-6, 12e-6,
+        boolean on = c.state() != State.OFF, relieving = c.state() == State.RELIEVING;
+        return new FluidView.Boiler(heater, 1_000_000, 1_020_000, 1_122_000, 3000e-6, on, g.height(), levelSet,
+                relieving ? 1_130_000.0 : 1_017_000.0, 453.4, levelSet, 1.389 * share, 1.442 * share, .053 * share,
+                c.heater() == null ? null : on ? 3.26e6 : 0.0, 2980e-6, 12e-6,
                 c.heater() != null ? 553.0 : null, 4.2, 4.2 / 60, BoilerLaws.resistance(4.2, 60), List.of(),
-                c.held() ? new FluidView.BoilerHeld(1_010_000.0, 2500e-6, null) : null, new FluidView.BoilerInventory(liquid, steam),
+                c.held() ? new FluidView.BoilerHeld(1_010_000.0, 2500e-6) : null, new FluidView.BoilerInventory(liquid, steam),
                 c.heater() == null ? null : switch (c.heater()) {
-                    // 24 coal at 24 MJ, 12 MJ left in the burning one; methane at 50 MJ/kg over the burner's 0.85; a 1.8 GJ store.
-                    case SOLID -> new FluidView.BoilerSupply("minecraft:coal", 24, 24 * 24e6, 12e6, null, null);
-                    case FUEL -> new FluidView.BoilerSupply("", 0, 0, 0, 3.26e6 / .85 / 50e6, null);
+                    // 24 coal at 24 MJ, 12 MJ left in the burning one, the ash pit 35 % full; methane at 50 MJ/kg over the
+                    // burner's 0.85, its buffer 60 % full; a 1.8 GJ store.
+                    case SOLID -> new FluidView.BoilerSupply("minecraft:coal", 24, 24 * 24e6, 12e6, null, null, null, .35);
+                    case FUEL -> new FluidView.BoilerSupply("", 0, 0, 0, 3.26e6 / .85 / 50e6, null, .6);
                     case ELECTRIC -> new FluidView.BoilerSupply("", 0, 0, 0, null, 1.8e9);
-                });
+                }, relieving ? .42 : null);
     }
 
     /** The drum's view as the game publishes it: the page, its nozzles' samples by cell and face, its tank. */

@@ -1019,6 +1019,8 @@ public final class FluidWorldAuthority implements AutoCloseable {
     }
     /** Shared by hoppers, the still menu, dismantling and the engine's fire. */
     public net.neoforged.neoforge.items.IItemHandler stillFuel(long pot){owned();return stillFuel.slot(pot);}
+    /** A solid fire's ash pit's fill, 0 to 1 (D5: the boiler's Overview), a read of the facts; null for a unit with no slots. */
+    public Double stillAshFill(long pot){owned();return stillFuel.pitFill(pot);}
     /** A solid fire's feeder inlet (D7): its fuel slots, insert only, fuel items only; null for a unit with none. */
     public net.neoforged.neoforge.items.IItemHandler stillInlet(long pot){owned();return stillFuel.inlet(pot);}
     /**
