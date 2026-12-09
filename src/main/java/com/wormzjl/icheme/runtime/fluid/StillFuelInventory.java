@@ -53,17 +53,17 @@ final class StillFuelInventory {
 
     /** Unit {@code pot}'s every slot; null for a unit with none. */
     @Nullable IItemHandler slot(long pot) {
-        return holder(pot) == null ? null : new Port(pot, 0, ItemSlots.FUEL + ItemSlots.ASH, true, true);
+        return holder(pot) == null ? null : new PlayerPort(pot);
     }
 
     /** Unit {@code pot}'s feeder inlet: its fuel slots, insert only; null for a unit with none. */
     @Nullable IItemHandler inlet(long pot) {
-        return holder(pot) == null ? null : new Port(pot, 0, ItemSlots.FUEL, true, false);
+        return holder(pot) == null ? null : new Port(pot, 0, ItemSlots.FUEL, FeederRules.Who.AUTOMATION);
     }
 
     /** Unit {@code pot}'s ash outlet: its ash slots, extract only; null for a unit with none. */
     @Nullable IItemHandler ashOutlet(long pot) {
-        return holder(pot) == null ? null : new Port(pot, ItemSlots.FUEL, ItemSlots.ASH, false, true);
+        return holder(pot) == null ? null : new Port(pot, ItemSlots.FUEL, ItemSlots.ASH, FeederRules.Who.AUTOMATION);
     }
 
     /** Unit {@code id}'s slots: a solid still's, else a solid boiler's (WP4); null for neither. */
@@ -186,12 +186,46 @@ final class StillFuelInventory {
     }
 
     /**
+     * Unit {@code pot}'s feeder readings (D8) at {@code heat} into its water or pot, W (NaN before its first cycle), of
+     * {@code rating}, W, at the grate's {@code efficiency}, its burning item holding {@code burning} J still; null for a unit with
+     * no slots. A read of the facts.
+     */
+    @Nullable FeederView view(long pot, double heat, double rating, double efficiency, double burning) {
+        var h = holder(pot);
+        if (h == null) return null;
+        double stock = Double.isFinite(burning) ? Math.max(0, burning) : 0;
+        for (int i = 0; i < ItemSlots.FUEL; i++) {
+            var stack = contents(h, i);
+            stock += stack.getCount() * EquipmentShellBlockEntity.fuelEnergy(stack);
+        }
+        int slot = burning(h);
+        String item = "";
+        Double share = null;
+        if (slot >= 0) {
+            var stack = contents(h, slot);
+            item = net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
+            var record = com.wormzjl.icheme.science.material.MaterialRuntime.current().fuels().of(item, stack.getTags().map(tag -> tag.location().toString()).toList());
+            if (record != null) share = record.ashFraction();
+        }
+        int items = 0, capacity = 0;
+        for (int i = 0; i < ItemSlots.ASH; i++) {
+            var stack = contents(h, ItemSlots.FUEL + i);
+            if (stack.is(com.wormzjl.icheme.registry.ModItems.ASH.get())) items += stack.getCount();
+            capacity += ash(1).getMaxStackSize();
+        }
+        double pit = (items * AshPit.ITEM_KG + Math.max(0, h.slots().ashKg())) / (capacity * AshPit.ITEM_KG);
+        Double firing = Double.isFinite(heat) && rating > 0 ? Math.max(0, heat) / rating : null;
+        double draw = Double.isFinite(heat) && efficiency > 0 ? Math.max(0, heat) / efficiency : 0;
+        return new FeederView(pot, firing, draw > 0 ? stock / draw : null, share, pit, item, slot);
+    }
+
+    /**
      * Moves unit {@code pot}'s ash items into {@code target} (the item handler in front of its ash outlet) as far as it takes
      * them; the rest stays. Whether any moved.
      */
     boolean push(long pot, IItemHandler target) {
         if (holder(pot) == null) return false;
-        var port = new Port(pot, ItemSlots.FUEL, ItemSlots.ASH, false, true);
+        var port = new Port(pot, ItemSlots.FUEL, ItemSlots.ASH, FeederRules.Who.AUTOMATION);
         boolean moved = false;
         for (int i = 0; i < port.getSlots(); i++) {
             var held = port.getStackInSlot(i);
@@ -209,19 +243,19 @@ final class StillFuelInventory {
     }
 
     /** A retained capability always looks up the current unit, including after it was dismantled. */
-    private final class Port implements IItemHandler {
+    private class Port implements IItemHandler {
         private final long pot;
         private final int from, count;
-        private final boolean insert, extract;
-        Port(long pot, int from, int count, boolean insert, boolean extract) {
-            this.pot = pot;this.from = from;this.count = count;this.insert = insert;this.extract = extract;
+        private final FeederRules.Who who;
+        Port(long pot, int from, int count, FeederRules.Who who) {
+            this.pot = pot;this.from = from;this.count = count;this.who = who;
         }
 
         @Override public int getSlots() { return count; }
         @Override public int getSlotLimit(int slot) { return net.minecraft.world.item.Item.ABSOLUTE_MAX_STACK_SIZE; }
-        /** Fuel slots take fuel items only; ash slots take nothing from outside. */
+        /** Fuel slots take fuel items only; ash slots take nothing ({@link FeederRules#mayInsert}). */
         @Override public boolean isItemValid(int slot, ItemStack stack) {
-            return insert && slot >= 0 && slot < count && from + slot < ItemSlots.FUEL && EquipmentShellBlockEntity.fuelEnergy(stack) > 0;
+            return slot >= 0 && slot < count && FeederRules.mayInsert(from + slot, EquipmentShellBlockEntity.fuelEnergy(stack) > 0, who);
         }
         @Override public ItemStack getStackInSlot(int slot) {
             return slot >= 0 && slot < count ? contents(holder(pot), from + slot) : ItemStack.EMPTY;
@@ -237,7 +271,7 @@ final class StillFuelInventory {
         }
         @Override public ItemStack extractItem(int slot, int amount, boolean simulate) {
             var h = holder(pot);
-            if (!extract || slot < 0 || slot >= count || amount <= 0 || h == null) return ItemStack.EMPTY;
+            if (slot < 0 || slot >= count || !FeederRules.mayExtract(from + slot, who) || amount <= 0 || h == null) return ItemStack.EMPTY;
             var inventory = new net.neoforged.neoforge.items.ItemStackHandler(1);
             inventory.setStackInSlot(0, contents(h, from + slot));
             var result = inventory.extractItem(0, amount, simulate);
@@ -254,6 +288,25 @@ final class StillFuelInventory {
         private void commit(Holder h, int slot, ItemStack stack) {
             h.put(h.slots().withStack(from + slot, encode(stack)));
             world.stillFuelChanged(pot);
+        }
+    }
+
+    /**
+     * Every slot for the player's feeder screen ({@link FeederRules.Who#PLAYER}): the menu's slots write back a stack they
+     * hold whole ({@link #setStackInSlot}), as the game's slot clicks do; inserts and takes follow {@link FeederRules}.
+     */
+    private final class PlayerPort extends Port implements net.neoforged.neoforge.items.IItemHandlerModifiable {
+        private final long unit;
+        PlayerPort(long pot) {
+            super(pot, 0, ItemSlots.FUEL + ItemSlots.ASH, FeederRules.Who.PLAYER);
+            unit = pot;
+        }
+
+        @Override public void setStackInSlot(int slot, ItemStack stack) {
+            var h = holder(unit);
+            if (h == null || slot < 0 || slot >= ItemSlots.FUEL + ItemSlots.ASH) return;
+            h.put(h.slots().withStack(slot, encode(stack)));
+            world.stillFuelChanged(unit);
         }
     }
 }

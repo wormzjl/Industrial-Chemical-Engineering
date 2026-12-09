@@ -27,8 +27,8 @@ import org.jetbrains.annotations.Nullable;
  */
 public final class BoilerOverviewData {
     private static final String KEY = "boiler_figure.";
-    /** The hopper's fill: the published first fuel slot over one stack. */
-    private static final int STACK = 64;
+    /** The hopper's fill: the items in the three fuel slots over three stacks. */
+    private static final int STACK = 3 * 64;
 
     private final BoilerFigure.Kind kind;
     private final @Nullable String heater;
@@ -184,7 +184,7 @@ public final class BoilerOverviewData {
             hint.add(texts.get(KEY + "hopper.hint"));
             if (supply != null) {
                 hint.add(supply.fuel().isEmpty() ? texts.get("still_fuel.empty") : texts.get(KEY + "hopper.items", supply.fuelCount(), u.itemName(supply.fuel())));
-                double left = supply.fuelCount() * supply.fuelEnergy() + supply.burning();
+                double left = supply.fuelStock() + supply.burning();
                 double draw = page.firing() == null ? 0 : FluidDeviceSpec.Heater.SOLID.drawn(page.firing());
                 if (draw > 0) hint.add(texts.get(KEY + "fuel_left", u.number(left / draw / 60)));
             }

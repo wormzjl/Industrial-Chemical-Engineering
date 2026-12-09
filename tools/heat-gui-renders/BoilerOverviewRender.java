@@ -109,7 +109,7 @@ final class BoilerOverviewRender {
                 c.held() ? new FluidView.BoilerHeld(1_010_000.0, 2500e-6, null) : null, new FluidView.BoilerInventory(liquid, steam),
                 c.heater() == null ? null : switch (c.heater()) {
                     // 24 coal at 24 MJ, 12 MJ left in the burning one; methane at 50 MJ/kg over the burner's 0.85; a 1.8 GJ store.
-                    case SOLID -> new FluidView.BoilerSupply("minecraft:coal", 24, 24e6, 12e6, null, null);
+                    case SOLID -> new FluidView.BoilerSupply("minecraft:coal", 24, 24 * 24e6, 12e6, null, null);
                     case FUEL -> new FluidView.BoilerSupply("", 0, 0, 0, 3.26e6 / .85 / 50e6, null);
                     case ELECTRIC -> new FluidView.BoilerSupply("", 0, 0, 0, null, 1.8e9);
                 });

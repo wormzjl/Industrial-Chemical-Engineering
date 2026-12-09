@@ -70,10 +70,13 @@ package com.wormzjl.icheme.network;
  * ({@code equipment_constructor}).
  * {@code icheme-41} carries each pumparound's cooler kind ({@code ColumnComponents.CoolerKind}, a count then each by its enum) at
  * the end of a column's component choices ({@code ColumnWire.writeChoices}).
+ * {@code icheme-42} (batch 2026-12-09-boiler-revision D8) adds a solid fire's feeder: its menu ({@code icheme:feeder}, opening
+ * data: origin, reach, unit), {@code feeder_open} (a device page asks for its unit's feeder) and {@code feeder_state} (its
+ * readings), and removes the device page's {@code still_fuel} (Load and Take out).
  */
 public final class NetworkProtocol {
     /** The version every registrar of the mod carries. */
-    public static final String VERSION = "icheme-41";
+    public static final String VERSION = "icheme-42";
 
     private NetworkProtocol() {
     }

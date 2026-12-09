@@ -50,6 +50,7 @@ class HelpCoverageTest {
             Map.entry("PipelineToolScreen", java.util.Arrays.stream(PipelineToolMode.values()).map(ScreenTours::pipelineTool)
                     .collect(java.util.stream.Collectors.toSet())), Map.entry("VesselScreen", Set.of(ScreenTours.VESSEL)),
             Map.entry("MachineScreen", Set.of(ScreenTours.MACHINE)), Map.entry("SubstationScreen", Set.of(ScreenTours.SUBSTATION)),
+            Map.entry("FeederScreen", Set.of(ScreenTours.FEEDER)),
             Map.entry("AlarmBeaconScreen", Set.of(ScreenTours.ALARM_BEACON)),
             Map.entry("ControlPanelScreen", java.util.stream.Stream.concat(ScreenTours.CONTROL_PAGES.stream().map(ScreenTours::control), java.util.stream.Stream.of(ScreenTours.CONSOLE, ScreenTours.WALL))
                     .collect(java.util.stream.Collectors.toSet())),
@@ -156,7 +157,7 @@ class HelpCoverageTest {
     @Test
     void theFuelStopIsSkippedOnAStillWithNoFuelSlot() {
         var liquid = stills().stream().filter(in -> in.lead().stream().noneMatch(r -> r instanceof Column.Group g && g.rows().stream()
-                .anyMatch(x -> x instanceof Column.Buttons b && b.buttons().stream().anyMatch(k -> k.key().equals("still_fuel:load"))))).findFirst();
+                .anyMatch(x -> x instanceof Column.Buttons b && b.buttons().stream().anyMatch(k -> k.key().equals(StillDoor.OPEN_FEEDER))))).findFirst();
         assertTrue(liquid.isPresent(), "a still with no fuel slot has no Load key: its stop is skipped");
     }
 

@@ -93,7 +93,7 @@ class BoilerFigureTest {
         double water = BoilerLaws.level(g), levelSet = g.heightAt(water);
         String heater = shape.kind() == Kind.SHELL_BOILER ? shape.boilerHeater().name() : "PROCESS";
         var supply = switch (heater) {
-            case "SOLID" -> new FluidView.BoilerSupply("minecraft:coal", 24, 24e6, 12e6, null, null);
+            case "SOLID" -> new FluidView.BoilerSupply("minecraft:coal", 24, 24 * 24e6, 12e6, null, null);
             case "FUEL" -> new FluidView.BoilerSupply("", 0, 0, 0, .08, null);
             case "ELECTRIC" -> new FluidView.BoilerSupply("", 0, 0, 0, null, 1.8e9);
             default -> null;
