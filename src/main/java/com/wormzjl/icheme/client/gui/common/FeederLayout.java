@@ -22,6 +22,8 @@ public final class FeederLayout {
     public static final int SLOT = FeederGeometry.SLOT;
     /** The groups' top, under the title strip. */
     public static final int TOP = FeederGeometry.TOP;
+    /** The gap between two readings, so two-line labels read as one block each (main thread, 2026-12-09: 3 px or more). */
+    public static final int ROW_GAP = 3;
     /** The inventory's label line ({@link FeederGeometry#INVENTORY}); its grid under it. */
     public static final int INVENTORY = FeederGeometry.INVENTORY;
     public static final int FUEL = FeederGeometry.FUEL, ASH = FeederGeometry.ASH;
@@ -109,12 +111,15 @@ public final class FeederLayout {
         return Math.abs(x) >= 1000 ? String.format(java.util.Locale.ROOT, "%.0f", x) : com.wormzjl.icheme.client.gui.common.kit.Format.number(x);
     }
 
-    /** The Fire group's readings (two-line labels 3 px apart by the kit's pitch, {@link Column#BESIDE_PITCH}). Keys under {@code gui.icheme.fluid.}. */
+    /** The Fire group's readings, a {@link #ROW_GAP} between each two. Keys under {@code gui.icheme.fluid.}. */
     public static List<Column.Row> rows(Input in, HeatControlColumn.Texts t) {
         var rows = new ArrayList<Column.Row>();
         rows.add(new Column.Reading("feeder:firing", t.get("feeder.firing"), in.firing(), "%", t.get("feeder.firing.hint")));
+        rows.add(new Column.Gap(ROW_GAP));
         rows.add(new Column.Reading("feeder:left", t.get("feeder.left"), in.left(), "h", t.get("feeder.left.hint")));
+        rows.add(new Column.Gap(ROW_GAP));
         rows.add(new Column.Reading("feeder:ash", t.get("feeder.ash"), in.ash(), "%", t.get("feeder.ash.hint")));
+        rows.add(new Column.Gap(ROW_GAP));
         rows.add(new Column.Reading("feeder:pit", t.get("feeder.pit"), in.pit(), "%", t.get("feeder.pit.hint")));
         return List.of(new Column.Group(t.get("feeder.fire"), t.get("feeder.fire.hint"), rows));
     }
