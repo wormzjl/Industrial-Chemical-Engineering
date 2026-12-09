@@ -37,8 +37,13 @@ Status: planning, 2026-12-09, on `claude/boiler-revision` (from main `34fe76e29`
 
 ## Documents
 
+- `BUILD_REVIEW.md`: what was built, with the sweeps, gates and renders (GUI two-line labels first).
+
 (The plan follows.)
 
 ## History
 
 - 2026-12-09: batch opened on the owner's review; four readings settled with the owner (table above).
+- 2026-12-09: GUI two-line labels (`491f4373a`, branch `claude/gui-two-line-labels-09136a`): each label beside its box
+  in two lines where it fits, ratio units broken at the slash, the boiler pane on the overviews' 24 px unit place;
+  sweep 1988 to 1218 above-labels; selected gates green; the overview pane width is open to the owner (`BUILD_REVIEW.md`).

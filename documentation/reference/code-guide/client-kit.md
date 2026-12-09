@@ -81,6 +81,7 @@ A kit screen, from open to close:
 
 - **Builders are Minecraft-free.** The rows, the frame (`FluidGuiLayout`, `TitleStrip`) and the drawings with hit tests hold no Minecraft class, so tests and the render tools use them. `KitDoor`, `KitWidgets`, `GuiCanvas`, `SkinButton`, `SkinField`, `NameEntry` hold game classes and belong to the screens.
 - **One placement serves everything.** Drawing, slots, `Column.action` and `Column.hover` come from the same placed column; a group's plate hover says more, and sentences go to hovers, never on the door.
+- **Labels beside their boxes.** Each entry's, meter's and setting's label stands beside its box in two lines at most, words whole, where it fits; else above its box alone. A ratio unit wider than its place breaks at its slash there; one that cannot is the label's last line. A `Gauge` group keeps one rule so its bars start at one x. `DeviceColumnTest.assertInLine` holds it.
 - **Widgets come first.** Rows with widgets stand before rows whose texts follow the plant, so a widget never moves while values change; the builders' gates test it.
 - **One key per widget.** Two widgets with one key in a placed column throw (`Column.slots`); keys are unique across a door's columns.
 - **Scrollbars.** Both panel themes draw a recessed rail and a beveled metal thumb with two grip marks; dragging adds a subdued green tint. Colours come from the door palette and the fills share one canvas batch. The existing 8 px bar and input geometry stay the same.
@@ -111,7 +112,7 @@ All in `test` (`src/test/java/com/wormzjl/icheme/client/`); run with `--tests`:
 
 | Test | Proves |
 |---|---|
-| `KitLayoutTest` | The kit's rules: rows in order and apart, a `Wide` row across the width, no text cut, hovers and clicks from one placement, a scroll clamped and a hidden view inert, a widget shown only wholly inside, groups and plates, labels all beside or all above, boxes and units in line, two columns in one view, equal rows give the same column (`equalRowsGiveTheSameColumn`), no `setGuiScale` |
+| `KitLayoutTest` | The kit's rules: rows in order and apart, a `Wide` row across the width, no text cut, hovers and clicks from one placement, a scroll clamped and a hidden view inert, a widget shown only wholly inside, groups and plates, each label beside its box in two lines where it fits, else above it alone, ratio units broken at the slash, boxes and units in line, two columns in one view, equal rows give the same column (`equalRowsGiveTheSameColumn`), no `setGuiScale` |
 | `FlowsheetPainterTest` | The grid fitted and centred, a label only where it fits, marks inside their box |
 | `HeldDrawsTest` | A batch lays every pixel as the call order would and counts its draws by kind |
 | `EditFocusTest` | A press outside the focused entry ends its edit; one on it keeps it |
