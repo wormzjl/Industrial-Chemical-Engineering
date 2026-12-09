@@ -29,7 +29,7 @@ how to carry it cheaply.
 - [SLOW_DRIFT_PLAN.md](SLOW_DRIFT_PLAN.md): T1 (trend certificates), the step 0 probe, the build steps, the tests and
   the pitfalls.
 - [SLOW_DRIFT_PROBE_REVIEW.md](SLOW_DRIFT_PROBE_REVIEW.md): step 0's measured K/P, drifts, horizons, renewal cost and
-  solver counters (`SlowDriftProbeTest`).
+  solver counters (`SlowDriftProbeTest`, now `TrendCertificateTest`).
 - [SLOW_DRIFT_BUILD_REVIEW.md](SLOW_DRIFT_BUILD_REVIEW.md): T1 as built, its measured horizons and renewal cost, the
   moved results and the commits.
 
@@ -50,6 +50,8 @@ how to carry it cheaply.
   (C, D), every renewal 3 solved intervals, A and B never certify; T1's premises hold.
 - 2026-12-09: T1 built (`a82f900d6`, `db7f837af`, `12392c04b`): horizons 9, 49, 499, 4,993 (A to D), each renewal one
   solved interval; replay revision `replay-2`; three `IslandCertificateTest` results moved as designed.
+- 2026-12-09: T1 follow-ups: `TrendCertificateTest` (renamed), a refused revalidation through the coordinator
+  (`d38073e44`); the plan's and the cost review's tables carry the measured numbers.
 
 ## Open items
 

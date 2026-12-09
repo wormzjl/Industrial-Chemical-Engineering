@@ -41,10 +41,10 @@ certified, C and D paid 3 solved intervals per horizon. **T1** (section below) b
 `equipmentGates`, with no FULL line.
 - **Run 1** (all picks, 4 workers): 3,100 tests, 6 failed. holdGates passed; equipmentGates was restored from the
   cache.
-- **Run 2:** after the fixes below, the 3 failed classes were run again: 28 tests, green.
-- **Run 3:** `SlowDriftProbeTest` alone, after the save/restore and budget tests were added: 4 tests, green.
-- **Not run:** the final lane's steps that select marks due (solver regression, GameTests, campaign). Only the final
-  lane runs them.
+- **Runs 2 and 3:** the failed classes again after the fixes (28 tests), then the renamed class alone: green.
+- **Runs 4 and 5:** `select --since d1198bef2` picked 62 classes, no FULL, most of them GUI tests through a false
+  positive (the removed class's constant `T` read as changed); 412 tests, green once the new test's assertion was set.
+- **Not run:** the final lane's due steps (solver regression, GameTests, campaign).
 
 **Moved results** are all T1 as designed (table below); `RestIslandTest`, `RestGaugeTest`, `CertifiedReactionsTest`
 and the checkpoint tests passed unchanged. No assertion was loosened.
@@ -53,7 +53,8 @@ and the checkpoint tests passed unchanged. No assertion was loosened.
 - The cost review's worked table and the plan's effect table still show the candidate numbers.
 - T1 is not merged: merge prep (CHANGELOG, version, translation, tutorial) comes later.
 - The final lane has not run.
-- Lost coverage: no test now drives a refused revalidation through the coordinator; the per-span refusal is unit-tested.
+- Coverage restored (`d38073e44`): a vessel 330 Pa above its bubble point certifies liquid-full; its revalidating slice
+  holds gas and is refused ("revalidation: a phase appeared or disappeared"), and a fresh streak certifies it again.
 
 ## What T1 changes
 
@@ -81,7 +82,7 @@ and the checkpoint tests passed unchanged. No assertion was loosened.
 | `IslandCertificateTest.slowMonotonicEvolutionFailsStationarity` | a 1e-8 flow change refused, "pipe flow" | no refusal; d_flow 1e-8 (asserted). The component trend is still refused | T1: flow drift bounds the horizon |
 | `IslandCertificateTest.aQuietPipeIsExemptFromTheRelativeFlowTestAndALoudOneIsNot` | the loud pipe, the 1.1e-9 edge, eps 0 noise and the generator-void line refused | no refusal; d_flow 2/3 for each; a quiet pipe d_flow 0. `measure()` is now max(component, energy), so its `nextDown` check was dropped | T1: the quiet-pipe rule now decides which pipes set d_flow |
 | `FormatsTableTest.everyRowStatesTheValueItsCodeDeclares` | failed: the table said `replay-1` | passes after the row was updated | REPLAY_REVISION is `replay-2` |
-| `SlowDriftProbeTest` | step 0: never, never, 14, 149; 3 solved per horizon | 9, 49, 499, 4,993; 1 solved per horizon; tests (a) to (e), save and restore | the class is now T1's tests; D is 4,993, not the brief's 4,992 (rounded d_inv) |
+| `SlowDriftProbeTest`, now `TrendCertificateTest` | step 0: never, never, 14, 149; 3 solved per horizon | 9, 49, 499, 4,993; 1 solved per horizon; tests (a) to (e), save and restore | the class is now T1's tests; D is 4,993, not the brief's 4,992 (rounded d_inv) |
 
 ## Counters (mean per solved interval: Newton solves / iterations / residual evaluations)
 
@@ -103,5 +104,6 @@ and 0 rejected.
 - `a82f900d6`: policy budgets and config keys; `Result.startStates`.
 - `db7f837af`: trend certificates (`IslandCertificate`, `Certificates`, `IslandCoordinator`, `FluidCheckpointCodec`),
   the `FORMATS.md` rows and the code guide.
-- `12392c04b`: `SlowDriftProbeTest` as T1's tests, and the `IslandCertificateTest` moved results.
+- `d38073e44`: rename to `TrendCertificateTest`; the refused revalidation through the coordinator.
+- `12392c04b`: `SlowDriftProbeTest` (now `TrendCertificateTest`) as T1's tests, and the `IslandCertificateTest` moved results.
 - `d1198bef2`: the save and restore test, the budget-binding checks and the floor(B_inv / d_inv) assertions.

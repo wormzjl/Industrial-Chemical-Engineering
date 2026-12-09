@@ -1,7 +1,7 @@
 # Slow drift, step 0: the probe's numbers (2026-12-09)
 
 Step 0 of [SLOW_DRIFT_PLAN.md](SLOW_DRIFT_PLAN.md). The probe is
-`src/test/java/com/wormzjl/icheme/runtime/fluid/SlowDriftProbeTest.java` (commits `f18d8ccfc` and `62a2eebe4`). It drives a real
+`src/test/java/com/wormzjl/icheme/runtime/fluid/SlowDriftProbeTest.java`, now `TrendCertificateTest.java` (commits `f18d8ccfc` and `62a2eebe4`). It drives a real
 `IslandCoordinator` on time factor 4, a 5 s cadence (100 ticks, 20 s intervals) and `CertificatePolicy.defaults()`.
 No production code changed. Every number below is **measured** by the probe at `62a2eebe4` unless it says "derived"
 (arithmetic on measured numbers) or "plan" (the candidate it replaces). The run was green, 3 tests, on the one class
