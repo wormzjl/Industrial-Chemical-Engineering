@@ -116,3 +116,111 @@ and units stand in line on every sheet looked at.
 - `491f4373a` GUI kit: each label beside its box in two lines where it fits, ratio units broken at the slash.
 - `5f886f56a`, `d04f6bf55` documents: the sweep, the pane width options.
 - The gap commit: `Column.ABOVE_GAP`, its gate, this record.
+
+## Package B: feeder, item ports and ash (branch `claude/boiler-b-feeder-ash-e34f0f`)
+
+Plan D7 and section 2.3. The owner: a solid fire gets an item port that supports automation; each solid fuel has its
+own ash share; ash leaves at a dedicated port; the same for the solid still.
+
+### What changed
+
+- **Fuel records** (r2): `ash_fraction`, required, 0 to under 1, with its source in `source`. `SolidFuelCatalog.ash`:
+  the record's mass × share, else 0.53 g per MJ of the item's heat (`UNKNOWN_ASH_PER_JOULE`). Energies unchanged
+  (`BatchStillTest` 23/23).
+- **Slots** (`ItemSlots`): three fuel slots, two ash slots, the pit's ash under one item (kg). It replaces the units'
+  `fuelStack` component; `fuelStack()` stays the first fuel slot. `StillUnit.slots`, `BoilerUnit.slots`.
+- **Take** (`StillFuelInventory.burn`): the first fuel slot that holds fuel. `AshPit.split`: 10 % fly ash, 90 % into the
+  remainder, each 80 kg an `icheme:ash` item. A take whose items the ash slots cannot hold is refused before anything
+  moves (`blocked`). `Heaters.refill`'s up to 64 items each meet that check.
+- **ASH_FULL**: a solid fire out of heat whose next take is refused raises ASH_FULL in place of NO_FUEL: `Stills.heat`
+  (a new `BatchStill.Status.ASH_FULL`, last of the alarms, before DISTILLING), `SolidBoilerHeat.lacked`.
+  `EquipmentAlarm.ASH_FULL` is in the still's and the boiler's lists; `BuiltInInputs.boilerAlarms` gives it to SOLID
+  only. Key `gui.icheme.control.alarm.ash_full`.
+- **Fly ash**: `Releases.ash(position, kg)`, PARTICULATE, never throws. It releases at the top of the still's `flue_top`
+  mark, else at the first `stack_top*` mark (the boiler's `stack_top_0`, main thread `979348803`). With neither, it
+  releases over the structure's box. Where the cell is not loaded, at the registration's cell.
+- **Item ports** (`EquipmentShellBlockEntity.items(side)`): on the feeder inlet's cell, its open face only, the fuel
+  slots: insert only, fuel items only. On the ash outlet's cell, its open face only, the ash slots: extract only. No
+  other cell or face, and no null side. The old every-face slot (`fuel()`) is gone. `invalidateItemPorts` runs on
+  `bindIdentity` and after a boiler's or a still's registration.
+- **Load and Take out**: `FluidNetwork.stillFuel` takes `world.stillFuel(identity)` and acts on the first fuel slot as
+  before. The page shows the first fuel slot that holds an item (`ViewBuilder`).
+- **Ash push** (`FluidWorldAuthority.pushAsh`): every 100 ticks, firing or not, the ash items of each loaded solid fire
+  move into the item handler in front of its ash outlet, as far as it takes them. A move wakes the unit. It loads no
+  chunk.
+- **Drop**: a broken unit drops its fuel and ash items; the remainder under one item is lost with it, as the burning
+  item's heat is.
+- **Item** `icheme:ash` (model, 16 × 16 grey heap texture, creative tab, `item.icheme.ash`,
+  `tutorial.icheme.item.ash.serves`). English only: the hints that said "hoppers feed it on any face" now name the
+  feeder and the ash outlet.
+
+### Physics in numbers
+
+| Fuel | Item | Ash an item | To the pit | Fly | Items per ash item |
+|---|---|---|---|---|---|
+| Coal | 92.6 kg, 2.31 GJ | 9.26 kg | 8.33 kg | 0.93 kg | 9.6 |
+| Coal block | 833 kg | 83.3 kg | 75.0 kg | 8.3 kg | 1.07 |
+| Charcoal | 24.4 kg | 0.73 kg | 0.66 kg | 0.07 kg | 121 |
+| Coke | 50 kg | 5.0 kg | 4.5 kg | 0.5 kg | 17.8 |
+| Log | 550 kg | 4.4 kg | 3.96 kg | 0.44 kg | 20.2 |
+
+- Largest boiler (13.3 MW) on coal: 2.55 t/h of coal, 255 kg/h of ash, 230 kg/h to the pit (2.9 items an hour),
+  26 kg/h up the stack. Two full ash slots (128 items, 10.2 t) last 44 h with no container at the outlet.
+- Mass: ash = fly + 80 × items + the remainder's rise, per take (`SolidFireAshTest`: 1000 coal items, 9.26 t, closed
+  to 1e-6 kg; 104 items and 10 kg kept).
+- Sources checked (plan: "verify the source"). Coke: a reference metallurgical coke 10.4 % ash, a sample 12.2 % dry,
+  foundry coke about 8 %: 10 % stands. Logs: firewood with bark 1.0 % (softwood) to 1.2 % (hardwood) of dry matter
+  (COFORD), 0.8 to 1.0 % at 20 % moisture; bark-free stem wood 0.4 %: 0.8 % stands. No change to the plan's figures.
+
+### Moved results
+
+- Fuel records `icheme:coal`, `coal_block`, `charcoal`, `coal_coke`, `logs`: revision r1 to r2. No energy moved.
+- `BatchStill.Status`: DISTILLING, BOILING, HEATING, IDLE move one ordinal up (5..8 to 6..9). Their bits are never
+  alarms. The still's display packet carries the ordinal; no client reads it (display only: no protocol number).
+- Every batch still gains the built-in channel `alarm_ash_full`; a solid boiler gains it too.
+- Hoppers on any face of a solid still or boiler no longer feed it: only the feeder inlet's face does (the owner's
+  request).
+- No solver, junction or lane reference moved.
+
+### Formats
+
+- Fluid facts schema 37, appended behind the optional mark (no new number). On the still's record and the boiler
+  unit's, after the first fuel stack: the second and third fuel stacks, the two ash stacks and the pit's kg. Written
+  only where the engine owns slots, and then always with the first stack, "" when empty. A record that ends after
+  the first stack reads the rest empty. `FORMATS.md` row updated. Corpus image `compat/fluid/schema-37-feeder`:
+  the still with three fuel stacks, 71 ash items and 37.5 kg; the boiler with an empty first stack, coal in the second,
+  two ash items and 12.5 kg. It is in its own last commit.
+- Fuel records: `ash_fraction`, revision r2, schema_version 1.
+
+### Tests
+
+`affected.mjs select --since e7b1e2e90`: no FULL line, but 1275 PICK filters (test 798/803, columnGates 84/88,
+equipmentGates 28/45, holdGates 12/12, the regression step due). Every class that loads `MaterialCatalog` reads the
+changed fuel records. Reported to the main thread with options; meanwhile the added and edited classes ran:
+
+| Run | Classes | Result |
+|---|---|---|
+| 1 (21 filters, left-out methods out) | BuiltInInputsTest 12, BoilerOperationTest 17, FluidFactsCompatTest 33, SolidFireAshTest 6, StillRuntimeTest 5 (1 skipped); equipmentGates BoilerPortPlacesTest 4 | green; a test JVM then died in HotSpot's C2 compiling the unchanged `Stills::arrive` (`ShouldNotReachHere`, `tmp/package-b/hs_err_pid29732.log`), so two classes gave no result |
+| 2 | BatchStillTest 23, EquipmentInfoCoverageTest 7, the corpus test by name | green but the corpus test, which wrote `schema-37-feeder` as designed |
+| 3 | the corpus test by name, with the image | green on every image |
+
+New tests: `SolidFireAshTest` (records, validation, split, mass balance, refusal, slots facts with the first-stack
+pitfall and a damaged remainder), `BoilerOperationTest.aFullAshPitRaisesAshFullNotNoFuel`,
+`FluidFactsCompatTest.aBoilersItemSlotsSurviveBothExactAndFactsOnlyLoads`, the boiler's `alarm_ash_full` channel.
+`LanguageFilesTest` and `UnitTextTest` not run (translation commit).
+
+GameTests (`runFluidGameTestServer -PfluidGameTestBatches=still-unloaded-fuel,still-feeder,shell-boiler-ports,shell-boiler`):
+4 of 4 passed.
+- `still-feeder` (new): the ports' faces and slots. A full pit raises ASH_FULL, not NO_FUEL, and keeps its 3 coal and
+  75 kg. A chest at the ash outlet takes the 128 items, the fire takes coal again, the alarm clears, and the pit's
+  change is 90 % of the taken coal's ash.
+- `still-unloaded-fuel`: now through the feeder inlet's face.
+- `shell-boiler-ports` (new): the hopper opens up, the spout down; three and two slots; no other face; the page's
+  first slot is the inlet's.
+- `shell-boiler`: unchanged, 34.8 mol of steam booked.
+
+### Follow-ups
+
+- `FluidWorldAuthority.placeStill`'s refresh rebuilds the `StillUnit` with no account tags. It did so before this
+  package, which keeps it. A refreshed still's head and vent tags fall to the default profile. To check.
+- Package E's feeder screen reads `ItemSlots` through `world.stillFuel` (five slots: fuel 0 to 2, ash 3 and 4).

@@ -62,3 +62,9 @@ Status: planning, 2026-12-09, on `claude/boiler-revision` (from main `34fe76e29`
   cone, its steam service valves; the safety valve places; the still's screw feeder and ash chute; the item port
   marks; `BoilerPortPlacesTest` green. Owner fixes on the way: the chimney, the skid, the blowdown valve cutting into
   the shell.
+- 2026-12-09: package B, feeder, item ports and ash (branch `claude/boiler-b-feeder-ash-e34f0f`): `ash_fraction` in the
+  fuel records (r2; the coke and log figures checked, no change); three fuel slots, two ash slots and the pit's
+  remainder appended to the still's and boiler's facts (corpus image `schema-37-feeder`); the inlet face inserts fuel,
+  the ash face extracts ash, no other face; 10 % fly ash to `Releases.ash` at the stack's or flue's top; ASH_FULL; the
+  ash push each cycle; the `icheme:ash` item. Edited classes and four GameTest batches green; the full selection
+  (1275 filters, from the fuel records) left to the main thread (`BUILD_REVIEW.md`).
