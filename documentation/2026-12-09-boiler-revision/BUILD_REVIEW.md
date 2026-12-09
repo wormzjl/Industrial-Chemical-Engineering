@@ -1063,6 +1063,18 @@ The main thread checked findings R1, R2 and E1 in the code. Every finding below 
 
 Open after the batch, for the owner: the replay bound in `IslandCoordinator` (package A's trace; it also covers `TowerCut`).
 
+### Package C follow-up: the final lane's socket failure (after 9a9fd2ca2)
+
+- Failure: `socket-every-equipment` refused every cable to the data socket of a 1.2 m SHELL_BOILER, at every heading, with "occupied" at the cell north of the case. The cause came from d060a8574; D's stop valve box (7527e235b) is not involved.
+  - The case sits on its saddle. Its data gland (x 0.685, y 1.2) faces north, and its lead runs past the control cabinet (`ShellBoilerDesign.cabinet`, x 0.806–1.0, y 1.0–1.28, z 1.50–1.80).
+  - The lead tube (radius 3/32, reaching x 0.779) clears the cabinet's faces by 2.7 cm. The collision the laying check reads is the solid sampled at 1/8 m, and there the cabinet fills the voxel from x 0.75.
+  - `Fit.ok` tested the lead against the polygons with a 0.12 m band (to x 0.805), so it missed the collision by 1 mm.
+- Fix, in the placement stage: `EquipmentServices.collisionBand` widens each lead box to every voxel centre the lead's tube reaches. The check only gets stricter. The case moves 3 cm west (socket x 0.655); no golden row changed.
+- Test: `EquipmentServicesTest.everySocketsLeadClearsTheStructuresCollision` checks every gated shape and every constructor size: the lead from its seat 8 cm out to the first cell with no collision meets no collision box.
+- Runs:
+  - `select --since 0a4fbc81d`: 876 picks; test 3,753, holdGates 70, equipmentGates 442, 0 failed.
+  - GameTests: socket-every-equipment and shell-boiler pass.
+
 ## Merge preparation (2026-12-10, branch `claude/boiler-merge-prep-b4b03b`, from `9a9fd2ca2`)
 
 ### Items
