@@ -11,9 +11,15 @@ import java.util.TreeMap;
  * firebox is its mass times its lower heating value, its mass the fuel's bulk density over the items a cubic metre holds (a
  * block of loose fuel is 9 items and 1 m³; a log is one block). Each record names one item or one item tag and declares its
  * own {@code revision}; an edit to its values bumps it. An item without a record burns at its burn ticks times a configured
- * joules per tick ({@link #energy}).
+ * joules per tick ({@link #energy}). Each record states its ash, a share of its mass as fired (revision r2, batch
+ * 2026-12-09-boiler-revision D7); an item without a record leaves {@link #UNKNOWN_ASH_PER_JOULE} of its heat ({@link #ash}).
  */
 public final class SolidFuelCatalog {
+    /**
+     * The ash of an item without a record, kg per J of its heat: the wood rate, 0.8 % of 15 MJ/kg, 0.53 g/MJ (plan section
+     * 2.3).
+     */
+    public static final double UNKNOWN_ASH_PER_JOULE = .008 / 15e6;
     private final Map<String, SolidFuel> fuels;
     private final Map<String, SolidFuel> byItem, byTag;
 
@@ -37,16 +43,18 @@ public final class SolidFuelCatalog {
 
     /**
      * One fuel: its record id and revision, the item or tag it names ({@code target}, a tag when {@code tag}), its bulk
-     * density (kg/m³), the items a cubic metre of it holds and its lower heating value (J/kg).
+     * density (kg/m³), the items a cubic metre of it holds, its lower heating value (J/kg) and its ash, a share of its mass
+     * as fired (0 to under 1).
      */
     public record SolidFuel(String id, String revision, String target, boolean tag, double bulkDensity, double itemsPerCubicMetre,
-                            double lowerHeatingValue) {
+                            double lowerHeatingValue, double ashFraction) {
         public SolidFuel {
             Objects.requireNonNull(id);
             Objects.requireNonNull(revision);
             Objects.requireNonNull(target);
             if (!target.matches("[a-z0-9_.-]+:[a-z0-9_./-]+") || !(bulkDensity > 0) || !Double.isFinite(bulkDensity) || !(itemsPerCubicMetre > 0)
-                    || !Double.isFinite(itemsPerCubicMetre) || !(lowerHeatingValue > 0) || !Double.isFinite(lowerHeatingValue))
+                    || !Double.isFinite(itemsPerCubicMetre) || !(lowerHeatingValue > 0) || !Double.isFinite(lowerHeatingValue)
+                    || !(ashFraction >= 0 && ashFraction < 1))
                 throw new IllegalArgumentException("Invalid solid fuel " + id);
         }
 
@@ -58,6 +66,11 @@ public final class SolidFuelCatalog {
         /** One item's heat, J: its mass times the lower heating value. */
         public double energy() {
             return mass() * lowerHeatingValue;
+        }
+
+        /** One item's ash, kg: its mass times its ash share. */
+        public double ash() {
+            return mass() * ashFraction;
         }
     }
 
@@ -82,6 +95,16 @@ public final class SolidFuelCatalog {
         return Math.max(0, burnTicks) * joulesPerBurnTick;
     }
 
+    /**
+     * The ash one item leaves, kg: its record's ({@link SolidFuel#ash}), else {@link #UNKNOWN_ASH_PER_JOULE} of its heat
+     * {@code energy} (J, {@link #energy}).
+     */
+    public double ash(String item, Collection<String> tags, double energy) {
+        var fuel = of(item, tags);
+        if (fuel != null) return fuel.ash();
+        return energy > 0 && Double.isFinite(energy) ? energy * UNKNOWN_ASH_PER_JOULE : 0;
+    }
+
     /** The records among {@code resources} (path to JSON text) under {@code /materials/fuels/}; a refusal names the file and the field. */
     public static SolidFuelCatalog parse(Map<String, String> resources) {
         var fuels = new TreeMap<String, SolidFuel>();
@@ -93,12 +116,18 @@ public final class SolidFuelCatalog {
                 if (item == tag) throw new IllegalArgumentException("item, tag: exactly one is required");
                 fuel = new SolidFuel(JsonFields.text(o, "id"), JsonFields.revision(o, "revision"), JsonFields.text(o, item ? "item" : "tag"), tag,
                         JsonFields.positive(o, "bulk_density_kg_per_m3"), JsonFields.positive(o, "items_per_m3"),
-                        JsonFields.positive(o, "lower_heating_value_j_per_kg"));
+                        JsonFields.positive(o, "lower_heating_value_j_per_kg"), ashFraction(o));
             } catch (RuntimeException invalid) {
                 throw new IllegalArgumentException(entry.getKey() + ": " + invalid.getMessage(), invalid);
             }
             if (fuels.putIfAbsent(fuel.id(), fuel) != null) throw new IllegalArgumentException(entry.getKey() + ": duplicate fuel " + fuel.id());
         }
         return new SolidFuelCatalog(fuels);
+    }
+
+    private static double ashFraction(com.google.gson.JsonObject o) {
+        double share = JsonFields.number(o, "ash_fraction");
+        if (!(share >= 0 && share < 1)) throw new IllegalArgumentException("ash_fraction: 0 to under 1");
+        return share;
     }
 }
