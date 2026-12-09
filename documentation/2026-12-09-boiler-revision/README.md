@@ -37,6 +37,7 @@ Status: planning, 2026-12-09, on `claude/boiler-revision` (from main `34fe76e29`
 | The steam kettle's one dimension | The shell's diameter; the bundle is the shell over 1.6, the tubes follow |
 | A safety valve on a boiler or steam kettle | It lifts above its set and vents steam to its outlet pipe, or the air |
 | The liquid fuel buffer | One minute of rated firing, as the fired heaters' reserve |
+| The plan's five simplifications (section 2.5) | Approved as written |
 | Labels in every GUI ("Put text in 2 lines when you can, this applies to all gui") | Beside the box in two lines wherever they fit, wide ratio units broken at the slash; a label that needs three lines goes above its box alone, the rest of its group stays beside (replaces the kit's whole-group rule) |
 
 ## Documents
