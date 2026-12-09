@@ -1062,3 +1062,42 @@ The main thread checked findings R1, R2 and E1 in the code. Every finding below 
 | — | `ProcessUnitTest` neck rule | Exempts the parts the design records in `lineParts`, with no independent rebuild | batch | Recorded; the owner may want an independent check |
 
 Open after the batch, for the owner: the replay bound in `IslandCoordinator` (package A's trace; it also covers `TowerCut`).
+
+## Merge preparation (2026-12-10, branch `claude/boiler-merge-prep-b4b03b`, from `9a9fd2ca2`)
+
+### Items
+
+- CHANGELOG `[0.42.1] - 2026-12-10` and `mod_version` 0.42.1, the owner's choice (`57c8f1ea6`). The open items for the owner are listed in the entry.
+- Tutorial (`4cba81ab9`): the still's fire step and the steam chapter's boiler, steam and kettle steps say what is now true (Open feeder, the diameter, the safety valve, steam service from the 1.25 m shell). Two terms join the glossary, `feeder` (still/fire) and `safety_valve` (steam/steam), for 49 terms. No new step: a feeder step would need its own advancement and a change to the steam chapter's pinned step list.
+- Translation commit (`afed21c72`): zh_cn 157, fr_fr 120, es_es 116 and ja_jp 131 lines added or rewritten, and 12 keys removed from each. `check.js` gives OK 6679 keys for each file. `status-words.js` reports nothing new; the 9 ja_jp lines it lists are old.
+- Code guide (`5fbcf92c4`): 23 chapters set to `9a9fd2ca2`. Eight of them (materials, batch-still, fluid-laws, client-kit, runtime-registry, runtime-presentation, instrument-accessories, verification-tests) had a snapshot older than `34fe76e29`. They were checked against this batch's diff only.
+- Tooling cleanup: the batch touched only `tools/equipment-drawings` and `tools/heat-gui-renders`, which run again and stay. `main-reach.pl` lists 6 unreachable classes, all compat code from before the batch, and no probe or rig of the batch. No folder was removed.
+- `git ls-files -i -c --exclude-standard` is empty.
+
+### The final lane (`bash tools/merge-lane/lane.sh head` at `afed21c72`, once)
+
+Main was at `34fe76e29`, unmoved.
+
+| Step | Selected | Result |
+|---|---|---|
+| test | 617 of 808 classes | 4865 tests across the four tasks, 2 failures (below) |
+| holdGates | 11 of 12 | green |
+| columnGates | 74 of 88 | green |
+| equipmentGates | 40 of 48 | `UnitTextTest` failed (below) |
+| fluidSolverRegression | 1 | chain-100 exact (deviation 0) |
+| GameTests (due: `KettleSteamGameTests` changed) | all batches | 1 required test failed: `socket-every-equipment` (below); no `fluid_presentation status=FAILED` |
+| campaign (due: `BuiltInInputs` changed), watch seeds | cold 18, bundled 14, coking 36 | cold 16 clean, bundled 14, coking 30; holds identical to the stored lanes |
+
+References: the 33 junction lines and `MIXED_GAS_COST` (newtonSolves 310) are identical to the last lane (`valve-law-final-lane`). The campaign's counters equal the `steam-wp11` lane's: cold newtonSolves 68854, bundled 13507.
+
+Campaign holds, none new: cold 226 and 514, also held in the `steam-wp11` and `valve-law` lanes; coking 6, 246, 279, 431, 621 and 908, held in both. Cold 6 and 431, the known flip seeds, ran clean.
+
+Printed lines: one result moved. `CrudePagesTest` WP8E_REACTIONS H-101 chloride hydrolysis went from 100.0 % (lanes of 2026-12-03 to 2026-12-09) to 92.2 %. No test asserts it. Its cause is not traced: main changed code after the `steam-wp11` lane (`a50b6382b` and others), and this batch changed vessel geometry and the sizing. The other printed differences are log-file locks and a packed size, 24531 → 24529 bytes.
+
+Failures:
+
+| Test | Cause | Fix |
+|---|---|---|
+| `UnitTextTest.everyUnitsWordsFitTheirScreens` | Batch (D6): the shell boiler's datasheet heater lines were 474 px (en), 663 px (es) and 687 px (fr), over the 411 px limit | The stack clause dropped in all five languages: en 322 and 353 px (`c434a1f06`) |
+| `GuidePageTest.theMediaKeysAndTheTermStandWhereTheStepsAsk` | Merge preparation: the still chapter's pinned term list lacked the new `feeder` term | Term list updated (`c434a1f06`) |
+| GameTest `cablesReachTheGlandsOfEveryEquipment` | Batch (C's `d060a8574`, the case on the saddle, probably): the shell boiler's DATA cable preview is refused as "occupied" at every heading. It passed at M verification. | Package C's thread (main thread's decision) |
