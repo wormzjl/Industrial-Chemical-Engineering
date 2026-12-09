@@ -106,8 +106,8 @@ final class Certificates {
      * accepted interval extends the stationary streak
      * when it repeats the previous interval within the tolerance, or starts a new one; once the streak reaches the
      * confirm count, the last interval is certified. A horizon's
-     * revalidating slice renews the certificate from its solved state if it repeats the certified interval, and
-     * otherwise starts a fresh streak.
+     * revalidating slice renews the certificate from its solved state if it continues the certified interval's trend (its
+     * differences per interval of the replayed span, slow-drift plan T1), and otherwise starts a fresh streak.
      */
     void qualify(Island island,ProcessSolveJobs.FluidIslandSolveResult accepted,PassiveNetwork before,Attempt attempt,boolean currentInputs) {
         var revalidation=island.revalidating;island.revalidating=null;var policy=coordinator.settings.certificates();
@@ -131,24 +131,26 @@ final class Certificates {
             island.lastInterval=null;island.streak=0;island.evidence=null;island.refusal="the reactions' plan changed";return;
         }
         if(revalidation!=null) {
-            var measured=IslandCertificate.stationarity(revalidation.summary(),summary);
+            // T1: the certified interval and the slice are span intervals apart (the replayed span and the certified one).
+            var certified=revalidation.summary();long span=Math.max(1,(summary.startTick-certified.startTick)/Math.max(1,certified.durationTicks));
+            var measured=IslandCertificate.stationarity(certified,summary,span,policy.stationaryTolerance());
             island.evidence=new Evidence(summary.endTick,measured,summary.drift());
             String refusal=measured.refusal(policy.stationaryTolerance());
             if(refusal==null) {
-                var issued=IslandCertificate.issue(summary,policy);
+                var issued=IslandCertificate.issue(summary,policy,measured.flowDrift());
                 if(issued.certificate()!=null){certify(island,issued.certificate());FluidRuntimeDiagnostics.count(FluidRuntimeDiagnostics.certificatesRenewed);return;}
                 refusal=issued.refusal();
             }
             island.certifiedSince=-1;island.lastInterval=summary;island.streak=1;island.refusal="revalidation: "+refusal;return;
         }
         var previous=island.lastInterval;
-        var measured=previous==null||previous.endTick!=summary.startTick?null:IslandCertificate.stationarity(previous,summary);
+        var measured=previous==null||previous.endTick!=summary.startTick?null:IslandCertificate.stationarity(previous,summary,1,policy.stationaryTolerance());
         island.evidence=new Evidence(summary.endTick,measured,summary.drift());
         String refusal=previous==null?"first qualifying interval":measured==null?"not consecutive with the last one":measured.refusal(policy.stationaryTolerance());
         island.streak=refusal==null?island.streak+1:1;island.lastInterval=summary;
         int needed=summary.exactZero?policy.confirmIntervals():Math.max(2,policy.confirmIntervals());
         if(island.streak<needed){island.refusal=refusal!=null?refusal:"stationary for "+island.streak+" of "+needed+" intervals";return;}
-        var issued=IslandCertificate.issue(summary,policy);
+        var issued=IslandCertificate.issue(summary,policy,measured==null?0:measured.flowDrift());
         if(issued.certificate()!=null){island.certifiedSince=-1;certify(island,issued.certificate());}
         else island.refusal=issued.refusal();
     }
