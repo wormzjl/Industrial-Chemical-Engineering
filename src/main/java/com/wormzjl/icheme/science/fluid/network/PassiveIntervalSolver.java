@@ -59,24 +59,47 @@ public final class PassiveIntervalSolver {
     public record Result(PassiveNetwork graph,double advancedSeconds,double[] averageMassFlows,int acceptedSubsteps,int rejectedSubsteps,
                          double pumpWorkJoule,List<ConservativeTransport.BoundaryTransfer> boundaries,Map<String,Integer> rejectionReasons,
                          List<FlowControl.Mode> endpointModes,double[] endpointHeads,double[] endpointFlows,List<PipeTransfer> pipeTransfers,List<PassiveStepSolver.PipeObservation> observations,Map<Long,TowerExchange.Rates> towers,
-                         List<TagTransport.Boundary> tagBoundaries) {
+                         List<TagTransport.Boundary> tagBoundaries,double[] startStates) {
+        /**
+         * {@code startStates}: per node of {@code graph}, in its order, the temperature (K) and pressure (Pa) the interval
+         * started from after its start refresh ({@code InventoryEquilibrium.Refreshed}), {@code 2 n} values; empty where the
+         * interval does not record them (a replayed span, a rest interval, a result built elsewhere). A certificate reads an
+         * interval's own state drift against them (slow-drift plan T1), never against a replayed graph's stale base states.
+         */
+        public Result(PassiveNetwork graph,double advancedSeconds,double[] averageMassFlows,int acceptedSubsteps,int rejectedSubsteps,double pumpWorkJoule,List<ConservativeTransport.BoundaryTransfer> boundaries,Map<String,Integer> rejectionReasons,List<FlowControl.Mode> endpointModes,double[] endpointHeads,double[] endpointFlows,List<PipeTransfer> pipeTransfers,List<PassiveStepSolver.PipeObservation> observations,Map<Long,TowerExchange.Rates> towers,List<TagTransport.Boundary> tagBoundaries){this(graph,advancedSeconds,averageMassFlows,acceptedSubsteps,rejectedSubsteps,pumpWorkJoule,boundaries,rejectionReasons,endpointModes,endpointHeads,endpointFlows,pipeTransfers,observations,towers,tagBoundaries,NO_START_STATES);}
         /** An interval whose tags crossed no boundary ({@link TagTransport}): the record's parameter list before {@code tagBoundaries}. */
         public Result(PassiveNetwork graph,double advancedSeconds,double[] averageMassFlows,int acceptedSubsteps,int rejectedSubsteps,double pumpWorkJoule,List<ConservativeTransport.BoundaryTransfer> boundaries,Map<String,Integer> rejectionReasons,List<FlowControl.Mode> endpointModes,double[] endpointHeads,double[] endpointFlows,List<PipeTransfer> pipeTransfers,List<PassiveStepSolver.PipeObservation> observations,Map<Long,TowerExchange.Rates> towers){this(graph,advancedSeconds,averageMassFlows,acceptedSubsteps,rejectedSubsteps,pumpWorkJoule,boundaries,rejectionReasons,endpointModes,endpointHeads,endpointFlows,pipeTransfers,observations,towers,List.of());}
         public Result(PassiveNetwork graph,double advancedSeconds,double[] averageMassFlows,int acceptedSubsteps,int rejectedSubsteps,double pumpWorkJoule,List<ConservativeTransport.BoundaryTransfer> boundaries,Map<String,Integer> rejectionReasons,List<FlowControl.Mode> endpointModes,double[] endpointHeads,double[] endpointFlows,List<PipeTransfer> pipeTransfers){this(graph,advancedSeconds,averageMassFlows,acceptedSubsteps,rejectedSubsteps,pumpWorkJoule,boundaries,rejectionReasons,endpointModes,endpointHeads,endpointFlows,pipeTransfers,List.of(),Map.of());}
-        public Result {towers=Map.copyOf(towers);observations=List.copyOf(observations);averageMassFlows=averageMassFlows.clone();boundaries=List.copyOf(boundaries);rejectionReasons=Collections.unmodifiableMap(new LinkedHashMap<>(rejectionReasons));endpointModes=List.copyOf(endpointModes);endpointHeads=endpointHeads.clone();endpointFlows=endpointFlows.clone();pipeTransfers=List.copyOf(pipeTransfers);tagBoundaries=List.copyOf(tagBoundaries);}
+        public Result {towers=Map.copyOf(towers);observations=List.copyOf(observations);averageMassFlows=averageMassFlows.clone();boundaries=List.copyOf(boundaries);rejectionReasons=Collections.unmodifiableMap(new LinkedHashMap<>(rejectionReasons));endpointModes=List.copyOf(endpointModes);endpointHeads=endpointHeads.clone();endpointFlows=endpointFlows.clone();pipeTransfers=List.copyOf(pipeTransfers);tagBoundaries=List.copyOf(tagBoundaries);
+            startStates=startStates.clone();
+            if(startStates.length!=0&&startStates.length!=2*graph.reservoirs().size())throw new IllegalArgumentException("An interval's start states hold "+startStates.length+" values for "+graph.reservoirs().size()+" nodes");
+            for(double v:startStates)if(!(v>0)||!Double.isFinite(v))throw new IllegalArgumentException("Invalid start state "+v);
+        }
+        /** No start states recorded. */
+        static final double[] NO_START_STATES=new double[0];
+        @Override public double[] startStates(){return startStates.clone();}
+        /** This interval with the start states read from {@code start}, the graph its steps started from (same nodes, same order). */
+        public Result withStartStates(PassiveNetwork start) {
+            if(start.reservoirs().size()!=graph.reservoirs().size())throw new IllegalArgumentException("Start graph of another structure");
+            var values=new double[2*start.reservoirs().size()];
+            for(int n=0;n<start.reservoirs().size();n++){var state=start.reservoirs().get(n).state();values[2*n]=state.temperature();values[2*n+1]=state.pressure();}
+            return withStartStates(values);
+        }
+        /** This interval with {@code values} as its start states ({@link #startStates}). */
+        public Result withStartStates(double[] values){return new Result(graph,advancedSeconds,averageMassFlows,acceptedSubsteps,rejectedSubsteps,pumpWorkJoule,boundaries,rejectionReasons,endpointModes,endpointHeads,endpointFlows,pipeTransfers,observations,towers,tagBoundaries,values);}
         @Override public double[] averageMassFlows(){return averageMassFlows.clone();}
         @Override public double[] endpointHeads(){return endpointHeads.clone();}
         /** This interval with its request-scoped transfers resolved: its graph without them, what they moved kept in its boundaries. */
         public Result resolved() {
             if(graph.scheduledTransfers().isEmpty())return this;
-            return new Result(new PassiveNetwork(graph.reservoirs(),graph.pipes(),List.of()),advancedSeconds,averageMassFlows,acceptedSubsteps,rejectedSubsteps,pumpWorkJoule,boundaries,rejectionReasons,endpointModes,endpointHeads,endpointFlows,pipeTransfers,observations,towers,tagBoundaries);
+            return new Result(new PassiveNetwork(graph.reservoirs(),graph.pipes(),List.of()),advancedSeconds,averageMassFlows,acceptedSubsteps,rejectedSubsteps,pumpWorkJoule,boundaries,rejectionReasons,endpointModes,endpointHeads,endpointFlows,pipeTransfers,observations,towers,tagBoundaries,startStates);
         }
         /** This interval with its graph's pipes of {@code ids} taken from {@code from} ({@link PassiveNetwork#onPipes}), everything
          * else as it is: a restated heat side's committed interval carried onto its new pipe (batch 2026-12-01-fouling-step-cold-restart). */
         public Result onPipes(PassiveNetwork from,Set<Long> ids) {
             var swapped=PassiveNetwork.onPipes(graph,from,ids);
             if(swapped==graph)return this;
-            return new Result(swapped,advancedSeconds,averageMassFlows,acceptedSubsteps,rejectedSubsteps,pumpWorkJoule,boundaries,rejectionReasons,endpointModes,endpointHeads,endpointFlows,pipeTransfers,observations,towers,tagBoundaries);
+            return new Result(swapped,advancedSeconds,averageMassFlows,acceptedSubsteps,rejectedSubsteps,pumpWorkJoule,boundaries,rejectionReasons,endpointModes,endpointHeads,endpointFlows,pipeTransfers,observations,towers,tagBoundaries,startStates);
         }
         /** The mass flows (kg/s) of the interval's last accepted step: the flows at its end state, which the next job's first
          * step starts from ({@link #replayStart}). The mass the interval transported is {@link #averageMassFlows}. */
@@ -177,6 +200,9 @@ public final class PassiveIntervalSolver {
         Result result;
         if(com.wormzjl.icheme.science.fluid.transport.SolidMobility.monitored(monitored)||model.solidSettings.immobileViscosity()<.002&&monitored.reservoirs().stream().anyMatch(n->FluidThermodynamics.holdsPhase(n.state(),FluidThermodynamics.AQUEOUS)))result=new SolidEventIntegrator(model,this).solve(start,committed,duration,settings,checkpoint,startingStep);
         else result=integrate(start,duration,settings,checkpoint,StageGuard.NONE,startingStep);
+        // Slow-drift plan T1: the states the interval started from after its refresh, on both paths, so a certificate reads the
+        // interval's own state drift (a replayed graph's states are its base's, stale by the replayed span).
+        if(result.graph().reservoirs().size()==start.graph().reservoirs().size())result=result.withStartStates(start.graph());
         return committedInlets(result);
     }
     /**
