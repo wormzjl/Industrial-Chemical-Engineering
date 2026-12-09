@@ -33,9 +33,9 @@ session, fields of 2e6 m³ and more act as constant-pressure sources.
    "a node drifting at a constant rate is not stationary"). The pressure drift is `(q Δt / M) K/P`, so an island
    certifies only above **`M_min = q Δt (K/P) / tol`**. At 1.6 kg/s and 20 s that is **V_min ≈ 1.7e7 m³
    liquid-full** and **about 4e5 to 1.3e6 m³ with gas present**. Below V_min, an island that a fixed crude source
-   would certify solves every interval, at least 3 steps per 5 s of play, instead of one revalidating slice per
-   horizon (up to 17,280 intervals). Above it, the horizon is `1e-6 / (dP/P)` intervals: 11 at 2e7 m³ and 117 at
-   2e8 m³, liquid-full. The interval in which gas first appears is refused once (a phase change).
+   would certify solves every interval, at least 3 steps per 5 s of play. Above it, the horizon is `1e-6 / (dP/P)`
+   intervals (11 at 2e7 m³, 117 at 2e8 m³, liquid-full), and each renewal costs 3 solved intervals: the replay's
+   stale states read as drift (corrected in [SLOW_DRIFT_PLAN.md](SLOW_DRIFT_PLAN.md)). The interval in which gas first appears is refused once (a phase change).
 5. **The conservation audit goes blind.** `StepObservations.checkConservation` sums every non-fixed vessel's moles
    and `|U|`. It allows per component `1e-10 + 1e-8 × max(turnover, island moles)` mol, and for energy
    `1e-6 × Σ|U|`. At 1.5e9 kg of crude (about 7.5e9 mol at 0.2 kg/mol) the bounds add up to about 75 mol over
