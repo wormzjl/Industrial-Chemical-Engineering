@@ -497,3 +497,97 @@ Cycle 2's trip (and run 2's cycle 3) is the start-up. It happens with the old ru
 - **C, a rule option, for the owner.** The level at 0.12 D over the bundle, and the low-low at 0.03 D. Band 0.1030 m³.
   The drum holds more water at its level (0.6524 m³ against 0.6084 m³).
 - **D.** Keep the rules. A real drum without three-element control also trips on a step from no load to full load.
+
+## Package C: the safety valve's lift and probes, the fuel buffer, the on/off switch (branch `claude/boiler-c-relief-buffer`)
+
+Plan D4 (the probes, the host, the lift; the valve's place was built by M) and D9 (the liquid fuel buffer). Owner
+decisions: a boiler's or steam kettle's PSV lifts above its set and vents steam to its outlet pipe, or to the air; the
+buffer holds one minute of rated firing, as the furnace's. Added during the package (owner, 2026-12-09): "remove that
+limit %", "add a on/off switch".
+
+### What changed
+
+- **Lift** (`BoilerLaws.relief`, `BoilerOperation` step 4b): after the steam release, a drum still over its valve's set
+  sends steam at `h_g(T_sat(set))` to the unit's fifth account, RELIEF: what takes it down to the set
+  (`BoilerTable.releaseTo`), at most `RELIEF_CAPACITY` (1.1) × `S_cap` × C per cycle, the account never over
+  2 C × 1.1 `S_cap` (my bound, as STEAM's 2 C `S_cap`; open to veto). `BoilerCut.Nozzle.RELIEF` (undeclared, index -1)
+  is a generator at the valve's set on the relief node (`UnitPorts.reliefPort`; the account's key `reliefNear`); the cut
+  connection gives it `ControlValve.port()`. An outlet no island holds vents to the air: the steam, and anything left on
+  the account, is booked destroyed. Reading `relief` (kg/s), the page's "Safety valve flow".
+- **Host**: a steam kettle's valve is its shell's, the pool's record (`Placement.reliefHost`); the kettle's restate keeps
+  its fitted valve (before, it dropped it).
+- **Probes** (`EquipmentInstruments.boilerProbes`): SHELL_BOILER is automatic; a shell boiler and a steam kettle get
+  `pressure_top` (on the top, 0.40 m to the +x side of the axis, on the manway row; a kettle's first row beside its steam
+  outlet clear of the valve's foot) and `level_body` (the -x side at `BoilerLaws.level`). Taps on shell, head or cladding.
+  `InstrumentWiring`: CLADDING in SKIN and PROCESS (no other kind with probes draws cladding); a boiler's baseline joins on
+  its drum body by a ray along x (`nearest` landed on the manway or a riser at another height).
+- **Buffer**: the FUEL account holds 60 s × `drawn(rating)` / heating value (`Heat.buffer`, `FuelBoilerHeat`). The fuel
+  plan: the firing's fuel + (buffer − account) / 60 s, never below 0; 0 at a trip (BOIL_DRY, DRUM_PRESSURE_HIGH). LOW_FUEL
+  (last of `EquipmentAlarm.BOILER`, a FUEL heater's channel `alarm_low_fuel`): a burn above a trace, the account before it
+  under the buffer, the cycle's inflow under `Burners.SHORT` (0.98) of the burn. Page: "Fuel buffer", %.
+- **Switch**: `FluidDeviceSpec.Boiler.on` replaces `limit`. The firing's cap is the rating while on, 0 while off.
+  `BoilerLaws.capacity` drops the limit: `S_cap` = rating / Δh on or off. The brief asked `S_cap` 0 when off; that would
+  zero the release cap and stop the steam at once, against the asked "the steam stops once the drum falls to the delivery
+  pressure", so only the firing's cap moves. `BOILER_LIMIT` (output, plan, law, hold, `BoilerCut.limitSet`) is gone; the
+  "firing" reading input stays. `BoilerColumn` Controls: an On/Off selector (Burners, Damper, Heater) where the limit stood;
+  each key sends the accepted form with only the switch changed, a queued edit shown pending (`boiler_switch.*`).
+- **Test world**: `EventPathWorld.portCompounds` gated on the slot and named nothing for a relief outlet, so its island
+  regrew every cycle and the valve never gave; it now gates on `UnitPorts.owner`, as `FluidWorldAuthority` does.
+- **Equipment gate**: its class list gains `BoilerLaws`, `BoilerTable` (`build.gradle`).
+
+### Physics in numbers
+
+| Item | Expected | Measured |
+|---|---|---|
+| Lift, shut-in 4 m³ drum, 1 MW, valve 10.8 bar | 1 MW / (h_g(10.8 bar) − h_f(105 °C)) = 0.4254 kg/s | 0.4232 kg/s, drum 10.80 bar (1 079 995 to 1 079 998 Pa) |
+| Lift law, 12 bar drum to 10.8 bar | 24.1 kg needed; 11.0 kg per cycle at 0.5 kg/s rated, C 20 s | capped at 11.0 kg; 0 with the account full |
+| Piped: 50 cycles | water and energy close | 105.8 kg into the pipe; water 2.8e-15, energy 2.2e-15 |
+| Open: 50 cycles | vented = lifted | 105.8 kg booked destroyed; water 1.6e-15, energy 2.1e-15 |
+| Kettle's valve on its shell, 10.8 bar | lifts | 0.472 kg/s at 10.80 bar |
+| Buffer, 2 MW methane | 60 × 2 MW / 0.85 / 50 MJ/kg = 2.82 kg | buffer 2.8235 kg, account 2.8206 kg, page 99.95 % |
+| Buffer, largest boiler 13.3 MW | 18.8 kg methane | |
+| Line cut at 80 % firing | LOW_FUEL at once, NO_FUEL 60 / 0.8 = 75 s later | 11.4 s, then 70.5 s |
+| Off at 0.5 S_cap | firing 0; stored heat steams down to 10 bar | 0 from the switch's cycle; 0.74 kg in 5 cycles; 9.95 bar, steam 0 |
+| On against 1.2 S_cap | up to the rating | 2.000 MW, never above |
+
+### Moved results
+
+- `BuiltInInputsTest`: a FUEL boiler's channels 15 → 16 (`alarm_low_fuel`).
+- `BoilerOperationTest.theBurnerBurnsOnlyWhatItsFiringAsks`: the plan law assertion now asks the account back at its
+  buffer: 2.843 kg against 2.822 kg (bound 5 %). Its "fuel stays on the account" and the methane closure stand.
+- `BoilerOperationTest.aLoadRebuildsTheLastFuelsHeatFromItsAccount`: the next fuel plan was 0 in both worlds (the old law,
+  the firing's fuel less the account over one cycle, clamped); now 0.0410712 against 0.0410731 kg/s (the loaded island's
+  first slice books 1.2e-4 kg more of 3 kg); bound 1e-9 → 1e-4 relative.
+- Corpus images `schema-37-boilers`, `-boiler-slot`, `-feeder`, `-internals`, `-towers`: the boiler reads `on=true` where it
+  read `limit=0.9` (saved 0.9, now on).
+- `ControlOutputsTest`, `ControlPlansTest`, `ControlSystemTest`: no BOILER_LIMIT. `BoilerColumnTest`: the switch where the
+  limit stood. `BoilerSetsTest`: the switch. Protocol `icheme-41` → `icheme-42` (`EquipmentNetworkCodecTest`,
+  `FluidPacketCodecTest`).
+- `S_cap` of a boiler saved under a limit below 1 rises to the rating's; the feed and blowdown bounds with it.
+- No solver, junction or lane reference moved.
+
+### Formats
+
+- Fluid facts schema 37, appended: the boiler unit's fifth account, RELIEF, last in its counted list. The writer writes
+  all five (not behind an optional mark: the slots after it are written conditionally, D7's pitfall); a list of four reads
+  an empty RELIEF. The boiler facts' limit field holds the switch: written 1 or 0; a share above 0 reads on; outside 0 to 1
+  is damaged. Corpus image `compat/fluid/schema-37-relief` (the corpus boiler with its valve at its fitted set and
+  12.5 mol of water, 3.0 MJ, on RELIEF), written again after the merge of `claude/boiler-revision`, its own last commit.
+- Protocol `icheme-42` (on the batch branch): `BoilerSets` carries `on`, not the limit.
+- `FORMATS.md` rows updated in the same commits.
+
+### Open items
+
+1. **`ShapeRasterizer`**: line ~1091 built an instrument plan only for drum, tank, sphere, desalter and exchanger; it
+   gains `SHELL_BOILER` and a steam `KETTLE` (the main thread's word: its own commit, `62eab2b1e`).
+2. **A shell boiler's last cable leg** to its case on the saddle: 60 of 108 shell boiler shapes (all 36 electric, 12 solid,
+   12 fuel) find no joined surface from the drum to the case (gaps 0.04 to 1.1 m). The probes, their leads and the
+   baseline resolve; every steam kettle resolves whole. The case's place is the look's: for the main thread.
+3. **A saved control link to BOILER_LIMIT**: a program handle or a hand value names its kind by name and is refused as
+   damaged control facts, which refuses the world; the control system has no notice for an output that no longer exists.
+   Options: (a) accept it before release; (b) drop such a handle with a notice in `ProgramFacts` and `ControlSettings.Hand`.
+4. **The saves rule**: "a field never changes meaning": the limit field now means on/off; a saved share between 0 and 1 is
+   read as on, at full rating. Taken on the owner's removal of the limit; for the main thread to confirm.
+5. My choices, open to veto: the RELIEF account bound (2 C × 1.1 `S_cap`); a fuel boiler switched off still fills its
+   buffer; LOW_FUEL needs a burn above a trace (a switched-off burner never raises it).
+6. GUI: not rendered and not seen in game.

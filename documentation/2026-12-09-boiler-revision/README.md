@@ -87,3 +87,8 @@ Status: planning, 2026-12-09, on `claude/boiler-revision` (from main `34fe76e29`
 - 2026-12-09: package A after the merge of A and B (`e05c6a2f2`): the corpus image `schema-37-internals` written again with
   B's slots; the picked tests and the four boiler GameTests green; the kettle GameTest's BOIL_DRY diagnosed (the test's
   heat steps against a 52 kg band; options in `BUILD_REVIEW.md`, Package A).
+- 2026-12-09: package C, the safety valve's lift and probes, the fuel buffer and the on/off switch (branch
+  `claude/boiler-c-relief-buffer`): the lift to RELIEF, the fifth account (facts schema 37 appended, corpus image
+  `schema-37-relief`), its outlet pipe or the air; a steam kettle's valve on its shell; P and L transmitters on shell
+  boilers and steam kettles; the FUEL account a minute's buffer with LOW_FUEL; the firing limit replaced by an on/off
+  switch (`icheme-42`). Open: the ShapeRasterizer line, the shell boilers' cable leg to the case (`BUILD_REVIEW.md`, Package C).
