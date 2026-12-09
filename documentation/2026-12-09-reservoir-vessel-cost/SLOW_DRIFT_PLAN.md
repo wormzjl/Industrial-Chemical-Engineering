@@ -2,7 +2,8 @@
 
 The owner's problem: an island whose state drifts very slowly, such as a reservoir-sized vessel drained by one well,
 must stay cheap to simulate. The cost review is [RESERVOIR_VESSEL_COST_REVIEW.md](RESERVOIR_VESSEL_COST_REVIEW.md).
-This plan says how to handle such an island. Nothing is measured; "read" = read at `34fe76e29`.
+This plan says how to handle such an island. "read" = read at `34fe76e29`; "measured (step 0)" = measured by the probe
+([SLOW_DRIFT_PROBE_REVIEW.md](SLOW_DRIFT_PROBE_REVIEW.md)). T1 is built: [SLOW_DRIFT_BUILD_REVIEW.md](SLOW_DRIFT_BUILD_REVIEW.md).
 
 ## Summary
 
@@ -13,8 +14,7 @@ interval's values and states at their base values, so after k intervals:
 
 the flow error is k·δq (δq the relative flow change per interval), the stale state is k·d_s (d_s the relative T or
 P change per interval), and the inventory error is about ½·k²·δq·(qΔt/M), below 1e-10 in every case here.
-Conservation stays exact: the replay scales an interval that conserved. For case A (4e5 m³, fixed choke) at k = 23,
-the flow error is 6e-5 and the stale pressure is 2.5 kPa of 250 bar.
+Conservation stays exact: the replay scales an interval that conserved.
 
 **What the code does (read).**
 
@@ -22,11 +22,13 @@ the flow error is 6e-5 and the stale pressure is 2.5 kPa of 250 bar.
    1e-7 in one interval, or a flow changed by more than 1e-7. Both are first differences. The component and energy
    tests are second differences, so they already accept a trend.
 2. **The horizon is short.** It is `inventoryBudget / d` (1e-6), with the state drift inside d. A liquid-full
-   vessel's pressure moves K/P (about 40) times its inventory.
+   vessel's pressure moves K/P times its inventory: 33, measured (step 0) on live oil at 360 K and 25 MPa (40 assumed
+   before).
 3. **Renewal fails for every drifting certificate.** During replay the states stay at their base values
    (`IslandCertificate`: "States are the base states"). So the revalidating slice's own `stateChange`, measured
    from that stale start, is the drift of all k+1 intervals. That is about B = 1e-6, above tol. `Certificates.qualify`
-   then refuses and starts a fresh streak, and each horizon costs 3 solved intervals.
+   then refuses and starts a fresh streak, and each horizon costs 3 solved intervals. Measured (step 0): C 14 and D 149
+   intervals, then 3 solved; A and B never certify.
 
 **Proposal T1, recommended: drift goes into the horizon, and renewal reads the interval's own drift.**
 
@@ -42,16 +44,17 @@ the flow error is 6e-5 and the stale pressure is 2.5 kPa of 250 bar.
    most 0.01 % (2.5 kPa at 250 bar, 10 Pa at 1 atm), a stale temperature of at most 0.03 K, and flows within 0.01 %
    of the trend.
 
-**Effect (liquid-full, 1,000 bbl/d, 20 s intervals, K/P 40): intervals replayed, then solved, per horizon.**
+**Effect (liquid-full, 1.6 kg/s, 20 s intervals; measured (step 0) before T1, measured (T1 build) after):
+intervals replayed, then solved, per horizon.**
 
-| Case | Today | Share solved today | T1 | Share solved under T1 |
+| Case | Before T1 | Share solved | T1 | Share solved under T1 |
 |---|---|---|---|---|
 | A 4e5 m³ | every interval solved | 100 % | 9 replayed, then 1 solved (45 s) | 10 % |
-| B 2e6 m³ | every interval solved | 100 % | 46 replayed, then 1 solved (3.8 min) | 2.1 % |
-| C 2e7 m³ | 11 replayed, then 3 solved | 21 % | 468 replayed, then 1 solved (39 min) | 0.2 % |
-| D 2e8 m³ | 117 replayed, then 3 solved | 2.5 % | 4,688 replayed, then 1 solved (6.5 h) | 0.02 % |
+| B 2e6 m³ | every interval solved | 100 % | 49 replayed, then 1 solved (4.1 min) | 2.0 % |
+| C 2e7 m³ | 14 replayed, then 3 solved | 17.6 % | 499 replayed, then 1 solved (42 min) | 0.2 % |
+| D 2e8 m³ | 149 replayed, then 3 solved | 2.0 % | 4,993 replayed, then 1 solved (6.9 h) | 0.02 % |
 
-B_inv limits every T1 row. With B_inv at 1e-5, B_state limits instead: 23, 117, 1,171 and 11,718.
+B_inv limits every T1 row; with B_inv at 1e-5, B_state would: 29, 149, 1,494, 14,945 (derived from measured drifts).
 
 ## Scope
 
@@ -63,7 +66,8 @@ turnover (O2 of the review). A crude `GENERATOR` source gains nothing from T1, a
 1. Go-ahead for step 0, a probe that measures the drifts and the certify, replay and renew sequence before any
    build.
 2. Whether T1 is the form.
-3. B_state and B_flow: 1e-4 is recommended. 1e-5 makes B_state limit every case: A 2, B 11, C 117, D 1,171.
+3. B_state and B_flow: 1e-4 is recommended. 1e-5 makes B_state limit every case: A 2, B 14, C 149, D 1,494 (derived
+   from the measured drifts). Decided 2026-12-09: 1e-4, B_inv unchanged.
 4. B_inv: unchanged, or 1e-5.
 
 ## Options left out
@@ -71,7 +75,7 @@ turnover (O2 of the review). A crude `GENERATOR` source gains nothing from T1, a
 - **A slow vessel held as a boundary, restated past a pressure deadband.** It gives the same horizon as T1 with
   B_state set to the deadband. It needs a new node role and a vessel ledger booked as a boundary, and each
   restatement costs about 3 solved intervals.
-- **Raising `certificateStationaryTolerance`** (config maximum 1e-6). Case A stays refused (4.3e-6), and every
+- **Raising `certificateStationaryTolerance`** (config maximum 1e-6). Case A stays refused (3.35e-6, measured (step 0)), and every
   island's evidence gets looser.
 - **Longer intervals for slow islands.** The gain is at most 4× (5 to 20 s), and the cadence is the CPU
   governor's.

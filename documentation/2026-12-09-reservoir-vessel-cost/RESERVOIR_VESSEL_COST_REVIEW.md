@@ -8,10 +8,10 @@ crude reservoir, drained at the rate of a normal well. Nothing here is measured.
 
 **Expected behaviour (physics).** One well at 1,000 bbl/d (1.84e-3 m³/s of stock-tank oil, about 1.6 kg/s with
 its gas; normal range 100 to 10,000 bbl/d) drains the reservoir. Above the bubble point it is liquid-full, and its
-pressure falls at `dP/dt = q_v K / V`. Candidate K = 1 GPa, so K/P = 40 at 250 bar (range 14 to 56). Below the
+pressure falls at `dP/dt = q_v K / V`. K/P = 33 at 250 bar and 360 K, measured (step 0) (40 assumed before; range 14 to 56). Below the
 bubble point, gas expansion and gas leaving solution make the effective K/P about 1 to 3 (candidate). Liquid-full,
-the fall is 4.6 bar per process day for a single well's drainage volume (4e5 m³), 0.9 for a 2e6 m³ field, and 0.01
-for a 2e8 m³ giant. At time factor 4, the 2e6 m³ field takes 13.6 days of online play to fall 50 bar. Over a play
+the fall is 3.6 bar per process day for a single well's drainage volume (4e5 m³), 0.72 for a 2e6 m³ field, and
+0.0072 for a 2e8 m³ giant (measured (step 0)). At time factor 4, the 2e6 m³ field takes 17 days of online play to fall 50 bar. Over a play
 session, fields of 2e6 m³ and more act as constant-pressure sources.
 
 **What the code does (read).**
@@ -31,10 +31,10 @@ session, fields of 2e6 m³ and more act as constant-pressure sources.
 4. **The real cost is certification.** A certified island replays its last interval and does not solve. No finite
    node's T or P may move more than `certificateStationaryTolerance` (1e-7) per interval (`IslandCertificate`:
    "a node drifting at a constant rate is not stationary"). The pressure drift is `(q Δt / M) K/P`, so an island
-   certifies only above **`M_min = q Δt (K/P) / tol`**. At 1.6 kg/s and 20 s that is **V_min ≈ 1.7e7 m³
-   liquid-full** and **about 4e5 to 1.3e6 m³ with gas present**. Below V_min, an island that a fixed crude source
+   certifies only above **`M_min = q Δt (K/P) / tol`**. At 1.6 kg/s and 20 s that is **V_min ≈ 1.3e7 m³
+   liquid-full** (measured (step 0): the drift at 2e7 m³ is 6.69e-8) and **about 4e5 to 1.3e6 m³ with gas present**. Below V_min, an island that a fixed crude source
    would certify solves every interval, at least 3 steps per 5 s of play. Above it, the horizon is `1e-6 / (dP/P)`
-   intervals (11 at 2e7 m³, 117 at 2e8 m³, liquid-full), and each renewal costs 3 solved intervals: the replay's
+   intervals (14 at 2e7 m³, 149 at 2e8 m³, liquid-full, measured (step 0)), and each renewal costs 3 solved intervals: the replay's
    stale states read as drift (corrected in [SLOW_DRIFT_PLAN.md](SLOW_DRIFT_PLAN.md)). The interval in which gas first appears is refused once (a phase change).
 5. **The conservation audit goes blind.** `StepObservations.checkConservation` sums every non-fixed vessel's moles
    and `|U|`. It allows per component `1e-10 + 1e-8 × max(turnover, island moles)` mol, and for energy
@@ -69,15 +69,19 @@ session, fields of 2e6 m³ and more act as constant-pressure sources.
 
 ## Worked table (liquid-full)
 
-Inputs (candidate): q = 1.6 kg/s, live-oil density 750 kg/m³ (q_v = 2.13e-3 m³/s), P = 25 MPa, K/P = 40,
-Δt = 5 s cadence × factor 4 = 20 s (32 kg per interval), budget `certificateInventoryBudget` = 1e-6.
+Inputs: q = 1.6 kg/s, P = 25 MPa, Δt = 5 s cadence × factor 4 = 20 s (32 kg per interval), budget
+`certificateInventoryBudget` = 1e-6. Measured (step 0): live-oil density 799 kg/m³ (q_v = 2.0e-3 m³/s), K/P = 33, and
+every value in the table below the "Case" and "V" columns (the last two columns derived from the measured dP/P).
 
 | Case | V, m³ | M, kg | Δm/M per interval | dP/P per interval | Certifies (tol 1e-7) | Horizon, intervals | dP/dt, bar per process day | 50 bar fall, online days |
 |---|---|---|---|---|---|---|---|---|
-| A one well's drainage (40 acres, 15 m, φ 0.2, S_o 0.8) | 4e5 | 3.0e8 | 1.1e-7 | 4.3e-6 | no | – | 4.6 | 2.7 |
-| B small field | 2e6 | 1.5e9 | 2.1e-8 | 8.5e-7 | no | – | 0.92 | 13.6 |
-| C | 2e7 | 1.5e10 | 2.1e-9 | 8.5e-8 | yes, barely | 11 (55 s of play) | 0.092 | 136 |
-| D giant field (≈1.3 Bbbl) | 2e8 | 1.5e11 | 2.1e-10 | 8.5e-9 | yes | 117 (9.8 min) | 0.0092 | 3.7 years |
+| A one well's drainage (40 acres, 15 m, φ 0.2, S_o 0.8) | 4e5 | 3.20e8 | 1.00e-7 | 3.35e-6 | no | – | 3.6 | 3.5 |
+| B small field | 2e6 | 1.60e9 | 2.00e-8 | 6.69e-7 | no | – | 0.72 | 17 |
+| C | 2e7 | 1.60e10 | 2.00e-9 | 6.69e-8 | yes | 14 (70 s of play) | 0.072 | 173 |
+| D giant field (≈1.3 Bbbl) | 2e8 | 1.60e11 | 2.00e-10 | 6.69e-9 | yes | 149 (12.4 min) | 0.0072 | 4.7 years |
+
+Under T1 (measured, [SLOW_DRIFT_BUILD_REVIEW.md](SLOW_DRIFT_BUILD_REVIEW.md)) every case certifies: 9, 49, 499 and
+4,993 intervals, one solved interval per renewal.
 
 With gas present (K/P about 2), dP/P is 20 times smaller. B then certifies with a horizon of 23 intervals; A
 still does not (2.1e-7).
@@ -85,10 +89,10 @@ still does not (2.1e-7).
 V_min scales with each input:
 
 - × q: 100 to 10,000 bbl/d gives 0.1× to 10×.
-- × the cadence: the adaptive 1 to 20 s gives 3.4e6 to 6.8e7 m³ liquid-full.
-- × the time factor: 72 gives 3.1e8 m³.
+- × the cadence: the adaptive 1 to 20 s gives 2.7e6 to 5.4e7 m³ liquid-full (from the measured 1.3e7).
+- × the time factor: 72 gives 2.4e8 m³.
 - × K/P: 14 to 56 gives 0.35× to 1.4×.
-- ÷ the tolerance: its config ceiling 1e-6 gives 1.7e6 m³.
+- ÷ the tolerance: its config ceiling 1e-6 gives 1.3e6 m³.
 
 ## Findings
 
