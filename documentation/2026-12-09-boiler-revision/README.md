@@ -33,12 +33,20 @@ Status: planning, 2026-12-09, on `claude/boiler-revision` (from main `34fe76e29`
 | The one dimension | The shell's diameter; the length follows it |
 | The feeder's screen | An item screen with the player's inventory: fuel and ash slots, the firing, fuel left and ash-pit fill |
 | The ash | Fly ash up the stack as particulate; the rest as ash items at the ash port; a full ash pit stops the firing with an alarm |
+| The kettle's bundle | On the shell's bottom, as a real kettle (TEMA K): the cone flat at the bottom; the channel and its tube nozzles move down on every kettle, reboilers too |
+| The steam kettle's one dimension | The shell's diameter; the bundle is the shell over 1.6, the tubes follow |
+| A safety valve on a boiler or steam kettle | It lifts above its set and vents steam to its outlet pipe, or the air |
+| The liquid fuel buffer | One minute of rated firing, as the fired heaters' reserve |
 | Labels in every GUI ("Put text in 2 lines when you can, this applies to all gui") | Beside the box in two lines wherever they fit, wide ratio units broken at the slash; a label that needs three lines goes above its box alone, the rest of its group stays beside (replaces the kit's whole-group rule) |
 
 ## Documents
 
-(The plan follows.)
+- [BOILER_REVISION_PLAN.md](BOILER_REVISION_PLAN.md): the plan: what the code does today, the physics in numbers
+  (holdup, the valve's lift, ash, the fuel buffer), the design per item, formats, work packages, pitfalls, references.
 
 ## History
 
 - 2026-12-09: batch opened on the owner's review; four readings settled with the owner (table above).
+- 2026-12-09: three surveys (the equipment code, the solid fuel and item code, references and data); four more readings
+  settled with the owner (the kettle's bundle, its size, the valve's lift, the buffer); the plan written; the label
+  package started as thread `gui-two-line-labels`.
