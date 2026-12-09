@@ -93,6 +93,7 @@ public final class GuiPrototypes {
         else if (only.startsWith("process-equipment-overview-")) all = framed(ProcessEquipmentOverviewRender.sheets());
         else if (only.startsWith("cooling-overview-built")) all = framed(CoolingOverviewRender.sheets());
         else if (only.startsWith("furnace-overview-built")) all = framed(FurnaceOverviewRender.sheets());
+        else if (only.startsWith("boiler-overview-built")) all = framed(BoilerOverviewRender.sheets());
         else if (only.startsWith("equipment-constructor-heater-")) all = heaterConstructors();
         else if (only.startsWith("equipment-constructor-kettle-")) all = kettleConstructors();
         else if (only.startsWith("exchanger-overview")) all = exchangerOverviews();
@@ -132,6 +133,7 @@ public final class GuiPrototypes {
         out.addAll(framed(ProcessEquipmentOverviewRender.sheets()));
         out.addAll(framed(CoolingOverviewRender.sheets()));
         out.addAll(framed(FurnaceOverviewRender.sheets()));
+        out.addAll(framed(BoilerOverviewRender.sheets()));
         out.addAll(exchangerOverviews());
         out.addAll(OperationPrototypes.wall());
         out.add(titleStrip());
