@@ -1723,7 +1723,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     }
     private List<Column.Row> boilerRows(){
         var data=menu.clientData();var page=boilerPage();var units=boilerUnits();
-        var rows=new ArrayList<Column.Row>(BoilerColumn.rows(page,canEdit()&&boilerSets()!=null,boilerSwitching(),units,FluidDeviceScreen::tr));
+        var rows=new ArrayList<Column.Row>(BoilerColumn.rows(page,canEdit()&&boilerSets()!=null,boilerSwitching(),relief()&&data.controls().relief()>0,units,FluidDeviceScreen::tr));
         rows.addAll(VesselOverview.accessories(canEdit(),blanket()?data.controls().blanket():null,relief()?data.controls().relief():null,data.view().relief(),pressureUnit,flowRateUnit,FluidDeviceScreen::tr));
         var wall=deviceMeters().wall(FluidDeviceScreen::assemblyText);
         if(wall!=null)rows.add(DeviceColumn.integrity(wall,FluidDeviceScreen::tr));

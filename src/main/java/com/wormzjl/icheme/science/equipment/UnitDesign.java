@@ -301,9 +301,27 @@ public abstract class UnitDesign {
         return snap(Math.max(size, minSize(service)));
     }
 
-    /** {@link #step(double, int)} in service {@code service}. */
+    /**
+     * {@link #step(double, int)} in service {@code service}: the kind's own step (a still's pot list, a substation's, a
+     * machine's), held at {@link #minSize(EquipmentShape.Service)} from below.
+     */
     public double step(double size, int steps, EquipmentShape.Service service) {
-        return snap(size + steps * sizeStep(), service);
+        double next = step(size, steps), least = minSize(service);
+        return next < least - 1e-9 ? least : next;
+    }
+
+    /**
+     * Whether {@code shape} keeps its service's sizes (batch 2026-12-09-boiler-revision, final review item 6): a shell boiler's
+     * or a kettle's size from its service's least up, and the length a service with fixed proportions gives. Other kinds
+     * always do. The server refuses to build a shape that does not (a 0.42.0 draft: a 0.75 m steam kettle, a 3 m boiler).
+     */
+    public static boolean keepsServiceSizes(EquipmentShape shape) {
+        var kind = shape.kind();
+        if (kind != Kind.SHELL_BOILER && kind != Kind.KETTLE) return true;
+        var design = of(kind);
+        var in = kind == Kind.KETTLE ? shape.service() : EquipmentShape.Service.REBOILER;
+        if (shape.diameter() < design.minSize(in) - 1e-9) return false;
+        return !design.fixedProportions(in) || Math.abs(shape.tangentLength() - design.defaultLength(shape.diameter(), in)) < 1e-9;
     }
 
     /** The constructor's row for the support, or {@code null} where it is fixed ({@link #maxSupport()} 0). */

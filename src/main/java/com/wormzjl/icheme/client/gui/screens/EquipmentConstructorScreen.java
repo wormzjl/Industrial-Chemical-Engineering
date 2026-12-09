@@ -256,6 +256,7 @@ public final class EquipmentConstructorScreen extends Screen {
         nozzle = 0;
         paint = design.paint();
         bank = design.bank();towerBank=design.towerBank();
+        serviceSizes();
         fitConnections();
         layout = ShapeRasterizer.layout(design().shape(facing));
     }
@@ -507,7 +508,7 @@ public final class EquipmentConstructorScreen extends Screen {
         switch (what) {
             case "exchanger" -> {exchangerType=com.wormzjl.icheme.science.equipment.ExchangerType.valueOf(at);rebuildWidgets();}
             case "bypass" -> {exchangerBypass = ExchangerBypass.valueOf(at); rebuildWidgets();}
-            case "service" -> {service = EquipmentShape.Service.valueOf(at); followService(); rebuildWidgets();}
+            case "service" -> {service = EquipmentShape.Service.valueOf(at); followService(); rebuildWidgets(); refresh();}
             case "material" -> {material = com.wormzjl.icheme.science.integrity.Metallurgy.byName(at);rebuildWidgets();}
             case "still_heater" -> {still=still.withHeater(com.wormzjl.icheme.science.equipment.BatchStillOptions.Heater.valueOf(at));refresh();}
             case "still_condenser" -> {still=still.withCondenser(com.wormzjl.icheme.science.equipment.BatchStillOptions.Condenser.valueOf(at));refresh();}
@@ -821,6 +822,21 @@ public final class EquipmentConstructorScreen extends Screen {
         double least = design.snap(diameter, in);
         if (least != diameter) {diameter = least; if (!design.fixedProportions(in)) tangentLength = unitLength(kind, tangentLength);}
         if (design.fixedProportions(in) && !design.fixedProportions()) tangentLength = design.defaultLength(diameter, in);
+    }
+
+    /**
+     * A draft saved or imported before its service's sizes (batch 2026-12-09-boiler-revision, final review item 6; a 0.42.0
+     * 0.75 m steam kettle, a 3 m shell boiler): its size from the service's least up, and the length a service with fixed
+     * proportions gives, as {@link #followService} sets them ({@link UnitDesign#keepsServiceSizes}). Other kinds keep their draft.
+     */
+    private void serviceSizes() {
+        if (!form.designed() || form.kind() != EquipmentShape.Kind.SHELL_BOILER && form.kind() != EquipmentShape.Kind.KETTLE) return;
+        var kind = form.kind();
+        var design = UnitDesign.of(kind);
+        var in = serviceOf(kind);
+        boolean fixed = design.fixedProportions(in);
+        if (diameter < design.minSize(in) - 1e-9) diameter = design.snap(diameter, in);
+        if (fixed) tangentLength = design.defaultLength(diameter, in);
     }
 
     /** A unit's length (tubes, throws, radiant height or length) within its kind's range at the draft's size, on its step from the least (a compressor's throws even). */

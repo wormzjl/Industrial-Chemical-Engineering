@@ -37,6 +37,13 @@ public class BoilerColumnTest {
                 reading && fired ? 553.0 : null, 4.2, .07, 5e-5, List.of(), held);
     }
 
+    /** {@code page} with its safety valve's flow over the last cycle, kg/s. */
+    private static FluidView.Boiler relieving(FluidView.Boiler p, double flow) {
+        return new FluidView.Boiler(p.heater(), p.delivery(), p.set(), p.high(), p.tdsTarget(), p.on(), p.height(), p.levelSet(), p.pressure(),
+                p.temperature(), p.level(), p.steam(), p.feed(), p.blowdown(), p.firing(), p.tds(), p.hardness(), p.metalTemperature(),
+                p.scaleKg(), p.scaleLoad(), p.resistance(), p.alarms(), p.held(), p.inventory(), p.supply(), flow);
+    }
+
     private static List<Column.Row> setPoints(List<Column.Row> rows) {
         return ((Column.Group) rows.getFirst()).rows();
     }
@@ -87,8 +94,9 @@ public class BoilerColumnTest {
         var texts = new HeatControlColumnTest.Recording();
         for (var heater : List.of("SOLID", "FUEL", "ELECTRIC", "PROCESS"))
             for (boolean edit : new boolean[]{true, false}) {
-                var rows = BoilerColumn.rows(page(heater, true, new FluidView.BoilerHeld(10.1e5, 2500e-6)), edit, UNITS, texts);
-                var waitingRows = BoilerColumn.rows(page(heater, false, new FluidView.BoilerHeld(10.1e5, 2500e-6)), edit, UNITS, texts);
+                // A fitted safety valve: its flow published at the first cycle, its meter there before it.
+                var rows = BoilerColumn.rows(relieving(page(heater, true, new FluidView.BoilerHeld(10.1e5, 2500e-6)), .42), edit, null, true, UNITS, texts);
+                var waitingRows = BoilerColumn.rows(page(heater, false, new FluidView.BoilerHeld(10.1e5, 2500e-6)), edit, null, true, UNITS, texts);
                 String what = heater + (edit ? " editor" : " reader");
                 for (int width = 300; width <= 790; width += 7) {
                     int available = VesselOverview.layout(width, 254).readings().w() - ScrollView.BAR - 4;

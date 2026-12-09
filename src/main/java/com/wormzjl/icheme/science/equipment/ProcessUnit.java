@@ -3932,6 +3932,8 @@ public final class ProcessUnit {
             u.mesh.bar(new double[]{a + reach + .055, yv, z}, new double[]{a + reach + .055, yv + (wheel - .02) * DeterministicMath.cos(t), z + (wheel - .02) * DeterministicMath.sin(t)}, .02,
                     new double[]{1, 0, 0}, Material.STEELWORK);
         }
-        u.solids.add(span(new double[]{a - body, yv - body, z - body}, new double[]{a + reach + .07, yv + Math.max(body, wheel), z + Math.max(body, wheel)}));
+        // The handwheel reaches {@code wheel} every way round its stem: the box holds it below and in front as above and behind.
+        double around = Math.max(body, wheel);
+        u.solids.add(span(new double[]{a - body, yv - around, z - around}, new double[]{a + reach + .07, yv + around, z + around}));
     }
 }

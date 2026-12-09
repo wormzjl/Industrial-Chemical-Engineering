@@ -51,10 +51,15 @@ public final class BoilerColumn {
 
     /** As above, with {@code switching} the state a queued switch asks (null for none): its key shows as the current one. */
     public static List<Column.Row> rows(FluidView.Boiler page, boolean canEdit, @Nullable Boolean switching, Units u, HeatControlColumn.Texts t) {
+        return rows(page, canEdit, switching, page.relieving() != null, u, t);
+    }
+
+    /** As above, with {@code valve} whether a safety valve is fitted: its flow's meter stands from the first publication. */
+    public static List<Column.Row> rows(FluidView.Boiler page, boolean canEdit, @Nullable Boolean switching, boolean valve, Units u, HeatControlColumn.Texts t) {
         var rows = new ArrayList<Column.Row>();
         rows.add(controls(page, canEdit, switching, u, t));
         if (page.heater().equals("SOLID")) rows.add(fuel(page, canEdit, u, t));
-        rows.addAll(readings(page, u, t));
+        rows.addAll(readings(page, valve, u, t));
         return rows;
     }
 
@@ -86,6 +91,11 @@ public final class BoilerColumn {
 
     /** The Readings: the drum, its water, its flows and its scale, each a meter of the last publication ("—" before it). */
     public static List<Column.Row> readings(FluidView.Boiler page, Units u, HeatControlColumn.Texts t) {
+        return readings(page, page.relieving() != null, u, t);
+    }
+
+    /** As above, with {@code valve} whether a safety valve is fitted: its flow's meter reads "—" before the first cycle. */
+    public static List<Column.Row> readings(FluidView.Boiler page, boolean valve, Units u, HeatControlColumn.Texts t) {
         String p = u.pressureSymbol(), temperature = u.temperatureSymbol();
         var drum = new ArrayList<Column.Row>();
         drum.add(meter("drum_pressure", page.pressure() == null ? null : u.pressure(page.pressure()), p, t));
@@ -104,7 +114,7 @@ public final class BoilerColumn {
         if (fired(page)) flows.add(meter("firing", page.firing() == null ? null : u.number(page.firing() / 1000), "kW", t));
         var supply = page.supply();
         // A fitted safety valve's flow (batch 2026-12-09-boiler-revision, D4).
-        if (page.relieving() != null) flows.add(meter("relieving", u.flow(page.relieving()), u.flowSymbol(), t));
+        if (valve || page.relieving() != null) flows.add(meter("relieving", page.relieving() == null ? null : u.flow(page.relieving()), u.flowSymbol(), t));
         if (page.heater().equals("FUEL")) {
             flows.add(meter("fuel_flow", supply == null || supply.fuelFlow() == null ? null : u.flow(supply.fuelFlow()), u.flowSymbol(), t));
             // The burner's fuel buffer's fill (D9).

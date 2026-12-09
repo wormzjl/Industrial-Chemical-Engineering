@@ -441,7 +441,8 @@ public final class SizingPage {
             case ExchangerSizing.Size e -> {
                 group.add(new Column.Setting(KEY + "size/count", x.text("sizing.shells"), Integer.toString(e.shells()), "", hint, edits));
                 group.add(Door.entry(KEY + "size/shell", x.text("sizing.shell"), "m"));
-                group.add(Door.entry(KEY + "size/tubes", x.text("sizing.tubes"), "m"));
+                // A kettle in steam service has one dimension: its tubes follow its shell (D1).
+                if (!steam(x, id, e)) group.add(Door.entry(KEY + "size/tubes", x.text("sizing.tubes"), "m"));
             }
             case AirCoolerSizing.Size a -> {
                 group.add(new Column.Setting(KEY + "size/count", x.text("sizing.banks"), Integer.toString(a.banks()), "", hint, edits));
@@ -557,8 +558,29 @@ public final class SizingPage {
         return next - (next - least) % design.lengthStep();
     }
 
+    /** Whether {@code size} of unit {@code id} is a kettle in steam service (its door's, or a pumparound kettle). */
+    private static boolean steam(SheetContext x, String id, UnitSize size) {
+        return size instanceof ExchangerSizing.Size e && e.kettle() && SheetSizing.steamKettle(x.editor().sheet(), sized(x), id);
+    }
+
+    /** A steam kettle on its shell {@code shell}: from the least steam size up, its tubes the length its shell gives. */
+    private static ExchangerSizing.Size steamKettle(ExchangerSizing.Size e, double shell) {
+        var design = UnitDesign.of(EquipmentShape.Kind.KETTLE);
+        double next = design.snap(shell, EquipmentShape.Service.STEAM_GENERATOR);
+        return new ExchangerSizing.Size(true, e.shells(), next, design.defaultLength(next, EquipmentShape.Service.STEAM_GENERATOR), e.type());
+    }
+
     /** One constructor-style step, clamped to its range; length follows a changed main size. */
     static @Nullable UnitSize stepped(UnitSize size, String field, int by) {
+        return stepped(size, field, by, false);
+    }
+
+    /** As above; {@code steam}, a kettle in steam service: its shell steps on the steam sizes and its tubes follow. */
+    static @Nullable UnitSize stepped(UnitSize size, String field, int by, boolean steam) {
+        if (steam && size instanceof ExchangerSizing.Size e && e.kettle() && !field.equals("count")) {
+            if (!field.equals("shell")) return null;
+            return steamKettle(e, UnitDesign.of(EquipmentShape.Kind.KETTLE).step(e.shell(), by, EquipmentShape.Service.STEAM_GENERATOR));
+        }
         if (field.equals("count")) {
             int most = size instanceof ExchangerSizing.Size || size instanceof AirCoolerSizing.Size ? ColumnComponents.MAX_UNITS : Integer.MAX_VALUE;
             return resized(size, field, Math.clamp(size.count() + by, 1, most));
@@ -770,7 +792,9 @@ public final class SizingPage {
         }
         var size = size(x, id, sized);
         if (size == null) return;
-        var next = resized(size, key.substring(5), value);
+        UnitSize next;
+        if (steam(x, id, size)) next = key.equals("size/shell") ? steamKettle((ExchangerSizing.Size) size, value) : key.equals("size/tubes") ? null : resized(size, key.substring(5), value);
+        else next = resized(size, key.substring(5), value);
         if (next != null) keep(x, id, next, step);
     }
 
@@ -958,7 +982,7 @@ public final class SizingPage {
             int by = key.endsWith("+") ? 1 : -1;
             var column = x.editor().unit(id);
             if (size instanceof ColumnSizing.Size c && column != null) size = new ColumnSizing.Size(ColumnDoor.of(column.params()).diameter(), c.layout());
-            var next = stepped(size, field, by);
+            var next = stepped(size, field, by, steam(x, id, size));
             if (next instanceof ColumnSizing.Size c) typed(x, state, "size/diameter", c.diameter(), "step sizing diameter");
             else if (next != null) keep(x, id, next, null);
         }
