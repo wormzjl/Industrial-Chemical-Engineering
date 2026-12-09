@@ -268,7 +268,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
             public boolean blocked(long pot){return stillFuel.blocked(pot);}
         });
         // A solid fire's fly ash rises at its stack's or flue's top (batch 2026-12-09-boiler-revision D7); without releases it leaves the books alone.
-        stillFuel.fly((unit,kg)->{if(releases!=null)releases.ash(fireTop(unit),kg);});
+        stillFuel.fly((unit,kg)->{var top=releases==null?null:fireTop(unit);if(top!=null)releases.ash(top,kg);});
         // The shell boilers' heaters (steam generation batch, WP4): the solid grate's items from the boiler's slot, the burner's
         // burnt fuel to the releases (its SO2, premise F23), the elements on the electric stores.
         var boilerHeaters=new BoilerHeaters(boilers,topology,electric,model,heatingValues(catalog,model));
@@ -1031,9 +1031,9 @@ public final class FluidWorldAuthority implements AutoCloseable {
         if(level==null||!level.hasChunkAt(pos))return null;
         return level.getBlockEntity(pos) instanceof com.wormzjl.icheme.world.level.block.entity.EquipmentShellBlockEntity shell?shell:null;
     }
-    /** Where unit {@code unit}'s fly ash rises: its fire's top where its cell is loaded, else its registration's cell. */
+    /** Where unit {@code unit}'s fly ash rises: its fire's top where its cell is loaded, else its registration's cell; null for no registration. */
     private PhysicalFluidTopology.Position fireTop(long unit) {
-        var r=registrations().get(unit);if(r==null)throw new IllegalStateException("No registration "+unit);
+        var r=registrations().get(unit);if(r==null)return null;
         var p=r.device().position();var shell=fireCell(unit);var top=shell==null?null:shell.fireTop();
         return top==null?p:new PhysicalFluidTopology.Position(p.dimension(),top.getX(),top.getY(),top.getZ());
     }
