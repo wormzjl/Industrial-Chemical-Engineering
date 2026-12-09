@@ -11,9 +11,9 @@ reservoir, drained at a normal well's rate.
 - A vessel's volume adds nothing to a solve. A reservoir vessel costs one node, the same as a separator drum. A
   crude `GENERATOR` costs none.
 - Precision holds up to about 3e10 m³.
-- The cost is certification. A liquid-full vessel's pressure drifts by `(q Δt / M) K/P` per interval. Below
-  about 1.7e7 m³ (1,000 bbl/d, 20 s intervals), a through-flow island that a generator would certify must solve
-  every interval.
+- The cost is certification. A vessel's pressure drifts by `(q Δt / M) K/P` per interval. Below about 1.7e7 m³
+  liquid-full, or about 1e6 m³ with gas present (1,000 bbl/d, 20 s intervals), a through-flow island that a
+  generator would certify must solve every interval.
 - The conservation audit's bounds grow with the island's inventory, so a reservoir vessel blinds the audit.
 - Recommendation: O1, keep the source a generator. If depletion is wanted, use O3, a generator restated on a slow
   cycle.
