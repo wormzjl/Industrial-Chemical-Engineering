@@ -469,9 +469,16 @@ fuel left in h with one decimal, on the feeder and on both device pages; the doo
 - **Fuel left** on the device pages in h (`BoilerColumn`, `StillDoor`); the boiler test's coal at 2.31 GJ an item.
 - **Texts**: `en_us.json` only (the feeder's keys, Open feeder, the tour's still stop; Load, Take out and the two fuel
   messages removed). The still's tour anchor is `still_fuel:feeder`.
-- **Kit gap** (`Column.WRAP_GAP`, its own commit, the main thread's request): a labelled row whose label (or unit)
-  stands beside its box in two lines is at least two lines and 3 px high, so two such rows do not read as one block.
-  Compact rows grow from 20 to 23 px there; default rows (24 px) do not change. The feeder's own gap rows went.
+- **Label pitch** (`Column.BESIDE_PITCH`, its own commit, the main thread's ruling): a label beside its box in two
+  lines is drawn 9 px a line (vanilla chat's spacing), centred on the box: a 17 px block in a 20 px compact row, so a
+  label's own lines stand 1 px apart and two such labels in neighbouring rows 3 px apart. No row changes height and no
+  widget moves. It replaces a first try, a 3 px gap under such rows (`Column.WRAP_GAP`, 2f6b86070, reverted in
+  f9f174a8a): that grew the valve page to 342 px in a 338 px design view, the prime mover's speed page to 351 px, and
+  moved the constructor's keys when an offset's label changed its line count. The feeder's own gap rows went.
+- **Help tour** (`feeder.slots`, the main thread's request, in place of the exemption): the ? key left of the theme
+  key; four stops: the fuel slots and the lamp of the slot that burns next, the ash slots (take out only), the Fire
+  readings, the inventory. The slot groups and the inventory are frame places (`FeederLayout.tourFrame`), the readings
+  the door's group anchor. The tour sends nothing and takes the pointer while open, as on the other pages.
 
 ### Physics in numbers
 
@@ -486,9 +493,8 @@ fuel left in h with one decimal, on the feeder and on both device pages; the doo
 
 - `BoilerColumnTest`: Fuel left in h (24 coal items at 2.31 GJ and 12 MJ burning over 3.26 MW / 0.75: 3.5 h; was
   2.3 min at 24 MJ an item); the Fuel group's key is Open feeder.
-- The kit gap: compact door columns with two-line labels grow 3 px a row (column heights in the render tool: pump
-  467 to 485 px, converter 352 to 370, reservoir 262 to 271, psv 100 to 109, still pot 250 to 253). No widget changes
-  its column; every page that grew already scrolled at 464 by 254. `KitLayoutTest`: the fouling row 20 to 23 px.
+- The label pitch: a two-line label beside its box moves its second line up 1 px and the block down 1 px; no row,
+  widget or page height moves. `KitLayoutTest` checks the pitch, the centring and the 3 px between neighbours.
 - No solver, junction, facts or lane reference moved.
 
 ### Formats
@@ -509,14 +515,19 @@ fuel left in h with one decimal, on the feeder and on both device pages; the doo
   (test 512, holdGates 7, equipmentGates 16): 3246 tests, 2 failed and fixed (`ClientBoundaryTest`: the menu named the
   client's `FeederLayout`, now `FeederGeometry`; `HelpCoverageTest`: the feeder exempt from a tour, open to veto).
   `select --since a3f4272e1`: 234 lines (test 182, holdGates 1, equipmentGates 2), green.
+- The help tour: `ScreenToursTest.theFeedersTourStands` (every stop inside the door, before and with a view; the slot
+  groups and the inventory apart); `HelpCoverageTest` lists the feeder as toured.
+- Final runs, `select --since e1316b2be` (the kit gap, the tour, the documents): 489 PICK lines less the two language
+  tests, 2354 tests, 4 failed: the tour's texts over one sentence (fixed, e4c7ef1bd) and three gates the kit gap broke
+  (`DeviceColumnTest`, `MachineColumnTest`, `ConstructorColumnTest`; the gap reverted, the label pitch in its place).
+  `select --since baa388332` (the revert, the pitch, the feeder's rows): the same 489 lines, 2354 tests, green.
 - GameTests by name: still-feeder-menu, still-feeder, still-unloaded-fuel, shell-boiler-ports: 4/4 green (the first
   run crashed: a mock player's login sync; the test now uses a fake player).
 - Renders by eye: `tools/heat-gui-renders` `-Donly=feeder` (464 by 254, 320 by 240, before the first view), light and
-  dark; the kit gap before and after on the boiler, still, kettle, desalter and drum pages.
+  dark; the label pitch before and after on the fired boiler and desalter pages, the feeder with and without its gap rows.
 
 ### Follow-ups
 
-- The help tour: the feeder is exempt (a container screen); a tour of its own is a later choice.
 - The device pages' Fuel group still shows the first fuel slot's count, not all three slots'.
 - No dev-client check (none was started).
 
