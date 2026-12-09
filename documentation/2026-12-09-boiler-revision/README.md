@@ -107,3 +107,6 @@ Status: planning, 2026-12-09, on `claude/boiler-revision` (from main `34fe76e29`
   `schema-37-relief`), its outlet pipe or the air; a steam kettle's valve on its shell; P and L transmitters on shell
   boilers and steam kettles; the FUEL account a minute's buffer with LOW_FUEL; the firing limit replaced by an on/off
   switch (`icheme-42`); ShapeRasterizer plans a boiler's instruments. Open: the shell boilers' cable leg to the case (`BUILD_REVIEW.md`, Package C).
+- 2026-12-10: package C follow-up (the main thread's decisions): saved BOILER_LIMIT links dropped on load with a log; a
+  shell boiler's case on its saddle, or on its post with a trench at grade; every boiler shape's cable whole; the fuel
+  plan's lower branch tested (`BUILD_REVIEW.md`, Package C follow-up).
