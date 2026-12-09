@@ -338,6 +338,14 @@
       { "anchor": "status" }
     ]
   },
+  "feeder.slots": {
+    "stops": [
+      { "anchor": "fuel" },
+      { "anchor": "ash" },
+      { "anchor": "group:feeder.fire" },
+      { "anchor": "inventory" }
+    ]
+  },
   "substation.overview": {
     "show": "control/reserve",
     "stops": [

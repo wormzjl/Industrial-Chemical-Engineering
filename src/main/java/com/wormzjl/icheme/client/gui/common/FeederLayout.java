@@ -34,6 +34,22 @@ public final class FeederLayout {
     /** The burning item's two lines, under the slot groups. */
     public static final int BURNING_X = 12, BURNING_Y = TOP + 48;
 
+    /** The inventory's label, grid and hotbar: the tour's stop on the player's items. */
+    public static Rect inventoryArea() {
+        var first = inventory(0);
+        var last = hotbar(8);
+        return new Rect(first.x() - 2, INVENTORY - 2, last.right() - first.x() + 4, last.bottom() - INVENTORY + 4);
+    }
+
+    /** The help tour's frame anchors (screen-own px): the Fuel group with its lamp, the Ash group, the inventory. */
+    public static java.util.Map<String, Rect> tourFrame() {
+        var out = new java.util.LinkedHashMap<String, Rect>();
+        out.put("fuel", FUEL_GROUP);
+        out.put("ash", ASH_GROUP);
+        out.put("inventory", inventoryArea());
+        return out;
+    }
+
     /** The well of the menu's slot {@code index} ({@link FeederGeometry}). */
     public static Rect well(int index) {
         return new Rect(FeederGeometry.x(index), FeederGeometry.y(index), SLOT, SLOT);

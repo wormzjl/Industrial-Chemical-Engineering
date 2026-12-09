@@ -50,16 +50,13 @@ class HelpCoverageTest {
             Map.entry("PipelineToolScreen", java.util.Arrays.stream(PipelineToolMode.values()).map(ScreenTours::pipelineTool)
                     .collect(java.util.stream.Collectors.toSet())), Map.entry("VesselScreen", Set.of(ScreenTours.VESSEL)),
             Map.entry("MachineScreen", Set.of(ScreenTours.MACHINE)), Map.entry("SubstationScreen", Set.of(ScreenTours.SUBSTATION)),
+            Map.entry("FeederScreen", Set.of(ScreenTours.FEEDER)),
             Map.entry("AlarmBeaconScreen", Set.of(ScreenTours.ALARM_BEACON)),
             Map.entry("ControlPanelScreen", java.util.stream.Stream.concat(ScreenTours.CONTROL_PAGES.stream().map(ScreenTours::control), java.util.stream.Stream.of(ScreenTours.CONSOLE, ScreenTours.WALL))
                     .collect(java.util.stream.Collectors.toSet())),
             Map.entry("EquipmentConstructorScreen", java.util.Arrays.stream(ScreenTours.Constructor.values()).map(ScreenTours.Constructor::page).collect(java.util.stream.Collectors.toSet())));
-    /**
-     * The screens that need no tour: a film is itself the help, and its three keys (Back, Next, Close) are the film player's
-     * standard ones; the feeder (batch 2026-12-09-boiler-revision D8) is a game container screen, its slots moved as any
-     * chest's, its four readings each with its hover, and the still's tour stops at its Open feeder key.
-     */
-    static final Set<String> EXEMPT = Set.of("FilmScreen", "FeederScreen");
+    /** The screens that need no tour: a film is itself the help, and its three keys (Back, Next, Close) are the film player's standard ones. */
+    static final Set<String> EXEMPT = Set.of("FilmScreen");
 
     private static Set<String> simulatorPages() {
         var pages = new TreeSet<String>();

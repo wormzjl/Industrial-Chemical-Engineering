@@ -2,13 +2,17 @@ package com.wormzjl.icheme.client.gui.screens.inventory;
 
 import com.wormzjl.icheme.client.ClientConfig;
 import com.wormzjl.icheme.client.gui.common.FeederLayout;
+import com.wormzjl.icheme.client.gui.common.FluidGuiLayout;
+import com.wormzjl.icheme.client.gui.common.ScreenTours;
 import com.wormzjl.icheme.client.gui.common.TitleStrip;
+import com.wormzjl.icheme.client.gui.common.kit.DoorInput;
 import com.wormzjl.icheme.client.gui.common.kit.GuiCanvas;
 import com.wormzjl.icheme.client.gui.common.kit.KitDoor;
 import com.wormzjl.icheme.client.gui.common.kit.Palette;
 import com.wormzjl.icheme.client.gui.common.kit.Rect;
 import com.wormzjl.icheme.client.gui.common.kit.Skin;
 import com.wormzjl.icheme.client.gui.common.kit.SkinButton;
+import com.wormzjl.icheme.client.gui.tutorial.TourHost;
 import com.wormzjl.icheme.world.inventory.FeederMenu;
 import com.wormzjl.icheme.world.level.block.EquipmentStructure;
 import java.util.List;
@@ -28,6 +32,14 @@ import org.jetbrains.annotations.Nullable;
 public final class FeederScreen extends AbstractContainerScreen<FeederMenu> {
     private final KitDoor door = new KitDoor();
     private @Nullable String hovered;
+    /** The feeder's help tour, opened by the ? key left of the theme key. */
+    private final TourHost tour = new TourHost(() -> ScreenTours.FEEDER, this::anchor);
+
+    /** A tour's anchor on the screen: the title, the slot groups and the inventory ({@link FeederLayout#tourFrame}), else the Fire group. */
+    private @Nullable Rect anchor(String key, boolean reveal) {
+        if (key.equals("title")) return strip().plate().moved(leftPos, topPos);
+        return TourHost.resolve(FeederLayout.tourFrame().get(key), door, key, reveal, FeederScreen::fluid, leftPos, topPos);
+    }
 
     public FeederScreen(FeederMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, title);
@@ -48,7 +60,7 @@ public final class FeederScreen extends AbstractContainerScreen<FeederMenu> {
     }
 
     private TitleStrip.Strip strip() {
-        return TitleStrip.place(imageWidth, TitleStrip.KEY, title.getString(), GuiCanvas.measure(font));
+        return TitleStrip.placeKeys(imageWidth, 2, title.getString(), GuiCanvas.measure(font));
     }
 
     private String currentName() {
@@ -64,11 +76,14 @@ public final class FeederScreen extends AbstractContainerScreen<FeederMenu> {
         door.layout(new Rect(FeederLayout.READINGS_X, FeederLayout.TOP, FeederLayout.READINGS_WIDTH, FeederLayout.INVENTORY - FeederLayout.TOP),
                 FeederLayout.rows(FeederLayout.input(menu.view()), FeederScreen::fluid), m);
         String theme = fluid(ClientConfig.theme() == ClientConfig.Theme.DARK ? "theme.dark" : "theme.light");
-        addRenderableWidget(new SkinButton(leftPos + imageWidth - 10 - TitleStrip.KEY, topPos + TitleStrip.TOP, TitleStrip.KEY, TitleStrip.KEY,
-                Component.literal(theme), b -> {
+        var titleKeys = FluidGuiLayout.titleKeys(imageWidth, true);
+        var themeKey = titleKeys.get(0).moved(leftPos, topPos);
+        addRenderableWidget(new SkinButton(themeKey.x(), themeKey.y(), themeKey.w(), themeKey.h(), Component.literal(theme), b -> {
             ClientConfig.toggleTheme();
             rebuildWidgets();
         }, FeederScreen::skin)).icon(Skin.Icon.THEME).setTooltip(Tooltip.create(Component.literal(theme + "\n").append(Component.translatable("gui.icheme.fluid.theme.hint"))));
+        var help = tour.key(titleKeys.get(1).moved(leftPos, topPos), FeederScreen::skin);
+        if (help != null) addRenderableWidget(help);
         door.place(leftPos, topPos);
     }
 
@@ -76,9 +91,26 @@ public final class FeederScreen extends AbstractContainerScreen<FeederMenu> {
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         door.place(leftPos, topPos);
         hovered = null;
-        super.render(g, mouseX, mouseY, partialTick);
-        if (menu.getCarried().isEmpty() && hoveredSlot == null) KitDoor.hint(g, font, hovered, mouseX, mouseY);
-        renderTooltip(g, mouseX, mouseY);
+        // An open tour takes the pointer: the page under it shows no hover.
+        int px = tour.pointer(mouseX), py = tour.pointer(mouseY);
+        super.render(g, px, py, partialTick);
+        if (tour.isOpen() || menu.getCarried().isEmpty() && hoveredSlot == null) DoorInput.overlay(this, g, font, tour, hovered, mouseX, mouseY);
+        if (!tour.isOpen()) renderTooltip(g, px, py);
+    }
+
+    @Override
+    public boolean mouseClicked(double x, double y, int button) {
+        return DoorInput.press(this, font, tour, door, x, y, leftPos, topPos, button) || super.mouseClicked(x, y, button);
+    }
+
+    @Override
+    public boolean mouseScrolled(double x, double y, double horizontal, double vertical) {
+        return DoorInput.wheel(tour, door, x, y, leftPos, topPos, vertical) || super.mouseScrolled(x, y, horizontal, vertical);
+    }
+
+    @Override
+    public boolean keyPressed(int key, int scan, int modifiers) {
+        return tour.keyPressed(key) || super.keyPressed(key, scan, modifiers);
     }
 
     /** The door, the groups' frames and every slot's well, under the items the game draws. */

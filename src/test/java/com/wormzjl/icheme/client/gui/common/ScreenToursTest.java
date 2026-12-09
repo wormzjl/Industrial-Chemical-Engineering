@@ -392,6 +392,32 @@ public class ScreenToursTest {
         assertNull(ScreenTours.machineReference(Kind.CREATE_COUPLING));
     }
 
+    /** The feeder's fixed door, before the first view and with one: the title, the slot groups, the inventory, the Fire group. */
+    public static List<Variant> feeder(Measure m) {
+        var out = new ArrayList<Variant>();
+        var views = new LinkedHashMap<String, FeederLayout.Input>();
+        views.put("waiting", FeederLayout.Input.WAITING);
+        views.put("burning", FeederLayout.input(new com.wormzjl.icheme.runtime.fluid.FeederView(7, .62, 22000., .10, .074, "minecraft:coal", 0)));
+        for (var e : views.entrySet()) {
+            var frame = new LinkedHashMap<>(FeederLayout.tourFrame());
+            frame.put("title", TitleStrip.placeKeys(FeederLayout.WIDTH, 2, "Feeder", m).plate());
+            out.add(new Variant(e.getKey(), FeederLayout.WIDTH, FeederLayout.HEIGHT, frame, List.of(FeederLayout.place(e.getValue(), T, 0, 0, m)), FeederLayout.INVENTORY));
+        }
+        return out;
+    }
+
+    @Test
+    void theFeedersTourStands() {
+        stands(ScreenTours.FEEDER, List.of(feeder(M)));
+        for (var v : feeder(M))
+            for (var key : List.of("fuel", "ash", "inventory"))
+                for (var other : List.of("fuel", "ash", "inventory"))
+                    if (!key.equals(other)) {
+                        Rect a = v.at(key), b = v.at(other);
+                        assertFalse(a.x() < b.right() && b.x() < a.right() && a.y() < b.bottom() && b.y() < a.bottom(), key + " and " + other + " apart");
+                    }
+    }
+
     @Test
     void theSubstationsTourStands() {
         var sizes = new ArrayList<List<Variant>>();
