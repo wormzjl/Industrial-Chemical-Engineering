@@ -616,3 +616,39 @@ Every size offered in steam service clears the floor. The 1.2 m shell boiler sta
 - GameTests `shell-boiler`, `shell-boiler-ports`, `kettle-steam` and `kettle-steam-later`: all 4 pass.
 - The feed-timing defect traced above (inlet port islands run past the cycle tick) is not fixed. It waits for the main
   thread's answer. With the test's steady load it no longer shows.
+
+### The feed's first cycle: fixed (the main thread's decision, 2026-12-10)
+
+- **Fix.** `BoilerCut.inputThrough` now ends every boiler port island's slices at the unit's cycle ticks, inlets (feed,
+  fuel) as well as outlets, as `TowerCut` does. A plan then acts from its own cycle tick. Conservation is unchanged: the
+  bookings are what flowed, and the old plan's mass stops at the tick.
+- **The replay bound is left out.** I built a bound on the certified replay (`replayThrough`, `TowerCut`'s form, with a
+  helper shared with `TowerCut`), then took it out.
+  - It broke `KettleSteamTest.theTransitAndTheBathSurviveALoadWhicheverSideHasTheLowerId`: the duty differed by 1.2e-3
+    between the world that saved and the world that loaded, where the bound is 1e-5.
+  - The cause: `IslandCoordinator`'s certificate horizon (`target`, about line 668) and its `through` (about line 788)
+    read `coupling.replayThrough` but not `ports.replayThrough`. So the two worlds certified the feed island differently.
+  - Isolated: with the slice bound alone the test passes, and is closer than before (water 1.15e-9, duty 2.1e-6).
+- **What the left-out bound leaves open.** A certified feed island that something carries past the cycle tick (a save or
+  a view, mid-cycle) still books the old plan from the tick up to where it stands, if the next plan wakes it. A follow-up
+  could make the coordinator's horizon and `through` read `Ports.replayThrough`; `TowerCut` relies on the same bound.
+- **Proof.** New test `BoilerOperationTest.aFeedPlanStepComesWholeInItsFirstCycle`:
+  - The large drum stands with its steam valve shut (feed plan 0), then the valve steps to the design take, 0.710 kg/s.
+  - The plan at the step, 0.135 kg/s, is booked whole. So is the first full plan after it, 1.2648 kg/s (cycle 2:
+    1.26480 of 1.26480), and every plan after that.
+  - From cycle 16 the feed island certifies and replays 0.73792 while the plans move within the port deadband
+    (0.73829 to 0.73868 kg/s, up to 0.10 %). That is by design (`BoilerCut.woken`); the test allows two deadbands.
+- **Moved results.**
+  - Kettle GameTest, the start-up's level trace (m³, level 3.3278):
+    - Before: 3.3718, 3.2607, 3.2207, 3.2853, 3.3213; settled from cycle 12. Cycle 3's feed was 2.56 kg/s.
+    - After: 3.3654, 3.2570, 3.3195, 3.3143, 3.3229; settled from cycle 11. Cycle 3's feed is 6.48 kg/s, the whole plan.
+    - The lowest point rises from 0.107 to 0.071 m³ under the level. No alarm in any cycle, before or after.
+  - Gate 6: LEVEL_LOW at 3837 and BOIL_DRY at 7137, the same.
+  - `KettleSteamTest`'s load continuity: water 1.15e-9 and duty 2.1e-6 with the tubes' id lower (the test's comment
+    measured 5.4e-8 and 2e-6).
+- **Runs.**
+  - `select --since aad350d81`: no FULL line. 345 PICK lines on the final code (364 on the first form).
+    - test: 214 classes, 1488 tests. holdGates: 43 tests. equipmentGates: 35 tests. All green.
+  - The first form, with the replay bound, failed the load test above, and the step test on the deadband (fixed in the
+    test).
+  - GameTests `shell-boiler`, `shell-boiler-ports`, `kettle-steam` and `kettle-steam-later`: all 4 pass.
