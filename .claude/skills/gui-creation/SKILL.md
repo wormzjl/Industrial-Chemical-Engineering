@@ -113,7 +113,8 @@ mean two things, ask. When a fix changes what the player sees, or rests on an as
   break so (the vessel Overviews' 24 px, for kmol and /min in the tests' font). Every group of one column takes the
   same place.
 - Each label decides alone (owner, 2026-12-09): beside its box in two lines at most, words whole, where it fits; else
-  above its box, wrapped to the row, while the other labels of its group stay beside. Fit more labels beside by
+  above its box, wrapped to the row, while the other labels of its group stay beside. A label above its box right after
+  a label beside its box starts `Column.ABOVE_GAP` (4 px) lower, so it does not read as that label's third line. Fit more labels beside by
   widening the pane or reflowing the panes, never by shortening a label. A `Gauge` group keeps one rule for its bars:
   all its labels beside the bars, or all above, so the bars start at one x.
 - Buttons in a row share its width; where a text does not fit, every button of the row stacks to the full width.
