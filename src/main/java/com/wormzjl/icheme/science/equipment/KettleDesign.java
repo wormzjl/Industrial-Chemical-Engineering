@@ -76,16 +76,19 @@ final class KettleDesign extends UnitDesign {
         eccentricCone(u, a, yb, 1.05 * rb, ch1 + .1, y, rk, s0, n, Material.SHELL);
         u.mesh.prism(f, rk, s0, s1, n, Material.SHELL);
         u.mesh.head(f, rk, s1, dk / 4, n, Material.HEAD);
-        // Channel, cone and kettle collide as drawn and enclose their insides; the cone's solid is a cone on the kettle's
-        // axis round the eccentric one.
+        // Channel, cone and kettle collide as drawn and enclose their insides; the eccentric cone's solid is four rods along
+        // it, each round the cone's centre at its middle and as wide as the cone's wider end.
         var axis = new double[]{a, y, 0};
         var bundleAxis = new double[]{a, yb, 0};
-        double lift = y - yb;
         u.solids.add(Solid.rod(bundleAxis, 2, c0, ch1 + .1, joint, 0));
-        u.solids.add(Solid.cone(axis, 2, ch1 + .1, s0, 1.05 * rb + lift, rk, 0));
+        double cz0 = ch1 + .1;
+        for (int i = 0; i < 4; i++) {
+            double t0 = i / 4.0, t1 = (i + 1) / 4.0, tm = (t0 + t1) / 2, rr = 1.05 * rb + (rk - 1.05 * rb) * t1;
+            var centre = new double[]{a, yb + (y - yb) * tm, 0};
+            u.solids.add(Solid.rod(centre, 2, cz0 + (s0 - cz0) * t0, cz0 + (s0 - cz0) * t1, rr, 0));
+            u.volumes.add(Solid.rod(centre, 2, cz0 + (s0 + .02 - cz0) * t0, cz0 + (s0 + .02 - cz0) * t1, .94 * (1.05 * rb + (rk - 1.05 * rb) * t0), 0));
+        }
         u.solids.add(Solid.rod(axis, 2, s0, s1, rk, dk / 4));
-        u.volumes.add(Solid.rod(bundleAxis, 2, c0 + .1, ch1 + .1, .94 * rb, 0));
-        u.volumes.add(Solid.cone(axis, 2, ch1 + .1, s0 + .02, .94 * (1.05 * rb + lift), .94 * rk, 0));
         u.volumes.add(Solid.rod(axis, 2, s0 + .02, s1, .94 * rk, .9 * dk / 4));
         u.round(a, yb, c0, ch1 + .1, rb);
         u.round(a, y, s0, s1, rk);
@@ -148,15 +151,17 @@ final class KettleDesign extends UnitDesign {
 
     /**
      * A steam kettle's safety valve foot (batch 2026-12-09-boiler-revision, D4), in the box frame: on the kettle's top on its
-     * axis one row behind the steam outlet; null in reboiler service, or where that row leaves the shell.
+     * axis one row behind the steam outlet, or in front of it where the shell ends first (the shortest kettles); null in
+     * reboiler service, or where neither row lies on the shell.
      */
     public static double[] reliefFoot(EquipmentShape shape) {
         if (!shape.steamService()) return null;
-        double db = shape.diameter(), rb = db / 2, dk = UnitRatings.kettleShell(db), rk = dk / 2;
+        double db = shape.diameter(), dk = UnitRatings.kettleShell(db), rk = dk / 2;
         double channel = .5 * db + .2, zn = Math.ceil(.08 + channel / 2 - .5) + .5, ch1 = zn + channel / 2;
         double s0 = ch1 + .1 + Math.max(.3, .6 * (dk - db)), s1 = s0 + .9 * shape.tangentLength() + .3;
-        double row = Math.floor((s0 + s1) / 2) + 1.5;
-        if (row > s1 - .3) return null;
+        double steam = Math.floor((s0 + s1) / 2) + .5, row = steam + 1;
+        if (row > s1 - .3) row = steam - 1;
+        if (row < s0 + .3) return null;
         return shape.transform().point(new double[]{ProcessUnit.centre(rk), shape.support() + dk, row});
     }
 

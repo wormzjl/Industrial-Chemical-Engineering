@@ -34,7 +34,7 @@ import java.util.List;
  * An electric boiler takes FE at its service case's gland.
  *
  * <p>The body (references: Unical Trypass, Viessmann Vitomax 200-HS, Babcock Wanson SteamPack, Bosch UL-S): the shell in its
- * cladding between flat tube plates on two saddles on a channel skid; a manway on the top's axis; for a fired heater the
+ * cladding between flat tube plates on two saddles on the ground (no skid); a manway on the top's axis; for a fired heater the
  * front door with its bolt ring and hinge, a monoblock burner or a firing door, ash door and stoker, the rear smoke box and
  * a slender stack; for an electric heater the elements' terminal enclosure on the rear plate and no flue. A control
  * cabinet stands before the front.
@@ -163,15 +163,9 @@ public final class ShellBoilerDesign extends UnitDesign {
         u.fluidPoint = new double[]{a, y - r + .01, (z0 + z1) / 2};
 
         // L4: a fired boiler's rear smoke box over the rear plate and its stack; an electric one ends at its rear plate.
-        double back = z1 + plate, end = back + (heater.fired() ? smokeBox(d) : SMOKE_BOX);
-        // L1: the skid, two channels along the shell just outside the saddles' base plates, joined at its ends; behind the
-        // rear plate it carries the smoke box, or the elements' room. It starts under the front plate's door: the row
-        // before a solid fuel fired boiler's door stays free for the feeder's hopper and the ash spout's bin.
-        double rail = .8 * r + .13, front = z0 - plate, start = z0 - .9;
-        for (int s = -1; s <= 1; s += 2)
-            u.box(new double[]{a + s * rail - .07, 0, start}, new double[]{a + s * rail + .07, SKID, end}, Material.STEELWORK, true);
-        for (double z : new double[]{start, end - .14})
-            u.box(new double[]{a - rail + .07, 0, z}, new double[]{a + rail - .07, SKID - .04, z + .14}, Material.STEELWORK, true);
+        // L1: no skid (the owner, batch 2026-12-09-boiler-revision): the saddles stand on the ground, the smoke box and the
+        // elements' enclosure hang on the rear plate.
+        double back = z1 + plate, front = z0 - plate;
         // The furnace tube's mouth, low on the front plate.
         double furnace = y - .3 * r;
         switch (heater) {
@@ -242,10 +236,10 @@ public final class ShellBoilerDesign extends UnitDesign {
         u.solids.add(ProcessUnit.span(new double[]{a - body, yv - body, z - body}, new double[]{a + reach + .07, yv + Math.max(body, wheel), z + Math.max(body, wheel)}));
     }
 
-    /** The skid's height, m. */
-    static final double SKID = .2;
+    /** The control cabinet's plinth, m. */
+    static final double PLINTH = .2;
 
-    /** The least depth of the smoke box behind the rear plate, and the electric boiler's skid behind it, m. */
+    /** The least depth of the smoke box behind the rear plate, m. */
     static final double SMOKE_BOX = .6;
 
     /** The rear smoke box's depth behind the rear plate, m: room for the stack's breeching on its top. */
@@ -392,8 +386,8 @@ public final class ShellBoilerDesign extends UnitDesign {
     /** The control cabinet on the ground, its right side at x {@code right}, its back on the face at {@code face}, its door forward. */
     private static void cabinet(ProcessUnit u, double right, double face, double d) {
         double width = Math.min(.7, .25 + .12 * d), depth = Math.min(.3, face - .12);
-        double[] lo = {right - width, SKID, face - depth}, hi = {right, SKID + .9 + .15 * d, face};
-        u.box(new double[]{lo[0] + .03, 0, lo[2] + .03}, new double[]{hi[0] - .03, SKID, hi[2] - .03}, Material.STEELWORK, true);
+        double[] lo = {right - width, PLINTH, face - depth}, hi = {right, PLINTH + .9 + .15 * d, face};
+        u.box(new double[]{lo[0] + .03, 0, lo[2] + .03}, new double[]{hi[0] - .03, PLINTH, hi[2] - .03}, Material.STEELWORK, true);
         u.mesh.box(lo, hi, Mesh.ALL_FACES, Material.CABINET, 4, Material.CABINET_DOOR);
         u.solids.add(Solid.box(lo.clone(), hi.clone()));
     }
