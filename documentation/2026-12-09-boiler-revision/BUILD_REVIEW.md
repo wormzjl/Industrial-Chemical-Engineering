@@ -682,6 +682,7 @@ limit %", "add a on/off switch".
 - `ControlOutputsTest`, `ControlPlansTest`, `ControlSystemTest`: no BOILER_LIMIT. `BoilerColumnTest`: the switch where the
   limit stood. `BoilerSetsTest`: the switch. Protocol `icheme-41` → `icheme-42` (`EquipmentNetworkCodecTest`,
   `FluidPacketCodecTest`).
+- `EquipmentLayoutGoldenTest` green with the probes: no layout row moved.
 - `S_cap` of a boiler saved under a limit below 1 rises to the rating's; the feed and blowdown bounds with it.
 - No solver, junction or lane reference moved.
 

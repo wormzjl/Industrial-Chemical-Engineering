@@ -96,4 +96,4 @@ Status: planning, 2026-12-09, on `claude/boiler-revision` (from main `34fe76e29`
   `claude/boiler-c-relief-buffer`): the lift to RELIEF, the fifth account (facts schema 37 appended, corpus image
   `schema-37-relief`), its outlet pipe or the air; a steam kettle's valve on its shell; P and L transmitters on shell
   boilers and steam kettles; the FUEL account a minute's buffer with LOW_FUEL; the firing limit replaced by an on/off
-  switch (`icheme-42`). Open: the ShapeRasterizer line, the shell boilers' cable leg to the case (`BUILD_REVIEW.md`, Package C).
+  switch (`icheme-42`); ShapeRasterizer plans a boiler's instruments. Open: the shell boilers' cable leg to the case (`BUILD_REVIEW.md`, Package C).
