@@ -309,10 +309,15 @@ public final class BoilerCut implements IslandCoordinator.Ports {
     @Override public com.wormzjl.icheme.science.fluid.network.ExchangerRelay.Read heatRead(long side,long partner,long start,double seconds,double transit) {
         return operation.kettles().read(side,partner,start,operation);
     }
-    /** An outlet port island's slices end at its unit's cycle ticks (as a desalter's). */
+    /**
+     * Every port island's slices end at its unit's cycle ticks (as a cooling tower's): an outlet's then plans on that cycle's
+     * credit, and an inlet's takes the plan the cycle made from the cycle's tick on. An inlet's slice once ran past the tick on
+     * the plan before it, and the feed a level step asked came 0 to 80 ticks late in a 100-tick cycle (batch
+     * 2026-12-09-boiler-revision, BUILD_REVIEW.md: 1.01 of 2.74 kg/s booked).
+     */
     @Override public long inputThrough(long island,PassiveNetwork graph,long committed) {
         long through=Long.MAX_VALUE;
-        for(var node:graph.reservoirs()){var p=mine(node.id());if(p!=null&&p.generator())through=Math.min(through,BoilerOperation.cycleAfter(p.boiler,committed));}
+        for(var node:graph.reservoirs()){var p=mine(node.id());if(p!=null)through=Math.min(through,BoilerOperation.cycleAfter(p.boiler,committed));}
         return through;
     }
     @Override public Map<Long,PortPlan> plans(long island,PassiveNetwork graph,IslandClock.Slice slice) {

@@ -528,6 +528,49 @@ class BoilerOperationTest {
     }
 
     /**
+     * A plan holds from its own cycle tick (batch 2026-12-09-boiler-revision, BUILD_REVIEW.md, the feed's first cycle): the
+     * feed island's slices end at the boiler's cycle ticks, so the feed booked at each cycle is the plan the cycle before made,
+     * times the cycle. The drum stands at its level with its steam valve shut, its feed plan near 0, until the valve steps to
+     * the design take: the first plan after the step, F, comes whole in its first cycle, and so does every plan after it. An
+     * inlet island's slice once ran up to 80 of the cycle's 100 ticks on the plan before (1.01 of 2.74 kg/s booked). A plan
+     * within the port deadband (0.1 %) of the rate a certified island read leaves it on its certified rate, by design.
+     */
+    @Test
+    void aFeedPlanStepComesWholeInItsFirstCycle() {
+        var w0 = new EventPathWorld();
+        double design = capacity(w0) / 1.2;
+        var rig = rig(LARGE, 0, Set.of(), true, TDS, 2000e-6);
+        var w = rig.w;
+        w.runTo(4000);
+        take(rig, design);
+        long from = w.ledger.onlineTick(), last = w.boilers.operation().nextCycle(rig.id);
+        double plan = w.boilers.operation().inletPlan(rig.id, BoilerCut.Nozzle.FEEDWATER), before = plan, step = Double.NaN, worst = 0;
+        int cycles = 0;
+        var trace = new StringBuilder();var plans = new ArrayList<Double>();var booked = new ArrayList<Double>();
+        while (w.ledger.onlineTick() < from + 20L * BoilerOperation.CYCLE_TICKS) {
+            w.tick();
+            long cycle = w.boilers.operation().nextCycle(rig.id);
+            if (cycle == last) continue;
+            last = cycle;
+            double delivered = rig.reading().feed();
+            if (Double.isNaN(step) && plan > .5 * design) step = plan;
+            worst = Math.max(worst, Math.abs(delivered - plan) / Math.max(plan, 1e-9));
+            Long feedIsland = w.registry.portOwner(BoilerCut.identity(rig.id, BoilerCut.Nozzle.FEEDWATER, true));
+            trace.append(String.format(Locale.ROOT, " %d:%.5f/%.5f%s", cycles, plan, delivered, feedIsland != null && w.coordinator.certified(feedIsland) ? "c" : ""));
+            plans.add(plan);booked.add(delivered);
+            plan = w.boilers.operation().inletPlan(rig.id, BoilerCut.Nozzle.FEEDWATER);
+            cycles++;
+        }
+        System.out.println("BOILER_FEED_STEP before=" + before + " first=" + step + " design=" + design + " worst=" + worst + " plan/booked:" + trace + " " + line(rig));
+        // A certified island replays its certified rate while each plan stands within the port deadband of the rate it last
+        // read (BoilerCut#woken), so at a steady load the booked feed may stand up to two deadbands off the plan.
+        for (int k = 0; k < plans.size(); k++)
+            assertEquals(plans.get(k), booked.get(k), 2 * BoilerCut.DEADBAND * Math.max(plans.get(k), booked.get(k)) + 1e-9, "cycle " + k + ": the feed booked is the plan in force over the cycle");
+        assertTrue(before < .05 * design, "the feed plan near 0 with the valve shut: " + before);
+        assertTrue(step > .5 * design, "a plan of the design take after the step: " + step);
+    }
+
+    /**
      * The level law at a steady load: the feed pairs the level's change with the feed that moved it, so after the start it
      * follows the steam and blowdown out with no alternation. Over 100 cycles the mean feed is the mean outflow within 3 %
      * and successive feeds do not swing about their mean (the lag-1 correlation of their deviations above −0.5; paired with
