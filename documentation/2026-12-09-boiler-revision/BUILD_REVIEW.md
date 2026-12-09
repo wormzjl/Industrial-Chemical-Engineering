@@ -824,12 +824,19 @@ limit %", "add a on/off switch".
 
 - `BuiltInInputsTest`: a FUEL boiler's channels 15 → 16 (`alarm_low_fuel`).
 - `BoilerOperationTest.theBurnerBurnsOnlyWhatItsFiringAsks`: the plan law assertion now asks the account back at its
-  buffer: 2.843 kg against 2.822 kg (bound 5 %). Its "fuel stays on the account" and the methane closure stand.
+  buffer: 2.843 kg against 2.822 kg (bound 5 %). Its "fuel stays on the account" and the methane closure stand. After
+  A's fix (port islands end at the cycle ticks) the line brings the plan exactly: the account never stands over its
+  buffer after the step (3.041 kg before the first burn, 2.806 kg after, buffer 2.822 kg; last 2.8207 kg), so no plan
+  falls below the firing's fuel. Its check "the plan asks less than the firing's fuel" (the overrun's) is now "the plan
+  asks at least the firing's fuel while the account stands under its buffer".
 - `BoilerOperationTest.aLoadRebuildsTheLastFuelsHeatFromItsAccount`: the next fuel plan was 0 in both worlds (the old law,
   the firing's fuel less the account over one cycle, clamped); now 0.0410712 against 0.0410731 kg/s (the loaded island's
   first slice books 1.2e-4 kg more of 3 kg); bound 1e-9 → 1e-4 relative.
 - Corpus images `schema-37-boilers`, `-boiler-slot`, `-feeder`, `-internals`, `-towers`: the boiler reads `on=true` where it
-  read `limit=0.9` (saved 0.9, now on).
+  read `limit=0.9` (saved 0.9, now on). The images' bytes are unchanged; only the expected reading of the boiler's spec
+  moved, in the field's place (`schema-37-towers` came from main: its boiler 152, a FUEL drum, `limit\=0.9]` →
+  `on\=true]`, nothing else). It is the read-back of a fact under the owner's switch rule (a saved share above 0 reads
+  on), not recomputed state.
 - `ControlOutputsTest`, `ControlPlansTest`, `ControlSystemTest`: no BOILER_LIMIT. `BoilerColumnTest`: the switch where the
   limit stood. `BoilerSetsTest`: the switch. Protocol `icheme-41` → `icheme-42` (`EquipmentNetworkCodecTest`,
   `FluidPacketCodecTest`).

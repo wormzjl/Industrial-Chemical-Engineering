@@ -1197,8 +1197,9 @@ class BoilerOperationTest {
     /**
      * The burner burns what its firing asks (review F6): a fuel drum at full fire (its header taking S_cap) whose header then
      * takes 10 %. Each cycle's burn gives at most the heat its firing asked; fuel the island brought beyond it stays on the
-     * account, and the fuel plan asks the firing's fuel less what the account holds over its buffer (D9: plus what it lacks,
-     * over a minute). Over the 30 cycles after the step the
+     * account, and the fuel plan asks the firing's fuel plus what the account lacks of its buffer, over a minute (D9; with the
+     * port islands ending at the cycle ticks the line brings the plan exactly, so the account never stands over its buffer
+     * after the step and no plan falls below the firing's fuel). Over the 30 cycles after the step the
      * methane closes (what the account held, plus what the line brought, is what burnt plus what it holds) and the heat given
      * is 0.85 times methane's heating value times the mass burnt.
      */
@@ -1234,8 +1235,8 @@ class BoilerOperationTest {
         double held0 = w.ledger.boiler(rig.id).held(BoilerCut.Nozzle.FUEL).account().moles()[im], destroyed0 = w.ledger.snapshot().destroyed().moles()[im];
         take(rig, .1 * cap);
         int first = gives.size();
-        double leftover = 0, worst = 0;
-        boolean lessHeld = false;
+        double leftover = 0, worst = 0, buffer0 = h.heaters().buffer(rig.id, FluidDeviceSpec.Heater.FUEL, RATING);
+        boolean covered = true;
         while (w.ledger.onlineTick() < 6000 + 30L * BoilerOperation.CYCLE_TICKS) {
             w.tick();
             bookings.read(rig);
@@ -1245,7 +1246,7 @@ class BoilerOperationTest {
             gave += g[2];
             worst = Math.max(worst, (g[2] - g[1]) / g[1]);
             leftover = Math.max(leftover, g[4]);
-            if (g[6] > 0 && g[5] < g[6] * (1 - 1e-9)) lessHeld = true;
+            if (g[4] < buffer0 && g[5] < g[6] * (1 - 1e-9)) covered = false;
         }
         // D9: the plan returns the account to its buffer over a minute.
         double buffer = h.heaters().buffer(rig.id, FluidDeviceSpec.Heater.FUEL, RATING), last = account(rig, BoilerCut.Nozzle.FUEL);
@@ -1254,12 +1255,12 @@ class BoilerOperationTest {
         double heat = h.heaters().fuel.heat(rig.id);
         var g0 = gives.get(first);
         System.out.println("BOILER_BURN full firing=" + full.firing() + " first after the step: wanted=" + g0[1] + " gave=" + g0[2] + " account " + g0[3] + " -> " + g0[4]
-                + " kg; gives=" + (gives.size() - first) + " worst=" + worst + " leftover=" + leftover + " lessHeld=" + lessHeld
+                + " kg; gives=" + (gives.size() - first) + " worst=" + worst + " leftover=" + leftover + " covered=" + covered
                 + " buffer=" + buffer + " last=" + last + " held0=" + held0 + " brought=" + brought + " burnt=" + burnt + " held=" + held + " gave=" + gave + " " + line(rig));
         assertTrue(full.firing() > .9 * RATING, "full fire before the step: " + full.firing());
         assertTrue(worst <= 1e-12, "no burn gives more heat than its firing asked: " + worst);
         assertTrue(leftover > BoilerCut.TRACE_KG, "fuel stays on the account after a burn: " + leftover);
-        assertTrue(lessHeld, "the fuel plan asks the firing's fuel less what the account holds over its buffer");
+        assertTrue(covered, "the fuel plan asks at least the firing's fuel while the account stands under its buffer");
         assertEquals(buffer, last, .05 * buffer, "the fuel plan returns the account to its buffer");
         assertEquals(held0 + brought, burnt + held, 1e-9 * (held0 + brought), "the methane closes");
         assertEquals(.85 * heat * burnt * mw, gave, 1e-9 * gave, "the heat given is 0.85 of the heating value of the mass burnt");
