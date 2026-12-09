@@ -46,6 +46,7 @@ Status: planning, 2026-12-09, on `claude/boiler-revision` (from main `34fe76e29`
 | Protocol number | `icheme-42` on the batch branch only, no reservation commit on main ("No, branch only") |
 | The low-water margins (the kettle's BOIL_DRY on a load step) | "D: real minimum margins": low-low at least 50 mm and 0.03 D over the top tubes, the level at least 100 mm and 0.05 D over low-low; steam service starts at the 1.25 m kettle shell (main thread's choice, open to veto: a 0.75 m shell leaves 94 mm of steam space) |
 | The boiler's control | The firing holds the drum pressure set (as built), up to the rating: the firing limit % is removed ("remove that limit %") and an on/off switch added ("add a on/off switch") |
+| The merge to main | "merge this as 0.42.1 when done": when every package, the review and the merge preparation are done; no push |
 
 ## Documents
 
