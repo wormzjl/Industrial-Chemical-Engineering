@@ -263,11 +263,16 @@ public final class FluidWorldAuthority implements AutoCloseable {
             return com.wormzjl.icheme.runtime.ProcessSolveServices.submitStill(server,request,new com.wormzjl.icheme.runtime.ProcessSolveJobs.StillCommand(job,runtime.coordinator().model(island))).accepted();
         });
         stillFuel.restore();
-        stills.fuel(stillFuel::burn);
+        stills.fuel(new Stills.Fuel(){
+            public double take(long pot){return stillFuel.burn(pot);}
+            public boolean blocked(long pot){return stillFuel.blocked(pot);}
+        });
+        // A solid fire's fly ash rises at its stack's or flue's top (batch 2026-12-09-boiler-revision D7); without releases it leaves the books alone.
+        stillFuel.fly((unit,kg)->{if(releases!=null)releases.ash(fireTop(unit),kg);});
         // The shell boilers' heaters (steam generation batch, WP4): the solid grate's items from the boiler's slot, the burner's
         // burnt fuel to the releases (its SO2, premise F23), the elements on the electric stores.
         var boilerHeaters=new BoilerHeaters(boilers,topology,electric,model,heatingValues(catalog,model));
-        boilerHeaters.items(stillFuel::burn);
+        boilerHeaters.items(stillFuel::burn,stillFuel::blocked);
         boilerHeaters.releases(releases,formulas(catalog,model),model.tagModel());
         boilers.operation().heat(boilerHeaters);
         // The data network's firing and reflux setpoints (owner decision O1): the control service's last cadence.
@@ -1015,6 +1020,42 @@ public final class FluidWorldAuthority implements AutoCloseable {
     }
     /** Shared by hoppers, the still menu, dismantling and the engine's fire. */
     public net.neoforged.neoforge.items.IItemHandler stillFuel(long pot){owned();return stillFuel.slot(pot);}
+    /** A solid fire's feeder inlet (D7): its fuel slots, insert only, fuel items only; null for a unit with none. */
+    public net.neoforged.neoforge.items.IItemHandler stillInlet(long pot){owned();return stillFuel.inlet(pot);}
+    /** A solid fire's ash outlet (D7): its ash slots, extract only; null for a unit with none. */
+    public net.neoforged.neoforge.items.IItemHandler stillAsh(long pot){owned();return stillFuel.ashOutlet(pot);}
+    /** The shell cell holding unit {@code unit}'s registration where its chunk is loaded; null otherwise (nothing is loaded for it). */
+    private com.wormzjl.icheme.world.level.block.entity.EquipmentShellBlockEntity fireCell(long unit) {
+        var r=registrations().get(unit);if(r==null)return null;
+        var p=r.device().position();var level=server.getLevel(dimension(p.dimension()));var pos=new BlockPos(p.x(),p.y(),p.z());
+        if(level==null||!level.hasChunkAt(pos))return null;
+        return level.getBlockEntity(pos) instanceof com.wormzjl.icheme.world.level.block.entity.EquipmentShellBlockEntity shell?shell:null;
+    }
+    /** Where unit {@code unit}'s fly ash rises: its fire's top where its cell is loaded, else its registration's cell. */
+    private PhysicalFluidTopology.Position fireTop(long unit) {
+        var r=registrations().get(unit);if(r==null)throw new IllegalStateException("No registration "+unit);
+        var p=r.device().position();var shell=fireCell(unit);var top=shell==null?null:shell.fireTop();
+        return top==null?p:new PhysicalFluidTopology.Position(p.dimension(),top.getX(),top.getY(),top.getZ());
+    }
+    /**
+     * Each loaded solid fire's ash items move into the item handler in front of its ash outlet (a hopper, chest, chute or belt)
+     * as far as it takes them (D7), every engine cycle, firing or not: a full pit empties into a container placed later. A
+     * move wakes the unit ({@link #stillFuelChanged}). Never loads a chunk.
+     */
+    private void pushAsh() {
+        var units=new ArrayList<Long>();
+        for(var u:topology.stills().values())if(u.heater()==com.wormzjl.icheme.science.plant.still.BatchStill.Heater.SOLID)units.add(u.id());
+        units.addAll(topology.boilers().keySet());
+        for(long unit:units) {
+            var shell=fireCell(unit);var shape=shell==null?null:shell.shape();var origin=shell==null?null:shell.origin();
+            var port=shape==null?null:com.wormzjl.icheme.science.equipment.ShapeRasterizer.ashOutlet(shape);
+            if(port==null||origin==null||!(shell.getLevel() instanceof net.minecraft.server.level.ServerLevel level))continue;
+            var target=origin.offset(port.cell().x()+port.dx(),port.cell().y()+port.dy(),port.cell().z()+port.dz());
+            if(!level.hasChunkAt(target))continue;
+            var handler=level.getCapability(net.neoforged.neoforge.capabilities.Capabilities.ItemHandler.BLOCK,target,net.minecraft.core.Direction.fromDelta(-port.dx(),-port.dy(),-port.dz()));
+            if(handler!=null)stillFuel.push(unit,handler);
+        }
+    }
 
     /** The pressure a still's DISTILLATE and VENT generators stand at, Pa: a short liquid head over the atmosphere (an owner option, BATCH_STILL_ENGINE.md). */
     public static final double STILL_OUTLET_PRESSURE=150000;
@@ -1288,7 +1329,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
             placed.add(moved);if(moved!=record)edits.add(new WorldTopologyLedger.Edit(ids[k],moved));
         }
         if(!edits.isEmpty())submit(edits,next);
-        topology.still(new StillUnit(pot,water,ids[0],ids[1],ids[2],design.volume(),design.heater(),design.condenser(),design.stages(),u.head(),u.venting(),u.burning(),u.firing(),u.reflux(),u.heated(),u.condensed(),u.fuelStack()));
+        topology.still(new StillUnit(pot,water,ids[0],ids[1],ids[2],design.volume(),design.heater(),design.condenser(),design.stages(),u.head(),u.venting(),u.burning(),u.firing(),u.reflux(),u.heated(),u.condensed(),u.slots(),null,null));
         stills.refresh();
         return placed;
     }
@@ -2320,6 +2361,8 @@ public final class FluidWorldAuthority implements AutoCloseable {
         // A stopped column's repair and cleaning (WP8): queued engine events on its unit's facts; nothing moves an island.
         if(columns.hasEvents()&&propertyHold==null)columns.apply();
         instruments.tick(topology.onlineTick());
+        // The solid fires' ash leaves at their ash outlets once a cycle (batch 2026-12-09-boiler-revision D7): an item move, no process state.
+        if(topology.onlineTick()%Stills.CYCLE_TICKS==0)pushAsh();
         // Every 100 ticks each loaded motor is bound again (code base review R24, owner option A: kept). The pass does more than
         // a first bind: it puts the motor's data port back on a cell a structure refresh replaced, and refreshes the port after
         // a wiring change (ControlHosts.bindMotor, DataPorts.refresh): binding on chunk load and on unit creation would miss

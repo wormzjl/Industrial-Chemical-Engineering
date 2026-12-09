@@ -803,6 +803,38 @@ class BoilerOperationTest {
     }
 
     /**
+     * ASH_FULL (batch 2026-12-09-boiler-revision D7): a solid boiler whose slots hold fuel but whose ash pit refuses the next
+     * take ({@code StillFuelInventory.blocked}) fires nothing and raises ASH_FULL, not NO_FUEL; once the pit takes ash again
+     * the grate takes its items and the alarm clears.
+     */
+    @Test
+    void aFullAshPitRaisesAshFullNotNoFuel() {
+        var w0 = new EventPathWorld();
+        double cap = capacity(w0);
+        var h = heated(LARGE, .5 * cap, Set.of(), FluidDeviceSpec.Heater.SOLID, false);
+        var rig = h.rig();
+        boolean[] full = {true};
+        int[] items = {0};
+        h.heaters().items(unit -> {
+            if (full[0]) return 0;
+            items[0]++;
+            return COAL_ITEM;
+        }, unit -> full[0]);
+        rig.w.runTo(4000);
+        var a = rig.w.boilers.operation().alarms(rig.id);
+        System.out.println("BOILER_ASH_FULL alarms=" + a + " " + line(rig));
+        assertTrue(a.contains(EquipmentAlarm.ASH_FULL), "the pit is full: " + a);
+        assertFalse(a.contains(EquipmentAlarm.NO_FUEL), "fuel is in the slots: no NO_FUEL: " + a);
+        assertEquals(0, rig.reading().firing(), "nothing fired");
+        full[0] = false;
+        rig.w.runTo(8000);
+        var b = rig.w.boilers.operation().alarms(rig.id);
+        assertFalse(b.contains(EquipmentAlarm.ASH_FULL) || b.contains(EquipmentAlarm.NO_FUEL), "the pit emptied: the grate fires: " + b);
+        assertTrue(items[0] > 0, "the grate took coal items");
+        sound(rig, "a full ash pit");
+    }
+
+    /**
      * Fuel that arrives and gives no heat (review F13): a fuel boiler's FUEL line brings nitrogen. Its burner raises the fired
      * heater's NOT_COMBUSTIBLE, not NO_FUEL; nothing fires; the nitrogen leaves the world booked as destroyed (what the line
      * brought is what was destroyed plus what the account holds); nothing holds.

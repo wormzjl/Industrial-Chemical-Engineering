@@ -401,13 +401,14 @@ final class BuiltInInputs {
     /**
      * The alarms a boiler with heater {@code heater} can raise ({@link EquipmentAlarm#BOILER}): the drum's five on every
      * boiler; NO_FUEL on a fuel or solid fired one; NOT_COMBUSTIBLE on a fuel fired one (its burner's fuel gives no heat);
-     * NO_POWER on an electric one.
+     * NO_POWER on an electric one; ASH_FULL on a solid fired one (its ash pit full, batch 2026-12-09-boiler-revision D7).
      */
     static List<EquipmentAlarm> boilerAlarms(FluidDeviceSpec.Heater heater) {
         return EquipmentAlarm.BOILER.stream().filter(a -> switch (a) {
             case NO_FUEL -> heater == FluidDeviceSpec.Heater.SOLID || heater == FluidDeviceSpec.Heater.FUEL;
             case NOT_COMBUSTIBLE -> heater == FluidDeviceSpec.Heater.FUEL;
             case NO_POWER -> heater == FluidDeviceSpec.Heater.ELECTRIC;
+            case ASH_FULL -> heater == FluidDeviceSpec.Heater.SOLID;
             default -> true;
         }).toList();
     }

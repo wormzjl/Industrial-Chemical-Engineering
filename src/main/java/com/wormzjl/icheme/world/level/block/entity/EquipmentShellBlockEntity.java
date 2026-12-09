@@ -186,6 +186,8 @@ public final class EquipmentShellBlockEntity extends ModelledBlockEntity impleme
         if (level instanceof ServerLevel serverLevel) {
             FluidWorldAuthority.find(serverLevel.getServer()).ifPresent(world -> world.deviceLoaded(id));
             level.sendBlockUpdated(worldPosition,getBlockState(),getBlockState(),2);
+            // A solid fire's item ports answer from its unit (D7): cached item handlers look again.
+            invalidateItemPorts();
         }
     }
 
@@ -415,20 +417,73 @@ public final class EquipmentShellBlockEntity extends ModelledBlockEntity impleme
         if (level != null) level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 2);
     }
 
-    /** All faces of a solid still, and of a solid shell boiler (WP4), expose its registered unit's engine inventory. */
-    public net.neoforged.neoforge.items.@Nullable IItemHandler fuel() {
-        boolean still = shape != null && shape.kind() == EquipmentShape.Kind.BATCH_STILL && shape.still().heater() == com.wormzjl.icheme.science.equipment.BatchStillOptions.Heater.SOLID;
-        boolean boiler = shape != null && shape.kind() == EquipmentShape.Kind.SHELL_BOILER && shape.boilerHeater() == EquipmentShape.BoilerHeater.SOLID;
-        if (!still && !boiler || !(level instanceof ServerLevel server)) return null;
+    /**
+     * A solid fire's item ports (batch 2026-12-09-boiler-revision D7; a solid still's and a solid shell boiler's): on the
+     * feeder inlet's cell, through its open face only, the fuel slots (insert only, fuel items only); on the ash outlet's cell,
+     * through its open face only, the ash slots (extract only). Null on every other cell and face, on a null side, on a client
+     * and before the unit registers.
+     */
+    public net.neoforged.neoforge.items.@Nullable IItemHandler items(@Nullable net.minecraft.core.Direction side) {
+        if (shape == null || side == null || !(level instanceof ServerLevel server)) return null;
+        boolean inlet = faces(ShapeRasterizer.itemInlet(shape), side);
+        if (!inlet && !faces(ShapeRasterizer.ashOutlet(shape), side)) return null;
+        var world = FluidWorldAuthority.find(server.getServer()).orElse(null);
+        long unit = fireUnit(world);
+        if (unit <= 0) return null;
+        return inlet ? world.stillInlet(unit) : world.stillAsh(unit);
+    }
+
+    /** Whether {@code side} of this cell is {@code port}'s open face. */
+    private boolean faces(ShapeRasterizer.@Nullable ItemPort port, net.minecraft.core.Direction side) {
+        return port != null && port.cell().equals(cell()) && side.getStepX() == port.dx() && side.getStepY() == port.dy() && side.getStepZ() == port.dz();
+    }
+
+    /** The solid fire's unit of this cell's structure: the device registered at its fluid cell; 0 for none. */
+    private long fireUnit(@Nullable FluidWorldAuthority world) {
+        if (world == null || shape == null || !(level instanceof ServerLevel server) || !solidFire(shape)) return 0;
         var pot = ShapeRasterizer.fluidCell(shape);
         var origin = origin();
-        if (pot == null || origin == null) return null;
-        var pos = origin.offset(pot.x(), pot.y(), pot.z());
-        var where = com.wormzjl.icheme.world.level.block.Positions.of(server, pos);
-        var world = FluidWorldAuthority.find(server.getServer()).orElse(null);
-        if (world == null) return null;
-        var held = world.at(where).orElse(null);
-        return held == null ? null : world.stillFuel(held.device().id());
+        if (pot == null || origin == null) return 0;
+        var held = world.at(com.wormzjl.icheme.world.level.block.Positions.of(server, origin.offset(pot.x(), pot.y(), pot.z()))).orElse(null);
+        return held == null ? 0 : held.device().id();
+    }
+
+    /** Whether {@code shape} burns solid fuel: a solid still or a solid shell boiler. */
+    public static boolean solidFire(EquipmentShape shape) {
+        return shape.kind() == EquipmentShape.Kind.BATCH_STILL && shape.still().heater() == com.wormzjl.icheme.science.equipment.BatchStillOptions.Heater.SOLID
+                || shape.kind() == EquipmentShape.Kind.SHELL_BOILER && shape.boilerHeater() == EquipmentShape.BoilerHeater.SOLID;
+    }
+
+    /** Server: the structure's item port cells look their capabilities up again (a registration or a bind changed them). */
+    public void invalidateItemPorts() {
+        if (shape == null || level == null || level.isClientSide()) return;
+        var origin = origin();
+        if (origin == null) return;
+        for (var port : new ShapeRasterizer.ItemPort[]{ShapeRasterizer.itemInlet(shape), ShapeRasterizer.ashOutlet(shape)})
+            if (port != null) level.invalidateCapabilities(origin.offset(port.cell().x(), port.cell().y(), port.cell().z()));
+    }
+
+    /**
+     * Server: where a solid fire's fly ash rises (D7): above the top of its {@code flue_top} mark (a still's flue), else of its
+     * first {@code stack_top} mark, else above the structure's box over this cell; null before the cell is bound.
+     */
+    public @Nullable BlockPos fireTop() {
+        if (shape == null) return null;
+        var origin = origin();
+        if (origin == null) return null;
+        var marks = ShapeRasterizer.marks(shape);
+        double[] b = marks.get("flue_top");
+        if (b == null) for (var e : new java.util.TreeMap<>(marks).entrySet()) if (e.getKey().startsWith("stack_top")) {b = e.getValue();break;}
+        if (b == null) return new BlockPos(worldPosition.getX(), origin.getY() + shape.sizeY(), worldPosition.getZ());
+        return BlockPos.containing(origin.getX() + (b[0] + b[3]) / 2, origin.getY() + b[4], origin.getZ() + (b[2] + b[5]) / 2);
+    }
+
+    /** The ash one {@code stack} item leaves, kg ({@code SolidFuelCatalog.ash}): its record's, else the wood rate per J of {@code energy}. */
+    public static double fuelAsh(net.minecraft.world.item.ItemStack stack, double energy) {
+        if (stack.isEmpty()) return 0;
+        var id = net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
+        var tags = stack.getTags().map(tag -> tag.location().toString()).toList();
+        return com.wormzjl.icheme.science.material.MaterialRuntime.current().fuels().ash(id, tags, energy);
     }
 
     /** The heat of one {@code stack} item in a still's fire, J: its fuel record's, else its furnace burn time times the configured joules per burn tick. */
