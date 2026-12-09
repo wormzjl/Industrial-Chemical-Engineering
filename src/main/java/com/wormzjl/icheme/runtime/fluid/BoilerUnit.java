@@ -58,7 +58,7 @@ public record BoilerUnit(long id,List<DesalterUnit.Held> accounts,DesalterUnit.H
     BoilerUnit withContents(DesalterUnit.Held value){return new BoilerUnit(id,accounts,value,scaleKg,heatLeft,slots,state);}
     BoilerUnit withScale(double value){return new BoilerUnit(id,accounts,contents,value,heatLeft,slots,state);}
     BoilerUnit withHeatLeft(double value){return new BoilerUnit(id,accounts,contents,scaleKg,value,slots,state);}
-    BoilerUnit withSlots(ItemSlots value){return new BoilerUnit(id,accounts,contents,scaleKg,heatLeft,value,state);}
+    public BoilerUnit withSlots(ItemSlots value){return new BoilerUnit(id,accounts,contents,scaleKg,heatLeft,value,state);}
     BoilerUnit withState(State value){return new BoilerUnit(id,accounts,contents,scaleKg,heatLeft,slots,value);}
     /** The accounts and the contents: every place the unit holds material, for the world's totals (the scale apart). */
     List<DesalterUnit.Held> holdings(){var all=new ArrayList<>(accounts);all.add(contents);return all;}
