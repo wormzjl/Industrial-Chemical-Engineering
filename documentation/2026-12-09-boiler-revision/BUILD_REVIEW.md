@@ -814,10 +814,10 @@ limit %", "add a on/off switch".
 | Piped: 50 cycles | water and energy close | 105.8 kg into the pipe; water 2.8e-15, energy 2.2e-15 |
 | Open: 50 cycles | vented = lifted | 105.8 kg booked destroyed; water 1.6e-15, energy 2.1e-15 |
 | Kettle's valve on its shell, 10.8 bar | lifts | 0.472 kg/s at 10.80 bar |
-| Buffer, 2 MW methane | 60 × 2 MW / 0.85 / 50 MJ/kg = 2.82 kg | buffer 2.8235 kg, account 2.8206 kg, page 99.95 % |
+| Buffer, 2 MW methane | 60 × 2 MW / 0.85 / 50 MJ/kg = 2.82 kg | buffer 2.8235 kg, account 2.8226 kg, page 100.03 % |
 | Buffer, largest boiler 13.3 MW | 18.8 kg methane | |
-| Line cut at 80 % firing | LOW_FUEL at once, NO_FUEL 60 / 0.8 = 75 s later | 11.4 s, then 70.5 s |
-| Off at 0.5 S_cap | firing 0; stored heat steams down to 10 bar | 0 from the switch's cycle; 0.74 kg in 5 cycles; 9.95 bar, steam 0 |
+| Line cut at 80 % firing | LOW_FUEL at once, NO_FUEL 60 / 0.8 = 75 s later | 6.95 s after the cut, then 74.95 s (81.9 s after the cut) |
+| Off at 0.5 S_cap | firing 0; stored heat steams down to 10 bar | 0 from the switch's cycle; 0.69 kg in 5 cycles; 9.986 bar, steam 0 |
 | On against 1.2 S_cap | up to the rating | 2.000 MW, never above |
 
 ### Moved results
@@ -830,8 +830,9 @@ limit %", "add a on/off switch".
   falls below the firing's fuel. Its check "the plan asks less than the firing's fuel" (the overrun's) is now "the plan
   asks at least the firing's fuel while the account stands under its buffer".
 - `BoilerOperationTest.aLoadRebuildsTheLastFuelsHeatFromItsAccount`: the next fuel plan was 0 in both worlds (the old law,
-  the firing's fuel less the account over one cycle, clamped); now 0.0410712 against 0.0410731 kg/s (the loaded island's
-  first slice books 1.2e-4 kg more of 3 kg); bound 1e-9 → 1e-4 relative.
+  the firing's fuel less the account over one cycle, clamped); now 0.04110531 kg/s in both, to the last digit, after A's
+  cycle-tick fix (before it, 0.0410712 against 0.0410731: the loaded island's first slice ran past the tick); bound 1e-9 kept.
+- Numbers in this section were read after the merges of A's fix (ab80f81c3) and E (bfc8a40e1); the relief rows did not move.
 - Corpus images `schema-37-boilers`, `-boiler-slot`, `-feeder`, `-internals`, `-towers`: the boiler reads `on=true` where it
   read `limit=0.9` (saved 0.9, now on). The images' bytes are unchanged; only the expected reading of the boiler's spec
   moved, in the field's place (`schema-37-towers` came from main: its boiler 152, a FUEL drum, `limit\=0.9]` →

@@ -1186,10 +1186,9 @@ class BoilerOperationTest {
         assertEquals(a.firing(), b.firing(), 1e-9 * a.firing(), "the firing");
         assertEquals(a.steam(), b.steam(), 1e-9 * a.steam(), "the steam");
         double fuelPlan = w.boilers.operation().inletPlan(rig.id, BoilerCut.Nozzle.FUEL);
-        // The plan reads the account after the burn (D9: its buffer over a minute), and the loaded world's fuel line solves its
-        // first slice afresh: its inflow over the cycle within the island's tolerance, 1.2e-4 kg of 3 kg here (the plan before D9
-        // was 0 in both worlds: the firing's fuel less the account over one cycle).
-        assertEquals(fuelPlan, again.boilers.operation().inletPlan(rig.id, BoilerCut.Nozzle.FUEL), 1e-4 * fuelPlan, "the next fuel plan");
+        // The plan reads the account after the burn (D9: its buffer over a minute); both worlds' fuel lines end their slices at
+        // the cycle tick, so the accounts and the plans agree.
+        assertEquals(fuelPlan, again.boilers.operation().inletPlan(rig.id, BoilerCut.Nozzle.FUEL), 1e-9 * fuelPlan, "the next fuel plan");
         sound(rig, "the run");
         assertTrue(again.held.isEmpty(), "the loaded run holds nothing: " + again.held);
     }
