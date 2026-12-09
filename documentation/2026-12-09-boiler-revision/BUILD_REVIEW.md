@@ -497,3 +497,48 @@ Cycle 2's trip (and run 2's cycle 3) is the start-up. It happens with the old ru
 - **C, a rule option, for the owner.** The level at 0.12 D over the bundle, and the low-low at 0.03 D. Band 0.1030 m³.
   The drum holds more water at its level (0.6524 m³ against 0.6084 m³).
 - **D.** Keep the rules. A real drum without three-element control also trips on a step from no load to full load.
+
+### Follow-up: the feed's first cycle after a step (trace)
+
+**Expected.** The level law's plan, made at cycle tick T, holds for the whole cycle from T to T + C. The feed booked at
+T + C is the new plan times C.
+
+**What the code does (read, then measured).**
+
+- The boiler's cycle at T runs only once every port island has committed through T (`BoilerOperation.portsThrough`).
+- `BoilerCut.inputThrough` ends the slices of the outlet port islands (steam, blowdown: `p.generator()`) at the unit's
+  cycle ticks. It puts no bound on the inlet islands (feed, fuel). The feed island's slice that starts before T can run
+  past it.
+- `movedAt` then keeps what is committed. An awake island committed past T keeps its slices. A certified island's
+  certificate ends where it stands. Its replay is not bounded either: `replayThrough` is the default for a boiler.
+- So the part of the cycle from T to the feed island's committed tick runs at the old plan. The delivered feed is
+  `old * a + new * (1 - a)`, with `a` = (committed - T) / C.
+
+The trace was measured with a temporary log line in `BoilerOperation.cycle` (since removed) and the kettle-steam batch.
+The feed island stood 0 to 80 ticks past T at each cycle. The formula matches the booked feed to four digits:
+
+| Cycle | Ahead at the previous cycle | Old plan | New plan | Predicted | Booked |
+|---|---|---|---|---|---|
+| 9 | 80 ticks | 0.572 kg/s | 2.745 kg/s | 1.0066 | 1.0066 |
+| 19 | 43 ticks | 0 | 3.643 kg/s | 2.0764 | 2.0764 |
+| 30 | 60 ticks | 0.394 kg/s | 4.094 kg/s | 1.8742 | 1.8742 |
+
+The new plan acts up to 16 s late in a 20 s cycle. Not a stroke limit, the line's fill or a flow difference: the feed line
+delivers 4.29 kg/s when its slice starts at the cycle.
+
+**A defect.** The timing comes from the engine's schedule, not from the physics. It also makes the result depend on how far
+an island ran ahead. Mass and energy stay exact: what is booked is what flowed.
+
+**Proposal (stage: the boiler's ports, `BoilerCut`; not built).** Take the cooling tower's form (`TowerCut`):
+
+- `inputThrough` bounds every boiler port island at the unit's next cycle tick, not only the outlets.
+- `replayThrough` stops a certified port island's replay at the next cycle that has not run.
+
+`ready` already holds the next slice until the cycle has run. Effect: each plan holds from its own cycle tick.
+
+- At run 2's cycle 9 the feed would be 2.79 kg/s, not 0.81 kg/s: +40 kg, +0.045 m³. The level would stand near 0.59 m³,
+  over the low-low (0.5494 m³), with no trip.
+- At cycle 30 above: +44 kg, +0.05 m³.
+
+The cost: the feed and fuel islands' slices stop at each cycle tick (at most 100 ticks long) and wait for the cycle, as the
+outlets' already do. `DesalterCut.inputThrough` has the same outlet-only bound; its inlets are not traced here.
