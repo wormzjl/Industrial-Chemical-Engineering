@@ -291,6 +291,21 @@ public abstract class UnitDesign {
         return defaultLength(size);
     }
 
+    /** {@link #minSize()} in service {@code service}: the least size the constructor and the sizing offer in it. */
+    public double minSize(EquipmentShape.Service service) {
+        return minSize();
+    }
+
+    /** {@link #snap(double)} in service {@code service}: on the sizes from {@link #minSize(EquipmentShape.Service)} up. */
+    public double snap(double size, EquipmentShape.Service service) {
+        return snap(Math.max(size, minSize(service)));
+    }
+
+    /** {@link #step(double, int)} in service {@code service}. */
+    public double step(double size, int steps, EquipmentShape.Service service) {
+        return snap(size + steps * sizeStep(), service);
+    }
+
     /** The constructor's row for the support, or {@code null} where it is fixed ({@link #maxSupport()} 0). */
     public String supportRow() {
         return stated.supportRow();

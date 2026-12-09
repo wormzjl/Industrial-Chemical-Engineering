@@ -597,7 +597,7 @@
   "gui.icheme.equipment_constructor.bundle": "Bundle",
   "gui.icheme.equipment_constructor.bundle.hint": "Tube bundle diameter, 0.5 to 2 m in 0.25 m steps; the kettle's shell is 1.6 times it, leaving the vapour space over the boiling pool",
   "gui.icheme.equipment_constructor.kettle_shell": "Shell diameter",
-  "gui.icheme.equipment_constructor.kettle_shell.hint": "Inside diameter of the steam kettle's shell, 0.75 to 3.25 m; its tube bundle is the shell over 1.6, lying on the shell's bottom, and its tubes are 3.1 shell diameters long, up to 10 m",
+  "gui.icheme.equipment_constructor.kettle_shell.hint": "Inside diameter of the steam kettle's shell, 1.25 to 3.25 m; its tube bundle is the shell over 1.6, lying on the shell's bottom, and its tubes are 3.1 shell diameters long, up to 10 m",
   "gui.icheme.equipment_constructor.kettle_bottom": "Kettle bottom",
   "gui.icheme.equipment_constructor.kettle_bottom.hint": "Height of the kettle's lowest point above the ground, 2 to 16 m; the bottom nozzles keep a block below them for their pipes",
   "gui.icheme.equipment_constructor.bay": "Bay width",

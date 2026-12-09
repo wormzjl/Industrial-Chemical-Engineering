@@ -140,7 +140,7 @@ public final class HeatSides {
     /**
      * A steam kettle's drum (D3): its shell ({@link #kettleShell}) with its bundle's band inside, from its lowest tubes to its
      * highest ({@link #kettleBundleBottom} plus {@link #kettleBundle}), the tubes taking {@link #KETTLE_TUBE_SHARE} of the
-     * drum there. Its normal level then stands at 0.755 Ds, 0.08 Ds over the top tubes.
+     * drum there. Its top tubes stand at 0.675 Ds; its level and its low-low over them are {@link com.wormzjl.icheme.science.fluid.network.BoilerLaws#level}'s.
      */
     public static com.wormzjl.icheme.science.fluid.network.VesselGeometry kettleDrum(double bundle,double tubes) {
         var shell=kettleShell(bundle,tubes);double ds=shell.diameter(),low=kettleBundleBottom(ds);
