@@ -44,6 +44,7 @@ Status: planning, 2026-12-09, on `claude/boiler-revision` (from main `34fe76e29`
 
 - [BOILER_REVISION_PLAN.md](BOILER_REVISION_PLAN.md): the plan: what the code does today, the physics in numbers
   (holdup, the valve's lift, ash, the fuel buffer), the design per item, formats, work packages, pitfalls, references.
+- [BUILD_REVIEW.md](BUILD_REVIEW.md): what was built, with the sweeps, gates and renders (GUI two-line labels first).
 
 ## History
 
@@ -51,3 +52,13 @@ Status: planning, 2026-12-09, on `claude/boiler-revision` (from main `34fe76e29`
 - 2026-12-09: three surveys (the equipment code, the solid fuel and item code, references and data); four more readings
   settled with the owner (the kettle's bundle, its size, the valve's lift, the buffer); the plan written; the label
   package started as thread `gui-two-line-labels`.
+- 2026-12-09: GUI two-line labels (`491f4373a`, branch `claude/gui-two-line-labels-09136a`): each label beside its box
+  in two lines where it fits, ratio units broken at the slash, the boiler pane on the overviews' 24 px unit place;
+  sweep 1988 to 1218 above-labels; selected gates green; the owner kept the overview pane at 152 px (A); a 4 px gap
+  now stands over a label above its box after a label beside its box (`BUILD_REVIEW.md`); merged into the batch branch.
+- 2026-12-09: package M, the looks (main thread; `7c0018d35`, `43d31bd69`, `b836ee82c`): the shell boiler at one
+  dimension with its port valves, side blowdown, fuel train on the burner's flank, solid feeder hopper and ash spout,
+  the round rear smoke drum and stack, no skid (owner); the kettle's bundle on the shell's bottom with an eccentric
+  cone, its steam service valves; the safety valve places; the still's screw feeder and ash chute; the item port
+  marks; `BoilerPortPlacesTest` green. Owner fixes on the way: the chimney, the skid, the blowdown valve cutting into
+  the shell.

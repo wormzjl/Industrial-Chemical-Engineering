@@ -101,6 +101,8 @@ public final class GuiPrototypes {
         else all = prototypes();
         for (var p : all) {
             if (!p.file().startsWith(only)) continue;
+            // -Dsheets: each sheet's name before its pages, for a report that reads what the pages print.
+            if (System.getProperty("sheets") != null) System.out.println("SHEET	" + p.file());
             var titles = new ArrayList<>(List.of("Light panel (3a)", "Dark panel (3c)"));
             var pages = new ArrayList<>(List.of(render(p, PanelSkin.LIGHT, false), render(p, PanelSkin.DARK, false)));
             if (p.scrolls()) {

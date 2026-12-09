@@ -21,7 +21,8 @@ public final class Column {
      * A function group (owner, 2026-10-28: "Text plate and function group should be better designed so new users are not
      * overwhelmed"; GUI_TOOLKIT_PLAN.md section 11): its rows in a frame, {@link #INSET} px in, under a plate that names the
      * function in a word or two. The plate's hover (or null) says more. The skin draws the frame and the plate.
-     * A group may reserve a wider area for unit suffixes or let ratio units wrap at a slash beside their boxes.
+     * A group may reserve a wider area for unit suffixes; with {@code wrapUnits} false a ratio unit stays whole, and where
+     * it is wider than the place it is the label's last line.
      */
     public record Group(String title, @Nullable String hint, List<Row> rows, int suffixWidth, boolean wrapUnits) implements Row {
         public Group(String title, @Nullable String hint, List<Row> rows) {
@@ -29,7 +30,7 @@ public final class Column {
         }
 
         public Group(String title, @Nullable String hint, List<Row> rows, int suffixWidth) {
-            this(title, hint, rows, suffixWidth, false);
+            this(title, hint, rows, suffixWidth, true);
         }
 
         public Group {
@@ -60,10 +61,11 @@ public final class Column {
 
     /**
      * A labelled entry, a value the player types: its key, label, unit and hint; its box ({@link #BOX} px) at the row's
-     * right, the unit after the box in its {@link #UNIT} px. A label wider than its share of the row wraps beside the box in
-     * two lines, its words whole; where a label of its group needs more lines, or holds a word wider than its share, the
-     * group's labels go above their boxes, wrapped to the row (the box where it always is; owner: "This Arrangement is not
-     * good", GUI_TOOLKIT_PLAN.md sections 13 and 14).
+     * right, the unit after the box in its {@link #UNIT} px, a wider ratio unit broken at its slash there. A label wider
+     * than its share of the row wraps beside the box in two lines, its words whole; a label that needs more lines, or holds
+     * a word wider than its share, goes above its box alone, wrapped to the row, and the other rows of its group stay
+     * beside (the box where it always is; owner, 2026-12-09: "Put text in 2 lines when you can, this applies to all
+     * gui").
      */
     public record Field(String key, String label, String unit, @Nullable String hint) implements Row {
     }
@@ -74,7 +76,7 @@ public final class Column {
 
     /**
      * An indicating meter, a value the plant reads and the player cannot type (owner: "need to differentiate editable value
-     * fields with non-editable"): laid out as a {@link Field}, its box drawn by the skin ({@link Skin#meter}). Its slot,
+     * fields with non-editable"): laid out as a {@link Field}, beside or above its box by the same rule, its box drawn by the skin ({@link Skin#meter}). Its slot,
      * keyed {@code key}, takes no widget.
      */
     public record Reading(String key, String label, String value, String unit, @Nullable String hint) implements Row {
@@ -82,7 +84,7 @@ public final class Column {
 
     /**
      * A set point the player steps rather than types (the equipment constructor's sizes and places, GUI_REVIEW.md order
-     * 3): laid out as a {@link Field}, its box an LCD showing {@code value} ({@link Skin#field}), its slot keyed
+     * 3): laid out as a {@link Field}, beside or above its box by the same rule, its box an LCD showing {@code value} ({@link Skin#field}), its slot keyed
      * {@code key} taking no widget. With {@code steps}, a [−] and a [+] button ({@link #STEP} px each, {@link #minus} and
      * {@link #plus}) stand before the box, and the label wraps in the share they leave; without, the value is set
      * elsewhere (an imported design's) and shows on the same LCD, in line.
@@ -183,6 +185,11 @@ public final class Column {
     public static final int BOX = 46, WIDGET = 18, BUTTON_GAP = 4;
     /** A group: its rows' inset from the frame, its plate's height over the plate's lines, the gap under the frame. */
     public static final int INSET = 4, PLATE_PAD = 4, GROUP_GAP = 4;
+    /**
+     * The gap over a label that stands above its box when the row just before it has its label beside its box, so the
+     * label above does not read as that label's next line.
+     */
+    public static final int ABOVE_GAP = 4;
 
     /** A group's plate height for {@code lines} lines of title. */
     public static int plate(int lines) {
@@ -204,11 +211,12 @@ public final class Column {
     public static final int FIELD_TAIL = 76;
     /**
      * A unit's place after the box, the same in every row (°C, bar, kPa, m/s, kg/s, m³/h): boxes and units stand in line
-     * down a column (owner: "Try to align them somehow", "make alignment a rule"). A wider unit is the label's last line.
+     * down a column (owner: "Try to align them somehow", "make alignment a rule"). A wider ratio unit breaks at its slash
+     * onto two lines in this place; a wider unit that cannot break so is the label's last line.
      */
     public static final int UNIT = 23;
     private static final int WRAPPED_UNIT_HEIGHT = 2 * Measure.LINE;
-    private static final UnitSuffix STANDARD_UNITS = new UnitSuffix(UNIT, false);
+    private static final UnitSuffix STANDARD_UNITS = new UnitSuffix(UNIT, true);
 
     private record UnitSuffix(int width, boolean wrap) {
         /** A slash that starts the second line, 0 for a single line, or -1 if the unit does not fit. */
@@ -308,14 +316,14 @@ public final class Column {
     }
 
     /**
-     * Places {@code rows} into {@code out}, a group before its own rows; returns the bottom. The entries and meters of one
-     * group share one arrangement (owner: "This Arrangement is not good", "Try to align them somehow"): every label
-     * beside its box, or every label above it. Every box has one width and one place in its row, so boxes and units stand
-     * in line down the column whatever the rows hold.
+     * Places {@code rows} into {@code out}, a group before its own rows; returns the bottom. Each entry, meter and setting
+     * stands beside its box where its label fits there in two lines, words whole ({@link #beside}), else above its box,
+     * whatever the other rows of its group do (owner, 2026-12-09: "Put text in 2 lines when you can, this applies to all
+     * gui"). A label above its box right after a row whose label stands beside its box starts {@link #ABOVE_GAP} lower.
+     * Every box has one width and one place in its row, so boxes and units stand in line down the column whatever the
+     * rows hold.
      */
     private static int place(List<? extends Row> rows, int x, int y, int w, Measure m, Metrics h, UnitSuffix units, List<Placed> out) {
-        boolean beside = rows.stream().filter(Column::labelled)
-                .allMatch(row -> beside(label(row), unit(row), share(row, w, units.width()), m, units));
         // A group's gauges: their bars start after the widest gauge label (-1: every gauge label above its bar).
         int widest = rows.stream().filter(Gauge.class::isInstance).mapToInt(row -> m.width(((Gauge) row).label())).max().orElse(0);
         int gauge = widest + 6 + GAUGE_MIN <= gaugeEnd(w, m, units.width()) ? widest + 6 : -1;
@@ -331,7 +339,9 @@ public final class Column {
                 out.set(index, new Placed(g, new Rect(x, at, w, bottom + GROUP_GAP - at), Map.of(), title, title.size(), g.hint()));
                 at = bottom + GROUP_GAP;
             } else {
-                var p = row instanceof Gauge g ? gauge(g, x, at, w, m, h, gauge, units) : place(row, x, at, w, m, h, beside, units);
+                if (labelled(row) && !beside(label(row), unit(row), share(row, w, units.width()), m, units) && !out.isEmpty()
+                        && out.getLast() != null && labelled(out.getLast().row()) && besideItsBox(out.getLast())) at += ABOVE_GAP;
+                var p = row instanceof Gauge g ? gauge(g, x, at, w, m, h, gauge, units) : place(row, x, at, w, m, h, units);
                 out.add(p);
                 at = p.rect().bottom();
             }
@@ -341,13 +351,18 @@ public final class Column {
 
     /** Clamp a wider suffix at narrow widths so the value, any steppers and any gauge bar still have room. */
     private static UnitSuffix unitSuffix(Group group, int w, Measure m) {
-        if (!group.wrapUnits() && group.suffixWidth() == UNIT) return STANDARD_UNITS;
+        if (group.wrapUnits() && group.suffixWidth() == UNIT) return STANDARD_UNITS;
         int reserve = group.rows().stream().anyMatch(row -> row instanceof Setting s && s.steps()) ? STEPPERS : 0;
         if (group.rows().stream().anyMatch(Gauge.class::isInstance)) {
             reserve = Math.max(reserve, m.width(GAUGE_VALUE) + 8 + GAUGE_MIN - BOX);
         }
         int width = Math.max(UNIT, Math.min(group.suffixWidth(), boxX(w, 0) - reserve));
         return new UnitSuffix(width, group.wrapUnits());
+    }
+
+    /** Whether a placed entry's, meter's or setting's label stands beside its box (its box on the row's first line). */
+    private static boolean besideItsBox(Placed p) {
+        return p.slots().values().iterator().next().y() == p.rect().y();
     }
 
     /** Whether {@code row} is a labelled box: an entry, a meter or a setting. */
@@ -392,7 +407,8 @@ public final class Column {
         return lines <= 2 && words.stream().allMatch(word -> m.width(word) <= share);
     }
 
-    private static Placed place(Row row, int x, int y, int w, Measure m, Metrics h, boolean beside, UnitSuffix units) {
+    private static Placed place(Row row, int x, int y, int w, Measure m, Metrics h, UnitSuffix units) {
+        boolean beside = labelled(row) && beside(label(row), unit(row), share(row, w, units.width()), m, units);
         var slots = new LinkedHashMap<String, Rect>();
         return switch (row) {
             case Line l -> {
@@ -470,10 +486,10 @@ public final class Column {
     }
 
     /**
-     * An entry's or a meter's row, as its group arranges them ({@code beside}). Its label beside the box, wrapped to
-     * two lines; or above the box, wrapped to the row. Its box is {@link #BOX} px at the same place in every row, its unit
-     * after it in the group's suffix width, so boxes and units stand in line; a unit wider than that place
-     * (kmol/min, m³/min) is the label's last line if the group does not wrap it beside the box. A setting's
+     * An entry's, a meter's or a setting's row ({@code beside}: its label fits beside its box). Its label beside the box,
+     * wrapped to two lines; or above the box, wrapped to the row. Its box is {@link #BOX} px at the same place in every
+     * row, its unit after it in the group's suffix width, so boxes and units stand in line; a ratio unit wider than that
+     * place breaks at its slash there, and a unit that cannot break so is the label's last line. A setting's
      * steppers stand before its box, on the box's line: its slot first, then {@code key + "-"} and {@code key + "+"}.
      */
     private static Placed labelled(Row row, String key, String label, String unit, @Nullable String hint, int x, int y, int w, Measure m, Metrics h,

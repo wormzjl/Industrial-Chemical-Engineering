@@ -22,12 +22,6 @@ public final class BoilerColumn {
     public static final String DELIVERY = "boiler_delivery", SET = "boiler_set", TDS = "boiler_tds", LIMIT = "boiler_limit";
 
     /**
-     * The pane's unit slot, px: wide enough for its longest units on one line (mg/kg, µS/cm, kg/m², m²K/kW), where the
-     * vessel Overview's shared slot breaks them at the slash.
-     */
-    public static final int UNIT_WIDTH = 36;
-
-    /**
      * How the pane writes its values: a pressure, a temperature and a mass flow in the player's units (the number, the
      * symbol), a plain number.
      */
@@ -116,10 +110,13 @@ public final class BoilerColumn {
                 new Column.Group(t.get("device_group.boiler_scale"), t.get("boiler_scale.hint"), scale));
     }
 
-    /** {@code rows} with every group's units in the pane's one slot, {@link #UNIT_WIDTH}: boxes and units in line down the column. */
+    /**
+     * {@code rows} with every group's units in the vessel Overviews' one slot ({@link VesselOverview#alignedUnits}), its
+     * ratio units (mg/kg, µS/cm, kg/m², m²K/kW) broken at the slash: boxes and units in line down the column, the labels
+     * beside their boxes where they fit in two lines.
+     */
     public static List<Column.Row> aligned(List<Column.Row> rows) {
-        return rows.stream().map(row -> row instanceof Column.Group group
-                ? new Column.Group(group.title(), group.hint(), group.rows(), UNIT_WIDTH, true) : row).toList();
+        return VesselOverview.alignedUnits(rows);
     }
 
     /** The keys of a solid heater's slot: the still's server action, which serves a solid boiler's slot too. */
