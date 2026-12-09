@@ -822,6 +822,11 @@ public final class EquipmentNetwork {
             player.sendSystemMessage(Component.translatable("message.icheme.equipment.misfit", misfit.get()).withStyle(ChatFormatting.RED));
             return;
         }
+        // A draft from before its service's sizes (a 0.42.0 steam kettle under 1.25 m, a boiler off its fixed length).
+        if (!com.wormzjl.icheme.science.equipment.UnitDesign.keepsServiceSizes(vessel.shape())) {
+            player.sendSystemMessage(Component.translatable("message.icheme.equipment.service_sizes").withStyle(ChatFormatting.RED));
+            return;
+        }
         try {
             int placed = EquipmentStructure.place(player.serverLevel(), vessel.origin(), vessel.shape(), design.paint(), design.name(), Integer.MAX_VALUE, player);
             com.wormzjl.icheme.runtime.tutorial.TutorialTriggers.EQUIPMENT_BUILT.get().trigger(player, vessel.shape());

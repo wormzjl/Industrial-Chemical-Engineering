@@ -434,6 +434,20 @@ public final class Releases {
     }
 
     /**
+     * A solid fire's fly ash (batch 2026-12-09-boiler-revision, plan section 2.3 and D7): {@code kg} of ash that rose with the
+     * flue gas of a solid boiler or still, as particulate at {@code at} (its stack's or flue's top). Never throws (as
+     * {@link #burnt}).
+     */
+    public void ash(PhysicalFluidTopology.Position at, double kg) {
+        try {
+            if (kg > 0 && Double.isFinite(kg)) emit(Objects.requireNonNull(at), Channel.PARTICULATE, HazardStandard.particulate(kg));
+        } catch (RuntimeException failure) {
+            if (failures++ % LOG_EVERY == 0)
+                LOGGER.error("pollution status=RELEASE_BOOKING_FAILED fly-ash failures={} detail={}", failures, String.valueOf(failure));
+        }
+    }
+
+    /**
      * The spill law (batch 2026-11-18-ground-pollution: one law for an open vessel's spill, a waste outfall and a destroyed
      * device's liquid): {@code moles} (world axis) split into what evaporates at 25 C ({@link #outfall}), to the air at
      * {@code at}, and the rest, with {@code solids} kg, to the ground there ({@link #ground}).

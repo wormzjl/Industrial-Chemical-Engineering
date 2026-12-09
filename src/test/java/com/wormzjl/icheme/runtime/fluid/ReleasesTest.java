@@ -167,6 +167,23 @@ class ReleasesTest {
         return s;
     }
 
+    /**
+     * A solid fire's fly ash (batch 2026-12-09-boiler-revision D7): its kg as particulate where it is released, nothing for
+     * none or a non-finite amount, and a sink that throws does not stop the caller.
+     */
+    @Test
+    void flyAshIsParticulateWhereItRisesAndNeverThrows() {
+        var top = at(4, 80);
+        releases().ash(top, .93);
+        assertEquals(List.of(new Booked(top, Channel.PARTICULATE, HazardStandard.particulate(.93))), booked, "a coal item's 0.93 kg of fly ash at the stack's top");
+        booked.clear();
+        releases().ash(top, 0);
+        releases().ash(top, Double.NaN);
+        releases().ash(top, -1);
+        assertEquals(List.of(), booked, "no ash, no booking");
+        assertDoesNotThrow(() -> releases((position, channel, amount) -> {throw new IllegalStateException("sink down");}, axis).ash(top, 1));
+    }
+
     @Test
     void anOpenTanksVentBooksItsGasAtTheRoof() {
         releases().booked(7, 0, SPAN, result(SECONDS, transfer(TANK, out(TOXIC_GAS, 3), VENT)));

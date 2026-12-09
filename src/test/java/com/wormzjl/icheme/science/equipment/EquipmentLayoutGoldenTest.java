@@ -279,6 +279,19 @@ class EquipmentLayoutGoldenTest {
             int length = UnitDesign.of(Kind.GENERATOR).defaultLength(kilowatts);
             shapes.add(EquipmentShape.designed(Kind.GENERATOR, kilowatts, length, Heading.NORTH, ProcessUnit.defaultSupport(Kind.GENERATOR, kilowatts, length), ProcessUnit.Bank.ONE, 0));
         }
+        // The service's and the heater's variants (batch 2026-12-09-boiler-revision, final review item 11): a steam kettle at its
+        // smallest and largest, a liquid fuel and an electric boiler at one size. Their lines name the service and the heater
+        // (the printing drops them only at a reboiler's and a grate's defaults).
+        var kettle = UnitDesign.of(Kind.KETTLE);
+        var steam = EquipmentShape.Service.STEAM_GENERATOR;
+        for (double shell : new double[]{kettle.minSize(steam), kettle.maxSize()}) {
+            int length = kettle.defaultLength(shell, steam);
+            shapes.add(EquipmentShape.unit(Kind.KETTLE, shell, length, Heading.NORTH, kettle.defaultSupport(shell, length)).withService(steam));
+        }
+        var boiler = UnitDesign.of(Kind.SHELL_BOILER);
+        double size = boiler.snap((boiler.minSize() + boiler.maxSize()) / 2);
+        for (var heater : List.of(EquipmentShape.BoilerHeater.FUEL, EquipmentShape.BoilerHeater.ELECTRIC))
+            shapes.add(EquipmentShape.unit(Kind.SHELL_BOILER, size, boiler.defaultLength(size), Heading.NORTH, 0).withBoilerHeater(heater));
         return shapes;
     }
 

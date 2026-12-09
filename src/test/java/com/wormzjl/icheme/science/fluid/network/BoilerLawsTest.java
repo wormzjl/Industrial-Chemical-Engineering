@@ -22,12 +22,46 @@ final class BoilerLawsTest {
     /** One cycle, s: 100 ticks at the default time factor. */
     private static final double C = 20;
 
+    /**
+     * The level and the low-low trip (batch 2026-12-09-boiler-revision, plan 2.1, the owner's decision D): the low-low
+     * {@code max(0.03 D, 50 mm)} over the internals' top, the level {@code max(0.05 D, 100 mm)} over the low-low. The 2.4 m by
+     * 6 m shell boiler, on the shares, stands at 0.83 D with 12.7 m³ of water, 0.467 of its cylinder, its steam space 19 % of
+     * its flooded 15.7 m³, its low-low at 0.78 D. The 1.2 m shell boiler (top 0.9 m) and the 1.5 m steam kettle (bundle 1 m,
+     * tubes 5 m, top 0.675 Ds) stand on the minimums: 50 mm and 100 mm. LEVEL_LOW stands halfway between their volumes. A drum
+     * without internals keeps 0.65 of its height and half that volume, bit for bit.
+     */
+    @Test
+    void theLevelAndTheLowLowStandOverTheInternals() {
+        var boiler = com.wormzjl.icheme.science.equipment.EquipmentShape.shellBoilerDrum(2.4, 6);
+        double cylinder = Math.PI * 2.4 * 2.4 / 4 * 6, level = BoilerLaws.level(boiler), lowLow = BoilerLaws.lowLow(boiler);
+        assertEquals(.83 * 2.4, boiler.heightAt(level), 1e-9);
+        assertEquals(.78 * 2.4, boiler.heightAt(lowLow), 1e-9);
+        assertEquals(12.7, level, .05, "water at the level, m³");
+        assertEquals(15.7, boiler.capacity(), .05, "flooded, m³");
+        assertEquals(.467, level / cylinder, 1e-3, "water at the level, of the cylinder");
+        assertEquals(.19, (boiler.capacity() - level) / boiler.capacity(), 5e-3, "steam space, of the flooded volume");
+        assertEquals((level + lowLow) / 2, BoilerLaws.levelLow(boiler));
+        var kettle = com.wormzjl.icheme.science.equipment.HeatSides.kettleDrum(1, 5);
+        assertEquals(1.5, kettle.diameter());
+        assertEquals(.675 * 1.5 + .05 + .10, kettle.heightAt(BoilerLaws.level(kettle)), 1e-9);
+        assertEquals(.675 * 1.5 + .05, kettle.heightAt(BoilerLaws.lowLow(kettle)), 1e-9);
+        var small = com.wormzjl.icheme.science.equipment.EquipmentShape.shellBoilerDrum(1.2, 4);
+        assertEquals(.9 + .05, small.heightAt(BoilerLaws.lowLow(small)), 1e-9, "the low-low at least 50 mm over the tubes");
+        assertEquals(.9 + .05 + .10, small.heightAt(BoilerLaws.level(small)), 1e-9, "the level at least 100 mm over the low-low");
+        for (var plain : List.of(VesselGeometry.prism(1, 1), VesselGeometry.round(VesselGeometry.Form.HORIZONTAL_DRUM, 2.4, 6, 0, 0))) {
+            assertEquals(plain.volumeAt(.65 * plain.height()), BoilerLaws.level(plain), "without internals, 0.65 of the height");
+            assertEquals(.5 * plain.volumeAt(.65 * plain.height()), BoilerLaws.lowLow(plain), "and half its volume");
+        }
+        System.out.printf(Locale.ROOT, "BOILER_HOLDUP level=%.3f lowLow=%.3f capacity=%.3f kettle level=%.4f capacity=%.4f%n",
+                level, lowLow, boiler.capacity(), BoilerLaws.level(kettle), kettle.capacity());
+    }
+
     /** A drum above its floor releases down to it, within the account's room; a floor at the set releases nothing, and its firing stays 0. */
     @Test
     void theReleaseReachesTheFloorAndAFloorAtTheSetReleasesNothing() {
         double volume = 10, water = 6000, delivery = 10e5, set = delivery + BoilerLaws.SET_GAP;
         double h = TABLE.vapourEnthalpy(TABLE.saturationTemperature(delivery));
-        double cap = BoilerLaws.capacity(3.26e6, 1, h, TABLE.liquidEnthalpy(BoilerLaws.FEED_TEMPERATURE));
+        double cap = BoilerLaws.capacity(3.26e6, h, TABLE.liquidEnthalpy(BoilerLaws.FEED_TEMPERATURE));
         double u = TABLE.energyAt(water, volume, set);
         double d = BoilerLaws.release(TABLE, water, u, volume, delivery, h, 0, C, cap);
         assertTrue(d > 0 && d <= 2 * C * cap, "a drum at its set over a floor at the delivery releases steam within 2 C S_cap");

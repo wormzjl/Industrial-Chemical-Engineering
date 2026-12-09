@@ -124,13 +124,30 @@ public final class HeatSides {
     /** The nozzle a fired heater's fuel comes in by. */
     public static final EquipmentShape.Role BURNER_ROLE=EquipmentShape.Role.FUEL;
     /**
-     * A kettle's bundle across, m, in its shell of diameter {@code shell} (W7): the drawn bundle, centred on the shell's axis,
-     * 1/1.6 of it ({@link UnitRatings#kettleShell}, within the shell's rounding to 0.25 m). Its lowest tubes stand half the
-     * difference over the shell's bottom; the pool's level wets it from there ({@link com.wormzjl.icheme.science.fluid.network.Pool#wetted}).
+     * A kettle's bundle across, m, in its shell of diameter {@code shell} (W7): the drawn bundle, 1/1.6 of it
+     * ({@link UnitRatings#kettleShell}, within the shell's rounding to 0.25 m), on the shell's bottom (TEMA K, batch
+     * 2026-12-09-boiler-revision D2): its lowest tubes {@link #kettleBundleBottom} over the bottom, where the pool's level
+     * starts to wet it ({@link com.wormzjl.icheme.science.fluid.network.Pool#wetted}).
      */
     public static double kettleBundle(double shell){return shell/1.6;}
+    /** A kettle's lowest tubes over its shell's bottom, m: {@link KettleDesign#BUNDLE_CLEARANCE} of the shell's diameter, as drawn (D2). */
+    public static double kettleBundleBottom(double shell){return KettleDesign.BUNDLE_CLEARANCE*shell;}
     /**
-     * A kettle's shell as a vessel (W7): a lying drum of the kettle's diameter ({@link UnitRatings#kettleShell}, 1.6 bundles)
+     * The share of a steam kettle's drum its tubes take inside the bundle's band (D3, plan 2.1): the tubes fill 0.58 of the
+     * bundle's circle (triangular pitch 1.25), 0.227 of the shell's section, over the band's 0.70 of it.
+     */
+    public static final double KETTLE_TUBE_SHARE=.324;
+    /**
+     * A steam kettle's drum (D3): its shell ({@link #kettleShell}) with its bundle's band inside, from its lowest tubes to its
+     * highest ({@link #kettleBundleBottom} plus {@link #kettleBundle}), the tubes taking {@link #KETTLE_TUBE_SHARE} of the
+     * drum there. Its top tubes stand at 0.675 Ds; its level and its low-low over them are {@link com.wormzjl.icheme.science.fluid.network.BoilerLaws#level}'s.
+     */
+    public static com.wormzjl.icheme.science.fluid.network.VesselGeometry kettleDrum(double bundle,double tubes) {
+        var shell=kettleShell(bundle,tubes);double ds=shell.diameter(),low=kettleBundleBottom(ds);
+        return shell.withInternals(low,low+kettleBundle(ds),KETTLE_TUBE_SHARE);
+    }
+    /**
+     * A kettle's shell as a vessel (W7), in reboiler service (its pool keeps its volume without internals): a lying drum of the kettle's diameter ({@link UnitRatings#kettleShell}, 1.6 bundles)
      * over the drawn shell's cylinder, 0.9 L + 0.3 m ({@link KettleDesign#build}), with two heads' volume for its back head
      * and front cone.
      */

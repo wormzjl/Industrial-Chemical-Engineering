@@ -97,7 +97,7 @@ public final class SteamGeneratorSizing {
 
         /** {@code S_cap} of a rating, kg/s. */
         double capacity(double rating) {
-            return BoilerLaws.capacity(rating, 1, enthalpy, 0);
+            return BoilerLaws.capacity(rating, enthalpy, 0);
         }
     }
 

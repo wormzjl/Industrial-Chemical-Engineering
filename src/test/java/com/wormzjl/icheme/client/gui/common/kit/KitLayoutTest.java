@@ -282,12 +282,12 @@ class KitLayoutTest {
     }
 
     /**
-     * Owner: "This Arrangement is not good" (one label beside its box, the next above), "Try to align them somehow";
-     * GUI_TOOLKIT_PLAN.md sections 13 and 14. A group's labels all stand beside their boxes, in two lines where they must,
-     * or all above them where one cannot.
+     * Owner, 2026-12-09: "Put text in 2 lines when you can, this applies to all gui". A label stands beside its box, in two
+     * lines where it must, words whole; a label that cannot goes above its box alone, and its neighbours stay beside. The
+     * boxes stand in line either way.
      */
     @Test
-    void aGroupsLabelsStandAllBesideTheirBoxesOrAllAbove() {
+    void aLabelStandsBesideItsBoxInTwoLinesElseAboveItAlone() {
         int boxX = 150 - Column.FIELD_TAIL + 4;
         var two = Column.place(List.of(new Column.Field("t", "Set point", "C", null), new Column.Field("r", "Ratio to the other feed", "", null)), 0, 0, 150, M);
         var inline = two.rows().get(0);
@@ -298,17 +298,72 @@ class KitLayoutTest {
         assertEquals(new Rect(boxX, 24, Column.BOX, Column.WIDGET), beside.slots().get("r"), "the box in line with the others");
         assertEquals(List.of("Ratio to the", "other feed"), beside.texts().subList(0, beside.lead()), "words whole");
         assertNull(beside.hover(), "nothing cut, no hint: no hover");
+        // Compact rows (20 px) keep their height; a two-line label beside its box is drawn 9 px a line, centred on the box,
+        // so its own lines stand 1 px apart and two such labels in neighbouring rows 3 px or more apart.
+        var compact = Column.place(List.of(new Column.Field("r", "Ratio to the other feed", "", null), new Column.Field("s", "Share of the third feed", "", null)),
+                0, 0, 150, M, Column.Metrics.COMPACT);
+        assertEquals(List.of(20, 20), compact.rows().stream().map(p -> p.rect().h()).toList(), "no row taller");
+        var drawn = new java.util.LinkedHashMap<String, Integer>();
+        compact.draw(new Canvas() {
+            @Override
+            public Measure measure() {
+                return M;
+            }
+
+            @Override
+            public void fill(int x0, int y0, int x1, int y1, int argb) {
+            }
+
+            @Override
+            public void text(String text, int x, int y, int argb) {
+                drawn.put(text, y);
+            }
+
+            @Override
+            public void text(String text, float x, float y, float scale, int argb) {
+            }
+
+            @Override
+            public void clip(Rect area) {
+            }
+
+            @Override
+            public void unclip() {
+            }
+        }, 0, Skin.PLAIN);
+        for (var p : compact.rows()) {
+            assertEquals(2, p.lead(), p.texts() + " in two lines");
+            int first = drawn.get(p.texts().get(0)), second = drawn.get(p.texts().get(1));
+            var box = p.slots().values().iterator().next();
+            assertEquals(Column.BESIDE_PITCH, second - first, "9 px a line");
+            assertEquals(1, Column.BESIDE_PITCH - Column.GLYPH, "1 px between a label's own lines");
+            assertTrue(Math.abs((first + second + Column.GLYPH) - (2 * box.y() + box.h())) <= 1, "the label centred on its box");
+        }
+        int lastBottom = drawn.get("other feed") + Column.GLYPH, nextTop = drawn.get(compact.rows().get(1).texts().get(0));
+        assertTrue(nextTop - lastBottom >= 3, "two two-line labels apart: " + (nextTop - lastBottom) + " px");
 
         for (var other : List.of("Ratio to the other feed of the pair", "Interconnection limit")) {
-            // Three lines, or a 90 px word in a 74 px share: that label cannot stand beside, so neither does its neighbour.
+            // Three lines, or a 90 px word in a 74 px share: that label goes above its box; its neighbour stays beside.
             var above = Column.place(List.of(new Column.Field("t", "Set point", "C", null), new Column.Field("p", other, "", null)), 0, 0, 150, M);
             var first = above.rows().get(0);
-            assertEquals(12 + 24, first.rect().h(), other + ": the short label above its box too");
-            assertEquals(new Rect(boxX, 12, Column.BOX, Column.WIDGET), first.slots().get("t"));
+            assertEquals(24, first.rect().h(), other + ": the short label stays beside its box");
+            assertEquals(new Rect(boxX, 0, Column.BOX, Column.WIDGET), first.slots().get("t"));
             var second = above.rows().get(1);
             assertEquals(boxX, second.slots().get("p").x(), "the boxes in line");
+            assertTrue(second.slots().get("p").y() > second.rect().y(), other + ": above its box");
+            assertEquals(24 + Column.ABOVE_GAP, second.rect().y(), other + ": a gap after the label beside its box, so it reads as a label of its own");
             for (var t : second.texts()) assertTrue(M.width(t) <= 150, "wrapped to the row: " + t);
         }
+
+        // The gap stands only between a label beside its box and a label above the next box: none over the first row, none
+        // between two labels above.
+        var two_above = Column.place(List.of(new Column.Field("a", "Interconnection limit", "", null), new Column.Field("b", "Interconnection limit", "", null),
+                new Column.Field("t", "Set point", "C", null)), 0, 0, 150, M);
+        assertEquals(0, two_above.rows().get(0).rect().y(), "no gap over the first row");
+        assertEquals(two_above.rows().get(0).rect().bottom(), two_above.rows().get(1).rect().y(), "no gap between two labels above");
+        assertEquals(two_above.rows().get(1).rect().bottom(), two_above.rows().get(2).rect().y(), "no gap over a label beside");
+        var after = Column.place(List.of(new Column.Group("G", null, List.of(new Column.Field("w", "Interconnection limit", "", null)))), 0, 0, 150, M);
+        assertEquals(after.rows().get(0).rect().y() + Column.plate(1) + 2, after.rows().get(1).rect().y(), "no gap under a plate");
 
         // Each group decides alone: a group of labels above leaves its neighbour's beside.
         var groups = Column.place(List.of(new Column.Group("A", null, List.of(new Column.Field("w", "Interconnection limit", "", null))),
@@ -333,7 +388,7 @@ class KitLayoutTest {
         assertEquals(4, boxes.size());
         for (var box : boxes) assertEquals(List.of(boxX, Column.BOX), List.of(box.x(), box.w()), "one width and one place down the column: " + box);
         var flow = column.rows().get(5);
-        assertEquals(List.of("Flow", "kmol/min"), flow.texts().subList(0, flow.lead()), "48 px of unit in a 23 px place: under the label");
+        assertEquals(List.of("Flow", "kmol/min"), flow.texts().subList(0, flow.lead()), "48 px of unit, 24 px before its slash, in a 23 px place: under the label");
         assertEquals("", flow.texts().getLast(), "nothing after the box");
         assertEquals("m/s", column.rows().get(4).texts().getLast(), "18 px of unit: after the box");
         var flows = Column.place(List.of(new Column.Reading("f", "Mass flow", "2.5", "kg/min", null)), 0, 0, 150, M).rows().getFirst();
@@ -352,7 +407,9 @@ class KitLayoutTest {
             int boxX = slots.get("feed").x();
             assertEquals(boxX, slots.get("reflux").x());
             assertEquals(boxX, slots.get("duty").x());
-            assertEquals(width == 140, slots.get("feed").y() > placed.rows().get(1).rect().y());
+            // Each label decides alone: at 140 px only the one with a word wider than its 37 px share stands above.
+            assertEquals(width == 140, slots.get("duty").y() > placed.rows().get(3).rect().y());
+            assertEquals(slots.get("feed").y(), placed.rows().get(1).rect().y(), "two lines beside the box");
             for (var row : placed.rows().subList(1, 4)) {
                 var box = row.slots().values().iterator().next();
                 assertEquals(Column.BOX, box.w());
@@ -626,10 +683,10 @@ class KitLayoutTest {
         assertEquals(new Column.Button("d-", "-", true, null), setting2.minus());
         assertEquals(new Column.Button("d+", "+", true, null), setting2.plus());
 
-        // A 66 px word in the 42 px a stepped setting leaves at 150 px: that group's labels stand above their boxes.
+        // A 66 px word in the 42 px a stepped setting leaves at 150 px: that label stands above its box, its neighbour beside.
         var above = Column.place(List.of(new Column.Setting("r", "Regenerator", "8.0", "m", null, true), new Column.Field("t", "Set", "C", null)), 0, 0, 150, M);
         assertEquals(12 + 24, above.rows().get(0).rect().h(), "above its box");
-        assertEquals(12 + 24, above.rows().get(1).rect().h(), "and its neighbour's too");
+        assertEquals(24, above.rows().get(1).rect().h(), "its neighbour beside");
         assertEquals(above.rows().get(0).slots().get("r").x(), above.rows().get(1).slots().get("t").x(), "the boxes in line");
         assertTrue(above.rows().get(0).slots().get("r-").x() >= 0);
 

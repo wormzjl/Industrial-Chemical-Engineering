@@ -116,7 +116,8 @@ class SimulatorColumnsTest {
             if (p.row() instanceof Column.Field || p.row() instanceof Column.Reading || p.row() instanceof Column.Setting) {
                 var box = p.slots().values().iterator().next();
                 boxes.add(List.of(box.x(), box.w()));
-                assertTrue(m.width(p.texts().getLast()) <= Column.UNIT, what + ": a unit wider than its place");
+                // A unit whole after its box, or broken at its slash there; one too wide for that goes under its label.
+                for (var line : p.unitLines()) assertTrue(m.width(line) <= p.unitSlot().w(), what + ": a unit wider than its place: " + line);
             }
         }
         assertTrue(boxes.size() <= 1, what + ": boxes out of line " + boxes);

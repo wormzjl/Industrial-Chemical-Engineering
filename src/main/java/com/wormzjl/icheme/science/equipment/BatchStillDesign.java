@@ -60,12 +60,13 @@ final class BatchStillDesign extends UnitDesign {
         // sizeStep: A notional step; the sizes are the list ({@link #sizes()}).
         // Computed in its overrides: minSize, maxSize.
         // Layout 2: the standard service case (K-A, batch 2026-12-01-equipment-visual-refinements). Layout 4: the condenser
-        // lines' tangent bends (4bf17738e, batch 2026-12-04-test-world-pump-control).
+        // lines' tangent bends (4bf17738e, batch 2026-12-04-test-world-pump-control). Layout 5: the solid fire's screw
+        // feeder and ash chute (batch 2026-12-09-boiler-revision, D7).
         super(new Sizes(Sizes.COMPUTED, Sizes.COMPUTED, 50,
                 1, 1,
                 0, 0,
                 Orientation.VERTICAL, "still_pot", null, null, false,
-                4));
+                5));
     }
 
     @Override
@@ -273,6 +274,34 @@ final class BatchStillDesign extends UnitDesign {
             u.mark("burner", new double[]{x0, yn - .06, z - .06}, new double[]{x0 + .15, yn + .06, z + .06});
             u.nozzles.add(new Nozzle(Role.FUEL, new double[]{x0 - .01, yn, z}, 0, -1, x0 - .01, .03, 0));
         }
+        if (p.options().heater() == BatchStillOptions.Heater.SOLID) solidFeed(u, p, x0, z0, g, wd);
+    }
+
+    /**
+     * A solid fired still's feeder and ash discharge (batch 2026-12-09-boiler-revision, D7): in the free right column (frame
+     * -x of the setting) a side-entry screw stoker, its intake box open on the frame's x = 0 face (the item inlet: a chute,
+     * funnel or hopper outside feeds it), its trough through the setting's right wall at the grate, its gear motor on top;
+     * under the firing door the ash pit's discharge chute forward to the frame's front face (the ash outlet into a chest or
+     * conveyor in front).
+     */
+    private static void solidFeed(ProcessUnit u, StillPlan p, double x0, double z0, double g, double wd) {
+        double z = StillPlan.POT_Z, x = StillPlan.POT_X, yi = Math.max(.25, g), half = .16, top = yi + .22;
+        // The intake box, its open mouth dark on the x = 0 face.
+        u.box(new double[]{0, yi - .2, z - half}, new double[]{.3, top, z + half}, Mesh.ALL_FACES & ~1, Material.STEELWORK, true);
+        u.box(new double[]{0, yi - .17, z - half + .03}, new double[]{.002, top - .03, z + half - .03}, 1, Material.OPENING, false);
+        u.mark("item_inlet", new double[]{0, yi - .17, z - half + .03}, new double[]{.05, top - .03, z + half - .03});
+        u.itemInlet = new double[]{0, yi, z, -1, 0, 0};
+        // The screw's trough into the setting, its flange on the wall; the gear motor on the box.
+        var screw = Frame.of(new double[]{0, yi, z}, 0, 1);
+        u.mesh.cylinder(screw, .08, .3, x0, 8, Material.PIPE);
+        u.mesh.ring(screw, 0, .13, x0 - .03, x0, 8, 3, Material.FLANGE);
+        u.box(new double[]{.06, top, z - .09}, new double[]{.24, top + .16, z + .09}, Mesh.ALL_FACES, Material.ACTUATOR, true);
+        u.mesh.cylinder(Frame.of(new double[]{.15, top + .08, z}, 2, 1), .06, .09, .25, 8, Material.ACTUATOR);
+        // The ash pit's discharge chute: from under the firing door forward to the front face, open there.
+        double cw = Math.min(.36, .8 * wd), lo = .02, hi = Math.min(.3, g - .06);
+        u.box(new double[]{x - cw / 2, lo, 0}, new double[]{x + cw / 2, hi, z0}, Mesh.ALL_FACES & ~16, Material.STEELWORK, true);
+        u.box(new double[]{x - cw / 2 + .03, lo + .03, 0}, new double[]{x + cw / 2 - .03, hi - .03, .002}, 16, Material.OPENING, false);
+        u.ashOutlet = new double[]{x, (lo + hi) / 2, 0, 0, 0, -1};
     }
 
     /**

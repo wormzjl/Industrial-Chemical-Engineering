@@ -79,27 +79,6 @@ final class VesselOverviewRender {
             out.add(sheet("desalter-sour" + suffix, compact, (d, s) -> drawDesalter(d, "Running", false, java.util.Set.of("wash_in"), false)));
             out.add(sheet("desalter-held" + suffix, compact, (d, s) -> drawDesalter(d, "Running", false, java.util.Set.of("inventory"), false)));
         }
-        // A boiler unit's pane (steam generation batch, WP8): a fuel fired drum for an editor, the same with a controller's
-        // holds, a reader's, and a kettle in steam service (no firing limit, firing or metal temperature).
-        for (boolean compact : new boolean[]{false, true}) {
-            String suffix = compact ? "-minimum" : "";
-            out.add(sheet("boiler-fired" + suffix, compact, (d, s) -> drawBoiler(d, "FUEL", false, true, "device_group.boiler_controls", false)));
-            out.add(sheet("boiler-fired-scale" + suffix, compact, (d, s) -> drawBoiler(d, "FUEL", false, true, "device_group.boiler_scale", true)));
-            out.add(sheet("boiler-held" + suffix, compact, (d, s) -> drawBoiler(d, "FUEL", true, true, "device_group.boiler_controls", false)));
-            out.add(sheet("boiler-reader" + suffix, compact, (d, s) -> drawBoiler(d, "ELECTRIC", false, false, "device_group.boiler_controls", false)));
-            out.add(sheet("boiler-kettle" + suffix, compact, (d, s) -> drawBoiler(d, "PROCESS", false, true, "device_group.boiler_controls", false)));
-            // A shell boiler for each heater (after WP4): the solid's Fuel group (24 coal, 24 MJ each), the fuel's flow and the
-            // electric store, each scrolled to its group.
-            out.add(sheet("boiler-solid" + suffix, compact, (d, s) -> drawBoiler(d, "SOLID", false, true, "still_group.fuel", true)));
-            out.add(sheet("boiler-fuel" + suffix, compact, (d, s) -> drawBoiler(d, "FUEL", false, true, "device_group.boiler_flows", true)));
-            out.add(sheet("boiler-electric" + suffix, compact, (d, s) -> drawBoiler(d, "ELECTRIC", false, true, "device_group.boiler_flows", true)));
-        }
-        out.add(new GuiPrototypes.Prototype(PREFIX + "boiler-fired-tall", 720, 900,
-                (d, s) -> drawBoiler(d, "FUEL", true, true, "device_group.boiler_controls", false), true));
-        out.add(new GuiPrototypes.Prototype(PREFIX + "boiler-solid-tall", 720, 900,
-                (d, s) -> drawBoiler(d, "SOLID", false, true, "device_group.boiler_controls", false), true));
-        out.add(new GuiPrototypes.Prototype(PREFIX + "boiler-electric-tall", 720, 900,
-                (d, s) -> drawBoiler(d, "ELECTRIC", false, true, "device_group.boiler_controls", false), true));
         out.add(new GuiPrototypes.Prototype(PREFIX + "desalter-water-tall", 720, 900,
                 (d, s) -> drawDesalter(d, "Running", false, java.util.Set.of("inventory", "wash_in", "brine_out"), false), true));
         out.add(new GuiPrototypes.Prototype(PREFIX + "desalter-tall", 720, 720,
@@ -365,141 +344,8 @@ final class VesselOverviewRender {
         VesselFigure.draw(d.c, VesselFigure.layout(d.well(area), figure, d.m), target);
     }
 
-    /**
-     * A boiler unit's Overview (WP8): a 5 t/h drum, 2.4 m by 6 m, delivery 10 bar, drum set 10.2 bar, at its rated steam
-     * (1.389 kg/s, feed 1.442, blowdown 0.053), its water at 2980 mg/kg against a 3000 mg/kg target, 4.2 kg of scale on
-     * 60 m². {@code heater} by name; {@code held}: a controller holds the drum set at 10.1 bar and the target at 2500 mg/kg;
-     * {@code canEdit}: entries, else meters; the column scrolled to {@code focus} where {@code scroll}.
-     */
-    static void drawBoiler(GuiPrototypes.Door d, String heater, boolean held, boolean canEdit, String focus, boolean scroll) {
-        var t = GuiPrototypes.TEXTS;
-        var g = VesselGeometry.round(HORIZONTAL_DRUM, 2.4, 6, 0, 0);
-        double water = g.volumeAt(.65 * g.height()), vapour = g.capacity() - water;
-        double[][] moles = {new double[8], {0, 0, 0, 887 * water / .018, 0, 0, 0, 0}, {0, 0, 0, 5.15 * vapour / .018, 0, 0, 0, 0}};
-        var markers = List.of(
-                marker("steam", NOZZLE, .50, 1, TOP, OUT, "Steam"),
-                marker("feed", NOZZLE, .05, .45, LEFT, IN, "Feed water"),
-                marker("blowdown", NOZZLE, .90, 0, BOTTOM, OUT, "Blowdown"),
-                marker("pressure", INSTRUMENT, .30, .95, TOP, IDLE, "PT"),
-                marker("level", INSTRUMENT, .70, .45, RIGHT, IDLE, "LT"));
-        var drumView = view(g, 0, water, vapour, moles, 453.4, 1_017_000, 1_030_000, .02, false);
-        var s = new Sample("Boiler", "B-101", g, drumView, g.height(), .5, Double.NaN, markers, List.of(), true);
-        boolean fired = !heater.equals("PROCESS") && !heater.equals("COLUMN");
-        var page = new FluidView.Boiler(heater, 1_000_000, 1_020_000, 1_122_000, 3000e-6, 1, g.height(), .65 * g.height(),
-                1_017_000.0, 453.4, .65 * g.height(), 1.389, 1.442, .053, fired ? 3.26e6 : null, 2980e-6, 12e-6, fired ? 553.0 : null,
-                4.2, 4.2 / 60, com.wormzjl.icheme.science.fluid.network.BoilerLaws.resistance(4.2, 60), List.of(),
-                held ? new FluidView.BoilerHeld(1_010_000.0, 2500e-6, null) : null, new FluidView.BoilerInventory(moles[1], moles[2]),
-                switch (heater) {
-                    // 24 coal at 24 MJ, 12 MJ left in the burning one; methane at 50 MJ/kg over the burner's 0.85; a 1.8 GJ store.
-                    case "SOLID" -> new FluidView.BoilerSupply("minecraft:coal", 24, 24e6, 12e6, null, null);
-                    case "FUEL" -> new FluidView.BoilerSupply("", 0, 0, 0, 3.26e6 / .85 / 50e6, null);
-                    case "ELECTRIC" -> new FluidView.BoilerSupply("", 0, 0, 0, null, 1.8e9);
-                    default -> null;
-                });
-        d.title(s.title());
-        d.name(s.tag(), false);
-        d.tabs(0, "Overview", "Datasheet");
-        d.status("Running", Palette.ACCENT);
-        if (canEdit) d.footer(2, "Close", "Apply", "Mole", "°C", "bar", "/h");
-        else d.footer(1, "Close", "Mole", "°C", "bar", "/h");
-        var places = VesselOverview.layout(d.w, d.h);
-        boolean showReadings = places.compact();
-        if (places.compact()) {
-            EquipmentOverviewPrototypes.tab(d, places.vesselTab(), t.get("overview.vessel"), false);
-            EquipmentOverviewPrototypes.tab(d, places.readingsTab(), t.get("device_group.readings"), true);
-        }
-        var units = new com.wormzjl.icheme.client.gui.common.BoilerColumn.Units() {
-            public String pressure(double pascals) { return com.wormzjl.icheme.science.display.DisplayUnit.PressureUnit.BAR.number(pascals); }
-            public String pressureSymbol() { return "bar"; }
-            public String temperature(double kelvin) { return DeviceMeters.value(kelvin - 273.15); }
-            public String temperatureSymbol() { return "°C"; }
-            public String number(double value) { return DeviceMeters.value(value); }
-            public String flow(double kgPerSecond) { return DeviceMeters.value(3600 * kgPerSecond); }
-            public String flowSymbol() { return "kg/h"; }
-            public String itemName(String id) { return id.equals("minecraft:coal") ? "Coal" : id; }
-        };
-        var rows = new ArrayList<Column.Row>(com.wormzjl.icheme.client.gui.common.BoilerColumn.rows(page, canEdit, units, t));
-        rows.addAll(VesselOverview.accessories(canEdit, null, 1_150_000.0, new FluidView.Relief(0, false),
-                com.wormzjl.icheme.science.display.DisplayUnit.PressureUnit.BAR, com.wormzjl.icheme.science.display.DisplayUnit.FlowRateUnit.PER_SECOND, t));
-        rows.add(DeviceColumn.integrity(new DeviceColumn.Wall("98.0", "0.05", "620.0", "Uniform corrosion", "Carbon steel"), t));
-        drawColumn(d, com.wormzjl.icheme.client.gui.common.BoilerColumn.aligned(rows), places.readings(), Map.of("boiler_delivery", "10.00", "boiler_set", "10.20", "boiler_tds", "3000",
-                "boiler_limit", "100", "relief", "11.50"), focus, scroll);
-        // The game's path: the figure and the inventory card read the page's drum contents (FluidView.Boiler.drumState).
-        var drum = page.drumState(g, WEIGHTS);
-        // The sample's state holds the same phase volumes as the page's drumState (the water at the level, the steam above).
-        // A kettle in steam service (heater PROCESS) keeps its kettle drawing (ProcessOverviewData: the pool's heat record),
-        // its shell nozzles named for a boiler, its pool filled from the drum's contents.
-        boolean kettle = heater.equals("PROCESS");
-        if (!showReadings && kettle) drawKettle(d, page, drum, g, places.figure());
-        else if (!showReadings) drawFigure(d, s, places.figure(), null);
-        drawBoilerComposition(d, drum, page, places.composition(), places.compact(), kettle);
-    }
-
-    /**
-     * The composition glass every vessel Overview draws (the game's ‹ › keys step through its sources): the drum's
-     * inventory (from the page's drum contents, as the game reads it), the steam out (1.389 kg/s), the feed water in (1.442 kg/s, 105 °C) and the blowdown out (0.053 kg/s).
-     */
-    /**
-     * A steam kettle's shell drawing as {@code ProcessOverviewData} builds it: the shell's feed water in, steam and blowdown out
-     * (captions Water, Steam, Drain), the tubes on their own page; the pool's fill the level over the level height.
-     */
-    private static void drawKettle(GuiPrototypes.Door d, FluidView.Boiler page, FluidView.State drum, VesselGeometry g, Rect area) {
-        var t = GuiPrototypes.TEXTS;
-        var ports = List.of(
-                new com.wormzjl.icheme.client.gui.common.ProcessEquipmentFigure.Port("feed", t.get("overview.process.water"), "Feedwater", true, true, t.get("flowing")),
-                new com.wormzjl.icheme.client.gui.common.ProcessEquipmentFigure.Port("steam", t.get("overview.process.steam"), "Steam", false, true, t.get("flowing")),
-                new com.wormzjl.icheme.client.gui.common.ProcessEquipmentFigure.Port("blowdown", t.get("overview.process.drain"), "Blowdown", false, true, t.get("flowing")));
-        double share = page.level() / g.height();
-        String label = t.get("overview.kettle_pool"), fill = DeviceMeters.value(100 * share) + "%";
-        var v = drum.phaseVolumes();
-        var pool = new com.wormzjl.icheme.client.gui.common.ProcessEquipmentFigure.Tank(label, share, fill, List.of(label, t.get("overview.fill_height", fill)), v[0], v[1]);
-        var figure = new com.wormzjl.icheme.client.gui.common.ProcessEquipmentFigure.Input(com.wormzjl.icheme.client.gui.common.ProcessEquipmentFigure.Kind.KETTLE, ports, null, pool, 0, null);
-        com.wormzjl.icheme.client.gui.common.ProcessEquipmentFigure.draw(d.c, com.wormzjl.icheme.client.gui.common.ProcessEquipmentFigure.layout(d.well(area), figure), null);
-    }
-
-    private static void drawBoilerComposition(GuiPrototypes.Door d, FluidView.State drum, FluidView.Boiler page, Rect outer, boolean compact, boolean kettle) {
-        var t = GuiPrototypes.TEXTS;
-        var glass = d.well(outer);
-        String title = t.get("overview.composition");
-        d.c.text(title, glass.x() + (glass.w() - d.m.width(title)) / 2, glass.y() + 5, Palette.MUTED);
-        var bounds = new Rect(glass.x() + 2, glass.y() + 20, glass.w() - 4, glass.h() - 21);
-        var table = new Rect(bounds.x(), bounds.y(), bounds.w() - ScrollView.BAR - 2, bounds.h());
-        var units = new OperationColumn.Units(com.wormzjl.icheme.science.display.DisplayUnit.TemperatureUnit.CELSIUS,
-                com.wormzjl.icheme.science.display.DisplayUnit.PressureUnit.BAR, com.wormzjl.icheme.science.display.DisplayUnit.FlowRateUnit.PER_HOUR, false);
-        var catalog = MaterialCatalog.bundled();
-        var order = OperationReadouts.componentOrder(catalog);
-        java.util.function.Function<String, String> names = id -> catalog.name(id).english().replace(" (estimated)", "");
-        var cards = new ArrayList<CompositionCard<String, CompositionPhase>>();
-        // The drum's contents from the page (no island state), its Contents the drum water's readings, mg/kg, as ViewBuilder.boilerContents.
-        java.util.function.BiFunction<String, Object[], String> tr = (key, args) -> t.get(key, args);
-        double tds = page.tds() * 1e6;
-        var water = new FluidView.Contents(null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, true, List.of(),
-                page.hardness() * 1e6, null, tds, tds * com.wormzjl.icheme.science.solute.TagUnits.CONDUCTIVITY_PER_TDS);
-        cards.add(OperationReadouts.vesselCard("inventory", t.get("overview.inventory"), true,
-                VesselComposition.inventory(drum, COMPONENTS, WEIGHTS), null, units, GuiPrototypes.DIALOG, names, order, compact)
-                .withContents(com.wormzjl.icheme.client.gui.common.ContentsTable.table(water, tr), id -> null, false));
-        record Stream(String key, String name, int phase, double kgPerSecond, double temperature) {}
-        // The drum's nozzle names on a vessel; a kettle's role names (vessel.role.*).
-        for (var stream : List.of(new Stream("steam", "Steam", 2, 1.389, 453.4), new Stream("feed", kettle ? "Feedwater" : "Feed water", 1, 1.442, 378.15),
-                new Stream("blowdown", "Blowdown", 1, .053, 453.4))) {
-            double[][] rows = {new double[8], new double[8], new double[8]};
-            rows[stream.phase()][3] = stream.kgPerSecond() / .018;
-            cards.add(OperationReadouts.vesselCard(stream.key(), stream.name(), false,
-                    VesselComposition.stream(rows, stream.temperature(), 1_017_000.0, COMPONENTS, WEIGHTS), null, units, GuiPrototypes.DIALOG, names, order, compact));
-        }
-        var reading = CompositionCard.layout(cards, table.w(), d.m, compact || CompositionCard.compactFor(table.w()));
-        var scroll = scroll(d, bounds, reading.height());
-        d.c.clip(bounds);
-        reading.draw(d.c, table, scroll.offset(), d.m, d.skin, null);
-        d.c.unclip();
-        scroll.drawBar(d.c, d.skin);
-        int y = outer.y() + 6, left = outer.x() + 7, right = outer.right() - 7;
-        EquipmentOverviewPrototypes.tab(d, new Rect(left, y, 18, 16), "‹", false);
-        EquipmentOverviewPrototypes.tab(d, new Rect(right - 18, y, 18, 16), "›", false);
-    }
-
     /** A pane's rows in {@code area}, scrolled to {@code focus}'s group when asked, its entries filled from {@code values}. */
-    private static void drawColumn(GuiPrototypes.Door d, List<Column.Row> rows, Rect area, Map<String, String> values, String focus, boolean scrollToFocus) {
+    static void drawColumn(GuiPrototypes.Door d, List<Column.Row> rows, Rect area, Map<String, String> values, String focus, boolean scrollToFocus) {
         var column = Column.place(rows, area.x(), area.y(), area.w(), d.m, Column.Metrics.COMPACT);
         if (column.bounds().h() > area.h())
             column = Column.place(rows, area.x(), area.y(), area.w() - ScrollView.BAR - 4, d.m, Column.Metrics.COMPACT);
@@ -518,6 +364,16 @@ final class VesselOverviewRender {
             if (placed.row() instanceof Column.Field field) {
                 var slot = placed.slots().get(field.key());
                 if (scroll.visible(slot)) d.skin.field(d.c, scroll.onScreen(slot), values.getOrDefault(field.key(), ""), "", false);
+            }
+            // An On/Off pair (a boiler's burners, damper or heater), the game's rotary switch.
+            else if (placed.row() instanceof Column.Selector selector) {
+                var slot = placed.slots().get(selector.key());
+                if (scroll.visible(slot)) GuiPrototypes.drawSelector(d, selector, scroll.onScreen(slot));
+            }
+            // An On/Off pair (a boiler's burners, damper or heater), the game's rotary switch.
+            else if (placed.row() instanceof Column.Selector selector) {
+                var slot = placed.slots().get(selector.key());
+                if (scroll.visible(slot)) GuiPrototypes.drawSelector(d, selector, scroll.onScreen(slot));
             }
             // Push buttons (a solid boiler's Load and Take out), as the game's widgets draw them.
             else if (placed.row() instanceof Column.Buttons buttons)
@@ -770,7 +626,7 @@ final class VesselOverviewRender {
         feedReading.draw(d.c, right, 0, d.m, d.skin);
     }
 
-    private static ScrollView scroll(GuiPrototypes.Door d, Rect area, int contentHeight) {
+    static ScrollView scroll(GuiPrototypes.Door d, Rect area, int contentHeight) {
         var view = new ScrollView();
         view.layout(area, area.right() - ScrollView.BAR, contentHeight);
         if (d.end) view.scrollTo(view.max());

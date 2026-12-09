@@ -151,11 +151,19 @@ public class EngineeringExport {
   emit("DESALTER_WASH_SMALL_PIPE", EquipmentShape.unit(EquipmentShape.Kind.DESALTER, 4.5, 11, heading, 0), 7);
   // The shell boiler (steam generation batch, WP4): each heater at its start size, and the smallest and largest drums.
   {var k=EquipmentShape.Kind.SHELL_BOILER;var design=UnitDesign.of(k);double d=design.startSize();int l=design.defaultLength(d);
-   emit("SHELL_BOILER_FUEL",EquipmentShape.unit(k,d,l,heading,0).withBoilerHeater(EquipmentShape.BoilerHeater.FUEL));
+   emit("SHELL_BOILER_FUEL_VALVES",EquipmentShape.unit(k,d,l,heading,0).withBoilerHeater(EquipmentShape.BoilerHeater.FUEL));
    emit("SHELL_BOILER_ELECTRIC",EquipmentShape.unit(k,d,l,heading,0).withBoilerHeater(EquipmentShape.BoilerHeater.ELECTRIC));
-   emit("SHELL_BOILER_SOLID",EquipmentShape.unit(k,d,l,heading,0).withBoilerHeater(EquipmentShape.BoilerHeater.SOLID));
-   emit("SHELL_BOILER_SMALLEST",EquipmentShape.unit(k,design.minSize(),design.minLength(design.minSize()),heading,0).withBoilerHeater(EquipmentShape.BoilerHeater.FUEL));
-   emit("SHELL_BOILER_LARGEST",EquipmentShape.unit(k,design.maxSize(),design.maxLength(design.maxSize()),heading,0));}
+   emit("SHELL_BOILER_SOLID_VALVES",EquipmentShape.unit(k,d,l,heading,0).withBoilerHeater(EquipmentShape.BoilerHeater.SOLID));
+   // One size since batch 2026-12-09-boiler-revision: the length follows the diameter.
+   emit("SHELL_BOILER_SMALLEST",EquipmentShape.unit(k,design.minSize(),design.defaultLength(design.minSize()),heading,0).withBoilerHeater(EquipmentShape.BoilerHeater.FUEL));
+   emit("SHELL_BOILER_SMALLEST_SOLID",EquipmentShape.unit(k,design.minSize(),design.defaultLength(design.minSize()),heading,0).withBoilerHeater(EquipmentShape.BoilerHeater.SOLID));
+   emit("SHELL_BOILER_LARGEST",EquipmentShape.unit(k,design.maxSize(),design.defaultLength(design.maxSize()),heading,0));
+   emit("SHELL_BOILER_LARGEST_FUEL",EquipmentShape.unit(k,design.maxSize(),design.defaultLength(design.maxSize()),heading,0).withBoilerHeater(EquipmentShape.BoilerHeater.FUEL));}
+  // The kettle with its bundle on the shell's bottom, in both services (batch 2026-12-09-boiler-revision, D2 and D10).
+  {var k=EquipmentShape.Kind.KETTLE;var design=UnitDesign.of(k);
+   emit("KETTLE_REBOILER",EquipmentShape.unit(k,1,design.minLength(1),heading,2));
+   emit("KETTLE_STEAM_VALVES",EquipmentShape.unit(k,1,5,heading,2).withService(EquipmentShape.Service.STEAM_GENERATOR));
+   emit("KETTLE_STEAM_LARGEST",EquipmentShape.unit(k,2,10,heading,2).withService(EquipmentShape.Service.STEAM_GENERATOR));}
   // The electrical substation (batch 2026-12-01-control-system): each of its eight sizes.
   {String[] ids={"SMALLEST","2_5MW","6MW","16MW","40MW","100MW","250MW","LARGEST"};double[] kw={1000,2500,6300,16000,40000,100000,250000,630000};for(int i=0;i<kw.length;i++)emit("SUBSTATION_"+ids[i],EquipmentShape.unit(EquipmentShape.Kind.SUBSTATION,kw[i],1,heading,0));}
   var horizontal=ConstructorDefaults.sizes(VesselPlacement.Form.LENGTHWISE);double bd=horizontal.diameter(),bl=horizontal.length();int bs=EquipmentShape.minimumBootSupport(bd,bl);

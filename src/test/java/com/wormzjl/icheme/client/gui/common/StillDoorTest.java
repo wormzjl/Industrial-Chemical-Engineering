@@ -77,7 +77,7 @@ class StillDoorTest {
             assertEquals(c.in().canEdit(), keys.contains("stillFiring"), c.name() + ": the firing's entry for an editor");
             assertEquals(c.in().column(), keys.contains("still_reflux:open"), c.name() + ": the reflux valve with a column only");
             assertEquals(c.in().column() && c.in().canEdit(), keys.contains("stillReflux"), c.name());
-            assertEquals(c.in().heater() == StillDoor.Heater.SOLID, keys.contains("still_fuel:load"), c.name() + ": the fuel slot on a solid fire only");
+            assertEquals(c.in().heater() == StillDoor.Heater.SOLID, keys.contains(StillDoor.OPEN_FEEDER), c.name() + ": the fuel slot on a solid fire only");
             var firing = assertInstanceOf(Column.Selector.class, ((Column.Group) rows.getFirst()).rows().getFirst());
             assertEquals(c.in().firing(), firing.on().latched(), c.name());
             assertEquals(c.in().canEdit(), firing.target().active(), c.name());

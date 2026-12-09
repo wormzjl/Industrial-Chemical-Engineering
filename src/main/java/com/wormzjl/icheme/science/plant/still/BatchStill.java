@@ -233,10 +233,11 @@ public final class BatchStill {
     /**
      * What the still shows, most severe first: an alarm stands before the run's state. IDLE is a pot with no heat asked
      * for; HEATING below its bubble point; BOILING at it with no liquid to the spout (a closed valve, or a partial condenser
-     * that vents its gas alone); DISTILLING otherwise (with no condenser, its vapour is the product).
+     * that vents its gas alone); DISTILLING otherwise (with no condenser, its vapour is the product). ASH_FULL (batch
+     * 2026-12-09-boiler-revision D7): a solid fire whose ash pit cannot take the next item's ash, so it takes none.
      */
     public enum Status {
-        NO_FUEL, OVERHEAT, BOIL_DRY, FLOODING, COOLING_LIMITED, DISTILLING, BOILING, HEATING, IDLE;
+        NO_FUEL, OVERHEAT, BOIL_DRY, FLOODING, COOLING_LIMITED, ASH_FULL, DISTILLING, BOILING, HEATING, IDLE;
 
         /** This status's bit in {@link Step#alarms}. */
         public int bit() {
@@ -244,7 +245,7 @@ public final class BatchStill {
         }
 
         public boolean alarm() {
-            return ordinal() <= COOLING_LIMITED.ordinal();
+            return ordinal() <= ASH_FULL.ordinal();
         }
     }
 

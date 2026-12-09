@@ -340,7 +340,7 @@ final class Placement {
      * device that takes no valve: one that is not a closed vessel, or whose outlet meets another of its ports.
      */
     boolean reliefValve(long id,PhysicalFluidTopology.Port port) {
-        var record=authority.registrations().get(id);
+        var record=reliefHost(authority.registrations(),id);if(record!=null)id=record.device().id();
         if(record==null||record.device().kind()!=TopologyCompiler.Kind.RESERVOIR||record.device().burner()||record.spec().open()||record.device().ports().isEmpty())return false;
         if(port!=null&&port.role()!=PhysicalFluidTopology.ConnectionRole.RELIEF)throw new IllegalArgumentException("A pressure safety valve's outlet is a relief port");
         var ports=new ArrayList<>(record.device().ports());ports.removeIf(p->p.role()==PhysicalFluidTopology.ConnectionRole.RELIEF);
@@ -348,6 +348,21 @@ final class Placement {
         double set=port==null?0:fittedRelief(record.spec());if(port!=null&&!(set>0))return false;
         authority.edit(id,record.revision(),record.device().withPlacement(record.device().position(),ports),record.spec().withRelief(set,null));
         return true;
+    }
+    /**
+     * The registration a vessel's safety valve belongs to, for the host identity {@code id} its accessory is keyed by: that
+     * device's own, except a kettle's (batch 2026-12-09-boiler-revision, D4). A kettle's structure binds its tube side's
+     * identity at its fluid cell, so the accessory's host is the tube side; its valve stands on the shell, whose pool record (the
+     * tube side's partner) holds it. Null for no registration.
+     */
+    static WorldTopologyLedger.Registration reliefHost(Map<Long,WorldTopologyLedger.Registration> registrations,long id) {
+        var record=registrations.get(id);if(record==null)return null;
+        var heat=record.device().heat();
+        if(record.device().kind()==TopologyCompiler.Kind.HEAT_SIDE&&heat!=null&&heat.unit()==com.wormzjl.icheme.science.equipment.HeatSides.Unit.KETTLE&&heat.partner()>0) {
+            var shell=registrations.get(heat.partner());
+            if(shell!=null&&shell.device().kind()==TopologyCompiler.Kind.RESERVOIR)return shell;
+        }
+        return record;
     }
     /**
      * The set pressure a newly fitted pressure safety valve starts at on a device with {@code spec}: the default, or just
@@ -406,7 +421,7 @@ final class Placement {
     }
     /** Sets a fitted pressure safety valve's set pressure, Pa absolute, as a queued ledger event; false for a device without one or a pressure it does not take ({@link FluidDeviceSpec#reliefTakes}). */
     boolean reliefPressure(long id,double pascal) {
-        var record=authority.registrations().get(id);
+        var record=reliefHost(authority.registrations(),id);if(record!=null)id=record.device().id();
         if(record==null||!(record.spec().relief()>0)||!record.spec().reliefTakes(pascal))return false;
         authority.edit(id,record.revision(),record.device(),record.spec().withRelief(pascal,record.spec().reliefFace()));return true;
     }

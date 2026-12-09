@@ -313,7 +313,10 @@ class DeviceColumnTest {
 
     /**
      * Owner: "Try to align them somehow", "make alignment a rule for GUI creating": in a column, every entry's and meter's
-     * box has one place and one width, and every unit after a box fits its one place, so they stand in line.
+     * box has one place and one width, and every unit after a box fits its one place (a ratio unit broken at its slash
+     * there), so they stand in line. Owner, 2026-12-09: "Put text in 2 lines when you can, this applies to all gui": an
+     * entry's, a meter's or a setting's label stands beside its box in two lines at most, words whole, wherever it fits
+     * there, and above its box only where it does not.
      */
     static void assertInLine(Column column, String what) {
         var boxes = new java.util.HashSet<List<Integer>>();
@@ -321,9 +324,35 @@ class DeviceColumnTest {
             if (p.row() instanceof Column.Field || p.row() instanceof Column.Reading || p.row() instanceof Column.Setting || p.row() instanceof Column.Gauge) {
                 var box = p.slots().values().iterator().next();
                 boxes.add(List.of(box.x(), box.w()));
-                assertTrue(M.width(p.texts().getLast()) <= Column.UNIT, what + ": a unit wider than its place after the box: " + p.texts().getLast());
+                var slot = p.unitSlot();
+                for (var line : p.unitLines())
+                    assertTrue(M.width(line) <= slot.w(), what + ": a unit wider than its place after the box: " + line);
+                if (!(p.row() instanceof Column.Gauge)) assertBesideWhereItFits(p, box, what);
             }
         assertTrue(boxes.size() <= 1, what + ": boxes out of line " + boxes);
+    }
+
+    /** A labelled row's label: beside its box exactly where it fits there in two lines, words whole (a unit too wide for its place under it). */
+    private static void assertBesideWhereItFits(Column.Placed p, Rect box, String what) {
+        String label, unit;
+        int steppers = 0;
+        switch (p.row()) {
+            case Column.Field f -> { label = f.label(); unit = f.unit(); }
+            case Column.Reading r -> { label = r.label(); unit = r.unit(); }
+            case Column.Setting s -> { label = s.label(); unit = s.unit(); steppers = s.steps() ? Column.STEPPERS : 0; }
+            default -> throw new IllegalStateException();
+        }
+        int share = box.x() - p.rect().x() - 4 - steppers;
+        var words = new ArrayList<>(List.of(label.split(" ")));
+        int lines = M.wrap(label, share).size();
+        if (!unit.isEmpty() && p.unitLines().isEmpty()) {
+            words.add(unit);
+            lines++;
+        }
+        boolean fits = lines <= 2 && words.stream().allMatch(word -> M.width(word) <= share);
+        boolean beside = box.y() == p.rect().y();
+        assertEquals(fits, beside, what + ": " + label + (fits ? " fits beside its box in two lines but stands above it" : " beside its box in more than two lines"));
+        if (beside) assertTrue(p.lead() <= 2, what + ": " + label + " in more than two lines beside its box");
     }
 
     /** The widgets' slots, by key: a field's and a button's, not a meter's. */

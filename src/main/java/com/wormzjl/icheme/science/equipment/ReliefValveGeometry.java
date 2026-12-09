@@ -43,7 +43,7 @@ public record ReliefValveGeometry(double[] foot, int up, int upSign, int side, i
         cell = cell.clone();
     }
 
-    /** The valve's place on {@code shape}, or null where the shape takes none: every kind but a drum or a desalter, and one without a free flange for it. */
+    /** The valve's place on {@code shape}, or null where the shape takes none: every kind but a drum, a desalter, a gas converter, a shell boiler or a steam kettle, and one without a free flange for it. */
     public static ReliefValveGeometry of(EquipmentShape shape) {
         return of(shape, -1, 0);
     }
@@ -59,6 +59,16 @@ public record ReliefValveGeometry(double[] foot, int up, int upSign, int side, i
             // A gas converter's valve stands on its process vessel's apex stub (batch 2026-11-12-fluid-conversion, plan D9).
             var foot = shape.transform().point(ConverterDesign.reliefFoot(shape.diameter(), shape.tangentLength()));
             return placed(shape, foot, Math.ceil(foot[1] + LEAST * HEIGHT), 1, axis, sign);
+        }
+        if (shape.kind() == EquipmentShape.Kind.SHELL_BOILER) {
+            // A shell boiler's (batch 2026-12-09-boiler-revision, D4): on its top's axis one row behind the steam valve.
+            var foot = ShellBoilerDesign.reliefFoot(shape);
+            return foot == null ? null : placed(shape, foot, Math.ceil(foot[1] + LEAST * HEIGHT), 1, axis, sign);
+        }
+        if (shape.kind() == EquipmentShape.Kind.KETTLE) {
+            // A kettle's in steam service only (D4): on the kettle's top one row behind the steam outlet.
+            var foot = KettleDesign.reliefFoot(shape);
+            return foot == null ? null : placed(shape, foot, Math.ceil(foot[1] + LEAST * HEIGHT), 1, axis, sign);
         }
         // A drum's, or a desalter's (batch 2026-11-16-solute-reaction-system, WP6): on the reserved flange F2 near the front.
         if (shape.kind() != EquipmentShape.Kind.DRUM && shape.kind() != EquipmentShape.Kind.DESALTER) return null;

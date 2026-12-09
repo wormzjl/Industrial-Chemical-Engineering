@@ -108,10 +108,10 @@ public final class SteamDrum {
         return (s.vapour() - s.liquid()) / model.molecularWeight(model.componentCount() - 1);
     }
 
-    /** The drum's capacity {@code S_cap}, kg/s, of a rating (W) at its set {@code pressure}: {@link BoilerLaws#capacity} at a firing limit of 1. */
+    /** The drum's capacity {@code S_cap}, kg/s, of a rating (W) at its set {@code pressure}: {@link BoilerLaws#capacity}. */
     public static double capacity(FluidThermodynamics model, double rating, double pressure) {
         double dh = ratedEnthalpy(model, pressure);
-        return BoilerLaws.capacity(rating, 1, dh, 0);
+        return BoilerLaws.capacity(rating, dh, 0);
     }
 
     /** The share of a kg of feed that leaves as steam at the blowdown law's steady state: {@code (b − f)/b}. Refused where the feed holds the target or more. */

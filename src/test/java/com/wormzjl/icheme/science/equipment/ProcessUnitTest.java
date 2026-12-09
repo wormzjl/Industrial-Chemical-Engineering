@@ -420,6 +420,8 @@ class ProcessUnitTest {
             if (options.heater().fired()) want.addAll(Set.of("door", "fire_bed", "flue_top"));
             else want.add("lamp");
             if (options.heater() == BatchStillOptions.Heater.LIQUID) want.add("burner");
+            // Boiler revision M (D7): a solid fired still's screw feeder marks its intake mouth.
+            if (options.heater() == BatchStillOptions.Heater.SOLID) want.add("item_inlet");
             if (options.column()) want.add("reflux_valve");
             var marks = ShapeRasterizer.marks(shape);
             assertEquals(want, marks.keySet(), shape.toString());
@@ -639,9 +641,9 @@ class ProcessUnitTest {
                 // A desalter's oil out over the top, on a run across the crown to the east (batch 2026-11-24-test-world-desalter, D5 H2),
                 // its brine out of the front head, its feed into the far head (batch 2026-11-16-solute-reaction-system, WP6).
                 Map.entry(Kind.DESALTER, Map.of(Role.LIQUID_OUTLET, "0+", Role.BOOT_DRAIN, "2-", Role.FEED, "2+", Role.WATER, "0+")),
-                // A shell boiler's feedwater and steam on top, its blowdown underneath (steam generation batch, WP4; the solid grate's:
-                // a burner adds its FUEL underneath).
-                Map.entry(Kind.SHELL_BOILER, Map.of(Role.FEEDWATER, "1+", Role.VAPOUR_OUTLET, "1+", Role.DRAIN, "1-")),
+                // A shell boiler's feedwater and steam on top (steam generation batch, WP4; the solid grate's), its blowdown on the
+                // shell's +x side (boiler revision M, batch 2026-12-09-boiler-revision: it left the underside).
+                Map.entry(Kind.SHELL_BOILER, Map.of(Role.FEEDWATER, "1+", Role.VAPOUR_OUTLET, "1+", Role.DRAIN, "0+")),
                 Map.entry(Kind.STEAM_TURBINE, Map.of(Role.STEAM, "0+", Role.EXHAUST, "1+")),
                 // A prime mover's fuel out of its +x side; a gas turbine's coil steam and feed water on top (batch 2026-11-10-prime-movers).
                 Map.entry(Kind.COMBUSTION_ENGINE, Map.of(Role.FUEL, "0+", Role.EXHAUST, "1+")),
@@ -1705,10 +1707,15 @@ class ProcessUnitTest {
 
         /**
          * Nozzle {@code k}'s own built-in line on {@code shape}: on a desalter, the control valve on each of its four lines,
-         * and on its feed the static mixer, the tee and the wash water nozzle's neck that joins at the tee; none on another
-         * kind. Each part is rebuilt as {@link DesalterDesign#build} places it and must be one of the unit's solids.
+         * and on its feed the static mixer, the tee and the wash water nozzle's neck that joins at the tee; on a shell boiler
+         * and a steam kettle, the port valves its design records ({@code ProcessUnit.lineParts}); none on another kind. Each part is rebuilt as {@link DesalterDesign#build} places it and must be one of the unit's solids.
          */
         static OwnLine ownLine(EquipmentShape shape, int k) {
+            // A shell boiler's and a steam kettle's port valves (batch 2026-12-09-boiler-revision): the design records them.
+            if (shape.kind() == Kind.SHELL_BOILER || shape.kind() == Kind.KETTLE) {
+                var parts = ProcessUnit.of(shape).lineParts.get(shape.nozzles().get(k).role());
+                return parts == null ? OwnLine.NONE : new OwnLine(List.copyOf(parts), List.of());
+            }
             if (shape.kind() != Kind.DESALTER) return OwnLine.NONE;
             double d = shape.diameter(), r = d / 2, depth = d / 4, y = DesalterDesign.SADDLE + r, a = ProcessUnit.centre(r);
             EquipmentShape.Nozzle oil = null, brine = null, feed = null, water = null;
@@ -1728,7 +1735,7 @@ class ProcessUnitTest {
             switch (nozzle.role()) {
                 case LIQUID_OUTLET -> {
                     double od = oil.defaultOd(), face = oil.face()[0] - PipeSizes.hub(od) - PipeSizes.flangeThickness(od);
-                    var valve = new DesalterDesign.Valve(new double[]{(a + od + face) / 2, oil.base()[1], oil.base()[2]}, od, 5);
+                    var valve = new ProcessUnit.ControlValve(new double[]{(a + od + face) / 2, oil.base()[1], oil.base()[2]}, od, 5);
                     parts.addAll(drawn(shape, u -> valve.draw(u, Mesh.Material.DESALTER_OIL_OUT)));
                 }
                 case BOOT_DRAIN -> {
@@ -1737,14 +1744,14 @@ class ProcessUnitTest {
                 }
                 case FEED -> {
                     double od = feed.defaultOd(), ball = .6 * od;
-                    var valve = new DesalterDesign.Valve(new double[]{a, at, zTee + 1}, od, 3);
+                    var valve = new ProcessUnit.ControlValve(new double[]{a, at, zTee + 1}, od, 3);
                     parts.addAll(drawn(shape, u -> valve.draw(u, Mesh.Material.DESALTER_OIL_IN)));
                     parts.addAll(drawn(shape, u -> DesalterDesign.staticMixer(u, a, at, zTee - 1, od)));
                     parts.add(ProcessUnit.span(new double[]{a - ball, at - ball, zTee - ball}, new double[]{a + ball, at + ball, zTee + ball}));
                     branches.add(water);
                 }
                 case WATER -> {
-                    var valve = new DesalterDesign.Valve(new double[]{a + 1, at, zTee}, water.defaultOd(), 5);
+                    var valve = new ProcessUnit.ControlValve(new double[]{a + 1, at, zTee}, water.defaultOd(), 5);
                     parts.addAll(drawn(shape, u -> valve.draw(u, Mesh.Material.DESALTER_WATER_IN)));
                 }
                 default -> {

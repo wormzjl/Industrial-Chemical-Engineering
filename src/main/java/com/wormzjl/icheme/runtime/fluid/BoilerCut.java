@@ -36,14 +36,22 @@ import java.util.function.LongFunction;
  * the logs state.
  */
 public final class BoilerCut implements IslandCoordinator.Ports {
-    /** A valved nozzle of a boiler, in its accounts' order: its port class, which of that class, whether an inlet. */
+    /**
+     * A valved nozzle of a boiler, in its accounts' order: its port class, which of that class, whether an inlet. RELIEF (batch
+     * 2026-12-09-boiler-revision, D4) is a fitted safety valve's outlet: no declared nozzle (index -1, which no port matches;
+     * the outlet is the device's RELIEF port) and no built-in valve, its node the unit's safety outlet
+     * ({@link UnitPorts#reliefPort}), a generator as STEAM's.
+     */
     public enum Nozzle {
         FEEDWATER(PassiveNetwork.PhasePort.BULK,0,true),STEAM(PassiveNetwork.PhasePort.VAPOR,0,false),
-        BLOWDOWN(PassiveNetwork.PhasePort.LIQUID,0,false),FUEL(PassiveNetwork.PhasePort.BULK,1,true);
+        BLOWDOWN(PassiveNetwork.PhasePort.LIQUID,0,false),FUEL(PassiveNetwork.PhasePort.BULK,1,true),
+        RELIEF(PassiveNetwork.PhasePort.VAPOR,-1,false);
         public final PassiveNetwork.PhasePort port;public final int index;public final boolean inlet;
         Nozzle(PassiveNetwork.PhasePort port,int index,boolean inlet){this.port=port;this.index=index;this.inlet=inlet;}
-        /** The nozzle of the {@code index}-th declared port of class {@code port}, or null. */
-        public static Nozzle of(PassiveNetwork.PhasePort port,int index){for(var n:values())if(n.port==port&&n.index==index)return n;return null;}
+        /** The nozzle of the {@code index}-th declared port of class {@code port}, or null (never RELIEF). */
+        public static Nozzle of(PassiveNetwork.PhasePort port,int index){for(var n:values())if(n.index>=0&&n.port==port&&n.index==index)return n;return null;}
+        /** Whether it is one of the four declared nozzles, with a built-in valve at its slot (every one but RELIEF). */
+        public boolean declared(){return index>=0;}
     }
     /** The tag the scale holds. */
     public static final String SCALE_TAG="hardness";
@@ -54,7 +62,10 @@ public final class BoilerCut implements IslandCoordinator.Ports {
     static final double DEADBAND=DesalterCut.DEADBAND;
 
     /** The compiled node of boiler {@code boiler}'s {@code nozzle}: its line's end ({@code far}). */
-    public static long identity(long boiler,Nozzle nozzle,boolean far){return UnitPorts.identity(boiler,nozzle.ordinal(),far);}
+    public static long identity(long boiler,Nozzle nozzle,boolean far){
+        if(nozzle==Nozzle.RELIEF)return far?UnitPorts.reliefPort(boiler):UnitPorts.reliefNear(boiler);
+        return UnitPorts.identity(boiler,nozzle.ordinal(),far);
+    }
     /** A port node: its boiler and its nozzle; {@code far} always true for a unit's node. */
     public record Port(long boiler,Nozzle nozzle,boolean far) {
         /** Whether it gives into its line (an outlet's); else it takes from it (an inlet's). */
@@ -63,7 +74,10 @@ public final class BoilerCut implements IslandCoordinator.Ports {
         public long id(){return identity(boiler,nozzle,far);}
     }
     /** The port node {@code node} names read as a boiler's, or null for a node that is no unit's port (the caller checks the unit is a boiler). */
-    public static Port port(long node){int slot=UnitPorts.slot(node);return slot<0?null:new Port(UnitPorts.device(node),Nozzle.values()[slot],true);}
+    public static Port port(long node){
+        int slot=UnitPorts.slot(node);if(slot>=0)return new Port(UnitPorts.device(node),Nozzle.values()[slot],true);
+        long relief=UnitPorts.reliefOwner(node);return relief>0?new Port(relief,Nozzle.RELIEF,true):null;
+    }
     /** Whether {@code r} is a boiler unit: a vessel with boiler facts. */
     public static boolean cut(WorldTopologyLedger.Registration r){return r!=null&&r.device().kind()==TopologyCompiler.Kind.RESERVOIR&&r.spec().boiler()!=null;}
     /** Whether unit {@code id} of {@code topology} is a boiler: registered as one, or holding a boiler unit's facts. */
@@ -75,18 +89,19 @@ public final class BoilerCut implements IslandCoordinator.Ports {
     static double storedSet(FluidDeviceSpec spec){var b=spec.boiler();if(b==null)return 0;double p=b.set();return p>0&&!spec.refusesSet(p)?p:0;}
     /**
      * The pressure each port node of a boiler with {@code spec} stands at, Pa (plan section 3.3's table): the feedwater void at
-     * {@code P_high}, the steam and blowdown generators at the delivery pressure, the fuel void at 1.5 bar; the ambient for every
-     * one while the stored set is refused (the unit then takes nothing).
+     * {@code P_high}, the steam and blowdown generators at the delivery pressure, the fuel void at 1.5 bar, a fitted safety valve's
+     * generator at its set; the ambient for every one while the stored set is refused (the unit then takes nothing).
      */
     static double pressure(FluidDeviceSpec spec,Nozzle nozzle) {
         double set=storedSet(spec);var b=spec.boiler();
         if(!(set>0)||b==null)return DesalterCut.NO_SET;
-        return switch(nozzle){case FEEDWATER->BoilerLaws.high(set);case STEAM,BLOWDOWN->b.delivery();case FUEL->FUEL_PRESSURE;};
+        return switch(nozzle){case FEEDWATER->BoilerLaws.high(set);case STEAM,BLOWDOWN->b.delivery();case FUEL->FUEL_PRESSURE;case RELIEF->spec.relief()>0?spec.relief():DesalterCut.NO_SET;};
     }
     /**
      * The port nodes' states of every boiler unit among {@code records}, put in {@code stock} under their identities, as a
      * desalter's are ({@link DesalterCut#boundaries}): the ambient at the node's pressure at the elevation of its nozzle's cell.
-     * A fitted safety valve's node stands at the stored drum set: a closed branch that passes nothing.
+     * A fitted safety valve's node (batch 2026-12-09-boiler-revision, D4) is a generator at the valve's set, as STEAM's: it
+     * gives the RELIEF account the cycle's lift credits into the valve's outlet pipe.
      */
     static void boundaries(Collection<WorldTopologyLedger.Registration> records,Map<Long,PassiveNetwork.Reservoir> stock,FluidThermodynamics model) {
         for(var r:records) {
@@ -100,8 +115,8 @@ public final class BoilerCut implements IslandCoordinator.Ports {
             }
             var relief=d.reliefPort();
             if(relief!=null&&r.spec().relief()>0) {
-                long id=UnitPorts.reliefPort(d.id());double set=storedSet(r.spec());
-                var state=com.wormzjl.icheme.science.fluid.network.NetworkReduction.ambient(model,set>0?set:DesalterCut.NO_SET);
+                long id=UnitPorts.reliefPort(d.id());
+                var state=com.wormzjl.icheme.science.fluid.network.NetworkReduction.ambient(model,pressure(r.spec(),Nozzle.RELIEF));
                 stock.put(id,new PassiveNetwork.Reservoir(id,relief.cell().y(),state,PassiveNetwork.NodeKind.GENERATOR));
             }
         }
@@ -126,9 +141,9 @@ public final class BoilerCut implements IslandCoordinator.Ports {
     private long overdrawn,returned;
     private final Map<Key,Double> clamped=new LinkedHashMap<>();
 
-    /** A control loop's plans for a boiler: its drum set (Pa), its blowdown target (kg/kg), its firing limit (0 to 1); NaN for none. */
-    public interface Plans{double pressure(long id);double tds(long id);double limit(long id);}
-    private static final Plans NO_PLANS=new Plans(){public double pressure(long id){return Double.NaN;}public double tds(long id){return Double.NaN;}public double limit(long id){return Double.NaN;}};
+    /** A control loop's plans for a boiler: its drum set (Pa), its blowdown target (kg/kg); NaN for none. */
+    public interface Plans{double pressure(long id);double tds(long id);}
+    private static final Plans NO_PLANS=new Plans(){public double pressure(long id){return Double.NaN;}public double tds(long id){return Double.NaN;}};
     private Plans controlPlans=NO_PLANS;
     public void controlPlans(Plans value){controlPlans=Objects.requireNonNull(value);}
 
@@ -153,8 +168,6 @@ public final class BoilerCut implements IslandCoordinator.Ports {
     double drumSet(long id,FluidDeviceSpec spec){return drumSet(controlPlans,id,spec);}
     /** Boiler {@code id}'s blowdown target in force, kg/kg: a plan inside the range, else its facts'. */
     double tdsSet(long id,FluidDeviceSpec spec){return tdsSet(controlPlans,id,spec);}
-    /** Boiler {@code id}'s firing limit in force, 0 to 1: a plan, else its facts'. */
-    double limitSet(long id,FluidDeviceSpec spec){return limitSet(controlPlans,id,spec);}
     /**
      * The drum set in force under {@code plans} (WP8: the cycle's set; the saved set in {@code spec} never moves): a plan
      * between the delivery plus 0.2 bar and the stored set, else the stored set; 0 where the stored set is refused.
@@ -166,8 +179,6 @@ public final class BoilerCut implements IslandCoordinator.Ports {
     }
     /** The blowdown target in force under {@code plans}, kg/kg: a plan clamped to 500 to 5000 mg/kg, else the saved one. */
     public static double tdsSet(Plans plans,long id,FluidDeviceSpec spec){double t=plans.tds(id);return t>0?Math.clamp(t,BoilerLaws.TDS_MIN,BoilerLaws.TDS_MAX):spec.boiler().tds();}
-    /** The firing limit in force under {@code plans}, 0 to 1: a plan, else the saved one. */
-    public static double limitSet(Plans plans,long id,FluidDeviceSpec spec){double l=plans.limit(id);return l>=0?Math.min(1,l):spec.boiler().limit();}
     /**
      * What a control loop holds of boiler {@code id}'s sets while its plans stand (WP8: its page's lines), each the value in
      * force as above; null for none. A plan on a refused stored set holds nothing: the unit takes nothing either way.
@@ -177,8 +188,7 @@ public final class BoilerCut implements IslandCoordinator.Ports {
     public static FluidView.BoilerHeld held(Plans plans,long id,FluidDeviceSpec spec){
         var b=spec.boiler();if(b==null)return null;
         double p=plans.pressure(id);
-        return FluidView.BoilerHeld.of(p>0&&storedSet(spec)>0?drumSet(plans,id,spec):null,plans.tds(id)>0?tdsSet(plans,id,spec):null,
-                b.heater().fired()&&plans.limit(id)>=0?limitSet(plans,id,spec):null);
+        return FluidView.BoilerHeld.of(p>0&&storedSet(spec)>0?drumSet(plans,id,spec):null,plans.tds(id)>0?tdsSet(plans,id,spec):null);
     }
     /** Why boiler {@code id}'s stored set takes nothing (a notice), or null where it stands. */
     String pressureRefusal(FluidDeviceSpec spec) {
@@ -309,10 +319,15 @@ public final class BoilerCut implements IslandCoordinator.Ports {
     @Override public com.wormzjl.icheme.science.fluid.network.ExchangerRelay.Read heatRead(long side,long partner,long start,double seconds,double transit) {
         return operation.kettles().read(side,partner,start,operation);
     }
-    /** An outlet port island's slices end at its unit's cycle ticks (as a desalter's). */
+    /**
+     * Every port island's slices end at its unit's cycle ticks (as a cooling tower's): an outlet's then plans on that cycle's
+     * credit, and an inlet's takes the plan the cycle made from the cycle's tick on. An inlet's slice once ran past the tick on
+     * the plan before it, and the feed a level step asked came 0 to 80 ticks late in a 100-tick cycle (batch
+     * 2026-12-09-boiler-revision, BUILD_REVIEW.md: 1.01 of 2.74 kg/s booked).
+     */
     @Override public long inputThrough(long island,PassiveNetwork graph,long committed) {
         long through=Long.MAX_VALUE;
-        for(var node:graph.reservoirs()){var p=mine(node.id());if(p!=null&&p.generator())through=Math.min(through,BoilerOperation.cycleAfter(p.boiler,committed));}
+        for(var node:graph.reservoirs()){var p=mine(node.id());if(p!=null)through=Math.min(through,BoilerOperation.cycleAfter(p.boiler,committed));}
         return through;
     }
     @Override public Map<Long,PortPlan> plans(long island,PassiveNetwork graph,IslandClock.Slice slice) {
