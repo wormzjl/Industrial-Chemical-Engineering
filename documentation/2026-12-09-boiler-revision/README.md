@@ -76,3 +76,6 @@ Status: planning, 2026-12-09, on `claude/boiler-revision` (from main `34fe76e29`
   0.755 Ds); `BoilerLaws.level`/`lowLow` read by every reader; the pool's bundle bottom at 0.05 Ds; the steam kettle's
   one dimension, its shell, in the constructor and sizing; an overfull saved drum tested. Selected tests green but four
   of M's equipment gates; the two GameTest batches green (`BUILD_REVIEW.md`, Package A).
+- 2026-12-09: package A after the merge of A and B (`e05c6a2f2`): the corpus image `schema-37-internals` written again with
+  B's slots; the picked tests and the four boiler GameTests green; the kettle GameTest's BOIL_DRY diagnosed (the test's
+  heat steps against a 52 kg band; options in `BUILD_REVIEW.md`, Package A).

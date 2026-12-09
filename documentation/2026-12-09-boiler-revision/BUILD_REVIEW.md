@@ -389,7 +389,7 @@ boiler sheets).
 | `BoilerViewTest`, the 2.4 by 6 m drum's level set | 1.56 m (0.65 D) | 1.992 m (0.83 D) | the drum's internals |
 | Reboiler kettle wetted share | table above | | the drawn bundle |
 | Render tool's boiler sheets (`VesselOverviewRender.drawBoiler`) | a 2:1 drum, fill level 1.56 m | a flat cylinder, fill level 1.99 m | the drum's geometry; package D replaces these sheets |
-| `ShellBoilerGameTests`, the empty drum's low-low and the firing's start | 1.33 m³ on the 1.2 by 3 m drum, "about 18 000 ticks" (the comment's estimate) | 1.89 m³ on the 1.2 by 4 m drum (M's length), the firing at tick 18 290 (liquid 1.90 m³) | the drum fills at its feed bound, 0.49 kg/s on 0.59 MW; passes |
+| `ShellBoilerGameTests`, the empty drum's low-low and the firing's start | 1.33 m³ on the 1.2 by 3 m drum, "about 18 000 ticks" (the comment's estimate) | 1.89 m³ on the 1.2 by 4 m drum (M's length), the firing once the drum holds 1.90 m³ (the world's game time is no measure: tick 18 290 alone, 23 132 after the kettle batches) | the drum fills at its feed bound, 0.49 kg/s on 0.59 MW; passes |
 | `KettleSteamGameTests` (the kettle's drum with its bundle) | level 0.718 m³; BOIL_DRY at cycle 2 of 30 | level 0.608 m³; BOIL_DRY at cycles 2 and 30 | the rig's steam swings 0 to 4.8 kg/s; the low-low now stands 0.05 Ds under the level (5 cm on its shell), half its volume before. Passes |
 
 `ProcessOverviewData.inventoryTank` holds no level constant: its pool fill reads the geometry (`heightAt`), so it
@@ -428,4 +428,72 @@ honours the internals as it is; a share over 1 (an overfull drum) shows over 100
 - `9f97d9164` the steam kettle's one dimension (constructor and sizing).
 - `dcfedeb70` test fixes; `5c42fed5c` merge of `claude/boiler-revision`.
 - The documents commit (this section, the GameTest's comment).
-- Last: "facts corpus images" (`compat/fluid/schema-37-internals`), to be written again after package B's facts merge.
+- `12cf051a8` "facts corpus images", the first `schema-37-internals` (without package B's slots).
+
+### After the merge of A and B (`e05c6a2f2`)
+
+- `claude/boiler-revision` merged in at `e05c6a2f2` (fast-forward). The corpus image `schema-37-internals` written again
+  from the merged facts: it holds B's item slots (the boiler's fuel slots, its ash and 12.5 kg in its pit) and the drum's
+  internals. `schema-37-feeder` is left as it was. `FluidFactsCompatTest.everyCorpusImageRebuildsFromItsFactsToItsRecordedTotals`
+  passes on it.
+- `select --since 5c42fed5c`: no FULL line; 1292 PICK lines (1294 less `LanguageFilesTest` and `UnitTextTest`). Run:
+  holdGates 103 tests, columnGates 450, equipmentGates 392, all green (M's four failures cleared by the merge); test 4894
+  tests green, but one test JVM stopped ("Could not complete execution for Gradle Test Executor 22") and the last 19 classes
+  (`science.tutorial.cards` to `world.level.block.entity`) did not run. They ran alone after it: green.
+- GameTests `shell-boiler`, `shell-boiler-ports`, `kettle-steam`, `kettle-steam-later`: all 4 pass. The shell boiler fires
+  with 1.90 m³ in its drum; its comment's tick (18 290) was the world's game time, and is removed.
+
+### Follow-up: the kettle's BOIL_DRY at cycle 30 (diagnosis)
+
+**Expected.** At a steady load the level law holds the drum at its level and the low-low is never reached. A level
+controller survives a load step if the band from the level to the low-low holds the step times the feed's response time.
+
+**The test's kettle.** The GameTest builds the smallest kettle: a 0.5 m bundle in a 0.75 m shell. It uses the plain default
+length of 2 m (`defaultLength(size)`), not the steam service's 3 m. Read with the classes:
+
+| Tubes | Level | Low-low (0.03 D over the bundle) | Band | Low-low at the bundle's top | Band |
+|---|---|---|---|---|---|
+| 2 m (the test) | 0.6084 m³ (0.566 m) | 0.5494 m³ (0.529 m) | 0.0589 m³, 37.5 mm, 52 kg | 0.5124 m³ | 0.0960 m³ |
+| 3 m (steam default) | 0.8403 m³ | 0.7589 m³ | 0.0814 m³ | 0.7079 m³ | 0.1325 m³ |
+
+The duty is 6.6 MW. It raises 3.3 kg/s of steam (latent heat 2015 kJ/kg at 10.2 bar), so the test's band holds 16 s of
+steaming. A cycle is 20 s (100 ticks).
+
+**What the code does (measured: the GameTest logs of this package before the merge of e05c6a2f2, run 1, and after it, run 2).**
+
+1. The steam line passes 2.2 to 3.0 kg/s at 10 to 13 bar. That is less than the duty raises. The steam account backs up and
+   the release is capped (`BoilerLaws.release`, room = 2 C S_cap less the account). The pressure passes P_high (11.2 bar) and
+   the stream's heat is withdrawn: the duty is 0 for 5 to 6 cycles, up to 23.6 bar. Then the heat returns at full duty.
+   The result is a step from 0 to 3.3 kg/s every about 10 cycles (run 1: cycles 8, 18 and 29; run 2: cycles 8, 15 and 27).
+   The tubes have no control of their own.
+2. Each step meets a feed plan made on the cycle without load, 0.4 to 0.6 kg/s. The first cycle's level falls 0.044 to
+   0.063 m³.
+3. The next plan is right. It is 3.7 to 4.1 kg/s, the measured outflow plus the correction over 2 C. But the feed line
+   delivers 29 to 57 % of it in its first cycle (0.8 to 2.1 kg/s; LEVEL_LOW fires on that shortfall), once 94 % (run 2,
+   cycle 28: 3.73 of 3.97 kg/s). It delivers the whole plan in the cycle after (run 1, cycle 20: 3.74 of 3.77 kg/s). The cause of the first cycle's shortfall is not traced. A
+   candidate: the feed island's slices booked before the new plan reached it.
+4. In total the level falls 0.028 to 0.064 m³ below the level per step. Run 1: at cycle 9 it reached 0.5521 m³, 3 L over
+   the low-low; at cycle 30 0.5440 m³, 5 L under it: BOIL_DRY. Run 2: at cycle 9 0.5465 m³, 3 L under it: BOIL_DRY. Both
+   runs pass; the test asserts the steam booked, not the alarms.
+
+These are ruled out:
+
+- The level law's overshoot: the decision is dead-beat and equals the outflow.
+- Swell and shrink: there is no such model, and the level is the closure's liquid.
+- The feed line's capacity: it delivers 3.74 kg/s.
+
+Cycle 2's trip (and run 2's cycle 3) is the start-up. It happens with the old rules and with the new ones. With the old rules the band was 0.359 m³
+(half of the 0.718 m³ level), so a step never reached it.
+
+**Proposals.**
+
+- **A, the test only (no rule change).** Size the GameTest's steam line for its duty: `MAX_BORE`, as
+  `HeatExchangerReviewWorld` does for its kettle. Build the kettle at its steam default, 3 m. Expected effect: no P_high
+  on/off and so no load steps; the level holds at its set after the start-up; band 0.0814 m³. To be checked by the GameTest
+  batch.
+- **B, a rule option, for the owner.** The low-low at the top of the bundle, as LLWL protects the tubes in a real kettle,
+  instead of 0.03 D over it. Band: 0.0960 m³ on the test's kettle. That is 0.032 m³ of margin over the largest fall measured.
+  The shell boiler's low-low would move the same way (to the top of its fire tubes, 0.75 D).
+- **C, a rule option, for the owner.** The level at 0.12 D over the bundle, and the low-low at 0.03 D. Band 0.1030 m³.
+  The drum holds more water at its level (0.6524 m³ against 0.6084 m³).
+- **D.** Keep the rules. A real drum without three-element control also trips on a step from no load to full load.
