@@ -970,3 +970,29 @@ limit %", "add a on/off switch".
 6. Not seen in game.
 7. The `test` executor's heap ran out once in a 700-class run (`OutOfMemoryError`, no test failed): for the final lane's
    worker heap, if it repeats there.
+### Package C follow-up: the main thread's decisions of 2026-12-10
+
+- **Saved links to BOILER_LIMIT** (decision 3, option b): `ControlOutput.RETIRED`. A program's handle to it is dropped on load
+  with its wires, the rest of the program kept; a controller's hand value of it is dropped; each logged
+  `control_facts status=DROPPED` with its equipment. Before, the store, and so the world, was refused whole.
+  `ProgramFactsTest.aSavedLinkToTheRemovedBoilerLimitIsDroppedNotRefused` loads a saved program and a saved hand value.
+- **The shell boiler's cable leg** (decision 5). Cause: the case stood at its standard height, centre 1.2 m, and a shell
+  boiler's saddles end 0.24 m up the drum (1.24 m on a 1.2 m drum), under the cladding, so `ServiceSurface.supports`
+  found no saddle and the case went onto its own post, 5 cm off the curved cladding. No surface joined drum and post
+  (the case and its post formed their own island). Not the cladding: the walk already carried CLADDING.
+  - `EquipmentServices.place`: a shell boiler's saddles are sought at the saddle's height. 36 more shapes now hang the
+    case on a saddle; the post cell goes (the recorded 1.2 m NORTH row: shell cells 46 → 45, its stamp; revision kept
+    at 3).
+  - For the electric drums of 2.2 to 2.6 m and 3.4 to 3.8 m, the drain nozzle's reserved neck (its largest flange, from
+    1.09 m up) takes the rear saddle's place, so the case keeps its post. `SurfaceJoints` now joins two parts that meet
+    only through the ground with a trench at grade between their nearest feet, at most `GRADE_REACH` 2.5 m. It is a
+    concealed run, used only where no route on the structure exists, so no other kind's route moves. The trenches run
+    0.16 to 1.96 m.
+  - `BoilerInstrumentsTest`: the filter removed; all 108 shell boiler and every steam kettle shape resolve whole.
+- **The plan's lower branch**: `BoilerOperationTest.anAccountOverItsBufferIsDrawnDownByAPlanUnderTheFiringsFuel`.
+  The rating is halved on a running fuel drum, so the buffer goes 2.822 → 1.411 kg. The plan stays under the
+  firing's fuel in 55 of 57 cycles, and the account falls from 2.804 to 1.424 kg.
+- **The towers image** (decision 1): stated in `FORMATS.md`'s facts row.
+- Runs: `select --since 3c0f6565f` (test 500, holdGates 21, equipmentGates 79 lines, no FULL): test 2485 and
+  holdGates 57 green; equipmentGates 437 with the layout row the one failure, green after the row was written. The
+  three GameTests pass. Their logs keep the two older errors (pool heat side, tank geometry).

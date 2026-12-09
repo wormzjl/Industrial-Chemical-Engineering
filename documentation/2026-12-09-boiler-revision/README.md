@@ -112,3 +112,6 @@ Status: planning, 2026-12-09, on `claude/boiler-revision` (from main `34fe76e29`
   132 px pane (BoilerElevation, BoilerFigure, BoilerOverviewData, BoilerOverviewRender) with PT-1, LT-1, the PSV, the
   valves, captions and two readouts; C's lift, buffer and on/off wired; `BoilerSupply.ash` added (icheme-42). Select runs
   green (test 703 classes, equipmentGates 45, holdGates 10 picks). Details in BUILD_REVIEW.md, "Package D".
+- 2026-12-10: package C follow-up (the main thread's decisions): saved BOILER_LIMIT links dropped on load with a log; a
+  shell boiler's case on its saddle, or on its post with a trench at grade; every boiler shape's cable whole; the fuel
+  plan's lower branch tested (`BUILD_REVIEW.md`, Package C follow-up).

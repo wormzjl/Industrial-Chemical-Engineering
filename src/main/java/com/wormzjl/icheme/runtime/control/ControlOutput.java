@@ -4,6 +4,7 @@ import com.wormzjl.icheme.science.control.Dimension;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
+import java.util.Set;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -142,6 +143,13 @@ public record ControlOutput(UUID id, long host, Kind kind, int index) {
     }
 
     /** Host {@code host}'s handle of kind {@code kind}, with no index. */
+    /**
+     * Kinds a saved link may still name that no longer exist (batch 2026-12-09-boiler-revision: a boiler's firing limit, replaced
+     * by its burners' on/off switch). A saved program's handle or a controller's hand value of one is dropped on load, logged
+     * with its equipment; it never refuses the store.
+     */
+    public static final Set<String> RETIRED = Set.of("BOILER_LIMIT");
+
     public static ControlOutput of(long host, Kind kind) {
         return of(host, kind, 0);
     }
