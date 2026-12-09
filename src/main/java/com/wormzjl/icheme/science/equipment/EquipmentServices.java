@@ -371,8 +371,17 @@ public final class EquipmentServices {
                 carrier = Set.of(Material.STEELWORK);
                 anchor = nearest(surface, new double[] {leg[0] + 1, y, leg[2]}, new double[] {-1, 0, 0}, Set.of(Material.STEELWORK), 1.2);
             }
-            case EXCHANGER, KETTLE, COMPRESSOR, VERTICAL_HEATER, CABIN_HEATER, SHELL_BOILER -> {
+            case EXCHANGER, KETTLE, COMPRESSOR, VERTICAL_HEATER, CABIN_HEATER -> {
                 further = surface.supports(y, false, fit.zones);
+                anchor = further.isEmpty() ? null : further.getFirst();
+            }
+            // A shell boiler's saddles stand under its cladding and reach 0.24 m up its drum: its case hangs on a saddle's web
+            // below the cladding, its top at the saddle's (batch 2026-12-09-boiler-revision, D4: its probes' cable runs down the
+            // saddle; at the standard height no saddle holds it and its own post stood clear of the cladding).
+            case SHELL_BOILER -> {
+                double top = surface.bounds(Set.of(Material.SUPPORT))[4];
+                double low = Double.isFinite(top) ? Math.min(y, top - CASE_HEIGHT / 2 - .01) : y;
+                further = surface.supports(low, false, fit.zones);
                 anchor = further.isEmpty() ? null : further.getFirst();
             }
             case INDUCED_DRAFT_COOLING_TOWER -> {

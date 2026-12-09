@@ -136,8 +136,24 @@ final class SurfaceJoints {
         return id;
     }
 
+    /**
+     * The farthest a cable runs at grade, in a trench, between two parts of the structure that meet only through the ground (a
+     * service case on its own post beside the equipment's saddle): batch 2026-12-09-boiler-revision, D4. The longest a shell
+     * boiler's needs is 1.96 m (a 3.8 m electric drum, its case's post past its rear saddle).
+     */
+    static final double GRADE_REACH = 2.5;
+
     List<Edge> route(double[] a, double[] b) {
         int start = attach(a), end = attach(b);
+        return route(start, end, true);
+    }
+
+    /**
+     * The shortest joined route from node {@code start} to {@code end}. Where none joins them and {@code grade}, the two parts'
+     * nearest feet on the ground (y 0) within {@link #GRADE_REACH} are joined by a trench (a concealed {@link Material#CONCRETE}
+     * run) and the search runs again; a route on the structure never takes the trench.
+     */
+    private List<Edge> route(int start, int end, boolean grade) {
         double[] cost = new double[points.size()];
         Arrays.fill(cost, Double.POSITIVE_INFINITY);
         cost[start] = 0;
@@ -177,6 +193,24 @@ final class SurfaceJoints {
                             qb = points.get(j);
                         }
                     }
+            if (grade) {
+                double best = GRADE_REACH;
+                int from = -1, to = -1;
+                for (int i = 0; i < cost.length; i++)
+                    if (Double.isFinite(cost[i]) && Math.abs(points.get(i)[1]) < 1e-6)
+                        for (int j : other) {
+                            double d = SurfaceSection.distance(points.get(i), points.get(j));
+                            if (Math.abs(points.get(j)[1]) < 1e-6 && d < best) {
+                                best = d;
+                                from = i;
+                                to = j;
+                            }
+                        }
+                if (from >= 0) {
+                    link(from, to, Material.CONCRETE);
+                    return route(start, end, false);
+                }
+            }
             throw new IllegalArgumentException(
                     "No joined native surface route gap="
                             + gap

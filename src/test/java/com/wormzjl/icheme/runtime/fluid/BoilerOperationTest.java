@@ -1266,6 +1266,52 @@ class BoilerOperationTest {
         sound(rig, "a burner after a step down");
     }
 
+    /**
+     * The plan's lower branch (D9, the main thread's ask): an account over its buffer is drawn down. A fuel drum at 30 % fire whose
+     * rating is then halved: its buffer halves (60 s of the new rating) while the account still holds the old one, so the plan
+     * asks less than the firing's fuel, by (account - buffer) / 60 s, until the account comes down to its new buffer.
+     */
+    @Test
+    void anAccountOverItsBufferIsDrawnDownByAPlanUnderTheFiringsFuel() {
+        var w0 = new EventPathWorld();
+        double cap = capacity(w0), C = w0.model.time().seconds(BoilerOperation.CYCLE_TICKS);
+        var h = heated(LARGE, .3 * cap, Set.of(), FluidDeviceSpec.Heater.FUEL, true);
+        var rig = h.rig();
+        var w = rig.w;
+        List<double[]> gives = new ArrayList<>();
+        w.boilers.operation().heat(new BoilerOperation.Heat() {
+            @Override public double give(long unit, FluidDeviceSpec.Heater heater, double wanted, long tick) {
+                double before = account(rig, BoilerCut.Nozzle.FUEL), plan = w.boilers.operation().inletPlan(unit, BoilerCut.Nozzle.FUEL);
+                double asks = h.heaters().fuel(unit, heater, wanted / C);
+                double g = h.heaters().give(unit, heater, wanted, tick);
+                gives.add(new double[]{tick, before, account(rig, BoilerCut.Nozzle.FUEL), plan, asks});
+                return g;
+            }
+            @Override public double fuel(long unit, FluidDeviceSpec.Heater heater, double firing) {return h.heaters().fuel(unit, heater, firing);}
+            @Override public EquipmentAlarm lacked(long unit, FluidDeviceSpec.Heater heater) {return h.heaters().lacked(unit, heater);}
+            @Override public double buffer(long unit, FluidDeviceSpec.Heater heater, double rating) {return h.heaters().buffer(unit, heater, rating);}
+        });
+        w.runTo(6000);
+        double before = account(rig, BoilerCut.Nozzle.FUEL), full = h.heaters().buffer(rig.id, FluidDeviceSpec.Heater.FUEL, RATING);
+        var r = w.registry.registrations().get(rig.id);
+        var b = r.spec().boiler();
+        w.registry.submit(List.of(new WorldTopologyLedger.Edit(rig.id, new WorldTopologyLedger.Registration(r.device(),
+                r.spec().withBoiler(new FluidDeviceSpec.Boiler(b.area(), RATING / 2, b.heater(), b.delivery(), b.set(), b.tds(), b.on())), r.revision() + 1))),
+                w.ledger.nextIdentity(), null);
+        double half = h.heaters().buffer(rig.id, FluidDeviceSpec.Heater.FUEL, RATING / 2);
+        int first = gives.size();
+        while (w.ledger.onlineTick() < 6000 + 60L * BoilerOperation.CYCLE_TICKS) w.tick();
+        int under = 0;
+        for (var g : gives.subList(first + 1, gives.size()))
+            if (g[2] > half * 1.01 && g[3] < g[4] * (1 - 1e-9)) under++;
+        double last = account(rig, BoilerCut.Nozzle.FUEL);
+        System.out.println("BOILER_BUFFER_DOWN before=" + before + " full=" + full + " half=" + half + " under=" + under + " of " + (gives.size() - first)
+                + " last=" + last + " " + line(rig));
+        assertEquals(full, before, .05 * full, "the account at its buffer before");
+        assertTrue(under > 0, "over its buffer, the plan asks less than the firing's fuel");
+        assertTrue(last < before - .3 * (before - half), "the account comes down toward its new buffer: " + last);
+    }
+
     /** {@code heat} with the heat each give returned added to {@code gave[0]}, J. */
     static BoilerOperation.Heat counted(BoilerOperation.Heat heat, double[] gave) {
         return new BoilerOperation.Heat() {
