@@ -7,6 +7,7 @@ import com.wormzjl.icheme.science.equipment.Mesh.Frame;
 import com.wormzjl.icheme.science.equipment.Mesh.Material;
 import com.wormzjl.icheme.science.equipment.ProcessUnit.Solid;
 import com.wormzjl.icheme.science.equipment.design.UnitRatings;
+import com.wormzjl.icheme.science.math.DeterministicMath;
 
 import java.util.List;
 
@@ -116,6 +117,7 @@ final class KettleDesign extends UnitDesign {
         var axis = new double[]{a, y, 0};
         var bundleAxis = new double[]{a, yb, 0};
         u.solids.add(Solid.rod(bundleAxis, 2, c0, ch1 + .1, joint, 0));
+        u.volumes.add(Solid.rod(bundleAxis, 2, c0 + .1, ch1 + .1, .94 * rb, 0));
         double cz0 = ch1 + .1;
         for (int i = 0; i < 4; i++) {
             double t0 = i / 4.0, t1 = (i + 1) / 4.0, tm = (t0 + t1) / 2, rr = 1.05 * rb + (rk - 1.05 * rb) * t1;
@@ -141,11 +143,12 @@ final class KettleDesign extends UnitDesign {
         u.radialNozzle(feed, rk, n);
         // In steam service (batch 2026-12-09-boiler-revision, D10) the feed's control valve on its neck, where the neck holds
         // it, and the steam's stop valve on a riser a block taller than a plain neck.
-        if (steam && feed.length() > .55) u.valve(a, y - rk - .3, zFeed, feedOd / 2, new double[]{-1, 0, 0});
+        if (steam && feed.length() > .55) u.ownLine(Role.FEED, () -> u.valve(a, y - rk - .3, zFeed, feedOd / 2, new double[]{-1, 0, 0}));
         var vapourLine = ProcessUnit.radial(Role.VAPOUR_OUTLET, a, y, rk, n, zVapour, 1, vapourOd);
         if (steam) vapourLine = new Nozzle(Role.VAPOUR_OUTLET, vapourLine.base(), 1, 1, vapourLine.length() + 1, vapourOd, 0);
         u.radialNozzle(vapourLine, rk, n);
-        if (steam) ShellBoilerDesign.stopValve(u, a, (y + rk + vapourLine.base()[1] + vapourLine.length()) / 2, zVapour, vapourOd);
+        double stopAt = (y + rk + vapourLine.base()[1] + vapourLine.length()) / 2;
+        if (steam) u.ownLine(Role.VAPOUR_OUTLET, () -> ProcessUnit.stopValve(u, a, stopAt, zVapour, vapourOd));
         // The product: low on the back head, at the lowest cell centre 0.3 m over the shell's bottom, its default size
         // within 0.85 of the head's radius from the axis; its neck rooted under the head where a pipe's largest neck's
         // edge meets it (owner decision 2026-10-21: a 1 m pipe has a 1 m root).
@@ -159,7 +162,8 @@ final class KettleDesign extends UnitDesign {
             u.rootedNozzle(product, product.defaultOd() / 2, Material.PIPE);
         else
             u.nozzles.add(product);
-        if (steam) new DesalterDesign.Valve(new double[]{a, yP, productFace - .5}, productOd, 3).draw(u, Material.VALVE_POSITIONER_COVER);
+        var level = new ProcessUnit.ControlValve(new double[]{a, yP, productFace - .5}, productOd, 3);
+        if (steam) u.ownLine(Role.LIQUID_OUTLET, () -> level.draw(u, Material.VALVE_POSITIONER_COVER));
         double w = ProcessUnit.saddleWidth(rk), length = s1 - s0;
         u.saddle(ProcessUnit.saddleAt(s0 + .2 * length, w, s0, s1, zFeed), a, y, rk, w, 0);
         u.saddle(ProcessUnit.saddleAt(s1 - .2 * length, w, s0, s1, zFeed), a, y, rk, w, 0);
@@ -177,8 +181,8 @@ final class KettleDesign extends UnitDesign {
         var inside = new double[]{a, (y0 + y1) / 2, (z0 + z1) / 2};
         for (int i = 0; i < n; i++) {
             double t0 = 2 * Math.PI * i / n, t1 = 2 * Math.PI * (i + 1) / n;
-            double[] p0 = {a + r0 * Math.sin(t0), y0 + r0 * Math.cos(t0), z0}, p1 = {a + r0 * Math.sin(t1), y0 + r0 * Math.cos(t1), z0};
-            double[] q0 = {a + r1 * Math.sin(t0), y1 + r1 * Math.cos(t0), z1}, q1 = {a + r1 * Math.sin(t1), y1 + r1 * Math.cos(t1), z1};
+            double[] p0 = {a + r0 * DeterministicMath.sin(t0), y0 + r0 * DeterministicMath.cos(t0), z0}, p1 = {a + r0 * DeterministicMath.sin(t1), y0 + r0 * DeterministicMath.cos(t1), z0};
+            double[] q0 = {a + r1 * DeterministicMath.sin(t0), y1 + r1 * DeterministicMath.cos(t0), z1}, q1 = {a + r1 * DeterministicMath.sin(t1), y1 + r1 * DeterministicMath.cos(t1), z1};
             u.sheet(List.of(p0, p1, q1), inside, material, false);
             u.sheet(List.of(p0, q1, q0), inside, material, false);
         }

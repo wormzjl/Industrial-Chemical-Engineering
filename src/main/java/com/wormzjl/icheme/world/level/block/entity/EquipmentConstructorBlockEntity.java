@@ -257,7 +257,9 @@ public final class EquipmentConstructorBlockEntity extends BlockEntity {
         private EquipmentShape layoutShape(Direction facing) {
             return shape(diameter, tangentLength, form, support, trays, connections, bank, boot, outlet, column, turns, duty, form.front(facing.getStepX(), facing.getStepZ())).withTowerBank(form.kind()==EquipmentShape.Kind.INDUCED_DRAFT_COOLING_TOWER?towerBank:com.wormzjl.icheme.science.equipment.TowerBank.ONE).withExchangerType(form.kind()==EquipmentShape.Kind.EXCHANGER?exchangerType:com.wormzjl.icheme.science.equipment.ExchangerType.STANDARD).withStill(form.kind()==EquipmentShape.Kind.BATCH_STILL?still:com.wormzjl.icheme.science.equipment.BatchStillOptions.DEFAULT)
                     // A shell boiler's heater is the draft's heater (steam generation batch, WP4: EquipmentShape.BoilerHeater.of).
-                    .withBoilerHeater(form.kind()==EquipmentShape.Kind.SHELL_BOILER?EquipmentShape.BoilerHeater.of(still.heater()):EquipmentShape.BoilerHeater.SOLID);
+                    .withBoilerHeater(form.kind()==EquipmentShape.Kind.SHELL_BOILER?EquipmentShape.BoilerHeater.of(still.heater()):EquipmentShape.BoilerHeater.SOLID)
+                    // A kettle's service is part of its layout (batch 2026-12-09-boiler-revision: a steam generator's valves).
+                    .withService(form.kind()==EquipmentShape.Kind.KETTLE?service:EquipmentShape.Service.REBOILER);
         }
 
         /** The shape built facing {@code facing}: as {@link #shape(Direction)} built, of this design's material where it carries one (a fluid device, a column), else carbon steel. */
@@ -265,8 +267,7 @@ public final class EquipmentConstructorBlockEntity extends BlockEntity {
             var built = layoutShape(facing);
             return built.withMaterial(built.hasMaterial() ? material : com.wormzjl.icheme.science.integrity.Metallurgy.CARBON_STEEL).withDemister(built.drum() && demister)
                     .withExchangerBypass(built.kind() == EquipmentShape.Kind.EXCHANGER ? exchangerBypass : ExchangerBypass.NONE)
-                    .withOperatingPressure(built.kind() == EquipmentShape.Kind.DESALTER ? desalterPressure() : 0)
-                    .withService(built.kind() == EquipmentShape.Kind.KETTLE ? service : EquipmentShape.Service.REBOILER);
+                    .withOperatingPressure(built.kind() == EquipmentShape.Kind.DESALTER ? desalterPressure() : 0);
         }
 
         /** This design with the column's side nozzles turned as {@code next}. */

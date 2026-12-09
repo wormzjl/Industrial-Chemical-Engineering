@@ -72,8 +72,10 @@ public record EquipmentShape(Kind kind, double diameter, double tangentLength, O
     /**
      * A kettle's service (shape fields 20, steam generation batch, plan section 3.4, WP5): a reboiler, its shell a vessel on
      * its island boiled by its tubes (the default, every shape before the field); or a steam generator, its shell a boiler
-     * unit off every island, its tubes' process stream the heat source. Saved by name. Not part of the layout: it changes no
-     * cell, nozzle or stamp. A kettle only.
+     * unit off every island, its tubes' process stream the heat source. Saved by name. Part of the layout since batch
+     * 2026-12-09-boiler-revision, as a shell boiler's heater: a steam generator's lines carry its valves (the steam riser a
+     * block taller for its stop valve, the blowdown a block longer for its control valve); the nozzles' roles are the same.
+     * It is chosen when the kettle is built and never changes on a placed one. A kettle only.
      */
     public enum Service { REBOILER, STEAM_GENERATOR }
 
