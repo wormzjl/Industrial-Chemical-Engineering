@@ -1035,30 +1035,30 @@ limit %", "add a on/off switch".
 
 ## Final review (2026-12-10, two reviewers on Opus xhigh, `34fe76e29..23b4ba0e3`, review only)
 
-The main thread checked findings R1, R2 and E1 in the code. Every finding below goes to a thread for a fix before the merge, unless marked otherwise.
+The main thread checked findings R1, R2 and E1 in the code. Every finding below went to a thread for a fix before the merge, unless marked otherwise. All fixes are merged: R1 to R8 and the FORMATS line by package C (`e4edb59c2`, `0a4fbc81d`, merge `77f47c1b7`), E1 to E11 by package D (`7527e235b`, merge `9a9fd2ca2`).
 
 | # | Where | Finding | Origin | Disposition |
 |---|---|---|---|---|
-| R1 | `ViewBuilder.boilerView` | The tank publishes a top pressure without an island state, so `MenuData` refuses every boiler presentation ("Tank geometry differs from its state"); the GameTest logs' `fluid_presentation status=FAILED` | 0.42.0 | C: publish the tank's pressures as null |
-| R2 | `ViewBuilder.poolHeat` | A steam kettle's heat side has outlet temperature 0, which `FluidView.Heat` refuses; the page never publishes | 0.42.0 | C: the drum's saturation temperature |
-| R3 | `BoilerOperation` fuel plan | Refill over a fixed 60 s against a cycle of 5 s × the time factor: loop gain C/60, which diverges from factor 24 | batch | C: refill over max(60 s, C) |
-| R4 | `BoilerOperation` LOW_FUEL | Tested on the account before the burn; it never shows from about factor 14 at full firing | batch | C: the account after the burn |
-| R5 | `BoilerOperation` relief step | A RELIEF account is stranded when the valve is removed after a lift, or the drum is empty | batch | C: vent to the air whenever no island holds the outlet |
-| R6 | `FluidView.Still` | The fuel count bound of 192 is below three slots of a 99-stack item | batch | C: bound by FUEL × the absolute stack maximum |
-| R7 | `FluidWorldAuthority.placeStill` | A refresh drops the still's head and venting tags, a fact | before the batch | C: keep them |
-| R8 | `BoilerReliefTest` | No fired boiler's lift is tested | batch | C: add it |
-| E1 | `UnitDesign.step(size, steps, service)` | Skips the kinds' own step lists: the still's and substation's size keys are stuck | batch | D: fall back to the two-argument step, then the service minimum; sweep test |
-| E2 | `BoilerColumn` | The safety valve flow row appears at the first publication and moves the rows under it | batch | D: shown whenever a valve is fitted |
-| E3 | `en_us.json` | The boiler hint places the blowdown under the rear | batch | D |
-| E4 | `EquipmentShellBlockEntity.items` | Geometry built before the solid fire check on every capability query | batch | D |
-| E5 | `SizingPage.stepped` | The simulator's fixed steppers reach a 0.75 m steam kettle | batch | D |
-| E6 | constructor drafts, server build | A saved or imported draft is not brought to its service's sizes; the server does not check them | batch | D |
-| E7 | `EquipmentConstructorScreen` | The service switch does not refresh the layout | batch | D |
-| E8 | `ProcessUnit.stopValve` | The handwheel's collision box is short of the wheel | batch | D |
-| E9 | `FeederScreen` | A long item name is cut at two lines | batch | D |
-| E10 | `en_us.json` | Two shell boiler length keys are unused | batch | D: removed |
-| E11 | golden layouts | The steam kettle and the fuel and electric boilers are not recorded | batch | D: rows added |
-| — | `FORMATS.md` | The `icheme-42` paragraph names `BoilerSupply.ash` as last; the record ends with `buffer` | batch | C |
+| R1 | `ViewBuilder.boilerView` | The tank publishes a top pressure without an island state, so `MenuData` refuses every boiler presentation ("Tank geometry differs from its state"); the GameTest logs' `fluid_presentation status=FAILED` | 0.42.0 | C: publish the tank's pressures as null; fixed in `e4edb59c2`, `0a4fbc81d` |
+| R2 | `ViewBuilder.poolHeat` | A steam kettle's heat side has outlet temperature 0, which `FluidView.Heat` refuses; the page never publishes | 0.42.0 | C: the drum's saturation temperature; fixed in `e4edb59c2`, `0a4fbc81d` |
+| R3 | `BoilerOperation` fuel plan | Refill over a fixed 60 s against a cycle of 5 s × the time factor: loop gain C/60, which diverges from factor 24 | batch | C: refill over max(60 s, C); fixed in `e4edb59c2`, `0a4fbc81d` |
+| R4 | `BoilerOperation` LOW_FUEL | Tested on the account before the burn; it never shows from about factor 14 at full firing | batch | C: the account after the burn; fixed in `e4edb59c2`, `0a4fbc81d` |
+| R5 | `BoilerOperation` relief step | A RELIEF account is stranded when the valve is removed after a lift, or the drum is empty | batch | C: vent to the air whenever no island holds the outlet; fixed in `e4edb59c2`, `0a4fbc81d` |
+| R6 | `FluidView.Still` | The fuel count bound of 192 is below three slots of a 99-stack item | batch | C: bound by FUEL × the absolute stack maximum; fixed in `e4edb59c2`, `0a4fbc81d` |
+| R7 | `FluidWorldAuthority.placeStill` | A refresh drops the still's head and venting tags, a fact | before the batch | C: keep them; fixed in `e4edb59c2`, `0a4fbc81d` |
+| R8 | `BoilerReliefTest` | No fired boiler's lift is tested | batch | C: add it; fixed in `e4edb59c2`, `0a4fbc81d` |
+| E1 | `UnitDesign.step(size, steps, service)` | Skips the kinds' own step lists: the still's and substation's size keys are stuck | batch | D: fall back to the two-argument step, then the service minimum; sweep test; fixed in `7527e235b` |
+| E2 | `BoilerColumn` | The safety valve flow row appears at the first publication and moves the rows under it | batch | D: shown whenever a valve is fitted; fixed in `7527e235b` |
+| E3 | `en_us.json` | The boiler hint places the blowdown under the rear | batch | D; fixed in `7527e235b` |
+| E4 | `EquipmentShellBlockEntity.items` | Geometry built before the solid fire check on every capability query | batch | D; fixed in `7527e235b` |
+| E5 | `SizingPage.stepped` | The simulator's fixed steppers reach a 0.75 m steam kettle | batch | D; fixed in `7527e235b` |
+| E6 | constructor drafts, server build | A saved or imported draft is not brought to its service's sizes; the server does not check them | batch | D; fixed in `7527e235b` |
+| E7 | `EquipmentConstructorScreen` | The service switch does not refresh the layout | batch | D; fixed in `7527e235b` |
+| E8 | `ProcessUnit.stopValve` | The handwheel's collision box is short of the wheel | batch | D; fixed in `7527e235b` |
+| E9 | `FeederScreen` | A long item name is cut at two lines | batch | D; fixed in `7527e235b` |
+| E10 | `en_us.json` | Two shell boiler length keys are unused | batch | D: removed; fixed in `7527e235b` |
+| E11 | golden layouts | The steam kettle and the fuel and electric boilers are not recorded | batch | D: rows added; fixed in `7527e235b` |
+| — | `FORMATS.md` | The `icheme-42` paragraph names `BoilerSupply.ash` as last; the record ends with `buffer` | batch | C; fixed in `e4edb59c2`, `0a4fbc81d` |
 | — | `ProcessUnitTest` neck rule | Exempts the parts the design records in `lineParts`, with no independent rebuild | batch | Recorded; the owner may want an independent check |
 
 Open after the batch, for the owner: the replay bound in `IslandCoordinator` (package A's trace; it also covers `TowerCut`).
