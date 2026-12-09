@@ -298,12 +298,17 @@ public final class BoilerFigure {
             int w = measure.width(text), h = measure.height();
             boolean upward = p.dy() < 0;
             int near = upward ? drawing.y() - lane : drawing.bottom() + 1;
-            var candidates = new ArrayList<Rect>(List.of(new Rect(p.tipX() - w / 2, near, w, h),
+            // Over the tip, then over it held inside the glass (a nozzle near the glass's edge keeps its caption at that edge).
+            int held = Math.clamp(p.tipX() - w / 2, area.x() + MARGIN, Math.max(area.x() + MARGIN, area.right() - MARGIN - w));
+            var candidates = new ArrayList<Rect>(List.of(new Rect(p.tipX() - w / 2, near, w, h), new Rect(held, near, w, h),
                     new Rect(p.tipX() + 2, p.tipY() - h / 2, w, h), new Rect(p.tipX() - w - 2, p.tipY() - h / 2, w, h),
                     new Rect(p.tipX() + 2, upward ? p.tipY() + 2 : p.tipY() - h - 2, w, h),
                     new Rect(p.tipX() - w - 2, upward ? p.tipY() + 2 : p.tipY() - h - 2, w, h)));
             for (int row = 0; row < (upward ? rowsUp : 1); row++) {
                 int laneY = upward ? drawing.y() - (row + 1) * lane : drawing.bottom() + 1;
+                // At either end of the lane: a neighbour's caption takes the middle (a kettle's Blowdown beside its Feed water).
+                candidates.add(new Rect(area.x() + MARGIN, laneY, w, h));
+                candidates.add(new Rect(area.right() - MARGIN - w, laneY, w, h));
                 for (int shift = 0; shift <= area.w(); shift += 4) {
                     candidates.add(new Rect(p.tipX() + 2 + shift, laneY, w, h));
                     candidates.add(new Rect(p.tipX() - w - 2 - shift, laneY, w, h));

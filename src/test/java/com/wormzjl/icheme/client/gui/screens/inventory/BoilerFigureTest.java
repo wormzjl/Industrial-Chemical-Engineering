@@ -227,6 +227,9 @@ class BoilerFigureTest {
                 if (input.relief() != null) assertTrue(tips.contains(input.relief().tooltip()), "the safety valve's hover");
                 for (var tip : input.pieceTips().values()) assertTrue(tips.contains(tip), "a piece's hover " + tip);
                 assertTrue(tips.contains(input.texts().waterTip()), "the water's hover");
+                // At the page every caption is on the glass: the kettle's Feed water beside Blowdown in its lane.
+                if (area.w() < 200) for (var port : input.ports()) if (!port.caption().isBlank())
+                    assertTrue(layout.labels().stream().anyMatch(l -> port.key().equals(l.key())), shape.kind() + " " + shape.diameter() + ": " + port.caption());
                 assertNull(layout.hit(area.x() - 1, area.y()));
                 assertTrue(layout.tip(area.right(), area.bottom()).isEmpty());
             }
