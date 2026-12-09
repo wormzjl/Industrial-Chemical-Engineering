@@ -386,6 +386,18 @@ final class DesalterDesign extends UnitDesign {
             return new Mesh.Transform(Mesh.Transform.IDENTITY.matrix(), new double[]{centre[0] - .5, centre[1] - .5, centre[2] - .5});
         }
 
+        /**
+         * The casting's size on a line of outside {@code od}, m: {body radius about the line, body half length along it,
+         * the actuator's cap over the line's centre, the actuator's half width across its stem}.
+         */
+        static double[] size(double od) {
+            double[] body = ValveGeometry.pressureBodySize(od);
+            double[][] outline = ValveGeometry.pressureOutline(od);
+            double across = 0;
+            for (var point : outline) if (point[0] > body[0]) across = Math.max(across, point[1]);
+            return new double[]{body[0], body[1], outline[outline.length - 1][0], across};
+        }
+
         void draw(ProcessUnit u, Material cover) {
             var was = u.mesh.transform();
             u.mesh.transform(was.after(place()));
@@ -394,10 +406,8 @@ final class DesalterDesign extends UnitDesign {
             ValveGeometry.gland(u.mesh, key());
             u.mesh.transform(was);
             int axis = (facing & ~1) == 4 ? 0 : (facing & ~1) == 2 ? 2 : 1;
-            double[] body = ValveGeometry.pressureBodySize(od);
-            double[][] outline = ValveGeometry.pressureOutline(od);
-            double cap = outline[outline.length - 1][0], across = 0;
-            for (var point : outline) if (point[0] > body[0]) across = Math.max(across, point[1]);
+            double[] body = ValveGeometry.pressureBodySize(od), size = size(od);
+            double cap = size[2], across = size[3];
             double[] lo = new double[3], hi = new double[3], alo = new double[3], ahi = new double[3];
             for (int i = 0; i < 3; i++) {
                 double half = i == axis ? body[1] : body[0];

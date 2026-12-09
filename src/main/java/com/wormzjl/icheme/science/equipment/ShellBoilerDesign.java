@@ -194,8 +194,15 @@ public final class ShellBoilerDesign extends UnitDesign {
         // The blowdown: low out of the +x side in the last row, its control valve on its line.
         double dy = REACH - y, half = Math.sqrt(Math.max(0, r * r - dy * dy)), base = a + half - .05;
         double plane = Math.ceil(a + half + ProcessUnit.NECK), zDrain = Math.ceil(z1 - 1e-9) - .5;
+        // The valve's actuator stands up beside the shell, which bulges out above the line: the valve stands where its
+        // actuator, with its positioner beside the stem, clears the shell's widest point within its height, and the line
+        // reaches a block further where its face would then crowd the valve (the owner: the actuator cut into the shell).
+        double[] valve = DesalterDesign.Valve.size(blowOd);
+        double actuatorTop = Math.min(REACH + valve[2], y), bulge = Math.sqrt(Math.max(0, r * r - (actuatorTop - y) * (actuatorTop - y)));
+        double xv = Math.max((a + half + plane) / 2, a + bulge + valve[3] + POSITIONER + DesalterDesign.VALVE_GAP);
+        plane = Math.max(plane, Math.ceil(xv + valve[1] + .1));
         u.nozzles.add(new Nozzle(Role.DRAIN, new double[]{base, REACH, zDrain}, 0, 1, plane - base, blowOd, 0));
-        new DesalterDesign.Valve(new double[]{(a + half + plane) / 2, REACH, zDrain}, blowOd, 5).draw(u, Material.VALVE_POSITIONER_COVER);
+        new DesalterDesign.Valve(new double[]{xv, REACH, zDrain}, blowOd, 5).draw(u, Material.VALVE_POSITIONER_COVER);
         if (heater == BoilerHeater.FUEL) fuelLine(u, a, y, r, furnace, front, d);
 
         double w = ProcessUnit.saddleWidth(r);
@@ -235,6 +242,9 @@ public final class ShellBoilerDesign extends UnitDesign {
         }
         u.solids.add(ProcessUnit.span(new double[]{a - body, yv - body, z - body}, new double[]{a + reach + .07, yv + Math.max(body, wheel), z + Math.max(body, wheel)}));
     }
+
+    /** The control valve's positioner beside its stem, past the actuator's casing, m. */
+    static final double POSITIONER = .12;
 
     /** The control cabinet's plinth, m. */
     static final double PLINTH = .2;
@@ -366,8 +376,9 @@ public final class ShellBoilerDesign extends UnitDesign {
         // spout's mouth opens down one block over the ground, where a hopper or a bin takes the ash.
         double xs = a + 1, spoutTop = 1.45;
         u.bar(new double[]{a + .2 * hf, (ashLow + ashHigh) / 2, face - .08}, new double[]{xs, spoutTop - .06, zh}, .16, new double[]{0, 1, 0}, 3, Material.MACHINE, true);
-        u.box(new double[]{xs - .13, 1, zh - .13}, new double[]{xs + .13, spoutTop, zh + .13}, Material.MACHINE, true);
-        u.mesh.box(new double[]{xs - .1, 1 - .001, zh - .1}, new double[]{xs + .1, 1, zh + .1}, 1 << 2, Material.OPENING);
+        // The spout's bottom is open: its dark mouth just inside it, in its own cell (the cell under it stays free).
+        u.box(new double[]{xs - .13, 1, zh - .13}, new double[]{xs + .13, spoutTop, zh + .13}, Mesh.ALL_FACES & ~4, Material.MACHINE, true);
+        u.mesh.box(new double[]{xs - .13, 1.01, zh - .13}, new double[]{xs + .13, 1.011, zh + .13}, 1 << 2, Material.OPENING);
         u.ashOutlet = new double[]{xs, 1, zh, 0, -1, 0};
         cabinet(u, a - Math.max(hf, rs) - .08, face, d);
     }
