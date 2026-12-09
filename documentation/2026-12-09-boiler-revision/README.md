@@ -39,6 +39,14 @@ Status: planning, 2026-12-09, on `claude/boiler-revision` (from main `34fe76e29`
 | The liquid fuel buffer | One minute of rated firing, as the fired heaters' reserve |
 | The plan's five simplifications (section 2.5) | Approved as written |
 | Labels in every GUI ("Put text in 2 lines when you can, this applies to all gui") | Beside the box in two lines wherever they fit, wide ratio units broken at the slash; a label that needs three lines goes above its box alone, the rest of its group stays beside (replaces the kit's whole-group rule) |
+| Readings pane width | "A: 152 px as today" |
+| Chimney | The shell boiler's smoke box and stack are the part to redo |
+| Skid | "no skid": the shell boiler stands on its saddles, the cabinet on a 0.2 m plinth |
+| Feeder screen look | "A: sunk socket" |
+| Protocol number | `icheme-42` on the batch branch only, no reservation commit on main ("No, branch only") |
+| The low-water margins (the kettle's BOIL_DRY on a load step) | "D: real minimum margins": low-low at least 50 mm and 0.03 D over the top tubes, the level at least 100 mm and 0.05 D over low-low; steam service starts at the 1.25 m kettle shell (main thread's choice, open to veto: a 0.75 m shell leaves 94 mm of steam space) |
+| The boiler's control | The firing holds the drum pressure set (as built), up to the rating: the firing limit % is removed ("remove that limit %") and an on/off switch added ("add a on/off switch") |
+| The merge to main | "merge this as 0.42.1 when done": when every package, the review and the merge preparation are done; no push |
 
 ## Documents
 
@@ -76,3 +84,6 @@ Status: planning, 2026-12-09, on `claude/boiler-revision` (from main `34fe76e29`
   0.755 Ds); `BoilerLaws.level`/`lowLow` read by every reader; the pool's bundle bottom at 0.05 Ds; the steam kettle's
   one dimension, its shell, in the constructor and sizing; an overfull saved drum tested. Selected tests green but four
   of M's equipment gates; the two GameTest batches green (`BUILD_REVIEW.md`, Package A).
+- 2026-12-09: package A after the merge of A and B (`e05c6a2f2`): the corpus image `schema-37-internals` written again with
+  B's slots; the picked tests and the four boiler GameTests green; the kettle GameTest's BOIL_DRY diagnosed (the test's
+  heat steps against a 52 kg band; options in `BUILD_REVIEW.md`, Package A).
