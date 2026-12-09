@@ -116,7 +116,7 @@ public final class BoilerColumn {
 
     /**
      * A solid heater's Fuel group: Open feeder (an editor's; the feeder's screen holds the slots), the item that burns next or
-     * Empty, its count and how long the slot and the burning item last at the last firing, h
+     * Empty, the items in the three fuel slots and how long they and the burning item last at the last firing, h
      * ({@link FluidDeviceSpec.Heater#drawn}: over the grate's efficiency).
      */
     public static Column.Group fuel(FluidView.Boiler page, boolean canEdit, Units u, HeatControlColumn.Texts t) {
@@ -127,7 +127,7 @@ public final class BoilerColumn {
         rows.add(empty ? new Column.Line(t.get("still_fuel.empty"), com.wormzjl.icheme.client.gui.common.kit.Palette.MUTED)
                 : new Column.Paragraph(u.itemName(supply.fuel()), com.wormzjl.icheme.client.gui.common.kit.Palette.TEXT, null));
         rows.add(new Column.Reading("boiler:fuel_count", t.get("still_fuel.count"), supply == null ? "—" : Integer.toString(supply.fuelCount()), "", t.get("still_fuel.count.hint")));
-        double heat = supply == null ? 0 : supply.fuelCount() * supply.fuelEnergy() + supply.burning();
+        double heat = supply == null ? 0 : supply.fuelStock() + supply.burning();
         double draw = page.firing() == null ? 0 : com.wormzjl.icheme.runtime.fluid.FluidDeviceSpec.Heater.SOLID.drawn(page.firing());
         rows.add(new Column.Reading("boiler:fuel_left", t.get("still_fuel.left"), draw > 0 ? u.number(heat / draw / 3600) : "—", "h",
                 t.get("boiler.fuel_left.hint", u.number(heat / 1e9))));
