@@ -429,3 +429,99 @@ honours the internals as it is; a share over 1 (an overfull drum) shows over 100
 - `dcfedeb70` test fixes; `5c42fed5c` merge of `claude/boiler-revision`.
 - The documents commit (this section, the GameTest's comment).
 - Last: "facts corpus images" (`compat/fluid/schema-37-internals`), to be written again after package B's facts merge.
+
+## Package E: feeder screen (branch `claude/boiler-e-feeder-screen`)
+
+Plan D8. The owner: "The feeder needs a standalone GUI"; an item screen with the player's inventory. Option sheet of three
+slot wells (A a socket sunk into the door, B a cell of the HMI glass, C a tray of flat cells); the owner picked A ("A: sunk
+socket"). The main thread decided the open points (2026-12-09): firing is the burning heat as a share of the rating; the
+pit's fill is (ash items × 80 kg + remainder) over 128 × 80 kg; ash slots: the player takes out only, nobody puts in;
+fuel left in h with one decimal, on the feeder and on both device pages; the door's latch left off the feeder.
+
+### What changed
+
+- **Screen** (`FeederScreen`, `FeederMenu`, `icheme:feeder`): the mod's first menu with item slots. A fixed 290 by 232
+  door (a slot's place is fixed when the menu is built, on the server too; it fits the 320 by 240 window less 8 px):
+  the Fuel group's three slots and the Ash group's two, a green lamp under the fuel slot that burns next, Burns next
+  with the item's name, the Fire group's readings and the player's inventory. Slot places in common code
+  (`FeederGeometry`, read by the menu on both sides); the wells, groups and rows in `FeederLayout` (no Minecraft class,
+  shared by the screen, the gates and the render tool). The game draws the items.
+- **Kit**: `Skin.slot` (the sunk socket, `PanelSkin`'s; a field's box in `Skin.PLAIN`) and `Skin.plainPage` (a door
+  with no latch; `page` draws the latch over it). The bar the main thread saw at the right of the Fire group on the
+  option sheets was `PanelSkin.page`'s quarter-turn latch, drawn on every door; the feeder's door has none.
+- **Slot rules** (`FeederRules`, Minecraft-free): fuel items into the fuel slots, for the player and the inlet; the
+  player takes fuel back; ash out at the outlet or by hand; nothing into an ash slot. `StillFuelInventory`'s ports
+  take a `Who` in place of two flags; the player's handler (`PlayerPort`) is modifiable, as a menu slot writes a stack
+  back whole.
+- **Slot moves act at once** through the unit's slots, as a hopper's do, and wake the unit (`stillFuelChanged`); the
+  game's container sync shows the client the items. `FeederMenu.UnitSlot` keeps the stack it handed out until the
+  unit's own changes and writes it back on `setChanged` (the unit's handler hands out decoded copies, and the game's
+  clicks grow the stack `getItem` returned). The client's slot checks fuel by burn time; the server's by the fuel's
+  heat (record, else burn time).
+- **Readings** (`FeederView`, display data; `FluidWorldAuthority.feederView`): the still's last view or the boiler's
+  last cycle and its slots, cached data only. A session of the machine pages' presentation (`FeederNetwork`,
+  `MachinePresentation`): opening replays the unit's last published view, the 100-tick cadence publishes the next. No
+  packet handler or menu open forces a process update.
+- **Opening**: using the feeder's cell (the item inlet's, `ShapeRasterizer.itemInlet`) opens it, before the device page;
+  the Fuel group's Open feeder key (an editor's) replaces Load and Take out on the still's and the boiler's pages
+  (`feeder_open`). Only a player who may build there, standing at the equipment (the device page's near reach); else
+  a line "Stand at the equipment to use its feeder." The `still_fuel` payload, its handler and keys are gone.
+- **Fuel left** on the device pages in h (`BoilerColumn`, `StillDoor`); the boiler test's coal at 2.31 GJ an item.
+- **Texts**: `en_us.json` only (the feeder's keys, Open feeder, the tour's still stop; Load, Take out and the two fuel
+  messages removed). The still's tour anchor is `still_fuel:feeder`.
+- **Kit gap** (`Column.WRAP_GAP`, its own commit, the main thread's request): a labelled row whose label (or unit)
+  stands beside its box in two lines is at least two lines and 3 px high, so two such rows do not read as one block.
+  Compact rows grow from 20 to 23 px there; default rows (24 px) do not change. The feeder's own gap rows went.
+
+### Physics in numbers
+
+| Reading | Example (largest boiler on coal) |
+|---|---|
+| Firing | 8.25 MW into the water of 13.3 MW: 62 % |
+| Fuel left | 105 coal items × 2.31 GJ = 242.6 GJ over 8.25 MW / 0.75 = 11.0 MW: 6.1 h |
+| Ash in the fuel | coal's record: 10.0 % |
+| Ash pit filled | (9 × 80 + 37.5) kg over 128 × 80 kg: 7.4 % |
+
+### Moved results
+
+- `BoilerColumnTest`: Fuel left in h (24 coal items at 2.31 GJ and 12 MJ burning over 3.26 MW / 0.75: 3.5 h; was
+  2.3 min at 24 MJ an item); the Fuel group's key is Open feeder.
+- The kit gap: compact door columns with two-line labels grow 3 px a row (column heights in the render tool: pump
+  467 to 485 px, converter 352 to 370, reservoir 262 to 271, psv 100 to 109, still pot 250 to 253). No widget changes
+  its column; every page that grew already scrolled at 464 by 254. `KitLayoutTest`: the fouling row 20 to 23 px.
+- No solver, junction, facts or lane reference moved.
+
+### Formats
+
+- Protocol `icheme-42` (`NetworkProtocol.VERSION`, own commit `e1316b2be`): the batch's wire changes under one number
+  (E's feeder menu and payloads; any boiler view change of packages C and D). Not reserved on main, by the owner's
+  choice (2026-12-09: "No, branch only"); taken at the batch's merge. `FORMATS.md` paragraph and the machine pages'
+  row.
+- No saved format changes (the slots are package B's facts).
+
+### Tests
+
+- New: `FeederLayoutTest` (the door fits the smallest window, slots apart and in their groups, the readings inside
+  their column above the inventory with boxes in line and labels beside, the kit gap, the English lines, the readings'
+  units), `FeederRulesTest`, GameTest `still-feeder-menu` (coal placed and merged in a fuel slot at once, stone and an
+  ash slot refused, ash taken out, shift-clicks both ways, the readings).
+- `affected.mjs select --since e05c6a2f2`: no FULL; 729 PICK lines less `LanguageFilesTest` and `UnitTextTest`
+  (test 512, holdGates 7, equipmentGates 16): 3246 tests, 2 failed and fixed (`ClientBoundaryTest`: the menu named the
+  client's `FeederLayout`, now `FeederGeometry`; `HelpCoverageTest`: the feeder exempt from a tour, open to veto).
+  `select --since a3f4272e1`: 234 lines (test 182, holdGates 1, equipmentGates 2), green.
+- GameTests by name: still-feeder-menu, still-feeder, still-unloaded-fuel, shell-boiler-ports: 4/4 green (the first
+  run crashed: a mock player's login sync; the test now uses a fake player).
+- Renders by eye: `tools/heat-gui-renders` `-Donly=feeder` (464 by 254, 320 by 240, before the first view), light and
+  dark; the kit gap before and after on the boiler, still, kettle, desalter and drum pages.
+
+### Follow-ups
+
+- The help tour: the feeder is exempt (a container screen); a tour of its own is a later choice.
+- The device pages' Fuel group still shows the first fuel slot's count, not all three slots'.
+- No dev-client check (none was started).
+
+### Commits
+
+- `a3f4272e1` the feeder screen; `a76ccd189` `FeederGeometry` and the tour exemption; `e1316b2be` protocol
+  `icheme-42`; the GameTest's fake player; `2f6b86070` the kit gap; the documents commit.
+

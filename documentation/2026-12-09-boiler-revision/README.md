@@ -76,3 +76,9 @@ Status: planning, 2026-12-09, on `claude/boiler-revision` (from main `34fe76e29`
   0.755 Ds); `BoilerLaws.level`/`lowLow` read by every reader; the pool's bundle bottom at 0.05 Ds; the steam kettle's
   one dimension, its shell, in the constructor and sizing; an overfull saved drum tested. Selected tests green but four
   of M's equipment gates; the two GameTest batches green (`BUILD_REVIEW.md`, Package A).
+- 2026-12-09: package E, feeder screen (branch `claude/boiler-e-feeder-screen`): the owner picked the sunk socket (A);
+  `FeederScreen` on `FeederMenu`, three fuel and two ash slots beside the inventory, the Fire group's readings (firing
+  %, fuel left h, ash in the fuel %, ash pit filled %); fuel items in, ash out only (`FeederRules`); opened at the
+  feeder's cell or by Open feeder, which replaces Load and Take out; fuel left in h on the device pages; protocol
+  `icheme-42` on the branch (owner: not reserved on main); the kit's 3 px gap under two-line labels. Selected tests
+  and 4 GameTest batches green (`BUILD_REVIEW.md`, Package E).
