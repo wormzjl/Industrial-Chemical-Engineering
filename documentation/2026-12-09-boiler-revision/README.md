@@ -67,5 +67,6 @@ Status: planning, 2026-12-09, on `claude/boiler-revision` (from main `34fe76e29`
   fuel records (r2; the coke and log figures checked, no change); three fuel slots, two ash slots and the pit's
   remainder appended to the still's and boiler's facts (corpus image `schema-37-feeder`); the inlet face inserts fuel,
   the ash face extracts ash, no other face; 10 % fly ash to `Releases.ash` at the stack's or flue's top; ASH_FULL; the
-  ash push each cycle; the `icheme:ash` item. Edited classes and four GameTest batches green; the full selection
-  (1275 filters, from the fuel records) left to the main thread (`BUILD_REVIEW.md`).
+  ash push each cycle; the `icheme:ash` item. The whole selection ran (option B, 1298 lines: test, holdGates,
+  columnGates, equipmentGates; the regression exact); green but `LanguageFilesTest` (translation commit); four
+  GameTest batches green (`BUILD_REVIEW.md`, Package B).

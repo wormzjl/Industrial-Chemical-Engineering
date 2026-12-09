@@ -269,9 +269,8 @@ own ash share; ash leaves at a dedicated port; the same for the solid still.
 `affected.mjs select --since e7b1e2e90`: no FULL line, but 1275 PICK filters (test 798/803, columnGates 84/88,
 equipmentGates 28/45, holdGates 12/12, the regression step due). Every class that loads `MaterialCatalog` reads the
 changed fuel records. Without the records (`--since 2eb02b432`) it is still 897 (test 613/803, holdGates 8/12,
-equipmentGates 39/45): the engine classes are loaded everywhere. **The full selection did not run**; it went to the
-main thread as a decision. What ran is a subset of it: the added and edited classes, and the gates that these
-changes could trip:
+equipmentGates 39/45): the engine classes are loaded everywhere. The main thread chose B: the whole selection. Before
+that decision, the added and edited classes, and the gates these changes could trip, ran first:
 
 | Run | Classes | Result |
 |---|---|---|
@@ -284,10 +283,22 @@ New tests: `SolidFireAshTest` (records, validation, split, mass balance, refusal
 pitfall and a damaged remainder), `BoilerOperationTest.aFullAshPitRaisesAshFullNotNoFuel`,
 `FluidFactsCompatTest.aBoilersItemSlotsSurviveBothExactAndFactsOnlyLoads`, the boiler's `alarm_ash_full` channel,
 `ReleasesTest.flyAshIsParticulateWhereItRisesAndNeverThrows`.
+
+The whole selection (option B), after merging `claude/boiler-revision` at `02f853463`
+(`select --since e7b1e2e90` at `b1aeadd44`, 1298 PICK lines, no FULL; `LanguageFilesTest` and `UnitTextTest` failing
+until the translation commit):
+
+| Run | test | holdGates | columnGates | equipmentGates |
+|---|---|---|---|---|
+| 5: the 1298 lines | 4893 tests, 1 skipped; 2 failed: `TutorialTextTest` (the ash line over 14 words; fixed in `677ba7373`) and `LanguageFilesTest` (the translation commit). 19 classes gave no result: their executor died of `OutOfMemoryError` (heap, "failed reallocation of scalar replaced objects") | 103 tests, green | 450 tests, green | 435 tests; 4 failed in package M's design code (layout golden, kettle service, boiler nozzle faces, still parts), fixed on the batch branch at `214be6826` |
+| 6: after the line fix, `select --since b1aeadd44` (354 classes that read `en_us.json`) and the 19 | 356 classes, 2158 tests, green | 54 tests, green | not due | the same 4 failed; the rest green |
+| 7: after merging `214be6826`, the failed classes | | | | EquipmentLayoutGoldenTest 6, EquipmentShapeCompatTest 31, ProcessUnitTest 30: green |
+| Regression (due) | `fluidSolverRegression -PfluidRegressionMode=exact`: chain-100 max deviation 0 in moles, temperature, phase fraction and flow | | | |
 `LanguageFilesTest` and `UnitTextTest` not run (translation commit).
 
 GameTests (`runFluidGameTestServer -PfluidGameTestBatches=still-unloaded-fuel,still-feeder,shell-boiler-ports,shell-boiler`):
-4 of 4 passed; after the fly ash assertions, `still-feeder` and `shell-boiler-ports` again 2 of 2.
+4 of 4 passed; after the fly ash assertions, `still-feeder` and `shell-boiler-ports` again 2 of 2; on the merged
+tree (`b2dbd5e46`) again 4 of 4 (`shell-boiler` 31.9 mol of steam).
 - `still-feeder` (new): the ports' faces and slots. A full pit raises ASH_FULL, not NO_FUEL, and keeps its 3 coal and
   75 kg. A chest at the ash outlet takes the 128 items, the fire takes coal again, the alarm clears, and the pit's
   change is 90 % of the taken coal's ash.
