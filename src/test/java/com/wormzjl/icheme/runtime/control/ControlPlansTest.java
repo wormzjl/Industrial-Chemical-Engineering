@@ -300,8 +300,6 @@ class ControlPlansTest {
         plans.retain(Set.of());
         assertEquals(Set.of(50L, 51L), plans.commit());
         assertNull(plans.setPlan(set));
-        assertEquals(new HandleWrite.Value(1), write(ControlOutput.of(50, ControlOutput.Kind.BOILER_LIMIT), 1.5), "a limit of 0 to 1");
-        assertEquals(new HandleWrite.Value(0), write(ControlOutput.of(50, ControlOutput.Kind.BOILER_LIMIT), -1));
         assertThrows(IllegalArgumentException.class, () -> write(set, 0));
         assertThrows(IllegalArgumentException.class, () -> write(tds, -1e-6));
         assertThrows(IllegalArgumentException.class, () -> write(tower, Double.NaN));

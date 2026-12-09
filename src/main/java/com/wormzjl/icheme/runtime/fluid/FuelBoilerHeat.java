@@ -24,7 +24,8 @@ import java.util.Map;
  * The fuel target is the firing over the efficiency over the last fuel's heat ({@link #heat}: after a load, the saved FUEL
  * account's at its heating value; methane's while the account holds none and none has burnt, {@link Heaters#fuelHeat}). NO_FUEL where the firing asked heat and the account held no fuel;
  * NOT_COMBUSTIBLE (the fired heater's alarm for the same state) where it held fuel that gave no heat; a cycle that asks no
- * heat leaves the account as it stands.
+ * heat leaves the account as it stands. The account is the burner's buffer (batch 2026-12-09-boiler-revision, D9): it holds
+ * {@link #buffer}, one minute of rated firing, and the cycle asks for what it lacks over a minute beside what the firing needs.
  */
 final class FuelBoilerHeat implements BoilerOperation.Heat {
     /** What a unit burnt at its cycle: its moles on the world axis and its tags (null: none), at online tick {@code tick}. */
@@ -106,4 +107,12 @@ final class FuelBoilerHeat implements BoilerOperation.Heat {
         return heater==FluidDeviceSpec.Heater.FUEL&&firing>0?heater.drawn(firing)/Heaters.fuelHeat(heat(unit)):0;
     }
     @Override public EquipmentAlarm lacked(long unit,FluidDeviceSpec.Heater heater){return lacking.get(unit);}
+    /**
+     * The burner's fuel buffer, kg (batch 2026-12-09-boiler-revision, D9, plan 2.4): one minute of rated firing in heating
+     * value ({@link Burners#RESERVE_SECONDS}, as the fired heaters' reserve), the rating over the efficiency over the last
+     * fuel's heat ({@link #heat}; methane's before the first). 0.94 GJ on a 13.3 MW boiler: 22 kg of oil at 42 MJ/kg.
+     */
+    @Override public double buffer(long unit,FluidDeviceSpec.Heater heater,double rating) {
+        return heater==FluidDeviceSpec.Heater.FUEL&&rating>0?Burners.RESERVE_SECONDS*heater.drawn(rating)/Heaters.fuelHeat(heat(unit)):0;
+    }
 }

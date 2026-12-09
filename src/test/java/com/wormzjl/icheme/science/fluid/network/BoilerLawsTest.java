@@ -61,7 +61,7 @@ final class BoilerLawsTest {
     void theReleaseReachesTheFloorAndAFloorAtTheSetReleasesNothing() {
         double volume = 10, water = 6000, delivery = 10e5, set = delivery + BoilerLaws.SET_GAP;
         double h = TABLE.vapourEnthalpy(TABLE.saturationTemperature(delivery));
-        double cap = BoilerLaws.capacity(3.26e6, 1, h, TABLE.liquidEnthalpy(BoilerLaws.FEED_TEMPERATURE));
+        double cap = BoilerLaws.capacity(3.26e6, h, TABLE.liquidEnthalpy(BoilerLaws.FEED_TEMPERATURE));
         double u = TABLE.energyAt(water, volume, set);
         double d = BoilerLaws.release(TABLE, water, u, volume, delivery, h, 0, C, cap);
         assertTrue(d > 0 && d <= 2 * C * cap, "a drum at its set over a floor at the delivery releases steam within 2 C S_cap");

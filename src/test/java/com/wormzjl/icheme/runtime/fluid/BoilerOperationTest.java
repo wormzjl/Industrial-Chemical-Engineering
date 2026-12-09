@@ -32,7 +32,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class BoilerOperationTest {
     static final double DELIVERY = 10e5, SET = 10.2e5, RATING = 2e6, TDS = 3000e-6, FEED_SALTS = 110e-6, FEED_HARDNESS = 110e-6;
     static final VesselGeometry LARGE = VesselGeometry.prism(4, 2), SMALL = VesselGeometry.prism(1, 1);
-    static final FluidDeviceSpec.Boiler BOILER = new FluidDeviceSpec.Boiler(20, RATING, FluidDeviceSpec.Heater.FUEL, DELIVERY, SET, TDS, 1);
+    static final FluidDeviceSpec.Boiler BOILER = new FluidDeviceSpec.Boiler(20, RATING, FluidDeviceSpec.Heater.FUEL, DELIVERY, SET, TDS, true);
     static final int Y = 64;
     static final UUID SENSOR = new UUID(7, 7);
 
@@ -70,7 +70,7 @@ class BoilerOperationTest {
     /** {@code S_cap} of the test boiler, kg/s: its rating over {@code h_g} at the delivery pressure less 440 kJ/kg. */
     static double capacity(EventPathWorld w) {
         var t = table(w);
-        return BoilerLaws.capacity(RATING, 1, t.vapourEnthalpy(t.saturationTemperature(DELIVERY)), t.liquidEnthalpy(BoilerLaws.FEED_TEMPERATURE));
+        return BoilerLaws.capacity(RATING, t.vapourEnthalpy(t.saturationTemperature(DELIVERY)), t.liquidEnthalpy(BoilerLaws.FEED_TEMPERATURE));
     }
 
     /**
@@ -91,7 +91,7 @@ class BoilerOperationTest {
         var faces = Map.of(BoilerCut.Nozzle.FEEDWATER, PhysicalFluidTopology.Direction.WEST, BoilerCut.Nozzle.STEAM, PhysicalFluidTopology.Direction.NORTH,
                 BoilerCut.Nozzle.BLOWDOWN, PhysicalFluidTopology.Direction.SOUTH, BoilerCut.Nozzle.FUEL, PhysicalFluidTopology.Direction.EAST);
         var ports = new ArrayList<PhysicalFluidTopology.Port>();
-        for (var n : BoilerCut.Nozzle.values()) ports.add(new PhysicalFluidTopology.Port(node, faces.get(n), n.port));
+        for (var n : BoilerCut.Nozzle.values()) if (n.declared()) ports.add(new PhysicalFluidTopology.Port(node, faces.get(n), n.port));
         long id = w.placeBoiler(node, ports, geometry, boiler);
         w.runTo(w.ledger.onlineTick() + 20);
         if (prefill) prefill(w, id, geometry, DELIVERY, salts, hardness);
@@ -787,7 +787,7 @@ class BoilerOperationTest {
 
     /** The rig's boiler on heater {@code heater}, its heat from the world's heaters ({@link BoilerHeaters}). */
     static FluidDeviceSpec.Boiler boiler(FluidDeviceSpec.Heater heater) {
-        return new FluidDeviceSpec.Boiler(20, RATING, heater, DELIVERY, SET, TDS, 1);
+        return new FluidDeviceSpec.Boiler(20, RATING, heater, DELIVERY, SET, TDS, true);
     }
 
     /** A heated rig: the rig, its heaters, its stores (an electric heater's; else null) and the coal items its slot gave. */
@@ -893,6 +893,118 @@ class BoilerOperationTest {
             }
             sound(rig, heater + " heater");
         }
+    }
+
+    /**
+     * A fuel burner's buffer (batch 2026-12-09-boiler-revision, D9; the owner: one minute of rated firing, as the furnace's):
+     * its FUEL account holds 60 s of rated firing in heating value, 60 x 2 MW / 0.85 / 50 MJ/kg = 2.8 kg of methane. At 80 %
+     * of S_cap the account settles at its buffer and the reading shows it full, with no LOW_FUEL. With its line cut, LOW_FUEL
+     * shows at the next burn (nothing arrives, the buffer below full), and NO_FUEL once the buffer has burnt, about
+     * 60 / 0.8 = 75 s later.
+     */
+    @Test
+    void aFuelBurnersAccountHoldsAMinuteOfRatedFiringAndWarnsWhenItsLineStops() {
+        var w0 = new EventPathWorld();
+        double cap = capacity(w0);
+        var h = heated(LARGE, .8 * cap, Set.of(), FluidDeviceSpec.Heater.FUEL, true);
+        var rig = h.rig();
+        var w = rig.w;
+        double buffer = h.heaters().buffer(rig.id, FluidDeviceSpec.Heater.FUEL, RATING);
+        assertEquals(60 * RATING / .85 / 5e7, buffer, .03 * buffer, "a minute of rated firing: about 2.8 kg of methane");
+        Set<EquipmentAlarm> steady = EnumSet.noneOf(EquipmentAlarm.class);
+        long settled = 6000 + 30L * BoilerOperation.CYCLE_TICKS;
+        while (w.ledger.onlineTick() < settled + 20L * BoilerOperation.CYCLE_TICKS) {
+            w.tick();
+            if (w.ledger.onlineTick() >= settled) steady.addAll(w.boilers.operation().alarms(rig.id));
+        }
+        var r = rig.reading();
+        double held = account(rig, BoilerCut.Nozzle.FUEL);
+        System.out.println("BOILER_BUFFER buffer=" + buffer + " held=" + held + " reading=" + r.fuelBuffer() + " alarms=" + steady + " " + line(rig));
+        assertEquals(buffer, held, .1 * buffer, "the account holds its buffer");
+        assertEquals(1, r.fuelBuffer(), .1, "the reading shows the buffer full");
+        assertFalse(steady.contains(EquipmentAlarm.LOW_FUEL) || steady.contains(EquipmentAlarm.NO_FUEL), "no LOW_FUEL while the line brings fuel: " + steady);
+        // Cut the fuel line: the pipe at the FUEL nozzle goes.
+        long pipe = 0;
+        for (var e : w.registry.registrations().entrySet()) {
+            var p = e.getValue().device().position();
+            if (p.x() == 1 && p.y() == Y && p.z() == 0) pipe = e.getKey();
+        }
+        assertNotEquals(0, pipe, "the fuel pipe");
+        w.registry.submit(List.of(new WorldTopologyLedger.Edit(pipe, null)), w.ledger.nextIdentity(), null);
+        long cut = w.ledger.onlineTick(), low = -1, none = -1;
+        while (w.ledger.onlineTick() < cut + 200L * BoilerOperation.CYCLE_TICKS && none < 0) {
+            w.tick();
+            var a = w.boilers.operation().alarms(rig.id);
+            if (low < 0 && a.contains(EquipmentAlarm.LOW_FUEL)) low = w.ledger.onlineTick();
+            if (a.contains(EquipmentAlarm.NO_FUEL)) none = w.ledger.onlineTick();
+        }
+        double lowAfter = low < 0 ? Double.NaN : w.model.time().seconds(low - cut), noneAfter = none < 0 ? Double.NaN : w.model.time().seconds(none - cut);
+        System.out.println("BOILER_LOW_FUEL low after " + lowAfter + " s, no fuel after " + noneAfter + " s " + line(rig));
+        assertTrue(low >= 0, "LOW_FUEL shows once the line stops");
+        assertTrue(none > low, "NO_FUEL follows LOW_FUEL");
+        // The cut lands within a cycle, and the first cycle after it still counts what arrived before it.
+        assertTrue(lowAfter <= 3 * w.model.time().seconds(BoilerOperation.CYCLE_TICKS), "LOW_FUEL within three cycles: " + lowAfter);
+        assertEquals(75, noneAfter - lowAfter, 35, "the buffer lasts about a minute and a quarter at 80 % firing");
+    }
+
+    /** Switches the rig's burners on or off (batch 2026-12-09-boiler-revision): a registration revision, as the form's edit. */
+    static void switchTo(Rig rig, boolean on) {
+        var r = rig.w.registry.registrations().get(rig.id);
+        rig.w.registry.submit(List.of(new WorldTopologyLedger.Edit(rig.id, new WorldTopologyLedger.Registration(r.device(),
+                r.spec().withBoiler(r.spec().boiler().withOn(on)), r.revision() + 1))), rig.w.ledger.nextIdentity(), null);
+    }
+
+    /**
+     * The on/off switch (batch 2026-12-09-boiler-revision, the owner: "remove that limit %", "add a on/off switch"). A drum
+     * holding its set against a header taking half of S_cap is switched off: from the switch's cycle on it fires nothing; its
+     * stored heat still raises steam while the drum stands over the delivery pressure (10.2 to 10 bar), and the steam stops
+     * once the drum falls to it. Switched on against a header asking 1.2 S_cap, it fires up to its rating, never above.
+     */
+    @Test
+    void offStopsTheFiringAndTheSteamAtTheDeliveryPressureAndOnFiresUpToTheRating() {
+        var w0 = new EventPathWorld();
+        double cap = capacity(w0);
+        var rig = rig(LARGE, .5 * cap, Set.of(), true, TDS, 2000e-6);
+        var w = rig.w;
+        w.runTo(6000);
+        assertTrue(rig.reading().firing() > 0, "it fires before the switch");
+        switchTo(rig, false);
+        long last = w.boilers.operation().nextCycle(rig.id);
+        List<double[]> off = new ArrayList<>();
+        while (off.size() < 40) {
+            w.tick();
+            long cycle = w.boilers.operation().nextCycle(rig.id);
+            if (cycle == last) continue;
+            last = cycle;
+            var r = rig.reading();
+            off.add(new double[]{r.firing(), r.steam(), r.pressure()});
+        }
+        double fired = 0, raised = 0;
+        for (var c : off.subList(2, off.size())) fired = Math.max(fired, c[0]);
+        for (var c : off.subList(1, 6)) raised += c[1];
+        var end = off.getLast();
+        System.out.println("BOILER_SWITCH off: fired after=" + fired + " steam first cycles=" + raised + " end steam=" + end[1] + " P=" + end[2] + " " + line(rig));
+        assertTrue(off.getFirst()[0] == 0 || off.get(1)[0] == 0, "the switch takes at its cycle");
+        assertEquals(0, fired, "off: no firing");
+        assertTrue(raised > 0, "the stored heat raises steam while the drum stands over the delivery pressure");
+        assertEquals(0, end[1], 1e-3 * cap, "the steam stops");
+        assertTrue(end[2] <= DELIVERY * (1 + 1e-3), "the drum at or under the delivery pressure: " + end[2]);
+        assertFalse(rig.reading().alarms().contains(EquipmentAlarm.NO_FUEL), "off asks no fuel");
+
+        switchTo(rig, true);
+        take(rig, 1.2 * cap);
+        double most = 0;
+        int cycles = 0;
+        while (cycles < 30) {
+            w.tick();
+            long cycle = w.boilers.operation().nextCycle(rig.id);
+            if (cycle == last) continue;
+            last = cycle;
+            most = Math.max(most, rig.reading().firing());
+            cycles++;
+        }
+        System.out.println("BOILER_SWITCH on: most firing=" + most + " " + line(rig));
+        assertEquals(RATING, most, 1e-9 * RATING, "on: up to the rating, never above");
     }
 
     /**
@@ -1065,12 +1177,17 @@ class BoilerOperationTest {
         var b = again.boilers.operation().reading(rig.id);
         System.out.println("BOILER_FUEL_LOAD first cycle gave=" + gave[0] + " loaded=" + gaveAgain[0] + " firing=" + a.firing() + " loaded=" + b.firing()
                 + " plan=" + w.boilers.operation().inletPlan(rig.id, BoilerCut.Nozzle.FUEL) + " loaded=" + again.boilers.operation().inletPlan(rig.id, BoilerCut.Nozzle.FUEL)
-                + " steam=" + a.steam() + " loaded=" + b.steam() + " feed=" + a.feed() + " loaded=" + b.feed());
+                + " steam=" + a.steam() + " loaded=" + b.steam() + " feed=" + a.feed() + " loaded=" + b.feed()
+                + " fuelAccount=" + account(rig, BoilerCut.Nozzle.FUEL) + " loaded=" + again.ledger.boiler(rig.id).held(BoilerCut.Nozzle.FUEL).account().moles()[w.model.components().indexOf("Propane")]
+                + " heat=" + h.heaters().fuel.heat(rig.id) + " loaded=" + loaded.fuel.heat(rig.id) + " buffer=" + h.heaters().buffer(rig.id, FluidDeviceSpec.Heater.FUEL, RATING) + " loaded=" + loaded.buffer(rig.id, FluidDeviceSpec.Heater.FUEL, RATING)
+                + " propaneMol=" + w.ledger.boiler(rig.id).held(BoilerCut.Nozzle.FUEL).account().moles()[w.model.components().indexOf("Propane")]);
         assertTrue(gave[0] > 0, "the first cycle burns fuel");
         assertEquals(gave[0], gaveAgain[0], 1e-9 * gave[0], "the first cycle's heat");
         assertEquals(a.firing(), b.firing(), 1e-9 * a.firing(), "the firing");
         assertEquals(a.steam(), b.steam(), 1e-9 * a.steam(), "the steam");
         double fuelPlan = w.boilers.operation().inletPlan(rig.id, BoilerCut.Nozzle.FUEL);
+        // The plan reads the account after the burn (D9: its buffer over a minute); both worlds' fuel lines end their slices at
+        // the cycle tick, so the accounts and the plans agree.
         assertEquals(fuelPlan, again.boilers.operation().inletPlan(rig.id, BoilerCut.Nozzle.FUEL), 1e-9 * fuelPlan, "the next fuel plan");
         sound(rig, "the run");
         assertTrue(again.held.isEmpty(), "the loaded run holds nothing: " + again.held);
@@ -1079,7 +1196,9 @@ class BoilerOperationTest {
     /**
      * The burner burns what its firing asks (review F6): a fuel drum at full fire (its header taking S_cap) whose header then
      * takes 10 %. Each cycle's burn gives at most the heat its firing asked; fuel the island brought beyond it stays on the
-     * account, and the fuel plan asks the firing's fuel less what the account holds. Over the 30 cycles after the step the
+     * account, and the fuel plan asks the firing's fuel plus what the account lacks of its buffer, over a minute (D9; with the
+     * port islands ending at the cycle ticks the line brings the plan exactly, so the account never stands over its buffer
+     * after the step and no plan falls below the firing's fuel). Over the 30 cycles after the step the
      * methane closes (what the account held, plus what the line brought, is what burnt plus what it holds) and the heat given
      * is 0.85 times methane's heating value times the mass burnt.
      */
@@ -1104,6 +1223,7 @@ class BoilerOperationTest {
             }
             @Override public double fuel(long unit, FluidDeviceSpec.Heater heater, double firing) {return h.heaters().fuel(unit, heater, firing);}
             @Override public EquipmentAlarm lacked(long unit, FluidDeviceSpec.Heater heater) {return h.heaters().lacked(unit, heater);}
+            @Override public double buffer(long unit, FluidDeviceSpec.Heater heater, double rating) {return h.heaters().buffer(unit, heater, rating);}
         });
         w.runTo(6000);
         var full = rig.reading();
@@ -1114,8 +1234,8 @@ class BoilerOperationTest {
         double held0 = w.ledger.boiler(rig.id).held(BoilerCut.Nozzle.FUEL).account().moles()[im], destroyed0 = w.ledger.snapshot().destroyed().moles()[im];
         take(rig, .1 * cap);
         int first = gives.size();
-        double leftover = 0, worst = 0;
-        boolean lessHeld = false;
+        double leftover = 0, worst = 0, buffer0 = h.heaters().buffer(rig.id, FluidDeviceSpec.Heater.FUEL, RATING);
+        boolean covered = true;
         while (w.ledger.onlineTick() < 6000 + 30L * BoilerOperation.CYCLE_TICKS) {
             w.tick();
             bookings.read(rig);
@@ -1125,19 +1245,22 @@ class BoilerOperationTest {
             gave += g[2];
             worst = Math.max(worst, (g[2] - g[1]) / g[1]);
             leftover = Math.max(leftover, g[4]);
-            if (g[6] > 0 && g[5] < g[6] * (1 - 1e-9)) lessHeld = true;
+            if (g[4] < buffer0 && g[5] < g[6] * (1 - 1e-9)) covered = false;
         }
+        // D9: the plan returns the account to its buffer over a minute.
+        double buffer = h.heaters().buffer(rig.id, FluidDeviceSpec.Heater.FUEL, RATING), last = account(rig, BoilerCut.Nozzle.FUEL);
         double brought = bookings.in[im], burnt = w.ledger.snapshot().destroyed().moles()[im] - destroyed0;
         double held = w.ledger.boiler(rig.id).held(BoilerCut.Nozzle.FUEL).account().moles()[im];
         double heat = h.heaters().fuel.heat(rig.id);
         var g0 = gives.get(first);
         System.out.println("BOILER_BURN full firing=" + full.firing() + " first after the step: wanted=" + g0[1] + " gave=" + g0[2] + " account " + g0[3] + " -> " + g0[4]
-                + " kg; gives=" + (gives.size() - first) + " worst=" + worst + " leftover=" + leftover + " lessHeld=" + lessHeld
-                + " held0=" + held0 + " brought=" + brought + " burnt=" + burnt + " held=" + held + " gave=" + gave + " " + line(rig));
+                + " kg; gives=" + (gives.size() - first) + " worst=" + worst + " leftover=" + leftover + " covered=" + covered
+                + " buffer=" + buffer + " last=" + last + " held0=" + held0 + " brought=" + brought + " burnt=" + burnt + " held=" + held + " gave=" + gave + " " + line(rig));
         assertTrue(full.firing() > .9 * RATING, "full fire before the step: " + full.firing());
         assertTrue(worst <= 1e-12, "no burn gives more heat than its firing asked: " + worst);
         assertTrue(leftover > BoilerCut.TRACE_KG, "fuel stays on the account after a burn: " + leftover);
-        assertTrue(lessHeld, "the fuel plan asks the firing's fuel less what the account holds");
+        assertTrue(covered, "the fuel plan asks at least the firing's fuel while the account stands under its buffer");
+        assertEquals(buffer, last, .05 * buffer, "the fuel plan returns the account to its buffer");
         assertEquals(held0 + brought, burnt + held, 1e-9 * (held0 + brought), "the methane closes");
         assertEquals(.85 * heat * burnt * mw, gave, 1e-9 * gave, "the heat given is 0.85 of the heating value of the mass burnt");
         sound(rig, "a burner after a step down");
@@ -1153,6 +1276,7 @@ class BoilerOperationTest {
             }
             @Override public double fuel(long unit, FluidDeviceSpec.Heater heater, double firing) {return heat.fuel(unit, heater, firing);}
             @Override public EquipmentAlarm lacked(long unit, FluidDeviceSpec.Heater heater) {return heat.lacked(unit, heater);}
+            @Override public double buffer(long unit, FluidDeviceSpec.Heater heater, double rating) {return heat.buffer(unit, heater, rating);}
         };
     }
 }

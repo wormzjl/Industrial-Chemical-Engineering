@@ -79,4 +79,5 @@ public final class BoilerHeaters implements BoilerOperation.Heat {
     @Override public double give(long unit,FluidDeviceSpec.Heater heater,double wanted,long tick){return of(heater).give(unit,heater,wanted,tick);}
     @Override public double fuel(long unit,FluidDeviceSpec.Heater heater,double firing){return of(heater).fuel(unit,heater,firing);}
     @Override public EquipmentAlarm lacked(long unit,FluidDeviceSpec.Heater heater){return of(heater).lacked(unit,heater);}
+    @Override public double buffer(long unit,FluidDeviceSpec.Heater heater,double rating){return of(heater).buffer(unit,heater,rating);}
 }

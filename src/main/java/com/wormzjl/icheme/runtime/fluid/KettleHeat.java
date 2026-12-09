@@ -42,10 +42,10 @@ public final class KettleHeat implements BoilerOperation.Heat {
     /**
      * The boiler facts a kettle in steam service registers its shell with: its tubes' outside surface {@code area} (m²,
      * {@code UnitRatings.tubeSurface}), no rating (its duty is its process stream's), heater {@code PROCESS}, the default
-     * delivery pressure and drum set, the default blowdown target and no firing limit.
+     * delivery pressure and drum set, the default blowdown target, always on.
      */
     public static FluidDeviceSpec.Boiler boiler(double area) {
-        return new FluidDeviceSpec.Boiler(area,0,FluidDeviceSpec.Heater.PROCESS,DEFAULT_DELIVERY,DEFAULT_SET,BoilerLaws.TDS_DEFAULT,1);
+        return new FluidDeviceSpec.Boiler(area,0,FluidDeviceSpec.Heater.PROCESS,DEFAULT_DELIVERY,DEFAULT_SET,BoilerLaws.TDS_DEFAULT,true);
     }
     /**
      * The boiler facts of a refreshed kettle in steam service on {@code area}: {@code held}'s set points kept, its area the
@@ -53,7 +53,7 @@ public final class KettleHeat implements BoilerOperation.Heat {
      */
     public static FluidDeviceSpec.Boiler boiler(FluidDeviceSpec.Boiler held,double area) {
         if(held==null||held.heater()!=FluidDeviceSpec.Heater.PROCESS)return boiler(area);
-        return held.area()==area?held:new FluidDeviceSpec.Boiler(area,held.rating(),held.heater(),held.delivery(),held.set(),held.tds(),held.limit());
+        return held.area()==area?held:new FluidDeviceSpec.Boiler(area,held.rating(),held.heater(),held.delivery(),held.set(),held.tds(),held.on());
     }
     /** Whether {@code r} is a kettle's shell in steam service: a boiler unit heated by its process stream, partnered with its tubes. */
     static boolean steam(WorldTopologyLedger.Registration r) {

@@ -639,6 +639,9 @@ final class ViewBuilder {
         if(heat!=null&&heat.pool())view=view.withHeat(poolHeat(id,heat,reading==null?0:reading.firing(),shellPorts,islands));
         // The drum water's dissolved solids and hardness on the inventory card's Contents (the page's readings, mg/kg).
         if(page.tds()!=null||page.hardness()!=null)view=view.withContents(boilerContents(page));
+        // A fitted safety valve (D4): what it relieved at the last cycle, and whether its outlet is open to the air (no island holds it).
+        if(spec.relief()>0&&device.reliefPort()!=null)
+            view=view.withRelief(new FluidView.Relief(reading==null?0:Math.max(0,reading.relief()),authority.registry.portOwner(BoilerCut.identity(id,BoilerCut.Nozzle.RELIEF,true))==null));
         var integrity=wall(id,registration);
         if(integrity!=null)view=view.withIntegrity(integrity,null);
         return view;
@@ -664,7 +667,7 @@ final class ViewBuilder {
      */
     static FluidView.Port poolPort(BoilerCut.Nozzle nozzle,FluidView.VesselNozzle sample) {
         if(nozzle==null||sample==null)return null;
-        String role=switch(nozzle){case FEEDWATER->"FEED";case STEAM->"VAPOUR_OUTLET";case BLOWDOWN->"LIQUID_OUTLET";case FUEL->null;};
+        String role=switch(nozzle){case FEEDWATER->"FEED";case STEAM->"VAPOUR_OUTLET";case BLOWDOWN->"LIQUID_OUTLET";case FUEL,RELIEF->null;};
         if(role==null)return null;
         var along=nozzle.inlet?sample.entering():sample.leaving();var against=nozzle.inlet?sample.leaving():sample.entering();
         var p=along!=null?along:against;if(p==null)return null;
@@ -685,10 +688,15 @@ final class ViewBuilder {
                 var stack=stillFuel(id);String fuel="";
                 if(!stack.isEmpty())fuel=net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
                 int count=fuelItems(id);double energy=fuelStock(id);
-                yield new FluidView.BoilerSupply(fuel,count,Math.max(0,finiteOr(energy)),unit==null?0:Math.max(0,finiteOr(unit.heatLeft())),null,null);
+                yield new FluidView.BoilerSupply(fuel,count,Math.max(0,finiteOr(energy)),unit==null?0:Math.max(0,finiteOr(unit.heatLeft())),null,null,null);
             }
-            case FUEL->{double flow=authority.boilers.operation().fuelFlow(id,boiler.heater());yield new FluidView.BoilerSupply("",0,0,0,Double.isFinite(flow)&&flow>=0?flow:null,null);}
-            case ELECTRIC->{Double stored=null;if(authority.electric!=null){double j=authority.electric.fieldJoules(id);if(Double.isFinite(j)&&j>=0)stored=j;}yield new FluidView.BoilerSupply("",0,0,0,null,stored);}
+            case FUEL->{
+                double flow=authority.boilers.operation().fuelFlow(id,boiler.heater());
+                // The burner's buffer (D9): the FUEL account over one minute of rated firing at the last cycle.
+                var reading=authority.boilers.operation().reading(id);double fill=reading==null?Double.NaN:reading.fuelBuffer();
+                yield new FluidView.BoilerSupply("",0,0,0,Double.isFinite(flow)&&flow>=0?flow:null,null,Double.isFinite(fill)&&fill>=0?fill:null);
+            }
+            case ELECTRIC->{Double stored=null;if(authority.electric!=null){double j=authority.electric.fieldJoules(id);if(Double.isFinite(j)&&j>=0)stored=j;}yield new FluidView.BoilerSupply("",0,0,0,null,stored,null);}
             case PROCESS,COLUMN->null;
         };
     }

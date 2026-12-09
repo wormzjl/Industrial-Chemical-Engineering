@@ -1088,7 +1088,7 @@ public final class ShapeRasterizer {
                 mesh.transform(transform);
             }
             if(detail!=RenderDetail.NORMAL)instruments=geometry(shape).instruments;
-            else if(shape.kind()==EquipmentShape.Kind.DRUM||shape.kind()==EquipmentShape.Kind.TANK||shape.kind()==EquipmentShape.Kind.SPHERE||shape.kind()==EquipmentShape.Kind.DESALTER||shape.kind()==EquipmentShape.Kind.EXCHANGER) {
+            else if(shape.kind()==EquipmentShape.Kind.DRUM||shape.kind()==EquipmentShape.Kind.TANK||shape.kind()==EquipmentShape.Kind.SPHERE||shape.kind()==EquipmentShape.Kind.DESALTER||shape.kind()==EquipmentShape.Kind.EXCHANGER||shape.kind()==EquipmentShape.Kind.SHELL_BOILER||shape.kind()==EquipmentShape.Kind.KETTLE&&shape.steamService()) {
                 var carriers=new ArrayList<>(mesh.facets().stream().filter(f->f.part()<0).map(Mesh::whole).toList());
                 for(int k=0;k<nozzles.size();k++)for(var facet:nozzle(k,0).facets())carriers.add(Mesh.whole(facet));
                 instruments=EquipmentInstruments.build(shape,carriers,unit);

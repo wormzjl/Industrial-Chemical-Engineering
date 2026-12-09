@@ -309,7 +309,7 @@ final class FluidFacts {
                     if(b!=null||s.operatingPressure()>0||s.desalterPressure()>0||s.interfaceHeight()>0||s.designFeed()>0||s.designRatio()>0||s.feedRate()>0||s.washRatio()>0)q.f64(s.operatingPressure()).f64(s.desalterPressure()).f64(s.interfaceHeight()).f64(s.designFeed()).f64(s.designRatio()).f64(s.feedRate()).f64(s.washRatio());
                     // A boiler's facts (steam generation batch, WP3), appended after the desalter's seven inside schema 37: written
                     // only for a boiler, all seven then, the heater by name; absent, no boiler.
-                    if(b!=null)q.f64(b.area()).f64(b.rating()).name(b.heater()).f64(b.delivery()).f64(b.set()).f64(b.tds()).f64(b.limit());})
+                    if(b!=null)q.f64(b.area()).f64(b.rating()).name(b.heater()).f64(b.delivery()).f64(b.set()).f64(b.tds()).f64(b.on()?1:0);})
                 .count(r.revision()).count(d.joints()).count(d.slots()).count(d.points())
                 .list(d.heat()==null?List.<HeatUnit>of():List.of(d.heat()),FluidFacts::heatUnit).count(d.suspendedBy());
     }
@@ -346,7 +346,9 @@ final class FluidFacts {
             double gridArea=q.f64(0);
             double operating=q.optional().f64(0),set=q.f64(0),height=q.f64(0),designFeed=q.f64(0),designRatio=q.f64(0),feedRate=q.f64(0),washRatio=q.f64(0);
             double boilerArea=q.f64(0),boilerRating=q.f64(0);var heater=q.name(FluidDeviceSpec.Heater.class,null);double delivery=q.f64(0),drumSet=q.f64(0),tds=q.f64(0),limit=q.f64(0);
-            var boiler=heater==null?null:valid(q,"boiler",()->new FluidDeviceSpec.Boiler(boilerArea,boilerRating,heater,delivery,drumSet,tds,limit));
+            // The on/off switch in the field that held the firing limit (boiler revision): 0 off, any share above 0 on.
+            if(heater!=null&&!(limit>=0&&limit<=1))throw q.invalid("boiler switch "+limit);
+            var boiler=heater==null?null:valid(q,"boiler",()->new FluidDeviceSpec.Boiler(boilerArea,boilerRating,heater,delivery,drumSet,tds,limit>0));
             required(composition,q,"composition");return valid(q,"device spec",()->new FluidDeviceSpec(volume,temperature,pressure,composition,feed,levelHeight,open,shape,towers.isEmpty()?null:towers.getFirst().tower(),blanket,relief,faces.isEmpty()?null:faces.getFirst(),breached,ambient,metallurgy,contents,gridArea,operating,set,height,designFeed,designRatio,feedRate,washRatio,boiler,towers.isEmpty()?0:towers.getFirst().tds()));});
         long revision=f.count(0);
         long joints=f.count(PhysicalFluidTopology.ALL_FACES);if(joints>PhysicalFluidTopology.ALL_FACES)throw f.invalid("joints "+joints);
@@ -1138,7 +1140,7 @@ final class FluidFacts {
         String status="WAITING: rebuilt from saved facts ("+reason+")"+(removed.empty()?"":"; removed by the property data: "+removed.summary());
         for(var island:compiled.islands()) {
             var set=IslandSets.held(island.graph(),model,origins);for(long device:island.physicalIds())set.addAll(delivers.getOrDefault(device,Set.of()));
-            for(var node:island.graph().reservoirs())if(UnitPorts.slot(node.id())>=0)set.addAll(delivers.getOrDefault(node.id(),Set.of()));
+            for(var node:island.graph().reservoirs())if(UnitPorts.owner(node.id())!=0)set.addAll(delivers.getOrDefault(node.id(),Set.of()));
             var own=model.island(set);
             var graph=PassiveNetwork.mintJunctions(IslandSets.onto(island.graph(),model,own,origins),own);long id=next++;
             var dimension=registrations.get(island.physicalIds().iterator().next()).device().position().dimension();
