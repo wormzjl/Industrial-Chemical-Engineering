@@ -178,6 +178,11 @@ public final class ShellBoilerGameTests {
                         if (face != inletFace) helper.assertTrue(level.getCapability(items, inletCell, face) == null, "The inlet cell's " + face + " face has an item handler");
                         if (face != ashFace) helper.assertTrue(level.getCapability(items, ashCell, face) == null, "The ash cell's " + face + " face has an item handler");
                     }
+                    // The fly ash rises at the stack's mouth (its stack_top_0 mark), above the shell, not over the box.
+                    var mouth = ShapeRasterizer.marks(b.shape()).get("stack_top_0");
+                    var top = ((com.wormzjl.icheme.world.level.block.entity.EquipmentShellBlockEntity) level.getBlockEntity(node)).fireTop();
+                    helper.assertTrue(mouth != null && BlockPos.containing(b.origin().getX() + (mouth[0] + mouth[3]) / 2, b.origin().getY() + mouth[4], b.origin().getZ() + (mouth[2] + mouth[5]) / 2).equals(top)
+                            && top.getY() > node.getY() + 2, "The fly ash does not rise at the stack's mouth: " + top + ", the drum at " + node);
                     var coal = new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.COAL, 5);
                     helper.assertTrue(in.insertItem(0, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.STONE), false).getCount() == 1, "The inlet took stone");
                     helper.assertTrue(in.insertItem(0, coal, false).isEmpty(), "The inlet refused coal");

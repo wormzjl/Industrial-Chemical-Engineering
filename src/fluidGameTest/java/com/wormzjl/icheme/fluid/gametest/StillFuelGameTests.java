@@ -166,6 +166,11 @@ public final class StillFuelGameTests {
                 if (face != ashFace) helper.assertTrue(level.getCapability(Capabilities.ItemHandler.BLOCK, ashCell, face) == null, "The ash cell's " + face + " face has an item handler");
             }
             helper.assertTrue(level.getCapability(Capabilities.ItemHandler.BLOCK, inletCell(vessel), null) == null, "A sideless query found an item handler");
+            // The fly ash rises at the flue's top (its flue_top mark), not over the box.
+            var flue = ShapeRasterizer.marks(vessel.shape()).get("flue_top");
+            var top = ((EquipmentShellBlockEntity) level.getBlockEntity(pot)).fireTop();
+            helper.assertTrue(flue != null && BlockPos.containing(vessel.origin().getX() + (flue[0] + flue[3]) / 2, vessel.origin().getY() + flue[4], vessel.origin().getZ() + (flue[2] + flue[5]) / 2).equals(top),
+                    "The fly ash does not rise at the flue's top: " + top);
             var stone = new ItemStack(Items.STONE, 4);
             helper.assertTrue(inlet.insertItem(0, stone, false).getCount() == 4, "The feeder inlet took stone");
             helper.assertTrue(inlet.insertItem(0, new ItemStack(Items.COAL, 3), false).isEmpty(), "The feeder inlet refused coal");

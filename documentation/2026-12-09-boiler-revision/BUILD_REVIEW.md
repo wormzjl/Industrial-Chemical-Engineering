@@ -196,27 +196,32 @@ own ash share; ash leaves at a dedicated port; the same for the solid still.
 
 `affected.mjs select --since e7b1e2e90`: no FULL line, but 1275 PICK filters (test 798/803, columnGates 84/88,
 equipmentGates 28/45, holdGates 12/12, the regression step due). Every class that loads `MaterialCatalog` reads the
-changed fuel records. Reported to the main thread with options; meanwhile the added and edited classes ran:
+changed fuel records. Without the records (`--since 2eb02b432`) it is still 897 (test 613/803, holdGates 8/12,
+equipmentGates 39/45): the engine classes are loaded everywhere. **The full selection did not run**; it went to the
+main thread as a decision. What ran is a subset of it: the added and edited classes, and the gates that these
+changes could trip:
 
 | Run | Classes | Result |
 |---|---|---|
 | 1 (21 filters, left-out methods out) | BuiltInInputsTest 12, BoilerOperationTest 17, FluidFactsCompatTest 33, SolidFireAshTest 6, StillRuntimeTest 5 (1 skipped); equipmentGates BoilerPortPlacesTest 4 | green; a test JVM then died in HotSpot's C2 compiling the unchanged `Stills::arrive` (`ShouldNotReachHere`, `tmp/package-b/hs_err_pid29732.log`), so two classes gave no result |
 | 2 | BatchStillTest 23, EquipmentInfoCoverageTest 7, the corpus test by name | green but the corpus test, which wrote `schema-37-feeder` as designed |
 | 3 | the corpus test by name, with the image | green on every image |
+| 4 | ReleasesTest 30, StillRuntimeTest's left-out `aLiquidStillThatIsLightingShowsNoFuelAlarm` (the alarm line changed), LayeringTest 3, FormatsTableTest 1, ClientBoundaryTest 3 | green |
 
 New tests: `SolidFireAshTest` (records, validation, split, mass balance, refusal, slots facts with the first-stack
 pitfall and a damaged remainder), `BoilerOperationTest.aFullAshPitRaisesAshFullNotNoFuel`,
-`FluidFactsCompatTest.aBoilersItemSlotsSurviveBothExactAndFactsOnlyLoads`, the boiler's `alarm_ash_full` channel.
+`FluidFactsCompatTest.aBoilersItemSlotsSurviveBothExactAndFactsOnlyLoads`, the boiler's `alarm_ash_full` channel,
+`ReleasesTest.flyAshIsParticulateWhereItRisesAndNeverThrows`.
 `LanguageFilesTest` and `UnitTextTest` not run (translation commit).
 
 GameTests (`runFluidGameTestServer -PfluidGameTestBatches=still-unloaded-fuel,still-feeder,shell-boiler-ports,shell-boiler`):
-4 of 4 passed.
+4 of 4 passed; after the fly ash assertions, `still-feeder` and `shell-boiler-ports` again 2 of 2.
 - `still-feeder` (new): the ports' faces and slots. A full pit raises ASH_FULL, not NO_FUEL, and keeps its 3 coal and
   75 kg. A chest at the ash outlet takes the 128 items, the fire takes coal again, the alarm clears, and the pit's
   change is 90 % of the taken coal's ash.
 - `still-unloaded-fuel`: now through the feeder inlet's face.
 - `shell-boiler-ports` (new): the hopper opens up, the spout down; three and two slots; no other face; the page's
-  first slot is the inlet's.
+  first slot is the inlet's; `fireTop` is the `stack_top_0` mouth, above the drum (`still-feeder`: the `flue_top`).
 - `shell-boiler`: unchanged, 34.8 mol of steam booked.
 
 ### Follow-ups
@@ -224,3 +229,10 @@ GameTests (`runFluidGameTestServer -PfluidGameTestBatches=still-unloaded-fuel,st
 - `FluidWorldAuthority.placeStill`'s refresh rebuilds the `StillUnit` with no account tags. It did so before this
   package, which keeps it. A refreshed still's head and vent tags fall to the default profile. To check.
 - Package E's feeder screen reads `ItemSlots` through `world.stillFuel` (five slots: fuel 0 to 2, ash 3 and 4).
+- A fuel with a crafting remainder (a lava bucket: 20 000 burn ticks) is accepted at the inlet and leaves its empty
+  bucket in its fuel slot. Today's keys reach only the first slot, so a bucket in slot 2 or 3 stays there until
+  package E's screen. Options: refuse such items at the inlet; send the remainder out at the ash outlet; leave it to E.
+- The page shows the first fuel slot that holds an item. Take out acts on the first slot only, and can answer
+  "empty" while the page shows fuel from slot 2 or 3. For E's screen to settle.
+- The ash slots' 10.2 t and a remainder kept as a fact suit coal. A wood item of ash would be 44 to 72 kg (plan 2.5,
+  approved).
