@@ -62,3 +62,9 @@ Status: planning, 2026-12-09, on `claude/boiler-revision` (from main `34fe76e29`
   cone, its steam service valves; the safety valve places; the still's screw feeder and ash chute; the item port
   marks; `BoilerPortPlacesTest` green. Owner fixes on the way: the chimney, the skid, the blowdown valve cutting into
   the shell.
+- 2026-12-09: package A, holdup and sizing (thread, branch `claude/boiler-a-holdup-d2609a`): `VesselGeometry` gains the
+  flat cylinder and internals (facts schema 37 appended, corpus image `schema-37-internals`); the shell boiler's drum
+  holds 0.467 of its cylinder at its level (0.83 D, low-low 0.78 D), the steam kettle's its bundle's band (level
+  0.755 Ds); `BoilerLaws.level`/`lowLow` read by every reader; the pool's bundle bottom at 0.05 Ds; the steam kettle's
+  one dimension, its shell, in the constructor and sizing; an overfull saved drum tested. Selected tests green but four
+  of M's equipment gates; the two GameTest batches green (`BUILD_REVIEW.md`, Package A).

@@ -260,7 +260,9 @@ public final class GuiPrototypes {
         var design = UnitDesign.of(form.kind());
         var outlet = new ConstructorColumn.Outlet(1, 0, STANDING);
         for (var service : EquipmentShape.Service.values()) {
-            var page = ConstructorColumn.design(new ConstructorColumn.Design(form, sizes.diameter(), sizes.length(),
+            // In steam service the tubes follow the shell (batch 2026-12-09-boiler-revision, D1), as the constructor sets them.
+            int tubes = design.fixedProportions(service) ? design.defaultLength(sizes.diameter(), service) : sizes.length();
+            var page = ConstructorColumn.design(new ConstructorColumn.Design(form, sizes.diameter(), tubes,
                     design.defaultSupport(sizes.diameter(), sizes.length()), 0, 0, 0, ProcessUnit.Bank.ONE, null, outlet, 16,
                     com.wormzjl.icheme.science.equipment.TowerBank.ONE, MachineDuty.NONE, com.wormzjl.icheme.science.equipment.ExchangerType.STANDARD,
                     com.wormzjl.icheme.science.equipment.BatchStillOptions.DEFAULT, com.wormzjl.icheme.science.integrity.Metallurgy.CARBON_STEEL,

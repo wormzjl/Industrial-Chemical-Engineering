@@ -24,14 +24,15 @@ import java.util.EnumMap;
 import java.util.Map;
 
 /**
- * A shell boiler in a world (steam generation batch, WP4): the smallest drum (1.2 m by 3 m) with a fuel burner placed as a
+ * A shell boiler in a world (steam generation batch, WP4): the smallest drum (1.2 m by 4 m since batch 2026-12-09-boiler-revision) with a fuel burner placed as a
  * structure, so it registers through {@link FluidWorldAuthority} as a boiler unit with its shape's facts
  * ({@link ShellBoilers#boiler}) and its four nozzles compile as the unit's port nodes, each on the line piped to it: the
  * FEEDWATER from water at 105 °C and 20 bar, the VAPOUR_OUTLET to a void at 5 bar, the DRAIN (the bottom blowdown) to a void
  * at the ambient, the FUEL from methane at 3 bar. The drum is no island node; the feedwater fills it and the burner fires on
  * the methane its FUEL line brings, with no NO_FUEL and no account overdrawn. The empty drum fills at the feed's bound, twice
- * its capacity (0.44 MW over about 2.4 MJ/kg: 0.37 kg/s), and the burner stays off under BOIL_DRY until the water passes
- * LOW_LOW, half the level volume (about 1.3 m³): about 18 000 ticks. It then waits for steam booked into the void at the
+ * its capacity (0.59 MW over about 2.4 MJ/kg: 0.49 kg/s), and the burner stays off under BOIL_DRY until the water passes
+ * the low-low trip, 0.03 D over its internals (1.89 m³ of its flooded 2.62 m³; batch 2026-12-09-boiler-revision, D3): the
+ * firing started at tick 18 290 there. It then waits for steam booked into the void at the
  * steam line's far end (batch review F1: the boiler's own batch once compiled that line's island with no water, and it held),
  * so the test waits up to 80 000.
  */
