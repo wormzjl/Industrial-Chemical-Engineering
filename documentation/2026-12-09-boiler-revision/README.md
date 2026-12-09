@@ -92,6 +92,9 @@ Status: planning, 2026-12-09, on `claude/boiler-revision` (from main `34fe76e29`
   open to veto): `BoilerLaws` low-low max(0.03 D, 50 mm) over the top, level max(0.05 D, 100 mm) over the low-low; units of
   2 m and up unchanged; `UnitDesign.minSize(Service)`; the kettle GameTest on the 1.25 m shell with a full-bore steam line
   holds its level with no alarm. Picked tests and the four boiler GameTests green (`BUILD_REVIEW.md`, Package A).
+- 2026-12-10: package A, the feed's first cycle fixed: `BoilerCut` ends every port island's slices at the boiler's cycle
+  ticks, so a plan acts from its own tick (test `aFeedPlanStepComesWholeInItsFirstCycle`); the certified replay bound left
+  out (it broke the kettle's load continuity: the coordinator ignores `Ports.replayThrough`), open as a follow-up.
 - 2026-12-09: package C, the safety valve's lift and probes, the fuel buffer and the on/off switch (branch
   `claude/boiler-c-relief-buffer`): the lift to RELIEF, the fifth account (facts schema 37 appended, corpus image
   `schema-37-relief`), its outlet pipe or the air; a steam kettle's valve on its shell; P and L transmitters on shell
