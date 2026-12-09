@@ -102,16 +102,16 @@ public record FluidView(long identity,long inputRevision,long committedTick,long
         }
     }
     /**
-     * What a shell boiler's heater has to fire with (WP8, after WP4), display data: a solid heater's slot (its item id, ""
-     * for an empty slot, its count, one item's heat, J, and the heat left in the burning item, J); a fuel heater's fuel flow
+     * What a shell boiler's heater has to fire with (WP8, after WP4), display data: a solid heater's fuel slots (the item id
+     * that burns next, "" for empty slots, the items in all three, their heat, J, and the heat left in the burning item, J); a fuel heater's fuel flow
      * at its last cycle's firing, kg/s (null before one), and its buffer's fill, the FUEL account over one minute of rated firing
- * ({@code buffer}, batch 2026-12-09-boiler-revision D9; null before a cycle); an electric heater's store, J (null where the
- * world has no stores).
+     * ({@code buffer}, batch 2026-12-09-boiler-revision D9; null before a cycle); an electric heater's store, J (null where
+     * the world has no stores).
      */
-    public record BoilerSupply(String fuel,int fuelCount,double fuelEnergy,double burning,Double fuelFlow,Double stored,Double buffer) {
+    public record BoilerSupply(String fuel,int fuelCount,double fuelStock,double burning,Double fuelFlow,Double stored,Double buffer) {
         public BoilerSupply {
             Objects.requireNonNull(fuel);
-            if(fuelCount<0||!(fuelEnergy>=0)||!Double.isFinite(fuelEnergy)||!(burning>=0)||!Double.isFinite(burning))throw new IllegalArgumentException("Invalid boiler fuel");
+            if(fuelCount<0||!(fuelStock>=0)||!Double.isFinite(fuelStock)||!(burning>=0)||!Double.isFinite(burning))throw new IllegalArgumentException("Invalid boiler fuel");
             for(Double v:new Double[]{fuelFlow,stored,buffer})if(v!=null&&(!(v>=0)||!Double.isFinite(v)))throw new IllegalArgumentException("Invalid boiler supply");
         }
         /** Every field but a fuel burner's buffer. */
@@ -372,18 +372,18 @@ public record FluidView(long identity,long inputRevision,long committedTick,long
      * holds instead (null where the setting rules; {@code heldClosed} for a controller that closes the valve); the readings:
      * the pot's and the head's temperatures (K, null for none yet), the liquid level (m) and its share of the pot, the heat
      * into the pot (W), the distillate and vent flows (kg/s), the condenser's share, the reflux the column runs at (null for
-     * no column, or total reflux); the status word and the alarms' words; a solid still's fuel slot: the item's id (empty for
-     * none), its count, one item's heat (J), and the heat left in the burning item (J). No process state is inferred from it.
+     * no column, or total reflux); the status word and the alarms' words; a solid still's fuel slots: the id of the item that
+     * burns next (empty for none), the items in all three, their heat (J), and the heat left in the burning item (J). No process state is inferred from it.
      */
     public record Still(String heater,int stages,boolean condenser,double rating,double firing,double reflux,boolean closed,
                         Double heldFiring,Double heldReflux,boolean heldClosed,
                         Double potTemperature,Double headTemperature,double level,double filled,double heat,double distillate,double vent,double condensed,Double effectiveReflux,
-                        String status,List<String> alarms,String fuel,int fuelCount,double fuelEnergy,double burning) {
+                        String status,List<String> alarms,String fuel,int fuelCount,double fuelStock,double burning) {
         public Still {
             Objects.requireNonNull(heater);Objects.requireNonNull(status);Objects.requireNonNull(fuel);alarms=List.copyOf(alarms);
-            if(heater.length()>16||status.length()>32||fuel.length()>128||alarms.size()>8||stages<0||stages>16||fuelCount<0||fuelCount>64
-                    ||!(rating>0)||!(firing>=0&&firing<=1)||!(reflux>=0)||!(level>=0)||!(filled>=0)||!(heat>=0)||!(distillate>=0)||!(vent>=0)||!(condensed>=0&&condensed<=1)||!(fuelEnergy>=0)||!(burning>=0)
-                    ||!Double.isFinite(rating+reflux+level+filled+heat+distillate+vent+fuelEnergy+burning)
+            if(heater.length()>16||status.length()>32||fuel.length()>128||alarms.size()>8||stages<0||stages>16||fuelCount<0||fuelCount>ItemSlots.FUEL*64
+                    ||!(rating>0)||!(firing>=0&&firing<=1)||!(reflux>=0)||!(level>=0)||!(filled>=0)||!(heat>=0)||!(distillate>=0)||!(vent>=0)||!(condensed>=0&&condensed<=1)||!(fuelStock>=0)||!(burning>=0)
+                    ||!Double.isFinite(rating+reflux+level+filled+heat+distillate+vent+fuelStock+burning)
                     ||heldFiring!=null&&!(heldFiring>=0&&heldFiring<=1)||heldReflux!=null&&!(heldReflux>=0&&Double.isFinite(heldReflux))
                     ||potTemperature!=null&&!(potTemperature>0&&Double.isFinite(potTemperature))||headTemperature!=null&&!(headTemperature>0&&Double.isFinite(headTemperature))
                     ||effectiveReflux!=null&&!(effectiveReflux>=0&&Double.isFinite(effectiveReflux)))

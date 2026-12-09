@@ -69,7 +69,8 @@ final class ViewBuilder {
         String fuel="";int count=0;double energy=0;
         if(u.heater()==BatchStill.Heater.SOLID) {
             var stack=stillFuel(pot);
-            if(!stack.isEmpty()){fuel=net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();count=Math.min(64,stack.getCount());energy=EquipmentShellBlockEntity.fuelEnergy(stack);}
+            if(!stack.isEmpty())fuel=net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
+            count=fuelItems(pot);energy=fuelStock(pot);
         }
         double effective=v.reflux();
         var alarms=v.alarms().stream().map(a->a.text).toList();
@@ -83,6 +84,23 @@ final class ViewBuilder {
     private static Double positive(double value){return Double.isFinite(value)&&value>0?value:null;}
     private static double finiteOr(double value){return Double.isFinite(value)?value:0;}
     /** A solid fire's next fuel: the first of its fuel slots that holds an item (D7), else none. */
+    /** The items in a solid fire's three fuel slots (none for a unit with no slots). */
+    private int fuelItems(long pot) {
+        var slot = authority.stillFuel(pot);
+        int items = 0;
+        if (slot != null) for (int i = 0; i < ItemSlots.FUEL; i++) items += slot.getStackInSlot(i).getCount();
+        return items;
+    }
+    /** The heat of the items in a solid fire's three fuel slots, J ({@link EquipmentShellBlockEntity#fuelEnergy} an item). */
+    private double fuelStock(long pot) {
+        var slot = authority.stillFuel(pot);
+        double heat = 0;
+        if (slot != null) for (int i = 0; i < ItemSlots.FUEL; i++) {
+            var stack = slot.getStackInSlot(i);
+            if (!stack.isEmpty()) heat += stack.getCount() * EquipmentShellBlockEntity.fuelEnergy(stack);
+        }
+        return heat;
+    }
     private net.minecraft.world.item.ItemStack stillFuel(long pot) {
         var slot = authority.stillFuel(pot);
         if (slot != null) for (int i = 0; i < ItemSlots.FUEL; i++) if (!slot.getStackInSlot(i).isEmpty()) return slot.getStackInSlot(i);
@@ -667,9 +685,10 @@ final class ViewBuilder {
         if(boiler==null)return null;
         return switch(boiler.heater()) {
             case SOLID->{
-                var stack=stillFuel(id);String fuel="";int count=0;double energy=0;
-                if(!stack.isEmpty()){fuel=net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();count=stack.getCount();energy=EquipmentShellBlockEntity.fuelEnergy(stack);}
-                yield new FluidView.BoilerSupply(fuel,count,Math.max(0,finiteOr(energy)),unit==null?0:Math.max(0,finiteOr(unit.heatLeft())),null,null);
+                var stack=stillFuel(id);String fuel="";
+                if(!stack.isEmpty())fuel=net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
+                int count=fuelItems(id);double energy=fuelStock(id);
+                yield new FluidView.BoilerSupply(fuel,count,Math.max(0,finiteOr(energy)),unit==null?0:Math.max(0,finiteOr(unit.heatLeft())),null,null,null);
             }
             case FUEL->{
                 double flow=authority.boilers.operation().fuelFlow(id,boiler.heater());
@@ -677,7 +696,7 @@ final class ViewBuilder {
                 var reading=authority.boilers.operation().reading(id);double fill=reading==null?Double.NaN:reading.fuelBuffer();
                 yield new FluidView.BoilerSupply("",0,0,0,Double.isFinite(flow)&&flow>=0?flow:null,null,Double.isFinite(fill)&&fill>=0?fill:null);
             }
-            case ELECTRIC->{Double stored=null;if(authority.electric!=null){double j=authority.electric.fieldJoules(id);if(Double.isFinite(j)&&j>=0)stored=j;}yield new FluidView.BoilerSupply("",0,0,0,null,stored);}
+            case ELECTRIC->{Double stored=null;if(authority.electric!=null){double j=authority.electric.fieldJoules(id);if(Double.isFinite(j)&&j>=0)stored=j;}yield new FluidView.BoilerSupply("",0,0,0,null,stored,null);}
             case PROCESS,COLUMN->null;
         };
     }

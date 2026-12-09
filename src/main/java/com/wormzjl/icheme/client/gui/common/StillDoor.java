@@ -10,13 +10,13 @@ import org.jetbrains.annotations.Nullable;
 /**
  * A batch still's groups on its pot's door column (batch 2026-11-09-batch-distiller, W6), the rows the device column
  * leads with ({@code DeviceColumn.Input.lead}): Firing (Off and On, then the damper's, the burners' or the power's
- * opening), the Reflux valve on a still with a column (Closed and Open, then its ratio), and a solid still's Fuel (Load and
- * Take out, then what the slot holds and the fire left). A line under a setting says where a data-network controller
+ * opening), the Reflux valve on a still with a column (Closed and Open, then its ratio), and a solid still's Fuel (Open
+ * feeder, then what burns next and the fire left). A line under a setting says where a data-network controller
  * holds it. The readings (temperatures, level, heat, flows, condenser share, reflux) are the device column's meters and the
  * status stays on the message display. No Minecraft classes.
  *
  * <p>Widget keys: {@code still_firing:off}, {@code still_firing:on}, {@code still_reflux:closed}, {@code still_reflux:open},
- * {@code still_fuel:load}, {@code still_fuel:unload}; the fields' draft keys {@code stillFiring} (%) and {@code stillReflux}.
+ * {@code still_fuel:feeder}; the fields' draft keys {@code stillFiring} (%) and {@code stillReflux}.
  */
 public final class StillDoor {
     private StillDoor() {
@@ -35,9 +35,11 @@ public final class StillDoor {
      * A solid still's fuel slot as shown: the item's name (null for an empty slot), its count, and the fire left at the
      * firing it runs at (minutes, "—" while out), its hover's heat (GJ).
      */
-    public record Fuel(@Nullable String item, String count, String left, String heat, boolean loadPending) {
-        public Fuel(@Nullable String item,String count,String left,String heat){this(item,count,left,heat,false);}
+    public record Fuel(@Nullable String item, String count, String left, String heat) {
     }
+
+    /** The Fuel group's key that opens the feeder's screen. */
+    public static final String OPEN_FEEDER = "still_fuel:feeder";
 
     /**
      * What the groups read: the heater; whether this client may edit; whether the drafted switch stands On; whether the
@@ -74,13 +76,12 @@ public final class StillDoor {
         var fuel = in.fuel();
         if (fuel != null) {
             var slot = new ArrayList<Column.Row>();
-            slot.add(new Column.Buttons(List.of(
-                    new Column.Button("still_fuel:load", t.get("still_fuel.load"), in.canEdit(), t.get("still_fuel.load.hint")),
-                    new Column.Button("still_fuel:unload", t.get("still_fuel.unload"), in.canEdit() && (fuel.item() != null || fuel.loadPending()), t.get("still_fuel.unload.hint")))));
-            // What the slot holds follows the player's loading and the fire; the screen rebuilds when the item changes.
+            // The feeder's own screen holds the slots (batch 2026-12-09-boiler-revision D8).
+            slot.add(new Column.Buttons(List.of(new Column.Button(OPEN_FEEDER, t.get("still_fuel.open_feeder"), in.canEdit(), t.get("still_fuel.open_feeder.hint")))));
+            // What the slot holds follows the feeder and the fire; the screen rebuilds when the item changes.
             slot.add(fuel.item() == null ? new Column.Line(t.get("still_fuel.empty"), Palette.MUTED) : new Column.Paragraph(fuel.item(), Palette.TEXT, null));
             slot.add(new Column.Reading("still:fuel_count", t.get("still_fuel.count"), fuel.count(), "", t.get("still_fuel.count.hint")));
-            slot.add(new Column.Reading("still:fuel_left", t.get("still_fuel.left"), fuel.left(), "min", t.get("still_fuel.left.hint", fuel.heat())));
+            slot.add(new Column.Reading("still:fuel_left", t.get("still_fuel.left"), fuel.left(), "h", t.get("still_fuel.left.hint", fuel.heat())));
             rows.add(new Column.Group(t.get("still_group.fuel"), t.get("still_group.fuel.hint"), slot));
         }
         return rows;

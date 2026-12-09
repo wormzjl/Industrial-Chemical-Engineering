@@ -95,6 +95,13 @@ Status: planning, 2026-12-09, on `claude/boiler-revision` (from main `34fe76e29`
 - 2026-12-10: package A, the feed's first cycle fixed: `BoilerCut` ends every port island's slices at the boiler's cycle
   ticks, so a plan acts from its own tick (test `aFeedPlanStepComesWholeInItsFirstCycle`); the certified replay bound left
   out (it broke the kettle's load continuity: the coordinator ignores `Ports.replayThrough`), open as a follow-up.
+- 2026-12-09: package E, feeder screen (branch `claude/boiler-e-feeder-screen`): the owner picked the sunk socket (A);
+  `FeederScreen` on `FeederMenu`, three fuel and two ash slots beside the inventory, the Fire group's readings (firing
+  %, fuel left h, ash in the fuel %, ash pit filled %); fuel items in, ash out only (`FeederRules`); opened at the
+  feeder's cell or by Open feeder, which replaces Load and Take out; fuel left in h on the device pages; protocol
+  `icheme-42` on the branch (owner: not reserved on main); two-line labels beside their box at 9 px a line; a four-stop help
+  tour (`feeder.slots`); Items and Fuel left on the device pages over the three fuel slots. Selected tests
+  and 4 GameTest batches green (`BUILD_REVIEW.md`, Package E).
 - 2026-12-09: package C, the safety valve's lift and probes, the fuel buffer and the on/off switch (branch
   `claude/boiler-c-relief-buffer`): the lift to RELIEF, the fifth account (facts schema 37 appended, corpus image
   `schema-37-relief`), its outlet pipe or the air; a steam kettle's valve on its shell; P and L transmitters on shell

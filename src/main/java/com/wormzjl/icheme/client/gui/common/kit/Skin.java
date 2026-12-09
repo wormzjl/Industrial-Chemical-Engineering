@@ -59,6 +59,20 @@ public interface Skin {
         c.outline(r.x(), r.y(), r.w(), r.h(), Palette.LINE);
     }
 
+    /**
+     * An item slot's well {@code r} (18 by 18 px, the item drawn 1 px in by the game): a container screen's slot (the feeder,
+     * batch 2026-12-09-boiler-revision D8). Here a field's box at rest.
+     */
+    default void slot(Canvas c, Rect r) {
+        c.fill(r.x(), r.y(), r.right(), r.bottom(), 0xFFA0A0A0);
+        c.fill(r.x() + 1, r.y() + 1, r.right() - 1, r.bottom() - 1, 0xFF000000);
+    }
+
+    /** The screen's background {@code r} with no latch on its edge: a door that opens nothing (the feeder's). Here as {@link #page}. */
+    default void plainPage(Canvas c, Rect r) {
+        page(c, r);
+    }
+
     /** The screen's title, its text's top left at ({@code x}, {@code y}). */
     default void title(Canvas c, int x, int y, String text) {
         c.text(text, x, y, Palette.TEXT);

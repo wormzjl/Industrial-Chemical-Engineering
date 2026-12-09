@@ -136,6 +136,10 @@ public final class EquipmentShellBlock extends BaseEntityBlock {
     static InteractionResult use(Level level, BlockPos position, Player player, boolean debug) {
         var vessel = EquipmentStructure.find(level, position);
         if (vessel == null) return InteractionResult.PASS;
+        // A solid fire's feeder cell opens its feeder (batch 2026-12-09-boiler-revision D8).
+        if (player instanceof ServerPlayer server && !debug && com.wormzjl.icheme.network.FeederNetwork.feederCell(vessel, position)
+                && com.wormzjl.icheme.network.FeederNetwork.open(server, vessel, com.wormzjl.icheme.network.FeederNetwork.reach(vessel)))
+            return InteractionResult.sidedSuccess(level.isClientSide());
         if (player instanceof ServerPlayer server && (debug || !AssemblyNetwork.open(server, vessel, position))) openOwn(server, vessel, position, debug);
         return InteractionResult.sidedSuccess(level.isClientSide());
     }

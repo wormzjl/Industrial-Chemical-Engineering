@@ -371,7 +371,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
         data.setDirty();
     }
     public static void stop(MinecraftServer server){find(server).ifPresent(FluidWorldAuthority::close);}
-    public static void forget(MinecraftServer server){EARLY_CHUNKS.remove(server);com.wormzjl.icheme.network.AssemblyNetwork.forget(server);com.wormzjl.icheme.network.MachineNetwork.forget(server);com.wormzjl.icheme.network.SubstationNetwork.forget(server);var world=SERVERS.remove(server);if(world!=null)world.close();}
+    public static void forget(MinecraftServer server){EARLY_CHUNKS.remove(server);com.wormzjl.icheme.network.AssemblyNetwork.forget(server);com.wormzjl.icheme.network.MachineNetwork.forget(server);com.wormzjl.icheme.network.SubstationNetwork.forget(server);com.wormzjl.icheme.network.FeederNetwork.forget(server);var world=SERVERS.remove(server);if(world!=null)world.close();}
     void owned(){if(!server.isSameThread())throw new IllegalStateException("Fluid authority requires the logical server thread");}
     /** Every island of this world solves on a model built from the same captured options, so the
      * configured trace cutoff is one value for every worker and every retained solver: a retained
@@ -1021,6 +1021,22 @@ public final class FluidWorldAuthority implements AutoCloseable {
     public net.neoforged.neoforge.items.IItemHandler stillFuel(long pot){owned();return stillFuel.slot(pot);}
     /** A solid fire's feeder inlet (D7): its fuel slots, insert only, fuel items only; null for a unit with none. */
     public net.neoforged.neoforge.items.IItemHandler stillInlet(long pot){owned();return stillFuel.inlet(pot);}
+    /**
+     * Solid fire {@code unit}'s feeder readings (batch 2026-12-09-boiler-revision D8): the still's last view or the boiler's last
+     * cycle and its slots, cached data only; null for a unit with no slots.
+     */
+    public FeederView feederView(long unit) {
+        owned();
+        var still=topology.still(unit);
+        if(still!=null&&still.heater()==BatchStill.Heater.SOLID) {
+            var v=stills.view(unit);
+            return stillFuel.view(unit,v==null?Double.NaN:v.heat(),still.design().rating(),BatchStill.Heater.SOLID.efficiency(),still.burning());
+        }
+        var r=topology.active().get(unit);
+        if(boilers==null||!BoilerCut.cut(r)||r.spec().boiler().heater()!=FluidDeviceSpec.Heater.SOLID)return null;
+        var reading=boilers.operation().reading(unit);var u=boilers.unit(unit);
+        return stillFuel.view(unit,reading==null?Double.NaN:reading.firing(),r.spec().boiler().rating(),FluidDeviceSpec.Heater.SOLID.efficiency(),u==null?0:u.heatLeft());
+    }
     /** A solid fire's ash outlet (D7): its ash slots, extract only; null for a unit with none. */
     public net.neoforged.neoforge.items.IItemHandler stillAsh(long pot){owned();return stillFuel.ashOutlet(pot);}
     /** The shell cell holding unit {@code unit}'s registration where its chunk is loaded; null otherwise (nothing is loaded for it). */
@@ -2408,6 +2424,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
         com.wormzjl.icheme.network.MachineNetwork.presentationTick(server, topology.onlineTick());
         // The substation pages' views (brief 18): the same buckets, after the electric stores' cadence of this tick. Reads only.
         com.wormzjl.icheme.network.SubstationNetwork.presentationTick(server, topology.onlineTick());
+        com.wormzjl.icheme.network.FeederNetwork.presentationTick(server, topology.onlineTick());
         data.setDirty();
     }
     /** Attempted when a recovery is queued and on its retry deadline, never polled; delivery stays exactly-once. */

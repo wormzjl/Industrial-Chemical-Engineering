@@ -24,6 +24,7 @@ public final class IChemEClient {
         event.register(ModMenus.ASSEMBLY.get(), com.wormzjl.icheme.client.gui.screens.inventory.AssemblyScreen::new);
         event.register(ModMenus.MACHINE.get(), com.wormzjl.icheme.client.gui.screens.inventory.MachineScreen::new);
         event.register(ModMenus.SUBSTATION.get(), com.wormzjl.icheme.client.gui.screens.inventory.SubstationScreen::new);
+        event.register(ModMenus.FEEDER.get(), com.wormzjl.icheme.client.gui.screens.inventory.FeederScreen::new);
         event.register(ModMenus.PIPELINE_TOOL.get(), com.wormzjl.icheme.client.gui.screens.inventory.PipelineToolScreen::new);
     }
 
