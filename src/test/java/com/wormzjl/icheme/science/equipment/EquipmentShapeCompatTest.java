@@ -282,11 +282,12 @@ class EquipmentShapeCompatTest {
 
     /**
      * A kettle's service (shape fields 20, steam generation batch, WP5): saved by name only off its default, read with no
-     * repair; not part of the layout; absent reads a reboiler; on a structure that is no kettle, or a name this build does not
+     * repair; part of the layout (boiler revision M: a steam generator's lines carry its valves; chosen at build time, as a
+     * shell boiler's heater is); absent reads a reboiler; on a structure that is no kettle, or a name this build does not
      * have, it reads a reboiler, a named repair.
      */
     @Test
-    void aKettlesServiceIsSavedByNameAndIsNoPartOfTheLayout() {
+    void aKettlesServiceIsSavedByNameAndIsPartOfTheLayout() {
         double size = UnitDesign.of(Kind.KETTLE).minSize();int length = UnitDesign.of(Kind.KETTLE).defaultLength(size);
         var reboiler = EquipmentShape.designed(Kind.KETTLE, size, length, Heading.EAST, ProcessUnit.defaultSupport(Kind.KETTLE, size, length), ProcessUnit.Bank.ONE, 0);
         assertEquals(EquipmentShape.Service.REBOILER, reboiler.service());
@@ -298,11 +299,10 @@ class EquipmentShapeCompatTest {
         var read = EquipmentShellBlockEntity.readShape(tag);
         assertEquals(steam, read.shape());
         assertTrue(read.repairs().isEmpty(), read.repairs().toString());
-        assertEquals(ShapeRasterizer.legacyStamp(reboiler), ShapeRasterizer.legacyStamp(steam), "the service is not part of the layout");
+        // Boiler revision M (batch 2026-12-09-boiler-revision): the steam generator's valves make the service part of the layout.
+        assertNotEquals(ShapeRasterizer.legacyStamp(reboiler), ShapeRasterizer.legacyStamp(steam), "the service is part of the layout");
         assertEquals(ShapeRasterizer.layoutRevision(reboiler), ShapeRasterizer.layoutRevision(steam));
-        assertEquals(ShapeRasterizer.layout(reboiler).shell(), ShapeRasterizer.layout(steam).shell());
         assertEquals(reboiler.nozzles().stream().map(EquipmentShape.Nozzle::role).toList(), steam.nozzles().stream().map(EquipmentShape.Nozzle::role).toList(), "steam service adds no nozzle");
-        assertEquals(ShapeRasterizer.ports(reboiler), ShapeRasterizer.ports(steam));
         var old = tag.copy();old.remove("Service");
         assertEquals(reboiler, EquipmentShellBlockEntity.readShape(old).shape());
         var unknown = tag.copy();unknown.putString("Service", "NO_SUCH_SERVICE");
