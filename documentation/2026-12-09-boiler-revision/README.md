@@ -111,4 +111,4 @@ Status: planning, 2026-12-09, on `claude/boiler-revision` (from main `34fe76e29`
   Solid fuel fired, Liquid fuel fired and Electric; D5 draws the shell boiler's and the steam kettle's elevation on a
   132 px pane (BoilerElevation, BoilerFigure, BoilerOverviewData, BoilerOverviewRender) with PT-1, LT-1, the PSV, the
   valves, captions and two readouts; C's lift, buffer and on/off wired; `BoilerSupply.ash` added (icheme-42). Select runs
-  green (test 704 classes, equipmentGates 45, holdGates 13). Details in BUILD_REVIEW.md, "Package D".
+  green (test 703 classes, equipmentGates 45, holdGates 10 picks). Details in BUILD_REVIEW.md, "Package D".

@@ -936,15 +936,18 @@ limit %", "add a on/off switch".
 ### Runs
 
 - `node tools/merge-lane/affected.mjs select --since cfd438559` (the start commit; after the merges of A, E and C):
-  `test` 704/807, `holdGates` 9/12, `equipmentGates` 46/47, `columnGates` none, `fluidSolverRegression` none; no FULL
+  `test` 704/807, `holdGates` 9/12, `equipmentGates` 46/47 (the two language tests one each), `columnGates` none, `fluidSolverRegression` none; no FULL
   line. Its picks less `LanguageFilesTest` and `UnitTextTest` (1033 lines), run once with
   `--init-script tools/merge-lane/record.init.gradle -PlaneTests=<picks> --max-workers 4`, no other Gradle JVM.
   The selection is wide because the package's own 18 files include `FluidView`, `ViewBuilder`, `FluidWorldAuthority` and
   `en_us.json`, which almost every test loads (627 `test` classes from those alone).
-- `test`: 686 classes, 4304 tests, 1 skipped, no failure; then Gradle Test Executor 28 stopped on
-  `OutOfMemoryError: Java heap space` after 644 s, and the 18 classes still queued did not run. They were run once,
-  alone, with the same flags: 70 tests, no failure. 704 classes in all.
-- `equipmentGates`: 45 classes, 439 tests, no failure. `holdGates`: 13 classes, 94 tests, no failure.
+- `test`: 685 classes, 4303 tests, 1 skipped, no failure; then Gradle Test Executor 28 stopped on
+  `OutOfMemoryError: Java heap space` after 644 s (its own result record, no test), and the 18 classes still queued did
+  not run. They were run once, alone, with the same flags: 70 tests, no failure. 703 picked classes, each with a result.
+- `equipmentGates`: 45 classes, 439 tests, no failure. `holdGates`: 10 picks (13 result files: one pick is the nested
+  classes of `CrudeUnitSampleTest`), 94 tests, no failure.
+- The results: `tmp/boiler-d-figure/final-results-test/` and `final-results-rest/` in the package's worktree (the second
+  run cleared `build/test-results/test`); `build/test-results/equipmentGates` and `holdGates`.
 - GameTests and the campaign are due by the select (`KettleSteamGameTests` and `BuiltInInputs` changed since main):
   both come from packages A and C, not D's files; for the batch's final lane.
 
@@ -957,8 +960,13 @@ limit %", "add a on/off switch".
 
 ### Open items
 
-1. The 304 × 224 window's figure tab leaves the kettle's Feed water to its hover (the gate covers the 464 × 254 page).
-2. The PSV's tag gives way to its hover at page scale on the shell boilers; its red colour carries the lift.
-3. Not seen in game.
-4. The `test` executor's heap ran out once in a 700-class run (`OutOfMemoryError`, no test failed): for the final lane's
+1. The compact sheets are at 304 × 224, the window's least size, not the brief's 320 × 240.
+2. The engine's side of `BoilerSupply.ash` (`ViewBuilder` through `stillAshFill`) is compiled and runs in every view
+   test, but no test asserts its value; `BoilerFigureTest` feeds a built supply.
+3. The renders show no on/off selector (Damper, Burners, Heater) in the Controls group of any fired boiler, though
+   `BoilerColumn.controls` adds one: not traced (package C's group).
+4. The 304 × 224 window's figure tab leaves the kettle's Feed water to its hover (the gate covers the 464 × 254 page).
+5. The PSV's tag gives way to its hover at page scale on the shell boilers; its red colour carries the lift.
+6. Not seen in game.
+7. The `test` executor's heap ran out once in a 700-class run (`OutOfMemoryError`, no test failed): for the final lane's
    worker heap, if it repeats there.
