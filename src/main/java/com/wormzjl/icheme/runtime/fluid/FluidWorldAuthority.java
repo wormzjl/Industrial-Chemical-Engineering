@@ -1346,7 +1346,8 @@ public final class FluidWorldAuthority implements AutoCloseable {
             placed.add(moved);if(moved!=record)edits.add(new WorldTopologyLedger.Edit(ids[k],moved));
         }
         if(!edits.isEmpty())submit(edits,next);
-        topology.still(new StillUnit(pot,water,ids[0],ids[1],ids[2],design.volume(),design.heater(),design.condenser(),design.stages(),u.head(),u.venting(),u.burning(),u.firing(),u.reflux(),u.heated(),u.condensed(),u.slots(),null,null));
+        // Its facts kept whole, the head's and the vent's tags with their accounts (before, a refresh dropped the tags).
+        topology.still(u.moved(pot,water,ids[0],ids[1],ids[2],design));
         stills.refresh();
         return placed;
     }

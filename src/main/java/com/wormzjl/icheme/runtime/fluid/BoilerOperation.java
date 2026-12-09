@@ -351,9 +351,11 @@ public final class BoilerOperation {
         if(!b.heater().fired())gave=source(r.unit,b.heater()).give(r.unit,b.heater(),Double.POSITIVE_INFINITY,tick);
         else if(r.firing>0){gave=Math.max(0,heat.give(r.unit,b.heater(),r.firing*C,tick));var lacked=heat.lacked(r.unit,b.heater());if(lacked!=null)alarms.add(lacked);}
         double fuelAfter=burner?cut.massAsOf(r.unit,BoilerCut.Nozzle.FUEL,tick):0,buffer=burner?heat.buffer(r.unit,b.heater(),b.rating()):0;
-        // LOW_FUEL (D9, the fired heaters' Burners.SHORT): the buffer below full and the cycle's inflow under 0.98 of what burnt.
+        // LOW_FUEL (D9, the fired heaters' Burners.SHORT): the account after the burn below its buffer and the cycle's inflow
+        // under 0.98 of what burnt. Before the burn the account holds the whole cycle's inflow, which at a long cycle (C 5 s
+        // times the time factor) stands over the buffer however short the line runs.
         double burnt=fuelBefore-fuelAfter,inflow=fuelBefore-fuelLast;
-        if(burner&&burnt>BoilerCut.TRACE_KG&&fuelBefore<buffer&&inflow<com.wormzjl.icheme.science.fluid.network.Burners.SHORT*burnt)alarms.add(EquipmentAlarm.LOW_FUEL);
+        if(burner&&burnt>BoilerCut.TRACE_KG&&fuelAfter<buffer&&inflow<com.wormzjl.icheme.science.fluid.network.Burners.SHORT*burnt)alarms.add(EquipmentAlarm.LOW_FUEL);
         energy+=gave;double firing=gave/C;
         // The capacity S_cap (step 3 on): a fired or electric drum's on its rating; a drum heated by a stream (PROCESS, COLUMN)
         // on the duty it just took, the heat its stream gave over the cycle, so it raises steam at the rate its heat comes in
@@ -372,6 +374,14 @@ public final class BoilerOperation {
         // 3. Close the drum.
         var closed=table.closure(drumWater,energy,volume);
         double steam=0,blow=0,relieved=0;
+        // An outlet no island holds (its pipe removed, the valve removed after a lift, or never piped) lets what the RELIEF
+        // account holds go to the air, fitted valve or not, water in the drum or not: steam left on it is never stranded.
+        boolean reliefOpen=owner.apply(BoilerCut.identity(r.unit,BoilerCut.Nozzle.RELIEF,true))==null;
+        var stranded=reliefOpen?cut.asOf(r.unit,BoilerCut.Nozzle.RELIEF,tick):null;
+        if(stranded!=null&&PortAccounts.mass(weights,stranded.moles())>0) {
+            cut.moved(r.unit,BoilerCut.Nozzle.RELIEF,tick,false,stranded.moles(),stranded.energy(),stranded.solids(),stranded.tags());
+            topology.destroyed(new DesalterUnit.Held(new Account(stranded.moles(),stranded.energy()),stranded.solids(),stranded.tags()==null?null:AccountTags.of(stranded.tags(),null,tags)));
+        }
         if(drumWater>0) {
             // 4. The steam release, at h_g of the floor (Q1 B): the difference stays in the drum, energy exact.
             double account=cut.massAsOf(r.unit,BoilerCut.Nozzle.STEAM,tick);
@@ -388,15 +398,9 @@ public final class BoilerOperation {
             // the valve's outlet (open, or nothing piped), out to the air at once, booked as leaving the world.
             if(spec.relief()>0&&reg.device().reliefPort()!=null&&drumWater>0) {
                 double valveSet=spec.relief(),hRelief=table.vapourEnthalpy(table.saturationTemperature(valveSet));
-                boolean open=owner.apply(BoilerCut.identity(r.unit,BoilerCut.Nozzle.RELIEF,true))==null;
+                boolean open=reliefOpen;
                 double reliefHeld=open?0:cut.massAsOf(r.unit,BoilerCut.Nozzle.RELIEF,tick);
                 relieved=BoilerLaws.relief(table,drumWater,energy,volume,valveSet,hRelief,reliefHeld,C,capacity);
-                // An outlet no island holds (its pipe removed) lets what its account held go to the air with the lift.
-                var stranded=open?cut.asOf(r.unit,BoilerCut.Nozzle.RELIEF,tick):null;
-                if(stranded!=null&&PortAccounts.mass(weights,stranded.moles())>0) {
-                    cut.moved(r.unit,BoilerCut.Nozzle.RELIEF,tick,false,stranded.moles(),stranded.energy(),stranded.solids(),stranded.tags());
-                    topology.destroyed(new DesalterUnit.Held(new Account(stranded.moles(),stranded.energy()),stranded.solids(),stranded.tags()==null?null:AccountTags.of(stranded.tags(),null,tags)));
-                }
                 if(relieved>0) {
                     var moles=new double[n.length];moles[waterIndex]=relieved/mw;
                     double joule=relieved*hRelief;
@@ -472,9 +476,12 @@ public final class BoilerOperation {
         // The fuel the next firing asks (a fuel heater's, WP4): it arrives over the cycle and the next cycle burns what its firing
         // asks. A fuel burner (D9) keeps its FUEL account as its buffer, one minute of rated firing: it asks what its firing needs
         // plus what the buffer lacks over a minute (less what it holds over its buffer), never below 0, firing or not; a trip
-        // (BOIL_DRY, DRUM_PRESSURE_HIGH) shuts its fuel train's safety valves, so it asks none.
+        // (BOIL_DRY, DRUM_PRESSURE_HIGH) shuts its fuel train's safety valves, so it asks none. The difference is paid over a
+        // minute or the cycle, whichever is longer: its loop gain C/T per cycle stays at most 1 at any time factor (C 5 s times
+        // the factor, up to 72: over a minute it settled at a factor of 12 and diverged from 24).
         double fuelPlan=nextFiring>0?Math.max(0,heat.fuel(r.unit,b.heater(),nextFiring)):0;
-        if(burner)fuelPlan=dry||overpressure?0:Math.max(0,fuelPlan+(buffer-fuelAfter)/com.wormzjl.icheme.science.fluid.network.Burners.RESERVE_SECONDS);
+        double refill=Math.max(com.wormzjl.icheme.science.fluid.network.Burners.RESERVE_SECONDS,C);
+        if(burner)fuelPlan=dry||overpressure?0:Math.max(0,fuelPlan+(buffer-fuelAfter)/refill);
         if(!Double.isFinite(fuelPlan))fuelPlan=0;
         r.feed=feedPlan;r.firing=nextFiring;r.fuel=fuelPlan;r.out=outAbove;r.in=inAbove;
         cut.replanned(r.unit,BoilerCut.Nozzle.FEEDWATER,feedPlan,tick);

@@ -75,6 +75,14 @@ public record StillUnit(long id,long water,long distillate,long vent,long burner
     public BatchStill.Design design(){return new BatchStill.Design(volume,heater,condenser,stages);}
     public boolean closedValve(){return reflux==Double.POSITIVE_INFINITY;}
     /** The accounts' moles and energy replaced; their tags kept. */
+    /**
+     * This still on its refreshed layout ({@code FluidWorldAuthority.placeStill} with a former pot, batch 2026-12-09-boiler-
+     * revision review): its pot {@code id} and side identities, its {@code design}'s volume, heater, condenser and stages;
+     * every fact it holds kept, its accounts with their tags, its fire, firing, reflux and slots.
+     */
+    public StillUnit moved(long id,long water,long distillate,long vent,long burners,BatchStill.Design design){
+        return new StillUnit(id,water,distillate,vent,burners,design.volume(),design.heater(),design.condenser(),design.stages(),head,venting,burning,firing,reflux,heated,condensed,slots,headTags,ventingTags);
+    }
     public StillUnit withAccounts(Account head,Account venting){return new StillUnit(id,water,distillate,vent,burners,volume,heater,condenser,stages,head,venting,burning,firing,reflux,heated,condensed,slots,headTags,ventingTags);}
     /** The accounts' tags replaced (WP7b). */
     public StillUnit withTags(AccountTags head,AccountTags venting){return new StillUnit(id,water,distillate,vent,burners,volume,heater,condenser,stages,this.head,this.venting,burning,firing,reflux,heated,condensed,slots,head,venting);}

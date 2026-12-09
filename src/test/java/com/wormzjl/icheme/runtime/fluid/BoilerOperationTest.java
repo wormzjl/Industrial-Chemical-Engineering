@@ -1312,6 +1312,129 @@ class BoilerOperationTest {
         assertTrue(last < before - .3 * (before - half), "the account comes down toward its new buffer: " + last);
     }
 
+    /**
+     * A fuel line through a valve that takes {@code kg} kg/s (MASS_FLOW): the FUEL nozzle's pipe, the valve, a pipe and the
+     * methane supply at 3 bar, east of the drum. Returns the valve's identity.
+     */
+    static long fuelLine(Rig rig, double kg) {
+        var w = rig.w;
+        double[] methane = new double[w.model.components().size()];
+        methane[w.model.components().indexOf("Methane")] = 1;
+        w.place(1, Y, 0, Kind.PIPE, PhysicalFluidTopology.Direction.NORTH, .05);
+        long valve = w.place(2, Y, 0, Kind.VALVE, PhysicalFluidTopology.Direction.WEST, new FlowControl.ControlValve(FlowControl.ValveSource.MASS_FLOW, kg, SENSOR, 1), null, .05);
+        w.place(3, Y, 0, Kind.PIPE, PhysicalFluidTopology.Direction.NORTH, .05);
+        w.place(4, Y, 0, Kind.GENERATOR, PhysicalFluidTopology.Direction.NORTH, new FluidDeviceSpec(1, 298.15, 3e5, methane), .05);
+        return valve;
+    }
+
+    /** Valve {@code valve}'s take set to {@code kg} kg/s, as an edit of its law. */
+    static void take(EventPathWorld w, long valve, double kg) {
+        var r = w.registry.registrations().get(valve);
+        var v = (FlowControl.ControlValve) r.device().control();
+        var law = new FlowControl.ControlValve(FlowControl.ValveSource.MASS_FLOW, v.targetPressure(), kg, v.volumeTarget(), v.sensor(), v.revision() + 1);
+        w.registry.submit(List.of(new WorldTopologyLedger.Edit(valve, new WorldTopologyLedger.Registration(r.device().withControl(law), r.spec(), r.revision() + 1))), w.ledger.nextIdentity(), null);
+    }
+
+    /** {@code heat} with each give's tick, the FUEL account after it and the FUEL plan standing at it added to {@code gives}. */
+    static BoilerOperation.Heat recorded(Heated h, List<double[]> gives) {
+        var rig = h.rig();
+        return new BoilerOperation.Heat() {
+            @Override public double give(long unit, FluidDeviceSpec.Heater heater, double wanted, long tick) {
+                double plan = rig.w.boilers.operation().inletPlan(unit, BoilerCut.Nozzle.FUEL);
+                double g = h.heaters().give(unit, heater, wanted, tick);
+                gives.add(new double[]{tick, account(rig, BoilerCut.Nozzle.FUEL), plan});
+                return g;
+            }
+            @Override public double fuel(long unit, FluidDeviceSpec.Heater heater, double firing) {return h.heaters().fuel(unit, heater, firing);}
+            @Override public EquipmentAlarm lacked(long unit, FluidDeviceSpec.Heater heater) {return h.heaters().lacked(unit, heater);}
+            @Override public double buffer(long unit, FluidDeviceSpec.Heater heater, double rating) {return h.heaters().buffer(unit, heater, rating);}
+        };
+    }
+
+    /**
+     * The buffer's refill at a time factor of 72 (the review of batch 2026-12-09-boiler-revision): a cycle is 360 s, six
+     * minutes of the buffer's refill, so paid over a minute the difference came back six times over each cycle (a loop gain
+     * of 6) and the plan swung to 0 every other cycle. Paid over the cycle, a fuel drum at 80 % of S_cap holds its account at
+     * its buffer after each burn, and its plan never falls to 0.
+     */
+    @Test
+    void atTimeFactorSeventyTwoTheAccountSettlesAtItsBufferAfterEachBurn() {
+        EventPathWorld.time = com.wormzjl.icheme.science.fluid.SimulationTime.of(72);
+        try {
+            var w0 = new EventPathWorld();
+            double cap = capacity(w0);
+            var h = heated(LARGE, .8 * cap, Set.of(), FluidDeviceSpec.Heater.FUEL, true);
+            var rig = h.rig();
+            var w = rig.w;
+            assertEquals(360, w.model.time().seconds(BoilerOperation.CYCLE_TICKS), 1e-9, "a cycle is 360 s at factor 72");
+            List<double[]> gives = new ArrayList<>();
+            w.boilers.operation().heat(recorded(h, gives));
+            double buffer = h.heaters().buffer(rig.id, FluidDeviceSpec.Heater.FUEL, RATING);
+            w.runTo(6000);
+            int first = gives.size();
+            while (w.ledger.onlineTick() < 6000 + 20L * BoilerOperation.CYCLE_TICKS) w.tick();
+            var steady = gives.subList(first, gives.size());
+            double low = Double.POSITIVE_INFINITY, high = 0;
+            int zero = 0;
+            for (var g : steady) {
+                low = Math.min(low, g[1]);
+                high = Math.max(high, g[1]);
+                if (g[2] <= 0) zero++;
+            }
+            System.out.println("BOILER_BUFFER_72 buffer=" + buffer + " after-burn " + low + " to " + high + " zero plans=" + zero + " of " + steady.size() + " " + line(rig));
+            assertTrue(steady.size() >= 15, "the drum burns at each cycle: " + steady.size());
+            assertEquals(0, zero, "the plan never clamps to 0");
+            assertEquals(buffer, low, .1 * buffer, "the account after each burn at its buffer (lowest)");
+            assertEquals(buffer, high, .1 * buffer, "the account after each burn at its buffer (highest)");
+        } finally {
+            EventPathWorld.time = com.wormzjl.icheme.science.fluid.SimulationTime.ONLINE;
+        }
+    }
+
+    /**
+     * LOW_FUEL reads the account after the burn (the review of batch 2026-12-09-boiler-revision). At a time factor of 72 the
+     * account before a burn holds the cycle's whole inflow, far over the buffer, so a short line never showed LOW_FUEL. A fuel
+     * drum at 80 % of S_cap holding its buffer has its line's valve cut to 0.9 of the burn: LOW_FUEL shows at the first burn
+     * after a whole cycle on the capped line, and none shows before the cut.
+     */
+    @Test
+    void aLineCappedUnderTheBurnShowsLowFuelWithinOneCycleAtFactorSeventyTwo() {
+        EventPathWorld.time = com.wormzjl.icheme.science.fluid.SimulationTime.of(72);
+        try {
+            var w0 = new EventPathWorld();
+            double cap = capacity(w0);
+            var h = heated(LARGE, .8 * cap, Set.of(BoilerCut.Nozzle.FUEL), FluidDeviceSpec.Heater.FUEL, true);
+            var rig = h.rig();
+            var w = rig.w;
+            long valve = fuelLine(rig, 1);
+            List<double[]> gives = new ArrayList<>();
+            w.boilers.operation().heat(recorded(h, gives));
+            Set<EquipmentAlarm> before = EnumSet.noneOf(EquipmentAlarm.class);
+            while (w.ledger.onlineTick() < 6000) {
+                w.tick();
+                if (w.ledger.onlineTick() > 4000) before.addAll(w.boilers.operation().alarms(rig.id));
+            }
+            double buffer = h.heaters().buffer(rig.id, FluidDeviceSpec.Heater.FUEL, RATING);
+            assertEquals(buffer, gives.getLast()[1], .1 * buffer, "the account at its buffer before the cut");
+            assertFalse(before.contains(EquipmentAlarm.LOW_FUEL), "no LOW_FUEL on the open line: " + before);
+            double C = w.model.time().seconds(BoilerOperation.CYCLE_TICKS);
+            double burn = h.heaters().fuel(rig.id, FluidDeviceSpec.Heater.FUEL, rig.reading().firing());
+            take(w, valve, .9 * burn);
+            long cut = w.ledger.onlineTick(), low = -1;
+            while (w.ledger.onlineTick() < cut + 4L * BoilerOperation.CYCLE_TICKS && low < 0) {
+                w.tick();
+                if (w.boilers.operation().alarms(rig.id).contains(EquipmentAlarm.LOW_FUEL)) low = w.ledger.onlineTick();
+            }
+            double after = low < 0 ? Double.NaN : w.model.time().seconds(low - cut);
+            System.out.println("BOILER_LOW_FUEL_72 burn=" + burn + " kg/s capped=" + .9 * burn + " low after " + after + " s (C " + C + " s) " + line(rig));
+            assertTrue(low >= 0, "LOW_FUEL shows on the capped line");
+            // The cut lands within a cycle; the next burn after one whole cycle on the capped line shows it.
+            assertTrue(after <= 2 * C, "LOW_FUEL within one cycle of a whole cycle on the capped line: " + after + " s");
+        } finally {
+            EventPathWorld.time = com.wormzjl.icheme.science.fluid.SimulationTime.ONLINE;
+        }
+    }
+
     /** {@code heat} with the heat each give returned added to {@code gave[0]}, J. */
     static BoilerOperation.Heat counted(BoilerOperation.Heat heat, double[] gave) {
         return new BoilerOperation.Heat() {

@@ -220,6 +220,114 @@ class BoilerReliefTest {
         BoilerOperationTest.sound(rig, "an open valve");
     }
 
+    /** Removes unit {@code id}'s safety valve: its relief port and its set leave the registration. */
+    static void unfit(EventPathWorld w, long id) {
+        var record = w.registry.registrations().get(id);
+        var ports = new ArrayList<>(record.device().ports());
+        ports.removeIf(p -> p.role() == PhysicalFluidTopology.ConnectionRole.RELIEF);
+        w.registry.submit(List.of(new WorldTopologyLedger.Edit(id, new WorldTopologyLedger.Registration(
+                record.device().withPlacement(record.device().position(), ports), record.spec().withRelief(0, null), record.revision() + 1))), w.ledger.nextIdentity(), null);
+    }
+
+    /**
+     * A valve removed after a lift (the review of batch 2026-12-09-boiler-revision): what its RELIEF account held when the
+     * valve left is never stranded. No island holds the outlet any more, so at the next cycle the account goes to the air,
+     * booked as destroyed, with no valve fitted: the account reads 0 and the destroyed water gains exactly what it held.
+     */
+    @Test
+    void aValveRemovedAfterALiftLeavesNoSteamOnItsAccount() {
+        double[] heat = {0};
+        var rig = rig(true, heat);
+        var w = rig.w;
+        w.runTo(6000);
+        int iw = w.model.components().indexOf("Water");
+        double mw = BoilerOperationTest.table(w).molarMass();
+        // At a tick where the account holds steam the valve relieved.
+        long stop = w.ledger.onlineTick() + 10L * BoilerOperation.CYCLE_TICKS;
+        while (BoilerOperationTest.account(rig, BoilerCut.Nozzle.RELIEF) <= 0 && w.ledger.onlineTick() < stop) w.tick();
+        assertTrue(BoilerOperationTest.account(rig, BoilerCut.Nozzle.RELIEF) > 0, "the lifting valve's account holds steam");
+        double gone0 = w.ledger.snapshot().destroyed().moles()[iw];
+        unfit(w, rig.id);
+        double held = 0;
+        long from = w.ledger.onlineTick();
+        while (w.ledger.onlineTick() < from + 3L * BoilerOperation.CYCLE_TICKS) {
+            double a = BoilerOperationTest.account(rig, BoilerCut.Nozzle.RELIEF);
+            if (a > 0) held = a;
+            w.tick();
+        }
+        double left = BoilerOperationTest.account(rig, BoilerCut.Nozzle.RELIEF), gone = (w.ledger.snapshot().destroyed().moles()[iw] - gone0) * mw;
+        System.out.println(String.format(Locale.ROOT, "BOILER_RELIEF_REMOVED held=%.4f kg left=%.4f kg vented=%.4f kg relief=%.4f %s",
+                held, left, gone, rig.reading().relief(), BoilerOperationTest.line(rig)));
+        assertNull(w.registry.portOwner(BoilerCut.identity(rig.id, BoilerCut.Nozzle.RELIEF, true)), "no island holds the removed valve's outlet");
+        assertNull(w.registry.registrations().get(rig.id).device().reliefPort(), "the valve is gone");
+        assertTrue(held > 0, "the account held steam when the valve left");
+        assertEquals(0, left, 0, "nothing stays on the RELIEF account");
+        assertEquals(held, gone, 1e-9 * held, "what it held left the world as destroyed water");
+        assertEquals(0, rig.reading().relief(), 0, "no valve, no lift");
+    }
+
+    /**
+     * A fired drum over its valve's set (the review of batch 2026-12-09-boiler-revision): a solid drum at 11 bar under a shut
+     * header, its burners on, its open valve at 10.8 bar (over the drum's 10.2 bar set, under P_high 11.22 bar). The valve
+     * lifts and takes it down to its set; the firing law counts the relieved steam with the outflow, so the burners replace
+     * what the valve takes only as far as the drum stands under its own set, never feeding the lift: the drum is held at the
+     * lift pressure and the valve closes. The unit's water and energy close with the heat given and the destroyed steam.
+     */
+    @Test
+    void aFiredDrumOverItsValvesSetIsHeldAtTheLiftPressure() {
+        var h = BoilerOperationTest.heated(BoilerOperationTest.LARGE, 0, Set.of(), FluidDeviceSpec.Heater.SOLID, true);
+        var rig = h.rig();
+        var w = rig.w;
+        BoilerOperationTest.prefill(w, rig.id, BoilerOperationTest.LARGE, 11e5, BoilerOperationTest.TDS, 2000e-6);
+        double[] gave = {0};
+        w.boilers.operation().heat(BoilerOperationTest.counted(h.heaters(), gave));
+        fit(w, rig.id, VALVE, false);
+        int n = w.model.components().size(), iw = w.model.components().indexOf("Water");
+        var bookings = new BoilerOperationTest.Bookings(n + 1 + w.model.tagModel().tagCount());
+        bookings.read(rig);
+        java.util.Arrays.fill(bookings.in, 0);
+        java.util.Arrays.fill(bookings.out, 0);
+        double[] start = BoilerOperationTest.held(rig);
+        double given = gave[0], gone0 = w.ledger.snapshot().destroyed().moles()[iw], joule0 = w.ledger.snapshot().destroyed().totalEnergy();
+        long from = w.ledger.onlineTick(), last = w.boilers.operation().nextCycle(rig.id);
+        double lift = 0, firing = 0, liftFiring = 0, highAfter = 0, lowAfter = Double.POSITIVE_INFINITY;
+        int cycles = 0, lifting = 0, lastLift = -1;
+        Set<EquipmentAlarm> seen = EnumSet.noneOf(EquipmentAlarm.class);
+        StringBuilder trace = new StringBuilder();
+        while (w.ledger.onlineTick() < from + 60L * BoilerOperation.CYCLE_TICKS) {
+            w.tick();
+            bookings.read(rig);
+            long cycle = w.boilers.operation().nextCycle(rig.id);
+            if (cycle == last) continue;
+            last = cycle;
+            var r = rig.reading();
+            if (r == null) continue;
+            cycles++;
+            seen.addAll(r.alarms());
+            lift += r.relief();
+            firing += r.firing();
+            if (r.relief() > 0) {lifting++; lastLift = cycles; liftFiring += r.firing();}
+            if (cycles <= 12) trace.append(String.format(Locale.ROOT, " [%.0f %.3f %.0f]", r.pressure(), r.relief(), r.firing()));
+            if (lastLift >= 0 && cycles > lastLift) {highAfter = Math.max(highAfter, r.pressure()); lowAfter = Math.min(lowAfter, r.pressure());}
+        }
+        double[] end = BoilerOperationTest.held(rig);
+        given = gave[0] - given;
+        double gone = w.ledger.snapshot().destroyed().moles()[iw] - gone0, joule = w.ledger.snapshot().destroyed().totalEnergy() - joule0;
+        double C = w.model.time().seconds(BoilerOperation.CYCLE_TICKS), mw = BoilerOperationTest.table(w).molarMass();
+        double water = Math.abs(end[iw] - start[iw] - bookings.in[iw] + bookings.out[iw] + gone) / Math.max(1e-9, start[iw]);
+        double energy = Math.abs(end[n] - start[n] - bookings.in[n] + bookings.out[n] - given + joule) / Math.max(1, Math.abs(start[n]));
+        System.out.println(String.format(Locale.ROOT, "BOILER_RELIEF_FIRED cycles=%d lifting=%d last lift at %d lift=%.3f kg firing while lifting=%.0f W mean firing=%.0f W after the lift %.0f to %.0f Pa vented=%.3f kg water=%.2e energy=%.2e alarms=%s trace[p relief firing]:%s",
+                cycles, lifting, lastLift, lift * C, lifting > 0 ? liftFiring / lifting : 0, firing / cycles, lowAfter, highAfter, gone * mw, water, energy, seen, trace));
+        assertTrue(lifting > 0, "the valve lifts the drum over its set");
+        assertTrue(lastLift < cycles - 10, "the lift ends: the burners never feed it (last lift at cycle " + lastLift + " of " + cycles + ")");
+        assertTrue(highAfter <= VALVE * (1 + 1e-4), "held at the lift pressure, never over it: " + highAfter);
+        assertTrue(lowAfter >= BoilerOperationTest.SET * (1 - 1e-3), "held at or over its own set: " + lowAfter);
+        assertFalse(seen.contains(EquipmentAlarm.DRUM_PRESSURE_HIGH), "under P_high: " + seen);
+        assertEquals(lift * C, gone * mw, 1e-9 * lift * C, "what the valve relieved left the world as destroyed water");
+        assertTrue(water <= 1e-9, "the water closes: " + water);
+        assertTrue(energy <= 1e-9, "the energy closes: " + energy);
+    }
+
     /**
      * A kettle's valve is its shell's (D4): its structure binds the tube side's identity at its fluid cell, so the accessory's
      * host is the tube side; {@code Placement.reliefHost} gives the shell's pool record for it. Fitted there, under a shut

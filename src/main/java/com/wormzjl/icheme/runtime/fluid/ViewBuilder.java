@@ -630,13 +630,14 @@ final class ViewBuilder {
         }
         double seconds=authority.model.time().seconds(BoilerOperation.CYCLE_TICKS);
         var view=new FluidView(id,registration.revision(),authority.topology.onlineTick(),authority.topology.onlineTick(),clauses(id,registration,status,""),null,flow,List.of(),null,seconds,List.of(),null);
-        Double top=page.pressure();
-        var tank=new FluidView.Tank(spec.levelHeight(),spec.vented(),0,0,geometry.capacity(),top,top,geometry,null,List.copyOf(nozzles),null);
+        // The drum's pressure is the page's (FluidView.Boiler.pressure): the tank carries its geometry and nozzles, no island
+        // state and so no pressures (FluidNetwork.MenuData: a tank's pressures stand with its state).
+        var tank=new FluidView.Tank(spec.levelHeight(),spec.vented(),0,0,geometry.capacity(),null,null,geometry,null,List.copyOf(nozzles),null);
         view=view.withOutlets(List.copyOf(outlets)).withTank(tank).withBoiler(page);
         // A kettle's shell in steam service (WP5): its pool's heat record, so the screen draws the kettle (WP8, the main thread's
         // option a). The tubes' ports from their own island (HeatPresentation.complete), the shell's from its nozzles' samples.
         var heat=device.heat();
-        if(heat!=null&&heat.pool())view=view.withHeat(poolHeat(id,heat,reading==null?0:reading.firing(),shellPorts,islands));
+        if(heat!=null&&heat.pool())view=view.withHeat(poolHeat(id,heat,reading==null?0:reading.firing(),drumTemperature(reading,spec.boiler()),shellPorts,islands));
         // The drum water's dissolved solids and hardness on the inventory card's Contents (the page's readings, mg/kg).
         if(page.tds()!=null||page.hardness()!=null)view=view.withContents(boilerContents(page));
         // A fitted safety valve (D4): what it relieved at the last cycle, and whether its outlet is open to the air (no island holds it).
@@ -652,12 +653,24 @@ final class ViewBuilder {
      * tubes' ports as {@link HeatPresentation#complete} reads them for any pool, then {@code shellPorts} under the roles a pool's
      * own ports take (the drum is no node, so the pool reads none of its own).
      */
-    private FluidView.Heat poolHeat(long id,HeatUnit heat,double heatWatt,List<FluidView.Port> shellPorts,Map<Long,IslandCoordinator.Snapshot> islands) {
-        var h=new FluidView.Heat(heat.unit().name(),heat.side().name(),heat.partner()!=0,0,Double.isFinite(heatWatt)?heatWatt:0,null,null,null,null,null,null);
+    private FluidView.Heat poolHeat(long id,HeatUnit heat,double heatWatt,double outlet,List<FluidView.Port> shellPorts,Map<Long,IslandCoordinator.Snapshot> islands) {
+        var h=new FluidView.Heat(heat.unit().name(),heat.side().name(),heat.partner()!=0,outlet,Double.isFinite(heatWatt)?heatWatt:0,null,null,null,null,null,null);
         h=HeatPresentation.complete(h,id,heat,null,authority.heatSource(islands));
         var ports=new ArrayList<>(h.ports());
         for(var p:shellPorts)if(ports.stream().noneMatch(q->q.role().equals(p.role())))ports.add(p);
         return h.with(h.actuator(),h.effort(),h.limit(),List.copyOf(ports),h.lines());
+    }
+
+    /**
+     * A steam kettle's pool outlet temperature, K: the drum's at its last cycle (saturated at its pressure), before one the
+     * saturation at its drum set ({@link com.wormzjl.icheme.science.fluid.network.BoilerTable}), 373.15 K before the steam
+     * table is built.
+     */
+    private double drumTemperature(BoilerOperation.Reading reading,FluidDeviceSpec.Boiler boiler) {
+        if(reading!=null&&reading.temperature()>0&&Double.isFinite(reading.temperature()))return reading.temperature();
+        var table=authority.boilers.operation().tableNow();
+        double t=table==null?Double.NaN:table.saturationTemperature(boiler.set());
+        return t>0&&Double.isFinite(t)?t:373.15;
     }
 
     /**

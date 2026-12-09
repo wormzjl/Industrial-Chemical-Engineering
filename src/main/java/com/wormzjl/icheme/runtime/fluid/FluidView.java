@@ -385,7 +385,7 @@ public record FluidView(long identity,long inputRevision,long committedTick,long
                         String status,List<String> alarms,String fuel,int fuelCount,double fuelStock,double burning) {
         public Still {
             Objects.requireNonNull(heater);Objects.requireNonNull(status);Objects.requireNonNull(fuel);alarms=List.copyOf(alarms);
-            if(heater.length()>16||status.length()>32||fuel.length()>128||alarms.size()>8||stages<0||stages>16||fuelCount<0||fuelCount>ItemSlots.FUEL*64
+            if(heater.length()>16||status.length()>32||fuel.length()>128||alarms.size()>8||stages<0||stages>16||fuelCount<0||fuelCount>ItemSlots.FUEL*net.minecraft.world.item.Item.ABSOLUTE_MAX_STACK_SIZE
                     ||!(rating>0)||!(firing>=0&&firing<=1)||!(reflux>=0)||!(level>=0)||!(filled>=0)||!(heat>=0)||!(distillate>=0)||!(vent>=0)||!(condensed>=0&&condensed<=1)||!(fuelStock>=0)||!(burning>=0)
                     ||!Double.isFinite(rating+reflux+level+filled+heat+distillate+vent+fuelStock+burning)
                     ||heldFiring!=null&&!(heldFiring>=0&&heldFiring<=1)||heldReflux!=null&&!(heldReflux>=0&&Double.isFinite(heldReflux))
