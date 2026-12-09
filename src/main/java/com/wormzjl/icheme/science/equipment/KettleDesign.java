@@ -232,7 +232,7 @@ final class KettleDesign extends UnitDesign {
      * The kettle's side elevation for the Overview's figure in steam service (batch 2026-12-09-boiler-revision, D5), in the
      * frame {@link #build} draws in, from the same numbers: the channel, the eccentric cone flat along its bottom, the shell
      * with its dished back head, the bundle on the shell's bottom ({@link #BUNDLE_CLEARANCE}) as long as the tubes, the weir
-     * past it 0.08 shells over the top tubes (plan 2.1), the saddles. The instruments' station is the first row beside the
+     * past it over the top tubes (the figure draws its crest at the level set), the saddles. The instruments' station is the first row beside the
      * steam outlet, toward the front first, on the shell and clear of the safety valve.
      */
     public static BoilerElevation elevation(EquipmentShape shape) {
@@ -252,7 +252,8 @@ final class KettleDesign extends UnitDesign {
         double end = Math.min(ch1 + .1 + shape.tangentLength(), s1 - .2);
         pieces.add(new BoilerElevation.Piece(BoilerElevation.Kind.BUNDLE, ch1 + .1, yb - rb, end, yb + rb));
         double weir = Math.min(end + .15, s1 + dk / 8);
-        pieces.add(new BoilerElevation.Piece(BoilerElevation.Kind.WEIR, weir - .03, bottom, weir + .03, yb + rb + .08 * dk));
+        // The weir rises past the top tubes; the figure carries its crest up to the published level set.
+        pieces.add(new BoilerElevation.Piece(BoilerElevation.Kind.WEIR, weir - .03, bottom, weir + .03, yb + rb));
         double relief = reliefRow(shape), steam = Math.floor((s0 + s1) / 2) + .5, station = steam;
         for (double step : new double[]{-1, 1, -2, 2}) {
             double z = steam + step;

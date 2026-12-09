@@ -155,7 +155,10 @@ public final class BoilerOverviewData {
         instruments.add(new BoilerFigure.Instrument("lt", texts.get(KEY + "lt"), station, bottom + levelAt, Way.FRONT,
                 List.of(texts.get(KEY + "lt.hint"), texts.get(KEY + "level", level, set))));
         var shell = elevation.piece(BoilerElevation.Kind.SHELL);
-        instruments.add(new BoilerFigure.Instrument("tt", texts.get(KEY + "tt"), shell.z1() - .4, bottom + .3 * d, Way.REAR,
+        // The temperature in the water: a shell boiler's at the rear plate, a kettle's between its cone and the station, clear of the weir.
+        boolean rear = kind == BoilerFigure.Kind.SHELL_BOILER;
+        instruments.add(new BoilerFigure.Instrument("tt", texts.get(KEY + "tt"), rear ? shell.z1() - .4 : (shell.z0() + station) / 2,
+                bottom + .3 * d, rear ? Way.REAR : Way.FRONT,
                 List.of(texts.get(KEY + "tt.hint"), temperature)));
 
         Double relieving = page == null ? null : relieving(page);

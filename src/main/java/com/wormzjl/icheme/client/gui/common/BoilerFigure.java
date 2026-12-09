@@ -317,8 +317,16 @@ public final class BoilerFigure {
         for (var piece : e.pieces()) {
             var tip = input.pieceTips().get(piece.kind());
             if (tip == null || tip.isEmpty()) continue;
-            int x0 = frame.x(piece.z0()), x1 = frame.x(piece.z1()), y0 = frame.y(piece.y1()), y1 = frame.y(piece.y0());
-            zones.addFirst(new Zone(new Rect(Math.min(x0, x1), Math.min(y0, y1), Math.abs(x1 - x0) + 1, Math.abs(y1 - y0) + 1), tip));
+            double crest = piece.kind() == BoilerElevation.Kind.WEIR && input.levelSet() != null
+                    ? Math.max(piece.y1(), e.bottom() + input.levelSet()) : piece.y1();
+            int x0 = frame.x(piece.z0()), x1 = frame.x(piece.z1()), y0 = frame.y(crest), y1 = frame.y(piece.y0());
+            // A thin piece (the weir's plate) keeps a hover three pixels wide.
+            int zx = Math.min(x0, x1), zw = Math.abs(x1 - x0) + 1;
+            if (zw < 3) {
+                zx = (x0 + x1) / 2 - 1;
+                zw = 3;
+            }
+            zones.addFirst(new Zone(new Rect(zx, Math.min(y0, y1), zw, Math.abs(y1 - y0) + 1), tip));
         }
         return new Layout(area, input, frame, ports, instruments, relief, labels, zones);
     }
@@ -474,7 +482,11 @@ public final class BoilerFigure {
                 case TUBES -> tubes(c, f, piece);
                 case ELEMENT_RODS -> rods(c, f, piece);
                 case BUNDLE -> bundle(c, f, piece);
-                case WEIR -> c.fill(f.x(piece.z0()), f.y(piece.y1()), Math.max(f.x(piece.z1()), f.x(piece.z0()) + 1), f.y(piece.y0()), STEEL);
+                case WEIR -> {
+                    // The crest holds the level: up to the published level set.
+                    double crest = input.levelSet() == null ? piece.y1() : Math.max(piece.y1(), e.bottom() + input.levelSet());
+                    c.fill(f.x(piece.z0()), f.y(crest), Math.max(f.x(piece.z1()), f.x(piece.z0()) + 1), f.y(piece.y0()), STEEL);
+                }
                 default -> {}
             }
         }

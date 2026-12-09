@@ -93,7 +93,7 @@ class BoilerElevationTest {
             var weir = e.piece(Kind.WEIR);
             double dk = shell.y1() - shell.y0();
             assertEquals(KettleDesign.BUNDLE_CLEARANCE * dk, bundle.y0() - shell.y0(), 1e-9, "the bundle on the shell's bottom");
-            assertEquals(bundle.y1() + .08 * dk, weir.y1(), 1e-9, "the weir 0.08 shells over the top tubes");
+            assertEquals(bundle.y1(), weir.y1(), 1e-9, "the weir up to the top tubes");
             assertTrue(weir.z0() > bundle.z1() && weir.z1() < shell.z1() + shell.extra());
             var foot = KettleDesign.reliefFoot(shape);
             if (foot == null) assertTrue(Double.isNaN(e.relief()));
