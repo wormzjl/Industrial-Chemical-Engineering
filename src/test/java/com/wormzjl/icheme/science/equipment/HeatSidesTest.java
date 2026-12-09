@@ -86,6 +86,10 @@ class HeatSidesTest {
             assertTrue(design.defaultLength(bundle,steam)>=design.minLength(bundle),"the tubes within the range at "+bundle);}
         assertEquals(java.util.List.of("0.75","1.25","1.5","2.0","2.5","2.75","3.25"),shells);
         assertEquals(java.util.List.of(3,4,5,7,8,9,10),tubes);
+        // Steam service from the 1.25 m shell (the main thread's option 2 under the owner's decision D); reboiler from the least.
+        assertEquals(.75,design.minSize(steam));assertEquals("1.25",design.sizeText(design.minSize(steam),steam));
+        assertEquals(.75,design.snap(.5,steam));assertEquals(.75,design.step(.75,-1,steam));assertEquals(1,design.step(.75,1,steam));
+        assertEquals(design.minSize(),design.minSize(reboiler));assertEquals(.5,design.snap(.5,reboiler));
         assertEquals("kettle_shell",design.sizeRow(steam));assertNull(design.lengthRow(steam));assertTrue(design.fixedProportions(steam));
         assertEquals("bundle",design.sizeRow(reboiler));assertEquals("tubes",design.lengthRow(reboiler));assertFalse(design.fixedProportions(reboiler));
         assertEquals(design.defaultLength(1),design.defaultLength(1,reboiler));

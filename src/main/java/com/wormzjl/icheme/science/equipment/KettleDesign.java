@@ -33,8 +33,9 @@ final class KettleDesign extends UnitDesign {
 
     /**
      * In steam service the kettle has one dimension, its shell's diameter (the owner, batch 2026-12-09-boiler-revision D1):
-     * the row shows the shell, 0.75 to 3.25 m (the seven shells {@link UnitRatings#kettleShell} gives over the bundles); the
-     * stored size stays the bundle, the shell over 1.6; the tubes follow ({@link #defaultLength(double, EquipmentShape.Service)}).
+     * the row shows the shell, 1.25 to 3.25 m (the shells {@link UnitRatings#kettleShell} gives over the bundles from
+     * {@link #minSize(EquipmentShape.Service)}); the stored size stays the bundle, the shell over 1.6; the tubes follow
+     * ({@link #defaultLength(double, EquipmentShape.Service)}).
      */
     @Override
     public String sizeRow(EquipmentShape.Service service) {
@@ -65,6 +66,22 @@ final class KettleDesign extends UnitDesign {
 
     /** A steam kettle's tubes per metre of its shell's diameter (D1). */
     static final double STEAM_TUBES_PER_SHELL = 3.1;
+
+    /**
+     * The least shell in steam service, m (batch 2026-12-09-boiler-revision, the main thread's option 2 under the owner's
+     * decision D, open to the owner's veto): a steam drum keeps 150 mm and 0.12 Ds of steam space over its level, and on a
+     * 0.75 m shell the level's minimums leave 94 mm. The 0.75 m kettle stays a reboiler; a saved steam one still loads and runs.
+     */
+    public static final double STEAM_LEAST_SHELL = 1.25;
+
+    /** The least bundle whose shell is {@link #STEAM_LEAST_SHELL} or more in steam service; every bundle in reboiler service. */
+    @Override
+    public double minSize(EquipmentShape.Service service) {
+        if (service != EquipmentShape.Service.STEAM_GENERATOR) return minSize();
+        for (double size = minSize(); size <= maxSize() + 1e-9; size = step(size, 1))
+            if (UnitRatings.kettleShell(size) >= STEAM_LEAST_SHELL - 1e-9) return size;
+        return maxSize();
+    }
 
     @Override
     public Line held(EquipmentShape shape) {
