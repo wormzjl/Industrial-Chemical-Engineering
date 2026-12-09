@@ -22,7 +22,7 @@
       { "anchor": "title" },
       { "anchor": "still_firing:on" },
       { "anchor": "stillFiring" },
-      { "anchor": "still_fuel:load" },
+      { "anchor": "still_fuel:feeder" },
       { "anchor": "figure" },
       { "anchor": "glass" },
       { "anchor": "status" }

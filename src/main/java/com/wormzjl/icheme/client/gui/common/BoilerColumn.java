@@ -41,20 +41,12 @@ public final class BoilerColumn {
 
     /**
      * The pane of boiler {@code page}: entries for an editor ({@code canEdit}, the form holds their drafts), meters of the
-     * stored sets for a reader.
+     * stored sets for a reader; a solid heater's Fuel group follows Controls.
      */
     public static List<Column.Row> rows(FluidView.Boiler page, boolean canEdit, Units u, HeatControlColumn.Texts t) {
-        return rows(page, canEdit, false, u, t);
-    }
-
-    /**
-     * As {@link #rows(FluidView.Boiler, boolean, Units, HeatControlColumn.Texts)}; a solid heater's Fuel group follows Controls
-     * ({@code loadPending}: a load the player asked for is queued, so Take out stays on).
-     */
-    public static List<Column.Row> rows(FluidView.Boiler page, boolean canEdit, boolean loadPending, Units u, HeatControlColumn.Texts t) {
         var rows = new ArrayList<Column.Row>();
         rows.add(controls(page, canEdit, u, t));
-        if (page.heater().equals("SOLID")) rows.add(fuel(page, canEdit, loadPending, u, t));
+        if (page.heater().equals("SOLID")) rows.add(fuel(page, canEdit, u, t));
         rows.addAll(readings(page, u, t));
         return rows;
     }
@@ -119,26 +111,25 @@ public final class BoilerColumn {
         return VesselOverview.alignedUnits(rows);
     }
 
-    /** The keys of a solid heater's slot: the still's server action, which serves a solid boiler's slot too. */
-    public static final String LOAD = "still_fuel:load", UNLOAD = "still_fuel:unload";
+    /** The Fuel group's key that opens the feeder's screen (batch 2026-12-09-boiler-revision D8): the still's, for a boiler too. */
+    public static final String OPEN_FEEDER = StillDoor.OPEN_FEEDER;
 
     /**
-     * A solid heater's Fuel group: Load and Take out (an editor's), the item in the slot or Empty, its count and how long the
-     * slot and the burning item last at the last firing ({@link FluidDeviceSpec.Heater#drawn}: over the grate's efficiency).
+     * A solid heater's Fuel group: Open feeder (an editor's; the feeder's screen holds the slots), the item that burns next or
+     * Empty, its count and how long the slot and the burning item last at the last firing, h
+     * ({@link FluidDeviceSpec.Heater#drawn}: over the grate's efficiency).
      */
-    public static Column.Group fuel(FluidView.Boiler page, boolean canEdit, boolean loadPending, Units u, HeatControlColumn.Texts t) {
+    public static Column.Group fuel(FluidView.Boiler page, boolean canEdit, Units u, HeatControlColumn.Texts t) {
         var supply = page.supply();
         boolean empty = supply == null || supply.fuel().isEmpty();
         var rows = new ArrayList<Column.Row>();
-        rows.add(new Column.Buttons(List.of(
-                new Column.Button(LOAD, t.get("still_fuel.load"), canEdit, t.get("still_fuel.load.hint")),
-                new Column.Button(UNLOAD, t.get("still_fuel.unload"), canEdit && (!empty || loadPending), t.get("still_fuel.unload.hint")))));
+        rows.add(new Column.Buttons(List.of(new Column.Button(OPEN_FEEDER, t.get("still_fuel.open_feeder"), canEdit, t.get("still_fuel.open_feeder.hint")))));
         rows.add(empty ? new Column.Line(t.get("still_fuel.empty"), com.wormzjl.icheme.client.gui.common.kit.Palette.MUTED)
                 : new Column.Paragraph(u.itemName(supply.fuel()), com.wormzjl.icheme.client.gui.common.kit.Palette.TEXT, null));
         rows.add(new Column.Reading("boiler:fuel_count", t.get("still_fuel.count"), supply == null ? "—" : Integer.toString(supply.fuelCount()), "", t.get("still_fuel.count.hint")));
         double heat = supply == null ? 0 : supply.fuelCount() * supply.fuelEnergy() + supply.burning();
         double draw = page.firing() == null ? 0 : com.wormzjl.icheme.runtime.fluid.FluidDeviceSpec.Heater.SOLID.drawn(page.firing());
-        rows.add(new Column.Reading("boiler:fuel_left", t.get("still_fuel.left"), draw > 0 ? u.number(heat / draw / 60) : "—", "min",
+        rows.add(new Column.Reading("boiler:fuel_left", t.get("still_fuel.left"), draw > 0 ? u.number(heat / draw / 3600) : "—", "h",
                 t.get("boiler.fuel_left.hint", u.number(heat / 1e9))));
         return new Column.Group(t.get("still_group.fuel"), t.get("still_group.fuel.hint"), rows);
     }

@@ -98,6 +98,7 @@ public final class GuiPrototypes {
         else if (only.startsWith("exchanger-overview")) all = exchangerOverviews();
         else if (only.startsWith("door-removal")) all = framed(DoorRemovalPrototypes.sheets());
         else if (only.startsWith("guide-items")) all = GuideItemsRender.sheets();
+        else if (only.startsWith("feeder")) all = FeederPrototypes.sheets();
         else all = prototypes();
         for (var p : all) {
             if (!p.file().startsWith(only)) continue;
@@ -147,6 +148,7 @@ public final class GuiPrototypes {
         out.addAll(DesalterPrototypes.all());
         out.addAll(OperationPrototypes.reactions());
         out.addAll(pollutionMap());
+        out.addAll(FeederPrototypes.sheets());
         return out;
     }
 

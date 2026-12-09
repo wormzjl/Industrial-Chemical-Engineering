@@ -156,7 +156,7 @@ class HelpCoverageTest {
     @Test
     void theFuelStopIsSkippedOnAStillWithNoFuelSlot() {
         var liquid = stills().stream().filter(in -> in.lead().stream().noneMatch(r -> r instanceof Column.Group g && g.rows().stream()
-                .anyMatch(x -> x instanceof Column.Buttons b && b.buttons().stream().anyMatch(k -> k.key().equals("still_fuel:load"))))).findFirst();
+                .anyMatch(x -> x instanceof Column.Buttons b && b.buttons().stream().anyMatch(k -> k.key().equals(StillDoor.OPEN_FEEDER))))).findFirst();
         assertTrue(liquid.isPresent(), "a still with no fuel slot has no Load key: its stop is skipped");
     }
 

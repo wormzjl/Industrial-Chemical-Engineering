@@ -233,6 +233,8 @@ public final class MachineNetwork {
         registrar.playToServer(DatasheetPayload.TYPE, DatasheetPayload.STREAM_CODEC, MachineNetwork::datasheet);
         // The substation's page (brief 18) joins this registrar: display only.
         SubstationNetwork.register(registrar);
+        // A solid fire's feeder (batch 2026-12-09-boiler-revision D8) joins it too.
+        FeederNetwork.register(registrar);
         registrar.playToClient(StatePayload.TYPE, StatePayload.STREAM_CODEC, (payload, context) -> {
             if (context.player().containerMenu instanceof MachineMenu menu && menu.containerId == payload.container())
                 menu.accept(payload.view(), payload.replies());

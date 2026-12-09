@@ -104,6 +104,28 @@ public record PanelSkin(Door door, Face legend, Face key, Face lit, Face confirm
 
     @Override
     public void page(Canvas c, Rect r) {
+        plainPage(c, r);
+        // A quarter-turn latch on the door's right edge.
+        int x1 = r.right(), ly = (r.y() + r.bottom()) / 2 - 11;
+        c.fill(x1 - 7, ly, x1 - 2, ly + 22, bezel);
+        c.fill(x1 - 6, ly + 1, x1 - 3, ly + 21, key.face());
+        c.fill(x1 - 5, ly + 5, x1 - 4, ly + 17, chrome);
+    }
+
+    @Override
+    public void slot(Canvas c, Rect r) {
+        // A socket sunk into the door (the owner's pick A, 2026-12-09): its floor darker than the door, shadow over its top and
+        // left, lit along its bottom and right.
+        int floor = mix(door.sheet(), door.dark(), 0.85), shadow = mix(door.dark(), door.edge(), 0.8);
+        c.fill(r.x(), r.y(), r.right(), r.bottom(), floor);
+        c.fill(r.x(), r.y(), r.right() - 1, r.y() + 1, shadow);
+        c.fill(r.x(), r.y(), r.x() + 1, r.bottom() - 1, shadow);
+        c.fill(r.x() + 1, r.bottom() - 1, r.right(), r.bottom(), door.light());
+        c.fill(r.right() - 1, r.y() + 1, r.right(), r.bottom(), door.light());
+    }
+
+    @Override
+    public void plainPage(Canvas c, Rect r) {
         int x0 = r.x(), y0 = r.y(), x1 = r.right(), y1 = r.bottom();
         c.fill(x0 + 1, y0, x1 - 1, y1, door.edge());
         c.fill(x0, y0 + 1, x1, y1 - 1, door.edge());
@@ -112,11 +134,6 @@ public record PanelSkin(Door door, Face legend, Face key, Face lit, Face confirm
         c.fill(x0 + 1, y0 + 2, x0 + 2, y1 - 1, door.light());
         c.fill(x0 + 2, y1 - 2, x1 - 1, y1 - 1, door.dark());
         c.fill(x1 - 2, y0 + 2, x1 - 1, y1 - 2, door.dark());
-        // A quarter-turn latch on the door's right edge.
-        int ly = (y0 + y1) / 2 - 11;
-        c.fill(x1 - 7, ly, x1 - 2, ly + 22, bezel);
-        c.fill(x1 - 6, ly + 1, x1 - 3, ly + 21, key.face());
-        c.fill(x1 - 5, ly + 5, x1 - 4, ly + 17, chrome);
     }
 
     @Override

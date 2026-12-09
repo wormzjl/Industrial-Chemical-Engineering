@@ -218,6 +218,64 @@ public final class StillFuelGameTests {
                 .thenSucceed();
     }
 
+    /**
+     * A solid still's feeder screen (batch 2026-12-09-boiler-revision D8), through its menu's slots as the game's clicks move
+     * items: coal placed on an empty fuel slot and on the same coal lands in the unit's slot at once; stone is refused there;
+     * nothing goes into an ash slot, not even coal; the player takes ash out; a shift-click sends the inventory's coal into the
+     * fuel slots and a fuel slot's coal back. The feeder's readings show the pit's fill and the coal's ash share.
+     */
+    @GameTest(template = "empty", timeoutTicks = 3000, batch = "still-feeder-menu")
+    public static void aSolidStillsFeederMovesItemsAtOnce(GameTestHelper helper) {
+        var plant = remotePlant(helper, 112);
+        var level = plant.level;
+        var world = plant.world;
+        plant.hold();
+        var vessel = placeSolidStill(plant);
+        var potPosition = Positions.of(level, pot(vessel));
+        long[] device = {0};
+        helper.startSequence().thenWaitUntil(() -> {
+            var record = world.at(potPosition).orElse(null);
+            helper.assertTrue(record != null && world.stillFuel(record.device().id()) != null, "Waiting for the still's slots");
+            device[0] = record.device().id();
+        }).thenExecute(() -> {
+            var player = helper.makeMockServerPlayerInLevel();
+            var slots = world.stillFuel(device[0]);
+            var menu = new com.wormzjl.icheme.world.inventory.FeederMenu(1, player.getInventory(), vessel.origin(), 64, device[0], slots);
+            helper.assertTrue(com.wormzjl.icheme.network.FeederNetwork.feederCell(vessel, inletCell(vessel)) && !com.wormzjl.icheme.network.FeederNetwork.feederCell(vessel, pot(vessel)),
+                    "The feeder's cell is not the inlet's alone");
+            var click = (java.util.function.BiConsumer<Integer, ItemStack>) (slot, carried) -> {
+                menu.setCarried(carried);
+                menu.clicked(slot, 0, net.minecraft.world.inventory.ClickType.PICKUP, player);
+            };
+            click.accept(2, new ItemStack(Items.COAL, 10));
+            helper.assertTrue(menu.getCarried().isEmpty() && slots.getStackInSlot(2).getCount() == 10, "Coal did not land in the empty fuel slot");
+            click.accept(2, new ItemStack(Items.COAL, 5));
+            helper.assertTrue(menu.getCarried().isEmpty() && slots.getStackInSlot(2).getCount() == 15, "Coal did not join the coal in the fuel slot: " + slots.getStackInSlot(2));
+            click.accept(1, new ItemStack(Items.STONE, 4));
+            helper.assertTrue(menu.getCarried().getCount() == 4 && slots.getStackInSlot(1).isEmpty(), "A fuel slot took stone");
+            click.accept(3, new ItemStack(Items.COAL, 3));
+            helper.assertTrue(menu.getCarried().getCount() == 3 && slots.getStackInSlot(3).isEmpty(), "An ash slot took coal");
+            var u = world.powerTopology().still(device[0]);
+            String ash = new ItemStack(com.wormzjl.icheme.registry.ModItems.ASH.get(), 9).save(level.registryAccess()).toString();
+            world.powerTopology().still(u.withSlots(u.slots().withAsh(0, ash).withAshKg(37.5)));
+            var view = world.feederView(device[0]);
+            helper.assertTrue(view != null && Math.abs(view.pitFill() - (9 * 80 + 37.5) / (128 * 80.)) < 1e-12 && view.burningSlot() == 2 && view.burning().equals("minecraft:coal")
+                    && view.ashShare() != null && Math.abs(view.ashShare() - .10) < 1e-9, "The feeder's readings: " + view);
+            click.accept(3, ItemStack.EMPTY);
+            helper.assertTrue(menu.getCarried().is(com.wormzjl.icheme.registry.ModItems.ASH.get()) && menu.getCarried().getCount() == 9 && slots.getStackInSlot(3).isEmpty(),
+                    "The player did not take the ash out");
+            menu.setCarried(ItemStack.EMPTY);
+            player.getInventory().setItem(9, new ItemStack(Items.COAL, 7));
+            menu.quickMoveStack(player, com.wormzjl.icheme.world.inventory.FeederMenu.UNIT_SLOTS);
+            helper.assertTrue(player.getInventory().getItem(9).isEmpty() && slots.getStackInSlot(2).getCount() == 22, "A shift-click did not feed the coal: " + slots.getStackInSlot(2));
+            menu.quickMoveStack(player, 2);
+            helper.assertTrue(slots.getStackInSlot(2).isEmpty() && player.getInventory().countItem(Items.COAL) == 22, "A shift-click did not take the coal back");
+        }).thenExecute(plant::remove)
+                .thenWaitUntil(() -> helper.assertTrue(plant.removed(), "Waiting for the test still to be removed"))
+                .thenExecute(plant::release)
+                .thenSucceed();
+    }
+
     /** The cell behind the still's feeder inlet (D7). */
     private static BlockPos inletCell(Vessel vessel) {
         var port = ShapeRasterizer.itemInlet(vessel.shape());

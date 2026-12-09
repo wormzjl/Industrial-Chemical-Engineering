@@ -118,25 +118,23 @@ public class BoilerColumnTest {
         assertTrue(readings.stream().anyMatch(r -> r instanceof Column.Reading reading && reading.key().equals("boiler:scale_load") && !reading.value().equals("—")));
     }
     /**
-     * A shell boiler's heater shows what it fires with (after WP4): a solid heater's Fuel group after Controls (Load and Take
-     * out, the item, its count, the time it lasts: 24 coal at 24 MJ and 12 MJ burning, 588 MJ over 3.26 MW / 0.75, 2.3 min), a
+     * A shell boiler's heater shows what it fires with (after WP4): a solid heater's Fuel group after Controls (Open feeder,
+     * D8; the item, its count, the time it lasts: 24 coal at 2.31 GJ and 12 MJ burning, 55.45 GJ over 3.26 MW / 0.75, 3.5 h), a
      * fuel heater's fuel flow (0.0767 kg/s, 276.1 kg/h) and an electric heater's store (1.8 GJ, 1800 MJ) under Flows; a kettle
-     * none. Take out is off on an empty slot unless a load is queued.
+     * none. Open feeder is an editor's key.
      */
     @Test
     void eachHeaterShowsWhatItFiresWith() {
         var texts = new HeatControlColumnTest.Recording();
-        var solid = BoilerColumn.rows(supplied("SOLID", new FluidView.BoilerSupply("minecraft:coal", 24, 24e6, 12e6, null, null)), true, false, UNITS, texts);
+        var solid = BoilerColumn.rows(supplied("SOLID", new FluidView.BoilerSupply("minecraft:coal", 24, 2.31e9, 12e6, null, null)), true, UNITS, texts);
         var fuel = (Column.Group) solid.get(1);
         assertEquals(texts.get("still_group.fuel"), fuel.title());
         var keys = assertInstanceOf(Column.Buttons.class, fuel.rows().getFirst()).buttons().stream().map(Column.Button::key).toList();
-        assertEquals(List.of(BoilerColumn.LOAD, BoilerColumn.UNLOAD), keys);
+        assertEquals(List.of(BoilerColumn.OPEN_FEEDER), keys);
         assertEquals("24", reading(solid, "boiler:fuel_count").value());
-        assertEquals("2.3", reading(solid, "boiler:fuel_left").value());
-        var empty = (Column.Group) BoilerColumn.rows(supplied("SOLID", new FluidView.BoilerSupply("", 0, 0, 0, null, null)), true, false, UNITS, texts).get(1);
-        assertFalse(((Column.Buttons) empty.rows().getFirst()).buttons().get(1).active(), "nothing to take out");
-        var queued = (Column.Group) BoilerColumn.rows(supplied("SOLID", new FluidView.BoilerSupply("", 0, 0, 0, null, null)), true, true, UNITS, texts).get(1);
-        assertTrue(((Column.Buttons) queued.rows().getFirst()).buttons().get(1).active(), "a queued load can be taken out");
+        assertEquals("3.5", reading(solid, "boiler:fuel_left").value());
+        var reader = (Column.Group) BoilerColumn.rows(supplied("SOLID", new FluidView.BoilerSupply("", 0, 0, 0, null, null)), false, UNITS, texts).get(1);
+        assertFalse(((Column.Buttons) reader.rows().getFirst()).buttons().getFirst().active(), "a reader opens no feeder");
         var burner = BoilerColumn.rows(supplied("FUEL", new FluidView.BoilerSupply("", 0, 0, 0, 3.26e6 / .85 / 50e6, null)), true, UNITS, texts);
         assertEquals("276.1", reading(burner, "boiler:fuel_flow").value());
         var elements = BoilerColumn.rows(supplied("ELECTRIC", new FluidView.BoilerSupply("", 0, 0, 0, null, 1.8e9)), true, UNITS, texts);
