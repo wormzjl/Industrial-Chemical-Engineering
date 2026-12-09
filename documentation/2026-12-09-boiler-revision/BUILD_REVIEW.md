@@ -138,8 +138,8 @@ Pipe cells are `x,y,z` in the shape's box (y up, a negative cell outside the box
 | SHELL_BOILER D1.2 (L3 → L4, the one-dimension length) | `1,3,1` `1,3,3` `1,-1,3` | `1,4,2` `1,4,4` `3,1,5` | 3 7 5 → 3 7 7 | 41 / 0 → 46 / 0 |
 | SHELL_BOILER D2.6 L6 | `1,4,1` `1,4,4` `1,-1,6` | `1,5,2` `1,5,5` `4,1,7` | 3 10 9 → 4 10 10 | 105 / 6 → 99 / 6 |
 | SHELL_BOILER D3.8 L9 | `2,6,1` `2,6,5` `2,-1,9` | `2,7,2` `2,7,6` `5,1,10` | 5 13 12 → 5 13 13 | 258 / 54 → 237 / 54 |
-| KETTLE D1.25 L4 | `1,4,1` `1,1,1` `1,0,3` `1,5,4` `1,2,8` | `1,4,1` `1,0,1` `1,0,3` `1,5,4` `1,2,8` | unchanged | 57 / 0 → 58 / 0 |
-| KETTLE D2.0 L6 | `2,5,1` `2,1,1` `2,0,4` `2,6,5` `2,2,10` | `2,5,1` `2,0,1` `2,0,4` `2,6,5` `2,2,10` | unchanged | 141 / 13 → 142 / 12 |
+| KETTLE D1.25 L4 | `1,4,1` `1,1,1` `1,0,3` `1,5,4` `1,2,8` | `1,4,1` `1,0,1` `1,0,3` `1,5,4` `1,2,8` | 3 5 8 → 3 5 8 | 57 / 0 → 58 / 0 |
+| KETTLE D2.0 L6 | `2,5,1` `2,1,1` `2,0,4` `2,6,5` `2,2,10` | `2,5,1` `2,0,1` `2,0,4` `2,6,5` `2,2,10` | 5 6 10 → 5 6 10 | 141 / 13 → 142 / 12 |
 
 The pipe order is the nozzle order (read from the designs): boiler FEEDWATER, VAPOUR_OUTLET, DRAIN; kettle TUBE_INLET, TUBE_OUTLET, FEED, VAPOUR_OUTLET, LIQUID_OUTLET.
 
@@ -161,13 +161,24 @@ The pipe order is the nozzle order (read from the designs): boiler FEEDWATER, VA
 | `EquipmentShapeCompatTest.aKettlesServiceIsSavedByNameAndIsNoPartOfTheLayout` | b | The steam kettle's stamp differs from the reboiler's. Read: in steam service the blowdown line runs one block further for its valve, so the service is now part of the layout. Owner/main-thread decision. |
 | `ShapeRasterizerTest.interiorIsSealedByTheShell` | b | KETTLE D2.0 L10 EAST: interior cell 11,3,2 touches the outside. The left-out `ProcessUnitTest.everyNozzleLeavesAFreeBlockForItsPipe` shows the same at D2.0 L6 (cell 2,3,2). Candidate: the bundle on the shell's bottom, or the cone's cells. |
 
-The rerun of `ProcessUnitTest` ran its left-out tests too, by mistake. Their other failures are on kinds M does not touch (FLUID_CONVERTER D4 deck climb, GRATE_BOILER and STIRRED_REACTOR neck clearance, the column's 3.0 m REFLUX pipe). They have no baseline here and are not counted against M.
+The rerun of `ProcessUnitTest` also ran its left-out tests, by mistake. Four of them failed. No stored result in any worktree gives a baseline for them. Their records in `tools/merge-lane/left-out.txt`:
+
+| Left-out test | Record | Failure here | Label |
+|---|---|---|---|
+| `everyNozzleNeckAtItsLargestStandsClear` | no failure in 17 lanes | **every SHELL_BOILER size, 1.2 to 3.8 m: FEEDWATER and DRAIN, VAPOUR_OUTLET from 1.8 m**; also GRATE_BOILER 6.5 to 11.5 m FEEDWATER, STIRRED_REACTOR 3.2 m VAPOUR_OUTLET | candidate M (boiler rows: the new port valves and risers); others no baseline |
+| `aColumnNozzleTakesTheLargestPipeItsPlaceClears` | no failure in 17 lanes | the 3.0 m column's REFLUX entry (0.55) is missing | no baseline; M changed `ProcessUnit` and `ShapeRasterizer` |
+| `everyNozzleLeavesAFreeBlockForItsPipe` | fails since 2026-11-23 (OBSOLETE_COMPAT_REVIEW K1, K2) | KETTLE D2.0 L6 interior 2,3,2 open (first assertion) | known failing test; this message is candidate M (same leak as above) |
+| `everyUnitsDecksAreWalkedAndLaddersClimbed` | fails since 2026-11-23 (K1, K2) | FLUID_CONVERTER 4.0 m climb from 0.15 | baseline found |
+
+By `rules/measurement.md`, a listed test that fails leaves the list. That is the main thread's call.
+
+**Golden table hand-over:** the committed table records KETTLE revision 3 with the open interior (D2.0: interior 12). When the kettle's seal or its steam-service layout is fixed, its digest moves at revision 3, and `EquipmentLayoutGoldenTest` fails with "revision did not rise" and writes no table. Restore the KETTLE rows from `e7b1e2e90`, regenerate the table and copy it in, without raising the revision to 4.
 
 ### GameTests
 
-`runFluidGameTestServer -PfluidGameTestRunId=boiler-m-verify -PfluidGameTestBatches=shell-boiler,still-unloaded-fuel,kettle-steam` on a fresh world: all 3 required tests passed. The log repeats `fluid_presentation device=32 status=FAILED` (the view could not be presented at its bucket), which this run does not judge as old or new.
+`runFluidGameTestServer -PfluidGameTestRunId=boiler-m-verify -PfluidGameTestBatches=shell-boiler,still-unloaded-fuel,kettle-steam` on a fresh world: all 3 required tests passed. The log repeats `fluid_presentation device=32 status=FAILED` (the view could not be presented at its bucket), which this run does not judge as old or new. A second fresh world (`boiler-m-verify-2`) ran `socket-every-equipment` (places every kind, the still and boiler included) and `kettle-steam-later`: 2 of 2 required tests passed. The `icheme_review` worlds that place a kettle are hand-review worlds and were not run.
 
 ### Commits
 
 - `010586d6d` the golden layout table; the two type (a) test updates.
-- The documents commit: this section.
+- `99e38d31d` this section; a follow-up commit: the left-out table, the golden-table note, the second GameTest run, the boiler-face comment.
