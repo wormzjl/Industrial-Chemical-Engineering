@@ -996,3 +996,17 @@ limit %", "add a on/off switch".
 - Runs: `select --since 3c0f6565f` (test 500, holdGates 21, equipmentGates 79 lines, no FULL): test 2485 and
   holdGates 57 green; equipmentGates 437 with the layout row the one failure, green after the row was written. The
   three GameTests pass. Their logs keep the two older errors (pool heat side, tank geometry).
+
+### Package C follow-up: the off boiler's render (after D, 8a424d0fb)
+
+- The fixture drew no switch: `VesselOverviewRender.drawColumn` drew fields and push buttons only, and a Selector's keys are
+  game widgets. It now draws the rotary switch. In the column the switch also stood 3 px under the visible area at the
+  page's standard size (rows to y 206, area to 203), so the game hid it too until a scroll: the switch now leads the
+  Controls group, as a furnace's burners and a cooler's fans do (`BoilerColumn.controls`).
+- The status line read "Running" off or on: the game shows the engine's words for a boiler, and the still has no status
+  words of its own (only the furnace has, "Burners out"). `BoilerColumn.status`: a fired or electric drum switched off reads
+  "Off: the damper is shut", "Off: the burners are out" or "Off: the heater is off"; a hold, an error or the first cycle
+  keeps the engine's words. `FluidDeviceScreen` and the fixture both use it. Tests: `BoilerColumnTest` (the switch first,
+  the status words).
+- Renders: `tmp/boiler-c/renders/boiler-overview-built-off.png` (solid, off), `-off-electric.png`, `-reader.png` (electric,
+  on, read only), `-held.png` (fuel, on).

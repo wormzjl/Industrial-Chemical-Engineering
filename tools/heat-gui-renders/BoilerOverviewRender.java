@@ -63,7 +63,8 @@ final class BoilerOverviewRender {
                 new Case("kettle-largest", null, 2.0, State.RUNNING, false, true, "device_group.boiler_controls", false),
                 // The safety valve lifting at 11.3 bar, 0.42 kg/s to its discharge; the burners switched off.
                 new Case("relieving", BoilerHeater.FUEL, 2.4, State.RELIEVING, false, true, "device_group.boiler_controls", false),
-                new Case("off", BoilerHeater.SOLID, 2.4, State.OFF, false, true, "device_group.boiler_controls", false));
+                new Case("off", BoilerHeater.SOLID, 2.4, State.OFF, false, true, "device_group.boiler_controls", false),
+                new Case("off-electric", BoilerHeater.ELECTRIC, 2.4, State.OFF, false, true, "device_group.boiler_controls", false));
         for (var c : cases) {
             out.add(new GuiPrototypes.Prototype(PREFIX + c.name(), 464, 254, (d, s) -> draw(d, c, false), true));
             out.add(new GuiPrototypes.Prototype(PREFIX + c.name() + "-minimum", 304, 224, (d, s) -> draw(d, c, true), false));
@@ -165,7 +166,10 @@ final class BoilerOverviewRender {
         d.title(c.heater() == null ? "Kettle" : "Shell boiler");
         d.name("B-101", false);
         d.tabs(0, "Overview", "Datasheet");
-        d.status(c.state() == State.WAITING ? "WAITING: the unit's first cycle" : "Running", c.state() == State.WAITING ? Palette.MUTED : Palette.ACCENT);
+        // The status line as the game words it: the engine's line, or an off drum's words (BoilerColumn.status).
+        String engine = c.state() == State.WAITING ? "WAITING: the unit's first cycle" : "Running";
+        String off = BoilerColumn.status(page, engine, t);
+        d.status(off != null ? off : engine, c.state() == State.WAITING || off != null ? Palette.MUTED : Palette.ACCENT);
         if (c.canEdit()) d.footer(2, "Close", "Apply", "Mole", "°C", "bar", "/h");
         else d.footer(1, "Close", "Mole", "°C", "bar", "/h");
         var places = VesselOverview.boiler(d.w, d.h);
@@ -178,7 +182,7 @@ final class BoilerOverviewRender {
                     PressureUnit.BAR, FlowRateUnit.PER_SECOND, t));
             rows.add(DeviceColumn.integrity(new DeviceColumn.Wall("98.0", "0.05", "620.0", "Uniform corrosion", "Carbon steel"), t));
             VesselOverviewRender.drawColumn(d, BoilerColumn.aligned(rows), places.readings(), Map.of("boiler_delivery", "10.00", "boiler_set", "10.20",
-                    "boiler_tds", "3000", "boiler_limit", "100", "relief", "11.50"), c.focus(), c.scroll());
+                    "boiler_tds", "3000", "relief", "11.50"), c.focus(), c.scroll());
         }
         // The game's path: BoilerOverviewData builds the figure from the shape and the view; the glass is the figure's well.
         var data = new BoilerOverviewData(shape, 0, 0, 0);

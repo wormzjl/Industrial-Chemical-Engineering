@@ -68,12 +68,8 @@ public final class BoilerColumn {
         var rows = new ArrayList<Column.Row>();
         var held = page.held();
         String p = u.pressureSymbol();
-        rows.add(entry(DELIVERY, canEdit, u.pressure(page.delivery()), p, t));
-        rows.add(entry(SET, canEdit, u.pressure(page.set()), p, t));
-        if (held != null && held.pressure() != null) rows.add(ControllerHeld.row(u.pressure(held.pressure()) + " " + p, t));
-        rows.add(entry(TDS, canEdit, u.number(milligrams(page.tdsTarget())), "mg/kg", t));
-        if (held != null && held.tds() != null) rows.add(ControllerHeld.row(u.number(milligrams(held.tds())) + " mg/kg", t));
-        // A fired or electric drum's burners, damper or heater: On fires up to the rating, Off fires nothing.
+        // A fired or electric drum's burners, damper or heater first, as a furnace's burners and a cooler's fans: On fires up
+        // to the rating, Off fires nothing (the group's first rows stand in view at the page's smallest size).
         if (fired(page)) {
             String heater = page.heater().toLowerCase(java.util.Locale.ROOT);
             boolean on = switching != null ? switching : page.on();
@@ -81,6 +77,11 @@ public final class BoilerColumn {
                     new Column.Button(OFF, t.get("heat_switch.off"), canEdit && on, t.get("boiler_switch.off.hint." + heater), !on),
                     new Column.Button(ON, t.get("heat_switch.on"), canEdit && !on, t.get("boiler_switch.on.hint." + heater), on)));
         }
+        rows.add(entry(DELIVERY, canEdit, u.pressure(page.delivery()), p, t));
+        rows.add(entry(SET, canEdit, u.pressure(page.set()), p, t));
+        if (held != null && held.pressure() != null) rows.add(ControllerHeld.row(u.pressure(held.pressure()) + " " + p, t));
+        rows.add(entry(TDS, canEdit, u.number(milligrams(page.tdsTarget())), "mg/kg", t));
+        if (held != null && held.tds() != null) rows.add(ControllerHeld.row(u.number(milligrams(held.tds())) + " mg/kg", t));
         return new Column.Group(t.get("device_group.boiler_controls"), t.get("boiler_controls.hint"), rows);
     }
 
@@ -156,6 +157,19 @@ public final class BoilerColumn {
     }
 
     /** Whether {@code page}'s boiler fires (fuel, solid or electric): it has an on/off switch, a firing and a metal temperature. */
+    /**
+     * The status line's words for a fired or electric drum switched off (batch 2026-12-09-boiler-revision): the damper shut,
+     * the burners out or the heater off, as its switch reads; null where the engine's own words stand (switched on, a stream-
+     * heated drum, a hold, an error or the first cycle not yet run). A drum switched off still steams from its stored heat
+     * while it stands over the delivery pressure; the words say only that it fires nothing.
+     */
+    public static @Nullable String status(FluidView.Boiler page, String engineStatus, HeatControlColumn.Texts t) {
+        if (!fired(page) || page.on()) return null;
+        if (engineStatus.contains("HELD") || engineStatus.contains("ERROR") || engineStatus.contains("UNBOUND") || engineStatus.contains("WAITING"))
+            return null;
+        return t.get("boiler_status.off." + page.heater().toLowerCase(java.util.Locale.ROOT));
+    }
+
     public static boolean fired(FluidView.Boiler page) {
         return switch (page.heater()) {
             case "SOLID", "FUEL", "ELECTRIC" -> true;

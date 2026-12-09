@@ -1195,6 +1195,9 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         var firing = furnace() ? FurnaceStatus.read(view, data.controls().power() == FluidNetwork.Power.ON,
                 temperatureUnit, FluidDeviceScreen::tr) : null;
         if (firing != null) words = firing.text();
+        // A fired or electric drum switched off says so (batch 2026-12-09-boiler-revision), the engine's line still on hover.
+        var boilerOff = boilerPage() == null ? null : com.wormzjl.icheme.client.gui.common.BoilerColumn.status(boilerPage(), status, FluidDeviceScreen::tr);
+        if (boilerOff != null) words = boilerOff;
         boolean trimWarning = false;
         if (equipmentOverviewPage() && exchanger()) {
             var fitted = exchangerOverview.fittedSide(heat());

@@ -365,6 +365,16 @@ final class VesselOverviewRender {
                 var slot = placed.slots().get(field.key());
                 if (scroll.visible(slot)) d.skin.field(d.c, scroll.onScreen(slot), values.getOrDefault(field.key(), ""), "", false);
             }
+            // An On/Off pair (a boiler's burners, damper or heater), the game's rotary switch.
+            else if (placed.row() instanceof Column.Selector selector) {
+                var slot = placed.slots().get(selector.key());
+                if (scroll.visible(slot)) GuiPrototypes.drawSelector(d, selector, scroll.onScreen(slot));
+            }
+            // An On/Off pair (a boiler's burners, damper or heater), the game's rotary switch.
+            else if (placed.row() instanceof Column.Selector selector) {
+                var slot = placed.slots().get(selector.key());
+                if (scroll.visible(slot)) GuiPrototypes.drawSelector(d, selector, scroll.onScreen(slot));
+            }
             // Push buttons (a solid boiler's Load and Take out), as the game's widgets draw them.
             else if (placed.row() instanceof Column.Buttons buttons)
                 for (var spec : buttons.buttons()) {
