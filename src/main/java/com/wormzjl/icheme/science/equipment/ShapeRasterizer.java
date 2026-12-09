@@ -700,6 +700,22 @@ public final class ShapeRasterizer {
         return geometry(shape).forgePort;
     }
 
+    /**
+     * A solid fire's item port (batch 2026-12-09-boiler-revision, D7): the cell behind its open face and the face's outward
+     * step; the feeder's inlet or the ash outlet.
+     */
+    public record ItemPort(Cell cell, int dx, int dy, int dz) {}
+
+    /** A solid fire's item inlet (its feeder hopper's open top), or null for a shape with none. */
+    public static @Nullable ItemPort itemInlet(EquipmentShape shape) {
+        return geometry(shape).itemInlet;
+    }
+
+    /** A solid fire's ash outlet, or null for a shape with none. */
+    public static @Nullable ItemPort ashOutlet(EquipmentShape shape) {
+        return geometry(shape).ashOutlet;
+    }
+
     /** The FE terminal cell: the cell inside the service case behind its FE gland (batch 2026-12-01-equipment-visual-refinements), or null. */
     public static @Nullable Cell terminal(EquipmentShape shape) {
         return geometry(shape).terminal;
@@ -957,6 +973,8 @@ public final class ShapeRasterizer {
         private final Cell terminal;
         /** A fluid converter's Forge fluid port; null without one. */
         private final ForgePort forgePort;
+        /** A solid fire's item inlet and ash outlet; null without them. */
+        private final ItemPort itemInlet, ashOutlet;
         private final Layout layout;
         private final Cell fluidCell;
         /** One node cell per registration: the fluid cell, or each heat side's first inlet cell (batch 2026-10-27-heat-exchanger-design). */
@@ -1084,6 +1102,8 @@ public final class ShapeRasterizer {
                 shafts.addAll(physical.shafts);
                 terminal = physical.terminal;
                 forgePort = physical.forgePort;
+                itemInlet = physical.itemInlet;
+                ashOutlet = physical.ashOutlet;
                 layout = physical.layout;
                 fluidCell = physical.fluidCell;
                 fluidCells = physical.fluidCells;
@@ -1137,6 +1157,8 @@ public final class ShapeRasterizer {
                 forge = new ForgePort(new Cell(floor(inner[0]), floor(inner[1]), floor(inner[2])), (int) Math.round(out[0]), (int) Math.round(out[1]), (int) Math.round(out[2]));
             }
             forgePort = forge;
+            itemInlet = unit == null ? null : itemPort(unit.itemInlet);
+            ashOutlet = unit == null ? null : itemPort(unit.ashOutlet);
             for (var entry : byCell.entrySet()) {
                 if (entry.getValue().size() > KEYED_NOZZLES)
                     throw new IllegalStateException(entry.getValue().size() + " nozzles reach cell " + entry.getKey() + " of " + shape + ": a key carries " + KEYED_NOZZLES);
@@ -2120,6 +2142,14 @@ public final class ShapeRasterizer {
         }
 
         /** Body rows along the axis and their texture classes: rows wholly in the cylinder, clear of supports, opening and nozzles. */
+        /** The item port at a design's mark (a frame point on the open face and its outward normal), or null for none. */
+        private @Nullable ItemPort itemPort(double @Nullable [] p) {
+            if (p == null) return null;
+            var inner = transform.point(new double[]{p[0] - p[3] * .01, p[1] - p[4] * .01, p[2] - p[5] * .01});
+            var out = transform.direction(new double[]{p[3], p[4], p[5]});
+            return new ItemPort(new Cell(floor(inner[0]), floor(inner[1]), floor(inner[2])), (int) Math.round(out[0]), (int) Math.round(out[1]), (int) Math.round(out[2]));
+        }
+
         private void classify() {
             int cells = axial == 1 ? shape.sizeY() : axial == 0 ? shape.sizeX() : shape.sizeZ();
             double yB = shape.bottomTangent();

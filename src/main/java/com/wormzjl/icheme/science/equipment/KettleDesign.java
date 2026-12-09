@@ -16,12 +16,13 @@ final class KettleDesign extends UnitDesign {
     KettleDesign() {
         // minSupport: The kettle's bottom 2 m up leaves a block under its bottom nozzles for their pipes.
         // Computed in its overrides: minLength.
-        // Layout 2: the standard service case (K-A, batch 2026-12-01-equipment-visual-refinements).
+        // Layout 2: the standard service case (K-A, batch 2026-12-01-equipment-visual-refinements). Layout 3: the bundle on
+        // the shell's bottom (TEMA K), the steam service's valves (batch 2026-12-09-boiler-revision, D2 and D10).
         super(new Sizes(.5, 2, ProcessUnit.SHELL_STEP,
                 Sizes.COMPUTED, 10,
                 2, EquipmentShape.MAX_SUPPORT,
                 Orientation.HORIZONTAL, "bundle", "tubes", "kettle_bottom", false,
-                2));
+                3));
     }
 
     @Override
@@ -56,56 +57,107 @@ final class KettleDesign extends UnitDesign {
     @Override
     void build(ProcessUnit u) {
         double db = u.shape.diameter(), rb = db / 2, dk = UnitRatings.kettleShell(db), rk = dk / 2, y = u.shape.support() + rk, a = ProcessUnit.centre(rk);
+        // The bundle lies on the shell's bottom (TEMA K, batch 2026-12-09-boiler-revision, D2): its lowest tubes BUNDLE_CLEARANCE
+        // shells over the bottom; the channel on the bundle's axis.
+        double yb = u.shape.support() + BUNDLE_CLEARANCE * dk + rb;
         int n = ProcessUnit.sides(dk), nb = ProcessUnit.sides(db);
         double channel = .5 * db + .2, zn = Math.ceil(.08 + channel / 2 - .5) + .5;
         double c0 = zn - channel / 2 - .08, ch1 = zn + channel / 2, cone = Math.max(.3, .6 * (dk - db)), s0 = ch1 + .1 + cone, s1 = s0 + .9 * u.shape.tangentLength() + .3;
         // The channel's flanges at least as wide as their nuts need (as the exchanger's: Mesh.boltLand).
         double cover = rb + Math.max(.1 * rb, Mesh.boltLand(db)), joint = rb + Math.max(.12 * rb, Mesh.boltLand(db));
+        var fb = new Frame(new double[]{a, yb, 0}, new double[]{0, 0, 1}, new double[]{0, 1, 0});
         var f = new Frame(new double[]{a, y, 0}, new double[]{0, 0, 1}, new double[]{0, 1, 0});
-        u.mesh.ring(f, 0, cover, c0, c0 + .08, nb, 3, Material.BODY_FLANGE);
-        u.mesh.bolts(f, db, rb, cover, c0, -1, Material.BOLT);
-        u.mesh.prism(f, rb, c0 + .08, ch1, nb, Material.SHELL);
-        u.mesh.ring(f, rb, joint, ch1, ch1 + .1, nb, 3, Material.BODY_FLANGE);
-        u.mesh.bolts(f, db, rb, joint, ch1, -1, Material.BOLT);
-        u.mesh.frustum(f, 1.05 * rb, rk, ch1 + .1, s0, n, Material.SHELL);
+        u.mesh.ring(fb, 0, cover, c0, c0 + .08, nb, 3, Material.BODY_FLANGE);
+        u.mesh.bolts(fb, db, rb, cover, c0, -1, Material.BOLT);
+        u.mesh.prism(fb, rb, c0 + .08, ch1, nb, Material.SHELL);
+        u.mesh.ring(fb, rb, joint, ch1, ch1 + .1, nb, 3, Material.BODY_FLANGE);
+        u.mesh.bolts(fb, db, rb, joint, ch1, -1, Material.BOLT);
+        // The eccentric cone: from the channel's joint up to the kettle, flat along its bottom.
+        eccentricCone(u, a, yb, 1.05 * rb, ch1 + .1, y, rk, s0, n, Material.SHELL);
         u.mesh.prism(f, rk, s0, s1, n, Material.SHELL);
         u.mesh.head(f, rk, s1, dk / 4, n, Material.HEAD);
-        // Channel, cone and kettle collide as drawn and enclose their insides.
+        // Channel, cone and kettle collide as drawn and enclose their insides; the cone's solid is a cone on the kettle's
+        // axis round the eccentric one.
         var axis = new double[]{a, y, 0};
-        u.solids.add(Solid.rod(axis, 2, c0, ch1 + .1, joint, 0));
-        u.solids.add(Solid.cone(axis, 2, ch1 + .1, s0, 1.05 * rb, rk, 0));
+        var bundleAxis = new double[]{a, yb, 0};
+        double lift = y - yb;
+        u.solids.add(Solid.rod(bundleAxis, 2, c0, ch1 + .1, joint, 0));
+        u.solids.add(Solid.cone(axis, 2, ch1 + .1, s0, 1.05 * rb + lift, rk, 0));
         u.solids.add(Solid.rod(axis, 2, s0, s1, rk, dk / 4));
-        u.volumes.add(Solid.rod(axis, 2, c0 + .1, ch1 + .1, .94 * rb, 0));
-        u.volumes.add(Solid.cone(axis, 2, ch1 + .1, s0 + .02, .94 * 1.05 * rb, .94 * rk, 0));
+        u.volumes.add(Solid.rod(bundleAxis, 2, c0 + .1, ch1 + .1, .94 * rb, 0));
+        u.volumes.add(Solid.cone(axis, 2, ch1 + .1, s0 + .02, .94 * (1.05 * rb + lift), .94 * rk, 0));
         u.volumes.add(Solid.rod(axis, 2, s0 + .02, s1, .94 * rk, .9 * dk / 4));
-        u.round(a, y, c0, ch1 + .1, rb);
+        u.round(a, yb, c0, ch1 + .1, rb);
         u.round(a, y, s0, s1, rk);
         // The shell's pool node (W7): its lowest inside cell, under the back of its cylinder, clear of the feed.
         u.fluidPoint = new double[]{a, y - rk + .01, s1 - .25};
 
         double tube = Math.min(PipeSizes.MAX_OUTSIDE, .4 * db), liquid = Math.min(PipeSizes.MAX_OUTSIDE, db / 2), vapour = Math.min(PipeSizes.MAX_OUTSIDE, dk / 2), flange = PipeSizes.flange(liquid);
-        u.radialNozzle(ProcessUnit.radial(Role.TUBE_INLET, a, y, rb, nb, zn, 1, ColumnStructure.size(.25 * db, tube)), rb, nb);
-        u.radialNozzle(ProcessUnit.radial(Role.TUBE_OUTLET, a, y, rb, nb, zn, -1, ColumnStructure.size(.15 * db, tube)), rb, nb);
+        u.radialNozzle(ProcessUnit.radial(Role.TUBE_INLET, a, yb, rb, nb, zn, 1, ColumnStructure.size(.25 * db, tube)), rb, nb);
+        u.radialNozzle(ProcessUnit.radial(Role.TUBE_OUTLET, a, yb, rb, nb, zn, -1, ColumnStructure.size(.15 * db, tube)), rb, nb);
         // The feed near the cone, two rows at least behind the channel's outlet (one free block between pipes).
-        double zFeed = Math.max(Math.ceil(s0 + flange / 2 + .1 - .5) + .5, zn + 2);
-        u.radialNozzle(ProcessUnit.radial(Role.FEED, a, y, rk, n, zFeed, -1, ColumnStructure.size(.15 * db, liquid)), rk, n);
-        u.radialNozzle(ProcessUnit.radial(Role.VAPOUR_OUTLET, a, y, rk, n, Math.floor((s0 + s1) / 2) + .5, 1,
-                ColumnStructure.size(.3 * dk, vapour)), rk, n);
+        double zFeed = Math.max(Math.ceil(s0 + flange / 2 + .1 - .5) + .5, zn + 2), zVapour = Math.floor((s0 + s1) / 2) + .5;
+        boolean steam = u.shape.steamService();
+        double feedOd = ColumnStructure.size(.15 * db, liquid), vapourOd = ColumnStructure.size(.3 * dk, vapour);
+        var feed = ProcessUnit.radial(Role.FEED, a, y, rk, n, zFeed, -1, feedOd);
+        u.radialNozzle(feed, rk, n);
+        // In steam service (batch 2026-12-09-boiler-revision, D10) the feed's control valve on its neck, where the neck holds
+        // it, and the steam's stop valve on a riser a block taller than a plain neck.
+        if (steam && feed.length() > .55) u.valve(a, y - rk - .3, zFeed, feedOd / 2, new double[]{-1, 0, 0});
+        var vapourLine = ProcessUnit.radial(Role.VAPOUR_OUTLET, a, y, rk, n, zVapour, 1, vapourOd);
+        if (steam) vapourLine = new Nozzle(Role.VAPOUR_OUTLET, vapourLine.base(), 1, 1, vapourLine.length() + 1, vapourOd, 0);
+        u.radialNozzle(vapourLine, rk, n);
+        if (steam) ShellBoilerDesign.stopValve(u, a, (y + rk + vapourLine.base()[1] + vapourLine.length()) / 2, zVapour, vapourOd);
         // The product: low on the back head, at the lowest cell centre 0.3 m over the shell's bottom, its default size
         // within 0.85 of the head's radius from the axis; its neck rooted under the head where a pipe's largest neck's
         // edge meets it (owner decision 2026-10-21: a 1 m pipe has a 1 m root).
         double yP = Math.ceil(u.shape.support() + .3 - .5) + .5, e = y - yP, depth = dk / 4;
         double od = Math.min(liquid, 2 * (.85 * rk - Math.abs(e)));
         double edge = (Math.abs(e) + PipeSizes.MAX_OUTSIDE / 2) / rk, under = depth * Math.sqrt(Math.max(0, 1 - edge * edge)), start = s1 + under - .03;
-        var product = new Nozzle(Role.LIQUID_OUTLET, new double[]{a, yP, start}, 2, 1, Math.ceil(s1 + depth + ProcessUnit.NECK) - start,
-                ColumnStructure.size(.15 * db, od), 0);
+        // In steam service the blowdown's line runs a block further for its control valve.
+        double productFace = Math.ceil(s1 + depth + ProcessUnit.NECK) + (steam ? 1 : 0), productOd = ColumnStructure.size(.15 * db, od);
+        var product = new Nozzle(Role.LIQUID_OUTLET, new double[]{a, yP, start}, 2, 1, productFace - start, productOd, 0);
         if (edge > 1)
             u.rootedNozzle(product, product.defaultOd() / 2, Material.PIPE);
         else
             u.nozzles.add(product);
+        if (steam) new DesalterDesign.Valve(new double[]{a, yP, productFace - .5}, productOd, 3).draw(u, Material.VALVE_POSITIONER_COVER);
         double w = ProcessUnit.saddleWidth(rk), length = s1 - s0;
         u.saddle(ProcessUnit.saddleAt(s0 + .2 * length, w, s0, s1, zFeed), a, y, rk, w, 0);
         u.saddle(ProcessUnit.saddleAt(s1 - .2 * length, w, s0, s1, zFeed), a, y, rk, w, 0);
+    }
+
+    /** The bundle's lowest tubes over the shell's bottom, a share of the shell's diameter (TEMA K; D2). */
+    public static final double BUNDLE_CLEARANCE = .05;
+
+    /**
+     * An eccentric cone along z from the circle of radius {@code r0} round (a, {@code y0}) at {@code z0} to the circle of
+     * {@code r1} round (a, {@code y1}) at {@code z1}, of {@code n} sides, facing out: a TEMA K kettle's reducer, its bottom
+     * nearly flat where the circles' bottoms meet.
+     */
+    static void eccentricCone(ProcessUnit u, double a, double y0, double r0, double z0, double y1, double r1, double z1, int n, Material material) {
+        var inside = new double[]{a, (y0 + y1) / 2, (z0 + z1) / 2};
+        for (int i = 0; i < n; i++) {
+            double t0 = 2 * Math.PI * i / n, t1 = 2 * Math.PI * (i + 1) / n;
+            double[] p0 = {a + r0 * Math.sin(t0), y0 + r0 * Math.cos(t0), z0}, p1 = {a + r0 * Math.sin(t1), y0 + r0 * Math.cos(t1), z0};
+            double[] q0 = {a + r1 * Math.sin(t0), y1 + r1 * Math.cos(t0), z1}, q1 = {a + r1 * Math.sin(t1), y1 + r1 * Math.cos(t1), z1};
+            u.sheet(List.of(p0, p1, q1), inside, material, false);
+            u.sheet(List.of(p0, q1, q0), inside, material, false);
+        }
+    }
+
+    /**
+     * A steam kettle's safety valve foot (batch 2026-12-09-boiler-revision, D4), in the box frame: on the kettle's top on its
+     * axis one row behind the steam outlet; null in reboiler service, or where that row leaves the shell.
+     */
+    public static double[] reliefFoot(EquipmentShape shape) {
+        if (!shape.steamService()) return null;
+        double db = shape.diameter(), rb = db / 2, dk = UnitRatings.kettleShell(db), rk = dk / 2;
+        double channel = .5 * db + .2, zn = Math.ceil(.08 + channel / 2 - .5) + .5, ch1 = zn + channel / 2;
+        double s0 = ch1 + .1 + Math.max(.3, .6 * (dk - db)), s1 = s0 + .9 * shape.tangentLength() + .3;
+        double row = Math.floor((s0 + s1) / 2) + 1.5;
+        if (row > s1 - .3) return null;
+        return shape.transform().point(new double[]{ProcessUnit.centre(rk), shape.support() + dk, row});
     }
 
 }

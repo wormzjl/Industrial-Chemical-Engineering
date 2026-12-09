@@ -586,6 +586,11 @@ public final class ProcessUnit {
     /** A fluid converter's Forge fluid port: a frame point on its face and the face's outward normal {x, y, z, nx, ny, nz}; null for any other unit. */
     double[] forgePort;
     /**
+     * A solid fire's item inlet and ash outlet (batch 2026-12-09-boiler-revision, D7): each a frame point on its open face
+     * and the face's outward normal {x, y, z, nx, ny, nz}; null for a unit with no solid fire.
+     */
+    double[] itemInlet, ashOutlet;
+    /**
      * Frame heights {low, high, phase} between which whole cell rows are body rows (a floating-roof tank's plain shell
      * courses, {@link ShapeRasterizer}): their cells repeat every {@link ShapeRasterizer#COURSE} pair from {@code phase},
      * but in the box columns the facets from {@link #irregularFrom} on reach (the stair, the sight glass). Null: none.
