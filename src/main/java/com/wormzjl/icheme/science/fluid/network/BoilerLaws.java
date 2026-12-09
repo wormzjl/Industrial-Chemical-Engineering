@@ -94,6 +94,23 @@ public final class BoilerLaws {
         return Math.min(room,table.releaseTo(water,energy,volume,floor,enthalpy));
     }
     /**
+     * A safety valve's capacity over the drum's rated steam (batch 2026-12-09-boiler-revision, plan 2.2) [cand]: EN 12953-8
+     * sizes a shell boiler's valves to discharge its full output; 1.1 of it at the rating with no firing limit.
+     */
+    public static final double RELIEF_CAPACITY=1.1;
+    /**
+     * A safety valve's lift over one cycle, kg (plan 2.2): where the drum ({@code water} kg, {@code energy} J, {@code volume} m³)
+     * stands over the valve's set {@code set} Pa, the steam whose release at {@code enthalpy} takes it down to the set, at most
+     * the valve's capacity over the cycle ({@link #RELIEF_CAPACITY} times {@code rated}, the drum's rated steam in kg/s, times
+     * {@code cycle} s), and at most what tops the RELIEF account ({@code account} kg; 0 where the valve vents to the air) up to
+     * two cycles of that capacity: a discharge pipe that takes less holds the valve back, as a steam header holds the release.
+     */
+    public static double relief(BoilerTable table,double water,double energy,double volume,double set,double enthalpy,double account,double cycle,double rated) {
+        double most=RELIEF_CAPACITY*rated*cycle,room=Math.min(most,Math.max(0,2*most-account));
+        if(!(room>0)||!(set>0))return 0;
+        return Math.min(room,table.releaseTo(water,energy,volume,set,enthalpy));
+    }
+    /**
      * The firing, W: {@code clamp(out − in + (U* − U)/τ, 0, most)}; {@code out} and {@code in} the last cycle's credits' and
      * takes' enthalpy over the cycle (W), each above the drum's marginal energy at its set ({@link BoilerTable#marginalEnergy}:
      * the balance then holds on any datum, and with no feed a drum fires {@code S h_fg}), {@code target} U* the drum's energy

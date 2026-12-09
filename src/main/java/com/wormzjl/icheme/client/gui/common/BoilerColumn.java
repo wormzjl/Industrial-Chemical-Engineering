@@ -95,8 +95,13 @@ public final class BoilerColumn {
         flows.add(meter("blowdown", page.blowdown() == null ? null : u.flow(page.blowdown()), u.flowSymbol(), t));
         if (fired(page)) flows.add(meter("firing", page.firing() == null ? null : u.number(page.firing() / 1000), "kW", t));
         var supply = page.supply();
-        if (page.heater().equals("FUEL"))
+        // A fitted safety valve's flow (batch 2026-12-09-boiler-revision, D4).
+        if (page.relieving() != null) flows.add(meter("relieving", u.flow(page.relieving()), u.flowSymbol(), t));
+        if (page.heater().equals("FUEL")) {
             flows.add(meter("fuel_flow", supply == null || supply.fuelFlow() == null ? null : u.flow(supply.fuelFlow()), u.flowSymbol(), t));
+            // The burner's fuel buffer's fill (D9).
+            flows.add(meter("fuel_buffer", supply == null || supply.buffer() == null ? null : u.number(100 * supply.buffer()), "%", t));
+        }
         if (page.heater().equals("ELECTRIC"))
             flows.add(meter("stored_energy", supply == null || supply.stored() == null ? null : u.number(supply.stored() / 1e6), "MJ", t));
         var scale = new ArrayList<Column.Row>();

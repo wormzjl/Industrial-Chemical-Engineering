@@ -99,6 +99,7 @@ public final class ShellBoilerGameTests {
                 .thenWaitUntil(() -> {
                     if (failure[0] != null) return;
                     for (var nozzle : BoilerCut.Nozzle.values()) {
+                        if (!nozzle.declared()) continue;
                         Long port = world.portIslandOf(BoilerCut.identity(id[0], nozzle, true));
                         Long line = world.islandOf(KettleSteamGameTests.id(plant, ends.get(nozzle)));
                         helper.assertTrue(port != null && port.equals(line), "Waiting for the " + nozzle + " port node on its line: port " + port + ", line " + line);

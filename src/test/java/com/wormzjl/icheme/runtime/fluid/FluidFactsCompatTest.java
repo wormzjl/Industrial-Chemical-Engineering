@@ -243,22 +243,31 @@ class FluidFactsCompatTest {
      * D7): its first fuel slot empty (written "", the field after it read as the second slot), five coal items in the second,
      * two ash items and 12.5 kg of ash in its pit; the image {@code schema-37-feeder} holds it.
      * Appended (batch 2026-12-09-boiler-revision, D3): its drum a 1.2 m by 4 m shell boiler's, a flat cylinder with its
-     * internals' band (0 to 0.9 m at 0.522); the image {@code schema-37-internals} holds it.
+     * internals' band (0 to 0.9 m at 0.522); the image {@code schema-37-internals} holds it. Appended (batch
+     * 2026-12-09-boiler-revision, D4): a safety valve on its top at its default set (11.22 bar), and 12.5 mol of steam in its
+     * RELIEF account, the fifth; the image {@code schema-37-relief} holds it, every image before it a unit of four accounts.
      */
     private static void boilerUnit(EventPathWorld world) {
         var node=new PhysicalFluidTopology.Position(EventPathWorld.DIM,0,64,-100);
         var faces=List.of(Direction.WEST,Direction.NORTH,Direction.SOUTH,Direction.EAST);
         var ports=new ArrayList<PhysicalFluidTopology.Port>();
-        for(var n:BoilerCut.Nozzle.values())ports.add(new PhysicalFluidTopology.Port(node,faces.get(n.ordinal()),n.port));
+        for(var n:BoilerCut.Nozzle.values())if(n.declared())ports.add(new PhysicalFluidTopology.Port(node,faces.get(n.ordinal()),n.port));
+        // Its safety valve (batch 2026-12-09-boiler-revision, D4): its outlet a relief port on the top, at its default set.
+        ports.add(new PhysicalFluidTopology.Port(node,Direction.UP,PassiveNetwork.PhasePort.VAPOR,PhysicalFluidTopology.ConnectionRole.RELIEF));
         long id=world.placeBoiler(node,ports,com.wormzjl.icheme.science.fluid.network.VesselGeometry.round(com.wormzjl.icheme.science.fluid.network.VesselGeometry.Form.HORIZONTAL_CYLINDER,1.2,4,0,0).withInternals(0,.9,.522),
                 new FluidDeviceSpec.Boiler(20,2e6,FluidDeviceSpec.Heater.SOLID,10e5,10.2e5,3000e-6,.9));
+        world.runTo(world.ledger.onlineTick()+20);
+        var placed=world.registry.registrations().get(id);
+        world.registry.submit(List.of(new WorldTopologyLedger.Edit(id,new WorldTopologyLedger.Registration(placed.device(),placed.spec().withRelief(Placement.fittedRelief(placed.spec()),null),placed.revision()+1))),world.ledger.nextIdentity(),null);
         world.runTo(world.ledger.onlineTick()+20);
         var list=world.model.components();int water=list.indexOf("Water");
         double[] feed=new double[list.size()],held=new double[list.size()],feedSalt=new double[list.size()],heldSalt=new double[list.size()],heldHard=new double[list.size()];
         feed[water]=300;feedSalt[water]=.0006;held[water]=32000;heldSalt[water]=1.7;heldHard[water]=1.1;
+        double[] relieved=new double[list.size()];relieved[water]=12.5;
         var none=com.wormzjl.icheme.science.fluid.state.SolidInventory.EMPTY;
         var unit=BoilerUnit.empty(id,list.size())
                 .with(BoilerCut.Nozzle.FEEDWATER,new DesalterUnit.Held(new com.wormzjl.icheme.science.plant.column.ColumnCycle.Account(feed,-1.1e7),none,new AccountTags(new TreeMap<>(Map.of("dissolved_salts",feedSalt)))))
+                .with(BoilerCut.Nozzle.RELIEF,new DesalterUnit.Held(new com.wormzjl.icheme.science.plant.column.ColumnCycle.Account(relieved,3.0e6),none,null))
                 .withContents(new DesalterUnit.Held(new com.wormzjl.icheme.science.plant.column.ColumnCycle.Account(held,-1.0e9),none,new AccountTags(new TreeMap<>(Map.of("dissolved_salts",heldSalt,"hardness",heldHard)))))
                 .withScale(.25).withHeatLeft(1.5e6)
                 .withSlots(new ItemSlots(List.of("","{count:5,id:\"minecraft:coal\"}",""),List.of("{count:2,id:\"icheme:ash\"}",""),12.5));
@@ -305,19 +314,24 @@ class FluidFactsCompatTest {
     }
     /**
      * The boiler units (facts schema 37, WP3): by unit, each account in nozzle order then the contents, its moles, energy and tags
-     * by id, then its scale and heat left, and (WP4) its slot where it holds one.
+     * by id, then its scale and heat left, and (WP4) its slot where it holds one. The RELIEF account (batch
+     * 2026-12-09-boiler-revision, D4) is left out of the accounts and named after them where it holds anything (an image written
+     * before it reads it empty).
      */
     private static String boilers(WorldTopologyLedger.Snapshot world) {
         var text=new StringBuilder();
         for(var e:new TreeMap<>(world.boilers()).entrySet()) {
             if(text.length()>0)text.append(';');
             text.append(e.getKey()).append('=');
-            var holdings=e.getValue().holdings();
+            var holdings=new ArrayList<>(e.getValue().holdings());
+            var relief=holdings.remove(BoilerCut.Nozzle.RELIEF.ordinal());
             for(int k=0;k<holdings.size();k++) {
                 var h=holdings.get(k);
                 if(k>0)text.append('|');
                 text.append(Arrays.toString(h.account().moles())).append('@').append(h.account().energy()).append(h.tags()==null?"":h.tags().totals().toString());
             }
+            if(Arrays.stream(relief.account().moles()).anyMatch(n->n!=0)||relief.account().energy()!=0)
+                text.append("/relief=").append(Arrays.toString(relief.account().moles())).append('@').append(relief.account().energy());
             text.append('/').append(e.getValue().scaleKg()).append('/').append(e.getValue().heatLeft());
             if(e.getValue().fuelStack()!=null)text.append("/fuel=").append(e.getValue().fuelStack());
             // D7: the other slots and the pit where any holds something (an image written before them reads them empty).
@@ -1459,7 +1473,7 @@ class FluidFactsCompatTest {
 
     private static final Path CORPUS=Path.of("src/test/resources/compat/fluid");
     /** The newest corpus image: this build's facts schema with every section and name appended to it so far (the solid fires' item slots and a vessel's internals, last). */
-    private static final String NEWEST="schema-37-internals";
+    private static final String NEWEST="schema-37-relief";
     /** A package label for hand-written facts rows. */
     private static final String CORPUS_PACKAGE="icheme:tjl20_methane_nitrogen";
     /** A batch still's facts (schema 16) survive an exact load and a facts-only rebuild, every field as saved. */
@@ -1717,7 +1731,8 @@ class FluidFactsCompatTest {
      * a facts change adds a corpus image): {@code schema-37-buffers} holds the buffer units (control system brief 18), and
      * {@code schema-37}, written before them, reads none; {@code schema-37-grid} holds a grid rack's seam lanes (registry
      * positions in the rack's lanes); {@code schema-37-internals} a shell boiler's drum with its internals (batch
-     * 2026-12-09-boiler-revision, D3), every image before it none.
+     * 2026-12-09-boiler-revision, D3), every image before it none; {@code schema-37-relief} a boiler's safety valve and its RELIEF
+     * account (D4), every image before it a boiler unit of four accounts, read with RELIEF empty.
      */
     @Test void everyCorpusImageRebuildsFromItsFactsToItsRecordedTotals() throws IOException {
         assertTrue(NEWEST.equals("schema-"+FluidFacts.SCHEMA)||NEWEST.startsWith("schema-"+FluidFacts.SCHEMA+"-"),"the newest corpus image "+NEWEST+" is of facts schema "+FluidFacts.SCHEMA);

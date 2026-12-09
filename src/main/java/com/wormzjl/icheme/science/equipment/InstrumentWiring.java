@@ -107,9 +107,12 @@ public final class InstrumentWiring {
                 .toList();
     }
 
+    // A shell boiler's cladding carries its probes' leads as a shell does (batch 2026-12-09-boiler-revision, D4); no other kind
+    // with probes draws cladding.
     private static final Set<Material> SKIN =
             Set.of(
                     Material.SHELL,
+                    Material.CLADDING,
                     Material.HEAD,
                     Material.PIPE,
                     Material.SERVICE_CONDUIT,
@@ -125,6 +128,7 @@ public final class InstrumentWiring {
     private static final Set<Material> PROCESS =
             Set.of(
                     Material.SHELL,
+                    Material.CLADDING,
                     Material.HEAD,
                     Material.PIPE,
                     Material.SERVICE_CONDUIT,

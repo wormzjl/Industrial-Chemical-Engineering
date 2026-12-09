@@ -1138,7 +1138,7 @@ final class FluidFacts {
         String status="WAITING: rebuilt from saved facts ("+reason+")"+(removed.empty()?"":"; removed by the property data: "+removed.summary());
         for(var island:compiled.islands()) {
             var set=IslandSets.held(island.graph(),model,origins);for(long device:island.physicalIds())set.addAll(delivers.getOrDefault(device,Set.of()));
-            for(var node:island.graph().reservoirs())if(UnitPorts.slot(node.id())>=0)set.addAll(delivers.getOrDefault(node.id(),Set.of()));
+            for(var node:island.graph().reservoirs())if(UnitPorts.owner(node.id())!=0)set.addAll(delivers.getOrDefault(node.id(),Set.of()));
             var own=model.island(set);
             var graph=PassiveNetwork.mintJunctions(IslandSets.onto(island.graph(),model,own,origins),own);long id=next++;
             var dimension=registrations.get(island.physicalIds().iterator().next()).device().position().dimension();

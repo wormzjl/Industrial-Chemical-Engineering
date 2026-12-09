@@ -8,7 +8,8 @@ import java.util.*;
  * A boiler unit (steam generation batch, plan section 3.3 and 8a WP3 step 2; on {@link DesalterUnit}'s pattern): a fact, keyed
  * by the boiler's identity. One account per nozzle, in {@link BoilerCut.Nozzle} order: the fluid that left an island at the
  * nozzle and has not yet entered the drum (an inlet), or that left the drum and has not yet entered the next island (an
- * outlet). Then the drum's contents: its water (liquid and vapour together) on the world list, its internal energy on the
+ * outlet); the fifth, RELIEF (batch 2026-12-09-boiler-revision, D4), the steam a fitted safety valve relieved that its outlet
+ * pipe has not yet taken. Then the drum's contents: its water (liquid and vapour together) on the world list, its internal energy on the
  * network's datum, its inert solids and its tags by id. Then {@code scaleKg}, the {@code hardness} on its heated wall, a
  * holding of the unit counted in the world's tag totals; and {@code heatLeft}, J, the heat a solid heater's burning item has
  * still to give (0 for every other heater). {@code slots} (WP4; batch 2026-12-09-boiler-revision D7): a solid heater's item

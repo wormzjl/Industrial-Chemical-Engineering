@@ -3179,8 +3179,9 @@ public final class FluidWorldAuthority implements AutoCloseable {
         @Override public boolean fouling(){return IChemE.integritySettings().fouling();}
         @Override public Set<String> portCompounds(long port,java.util.function.LongFunction<WorldTopologyLedger.Registration> registration){
             // A cut unit's port: the unit's kind, as the compile holds its registration, decides, never the slot (batch review F1).
-            if(UnitPorts.slot(port)>=0) {
-                var unit=registration.apply(UnitPorts.device(port));
+            // A boiler's safety outlet too (D4): a generator of its RELIEF account.
+            if(UnitPorts.owner(port)!=0) {
+                var unit=registration.apply(UnitPorts.owner(port));
                 if(BoilerCut.cut(unit))return boilers==null?Set.of():boilers.compoundsOf(port);
                 if(DesalterCut.cut(unit))return desalters==null?Set.of():desalters.compoundsOf(port);
                 return Set.of();
