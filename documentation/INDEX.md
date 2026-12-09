@@ -14,6 +14,7 @@ Status words:
 
 | Batch | Purpose | Status |
 |---|---|---|
+| [2026-12-09-reservoir-vessel-cost/](2026-12-09-reservoir-vessel-cost/README.md) | Solver cost of a reservoir-sized pressure vessel drained at a well's rate | Concluded 2026-12-09 |
 | [2026-12-08-flow-valve-pocket-hold/](2026-12-08-flow-valve-pocket-hold/README.md) | A flow valve above a filling tank holds its island: the fix for hold-fuzz seed 156 | Implemented 2026-12-09, 0.41.0 (an undriven junction is a placeholder; a column's condenser water and reboiler heating take their heat at the duty's rate, after the first lane's failed GameTest; the second lane green) |
 | [2026-12-08-valve-law/](2026-12-08-valve-law/README.md) | A flow valve's open and regulating modes as one row ("the drop is 0, or the flow is on the target") with one start rule | Planned, recommended not to build (2026-12-08: the row saves at most 2.75 % of the passes of solves with a flow valve and does not remove seed 156's hold, which O4 of the pocket-hold batch fixes; the counters and the harness option merged with it as 0.41.0 on 2026-12-09; the owner's ruling to stop the law is open) |
 | [2026-12-07-cable-routing/](2026-12-07-cable-routing/README.md) | Cables and pipes inside blocks: a general router (legs on x, y, z, quarter bends, face points chosen by least cost) to replace the hand-made shapes; the carry rule built first is superseded | Merged 2026-12-07 as 0.40.4 (cables: legs on axes, bends may cross a block face); client look and pipes open |
