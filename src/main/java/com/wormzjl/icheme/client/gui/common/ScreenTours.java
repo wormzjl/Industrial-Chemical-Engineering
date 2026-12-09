@@ -29,6 +29,8 @@ public final class ScreenTours {
     public static final String GAUGE = "gauge.settings", PIPELINE_TOOL = "pipeline_tool.settings", VESSEL = "vessel.datasheet", MACHINE = "machine.overview";
     /** An electrical substation's page (batch 2026-12-01-control-system, brief 18): the machine page's frame, Close and Datasheet. */
     public static final String SUBSTATION = "substation.overview";
+    /** A solid fire's feeder (batch 2026-12-09-boiler-revision D8): its slots, its readings and the inventory. */
+    public static final String FEEDER = "feeder.slots";
     /** The alarm beacon's settings (batch 2026-11-15-fluid-interfaces, W9). */
     public static final String ALARM_BEACON = "alarm_beacon.settings";
 

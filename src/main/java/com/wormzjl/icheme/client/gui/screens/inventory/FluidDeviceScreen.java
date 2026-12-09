@@ -98,7 +98,6 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
             var request=pending.get(reply.command());
             if(request==null||reply.state()==com.wormzjl.icheme.runtime.fluid.FluidPresentation.ReplyState.QUEUED)continue;
             pending.remove(reply.command());
-            if(request.action().startsWith("still_fuel."))rebuildNext=true;
             if(request.action().equals("analyser.apply")){analyser.answered();rebuildNext=true;}
             var draft=request.draft();
             if(draft!=null&&draft.latest==reply.command()&&draft.version==request.version()
@@ -474,9 +473,9 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
             if(!s.fuel().isEmpty()){var id=net.minecraft.resources.ResourceLocation.tryParse(s.fuel());
                 var known=id==null?null:net.minecraft.core.registries.BuiltInRegistries.ITEM.getOptional(id).orElse(null);
                 item=known==null?s.fuel():new net.minecraft.world.item.ItemStack(known).getHoverName().getString();}
-            // The fire left: the slot's heat and the burning item's, at the heat it fires now over its efficiency.
-            double heat=s.fuelCount()*s.fuelEnergy()+s.burning(),draw=s.heat()/com.wormzjl.icheme.science.plant.still.BatchStill.Heater.SOLID.efficiency();
-            fuel=new StillDoor.Fuel(item,Integer.toString(s.fuelCount()),draw>0?value(heat/draw/60):"—",value(heat/1e9),pending.values().stream().anyMatch(p->p.action().equals("still_fuel.load")));
+            // The fire left: the fuel slots' heat and the burning item's, at the heat it fires now over its efficiency.
+            double heat=s.fuelStock()+s.burning(),draw=s.heat()/com.wormzjl.icheme.science.plant.still.BatchStill.Heater.SOLID.efficiency();
+            fuel=new StillDoor.Fuel(item,Integer.toString(s.fuelCount()),draw>0?value(heat/draw/3600):"—",value(heat/1e9));
         }
         return new StillDoor.Input(heater,canEdit(),stillDrafts.firing,s.stages()>0&&s.condenser(),stillDrafts.open,heldFiring,heldReflux,fuel);
     }
@@ -1676,8 +1675,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
                 var known=key==null?null:net.minecraft.core.registries.BuiltInRegistries.ITEM.getOptional(key).orElse(null);
                 return known==null?id:new net.minecraft.world.item.ItemStack(known).getHoverName().getString();}
         };
-        boolean loadPending=pending.values().stream().anyMatch(p->p.action().equals("still_fuel.load"));
-        var rows=new ArrayList<Column.Row>(BoilerColumn.rows(page,canEdit()&&boilerSets()!=null,loadPending,units,FluidDeviceScreen::tr));
+        var rows=new ArrayList<Column.Row>(BoilerColumn.rows(page,canEdit()&&boilerSets()!=null,units,FluidDeviceScreen::tr));
         rows.addAll(VesselOverview.accessories(canEdit(),blanket()?data.controls().blanket():null,relief()?data.controls().relief():null,data.view().relief(),pressureUnit,flowRateUnit,FluidDeviceScreen::tr));
         var wall=deviceMeters().wall(FluidDeviceScreen::assemblyText);
         if(wall!=null)rows.add(DeviceColumn.integrity(wall,FluidDeviceScreen::tr));
@@ -2191,12 +2189,8 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         if(action.startsWith("side:"))FluidNetwork.openPartner(menu);
         else if(action.equals("open_driver"))com.wormzjl.icheme.network.MachineNetwork.openDriver(menu.containerId,menu.position(),menu.identity());
         else if(action.equals("recover"))submit("recover",null,command->FluidNetwork.recoverSolids(menu,revision,command));
-        // A solid still's fuel slot (W6): an item move, sent at once; the page's next bucket shows the slot.
-        else if(action.equals("still_fuel:load")||action.equals("still_fuel:unload")){
-            boolean load=action.endsWith(":load");
-            submit(load?"still_fuel.load":"still_fuel.unload",null,command->FluidNetwork.stillFuel(menu,command,load));
-            rebuild();
-        }
+        // A solid fire's Fuel group (D8): the feeder's own screen replaces the page; its slots move items at once.
+        else if(action.equals(StillDoor.OPEN_FEEDER))com.wormzjl.icheme.network.FeederNetwork.open(menu.containerId);
         // A control valve's Sensor group (ValveSignal): a draft until Apply.
         else if(action.startsWith(DeviceColumn.SENSOR_KEY)){selectSensor(action);generalDraft.change();rebuild();}
         else{

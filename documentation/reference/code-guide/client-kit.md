@@ -23,7 +23,7 @@ Paths under [`src/main/java/com/wormzjl/icheme/client/`](../../../src/main/java/
 | Class | Role | Lines |
 |---|---|---|
 | **The kit (`gui/common/kit`)** | | |
-| `Column` | Rows placed top to bottom from the width (`place`, `Metrics.DEFAULT` or `COMPACT`): `Group`, `Line`, `Paragraph`, `Choice`, `Field`, `Wide`, `Reading`, `Setting`, `Buttons` of `Button` (`latched`, `soft`), `Bar`, `Split`, `Gauge` (a labelled bar of one share, its value and unit in a meter's box and unit places, a group's bars from one x to one x), `Gap`; a `Placed` row keeps its rect, slots, texts, hover and mark (a gauge's bar); `slots`, `action`, `hover`, `draw`; `BOX`, `UNIT`, `STEP`, `INSET`; a `Choice`'s set title colour wins over the accent of the chosen one | 634 |
+| `Column` | Rows placed top to bottom from the width (`place`, `Metrics.DEFAULT` or `COMPACT`): `Group`, `Line`, `Paragraph`, `Choice`, `Field`, `Wide`, `Reading`, `Setting`, `Buttons` of `Button` (`latched`, `soft`), `Bar`, `Split`, `Gauge` (a labelled bar of one share, its value and unit in a meter's box and unit places, a group's bars from one x to one x), `Gap`; a `Placed` row keeps its rect, slots, texts, hover and mark (a gauge's bar); `slots`, `action`, `hover`, `draw`; `BOX`, `UNIT`, `STEP`, `INSET`, `BESIDE_PITCH` (a label beside its box in two lines, 9 px a line, centred on the box: `besideTop`); a `Choice`'s set title colour wins over the accent of the chosen one | 668 |
 | `Rect` | A rectangle in GUI pixels | 33 |
 | `Measure` | Text width, cut and wrap: the game font (`GuiCanvas.measure`), `Measure.fixed(6)` in tests and tools; `LINE` | 61 |
 | `Canvas` | Where the kit draws: fills, lines, text, clip, `sprite`, `batch` | 51 |
@@ -31,7 +31,7 @@ Paths under [`src/main/java/com/wormzjl/icheme/client/`](../../../src/main/java/
 | `Palette` | The instrument palette (ARGB) and the assembly report's teal, yellow and red | 15 |
 | `Format` | `Format.number`: one decimal, three significant figures below 0.05 | 14 |
 | `HeldDraws` | What a batch holds back (texts and sprites with their boxes) so its fills go out in one run, and the draw calls that makes, counted as 1.21.1 `GuiGraphics` makes them | 201 |
-| `Skin` | How a screen and its rows draw: page, title, status, buttons (`Press` `REST`, `OFF`, `CURRENT`, `PRIMARY`, `DUE`), display keys (`softKey`, `softKeys`), `recess`, `field`, `meter`, the glass (`well`), groups, marks, bars, splits, scroll bars, `Icon`; `Skin.PLAIN` | 258 |
+| `Skin` | How a screen and its rows draw: page, title, status, buttons (`Press` `REST`, `OFF`, `CURRENT`, `PRIMARY`, `DUE`), display keys (`softKey`, `softKeys`), `recess`, `field`, `meter`, the glass (`well`), an item slot's well (`slot`, the sunk socket), a door with no latch (`plainPage`), groups, marks, bars, splits, scroll bars, `Icon`; `Skin.PLAIN` | 258 |
 | `PanelSkin` | The light door (`PanelSkin.LIGHT`, RAL 7035, red LED meters) and the dark door (`.DARK`, RAL 7016, amber meters): engraved plates, 7-segment LCD entries (`segments`), LED meters, IEC 60073 button colours, beveled metal scroll thumbs with grip marks and a green drag tint | 401 |
 | `ScrollView` | A viewport over a taller column: an offset and its own 8 px bar; input only while shown and inside; `thumb(bar, content, offset)`, the bar's thumb, shared with pages that lay out their own bars | 134 |
 | `KitWidgets` | Game widgets kept at their slots in a scrolled column, shown only wholly inside | 39 |

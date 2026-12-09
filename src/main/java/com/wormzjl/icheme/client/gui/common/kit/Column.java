@@ -624,14 +624,32 @@ public final class Column {
     }
 
     /**
+     * The line pitch inside a label of several lines beside its box, px: vanilla chat's 9, one under the row's
+     * {@link Measure#LINE}, so a label's own lines stand 1 px apart and two such labels in neighbouring compact rows
+     * about 3 px apart, with no row taller.
+     */
+    public static final int BESIDE_PITCH = 9;
+    /** A text line's glyph height, px. */
+    public static final int GLYPH = 8;
+
+    /** The top of the first line of a label of {@code lead} lines beside {@code box}: the block centred on the box. */
+    public static int besideTop(Rect box, int lead) {
+        int block = GLYPH + (lead - 1) * BESIDE_PITCH;
+        return box.y() + (box.h() - block + 1) / 2;
+    }
+
+    /**
      * An entry's or a meter's label and unit; returns its box, moved by {@code dy}. A label above its box on the lines
-     * above it; beside it, one line centred on the box, two lines along it; the unit after the box.
+     * above it; beside it, one line centred on the box, two lines centred on it at {@link #BESIDE_PITCH}; the unit after
+     * the box.
      */
     private static Rect labels(Canvas c, Skin skin, Placed p, Rect r, int dy) {
         var texts = p.texts();
         var box = p.slots().values().iterator().next().moved(0, dy);
-        int top = box.y() > r.y() || p.lead() > 1 ? r.y() : r.y() + 5;
-        for (int i = 0; i < p.lead(); i++) skin.text(c, texts.get(i), r.x(), top + i * Measure.LINE, Palette.MUTED);
+        boolean above = box.y() > r.y();
+        int top = above ? r.y() : p.lead() > 1 ? besideTop(box, p.lead()) : r.y() + 5;
+        int pitch = above ? Measure.LINE : BESIDE_PITCH;
+        for (int i = 0; i < p.lead(); i++) skin.text(c, texts.get(i), r.x(), top + i * pitch, Palette.MUTED);
         drawUnit(c, skin, p, box, box.y() + 5);
         return box;
     }
