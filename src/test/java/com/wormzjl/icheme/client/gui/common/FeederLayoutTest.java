@@ -49,7 +49,7 @@ class FeederLayoutTest {
     /**
      * The readings, before the first view and at their widest values: inside their column, above the inventory's label, no
      * text wider than its row, every box 40 px or more and in line, every label beside its box in two lines at most (none
-     * above), and the kit's 3 px or more under a two-line label.
+     * above), and 3 px or more between two readings.
      */
     @Test
     void theReadingsFitTheirColumnWithTheirBoxesInLine() {
@@ -70,7 +70,7 @@ class FeederLayoutTest {
                     var box = p.slots().get(r.key());
                     assertEquals(p.rect().y(), box.y(), r.label() + " beside its box");
                     assertTrue(p.lead() <= 2, r.label() + " in two lines at most");
-                    if (last != null && last.lead() > 1) assertTrue(p.rect().y() - (last.rect().y() + 2 * Measure.LINE) >= 3, r.label() + ": a gap over it");
+                    if (last != null) assertTrue(p.rect().y() - last.rect().bottom() >= 3, r.label() + ": a gap over it");
                     last = p;
                 }
             }

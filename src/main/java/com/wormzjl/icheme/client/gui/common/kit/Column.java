@@ -190,11 +190,6 @@ public final class Column {
      * label above does not read as that label's next line.
      */
     public static final int ABOVE_GAP = 4;
-    /**
-     * The least gap under a label that stands beside its box in two lines (or beside a unit broken onto two lines), so two
-     * such rows do not read as one block of four lines (main thread, 2026-12-09: "a gap of 3 px or more between the rows").
-     */
-    public static final int WRAP_GAP = 3;
 
     /** A group's plate height for {@code lines} lines of title. */
     public static int plate(int lines) {
@@ -513,8 +508,6 @@ public final class Column {
             slots.put(s.plus().key(), new Rect(box.x() - STEP - 2, box.y(), STEP, WIDGET));
         }
         int height = unitBreak > 0 ? Math.max(h.field(), WRAPPED_UNIT_HEIGHT) : h.field();
-        // Two lines beside the box fill a compact row: a gap under them, so two such rows do not read as one block of four lines.
-        if (beside && (lines.size() > 1 || unitBreak > 0)) height = Math.max(height, WRAPPED_UNIT_HEIGHT + WRAP_GAP);
         return new Placed(row, new Rect(x, y, w, above + height), slots, texts, lines.size(), hint != null ? label + "\n" + hint : null, null, unitBreak);
     }
 
