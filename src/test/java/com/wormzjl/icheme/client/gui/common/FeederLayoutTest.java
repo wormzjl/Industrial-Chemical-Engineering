@@ -49,8 +49,18 @@ class FeederLayoutTest {
     /**
      * The readings, before the first view and at their widest values: inside their column, above the inventory's label, no
      * text wider than its row, every box 40 px or more and in line, every label beside its box in two lines at most (none
-     * above), and 3 px or more between two readings.
+     * above), and 3 px or more between two readings' labels as drawn (the kit's 9 px pitch inside a two-line label).
      */
+    /** A label's first line's top beside its box, as {@link Column} draws it. */
+    private static int labelTop(Column.Placed p) {
+        var box = p.slots().values().iterator().next();
+        return p.lead() > 1 ? Column.besideTop(box, p.lead()) : p.rect().y() + 5;
+    }
+
+    private static int labelBottom(Column.Placed p) {
+        return labelTop(p) + Column.GLYPH + (p.lead() - 1) * Column.BESIDE_PITCH;
+    }
+
     @Test
     void theReadingsFitTheirColumnWithTheirBoxesInLine() {
         var texts = new HeatControlColumnTest.Recording();
@@ -70,7 +80,7 @@ class FeederLayoutTest {
                     var box = p.slots().get(r.key());
                     assertEquals(p.rect().y(), box.y(), r.label() + " beside its box");
                     assertTrue(p.lead() <= 2, r.label() + " in two lines at most");
-                    if (last != null) assertTrue(p.rect().y() - last.rect().bottom() >= 3, r.label() + ": a gap over it");
+                    if (last != null) assertTrue(labelTop(p) - labelBottom(last) >= 3, r.label() + ": 3 px over its label, " + (labelTop(p) - labelBottom(last)));
                     last = p;
                 }
             }
