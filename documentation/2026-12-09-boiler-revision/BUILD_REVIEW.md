@@ -139,7 +139,7 @@ Pipe cells are `x,y,z` in the shape's box (y up, a negative cell outside the box
 | SHELL_BOILER D2.6 L6 | `1,4,1` `1,4,4` `1,-1,6` | `1,5,2` `1,5,5` `4,1,7` | 3 10 9 → 4 10 10 | 105 / 6 → 99 / 6 |
 | SHELL_BOILER D3.8 L9 | `2,6,1` `2,6,5` `2,-1,9` | `2,7,2` `2,7,6` `5,1,10` | 5 13 12 → 5 13 13 | 258 / 54 → 237 / 54 |
 | KETTLE D1.25 L4 | `1,4,1` `1,1,1` `1,0,3` `1,5,4` `1,2,8` | `1,4,1` `1,0,1` `1,0,3` `1,5,4` `1,2,8` | 3 5 8 → 3 5 8 | 57 / 0 → 58 / 0 |
-| KETTLE D2.0 L6 | `2,5,1` `2,1,1` `2,0,4` `2,6,5` `2,2,10` | `2,5,1` `2,0,1` `2,0,4` `2,6,5` `2,2,10` | 5 6 10 → 5 6 10 | 141 / 13 → 142 / 12 |
+| KETTLE D2.0 L6 | `2,5,1` `2,1,1` `2,0,4` `2,6,5` `2,2,10` | `2,5,1` `2,0,1` `2,0,4` `2,6,5` `2,2,10` | 5 6 10 → 5 6 10 | 141 / 13 → 142 / 13 (12 before `449211924`) |
 
 The pipe order is the nozzle order (read from the designs): boiler FEEDWATER, VAPOUR_OUTLET, DRAIN; kettle TUBE_INLET, TUBE_OUTLET, FEED, VAPOUR_OUTLET, LIQUID_OUTLET.
 
