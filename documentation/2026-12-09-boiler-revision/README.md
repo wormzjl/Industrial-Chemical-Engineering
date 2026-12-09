@@ -44,7 +44,8 @@ Status: planning, 2026-12-09, on `claude/boiler-revision` (from main `34fe76e29`
 | Skid | "no skid": the shell boiler stands on its saddles, the cabinet on a 0.2 m plinth |
 | Feeder screen look | "A: sunk socket" |
 | Protocol number | `icheme-42` on the batch branch only, no reservation commit on main ("No, branch only") |
-| The low-water margins (the kettle's BOIL_DRY on a load step) | "D: real minimum margins": low-low at least 50 mm and 0.03 D over the top tubes, the level at least 100 mm and 0.05 D over low-low; steam service starts at the 1.25 m kettle shell (main thread's choice, open to veto: a 0.75 m shell leaves 94 mm of steam space) |
+| The kettle's low-low trip on small units (package A's diagnosis) | D, the real minimum margins: the low-low max(0.03 D, 50 mm) over the top heating surface, the level max(0.05 D, 100 mm) over the low-low; units of 2 m and up unchanged |
+| The steam space that D leaves on the 0.75 m kettle (94 mm) | The main thread's option 2, open to the owner's veto: steam service from the 1.25 m shell; the 0.75 m kettle a reboiler only; a saved 0.75 m steam kettle still loads and runs |
 | The boiler's control | The firing holds the drum pressure set (as built), up to the rating: the firing limit % is removed ("remove that limit %") and an on/off switch added ("add a on/off switch") |
 | The merge to main | "merge this as 0.42.1 when done": when every package, the review and the merge preparation are done; no push |
 
@@ -87,3 +88,7 @@ Status: planning, 2026-12-09, on `claude/boiler-revision` (from main `34fe76e29`
 - 2026-12-09: package A after the merge of A and B (`e05c6a2f2`): the corpus image `schema-37-internals` written again with
   B's slots; the picked tests and the four boiler GameTests green; the kettle GameTest's BOIL_DRY diagnosed (the test's
   heat steps against a 52 kg band; options in `BUILD_REVIEW.md`, Package A).
+- 2026-12-09: package A, rule D (the owner's decision) and steam service from the 1.25 m shell (the main thread's option 2,
+  open to veto): `BoilerLaws` low-low max(0.03 D, 50 mm) over the top, level max(0.05 D, 100 mm) over the low-low; units of
+  2 m and up unchanged; `UnitDesign.minSize(Service)`; the kettle GameTest on the 1.25 m shell with a full-bore steam line
+  holds its level with no alarm. Picked tests and the four boiler GameTests green (`BUILD_REVIEW.md`, Package A).

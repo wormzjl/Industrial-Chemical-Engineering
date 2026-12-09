@@ -23,11 +23,12 @@ final class BoilerLawsTest {
     private static final double C = 20;
 
     /**
-     * The level and the low-low trip (batch 2026-12-09-boiler-revision, plan 2.1): 0.08 D and 0.03 D over the internals' top.
-     * The 2.4 m by 6 m shell boiler stands at 0.83 D with 12.7 m³ of water, 0.467 of its cylinder, its steam space 19 % of its
-     * flooded 15.7 m³, its low-low at 0.78 D; the 1.6 m steam kettle's (bundle 1 m, shell 1.5 m, tubes 5 m) at 0.755 Ds and
-     * 0.705 Ds. LEVEL_LOW stands halfway between their volumes. A drum without internals keeps 0.65 of its height and half that
-     * volume, bit for bit.
+     * The level and the low-low trip (batch 2026-12-09-boiler-revision, plan 2.1, the owner's decision D): the low-low
+     * {@code max(0.03 D, 50 mm)} over the internals' top, the level {@code max(0.05 D, 100 mm)} over the low-low. The 2.4 m by
+     * 6 m shell boiler, on the shares, stands at 0.83 D with 12.7 m³ of water, 0.467 of its cylinder, its steam space 19 % of
+     * its flooded 15.7 m³, its low-low at 0.78 D. The 1.2 m shell boiler (top 0.9 m) and the 1.5 m steam kettle (bundle 1 m,
+     * tubes 5 m, top 0.675 Ds) stand on the minimums: 50 mm and 100 mm. LEVEL_LOW stands halfway between their volumes. A drum
+     * without internals keeps 0.65 of its height and half that volume, bit for bit.
      */
     @Test
     void theLevelAndTheLowLowStandOverTheInternals() {
@@ -42,8 +43,11 @@ final class BoilerLawsTest {
         assertEquals((level + lowLow) / 2, BoilerLaws.levelLow(boiler));
         var kettle = com.wormzjl.icheme.science.equipment.HeatSides.kettleDrum(1, 5);
         assertEquals(1.5, kettle.diameter());
-        assertEquals(.755 * 1.5, kettle.heightAt(BoilerLaws.level(kettle)), 1e-9);
-        assertEquals(.705 * 1.5, kettle.heightAt(BoilerLaws.lowLow(kettle)), 1e-9);
+        assertEquals(.675 * 1.5 + .05 + .10, kettle.heightAt(BoilerLaws.level(kettle)), 1e-9);
+        assertEquals(.675 * 1.5 + .05, kettle.heightAt(BoilerLaws.lowLow(kettle)), 1e-9);
+        var small = com.wormzjl.icheme.science.equipment.EquipmentShape.shellBoilerDrum(1.2, 4);
+        assertEquals(.9 + .05, small.heightAt(BoilerLaws.lowLow(small)), 1e-9, "the low-low at least 50 mm over the tubes");
+        assertEquals(.9 + .05 + .10, small.heightAt(BoilerLaws.level(small)), 1e-9, "the level at least 100 mm over the low-low");
         for (var plain : List.of(VesselGeometry.prism(1, 1), VesselGeometry.round(VesselGeometry.Form.HORIZONTAL_DRUM, 2.4, 6, 0, 0))) {
             assertEquals(plain.volumeAt(.65 * plain.height()), BoilerLaws.level(plain), "without internals, 0.65 of the height");
             assertEquals(.5 * plain.volumeAt(.65 * plain.height()), BoilerLaws.lowLow(plain), "and half its volume");

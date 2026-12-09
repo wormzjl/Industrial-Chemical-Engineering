@@ -30,26 +30,34 @@ public final class BoilerLaws {
      */
     static final double PLAIN_LEVEL=.65,PLAIN_LOW_LOW=.5;
     /**
-     * The normal level and the low-low trip over the internals' top, shares of the shell's diameter (batch 2026-12-09-boiler-revision,
-     * plan 2.1): the lowest water stands 50 to 100 mm over the highest heating surface (36 to 114 mm at 0.03 D on 1.2 to 3.8 m
-     * shells); the normal level 0.08 D over it (a kettle's weir 13 cm over its top tubes on a 1.6 m shell; sources 5 to 15 cm).
+     * The low-low trip over the internals' top (batch 2026-12-09-boiler-revision, plan 2.1, the owner's decision D): the lowest
+     * water stands {@link #LOW_LOW_OVER} of the shell's diameter over the highest heating surface, and at least
+     * {@link #LOW_LOW_MIN} m (sources 50 to 100 mm).
      */
-    public static final double LEVEL_OVER=.08,LOW_LOW_OVER=.03;
+    public static final double LOW_LOW_OVER=.03,LOW_LOW_MIN=.05;
     /**
-     * The drum's normal level as a volume, m³: 0.08 D over its internals' top ({@link #LEVEL_OVER}); without internals 0.65 of
-     * its height ({@link #PLAIN_LEVEL}). A shell boiler stands at 0.83 D, a steam kettle at 0.755 Ds.
+     * The normal level over the low-low (the owner's decision D): {@link #BAND} of the shell's diameter, and at least
+     * {@link #BAND_MIN} m, so a small drum's band holds a load step's fall while its feed answers.
+     */
+    public static final double BAND=.05,BAND_MIN=.10;
+    /** The low-low's height over the floor, m, for a drum with internals: the top plus {@code max(0.03 D, 50 mm)}, at most the height. */
+    static double lowLowHeight(VesselGeometry g){return Math.min(g.height(),g.internalsHigh()+Math.max(LOW_LOW_OVER*g.diameter(),LOW_LOW_MIN));}
+    /** The level's height over the floor, m, for a drum with internals: the low-low plus {@code max(0.05 D, 100 mm)}, at most the height. */
+    static double levelHeight(VesselGeometry g){return Math.min(g.height(),lowLowHeight(g)+Math.max(BAND*g.diameter(),BAND_MIN));}
+    /**
+     * The drum's normal level as a volume, m³: over its internals' top by {@link #levelHeight}; without internals 0.65 of its
+     * height ({@link #PLAIN_LEVEL}). From 2 m up a shell boiler stands at 0.83 D and a steam kettle at 0.755 Ds; a smaller
+     * drum stands higher, on the minimums.
      */
     public static double level(VesselGeometry geometry) {
-        return geometry.internals()?geometry.volumeAt(Math.min(geometry.height(),geometry.internalsHigh()+LEVEL_OVER*geometry.diameter()))
-                :geometry.volumeAt(PLAIN_LEVEL*geometry.height());
+        return geometry.internals()?geometry.volumeAt(levelHeight(geometry)):geometry.volumeAt(PLAIN_LEVEL*geometry.height());
     }
     /**
-     * The low-low trip's volume, m³: below it the firing and the blowdown stop (BOIL_DRY). 0.03 D over the internals' top
-     * ({@link #LOW_LOW_OVER}); without internals half the level's volume ({@link #PLAIN_LOW_LOW}).
+     * The low-low trip's volume, m³: below it the firing and the blowdown stop (BOIL_DRY). Over the internals' top by
+     * {@link #lowLowHeight}; without internals half the level's volume ({@link #PLAIN_LOW_LOW}).
      */
     public static double lowLow(VesselGeometry geometry) {
-        return geometry.internals()?geometry.volumeAt(Math.min(geometry.height(),geometry.internalsHigh()+LOW_LOW_OVER*geometry.diameter()))
-                :PLAIN_LOW_LOW*level(geometry);
+        return geometry.internals()?geometry.volumeAt(lowLowHeight(geometry)):PLAIN_LOW_LOW*level(geometry);
     }
     /** The level-low alarm's volume, m³ [cand]: halfway between the level's and the low-low's volumes. */
     public static double levelLow(VesselGeometry geometry){return (level(geometry)+lowLow(geometry))/2;}
