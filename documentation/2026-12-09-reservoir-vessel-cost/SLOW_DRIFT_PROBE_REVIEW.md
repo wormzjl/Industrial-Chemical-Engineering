@@ -51,7 +51,7 @@ Newton solves, iterations and residual evaluations per interval: A, B and C 3, 3
 (one more Newton solve with no iteration; the cause was not determined); a revalidating slice 4, 4, 8. The first
 interval takes 6, 13, 25 on the regulating valve and 4 or 5, 3, 7 or 8 on the fixed line.
 
-**T1 horizons from the measured d (derived).** With B_inv 1e-6 (the plan's table): A 9, B 49, C 499, D 4,992
+**T1 horizons from the measured d (derived).** With B_inv 1e-6 (the plan's table): A 9, B 49, C 499, D 4,992 (4,993 measured by T1: d_inv 2.00272e-10 unrounded)
 (plan 9, 46, 468, 4,688); B_inv still limits every case. With B_inv 1e-5, B_state 1e-4 limits: 29, 149, 1,494,
 14,945 (plan 23, 117, 1,171, 11,718). B_flow 1e-4 on the fixed line gives A 55 and D 27,886: it never limits.
 
