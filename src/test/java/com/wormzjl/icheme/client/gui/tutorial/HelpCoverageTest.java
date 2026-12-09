@@ -54,8 +54,12 @@ class HelpCoverageTest {
             Map.entry("ControlPanelScreen", java.util.stream.Stream.concat(ScreenTours.CONTROL_PAGES.stream().map(ScreenTours::control), java.util.stream.Stream.of(ScreenTours.CONSOLE, ScreenTours.WALL))
                     .collect(java.util.stream.Collectors.toSet())),
             Map.entry("EquipmentConstructorScreen", java.util.Arrays.stream(ScreenTours.Constructor.values()).map(ScreenTours.Constructor::page).collect(java.util.stream.Collectors.toSet())));
-    /** The screens that need no tour: a film is itself the help, and its three keys (Back, Next, Close) are the film player's standard ones. */
-    static final Set<String> EXEMPT = Set.of("FilmScreen");
+    /**
+     * The screens that need no tour: a film is itself the help, and its three keys (Back, Next, Close) are the film player's
+     * standard ones; the feeder (batch 2026-12-09-boiler-revision D8) is a game container screen, its slots moved as any
+     * chest's, its four readings each with its hover, and the still's tour stops at its Open feeder key.
+     */
+    static final Set<String> EXEMPT = Set.of("FilmScreen", "FeederScreen");
 
     private static Set<String> simulatorPages() {
         var pages = new TreeSet<String>();

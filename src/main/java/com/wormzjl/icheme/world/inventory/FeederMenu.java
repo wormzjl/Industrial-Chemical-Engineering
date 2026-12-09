@@ -1,6 +1,5 @@
 package com.wormzjl.icheme.world.inventory;
 
-import com.wormzjl.icheme.client.gui.common.FeederLayout;
 import com.wormzjl.icheme.registry.ModMenus;
 import com.wormzjl.icheme.runtime.fluid.FeederRules;
 import com.wormzjl.icheme.runtime.fluid.FeederView;
@@ -22,7 +21,7 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * A solid fire's feeder (batch 2026-12-09-boiler-revision D8): its three fuel slots and two ash slots beside the player's
- * inventory, at {@link FeederLayout}'s places. On the server the slots are the unit's own, through the engine
+ * inventory, at {@link FeederGeometry}'s places. On the server the slots are the unit's own, through the engine
  * ({@code FluidWorldAuthority#stillFuel}): a move acts at once, as a hopper's does, and wakes the unit; the game's container
  * sync shows the client the items. {@link FeederRules} says what goes where: fuel items into the fuel slots, ash out only.
  * The readings are a session of the feeder pages' presentation ({@code FeederNetwork}): opening replays the last published
@@ -50,18 +49,9 @@ public final class FeederMenu extends AbstractContainerMenu {
         this.reach = reach;
         this.unit = unit;
         serverPlayer = inventory.player instanceof ServerPlayer p ? p : null;
-        for (int i = 0; i < UNIT_SLOTS; i++) {
-            var r = i < ItemSlots.FUEL ? FeederLayout.fuel(i) : FeederLayout.ash(i - ItemSlots.FUEL);
-            addSlot(new UnitSlot(slots, i, r.x() + 1, r.y() + 1));
-        }
-        for (int i = 0; i < 27; i++) {
-            var r = FeederLayout.inventory(i);
-            addSlot(new Slot(inventory, 9 + i, r.x() + 1, r.y() + 1));
-        }
-        for (int i = 0; i < 9; i++) {
-            var r = FeederLayout.hotbar(i);
-            addSlot(new Slot(inventory, i, r.x() + 1, r.y() + 1));
-        }
+        for (int i = 0; i < UNIT_SLOTS; i++) addSlot(new UnitSlot(slots, i, FeederGeometry.x(i) + 1, FeederGeometry.y(i) + 1));
+        for (int i = 0; i < 27; i++) addSlot(new Slot(inventory, 9 + i, FeederGeometry.x(UNIT_SLOTS + i) + 1, FeederGeometry.y(UNIT_SLOTS + i) + 1));
+        for (int i = 0; i < 9; i++) addSlot(new Slot(inventory, i, FeederGeometry.x(UNIT_SLOTS + 27 + i) + 1, FeederGeometry.y(UNIT_SLOTS + 27 + i) + 1));
     }
 
     /** What the opening packet carries, read back by the client's constructor. */
