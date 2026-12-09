@@ -262,6 +262,35 @@ public abstract class UnitDesign {
         return true;
     }
 
+    // ---- Service (batch 2026-12-09-boiler-revision, D1) --------------------------------------------------------------
+    // A kettle in steam service has one dimension, its shell's diameter; in reboiler service its two rows. Every other kind
+    // has one service: these forms return its own rows.
+
+    /** {@link #sizeRow()} in service {@code service}. */
+    public String sizeRow(EquipmentShape.Service service) {
+        return sizeRow();
+    }
+
+    /** {@link #sizeText(double)} in service {@code service}: the main size {@code size} (the stored one) as the row shows it. */
+    public String sizeText(double size, EquipmentShape.Service service) {
+        return sizeText(size);
+    }
+
+    /** {@link #lengthRow()} in service {@code service}: {@code null} where the service fixes the second size. */
+    public String lengthRow(EquipmentShape.Service service) {
+        return lengthRow();
+    }
+
+    /** {@link #fixedProportions()} in service {@code service}. */
+    public boolean fixedProportions(EquipmentShape.Service service) {
+        return fixedProportions();
+    }
+
+    /** {@link #defaultLength(double)} in service {@code service}. */
+    public int defaultLength(double size, EquipmentShape.Service service) {
+        return defaultLength(size);
+    }
+
     /** The constructor's row for the support, or {@code null} where it is fixed ({@link #maxSupport()} 0). */
     public String supportRow() {
         return stated.supportRow();

@@ -640,7 +640,8 @@ public final class PhysicalFluidTopology {
             return new PassiveNetwork.Reservoir(node.id(),node.elevation(),node.state(),node.kind(),node.inventory().withPool(pot));
         }
         double shell=node.inventory().geometry().diameter(),bundle=com.wormzjl.icheme.science.equipment.HeatSides.kettleBundle(shell);
-        var pool=com.wormzjl.icheme.science.fluid.network.Pool.idle(sideIdentity(device.id),sideIdentity(device.heat.partner()),device.heat.area(),(shell-bundle)/2,bundle,
+        // The bundle on the shell's bottom (TEMA K, batch 2026-12-09-boiler-revision D2), its lowest tubes 0.05 Ds up.
+        var pool=com.wormzjl.icheme.science.fluid.network.Pool.idle(sideIdentity(device.id),sideIdentity(device.heat.partner()),device.heat.area(),com.wormzjl.icheme.science.equipment.HeatSides.kettleBundleBottom(shell),bundle,
                 com.wormzjl.icheme.science.equipment.HeatSides.EXCHANGER_CELLS,node.state().temperature());
         if(held!=null&&held.shape().equals(pool.shape()))return node;
         return new PassiveNetwork.Reservoir(node.id(),node.elevation(),node.state(),node.kind(),node.inventory().withPool(pool));

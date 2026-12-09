@@ -29,7 +29,7 @@ import java.util.function.LongFunction;
  * <li>it releases steam by the release law into the steam account, at {@code h_g} of the release floor (Q1 B);</li>
  * <li>κ of the hardness the steam leaves behind moves from the drum's tags to the scale;</li>
  * <li>it blows down by the blowdown law into the blowdown account: drum liquid at {@code h_f} with its share of every tag and
- * solid; none while the low-low trip stands (the last decision's level below {@code LOW_LOW}), as the firing;</li>
+ * solid; none while the low-low trip stands (the last decision's level below {@link BoilerLaws#lowLow}), as the firing;</li>
  * <li>it plans the next cycle: the feed's target, the firing;</li>
  * <li>it hands the wall the drum's saturated liquid and the mid-wall metal temperature ({@link Integrity#unitBooked}).</li>
  * </ol>
@@ -280,7 +280,7 @@ public final class BoilerOperation {
             cut.replanned(r.unit,BoilerCut.Nozzle.FEEDWATER,0,tick);cut.replanned(r.unit,BoilerCut.Nozzle.FUEL,0,tick);
             var u=cut.unit(r.unit);var m=u.contents().account().moles();
             var shown=table.closure(waterIndex<0?0:m[waterIndex]*mw,u.contents().account().energy(),volume);
-            r.reading=new Reading(shown.pressure(),shown.temperature(),shown.liquidVolume(),geometry.volumeAt(BoilerLaws.LEVEL_SHARE*geometry.height()),0,0,0,0,
+            r.reading=new Reading(shown.pressure(),shown.temperature(),shown.liquidVolume(),BoilerLaws.level(geometry),0,0,0,0,
                     Double.NaN,Double.NaN,u.scaleKg(),BoilerLaws.resistance(u.scaleKg(),b.area()),Double.NaN,notices,alarms,shown.liquidMass(),shown.vapourMass());
             return;
         }
@@ -343,7 +343,8 @@ public final class BoilerOperation {
         double capacity=BoilerLaws.capacity(rating,limit,hStated,feedReference),bMax=BoilerLaws.BLOWDOWN_BOUND*capacity;
 
         double drumWater=waterIndex<0?0:n[waterIndex]*mw;
-        double levelVolume=geometry.volumeAt(BoilerLaws.LEVEL_SHARE*geometry.height());
+        // The level and the low-low trip (batch 2026-12-09-boiler-revision, D3): over the drum's internals where it has them.
+        double levelVolume=BoilerLaws.level(geometry),lowLow=BoilerLaws.lowLow(geometry);
         // 3. Close the drum.
         var closed=table.closure(drumWater,energy,volume);
         double steam=0,blow=0;
@@ -373,9 +374,9 @@ public final class BoilerOperation {
             boolean heldLine=blowAccount>2*C*bMax&&bMax>0;
             if(heldLine)alarms.add(EquipmentAlarm.BLOWDOWN_HELD);
             // The low-low trip inhibits the blowdown with the firing (the main thread's decision B, 2026-12-09): the last
-            // decision's level sample stood below LOW_LOW, so the trip stands and a drum already short is not drained. It
-            // resumes when a decision samples the level at LOW_LOW or above, as the firing does. HIGH_TDS may still show.
-            boolean tripped=r.level!=null&&r.level.value()<BoilerLaws.LOW_LOW*levelVolume;
+            // decision's level sample stood below the low-low, so the trip stands and a drum already short is not drained. It
+            // resumes when a decision samples the level at the low-low or above, as the firing does. HIGH_TDS may still show.
+            boolean tripped=r.level!=null&&r.level.value()<lowLow;
             if(!(closed.pressure()>=delivery)||heldLine||tripped)rate=0;
             double drawn=0;
             if(rate>0&&liquid>0) {
@@ -409,8 +410,9 @@ public final class BoilerOperation {
         double decision=InventoryControl.target(liquidVolume,levelVolume,mean,previous,elapsed,InventoryControl.horizon(C,elapsed,2*C),false);
         double feedPlan=BoilerLaws.feed(decision,density,capacity);
         r.level=new BoilerUnit.Sample(tick,liquidVolume,decision,feedVolume);
-        if(liquidVolume<.9*levelVolume&&feedKg<.9*r.feed*C)alarms.add(EquipmentAlarm.LEVEL_LOW);
-        boolean dry=liquidVolume<BoilerLaws.LOW_LOW*levelVolume;
+        // LEVEL_LOW halfway between the level and the low-low (D3), while the feed falls short of its plan.
+        if(liquidVolume<BoilerLaws.levelLow(geometry)&&feedKg<.9*r.feed*C)alarms.add(EquipmentAlarm.LEVEL_LOW);
+        boolean dry=liquidVolume<lowLow;
         if(dry)alarms.add(EquipmentAlarm.BOIL_DRY);
         boolean overpressure=closed.pressure()>high;
         if(overpressure)alarms.add(EquipmentAlarm.DRUM_PRESSURE_HIGH);

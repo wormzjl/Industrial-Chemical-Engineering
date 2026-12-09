@@ -29,6 +29,11 @@ public final class ExchangerSizing {
     /** The most shells Auto tries: as many as a column member step takes in parallel (S3b). */
     private static final int MOST_SHELLS = ColumnComponents.MAX_UNITS;
     private static final List<Size> EXCHANGERS = sizes(EquipmentShape.Kind.EXCHANGER), KETTLES = sizes(EquipmentShape.Kind.KETTLE);
+    /**
+     * A kettle in steam service's sizes (batch 2026-12-09-boiler-revision, D1): one dimension, its shell, so each bundle with
+     * the tubes its shell gives ({@code UnitDesign.defaultLength(size, STEAM_GENERATOR)}), as the constructor builds it.
+     */
+    private static final List<Size> STEAM_KETTLES = steamKettles();
 
     private ExchangerSizing() {
     }
@@ -41,6 +46,16 @@ public final class ExchangerSizing {
                 for (int tubes = design.minLength(shell); tubes <= design.maxLength(shell); tubes++)
                     for(var type:kind==EquipmentShape.Kind.KETTLE?List.of(ExchangerType.STANDARD):ExchangerType.CATALOG) sizes.add(new Size(kind == EquipmentShape.Kind.KETTLE, shells, shell, tubes,type));
         sizes.sort(Comparator.comparingInt(Size::shells).thenComparingDouble(Size::surface).thenComparing(Size::type));
+        return List.copyOf(sizes);
+    }
+
+    private static List<Size> steamKettles() {
+        var design = UnitDesign.of(EquipmentShape.Kind.KETTLE);
+        var sizes = new ArrayList<Size>();
+        for (int shells = 1; shells <= MOST_SHELLS; shells++)
+            for (double shell : UnitSize.grid(EquipmentShape.Kind.KETTLE))
+                sizes.add(new Size(true, shells, shell, design.defaultLength(shell, EquipmentShape.Service.STEAM_GENERATOR)));
+        sizes.sort(Comparator.comparingInt(Size::shells).thenComparingDouble(Size::surface));
         return List.copyOf(sizes);
     }
 
@@ -255,11 +270,20 @@ public final class ExchangerSizing {
 
     /** {@link #auto(Load)} on {@link #rate(Load, Size, java.util.function.Function)}. */
     public static Selection.Choice<Size> auto(@Nullable Load load, java.util.function.Function<Size, List<Reading>> more) {
+        return auto(load, more, false);
+    }
+
+    /** The same, a kettle in steam service drawing only its sizes, each bundle with its shell's tubes ({@link #STEAM_KETTLES}). */
+    public static Selection.Choice<Size> steamAuto(@Nullable Load load, java.util.function.Function<Size, List<Reading>> more) {
+        return auto(load, more, true);
+    }
+
+    private static Selection.Choice<Size> auto(@Nullable Load load, java.util.function.Function<Size, List<Reading>> more, boolean steam) {
         if (load == null) return Selection.Choice.none();
         var loads=new java.util.EnumMap<ExchangerType,Load>(ExchangerType.class);
         for(var type:load.kettle()?List.of(ExchangerType.STANDARD):ExchangerType.CATALOG)loads.put(type,load.forType(type));
         var spare=new ArrayList<Size>();var rest=new ArrayList<Size>();
-        for(var size:load.kettle()?KETTLES:EXCHANGERS)(size.surface()>=Selection.spared(loads.get(size.type()).needed())?spare:rest).add(size);
+        for(var size:steam&&load.kettle()?STEAM_KETTLES:load.kettle()?KETTLES:EXCHANGERS)(size.surface()>=Selection.spared(loads.get(size.type()).needed())?spare:rest).add(size);
         spare.addAll(rest);
         return Selection.smallest(spare,size->rate(loads.get(size.type()),size,more));
     }

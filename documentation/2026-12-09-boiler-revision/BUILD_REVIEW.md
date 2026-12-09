@@ -319,3 +319,113 @@ tree (`b2dbd5e46`) again 4 of 4 (`shell-boiler` 31.9 mol of steam).
   "empty" while the page shows fuel from slot 2 or 3. For E's screen to settle.
 - The ash slots' 10.2 t and a remainder kept as a fact suit coal. A wood item of ash would be 44 to 72 kg (plan 2.5,
   approved).
+## Package A: holdup and sizing (branch `claude/boiler-a-holdup-d2609a`)
+
+Plan sections 2.1, D1 (constructor side), D2 (physics side), D3. Thread on Opus, high.
+
+### Physics in numbers
+
+Expected (plan 2.1): a fire-tube shell boiler holds water at its normal level of 0.45 to 0.55 of the shell's cylinder,
+its steam space 11 to 22 % of the flooded volume, the level 0.80 to 0.88 D. The code held 0.78 of the cylinder: a
+2:1-headed drum to 0.65 D with nothing inside.
+
+Built:
+
+- `VesselGeometry`: the form `HORIZONTAL_CYLINDER` (flat ends), and internals: a band `internalsLow` to
+  `internalsHigh` in which they take `internalsShare` of the form's volume, evenly over the band's section. `capacity` is
+  the form's volume less theirs (the constructor's check extends to it); `volumeAt`, `heightAt`, `planArea` (the slope of
+  the volume, `(1 - share)` of the section inside the band) and `vapourSection` count only the fluid's room. Share 0 runs
+  today's arithmetic bit for bit.
+- The shell boiler (`EquipmentShape.shellBoilerDrum`): a flat cylinder, internals 0 to 0.75 D at 0.522 (0.42 of the
+  cylinder). The steam kettle (`HeatSides.kettleDrum`): its drum (the 2:1-headed shell over 0.9 L + 0.3 m, as before)
+  with the bundle's band 0.05 to 0.675 Ds at 0.324. The share acts on the drum's whole volume in the band, heads included
+  (the simplification of 2.5, applied to the drum's form). The reboiler's pool keeps its volume, no internals.
+- `BoilerLaws.level(g)` and `lowLow(g)` replace `LEVEL_SHARE` and `LOW_LOW`: 0.08 D and 0.03 D over the internals' top;
+  without internals 0.65 H and half its volume, as before (the same expressions). `levelLow(g)`: LEVEL_LOW stands halfway
+  between the two volumes (a choice: in volume, not height; on the shell boiler 0.805 D either way to 1 mm).
+
+| Unit | Flooded | Level | Low-low | Water at level | Steam space |
+|---|---|---|---|---|---|
+| Shell boiler 2.4 by 6 m | 15.75 m³ (was 30.76) | 0.83 D, 12.69 m³ (was 0.65 D, 21.28) | 0.78 D, 11.32 m³ (was 10.64) | 0.467 of the cylinder | 19.4 % of flooded |
+| Shell boiler 1.2 by 4 m | 2.62 m³ | 2.11 m³ | 1.89 m³ | 0.467 | 19.4 % |
+| Steam kettle, bundle 1 m (shell 1.5 m), tubes 5 m | 7.23 m³ | 0.755 Ds, 5.49 m³ | 0.705 Ds | | |
+
+Normal level to low-low holds 0.042 of the cylinder: 1.37 m³ on the 2.4 by 6 m boiler.
+
+The overfull rule (2.1): a drum a build before saved (water to 0.78 of the cylinder) re-registers onto the new geometry
+(`StructureRegistration`: its spec's geometry differs from its shape's), its water kept. `BoilerTable.closure` holds the
+water that does not fit as liquid at saturation, its volume over the capacity; the level law reads it over its set and
+plans no feed; the steam takes it down. `BoilerOperationTest.anOverfullSavedDrumIsHeldAsLiquidAndItsSteamTakesItDown`:
+the 1.2 by 4 m drum with 3.53 m³ of water at 10 bar on a 0.77 kg/s steam take: no feed while it stands 0.05 m³ or more
+over its level, the drum down to its level (2.114 m³, within 0.1 %), where the feed then balances the steam; water and
+energy close to 6e-15 and 7e-15; no hold, no account overdrawn.
+
+D2: the kettle's pool reads its bundle's bottom at 0.05 Ds (`HeatSides.kettleBundleBottom`, `PhysicalFluidTopology`
+~643), as drawn; it was half the difference, 0.1875 Ds. A reboiler kettle's wetted share (the bundle's section under its
+level), by level:
+
+| Level | 0.30 Ds | 0.40 | 0.50 | 0.65 | 0.75 | 0.81 |
+|---|---|---|---|---|---|---|
+| Old (bottom 0.1875 Ds) | 0.122 | 0.300 | 0.500 | 0.793 | 0.948 | 1 |
+| New (bottom 0.05 Ds) | 0.374 | 0.576 | 0.771 | 0.987 | 1 | 1 |
+
+The pool's shape holds its bottom, so a saved pool's state is replaced by an idle pool at its first slice (state, rebuilt).
+
+D1: in steam service the kettle's size row is "Shell diameter", 0.75 to 3.25 m (the seven shells `kettleShell` gives);
+the stored size stays the bundle; the tubes follow at `ceil(3.1 shells)`: 3, 4, 5, 7, 8, 9, 10 m. `UnitDesign` gains
+service-aware `sizeRow`, `sizeText`, `lengthRow`, `fixedProportions` and `defaultLength`; only `KettleDesign` overrides
+them. The constructor sets the tubes on a size step, on a switch to steam service and on a new kind (a switch back keeps
+them); the support row moves to the Place group, as on every fixed-proportion design. The simulator's Auto for a steam
+kettle and for a column's pumparound kettle draws only those sizes (`ExchangerSizing.steamAuto`). A saved steam kettle
+with other tubes loads as it is (no catalog-length check). Renders: `tmp/boiler-a/renders/` (both kettle services, the
+boiler sheets).
+
+### Moved results
+
+| Result | Old | New | Bound |
+|---|---|---|---|
+| Gate 6 (`eachUnpipedNozzleRaisesItsAlarm`, prism 1 m³), LEVEL_LOW tick | 1737 | 3837 | LEVEL_LOW before BOIL_DRY: holds. The alarm stands at 0.75 of the level's volume, was 0.9 |
+| Gate 6, BOIL_DRY tick; the trip's water left and steam | 7137; 290.405 kg, 0.593 kg | the same, bit for bit | no internals: the same expressions |
+| `BoilerViewTest`, the 2.4 by 6 m drum's level set | 1.56 m (0.65 D) | 1.992 m (0.83 D) | the drum's internals |
+| Reboiler kettle wetted share | table above | | the drawn bundle |
+| Render tool's boiler sheets (`VesselOverviewRender.drawBoiler`) | a 2:1 drum, fill level 1.56 m | a flat cylinder, fill level 1.99 m | the drum's geometry; package D replaces these sheets |
+| `ShellBoilerGameTests`, the empty drum's low-low and the firing's start | 1.33 m³ on the 1.2 by 3 m drum, "about 18 000 ticks" (the comment's estimate) | 1.89 m³ on the 1.2 by 4 m drum (M's length), the firing at tick 18 290 (liquid 1.90 m³) | the drum fills at its feed bound, 0.49 kg/s on 0.59 MW; passes |
+| `KettleSteamGameTests` (the kettle's drum with its bundle) | level 0.718 m³; BOIL_DRY at cycle 2 of 30 | level 0.608 m³; BOIL_DRY at cycles 2 and 30 | the rig's steam swings 0 to 4.8 kg/s; the low-low now stands 0.05 Ds under the level (5 cm on its shell), half its volume before. Passes |
+
+`ProcessOverviewData.inventoryTank` holds no level constant: its pool fill reads the geometry (`heightAt`), so it
+honours the internals as it is; a share over 1 (an overfull drum) shows over 100 %.
+
+### Formats
+
+- Fluid facts schema 37, appended behind the vessel geometry record's optional mark: `internalsLow`, `internalsHigh`,
+  `internalsShare`, written only where a vessel has internals (absent: none); the form's constant `HORIZONTAL_CYLINDER`
+  by name. `FORMATS.md` row in the same commit. Corpus image `compat/fluid/schema-37-internals` (the corpus world's boiler
+  on a 1.2 by 4 m shell boiler's drum), in its own last commit; `FluidFactsCompatTest` reads an `internals` property
+  (earlier images: none). Thread B also appends to the facts: the images are to be written again after both merge.
+- The checkpoint state (57) is unchanged: a vessel with internals is a cut boiler unit, never an island node.
+- No layout, wire or protocol change.
+
+### Tests
+
+- `affected.mjs select --since e7b1e2e90` (1120 PICK lines, no FULL; `LanguageFilesTest` and `UnitTextTest` left out),
+  run 1: 5209 tests. Mine failed twice (the overfull test's bound too tight, a size text); one test JVM ran out of heap
+  and 19 classes did not run.
+- After the fixes and the merge of `claude/boiler-revision` (449211924, 02f853463, 979348803): `select --since 9f97d9164`
+  (924 lines, no FULL) plus the 19 classes, run 2: 4475 tests, 4 failures, all in M's area and the same as the verify
+  thread's on the batch branch: `EquipmentLayoutGoldenTest` (my `build/compat/layouts/layouts.txt` equals its
+  `layouts-new3.txt` byte for byte), `EquipmentShapeCompatTest.aKettlesServiceIsSavedByNameAndIsNoPartOfTheLayout`,
+  `ProcessUnitTest.nozzlesFaceWhereTheirFluidGoes` and `aStillNamesItsAnimatedParts`. Package A changes no layout.
+- `FluidFactsCompatTest.everyCorpusImageRebuildsFromItsFactsToItsRecordedTotals` (left out of the lane) by name: green
+  with `schema-37-internals`.
+- GameTests `-PfluidGameTestBatches=shell-boiler,kettle-steam` on a fresh world: 2 of 2 passed. The log repeats
+  `fluid_presentation ... status=FAILED` at `ViewBuilder.boilerView` (80 lines), as the verify thread's run did before
+  this package.
+
+### Commits
+
+- `7441fb1d1` vessel internals and the flat cylinder, the facts fields, the FORMATS row.
+- `da67b8be1` the drums' holdup, the level rules and their readers, the bundle's bottom, the overfull test.
+- `9f97d9164` the steam kettle's one dimension (constructor and sizing).
+- `dcfedeb70` test fixes; `5c42fed5c` merge of `claude/boiler-revision`.
+- The documents commit (this section, the GameTest's comment).
+- Last: "facts corpus images" (`compat/fluid/schema-37-internals`), to be written again after package B's facts merge.

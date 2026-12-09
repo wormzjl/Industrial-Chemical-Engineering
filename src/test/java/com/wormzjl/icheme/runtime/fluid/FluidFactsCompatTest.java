@@ -242,13 +242,15 @@ class FluidFactsCompatTest {
      * items (its {@code fuelStack}); the image {@code schema-37-boiler-slot} holds it. Appended (batch 2026-12-09-boiler-revision
      * D7): its first fuel slot empty (written "", the field after it read as the second slot), five coal items in the second,
      * two ash items and 12.5 kg of ash in its pit; the image {@code schema-37-feeder} holds it.
+     * Appended (batch 2026-12-09-boiler-revision, D3): its drum a 1.2 m by 4 m shell boiler's, a flat cylinder with its
+     * internals' band (0 to 0.9 m at 0.522); the image {@code schema-37-internals} holds it.
      */
     private static void boilerUnit(EventPathWorld world) {
         var node=new PhysicalFluidTopology.Position(EventPathWorld.DIM,0,64,-100);
         var faces=List.of(Direction.WEST,Direction.NORTH,Direction.SOUTH,Direction.EAST);
         var ports=new ArrayList<PhysicalFluidTopology.Port>();
         for(var n:BoilerCut.Nozzle.values())ports.add(new PhysicalFluidTopology.Port(node,faces.get(n.ordinal()),n.port));
-        long id=world.placeBoiler(node,ports,com.wormzjl.icheme.science.fluid.network.VesselGeometry.prism(1,1),
+        long id=world.placeBoiler(node,ports,com.wormzjl.icheme.science.fluid.network.VesselGeometry.round(com.wormzjl.icheme.science.fluid.network.VesselGeometry.Form.HORIZONTAL_CYLINDER,1.2,4,0,0).withInternals(0,.9,.522),
                 new FluidDeviceSpec.Boiler(20,2e6,FluidDeviceSpec.Heater.SOLID,10e5,10.2e5,3000e-6,.9));
         world.runTo(world.ledger.onlineTick()+20);
         var list=world.model.components();int water=list.indexOf("Water");
@@ -360,6 +362,16 @@ class FluidFactsCompatTest {
     }
     /** The vessels whose geometry has a demister: what schema 30 carries. */
     private static long demisters(WorldTopologyLedger.Snapshot world){return world.active().values().stream().filter(r->r.spec().geometry().demister()).count();}
+    /** Each vessel with internals (facts schema 37 appended, batch 2026-12-09-boiler-revision D3): by device, its form, capacity and band. */
+    private static String internals(WorldTopologyLedger.Snapshot world) {
+        var text=new StringBuilder();
+        for(var r:new TreeMap<>(world.active()).values()) {
+            var g=r.spec().geometry();if(!g.internals())continue;
+            if(text.length()>0)text.append(';');
+            text.append(r.device().id()).append('=').append(g.form()).append('/').append(g.capacity()).append('/').append(g.internalsLow()).append('/').append(g.internalsHigh()).append('/').append(g.internalsShare());
+        }
+        return text.toString();
+    }
     /**
      * Facts schema 30: a spec's demister survives an exact load and a facts-only rebuild, and round-trips the facts record;
      * an image written before it (schema 29) reads every vessel without one.
@@ -1446,8 +1458,8 @@ class FluidFactsCompatTest {
     }
 
     private static final Path CORPUS=Path.of("src/test/resources/compat/fluid");
-    /** The newest corpus image: this build's facts schema with every section and name appended to it so far (the solid fires' item slots, last). */
-    private static final String NEWEST="schema-37-feeder";
+    /** The newest corpus image: this build's facts schema with every section and name appended to it so far (the solid fires' item slots and a vessel's internals, last). */
+    private static final String NEWEST="schema-37-internals";
     /** A package label for hand-written facts rows. */
     private static final String CORPUS_PACKAGE="icheme:tjl20_methane_nitrogen";
     /** A batch still's facts (schema 16) survive an exact load and a facts-only rebuild, every field as saved. */
@@ -1704,7 +1716,8 @@ class FluidFactsCompatTest {
      * into the corpus. A section appended to the current schema adds an image beside it and leaves it as it was (rules/saves.md:
      * a facts change adds a corpus image): {@code schema-37-buffers} holds the buffer units (control system brief 18), and
      * {@code schema-37}, written before them, reads none; {@code schema-37-grid} holds a grid rack's seam lanes (registry
-    private static final String NEWEST="schema-37-towers";
+     * positions in the rack's lanes); {@code schema-37-internals} a shell boiler's drum with its internals (batch
+     * 2026-12-09-boiler-revision, D3), every image before it none.
      */
     @Test void everyCorpusImageRebuildsFromItsFactsToItsRecordedTotals() throws IOException {
         assertTrue(NEWEST.equals("schema-"+FluidFacts.SCHEMA)||NEWEST.startsWith("schema-"+FluidFacts.SCHEMA+"-"),"the newest corpus image "+NEWEST+" is of facts schema "+FluidFacts.SCHEMA);
@@ -1747,6 +1760,8 @@ class FluidFactsCompatTest {
                 assertEquals(expected.getProperty("breached",""),breached(ledger),folder+": breached vessels");
                 assertEquals(expected.getProperty("walls",""),walls(ledger),folder+": walls");
                 assertEquals(Long.parseLong(expected.getProperty("demisters","0")),demisters(ledger),folder+": demisters");
+                // An image written before a vessel's internals (batch 2026-12-09-boiler-revision, D3) reads every vessel without them.
+                assertEquals(expected.getProperty("internals",""),internals(ledger),folder+": vessel internals");
                 assertEquals(expected.getProperty("desalters",""),desalters(ledger),folder+": desalter units");
                 // An image written before the buffers section (control system brief 18) reads no buffer unit.
                 assertEquals(expected.getProperty("buffers",""),buffers(ledger),folder+": buffer units");
@@ -1798,6 +1813,7 @@ class FluidFactsCompatTest {
         props.setProperty("desalters",desalters(loaded.world().orElseThrow()));
         props.setProperty("buffers",buffers(loaded.world().orElseThrow()));
         props.setProperty("boilers",boilers(loaded.world().orElseThrow()));
+        props.setProperty("internals",internals(loaded.world().orElseThrow()));
         props.setProperty("towers",towers(loaded.world().orElseThrow()));
         props.setProperty("towerUnits",towerUnits(loaded.world().orElseThrow()));
         props.setProperty("vessels",Long.toString(contents(loaded.checkpoint()).values().stream().filter(v->v instanceof PassiveNetwork.Inventory).count()));

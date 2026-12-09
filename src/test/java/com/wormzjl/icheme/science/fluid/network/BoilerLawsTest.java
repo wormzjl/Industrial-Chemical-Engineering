@@ -22,6 +22,36 @@ final class BoilerLawsTest {
     /** One cycle, s: 100 ticks at the default time factor. */
     private static final double C = 20;
 
+    /**
+     * The level and the low-low trip (batch 2026-12-09-boiler-revision, plan 2.1): 0.08 D and 0.03 D over the internals' top.
+     * The 2.4 m by 6 m shell boiler stands at 0.83 D with 12.7 m³ of water, 0.467 of its cylinder, its steam space 19 % of its
+     * flooded 15.7 m³, its low-low at 0.78 D; the 1.6 m steam kettle's (bundle 1 m, shell 1.5 m, tubes 5 m) at 0.755 Ds and
+     * 0.705 Ds. LEVEL_LOW stands halfway between their volumes. A drum without internals keeps 0.65 of its height and half that
+     * volume, bit for bit.
+     */
+    @Test
+    void theLevelAndTheLowLowStandOverTheInternals() {
+        var boiler = com.wormzjl.icheme.science.equipment.EquipmentShape.shellBoilerDrum(2.4, 6);
+        double cylinder = Math.PI * 2.4 * 2.4 / 4 * 6, level = BoilerLaws.level(boiler), lowLow = BoilerLaws.lowLow(boiler);
+        assertEquals(.83 * 2.4, boiler.heightAt(level), 1e-9);
+        assertEquals(.78 * 2.4, boiler.heightAt(lowLow), 1e-9);
+        assertEquals(12.7, level, .05, "water at the level, m³");
+        assertEquals(15.7, boiler.capacity(), .05, "flooded, m³");
+        assertEquals(.467, level / cylinder, 1e-3, "water at the level, of the cylinder");
+        assertEquals(.19, (boiler.capacity() - level) / boiler.capacity(), 5e-3, "steam space, of the flooded volume");
+        assertEquals((level + lowLow) / 2, BoilerLaws.levelLow(boiler));
+        var kettle = com.wormzjl.icheme.science.equipment.HeatSides.kettleDrum(1, 5);
+        assertEquals(1.5, kettle.diameter());
+        assertEquals(.755 * 1.5, kettle.heightAt(BoilerLaws.level(kettle)), 1e-9);
+        assertEquals(.705 * 1.5, kettle.heightAt(BoilerLaws.lowLow(kettle)), 1e-9);
+        for (var plain : List.of(VesselGeometry.prism(1, 1), VesselGeometry.round(VesselGeometry.Form.HORIZONTAL_DRUM, 2.4, 6, 0, 0))) {
+            assertEquals(plain.volumeAt(.65 * plain.height()), BoilerLaws.level(plain), "without internals, 0.65 of the height");
+            assertEquals(.5 * plain.volumeAt(.65 * plain.height()), BoilerLaws.lowLow(plain), "and half its volume");
+        }
+        System.out.printf(Locale.ROOT, "BOILER_HOLDUP level=%.3f lowLow=%.3f capacity=%.3f kettle level=%.4f capacity=%.4f%n",
+                level, lowLow, boiler.capacity(), BoilerLaws.level(kettle), kettle.capacity());
+    }
+
     /** A drum above its floor releases down to it, within the account's room; a floor at the set releases nothing, and its firing stays 0. */
     @Test
     void theReleaseReachesTheFloorAndAFloorAtTheSetReleasesNothing() {

@@ -401,8 +401,17 @@ final class FluidFacts {
         });
         return valid(f,"heat unit",()->new HeatUnit(unit,side,area,partner,control,transit,(int)fans,type,bypass,trim));
     }
-    private static void geometry(Fields f,com.wormzjl.icheme.science.fluid.network.VesselGeometry g){f.name(g.form()).f64(g.capacity()).f64(g.height()).f64(g.diameter()).f64(g.length()).f64(g.bootDiameter()).f64(g.bootLength()).bool(g.demister());}
-    private static com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry(Record f){var form=f.name(com.wormzjl.icheme.science.fluid.network.VesselGeometry.Form.class,null);double capacity=f.f64(0),height=f.f64(0),d=f.f64(0),l=f.f64(0),bd=f.f64(0),bl=f.f64(0);boolean demister=f.bool(false);return valid(f,"vessel geometry",()->new com.wormzjl.icheme.science.fluid.network.VesselGeometry(form,capacity,height,d,l,bd,bl,demister));}
+    /**
+     * A vessel's geometry. Appended inside schema 37 after the optional mark (batch 2026-12-09-boiler-revision, D3): its
+     * internals' band, {@code internalsLow} and {@code internalsHigh} (m) and {@code internalsShare}, written only where it has
+     * internals; absent, none (a vessel as before). The form {@code HORIZONTAL_CYLINDER} (a shell boiler's flat-ended shell)
+     * is a constant appended to the form's enum, saved by name.
+     */
+    private static void geometry(Fields f,com.wormzjl.icheme.science.fluid.network.VesselGeometry g){f.name(g.form()).f64(g.capacity()).f64(g.height()).f64(g.diameter()).f64(g.length()).f64(g.bootDiameter()).f64(g.bootLength()).bool(g.demister());
+        if(g.internals())f.f64(g.internalsLow()).f64(g.internalsHigh()).f64(g.internalsShare());}
+    private static com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry(Record f){var form=f.name(com.wormzjl.icheme.science.fluid.network.VesselGeometry.Form.class,null);double capacity=f.f64(0),height=f.f64(0),d=f.f64(0),l=f.f64(0),bd=f.f64(0),bl=f.f64(0);boolean demister=f.bool(false);
+        double low=f.optional().f64(0),high=f.f64(0),share=f.f64(0);
+        return valid(f,"vessel geometry",()->new com.wormzjl.icheme.science.fluid.network.VesselGeometry(form,capacity,height,d,l,bd,bl,demister,low,high,share));}
     private static void control(Fields f,FlowControl control) {
         switch(control) {
             case FlowControl.Passive ignored->f.text("passive").f64(0).f64(0).bool(false).f64(0);

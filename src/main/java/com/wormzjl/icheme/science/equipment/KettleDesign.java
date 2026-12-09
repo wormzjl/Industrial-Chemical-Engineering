@@ -31,6 +31,41 @@ final class KettleDesign extends UnitDesign {
         return Math.max(2, (int) Math.ceil(3 * size - 1e-9));
     }
 
+    /**
+     * In steam service the kettle has one dimension, its shell's diameter (the owner, batch 2026-12-09-boiler-revision D1):
+     * the row shows the shell, 0.75 to 3.25 m (the seven shells {@link UnitRatings#kettleShell} gives over the bundles); the
+     * stored size stays the bundle, the shell over 1.6; the tubes follow ({@link #defaultLength(double, EquipmentShape.Service)}).
+     */
+    @Override
+    public String sizeRow(EquipmentShape.Service service) {
+        return service == EquipmentShape.Service.STEAM_GENERATOR ? "kettle_shell" : sizeRow();
+    }
+
+    @Override
+    public String sizeText(double size, EquipmentShape.Service service) {
+        return service == EquipmentShape.Service.STEAM_GENERATOR ? size(UnitRatings.kettleShell(size)) : sizeText(size);
+    }
+
+    @Override
+    public String lengthRow(EquipmentShape.Service service) {
+        return service == EquipmentShape.Service.STEAM_GENERATOR ? null : lengthRow();
+    }
+
+    @Override
+    public boolean fixedProportions(EquipmentShape.Service service) {
+        return service == EquipmentShape.Service.STEAM_GENERATOR || fixedProportions();
+    }
+
+    /** The steam kettle's tubes, m: 3.1 shells, whole metres, within the range: 3, 4, 5, 7, 8, 9 and 10 m over the seven shells. */
+    @Override
+    public int defaultLength(double size, EquipmentShape.Service service) {
+        if (service != EquipmentShape.Service.STEAM_GENERATOR) return defaultLength(size);
+        return Math.clamp((int) Math.ceil(STEAM_TUBES_PER_SHELL * UnitRatings.kettleShell(size) - 1e-9), minLength(size), maxLength(size));
+    }
+
+    /** A steam kettle's tubes per metre of its shell's diameter (D1). */
+    static final double STEAM_TUBES_PER_SHELL = 3.1;
+
     @Override
     public Line held(EquipmentShape shape) {
         double d = shape.diameter();

@@ -1188,20 +1188,36 @@ public record EquipmentShape(Kind kind, double diameter, double tangentLength, O
 
     /**
      * Design volume of the smooth vessel, m³: the cylinder plus two 2:1 heads of π D³/24 each; a floating-roof tank's
-     * cylinder up to its fill height, π D²/4 · H, and a sphere's π D³/6. Supports and nozzles hold no volume.
+     * cylinder up to its fill height, π D²/4 · H, and a sphere's π D³/6. Supports and nozzles hold no volume. A shell boiler's
+     * shell is a flat-ended cylinder with its furnace and tubes inside ({@link #shellBoilerDrum}); a kettle in steam service
+     * its drum with its bundle inside ({@link HeatSides#kettleDrum}), in reboiler service its pool without ({@link HeatSides#kettleShell}).
      */
     public com.wormzjl.icheme.science.fluid.network.VesselGeometry fluidGeometry() {
         if(kind.coolingTower())return com.wormzjl.icheme.science.fluid.network.VesselGeometry.prism(coolingTower().basinVolume(),com.wormzjl.icheme.science.fluid.network.CoolingTower.BASIN_DEPTH);
-        if(kind==Kind.KETTLE)return HeatSides.kettleShell(diameter,tangentLength);
+        if(kind==Kind.KETTLE)return steamService()?HeatSides.kettleDrum(diameter,tangentLength):HeatSides.kettleShell(diameter,tangentLength);
+        if(kind==Kind.SHELL_BOILER)return shellBoilerDrum(diameter,tangentLength);
         // A fluid converter's process vessel (batch 2026-11-12-fluid-conversion): an upright cylinder of its shell's height.
         if(kind.converter())return com.wormzjl.icheme.science.fluid.network.VesselGeometry.round(com.wormzjl.icheme.science.fluid.network.VesselGeometry.Form.CYLINDER,diameter,tangentLength,0,0);
         var form=kind==Kind.TANK?com.wormzjl.icheme.science.fluid.network.VesselGeometry.Form.CYLINDER:kind==Kind.SPHERE?com.wormzjl.icheme.science.fluid.network.VesselGeometry.Form.SPHERE:orientation.horizontal()?com.wormzjl.icheme.science.fluid.network.VesselGeometry.Form.HORIZONTAL_DRUM:com.wormzjl.icheme.science.fluid.network.VesselGeometry.Form.VERTICAL_DRUM;
         var b=bootPlace();return com.wormzjl.icheme.science.fluid.network.VesselGeometry.round(form,diameter,kind==Kind.TANK?fillHeight():kind==Kind.SPHERE?0:tangentLength,b==null?0:b.diameter(),b==null?0:b.length()).withDemister(demister);
     }
 
+    /**
+     * The top of a fire-tube shell boiler's internals, a share of its diameter, and the share of the shell's volume they take
+     * below it (batch 2026-12-09-boiler-revision, plan 2.1): the furnace, the reversal chamber and the tube passes take 0.42 of
+     * the cylinder (the datasheets flood 0.55 to 0.62 of it), all under 0.75 D, so 0.522 of the section there. The normal level
+     * 0.83 D then holds 0.467 of the cylinder as water and leaves 19 % of the flooded volume as steam space.
+     */
+    public static final double BOILER_INTERNALS_TOP=.75,BOILER_INTERNALS_SHARE=.522;
+    /** A shell boiler's water side, {@code diameter} by {@code length} m: a flat-ended cylinder with its internals' band (D3). */
+    public static com.wormzjl.icheme.science.fluid.network.VesselGeometry shellBoilerDrum(double diameter,double length) {
+        return com.wormzjl.icheme.science.fluid.network.VesselGeometry.round(com.wormzjl.icheme.science.fluid.network.VesselGeometry.Form.HORIZONTAL_CYLINDER,diameter,length,0,0)
+                .withInternals(0,BOILER_INTERNALS_TOP*diameter,BOILER_INTERNALS_SHARE);
+    }
+
     public double volume() {
         if (kind.coolingTower()) return coolingTower().basinVolume();
-        if (kind == Kind.KETTLE) return fluidGeometry().capacity();
+        if (kind == Kind.KETTLE || kind == Kind.SHELL_BOILER) return fluidGeometry().capacity();
         if (kind.converter()) return ConverterDesign.volume(diameter, tangentLength);
         if (kind == Kind.TANK) return Math.PI * diameter * diameter / 4 * fillHeight();
         if (kind == Kind.SPHERE) return Math.PI * diameter * diameter * diameter / 6;
