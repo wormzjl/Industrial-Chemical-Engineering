@@ -185,6 +185,11 @@ public final class Column {
     public static final int BOX = 46, WIDGET = 18, BUTTON_GAP = 4;
     /** A group: its rows' inset from the frame, its plate's height over the plate's lines, the gap under the frame. */
     public static final int INSET = 4, PLATE_PAD = 4, GROUP_GAP = 4;
+    /**
+     * The gap over a label that stands above its box when the row just before it has its label beside its box, so the
+     * label above does not read as that label's next line.
+     */
+    public static final int ABOVE_GAP = 4;
 
     /** A group's plate height for {@code lines} lines of title. */
     public static int plate(int lines) {
@@ -314,8 +319,9 @@ public final class Column {
      * Places {@code rows} into {@code out}, a group before its own rows; returns the bottom. Each entry, meter and setting
      * stands beside its box where its label fits there in two lines, words whole ({@link #beside}), else above its box,
      * whatever the other rows of its group do (owner, 2026-12-09: "Put text in 2 lines when you can, this applies to all
-     * gui"). Every box has one width and one place in its row, so boxes and units stand in line down the column whatever
-     * the rows hold.
+     * gui"). A label above its box right after a row whose label stands beside its box starts {@link #ABOVE_GAP} lower.
+     * Every box has one width and one place in its row, so boxes and units stand in line down the column whatever the
+     * rows hold.
      */
     private static int place(List<? extends Row> rows, int x, int y, int w, Measure m, Metrics h, UnitSuffix units, List<Placed> out) {
         // A group's gauges: their bars start after the widest gauge label (-1: every gauge label above its bar).
@@ -333,6 +339,8 @@ public final class Column {
                 out.set(index, new Placed(g, new Rect(x, at, w, bottom + GROUP_GAP - at), Map.of(), title, title.size(), g.hint()));
                 at = bottom + GROUP_GAP;
             } else {
+                if (labelled(row) && !beside(label(row), unit(row), share(row, w, units.width()), m, units) && !out.isEmpty()
+                        && out.getLast() != null && labelled(out.getLast().row()) && besideItsBox(out.getLast())) at += ABOVE_GAP;
                 var p = row instanceof Gauge g ? gauge(g, x, at, w, m, h, gauge, units) : place(row, x, at, w, m, h, units);
                 out.add(p);
                 at = p.rect().bottom();
@@ -350,6 +358,11 @@ public final class Column {
         }
         int width = Math.max(UNIT, Math.min(group.suffixWidth(), boxX(w, 0) - reserve));
         return new UnitSuffix(width, group.wrapUnits());
+    }
+
+    /** Whether a placed entry's, meter's or setting's label stands beside its box (its box on the row's first line). */
+    private static boolean besideItsBox(Placed p) {
+        return p.slots().values().iterator().next().y() == p.rect().y();
     }
 
     /** Whether {@code row} is a labelled box: an entry, a meter or a setting. */

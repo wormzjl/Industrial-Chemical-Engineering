@@ -308,8 +308,19 @@ class KitLayoutTest {
             var second = above.rows().get(1);
             assertEquals(boxX, second.slots().get("p").x(), "the boxes in line");
             assertTrue(second.slots().get("p").y() > second.rect().y(), other + ": above its box");
+            assertEquals(24 + Column.ABOVE_GAP, second.rect().y(), other + ": a gap after the label beside its box, so it reads as a label of its own");
             for (var t : second.texts()) assertTrue(M.width(t) <= 150, "wrapped to the row: " + t);
         }
+
+        // The gap stands only between a label beside its box and a label above the next box: none over the first row, none
+        // between two labels above.
+        var two_above = Column.place(List.of(new Column.Field("a", "Interconnection limit", "", null), new Column.Field("b", "Interconnection limit", "", null),
+                new Column.Field("t", "Set point", "C", null)), 0, 0, 150, M);
+        assertEquals(0, two_above.rows().get(0).rect().y(), "no gap over the first row");
+        assertEquals(two_above.rows().get(0).rect().bottom(), two_above.rows().get(1).rect().y(), "no gap between two labels above");
+        assertEquals(two_above.rows().get(1).rect().bottom(), two_above.rows().get(2).rect().y(), "no gap over a label beside");
+        var after = Column.place(List.of(new Column.Group("G", null, List.of(new Column.Field("w", "Interconnection limit", "", null)))), 0, 0, 150, M);
+        assertEquals(after.rows().get(0).rect().y() + Column.plate(1) + 2, after.rows().get(1).rect().y(), "no gap under a plate");
 
         // Each group decides alone: a group of labels above leaves its neighbour's beside.
         var groups = Column.place(List.of(new Column.Group("A", null, List.of(new Column.Field("w", "Interconnection limit", "", null))),

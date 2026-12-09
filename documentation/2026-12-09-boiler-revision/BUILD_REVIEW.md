@@ -71,34 +71,20 @@ Not fixed by layout, and why:
   "Temperature". The calculator's three fixed columns leave 124 px each, and the steppers take 32 px of the share.
 - Overviews at 464 by 254: the readings pane. See the open choice below.
 
-Open to the owner: the overview readings pane width at 464 by 254. Stepped widths, with the boiler labels still above
-at each:
+Owner's choice (2026-12-09): A. The overview readings pane stays at 152 px, and the 170 px option is dropped. At
+464 by 254 the boiler's long labels (Drum pressure set, Dissolved solids target, Drum temperature, High pressure alarm,
+Metal temperature, Conductivity, Corrosion allowance left) stand above their boxes. That is what the per-label rule
+gives at this pane width.
 
-| Readings pane | Boiler labels above |
-|---|---|
-| 152 px (built) | Drum pressure set, Dissolved solids target, Drum temperature, High pressure alarm, Metal temperature, Conductivity, Corrosion allowance left |
-| 158 px | 8 labels across the boiler and drum sheets |
-| 162 and 164 px | Drum pressure set, High pressure alarm, Corrosion allowance left, Oil in aqueous phase |
-| 166 px | High pressure alarm, Corrosion allowance left |
-| 168 px | High pressure alarm |
-| 170 px | none |
-
-At 170 px, design-size above-labels across every overview family drop from 85 to 12. The composition card narrows
-from 172 to 154 px:
-
-- its component table stacks (each name on its own line, the values under it);
-- the "Whole stream" and "Vapor" pills stack;
-- a long phase pill wraps;
-- `VesselOverviewTest.compositionGetsTheLargestPaneAndCompactControlsDoNotCoverIt` fails, because that rule requires
-  the composition card to be wider than the readings pane.
-
-Not committed. The change is in `tmp/gui-two-line-labels/option-b-readings-170.patch`; renders are in
-`exp-170-all/` and `furnace-compare.png`. Until the owner chooses, the done item "the boiler page's Controls and Drum
-labels beside their boxes" is met only for "Delivery pressure" and "Firing limit" at 464 by 254.
-
-Seen on the renders: a label above its box directly under a two-line label beside the box reads like a third line
-of that label (boiler "Drum pressure set" under "Delivery pressure"; exchanger design "Support" under "Tube length").
-A small lead gap above a label that stands above its box would separate them. This is not built.
+A label above its box directly under a two-line label beside its box read like a third line of that label (boiler
+"Drum pressure set" under "Delivery pressure"; exchanger design "Support" under "Tube length"). Built on the owner's
+word: `Column.ABOVE_GAP`, 4 px. A label that stands above its box starts 4 px lower when the row just before it
+has its label beside its box. There is no gap over a group's first row, between two labels above, or over a label
+beside. The decision rests only on the labels and the width, so no widget moves as values change.
+`KitLayoutTest.aLabelStandsBesideItsBoxInTwoLinesElseAboveItAlone` holds the gap and the three cases without it.
+Renders: `tmp/gui-two-line-labels/after-gap/` (the boiler page and the firing furnace, 464 by 254 and 304 by 224, both
+themes). Tests (`select --since d04f6bf55`, 319 PICK filters, no FULL): test 1366, holdGates 42, equipmentGates 31,
+0 failures.
 
 ### Gates
 
@@ -128,4 +114,5 @@ and units stand in line on every sheet looked at.
 ### Commits
 
 - `491f4373a` GUI kit: each label beside its box in two lines where it fits, ratio units broken at the slash.
-- The documents commit that follows it.
+- `5f886f56a`, `d04f6bf55` documents: the sweep, the pane width options.
+- The gap commit: `Column.ABOVE_GAP`, its gate, this record.
