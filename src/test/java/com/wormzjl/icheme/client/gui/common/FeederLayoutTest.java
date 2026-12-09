@@ -44,6 +44,8 @@ class FeederLayoutTest {
         for (int i = 0; i < 3; i++) assertTrue(inside(FeederLayout.lamp(i), FeederLayout.FUEL_GROUP) && FeederLayout.lamp(i).y() >= FeederLayout.fuel(i).bottom(), "lamp " + i);
         assertTrue(FeederLayout.FUEL_GROUP.right() < FeederLayout.ASH_GROUP.x() && FeederLayout.ASH_GROUP.right() < FeederLayout.READINGS_X, "groups side by side");
         assertTrue(FeederLayout.BURNING_Y >= FeederLayout.FUEL_GROUP.bottom() && FeederLayout.BURNING_Y + 11 + 20 <= FeederLayout.INVENTORY, "the burning item's lines under the groups");
+        assertTrue(FeederLayout.BURNING_LINES >= 3 && FeederLayout.BURNING_Y + 11 + 10 * FeederLayout.BURNING_LINES <= FeederLayout.INVENTORY,
+                "a long item name wraps into the lines above the inventory's label: " + FeederLayout.BURNING_LINES);
     }
 
     /**

@@ -424,7 +424,8 @@ public final class EquipmentShellBlockEntity extends ModelledBlockEntity impleme
      * and before the unit registers.
      */
     public net.neoforged.neoforge.items.@Nullable IItemHandler items(@Nullable net.minecraft.core.Direction side) {
-        if (shape == null || side == null || !(level instanceof ServerLevel server)) return null;
+        // Only a solid fire has item ports: every other equipment cell answers before any geometry.
+        if (shape == null || side == null || !solidFire(shape) || !(level instanceof ServerLevel server)) return null;
         boolean inlet = faces(ShapeRasterizer.itemInlet(shape), side);
         if (!inlet && !faces(ShapeRasterizer.ashOutlet(shape), side)) return null;
         var world = FluidWorldAuthority.find(server.getServer()).orElse(null);
@@ -456,7 +457,7 @@ public final class EquipmentShellBlockEntity extends ModelledBlockEntity impleme
 
     /** Server: the structure's item port cells look their capabilities up again (a registration or a bind changed them). */
     public void invalidateItemPorts() {
-        if (shape == null || level == null || level.isClientSide()) return;
+        if (shape == null || level == null || level.isClientSide() || !solidFire(shape)) return;
         var origin = origin();
         if (origin == null) return;
         for (var port : new ShapeRasterizer.ItemPort[]{ShapeRasterizer.itemInlet(shape), ShapeRasterizer.ashOutlet(shape)})

@@ -152,7 +152,7 @@ public final class FeederScreen extends AbstractContainerScreen<FeederMenu> {
             skin.text(canvas, tr("feeder.burning"), FeederLayout.BURNING_X, FeederLayout.BURNING_Y, Palette.MUTED);
             int width = FeederLayout.ASH_GROUP.right() - FeederLayout.BURNING_X;
             var lines = m.wrap(burning, width);
-            for (int i = 0; i < Math.min(2, lines.size()); i++)
+            for (int i = 0; i < Math.min(FeederLayout.BURNING_LINES, lines.size()); i++)
                 skin.text(canvas, lines.get(i), FeederLayout.BURNING_X, FeederLayout.BURNING_Y + 11 + 10 * i, Palette.TEXT);
             skin.text(canvas, tr("feeder.inventory"), FeederLayout.BURNING_X, FeederLayout.INVENTORY, Palette.MUTED);
             door.place(FeederLayout.rows(FeederLayout.input(view), FeederScreen::fluid), m);

@@ -33,8 +33,8 @@ public final class FeederLayout {
             ASH_GROUP = new Rect(FeederGeometry.ASH_X, TOP, FeederGeometry.GROUP_WIDTH_ASH, FeederGeometry.GROUP_HEIGHT);
     /** The readings' column: right of the Ash group to 10 px from the door's right. */
     public static final int READINGS_X = ASH_GROUP.right() + 6, READINGS_WIDTH = WIDTH - 10 - READINGS_X;
-    /** The burning item's two lines, under the slot groups. */
-    public static final int BURNING_X = 12, BURNING_Y = TOP + 48;
+    /** The burning item's label and name, under the slot groups; the name wraps into the lines left above the inventory's label. */
+    public static final int BURNING_X = 12, BURNING_Y = TOP + 48, BURNING_LINES = (INVENTORY - BURNING_Y - 11) / 10;
 
     /** The inventory's label, grid and hotbar: the tour's stop on the player's items. */
     public static Rect inventoryArea() {

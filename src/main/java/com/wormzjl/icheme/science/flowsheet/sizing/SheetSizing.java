@@ -224,8 +224,7 @@ public final class SheetSizing {
             var source = units.get(block);
             // A kettle in steam service by its door builds as one (plan 3.10): its shell a boiler unit, not a reboiler.
             // So does a column's pumparound kettle (plan 3.5, WP6): the pumparound in its tubes, its shell a boiler unit.
-            if (shape.kind() == EquipmentShape.Kind.KETTLE && (member.isEmpty() && source != null && Sizing.steamService(source.params())
-                    || pumparoundKettle(source, member, sized.units().get(block))))
+            if (shape.kind() == EquipmentShape.Kind.KETTLE && steamKettle(source, member, sized.units().get(block)))
                 shape = shape.withService(EquipmentShape.Service.STEAM_GENERATOR);
             // A shell boiler builds with its door's heater (WP4); a door the run refused builds the grate.
             if (shape.kind() == EquipmentShape.Kind.SHELL_BOILER && source != null) {
@@ -248,6 +247,22 @@ public final class SheetSizing {
     }
 
     /** Whether member {@code member} of {@code source} is the cooler of one of its column's pumparounds that a kettle cools (WP6). */
+    /**
+     * Whether sized unit {@code id} of {@code sheet} is a kettle that builds in steam service: one whose door puts it there,
+     * or a column's pumparound kettle ({@code sized} the run's sizing, null where there is none).
+     */
+    public static boolean steamKettle(Flowsheet sheet, @Nullable Sized sized, String id) {
+        int slash = id.indexOf('/');
+        String block = slash < 0 ? id : id.substring(0, slash), member = slash < 0 ? "" : id.substring(slash + 1);
+        Flowsheet.Unit source = null;
+        for (var unit : sheet.units()) if (unit.id().equals(block)) source = unit;
+        return steamKettle(source, member, sized == null ? null : sized.units().get(block));
+    }
+
+    private static boolean steamKettle(@Nullable Flowsheet.Unit source, String member, @Nullable SizedUnit block) {
+        return member.isEmpty() && source != null && Sizing.steamService(source.params()) || pumparoundKettle(source, member, block);
+    }
+
     static boolean pumparoundKettle(@Nullable Flowsheet.Unit source, String member, @Nullable SizedUnit block) {
         if (source == null || member.isEmpty() || block == null || !(block.size() instanceof ColumnSizing.Size)) return false;
         for (var pumparound : ColumnDoor.of(source.params()).pumparounds())
