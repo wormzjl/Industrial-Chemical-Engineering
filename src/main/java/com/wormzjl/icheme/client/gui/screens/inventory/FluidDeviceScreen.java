@@ -196,6 +196,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         if (furnace()) return FurnaceOverview.layout(imageWidth, imageHeight);
         if (coolingOverview != null) return CoolingOverview.layout(imageWidth, imageHeight);
         if (processOverview != null && processOverview.isRotating()) return RotatingOverview.layout(imageWidth, imageHeight);
+        if (boilerFigure()) return VesselOverview.boiler(imageWidth, imageHeight);
         return boundaryKind == null ? VesselOverview.layout(imageWidth, imageHeight) : BoundaryOverview.layout(imageWidth, imageHeight);
     }
     private boolean overviewReadingsShown() { return !overviewLayout().compact() || overviewShowReadings; }

@@ -14,7 +14,11 @@ public final class VesselOverview {
     private static final int GAP = 5;
     private static final int READINGS_WIDTH = 152, COMPACT_READINGS_WIDTH = 124;
     static final int FIGURE_WIDTH = 114;
-    private static final int WIDE_MINIMUM = 2 * (EDGE + GAP + READINGS_WIDTH) + FIGURE_WIDTH + 1;
+    /**
+     * A shell boiler's and a steam kettle's figure, px (batch 2026-12-09-boiler-revision, D5, decision B): the elevation is
+     * long and low, and the composition's compact form takes the 18 px it gives up at 464 px.
+     */
+    static final int BOILER_FIGURE_WIDTH = 132;
     /** Fits full-size unit fragments such as kmol and /min. */
     private static final int UNIT_WIDTH = 24;
 
@@ -34,6 +38,11 @@ public final class VesselOverview {
         return layout(width, height, FIGURE_WIDTH);
     }
 
+    /** A shell boiler's or a steam kettle's Overview: its wider figure ({@link #BOILER_FIGURE_WIDTH}). */
+    public static Layout boiler(int width, int height) {
+        return layout(width, height, BOILER_FIGURE_WIDTH);
+    }
+
     static Layout layout(int width, int height, int figureBaseWidth) {
         return layout(width, height, figureBaseWidth, COMPACT_READINGS_WIDTH);
     }
@@ -41,7 +50,7 @@ public final class VesselOverview {
     static Layout layout(int width, int height, int figureBaseWidth, int compactReadingsWidth) {
         int bottom = Math.max(BODY_TOP, height - 51);
         int bodyHeight = bottom - BODY_TOP;
-        if (width < WIDE_MINIMUM) {
+        if (width < 2 * (EDGE + GAP + READINGS_WIDTH) + figureBaseWidth + 1) {
             var side = new Rect(EDGE, BODY_TOP + 18, compactReadingsWidth, Math.max(0, bodyHeight - 18));
             var composition = new Rect(side.right() + GAP, BODY_TOP, width - side.right() - GAP - EDGE, bodyHeight);
             int tabGap = 3;

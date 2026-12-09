@@ -149,24 +149,20 @@ public final class BoilerOverviewData {
         String set = page == null ? "—" : u.number(page.levelSet()) + " m";
         double station = elevation.station(), bottom = elevation.bottom(), d = elevation.diameter();
         var instruments = new ArrayList<BoilerFigure.Instrument>();
+        // Each hover leads with its tag: at page scale the tag may not fit beside its bubble.
         instruments.add(new BoilerFigure.Instrument("pt", texts.get(KEY + "pt"), station, bottom + d, Way.UP,
-                List.of(texts.get(KEY + "pt.hint"), pressure)));
+                List.of(texts.get(KEY + "pt"), texts.get(KEY + "pt.hint"), pressure)));
         double levelAt = page == null ? .8 * d : page.levelSet();
         instruments.add(new BoilerFigure.Instrument("lt", texts.get(KEY + "lt"), station, bottom + levelAt, Way.FRONT,
-                List.of(texts.get(KEY + "lt.hint"), texts.get(KEY + "level", level, set))));
-        var shell = elevation.piece(BoilerElevation.Kind.SHELL);
-        // The temperature in the water: a shell boiler's at the rear plate, a kettle's between its cone and the station, clear of the weir.
-        boolean rear = kind == BoilerFigure.Kind.SHELL_BOILER;
-        instruments.add(new BoilerFigure.Instrument("tt", texts.get(KEY + "tt"), rear ? shell.z1() - .4 : (shell.z0() + station) / 2,
-                bottom + .3 * d, rear ? Way.REAR : Way.FRONT,
-                List.of(texts.get(KEY + "tt.hint"), temperature)));
+                List.of(texts.get(KEY + "lt"), texts.get(KEY + "lt.hint"), texts.get(KEY + "level", level, set))));
+        // No temperature probe: the drum's water is at saturation at its pressure, and the composition pane gives it.
 
         Double relieving = page == null ? null : relieving(page);
         boolean lifting = relieving != null && relieving > 0;
         BoilerFigure.Relief relief = null;
         String reliefSetText = trim(u.pressure(reliefSet)) + " " + p;
         if (reliefSet > 0 && Double.isFinite(elevation.relief())) {
-            var tip = new ArrayList<>(List.of(texts.get(KEY + "psv.hint", reliefSetText)));
+            var tip = new ArrayList<>(List.of(texts.get(KEY + "psv"), texts.get(KEY + "psv.hint", reliefSetText)));
             if (lifting) tip.add(texts.get(KEY + "relieving", u.flow(relieving) + " " + u.flowSymbol()));
             relief = new BoilerFigure.Relief(texts.get(KEY + "psv"), elevation.relief(), lifting, tip);
         }
@@ -174,11 +170,9 @@ public final class BoilerOverviewData {
         var readouts = new ArrayList<BoilerFigure.Readout>();
         if (page == null) readouts.add(new BoilerFigure.Readout(texts.get(KEY + "waiting"), Palette.MUTED));
         else {
-            if (lifting) readouts.add(new BoilerFigure.Readout(texts.get(KEY + "readout.relieving", u.flow(relieving) + " " + u.flowSymbol()), Palette.WARN));
+            // Two readouts at most; the safety valve's set and its lift are its tag's colour and its hover.
             readouts.add(new BoilerFigure.Readout(texts.get(KEY + "readout.pt", pressure), Palette.TEXT));
             readouts.add(new BoilerFigure.Readout(texts.get(KEY + "readout.lt", level, set), Palette.TEXT));
-            readouts.add(new BoilerFigure.Readout(texts.get(KEY + "readout.tt", temperature), Palette.TEXT));
-            if (relief != null) readouts.add(new BoilerFigure.Readout(texts.get(KEY + "readout.psv", reliefSetText), Palette.MUTED));
         }
 
         var supply = page == null ? null : page.supply();

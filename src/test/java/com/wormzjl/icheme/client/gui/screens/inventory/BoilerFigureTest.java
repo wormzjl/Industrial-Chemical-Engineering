@@ -120,7 +120,7 @@ class BoilerFigureTest {
 
     /** The figure's glass at a window: the Overview's figure pane inside its well's rim. */
     private static Rect glass(int width, int height) {
-        var pane = VesselOverview.layout(width, height).figure();
+        var pane = VesselOverview.boiler(width, height).figure();
         return new Rect(pane.x() + 2, pane.y() + 2, pane.w() - 4, pane.h() - 4);
     }
 
@@ -166,6 +166,9 @@ class BoilerFigureTest {
                 if (input.relief() != null) allowed.add(input.relief().tag());
                 allowed.add(input.texts().steam());
                 allowed.add(input.texts().water());
+                assertTrue(input.readouts().size() <= 2, "two readouts at most");
+                assertTrue(input.instruments().stream().noneMatch(i -> i.tag().startsWith("TT")), "no temperature probe");
+                String joined = String.join(BoilerFigure.JOIN, input.readouts().stream().map(BoilerFigure.Readout::text).toList());
                 for (int width = 304; width <= 790; width += 7) {
                     for (int height : heights) {
                         var area = glass(width, height);
@@ -177,15 +180,17 @@ class BoilerFigureTest {
                             String text = drawn.texts().get(i);
                             var box = drawn.boxes().get(i);
                             assertTrue(box.inside(area), where + ": " + text + " outside the glass");
-                            boolean known = allowed.contains(text) || input.readouts().stream().anyMatch(r -> whole(text, r.text()));
+                            boolean known = allowed.contains(text) || text.equals(joined) || input.readouts().stream().anyMatch(r -> whole(text, r.text()));
                             assertTrue(known, where + ": a cut text " + text);
                             for (int j = 0; j < i; j++)
                                 assertFalse(box.overlaps(drawn.boxes().get(j)), where + ": " + text + " over " + drawn.texts().get(j));
                         }
                         // The readouts give way from the last: a shown readout's every line, and every earlier readout shown.
                         boolean gap = false;
+                        var lines = new ArrayList<String>();
+                        for (var t : drawn.texts()) if (!allowed.contains(t)) lines.addAll(List.of(t.split(BoilerFigure.JOIN)));
                         for (var readout : input.readouts()) {
-                            boolean shown = drawn.texts().stream().anyMatch(t -> !allowed.contains(t) && whole(t, readout.text()));
+                            boolean shown = lines.stream().anyMatch(t -> whole(t, readout.text()));
                             if (shown) assertFalse(gap, where + ": " + readout.text() + " shown after one left out, of " + input.readouts() + " drawn " + drawn.texts());
                             else gap = true;
                         }
@@ -245,6 +250,11 @@ class BoilerFigureTest {
         for (var port : overview.figure().ports())
             assertTrue(overview.sources().stream().anyMatch(s -> s.nozzle().equals(port.key())), port.key());
         assertEquals("PT-1 10.17 bar", overview.figure().readouts().getFirst().text());
+        assertEquals(2, overview.figure().readouts().size());
+        // The fittings' detail only where the shell is drawn tall enough: the page-scale figure shows bow ties alone.
+        var input = overview.figure();
+        assertFalse(BoilerFigure.layout(glass(464, 254), input, FONT).detailed());
+        assertTrue(BoilerFigure.layout(glass(720, 900), input, FONT).detailed());
         assertEquals("10.17", BoilerOverviewData.trim("10.170000"));
         assertEquals("180", BoilerOverviewData.trim("180.0"));
         assertEquals("1500", BoilerOverviewData.trim("1500"));

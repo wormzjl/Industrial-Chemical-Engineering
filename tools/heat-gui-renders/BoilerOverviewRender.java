@@ -162,7 +162,7 @@ final class BoilerOverviewRender {
         d.status(c.state() == State.WAITING ? "WAITING: the unit's first cycle" : "Running", c.state() == State.WAITING ? Palette.MUTED : Palette.ACCENT);
         if (c.canEdit()) d.footer(2, "Close", "Apply", "Mole", "°C", "bar", "/h");
         else d.footer(1, "Close", "Mole", "°C", "bar", "/h");
-        var places = VesselOverview.layout(d.w, d.h);
+        var places = VesselOverview.boiler(d.w, d.h);
         if (places.compact()) {
             EquipmentOverviewPrototypes.tab(d, places.vesselTab(), t.get("overview.vessel"), true);
             EquipmentOverviewPrototypes.tab(d, places.readingsTab(), t.get("device_group.readings"), false);

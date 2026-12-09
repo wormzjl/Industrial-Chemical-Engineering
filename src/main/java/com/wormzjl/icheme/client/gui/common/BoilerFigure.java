@@ -7,7 +7,6 @@ import com.wormzjl.icheme.client.gui.common.kit.Rect;
 import com.wormzjl.icheme.science.equipment.BoilerElevation;
 import com.wormzjl.icheme.science.equipment.BoilerElevation.Piece;
 import java.util.ArrayList;
-import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import org.jetbrains.annotations.Nullable;
@@ -16,7 +15,7 @@ import org.jetbrains.annotations.Nullable;
  * A shell boiler's or a steam kettle's Overview figure (batch 2026-12-09-boiler-revision, D5): its side elevation as its design
  * places it ({@link BoilerElevation}), cut away to show the water to its level, the level set's mark and the steam above, the
  * furnace and tube passes or the kettle's bundle and weir; its nozzles with their valves and captions, the safety valve, the
- * PT-1, LT-1 and TT-1 instruments and the readouts under the drawing. No Minecraft classes: the screen, the gates and the
+ * PT-1 and LT-1 instruments and the readouts under the drawing. No Minecraft classes: the screen, the gates and the
  * render tool place the same layout.
  */
 public final class BoilerFigure {
@@ -27,7 +26,14 @@ public final class BoilerFigure {
     private static final int HIT = 4;
     /** The least drawing height, px: under it the readouts give way, and under a shell this tall nothing is drawn. */
     private static final int MIN_DRAWING = 40, MIN_SHELL = 8;
-    private static final int MARGIN = 3;
+    private static final int MARGIN = 3, LABEL_GAP = 5;
+    /**
+     * The least shell height for the fittings' detail, px: under it a valve is its bow tie alone (no actuator, handwheel or
+     * second fuel valve), so the page-scale figure reads as the boiler and not its glyphs.
+     */
+    public static final int DETAIL_SHELL = 48;
+    /** Between two readouts joined on one line. */
+    public static final String JOIN = "   ";
 
     public enum Kind { SHELL_BOILER, KETTLE }
 
@@ -116,9 +122,11 @@ public final class BoilerFigure {
         private final @Nullable Rect relief;
         private final List<Label> labels;
         private final List<Zone> zones;
+        private final List<int[]> leaders;
+        private final boolean detailed;
 
         private Layout(Rect area, Input input, @Nullable Frame frame, List<PlacedPort> ports, List<PlacedInstrument> instruments,
-                       @Nullable Rect relief, List<Label> labels, List<Zone> zones) {
+                       @Nullable Rect relief, List<Label> labels, List<Zone> zones, List<int[]> leaders, boolean detailed) {
             this.area = area;
             this.input = input;
             this.frame = frame;
@@ -127,7 +135,15 @@ public final class BoilerFigure {
             this.relief = relief;
             this.labels = List.copyOf(labels);
             this.zones = List.copyOf(zones);
+            this.leaders = List.copyOf(leaders);
+            this.detailed = detailed;
         }
+
+        /** Whether the fittings are drawn in their detail ({@link #DETAIL_SHELL}). */
+        public boolean detailed() { return detailed; }
+
+        /** The captions' leader lines, each {x0, y0, x1, y1, x2, y2}: from the nozzle's tip to its caption. */
+        public List<int[]> leaders() { return leaders; }
 
         public Rect area() { return area; }
 
@@ -186,15 +202,17 @@ public final class BoilerFigure {
     private BoilerFigure() {}
 
     /**
-     * The figure in {@code area}: one caption row over the drawing, or two where one row leaves a top caption out and two
-     * place more of them.
+     * The figure in {@code area}: one caption row over the drawing, or two where one row leaves a top caption out, two
+     * place more of them, and the drawing keeps four fifths of its scale.
      */
     public static Layout layout(Rect area, Input input, Measure measure) {
         var one = layout(area, input, measure, 1);
         long wanted = input.ports().stream().filter(p -> !p.caption().isBlank()).count();
         if (captions(one) == wanted) return one;
         var two = layout(area, input, measure, 2);
-        return captions(two) > captions(one) ? two : one;
+        // The second row only where the drawing keeps most of its size: a caption left out is in the nozzle's hover.
+        boolean kept = one.frame == null || two.frame != null && two.frame.scale() >= .8 * one.frame.scale();
+        return kept && captions(two) > captions(one) ? two : one;
     }
 
     private static long captions(Layout layout) {
@@ -211,7 +229,8 @@ public final class BoilerFigure {
         // The readouts under the drawing, the last first to give way where the drawing would get too short.
         int width = area.w() - 2 * MARGIN;
         var footer = new ArrayList<List<String>>();
-        for (var readout : input.readouts()) {
+        var readouts = joined(input.readouts(), measure, width);
+        for (var readout : readouts) {
             var lines = measure.wrap(readout.text(), width);
             boolean whole = lines.stream().allMatch(line -> measure.width(line) <= width)
                     && String.join(" ", lines).equals(readout.text().trim());
@@ -236,8 +255,8 @@ public final class BoilerFigure {
         int sideRoom = HIT + 1;
         double scale = Math.min((drawing.w() - 2.0 * sideRoom) / (zMax - zMin), (drawing.h() - 2.0 * HIT - 2) / yMax);
         if (!(scale * e.diameter() >= MIN_SHELL) || drawing.h() <= 0) {
-            placeFooter(labels, input, footer, shown, area.bottom() - MARGIN - footerHeight + 1, area, measure);
-            return new Layout(area, input, null, List.of(), List.of(), null, labels, List.of());
+            placeFooter(labels, readouts, footer, shown, area.bottom() - MARGIN - footerHeight + 1, area, measure);
+            return new Layout(area, input, null, List.of(), List.of(), null, labels, List.of(), List.of(), false);
         }
         // A glass taller than the drawing needs: the lanes, the drawing and the readouts as one block in its middle.
         int needed = (int) Math.round(yMax * scale) + 2 * HIT + 2;
@@ -245,11 +264,12 @@ public final class BoilerFigure {
             int spare = drawing.h() - needed;
             drawing = new Rect(drawing.x(), drawing.y() + spare / 2, drawing.w(), needed);
         }
-        placeFooter(labels, input, footer, shown, drawing.bottom() + (down ? lane : 0) + 1, area, measure);
+        placeFooter(labels, readouts, footer, shown, drawing.bottom() + (down ? lane : 0) + 1, area, measure);
         int left = drawing.x() + (drawing.w() - (int) Math.round((zMax - zMin) * scale)) / 2;
         int ground = drawing.bottom() - HIT - 1 - (drawing.h() - 2 * HIT - 2 - (int) Math.round(yMax * scale)) / 2;
         var frame = new Frame(zMin, scale, left, ground);
         int stackCut = frame.y(yMax);
+        boolean detailed = scale * e.diameter() >= DETAIL_SHELL;
 
         var ports = new ArrayList<PlacedPort>();
         for (var port : input.ports()) ports.add(place(port, frame, drawing, stackCut));
@@ -263,22 +283,43 @@ public final class BoilerFigure {
 
         // The captions: the top ports' over the drawing, the others under it; each where it is whole, inside the glass, clear
         // of every placed text and hit box; one that finds no place is left to the hover.
-        var hits = new ArrayList<Rect>(steel(frame, e, ports, instruments));
+        var hits = new ArrayList<Rect>(steel(frame, e, ports, instruments, detailed));
         for (var p : ports) hits.add(p.hitBox());
         for (var p : instruments) hits.add(p.hitBox());
         if (relief != null) hits.add(relief);
-        for (var p : ports) {
+        // Each caption at its nozzle: over (or under) its tip, else beside its line at the tip; else in the lane near it, with
+        // a leader to the tip. The shorter captions choose first, so "Steam" sits over its riser and "Feed water" beside its own.
+        var leaders = new ArrayList<int[]>();
+        var byWidth = new ArrayList<>(ports);
+        byWidth.sort(java.util.Comparator.comparingInt(p -> measure.width(p.port().caption())));
+        for (var p : byWidth) {
             String text = p.port().caption();
             if (text.isBlank()) continue;
             int w = measure.width(text), h = measure.height();
-            int centre = Math.clamp(p.tipX() - w / 2, area.x() + MARGIN, area.right() - MARGIN - w);
-            var candidates = new ArrayList<Rect>();
-            for (int row = 0; row < (p.dy() < 0 ? rowsUp : 1); row++) {
-                int laneY = p.dy() < 0 ? drawing.y() - (row + 1) * lane : drawing.bottom() + 1;
-                candidates.addAll(List.of(new Rect(centre, laneY, w, h), new Rect(p.tipX() + 2, laneY, w, h),
-                        new Rect(p.tipX() - w - 2, laneY, w, h)));
+            boolean upward = p.dy() < 0;
+            int near = upward ? drawing.y() - lane : drawing.bottom() + 1;
+            var candidates = new ArrayList<Rect>(List.of(new Rect(p.tipX() - w / 2, near, w, h),
+                    new Rect(p.tipX() + 2, p.tipY() - h / 2, w, h), new Rect(p.tipX() - w - 2, p.tipY() - h / 2, w, h),
+                    new Rect(p.tipX() + 2, upward ? p.tipY() + 2 : p.tipY() - h - 2, w, h),
+                    new Rect(p.tipX() - w - 2, upward ? p.tipY() + 2 : p.tipY() - h - 2, w, h)));
+            for (int row = 0; row < (upward ? rowsUp : 1); row++) {
+                int laneY = upward ? drawing.y() - (row + 1) * lane : drawing.bottom() + 1;
+                for (int shift = 0; shift <= area.w(); shift += 4) {
+                    candidates.add(new Rect(p.tipX() + 2 + shift, laneY, w, h));
+                    candidates.add(new Rect(p.tipX() - w - 2 - shift, laneY, w, h));
+                }
+                if (row > 0) {
+                    candidates.add(new Rect(p.tipX() - w / 2, laneY, w, h));
+                    candidates.add(new Rect(p.tipX() + 2, laneY, w, h));
+                    candidates.add(new Rect(p.tipX() - w - 2, laneY, w, h));
+                }
             }
-            for (var candidate : candidates) if (add(labels, hits, area, candidate, text, Palette.MUTED, p.port().key(), null)) break;
+            for (var candidate : candidates) {
+                if (!add(labels, hits, area, candidate, text, Palette.MUTED, p.port().key(), p.hitBox())) continue;
+                var leader = leader(p, candidate);
+                if (leader != null) leaders.add(leader);
+                break;
+            }
         }
         if (input.relief() != null && relief != null) {
             String tag = input.relief().tag();
@@ -328,11 +369,28 @@ public final class BoilerFigure {
             }
             zones.addFirst(new Zone(new Rect(zx, Math.min(y0, y1), zw, Math.abs(y1 - y0) + 1), tip));
         }
-        return new Layout(area, input, frame, ports, instruments, relief, labels, zones);
+        return new Layout(area, input, frame, ports, instruments, relief, labels, zones, leaders, detailed);
+    }
+
+    /**
+     * A caption's leader where it sits away from its nozzle's tip: up (or down) from the tip to the caption's middle, then
+     * across to its near edge; null where it is beside or over the tip.
+     */
+    private static int @Nullable [] leader(PlacedPort p, Rect box) {
+        int x = p.tipX(), y = p.tipY();
+        boolean over = box.x() - 3 <= x && x <= box.right() + 2;
+        int gap = p.dy() < 0 ? y - box.bottom() : box.y() - y;
+        if (over && gap <= HIT + 3) return null;
+        if (!over && Math.abs(box.y() + box.h() / 2 - y) <= box.h()) return null;
+        int mid = box.y() + box.h() / 2 - 1;
+        int edge = x < box.x() ? box.x() - 2 : box.right() + 1;
+        int from = p.dy() < 0 ? y - 3 : y + 3;
+        return over ? new int[]{x, from, x, p.dy() < 0 ? box.bottom() + 1 : box.y() - 2, x, p.dy() < 0 ? box.bottom() + 1 : box.y() - 2}
+                : new int[]{x, from, x, mid, edge, mid};
     }
 
     /** What the drawing occupies outside the shell's inside: the pieces' boxes (not the internals), the lines and fittings. */
-    private static List<Rect> steel(Frame f, BoilerElevation e, List<PlacedPort> ports, List<PlacedInstrument> instruments) {
+    private static List<Rect> steel(Frame f, BoilerElevation e, List<PlacedPort> ports, List<PlacedInstrument> instruments, boolean detailed) {
         var out = new ArrayList<Rect>();
         for (var piece : e.pieces()) {
             switch (piece.kind()) {
@@ -348,8 +406,10 @@ public final class BoilerFigure {
             int[] p = port.path();
             for (int i = 0; i + 3 < p.length; i += 2)
                 out.add(new Rect(Math.min(p[i], p[i + 2]) - 1, Math.min(p[i + 1], p[i + 3]) - 1, Math.abs(p[i + 2] - p[i]) + 3, Math.abs(p[i + 3] - p[i + 1]) + 3));
-            if (port.port().fitting() != Fitting.NONE)
-                out.add(new Rect((p[0] + p[2]) / 2 - 6, (p[1] + p[3]) / 2 - 6, 13, 13));
+            if (port.port().fitting() != Fitting.NONE) {
+                int half = detailed ? 6 : 3;
+                out.add(new Rect((p[0] + p[2]) / 2 - half, (p[1] + p[3]) / 2 - half, 2 * half + 1, 2 * half + 1));
+            }
         }
         for (var placed : instruments)
             out.add(new Rect(Math.min(placed.rootX(), placed.tipX()), Math.min(placed.rootY(), placed.tipY()),
@@ -357,11 +417,18 @@ public final class BoilerFigure {
         return out;
     }
 
-    private static void placeFooter(List<Label> labels, Input input, List<List<String>> footer, int shown, int y, Rect area, Measure measure) {
+    /** The readouts on one line where they fit it whole, each as it is elsewhere. */
+    static List<Readout> joined(List<Readout> readouts, Measure measure, int width) {
+        if (readouts.size() < 2) return readouts;
+        var text = String.join(JOIN, readouts.stream().map(Readout::text).toList());
+        return measure.width(text) <= width ? List.of(new Readout(text, readouts.getFirst().ink())) : readouts;
+    }
+
+    private static void placeFooter(List<Label> labels, List<Readout> readouts, List<List<String>> footer, int shown, int y, Rect area, Measure measure) {
         for (int i = 0; i < shown; i++) {
             for (String line : footer.get(i)) {
                 labels.add(new Label(new Rect(area.x() + MARGIN, y, measure.width(line), measure.height()), line,
-                        input.readouts().get(i).ink(), null));
+                        readouts.get(i).ink(), null));
                 y += Measure.LINE;
             }
         }
@@ -377,7 +444,9 @@ public final class BoilerFigure {
                                @Nullable String key, @Nullable Rect own) {
         var inner = new Rect(area.x() + 1, area.y() + 1, area.w() - 2, area.h() - 2);
         if (!box.inside(inner)) return false;
-        for (var label : labels) if (label.box().overlaps(box)) return false;
+        // Two texts on one row keep a word's gap, so neighbouring captions do not read as one phrase.
+        var spaced = new Rect(box.x() - LABEL_GAP, box.y(), box.w() + 2 * LABEL_GAP, box.h());
+        for (var label : labels) if (label.box().overlaps(spaced)) return false;
         for (var hit : hits) if (hit != own && hit.overlaps(box)) return false;
         labels.add(new Label(box, text, ink, key));
         return true;
@@ -439,6 +508,10 @@ public final class BoilerFigure {
         canvas.clip(layout.area);
         canvas.batch(() -> {
             if (layout.frame != null) drawElevation(canvas, layout, selected);
+            for (var l : layout.leaders) {
+                for (int y = Math.min(l[1], l[3]); y <= Math.max(l[1], l[3]); y += 2) canvas.fill(l[0], y, l[0] + 1, y + 1, Palette.LINE);
+                for (int x = Math.min(l[2], l[4]); x <= Math.max(l[2], l[4]); x += 2) canvas.fill(x, l[3], x + 1, l[3] + 1, Palette.LINE);
+            }
             for (var label : layout.labels) {
                 boolean active = label.key() != null && label.key().equals(selected);
                 if (label.plate() != 0) canvas.fill(label.box().x() - 1, label.box().y(), label.box().right() + 1, label.box().bottom() - 1, label.plate());
@@ -504,7 +577,7 @@ public final class BoilerFigure {
                 default -> {}
             }
         }
-        for (var placed : layout.ports) port(c, placed, placed.port().key().equals(selected));
+        for (var placed : layout.ports) port(c, placed, placed.port().key().equals(selected), layout.detailed);
         if (layout.relief != null && input.relief() != null) relief(c, layout.relief, input.relief().relieving());
         for (var placed : layout.instruments) instrument(c, placed);
     }
@@ -673,7 +746,7 @@ public final class BoilerFigure {
         };
     }
 
-    private static void port(Canvas c, PlacedPort placed, boolean selected) {
+    private static void port(Canvas c, PlacedPort placed, boolean selected, boolean detailed) {
         int ink = ink(placed, selected);
         int[] p = placed.path();
         for (int i = 0; i + 3 < p.length; i += 2) {
@@ -687,9 +760,13 @@ public final class BoilerFigure {
         int fx = (p[0] + p[2]) / 2, fy = (p[1] + p[3]) / 2;
         boolean vertical = p[0] == p[2];
         switch (placed.port().fitting()) {
-            case CONTROL_VALVE -> { valve(c, fx, fy, vertical, ink); actuator(c, fx, fy, vertical, ink); }
-            case STOP_VALVE -> { valve(c, fx, fy, vertical, ink); handwheel(c, fx, fy, vertical, ink); }
+            case CONTROL_VALVE -> { valve(c, fx, fy, vertical, ink); if (detailed) actuator(c, fx, fy, vertical, ink); }
+            case STOP_VALVE -> { valve(c, fx, fy, vertical, ink); if (detailed) handwheel(c, fx, fy, vertical, ink); }
             case FUEL_TRAIN -> {
+                if (!detailed) {
+                    valve(c, fx, fy, vertical, ink);
+                    break;
+                }
                 int span = vertical ? Math.abs(p[3] - p[1]) : Math.abs(p[2] - p[0]);
                 int step = Math.max(4, Math.min(7, span / 3));
                 int sx = vertical ? 0 : Integer.signum(p[2] - p[0]) * step / 2, sy = vertical ? Integer.signum(p[3] - p[1]) * step / 2 : 0;
@@ -764,10 +841,5 @@ public final class BoilerFigure {
         c.fill(x - 2, y - 2, x + 3, y + 3, EMPTY);
         c.outline(x - 2, y - 2, 5, 5, Palette.ACCENT);
         c.fill(p.rootX(), p.rootY(), p.rootX() + 1, p.rootY() + 1, Palette.ACCENT);
-    }
-
-    /** The hover keys every piece kind may carry, for the overview's builder. */
-    public static Map<BoilerElevation.Kind, List<String>> tips() {
-        return new EnumMap<>(BoilerElevation.Kind.class);
     }
 }
