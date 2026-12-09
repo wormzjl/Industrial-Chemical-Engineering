@@ -158,27 +158,32 @@ The pipe order is the nozzle order (read from the designs): boiler FEEDWATER, VA
 | `ProcessUnitTest.aStillNamesItsAnimatedParts` | a | The solid still adds the `item_inlet` mark (the feeder's intake mouth). |
 | `DeterministicMathSourceTest.fluidSourcesCallNoNonCorrectlyRoundedMathFunction` | b | `Math.sin`/`cos` in `KettleDesign.eccentricCone` (145-146) and in the `ShellBoilerDesign` handwheel (240). |
 | `ProcessUnitTest.designsShareOnlyTheKit` | b | `KettleDesign` uses `ShellBoilerDesign` and `DesalterDesign`, and `ShellBoilerDesign` uses `DesalterDesign` (the valve helpers). |
-| `EquipmentShapeCompatTest.aKettlesServiceIsSavedByNameAndIsNoPartOfTheLayout` | b | The steam kettle's stamp differs from the reboiler's. Read: in steam service the blowdown line runs one block further for its valve, so the service is now part of the layout. Owner/main-thread decision. |
+| `EquipmentShapeCompatTest.aKettlesServiceIsSavedByNameAndIsNoPartOfTheLayout` | b → a | The steam kettle's stamp differs from the reboiler's. Read: in steam service the blowdown line runs one block further for its valve, so the service is now part of the layout. The main thread decided that it is, and the test is renamed `…IsPartOfTheLayout`: the stamps differ, and the revision and nozzle roles are equal. |
 | `ShapeRasterizerTest.interiorIsSealedByTheShell` | b | KETTLE D2.0 L10 EAST: interior cell 11,3,2 touches the outside. The left-out `ProcessUnitTest.everyNozzleLeavesAFreeBlockForItsPipe` shows the same at D2.0 L6 (cell 2,3,2). Candidate: the bundle on the shell's bottom, or the cone's cells. |
 
-The rerun of `ProcessUnitTest` also ran its left-out tests, by mistake. Four of them failed. No stored result in any worktree gives a baseline for them. Their records in `tools/merge-lane/left-out.txt`:
+The rerun of `ProcessUnitTest` also ran its left-out tests. After the main thread's fixes (`449211924`, merged here), the four that failed were run once on main (`34fe76e29`, scratch worktree, since removed) as a baseline:
 
-| Left-out test | Record | Failure here | Label |
+| Left-out test | On main | After M and its fixes | Label |
 |---|---|---|---|
-| `everyNozzleNeckAtItsLargestStandsClear` | no failure in 17 lanes | **every SHELL_BOILER size, 1.2 to 3.8 m: FEEDWATER and DRAIN, VAPOUR_OUTLET from 1.8 m**; also GRATE_BOILER 6.5 to 11.5 m FEEDWATER, STIRRED_REACTOR 3.2 m VAPOUR_OUTLET | candidate M (boiler rows: the new port valves and risers); others no baseline |
-| `aColumnNozzleTakesTheLargestPipeItsPlaceClears` | no failure in 17 lanes | the 3.0 m column's REFLUX entry (0.55) is missing | no baseline; M changed `ProcessUnit` and `ShapeRasterizer` |
-| `everyNozzleLeavesAFreeBlockForItsPipe` | fails since 2026-11-23 (OBSOLETE_COMPAT_REVIEW K1, K2) | KETTLE D2.0 L6 interior 2,3,2 open (first assertion) | known failing test; this message is candidate M (same leak as above) |
-| `everyUnitsDecksAreWalkedAndLaddersClimbed` | fails since 2026-11-23 (K1, K2) | FLUID_CONVERTER 4.0 m climb from 0.15 | baseline found |
+| `everyNozzleNeckAtItsLargestStandsClear` | fails: GRATE_BOILER 6.5 to 11.5 m FEEDWATER, STIRRED_REACTOR 3.2 m VAPOUR_OUTLET | the same, **plus every SHELL_BOILER size 1.2 to 3.8 m: FEEDWATER and DRAIN, VAPOUR_OUTLET from 1.8 m** | **the SHELL_BOILER rows are new with M (type b, open)**; the rest is old |
+| `aColumnNozzleTakesTheLargestPipeItsPlaceClears` | fails: the 3.0 m column's REFLUX missing | the same | old |
+| `everyNozzleLeavesAFreeBlockForItsPipe` | fails: MOTOR 1400 max axis 0 | the same (the kettle leak is gone after the fix) | old |
+| `everyUnitsDecksAreWalkedAndLaddersClimbed` | fails: FLUID_CONVERTER 4.0 m climb from 0.15 | the same | old |
 
 By `rules/measurement.md`, a listed test that fails leaves the list. That is the main thread's call.
 
-**Golden table hand-over:** the committed table records KETTLE revision 3 with the open interior (D2.0: interior 12). When the kettle's seal or its steam-service layout is fixed, its digest moves at revision 3, and `EquipmentLayoutGoldenTest` fails with "revision did not rise" and writes no table. Restore the KETTLE rows from `e7b1e2e90`, regenerate the table and copy it in, without raising the revision to 4.
+**Golden table after the fixes:** the KETTLE rows were restored from `e7b1e2e90`, and the table was regenerated on the merged tree and copied in. KETTLE D2.0 L6 now reads interior 13 again (stamp `a463b82a071e7e07`); no other row changed. `EquipmentLayoutGoldenTest` passes.
 
 ### GameTests
 
 `runFluidGameTestServer -PfluidGameTestRunId=boiler-m-verify -PfluidGameTestBatches=shell-boiler,still-unloaded-fuel,kettle-steam` on a fresh world: all 3 required tests passed. The log repeats `fluid_presentation device=32 status=FAILED` (the view could not be presented at its bucket), which this run does not judge as old or new. A second fresh world (`boiler-m-verify-2`) ran `socket-every-equipment` (places every kind, the still and boiler included) and `kettle-steam-later`: 2 of 2 required tests passed. The `icheme_review` worlds that place a kettle are hand-review worlds and were not run.
 
+### After the design fixes
+
+`449211924` merged. Rerun by name: `DeterministicMathSourceTest`, `EquipmentShapeCompatTest`, `ShapeRasterizerTest`, `BoilerPortPlacesTest` and `EquipmentLayoutGoldenTest` pass, as do the selected `ProcessUnitTest` methods (123 tests; the only failures are the four left-out ones above). The design fixes resolve type (b) items 1 to 4. The boiler neck rows stay open.
+
 ### Commits
 
 - `010586d6d` the golden layout table; the two type (a) test updates.
 - `99e38d31d` this section; a follow-up commit: the left-out table, the golden-table note, the second GameTest run, the boiler-face comment.
+- `264eb1b3c` the compat test after the main thread's layout decision; the regenerated golden table.
