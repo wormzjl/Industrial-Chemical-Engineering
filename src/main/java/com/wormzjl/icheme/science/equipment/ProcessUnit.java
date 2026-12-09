@@ -3842,6 +3842,19 @@ public final class ProcessUnit {
 
     // ---- Port valves (batch 2026-12-09-boiler-revision: shared by the desalter, the shell boiler and the kettle) ----
 
+    /**
+     * Each nozzle's own built-in line by its role: the solids of the port valves drawn on it, which its neck at its largest
+     * pipe is drawn over and need not clear (as a desalter's, owner decision 2026-11-27, "Keep 0.8 m").
+     */
+    final Map<Role, List<Solid>> lineParts = new java.util.EnumMap<>(Role.class);
+
+    /** Draws {@code part} as nozzle role {@code role}'s own line: the solids it adds are that line's ({@link #lineParts}). */
+    void ownLine(Role role, Runnable part) {
+        int from = solids.size();
+        part.run();
+        lineParts.computeIfAbsent(role, r -> new ArrayList<>()).addAll(solids.subList(from, solids.size()));
+    }
+
     /** The gap a built-in valve's casting keeps from the line's elbow and face flange, and from the vessel, m. */
     static final double VALVE_GAP = .02;
 

@@ -108,11 +108,12 @@ final class KettleDesign extends UnitDesign {
         u.radialNozzle(feed, rk, n);
         // In steam service (batch 2026-12-09-boiler-revision, D10) the feed's control valve on its neck, where the neck holds
         // it, and the steam's stop valve on a riser a block taller than a plain neck.
-        if (steam && feed.length() > .55) u.valve(a, y - rk - .3, zFeed, feedOd / 2, new double[]{-1, 0, 0});
+        if (steam && feed.length() > .55) u.ownLine(Role.FEED, () -> u.valve(a, y - rk - .3, zFeed, feedOd / 2, new double[]{-1, 0, 0}));
         var vapourLine = ProcessUnit.radial(Role.VAPOUR_OUTLET, a, y, rk, n, zVapour, 1, vapourOd);
         if (steam) vapourLine = new Nozzle(Role.VAPOUR_OUTLET, vapourLine.base(), 1, 1, vapourLine.length() + 1, vapourOd, 0);
         u.radialNozzle(vapourLine, rk, n);
-        if (steam) ProcessUnit.stopValve(u, a, (y + rk + vapourLine.base()[1] + vapourLine.length()) / 2, zVapour, vapourOd);
+        double stopAt = (y + rk + vapourLine.base()[1] + vapourLine.length()) / 2;
+        if (steam) u.ownLine(Role.VAPOUR_OUTLET, () -> ProcessUnit.stopValve(u, a, stopAt, zVapour, vapourOd));
         // The product: low on the back head, at the lowest cell centre 0.3 m over the shell's bottom, its default size
         // within 0.85 of the head's radius from the axis; its neck rooted under the head where a pipe's largest neck's
         // edge meets it (owner decision 2026-10-21: a 1 m pipe has a 1 m root).
@@ -126,7 +127,8 @@ final class KettleDesign extends UnitDesign {
             u.rootedNozzle(product, product.defaultOd() / 2, Material.PIPE);
         else
             u.nozzles.add(product);
-        if (steam) new ProcessUnit.ControlValve(new double[]{a, yP, productFace - .5}, productOd, 3).draw(u, Material.VALVE_POSITIONER_COVER);
+        var level = new ProcessUnit.ControlValve(new double[]{a, yP, productFace - .5}, productOd, 3);
+        if (steam) u.ownLine(Role.LIQUID_OUTLET, () -> level.draw(u, Material.VALVE_POSITIONER_COVER));
         double w = ProcessUnit.saddleWidth(rk), length = s1 - s0;
         u.saddle(ProcessUnit.saddleAt(s0 + .2 * length, w, s0, s1, zFeed), a, y, rk, w, 0);
         u.saddle(ProcessUnit.saddleAt(s1 - .2 * length, w, s0, s1, zFeed), a, y, rk, w, 0);

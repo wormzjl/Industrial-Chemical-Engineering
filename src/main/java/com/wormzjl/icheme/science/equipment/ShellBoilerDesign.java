@@ -187,10 +187,11 @@ public final class ShellBoilerDesign extends UnitDesign {
         var feed = riser(Role.FEEDWATER, a, y, r, n, row[0], feedOd);
         u.radialNozzle(feed, r, n);
         double feedTop = feed.base()[1] + feed.length();
-        u.valve(a, (top + feedTop) / 2 + .05, row[0], feedOd / 2, new double[]{-1, 0, 0});
+        u.ownLine(Role.FEEDWATER, () -> u.valve(a, (top + feedTop) / 2 + .05, row[0], feedOd / 2, new double[]{-1, 0, 0}));
         var steamLine = riser(Role.VAPOUR_OUTLET, a, y, r, n, row[2], steamOd);
         u.radialNozzle(steamLine, r, n);
-        ProcessUnit.stopValve(u, a, (top + steamLine.base()[1] + steamLine.length()) / 2, row[2], steamOd);
+        double stopAt = (top + steamLine.base()[1] + steamLine.length()) / 2;
+        u.ownLine(Role.VAPOUR_OUTLET, () -> ProcessUnit.stopValve(u, a, stopAt, row[2], steamOd));
         // The blowdown: low out of the +x side in the last row, its control valve on its line.
         double dy = REACH - y, half = Math.sqrt(Math.max(0, r * r - dy * dy)), base = a + half - .05;
         double plane = Math.ceil(a + half + ProcessUnit.NECK), zDrain = Math.ceil(z1 - 1e-9) - .5;
@@ -202,7 +203,8 @@ public final class ShellBoilerDesign extends UnitDesign {
         double xv = Math.max((a + half + plane) / 2, a + bulge + valve[3] + POSITIONER + ProcessUnit.VALVE_GAP);
         plane = Math.max(plane, Math.ceil(xv + valve[1] + .1));
         u.nozzles.add(new Nozzle(Role.DRAIN, new double[]{base, REACH, zDrain}, 0, 1, plane - base, blowOd, 0));
-        new ProcessUnit.ControlValve(new double[]{xv, REACH, zDrain}, blowOd, 5).draw(u, Material.VALVE_POSITIONER_COVER);
+        var blowdown = new ProcessUnit.ControlValve(new double[]{xv, REACH, zDrain}, blowOd, 5);
+        u.ownLine(Role.DRAIN, () -> blowdown.draw(u, Material.VALVE_POSITIONER_COVER));
         if (heater == BoilerHeater.FUEL) fuelLine(u, a, y, r, furnace, front, d);
 
         double w = ProcessUnit.saddleWidth(r);
