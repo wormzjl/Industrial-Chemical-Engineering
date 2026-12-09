@@ -542,3 +542,77 @@ an island ran ahead. Mass and energy stay exact: what is booked is what flowed.
 
 The cost: the feed and fuel islands' slices stop at each cycle tick (at most 100 ticks long) and wait for the cycle, as the
 outlets' already do. `DesalterCut.inputThrough` has the same outlet-only bound; its inlets are not traced here.
+
+### Rule D: the real minimum margins, and steam service from the 1.25 m shell
+
+**Decisions.**
+- The owner chose D, the real minimum margins (2026-12-09). The low-low stands `max(0.03 D, 50 mm)` over the internals'
+  top, and the level stands `max(0.05 D, 100 mm)` over the low-low. Both are clamped to the height.
+- The main thread chose option 2 under D, open to the owner's veto. Steam service starts at the 1.25 m shell, and the
+  0.75 m kettle is a reboiler only. Under D a 0.75 m shell leaves only 94 mm (0.125 Ds) of steam space over its level,
+  under the floor of 150 mm and 0.12 D. Option 1, a ceiling in `kettleShell`, was rejected: it would move the 1.0 m and
+  1.75 m bundles' shells and the reboilers' layouts.
+
+**What changed.**
+- `BoilerLaws`:
+  - Constants: `LOW_LOW_OVER` 0.03 kept; added `LOW_LOW_MIN` 0.05 m, `BAND` 0.05 and `BAND_MIN` 0.10 m; `LEVEL_OVER`
+    removed (nothing else read it).
+  - New `lowLowHeight` and `levelHeight`.
+  - A drum without internals keeps 0.65 H and half that volume, bit for bit. `levelLow` stays the midpoint.
+- `UnitDesign`:
+  - Gains `minSize(Service)`, `snap(size, Service)` and `step(size, steps, Service)`.
+  - `KettleDesign.minSize(STEAM_GENERATOR)` is the least bundle whose shell is `STEAM_LEAST_SHELL` (1.25 m) or more: the 0.75 m bundle.
+- The constructor steps and snaps on the service's sizes. Switching a 0.5 m kettle to steam moves it to the 0.75 m bundle
+  (1.25 m shell, 4 m tubes). Steam sizing (`ExchangerSizing.STEAM_KETTLES`) starts there. Reboiler service keeps every size.
+- A saved 0.75 m steam kettle still loads and runs, with its 94 mm of steam space. Nothing refuses it, and the mod is
+  unreleased, so no migration is needed.
+- The kettle GameTest builds the 1.25 m shell at its 4 m steam default, with a steam line at `MAX_BORE`.
+  - The main thread's brief said 3 m. The steam default of the 1.25 m shell is 4 m (`ceil(3.1 × 1.25)`), and the
+    constructor builds 4 m.
+
+**Steam space and moved results, by size.**
+- Old is the 0.08 D and 0.03 D rule; new is D.
+- Heights are m over the shell's floor.
+- The band is level to low-low, in m³ and in seconds of rated steam. The shell boiler's rating is `ShellBoilerDesign.rating`
+  over 2338 kJ/kg. The kettle's is its tube surface at `KETTLE_FLUX` (40 kW/m²) over 2015 kJ/kg.
+- The space above the level is `D − level`. The floor is 150 mm and 0.12 D.
+
+| Unit | D, m | Tubes, m | Top | Low-low old → new | Level old → new | Holdup at the level, m³ | Band, m³ | Band, s | Space above the level |
+|---|---|---|---|---|---|---|---|---|---|
+| Shell boiler | 1.2 | 4 | 0.900 | 0.936 → 0.950 | 0.996 → 1.050 | 2.114 → 2.298 | 0.228 → 0.356 | 816 → 1275 | 0.150 (0.125 D) |
+| Shell boiler | 1.4 | 4 | 1.050 | 1.092 → 1.100 | 1.162 → 1.200 | 2.878 → 3.032 | 0.310 → 0.428 | 816 → 1125 | 0.200 (0.143 D) |
+| Shell boiler | 1.6 | 4 | 1.200 | 1.248 → 1.250 | 1.328 → 1.350 | 3.758 → 3.862 | 0.405 → 0.499 | 816 → 1004 | 0.250 (0.156 D) |
+| Shell boiler | 1.8 | 5 | 1.350 | 1.404 → 1.404 | 1.494 → 1.504 | 5.946 → 6.013 | 0.641 → 0.708 | 816 → 901 | 0.296 (0.164 D) |
+| Shell boiler | 2.0 to 3.8 | 5 to 9 | 0.75 D | 0.78 D | 0.83 D | unchanged (2.4 m: 12.685) | unchanged | 816 | 0.170 D |
+| Steam kettle | 0.75 | 3 | 0.506 | 0.529 → 0.556 | 0.566 → 0.656 | 0.840 → 1.008 | 0.081 → 0.189 | 66 → 153 | 0.094 (0.125 D): not offered in steam service |
+| Steam kettle | 1.25 | 4 | 0.844 | 0.881 → 0.894 | 0.944 → 0.994 | 3.103 → 3.328 | 0.301 → 0.464 | 81 → 125 | 0.256 (0.205 D) |
+| Steam kettle | 1.5 | 5 | 1.013 | 1.057 → 1.063 | 1.132 → 1.163 | 5.486 → 5.688 | 0.531 → 0.697 | 64 → 84 | 0.337 (0.225 D) |
+| Steam kettle | 2.0 to 3.25 | 7 to 10 | 0.675 Ds | 0.705 Ds | 0.755 Ds | unchanged | unchanged | 69 to 78 | 0.245 Ds |
+
+Every size offered in steam service clears the floor. The 1.2 m shell boiler stands exactly on it (150 mm, 0.125 D).
+
+**Other moved results.**
+- `BoilerLawsTest`: the 1.5 m kettle (bundle 1 m, 5 m tubes) is now on the minimums. Its level goes from 0.755 Ds to
+  0.675 Ds + 150 mm, and its water at the level from 5.4855 to 5.6877 m³. The 2.4 m shell boiler is unchanged (12.685 m³,
+  0.83 D). A new check covers the 1.2 m shell boiler on the minimums.
+- Gate 6 (`eachUnpipedNozzleRaisesItsAlarm`, a 1 m³ prism without internals): LEVEL_LOW at 3837, BOIL_DRY at 7137, the
+  same.
+- `HeatSidesTest`: steam service from the 0.75 m bundle (1.25 m shell). Reboiler service keeps the 0.5 m bundle.
+- `ShellBoilerGameTests` (1.2 by 4 m drum): the low-low goes from 1.89 to 1.94 m³ and the level from 2.11 to 2.30 m³. The
+  firing starts with 1.96 m³ in the drum (was 1.90 m³). Passes.
+- `KettleSteamGameTests` (now the 1.25 m shell, 4 m tubes, steam line at `MAX_BORE`):
+  - The level is 3.3278 m³. The drum holds its set, 10.2 bar, through all 30 cycles in both orders, and the level stays
+    within 0.2 L of its set from cycle 9 on.
+  - Steam 4.09 kg/s on a 9.6 MW duty, feed 4.09 kg/s. No alarm in any cycle, start-up included.
+  - Before this change: level 0.608 m³, BOIL_DRY at cycles 2 and 9 or 30, and the heat stepping on and off at P_high.
+  - Passes.
+
+**Runs.**
+- `select --since f7943c6dc`: no FULL line, 945 PICK lines (`LanguageFilesTest` and `UnitTextTest` left out).
+  - test: 645 classes, 4091 tests.
+  - holdGates: 12 classes, 68 tests.
+  - equipmentGates: 43 classes, 435 tests.
+  - All green, and every class ran.
+- GameTests `shell-boiler`, `shell-boiler-ports`, `kettle-steam` and `kettle-steam-later`: all 4 pass.
+- The feed-timing defect traced above (inlet port islands run past the cycle tick) is not fixed. It waits for the main
+  thread's answer. With the test's steady load it no longer shows.
