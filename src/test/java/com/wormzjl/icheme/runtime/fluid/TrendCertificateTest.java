@@ -24,7 +24,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * the state-budget text; (d) a replay conserves exactly; (e) a revalidating slice renews in one solved interval. It prints
  * one line per certificate and per island.
  */
-class SlowDriftProbeTest {
+class TrendCertificateTest {
     private static final Runnable NOOP = () -> {};
     private static final SimulationTime FACTOR = SimulationTime.of(4);
     private static final FluidThermodynamics MODEL = FluidTestSupport.model(MaterialCatalog.bundled(), "icheme:refinery")
@@ -146,6 +146,38 @@ class SlowDriftProbeTest {
         return (issued.certificate().horizonTick() - issued.certificate().baseTick()) / CADENCE;
     }
 
+    /**
+     * The trend breaks inside a horizon, with no input changed: the 4e5 m3 vessel starts 330 Pa above its bubble point
+     * and its pressure falls about 55 Pa per interval. It certifies on liquid-full intervals (horizon 9), but over the
+     * replay the real pressure passes the bubble point, so the revalidating slice starts from a refresh that holds gas.
+     * The slice does not continue the certified interval: it is refused ("revalidation: ..."), the certificate ends, and
+     * the island qualifies again from a fresh streak.
+     */
+    @Test void aRevalidationAcrossTheBubblePointIsRefusedAndStartsAFreshStreak() {
+        var valve = new FlowControl.ControlValve(FlowControl.ValveSource.MASS_FLOW, TARGET, SENSOR, 1);
+        var probe = new Probe("bubble crossing"); probe.everyRow = true;
+        var run = probe.run(graph(vessel(4e5, BUBBLE + 330), LINE, valve), 30, 10_000);
+        run.report();
+        int at = -1;
+        for (int i = 0; i < run.rows.size(); i++) if (run.rows.get(i).revalidation()) { at = i; break; }
+        assertTrue(at > 0, "a horizon was reached");
+        var revalidation = run.rows.get(at);
+        assertTrue(run.rows.get(1).outcome().startsWith("certified"), run.rows.get(1).outcome());
+        assertEquals(0, run.rows.get(1).phases() & 1, "certified liquid-full");
+        assertTrue(revalidation.outcome().startsWith("revalidation: "), revalidation.outcome());
+        assertTrue(revalidation.outcome().contains("a phase appeared or disappeared"), revalidation.outcome());
+        assertNotEquals(0, revalidation.phases() & 1, "the slice holds gas");
+        // A fresh streak: the next interval is compared with the revalidating one (refused, its start held no gas), the one
+        // after certifies anew, two-phase; its certificate's since is its own base, not the first certificate's.
+        assertTrue(run.rows.size() > at + 2, "the island solves on after the refusal");
+        var next = run.rows.get(at + 1); var fresh = run.rows.get(at + 2);
+        assertFalse(next.revalidation()); assertFalse(fresh.revalidation());
+        assertEquals("a phase appeared or disappeared", next.outcome());
+        assertTrue(fresh.outcome().startsWith("certified"), fresh.outcome());
+        assertEquals(fresh.endTick(), run.coordinator.observe(ISLAND).certificate().orElseThrow().sinceTick(), "certified since the fresh streak's end");
+        System.out.println("SLOW_DRIFT bubble crossing: revalidation at " + revalidation.endTick() + " " + revalidation.outcome() + "; next " + next.outcome() + "; then " + fresh.outcome());
+    }
+
     @Test void islandThreeGeneratorControl() {
         var valve = new FlowControl.ControlValve(FlowControl.ValveSource.MASS_FLOW, TARGET, SENSOR, 1);
         var generator = new PassiveNetwork.Reservoir(VESSEL, 0, unit(T, P, 1), NodeKind.GENERATOR);
@@ -176,6 +208,8 @@ class SlowDriftProbeTest {
         PassiveNetwork start; double kAcoustic, kDifference, bubble;
         /** The ledger check over one replayed span: the largest |stock change - crossed| per component and energy, relative to the scale it is held to. */
         double ledgerError = Double.NaN; String ledger = "none";
+        /** Print every solved interval, not one line per certificate. */
+        boolean everyRow;
         long certificates, renewals, revalidations, seenWakes = FluidRuntimeDiagnostics.certificateWakes.sum();
 
         Probe(String name) {
@@ -282,7 +316,7 @@ class SlowDriftProbeTest {
                     name, METHANE_FRACTION, BUBBLE, T, kAcoustic, kDifference, mass(start.reservoirs().get(0))));
             out.append("SLOW_DRIFT   tick | reval | d_inv | stateChange | drift (mine / evidence) | stat: state component energy flow flowChange flowMoves | q kg/s | P Pa | solves iters residuals | steps accepted/rejected [reasons] | outcome\n");
             for (var r : rows) {
-                if (r.horizonIntervals() < 0 && !r.revalidation() && r.endTick() > 2 * CADENCE) continue;
+                if (!everyRow && r.horizonIntervals() < 0 && !r.revalidation() && r.endTick() > 2 * CADENCE) continue;
                 var st = r.stationarity();
                 out.append(String.format(Locale.ROOT, "SLOW_DRIFT   %d-%d | %s | %.3e | %.3e | %.3e / %.3e | %s | %.6f | %.8e | %d %d %d | %d/%d %s | %s%n",
                         r.startTick(), r.endTick(), r.revalidation() ? "R" : "-", r.dInv(), r.stateChange(), r.drift(), r.evidenceDrift(),
@@ -384,8 +418,10 @@ class SlowDriftProbeTest {
         return new PassiveNetwork(List.of(source, sink), List.of(new PassiveNetwork.Pipe(PIPE, 0, 1, line, control)));
     }
     /** A rigid, liquid-full vessel of {@code v} m3 holding the live oil at T, P. */
-    private static PassiveNetwork.Reservoir vessel(double v) {
-        var state = unit(T, P, v);
+    private static PassiveNetwork.Reservoir vessel(double v) { return vessel(v, P); }
+    /** A rigid, liquid-full vessel of {@code v} m3 holding the live oil at T and {@code p}. */
+    private static PassiveNetwork.Reservoir vessel(double v, double p) {
+        var state = unit(T, p, v);
         assertFalse(gas(state), "liquid-full at the start");
         var plain = new PassiveNetwork.Reservoir(VESSEL, 0, state, NodeKind.RESERVOIR);
         var node = new PassiveNetwork.Reservoir(VESSEL, 0, state, NodeKind.RESERVOIR, plain.inventory().withRigid(true));
