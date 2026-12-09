@@ -190,19 +190,19 @@ public final class ShellBoilerDesign extends UnitDesign {
         u.valve(a, (top + feedTop) / 2 + .05, row[0], feedOd / 2, new double[]{-1, 0, 0});
         var steamLine = riser(Role.VAPOUR_OUTLET, a, y, r, n, row[2], steamOd);
         u.radialNozzle(steamLine, r, n);
-        stopValve(u, a, (top + steamLine.base()[1] + steamLine.length()) / 2, row[2], steamOd);
+        ProcessUnit.stopValve(u, a, (top + steamLine.base()[1] + steamLine.length()) / 2, row[2], steamOd);
         // The blowdown: low out of the +x side in the last row, its control valve on its line.
         double dy = REACH - y, half = Math.sqrt(Math.max(0, r * r - dy * dy)), base = a + half - .05;
         double plane = Math.ceil(a + half + ProcessUnit.NECK), zDrain = Math.ceil(z1 - 1e-9) - .5;
         // The valve's actuator stands up beside the shell, which bulges out above the line: the valve stands where its
         // actuator, with its positioner beside the stem, clears the shell's widest point within its height, and the line
         // reaches a block further where its face would then crowd the valve (the owner: the actuator cut into the shell).
-        double[] valve = DesalterDesign.Valve.size(blowOd);
+        double[] valve = ProcessUnit.ControlValve.size(blowOd);
         double actuatorTop = Math.min(REACH + valve[2], y), bulge = Math.sqrt(Math.max(0, r * r - (actuatorTop - y) * (actuatorTop - y)));
-        double xv = Math.max((a + half + plane) / 2, a + bulge + valve[3] + POSITIONER + DesalterDesign.VALVE_GAP);
+        double xv = Math.max((a + half + plane) / 2, a + bulge + valve[3] + POSITIONER + ProcessUnit.VALVE_GAP);
         plane = Math.max(plane, Math.ceil(xv + valve[1] + .1));
         u.nozzles.add(new Nozzle(Role.DRAIN, new double[]{base, REACH, zDrain}, 0, 1, plane - base, blowOd, 0));
-        new DesalterDesign.Valve(new double[]{xv, REACH, zDrain}, blowOd, 5).draw(u, Material.VALVE_POSITIONER_COVER);
+        new ProcessUnit.ControlValve(new double[]{xv, REACH, zDrain}, blowOd, 5).draw(u, Material.VALVE_POSITIONER_COVER);
         if (heater == BoilerHeater.FUEL) fuelLine(u, a, y, r, furnace, front, d);
 
         double w = ProcessUnit.saddleWidth(r);
@@ -214,33 +214,6 @@ public final class ShellBoilerDesign extends UnitDesign {
     private static Nozzle riser(Role role, double a, double y, double r, int n, double z, double od) {
         var plain = ProcessUnit.radial(role, a, y, r, n, z, 1, od);
         return new Nozzle(role, plain.base(), plain.axis(), plain.sign(), plain.length() + 1, plain.defaultOd(), plain.riser());
-    }
-
-    /**
-     * The steam stop valve on the steam riser at height {@code yv} (a crown valve, as on the references' tops): a globe body
-     * round the line between its flanges, the bonnet out along +x on a yoke to the handwheel, whose rim stands across x.
-     */
-    static void stopValve(ProcessUnit u, double a, double yv, double z, double od) {
-        double rl = od / 2, body = 1.5 * rl + .04, fr = Math.max(body + .02, PipeSizes.flange(od) / 2);
-        var up = Frame.of(new double[]{a, 0, z}, 1, 1);
-        var pipework = u.mesh.pipework();
-        pipework.cylinder(up, body, yv - body, yv + body, 12, Material.VALVE_BODY);
-        pipework.cylinder(up, fr, yv - body - .04, yv - body, 12, Material.FLANGE);
-        pipework.cylinder(up, fr, yv + body, yv + body + .04, 12, Material.FLANGE);
-        // The bonnet and the yoke out along +x, the stem to the handwheel.
-        var out = new Frame(new double[]{a, yv, z}, new double[]{1, 0, 0}, new double[]{0, 1, 0});
-        double bonnet = .6 * body, reach = body + .15 + .3 * rl, wheel = .12 + .5 * rl;
-        u.mesh.cylinder(out, bonnet, body - .02, body + .1, 10, Material.VALVE_BODY);
-        u.mesh.bar(new double[]{a + body + .1, yv + .5 * bonnet, z}, new double[]{a + reach, yv + .5 * bonnet, z}, .03, new double[]{0, 0, 1}, Material.STEELWORK);
-        u.mesh.bar(new double[]{a + body + .1, yv - .5 * bonnet, z}, new double[]{a + reach, yv - .5 * bonnet, z}, .03, new double[]{0, 0, 1}, Material.STEELWORK);
-        u.mesh.cylinder(out, .02, body + .1, reach + .06, 6, Material.SHAFT);
-        u.mesh.ring(out, wheel - .025, wheel, reach + .04, reach + .07, 12, 3, Material.STEELWORK);
-        for (int k = 0; k < 3; k++) {
-            double t = 2 * Math.PI * k / 3;
-            u.mesh.bar(new double[]{a + reach + .055, yv, z}, new double[]{a + reach + .055, yv + (wheel - .02) * Math.cos(t), z + (wheel - .02) * Math.sin(t)}, .02,
-                    new double[]{1, 0, 0}, Material.STEELWORK);
-        }
-        u.solids.add(ProcessUnit.span(new double[]{a - body, yv - body, z - body}, new double[]{a + reach + .07, yv + Math.max(body, wheel), z + Math.max(body, wheel)}));
     }
 
     /** The control valve's positioner beside its stem, past the actuator's casing, m. */
