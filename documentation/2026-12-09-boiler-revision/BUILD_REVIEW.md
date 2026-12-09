@@ -467,6 +467,10 @@ fuel left in h with one decimal, on the feeder and on both device pages; the doo
   (`feeder_open`). Only a player who may build there, standing at the equipment (the device page's near reach); else
   a line "Stand at the equipment to use its feeder." The `still_fuel` payload, its handler and keys are gone.
 - **Fuel left** on the device pages in h (`BoilerColumn`, `StillDoor`); the boiler test's coal at 2.31 GJ an item.
+- **Items and Fuel left count the three fuel slots**: the still's view and the boiler's supply published the first
+  slot only, so Items showed its count and Fuel left its heat. They now carry the items in all three slots and their
+  heat (`fuelStock`, J, in place of one item's `fuelEnergy`); the id stays the item that burns next. Display data under
+  `icheme-42`.
 - **Texts**: `en_us.json` only (the feeder's keys, Open feeder, the tour's still stop; Load, Take out and the two fuel
   messages removed). The still's tour anchor is `still_fuel:feeder`.
 - **Label pitch** (`Column.BESIDE_PITCH`, its own commit, the main thread's ruling): a label beside its box in two
@@ -474,7 +478,8 @@ fuel left in h with one decimal, on the feeder and on both device pages; the doo
   label's own lines stand 1 px apart and two such labels in neighbouring rows 3 px apart. No row changes height and no
   widget moves. It replaces a first try, a 3 px gap under such rows (`Column.WRAP_GAP`, 2f6b86070, reverted in
   f9f174a8a): that grew the valve page to 342 px in a 338 px design view, the prime mover's speed page to 351 px, and
-  moved the constructor's keys when an offset's label changed its line count. The feeder's own gap rows went.
+  moved the constructor's keys when an offset's label changed its line count. The feeder keeps its own 3 px gap rows
+  (the main thread: its readings crowd without them, and the door has the room).
 - **Help tour** (`feeder.slots`, the main thread's request, in place of the exemption): the ? key left of the theme
   key; four stops: the fuel slots and the lamp of the slot that burns next, the ash slots (take out only), the Fire
   readings, the inventory. The slot groups and the inventory are frame places (`FeederLayout.tourFrame`), the readings
@@ -491,8 +496,9 @@ fuel left in h with one decimal, on the feeder and on both device pages; the doo
 
 ### Moved results
 
-- `BoilerColumnTest`: Fuel left in h (24 coal items at 2.31 GJ and 12 MJ burning over 3.26 MW / 0.75: 3.5 h; was
-  2.3 min at 24 MJ an item); the Fuel group's key is Open feeder.
+- `BoilerColumnTest`: Fuel left in h over the three slots (64 + 64 + 8 coal items at 2.31 GJ and 12 MJ burning,
+  314.2 GJ over 3.26 MW / 0.75: 20.1 h; Items 136; was 2.3 min for one slot at 24 MJ an item); the Fuel group's key is
+  Open feeder.
 - The label pitch: a two-line label beside its box moves its second line up 1 px and the block down 1 px; no row,
   widget or page height moves. `KitLayoutTest` checks the pitch, the centring and the 3 px between neighbours.
 - No solver, junction, facts or lane reference moved.
@@ -521,6 +527,8 @@ fuel left in h with one decimal, on the feeder and on both device pages; the doo
   tests, 2354 tests, 4 failed: the tour's texts over one sentence (fixed, e4c7ef1bd) and three gates the kit gap broke
   (`DeviceColumnTest`, `MachineColumnTest`, `ConstructorColumnTest`; the gap reverted, the label pitch in its place).
   `select --since baa388332` (the revert, the pitch, the feeder's rows): the same 489 lines, 2354 tests, green.
+  `select --since 6e1fa7a62` (the feeder's gap rows back, the three slots' items and heat): 718 PICK lines less the two
+  language tests (test 505, holdGates 8, equipmentGates 24), no FULL; 3446 tests, green.
 - GameTests by name: still-feeder-menu, still-feeder, still-unloaded-fuel, shell-boiler-ports: 4/4 green (the first
   run crashed: a mock player's login sync; the test now uses a fake player).
 - Renders by eye: `tools/heat-gui-renders` `-Donly=feeder` (464 by 254, 320 by 240, before the first view), light and
@@ -528,7 +536,6 @@ fuel left in h with one decimal, on the feeder and on both device pages; the doo
 
 ### Follow-ups
 
-- The device pages' Fuel group still shows the first fuel slot's count, not all three slots'.
 - No dev-client check (none was started).
 
 ### Commits

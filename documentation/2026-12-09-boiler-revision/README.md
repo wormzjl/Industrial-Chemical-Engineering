@@ -81,5 +81,5 @@ Status: planning, 2026-12-09, on `claude/boiler-revision` (from main `34fe76e29`
   %, fuel left h, ash in the fuel %, ash pit filled %); fuel items in, ash out only (`FeederRules`); opened at the
   feeder's cell or by Open feeder, which replaces Load and Take out; fuel left in h on the device pages; protocol
   `icheme-42` on the branch (owner: not reserved on main); two-line labels beside their box at 9 px a line; a four-stop help
-  tour (`feeder.slots`). Selected tests
+  tour (`feeder.slots`); Items and Fuel left on the device pages over the three fuel slots. Selected tests
   and 4 GameTest batches green (`BUILD_REVIEW.md`, Package E).
