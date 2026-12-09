@@ -1,0 +1,376 @@
+package com.wormzjl.icheme.runtime.fluid;
+
+import com.wormzjl.icheme.fluid.support.FluidTestSupport;
+import com.wormzjl.icheme.runtime.ProcessSolveJobs;
+import com.wormzjl.icheme.science.fluid.SimulationTime;
+import com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics;
+import com.wormzjl.icheme.science.fluid.network.*;
+import com.wormzjl.icheme.science.fluid.network.PassiveNetwork.NodeKind;
+import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
+import com.wormzjl.icheme.science.material.MaterialCatalog;
+import com.wormzjl.icheme.science.reaction.TagPlan;
+import java.util.*;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+
+/**
+ * Step 0 of the slow-drift plan (documentation/2026-12-09-reservoir-vessel-cost/SLOW_DRIFT_PLAN.md): a rigid
+ * liquid-full live-oil vessel drained at about 1.6 kg/s to a void, run through a real {@link IslandCoordinator} on
+ * time factor 4 and a 5 s cadence under {@link CertificatePolicy#defaults()}. It prints, per solved interval, the
+ * drifts, the pair's stationarity measures, the certificate outcome and the solver counters, and per island the K/P
+ * read two ways and the solved and replayed counts. It asserts only what today's code gives.
+ */
+class SlowDriftProbeTest {
+    private static final Runnable NOOP = () -> {};
+    private static final SimulationTime FACTOR = SimulationTime.of(4);
+    private static final FluidThermodynamics MODEL = FluidTestSupport.model(MaterialCatalog.bundled(), "icheme:refinery")
+            .on(List.of("Methane", "crude_pc05", "crude_pc11")).withTime(FACTOR);
+    private static final double T = 360, P = 25e6, P_VOID = 1e6, TARGET = 1.6;
+    private static final int CADENCE = 100;
+    private static final long ISLAND = 1, VESSEL = 1, VOID = 2, PIPE = 10;
+    private static final UUID SENSOR = new UUID(5, 1);
+    private static final PipeResistance.Geometry LINE = new PipeResistance.Geometry(10, .05, PipeResistance.DEFAULT_ROUGHNESS_METRES, 0, 1);
+    private static final int METHANE = MODEL.components().indexOf("Methane"), PC05 = MODEL.components().indexOf("crude_pc05"), PC11 = MODEL.components().indexOf("crude_pc11");
+    private static final double[] MW = MODEL.molecularWeights();
+    /** The live oil per cubic metre of liquid at T, P: crude_pc05 and crude_pc11 at 3:1 by mass, with the most methane that keeps the bubble point at or below 0.8 P. */
+    private static final double[] LIVE_OIL;
+    private static final double METHANE_FRACTION, BUBBLE;
+    static {
+        double[] chosen = null; double fraction = 0, bubble = 0;
+        for (double x : new double[]{.40, .35, .30, .25, .20, .15, .10}) {
+            var n = new double[MW.length];
+            n[PC05] = 600 / MW[PC05]; n[PC11] = 200 / MW[PC11];
+            double oil = n[PC05] + n[PC11];
+            n[METHANE] = oil * x / (1 - x);
+            double b = bubble(T, n);
+            if (b <= .8 * P) { chosen = n; fraction = x; bubble = b; break; }
+        }
+        if (chosen == null) throw new IllegalStateException("no live oil stays liquid at 0.8 P");
+        LIVE_OIL = scaled(chosen, 1); METHANE_FRACTION = fraction; BUBBLE = bubble;
+    }
+
+    @BeforeEach void count() { SolverDiagnostics.reset(); SolverDiagnostics.ENABLED = true; FluidRuntimeDiagnostics.reset(); FluidRuntimeDiagnostics.ENABLED = true; }
+    @AfterEach void counters() { SolverDiagnostics.ENABLED = false; SolverDiagnostics.reset(); FluidRuntimeDiagnostics.ENABLED = false; FluidRuntimeDiagnostics.reset(); }
+
+    // ---------------- islands ----------------
+
+    /** Measured 2026-12-09 (SLOW_DRIFT_PROBE_REVIEW.md): the horizon of each volume's certificate, -1 where it never certifies. */
+    @Test void islandOneRegulatingValve() {
+        var valve = new FlowControl.ControlValve(FlowControl.ValveSource.MASS_FLOW, TARGET, SENSOR, 1);
+        double[] volumes = {4e5, 2e6, 2e7, 2e8}; long[] horizons = {-1, -1, 14, 149};
+        for (int k = 0; k < volumes.length; k++) {
+            var run = new Probe("1 regulating " + label(volumes[k])).run(graph(vessel(volumes[k]), LINE, valve), 300, 4_000_000);
+            run.report();
+            run.assertCommon();
+            run.assertStiffness();
+            if (horizons[k] < 0) run.assertNeverCertifies(); else run.assertRenewalCost(horizons[k]);
+        }
+    }
+
+    @Test void islandTwoFixedOpening() {
+        var line = fixedLine();
+        double[] volumes = {4e5, 2e8}; long[] horizons = {-1, 149};
+        for (int k = 0; k < volumes.length; k++) {
+            var run = new Probe("2 fixed opening " + label(volumes[k])).run(graph(vessel(volumes[k]), line, new FlowControl.Passive()), 300, 4_000_000);
+            run.report();
+            run.assertCommon();
+            if (horizons[k] < 0) run.assertNeverCertifies(); else run.assertRenewalCost(horizons[k]);
+        }
+    }
+
+    @Test void islandThreeGeneratorControl() {
+        var valve = new FlowControl.ControlValve(FlowControl.ValveSource.MASS_FLOW, TARGET, SENSOR, 1);
+        var generator = new PassiveNetwork.Reservoir(VESSEL, 0, unit(T, P, 1), NodeKind.GENERATOR);
+        // No finite node: d = 0 and the horizon is K_max (17,280 intervals, 1.7 million ticks); stop after the first certificate and a replay.
+        var run = new Probe("3 generator").run(graph(generator, LINE, valve), 300, 20_000);
+        run.report();
+        run.assertCommon();
+        // Measured 2026-12-09: certified after its second solved interval, with the K_max horizon.
+        assertEquals(2, run.rows.size());
+        assertEquals(17_280, run.rows.get(1).horizonIntervals());
+    }
+
+    // ---------------- the probe ----------------
+
+    /** One solved interval as the probe saw it. */
+    private record Row(long startTick, long endTick, boolean revalidation, double dInv, double stateChange, double drift, double evidenceDrift,
+                       IslandCertificate.Stationarity stationarity, String outcome, long horizonIntervals, long newtonSolves, long newtonIterations,
+                       long residualEvaluations, double flow, double pressure, int phases, double seconds) {}
+
+    /** A coordinator on its own epoch, on factor 4, whose worker solves each admitted slice at once, recording each solve. */
+    private static final class Probe {
+        final String name; final long[] epoch = {0};
+        final Map<Long, IslandCoordinator.Attempt> attempts = new LinkedHashMap<>();
+        final Map<Long, ProcessSolveJobs.FluidIslandCommand> commands = new HashMap<>();
+        final List<IslandCoordinator.Snapshot> replayed = new ArrayList<>();
+        final List<Row> rows = new ArrayList<>();
+        final IslandCoordinator coordinator; long requests;
+        PassiveNetwork start; double kAcoustic, kDifference, bubble;
+        /** The ledger check over one replayed span: the largest |stock change - crossed| per component and energy, relative to the scale it is held to. */
+        double ledgerError = Double.NaN; String ledger = "none";
+        long certificates, renewals, revalidations, seenWakes = FluidRuntimeDiagnostics.certificateWakes.sum();
+
+        Probe(String name) {
+            this.name = name;
+            coordinator = new IslandCoordinator(new IslandCoordinator.Dispatcher() {
+                public int availableWorkers() { return 64 - attempts.size(); }
+                public long nextRequestId() { return ++requests; }
+                public boolean submit(IslandCoordinator.Attempt attempt, ProcessSolveJobs.FluidIslandCommand command) { attempts.put(attempt.slice().requestId(), attempt); commands.put(attempt.slice().requestId(), command); return true; }
+                public void cancel(long request) { throw new AssertionError("no deadlines here"); }
+            }, changed -> {}, () -> 0L, new IslandCoordinator.Settings(30_000_000_000L, 20_000_000_000L, 64, false, CADENCE, CertificatePolicy.defaults(), FACTOR), () -> epoch[0]);
+            coordinator.onReplayed(replayed::addAll);
+        }
+
+        Probe run(PassiveNetwork graph, int maxSolved, long maxTicks) {
+            start = graph;
+            var node = graph.reservoirs().get(0);
+            if (node.kind() == NodeKind.RESERVOIR) {
+                kAcoustic = kOverPAcoustic(node.state()); kDifference = kOverPDifference(node.state());
+            } else { kAcoustic = kDifference = Double.NaN; }
+            coordinator.register(new IslandCoordinator.Snapshot(ISLAND, 0, graph, new IslandClock.Snapshot(epoch[0], epoch[0], 0, CADENCE), Optional.empty(), "READY"), MODEL);
+            boolean finite = node.kind() == NodeKind.RESERVOIR;
+            while (rows.size() < maxSolved && epoch[0] < maxTicks) {
+                tick();
+                // Three horizons: the first certificate and three more after it (renewed or re-issued).
+                if (certificates >= 4) break;
+                var certified = coordinator.observe(ISLAND).certificate();
+                if (certified.isPresent() && ledger.equals("none")) {
+                    var c = certified.orElseThrow();
+                    if (c.horizonTick() - c.baseTick() >= 3 * CADENCE) ledgerCheck(c, finite);
+                    if (!finite) break;
+                }
+            }
+            return this;
+        }
+        void tick() { epoch[0]++; coordinator.tick(); drain(); }
+        void drain() {
+            while (!attempts.isEmpty()) {
+                for (long request : List.copyOf(attempts.keySet())) {
+                    var attempt = attempts.remove(request); var command = commands.remove(request);
+                    // The slice a horizon wake dispatched (its status is SOLVING by now): the first solve after a wake.
+                    long wakes = FluidRuntimeDiagnostics.certificateWakes.sum();
+                    boolean revalidation = wakes != seenWakes; seenWakes = wakes;
+                    long s0 = SolverDiagnostics.newtonSolves.sum(), i0 = SolverDiagnostics.newtonIterations.sum(), r0 = SolverDiagnostics.residualEvaluations.sum();
+                    var solved = (ProcessSolveJobs.FluidIslandSolveResult) command.solve(FluidTestSupport.NEVER);
+                    long s = SolverDiagnostics.newtonSolves.sum() - s0, i = SolverDiagnostics.newtonIterations.sum() - i0, r = SolverDiagnostics.residualEvaluations.sum() - r0;
+                    // What qualify compares from: the island's graph when the round closes (for a revalidating slice, the replayed graph).
+                    var before = coordinator.observe(ISLAND).graph();
+                    coordinator.completed(attempt, Optional.of(solved));
+                    // The round closes, and qualify runs, in the pump (closeRound); the next slice is dispatched there too, not yet solved.
+                    coordinator.pump();
+                    var result = solved.candidate().orElseThrow(() -> new AssertionError(name + ": slice refused: " + solved.detail()));
+                    var summary = new IslandCertificate.Summary(new IslandCertificate.Interval(attempt.slice().startTick(), attempt.slice().endTick(), before, result), MODEL);
+                    var evidence = coordinator.certificationEvidence(ISLAND);
+                    if (evidence != null && evidence.endTick() != attempt.slice().endTick()) throw new AssertionError(name + ": the evidence is not this interval's: " + evidence.endTick());
+                    var stored = coordinator.observe(ISLAND);
+                    String outcome; long horizon = -1;
+                    var certificate = stored.certificate();
+                    if (certificate.isPresent() && certificate.orElseThrow().baseTick() == attempt.slice().endTick()) {
+                        var c = certificate.orElseThrow(); horizon = (c.horizonTick() - c.baseTick()) / CADENCE;
+                        certificates++; if (revalidation) renewals++;
+                        outcome = (revalidation ? "renewed" : "certified") + ", horizon " + horizon + " intervals";
+                    } else outcome = String.valueOf(coordinator.certificationRefusal(ISLAND));
+                    if (revalidation) revalidations++;
+                    var vessel = result.graph().reservoirs().get(0);
+                    rows.add(new Row(attempt.slice().startTick(), attempt.slice().endTick(), revalidation, inventoryDrift(summary), summary.stateChange, summary.drift(),
+                            evidence == null ? Double.NaN : evidence.drift(), evidence == null ? null : evidence.stationarity(), outcome, horizon, s, i, r,
+                            result.averageMassFlows()[0], vessel.state().pressure(), summary.phases[0], result.advancedSeconds()));
+                }
+                coordinator.pump();
+            }
+        }
+        /** Replays from the base to 2.5 intervals on and checks the finite stock against what crossed the boundaries. */
+        void ledgerCheck(IslandCoordinator.Certified certified, boolean finite) {
+            var saved = certified.saved().orElseThrow();
+            var base = saved.interval().result().graph();
+            long target = saved.baseTick() + CADENCE * 5 / 2;
+            if (epoch[0] >= target) return;
+            var initial = stock(base); int from = replayed.size();
+            while (epoch[0] < target) { epoch[0]++; coordinator.tick(); if (!attempts.isEmpty()) throw new AssertionError(name + ": a solve inside a certificate"); }
+            var now = coordinator.snapshot(ISLAND);
+            assertEquals(target, now.clock().committedTick(), name + ": materialised to the target");
+            var after = stock(now.graph()); int components = MW.length;
+            var crossed = new double[components + 1]; var through = new double[components + 1];
+            for (var snapshot : replayed.subList(from, replayed.size())) for (var boundary : snapshot.lastResult().orElseThrow().boundaries()) {
+                var n = boundary.moles();
+                for (int c = 0; c < n.length; c++) { crossed[c] += n[c]; through[c] += Math.abs(n[c]); }
+                crossed[components] += boundary.totalEnergyJoule(); through[components] += Math.abs(boundary.totalEnergyJoule());
+            }
+            double worst = 0;
+            for (int c = 0; c <= components; c++) {
+                double scale = 1e-12 * Math.max(Math.max(Math.abs(initial[c]), through[c]), 1);
+                worst = Math.max(worst, Math.abs(after[c] - initial[c] - crossed[c]) / scale);
+            }
+            ledgerError = worst;
+            ledger = String.format(Locale.ROOT, "replayed %d to %d (%s): largest |stock change - crossed| %.3g of its 1e-12 scale; %s crossed %.6g mol", saved.baseTick(), target,
+                    finite ? "vessel" : "no finite node", worst, finite ? "vessel" : "generator and void", crossed[METHANE]);
+        }
+
+        void report() {
+            var out = new StringBuilder();
+            out.append(String.format(Locale.ROOT, "SLOW_DRIFT island %s: live oil %.2f methane by mole, bubble %.4g Pa at %.1f K; K/P acoustic %.4g, finite difference %.4g; start mass %.4g kg%n",
+                    name, METHANE_FRACTION, BUBBLE, T, kAcoustic, kDifference, mass(start.reservoirs().get(0))));
+            out.append("SLOW_DRIFT   tick | reval | d_inv | stateChange | drift (mine / evidence) | stat: state component energy flow flowChange flowMoves | q kg/s | P Pa | solves iters residuals | outcome\n");
+            for (var r : rows) {
+                var st = r.stationarity();
+                out.append(String.format(Locale.ROOT, "SLOW_DRIFT   %d-%d | %s | %.3e | %.3e | %.3e / %.3e | %s | %.6f | %.8e | %d %d %d | %s%n",
+                        r.startTick(), r.endTick(), r.revalidation() ? "R" : "-", r.dInv(), r.stateChange(), r.drift(), r.evidenceDrift(),
+                        st == null ? "none" : String.format(Locale.ROOT, "%.3e %.3e %.3e %.3e %.3e %.3e%s", st.state(), st.component(), st.energy(), st.flow(), st.flowChange(), st.flowMoves(), st.discrete() == null ? "" : " [" + st.discrete() + "]"),
+                        r.flow(), r.pressure(), r.newtonSolves(), r.newtonIterations(), r.residualEvaluations(), r.outcome()));
+            }
+            long committed = coordinator.observe(ISLAND).clock().committedTick();
+            long replayedIntervals = committed / CADENCE - rows.size();
+            double solves = 0, iterations = 0, residuals = 0;
+            for (var r : rows) { solves += r.newtonSolves(); iterations += r.newtonIterations(); residuals += r.residualEvaluations(); }
+            int n = Math.max(rows.size(), 1);
+            out.append(String.format(Locale.ROOT, "SLOW_DRIFT island %s totals: committed tick %d, %d solved and %d replayed intervals, %d certificates (%d renewals, %d revalidations), solved per horizon %s; mean per solved interval: %.2f Newton solves, %.2f iterations, %.2f residual evaluations; ledger %s%n",
+                    name, committed, rows.size(), replayedIntervals, certificates, renewals, revalidations, solvedPerHorizon(), solves / n, iterations / n, residuals / n, ledger));
+            System.out.print(out);
+        }
+        /** The solved intervals between consecutive certificates (a horizon's renewal cost), as a list. */
+        String solvedPerHorizon() {
+            var counts = new ArrayList<Integer>(); int since = -1;
+            for (var r : rows) {
+                if (since >= 0) since++;
+                if (r.horizonIntervals() >= 0) { if (since >= 0) counts.add(since); since = 0; }
+            }
+            return counts.toString();
+        }
+        /** Measured 2026-12-09: below V_min the island solves every interval, each refused on its vessel's pressure drift. */
+        void assertNeverCertifies() {
+            assertEquals(0, certificates, name + ": never certifies");
+            for (var r : rows.subList(1, rows.size())) assertTrue(r.outcome().startsWith("a node's temperature or pressure changed by"), name + " at " + r.endTick() + ": " + r.outcome());
+        }
+        /**
+         * Measured 2026-12-09: the island certifies with {@code horizon} intervals; each revalidating slice reads the drift of
+         * horizon + 1 intervals from the replay's stale state and is refused, the slice after it is refused on the same pair,
+         * and the next certifies: 3 solved intervals per horizon.
+         */
+        void assertRenewalCost(long horizon) {
+            assertEquals(4, certificates, name + ": the first certificate and three re-issued");
+            assertEquals(0, renewals, name + ": no revalidation renews");
+            assertEquals(3, revalidations, name);
+            assertEquals("[3, 3, 3]", solvedPerHorizon(), name + ": solved intervals per horizon");
+            Row certified = null;
+            for (var r : rows) {
+                if (r.horizonIntervals() >= 0) { assertEquals(horizon, r.horizonIntervals(), name + ": horizon at " + r.endTick()); certified = r; }
+                if (r.revalidation()) {
+                    assertTrue(r.outcome().startsWith("revalidation: a node's temperature or pressure changed by"), name + " at " + r.endTick() + ": " + r.outcome());
+                    assertEquals(horizon + 1, r.stateChange() / certified.stateChange(), 1e-2 * (horizon + 1), name + ": the revalidating slice's stateChange covers k + 1 intervals");
+                }
+            }
+        }
+        /**
+         * Measured 2026-12-09: K/P of the live oil is 31.1 read from the model's acoustic bound and 33.1 by the finite
+         * difference, and each interval's pressure drift is the finite difference's K/P times its inventory drift.
+         */
+        void assertStiffness() {
+            assertEquals(31.12, kAcoustic, .05, name + ": K/P from the acoustic bound");
+            assertEquals(33.09, kDifference, .05, name + ": K/P by the finite difference");
+            for (var r : rows) if (!r.revalidation()) assertEquals(kDifference, r.stateChange() / r.dInv(), .02 * kDifference, name + ": d_state / d_inv at " + r.endTick());
+        }
+        void assertCommon() {
+            for (var r : rows) {
+                assertEquals(20, r.seconds(), 0, name + ": an interval is 5 s of play at factor 4");
+                if (start.reservoirs().get(0).kind() == NodeKind.RESERVOIR) assertEquals(0, r.phases() & 1, name + ": the vessel stays liquid-full at tick " + r.endTick());
+                if (!Double.isNaN(r.evidenceDrift())) assertEquals(r.evidenceDrift(), r.drift(), 0, name + ": the probe's summary is the one qualify read");
+            }
+            if (!Double.isNaN(ledgerError)) assertTrue(ledgerError <= 1, name + ": replay conserves: " + ledger);
+        }
+    }
+
+    // ---------------- fixtures ----------------
+
+    private static String label(double v) { return String.format(Locale.ROOT, "%.0e m3", v); }
+    private static PassiveNetwork graph(PassiveNetwork.Reservoir source, PipeResistance.Geometry line, FlowControl control) {
+        var sink = new PassiveNetwork.Reservoir(VOID, 0, unit(T, P_VOID, 1), NodeKind.VOID);
+        return new PassiveNetwork(List.of(source, sink), List.of(new PassiveNetwork.Pipe(PIPE, 0, 1, line, control)));
+    }
+    /** A rigid, liquid-full vessel of {@code v} m3 holding the live oil at T, P. */
+    private static PassiveNetwork.Reservoir vessel(double v) {
+        var state = unit(T, P, v);
+        assertFalse(gas(state), "liquid-full at the start");
+        var plain = new PassiveNetwork.Reservoir(VESSEL, 0, state, NodeKind.RESERVOIR);
+        var node = new PassiveNetwork.Reservoir(VESSEL, 0, state, NodeKind.RESERVOIR, plain.inventory().withRigid(true));
+        assertTrue(node.inventory().rigid()); assertEquals(-node.inventory().volume(), node.inventory().wallCapacity());
+        return node;
+    }
+    /**
+     * A passive line of 10 mm bore sized for about 1.6 kg/s from the live oil at P to the void: its length scaled by
+     * (q / 1.6)^2 over direct solves of the generator island.
+     */
+    private static PipeResistance.Geometry fixedLine() {
+        double length = 20; double q = 0;
+        var settings = PassiveIntervalSolver.Settings.defaults(FACTOR);
+        for (int k = 0; k < 6; k++) {
+            var line = new PipeResistance.Geometry(length, .01, PipeResistance.DEFAULT_ROUGHNESS_METRES, 0, 1);
+            var generator = new PassiveNetwork.Reservoir(VESSEL, 0, unit(T, P, 1), NodeKind.GENERATOR);
+            var result = new PassiveIntervalSolver(MODEL).solve(graph(generator, line, new FlowControl.Passive()), 20, settings, NOOP, settings.initialStep(), Map.of(), Map.of(), TagPlan.EMPTY);
+            q = result.averageMassFlows()[0];
+            if (Math.abs(q / TARGET - 1) < .01) break;
+            length *= (q / TARGET) * (q / TARGET);
+        }
+        System.out.printf(Locale.ROOT, "SLOW_DRIFT fixed line: 10 mm bore, %.4g m long, %.5f kg/s from the generator%n", length, q);
+        assertEquals(TARGET, q, .05 * TARGET, "the fixed line passes about 1.6 kg/s");
+        return new PipeResistance.Geometry(length, .01, PipeResistance.DEFAULT_ROUGHNESS_METRES, 0, 1);
+    }
+    /** The live oil at {@code t}, {@code p} in {@code v} m3. */
+    private static FluidThermodynamics.State unit(double t, double p, double v) {
+        var n = LIVE_OIL.clone();
+        var once = MODEL.flashTP(t, p, n, NOOP);
+        for (int c = 0; c < n.length; c++) n[c] *= v / once.volume();
+        return MODEL.flashTP(t, p, n, NOOP);
+    }
+    private static double[] scaled(double[] n, double v) {
+        var once = MODEL.flashTP(T, P, n.clone(), NOOP); var out = n.clone();
+        for (int c = 0; c < out.length; c++) out[c] *= v / once.volume();
+        return out;
+    }
+    private static boolean gas(FluidThermodynamics.State s) { double n = 0; for (double v : s.vaporAmountsView()) n += v; return n > 0; }
+    /** The pressure at which the TP flash of {@code n} at {@code t} first holds a gas, Pa (bisection in log P). */
+    private static double bubble(double t, double[] n) {
+        double lo = 1e4, hi = 5e7;
+        if (!gas(MODEL.flashTP(t, lo, n, NOOP)) || gas(MODEL.flashTP(t, hi, n, NOOP))) return Double.POSITIVE_INFINITY;
+        for (int i = 0; i < 60; i++) { double mid = Math.sqrt(lo * hi); if (gas(MODEL.flashTP(t, mid, n, NOOP))) lo = mid; else hi = mid; }
+        return hi;
+    }
+    /** K/P = rho c^2 / P, c the model's isothermal acoustic bound. */
+    private static double kOverPAcoustic(FluidThermodynamics.State s) {
+        double c = MODEL.isothermalAcousticBound(s);
+        return s.mass() / s.volume() * c * c / s.pressure();
+    }
+    /** K/P = -V dP/dV / P: the vessel restated with 1e-6 more moles at the same internal energy per mole and the same volume. */
+    private static double kOverPDifference(FluidThermodynamics.State s) {
+        double e = 1e-6; var n = s.totals().clone();
+        for (int c = 0; c < n.length; c++) n[c] *= 1 + e;
+        var r = MODEL.equilibriumAtVolume(s.temperature(), s.pressure(), s.internalEnergy() * (1 + e), s.volume(), n, NOOP);
+        return (r.pressure() - s.pressure()) * (1 + e) / e / s.pressure();
+    }
+    /** The interval's largest relative component or energy change of a finite node: {@link IslandCertificate.Summary#drift} without the T and P term. */
+    private static double inventoryDrift(IslandCertificate.Summary s) {
+        double relative = 0;
+        for (int n = 0; n < s.moles.length; n++) {
+            if (s.moles[n] == null) continue; var node = s.after.reservoirs().get(n); var inventory = node.inventory().moles();
+            if (s.energy[n] != 0) relative = Math.max(relative, Math.abs(s.energy[n]) / IslandCertificate.energyScale(node));
+            for (int c = 0; c < inventory.length; c++) if (s.moles[n][c] != 0) relative = Math.max(relative, Math.abs(s.moles[n][c]) / inventory[c]);
+        }
+        return relative;
+    }
+    /** The finite nodes' moles per component, then their energy field. */
+    private static double[] stock(PassiveNetwork graph) {
+        var out = new double[MW.length + 1];
+        for (var node : graph.reservoirs()) {
+            if (node.kind() != NodeKind.RESERVOIR && !node.junction()) continue;
+            var m = node.inventory().moles(); for (int c = 0; c < m.length; c++) out[c] += m[c];
+            out[MW.length] += node.inventory().internalEnergy();
+        }
+        return out;
+    }
+    private static double mass(PassiveNetwork.Reservoir node) {
+        double kg = 0; var m = node.inventory().moles();
+        for (int c = 0; c < m.length; c++) kg += m[c] * MW[c];
+        return kg;
+    }
+}
