@@ -19,7 +19,7 @@ class BoilerViewTest {
 
     private static FluidDeviceSpec spec(FluidDeviceSpec.Heater heater) {
         return new FluidDeviceSpec(DRUM.capacity(), 298.15, 101325, new double[]{1}, SlurryFeed.NONE, DRUM.height(), false, DRUM, null)
-                .withBoiler(new FluidDeviceSpec.Boiler(60, 3.26e6, heater, 10e5, 10.2e5, 3000e-6, .9));
+                .withBoiler(new FluidDeviceSpec.Boiler(60, 3.26e6, heater, 10e5, 10.2e5, 3000e-6, true));
     }
 
     private static BoilerOperation.Reading reading(double pressure, double temperature, double liquid, double tds, double metal) {
@@ -72,7 +72,7 @@ class BoilerViewTest {
         assertEquals(10.2e5, page.setInForce(), "no plan: the stored set");
         assertEquals(1.389, page.steamRate());
         var held = BoilerView.of(spec(FluidDeviceSpec.Heater.FUEL), reading(10.17e5, 453.4, liquid, 2980e-6, 553), 4.2,
-                new FluidView.BoilerHeld(10.1e5, null, null));
+                new FluidView.BoilerHeld(10.1e5, null));
         assertEquals(10.1e5, held.setInForce(), "a controller's plan in force");
         assertNull(page(spec(FluidDeviceSpec.Heater.FUEL), null, 0).steamRate(), "before the first cycle");
     }

@@ -872,10 +872,9 @@ class ControlSystemTest {
             double plan(long id, ControlOutput.Kind kind) { var v = plans.setPlan(ControlOutput.of(id, kind)); return v == null ? Double.NaN : v; }
             public double pressure(long id) { return plan(id, ControlOutput.Kind.BOILER_PRESSURE); }
             public double tds(long id) { return plan(id, ControlOutput.Kind.BOILER_TDS); }
-            public double limit(long id) { return plan(id, ControlOutput.Kind.BOILER_LIMIT); }
         };
         var saved = new com.wormzjl.icheme.runtime.fluid.FluidDeviceSpec.Boiler(20, 3.26e6, com.wormzjl.icheme.runtime.fluid.FluidDeviceSpec.Heater.FUEL,
-                9e5, 10.2e5, 3000e-6, 1);
+                9e5, 10.2e5, 3000e-6, true);
         var spec = new com.wormzjl.icheme.runtime.fluid.FluidDeviceSpec(10, 298.15, 101325, new double[]{1}, com.wormzjl.icheme.runtime.fluid.SlurryFeed.NONE, 2.4)
                 .withBoiler(saved);
         assertEquals(10.2e5, com.wormzjl.icheme.runtime.fluid.BoilerCut.drumSet(cut, boiler, spec), "no plan: the saved set");
@@ -883,13 +882,11 @@ class ControlSystemTest {
 
         var a = new UUID(0, 1);
         plans.scanned(a, Map.of(ControlOutput.of(boiler, ControlOutput.Kind.BOILER_PRESSURE), new HandleWrite.Value(10.1e5),
-                ControlOutput.of(boiler, ControlOutput.Kind.BOILER_TDS), new HandleWrite.Value(2500e-6),
-                ControlOutput.of(boiler, ControlOutput.Kind.BOILER_LIMIT), new HandleWrite.Value(.5)));
+                ControlOutput.of(boiler, ControlOutput.Kind.BOILER_TDS), new HandleWrite.Value(2500e-6)));
         assertEquals(Set.of(boiler), plans.commit());
         assertEquals(10.1e5, com.wormzjl.icheme.runtime.fluid.BoilerCut.drumSet(cut, boiler, spec));
         assertEquals(2500e-6, com.wormzjl.icheme.runtime.fluid.BoilerCut.tdsSet(cut, boiler, spec));
-        assertEquals(.5, com.wormzjl.icheme.runtime.fluid.BoilerCut.limitSet(cut, boiler, spec));
-        assertEquals(new com.wormzjl.icheme.runtime.fluid.FluidView.BoilerHeld(10.1e5, 2500e-6, .5),
+        assertEquals(new com.wormzjl.icheme.runtime.fluid.FluidView.BoilerHeld(10.1e5, 2500e-6),
                 com.wormzjl.icheme.runtime.fluid.BoilerCut.held(cut, boiler, spec));
         assertEquals(saved, spec.boiler(), "the saved sets never move");
 
@@ -898,7 +895,6 @@ class ControlSystemTest {
         plans.commit();
         assertEquals(10.2e5, com.wormzjl.icheme.runtime.fluid.BoilerCut.drumSet(cut, boiler, spec), "a plan never raises the set above the saved one");
         assertEquals(5000e-6, com.wormzjl.icheme.runtime.fluid.BoilerCut.tdsSet(cut, boiler, spec), 1e-18, "the target's range");
-        assertEquals(1, com.wormzjl.icheme.runtime.fluid.BoilerCut.limitSet(cut, boiler, spec), "the limit's plan left: the saved one");
         plans.scanned(a, Map.of(ControlOutput.of(boiler, ControlOutput.Kind.BOILER_PRESSURE), new HandleWrite.Value(5e5)));
         plans.commit();
         assertEquals(9.2e5, com.wormzjl.icheme.runtime.fluid.BoilerCut.drumSet(cut, boiler, spec), 1e-6, "the delivery plus 0.2 bar at the least");
@@ -961,7 +957,7 @@ class ControlSystemTest {
                     new com.wormzjl.icheme.science.fluid.network.FlowControl.Passive()).build();
             var spec = new com.wormzjl.icheme.runtime.fluid.FluidDeviceSpec(1, 298.15, 101325, new double[]{1});
             if (id == shell) spec = spec.withBoiler(new com.wormzjl.icheme.runtime.fluid.FluidDeviceSpec.Boiler(20, 0,
-                    com.wormzjl.icheme.runtime.fluid.FluidDeviceSpec.Heater.PROCESS, 10e5, 10.2e5, 3000e-6, 1));
+                    com.wormzjl.icheme.runtime.fluid.FluidDeviceSpec.Heater.PROCESS, 10e5, 10.2e5, 3000e-6, true));
             records.put(id, new com.wormzjl.icheme.runtime.fluid.WorldTopologyLedger.Registration(device, spec, 0));
         }
         var nodes = List.of(tube, tubeOut, shell);

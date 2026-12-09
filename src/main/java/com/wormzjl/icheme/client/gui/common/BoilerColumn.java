@@ -11,15 +11,17 @@ import java.util.List;
 /**
  * A boiler unit's pane (steam generation batch, WP8; plan 3.3 "Page"), one for every boiler kind: a fired or electric drum,
  * a kettle in steam service and a shell boiler. Its set points lead under Controls (the delivery pressure, the drum
- * pressure set, the dissolved solids target and, on a fired or electric drum, the firing limit), each with the controller's
- * line while a plan holds it; then the Readings of the drum, its water, its flows and its scale, from the last publication.
+ * pressure set, the dissolved solids target, each with the controller's line while a plan holds it, and on a fired or
+ * electric drum the On and Off keys of its burners, damper or heater, which act at once as a queued edit); then the Readings of the drum, its water, its flows and its scale, from the last publication.
  * No Minecraft classes: the gates and the render tool place the rows the screen draws.
  */
 public final class BoilerColumn {
     private BoilerColumn() {}
 
     /** The entries' keys: the form's fields. */
-    public static final String DELIVERY = "boiler_delivery", SET = "boiler_set", TDS = "boiler_tds", LIMIT = "boiler_limit";
+    public static final String DELIVERY = "boiler_delivery", SET = "boiler_set", TDS = "boiler_tds";
+    /** The switch's keys (boiler revision, the owner: "add a on/off switch"): each acts at once, queued as an edit. */
+    public static final String OFF = "boiler_switch:off", ON = "boiler_switch:on";
 
     /**
      * How the pane writes its values: a pressure, a temperature and a mass flow in the player's units (the number, the
@@ -44,8 +46,13 @@ public final class BoilerColumn {
      * stored sets for a reader; a solid heater's Fuel group follows Controls.
      */
     public static List<Column.Row> rows(FluidView.Boiler page, boolean canEdit, Units u, HeatControlColumn.Texts t) {
+        return rows(page, canEdit, null, u, t);
+    }
+
+    /** As above, with {@code switching} the state a queued switch asks (null for none): its key shows as the current one. */
+    public static List<Column.Row> rows(FluidView.Boiler page, boolean canEdit, @Nullable Boolean switching, Units u, HeatControlColumn.Texts t) {
         var rows = new ArrayList<Column.Row>();
-        rows.add(controls(page, canEdit, u, t));
+        rows.add(controls(page, canEdit, switching, u, t));
         if (page.heater().equals("SOLID")) rows.add(fuel(page, canEdit, u, t));
         rows.addAll(readings(page, u, t));
         return rows;
@@ -53,6 +60,11 @@ public final class BoilerColumn {
 
     /** The Controls group: the set points, the controller's line under each a plan holds. */
     public static Column.Group controls(FluidView.Boiler page, boolean canEdit, Units u, HeatControlColumn.Texts t) {
+        return controls(page, canEdit, null, u, t);
+    }
+
+    /** As above, with {@code switching} the state a queued switch asks (null for none). */
+    public static Column.Group controls(FluidView.Boiler page, boolean canEdit, @Nullable Boolean switching, Units u, HeatControlColumn.Texts t) {
         var rows = new ArrayList<Column.Row>();
         var held = page.held();
         String p = u.pressureSymbol();
@@ -61,9 +73,13 @@ public final class BoilerColumn {
         if (held != null && held.pressure() != null) rows.add(ControllerHeld.row(u.pressure(held.pressure()) + " " + p, t));
         rows.add(entry(TDS, canEdit, u.number(milligrams(page.tdsTarget())), "mg/kg", t));
         if (held != null && held.tds() != null) rows.add(ControllerHeld.row(u.number(milligrams(held.tds())) + " mg/kg", t));
+        // A fired or electric drum's burners, damper or heater: On fires up to the rating, Off fires nothing.
         if (fired(page)) {
-            rows.add(entry(LIMIT, canEdit, u.number(100 * page.limit()), "%", t));
-            if (held != null && held.limit() != null) rows.add(ControllerHeld.row(u.number(100 * held.limit()) + " %", t));
+            String heater = page.heater().toLowerCase(java.util.Locale.ROOT);
+            boolean on = switching != null ? switching : page.on();
+            rows.add(new Column.Selector(t.get("boiler_switch." + heater),
+                    new Column.Button(OFF, t.get("heat_switch.off"), canEdit && on, t.get("boiler_switch.off.hint." + heater), !on),
+                    new Column.Button(ON, t.get("heat_switch.on"), canEdit && !on, t.get("boiler_switch.on.hint." + heater), on)));
         }
         return new Column.Group(t.get("device_group.boiler_controls"), t.get("boiler_controls.hint"), rows);
     }
@@ -87,8 +103,13 @@ public final class BoilerColumn {
         flows.add(meter("blowdown", page.blowdown() == null ? null : u.flow(page.blowdown()), u.flowSymbol(), t));
         if (fired(page)) flows.add(meter("firing", page.firing() == null ? null : u.number(page.firing() / 1000), "kW", t));
         var supply = page.supply();
-        if (page.heater().equals("FUEL"))
+        // A fitted safety valve's flow (batch 2026-12-09-boiler-revision, D4).
+        if (page.relieving() != null) flows.add(meter("relieving", u.flow(page.relieving()), u.flowSymbol(), t));
+        if (page.heater().equals("FUEL")) {
             flows.add(meter("fuel_flow", supply == null || supply.fuelFlow() == null ? null : u.flow(supply.fuelFlow()), u.flowSymbol(), t));
+            // The burner's fuel buffer's fill (D9).
+            flows.add(meter("fuel_buffer", supply == null || supply.buffer() == null ? null : u.number(100 * supply.buffer()), "%", t));
+        }
         if (page.heater().equals("ELECTRIC"))
             flows.add(meter("stored_energy", supply == null || supply.stored() == null ? null : u.number(supply.stored() / 1e6), "MJ", t));
         var scale = new ArrayList<Column.Row>();
@@ -134,7 +155,7 @@ public final class BoilerColumn {
         return new Column.Group(t.get("still_group.fuel"), t.get("still_group.fuel.hint"), rows);
     }
 
-    /** Whether {@code page}'s boiler fires (fuel, solid or electric): it has a firing limit, a firing and a metal temperature. */
+    /** Whether {@code page}'s boiler fires (fuel, solid or electric): it has an on/off switch, a firing and a metal temperature. */
     public static boolean fired(FluidView.Boiler page) {
         return switch (page.heater()) {
             case "SOLID", "FUEL", "ELECTRIC" -> true;

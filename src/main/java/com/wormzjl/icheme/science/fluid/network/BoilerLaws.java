@@ -81,15 +81,15 @@ public final class BoilerLaws {
     /** {@code P_high}: 1.1 times the stored drum set, Pa. */
     public static double high(double storedSet){return HIGH_FACTOR*storedSet;}
     /**
-     * The capacity {@code S_cap}, kg/s: the rating times the firing limit over {@code h_g − h_f}, {@code steamEnthalpy} the
+     * The capacity {@code S_cap}, kg/s: the rating over {@code h_g − h_f}, {@code steamEnthalpy} the
      * stated steam's and {@code feedEnthalpy} the reference liquid's (J/kg, one datum). A fired or electric drum's reference is
      * the saturated liquid at {@link #FEED_TEMPERATURE} (2338 kJ/kg at 10 bar on the steam tables); a drum a stream heats
      * (its rating the duty it took) states it on the saturated liquid at its set, the latent heat (2015 kJ/kg at 10 bar), so
      * the cap holds what any feed below saturation raises. 0 for no rating.
      */
-    public static double capacity(double rating,double limit,double steamEnthalpy,double feedEnthalpy) {
+    public static double capacity(double rating,double steamEnthalpy,double feedEnthalpy) {
         double dh=steamEnthalpy-feedEnthalpy;
-        return rating>0&&limit>0&&dh>0?rating*Math.min(1,limit)/dh:0;
+        return rating>0&&dh>0?rating/dh:0;
     }
     /**
      * The steam release of one cycle, kg: the lesser of what tops the steam account ({@code account} kg) up to
@@ -100,6 +100,23 @@ public final class BoilerLaws {
         double room=Math.max(0,2*cycle*capacity-account);
         if(!(room>0))return 0;
         return Math.min(room,table.releaseTo(water,energy,volume,floor,enthalpy));
+    }
+    /**
+     * A safety valve's capacity over the drum's rated steam (batch 2026-12-09-boiler-revision, plan 2.2) [cand]: EN 12953-8
+     * sizes a shell boiler's valves to discharge its full output; 1.1 of it at the rating.
+     */
+    public static final double RELIEF_CAPACITY=1.1;
+    /**
+     * A safety valve's lift over one cycle, kg (plan 2.2): where the drum ({@code water} kg, {@code energy} J, {@code volume} m³)
+     * stands over the valve's set {@code set} Pa, the steam whose release at {@code enthalpy} takes it down to the set, at most
+     * the valve's capacity over the cycle ({@link #RELIEF_CAPACITY} times {@code rated}, the drum's rated steam in kg/s, times
+     * {@code cycle} s), and at most what tops the RELIEF account ({@code account} kg; 0 where the valve vents to the air) up to
+     * two cycles of that capacity: a discharge pipe that takes less holds the valve back, as a steam header holds the release.
+     */
+    public static double relief(BoilerTable table,double water,double energy,double volume,double set,double enthalpy,double account,double cycle,double rated) {
+        double most=RELIEF_CAPACITY*rated*cycle,room=Math.min(most,Math.max(0,2*most-account));
+        if(!(room>0)||!(set>0))return 0;
+        return Math.min(room,table.releaseTo(water,energy,volume,set,enthalpy));
     }
     /**
      * The firing, W: {@code clamp(out − in + (U* − U)/τ, 0, most)}; {@code out} and {@code in} the last cycle's credits' and

@@ -295,13 +295,12 @@ public final class FluidWorldAuthority implements AutoCloseable {
             public double feed(long id){return plan(id,com.wormzjl.icheme.runtime.control.ControlOutput.Kind.DESALTER_FEED);}
             public double ratio(long id){return plan(id,com.wormzjl.icheme.runtime.control.ControlOutput.Kind.DESALTER_RATIO);}
         });
-        // A boiler's planned drum set, blowdown target and firing limit (steam generation batch, WP8): read at its cycle.
+        // A boiler's planned drum set and blowdown target (steam generation batch, WP8): read at its cycle.
         // A cooling tower's planned blowdown target (WP8 after WP7): read at its cycle.
         towers.controlPlans(id->unitPlan(id,com.wormzjl.icheme.runtime.control.ControlOutput.Kind.TOWER_TDS));
         boilers.controlPlans(new BoilerCut.Plans(){
             public double pressure(long id){return unitPlan(id,com.wormzjl.icheme.runtime.control.ControlOutput.Kind.BOILER_PRESSURE);}
             public double tds(long id){return unitPlan(id,com.wormzjl.icheme.runtime.control.ControlOutput.Kind.BOILER_TDS);}
-            public double limit(long id){return unitPlan(id,com.wormzjl.icheme.runtime.control.ControlOutput.Kind.BOILER_LIMIT);}
         });
         health=new MachineHealth(topology,registry::owner,runtime.coordinator(),id->MachineHealth.tracked(topology.active().get(id))
                 || MachineHealth.turbineFuel(topology.active().get(id)) && shafts.primeMovers().gasTurbineFuel(id),this::moverInForce,IChemE::wearSettings,IChemE::integritySettings);shafts.health(health);
@@ -3196,8 +3195,9 @@ public final class FluidWorldAuthority implements AutoCloseable {
         @Override public boolean fouling(){return IChemE.integritySettings().fouling();}
         @Override public Set<String> portCompounds(long port,java.util.function.LongFunction<WorldTopologyLedger.Registration> registration){
             // A cut unit's port: the unit's kind, as the compile holds its registration, decides, never the slot (batch review F1).
-            if(UnitPorts.slot(port)>=0) {
-                var unit=registration.apply(UnitPorts.device(port));
+            // A boiler's safety outlet too (D4): a generator of its RELIEF account.
+            if(UnitPorts.owner(port)!=0) {
+                var unit=registration.apply(UnitPorts.owner(port));
                 if(BoilerCut.cut(unit))return boilers==null?Set.of():boilers.compoundsOf(port);
                 if(DesalterCut.cut(unit))return desalters==null?Set.of():desalters.compoundsOf(port);
                 return Set.of();

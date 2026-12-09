@@ -86,7 +86,7 @@ class KettleSteamTest {
         w.boilers();
         w.runTo(100);
         var geometry = HeatSides.kettleShell(BUNDLE, TUBES);
-        var boiler = new FluidDeviceSpec.Boiler(AREA, 0, FluidDeviceSpec.Heater.PROCESS, set - BoilerLaws.SET_GAP, set, TDS, 1);
+        var boiler = new FluidDeviceSpec.Boiler(AREA, 0, FluidDeviceSpec.Heater.PROCESS, set - BoilerLaws.SET_GAP, set, TDS, true);
         long first = w.ledger.nextIdentity(), tubes = shellFirst ? first + 1 : first, shell = shellFirst ? first : first + 1;
         var tubeDevice = PhysicalFluidTopology.Device.builder(tubes, at(2, 10), Kind.HEAT_SIDE, PhysicalFluidTopology.Direction.NORTH, HeatSides.tubePassage(BUNDLE, TUBES), new FlowControl.Passive())
                 .ports(List.of(new PhysicalFluidTopology.Port(at(2, 10), PhysicalFluidTopology.Direction.WEST, PassiveNetwork.PhasePort.BULK, PhysicalFluidTopology.ConnectionRole.INLET),

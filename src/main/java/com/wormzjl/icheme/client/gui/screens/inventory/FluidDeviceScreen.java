@@ -98,6 +98,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
             var request=pending.get(reply.command());
             if(request==null||reply.state()==com.wormzjl.icheme.runtime.fluid.FluidPresentation.ReplyState.QUEUED)continue;
             pending.remove(reply.command());
+            if(request.action().startsWith("boiler_switch."))rebuildNext=true;
             if(request.action().equals("analyser.apply")){analyser.answered();rebuildNext=true;}
             var draft=request.draft();
             if(draft!=null&&draft.latest==reply.command()&&draft.version==request.version()
@@ -630,7 +631,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         // A boiler's page arriving, a controller's hold on one of its set points coming or going (WP8), or the item in a solid
         // boiler's slot changing, adds, takes or renames rows.
         var boiler=boilerPage();var boilerHold=boiler==null?null:boiler.held();
-        String boilerShown=boiler==null?"":"boiler/"+(boilerHold!=null&&boilerHold.pressure()!=null)+"/"+(boilerHold!=null&&boilerHold.tds()!=null)+"/"+(boilerHold!=null&&boilerHold.limit()!=null)+"/"+(boiler.supply()==null?"":boiler.supply().fuel());
+        String boilerShown=boiler==null?"":"boiler/"+(boilerHold!=null&&boilerHold.pressure()!=null)+"/"+(boilerHold!=null&&boilerHold.tds()!=null)+"/"+boiler.on()+"/"+boilerSwitching()+"/"+(boiler.supply()==null?"":boiler.supply().fuel());
         if(!boilerShown.equals(boilerHeldShown)){boilerHeldShown=boilerShown;rebuildNext=true;}
         // The valve's Sensor group follows both the direct choices and the controller's linked input.
         if(data!=sensorsData){
@@ -662,7 +663,6 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
             fields.put(BoilerColumn.DELIVERY,new NumericDraft(c.boiler().delivery(),pressureUnit));
             fields.put(BoilerColumn.SET,new NumericDraft(c.boiler().set(),pressureUnit));
             fields.put(BoilerColumn.TDS,new NumericDraft(BoilerColumn.milligrams(c.boiler().tds())));
-            fields.put(BoilerColumn.LIMIT,new NumericDraft(100*c.boiler().limit()));
         }
         fields.put("volumeFlow",new NumericDraft(c.volumeFlow(),flowRateUnit));fields.put("maximumAddedPressure",new NumericDraft(c.maximumAddedPressure(),pressureUnit));
         if(c.tower()!=null&&c.tower().draft()==CoolingTower.Draft.INDUCED){
@@ -1675,7 +1675,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
                 var known=key==null?null:net.minecraft.core.registries.BuiltInRegistries.ITEM.getOptional(key).orElse(null);
                 return known==null?id:new net.minecraft.world.item.ItemStack(known).getHoverName().getString();}
         };
-        var rows=new ArrayList<Column.Row>(BoilerColumn.rows(page,canEdit()&&boilerSets()!=null,units,FluidDeviceScreen::tr));
+        var rows=new ArrayList<Column.Row>(BoilerColumn.rows(page,canEdit()&&boilerSets()!=null,boilerSwitching(),units,FluidDeviceScreen::tr));
         rows.addAll(VesselOverview.accessories(canEdit(),blanket()?data.controls().blanket():null,relief()?data.controls().relief():null,data.view().relief(),pressureUnit,flowRateUnit,FluidDeviceScreen::tr));
         var wall=deviceMeters().wall(FluidDeviceScreen::assemblyText);
         if(wall!=null)rows.add(DeviceColumn.integrity(wall,FluidDeviceScreen::tr));
@@ -1698,8 +1698,25 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     private @Nullable FluidNetwork.BoilerSets boilerForm(){
         var s=boilerSets();if(s==null)return null;
         double tds=fields.get(BoilerColumn.TDS).value()/1e6;if(Math.abs(tds-s.tds())<=1e-12)tds=s.tds();
-        double limit=fields.get(BoilerColumn.LIMIT).value()/100;if(Math.abs(limit-s.limit())<=1e-12)limit=s.limit();
-        return new FluidNetwork.BoilerSets(fields.get(BoilerColumn.DELIVERY).si(),fields.get(BoilerColumn.SET).si(),tds,limit);
+        return new FluidNetwork.BoilerSets(fields.get(BoilerColumn.DELIVERY).si(),fields.get(BoilerColumn.SET).si(),tds,s.on());
+    }
+    /** The state the latest queued switch of the boiler asks (boiler revision), or null while none is queued. */
+    private @Nullable Boolean boilerSwitching(){
+        long latest=Long.MIN_VALUE;Boolean asked=null;
+        for(var e:pending.entrySet())if(e.getValue().action().startsWith("boiler_switch.")&&e.getKey()>latest){latest=e.getKey();asked=e.getValue().action().endsWith(".on");}
+        return asked;
+    }
+    /**
+     * The boiler's On or Off key (boiler revision, the owner: "add a on/off switch"): sent at once as the accepted form with
+     * only the switch changed, a queued edit shown as pending until the engine's reply; the other set points stay as they are.
+     */
+    private void boilerSwitch(boolean on){
+        var data=menu.clientData();var accepted=data==null?null:data.controls();
+        if(!canEdit()||accepted==null||accepted.boiler()==null)return;
+        var b=accepted.boiler();
+        var form=accepted.withBoiler(new FluidNetwork.BoilerSets(b.delivery(),b.set(),b.tds(),on));
+        submit(on?"boiler_switch.on":"boiler_switch.off",null,command->FluidNetwork.sendEdit(menu,revision,command,form));
+        rebuild();
     }
     /** A desalter's set points as published (D3), or null for a device without its controls. */
     private @Nullable FluidNetwork.DesalterSets desalterSets(){var data=menu.clientData();return data==null?null:data.controls().desalter();}
@@ -2191,6 +2208,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         else if(action.equals("recover"))submit("recover",null,command->FluidNetwork.recoverSolids(menu,revision,command));
         // A solid fire's Fuel group (D8): the feeder's own screen replaces the page; its slots move items at once.
         else if(action.equals(StillDoor.OPEN_FEEDER))com.wormzjl.icheme.network.FeederNetwork.open(menu.containerId);
+        else if(action.equals(BoilerColumn.ON)||action.equals(BoilerColumn.OFF))boilerSwitch(action.equals(BoilerColumn.ON));
         // A control valve's Sensor group (ValveSignal): a draft until Apply.
         else if(action.startsWith(DeviceColumn.SENSOR_KEY)){selectSensor(action);generalDraft.change();rebuild();}
         else{

@@ -55,7 +55,7 @@ public enum EquipmentAlarm {
      * A boiler unit's alarms (steam generation batch, plan section 3.3): its own three, then those it reuses; a fuel burner's
      * NOT_COMBUSTIBLE is the fired heater's, for the same state (fuel arrives and gives no heat).
      */
-    public static final List<EquipmentAlarm> BOILER = List.of(HIGH_TDS, BLOWDOWN_HELD, DRUM_PRESSURE_HIGH, LEVEL_LOW, BOIL_DRY, NO_FUEL, NO_POWER, NOT_COMBUSTIBLE, ASH_FULL);
+    public static final List<EquipmentAlarm> BOILER = List.of(HIGH_TDS, BLOWDOWN_HELD, DRUM_PRESSURE_HIGH, LEVEL_LOW, BOIL_DRY, NO_FUEL, NO_POWER, NOT_COMBUSTIBLE, ASH_FULL, LOW_FUEL);
     /** The charge, a share of its capacity, under which a substation raises LEVEL LOW. */
     public static final double LOW_CHARGE = .2;
 
