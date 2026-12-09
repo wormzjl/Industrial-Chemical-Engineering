@@ -8,7 +8,7 @@ a makeup float valve and a blowdown valve. The batch adds a Field Guide chapter.
 Status: decided 2026-12-04. The owner took every recommendation of plan section 7 (S1 to S6, T1 A, Q1 to Q6). Refreshed
 against main 0.40.4 on 2026-12-08. Built 2026-12-08 to 2026-12-09 on `claude/advisor-fable-e02a62`: WP1 to WP12, the
 Fable review's fixes and the merge preparation merged into it, main 0.41.0 merged in; the final lane (2 English lines failed) and a
-second lane (1 width failure) run, each failure fixed and its selected tests green (2026-12-09). Ready to merge into main as 0.42.0 on the owner's word; nothing in main. Q8 decided: A. Q7 B and the
+second lane (1 width failure) run, each failure fixed and its selected tests green (2026-12-09). Merged into main as 0.42.0 on the owner's word, 2026-12-09. Q8 decided: A. Q7 B and the
 `hardness_in_water` record taken by the main thread on 2026-12-08 (the owner: "decide by yourself tonight").
 
 ## Documents
@@ -242,6 +242,11 @@ second lane (1 width failure) run, each failure fixed and its selected tests gre
   GameTests 187/187, campaign as 0.41.0's. The second lane at `f32ca0a0d` found datasheet lines over 411 px; WP11
   shortened them in every language (`4117a2c0d`, `848cda7df`), and the selected runs passed (1128 and 2792 tests).
   Merged at `07595e1d5`; ready to merge into main as 0.42.0 on the owner's word.
+- 2026-12-09: a Fable re-read of the fixes (`STEAM_BATCH_REVIEW.md`, last part): no blocker; G1 (a tower's net makeup
+  below 0 threw on save), G2 (a port return's solids), G3, G6 fixed by WP7 (`a50b6382b`, merged `ca758a4c5`), its
+  selected tests and the four boiler and tower GameTests green; the rest owner notes. These and the width fixes came after
+  the final lane and were verified by selected runs, not a third lane. Code guide at `a50b6382b`.
+- 2026-12-09: 0.42.0 (the owner: "Yes, merge 0.42.0"): version, CHANGELOG heading, statuses; merged into main.
 
 ## Code areas (planned)
 
@@ -259,7 +264,6 @@ second lane (1 width failure) run, each failure fixed and its selected tests gre
 
 ## Open items
 
-- The merge into main (0.42.0 proposed), on the owner's word.
 - For the owner (`STEAM_BATCH_REVIEW.md`, `BUILD_REVIEW.md`): the drum's water volume on 2:1 heads with no tubes
   counted; the electric shell boiler's power case on its own post; κ slow (F10); the one-slope Kw law under Q7 B's gate
   (F15, a later package); the makeup pump's 4.3 kW not drawn (F16); `ColumnOperation` and the stills drop a generator's
