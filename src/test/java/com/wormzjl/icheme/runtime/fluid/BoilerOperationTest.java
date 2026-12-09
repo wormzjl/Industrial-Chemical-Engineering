@@ -327,8 +327,9 @@ class BoilerOperationTest {
      * a 2:1-headed drum, 0.78 of the shell's cylinder, while its flooded volume is now 0.58 of it. The water is a fact: none is
      * removed. On the 1.2 m by 4 m shell boiler's drum (2.62 m³ flooded, its level 2.11 m³) with 3.53 m³ of water at 10 bar,
      * the closure holds it as liquid at saturation, its liquid's volume over the capacity; the level law reads it over its set
-     * and plans no feed; the steam release takes the drum down to its level, with no hold. The unit's water and energy close
-     * on what its port islands booked and the heat its source gave, to rounding.
+     * and plans no feed while the excess over its set outweighs the steam over the law's horizon (2 cycles: 0.77 kg/s of steam
+     * is 0.035 m³); the steam release takes the drum down to its level (within 0.1 %), where the feed then balances the steam,
+     * with no hold. The unit's water and energy close on what its port islands booked and the heat its source gave, to rounding.
      */
     @Test
     void anOverfullSavedDrumIsHeldAsLiquidAndItsSteamTakesItDown() {
@@ -358,10 +359,10 @@ class BoilerOperationTest {
                 first = r.liquidVolume();
                 assertTrue(first > drum.capacity(), "the saved water stands over the capacity: " + first + " of " + drum.capacity() + " m³");
             }
-            // The level law sees the level over its set: from the second cycle on, no feed while the drum stands over its level.
-            else if (r.liquidVolume() > level) fedOver += r.feed();
+            // The level law sees the level over its set: from the second cycle on, no feed while the drum stands well over it.
+            else if (r.liquidVolume() > level + .05) fedOver += r.feed();
             lowest = Math.min(lowest, r.liquidVolume());
-            if (r.liquidVolume() <= level) down = w.ledger.onlineTick();
+            if (r.liquidVolume() <= 1.001 * level) down = w.ledger.onlineTick();
         }
         double[] end = held(rig);
         double given = rig.heat[0] - heat;
@@ -369,7 +370,7 @@ class BoilerOperationTest {
         double energy = Math.abs(end[n] - start[n] - bookings.in[n] + bookings.out[n] - given) / Math.abs(start[n]);
         System.out.println("BOILER_OVERFULL first=" + first + " capacity=" + drum.capacity() + " level=" + level + " down=" + down
                 + " fedOver=" + fedOver + " water=" + water + " energy=" + energy + " " + line(rig));
-        assertEquals(0, fedOver, "no feed while the drum stands over its level");
+        assertEquals(0, fedOver, "no feed while the drum stands well over its level");
         assertTrue(down > 0, "the steam release takes the drum down to its level: lowest " + lowest + " m³ of " + level);
         assertTrue(bookings.out[iw] > 0, "steam left the drum");
         assertTrue(water <= 1e-9, "the water closes: " + water);
