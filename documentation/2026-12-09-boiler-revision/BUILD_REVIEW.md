@@ -1112,4 +1112,12 @@ Failures:
 |---|---|---|
 | `UnitTextTest.everyUnitsWordsFitTheirScreens` | Batch (D6): the shell boiler's datasheet heater lines were 474 px (en), 663 px (es) and 687 px (fr), over the 411 px limit | The stack clause dropped in all five languages: en 322 and 353 px (`c434a1f06`) |
 | `GuidePageTest.theMediaKeysAndTheTermStandWhereTheStepsAsk` | Merge preparation: the still chapter's pinned term list lacked the new `feeder` term | Term list updated (`c434a1f06`) |
-| GameTest `cablesReachTheGlandsOfEveryEquipment` | Batch (C's `d060a8574`, the case on the saddle, probably): the shell boiler's DATA cable preview is refused as "occupied" at every heading. It passed at M verification. | Package C's thread (main thread's decision) |
+| GameTest `cablesReachTheGlandsOfEveryEquipment` | Batch (C's `d060a8574`, the case on the saddle, probably): the shell boiler's DATA cable preview is refused as "occupied" at every heading. It passed at M verification. | Package C's thread (main thread's decision): `e2b71540a`, `EquipmentServices.collisionBand` |
+
+### After C's socket fix (`e2b71540a`, merged at `67679dd61`)
+
+`select --since afed21c72` picked test 175 classes, holdGates 4, equipmentGates 35, columnGates none. Regression and campaign were skipped (nothing they load changed). The GameTest step was due (`EquipmentServices`).
+
+- Picks: test 1293 tests, holdGates 45 and equipmentGates 332, 0 failures. `UnitTextTest` and `GuidePageTest` are green on `c434a1f06`'s fixes.
+- GameTests, one fresh world (190 tests): `socket-every-equipment` and every boiler batch pass. One required test failed: `sixtyFifthTerminalWaitsForTheNextTickWithoutAZeroBudgetDrain` ("Terminal ownership leaked"). It is a known intermittent failure (the hold-trace batch's first lane, 2026-11-30, recorded as a candidate timing race in the test's own check). The batch changes nothing it runs. Its one replay alone (`fluid-completion-budget`) passes. No `fluid_presentation status=FAILED`.
+- Verdict: green. The batch is ready to merge as 0.42.1.
