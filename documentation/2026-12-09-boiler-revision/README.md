@@ -117,3 +117,4 @@ Status: planning, 2026-12-09, on `claude/boiler-revision` (from main `34fe76e29`
   plan's lower branch tested (`BUILD_REVIEW.md`, Package C follow-up).
 - 2026-12-10: package C follow-up, off render: the fixture draws the boiler's switch; the switch leads Controls; a switched-off drum's status reads "Off: ..." (`BoilerColumn.status`).
 - 2026-12-10: package C follow-up, review fixes: boiler and kettle pages publish (112 presentation failures to 0), fuel refill over max(60 s, C), LOW_FUEL after the burn, RELIEF never stranded, still fuel bound 297, still refresh keeps tags (`BUILD_REVIEW.md`, review fixes).
+- 2026-12-10: package C follow-up, final lane: a case's cable leads are checked against the structure's 1/8 m collision (a shell boiler's data lead ran 2.7 cm off its control cabinet); socket-every-equipment green (`BUILD_REVIEW.md`).
