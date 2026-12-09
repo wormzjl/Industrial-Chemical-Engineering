@@ -297,6 +297,12 @@ class KitLayoutTest {
         assertEquals(24, beside.rect().h(), "138 px of label in 74 px: two lines beside the box, the row no taller");
         assertEquals(new Rect(boxX, 24, Column.BOX, Column.WIDGET), beside.slots().get("r"), "the box in line with the others");
         assertEquals(List.of("Ratio to the", "other feed"), beside.texts().subList(0, beside.lead()), "words whole");
+        // Compact rows (20 px, two lines' height): a two-line label takes the kit's gap under it, a one-line label none.
+        var compact = Column.place(List.of(new Column.Field("t", "Set point", "C", null), new Column.Field("r", "Ratio to the other feed", "", null),
+                new Column.Field("s", "Ratio to the third feed", "", null)), 0, 0, 150, M, Column.Metrics.COMPACT);
+        assertEquals(20, compact.rows().get(0).rect().h(), "one line: the compact row");
+        assertEquals(2 * Measure.LINE + Column.WRAP_GAP, compact.rows().get(1).rect().h(), "two lines: the gap under them");
+        assertTrue(compact.rows().get(2).rect().y() - (compact.rows().get(1).rect().y() + 2 * Measure.LINE) >= 3, "two two-line labels apart");
         assertNull(beside.hover(), "nothing cut, no hint: no hover");
 
         for (var other : List.of("Ratio to the other feed of the pair", "Interconnection limit")) {
@@ -412,7 +418,7 @@ class KitLayoutTest {
         }
         assertEquals(wrapped.slots().get("fouling").y(), fouling.unitSlot().y());
         assertEquals(wrapped.slots().get("gas").y(), gas.unitSlot().y());
-        assertEquals(2 * Measure.LINE, fouling.rect().h(), "the unit needs two lines in this row");
+        assertEquals(2 * Measure.LINE + Column.WRAP_GAP, fouling.rect().h(), "the unit needs two lines in this row, the kit's gap under them");
         assertEquals(2 * Measure.LINE, gas.rect().h(), "the shorter gauge row grows to fit");
         assertEquals(Column.WIDGET, target.rect().h(), "a one-line suffix keeps the requested row height");
         assertNull(flow.unitSlot(), "the denominator is too wide to split beside the box");
