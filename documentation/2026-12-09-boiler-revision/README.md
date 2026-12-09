@@ -62,6 +62,7 @@ Status: planning, 2026-12-09, on `claude/boiler-revision` (from main `34fe76e29`
   cone, its steam service valves; the safety valve places; the still's screw feeder and ash chute; the item port
   marks; `BoilerPortPlacesTest` green. Owner fixes on the way: the chimney, the skid, the blowdown valve cutting into
   the shell.
+- 2026-12-09: M verification (`010586d6d`, branch `claude/boiler-m-verify-4b3709`): the saved selection ran (test 3437, holdGates 61, equipmentGates 434). The golden table is updated, two tests updated on purpose, and four type (b) failures went to the main thread. The boiler shell moved one block in z, the kettle's tube inlet stayed, and the still's layout did not change. GameTests shell-boiler, still-unloaded-fuel, kettle-steam passed. Details in BUILD_REVIEW.md, "M verification".
 - 2026-12-09: package B, feeder, item ports and ash (branch `claude/boiler-b-feeder-ash-e34f0f`): `ash_fraction` in the
   fuel records (r2; the coke and log figures checked, no change); three fuel slots, two ash slots and the pit's
   remainder appended to the still's and boiler's facts (corpus image `schema-37-feeder`); the inlet face inserts fuel,
