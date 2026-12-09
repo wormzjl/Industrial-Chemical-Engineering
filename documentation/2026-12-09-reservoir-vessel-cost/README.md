@@ -38,7 +38,7 @@ how to carry it cheaply.
 - Read: `science/fluid/solver/PhaseLayout`; `science/fluid/network/` (`PassiveIntervalSolver`, `StepEquations`,
   `InventoryEquilibrium`, `StepObservations`); `runtime/fluid/` (`IslandCertificate`, `Certificates`,
   `CertificatePolicy`, `IslandClock`, `FluidDeviceSpec`); `IChemE`.
-- T1 would change: `IslandCertificate`, `Certificates`, `CertificatePolicy`, `IChemE`, `PassiveIntervalSolver.Result`
+- T1 changed: `IslandCertificate`, `Certificates`, `CertificatePolicy`, `IChemE`, `PassiveIntervalSolver.Result`
   and `FluidCheckpointCodec`, with a `FORMATS.md` row.
 
 ## History
@@ -52,11 +52,12 @@ how to carry it cheaply.
   solved interval; replay revision `replay-2`; three `IslandCertificateTest` results moved as designed.
 - 2026-12-09: T1 follow-ups: `TrendCertificateTest` (renamed), a refused revalidation through the coordinator
   (`d38073e44`); the plan's and the cost review's tables carry the measured numbers.
+- 2026-12-10: the T1 branch `claude/slow-drift-probe-710a95` fast-forwarded into the batch branch at `7dedf28f0`
+  after the main thread's review of the production diff.
 
 ## Open items
 
-- The owner's go-ahead for step 0 and for T1. The budgets: B_state and B_flow (1e-4 or 1e-5), and B_inv (1e-6 or
-  1e-5).
-- The plan's effect table and the cost review's worked table still carry the candidate K/P 40; the probe review
-  gives the measured replacements.
+- Open to the owner's veto: tags 3 and 4 are appended in state format 57, with no new format number.
+- Merge prep (CHANGELOG, version, translation, code guide, tutorial, tooling cleanup) and the final lane have not
+  been done. The lane's due steps (solver regression, GameTests, campaign) have not run on T1.
 - T2 (event limits so filling tanks certify) is not planned in detail.
