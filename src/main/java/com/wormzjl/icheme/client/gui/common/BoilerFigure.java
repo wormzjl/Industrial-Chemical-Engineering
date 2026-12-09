@@ -217,7 +217,9 @@ public final class BoilerFigure {
                     && String.join(" ", lines).equals(readout.text().trim());
             footer.add(whole ? lines : List.of());
         }
-        int shown = footer.size();
+        // A readout that is not whole at this width ends the list: the ones after it give way too.
+        int shown = 0;
+        while (shown < footer.size() && !footer.get(shown).isEmpty()) shown++;
         while (shown > 0 && footerBottom(area, footer, shown) - (down ? lane : 0) - top < MIN_DRAWING) shown--;
         int footerHeight = area.bottom() - MARGIN - footerBottom(area, footer, shown);
         var drawing = new Rect(area.x() + MARGIN, top, width, Math.max(0, area.bottom() - MARGIN - footerHeight - (down ? lane : 0) - top));
