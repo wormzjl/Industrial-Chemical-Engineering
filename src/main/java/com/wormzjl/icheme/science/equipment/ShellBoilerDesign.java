@@ -431,7 +431,10 @@ public final class ShellBoilerDesign extends UnitDesign {
         u.mesh.ring(up, 0, rs + .09, collar + .04, collar + .08, ns, 3, Material.FLANGE);
         u.mesh.bolts(up, 2 * (rs + .09), rs + .03, rs + .085, collar + .08, 1, Material.BOLT);
         u.solids.add(Solid.rod(new double[]{a, 0, zs}, 1, crown - .15, collar + .08, rs + .09, 0));
-        u.stack(a, zs, od, ns, collar + .08, top + 2 + 1.2 * d, Material.STEELWORK, null, true);
+        double stackTop = top + 2 + 1.2 * d;
+        u.stack(a, zs, od, ns, collar + .08, stackTop, Material.STEELWORK, null, true);
+        // The stack's mouth, as the fired heaters' (package B: the fly ash leaves there; the stack's smoke reads it).
+        u.mouth("stack_top_0", a, zs, .92 * rs, stackTop);
     }
 
     /** L3: the manway on the shell's top on its axis at {@code z}: its neck, its bolted cover. */
