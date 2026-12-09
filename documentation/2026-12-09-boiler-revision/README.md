@@ -107,3 +107,8 @@ Status: planning, 2026-12-09, on `claude/boiler-revision` (from main `34fe76e29`
   `schema-37-relief`), its outlet pipe or the air; a steam kettle's valve on its shell; P and L transmitters on shell
   boilers and steam kettles; the FUEL account a minute's buffer with LOW_FUEL; the firing limit replaced by an on/off
   switch (`icheme-42`); ShapeRasterizer plans a boiler's instruments. Open: the shell boilers' cable leg to the case (`BUILD_REVIEW.md`, Package C).
+- 2026-12-10: package D, the boiler figure and the heater names (branch `claude/boiler-d-figure`): D6 names the heaters
+  Solid fuel fired, Liquid fuel fired and Electric; D5 draws the shell boiler's and the steam kettle's elevation on a
+  132 px pane (BoilerElevation, BoilerFigure, BoilerOverviewData, BoilerOverviewRender) with PT-1, LT-1, the PSV, the
+  valves, captions and two readouts; C's lift, buffer and on/off wired; `BoilerSupply.ash` added (icheme-42). Select runs
+  green (test 704 classes, equipmentGates 45, holdGates 13). Details in BUILD_REVIEW.md, "Package D".

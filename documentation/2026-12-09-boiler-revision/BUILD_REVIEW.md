@@ -870,3 +870,95 @@ limit %", "add a on/off switch".
 5. My choices, open to veto: the RELIEF account bound (2 C × 1.1 `S_cap`); a fuel boiler switched off still fills its
    buffer; LOW_FUEL needs a burn above a trace (a switched-off burner never raises it).
 6. GUI: not rendered and not seen in game.
+
+## Package D: the boiler figure and the heater names (branch `claude/boiler-d-figure`)
+
+### What changed
+
+- **D6, names** (English only): the heaters read "Solid fuel fired", "Liquid fuel fired" and "Electric" in the
+  constructor, the datasheet (`vessel.shell_boiler.heater.*`), the variants (`vessel.kind.shell_boiler.*`), the shell
+  boiler's hint, the simulator door's options, the still's heater and both groups' hints, and the ash item's line. The
+  enum constants stay.
+- **`BoilerElevation`** (`science/equipment`, no Minecraft code): the side elevation the figure draws, built by
+  `ShellBoilerDesign.elevation` and `KettleDesign.elevation` from the same numbers as their `build()`: shell, furnace,
+  tube passes and reversal chamber or element rods, doors, screw, hopper, ash spout, burner, smoke box, stack, saddles;
+  a kettle's channel, cone, shell with its dished head, bundle on the shell's bottom and the weir. It also gives the
+  relief row and the probes' station (a shell boiler's manway row; a kettle's first crown row beside the steam outlet,
+  clear of the valve: the same rule as C's `EquipmentInstruments.boilerProbes`). `KettleDesign.reliefRow` is shared with
+  `reliefFoot`.
+- **`BoilerFigure`** (draw and hit tests, no Minecraft code, on `FurnaceFigure`'s pattern) and **`BoilerOverviewData`**
+  (from the shape, the view's `Boiler` and its supply). `FluidDeviceScreen` picks them for a shell boiler and for a steam
+  kettle, ahead of the process overview.
+  - The shell cut away: water to its level, the level set's dotted gold mark with its pointer, steam above. The furnace
+    glows while switched on and firing. Solid: the hopper's fill (the three fuel slots over 192 items, E's `fuelCount`),
+    the pit's fill. Liquid: the burner and its buffer gauge. Electric: the elements box and rods. Fired: smoke box and
+    stack (cut with a break line). Saddles; no skid. Kettle: channel, bundle, level, weir to the tubes' top with its
+    crest carried to the level set.
+  - PT-1 (top, at the station), LT-1 (at the level set, same station); the PSV on its row, red while it relieves, its set
+    and flow in its hover. No TT-1: no probe exists, the drum is at saturation, and the composition pane gives it.
+  - Valves on their lines: control valves on feed water and blowdown, the stop valve on steam, the fuel train on fuel.
+    Under a 48 px shell (`DETAIL_SHELL`, every size at 464 × 254) each is a bow tie alone and the train one valve.
+  - Captions Feed water, Steam, Blowdown, Fuel and Ash at their nozzles: over the tip, beside the line, at either end of
+    the lane, else shifted with a dotted leader; a 5 px gap between texts. A second caption row only where the drawing
+    keeps 80 % of its scale. The words Steam and Water inside the shell on a plate where whole.
+  - Readouts under the drawing: "PT-1 p" and "LT-1 l, set s", joined on one line where they fit; they give way to the
+    drawing where the glass is short. "Waiting for the first cycle" before one.
+  - Hovers: each nozzle (flow, temperature, pressure), each instrument (tag first), the PSV, the hopper (damper on/off,
+    items, fuel left), the ash pit (fill), the burner (on/off, buffer, fuel flow), the elements (on/off, stored energy),
+    the weir and channel, the water and the steam.
+- **Pane**: `VesselOverview.boiler`, a 132 px figure (the owner's B through the main thread); the composition takes its
+  compact form at 154 px. The wide layout's threshold follows the pane's width.
+- **The ash pit fill**: `FluidView.BoilerSupply.ash`, 0 to 1, display data, last (icheme-42, `FORMATS.md`). The engine's
+  `StillFuelInventory.pitFill` (E's feeder calculation, now one method for both) through
+  `FluidWorldAuthority.stillAshFill`; `ViewBuilder.supply` sets it for a solid heater.
+- **C's readings**: `Boiler.relieving` (the PSV's colour and hover), `BoilerSupply.buffer` (the burner's gauge and
+  hover), `Boiler.on` (the furnace's glow and the heaters' hovers, "Damper/Burners/Heater: On/Off").
+- **Renders**: `tools/heat-gui-renders/BoilerOverviewRender` (`-Donly=boiler-overview-built`): solid, fuel, electric,
+  kettle, held, reader, scale, waiting, the smallest and largest of each, relieving and off, at 464 × 254 and 304 × 224,
+  three tall; light and dark. `VesselOverviewRender.drawBoiler` and its kettle and composition helpers are removed.
+
+### Data left out
+
+- Valve openings: the view publishes none (the main thread's word: not invented).
+- A temperature probe: none in the model or the instruments.
+
+### Tests
+
+- `BoilerElevationTest` (equipmentGates): the stack against the `stack_top_0` mark, the hopper against the item inlet,
+  the spout against the ash outlet, the relief row against `reliefFoot`, the station between feed and steam, the
+  kettle's bundle clearance and weir, a reboiler refused.
+- `BoilerFigureTest`: gates over widths 304 to 790 and heights 224 to 524 (every fill inside the glass, every text known
+  and whole, no overlaps, readouts in order, two at most, no TT); every caption on the page's glass at 464 × 254; hit
+  and hover of every port, instrument, the PSV, every piece's hover and the water at 464 × 254 and 720 × 900; the
+  detail threshold; the names, fittings, flows and samples; C's readings, the ash pit and hopper fills.
+- Final runs: see "Runs" below.
+
+### Runs
+
+- `node tools/merge-lane/affected.mjs select --since cfd438559` (the start commit; after the merges of A, E and C):
+  `test` 704/807, `holdGates` 9/12, `equipmentGates` 46/47, `columnGates` none, `fluidSolverRegression` none; no FULL
+  line. Its picks less `LanguageFilesTest` and `UnitTextTest` (1033 lines), run once with
+  `--init-script tools/merge-lane/record.init.gradle -PlaneTests=<picks> --max-workers 4`, no other Gradle JVM.
+  The selection is wide because the package's own 18 files include `FluidView`, `ViewBuilder`, `FluidWorldAuthority` and
+  `en_us.json`, which almost every test loads (627 `test` classes from those alone).
+- `test`: 686 classes, 4304 tests, 1 skipped, no failure; then Gradle Test Executor 28 stopped on
+  `OutOfMemoryError: Java heap space` after 644 s, and the 18 classes still queued did not run. They were run once,
+  alone, with the same flags: 70 tests, no failure. 704 classes in all.
+- `equipmentGates`: 45 classes, 439 tests, no failure. `holdGates`: 13 classes, 94 tests, no failure.
+- GameTests and the campaign are due by the select (`KettleSteamGameTests` and `BuiltInInputs` changed since main):
+  both come from packages A and C, not D's files; for the batch's final lane.
+
+### Commits
+
+- `900662753` D6 names; `0e4b4a505` the figure (prototype); `d34b6cc5f` D6 hints and the ash item; `37bd4f28c` the gates
+  and hit tests; `625e17a5a` the weir and the readouts' order; `3ca294c38` the main thread's decisions (pane B,
+  declutter, no TT-1, readouts, captions); `249c9de11` the kettle's Feed water; `f09abba0b` merge of E (the hopper over
+  three slots); `69078baca` merge of C; `f07696156` C's readings and the ash pit fill.
+
+### Open items
+
+1. The 304 × 224 window's figure tab leaves the kettle's Feed water to its hover (the gate covers the 464 × 254 page).
+2. The PSV's tag gives way to its hover at page scale on the shell boilers; its red colour carries the lift.
+3. Not seen in game.
+4. The `test` executor's heap ran out once in a 700-class run (`OutOfMemoryError`, no test failed): for the final lane's
+   worker heap, if it repeats there.
