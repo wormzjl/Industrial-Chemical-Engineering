@@ -16,11 +16,13 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * Step 0 of the slow-drift plan (documentation/2026-12-09-reservoir-vessel-cost/SLOW_DRIFT_PLAN.md): a rigid
- * liquid-full live-oil vessel drained at about 1.6 kg/s to a void, run through a real {@link IslandCoordinator} on
- * time factor 4 and a 5 s cadence under {@link CertificatePolicy#defaults()}. It prints, per solved interval, the
- * drifts, the pair's stationarity measures, the certificate outcome and the solver counters, and per island the K/P
- * read two ways and the solved and replayed counts. It asserts only what today's code gives.
+ * The slow-drift plan's trend certificates (T1, documentation/2026-12-09-reservoir-vessel-cost/SLOW_DRIFT_PLAN.md), on its
+ * step 0 probe: a rigid liquid-full live-oil vessel drained at about 1.6 kg/s to a void, run through a real
+ * {@link IslandCoordinator} on time factor 4 and a 5 s cadence under {@link CertificatePolicy#defaults()}. Tests (a) to (e):
+ * (a) the depleting vessel on a regulating valve certifies with the horizon its summaries give (B_inv / d_inv); (b) the
+ * fixed-opening variant certifies with d_flow in the horizon; (c) a transient with d_state above B_state is refused with
+ * the state-budget text; (d) a replay conserves exactly; (e) a revalidating slice renews in one solved interval. It prints
+ * one line per certificate and per island.
  */
 class SlowDriftProbeTest {
     private static final Runnable NOOP = () -> {};
@@ -56,28 +58,61 @@ class SlowDriftProbeTest {
 
     // ---------------- islands ----------------
 
-    /** Measured 2026-12-09 (SLOW_DRIFT_PROBE_REVIEW.md): the horizon of each volume's certificate, -1 where it never certifies. */
+    /**
+     * (a), (d), (e): every volume certifies with floor(B_inv / d_inv) intervals (d_inv measured 1.001e-7, 2.003e-8, 2.003e-9,
+     * 2.0028e-10 in step 0) and renews in one solved interval. Before T1: A and B never certified, C and D had 14 and 149.
+     */
     @Test void islandOneRegulatingValve() {
         var valve = new FlowControl.ControlValve(FlowControl.ValveSource.MASS_FLOW, TARGET, SENSOR, 1);
-        double[] volumes = {4e5, 2e6, 2e7, 2e8}; long[] horizons = {-1, -1, 14, 149};
+        double[] volumes = {4e5, 2e6, 2e7, 2e8}; long[] horizons = {9, 49, 499, 4_993};
         for (int k = 0; k < volumes.length; k++) {
             var run = new Probe("1 regulating " + label(volumes[k])).run(graph(vessel(volumes[k]), LINE, valve), 300, 4_000_000);
             run.report();
             run.assertCommon();
             run.assertStiffness();
-            if (horizons[k] < 0) run.assertNeverCertifies(); else run.assertRenewalCost(horizons[k]);
+            run.assertRenewals(horizons[k]);
         }
     }
 
+    /**
+     * (b): the fixed line's flow falls with the pressure, 0.536 dP/P per interval. At 4e5 m3 the pipe moves 1.0e-7 of the
+     * vessel per interval, above tol, so d_flow (1.79e-6) enters the horizon (B_flow / d_flow = 55) but B_inv still limits; at
+     * 2e8 m3 it is quiet and sets none.
+     */
     @Test void islandTwoFixedOpening() {
         var line = fixedLine();
-        double[] volumes = {4e5, 2e8}; long[] horizons = {-1, 149};
+        double[] volumes = {4e5, 2e8}; long[] horizons = {9, 4_993};
         for (int k = 0; k < volumes.length; k++) {
             var run = new Probe("2 fixed opening " + label(volumes[k])).run(graph(vessel(volumes[k]), line, new FlowControl.Passive()), 300, 4_000_000);
             run.report();
             run.assertCommon();
-            if (horizons[k] < 0) run.assertNeverCertifies(); else run.assertRenewalCost(horizons[k]);
+            run.assertRenewals(horizons[k]);
+            var certified = run.coordinator.observe(ISLAND).certificate().orElseThrow();
+            double flowDrift = certified.saved().orElseThrow().flowDrift();
+            if (k == 0) assertEquals(1.79e-6, flowDrift, .02e-6, "d_flow of the fixed line at 4e5 m3");
+            else assertEquals(0, flowDrift, "a quiet pipe sets no d_flow");
         }
+    }
+
+    /**
+     * (c): a transient whose pressure moves 5e-4 in one interval while its inventory moves 1e-9 is refused with the state
+     * budget's text, and its d_inv alone would allow 1,000 intervals. The interval is built by hand: no liquid-full vessel
+     * drifts in pressure without its inventory (K/P = 33), so the case is the restated vessel's pressure fall.
+     */
+    @Test void aTransientAboveTheStateBudgetIsRefused() {
+        var before = vessel(1e3);
+        var low = unit(T, P * (1 - 5e-4), 1e3);
+        var inventory = before.inventory(); var moles = inventory.moles();
+        for (int c = 0; c < moles.length; c++) moles[c] *= 1 - 1e-9;
+        var after = new PassiveNetwork.Reservoir(VESSEL, 0, low, NodeKind.RESERVOIR, inventory.with(moles, inventory.internalEnergy() * (1 - 1e-9), inventory.solids()));
+        var result = new PassiveIntervalSolver.Result(new PassiveNetwork(List.of(after), List.of()), 20, new double[0], 3, 0, 0, List.of(), Map.of(), List.of(), new double[0], new double[0], List.of());
+        var summary = new IslandCertificate.Summary(new IslandCertificate.Interval(0, CADENCE, new PassiveNetwork(List.of(before), List.of()), result), MODEL);
+        assertEquals(1e-9, summary.inventoryDrift(), 1e-11);
+        assertEquals(5e-4, summary.stateChange, 1e-5);
+        var issued = IslandCertificate.issue(summary, CertificatePolicy.defaults());
+        assertNull(issued.certificate());
+        assertTrue(issued.refusal().endsWith("per interval exceeds the state budget"), issued.refusal());
+        System.out.println("SLOW_DRIFT transient: " + issued.refusal());
     }
 
     @Test void islandThreeGeneratorControl() {
@@ -216,10 +251,11 @@ class SlowDriftProbeTest {
                     name, METHANE_FRACTION, BUBBLE, T, kAcoustic, kDifference, mass(start.reservoirs().get(0))));
             out.append("SLOW_DRIFT   tick | reval | d_inv | stateChange | drift (mine / evidence) | stat: state component energy flow flowChange flowMoves | q kg/s | P Pa | solves iters residuals | steps accepted/rejected [reasons] | outcome\n");
             for (var r : rows) {
+                if (r.horizonIntervals() < 0 && !r.revalidation() && r.endTick() > 2 * CADENCE) continue;
                 var st = r.stationarity();
                 out.append(String.format(Locale.ROOT, "SLOW_DRIFT   %d-%d | %s | %.3e | %.3e | %.3e / %.3e | %s | %.6f | %.8e | %d %d %d | %d/%d %s | %s%n",
                         r.startTick(), r.endTick(), r.revalidation() ? "R" : "-", r.dInv(), r.stateChange(), r.drift(), r.evidenceDrift(),
-                        st == null ? "none" : String.format(Locale.ROOT, "%.3e %.3e %.3e %.3e %.3e %.3e%s", st.state(), st.component(), st.energy(), st.flow(), st.flowChange(), st.flowMoves(), st.discrete() == null ? "" : " [" + st.discrete() + "]"),
+                        st == null ? "none" : String.format(Locale.ROOT, "%.3e %.3e %.3e %.3e %.3e %.3e d_flow %.3e%s", st.state(), st.component(), st.energy(), st.flow(), st.flowChange(), st.flowMoves(), st.flowDrift(), st.discrete() == null ? "" : " [" + st.discrete() + "]"),
                         r.flow(), r.pressure(), r.newtonSolves(), r.newtonIterations(), r.residualEvaluations(), r.accepted(), r.rejected(), r.rejections(), r.outcome()));
             }
             long committed = coordinator.observe(ISLAND).clock().committedTick();
@@ -240,27 +276,22 @@ class SlowDriftProbeTest {
             }
             return counts.toString();
         }
-        /** Measured 2026-12-09: below V_min the island solves every interval, each refused on its vessel's pressure drift. */
-        void assertNeverCertifies() {
-            assertEquals(0, certificates, name + ": never certifies");
-            for (var r : rows.subList(1, rows.size())) assertTrue(r.outcome().startsWith("a node's temperature or pressure changed by"), name + " at " + r.endTick() + ": " + r.outcome());
-        }
         /**
-         * Measured 2026-12-09: the island certifies with {@code horizon} intervals; each revalidating slice reads the drift of
-         * horizon + 1 intervals from the replay's stale state and is refused, the slice after it is refused on the same pair,
-         * and the next certifies: 3 solved intervals per horizon.
+         * T1: the island certifies at its second interval and every horizon renews in the one revalidating slice, with the
+         * same horizon; the slice reads its own state drift (its start refresh), not the replayed span's.
          */
-        void assertRenewalCost(long horizon) {
-            assertEquals(4, certificates, name + ": the first certificate and three re-issued");
-            assertEquals(0, renewals, name + ": no revalidation renews");
+        void assertRenewals(long horizon) {
+            assertEquals(4, certificates, name + ": the first certificate and three renewals");
+            assertEquals(3, renewals, name + ": every revalidation renews");
             assertEquals(3, revalidations, name);
-            assertEquals("[3, 3, 3]", solvedPerHorizon(), name + ": solved intervals per horizon");
+            assertEquals("[1, 1, 1]", solvedPerHorizon(), name + ": solved intervals per horizon");
+            assertEquals(2, rows.get(1).endTick() / CADENCE, name + ": certified at the second interval");
             Row certified = null;
             for (var r : rows) {
-                if (r.horizonIntervals() >= 0) { assertEquals(horizon, r.horizonIntervals(), name + ": horizon at " + r.endTick()); certified = r; }
+                if (r.horizonIntervals() >= 0) { assertEquals(horizon, r.horizonIntervals(), name + ": horizon at " + r.endTick()); if (!r.revalidation()) certified = r; }
                 if (r.revalidation()) {
-                    assertTrue(r.outcome().startsWith("revalidation: a node's temperature or pressure changed by"), name + " at " + r.endTick() + ": " + r.outcome());
-                    assertEquals(horizon + 1, r.stateChange() / certified.stateChange(), 1e-2 * (horizon + 1), name + ": the revalidating slice's stateChange covers k + 1 intervals");
+                    assertTrue(r.outcome().startsWith("renewed"), name + " at " + r.endTick() + ": " + r.outcome());
+                    assertEquals(certified.stateChange(), r.stateChange(), .01 * certified.stateChange(), name + ": the revalidating slice reads one interval's drift");
                 }
             }
         }
@@ -271,7 +302,7 @@ class SlowDriftProbeTest {
         void assertStiffness() {
             assertEquals(31.12, kAcoustic, .05, name + ": K/P from the acoustic bound");
             assertEquals(33.09, kDifference, .05, name + ": K/P by the finite difference");
-            for (var r : rows) if (!r.revalidation()) assertEquals(kDifference, r.stateChange() / r.dInv(), .02 * kDifference, name + ": d_state / d_inv at " + r.endTick());
+            for (var r : rows) assertEquals(kDifference, r.stateChange() / r.dInv(), .02 * kDifference, name + ": d_state / d_inv at " + r.endTick());
         }
         void assertCommon() {
             for (var r : rows) {
