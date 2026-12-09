@@ -790,10 +790,10 @@ public final class EquipmentConstructorScreen extends Screen {
         if (form.designed()) {
             var kind = form.kind();
             var design = UnitDesign.of(kind);
-            double next = design.step(diameter, steps);
+            var in = serviceOf(kind);
+            double next = design.step(diameter, steps, in);
             if (next == diameter) return;
             diameter = next;
-            var in = serviceOf(kind);
             tangentLength = design.fixedProportions(in) ? design.defaultLength(diameter, in) : unitLength(kind, tangentLength);
             if (kind == EquipmentShape.Kind.AIR_COOLER) support = design.defaultSupport(diameter, tangentLength);
             return;
@@ -811,13 +811,15 @@ public final class EquipmentConstructorScreen extends Screen {
 
     /**
      * A service that fixes the unit's proportions sets its second size from its size (batch 2026-12-09-boiler-revision, D1):
-     * a kettle switched to steam service takes the tubes its shell gives; switched back, it keeps them.
+     * a kettle switched to steam service takes the tubes its shell gives, from its least steam shell up; switched back, it keeps them.
      */
     private void followService() {
         if (!form.designed()) return;
         var kind = form.kind();
         var design = UnitDesign.of(kind);
         var in = serviceOf(kind);
+        double least = design.snap(diameter, in);
+        if (least != diameter) {diameter = least; if (!design.fixedProportions(in)) tangentLength = unitLength(kind, tangentLength);}
         if (design.fixedProportions(in) && !design.fixedProportions()) tangentLength = design.defaultLength(diameter, in);
     }
 

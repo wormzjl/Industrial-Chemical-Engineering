@@ -31,7 +31,8 @@ public final class ExchangerSizing {
     private static final List<Size> EXCHANGERS = sizes(EquipmentShape.Kind.EXCHANGER), KETTLES = sizes(EquipmentShape.Kind.KETTLE);
     /**
      * A kettle in steam service's sizes (batch 2026-12-09-boiler-revision, D1): one dimension, its shell, so each bundle with
-     * the tubes its shell gives ({@code UnitDesign.defaultLength(size, STEAM_GENERATOR)}), as the constructor builds it.
+     * the tubes its shell gives ({@code UnitDesign.defaultLength(size, STEAM_GENERATOR)}), as the constructor builds it, from
+     * the least steam size up ({@code minSize(STEAM_GENERATOR)}: the 1.25 m shell).
      */
     private static final List<Size> STEAM_KETTLES = steamKettles();
 
@@ -54,7 +55,8 @@ public final class ExchangerSizing {
         var sizes = new ArrayList<Size>();
         for (int shells = 1; shells <= MOST_SHELLS; shells++)
             for (double shell : UnitSize.grid(EquipmentShape.Kind.KETTLE))
-                sizes.add(new Size(true, shells, shell, design.defaultLength(shell, EquipmentShape.Service.STEAM_GENERATOR)));
+                if (shell >= design.minSize(EquipmentShape.Service.STEAM_GENERATOR) - 1e-9)
+                    sizes.add(new Size(true, shells, shell, design.defaultLength(shell, EquipmentShape.Service.STEAM_GENERATOR)));
         sizes.sort(Comparator.comparingInt(Size::shells).thenComparingDouble(Size::surface));
         return List.copyOf(sizes);
     }

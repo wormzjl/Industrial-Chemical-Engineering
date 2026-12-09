@@ -31,8 +31,8 @@ import java.util.Map;
  * at the ambient, the FUEL from methane at 3 bar. The drum is no island node; the feedwater fills it and the burner fires on
  * the methane its FUEL line brings, with no NO_FUEL and no account overdrawn. The empty drum fills at the feed's bound, twice
  * its capacity (0.59 MW over about 2.4 MJ/kg: 0.49 kg/s), and the burner stays off under BOIL_DRY until the water passes
- * the low-low trip, 0.03 D over its internals (1.89 m³ of its flooded 2.62 m³; batch 2026-12-09-boiler-revision, D3): the
- * firing started with 1.90 m³ in the drum. It then waits for steam booked into the void at the
+ * the low-low trip, 50 mm over its internals on this 1.2 m drum (1.94 m³ of its flooded 2.62 m³; batch
+ * 2026-12-09-boiler-revision, D3 and the owner's decision D): the firing started with 1.96 m³ in the drum. It then waits for steam booked into the void at the
  * steam line's far end (batch review F1: the boiler's own batch once compiled that line's island with no water, and it held),
  * so the test waits up to 80 000.
  */

@@ -37,7 +37,9 @@ import java.util.Locale;
  * void at the steam line's far end (batch review F1: an island compiled in the boiler's own batch was once named no water,
  * so the steam line held from its first slices). Two orders: every line placed with the kettle in one call, and the steam
  * line placed after the shell registers. Not asserted: that the drum releases its duty's steam (the owner's choice C); the
- * JUnit gates of {@code KettleSteamTest} carry C.
+ * JUnit gates of {@code KettleSteamTest} carry C. The kettle is the least in steam service, the 1.25 m shell on its 4 m steam
+ * tubes, and its steam line is at the largest bore, so the line takes what the tubes raise and the drum stays under P_high
+ * (batch 2026-12-09-boiler-revision: on a 0.75 m shell's default line the heat stepped on and off at P_high, BUILD_REVIEW.md).
  */
 @GameTestHolder("icheme_fluid_test")
 @PrefixGameTestTemplate(false)
@@ -59,7 +61,7 @@ public final class KettleSteamGameTests {
         var plant = AssemblyGameTests.plant(helper);
         var world = plant.world;
         var water = FluidDeviceSpec.water(MaterialRuntime.active()).composition();
-        double size = UnitDesign.of(Kind.KETTLE).minSize();int length = UnitDesign.of(Kind.KETTLE).defaultLength(size);
+        double size = UnitDesign.of(Kind.KETTLE).minSize(EquipmentShape.Service.STEAM_GENERATOR);int length = UnitDesign.of(Kind.KETTLE).defaultLength(size, EquipmentShape.Service.STEAM_GENERATOR);
         var shape = EquipmentShape.designed(Kind.KETTLE, size, length, EquipmentShape.Heading.NORTH, UnitDesign.of(Kind.KETTLE).defaultSupport(size, length), ProcessUnit.Bank.ONE)
                 .withService(EquipmentShape.Service.STEAM_GENERATOR);
         String[] failure = {null};
@@ -161,9 +163,10 @@ public final class KettleSteamGameTests {
                 .thenSucceed();
     }
 
-    /** The steam line to a void at 5 bar; its far end is watched. */
+    /** The steam line to a void at 5 bar, at the largest bore; its far end is watched. */
     static void steamLine(PlantBuilder plant, Vessel k, List<BlockPos> ends, double[] water, long[] steamEnd) {
         ends.add(line(plant, k, Role.VAPOUR_OUTLET, ModBlocks.FLUID_VOID.get().defaultBlockState()));
+        plant.world.resizeLine(id(plant, PlantBuilder.front(k, Role.VAPOUR_OUTLET)), com.wormzjl.icheme.science.equipment.PipeSizes.MAX_BORE, d -> com.wormzjl.icheme.science.equipment.PipeSizes.MAX_BORE);
         sink(plant, ends.getLast(), 5e5, water);
         steamEnd[0] = id(plant, ends.getLast());
     }
