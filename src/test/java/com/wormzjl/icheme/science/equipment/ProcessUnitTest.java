@@ -1730,7 +1730,7 @@ class ProcessUnitTest {
             switch (nozzle.role()) {
                 case LIQUID_OUTLET -> {
                     double od = oil.defaultOd(), face = oil.face()[0] - PipeSizes.hub(od) - PipeSizes.flangeThickness(od);
-                    var valve = new DesalterDesign.Valve(new double[]{(a + od + face) / 2, oil.base()[1], oil.base()[2]}, od, 5);
+                    var valve = new ProcessUnit.ControlValve(new double[]{(a + od + face) / 2, oil.base()[1], oil.base()[2]}, od, 5);
                     parts.addAll(drawn(shape, u -> valve.draw(u, Mesh.Material.DESALTER_OIL_OUT)));
                 }
                 case BOOT_DRAIN -> {
@@ -1739,14 +1739,14 @@ class ProcessUnitTest {
                 }
                 case FEED -> {
                     double od = feed.defaultOd(), ball = .6 * od;
-                    var valve = new DesalterDesign.Valve(new double[]{a, at, zTee + 1}, od, 3);
+                    var valve = new ProcessUnit.ControlValve(new double[]{a, at, zTee + 1}, od, 3);
                     parts.addAll(drawn(shape, u -> valve.draw(u, Mesh.Material.DESALTER_OIL_IN)));
                     parts.addAll(drawn(shape, u -> DesalterDesign.staticMixer(u, a, at, zTee - 1, od)));
                     parts.add(ProcessUnit.span(new double[]{a - ball, at - ball, zTee - ball}, new double[]{a + ball, at + ball, zTee + ball}));
                     branches.add(water);
                 }
                 case WATER -> {
-                    var valve = new DesalterDesign.Valve(new double[]{a + 1, at, zTee}, water.defaultOd(), 5);
+                    var valve = new ProcessUnit.ControlValve(new double[]{a + 1, at, zTee}, water.defaultOd(), 5);
                     parts.addAll(drawn(shape, u -> valve.draw(u, Mesh.Material.DESALTER_WATER_IN)));
                 }
                 default -> {
