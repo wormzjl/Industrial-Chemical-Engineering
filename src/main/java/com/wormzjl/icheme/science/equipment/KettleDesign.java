@@ -12,7 +12,8 @@ import com.wormzjl.icheme.science.math.DeterministicMath;
 import java.util.List;
 
 /** A kettle reboiler ({@link #build}): bundle 0.5 to 2 m in a shell of 1.6 bundles, tubes three bundles to 10 m long; in reboiler
- * service by default, or in steam service (shape fields 20, {@link EquipmentShape.Service}), the same drawing. */
+ * service by default, or in steam service (shape fields 20, {@link EquipmentShape.Service}): one dimension, its shell, and the
+ * steam service's valves drawn (layout 3), so the service is part of the layout. */
 final class KettleDesign extends UnitDesign {
     KettleDesign() {
         // minSupport: The kettle's bottom 2 m up leaves a block under its bottom nozzles for their pipes.

@@ -16,7 +16,7 @@ import org.jetbrains.annotations.Nullable;
  * under one item ({@link AshPit}).
  *
  * <ul>
- * <li>{@link #slot}: every slot, for the page's Load and Take out (the first fuel slot) and a broken unit's drop.</li>
+ * <li>{@link #slot}: every slot, for the feeder screen's slots (FeederNetwork), the page's readings and a broken unit's drop.</li>
  * <li>{@link #inlet}: the feeder's inlet face (insert only, fuel items only, into the fuel slots).</li>
  * <li>{@link #ashOutlet}: the ash outlet's face (extract only, from the ash slots).</li>
  * </ul>

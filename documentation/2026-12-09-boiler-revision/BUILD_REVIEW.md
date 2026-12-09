@@ -1104,7 +1104,7 @@ References: the 33 junction lines and `MIXED_GAS_COST` (newtonSolves 310) are id
 
 Campaign holds, none new: cold 226 and 514, also held in the `steam-wp11` and `valve-law` lanes; coking 6, 246, 279, 431, 621 and 908, held in both. Cold 6 and 431, the known flip seeds, ran clean.
 
-Printed lines: one result moved. `CrudePagesTest` WP8E_REACTIONS H-101 chloride hydrolysis went from 100.0 % (lanes of 2026-12-03 to 2026-12-09) to 92.2 %. No test asserts it. Its cause is not traced: main changed code after the `steam-wp11` lane (`a50b6382b` and others), and this batch changed vessel geometry and the sizing. The other printed differences are log-file locks and a packed size, 24531 → 24529 bytes.
+Printed lines: one result moved. `CrudePagesTest` WP8E_REACTIONS H-101 chloride hydrolysis went from 100.0 % (lanes of 2026-12-03 to 2026-12-09) to 92.2 %. No test asserts it. It is on main before the batch: `CrudePagesTest` run once on main `34fe76e29` (scratch worktree, since removed) prints 92.2 % (residence 335 s). The last stored lane at 100.0 % is the `steam-wp11` lane (2026-12-09); main changed code after it (`a50b6382b` and others), and no stored lane between them ran the class. The other printed differences are log-file locks and a packed size, 24531 → 24529 bytes.
 
 Failures:
 
@@ -1120,4 +1120,5 @@ Failures:
 
 - Picks: test 1293 tests, holdGates 45 and equipmentGates 332, 0 failures. `UnitTextTest` and `GuidePageTest` are green on `c434a1f06`'s fixes.
 - GameTests, one fresh world (190 tests): `socket-every-equipment` and every boiler batch pass. One required test failed: `sixtyFifthTerminalWaitsForTheNextTickWithoutAZeroBudgetDrain` ("Terminal ownership leaked"). It is a known intermittent failure (the hold-trace batch's first lane, 2026-11-30, recorded as a candidate timing race in the test's own check). The batch changes nothing it runs. Its one replay alone (`fluid-completion-budget`) passes. No `fluid_presentation status=FAILED`.
+- Two stale comments fixed after the rerun, comments only, so no run: `StillFuelInventory` (the feeder screen, not Load and Take out) and `KettleDesign` (steam service is part of the layout).
 - Verdict: green. The batch is ready to merge as 0.42.1.
