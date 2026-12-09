@@ -86,7 +86,13 @@ public class BoilerColumnTest {
                     for (var placed : column.rows()) {
                         if (!(placed.row() instanceof Column.Reading || placed.row() instanceof Column.Field)) continue;
                         String unit = placed.row() instanceof Column.Reading r ? r.unit() : ((Column.Field) placed.row()).unit();
-                        assertTrue(M.width(unit) <= BoilerColumn.UNIT_WIDTH, what + " a unit wider than its slot: " + unit);
+                        // A unit whole after its box, or broken at its slash there (mg/kg, µS/cm, m²K/kW); never cut.
+                        var slot = placed.unitSlot();
+                        if (slot != null) for (var line : placed.unitLines())
+                            assertTrue(M.width(line) <= slot.w(), what + " a unit wider than its slot at " + width + ": " + unit);
+                        else if (!unit.isEmpty()) assertTrue(placed.texts().subList(0, placed.lead()).contains(unit), what + " a unit lost: " + unit);
+                        var labelBox = placed.slots().values().iterator().next();
+                        if (labelBox.y() == placed.rect().y()) assertTrue(placed.lead() <= 2, what + " three lines beside a box: " + placed.texts());
                         for (var t : placed.texts()) assertTrue(M.width(t) <= placed.rect().w(), what + " a text cut at " + width + ": " + t);
                         var box = placed.slots().values().iterator().next();
                         if (x == null) x = box.x();

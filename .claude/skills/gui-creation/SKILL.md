@@ -67,9 +67,11 @@ and `SkinField` hold Minecraft classes and belong to the screens.
    amber pilot means the associated command is queued. Keep it interactive while a command is queued. A latched mode
    key whose press has a meaning of its own still acts (the
    constructor's current kind opens its design; owner report 2026-10-28); `SkinButton` draws it latched.
-3. Wrap labels and stack buttons to keep text legible. Break a long ratio unit at the slash when it can fit beside
-   its box. Keep the door free of timestamps, raw engine lines and
-   duplicate status. Show the status on the message display and the engine's own line in its hover.
+3. Wrap labels and stack buttons to keep text legible. Put a label beside its box in two lines wherever it fits, words
+   whole; only a label that needs three lines, or holds a word wider than its share, goes above its box, alone (owner,
+   2026-12-09: "Put text in 2 lines when you can, this applies to all gui"). The kit breaks a ratio unit wider than
+   its place at the slash, beside the box (mg/kg, kmol/min, µS/cm, m²K/kW). Keep the door free of timestamps, raw
+   engine lines and duplicate status. Show the status on the message display and the engine's own line in its hover.
 4. The door holds switches, set points and meters; the HMI glass (`Skin.well`) holds tables and drawings.
 5. What the player types is an LCD entry (`Column.Field`); what the plant reads is an LED meter (`Column.Reading`).
 6. Display keys (a unit, a basis) change what the screens show, not the plant: flat black keys (`soft`) in a tray
@@ -105,10 +107,15 @@ mean two things, ask. When a fix changes what the player sees, or rests on an as
 - In a column, every entry's and meter's box is `Column.BOX` (46 px) wide at one place in its row, and its unit sits
   after it in one place, `Column.UNIT` (23 px). Boxes and units stand in line down the whole column, whatever unit a
   row holds. Never size a box from its own unit or value.
-- Keep units immediately after the value or entry, including long units such as kmol/min, m³/min and mm/y. Give the
-  column a shared unit slot large enough for those rows. Fit by widening the pane, wrapping the label, or reflowing
-  the panes at the compact width.
-- A group's labels stand all beside their boxes (two lines at most, words whole) or all above them. Never mix.
+- Keep units immediately after the value or entry, including long units such as kmol/min, m³/min and mm/y. A ratio
+  unit wider than the place breaks at its slash onto two lines there (the default; `Group(..., wrapUnits=false)`
+  keeps it whole). Use the standard place, `Column.UNIT`; widen a column's shared place only for a unit that cannot
+  break so (the vessel Overviews' 24 px, for kmol and /min in the tests' font). Every group of one column takes the
+  same place.
+- Each label decides alone (owner, 2026-12-09): beside its box in two lines at most, words whole, where it fits; else
+  above its box, wrapped to the row, while the other labels of its group stay beside. Fit more labels beside by
+  widening the pane or reflowing the panes, never by shortening a label. A `Gauge` group keeps one rule for its bars:
+  all its labels beside the bars, or all above, so the bars start at one x.
 - Buttons in a row share its width; where a text does not fit, every button of the row stacks to the full width.
 - Shared frame parts come from one layout class (`client/gui/common/FluidGuiLayout`: `footer`, `softKeys`, `tabs`,
   `side`), so every page puts its keys, tabs and columns at the same places.
