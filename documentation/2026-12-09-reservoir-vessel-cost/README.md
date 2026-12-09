@@ -1,7 +1,7 @@
 # Slow drift and a reservoir-sized vessel (2026-12-09)
 
-**Status:** Planned (2026-12-09). The cost review is concluded. The slow-drift plan (T1) waits for the owner's
-go-ahead on step 0 (a probe) and on its budgets. No code has changed.
+**Status:** Planned (2026-12-09). The cost review is concluded. Step 0 (the probe) is done and confirms the plan's
+three findings; T1 waits for the owner's go-ahead and its budgets. No production code has changed.
 
 The owner asked what it costs the fluid solver to simulate a very large pressure vessel equal to a natural crude
 reservoir, drained at a normal well's rate. The owner then named the real problem: a very small rate of change, and
@@ -13,7 +13,8 @@ how to carry it cheaply.
   3e10 m³.
 - The cost is certification. Entry refuses any constant-rate T or P drift. The horizon is short (budget 1e-6). The
   renewal of a drifting certificate fails, because the replay's stale states read as drift, so each horizon costs 3
-  solved intervals. A liquid-full vessel's pressure drifts K/P (about 40) times its inventory.
+  solved intervals (measured). A liquid-full vessel's pressure drifts K/P times its inventory: 33 measured for live
+  oil at 360 K and 25 MPa (40 assumed before the probe).
 - T1 puts the drift into the horizon, with separate budgets for state and flow (1e-4 recommended). Renewal then
   reads each interval's own drift. On a liquid-full reservoir at 1,000 bbl/d, the share of intervals solved falls
   from 100 % to 10 % (4e5 m³) and to 2.1 % (2e6 m³).
@@ -26,6 +27,8 @@ how to carry it cheaply.
   certification threshold V_min, and the audit.
 - [SLOW_DRIFT_PLAN.md](SLOW_DRIFT_PLAN.md): T1 (trend certificates), the step 0 probe, the build steps, the tests and
   the pitfalls.
+- [SLOW_DRIFT_PROBE_REVIEW.md](SLOW_DRIFT_PROBE_REVIEW.md): step 0's measured K/P, drifts, horizons, renewal cost and
+  solver counters (`SlowDriftProbeTest`).
 
 ## Code areas
 
@@ -40,10 +43,13 @@ how to carry it cheaply.
 - 2026-12-09: cost review written (`ab1851eaa`, corrected in `431ce5b49`).
 - 2026-12-09: slow-drift plan T1 written. The review was corrected: a drifting certificate's renewal costs 3 solved
   intervals.
+- 2026-12-09: step 0 probe `SlowDriftProbeTest` (`f18d8ccfc`) and its review: K/P 33 (not 40), horizons 14 and 149
+  (C, D), every renewal 3 solved intervals, A and B never certify; T1's premises hold.
 
 ## Open items
 
 - The owner's go-ahead for step 0 and for T1. The budgets: B_state and B_flow (1e-4 or 1e-5), and B_inv (1e-6 or
   1e-5).
-- K/P of PR78 live crude has not been read. Step 0 measures it.
+- The plan's effect table and the cost review's worked table still carry the candidate K/P 40; the probe review
+  gives the measured replacements.
 - T2 (event limits so filling tanks certify) is not planned in detail.
