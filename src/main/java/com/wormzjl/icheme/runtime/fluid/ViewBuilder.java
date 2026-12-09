@@ -82,9 +82,11 @@ final class ViewBuilder {
     /** A temperature, K, or null where unknown (NaN before the first slice or column answer). */
     private static Double positive(double value){return Double.isFinite(value)&&value>0?value:null;}
     private static double finiteOr(double value){return Double.isFinite(value)?value:0;}
+    /** A solid fire's next fuel: the first of its fuel slots that holds an item (D7), else none. */
     private net.minecraft.world.item.ItemStack stillFuel(long pot) {
         var slot = authority.stillFuel(pot);
-        return slot == null ? net.minecraft.world.item.ItemStack.EMPTY : slot.getStackInSlot(0);
+        if (slot != null) for (int i = 0; i < ItemSlots.FUEL; i++) if (!slot.getStackInSlot(i).isEmpty()) return slot.getStackInSlot(i);
+        return net.minecraft.world.item.ItemStack.EMPTY;
     }
     /**
      * The stream pipe {@code id} carries: a junction its own node, another pipe the observation its gauge reads (the donor's

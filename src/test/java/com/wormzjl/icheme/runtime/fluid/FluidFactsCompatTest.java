@@ -239,7 +239,9 @@ class FluidFactsCompatTest {
      * spec (2 MW, fuel, delivery 1000 kPa, set 1020 kPa, 3000 mg/kg, limit 0.9), and its unit: its feedwater account and its
      * drum hold water with dissolved salts and hardness on the water, its wall 0.25 kg of scale and its burning item 1.5 MJ.
      * The image {@code schema-37-boilers} holds them. Appended (WP4): the boiler is solid-fired and its slot holds five coal
-     * items (its {@code fuelStack}); the image {@code schema-37-boiler-slot} holds it.
+     * items (its {@code fuelStack}); the image {@code schema-37-boiler-slot} holds it. Appended (batch 2026-12-09-boiler-revision
+     * D7): its first fuel slot empty (written "", the field after it read as the second slot), five coal items in the second,
+     * two ash items and 12.5 kg of ash in its pit; the image {@code schema-37-feeder} holds it.
      */
     private static void boilerUnit(EventPathWorld world) {
         var node=new PhysicalFluidTopology.Position(EventPathWorld.DIM,0,64,-100);
@@ -256,7 +258,8 @@ class FluidFactsCompatTest {
         var unit=BoilerUnit.empty(id,list.size())
                 .with(BoilerCut.Nozzle.FEEDWATER,new DesalterUnit.Held(new com.wormzjl.icheme.science.plant.column.ColumnCycle.Account(feed,-1.1e7),none,new AccountTags(new TreeMap<>(Map.of("dissolved_salts",feedSalt)))))
                 .withContents(new DesalterUnit.Held(new com.wormzjl.icheme.science.plant.column.ColumnCycle.Account(held,-1.0e9),none,new AccountTags(new TreeMap<>(Map.of("dissolved_salts",heldSalt,"hardness",heldHard)))))
-                .withScale(.25).withHeatLeft(1.5e6).withFuelStack("{count:5,id:\"minecraft:coal\"}");
+                .withScale(.25).withHeatLeft(1.5e6)
+                .withSlots(new ItemSlots(List.of("","{count:5,id:\"minecraft:coal\"}",""),List.of("{count:2,id:\"icheme:ash\"}",""),12.5));
         world.ledger.boiler(unit);
     }
     /**
@@ -315,6 +318,9 @@ class FluidFactsCompatTest {
             }
             text.append('/').append(e.getValue().scaleKg()).append('/').append(e.getValue().heatLeft());
             if(e.getValue().fuelStack()!=null)text.append("/fuel=").append(e.getValue().fuelStack());
+            // D7: the other slots and the pit where any holds something (an image written before them reads them empty).
+            var slots=e.getValue().slots();
+            if(slots!=null&&!slots.equals(ItemSlots.of(slots.first())))text.append("/slots=").append(slots);
             var b=world.active().get(e.getKey());
             if(b!=null)text.append('/').append(b.spec().boiler());
         }
@@ -900,7 +906,10 @@ class FluidFactsCompatTest {
         var held=new double[m];held[0]=1.25;held[m-1]=.5;var vented=new double[m];vented[1]=.125;
         world.ledger.still(new StillUnit(pot,water,distillate,vent,0,design.volume(),design.heater(),true,4,
                 new com.wormzjl.icheme.science.plant.column.ColumnCycle.Account(held,-4.5e4),new com.wormzjl.icheme.science.plant.column.ColumnCycle.Account(vented,1.5e3),
-                1.75e6,.65,Double.POSITIVE_INFINITY,3.2e7,2.9e7,"{id:\"minecraft:coal\",count:17}",
+                1.75e6,.65,Double.POSITIVE_INFINITY,3.2e7,2.9e7,
+                // D7 (batch 2026-12-09-boiler-revision): three fuel slots, two ash slots and the pit's ash under one item.
+                new ItemSlots(List.of("{id:\"minecraft:coal\",count:17}","{id:\"minecraft:charcoal\",count:9}","{id:\"minecraft:coal\",count:3}"),
+                        List.of("{id:\"icheme:ash\",count:64}","{id:\"icheme:ash\",count:7}"),37.5),
                 // Facts schema 37 (WP7b): the head account's tags by id, salt on its water and a tag id this catalog does not have; the vent's none stated.
                 stationTags(m),null));
         long diverter=world.ledger.nextIdentity();
@@ -1437,8 +1446,8 @@ class FluidFactsCompatTest {
     }
 
     private static final Path CORPUS=Path.of("src/test/resources/compat/fluid");
-    /** The newest corpus image: this build's facts schema with every section and name appended to it so far (the grid rack's, last). */
-    private static final String NEWEST="schema-37-towers";
+    /** The newest corpus image: this build's facts schema with every section and name appended to it so far (the solid fires' item slots, last). */
+    private static final String NEWEST="schema-37-feeder";
     /** A package label for hand-written facts rows. */
     private static final String CORPUS_PACKAGE="icheme:tjl20_methane_nitrogen";
     /** A batch still's facts (schema 16) survive an exact load and a facts-only rebuild, every field as saved. */
@@ -1447,6 +1456,13 @@ class FluidFactsCompatTest {
         assertFalse(expected.isEmpty(),"the corpus world has a still");
         for(var restored:List.of(load(saved,key->key.on(model),CATALOG),load(edited(saved,tag->tag.putInt("StateFormat",Integer.MAX_VALUE)),key->key.on(model),CATALOG)))
             assertEquals(expected,stills(restored.world().orElseThrow()),restored.route()+": the still as saved");
+    }
+    /** A solid boiler's item slots (D7: the first fuel slot empty, coal in the second, ash and a remainder) survive an exact load and a facts-only rebuild. */
+    @Test void aBoilersItemSlotsSurviveBothExactAndFactsOnlyLoads(){
+        var world=corpusWorld();var saved=image(world);var expected=boilers(world.ledger.snapshot());
+        assertTrue(expected.contains("/fuel=/slots="),"the corpus boiler's first slot is empty and its other slots hold items: "+expected);
+        for(var restored:List.of(load(saved,key->key.on(model),CATALOG),load(edited(saved,tag->tag.putInt("StateFormat",Integer.MAX_VALUE)),key->key.on(model),CATALOG)))
+            assertEquals(expected,boilers(restored.world().orElseThrow()),restored.route()+": the boiler as saved");
     }
     @Test void towerSettingsSurviveBothExactAndFactsOnlyLoads(){
         var world=corpusWorld();var saved=image(world);
@@ -1931,6 +1947,7 @@ class FluidFactsCompatTest {
                     .append(",").append(Arrays.toString(onto(u.head().moles(),from,axis))).append("@").append(u.head().energy()).append(",").append(Arrays.toString(onto(u.venting().moles(),from,axis))).append("@").append(u.venting().energy())
                     .append(",").append(u.burning()).append("/").append(u.firing()).append("/").append(u.reflux()).append("/").append(u.heated()).append("/").append(u.condensed());
             if(u.fuelStack()!=null)text.append(",fuel=").append(u.fuelStack());
+            if(u.slots()!=null&&!u.slots().equals(ItemSlots.of(u.fuelStack())))text.append(",slots=").append(u.slots());
             // Schema 37 (WP7b): the accounts' tags by id, kg, written only where stated, as an older image has none.
             if(u.headTags()!=null)text.append(",headTags=").append(u.headTags().totals());
             if(u.ventingTags()!=null)text.append(",ventTags=").append(u.ventingTags().totals());

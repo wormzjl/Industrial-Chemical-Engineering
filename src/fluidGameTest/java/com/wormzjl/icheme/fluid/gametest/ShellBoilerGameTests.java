@@ -134,4 +134,66 @@ public final class ShellBoilerGameTests {
                 })
                 .thenSucceed();
     }
+
+    /**
+     * A solid shell boiler's item ports (batch 2026-12-09-boiler-revision D7): the coal hopper's open top takes fuel items into
+     * its three fuel slots and gives nothing back; the ash spout's open bottom gives its two ash slots and takes nothing; no
+     * other face of those cells, and no face of the drum's cell, has an item handler (WP4's slot on every face is gone). The
+     * page's first fuel slot is the inlet's first.
+     */
+    @GameTest(template = "empty", timeoutTicks = 2000, batch = "shell-boiler-ports")
+    public static void aSolidShellBoilersItemPortsAreItsOnlyItemFaces(GameTestHelper helper) {
+        var plant = AssemblyGameTests.plant(helper);
+        var world = plant.world;
+        var level = plant.level;
+        var design = UnitDesign.of(Kind.SHELL_BOILER);
+        double size = design.minSize();
+        var shape = EquipmentShape.unit(Kind.SHELL_BOILER, size, design.defaultLength(size), EquipmentShape.Heading.NORTH, 0).withBoilerHeater(EquipmentShape.BoilerHeater.SOLID);
+        plant.hold();
+        var b = plant.place(shape, 0, 3, 0);
+        var cell = ShapeRasterizer.fluidCell(b.shape());
+        var node = b.origin().offset(cell.x(), cell.y(), cell.z());
+        var inlet = ShapeRasterizer.itemInlet(b.shape());
+        var ash = ShapeRasterizer.ashOutlet(b.shape());
+        var inletCell = b.origin().offset(inlet.cell().x(), inlet.cell().y(), inlet.cell().z());
+        var ashCell = b.origin().offset(ash.cell().x(), ash.cell().y(), ash.cell().z());
+        var inletFace = net.minecraft.core.Direction.fromDelta(inlet.dx(), inlet.dy(), inlet.dz());
+        var ashFace = net.minecraft.core.Direction.fromDelta(ash.dx(), ash.dy(), ash.dz());
+        var items = net.neoforged.neoforge.capabilities.Capabilities.ItemHandler.BLOCK;
+        long[] id = {0};
+        helper.startSequence()
+                .thenWaitUntil(() -> {
+                    var held = world.at(plant.position(node)).orElse(null);
+                    helper.assertTrue(held != null && held.spec().boiler() != null, "Waiting for the boiler's registration");
+                    id[0] = held.device().id();
+                    helper.assertTrue(level.getCapability(items, inletCell, inletFace) != null, "Waiting for the coal hopper's inlet");
+                })
+                .thenExecute(() -> {
+                    helper.assertTrue(inletFace == net.minecraft.core.Direction.UP && ashFace == net.minecraft.core.Direction.DOWN, "The hopper opens up and the spout down: " + inletFace + ", " + ashFace);
+                    var in = level.getCapability(items, inletCell, inletFace);
+                    var out = level.getCapability(items, ashCell, ashFace);
+                    helper.assertTrue(out != null && in.getSlots() == 3 && out.getSlots() == 2, "Three fuel slots at the inlet, two ash slots at the outlet");
+                    for (var face : net.minecraft.core.Direction.values()) {
+                        helper.assertTrue(level.getCapability(items, node, face) == null, "The drum cell's " + face + " face has an item handler");
+                        if (face != inletFace) helper.assertTrue(level.getCapability(items, inletCell, face) == null, "The inlet cell's " + face + " face has an item handler");
+                        if (face != ashFace) helper.assertTrue(level.getCapability(items, ashCell, face) == null, "The ash cell's " + face + " face has an item handler");
+                    }
+                    // The fly ash rises at the stack's mouth (its stack_top_0 mark), above the shell, not over the box.
+                    var mouth = ShapeRasterizer.marks(b.shape()).get("stack_top_0");
+                    var top = ((com.wormzjl.icheme.world.level.block.entity.EquipmentShellBlockEntity) level.getBlockEntity(node)).fireTop();
+                    helper.assertTrue(mouth != null && BlockPos.containing(b.origin().getX() + (mouth[0] + mouth[3]) / 2, b.origin().getY() + mouth[4], b.origin().getZ() + (mouth[2] + mouth[5]) / 2).equals(top)
+                            && top.getY() > node.getY() + 2, "The fly ash does not rise at the stack's mouth: " + top + ", the drum at " + node);
+                    var coal = new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.COAL, 5);
+                    helper.assertTrue(in.insertItem(0, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.STONE), false).getCount() == 1, "The inlet took stone");
+                    helper.assertTrue(in.insertItem(0, coal, false).isEmpty(), "The inlet refused coal");
+                    helper.assertTrue(in.extractItem(0, 5, false).isEmpty(), "The inlet gave coal back");
+                    helper.assertTrue(out.insertItem(0, new net.minecraft.world.item.ItemStack(com.wormzjl.icheme.registry.ModItems.ASH.get()), false).getCount() == 1, "The ash outlet took ash in");
+                    helper.assertTrue(world.stillFuel(id[0]).getStackInSlot(0).getCount() == 5, "The page's first fuel slot is not the inlet's");
+                    helper.assertTrue(world.stillFuel(id[0]).extractItem(0, 5, false).getCount() == 5, "The first fuel slot did not give its coal back");
+                })
+                .thenExecute(plant::remove)
+                .thenWaitUntil(() -> helper.assertTrue(plant.removed(), "Waiting for the boiler to leave"))
+                .thenExecute(plant::release)
+                .thenSucceed();
+    }
 }

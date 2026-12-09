@@ -25,7 +25,9 @@ public enum EquipmentAlarm {
     LIQUID_CARRYOVER("LIQUID CARRYOVER"),
     // A boiler unit's (steam generation batch, WP3): the blowdown at its most with the drum's dissolved salts over the target,
     // the blowdown line taking nothing, the drum above P_high.
-    HIGH_TDS("HIGH DISSOLVED SOLIDS"), BLOWDOWN_HELD("BLOWDOWN HELD"), DRUM_PRESSURE_HIGH("DRUM PRESSURE HIGH");
+    HIGH_TDS("HIGH DISSOLVED SOLIDS"), BLOWDOWN_HELD("BLOWDOWN HELD"), DRUM_PRESSURE_HIGH("DRUM PRESSURE HIGH"),
+    // A solid fire's (batch 2026-12-09-boiler-revision, D7): its ash pit cannot take the next item's ash, so the fire takes none.
+    ASH_FULL("ASH FULL");
 
     public final String text;
 
@@ -35,8 +37,8 @@ public enum EquipmentAlarm {
 
     /** A fired heater's alarms, and a flare's. */
     public static final List<EquipmentAlarm> HEATER = List.of(NO_POWER, NO_FUEL, LOW_FUEL, NOT_COMBUSTIBLE), FLARE = List.of(FLAME_OUT, OVER_CAPACITY, BLOCKED, LIQUID_CARRYOVER);
-    /** A batch still's alarms (batch 2026-11-09-batch-distiller): NO POWER for an electric one, NO FUEL for a fired one. */
-    public static final List<EquipmentAlarm> STILL = List.of(NO_POWER, NO_FUEL, OVERHEAT, BOIL_DRY, FLOODING, COOLING_LIMITED);
+    /** A batch still's alarms (batch 2026-11-09-batch-distiller): NO POWER for an electric one, NO FUEL for a fired one, ASH FULL for a solid one (D7). */
+    public static final List<EquipmentAlarm> STILL = List.of(NO_POWER, NO_FUEL, OVERHEAT, BOIL_DRY, FLOODING, COOLING_LIMITED, ASH_FULL);
     /** A chimney's alarms (batch 2026-11-10-chimney): ABOVE RATING reads as OVER CAPACITY. */
     public static final List<EquipmentAlarm> CHIMNEY = List.of(OVER_CAPACITY, NO_DRAFT);
     /** A running column's alarms (batch 2026-11-10-column-failure-modes, W6.1). */
@@ -53,7 +55,7 @@ public enum EquipmentAlarm {
      * A boiler unit's alarms (steam generation batch, plan section 3.3): its own three, then those it reuses; a fuel burner's
      * NOT_COMBUSTIBLE is the fired heater's, for the same state (fuel arrives and gives no heat).
      */
-    public static final List<EquipmentAlarm> BOILER = List.of(HIGH_TDS, BLOWDOWN_HELD, DRUM_PRESSURE_HIGH, LEVEL_LOW, BOIL_DRY, NO_FUEL, NO_POWER, NOT_COMBUSTIBLE);
+    public static final List<EquipmentAlarm> BOILER = List.of(HIGH_TDS, BLOWDOWN_HELD, DRUM_PRESSURE_HIGH, LEVEL_LOW, BOIL_DRY, NO_FUEL, NO_POWER, NOT_COMBUSTIBLE, ASH_FULL);
     /** The charge, a share of its capacity, under which a substation raises LEVEL LOW. */
     public static final double LOW_CHARGE = .2;
 

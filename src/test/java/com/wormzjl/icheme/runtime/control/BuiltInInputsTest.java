@@ -402,6 +402,7 @@ class BuiltInInputsTest {
         assertTrue(electric.contains("firing") && electric.contains("alarm_no_power") && !electric.contains("alarm_no_fuel"));
         var solid = BuiltInInputs.boiler(77, 78, FluidDeviceSpec.Heater.SOLID).stream().map(ControlInput::channel).toList();
         assertTrue(solid.contains("alarm_no_fuel") && !solid.contains("alarm_not_combustible") && !solid.contains("alarm_flame_out"), "a grate: NO_FUEL only: " + solid);
+        assertTrue(solid.contains("alarm_ash_full"), "a grate's ash pit: ASH_FULL (D7): " + solid);
         var kettle = BuiltInInputs.boiler(77, 78, FluidDeviceSpec.Heater.PROCESS).stream().map(ControlInput::channel).toList();
         assertEquals(12, kettle.size(), "a kettle: no firing, no burner or element alarm");
         assertFalse(kettle.contains("firing"));

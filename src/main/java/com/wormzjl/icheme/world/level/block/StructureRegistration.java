@@ -145,7 +145,11 @@ final class StructureRegistration {
                     ? world.placeBoiler(Positions.of(level, node), ports(level, vessel), shape.volume(), shape.levelHeight(), shape.fluidGeometry(), com.wormzjl.icheme.runtime.fluid.ShellBoilers.boiler(shape))
                     : world.placeVessel(Positions.of(level, node), ports(level, vessel), shape.volume(), shape.levelHeight(),
                     open(vessel), shape.fluidGeometry(), tower, shape.gridArea(), shape.operatingPressure(), shape.feedRate(), shape.washRatio());
-            if (level.getBlockEntity(node) instanceof EquipmentShellBlockEntity entity) entity.bindIdentity(record.device().id());
+            if (level.getBlockEntity(node) instanceof EquipmentShellBlockEntity entity) {
+                entity.bindIdentity(record.device().id());
+                // A solid boiler's item ports answer from now on (D7): cached item handlers look again.
+                entity.invalidateItemPorts();
+            }
         });
     }
 
@@ -612,6 +616,8 @@ final class StructureRegistration {
             var ids = new java.util.HashSet<>(bound.values());
             for (var at : cells)
                 if (!bound.containsKey(at) && level.getBlockEntity(at) instanceof EquipmentShellBlockEntity stale && ids.contains(stale.fluidIdentity())) stale.releaseIdentity();
+            // A solid still's item ports answer from now on (D7): cached item handlers look again.
+            if (level.getBlockEntity(cells.getFirst()) instanceof EquipmentShellBlockEntity first) first.invalidateItemPorts();
         });
     }
 
@@ -688,14 +694,19 @@ final class StructureRegistration {
         registerStill(level, vessel, former);
     }
 
-    /** A broken still's fuel slot drops its items at its pot's cell; the heat left in the burning item is lost with it. */
+    /**
+     * A broken still's or boiler's slots drop their items, fuel and ash, at its pot's cell; the heat left in the burning item
+     * and the pit's ash under one item (D7) are lost with it.
+     */
     private static void dropStillFuel(ServerLevel level, Vessel vessel) {
         var cell = ShapeRasterizer.fluidCell(vessel.shape());if (cell == null) return;
         var at = vessel.origin().offset(cell.x(), cell.y(), cell.z());
         FluidWorldAuthority.find(level.getServer()).flatMap(world -> world.at(Positions.of(level, at))
                 .map(record -> world.stillFuel(record.device().id()))).ifPresent(slot -> {
-            var stack = slot.extractItem(0, Integer.MAX_VALUE, false);
-            if (!stack.isEmpty()) net.minecraft.world.Containers.dropItemStack(level, at.getX() + .5, at.getY() + .5, at.getZ() + .5, stack);
+            for (int i = 0; i < slot.getSlots(); i++) {
+                var stack = slot.extractItem(i, Integer.MAX_VALUE, false);
+                if (!stack.isEmpty()) net.minecraft.world.Containers.dropItemStack(level, at.getX() + .5, at.getY() + .5, at.getZ() + .5, stack);
+            }
         });
     }
 

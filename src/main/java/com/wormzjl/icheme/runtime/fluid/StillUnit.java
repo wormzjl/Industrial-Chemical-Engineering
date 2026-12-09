@@ -18,12 +18,20 @@ import java.util.Objects;
  * <li>The fire: the heat left in the burning item (J; a solid heater), the firing (0 to 1 of the rating: the damper, the
  * burners' setting or the power setting) and the reflux valve (the reflux ratio, {@code +Infinity} closed).</li>
  * <li>Its totals: the heat into the pot (J) and the heat the condenser gave its water or the air (J).</li>
+ * <li>A solid heater's item slots ({@link ItemSlots}, batch 2026-12-09-boiler-revision D7): three fuel slots, two ash slots
+ * and the pit's ash under one item; null for any other heater. The first fuel slot is the saved {@code fuelStack}.</li>
  * </ul>
  */
 public record StillUnit(long id,long water,long distillate,long vent,long burners,
                         double volume,BatchStill.Heater heater,boolean condenser,int stages,
                         Account head,Account venting,double burning,double firing,double reflux,double heated,double condensed,
-                        String fuelStack,AccountTags headTags,AccountTags ventingTags) {
+                        ItemSlots slots,AccountTags headTags,AccountTags ventingTags) {
+    /** A still whose slots hold {@code fuelStack} in the first fuel slot alone (null: no slots). */
+    public StillUnit(long id,long water,long distillate,long vent,long burners,double volume,BatchStill.Heater heater,
+                     boolean condenser,int stages,Account head,Account venting,double burning,double firing,double reflux,
+                     double heated,double condensed,String fuelStack,AccountTags headTags,AccountTags ventingTags) {
+        this(id,water,distillate,vent,burners,volume,heater,condenser,stages,head,venting,burning,firing,reflux,heated,condensed,ItemSlots.of(fuelStack),headTags,ventingTags);
+    }
     /** A still with no tags stated on its accounts. */
     public StillUnit(long id,long water,long distillate,long vent,long burners,double volume,BatchStill.Heater heater,
                      boolean condenser,int stages,Account head,Account venting,double burning,double firing,double reflux,
@@ -34,7 +42,7 @@ public record StillUnit(long id,long water,long distillate,long vent,long burner
     public StillUnit(long id,long water,long distillate,long vent,long burners,double volume,BatchStill.Heater heater,
                      boolean condenser,int stages,Account head,Account venting,double burning,double firing,double reflux,
                      double heated,double condensed,AccountTags headTags,AccountTags ventingTags) {
-        this(id,water,distillate,vent,burners,volume,heater,condenser,stages,head,venting,burning,firing,reflux,heated,condensed,null,headTags,ventingTags);
+        this(id,water,distillate,vent,burners,volume,heater,condenser,stages,head,venting,burning,firing,reflux,heated,condensed,(ItemSlots)null,headTags,ventingTags);
     }
     /** The reflux ratio a still is built with. */
     public static final double DEFAULT_REFLUX=2;
@@ -55,24 +63,26 @@ public record StillUnit(long id,long water,long distillate,long vent,long burner
     /** A still with no tags stated on its accounts. */
     public StillUnit(long id,long water,long distillate,long vent,long burners,double volume,BatchStill.Heater heater,boolean condenser,int stages,
                      Account head,Account venting,double burning,double firing,double reflux,double heated,double condensed) {
-        this(id,water,distillate,vent,burners,volume,heater,condenser,stages,head,venting,burning,firing,reflux,heated,condensed,null,null);
+        this(id,water,distillate,vent,burners,volume,heater,condenser,stages,head,venting,burning,firing,reflux,heated,condensed,(ItemSlots)null,null,null);
     }
     /** A still as built: empty accounts, its fire out, the valve at {@link #DEFAULT_REFLUX}. */
     public static StillUnit built(long id,long water,long distillate,long vent,long burners,BatchStill.Design design,int components) {
         return new StillUnit(id,water,distillate,vent,burners,design.volume(),design.heater(),design.condenser(),design.stages(),
-                Account.empty(components),Account.empty(components),0,DEFAULT_FIRING,DEFAULT_REFLUX,0,0,design.heater()==BatchStill.Heater.SOLID?"":null);
+                Account.empty(components),Account.empty(components),0,DEFAULT_FIRING,DEFAULT_REFLUX,0,0,design.heater()==BatchStill.Heater.SOLID?ItemSlots.EMPTY:null,null,null);
     }
+    /** The first fuel slot's stack as SNBT ("" empty), null where the still has no slots. */
+    public String fuelStack(){return slots==null?null:slots.first();}
     public BatchStill.Design design(){return new BatchStill.Design(volume,heater,condenser,stages);}
     public boolean closedValve(){return reflux==Double.POSITIVE_INFINITY;}
     /** The accounts' moles and energy replaced; their tags kept. */
-    public StillUnit withAccounts(Account head,Account venting){return new StillUnit(id,water,distillate,vent,burners,volume,heater,condenser,stages,head,venting,burning,firing,reflux,heated,condensed,fuelStack,headTags,ventingTags);}
+    public StillUnit withAccounts(Account head,Account venting){return new StillUnit(id,water,distillate,vent,burners,volume,heater,condenser,stages,head,venting,burning,firing,reflux,heated,condensed,slots,headTags,ventingTags);}
     /** The accounts' tags replaced (WP7b). */
-    public StillUnit withTags(AccountTags head,AccountTags venting){return new StillUnit(id,water,distillate,vent,burners,volume,heater,condenser,stages,this.head,this.venting,burning,firing,reflux,heated,condensed,fuelStack,head,venting);}
-    public StillUnit withBurning(double value){return new StillUnit(id,water,distillate,vent,burners,volume,heater,condenser,stages,head,venting,value,firing,reflux,heated,condensed,fuelStack,headTags,ventingTags);}
-    public StillUnit withFiring(double value){return new StillUnit(id,water,distillate,vent,burners,volume,heater,condenser,stages,head,venting,burning,value,reflux,heated,condensed,fuelStack,headTags,ventingTags);}
-    public StillUnit withReflux(double value){return new StillUnit(id,water,distillate,vent,burners,volume,heater,condenser,stages,head,venting,burning,firing,value,heated,condensed,fuelStack,headTags,ventingTags);}
-    public StillUnit withTotals(double heated,double condensed){return new StillUnit(id,water,distillate,vent,burners,volume,heater,condenser,stages,head,venting,burning,firing,reflux,heated,condensed,fuelStack,headTags,ventingTags);}
-    public StillUnit withFuelStack(String stack){return new StillUnit(id,water,distillate,vent,burners,volume,heater,condenser,stages,head,venting,burning,firing,reflux,heated,condensed,stack,headTags,ventingTags);}
+    public StillUnit withTags(AccountTags head,AccountTags venting){return new StillUnit(id,water,distillate,vent,burners,volume,heater,condenser,stages,this.head,this.venting,burning,firing,reflux,heated,condensed,slots,head,venting);}
+    public StillUnit withBurning(double value){return new StillUnit(id,water,distillate,vent,burners,volume,heater,condenser,stages,head,venting,value,firing,reflux,heated,condensed,slots,headTags,ventingTags);}
+    public StillUnit withFiring(double value){return new StillUnit(id,water,distillate,vent,burners,volume,heater,condenser,stages,head,venting,burning,value,reflux,heated,condensed,slots,headTags,ventingTags);}
+    public StillUnit withReflux(double value){return new StillUnit(id,water,distillate,vent,burners,volume,heater,condenser,stages,head,venting,burning,firing,value,heated,condensed,slots,headTags,ventingTags);}
+    public StillUnit withTotals(double heated,double condensed){return new StillUnit(id,water,distillate,vent,burners,volume,heater,condenser,stages,head,venting,burning,firing,reflux,heated,condensed,slots,headTags,ventingTags);}
+    public StillUnit withSlots(ItemSlots value){return new StillUnit(id,water,distillate,vent,burners,volume,heater,condenser,stages,head,venting,burning,firing,reflux,heated,condensed,value,headTags,ventingTags);}
     /** Whether an account's tags must be stated before the still leaves (WP7b): none stated on moles held. */
     public boolean implicitTags(){return headTags==null&&holds(head)||ventingTags==null&&holds(venting);}
     private static boolean holds(Account a){for(double n:a.moles())if(n!=0)return true;return false;}

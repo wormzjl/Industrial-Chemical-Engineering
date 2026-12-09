@@ -60,9 +60,11 @@ Save: `FluidWorldAuthority.capture` (on the server thread; it materialises certi
 - **The substations' buffers** (`BufferFacts`, appended inside facts schema 37, `optional()`): each buffer unit's identity, its structure's origin and its rated power (W); its content is its electric store's fact in the machines' section; a record that ends before it reads none ([wired-control-power.md](wired-control-power.md)).
 - **The boiler units** (`BoilerFacts`, appended after `BufferFacts` inside facts schema 37, `optional()`): each unit's
   identity, its four accounts in `BoilerCut.Nozzle` order and its drum's contents (each the account, its inert solids and
-  its tags by id), its scale (kg of `hardness`) and its solid heater's heat left (J); then `BoilerUnit.fuelStack`, the
-  solid heater's slot as SNBT text, written only where the engine owns one. A record that ends before it reads no units,
-  or no slot. Their cycle state (`BoilerUnit.State`: next cycle, the level and salts samples, the feed, firing and fuel
+  its tags by id), its scale (kg of `hardness`) and its solid heater's heat left (J); then the solid heater's item slots
+  (`StillFacts.slots`, shared with the batch still's record): the first fuel stack as SNBT text, the second and third fuel
+  stacks, the two ash stacks and the pit's ash under one item (kg), written only where the engine owns slots, the first
+  stack always with the rest. A record that ends before it reads no units, or no slots; one that ends after the first stack
+  reads the other slots empty. Their cycle state (`BoilerUnit.State`: next cycle, the level and salts samples, the feed, firing and fuel
   plans, the credits' and takes' enthalpy, each nozzle's log) follows the desalters' in the topology's state.
 - **The tower units** (`TowerFacts`, last in `FactsSection.ALL`, appended after `BoilerFacts`, `optional()`): each unit's
   basin identity, its four port identities (makeup in, makeup give, blowdown take, blowdown out) and its four accounts in

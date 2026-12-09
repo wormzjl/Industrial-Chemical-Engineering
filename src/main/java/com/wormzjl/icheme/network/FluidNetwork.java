@@ -641,8 +641,9 @@ public final class FluidNetwork {
             if(!allowed(world,player,menu,payload.command))return;
             // Fuel moves between the player's inventory and the slot: only at the equipment (brief 14, 6.1).
             if(!menu.atEquipment(player)){world.input(menu,payload.command,null,FluidDeviceMenu.AT_EQUIPMENT,null);return;}
+            // The unit's first fuel slot through the engine (D7), not through a cell's face: no face exposes every slot.
             var cell=player.serverLevel().getBlockEntity(payload.position);
-            var slot=cell instanceof com.wormzjl.icheme.world.level.block.entity.EquipmentShellBlockEntity shell&&shell.fluidIdentity()==payload.identity?shell.fuel():null;
+            var slot=cell instanceof com.wormzjl.icheme.world.level.block.entity.EquipmentShellBlockEntity shell&&shell.fluidIdentity()==payload.identity?world.stillFuel(payload.identity):null;
             if(slot==null){world.input(menu,payload.command,null,"This still has no solid-fuel slot",null);return;}
             var inventory=player.getInventory();
             int before=slot.getStackInSlot(0).getCount();

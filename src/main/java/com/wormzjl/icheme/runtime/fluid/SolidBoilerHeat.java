@@ -9,11 +9,15 @@ import java.util.Set;
  * {@link FluidDeviceSpec.Heater#efficiency}) is drawn from the heat left in its burning item ({@link BoilerUnit#heatLeft}, a
  * fact), which takes items from its slot while it holds less than the cycle draws. An item's heat is its solid fuel record's
  * ({@code SolidFuelCatalog.energy}, through the slot). The heat drawn leaves the world as the item did: it is on no energy
- * account (as the still's). NO_FUEL where the firing asked heat and no item gave any.
+ * account (as the still's). NO_FUEL where the firing asked heat and no item gave any; ASH_FULL instead where its slots hold
+ * fuel whose next take the ash pit refuses (batch 2026-12-09-boiler-revision D7).
  */
 final class SolidBoilerHeat implements BoilerOperation.Heat {
-    /** A boiler's item slot: the heat of the next item taken from unit {@code unit}'s slot, J (0: none). */
-    @FunctionalInterface interface Items{double take(long unit);}
+    /**
+     * A boiler's item slots: the heat of the next item taken from unit {@code unit}'s slots, J (0: none, or the take refused);
+     * whether the next take is refused for its ash (D7).
+     */
+    interface Items{double take(long unit);default boolean blocked(long unit){return false;}}
 
     private final BoilerCut cut;
     private final WorldTopologyLedger topology;
@@ -35,5 +39,5 @@ final class SolidBoilerHeat implements BoilerOperation.Heat {
         if(!(used>0)){lacking.add(unit);return 0;}
         return used*heater.efficiency();
     }
-    @Override public EquipmentAlarm lacked(long unit,FluidDeviceSpec.Heater heater){return lacking.contains(unit)?EquipmentAlarm.NO_FUEL:null;}
+    @Override public EquipmentAlarm lacked(long unit,FluidDeviceSpec.Heater heater){return !lacking.contains(unit)?null:items.blocked(unit)?EquipmentAlarm.ASH_FULL:EquipmentAlarm.NO_FUEL;}
 }

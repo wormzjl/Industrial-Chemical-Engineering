@@ -135,7 +135,7 @@ class BatchStillTest {
 
     @Test
     void solidFuelRecordsAreValidated() {
-        String record = "{\"schema_version\":1,\"id\":\"icheme:a\",\"revision\":\"r1\",%s,\"bulk_density_kg_per_m3\":833,\"items_per_m3\":9,\"lower_heating_value_j_per_kg\":25e6}";
+        String record = "{\"schema_version\":1,\"id\":\"icheme:a\",\"revision\":\"r1\",%s,\"bulk_density_kg_per_m3\":833,\"items_per_m3\":9,\"lower_heating_value_j_per_kg\":25e6,\"ash_fraction\":0.1}";
         var both = assertThrows(IllegalArgumentException.class, () -> SolidFuelCatalog.parse(Map.of("data/icheme/materials/fuels/a.json",
                 String.format(record, "\"item\":\"minecraft:coal\",\"tag\":\"c:coal\""))));
         assertTrue(both.getMessage().startsWith("data/icheme/materials/fuels/a.json: item, tag"), both.getMessage());
