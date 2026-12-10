@@ -46,7 +46,7 @@ limited").
   the plan was corrected (`bef521bf7`).
 
 - 2026-12-10: WP1 built on `claude/optimistic-swartz-5ac677` (from main 0.42.2, `f6b305ab7`): no feed or makeup bound; a
-  fill port saturates (129.0 kg/s at 1000 and 2000 kg/s asked); `LEVEL_LOW` on a level not rising; GIVE's bound on the
+  fill port saturates (129.0 kg/s at 1000 and 2000 kg/s asked); `LEVEL_LOW` a plain level alarm at 0.9 of the level (D2); GIVE's bound on the
   plan in force, at least `TowerLaws.steadyMakeup`; the tower's level law counts the water in transit in GIVE (an empty
   432 m³ basin stood 82 % over its level without it). Review: FILL_UNCAPPED_REVIEW.md.
 

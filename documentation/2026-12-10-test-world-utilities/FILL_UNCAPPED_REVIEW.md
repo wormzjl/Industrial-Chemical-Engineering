@@ -36,21 +36,30 @@ test of this branch; [code] read in the code.
 | `BoilerLaws.feed` | `min(FEED_BOUND × S_cap, decision × ρ)`, `FEED_BOUND` 2 | `max(0, decision × ρ)`, 0 if not finite; `FEED_BOUND` removed |
 | `TowerLaws.makeup` | `min(MAKEUP_SHARE × referenceWater, decision × ρ)`, 0.04 | `BoilerLaws.feed`; `MAKEUP_SHARE` and `mostMakeup` removed |
 | `TowerLaws.steadyMakeup` (new) | | `referenceDuty / LATENT + mostBlowdown`: the fill's evaporation at its reference duty, all latent (2441.7 kJ/kg at 25 °C), plus the most blowdown. Two 8 m cells: 9.50 kg/s; three 12 m cells: 32.1 kg/s |
-| Boiler `LEVEL_LOW` (`BoilerOperation`) | below `levelLow` with the feed booked under 0.9 of its plan | below `levelLow`, and the level not rising over the cycle: the feed taken no more than the water out (steam, relief, blowdown). The first cycle judges nothing |
-| Tower `LEVEL_LOW` (`TowerControls`) | below 0.9 of the level with the makeup at its most | below 0.9 of the level, and neither the basin nor the basin with its water in transit rose over the last cycle. Without the last cycle's sample it judges nothing |
-| GIVE's bound (`TowerCut`) | `HELD_CYCLES` cycles of the most makeup | `HELD_CYCLES` cycles of `max(plan in force, steadyMakeup)`. OUT keeps the most blowdown |
+| Boiler `LEVEL_LOW` (`BoilerOperation`) | below `levelLow`, halfway between the level's and the low-low's volumes, with the feed booked under 0.9 of its plan | a plain level alarm (the owner's D2): below `levelLow`, now `LEVEL_LOW_SHARE` (0.9) of the level's volume, whatever flows in |
+| Tower `LEVEL_LOW` (`TowerControls`) | below 0.9 of the level with the makeup at its most | a plain level alarm (D2): below `TowerLaws.levelLow`, 0.9 of the level, whatever flows in. A tower without a makeup line raises none, as before |
+| GIVE's bound (`TowerCut`) | `HELD_CYCLES` cycles of the most makeup | `HELD_CYCLES` cycles of `max(plan in force, steadyMakeup)`, the owner's D3 as planned. OUT keeps the most blowdown |
 | Tower level law (`TowerControls`) | the basin's liquid volume | the basin's liquid volume plus the water in transit in GIVE, added to both samples. The outflow estimate is unchanged; only the error term sees GIVE |
 
 The blowdown bounds (`BLOWDOWN_BOUND`, `BLOWDOWN_SHARE`) stay: those are draws, not fills.
 
 ### Choices made in the build, for the main thread to veto
 
-- **The boiler's `LEVEL_LOW` keeps its threshold, `BoilerLaws.levelLow`.** The plan wrote "below 0.9 of its volume" for
-  both units. That threshold came from the plan's reading of 0.42.0. Since 0.42.1 the boiler's threshold is halfway
-  between the level and the low-low (D3). On a drum with internals, 0.9 of the level's volume can stand at or under the
-  low-low, where `BOIL_DRY` already stands. Only the second clause changed, as the plan asked. The tower keeps its 0.9.
-- **"Not rising" is judged on mass.** The boiler compares the water taken in against the water sent out over the cycle,
-  so swell and shrink on heating do not count. The tower compares the water its basin holds as liquid.
+- **`LEVEL_LOW` at 0.9 of the level (D2) on a boiler with internals.** Since 0.42.1 the boiler's threshold stood halfway
+  between the level and the low-low. D2 sets 0.9 of the level's volume for both units. It stands over the low-low at
+  every shell boiler size, so `LEVEL_LOW` still comes before `BOIL_DRY` [measured, the compiled `BoilerLaws`]:
+
+  | Shell boiler | 0.9 × level | Low-low | Halfway (before) |
+  |---|---|---|---|
+  | 1.2 m | 2.068 m³ | 1.941 m³ | 2.119 m³ |
+  | 2.0 m | 6.607 m³ | 6.549 m³ | |
+  | 3.2 m | 27.061 m³ | 26.825 m³ | |
+  | 3.8 m | 42.930 m³ | 42.556 m³ | |
+
+  On the large drums the margin is small: on the 3.8 m drum it is 0.37 m³, about 7 % of the 5.1 m³ between the level and
+  the low-low. A falling level there warns shortly before `BOIL_DRY` cuts the firing.
+- **The tower's `LEVEL_LOW` stays with the makeup line.** As before WP1, a tower without a makeup line holds the
+  player's level and raises none. D2 did not name this case.
 - **The steady makeup.** The plan did not define it. `steadyMakeup` depends on the tower alone, so it still applies
   while the basin's island is held. It is an upper estimate: 9.50 kg/s against the model's 6.07 kg/s on 10 MW.
 - **GIVE counts in the tower's level law.** This was not in the plan. Step 6 below shows why it is needed.
@@ -69,7 +78,7 @@ these fill rates are upper bounds for a real world's longer lines.
 |---|---|---|---|
 | Highest liquid | 784.26 m³: +81.5 % of the level, +815 mm, with the spill at +1000 mm (`OpenVessel.FREEBOARD`) | 432.02 m³: +0.005 % | 384.02 m³: +0.004 %, under 0.1 mm |
 | Spilled | 0 kg | 0 kg | 0 kg |
-| `LEVEL_LOW` during the fill | raised | none | none |
+| `LEVEL_LOW` during the fill | raised while GIVE drained (the rule then: "not rising") | none ("not rising") | D2, the plain alarm: 28 of the 31 fill cycles, exactly where the basin stood under 0.9 of its level; none after |
 | Basin at its level | | 3537 ticks: 707 s of process time | 3137 ticks: 627 s of process time, 157 s of play |
 | Makeup void | 2797.97 kg/s, `VALVE_OPEN` | the same, for 5 cycles | the same, for 5 cycles, then one cycle at 2383 kg/s, regulated |
 | Inner give run | 662.5 kg/s, `VALVE_OPEN` | 662.5 kg/s | 669.9 kg/s, `VALVE_OPEN` |
@@ -121,8 +130,10 @@ world's drum. Since 0.42.1's internals it holds 27.5 t, so the largest drum, abo
   Nine cycles in a row book 129.005 kg/s, the step-1 port's 129.01 kg/s, under plans from 657 down to 137 kg/s. The level
   is reached at 1737 ticks (347 s of process time) and 5 bar at 4537 ticks. The water closes to 2.9e-15 and the energy
   to 3.1e-16.
-- Over every fill: the water and the energy close to 4e-15 and 9e-16. There is no `LEVEL_LOW` while the level rises; only
-  `BOIL_DRY` stands, until the water passes the low-low.
+- Over every fill: the water and the energy close to 4e-15 and 9e-16.
+- `LEVEL_LOW` (D2) stands at each cycle exactly where the water is under 0.9 of its level, and at no cycle after the level
+  is reached: 3 cycles (3.2 × 8 m) and 4 cycles (3.8 × 9 m) on the 0.1 m line, 10 cycles on the 0.05 m line. `BOIL_DRY`
+  stands until the water passes the low-low. D2 changed no flow: every number above is the same before and after it.
 
 ## A hidden limit on the tower's fill, for the main thread
 
@@ -163,7 +174,8 @@ limited" does not intend. WP1 leaves it as it is. Options:
 | `anUnpipedBlowdownRaisesItsAlarms`: makeup | 10.24 kg/s (the cap) | 3.80 kg/s |
 
 - `TowerControlsTest.aLowBasinRefillsWithoutAlternating`: the first plan now asks the whole 28 m³ step over one cadence.
-  It was the most makeup, 10.2 kg/s. The basin still ends at 128 m³ within 0.05 m³.
+  It was the most makeup, 10.2 kg/s. The basin still ends at 128 m³ within 0.05 m³. `LEVEL_LOW` (D2) now stands at its
+  first decision, at 100 m³, and clears at 115.2 m³.
 - The basin's steady level: one cycle of makeup under its level, as above. 127.982 m³ against 127.964 m³ before, so it
   does not show at the 10 MW case's cycle.
 
@@ -177,13 +189,25 @@ limited" does not intend. WP1 leaves it as it is. Options:
   - `holdGates`: 9 classes, 82 tests, green.
   - `equipmentGates`: 32 classes, 257 tests, green.
 - After the rig's fix, `CoolingTowerRuntimeTest` reran as an edited class: 13 tests, green.
+- After D2 (the plain `LEVEL_LOW`), `select --since 5f4732a37`, the last pass, picked the same 677 classes. There was no
+  FULL line. All green:
+  - `test`: 417 classes, 2742 tests;
+  - `holdGates`: 9 classes, 82 tests;
+  - `equipmentGates`: 32 classes, 257 tests.
+  - The lane form leaves out two `CoolingTowerRuntimeTest` methods (`tools/merge-lane/left-out.txt`): the pumped loop
+    and the volatile hydrocarbon. They passed by name on `5f4732a37`. D2 changed only the alarm, and neither reads
+    `LEVEL_LOW`.
 - New and edited tests, all green:
   - `BoilerCutTest.aFillPortAskedFarMoreThanItsLineCarriesOpensFully`;
   - `BoilerOperationTest.anEmptyDrumFillsAtItsLinesRateWithItsMassAndEnergyExact` and `anUncappedFillStaysUnderTheFloodAndPHigh`;
   - `CoolingTowerRuntimeTest.anEmptyBasinFillsThroughItsMakeupAtItsLinesRate`;
-  - `TowerControlsTest.levelLowStandsOnlyWhereTheLevelDoesNotRise` and `waterInTransitCountsSoAFillDoesNotOvershoot`;
-  - `BoilerLawsTest.theFeedIsTheDecisionWithNoBound`, and `TowerLawsTest`.
-- GameTests: GAMETESTS
+  - `TowerControlsTest.levelLowIsAPlainLevelAlarm` (D2) and `waterInTransitCountsSoAFillDoesNotOvershoot`;
+  - `BoilerLawsTest.theFeedIsTheDecisionWithNoBound` and `theLevelAndTheLowLowStandOverTheInternals` (D2's threshold),
+    and `TowerLawsTest`.
+  - Each fill test asserts D2: `LEVEL_LOW` at a cycle if and only if the water is under 0.9 of its level, and none after
+    the level is reached.
+- GameTests, by name (`runFluidGameTestServer -PfluidGameTestBatches=shell-boiler,cooling-tower`): "All 2 required tests
+  passed", on `5f4732a37` and again on the D2 code. The shell boiler books its steam (15.16 mol).
 
 ## Ruled out
 
