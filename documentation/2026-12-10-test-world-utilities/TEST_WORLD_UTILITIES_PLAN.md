@@ -134,8 +134,9 @@ about `S`, against a cap of `2 S_cap`, and a basin's makeup is about 17 kg/s aga
 
 - Pick the cells as the least area `w² × n`, with `w` from 8 to 14 m (even) and `n` from 1 to 8 in one row, that holds
   `m_cw / CoolingTower.DESIGN_LOADING` (2 kg/s per m²). `m_cw` is the condenser's sized water at design flow, which
-  already carries the design basis's spare. For 683.5 kg/s that needs 342 m², so 3 cells of 12 m (432 m²) [est]: a
-  reference water of 864 kg/s and a reference duty of 36 MW.
+  already carries the design basis's spare. For 683.5 kg/s that needs 342 m², so 6 cells of 8 m (384 m²): a reference
+  water of 768 kg/s and a reference duty of 32 MW, with the spray inlet 7.5 m up. The first estimate here, 3 cells of 12 m
+  (432 m²), was not the least area; WP2 found it on 2026-12-10, and the main thread kept the rule's result.
 - Shape: `CoolingTowerSizing.Size(INDUCED_DRAFT_COOLING_TOWER, w, 2, new TowerBank(n, 1)).shape()`, with the target at
   its default of 298.15 K.
 - **Circulation pump:** one centrifugal pump of about 2 470 m³/h, at most 0.6 m of discharge (3 054 m³/h at 3 m/s,
