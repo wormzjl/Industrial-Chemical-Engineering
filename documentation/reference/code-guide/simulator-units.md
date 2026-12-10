@@ -39,7 +39,7 @@ snapshot. "pp" = package-private.
 | [`SteamDrum`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/unit/SteamDrum.java) | A boiler drum at steady state: `water` (a stream's hardness and salts, or the sheet's water), `saturation`, `ratedEnthalpy` (h_g − h_f(105 °C)), `latentEnthalpy` (h_g − h_f(set), a kettle's), `capacity`, `feedForSteam`, `feedForHeat`, `fired` (the feed sets the steam), `heated` (a heat boils what it can), `read`, `pressures`, `target`; `INTAKE_SALTS`, `DELIVERY` | 282 |
 | [`ShellBoilerUnit`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/unit/ShellBoilerUnit.java) | The `shell_boiler` tile: ports `feed` (required, utility), `steam`, `blowdown`; the door's `steam` (`STEAM_DEFAULT` 5 t/h), `heater` (`solid`, `liquid`, `electric`; `heater(params)`), the drum's `delivery`, `pressure`, `tds` | 67 |
 | [`CoolerUnit`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/unit/CoolerUnit.java) | Outlet temperature target, the coolant in at 25 °C. Air or Water is a sizing type only. A saved duty mode is refused (`unit.setting target`). | 79 |
-| [`CoolingTowerUnit`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/unit/CoolingTowerUnit.java) | The two tower tiles, `INDUCED` (`induced_draft_cooling_tower`: cell width, fill depth, columns, rows and a target temperature, 298.15 K by default) and `NATURAL` (`natural_draft_cooling_tower`: the base diameter, passive); `geometry(induced, params)` builds the world's `CoolingTower` from the tile; `defaults(type)`; the basin's treatment (`tds`, `TDS_DEFAULT` 550 mg/kg; `makeupSolids`; readings `makeup`, `blowdown`, `cycles`) | 215 |
+| [`CoolingTowerUnit`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/unit/CoolingTowerUnit.java) | The two tower tiles, `INDUCED` (`induced_draft_cooling_tower`: cell width, fill depth, columns, rows and a target temperature, 298.15 K by default) and `NATURAL` (`natural_draft_cooling_tower`: the base diameter, passive); `geometry(induced, params)` builds the world's `CoolingTower` from the tile; `defaults(type)`; the basin's treatment (`tds`, `TDS_DEFAULT` 550 mg/kg; `makeupSolids`; readings `makeup`, `blowdown`, `cycles`); the basin's `makeup` and `blowdown` ports and the door's `flow`, `circulation` (D7) | 305 |
 | [`FiredHeaterUnit`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/unit/FiredHeaterUnit.java) | Radiant and convection coils, each fired to an outlet temperature within one shared firing limit (`limit`). `coils` `apart` (what a new tile gets): four ports, the convection coil optional, `radiant_in` required. `coils` absent or `series`: one passage `in`, `out`. `separateCoils(params)` | 150 |
 | [`MoverUnit`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/unit/MoverUnit.java) | A pump or a compressor on the world's closures (`FlowControl.Pump`, `Compressor`), target Outlet or Rise; a Pump tile sized as a plunger pump (`Passages.pumpType`) on its isentropic work; the proposed driver (`driver`, `POLES`) | 108 |
 | [`TurbineUnit`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/unit/TurbineUnit.java) | A steam turbine: steam in, exhaust out at the door's pressure (`EXHAUST_PRESSURE` by default), shaft power out of the sheet by `FlowControl.Turbine.shaftPower` | 72 |
@@ -142,7 +142,7 @@ The column block, the one unit with more than one calculation:
   coil at the limit falls short and warns `heater.limit`; one set below its inlet passes the stream and warns
   `heater.cools`. Unsized, the heat side's records react in the Auto heater's coils of the whole duty: the convection coil
   counts its inlet fired to the radiant set point at its own outlet pressure less the radiant typed drop.
-- **Cooling towers** (`CoolingTowerUnit`): one calculation, steady throughflow with no basin. The world's
+- **Cooling towers** (`CoolingTowerUnit`): with its basin's ports free, one calculation, steady throughflow with no basin. The world's
   `TowerExchange.spray` on the tile's `CoolingTower` gives each compound's loss to the air and the energy exchanged; the
   outlet leaves at `CoolingTower.PRESSURE` at the feed's enthalpy less that energy, solids kept. The mass and enthalpy that
   leave are booked on the sheet's boundary (`report.leaves`). Readings `duty` (negative), `evaporation`,
@@ -155,10 +155,21 @@ The column block, the one unit with more than one calculation:
   `SteamDrum.INTAKE_SALTS`), the door's `tds` target `b` within `TowerLaws.TDS_MIN` to `TDS_MAX` (250 to 5000 mg/kg, else
   `unit.setting tds`); `cycles` = b/f, `blowdown` = `TowerLaws.steadyBlowdown(E, b/f)` = E/(N − 1), `makeup` = E + B. On the
   default sheet water (220 mg/kg) and 550 mg/kg: 2.5 cycles, B = 2E/3, M = 5E/3. A makeup at or above its target warns
-  `cooling_tower.tds_target` and reads no blowdown. Drift is left out.
+  `cooling_tower.tds_target` and reads no blowdown. Drift is left out. The basin's ports (D7 of batch
+  2026-12-10-test-world-utilities): an optional `makeup` inlet (`MAKEUP_IN`, a utility port) and an optional `blowdown`
+  outlet (`BLOWDOWN_OUT`). Wired, the makeup joins the spray's cooled water at `CoolingTower.PRESSURE` (amounts and
+  enthalpy added) and the blowdown leaves that basin water at its state at `treat`'s B, the rest going out; `makeup` then
+  reads what the basin took. A sheet feed of water alone on the makeup is the tower's to set (a calculation of its own,
+  `makeup utility`, books it in as a heat side's utility feed is): `M = flow + B − (in − E)`, at least 0, so the outlet
+  carries the door's `flow` (kg/s; the tower's reference water, 2 kg/s per m² of fill, where the door states none). A
+  closed loop through the tower thus has a circulation: the first pass from an empty tear sends it all from the makeup, the
+  next the evaporation and blowdown alone. A makeup from another unit enters as it comes. Size all sets `flow`
+  ([simulator-sizing.md](simulator-sizing.md)).
 - **Steam generators** (`SteamDrum`, `ShellBoilerUnit`, a kettle in steam service). The drum stands at its set `P_set`
   (`pressure`, from `delivery` + `BoilerLaws.SET_GAP` 0.2 bar to `EquipmentShape.MAX_OPERATING_PRESSURE`, else
-  `unit.setting pressure`); its steam leaves at h_g(P_set) throttled to `delivery` (10 bar by default), its blowdown at
+  `unit.setting pressure`); its steam is stated at h_g of the world's release floor (Q1 B): a fired drum's at
+  h_g(T_sat(`delivery`)), saturated at `delivery` (10 bar by default), the difference from h_g(P_set) counted in its heat
+  (D9 of batch 2026-12-10-test-world-utilities), a kettle's at h_g(P_set) throttled to `delivery`; its blowdown at
   h_f(P_set) at `delivery`. The blowdown law holds the drum's salts at the door's `tds` target `b` (`BoilerLaws.TDS_MIN` to
   `TDS_MAX`, 500 to 5000 mg/kg, 3000 by default): B = S f/(b − f), so (b − f)/b of each kg of feed leaves as steam; a feed at
   or above the target fails `steam_generator.feed_salts`. The salts are `dissolved_salts` plus 1.648 times the chlorine of
@@ -219,7 +230,7 @@ A unit's settings are the file's `Params` ([process-simulator.md](process-simula
 | The batch still | `BatchStillUnit`, `StillBatch` | `BatchStillUnitTest` (`aNaphthaWithItsDissolvedWaterIsOneLiquidAndBoils`) |
 | The release pressures a storage vessel reads | `VesselUnit`, `FlowThermo` | `ReleasePressureTest` |
 | A fired heater's coils | `FiredHeaterUnit` | `PassageEndsTest`, `SampleReactionsTest` (`anUnsizedConvectionCoilReactsInTheSizedHeatersCoil`), `FlowsheetExamplesTest` |
-| A cooling tower tile | `CoolingTowerUnit`, `SheetCompounds` | `CoolingTowerCompoundsTest`, `SheetSizingTest` (`aCoolingTowerIsSizedAtItsTilesGeometry`), `SteamGeneratorUnitTest` (`aTowersBlowdownHoldsItsTarget`, `planThreeEightsTowerAgreesWithTheWorld`) |
+| A cooling tower tile | `CoolingTowerUnit`, `SheetCompounds` | `CoolingTowerCompoundsTest`, `SheetSizingTest` (`aCoolingTowerIsSizedAtItsTilesGeometry`), `SteamGeneratorUnitTest` (`aTowersBlowdownHoldsItsTarget`, `planThreeEightsTowerAgreesWithTheWorld`), `CoolingTowerBasinTest` (the basin's ports, the closed loop, Size all's circulation) |
 | A boiler drum, the shell boiler, a kettle in steam service | `SteamDrum`, `ShellBoilerUnit`, `ExchangerUnit` | `SteamGeneratorUnitTest` (the blowdown share, mass and energy closed, the sheet's hardness, a fixed feed, a refused feed, a tagged water, `aKettleInSteamServiceRaisesSteamFromItsTubesHeat`, `aDrumFedShortBoilsDryAndClosesEnergy`) |
 
 ## Traps

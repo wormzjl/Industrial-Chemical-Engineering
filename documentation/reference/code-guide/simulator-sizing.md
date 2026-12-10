@@ -34,7 +34,7 @@ the snapshot. "pp" = package-private.
 | Class | Role | Lines |
 |---|---|---|
 | [`SheetSizing`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/sizing/SheetSizing.java) | The whole sheet sized and rated, in the physics' order: `rate` (cheap, no trial columns), `pass`, `designs` (a steam kettle's and a pumparound kettle's service, `pumparoundKettle`; a shell boiler's heater), the entries and results, `PumparoundMember`, `tower` (a cooling tower at its tile's geometry) and `treated` (its `TOWER_CYCLES` row), `Sizing.steamService`, `drum`, `shellBoiler`, `steamKettle` (also by sheet and id: a door's steam kettle or a pumparound kettle) | 850 |
-| [`Proposal`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/sizing/Proposal.java) | Size all: `sizeAll` (every Auto size on a copy, its column doors and member counts with it, one warm re-run where a size moves the run), `applied`, `pruned` | 145 |
+| [`Proposal`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/sizing/Proposal.java) | Size all: `sizeAll` (each fed tower's circulation first, `circulations`, with a warm run on it; every Auto size on a copy, its column doors and member counts with it, one warm re-run where a size moves the run), `applied`, `pruned` | 192 |
 | `BlockSizing` (pp) | One sizing's column and its block: the column at its diameter, then its members and their lines; the first trial warm from the run's `Report.Warm`; a pumparound kettle's load and rows (`kettle`, `kettleRows`, `POOL_BAND` 0.5 K), on the steam kettle's sizes (`SheetSizing.Sizing.steamKettle`) | 287 |
 | `PathWalk` (pp), [`PressurePath`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/sizing/PressurePath.java) | The pressure paths from each stream that starts one (a shell boiler's outlets among them; a drum's feedwater ends at `P_high`); one path: available, lost, spare (bar), `spare()` | 207, 75 |
 | [`SizedPassages`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/sizing/SizedPassages.java) | A sized unit's passages: the world's own law of each at flow times a stream's rate, read by the sizers and the run alike; `tube`, `shell`, `bank` with a design deposit `rf` (the narrowed passage) | 319 |
@@ -79,9 +79,11 @@ Outside the package: [`science/equipment/SentDesign`](../../../src/main/java/com
    at its Fixed or Auto size; lamps from the rows.
 2. **Auto** (`Selection`): the sizer's sizes in order, those holding the need with `Limit.AUTO_SPARE` first, the smallest
    that rates well.
-3. **Size all** (`Proposal.sizeAll`): every Auto size applied to a copy of the sheet; where a size moves the run (a
-   column's diameter, sized drops) one warm re-run; a run that is not steady sizes nothing; the result is one undoable
-   edit.
+3. **Size all** (`Proposal.sizeAll`): first, each cooling tower whose makeup is a sheet feed gets its door's `flow` (the
+   circulation) from the heat it took at the cooling water's range, `|duty| / (h(T + 10 K) − h(T))` per kg at its cooled
+   water's `T` (`Proposal.circulations`), and the sheet runs once warm on it before anything is sized; then every Auto size
+   applied to a copy of the sheet; where a size moves the run (a column's diameter, sized drops) one warm re-run; a run
+   that is not steady sizes nothing; the result is one undoable edit.
 4. **Send to block**: `SheetSizing.designs` gives one `SentDesign` per sized unit (valves left out, at most 64; a pump as
    `PumpSizing.built`, with its duty and design speed; a sheet's kettle in steam service and a column's pumparound
    kettle with `EquipmentShape.Service.STEAM_GENERATOR`; a shell boiler with its door's heater, `withBoilerHeater`, the
@@ -179,8 +181,9 @@ Outside the package: [`science/equipment/SentDesign`](../../../src/main/java/com
   are `UNIT_SHAPE` and `TOWER_CYCLES` (MUST, above 1: the run's `cycles`, `SheetSizing.treated`). The Sizing tab shows the geometry as meters under the constructor's tower labels; it is changed on the
   tile's door.
 - **Steam generators** (`SteamGeneratorSizing`, `SheetSizing.drum`). The drum's load is the run's readings at design flow
-  (`SteamDrum.read`) and h_g − h_f(105 °C) at its set (`SteamDrum.ratedEnthalpy`); its capacity is the world's,
-  S_cap = rating/(h_g − h_f(105 °C)) (`BoilerLaws.capacity`). Rows (t/h): `BOILER_CAPACITY` (MUST, design steam within
+  (`SteamDrum.read`) and h_g − h_f(105 °C) with h_g at the world's release floor, a fired drum's delivery pressure
+  (`SteamDrum.ratedEnthalpy` of its `delivery_pressure`, D9 of batch 2026-12-10-test-world-utilities); its capacity is the
+  world's, S_cap = rating/(h_g − h_f(105 °C)) (`BoilerLaws.capacity`). Rows (t/h): `BOILER_CAPACITY` (MUST, design steam within
   S_cap), `BOILER_RATED` (SHOULD, within S_cap/1.2), `BOILER_BLOWDOWN` (MUST, the design blowdown within
   `BoilerLaws.BLOWDOWN_BOUND` 0.1 S_cap), and where the heated area is known `BOILER_SCALE_LIFE` (SHOULD, the process hours
   to `FoulingLaw.FOULED`, FOULED ρ_s k_s A/ṁ, at least `WallState.DEFAULT_YEAR_PROCESS_HOURS` 500 h). A shell boiler's size

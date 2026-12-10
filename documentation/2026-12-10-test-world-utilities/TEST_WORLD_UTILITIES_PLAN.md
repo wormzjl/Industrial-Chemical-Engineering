@@ -37,6 +37,20 @@ waiting time depends on the uncapped fill.
   bundled "Crude unit (CDU)" example (`src/main/resources/assets/icheme/flowsheet_examples/`), the simulator case at spawn
   and their tests change. The sheet's column now sees the boilers' saturated steam, so its sized results move: state each
   moved reference in the review (`rules/physics.md`, "Results that move").
+- **D7, the closed loop on the sheet:** the tower tile gets a basin ("Closed loop"). Today's tiles cannot close the loop: the
+  tower tile has only `in` and `out`, no tile sets a loop's flow, and a tear starts from no flow, so the loop would close at
+  zero water. So `CoolingTowerUnit` gets an optional `makeup` inlet, an optional `blowdown` outlet and a door number `flow`
+  (the circulation, kg/s). A water-only sheet feed on the makeup is the tower's to set: `makeup = flow − (in − E) + B`. The
+  blowdown is `treat`'s B as a stream. Size all sets `flow` from the condenser's duty at the 10 K range. A sheet without the
+  new ports runs as before, bit for bit. Mass and energy stay exact on the sheet's boundary.
+- **D8, the steam row (the main thread's, from D4):** the column door's steam row states the steam the boilers deliver,
+  the mixer's outlet temperature from a run of the boilers and their mixer, not the preset's 533.15 K, on the bundled example
+  and the world column's design specs.
+- **D9, the sheet follows the world ("Sheet follows world"):** the sheet's fired drum states its steam at h_g(T_sat(delivery)),
+  saturated at the delivery pressure, as `BoilerOperation` releases it (Q1 B), with the difference in the drum's heat; a
+  kettle stays on its set. The sheet's sizing states a fired drum's capacity on the same floor,
+  h_g(T_sat(delivery)) − h_f(105 °C), as `BoilerOperation` does (WP2's, accepted by the main thread as part of D9: a kettle
+  stays rated on its set).
 
 Labels: [code] read in the code at `34fe76e29`; [log] read in `run/logs/latest.log` of 2026-12-09 (the test world's sizing
 lines); [est] my arithmetic on steam-table values, for the build to check on the network model.

@@ -21,6 +21,13 @@ import java.util.List;
 /**
  * A water cooling tower as a steady spray throughflow. The world's air exchange supplies the retained liquid and the
  * atmospheric boundary. No basin inventory or hydraulic head is carried by the sheet.
+ *
+ * <p>Its basin (batch 2026-12-10-test-world-utilities, D7): an optional makeup inlet and an optional blowdown outlet. The makeup
+ * joins the cooled water in the basin, and the blowdown leaves the basin at its state, at the treatment's steady rate ({@link
+ * #treat}). A sheet feed of water alone on the makeup is the tower's to set, as a basin's level controller sets it: the basin
+ * then sends on its door's {@code flow} (kg/s, the circulation; the tower's reference water where the door states none), so a
+ * closed loop through the tower has a circulation of its own, and fills from an empty tear on its first pass. A makeup from
+ * another unit enters as it comes. With neither port wired the tower runs as before.
  */
 public final class CoolingTowerUnit implements UnitModel {
     public static final String INDUCED = "induced_draft_cooling_tower", NATURAL = "natural_draft_cooling_tower";
@@ -33,6 +40,8 @@ public final class CoolingTowerUnit implements UnitModel {
      * dissolved solids per kg of water) and the readings of the makeup, the blowdown (kg/s) and the cycles of concentration.
      */
     public static final String TDS = "tds", MAKEUP = "makeup", BLOWDOWN = "blowdown", CYCLES = "cycles";
+    /** The basin's ports (D7): the makeup inlet and the blowdown outlet; the door's circulation, kg/s, which a makeup feed holds. */
+    public static final String MAKEUP_IN = "makeup", BLOWDOWN_OUT = "blowdown", FLOW = "flow";
     /** The default blowdown target, kg per kg: 550 mg/kg, 2.5 cycles of the intake's water (S4). */
     public static final double TDS_DEFAULT = com.wormzjl.icheme.science.fluid.network.TowerLaws.TDS_DEFAULT;
     private static final double DEFAULT_CELL_WIDTH = 10, DEFAULT_FILL_DEPTH = 2, DEFAULT_DIAMETER = 60, DEFAULT_TEMPERATURE = 298.15;
@@ -61,7 +70,7 @@ public final class CoolingTowerUnit implements UnitModel {
     }
 
     @Override public List<Port> ports(Params params) {
-        return List.of(Port.in("in"), Port.out("out"));
+        return List.of(Port.in("in"), Port.out("out"), Port.utilityIn(MAKEUP_IN), Port.out(BLOWDOWN_OUT));
     }
 
     @Override public List<Calculation> calculations(WiredUnit unit) {
@@ -71,12 +80,93 @@ public final class CoolingTowerUnit implements UnitModel {
         if (!(target >= com.wormzjl.icheme.science.fluid.network.TowerLaws.TDS_MIN && target <= com.wormzjl.icheme.science.fluid.network.TowerLaws.TDS_MAX))
             throw new FlowsheetFailure("unit.setting", TDS);
         double makeup = makeupSolids(unit.utilities().waterHardness());
+        if (unit.wire(MAKEUP_IN) != null || unit.wire(BLOWDOWN_OUT) != null) return basin(unit, thermo, tower, makeup, target);
         return List.of(unit.through("in", "out", (board, report) -> {
             var feed = board.stream(unit.wire("in"));
             var out = cool(unit.id(), thermo, tower, feed, report);
             treat(unit.id(), report, out.empty() ? 0 : evaporation(report), makeup, target);
             unit.write(board, report, "out", out);
         }));
+    }
+
+    /**
+     * The tower with its basin's ports wired (D7): the spray cools the inlet as {@link #cool} does; the makeup joins the cooled
+     * water in the basin at the tower's pressure; the blowdown, wired, leaves the basin at its state at the treatment's rate; the
+     * rest goes out. A makeup feed of water alone is set to {@code flow + B − (in − E)}, never below 0, so the outlet carries the
+     * circulation: a calculation of its own writes it and books it into the sheet, as a heat side's utility feed is, and the basin
+     * reads it as any inlet.
+     */
+    private List<Calculation> basin(WiredUnit unit, FlowThermo thermo, CoolingTower tower, double makeupSolids, double target) {
+        String in = unit.wire("in"), makeupWire = unit.wire(MAKEUP_IN);
+        var feed = makeupWire == null ? null : unit.utilities().feeds().get(MAKEUP_IN);
+        boolean drawn = unit.wire(BLOWDOWN_OUT) != null;
+        int components = thermo.axis().size();
+        var calculations = new java.util.ArrayList<Calculation>();
+        if (feed != null) {
+            double flow = circulation(unit.params(), tower);
+            calculations.add(new Calculation(unit.part("makeup utility"), unit.id(), List.of(in), List.of(makeupWire), List.of(), List.of(), Calculation.Kind.STEP, (board, report) -> {
+                var scratch = new Report();
+                var cooled = cool(unit.id(), thermo, tower, board.stream(in), scratch);
+                treat(unit.id(), scratch, cooled.empty() ? 0 : evaporation(scratch), makeupSolids, target);
+                double blowdown = drawn ? scratch.readings().getOrDefault(BLOWDOWN, 0.) : 0;
+                double mass = Math.max(0, flow + blowdown - cooled.mass());
+                var typed = com.wormzjl.icheme.science.flowsheet.FlowsheetCompiler.typed(feed, thermo);
+                var added = mass == 0 ? FlowStream.empty(components) : typed.total() > 0 ? ColumnSides.scaled(thermo, typed, mass / typed.mass())
+                        : thermo.atTemperature(typed.temperature(), typed.pressure(), thermo.waterAlone(mass / thermo.waterMass()), typed.solids());
+                board.stream(makeupWire, added);
+                report.enters(added.mass(), added.enthalpy());
+                report.note(Note.info(makeupWire, "flow.set_by", unit.id()));
+            }));
+        }
+        var reads = new java.util.ArrayList<String>(List.of(in));
+        if (makeupWire != null) reads.add(makeupWire);
+        var writes = new java.util.ArrayList<String>(List.of(unit.out("out")));
+        if (drawn) writes.add(unit.out(BLOWDOWN_OUT));
+        calculations.add(unit.calculation(reads, writes, (board, report) -> {
+            var cooled = cool(unit.id(), thermo, tower, board.stream(in), report);
+            treat(unit.id(), report, cooled.empty() ? 0 : evaporation(report), makeupSolids, target);
+            double blowdown = drawn ? report.readings().getOrDefault(BLOWDOWN, 0.) : 0;
+            var added = makeupWire == null ? FlowStream.empty(components) : board.stream(makeupWire);
+            if (makeupWire != null) report.reading(MAKEUP, added.mass());
+            var basin = mix(thermo, cooled, added);
+            if (!drawn) {
+                unit.write(board, report, "out", basin);
+                return;
+            }
+            double share = basin.empty() ? 0 : Math.min(1, blowdown / basin.mass());
+            unit.write(board, report, BLOWDOWN_OUT, part(thermo, basin, share));
+            unit.write(board, report, "out", part(thermo, basin, 1 - share));
+        }));
+        return calculations;
+    }
+
+    /** The door's circulation, kg/s: its {@code flow}, else the tower's reference water (its design loading over its fill). */
+    public static double circulation(Params params, CoolingTower tower) {
+        double flow = params.number(FLOW, Double.NaN);
+        if (Double.isNaN(flow)) return tower.referenceWater();
+        if (!(flow >= 0) || !Double.isFinite(flow)) throw new FlowsheetFailure("unit.setting", FLOW);
+        return flow;
+    }
+
+    /** The basin's water: the cooled water and the makeup, their amounts and enthalpy added at the tower's pressure. */
+    private static FlowStream mix(FlowThermo thermo, FlowStream cooled, FlowStream added) {
+        if (added.empty()) return cooled;
+        if (cooled.empty()) return added.pressure() == CoolingTower.PRESSURE ? added : thermo.atEnthalpy(CoolingTower.PRESSURE, added.enthalpy(), added.amounts(), added.temperature(), added.solids(), added.tags());
+        double[] amounts = cooled.amounts();
+        for (int c = 0; c < amounts.length; c++) amounts[c] += added.amountsView()[c];
+        double temperature = (cooled.temperature() * cooled.total() + added.temperature() * added.total()) / (cooled.total() + added.total());
+        return thermo.atEnthalpy(CoolingTower.PRESSURE, cooled.enthalpy() + added.enthalpy(), amounts, temperature, cooled.solids().plus(added.solids()),
+                com.wormzjl.icheme.science.flowsheet.SheetTags.mix(thermo, List.of(cooled, added)));
+    }
+
+    /** {@code share} of the basin's water at its state, as a splitter's outlet; none at a share of 0. */
+    private static FlowStream part(FlowThermo thermo, FlowStream basin, double share) {
+        if (share == 0 || basin.empty()) return FlowStream.empty(basin.amountsView().length);
+        if (share == 1) return basin;
+        double[] amounts = basin.amounts();
+        for (int c = 0; c < amounts.length; c++) amounts[c] *= share;
+        return thermo.atEnthalpy(basin.pressure(), basin.enthalpy() * share, amounts, basin.temperature(), basin.solids().scale(share),
+                com.wormzjl.icheme.science.flowsheet.SheetTags.share(thermo, basin.tags(), share));
     }
 
     /**

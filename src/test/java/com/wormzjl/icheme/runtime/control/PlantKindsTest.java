@@ -133,9 +133,12 @@ class PlantKindsTest {
         var fitted = drawnPorts(drum, List.of(blanket, relief));
         assertTrue(fitted.containsAll(Set.of("side/1", "side/2", "blanket", "relief", "gas")));
         for (var tower : List.of(induced, natural)) {
-            assertEquals(Set.of("in", "out"), drawnPorts(tower));
+            // The basin's makeup and blowdown nozzles since the tile has their ports (D7 of batch 2026-12-10-test-world-utilities).
+            assertEquals(Set.of("in", "out", "makeup", "blowdown"), drawnPorts(tower));
             assertEquals("in", PlantKinds.port(tower, EquipmentShape.Role.HOT_WATER_INLET, 1));
             assertEquals("out", PlantKinds.port(tower, EquipmentShape.Role.COLD_WATER_OUTLET, 1));
+            assertEquals("makeup", PlantKinds.port(tower, EquipmentShape.Role.WATER, 1));
+            assertEquals("blowdown", PlantKinds.port(tower, EquipmentShape.Role.BLOWDOWN, 1));
         }
         for (var heater : List.of(EquipmentShape.unit(EquipmentShape.Kind.VERTICAL_HEATER, 2.5, 4, heading, 3),
                 EquipmentShape.unit(EquipmentShape.Kind.CABIN_HEATER, 4, 6, heading, 3),

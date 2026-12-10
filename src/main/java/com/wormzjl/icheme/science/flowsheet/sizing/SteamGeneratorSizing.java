@@ -14,7 +14,8 @@ import java.util.Map;
 /**
  * A steam generator's drum rows (batch 2026-12-04-steam-generation WP9, plan sections 3.3, 3.6 and 3.11): a shell boiler's
  * rating, and the drum rows a kettle in steam service adds to its exchanger rows. The capacity is the world's,
- * {@link BoilerLaws#capacity} {@code S_cap = rating/(h_g − h_f(105 °C))} on the model at the drum's set; the design excess rule
+ * {@link BoilerLaws#capacity} {@code S_cap = rating/(h_g − h_f(105 °C))} on the model at the world's release floor (a fired drum's
+ * delivery, batch 2026-12-10-test-world-utilities D9); the design excess rule
  * rates the boiler at {@code S_cap/1.2}.
  * <ul>
  * <li>{@link Limit#BOILER_CAPACITY} (Must): the design steam within {@code S_cap}: above it the drum falls to its floor.</li>
@@ -82,8 +83,8 @@ public final class SteamGeneratorSizing {
      *
      * @param steam    the design steam, kg/s
      * @param blowdown the design blowdown, kg/s
-     * @param enthalpy the enthalpy the capacity is stated on at the drum's set, J/kg: {@code h_g − h_f(105 °C)}, a kettle's
-     *                 {@code h_g − h_f(set)}
+     * @param enthalpy the enthalpy the capacity is stated on, J/kg: a fired drum's {@code h_g(T_sat(delivery)) − h_f(105 °C)}, a
+     *                 kettle's {@code h_g − h_f(set)}
      * @param scale    the scale's growth at design flow, kg/s
      */
     public record Load(double steam, double blowdown, double enthalpy, double scale) {

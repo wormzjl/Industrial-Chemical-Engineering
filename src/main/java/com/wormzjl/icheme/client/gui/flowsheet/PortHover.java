@@ -95,7 +95,7 @@ public final class PortHover {
     private static String left(Port port) {
         if (port.direction() == Port.Direction.OUT) return "left_open";
         if (port.required()) return "left_required";
-        boolean nothing = port.id().startsWith("in/") || port.id().startsWith("steam/") || port.id().equals("convection_in");
+        boolean nothing = port.id().startsWith("in/") || port.id().startsWith("steam/") || port.id().equals("convection_in") || port.id().equals("makeup");
         return nothing ? "left_empty" : "left_utility";
     }
 
