@@ -53,7 +53,11 @@ public final class IslandCertificate {
         final SimulationTime time;final double seconds;
         final PassiveNetwork before,after;final PassiveIntervalSolver.Result result;
         final double[][] moles;final double[] energy;final int[] phases;
-        /** The largest relative change of any finite node's (vessel's or junction's) temperature or pressure over the interval. */
+        /**
+         * The largest relative change of any finite node's (vessel's or junction's) temperature or pressure over the interval,
+         * from the states it started from after its start refresh ({@code Result.startStates}; slow-drift plan T1), so a
+         * replayed graph's stale base states never read as drift; from {@code before}'s states where the result records none.
+         */
         final double stateChange;
         /**
          * Per pipe, the fluid mass (kg) of the smaller finite inventory its flow draws on at the end of the
@@ -102,6 +106,7 @@ public final class IslandCertificate {
             int nodes=after.reservoirs().size();moles=new double[nodes][];energy=new double[nodes];phases=new int[nodes];
             var nodeMass=new double[nodes];double smallest=Double.POSITIVE_INFINITY;
             boolean zero=true,solids=true,phase=true;double state=0;
+            var start=result.startStates();boolean started=start.length==2*nodes;
             for(int n=0;n<nodes;n++) {
                 var a=before.reservoirs().get(n);var b=after.reservoirs().get(n);
                 if(a.id()!=b.id()||a.kind()!=b.kind())throw new IllegalArgumentException("Interval changed the island's structure");
@@ -109,8 +114,9 @@ public final class IslandCertificate {
                 if(b.kind()!=PassiveNetwork.NodeKind.RESERVOIR&&!b.junction())continue;
                 phases[n]=phases(b.state());if(phases(a.state())!=phases[n])phase=false;
                 // An empty vessel's state is a numerical guess, not a physical temperature or pressure.
-                if(!a.empty()&&!b.empty())state=Math.max(state,Math.max(Math.abs(b.state().temperature()-a.state().temperature())/b.state().temperature(),
-                        Math.abs(b.state().pressure()-a.state().pressure())/b.state().pressure()));
+                double t0=started?start[2*n]:a.state().temperature(),p0=started?start[2*n+1]:a.state().pressure();
+                if(!a.empty()&&!b.empty())state=Math.max(state,Math.max(Math.abs(b.state().temperature()-t0)/b.state().temperature(),
+                        Math.abs(b.state().pressure()-p0)/b.state().pressure()));
                 var m0=a.inventory().moles();var m1=b.inventory().moles();moles[n]=new double[m1.length];
                 if(m1.length!=molecularWeights.length)throw new IllegalArgumentException("Molecular weights do not match the component basis");
                 double mass=0;
@@ -179,8 +185,14 @@ public final class IslandCertificate {
          * internal energy (against {@link #energyScale}), temperature or pressure. Infinite when a component or
          * energy appears in a node that held none. This is the d of the plan's horizon {@code budget / d}.
          */
-        double drift() {
-            double relative=stateChange;
+        double drift(){return Math.max(stateChange,inventoryDrift());}
+        /**
+         * d_inv of the slow-drift plan's horizon (T1): the largest relative change of any finite node's component (against
+         * that inventory) or internal energy (against {@link #energyScale}); infinite when a component or energy appears in a
+         * node that held none. {@link #drift} without the temperature and pressure.
+         */
+        double inventoryDrift() {
+            double relative=0;
             for(int n=0;n<moles.length;n++) {
                 if(moles[n]==null)continue;var node=after.reservoirs().get(n);var inventory=node.inventory().moles();
                 if(energy[n]!=0){double scale=energyScale(node);if(scale<=0)return Double.POSITIVE_INFINITY;relative=Math.max(relative,Math.abs(energy[n])/scale);}
@@ -219,14 +231,16 @@ public final class IslandCertificate {
     }
 
     /**
-     * How far the later of two consecutive intervals is from a stationary repeat of the earlier one: the first discrete
+     * How far the later of two intervals {@code span} intervals apart is from a stationary trend of the earlier one: the first discrete
      * difference, or null when there is none, and for each continuous test the smallest tolerance it passes at. The
      * pair is stationary at a tolerance {@code eps} exactly when {@code discrete} is null and every measure is at most
-     * {@code eps} ({@link #refusal}); {@link #measure} is the smallest such {@code eps}. {@code discrete}: unequal
+     * {@code eps} ({@link #refusal}); {@link #measure} is the smallest such {@code eps}. Slow-drift plan T1: the component,
+     * energy and flow differences are per interval (divided by the span), and a steady temperature, pressure or flow drift is
+     * not refused: {@code state} and {@code flowDrift} set the horizon against the state and flow budgets. {@code discrete}: unequal
      * durations; an interval not FULL, or with a solid transport transition, a closure, cake, phase or node-solid change
      * inside it; unequal modes, phases, blocked masks, filter cakes or fixed-node states. {@code state}: the larger
-     * interval's largest relative temperature or pressure drift of a finite node (a node drifting at a constant rate is
-     * not stationary). {@code component} and {@code energy}: the largest change between the intervals of a finite node's
+     * interval's largest relative temperature or pressure drift of a finite node (T1: it sets the horizon
+     * against the state budget, it refuses nothing). {@code component} and {@code energy}: the largest change between the intervals of a finite node's
      * component or internal-energy change, relative to that inventory or {@link #energyScale}. {@code flow}: per pipe
      * the smaller of two ratios, the largest over the pipes: the change of its flow relative to the larger of that flow
      * and the island's largest flow, and the mass it moves in one interval relative to the smaller finite inventory it
@@ -235,50 +249,59 @@ public final class IslandCertificate {
      * closed island at 1e-10 kg/s). {@code flowChange} and {@code flowMoves} are the two ratios of the pipe that sets
      * {@code flow}; {@code largestRelativeFlowChange} the largest first ratio over all pipes, for diagnostics. Nothing
      * here decides accounting: replay scales the recorded interval, so conservation is exact whatever the tolerance.
+     * {@code flowDrift}: d_flow of the horizon, the largest relative flow change per interval over the pipes that are not
+     * quiet (that move more than the tolerance the pair was measured at of the inventory they draw on).
      */
     public record Stationarity(String discrete,double state,double component,String componentAt,double energy,String energyAt,
-                               double flow,String flowAt,double flowChange,double flowMoves,double largestRelativeFlowChange) {
+                               double flow,String flowAt,double flowChange,double flowMoves,double largestRelativeFlowChange,double flowDrift) {
         /** The smallest tolerance at which the pair counts as stationary; infinity after a discrete difference. */
-        public double measure(){return discrete!=null?Double.POSITIVE_INFINITY:Math.max(Math.max(state,component),Math.max(energy,flow));}
-        /** Why the pair is not stationary at {@code tolerance}, or null when it is. */
+        public double measure(){return discrete!=null?Double.POSITIVE_INFINITY:Math.max(component,energy);}
+        /** Why the pair is not stationary at {@code tolerance}, or null when it is: a discrete difference, a component or an energy. */
         public String refusal(double tolerance) {
             if(discrete!=null)return discrete;
-            if(state>tolerance)return "a node's temperature or pressure changed by "+state+" per interval";
-            if(component>tolerance)return componentAt+" changed by "+component+" of its inventory";
-            if(energy>tolerance)return energyAt+" changed by "+energy+" of its scale";
-            if(flow>tolerance)return "pipe flow changed by "+flowChange+" of the larger of its flow and the island's largest flow and moves "+flowMoves+" of the inventory it draws on per interval ("+flowAt+")";
+            if(component>tolerance)return componentAt+" changed by "+component+" of its inventory per interval";
+            if(energy>tolerance)return energyAt+" changed by "+energy+" of its scale per interval";
             return null;
         }
     }
-    static Stationarity stationarity(Summary a,Summary b) {
+    /** Two consecutive intervals, quiet pipes judged at the default tolerance. */
+    static Stationarity stationarity(Summary a,Summary b){return stationarity(a,b,1,CertificatePolicy.defaults().stationaryTolerance());}
+    /**
+     * Interval {@code b} against {@code a}, whose start is {@code span} intervals before {@code b}'s (1 for consecutive
+     * intervals; a horizon's revalidating slice against its certified interval spans the replay); a pipe that moves at most
+     * {@code tolerance} of the inventory it draws on is quiet and sets no {@code flowDrift}.
+     */
+    static Stationarity stationarity(Summary a,Summary b,long span,double tolerance) {
+        if(span<1)throw new IllegalArgumentException("Invalid stationarity span "+span);
         String discrete=discreteDifference(a,b);
-        if(discrete!=null)return new Stationarity(discrete,0,0,null,0,null,0,null,0,0,0);
+        if(discrete!=null)return new Stationarity(discrete,0,0,null,0,null,0,null,0,0,0,0);
         double state=a.exactZero&&b.exactZero?0:Math.max(a.stateChange,b.stateChange);
         var y=b.after;double component=0,energy=0;String componentAt=null,energyAt=null;
         for(int n=0;n<y.reservoirs().size();n++) {
             if(b.moles[n]==null)continue;var t=y.reservoirs().get(n);
             var inventory=t.inventory().moles();
             for(int c=0;c<inventory.length;c++) {
-                double change=Math.abs(b.moles[n][c]-a.moles[n][c]);if(change==0)continue;
+                double change=Math.abs(b.moles[n][c]-a.moles[n][c])/span;if(change==0)continue;
                 double ratio=inventory[c]>0?change/inventory[c]:Double.POSITIVE_INFINITY;
                 if(ratio>component){component=ratio;componentAt="node "+t.id()+" component "+c;}
             }
-            double change=Math.abs(b.energy[n]-a.energy[n]);
+            double change=Math.abs(b.energy[n]-a.energy[n])/span;
             if(change!=0){double scale=energyScale(t);double ratio=scale>0?change/scale:Double.POSITIVE_INFINITY;if(ratio>energy){energy=ratio;energyAt="node "+t.id()+" energy";}}
         }
         var q1=a.result.averageMassFlows();var q2=b.result.averageMassFlows();double reference=b.largestFlow(),seconds=b.seconds;
-        double flow=0,worstChange=0,moves=0,largest=0;String flowAt=null;
+        double flow=0,worstChange=0,moves=0,largest=0,drift=0;String flowAt=null;
         for(int i=0;i<q2.length;i++) {
-            double change=Math.abs(q2[i]-q1[i]);if(change==0)continue;
+            double change=Math.abs(q2[i]-q1[i])/span;if(change==0)continue;
             double scale=Math.max(Math.abs(q2[i]),reference);
             double relative=scale>0?change/scale:Double.POSITIVE_INFINITY;
             double moved=Math.max(Math.abs(q1[i]),Math.abs(q2[i]))*seconds,mass=Math.min(a.referenceMass[i],b.referenceMass[i]);
             // No finite inventory behind the pipe (both ends boundaries) or an empty one: never quiet.
             double fraction=mass>0&&mass<Double.POSITIVE_INFINITY?moved/mass:Double.POSITIVE_INFINITY;
             double pipe=Math.min(relative,fraction);largest=Math.max(largest,relative);
+            if(fraction>tolerance)drift=Math.max(drift,relative);
             if(pipe>flow){flow=pipe;worstChange=relative;moves=fraction;flowAt="pipe "+y.pipes().get(i).id();}
         }
-        return new Stationarity(null,state,component,componentAt,energy,energyAt,flow,flowAt,worstChange,moves,largest);
+        return new Stationarity(null,state,component,componentAt,energy,energyAt,flow,flowAt,worstChange,moves,largest,drift);
     }
     /** Everything that must repeat exactly between the two intervals, or null when it does. */
     private static String discreteDifference(Summary a,Summary b) {
@@ -304,16 +327,18 @@ public final class IslandCertificate {
         return null;
     }
     /** Why the later interval is not a stationary repeat of the earlier one at {@code tolerance}, or null when it is; see {@link Stationarity}. */
-    static String stationaryRefusal(Summary a,Summary b,double tolerance){return stationarity(a,b).refusal(tolerance);}
+    static String stationaryRefusal(Summary a,Summary b,double tolerance){return stationarity(a,b,1,tolerance).refusal(tolerance);}
 
     private final long baseTick,horizonTick;
     private final Summary summary;
+    /** d_flow, the flow drift per interval the horizon was set from (T1): measured on the pair that issued the certificate. */
+    private final double flowDrift;
     /**
      * Whether a replay moves tags: the base holds some, and the map is not the identity or the plan transforms tags (WP4r: a
      * hot vessel at rest still reacts over its span); otherwise a replay moves none and books none, at no cost.
      */
     private final boolean tagged;
-    private IslandCertificate(Summary summary,long horizonTick){this.summary=summary;baseTick=summary.endTick;this.horizonTick=horizonTick;tagged=(!summary.exactZero||!summary.plan.empty())&&tagged(summary.after);}
+    private IslandCertificate(Summary summary,long horizonTick,double flowDrift){this.summary=summary;baseTick=summary.endTick;this.horizonTick=horizonTick;this.flowDrift=flowDrift;tagged=(!summary.exactZero||!summary.plan.empty())&&tagged(summary.after);}
     private static boolean tagged(PassiveNetwork base) {
         for(var node:base.reservoirs())if(node.inventory().tags()!=null)return true;
         return false;
@@ -324,17 +349,22 @@ public final class IslandCertificate {
      * transfer, boundary transfer and pump work of the interval is exactly zero (the identity map, d = 0) its horizon is
      * the policy's recheck period, or {@link Long#MAX_VALUE} without one; none when the averages are zero but something
      * still moved back and forth. Otherwise it also needs no solids in transport and no filter on the island, and a
-     * horizon of at least one interval: {@code min(K_max, floor(budget / d))} intervals, d the largest relative
-     * per-interval change of any finite node component, internal energy, temperature or pressure, cut short before any
-     * extrapolated component could reach zero. A reacting certificate's horizon is then cut at the first interval whose start
+     * horizon of at least one interval (slow-drift plan T1): {@code min(K_max, B_inv / d_inv, B_state / d_state,
+     * B_flow / d_flow)} intervals, d_inv the largest relative per-interval change of any finite node component or
+     * internal energy, d_state of its temperature or pressure, d_flow ({@code flowDrift}) of a pipe flow that is not quiet,
+     * cut short before any extrapolated component could reach zero. A reacting certificate's horizon is then cut at the first interval whose start
      * makes an exchange ({@link #due}, WPX-1).
      */
-    static Result issue(Summary last,CertificatePolicy policy) {
-        var plain=unbounded(last,policy);
+    static Result issue(Summary last,CertificatePolicy policy){return issue(last,policy,0);}
+    /** {@code flowDrift}: d_flow, measured on the pair that issues it ({@link Stationarity#flowDrift}). */
+    static Result issue(Summary last,CertificatePolicy policy,double flowDrift) {
+        var plain=unbounded(last,policy,flowDrift);
         return plain.certificate()==null?plain:due(plain.certificate(),policy);
     }
     /** {@link #issue} without the exchange's bound: the horizon of rest or drift only. */
-    static Result unbounded(Summary last,CertificatePolicy policy) {
+    static Result unbounded(Summary last,CertificatePolicy policy){return unbounded(last,policy,0);}
+    static Result unbounded(Summary last,CertificatePolicy policy,double flowDrift) {
+        if(!(flowDrift>=0)||flowDrift==Double.POSITIVE_INFINITY)throw new IllegalArgumentException("Invalid flow drift "+flowDrift);
         if(!last.transitionFree||!last.closuresUnchanged||!last.solidsUnchanged||!last.phasesUnchanged)return Result.refused("the interval changed a closure, a cake, a phase or node solids");
         if(last.flushed)return Result.refused("the interval flushed a trace component");
         if(last.grossWithoutNet)return Result.refused("gross flow with a zero average is not rest");
@@ -343,11 +373,11 @@ public final class IslandCertificate {
         if(last.exactZero) {
             // The recheck period is play time, a schedule quantity: ticks, whatever the time factor.
             long horizon=policy.recheckSeconds()==0?Long.MAX_VALUE:Math.addExact(last.endTick,20L*policy.recheckSeconds());
-            return Result.of(new IslandCertificate(last,horizon));
+            return Result.of(new IslandCertificate(last,horizon,0));
         }
         if(last.solidsInTransport)return Result.refused("solids in transport");
         if(last.hasFilter)return Result.refused("a filter on the island");
-        double relative=last.drift();long zeroLimit=Long.MAX_VALUE;
+        double relative=last.inventoryDrift();long zeroLimit=Long.MAX_VALUE;
         if(relative==Double.POSITIVE_INFINITY)return Result.refused("material or energy appears in an empty node");
         for(int n=0;n<last.moles.length;n++) {
             if(last.moles[n]==null)continue;var inventory=last.after.reservoirs().get(n).inventory().moles();
@@ -357,7 +387,11 @@ public final class IslandCertificate {
         if(relative>0)intervals=Math.min(intervals,(long)Math.floor(policy.inventoryBudget()/relative));
         intervals=Math.min(intervals,zeroLimit);
         if(intervals<1)return Result.refused("drift of "+relative+" per interval exceeds the inventory budget");
-        return Result.of(new IslandCertificate(last,Math.addExact(last.endTick,Math.multiplyExact(intervals,last.durationTicks))));
+        // T1: a steady temperature, pressure or flow drift bounds the replay instead of refusing it.
+        double state=last.stateChange;
+        if(state>0){intervals=Math.min(intervals,(long)Math.floor(policy.stateBudget()/state));if(intervals<1)return Result.refused("a node's temperature or pressure drift of "+state+" per interval exceeds the state budget");}
+        if(flowDrift>0){intervals=Math.min(intervals,(long)Math.floor(policy.flowBudget()/flowDrift));if(intervals<1)return Result.refused("pipe flow drift of "+flowDrift+" per interval exceeds the flow budget");}
+        return Result.of(new IslandCertificate(last,Math.addExact(last.endTick,Math.multiplyExact(intervals,last.durationTicks)),flowDrift));
     }
     /**
      * {@code certificate} with its horizon cut at the first interval whose start makes an exchange (WPX-1): a replay runs no
@@ -388,7 +422,7 @@ public final class IslandCertificate {
         long below=0,above=most;
         for(long n=1;n<most;n=n>most/2?most:2*n){if(certificate.exchangeDue(certificate.graphAt(base+n*d))){above=n;break;}below=n;}
         while(above-below>1){long mid=below+(above-below)/2;if(certificate.exchangeDue(certificate.graphAt(base+mid*d)))above=mid;else below=mid;}
-        return Result.of(new IslandCertificate(last,base+above*d));
+        return Result.of(new IslandCertificate(last,base+above*d,certificate.flowDrift));
     }
     /**
      * Whether an interval starting from {@code graph}, a replay of this certificate, would make an exchange its interval does
@@ -424,7 +458,7 @@ public final class IslandCertificate {
      * declared revision. A token of letters, digits, {@code _}, {@code .} and {@code -}, at most 32 characters (the
      * checkpoint's field, {@link FluidCheckpointCodec#replayField}).
      */
-    public static final String REPLAY_REVISION="replay-1";
+    public static final String REPLAY_REVISION="replay-2";
 
     /**
      * The validity signature of a certificate: the model's full property revision ({@link FluidThermodynamics#revision},
@@ -459,11 +493,12 @@ public final class IslandCertificate {
             return null;
         }
     }
-    /** The six policy values, exactly (doubles in hexadecimal), in a fixed order. */
+    /** The eight policy values, exactly (doubles in hexadecimal), in a fixed order. */
     static String policyValues(CertificatePolicy policy) {
         return "restDetection="+policy.enabled()+";stationaryTolerance="+Double.toHexString(policy.stationaryTolerance())
                 +";inventoryBudget="+Double.toHexString(policy.inventoryBudget())+";maximumIntervals="+policy.maximumIntervals()
-                +";confirmIntervals="+policy.confirmIntervals()+";recheckSeconds="+policy.recheckSeconds();
+                +";confirmIntervals="+policy.confirmIntervals()+";recheckSeconds="+policy.recheckSeconds()
+                +";stateBudget="+Double.toHexString(policy.stateBudget())+";flowBudget="+Double.toHexString(policy.flowBudget());
     }
     /**
      * A certificate as a checkpoint keeps it: the tick its island first certified (a renewal keeps it), its horizon,
@@ -473,13 +508,16 @@ public final class IslandCertificate {
      * the reason a load dropped the saved plan (a record the catalog no longer holds at its revision), null otherwise, and
      * such a certificate is discarded after its island is materialised with the empty plan.
      */
-    public record Saved(long sinceTick,long horizonTick,Interval interval,Signature signature,com.wormzjl.icheme.science.reaction.TagPlan plan,String planDropped) {
+    public record Saved(long sinceTick,long horizonTick,Interval interval,Signature signature,com.wormzjl.icheme.science.reaction.TagPlan plan,String planDropped,double flowDrift) {
         /** A certificate without transformations. */
         public Saved(long sinceTick,long horizonTick,Interval interval,Signature signature){this(sinceTick,horizonTick,interval,signature,com.wormzjl.icheme.science.reaction.TagPlan.EMPTY,null);}
         /** A certificate with its span's {@code plan}. */
         public Saved(long sinceTick,long horizonTick,Interval interval,Signature signature,com.wormzjl.icheme.science.reaction.TagPlan plan){this(sinceTick,horizonTick,interval,signature,plan,null);}
+        /** A certificate whose horizon no flow drift limited. */
+        public Saved(long sinceTick,long horizonTick,Interval interval,Signature signature,com.wormzjl.icheme.science.reaction.TagPlan plan,String planDropped){this(sinceTick,horizonTick,interval,signature,plan,planDropped,0);}
         public Saved {
             Objects.requireNonNull(interval);Objects.requireNonNull(signature);Objects.requireNonNull(plan);
+            if(!(flowDrift>=0)||flowDrift==Double.POSITIVE_INFINITY)throw new IllegalArgumentException("Invalid saved flow drift "+flowDrift);
             if(planDropped!=null&&!plan.empty())throw new IllegalArgumentException("A dropped saved plan replays with the empty plan");
             if(sinceTick<0||sinceTick>interval.endTick()||horizonTick<=interval.endTick())
                 throw new IllegalArgumentException("Saved certificate needs 0 <= since <= base < horizon: since "+sinceTick+", base "+interval.endTick()+", horizon "+horizonTick);
@@ -507,7 +545,7 @@ public final class IslandCertificate {
             for(double delta:summary.moles[n])if(!Double.isFinite(delta))throw new IllegalArgumentException("Saved certificate has a nonfinite component delta at node "+summary.after.reservoirs().get(n).id());
             if(!Double.isFinite(summary.energy[n]))throw new IllegalArgumentException("Saved certificate has a nonfinite energy delta at node "+summary.after.reservoirs().get(n).id());
         }
-        return new IslandCertificate(summary,saved.horizonTick());
+        return new IslandCertificate(summary,saved.horizonTick(),saved.flowDrift());
     }
     /** A saved certificate judged for its island now: the certificate, or null with the reason it is discarded. */
     record Restored(IslandCertificate certificate,String discarded) {}
@@ -522,9 +560,9 @@ public final class IslandCertificate {
         if(difference!=null)return new Restored(null,"its "+difference+" changed");
         if(saved.planDropped()!=null)return new Restored(null,"its reactions' plan "+saved.planDropped());
         var rebuilt=rebuild(saved,model);
-        var issued=issue(rebuilt.summary,policy);
+        var issued=issue(rebuilt.summary,policy,saved.flowDrift());
         // A certificate saved before its horizon was cut at a due exchange (WPX-1): its state, discarded; the island solves again.
-        if((issued.certificate()==null||issued.certificate().horizonTick!=saved.horizonTick())&&unbounded(rebuilt.summary,policy).certificate() instanceof IslandCertificate plain
+        if((issued.certificate()==null||issued.certificate().horizonTick!=saved.horizonTick())&&unbounded(rebuilt.summary,policy,saved.flowDrift()).certificate() instanceof IslandCertificate plain
                 &&plain.horizonTick==saved.horizonTick())
             return new Restored(null,"its horizon was set before a due exchange ended a certificate");
         if(issued.certificate()==null||issued.certificate().horizonTick!=saved.horizonTick())
@@ -550,10 +588,12 @@ public final class IslandCertificate {
     }
 
     /**
-     * The per-interval change d the horizon was set from ({@link Summary#drift}): zero for the identity map, where
-     * every change, flow and transfer of the interval is exactly zero.
+     * The per-interval change d the horizon was set from: the largest of d_inv, d_state and d_flow (T1); zero for the
+     * identity map, where every change, flow and transfer of the interval is exactly zero.
      */
-    public double drift(){return summary.exactZero?0:summary.drift();}
+    public double drift(){return summary.exactZero?0:Math.max(summary.drift(),flowDrift);}
+    /** d_flow, the flow drift per interval the horizon was set from; saved with the certificate. */
+    public double flowDrift(){return flowDrift;}
     /** The committed tick the certificate was issued at: the end of its qualifying interval. */
     public long baseTick(){return baseTick;}
     /** The last tick replay may reach; {@link Long#MAX_VALUE} for an identity map that is never rechecked. */

@@ -15,6 +15,12 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 
 ## [Unreleased]
 
+## [0.42.2] - 2026-12-10
+
+### Changed
+
+- Trend certificates: an island whose interval continues the previous interval's trend now certifies while its temperatures, pressures and flows drift slowly (a large vessel emptying through an outlet of well size); the state and flow first-difference refusals are gone. The replay horizon is the least of the interval limit, the zero limit and each budget over its measured drift: inventory 1e-6 (unchanged), state and flow 1e-4 (new config keys `certificateStateBudget`, `certificateFlowBudget`); the flow drift counts only pipes that are not quiet. The state change is read from the interval's start states after the start refresh, so one solved interval renews a horizon instead of three. A liquid-full 4e5 m³ reservoir drawn at 1.6 kg/s solves 10 % of its intervals instead of all; 2e8 m³ solves 0.02 %. Formats: replay revision `replay-2`; state format 57 appends an interval's start states and an island's flow drift (records 3 and 4, no new number) (`a82f900d6`, `db7f837af`; tests `12392c04b`, `d1198bef2`, `d38073e44`) (`2026-12-09-reservoir-vessel-cost`).
+
 ## [0.42.1] - 2026-12-10
 
 ### Changed

@@ -426,7 +426,9 @@ public final class FluidCheckpointCodec {
             w.varint(r.tagBoundaries().size());
             for(var b:r.tagBoundaries()){w.i64(b.nodeId());w.u8(b.kind().ordinal());w.u8(b.direction()+1);tags(w,b.kg(),axis);}
         }
-        boolean appended=s.streak().isPresent()||s.portReads().isPresent();
+        double[] startStates=result.map(PassiveIntervalSolver.Result::startStates).orElse(new double[0]);
+        double flowDrift=persisted.map(IslandCertificate.Saved::flowDrift).orElse(0.);
+        boolean appended=s.streak().isPresent()||s.portReads().isPresent()||startStates.length>0||flowDrift>0;
         if(persisted.isEmpty())w.u8(0);
         else {
             var saved=persisted.orElseThrow();var signature=saved.signature();w.u8(1);
@@ -451,6 +453,11 @@ public final class FluidCheckpointCodec {
             for(var e:p.reads().entrySet()){w.i64(e.getKey());w.f64(e.getValue());}
             w.i64(p.wake());
         }
+        // Slow-drift plan T1, appended in format 57: START_STATES, the saved interval's start states (per node T then P, after its
+        // start refresh), which a certificate's state drift is read against; FLOW_DRIFT, a certificate's d_flow, which its horizon
+        // was set from. Absent: none recorded, and no flow drift.
+        if(startStates.length>0){w.u8(APPENDED_START_STATES);w.varint(startStates.length);for(double v:startStates)w.f64(v);}
+        if(flowDrift>0){w.u8(APPENDED_FLOW_DRIFT);w.f64(flowDrift);}
         return w.toByteArray();
     }
     /**
@@ -464,7 +471,7 @@ public final class FluidCheckpointCodec {
      * number follows as f64; 0, the number is infinite) and its wash ratio (f64), the same format.
      */
     /** The tags of the island state's appended records (format 57). */
-    private static final int APPENDED_STREAK=1,APPENDED_PORT_READS=2;
+    private static final int APPENDED_STREAK=1,APPENDED_PORT_READS=2,APPENDED_START_STATES=3,APPENDED_FLOW_DRIFT=4;
     private static final int PLAN_NODE=0,PLAN_PIPE=1,PLAN_AT_ONCE=2,PLAN_PIPE_DEPOSIT=3,PLAN_SALT=4,PLAN_CRACK=5,PLAN_PASSAGE=6,PLAN_ENTRY=7;
     /**
      * A certificate's plan (WP4r-2): its entry count, then per entry its kind, its site (a node id or a heat side's
@@ -845,9 +852,20 @@ public final class FluidCheckpointCodec {
             if(!r.atEnd()){int count=r.varint(MAXIMUM_BOUNDARIES);if(count>0){var read=plan(r,count,strings,com.wormzjl.icheme.science.material.MaterialRuntime.current().reactions(),dropped,id);if(read!=null)plan=read;}}
         }
         // Format 57's appended records (state).
-        Optional<IslandCoordinator.PortReads> portReads=Optional.empty();int lastTag=0;
+        Optional<IslandCoordinator.PortReads> portReads=Optional.empty();int lastTag=0;double flowDrift=0;
         while(!r.atEnd()) {
-            int tag=r.u8();if(tag<=lastTag||tag>APPENDED_PORT_READS)throw r.invalid("appended record "+tag+" after "+lastTag);lastTag=tag;
+            int tag=r.u8();if(tag<=lastTag||tag>APPENDED_FLOW_DRIFT)throw r.invalid("appended record "+tag+" after "+lastTag);lastTag=tag;
+            if(tag==APPENDED_START_STATES) {
+                int count=r.varint(2*MAXIMUM_NODES);var values=new double[count];for(int i=0;i<count;i++)values[i]=r.f64();
+                if(result.isEmpty())throw r.invalid("start states without an interval");
+                try{result=Optional.of(result.orElseThrow().withStartStates(values));}catch(IllegalArgumentException e){throw r.invalid(e.getMessage());}
+                continue;
+            }
+            if(tag==APPENDED_FLOW_DRIFT) {
+                flowDrift=r.f64();
+                if(signature==null||!(flowDrift>0)||flowDrift==Double.POSITIVE_INFINITY)throw r.invalid("flow drift "+flowDrift);
+                continue;
+            }
             if(tag==APPENDED_STREAK) {
                 // A plan whose record no longer holds drops the streak, and the island qualifies again.
                 int count=r.varint(Integer.MAX_VALUE);long start=r.i64();var before=related(r,r.u8(),graph,topology,model,axis);
@@ -876,7 +894,7 @@ public final class FluidCheckpointCodec {
         if(row.base>row.committed)throw new IllegalArgumentException("Certified island "+id+": base tick "+row.base+" is later than its committed tick "+row.committed);
         if(row.horizon<row.committed)throw new IllegalArgumentException("Certified island "+id+": horizon "+row.horizon+" is earlier than its committed tick "+row.committed);
         if(row.start<0||row.start>=row.base)throw new IllegalArgumentException("Certified island "+id+": interval ["+row.start+", "+row.base+"] is empty or negative");
-        var persisted=new IslandCertificate.Saved(row.since,row.horizon,new IslandCertificate.Interval(row.start,row.base,certifiedFrom,result.orElseThrow()),signature,plan,dropped[0]);
+        var persisted=new IslandCertificate.Saved(row.since,row.horizon,new IslandCertificate.Interval(row.start,row.base,certifiedFrom,result.orElseThrow()),signature,plan,dropped[0],flowDrift);
         // The island at its saved committed tick: its base inventory plus the replayed fraction, never a solve.
         // On the island's model, so a restored certificate replays its base's tags (WP2c).
         var rebuilt=IslandCertificate.rebuild(persisted,model);
