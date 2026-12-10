@@ -1,8 +1,7 @@
 # Slow drift and a reservoir-sized vessel (2026-12-09)
 
-**Status:** Built, not merged (2026-12-09). The cost review is concluded, step 0 confirmed the plan's findings, and
-T1 (trend certificates) is built with the owner's budgets (B_state = B_flow = 1e-4, B_inv 1e-6). Merge prep and the
-final lane are not done.
+**Status:** Merged into main as 0.42.2 (2026-12-10). The cost review is concluded, step 0 confirmed the plan's
+findings, and T1 (trend certificates) is built with the owner's budgets (B_state = B_flow = 1e-4, B_inv 1e-6).
 
 The owner asked what it costs the fluid solver to simulate a very large pressure vessel equal to a natural crude
 reservoir, drained at a normal well's rate. The owner then named the real problem: a very small rate of change, and
@@ -54,10 +53,13 @@ how to carry it cheaply.
   (`d38073e44`); the plan's and the cost review's tables carry the measured numbers.
 - 2026-12-10: the T1 branch `claude/slow-drift-probe-710a95` fast-forwarded into the batch branch at `7dedf28f0`
   after the main thread's review of the production diff.
+- 2026-12-10: merge prep: main (0.42.1) merged in at `877553324`; CHANGELOG and code guide (`e53a19066`); version
+  0.42.2 (owner); final lane at `e53a19066` green but for one boiler-batch GameTest that passed on its replay
+  ([SLOW_DRIFT_BUILD_REVIEW.md](SLOW_DRIFT_BUILD_REVIEW.md), merge preparation); merged into main.
 
 ## Open items
 
-- Open to the owner's veto: tags 3 and 4 are appended in state format 57, with no new format number.
-- Merge prep (CHANGELOG, version, translation, code guide, tutorial, tooling cleanup) and the final lane have not
-  been done. The lane's due steps (solver regression, GameTests, campaign) have not run on T1.
+- Tags 3 and 4 are appended in state format 57, with no new format number (offered for veto; merged as is).
+- The boiler batch's `StillFuelGameTests.aSolidStillsItemPortsFeedFuelAndGiveAsh` reads ASH_FULL with no wait after
+  the coal take; it failed once in this batch's lane.
 - T2 (event limits so filling tanks certify) is not planned in detail.

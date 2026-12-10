@@ -107,3 +107,24 @@ and 0 rejected.
 - `d38073e44`: rename to `TrendCertificateTest`; the refused revalidation through the coordinator.
 - `12392c04b`: `SlowDriftProbeTest` (now `TrendCertificateTest`) as T1's tests, and the `IslandCertificateTest` moved results.
 - `d1198bef2`: the save and restore test, the budget-binding checks and the floor(B_inv / d_inv) assertions.
+
+## Merge preparation (2026-12-10)
+
+- Main (0.42.1, the boiler revision) merged into the batch branch at `877553324`; one conflict, the batch's row in
+  `documentation/INDEX.md`. The boiler batch added no state format record, so tags 3 and 4 still follow 1 and 2.
+- Version: 0.42.2 (the owner's choice over 0.43.0).
+- CHANGELOG: one line under Changed (`e53a19066`).
+- Code guide at `877553324`: `runtime-engine.md` (the two config keys), `fluid-interval.md` (`Result.startStates`),
+  `steam-generation.md` (format 57's appended records).
+- Tutorial: no change. The batch adds two config keys and changes how often islands solve; nothing a player meets.
+- Translation: none. `en_us.json` is unchanged and config keys have no language lines.
+- Tooling: no tool folder and no `tmp/` folder. The step 0 probe became `TrendCertificateTest`, which the `test` task
+  runs; no class was added to `src/main`.
+- Final lane at `e53a19066` (`tmp/merge-lane/head/`, git-ignored): test 2,967 tests, 0 failures (test 394,
+  holdGates 11, equipmentGates 35 classes); chain-100 exact; campaign the same as the boiler batch's lane (cold holds
+  226, 514; coking holds 6, 246, 279, 431, 621, 908; 0 refused). GameTests 189 of 190: the boiler batch's
+  `StillFuelGameTests.aSolidStillsItemPortsFeedFuelAndGiveAsh` failed once ("ASH FULL stayed") and passed when the
+  GameTest step was replayed once, alone (190 of 190). Read, not run: the fire's coal take is booked at a committed
+  span (`Stills.burn`) while ASH_FULL clears at the pot's next answer (`Stills`, `r.alarms`); the test reads the alarm
+  in the tick it sees the take, with no wait. It passed in both of the boiler batch's lanes. Whether T1 makes the race
+  likelier (a cooling pot may now certify) was not checked.
