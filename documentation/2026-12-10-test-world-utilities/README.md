@@ -62,6 +62,10 @@ limited").
   the new example, 100 bar steam (583.9 K) then condensed into a kettle with a cold end of −0.7 K, and
   `CrudeUnitSampleTest.aReboiledColumnTakesAKettle` read RED. The rule now compares with the kettle's boiling outlet
   plus its approach, and the test's steam goes to 160 bar. WP2 builds it.
+- 2026-12-10: the owner: "fix bugs, get a 15min stabilized run, and merge it to main". WP2 runs `review-operation`
+  holding the plant 15 min of play after DONE and fixes what that run shows. A merge-prep thread (Opus medium) is
+  proposed: the CHANGELOG, the translation commit, the code guide, the tutorial, the tooling cleanup and the final lane,
+  on the joined branch. The version waits for the owner's choice.
 - 2026-12-10: AGENTS.md audit at the owner's request. `COLLABORATION.md` and `rules/physics.md` were read late, the
   choices above were first taken as "open to veto" instead of offered as options, and the index status was stale (fixed
   `7ea5e309d`). The briefs file was not written to `research/`: the worktree hook blocks writes to the main checkout.
