@@ -126,5 +126,9 @@ and 0 rejected.
   `StillFuelGameTests.aSolidStillsItemPortsFeedFuelAndGiveAsh` failed once ("ASH FULL stayed") and passed when the
   GameTest step was replayed once, alone (190 of 190). Read, not run: the fire's coal take is booked at a committed
   span (`Stills.burn`) while ASH_FULL clears at the pot's next answer (`Stills`, `r.alarms`); the test reads the alarm
-  in the tick it sees the take, with no wait. It passed in both of the boiler batch's lanes. Whether T1 makes the race
-  likelier (a cooling pot may now certify) was not checked.
+  in the tick it sees the take, with no wait: ASH_FULL is set at the slice's dispatch (`Stills.heat`) and the take
+  lands at its booking, so the alarm stays until the next dispatch. It passed in both of the boiler batch's lanes. T1
+  is neutral here (read): the still pot loses no heat to ambient (`BatchStill`), so with the fire out and its feeds
+  removed the island does not drift, and its certification is the same as on 0.42.1.
+- Code guide, also at `877553324`: `runtime-saves.md` (the state's four appended records) and `runtime-engine.md`
+  (`TrendCertificateTest` in the tests table).

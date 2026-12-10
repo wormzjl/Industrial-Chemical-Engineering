@@ -109,7 +109,7 @@ The coordinator's state is saved through the checkpoint ([runtime-saves.md](runt
 | Rule | Test |
 |---|---|
 | Ready and deadline logic, fairness | `IslandCoordinatorTest`, `IslandSchedulerTest` (`holdGates`), `FairQueueEquivalenceTest`, `IslandClockTest` |
-| Certificates: entry, replay, horizon | `IslandCertificateTest`, `RestIslandTest`, `RestGaugeTest`, `RestResolutionWorldTest`, `CrystalIslandRuntimeTest.aDepositedVesselCertifiesAndReplaysItsCrystalsExactly` |
+| Certificates: entry, replay, horizon | `IslandCertificateTest`, `TrendCertificateTest` (trend horizons, renewal, save and restore of a drifting certificate), `RestIslandTest`, `RestGaugeTest`, `RestResolutionWorldTest`, `CrystalIslandRuntimeTest.aDepositedVesselCertifiesAndReplaysItsCrystalsExactly` |
 | Hold and retry, phase-hold park | `IslandCoordinatorTest.aReproducedPhaseHoldWaitsForAnInputChangeInsteadOfTheLadder`, `aDifferentHoldOnTheRetryKeepsTheLadder`, `RetainedSolverTest`, `WorkerTrajectoryEquivalenceTest`, `HoldClassWorldsTest`, `HeldIslandCapturesTest` (players' held islands reloaded from their captures and retried; `holdGates`, [verification-tests.md](verification-tests.md)) |
 | A held island at a fence | `IslandCoordinatorTest.aHeldOwnerAcceptsAFencedEventAtItsCommittedTickWithItsInventoryUnchanged` |
 | An unsolvable hold | `IslandCoordinatorTest.aHoldIsUnsolvableOnlyAtTheTopOfItsRetries` |
