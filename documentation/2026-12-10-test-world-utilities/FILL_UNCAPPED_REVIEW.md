@@ -36,7 +36,7 @@ test of this branch; [code] read in the code.
 | `BoilerLaws.feed` | `min(FEED_BOUND × S_cap, decision × ρ)`, `FEED_BOUND` 2 | `max(0, decision × ρ)`, 0 if not finite; `FEED_BOUND` removed |
 | `TowerLaws.makeup` | `min(MAKEUP_SHARE × referenceWater, decision × ρ)`, 0.04 | `BoilerLaws.feed`; `MAKEUP_SHARE` and `mostMakeup` removed |
 | `TowerLaws.steadyMakeup` (new) | | `referenceDuty / LATENT + mostBlowdown`: the fill's evaporation at its reference duty, all latent (2441.7 kJ/kg at 25 °C), plus the most blowdown. Two 8 m cells: 9.50 kg/s; three 12 m cells: 32.1 kg/s |
-| Boiler `LEVEL_LOW` (`BoilerOperation`) | below `levelLow`, halfway between the level's and the low-low's volumes, with the feed booked under 0.9 of its plan | a plain level alarm (the owner's D2): below `levelLow`, now `LEVEL_LOW_SHARE` (0.9) of the level's volume, whatever flows in |
+| Boiler `LEVEL_LOW` (`BoilerOperation`) | below `levelLow`, halfway between the level's and the low-low's volumes, with the feed booked under 0.9 of its plan | a plain level alarm (the owner's D2 and D10): below `levelLow`, now the larger of `LEVEL_LOW_SHARE` (0.9) of the level's volume and the halfway point to the low-low, whatever flows in. On every shell boiler and steam kettle the halfway point is the larger, so the volume is the 0.42.1 one |
 | Tower `LEVEL_LOW` (`TowerControls`) | below 0.9 of the level with the makeup at its most | a plain level alarm (D2): below `TowerLaws.levelLow`, 0.9 of the level, whatever flows in. A tower without a makeup line raises none, as before |
 | GIVE's bound (`TowerCut`) | `HELD_CYCLES` cycles of the most makeup | `HELD_CYCLES` cycles of `max(plan in force, steadyMakeup)`, the owner's D3 as planned. OUT keeps the most blowdown |
 | Tower level law (`TowerControls`) | the basin's liquid volume | the basin's liquid volume plus the water in transit in GIVE, added to both samples. The outflow estimate is unchanged; only the error term sees GIVE |
@@ -45,33 +45,30 @@ The blowdown bounds (`BLOWDOWN_BOUND`, `BLOWDOWN_SHARE`) stay: those are draws, 
 
 ### Choices made in the build, for the main thread to veto
 
-- **`LEVEL_LOW` at 0.9 of the level (D2) on a boiler with internals.** Since 0.42.1 the boiler's threshold stood halfway
-  between the level and the low-low. D2 sets 0.9 of the level's volume for both units. It stands over the low-low at
-  every shell boiler size, so `LEVEL_LOW` still comes before `BOIL_DRY` [measured, the compiled `BoilerLaws`]:
+- **The boiler's `LEVEL_LOW` volume (D2, then D10).** D2 set 0.9 of the level's volume for both units. On a steam
+  kettle (`HeatSides.kettleDrum`) from a 1.25 m bundle up, 0.9 of the level stands under the low-low, so `LEVEL_LOW`
+  could never come before `BOIL_DRY` there. The owner chose option B (D10, 2026-12-10): a drum's level-low volume is
+  the larger of 0.9 of the level's and the halfway point between the level's and the low-low's (the 0.42.1 threshold),
+  still with no inflow condition. The tower keeps 0.9 of its level.
 
-  | Shell boiler | 0.9 × level | Low-low | Halfway (before) |
-  |---|---|---|---|
-  | 1.2 m | 2.068 m³ | 1.941 m³ | 2.119 m³ |
-  | 2.0 m | 6.607 m³ | 6.549 m³ | |
-  | 3.2 m | 27.061 m³ | 26.825 m³ | |
-  | 3.8 m | 42.930 m³ | 42.556 m³ | |
+  On every shell boiler and steam kettle of `UnitDesign`, at its least and most length, the halfway point is the
+  larger, so `LEVEL_LOW` stands half the band over the low-low, as in 0.42.1 [measured, the compiled `BoilerLaws`,
+  `tmp/fill-uncapped/calc/levels-d10.jsh`]. 0.9 of the level governs only a drum without internals, where the halfway
+  point is 0.75 of the level. At the least length:
 
-  From 2 m up the margin is 7.3 % of the band between the level and the low-low, 0.78 % of the level: 0.24 m³ on the
-  test world's 3.2 m drum. A falling level there warns shortly before `BOIL_DRY` cuts the firing.
-- **Open for the main thread: D2 on a steam kettle.** The boiler unit also runs steam kettles (`HeatSides.kettleDrum`).
-  From a 1.25 m bundle up, 0.9 of the level's volume stands under the low-low, so `LEVEL_LOW` never comes before
-  `BOIL_DRY` there [measured, the compiled `BoilerLaws`, every size of `UnitDesign`]:
+  | Drum | Level | Low-low | 0.9 × level | Halfway, the level-low | Over the low-low |
+  |---|---|---|---|---|---|
+  | Shell boiler 1.2 × 3 m | 1.723 m³ | 1.456 m³ | 1.551 m³ | 1.590 m³ | 0.134 m³ |
+  | Shell boiler 2.0 × 4 m | 5.873 m³ | 5.239 m³ | 5.285 m³ | 5.556 m³ | 0.317 m³ |
+  | Shell boiler 3.2 × 6 m | 22.551 m³ | 20.119 m³ | 20.296 m³ | 21.335 m³ | 1.216 m³ |
+  | Shell boiler 3.8 × 7 m | 37.100 m³ | 33.099 m³ | 33.390 m³ | 35.100 m³ | 2.000 m³ |
+  | Kettle, 0.50 m bundle × 2 m | 0.730 m³ | 0.593 m³ | 0.657 m³ | 0.661 m³ | 0.068 m³ |
+  | Kettle, 1.00 m bundle × 3 m | 3.763 m³ | 3.302 m³ | 3.387 m³ | 3.533 m³ | 0.231 m³ |
+  | Kettle, 1.25 m bundle × 4 m | 8.421 m³ | 7.605 m³ | 7.579 m³ (under) | 8.013 m³ | 0.408 m³ |
+  | Kettle, 2.00 m bundle × 6 m | 33.050 m³ | 29.848 m³ | 29.745 m³ (under) | 31.449 m³ | 1.601 m³ |
 
-  | Kettle bundle | Level | Low-low | 0.9 × level | Margin |
-  |---|---|---|---|---|
-  | 0.50 m | 0.730 m³ | 0.593 m³ | 0.657 m³ | +0.064 m³ |
-  | 1.00 m | 3.763 m³ | 3.302 m³ | 3.387 m³ | +0.085 m³ |
-  | 1.25 m | 8.421 m³ | 7.605 m³ | 7.579 m³ | −0.026 m³ |
-  | 2.00 m | 33.050 m³ | 29.848 m³ | 29.745 m³ | −0.103 m³ |
-
-  The build follows D2 as written. Options: A, leave it (on those kettles `LEVEL_LOW` joins `BOIL_DRY`); B, the boiler's
-  `LEVEL_LOW` at the larger of 0.9 of the level and the halfway point between the level and the low-low (the 0.42.1
-  threshold), still with no inflow condition; C, the halfway point for every drum, 0.9 of the level for the tower.
+  On the test world's 3.2 × 8 m drum the level-low is 28.446 m³ and stands 1.621 m³ over the low-low; under D2 alone it
+  stood 0.24 m³ over.
 - **The tower's `LEVEL_LOW` stays with the makeup line.** As before WP1, a tower without a makeup line holds the
   player's level and raises none. D2 did not name this case.
 - **The steady makeup.** The plan did not define it. `steadyMakeup` depends on the tower alone, so it still applies
@@ -145,9 +142,10 @@ world's drum. Since 0.42.1's internals it holds 27.5 t, so the largest drum, abo
   is reached at 1737 ticks (347 s of process time) and 5 bar at 4537 ticks. The water closes to 2.9e-15 and the energy
   to 3.1e-16.
 - Over every fill: the water and the energy close to 4e-15 and 9e-16.
-- `LEVEL_LOW` (D2) stands at each cycle exactly where the water is under 0.9 of its level, and at no cycle after the level
-  is reached: 3 cycles (3.2 × 8 m) and 4 cycles (3.8 × 9 m) on the 0.1 m line, 10 cycles on the 0.05 m line. `BOIL_DRY`
-  stands until the water passes the low-low. D2 changed no flow: every number above is the same before and after it.
+- `LEVEL_LOW` (D2, D10) stands at each cycle exactly where the water is under the drum's level-low volume, and at no
+  cycle after the level is reached: 4 cycles (3.2 × 8 m) and 5 cycles (3.8 × 9 m) on the 0.1 m line, 10 cycles on the
+  0.05 m line (under D2's 0.9 alone: 3, 4 and 10). `BOIL_DRY` stands until the water passes the low-low. D2 and D10
+  changed no flow: every number above is the same before and after them.
 
 ## A hidden limit on the tower's fill, for the main thread
 
@@ -211,17 +209,26 @@ limited" does not intend. WP1 leaves it as it is. Options:
   - The lane form leaves out two `CoolingTowerRuntimeTest` methods (`tools/merge-lane/left-out.txt`): the pumped loop
     and the volatile hydrocarbon. They passed by name on `5f4732a37`. D2 changed only the alarm, and neither reads
     `LEVEL_LOW`.
+- After D10 (the boiler's level-low at the larger of 0.9 of the level and the halfway point), `select --since
+  60b463b2b`, the last pass, picked the same 677 classes. There was no FULL line. All green:
+  - `test`: 417 classes, 2743 tests (one new);
+  - `holdGates`: 9 classes, 82 tests;
+  - `equipmentGates`: 32 classes, 257 tests.
+  - `select` marked the campaign due (`BoilerOperation` changed since main). It was not run: campaigns belong to the final
+    lane. D10 moves only the alarm's volume.
 - New and edited tests, all green:
   - `BoilerCutTest.aFillPortAskedFarMoreThanItsLineCarriesOpensFully`;
   - `BoilerOperationTest.anEmptyDrumFillsAtItsLinesRateWithItsMassAndEnergyExact` and `anUncappedFillStaysUnderTheFloodAndPHigh`;
   - `CoolingTowerRuntimeTest.anEmptyBasinFillsThroughItsMakeupAtItsLinesRate`;
   - `TowerControlsTest.levelLowIsAPlainLevelAlarm` (D2) and `waterInTransitCountsSoAFillDoesNotOvershoot`;
-  - `BoilerLawsTest.theFeedIsTheDecisionWithNoBound` and `theLevelAndTheLowLowStandOverTheInternals` (D2's threshold),
-    and `TowerLawsTest`.
-  - Each fill test asserts D2: `LEVEL_LOW` at a cycle if and only if the water is under 0.9 of its level, and none after
-    the level is reached.
+  - `BoilerLawsTest.theFeedIsTheDecisionWithNoBound`, `theLevelAndTheLowLowStandOverTheInternals` (the level-low's
+    form) and `levelLowStandsOverTheLowLowAtEverySize` (D10: 42 drums, every shell boiler and kettle size of
+    `UnitDesign` at its least and most length; 0.9 of the level alone is under the low-low on 8 of them), and
+    `TowerLawsTest`.
+  - Each fill test asserts D2: `LEVEL_LOW` at a cycle if and only if the water is under its level-low volume (a drum's
+    by D10, a tower's 0.9 of its level), and none after the level is reached.
 - GameTests, by name (`runFluidGameTestServer -PfluidGameTestBatches=shell-boiler,cooling-tower`): "All 2 required tests
-  passed", on `5f4732a37` and again on the D2 code. The shell boiler books its steam (15.16 mol).
+  passed", on `5f4732a37`, on the D2 code and on the D10 code. The shell boiler books its steam (15.16 mol).
 
 ## Ruled out
 
