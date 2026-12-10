@@ -67,6 +67,9 @@ limited").
   proposed: the CHANGELOG, the translation commit, the code guide, the tutorial, the tooling cleanup and the final lane,
   on the joined branch. The version waits for the owner's choice. The owner: "merge prep only when everything's
   done". The merge-prep thread starts only after WP1 and WP2 have finished and are joined.
+- 2026-12-10: version 0.43.0, chosen by the main thread when the owner said "decide by yourself". The batch changes model
+  rules a player meets: the boiler and tower fill laws and `LEVEL_LOW`, the tower tile's new ports and circulation, the
+  sheet's fired-drum steam and its reboiler steam rule, and the test world's plant.
 - 2026-12-10: AGENTS.md audit at the owner's request. `COLLABORATION.md` and `rules/physics.md` were read late, the
   choices above were first taken as "open to veto" instead of offered as options, and the index status was stale (fixed
   `7ea5e309d`). The briefs file was not written to `research/`: the worktree hook blocks writes to the main checkout.
