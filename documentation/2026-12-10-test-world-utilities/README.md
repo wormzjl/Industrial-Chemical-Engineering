@@ -70,6 +70,10 @@ limited").
 - 2026-12-10: version 0.43.0, chosen by the main thread when the owner said "decide by yourself". The batch changes model
   rules a player meets: the boiler and tower fill laws and `LEVEL_LOW`, the tower tile's new ports and circulation, the
   sheet's fired-drum steam and its reboiler steam rule, and the test world's plant.
+- 2026-12-10: WP1 final at `bb96876bb`, D10 included. The halfway point is the larger term at every shell boiler and
+  kettle size, so a drum's alarm volume is 0.42.1's; only the inflow condition is gone. The 677 selected classes and
+  both GameTest batches pass. The main thread read the source diff (12 files, 586 lines added and 70 removed,
+  most of them tests).
 - 2026-12-10: AGENTS.md audit at the owner's request. `COLLABORATION.md` and `rules/physics.md` were read late, the
   choices above were first taken as "open to veto" instead of offered as options, and the index status was stale (fixed
   `7ea5e309d`). The briefs file was not written to `research/`: the worktree hook blocks writes to the main checkout.
