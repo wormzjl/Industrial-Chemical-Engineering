@@ -14,6 +14,30 @@ Two work packages, each in its own sub-thread and worktree, with no shared files
 WP2 builds alongside WP1. It is judged by its GameTests only after WP1 is merged into its branch, because the start's
 waiting time depends on the uncapped fill.
 
+**The owner's decisions (2026-12-10).** These supersede the text below where it differs.
+
+- **D1, both caps:** remove both the boiler's feed cap and the tower's makeup cap ("Both caps").
+- **D2, `LEVEL_LOW`:** a plain level alarm for both the boiler and the tower ("reaches low level"). It stands while the
+  level is below 0.9 of its level volume, with no condition on the inflow, so a fill from empty raises it until the
+  level is reached.
+- **D3, the tower's held account:** bounded by 2 cycles of the makeup's plan in force, with a floor of 2 cycles of the
+  steady makeup.
+- **D4, steam:** saturated steam; no superheater.
+- **D5, water:** the intake water's tags in both the boiler feedwater and the tower makeup.
+- **D6, the sheet:** **the boilers and the tower loop go on the sizing sheet** ("Put them on the sheet"). This reverses
+  section 3's "Scope" and section 4's "Ruled out" line. The sheet now carries:
+  - two shell boiler tiles (`ShellBoilerUnit`, heater `fuel`), each with its feedwater feed and its blowdown, and their
+    steam joined by a mixer (`MixerUnit`) into the column's steam port;
+  - an induced-draft tower tile (`CoolingTowerUnit.INDUCED`, 6 × 8 m cells) whose cold water runs through a circulation
+    pump tile into the column's `CONDENSER_IN`, with `CONDENSER_OUT` back to the tower: a recycle, which the solver tears;
+  - the tower's makeup and blowdown as the tile models them.
+
+  Size all sizes the boilers, the pump and the lines. The tower keeps the tile's geometry (`CoolingTowerSizing`: no
+  Auto), and its cells follow section 3's rule. The rig then builds from the sized sheet, not from sizing in code. The
+  bundled "Crude unit (CDU)" example (`src/main/resources/assets/icheme/flowsheet_examples/`), the simulator case at spawn
+  and their tests change. The sheet's column now sees the boilers' saturated steam, so its sized results move: state each
+  moved reference in the review (`rules/physics.md`, "Results that move").
+
 Labels: [code] read in the code at `34fe76e29`; [log] read in `run/logs/latest.log` of 2026-12-09 (the test world's sizing
 lines); [est] my arithmetic on steam-table values, for the build to check on the network model.
 

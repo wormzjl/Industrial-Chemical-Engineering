@@ -29,6 +29,16 @@ limited").
     - the feedwater comes from a 15 bar, 105 °C generator, not a pump;
     - the steam is saturated, with 1.4 MW less into the sump, reported and not built;
     - the tower's held-account bound uses the makeup's plan in force.
+- 2026-12-10: the owner picked each open choice (plan, "The owner's decisions"):
+  - D2: `LEVEL_LOW` is a plain level alarm ("reaches low level");
+  - D3: the tower's held account is bounded by the makeup's plan in force;
+  - D4: saturated steam;
+  - D5: intake water in both units;
+  - D6: the boilers and the tower loop go on the sizing sheet ("Put them on the sheet"), so the bundled CDU example
+    changes.
+- 2026-12-10: AGENTS.md audit at the owner's request. `COLLABORATION.md` and `rules/physics.md` were read late, the
+  choices above were first taken as "open to veto" instead of offered as options, and the index status was stale (fixed
+  `7ea5e309d`). The briefs file was not written to `research/`: the worktree hook blocks writes to the main checkout.
 - 2026-12-10: the owner confirmed that both caps go, the boiler's feed cap and the tower's makeup cap ("Both caps").
   WP1 and WP2 run in their own sessions. WP2 found that the tower is the rule's 6 cells of 8 m (384 m²), not 3 of 12 m;
   the plan was corrected (`bef521bf7`).
