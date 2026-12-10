@@ -16,6 +16,8 @@ limited").
 
 - [TEST_WORLD_UTILITIES_PLAN.md](TEST_WORLD_UTILITIES_PLAN.md): the plant today, WP1 (no cap on a fill), WP2 (the
   boilers, the tower loop, the start step `UTILITIES`), what is ruled out, the pitfalls.
+- [FILL_UNCAPPED_REVIEW.md](FILL_UNCAPPED_REVIEW.md): WP1 as built: the port check, the caps removed, `LEVEL_LOW`, GIVE's
+  bound, the tower's water in transit, the overshoot numbers, the hidden give run's limit (options for the owner).
 
 ## History
 
@@ -80,6 +82,11 @@ limited").
 - 2026-12-10: the owner confirmed that both caps go, the boiler's feed cap and the tower's makeup cap ("Both caps").
   WP1 and WP2 run in their own sessions. WP2 found that the tower is the rule's 6 cells of 8 m (384 m²), not 3 of 12 m;
   the plan was corrected (`bef521bf7`).
+
+- 2026-12-10: WP1 built on `claude/optimistic-swartz-5ac677` (from main 0.42.2, `f6b305ab7`): no feed or makeup bound; a
+  fill port saturates (129.0 kg/s at 1000 and 2000 kg/s asked); `LEVEL_LOW` a plain level alarm (D2), on a tower at 0.9 of its level, on a boiler drum at the larger of that and the halfway point to the low-low (D10); GIVE's bound on the
+  plan in force, at least `TowerLaws.steadyMakeup`; the tower's level law counts the water in transit in GIVE (an empty
+  432 m³ basin stood 82 % over its level without it). Review: FILL_UNCAPPED_REVIEW.md.
 
 ## Code areas (planned)
 

@@ -29,8 +29,8 @@ import java.util.Map;
  * ({@link ShellBoilers#boiler}) and its four nozzles compile as the unit's port nodes, each on the line piped to it: the
  * FEEDWATER from water at 105 °C and 20 bar, the VAPOUR_OUTLET to a void at 5 bar, the DRAIN (the bottom blowdown) to a void
  * at the ambient, the FUEL from methane at 3 bar. The drum is no island node; the feedwater fills it and the burner fires on
- * the methane its FUEL line brings, with no NO_FUEL and no account overdrawn. The empty drum fills at the feed's bound, twice
- * its capacity (0.59 MW over about 2.4 MJ/kg: 0.49 kg/s), and the burner stays off under BOIL_DRY until the water passes
+ * the methane its FUEL line brings, with no NO_FUEL and no account overdrawn. The empty drum fills as fast as its feed line
+ * carries (no feed bound since batch 2026-12-10-test-world-utilities, WP1), and the burner stays off under BOIL_DRY until the water passes
  * the low-low trip, 50 mm over its internals on this 1.2 m drum (1.94 m³ of its flooded 2.62 m³; batch
  * 2026-12-09-boiler-revision, D3 and the owner's decision D): the firing started with 1.96 m³ in the drum. It then waits for steam booked into the void at the
  * steam line's far end (batch review F1: the boiler's own batch once compiled that line's island with no water, and it held),
