@@ -36,6 +36,10 @@ limited").
   - D5: intake water in both units;
   - D6: the boilers and the tower loop go on the sizing sheet ("Put them on the sheet"), so the bundled CDU example
     changes.
+- 2026-12-10: D7, the owner chose a closed cooling-water loop on the sheet ("Closed loop"). WP2 found that a torn loop
+  through today's tower tile closes at zero flow, because the tile has only `in` and `out` and a tear starts empty. So
+  `CoolingTowerUnit` gets an optional makeup inlet that the tower sets, an optional blowdown outlet and a circulation
+  `flow`, which Size all sets from the condenser's duty. A sheet without these ports runs as before.
 - 2026-12-10: AGENTS.md audit at the owner's request. `COLLABORATION.md` and `rules/physics.md` were read late, the
   choices above were first taken as "open to veto" instead of offered as options, and the index status was stale (fixed
   `7ea5e309d`). The briefs file was not written to `research/`: the worktree hook blocks writes to the main checkout.
