@@ -45,12 +45,15 @@ about `S`, against a cap of `2 S_cap`, and a basin's makeup is about 17 kg/s aga
 ### Changes
 
 1. **`BoilerLaws`:** remove `FEED_BOUND`. `feed(decision, density)` returns `max(0, decision × density)`, or 0 when the
-   result is not finite. Drop the `capacity` argument and its caller's (`BoilerOperation`, line 410). `LEVEL_LOW` stays
-   as it is (the level below 0.9 with the feed short of its plan).
+   result is not finite. Drop the `capacity` argument and its caller's (`BoilerOperation`, line 410).
 2. **`TowerLaws`:** remove `MAKEUP_SHARE` and `mostMakeup`. `makeup(decision, density)` has no upper bound. The blowdown
    bound (`BLOWDOWN_SHARE`) and the boiler's `BLOWDOWN_BOUND` stay: those are draws, not fills.
-3. **`TowerControls`, line 76:** `LEVEL_LOW` keys on "the makeup at its most". Make it the boiler's rule: the level below
-   0.9 of its volume while the makeup booked over the cycle is under 0.9 of its plan.
+3. **`LEVEL_LOW`, boiler and tower.** Both rules lose their meaning once the cap goes. The boiler's (`BoilerOperation`,
+   line 412: the level below 0.9 with the feed short of its plan) would stand through every fill, since the plan is then
+   far above what the line gives. The tower's (`TowerControls`, line 76: "the makeup at its most") has no most left.
+   State one rule for both: **the level below 0.9 of its volume and not rising** over the last cycle, meaning the inflow
+   booked does not cover the outflow. A fill that rises raises nothing. A dry supply, a shut valve or a line too small to
+   keep up raises it. Record the change in the review.
 4. **`TowerCut`, line 327:** a give account above `HELD_CYCLES` cycles of the makeup's most stops the stream that fills
    it. Bound it instead by `HELD_CYCLES` cycles of the makeup's **plan in force**, with a floor of `HELD_CYCLES` cycles of
    the steady makeup, so the bound is never 0 while the basin sits at its level. The rule exists so that a held basin
@@ -109,6 +112,13 @@ about `S`, against a cap of `2 S_cap`, and a basin's makeup is about 17 kg/s aga
   for the boiler-water battery limit, as the crude's and the fuel's generators stand for theirs. It is no pump (my choice,
   open to veto). Bore 0.1 m, or the nozzle's largest if smaller: about 19 m/s at 3.8 bar of drop, so roughly 140 kg/s
   for a fill once WP1 is merged [est].
+- **Water tags.** A generator's `FluidDeviceSpec.water(catalog)` is pure H2O with no tags [code]. Pure water lays no scale
+  (`FoulingLaw`: the water row scales by hardness over `INTAKE_HARDNESS`), and no drum or basin would ever blow down. Give
+  the feedwater and the tower's makeup the intake water's contents: hardness 110 mg/kg as CaCO3 and dissolved salts
+  110 mg/kg, the `minecraft:water` conversion rule's (`withContents`, as the crude carries its assay's). Then the drums
+  scale and blow down on TDS, and the tower concentrates its water to its 550 mg/kg target, about 2.5 cycles. The
+  condenser's tube side then fouls at the hardness it carries, about 2.5 times the intake's TEMA row. This is untreated
+  water, because the mod has no softener yet. My choice, open to veto.
 - **Fuel:** methane at `FUEL_SUPPLY` into each boiler's `FUEL` nozzle, at the bore `fuelBore(R / n)` gives. The fuel port
   is a void at 1.5 bar.
 - **Blowdown:** the `DRAIN` nozzle runs straight to a void at the atmosphere.
@@ -132,7 +142,10 @@ about `S`, against a cap of `2 S_cap`, and a basin's makeup is about 17 kg/s aga
   `UnitRatings.pumpFlow`). Head is the lift to the spray nozzle (8.5 m above the base at `w = 12`), plus the condenser's
   tube side, plus the loop's piping: about 20 to 25 m [est]. Build it with `PumpSizing.built(Size, Duty)` from that duty,
   with a motor on FE, its own power source, and a data cable from the drive to the pump.
-  - **Drive:** `REGULATE_HEAD` at its rated head, as the column's pumps (`prepareColumnDrives`).
+  - **Drive:** `REGULATE_FLOW` at the sized flow (683.5 kg/s at the suction's density). The loop has no valve, so a head
+    set gives whatever flow the loop's curve allows, and `COOLING_SHORT` cuts the column's feed in direct ratio to the
+    water short. Keep the pump out of `pumps`: `prepareColumnDrives` arms every entry of that list in `REGULATE_HEAD` at
+    `DRIVE`. It has its own field, and its motor goes in `motors` and `motorSources` for the power cable only.
 - **Loop:**
   - `COLD_WATER_OUTLET` to the pump's suction;
   - the discharge to the condenser's `TUBE_INLET` (every shell's, in parallel, as `Rig.water` lays them);
@@ -172,23 +185,44 @@ The north side holds the spawn and the control yard, so place the utilities **so
 
 ### Start (`ColumnTestWorld.Start`)
 
-Add a step `UTILITIES` between `CHECK` and `DRIVE`:
+Add a step `UTILITIES` between `CHECK` and `DRIVE`, in this order:
 
-1. Wire the circulation pump's motor and the tower's fans (move the motor wiring of `motorsWired` here or call it here).
-   Lay the pump's data cable and start its drive in `REGULATE_HEAD`.
-2. Wait until all of these hold:
-   - the basin stands at 0.9 of its level volume or more;
+1. Wire the circulation pump's motor and the tower's fans (call `motorsWired` here; it lays every motor's cable once).
+2. Wait for the basin to stand at 0.9 of its level volume or more. Then lay the pump's data cable and start its drive in
+   `REGULATE_FLOW`. The suction stands empty until the basin fills, so the drive never starts before.
+3. Wait until both of these hold:
    - water flows in the condenser's tubes at half its design flow or more;
-   - every boiler's last reading stands at or above its delivery pressure, gives steam, and raises no `BOIL_DRY`,
-     `NO_FUEL` or `NOT_COMBUSTIBLE`.
-3. Reset `waited` on progress, as `FILL` does: a drum's level or pressure, or the basin's level, rising. On a stop, log
+   - every boiler's last reading stands at or above its delivery pressure with no `BOIL_DRY`, `NO_FUEL`,
+     `NOT_COMBUSTIBLE` or `DRUM_PRESSURE_HIGH`.
+   Wait on the pressure, not on a steam flow. Until `rig.start` in `DRIVE`, the header may end at a closed column valve:
+   the steam account then fills, the release stops and the steam reading falls to 0. Read what the column's steam valve
+   passes before the start, and write it in the review.
+4. Reset `waited` on progress, as `FILL` does: a drum's level or pressure, or the basin's level, rising. On a stop, log
    which condition was not reached and the readings.
-4. Then `DRIVE` as today.
+5. Then `DRIVE` as today.
 
 Update the javadoc's start order, and `ColumnOperationReviewWorld`'s and `ControlYardGameTests`' doc lines that say the
 steam and water come from generators. Expected first steam once WP1 is merged: the feed fills about 40 t at about
 140 kg/s (5 min of process), then the drum heats from 105 °C to 152 °C at full firing (about 1 000 s of process). That is
 about 5 to 6 min of play [est]. Measure it and report the step's ticks.
+
+### Probes before the rest of the build
+
+1. **The column's check with the condenser on a loop.** `rig.complete()` (the multistructure check in `CHECK`) must pass
+   with the condenser's tube side on the pump-and-tower loop instead of a generator and a void. Read how
+   `AssemblyMatcher` treats a member's utility side first (around line 656: `PortState.UTILITY`).
+2. **Steam on the test world's package.** One fuel boiler must deliver steam into a line on the test world's network
+   package (`icheme:tjl20_methane`) with no `NO STEAM TABLE` notice. Read the steam batch's `BUILD_REVIEW.md`, WP5
+   choice C ("a world's steam line holds on the refinery package"), and the follow-up "cut-unit outlets certify".
+
+Report either one that fails at once, with the reading.
+
+### Shared lists
+
+Find the readers of the rig's shared lists before adding to them: `sinks`, `ends`, `pumps`, `motors`, `motorSources`,
+`driven()`, `utilities`, `laidBores`, in `CrudeUnitPlant`, `ControlYard`, `YardStation`, `ControlExamples` and the
+GameTests. `finish()` re-specs every sink to the atmosphere. `prepareColumnDrives` arms every pump in `pumps` except the
+charge pump. The control yard may list units.
 
 ### Verification
 
