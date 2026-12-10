@@ -24,8 +24,10 @@ limited").
     - the sizing sheet and the bundled example stay as they are;
     - the feedwater comes from a 15 bar, 105 °C generator, not a pump;
     - the steam is saturated, with 1.4 MW less into the sump, reported and not built;
-    - the tower makeup's cap goes with the boiler's, as the same fill rule;
     - the tower's held-account bound uses the makeup's plan in force.
+- 2026-12-10: the owner confirmed that both caps go, the boiler's feed cap and the tower's makeup cap ("Both caps").
+  WP1 and WP2 run in their own sessions. WP2 found that the tower is the rule's 6 cells of 8 m (384 m²), not 3 of 12 m;
+  the plan was corrected (`bef521bf7`).
 
 ## Code areas (planned)
 
