@@ -36,6 +36,44 @@ limited").
   - D5: intake water in both units;
   - D6: the boilers and the tower loop go on the sizing sheet ("Put them on the sheet"), so the bundled CDU example
     changes.
+- 2026-12-10: D7, the owner chose a closed cooling-water loop on the sheet ("Closed loop"). WP2 found that a torn loop
+  through today's tower tile closes at zero flow, because the tile has only `in` and `out` and a tear starts empty. So
+  `CoolingTowerUnit` gets an optional makeup inlet that the tower sets, an optional blowdown outlet and a circulation
+  `flow`, which Size all sets from the condenser's duty. A sheet without these ports runs as before.
+- 2026-12-10: D8, the main thread's, taken from D4: the column door's steam row states the steam the boilers deliver (the
+  mixer's outlet temperature from the sheet's run), not the preset's 533.15 K. This applies to the bundled example and to
+  the world column's design specs. Otherwise every run of the example warns `column.steam_cool`.
+- 2026-12-10: D9, the owner chose "Sheet follows world". WP2 found that the sheet's fired drum (`SteamDrum.fired`) stated
+  its steam at h_g(P_set) throttled to the delivery pressure, 441 K for 10.2 to 5 bar. The world (`BoilerOperation`, Q1 B)
+  books it saturated at the delivery pressure, 425 K: 16 K and 0.18 MW apart on the column's steam. The sheet's fired
+  drum now states steam at h_g(T_sat(delivery)), with the difference in the drum's heat; a kettle is unchanged. D8's
+  steam row follows at about 425 K.
+- 2026-12-10: WP1 done on `claude/optimistic-swartz-5ac677` (`5f4732a37` to `60b463b2b`, from main 0.42.2): no cap on a
+  fill, D2 and D3. Its port check: a target far above its line leaves the valve open with no hold. The tower's level law
+  now counts the water in transit in GIVE; without it an uncapped fill rose to +81.5 % of the level. Its 677 selected
+  classes and the `shell-boiler` and `cooling-tower` GameTests pass. Review: `FILL_UNCAPPED_REVIEW.md`. Open for the
+  owner: on steam kettles from a 1.25 m bundle, 0.9 of the level stands under the low-low, so `LEVEL_LOW` never comes
+  before `BOIL_DRY`.
+- 2026-12-10: D10, the owner chose B for `LEVEL_LOW` on boiler drums: below the larger of 0.9 of the level and the
+  halfway point between the level and the low-low (the 0.42.1 threshold), whatever flows in. On every drum size the
+  alarm then comes before `BOIL_DRY`; the tower keeps 0.9. WP1 builds it.
+- 2026-12-10: D11, the owner chose to fix the sheet's reboiler steam rule. `ColumnSides.steam` compared the steam's
+  saturation temperature with the column's bottoms (583.0 K), not with what the kettle boils at (584.6 to 599.9 K). On
+  the new example, 100 bar steam (583.9 K) then condensed into a kettle with a cold end of −0.7 K, and
+  `CrudeUnitSampleTest.aReboiledColumnTakesAKettle` read RED. The rule now compares with the kettle's boiling outlet
+  plus its approach, and the test's steam goes to 160 bar. WP2 builds it.
+- 2026-12-10: the owner: "fix bugs, get a 15min stabilized run, and merge it to main". WP2 runs `review-operation`
+  holding the plant 15 min of play after DONE and fixes what that run shows. A merge-prep thread (Opus medium) is
+  proposed: the CHANGELOG, the translation commit, the code guide, the tutorial, the tooling cleanup and the final lane,
+  on the joined branch. The version waits for the owner's choice. The owner: "merge prep only when everything's
+  done". The merge-prep thread starts only after WP1 and WP2 have finished and are joined.
+- 2026-12-10: version 0.43.0, chosen by the main thread when the owner said "decide by yourself". The batch changes model
+  rules a player meets: the boiler and tower fill laws and `LEVEL_LOW`, the tower tile's new ports and circulation, the
+  sheet's fired-drum steam and its reboiler steam rule, and the test world's plant.
+- 2026-12-10: WP1 final at `bb96876bb`, D10 included. The halfway point is the larger term at every shell boiler and
+  kettle size, so a drum's alarm volume is 0.42.1's; only the inflow condition is gone. The 677 selected classes and
+  both GameTest batches pass. The main thread read the source diff (12 files, 586 lines added and 70 removed,
+  most of them tests).
 - 2026-12-10: AGENTS.md audit at the owner's request. `COLLABORATION.md` and `rules/physics.md` were read late, the
   choices above were first taken as "open to veto" instead of offered as options, and the index status was stale (fixed
   `7ea5e309d`). The briefs file was not written to `research/`: the worktree hook blocks writes to the main checkout.
