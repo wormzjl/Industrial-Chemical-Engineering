@@ -1,0 +1,191 @@
+# WP1 review: no cap on a fill
+
+Plan: [TEST_WORLD_UTILITIES_PLAN.md](TEST_WORLD_UTILITIES_PLAN.md), section 2. Built on the branch
+`claude/optimistic-swartz-5ac677`, from main 0.42.2 (`f6b305ab7`) with the plan merged. Labels: [measured] printed by a
+test of this branch; [code] read in the code.
+
+## Expected physics
+
+- A drum or a basin fills as fast as its supply pushes water through its line. A real fill is limited by the pump or the
+  main and by the line, not by a share of the rating.
+- The level laws close the gap themselves: the boiler's over two cycles (`InventoryControl.target`, horizon `2C`), the
+  tower's over one.
+- Each fill port is a void whose boundary valve the port plan regulates to its target (`PortPlan`). A target above what
+  the line carries must leave the valve fully open, with the flow short, and no hold.
+- An overfilled drum is not a hold. The level law asks 0, and the steam and the blowdown take it down.
+- Water a unit has taken from its line but not yet delivered still arrives. A level law that does not count it asks for
+  the same deficit again.
+
+## Step 1: the port under a target far above its line
+
+`BoilerCutTest.aFillPortAskedFarMoreThanItsLineCarriesOpensFully` [measured]:
+
+- Setup: a bare void port at 11.22 bar (a drum's `P_high`) on a 0.05 m line from 20 bar water at 105 °C. One world asks
+  1000 kg/s and a second world asks 2000 kg/s.
+- Result, the same at both targets:
+  - the valve stands `VALVE_OPEN`;
+  - the line carries 129.01 kg/s;
+  - the island certifies `STEADY` and does not hold;
+  - every interval's bookings, the line's `MINT` with them, close on the line's inventory: water and energy errors 0.
+- The target is a bound, not an exact solve, so the rest of the package went ahead.
+
+## What changed
+
+| Where | Before | After |
+|---|---|---|
+| `BoilerLaws.feed` | `min(FEED_BOUND × S_cap, decision × ρ)`, `FEED_BOUND` 2 | `max(0, decision × ρ)`, 0 if not finite; `FEED_BOUND` removed |
+| `TowerLaws.makeup` | `min(MAKEUP_SHARE × referenceWater, decision × ρ)`, 0.04 | `BoilerLaws.feed`; `MAKEUP_SHARE` and `mostMakeup` removed |
+| `TowerLaws.steadyMakeup` (new) | | `referenceDuty / LATENT + mostBlowdown`: the fill's evaporation at its reference duty, all latent (2441.7 kJ/kg at 25 °C), plus the most blowdown. Two 8 m cells: 9.50 kg/s; three 12 m cells: 32.1 kg/s |
+| Boiler `LEVEL_LOW` (`BoilerOperation`) | below `levelLow` with the feed booked under 0.9 of its plan | below `levelLow`, and the level not rising over the cycle: the feed taken no more than the water out (steam, relief, blowdown). The first cycle judges nothing |
+| Tower `LEVEL_LOW` (`TowerControls`) | below 0.9 of the level with the makeup at its most | below 0.9 of the level, and neither the basin nor the basin with its water in transit rose over the last cycle. Without the last cycle's sample it judges nothing |
+| GIVE's bound (`TowerCut`) | `HELD_CYCLES` cycles of the most makeup | `HELD_CYCLES` cycles of `max(plan in force, steadyMakeup)`. OUT keeps the most blowdown |
+| Tower level law (`TowerControls`) | the basin's liquid volume | the basin's liquid volume plus the water in transit in GIVE, added to both samples. The outflow estimate is unchanged; only the error term sees GIVE |
+
+The blowdown bounds (`BLOWDOWN_BOUND`, `BLOWDOWN_SHARE`) stay: those are draws, not fills.
+
+### Choices made in the build, for the main thread to veto
+
+- **The boiler's `LEVEL_LOW` keeps its threshold, `BoilerLaws.levelLow`.** The plan wrote "below 0.9 of its volume" for
+  both units. That threshold came from the plan's reading of 0.42.0. Since 0.42.1 the boiler's threshold is halfway
+  between the level and the low-low (D3). On a drum with internals, 0.9 of the level's volume can stand at or under the
+  low-low, where `BOIL_DRY` already stands. Only the second clause changed, as the plan asked. The tower keeps its 0.9.
+- **"Not rising" is judged on mass.** The boiler compares the water taken in against the water sent out over the cycle,
+  so swell and shrink on heating do not count. The tower compares the water its basin holds as liquid.
+- **The steady makeup.** The plan did not define it. `steadyMakeup` depends on the tower alone, so it still applies
+  while the basin's island is held. It is an upper estimate: 9.50 kg/s against the model's 6.07 kg/s on 10 MW.
+- **GIVE counts in the tower's level law.** This was not in the plan. Step 6 below shows why it is needed.
+
+## Step 6: overshoot
+
+All runs are at the game's time factor of 4 (a 20 s cycle). The rigs use one-block lines, which run at 69 to 89 m/s, so
+these fill rates are upper bounds for a real world's longer lines.
+
+### Tower: 0.2 m makeup line from 4 bar intake water at 298.15 K, no heat load
+
+`CoolingTowerRuntimeTest.anEmptyBasinFillsThroughItsMakeupAtItsLinesRate` [measured]. The first runs used the plan's
+432 m³ basin (three 12 m cells). WP2 then settled on six 8 m cells, a 384 m³ basin, and the test now runs that.
+
+| | 432 m³, the uncapped makeup alone | 432 m³, GIVE counted | 384 m³, GIVE counted (the test now) |
+|---|---|---|---|
+| Highest liquid | 784.26 m³: +81.5 % of the level, +815 mm, with the spill at +1000 mm (`OpenVessel.FREEBOARD`) | 432.02 m³: +0.005 % | 384.02 m³: +0.004 %, under 0.1 mm |
+| Spilled | 0 kg | 0 kg | 0 kg |
+| `LEVEL_LOW` during the fill | raised | none | none |
+| Basin at its level | | 3537 ticks: 707 s of process time | 3137 ticks: 627 s of process time, 157 s of play |
+| Makeup void | 2797.97 kg/s, `VALVE_OPEN` | the same, for 5 cycles | the same, for 5 cycles, then one cycle at 2383 kg/s, regulated |
+| Inner give run | 662.5 kg/s, `VALVE_OPEN` | 662.5 kg/s | 669.9 kg/s, `VALVE_OPEN` |
+
+The makeup's water and energy close on the unit's accounts: 383.49 t taken, 383.49 t given, 0 kg held, energy residual
+1.8e-4 J on 9.4e11 J.
+
+On the way, GIVE's bound stops the makeup once the plan in force falls under half of what GIVE holds. The makeup
+resumes when GIVE has drained under the bound's floor, as expected: no alarm, and no time lost, because the basin
+fills at the give run's rate meanwhile.
+
+**The mechanism.**
+
+- The makeup's void takes the line's water into MAKEUP. At the next cycle MAKEUP moves into GIVE, and GIVE's generator
+  gives it into the basin over the following cycle.
+- The level law did not see that water, so it asked for the whole deficit again at every cycle.
+- The void took 2797.97 kg/s with its valve `VALVE_OPEN`, but the inner give run carried only 662.5 kg/s, also
+  `VALVE_OPEN`. The surplus, 2135 kg/s, piled up in GIVE.
+- GIVE's bound then stopped the makeup, and GIVE drained into a full basin.
+- GIVE may hold `HELD_CYCLES × C × plan`, about twice the first deficit, so a faster line would pass the spill. That meets
+  the plan's condition for adding a rule.
+
+**The fix.** The level law counts GIVE, at the tick, in its inventory. This is not a new rule and it adds no constant.
+
+- The void now stops once the basin and GIVE together hold the level. The basin then fills from GIVE.
+- At a steady load the basin stands one cycle of makeup under its level: about 0.12 m³ of 128 m³ at a factor of 4
+  (0.1 %), and 1.7 % at a factor of 72.
+- `TowerControlsTest.waterInTransitCountsSoAFillDoesNotOvershoot` models it without the solver: a 2000 kg/s line and a
+  400 kg/s give run, peak −0.014 % of the level [measured].
+
+### Boiler: 0.1 m feed line at 15 bar, delivery 5 bar, set 10.2 bar, steam valve shut until ten cycles at 5 bar
+
+`BoilerOperationTest.anUncappedFillStaysUnderTheFloodAndPHigh` [measured]. The plan expected about 40 t in the test
+world's drum. Since 0.42.1's internals it holds 27.5 t, so the largest drum, about 43 t, is the plan's 40 t case.
+
+| Drum | Level / capacity | First cycle's feed | Level reached | 5 bar reached | Highest liquid | Highest pressure |
+|---|---|---|---|---|---|---|
+| 3.2 × 8 m (WP2's, 8.25 MW) | 30.07 / 37.32 m³ (27.5 t at 5 bar) | 518.5 kg/s against a plan of 688 | 1137 ticks: 227 s of process, 57 s of play | 4037 ticks: 807 s, 202 s of play | 31.42 m³: +4.49 % of the level, 84.2 % of the capacity | 1020 kPa, the set (`P_high` 1122) |
+| 3.8 × 9 m (largest, 13.3 MW) | 47.70 / 59.21 m³ (43.6 t at 5 bar) | 518.5 kg/s against 1091, two cycles | 1237 ticks: 247 s, 62 s of play | 4137 ticks: 827 s, 207 s of play | 49.95 m³: +4.71 %, 84.4 % | 1020 kPa |
+
+- The overshoot is the swell. The drum fills at about 105 °C, faster than it heats, and then heats to its set: water's
+  volume grows about 8 % from 105 °C to 181 °C. The level law asks no feed while the level stands over its set, and the
+  steam takes it down once the valve opens.
+- Neither drum floods: 15.6 % of the capacity stays free. Neither reaches `P_high`, and neither raises
+  `DRUM_PRESSURE_HIGH`. No rule is added.
+- After the first cycle or two the plan falls under what the 0.1 m line carries (518.5 kg/s on this rig), and the valve
+  regulates.
+- `anEmptyDrumFillsAtItsLinesRateWithItsMassAndEnergyExact` runs the 3.2 × 8 m drum on the rig's 0.05 m line from 20 bar.
+  Nine cycles in a row book 129.005 kg/s, the step-1 port's 129.01 kg/s, under plans from 657 down to 137 kg/s. The level
+  is reached at 1737 ticks (347 s of process time) and 5 bar at 4537 ticks. The water closes to 2.9e-15 and the energy
+  to 3.1e-16.
+- Over every fill: the water and the energy close to 4e-15 and 9e-16. There is no `LEVEL_LOW` while the level rises; only
+  `BOIL_DRY` stands, until the water passes the low-low.
+
+## A hidden limit on the tower's fill, for the main thread
+
+The basin fills at the inner give run's rate (662.5 kg/s on this rig), whatever the makeup line carries. The outer void,
+with the same 0.1 m bore, took 2798 kg/s. Both hidden ports are 0.1 m, at 5 bar (give) and 0.8 bar (void)
+(`FluidWorldAuthority.towerPort`, `TowerCut.GENERATOR_PRESSURE`). This is a limit that "Filling rate should not be
+limited" does not intend. WP1 leaves it as it is. Options:
+
+- **A.** Leave it. 662 kg/s fills the test world's 432 m³ basin in about 11 min of process time, under 3 min of play.
+- **B.** Size the inner give port's bore to the makeup nozzle's. This is a layout change of the hidden ports (an
+  `EquipmentRefresh` of existing towers).
+- **C.** Let GIVE's generator stand at the makeup line's own supply pressure. This needs a per-tower pressure, and the
+  blowdown generator shares the constant today.
+
+## References that moved
+
+- `CoolingTowerRuntimeTest.aHeldBasinStopsItsMakeupBeforeGiveOutgrowsThreeCycles`, at the test's time factor of 1 (a 5 s
+  cycle): the bound on GIVE was three cycles of the most makeup, 153.6 kg, and GIVE peaked at 102.4 kg. It is now three
+  cycles of `max(steadyMakeup, the plan in force at the hold)`, 172.4 kg (the plan, 11.5 kg/s, over the steady makeup's
+  9.50), and GIVE peaked at 160.1 kg. The makeup stops, and the audit closes.
+- The `CoolingTowerRuntimeTest` rig (`Plant`) now lays its makeup line at 0.025 m, sized to its duty, about twice the
+  6.2 kg/s steady makeup. On the 0.1 m line, uncapped, the makeup co-filled the basin beside the supply's fill water.
+  The basin then started at 478 mg/kg instead of 553, so `aTenMegawattTowerHoldsItsLevelAndItsDissolvedSolids` (blowdown
+  0) and `anUnpipedBlowdownRaisesItsAlarms` (532 mg/kg, no `HIGH_TDS`) failed.
+  - Laying the line only once the basin was full fixed the dissolved solids. But it caused two 1e-5 mol overdraws of a
+    nearly empty OUT account, as the basin's composition shifted under a running blowdown, so that rig was dropped.
+  - The 0.025 m line keeps the old cap's role, as a line rather than a bound.
+  - Moved values against the stored final lane at `e53a19066`, all inside the test's 5 % bounds:
+
+| Value | Old | New |
+|---|---|---|
+| Evaporation | 3.7359 kg/s | 3.7354 kg/s |
+| Blowdown | 2.5108 kg/s | 2.4901 kg/s |
+| Makeup | 6.2588 kg/s | 6.2255 kg/s |
+| Dissolved solids | 550.0 mg/kg | 550.0 mg/kg |
+| Volume | 127.964 m³ | 127.982 m³ |
+| `anUnpipedBlowdownRaisesItsAlarms`: dissolved solids | 643.56 mg/kg | 643.16 mg/kg |
+| `anUnpipedBlowdownRaisesItsAlarms`: makeup | 10.24 kg/s (the cap) | 3.80 kg/s |
+
+- `TowerControlsTest.aLowBasinRefillsWithoutAlternating`: the first plan now asks the whole 28 m³ step over one cadence.
+  It was the most makeup, 10.2 kg/s. The basin still ends at 128 m³ within 0.05 m³.
+- The basin's steady level: one cycle of makeup under its level, as above. 127.982 m³ against 127.964 m³ before, so it
+  does not show at the 10 MW case's cycle.
+
+## Tests
+
+- The selection: `affected.mjs select --since f6b305ab7`, the commit this branch started from. The brief named
+  `34fe76e29`, which also spans the two batches merged since (0.42.1, 0.42.2) and picks 1307 classes instead of 677.
+  There was no FULL line, and method-level selection was unavailable, so classes were picked by the files they load.
+- The run: 677 PICK lines, through `record.init.gradle`, with 4 workers.
+  - `test`: 417 classes, 2742 tests. 2 failed, both in `CoolingTowerRuntimeTest` (the rig, above).
+  - `holdGates`: 9 classes, 82 tests, green.
+  - `equipmentGates`: 32 classes, 257 tests, green.
+- After the rig's fix, `CoolingTowerRuntimeTest` reran as an edited class: 13 tests, green.
+- New and edited tests, all green:
+  - `BoilerCutTest.aFillPortAskedFarMoreThanItsLineCarriesOpensFully`;
+  - `BoilerOperationTest.anEmptyDrumFillsAtItsLinesRateWithItsMassAndEnergyExact` and `anUncappedFillStaysUnderTheFloodAndPHigh`;
+  - `CoolingTowerRuntimeTest.anEmptyBasinFillsThroughItsMakeupAtItsLinesRate`;
+  - `TowerControlsTest.levelLowStandsOnlyWhereTheLevelDoesNotRise` and `waterInTransitCountsSoAFillDoesNotOvershoot`;
+  - `BoilerLawsTest.theFeedIsTheDecisionWithNoBound`, and `TowerLawsTest`.
+- GameTests: GAMETESTS
+
+## Ruled out
+
+- **A cap on the plan at a line estimate.** That would be a cap again.
+- **A new overshoot rule for the boiler.** The swell stays under the flood and `P_high` (above).
