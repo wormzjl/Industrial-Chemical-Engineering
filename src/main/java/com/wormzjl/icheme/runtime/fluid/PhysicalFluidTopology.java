@@ -582,15 +582,21 @@ public final class PhysicalFluidTopology {
 
     private record CutConnection(long node, boolean inlet, FlowControl.Valve law) {}
 
-    /** A process nozzle or the fitted relief outlet of a cut desalter. */
+    /**
+     * A process nozzle or the fitted relief outlet of a cut unit. A desalter's relief outlet is closed (its pressure valve law,
+     * both directions forbidden); a boiler's ({@link Relief#generator}, batch 2026-12-09-boiler-revision, D4) is a generator
+     * on the port valve, as its steam outlet.
+     */
     private static CutConnection cutConnection(Device device, Position cell, Direction face,
             Map<Long, Relief> reliefs, Map<Long, List<OutletValve>> outlets) {
         var valve = cutNozzle(device, cell, face, outlets);
         if (valve != null) {
             return new CutConnection(UnitPorts.identity(device.id, valve.slot(), true), valve.inlet(), FlowControl.ControlValve.port());
         }
-        if (guards(device, cell, face, reliefs) && unitVessel(device, outlets))
-            return new CutConnection(UnitPorts.reliefPort(device.id), false, new FlowControl.PressureValve(reliefs.get(device.id).pressure()));
+        if (guards(device, cell, face, reliefs) && unitVessel(device, outlets)) {
+            var relief = reliefs.get(device.id);
+            return new CutConnection(UnitPorts.reliefPort(device.id), false, relief.generator() ? FlowControl.ControlValve.port() : new FlowControl.PressureValve(relief.pressure()));
+        }
         return null;
     }
     /**
@@ -640,7 +646,8 @@ public final class PhysicalFluidTopology {
             return new PassiveNetwork.Reservoir(node.id(),node.elevation(),node.state(),node.kind(),node.inventory().withPool(pot));
         }
         double shell=node.inventory().geometry().diameter(),bundle=com.wormzjl.icheme.science.equipment.HeatSides.kettleBundle(shell);
-        var pool=com.wormzjl.icheme.science.fluid.network.Pool.idle(sideIdentity(device.id),sideIdentity(device.heat.partner()),device.heat.area(),(shell-bundle)/2,bundle,
+        // The bundle on the shell's bottom (TEMA K, batch 2026-12-09-boiler-revision D2), its lowest tubes 0.05 Ds up.
+        var pool=com.wormzjl.icheme.science.fluid.network.Pool.idle(sideIdentity(device.id),sideIdentity(device.heat.partner()),device.heat.area(),com.wormzjl.icheme.science.equipment.HeatSides.kettleBundleBottom(shell),bundle,
                 com.wormzjl.icheme.science.equipment.HeatSides.EXCHANGER_CELLS,node.state().temperature());
         if(held!=null&&held.shape().equals(pool.shape()))return node;
         return new PassiveNetwork.Reservoir(node.id(),node.elevation(),node.state(),node.kind(),node.inventory().withPool(pool));
@@ -678,8 +685,14 @@ public final class PhysicalFluidTopology {
      * The run out of the outlet carries the existing upstream pressure valve law ({@link FlowControl.PressureValve}), stated
      * from the guarded node; with nothing piped to the outlet, a stub ({@link #RELIEF_STUB}) to a void at the ambient does.
      */
-    public record Relief(double pressure,Direction face) {
+    public record Relief(double pressure,Direction face,boolean generator) {
         public Relief{if(!(pressure>0)||!Double.isFinite(pressure))throw new IllegalArgumentException("Invalid relief set pressure");}
+        /**
+         * A valve whose host decides its lift (batch 2026-12-09-boiler-revision, D4: a boiler unit's, whose cycle credits what
+         * it relieves to its RELIEF account): its outlet's node is a generator that gives that account into the outlet pipe on
+         * the port valve its unit plans ({@link FlowControl.ControlValve#port}); false for every other valve.
+         */
+        public Relief(double pressure,Direction face){this(pressure,face,false);}
     }
     /**
      * A vessel's built-in control valve on one of its outlets (batch 2026-11-24-test-world-desalter, D1 and D2: a desalter's
@@ -903,8 +916,9 @@ public final class PhysicalFluidTopology {
                     var guarded=reliefStart?start:end;var far=reliefStart?end:start;var farLink=reliefStart?endLink:startLink;var guardedLink=reliefStart?startLink:endLink;
                     int from=reliefStart?a:b,to=reliefStart?b:a;var fromPort=reliefStart?startPort:endPort;var farPort=reliefStart?endPort:startPort;
                     var valve=(FlowControl)guardLaws.get(guardedLink.id());
-                    // The cut desalter has a prescribed pressure and no overpressure discharge account.
-                    int reliefCut = UnitPorts.reliefOwner(reservoirs.get(from).id()) != 0 ? 3 : 0;
+                    // The cut desalter has a prescribed pressure and no overpressure discharge account; a boiler's relief
+                    // outlet gives its RELIEF account on its port valve (D4), as its steam outlet does.
+                    int reliefCut = UnitPorts.reliefOwner(reservoirs.get(from).id()) != 0 && !(valve instanceof FlowControl.ControlValve) ? 3 : 0;
                     boolean farSink=far!=null&&(far.valvedSink()&&!far.flare()||far.kind==TopologyCompiler.Kind.RESERVOIR&&blanketLinks.contains(farLink.id()));
                     boolean farDriven=far!=null&&(far.stillOutlet()||far.actuator()&&outletLinks.contains(farLink.id()));
                     // A desalter's inlet valve (D7) passes into the vessel: its half runs from the middle junction to it.

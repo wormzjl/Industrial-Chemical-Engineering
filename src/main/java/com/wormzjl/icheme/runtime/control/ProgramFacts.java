@@ -370,7 +370,15 @@ public record ProgramFacts(boolean enabled, Program program, Map<String, Place> 
         var blocks = new ArrayList<Block>();
         var places = new HashMap<String, Place>();
         var handles = new HashMap<String, ControlOutput>();
+        var dropped = new HashSet<String>();
         for (var b : blockTags) {
+            // A handle to an output that no longer exists (ControlOutput.RETIRED): dropped, with its wires, and logged.
+            if (Kind.HANDLE.name().equals(b.getString("kind")) && ControlOutput.RETIRED.contains(b.getString("handle"))) {
+                dropped.add(b.getString("id"));
+                com.wormzjl.icheme.IChemE.LOGGER.warn("control_facts status=DROPPED detail=program handle {} to the removed output {} of equipment {}",
+                        b.getString("id"), b.getString("handle"), b.getLong("host"));
+                continue;
+            }
             var block = block(b, handles);
             blocks.add(block);
             if (places.put(block.id(), new Place(b.getInt("x"), b.getInt("y"))) != null)
@@ -385,6 +393,7 @@ public record ProgramFacts(boolean enabled, Program program, Map<String, Place> 
                     || !w.contains("to", Tag.TAG_STRING) || !w.contains("in", Tag.TAG_INT))
                 throw new IllegalArgumentException("A wire's keys");
             var wire = new Wire(w.getString("from"), w.getInt("out"), w.getString("to"), w.getInt("in"));
+            if (dropped.contains(wire.from()) || dropped.contains(wire.to())) continue;
             var from = byId.get(wire.from());
             var to = byId.get(wire.to());
             if (from == null || to == null || wire.out() >= from.outputs() || wire.in() >= to.inputs())

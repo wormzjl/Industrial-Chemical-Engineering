@@ -70,7 +70,9 @@ class EquipmentNetworkCodecTest {
         // icheme-30: the two together (main 0.37.3 merged into batch 2026-11-27-port-lines-and-desalter-unit).
         // icheme-32: a control box's program edit and push press (batch 2026-12-01-control-system, brief 5), a handle's index (brief 17).
         // icheme-41 (batch 2026-12-04-steam-generation, plan 3.10): the constructor's design carries a kettle's service.
-        assertEquals("icheme-41", NetworkProtocol.VERSION);
+        // icheme-42 (batch 2026-12-09-boiler-revision): D8's solid fire feeder menu and its payloads; a boiler's on/off switch
+        // in its edit form's set points.
+        assertEquals("icheme-42", NetworkProtocol.VERSION);
         var request = new EquipmentNetwork.Deconstruct(AT, AT.north(5), 12345, 99, new VesselPlacement(4, -3, 2));
         assertEquals(request, roundTrip(EquipmentNetwork.Deconstruct.STREAM_CODEC, request));
 

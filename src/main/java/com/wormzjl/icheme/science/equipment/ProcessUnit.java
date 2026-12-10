@@ -7,6 +7,7 @@ import com.wormzjl.icheme.science.equipment.EquipmentShape.Nozzle;
 import com.wormzjl.icheme.science.equipment.EquipmentShape.Orientation;
 import com.wormzjl.icheme.science.equipment.EquipmentShape.Role;
 import com.wormzjl.icheme.science.equipment.design.UnitRatings;
+import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler;
 import com.wormzjl.icheme.science.math.DeterministicMath;
 
 import java.util.ArrayList;
@@ -585,6 +586,11 @@ public final class ProcessUnit {
     double[] fluidPoint;
     /** A fluid converter's Forge fluid port: a frame point on its face and the face's outward normal {x, y, z, nx, ny, nz}; null for any other unit. */
     double[] forgePort;
+    /**
+     * A solid fire's item inlet and ash outlet (batch 2026-12-09-boiler-revision, D7): each a frame point on its open face
+     * and the face's outward normal {x, y, z, nx, ny, nz}; null for a unit with no solid fire.
+     */
+    double[] itemInlet, ashOutlet;
     /**
      * Frame heights {low, high, phase} between which whole cell rows are body rows (a floating-roof tank's plain shell
      * courses, {@link ShapeRasterizer}): their cells repeat every {@link ShapeRasterizer#COURSE} pair from {@code phase},
@@ -3832,5 +3838,102 @@ public final class ProcessUnit {
     /** The sides of a built-in tube of radius {@code r}: 6 under 0.05 m, else 12 (a {@link TubeSupport} on it takes the same). */
     static int tubeSides(double r) {
         return r < .05 ? 6 : 12;
+    }
+
+    // ---- Port valves (batch 2026-12-09-boiler-revision: shared by the desalter, the shell boiler and the kettle) ----
+
+    /**
+     * Each nozzle's own built-in line by its role: the solids of the port valves drawn on it, which its neck at its largest
+     * pipe is drawn over and need not clear (as a desalter's, owner decision 2026-11-27, "Keep 0.8 m").
+     */
+    final Map<Role, List<Solid>> lineParts = new java.util.EnumMap<>(Role.class);
+
+    /** Draws {@code part} as nozzle role {@code role}'s own line: the solids it adds are that line's ({@link #lineParts}). */
+    void ownLine(Role role, Runnable part) {
+        int from = solids.size();
+        part.run();
+        lineParts.computeIfAbsent(role, r -> new ArrayList<>()).addAll(solids.subList(from, solids.size()));
+    }
+
+    /** The gap a built-in valve's casting keeps from the line's elbow and face flange, and from the vessel, m. */
+    static final double VALVE_GAP = .02;
+
+    /**
+     * A built-in control valve (the desalter's D5; the shell boiler's and the kettle's port valves, batch 2026-12-09-boiler-revision): the game's pressure-control casting ({@link ValveGeometry#pressureOnPipe}), its centre
+     * {@code centre} on a line of outside {@code od} facing {@code facing} (a {@link LineGeometry#STEPS} index), its stem
+     * up. It collides as two boxes, the body and the actuator.
+     */
+    record ControlValve(double[] centre, double od, int facing) {
+        LineGeometry.Key key() {
+            return new LineGeometry.Key(TopologyCompiler.Kind.VALVE, facing, 0, PipeSizes.code(od), 0, 0, false);
+        }
+
+        /** The transform that places the casting's unit cell: its centre at {@link #centre}. */
+        Mesh.Transform place() {
+            return new Mesh.Transform(Mesh.Transform.IDENTITY.matrix(), new double[]{centre[0] - .5, centre[1] - .5, centre[2] - .5});
+        }
+
+        /**
+         * The casting's size on a line of outside {@code od}, m: {body radius about the line, body half length along it,
+         * the actuator's cap over the line's centre, the actuator's half width across its stem}.
+         */
+        static double[] size(double od) {
+            double[] body = ValveGeometry.pressureBodySize(od);
+            double[][] outline = ValveGeometry.pressureOutline(od);
+            double across = 0;
+            for (var point : outline) if (point[0] > body[0]) across = Math.max(across, point[1]);
+            return new double[]{body[0], body[1], outline[outline.length - 1][0], across};
+        }
+
+        void draw(ProcessUnit u, Material cover) {
+            var was = u.mesh.transform();
+            u.mesh.transform(was.after(place()));
+            ValveGeometry.pressureOnPipe(u.mesh, key(), cover);
+            // Its data gland on the positioner (D6, O9): the desalter's one data port carries the valve's channels.
+            ValveGeometry.gland(u.mesh, key());
+            u.mesh.transform(was);
+            int axis = (facing & ~1) == 4 ? 0 : (facing & ~1) == 2 ? 2 : 1;
+            double[] body = ValveGeometry.pressureBodySize(od), size = size(od);
+            double cap = size[2], across = size[3];
+            double[] lo = new double[3], hi = new double[3], alo = new double[3], ahi = new double[3];
+            for (int i = 0; i < 3; i++) {
+                double half = i == axis ? body[1] : body[0];
+                lo[i] = centre[i] - half;
+                hi[i] = centre[i] + half;
+                alo[i] = i == 1 ? centre[1] + body[0] : centre[i] - across;
+                ahi[i] = i == 1 ? centre[1] + cap : centre[i] + across;
+            }
+            u.solids.add(span(lo, hi));
+            u.solids.add(span(alo, ahi));
+        }
+    }
+
+    /**
+     * A steam stop valve on the vertical line through (a, z) at height {@code yv} (a crown valve, as on a shell boiler's top): a globe body
+     * round the line between its flanges, the bonnet out along +x on a yoke to the handwheel, whose rim stands across x.
+     */
+    static void stopValve(ProcessUnit u, double a, double yv, double z, double od) {
+        double rl = od / 2, body = 1.5 * rl + .04, fr = Math.max(body + .02, PipeSizes.flange(od) / 2);
+        var up = Frame.of(new double[]{a, 0, z}, 1, 1);
+        var pipework = u.mesh.pipework();
+        pipework.cylinder(up, body, yv - body, yv + body, 12, Material.VALVE_BODY);
+        pipework.cylinder(up, fr, yv - body - .04, yv - body, 12, Material.FLANGE);
+        pipework.cylinder(up, fr, yv + body, yv + body + .04, 12, Material.FLANGE);
+        // The bonnet and the yoke out along +x, the stem to the handwheel.
+        var out = new Frame(new double[]{a, yv, z}, new double[]{1, 0, 0}, new double[]{0, 1, 0});
+        double bonnet = .6 * body, reach = body + .15 + .3 * rl, wheel = .12 + .5 * rl;
+        u.mesh.cylinder(out, bonnet, body - .02, body + .1, 10, Material.VALVE_BODY);
+        u.mesh.bar(new double[]{a + body + .1, yv + .5 * bonnet, z}, new double[]{a + reach, yv + .5 * bonnet, z}, .03, new double[]{0, 0, 1}, Material.STEELWORK);
+        u.mesh.bar(new double[]{a + body + .1, yv - .5 * bonnet, z}, new double[]{a + reach, yv - .5 * bonnet, z}, .03, new double[]{0, 0, 1}, Material.STEELWORK);
+        u.mesh.cylinder(out, .02, body + .1, reach + .06, 6, Material.SHAFT);
+        u.mesh.ring(out, wheel - .025, wheel, reach + .04, reach + .07, 12, 3, Material.STEELWORK);
+        for (int k = 0; k < 3; k++) {
+            double t = 2 * Math.PI * k / 3;
+            u.mesh.bar(new double[]{a + reach + .055, yv, z}, new double[]{a + reach + .055, yv + (wheel - .02) * DeterministicMath.cos(t), z + (wheel - .02) * DeterministicMath.sin(t)}, .02,
+                    new double[]{1, 0, 0}, Material.STEELWORK);
+        }
+        // The handwheel reaches {@code wheel} every way round its stem: the box holds it below and in front as above and behind.
+        double around = Math.max(body, wheel);
+        u.solids.add(span(new double[]{a - body, yv - around, z - around}, new double[]{a + reach + .07, yv + around, z + around}));
     }
 }

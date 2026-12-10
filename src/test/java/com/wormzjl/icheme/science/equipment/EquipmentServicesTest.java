@@ -179,6 +179,59 @@ class EquipmentServicesTest {
     }
 
     /**
+     * Each socket's lead, straight out of its gland through the structure's own cells (the cells of the shape's box whose
+     * solid holds anything), meets none of their collision: the solid sampled at 1/8 m ({@link ShapeRasterizer#solid}),
+     * which the laying check reads. The tube of {@link EquipmentServices#LEAD_RADIUS} from 8 cm out of the gland (its seat)
+     * to the first cell with no collision. Before, a shell boiler of 1.2 m put its case's data lead 2.7 cm off its control
+     * cabinet, whose collision fills the voxel it passes, and every cable to it was refused. At every gated shape and every
+     * constructor size.
+     */
+    @Test
+    void everySocketsLeadClearsTheStructuresCollision() {
+        var shapes = new LinkedHashSet<EquipmentShape>(EquipmentLayoutGoldenTest.shapes());
+        shapes.addAll(ProcessUnitTest.everySize());
+        var failures = new ArrayList<String>();
+        int leads = 0;
+        double s = ShapeRasterizer.SOLID_RESOLUTION, r = EquipmentServices.LEAD_RADIUS;
+        for (var shape : shapes) {
+            for (var medium : CableMedium.values())
+                for (var socket : SocketGeometry.all(shape, medium)) {
+                    leads++;
+                    var n = LineGeometry.step(socket.face());
+                    double[] at = {socket.x(), socket.y(), socket.z()};
+                    int axis = Math.abs(n[0]) > .5 ? 0 : Math.abs(n[1]) > .5 ? 1 : 2, sign = n[axis] > 0 ? 1 : -1;
+                    double seat = at[axis] + .08 * sign;
+                    int first = (int) Math.floor(at[axis] + .01 * sign);
+                    for (int k = 0; k < 8; k++) {
+                        int[] cell = {(int) Math.floor(at[0]), (int) Math.floor(at[1]), (int) Math.floor(at[2])};
+                        cell[axis] = first + sign * k;
+                        if (cell[0] < 0 || cell[1] < 0 || cell[2] < 0 || cell[0] >= shape.sizeX() || cell[1] >= shape.sizeY() || cell[2] >= shape.sizeZ()) break;
+                        var boxes = ShapeRasterizer.solid(ShapeRasterizer.key(shape, cell[0], cell[1], cell[2]));
+                        if (boxes.isEmpty()) break;
+                        double[] tube = new double[6];
+                        for (int a = 0; a < 3; a++) {
+                            tube[a] = a == axis ? Math.max(cell[a], Math.min(seat, cell[a] + 1)) : at[a] - r;
+                            tube[a + 3] = a == axis ? cell[a] + 1 : at[a] + r;
+                        }
+                        if (sign < 0) {tube[axis] = cell[axis]; tube[axis + 3] = Math.min(cell[axis] + 1, Math.max(seat, cell[axis]));}
+                        for (var b : boxes) {
+                            double[] v = {cell[0] + b.x0() / s, cell[1] + b.y0() / s, cell[2] + b.z0() / s, cell[0] + b.x1() / s, cell[1] + b.y1() / s, cell[2] + b.z1() / s};
+                            boolean meets = true;
+                            for (int a = 0; a < 3; a++) meets &= v[a] < tube[a + 3] - 1e-6 && tube[a] < v[a + 3] - 1e-6;
+                            if (meets) {
+                                failures.add(shape.kind() + " d=" + shape.diameter() + " l=" + shape.tangentLength() + " " + shape.front() + " " + medium
+                                        + ": lead from " + Arrays.toString(at) + " meets the collision of cell " + Arrays.toString(cell) + " " + Arrays.toString(v));
+                                break;
+                            }
+                        }
+                    }
+                }
+        }
+        assertTrue(leads > 50, "leads checked: " + leads);
+        assertTrue(failures.isEmpty(), failures.size() + " leads:\n" + String.join("\n", failures));
+    }
+
+    /**
      * The shaft trains' cases (the owner's sketch, 2026-12-01): every rotating machine's case stands at its shaft end, in the
      * cell column beside the shaft, the driver's on its +x and the driven machine's on its -x (a train laid back to back has
      * both on one side), its lid out; its data gland faces along the shaft toward the coupling, so its cable's first cell is

@@ -63,21 +63,26 @@ public record FluidDeviceSpec(double volume,double temperature,double pressure,d
     /**
      * A boiler unit's facts (steam generation batch, plan section 3.3 and 8a WP3 step 2): its heated area, m²; its rating, W
      * (0 for a kettle, whose duty the process side sets); its heater; the delivery pressure its steam port stands at and the
-     * drum's set, Pa absolute; the blowdown's dissolved-salts target, kg per kg of liquid water; the firing limit, 0 to 1.
+     * drum's set, Pa absolute; the blowdown's dissolved-salts target, kg per kg of liquid water; whether its burners or heater
+     * are on (batch 2026-12-09-boiler-revision, the owner: "remove that limit %", "add a on/off switch"): a fired or electric
+     * boiler fires up to its rating when on and not at all when off; a kettle's is always on. Saved in the field that held the
+     * firing limit, a share of the rating, written 1 (on) or 0 (off); any saved share above 0 reads as on.
      */
-    public record Boiler(double area,double rating,Heater heater,double delivery,double set,double tds,double limit) {
+    public record Boiler(double area,double rating,Heater heater,double delivery,double set,double tds,boolean on) {
         public Boiler {
             Objects.requireNonNull(heater);
             if(!(area>0)||!Double.isFinite(area)||!(rating>=0)||!Double.isFinite(rating)||!(delivery>=MIN_RELIEF)||!(set>=delivery+com.wormzjl.icheme.science.fluid.network.BoilerLaws.SET_GAP*(1-1e-12))
                     ||!(set<=com.wormzjl.icheme.science.equipment.EquipmentShape.MAX_OPERATING_PRESSURE)||!(tds>=com.wormzjl.icheme.science.fluid.network.BoilerLaws.TDS_MIN&&tds<=com.wormzjl.icheme.science.fluid.network.BoilerLaws.TDS_MAX)
-                    ||!(limit>=0&&limit<=1))throw new IllegalArgumentException("Invalid boiler settings");
+                    )throw new IllegalArgumentException("Invalid boiler settings");
         }
         /** {@code P_high}: 1.1 times the stored drum set, Pa. */
         public double high(){return com.wormzjl.icheme.science.fluid.network.BoilerLaws.high(set);}
-        public Boiler withSet(double value){return new Boiler(area,rating,heater,delivery,value,tds,limit);}
-        public Boiler withDelivery(double value){return new Boiler(area,rating,heater,value,set,tds,limit);}
-        public Boiler withTds(double value){return new Boiler(area,rating,heater,delivery,set,value,limit);}
-        public Boiler withLimit(double value){return new Boiler(area,rating,heater,delivery,set,tds,value);}
+        public Boiler withSet(double value){return new Boiler(area,rating,heater,delivery,value,tds,on);}
+        public Boiler withDelivery(double value){return new Boiler(area,rating,heater,value,set,tds,on);}
+        public Boiler withTds(double value){return new Boiler(area,rating,heater,delivery,set,value,on);}
+        public Boiler withOn(boolean value){return new Boiler(area,rating,heater,delivery,set,tds,value);}
+        /** The most heat its firing gives, W: its rating while on, 0 while off. */
+        public double firingCap(){return on?rating:0;}
     }
     /** A device whose tower, if any, holds the default blowdown target ({@code towerTds} 0). */
     public FluidDeviceSpec(double volume,double temperature,double pressure,double[] composition,SlurryFeed solids,double levelHeight,boolean open,com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry,com.wormzjl.icheme.science.fluid.network.CoolingTower tower,double blanket,double relief,PhysicalFluidTopology.Direction reliefFace,boolean breached,boolean ambient,com.wormzjl.icheme.science.integrity.Metallurgy metallurgy,Map<String,Map<String,Double>> contents,double gridArea,double operatingPressure,double desalterPressure,double interfaceHeight,double designFeed,double designRatio,double feedRate,double washRatio,Boiler boiler){this(volume,temperature,pressure,composition,solids,levelHeight,open,geometry,tower,blanket,relief,reliefFace,breached,ambient,metallurgy,contents,gridArea,operatingPressure,desalterPressure,interfaceHeight,designFeed,designRatio,feedRate,washRatio,boiler,0);}

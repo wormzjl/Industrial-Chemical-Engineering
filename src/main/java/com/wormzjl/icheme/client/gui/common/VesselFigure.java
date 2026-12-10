@@ -270,6 +270,7 @@ public final class VesselFigure {
             var g = input.geometry();
             double width = switch (g.form()) {
                 case HORIZONTAL_DRUM -> g.length() + g.diameter() / 2;
+                case HORIZONTAL_CYLINDER -> g.length();
                 case PRISM -> Math.sqrt(g.capacity() / g.height());
                 default -> g.diameter();
             };
@@ -302,6 +303,7 @@ public final class VesselFigure {
                     case SPHERE -> head(d / 2, d / 2, Math.min(height, d - height));
                     case VERTICAL_DRUM -> head(d / 2, d / 4, Math.min(height, geometry.height() - height));
                     case HORIZONTAL_DRUM -> geometry.length() / 2 + head(d / 4, d / 2, Math.min(height, d - height));
+                    case HORIZONTAL_CYLINDER -> geometry.length() / 2;
                 };
             }
             return new Span((int) Math.round(midpoint - half * pixels), (int) Math.round(midpoint + half * pixels));

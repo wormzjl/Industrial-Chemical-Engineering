@@ -371,8 +371,17 @@ public final class EquipmentServices {
                 carrier = Set.of(Material.STEELWORK);
                 anchor = nearest(surface, new double[] {leg[0] + 1, y, leg[2]}, new double[] {-1, 0, 0}, Set.of(Material.STEELWORK), 1.2);
             }
-            case EXCHANGER, KETTLE, COMPRESSOR, VERTICAL_HEATER, CABIN_HEATER, SHELL_BOILER -> {
+            case EXCHANGER, KETTLE, COMPRESSOR, VERTICAL_HEATER, CABIN_HEATER -> {
                 further = surface.supports(y, false, fit.zones);
+                anchor = further.isEmpty() ? null : further.getFirst();
+            }
+            // A shell boiler's saddles stand under its cladding and reach 0.24 m up its drum: its case hangs on a saddle's web
+            // below the cladding, its top at the saddle's (batch 2026-12-09-boiler-revision, D4: its probes' cable runs down the
+            // saddle; at the standard height no saddle holds it and its own post stood clear of the cladding).
+            case SHELL_BOILER -> {
+                double top = surface.bounds(Set.of(Material.SUPPORT))[4];
+                double low = Double.isFinite(top) ? Math.min(y, top - CASE_HEIGHT / 2 - .01) : y;
+                further = surface.supports(low, false, fit.zones);
                 anchor = further.isEmpty() ? null : further.getFirst();
             }
             case INDUCED_DRAFT_COOLING_TOWER -> {
@@ -787,7 +796,7 @@ public final class EquipmentServices {
                     var line = p.box(-across, across, side * CASE_WIDTH / 2, side * CASE_WIDTH / 2, -across, across);
                     line[axis] = cell[axis];
                     line[axis + 3] = cell[axis + 3];
-                    parts.add(line);
+                    parts.add(collisionBand(line, socket, axis));
                 }
                 // A lead that finds no free cell in reach ends on the structure's own cell, where no cable is laid.
                 if (!reached) return false;
@@ -797,6 +806,28 @@ public final class EquipmentServices {
                     if (overlap(boxes.get(i), part) && touches(low.get(i).positions(), part)) return false;
             return true;
         }
+    }
+
+    /** A cable lead's radius as the laying check sweeps it ({@code LinePlacement.bounds}): 3/32 m, or half the cable. */
+    static final double LEAD_RADIUS = Math.max(3.0 / 32, CableMedium.OUTSIDE / 2);
+
+    /**
+     * Lead box {@code line} (along {@code axis}, through {@code socket}) widened, across the lead, to every centre of the
+     * 1/{@link ShapeRasterizer#SOLID_RESOLUTION} m voxels its tube of {@link #LEAD_RADIUS} reaches. The structure's
+     * collision is that sampling ({@link ShapeRasterizer#solid}): a member whose solid holds a voxel centre fills the whole
+     * voxel, so a lead clearing a member's faces by less than a voxel still meets its collision, and the cable is refused
+     * at that cell (a shell boiler's control cabinet 2.7 cm off its case's data lead).
+     */
+    static double[] collisionBand(double[] line, double[] socket, int axis) {
+        var band = line.clone();
+        double s = ShapeRasterizer.SOLID_RESOLUTION;
+        for (int a = 0; a < 3; a++) {
+            if (a == axis) continue;
+            double lo = Math.floor((socket[a] - LEAD_RADIUS) * s) / s + .5 / s, hi = Math.ceil((socket[a] + LEAD_RADIUS) * s) / s - .5 / s;
+            band[a] = Math.min(band[a], lo);
+            band[a + 3] = Math.max(band[a + 3], hi);
+        }
+        return band;
     }
 
     /**

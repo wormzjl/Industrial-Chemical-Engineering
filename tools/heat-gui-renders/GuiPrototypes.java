@@ -93,14 +93,18 @@ public final class GuiPrototypes {
         else if (only.startsWith("process-equipment-overview-")) all = framed(ProcessEquipmentOverviewRender.sheets());
         else if (only.startsWith("cooling-overview-built")) all = framed(CoolingOverviewRender.sheets());
         else if (only.startsWith("furnace-overview-built")) all = framed(FurnaceOverviewRender.sheets());
+        else if (only.startsWith("boiler-overview-built")) all = framed(BoilerOverviewRender.sheets());
         else if (only.startsWith("equipment-constructor-heater-")) all = heaterConstructors();
         else if (only.startsWith("equipment-constructor-kettle-")) all = kettleConstructors();
         else if (only.startsWith("exchanger-overview")) all = exchangerOverviews();
         else if (only.startsWith("door-removal")) all = framed(DoorRemovalPrototypes.sheets());
         else if (only.startsWith("guide-items")) all = GuideItemsRender.sheets();
+        else if (only.startsWith("feeder")) all = FeederPrototypes.sheets();
         else all = prototypes();
         for (var p : all) {
             if (!p.file().startsWith(only)) continue;
+            // -Dsheets: each sheet's name before its pages, for a report that reads what the pages print.
+            if (System.getProperty("sheets") != null) System.out.println("SHEET	" + p.file());
             var titles = new ArrayList<>(List.of("Light panel (3a)", "Dark panel (3c)"));
             var pages = new ArrayList<>(List.of(render(p, PanelSkin.LIGHT, false), render(p, PanelSkin.DARK, false)));
             if (p.scrolls()) {
@@ -129,6 +133,7 @@ public final class GuiPrototypes {
         out.addAll(framed(ProcessEquipmentOverviewRender.sheets()));
         out.addAll(framed(CoolingOverviewRender.sheets()));
         out.addAll(framed(FurnaceOverviewRender.sheets()));
+        out.addAll(framed(BoilerOverviewRender.sheets()));
         out.addAll(exchangerOverviews());
         out.addAll(OperationPrototypes.wall());
         out.add(titleStrip());
@@ -145,6 +150,7 @@ public final class GuiPrototypes {
         out.addAll(DesalterPrototypes.all());
         out.addAll(OperationPrototypes.reactions());
         out.addAll(pollutionMap());
+        out.addAll(FeederPrototypes.sheets());
         return out;
     }
 
@@ -258,7 +264,9 @@ public final class GuiPrototypes {
         var design = UnitDesign.of(form.kind());
         var outlet = new ConstructorColumn.Outlet(1, 0, STANDING);
         for (var service : EquipmentShape.Service.values()) {
-            var page = ConstructorColumn.design(new ConstructorColumn.Design(form, sizes.diameter(), sizes.length(),
+            // In steam service the tubes follow the shell (batch 2026-12-09-boiler-revision, D1), as the constructor sets them.
+            int tubes = design.fixedProportions(service) ? design.defaultLength(sizes.diameter(), service) : sizes.length();
+            var page = ConstructorColumn.design(new ConstructorColumn.Design(form, sizes.diameter(), tubes,
                     design.defaultSupport(sizes.diameter(), sizes.length()), 0, 0, 0, ProcessUnit.Bank.ONE, null, outlet, 16,
                     com.wormzjl.icheme.science.equipment.TowerBank.ONE, MachineDuty.NONE, com.wormzjl.icheme.science.equipment.ExchangerType.STANDARD,
                     com.wormzjl.icheme.science.equipment.BatchStillOptions.DEFAULT, com.wormzjl.icheme.science.integrity.Metallurgy.CARBON_STEEL,

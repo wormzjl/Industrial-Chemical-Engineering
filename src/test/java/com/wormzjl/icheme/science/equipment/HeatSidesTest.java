@@ -72,6 +72,36 @@ class HeatSidesTest {
         assertNotNull(HeatSides.heatSide(HeatSides.Unit.KETTLE,HeatSides.Side.TUBE,56,0,0,5,null));
     }
     /**
+     * A steam kettle (batch 2026-12-09-boiler-revision, D1 to D3): one dimension, its shell's diameter. Over the seven bundles
+     * the row shows the shells 0.75 to 3.25 m and the tubes follow at 3.1 shells, 3, 4, 5, 7, 8, 9 and 10 m; the stored size
+     * stays the bundle. In reboiler service the kettle keeps its two rows. Its bundle lies on the shell's bottom, its lowest tubes
+     * 0.05 Ds up; in steam service its drum holds the bundle's band (0.05 to 0.675 Ds at 0.324), in reboiler service its pool
+     * keeps its volume.
+     */
+    @Test void aSteamKettleHasOneDimensionAndItsBundleOnTheBottom() {
+        var design=UnitDesign.of(EquipmentShape.Kind.KETTLE);
+        var steam=EquipmentShape.Service.STEAM_GENERATOR;var reboiler=EquipmentShape.Service.REBOILER;
+        var shells=new java.util.ArrayList<String>();var tubes=new java.util.ArrayList<Integer>();
+        for(double bundle:design.sizes()){shells.add(design.sizeText(bundle,steam));tubes.add(design.defaultLength(bundle,steam));
+            assertTrue(design.defaultLength(bundle,steam)>=design.minLength(bundle),"the tubes within the range at "+bundle);}
+        assertEquals(java.util.List.of("0.75","1.25","1.5","2.0","2.5","2.75","3.25"),shells);
+        assertEquals(java.util.List.of(3,4,5,7,8,9,10),tubes);
+        // Steam service from the 1.25 m shell (the main thread's option 2 under the owner's decision D); reboiler from the least.
+        assertEquals(.75,design.minSize(steam));assertEquals("1.25",design.sizeText(design.minSize(steam),steam));
+        assertEquals(.75,design.snap(.5,steam));assertEquals(.75,design.step(.75,-1,steam));assertEquals(1,design.step(.75,1,steam));
+        assertEquals(design.minSize(),design.minSize(reboiler));assertEquals(.5,design.snap(.5,reboiler));
+        assertEquals("kettle_shell",design.sizeRow(steam));assertNull(design.lengthRow(steam));assertTrue(design.fixedProportions(steam));
+        assertEquals("bundle",design.sizeRow(reboiler));assertEquals("tubes",design.lengthRow(reboiler));assertFalse(design.fixedProportions(reboiler));
+        assertEquals(design.defaultLength(1),design.defaultLength(1,reboiler));
+        assertEquals(.05*1.5,HeatSides.kettleBundleBottom(1.5),1e-15);
+        var kettle=EquipmentShape.unit(EquipmentShape.Kind.KETTLE,1,5,EquipmentShape.Heading.NORTH,2);
+        var pool=kettle.fluidGeometry();assertFalse(pool.internals(),"a reboiler's pool keeps its volume");
+        var drum=kettle.withService(steam).fluidGeometry();
+        assertTrue(drum.internals());assertEquals(.075,drum.internalsLow(),1e-12);assertEquals(.075+1.5/1.6,drum.internalsHigh(),1e-12);
+        assertEquals(HeatSides.KETTLE_TUBE_SHARE,drum.internalsShare());
+        assertEquals(drum.capacity(),kettle.withService(steam).volume(),1e-12);assertTrue(drum.capacity()<pool.capacity());
+    }
+    /**
      * Plan section 4: an air cooler's process stream sees air at 25 °C through UA_eff = C (1 − e^(−UA/C)) per m² of bundle
      * face: 2.44 (liquid and condensing: both process films 5000 W/m²K since decision D15, the liquid 2.15 at 2000 before)
      * and 0.43 (gas) kW/K with the fans running; natural draught, a quarter of the air and its film, leaves 0.65, 0.65 and

@@ -57,7 +57,7 @@ To prove a change: read `build/test-results/<task>/` first, since a stored pass 
 
 | Corpus under `src/test/resources/compat/` | Reader | Holds |
 |---|---|---|
-| `fluid/schema-<n>/`, `fluid/schema-<n>-<case>/` | `FluidFactsCompatTest` | The fluid checkpoint of the baseline facts schema (37), and cases of it: `buffers`, `grid` (lines on the grid rack) |
+| `fluid/schema-<n>/`, `fluid/schema-<n>-<case>/` | `FluidFactsCompatTest` | The fluid checkpoint of the baseline facts schema (37), and cases of it: `buffers`, `grid` (lines on the grid rack), and the steam units' `boilers`, `boiler-slot`, `towers`, `internals` (a drum's internals), `relief` (the RELIEF account), `feeder` (a solid fire's slots) ([steam-generation.md](steam-generation.md)) |
 | `equipment/shapes-<n>.snbt`, `repairs-exchanger-types.snbt` | `EquipmentShapeCompatTest` (`equipmentGates`) | Saved shell tags per shape-field revision; the exchanger-type repairs |
 | `layouts/layouts.txt`, `layouts/crossflow-pipes.txt` | `EquipmentLayoutGoldenTest`, `CrossflowEquipmentTest` (`equipmentGates`) | What reference shapes place; the one file a change rewrites, after review |
 | `constructor/designs-<n>.snbt` | `CrossflowEquipmentTest` | Constructor drafts |
@@ -95,7 +95,8 @@ To prove a change: read `build/test-results/<task>/` first, since a stored pass 
 | `ConsoleOpenGameTests`, `PlantSheetGameTests`, `DisplayWallGameTests`, `AlarmBeaconGameTests`, `CompositionSensorGameTests` | A console opens a unit's page; the Flowsheet page's plant sheet; the display wall's record; the alarm beacon; the composition sensor |
 | `AccessoryInstallGameTests` (batch `accessory-item-install`), `AccessoryPipePortGameTests` (`accessory-pipe-ports`), `SocketLeadCleanupGameTests` (`socket-lead-cleanup`) | Inline fittings, a pipe safety valve and gauges installed beside pipes and solid blocks; relief outlets and blanketing inlets anchor and join laid pipes; removal and dismantling detach leads, loaded lead copies follow their sockets |
 | `PipelinePaintGameTests` (`pipeline-paint`, `nozzle-paint`), `RefineryPipePaintGameTests` (`refinery-pipe-paint`) | Paint on selected pipes and a shell, on a pipe a column's flow owns, on each connected nozzle; the generated refinery pipe and its nozzle |
-| `ExchangerChunkGameTests`, `SecondaryNodeBindingGameTests`, `StillFuelGameTests`, `UnloadedWaterIntakeGameTests`, `UnloadedPollutionGameTests` | Unloaded chunks: an exchanger's valve released by a remote edit, a shell side bound alone, a still's fuel, an intake's pool, a blast on unloaded equipment |
+| `ExchangerChunkGameTests`, `SecondaryNodeBindingGameTests`, `StillFuelGameTests`, `UnloadedWaterIntakeGameTests`, `UnloadedPollutionGameTests` | Unloaded chunks: an exchanger's valve released by a remote edit, a shell side bound alone, a still's fuel, an intake's pool, a blast on unloaded equipment; a solid still's item ports and feeder (`StillFuelGameTests` batches `still-feeder`, `still-feeder-menu`) |
+| `ShellBoilerGameTests` (`shell-boiler`, `shell-boiler-ports`), `KettleSteamGameTests` (`kettle-steam`) | A shell boiler registers as a boiler unit and fires, a solid one's item ports its only item faces; a kettle in steam service on its least shell (1.25 m, 4 m tubes) raises steam into a full-bore line ([steam-generation.md](steam-generation.md)) |
 | `CrudeOilGameTests`, `GasIntakeGameTests`, `LiquidHopperGameTests`, `WaterIntakeOutfallGameTests`, `DefaultNameGameTests`, `IntegrityGameTests` | The crude oil fluid; the gas intake; the liquid hopper; the water intake and outfall; default plant tags; breached walls |
 | `GroundPollutionGameTests`, `PollutionBlastGameTests`, `PollutionBreachGameTests`, `PollutionEffectsGameTests`, `PollutionMeterGameTests`, `PollutionMonitorGameTests` | The ground store; ignition and blasts; a blast breaching equipment; the effects pass; the meter; the monitor |
 
@@ -133,4 +134,4 @@ The classes that pin each area, by task (a run takes only what `select` picks):
 - A test that edits a structure cell goes through `EquipmentPermissionChecks`; plain writes are refused by the protection.
 - Benchmark worlds must be fresh: `prepareFluidBenchmark` refuses an existing one.
 
-**Snapshot:** `4abd69d13`, 2026-12-07.
+**Snapshot:** `9a9fd2ca2`, 2026-12-10.

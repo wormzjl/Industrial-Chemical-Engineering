@@ -201,15 +201,16 @@ public final class FluidNetwork {
     }
     /**
      * A boiler unit's set points on its menu's edit form (steam generation batch, WP8; plan 3.3): its delivery pressure and
-     * its drum set, Pa absolute; its blowdown target, kg/kg; its firing limit, 0 to 1 (a kettle's stays as stored).
+     * its drum set, Pa absolute; its blowdown target, kg/kg; whether its burners or heater are on (boiler revision, protocol
+     * {@code icheme-42}; a kettle's stays as stored, on).
      */
-    public record BoilerSets(double delivery,double set,double tds,double limit) {
+    public record BoilerSets(double delivery,double set,double tds,boolean on) {
         public BoilerSets {
-            if(!(delivery>0)||!Double.isFinite(delivery)||!(set>0)||!Double.isFinite(set)||!(tds>0)||!Double.isFinite(tds)||!(limit>=0&&limit<=1))
+            if(!(delivery>0)||!Double.isFinite(delivery)||!(set>0)||!Double.isFinite(set)||!(tds>0)||!Double.isFinite(tds))
                 throw new IllegalArgumentException("Invalid boiler set points");
         }
         /** The set points {@code spec}'s boiler holds stored, or null for a device that is no boiler. */
-        public static BoilerSets of(FluidDeviceSpec spec){var b=spec.boiler();return b==null?null:new BoilerSets(b.delivery(),b.set(),b.tds(),b.limit());}
+        public static BoilerSets of(FluidDeviceSpec spec){var b=spec.boiler();return b==null?null:new BoilerSets(b.delivery(),b.set(),b.tds(),b.on());}
     }
     /**
      * What a menu shows: a static part and a live part as one validated record. The server builds it at a bucket
@@ -631,43 +632,6 @@ public final class FluidNetwork {
     }
 
     /**
-     * The fuel slot is an item handler, as a hopper's is. Move the inventory immediately and publish the result with
-     * the still's next view. The slot wakes the pot's island, which reads the fire at its next slice.
-     */
-    public static void stillFuel(StillFuelPayload payload,ServerPlayer player) {
-        var menu=menu(player,payload.menuId,payload.position,payload.identity,payload.command);
-        if(menu==null)return;
-        FluidWorldAuthority.find(player.server).ifPresent(world->{
-            if(!allowed(world,player,menu,payload.command))return;
-            // Fuel moves between the player's inventory and the slot: only at the equipment (brief 14, 6.1).
-            if(!menu.atEquipment(player)){world.input(menu,payload.command,null,FluidDeviceMenu.AT_EQUIPMENT,null);return;}
-            var cell=player.serverLevel().getBlockEntity(payload.position);
-            var slot=cell instanceof com.wormzjl.icheme.world.level.block.entity.EquipmentShellBlockEntity shell&&shell.fluidIdentity()==payload.identity?shell.fuel():null;
-            if(slot==null){world.input(menu,payload.command,null,"This still has no solid-fuel slot",null);return;}
-            var inventory=player.getInventory();
-            int before=slot.getStackInSlot(0).getCount();
-            if(payload.load) {
-                var held=slot.getStackInSlot(0);
-                for(int pass=0;pass<2;pass++)for(int i=0;i<inventory.items.size();i++) {
-                    var stack=inventory.items.get(i);
-                    if(stack.isEmpty()||pass==0&&(held.isEmpty()||!net.minecraft.world.item.ItemStack.isSameItemSameComponents(stack,held)))continue;
-                    var rest=slot.insertItem(0,stack,false);
-                    if(rest.getCount()!=stack.getCount()){inventory.items.set(i,rest);held=slot.getStackInSlot(0);}
-                    if(held.getCount()>=Math.min(held.getMaxStackSize(),slot.getSlotLimit(0)))break;
-                }
-            } else {
-                var taken=slot.extractItem(0,before,false);
-                if(!taken.isEmpty()&&!inventory.add(taken)&&!taken.isEmpty())slot.insertItem(0,taken,false);
-            }
-            player.inventoryMenu.broadcastChanges();
-            boolean moved=slot.getStackInSlot(0).getCount()!=before;
-            String refusal=moved?null:payload.load?"No compatible fuel can fit in the slot":before==0?"The fuel slot is empty":"The inventory has no room for fuel";
-            String detail=payload.load?"message.icheme.fluid.fuel_loaded":"message.icheme.fluid.fuel_taken";
-            world.input(menu,payload.command,null,refusal,detail);
-        });
-    }
-
-    /**
      * A composition sensor's channels edit from its host's Analyser page (brief 12): checked and committed as
      * {@code InstrumentService.channels} does, its outcome a reply on the device's schedule (a refusal's words name why).
      */
@@ -957,7 +921,7 @@ public final class FluidNetwork {
     private static BoilerSets mergeBoiler(BoilerSets current, BoilerSets baseline, BoilerSets asked) {
         if (asked == null || baseline == null || current == null) return edited(current, baseline, asked);
         return new BoilerSets(edited(current.delivery(), baseline.delivery(), asked.delivery()), edited(current.set(), baseline.set(), asked.set()),
-                edited(current.tds(), baseline.tds(), asked.tds()), edited(current.limit(), baseline.limit(), asked.limit()));
+                edited(current.tds(), baseline.tds(), asked.tds()), asked.on() == baseline.on() ? current.on() : asked.on());
     }
 
     private static HeatUnit.Control mergeHeat(HeatUnit.Control current, HeatUnit.Control baseline, HeatUnit.Control asked) {
@@ -977,7 +941,7 @@ public final class FluidNetwork {
      * Boiler {@code current}'s facts with the form's set points {@code asked} (WP8), each checked against its range: the
      * delivery pressure from {@link FluidDeviceSpec#MIN_RELIEF} to the operating range's top less 0.2 bar, the drum set from
      * the delivery plus 0.2 bar to {@code EquipmentShape.MAX_OPERATING_PRESSURE}, the target from 500 to 5000 mg/kg, the
-     * firing limit 0 to 1 on a fired or electric drum (a kettle's stays as stored).
+     * on/off switch on a fired or electric drum (a kettle's stays as stored).
      */
     /**
      * Tower {@code spec} with the form's blowdown target {@code asked} (WP8 after WP7), kg/kg: from 250 to 5000 mg/kg; the
@@ -1007,8 +971,8 @@ public final class FluidNetwork {
         if(!(asked.tds()>=com.wormzjl.icheme.science.fluid.network.BoilerLaws.TDS_MIN*(1-1e-12)&&asked.tds()<=com.wormzjl.icheme.science.fluid.network.BoilerLaws.TDS_MAX*(1+1e-12)))
             throw new IllegalArgumentException("Dissolved solids target outside 500 to 5000 mg/kg");
         double tds=Math.clamp(asked.tds(),com.wormzjl.icheme.science.fluid.network.BoilerLaws.TDS_MIN,com.wormzjl.icheme.science.fluid.network.BoilerLaws.TDS_MAX);
-        double limit=current.heater().fired()?asked.limit():current.limit();
-        return new FluidDeviceSpec.Boiler(current.area(),current.rating(),current.heater(),asked.delivery(),Math.max(asked.set(),asked.delivery()+gap),tds,limit);
+        boolean on=current.heater().fired()?asked.on():current.on();
+        return new FluidDeviceSpec.Boiler(current.area(),current.rating(),current.heater(),asked.delivery(),Math.max(asked.set(),asked.delivery()+gap),tds,on);
     }
 
     /** Only a fan tower's leaving-water target can be edited. */
@@ -1111,7 +1075,7 @@ public final class FluidNetwork {
                 }
                 // A boiler unit's set points (steam generation batch, WP8; plan 3.3 "Pressures"): the delivery pressure inside the
                 // valves' range, the drum set from it plus 0.2 bar to the operating range's top and below a fitted safety valve's,
-                // the blowdown target inside its range, the firing limit 0 to 1 (a kettle's stays as stored). A change of the
+                // the blowdown target inside its range, the on/off switch (a kettle's stays as stored). A change of the
                 // delivery or the set is a registration revision, which recompiles the ports.
                 if(spec.boiler()!=null&&controls.boiler!=null){
                     spec=spec.withBoiler(boilerSets(spec.boiler(),controls.boiler));
@@ -1461,14 +1425,6 @@ public final class FluidNetwork {
             if(refusal!=null)world.input(menu,payload.command,null,refusal,null);
         });
     }
-    public record StillFuelPayload(int menuId,BlockPos position,long identity,long command,boolean load) implements CustomPacketPayload {
-        public static final Type<StillFuelPayload> TYPE=new Type<>(ResourceLocation.fromNamespaceAndPath(IChemE.MOD_ID,"still_fuel"));
-        public static final StreamCodec<RegistryFriendlyByteBuf,StillFuelPayload> STREAM_CODEC=new StreamCodec<>() {
-            public StillFuelPayload decode(RegistryFriendlyByteBuf b){return new StillFuelPayload(b.readVarInt(),b.readBlockPos(),b.readLong(),b.readVarLong(),b.readBoolean());}
-            public void encode(RegistryFriendlyByteBuf b,StillFuelPayload p){b.writeVarInt(p.menuId);b.writeBlockPos(p.position);b.writeLong(p.identity);b.writeVarLong(p.command);b.writeBoolean(p.load);}
-        };
-        @Override public Type<? extends CustomPacketPayload> type(){return TYPE;}
-    }
     /**
      * Client to server (fluid-22, PROCESS_SOUNDS_REVIEW.md S2 A): the noise watch, sent about once a second while the player
      * hears the plant; the server answers each from the levels it last published ({@link NoiseSources}). A player that
@@ -1646,13 +1602,12 @@ public final class FluidNetwork {
             if(context.player() instanceof ServerPlayer player)FluidWorldAuthority.find(player.server).ifPresent(world->world.watchFlares(player,p.watch,p.unwatch));
         });
         flare.playToClient(FlareState.TYPE,FlareState.STREAM_CODEC,(p,context)->com.wormzjl.icheme.client.fx.state.ProcessStates.accept(p));
-        // still-1 (batch 2026-11-09-batch-distiller, W6): the stills' watch and their fire state, and the page's fuel slot.
+        // still-1 (batch 2026-11-09-batch-distiller, W6): the stills' watch and their fire state (the page's fuel slot moved to the feeder, D8).
         var still=event.registrar(NetworkProtocol.VERSION).executesOn(HandlerThread.MAIN);
         still.playToServer(Watch.STILLS,Watch.codec(Watch.STILLS),(p,context)->{
             if(context.player() instanceof ServerPlayer player)FluidWorldAuthority.find(player.server).ifPresent(world->world.watchStills(player,p.watch,p.unwatch));
         });
         still.playToClient(StillState.TYPE,StillState.STREAM_CODEC,(p,context)->com.wormzjl.icheme.client.fx.state.ProcessStates.accept(p));
-        still.playToServer(StillFuelPayload.TYPE,StillFuelPayload.STREAM_CODEC,(p,context)->{if(context.player() instanceof ServerPlayer player)stillFuel(p,player);});
         var instruments=event.registrar(NetworkProtocol.VERSION).executesOn(HandlerThread.MAIN);
         instruments.playToServer(InstrumentWatch.TYPE,InstrumentWatch.CODEC,(p,c)->{if(c.player() instanceof ServerPlayer player)FluidWorldAuthority.find(player.server).ifPresent(w->w.instruments().watch(player,p.watch,p.unwatch));});
         instruments.playToClient(InstrumentDisplay.TYPE,InstrumentDisplay.CODEC,(p,c)->com.wormzjl.icheme.client.InstrumentRenderer.accept(p));
@@ -1684,8 +1639,6 @@ public final class FluidNetwork {
     public static void sendNoise(ServerPlayer player,NoiseSources sources){PacketDistributor.sendToPlayer(player,sources);}
     /** Client: the noise watch's poll (fluid-22). */
     public static void requestNoise(){PacketDistributor.sendToServer(new NoiseWatch());}
-    /** Client: the open still page's fuel slot: load it from the inventory, or take its stack out (W6). */
-    public static void stillFuel(FluidDeviceMenu menu,long command,boolean load){PacketDistributor.sendToServer(new StillFuelPayload(menu.containerId,menu.position(),menu.identity(),command,load));}
     /** Client: asks the server to watch and to stop watching drivers by their origins (W3). */
     public static void requestDrivers(List<BlockPos> watch,List<BlockPos> unwatch){if(!watch.isEmpty()||!unwatch.isEmpty())PacketDistributor.sendToServer(new DriverWatch(watch,unwatch));}
     public static void sendInstrument(ServerPlayer player,InstrumentTarget target,Instrument.Sample sample,long tick){PacketDistributor.sendToPlayer(player,new InstrumentDisplay(target,sample,tick));}

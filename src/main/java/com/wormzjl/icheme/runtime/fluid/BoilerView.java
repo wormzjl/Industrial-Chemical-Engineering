@@ -39,7 +39,7 @@ public final class BoilerView {
         if (b == null) return null;
         var geometry = spec.geometry();
         double height = geometry.height();
-        double levelSet = reading != null && reading.levelVolume() > 0 ? geometry.heightAt(reading.levelVolume()) : BoilerLaws.LEVEL_SHARE * height;
+        double levelSet = geometry.heightAt(reading != null && reading.levelVolume() > 0 ? reading.levelVolume() : BoilerLaws.level(geometry));
         boolean fired = b.heater().fired();
         Double pressure = null, temperature = null, level = null, steam = null, feed = null, blowdown = null, firing = null, tds = null, hardness = null, metal = null;
         if (reading != null) {
@@ -58,9 +58,11 @@ public final class BoilerView {
         double resistance = BoilerLaws.resistance(scale, b.area());
         var alarms = reading == null ? List.<String>of()
                 : reading.alarms().stream().sorted().map(Enum::name).toList();
-        return new FluidView.Boiler(b.heater().name(), b.delivery(), b.set(), b.high(), b.tds(), b.limit(), height, levelSet,
+        return new FluidView.Boiler(b.heater().name(), b.delivery(), b.set(), b.high(), b.tds(), b.on(), height, levelSet,
                 pressure, temperature, level, steam, feed, blowdown, firing, tds, hardness, metal,
-                scale, scale / b.area(), resistance, alarms, held, inventory(reading, contents, water), supply);
+                scale, scale / b.area(), resistance, alarms, held, inventory(reading, contents, water), supply,
+                // A fitted safety valve's flow at the last cycle (D4), none without a valve.
+                spec.relief() > 0 && reading != null ? finite(reading.relief()) : null);
     }
 
     /** The drum's {@code contents} split by {@code reading}'s closure; null before the first cycle or with no contents. */

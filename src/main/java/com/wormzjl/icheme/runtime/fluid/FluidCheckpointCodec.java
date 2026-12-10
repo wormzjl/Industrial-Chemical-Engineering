@@ -558,6 +558,8 @@ public final class FluidCheckpointCodec {
         if(!sameTopology){w.truncate(flag);w.u8(3);topology(w,other);state(w,other,axis);return;}
         var state=new Writer();state.append(w,stateStart,end);w.truncate(flag);w.u8(2);w.append(state,0,state.size());
     }
+    // An island node's geometry. A vessel with internals (batch 2026-12-09-boiler-revision, D3: a shell boiler's or a steam
+    // kettle's drum) is a cut boiler unit, never an island node, so the state carries none; the facts do.
     private static void geometry(Writer w,com.wormzjl.icheme.science.fluid.network.VesselGeometry g){w.text(g.form().name());w.f64(g.capacity());w.f64(g.height());w.f64(g.diameter());w.f64(g.length());w.f64(g.bootDiameter());w.f64(g.bootLength());w.bool(g.demister());}
     /** A kettle's pool (format 28, W7): absent, or its facts and slice inputs. */
     private static void transfer(Writer w,com.wormzjl.icheme.science.fluid.network.TowerTransfer.Result t){

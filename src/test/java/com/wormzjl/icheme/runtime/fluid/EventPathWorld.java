@@ -90,8 +90,9 @@ class EventPathWorld {
             public boolean acceptsRecovery(UUID player){return true;}
             // W3b option A: a running column's outlet names its compounds and Water (as FluidWorldAuthority's host does).
             public Set<String> portCompounds(long port,java.util.function.LongFunction<WorldTopologyLedger.Registration> registration) {
-                if(UnitPorts.slot(port)>=0) {
-                    var unit=registration.apply(UnitPorts.device(port));
+                // A cut unit's port or a boiler's safety outlet (D4), by its unit's kind (as FluidWorldAuthority's host does).
+                if(UnitPorts.owner(port)!=0) {
+                    var unit=registration.apply(UnitPorts.owner(port));
                     if(BoilerCut.cut(unit))return boilers==null?Set.of():boilers.compoundsOf(port);
                     if(DesalterCut.cut(unit))return cut==null?Set.of():cut.compoundsOf(port);
                     return Set.of();

@@ -98,7 +98,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
             var request=pending.get(reply.command());
             if(request==null||reply.state()==com.wormzjl.icheme.runtime.fluid.FluidPresentation.ReplyState.QUEUED)continue;
             pending.remove(reply.command());
-            if(request.action().startsWith("still_fuel."))rebuildNext=true;
+            if(request.action().startsWith("boiler_switch."))rebuildNext=true;
             if(request.action().equals("analyser.apply")){analyser.answered();rebuildNext=true;}
             var draft=request.draft();
             if(draft!=null&&draft.latest==reply.command()&&draft.version==request.version()
@@ -152,6 +152,14 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     private ProcessOverviewData processOverview;
     private ProcessOverviewData.Overview processModel;
     private ProcessEquipmentFigure.Layout processFigureLayout;
+    /**
+     * A shell boiler's or a steam kettle's figure (batch 2026-12-09-boiler-revision, D5): drawn on its boiler page in place of the
+     * process figure, which still serves a kettle's tube side; its sources are the drum's inventory and its shell nozzles.
+     */
+    private BoilerOverviewData boilerOverview;
+    private BoilerOverviewData.Overview boilerModel;
+    private com.wormzjl.icheme.client.gui.common.BoilerFigure.Layout boilerFigureLayout;
+    private com.wormzjl.icheme.client.gui.common.BoilerFigure.Input drawnBoiler;
     private boolean hasPerformance;
     private HeatUnit.Control acceptedTrim;
     private boolean trimAutomatic;
@@ -188,6 +196,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         if (furnace()) return FurnaceOverview.layout(imageWidth, imageHeight);
         if (coolingOverview != null) return CoolingOverview.layout(imageWidth, imageHeight);
         if (processOverview != null && processOverview.isRotating()) return RotatingOverview.layout(imageWidth, imageHeight);
+        if (boilerFigure()) return VesselOverview.boiler(imageWidth, imageHeight);
         return boundaryKind == null ? VesselOverview.layout(imageWidth, imageHeight) : BoundaryOverview.layout(imageWidth, imageHeight);
     }
     private boolean overviewReadingsShown() { return !overviewLayout().compact() || overviewShowReadings; }
@@ -321,6 +330,8 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
                 ? new VesselOverviewData(vessel, FluidDeviceScreen::tr, FluidDeviceScreen::assemblyText) : null;
         boundaryKind = BoundaryOverviewData.kind(block, vessel);
         if (vessel != null) processOverview = ProcessOverviewData.of(vessel, position);
+        if (vessel != null && BoilerOverviewData.supports(vessel.shape()))
+            boilerOverview = new BoilerOverviewData(vessel.shape(), vessel.origin().getX(), vessel.origin().getY(), vessel.origin().getZ());
         else if (block instanceof FluidDeviceBlock device) {
             var kind = FluidDeviceBlock.hasPump(state) ? TopologyCompiler.Kind.PUMP
                     : FluidDeviceBlock.hasCompressor(state) ? TopologyCompiler.Kind.COMPRESSOR
@@ -474,9 +485,9 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
             if(!s.fuel().isEmpty()){var id=net.minecraft.resources.ResourceLocation.tryParse(s.fuel());
                 var known=id==null?null:net.minecraft.core.registries.BuiltInRegistries.ITEM.getOptional(id).orElse(null);
                 item=known==null?s.fuel():new net.minecraft.world.item.ItemStack(known).getHoverName().getString();}
-            // The fire left: the slot's heat and the burning item's, at the heat it fires now over its efficiency.
-            double heat=s.fuelCount()*s.fuelEnergy()+s.burning(),draw=s.heat()/com.wormzjl.icheme.science.plant.still.BatchStill.Heater.SOLID.efficiency();
-            fuel=new StillDoor.Fuel(item,Integer.toString(s.fuelCount()),draw>0?value(heat/draw/60):"—",value(heat/1e9),pending.values().stream().anyMatch(p->p.action().equals("still_fuel.load")));
+            // The fire left: the fuel slots' heat and the burning item's, at the heat it fires now over its efficiency.
+            double heat=s.fuelStock()+s.burning(),draw=s.heat()/com.wormzjl.icheme.science.plant.still.BatchStill.Heater.SOLID.efficiency();
+            fuel=new StillDoor.Fuel(item,Integer.toString(s.fuelCount()),draw>0?value(heat/draw/3600):"—",value(heat/1e9));
         }
         return new StillDoor.Input(heater,canEdit(),stillDrafts.firing,s.stages()>0&&s.condenser(),stillDrafts.open,heldFiring,heldReflux,fuel);
     }
@@ -631,7 +642,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         // A boiler's page arriving, a controller's hold on one of its set points coming or going (WP8), or the item in a solid
         // boiler's slot changing, adds, takes or renames rows.
         var boiler=boilerPage();var boilerHold=boiler==null?null:boiler.held();
-        String boilerShown=boiler==null?"":"boiler/"+(boilerHold!=null&&boilerHold.pressure()!=null)+"/"+(boilerHold!=null&&boilerHold.tds()!=null)+"/"+(boilerHold!=null&&boilerHold.limit()!=null)+"/"+(boiler.supply()==null?"":boiler.supply().fuel());
+        String boilerShown=boiler==null?"":"boiler/"+(boilerHold!=null&&boilerHold.pressure()!=null)+"/"+(boilerHold!=null&&boilerHold.tds()!=null)+"/"+boiler.on()+"/"+boilerSwitching()+"/"+(boiler.supply()==null?"":boiler.supply().fuel());
         if(!boilerShown.equals(boilerHeldShown)){boilerHeldShown=boilerShown;rebuildNext=true;}
         // The valve's Sensor group follows both the direct choices and the controller's linked input.
         if(data!=sensorsData){
@@ -663,7 +674,6 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
             fields.put(BoilerColumn.DELIVERY,new NumericDraft(c.boiler().delivery(),pressureUnit));
             fields.put(BoilerColumn.SET,new NumericDraft(c.boiler().set(),pressureUnit));
             fields.put(BoilerColumn.TDS,new NumericDraft(BoilerColumn.milligrams(c.boiler().tds())));
-            fields.put(BoilerColumn.LIMIT,new NumericDraft(100*c.boiler().limit()));
         }
         fields.put("volumeFlow",new NumericDraft(c.volumeFlow(),flowRateUnit));fields.put("maximumAddedPressure",new NumericDraft(c.maximumAddedPressure(),pressureUnit));
         if(c.tower()!=null&&c.tower().draft()==CoolingTower.Draft.INDUCED){
@@ -779,6 +789,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         furnaceModel = null;
         exchangerModel = null;
         processModel = null;
+        boilerModel = null;
         overviewCards = null;
         vesselFigureLayout = null;
         boundaryFigureLayout = null;
@@ -786,6 +797,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         furnaceFigureLayout = null;
         exchangerFigureLayout = null;
         processFigureLayout = null;
+        boilerFigureLayout = null;
         shownRows = null;
         placedRows = null;
         door.view().shown(true);
@@ -1183,6 +1195,9 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         var firing = furnace() ? FurnaceStatus.read(view, data.controls().power() == FluidNetwork.Power.ON,
                 temperatureUnit, FluidDeviceScreen::tr) : null;
         if (firing != null) words = firing.text();
+        // A fired or electric drum switched off says so (batch 2026-12-09-boiler-revision), the engine's line still on hover.
+        var boilerOff = boilerPage() == null ? null : com.wormzjl.icheme.client.gui.common.BoilerColumn.status(boilerPage(), status, FluidDeviceScreen::tr);
+        if (boilerOff != null) words = boilerOff;
         boolean trimWarning = false;
         if (equipmentOverviewPage() && exchanger()) {
             var fitted = exchangerOverview.fittedSide(heat());
@@ -1266,6 +1281,15 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
                 updateSampleCards(furnaceModel.sources());
             }
             return furnaceModel.sources();
+        }
+        if (boilerFigure()) {
+            if (boilerModel == null || newView) {
+                if (data != null) vesselInventoryDense = dense(metersFor(data, null));
+                boilerModel = boilerOverview.view(view, data == null ? 0 : data.controls().relief(), boilerUnits(),
+                        FluidDeviceScreen::tr, FluidDeviceScreen::assemblyText);
+                updateSampleCards(boilerModel.sources());
+            }
+            return boilerModel.sources();
         }
         if (processOverview != null) {
             if (processModel == null || newView) {
@@ -1383,6 +1407,8 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
             renderCoolingFigure(canvas, source, measure);
         } else if (furnaceModel != null) {
             renderFurnaceFigure(canvas, source);
+        } else if (boilerModel != null && boilerFigure()) {
+            renderBoilerFigure(canvas, source);
         } else if (processModel != null) {
             if (overviewFigureGlass == null) processFigureLayout = null;
             else {
@@ -1551,6 +1577,21 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         if (!tip.isEmpty()) hovered = String.join("\n", tip);
     }
 
+    private void renderBoilerFigure(GuiCanvas canvas, @Nullable OverviewSample source) {
+        if (overviewFigureGlass == null) {
+            boilerFigureLayout = null;
+            return;
+        }
+        var input = boilerModel.figure();
+        if (boilerFigureLayout == null || drawnBoiler != input || !boilerFigureLayout.area().equals(overviewFigureGlass)) {
+            boilerFigureLayout = com.wormzjl.icheme.client.gui.common.BoilerFigure.layout(overviewFigureGlass, input, canvas.measure());
+            drawnBoiler = input;
+        }
+        com.wormzjl.icheme.client.gui.common.BoilerFigure.draw(canvas, boilerFigureLayout, source == null ? null : source.nozzle());
+        var tip = boilerFigureLayout.tip(hoverX, hoverY);
+        if (!tip.isEmpty()) hovered = String.join("\n", tip);
+    }
+
     private String overviewComponentName(String id) {
         return materialName(MaterialRuntime.active().name(id), InformationDetail.NORMAL);
     }
@@ -1585,6 +1626,10 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         }
         if (furnaceModel != null) {
             var connection = furnaceFigureLayout == null ? null : furnaceFigureLayout.hit(x, y);
+            return connection != null && showConnection(overviewSources(), connection);
+        }
+        if (boilerModel != null && boilerFigure()) {
+            var connection = boilerFigureLayout == null ? null : boilerFigureLayout.hit(x, y);
             return connection != null && showConnection(overviewSources(), connection);
         }
         if (processModel != null) {
@@ -1662,9 +1707,11 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     /** A boiler's set points as published (WP8), or null for a device that is no boiler. */
     private @Nullable FluidNetwork.BoilerSets boilerSets(){var data=menu.clientData();return data==null?null:data.controls().boiler();}
     /** The boiler's pane: its Controls and Readings (BoilerColumn), then its relief valve and its wall's Corrosion. */
-    private List<Column.Row> boilerRows(){
-        var data=menu.clientData();var page=boilerPage();
-        var units=new BoilerColumn.Units(){
+    /** Whether the Overview draws the boiler figure: a shell boiler always; a kettle in steam service on its shell, which has the boiler page. */
+    private boolean boilerFigure(){return boilerOverview!=null&&(equipmentKind==EquipmentShape.Kind.SHELL_BOILER||boilerPage()!=null);}
+    /** The boiler's pane and figure write their values in the player's units. */
+    private BoilerColumn.Units boilerUnits(){
+        return new BoilerColumn.Units(){
             public String pressure(double pascals){return pressureUnit.number(pascals);}
             public String pressureSymbol(){return pressureUnit.symbol();}
             public String temperature(double kelvin){return temperatureValue(kelvin);}
@@ -1676,8 +1723,10 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
                 var known=key==null?null:net.minecraft.core.registries.BuiltInRegistries.ITEM.getOptional(key).orElse(null);
                 return known==null?id:new net.minecraft.world.item.ItemStack(known).getHoverName().getString();}
         };
-        boolean loadPending=pending.values().stream().anyMatch(p->p.action().equals("still_fuel.load"));
-        var rows=new ArrayList<Column.Row>(BoilerColumn.rows(page,canEdit()&&boilerSets()!=null,loadPending,units,FluidDeviceScreen::tr));
+    }
+    private List<Column.Row> boilerRows(){
+        var data=menu.clientData();var page=boilerPage();var units=boilerUnits();
+        var rows=new ArrayList<Column.Row>(BoilerColumn.rows(page,canEdit()&&boilerSets()!=null,boilerSwitching(),relief()&&data.controls().relief()>0,units,FluidDeviceScreen::tr));
         rows.addAll(VesselOverview.accessories(canEdit(),blanket()?data.controls().blanket():null,relief()?data.controls().relief():null,data.view().relief(),pressureUnit,flowRateUnit,FluidDeviceScreen::tr));
         var wall=deviceMeters().wall(FluidDeviceScreen::assemblyText);
         if(wall!=null)rows.add(DeviceColumn.integrity(wall,FluidDeviceScreen::tr));
@@ -1700,8 +1749,25 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     private @Nullable FluidNetwork.BoilerSets boilerForm(){
         var s=boilerSets();if(s==null)return null;
         double tds=fields.get(BoilerColumn.TDS).value()/1e6;if(Math.abs(tds-s.tds())<=1e-12)tds=s.tds();
-        double limit=fields.get(BoilerColumn.LIMIT).value()/100;if(Math.abs(limit-s.limit())<=1e-12)limit=s.limit();
-        return new FluidNetwork.BoilerSets(fields.get(BoilerColumn.DELIVERY).si(),fields.get(BoilerColumn.SET).si(),tds,limit);
+        return new FluidNetwork.BoilerSets(fields.get(BoilerColumn.DELIVERY).si(),fields.get(BoilerColumn.SET).si(),tds,s.on());
+    }
+    /** The state the latest queued switch of the boiler asks (boiler revision), or null while none is queued. */
+    private @Nullable Boolean boilerSwitching(){
+        long latest=Long.MIN_VALUE;Boolean asked=null;
+        for(var e:pending.entrySet())if(e.getValue().action().startsWith("boiler_switch.")&&e.getKey()>latest){latest=e.getKey();asked=e.getValue().action().endsWith(".on");}
+        return asked;
+    }
+    /**
+     * The boiler's On or Off key (boiler revision, the owner: "add a on/off switch"): sent at once as the accepted form with
+     * only the switch changed, a queued edit shown as pending until the engine's reply; the other set points stay as they are.
+     */
+    private void boilerSwitch(boolean on){
+        var data=menu.clientData();var accepted=data==null?null:data.controls();
+        if(!canEdit()||accepted==null||accepted.boiler()==null)return;
+        var b=accepted.boiler();
+        var form=accepted.withBoiler(new FluidNetwork.BoilerSets(b.delivery(),b.set(),b.tds(),on));
+        submit(on?"boiler_switch.on":"boiler_switch.off",null,command->FluidNetwork.sendEdit(menu,revision,command,form));
+        rebuild();
     }
     /** A desalter's set points as published (D3), or null for a device without its controls. */
     private @Nullable FluidNetwork.DesalterSets desalterSets(){var data=menu.clientData();return data==null?null:data.controls().desalter();}
@@ -2191,12 +2257,9 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         if(action.startsWith("side:"))FluidNetwork.openPartner(menu);
         else if(action.equals("open_driver"))com.wormzjl.icheme.network.MachineNetwork.openDriver(menu.containerId,menu.position(),menu.identity());
         else if(action.equals("recover"))submit("recover",null,command->FluidNetwork.recoverSolids(menu,revision,command));
-        // A solid still's fuel slot (W6): an item move, sent at once; the page's next bucket shows the slot.
-        else if(action.equals("still_fuel:load")||action.equals("still_fuel:unload")){
-            boolean load=action.endsWith(":load");
-            submit(load?"still_fuel.load":"still_fuel.unload",null,command->FluidNetwork.stillFuel(menu,command,load));
-            rebuild();
-        }
+        // A solid fire's Fuel group (D8): the feeder's own screen replaces the page; its slots move items at once.
+        else if(action.equals(StillDoor.OPEN_FEEDER))com.wormzjl.icheme.network.FeederNetwork.open(menu.containerId);
+        else if(action.equals(BoilerColumn.ON)||action.equals(BoilerColumn.OFF))boilerSwitch(action.equals(BoilerColumn.ON));
         // A control valve's Sensor group (ValveSignal): a draft until Apply.
         else if(action.startsWith(DeviceColumn.SENSOR_KEY)){selectSensor(action);generalDraft.change();rebuild();}
         else{

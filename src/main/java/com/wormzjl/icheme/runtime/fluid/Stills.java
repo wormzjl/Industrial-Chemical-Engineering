@@ -97,8 +97,14 @@ public final class Stills implements IslandCoordinator.Ports {
     private double holdSeconds(){return HOLD_CYCLES*coordinator.time().seconds(CYCLE_TICKS);}
     private double refillSeconds(){return REFILL_CYCLES*coordinator.time().seconds(CYCLE_TICKS);}
 
-    /** A still's fuel: the heat (J) of one item taken from its slot, 0 when it is empty or its block is not loaded. */
-    public interface Fuel {double take(long pot);}
+    /**
+     * A still's fuel: the heat (J) of one item taken from its slots, 0 when they are empty or the take is refused; and whether
+     * the next take is refused for its ash (batch 2026-12-09-boiler-revision D7: the pit cannot hold its ash items).
+     */
+    public interface Fuel {
+        double take(long pot);
+        default boolean blocked(long pot){return false;}
+    }
     /**
      * A still's column solve submitted to the worker: false when it was not accepted (the service at capacity); the still
      * then holds the job and asks again at each decision point until it is (R-ST3).
@@ -277,10 +283,12 @@ public final class Stills implements IslandCoordinator.Ports {
         // fire lights (no span that asked fuel is a fence old yet: a start, a load, a fire waiting for its column's first
         // answer, which asks no fuel, fuelTarget) nothing is missing: the pot waits for the fire, with no alarm.
         boolean waits=waits(u,r);
-        if(asked>0&&(u.heater()==BatchStill.Heater.LIQUID?missingAt(r,fence):!(available>0)))alarms|=u.heater()==BatchStill.Heater.ELECTRIC?0:BatchStill.Status.NO_FUEL.bit();
+        // A solid fire out of heat whose next item the ash pit cannot take is ASH_FULL, not NO_FUEL (D7).
+        if(asked>0&&(u.heater()==BatchStill.Heater.LIQUID?missingAt(r,fence):!(available>0)))
+            alarms|=u.heater()==BatchStill.Heater.ELECTRIC?0:u.heater()==BatchStill.Heater.SOLID&&fuel.blocked(u.id())?BatchStill.Status.ASH_FULL.bit():BatchStill.Status.NO_FUEL.bit();
         if(s.temperature()>=BatchStill.OVERHEAT)alarms|=BatchStill.Status.OVERHEAT.bit();
         if(liquid<=BatchStill.DRY_SHARE*volume)alarms|=BatchStill.Status.BOIL_DRY.bit();
-        r.asked=asked>=NO_HEAT&&(alarms&(CUT|BatchStill.Status.NO_FUEL.bit()))==0;
+        r.asked=asked>=NO_HEAT&&(alarms&(CUT|BatchStill.Status.NO_FUEL.bit()|BatchStill.Status.ASH_FULL.bit()))==0;
         double heat=waits||(alarms&CUT)!=0?0:asked*available;
         // A column floods past its F-factor: the firing is held at the flood boil-up.
         if(design.stages()>0&&r.fPerWatt>0&&heat*r.fPerWatt>BatchStill.FLOOD_F_FACTOR){heat=BatchStill.FLOOD_F_FACTOR/r.fPerWatt;alarms|=BatchStill.Status.FLOODING.bit();}
@@ -788,7 +796,7 @@ public final class Stills implements IslandCoordinator.Ports {
         r.status=primary;r.alarms=alarms;
         if(u.condenser()&&r.condensed<1)r.alarms|=BatchStill.Status.COOLING_LIMITED.bit();
     }
-    /** Still {@code pot}'s alarms, in their order: NO POWER for an electric still out of power, NO FUEL for a fired one. */
+    /** Still {@code pot}'s alarms, in their order: NO POWER for an electric still out of power, NO FUEL for a fired one, ASH FULL for a solid one whose pit is full. */
     public List<EquipmentAlarm> alarms(long pot) {
         var u=topology.still(pot);var r=runs.get(pot);if(u==null||r==null)return List.of();
         var out=new ArrayList<EquipmentAlarm>();
@@ -797,6 +805,7 @@ public final class Stills implements IslandCoordinator.Ports {
         if((r.alarms&BatchStill.Status.BOIL_DRY.bit())!=0)out.add(EquipmentAlarm.BOIL_DRY);
         if((r.alarms&BatchStill.Status.FLOODING.bit())!=0)out.add(EquipmentAlarm.FLOODING);
         if((r.alarms&BatchStill.Status.COOLING_LIMITED.bit())!=0)out.add(EquipmentAlarm.COOLING_LIMITED);
+        if((r.alarms&BatchStill.Status.ASH_FULL.bit())!=0)out.add(EquipmentAlarm.ASH_FULL);
         return out;
     }
     /** Still {@code pot} as its page shows it (cached), or null for none. */

@@ -4,6 +4,7 @@ import com.wormzjl.icheme.science.control.Dimension;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
+import java.util.Set;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -80,8 +81,6 @@ public record ControlOutput(UUID id, long host, Kind kind, int index) {
         BOILER_PRESSURE(Dimension.PRESSURE),
         /** A boiler's blowdown target, the dissolved salts its drum water holds, kg/kg (500 to 5000 mg/kg). */
         BOILER_TDS(Dimension.FRACTION),
-        /** A fired or electric boiler's firing limit, 0 to 1 (0 off). */
-        BOILER_LIMIT(Dimension.FRACTION),
         /** A cooling tower's blowdown target, the dissolved salts its basin holds, kg/kg. */
         TOWER_TDS(Dimension.FRACTION);
 
@@ -126,7 +125,7 @@ public record ControlOutput(UUID id, long host, Kind kind, int index) {
         public boolean setpoint() {
             return column() || switch (this) {
                 case CONVERTER_RUN, CONVERTER_RATE, DESALTER_PRESSURE, DESALTER_INTERFACE, DESALTER_FEED, DESALTER_RATIO,
-                     BOILER_PRESSURE, BOILER_TDS, BOILER_LIMIT, TOWER_TDS -> true;
+                     BOILER_PRESSURE, BOILER_TDS, TOWER_TDS -> true;
                 default -> false;
             };
         }
@@ -144,6 +143,13 @@ public record ControlOutput(UUID id, long host, Kind kind, int index) {
     }
 
     /** Host {@code host}'s handle of kind {@code kind}, with no index. */
+    /**
+     * Kinds a saved link may still name that no longer exist (batch 2026-12-09-boiler-revision: a boiler's firing limit, replaced
+     * by its burners' on/off switch). A saved program's handle or a controller's hand value of one is dropped on load, logged
+     * with its equipment; it never refuses the store.
+     */
+    public static final Set<String> RETIRED = Set.of("BOILER_LIMIT");
+
     public static ControlOutput of(long host, Kind kind) {
         return of(host, kind, 0);
     }

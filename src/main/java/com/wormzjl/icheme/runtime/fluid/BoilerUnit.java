@@ -8,14 +8,16 @@ import java.util.*;
  * A boiler unit (steam generation batch, plan section 3.3 and 8a WP3 step 2; on {@link DesalterUnit}'s pattern): a fact, keyed
  * by the boiler's identity. One account per nozzle, in {@link BoilerCut.Nozzle} order: the fluid that left an island at the
  * nozzle and has not yet entered the drum (an inlet), or that left the drum and has not yet entered the next island (an
- * outlet). Then the drum's contents: its water (liquid and vapour together) on the world list, its internal energy on the
+ * outlet); the fifth, RELIEF (batch 2026-12-09-boiler-revision, D4), the steam a fitted safety valve relieved that its outlet
+ * pipe has not yet taken. Then the drum's contents: its water (liquid and vapour together) on the world list, its internal energy on the
  * network's datum, its inert solids and its tags by id. Then {@code scaleKg}, the {@code hardness} on its heated wall, a
  * holding of the unit counted in the world's tag totals; and {@code heatLeft}, J, the heat a solid heater's burning item has
- * still to give (0 for every other heater). {@code fuelStack} (WP4): a solid heater's slot, its item stack as SNBT ("" for an
- * empty slot), null where the engine owns none (every other heater, and a unit saved before the field). {@code state}: the cycle's engine state, saved apart from the facts and dropped
+ * still to give (0 for every other heater). {@code slots} (WP4; batch 2026-12-09-boiler-revision D7): a solid heater's item
+ * slots ({@link ItemSlots}: three fuel slots, the first the saved {@code fuelStack}, two ash slots and the pit's ash under one
+ * item), null where the engine owns none (every other heater, and a unit saved before the field). {@code state}: the cycle's engine state, saved apart from the facts and dropped
  * on any mismatch; null for none.
  */
-public record BoilerUnit(long id,List<DesalterUnit.Held> accounts,DesalterUnit.Held contents,double scaleKg,double heatLeft,String fuelStack,State state) {
+public record BoilerUnit(long id,List<DesalterUnit.Held> accounts,DesalterUnit.Held contents,double scaleKg,double heatLeft,ItemSlots slots,State state) {
     /**
      * The cycle's engine state: the next cycle's tick; the level's and the dissolved salts' last samples; the plans in force
      * (the feed's target, kg/s; the firing, W; the fuel's target, kg/s); the last cycle's credits' and takes' enthalpy over the
@@ -49,13 +51,15 @@ public record BoilerUnit(long id,List<DesalterUnit.Held> accounts,DesalterUnit.H
         var list=new ArrayList<DesalterUnit.Held>();for(var ignored:BoilerCut.Nozzle.values())list.add(DesalterUnit.Held.empty(components));
         return new BoilerUnit(id,list,DesalterUnit.Held.empty(components),0,0,null,null);
     }
+    /** The first fuel slot's stack as SNBT ("" empty), null where the unit has no slots. */
+    String fuelStack(){return slots==null?null:slots.first();}
     DesalterUnit.Held held(BoilerCut.Nozzle nozzle){return accounts.get(nozzle.ordinal());}
-    BoilerUnit with(BoilerCut.Nozzle nozzle,DesalterUnit.Held held){var list=new ArrayList<>(accounts);list.set(nozzle.ordinal(),held);return new BoilerUnit(id,list,contents,scaleKg,heatLeft,fuelStack,state);}
-    BoilerUnit withContents(DesalterUnit.Held value){return new BoilerUnit(id,accounts,value,scaleKg,heatLeft,fuelStack,state);}
-    BoilerUnit withScale(double value){return new BoilerUnit(id,accounts,contents,value,heatLeft,fuelStack,state);}
-    BoilerUnit withHeatLeft(double value){return new BoilerUnit(id,accounts,contents,scaleKg,value,fuelStack,state);}
-    BoilerUnit withFuelStack(String value){return new BoilerUnit(id,accounts,contents,scaleKg,heatLeft,value,state);}
-    BoilerUnit withState(State value){return new BoilerUnit(id,accounts,contents,scaleKg,heatLeft,fuelStack,value);}
+    BoilerUnit with(BoilerCut.Nozzle nozzle,DesalterUnit.Held held){var list=new ArrayList<>(accounts);list.set(nozzle.ordinal(),held);return new BoilerUnit(id,list,contents,scaleKg,heatLeft,slots,state);}
+    BoilerUnit withContents(DesalterUnit.Held value){return new BoilerUnit(id,accounts,value,scaleKg,heatLeft,slots,state);}
+    BoilerUnit withScale(double value){return new BoilerUnit(id,accounts,contents,value,heatLeft,slots,state);}
+    BoilerUnit withHeatLeft(double value){return new BoilerUnit(id,accounts,contents,scaleKg,value,slots,state);}
+    public BoilerUnit withSlots(ItemSlots value){return new BoilerUnit(id,accounts,contents,scaleKg,heatLeft,value,state);}
+    BoilerUnit withState(State value){return new BoilerUnit(id,accounts,contents,scaleKg,heatLeft,slots,value);}
     /** The accounts and the contents: every place the unit holds material, for the world's totals (the scale apart). */
     List<DesalterUnit.Held> holdings(){var all=new ArrayList<>(accounts);all.add(contents);return all;}
 }

@@ -31,6 +31,11 @@ public final class UnitPorts {
     public static long reliefPort(long device){return RELIEF_BASE+device;}
     /** The unit owning this safety outlet boundary, or zero for another node. */
     public static long reliefOwner(long node){return node>RELIEF_BASE&&node<RELIEF_BASE/2?node-RELIEF_BASE:0;}
+    /**
+     * The unit's side of its safety outlet (batch 2026-12-09-boiler-revision, D4): no node, as a nozzle's unit side; its
+     * identity keys what an outlet plan took (a boiler's RELIEF account), in a range of its own below the outlets'.
+     */
+    public static long reliefNear(long device){return RELIEF_BASE/2+device;}
     /** The unit whose process port or safety outlet {@code node} is, or zero for another node. */
     public static long owner(long node){long d=device(node);return d!=0?d:reliefOwner(node);}
 }

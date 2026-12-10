@@ -192,7 +192,8 @@ final class BlockSizing {
             // A kettle in steam service boils its drum's water on the pumparound's heat (steam generation batch, plan section 3.5);
             // an exchanger cools it with the sheet's stream or tower water.
             var load = pumparound.kettle() ? kettle(thermo, basis, scratch, hot, cooled, pumparound.steamPressure()) : sizing.water(id, ColumnUnit.pumparoundIn(pumparound), ColumnUnit.pumparoundOut(pumparound), hot, cooled);
-            var cooler = exchanger(counted(entries.unit(member(id, PumparoundMember.name(pumparound.id(), PumparoundMember.COOLER))), counts.cooler(i)), load);
+            var coolerEntry = counted(entries.unit(member(id, PumparoundMember.name(pumparound.id(), PumparoundMember.COOLER))), counts.cooler(i));
+            var cooler = pumparound.kettle() ? steamKettle(coolerEntry, load) : exchanger(coolerEntry, load);
             if (pumparound.kettle()) cooler = kettleRows(cooler, hot, cooled, thermo.model().saturationTemperature(pumparound.steamPressure()));
             out.put(member(id, PumparoundMember.name(pumparound.id(), PumparoundMember.COOLER)), cooler);
             var drawLine = memberLine(member(id, PumparoundMember.name(pumparound.id(), "draw")), hot, new Service.Ends(true, true), block.nozzle(EquipmentShape.Role.PUMPAROUND_DRAW, i + 1));

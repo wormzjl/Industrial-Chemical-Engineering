@@ -309,7 +309,7 @@ final class FluidFacts {
                     if(b!=null||s.operatingPressure()>0||s.desalterPressure()>0||s.interfaceHeight()>0||s.designFeed()>0||s.designRatio()>0||s.feedRate()>0||s.washRatio()>0)q.f64(s.operatingPressure()).f64(s.desalterPressure()).f64(s.interfaceHeight()).f64(s.designFeed()).f64(s.designRatio()).f64(s.feedRate()).f64(s.washRatio());
                     // A boiler's facts (steam generation batch, WP3), appended after the desalter's seven inside schema 37: written
                     // only for a boiler, all seven then, the heater by name; absent, no boiler.
-                    if(b!=null)q.f64(b.area()).f64(b.rating()).name(b.heater()).f64(b.delivery()).f64(b.set()).f64(b.tds()).f64(b.limit());})
+                    if(b!=null)q.f64(b.area()).f64(b.rating()).name(b.heater()).f64(b.delivery()).f64(b.set()).f64(b.tds()).f64(b.on()?1:0);})
                 .count(r.revision()).count(d.joints()).count(d.slots()).count(d.points())
                 .list(d.heat()==null?List.<HeatUnit>of():List.of(d.heat()),FluidFacts::heatUnit).count(d.suspendedBy());
     }
@@ -346,7 +346,9 @@ final class FluidFacts {
             double gridArea=q.f64(0);
             double operating=q.optional().f64(0),set=q.f64(0),height=q.f64(0),designFeed=q.f64(0),designRatio=q.f64(0),feedRate=q.f64(0),washRatio=q.f64(0);
             double boilerArea=q.f64(0),boilerRating=q.f64(0);var heater=q.name(FluidDeviceSpec.Heater.class,null);double delivery=q.f64(0),drumSet=q.f64(0),tds=q.f64(0),limit=q.f64(0);
-            var boiler=heater==null?null:valid(q,"boiler",()->new FluidDeviceSpec.Boiler(boilerArea,boilerRating,heater,delivery,drumSet,tds,limit));
+            // The on/off switch in the field that held the firing limit (boiler revision): 0 off, any share above 0 on.
+            if(heater!=null&&!(limit>=0&&limit<=1))throw q.invalid("boiler switch "+limit);
+            var boiler=heater==null?null:valid(q,"boiler",()->new FluidDeviceSpec.Boiler(boilerArea,boilerRating,heater,delivery,drumSet,tds,limit>0));
             required(composition,q,"composition");return valid(q,"device spec",()->new FluidDeviceSpec(volume,temperature,pressure,composition,feed,levelHeight,open,shape,towers.isEmpty()?null:towers.getFirst().tower(),blanket,relief,faces.isEmpty()?null:faces.getFirst(),breached,ambient,metallurgy,contents,gridArea,operating,set,height,designFeed,designRatio,feedRate,washRatio,boiler,towers.isEmpty()?0:towers.getFirst().tds()));});
         long revision=f.count(0);
         long joints=f.count(PhysicalFluidTopology.ALL_FACES);if(joints>PhysicalFluidTopology.ALL_FACES)throw f.invalid("joints "+joints);
@@ -401,8 +403,17 @@ final class FluidFacts {
         });
         return valid(f,"heat unit",()->new HeatUnit(unit,side,area,partner,control,transit,(int)fans,type,bypass,trim));
     }
-    private static void geometry(Fields f,com.wormzjl.icheme.science.fluid.network.VesselGeometry g){f.name(g.form()).f64(g.capacity()).f64(g.height()).f64(g.diameter()).f64(g.length()).f64(g.bootDiameter()).f64(g.bootLength()).bool(g.demister());}
-    private static com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry(Record f){var form=f.name(com.wormzjl.icheme.science.fluid.network.VesselGeometry.Form.class,null);double capacity=f.f64(0),height=f.f64(0),d=f.f64(0),l=f.f64(0),bd=f.f64(0),bl=f.f64(0);boolean demister=f.bool(false);return valid(f,"vessel geometry",()->new com.wormzjl.icheme.science.fluid.network.VesselGeometry(form,capacity,height,d,l,bd,bl,demister));}
+    /**
+     * A vessel's geometry. Appended inside schema 37 after the optional mark (batch 2026-12-09-boiler-revision, D3): its
+     * internals' band, {@code internalsLow} and {@code internalsHigh} (m) and {@code internalsShare}, written only where it has
+     * internals; absent, none (a vessel as before). The form {@code HORIZONTAL_CYLINDER} (a shell boiler's flat-ended shell)
+     * is a constant appended to the form's enum, saved by name.
+     */
+    private static void geometry(Fields f,com.wormzjl.icheme.science.fluid.network.VesselGeometry g){f.name(g.form()).f64(g.capacity()).f64(g.height()).f64(g.diameter()).f64(g.length()).f64(g.bootDiameter()).f64(g.bootLength()).bool(g.demister());
+        if(g.internals())f.f64(g.internalsLow()).f64(g.internalsHigh()).f64(g.internalsShare());}
+    private static com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry(Record f){var form=f.name(com.wormzjl.icheme.science.fluid.network.VesselGeometry.Form.class,null);double capacity=f.f64(0),height=f.f64(0),d=f.f64(0),l=f.f64(0),bd=f.f64(0),bl=f.f64(0);boolean demister=f.bool(false);
+        double low=f.optional().f64(0),high=f.f64(0),share=f.f64(0);
+        return valid(f,"vessel geometry",()->new com.wormzjl.icheme.science.fluid.network.VesselGeometry(form,capacity,height,d,l,bd,bl,demister,low,high,share));}
     private static void control(Fields f,FlowControl control) {
         switch(control) {
             case FlowControl.Passive ignored->f.text("passive").f64(0).f64(0).bool(false).f64(0);
@@ -1003,7 +1014,7 @@ final class FluidFacts {
                     energy+=left-held.energy();
                     kept.add(new DesalterUnit.Held(new com.wormzjl.icheme.science.plant.column.ColumnCycle.Account(moles,left),restate?inventory(Solid.of(h.solids()),solid):h.solids(),axis.tagsById(h.tags(),removed)));
                 }
-                u=new BoilerUnit(u.id(),kept.subList(0,BoilerCut.Nozzle.values().length),kept.getLast(),u.scaleKg(),u.heatLeft(),u.fuelStack(),null);
+                u=new BoilerUnit(u.id(),kept.subList(0,BoilerCut.Nozzle.values().length),kept.getLast(),u.scaleKg(),u.heatLeft(),u.slots(),null);
             }
             boilers.put(u.id(),u);
         }
@@ -1129,7 +1140,7 @@ final class FluidFacts {
         String status="WAITING: rebuilt from saved facts ("+reason+")"+(removed.empty()?"":"; removed by the property data: "+removed.summary());
         for(var island:compiled.islands()) {
             var set=IslandSets.held(island.graph(),model,origins);for(long device:island.physicalIds())set.addAll(delivers.getOrDefault(device,Set.of()));
-            for(var node:island.graph().reservoirs())if(UnitPorts.slot(node.id())>=0)set.addAll(delivers.getOrDefault(node.id(),Set.of()));
+            for(var node:island.graph().reservoirs())if(UnitPorts.owner(node.id())!=0)set.addAll(delivers.getOrDefault(node.id(),Set.of()));
             var own=model.island(set);
             var graph=PassiveNetwork.mintJunctions(IslandSets.onto(island.graph(),model,own,origins),own);long id=next++;
             var dimension=registrations.get(island.physicalIds().iterator().next()).device().position().dimension();

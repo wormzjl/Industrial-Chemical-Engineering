@@ -135,6 +135,9 @@ public final class EquipmentInstruments {
                                     // level, optional PSV"); its safety valve stays a fitting on its reserved flange.
                                     DESALTER,
                                     KETTLE,
+                                    // A shell boiler's drum pressure and level come with it, as its alarms and channels do (batch
+                                    // 2026-12-09-boiler-revision, D4); its safety valve stays a fitting on its own place.
+                                    SHELL_BOILER,
                                     AIR_COOLER,
                                     VERTICAL_HEATER,
                                     CABIN_HEATER,
@@ -151,6 +154,13 @@ public final class EquipmentInstruments {
     }
 
     private static final Set<Material> BODY = Set.of(Material.HEAD, Material.SHELL);
+    /**
+     * A drum's body where the probes' taps stand (batch 2026-12-09-boiler-revision, D4): a shell boiler's shell is drawn in its
+     * cladding ({@link Material#CLADDING}), which {@link #BODY} misses.
+     */
+    private static final Set<Material> CLAD_BODY = Set.of(Material.HEAD, Material.SHELL, Material.CLADDING);
+    /** A boiler's pressure head's offset from the shell's axis across its top, m: clear of the manway's cover and a riser on the axis. */
+    static final double BOILER_PT_OFFSET = .40;
 
     static Plan build(EquipmentShape shape, List<Polygon> nativePolys, ProcessUnit unit) {
         var north = ServiceSurface.north(shape);
@@ -492,6 +502,11 @@ public final class EquipmentInstruments {
                                 "No clear top-platform instrument position for " + ids[index]);
                 }
             }
+            case SHELL_BOILER -> boilerProbes(shape, north, surface, points, manual);
+            case KETTLE -> {
+                // A kettle in steam service is a boiler's drum (D4); a reboiler's shell has none.
+                if (shape.steamService()) boilerProbes(shape, north, surface, points, manual);
+            }
             case EXCHANGER -> {
                 for (var port : north.nozzles()) {
                     var axis =
@@ -581,23 +596,89 @@ public final class EquipmentInstruments {
             double cz,
             double radius,
             boolean manual) {
+        return top(surface, id, quantity, x, z, normal, cx, cz, radius, manual, BODY);
+    }
+
+    private static Probe top(
+            ServiceSurface surface,
+            String id,
+            Quantity quantity,
+            double x,
+            double z,
+            double[] normal,
+            double cx,
+            double cz,
+            double radius,
+            boolean manual,
+            Set<Material> body) {
         var head = new double[] {x, 0, z};
         double[] tap;
         try {
-            tap = surface.ray(1, head, 1, BODY);
+            tap = surface.ray(1, head, 1, body);
         } catch (IllegalArgumentException outside) {
             double dx = x - cx,
                     dz = z - cz,
                     length = Math.sqrt(dx * dx + dz * dz),
                     scale = Math.min(1, .68 * radius / length);
-            tap = surface.ray(1, new double[] {cx + dx * scale, 0, cz + dz * scale}, 1, BODY);
+            tap = surface.ray(1, new double[] {cx + dx * scale, 0, cz + dz * scale}, 1, body);
         }
         // Small heads use a supported short process extension to keep the three readouts apart.
         head[1] = tap[1] + .55;
         double[] tip =
                 quantity == Quantity.TEMPERATURE
-                        ? plus(surface.ray(1, tap, -1, BODY), new double[] {0, .20, 0})
+                        ? plus(surface.ray(1, tap, -1, body), new double[] {0, .20, 0})
                         : null;
         return new Probe(id, quantity, head, tap, normal, true, manual, true, tip, null);
+    }
+
+    /**
+     * A boiler drum's two probes (batch 2026-12-09-boiler-revision, D4): a shell boiler's, or a kettle's in steam service. The
+     * pressure transmitter on the shell's top toward the front, {@link #BOILER_PT_OFFSET} to the +x side of the axis, facing
+     * out that way; the level transmitter on the -x side at the drum's normal level ({@link
+     * com.wormzjl.icheme.science.fluid.network.BoilerLaws#level}), on the same station. The station: a shell boiler's manway
+     * row, between the feedwater and the steam (its rows, {@link ShellBoilerDesign#rows}); a kettle's first row beside its
+     * steam outlet, toward the front first, that is on the shell's crown and clear of the safety valve's place, else the
+     * steam outlet's row. Taps on the shell or its cladding ({@link #CLAD_BODY}).
+     */
+    private static void boilerProbes(EquipmentShape shape, EquipmentShape north, ServiceSurface surface, List<Probe> points, boolean manual) {
+        boolean boiler = shape.kind() == EquipmentShape.Kind.SHELL_BOILER;
+        double d = boiler ? shape.diameter() : com.wormzjl.icheme.science.equipment.design.UnitRatings.kettleShell(shape.diameter()), r = d / 2;
+        double bottom = boiler ? ShellBoilerDesign.SADDLE : shape.support(), ax = ProcessUnit.centre(r);
+        var t = north.transform();
+        double station;
+        if (boiler) station = ShellBoilerDesign.rows(shape.boilerHeater(), shape.tangentLength())[1];
+        else {
+            double steam = Double.NaN;
+            for (var nozzle : north.nozzles()) if (nozzle.role() == EquipmentShape.Role.VAPOUR_OUTLET) steam = nozzle.base()[2];
+            var foot = KettleDesign.reliefFoot(north);
+            station = steam;
+            for (double step : new double[] {-1, 1, -2, 2}) {
+                double z = steam + step;
+                var crown = t.point(new double[] {ax, 0, z});
+                double top = t.point(new double[] {ax, bottom + d, z})[1];
+                double[] hit;
+                try {
+                    hit = surface.ray(1, crown, 1, CLAD_BODY);
+                } catch (IllegalArgumentException outside) {
+                    continue;
+                }
+                if (hit[1] < top - .05) continue;
+                if (foot != null && Math.abs(foot[0] - crown[0]) + Math.abs(foot[2] - crown[2]) < .5) continue;
+                station = z;
+                break;
+            }
+        }
+        var centre = t.point(new double[] {ax, 0, station});
+        var out = t.direction(new double[] {1, 0, 0});
+        var head = t.point(new double[] {ax + BOILER_PT_OFFSET, 0, station});
+        points.add(top(surface, "pressure_top", Quantity.PRESSURE, head[0], head[2], new double[] {out[0], 0, out[2]}, centre[0], centre[2], r, manual, CLAD_BODY));
+        var geometry = north.fluidGeometry();
+        double level = bottom + geometry.heightAt(com.wormzjl.icheme.science.fluid.network.BoilerLaws.level(geometry));
+        var side = t.direction(new double[] {-1, 0, 0});
+        int axis = Math.abs(side[0]) > .5 ? 0 : 2, sign = side[axis] > 0 ? 1 : -1;
+        var tap = surface.ray(axis, t.point(new double[] {ax, level, station}), sign, CLAD_BODY);
+        var normal = new double[3];
+        normal[axis] = sign;
+        points.add(new Probe("level_body", Quantity.LEVEL, plus(tap, scale(normal, .16)), tap, normal, false, manual, true, null, null));
     }
 }
