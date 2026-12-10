@@ -4,7 +4,11 @@ Purpose: the test world makes its own steam and cools its own condenser water. F
 steam generator. An induced-draft cooling tower, a circulation pump and a closed loop replace the condenser's
 once-through water. A drum's feed and a tower's makeup are no longer capped, so a fill runs as fast as its line allows.
 
-Status: planned 2026-12-10, on the owner's request ("Complete the test world with a fuel fired steam generator for steam,
+Lanes (`COLLABORATION.md` section 2): WP1 fluid laws (`BoilerLaws`, `TowerLaws`) and runtime (`BoilerOperation`, `TowerCut`,
+`TowerControls`), no hot file; WP2 `testworld/`, no hot file. Class: WP1 PHYSICS (owner's option, with numbers); WP2 a
+new plant build in the test world, no reference moves outside `testworld/`.
+
+Status: in progress since 2026-12-10, planned 2026-12-10, on the owner's request ("Complete the test world with a fuel fired steam generator for steam,
 and a water cooling tower to cool the condenser water") and the owner's answer on the start ("Filling rate should not be
 limited").
 
