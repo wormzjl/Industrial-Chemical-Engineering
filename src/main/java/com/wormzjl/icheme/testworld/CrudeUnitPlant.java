@@ -2764,6 +2764,68 @@ public final class CrudeUnitPlant {
             return solved;
         }
 
+        /** A held plant's bounds (the review's hold, batch 2026-12-10-test-world-utilities): pressure and level and flow as shares, the fill's outlet in K. */
+        public static final double HOLD_PRESSURE = .05, HOLD_LEVEL = .10, HOLD_FLOW = .05, HOLD_TEMPERATURE = 2;
+
+        /**
+         * Whether the plant holds steady now (the review's hold, batch 2026-12-10-test-world-utilities): the column on a solved
+         * table, with no {@code STEAM_SHORT} or {@code COOLING_SHORT}; each boiler within {@link #HOLD_PRESSURE} of its set
+         * {@link #BOILER_SET}, with no alarm and its liquid within {@link #HOLD_LEVEL} of its level volume; the tower's basin within
+         * {@link #HOLD_LEVEL} of its level, the circulation within {@link #HOLD_FLOW} of the condenser's design water and the fill's
+         * outlet within {@link #HOLD_TEMPERATURE} K of {@link #WATER_TEMPERATURE}; and no island held anywhere. Logs one line,
+         * {@code review_operation t= hold}, and returns what missed, or null.
+         */
+        public @Nullable String held() {
+            long ticks = plant.world.onlineTick();
+            var misses = new ArrayList<String>();
+            var view = plant.world.columnView(plant.position(plant.column.origin()));
+            var named = view == null ? List.<String>of() : view.conditions().stream().map(c -> c.condition().name()).toList();
+            if (view == null || view.phase() != OperationView.Phase.RUNNING || view.refused()) misses.add("column " + (view == null ? "none" : view.phase() + (view.refused() ? " refused" : "")));
+            for (var c : List.of("PASSING", "OFF_TABLE", "STEAM_SHORT", "COOLING_SHORT")) if (named.contains(c)) misses.add("column " + c);
+            var boilerText = new ArrayList<String>();
+            if (tower != null) {
+                var operation = plant.world.boilers().operation();
+                for (int k = 0; k < boilers.size(); k++) {
+                    var r = operation.reading(fluidId(boilers.get(k)));
+                    if (r == null) {
+                        misses.add("boiler " + (k + 1) + " no reading");
+                        continue;
+                    }
+                    double pressure = r.pressure() / BOILER_SET - 1, level = r.levelVolume() > 0 ? r.liquidVolume() / r.levelVolume() - 1 : Double.NaN;
+                    boilerText.add(String.format(Locale.ROOT, "%.1f/%.0f%%/%.0f%%", r.pressure() / 1000, 100 * pressure, 100 * level));
+                    if (!(Math.abs(pressure) <= HOLD_PRESSURE)) misses.add("boiler " + (k + 1) + " pressure " + String.format(Locale.ROOT, "%.1f kPa", r.pressure() / 1000));
+                    if (!(Math.abs(level) <= HOLD_LEVEL)) misses.add("boiler " + (k + 1) + " level " + String.format(Locale.ROOT, "%.2f of %.2f m3", r.liquidVolume(), r.levelVolume()));
+                    if (!r.alarms().isEmpty()) misses.add("boiler " + (k + 1) + " alarms " + r.alarms());
+                }
+            }
+            String basinText = "-", flowText = "-", outletText = "-";
+            if (tower != null) {
+                long basin = fluidId(tower);
+                var sample = plant.world.towers().sample(basin);
+                double levelVolume = com.wormzjl.icheme.science.fluid.network.TowerLaws.level(tower.shape().coolingTower());
+                double basinShare = sample == null ? Double.NaN : sample.liquidVolume() / levelVolume - 1;
+                basinText = String.format(Locale.ROOT, "%.0f%%", 100 * basinShare);
+                if (!(Math.abs(basinShare) <= HOLD_LEVEL)) misses.add("basin level " + (sample == null ? "none" : String.format(Locale.ROOT, "%.1f of %.1f m3", sample.liquidVolume(), levelVolume)));
+                double design = java.util.Objects.requireNonNull(options.utilities()).condenserWater(), flow = circulation() / design - 1;
+                flowText = String.format(Locale.ROOT, "%.1f%%", 100 * flow);
+                if (!(Math.abs(flow) <= HOLD_FLOW)) misses.add("circulation " + String.format(Locale.ROOT, "%.1f of %.1f kg/s", circulation(), design));
+                var t = plant.world.view(basin).tower();
+                var rates = t == null ? null : t.rates();
+                double outlet = rates == null ? Double.NaN : rates.fill().outletTemperature();
+                outletText = String.format(Locale.ROOT, "%.2f", outlet);
+                if (!(Math.abs(outlet - WATER_TEMPERATURE) <= HOLD_TEMPERATURE)) misses.add("fill outlet " + outletText + " K");
+                for (var a : plant.world.towers().alarms(basin)) misses.add("tower alarm " + a);
+            }
+            int held = 0;
+            for (var s : plant.world.diagnosticSnapshots()) if (s.status().startsWith("HELD")) {
+                held++;
+                misses.add("island " + s.id() + " " + s.status());
+            }
+            IChemE.LOGGER.info("review_operation t={} hold steady={} column={} conditions={} boilers_kPa_pressure_level={} basin_level={} circulation={} fill_out_K={} held_islands={} misses={}", ticks,
+                    misses.isEmpty(), view == null ? "none" : view.phase(), named, boilerText, basinText, flowText, outletText, held, misses);
+            return misses.isEmpty() ? null : String.join("; ", misses);
+        }
+
         /**
          * A boundary line straight out of the {@code n}th {@code role} nozzle: three pipes, a valve on the second (its outlet
          * along the line, or back at the nozzle), then {@code end}. With {@link Options#shutoffs} two pipes more, a shutoff

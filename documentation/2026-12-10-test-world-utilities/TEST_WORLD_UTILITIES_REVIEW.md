@@ -135,6 +135,54 @@ tubes lose more: 0.348 bar on the desalter's path, not 0.143, and 0.146 bar on t
 **The tutorial's recording** (`crude_contents.json`, re-recorded on the final form): the bottom's carbon steel corrodes at
 0.353 mm/y, 0.401 before. The colder bottoms slow it. The top's pH and rate move by about 1e-10.
 
+## D11: the kettle's steam rule
+
+**Expected:** a kettle reboiler's steam condenses at its T_sat and boils the kettle's liquid, which in a kettle stands at
+its outlet's state: the hottest point it boils at. The steam can boil it only while its T_sat stands above that point by
+an approach. Colder steam can give its superheat alone.
+
+**What the code did:** `ColumnSides.steam` held the steam's T_sat above the column's bottoms only. On the sample with
+the plant's own saturated steam, the bottoms leave at 583.0 K, colder than the bottom tray's liquid (584.6 K) and far
+under what the kettle boils it up to (599.9 K at 5 MW). Water at 100 bar condenses at 583.9 K: it passed the rule, which
+cut it to 2.45 kg/s, and the sized kettle's cold end read −0.7 K, red. The defect predates this batch; the colder bottoms
+exposed it.
+
+**The fix (the owner's "Fix the rule"):**
+- The column solve gives a link `kettle boil`: the bottom tray's liquid boiled by the reboiler's duty at its pressure. It
+  is the same stream the sizing rates the kettle on: `ColumnSizing.kettleFeed` and `kettleBoiled`, now shared with
+  `BlockSizing`.
+- The rule compares T_sat with it plus `HeatSides.WATER_APPROACH`, 5 K. That is the world's kettle approach
+  (`ColumnOperation.kettleTakes`, `APPROACH_KELVIN`) and the sheet's MUST row for a kettle (`Limit.KETTLE_DRAW_APPROACH`).
+  No constant is added.
+- Colder steam keeps its typed flow with `column.steam_low`. The message now names the kettle's boiling liquid
+  (en_us.json).
+- Steam that passes the rule condenses at least 5 K over every point of the kettle's liquid, so the sized kettle's cold end
+  can no longer read red from the rule's flow.
+
+**Tests:** `aReboiledColumnTakesAKettle`'s steam goes from 100 to 160 bar at 800 K (T_sat 620.5 K, over 599.9 + 5 K).
+The new `steamUnderTheKettlesBoilingKeepsItsTypedFlow` holds the 100 bar steam to its typed 27.02 kg/s, `column.steam_low`
+and a positive cold end.
+
+**Moved values:** no bundled example has a steam reboiler (the ethanol rectifier's reboiler is a free side, which the rule
+does not read). RESULTS-PENDING: the selected tests with a steam reboiler (`UtilityRegulationTest`,
+`FlowsheetColumnTest`, `PlantOverlayTest`).
+
+## The hold (run option)
+
+`./gradlew runReviewWorldServer -PreviewBatch=review-operation -PreviewHold=18000` holds the plant 18 000 paced ticks (15
+min of play) after the start reaches DONE. It reports every `REPORT_TICKS` (600) for the whole hold: 30 reports, with no
+early end at the third steady report. Each report adds one line, `review_operation t= hold steady=…`, from `Rig.held`,
+which checks:
+- the column on a solved table, with no `STEAM_SHORT` or `COOLING_SHORT`;
+- each boiler within 5 % of its 10.2 bar set, with no alarm and its liquid within 10 % of its level volume;
+- the basin within 10 % of its level, the circulation within 5 % of the condenser's design water, and the fill's outlet
+  within 2 K of 298.15 K;
+- no island held anywhere.
+
+The test fails at the end if any report was off steady, naming the first. Unset (0), the gate runs as before. The bounds
+(`HOLD_PRESSURE`, `HOLD_LEVEL`, `HOLD_FLOW`, `HOLD_TEMPERATURE`) are my choice. The option stays: it is the batch's
+acceptance run and a tool for later batches.
+
 ## Start
 
 RESULTS-PENDING: the `column_test_world step=… reached t=… ticks=…` lines against the last run (2026-12-09: check
@@ -170,6 +218,19 @@ RESULTS-PENDING: the column's report lines against the last run. The saturated s
 - **Probes by reading**, with the stored `shell-boiler` result, not by a new run.
 - **One steam feed only.** `layout()` throws if a plant with utilities has more than one steam feed, has no preheat or no
   motors. The review plant has one.
+- **The steam row is read, not computed (D8, accepted).** `deliveredSteam` runs the boilers and M-101 alone and reads
+  `STEAM`'s temperature, so the row equals the supply bit for bit and `column.steam_cool` never warns on an ulp.
+- **Size all's circulation follows its first run.** It is set before the pass from the condenser's duty in the run Size all
+  starts with, as every size is. A door at 9.0 m moves it 0.16 %, so `aNewDiameterMovesTheProcessOnlyThroughTheColumn`
+  leaves the loop's streams out, and `sizeAllAppliesTheProposalAndRatesIt` checks the loop's items against Size all's own
+  facts, not the plain pass's. A second pass to follow the sized re-run (8.6 K instead of 10 K) would cost a run more for
+  16 % water over what the sized run needs.
+- **The warm start's makeup band.** The tower's makeup closes its basin on the cold water tear, so it carries that tear's
+  closure (`FlowsheetSolver` flow tolerance 1e-4 of the circulation). `aRunFromASteadyOneStartsTheColumnWhereItEnded`
+  reads its move on the circulation's scale: 0.0244 kg/s on 724, 3.4e-5.
+- **The air-cooled condenser variant drops the loop.** An air cooler has no water passage, so `warm water` had no source.
+- **`DrawCallTest` budgets at measured + 10 %:** 471 draw calls (518) and 29 frame-batch runs (32), for 5 units and 11
+  lines more.
 - **The delivery is set after placement.** `delivered()` sets each boiler's delivery to `SUPPLY` once it is registered.
   Registration is synchronous on placement. `UTILITIES` still waits on it.
 

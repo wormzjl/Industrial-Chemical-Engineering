@@ -647,7 +647,7 @@ class CrudeUnitSampleTest {
             closest(unit.rating(), Limit.HEATER_DUTY);
             var duty = unit.rating().reading(Limit.HEATER_DUTY);
             assertEquals(112.7, duty.value(), TENTH);
-            assertEquals(82.75, duty.low(), TENTH, "81.78 before V-101 held its set in the typed-drop run, 99 kPa under its old remainder (WP6 (i) of batch 2026-11-27-port-lines-and-desalter-unit)");
+            assertEquals(84.12, duty.low(), TENTH, "82.75 before " + W + ", H-101 firing 76.48 MW, not 75.21; 81.78 before V-101 held its set in the typed-drop run, 99 kPa under its old remainder (WP6 (i) of batch 2026-11-27-port-lines-and-desalter-unit)");
             assertEquals(path("V-101").spare(), read(unit.rating(), Limit.HEATER_SPARE), 0, "its path's spare, to T-101's feed");
             assertTrue(path("V-101").set());
             assertEquals("T-101", path("V-101").end());
@@ -1292,7 +1292,7 @@ class CrudeUnitSampleTest {
                 // The tower loop's lines carry the circulation Size all set before its pass (D7 of batch 2026-12-10-test-world-utilities):
                 // warm water takes 0.6 m on its 723.8 kg/s, where this run's 724.9, the tower's reference water, took 0.7.
                 if (!loop.contains(id)) assertEquals(line.size(), facts.line(id).size(), id);
-                assertEquals(line.size(), all.sized().lines().get(id).size(), id);
+                assertEquals(facts.line(id).size(), all.sized().lines().get(id).size(), id);
             });
             assertEquals(SizingFacts.NONE, sheet.sizing(), "the sheet it was given stays as it was");
         }

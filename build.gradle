@@ -143,6 +143,8 @@ neoForge {
             systemProperty 'neoforge.enabledGameTestNamespaces', 'icheme_review'
             // -PreviewBatch=<batch>: that review batch alone (ReviewBatch); unset, every batch.
             systemProperty 'icheme.review.batch', providers.gradleProperty('reviewBatch').getOrElse('')
+            // -PreviewHold=<ticks>: a review plant held that many paced ticks after its start, reporting all along (ReviewBatch.HOLD).
+            systemProperty 'icheme.review.hold', providers.gradleProperty('reviewHold').getOrElse('0')
         }
         fluidBenchmarkServer {
             type = 'gameTestServer'
