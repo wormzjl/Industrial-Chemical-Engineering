@@ -461,9 +461,9 @@ public final class BoilerOperation {
         double decision=InventoryControl.target(liquidVolume,levelVolume,mean,previous,elapsed,InventoryControl.horizon(C,elapsed,2*C),false);
         double feedPlan=BoilerLaws.feed(decision,density);
         r.level=new BoilerUnit.Sample(tick,liquidVolume,decision,feedVolume);
-        // LEVEL_LOW, a plain level alarm (the owner's decision D2, batch 2026-12-10-test-world-utilities): the liquid below 0.9
-        // of its level's volume, whatever flows in. The feed has no bound, so the rule before ("short of its plan") stood
-        // through every fill.
+        // LEVEL_LOW, a plain level alarm (the owner's decisions D2 and D10, batch 2026-12-10-test-world-utilities): the liquid
+        // below the larger of 0.9 of its level's volume and the halfway point to the low-low, whatever flows in. The feed has no
+        // bound, so the rule before ("short of its plan") stood through every fill.
         if(liquidVolume<BoilerLaws.levelLow(geometry))alarms.add(EquipmentAlarm.LEVEL_LOW);
         boolean dry=liquidVolume<lowLow;
         if(dry)alarms.add(EquipmentAlarm.BOIL_DRY);

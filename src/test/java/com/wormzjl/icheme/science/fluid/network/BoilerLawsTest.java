@@ -27,7 +27,8 @@ final class BoilerLawsTest {
      * {@code max(0.03 D, 50 mm)} over the internals' top, the level {@code max(0.05 D, 100 mm)} over the low-low. The 2.4 m by
      * 6 m shell boiler, on the shares, stands at 0.83 D with 12.7 m³ of water, 0.467 of its cylinder, its steam space 19 % of
      * its flooded 15.7 m³, its low-low at 0.78 D. The 1.2 m shell boiler (top 0.9 m) and the 1.5 m steam kettle (bundle 1 m,
-     * tubes 5 m, top 0.675 Ds) stand on the minimums: 50 mm and 100 mm. LEVEL_LOW stands at 0.9 of the level's volume (D2), over the low-low. A drum
+     * tubes 5 m, top 0.675 Ds) stand on the minimums: 50 mm and 100 mm. LEVEL_LOW stands at the larger of 0.9 of the level's volume
+     * and the halfway point to the low-low (D2, D10). A drum
      * without internals keeps 0.65 of its height and half that volume, bit for bit.
      */
     @Test
@@ -40,8 +41,7 @@ final class BoilerLawsTest {
         assertEquals(15.7, boiler.capacity(), .05, "flooded, m³");
         assertEquals(.467, level / cylinder, 1e-3, "water at the level, of the cylinder");
         assertEquals(.19, (boiler.capacity() - level) / boiler.capacity(), 5e-3, "steam space, of the flooded volume");
-        assertEquals(.9 * level, BoilerLaws.levelLow(boiler));
-        assertTrue(BoilerLaws.levelLow(boiler) > lowLow, "LEVEL_LOW over the low-low");
+        assertEquals(Math.max(.9 * level, (level + lowLow) / 2), BoilerLaws.levelLow(boiler));
         var kettle = com.wormzjl.icheme.science.equipment.HeatSides.kettleDrum(1, 5);
         assertEquals(1.5, kettle.diameter());
         assertEquals(.675 * 1.5 + .05 + .10, kettle.heightAt(BoilerLaws.level(kettle)), 1e-9);
@@ -55,6 +55,36 @@ final class BoilerLawsTest {
         }
         System.out.printf(Locale.ROOT, "BOILER_HOLDUP level=%.3f lowLow=%.3f capacity=%.3f kettle level=%.4f capacity=%.4f%n",
                 level, lowLow, boiler.capacity(), BoilerLaws.level(kettle), kettle.capacity());
+    }
+
+    /**
+     * LEVEL_LOW over the low-low at every size (the owner's decision D10, batch 2026-12-10-test-world-utilities): on every shell
+     * boiler and steam kettle of {@code UnitDesign}, at its least and most length, the level-low volume is the larger of 0.9 of
+     * the level's and the halfway point to the low-low, and stands over the low-low, so LEVEL_LOW comes before BOIL_DRY. On a
+     * kettle from a 1.25 m bundle up 0.9 of the level alone falls under the low-low (1.25 m: 7.579 against 7.605 m³).
+     */
+    @Test
+    void levelLowStandsOverTheLowLowAtEverySize() {
+        int drums = 0, underShare = 0;
+        for (var kind : List.of(com.wormzjl.icheme.science.equipment.EquipmentShape.Kind.SHELL_BOILER,
+                com.wormzjl.icheme.science.equipment.EquipmentShape.Kind.KETTLE)) {
+            var design = com.wormzjl.icheme.science.equipment.UnitDesign.of(kind);
+            for (double d : design.sizes())
+                for (int l : new int[]{design.minLength(d), design.maxLength(d)}) {
+                    var g = kind == com.wormzjl.icheme.science.equipment.EquipmentShape.Kind.KETTLE
+                            ? com.wormzjl.icheme.science.equipment.HeatSides.kettleDrum(d, l)
+                            : com.wormzjl.icheme.science.equipment.EquipmentShape.shellBoilerDrum(d, l);
+                    double level = BoilerLaws.level(g), lowLow = BoilerLaws.lowLow(g), low = BoilerLaws.levelLow(g);
+                    String at = kind + " " + d + " m by " + l + " m";
+                    assertEquals(Math.max(.9 * level, (level + lowLow) / 2), low, at);
+                    assertTrue(low > lowLow && low < level, at + ": LEVEL_LOW between the low-low and the level");
+                    if (.9 * level <= lowLow) underShare++;
+                    drums++;
+                }
+        }
+        assertTrue(drums >= 8, "every size of both kinds");
+        assertTrue(underShare > 0, "0.9 of the level alone falls under the low-low on the large kettles");
+        System.out.printf(Locale.ROOT, "LEVEL_LOW_SIZES drums=%d underShare=%d%n", drums, underShare);
     }
 
     /** A drum above its floor releases down to it, within the account's room; a floor at the set releases nothing, and its firing stays 0. */
