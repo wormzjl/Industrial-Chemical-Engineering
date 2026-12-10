@@ -57,6 +57,11 @@ limited").
 - 2026-12-10: D10, the owner chose B for `LEVEL_LOW` on boiler drums: below the larger of 0.9 of the level and the
   halfway point between the level and the low-low (the 0.42.1 threshold), whatever flows in. On every drum size the
   alarm then comes before `BOIL_DRY`; the tower keeps 0.9. WP1 builds it.
+- 2026-12-10: D11, the owner chose to fix the sheet's reboiler steam rule. `ColumnSides.steam` compared the steam's
+  saturation temperature with the column's bottoms (583.0 K), not with what the kettle boils at (584.6 to 599.9 K). On
+  the new example, 100 bar steam (583.9 K) then condensed into a kettle with a cold end of −0.7 K, and
+  `CrudeUnitSampleTest.aReboiledColumnTakesAKettle` read RED. The rule now compares with the kettle's boiling outlet
+  plus its approach, and the test's steam goes to 160 bar. WP2 builds it.
 - 2026-12-10: AGENTS.md audit at the owner's request. `COLLABORATION.md` and `rules/physics.md` were read late, the
   choices above were first taken as "open to veto" instead of offered as options, and the index status was stale (fixed
   `7ea5e309d`). The briefs file was not written to `research/`: the worktree hook blocks writes to the main checkout.
