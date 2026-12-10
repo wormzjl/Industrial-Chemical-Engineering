@@ -48,6 +48,12 @@ limited").
   books it saturated at the delivery pressure, 425 K: 16 K and 0.18 MW apart on the column's steam. The sheet's fired
   drum now states steam at h_g(T_sat(delivery)), with the difference in the drum's heat; a kettle is unchanged. D8's
   steam row follows at about 425 K.
+- 2026-12-10: WP1 done on `claude/optimistic-swartz-5ac677` (`5f4732a37` to `60b463b2b`, from main 0.42.2): no cap on a
+  fill, D2 and D3. Its port check: a target far above its line leaves the valve open with no hold. The tower's level law
+  now counts the water in transit in GIVE; without it an uncapped fill rose to +81.5 % of the level. Its 677 selected
+  classes and the `shell-boiler` and `cooling-tower` GameTests pass. Review: `FILL_UNCAPPED_REVIEW.md`. Open for the
+  owner: on steam kettles from a 1.25 m bundle, 0.9 of the level stands under the low-low, so `LEVEL_LOW` never comes
+  before `BOIL_DRY`.
 - 2026-12-10: AGENTS.md audit at the owner's request. `COLLABORATION.md` and `rules/physics.md` were read late, the
   choices above were first taken as "open to veto" instead of offered as options, and the index status was stale (fixed
   `7ea5e309d`). The briefs file was not written to `research/`: the worktree hook blocks writes to the main checkout.
