@@ -129,6 +129,8 @@ and 0 rejected.
   in the tick it sees the take, with no wait: ASH_FULL is set at the slice's dispatch (`Stills.heat`) and the take
   lands at its booking, so the alarm stays until the next dispatch. It passed in both of the boiler batch's lanes. T1
   is neutral here (read): the still pot loses no heat to ambient (`BatchStill`), so with the fire out and its feeds
-  removed the island does not drift, and its certification is the same as on 0.42.1.
+  removed the island does not drift, and its certification is the same as on 0.42.1. Fixed after the merge: the
+  test waits for the alarm to clear; `still-feeder` passed alone (`runFluidGameTestServer
+  -PfluidGameTestBatches=still-feeder`, 1 of 1).
 - Code guide, also at `877553324`: `runtime-saves.md` (the state's four appended records) and `runtime-engine.md`
   (`TrendCertificateTest` in the tests table).

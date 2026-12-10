@@ -56,10 +56,11 @@ how to carry it cheaply.
 - 2026-12-10: merge prep: main (0.42.1) merged in at `877553324`; CHANGELOG and code guide (`e53a19066`); version
   0.42.2 (owner); final lane at `e53a19066` green but for one boiler-batch GameTest that passed on its replay
   ([SLOW_DRIFT_BUILD_REVIEW.md](SLOW_DRIFT_BUILD_REVIEW.md), merge preparation); merged into main.
+- 2026-12-10: after the merge, the owner's go-ahead: `StillFuelGameTests.aSolidStillsItemPortsFeedFuelAndGiveAsh`
+  waits for ASH FULL to clear (the alarm clears at the slice after the take) instead of reading it in the tick of
+  the take; its batch `still-feeder` passed alone (1 of 1). Not on main.
 
 ## Open items
 
 - Tags 3 and 4 are appended in state format 57, with no new format number (offered for veto; merged as is).
-- The boiler batch's `StillFuelGameTests.aSolidStillsItemPortsFeedFuelAndGiveAsh` reads ASH_FULL with no wait after
-  the coal take; it failed once in this batch's lane.
 - T2 (event limits so filling tanks certify) is not planned in detail.
