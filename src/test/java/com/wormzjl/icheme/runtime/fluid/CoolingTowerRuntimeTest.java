@@ -435,8 +435,9 @@ class CoolingTowerRuntimeTest {
      * bound. The test world's tower (WP2): six 8 m cells, a 384 m³ basin, its makeup on a 0.2 m line from intake water at
      * 4 bar and 298.15 K, its blowdown to an outfall, no heat load, at the game's time factor of 4 (a 20 s cycle).
      * <ul>
-     * <li>While it fills, the makeup's valve stands fully open and the line's rate arrives, far below the plan; no LEVEL_LOW
-     * from the first decision on (the water a cycle in transit counts as come in).</li>
+     * <li>While it fills, the makeup's valve stands fully open and the line's rate arrives, far below the plan. LEVEL_LOW, a
+     * plain level alarm (the owner's decision D2), stands at each decision exactly where the basin is under 0.9 of its level,
+     * and at none after the level is reached.</li>
      * <li>The overshoot over the level (the plan's step 6) stays within 1 % of it, far under the spill (1 m over the level,
      * {@code OpenVessel.FREEBOARD}): the level law counts the water in transit in GIVE. The numbers are printed for the
      * review, with the give run's flow and its valve's mode.</li>
@@ -451,7 +452,7 @@ class CoolingTowerRuntimeTest {
             double most=0;long end=Long.MAX_VALUE;double taken=0;
             var plans=new java.util.ArrayList<Double>();var rates=new java.util.ArrayList<Double>();var modes=new java.util.ArrayList<Object>();var gives=new java.util.ArrayList<String>();
             var filling=java.util.EnumSet.noneOf(EquipmentAlarm.class);var seen=java.util.EnumSet.noneOf(EquipmentAlarm.class);
-            var trace=new StringBuilder();int k=0;
+            var trace=new StringBuilder();int k=0,low=0,mismatched=0;var after=java.util.EnumSet.noneOf(EquipmentAlarm.class);
             while(p.w.ledger.onlineTick()<end&&p.w.ledger.onlineTick()<200000){
                 long from=p.w.ledger.onlineTick();
                 for(long t=from+1;t<=from+TowerCut.CYCLE_TICKS;t++){
@@ -466,15 +467,19 @@ class CoolingTowerRuntimeTest {
                     var g=portValve(p.w,p.give);gives.add(g==null?"-":String.format(java.util.Locale.ROOT,"%s@%.1f",g[0],(double)g[1]));}
                 else if(end==Long.MAX_VALUE)end=p.filledAt+40L*TowerCut.CYCLE_TICKS;
                 var s=p.towers.sample(p.basin);
+                boolean lowNow=alarms.contains(EquipmentAlarm.LEVEL_LOW);
+                if(s!=null&&lowNow!=s.liquidVolume()<TowerLaws.levelLow(p.tower))mismatched++;
+                if(p.filledAt<0&&lowNow)low++;
+                if(p.filledAt>=0)after.addAll(alarms);
                 if(k<12||k%10==0)trace.append(String.format(java.util.Locale.ROOT," %d:%.1f/%.1f/%.1f%s",k,s==null?Double.NaN:s.liquidVolume(),plan,in/cycle,alarms.isEmpty()?"":alarms.toString()));
                 k++;
             }
             var u=p.w.ledger.tower(p.basin);var mw=p.w.model.molecularWeights();
             double makeupHeld=PortAccounts.mass(mw,u.held(TowerUnit.Account.MAKEUP).account().moles())+PortAccounts.mass(mw,u.held(TowerUnit.Account.GIVE).account().moles());
             double makeupJoule=u.held(TowerUnit.Account.MAKEUP).account().energy()+u.held(TowerUnit.Account.GIVE).account().energy();
-            System.out.printf(java.util.Locale.ROOT,"TOWER_FILL basin=%.1f m3 cycle=%.0f s filled=%d (%.0f s) most=%.3f m3 (%+.3f %% of the level, %+.1f mm; spill at %+.0f mm) spilled=%.3f kg fill cycles=%d plans=%s rates=%s modes=%s gives=%s filling=%s seen=%s%n"
+            System.out.printf(java.util.Locale.ROOT,"TOWER_FILL basin=%.1f m3 cycle=%.0f s filled=%d (%.0f s) most=%.3f m3 (%+.3f %% of the level, %+.1f mm; spill at %+.0f mm) spilled=%.3f kg fill cycles=%d plans=%s rates=%s modes=%s gives=%s filling=%s seen=%s low=%d mismatched=%d after=%s%n"
                             +" makeup took=%.1f gave=%.1f held=%.6f joule took=%.6e gave=%.6e held=%.6e%n trace:%s%n",
-                    level,cycle,p.filledAt,p.w.model.time().seconds(p.filledAt),most,100*(most-level)/level,1000*(most-level)/p.tower.area(),1000*OpenVessel.FREEBOARD,p.spilled,plans.size(),plans,rates,modes,gives,filling,seen,
+                    level,cycle,p.filledAt,p.w.model.time().seconds(p.filledAt),most,100*(most-level)/level,1000*(most-level)/p.tower.area(),1000*OpenVessel.FREEBOARD,p.spilled,plans.size(),plans,rates,modes,gives,filling,seen,low,mismatched,after,
                     -p.portKg[0],p.portKg[1],makeupHeld,-p.portJoule[0],p.portJoule[1],makeupJoule,trace);
             p.w.assertKeptUp("an empty basin's fill");
             assertTrue(p.filledAt>0,"the basin fills");
@@ -488,7 +493,9 @@ class CoolingTowerRuntimeTest {
                 assertEquals(FlowControl.Mode.VALVE_OPEN,modes.get(c),"cycle "+c+": the makeup's valve stands open");
             }
             assertTrue(short_>=3,"the line, not a bound, sets the makeup while the void runs: "+short_+" of "+rates.size());
-            assertFalse(filling.contains(EquipmentAlarm.LEVEL_LOW),"no LEVEL_LOW while the basin fills: "+filling);
+            assertTrue(low>0,"LEVEL_LOW stands while the basin fills: "+filling);
+            assertEquals(0,mismatched,"LEVEL_LOW stands exactly where the basin is under 0.9 of its level");
+            assertFalse(after.contains(EquipmentAlarm.LEVEL_LOW),"no LEVEL_LOW once the level is reached: "+after);
             assertEquals(0,p.spilled,"the overshoot spills nothing");
             assertTrue(most<=1.01*level,"the overshoot within 1 % of the level: "+most+" of "+level);
             assertEquals(-p.portKg[0]-p.portKg[1],makeupHeld,1e-9*-p.portKg[0],"the makeup's accounts hold what it took less what it gave");

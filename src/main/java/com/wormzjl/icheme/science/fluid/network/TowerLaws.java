@@ -56,6 +56,8 @@ public final class TowerLaws {
      * 1 m) over its area. Above it the liquid stands in the open vessel's overflow band, below the spill.
      */
     public static double level(CoolingTower tower){return tower.basinVolume();}
+    /** The basin's level-low alarm volume, m³: {@link BoilerLaws#LEVEL_LOW_SHARE} of its level's, the boiler's rule (D2). */
+    public static double levelLow(CoolingTower tower){return BoilerLaws.LEVEL_LOW_SHARE*level(tower);}
     /**
      * The blowdown rate, kg/s: the salts' flow decision ({@code InventoryControl.target} on the salts held, kg/s) over their
      * concentration {@code c} (kg per kg of liquid water), from 0 to {@link #mostBlowdown} ({@link BoilerLaws#blowdown}).

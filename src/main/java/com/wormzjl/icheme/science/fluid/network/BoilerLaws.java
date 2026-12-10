@@ -57,8 +57,15 @@ public final class BoilerLaws {
     public static double lowLow(VesselGeometry geometry) {
         return geometry.internals()?geometry.volumeAt(lowLowHeight(geometry)):PLAIN_LOW_LOW*level(geometry);
     }
-    /** The level-low alarm's volume, m³ [cand]: halfway between the level's and the low-low's volumes. */
-    public static double levelLow(VesselGeometry geometry){return (level(geometry)+lowLow(geometry))/2;}
+    /**
+     * LEVEL_LOW, a plain level alarm for a drum and a tower's basin alike (the owner's decision D2 of batch
+     * 2026-12-10-test-world-utilities, "reaches low level"): it stands while the liquid is below this share of its level's
+     * volume, whatever flows in, so a fill from empty raises it until it nears its level. On a shell boiler it stands over
+     * the low-low at every size (1.2 m: 2.068 against 1.941 m³; 3.8 m: 42.93 against 42.56 m³).
+     */
+    public static final double LEVEL_LOW_SHARE=.9;
+    /** The level-low alarm's volume, m³: {@link #LEVEL_LOW_SHARE} of the level's. */
+    public static double levelLow(VesselGeometry geometry){return LEVEL_LOW_SHARE*level(geometry);}
     /** HIGH_TDS stands above the target times this, with the blowdown at its most. */
     public static final double HIGH_TDS_FACTOR=1.1;
     /** The share of hardness the released steam leaves behind that lands on the wall (Q3) [cand]. */

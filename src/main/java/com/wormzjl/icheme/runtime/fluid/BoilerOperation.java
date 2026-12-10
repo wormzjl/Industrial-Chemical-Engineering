@@ -461,12 +461,10 @@ public final class BoilerOperation {
         double decision=InventoryControl.target(liquidVolume,levelVolume,mean,previous,elapsed,InventoryControl.horizon(C,elapsed,2*C),false);
         double feedPlan=BoilerLaws.feed(decision,density);
         r.level=new BoilerUnit.Sample(tick,liquidVolume,decision,feedVolume);
-        // LEVEL_LOW halfway between the level and the low-low (D3), with the level not rising over the cycle: what came in
-        // does not cover what went out (batch 2026-12-10-test-world-utilities, WP1). A fill that rises raises nothing, however
-        // far its line falls short of the plan; a dry supply, a shut valve or a line too small for the load raises it. The
-        // feed has no bound, so "short of its plan" stood through every fill. A first cycle, with no sample before it, judges
-        // nothing.
-        if(liquidVolume<BoilerLaws.levelLow(geometry)&&Double.isFinite(previous)&&inKg<=outKg)alarms.add(EquipmentAlarm.LEVEL_LOW);
+        // LEVEL_LOW, a plain level alarm (the owner's decision D2, batch 2026-12-10-test-world-utilities): the liquid below 0.9
+        // of its level's volume, whatever flows in. The feed has no bound, so the rule before ("short of its plan") stood
+        // through every fill.
+        if(liquidVolume<BoilerLaws.levelLow(geometry))alarms.add(EquipmentAlarm.LEVEL_LOW);
         boolean dry=liquidVolume<lowLow;
         if(dry)alarms.add(EquipmentAlarm.BOIL_DRY);
         boolean overpressure=closed.pressure()>high;

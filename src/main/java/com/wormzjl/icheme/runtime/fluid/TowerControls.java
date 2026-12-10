@@ -36,14 +36,13 @@ public final class TowerControls {
     }
     /**
      * What the actuated streams carried since the last sample: the makeup's net volume into the basin (m³, signed: below 0
-     * where more flowed back into its port than it gave), the salts the blowdown took out (kg), the volume the makeup's void
-     * took from its line over the same cycle (m³; NaN where the last sample is not the last cycle's), and the makeup's water
-     * in transit at the sample (m³): what the unit holds on its way to the basin, its GIVE account. The unit's water reaches
-     * the basin a cycle after its void takes it, through GIVE (batch 2026-12-10-test-world-utilities, WP1).
+     * where more flowed back into its port than it gave), the salts the blowdown took out (kg), and the makeup's water in
+     * transit at the sample (m³): what the unit holds on its way to the basin, its GIVE account. The unit's water reaches the
+     * basin a cycle after its void takes it, through GIVE (batch 2026-12-10-test-world-utilities, WP1).
      */
-    public record Booked(double makeupVolume,double blowdownSalts,double makeupTaken,double transit) {
-        /** A makeup that reaches the basin as its line delivers it: what its void took is what the basin got, nothing in transit. */
-        public Booked(double makeupVolume,double blowdownSalts){this(makeupVolume,blowdownSalts,makeupVolume,0);}
+    public record Booked(double makeupVolume,double blowdownSalts,double transit) {
+        /** A makeup that reaches the basin as its line delivers it: nothing in transit. */
+        public Booked(double makeupVolume,double blowdownSalts){this(makeupVolume,blowdownSalts,0);}
         public static final Booked NONE=new Booked(0,0);
     }
     /** The rates in force until the next decision, kg/s, and the alarms the decision raises. */
@@ -87,15 +86,9 @@ public final class TowerControls {
                     sampled?Math.max(0,before.liquidVolume())+transit:Double.NaN,elapsed,horizon,false);
             double density=now.density()>0?now.density():1000;
             makeup=TowerLaws.makeup(decision,density);
-            // LEVEL_LOW: below 0.9 of the level with the level not rising over the last cycle (the boiler's rule, batch
-            // 2026-12-10-test-world-utilities, WP1): neither the basin rose nor the basin with the water in transit to it (its
-            // change plus what the void took less what reached the basin). A fill raises nothing: at its start the water is in
-            // transit, while GIVE drains the basin rises. A dry makeup line, a shut valve or a line too small for the load
-            // raises it. No last cycle's sample: nothing judged.
-            if(now.liquidVolume()<.9*TowerLaws.level(tower)&&sampled&&Double.isFinite(booked.makeupTaken())) {
-                double basin=now.liquidWater()-before.liquidWater(),line=basin+(booked.makeupTaken()-booked.makeupVolume())*density;
-                if(!(basin>0)&&!(line>0))alarms.add(EquipmentAlarm.LEVEL_LOW);
-            }
+            // LEVEL_LOW, a plain level alarm (the owner's decision D2, batch 2026-12-10-test-world-utilities): the liquid below
+            // 0.9 of its level's volume, whatever flows in. A tower without a makeup line holds the player's level and raises none.
+            if(now.liquidVolume()<TowerLaws.levelLow(tower))alarms.add(EquipmentAlarm.LEVEL_LOW);
         }
         last.put(id,now);
         return new Decision(makeup,blowdown,alarms);

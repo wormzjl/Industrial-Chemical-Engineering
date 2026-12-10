@@ -320,8 +320,6 @@ public final class TowerCut implements IslandCoordinator.Ports {
     }
     private void cycle(Run r,long tick) {
         var u=topology.tower(r.unit);var spec=topology.active().get(r.unit).spec();var tower=spec.tower();
-        // What the makeup's void took from its line over the last cycle: the MAKEUP account, emptied at every cycle.
-        double taken=mass(u.held(TowerUnit.Account.MAKEUP).account().moles());
         u=move(u,TowerUnit.Account.MAKEUP,TowerUnit.Account.GIVE);u=move(u,TowerUnit.Account.BLOWDOWN,TowerUnit.Account.OUT);topology.tower(u);
         r.giveBasis=mass(u.held(TowerUnit.Account.GIVE).account().moles());r.outBasis=mass(u.held(TowerUnit.Account.OUT).account().moles());
         // The give accounts' bound (batch review F2), one rule for both and before the sample test, so it also holds while the
@@ -337,10 +335,8 @@ public final class TowerCut implements IslandCoordinator.Ports {
         // A decision needs the basin's state at this tick: its island held or gone, the other rates in force stand.
         if(sample==null||sample.tick()!=tick||last!=null&&last.tick()>=tick)return;
         double density=sample.density()>0?sample.density():1000;
-        // What the void took counts against the last sample only where that sample is the last cycle's.
-        double takenVolume=last!=null&&last.tick()==tick-CYCLE_TICKS?taken/density:Double.NaN;
         // The makeup's water in transit at the tick: GIVE after the move, given into the basin over the next cycle.
-        var d=controls.decide(r.unit,tower,tdsSet(controlPlans,r.unit,spec),sample,new TowerControls.Booked(r.given/density,r.taken,takenVolume,r.giveBasis/density),cycle,r.makeupLine,blowdownHeld);
+        var d=controls.decide(r.unit,tower,tdsSet(controlPlans,r.unit,spec),sample,new TowerControls.Booked(r.given/density,r.taken,r.giveBasis/density),cycle,r.makeupLine,blowdownHeld);
         r.makeup=makeupHeld?0:d.makeup();r.blowdown=d.blowdown();r.alarms=d.alarms();r.given=0;r.taken=0;
     }
     /** Whether a give account holding {@code kg} stops the stream that fills it: above {@link #HELD_CYCLES} cycles of {@code rate} kg/s. */

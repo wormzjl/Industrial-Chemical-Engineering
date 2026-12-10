@@ -27,7 +27,7 @@ final class BoilerLawsTest {
      * {@code max(0.03 D, 50 mm)} over the internals' top, the level {@code max(0.05 D, 100 mm)} over the low-low. The 2.4 m by
      * 6 m shell boiler, on the shares, stands at 0.83 D with 12.7 m³ of water, 0.467 of its cylinder, its steam space 19 % of
      * its flooded 15.7 m³, its low-low at 0.78 D. The 1.2 m shell boiler (top 0.9 m) and the 1.5 m steam kettle (bundle 1 m,
-     * tubes 5 m, top 0.675 Ds) stand on the minimums: 50 mm and 100 mm. LEVEL_LOW stands halfway between their volumes. A drum
+     * tubes 5 m, top 0.675 Ds) stand on the minimums: 50 mm and 100 mm. LEVEL_LOW stands at 0.9 of the level's volume (D2), over the low-low. A drum
      * without internals keeps 0.65 of its height and half that volume, bit for bit.
      */
     @Test
@@ -40,7 +40,8 @@ final class BoilerLawsTest {
         assertEquals(15.7, boiler.capacity(), .05, "flooded, m³");
         assertEquals(.467, level / cylinder, 1e-3, "water at the level, of the cylinder");
         assertEquals(.19, (boiler.capacity() - level) / boiler.capacity(), 5e-3, "steam space, of the flooded volume");
-        assertEquals((level + lowLow) / 2, BoilerLaws.levelLow(boiler));
+        assertEquals(.9 * level, BoilerLaws.levelLow(boiler));
+        assertTrue(BoilerLaws.levelLow(boiler) > lowLow, "LEVEL_LOW over the low-low");
         var kettle = com.wormzjl.icheme.science.equipment.HeatSides.kettleDrum(1, 5);
         assertEquals(1.5, kettle.diameter());
         assertEquals(.675 * 1.5 + .05 + .10, kettle.heightAt(BoilerLaws.level(kettle)), 1e-9);

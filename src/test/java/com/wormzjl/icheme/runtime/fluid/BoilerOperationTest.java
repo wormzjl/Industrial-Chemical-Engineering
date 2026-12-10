@@ -676,16 +676,17 @@ class BoilerOperationTest {
 
     /** What an empty drum's fill showed ({@link #fill}): ticks, volumes (m³), pressures (Pa), per-cycle feeds and plans (kg/s), alarms, closure. */
     record Fill(String drum, double level, double capacity, double high, long filled, long reached, long opened, double most, long mostTick, double highest, long highestTick,
-                List<Double> feeds, List<Double> plans, Set<EquipmentAlarm> filling, Set<EquipmentAlarm> seen, double water, double energy, String trace) {
+                List<Double> feeds, List<Double> plans, Set<EquipmentAlarm> filling, Set<EquipmentAlarm> seen, int low, int mismatched, Set<EquipmentAlarm> after,
+                double water, double energy, String trace) {
         /** The overshoot over the level, a share of it. */
         double over() {return (most - level) / level;}
 
         @Override public String toString() {
             var t = EventPathWorld.time;
             return String.format(Locale.ROOT, "drum=%s capacity=%.3f m3 level=%.3f m3 filled=%d (%.0f s) reached=%d (%.0f s) opened=%d most=%.3f m3 at %d (%+.2f %% of the level, %.1f %% of the capacity)"
-                            + " highest=%.0f kPa at %d (P_high %.0f) feeds=%s plans=%s filling=%s seen=%s water=%.2e energy=%.2e%n trace:%s",
+                            + " highest=%.0f kPa at %d (P_high %.0f) feeds=%s plans=%s filling=%s seen=%s low=%d mismatched=%d after=%s water=%.2e energy=%.2e%n trace:%s",
                     drum, capacity, level, filled, t.seconds(filled), reached, t.seconds(reached), opened, most, mostTick, 100 * over(), 100 * most / capacity,
-                    highest / 1e3, highestTick, high / 1e3, feeds, plans, filling, seen, water, energy, trace);
+                    highest / 1e3, highestTick, high / 1e3, feeds, plans, filling, seen, low, mismatched, after, water, energy, trace);
         }
     }
 
@@ -710,9 +711,9 @@ class BoilerOperationTest {
         long filled = -1, reached = -1, opened = -1, last = -1, mostTick = -1, highestTick = -1;
         double most = 0, highest = 0;
         var feeds = new ArrayList<Double>();var plans = new ArrayList<Double>();
-        Set<EquipmentAlarm> seen = EnumSet.noneOf(EquipmentAlarm.class), filling = EnumSet.noneOf(EquipmentAlarm.class);
+        Set<EquipmentAlarm> seen = EnumSet.noneOf(EquipmentAlarm.class), filling = EnumSet.noneOf(EquipmentAlarm.class), after = EnumSet.noneOf(EquipmentAlarm.class);
         var trace = new StringBuilder();
-        int cycles = 0;
+        int cycles = 0, low = 0, mismatched = 0;
         while (w.ledger.onlineTick() < 80000) {
             w.tick();
             bookings.read(rig);
@@ -723,6 +724,11 @@ class BoilerOperationTest {
             cycles++;
             long now = w.ledger.onlineTick();
             seen.addAll(r.alarms());
+            // LEVEL_LOW, a plain level alarm (D2): it stands at a cycle exactly where the drum's water is under 0.9 of its level.
+            boolean lowNow = r.alarms().contains(EquipmentAlarm.LEVEL_LOW);
+            if (lowNow != r.liquidVolume() < BoilerLaws.levelLow(geometry)) mismatched++;
+            if (filled < 0 && lowNow) low++;
+            if (filled >= 0) after.addAll(r.alarms());
             if (r.liquidVolume() > most) {most = r.liquidVolume();mostTick = now;}
             if (r.pressure() > highest) {highest = r.pressure();highestTick = now;}
             double plan = w.boilers.operation().inletPlan(rig.id, BoilerCut.Nozzle.FEEDWATER);
@@ -739,16 +745,17 @@ class BoilerOperationTest {
         double water = Math.abs(end[iw] - start[iw] - bookings.in[iw] + bookings.out[iw]) / bookings.in[iw];
         double energy = Math.abs(end[n] - start[n] - bookings.in[n] + bookings.out[n] - given) / Math.max(Math.abs(given), Math.abs(bookings.in[n]));
         sound(rig, "an empty drum's fill");
-        return new Fill(String.format(Locale.ROOT, "%.1fx%.1f m", d, l), level, capacity, boiler.high(), filled, reached, opened, most, mostTick, highest, highestTick, feeds, plans, filling, seen, water, energy, trace + " | " + line(rig));
+        return new Fill(String.format(Locale.ROOT, "%.1fx%.1f m", d, l), level, capacity, boiler.high(), filled, reached, opened, most, mostTick, highest, highestTick, feeds, plans, filling, seen, low, mismatched, after, water, energy, trace + " | " + line(rig));
     }
 
     /**
      * Batch 2026-12-10-test-world-utilities, WP1: an empty drum fills at its line's rate, with no feed bound, and its mass and
      * energy close exactly. The test world's drum (WP2: the shell boiler {@code SteamGeneratorSizing} picks for 8.25 MW,
      * 3.2 by 8 m, 27.5 t of water at its level) on the rig's 0.05 m feed line from 20 bar, at the game's time factor of 4 (a
-     * 20 s cycle): every cycle whose plan stands well above what the line carries books the same rate, the line's; no
-     * LEVEL_LOW while the level rises; the unit's water and energy close on what its port islands booked and the heat its
-     * source gave, to rounding.
+     * 20 s cycle): every cycle whose plan stands well above what the line carries books the same rate, the line's; LEVEL_LOW,
+     * a plain level alarm (the owner's decision D2), stands while the water is under 0.9 of its level and at no cycle after
+     * the level is reached; the unit's water and energy close on what its port islands booked and the heat its source gave,
+     * to rounding.
      */
     @Test
     void anEmptyDrumFillsAtItsLinesRateWithItsMassAndEnergyExact() {
@@ -767,7 +774,9 @@ class BoilerOperationTest {
                 assertEquals(line, f.feeds().get(k), 1e-3 * line, "cycle " + k + ": the line's rate under a plan of " + f.plans().get(k));
             }
             assertTrue(limited >= 5, "the line, not a bound, sets the feed over most of the fill: " + limited + " of " + f.feeds().size());
-            assertFalse(f.filling().contains(EquipmentAlarm.LEVEL_LOW), "no LEVEL_LOW while the level rises: " + f.filling());
+            assertTrue(f.low() > 0, "LEVEL_LOW stands while the drum fills: " + f.filling());
+            assertEquals(0, f.mismatched(), "LEVEL_LOW stands exactly where the water is under 0.9 of its level");
+            assertFalse(f.after().contains(EquipmentAlarm.LEVEL_LOW), "no LEVEL_LOW once the level is reached: " + f.after());
             assertTrue(f.water() <= 1e-9, "the water closes: " + f.water());
             assertTrue(f.energy() <= 1e-9, "the energy closes: " + f.energy());
         } finally {
@@ -797,7 +806,8 @@ class BoilerOperationTest {
                 assertFalse(f.seen().contains(EquipmentAlarm.DRUM_PRESSURE_HIGH), f.drum() + ": no DRUM_PRESSURE_HIGH: " + f.seen());
                 assertTrue(f.highest() < f.high(), f.drum() + ": under P_high: " + f.highest());
                 assertTrue(f.most() < f.capacity(), f.drum() + ": the drum never floods: " + f.most() + " of " + f.capacity());
-                assertFalse(f.filling().contains(EquipmentAlarm.LEVEL_LOW), f.drum() + ": no LEVEL_LOW while the level rises: " + f.filling());
+                assertEquals(0, f.mismatched(), f.drum() + ": LEVEL_LOW stands exactly where the water is under 0.9 of its level");
+                assertFalse(f.after().contains(EquipmentAlarm.LEVEL_LOW), f.drum() + ": no LEVEL_LOW once the level is reached: " + f.after());
                 assertTrue(f.water() <= 1e-9 && f.energy() <= 1e-9, f.drum() + ": water and energy close: " + f.water() + ", " + f.energy());
             }
         } finally {
