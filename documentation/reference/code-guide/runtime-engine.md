@@ -98,7 +98,7 @@ A due deadline to a published round:
 | `MAXIMUM_COMPLETIONS_PER_TICK` | completions routed per tick | `ProcessSolveServices` |
 | `HOLD` | the property hold's status text | `FluidPropertyReloadGuard` |
 
-**Config** (`config/icheme-common.toml`, read once by `IChemE.fluidOptions()` when the authority is built): `solver.workers` (0 automatic, at most `automaticWorkerLimit` and processors − 2), `solver.automaticWorkerLimit`, `solver.readyQueueCapacity`, `solver.deadlineMilliseconds` (plant jobs, and an island job's limit), `solver.gracefulShutdownMilliseconds`, `solver.forcedShutdownMilliseconds`; `fluid.initialIntervalSeconds` (new islands), `fluid.adaptiveCadence`, `fluid.wallBudgetMilliseconds`, `fluid.maximumVelocityMetresPerSecond`, `fluid.reservoirVolumeCubicMetres`, `fluid.fluidTraceCutoffMoleFraction`, the solid keys, `fluid.debugChat`, `fluid.restDetection` (certificates on or off), `fluid.certificateStationaryTolerance`, `certificateInventoryBudget`, `certificateMaximumIntervals`, `restConfirmIntervals`, `restRecheckSeconds`, `fluid.timeScale` (`SimulationTime.DEFAULT_FACTOR`, captured at start); `energy.*`, `create.*` and `machines.wear.*` are [shaft-trains.md](shaft-trains.md)'s. The defaults are in `IChemE`.
+**Config** (`config/icheme-common.toml`, read once by `IChemE.fluidOptions()` when the authority is built): `solver.workers` (0 automatic, at most `automaticWorkerLimit` and processors − 2), `solver.automaticWorkerLimit`, `solver.readyQueueCapacity`, `solver.deadlineMilliseconds` (plant jobs, and an island job's limit), `solver.gracefulShutdownMilliseconds`, `solver.forcedShutdownMilliseconds`; `fluid.initialIntervalSeconds` (new islands), `fluid.adaptiveCadence`, `fluid.wallBudgetMilliseconds`, `fluid.maximumVelocityMetresPerSecond`, `fluid.reservoirVolumeCubicMetres`, `fluid.fluidTraceCutoffMoleFraction`, the solid keys, `fluid.debugChat`, `fluid.restDetection` (certificates on or off), `fluid.certificateStationaryTolerance`, `certificateInventoryBudget`, `certificateStateBudget`, `certificateFlowBudget`, `certificateMaximumIntervals`, `restConfirmIntervals`, `restRecheckSeconds`, `fluid.timeScale` (`SimulationTime.DEFAULT_FACTOR`, captured at start); `energy.*`, `create.*` and `machines.wear.*` are [shaft-trains.md](shaft-trains.md)'s. The defaults are in `IChemE`.
 
 ## Formats
 
@@ -133,4 +133,4 @@ The coordinator's state is saved through the checkpoint ([runtime-saves.md](runt
 - **A certified island's view is a preview**, not a materialisation: no clock, booking, metrics, replay listener or payload moves, so bookings and the heat in transit are the same bits with or without viewers.
 - **`IslandSets` positions are not compound ids** across islands; map by id.
 
-**Snapshot:** `2c4b598c6`, 2026-12-09.
+**Snapshot:** `877553324`, 2026-12-10.

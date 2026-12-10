@@ -131,7 +131,7 @@ Under `src/main/java/com/wormzjl/icheme/`. Lines at the snapshot.
 Numbers in [FORMATS.md](../FORMATS.md); the sections in [runtime-saves.md](runtime-saves.md).
 
 - **Facts schema 37** (`FluidFacts.SCHEMA`, no new number): `FluidDeviceSpec.Boiler(area, rating, heater, delivery, set, tds, on)` (`on` in the field that held the firing limit: written 1 or 0, any saved share above 0 reads on), the heater by name, behind the spec's optional mark; `FluidDeviceSpec.towerTds` on the tower's record; `BoilerFacts` (a fifth account, RELIEF, appended: a list of four reads it empty; the item slots, appended: `StillFacts.slots`) and `TowerFacts`, last in `FactsSection.ALL`; a vessel geometry's internals (`internalsLow`, `internalsHigh`, `internalsShare`, written only where it has them) after the spec's optional mark, and the form `HORIZONTAL_CYLINDER` by name. Corpus images `compat/fluid/schema-37-boilers`, `schema-37-boiler-slot`, `schema-37-towers`, `schema-37-internals`, `schema-37-relief`, `schema-37-feeder`.
-- **State format 57** (`FluidCheckpointCodec.VERSION`): an island's state names its tags; `BoilerUnit.State` after the desalter units', `TowerUnit.State` after the boilers'; the island's certification streak and port reads, appended. A state mismatch drops the state; the units rebuild from facts.
+- **State format 57** (`FluidCheckpointCodec.VERSION`): an island's state names its tags; `BoilerUnit.State` after the desalter units', `TowerUnit.State` after the boilers'; the island's certification streak, port reads, its last interval's start states and its flow drift, appended. A state mismatch drops the state; the units rebuild from facts.
 - **Shape fields 20**: `EquipmentShape.Service` (a kettle's), `BoilerHeater` (a shell boiler's), a column's `CoolerKinds`, each by name ([equipment-geometry.md](equipment-geometry.md)).
 - **Protocol `icheme-42`** (`NetworkProtocol.VERSION`): the feeder's menu (`icheme:feeder`), `feeder_open` and `feeder_state` (`FeederNetwork`), the device page's `still_fuel` removed, and `FluidNetwork.BoilerSets` carrying the on/off switch in place of the firing limit. The page (`FluidView.Boiler`, `TowerWater`) and the edit forms are appended display or edit JSON with no number.
 - **Layout revisions**: the shell boiler 3, the kettle 3 (the bundle on the shell's bottom, a steam generator's valves) ([equipment-designs.md](equipment-designs.md)).
@@ -166,4 +166,4 @@ All in `test` unless named.
 - **A 0.75 m steam kettle** is below its service's least shell (`KettleDesign.STEAM_LEAST_SHELL` 1.25 m): the constructor and sizing offer none and the server refuses a draft of one (`UnitDesign.keepsServiceSizes`), but a placed one still loads and runs.
 - **A save between a tower's cycle tick and its cycle** loses that tick's sample; the cycle keeps the rates in force.
 
-**Snapshot:** `9a9fd2ca2`, 2026-12-10.
+**Snapshot:** `877553324`, 2026-12-10.
