@@ -120,7 +120,7 @@ public final class StillFuelGameTests {
      * into the fuel slots, and gives nothing back; the ash outlet's open face gives the ash slots and takes nothing; every
      * other face of those cells and the pot cell has no item handler. With its ash slots full and its pit 75 kg on, the fire
      * takes no coal item (its 8.3 kg of ash would make an item the slots cannot hold): ASH_FULL, not NO_FUEL. A chest placed
-     * in front of the ash outlet takes the ash items at the next cycle; the fire then takes coal again, the alarm clears and
+     * in front of the ash outlet takes the ash items at the next cycle; the fire then takes coal again, the alarm clears at the next slice and
      * each take's ash is booked: 90 % to the pit, 10 % up the flue.
      */
     @GameTest(template = "empty", timeoutTicks = 6000, batch = "still-feeder")
@@ -209,8 +209,12 @@ public final class StillFuelGameTests {
             // Every kilogram of the taken coal's ash is in the chest, the slots or the remainder, or rose with the flue: the pit started at 128 items and 75 kg.
             double pit = 80 * (inChest + inSlots - 128) + u.slots().ashKg() - 75;
             helper.assertTrue(Math.abs(pit - .9 * coal * taken) < 1e-6, "The pit's ash is not 90 % of " + taken + " coal items' " + coal + " kg: " + pit);
-            helper.assertTrue(!world.stills().alarms(device[0]).contains(com.wormzjl.icheme.runtime.fluid.EquipmentAlarm.ASH_FULL), "ASH FULL stayed");
-            world.stillSettings(device[0], 0, u.reflux());
+        }).thenWaitUntil(() -> {
+            // The take is booked at its slice's end; the alarm is set at a slice's dispatch, so it clears at the next one.
+            var alarms = world.stills().alarms(device[0]);
+            helper.assertTrue(!alarms.contains(com.wormzjl.icheme.runtime.fluid.EquipmentAlarm.ASH_FULL), "Waiting for ASH FULL to clear: " + alarms);
+        }).thenExecute(() -> {
+            world.stillSettings(device[0], 0, world.powerTopology().still(device[0]).reflux());
             level.removeBlock(chest, false);
         }).thenExecute(plant::remove)
                 .thenWaitUntil(() -> helper.assertTrue(plant.removed(), "Waiting for the test still to be removed"))
