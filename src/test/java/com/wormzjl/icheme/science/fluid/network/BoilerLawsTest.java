@@ -95,6 +95,20 @@ final class BoilerLawsTest {
         assertEquals(BoilerLaws.BLOWDOWN_BOUND * cap, BoilerLaws.blowdown(1, 1e-6, cap), "at most B_max");
     }
 
+    /**
+     * The feed is the level decision times the density, from 0 up, with no bound of its own (batch
+     * 2026-12-10-test-world-utilities, WP1): an empty 40 m³ drum's first decision over the law's 40 s horizon asks about
+     * 950 kg/s and gets it as its plan; the line then sets what arrives. A decision below 0 or not finite asks nothing.
+     */
+    @Test
+    void theFeedIsTheDecisionWithNoBound() {
+        assertEquals(950, BoilerLaws.feed(1, 950), 1e-12, "an empty 40 t drum's first plan, whole");
+        assertEquals(9.5e6, BoilerLaws.feed(1e4, 950), 1e-3, "no bound however large the decision");
+        assertEquals(0, BoilerLaws.feed(-1, 950), "an overfull drum asks nothing");
+        assertEquals(0, BoilerLaws.feed(Double.NaN, 950));
+        assertEquals(0, BoilerLaws.feed(Double.POSITIVE_INFINITY, 950));
+    }
+
     /** The scale is κ of the hardness the steam leaves behind, never more than the drum holds. */
     @Test
     void theScaleNeverExceedsTheHardnessHeld() {

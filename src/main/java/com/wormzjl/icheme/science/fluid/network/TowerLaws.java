@@ -4,8 +4,9 @@ package com.wormzjl.icheme.science.fluid.network;
  * A cooling tower basin's makeup and blowdown laws (steam generation batch, plan section 3.8; WP7): the boiler unit's laws
  * (plan section 3.3, {@link BoilerLaws}) on the basin. The decisions are the inventory law's ({@code InventoryControl.target}),
  * called by the runtime's loop: makeup on the basin's liquid volume, inward; blowdown on the dissolved salts the basin holds,
- * outward, the salts' flow over their concentration. This class holds the targets, the bounds and the conversions
- * ([cand] marks a candidate value).
+ * outward, the salts' flow over their concentration. This class holds the targets, the blowdown's bound and the conversions
+ * ([cand] marks a candidate value). The makeup has no bound of its own (batch 2026-12-10-test-world-utilities, WP1): its line
+ * sets what arrives, as a boiler's feed.
  */
 public final class TowerLaws {
     private TowerLaws(){}
@@ -20,8 +21,11 @@ public final class TowerLaws {
      * the 2.43 kg/s that holds 550 mg/kg at 2.5 cycles on the model's 3.64 kg/s of evaporation.
      */
     public static final double BLOWDOWN_SHARE=.02;
-    /** The makeup's most, a share of the tower's declared water loading [cand]: twice the blowdown's, so an empty basin fills in hours, not seconds. */
-    public static final double MAKEUP_SHARE=.04;
+    /**
+     * Water's latent heat at 25 °C, J/kg (IAPWS-IF97: 2441.7 kJ/kg): the most a fill evaporates per joule it cools, all of its
+     * duty as latent heat. A difference, so no datum enters; used only for {@link #steadyMakeup}, a bound, never booked.
+     */
+    public static final double LATENT=2.4417e6;
 
     /**
      * The dissolved solids a basin's blowdown law holds, kg (the main thread's definition, 2026-12-08): {@code hardness} plus
@@ -39,8 +43,14 @@ public final class TowerLaws {
     public static boolean settable(double value){return value==0||value>=TDS_MIN&&value<=TDS_MAX;}
     /** The blowdown's most, kg/s. */
     public static double mostBlowdown(CoolingTower tower){return BLOWDOWN_SHARE*tower.referenceWater();}
-    /** The makeup's most, kg/s. */
-    public static double mostMakeup(CoolingTower tower){return MAKEUP_SHARE*tower.referenceWater();}
+    /**
+     * The tower's steady makeup at the most, kg/s: what its fill evaporates at its reference duty
+     * ({@link CoolingTower#referenceDuty}, the declared water loading cooled 10 K), all of it as latent heat ({@link #LATENT}),
+     * plus its most blowdown. A function of the tower alone, so it stands while the basin's island is held. Two 8 m cells:
+     * 4.38 + 5.12 = 9.50 kg/s, against the 6.07 kg/s the model holds at 550 mg/kg ({@code CoolingTowerRuntimeTest}). The give
+     * account's bound in {@code TowerCut} stands at least on it.
+     */
+    public static double steadyMakeup(CoolingTower tower){return tower.referenceDuty()/LATENT+mostBlowdown(tower);}
     /**
      * The basin's liquid volume the makeup holds, m³: the basin's volume, its operating depth ({@link CoolingTower#BASIN_DEPTH},
      * 1 m) over its area. Above it the liquid stands in the open vessel's overflow band, below the spill.
@@ -51,11 +61,12 @@ public final class TowerLaws {
      * concentration {@code c} (kg per kg of liquid water), from 0 to {@link #mostBlowdown} ({@link BoilerLaws#blowdown}).
      */
     public static double blowdown(double tagFlow,double concentration,CoolingTower tower){return BoilerLaws.blowdownAtMost(tagFlow,concentration,mostBlowdown(tower));}
-    /** The makeup rate, kg/s, of a volume decision ({@code InventoryControl.target}, m³/s) on liquid of {@code density} kg/m³: from 0 to {@link #mostMakeup}. */
-    public static double makeup(double decision,double density,CoolingTower tower) {
-        double kg=decision*density;
-        return Double.isFinite(kg)?Math.max(0,Math.min(mostMakeup(tower),kg)):0;
-    }
+    /**
+     * The makeup rate, kg/s, of a volume decision ({@code InventoryControl.target}, m³/s) on liquid of {@code density} kg/m³,
+     * from 0 up ({@link BoilerLaws#feed}): the makeup's void regulates its valve to it, and a line that cannot carry it leaves
+     * the valve fully open and the flow short.
+     */
+    public static double makeup(double decision,double density){return BoilerLaws.feed(decision,density);}
     /** Whether the basin is over its target with the blowdown at its most: HIGH_TDS (the boiler's rule, {@link BoilerLaws#HIGH_TDS_FACTOR}). */
     public static boolean high(double rate,double concentration,double target,CoolingTower tower) {
         return rate>=mostBlowdown(tower)*(1-1e-12)&&concentration>BoilerLaws.HIGH_TDS_FACTOR*target;

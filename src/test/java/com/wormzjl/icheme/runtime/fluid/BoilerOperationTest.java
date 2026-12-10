@@ -84,6 +84,12 @@ class BoilerOperationTest {
 
     /** The rig with the boiler facts {@code boiler}; a fuel heater's FUEL nozzle, unless unpiped, runs to a methane supply at 3 bar. */
     static Rig rig(VesselGeometry geometry, double steam, Set<BoilerCut.Nozzle> unpiped, boolean prefill, double salts, double hardness, FluidDeviceSpec.Boiler boiler) {
+        return rig(geometry, steam, unpiped, prefill, salts, hardness, boiler, .05, 20e5, 5e5);
+    }
+
+    /** The rig with its feed on a {@code feedBore} m line from a supply at {@code feedPressure} Pa, its steam into a void at {@code steamVoid} Pa. */
+    static Rig rig(VesselGeometry geometry, double steam, Set<BoilerCut.Nozzle> unpiped, boolean prefill, double salts, double hardness, FluidDeviceSpec.Boiler boiler,
+                   double feedBore, double feedPressure, double steamVoid) {
         var w = new EventPathWorld();
         w.boilers();
         w.runTo(100);
@@ -100,15 +106,15 @@ class BoilerOperationTest {
         double[] nitrogen = FluidDeviceSpec.nitrogen(EventPathWorld.CATALOG).composition();
         long valve = 0;
         if (!unpiped.contains(BoilerCut.Nozzle.FEEDWATER)) {
-            w.place(-1, Y, 0, Kind.PIPE, PhysicalFluidTopology.Direction.NORTH, .05);
-            w.place(-2, Y, 0, Kind.GENERATOR, PhysicalFluidTopology.Direction.NORTH, new FluidDeviceSpec(1, 378.15, 20e5, water)
-                    .withContents(Map.of("dissolved_salts", Map.of("Water", FEED_SALTS), "hardness", Map.of("Water", FEED_HARDNESS))), .05);
+            w.place(-1, Y, 0, Kind.PIPE, PhysicalFluidTopology.Direction.NORTH, feedBore);
+            w.place(-2, Y, 0, Kind.GENERATOR, PhysicalFluidTopology.Direction.NORTH, new FluidDeviceSpec(1, 378.15, feedPressure, water)
+                    .withContents(Map.of("dissolved_salts", Map.of("Water", FEED_SALTS), "hardness", Map.of("Water", FEED_HARDNESS))), feedBore);
         }
         if (!unpiped.contains(BoilerCut.Nozzle.STEAM)) {
             w.place(0, Y, -1, Kind.PIPE, PhysicalFluidTopology.Direction.NORTH, .1);
             valve = w.place(0, Y, -2, Kind.VALVE, PhysicalFluidTopology.Direction.NORTH, new FlowControl.ControlValve(FlowControl.ValveSource.MASS_FLOW, steam, SENSOR, 1), null, .1);
             w.place(0, Y, -3, Kind.PIPE, PhysicalFluidTopology.Direction.NORTH, .1);
-            w.place(0, Y, -4, Kind.VOID, PhysicalFluidTopology.Direction.NORTH, new FluidDeviceSpec(1, 460, 5e5, water), .1);
+            w.place(0, Y, -4, Kind.VOID, PhysicalFluidTopology.Direction.NORTH, new FluidDeviceSpec(1, 460, steamVoid, water), .1);
         }
         if (!unpiped.contains(BoilerCut.Nozzle.BLOWDOWN)) {
             w.place(0, Y, 1, Kind.PIPE, PhysicalFluidTopology.Direction.NORTH, .05);
@@ -666,6 +672,137 @@ class BoilerOperationTest {
         var r = rig.reading();
         assertEquals(r.levelVolume(), r.liquidVolume(), .15 * r.levelVolume(), "the level near its set");
         sound(rig, "a cold start");
+    }
+
+    /** What an empty drum's fill showed ({@link #fill}): ticks, volumes (m³), pressures (Pa), per-cycle feeds and plans (kg/s), alarms, closure. */
+    record Fill(String drum, double level, double capacity, double high, long filled, long reached, long opened, double most, long mostTick, double highest, long highestTick,
+                List<Double> feeds, List<Double> plans, Set<EquipmentAlarm> filling, Set<EquipmentAlarm> seen, double water, double energy, String trace) {
+        /** The overshoot over the level, a share of it. */
+        double over() {return (most - level) / level;}
+
+        @Override public String toString() {
+            var t = EventPathWorld.time;
+            return String.format(Locale.ROOT, "drum=%s capacity=%.3f m3 level=%.3f m3 filled=%d (%.0f s) reached=%d (%.0f s) opened=%d most=%.3f m3 at %d (%+.2f %% of the level, %.1f %% of the capacity)"
+                            + " highest=%.0f kPa at %d (P_high %.0f) feeds=%s plans=%s filling=%s seen=%s water=%.2e energy=%.2e%n trace:%s",
+                    drum, capacity, level, filled, t.seconds(filled), reached, t.seconds(reached), opened, most, mostTick, 100 * over(), 100 * most / capacity,
+                    highest / 1e3, highestTick, high / 1e3, feeds, plans, filling, seen, water, energy, trace);
+        }
+    }
+
+    /**
+     * An empty shell boiler of {@code shape}, the test world's settings (delivery 5 bar, set 10.2 bar, a burner on a free
+     * source), its feed on a {@code feedBore} m line from a supply at {@code feedPressure} Pa and 105 °C. Its steam valve
+     * stays shut until the drum has stood ten cycles at its delivery pressure (the test world's header ends at a closed
+     * column valve until the column's drive), then takes 2.98 kg/s, half the column's design steam, for sixty cycles.
+     */
+    static Fill fill(com.wormzjl.icheme.science.equipment.EquipmentShape shape, double feedBore, double feedPressure) {
+        double d = shape.diameter(), l = shape.tangentLength();
+        var geometry = shape.fluidGeometry();
+        var boiler = new FluidDeviceSpec.Boiler(com.wormzjl.icheme.science.equipment.ShellBoilerDesign.area(d, l), com.wormzjl.icheme.science.equipment.ShellBoilerDesign.rating(d, l),
+                FluidDeviceSpec.Heater.FUEL, 5e5, SET, TDS, true);
+        var rig = rig(geometry, 0, Set.of(), false, 0, 0, boiler, feedBore, feedPressure, 2e5);
+        var w = rig.w;
+        int n = w.model.components().size(), width = n + 1 + w.model.tagModel().tagCount(), iw = w.model.components().indexOf("Water");
+        double level = BoilerLaws.level(geometry), capacity = geometry.capacity();
+        var bookings = new Bookings(width);
+        double[] start = held(rig);
+        double heat = rig.heat[0];
+        long filled = -1, reached = -1, opened = -1, last = -1, mostTick = -1, highestTick = -1;
+        double most = 0, highest = 0;
+        var feeds = new ArrayList<Double>();var plans = new ArrayList<Double>();
+        Set<EquipmentAlarm> seen = EnumSet.noneOf(EquipmentAlarm.class), filling = EnumSet.noneOf(EquipmentAlarm.class);
+        var trace = new StringBuilder();
+        int cycles = 0;
+        while (w.ledger.onlineTick() < 80000) {
+            w.tick();
+            bookings.read(rig);
+            var r = rig.reading();
+            long cycle = w.boilers.operation().nextCycle(rig.id);
+            if (r == null || cycle == last) continue;
+            last = cycle;
+            cycles++;
+            long now = w.ledger.onlineTick();
+            seen.addAll(r.alarms());
+            if (r.liquidVolume() > most) {most = r.liquidVolume();mostTick = now;}
+            if (r.pressure() > highest) {highest = r.pressure();highestTick = now;}
+            double plan = w.boilers.operation().inletPlan(rig.id, BoilerCut.Nozzle.FEEDWATER);
+            if (filled < 0) {filling.addAll(r.alarms());feeds.add(r.feed());plans.add(plan);}
+            if (filled < 0 && r.liquidVolume() >= level) filled = now;
+            if (reached < 0 && r.pressure() >= 5e5) reached = now;
+            if (opened < 0 && reached > 0 && now >= reached + 10L * BoilerOperation.CYCLE_TICKS) {take(rig, 2.98);opened = now;}
+            if (cycles <= 30 || cycles % 10 == 0)
+                trace.append(String.format(Locale.ROOT, " %d@%d:%.2f/%.1fC/%.0fkPa/%.1f>%.1f%s", cycles, now, r.liquidVolume(), r.temperature() - 273.15, r.pressure() / 1e3, r.feed(), plan, r.alarms().isEmpty() ? "" : r.alarms().toString()));
+            if (opened > 0 && now > opened + 60L * BoilerOperation.CYCLE_TICKS) break;
+        }
+        double[] end = held(rig);
+        double given = rig.heat[0] - heat;
+        double water = Math.abs(end[iw] - start[iw] - bookings.in[iw] + bookings.out[iw]) / bookings.in[iw];
+        double energy = Math.abs(end[n] - start[n] - bookings.in[n] + bookings.out[n] - given) / Math.max(Math.abs(given), Math.abs(bookings.in[n]));
+        sound(rig, "an empty drum's fill");
+        return new Fill(String.format(Locale.ROOT, "%.1fx%.1f m", d, l), level, capacity, boiler.high(), filled, reached, opened, most, mostTick, highest, highestTick, feeds, plans, filling, seen, water, energy, trace + " | " + line(rig));
+    }
+
+    /**
+     * Batch 2026-12-10-test-world-utilities, WP1: an empty drum fills at its line's rate, with no feed bound, and its mass and
+     * energy close exactly. The test world's drum (WP2: the shell boiler {@code SteamGeneratorSizing} picks for 8.25 MW,
+     * 3.2 by 8 m, 27.5 t of water at its level) on the rig's 0.05 m feed line from 20 bar, at the game's time factor of 4 (a
+     * 20 s cycle): every cycle whose plan stands well above what the line carries books the same rate, the line's; no
+     * LEVEL_LOW while the level rises; the unit's water and energy close on what its port islands booked and the heat its
+     * source gave, to rounding.
+     */
+    @Test
+    void anEmptyDrumFillsAtItsLinesRateWithItsMassAndEnergyExact() {
+        EventPathWorld.time = com.wormzjl.icheme.science.fluid.SimulationTime.of(4);
+        try {
+            var f = fill(new com.wormzjl.icheme.science.flowsheet.sizing.SteamGeneratorSizing.Size(8.25e6).shape(), .05, 20e5);
+            System.out.println("BOILER_FILL_LINE " + f);
+            assertTrue(f.filled() > 0 && f.reached() > 0 && f.opened() > 0, "the drum fills, reaches its delivery pressure and sends steam");
+            // A cycle k whose next plan still stands 1.5 times over its feed ran under a plan at least as large: the line set it.
+            double line = Double.NaN;
+            int limited = 0;
+            for (int k = 1; k < f.feeds().size(); k++) {
+                if (!(f.plans().get(k) > 1.5 * f.feeds().get(k)) || !(f.feeds().get(k) > 0)) continue;
+                if (Double.isNaN(line)) line = f.feeds().get(k);
+                limited++;
+                assertEquals(line, f.feeds().get(k), 1e-3 * line, "cycle " + k + ": the line's rate under a plan of " + f.plans().get(k));
+            }
+            assertTrue(limited >= 5, "the line, not a bound, sets the feed over most of the fill: " + limited + " of " + f.feeds().size());
+            assertFalse(f.filling().contains(EquipmentAlarm.LEVEL_LOW), "no LEVEL_LOW while the level rises: " + f.filling());
+            assertTrue(f.water() <= 1e-9, "the water closes: " + f.water());
+            assertTrue(f.energy() <= 1e-9, "the energy closes: " + f.energy());
+        } finally {
+            EventPathWorld.time = com.wormzjl.icheme.science.fluid.SimulationTime.ONLINE;
+        }
+    }
+
+    /**
+     * Batch 2026-12-10-test-world-utilities, WP1 step 6: the overshoot of an uncapped fill. The test world's drum (3.2 by 8 m)
+     * and the largest shell boiler (3.8 by 9 m, about 40 t at its level), each empty on a 0.1 m feed line from 15 bar, at the
+     * game's time factor of 4. The water filled at 105 °C swells as it heats to its set; the level law then asks no feed and
+     * the steam takes the drum down. The overshoot stays under the drum's capacity (no flooded drum) and the pressure under
+     * {@code P_high} (no DRUM_PRESSURE_HIGH); water and energy close. The numbers are printed for the review.
+     */
+    @Test
+    void anUncappedFillStaysUnderTheFloodAndPHigh() {
+        EventPathWorld.time = com.wormzjl.icheme.science.fluid.SimulationTime.of(4);
+        try {
+            var design = com.wormzjl.icheme.science.equipment.UnitDesign.of(com.wormzjl.icheme.science.equipment.EquipmentShape.Kind.SHELL_BOILER);
+            double largest = design.sizes().getLast();
+            for (var shape : List.of(new com.wormzjl.icheme.science.flowsheet.sizing.SteamGeneratorSizing.Size(8.25e6).shape(),
+                    com.wormzjl.icheme.science.equipment.EquipmentShape.unit(com.wormzjl.icheme.science.equipment.EquipmentShape.Kind.SHELL_BOILER, largest, design.defaultLength(largest),
+                            com.wormzjl.icheme.science.equipment.EquipmentShape.Heading.NORTH, 0))) {
+                var f = fill(shape, .1, 15e5);
+                System.out.println("BOILER_FILL_OVERSHOOT " + f);
+                assertTrue(f.filled() > 0 && f.reached() > 0 && f.opened() > 0, f.drum() + ": the drum fills, reaches its delivery pressure and sends steam");
+                assertFalse(f.seen().contains(EquipmentAlarm.DRUM_PRESSURE_HIGH), f.drum() + ": no DRUM_PRESSURE_HIGH: " + f.seen());
+                assertTrue(f.highest() < f.high(), f.drum() + ": under P_high: " + f.highest());
+                assertTrue(f.most() < f.capacity(), f.drum() + ": the drum never floods: " + f.most() + " of " + f.capacity());
+                assertFalse(f.filling().contains(EquipmentAlarm.LEVEL_LOW), f.drum() + ": no LEVEL_LOW while the level rises: " + f.filling());
+                assertTrue(f.water() <= 1e-9 && f.energy() <= 1e-9, f.drum() + ": water and energy close: " + f.water() + ", " + f.energy());
+            }
+        } finally {
+            EventPathWorld.time = com.wormzjl.icheme.science.fluid.SimulationTime.ONLINE;
+        }
     }
 
     /**

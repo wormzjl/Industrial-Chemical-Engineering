@@ -30,13 +30,14 @@ import java.util.function.LongFunction;
  * booked through its tick; every port island ends its slices at the cycle ticks and starts none past a cycle that has not
  * run, so the accounts and the basin's sample are read exactly at the tick;</li>
  * <li>it moves the MAKEUP account whole into GIVE and the BLOWDOWN account whole into OUT, then decides the makeup (the level
- * law) and the blowdown (the salts law) on the basin's state at the tick ({@link TowerControls}), paired with what the makeup
- * gave and the blowdown took since the last decision;</li>
+ * law, with no bound of its own, on the basin and the water in transit in GIVE) and the blowdown (the salts law) on the basin's
+ * state at the tick ({@link TowerControls}), paired with what the makeup gave and the blowdown took since the last decision;</li>
  * <li>a void takes its rate in force; a generator gives what its account holds over the time left to the next cycle, at the
  * account's composition and energy per mole, never more than it holds.</li>
  * </ul>
  * BLOWDOWN_HELD: the OUT account holds more than {@link #HELD_CYCLES} cycles of the blowdown's most (the line takes less than
- * the tower gives); the blowdown then stops. Arithmetic on the server thread; the accounts are facts, the cycle's state state.
+ * the tower gives); the blowdown then stops. GIVE above {@link #HELD_CYCLES} cycles of the makeup's plan in force, at least the
+ * steady makeup, stops the makeup. Arithmetic on the server thread; the accounts are facts, the cycle's state state.
  */
 public final class TowerCut implements IslandCoordinator.Ports {
     static final int CYCLE_TICKS=PortAccounts.CYCLE_TICKS;
@@ -49,8 +50,9 @@ public final class TowerCut implements IslandCoordinator.Ports {
      */
     public static final double VOID_PRESSURE=.8e5,GENERATOR_PRESSURE=5e5;
     /**
-     * A give account above this many cycles of its stream's most stops that stream: OUT stops the blowdown (BLOWDOWN_HELD),
-     * GIVE stops the makeup (batch review F2).
+     * A give account above this many cycles of what fills it stops that stream: OUT, of the most blowdown, stops the blowdown
+     * (BLOWDOWN_HELD); GIVE, of the makeup's plan in force and at least the steady makeup, stops the makeup (batch review F2;
+     * batch 2026-12-10-test-world-utilities, WP1).
      */
     public static final double HELD_CYCLES=2;
 
@@ -318,23 +320,31 @@ public final class TowerCut implements IslandCoordinator.Ports {
     }
     private void cycle(Run r,long tick) {
         var u=topology.tower(r.unit);var spec=topology.active().get(r.unit).spec();var tower=spec.tower();
+        // What the makeup's void took from its line over the last cycle: the MAKEUP account, emptied at every cycle.
+        double taken=mass(u.held(TowerUnit.Account.MAKEUP).account().moles());
         u=move(u,TowerUnit.Account.MAKEUP,TowerUnit.Account.GIVE);u=move(u,TowerUnit.Account.BLOWDOWN,TowerUnit.Account.OUT);topology.tower(u);
         r.giveBasis=mass(u.held(TowerUnit.Account.GIVE).account().moles());r.outBasis=mass(u.held(TowerUnit.Account.OUT).account().moles());
         // The give accounts' bound (batch review F2), one rule for both and before the sample test, so it also holds while the
-        // basin's island is held, parked or suspended: a give account above HELD_CYCLES cycles of its stream's most stops the
-        // stream that fills it. GIVE then holds at most three cycles of the most makeup, OUT of the most blowdown.
+        // basin's island is held, parked or suspended: a give account above HELD_CYCLES cycles of what fills it stops the
+        // stream that fills it. OUT's measure is the most blowdown. The makeup has no most (batch 2026-12-10-test-world-utilities,
+        // WP1): GIVE's measure is the makeup's plan in force over the cycle that filled it, at least the tower's steady makeup
+        // (TowerLaws.steadyMakeup), so the bound is never 0 while the basin sits at its level. A filling basin's plan is large
+        // and its GIVE may hold that much; a stopped makeup's plan is 0, and GIVE then stands on the steady makeup's bound.
         double cycle=time.seconds(CYCLE_TICKS);
-        boolean makeupHeld=held(r.giveBasis,TowerLaws.mostMakeup(tower),cycle),blowdownHeld=held(r.outBasis,TowerLaws.mostBlowdown(tower),cycle);
+        boolean makeupHeld=held(r.giveBasis,Math.max(r.makeup,TowerLaws.steadyMakeup(tower)),cycle),blowdownHeld=held(r.outBasis,TowerLaws.mostBlowdown(tower),cycle);
         if(makeupHeld)r.makeup=0;if(blowdownHeld)r.blowdown=0;
         var sample=r.sample;var last=controls.last(r.unit);
         // A decision needs the basin's state at this tick: its island held or gone, the other rates in force stand.
         if(sample==null||sample.tick()!=tick||last!=null&&last.tick()>=tick)return;
         double density=sample.density()>0?sample.density():1000;
-        var d=controls.decide(r.unit,tower,tdsSet(controlPlans,r.unit,spec),sample,new TowerControls.Booked(r.given/density,r.taken),cycle,r.makeupLine,blowdownHeld);
+        // What the void took counts against the last sample only where that sample is the last cycle's.
+        double takenVolume=last!=null&&last.tick()==tick-CYCLE_TICKS?taken/density:Double.NaN;
+        // The makeup's water in transit at the tick: GIVE after the move, given into the basin over the next cycle.
+        var d=controls.decide(r.unit,tower,tdsSet(controlPlans,r.unit,spec),sample,new TowerControls.Booked(r.given/density,r.taken,takenVolume,r.giveBasis/density),cycle,r.makeupLine,blowdownHeld);
         r.makeup=makeupHeld?0:d.makeup();r.blowdown=d.blowdown();r.alarms=d.alarms();r.given=0;r.taken=0;
     }
-    /** Whether a give account holding {@code kg} stops the stream that fills it: above {@link #HELD_CYCLES} cycles of that stream's most, {@code most} kg/s. */
-    private static boolean held(double kg,double most,double cycle){return kg>HELD_CYCLES*cycle*most;}
+    /** Whether a give account holding {@code kg} stops the stream that fills it: above {@link #HELD_CYCLES} cycles of {@code rate} kg/s. */
+    private static boolean held(double kg,double rate,double cycle){return kg>HELD_CYCLES*cycle*rate;}
     /** Moves account {@code from} whole into account {@code to}. */
     private TowerUnit move(TowerUnit u,TowerUnit.Account from,TowerUnit.Account to) {
         var a=u.held(from);if(a.empty())return u;var b=u.held(to);

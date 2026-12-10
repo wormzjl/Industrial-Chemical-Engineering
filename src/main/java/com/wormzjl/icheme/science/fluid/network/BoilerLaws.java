@@ -14,8 +14,6 @@ public final class BoilerLaws {
      * datum is not the steam tables'.
      */
     public static final double FEED_TEMPERATURE=378.15;
-    /** The feed's bound, times the capacity [cand]: an empty 5 t/h drum would ask 150 kg/s without it. */
-    public static final double FEED_BOUND=2;
     /** The blowdown's most, times the capacity [cand]. */
     public static final double BLOWDOWN_BOUND=.1;
     /** The default blowdown target and the range a player sets, kg of dissolved salts per kg of liquid water. */
@@ -128,10 +126,15 @@ public final class BoilerLaws {
         double q=out-in+(target-energy)/tau;
         return Double.isFinite(q)?Math.max(0,Math.min(most,q)):0;
     }
-    /** The feed rate, kg/s, of a volume decision ({@code InventoryControl.target}, m³/s) on liquid of {@code density} kg/m³: at most {@code 2 S_cap}. */
-    public static double feed(double decision,double density,double capacity) {
+    /**
+     * The feed rate, kg/s, of a volume decision ({@code InventoryControl.target}, m³/s) on liquid of {@code density} kg/m³,
+     * from 0 up, with no bound of its own (batch 2026-12-10-test-world-utilities, WP1): the feed's line sets what arrives. The
+     * feed's void regulates its valve to this target; a line that cannot carry it leaves the valve fully open and the flow
+     * short, as a column's feed port at FEED_SHORT.
+     */
+    public static double feed(double decision,double density) {
         double kg=decision*density;
-        return Double.isFinite(kg)?Math.max(0,Math.min(FEED_BOUND*capacity,kg)):0;
+        return Double.isFinite(kg)?Math.max(0,kg):0;
     }
     /**
      * The blowdown rate, kg/s: the dissolved salts' flow decision ({@code InventoryControl.target} on the salts held, kg/s)

@@ -165,4 +165,88 @@ class BoilerCutTest {
             }
         }
     }
+
+    /**
+     * Batch 2026-12-10-test-world-utilities, WP1 step 1: a fill's port under a target far above what its line carries. A cut
+     * unit's inlet is a void whose boundary valve the port plan regulates to its target ({@code PortPlan}). Asked 1000 kg/s,
+     * and in a second world 2000 kg/s, of a 0.05 m line from a 20 bar supply into a void at 11.22 bar (a drum's
+     * {@code P_high}), the valve opens fully: no hold, the valve open, the flow above 0 and far below the target and the same
+     * at both targets, and every interval's boundary bookings (the empty line's {@code MINT} with them) close on the line's
+     * inventory, water and energy.
+     */
+    @Test
+    void aFillPortAskedFarMoreThanItsLineCarriesOpensFully() {
+        double[] flows = new double[2];
+        for (int k = 0; k < 2; k++) {
+            double target = 1000 * (k + 1);
+            var w = new EventPathWorld();
+            w.runTo(20);
+            var at = new PhysicalFluidTopology.Position(EventPathWorld.DIM, 0, 64, 0).withLane(PhysicalFluidTopology.PORT_LANE);
+            long port = w.ledger.nextIdentity();
+            double[] water = FluidDeviceSpec.water(EventPathWorld.CATALOG).composition();
+            var device = PhysicalFluidTopology.Device.builder(port, at, Kind.VOID, PhysicalFluidTopology.Direction.EAST,
+                            new com.wormzjl.icheme.science.fluid.network.PipeResistance.Geometry(1, .05, com.wormzjl.icheme.science.fluid.network.PipeResistance.DEFAULT_ROUGHNESS_METRES, 0),
+                            com.wormzjl.icheme.science.fluid.network.FlowControl.ControlValve.converter())
+                    .ports(List.of(new PhysicalFluidTopology.Port(at, PhysicalFluidTopology.Direction.EAST, PassiveNetwork.PhasePort.BULK))).build();
+            w.registry.submit(List.of(new WorldTopologyLedger.Edit(port, new WorldTopologyLedger.Registration(device, new FluidDeviceSpec(1, 378.15, 11.22e5, water), 0))), port + 1, null);
+            w.place(1, 64, 0, Kind.PIPE, PhysicalFluidTopology.Direction.EAST, .05);
+            w.place(2, 64, 0, Kind.GENERATOR, PhysicalFluidTopology.Direction.EAST, new FluidDeviceSpec(1, 378.15, 20e5, water), .05);
+            double[] worst = new double[2];
+            int[] intervals = new int[1];
+            w.coordinator.ports(IslandCoordinator.Ports.both(w.cut, new IslandCoordinator.Ports() {
+                public boolean ready(long island, PassiveNetwork graph, long start) {return true;}
+
+                public java.util.Map<Long, com.wormzjl.icheme.science.fluid.network.PortPlan> plans(long island, PassiveNetwork graph, IslandClock.Slice slice) {
+                    for (var node : graph.reservoirs())
+                        if (node.id() == port) return java.util.Map.of(port, new com.wormzjl.icheme.science.fluid.network.PortPlan(port, port, target, 0, null));
+                    return java.util.Map.of();
+                }
+
+                public void booked(long island, PassiveNetwork graph, long start, long end, com.wormzjl.icheme.science.fluid.network.PassiveIntervalSolver.Result result) {
+                    if (graph.reservoirs().stream().noneMatch(r -> r.id() == port)) return;
+                    // The interval's closure: the line's inventory (every node but the fixed ones) changes by the boundaries' sum.
+                    var mw = w.coordinator.model(island).molecularWeights();
+                    double moved = 0, through = 0, joule = 0, joules = 0;
+                    for (var b : result.boundaries()) {
+                        var n = b.moles();
+                        for (int i = 0; i < n.length; i++) {moved += n[i] * mw[i];through += Math.abs(n[i] * mw[i]);}
+                        joule += b.totalEnergyJoule();
+                        joules += Math.abs(b.totalEnergyJoule());
+                    }
+                    double before = 0, after = 0, eBefore = 0, eAfter = 0;
+                    for (var r : graph.reservoirs()) if (r.kind() != PassiveNetwork.NodeKind.GENERATOR && r.kind() != PassiveNetwork.NodeKind.VOID) {
+                        for (int i = 0; i < mw.length; i++) before += r.inventory().moles()[i] * mw[i];
+                        eBefore += r.inventory().internalEnergy();
+                    }
+                    for (var r : result.graph().reservoirs()) if (r.kind() != PassiveNetwork.NodeKind.GENERATOR && r.kind() != PassiveNetwork.NodeKind.VOID) {
+                        for (int i = 0; i < mw.length; i++) after += r.inventory().moles()[i] * mw[i];
+                        eAfter += r.inventory().internalEnergy();
+                    }
+                    worst[0] = Math.max(worst[0], Math.abs(after - before - moved) / Math.max(through, 1e-3));
+                    worst[1] = Math.max(worst[1], Math.abs(eAfter - eBefore - joule) / Math.max(joules, 1));
+                    intervals[0]++;
+                }
+            }));
+            w.runTo(3000);
+            Long island = w.registry.owner(port);
+            assertNotNull(island, "the port's island");
+            var last = w.coordinator.observe(island).lastResult().orElseThrow();
+            var pipes = last.graph().pipes();
+            int valve = -1;
+            for (int e = 0; e < pipes.size(); e++)
+                if (pipes.get(e).control() instanceof com.wormzjl.icheme.science.fluid.network.FlowControl.ControlValve v
+                        && com.wormzjl.icheme.science.fluid.network.PortPlan.COLUMN_SENSOR.equals(v.sensor())) valve = e;
+            assertTrue(valve >= 0, "the port's valve carries the plan");
+            flows[k] = Math.abs(last.averageMassFlows()[valve]);
+            var mode = last.endpointModes().get(valve);
+            System.out.printf(java.util.Locale.ROOT, "FILL_PORT asked=%.0f flow=%.4f mode=%s intervals=%d water=%.3e energy=%.3e status=%s%n",
+                    target, flows[k], mode, intervals[0], worst[0], worst[1], w.coordinator.observe(island).status());
+            w.assertKeptUp("a fill port asked " + target + " kg/s");
+            assertEquals(com.wormzjl.icheme.science.fluid.network.FlowControl.Mode.VALVE_OPEN, mode, "the valve stands fully open");
+            assertTrue(flows[k] > 1 && flows[k] < .5 * target, "the line carries what it can, far below the target: " + flows[k]);
+            assertTrue(intervals[0] > 0 && worst[0] <= 1e-9, "the water closes: " + worst[0]);
+            assertTrue(worst[1] <= 1e-9, "the energy closes: " + worst[1]);
+        }
+        assertEquals(flows[0], flows[1], 1e-3 * flows[0], "the flow does not follow the target");
+    }
 }
