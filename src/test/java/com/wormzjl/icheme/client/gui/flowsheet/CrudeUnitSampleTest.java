@@ -1059,27 +1059,61 @@ class CrudeUnitSampleTest {
         }
 
         /**
-         * A column with reboiler duty boils its bottom tray's liquid in S2's kettle, on what its reboiler pair brings: water at 100 bar
-         * and 800 K, hot enough over a crude bottom near 350 °C, as steam at 20 bar is not.
+         * A column with reboiler duty boils its bottom tray's liquid in S2's kettle, on what its reboiler pair brings: water at 160 bar
+         * and 800 K, condensing at 620 K over the 600 K the kettle's liquid boils up to, as steam at 20 bar is not. Its flow is the
+         * one whose condensing gives the duty. At 100 bar until D11 of batch 2026-12-10-test-world-utilities: it condenses at 584 K,
+         * over the bottoms but under the kettle's boiling liquid, since the plant's own saturated steam left the bottoms 4.7 K colder.
          */
         @Test
         void aReboiledColumnTakesAKettle() {
-            var reboiled = door(sheet, json -> json.addProperty("reboiler_duty", 5e6));
-            var streams = new ArrayList<>(reboiled.streams());
-            var amounts = new java.util.LinkedHashMap<String, Double>();
-            amounts.put("Water", 1500.);
-            streams.add(new Flowsheet.Stream("HPS", "HPS", null, new Flowsheet.End(T, "reboiler_a"), new Flowsheet.Feed(800, 100e5, amounts, List.of())));
-            streams.add(new Flowsheet.Stream("HPC", "HPC", new Flowsheet.End(T, "reboiler_b"), null, null));
-            var kettled = new Flowsheet(reboiled.basis(), reboiled.units(), streams, reboiled.settings(), reboiled.sizing(), reboiled.unknown());
+            var kettled = kettled(160e5);
             var kettleRun = com.wormzjl.icheme.science.flowsheet.FlowsheetRuns.run(kettled, SheetFixture.CATALOG, () -> {
             });
             assertEquals(FlowsheetRun.Status.STEADY, kettleRun.status(), () -> kettleRun.log().toString());
+            assertTrue(kettleRun.reports().get(T + "/reboiler utility").notes().stream().noneMatch(note -> note.key().equals("column.steam_low")));
+            assertTrue(kettleRun.streams().get("HPS").mass() < .5 * HPS_TYPED, () -> "the duty's flow, not the typed " + HPS_TYPED + ": " + kettleRun.streams().get("HPS").mass());
             var reboiler = size(kettled, kettleRun, thermo, SheetSizing.Entries.DEFAULT).units().get(SheetSizing.member(T, "reboiler"));
             assertInstanceOf(ExchangerSizing.Size.class, reboiler.size());
             assertTrue(((ExchangerSizing.Size) reboiler.size()).kettle());
             assertNotNull(reboiler.rating().reading(Limit.KETTLE_FLUX), () -> text(reboiler.rating()));
             System.out.println("KETTLE\t" + reboiler.size() + "\t" + text(reboiler.rating()));
             assertNotEquals(Lamp.RED, reboiler.rating().lamp(), () -> text(reboiler.rating()));
+        }
+
+        /**
+         * D11 of batch 2026-12-10-test-world-utilities: water at 100 bar and 800 K condenses at 583.9 K, over the bottoms (583.0 K)
+         * but under the 599.9 K the kettle's liquid boils up to. Its condensing cannot boil the kettle, so it keeps its typed flow
+         * with {@code column.steam_low} and gives its superheat alone; the kettle's cold end stays positive and never reads red.
+         * Before D11 the rule held the steam over the bottoms only: it cut the flow to 2.45 kg/s, condensing at 583.9 K, and the
+         * sized kettle's cold end read -0.7 K, red.
+         */
+        @Test
+        void steamUnderTheKettlesBoilingKeepsItsTypedFlow() {
+            var kettled = kettled(100e5);
+            var kettleRun = com.wormzjl.icheme.science.flowsheet.FlowsheetRuns.run(kettled, SheetFixture.CATALOG, () -> {
+            });
+            assertEquals(FlowsheetRun.Status.STEADY, kettleRun.status(), () -> kettleRun.log().toString());
+            var notes = kettleRun.reports().get(T + "/reboiler utility").notes();
+            assertTrue(notes.stream().anyMatch(note -> note.key().equals("column.steam_low")), notes::toString);
+            assertEquals(HPS_TYPED, kettleRun.streams().get("HPS").mass(), 1e-9 * HPS_TYPED, "its typed flow");
+            var reboiler = size(kettled, kettleRun, thermo, SheetSizing.Entries.DEFAULT).units().get(SheetSizing.member(T, "reboiler"));
+            System.out.println("KETTLE LOW\t" + reboiler.size() + "\t" + text(reboiler.rating()));
+            assertTrue(read(reboiler.rating(), Limit.EXCHANGER_COLD_END) > 0, () -> text(reboiler.rating()));
+            assertNotEquals(Lamp.RED, reboiler.rating().lamp(), () -> text(reboiler.rating()));
+        }
+
+        /** The typed flow of {@link #kettled}'s steam, kg/s: 1500 mol/s of water. */
+        private static final double HPS_TYPED = 1500 * Sample.THERMO.waterMass();
+
+        /** The sample with 5 MW of reboiler duty, its kettle on a water-only feed of 1500 mol/s at {@code pressure} Pa and 800 K. */
+        private static Flowsheet kettled(double pressure) {
+            var reboiled = door(sheet, json -> json.addProperty("reboiler_duty", 5e6));
+            var streams = new ArrayList<>(reboiled.streams());
+            var amounts = new java.util.LinkedHashMap<String, Double>();
+            amounts.put("Water", 1500.);
+            streams.add(new Flowsheet.Stream("HPS", "HPS", null, new Flowsheet.End(T, "reboiler_a"), new Flowsheet.Feed(800, pressure, amounts, List.of())));
+            streams.add(new Flowsheet.Stream("HPC", "HPC", new Flowsheet.End(T, "reboiler_b"), null, null));
+            return new Flowsheet(reboiled.basis(), reboiled.units(), streams, reboiled.settings(), reboiled.sizing(), reboiled.unknown());
         }
 
         /** {@code sheet} without the tower loop: its tower, its pump and every stream that starts or ends at them. */

@@ -4223,7 +4223,7 @@
   "gui.icheme.flowsheet.cooler.coolant": "The coolant comes in at 25 °C: the stream stops there.",
   "gui.icheme.flowsheet.column.water_hot": "The cooling water on %s comes in too hot to stay 5 K under the column's side: it keeps its typed flow.",
   "gui.icheme.flowsheet.flow.set_by": "Flow set by %s",
-  "gui.icheme.flowsheet.column.steam_low": "The reboiler's steam condenses below the column's foot: it gives its superheat alone, and keeps its typed flow.",
+  "gui.icheme.flowsheet.column.steam_low": "The reboiler's steam condenses less than 5 K above the hottest point the kettle's liquid boils at: it gives its superheat alone, and keeps its typed flow.",
   "gui.icheme.flowsheet.column.steam_pressure": "Steam %s comes at %s, under its stage's %s: it cannot pass its valve.",
   "gui.icheme.flowsheet.column.steam_cool": "Steam %s comes to its valve at %s, cooler than its row's %s.",
   "gui.icheme.flowsheet.column.steam_rate": "Steam %s brings %s, more than 2 %% off its row's %s.",

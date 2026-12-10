@@ -51,6 +51,12 @@ waiting time depends on the uncapped fill.
   kettle stays on its set. The sheet's sizing states a fired drum's capacity on the same floor,
   h_g(T_sat(delivery)) − h_f(105 °C), as `BoilerOperation` does (WP2's, accepted by the main thread as part of D9: a kettle
   stays rated on its set).
+- **D11, the kettle's steam rule ("Fix the rule", the owner's choice):** `ColumnSides.steam` held a kettle's steam to
+  condense above the column's bottoms. A stripped column's bottoms can sit under the kettle's boiling liquid, so steam
+  could pass the rule and still be too cold for the kettle. The rule now compares the steam's T_sat with the hottest point
+  the kettle's liquid boils at (the bottom tray's liquid boiled by the reboiler's duty, as the sizing rates the kettle),
+  plus the kettle's approach, `HeatSides.WATER_APPROACH` (5 K). Below that, the steam keeps its typed flow with
+  `column.steam_low`. The kettle gate's steam goes from 100 to 160 bar at 800 K.
 
 Labels: [code] read in the code at `34fe76e29`; [log] read in `run/logs/latest.log` of 2026-12-09 (the test world's sizing
 lines); [est] my arithmetic on steam-table values, for the build to check on the network model.

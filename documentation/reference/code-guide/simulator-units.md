@@ -31,9 +31,9 @@ snapshot. "pp" = package-private.
 | Class | Role | Lines |
 |---|---|---|
 | [`ColumnUnit`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/unit/ColumnUnit.java) | The column as one block: its ports a pure function of its door (`FEED`, `OVERHEAD`, `DISTILLATE`, `WATER`, `BOTTOMS`, the draw, steam and pumparound ports: `drawPort`, `steamPort`, `pumparoundIn`, `pumparoundOut`), `add` (a mole fraction onto the axis; an id the axis lacks fails the column), `catalogFor(thermo, waterOnAxis)`, `SCREEN` (the liquid-supply screen ratio the sheet's column solves at: V3's default) | 194 |
-| `ColumnBlockSolve` (pp) | The block's own solve: the feed flashed to the feed tray's solved pressure (`FEED_ROUNDS`), water by `ColumnWater.onAxis`, the products back through the world's flash, the condenser duty as the closure on its own streams (`ColumnSolve.closure`), the steam CHECK; the inlets' solids (particles to the bottoms, crystals melted), the frozen test; keeps the last state and leaves it on its report | 550 |
+| `ColumnBlockSolve` (pp) | The block's own solve: the feed flashed to the feed tray's solved pressure (`FEED_ROUNDS`), water by `ColumnWater.onAxis`, the products back through the world's flash, the condenser duty as the closure on its own streams (`ColumnSolve.closure`), the steam CHECK; the inlets' solids (particles to the bottoms, crystals melted), the frozen test; keeps the last state and leaves it on its report | 575 |
 | [`ColumnDoor`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/unit/ColumnDoor.java) | The column's door as a sheet holds it (record; `of`): the calculator's Column page less the feed; nested `Draw`, `Steam`, `Pumparound` (its row's `cooler` by name, `EXCHANGER` where absent or `KETTLE`, and a kettle's `steam_pressure`, `STEAM_PRESSURE` 10 bar absolute where absent; `kettle()`), the vacuum choice | 405 |
-| `ColumnSides` (pp) | The sheet sides of the column's heat pairs: the condenser's, the kettle's and each pumparound cooler's utility side, a regulated side's feed and its rules | 148 |
+| `ColumnSides` (pp) | The sheet sides of the column's heat pairs: the condenser's, the kettle's and each pumparound cooler's utility side, a regulated side's feed and its rules | 151 |
 | [`ExchangerUnit`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/unit/ExchangerUnit.java) | An exchanger or kettle reboiler, specified by outlet temperature on one side or by area; a saved duty mode is refused (`unit.setting target`). A kettle's `service` (`steam`: `steam(params)`): its shell a boiler drum, `SteamDrum.heated` | 284 |
 | [`ExchangerRating`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/unit/ExchangerRating.java) | A counterflow exchanger on the world's two heat curves: the surface a duty needs and the duty a surface gives; `Side.fouled(rf)`, a side at a design deposit; `Side.bath(T, film)`, a pool boiling at T that takes any heat (a steam kettle's drum) | 133 |
 | [`SteamDrum`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/unit/SteamDrum.java) | A boiler drum at steady state: `water` (a stream's hardness and salts, or the sheet's water), `saturation`, `ratedEnthalpy` (h_g − h_f(105 °C)), `latentEnthalpy` (h_g − h_f(set), a kettle's), `capacity`, `feedForSteam`, `feedForHeat`, `fired` (the feed sets the steam), `heated` (a heat boils what it can), `read`, `pressures`, `target`; `INTAKE_SALTS`, `DELIVERY` | 282 |
@@ -74,7 +74,11 @@ The column block, the one unit with more than one calculation:
    `ColumnSolve.closure` on the block's own streams (the flashed feed, the steam supplies, the ejector's motive steam
    and its free water, the reboiler and the stage heats), so the block's heat balance closes; V3's own duty stays on the
    display. The duty reaches its side by a link. The held particles leave with the bottoms at its state; the heat that
-   takes them there from their inlets' is the reboiler's (its duty, or the kettle's link `reboiler heat`). A column with
+   takes them there from their inlets' is the reboiler's (its duty, or the kettle's link `reboiler heat`). A kettle on a
+   water-only feed has its steam's flow set by `ColumnSides.steam`: the steam condenses for the kettle only above the link
+   `kettle boil` (the bottom tray's liquid boiled by the reboiler's duty, `ColumnSizing.kettleBoiled`, as the sizing rates
+   the kettle) plus `HeatSides.WATER_APPROACH`, 5 K, the world's kettle approach. Colder steam keeps its typed flow with
+   `column.steam_low` (D11 of batch 2026-12-10-test-world-utilities). A column with
    particles and no bottoms fails `column.solids.no_bottoms`. A product that holds a crystal at its state
    (`ColumnSolve.frozen`, the crystal equilibrium at its flash's enthalpy), or a coldest tray colder than every product that
    does (`ColumnSolve.coldestTray`), fails `column.frozen` (the compound, the port or tray, the temperature, the crystal).
