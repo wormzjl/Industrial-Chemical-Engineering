@@ -54,6 +54,9 @@ limited").
   classes and the `shell-boiler` and `cooling-tower` GameTests pass. Review: `FILL_UNCAPPED_REVIEW.md`. Open for the
   owner: on steam kettles from a 1.25 m bundle, 0.9 of the level stands under the low-low, so `LEVEL_LOW` never comes
   before `BOIL_DRY`.
+- 2026-12-10: D10, the owner chose B for `LEVEL_LOW` on boiler drums: below the larger of 0.9 of the level and the
+  halfway point between the level and the low-low (the 0.42.1 threshold), whatever flows in. On every drum size the
+  alarm then comes before `BOIL_DRY`; the tower keeps 0.9. WP1 builds it.
 - 2026-12-10: AGENTS.md audit at the owner's request. `COLLABORATION.md` and `rules/physics.md` were read late, the
   choices above were first taken as "open to veto" instead of offered as options, and the index status was stale (fixed
   `7ea5e309d`). The briefs file was not written to `research/`: the worktree hook blocks writes to the main checkout.
