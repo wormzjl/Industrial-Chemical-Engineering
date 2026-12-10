@@ -56,8 +56,22 @@ The blowdown bounds (`BLOWDOWN_BOUND`, `BLOWDOWN_SHARE`) stay: those are draws, 
   | 3.2 m | 27.061 m³ | 26.825 m³ | |
   | 3.8 m | 42.930 m³ | 42.556 m³ | |
 
-  On the large drums the margin is small: on the 3.8 m drum it is 0.37 m³, about 7 % of the 5.1 m³ between the level and
-  the low-low. A falling level there warns shortly before `BOIL_DRY` cuts the firing.
+  From 2 m up the margin is 7.3 % of the band between the level and the low-low, 0.78 % of the level: 0.24 m³ on the
+  test world's 3.2 m drum. A falling level there warns shortly before `BOIL_DRY` cuts the firing.
+- **Open for the main thread: D2 on a steam kettle.** The boiler unit also runs steam kettles (`HeatSides.kettleDrum`).
+  From a 1.25 m bundle up, 0.9 of the level's volume stands under the low-low, so `LEVEL_LOW` never comes before
+  `BOIL_DRY` there [measured, the compiled `BoilerLaws`, every size of `UnitDesign`]:
+
+  | Kettle bundle | Level | Low-low | 0.9 × level | Margin |
+  |---|---|---|---|---|
+  | 0.50 m | 0.730 m³ | 0.593 m³ | 0.657 m³ | +0.064 m³ |
+  | 1.00 m | 3.763 m³ | 3.302 m³ | 3.387 m³ | +0.085 m³ |
+  | 1.25 m | 8.421 m³ | 7.605 m³ | 7.579 m³ | −0.026 m³ |
+  | 2.00 m | 33.050 m³ | 29.848 m³ | 29.745 m³ | −0.103 m³ |
+
+  The build follows D2 as written. Options: A, leave it (on those kettles `LEVEL_LOW` joins `BOIL_DRY`); B, the boiler's
+  `LEVEL_LOW` at the larger of 0.9 of the level and the halfway point between the level and the low-low (the 0.42.1
+  threshold), still with no inflow condition; C, the halfway point for every drum, 0.9 of the level for the tower.
 - **The tower's `LEVEL_LOW` stays with the makeup line.** As before WP1, a tower without a makeup line holds the
   player's level and raises none. D2 did not name this case.
 - **The steady makeup.** The plan did not define it. `steadyMakeup` depends on the tower alone, so it still applies
@@ -87,8 +101,8 @@ The makeup's water and energy close on the unit's accounts: 383.49 t taken, 383.
 1.8e-4 J on 9.4e11 J.
 
 On the way, GIVE's bound stops the makeup once the plan in force falls under half of what GIVE holds. The makeup
-resumes when GIVE has drained under the bound's floor, as expected: no alarm, and no time lost, because the basin
-fills at the give run's rate meanwhile.
+resumes when GIVE has drained under the bound's floor, as expected. No time is lost, because the basin fills at the
+give run's rate meanwhile. The hold raises no alarm of its own; `LEVEL_LOW` stands until 0.9 of the level, as D2 asks.
 
 **The mechanism.**
 
@@ -142,7 +156,7 @@ with the same 0.1 m bore, took 2798 kg/s. Both hidden ports are 0.1 m, at 5 bar 
 (`FluidWorldAuthority.towerPort`, `TowerCut.GENERATOR_PRESSURE`). This is a limit that "Filling rate should not be
 limited" does not intend. WP1 leaves it as it is. Options:
 
-- **A.** Leave it. 662 kg/s fills the test world's 432 m³ basin in about 11 min of process time, under 3 min of play.
+- **A.** Leave it. About 670 kg/s fills the test world's 384 m³ basin in 627 s of process time, 157 s of play.
 - **B.** Size the inner give port's bore to the makeup nozzle's. This is a layout change of the hidden ports (an
   `EquipmentRefresh` of existing towers).
 - **C.** Let GIVE's generator stand at the makeup line's own supply pressure. This needs a per-tower pressure, and the
