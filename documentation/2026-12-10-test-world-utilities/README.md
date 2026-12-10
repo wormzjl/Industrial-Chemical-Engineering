@@ -40,6 +40,9 @@ limited").
   through today's tower tile closes at zero flow, because the tile has only `in` and `out` and a tear starts empty. So
   `CoolingTowerUnit` gets an optional makeup inlet that the tower sets, an optional blowdown outlet and a circulation
   `flow`, which Size all sets from the condenser's duty. A sheet without these ports runs as before.
+- 2026-12-10: D8, the main thread's, taken from D4: the column door's steam row states the steam the boilers deliver (the
+  mixer's outlet temperature from the sheet's run), not the preset's 533.15 K. This applies to the bundled example and to
+  the world column's design specs. Otherwise every run of the example warns `column.steam_cool`.
 - 2026-12-10: AGENTS.md audit at the owner's request. `COLLABORATION.md` and `rules/physics.md` were read late, the
   choices above were first taken as "open to veto" instead of offered as options, and the index status was stale (fixed
   `7ea5e309d`). The briefs file was not written to `research/`: the worktree hook blocks writes to the main checkout.
