@@ -75,7 +75,9 @@ import java.util.Map;
 /**
  * The crude unit test plant (used by the column test world and the review GameTests): the default column template at its
  * full feed, sized by the process simulator's Size all, with its condenser, receiver, pumps, pumparound coolers on the
- * crude, charge pump on a flow-regulating drive, residue exchanger and fired heaters ({@link #review}); its rig ({@link Rig})
+ * crude, charge pump on a flow-regulating drive, residue exchanger and fired heaters ({@link #review}), and its own utilities:
+ * fuel-fired shell boilers for the column's steam and an induced-draft cooling tower loop for the condenser's water
+ * ({@link Utilities}, batch 2026-12-10-test-world-utilities; the column tests' plants keep their generators); its rig ({@link Rig})
  * builds it with a {@link PlantBuilder} and starts it. Moved from the review GameTest {@code ColumnOperationReviewWorld}
  * (owner, 2026-11-17: the column test world is a world type of the mod); the layouts and options of the column tests'
  * fixed plants ({@link Options#REVIEW}) moved with it.
@@ -146,8 +148,9 @@ public final class CrudeUnitPlant {
                    EquipmentShape condenserUnit, @Nullable EquipmentShape trimUnit, EquipmentShape coolerUnit, @Nullable EquipmentShape kettleUnit,
                    double feedBore, double steamBore, double waterBore, double productBore, boolean motors, boolean shutoffs, Layout layout,
                    @Nullable Double diameter, @Nullable EquipmentShape refluxPumpUnit, List<EquipmentShape> pumpUnits, List<EquipmentShape> coolerUnits,
-                   Map<String, Double> productBores, Map<String, Double> lineBores, int bendCost, @Nullable Preheat preheat, ColumnDesignSpecs designSpecs) {
-        /** The fixed units of the column tests and the failure-modes plants. */
+                   Map<String, Double> productBores, Map<String, Double> lineBores, int bendCost, @Nullable Preheat preheat, ColumnDesignSpecs designSpecs,
+                   @Nullable Utilities utilities) {
+        /** The fixed units of the column tests and the failure-modes plants: the steam and the condenser's water from generators. */
         public static final Options REVIEW = new Options(SCALE, null, ColumnComponents.Condenser.EXCHANGER, exchanger(CONDENSER_SIZE), null,
                 PlantBuilder.unit(Kind.EXCHANGER), null, FEED_BORE, STEAM_BORE, 0, 0, false, false, Layout.REVIEW);
 
@@ -158,12 +161,22 @@ public final class CrudeUnitPlant {
             lineBores = Map.copyOf(lineBores);
         }
 
+        /** No utilities of the plant's own: the steam and the condenser's water from generators. */
+        public Options(double scale, @Nullable java.util.function.Function<MaterialCatalog, V3ColumnInput> design, ColumnComponents.Condenser condenser,
+                EquipmentShape condenserUnit, @Nullable EquipmentShape trimUnit, EquipmentShape coolerUnit, @Nullable EquipmentShape kettleUnit,
+                double feedBore, double steamBore, double waterBore, double productBore, boolean motors, boolean shutoffs, Layout layout,
+                @Nullable Double diameter, @Nullable EquipmentShape refluxPumpUnit, List<EquipmentShape> pumpUnits, List<EquipmentShape> coolerUnits,
+                Map<String, Double> productBores, Map<String, Double> lineBores, int bendCost, @Nullable Preheat preheat, ColumnDesignSpecs designSpecs) {
+            this(scale, design, condenser, condenserUnit, trimUnit, coolerUnit, kettleUnit, feedBore, steamBore, waterBore, productBore, motors, shutoffs, layout,
+                    diameter, refluxPumpUnit, pumpUnits, coolerUnits, productBores, lineBores, bendCost, preheat, designSpecs, null);
+        }
+
         /** The design's diameter, the least pumps, {@code coolerUnit} on every pumparound, the product lines at {@code productBore}. */
         public Options(double scale, @Nullable java.util.function.Function<MaterialCatalog, V3ColumnInput> design, ColumnComponents.Condenser condenser,
                 EquipmentShape condenserUnit, @Nullable EquipmentShape trimUnit, EquipmentShape coolerUnit, @Nullable EquipmentShape kettleUnit,
                 double feedBore, double steamBore, double waterBore, double productBore, boolean motors, boolean shutoffs, Layout layout) {
             this(scale, design, condenser, condenserUnit, trimUnit, coolerUnit, kettleUnit, feedBore, steamBore, waterBore, productBore, motors, shutoffs, layout,
-                    null, null, List.of(), List.of(), Map.of(), Map.of(), 0, null, ColumnDesignSpecs.EMPTY);
+                    null, null, List.of(), List.of(), Map.of(), Map.of(), 0, null, ColumnDesignSpecs.EMPTY, null);
         }
 
         public EquipmentShape pumpUnit(int j) {
@@ -264,7 +277,7 @@ public final class CrudeUnitPlant {
                       List<EquipmentShape> coolers, List<EquipmentShape> pumps, Map<String, Double> bores, Map<String, Double> lines,
                       EquipmentShape chargePump, EquipmentShape exchanger, EquipmentShape heater, int heaters, double fuelBore, double chargeSetFlow,
                       EquipmentShape desalter, EquipmentShape washPump, EquipmentShape startupHeater, double startupFuelBore, byte[] sheetFile,
-                      ColumnDesignSpecs designSpecs, byte[] simulatorCase) {
+                      ColumnDesignSpecs designSpecs, byte[] simulatorCase, UtilityLoads loads) {
         /** Read-only: one plant's sizes serve every build of the game's run ({@link SizingCache}). */
         public SizedPlant {
             coolers = List.copyOf(coolers);
@@ -316,6 +329,51 @@ public final class CrudeUnitPlant {
     public record Desalting(EquipmentShape desalter, BlockPos desalterAt, EquipmentShape washPump, BlockPos washPumpAt, double washBore,
                             EquipmentShape startupHeater, BlockPos startupHeaterAt, double startupFuelBore) {
     }
+
+    /**
+     * What the test world's own utilities are sized from ({@link #utilities}), read from the sized run: the column's design
+     * steam, kg/s (its steam rows' moles times water's molar mass); what a kg of it takes in a fired drum delivering at
+     * {@link #SUPPLY}, J/kg ({@code SteamDrum.ratedEnthalpy}: {@code h_g(SUPPLY) − h_f(105 °C)} on the network model, the
+     * world's {@code BoilerLaws.capacity} denominator); the condenser's water at design flow (its rating's tower water, every
+     * shell), kg/s and m³/s.
+     */
+    public record UtilityLoads(double steam, double steamEnthalpy, double condenserWater, double condenserVolume) {
+    }
+
+    /**
+     * The test world's own steam and condenser water (batch 2026-12-10-test-world-utilities, WP2; set only by {@link
+     * #review(SizedPlant)}): fuel-fired shell boilers in parallel, each fed boiler water from a generator at
+     * {@link #FEEDWATER_PRESSURE} and {@code BoilerLaws.FEED_TEMPERATURE} on a {@code feedwaterBore} line, methane at
+     * {@link #FUEL_SUPPLY} on a {@code fuelBore} line, its blowdown to a void, its steam onto one header into the column's
+     * steam line; an induced-draft cooling tower whose basin outlet feeds a circulation pump, whose discharge runs through the
+     * condenser's tubes back to the tower's spray inlet, its makeup from a generator at {@link #WATER} on a {@code makeupBore}
+     * line, its blowdown to a void on a {@code blowdownBore} line. The pump's drive regulates its flow at {@code circulation}
+     * m³/s at suction, the condenser's {@code condenserWater} kg/s at design flow. Each shape and where it stands (offsets
+     * from the column's origin).
+     */
+    public record Utilities(EquipmentShape boiler, List<BlockPos> boilersAt, double feedwaterBore, double fuelBore,
+                            EquipmentShape tower, BlockPos towerAt, EquipmentShape pump, BlockPos pumpAt, double circulation, double condenserWater,
+                            double makeupBore, double blowdownBore) {
+        public Utilities {
+            boilersAt = List.copyOf(boilersAt);
+        }
+    }
+
+    /**
+     * The boilers' feedwater supply, Pa (15 bar: over the drum's {@code P_high}, 11.22 bar at its default set of 10.2 bar, so
+     * the feed void always takes it); its line's bore, m (or the nozzle's largest); the tower's makeup line's and blowdown
+     * line's bores, m (or the nozzles' largest); the circulation pump's head over the tower's spray nozzle, m: the condenser's
+     * tubes and the loop's piping, on the high side (a regulated drive turns slower, never past its top).
+     */
+    public static final double FEEDWATER_PRESSURE = 15e5, FEEDWATER_BORE = .1, MAKEUP_BORE = .2, TOWER_BLOWDOWN_BORE = .1, CIRCULATION_HEAD = 20;
+    /** Methane's lower heating value, J/kg (as the heaters' fuel lines are sized on, {@link #fuel}). */
+    public static final double METHANE_LHV = 50.0e6;
+    /** The internal line names of the steam header (the boilers to the column's steam line) and the tower loop (the condenser's water). */
+    public static final String STEAM_HEADER = "steam header", CONDENSER_WATER = "condenser water";
+    /** The share of its level volume the basin stands at before the circulation pump starts ({@code ColumnTestWorld.Start}, UTILITIES). */
+    public static final double BASIN_READY = .9;
+    /** The share of the condenser's design water the loop carries before the start drives the column. */
+    public static final double WATER_READY = .5;
 
     /** The desalter's tag, the wash pump, and the streams round them on the sheet (and the rig's laid lines). */
     public static final String DESALTER = "V-101", WASH_PUMP = "P-102", WASH_WATER = "WASH WATER", WASH = "wash", DESALTER_FEED = "desalter feed",
@@ -564,7 +622,21 @@ public final class CrudeUnitPlant {
         var simulatorCase = simulatorCase(simulatorSheet(physicalSheet), all.run(), thermo);
         return new SizedPlant(withDiameter(input, diameter), diameter, condenser.shape(), condenser.shells(), receiver.shape(), refluxPump, coolers, pumps, bores, lines,
                 chargePump, exchanger.shape(), heater.shape(), heater.count(), fuel(heaterDuty), chargeSetFlow, desalter, washPump,
-                startup.shape(), fuel(startupCold * 1e6 / DesignBasis.DEFAULT.designFlow()), example, designSpecs, simulatorCase);
+                startup.shape(), fuel(startupCold * 1e6 / DesignBasis.DEFAULT.designFlow()), example, designSpecs, simulatorCase,
+                loads(input, thermo, require(sized, SheetSizing.member(TOWER, "condenser")).rating()));
+    }
+
+    /** The test world's utility loads ({@link UtilityLoads}) from the column's input, the run's thermodynamics and the condenser's rating. */
+    private static UtilityLoads loads(V3ColumnInput input, FlowThermo thermo, Rating condenser) {
+        double steam = 0;
+        for (var s : input.steamFeeds()) steam += s.molarFlowMolPerSecond() * thermo.waterMass();
+        double enthalpy = com.wormzjl.icheme.science.flowsheet.unit.SteamDrum.ratedEnthalpy(thermo.model(), SUPPLY);
+        Double water = condenser.values().get(Rating.WATER), hourly = condenser.values().get(Rating.WATER_VOLUME);
+        if (water == null || hourly == null) throw new IllegalStateException("The condenser's rating gives no tower water: " + condenser.values());
+        if (!(steam > 0) || !(enthalpy > 0)) throw new IllegalStateException("The column's steam gives no boiler load: " + steam + " kg/s at " + enthalpy + " J/kg");
+        IChemE.LOGGER.info("review_operation sizing utilities steam_kg_s={} rated_kJ_kg={} condenser_water_kg_s={} condenser_water_m3_h={}", String.format(Locale.ROOT, "%.3f", steam),
+                String.format(Locale.ROOT, "%.1f", enthalpy / 1000), String.format(Locale.ROOT, "%.1f", water), String.format(Locale.ROOT, "%.0f", hourly));
+        return new UtilityLoads(steam, enthalpy, water, hourly / 3600);
     }
 
     /** The player-facing CDU sheet: the sizing sheet with each heater's coils set apart and the convection outlet crossed over to the radiant inlet. */
@@ -690,14 +762,21 @@ public final class CrudeUnitPlant {
      * design flow, on Auto's line rule for gas.
      */
     private static double fuel(double duty) {
-        double mass = duty / .80 / 50.0e6 * DesignBasis.DEFAULT.designFlow(), density = FUEL_SUPPLY * .01604 / (8.314 * 298.15);
-        var line = new com.wormzjl.icheme.science.flowsheet.sizing.LineSizing.Line(com.wormzjl.icheme.science.flowsheet.sizing.Service.GAS, mass, mass / density, density,
-                1.1e-5, FUEL_SUPPLY, DesignBasis.DEFAULT.length(null), PipeSizes.MAX_BORE, WATER_SPEED_LIMIT, null);
-        var size = com.wormzjl.icheme.science.flowsheet.sizing.LineSizing.auto(line).size();
-        if (size == null) throw new IllegalStateException("No line size takes the heater's fuel, " + mass + " kg/s");
+        double mass = duty / .80 / METHANE_LHV * DesignBasis.DEFAULT.designFlow();
+        var size = gas(mass, "heater's fuel");
         IChemE.LOGGER.info("review_operation sizing line=\"fuel\" heater_MW={} kg_s={} bore={} runs={}", String.format(Locale.ROOT, "%.1f", duty / 1e6),
                 String.format(Locale.ROOT, "%.2f", mass), size.bore(), size.runs());
         return bore(size);
+    }
+
+    /** Auto's line for {@code mass} kg/s of methane at {@link #FUEL_SUPPLY} and 25 °C ({@code what} names it in a refusal). */
+    private static com.wormzjl.icheme.science.flowsheet.sizing.LineSizing.Size gas(double mass, String what) {
+        double density = FUEL_SUPPLY * .01604 / (8.314 * 298.15);
+        var line = new com.wormzjl.icheme.science.flowsheet.sizing.LineSizing.Line(com.wormzjl.icheme.science.flowsheet.sizing.Service.GAS, mass, mass / density, density,
+                1.1e-5, FUEL_SUPPLY, DesignBasis.DEFAULT.length(null), PipeSizes.MAX_BORE, WATER_SPEED_LIMIT, null);
+        var size = com.wormzjl.icheme.science.flowsheet.sizing.LineSizing.auto(line).size();
+        if (size == null) throw new IllegalStateException("No line size takes the " + what + ", " + mass + " kg/s");
+        return size;
     }
 
     /** The crude unit's sheet names (owner, 2026-11-17): its feed, units and the streams between them. */
@@ -826,7 +905,8 @@ public final class CrudeUnitPlant {
     /**
      * The review plant's rig on the sizes of {@link #sized}: the column at its sized diameter; the condenser's shells in a row
      * north-west of it, the receiver west of them; the reflux pump west of the column; each pumparound's pump and cooler in a
-     * row south-west; every unit placed by its extent with a {@code gap} between, the box from the extents.
+     * row south-west; the boilers in a row east of the column, the cooling tower west of the receiver with its circulation
+     * pump south of it ({@link #utilities}); every unit placed by its extent with a {@code gap} between, the box from the extents.
      */
     public static Options review(MaterialCatalog catalog) {
         return review(SizingCache.plant(catalog));
@@ -901,27 +981,126 @@ public final class CrudeUnitPlant {
         var heaterAt = heatersAt.getLast();
         south = Math.max(south, heaterAt.getZ() + hx[5]);
         int east = Math.max(column[1] + 24, heaterAt.getX() + hx[1] + 12), top = Math.max(Math.max(column[3] + 8, 44), Math.max(hx[3], sh[3]) + 8);
+        int northEdge = north - Math.max(depth, r[5] - r[4]) - 16;
+        // The test world's own utilities (batch 2026-12-10-test-world-utilities, WP2), clear of the spawn and the control yard
+        // north of the box: the boilers in a row east of the column, near its steam nozzle, between it and the heaters' row; the
+        // tower west of the receiver, its north wall level with the receiver's north end, the circulation pump south of its
+        // basin outlet, the condenser's tube nozzles a short loop away.
+        var u = utilities(s);
+        var bx = extent(u.boiler());
+        var boilersAt = new ArrayList<BlockPos>();
+        for (int k = 0; k < u.boilersAt().size(); k++)
+            boilersAt.add(new BlockPos(column[1] + 2 * gap - bx[0] + k * (bx[1] - bx[0] + 1 + 2 * gap), 0, column[5] - bx[5]));
+        var tx = extent(u.tower());
+        var towerAt = new BlockPos(Math.min(drumAt.getX() + r[0], first.getX() + e[0]) - gap - tx[1], 0, drumAt.getZ() + r[4] - tx[4]);
+        var px = extent(u.pump());
+        var pumpAt = new BlockPos(towerAt.getX() + (tx[0] + tx[1]) / 2 - (px[0] + px[1]) / 2, 0, towerAt.getZ() + tx[5] + gap - px[4]);
+        var utilities = new Utilities(u.boiler(), boilersAt, u.feedwaterBore(), u.fuelBore(), u.tower(), towerAt, u.pump(), pumpAt, u.circulation(), u.condenserWater(),
+                u.makeupBore(), u.blowdownBore());
+        west = Math.min(west, towerAt.getX() + tx[0]);
+        northEdge = Math.min(northEdge, towerAt.getZ() + tx[4] - 16);
+        east = Math.max(east, boilersAt.getLast().getX() + bx[1] + 12);
+        south = Math.max(south, pumpAt.getZ() + px[5]);
+        top = Math.max(top, Math.max(bx[3], tx[3]) + 8);
         var layout = new Layout(condensers, List.of(), drumAt, dd, dl, support, refluxAt, pumps, coolers, null, Layout.REVIEW.corner(),
-                new BlockPos(west - 12, 0, north - Math.max(depth, r[5] - r[4]) - 16), new BlockPos(east, top, south + 16));
+                new BlockPos(west - 12, 0, northEdge), new BlockPos(east, top, south + 16));
         var bores = new LinkedHashMap<>(s.bores());
         double crude = bores.remove(CRUDE), steam = bores.remove("steam1"), washBore = bores.remove(WASH_WATER);
         bores.keySet().removeIf(k -> k.startsWith("steam"));
+        // The steam header at the column's steam line's bore; the tower loop at the condenser water's (its internal line).
+        var lineBores = new LinkedHashMap<>(s.lines());
+        lineBores.put(STEAM_HEADER, steam);
         var desalting = new Desalting(s.desalter(), desalterAt, s.washPump(), washAt, washBore, s.startupHeater(), startupAt, s.startupFuelBore());
         var preheat = new Preheat(s.chargePump(), chargeAt, exchanger, exchangerAt, s.heater(), heatersAt, crude, s.fuelBore(), s.chargeSetFlow(), desalting);
-        IChemE.LOGGER.info("review_operation sizing layout condensers={} drum={} support={} reflux_pump={} pumps={} coolers={} charge_pump={} exchanger={} heater={} desalter={} wash_pump={} startup_heater={} below={} above={}",
+        IChemE.LOGGER.info("review_operation sizing layout condensers={} drum={} support={} reflux_pump={} pumps={} coolers={} charge_pump={} exchanger={} heater={} desalter={} wash_pump={} startup_heater={} boilers={} tower={} circulation_pump={} below={} above={}",
                 condensers, drumAt.toShortString(), support, refluxAt.toShortString(), pumps, coolers, chargeAt.toShortString(), exchangerAt.toShortString(), heatersAt,
-                desalterAt.toShortString(), washAt.toShortString(), startupAt.toShortString(), layout.below().toShortString(), layout.above().toShortString());
+                desalterAt.toShortString(), washAt.toShortString(), startupAt.toShortString(), boilersAt, towerAt.toShortString(), pumpAt.toShortString(),
+                layout.below().toShortString(), layout.above().toShortString());
         // The tower's feed line is the charge line out of the heater. The pumps turn on motors fed with FE (the flag after the two
         // zeros; owner, 2026-12-01: no creative motor), each wired to a power source in the drive step (Rig#motorsWired).
         return new Options(SIZED_SCALE, null, ColumnComponents.Condenser.EXCHANGER, s.condenser(), null, s.coolers().getFirst(), null, s.lines().get(CHARGE), steam, 0, 0, true, false, layout,
-                s.diameter(), s.refluxPump(), s.pumps(), s.coolers(), bores, s.lines(), BEND_COST, preheat, s.designSpecs());
+                s.diameter(), s.refluxPump(), s.pumps(), s.coolers(), bores, lineBores, BEND_COST, preheat, s.designSpecs(), utilities);
+    }
+
+    /**
+     * The test world's utilities on the sizes of {@code s} (batch 2026-12-10-test-world-utilities, WP2), their places left at
+     * the origin for {@link #review(SizedPlant)}:
+     * <ul>
+     * <li>Boilers: the column's steam {@code m} at the design excess rule's spare, {@code R = 1.2 m Δh}, {@code Δh} what a kg
+     * of steam takes in a fired drum delivering at {@link #SUPPLY}; as many of the largest drum as hold it, each the least drum
+     * holding {@code R/n} ({@link SteamGeneratorSizing.Size#shape}, the solid grate's drum), fired by a fuel burner. The fuel
+     * line on Auto's gas rule for the drum's rating over the burner's efficiency, at methane's {@link #METHANE_LHV}.</li>
+     * <li>Tower: an induced-draft tower, its cells in one row, the least area {@code w² n} ({@code w} 8 to 14 m, {@code n} 1 to
+     * 8; ties to fewer cells) that holds the condenser's water at design flow at {@code CoolingTower.DESIGN_LOADING}, 2 kg/s
+     * per m², its fill at its default depth and its target at its default of 298.15 K.</li>
+     * <li>Circulation pump: a centrifugal pump at the condenser's water volume at design flow, the least discharge whose rated
+     * flow holds it with Auto's spare, built ({@link PumpSizing#built(PumpSizing.Size, PumpSizing.Duty)}) for a head of the
+     * tower's spray nozzle's height plus {@link #CIRCULATION_HEAD}.</li>
+     * </ul>
+     */
+    static Utilities utilities(SizedPlant s) {
+        var loads = s.loads();
+        double rating = com.wormzjl.icheme.science.flowsheet.sizing.SteamGeneratorSizing.EXCESS * loads.steam() * loads.steamEnthalpy();
+        var largest = new com.wormzjl.icheme.science.flowsheet.sizing.SteamGeneratorSizing.Size(Double.MAX_VALUE).shape();
+        double most = com.wormzjl.icheme.science.equipment.ShellBoilerDesign.rating(largest.diameter(), largest.tangentLength());
+        int boilers = (int) Math.ceil(rating / most - 1e-9);
+        var boiler = new com.wormzjl.icheme.science.flowsheet.sizing.SteamGeneratorSizing.Size(rating / boilers).shape().withBoilerHeater(EquipmentShape.BoilerHeater.FUEL);
+        double built = com.wormzjl.icheme.science.equipment.ShellBoilerDesign.rating(boiler.diameter(), boiler.tangentLength());
+        double fuelMass = built / com.wormzjl.icheme.runtime.fluid.FluidDeviceSpec.Heater.FUEL.efficiency() / METHANE_LHV;
+        double fuelBore = bore(gas(fuelMass, "boiler's fuel"));
+        IChemE.LOGGER.info("review_operation sizing boilers steam_kg_s={} rated_kJ_kg={} rating_MW={} largest_MW={} count={} drum={} drum_MW={} fuel_kg_s={} fuel_bore={}",
+                String.format(Locale.ROOT, "%.3f", loads.steam()), String.format(Locale.ROOT, "%.1f", loads.steamEnthalpy() / 1000), String.format(Locale.ROOT, "%.2f", rating / 1e6),
+                String.format(Locale.ROOT, "%.2f", most / 1e6), boilers, describe(boiler), String.format(Locale.ROOT, "%.2f", built / 1e6), String.format(Locale.ROOT, "%.3f", fuelMass), fuelBore);
+        // The tower: the least fill area that holds the condenser's water at the design loading.
+        double need = loads.condenserWater() / com.wormzjl.icheme.science.fluid.network.CoolingTower.DESIGN_LOADING;
+        double width = 0, area = Double.POSITIVE_INFINITY;
+        int cells = 0;
+        for (double w : UnitDesign.of(Kind.INDUCED_DRAFT_COOLING_TOWER).sizes())
+            for (int n = 1; n <= com.wormzjl.icheme.science.equipment.TowerBank.MAX_COLUMNS; n++) {
+                double a = w * w * n;
+                if (a >= need * (1 - 1e-9) && (a < area - 1e-9 || Math.abs(a - area) <= 1e-9 && n < cells)) {
+                    area = a;
+                    width = w;
+                    cells = n;
+                }
+            }
+        if (cells == 0) throw new IllegalStateException("No induced-draft tower of one row holds the condenser's " + loads.condenserWater() + " kg/s");
+        var tower = new com.wormzjl.icheme.science.flowsheet.sizing.CoolingTowerSizing.Size(Kind.INDUCED_DRAFT_COOLING_TOWER, width,
+                UnitDesign.of(Kind.INDUCED_DRAFT_COOLING_TOWER).defaultLength(width), new com.wormzjl.icheme.science.equipment.TowerBank(cells, 1)).shape();
+        var spec = tower.coolingTower();
+        // The circulation pump: the least discharge whose rated flow holds the water with Auto's spare.
+        double hourly = loads.condenserVolume() * 3600, head = spec.distributorHeight() + CIRCULATION_HEAD;
+        Double discharge = null;
+        for (double d : UnitDesign.of(Kind.PUMP).sizes())
+            if (discharge == null && com.wormzjl.icheme.science.equipment.design.UnitRatings.pumpFlow(d) >= com.wormzjl.icheme.science.flowsheet.sizing.Selection.spared(hourly)) discharge = d;
+        if (discharge == null) throw new IllegalStateException("No pump's rated flow holds the condenser's water, " + hourly + " m3/h");
+        var pump = PumpSizing.built(new PumpSizing.Size(discharge), new PumpSizing.Duty(hourly, head, Double.NaN, Double.NaN, Double.NaN));
+        if (pump == null || !(pump.duty().head() > 0)) throw new IllegalStateException("The constructor refuses the circulation pump at " + discharge + " m: " + pump);
+        IChemE.LOGGER.info("review_operation sizing tower need_m2={} cell_m={} cells={} area_m2={} reference_kg_s={} reference_MW={} basin_m3={} spray_m={} pump_discharge_m={} pump_m3_h={} pump_head_m={} rated_m3_h={} rated_head_m={}",
+                String.format(Locale.ROOT, "%.1f", need), width, cells, String.format(Locale.ROOT, "%.0f", area), String.format(Locale.ROOT, "%.0f", spec.referenceWater()),
+                String.format(Locale.ROOT, "%.1f", spec.referenceDuty() / 1e6), String.format(Locale.ROOT, "%.0f", spec.basinVolume()), String.format(Locale.ROOT, "%.2f", spec.distributorHeight()),
+                discharge, String.format(Locale.ROOT, "%.0f", hourly), String.format(Locale.ROOT, "%.1f", head), String.format(Locale.ROOT, "%.0f", pump.duty().flow()),
+                String.format(Locale.ROOT, "%.1f", pump.duty().head()));
+        var origins = new ArrayList<BlockPos>();
+        for (int k = 0; k < boilers; k++) origins.add(BlockPos.ZERO);
+        return new Utilities(boiler, origins, FEEDWATER_BORE, fuelBore, tower, BlockPos.ZERO, pump, BlockPos.ZERO, loads.condenserVolume(), loads.condenserWater(),
+                MAKEUP_BORE, TOWER_BLOWDOWN_BORE);
     }
 
     public static final class Rig {
         public final PlantBuilder plant;
         public final Options options;
         public final List<BlockPos> sinks = new ArrayList<>();
+        /** The feed's generator; the steam's and the condenser water's generators, each null where the plant makes its own ({@link Options#utilities}). */
         public BlockPos feed, steam, water;
+        /** The plant's own utilities ({@link Options#utilities}): the shell boilers, the cooling tower and its circulation pump, or empty and null. */
+        public final List<Vessel> boilers = new ArrayList<>();
+        public Vessel tower, cwPump;
+        /** Each boiler's feedwater and fuel gas generators, in {@link #boilers}' order; the tower's makeup generator, or null. */
+        public final List<BlockPos> feedwater = new ArrayList<>(), boilerFuels = new ArrayList<>();
+        public BlockPos makeup;
+        /** The open end of the column's steam line, where the boilers' header joins it, or null. */
+        public BlockPos steamLine;
         /** Each pumparound cooler's cooling-water generator (W4). */
         public final List<BlockPos> coolingWater = new ArrayList<>();
         /** Every water-cooled condenser unit's generator (the exchanger's shells, or the trim's), {@link #water} the first. */
@@ -1059,8 +1238,19 @@ public final class CrudeUnitPlant {
                 var k = java.util.Objects.requireNonNull(layout.kettle(), "the design has a kettle: the layout places it");
                 kettle = plant.place(java.util.Objects.requireNonNull(options.kettleUnit()), k.getX(), k.getY(), k.getZ());
             }
-            // A motor on FE beyond each pump's coupling (stage 5), before the lines, which go round it.
+            // The plant's own utilities (WP2 of batch 2026-12-10-test-world-utilities): the boilers, the tower, its pump.
+            var utilities = options.utilities();
+            if (utilities != null) {
+                if (preheat == null || !options.motors() || input.steamFeeds().size() != 1)
+                    throw new IllegalStateException("The utilities serve a sized crude unit with motors on FE and one steam line");
+                for (var at : utilities.boilersAt()) boilers.add(plant.place(utilities.boiler(), at.getX(), 0, at.getZ()));
+                tower = plant.place(utilities.tower(), utilities.towerAt().getX(), 0, utilities.towerAt().getZ());
+                cwPump = plant.place(utilities.pump(), utilities.pumpAt().getX(), 0, utilities.pumpAt().getZ());
+            }
+            // A motor on FE beyond each pump's coupling (stage 5), before the lines, which go round it; the circulation pump's
+            // last, so the motors stay in driven()'s order (its source follows them, Rig#motorsWired).
             if (options.motors()) for (var pump : driven()) motors.add(plant.motor(pump));
+            if (cwPump != null) motors.add(plant.motor(cwPump));
 
             // Boundary lines: the feed and steam valves point at the column, the products' away from it.
             var generator = ModBlocks.FLUID_GENERATOR.get().defaultBlockState();
@@ -1093,17 +1283,34 @@ public final class CrudeUnitPlant {
                     power(startupHeater);
                 }
             }
-            for (int s = 0; s < input.steamFeeds().size(); s++) {
+            // The steam: from a generator, or with the plant's own boilers an open end their header joins (laid with the units' lines).
+            if (utilities != null) steamLine = line(column, Role.STEAM, 0, false, null, "steam1");
+            else for (int s = 0; s < input.steamFeeds().size(); s++) {
                 var at = line(column, Role.STEAM, s, false, generator, "steam" + (s + 1));
                 if (s == 0) steam = at;
+            }
+            if (utilities != null) {
+                // Each boiler: boiler water and methane in with no valve of the plant's (the unit's ports meter both), its
+                // blowdown straight out to a void (its own control valve works it). The tower: its makeup in the same way,
+                // its blowdown out to a void, FE at its fans' terminal.
+                for (int k = 0; k < boilers.size(); k++) {
+                    var b = boilers.get(k);
+                    feedwater.add(supplyLine(b, Role.FEEDWATER, generator, "boiler" + (k + 1) + " feedwater"));
+                    boilerFuels.add(supplyLine(b, Role.FUEL, generator, "boiler" + (k + 1) + " fuel"));
+                    sinks.add(line(b, Role.DRAIN, 0, true, sink, "boiler" + (k + 1) + " blowdown", false));
+                }
+                makeup = supplyLine(tower, Role.WATER, generator, "makeup");
+                sinks.add(line(tower, Role.BLOWDOWN, 0, true, sink, "tower blowdown", false));
+                power(tower);
             }
             for (int j = 0; j < input.sideDraws().size(); j++) sinks.add(line(column, Role.DRAW, j, true, sink, "draw" + (j + 1)));
             if (preheat == null) sinks.add(kettle == null ? line(column, Role.BOTTOMS, 0, true, sink, "bottoms") : line(kettle, Role.LIQUID_OUTLET, 0, true, sink, "bottoms"));
             sinks.add(line(drum, Role.VAPOUR_OUTLET, 0, true, sink, "offgas"));
             sinks.add(line(drum, Role.BOOT_DRAIN, 0, true, sink, "water"));
             // The condenser's water: a generator into its tubes, out into a void (the trim's, with air then water).
-            var cooled = options.condenser() == ColumnComponents.Condenser.AIR_THEN_WATER ? trims : options.condenser() == ColumnComponents.Condenser.EXCHANGER ? condensers : List.<Vessel>of();
-            for (int i = 0; i < cooled.size(); i++) condenserWater.add(water(cooled.get(i), generator, sink, i == 0 ? "trim" : "trim" + (i + 1), "condenser water"));
+            // With the plant's own tower, its loop runs through the tubes instead (laid with the units' lines, layLoop).
+            var cooled = cooled();
+            if (utilities == null) for (int i = 0; i < cooled.size(); i++) condenserWater.add(water(cooled.get(i), generator, sink, i == 0 ? "trim" : "trim" + (i + 1), CONDENSER_WATER));
             water = condenserWater.isEmpty() ? null : condenserWater.getFirst();
             // Each pumparound cooler's water the same way (W4: the column owes it the pumparound's duty; without it the column
             // reads LIMITED: pumparound).
@@ -1155,6 +1362,41 @@ public final class CrudeUnitPlant {
                 plant.route(PlantBuilder.front(kettle, Role.VAPOUR_OUTLET), PlantBuilder.front(column, Role.VAPOUR_RETURN));
             }
             if (preheat != null) layPreheat(chargePump, exchanger, bottomsLine);
+            if (utilities != null) {
+                laySteam();
+                layLoop();
+            }
+        }
+
+        /** The water-cooled condenser units: the exchanger's shells, or the trim's behind an air cooler; none for an air cooler alone. */
+        private List<Vessel> cooled() {
+            return options.condenser() == ColumnComponents.Condenser.AIR_THEN_WATER ? trims : options.condenser() == ColumnComponents.Condenser.EXCHANGER ? condensers : List.of();
+        }
+
+        /**
+         * The steam header ({@link #STEAM_HEADER}): the first boiler's steam outlet to the open end of the column's steam line
+         * ({@link #steamLine}), each further boiler's onto it. The column's steam valve stays on its line.
+         */
+        private void laySteam() {
+            var header = laid(STEAM_HEADER, toOpen(PlantBuilder.front(boilers.getFirst(), Role.VAPOUR_OUTLET), steamLine, out(plant.column, Role.STEAM, 0)));
+            for (var b : boilers.subList(1, boilers.size())) laid(STEAM_HEADER, plant.join(header, PlantBuilder.front(b, Role.VAPOUR_OUTLET)));
+        }
+
+        /**
+         * The tower loop ({@link #CONDENSER_WATER}): the basin's outlet to the circulation pump's suction, its discharge into the
+         * first condenser unit's tubes (each further unit's inlet off that line, in parallel), the first unit's tube outlet to the
+         * tower's spray inlet (each further unit's outlet onto it). The loop has no valve: the pump's drive holds its flow.
+         */
+        private void layLoop() {
+            var cooled = cooled();
+            if (cooled.isEmpty()) throw new IllegalStateException("The tower loop has no water-cooled condenser unit");
+            laid(CONDENSER_WATER, plant.route(PlantBuilder.front(tower, Role.COLD_WATER_OUTLET), PlantBuilder.front(cwPump, Role.SUCTION)));
+            var supply = laid(CONDENSER_WATER, plant.route(PlantBuilder.front(cwPump, Role.DISCHARGE), PlantBuilder.front(cooled.getFirst(), Role.TUBE_INLET)));
+            var back = laid(CONDENSER_WATER, plant.route(PlantBuilder.front(cooled.getFirst(), Role.TUBE_OUTLET), PlantBuilder.front(tower, Role.HOT_WATER_INLET)));
+            for (var unit : cooled.subList(1, cooled.size())) {
+                laid(CONDENSER_WATER, plant.join(supply, PlantBuilder.front(unit, Role.TUBE_INLET)));
+                laid(CONDENSER_WATER, plant.join(back, PlantBuilder.front(unit, Role.TUBE_OUTLET)));
+            }
         }
 
         /**
@@ -1420,11 +1662,87 @@ public final class CrudeUnitPlant {
             var spec = new FluidDeviceSpec(1, WATER_TEMPERATURE, WATER, waterFluid);
             for (var at : condenserWater) water(at, spec);
             for (var at : coolingWater) water(at, spec);
+            if (options.utilities() != null) finishUtilities(catalog, waterFluid);
             for (var at : sinks) {
                 long id = id(at);
                 var r = plant.world.registrations().get(id);
                 plant.world.edit(id, r.revision(), r.device(), new FluidDeviceSpec(1, 298.15, ATMOSPHERE, waterFluid));
             }
+        }
+
+        /**
+         * The plant's own utilities' supplies ({@link Options#utilities}), switched on at once so the drums and the basin fill
+         * and fire from the build: each boiler's feedwater at {@link #FEEDWATER_PRESSURE} and {@code BoilerLaws.FEED_TEMPERATURE}
+         * and its methane at {@link #FUEL_SUPPLY}, the tower's makeup at {@link #WATER} and {@link #WATER_TEMPERATURE}, each
+         * line at its bore or its nozzle's largest. The feedwater and the makeup carry the intake water's contents
+         * ({@link #intakeContents}), so the drums scale and blow down and the basin concentrates. The tower's blowdown line at its
+         * bore; the boilers delivering at {@link #SUPPLY} ({@link #delivered}). The voids join {@link #sinks}, set to the
+         * atmosphere with them.
+         */
+        private void finishUtilities(MaterialCatalog catalog, double[] waterFluid) {
+            var u = java.util.Objects.requireNonNull(options.utilities());
+            var contents = intakeContents();
+            for (int k = 0; k < boilers.size(); k++) {
+                var b = boilers.get(k);
+                double feedBore = Math.min(u.feedwaterBore(), largest(front(b, Role.FEEDWATER, 0)));
+                resize(feedwater.get(k), feedBore);
+                supply(feedwater.get(k), feedBore, new FluidDeviceSpec(1, com.wormzjl.icheme.science.fluid.network.BoilerLaws.FEED_TEMPERATURE, FEEDWATER_PRESSURE, waterFluid)
+                        .withContents(contents));
+                double fuelBore = Math.min(u.fuelBore(), largest(front(b, Role.FUEL, 0)));
+                resize(boilerFuels.get(k), fuelBore);
+                supply(boilerFuels.get(k), fuelBore, new FluidDeviceSpec(1, 298.15, FUEL_SUPPLY, only(catalog, "Methane")));
+            }
+            double makeupBore = Math.min(u.makeupBore(), largest(front(tower, Role.WATER, 0)));
+            resize(makeup, makeupBore);
+            supply(makeup, makeupBore, new FluidDeviceSpec(1, WATER_TEMPERATURE, WATER, waterFluid).withContents(contents));
+            var blowdown = ends.get("tower blowdown");
+            double blowdownBore = Math.min(u.blowdownBore(), largest(front(tower, Role.BLOWDOWN, 0)));
+            resize(blowdown, blowdownBore);
+            connect(blowdown, blowdownBore);
+            delivered();
+            IChemE.LOGGER.info("review_operation utilities boilers={} feedwater_bore={} fuel_bore={} makeup_bore={} blowdown_bore={} contents={}", boilers.size(),
+                    Math.min(u.feedwaterBore(), largest(front(boilers.getFirst(), Role.FEEDWATER, 0))), Math.min(u.fuelBore(), largest(front(boilers.getFirst(), Role.FUEL, 0))),
+                    makeupBore, blowdownBore, contents);
+        }
+
+        /**
+         * The intake water's contents as a spec states them, kg of each tag per kg of water by tag (the {@code minecraft:water}
+         * conversion rule's, as the water intake's: 110 mg/kg of hardness and of dissolved salts); untreated, the mod having no
+         * softener yet.
+         *
+         * @throws IllegalStateException where the rule states none: pure water would lay no scale and never blow down
+         */
+        static Map<String, Map<String, Double>> intakeContents() {
+            var tags = com.wormzjl.icheme.science.fluid.conversion.ConversionRuntime.active().contents("minecraft:water");
+            if (tags.isEmpty()) throw new IllegalStateException("The minecraft:water conversion rule states no contents: the utilities' water would lay no scale");
+            var out = new java.util.TreeMap<String, Map<String, Double>>();
+            for (var e : tags.entrySet()) out.put(e.getKey(), Map.of(com.wormzjl.icheme.science.thermo.phase.CubicPhaseEvaluator.WATER, e.getValue()));
+            return out;
+        }
+
+        private boolean delivered;
+
+        /**
+         * Whether every boiler delivers at {@link #SUPPLY} (always true without boilers): each registered drum not yet at it gets
+         * its delivery in one edit, as the boiler page's set points queue it ({@code FluidNetwork.BoilerSets}); its drum set
+         * stays at its default (10.2 bar, so {@code P_high} 11.22 bar, under the feedwater's {@link #FEEDWATER_PRESSURE}).
+         * False while a drum is not yet registered as a boiler.
+         */
+        public boolean delivered() {
+            if (delivered) return true;
+            for (var b : boilers) {
+                var r = plant.world.registrations().get(fluidId(b));
+                if (r == null || r.spec().boiler() == null) return false;
+            }
+            for (var b : boilers) {
+                long id = fluidId(b);
+                var r = plant.world.registrations().get(id);
+                var boiler = r.spec().boiler();
+                if (boiler.delivery() != SUPPLY) plant.world.edit(id, r.revision(), r.device(), r.spec().withBoiler(boiler.withDelivery(SUPPLY)));
+            }
+            delivered = true;
+            IChemE.LOGGER.info("review_operation boilers delivery_kPa={} units={}", String.format(Locale.ROOT, "%.0f", SUPPLY / 1000), boilers.stream().map(this::fluidId).toList());
+            return true;
         }
 
         /**
@@ -1977,6 +2295,181 @@ public final class CrudeUnitPlant {
             return true;
         }
 
+        /** Calls of {@link #utilitiesReady} between its log lines (about 30 s of play at one call a tick). */
+        static final int UTILITY_LOG = 600;
+        /** How far a drum's or the basin's liquid must rise over its last high to count as progress, a share of its level volume; a drum's pressure, Pa; the loop's flow, a share of its design. */
+        static final double LEVEL_PROGRESS = .005, PRESSURE_PROGRESS = 1000, FLOW_PROGRESS = .01;
+        /** The alarms that stop a drum's firing or its fuel: none may stand at the start of the column. */
+        static final java.util.Set<com.wormzjl.icheme.runtime.fluid.EquipmentAlarm> TRIPS = java.util.EnumSet.of(com.wormzjl.icheme.runtime.fluid.EquipmentAlarm.BOIL_DRY,
+                com.wormzjl.icheme.runtime.fluid.EquipmentAlarm.NO_FUEL, com.wormzjl.icheme.runtime.fluid.EquipmentAlarm.NOT_COMBUSTIBLE,
+                com.wormzjl.icheme.runtime.fluid.EquipmentAlarm.DRUM_PRESSURE_HIGH);
+        private boolean circulating, circulationCableLaid, utilityAdvanced;
+        private int utilityCalls;
+        private double bestBasin = Double.NEGATIVE_INFINITY, bestFlow = Double.NEGATIVE_INFINITY;
+        private final Map<Long, double[]> bestDrums = new java.util.HashMap<>();
+
+        /**
+         * Whether the plant's own utilities run (always true without them; the start's UTILITIES step, batch
+         * 2026-12-10-test-world-utilities): every boiler delivering at {@link #SUPPLY} ({@link #delivered}); every motor's power
+         * cable laid ({@link #motorsWired}: the circulation pump's with the column's); the basin at {@link #BASIN_READY} of its
+         * level volume or more, then the circulation pump started in flow regulation ({@link #circulate}: its suction stands
+         * empty until then); and both of these: the loop carrying {@link #WATER_READY} of the condenser's design water or more,
+         * and every drum's last cycle at or above its delivery pressure (within 0.1 %) with no {@link #TRIPS} alarm. The drums
+         * are read on their pressure, not on a steam flow: before the column starts its steam valve may pass nothing, so the
+         * steam account fills and the release stops. {@link #utilityAdvanced} after each call says whether a drum's level or
+         * pressure, the basin's level or the loop's flow rose. Logs every {@link #UTILITY_LOG} calls and when ready.
+         */
+        public boolean utilitiesReady() {
+            utilityAdvanced = false;
+            if (tower == null) return true;
+            if (!delivered() || !motorsWired()) return false;
+            long ticks = plant.world.onlineTick();
+            var sample = plant.world.towers().sample(fluidId(tower));
+            double level = com.wormzjl.icheme.science.fluid.network.TowerLaws.level(tower.shape().coolingTower());
+            if (sample != null && sample.liquidVolume() > bestBasin + LEVEL_PROGRESS * level) {
+                bestBasin = sample.liquidVolume();
+                utilityAdvanced = true;
+            }
+            if (!circulating && sample != null && sample.liquidVolume() >= BASIN_READY * level) circulate();
+            double flow = circulation(), design = java.util.Objects.requireNonNull(options.utilities()).condenserWater();
+            if (circulating && flow > bestFlow + FLOW_PROGRESS * design) {
+                bestFlow = flow;
+                utilityAdvanced = true;
+            }
+            for (var b : boilers) {
+                long id = fluidId(b);
+                var r = plant.world.boilers().operation().reading(id);
+                if (r == null) continue;
+                var best = bestDrums.computeIfAbsent(id, k -> new double[]{Double.NEGATIVE_INFINITY, Double.NEGATIVE_INFINITY});
+                if (r.liquidVolume() > best[0] + LEVEL_PROGRESS * r.levelVolume() || r.pressure() > best[1] + PRESSURE_PROGRESS) utilityAdvanced = true;
+                best[0] = Math.max(best[0], r.liquidVolume());
+                best[1] = Math.max(best[1], r.pressure());
+            }
+            boolean ready = utilitiesShort() == null;
+            if (ready || utilityCalls++ % UTILITY_LOG == 0) {
+                IChemE.LOGGER.info("review_operation utilities t={} ready={} short=\"{}\"", ticks, ready, ready ? "-" : utilitiesShort());
+                utilityLines(ticks);
+            }
+            return ready;
+        }
+
+        /** Whether the last {@link #utilitiesReady} saw a drum's level or pressure, the basin's level or the loop's flow rise. */
+        public boolean utilityAdvanced() {
+            return utilityAdvanced;
+        }
+
+        /** What the utilities lack for the column's start ({@link #utilitiesReady}), or null where they run (always without them). */
+        public @Nullable String utilitiesShort() {
+            if (tower == null) return null;
+            if (!delivered) return "a boiler is not registered";
+            var out = new ArrayList<String>();
+            double level = com.wormzjl.icheme.science.fluid.network.TowerLaws.level(tower.shape().coolingTower());
+            var sample = plant.world.towers().sample(fluidId(tower));
+            if (!circulating) out.add(String.format(Locale.ROOT, "the basin holds %s of %.1f m3 (the pump starts at %.0f %%)",
+                    sample == null ? "no sample" : String.format(Locale.ROOT, "%.1f", sample.liquidVolume()), level, 100 * BASIN_READY));
+            double design = java.util.Objects.requireNonNull(options.utilities()).condenserWater(), flow = circulation();
+            if (!(circulating && flow >= WATER_READY * design))
+                out.add(String.format(Locale.ROOT, "the condenser water runs %.1f of %.1f kg/s", flow, WATER_READY * design));
+            for (int k = 0; k < boilers.size(); k++) {
+                var r = plant.world.boilers().operation().reading(fluidId(boilers.get(k)));
+                if (r == null) out.add("boiler " + (k + 1) + " has no cycle");
+                else if (!(r.pressure() >= SUPPLY * (1 - 1e-3)) || !java.util.Collections.disjoint(r.alarms(), TRIPS))
+                    out.add(String.format(Locale.ROOT, "boiler %d at %.1f kPa (delivery %.1f) alarms %s", k + 1, r.pressure() / 1000, SUPPLY / 1000, r.alarms()));
+            }
+            return out.isEmpty() ? null : String.join("; ", out);
+        }
+
+        /** The circulation pump's mass flow, kg/s: the loop's, through the condenser's tubes; 0 without one. */
+        public double circulation() {
+            return cwPump == null ? 0 : Math.abs(plant.world.view(fluidId(cwPump)).massFlow());
+        }
+
+        /**
+         * Starts the circulation pump, once (as {@link #prepareColumnDrives} arms the column's): a data cable from its drive's
+         * port to the pump's, laid once; when the control network sees the pump on the drive's cable, its flow target on the
+         * pump's control ({@link Utilities#circulation}, m³/s at suction, as its page's Apply sets it) and its drive switched on
+         * in {@code REGULATE_FLOW}, the mode by name (a drive's settings read its default until the configure applies). The
+         * loop has no valve: a head set would give whatever flow the loop's curve allows.
+         */
+        private void circulate() {
+            long pump = fluidId(cwPump);
+            var driver = plant.world.shafts().driverOf(pump);
+            if (driver == null) return;
+            var from = drivePort(driver.id());
+            var to = PlantBuilder.port(plant, cwPump.origin(), CableMedium.DATA);
+            if (from == null || to == null) return;
+            if (!circulationCableLaid) {
+                PlantBuilder.lay(plant, List.of(from, to), CableMedium.DATA);
+                circulationCableLaid = true;
+            }
+            if (!plant.world.controls().connectedHosts(driver.id()).contains(pump)) return;
+            var old = plant.world.registrations().get(pump);
+            var d = old.device();
+            if (!(d.control() instanceof com.wormzjl.icheme.science.fluid.network.FlowControl.Machine m))
+                throw new IllegalStateException("The circulation pump's control is " + d.control());
+            double flow = java.util.Objects.requireNonNull(options.utilities()).circulation();
+            plant.world.edit(pump, old.revision(), d.withControl(new com.wormzjl.icheme.science.fluid.network.FlowControl.Machine(m.law(), m.speed(), m.enabled(), flow, 0)), old.spec());
+            var s = driver.settings();
+            plant.world.shafts().queue(new ShaftTrains.Configure(driver.id(), new ShaftUnit.Settings(true, ShaftTrain.Mode.REGULATE_FLOW, s.setPoint(), s.powerLimit(), s.ratio())));
+            circulating = true;
+            IChemE.LOGGER.info("review_operation circulation_pump start t={} pump={} driver={} mode={} set_m3_s={} rated_m3_s={} rated_head_m={}", plant.world.onlineTick(), pump, driver.id(),
+                    ShaftTrain.Mode.REGULATE_FLOW, String.format(Locale.ROOT, "%.4f", flow), String.format(Locale.ROOT, "%.4f", m.law().ratedFlow()),
+                    String.format(Locale.ROOT, "%.2f", m.law().ratedHead()));
+        }
+
+        /**
+         * The plant's own utilities' readings at online tick {@code ticks}, one line each (nothing without them): each boiler's
+         * last cycle (pressure, temperature, liquid against its level volume, steam, feed, blowdown, firing, fuel, dissolved
+         * solids, hardness, scale, alarms, notices); the tower's basin (liquid against its level volume, its cycle's makeup and
+         * blowdown, its dissolved solids) and its fill (fan share, spray flow and temperature, fill outlet, duty, status); the
+         * circulation pump (flow, speed share, status); and what the column's steam valve passes.
+         */
+        public void utilityLines(long ticks) {
+            if (tower == null) return;
+            var operation = plant.world.boilers().operation();
+            for (int k = 0; k < boilers.size(); k++) {
+                long id = fluidId(boilers.get(k));
+                var r = operation.reading(id);
+                if (r == null) {
+                    IChemE.LOGGER.info("review_operation t={} boiler={} unit={} reading=none status=\"{}\"", ticks, k + 1, id, plant.world.view(id).status());
+                    continue;
+                }
+                IChemE.LOGGER.info("review_operation t={} boiler={} P_kPa={} T_K={} liquid_m3={} level_m3={} steam_kg_s={} feed_kg_s={} blowdown_kg_s={} firing_kW={} fuel_kg_s={} tds_mg_kg={} hardness_mg_kg={} scale_kg={} alarms={} notices={}",
+                        ticks, k + 1, String.format(Locale.ROOT, "%.1f", r.pressure() / 1000), String.format(Locale.ROOT, "%.2f", r.temperature()),
+                        String.format(Locale.ROOT, "%.2f", r.liquidVolume()), String.format(Locale.ROOT, "%.2f", r.levelVolume()), String.format(Locale.ROOT, "%.3f", r.steam()),
+                        String.format(Locale.ROOT, "%.3f", r.feed()), String.format(Locale.ROOT, "%.4f", r.blowdown()), String.format(Locale.ROOT, "%.0f", r.firing() / 1000),
+                        String.format(Locale.ROOT, "%.4f", operation.fuelFlow(id, com.wormzjl.icheme.runtime.fluid.FluidDeviceSpec.Heater.FUEL)),
+                        String.format(Locale.ROOT, "%.1f", r.tds() * 1e6), String.format(Locale.ROOT, "%.1f", r.hardness() * 1e6), String.format(Locale.ROOT, "%.4f", r.scaleKg()),
+                        r.alarms(), r.notices());
+            }
+            long basin = fluidId(tower);
+            var sample = plant.world.towers().sample(basin);
+            var rates = plant.world.towers().rates(basin);
+            var view = plant.world.view(basin);
+            var t = view.tower();
+            var fill = t == null || t.rates() == null ? null : t.rates();
+            var treated = t == null ? null : t.water();
+            IChemE.LOGGER.info("review_operation t={} tower liquid_m3={} level_m3={} makeup_kg_s={} blowdown_kg_s={} tds_mg_kg={} fan_share={} spray_kg_s={} return_K={} fill_out_K={} duty_kW={} alarms={} status=\"{}\"",
+                    ticks, sample == null ? "-" : String.format(Locale.ROOT, "%.1f", sample.liquidVolume()),
+                    String.format(Locale.ROOT, "%.1f", com.wormzjl.icheme.science.fluid.network.TowerLaws.level(tower.shape().coolingTower())),
+                    rates == null ? "-" : String.format(Locale.ROOT, "%.2f", rates[0]), rates == null ? "-" : String.format(Locale.ROOT, "%.3f", rates[1]),
+                    treated == null || treated.tds() == null ? "-" : String.format(Locale.ROOT, "%.1f", treated.tds() * 1e6),
+                    fill == null ? "-" : String.format(Locale.ROOT, "%.3f", fill.fill().speed()), fill == null ? "-" : String.format(Locale.ROOT, "%.1f", fill.inletFlow()),
+                    fill == null ? "-" : String.format(Locale.ROOT, "%.2f", fill.inletTemperature()), fill == null ? "-" : String.format(Locale.ROOT, "%.2f", fill.fill().outletTemperature()),
+                    fill == null ? "-" : String.format(Locale.ROOT, "%.0f", fill.fill().dutyWatt() / 1000), plant.world.towers().alarms(basin), view.status());
+            long pump = fluidId(cwPump);
+            IChemE.LOGGER.info("review_operation t={} circulation_pump started={} kg_s={} design_kg_s={} speed_share={} status=\"{}\"", ticks, circulating,
+                    String.format(Locale.ROOT, "%.1f", circulation()), String.format(Locale.ROOT, "%.1f", java.util.Objects.requireNonNull(options.utilities()).condenserWater()),
+                    String.format(Locale.ROOT, "%.3f", plant.world.shafts().share(pump)), plant.world.view(pump).status());
+            var unit = plant.world.column(plant.position(plant.column.origin()));
+            if (unit != null) for (var s : unit.stations())
+                if (s.port() == com.wormzjl.icheme.science.plant.column.Port.STEAM) {
+                    var v = plant.world.view(s.valve());
+                    IChemE.LOGGER.info("review_operation t={} steam_valve status=\"{}\" kg_s={} header=\"{}\"", ticks, v.status(), String.format(Locale.ROOT, "%.3f", v.massFlow()),
+                            plant.world.view(id(steamLine)).status());
+                }
+        }
+
         /** Checks the column's multistructure (the assembly's Check, stored with its report): whether it is complete. */
         public boolean complete() {
             var entry = AssemblyService.validate(plant.level, plant.controller());
@@ -2052,7 +2545,9 @@ public final class CrudeUnitPlant {
             boolean solved = view.phase() == OperationView.Phase.RUNNING && !view.refused() && !named.contains("PASSING") && !named.contains("OFF_TABLE");
             IChemE.LOGGER.info("review_operation t={} phase={} conditions={} alpha={} ruleA={} refused={} engine=\"{}\"", ticks, view.phase(), view.conditions().stream().map(c -> c.condition().name()).toList(),
                     String.format(Locale.ROOT, "%.3f", view.alpha()), view.ruleA(), view.refused(), view.engine());
-            for (var at : List.of(feed, steam, water)) {
+            // The supplies: the feed's generator, and the steam's and the condenser water's where the plant makes neither.
+            for (var at : java.util.Arrays.asList(feed, steam, water)) {
+                if (at == null) continue;
                 var d = plant.world.registrations().get(id(at)).device();
                 IChemE.LOGGER.info("review_operation t={} generator={} bore={} on={} status=\"{}\"", ticks, at.toShortString(), d.geometry().diameter(), d.generatorEnabled(),
                         plant.world.view(d.id()).status());
@@ -2062,9 +2557,11 @@ public final class CrudeUnitPlant {
                 if (s.port().inlet()) IChemE.LOGGER.info("review_operation t={} port={}{} device={} valve={} port_status=\"{}\" valve_status=\"{}\" wakes={}", ticks, s.port(), s.index(),
                         s.device(), s.valve(), plant.world.view(s.device()).status(), plant.world.view(s.valve()).status(),
                         com.wormzjl.icheme.runtime.fluid.FluidRuntimeDiagnostics.couplingWakes.sum());
+            // The condenser's water: its generator's line, or the circulation pump's on the tower loop.
             IChemE.LOGGER.info("review_operation t={} solver={} feed_line=\"{}\" water_line=\"{}\"", ticks,
                     com.wormzjl.icheme.runtime.ProcessSolveServices.diagnostics(plant.level.getServer()), plant.world.view(id(feed)).status(),
-                    plant.world.view(id(water)).status());
+                    water != null ? plant.world.view(id(water)).status() : cwPump != null ? plant.world.view(fluidId(cwPump)).status() : "-");
+            utilityLines(ticks);
             for (var s : view.streams())
                 IChemE.LOGGER.info("review_operation t={} stream={}{} kmol_h={} T={} P_kPa={} held={}", ticks, s.port(), s.index(),
                         String.format(Locale.ROOT, "%.2f", s.rate() * 3.6), String.format(Locale.ROOT, "%.1f", s.temperature()),

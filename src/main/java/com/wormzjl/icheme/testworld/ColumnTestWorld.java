@@ -47,7 +47,9 @@ import java.util.function.Consumer;
  * world type of the mod, for players): a superflat creative world ({@code data/icheme/worldgen/world_preset/column_test.json},
  * listed in the Create World screen through the {@code minecraft:normal} preset tag) in which the crude unit test plant
  * ({@link CrudeUnitPlant}) is built at spawn on the world's first load, by the review GameTests' own rig, and started in
- * their order ({@code ColumnOperationReviewWorld.aCrudeColumnRuns}). The simulator beside spawn holds the plant's sizing case.
+ * their order ({@code ColumnOperationReviewWorld.aCrudeColumnRuns}). The plant makes its own steam (fuel-fired shell boilers)
+ * and cools its own condenser water (an induced-draft tower loop; {@link CrudeUnitPlant.Utilities}). The simulator beside spawn
+ * holds the plant's sizing case, whose steam stays a feed row and whose condenser keeps its water rating.
  *
  * <p>The start is a small state machine on the server tick that only reads published state (registrations, views, the
  * column's phase) and queues the rig's own engine events (device edits, the charge drive's {@code Configure}, the column's
@@ -258,7 +260,12 @@ public final class ColumnTestWorld {
     /**
      * The rig's start in its GameTest's order ({@code ColumnOperationReviewWorld.aCrudeColumnRuns}), one step a tick at most:
      * the valves installed; 20 ticks; every nozzle joined; the column's multistructure checked complete ({@link
-     * CrudeUnitPlant.Rig#complete}, before anything is started: owner, 2026-12-01); the motors' power cables laid
+     * CrudeUnitPlant.Rig#complete}, before anything is started: owner, 2026-12-01); with the plant's own utilities (the
+     * world's plant, {@link CrudeUnitPlant.Options#utilities}; batch 2026-12-10-test-world-utilities) the UTILITIES step: the
+     * boilers delivering at 5 bar, the motors' power cables laid, the tower's basin at 0.9 of its level and the circulation
+     * pump started in flow regulation, then the condenser's water at half its design flow and every drum at its delivery
+     * pressure with no trip ({@link CrudeUnitPlant.Rig#utilitiesReady}; its patience counts from the last tick a drum, the
+     * basin or the loop's flow rose; the column takes no feed without both, COOLING_SHORT and rule A); the motors' power cables laid
      * ({@link CrudeUnitPlant.Rig#motorsWired}); the reflux and pumparound motors linked to their pumps and set to regulate
      * head ({@link CrudeUnitPlant.Rig#prepareColumnDrives}); the charge pump's train compiled and the charge and wash
      * pumps' targets set ({@link CrudeUnitPlant.Rig#holdCharge}); the heaters at their design set points ({@link CrudeUnitPlant.Rig#light}: a
@@ -277,7 +284,7 @@ public final class ColumnTestWorld {
      * takes about 4 300 ticks in the paced review (run 34), and in a game the ticks do not wait for the solves.
      */
     public static final class Start {
-        public enum Step { VALVES, SETTLE, CHECK, DRIVE, FUEL, FILL, WARM, FED, DONE, STOPPED }
+        public enum Step { VALVES, SETTLE, CHECK, UTILITIES, DRIVE, FUEL, FILL, WARM, FED, DONE, STOPPED }
 
         final CrudeUnitPlant.Rig rig;
         private final Consumer<Boolean> end;
@@ -325,7 +332,15 @@ public final class ColumnTestWorld {
                     case CHECK -> {
                         // The column's multistructure checked before anything is started (owner, 2026-12-01): a start that
                         // stops later leaves it checked. Asked again every 20 ticks while a part is not yet in place.
-                        if (waited % 20 == 1 && rig.complete()) next(Step.DRIVE);
+                        if (waited % 20 == 1 && rig.complete()) next(Step.UTILITIES);
+                    }
+                    case UTILITIES -> {
+                        // The plant's own steam and condenser water before the column (batch 2026-12-10-test-world-utilities):
+                        // the motors wired, the basin at its level and the circulation pump started, then the loop's flow and
+                        // every drum at its delivery pressure. Its patience counts from the last tick a drum's level or
+                        // pressure, the basin's level or the loop's flow rose. Always ready without utilities.
+                        if (rig.utilitiesReady()) next(Step.DRIVE);
+                        else if (rig.utilityAdvanced()) waited = 0;
                     }
                     case DRIVE -> {
                         if (rig.motorsWired() && rig.chargeDriven() && rig.prepareColumnDrives()) {
@@ -368,7 +383,8 @@ public final class ColumnTestWorld {
                 return true;
             }
             if (++waited > PATIENCE) {
-                var cold = step == Step.FED ? rig.cold() : step == Step.CHECK ? "not complete: " + rig.plant.faults() : null;
+                var cold = step == Step.FED ? rig.cold() : step == Step.CHECK ? "not complete: " + rig.plant.faults() : step == Step.UTILITIES ? rig.utilitiesShort() : null;
+                if (step == Step.UTILITIES) rig.utilityLines(rig.plant.world.onlineTick());
                 if (cold != null) IChemE.LOGGER.info("column_test_world step={} not reached: {}", name(step), cold);
                 else IChemE.LOGGER.info("column_test_world step={} not reached", name(step));
                 tell(Component.translatable("message.icheme.column_test.stopped", name(step)));

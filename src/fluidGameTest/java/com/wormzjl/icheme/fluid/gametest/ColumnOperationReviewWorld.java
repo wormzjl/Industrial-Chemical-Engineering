@@ -73,8 +73,10 @@ import java.util.Map;
  * (Tia Juana Light: 40 trays, three side draws, three pumparounds, sump steam) at its full feed ({@link #SIZED_SCALE}; the
  * column tests' fixed plant at a sixteenth of its feed on a quarter of its column area), built with a water-cooled condenser (C6b), its receiver, a reflux pump and each pumparound's pump and
  * exchanger. The column's diameter, every unit and the boundary lines' bores are the process simulator's Size all on the same
- * column ({@link #sized}, batch 2026-11-16-review-plant-sizing); the column tests keep the fixed units of {@link Options#REVIEW}. The feed and the steam come from generators, the
- * condenser's and each pumparound cooler's water from a generator into a void (W4: the column owes them their duties);
+ * column ({@link #sized}, batch 2026-11-16-review-plant-sizing); the column tests keep the fixed units of {@link Options#REVIEW}. The crude comes from a
+ * generator; the steam from the plant's fuel-fired shell boilers and the condenser's water from its induced-draft cooling tower
+ * loop (batch 2026-12-10-test-world-utilities, {@code CrudeUnitPlant.Utilities}; the column tests' plants take both from
+ * generators, the water into a void: W4, the column owes them their duties); the pumparound coolers' cold sides carry the crude;
  * every product line ends at a void at the atmosphere. The build validates the plant complete, starts the column and
  * leaves it running.
  *
