@@ -43,6 +43,11 @@ limited").
 - 2026-12-10: D8, the main thread's, taken from D4: the column door's steam row states the steam the boilers deliver (the
   mixer's outlet temperature from the sheet's run), not the preset's 533.15 K. This applies to the bundled example and to
   the world column's design specs. Otherwise every run of the example warns `column.steam_cool`.
+- 2026-12-10: D9, the owner chose "Sheet follows world". WP2 found that the sheet's fired drum (`SteamDrum.fired`) stated
+  its steam at h_g(P_set) throttled to the delivery pressure, 441 K for 10.2 to 5 bar. The world (`BoilerOperation`, Q1 B)
+  books it saturated at the delivery pressure, 425 K: 16 K and 0.18 MW apart on the column's steam. The sheet's fired
+  drum now states steam at h_g(T_sat(delivery)), with the difference in the drum's heat; a kettle is unchanged. D8's
+  steam row follows at about 425 K.
 - 2026-12-10: AGENTS.md audit at the owner's request. `COLLABORATION.md` and `rules/physics.md` were read late, the
   choices above were first taken as "open to veto" instead of offered as options, and the index status was stale (fixed
   `7ea5e309d`). The briefs file was not written to `research/`: the worktree hook blocks writes to the main checkout.
