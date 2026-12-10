@@ -58,7 +58,7 @@ how to carry it cheaply.
   ([SLOW_DRIFT_BUILD_REVIEW.md](SLOW_DRIFT_BUILD_REVIEW.md), merge preparation); merged into main.
 - 2026-12-10: after the merge, the owner's go-ahead: `StillFuelGameTests.aSolidStillsItemPortsFeedFuelAndGiveAsh`
   waits for ASH FULL to clear (the alarm clears at the slice after the take) instead of reading it in the tick of
-  the take; its batch `still-feeder` passed alone (1 of 1). Not on main.
+  the take; its batch `still-feeder` passed alone (1 of 1). Merged into main under 0.42.2, no version bump (owner).
 
 ## Open items
 
