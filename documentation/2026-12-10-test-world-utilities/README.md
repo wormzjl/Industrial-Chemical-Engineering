@@ -74,6 +74,11 @@ limited").
   kettle size, so a drum's alarm volume is 0.42.1's; only the inflow condition is gone. The 677 selected classes and
   both GameTest batches pass. The main thread read the source diff (12 files, 586 lines added and 70 removed,
   most of them tests).
+- 2026-12-11: D12, the owner chose one rule for all sizes. The 15-minute run could not build: on a fuel-fired shell boiler
+  of 3.2 m and up the FUEL nozzle opened into the boiler's own door ring (`ShellBoilerDesign.fuelLine`, `plane =
+  floor(side − NECK)`, from 0.42.1), so no pipe could join it. The fuel flange now sits at the boiler's −x face for every
+  size: 1.2 to 2.8 m are unchanged, and the FUEL pipe block of 3.0 to 3.8 m moves one cell west. A new test checks that
+  every nozzle opens onto a free cell. WP2 builds it.
 - 2026-12-10: AGENTS.md audit at the owner's request. `COLLABORATION.md` and `rules/physics.md` were read late, the
   choices above were first taken as "open to veto" instead of offered as options, and the index status was stale (fixed
   `7ea5e309d`). The briefs file was not written to `research/`: the worktree hook blocks writes to the main checkout.
