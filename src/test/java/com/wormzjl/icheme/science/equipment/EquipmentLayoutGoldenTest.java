@@ -292,6 +292,10 @@ class EquipmentLayoutGoldenTest {
         double size = boiler.snap((boiler.minSize() + boiler.maxSize()) / 2);
         for (var heater : List.of(EquipmentShape.BoilerHeater.FUEL, EquipmentShape.BoilerHeater.ELECTRIC))
             shapes.add(EquipmentShape.unit(Kind.SHELL_BOILER, size, boiler.defaultLength(size), Heading.NORTH, 0).withBoilerHeater(heater));
+        // The liquid fuel boiler at its largest (batch 2026-12-10-test-world-utilities, D12): its fuel pipe block out of the head
+        // ring's cells.
+        shapes.add(EquipmentShape.unit(Kind.SHELL_BOILER, boiler.maxSize(), boiler.defaultLength(boiler.maxSize()), Heading.NORTH, 0)
+                .withBoilerHeater(EquipmentShape.BoilerHeater.FUEL));
         return shapes;
     }
 
@@ -358,6 +362,36 @@ class EquipmentLayoutGoldenTest {
                 out.add(shapes.get(k).kind() + " at layout revision " + now + " (recorded " + was + "):\n- " + old + "\n+ " + line);
         }
         return out;
+    }
+
+    /**
+     * Every nozzle of every designed kind, at every size and every boiler heater, faces a cell outside its unit's own cells
+     * (batch 2026-12-10-test-world-utilities, D12): the pipe block a player joins to it can stand there. A liquid fuel shell
+     * boiler from 3.2 m had its fuel pipe block inside its front head ring.
+     */
+    @Test
+    void everyNozzleFacesACellOutsideItsUnit() {
+        var inside = new ArrayList<String>();
+        for (var kind : Kind.values()) {
+            if (!kind.designed()) continue;
+            var design = UnitDesign.of(kind);
+            for (double size : design.sizes()) {
+                int length = design.defaultLength(size);
+                var shape = EquipmentShape.designed(kind, size, length, Heading.NORTH, ProcessUnit.defaultSupport(kind, size, length), ProcessUnit.Bank.ONE, 0);
+                var variants = new ArrayList<>(List.of(shape));
+                if (kind == Kind.SHELL_BOILER)
+                    for (var heater : EquipmentShape.BoilerHeater.values()) if (heater != shape.boilerHeater()) variants.add(shape.withBoilerHeater(heater));
+                for (var s : variants) {
+                    var layout = ShapeRasterizer.layout(s);
+                    var cells = new HashSet<Cell>(layout.shell());
+                    cells.addAll(layout.interior());
+                    for (var port : ShapeRasterizer.ports(s))
+                        if (cells.contains(NozzlePorts.front(port)))
+                            inside.add(kind + " " + size + " " + s.boilerHeater() + " " + s.nozzles().get(port.nozzle()).role() + " at " + NozzlePorts.front(port));
+                }
+            }
+        }
+        assertEquals(List.of(), inside, "nozzles facing their own unit's cells");
     }
 
     @Test

@@ -417,6 +417,22 @@ public final class PlantBuilder {
         return true;
     }
 
+    /** Why {@code at} is not {@link #free}: its place from the base and what stands in or beside it; empty where it is free. */
+    public String why(BlockPos at, Set<BlockPos> allowed) {
+        String from = at.subtract(base).toShortString() + " from the base";
+        if (!inside(at)) return from + ", outside the box";
+        if (!level.getBlockState(at).isAir()) return from + " holds " + level.getBlockState(at).getBlock().getDescriptionId();
+        if (reserved.contains(at) && !allowed.contains(at)) return from + ", reserved";
+        if (devices.contains(at)) return from + ", a device";
+        for (var d : Direction.values()) {
+            var n = at.relative(d);
+            if (allowed.contains(n)) continue;
+            if (devices.contains(n)) return from + ", a device beside it " + d + " (" + level.getBlockState(n).getBlock().getDescriptionId() + ")";
+            if (reserved.contains(n)) return from + ", a reserved cell beside it " + d + " (" + level.getBlockState(n).getBlock().getDescriptionId() + ")";
+        }
+        return "";
+    }
+
     /** The positions a new block may stand beside. */
     public static Set<BlockPos> around(BlockPos... positions) {
         return new HashSet<>(List.of(positions));

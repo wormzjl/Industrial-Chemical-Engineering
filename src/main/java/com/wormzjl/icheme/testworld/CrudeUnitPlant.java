@@ -2845,8 +2845,9 @@ public final class CrudeUnitPlant {
             for (int k = 0; k <= pipes; k++) {
                 var at = from.relative(d, k);
                 if (k == pipes && end == null) break;
-                if (!plant.free(at, PlantBuilder.around(from, from.relative(d, k - 1), from.relative(d, k + 1))))
-                    throw new IllegalStateException(role + " line blocked at " + at.toShortString());
+                var allowed = PlantBuilder.around(from, from.relative(d, k - 1), from.relative(d, k + 1));
+                if (!plant.free(at, allowed))
+                    throw new IllegalStateException(role + " line blocked at " + at.toShortString() + " (" + name + ", pipe " + k + " along " + d + "): " + plant.why(at, allowed));
             }
             for (int k = 0; k < (end == null ? pipes - 1 : pipes); k++) plant.pipe(from.relative(d, k));
             if (valve) plant.valves.put(from.relative(d), outward ? d : d.getOpposite());

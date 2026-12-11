@@ -164,8 +164,66 @@ The new `steamUnderTheKettlesBoilingKeepsItsTypedFlow` holds the 100 bar steam t
 and a positive cold end.
 
 **Moved values:** no bundled example has a steam reboiler (the ethanol rectifier's reboiler is a free side, which the rule
-does not read). RESULTS-PENDING: the selected tests with a steam reboiler (`UtilityRegulationTest`,
-`FlowsheetColumnTest`, `PlantOverlayTest`).
+does not read). The selected tests with a steam reboiler (`UtilityRegulationTest`, `FlowsheetColumnTest`,
+`PlantOverlayTest`) passed unchanged. No pinned value moved.
+
+## D12: the shell boiler's fuel nozzle
+
+**Expected:** a fuel-fired shell boiler's FUEL nozzle opens onto a free cell, where the player's pipe block joins it.
+
+**What the code did:** both review runs stopped while building the plant: `FUEL line blocked … (boiler1 fuel, pipe 0
+along west): 24, 1, 0 from the base holds block.icheme.equipment_shell`. The world's boilers are 3.4 m.
+`ShellBoilerDesign.fuelLine` set the flange a neck clear of the burner's fan box (`floor(side − NECK)`) and did not look
+at the shell. From 3.2 m the shell's −x face (`a − r − 0.03`, in the head rings' radius) reaches into the cell in front of
+the nozzle, so that cell was one of the boiler's own. A player could not fuel these boilers either. The defect predates
+this batch: 0.42.1's boiler revision.
+
+**The fix (the owner's A, one rule for all sizes):** `plane = min(floor(side − NECK), floor(a − r − 0.03))`. The flange
+keeps its neck from the fan box and stands no further in than the cell face west of the boiler's −x face. The formula
+first put to the owner, `floor(min(side, a − r − 0.03) − NECK)`, also grew the 2.6 and 2.8 m boxes by one cell and shifted
+their other pipe blocks. The built form gives the outcome the owner approved. Layout revision 3 → 4, so placed boilers
+refresh.
+
+**Moved pipe blocks** (liquid fuel boiler facing north, box frame, from the layout table lines before and after):
+
+| Size | FUEL pipe block | Other change |
+|---|---|---|
+| 1.2 to 2.8 m | unchanged (−1,1,0) | none: the same cells, box and stamps |
+| 3.0 m | 0,1,0 → −1,1,0 | the nozzle's own cell joins the shell (123 → 124 cells) |
+| 3.2 m | 0,1,0 → −1,1,0 | none |
+| 3.4 m | 0,1,0 → −1,1,0 | none |
+| 3.6 m | 0,1,0 → −1,1,0 | none |
+| 3.8 m | 0,1,0 → −1,1,0 | none |
+
+A placed 3.0 m fuel boiler's fuel pipe no longer joins: its block stands where the nozzle's own cell now is, and the
+refresh never overwrites a block. From 3.2 m no pipe could stand there. The mod is unreleased.
+
+**Tests:**
+- `EquipmentLayoutGoldenTest`'s table: revision 4 on the shell boilers' rows, and a new row for the 3.8 m fuel boiler.
+- The new `everyNozzleFacesACellOutsideItsUnit`: every designed kind at every size, and a shell boiler with each heater
+  (808 shapes). On the old rule it finds exactly the four fuel boilers from 3.2 m (a probe on the old class, measured).
+- The plant's blocked-line error now names the cell from the plant's base and what stands in it or beside it
+  (`PlantBuilder.why`). That is how this stop was read.
+
+## The tower's makeup and blowdown pipes drawn unjoined
+
+**Expected:** a pipe before a cooling tower's MAKEUP (`WATER`) or BLOWDOWN nozzle joins it, and it is drawn joined, as
+before any other nozzle. The network joins it: the tower's outer hidden ports stand in the port lane of those nozzles' own
+cells, facing out, "so the player's line meets it" (`FluidWorldAuthority.towerPort`). `CoolingTowerGameTests` proves
+that join by islands.
+
+**What the code did:** with D12 built, the run's start stopped at its settle step: `unjoined nozzles: the
+INDUCED_DRAFT_COOLING_TOWER …, nozzle WATER (2), pipe at …: its block state is not joined north`, and the same for
+BLOWDOWN (3). `PhysicalFluidTopology.builtFaces`, the drawing's one rule, hides every port-lane device: a running column's
+port shares its cell with the valve it holds, and that valve decides. Where no device stands across, it asks the
+structure nozzle index, which leaves fluid devices out: their ports are their registration's. A tower's two unit nozzles
+are in neither, so no pipe before them was ever drawn joined, a player's included. The physics was right; the drawing and
+the start's join check were not. The defect predates this batch: the steam generation batch's WP7.
+
+**The fix:** where no device stands across a pipe's face, the face is also drawn joined to a hidden port in the next
+cell's port lane that joins back through it (`hiddenPortMeets`). A running column's port still has its valve across, so
+it is unchanged. A converter's inner ports stand inside their vessel, where no pipe stands. Islands and joins are
+unchanged. Test: `PhysicalFluidTopologyTest.aPipeBeforeATowersOuterPortDrawsThatFace`.
 
 ## The hold (run option)
 
