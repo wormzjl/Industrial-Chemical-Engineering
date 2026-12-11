@@ -123,17 +123,17 @@ What the build packages take from it, where it differs from the steps written be
 | For | From K0 |
 |---|---|
 | K1.1, K1.8 | The sulfur law's powers are 0.45 (`hydrogenOrder`) and 0.2 (`ratioPower`). No nitrogen term on the sulfur reactions (`nitrogenConstant` 0 there). Nitrogen on the acid function: `1 / (1 + 0.6 N)`, `N` the organic nitrogen in mg/kg plus a tenth of the ammonia's |
-| K1.1, K1.8 | Hydrogen per sulfur atom: 3 for the easy class; 2 on the direct and 5 on the hydrogenation route for the others, weighted by the routes' rates at each step. One of them is the hydrogen sulfide's; the rest goes into `hydrogen_taken` and counts against the cut's capacity |
+| K1.1, K1.8 | Hydrogen per sulfur atom: 3 for the easy class; 2 on the direct and 5 on the hydrogenation route for the others, weighted by the routes' rates at each step. One of them is the hydrogen sulfide's; the rest goes into `hydrogen_taken`. The capacity is the saturation reaction's target (capacity × equilibrium share) and no hard maximum of the tag: sulfur and nitrogen removal book their ring hydrogen whatever the tag holds, and saturation stops while the tag is at or above its target |
 | K1.1, K1.5 | The bound class is a capacity, not a tag and not a share: the sulfur in no part tag, up to 0.2 kg per kg of `resins` plus `asphaltenes` of the cut; what is above it is the easy class. A second reactor needs nothing more |
 | K1.5 | `hydrogen_taken`'s maximum on a cut: half a mole per mole of aromatic carbon, the aromatic share 0.4 × (2.2 − H/C) of the cut's formula. A feed's `asphaltene_nickel` and `asphaltene_vanadium`: `1.26 a / (1.26 a + r)` of the metal (`a`, `r`: the cut's asphaltenes and resins) where an assay gives no value |
 | K1.8 | No `demetallation_asphaltene_*` records: `asphaltene_conversion` (2.98e-3 at 380 °C, 160 kJ/mol, carriers of 5 nm) lays the asphaltene metals down. Free vanadium 3.43e-2 at 380 °C, free nickel at 0.06 of it, 125.5 kJ/mol, carriers of 1.5 nm |
 | K1.8 | `saturation`: equilibrium share `y / (1 − y) = K f²`, a half at 390 °C and 4 MPa of hydrogen fugacity, 62 kJ per mole of hydrogen; first order to it on the hydrogenation function and in the dissolved hydrogen, 50.5 kJ/mol; the reference catalyst's constant 0.233 per hour at 345 °C and 5 MPa |
 | K2.3 | The unpromoted sulfide keeps 0.07 of the direct route and 0.68 of the hydrogenation route; the layers of a chelated preparation above the first add direct-route sites only |
 | K2.5 | One coke cover for every function |
-| K3.2, S1.5 | The end of a run is the temperature limit at one product sulfur; the sizing's run length is that end |
+| K3.2, S1.5 | The end of a run is the temperature limit at one product sulfur; the sizing's run length is that end. The limit is the lower of the zone catalyst's limit temperature (plan 3.3) and the design's stated end-of-run temperature, 420 °C where none is stated (the law check's one constant) |
 | K2, K3 tests | The fixture holds no crush strength and no `records` block: K1.8's constants are the fixture's `constants`; K2 tests the crush strength against the composition plan's formula |
 
-Named misses the build inherits (design plan, section 11): the deposit's profile is deeper than measured; the sulfur's fall comes at 0.20 of the metals' activity against a measured 0.38 to 0.6; a cobalt diesel bed rises 18 to 24 K where a plant measured 14 K.
+Named misses the build inherits (design plan, section 11): the deposit's profile is deeper than measured; nickel leaves at half the measured rate on a residue with few asphaltenes; the sulfur's fall comes at 0.20 of the metals' activity against a measured 0.38 to 0.6; a cobalt diesel bed rises 18 to 24 K where a plant measured 14 K.
 
 ## 3. Batch A1
 
