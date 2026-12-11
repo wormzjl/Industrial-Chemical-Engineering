@@ -386,8 +386,8 @@ const RHOC = 1.0; // g/cm3 of coke (READ, Newson; 0.7 and 0.8 measured on spent 
 const CS = 0.7e-3;
 // The coke level against hydrogen and temperature (the owner, 2026-12-11: "Higher H2 pressure leads to less coking"). READ (Toulhoat 2005, eq. 6
 // and Table 7): the level is an equilibrium, asphaltene = coke + n H2, that falls as P_H2^-n and rises with temperature (5 kcal/mol); n is not
-// printed. Here it is on the dissolved hydrogen, the order a FIT, and 1 at Matsushita's condition (READ: 380 C, 12 MPa), where one of the two
-// levels behind CS was measured.
+// printed; the paper's pre-factor is in bar, which implies n = 1 in its model). Here it is on the dissolved hydrogen, the order a FIT (0.5:
+// no measurement was read; K0 reads one), and 1 at Matsushita's condition (READ: 380 C, 12 MPa), where one of the two levels behind CS was measured.
 const COKE_H2 = 0.5, COKE_DH = 5e3 * 4.184, COKE_REF = { T: 653.15, pH2: 12 };
 const FAST = 0.65, TAUSLOW = 120; // READ (Matsushita 2004, Fig. 1): 13 g per 100 g at 1 h, 15 at 12 h, 20 at 240 h: the fast part is there at once
 const E_M = 30 * 4184, T_M = 653.15; // J/mol, the metals' intrinsic energy (READ, Newson: 30 kcal/mol; Alvarez and Ancheyta fit 85 and 99 kJ/mol apparent); kM0 is at 380 C
