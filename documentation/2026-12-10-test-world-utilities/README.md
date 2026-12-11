@@ -103,11 +103,15 @@ limited").
   has; no rule changes. Follow-up: the sheet passes HI's 1 m margin while the world shows CAVITATION below 4 × NPSH3.
 - 2026-12-11: D16 (WP2, `8824d942b`): the sheet's `Service.of` classes a pump suction as boiling by the world pump's
   edge, the larger of the vapour pressure and the clean zone's edge, not by a bubble pressure that counts dissolved air.
-  The tower's cold water is then a cold suction. D17 (WP2, `4c9462035`, the save/load follow-up in progress): the desalter
-  and boiler cuts had no `replayThrough`, so a save replayed BRINE past a cycle that had not run. Item 4 is explained and
-  left as a follow-up: the world's heater coil outlet stands near the column's pressure (270.9 kPa) where the sheet's
-  stands at 1295 kPa. The world vaporizes more crude, its heater absorbs 10.6 MW more than H-101's 71.95 MW, and its
-  condenser runs 7.4 MW over the sheet's sized 25.95 MW.
+  It moves no sizing reference: the review plant's cold water holds no gas, so it was a cold suction before too. D17
+  (WP2, `4c9462035`, the save/load follow-up in progress): the desalter and boiler cuts had no `replayThrough`, so a save
+  replayed BRINE past a cycle that had not run. Item 4 is left as a follow-up. On the final run, from crude 4 to the coil
+  outlet the world adds 104.9 MW against the sheet's 97.3 MW, about 7.1 MW more into the column, and its condenser runs
+  7.4 MW over the sheet's sized 25.95 MW. The candidate cause, inferred and not read: the world's coil outlet stands near
+  the column's pressure (270.9 kPa) where the sheet's stands at 1295 kPa, so more crude vaporizes.
+- 2026-12-11: D15 built: the tower stands on a plinth raised 2 m, so its basin outlet is level with the pump's suction on
+  a straight line. The pump's eye (2.5 m) is under the basin's lowest operating water (2.9 m); sigma is expected at
+  least 4.62.
 - 2026-12-10: AGENTS.md audit at the owner's request. `COLLABORATION.md` and `rules/physics.md` were read late, the
   choices above were first taken as "open to veto" instead of offered as options, and the index status was stale (fixed
   `7ea5e309d`). The briefs file was not written to `research/`: the worktree hook blocks writes to the main checkout.
