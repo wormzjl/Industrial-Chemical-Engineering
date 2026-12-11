@@ -321,10 +321,9 @@ public final class SheetEditor {
         return new Params(p);
     }
 
-    /** A boiler drum's door (WP9): delivery at 10 bar, the drum 0.2 bar above it, the blowdown at 3000 mg/kg. */
+    /** A boiler drum's door (WP9): the drum set at 10.2 bar (its steam leaves at 10 bar), the blowdown at 3000 mg/kg. */
     private static void drum(JsonObject p) {
-        p.addProperty("delivery", com.wormzjl.icheme.science.flowsheet.unit.SteamDrum.DELIVERY);
-        p.addProperty("pressure", com.wormzjl.icheme.science.flowsheet.unit.SteamDrum.DELIVERY + com.wormzjl.icheme.science.fluid.network.BoilerLaws.SET_GAP);
+        p.addProperty("pressure", com.wormzjl.icheme.science.flowsheet.unit.SteamDrum.SET);
         p.addProperty("tds", com.wormzjl.icheme.science.fluid.network.BoilerLaws.TDS_DEFAULT);
     }
 

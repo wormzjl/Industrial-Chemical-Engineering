@@ -32,8 +32,8 @@ import java.util.*;
  * Arithmetic on the server thread.
  */
 public final class KettleHeat implements BoilerOperation.Heat {
-    /** A new kettle's delivery pressure, Pa absolute (the plan's reference header, 10 bar), and its drum set, 0.2 bar above it. */
-    public static final double DEFAULT_DELIVERY=10e5,DEFAULT_SET=DEFAULT_DELIVERY+BoilerLaws.SET_GAP;
+    /** A new kettle's drum set, Pa absolute: 10.2 bar, its steam leaving at the outlet, 10 bar (the plan's reference header). */
+    public static final double DEFAULT_SET=10.2e5;
     /** The bath is restated when its temperature moves more than this, K, or its film more than this share of itself [cand]. */
     public static final double RESTATE_TEMPERATURE=.1,RESTATE_FILM=.01;
     /** A unit keeps at most this many dated baths; a read as of a tick before the oldest finds the oldest. */
@@ -42,10 +42,10 @@ public final class KettleHeat implements BoilerOperation.Heat {
     /**
      * The boiler facts a kettle in steam service registers its shell with: its tubes' outside surface {@code area} (m²,
      * {@code UnitRatings.tubeSurface}), no rating (its duty is its process stream's), heater {@code PROCESS}, the default
-     * delivery pressure and drum set, the default blowdown target, always on.
+     * drum set, the default blowdown target, always on.
      */
     public static FluidDeviceSpec.Boiler boiler(double area) {
-        return new FluidDeviceSpec.Boiler(area,0,FluidDeviceSpec.Heater.PROCESS,DEFAULT_DELIVERY,DEFAULT_SET,BoilerLaws.TDS_DEFAULT,true);
+        return new FluidDeviceSpec.Boiler(area,0,FluidDeviceSpec.Heater.PROCESS,DEFAULT_SET,BoilerLaws.TDS_DEFAULT,true);
     }
     /**
      * The boiler facts of a refreshed kettle in steam service on {@code area}: {@code held}'s set points kept, its area the
@@ -53,7 +53,7 @@ public final class KettleHeat implements BoilerOperation.Heat {
      */
     public static FluidDeviceSpec.Boiler boiler(FluidDeviceSpec.Boiler held,double area) {
         if(held==null||held.heater()!=FluidDeviceSpec.Heater.PROCESS)return boiler(area);
-        return held.area()==area?held:new FluidDeviceSpec.Boiler(area,held.rating(),held.heater(),held.delivery(),held.set(),held.tds(),held.on());
+        return held.area()==area?held:new FluidDeviceSpec.Boiler(area,held.rating(),held.heater(),held.set(),held.tds(),held.on());
     }
     /** Whether {@code r} is a kettle's shell in steam service: a boiler unit heated by its process stream, partnered with its tubes. */
     static boolean steam(WorldTopologyLedger.Registration r) {

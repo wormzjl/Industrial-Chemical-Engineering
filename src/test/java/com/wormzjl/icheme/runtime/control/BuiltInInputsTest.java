@@ -394,7 +394,7 @@ class BuiltInInputsTest {
     @Test
     void aBoilersChannelsFollowItsHeater() {
         var fuel = BuiltInInputs.boiler(77, 78, FluidDeviceSpec.Heater.FUEL);
-        assertEquals(List.of("drum_level", "drum_pressure", "delivery_pressure", "tds", "steam_flow", "blowdown_flow", "feed_flow", "firing",
+        assertEquals(List.of("drum_level", "drum_pressure", "tds", "steam_flow", "blowdown_flow", "feed_flow", "firing",
                         "alarm_high_tds", "alarm_blowdown_held", "alarm_drum_pressure_high", "alarm_level_low", "alarm_boil_dry", "alarm_no_fuel", "alarm_not_combustible", "alarm_low_fuel"),
                 fuel.stream().map(ControlInput::channel).toList());
         assertTrue(fuel.stream().allMatch(i -> i.host() == 77 && i.source() == 78));
@@ -405,11 +405,11 @@ class BuiltInInputsTest {
         assertTrue(solid.contains("alarm_ash_full"), "a grate's ash pit: ASH_FULL (D7): " + solid);
         assertFalse(solid.contains("alarm_low_fuel") || electric.contains("alarm_low_fuel"), "LOW_FUEL is a burner's buffer's (D9)");
         var kettle = BuiltInInputs.boiler(77, 78, FluidDeviceSpec.Heater.PROCESS).stream().map(ControlInput::channel).toList();
-        assertEquals(12, kettle.size(), "a kettle: no firing, no burner or element alarm");
+        assertEquals(11, kettle.size(), "a kettle: no firing, no burner or element alarm (was 12 with the delivery pressure)");
         assertFalse(kettle.contains("firing"));
         assertEquals(fuel.getFirst().instance(), BuiltInInputs.boiler(77, 99, FluidDeviceSpec.Heater.FUEL).getFirst().instance(),
                 "an identity derives from the host and the channel");
-        assertEquals(Sensor.Kind.COMPOSITION, fuel.get(3).kind(), "the dissolved solids: a composition, which the simple loop form never regulates on");
+        assertEquals(Sensor.Kind.COMPOSITION, fuel.get(2).kind(), "the dissolved solids: a composition, which the simple loop form never regulates on");
         assertTrue(fuel.stream().noneMatch(BuiltInInputs::volumeAvailable));
         assertTrue(fuel.stream().filter(i -> i.kind() == Sensor.Kind.ALARM).allMatch(i -> i.role().startsWith("ALARM:")),
                 "an alarm's role as every unit's, so the consoles list it");
@@ -419,7 +419,7 @@ class BuiltInInputsTest {
     @Test
     void aBoilersReadingsAreItsLastPublications() {
         var inputs = BuiltInInputs.boiler(77, 78, FluidDeviceSpec.Heater.FUEL);
-        var page = new FluidView.Boiler("FUEL", 10e5, 10.2e5, 11.22e5, 3000e-6, true, 2.4, 1.56, 10.17e5, 453.4, 1.2, 1.389, 1.442, .053, 3.26e6,
+        var page = new FluidView.Boiler("FUEL", 10.2e5, 11.22e5, 3000e-6, true, 2.4, 1.56, 10.17e5, 453.4, 1.2, 1.389, 1.442, .053, 3.26e6,
                 2980e-6, 12e-6, 553.0, 4.2, .07, 5e-5, List.of("HIGH_TDS"), null);
         Map<String, Sensor.Reading> read = new HashMap<>();
         for (var input : inputs) read.put(input.channel(), BuiltInInputs.boilerReading(input, page, 600));
@@ -427,7 +427,6 @@ class BuiltInInputsTest {
         assertEquals(2.4, read.get("drum_level").span(), 0);
         assertEquals(50, read.get("drum_level").secondary(), 1e-12);
         assertEquals(10.17e5, read.get("drum_pressure").value(), 0);
-        assertEquals(10e5, read.get("delivery_pressure").value(), 0);
         assertEquals(2980e-6, read.get("tds").value(), 0);
         assertEquals(1.389, read.get("steam_flow").value(), 0);
         assertEquals(.053, read.get("blowdown_flow").value(), 0);
@@ -436,10 +435,11 @@ class BuiltInInputsTest {
         assertEquals(1, read.get("alarm_high_tds").value(), 0);
         assertEquals(0, read.get("alarm_boil_dry").value(), 0);
         assertTrue(read.values().stream().allMatch(r -> r.availability() == Instrument.Availability.AVAILABLE && r.tick() == 600));
-        var waiting = new FluidView.Boiler("FUEL", 10e5, 10.2e5, 11.22e5, 3000e-6, true, 2.4, 1.56, null, null, null, null, null, null, null,
+        var waiting = new FluidView.Boiler("FUEL", 10.2e5, 11.22e5, 3000e-6, true, 2.4, 1.56, null, null, null, null, null, null, null,
                 null, null, null, 0, 0, 0, List.of(), null);
         assertEquals(Instrument.Availability.UNAVAILABLE, BuiltInInputs.boilerReading(inputs.get(1), waiting, 600).availability());
-        assertEquals(Instrument.Availability.AVAILABLE, BuiltInInputs.boilerReading(inputs.get(2), waiting, 600).availability(), "the delivery is a fact");
+        assertEquals(Instrument.Availability.UNAVAILABLE, BuiltInInputs.boilerReading(inputs.get(2), waiting, 600).availability(),
+                "the dissolved solids before the first cycle (the delivery pressure, a fact read available, left with batch 2026-12-11-boiler-one-pressure)");
         for (var input : inputs) assertEquals(Instrument.Availability.UNAVAILABLE, BuiltInInputs.boilerReading(input, null, 600).availability());
     }
 

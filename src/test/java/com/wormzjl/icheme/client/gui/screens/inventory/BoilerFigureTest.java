@@ -98,7 +98,7 @@ class BoilerFigureTest {
             case "ELECTRIC" -> new FluidView.BoilerSupply("", 0, 0, 0, null, 1.8e9);
             default -> null;
         };
-        var page = new FluidView.Boiler(heater, 1_000_000, 1_020_000, 1_122_000, 3000e-6, true, g.height(), levelSet,
+        var page = new FluidView.Boiler(heater, 1_020_000, 1_122_000, 3000e-6, true, g.height(), levelSet,
                 1_017_000.0, 453.4, levelSet, 1.389, 1.442, .053, supply == null ? null : 3.26e6, 2980e-6, 12e-6, null,
                 4.2, .07, 1e-5, List.of(), null, null, supply, .42);
         var nozzles = new ArrayList<FluidView.VesselNozzle>();

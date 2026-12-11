@@ -108,7 +108,8 @@ public final class ExchangerUnit implements UnitModel {
      * A kettle in steam service (WP9, plan 3.4): the tubes set to their outlet temperature give the heat, and the shell is a boiler
      * drum ({@link SteamDrum#heated}) whose gas outlet is its steam and whose liquid outlet, past the weir, its blowdown. A feed of
      * water alone from the sheet's edge is set by the blowdown law to carry the heat ({@link SteamDrum#feedForHeat}), as the
-     * drum's level law sets the world's feed. The door adds {@code delivery}, {@code pressure} (the drum's set) and {@code tds}.
+     * drum's level law sets the world's feed. The door adds {@code pressure} (the drum's set; the steam and blowdown leave at
+     * its outlet, {@link com.wormzjl.icheme.science.fluid.network.BoilerLaws#outlet}) and {@code tds}.
      * Only the tubes' outlet target: the duty a surface passes to a drum is the world's bath read, which the sheet leaves to sizing.
      * The run's check reads the tubes against that bath, the drum's water boiling at its set through the clean boiling film.
      */
@@ -129,7 +130,7 @@ public final class ExchangerUnit implements UnitModel {
             calculations.add(ColumnSides.utility(u, "feed", shellIn(), shellIn(), 0, List.of(), List.of(link), board -> -board.link(link), (board, report, typed, watts, pressure) -> {
                 double water = typed.amountsView()[u.thermo().water()];
                 if (typed.empty() || !(water > 0)) return Double.NaN;
-                double set = SteamDrum.pressures(u.params())[0];
+                double set = SteamDrum.set(u.params());
                 var feed = SteamDrum.water(u.thermo(), typed, u.utilities().waterHardness());
                 double moles = SteamDrum.feedForHeat(SteamDrum.saturation(u.thermo().model(), set), typed.enthalpy() / typed.total(), watts, feed.salts(), SteamDrum.target(u.params()));
                 return moles / water;
@@ -140,9 +141,9 @@ public final class ExchangerUnit implements UnitModel {
                 for (var port : shellOutlets()) u.write(board, report, port, in);
                 return;
             }
-            double[] p = SteamDrum.pressures(u.params());
-            var state = SteamDrum.heated(u.thermo(), in, -board.link(link), p[0], p[1], SteamDrum.target(u.params()), u.utilities().waterHardness(), u.id(), report);
-            SteamDrum.read(report, state, p[0], p[1]);
+            double set = SteamDrum.set(u.params());
+            var state = SteamDrum.heated(u.thermo(), in, -board.link(link), set, SteamDrum.target(u.params()), u.utilities().waterHardness(), u.id(), report);
+            SteamDrum.read(report, state, set);
             u.write(board, report, "gas", state.steam());
             u.write(board, report, "liquid", state.blowdown());
         }));
@@ -160,7 +161,7 @@ public final class ExchangerUnit implements UnitModel {
             var t = board.stream(tube);
             double heat = -board.link(link);
             if (t.empty() || board.stream(shell).empty() || !(heat > 0)) return;
-            double drum = SteamDrum.saturation(u.thermo().model(), SteamDrum.pressures(u.params())[0]).temperature();
+            double drum = SteamDrum.saturation(u.thermo().model(), SteamDrum.set(u.params())).temperature();
             if (!(t.temperature() > drum)) {
                 report.note(Note.warning(u.id(), "exchanger.heat_cross"));
                 return;

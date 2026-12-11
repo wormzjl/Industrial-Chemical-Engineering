@@ -97,8 +97,8 @@ final class BoilerOverviewRender {
     };
 
     /**
-     * The published page of a 5 t/h shell boiler at its rated steam (1.389 kg/s, feed 1.442, blowdown 0.053), delivery 10 bar,
-     * drum set 10.2 bar, its water at 2980 mg/kg; a kettle's at a fifth of it. {@code held}: a controller holds the drum set at
+     * The published page of a 5 t/h shell boiler at its rated steam (1.389 kg/s, feed 1.442, blowdown 0.053), drum set
+     * 10.2 bar (its steam leaving at 10 bar), its water at 2980 mg/kg; a kettle's at a fifth of it. {@code held}: a controller holds the drum set at
      * 10.1 bar and the target at 2500 mg/kg.
      */
     static FluidView.Boiler page(Case c, EquipmentShape shape) {
@@ -108,7 +108,7 @@ final class BoilerOverviewRender {
         String heater = c.heater() == null ? "PROCESS" : c.heater().name();
         double share = c.heater() == null ? .2 : 1;
         boolean on = c.state() != State.OFF, relieving = c.state() == State.RELIEVING;
-        return new FluidView.Boiler(heater, 1_000_000, 1_020_000, 1_122_000, 3000e-6, on, g.height(), levelSet,
+        return new FluidView.Boiler(heater, 1_020_000, 1_122_000, 3000e-6, on, g.height(), levelSet,
                 relieving ? 1_130_000.0 : 1_017_000.0, 453.4, levelSet, 1.389 * share, 1.442 * share, .053 * share,
                 c.heater() == null ? null : on ? 3.26e6 : 0.0, 2980e-6, 12e-6,
                 c.heater() != null ? 553.0 : null, 4.2, 4.2 / 60, BoilerLaws.resistance(4.2, 60), List.of(),
@@ -181,7 +181,7 @@ final class BoilerOverviewRender {
             rows.addAll(VesselOverview.accessories(c.canEdit(), null, 1_150_000.0, new FluidView.Relief(0, false),
                     PressureUnit.BAR, FlowRateUnit.PER_SECOND, t));
             rows.add(DeviceColumn.integrity(new DeviceColumn.Wall("98.0", "0.05", "620.0", "Uniform corrosion", "Carbon steel"), t));
-            VesselOverviewRender.drawColumn(d, BoilerColumn.aligned(rows), places.readings(), Map.of("boiler_delivery", "10.00", "boiler_set", "10.20",
+            VesselOverviewRender.drawColumn(d, BoilerColumn.aligned(rows), places.readings(), Map.of("boiler_set", "10.20",
                     "boiler_tds", "3000", "relief", "11.50"), c.focus(), c.scroll());
         }
         // The game's path: BoilerOverviewData builds the figure from the shape and the view; the glass is the figure's well.

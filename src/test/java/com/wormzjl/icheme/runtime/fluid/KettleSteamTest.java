@@ -68,7 +68,7 @@ class KettleSteamTest {
     }
 
     /**
-     * The rig at drum set {@code set} (delivery 0.2 bar under it), its tubes under {@code control}; with {@code superheater} the
+     * The rig at drum set {@code set} (its outlet 0.2 bar under it), its tubes under {@code control}; with {@code superheater} the
      * steam line passes the tube side of a 0.5 m by 3 m exchanger whose shell side carries 1 kg/s of the same 300 °C water.
      */
     static Rig rig(double set, HeatUnit.Control control, boolean superheater) {
@@ -86,7 +86,7 @@ class KettleSteamTest {
         w.boilers();
         w.runTo(100);
         var geometry = HeatSides.kettleShell(BUNDLE, TUBES);
-        var boiler = new FluidDeviceSpec.Boiler(AREA, 0, FluidDeviceSpec.Heater.PROCESS, set - BoilerLaws.SET_GAP, set, TDS, true);
+        var boiler = new FluidDeviceSpec.Boiler(AREA, 0, FluidDeviceSpec.Heater.PROCESS, set, TDS, true);
         long first = w.ledger.nextIdentity(), tubes = shellFirst ? first + 1 : first, shell = shellFirst ? first : first + 1;
         var tubeDevice = PhysicalFluidTopology.Device.builder(tubes, at(2, 10), Kind.HEAT_SIDE, PhysicalFluidTopology.Direction.NORTH, HeatSides.tubePassage(BUNDLE, TUBES), new FlowControl.Passive())
                 .ports(List.of(new PhysicalFluidTopology.Port(at(2, 10), PhysicalFluidTopology.Direction.WEST, PassiveNetwork.PhasePort.BULK, PhysicalFluidTopology.ConnectionRole.INLET),

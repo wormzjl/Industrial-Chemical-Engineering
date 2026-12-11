@@ -19,7 +19,7 @@ class BoilerViewTest {
 
     private static FluidDeviceSpec spec(FluidDeviceSpec.Heater heater) {
         return new FluidDeviceSpec(DRUM.capacity(), 298.15, 101325, new double[]{1}, SlurryFeed.NONE, DRUM.height(), false, DRUM, null)
-                .withBoiler(new FluidDeviceSpec.Boiler(60, 3.26e6, heater, 10e5, 10.2e5, 3000e-6, true));
+                .withBoiler(new FluidDeviceSpec.Boiler(60, 3.26e6, heater, 10.2e5, 3000e-6, true));
     }
 
     private static BoilerOperation.Reading reading(double pressure, double temperature, double liquid, double tds, double metal) {
@@ -41,7 +41,7 @@ class BoilerViewTest {
         assertNull(page.pressure());
         assertNull(page.level());
         assertNull(page.steam());
-        assertEquals(10e5, page.delivery());
+        assertEquals(10.2e5, page.set(), "the stored set (the page showed the delivery, 10 bar, before batch 2026-12-11-boiler-one-pressure)");
         assertEquals(.83 * DRUM.height(), page.levelSet(), 1e-9, "the level set 0.08 D over the internals' top");
         assertEquals(4.2, page.scaleKg());
         assertEquals(4.2 / 60, page.scaleLoad(), 1e-15);

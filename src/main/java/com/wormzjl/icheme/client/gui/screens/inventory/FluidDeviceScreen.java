@@ -671,7 +671,6 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         }
         // A boiler's set points (steam generation batch, WP8): each entry prefilled with the set its facts hold.
         if(c.boiler()!=null){
-            fields.put(BoilerColumn.DELIVERY,new NumericDraft(c.boiler().delivery(),pressureUnit));
             fields.put(BoilerColumn.SET,new NumericDraft(c.boiler().set(),pressureUnit));
             fields.put(BoilerColumn.TDS,new NumericDraft(BoilerColumn.milligrams(c.boiler().tds())));
         }
@@ -777,7 +776,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         var next=flowRateUnit.next();if(convertUnit(next,"volumeFlow","massFlow","converterRate")){flowRateUnit=next;ClientConfig.flowTime(next);rebuild();}
     }
     private void togglePressure(){
-        var next=pressureUnit.next();if(convertUnit(next,"pressure","maximumAddedPressure","blanket","relief","desalter_pressure",BoilerColumn.DELIVERY,BoilerColumn.SET)){pressureUnit=next;ClientConfig.pressure(next);rebuild();}
+        var next=pressureUnit.next();if(convertUnit(next,"pressure","maximumAddedPressure","blanket","relief","desalter_pressure",BoilerColumn.SET)){pressureUnit=next;ClientConfig.pressure(next);rebuild();}
     }
     private void rebuild(){
         rebuildNext=false;String focused=editors.entrySet().stream().filter(e->e.getValue()==getFocused()).map(Map.Entry::getKey).findFirst().orElse(null);
@@ -1749,7 +1748,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     private @Nullable FluidNetwork.BoilerSets boilerForm(){
         var s=boilerSets();if(s==null)return null;
         double tds=fields.get(BoilerColumn.TDS).value()/1e6;if(Math.abs(tds-s.tds())<=1e-12)tds=s.tds();
-        return new FluidNetwork.BoilerSets(fields.get(BoilerColumn.DELIVERY).si(),fields.get(BoilerColumn.SET).si(),tds,s.on());
+        return new FluidNetwork.BoilerSets(fields.get(BoilerColumn.SET).si(),tds,s.on());
     }
     /** The state the latest queued switch of the boiler asks (boiler revision), or null while none is queued. */
     private @Nullable Boolean boilerSwitching(){
@@ -1765,7 +1764,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         var data=menu.clientData();var accepted=data==null?null:data.controls();
         if(!canEdit()||accepted==null||accepted.boiler()==null)return;
         var b=accepted.boiler();
-        var form=accepted.withBoiler(new FluidNetwork.BoilerSets(b.delivery(),b.set(),b.tds(),on));
+        var form=accepted.withBoiler(new FluidNetwork.BoilerSets(b.set(),b.tds(),on));
         submit(on?"boiler_switch.on":"boiler_switch.off",null,command->FluidNetwork.sendEdit(menu,revision,command,form));
         rebuild();
     }

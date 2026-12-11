@@ -21,7 +21,7 @@ class BoilerConditionTest {
     @Test
     void theDrumWithinTwoPercentOfItsSetWithSteamLeaving() {
         assertTrue(RUNNING.matches(10.2e5, 10.2e5, .7));
-        assertTrue(RUNNING.matches(10.0e5, 10.2e5, .7), "the floor at the delivery pressure: 2.0 % under a set 0.2 bar above it");
+        assertTrue(RUNNING.matches(10.0e5, 10.2e5, .7), "the floor at the outlet: 2.0 % under a set 0.2 bar above it");
         assertTrue(RUNNING.matches(10.4e5, 10.2e5, .7), "1.96 % over");
         assertFalse(RUNNING.matches(10.45e5, 10.2e5, .7), "a shut header's peak, 2.5 % over");
         assertFalse(RUNNING.matches(9.9e5, 10.2e5, .7), "below the floor");

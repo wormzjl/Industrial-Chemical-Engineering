@@ -99,7 +99,7 @@
             "id": "1",
             "stage": 41,
             "flow": 330.70742728373403,
-            "temperature": 425.0222217999614
+            "temperature": 425.02222024826284
           }
         ],
         "pumparounds": [
@@ -213,8 +213,7 @@
       "y": 262,
       "params": {
         "heater": "liquid",
-        "delivery": 500000.0,
-        "pressure": 1020000.0,
+        "pressure": 520000.0,
         "steam": 2.978893450298054
       }
     },
@@ -226,8 +225,7 @@
       "y": 350,
       "params": {
         "heater": "liquid",
-        "delivery": 500000.0,
-        "pressure": 1020000.0,
+        "pressure": 520000.0,
         "steam": 2.978893450298054
       }
     },

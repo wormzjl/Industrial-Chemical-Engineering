@@ -471,7 +471,8 @@ public final class SheetSizing {
         /**
          * The drum a steam generator's run read (batch 2026-12-04-steam-generation WP9): its steam, blowdown and scale at design
          * flow and the enthalpy its capacity is stated on at the world's release floor: a fired drum's
-         * {@code h_g(T_sat(delivery)) − h_f(105 °C)} (batch 2026-12-10-test-world-utilities, D9), a kettle's ({@code kettle}) latent heat
+         * {@code h_g(T_sat(outlet)) − h_f(105 °C)} at its outlet, the set less the outlet's loss (batch 2026-12-10-test-world-utilities,
+         * D9; batch 2026-12-11-boiler-one-pressure), a kettle's ({@code kettle}) latent heat
          * {@code h_g − h_f} at its set, as the world's drum. Null where the run made no steam.
          * {@code report} is the drum's calculation: the unit's own, or a kettle's shell side ({@code <id>/shell}).
          */
@@ -481,7 +482,7 @@ public final class SheetSizing {
             if (!(set > 0)) return null;
             var model = thermo.model();
             return SteamGeneratorSizing.Load.of(r, kettle ? com.wormzjl.icheme.science.flowsheet.unit.SteamDrum.latentEnthalpy(model, set)
-                    : com.wormzjl.icheme.science.flowsheet.unit.SteamDrum.ratedEnthalpy(model, r.getOrDefault("delivery_pressure", set)), basis);
+                    : com.wormzjl.icheme.science.flowsheet.unit.SteamDrum.ratedEnthalpy(model, r.getOrDefault("outlet_pressure", com.wormzjl.icheme.science.fluid.network.BoilerLaws.outlet(set))), basis);
         }
 
         /** A shell boiler (WP9): the least rating whose drum rows hold the run's steam and blowdown at design flow. */

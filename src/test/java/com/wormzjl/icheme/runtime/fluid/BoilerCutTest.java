@@ -42,7 +42,7 @@ class BoilerCutTest {
     }
 
     /**
-     * A boiler with no valve sends steam at its delivery pressure. A valve fitted at its default stands at 1.1 times the drum
+     * A boiler with no valve sends steam at its outlet, its set less 0.2 bar. A valve fitted at its default stands at 1.1 times the drum
      * set; the boiler runs on under it, the drum below the valve's set and nothing on the valve's outlet. A drum set at or
      * above the valve's is refused: a notice, and the boiler takes no feed. No hold throughout.
      */
