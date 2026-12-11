@@ -101,6 +101,13 @@ limited").
   sigma 3.71 is under 4, with NPSH available 8.17 m against an NPSH3 of 2.20 m. No dissolved air is involved. The test
   world's pump gets a flooded suction (its eye below the basin's water, aiming for sigma ≥ 4.5), as a real tower pump
   has; no rule changes. Follow-up: the sheet passes HI's 1 m margin while the world shows CAVITATION below 4 × NPSH3.
+- 2026-12-11: D16 (WP2, `8824d942b`): the sheet's `Service.of` classes a pump suction as boiling by the world pump's
+  edge, the larger of the vapour pressure and the clean zone's edge, not by a bubble pressure that counts dissolved air.
+  The tower's cold water is then a cold suction. D17 (WP2, `4c9462035`, the save/load follow-up in progress): the desalter
+  and boiler cuts had no `replayThrough`, so a save replayed BRINE past a cycle that had not run. Item 4 is explained and
+  left as a follow-up: the world's heater coil outlet stands near the column's pressure (270.9 kPa) where the sheet's
+  stands at 1295 kPa. The world vaporizes more crude, its heater absorbs 10.6 MW more than H-101's 71.95 MW, and its
+  condenser runs 7.4 MW over the sheet's sized 25.95 MW.
 - 2026-12-10: AGENTS.md audit at the owner's request. `COLLABORATION.md` and `rules/physics.md` were read late, the
   choices above were first taken as "open to veto" instead of offered as options, and the index status was stale (fixed
   `7ea5e309d`). The briefs file was not written to `research/`: the worktree hook blocks writes to the main checkout.
