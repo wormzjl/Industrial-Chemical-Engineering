@@ -194,3 +194,18 @@ Every pin carries its old value in its message, in `CrudeUnitSampleTest`, `Sampl
   script) ran from `tmp/heater-gap/`, never tracked; single-use, their results are in this review, and the folder goes with
   `tmp/` at the merge. `tools/crude-unit-sample` ran again (`recordCrudeUnitSample -Pwrite`) and stays.
 - **Version:** proposed 0.43.1 (a fix with a small door field), or 0.44.0.
+
+## Final lane
+
+`bash tools/merge-lane/lane.sh head` at `92818d33f`, in the thread `heater-gap-verify`:
+
+- **Tests:** selection `test` 134 of 810 classes, `holdGates` 10 of 12, `equipmentGates` 2 of 48, `columnGates` none; 90 left out
+  (`left-out.txt`). 1 160 tests, no failure; `LanguageFilesTest`, `UnitTextTest` and `SimulatorColumnsTest` were due and passed.
+  Regression skipped (`FluidSolverRegressionTest` not selected). Campaign skipped: nothing it loads changed since `bab935ae2`.
+- **GameTests:** 189 of 190; `RegistryFirstGameTests.aBrokenLineIsSetBackFromTheRegistry` failed with "a replaced block dropped an
+  item", in two full runs of the same commit (two lanes started by mistake, two servers, each failing on its own). The batch
+  alone (`registry-first-realign-line`) passed on the same commit. `22c63c261` makes the check's message name each item and its
+  position from the line's west end, the check unchanged; `lane.sh head gametest` then passed 190 of 190. The drop did not come
+  again, so the item and its source are not known; it depends on its neighbours in the GameTest grid, which the plant tests'
+  larger plant may have changed. Open: if it comes back, its message names the item.
+- The lane's verdict: passed at `22c63c261`.

@@ -30,10 +30,14 @@ Status: in progress since 2026-12-11, branch `claude/crude-heater-gap` from `mai
   30 of 30 steady, the world's condenser 33.56 MW against the sheet's 33.62 MW.
 - 2026-12-11: merge preparation on the owner's word: CHANGELOG, translation commit `7b92a1314`, code guide, tutorial no change
   (D9), tooling cleanup (no tool folder); final lane next.
+- 2026-12-11: final lane: tests 1 160 passed; one GameTest's dropped-item check failed in two full runs and passed alone, its
+  message now names the item (`22c63c261`), and the GameTest step passed 190 of 190. Lane passed at `22c63c261`.
 
 ## Open items
 
-- The final lane and the merge; the version (0.43.1 proposed, or 0.44.0) is the owner's.
+- The merge; the version (0.43.1 proposed, or 0.44.0) is the owner's.
+- `RegistryFirstGameTests.aBrokenLineIsSetBackFromTheRegistry` saw a dropped item near its line in two full GameTest runs, not
+  alone nor in a third full run; its message now names the item.
 - `small_crude_unit.json` still lets its charge down after its heater (D5).
 - The world's PA 3 cooler and E-101 run after the desalter's valve, near 7 bar; whether they boil there is not checked.
 - The world's E-101 cools the residue to 440.7 K, under the sheet's set 473.15 K, so the world's heater fires about 6.7 MW less
