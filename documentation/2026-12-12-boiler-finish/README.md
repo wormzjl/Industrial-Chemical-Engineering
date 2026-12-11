@@ -46,7 +46,12 @@ Status: in progress since 2026-12-12, branch `claude/boiler-finish` from `main` 
   the same cameras, and a body-paint against red option sheet the owner chose from.
 - `family_textures.py` writes the existing sprites byte for byte; the new set is `burner_casing.png`, `_flat`, `_flat_n`,
   `_flat_s`, its mean #B8322A.
-- Selected tests: pending (`affected.mjs select --since 95de8d5ef`).
+- Selected tests (`affected.mjs select --since 95de8d5ef` at `fe6987dfd`, no FULL line): `test` 579 classes, 3712 tests, one
+  failure, `DeterministicMathSourceTest` (the housing's rounds used `Math.sin` and `cos`); `holdGates` 50 tests and
+  `equipmentGates` 48 classes, 449 tests, all passed (`EquipmentLayoutGoldenTest` and the sign plan unchanged). After the
+  fix (`f85d7689f`), `select --since fe6987dfd`: `test` 441 classes, 3037 tests, `holdGates` 50, `equipmentGates` 44
+  classes, 434 tests, all passed. The GameTest step (named for `EquipmentSigns` and `ShellBoilerDesign`) is the final
+  lane's.
 - Code guide: `equipment-designs.md` (the shell boiler's burner), `equipment-geometry.md` (the signs' kept-clear parts, the
   family list), `client-rendering.md` (sheen).
 - Tutorial: no change (no step names the burner's look).
@@ -54,4 +59,6 @@ Status: in progress since 2026-12-12, branch `claude/boiler-finish` from `main` 
 ## History
 
 - 2026-12-12: real monoblock burners studied; the burner redrawn with its sign rule and the red `BURNER_CASING` material after
-  the owner's pick (`fe6987dfd`).
+  the owner's pick (`fe6987dfd`); selected tests, the housing's rounds through `DeterministicMath` (`f85d7689f`), selected
+  tests again, all passed.
+- 2026-12-12: merged with `2026-12-12-dcs-boiler-lines` for 0.43.3 (`9aa370f56`, the owner: "merge when done").

@@ -17,7 +17,11 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 
 ### Changed
 
-- Boiler finish: a fuel-fired shell boiler's burner is drawn as a monoblock burner: a cast fan housing with rounded edges in red enamel (`Mesh.Material.BURNER_CASING`, never painted; it was a box in the heaters' striped register sprite), a round air inlet with its guard on the face away from the boiler, the fan motor on its flank, the blast tube bolted to the door. Sign plates keep clear of the parts a design names (`ProcessUnit.signClear`): the hot-surface sign stands under the burner's inlet, or on the door above a small burner (`fe6987dfd`; `2026-12-12-boiler-finish`).
+- Boiler finish: a fuel-fired shell boiler's burner is drawn as a monoblock burner: a cast fan housing with rounded edges in red enamel (`Mesh.Material.BURNER_CASING`, never painted; it was a box in the heaters' striped register sprite), a round air inlet with its guard on the face away from the boiler, the fan motor on its flank, the blast tube bolted to the door. Sign plates keep clear of the parts a design names (`ProcessUnit.signClear`): the hot-surface sign stands under the burner's inlet, or on the door above a small burner (`fe6987dfd`, `f85d7689f`; `2026-12-12-boiler-finish`).
+
+### Fixed
+
+- DCS boiler lines: on the DCS plant sheet a shell boiler's feedwater, fuel, steam and blowdown lines and a cooling tower's makeup and blowdown end at their tile's ports (they ended open or at the tile's body, so most were not drawn), a boiler's tile carries fuel and relief ports, and a device the sheet has no kind for is labelled by what it is (B- boiler, CT- tower basin, V- vessel, ST-, EJ-, F-, HV-; was "RESERVOIR #29"). In a newly made test world the station's sheet stands the boilers below and right of the column, their steam header under it, and the cooling tower and its pump above the condenser (`05dc715ec`, `26b0990dc`, `ae04404f3`; `2026-12-12-dcs-boiler-lines`).
 
 ## [0.43.2] - 2026-12-12
 

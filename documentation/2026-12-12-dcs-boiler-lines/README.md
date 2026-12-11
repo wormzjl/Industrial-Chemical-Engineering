@@ -98,6 +98,9 @@ Status: in progress since 2026-12-12, branch `claude/dcs-boiler-lines-644beb` fr
 - Selected tests: `affected.mjs select --since 95de8d5ef`, 210 `test` classes and 1 `equipmentGates` class, 1393 tests,
   all passed. Its STEP lines also name the GameTests (run above) and a campaign for `ControlPublication` (a label only:
   not run).
+- Code guide: `wired-control-power.md` (the cut units' port nodes, the boiler tile's plant-sheet ports, the labels by
+  kind; snapshot `ae04404f3`).
+- Tutorial: no change (no step names a device's label or the station's places).
 
 ## Not checked
 
