@@ -178,17 +178,23 @@ Two more lines of this check. The paper's own constants in one lump at equilibri
 - The earlier law (Korsten and Hoffmann's form, `C_H2^0.45 / (1 + K C_H2S)²`) gained nothing above 10 MPa: its dissolved hydrogen sulfide doubles with the pressure as the hydrogen does, and its squared term cancelled the gain.
 - **The law now:** `C_H2^0.25 / (1 + K C_H2S (C_H2 of Ma / C_H2))²`. The surface's sulfur follows the ratio of dissolved hydrogen sulfide to dissolved hydrogen (the form of Van Parys and Froment's thiophene and benzothiophene equations), so pressure acts through the dissolved hydrogen alone. `K` is the earlier constant taken at Ma's dissolved hydrogen, so Ma's rows hold as before. The order 0.25 is a fit on the pressure row; 0.45 belonged with the earlier hydrogen sulfide term.
 
-| Form | Ten points, factor | 5, 10, 20, 30 MPa (paper 650, 480, 300, 275) | 345, 365, 390 °C (paper 2900, 1100, 200) | All sixteen points, factor |
-|---|---|---|---|---|
-| **The law** | 1.32 | 700, 501, 347, 274 | 2220, 824, 140 | 1.30 |
-| The earlier form | 1.21 | 652, 503, 506, 594 | 2410, 892, 141 | 1.35 |
-| The law with the order 0.45 | 1.60 | 552, 282, 126, 74 | 1575, 493, 59 | 1.96 |
-| The same anchored at the pilot's own 10 MPa | 1.21 | 881, 503, 258, 164 | 2410, 892, 141 | 1.27 |
-| The earlier form with a fitted bridge, `C_H2S (C_H2 of Ma / C_H2)^0.2` | 1.25 | 626, 428, 334, 319 | 2151, 759, 110 | 1.30 |
-| The earlier form by route: hydrogen sulfide on the hydrogenation route at 0.5 of its constant | 1.26 | 649, 439, 353, 356 | 2167, 765, 114 | 1.31 |
-| The same at 0.35 | 1.29 | 649, 419, 306, 284 | 2083, 723, 106 | 1.34 |
-| The same at 0 (the 1996 paper's structure) | 1.40 | 646, 369, 199, 134 | 1864, 621, 87 | 1.55 |
-| Vanrysselberghe and Froment 1996's hydrogen and hydrogen sulfide terms with the law's energy | 2.22 | 733, 175, 24, 6 | not meaningful | 4.86 |
+| Form | Ten points, factor | 5, 10, 20, 30 MPa (paper 650, 480, 300, 275) | 345, 365, 390 °C (paper 2900, 1100, 200) | All sixteen points, factor | Gas rate's effect at space velocity 4.58 and 0.85 (paper 2.1, 3.5) |
+|---|---|---|---|---|---|
+| **The law** | 1.32 | 700, 501, 347, 274 | 2220, 824, 140 | 1.30 | 1.3, 1.2 |
+| The law anchored at the pilot's 10 MPa in place of Ma's conditions | 1.54 | 1074, 812, 598, 492 | 3170, 1352, 287 | 1.55 | 1.8, 1.6 |
+| The earlier form | 1.21 | 652, 503, 506, 594 | 2410, 892, 141 | 1.35 | 2.0, 1.8 |
+| The law with the order 0.45 | 1.60 | 552, 282, 126, 74 | 1575, 493, 59 | 1.96 | 1.4, 1.2 |
+| The same anchored at the pilot's own 10 MPa | 1.21 | 881, 503, 258, 164 | 2410, 892, 141 | 1.27 | 2.0, 1.8 |
+| The earlier form with a fitted bridge, `C_H2S (C_H2 of Ma / C_H2)^0.2` | 1.25 | 626, 428, 334, 319 | 2151, 759, 110 | 1.30 | 1.8, 1.6 |
+| The earlier form by route: hydrogen sulfide on the hydrogenation route at 0.5 of its constant | 1.26 | 649, 439, 353, 356 | 2167, 765, 114 | 1.31 | 1.7, 1.5 |
+| The same at 0.35 | 1.29 | 649, 419, 306, 284 | 2083, 723, 106 | 1.34 | 1.6, 1.4 |
+| The same at 0 (the 1996 paper's structure) | 1.40 | 646, 369, 199, 134 | 1864, 621, 87 | 1.55 | 1.3, 1.1 |
+| Vanrysselberghe and Froment 1996's hydrogen and hydrogen sulfide terms with the law's energy | 2.22 | 733, 175, 24, 6 | not meaningful | 4.86 | 1.1, 1.0 |
+
+The last column is the sulfur left with the least gas over the sulfur left with the most gas (215 against 2190 Nl/kg, and 865 against 2305): how much more gas, which dilutes the hydrogen sulfide, helps.
+
+- **The cost of the switch: the gas rate's effect.** The paper measures 2.1 and 3.5; the earlier form gave 2.0 and 1.8; the law gives 1.3 and 1.2. Anchoring the hydrogen sulfide term on Ma's 2.5 MPa of hydrogen makes it about four times weaker at the pilot's 10 MPa. Anchoring it at the pilot's pressure instead does not work with Ma's constants (second row), and Ma's own rows do not allow it: it would leave 0.31 of the rate with hydrogen sulfide added where he measured 0.51 to 0.65.
+- So the law has the pressure row and has lost half of the gas rate's effect; the bridged form keeps more of both and misses the temperature row more. The two powers (on the dissolved hydrogen, and on its ratio in the hydrogen sulfide term) are package K0's joint fit on Ma, Nakamura, Egorova and the pilot.
 
 What the switch moved, from two whole runs made before check 3d's coke term was added (`LAW_FORM=earlier` runs the earlier form):
 
@@ -204,14 +210,14 @@ What the switch moved, from two whole runs made before check 3d's coke term was 
 | Standard residue catalyst, metals' end | 3520 h | 3480 h | n/a |
 | Designs A, B, C: metals' end; sulfur's end | 440, 1380, 2420 h; 800, 1500, 1600 h | 460, 1440, 2500 h; 900, 1500, 1100 h | n/a |
 
-- The law is better on two measured sets and worse on one; other results moved by under 6 %, except design C's sulfur end.
+- The law is better on two measured sets and worse on one, and it lost gas-rate response (above); other results moved by under 6 %, except design C's sulfur end.
 - **What it rests on: the solubilities.** The owner fetched two measurements (section 8.3). Dissolved hydrogen is proportional to pressure up to 24.8 MPa (Lal 1999, to 300 °C) and to 12 MPa (Cai 2001, to 380 °C; read on the page). Against the correlation the measurements are 0.98 to 1.17 for a light gas oil and an atmospheric residue at 330 to 380 °C, and 0.71 to 0.79 for a whole bitumen up to 300 °C. No measurement exists above 380 °C, nor at 12 to 25 MPa together with 330 °C or more.
 
 The other forms:
 
 - The 1996 paper's terms were measured at 513 to 573 K and 5 to 8 MPa. Carried to 643 K they make both routes first order in hydrogen, which is four to forty times too strong an effect of pressure. The last row is a test of those terms, not of the paper's model.
 - The route form rests on Egorova and Prins 2004 (read on the page): on nickel-molybdenum between 10 and 100 kPa of hydrogen sulfide the hydrogenation route's constant is 0.3 of the direct route's for dibenzothiophene and 0.5 for the dimethyl compound (derived). It repairs the pressure row and loses on the temperature row what it gains there.
-- Ma's own rows speak against the route form. With 0.145 MPa of hydrogen sulfide added, nickel keeps 0.65 of its rate on dibenzothiophene, 0.51 on the 4-methyl and 0.52 on the 4,6-dimethyl compound (derived from his Table 4). The law gives 0.63 for each; the route form gives 0.65, 0.73 and 0.79, the wrong direction.
+- Ma's own rows speak against the route form. With 0.145 MPa of hydrogen sulfide added, nickel keeps 0.65 of its rate on dibenzothiophene, 0.51 on the 4-methyl and 0.52 on the 4,6-dimethyl compound (derived from his Table 4). The law gives 0.63 for each; the route form gives 0.65, 0.73 and 0.79, the wrong direction; the law anchored at the pilot's 10 MPa gives 0.31.
 - Package K0 fits the pairs' constants together on Ma, Nakamura, Egorova and the pilot.
 
 **Check 2: diesel, a prediction.** Medium crude `crude_pc05` to `crude_pc07`, 0.931 wt% sulfur, 1.67 h⁻¹, isothermal, fully wetted. The plant's pressure and gas rate are not printed: 6 MPa and 400 Nm³/m³ are picked at the top and the bottom of the read ranges for such units (3.1 to 6.2 MPa, 400 to 1100). Sulfur left, mg/kg, with three classes:
@@ -277,16 +283,16 @@ Neither picture meets both the plant's life and Newson's model. The one lump giv
 
 A's metals end 1.8 to 3.6 times sooner than B's in every row, and A's sulfur 1.5 to 2.1 times sooner in the three rows that hold a small carrier. With the one lump A's sulfur never ends (it still removes 66 % at 2000 h) and B's ends at 1400 h.
 
-**Check 3d: hydrogen against coke.** The owner (2026-12-11): "Higher H2 pressure leads to less coking, check if your model says that." It did not: the law check's coke level followed the catalyst's surface and the feed's asphaltenes and resins only. Now the level also falls as the dissolved hydrogen to the power 0.5 and rises with temperature by 5 kcal/mol; it is 0.7 mg per m² at Matsushita's condition (380 °C, 12 MPa). The form and the temperature term are read (Toulhoat 2005, eq. 6 and Table 7: an equilibrium of asphaltene with coke and hydrogen, the level falling as a power of the hydrogen pressure); the power is not printed there. The paper's pre-factor is in bar, which implies a power of 1 in its model; 0.5 here is a fit, with no measurement read. Designs A and B of (b) at 400 °C:
+**Check 3d: hydrogen against coke.** The owner (2026-12-11): "Higher H2 pressure leads to less coking, check if your model says that." It did not: the law check's coke level followed the catalyst's surface and the feed's asphaltenes and resins only. Now the level also falls as the dissolved hydrogen to the power 0.5 and rises with temperature by 5 kcal/mol. Its reference, 0.7 mg per m² (a fit between two read levels), is taken at Matsushita's condition, 380 °C and 12 MPa, where he measured about 1.0. The sites the coke covers are counted against that reference level, so less coke is also less loss of activity. The form and the temperature term are read (Toulhoat 2005, eq. 6 and Table 7: an equilibrium of asphaltene with coke and hydrogen, the level falling as a power of the hydrogen pressure); the power is not printed there. The paper's pre-factor is in bar, which implies a power of 1 in its model; 0.5 here is a fit, with no measurement read. Designs A and B of (b) at 400 °C:
 
 | Hydrogen | A: coke level | A: sulfur removed at the start | A: metals' end, sulfur's end | B: coke level | B: sulfur removed at the start | B: metals' end, sulfur's end |
 |---|---|---|---|---|---|---|
-| 7 MPa | 20.6 wt% | 81 % | 360 h, 700 h | 12.8 wt% | 55 % | 1280 h, 1300 h |
-| 10 MPa | 17.3 | 84 % | 400, 800 | 10.7 | 58 % | 1340, 1400 |
-| 13.5 MPa | 14.9 | 86 % | 440, 800 | 9.2 | 60 % | 1380, 1400 |
-| 20 MPa | 12.2 | 88 % | 480, 800 | 7.6 | 63 % | 1420, 1500 |
+| 7 MPa | 20.6 wt% | 80 % | 360 h, 800 h | 12.8 wt% | 53 % | 1360 h, 1200 h |
+| 10 MPa | 17.3 | 84 % | 380, 800 | 10.7 | 58 % | 1340, 1400 |
+| 13.5 MPa | 14.9 | 87 % | 400, 700 | 9.2 | 63 % | 1320, 1400 |
+| 20 MPa | 12.2 | 90 % | 420, 700 | 7.6 | 68 % | 1300, 1400 |
 
-More hydrogen gives less coke, more removal and a somewhat longer life. The power is package K0's to read from a measurement (plan, section 11).
+More hydrogen gives less coke and more removal at the start (part of the gain is the sulfur law's own hydrogen term). The lives at one temperature stay within about 15 %: a more active catalyst also takes up its metals faster. Tamm measured the same: at 16 MPa in place of 12 MPa, less early loss and an end of run 10 % earlier (section 8.1). The power is package K0's to read from a measurement (plan, section 11).
 
 **Check 3 against measured ageing** (the second set of papers; nothing is fitted on them). Newson's four cases at 378 °C:
 

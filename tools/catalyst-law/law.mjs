@@ -192,6 +192,8 @@ function classes(f, i, mode) { // rows of [share of the cut's sulfur, constant, 
 // o: T K, P and pH2 MPa, lhsv 1/h, h2oil Nm3/m3, wet (share of the rate a partly wetted bed keeps), mode (the sulfur classes)
 // The hydrogen and hydrogen sulfide terms of a route, [direct, hydrogenation]. 'law' is the law. The others are tests that check 1 prints;
 // LAW_FORM=<name> runs the whole script on one of them:
+// 'law10': the law with its hydrogen sulfide term anchored at 10 MPa of hydrogen (the pilot's) in place of Ma's 2.5 MPa: four times stronger,
+// which Ma's own rows do not allow (calibration 1 prints it);
 // 'earlier': Korsten and Hoffmann's form, C_H2^0.45 / (1 + K C_H2S)^2, the law of this script before 2026-12-11;
 // 'ratio45': the law with the order 0.45; 'ratio10': the same anchored at 10 MPa of hydrogen (the pilot's own pressure);
 // 'blend': the earlier form with a fitted bridge to the ratio, C_H2S (C_H2 of Ma / C_H2)^BLEND;
@@ -214,7 +216,7 @@ function press(T, CH2, CS, kS, C10) {
     const h = hyd(0.45), K0 = KH2S(MA_REF.T) * kS;
     return [h / Math.pow(1 + K * CS, 2), h / Math.pow(1 + HYD_S * K * CS, 2) * Math.pow((1 + HYD_S * K0 * MA_REF.cS) / (1 + K0 * MA_REF.cS), 2)];
   }
-  const [n, on] = H2FORM === 'law' ? [ORDER_H2, cM / CH2] : H2FORM === 'earlier' ? [0.45, 1] : H2FORM === 'ratio45' ? [0.45, cM / CH2] : H2FORM === 'ratio10' ? [0.45, C10 / CH2] : H2FORM === 'blend' ? [0.45, Math.pow(cM / CH2, BLEND)] : [NaN, NaN];
+  const [n, on] = H2FORM === 'law' ? [ORDER_H2, cM / CH2] : H2FORM === 'law10' ? [ORDER_H2, C10 / CH2] : H2FORM === 'earlier' ? [0.45, 1] : H2FORM === 'ratio45' ? [0.45, cM / CH2] : H2FORM === 'ratio10' ? [0.45, C10 / CH2] : H2FORM === 'blend' ? [0.45, Math.pow(cM / CH2, BLEND)] : [NaN, NaN];
   must(n === n, 'no such form of the hydrogen terms: ' + H2FORM);
   const v = hyd(n) / Math.pow(1 + K * CS * on, 2);
   return [v, v];
@@ -290,7 +292,7 @@ console.log('== calibration 1: sulfur classes from Ma, Sakanishi, Mochida 1994 (
     // the one test of the forms in Ma's own data: the rate kept with 0.145 MPa of hydrogen sulfide added, by compound, on nickel
     const K = KH2S(T), keep = hs => Math.pow((1 + hs * K * c1) / (1 + hs * K * c2), 2);
     const rows = [['DBT, NiMo', DIRECT.easy], ['4-MDBT, NiMo', DIRECT.hindered], ['4,6-DMDBT, NiMo', DIRECT.refractory]];
-    console.log(` the rate kept on nickel when 0.145 MPa of hydrogen sulfide is added (DERIVED from Table 4's last two columns): ${rows.map(([n]) => (Math.log(T4[n][0] / T4[n][5]) / Math.log(T4[n][0] / T4[n][4])).toFixed(2)).join(', ')} (dibenzothiophene, 4-methyl, 4,6-dimethyl); the law ${keep(1).toFixed(2)} for each; by route at 0.35: ${rows.map(([, d]) => (d * keep(1) + (1 - d) * keep(0.35)).toFixed(2)).join(', ')}`);
+    console.log(` the rate kept on nickel when 0.145 MPa of hydrogen sulfide is added (DERIVED from Table 4's last two columns): ${rows.map(([n]) => (Math.log(T4[n][0] / T4[n][5]) / Math.log(T4[n][0] / T4[n][4])).toFixed(2)).join(', ')} (dibenzothiophene, 4-methyl, 4,6-dimethyl); the law ${keep(1).toFixed(2)} for each; the law anchored at the pilot's 10 MPa ${keep(10 / (MA.P - MA_VAPOUR)).toFixed(2)}; by route at 0.35: ${rows.map(([, d]) => (d * keep(1) + (1 - d) * keep(0.35)).toFixed(2)).join(', ')}`);
   }
   console.log(` DERIVED from the rows with hydrogen sulfide added: K = ${ks.map(k => (k / 1000).toFixed(0)).join(', ')} thousand cm3/mol; used ${(KH2S(T) / 1000).toFixed(1)} (Korsten and Hoffmann's on one H2S per sulfur); E used ${(E_S / 1000).toFixed(0)} kJ/mol`);
 }
@@ -321,9 +323,8 @@ console.log('\n== check 1: Korsten and Hoffmann 1996 pilot, a prediction (READ: 
       return x / s0 * 20000;
     };
     console.log(` the paper's own constants in one lump at equilibrium: ${own(4.58, 2190).toFixed(0)} mg/kg where it measures 2200 (space velocity 4.58), ${own(0.85, 1135).toFixed(0)} where it measures 500 (0.85)`);
-    const g = distillate('KH gas oil with its cuts\' resins', dist, 0.0200); g.distillate = false; K_BOUND = 0.0284;
-    const e2 = Math.sqrt(sum(fit.map(([w, q, x]) => Math.log(pilot(w, q, 643.15, 10, g).out / x) ** 2)) / fit.length); K_BOUND = 0;
-    console.log(` the same feed carrying its cuts' resins and asphaltenes (a residue's cuts, not a distillate; the bound class at calibration 2's constant): a factor ${Math.exp(e2).toFixed(2)}`);
+    // the same feed carrying its cuts' resins and asphaltenes: run after calibration 2, which fits the bound class's constant
+    globalThis.khWithResins = () => { const g = distillate('KH gas oil with its cuts\' resins', dist, 0.0200); g.distillate = false; return Math.exp(Math.sqrt(sum(fit.map(([w, q, x]) => Math.log(pilot(w, q, 643.15, 10, g).out / x) ** 2)) / fit.length)); };
   }
   console.log(' pressure (Fig. 7: space velocity 0.90, 1075 Nl/kg)');
   for (const [P, s] of [[5, 650], [10, 480], [20, 300], [30, 275]]) console.log(`   ${String(P).padStart(2)} MPa: model ${pilot(0.9, 1075, 643.15, P, f).out.toFixed(0).padStart(5)} mg/kg, paper ${s}`);
@@ -342,11 +343,12 @@ console.log('\n== check 1: Korsten and Hoffmann 1996 pilot, a prediction (READ: 
       const ten = fit.map(([w, q, x]) => [pilot(w, q, 643.15, 10, f).out, x]);
       const pr = [[5, 650], [10, 480], [20, 300], [30, 275]].map(([P, x]) => [pilot(0.9, 1075, 643.15, P, f).out, x]);
       const tt = [[345, 2900], [365, 1100], [390, 200]].map(([t, x]) => [pilot(0.9, 1090, t + 273.15, 10, f2).out, x]);
-      return `${fac(ten).toFixed(2)} | ${pr.map(v => v[0].toFixed(0)).join(', ')} | ${tt.map(v => v[0].toFixed(0)).join(', ')} | ${fac([...ten, pr[0], pr[2], pr[3], ...tt]).toFixed(2)}`;
+      return `${fac(ten).toFixed(2)} | ${pr.map(v => v[0].toFixed(0)).join(', ')} | ${tt.map(v => v[0].toFixed(0)).join(', ')} | ${fac([...ten, pr[0], pr[2], pr[3], ...tt]).toFixed(2)} | ${(ten[0][0] / ten[3][0]).toFixed(1)}, ${(ten[4][0] / ten[6][0]).toFixed(1)}`;
     };
-    console.log(' the law (first row) and tests of other forms of the hydrogen and hydrogen sulfide terms. Each: the ten points\' factor | 5, 10, 20, 30 MPa (paper 650, 480, 300, 275) | 345, 365, 390 C (paper 2900, 1100, 200) | all sixteen points\' factor');
+    console.log(' the law (first row) and tests of other forms of the hydrogen and hydrogen sulfide terms. Each: the ten points\' factor | 5, 10, 20, 30 MPa (paper 650, 480, 300, 275) | 345, 365, 390 C (paper 2900, 1100, 200) | all sixteen points\' factor | the gas rate\'s effect: sulfur left at the least over the most gas, at space velocity 4.58 and 0.85 (paper 2.1, 3.5)');
     const run = (name, form, set) => { H2FORM = form; if (set) set(); console.log(`   ${name.padEnd(62)} ${score()}`); };
     run('the law: C_H2^0.25 / (1 + K C_H2S (C_H2 of Ma / C_H2))^2', 'law');
+    run('the law anchored at the pilot\'s 10 MPa in place of Ma', 'law10');
     run('the earlier form: C_H2^0.45 / (1 + K C_H2S)^2', 'earlier');
     run('the law with the order 0.45', 'ratio45');
     run('the same anchored at 10 MPa of hydrogen', 'ratio10');
@@ -397,7 +399,8 @@ function life(design, f, o, kM0, hours, classes) {
   const feedFactor = 0.3 + 0.7 * Math.min(1, (mix(f, f.asphaltenes) + mix(f, f.resins)) / 0.3); // FIT
   must(o.pH2 > 0, 'a catalyst life needs the hydrogen partial pressure');
   const hydrogen = (o.pH2 / henry(lamH2(T - 273.15, sg), rL)) / (COKE_REF.pH2 / henry(lamH2(COKE_REF.T - 273.15, sg), rhoT(sg, COKE_REF.T))); // dissolved, against the reference
-  const cEq = CS * cat.S * feedFactor * Math.pow(hydrogen, -COKE_H2) * Math.exp(-COKE_DH / R * (1 / T - 1 / COKE_REF.T));
+  const cRef = CS * cat.S * feedFactor; // the level at the reference condition: the cover of the sites is counted against it
+  const cEq = cRef * Math.pow(hydrogen, -COKE_H2) * Math.exp(-COKE_DH / R * (1 / T - 1 / COKE_REF.T));
   const oilPerCat = o.lhsv * 999 * sg / cat.bulk; // kg oil per kg catalyst per hour
   const metal0 = mix(f, f.nickel) + mix(f, f.vanadium);
   const vp0 = cat.Vp * (1 - cat.macro);
@@ -414,7 +417,7 @@ function life(design, f, o, kM0, hours, classes) {
       const fo = s.fm ?? 1; // the pore mouth layer's share of the pellet: the thinnest shell a class reaches at the start
       const th = Math.min(1, s.Mo * VM / (fo * vpc));
       const ds = dc * Math.sqrt(1 - th);
-      const aC = 1 - 0.4 * Math.min(1.5, s.C / cEq); // sites under coke (READ: activity to 60-80 % in 100 h)
+      const aC = 1 - 0.4 * Math.min(1.5, s.C / cRef); // sites under coke (READ: activity to 60-80 % in 100 h), against the reference level: less coke, more sites
       const act = kM0 * Math.exp(-E_M / R * (1 / T - 1 / T_M)) * cat.sites * aC * (1 - 0.7 * th); // deposits keep 30 % of the sites' activity (FIT)
       const removed = [], fc = [], des = [];
       CLS.forEach((c, q) => {
@@ -493,6 +496,7 @@ console.log('\n== calibration 2: Alvarez and Ancheyta 2008 pilot (READ: atmosphe
   for (let a = Math.log(1e-4); a <= Math.log(1); a += 0.05) { K_BOUND = Math.exp(a); const e = err(); if (e < best[0]) best = [e, K_BOUND]; }
   K_BOUND = best[1];
   console.log(` feed: the heavy crude's atmospheric residue (pc08-pc12) with its sulfur set to 5.74 wt%: asphaltenes ${(mix(f, f.asphaltenes) * 100).toFixed(1)} wt% (paper 21.8), ${(sum(f.w.slice(9)) * 100).toFixed(0)} % in pc10 and heavier (paper 65 % above 538 C)`);
+  console.log(` check 1's gas oil, if it carried its cuts' resins and asphaltenes (a residue's cuts, not a distillate), with this constant: a factor ${(() => { const k = K_BOUND; K_BOUND = best[1]; const v = globalThis.khWithResins(); K_BOUND = k; return v; })().toFixed(2)} on the ten points`);
   console.log(` bound in resins and asphaltenes: ${(f.w.reduce((x, w, i) => x + w * f.sulfur[i] * boundShare(f, i), 0) / mix(f, f.sulfur) * 100).toFixed(0)} % of the feed's sulfur; fitted constant ${K_BOUND.toFixed(4)} at 360 C (the refractory group ${KG[3].toFixed(3)}); error of the twelve points: a factor ${Math.exp(best[0]).toFixed(2)} in the sulfur left`);
   for (const [t, row] of Object.entries(pts)) console.log(`   ${t} C, LHSV ${lhsvs.join(', ')}: model ${row.map((s, n) => run(+t, lhsvs[n]).s.toFixed(2)).join(', ')} wt%; paper ${row.map(x => x.toFixed(2)).join(', ')}; wetting ${lhsvs.map(l => run(+t, l).wet.toFixed(2)).join(', ')}`);
   globalThis.alvarezMetals = () => { for (const [t, left] of Object.entries(metals)) console.log(`   ${t} C, LHSV 0.5: model ${(run(+t, 0.5).xM * 100).toFixed(0)} % of the metals removed, paper ${((1 - left / 722) * 100).toFixed(0)} %`); };
