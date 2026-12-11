@@ -129,6 +129,8 @@ bypassed exchanger's connections (`ConnectionMarkers`), on the placement ghost a
 
 - 2026-12-11: sorted the seven items, diagnosed items 5 and 7 first (item 7 by a subagent, Opus high, reading only); built
   items 1, 2, 3, 4 and 6 (`81b2a7923`); selected tests green and the control-yard GameTests 15 of 15.
+- 2026-12-11: final lane passed at `3d3c23022` in the four-batch merge (tests 2998 passed, GameTests 190 of 190, campaign
+  cold 16 of 18, bundled 14 of 14, coking 30 of 36 clean, the same held seeds and counters as the last stored lane).
 
 ## Decisions (mine, open to the owner's veto)
 

@@ -134,3 +134,5 @@ Logs in `tmp/nozzle-tests/` (not tracked).
 - 2026-12-11: diagnosed (scratch diagnostic test, column bisect); D1 to D4 decided by the starting session and built;
   layouts table regenerated; left-out notes corrected.
 - 2026-12-11: selected tests green at `8f944b1f3` (3259 + 53 + 444, 0 failures); both methods pass by name.
+- 2026-12-11: final lane passed at `3d3c23022` in the four-batch merge (tests 2998 passed, GameTests 190 of 190, campaign
+  cold 16 of 18, bundled 14 of 14, coking 30 of 36 clean, the same held seeds and counters as the last stored lane).

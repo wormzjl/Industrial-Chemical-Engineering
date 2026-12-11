@@ -23,6 +23,8 @@ Status: in progress since 2026-12-11, branch `claude/boiler-one-pressure` from `
   unchanged. S2 not needed now (plan, "Verification (S1)").
 - Code guide: `steam-generation.md`, `process-control.md`, `client-screens.md`, `heat-units.md`, `runtime-saves.md`, `simulator-units.md`, `simulator-sizing.md`, `simulator-screen.md`, `equipment-structure.md`, `wired-control-power.md`, `verification.md`.
 - Tutorial: boiler tour line 5 rewritten (`tutorial.icheme.tour.fluid_device.boiler.5`).
+- 2026-12-11: final lane passed at `3d3c23022` in the four-batch merge (tests 2998 passed, GameTests 190 of 190, campaign
+  cold 16 of 18, bundled 14 of 14, coking 30 of 36 clean, the same held seeds and counters as the last stored lane).
 
 ## Open items
 
