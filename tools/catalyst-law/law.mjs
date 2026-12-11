@@ -82,7 +82,9 @@ const henry = (lam, rhoL) => 22.414 / (lam * rhoL / 1000) * 1000; // eq. 27, MPa
 // The order in dissolved hydrogen: FIT on Korsten and Hoffmann's pressure row (check 1). The hydrogen sulfide term acts on its ratio to the
 // dissolved hydrogen (the form of Van Parys and Froment's thiophene and benzothiophene equations, READ in Girgis and Gates 1991, Tables X and XI);
 // K is the constant below times Ma's dissolved hydrogen, so that Ma's rows with hydrogen sulfide added hold as measured.
-const ORDER_H2 = 0.25;
+// K0.1 (2026-12-12): the order on the dissolved hydrogen is Korsten and Hoffmann's 0.45 (READ, their eq. 39); the hydrogen sulfide term acts on
+// C_H2S (C_H2 of Ma / C_H2)^RATIO_POWER, the power 0.2 a FIT on the pilot's pressure row and gas-rate points (check 1). Before: 0.25 and 1.
+const ORDER_H2 = 0.45, RATIO_POWER = 0.2;
 const KH2S = T => 70000 * 9 * 32.065 / 420 * Math.exp(2761 / R * (1 / T - 1 / 643.15)); // cm3/mol
 
 // ---------- trickle-bed hydrodynamics (READ: Larachi and others 1991, eqs. 3 and 5; Al-Dahhan and Dudukovic 1995, eq. 9) ----------
@@ -119,7 +121,13 @@ const PAIRS = { Ni: { dds: 1, hyd: 1, kH2S: 1 }, Co: { dds: 1, hyd: 0.5, kH2S: 0
 const CHELATED = { dds: 1.5, hyd: 3, layers: 1.6 };
 // phosphorus by its atomic ratio to molybdenum (FIT on READ, Zhao 2020: nitrogen removal 1.68 times at 0.43 and 1.39 at 0.53; sulfur 1.43 at 0.53, still rising)
 const phosphorus = x => ({ hyd: x <= 1 ? 1 + 0.68 * x : Math.max(1.39, 1.68 - 1.26 * (x - 1)) /* held at the last read point */, dds: 1 + 0.35 * Math.min(x, 1.25) });
-const DIRECT = { easy: 0.9, hindered: 0.5, refractory: 0.2, bound: 0.5 };
+// the direct route's share by class. READ on nickel (Egorova and Prins 2004): 0.68 to 0.88 on dibenzothiophene, 0.25 to 0.40 on the
+// 4,6-dimethyl compound; the hindered class between them and the bound class are FITS. Before K0.1: 0.9, 0.5, 0.2.
+const DIRECT = { easy: 0.85, hindered: 0.55, refractory: 0.3, bound: 0.5 };
+// the unpromoted sulfide against the promoted one at its best ratio, by route. READ: 7 to 18 times lower on alumina (the direct route);
+// the promoter lifts dibenzothiophene 6 to 10 times and the dimethyl compound about 2 (Egorova and Prins 2004). FIT on those two lifts
+// with the shares above: 0.07 on the direct route, 0.68 on the hydrogenation route.
+const PROM_D0 = 0.07, PROM_H0 = 0.68;
 const RHO_OXIDE = { MoO3: 4.69, WO3: 7.16, prom: 6.6, P2O5: 2.39 }; // g/cm3 (RECALLED handbook values)
 // a finished catalyst from a support (its own pore volume cm3/g, pore diameter nm, macropore share) and oxides as mass shares of the finished catalyst:
 // the support's surface is kept per g of support, and the oxides take their own volume out of the pores (DERIVED: mass and volume)
@@ -140,10 +148,11 @@ function pellet(d) {
   const dispersed = Math.min(base.w, (d.typeII ? CHELATED.layers : 1) * mono) * 143.94 / base.M; // as MoO3 of equal atoms; flat above the cap
   const nMo = base.w / base.M, nP = d.prom / 74.8, r = nP / (nP + nMo);
   // promoter volcano at 0.3 (FIT on READ: best at Ni/(Ni+Mo) 0.23, Hensen, and Co/(Co+Mo) 0.33, Rinaldi; unpromoted 7 to 18 times lower on alumina)
-  const g = 0.1 + 0.9 * (r / 0.3) * Math.exp(1 - r / 0.3);
+  const volcano = (r / 0.3) * Math.exp(1 - r / 0.3), g = PROM_D0 + (1 - PROM_D0) * volcano, gH = PROM_H0 + (1 - PROM_H0) * volcano;
   const sh = SHAPES[d.shape], pair = PAIRS[d.pair || 'Ni'], prep = d.typeII ? CHELATED : { dds: 1, hyd: 1 }, ph = phosphorus((d.P2O5 || 0) / 141.94 * 2 / nMo / 0.43);
   // preparation and phosphorus act on one thing, the bond of the sulfide to the support: the larger of the two counts, not their product (FIT)
-  const fn = { dds: pair.dds * Math.max(prep.dds, ph.dds), hyd: pair.hyd * Math.max(prep.hyd, ph.hyd), kH2S: pair.kH2S };
+  // sites are the direct route's; the hydrogenation route carries its own promoter curve through fn.hyd
+  const fn = { dds: pair.dds * Math.max(prep.dds, ph.dds), hyd: pair.hyd * Math.max(prep.hyd, ph.hyd) * gH / g, kH2S: pair.kH2S };
   return { ...d, epsP, rhoP, S, theta, r, sites: dispersed * g, fn, L: sh.L * d.dp * 1e-3, void: sh.void, bulk: rhoP * (1 - sh.void) };
 }
 const dMol = (M, rho) => 2 * Math.cbrt(3 * M / (4 * Math.PI * rho * NA)) * 1e7; // nm, M g/mol, rho g/cm3 (DERIVED: 0.96 nm at 250 g/mol)
@@ -205,6 +214,8 @@ function classes(f, i, mode) { // rows of [share of the cut's sulfur, constant, 
 // range is 513 to 573 K and 5 to 8 MPa, and its rate coefficients' energies are not taken.
 const DEFAULT_FORM = process.env.LAW_FORM || 'law';
 let H2FORM = DEFAULT_FORM, MA_REF = null, BLEND = 0.2, HYD_S = 0.35;
+// 'fit': the two powers free (K0.1): the order on the dissolved hydrogen and the power of the hydrogen ratio in the hydrogen sulfide term
+const FIT = { n: +(process.env.LAW_N ?? 0.45), m: +(process.env.LAW_M ?? 0.2) };
 function press(T, CH2, CS, kS, C10) {
   const cM = MA_REF.cH2, hyd = n => Math.pow(cM, ORDER_H2) * Math.pow(CH2 / cM, n), K = KH2S(T) * kS;
   if (H2FORM === 'froment') {
@@ -216,7 +227,7 @@ function press(T, CH2, CS, kS, C10) {
     const h = hyd(0.45), K0 = KH2S(MA_REF.T) * kS;
     return [h / Math.pow(1 + K * CS, 2), h / Math.pow(1 + HYD_S * K * CS, 2) * Math.pow((1 + HYD_S * K0 * MA_REF.cS) / (1 + K0 * MA_REF.cS), 2)];
   }
-  const [n, on] = H2FORM === 'law' ? [ORDER_H2, cM / CH2] : H2FORM === 'law10' ? [ORDER_H2, C10 / CH2] : H2FORM === 'earlier' ? [0.45, 1] : H2FORM === 'ratio45' ? [0.45, cM / CH2] : H2FORM === 'ratio10' ? [0.45, C10 / CH2] : H2FORM === 'blend' ? [0.45, Math.pow(cM / CH2, BLEND)] : [NaN, NaN];
+  const [n, on] = H2FORM === 'law' ? [ORDER_H2, Math.pow(cM / CH2, RATIO_POWER)] : H2FORM === 'earlier' ? [0.45, 1] : H2FORM === 'ratio45' ? [0.45, cM / CH2] : H2FORM === 'ratio10' ? [0.45, C10 / CH2] : H2FORM === 'blend' ? [0.45, Math.pow(cM / CH2, BLEND)] : H2FORM === 'fit' ? [FIT.n, Math.pow(cM / CH2, FIT.m)] : [NaN, NaN];
   must(n === n, 'no such form of the hydrogen terms: ' + H2FORM);
   const v = hyd(n) / Math.pow(1 + K * CS * on, 2);
   return [v, v];
@@ -285,6 +296,8 @@ console.log('== calibration 1: sulfur classes from Ma, Sakanishi, Mochida 1994 (
   }
   console.log(` DERIVED from Table 4 (20 min rows, 300 to 360 C, the heating time inside): energies ${es.map(e => e.toFixed(0)).join(', ')} kJ/mol (${Object.keys(T4).join('; ')})`);
   {
+    const lift = a => 1 / (a * PROM_D0 + (1 - a) * PROM_H0);
+    console.log(` the promoter's lift by class (the best ratio over none): easy ${lift(DIRECT.easy).toFixed(1)} (READ 6 to 10 on dibenzothiophene), hindered ${lift(DIRECT.hindered).toFixed(1)}, refractory ${lift(DIRECT.refractory).toFixed(1)} (READ about 2 on the dimethyl compound)`);
     const lowS = (co, ni) => Math.log(1 - co) / Math.log(1 - ni), v = a => a * PAIRS.Co.dds + (1 - a) * PAIRS.Co.hyd;
     console.log(` cobalt against nickel (READ: Table 3 at 0.06 MPa of hydrogen sulfide; DERIVED from the second-stage conversions at 0.006 MPa): dibenzothiophene ${(0.058 / 0.057).toFixed(2)}; 4-methyl ${(0.018 / 0.020).toFixed(2)} and ${lowS(0.48, 0.72).toFixed(2)}; 4,6-dimethyl ${(0.006 / 0.008).toFixed(2)} and ${lowS(0.25, 0.38).toFixed(2)}. The pair's functions give ${v(DIRECT.easy).toFixed(2)}, ${v(DIRECT.hindered).toFixed(2)}, ${v(DIRECT.refractory).toFixed(2)}`);
   }
@@ -292,7 +305,7 @@ console.log('== calibration 1: sulfur classes from Ma, Sakanishi, Mochida 1994 (
     // the one test of the forms in Ma's own data: the rate kept with 0.145 MPa of hydrogen sulfide added, by compound, on nickel
     const K = KH2S(T), keep = hs => Math.pow((1 + hs * K * c1) / (1 + hs * K * c2), 2);
     const rows = [['DBT, NiMo', DIRECT.easy], ['4-MDBT, NiMo', DIRECT.hindered], ['4,6-DMDBT, NiMo', DIRECT.refractory]];
-    console.log(` the rate kept on nickel when 0.145 MPa of hydrogen sulfide is added (DERIVED from Table 4's last two columns): ${rows.map(([n]) => (Math.log(T4[n][0] / T4[n][5]) / Math.log(T4[n][0] / T4[n][4])).toFixed(2)).join(', ')} (dibenzothiophene, 4-methyl, 4,6-dimethyl); the law ${keep(1).toFixed(2)} for each; the law anchored at the pilot's 10 MPa ${keep(10 / (MA.P - MA_VAPOUR)).toFixed(2)}; by route at 0.35: ${rows.map(([, d]) => (d * keep(1) + (1 - d) * keep(0.35)).toFixed(2)).join(', ')}`);
+    console.log(` the rate kept on nickel when 0.145 MPa of hydrogen sulfide is added (DERIVED from Table 4's last two columns): ${rows.map(([n]) => (Math.log(T4[n][0] / T4[n][5]) / Math.log(T4[n][0] / T4[n][4])).toFixed(2)).join(', ')} (dibenzothiophene, 4-methyl, 4,6-dimethyl); the law ${keep(1).toFixed(2)} for each (neither power acts at his own hydrogen); the form of 2026-12-11 anchored at the pilot's 10 MPa ${keep(10 / (MA.P - MA_VAPOUR)).toFixed(2)}; by route at 0.35: ${rows.map(([, d]) => (d * keep(1) + (1 - d) * keep(0.35)).toFixed(2)).join(', ')}`);
   }
   console.log(` DERIVED from the rows with hydrogen sulfide added: K = ${ks.map(k => (k / 1000).toFixed(0)).join(', ')} thousand cm3/mol; used ${(KH2S(T) / 1000).toFixed(1)} (Korsten and Hoffmann's on one H2S per sulfur); E used ${(E_S / 1000).toFixed(0)} kJ/mol`);
 }
@@ -347,14 +360,33 @@ console.log('\n== check 1: Korsten and Hoffmann 1996 pilot, a prediction (READ: 
     };
     console.log(' the law (first row) and tests of other forms of the hydrogen and hydrogen sulfide terms. Each: the ten points\' factor | 5, 10, 20, 30 MPa (paper 650, 480, 300, 275) | 345, 365, 390 C (paper 2900, 1100, 200) | all sixteen points\' factor | the gas rate\'s effect: sulfur left at the least over the most gas, at space velocity 4.58 and 0.85 (paper 2.1, 3.5)');
     const run = (name, form, set) => { H2FORM = form; if (set) set(); console.log(`   ${name.padEnd(62)} ${score()}`); };
-    run('the law: C_H2^0.25 / (1 + K C_H2S (C_H2 of Ma / C_H2))^2', 'law');
-    run('the law anchored at the pilot\'s 10 MPa in place of Ma', 'law10');
+    run(`the law: C_H2^${ORDER_H2} / (1 + K C_H2S (C_H2 of Ma / C_H2)^${RATIO_POWER})^2`, 'law');
+    run('the form of 2026-12-11: the order 0.25, the ratio\'s power 1', 'fit', () => { FIT.n = 0.25; FIT.m = 1; });
     run('the earlier form: C_H2^0.45 / (1 + K C_H2S)^2', 'earlier');
-    run('the law with the order 0.45', 'ratio45');
+    run('the order 0.45 with the ratio\'s power 1', 'ratio45');
     run('the same anchored at 10 MPa of hydrogen', 'ratio10');
-    run('the earlier form bridged: C_H2S (C_H2 of Ma / C_H2)^0.2', 'blend');
     for (const hs of [0.5, 0.35, 0]) run(`the earlier form by route: the hydrogenation route at ${hs} of the constant`, 'route', () => { HYD_S = hs; });
     run('the 1996 terms with the law\'s energy, 70 K above their range', 'froment');
+    {
+      // K0.1, the two powers: n on the dissolved hydrogen, m on the hydrogen ratio in the hydrogen sulfide term (the law has 0.25 and 1, the
+      // earlier form 0.45 and 0). Fitted on the pressure row and the seven gas-rate points; the three space-velocity points and the temperature
+      // row are held out. Ma's rows with hydrogen sulfide added do not see either power: they are at his own hydrogen.
+      const keepN = FIT.n, keepM = FIT.m, rows = [];
+      for (const n of [0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55]) for (const m of [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.7, 1]) {
+        H2FORM = 'fit'; FIT.n = n; FIT.m = m;
+        const gs = fit.slice(0, 7).map(([w, q, x]) => [pilot(w, q, 643.15, 10, f).out, x]);
+        const pr = [[5, 650], [10, 480], [20, 300], [30, 275]].map(([P, x]) => [pilot(0.9, 1075, 643.15, P, f).out, x]);
+        const sv = fit.slice(7).map(([w, q, x]) => [pilot(w, q, 643.15, 10, f).out, x]);
+        const tt = [[345, 2900], [365, 1100], [390, 200]].map(([t, x]) => [pilot(0.9, 1090, t + 273.15, 10, f2).out, x]);
+        rows.push({ n, m, fitted: fac([...gs, ...pr]), g1: gs[0][0] / gs[3][0], g2: gs[4][0] / gs[6][0], worst: Math.max(...pr.map(([a, x]) => Math.abs(a / x - 1))), pr, sv: fac(sv), tt: fac(tt) });
+      }
+      const ok = r => r.g1 >= 1.6 && r.g2 >= 1.6 && r.worst <= 0.25;
+      rows.sort((a, b) => a.fitted - b.fitted);
+      console.log(' K0.1, the two powers (n on the dissolved hydrogen, m on the hydrogen ratio in the hydrogen sulfide term), fitted on the pressure row and the seven gas-rate points; limits: the gas rate\'s effect at least 1.6 twice, the pressure row within 25 %');
+      console.log('   n, m | fitted points\' factor | gas rate\'s effect (paper 2.1, 3.5) | pressure row (paper 650, 480, 300, 275), worst miss | held out: space velocity factor, temperature row factor | inside the limits');
+      for (const r of rows.filter(ok).slice(0, 8).concat(rows.filter(r => !ok(r)).slice(0, 4))) console.log(`   ${r.n.toFixed(2)}, ${r.m.toFixed(1)} | ${r.fitted.toFixed(3)} | ${r.g1.toFixed(2)}, ${r.g2.toFixed(2)} | ${r.pr.map(v => v[0].toFixed(0)).join(', ')}, ${(r.worst * 100).toFixed(0)} % | ${r.sv.toFixed(2)}, ${r.tt.toFixed(2)} | ${ok(r) ? 'yes' : 'no'}`);
+      FIT.n = keepN; FIT.m = keepM;
+    }
     H2FORM = DEFAULT_FORM; HYD_S = 0.35;
     console.log('   (the last row is not the paper\'s model: its rate coefficients\' own energies are left out, so its temperature column means nothing)');
   }
