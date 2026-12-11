@@ -33,3 +33,4 @@ It throws if a kernel's shares do not sum to one, if the products' mass is not t
 
 - 2026-12-11: written for the design review. No fixture is made from it yet; work package K0 of the plan turns it into the reference run of the built laws, as `tools/cracking-law/` is for thermal cracking.
 - 2026-12-11: built again on the eleven fetched papers (review revision 2): the sulfur classes from Ma's absolute constants, Korsten and Hoffmann's pilot as a check, a bound sulfur class, the read hindrance law and deposit density with no fill factor, Stangeland's kernel, Larachi's corrected form.
+- 2026-12-11: composition laws (finished texture from the support and the oxides, the layer cap, the pair's functions, phosphorus, a chelated preparation), checks 7 and 4c, and check 3 against measured ageing, after the owner's second set of papers.

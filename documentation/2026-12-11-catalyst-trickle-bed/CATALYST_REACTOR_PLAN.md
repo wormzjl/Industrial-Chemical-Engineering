@@ -42,6 +42,8 @@ Batch `2026-12-11-catalyst-trickle-bed`, 2026-12-11, revision 2 (the fetched pap
 
 ### 3.1 The design (a value, saved on the item)
 
+The composition is written out in [CATALYST_COMPOSITION_PLAN.md](CATALYST_COMPOSITION_PLAN.md): what each ingredient is, where it enters the rate law, the shop's limits, the reference recipes and the records. Where the two differ, that document holds.
+
 | Field | Range | Note |
 |---|---|---|
 | Form | sphere, cylinder, trilobe, quadrilobe, ring | Later forms (microsphere, tablet, gauze, monolith) are enum constants added with their units |
@@ -52,7 +54,7 @@ Batch `2026-12-11-catalyst-trickle-bed`, 2026-12-11, revision 2 (the fetched pap
 | Macropore share | 0 to 0.5 | A second path for large molecules; costs strength |
 | Active phases | a list of phase and wt% as oxide | A datapack record per phase (molybdenum, tungsten, cobalt, nickel, platinum, palladium now): oxide molar mass and density, the functions it gives, its role (base or promoter) |
 | Additives | phosphorus, boron, fluorine, wt% | Dispersion and acidity |
-| Preparation | standard, chelated | Chelated gives the type II sulfide phase: about twice the activity per site (an excerpt; a fit). A burn returns it to standard; the shop's regeneration can restore it (rejuvenation, over 90 % of fresh, read) |
+| Preparation | standard, chelated | Chelated gives the type II sulfide phase: 1.5 times the direct route and 3 times the hydrogenation route per site, and 1.6 layers of base metal dispersed in place of one (read; composition plan 3.6). A burn returns it to standard; the shop's regeneration can restore it (rejuvenation, over 90 % of fresh, read) |
 | Zeolite block | share, silicon to aluminium ratio | Only with a zeolite support |
 | State at delivery | oxide, presulfided | T7 |
 | Name | text | |
@@ -235,7 +237,11 @@ Settled by the fetched papers (review, revision 2): the sulfur classes' absolute
 | Law | State after the papers | Settled by |
 |---|---|---|
 | Hydrogen order above 10 MPa | With 0.45 the equilibrium form gains nothing from 10 to 20 MPa; Korsten and Hoffmann measure 480 to 300 mg/kg (review check 1). The owner's 20 MPa makes this matter | K0: the order fitted on their pressure points (near 0.7, derived), Ma's constants converted again with it, checks 1 and 2 run again |
-| Type II factor | 2, from an excerpt. With it and a full monolayer the diesel anchor is met near 347 °C, inside the plant's window | K0: read a source or keep it as a stated fit |
+| Type II factor | Read: 1.5 and 3 per site and 1.6 layers (Hensen; checked on Rinaldi). Read modern recipes reach 10 mg/kg at 331 and 343 °C against the plant's 335 to 355 °C | Settled as a read, with the next row open |
+| Nitrogen on the sulfur reactions | Read (adsorption constants; cobalt loses more than nickel); not in the law. It works against the row above | K0: a term on the hydrogenation function |
+| Route shares, and hydrogen sulfide by route | Fits inside a wide bracket of reads (composition plan 3.4) | K0, with Vanrysselberghe and Froment 1996 and Egorova and Prins 2004 if fetched |
+| The end of a run against measurements | The metals go as deep as measured (0.27 and 0.39 against 0.20 and 0.38). The sulfur activity outlives the metals' ten times where 23 measured runs end them together; a smaller particle gains 1.14 times where 1.7 was measured (review, check 3) | K0: the life law at one product sulfur with Dautzenberg's end, nickel and vanadium apart; the free share refitted |
+| The kernel by acid support | Fitted on three read splits inside the kernel's range: zeolite Y fits, amorphous and beta sit at its ends, 8 and 4 wt% off | K0: accept, or a second shape for the ends |
 | The sulfur classes' energy | One value, 95 kJ/mol; the reads span 62 to 104 | K0 |
 | Hindered and refractory share above 350 °C | 0.6, a fit; with it Korsten and Hoffmann's pilot is predicted within 1.21 | K0 |
 | Bound sulfur | The share rule and one constant, fitted on twelve points within 1.30 | K0: their plant row (88 % against the pilot's 76 %) and Chen 2022's two beds as checks |

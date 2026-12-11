@@ -41,3 +41,4 @@ Tool: [`tools/catalyst-law/`](../../tools/catalyst-law/README.md) (the law check
 - The owner's decisions O2 (the reading of "share in and out") and O4 (the build's start; package P0 can run first and waits for nothing).
 - Laws to settle in package K0 before their build (plan section 11): the hydrogen order above 10 MPa, the type II factor, the metals' carriers and the end of a run, macropores and the pore-size effect on life, the bound sulfur's memory between reactors, the kernel's parameters from a design, saturation, the coke level.
 - Format numbers to reserve before the first code commit: shape fields 21, state 58, protocol `icheme-43`.
+- Papers that would settle open fits, checked on Crossref, not yet fetched: Vanrysselberghe and Froment 1996 (10.1021/ie960099b), Egorova and Prins 2004 (10.1016/j.jcat.2004.05.002), Niquille-Röthlisberger and Prins 2006 (10.1016/j.jcat.2006.06.009).
