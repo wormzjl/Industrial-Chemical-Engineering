@@ -263,6 +263,8 @@ Settled by the fetched papers (review, revision 2): the sulfur classes' absolute
 
 ## 12. Work packages
 
+**The packages are written out in [CATALYST_WORK_PLAN.md](CATALYST_WORK_PLAN.md)** (2026-12-12): files, classes and methods, the logic with its numbers, what is ruled out, pitfalls, tests and what done is, with the batches' order and what each needs. Where this table and that document differ, that document holds (it splits stage A and stage D in two batches each, takes one protocol number per batch, and books the catalyst's deposits out of the fluid totals at each cycle).
+
 Each stage is its own batch branch and merges on the owner's word. The main thread writes one full brief per package (files, methods, numbers, pitfalls, test commands, done) when its stage starts; implementation goes to Opus threads (high effort for K3 and W2, medium for the rest). Lanes that can run side by side: science (K1 to K3), item and shop (C1, C2), equipment shape (W1).
 
 | Stage | Package | Content | Proof |
