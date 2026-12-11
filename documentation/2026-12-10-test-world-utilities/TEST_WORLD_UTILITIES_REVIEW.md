@@ -30,13 +30,18 @@ cools its own condenser water. Branch `claude/trusting-khayyam-82d58c`, from 0.4
   sheet's at 12.95 bar.
 - D15 (the main thread's choice C): the circulation pump's suction is flooded. The tower stands on a 4 m plinth, its basin
   outlet level with the pump's suction; σ rose from 3.71 (`CAVITATION`) to 5.51. No rule changed.
+- D18: the world column is designed on the delivered steam, not the preset's 533.15 K. D19: the circulation pump is held
+  stopped with its flow set before its motor runs.
 - The 15-minute run on `74a905f8c` (D14 to D17) passed: 30 of 30 reports steady, the steam valve at 5.958 kg/s,
   both drums at 1 020.0 kPa with steam equal to feed, no `OVERDRAWN` at the stop (one run: 0 lines against 15 before;
   the overdraw depends on timing, and `KettleSteamTest` holds the mechanism). `review-control-yard` passed (15 of 15).
   No run here loaded a saved world through `FluidWorldAuthority`: the load change stands on the harness's save-and-load
   tests and on a read of the loader between `registry.load()` and the ports' installation.
-- On the final code (`ff177c4e4`, with D15) the 15-minute run failed once: report 1 caught the column's first
-  composition solve stalled. Its one replay passed (30 of 30 steady, σ 5.51), and so did `review-control-yard`.
+- On `ff177c4e4` (D15) the 15-minute run failed once: report 1 caught the column's first composition solve stalled. Its
+  one replay passed. Both causes were this batch's plant: the world column's start table on the preset's 533.15 K steam
+  (D18) and the circulation pump running out before its start (D19).
+- On the final code (`d5c7c89ec`) the 15-minute run passed in one run: 30 of 30 steady, no `SOLVE_REFUSED`, σ 5.56 to
+  5.58, no `CAVITATION` at any report. `review-control-yard` passed (15 of 15).
 
 ## Probes (plan section 3, "Probes")
 
@@ -320,10 +325,9 @@ pump near D21's 3.3 m NPSH3 fails it) and D (the word only above a wear intensit
 NPSH3 2.20 m. σ = 5.51 to 5.53 at every report, over the 4.5 the main thread asked, and no `CAVITATION` after the start.
 A level swing of 0.1 m moves σ by 0.05.
 
-**Before the start, a new transient:** until the start step sets the pump's flow (t = 3 311), its drive runs at its
-default full speed. On the floor the pump could not prime ("pump cannot drive forward"). Flooded, it primes and runs out
-at 1 245 kg/s, NPSH3 6.07 m, σ = 1.86, and reads `CAVITATION` for those 2 400 ticks. A real circulating pump is not
-started into an open loop at full speed. Follow-up: the rig sets the flow before the drive runs.
+**Before the start, a new transient, fixed as D19:** until the start step set the pump's flow (t = 3 311), its drive ran
+at its default full speed. On the floor the pump could not prime ("pump cannot drive forward"). Flooded, it primed and
+ran out at 1 245 kg/s, NPSH3 6.07 m, σ = 1.86, reading `CAVITATION` for those 2 400 ticks.
 
 **Follow-up (no rule change here):** the sheet passes HI's 1 m margin where the world shows `CAVITATION` below Gülich's
 inception at 4. The two should agree.
@@ -390,6 +394,41 @@ The save-and-load tests hold the rest: `BoilerCutTest` and `DesalterCutTest`'s `
 `BoilerOperationTest.aLoadRebuildsTheLastFuelsHeatFromItsAccount`, and
 `KettleSteamTest.theTransitAndTheBathSurviveALoadWhicheverSideHasTheLowerId`.
 
+## D18: the world column's start table on the delivered steam
+
+**Expected:** the column's start table is solved on the steam the column will get, as the sheet's row is since D8: the
+boilers' saturated steam, 425.02 K in the row, 417.5 K at the column's inlet after its valve (the same enthalpy). Its
+first composition solve then starts from the steam it reads.
+
+**What the code did:** `review(SizedPlant)` gave `Options` no design, so the rig rebuilt the column input from the
+bundled preset (`layout`: `V3ColumnPresets.input` of the default preset, scaled, at the sized diameter). That preset
+carries the superheated 533.15 K steam. D8 had moved only the sheet's rows. So the world column's start table was built
+on steam 116 K hotter than it gets. In the first run on `ff177c4e4`, report 1 still read that table (STEAM0 at 533.2 K),
+and the first composition solve stepping from it to 417.5 K stalled at 30 stages.
+
+**The fix (D18):** `review(SizedPlant)` passes a design: the bundled preset with its steam rows at the sized input's
+temperature (`delivered`). The rig scales it and sets its diameter as before, which rebuilds the sized input itself.
+The scaling keeps temperatures and the steam rows keep their flows.
+
+**Result** (the 15-minute run on `d5c7c89ec`): every report after DONE reads a COMPOSITION solve with no refusal. The
+first, at t = 11 197 (12 s old), reads STEAM0 at 417.5 K and 272.6 kPa and the bottoms at 569.7 K; so does the second,
+at t = 11 796. No line logs the START table itself.
+
+## D19: the circulation pump held stopped before its motor runs
+
+**Expected:** a circulating pump is started with its flow set, not run into an open loop at full speed.
+
+**What the code did:** a drive starts in `ShaftUnit.Settings.DEFAULT` (running, SPEED, full speed) once its motor has
+power. The rig wired the motors early in the UTILITIES step and set the pump's flow only when the basin stood at its
+start level (`circulate`). Flooded since D15, the pump ran out in between (D15 above).
+
+**The fix (D19):** `holdCirculation` sets the pump's flow target on its control and switches its drive off in
+`REGULATE_FLOW` before the motors are wired, as `hold` does for the charge pump. `circulate` then lays the data cable and
+switches the drive on.
+
+**Result:** the hold queued at t = 312. The pump stood at speed 0 until its start at t = 3 248, then regulated at its
+design flow. No report reads `CAVITATION`, before or after the start.
+
 ## Item 4: the world's condenser and bottoms against the sheet's
 
 **The sheet's figure:** 25.95 MW. The world is built from that run, the sized re-run, which sized the loop
@@ -448,7 +487,62 @@ The test fails at the end if any report was off steady, naming the first. Unset 
 (`HOLD_PRESSURE`, `HOLD_LEVEL`, `HOLD_FLOW`, `HOLD_TEMPERATURE`) are my choice. The option stays: it is the batch's
 acceptance run and a tool for later batches.
 
-## The 15-minute run with D15 (the final code)
+## The 15-minute run on the final code (D18, D19)
+
+The same command on `d5c7c89ec`, one run, 2026-12-11. All 15 tests passed. `aCrudeColumnRuns` held 30 reports, all
+`steady=true` with `held_islands=0`. The log has no `SOLVE_REFUSED`, `OVERDRAWN` or `CROSSED` line. The start reached
+`utilities` at t = 4 901 and DONE at 10 598, as the replay on `ff177c4e4` did. `review-control-yard` passed after it
+(15 of 15).
+
+The first solves after DONE:
+
+| Report | t | Solve read | Refused | STEAM0 | Bottoms |
+|---|---|---|---|---|---|
+| 1 | 11 197 | COMPOSITION, 12 s old | no | 417.5 K, 272.6 kPa | 569.7 K |
+| 2 | 11 796 | COMPOSITION, 42 s old | no | 417.5 K, 272.6 kPa | 569.7 K |
+| 3 | 12 395 | COMPOSITION, 72 s old | no | 417.5 K | 569.7 K |
+
+The first run on `ff177c4e4`, before D18, read at report 1 a START table on STEAM0 at 533.2 K, refused.
+
+Against the replay on `ff177c4e4`, at the last report: the circulation 726.7 → 723.0 kg/s (design 723.8: the pump now
+starts from rest in flow regulation), σ 5.510 → 5.560, the tower's duty 33.430 → 33.428 MW, the makeup 12.10 → 12.06
+kg/s, the condenser 33.311 → 33.312 MW. The bottoms (569.7 K), the boilers and the steam valve (5.958 kg/s) are
+unchanged.
+
+| # | t | steam valve kg/s | B-101 kPa, steam/feed kg/s | B-102 kPa, steam/feed kg/s | tower MW | NPSH available m, sigma | steady, held | replay on ff177c4e4: NPSH m, sigma, word |
+|---|---|---|---|---|---|---|---|---|
+| 1 | 11197 | 4.633 | 1015.7, 3.376/0.000 | 1018.6, 0.932/0.000 | 29.93 | 12.17, 5.577 | true, 0 | 12.17, 5.526, - |
+| 2 | 11796 | 5.533 | 1019.3, 4.083/0.000 | 1019.1, 1.293/0.000 | 30.67 | 12.17, 5.573 | true, 0 | 12.17, 5.523, - |
+| 3 | 12395 | 5.821 | 1018.5, 4.083/3.759 | 1019.4, 1.688/0.000 | 31.23 | 12.17, 5.571 | true, 0 | 12.17, 5.520, - |
+| 4 | 12994 | 5.912 | 1018.9, 4.083/4.075 | 1019.8, 1.815/0.000 | 31.68 | 12.17, 5.569 | true, 0 | 12.17, 5.518, - |
+| 5 | 13593 | 5.942 | 1019.0, 4.083/4.082 | 1019.9, 1.855/0.000 | 32.03 | 12.16, 5.567 | true, 0 | 12.16, 5.516, - |
+| 6 | 14192 | 5.953 | 1019.1, 4.083/4.082 | 1020.0, 1.868/0.000 | 32.32 | 12.16, 5.566 | true, 0 | 12.16, 5.515, - |
+| 7 | 14791 | 5.956 | 1019.2, 4.083/4.082 | 1020.0, 1.872/0.000 | 32.55 | 12.16, 5.564 | true, 0 | 12.16, 5.514, - |
+| 8 | 15390 | 5.957 | 1019.3, 4.083/4.082 | 1019.4, 1.874/1.653 | 32.73 | 12.16, 5.564 | true, 0 | 12.16, 5.513, - |
+| 9 | 15989 | 5.958 | 1019.4, 4.083/4.082 | 1020.0, 1.874/1.870 | 32.87 | 12.16, 5.563 | true, 0 | 12.16, 5.513, - |
+| 10 | 16588 | 5.958 | 1019.5, 4.083/4.082 | 1020.0, 1.875/1.876 | 32.98 | 12.16, 5.562 | true, 0 | 12.16, 5.512, - |
+| 11 | 17187 | 5.958 | 1019.6, 4.083/4.082 | 1020.0, 1.875/1.874 | 33.07 | 12.16, 5.562 | true, 0 | 12.16, 5.512, - |
+| 12 | 17786 | 5.958 | 1019.7, 4.083/4.082 | 1020.0, 1.875/1.874 | 33.15 | 12.16, 5.562 | true, 0 | 12.16, 5.511, - |
+| 13 | 18385 | 5.958 | 1019.8, 4.083/4.082 | 1020.0, 1.875/1.876 | 33.20 | 12.16, 5.561 | true, 0 | 12.16, 5.511, - |
+| 14 | 18984 | 5.958 | 1019.9, 4.083/4.082 | 1020.0, 1.875/1.876 | 33.25 | 12.16, 5.561 | true, 0 | 12.16, 5.511, - |
+| 15 | 19583 | 5.958 | 1020.0, 4.083/4.082 | 1020.0, 1.875/1.874 | 33.29 | 12.16, 5.561 | true, 0 | 12.16, 5.511, - |
+| 16 | 20182 | 5.958 | 1020.0, 4.083/4.082 | 1020.0, 1.875/1.875 | 33.32 | 12.16, 5.561 | true, 0 | 12.16, 5.510, - |
+| 17 | 20781 | 5.958 | 1020.0, 4.083/4.082 | 1020.0, 1.875/1.875 | 33.34 | 12.16, 5.561 | true, 0 | 12.16, 5.510, - |
+| 18 | 21380 | 5.958 | 1020.0, 4.083/4.082 | 1020.0, 1.875/1.874 | 33.36 | 12.16, 5.561 | true, 0 | 12.16, 5.510, - |
+| 19 | 21979 | 5.958 | 1020.0, 4.083/4.090 | 1020.0, 1.875/1.874 | 33.38 | 12.16, 5.560 | true, 0 | 12.16, 5.510, - |
+| 20 | 22578 | 5.958 | 1020.0, 4.083/4.083 | 1020.0, 1.875/1.876 | 33.39 | 12.16, 5.560 | true, 0 | 12.16, 5.510, - |
+| 21 | 23177 | 5.958 | 1020.0, 4.083/4.083 | 1020.0, 1.875/1.876 | 33.40 | 12.16, 5.560 | true, 0 | 12.16, 5.510, - |
+| 22 | 23776 | 5.958 | 1020.0, 4.083/4.083 | 1020.0, 1.875/1.874 | 33.40 | 12.16, 5.560 | true, 0 | 12.16, 5.510, - |
+| 23 | 24375 | 5.958 | 1020.0, 4.083/4.083 | 1020.0, 1.875/1.874 | 33.41 | 12.16, 5.560 | true, 0 | 12.16, 5.510, - |
+| 24 | 24974 | 5.958 | 1020.0, 4.083/4.083 | 1020.0, 1.875/1.876 | 33.41 | 12.16, 5.560 | true, 0 | 12.16, 5.510, - |
+| 25 | 25573 | 5.958 | 1020.0, 4.083/4.083 | 1020.0, 1.875/1.874 | 33.42 | 12.16, 5.560 | true, 0 | 12.16, 5.510, - |
+| 26 | 26172 | 5.958 | 1020.0, 4.083/4.083 | 1020.0, 1.875/1.874 | 33.42 | 12.16, 5.560 | true, 0 | 12.16, 5.510, - |
+| 27 | 26771 | 5.958 | 1020.0, 4.083/4.083 | 1020.0, 1.875/1.875 | 33.42 | 12.16, 5.560 | true, 0 | 12.16, 5.510, - |
+| 28 | 27370 | 5.958 | 1020.0, 4.083/4.083 | 1020.0, 1.875/1.875 | 33.43 | 12.16, 5.560 | true, 0 | 12.16, 5.510, - |
+| 29 | 27969 | 5.958 | 1020.0, 4.083/4.083 | 1020.0, 1.875/1.874 | 33.43 | 12.16, 5.560 | true, 0 | 12.16, 5.510, - |
+| 30 | 28568 | 5.958 | 1020.0, 4.083/4.083 | 1020.0, 1.875/1.873 | 33.43 | 12.16, 5.560 | true, 0 | 12.16, 5.510, - |
+
+## The 15-minute runs with D15 (`ff177c4e4`)
 
 The same command on `ff177c4e4`, two runs, 2026-12-11.
 - **First run: failed.** 14 of 15 tests passed. `aCrudeColumnRuns` held 30 reports, 29 steady. Report 1 (t = 11 016)
@@ -773,6 +867,8 @@ The run on `27164dec6` found these. Each was diagnosed after the run, and the fi
   `DesalterCutTest`, `KettleSteamTest`, `DesalterOperationTest`, `ReplayThroughTest`): 51 tests, 0 failures. Then
   `select --since 4c9462035`, 491 picks, no `FULL`, less LanguageFilesTest (left for the translation commit) and those six: `test` 322 classes, 2 122 tests, 1 failure (the Chinese
   width test); `holdGates` 8 classes, 73 tests, 0 failures; `equipmentGates` 1 class, 31 tests, 0 failures.
+- After D18 and D19 (`d5c7c89ec`): `select --since 1c288c1c7`, 10 picks, no `FULL`: 10 classes, 28 tests, 0 failures.
+  The 15-minute run once (passed) and `review-control-yard` once (15 of 15): the section on the final code.
 - After D15 (`ff177c4e4`): `select --since 0b9436432`, 11 picks, no `FULL`: 11 classes, 29 tests, 0 failures. The
   15-minute run twice (the first failed on report 1, the replay passed) and `review-control-yard` once (15 of 15): the
   section on D15.
@@ -794,10 +890,6 @@ The run on `27164dec6` found these. Each was diagnosed after the run, and the fi
   before the column, as a real heater does, or the world's sizing reads the sheet as it is. That is a sizing-sheet
   question for its own batch.
 - The sheet's NPSH margin (HI, 1 m) and the world's `CAVITATION` word (Gülich's inception at σ = 4) disagree (D15).
-- The circulation pump runs out at full speed before the start step sets its flow (D15: 1 245 kg/s, σ 1.86, `CAVITATION`
-  for 2 400 ticks): the rig should set the flow before the drive runs.
-- The column's first composition solve after the START table can stall (NONCONVERGENCE at 30 stages, one of two runs on
-  `ff177c4e4`): when it falls on the hold's first report, the hold fails. The next solve converges.
 - `IslandCoordinator.presentation`'s preview target does not read `Ports.replayThrough`: a view of a certified port
   island may show it past its unit's pending cycle. A preview books nothing, so no account moves (read, not run).
 - `select` reports the hold-fuzz campaign due (`PhysicalFluidTopology` changed): the final lane's.

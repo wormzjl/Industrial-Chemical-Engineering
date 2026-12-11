@@ -103,6 +103,10 @@ limited").
   plinth, its basin outlet level with the pump's suction; σ 3.71 → 5.51, no `CAVITATION` after the start, no rule
   change. On `ff177c4e4` the 15-minute run failed once on report 1 (the column's first composition solve stalled) and
   passed on its replay (30 of 30); the control yard passed.
+- 2026-12-11: D18, the world column's start table on the delivered steam (the rig had rebuilt the column from the
+  preset's 533.15 K steam), and D19, the circulation pump held stopped with its flow set before its motor runs (no run-out
+  before the start). On `d5c7c89ec` the 15-minute run passed in one run (30 of 30, no refusal, σ 5.56) and the control yard
+  passed.
 
 ## Code areas (planned)
 
