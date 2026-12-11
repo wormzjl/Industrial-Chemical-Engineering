@@ -78,7 +78,11 @@ const henry = (lam, rhoL) => 22.414 / (lam * rhoL / 1000) * 1000; // eq. 27, MPa
 // The paper's k_in = 0.67 at 370 C, its eq. 41 and E = 72.5 kJ/mol belong to its three-phase model, where the hydrogen sulfide leaves the
 // liquid through a slow gas-liquid transfer. A bed slice of the mod is at gas-liquid equilibrium, so its constants are fitted below on the
 // paper's measured points and on Ma's batch constants, not copied.
-const ORDER_H2 = +(process.env.LAW_ORDER || 0.45); // LAW_ORDER and LAW_FORM: a whole run on another form, for tests
+// The sulfur law's hydrogen terms are in dissolved concentrations (the owner, 2026-12-11): rate ~ C_H2^ORDER_H2 / (1 + K C_H2S (C_H2 of Ma / C_H2))^2.
+// The order in dissolved hydrogen: FIT on Korsten and Hoffmann's pressure row (check 1). The hydrogen sulfide term acts on its ratio to the
+// dissolved hydrogen (the form of Van Parys and Froment's thiophene and benzothiophene equations, READ in Girgis and Gates 1991, Tables X and XI);
+// K is the constant below times Ma's dissolved hydrogen, so that Ma's rows with hydrogen sulfide added hold as measured.
+const ORDER_H2 = 0.25;
 const KH2S = T => 70000 * 9 * 32.065 / 420 * Math.exp(2761 / R * (1 / T - 1 / 643.15)); // cm3/mol
 
 // ---------- trickle-bed hydrodynamics (READ: Larachi and others 1991, eqs. 3 and 5; Al-Dahhan and Dudukovic 1995, eq. 9) ----------
@@ -170,7 +174,7 @@ const E_S = 95e3; // J/mol, every class (FIT: 62 to 91 DERIVED below from Ma's 2
 // one slow class that diffuses as a resin (fitted below on Alvarez and Ancheyta's residue points). A distillate holds none.
 let K_BOUND = 0;
 const boundShare = (f, i) => (f.distillate ? 0 : Math.min(1, 4 * (f.asphaltenes[i] + f.resins[i])));
-const KG = [], LUMP = {}; // intrinsic constants at 360 C on the reference sites, (cm3/(g s)) (cm3/mol)^0.45
+const KG = [], LUMP = {}; // intrinsic constants at 360 C on the reference sites, (cm3/(g s)) (cm3/mol)^ORDER_H2
 function lump(ks, ws, depth) { // one constant with the same time to the stated conversion
   const left = t => ks.reduce((x, k, i) => x + ws[i] * Math.exp(-k * t), 0) / sum(ws);
   let lo = 0, hi = 1e9;
@@ -186,32 +190,33 @@ function classes(f, i, mode) { // rows of [share of the cut's sulfur, constant, 
 
 // one isothermal plug of HDS on a feed at gas-liquid equilibrium; returns sulfur out (kg/kg)
 // o: T K, P and pH2 MPa, lhsv 1/h, h2oil Nm3/m3, wet (share of the rate a partly wetted bed keeps), mode (the sulfur classes)
-// The hydrogen and hydrogen sulfide terms of a route, [direct, hydrogenation]. 'law' is the law. The two others are tests that check 1 prints:
-// 'ratio': the same on the ratio of hydrogen sulfide to hydrogen (the form of Van Parys and Froment's thiophene and benzothiophene equations,
-// READ in Girgis and Gates 1991, Tables X and XI), anchored on Ma's hydrogen; 'froment': Vanrysselberghe and Froment 1996 (READ on the page,
-// p. 3315; m3/kmol, kJ/kmol): direct sites K_H 3.36312e-11 exp(113232 / RT), K_H2S 1.47118e-8 exp(105670 / RT); hydrogenation sites
-// K_H 1.40255e-15 exp(142693 / RT) and no hydrogen sulfide term; rate ~ K_H C_H2 / (1 + sqrt(K_H C_H2) + K_H2S C_H2S)^3; anchored on Ma's conditions.
-// It is not the paper's model: the paper's range is 513 to 573 K and 5 to 8 MPa, and its rate coefficients' energies are not taken.
-// 'ratio10': the ratio form anchored at 10 MPa of hydrogen (the pilot's own pressure): pressure then acts through the dissolved hydrogen alone.
-// 'blend': a fitted bridge between 'law' and 'ratio'. 'route': hydrogen sulfide weaker on the hydrogenation route (HYD_S; DERIVED from
-// Egorova and Prins 2004, Tables 1 and 2, READ on the page: 0.3 on dibenzothiophene and 0.5 on the dimethyl compound between 10 and 100 kPa).
+// The hydrogen and hydrogen sulfide terms of a route, [direct, hydrogenation]. 'law' is the law. The others are tests that check 1 prints;
+// LAW_FORM=<name> runs the whole script on one of them:
+// 'earlier': Korsten and Hoffmann's form, C_H2^0.45 / (1 + K C_H2S)^2, the law of this script before 2026-12-11;
+// 'ratio45': the law with the order 0.45; 'ratio10': the same anchored at 10 MPa of hydrogen (the pilot's own pressure);
+// 'blend': the earlier form with a fitted bridge to the ratio, C_H2S (C_H2 of Ma / C_H2)^BLEND;
+// 'route': the earlier form with hydrogen sulfide weaker on the hydrogenation route (HYD_S; DERIVED from Egorova and Prins 2004, Tables 1 and 2,
+// READ on the page: 0.3 on dibenzothiophene and 0.5 on the dimethyl compound between 10 and 100 kPa), the two routes equal at Ma's level;
+// 'froment': the hydrogen and hydrogen sulfide terms of Vanrysselberghe and Froment 1996 (READ on the page, p. 3315; m3/kmol, kJ/kmol): direct sites
+// K_H 3.36312e-11 exp(113232 / RT), K_H2S 1.47118e-8 exp(105670 / RT); hydrogenation sites K_H 1.40255e-15 exp(142693 / RT) and no hydrogen
+// sulfide term; rate ~ K_H C_H2 / (1 + sqrt(K_H C_H2) + K_H2S C_H2S)^3; anchored on Ma's conditions. It is not the paper's model: the paper's
+// range is 513 to 573 K and 5 to 8 MPa, and its rate coefficients' energies are not taken.
 const DEFAULT_FORM = process.env.LAW_FORM || 'law';
-let H2FORM = DEFAULT_FORM, MA_REF = null, BLEND = 0.5, HYD_S = 0.35;
+let H2FORM = DEFAULT_FORM, MA_REF = null, BLEND = 0.2, HYD_S = 0.35;
 function press(T, CH2, CS, kS, C10) {
+  const cM = MA_REF.cH2, hyd = n => Math.pow(cM, ORDER_H2) * Math.pow(CH2 / cM, n), K = KH2S(T) * kS;
   if (H2FORM === 'froment') {
     const g = (t, h, c) => { const a = 3.36312e-8 * Math.exp(113232 / (R * t)), b = 1.40255e-12 * Math.exp(142693 / (R * t)), k = 1.47118e-5 * Math.exp(105670 / (R * t)); return [a * h / Math.pow(1 + Math.sqrt(a * h) + k * kS * c, 3), b * h / Math.pow(1 + Math.sqrt(b * h), 3)]; };
-    const x = g(T, CH2, CS), y = g(MA_REF.T, MA_REF.cH2, MA_REF.cS);
+    const x = g(T, CH2, CS), y = g(MA_REF.T, cM, MA_REF.cS);
     return [MA_REF.base * x[0] / y[0], MA_REF.base * x[1] / y[1]];
   }
-  if (H2FORM === 'route') { // the two routes equal at Ma's level
-    const K = KH2S(T) * kS, h = Math.pow(CH2, ORDER_H2), K0 = KH2S(MA_REF.T) * kS;
+  if (H2FORM === 'route') {
+    const h = hyd(0.45), K0 = KH2S(MA_REF.T) * kS;
     return [h / Math.pow(1 + K * CS, 2), h / Math.pow(1 + HYD_S * K * CS, 2) * Math.pow((1 + HYD_S * K0 * MA_REF.cS) / (1 + K0 * MA_REF.cS), 2)];
   }
-  if (H2FORM === 'conc') { // the candidate in dissolved-concentration terms: order 0.25 in dissolved hydrogen (FIT on the pilot's pressure row), hydrogen sulfide relative to hydrogen, the same as the law at Ma's conditions
-    const v = Math.pow(MA_REF.cH2, ORDER_H2) * Math.pow(CH2 / MA_REF.cH2, 0.25) / Math.pow(1 + KH2S(T) * kS * CS * MA_REF.cH2 / CH2, 2);
-    return [v, v];
-  }
-  const v = Math.pow(CH2, ORDER_H2) / Math.pow(1 + KH2S(T) * kS * CS * (H2FORM === 'ratio' ? MA_REF.cH2 / CH2 : H2FORM === 'ratio10' ? C10 / CH2 : H2FORM === 'blend' ? Math.pow(MA_REF.cH2 / CH2, BLEND) : 1), 2);
+  const [n, on] = H2FORM === 'law' ? [ORDER_H2, cM / CH2] : H2FORM === 'earlier' ? [0.45, 1] : H2FORM === 'ratio45' ? [0.45, cM / CH2] : H2FORM === 'ratio10' ? [0.45, C10 / CH2] : H2FORM === 'blend' ? [0.45, Math.pow(cM / CH2, BLEND)] : [NaN, NaN];
+  must(n === n, 'no such form of the hydrogen terms: ' + H2FORM);
+  const v = hyd(n) / Math.pow(1 + K * CS * on, 2);
   return [v, v];
 }
 function hds(f, cat, o, state) {
@@ -258,7 +263,7 @@ console.log('== calibration 1: sulfur classes from Ma, Sakanishi, Mochida 1994 (
     KG[g] = hi; etas[g] = app / hi;
   });
   LUMP.easy = lump(KG.slice(0, 2), MA.share.slice(0, 2), 0.9); LUMP.hard = lump(KG.slice(2), MA.share.slice(2), 0.99);
-  console.log(` groups 1 to 4: 1/min ${MA.k.join(', ')}; intrinsic ${KG.map(k => k.toFixed(3)).join(', ')} (cm3/(g s))(cm3/mol)^0.45; effectiveness on Ma's pellet ${etas.map(e => e.toFixed(2)).join(', ')}`);
+  console.log(` groups 1 to 4: 1/min ${MA.k.join(', ')}; intrinsic ${KG.map(k => k.toFixed(3)).join(', ')} (cm3/(g s))(cm3/mol)^${ORDER_H2}; effectiveness on Ma's pellet ${etas.map(e => e.toFixed(2)).join(', ')}`);
   console.log(` two classes: easy ${LUMP.easy.toFixed(3)} (groups 1 and 2, the same time to 90 %), hindered ${LUMP.hard.toFixed(3)} (groups 3 and 4, the same time to 99 %)`);
   // Table 4, mg/kg left after 20 min: [feed, 300, 320, 340, 360, 360 with 0.145 MPa of hydrogen sulfide at the start] (the doubtful 320 C cell of 4-MDBT on CoMo left out)
   const T4 = {
@@ -339,14 +344,14 @@ console.log('\n== check 1: Korsten and Hoffmann 1996 pilot, a prediction (READ: 
       const tt = [[345, 2900], [365, 1100], [390, 200]].map(([t, x]) => [pilot(0.9, 1090, t + 273.15, 10, f2).out, x]);
       return `${fac(ten).toFixed(2)} | ${pr.map(v => v[0].toFixed(0)).join(', ')} | ${tt.map(v => v[0].toFixed(0)).join(', ')} | ${fac([...ten, pr[0], pr[2], pr[3], ...tt]).toFixed(2)}`;
     };
-    console.log(' tests of other forms of the hydrogen and hydrogen sulfide terms (the law is not changed). Each: the ten points\' factor | 5, 10, 20, 30 MPa (paper 650, 480, 300, 275) | 345, 365, 390 C (paper 2900, 1100, 200) | all sixteen points\' factor');
+    console.log(' the law (first row) and tests of other forms of the hydrogen and hydrogen sulfide terms. Each: the ten points\' factor | 5, 10, 20, 30 MPa (paper 650, 480, 300, 275) | 345, 365, 390 C (paper 2900, 1100, 200) | all sixteen points\' factor');
     const run = (name, form, set) => { H2FORM = form; if (set) set(); console.log(`   ${name.padEnd(62)} ${score()}`); };
-    run('the law: C_H2^0.45 / (1 + K C_H2S)^2', 'law');
-    run('on the ratio C_H2S / C_H2, anchored on Ma', 'ratio');
-    run('on the ratio C_H2S / C_H2, anchored at 10 MPa of hydrogen', 'ratio10');
-    run('on the ratio, anchored on Ma, with C_H2^0.25 (a fit)', 'conc');
-    run('on C_H2S (C_H2 of Ma / C_H2)^0.2 (a fitted bridge)', 'blend', () => { BLEND = 0.2; });
-    for (const hs of [0.5, 0.35, 0]) run(`by route: the hydrogenation route at ${hs} of the constant`, 'route', () => { HYD_S = hs; });
+    run('the law: C_H2^0.25 / (1 + K C_H2S (C_H2 of Ma / C_H2))^2', 'law');
+    run('the earlier form: C_H2^0.45 / (1 + K C_H2S)^2', 'earlier');
+    run('the law with the order 0.45', 'ratio45');
+    run('the same anchored at 10 MPa of hydrogen', 'ratio10');
+    run('the earlier form bridged: C_H2S (C_H2 of Ma / C_H2)^0.2', 'blend');
+    for (const hs of [0.5, 0.35, 0]) run(`the earlier form by route: the hydrogenation route at ${hs} of the constant`, 'route', () => { HYD_S = hs; });
     run('the 1996 terms with the law\'s energy, 70 K above their range', 'froment');
     H2FORM = DEFAULT_FORM; HYD_S = 0.35;
     console.log('   (the last row is not the paper\'s model: its rate coefficients\' own energies are left out, so its temperature column means nothing)');
@@ -379,13 +384,20 @@ const VM = 0.615; // cm3 of sulfide per g of metal: V2S3 and NiS at 3 g/cm3 (REA
 const RHOC = 1.0; // g/cm3 of coke (READ, Newson; 0.7 and 0.8 measured on spent catalysts)
 // coke level per m2 of surface: between Newson's 10 wt% on 250 m2/g and Matsushita's 20 g of carbon per 100 g on 200 m2/g (FIT between two READ levels)
 const CS = 0.7e-3;
+// The coke level against hydrogen and temperature (the owner, 2026-12-11: "Higher H2 pressure leads to less coking"). READ (Toulhoat 2005, eq. 6
+// and Table 7): the level is an equilibrium, asphaltene = coke + n H2, that falls as P_H2^-n and rises with temperature (5 kcal/mol); n is not
+// printed. Here it is on the dissolved hydrogen, the order a FIT, and 1 at Matsushita's condition (READ: 380 C, 12 MPa), where one of the two
+// levels behind CS was measured.
+const COKE_H2 = 0.5, COKE_DH = 5e3 * 4.184, COKE_REF = { T: 653.15, pH2: 12 };
 const FAST = 0.65, TAUSLOW = 120; // READ (Matsushita 2004, Fig. 1): 13 g per 100 g at 1 h, 15 at 12 h, 20 at 240 h: the fast part is there at once
 const E_M = 30 * 4184, T_M = 653.15; // J/mol, the metals' intrinsic energy (READ, Newson: 30 kcal/mol; Alvarez and Ancheyta fit 85 and 99 kJ/mol apparent); kM0 is at 380 C
 function life(design, f, o, kM0, hours, classes) {
   const cat = pellet(design), n = 20, T = o.T, sg = sgOf(f), rL = rhoT(sg, T), muL = muOf(f, T);
   const CLS = classes || METALS;
   const feedFactor = 0.3 + 0.7 * Math.min(1, (mix(f, f.asphaltenes) + mix(f, f.resins)) / 0.3); // FIT
-  const cEq = CS * cat.S * feedFactor;
+  must(o.pH2 > 0, 'a catalyst life needs the hydrogen partial pressure');
+  const hydrogen = (o.pH2 / henry(lamH2(T - 273.15, sg), rL)) / (COKE_REF.pH2 / henry(lamH2(COKE_REF.T - 273.15, sg), rhoT(sg, COKE_REF.T))); // dissolved, against the reference
+  const cEq = CS * cat.S * feedFactor * Math.pow(hydrogen, -COKE_H2) * Math.exp(-COKE_DH / R * (1 / T - 1 / COKE_REF.T));
   const oilPerCat = o.lhsv * 999 * sg / cat.bulk; // kg oil per kg catalyst per hour
   const metal0 = mix(f, f.nickel) + mix(f, f.vanadium);
   const vp0 = cat.Vp * (1 - cat.macro);
@@ -565,6 +577,12 @@ console.log('\n== check 3: catalyst life on residues: Newson\'s cases, then four
       out.push(`${d.name[0]}: start ${(r.rows[0].xS * 100).toFixed(0)}/${(r.rows[0].xM * 100).toFixed(0)} %, 2000 h ${(at2.xS * 100).toFixed(0)}/${(at2.xM * 100).toFixed(0)} %, ends ${r.eor === null ? '>8000' : r.eor} (metals) and ${r.eorS === null ? '>8000' : r.eorS} h (sulfur), ${(last.Mavg * 100).toFixed(0)} g per 100 g`);
     }
     console.log(`  ${name.padEnd(52)} ${out.join(' | ')}`);
+  }
+  console.log(` (d) hydrogen against coke: A and B on the same residue at 400 C; the coke level falls as the dissolved hydrogen to the power ${COKE_H2} (a fit; the form is Toulhoat's eq. 6):`);
+  for (const pH2 of [7, 10, 13.5, 20]) {
+    const out = [];
+    for (const d of [A, B]) { const r = life(d, f, { ...o, P: pH2 + 1.5, pH2 }, kM0, 8000); out.push(`${d.name[0]}: coke level ${(r.cEq * 100).toFixed(1)} wt%, start ${(r.rows[0].xS * 100).toFixed(0)}/${(r.rows[0].xM * 100).toFixed(0)} %, ends ${r.eor ?? '>8000'} (metals) and ${r.eorS ?? '>8000'} h (sulfur)`); }
+    console.log(`   hydrogen ${String(pH2).padStart(4)} MPa: ${out.join(' | ')}`);
   }
 }
 

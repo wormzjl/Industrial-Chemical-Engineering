@@ -175,7 +175,7 @@ What follows for a player:
 
 | Wear | What in the recipe sets it | Reads |
 |---|---|---|
-| Coke | Its level follows the finished surface (0.7 mg per m² on a residue, a fit between two read levels) and rises with acid sites; a stronger hydrogenation function lowers it (fit) | About 10 wt% carbon on a spent distillate hydrocracking catalyst, 3.4 wt% after regeneration. In Newson's model 7 % coke in place of 10 % gives 950 h in place of 650 h |
+| Coke | Its level follows the finished surface (0.7 mg per m² on a residue at 380 °C and 12 MPa, a fit between two read levels), falls as the dissolved hydrogen to the power 0.5 (the form read, the power a fit) and rises with temperature (read). In the design it also rises with acid sites and falls with a stronger hydrogenation function (fits, not in the law check yet) | About 10 wt% carbon on a spent distillate hydrocracking catalyst, 3.4 wt% after regeneration. In Newson's model 7 % coke in place of 10 % gives 950 h in place of 650 h |
 | Nickel and vanadium deposits | Capacity follows pore volume and pore diameter; life follows how deep the metals reach, so particle size, pore size and activity (review check 3) | A demetallation catalyst of 0.9 to 1.5 cm³/g held 116 wt% of its mass by day 45 and can hold 150 to 200 %; one with 17 % macropores kept its activity where one with 3.7 % lost it faster (US 4,549,957). A catalyst with macropores holds up to 100 g per 100 g, a one-mode desulfurisation catalyst 10 (Toulhoat 2005). The deposit's mean over its peak is 0.20 on a 1.6 mm extrudate and 0.38 on a 0.8 mm one (Tamm 1981); the model gives 0.27 and 0.39 |
 | Nitrogen on acid sites | 3.8 | Reverses in tens of hours |
 | Loss of the chelated phase | A burn | 3.6 |

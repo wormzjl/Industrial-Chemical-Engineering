@@ -4,6 +4,8 @@ Batch `2026-12-11-catalyst-trickle-bed`, 2026-12-11. Research and a law check; n
 
 Revision 2 (2026-12-11): the owner fetched the eleven papers of section 8. Their constants replace the recalled ones, and the law check was built again on them. Sections 1, 4, 5, 6, 8 and 9 changed.
 
+Revision 4 (2026-12-11): on the owner's word the sulfur law is in dissolved-concentration terms (check 1) and the coke level falls with the dissolved hydrogen (check 3d); every law-check number is from a run on these. Two solubility papers: section 8.3.
+
 Revision 3 (2026-12-11): the owner fetched twelve more papers (section 8.1), then four more (section 8.2; check 1 tests other forms of the hydrogen terms on them). Added: check 3 against measured ageing, check 4c, check 7, and the composition's links in [CATALYST_COMPOSITION_PLAN.md](CATALYST_COMPOSITION_PLAN.md), whose section 9 holds the status of each composition link and replaces the rows on loading, promoter, pair and preparation of section 4's table.
 
 ## 1. Summary
@@ -32,7 +34,7 @@ Revision 3 (2026-12-11): the owner fetched twelve more papers (section 8.1), the
    - **One trickle-bed form was wrong in the thesis.** Larachi's `X_G` stands outside the quarter power. A 12 m bed's pressure drop moves from 0.77 to 1.44 bar.
 5. **What still does not agree** (plan, section 11):
    - **The metals' carriers and catalyst life.** One measured life was read (a plant, 4500 to 5000 h); the other lives are Newson's model's. With his one lump of carriers this law gives his model's 600 h (520 h) but a third of the plant's life, and the sulfur removal never ends. With a free and a cluster class, the free share fitted on the plant's life (26 %; one source reads 67 %), the sulfur ends, but his model's lives are missed sixfold. No carrier picture tried meets both.
-   - Pressure above 10 MPa: the equilibrium form gives no gain from 10 to 20 MPa, where the paper measures 480 to 300 mg/kg. After the owner's remark that pressure acts through the dissolved hydrogen, a form in dissolved-concentration terms repairs that row and fits the residue points better; the plan takes it for the build (check 1; plan T13).
+   - Pressure above 10 MPa: the equilibrium form gives no gain from 10 to 20 MPa, where the paper measures 480 to 300 mg/kg. After the owner's remark that pressure acts through the dissolved hydrogen, the law was put in dissolved-concentration terms: that repairs the row and fits the residue points better (check 1; plan T13).
    - The metals of a high-asphaltene residue leave too fast (89 % removed where the paper measures 49 %): the check has no metals bound in asphaltenes; the plan has.
    - Macropores: this law gives a catalyst with 15 % macropores 1.7 to 12 times the life, where Newson's model gives 1.3 times.
    - A gas oil's sulfur depends on what its heavy cuts carry: with the resins and asphaltenes of residue cuts, check 1 misses by a factor 6.8. The mod's distillates carry none (the two tags stay in the liquid), but how the bound sulfur is remembered between two reactors is open.
@@ -170,33 +172,31 @@ The ten points of the first three rows: a factor 1.21 in the sulfur left. Appare
 
 Two more lines of this check. The paper's own constants in one lump at equilibrium give 46 and 79 mg/kg where it measures 2200 and 500 (section 5.1). And the feed is taken as a distillate, with no resins or asphaltenes: 31 % of it lies on `crude_pc10`, a residue cut in the assays. Carrying that cut's resins and asphaltenes (and so calibration 2's bound sulfur) the ten points are missed by a factor 6.8. In the mod `resins` and `asphaltenes` are dissolved tags: they stay in the liquid when a cut distils, so a distilled gas oil holds none.
 
-**Check 1, other forms of the hydrogen and hydrogen sulfide terms** (tests after the third set of papers, section 8.2; the law is not changed).
+**Check 1, the form of the hydrogen and hydrogen sulfide terms.** The owner (2026-12-11): "The pressure basically changes the H2 solubility in hydrocarbon, your model should be based on liquid phase H2 concentration instead of pressure." Then, on moving the law check and the documents to the form that follows: "Yes, switch now".
+
+- The law's variables are dissolved concentrations, from gas and liquid at equilibrium with Korsten and Hoffmann's solubilities, linear in pressure. On this oil at 370 °C: hydrogen 0.28, 0.55, 1.10, 1.65 kmol/m³ at 5, 10, 20, 30 MPa; hydrogen sulfide at the outlet 0.003, 0.005, 0.010, 0.016.
+- The earlier law (Korsten and Hoffmann's form, `C_H2^0.45 / (1 + K C_H2S)²`) gained nothing above 10 MPa: its dissolved hydrogen sulfide doubles with the pressure as the hydrogen does, and its squared term cancelled the gain.
+- **The law now:** `C_H2^0.25 / (1 + K C_H2S (C_H2 of Ma / C_H2))²`. The surface's sulfur follows the ratio of dissolved hydrogen sulfide to dissolved hydrogen (the form of Van Parys and Froment's thiophene and benzothiophene equations), so pressure acts through the dissolved hydrogen alone. `K` is the earlier constant taken at Ma's dissolved hydrogen, so Ma's rows hold as before. The order 0.25 is a fit on the pressure row; 0.45 belonged with the earlier hydrogen sulfide term.
 
 | Form | Ten points, factor | 5, 10, 20, 30 MPa (paper 650, 480, 300, 275) | 345, 365, 390 °C (paper 2900, 1100, 200) | All sixteen points, factor |
 |---|---|---|---|---|
-| The law: `C_H2^0.45 / (1 + K C_H2S)²` | 1.21 | 652, 503, 506, 594 | 2410, 892, 141 | 1.35 |
-| On the ratio of hydrogen sulfide to hydrogen (the form of Van Parys and Froment's thiophene equations), anchored on Ma | 1.60 | 552, 282, 126, 74 | 1575, 493, 59 | 1.96 |
-| The ratio form anchored at the pilot's own 10 MPa: pressure then acts through the dissolved hydrogen alone | 1.21 | 881, 503, 258, 164 | 2410, 892, 141 | 1.27 |
-| **In dissolved-concentration terms:** `C_H2^0.25 / (1 + K C_H2S (C_H2 of Ma / C_H2))²`, the order a fit on this row | 1.32 | 700, 501, 347, 274 | 2220, 824, 140 | 1.30 |
-| A fitted bridge between the two: `C_H2S (C_H2 of Ma / C_H2)^0.2` | 1.25 | 626, 428, 334, 319 | 2151, 759, 110 | 1.30 |
-| By route: hydrogen sulfide on the hydrogenation route at 0.5 of its constant on the direct route | 1.26 | 649, 439, 353, 356 | 2167, 765, 114 | 1.31 |
+| **The law** | 1.32 | 700, 501, 347, 274 | 2220, 824, 140 | 1.30 |
+| The earlier form | 1.21 | 652, 503, 506, 594 | 2410, 892, 141 | 1.35 |
+| The law with the order 0.45 | 1.60 | 552, 282, 126, 74 | 1575, 493, 59 | 1.96 |
+| The same anchored at the pilot's own 10 MPa | 1.21 | 881, 503, 258, 164 | 2410, 892, 141 | 1.27 |
+| The earlier form with a fitted bridge, `C_H2S (C_H2 of Ma / C_H2)^0.2` | 1.25 | 626, 428, 334, 319 | 2151, 759, 110 | 1.30 |
+| The earlier form by route: hydrogen sulfide on the hydrogenation route at 0.5 of its constant | 1.26 | 649, 439, 353, 356 | 2167, 765, 114 | 1.31 |
 | The same at 0.35 | 1.29 | 649, 419, 306, 284 | 2083, 723, 106 | 1.34 |
 | The same at 0 (the 1996 paper's structure) | 1.40 | 646, 369, 199, 134 | 1864, 621, 87 | 1.55 |
 | Vanrysselberghe and Froment 1996's hydrogen and hydrogen sulfide terms with the law's energy | 2.22 | 733, 175, 24, 6 | not meaningful | 4.86 |
 
-**The owner's remark (2026-12-11):** "The pressure basically changes the H2 solubility in hydrocarbon, your model should be based on liquid phase H2 concentration instead of pressure."
+What the switch moved, from two whole runs made before check 3d's coke term was added (`LAW_FORM=earlier` runs the earlier form):
 
-- The law's variables already are dissolved concentrations, from gas and liquid at equilibrium with Korsten and Hoffmann's solubilities, which are linear in pressure. On this oil at 370 °C: hydrogen 0.28, 0.55, 1.10, 1.65 kmol/m³ at 5, 10, 20, 30 MPa; hydrogen sulfide at the outlet 0.003, 0.005, 0.010, 0.016.
-- Read in those terms, the law's failure above 10 MPa is not in its hydrogen term. Its dissolved hydrogen sulfide doubles with the pressure too, and its squared term cancels the gain.
-- If the surface's sulfur follows the ratio of dissolved hydrogen sulfide to dissolved hydrogen (the form of the thiophene equations), pressure acts through the dissolved hydrogen alone. Anchored at 10 MPa that gives too strong an effect with the order 0.45 (881 to 164 mg/kg): 0.45 belongs with the other hydrogen sulfide term.
-- With the order 0.25 and the anchor on Ma's conditions, the row is 700, 501, 347, 274 against 650, 480, 300, 275. Ma's rows are met as before, by construction.
-- The whole law check run on that form (`LAW_FORM=conc`), against the law:
-
-| Result | The law | Concentration form | Measured |
+| Result | Earlier form | The law | Measured |
 |---|---|---|---|
 | Pilot, sixteen points, factor | 1.35 | 1.30 | n/a |
 | Pilot, the ten points at 10 MPa, factor | 1.21 | 1.32 | n/a |
-| Residue, twelve points at 9.8 MPa, factor (bound sulfur's constant) | 1.30 (0.0284) | 1.24 (0.0245) | n/a |
+| Residue, twelve points at 9.8 MPa, factor | 1.30 | 1.24 | n/a |
 | Diesel at 345 °C, 6 MPa, 18 wt% MoO3 | 208 mg/kg | 203 | n/a |
 | Chelated nickel recipe, temperature for 10 mg/kg | 331 °C | 330 °C | plant 335 to 355 °C |
 | Cobalt at 3, 6, 10 MPa | 578, 379, 306 mg/kg | 560, 402, 320 | n/a |
@@ -204,16 +204,15 @@ Two more lines of this check. The paper's own constants in one lump at equilibri
 | Standard residue catalyst, metals' end | 3520 h | 3480 h | n/a |
 | Designs A, B, C: metals' end; sulfur's end | 440, 1380, 2420 h; 800, 1500, 1600 h | 460, 1440, 2500 h; 900, 1500, 1100 h | n/a |
 
-- It is better on two measured sets and worse on one, and everything else moves by under 6 %, except design C's sulfur end. The plan takes it as the form to build (T13); this revision's other numbers stay on the law until package K0 switches the script.
-- What it rests on: the solubilities. They are a correlation linear in pressure whose range was not read. Two measurements of hydrogen in heavy oils would check it at 15 to 25 MPa (by their titles; not seen): Cai, Shaw and Chung 2001, Fuel 80, 1055, [doi 10.1016/S0016-2361(00)00171-X](https://doi.org/10.1016/S0016-2361(00)00171-X); Lal, Otto and Mather 1999, Fuel 78, 1437, [doi 10.1016/S0016-2361(99)00071-X](https://doi.org/10.1016/S0016-2361(99)00071-X).
+- The law is better on two measured sets and worse on one; other results moved by under 6 %, except design C's sulfur end.
+- **What it rests on: the solubilities.** The owner fetched two measurements (section 8.3). Dissolved hydrogen is proportional to pressure up to 24.8 MPa (Lal 1999, to 300 °C) and to 12 MPa (Cai 2001, to 380 °C; read on the page). Against the correlation the measurements are 0.98 to 1.17 for a light gas oil and an atmospheric residue at 330 to 380 °C, and 0.71 to 0.79 for a whole bitumen up to 300 °C. No measurement exists above 380 °C, nor at 12 to 25 MPa together with 330 °C or more.
 
 The other forms:
 
 - The 1996 paper's terms were measured at 513 to 573 K and 5 to 8 MPa. Carried to 643 K they make both routes first order in hydrogen, which is four to forty times too strong an effect of pressure. The last row is a test of those terms, not of the paper's model.
-- The route form rests on Egorova and Prins 2004 (read on the page): on nickel-molybdenum between 10 and 100 kPa of hydrogen sulfide the hydrogenation route's constant is 0.3 of the direct route's for dibenzothiophene and 0.5 for the dimethyl compound (derived). At 0.35 it gives the pressure row within 13 %.
-- It loses on the temperature row what it gains on the pressure row: on all sixteen points the forms tie, 1.30 to 1.35.
-- Ma's own rows speak against it. With 0.145 MPa of hydrogen sulfide added, nickel keeps 0.65 of its rate on dibenzothiophene, 0.51 on the 4-methyl and 0.52 on the 4,6-dimethyl compound (derived from his Table 4). The law gives 0.63 for each; the route form gives 0.65, 0.73 and 0.79, the wrong direction.
-- Of the forms that repair the row, the concentration form is the one Ma's rows do not speak against. Package K0 switches to it and fits the pairs' constants together on Ma, Nakamura, Egorova and the pilot.
+- The route form rests on Egorova and Prins 2004 (read on the page): on nickel-molybdenum between 10 and 100 kPa of hydrogen sulfide the hydrogenation route's constant is 0.3 of the direct route's for dibenzothiophene and 0.5 for the dimethyl compound (derived). It repairs the pressure row and loses on the temperature row what it gains there.
+- Ma's own rows speak against the route form. With 0.145 MPa of hydrogen sulfide added, nickel keeps 0.65 of its rate on dibenzothiophene, 0.51 on the 4-methyl and 0.52 on the 4,6-dimethyl compound (derived from his Table 4). The law gives 0.63 for each; the route form gives 0.65, 0.73 and 0.79, the wrong direction.
+- Package K0 fits the pairs' constants together on Ma, Nakamura, Egorova and the pilot.
 
 **Check 2: diesel, a prediction.** Medium crude `crude_pc05` to `crude_pc07`, 0.931 wt% sulfur, 1.67 h⁻¹, isothermal, fully wetted. The plant's pressure and gas rate are not printed: 6 MPa and 400 Nm³/m³ are picked at the top and the bottom of the read ranges for such units (3.1 to 6.2 MPa, 400 to 1100). Sulfur left, mg/kg, with three classes:
 
@@ -277,6 +276,17 @@ Neither picture meets both the plant's life and Newson's model. The one lump giv
 | One lump of 4.4 nm | never / 360 h, 17 g | never / 1300 h, 64 g |
 
 A's metals end 1.8 to 3.6 times sooner than B's in every row, and A's sulfur about twice sooner in the three rows that hold a small carrier. With the one lump no sulfur ends: at 2000 h A still removes 60 % and B 28 %.
+
+**Check 3d: hydrogen against coke.** The owner (2026-12-11): "Higher H2 pressure leads to less coking, check if your model says that." It did not: the law check's coke level followed the catalyst's surface and the feed's asphaltenes and resins only. Now the level also falls as the dissolved hydrogen to the power 0.5 and rises with temperature by 5 kcal/mol; it is 0.7 mg per m² at Matsushita's condition (380 °C, 12 MPa). The form and the temperature term are read (Toulhoat 2005, eq. 6 and Table 7: an equilibrium of asphaltene with coke and hydrogen, the level falling as a power of the hydrogen pressure); the power is not printed there and 0.5 is a fit. Designs A and B of (b) at 400 °C:
+
+| Hydrogen | A: coke level | A: sulfur removed at the start | A: metals' end, sulfur's end | B: coke level | B: sulfur removed at the start | B: metals' end, sulfur's end |
+|---|---|---|---|---|---|---|
+| 7 MPa | 20.6 wt% | 81 % | 360 h, 700 h | 12.8 wt% | 55 % | 1280 h, 1300 h |
+| 10 MPa | 17.3 | 84 % | 400, 800 | 10.7 | 58 % | 1340, 1400 |
+| 13.5 MPa | 14.9 | 86 % | 440, 800 | 9.2 | 60 % | 1380, 1400 |
+| 20 MPa | 12.2 | 88 % | 480, 800 | 7.6 | 63 % | 1420, 1500 |
+
+More hydrogen gives less coke, more removal and a somewhat longer life. The power is package K0's to read from a measurement (plan, section 11).
 
 **Check 3 against measured ageing** (the second set of papers; nothing is fitted on them). Newson's four cases at 375 °C:
 
@@ -430,6 +440,29 @@ What it changed:
 - **Fluorine and boron (Yao).** They stay fits. Read: from 3.5 to 7 wt% fluorine the surface falls from 171 to 99 m²/g, the acidity doubles at 5 wt% and collapses at 7, sulfur removal is best at 5 wt% (1.16 times the lowest content) and nitrogen removal falls throughout (0.92, 0.86).
 
 Not read: González-Cortés and others 2015 and Li and others 2015 (both open access; the page reader was refused).
+
+### 8.3 The fourth set
+
+Two papers on hydrogen solubility, fetched on 2026-12-11 after the law was put in dissolved-concentration terms. A subagent transcribed them; the main thread read Cai's Fig. 5, Table 1 and its statement on linearity on the pages.
+
+| # | Paper | What it gave | What it did not hold |
+|---|---|---|---|
+| 28 | Lal, Otto and Mather 1999, Fuel 78, 1437, [doi 10.1016/S0016-2361(99)00071-X](https://doi.org/10.1016/S0016-2361(99)00071-X) | Hydrogen in Athabasca bitumen at 50 to 300 °C up to 24.8 MPa: linear in pressure (the ratio to pressure moves by under 6 % from 2 to 25 MPa); a Henry's constant against temperature | Anything above 300 °C |
+| 29 | Cai, Shaw and Chung 2001, Fuel 80, 1055, [doi 10.1016/S0016-2361(00)00171-X](https://doi.org/10.1016/S0016-2361(00)00171-X) | Hydrogen in a light and a heavy gas oil, an atmospheric residue and vacuum bottoms at 80 to 380 °C up to 12 MPa: linear in pressure within the measurement's error; coefficients in mol per kg per MPa | A table of the raw points; reliable values for the two heaviest oils above 330 °C (they react) |
+
+Against Korsten and Hoffmann's correlation (derived by the subagent, by hand; the bitumen's density at 20 °C is taken from its specific gravity):
+
+| Oil, density at 20 °C | Measured over correlation |
+|---|---|
+| Light gas oil, 0.892 | 0.81 at 80 °C rising to 1.13 at 330 °C and 1.17 at 380 °C |
+| Atmospheric residue, 0.922 | 0.87 at 80 °C, 0.98 at 330 °C, 1.04 at 380 °C |
+| Heavy gas oil, 0.973 | 0.57 at 80 °C, 0.93 at 250 °C |
+| Vacuum bottoms, 1.05 | 1.01 to 1.19 at 130 to 250 °C |
+| Whole bitumen, 1.005 (Lal) | 0.71 to 0.88 at 50 to 300 °C |
+
+- The correlation's linearity holds as far as it was measured, to 25 MPa.
+- Its size is within 20 % for a gas oil and an atmospheric residue at reactor temperatures. On the heaviest oils the two papers disagree by 30 % with each other, and nothing was measured above 380 °C. The law check keeps the correlation; the plan's T5 names what K0 checks.
+- The correlation is extrapolated in density above about 0.97 g/cm³.
 
 ## 9. Sources
 

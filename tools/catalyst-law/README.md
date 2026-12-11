@@ -22,13 +22,13 @@ It prints, in this order:
 2. Check 1: Korsten and Hoffmann's pilot points, with nothing fitted; then other forms of the hydrogen and hydrogen sulfide terms scored on the same sixteen points (tests; the law does not change).
 3. Check 2: diesel desulfurisation depth against an industrial anchor, with two, three and four sulfur classes.
 4. Calibration 2: the bound sulfur of a residue on Alvarez and Ancheyta's points.
-5. Check 3 (it also prints the model against measured ageing, Tamm 1981 and Dautzenberg 1978, with nothing fitted on it): catalyst life: Newson's cases (three numbers fitted at the start of a run, the metals' free share on the one measured life; his one-lump picture beside it), four designs on the heavy crude's vacuum residue, the order's sensitivity to the metals' carriers.
+5. Check 3 (it also prints the model against measured ageing, Tamm 1981 and Dautzenberg 1978, with nothing fitted on it): catalyst life: Newson's cases (three numbers fitted at the start of a run, the metals' free share on the one measured life; his one-lump picture beside it), four designs on the heavy crude's vacuum residue, the order's sensitivity to the metals' carriers, and coke level and life against hydrogen.
 6. Check 4: Stangeland's hydrocracking kernel on the twelve cuts, once through and as Mohanty's plant with recycle; hydrogen taken from the cuts' formulas; (c) the kernel's parameters fitted on read product splits of three acid supports.
 7. Check 5: particle size against effectiveness and pressure drop.
 8. Check 6: pilot against commercial bed heights at one space velocity: mass fluxes, pressure drop, liquid saturation, wetting.
 9. Check 7: composition (`CATALYST_COMPOSITION_PLAN.md`): sweeps of loading, promoter ratio, metal pair, preparation, phosphorus and the support's pore diameter, and read recipes against the diesel anchor.
 
-A quick run of the sulfur law only (calibration 1, checks 1 and 2; under a minute): `LAW_STOP=2 node tools/catalyst-law/law.mjs`. A whole run on another form of the hydrogen and hydrogen sulfide terms: `LAW_FORM=conc node tools/catalyst-law/law.mjs` (the plan's T13; `ratio`, `ratio10`, `blend`, `route`, `froment` are the other tests; `LAW_ORDER` sets the hydrogen order).
+A quick run of the sulfur law only (calibration 1, checks 1 and 2; under a minute): `LAW_STOP=2 node tools/catalyst-law/law.mjs`. A whole run on another form of the hydrogen and hydrogen sulfide terms: `LAW_FORM=earlier node tools/catalyst-law/law.mjs` (the law before the plan's T13; `ratio45`, `ratio10`, `blend`, `route`, `froment` are the other tests).
 
 It throws if a kernel's shares do not sum to one or one of them is negative, if the products' mass is not the feed's plus the hydrogen, if deposit and coke exceed a pellet's pore volume, or if the fit on Newson's start does not close.
 
@@ -39,3 +39,4 @@ It throws if a kernel's shares do not sum to one or one of them is negative, if 
 - 2026-12-11: composition laws (finished texture from the support and the oxides, the layer cap, the pair's functions, phosphorus, a chelated preparation), checks 7 and 4c, and check 3 against measured ageing, after the owner's second set of papers.
 - 2026-12-11: check 1's tests of other hydrogen and hydrogen sulfide forms (Vanrysselberghe and Froment 1996; Egorova and Prins 2004), calibration 1's test on Ma's rows with hydrogen sulfide added, the quick run.
 - 2026-12-11: the form in dissolved-concentration terms (`conc`) after the owner's remark on hydrogen solubility; `LAW_FORM` and `LAW_ORDER` for a whole run on a test form.
+- 2026-12-11: the owner's decisions. The sulfur law is now the form in dissolved-concentration terms (order 0.25 in dissolved hydrogen, hydrogen sulfide on its ratio to hydrogen); the earlier form is the test `earlier`. The coke level falls with the dissolved hydrogen and rises with temperature (check 3d).

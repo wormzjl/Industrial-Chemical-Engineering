@@ -25,6 +25,8 @@ Tool: [`tools/catalyst-law/`](../../tools/catalyst-law/README.md) (the law check
 - 2026-12-11: "not enough details on the catalyst composition", then "how do they affect the reaction kinetics?" and "what else need downloading?". Twelve more papers arrived the same day, then four more (three of the review's list and the fluorine and boron paper).
 - 2026-12-11: "Catalyst from different vendor or prepared by different research groups will deviate from each other, but do you think you can arrive at a model that will at least gives something reasonable?" Answered: yes, within about a factor 2 in rate (about 20 K), the spread the papers show between vendors.
 - 2026-12-11: "The pressure basically changes the H2 solubility in hydrocarbon, your model should be based on liquid phase H2 concentration instead of pressure".
+- 2026-12-11, on switching the law check and the documents to the concentration form: "Yes, switch now". Two papers on hydrogen solubility arrived with it (Lal 1999, Cai 2001).
+- 2026-12-11: "Higher H2 pressure leads to less coking, check if your model says that". It did not: the law check's coke level followed the surface and the feed only.
 
 ## History
 
