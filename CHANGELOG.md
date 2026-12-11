@@ -15,6 +15,10 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 
 ## [Unreleased]
 
+### Changed
+
+- Boiler finish: a fuel-fired shell boiler's burner is drawn as a monoblock burner: a cast fan housing with rounded edges in red enamel (`Mesh.Material.BURNER_CASING`, never painted; it was a box in the heaters' striped register sprite), a round air inlet with its guard on the face away from the boiler, the fan motor on its flank, the blast tube bolted to the door. Sign plates keep clear of the parts a design names (`ProcessUnit.signClear`): the hot-surface sign stands under the burner's inlet, or on the door above a small burner (`fe6987dfd`; `2026-12-12-boiler-finish`).
+
 ## [0.43.2] - 2026-12-12
 
 ### Added
