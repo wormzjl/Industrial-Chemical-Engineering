@@ -6,7 +6,7 @@ them out, and their notes still said "no failure in 17 lanes":
 - `everyNozzleNeckAtItsLargestStandsClear`
 - `aColumnNozzleTakesTheLargestPipeItsPlaceClears`
 
-Status: in progress since 2026-12-11, branch `claude/nozzle-neck-tests` from `main` at `58c15db6c`. Not merged.
+Status: merged into main as 0.43.2 on 2026-12-12 with three other batches (final lane passed at `3d3c23022`), branch `claude/nozzle-neck-tests` from `main` at `58c15db6c` (0.43.1), through `claude/four-batch-merge`.
 
 ## Expected behaviour and what the code did
 
@@ -136,3 +136,4 @@ Logs in `tmp/nozzle-tests/` (not tracked).
 - 2026-12-11: selected tests green at `8f944b1f3` (3259 + 53 + 444, 0 failures); both methods pass by name.
 - 2026-12-11: final lane passed at `3d3c23022` in the four-batch merge (tests 2998 passed, GameTests 190 of 190, campaign
   cold 16 of 18, bundled 14 of 14, coking 30 of 36 clean, the same held seeds and counters as the last stored lane).
+- 2026-12-12: merged into main as 0.43.2 (owner's choice) with the heater ring header, boiler one pressure, nozzle neck gates and minor tasks batches.

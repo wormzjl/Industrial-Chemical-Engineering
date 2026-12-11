@@ -15,6 +15,8 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 
 ## [Unreleased]
 
+## [0.43.2] - 2026-12-12
+
 ### Added
 
 - Minor tasks: a fired boiler sounds its burners and draught fan by its firing (a coal-fired one the batch still's fire) and drives the fired heaters' stack effects (a gas-fired one shows only heat shimmer); a boiler's and a cooling tower's ports carry marks with labels ("Feedwater in", "Warm water in") on the placement preview and with the pipe tool (`UtilityPlantPorts`); the test world's monitoring station cables every unit with a data socket (38 sockets, was 21); the test world's paint is a cooler silver, #C9CBCA (was #E4E4DA), in a newly made world. Answered with no change: a steady tower shows no plume in the test world's plains air (exhaust 29.3 °C, 96.8 % saturated, its mixing line stays 0.82 g/kg short of saturation); no crash path found for a column without water in its package (`81b2a7923`, `5cadec0f4`; `2026-12-11-minor-tasks`).

@@ -3,7 +3,7 @@
 The owner's report: the burners' fuel ring under a vertical cylindrical heater drew as flat, twisted strips with a thin line
 under them. The fix is in the mesh kit's torus, which every drawn bend uses.
 
-Status: in progress since 2026-12-11, branch `claude/heater-ring-header` from `main` at `58c15db6c` (0.43.1).
+Status: merged into main as 0.43.2 on 2026-12-12 with three other batches (final lane passed at `3d3c23022`), branch `claude/heater-ring-header` from `main` at `58c15db6c` (0.43.1), through `claude/four-batch-merge`.
 
 ## Expected behaviour and what the code did
 
@@ -49,6 +49,7 @@ Status: in progress since 2026-12-11, branch `claude/heater-ring-header` from `m
   layout revisions and table (`4ea46a926`), fuel nozzle on the drawn ring (`d4ba23498`); selected tests all passed.
 - 2026-12-11: final lane passed at `3d3c23022` in the four-batch merge (tests 2998 passed, GameTests 190 of 190, campaign
   cold 16 of 18, bundled 14 of 14, coking 30 of 36 clean, the same held seeds and counters as the last stored lane).
+- 2026-12-12: merged into main as 0.43.2 (owner's choice) with the heater ring header, boiler one pressure, nozzle neck gates and minor tasks batches.
 
 ## Open items
 

@@ -14,9 +14,7 @@ The owner's list of seven minor tasks after 0.43.1, sorted and done or answered 
 methane) and one induced-draft tower of three 12 m cells; no grate, fluidized-bed or kettle boiler. Items 1, 2 and 4 cover
 every shell boiler heater; the other boiler kinds are not touched.
 
-Status: In progress since 2026-12-11, branch `claude/gifted-cerf-ab08bf` from `main` at `58c15db6c` (0.43.1). Not merged,
-not pushed, no merge preparation (owner's word needed). Class: DEFECT and small features; no saved format, schema or layout
-change; no physics change.
+Status: merged into main as 0.43.2 on 2026-12-12 with three other batches (final lane passed at `3d3c23022`), branch `claude/gifted-cerf-ab08bf` from `main` at `58c15db6c` (0.43.1), through `claude/four-batch-merge`. Class: DEFECT and small features; no saved format, schema or layout change; no physics change.
 
 ## Answers and changes, by item
 
@@ -131,6 +129,7 @@ bypassed exchanger's connections (`ConnectionMarkers`), on the placement ghost a
   items 1, 2, 3, 4 and 6 (`81b2a7923`); selected tests green and the control-yard GameTests 15 of 15.
 - 2026-12-11: final lane passed at `3d3c23022` in the four-batch merge (tests 2998 passed, GameTests 190 of 190, campaign
   cold 16 of 18, bundled 14 of 14, coking 30 of 36 clean, the same held seeds and counters as the last stored lane).
+- 2026-12-12: merged into main as 0.43.2 (owner's choice) with the heater ring header, boiler one pressure, nozzle neck gates and minor tasks batches.
 
 ## Decisions (mine, open to the owner's veto)
 
