@@ -8,7 +8,7 @@ Keep the paths below stable: `build.gradle` applies `tools/development.gradle` w
 
 | Folder | Purpose | Batch | Status |
 |---|---|---|---|
-| [catalyst-law/](catalyst-law/README.md) | The planned catalyst and trickle-bed laws run on the bundled cuts against read papers' points: sulfur classes, desulfurisation depth, catalyst life by pore size, the hydrocracking kernel with hydrogen by formula, particle size, scale, composition | `2026-12-11-catalyst-trickle-bed` | In use since 2026-12-11 (design check; no fixture yet) |
+| [catalyst-law/](catalyst-law/README.md) | The planned catalyst and trickle-bed laws run on the bundled cuts against read papers' points: sulfur classes, desulfurisation depth, the coke level on measured levels, catalyst life by pore size, the hydrocracking kernel with hydrogen by formula, particle size, scale, composition | `2026-12-11-catalyst-trickle-bed` | In use since 2026-12-11 (design check; no fixture yet) |
 | [control-bench/](control-bench/README.md) | Control system bench: cadence CPU, allocation and bytes sent, heap, console page and display wall draw counts | `2026-12-01-control-system` | In use since 2026-12-03 (server phases and draw counts measured; timed pairs and the client run wait) |
 | [safety-signs/](safety-signs/README.md) | Draws the six safety sign plate sprites (simplified ISO 7010 forms) | `2026-12-01-equipment-visual-refinements` | In use since 2026-12-01 |
 | [crude-unit-sample/](crude-unit-sample/README.md) | Writes the simulator's bundled "Crude unit (CDU)" example with separate furnace connections | `2026-11-24-test-world-desalter`, `2026-12-10-test-world-utilities` | In use since 2026-11-24 |

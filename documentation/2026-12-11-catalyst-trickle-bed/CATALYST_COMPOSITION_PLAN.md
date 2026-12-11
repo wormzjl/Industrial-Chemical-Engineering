@@ -15,7 +15,7 @@ Marks: **read** (seen on the paper, patent or page named), **derived** (arithmet
    - Preparation: chelated in place of standard leaves 9 mg/kg in place of 203.
    - Phosphorus on a standard catalyst: 2 and 4 wt% P2O5 leave 103 and 59 mg/kg; 6 wt% is past the best and leaves 76.
    - Whole recipes as read: the nickel-molybdenum of 1994 reaches 10 mg/kg at 384 °C. A modern nickel-molybdenum-phosphorus reaches it at 359 °C if made standard and 330 °C if chelated, its cobalt twin at 376 and 344 °C; the patent's preparation was not read. A plant reports 8 to 14 mg/kg at 335 to 355 °C on a catalyst it does not state: between the two preparations.
-   - Pore size of the support, at one pore volume: diesel does not care from 6 to 10 nm, then loses sites (14 nm: 231 mg/kg; 30 nm: 735). A residue wants 10 to 14 nm for its sulfur and 10 nm or more for its metals: 6 nm removes 26 % of the metals, 8 nm 76 % and 10 nm 98 %.
+   - Pore size of the support, at one pore volume: diesel does not care from 6 to 10 nm, then loses sites (14 nm: 231 mg/kg; 30 nm: 735). A residue wants 10 to 14 nm for its sulfur and 10 nm or more for its metals: 6 nm removes 26 % of the metals, 8 nm 75 % and 10 nm 99 %.
    - Acid support, read at 60 to 65 % conversion: an amorphous silica-alumina gives 89 % middle distillate, 50 % zeolite Y 63 %, 50 % zeolite beta 33 %; the zeolites run 10 to 35 K lower. The kernel gives 81, 62 and 40 %.
 4. **What rests on what.** The loading law, the layer capacity, the best promoter ratio, nickel against cobalt, the chelated factors, phosphorus, activity against zeolite share, the product splits and nitrogen on the acid sites are read numbers with a fit through them. The share of each sulfur class by route is a fit that the reads bracket widely. Boron, fluorine, supports other than alumina and the noble metals' level are fits on trends. Read but not yet in the law: nitrogen's inhibition of the sulfur reactions (section 9).
 5. **What the shop shows.** The player sets the six parts; the shop shows what follows before any catalyst is made: finished surface area, pore volume and pore diameter, how full the layer is, sites and the strength of each function against the reference, acid sites, bulk density, the sulfur needed to activate an item, and warnings (section 5).
@@ -176,7 +176,7 @@ What follows for a player:
 | Wear | What in the recipe sets it | Reads |
 |---|---|---|
 | Coke | Its level is per mass of catalyst (17.5 g per 100 g at 380 °C and 12 MPa on the reference catalyst) and follows the square root of the finished surface, a weak hydrogenation function (up to 1.6 times with none; no gain above the reference), and a feed term that saturates in the asphaltenes; it falls as the dissolved hydrogen to the power 0.5 and rises with temperature (fitted on eleven measured levels: review, calibration 3). Acid sites are not in the law check yet | About 10 wt% carbon on a spent distillate hydrocracking catalyst, 3.4 wt% after regeneration. In Newson's model 7 % coke in place of 10 % gives 950 h in place of 650 h |
-| Nickel and vanadium deposits | Capacity follows pore volume and pore diameter; life follows how deep the metals reach, so particle size, pore size and activity (review check 3) | A demetallation catalyst of 0.9 to 1.5 cm³/g held 116 wt% of its mass by day 45 and can hold 150 to 200 %; one with 17 % macropores kept its activity where one with 3.7 % lost it faster (US 4,549,957). A catalyst with macropores holds up to 100 g per 100 g, a one-mode desulfurisation catalyst 10 (Toulhoat 2005). The deposit's mean over its peak is 0.20 on a 1.6 mm extrudate and 0.38 on a 0.8 mm one (Tamm 1981); the model gives 0.26 and 0.37 |
+| Nickel and vanadium deposits | Capacity follows pore volume and pore diameter; life follows how deep the metals reach, so particle size, pore size and activity (review check 3) | A demetallation catalyst of 0.9 to 1.5 cm³/g held 116 wt% of its mass by day 45 and can hold 150 to 200 %; one with 17 % macropores kept its activity where one with 3.7 % lost it faster (US 4,549,957). A catalyst with macropores holds up to 100 g per 100 g, a one-mode desulfurisation catalyst 10 (Toulhoat 2005). The deposit's mean over its peak is 0.20 on a 1.6 mm extrudate and 0.38 on a 0.8 mm one (Tamm 1981); the model gives 0.17 and 0.27 |
 | Nitrogen on acid sites | 3.8 | Reverses in tens of hours |
 | Loss of the chelated phase | A burn | 3.6 |
 | Sintering | The phase's limit temperature | Review section 4 |
@@ -276,12 +276,12 @@ The patent's preparation was not read, so its two recipes run both ways. The pla
 
 | Support | Finished | Layer full | Diesel | Residue: sulfur, metals removed |
 |---|---|---|---|---|
-| 6 nm, 500 m²/g | 390 m²/g, 5.5 nm | 46 % | 205 mg/kg | 84 %, 26 % |
-| 8 nm, 375 | 292, 7.4 | 61 % | 203 | 96 %, 76 % |
-| 10 nm, 300 | 234, 9.2 | 77 % | 203 | 98 %, 98 % |
+| 6 nm, 500 m²/g | 390 m²/g, 5.5 nm | 46 % | 205 mg/kg | 88 %, 26 % |
+| 8 nm, 375 | 292, 7.4 | 61 % | 203 | 97 %, 75 % |
+| 10 nm, 300 | 234, 9.2 | 77 % | 203 | 98 %, 99 % |
 | 14 nm, 214 | 167, 12.9 | 107 % | 231 | 98 %, 100 % |
-| 20 nm, 150 | 117, 18.5 | 153 % | 423 | 95 %, 100 % |
-| 30 nm, 100 | 78, 27.7 | 230 % | 735 | 89 %, 100 % |
+| 20 nm, 150 | 117, 18.5 | 153 % | 423 | 96 %, 100 % |
+| 30 nm, 100 | 78, 27.7 | 230 % | 735 | 90 %, 100 % |
 
 The same loading that sits well on a fine-pored support overfills a wide-pored one: a wide-pore residue catalyst carries little metal for that reason, as the read demetallation catalysts do (4 wt% MoO3). The metals' removal here is at the start of a run; the life behind it is review check 3.
 
