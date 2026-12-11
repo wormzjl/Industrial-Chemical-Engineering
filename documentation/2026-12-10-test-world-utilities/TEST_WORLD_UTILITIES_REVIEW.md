@@ -289,14 +289,15 @@ took 3 387 ticks, 677 s of process time.
 
 ### Tower loop
 
-- The basin filled from t=314 at up to 684 kg/s on the 0.2 m makeup line (21.8 m/s). The makeup's plan stood at
-  10 555 kg/s in the first cycle: the plan has no cap (WP1), and the line sets the flow.
+- The basin filled from t=314 at up to 684 kg/s on the 0.2 m makeup line (21.8 m/s), read from the basin's gains (82 m³
+  a report). The log's `makeup_kg_s` is `TowerCut.Run.makeup`: the plan the last decision set (`TowerControls.decide`),
+  0 while the GIVE account is held. It stood at 10 555 kg/s at t=914, since the plan has no cap (WP1) and the line sets
+  the flow. It read 0.00 at t=1 514 to 2 714, while the basin filled from what GIVE held.
 - The circulation pump started at 90 % of the basin's level (t=3 314). The basin stood at its level from t=3 914.
 - Over the hold, the circulation ran 725.8 to 726.2 kg/s against 723.8. The spray returned at 308.06 to 308.98 K, and the
   fill's outlet stayed at 298.15 K with the fans at 0.79 to 0.84 of their power.
 - The tower's duty, 30.6 to 33.4 MW, is the world's condenser duty: it booked 33.3 MW (solved 32.9 MW) at every report.
-  That is the world column's own condenser; the sheet's is 25.95 MW. The loop closes: 726 kg/s × 4.18 kJ/kg K × 10.83 K
-  = 32.9 MW.
+  The loop closes: 726 kg/s × 4.18 kJ/kg K × 10.83 K = 32.9 MW. The sheet sized the loop on 25.95 MW (see the findings).
 - The makeup, 11.0 to 12.1 kg/s, is the evaporation. The blowdown stays at 0: the basin's dissolved solids rise from
   191.5 to 213.7 mg/kg, 0.75 mg/kg a report. At 12 kg/s of makeup carrying 220 mg/kg into 384 t, that is 0.0069 mg/kg
   per second of process time, as measured. The blowdown's set lies hours of process time away.
@@ -340,15 +341,15 @@ The boilers' column reads pressure, then the pressure's offset from the 1 020 kP
 
 ### The boilers' log lines
 
-The log's `steam_kg_s` and `feed_kg_s` are one cycle's, 20 s of process time, sampled at the same phase every report (600
-ticks are six cycles of 100). So B-102 reads 3.861 kg/s of steam and no feed for 25 reports while its level holds. The
-feed reaches the drum in uneven parts as the feed island books it. The averages close the balance. Hardness enters only
-with the feed (110 mg/kg), no blowdown runs, and the scale is counted. Over t=15 371 to 24 955:
+The log's `steam_kg_s`, `feed_kg_s` and `firing_kW` are one cycle's (20 s of process time). The report reads every
+sixth cycle (600 ticks are six cycles of 100), always at the same phase. The cycles ran through the hold: the hardness
+and the scale rose at every report. The averages close the balance. Hardness enters only with the feed (110 mg/kg), no
+blowdown runs, and the scale is counted. Over t=15 371 to 24 955:
 - B-101's hardness rose 1.54 mg/kg a report: 3.58 kg/s of feed.
 - B-102's rose 1.03 mg/kg a report: 2.38 kg/s of feed.
 
-Their sum, 5.96 kg/s, is the column's steam, 1 190.55 kmol/h = 5.958 kg/s. `Rig.held` reads the cycles' pressure and
-level, which move every cycle: the hardness and scale rise at every report, so the cycles ran through the hold.
+Their sum, 5.96 kg/s, is the column's steam, 1 190.55 kmol/h = 5.958 kg/s. What the sampled cycles show is the first
+finding below.
 
 ### Column
 
@@ -356,12 +357,24 @@ level, which move every cycle: the hardness and scale rise at every report, so t
   delivery, 425.02 K, throttled by the column's valve. The sizing reads 417.45 K at 270.7 kPa. The last run took the
   generator's 533.15 K at 5 bar. No reading of its column inlet is stored.
 - **First solves:** DONE at t=11 178 (last run 5 713). Every report from t=11 777 is on a solved table.
-- The bottoms leave at 569.6 K (`BOTTOMS0`). The sizing's run of the world sheet reads 559.49 K. No world reading of the
-  last run is stored to compare. On the bundled sample, the saturated steam leaves the bottoms 4.7 K colder (D9).
+- The bottoms leave at 569.6 K (`BOTTOMS0`), against 559.49 K in the sizing's run of the world sheet (see the findings).
+  No world reading of the last run is stored to compare. On the bundled sample, the saturated steam leaves the bottoms
+  4.7 K colder (D9).
 - Condenser 33.3 MW booked; pumparounds 13.09, 21.01 and 13.24 MW; heaters 41.2 and 39.9 MW (convection and radiant).
 
 ### Findings (no change made)
 
+- **The boilers' sampled cycles do not balance.** At the sampled phase, for 25 reports: B-101 reads 3.712 kg/s of steam
+  against 3.194 kg/s of feed, B-102 3.861 against 0, both at a level that holds to 0.01 m³. B-102's sampled firing, 1.8 MW,
+  is far under the 5.5 MW its average 2.38 kg/s needs. So feed, steam and firing swing between the cycles in a period the
+  report cannot see. Candidates, neither checked: the feed reaches the drum in uneven parts as its island books it, or the
+  level and firing loops hunt (WP1 removed `FEED_BOUND`; step 7 of `BoilerOperation.cycle` records an earlier alternation
+  between the clamps). The diagnosis needs the boilers' lines at every cycle over one report: proposed, not run. The
+  hold's bounds on pressure and level held at every report.
+- **The world's condenser books 33.3 MW, where the sheet sized the loop on 25.95 MW.** The tower holds the fill's outlet
+  at 298.15 K with its fans at 0.84 and the circulation at its design. The world column's own solve sets that duty. Not
+  explained here.
+- **The world's bottoms leave at 569.6 K, where the sizing's run of the world sheet reads 559.49 K.** Not explained here.
 - **The column's steam valve reads 3.972 kg/s**, exactly 2/3 of the 5.958 kg/s the column takes and the boilers feed on
   average (measured). Read from `plant.world.view(valve).massFlow()`. The mechanism is not checked. A player reading that
   valve would see 2/3 of its flow.
@@ -444,12 +457,12 @@ level, which move every cycle: the hardness and scale rise at every report, so t
   - `ProcessUnitTest.everyNozzleLeavesAFreeBlockForItsPipe` fails on a 1 400 kW MOTOR ("max axis 0: 2") and stops there,
     before the shell boilers. A probe ran its checks on every shell boiler size, heater and heading (168 shapes): none
     fails.
-  - Neither failing kind's build calls `ShellBoilerDesign` (read), so both failures are older than D12. No run on the
-    tree before D12 confirms it. The free-block test's pipe-block check is what `everyNozzleFacesACellOutsideItsUnit`
+  - In `science/equipment`, only `ShellBoilerDesign.java` changed since main (`f6b305ab7`), and `ProcessUnitTest` did not.
+    So both failures stand on code unchanged since main. The free-block test's pipe-block check is what `everyNozzleFacesACellOutsideItsUnit`
     keeps in the lane for every kind.
 - The drawings of `SHELL_BOILER_LARGEST_FUEL` and `SHELL_BOILER_FUEL_VALVES` (`tools/equipment-drawings/update.ps1 -Only`,
-  at `27164dec6`): the fuel train leaves the burner's −x flank and its flange stands past the shell's −x face; nothing
-  clips.
+  at `27164dec6`; the 3.8 m scene's iso, +X, −Z and +Y views read). The fuel train leaves the burner's −x flank before the
+  door, at the line's height, and its flange stands past the shell's −x face. Nothing clips.
 - `review-operation` with the hold and `review-control-yard`: one run each on `27164dec6`, both 15 of 15 passed. The runs
   before them stopped at the build (D12) and at the settle step (the drawn joins): each was read from its log.
 
@@ -462,3 +475,9 @@ level, which move every cycle: the hardness and scale rise at every report, so t
   running column's steam station.
 - The desalter's BRINE overdraw at the server's stop after a long run: a diagnosis, from a held run's stop.
 - `select` reports the hold-fuzz campaign due (`PhysicalFluidTopology` changed): the final lane's.
+- `everyNozzleFacesACellOutsideItsUnit` rasters 808 shapes in `equipmentGates`. The same check in
+  `ProcessUnitTest.everyNozzleLeavesAFreeBlockForItsPipe` is left out of the lane for cost: merge prep weighs it against
+  the lane's ceiling.
+- The two left-out `ProcessUnitTest` methods that fail on code unchanged since main: STIRRED_REACTOR 3.2 m's and
+  GRATE_BOILER 6.5 to 10.5 m's necks, and a 1 400 kW MOTOR's frame.
+- The boilers' cycles at every cycle over one report (the first finding).
