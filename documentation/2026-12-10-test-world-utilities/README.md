@@ -94,6 +94,13 @@ limited").
   - the world's condenser and bottoms against the sheet;
   - the desalter's BRINE overdraw at the stop.
   It then reruns the hold.
+- 2026-12-11: D14 (WP2, `c2d9e6bfd`): `ControlConstraints.standing` held the column's steam valve open behind the two
+  boiler port valves' 8.17 kg/s sum whenever its target was above 4.083 kg/s. That caused the boilers' unbalanced cycles
+  and the valve reading 2/3 of its flow.
+- 2026-12-11: D15, decided by the main thread. The circulation pump's CAVITATION is the world's Gülich inception rule:
+  sigma 3.71 is under 4, with NPSH available 8.17 m against an NPSH3 of 2.20 m. No dissolved air is involved. The test
+  world's pump gets a flooded suction (its eye below the basin's water, aiming for sigma ≥ 4.5), as a real tower pump
+  has; no rule changes. Follow-up: the sheet passes HI's 1 m margin while the world shows CAVITATION below 4 × NPSH3.
 - 2026-12-10: AGENTS.md audit at the owner's request. `COLLABORATION.md` and `rules/physics.md` were read late, the
   choices above were first taken as "open to veto" instead of offered as options, and the index status was stale (fixed
   `7ea5e309d`). The briefs file was not written to `research/`: the worktree hook blocks writes to the main checkout.
