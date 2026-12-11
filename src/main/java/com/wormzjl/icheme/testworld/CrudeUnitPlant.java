@@ -257,6 +257,12 @@ public final class CrudeUnitPlant {
      * The extent of {@code shape}'s cells and nozzle pipe blocks, {min x, max x, min y, max y, min z, max z}, from its origin;
      * a shape that rasterizes no cells spans its size from the origin.
      */
+    /** Shape {@code shape}'s port for its nozzle of role {@code role}, its cell from the shape's origin. */
+    static ShapeRasterizer.Port shapePort(EquipmentShape shape, Role role) {
+        for (var p : ShapeRasterizer.ports(shape)) if (shape.nozzles().get(p.nozzle()).role() == role) return p;
+        throw new IllegalStateException("No " + role + " on the " + shape.kind());
+    }
+
     public static int[] extent(EquipmentShape shape) {
         int[] e = {Integer.MAX_VALUE, Integer.MIN_VALUE, Integer.MAX_VALUE, Integer.MIN_VALUE, Integer.MAX_VALUE, Integer.MIN_VALUE};
         var layout = ShapeRasterizer.layout(shape);
@@ -1197,8 +1203,20 @@ public final class CrudeUnitPlant {
         for (int k = 0; k < u.boilersAt().size(); k++)
             boilersAt.add(new BlockPos(column[1] + 2 * gap - bx[0] + k * (bx[1] - bx[0] + 1 + 2 * gap), 0, column[5] - bx[5]));
         var tx = extent(u.tower());
-        var towerAt = new BlockPos(Math.min(drumAt.getX() + r[0], first.getX() + e[0]) - gap - tx[1], 0, drumAt.getZ() + r[4] - tx[4]);
         var px = extent(u.pump());
+        // D15 (batch 2026-12-10-test-world-utilities): the circulation pump's suction is flooded, as a real circulating pump's.
+        // The tower stands on a plinth so its basin outlet is level with the pump's suction: a straight, level suction line,
+        // and the pump's eye under the basin's lowest operating water (its level-low share of the level). The sized pump's eye
+        // stands 4.5 m up, so the tower stands 4 m up; on the floor the eye stood 3.5 m over the water, and the pump read
+        // CAVITATION at a sigma of 3.71 (5.53 raised).
+        var outlet = shapePort(u.tower(), Role.COLD_WATER_OUTLET);
+        var suction = shapePort(u.pump(), Role.SUCTION);
+        int raise = suction.cell().y() + suction.dy() - outlet.cell().y() - outlet.dy();
+        double eye = suction.cell().y() + .5, lowest = raise + com.wormzjl.icheme.science.fluid.network.BoilerLaws.LEVEL_LOW_SHARE
+                * com.wormzjl.icheme.science.fluid.network.CoolingTower.BASIN_DEPTH;
+        if (raise < 0 || eye >= lowest)
+            throw new IllegalStateException("The circulation pump's eye at " + eye + " m is not under the basin's lowest operating water at " + lowest + " m");
+        var towerAt = new BlockPos(Math.min(drumAt.getX() + r[0], first.getX() + e[0]) - gap - tx[1], raise, drumAt.getZ() + r[4] - tx[4]);
         var pumpAt = new BlockPos(towerAt.getX() + (tx[0] + tx[1]) / 2 - (px[0] + px[1]) / 2, 0, towerAt.getZ() + tx[5] + gap - px[4]);
         var utilities = new Utilities(u.boiler(), boilersAt, u.feedwaterBore(), u.fuelBore(), u.tower(), towerAt, u.pump(), pumpAt, u.circulation(), u.condenserWater(),
                 u.makeupBore(), u.blowdownBore(), u.boilerBlowdownBore());
@@ -1206,7 +1224,7 @@ public final class CrudeUnitPlant {
         northEdge = Math.min(northEdge, towerAt.getZ() + tx[4] - 16);
         east = Math.max(east, boilersAt.getLast().getX() + bx[1] + 12);
         south = Math.max(south, pumpAt.getZ() + px[5]);
-        top = Math.max(top, Math.max(bx[3], tx[3]) + 8);
+        top = Math.max(top, Math.max(bx[3], raise + tx[3]) + 8);
         var layout = new Layout(condensers, List.of(), drumAt, dd, dl, support, refluxAt, pumps, coolers, null, Layout.REVIEW.corner(),
                 new BlockPos(west - 12, 0, northEdge), new BlockPos(east, top, south + 16));
         var bores = new LinkedHashMap<>(s.bores());
@@ -1399,7 +1417,8 @@ public final class CrudeUnitPlant {
                 if (preheat == null || !options.motors() || input.steamFeeds().size() != 1)
                     throw new IllegalStateException("The utilities serve a sized crude unit with motors on FE and one steam line");
                 for (var at : utilities.boilersAt()) boilers.add(plant.place(utilities.boiler(), at.getX(), 0, at.getZ()));
-                tower = plant.place(utilities.tower(), utilities.towerAt().getX(), 0, utilities.towerAt().getZ());
+                tower = plant.place(utilities.tower(), utilities.towerAt().getX(), utilities.towerAt().getY(), utilities.towerAt().getZ());
+                plant.plinth(tower);
                 cwPump = plant.place(utilities.pump(), utilities.pumpAt().getX(), 0, utilities.pumpAt().getZ());
             }
             // A motor on FE beyond each pump's coupling (stage 5), before the lines, which go round it; the circulation pump's
