@@ -1,0 +1,264 @@
+# Designed catalysts and the trickle-bed reactor: design plan
+
+Batch `2026-12-11-catalyst-trickle-bed`, 2026-12-11, revision 1. A design for the owner to judge; no code is written. The research and the law check it rests on: [CATALYST_REACTOR_REVIEW.md](CATALYST_REACTOR_REVIEW.md). The goal of the batch: a working hydrotreating and hydrocracking reactor.
+
+## 1. Summary
+
+1. **Two systems.** A catalyst is designed and made in a catalyst shop and is an item of 100 kg that carries its design and its wear. A trickle-bed reactor is designed in the process simulator, sent to the constructor, built, loaded with catalyst by zone, and runs as a unit cut off the fluid islands.
+2. **How a design becomes behaviour.** Published kinetics of a reference catalyst give the rate per active site. The design gives the number of sites (surface area, loading up to the monolayer, promoter), the share of the pellet that works (effectiveness factor from particle size, shape, pore size and the reacting molecule's size), and the bed's hydraulics. Deposits change the pores and the sites over time. Review section 4 lists which link is a law and which is a fit.
+3. **The reactor's model.** One solve on a worker integrates every zone along its height (kinetics, phase split from the engine's flash, temperature, pressure drop, wetting) and returns a table. Every cycle of 100 ticks the unit applies the table to what its inlet accounts took, by arithmetic, exact in mass, components, tags and energy. A new solve is asked only when the feed, the temperature, the quench or the catalyst's state leaves a band.
+4. **Hydrogen is consumed for real.** Sulfur and nitrogen leave as hydrogen sulfide and ammonia; hydrocracking moves mass to lighter cuts and takes the hydrogen their formulas need; saturation is a tag. Mass closes by construction and hydrogen closes by the tags.
+5. **Size.** Four stages (science and data, simulator, catalyst item and shop, the world), each a batch that leaves `main` working. Section 12.
+
+## 2. Decisions
+
+### 2.1 For the owner
+
+| # | Question | Options | Recommended |
+|---|---|---|---|
+| O1 | The largest operating pressure is 10 MPa above ambient (`EquipmentShape.MAX_OPERATING_PRESSURE`, every kind) | (a) Raise it to 20 MPa, with a thermo check of the cuts with hydrogen at 350 to 430 °C and 5 to 20 MPa first. (b) Keep 10 MPa: hydrotreating and mild hydrocracking only; a full-conversion hydrocracker (15 to 19 MPa) cannot be built | (a), as its own first package |
+| O2 | "Share in and out whenever possible" | (a) My reading: the zones of one reactor pass their stream to the next with no buffer; the quench mixes inside; the reactor has one account per nozzle. Two reactors in series each keep their accounts, with a line between. (b) Two reactors joined directly also share one account | (a) |
+| O3 | Papers | Review section 8, rows 1 to 4 first | Fetch as offered |
+| O4 | The build | Start stage A after this design is accepted; the stages in the order of section 12 | Owner's word |
+
+### 2.2 Taken (mine, reversible until the named package)
+
+| # | Decision | Reason | Reversible until |
+|---|---|---|---|
+| T1 | Four ports: FEED, HYDROGEN, QUENCH, EFFLUENT. One quench header; each distributor's control valve is inside the unit | `UnitPorts` has four slots and the drawn reactor has these four nozzles with one riser and valve per quench zone. A real unit has one quench header too | W2 |
+| T2 | The reactor is a cut unit, as the desalter and the boiler. No "Check parts" assembly in this batch | It runs when built and loaded. The loop round it (heater, separator, recycle compressor) is the player's piping | W2 |
+| T3 | Four new tags: `refractory_sulfur` (a part of `sulfur`), `asphaltene_nickel`, `asphaltene_vanadium` (parts of `nickel`, `vanadium`), `hydrogen_taken` | A product must remember which part of its sulfur and metals is left: after a first bed only the hard part remains. Without the tags a second reactor would see fresh feed. Section 4.2 | K1 |
+| T4 | No hydrocarbon type tags (aromatics, naphthenes, olefins) in this batch | Saturation runs on `hydrogen_taken` against a capacity per cut. Type tags come with the reformer and the cracker, which cannot run without them | K1 |
+| T5 | The rate laws carry Korsten and Hoffmann's own hydrogen and hydrogen sulfide solubility | Every hydrogen pair of the package is zero by rule, so the engine's dissolved hydrogen is no measured amount. The engine's flash still gives the phase split and the gas's partial pressures | K1 |
+| T6 | Catalyst wear runs in process time at `catalyst.yearProcessHours`, default 500 as the walls' | One pace for the plant. A residue catalyst of 11 months then lasts about 460 process hours (115 hours of play), a diesel catalyst of 3 years 1500 process hours. A config value | W3 |
+| T7 | The shop delivers a catalyst as oxide or presulfided, the designer's choice. An oxide catalyst, and every regenerated one, is sulfided in the reactor by hydrogen sulfide in the gas | Both are real practice. Presulfided lets a first run start without a sulfiding agent | C1 |
+| T8 | A zone holds whole items: `floor(zone volume × bulk density / 100 kg)`; the rest of its height is inert balls. One catalyst design per zone | 1 item = 100 kg (owner). A 0.4 m pilot zone of 1 m holds one item | W1 |
+| T9 | A zone's wear is kept in four slices from top to bottom. Unloaded items carry their slice's wear, rounded to twentieths so equal items stack | The top of a bed takes the metals first; a zone of 577 items cannot keep 577 states | W3 |
+| T10 | The inlet ports stand at the outlet's pressure set plus the solved pressure drop, moved in steps of 0.2 bar | Flow is set upstream and pressure downstream, as in a plant; a fouled bed pushes back on the feed pump and the compressor. A step is a registration revision, as a running column's stage pressures are | W2 |
+| T11 | Pilot sizes: the reactor's diameters start at 0.4 m (0.4, 0.6, 0.8, then 1 to 5 m by 0.5) | "Pilot to mass production" (owner). Check 5 of the review shows what a short bed costs | W1 |
+
+## 3. The catalyst
+
+### 3.1 The design (a value, saved on the item)
+
+| Field | Range | Note |
+|---|---|---|
+| Form | sphere, cylinder, trilobe, quadrilobe, ring | Later forms (microsphere, tablet, gauze, monolith) are enum constants added with their units |
+| Size, length ratio | 0.8 to 6 mm, 1 to 5 | |
+| Support | gamma alumina, silica-alumina, zeolite Y in alumina, titania, silica, alpha alumina, none | A datapack record per support: skeleton density, acid site density, largest surface area, largest temperature, monolayer capacity |
+| Pore volume | 0.2 to 1.2 cm³/g | |
+| Mean pore diameter | 3 to 50 nm | Surface area follows: `4000 V / d` |
+| Macropore share | 0 to 0.5 | A second path for large molecules; costs strength |
+| Active phases | a list of phase and wt% as oxide | A datapack record per phase (molybdenum, tungsten, cobalt, nickel, platinum, palladium now): oxide molar mass and density, the functions it gives, its role (base or promoter) |
+| Additives | phosphorus, boron, fluorine, wt% | Dispersion and acidity |
+| Zeolite block | share, silicon to aluminium ratio | Only with a zeolite support |
+| State at delivery | oxide, presulfided | T7 |
+| Name | text | |
+
+The review's coverage check (section 7) shows this descriptor, with optional blocks added later, describes every solid catalyst of the refinery and bulk chemicals lists. A later unit adds phase and support records and its own reaction records; the schema does not change.
+
+### 3.2 The pellet (derived, pure: `science/catalyst`)
+
+- Texture: surface area, porosity, pellet and bulk density, bed void by form.
+- Crush strength `σ0 exp(−b ε)` (fit): it sets the largest bed height above a zone and falls with pore volume and macropores.
+- Sites per function. Dispersed base metal is the loading up to the monolayer (4.2 atoms per nm², read), falling above it (fit). The promoter ratio multiplies it with a maximum at 0.3 (fit). Each metal pair gives the four functions in its own proportions (fit): direct desulfurisation, hydrogenation (hindered sulfur, nitrogen, saturation), demetallation, and acid cracking from the support's acid sites.
+- Effectiveness per reaction and reacting lump: `η = tanh φ / φ`, `φ = L sqrt(k / De)`, `De = D ε / τ F(λ)`, with `D` from the oil's viscosity and the molecule's size (a cut's own molar mass; 1.5 nm for free metals; 5.0 nm for asphaltene clusters), `λ` the molecule over the pore diameter, macropores a parallel path.
+
+### 3.3 The state (wear, per slice of a zone and on an unloaded item)
+
+| State | Law | Reverses in a burn |
+|---|---|---|
+| Coke, kg per kg | Rises to a level per m² of surface that depends on the feed's asphaltenes and resins, the temperature, the hydrogen pressure and the acid sites, with a time constant; covers sites and narrows every pore. The coke's mass leaves the heaviest cuts | Yes |
+| Nickel, vanadium, kg per kg | What the oil lost, as sulfides; each class lays its deposit over the shell it reaches; the deposit narrows the pore mouth; a closed mouth ends the pellet. A fitted fill factor sets the level | No |
+| Sintered share | A rate above the phase's limit temperature (service or burn) | No |
+| Sulfided share | Rises with hydrogen sulfide in the gas above about 230 °C, taking its sulfur; falls slowly in hot gas without hydrogen sulfide | Set to 0 by a burn |
+| Process hours on stream | Counted | No |
+
+Activity of a function = fresh sites × sulfided share × (1 − coke cover) × (1 − sintered) × the effect of the narrowed pores through `η`.
+
+### 3.4 Regeneration
+
+- **In the reactor:** the player passes nitrogen or steam with a little air through the stopped reactor. The burn uses `science/combustion` (the carbon surface steps, as decoking): coke leaves as carbon dioxide and monoxide, the sulfide's sulfur as sulfur dioxide, heat to the gas. A burn hotter than the limit sinters. Afterwards the catalyst is oxide and must be sulfided again.
+- **In the shop:** an unloaded item is burnt at the shop's fixed, safe conditions.
+- What a burn cannot return (metals, sintering) stays on the item, so each cycle starts lower. A catalyst with a closed pore mouth is spent.
+
+### 3.5 The item and the shop
+
+- Item `icheme:catalyst`, 1 item = 100 kg, stack 64. Two data components: the design and the state (1.21.1's form of NBT). The tooltip shows the name, the form and size, the texture, the metals and the state.
+- Block `catalyst_shop` with a screen (section 9.1). It designs, tests on standard feeds, makes items at no cost (no survival element at this stage, owner), and regenerates. Designs are saved in the block and can be copied from an item.
+
+## 4. The reactions
+
+### 4.1 Records
+
+A new law type `catalytic` on `reactions` records and a new site `CATALYST_BED`. A record names: the function it runs on, what it uses and makes, hydrogen per unit converted, heat per mole of hydrogen, the reference rate with its activation energy, hydrogen order and inhibition terms, the reacting molecule's size rule, and the reference catalyst the constants were measured on.
+
+| Record | Uses, makes | Rate | Hydrogen, heat |
+|---|---|---|---|
+| `desulfurisation_easy`, `desulfurisation_hindered` | `sulfur` (and `refractory_sulfur`) to hydrogen sulfide | First order, Korsten and Hoffmann's hydrogen term and hydrogen sulfide inhibition; relative rates per cut from the four groups (fit); 120 and 145 kJ/mol | 3 and 5 per sulfur atom; 60.4 kJ per mole of hydrogen |
+| `denitrogenation` | `nitrogen` to ammonia | First order on the hydrogenation function, 105 kJ/mol | 6 per nitrogen atom; 64.9 kJ |
+| `demetallation_*` (nickel, vanadium; free and asphaltene) | The metal tags to the catalyst's deposit | First order; vanadium faster; the asphaltene class by its size | Negligible |
+| `asphaltene_conversion` | `asphaltenes` to `resins`, and the asphaltene metals to the free class | First order, hindered by size | Small |
+| `saturation` | `hydrogen_given` down, then `hydrogen_taken` up to the cut's capacity times an equilibrium share that falls with temperature and rises with pressure | First order to the equilibrium | 62 kJ per mole |
+| `hydrocracking` | A cut to lighter cuts and gas by a boiling-point kernel (Stangeland's form) | Rate rising with boiling point on the acid function; organic nitrogen and ammonia inhibit; constants after the papers | The hydrogen the products' formulas need; 49 kJ per mole |
+
+### 4.2 Tags
+
+- `refractory_sulfur`, `asphaltene_nickel`, `asphaltene_vanadium`: bound, on the cuts, each a part of its parent tag with a default profile (the hindered share by boiling point; 0.33 of the metals, read). They move and mix as their parents do. A crude states them only through the parents' factors.
+- `hydrogen_taken`: bound, kg of hydrogen a cut holds above its formula. Each cut's `content` block gains `saturable_hydrogen` (kg per kg, a fit to the cut's formula against its paraffin).
+
+### 4.3 Closure
+
+- **Mass and components.** Every conversion is booked as moles lost and moles made of equal mass (`WorldTopologyLedger.converted`, as the column's sump). Sulfur leaving as hydrogen sulfide takes its 32.065 g per mole from its cut; nitrogen the same; the hydrogen that stays on the oil adds its mass to the cut.
+- **Hydrogen.** Gas hydrogen consumed = hydrogen in the hydrogen sulfide and ammonia made + `hydrogen_taken` gained + `hydrogen_given` repaid + the formula difference of cracked products. Exact by construction: the cycle computes the consumption from these terms.
+- **Carbon.** With a cut's elements counted as its formula on its mass less its sulfur, nitrogen and `hydrogen_taken`, carbon closes too. The fluid ledger does not count elements; this is the rule the records' stoichiometry is derived by.
+- **Hydrogen short.** The cycle scales every conversion by the share of the needed hydrogen that the accounts hold (condition `HYDROGEN_SHORT`).
+- **Heat.** The engine's datum holds no heat of formation, so each record states its heat; the cycle books it as the boundary kind `REACTION`, as decoking does.
+
+## 5. The reactor model (`science/reactor`, pure)
+
+### 5.1 The design
+
+Vessel diameter; zones from top to bottom, each with a height and a catalyst design; between two zones a distributor (quench on or off, its valve's capacity); thermowell points by height (up to 12); the operating point (outlet pressure set, inlet temperature, each quench's set).
+
+### 5.2 One solve (`BedSolve`, on a worker)
+
+For each zone in order:
+
+1. The inlet: the zone above's outlet plus the distributor's quench, mixed at constant enthalpy by the engine's flash.
+2. The engine's flash at the inlet, the middle and the outlet gives the liquid and gas amounts, densities, viscosity and the gas's partial pressures. A zone with no liquid runs as a gas-phase bed (naphtha service).
+3. Hydraulics: pressure drop and liquid saturation (Larachi 1991; the relative-permeability form as its fallback), wetting (Al-Dahhan and Dudukovic 1995), with the bed void less the deposits in the slice.
+4. The march (`StiffMarch`) along the zone on the cuts' amounts, the tags, the gas species and the temperature, with each slice's catalyst state.
+5. The zone's row of the table: per reaction and lump the extent `k τ` at the solved state with its activation energy; the cracking matrix; hydrogen and heat per unit converted; the temperature profile; the pressure drop; the deposit rates per slice per unit of feed.
+
+The result (`BedTable`) also carries the limits (below) and the inputs it was solved at.
+
+### 5.3 One cycle (`BedCycle`, arithmetic on the server thread)
+
+1. Take what the three inlet accounts hold, times the effluent's room.
+2. Rescale each extent to the cycle's own space velocity and inlet temperature (`k τ` scales with 1 / flow and with its Arrhenius factor); conversions `1 − exp(−k τ)`.
+3. Apply the conversions and the cracking matrix; consume the hydrogen (section 4.3); book the heat; credit the effluent account with the moles, tags and energy.
+4. Book each slice's deposits; give the wear law its rates.
+5. Publish the readings: thermowell temperatures (the table's profile on the cycle's inlet and rise), each zone's rise and weighted average temperature, pressure drop, quench flows, conversions, hydrogen consumed, conditions.
+
+Any conversion between 0 and 1 closes mass, so the table's lag shows only in how far the conversions and the temperatures are from a fresh solve.
+
+### 5.4 Bands (`BedBands`)
+
+A new solve is asked when: a component enters; the composition moves (sum of shares 0.01); the hydrogen partial pressure moves 3 %; the inlet temperature 3 K; the flow 20 %; a quench 5 %; any slice's activity 2 %; a set point changes; a catalyst is loaded. Non-urgent solves are 600 ticks apart; one pends. A steady reactor asks none.
+
+### 5.5 Quench, thermowells, pressure
+
+- **Quench.** Each distributor's valve has a mode: a flow set, or the temperature set of the zone below it. In temperature mode the cycle computes the quench that mixes to the set (an energy balance on the table's prices), bounded by the valve's capacity and by what the QUENCH account holds. The port's plan asks the sum of the valves' takes. A control handle per valve (`REACTOR_QUENCH`, with an index) lets a controller write the sets over a data cable.
+- **Thermowells.** Each point is a built-in sensor channel named by its number, read from the cycle's profile. The reactor also gives its inlet and outlet temperature, each zone's rise, the weighted average bed temperature and the pressure drop as channels. A reading needs a data cable to the reactor's socket, as every control link.
+- **Pressure.** The EFFLUENT generator stands at the stored set. FEED and HYDROGEN stand at the set plus the whole bed's pressure drop, QUENCH at the set plus the drop below the first distributor, in steps of 0.2 bar (T10).
+
+### 5.6 Conditions and limits
+
+| Condition | Meaning |
+|---|---|
+| `HYDROGEN_SHORT` | Conversions scaled to the hydrogen held |
+| `EFFLUENT_FULL` | The outlet's room cuts the intake |
+| `PRESSURE_DROP_HIGH` | Above the design limit of the weakest zone's crush strength |
+| `LOW_WETTING` | Notice: a zone wets under 0.8 of its catalyst |
+| `EXCURSION` | A zone's outlet above its catalyst's limit temperature; the catalyst sinters; an alarm |
+| `NOT_SULFIDED`, `CATALYST_SPENT`, `NO_CATALYST` | A zone's state; an empty zone passes its stream |
+| `TABLE REFUSED` | The last table kept, as the desalter's |
+
+The temperature feedback is in the march, so a hydrocracking zone without enough quench runs away in the solve as it does in a plant.
+
+## 6. The engine side (`runtime/fluid`)
+
+- `ReactorCut` (the `Ports` hook), `ReactorOperation` (cycles every 100 ticks; the table applies 200 ticks after it is asked), `ReactorUnit` and `ReactorFacts` (facts: four accounts, the pressure and quench sets, per zone the loaded items' count, design and four slices of state; appended inside facts schema 37 as the desalter's), a state record (next cycle, jobs, the bands' reference), scheduler kind `REACTOR_CYCLE`, a worker job in `ProcessSolve*`.
+- Registration: `EquipmentShape.fluidDevice` gains the kind; `StructureRegistration` registers the vessel with its four ports; `PhysicalFluidTopology.unitVessel` recognises it.
+- Wear at the walls' cadence (100 ticks, process seconds): the cycle's deposit rates integrate into the slices; `Integrity.unitBooked` gets the wall.
+- The ledger: conversions as `converted`; the catalyst's deposits, coke and sulfur as the unit's holdings in the world's totals; a removed reactor books its holdings destroyed and drops its catalyst items.
+- Nothing runs on the tick. A page is cached data.
+- **Cost.** A solve: 3 flashes and one march per zone, on a worker. Target under 10 ms for four zones (to be measured by counters, not time: `bedSolves`, `bedFlashes`, `bedMarchSteps`). A cycle: arithmetic over the compounds and tags, as the desalter's. A steady reactor: no solve.
+
+## 7. Design in the simulator, build, load
+
+1. **Sheet unit** `trickle_bed` becomes modelled (`science/flowsheet/unit/TrickleBedUnit`): ports feed, hydrogen, quench, effluent. It runs `BedSolve` on the simulator's thread with fresh or aged catalyst.
+2. **The door** (section 9.2) edits the zones, catalysts, distributors and thermowells and shows the profiles and the run length. The sheet keeps a catalyst library (designs by value); a design is copied in from a catalyst item or from a catalyst shop in reach.
+3. **Sizing rows** (`ReactorSizing`): Must: pressure drop under the crush limit, zone outlet under the catalyst's limit temperature, trickle regime. Should: wetting above 0.8, rise per zone under 30 K (20 K with an acid catalyst), bed over particle diameter above 20, bed length by Mears' criterion, quench valve capacity, outlet hydrogen partial pressure. Auto sizes the diameter and the zone heights with the 20 % spare.
+4. **Send to block.** `SentDesign` gains a reactor payload (`ReactorDesign`: zones, the catalyst each expects, distributors, thermowells, operating point).
+5. **Constructor.** `TrickleBedReactorDesign` takes stated zone heights (shape fields 21, layout revision 3), the pilot diameters (T11) and draws the stated thermowells.
+6. **Loading.** The built reactor's Catalyst page takes catalyst items into a zone while the reactor is stopped, cold and at low pressure, and unloads them with their state. A zone that holds a catalyst other than the design's still runs, on what it holds; the page says so.
+
+## 8. Formats and numbers
+
+| Format | Change | Number |
+|---|---|---|
+| Equipment shape fields | Zone heights, thermowell heights, distributor flags | 21 (to reserve) |
+| Fluid facts | `ReactorFacts` section | Inside 37, appended |
+| State | Reactor state, jobs | 58 (to reserve) |
+| Network protocol | Reactor views, shop and designer packets | `icheme-43` (to reserve) |
+| Sheet file | `catalysts`, the reactor's door | New keys, as `crude` was added |
+| Item data components | Catalyst design, catalyst state | New components, no number |
+| Datapack | `catalyst_supports`, `catalyst_phases`, the `catalytic` law, four solute records, `saturable_hydrogen` | Records with revisions; in no identity |
+
+Numbers are reserved by a documentation-only commit on `main` before the first code commit (`COLLABORATION.md` section 3), on the owner's word. Each facts or shape change adds its corpus image.
+
+## 9. Screens
+
+All through the kit, at 464 by 254, both themes; labels written out in full; option sheets rendered with `GuiPrototypes` for the owner's pick before a screen is built (`gui-creation` skill).
+
+### 9.1 Catalyst shop
+
+- **Door, left:** groups Form (form keys, size, length), Support, Texture (pore volume, pore diameter, macropores), Metals (phase rows with loadings), Additives.
+- **Glass, right:** a drawn pellet cross-section and one pore to scale, with the feed's molecules beside it (a sulfur compound, a free metal, an asphaltene cluster), so the player sees what fits. Under it a table: surface area, densities, porosity, crush strength, monolayer cover, sites per function as bars.
+- **Pages:** Design; Test (three standard feeds at fixed conditions: fresh conversions, effectiveness, predicted life, what ends it); Make (name, count, oxide or presulfided); Regenerate.
+
+### 9.2 Reactor designer (the simulator's door)
+
+- **Glass, left:** the vessel's elevation to scale: zones coloured by catalyst, distributors, thermowell points; a click selects a zone or a point.
+- **Door, right, pages:** Reactor (diameter, zone heights, distributors, thermowells), Catalyst (the library, a zone's choice), Profiles (temperature, sulfur, nitrogen, conversion, hydrogen partial pressure and pressure against height, on the glass beside the elevation), Run length (the temperature needed to hold the target against process hours; the day the temperature limit or the pressure drop ends the run), Equipment (the sizing rows).
+
+### 9.3 The built reactor
+
+Overview: the elevation with the live thermowell readings, each zone's rise and average temperature, pressure drop, each quench valve with its set and flow, each zone's catalyst state as bars. Pages: Overview, Quench (the sets), Catalyst (load, unload, state per slice).
+
+## 10. Compounds
+
+Review section 7. This batch adds dimethyl disulfide (sulfiding) through `tools/compound-import`, a sulfur dioxide account record for the burn, and nothing else: the reactions' species exist. Ammonium hydrosulfide in the effluent cooler is a follow-up on the existing salt law.
+
+## 11. Laws still to settle before their package (laws verified in planning)
+
+| Law | State | Settled by |
+|---|---|---|
+| Hindered sulfur class | About 3 times too slow on diesel (review check 1) | K0: a fit on the plant anchor and Ma 1994's absolute constants |
+| Metals fill factor | Capacity 2 to 4 times high (check 2) | K0: a fit to 10 to 25 and 50 to 100 g per 100 g; Newson 1975 if fetched |
+| Hydrocracking kernel | Constants unread | K0 after papers 1 and 2; until then the build of `hydrocracking` waits |
+| Hindrance form | Recalled | K0; a second form compared on check 2 |
+| Saturation capacity and equilibrium | Fit not yet run | K0: diesel hydrogen consumption and the plant's 14 K rise as anchors |
+| Coke level | Fit on two read anchors | K0 |
+| Thermo above 2 MPa with hydrogen | Not asserted by any test | P0: one qualification run at 350 to 430 °C, 5 to 20 MPa |
+
+## 12. Work packages
+
+Each stage is its own batch branch and merges on the owner's word. The main thread writes one full brief per package (files, methods, numbers, pitfalls, test commands, done) when its stage starts; implementation goes to Opus threads (high effort for K3 and W2, medium for the rest). Lanes that can run side by side: science (K1 to K3), item and shop (C1, C2), equipment shape (W1).
+
+| Stage | Package | Content | Proof |
+|---|---|---|---|
+| A: science and data | K0 | The reference run: `tools/catalyst-law` extended to every law of section 11, its fits settled, a fixture written | The review's five checks with the anchors met |
+| | K1 | The `catalytic` law type and site, the reaction records, the four tags, `saturable_hydrogen`, support and phase records, dimethyl disulfide | `ReactionTest`, `MaterialCatalogTest`, tag tests |
+| | K2 | `science/catalyst`: design, pellet, activity, deposits, regeneration | Against the fixture, 1e-9 |
+| | K3 | `science/reactor`: hydraulics, solve, table, cycle, bands | Conservation over a thousand drifting cycles (as `ColumnCycleTest`); the checks through the engine's thermo |
+| B: simulator | S1 | Sheet unit, sizing rows, sheet file keys, `SentDesign` payload | Sheet tests, `SizingCoverageTest`, `FlowsheetPaletteCoverageTest` |
+| | S2 | The reactor designer: option sheets, then the screen | Column builder gates, renders |
+| C: item and shop | C1 | The item, its components, the shop block, menu and server actions | Codec round trips, a GameTest |
+| | C2 | The shop screen: option sheets, then the screen | Gates, renders |
+| D: the world | P0 | The pressure limit and the thermo check (if O1 is taken) | A qualification test |
+| | W1 | Shape fields 21, zones and pilot sizes in `TrickleBedReactorDesign`, layouts, drawings | `EquipmentLayoutGoldenTest`, a corpus image |
+| | W2 | `ReactorCut`, `ReactorOperation`, `ReactorUnit`, `ReactorFacts`, registration, the ledger | `ReactorOperationTest`, `ReactorCutTest`, world closure, a recycle loop of a thousand cycles that neither grows nor drains, a GameTest |
+| | W3 | Loading and unloading, wear at the cadence, the burn and the sulfiding | Facts tests, a burn's mass closure |
+| | W4 | Quench handles, thermowell channels, alarms, the device pages | `ControlSystemTest`, gates, renders |
+| E | | Tutorial, translation, code guide, merge preparation | On the owner's word |
+
+## 13. Risks
+
+- **A recycle loop through buffered accounts.** The reactor's effluent returns as its own hydrogen after the separator and the compressor, with two cycles of lag. The loop must neither grow nor drain: a test of W2.
+- **Port pressure steps.** Each 0.2 bar step recompiles the port islands. A flow ramp crosses several steps; if that costs too much the step widens.
+- **A table's lag in a fast transient.** Between solves the cycle rescales by flow and temperature only. A step in feed quality is seen one solve late (10 s and more). Accepted by the owner's "some lag is ok"; the bands keep it bounded.
+- **Constants fitted to one catalyst and one feed.** Every open kinetic set is. The structure factors spread the designs round that point; far from it (a noble metal, a zeolite) the numbers are fits.
+- **Size.** The four stages together are several times a batch's 1500 lines; they merge stage by stage.

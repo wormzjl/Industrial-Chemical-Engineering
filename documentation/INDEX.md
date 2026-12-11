@@ -14,6 +14,7 @@ Status words:
 
 | Batch | Purpose | Status |
 |---|---|---|
+| [2026-12-11-catalyst-trickle-bed/](2026-12-11-catalyst-trickle-bed/README.md) | Designed catalysts (an item with its design and wear) and the trickle-bed reactor for hydrotreating and hydrocracking | Planned (2026-12-11) |
 | [2026-12-10-test-world-utilities/](2026-12-10-test-world-utilities/README.md) | The test world's own steam (fuel-fired shell boilers) and condenser water (induced-draft tower loop); a drum's feed and a tower's makeup no longer capped | Merged as 0.43.0 2026-12-11 (final lane passed at `bab935ae2`) |
 | [2026-12-09-reservoir-vessel-cost/](2026-12-09-reservoir-vessel-cost/README.md) | Solver cost of a reservoir-sized vessel; slow drift carried by trend certificates (T1) | Merged into main as 0.42.2 (2026-12-10) |
 | [2026-12-09-boiler-revision/](2026-12-09-boiler-revision/README.md) | The owner's review of the shell boiler and steam kettle: one dimension, a safety valve place, real water holdup, a drawn figure, an item feeder with its screen, ash by fuel, a liquid fuel buffer, valves and textures on the model | Merged into main as 0.42.1 (not pushed), 2026-12-10; open owner items in the CHANGELOG entry |
