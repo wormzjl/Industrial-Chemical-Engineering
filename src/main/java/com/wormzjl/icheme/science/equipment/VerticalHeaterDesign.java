@@ -203,8 +203,8 @@ final class VerticalHeaterDesign extends UnitDesign {
         u.nozzles.add(ProcessUnit.front(Role.CONVECTION_OUTLET, a, yConvection, zIn, feed));
         u.nozzles.add(ProcessUnit.radialSide(Role.RADIANT_INLET, a, yRadiantIn, a, r, n, -1, feed));
         u.nozzles.add(ProcessUnit.radialSide(Role.RADIANT_OUTLET, a, floor + .5, a, r, n, -1, feed));
-        // The ring's front: a burner's riser where there is an odd number, else the chord between two.
-        double zFuel = a - circle * (burners % 2 == 1 ? 1 : DeterministicMath.cos(Math.PI / burners)) + .03, fuel = .3;
+        // The ring's front, on its drawn centre line: a burner's riser where there is an odd number, else between two.
+        double zFuel = a - Mesh.drawnBend(circle, pipe, first, first + 2 * Math.PI, burners, Math.PI) + .03, fuel = .3;
         u.rootedNozzle(new Nozzle(Role.FUEL, new double[]{a, yFuel, zFuel}, 2, -1, zFuel - Math.floor(a - r - ProcessUnit.NECK),
                 ColumnStructure.size(.05 + .003 * duty, fuel), 0), .85 * pipe, Material.PIPE);
     }

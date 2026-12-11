@@ -1255,10 +1255,7 @@ public final class Mesh {
         // radius, the arc lay outside the chord's pipe: the outer faces turned inward and shaded dark, and the pipe read as a
         // flat strip (a vertical heater's ring header, one segment between burners). Each asked segment splits until it sags
         // at most half the radius; its ends stay vertices, so a ring keeps one section at each burner.
-        double asked = Math.abs(a1 - a0) / segments;
-        int split = 1;
-        while (split < MOST_SPLIT && bend * (1 - DeterministicMath.cos(asked / split / 2)) > r / 2) split++;
-        segments *= split;
+        segments *= torusSplit(bend, r, Math.abs(a1 - a0) / segments);
         var shading = new Torus(f.origin, f.axis, bend);
         double chord = 2 * r * DeterministicMath.sin(Math.PI / n);
         for (int s = 0; s < segments; s++) {
@@ -1309,6 +1306,24 @@ public final class Mesh {
             double[] dir = {turn * (-s * f.ref[0] + c * side[0]), turn * (-s * f.ref[1] + c * side[1]), turn * (-s * f.ref[2] + c * side[2])};
             prism(new Frame(torusPoint(f, bend, 0, t, 0), dir, f.axis), r, k == 0 ? 0 : -half - lap, k == segments ? 0 : half + lap, n, material);
         }
+    }
+
+    /** The pieces {@link #torus} draws an asked segment of {@code step} radians in: the fewest that sag at most half the tube's radius. */
+    static int torusSplit(double bend, double r, double step) {
+        int split = 1;
+        while (split < MOST_SPLIT && bend * (1 - DeterministicMath.cos(step / split / 2)) > r / 2) split++;
+        return split;
+    }
+
+    /**
+     * The distance from a {@link #torus}'s axis to its drawn centre line at angle {@code phi}: {@code bend} at a segment's end,
+     * less inside it, where the chord runs. Asked as for {@link #torus}, so a pipe rooted there meets the tube's middle.
+     */
+    static double drawnBend(double bend, double r, double a0, double a1, int segments, double phi) {
+        double step = (a1 - a0) / segments;
+        step /= torusSplit(bend, r, Math.abs(step));
+        double u = (phi - a0) - step * Math.floor((phi - a0) / step);
+        return bend * DeterministicMath.cos(step / 2) / DeterministicMath.cos(u - step / 2);
     }
 
     private static double[] torusPoint(Frame f, double bend, double r, double phi, double theta) {

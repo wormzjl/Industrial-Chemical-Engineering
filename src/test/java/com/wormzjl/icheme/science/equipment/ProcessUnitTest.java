@@ -253,6 +253,16 @@ class ProcessUnitTest {
                 assertTrue(Mesh.dot(facet.normal(), away) > 0, () -> "a facet of segment " + k + " faces its centre line");
                 assertTrue(Mesh.dot(facet.shading().at(c), facet.normal()) > 0, () -> "a facet of segment " + k + " shades against its face");
             }
+            // The drawn centre line, where a heater roots its fuel nozzle: on the chord through each angle.
+            for (int i = 0; i < 12; i++) {
+                double phi = first + .37 + i * Math.PI / 6;
+                int k = Math.floorMod((int) Math.floor((phi - first) / step), segments);
+                double c0 = Math.cos(first + k * step), s0 = Math.sin(first + k * step), c1 = Math.cos(first + (k + 1) * step), s1 = Math.sin(first + (k + 1) * step);
+                // The ray at phi meets the chord from (c0, s0) to (c1, s1), times the bend.
+                double dx = c1 - c0, dy = s1 - s0, t = (c0 * dy - s0 * dx) / (Math.cos(phi) * dy - Math.sin(phi) * dx);
+                assertEquals(bend * t, Mesh.drawnBend(bend, r, first, first + 2 * Math.PI, asked, phi), 1e-9, "the drawn centre line at " + phi);
+            }
+            assertEquals(bend, Mesh.drawnBend(bend, r, first, first + 2 * Math.PI, asked, first + 2 * Math.PI / asked), 1e-9, "a burner's section");
         }
     }
 
