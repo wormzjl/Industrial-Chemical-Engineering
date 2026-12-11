@@ -2600,9 +2600,13 @@ public final class CrudeUnitPlant {
                     fill == null ? "-" : String.format(Locale.ROOT, "%.2f", fill.inletTemperature()), fill == null ? "-" : String.format(Locale.ROOT, "%.2f", fill.fill().outletTemperature()),
                     fill == null ? "-" : String.format(Locale.ROOT, "%.0f", fill.fill().dutyWatt() / 1000), plant.world.towers().alarms(basin), view.status());
             long pump = fluidId(cwPump);
-            IChemE.LOGGER.info("review_operation t={} circulation_pump started={} kg_s={} design_kg_s={} speed_share={} status=\"{}\"", ticks, circulating,
+            // Its suction (batch 2026-12-10-test-world-utilities, D15): NPSH available and NPSH3 at its flow, m, and their ratio
+            // sigma, which the CAVITATION word reads against inception (Wear.INCEPTION).
+            var suction = plant.world.health().suction(pump);
+            IChemE.LOGGER.info("review_operation t={} circulation_pump started={} kg_s={} design_kg_s={} speed_share={} npsh_available_m={} npsh3_m={} sigma={} status=\"{}\"", ticks, circulating,
                     String.format(Locale.ROOT, "%.1f", circulation()), String.format(Locale.ROOT, "%.1f", java.util.Objects.requireNonNull(options.utilities()).condenserWater()),
-                    String.format(Locale.ROOT, "%.3f", plant.world.shafts().share(pump)), plant.world.view(pump).status());
+                    String.format(Locale.ROOT, "%.3f", plant.world.shafts().share(pump)), String.format(Locale.ROOT, "%.2f", suction.available()),
+                    String.format(Locale.ROOT, "%.2f", suction.required()), String.format(Locale.ROOT, "%.3f", suction.sigma()), plant.world.view(pump).status());
             var unit = plant.world.column(plant.position(plant.column.origin()));
             if (unit != null) for (var s : unit.stations())
                 if (s.port() == com.wormzjl.icheme.science.plant.column.Port.STEAM) {
