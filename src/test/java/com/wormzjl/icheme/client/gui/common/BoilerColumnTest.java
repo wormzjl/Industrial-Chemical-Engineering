@@ -35,7 +35,7 @@ public class BoilerColumnTest {
 
     static FluidView.Boiler page(String heater, boolean reading, FluidView.BoilerHeld held, boolean on) {
         boolean fired = !heater.equals("PROCESS") && !heater.equals("COLUMN");
-        return new FluidView.Boiler(heater, 10e5, 10.2e5, 11.22e5, 3000e-6, on, 2.4, 1.56,
+        return new FluidView.Boiler(heater, 10.2e5, 11.22e5, 3000e-6, on, 2.4, 1.56,
                 reading ? 10.17e5 : null, reading ? 453.4 : null, reading ? 1.56 : null, reading ? 1.389 : null, reading ? 1.442 : null,
                 reading ? .053 : null, reading && fired ? 3.26e6 : null, reading ? 2980e-6 : null, reading ? 12e-6 : null,
                 reading && fired ? 553.0 : null, 4.2, .07, 5e-5, List.of(), held);
@@ -43,7 +43,7 @@ public class BoilerColumnTest {
 
     /** {@code page} with its safety valve's flow over the last cycle, kg/s. */
     private static FluidView.Boiler relieving(FluidView.Boiler p, double flow) {
-        return new FluidView.Boiler(p.heater(), p.delivery(), p.set(), p.high(), p.tdsTarget(), p.on(), p.height(), p.levelSet(), p.pressure(),
+        return new FluidView.Boiler(p.heater(), p.set(), p.high(), p.tdsTarget(), p.on(), p.height(), p.levelSet(), p.pressure(),
                 p.temperature(), p.level(), p.steam(), p.feed(), p.blowdown(), p.firing(), p.tds(), p.hardness(), p.metalTemperature(),
                 p.scaleKg(), p.scaleLoad(), p.resistance(), p.alarms(), p.held(), p.inventory(), p.supply(), flow);
     }
@@ -53,26 +53,27 @@ public class BoilerColumnTest {
     }
 
     @Test
-    void aFiredDrumLeadsWithItsSwitchThenItsThreeSetPointsAKettleWithTheSetPoints() {
+    void aFiredDrumLeadsWithItsSwitchThenItsTwoSetPointsAKettleWithTheSetPoints() {
         var texts = new HeatControlColumnTest.Recording();
         var fired = BoilerColumn.rows(page("FUEL", true, null), true, UNITS, texts);
         var rows = setPoints(fired);
-        assertEquals(List.of(BoilerColumn.DELIVERY, BoilerColumn.SET, BoilerColumn.TDS),
-                rows.subList(1, 4).stream().map(r -> assertInstanceOf(Column.Field.class, r).key()).toList());
+        // No delivery pressure since batch 2026-12-11-boiler-one-pressure: the drum set and the target (were three entries).
+        assertEquals(List.of(BoilerColumn.SET, BoilerColumn.TDS),
+                rows.subList(1, 3).stream().map(r -> assertInstanceOf(Column.Field.class, r).key()).toList());
         // The switch first, as a furnace's burners and a cooler's fans: in view at the page's smallest size.
         var selector = assertInstanceOf(Column.Selector.class, rows.getFirst(), "the switch first");
         assertEquals(List.of(BoilerColumn.OFF, BoilerColumn.ON), List.of(selector.off().key(), selector.on().key()));
         assertEquals(texts.get("boiler_switch.fuel"), selector.title());
         assertTrue(selector.on().latched() && !selector.on().active() && selector.off().active(), "on: Off is the key to press");
-        assertEquals(4, rows.size());
+        assertEquals(3, rows.size(), "the switch and two set points (was 4 with the delivery pressure)");
         var kettle = BoilerColumn.rows(page("PROCESS", true, null), true, UNITS, texts);
-        assertEquals(List.of(BoilerColumn.DELIVERY, BoilerColumn.SET, BoilerColumn.TDS),
+        assertEquals(List.of(BoilerColumn.SET, BoilerColumn.TDS),
                 setPoints(kettle).stream().map(r -> assertInstanceOf(Column.Field.class, r).key()).toList(), "a kettle has no switch");
         var reader = BoilerColumn.rows(page("ELECTRIC", true, null), false, UNITS, texts);
-        assertTrue(setPoints(reader).subList(1, 4).stream().allMatch(Column.Reading.class::isInstance), "a reader sees meters");
+        assertTrue(setPoints(reader).subList(1, 3).stream().allMatch(Column.Reading.class::isInstance), "a reader sees meters");
         var shown = assertInstanceOf(Column.Selector.class, setPoints(reader).getFirst());
         assertFalse(shown.off().active() || shown.on().active(), "a reader cannot switch");
-        assertEquals("3000.0", ((Column.Reading) setPoints(reader).get(3)).value(), "the target in mg/kg");
+        assertEquals("3000.0", ((Column.Reading) setPoints(reader).get(2)).value(), "the target in mg/kg");
         // A queued switch shows the state it asks.
         var queued = assertInstanceOf(Column.Selector.class, setPoints(BoilerColumn.rows(page("SOLID", true, null), true, false, UNITS, texts)).getFirst());
         assertTrue(queued.off().latched() && queued.on().active(), "a queued Off shows Off");
@@ -100,10 +101,10 @@ public class BoilerColumnTest {
         var texts = new HeatControlColumnTest.Recording();
         var rows = setPoints(BoilerColumn.rows(page("FUEL", true, new FluidView.BoilerHeld(10.1e5, null)), true, UNITS, texts));
         assertInstanceOf(Column.Selector.class, rows.get(0), "the switch first");
-        assertInstanceOf(Column.Paragraph.class, rows.get(3), "under the drum set");
-        assertInstanceOf(Column.Field.class, rows.get(4), "no line under the target");
-        assertEquals(5, rows.size());
-        assertEquals(4, setPoints(BoilerColumn.rows(page("FUEL", true, null), true, UNITS, texts)).size(), "no plan, no line");
+        assertInstanceOf(Column.Paragraph.class, rows.get(2), "under the drum set (row 3 before the delivery pressure left)");
+        assertInstanceOf(Column.Field.class, rows.get(3), "no line under the target");
+        assertEquals(4, rows.size(), "was 5 with the delivery pressure");
+        assertEquals(3, setPoints(BoilerColumn.rows(page("FUEL", true, null), true, UNITS, texts)).size(), "no plan, no line");
         assertTrue(texts.missing.isEmpty(), texts.missing.toString());
     }
 
@@ -189,7 +190,7 @@ public class BoilerColumnTest {
 
     private static FluidView.Boiler supplied(String heater, FluidView.BoilerSupply supply) {
         var p = page(heater, true, null);
-        return new FluidView.Boiler(p.heater(), p.delivery(), p.set(), p.high(), p.tdsTarget(), p.on(), p.height(), p.levelSet(), p.pressure(),
+        return new FluidView.Boiler(p.heater(), p.set(), p.high(), p.tdsTarget(), p.on(), p.height(), p.levelSet(), p.pressure(),
                 p.temperature(), p.level(), p.steam(), p.feed(), p.blowdown(), p.firing(), p.tds(), p.hardness(), p.metalTemperature(), p.scaleKg(),
                 p.scaleLoad(), p.resistance(), p.alarms(), p.held(), null, supply);
     }

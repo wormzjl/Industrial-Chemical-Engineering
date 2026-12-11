@@ -18,7 +18,7 @@ import java.util.List;
  * @param from  the pressure there, bar
  * @param head  the liquid's static head over grade there, bar: a column's tray or sump, its receiver's level
  * @param end   the unit, or the product's stream, it ends at
- * @param to    the pressure there, bar: the one the sheet sets, or the doors' delivery
+ * @param to    the pressure there, bar: the one the sheet sets, or what the doors' drops deliver
  * @param set   whether {@code to} is a pressure the sheet sets
  * @param taker the valve at its end, which takes the spare; null for none
  */

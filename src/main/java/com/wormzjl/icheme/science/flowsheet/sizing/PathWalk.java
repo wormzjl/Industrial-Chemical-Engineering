@@ -71,6 +71,8 @@ final class PathWalk {
         if (unit == null) return null;
         String port = from.port();
         return switch (unit.type()) {
+            // A boiler drum's steam and blowdown (a shell boiler's, a steam kettle's shell) start at the run's outlet streams'
+            // pressure: the drum's outlet, its set less the outlet's loss (batch 2026-12-11-boiler-one-pressure).
             case "pump", "compressor", "steam_turbine", "drum", "desalter", "storage_tank", "shell_boiler" -> unit.id();
             case "kettle" -> port.equals("tube_out") ? null : unit.id();
             case COLUMN -> port.equals(ColumnUnit.CONDENSER_OUT) || port.equals(ColumnUnit.REBOILER_OUT) || port.startsWith(ColumnUnit.PUMPAROUND) ? null : unit.id();
@@ -163,7 +165,7 @@ final class PathWalk {
     /** A boiler drum's {@code P_high}, bar: 1.1 times its set ({@code BoilerLaws.high}); null for a door the run refuses. */
     private static @Nullable Double high(com.wormzjl.icheme.science.flowsheet.Params params) {
         try {
-            return com.wormzjl.icheme.science.fluid.network.BoilerLaws.high(com.wormzjl.icheme.science.flowsheet.unit.SteamDrum.pressures(params)[0]) / 1e5;
+            return com.wormzjl.icheme.science.fluid.network.BoilerLaws.high(com.wormzjl.icheme.science.flowsheet.unit.SteamDrum.set(params)) / 1e5;
         } catch (com.wormzjl.icheme.science.flowsheet.FlowsheetFailure refused) {
             return null;
         }

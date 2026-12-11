@@ -32,7 +32,7 @@ class BoilerReliefTest {
 
     /** The boiler facts of a drum a stream heats (its duty is its rating). */
     static FluidDeviceSpec.Boiler streamHeated() {
-        return new FluidDeviceSpec.Boiler(20, 0, FluidDeviceSpec.Heater.COLUMN, BoilerOperationTest.DELIVERY, BoilerOperationTest.SET, BoilerOperationTest.TDS, true);
+        return new FluidDeviceSpec.Boiler(20, 0, FluidDeviceSpec.Heater.COLUMN, BoilerOperationTest.SET, BoilerOperationTest.TDS, true);
     }
 
     /**

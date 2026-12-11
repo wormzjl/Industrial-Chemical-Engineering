@@ -235,14 +235,11 @@ public final class UnitDoors {
     }
 
     /**
-     * A boiler drum's rows (WP9): its pressures and blowdown target, then what the run read: the steam, feed and blowdown, the
+     * A boiler drum's rows (WP9): its set (its one pressure; the steam leaves at its outlet) and blowdown target, then what the run read: the steam, feed and blowdown, the
      * drum water's dissolved solids and the scale's growth.
      */
     private static void drum(Rows r, SheetContext x) {
-        double delivery = r.number("delivery");
-        if (Double.isNaN(delivery)) delivery = com.wormzjl.icheme.science.flowsheet.unit.SteamDrum.DELIVERY;
-        r.group("drum", r.entry("delivery", x.text("door.delivery_pressure"), Quantity.PRESSURE, com.wormzjl.icheme.science.flowsheet.unit.SteamDrum.DELIVERY),
-                r.entry("pressure", x.text("door.drum_pressure"), Quantity.PRESSURE, delivery + com.wormzjl.icheme.science.fluid.network.BoilerLaws.SET_GAP),
+        r.group("drum", r.entry("pressure", x.text("door.drum_pressure"), Quantity.PRESSURE, com.wormzjl.icheme.science.flowsheet.unit.SteamDrum.SET),
                 r.entry("tds", x.text("door.tds_target"), Quantity.CONTENT, com.wormzjl.icheme.science.fluid.network.BoilerLaws.TDS_DEFAULT));
         r.group("drum_readings", Door.meter(x.text("door.steam"), r.reading("steam", 1, 3), "kg/s"), Door.meter(x.text("door.feedwater"), r.reading("feed", 1, 3), "kg/s"),
                 Door.meter(x.text("door.blowdown"), r.reading("blowdown", 1, 3), "kg/s"), Door.meter(x.text("door.drum_tds"), r.reading("tds", 1e-6, 0), "mg/kg"),

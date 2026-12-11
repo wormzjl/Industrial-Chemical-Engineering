@@ -13,10 +13,11 @@ import org.jetbrains.annotations.Nullable;
 /**
  * A boiler drum at steady state on a sheet (batch 2026-12-04-steam-generation WP9, plan sections 3.3 and 3.11): the world's
  * boiler unit ({@code BoilerOperation}) with its cycle averaged out. The drum stands at its set {@code P_set}. Its steam is stated
- * at {@code h_g} of the world's release floor (Q1 B): a fired drum's at {@code h_g(T_sat(delivery))}, saturated at the delivery
- * pressure, the difference from {@code h_g(P_set)} counted in the drum's heat (batch 2026-12-10-test-world-utilities, D9); a
- * kettle's, whose floor is its set, at {@code h_g(P_set)} throttled to the delivery pressure. The blowdown leaves at
- * {@code h_f(P_set)} at the delivery pressure (it flashes in the line). The blowdown law holds the drum's dissolved salts at the target {@code b}: with the feed's {@code f} (kg
+ * at {@code h_g} of the world's release floor (Q1 B): a fired drum's at {@code h_g(T_sat(outlet))}, saturated at the outlet
+ * pressure {@link BoilerLaws#outlet} (the set less the outlet's loss, batch 2026-12-11-boiler-one-pressure), the difference from
+ * {@code h_g(P_set)} counted in the drum's heat (batch 2026-12-10-test-world-utilities, D9); a kettle's, whose floor is its set,
+ * at {@code h_g(P_set)} throttled to the outlet pressure. The blowdown leaves at {@code h_f(P_set)} at the outlet pressure (it
+ * flashes in the line). The blowdown law holds the drum's dissolved salts at the target {@code b}: with the feed's {@code f} (kg
  * per kg of water), {@code B = S f/(b − f)}, so of each kg of feed {@code (b − f)/b} leaves as steam and {@code f/b} as blowdown.
  * The salts are {@code dissolved_salts} and 1.648 times the chlorine of {@code salt} and {@code hydrolysable_chloride}; the
  * hardness precipitates in the drum and is no salt (plan 3.1). Of the hardness, {@link BoilerLaws#KAPPA} of what the steam leaves
@@ -110,7 +111,7 @@ public final class SteamDrum {
         return (s.vapour() - s.liquid()) / model.molecularWeight(model.componentCount() - 1);
     }
 
-    /** A fired drum's capacity {@code S_cap}, kg/s, of a rating (W) on {@code h_g} at {@code pressure}, its release floor (its delivery, D9): {@link BoilerLaws#capacity}. */
+    /** A fired drum's capacity {@code S_cap}, kg/s, of a rating (W) on {@code h_g} at {@code pressure}, its release floor (its outlet, D9): {@link BoilerLaws#capacity}. */
     public static double capacity(FluidThermodynamics model, double rating, double pressure) {
         double dh = ratedEnthalpy(model, pressure);
         return BoilerLaws.capacity(rating, dh, 0);
@@ -141,9 +142,9 @@ public final class SteamDrum {
     /**
      * The drum's steady state.
      *
-     * @param steam    the steam, its water at {@code h_g} of the release floor (a fired drum's delivery, a kettle's set) and the feed's
-     *                 other compounds, at the delivery pressure
-     * @param blowdown the blowdown at {@code h_f(P_set)}, at the delivery pressure
+     * @param steam    the steam, its water at {@code h_g} of the release floor (a fired drum's outlet, a kettle's set) and the feed's
+     *                 other compounds, at the outlet pressure
+     * @param blowdown the blowdown at {@code h_f(P_set)}, at the outlet pressure
      * @param heat     the heat into the water, W
      * @param steamKg  the steam's water, kg/s
      * @param blowdownKg the blowdown, kg/s
@@ -157,22 +158,21 @@ public final class SteamDrum {
 
     /**
      * A fired drum: the feed {@code in} sets the steam, {@code (b − f)/b} of its water, and the heat is the answer. The steam leaves
-     * saturated at the delivery pressure, as the world's fired drum releases it (its floor is the delivery, D9), and the heat
-     * counts it so.
+     * saturated at the outlet pressure {@link BoilerLaws#outlet}, as the world's fired drum releases it (its floor is the outlet,
+     * D9), and the heat counts it so.
      *
      * @param set      the drum's set, Pa
-     * @param delivery the delivery pressure, Pa
      */
-    public static State fired(FlowThermo thermo, FlowStream in, double set, double delivery, double target, double sheetHardness, String unit, Report report) {
+    public static State fired(FlowThermo thermo, FlowStream in, double set, double target, double sheetHardness, String unit, Report report) {
         var feed = water(thermo, in, sheetHardness);
-        double share = steamShare(feed.salts(), target);
+        double share = steamShare(feed.salts(), target), outlet = BoilerLaws.outlet(set);
         var drum = saturation(thermo.model(), set);
-        double stated = saturation(thermo.model(), delivery).vapour();
+        double stated = saturation(thermo.model(), outlet).vapour();
         double moles = in.amountsView()[thermo.water()];
         double others = otherEnthalpy(thermo, in, unit, report);
         double steam = moles * share, blowdown = moles - steam;
         double heat = steam * stated + blowdown * drum.liquid() + others - in.enthalpy();
-        return state(thermo, in, steam, blowdown, steam * stated + others, drum, delivery, feed, heat);
+        return state(thermo, in, steam, blowdown, steam * stated + others, drum, outlet, feed, heat);
     }
 
     /**
@@ -180,8 +180,9 @@ public final class SteamDrum {
      * set both: {@code S h_g + B h_f = F h_F + Q}, {@code S + B = F}. The feed the blowdown law asks is
      * {@link #feedForHeat}; a fed drum blows down more and reads under its target, one fed short reads above it
      * ({@code steam_generator.tds_high}). Heat that boils all the feed superheats the steam, with {@code steam_generator.boils_dry}.
+     * The steam, at {@code h_g(P_set)}, and the blowdown leave throttled to the outlet pressure {@link BoilerLaws#outlet}.
      */
-    public static State heated(FlowThermo thermo, FlowStream in, double heat, double set, double delivery, double target, double sheetHardness, String unit, Report report) {
+    public static State heated(FlowThermo thermo, FlowStream in, double heat, double set, double target, double sheetHardness, String unit, Report report) {
         var feed = water(thermo, in, sheetHardness);
         var drum = saturation(thermo.model(), set);
         double moles = in.amountsView()[thermo.water()];
@@ -191,7 +192,7 @@ public final class SteamDrum {
         boolean dry = steam >= moles;
         if (dry) report.note(Note.warning(unit, "steam_generator.boils_dry"));
         // A drum that boils all its feed passes the rest of the heat to the steam, which leaves superheated.
-        var state = state(thermo, in, steam, moles - steam, dry ? in.enthalpy() + heat : steam * drum.vapour() + others, drum, delivery, feed, heat);
+        var state = state(thermo, in, steam, moles - steam, dry ? in.enthalpy() + heat : steam * drum.vapour() + others, drum, BoilerLaws.outlet(set), feed, heat);
         if (state.salts() > BoilerLaws.HIGH_TDS_FACTOR * target) report.note(Note.warning(unit, "steam_generator.tds_high"));
         return state;
     }
@@ -208,7 +209,7 @@ public final class SteamDrum {
         return in.enthalpy() - thermo.atTemperature(in.temperature(), in.pressure(), thermo.waterAlone(water), com.wormzjl.icheme.science.fluid.state.SolidInventory.EMPTY).enthalpy();
     }
 
-    private static State state(FlowThermo thermo, FlowStream in, double steam, double blowdown, double steamEnthalpy, Saturation drum, double delivery, Water feed, double heat) {
+    private static State state(FlowThermo thermo, FlowStream in, double steam, double blowdown, double steamEnthalpy, Saturation drum, double outlet, Water feed, double heat) {
         double mw = thermo.waterMass(), feedKg = in.amountsView()[thermo.water()] * mw, steamKg = steam * mw, blowdownKg = blowdown * mw;
         // At steady state the salts leave with the blowdown alone; the hardness with the blowdown and the scale.
         double salts = blowdownKg > 0 ? feedKg * feed.salts() / blowdownKg : feed.salts() > 0 ? Double.POSITIVE_INFINITY : 0;
@@ -218,13 +219,13 @@ public final class SteamDrum {
         double[] steamAmounts = in.amounts(), blowdownAmounts = thermo.waterAlone(blowdown);
         steamAmounts[thermo.water()] = steam;
         var tags = tags(thermo, in, blowdown > 0, scale);
-        var steamOut = thermo.atEnthalpy(delivery, steamEnthalpy, steamAmounts, drum.temperature(), in.solids(), tags == null ? null : tags[0]);
+        var steamOut = thermo.atEnthalpy(outlet, steamEnthalpy, steamAmounts, drum.temperature(), in.solids(), tags == null ? null : tags[0]);
         var solids = com.wormzjl.icheme.science.fluid.state.SolidInventory.EMPTY;
         FlowStream blowdownOut;
         if (blowdown > 0) {
             // A blowdown short of liquid's own enthalpy (a kettle whose heat boils none of a cold feed) leaves at what it holds.
             double h = steam > 0 ? blowdown * drum.liquid() : in.enthalpy() + heat - steamEnthalpy;
-            blowdownOut = thermo.atEnthalpy(delivery, h, blowdownAmounts, drum.temperature(), solids, tags == null ? null : tags[1]);
+            blowdownOut = thermo.atEnthalpy(outlet, h, blowdownAmounts, drum.temperature(), solids, tags == null ? null : tags[1]);
         } else blowdownOut = FlowStream.empty(blowdownAmounts.length);
         return new State(steamOut, blowdownOut, heat, steamKg, blowdownKg, salts, hardness, scale, drum, feed);
     }
@@ -252,7 +253,7 @@ public final class SteamDrum {
     }
 
     /** The drum's readings on {@code report}: rates in kg/s, the drum water's salts and hardness and the feed's in kg per kg. */
-    public static void read(Report report, State state, double set, double delivery) {
+    public static void read(Report report, State state, double set) {
         report.reading("steam", state.steamKg());
         report.reading("blowdown", state.blowdownKg());
         report.reading("feed", state.steamKg() + state.blowdownKg());
@@ -264,16 +265,19 @@ public final class SteamDrum {
         report.reading("feed_hardness", state.feed().hardness());
         report.reading("scale", state.scale());
         report.reading("drum_pressure", set);
-        report.reading("delivery_pressure", delivery);
+        report.reading("outlet_pressure", BoilerLaws.outlet(set));
         report.reading("drum_temperature", state.drum().temperature());
     }
 
-    /** The door's drum set and delivery pressure, Pa: the set from the delivery plus 0.2 bar to 101 bar (plan 3.3), else refused. */
-    public static double[] pressures(com.wormzjl.icheme.science.flowsheet.Params params) {
-        double delivery = params.number("delivery", DELIVERY), set = params.number("pressure", delivery + BoilerLaws.SET_GAP);
-        if (!(delivery > 0)) throw new FlowsheetFailure("unit.setting", "delivery");
-        if (!(set >= delivery + BoilerLaws.SET_GAP - 1e-6 && set <= com.wormzjl.icheme.science.equipment.EquipmentShape.MAX_OPERATING_PRESSURE)) throw new FlowsheetFailure("unit.setting", "pressure");
-        return new double[]{set, delivery};
+    /**
+     * The door's drum set, Pa: from {@link #MIN_SET} to 101 bar (plan 3.3), else refused. The drum has one pressure; its steam and
+     * blowdown leave at {@link BoilerLaws#outlet} of it (batch 2026-12-11-boiler-one-pressure). A setting the door no longer has
+     * is not read.
+     */
+    public static double set(com.wormzjl.icheme.science.flowsheet.Params params) {
+        double set = params.number("pressure", SET);
+        if (!(set >= MIN_SET - 1e-6 && set <= com.wormzjl.icheme.science.equipment.EquipmentShape.MAX_OPERATING_PRESSURE)) throw new FlowsheetFailure("unit.setting", "pressure");
+        return set;
     }
 
     /** The door's blowdown target, kg of salts per kg of water: 500 to 5000 mg/kg (plan 3.3), else refused. */
@@ -283,6 +287,14 @@ public final class SteamDrum {
         return tds;
     }
 
-    /** A new door's delivery pressure, Pa: the 10 bar class the plan's reference boiler delivers (plan 1.3). */
-    public static final double DELIVERY = 10e5;
+    /**
+     * A new door's drum set, Pa: 10.2 bar, so the steam leaves at the 10 bar class the plan's reference boiler delivers (plan 1.3)
+     * after the outlet's loss {@link BoilerLaws#OUTLET_LOSS}.
+     */
+    public static final double SET = 10.2e5;
+    /**
+     * The least drum set, Pa: the world's least relief ({@code FluidDeviceSpec.MIN_RELIEF}, ambient plus 0.1 bar) plus the
+     * outlet's loss, as the world's boiler bounds its set.
+     */
+    public static final double MIN_SET = com.wormzjl.icheme.science.fluid.solver.PhaseLayout.AMBIENT_PRESSURE + 1e4 + BoilerLaws.OUTLET_LOSS;
 }
