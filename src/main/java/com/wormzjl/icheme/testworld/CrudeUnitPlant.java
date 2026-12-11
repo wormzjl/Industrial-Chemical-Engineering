@@ -417,15 +417,16 @@ public final class CrudeUnitPlant {
     static final int BOILER_X = 700, BOILER_Y = 262, BOILER_PITCH = 88, MIXER_X = 848, MIXER_Y = 304;
     /**
      * The sheet's tower loop ({@link #coolingLoop}): the tower's tag, its cells' width, m, and count (one row), the least fill
-     * area that holds the condenser's water at the tower's design loading (2 kg/s per m²: Size all's 724 kg/s on 362 m², six
-     * cells of 8 m, 384 m²; checked against the sized circulation); the circulation pump's tag; the loop's streams; the makeup's first guess,
+     * area that holds the condenser's water at the tower's design loading (2 kg/s per m²: Size all's 811 kg/s on 406 m², three
+     * cells of 12 m, 432 m², batch 2026-12-11-crude-heater-outlet; six of 8 m before; checked against the sized circulation); the
+     * circulation pump's tag; the loop's streams; the makeup's first guess,
      * kg/s (the tower sets it); where they stand on the drawing; liquid water's density, kg/m³, and gravity, m/s², for the pump's
      * rise.
      */
     public static final String COOLING_TOWER = "CT-101", CIRCULATION_PUMP = "P-103", COLD_WATER = "cold water", COOLING_WATER = "cooling water", WARM_WATER = "warm water",
             MAKEUP_WATER = "MAKEUP WATER", TOWER_BLOWDOWN = "TOWER BLOWDOWN";
-    public static final double TOWER_CELL = 8, MAKEUP_GUESS = 15, WATER_DENSITY = 997, GRAVITY = 9.81;
-    public static final int TOWER_CELLS = 6;
+    public static final double TOWER_CELL = 12, MAKEUP_GUESS = 15, WATER_DENSITY = 997, GRAVITY = 9.81;
+    public static final int TOWER_CELLS = 3;
     static final int TOWER_X = 744, TOWER_Y = 10, CIRCULATION_X = 830, CIRCULATION_Y = 96;
     /**
      * The utilities' lines on the drawing, sheet units: their bends, and a pill's centre last where the line ends at the sheet's
@@ -561,7 +562,7 @@ public final class CrudeUnitPlant {
                 new Flowsheet.Unit(RESIDUE_EXCHANGER, "exchanger", RESIDUE_EXCHANGER, 130, 330, json("{\"target\":\"outlet\",\"side\":\"shell\",\"temperature\":" + RESIDUE_TEMPERATURE
                         + ",\"tube_drop\":0.5e5,\"shell_drop\":0.3e5}")),
                 new Flowsheet.Unit(HEATER, "fired_heater", HEATER, 230, 290, json("{\"coils\":\"series\",\"target\":\"outlet\",\"temperature\":" + input.feedTemperatureKelvin()
-                        + ",\"radiant_drop\":5.1e5,\"convection_drop\":2.5e5}")),
+                        + ",\"radiant_drop\":5.1e5,\"convection_drop\":2.5e5,\"" + FiredHeaterUnit.PRESSURE + "\":" + (door.topPressure() + HEATER_OUTLET_RISE) + "}")),
                 new Flowsheet.Unit(WASH_PUMP, "pump", WASH_PUMP, 130, 250, json("{\"target\":\"outlet\",\"pressure\":" + WASH_PRESSURE + "}")),
                 new Flowsheet.Unit(STARTUP_HEATER, "fired_heater", STARTUP_HEATER, 110, 130, json("{\"coils\":\"series\",\"target\":\"outlet\",\"temperature\":" + STARTUP_OUTLET
                         + ",\"radiant_drop\":" + STARTUP_RADIANT_DROP + ",\"convection_drop\":" + STARTUP_CONVECTION_DROP + "}")),
@@ -1049,6 +1050,13 @@ public final class CrudeUnitPlant {
      * stands 689 kPa over its crude and wash's highest bubble pressure, 732 kPa at the startup heater's 130 °C set.
      */
     public static final double DESALTER_PRESSURE = 1421019.656463519;
+    /**
+     * H-101's coil outlet over the column's top pressure, Pa (batch 2026-12-11-crude-heater-outlet): the flash zone stands about
+     * 0.2 bar over the top (2.71 bar solved at the feed tray), and the transfer line takes up to 0.2 bar (the sized charge line
+     * loses 0.013 bar at design flow). The pass valves at the coils' inlet take the rest of the desalter's pressure, as the test
+     * world's desalter valve does.
+     */
+    public static final double HEATER_OUTLET_RISE = 0.4e5;
     /** The heater's fuel gas supply, Pa: methane at 3 bar. */
     public static final double FUEL_SUPPLY = 3e5;
 

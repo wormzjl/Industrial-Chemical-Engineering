@@ -99,6 +99,18 @@ final class SampleReactionsTest {
         return Math.max(whole.enthalpy(), crossover.enthalpy()) - in.enthalpy();
     }
 
+    /**
+     * The convection coil's inlet: {@code in} past H-101's pass valves (batch 2026-12-11-crude-heater-outlet, D3), as
+     * {@code FiredHeaterUnit.down} lets it down: heated by 0 W to its pressure less the valves' drop on the coil's report, with the
+     * inlet's enthalpy exactly.
+     */
+    private static FlowStream pastTheValves(FlowsheetRun run, FlowStream in) {
+        double pressure = in.pressure() - coil(run, "convection").get("valves");
+        if (pressure >= in.pressure()) return in;
+        var down = MaterialRuntime.with(SheetFixture.CATALOG, SheetFixture.NETWORK, () -> THERMO.heated(in, 0, pressure));
+        return new FlowStream(down.temperature(), down.pressure(), down.amountsView(), in.enthalpy(), down.mass(), down.state(), down.tags());
+    }
+
     /** The share of the hydrolysable chloride the two coils convert, one after the other. */
     private static double both(double convection, double radiant) {
         return 1 - (1 - convection) * (1 - radiant);
@@ -177,15 +189,18 @@ final class SampleReactionsTest {
                 autoConvection, autoRadiant, sizedConvection, sizedRadiant);
         assertEquals(sizedConvection, autoConvection, 0, "the stored Auto size's convection coil is the Auto rule's");
         assertEquals(sizedRadiant, autoRadiant, 0, "the stored Auto size's radiant coil is the Auto rule's");
+        // The coil's inlet is past the pass valves (batch 2026-12-11-crude-heater-outlet, D3): from crude 5 the conversion read
+        // 0.924795, the run's 0.924298.
+        var coilIn = pastTheValves(run, in);
         var convection = new Report();
-        SheetReactions.side(THERMO, in, fired, () -> sizedConvection, convection, "");
+        SheetReactions.side(THERMO, coilIn, fired, () -> sizedConvection, convection, "");
         assertEquals(coil(run, "convection").get(SheetReactions.CONVERSION + "chloride_hydrolysis"), convection.readings().get(SheetReactions.CONVERSION + "chloride_hydrolysis"), 1e-9, "the same convection conversion sized");
         var radiant = new Report();
         var a = SheetReactions.side(THERMO, crossover, out, () -> sizedRadiant, radiant, "");
         assertEquals(coil(run, "radiant").get(SheetReactions.CONVERSION + "chloride_hydrolysis"), radiant.readings().get(SheetReactions.CONVERSION + "chloride_hydrolysis"), 1e-9, "the same radiant conversion sized");
         assertEquals(a.tags().total(tag("hydrolysable_chloride")), reacted.tags().total(tag("hydrolysable_chloride")), CLOSE * in.tags().total(tag("hydrolysable_chloride")) + Double.MIN_NORMAL);
         var quarter = new Report();
-        var q1 = SheetReactions.side(THERMO, in, fired, () -> sizedConvection / 4, quarter, "");
+        var q1 = SheetReactions.side(THERMO, coilIn, fired, () -> sizedConvection / 4, quarter, "");
         var q = SheetReactions.side(THERMO, q1, reacted.withTags(q1.tags()), () -> sizedRadiant / 4, new Report(), "");
         int h = tag("hydrolysable_chloride");
         double left = q.tags().total(h) / in.tags().total(h);
@@ -214,7 +229,8 @@ final class SampleReactionsTest {
         var unit = Sample.SHEET.units().stream().filter(u -> u.id().equals("H-101")).findFirst().orElseThrow();
         double volume = SizedPassages.of(facts, unit, THERMO).volume(FiredHeaterUnit.CONVECTION_DROP);
         assertEquals(71.5, volume, .05, "the cabin's convection coil");
-        double tau = SheetReactions.residence(volume, in, crossover);
+        // The coil's inlet is past the pass valves (batch 2026-12-11-crude-heater-outlet, D3): 345.6146 s from crude 5, 347.7740 s in the run.
+        double tau = SheetReactions.residence(volume, pastTheValves(run, in), crossover);
         assertEquals(tau, coil(run, "convection").get(SheetReactions.RESIDENCE), 1e-9 * tau, "the run's convection residence is the sized coil's");
     }
 
@@ -229,11 +245,14 @@ final class SampleReactionsTest {
         var crossover = run.streams().get("H-101 preheat");
         var out = run.streams().get("charge");
         var first = (Reaction.FirstOrder) record("chloride_hydrolysis").law();
-        double t0 = in.temperature(), tm = crossover.temperature(), t1 = out.temperature();
+        // The convection coil's inlet is past the pass valves (batch 2026-12-11-crude-heater-outlet, D3): its residence was 345.6146 s
+        // from crude 5, against the run's 347.7740 s.
+        var coilIn = pastTheValves(run, in);
+        double t0 = coilIn.temperature(), tm = crossover.temperature(), t1 = out.temperature();
         // The convection coil sizes the Auto heater on the heat to the radiant coil's set outlet; the radiant coil on both coils' heat.
         double convectionDuty = wholeDuty(in, crossover);
         double radiantDuty = crossover.enthalpy() - in.enthalpy() + out.enthalpy() - crossover.enthalpy();
-        double tauConvection = SheetReactions.residence(SheetReactions.autoCoils(convectionDuty, DesignBasis.DEFAULT.designFlow(), FiredHeaterUnit.CONVECTION_DROP), in, crossover);
+        double tauConvection = SheetReactions.residence(SheetReactions.autoCoils(convectionDuty, DesignBasis.DEFAULT.designFlow(), FiredHeaterUnit.CONVECTION_DROP), coilIn, crossover);
         double tauRadiant = SheetReactions.residence(SheetReactions.autoCoils(radiantDuty, DesignBasis.DEFAULT.designFlow(), FiredHeaterUnit.RADIANT_DROP), crossover, out);
         var convection = coil(run, "convection");
         var radiant = coil(run, "radiant");

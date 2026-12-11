@@ -40,7 +40,7 @@ snapshot. "pp" = package-private.
 | [`ShellBoilerUnit`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/unit/ShellBoilerUnit.java) | The `shell_boiler` tile: ports `feed` (required, utility), `steam`, `blowdown`; the door's `steam` (`STEAM_DEFAULT` 5 t/h), `heater` (`solid`, `liquid`, `electric`; `heater(params)`), the drum's `delivery`, `pressure`, `tds` | 67 |
 | [`CoolerUnit`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/unit/CoolerUnit.java) | Outlet temperature target, the coolant in at 25 °C. Air or Water is a sizing type only. A saved duty mode is refused (`unit.setting target`). | 79 |
 | [`CoolingTowerUnit`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/unit/CoolingTowerUnit.java) | The two tower tiles, `INDUCED` (`induced_draft_cooling_tower`: cell width, fill depth, columns, rows and a target temperature, 298.15 K by default) and `NATURAL` (`natural_draft_cooling_tower`: the base diameter, passive); `geometry(induced, params)` builds the world's `CoolingTower` from the tile; `defaults(type)`; the basin's treatment (`tds`, `TDS_DEFAULT` 550 mg/kg; `makeupSolids`; readings `makeup`, `blowdown`, `cycles`); the basin's `makeup` and `blowdown` ports and the door's `flow`, `circulation` (D7) | 305 |
-| [`FiredHeaterUnit`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/unit/FiredHeaterUnit.java) | Radiant and convection coils, each fired to an outlet temperature within one shared firing limit (`limit`). `coils` `apart` (what a new tile gets): four ports, the convection coil optional, `radiant_in` required. `coils` absent or `series`: one passage `in`, `out`. `separateCoils(params)` | 150 |
+| [`FiredHeaterUnit`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/unit/FiredHeaterUnit.java) | Radiant and convection coils, each fired to an outlet temperature within one shared firing limit (`limit`). `coils` `apart` (what a new tile gets): four ports, the convection coil optional, `radiant_in` required. `coils` absent or `series`: one passage `in`, `out`. `separateCoils(params)`. The optional coil outlet pressure `pressure` (`outletPressure(params)`) and its pass valves | 269 |
 | [`MoverUnit`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/unit/MoverUnit.java) | A pump or a compressor on the world's closures (`FlowControl.Pump`, `Compressor`), target Outlet or Rise; a Pump tile sized as a plunger pump (`Passages.pumpType`) on its isentropic work; the proposed driver (`driver`, `POLES`) | 108 |
 | [`TurbineUnit`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/unit/TurbineUnit.java) | A steam turbine: steam in, exhaust out at the door's pressure (`EXHAUST_PRESSURE` by default), shaft power out of the sheet by `FlowControl.Turbine.shaftPower` | 72 |
 | [`EjectorUnit`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/unit/EjectorUnit.java) | A steam ejector set as one tile: ports `SUCTION`, `MOTIVE`, `DISCHARGE`; `DISCHARGE_PRESSURE`, `MOTIVE_PRESSURE`, `STEAM_SHARE`; the suction's gas by `EjectorLaw.gasAsAir`; `motive` (also the column's vacuum rule) | 114 |
@@ -146,6 +146,14 @@ The column block, the one unit with more than one calculation:
   coil at the limit falls short and warns `heater.limit`; one set below its inlet passes the stream and warns
   `heater.cools`. Unsized, the heat side's records react in the Auto heater's coils of the whole duty: the convection coil
   counts its inlet fired to the radiant set point at its own outlet pressure less the radiant typed drop.
+- **Coil outlet pressure** (`FiredHeaterUnit.PRESSURE`, Pa; batch 2026-12-11-crude-heater-outlet): absent, the coils lose their
+  drop from the inlet. Set, the pass valves let the stream down at constant enthalpy, carrying its enthalpy exactly, to the inlet
+  from which the coils leave it at the set: the set plus the typed drops, or a bracketed search on the coils' law (secant steps,
+  a halving every third round, within `SAME_OUTLET` 100 Pa; a trial under `FLOOR_SHARE` 0.5 of the set counts as one the coils
+  cannot pass). The search books no duty (its trials read on a scratch report); the law climbs from no drop. The valves stand
+  before the pair in series, before the convection coil where a drawn crossover joins it straight to the radiant coil (the
+  search then runs through both), else at the radiant coil's inlet. Reading `valves`, Pa. An inlet that cannot reach the set
+  runs the coils from it and warns `heater.outlet_short`; a set at or under 0 fails `unit.setting`.
 - **Cooling towers** (`CoolingTowerUnit`): with its basin's ports free, one calculation, steady throughflow with no basin. The world's
   `TowerExchange.spray` on the tile's `CoolingTower` gives each compound's loss to the air and the energy exchanged; the
   outlet leaves at `CoolingTower.PRESSURE` at the feed's enthalpy less that energy, solids kept. The mass and enthalpy that
@@ -249,4 +257,4 @@ A unit's settings are the file's `Params` ([process-simulator.md](process-simula
 - A kettle in steam service has no tile of its own: it is the `kettle` tile with `service` `steam`. Its drum's readings
   are on its shell calculation's report (`<id>/shell`), not the unit's.
 
-**Snapshot:** `76d5c020f`, 2026-12-11.
+**Snapshot:** `26edceb34`, 2026-12-11.

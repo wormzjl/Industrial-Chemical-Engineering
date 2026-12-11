@@ -404,7 +404,9 @@ public final class SheetSizing {
                 ordered.put(id, new SizedUnit(size, HeaterSizing.rate(new HeaterSizing.Load(duty, path.map(PressurePath::spare).orElse(null)), size)));
             });
             for (var path : paths) {
-                if (path.taker() == null || !(ordered.get(path.taker()) instanceof SizedUnit valve) || valve.size() == null) continue;
+                // A held heater's pass valves take a path's spare too (batch 2026-12-11-crude-heater-outlet): its row is HEATER_SPARE.
+                if (path.taker() == null || !(byId.get(path.taker()) instanceof Flowsheet.Unit taker) || !taker.type().equals("valve")) continue;
+                if (!(ordered.get(path.taker()) instanceof SizedUnit valve) || valve.size() == null) continue;
                 ordered.put(path.taker(), new SizedUnit(valve.size(), ValveSizing.rate(new ValveSizing.Load(path.spare(), path.lost() + path.spare()))));
             }
             var all = new LinkedHashMap<>(lines);
