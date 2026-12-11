@@ -179,3 +179,18 @@ heater's own duty differs by 6.5 MW, the E-101 difference of the open items.
 | Condenser on the reference water: shell, need | 2.0 × 6 m, 386.2 m² | 2.25 × 7 m, 404.9 m² |
 
 Every pin carries its old value in its message, in `CrudeUnitSampleTest`, `SampleMaterialsTest` and `SampleReactionsTest`.
+
+## Merge preparation
+
+- **Translation:** `7b92a1314`, the three new keys in zh_cn, fr_fr, es_es and ja_jp (`check.js` OK on all four; widths: the
+  longest label, "Pression de sortie", 94 px). `stale-translations.js` lists older English changes (zh 44, fr 7, es 1, ja 17)
+  that predate this batch; none is from it.
+- **Code guide:** `simulator-units.md` (the coil outlet pressure), `simulator-sizing.md` (paths at a held heater),
+  `simulator-screen.md` (the heater door's group), the README's `testworld/` row; snapshots `26edceb34`.
+- **Tutorial: no change (D9).** The simulator chapter runs the Small crude unit, which sets no coil outlet (D5), so its steps and
+  numbers stand; no chapter uses the new door field, so Outlet pressure and Pass valves get no glossary term, which needs a
+  step that defines it.
+- **Tooling cleanup:** the batch made no tool folder. Its probes (`HeaterGapProbe`, `SplitProbe`, a probe source set's init
+  script) ran from `tmp/heater-gap/`, never tracked; single-use, their results are in this review, and the folder goes with
+  `tmp/` at the merge. `tools/crude-unit-sample` ran again (`recordCrudeUnitSample -Pwrite`) and stays.
+- **Version:** proposed 0.43.1 (a fix with a small door field), or 0.44.0.

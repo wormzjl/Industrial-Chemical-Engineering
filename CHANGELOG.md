@@ -15,6 +15,10 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 
 ## [Unreleased]
 
+### Changed
+
+- Crude heater outlet: the sizing sheet's fired heater may hold its coils' outlet pressure (the door's Outlet pressure, `pressure`, Pa; blank, the coils lose their drop from the inlet as before). Its pass valves let the stream down at constant enthalpy to the inlet from which the coils leave at the set, before the convection coil where a direct crossover joins the coils, and read their drop (Pass valves, `valves`); an inlet that cannot reach the set warns `heater.outlet_short`. Pressure paths end at a held heater's set, its valves the taker and `HEATER_SPARE` that path's spare, and a new path starts at its outlet. The test world's sheet sets H-101 to the column's top plus 0.4 bar, 2.9 bar, as the world's desalter valve lets the charge down before its heaters: the sheet's charge left H-101 at 12.95 bar and 71.95 MW, the condenser 25.95 MW against the world's 33.3 MW; now 80.64 MW and a 33.62 MW condenser against the world's 33.56 MW, bottoms and draws within 0.8 K. The world's plant is sized again: column 8.0 m (7.5), tower three 12 m cells (six of 8 m), circulation 812.1 kg/s, start-up heaters 12 × 48 m; the 15-minute hold passed 30 of 30. The bundled Crude unit example carries the set; the Small crude unit is unchanged (`26edceb34`, `b23c3c4bb`, translation `7b92a1314`) (`2026-12-11-crude-heater-outlet`).
+
 ## [0.43.0] - 2026-12-11
 
 ### Changed
