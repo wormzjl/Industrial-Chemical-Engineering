@@ -110,6 +110,31 @@ class FlowControlTest {
         var series=new PassiveNetwork(List.of(nodes.get(0),nodes.get(1),nodes.get(2),nodes.get(3)),List.of(feed,flowValve(10,1,2,5,PortPlan.COLUMN_SENSOR),flowValve(11,2,3,2,player)));
         assertEquals(java.util.BitSet.valueOf(new long[]{1L<<1}),ControlConstraints.standing(series));
     }
+    /**
+     * D14 (batch 2026-12-10-test-world-utilities): two cut units' outlet ports in parallel, each its own generator's valve, fix
+     * the inlet they feed at the sum of their targets. Below that sum the inlet keeps its row and regulates, and the second
+     * outlet stands open, whichever of the inlet's and the outlets' targets is lower (two shell boilers' 4.083 kg/s steam ports
+     * into a column's steam inlet set to 3.97 and to 4.26 kg/s); above it the inlet stands open behind both, as before.
+     */
+    @Test void anInletFedByParallelOutletsRegulatesBelowTheirSum(){
+        double[] n=new double[model.componentCount()];n[0]=1;
+        var a=model.flashTP(350,300000,n,()->{});double[] n2=n.clone();for(int c=0;c<n.length;c++)n[c]/=a.volume();a=model.flashTP(350,300000,n,()->{});var b=model.flashTP(350,101325,n2,()->{});for(int c=0;c<n2.length;c++)n2[c]/=b.volume();b=model.flashTP(350,101325,n2,()->{});
+        var nodes=List.of(new PassiveNetwork.Reservoir(1,0,a,PassiveNetwork.NodeKind.GENERATOR),new PassiveNetwork.Reservoir(2,0,a,PassiveNetwork.NodeKind.GENERATOR),
+                new PassiveNetwork.Reservoir(3,0,b,PassiveNetwork.NodeKind.JUNCTION),new PassiveNetwork.Reservoir(4,0,b,PassiveNetwork.NodeKind.JUNCTION),new PassiveNetwork.Reservoir(5,0,b,PassiveNetwork.NodeKind.VOID));
+        // The header between them: an inlet valve on a node a generator's line feeds would rank as an outlet's.
+        var header=new PassiveNetwork.Pipe(12,2,3,new PipeResistance.Geometry(10,.05,.000045,0),new FlowControl.Passive());
+        for(double inlet:new double[]{.015,.03,.05}){
+            var graph=new PassiveNetwork(nodes,List.of(flowValve(10,0,2,.02,PortPlan.COLUMN_SENSOR),flowValve(11,1,2,.02,PortPlan.COLUMN_SENSOR),header,flowValve(13,3,4,inlet,PortPlan.COLUMN_SENSOR)));
+            boolean below=inlet<.04;
+            assertEquals(java.util.BitSet.valueOf(new long[]{1L<<(below?1:3)}),ControlConstraints.standing(graph),"inlet "+inlet);
+            var result=new PassiveStepSolver(model).solveRate(graph,()->{});
+            double carried=below?inlet:.04;
+            assertEquals(carried,result.massFlows()[3],1e-9,"what the inlet takes at "+inlet);
+            assertEquals(carried,result.massFlows()[0]+result.massFlows()[1],1e-9,"the outlets give it");
+            assertEquals(below?FlowControl.Mode.VALVE_REGULATING:FlowControl.Mode.VALVE_OPEN,result.modes().get(3),"inlet "+inlet);
+            for(int e=0;e<2;e++)assertTrue(result.massFlows()[e]<=.02+1e-9,"an outlet within its target at "+inlet);
+        }
+    }
     /** A single valve that bounds two columns takes the lower plan, whichever comes first. */
     @Test void aValveBoundingTwoColumnsTakesTheLowerPlan(){
         double[] n=new double[model.componentCount()];n[0]=1;var s=model.flashTP(350,200000,n,()->{});

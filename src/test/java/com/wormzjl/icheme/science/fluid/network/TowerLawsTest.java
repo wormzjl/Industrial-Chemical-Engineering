@@ -42,8 +42,14 @@ class TowerLawsTest {
         assertTrue(TowerLaws.high(TowerLaws.mostBlowdown(tower),1.11*c,c,tower));
         assertFalse(TowerLaws.high(TowerLaws.mostBlowdown(tower),1.09*c,c,tower));
         assertFalse(TowerLaws.high(1,2*c,c,tower));
-        assertEquals(TowerLaws.mostMakeup(tower),TowerLaws.makeup(1,1000,tower),1e-12);
-        assertEquals(0,TowerLaws.makeup(-1,1000,tower));
+        // The makeup has no bound of its own (batch 2026-12-10-test-world-utilities, WP1): its line sets what arrives.
+        assertEquals(1000,TowerLaws.makeup(1,1000),1e-12);
+        assertEquals(1e6,TowerLaws.makeup(1000,1000),1e-6,"no bound however large the decision");
+        assertEquals(0,TowerLaws.makeup(-1,1000));
+        assertEquals(0,TowerLaws.makeup(Double.NaN,1000));
+        // The steady makeup at the most, the give account's floor: the reference duty's evaporation, all latent, plus the most blowdown.
+        assertEquals(tower.referenceDuty()/TowerLaws.LATENT+TowerLaws.mostBlowdown(tower),TowerLaws.steadyMakeup(tower),1e-12);
+        assertEquals(9.50,TowerLaws.steadyMakeup(tower),.01,"two 8 m cells");
     }
 
     /**

@@ -90,9 +90,18 @@ final class ColumnBlockSolve implements Calculation.Law {
         return u.part("steam stage " + row.id());
     }
 
-    /** The bottoms' temperature (K), which a kettle's steam must condense above; minus infinity with no bottoms. */
+    /** The bottoms' temperature (K), which a kettle's steam must be hotter than; minus infinity with no bottoms. */
     String bottomsTemperature() {
         return u.part("bottoms temperature");
+    }
+
+    /**
+     * The hottest point the kettle's liquid boils at (K): the bottom tray's liquid boiled by the reboiler's duty at its pressure, as
+     * the sizing rates the kettle ({@code ColumnSizing.kettleBoiled}, D11 of batch 2026-12-10-test-world-utilities). Its steam must
+     * condense above it. Minus infinity with no solve or no liquid on the bottom tray.
+     */
+    String kettleBoil() {
+        return u.part("kettle boil");
     }
 
     Calculation calculation() {
@@ -106,7 +115,10 @@ final class ColumnBlockSolve implements Calculation.Law {
         if (u.wire(CONDENSER_IN) != null) gives.add(condenserHeat());
         for (var pumparound : door.pumparounds()) if (u.wire(pumparoundIn(pumparound)) != null) gives.add(drawTemperature(pumparound));
         if (u.wire(REBOILER_IN) != null) gives.add(reboilerHeat());
-        if (u.utilities().feeds().containsKey(REBOILER_IN)) gives.add(bottomsTemperature());
+        if (u.utilities().feeds().containsKey(REBOILER_IN)) {
+            gives.add(bottomsTemperature());
+            gives.add(kettleBoil());
+        }
         for (var row : door.steam()) if (u.wire(steamPort(row)) != null) gives.add(steamStage(row));
         return new Calculation(u.id(), u.id(), reads, writes, List.of(), gives, Calculation.Kind.BLOCK, this);
     }
@@ -411,7 +423,10 @@ final class ColumnBlockSolve implements Calculation.Law {
         for (int k = 0; k < 4; k++) u.write(board, report, ports.get(k), tagged.get(k));
         var bottoms = tagged.get(3);
         if (u.wire(REBOILER_IN) != null) board.link(reboilerHeat(), -(door.reboilerDuty() + sensible));
-        if (u.utilities().feeds().containsKey(REBOILER_IN)) board.link(bottomsTemperature(), bottoms.empty() ? Double.NEGATIVE_INFINITY : bottoms.temperature());
+        if (u.utilities().feeds().containsKey(REBOILER_IN)) {
+            board.link(bottomsTemperature(), bottoms.empty() ? Double.NEGATIVE_INFINITY : bottoms.temperature());
+            board.link(kettleBoil(), boil(result, sensible));
+        }
         for (var row : door.steam()) if (u.wire(steamPort(row)) != null) board.link(steamStage(row), result == null ? Double.NEGATIVE_INFINITY : stages.getOrDefault(row.stage(), Double.NEGATIVE_INFINITY));
         for (int k = 4; k < ports.size(); k++) u.write(board, report, ports.get(k), tagged.get(k));
         var ledger = result == null ? null : result.dutyLedger().orElseThrow();
@@ -429,6 +444,16 @@ final class ColumnBlockSolve implements Calculation.Law {
     /** A published stream through the world's flash, on the sheet's axis; a stream the column does not make carries no flow. */
     private FlowStream product(String id, @Nullable V3ColumnResult result) {
         return product(id, result, SolidInventory.EMPTY);
+    }
+
+    /** {@link #kettleBoil}'s temperature on {@code result}, its reboiler giving the ledger's duty and {@code sensible} W. */
+    private double boil(@Nullable V3ColumnResult result, double sensible) {
+        if (result == null) return Double.NEGATIVE_INFINITY;
+        var inspection = result.inspection().orElseThrow();
+        var feed = com.wormzjl.icheme.science.flowsheet.sizing.ColumnSizing.kettleFeed(u.thermo(), inspection.input(), inspection.nodes());
+        if (feed.empty()) return Double.NEGATIVE_INFINITY;
+        double duty = result.dutyLedger().orElseThrow().reboilerWatts() + sensible;
+        return com.wormzjl.icheme.science.flowsheet.sizing.ColumnSizing.kettleBoiled(u.thermo(), inspection.input(), inspection.nodes(), feed, duty).temperature();
     }
 
     /** {@link #product(String, V3ColumnResult)} carrying {@code solids} at its state. */

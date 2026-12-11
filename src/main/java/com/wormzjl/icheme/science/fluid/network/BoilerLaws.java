@@ -14,8 +14,6 @@ public final class BoilerLaws {
      * datum is not the steam tables'.
      */
     public static final double FEED_TEMPERATURE=378.15;
-    /** The feed's bound, times the capacity [cand]: an empty 5 t/h drum would ask 150 kg/s without it. */
-    public static final double FEED_BOUND=2;
     /** The blowdown's most, times the capacity [cand]. */
     public static final double BLOWDOWN_BOUND=.1;
     /** The default blowdown target and the range a player sets, kg of dissolved salts per kg of liquid water. */
@@ -59,8 +57,19 @@ public final class BoilerLaws {
     public static double lowLow(VesselGeometry geometry) {
         return geometry.internals()?geometry.volumeAt(lowLowHeight(geometry)):PLAIN_LOW_LOW*level(geometry);
     }
-    /** The level-low alarm's volume, m³ [cand]: halfway between the level's and the low-low's volumes. */
-    public static double levelLow(VesselGeometry geometry){return (level(geometry)+lowLow(geometry))/2;}
+    /**
+     * LEVEL_LOW, a plain level alarm for a drum and a tower's basin alike (the owner's decision D2 of batch
+     * 2026-12-10-test-world-utilities, "reaches low level"): it stands while the liquid is below its level-low volume,
+     * whatever flows in, so a fill from empty raises it until it nears its level. A tower's stands at this share of its level's
+     * volume ({@link TowerLaws#levelLow}).
+     */
+    public static final double LEVEL_LOW_SHARE=.9;
+    /**
+     * A drum's level-low volume, m³ (D10 of the same batch): the larger of {@link #LEVEL_LOW_SHARE} of the level's volume and
+     * the halfway point between the level's and the low-low's, so LEVEL_LOW stands over the low-low at every size. On a steam
+     * kettle from a 1.25 m bundle up 0.9 of the level falls under the low-low (1.25 m: 7.579 against 7.605 m³).
+     */
+    public static double levelLow(VesselGeometry geometry){double level=level(geometry);return Math.max(LEVEL_LOW_SHARE*level,(level+lowLow(geometry))/2);}
     /** HIGH_TDS stands above the target times this, with the blowdown at its most. */
     public static final double HIGH_TDS_FACTOR=1.1;
     /** The share of hardness the released steam leaves behind that lands on the wall (Q3) [cand]. */
@@ -128,10 +137,15 @@ public final class BoilerLaws {
         double q=out-in+(target-energy)/tau;
         return Double.isFinite(q)?Math.max(0,Math.min(most,q)):0;
     }
-    /** The feed rate, kg/s, of a volume decision ({@code InventoryControl.target}, m³/s) on liquid of {@code density} kg/m³: at most {@code 2 S_cap}. */
-    public static double feed(double decision,double density,double capacity) {
+    /**
+     * The feed rate, kg/s, of a volume decision ({@code InventoryControl.target}, m³/s) on liquid of {@code density} kg/m³,
+     * from 0 up, with no bound of its own (batch 2026-12-10-test-world-utilities, WP1): the feed's line sets what arrives. The
+     * feed's void regulates its valve to this target; a line that cannot carry it leaves the valve fully open and the flow
+     * short, as a column's feed port at FEED_SHORT.
+     */
+    public static double feed(double decision,double density) {
         double kg=decision*density;
-        return Double.isFinite(kg)?Math.max(0,Math.min(FEED_BOUND*capacity,kg)):0;
+        return Double.isFinite(kg)?Math.max(0,kg):0;
     }
     /**
      * The blowdown rate, kg/s: the dissolved salts' flow decision ({@code InventoryControl.target} on the salts held, kg/s)

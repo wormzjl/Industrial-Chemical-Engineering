@@ -17,7 +17,9 @@ import static com.wormzjl.icheme.science.flowsheet.sizing.SheetSizing.*;
 
 /**
  * Size all's proposal ({@link SheetSizing}; {@code SIZING_PLAN.md} section 3.1): every Auto item's size applied to a copy of the
- * sheet, its column doors and member counts with it, and the run once more where that moves it.
+ * sheet, its column doors and member counts with it, and the run once more where that moves it. A cooling tower that sets its
+ * makeup has its circulation set first, from the heat it took at the cooling water's range (batch 2026-12-10-test-world-utilities,
+ * D7), and the sheet runs on it before anything is sized.
  */
 public final class Proposal {
     private Proposal() {
@@ -31,6 +33,14 @@ public final class Proposal {
      */
     public static SizeAll sizeAll(Flowsheet sheet, FlowsheetRun run, FlowThermo thermo, FlowsheetSolver.Progress progress) {
         if (run.status() != FlowsheetRun.Status.STEADY) return new SizeAll(sheet, run, rate(sheet, run, thermo));
+        var circulated = circulations(sheet, run, thermo);
+        if (circulated != sheet) {
+            var rerun = FlowsheetEngine.run(circulated, thermo.catalog(), thermo.checkpoint(), run, progress);
+            if (rerun.status() == FlowsheetRun.Status.STOPPED) throw new CancellationException();
+            if (rerun.status() != FlowsheetRun.Status.STEADY) return new SizeAll(circulated, rerun, rate(circulated, rerun, thermo));
+            sheet = circulated;
+            run = rerun;
+        }
         var proposal = pass(sheet, run, thermo, Entries.of(sheet, false));
         var sized = applied(sheet, proposal);
         if (!moves(sheet, sized)) return new SizeAll(sized, run, proposal);
@@ -123,6 +133,43 @@ public final class Proposal {
         for (var id : facts.units().keySet()) if (!ids.contains(root(id))) kept = kept.with(id, SizingFacts.UnitFacts.AUTO);
         for (var id : facts.lines().keySet()) if (!ids.contains(root(id))) kept = kept.with(id, SizingFacts.LineFacts.AUTO);
         return kept;
+    }
+
+    /**
+     * {@code sheet} with each cooling tower whose makeup is a sheet feed circulating what carries the heat it took in {@code run}
+     * over the cooling water's range ({@code HeatSides.WATER_RANGE}, 10 K): its door's {@code flow} at {@code |duty| / (h(T + 10 K) −
+     * h(T))} per kg of water, {@code T} its cooled water's temperature. The same sheet where no tower's flow moves (a tower that took no
+     * heat keeps its own).
+     */
+    static Flowsheet circulations(Flowsheet sheet, FlowsheetRun run, FlowThermo thermo) {
+        var units = new ArrayList<Flowsheet.Unit>();
+        boolean moved = false;
+        for (var unit : sheet.units()) {
+            var report = run.reports().get(unit.id());
+            boolean tower = unit.type().equals(com.wormzjl.icheme.science.flowsheet.unit.CoolingTowerUnit.INDUCED) || unit.type().equals(com.wormzjl.icheme.science.flowsheet.unit.CoolingTowerUnit.NATURAL);
+            boolean fed = tower && sheet.streams().stream().anyMatch(s -> s.from() == null && s.feed() != null && s.to() != null && s.to().unit().equals(unit.id())
+                    && s.to().port().equals(com.wormzjl.icheme.science.flowsheet.unit.CoolingTowerUnit.MAKEUP_IN));
+            Double duty = report == null ? null : report.readings().get(com.wormzjl.icheme.science.flowsheet.unit.CoolingTowerUnit.DUTY);
+            Double cold = report == null ? null : report.readings().get(com.wormzjl.icheme.science.flowsheet.unit.CoolingTowerUnit.OUTLET_TEMPERATURE);
+            if (!fed || duty == null || cold == null || duty == 0) {
+                units.add(unit);
+                continue;
+            }
+            double kilogram = 1 / thermo.waterMass(), pressure = com.wormzjl.icheme.science.fluid.network.CoolingTower.PRESSURE;
+            var empty = com.wormzjl.icheme.science.fluid.state.SolidInventory.EMPTY;
+            double range = thermo.atTemperature(cold + com.wormzjl.icheme.science.equipment.HeatSides.WATER_RANGE, pressure, thermo.waterAlone(kilogram), empty).enthalpy()
+                    - thermo.atTemperature(cold, pressure, thermo.waterAlone(kilogram), empty).enthalpy();
+            double flow = Math.abs(duty) / range;
+            if (!(flow > 0) || !Double.isFinite(flow) || flow == unit.params().number(com.wormzjl.icheme.science.flowsheet.unit.CoolingTowerUnit.FLOW, Double.NaN)) {
+                units.add(unit);
+                continue;
+            }
+            var json = unit.params().json().deepCopy();
+            json.addProperty(com.wormzjl.icheme.science.flowsheet.unit.CoolingTowerUnit.FLOW, flow);
+            units.add(new Flowsheet.Unit(unit.id(), unit.type(), unit.name(), unit.x(), unit.y(), new Params(json), unit.unknown().deepCopy()));
+            moved = true;
+        }
+        return moved ? new Flowsheet(sheet.basis(), units, sheet.streams(), sheet.settings(), sheet.sizing(), sheet.unknown()) : sheet;
     }
 
     /** The item an id belongs to: a member's block. */

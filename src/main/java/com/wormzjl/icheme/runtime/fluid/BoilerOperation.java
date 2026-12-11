@@ -156,6 +156,12 @@ public final class BoilerOperation {
     }
     boolean cycledThrough(long boiler,long tick){return unit(boiler).nextCycle>tick;}
     long nextCycle(long boiler){var r=runs.get(boiler);return r==null?Long.MAX_VALUE:r.nextCycle;}
+    /**
+     * Unit {@code boiler}'s next cycle's tick for a replay's bound (BoilerCut#replayThrough), read without restoring its run:
+     * the run's, else its saved state's (what a restore gives), else none. A certified port island has one of them (a slice
+     * restores the run first), and the value moves only at a cycle, which re-weighs the port islands.
+     */
+    long cycleDue(long boiler){var r=runs.get(boiler);if(r!=null)return r.nextCycle;var u=topology.boiler(boiler);var s=u==null?null:u.state();return s==null?Long.MAX_VALUE:s.nextCycle();}
     void forget(long boiler){runs.remove(boiler);kettles.forget(boiler);}
     /** Unit {@code unit}'s first cycle tick after {@code tick}: its cycles stand on one grid, staggered by its identity (the desalter's rule). */
     static long cycleAfter(long unit,long tick){return DesalterOperation.cycleAfter(unit,tick);}
@@ -194,7 +200,7 @@ public final class BoilerOperation {
             for(var r:List.copyOf(runs.values())) {
                 if(runs.get(r.unit)!=r)continue;
                 // A kettle's cycle waits for its tube island too, and restates the bath its tube side reads (WP5, KettleHeat).
-                while(r.nextCycle<=now&&portsThrough(r,r.nextCycle)&&tableIn()){cycle(r,r.nextCycle);kettles.cycled(r.unit,r.nextCycle,r.reading,table);r.nextCycle+=CYCLE_TICKS;save(r);cut.flushWakes();cut.growOutlets(r.unit);}
+                while(r.nextCycle<=now&&portsThrough(r,r.nextCycle)&&tableIn()){cycle(r,r.nextCycle);kettles.cycled(r.unit,r.nextCycle,r.reading,table);r.nextCycle+=CYCLE_TICKS;save(r);cut.flushWakes();cut.growOutlets(r.unit);cut.reweigh(r.unit);}
             }
         } finally{cycling=false;}
         schedule();
@@ -459,10 +465,12 @@ public final class BoilerOperation {
         double previous=Double.NaN,elapsed=C,mean=0;
         if(r.level!=null&&r.level.tick()<tick){elapsed=time().seconds(tick-r.level.tick());previous=r.level.value();mean=feedVolume/elapsed;}
         double decision=InventoryControl.target(liquidVolume,levelVolume,mean,previous,elapsed,InventoryControl.horizon(C,elapsed,2*C),false);
-        double feedPlan=BoilerLaws.feed(decision,density,capacity);
+        double feedPlan=BoilerLaws.feed(decision,density);
         r.level=new BoilerUnit.Sample(tick,liquidVolume,decision,feedVolume);
-        // LEVEL_LOW halfway between the level and the low-low (D3), while the feed falls short of its plan.
-        if(liquidVolume<BoilerLaws.levelLow(geometry)&&feedKg<.9*r.feed*C)alarms.add(EquipmentAlarm.LEVEL_LOW);
+        // LEVEL_LOW, a plain level alarm (the owner's decisions D2 and D10, batch 2026-12-10-test-world-utilities): the liquid
+        // below the larger of 0.9 of its level's volume and the halfway point to the low-low, whatever flows in. The feed has no
+        // bound, so the rule before ("short of its plan") stood through every fill.
+        if(liquidVolume<BoilerLaws.levelLow(geometry))alarms.add(EquipmentAlarm.LEVEL_LOW);
         boolean dry=liquidVolume<lowLow;
         if(dry)alarms.add(EquipmentAlarm.BOIL_DRY);
         boolean overpressure=closed.pressure()>high;

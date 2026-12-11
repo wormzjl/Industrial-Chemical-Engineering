@@ -34,3 +34,4 @@ example's data moved; then re-pin the sample gates.
 - 2026-11-24: made, with the desalter, the wash water and the startup heater in the test world's crude unit.
 - 2026-11-24: the example written before Size all (the unsized design sheet); the sample gates re-pinned on it.
 - 2026-12-05: the exported example and the spawn simulator share the separate furnace connections.
+- 2026-12-10: batch `2026-12-10-test-world-utilities` (WP2, `392befd79`): the example carries the plant's own boilers and tower loop; the run first prints the bundled example's column steam, bottoms, condenser and heater duty before it writes the new one, for the review's moved numbers.

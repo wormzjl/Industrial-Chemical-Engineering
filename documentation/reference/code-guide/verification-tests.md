@@ -102,7 +102,7 @@ To prove a change: read `build/test-results/<task>/` first, since a stored pass 
 
 Namespace `icheme_review` (`runReviewWorldServer`; `-PreviewBatch=…` runs only the named batches, and some tests, the control yard's and examples' among them, run only when named): `ColumnReviewWorld`, `ColumnOperationReviewWorld`, `ColumnFailureModesReviewWorld`, `HeatExchangerReviewWorld`, `ExchangerRestartReviewWorld`, `ControlYardGameTests`, `ControlExamplesGameTests` (each example's data cables meet across every joined face and bind their sockets, `cabling`).
 
-Helpers: `TankCharge`, `FluidContentionProbe`, `EquipmentTestCleanup`, `EquipmentPermissionChecks`, `LayingTestCommands`, `FixtureChunks`, `FluidGameTestBatches`, `ReviewBatch`.
+Helpers: `TankCharge`, `FluidContentionProbe`, `EquipmentTestCleanup`, `EquipmentPermissionChecks`, `LayingTestCommands`, `FixtureChunks`, `FluidGameTestBatches`, `ReviewBatch` (the named batches; `HOLD`, `-PreviewHold=<ticks>`, holds `review-operation`'s plant after DONE, [verification.md](verification.md)).
 
 ## Laws and constants
 
@@ -134,4 +134,4 @@ The classes that pin each area, by task (a run takes only what `select` picks):
 - A test that edits a structure cell goes through `EquipmentPermissionChecks`; plain writes are refused by the protection.
 - Benchmark worlds must be fresh: `prepareFluidBenchmark` refuses an existing one.
 
-**Snapshot:** `9a9fd2ca2`, 2026-12-10.
+**Snapshot:** `d5c7c89ec`, 2026-12-11.

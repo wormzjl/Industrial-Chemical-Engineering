@@ -92,15 +92,17 @@ class DrawCallTest {
     }
 
     /**
-     * The sample's Flowsheet drawing, unsolved, fitted to a 900 by 440 box: 327 draw calls for its 2,528 fills when the
-     * loops were batched (2026-11-03), each fill a draw call before; 10 % above that.
+     * The sample's Flowsheet drawing, unsolved, fitted to a 900 by 440 box: 471 draw calls for its 2,851 fills since the plant's
+     * own boilers and tower loop joined it, 5 units and 11 lines more (batch 2026-12-10-test-world-utilities); 327 for
+     * 2,528 when the loops were batched (2026-11-03), each fill a draw call before; 10 % above that (360 before the utilities).
      */
-    private static final int SAMPLE_BUDGET = 360;
+    private static final int SAMPLE_BUDGET = 518;
     /**
-     * The same drawing in a frame batch: 10 fill runs and 10 text runs on the test world's crude unit (batch
-     * 2026-11-24-test-world-desalter; 8 and 7 on the old sample, 2026-11-04), its sprites apart; 10 % above that.
+     * The same drawing in a frame batch: 15 fill runs and 14 text runs with the plant's own boilers and tower loop (batch
+     * 2026-12-10-test-world-utilities; 10 and 10 on the test world's crude unit, batch 2026-11-24-test-world-desalter; 8 and 7 on
+     * the old sample, 2026-11-04), its sprites apart; 10 % above that (22 before the utilities).
      */
-    private static final int FRAME_RUNS = 22;
+    private static final int FRAME_RUNS = 32;
 
     @Test
     void theGridIsOneDrawAtAnyBoxSizeAndZoom() {

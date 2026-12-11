@@ -12,9 +12,11 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * A boiler drum at steady state on a sheet (batch 2026-12-04-steam-generation WP9, plan sections 3.3 and 3.11): the world's
- * boiler unit ({@code BoilerOperation}) with its cycle averaged out. The drum stands at its set {@code P_set}; its steam leaves at
- * {@code h_g(P_set)} throttled to the delivery pressure (Q1 B), its blowdown at {@code h_f(P_set)} at the delivery pressure (it
- * flashes in the line). The blowdown law holds the drum's dissolved salts at the target {@code b}: with the feed's {@code f} (kg
+ * boiler unit ({@code BoilerOperation}) with its cycle averaged out. The drum stands at its set {@code P_set}. Its steam is stated
+ * at {@code h_g} of the world's release floor (Q1 B): a fired drum's at {@code h_g(T_sat(delivery))}, saturated at the delivery
+ * pressure, the difference from {@code h_g(P_set)} counted in the drum's heat (batch 2026-12-10-test-world-utilities, D9); a
+ * kettle's, whose floor is its set, at {@code h_g(P_set)} throttled to the delivery pressure. The blowdown leaves at
+ * {@code h_f(P_set)} at the delivery pressure (it flashes in the line). The blowdown law holds the drum's dissolved salts at the target {@code b}: with the feed's {@code f} (kg
  * per kg of water), {@code B = S f/(b − f)}, so of each kg of feed {@code (b − f)/b} leaves as steam and {@code f/b} as blowdown.
  * The salts are {@code dissolved_salts} and 1.648 times the chlorine of {@code salt} and {@code hydrolysable_chloride}; the
  * hardness precipitates in the drum and is no salt (plan 3.1). Of the hardness, {@link BoilerLaws#KAPPA} of what the steam leaves
@@ -108,7 +110,7 @@ public final class SteamDrum {
         return (s.vapour() - s.liquid()) / model.molecularWeight(model.componentCount() - 1);
     }
 
-    /** The drum's capacity {@code S_cap}, kg/s, of a rating (W) at its set {@code pressure}: {@link BoilerLaws#capacity}. */
+    /** A fired drum's capacity {@code S_cap}, kg/s, of a rating (W) on {@code h_g} at {@code pressure}, its release floor (its delivery, D9): {@link BoilerLaws#capacity}. */
     public static double capacity(FluidThermodynamics model, double rating, double pressure) {
         double dh = ratedEnthalpy(model, pressure);
         return BoilerLaws.capacity(rating, dh, 0);
@@ -139,7 +141,8 @@ public final class SteamDrum {
     /**
      * The drum's steady state.
      *
-     * @param steam    the steam, its water at {@code h_g(P_set)} and the feed's other compounds, at the delivery pressure
+     * @param steam    the steam, its water at {@code h_g} of the release floor (a fired drum's delivery, a kettle's set) and the feed's
+     *                 other compounds, at the delivery pressure
      * @param blowdown the blowdown at {@code h_f(P_set)}, at the delivery pressure
      * @param heat     the heat into the water, W
      * @param steamKg  the steam's water, kg/s
@@ -153,7 +156,9 @@ public final class SteamDrum {
     }
 
     /**
-     * A fired drum: the feed {@code in} sets the steam, {@code (b − f)/b} of its water, and the heat is the answer.
+     * A fired drum: the feed {@code in} sets the steam, {@code (b − f)/b} of its water, and the heat is the answer. The steam leaves
+     * saturated at the delivery pressure, as the world's fired drum releases it (its floor is the delivery, D9), and the heat
+     * counts it so.
      *
      * @param set      the drum's set, Pa
      * @param delivery the delivery pressure, Pa
@@ -162,11 +167,12 @@ public final class SteamDrum {
         var feed = water(thermo, in, sheetHardness);
         double share = steamShare(feed.salts(), target);
         var drum = saturation(thermo.model(), set);
+        double stated = saturation(thermo.model(), delivery).vapour();
         double moles = in.amountsView()[thermo.water()];
         double others = otherEnthalpy(thermo, in, unit, report);
         double steam = moles * share, blowdown = moles - steam;
-        double heat = steam * drum.vapour() + blowdown * drum.liquid() + others - in.enthalpy();
-        return state(thermo, in, steam, blowdown, steam * drum.vapour() + others, drum, delivery, feed, heat);
+        double heat = steam * stated + blowdown * drum.liquid() + others - in.enthalpy();
+        return state(thermo, in, steam, blowdown, steam * stated + others, drum, delivery, feed, heat);
     }
 
     /**

@@ -85,9 +85,10 @@ final class SteamGeneratorUnitTest {
         assertEquals(3000e-6, r.readings().get("tds"), 1e-15, "the drum at its target");
         assertEquals(10e5, steam.pressure(), 0, "the steam at the delivery pressure");
         assertEquals(10e5, blowdown.pressure(), 0, "the blowdown at the delivery pressure");
-        // Energy: the heat the drum takes is what the outlets carry over the feed; the steam at h_g of the set (Q1 B).
-        var drum = SteamDrum.saturation(MODEL, 10.2e5);
-        assertEquals(steam.amountsView()[THERMO.water()] * drum.vapour(), steam.enthalpy(), 1e-9 * Math.abs(steam.enthalpy()), "the steam's enthalpy: h_g at the set");
+        // Energy: the heat the drum takes is what the outlets carry over the feed; a fired drum's steam at h_g of the delivery, its
+        // release floor (Q1 B; D9 of batch 2026-12-10-test-world-utilities: h_g of the set, about 1 kJ/kg more, before).
+        var drum = SteamDrum.saturation(MODEL, 10e5);
+        assertEquals(steam.amountsView()[THERMO.water()] * drum.vapour(), steam.enthalpy(), 1e-9 * Math.abs(steam.enthalpy()), "the steam's enthalpy: h_g at the delivery");
         double heat = r.duty();
         assertEquals(feed.enthalpy() + heat, steam.enthalpy() + blowdown.enthalpy(), CLOSE * Math.abs(steam.enthalpy()), "energy");
         assertEquals(feed.mass(), steam.mass() + blowdown.mass(), 1e-12 * feed.mass(), "mass");

@@ -52,11 +52,13 @@ public final class ShellBoilerDesign extends UnitDesign {
     ShellBoilerDesign() {
         // Support fixed: the design draws its own saddles SADDLE high. One size: the length follows the diameter.
         // Layout revision 3 (batch 2026-12-09-boiler-revision): the port valves, the moved blowdown and fuel, the feeder.
+        // Layout revision 4 (batch 2026-12-10-test-world-utilities, D12): the fuel flange at the boiler's -x face, its pipe
+        // block out of the boiler's cells at every size (3.0 to 3.8 m move one cell to -x).
         super(new Sizes(1.2, 3.8, .2,
                 Sizes.COMPUTED, 10,
                 0, 0,
                 Orientation.HORIZONTAL, "shell_boiler.diameter", null, null, false,
-                3));
+                4));
     }
 
     @Override
@@ -348,12 +350,15 @@ public final class ShellBoilerDesign extends UnitDesign {
     /**
      * The liquid fuel's line (batch 2026-12-09-boiler-revision, D9): the FUEL nozzle out of the fan box's -x flank in the
      * front row at {@link #REACH} over the ground, horizontal, through the fuel train: two solenoid valves in series (their
-     * coil boxes on top) and the regulator's bell, the burner's end first.
+     * coil boxes on top) and the regulator's bell, the burner's end first. Its flange stands a neck clear of the fan box's
+     * flank, and no further in than the cell face west of the boiler's -x face (its shell in the head rings' radius,
+     * {@code a - r - .03}), so the pipe block before it lies outside the boiler (batch 2026-12-10-test-world-utilities, D12):
+     * from 3.2 m the head ring reached into that block.
      */
     private static void fuelLine(ProcessUnit u, double a, double y, double r, double furnace, double front, double d) {
         double face = front - (.1 + .06 * r);
         var box = fanBox(a, furnace, face, d);
-        double zLine = .5, side = box[0][0], base = side + .05, plane = Math.floor(side - ProcessUnit.NECK);
+        double zLine = .5, side = box[0][0], base = side + .05, plane = Math.min(Math.floor(side - ProcessUnit.NECK), Math.floor(a - r - .03));
         double od = ColumnStructure.size(.03 * d, Math.min(PipeSizes.MAX_OUTSIDE, .15 * d));
         u.nozzles.add(new Nozzle(Role.FUEL, new double[]{base, REACH, zLine}, 0, -1, base - plane, od, 0));
         double rl = Math.max(.03, od / 2), x = side - .12;

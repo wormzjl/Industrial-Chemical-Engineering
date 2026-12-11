@@ -155,8 +155,8 @@ final class BlockSizing {
         if (ColumnComponents.kettleRequired(door.reboilerDuty())) {
             thermo.checkpoint().run();
             // The bottom tray's liquid, boiled by the duty the column's reboiler puts in, as the condenser's sides balance.
-            var feed = ColumnSizing.liquid(thermo, solved, nodes.get(stages));
-            var boiled = thermo.heated(feed, block.reboiler(), nodes.get(stages + 1).pressurePascal());
+            var feed = ColumnSizing.kettleFeed(thermo, solved, nodes);
+            var boiled = ColumnSizing.kettleBoiled(thermo, solved, nodes, feed, block.reboiler());
             out.put(member(id, "reboiler"), exchanger(counted(entries.unit(member(id, "reboiler")), counts.kettle()), ExchangerSizing.Load.of(true, sizing.stream(id, ColumnUnit.REBOILER_IN), sizing.stream(id, ColumnUnit.REBOILER_OUT), feed, boiled, basis, thermo, scratch)));
         }
         thermo.checkpoint().run();

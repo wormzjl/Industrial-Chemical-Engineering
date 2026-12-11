@@ -292,6 +292,8 @@ public final class PlantKinds {
             case CoolingTowerUnit.INDUCED, CoolingTowerUnit.NATURAL -> switch (role) {
                 case HOT_WATER_INLET -> "in";
                 case COLD_WATER_OUTLET -> "out";
+                case WATER -> CoolingTowerUnit.MAKEUP_IN;
+                case BLOWDOWN -> CoolingTowerUnit.BLOWDOWN_OUT;
                 default -> null;
             };
             case "fired_heater" -> switch (role) {

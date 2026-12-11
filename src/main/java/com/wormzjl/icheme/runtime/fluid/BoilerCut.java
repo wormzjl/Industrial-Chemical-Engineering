@@ -330,6 +330,14 @@ public final class BoilerCut implements IslandCoordinator.Ports {
         for(var node:graph.reservoirs()){var p=mine(node.id());if(p!=null)through=Math.min(through,BoilerOperation.cycleAfter(p.boiler,committed));}
         return through;
     }
+    /** A certified port island replays to its boiler's next cycle and not past one that has not run (DesalterCut#replayThrough, D17). */
+    @Override public long replayThrough(long island,PassiveNetwork graph,long committed) {
+        long through=Long.MAX_VALUE;
+        for(var node:graph.reservoirs()){var p=mine(node.id());if(p!=null){long next=operation.cycleDue(p.boiler);through=Math.min(through,next>=committed?next:BoilerOperation.cycleAfter(p.boiler,committed));}}
+        return through;
+    }
+    /** After unit {@code boiler}'s cycle, each of its port islands is re-weighed: its replay may now reach the next cycle (as TowerCut#moved). */
+    void reweigh(long boiler){for(var n:Nozzle.values()){Long island=owner.apply(identity(boiler,n,true));if(island!=null&&coordinator.certified(island))coordinator.reconsiderShaftInput(island);}}
     @Override public Map<Long,PortPlan> plans(long island,PassiveNetwork graph,IslandClock.Slice slice) {
         Map<Long,PortPlan> plans=null;
         for(var node:graph.reservoirs()) {

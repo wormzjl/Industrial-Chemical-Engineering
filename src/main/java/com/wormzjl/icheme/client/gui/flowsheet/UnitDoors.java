@@ -220,7 +220,15 @@ public final class UnitDoors {
         }
         r.readings(readings.toArray(Column.Row[]::new));
         // The basin's water treatment (batch 2026-12-04-steam-generation WP9, plan 3.8): its blowdown target and what it asks.
+        // The circulation a makeup feed holds (D7 of batch 2026-12-10-test-world-utilities): the tower's reference water by default.
+        double reference;
+        try {
+            reference = CoolingTowerUnit.geometry(induced, r.unit.params()).referenceWater();
+        } catch (com.wormzjl.icheme.science.flowsheet.FlowsheetFailure refused) {
+            reference = Double.NaN;
+        }
         r.group("treatment", r.entry(CoolingTowerUnit.TDS, x.text("door.tds_target"), Quantity.CONTENT, CoolingTowerUnit.TDS_DEFAULT),
+                r.entry(CoolingTowerUnit.FLOW, x.text("door.tower.circulation"), Quantity.MASS_FLOW, reference),
                 Door.meter(x.text("door.makeup"), r.reading(CoolingTowerUnit.MAKEUP, 1, 2), "kg/s"),
                 Door.meter(x.text("door.blowdown"), r.reading(CoolingTowerUnit.BLOWDOWN, 1, 2), "kg/s"),
                 Door.meter(x.text("door.cycles"), r.reading(CoolingTowerUnit.CYCLES, 1, 2), ""));

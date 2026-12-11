@@ -114,7 +114,7 @@ final class FlowsheetExamplesTest {
         assertTrue(crude.example());
         assertEquals("Crude unit (CDU)", crude.name());
         assertEquals("Example", crude.saved());
-        assertEquals("7 units", crude.size(), "8 with M-101, 7 before the test world's crude unit became the sample (batch 2026-11-24-test-world-desalter)");
+        assertEquals("12 units", crude.size(), "7 before the plant's boilers, their mixer, its cooling tower and pump (batch 2026-12-10-test-world-utilities, D6); 8 with M-101, 7 before the test world's crude unit became the sample (batch 2026-11-24-test-world-desalter)");
         assertEquals("Ready", crude.state());
         assertTrue(crude.opens());
         assertNull(crude.file(), "an example is no file of the player's");

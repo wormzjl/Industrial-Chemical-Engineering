@@ -73,8 +73,10 @@ import java.util.Map;
  * (Tia Juana Light: 40 trays, three side draws, three pumparounds, sump steam) at its full feed ({@link #SIZED_SCALE}; the
  * column tests' fixed plant at a sixteenth of its feed on a quarter of its column area), built with a water-cooled condenser (C6b), its receiver, a reflux pump and each pumparound's pump and
  * exchanger. The column's diameter, every unit and the boundary lines' bores are the process simulator's Size all on the same
- * column ({@link #sized}, batch 2026-11-16-review-plant-sizing); the column tests keep the fixed units of {@link Options#REVIEW}. The feed and the steam come from generators, the
- * condenser's and each pumparound cooler's water from a generator into a void (W4: the column owes them their duties);
+ * column ({@link #sized}, batch 2026-11-16-review-plant-sizing); the column tests keep the fixed units of {@link Options#REVIEW}. The crude comes from a
+ * generator; the steam from the plant's fuel-fired shell boilers and the condenser's water from its induced-draft cooling tower
+ * loop (batch 2026-12-10-test-world-utilities, {@code CrudeUnitPlant.Utilities}; the column tests' plants take both from
+ * generators, the water into a void: W4, the column owes them their duties); the pumparound coolers' cold sides carry the crude;
  * every product line ends at a void at the atmosphere. The build validates the plant complete, starts the column and
  * leaves it running.
  *
@@ -124,20 +126,30 @@ public final class ColumnOperationReviewWorld {
                 .thenExecute(() -> {
                     if (failure[0] == null && !ended[1]) failure[0] = "the start stopped at " + start.state() + " (column_test_world lines in the log)";
                 });
-        // The crude unit fills its preheat train before the tower sees a feed: it reports for longer.
-        int reports = rig.options.preheat() == null ? REPORTS : PREHEAT_REPORTS;
-        // The reports end early once the column has run on a solved table for STEADY_REPORTS reports in a row.
+        // The crude unit fills its preheat train before the tower sees a feed: it reports for longer. With a hold
+        // (-PreviewHold, batch 2026-12-10-test-world-utilities) it reports every REPORT_TICKS for the whole hold, each report
+        // with the plant's steadiness (Rig.held), and fails at the end if any report was off steady.
+        int hold = ReviewBatch.hold();
+        int reports = hold > 0 ? Math.max(1, hold / REPORT_TICKS) : rig.options.preheat() == null ? REPORTS : PREHEAT_REPORTS;
+        // Without a hold the reports end early once the column has run on a solved table for STEADY_REPORTS reports in a row.
         int[] steady = {0};
+        int[] off = {0};
+        String[] firstOff = {null};
         for (int i = 1; i <= reports; i++) {
             int n = i;
             int[] ticks = {0};
-            sequence = sequence.thenWaitUntil(() -> helper.assertTrue(failure[0] != null || steady[0] >= STEADY_REPORTS || rig.paced() && ++ticks[0] >= REPORT_TICKS, "Waiting for the column"))
+            sequence = sequence.thenWaitUntil(() -> helper.assertTrue(failure[0] != null || hold == 0 && steady[0] >= STEADY_REPORTS || rig.paced() && ++ticks[0] >= REPORT_TICKS, "Waiting for the column"))
                     .thenExecute(() -> {
-                        if (failure[0] == null && steady[0] < STEADY_REPORTS) steady[0] = rig.report(n) ? steady[0] + 1 : 0;
+                        if (failure[0] == null && (hold > 0 || steady[0] < STEADY_REPORTS)) steady[0] = rig.report(n) ? steady[0] + 1 : 0;
+                        if (failure[0] == null && hold > 0) {
+                            var miss = rig.held();
+                            if (miss != null && off[0]++ == 0) firstOff[0] = "report " + n + ": " + miss;
+                        }
                         if (failure[0] == null && rig.chargeFault != null) failure[0] = rig.chargeFault;
                     });
         }
         sequence.thenExecute(() -> {
+            if (failure[0] == null && off[0] > 0) failure[0] = off[0] + " of " + reports + " held reports off steady; the first, " + firstOff[0];
             if (failure[0] == null && rig.chargePump != null && !rig.chargeChecked)
                 failure[0] = "the charge pump's check was never reached: no report came " + Rig.CHARGE_TICKS + " online ticks after its first flow (first flow at "
                         + (rig.chargeFlowing < 0 ? "none" : "t=" + rig.chargeFlowing) + ")";

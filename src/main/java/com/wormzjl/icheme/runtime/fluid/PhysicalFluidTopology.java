@@ -1241,6 +1241,10 @@ public final class PhysicalFluidTopology {
      * the given way, {@code StructureNozzles#faces}; batch 2026-11-16-review-plant-sizing, NOZZLE_JOIN_REVIEW.md): a
      * structure that is no fluid device, a column, has no registration, so only its nozzles say where a pipe meets it. The
      * pipe joins it as it would a device: through a joint of its own. A rack lane and a device with ports never do.
+     * Where no device stands across the face, a hidden port in the next cell's port lane that joins back through it does
+     * too (batch 2026-12-10-test-world-utilities): a cooling tower's MAKEUP and BLOWDOWN nozzles are served by outer ports
+     * in their own cells' port lane, a fluid device's nozzles that no registration's ports and no structure record name. A
+     * running column's port shares its cell with the valve it holds, which keeps deciding.
      * Nothing the network compiles reads this: islands and joins are unchanged.
      */
     public static int builtFaces(java.util.function.Function<Position,Device> at,Device device,java.util.function.BiPredicate<Position,Direction> nozzle) {
@@ -1251,9 +1255,14 @@ public final class PhysicalFluidTopology {
         for(var d:Direction.values()) {
             if(!device.mechanicallyConnects(d))continue;
             var other=across(built,x->x,device,device.position,d);
-            if(other!=null?device.mechanicallyJoins(other,device.position,d):meetsNozzles&&nozzle.test(device.position.offset(d),opposite(d)))faces|=1<<d.ordinal();
+            if(other!=null?device.mechanicallyJoins(other,device.position,d):meetsNozzles&&(nozzle.test(device.position.offset(d),opposite(d))||hiddenPortMeets(at,device,d)))faces|=1<<d.ordinal();
         }
         return faces;
+    }
+    /** Whether a hidden port stands in the port lane of the cell beyond {@code device}'s face {@code d} and joins it back there. */
+    private static boolean hiddenPortMeets(java.util.function.Function<Position,Device> at,Device device,Direction d) {
+        var port=at.apply(device.position.offset(d).withLane(PORT_LANE));
+        return port!=null&&device.mechanicallyJoins(port,device.position,d);
     }
     /** Independent edits must not renumber a different island's last-interval debug history. */
     private static long runIdentity(TopologyCompiler.Run run,Map<Long,Long> owners,int part) {
