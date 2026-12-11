@@ -58,7 +58,7 @@ final class FlowsheetPageSheets {
     static final HeatControlColumn.Texts T = ControlPageSheets.TEXTS;
     static final List<String> CASES = List.of("nothing", "controller", "instrument", "equipment", "column", "member", "valve", "placeholder", "forty", "refusal",
             "hand", "hand-state", "alarms", "acknowledged", "connections", "utilities", "instrument-hover", "streams", "stream-live", "stream-composition",
-            "stream-no-flow", "stream-unavailable", "values", "values-instrument");
+            "stream-no-flow", "stream-unavailable", "values", "values-instrument", "station");
     private static final ProgramUnits STREAM_UNITS = new ProgramUnits(TemperatureUnit.CELSIUS, PressureUnit.BAR, FlowRateUnit.PER_MINUTE);
     private static final DcsStreamDetails.Sample DIESEL = new DcsStreamDetails.Sample(DcsStreamDetails.Quality.AVAILABLE,
             655.0 / 60, 46.93, 539.35, 325_000, List.of(new DcsStreamDetails.Component("Dodecane", .20),
@@ -71,6 +71,7 @@ final class FlowsheetPageSheets {
             String px = size[0] + "x" + size[1];
             var f = DcsColumns.frame(size[0] + 8, size[1] + 8);
             for (var which : CASES) {
+                if (which.equals("station") && System.getProperty("station") == null) continue;
                 String caption = switch (which) {
                     case "streams" -> "DCS streams at " + px;
                     case "stream-live" -> "DCS stream readings and route actions at " + px;
@@ -96,6 +97,7 @@ final class FlowsheetPageSheets {
                         case "acknowledged" -> "brief 15: an instrument in an acknowledged alarm (PT-0011, No power)";
                         case "connections" -> "pipe and vessel connections";
                         case "utilities" -> "a shell boiler and a cooling tower with every line (batch 2026-12-12-dcs-boiler-lines)";
+                        case "station" -> "a station's sheet read from " + System.getProperty("station");
                         default -> "a plant of 40 tiles, fitted";
                     };
                 };
@@ -308,6 +310,31 @@ final class FlowsheetPageSheets {
         return new Plant(new PlantSheet(tiles, streams, 0), Map.of());
     }
 
+    /**
+     * A console's sheet as a game log wrote it ({@code -Dstation=<file>}: the SNBT of {@code PlantSheet.save}, as the review
+     * yard's {@code control_yard station_sheet} line), each tile moved where {@code -Dplaces} says ({@code key=x:y;...}).
+     */
+    static Plant station() {
+        try {
+            var sheet = PlantSheet.load(net.minecraft.nbt.TagParser.parseTag(java.nio.file.Files.readString(java.nio.file.Path.of(System.getProperty("station"))).strip()));
+            var moved = new java.util.HashMap<String, int[]>();
+            for (var entry : System.getProperty("places", "").split(";")) {
+                int eq = entry.lastIndexOf('=');
+                if (eq < 0) continue;
+                var xy = entry.substring(eq + 1).split(":");
+                moved.put(entry.substring(0, eq), new int[]{Integer.parseInt(xy[0]), Integer.parseInt(xy[1])});
+            }
+            var tiles = new ArrayList<PlantSheet.Tile>();
+            for (var t : sheet.tiles()) {
+                var at = moved.get(t.key());
+                tiles.add(at == null ? t : new PlantSheet.Tile(t.id(), t.key(), t.name(), t.type(), t.variant(), t.params(), t.hosts(), t.state(), at[0], at[1], true, t.parts()));
+            }
+            return new Plant(new PlantSheet(tiles, sheet.streams(), 0), new java.util.HashMap<>());
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     // ---- The console's values (brief B) ----
 
     static final java.util.UUID LT = new java.util.UUID(7, 107), PT11 = new java.util.UUID(7, 11);
@@ -363,6 +390,7 @@ final class FlowsheetPageSheets {
             case "forty" -> forty();
             case "connections" -> connections();
             case "utilities" -> utilities();
+            case "station" -> station();
             case "streams", "stream-live", "stream-composition" -> products(d.m, "655 kg/min");
             case "stream-no-flow" -> products(d.m, "0 kg/min");
             case "stream-unavailable" -> products(d.m, "—");
@@ -411,7 +439,7 @@ final class FlowsheetPageSheets {
         // As ControlFlowsheetPage.cover: the values' inset where the strip shows.
         gestures.inset(strip ? com.wormzjl.icheme.client.gui.control.ValueStrip.inset() : 0);
         gestures.entry(PlantGlass.findBox(box, panel, 120));
-        if (wide || which.equals("connections") || which.equals("utilities")) gestures.fit(PlantOverlay.bounds(layout.bounds(), overlay));
+        if (wide || which.equals("connections") || which.equals("utilities") || which.equals("station")) gestures.fit(PlantOverlay.bounds(layout.bounds(), overlay));
         else {
             double[] at = point(layout, overlay, picked != null ? picked : new PlantOverlay.Pick("tile", plant.sheet().tiles().getFirst().id(), ""));
             if (at != null) {

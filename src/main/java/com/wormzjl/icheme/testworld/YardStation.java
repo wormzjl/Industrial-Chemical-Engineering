@@ -325,6 +325,13 @@ final class YardStation implements ControlYard.Job {
         place(places, rig.washPump, 70, 238);
         place(places, rig.residueExchanger, 112, 350);
         for (int i = 0; i < rig.heaters.size(); i++) place(places, rig.heaters.get(i), 266, 280 + i * 98);
+        // The utilities beside what they serve (batch 2026-12-12-dcs-boiler-lines; the owner: "placed close to the column"):
+        // the boilers staggered under the column's draws, right of its bottoms line, their header under the column to its
+        // steam inlet (the header's mixer, at the mean of the column's and the boilers' places, then stands clear of their
+        // pills); the cooling tower and its circulation pump on the row above the column's condenser.
+        for (int i = 0; i < rig.boilers.size(); i++) place(places, rig.boilers.get(i), i == 0 ? 868 : 700, 392 + i * 98);
+        place(places, rig.tower, 238, -14);
+        place(places, rig.cwPump, 336, 0);
         return places;
     }
 

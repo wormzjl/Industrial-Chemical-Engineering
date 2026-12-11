@@ -54,9 +54,22 @@ Status: in progress since 2026-12-12, branch `claude/dcs-boiler-lines-644beb` fr
   structure pump "PUMP #n". `V-` (vessel) serves a drum, a tank and a desalter alike: the label reads only the registration,
   not the structure's kind (the calculator sheet tags them `D`, `TK` and `V`).
 - D2. The boiler's fuel line meets a `fuel` port on the plant sheet only; the calculator's shell boiler keeps no fuel port.
-- D3. Fuel low on the left head (3/4 of the height, the desalter's wash place), where a shell boiler's burner fires into
-  its furnace tube; relief at three quarters of the crown (the drum's relief place). A first try under the bottom at a
-  quarter of the width stood on the saddle and crossed the blowdown line (render).
+- D3. Fuel low on the left head (3/4 of the height), where a shell boiler's burner fires into its furnace tube, and the
+  feedwater a quarter down the same head (it stood at half), so their two pills clear each other (14 px apart, as the
+  tower's); relief at three quarters of the crown (the drum's relief place). A first try under the bottom at a quarter of
+  the width stood on the saddle and crossed the blowdown line (render).
+- D4. The test world's station sheet (the owner, 2026-12-12: "they also need to be placed close to the column and not far
+  away in the test world dcs"). The station's arrangement (`YardStation.arrangement`, the places a player would drag) put
+  every unit it did not name at its world x and z, so the two boilers stood about 760 and 1010 design px right of the
+  column and the tower's circulation pump among the charge heaters. It now names them, in design px with the column at
+  (420, 14): the boilers staggered at (868, 392) and (700, 490), under the column's draws and right of its bottoms line,
+  their feed, fuel and blowdown pills clear of it; their header runs under the column to its steam inlet on the lower left
+  (the inlet faces left, so a short header from the right passes under the column, not across it; the left of the column
+  holds the charge heaters). The cooling tower at (238, -14) and its circulation pump at (336, 0), on the row above the
+  column's condenser, which the loop serves. Chosen on renders of the real station sheet (logged by the review test,
+  drawn with `FlowsheetPageSheets -Dstation`). The header's mixer stands where the sheet puts it, at the mean x of its
+  neighbours' places (column and boilers) and their median y: side by side, the boilers drew it under the second boiler's
+  pills; staggered, it stands at (663, 392), in the clear left of the first boiler's pills.
 
 ## Verification
 
@@ -70,6 +83,13 @@ Status: in progress since 2026-12-12, branch `claude/dcs-boiler-lines-644beb` fr
   desalter tests read the new rule.
 - Render: `FlowsheetPageSheets` case `utilities` (`tools/heat-gui-renders`), both themes at 944x524, 464x254 and 320x240:
   every port clear of the saddles and of the other lines.
+- Review test (`./gradlew runReviewWorldServer -PreviewBatch=review-control-yard`), with the new sheet checks: all 15
+  passed on the first layout, on the side-by-side boilers and on the staggered boilers (D4). The staggered run's logged
+  sheet (`control_yard station_sheet`), drawn with `FlowsheetPageSheets -Dstation` and no place overrides: every boiler
+  line meets a port, the header's mixer stands clear of the boilers' pills, and the header meets the column's steam
+  inlet. The header crosses the column's bottoms line once, under the column.
+- Selected tests after the layout (D4) and the feedwater spot: `select --since 26b0990dc`, 145 `test` classes, 972
+  tests, all passed.
 - Selected tests after the follow-up: `select --since 05dc715ec`, 198 `test` classes, 1300 tests, all passed.
 - Selected tests: `affected.mjs select --since 95de8d5ef`, 210 `test` classes and 1 `equipmentGates` class, 1393 tests,
   all passed. Its STEP lines also name the GameTests (run above) and a campaign for `ControlPublication` (a label only:
@@ -77,10 +97,15 @@ Status: in progress since 2026-12-12, branch `claude/dcs-boiler-lines-644beb` fr
 
 ## Not checked
 
-- No dev client. No test builds the test world's station sheet: its two boilers on one header into the column's steam
-  inlet, and the tower loop, are seen only in game. This needs an in-game look at the console's Flowsheet page.
-- The screenshot's "Steam" label on the column's lower left (beside "Feed") is not explained by this fix. It may be the
-  column block's own port label; the in-game look should say whether the header now meets it.
+- No dev client. The review test `ControlYardGameTests` (batch `review-control-yard`) builds the test world and its
+  station and now reads the station's sheet: each boiler a `B-` tile whose steam reaches a tile, the column's steam
+  inlet fed by a boiler or the header's mixer, the tower a `CT-` tile, and the D4 distances. An in-game look at the
+  console's Flowsheet page is still the owner's check of how it reads.
+- The screenshot's "Feed" and "Steam" on the column's lower left are the column block's own inlet marks
+  (`ColumnBlock`: `port.feed`, `mark.steam`), not pills; the render of the logged station sheet shows the header
+  meeting the steam inlet there.
+- The column's tile id reads "#9958" on the station sheet (its first device has no registration, so `label` gives
+  "#id"); not changed here.
 - An uncabled in-line valve on a boiler's feedwater, fuel or blowdown line (the test world's shutoffs) still ends that
   line open at the valve, by the sheet's rule; the line between the valve and the boiler is drawn.
 
@@ -89,3 +114,6 @@ Status: in progress since 2026-12-12, branch `claude/dcs-boiler-lines-644beb` fr
 - 2026-12-12: cause found, fix, GameTests and unit tests (`05dc715ec`).
 - 2026-12-12: review follow-up: labels for every fallen-back kind, the fuel port moved off the saddle after a render, the
   existing sheet GameTests (`plant-sheet`, `console-open`) run with the new ones: all four passed.
+- 2026-12-12: the owner's layout request (D4): boilers, cooling tower and its pump placed beside the column in the
+  test world's station; the review test reads the station's sheet; feedwater spot moved to a quarter of the head; the
+  render tool draws a logged sheet (`station` case).
