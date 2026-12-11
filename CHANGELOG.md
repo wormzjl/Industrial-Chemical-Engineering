@@ -15,6 +15,13 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 
 ## [Unreleased]
 
+## [0.43.0] - 2026-12-11
+
+### Changed
+
+- Test world utilities WP1, no cap on a fill: a boiler drum's feed and a cooling tower's makeup are limited only by their lines (a fill port asked more than its line carries leaves its valve open, with no hold); `LEVEL_LOW` is a plain level alarm, on a tower below 0.9 of its level and on a boiler drum below the larger of 0.9 of the level and the halfway point to the low-low (D2, D10), whatever flows in; a tower's makeup counts its water in transit (GIVE) in the level law, and GIVE's bound stands on the makeup's plan in force, at least `TowerLaws.steadyMakeup` (D3) (`5f4732a37`, `33b99a76e`, `c38e621cb`) (`2026-12-10-test-world-utilities`).
+- Test world utilities WP2, the test world's own utilities: the review plant and the "IChemE column test" world make their steam in fuel-fired shell boilers and cool the condenser in an induced-draft cooling tower loop, the tower on a 4 m plinth over a flooded-suction circulation pump, started by the new step `UTILITIES`; `-PreviewHold=<ticks>` holds the review plant after DONE (the 15-minute run passed 30 of 30). On the sheet: the cooling tower tile's optional makeup inlet, blowdown outlet and Circulation `flow`, set by Size all (D7); a fired drum's steam stated saturated at its delivery, as the world's (D9); the reboiler steam rule compares with the kettle's boil-up (D11); a pump suction's service class follows the world pump's edge (D16). Fixed: a fuel-fired shell boiler's FUEL flange at its −x face at every size, layout revision 4 (D12); pipes before a tower's makeup and blowdown nozzles drawn joined (D13); `ControlConstraints.standing` held a column's steam valve open behind two boilers' parallel targets (D14); the desalter and boiler cuts replay a certified port island no further than the unit's next cycle, and a load books no replay before the ports stand (D17); the world column's start table on the delivered steam (D18); the circulation pump held stopped before its motor runs (D19) (`737b9bdde`, `392befd79`, `76d5c020f`, `27164dec6`, `c2d9e6bfd`, `8824d942b`, `74a905f8c`, `ff177c4e4`, `d5c7c89ec`) (`2026-12-10-test-world-utilities`).
+
 ## [0.42.2] - 2026-12-10
 
 ### Changed
