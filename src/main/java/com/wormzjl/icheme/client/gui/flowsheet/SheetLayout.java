@@ -387,10 +387,13 @@ public final class SheetLayout {
                 case RELIEF -> new int[]{3 * w / 4, 0, T};
                 default -> new int[]{w / 2, h, B};
             };
-            // The shell boiler (WP9): feedwater at the left, steam from the crown, blowdown from the bottom.
+            // The shell boiler (WP9): feedwater at the left, steam from the crown, blowdown from the bottom; on a plant sheet its
+            // burner's fuel under the fired end and a safety valve's outlet on the crown (batch 2026-12-12-dcs-boiler-lines).
             case "shell_boiler" -> switch (id) {
                 case "feed" -> new int[]{0, h / 2, L};
                 case "steam" -> new int[]{w / 2, 0, T};
+                case "fuel" -> new int[]{w / 4, h, B};
+                case RELIEF -> new int[]{3 * w / 4, 0, T};
                 default -> new int[]{w / 2, h, B};
             };
             case "drum", "storage_tank" -> switch (id) {

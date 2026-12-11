@@ -7,6 +7,7 @@ import com.wormzjl.icheme.runtime.fluid.DesalterCut;
 import com.wormzjl.icheme.runtime.fluid.FluidWorldAuthority;
 import com.wormzjl.icheme.runtime.fluid.IslandCoordinator;
 import com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology;
+import com.wormzjl.icheme.runtime.fluid.TowerCut;
 import com.wormzjl.icheme.runtime.fluid.UnitPorts;
 import com.wormzjl.icheme.science.assembly.AssemblyReport;
 import com.wormzjl.icheme.science.assembly.Blueprint;
@@ -27,8 +28,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.LongFunction;
+import java.util.function.LongPredicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -220,7 +223,11 @@ final class PlantSources {
         return PlantSheet.build(specs, islands, places, styles).withPipeNodes(pipeNodes);
     }
 
-    /** A desalter's external lines have their own island owners, one for each connected nozzle. */
+    /**
+     * {@code devices} and the nodes of the cut units' external lines among them, which lie in islands of their own: a
+     * desalter's and a boiler's port nodes, one for each connected nozzle, and a fitted safety outlet's; a cooling tower's
+     * makeup void and blowdown generator (its inner pair lie in its basin's island).
+     */
     private static Set<Long> islandNodes(FluidWorldAuthority world, Set<Long> devices) {
         var ordered = new TreeSet<>(devices);
         var nodes = new LinkedHashSet<>(ordered);
@@ -237,8 +244,71 @@ final class PlantSources {
                     nodes.add(BoilerCut.identity(device, nozzle, true));
                 if (record.device().reliefPort() != null) nodes.add(UnitPorts.reliefPort(device));
             }
+            if (TowerCut.tower(record)) {
+                var unit = world.powerTopology().tower(device);
+                if (unit != null) {
+                    nodes.add(unit.makeupIn());
+                    nodes.add(unit.blowdownOut());
+                }
+            }
         }
         return nodes;
+    }
+
+    /** A cut unit's port node read for the sheet: its unit, and the role of the nozzle its line meets (null: inside the unit, at no nozzle). */
+    record UnitPort(long unit, EquipmentShape.@Nullable Role role) {}
+
+    /**
+     * Node {@code id} read as a cut unit's port (batch 2026-12-12-dcs-boiler-lines): a boiler's ({@code boiler} says which units
+     * are) or a desalter's port node by its nozzle, a fitted safety outlet's as RELIEF; a registered hidden port as {@code hidden}
+     * reads it (a cooling tower's, {@link #towerRole}), else null. Null for any other node.
+     */
+    static @Nullable UnitPort unitPort(long id, LongPredicate boiler, LongFunction<UnitPort> hidden) {
+        long relief = UnitPorts.reliefOwner(id);
+        if (relief > 0) return new UnitPort(relief, EquipmentShape.Role.RELIEF);
+        long unit = UnitPorts.device(id);
+        if (unit > 0) return new UnitPort(unit, boiler.test(unit) ? role(BoilerCut.port(id).nozzle()) : role(DesalterCut.port(id).nozzle()));
+        return id > 0 ? hidden.apply(id) : null;
+    }
+
+    /**
+     * The nozzle role of a cooling tower's hidden port {@code id}, its ports {@code makeupIn} and {@code blowdownOut} on the
+     * player's lines: the makeup's WATER, the blowdown's BLOWDOWN; null for its two inner ports, which meet the basin.
+     */
+    static EquipmentShape.@Nullable Role towerRole(long id, long makeupIn, long blowdownOut) {
+        return id == makeupIn ? EquipmentShape.Role.WATER : id == blowdownOut ? EquipmentShape.Role.BLOWDOWN : null;
+    }
+
+    /** The role of the shape's nozzle a boiler's valved nozzle is ({@code BoilerCut.boundaries} pairs them by port class). */
+    static EquipmentShape.Role role(BoilerCut.Nozzle nozzle) {
+        return switch (nozzle) {
+            case FEEDWATER -> EquipmentShape.Role.FEEDWATER;
+            case STEAM -> EquipmentShape.Role.VAPOUR_OUTLET;
+            case BLOWDOWN -> EquipmentShape.Role.DRAIN;
+            case FUEL -> EquipmentShape.Role.FUEL;
+            case RELIEF -> EquipmentShape.Role.RELIEF;
+        };
+    }
+
+    /** The role of the shape's nozzle a desalter's valved nozzle is. */
+    static EquipmentShape.Role role(DesalterCut.Nozzle nozzle) {
+        return switch (nozzle) {
+            case CRUDE -> EquipmentShape.Role.FEED;
+            case WASH -> EquipmentShape.Role.WATER;
+            case OIL -> EquipmentShape.Role.LIQUID_OUTLET;
+            case BRINE -> EquipmentShape.Role.BOOT_DRAIN;
+        };
+    }
+
+    /**
+     * Unit port {@code port}'s node {@code id}: on its unit's tile at the model port its nozzle's role meets ({@code portOf}, of
+     * the tile's key and the role), at no port for an inner port (a run there is inside the tile); an open end where no tile
+     * holds the unit.
+     */
+    static PlantSheet.Node unitNode(long id, UnitPort port, Map<Long, String> tileOf, BiFunction<String, EquipmentShape.Role, String> portOf) {
+        String tile = tileOf.get(port.unit());
+        if (tile == null) return PlantSheet.Node.open(id, "");
+        return new PlantSheet.Node(id, tile, port.role() == null ? null : portOf.apply(tile, port.role()), "");
     }
 
     /** {@code nodes} and {@code host}, the positive ones, sorted. */
@@ -316,9 +386,10 @@ final class PlantSources {
                 nodes.add(new PlantSheet.Node(id, key, null, "", slot(tiles.get(key).slotOf.get(id))));
                 continue;
             }
-            var desalter = BoilerCut.cut(registrations.get(UnitPorts.device(id))) ? boilerNode(id, tileOf) : desalterNode(id, tileOf);
-            if (desalter != null) {
-                nodes.add(desalter);
+            // A cut unit's line ends at a port node of its own: on the unit's tile at its nozzle's port.
+            var unit = unitPort(id, d -> BoilerCut.cut(registrations.get(d)), d -> towerPort(world, d));
+            if (unit != null) {
+                nodes.add(unitNode(id, unit, tileOf, (tile, role) -> port(tiles.get(tile), unit.unit(), role, 1)));
                 continue;
             }
             var record = id > 0 ? world.registrations().get(id) : null;
@@ -471,34 +542,14 @@ final class PlantSources {
         runs.add(leg == 0 ? run : new PlantSheet.Run(run.id(), first, run.second(), firstPort, run.secondPort(), run.flow(), leg));
     }
 
-    /**
-     * A boiler's port node (steam generation batch, WP3): on its boiler's tile, at its body until the plant kind names the
-     * nozzles (a later package); an open end where no tile holds the boiler.
-     */
-    static PlantSheet.@Nullable Node boilerNode(long id, Map<Long, String> tileOf) {
-        long device = UnitPorts.device(id);
-        if (device == 0) return desalterNode(id, tileOf);
-        String tile = tileOf.get(device);
-        return tile == null ? PlantSheet.Node.open(id, "") : new PlantSheet.Node(id, tile, null, "");
-    }
-
-    static PlantSheet.@Nullable Node desalterNode(long id, Map<Long, String> tileOf) {
-        long relief = UnitPorts.reliefOwner(id);
-        if (relief > 0) {
-            String tile = tileOf.get(relief);
-            return tile == null ? PlantSheet.Node.open(id, "") : new PlantSheet.Node(id, tile, "relief", "");
-        }
-        var cut = DesalterCut.port(id);
-        if (cut == null) return null;
-        String tile = tileOf.get(cut.desalter());
-        if (tile == null) return PlantSheet.Node.open(id, "");
-        String port = switch (cut.nozzle()) {
-            case CRUDE -> "in";
-            case WASH -> "wash";
-            case OIL -> "oil";
-            case BRINE -> "brine";
-        };
-        return new PlantSheet.Node(id, tile, port, "");
+    /** Registered device {@code id} as a cooling tower's hidden port (a void or a generator of a tower unit), else null. */
+    private static @Nullable UnitPort towerPort(FluidWorldAuthority world, long id) {
+        var record = world.registrations().get(id);
+        if (record == null) return null;
+        var kind = record.device().kind();
+        if (kind != TopologyCompiler.Kind.VOID && kind != TopologyCompiler.Kind.GENERATOR) return null;
+        var tower = world.powerTopology().towerOf(id);
+        return tower == null ? null : new UnitPort(tower.id(), towerRole(id, tower.makeupIn(), tower.blowdownOut()));
     }
 
     /**

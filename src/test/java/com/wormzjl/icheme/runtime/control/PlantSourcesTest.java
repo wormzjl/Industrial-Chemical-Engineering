@@ -17,6 +17,7 @@ import com.wormzjl.icheme.science.assembly.AssemblyReport.State;
 import com.wormzjl.icheme.science.assembly.Blueprint;
 import com.wormzjl.icheme.science.assembly.ColumnBlueprint;
 import com.wormzjl.icheme.fluid.support.FluidTestSupport;
+import com.wormzjl.icheme.runtime.fluid.BoilerCut;
 import com.wormzjl.icheme.runtime.fluid.DesalterCut;
 import com.wormzjl.icheme.runtime.fluid.HeatUnit;
 import com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology;
@@ -48,6 +49,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.function.LongFunction;
+import org.jetbrains.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -289,6 +292,85 @@ class PlantSourcesTest {
         assertEquals("gas", PlantSources.tilePort(plain, 1, new Contact(crown, Direction.UP), fitted));
     }
 
+    /** A desalter's port node {@code id} as the sheet places it on its tile ({@code tileOf}), null for a node no unit's. */
+    private static PlantSheet.@Nullable Node desalterNode(long id, Map<Long, String> tileOf) {
+        return unitNode(id, tileOf, false, "desalter");
+    }
+
+    /** A cut unit's port node {@code id} on its tile of type {@code type} ({@code boiler}: a boiler's), null for a node no unit's. */
+    private static PlantSheet.@Nullable Node unitNode(long id, Map<Long, String> tileOf, boolean boiler, String type) {
+        var port = PlantSources.unitPort(id, unit -> boiler, hidden -> null);
+        return port == null ? null : PlantSources.unitNode(id, port, tileOf, (key, role) -> PlantKinds.port(type, role, 1));
+    }
+
+    /**
+     * The owner's report of 2026-12-12 ("steam generator not showing on dcs correctly ... not connected"; batch
+     * 2026-12-12-dcs-boiler-lines): each of a shell boiler's port nodes meets its tile at its nozzle's port, feedwater in at
+     * {@code feed}, fuel in at {@code fuel}, steam and blowdown out at {@code steam} and {@code blowdown}, a fitted safety
+     * valve's outlet at {@code relief}; once it met the tile at no port and every line ended open.
+     */
+    @Test
+    void aShellBoilersCutLinesMeetTheirOwnPorts() {
+        var kind = PlantKinds.structure(EquipmentShape.Kind.SHELL_BOILER, true, null);
+        var boiler = new PlantSheet.Spec("b", "B-0001", "", kind, Params.none(), List.of(1L), "", 0, 0);
+        var ports = Map.of(BoilerCut.Nozzle.FEEDWATER, "feed", BoilerCut.Nozzle.STEAM, "steam", BoilerCut.Nozzle.BLOWDOWN, "blowdown",
+                BoilerCut.Nozzle.FUEL, "fuel", BoilerCut.Nozzle.RELIEF, "relief");
+        var islands = new ArrayList<PlantSheet.Island>();
+        int k = 0;
+        for (var nozzle : BoilerCut.Nozzle.values()) {
+            long id = BoilerCut.identity(1, nozzle, true);
+            var endpoint = unitNode(id, Map.of(1L, "b"), true, "shell_boiler");
+            assertEquals(new PlantSheet.Node(id, "b", ports.get(nozzle), ""), endpoint, nozzle.name());
+            assertEquals(PlantSheet.Node.open(id, ""), unitNode(id, Map.of(), true, "shell_boiler"), "no tile holds the boiler");
+            var boundary = PlantSheet.Node.open(10 + k, "");
+            islands.add(new PlantSheet.Island(List.of(endpoint, boundary), List.of(new PlantSheet.Run(100 + k, 0, 1, null, null, Double.NaN))));
+            k++;
+        }
+        var sheet = PlantSheet.build(List.of(boiler), islands);
+        assertEquals(5, sheet.streams().size(), "every line is drawn");
+        for (var nozzle : BoilerCut.Nozzle.values()) {
+            boolean in = nozzle == BoilerCut.Nozzle.FEEDWATER || nozzle == BoilerCut.Nozzle.FUEL;
+            assertTrue(sheet.streams().stream().anyMatch(s -> (in ? s.to() : s.from()).equals(new PlantSheet.End("B-0001", ports.get(nozzle), ""))
+                    && (in ? s.from() : s.to()).isOpen()), nozzle + " " + (in ? "into" : "out of") + " its port: " + sheet.streams());
+        }
+    }
+
+    /**
+     * A cooling tower's hidden ports (batch 2026-12-12-dcs-boiler-lines): the makeup void and the blowdown generator on the
+     * player's lines meet the tower's tile at {@code makeup} and {@code blowdown}; the two inner ports, on the basin's island,
+     * at no port, so the run between them and the basin lies inside the tile. Once they were plain voids and generators: their
+     * lines ended open and the tower's tile had none.
+     */
+    @Test
+    void aCoolingTowersHiddenPortsMeetItsTile() {
+        long basin = 5, makeupIn = 6, give = 7, take = 8, blowdownOut = 9;
+        LongFunction<PlantSources.UnitPort> hidden = id -> id >= makeupIn && id <= blowdownOut
+                ? new PlantSources.UnitPort(basin, PlantSources.towerRole(id, makeupIn, blowdownOut)) : null;
+        String type = com.wormzjl.icheme.science.flowsheet.unit.CoolingTowerUnit.INDUCED;
+        Function<Long, PlantSheet.Node> node = id -> {
+            var port = PlantSources.unitPort(id, unit -> false, hidden);
+            return port == null ? null : PlantSources.unitNode(id, port, Map.of(basin, "t"), (key, role) -> PlantKinds.port(type, role, 1));
+        };
+        assertEquals(new PlantSheet.Node(makeupIn, "t", "makeup", ""), node.apply(makeupIn));
+        assertEquals(new PlantSheet.Node(blowdownOut, "t", "blowdown", ""), node.apply(blowdownOut));
+        assertEquals(new PlantSheet.Node(give, "t", null, ""), node.apply(give));
+        assertEquals(new PlantSheet.Node(take, "t", null, ""), node.apply(take));
+        assertNull(node.apply(basin), "the basin is no hidden port");
+
+        var tower = new PlantSheet.Spec("t", "CT-0005", "", PlantKinds.structure(EquipmentShape.Kind.INDUCED_DRAFT_COOLING_TOWER, false, null),
+                Params.none(), List.of(basin), "", 0, 0);
+        var makeup = new PlantSheet.Island(List.of(PlantSheet.Node.open(20, ""), node.apply(makeupIn)),
+                List.of(new PlantSheet.Run(200, 0, 1, null, null, Double.NaN)));
+        var inner = new PlantSheet.Island(List.of(new PlantSheet.Node(basin, "t", null, ""), node.apply(give), node.apply(take)),
+                List.of(new PlantSheet.Run(201, 1, 0, null, null, Double.NaN), new PlantSheet.Run(202, 0, 2, null, null, Double.NaN)));
+        var blowdown = new PlantSheet.Island(List.of(node.apply(blowdownOut), PlantSheet.Node.open(21, "")),
+                List.of(new PlantSheet.Run(203, 0, 1, null, null, Double.NaN)));
+        var sheet = PlantSheet.build(List.of(tower), List.of(makeup, inner, blowdown));
+        assertEquals(2, sheet.streams().size(), "the makeup and the blowdown; the inner runs are inside the tile: " + sheet.streams());
+        assertTrue(sheet.streams().stream().anyMatch(s -> s.to().equals(new PlantSheet.End("CT-0005", "makeup", "")) && s.from().isOpen()), sheet.streams().toString());
+        assertTrue(sheet.streams().stream().anyMatch(s -> s.from().equals(new PlantSheet.End("CT-0005", "blowdown", "")) && s.to().isOpen()), sheet.streams().toString());
+    }
+
     @Test
     void aDesaltersFourCutLinesMeetTheirOwnNozzles() {
         var kind = PlantKinds.structure(EquipmentShape.Kind.DESALTER, true, null);
@@ -297,11 +379,11 @@ class PlantSourcesTest {
         var islands = new ArrayList<PlantSheet.Island>();
         for (var nozzle : DesalterCut.Nozzle.values()) {
             long id = DesalterCut.identity(1, nozzle, true);
-            var endpoint = PlantSources.desalterNode(id, Map.of(1L, "a"));
+            var endpoint = desalterNode(id, Map.of(1L, "a"));
             assertNotNull(endpoint);
             assertEquals(ports.get(nozzle.ordinal()), endpoint.port());
-            assertEquals(PlantSheet.Node.open(id, ""), PlantSources.desalterNode(id, Map.of()));
-            assertNull(PlantSources.desalterNode(DesalterCut.identity(1, nozzle, false), Map.of(1L, "a")));
+            assertEquals(PlantSheet.Node.open(id, ""), desalterNode(id, Map.of()));
+            assertNull(desalterNode(DesalterCut.identity(1, nozzle, false), Map.of(1L, "a")));
             var boundary = PlantSheet.Node.open(10 + nozzle.ordinal(), nozzle.inlet ? PlantSheet.SOURCE : PlantSheet.SINK);
             islands.add(new PlantSheet.Island(List.of(endpoint, boundary),
                     List.of(new PlantSheet.Run(100 + nozzle.ordinal(), 0, 1, null, null, Double.NaN))));
@@ -320,9 +402,9 @@ class PlantSourcesTest {
     @Test
     void aDesaltersSeparateReliefNodeDrawsFromItsSafetyValveToTheFlare() {
         long reliefId = DesalterCut.reliefPort(1);
-        var reliefNode = PlantSources.desalterNode(reliefId, Map.of(1L, "desalter"));
+        var reliefNode = desalterNode(reliefId, Map.of(1L, "desalter"));
         assertEquals(new PlantSheet.Node(reliefId, "desalter", "relief", ""), reliefNode);
-        assertEquals(PlantSheet.Node.open(reliefId, ""), PlantSources.desalterNode(reliefId, Map.of()));
+        assertEquals(PlantSheet.Node.open(reliefId, ""), desalterNode(reliefId, Map.of()));
 
         var vessel = new PlantSheet.Spec("desalter", "D-1", "", PlantKinds.structure(EquipmentShape.Kind.DESALTER, true, null),
                 Params.none(), List.of(1L), "", 0, 0);
@@ -404,7 +486,7 @@ class PlantSourcesTest {
         for (var reservoir : graph.reservoirs()) {
             long id = reservoir.id();
             if (id == sink) nodes.add(PlantSheet.Node.open(id, PlantSheet.SINK + "Rundown"));
-            else if (id == oil) nodes.add(PlantSources.desalterNode(id, Map.of(vessel, "desalter")));
+            else if (id == oil) nodes.add(desalterNode(id, Map.of(vessel, "desalter")));
             else nodes.add(PlantSheet.Node.fold(id));
         }
         var runs = new ArrayList<PlantSheet.Run>();

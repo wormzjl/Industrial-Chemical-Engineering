@@ -447,6 +447,12 @@ final class ControlPublication {
                     },
                     id,
                     heat.side());
+        // A vessel by what it is (batch 2026-12-12-dcs-boiler-lines), the calculator sheet's tags: a shell boiler B-, a cooling
+        // tower's basin CT-, a desalter or any other vessel V-.
+        if (record.device().kind() == com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind.RESERVOIR) {
+            var spec = record.spec();
+            return String.format(Locale.ROOT, "%s-%04d", spec.boiler() != null ? "B" : spec.tower() != null ? "CT" : "V", id);
+        }
         return record.device().kind().name() + " #" + id;
     }
 

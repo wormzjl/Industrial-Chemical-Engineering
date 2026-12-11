@@ -262,11 +262,14 @@ public final class PlantKinds {
                 case RELIEF -> "relief";
                 default -> null;
             };
-            // A shell boiler (WP4) on its tile's three ports (ShellBoilerUnit); its burner's fuel has none (the sheet's heat is the answer).
+            // A shell boiler (WP4) on its tile's three model ports (ShellBoilerUnit); its burner's fuel and a fitted safety valve's
+            // outlet on DCS-only ports (the model's heat is the answer, batch 2026-12-12-dcs-boiler-lines).
             case "shell_boiler" -> switch (role) {
                 case FEEDWATER -> "feed";
                 case VAPOUR_OUTLET -> "steam";
                 case DRAIN -> "blowdown";
+                case FUEL -> "fuel";
+                case RELIEF -> "relief";
                 default -> null;
             };
             case "exchanger" -> switch (role) {
@@ -416,6 +419,11 @@ public final class PlantKinds {
                 default -> null;
             };
             case "desalter" -> port.equals("relief") ? Port.Direction.OUT : null;
+            case "shell_boiler" -> switch (port) {
+                case "fuel" -> Port.Direction.IN;
+                case "relief" -> Port.Direction.OUT;
+                default -> null;
+            };
             case "fired_heater" -> port.equals("fuel") ? Port.Direction.IN : null;
             case "batch_still" -> switch (port) {
                 case "fuel", "water_a" -> Port.Direction.IN;
