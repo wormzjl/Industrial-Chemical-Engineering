@@ -82,7 +82,11 @@ even a moved nozzle"). Positions are in the unit frame, built facing north.
 
 ## Verification
 
-See the History lines below; logs are in `tmp/nozzle-tests/` (not tracked).
+Logs in `tmp/nozzle-tests/` (not tracked).
+
+- `select --since 58c15db6c` after `testClasses`: 781 picks, no FULL. Run at `8f944b1f3` with `record.init.gradle`:
+  `test` 3259, `holdGates` 53, `equipmentGates` 444 tests, 0 failures.
+- By name: `everyNozzleNeckAtItsLargestStandsClear` and `aColumnNozzleTakesTheLargestPipeItsPlaceClears` pass.
 
 - With D1 and D2, every grate boiler and stirred reactor port, at every size, length and support, keeps a free block for its
   pipe, with its face on a block face. This was checked by a scratch copy of `everyNozzleLeavesAFreeBlockForItsPipe`'s port
@@ -107,3 +111,4 @@ See the History lines below; logs are in `tmp/nozzle-tests/` (not tracked).
 
 - 2026-12-11: diagnosed (scratch diagnostic test, column bisect); D1 to D4 decided by the starting session and built;
   layouts table regenerated; left-out notes corrected.
+- 2026-12-11: selected tests green at `8f944b1f3` (3259 + 53 + 444, 0 failures); both methods pass by name.
