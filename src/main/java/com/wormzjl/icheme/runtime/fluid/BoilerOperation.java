@@ -306,7 +306,7 @@ public final class BoilerOperation {
                     Double.NaN,Double.NaN,u.scaleKg(),BoilerLaws.resistance(u.scaleKg(),b.area()),Double.NaN,notices,alarms,shown.liquidMass(),shown.vapourMass());
             return;
         }
-        double set=cut.drumSet(r.unit,spec),high=b.high(),delivery=b.delivery(),floor=b.heater().fired()?delivery:set;
+        double set=cut.drumSet(r.unit,spec),high=b.high(),outlet=BoilerLaws.outlet(set),floor=b.heater().fired()?outlet:set;
         double target=cut.tdsSet(r.unit,spec);
         double rating=b.rating()>0?b.rating():b.area()*BoilerLaws.KETTLE_FLUX;
         double hStated=table.vapourEnthalpy(table.saturationTemperature(floor));
@@ -434,7 +434,7 @@ public final class BoilerOperation {
             // decision's level sample stood below the low-low, so the trip stands and a drum already short is not drained. It
             // resumes when a decision samples the level at the low-low or above, as the firing does. HIGH_TDS may still show.
             boolean tripped=r.level!=null&&r.level.value()<lowLow;
-            if(!(closed.pressure()>=delivery)||heldLine||tripped)rate=0;
+            if(!(closed.pressure()>=outlet)||heldLine||tripped)rate=0;
             double drawn=0;
             if(rate>0&&liquid>0) {
                 blow=Math.min(rate*C,liquid);double share=blow/liquid;
@@ -456,7 +456,7 @@ public final class BoilerOperation {
         topology.boiler(cut.unit(r.unit).withContents(contents).withScale(scale));
 
         // 7. The next cycle's plans: the feed's target by the level law, the firing by the energy balance to the set.
-        double liquidVolume=closed.liquidVolume(),density=closed.liquidMass()>0&&liquidVolume>0?closed.liquidMass()/liquidVolume:1/table.liquidVolume(table.saturationTemperature(delivery));
+        double liquidVolume=closed.liquidVolume(),density=closed.liquidMass()>0&&liquidVolume>0?closed.liquidMass()/liquidVolume:1/table.liquidVolume(table.saturationTemperature(outlet));
         // The level's change since the last sample holds this cycle's feed (taken at step 1, after that sample), so the balance
         // pairs it with this cycle's feed volume. Paired with the last cycle's, the loop read u(k-1) - u(k) + s for the outflow s
         // and alternated with a root of -1.618 between the clamps (1.27 and 0.17 kg/s on a 0.68 kg/s load). The salts' sample

@@ -51,6 +51,35 @@ class FxPlumeTest {
         assertTrue(grams(STACK, STACK_W, 25, .5) < 0);
     }
 
+    /**
+     * The column test world's tower at its loaded steady point (batch 2026-12-11-minor-tasks, item 5; the stored review
+     * run: three 12 m cells on a 2 m fill, 822.9 kg/s back at 307.95 K, the fans at 0.765 holding 298.15 K) in its plains
+     * air ({@link FxAmbient}: 25 °C and 54 % by day, 20 °C by night, 22 °C and 91 % in rain). Its exhaust leaves a little
+     * under saturation, so the mixing line stays under the saturation curve in dry plains air, day and night: no white plume,
+     * as the plan's table and owner decision X2 (A, the mixing line in the biome's air) have it. Rain at night shows one.
+     */
+    @Test
+    void theTestWorldTowerShowsNoPlumeInDryPlainsAir() {
+        var model = com.wormzjl.icheme.fluid.support.FluidTestSupport.networkModel();
+        var tower = com.wormzjl.icheme.science.fluid.network.CoolingTower.induced(12, 2, 3, 1);
+        var fill = com.wormzjl.icheme.science.fluid.network.TowerTransfer.fill(model, tower, 822.9, 307.95, .765);
+        var exhaust = com.wormzjl.icheme.science.fluid.network.TowerTransfer.exhaust(model, fill);
+        double t = exhaust.temperature() - 273.15, w = exhaust.humidity();
+        var day = FxAmbient.of(.8, .4, -50, 0, 1);
+        var night = FxAmbient.of(.8, .4, -50, 0, -1);
+        var rainyNight = FxAmbient.of(.8, .4, -50, 1, -1);
+        System.out.printf(java.util.Locale.ROOT, "test world tower: outlet %.2f K, air %.1f kg/s, exhaust %.2f °C, w %.5f, %.1f %% of saturation;"
+                        + " excess g/kg day %.2f, night %.2f, rainy night %.2f; saturated exhaust day %.2f%n",
+                fill.outletTemperature(), fill.dryAirFlow(), t, w, 100 * exhaust.saturation(), grams(t, w, day.celsius(), day.humidity()),
+                grams(t, w, night.celsius(), night.humidity()), grams(t, w, rainyNight.celsius(), rainyNight.humidity()),
+                grams(t, FxPlume.saturationRatio(t), day.celsius(), day.humidity()));
+        assertEquals(25, day.celsius(), 1e-9);
+        assertEquals(.54, day.humidity(), 1e-9);
+        assertTrue(exhaust.saturation() < 1, "the fill's exhaust leaves under saturation: " + exhaust.saturation());
+        assertTrue(Double.isNaN(FxPlume.visibleEnd(t, w, day.celsius(), day.humidity())), "no plume by day");
+        assertTrue(Double.isNaN(FxPlume.visibleEnd(t, w, night.celsius(), night.humidity())), "no plume by night");
+    }
+
     @Test
     void visibleLengthFollowsTheJetDilution() {
         assertEquals(0, FxPlume.visibleLength(3, Double.NaN, 200));

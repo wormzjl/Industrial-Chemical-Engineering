@@ -123,6 +123,20 @@ public final class ControlYardGameTests {
             helper.assertTrue(port != null, "Reading " + reading + " is on no data socket");
             helper.assertTrue(bus.connected(stationPort.id(), port.id()), "Reading " + reading + " is on the socket at " + port.cell().toShortString() + ", off the station's cable");
         }
+        // Every unit's data socket on the station's cable (batch 2026-12-11-minor-tasks, item 3), the boilers and the tower
+        // among them; a unit with no socket (a drum the column holds) has none to reach.
+        var socketed = new java.util.ArrayList<>(rig.boilers);
+        if (rig.tower != null) socketed.add(rig.tower);
+        if (rig.cwPump != null) socketed.add(rig.cwPump);
+        for (var unit : rig.plant.structures) {
+            var port = com.wormzjl.icheme.testworld.PlantBuilder.port(rig.plant, unit.origin(), CableMedium.DATA);
+            String name = "The " + unit.shape().kind() + " at " + unit.origin().toShortString();
+            if (port == null) {
+                helper.assertFalse(socketed.contains(unit), name + " has no data socket bound");
+                continue;
+            }
+            helper.assertTrue(bus.connected(stationPort.id(), port.id()), name + " is off the station's cable");
+        }
     }
 
     /** The data socket of the host that offers {@code reading}: a sensor's pipe or unit, or a unit's built-in channel. */

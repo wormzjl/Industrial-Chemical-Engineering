@@ -53,7 +53,7 @@ A data or power cable's centre line runs inside each block as straight legs alon
 
 `LineShapes` is the common solid/picking path for pipe and conduit blocks/rack lanes. `LineToolMarkers` includes disconnected DATA/POWER ends as well as fluid ends. Marking, ghost geometry, collision and server validation must use actual retained face points, never substitute cell centres. A rack keeps its occupied lanes when a line is dismantled elsewhere; only the selected lane/block is removed/refunded.
 
-Plant connections that carry a name are marked with `ConnectionMarkers` (flange ring, arrow, label) instead of the class squares: an exchanger's with a bypass fitted, and every desalter nozzle (`PipeLayingClient.exchangerNozzle`, `DesalterPlantPorts.of`: `CRUDE_IN`, `WASH_IN`, `CRUDE_OUT`, `BRINE_OUT`).
+Plant connections that carry a name are marked with `ConnectionMarkers` (flange ring, arrow, label) instead of the class squares: an exchanger's with a bypass fitted, every desalter nozzle (`PipeLayingClient.exchangerNozzle`, `DesalterPlantPorts.of`: `CRUDE_IN`, `WASH_IN`, `CRUDE_OUT`, `BRINE_OUT`), and every utility unit's connection (`science/equipment/UtilityPlantPorts`: a shell boiler's `FEEDWATER_IN`, `STEAM_OUT`, `BOILER_BLOWDOWN_OUT` and, where fuel-fired, `FUEL_IN`; a cooling tower's of either draught `WARM_WATER_IN`, `COLD_WATER_OUT`, `MAKEUP_IN`, `TOWER_BLOWDOWN_OUT`; each by its nozzle role at `NozzleFaces`, the two blowdowns sharing one key under `gui.icheme.fluid.overview.utility.`; `UtilityPlantPortsTest`).
 
 ## Rendering, racks and formats
 
@@ -141,4 +141,4 @@ Change workflow in `LineToolSession`, command/admission in `LineLaying`/`LinePla
 
 Offline render/probe tools live under `tools/pipe-laying-renders`, `tools/pipe-laying-system` and `tools/simulator-sizing`; generated evidence remains local.
 
-**Snapshot:** `4abd69d13`, 2026-12-07 (the last commit this chapter was checked against). Earlier snapshots and batch notes: [HISTORY.md](HISTORY.md).
+**Snapshot:** `969ede73b`, 2026-12-11 (the last commit this chapter was checked against). Earlier snapshots and batch notes: [HISTORY.md](HISTORY.md).

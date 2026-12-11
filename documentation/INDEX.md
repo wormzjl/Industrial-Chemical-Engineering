@@ -14,6 +14,10 @@ Status words:
 
 | Batch | Purpose | Status |
 |---|---|---|
+| [2026-12-11-heater-ring-header/](2026-12-11-heater-ring-header/README.md) | A vertical heater's fuel ring header drew as flat strips: the mesh kit's torus splits a coarse segment and faces away from its chord | Merged as 0.43.2 2026-12-12 (final lane passed at `3d3c23022`) |
+| [2026-12-11-boiler-one-pressure/](2026-12-11-boiler-one-pressure/README.md) | A boiler's one pressure: the steam and blowdown leave at the drum set less 0.2 bar; the delivery pressure setting removed | Merged as 0.43.2 2026-12-12 (final lane passed at `3d3c23022`) |
+| [2026-12-11-nozzle-neck-gates/](2026-12-11-nozzle-neck-gates/README.md) | Two left-out ProcessUnitTest nozzle gates failing on main: grate boiler feedwater and stirred reactor head necks rebuilt clear of their pipes, the 3 m column reflux pin and stale kettle touches dropped | Merged as 0.43.2 2026-12-12 (final lane passed at `3d3c23022`) |
+| [2026-12-11-minor-tasks/](2026-12-11-minor-tasks/README.md) | The owner's seven minor tasks: boiler sound, stack haze and port marks, tower port marks, the station's cable to every unit, a more metallic test-world paint; why the tower shows no plume; no column crash found without water | Merged as 0.43.2 2026-12-12 (final lane passed at `3d3c23022`) |
 | [2026-12-11-crude-heater-outlet/](2026-12-11-crude-heater-outlet/README.md) | The sizing sheet's crude heater fires with its coil outlet at the column's flash zone, as the test world's; a fired heater's coil outlet pressure and pass valves | Merged as 0.43.1 2026-12-11 (final lane passed at `22c63c261`) |
 | [2026-12-10-test-world-utilities/](2026-12-10-test-world-utilities/README.md) | The test world's own steam (fuel-fired shell boilers) and condenser water (induced-draft tower loop); a drum's feed and a tower's makeup no longer capped | Merged as 0.43.0 2026-12-11 (final lane passed at `bab935ae2`) |
 | [2026-12-09-reservoir-vessel-cost/](2026-12-09-reservoir-vessel-cost/README.md) | Solver cost of a reservoir-sized vessel; slow drift carried by trend certificates (T1) | Merged into main as 0.42.2 (2026-12-10) |

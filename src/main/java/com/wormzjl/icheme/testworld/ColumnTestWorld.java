@@ -58,8 +58,12 @@ import java.util.function.Consumer;
 public final class ColumnTestWorld {
     private ColumnTestWorld() {}
 
-    /** Pale equipment bodies and neutral gray support steel for the refinery and its control yard. */
-    private static final Paint EQUIPMENT_PAINT = new Paint(0xE4E4DA, 0xA6ADAE);
+    /**
+     * Light silver equipment bodies and neutral gray support steel for the refinery and its control yard: a cool neutral
+     * gray between the earlier warm pale ivory (#E4E4DA) and RAL 9006 white aluminium (#A1A1A0), the common silver of
+     * plant vessels (owner, 2026-12-11: "a bit more metallic"; the satin finish, {@code ReflectionClass.PAINT}, is every paint's).
+     */
+    private static final Paint EQUIPMENT_PAINT = new Paint(0xC9CBCA, 0xA6ADAE);
     private static final LinePaint PIPE_PAINT = new LinePaint(0xCED1CF, Paint.BARE);
 
     /** The preset's key. */
@@ -262,9 +266,9 @@ public final class ColumnTestWorld {
      * the valves installed; 20 ticks; every nozzle joined; the column's multistructure checked complete ({@link
      * CrudeUnitPlant.Rig#complete}, before anything is started: owner, 2026-12-01); with the plant's own utilities (the
      * world's plant, {@link CrudeUnitPlant.Options#utilities}; batch 2026-12-10-test-world-utilities) the UTILITIES step: the
-     * boilers delivering at 5 bar, the motors' power cables laid, the tower's basin at 0.9 of its level and the circulation
-     * pump started in flow regulation, then the condenser's water at half its design flow and every drum at its delivery
-     * pressure with no trip ({@link CrudeUnitPlant.Rig#utilitiesReady}; its patience counts from the last tick a drum, the
+     * boilers' drums set to 5.2 bar (their steam leaving at 5 bar), the motors' power cables laid, the tower's basin at 0.9 of
+     * its level and the circulation pump started in flow regulation, then the condenser's water at half its design flow and
+     * every drum at its outlet pressure, its set less the outlet's loss, with no trip ({@link CrudeUnitPlant.Rig#utilitiesReady}; its patience counts from the last tick a drum, the
      * basin or the loop's flow rose; the column takes no feed without both, COOLING_SHORT and rule A); the motors' power cables laid
      * ({@link CrudeUnitPlant.Rig#motorsWired}); the reflux and pumparound motors linked to their pumps and set to regulate
      * head ({@link CrudeUnitPlant.Rig#prepareColumnDrives}); the charge pump's train compiled and the charge and wash
@@ -337,7 +341,7 @@ public final class ColumnTestWorld {
                     case UTILITIES -> {
                         // The plant's own steam and condenser water before the column (batch 2026-12-10-test-world-utilities):
                         // the motors wired, the basin at its level and the circulation pump started, then the loop's flow and
-                        // every drum at its delivery pressure. Its patience counts from the last tick a drum's level or
+                        // every drum at its outlet pressure. Its patience counts from the last tick a drum's level or
                         // pressure, the basin's level or the loop's flow rose. Always ready without utilities.
                         if (rig.utilitiesReady()) next(Step.DRIVE);
                         else if (rig.utilityAdvanced()) waited = 0;

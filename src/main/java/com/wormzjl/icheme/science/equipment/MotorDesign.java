@@ -39,11 +39,12 @@ final class MotorDesign extends UnitDesign {
         // Layout 4: the service case at the shaft end, on the machine (batch 2026-12-01-equipment-visual-refinements, case placement).
         // Generator, also in layout 4: its terminal box on its -x side (ROTATING_TEXTURES_REVIEW.md, R3).
         // Layout 5: a large machine's base stepped one cell wide on its case's side where the machine fills the column beside it, the case on the step (batch 2026-12-03-performance-mod-compat).
+        // Layout 6: a large machine's lifting eyes drawn in finer segments, a torus whose segments sag at most half its bar's radius (batch 2026-12-11-heater-ring-header).
         super(new Sizes(Sizes.COMPUTED, Sizes.COMPUTED, .05,
                 1, 1,
                 0, 8,
                 Orientation.HORIZONTAL, null, null, "machine_table", true,
-                5));
+                6));
         this.generator = generator;
     }
 

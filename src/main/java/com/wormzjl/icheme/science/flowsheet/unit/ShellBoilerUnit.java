@@ -13,8 +13,9 @@ import java.util.List;
  * A shell boiler on a sheet (batch 2026-12-04-steam-generation WP9, plan sections 3.3, 3.6 and 3.11): feedwater in, steam and
  * blowdown out, the drum at steady state ({@link SteamDrum#fired}). The firing follows the steam the header draws, so the heat is
  * the answer: the feed sets the steam, {@code (b − f)/b} of its water. A feed of water alone straight from the sheet's edge is the
- * unit's to set, as the drum's level law sets its feed: it makes the door's {@code steam} (kg/s). Door: {@code delivery} (Pa),
- * {@code pressure} (the drum's set, Pa, from the delivery plus 0.2 bar), {@code tds} (the blowdown target, kg per kg) and
+ * unit's to set, as the drum's level law sets its feed: it makes the door's {@code steam} (kg/s). Door: {@code pressure} (the
+ * drum's set, Pa; the steam and blowdown leave at it less the outlet's 0.2 bar, batch 2026-12-11-boiler-one-pressure),
+ * {@code tds} (the blowdown target, kg per kg) and
  * {@code steam}, and {@code heater} ({@code solid}, {@code liquid} or {@code electric}, the batch still's names; WP4's grate, fuel
  * burner or elements), which only Send to block reads: the sheet's heat into the water is the answer whatever gives it.
  */
@@ -49,16 +50,16 @@ public final class ShellBoilerUnit implements UnitModel {
             }));
         calculations.add(u.calculation(List.of(u.wire(FEED)), List.of(u.out(STEAM), u.out(BLOWDOWN)), (board, report) -> {
             var in = board.stream(u.wire(FEED));
-            double[] p = SteamDrum.pressures(u.params());
+            double set = SteamDrum.set(u.params());
             double target = SteamDrum.target(u.params());
             if (in.empty()) {
                 u.write(board, report, STEAM, in);
                 u.write(board, report, BLOWDOWN, in);
                 return;
             }
-            var state = SteamDrum.fired(u.thermo(), in, p[0], p[1], target, u.utilities().waterHardness(), u.id(), report);
+            var state = SteamDrum.fired(u.thermo(), in, set, target, u.utilities().waterHardness(), u.id(), report);
             report.duty(state.heat());
-            SteamDrum.read(report, state, p[0], p[1]);
+            SteamDrum.read(report, state, set);
             u.write(board, report, STEAM, state.steam());
             u.write(board, report, BLOWDOWN, state.blowdown());
         }));

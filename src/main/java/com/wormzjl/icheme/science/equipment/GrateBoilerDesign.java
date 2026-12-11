@@ -65,7 +65,7 @@ final class GrateBoilerDesign extends UnitDesign {
                 3, 10,
                 3, 6,
                 Orientation.VERTICAL, "grate_boiler.width", "grate_boiler.length", "grate_boiler.grate", true,
-                2));
+                3));
     }
 
     /** A new grate's length: 1.1 times its width (survey default clamp(1.1 Wg, 3, 10)). */
@@ -114,6 +114,8 @@ final class GrateBoilerDesign extends UnitDesign {
         static final double WALL = .3, STAY = .2, STAY_HEIGHT = .3;
         /** A column's section, a deck beam's depth, m. */
         static final double COLUMN = .35, BEAM = .3;
+        /** The economiser's inlet header on the back pass's east side: its centre out of the casing, its radius, m. */
+        static final double HEADER_OUT = .17, HEADER = .12;
         /** The drag chain's rise, radians (survey: 30 to 35°). */
         static final double RISE = Math.toRadians(32);
         /** A ram's speed, rev/s of its slider-crank: a stroke out and back every 30 s (real rams every 1 to 5 min). */
@@ -562,12 +564,12 @@ final class GrateBoilerDesign extends UnitDesign {
                 u.mesh.pipework().prism(Frame.of(new double[]{x, 0, zs}, 1, 1), rdc, yR, yS - .8 * rs, 12, Material.PIPE);
                 u.solids.add(ProcessUnit.Solid.rod(new double[]{x, 0, zs}, 1, yR, yS - .8 * rs, rdc, 0));
             }
-            var header = Frame.of(new double[]{fx1 + .17, feedwaterHeight(), 0}, 2, 1);
-            u.mesh.pipework().cylinder(header, .12, zb + .3, zb + dp - .3, 12, Material.PIPE);
-            u.solids.add(ProcessUnit.Solid.rod(header.origin(), 2, zb + .3, zb + dp - .3, .12, 0));
+            var header = Frame.of(new double[]{fx1 + HEADER_OUT, feedwaterHeight(), 0}, 2, 1);
+            u.mesh.pipework().cylinder(header, HEADER, zb + .3, zb + dp - .3, 12, Material.PIPE);
+            u.solids.add(ProcessUnit.Solid.rod(header.origin(), 2, zb + .3, zb + dp - .3, HEADER, 0));
             for (double fraction : new double[]{.2, .8}) {
                 var clip = new Frame(header.along(zb + .3 + fraction * (dp - .6)), header.axis(), header.ref());
-                TubeSupport.draw(u.mesh, clip, .12, 12, new double[]{1, 0, 0}, .17);
+                TubeSupport.draw(u.mesh, clip, HEADER, 12, new double[]{1, 0, 0}, HEADER_OUT);
             }
         }
 
@@ -786,8 +788,9 @@ final class GrateBoilerDesign extends UnitDesign {
             } else {
                 double xs = steamStation(), zs = drumLine();
                 u.nozzles.add(ProcessUnit.radial(Role.STEAM, xs, yS, rs, n, zs, 1, ColumnStructure.size(steam, .6)));
-                // The feedwater's default size no larger than the economiser's inlet header it leaves (0.24 m).
-                double yf = feedwaterHeight(), bx = fx1 + .17, face = Math.ceil(fx1 + STAY + ProcessUnit.NECK);
+                // The feedwater's default size no larger than the economiser's inlet header it leaves (0.24 m); its face a
+                // pipe's largest neck beyond the header's surface, so that neck's hub stands clear of the header.
+                double yf = feedwaterHeight(), bx = fx1 + HEADER_OUT, face = Math.ceil(bx + HEADER + ProcessUnit.NECK);
                 u.rootedNozzle(new Nozzle(Role.FEEDWATER, new double[]{bx, yf, zs}, 0, 1, face - bx,
                         ColumnStructure.size(fw, .24), 0), .1, Material.PIPE);
                 double base = fx1 - .4 - .05;

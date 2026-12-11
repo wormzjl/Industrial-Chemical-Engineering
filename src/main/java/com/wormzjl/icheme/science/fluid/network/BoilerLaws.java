@@ -20,8 +20,11 @@ public final class BoilerLaws {
     public static final double TDS_DEFAULT=3000e-6,TDS_MIN=500e-6,TDS_MAX=5000e-6;
     /** {@code P_high} over the stored drum set [cand; the safety valve's default factor]. */
     public static final double HIGH_FACTOR=1.1;
-    /** The least gap between the drum's set and the delivery pressure, Pa. */
-    public static final double SET_GAP=.2e5;
+    /**
+     * The outlet's loss, Pa: the steam and the blowdown leave the drum through their nozzles and stop valves this far under its
+     * set (batch 2026-12-11-boiler-one-pressure; the old least gap between the drum set and the delivery pressure).
+     */
+    public static final double OUTLET_LOSS=.2e5;
     /**
      * A drum without internals: its level a share of its height (0.69 of a lying 2:1 drum's volume), its low-low trip a share of
      * the level's volume [cand]. Every drum that has internals sets both over them instead ({@link #level}, {@link #lowLow}).
@@ -89,6 +92,8 @@ public final class BoilerLaws {
 
     /** {@code P_high}: 1.1 times the stored drum set, Pa. */
     public static double high(double storedSet){return HIGH_FACTOR*storedSet;}
+    /** The pressure the steam and the blowdown leave a drum at, Pa: its set less {@link #OUTLET_LOSS} (a fired drum's release floor). */
+    public static double outlet(double set){return set-OUTLET_LOSS;}
     /**
      * The capacity {@code S_cap}, kg/s: the rating over {@code h_g − h_f}, {@code steamEnthalpy} the
      * stated steam's and {@code feedEnthalpy} the reference liquid's (J/kg, one datum). A fired or electric drum's reference is

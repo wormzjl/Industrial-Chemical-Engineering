@@ -200,17 +200,17 @@ public final class FluidNetwork {
         public static DesalterSets of(FluidDeviceSpec spec){return spec.desalterControls()?new DesalterSets(spec.controlPressure(),spec.interfaceSet(),spec.feedSet(),spec.ratioSet()):null;}
     }
     /**
-     * A boiler unit's set points on its menu's edit form (steam generation batch, WP8; plan 3.3): its delivery pressure and
-     * its drum set, Pa absolute; its blowdown target, kg/kg; whether its burners or heater are on (boiler revision, protocol
+     * A boiler unit's set points on its menu's edit form (steam generation batch, WP8; plan 3.3): its drum set, Pa absolute
+     * (the steam and the blowdown leave 0.2 bar under it, batch 2026-12-11-boiler-one-pressure); its blowdown target, kg/kg; whether its burners or heater are on (boiler revision, protocol
      * {@code icheme-42}; a kettle's stays as stored, on).
      */
-    public record BoilerSets(double delivery,double set,double tds,boolean on) {
+    public record BoilerSets(double set,double tds,boolean on) {
         public BoilerSets {
-            if(!(delivery>0)||!Double.isFinite(delivery)||!(set>0)||!Double.isFinite(set)||!(tds>0)||!Double.isFinite(tds))
+            if(!(set>0)||!Double.isFinite(set)||!(tds>0)||!Double.isFinite(tds))
                 throw new IllegalArgumentException("Invalid boiler set points");
         }
         /** The set points {@code spec}'s boiler holds stored, or null for a device that is no boiler. */
-        public static BoilerSets of(FluidDeviceSpec spec){var b=spec.boiler();return b==null?null:new BoilerSets(b.delivery(),b.set(),b.tds(),b.on());}
+        public static BoilerSets of(FluidDeviceSpec spec){var b=spec.boiler();return b==null?null:new BoilerSets(b.set(),b.tds(),b.on());}
     }
     /**
      * What a menu shows: a static part and a live part as one validated record. The server builds it at a bucket
@@ -920,7 +920,7 @@ public final class FluidNetwork {
     /** A boiler's set points, each left alone where the form did not change it (WP8). */
     private static BoilerSets mergeBoiler(BoilerSets current, BoilerSets baseline, BoilerSets asked) {
         if (asked == null || baseline == null || current == null) return edited(current, baseline, asked);
-        return new BoilerSets(edited(current.delivery(), baseline.delivery(), asked.delivery()), edited(current.set(), baseline.set(), asked.set()),
+        return new BoilerSets(edited(current.set(), baseline.set(), asked.set()),
                 edited(current.tds(), baseline.tds(), asked.tds()), asked.on() == baseline.on() ? current.on() : asked.on());
     }
 
@@ -939,8 +939,8 @@ public final class FluidNetwork {
 
     /**
      * Boiler {@code current}'s facts with the form's set points {@code asked} (WP8), each checked against its range: the
-     * delivery pressure from {@link FluidDeviceSpec#MIN_RELIEF} to the operating range's top less 0.2 bar, the drum set from
-     * the delivery plus 0.2 bar to {@code EquipmentShape.MAX_OPERATING_PRESSURE}, the target from 500 to 5000 mg/kg, the
+     * drum set from {@link FluidDeviceSpec#MIN_RELIEF} plus the outlet's loss (0.2 bar) to
+     * {@code EquipmentShape.MAX_OPERATING_PRESSURE}, the target from 500 to 5000 mg/kg, the
      * on/off switch on a fired or electric drum (a kettle's stays as stored).
      */
     /**
@@ -965,14 +965,13 @@ public final class FluidNetwork {
     }
 
     static FluidDeviceSpec.Boiler boilerSets(FluidDeviceSpec.Boiler current, BoilerSets asked) {
-        double top=com.wormzjl.icheme.science.equipment.EquipmentShape.MAX_OPERATING_PRESSURE,gap=com.wormzjl.icheme.science.fluid.network.BoilerLaws.SET_GAP;
-        if(!(asked.delivery()>=FluidDeviceSpec.MIN_RELIEF&&asked.delivery()<=top-gap))throw new IllegalArgumentException("Delivery pressure outside the boiler's range");
-        if(!(asked.set()>=asked.delivery()+gap*(1-1e-12)&&asked.set()<=top))throw new IllegalArgumentException("The drum pressure set must lie between the delivery pressure plus 0.2 bar and "+(int)(top/1e5)+" bar");
+        double top=com.wormzjl.icheme.science.equipment.EquipmentShape.MAX_OPERATING_PRESSURE,least=FluidDeviceSpec.MIN_RELIEF+com.wormzjl.icheme.science.fluid.network.BoilerLaws.OUTLET_LOSS;
+        if(!(asked.set()>=least*(1-1e-12)&&asked.set()<=top))throw new IllegalArgumentException("The drum pressure set must lie between "+String.format(java.util.Locale.ROOT,"%.2f",least/1e5)+" bar and "+(int)(top/1e5)+" bar");
         if(!(asked.tds()>=com.wormzjl.icheme.science.fluid.network.BoilerLaws.TDS_MIN*(1-1e-12)&&asked.tds()<=com.wormzjl.icheme.science.fluid.network.BoilerLaws.TDS_MAX*(1+1e-12)))
             throw new IllegalArgumentException("Dissolved solids target outside 500 to 5000 mg/kg");
         double tds=Math.clamp(asked.tds(),com.wormzjl.icheme.science.fluid.network.BoilerLaws.TDS_MIN,com.wormzjl.icheme.science.fluid.network.BoilerLaws.TDS_MAX);
         boolean on=current.heater().fired()?asked.on():current.on();
-        return new FluidDeviceSpec.Boiler(current.area(),current.rating(),current.heater(),asked.delivery(),Math.max(asked.set(),asked.delivery()+gap),tds,on);
+        return new FluidDeviceSpec.Boiler(current.area(),current.rating(),current.heater(),Math.max(asked.set(),least),tds,on);
     }
 
     /** Only a fan tower's leaving-water target can be edited. */
@@ -1073,10 +1072,10 @@ public final class FluidNetwork {
                     if(spec.refusesSet(spec.controlPressure()))throw new IllegalArgumentException("The pressure control set must lie below the safety valve's set pressure");
                     if(!(spec.blanket()>0||spec.relief()>0))break;
                 }
-                // A boiler unit's set points (steam generation batch, WP8; plan 3.3 "Pressures"): the delivery pressure inside the
-                // valves' range, the drum set from it plus 0.2 bar to the operating range's top and below a fitted safety valve's,
-                // the blowdown target inside its range, the on/off switch (a kettle's stays as stored). A change of the
-                // delivery or the set is a registration revision, which recompiles the ports.
+                // A boiler unit's set points (steam generation batch, WP8; plan 3.3 "Pressures"): the drum set from the least set
+                // (the safety valve's least set plus the outlet's 0.2 bar) to the operating range's top and below a fitted safety
+                // valve's, the blowdown target inside its range, the on/off switch (a kettle's stays as stored). A change of the
+                // set is a registration revision, which recompiles the ports at its outlet.
                 if(spec.boiler()!=null&&controls.boiler!=null){
                     spec=spec.withBoiler(boilerSets(spec.boiler(),controls.boiler));
                     if(spec.refusesSet(spec.boiler().set()))throw new IllegalArgumentException("The drum pressure set must lie below the safety valve's set pressure");

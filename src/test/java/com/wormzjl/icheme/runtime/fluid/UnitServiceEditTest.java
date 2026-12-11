@@ -13,7 +13,7 @@ import org.junit.jupiter.api.Test;
  * service change is a rebuild); a unit port's clamp is booked as its MINT record, so the world's closure stays exact.
  */
 final class UnitServiceEditTest {
-    private static final FluidDeviceSpec.Boiler KETTLE=new FluidDeviceSpec.Boiler(60,0,FluidDeviceSpec.Heater.PROCESS,10e5,10.2e5,3000e-6,true);
+    private static final FluidDeviceSpec.Boiler KETTLE=new FluidDeviceSpec.Boiler(60,0,FluidDeviceSpec.Heater.PROCESS,10.2e5,3000e-6,true);
     private static final PhysicalFluidTopology.Device DEVICE=PhysicalFluidTopology.Device.builder(5,new PhysicalFluidTopology.Position(EventPathWorld.DIM,0,64,0),Kind.RESERVOIR,
             PhysicalFluidTopology.Direction.NORTH,new PipeResistance.Geometry(1,.05,PipeResistance.DEFAULT_ROUGHNESS_METRES,0),new FlowControl.Passive()).build();
 

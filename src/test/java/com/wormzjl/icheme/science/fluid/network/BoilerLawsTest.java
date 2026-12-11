@@ -90,13 +90,13 @@ final class BoilerLawsTest {
     /** A drum above its floor releases down to it, within the account's room; a floor at the set releases nothing, and its firing stays 0. */
     @Test
     void theReleaseReachesTheFloorAndAFloorAtTheSetReleasesNothing() {
-        double volume = 10, water = 6000, delivery = 10e5, set = delivery + BoilerLaws.SET_GAP;
-        double h = TABLE.vapourEnthalpy(TABLE.saturationTemperature(delivery));
+        double volume = 10, water = 6000, set = 10.2e5, outlet = BoilerLaws.outlet(set);
+        double h = TABLE.vapourEnthalpy(TABLE.saturationTemperature(outlet));
         double cap = BoilerLaws.capacity(3.26e6, h, TABLE.liquidEnthalpy(BoilerLaws.FEED_TEMPERATURE));
         double u = TABLE.energyAt(water, volume, set);
-        double d = BoilerLaws.release(TABLE, water, u, volume, delivery, h, 0, C, cap);
-        assertTrue(d > 0 && d <= 2 * C * cap, "a drum at its set over a floor at the delivery releases steam within 2 C S_cap");
-        double full = BoilerLaws.release(TABLE, water, u, volume, delivery, h, 2 * C * cap, C, cap);
+        double d = BoilerLaws.release(TABLE, water, u, volume, outlet, h, 0, C, cap);
+        assertTrue(d > 0 && d <= 2 * C * cap, "a drum at its set over a floor at the outlet releases steam within 2 C S_cap");
+        double full = BoilerLaws.release(TABLE, water, u, volume, outlet, h, 2 * C * cap, C, cap);
         assertEquals(0, full, "a full account takes no release");
         // The first row: the floor at the set. The drum at its set releases nothing, and the firing holds it there with nothing out.
         assertEquals(0, BoilerLaws.release(TABLE, water, u, volume, set, h, 0, C, cap), 1e-9, "a floor at the set releases nothing");

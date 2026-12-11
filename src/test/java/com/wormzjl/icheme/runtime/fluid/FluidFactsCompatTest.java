@@ -236,7 +236,8 @@ class FluidFactsCompatTest {
     }
     /**
      * Fluid facts schema 37, appended (batch 2026-12-04-steam-generation, WP3): a fired boiler, 1 m³, its boiler facts in its
-     * spec (2 MW, fuel, delivery 1000 kPa, set 1020 kPa, 3000 mg/kg, limit 0.9), and its unit: its feedwater account and its
+     * spec (2 MW, fuel, set 1020 kPa, 3000 mg/kg, limit 0.9; the old delivery slot, 1000 kPa, now written as the
+     * outlet, the same 1000 kPa, and read and not used, batch 2026-12-11-boiler-one-pressure), and its unit: its feedwater account and its
      * drum hold water with dissolved salts and hardness on the water, its wall 0.25 kg of scale and its burning item 1.5 MJ.
      * The image {@code schema-37-boilers} holds them. Appended (WP4): the boiler is solid-fired and its slot holds five coal
      * items (its {@code fuelStack}); the image {@code schema-37-boiler-slot} holds it. Appended (batch 2026-12-09-boiler-revision
@@ -255,7 +256,7 @@ class FluidFactsCompatTest {
         // Its safety valve (batch 2026-12-09-boiler-revision, D4): its outlet a relief port on the top, at its default set.
         ports.add(new PhysicalFluidTopology.Port(node,Direction.UP,PassiveNetwork.PhasePort.VAPOR,PhysicalFluidTopology.ConnectionRole.RELIEF));
         long id=world.placeBoiler(node,ports,com.wormzjl.icheme.science.fluid.network.VesselGeometry.round(com.wormzjl.icheme.science.fluid.network.VesselGeometry.Form.HORIZONTAL_CYLINDER,1.2,4,0,0).withInternals(0,.9,.522),
-                new FluidDeviceSpec.Boiler(20,2e6,FluidDeviceSpec.Heater.SOLID,10e5,10.2e5,3000e-6,true));
+                new FluidDeviceSpec.Boiler(20,2e6,FluidDeviceSpec.Heater.SOLID,10.2e5,3000e-6,true));
         world.runTo(world.ledger.onlineTick()+20);
         var placed=world.registry.registrations().get(id);
         world.registry.submit(List.of(new WorldTopologyLedger.Edit(id,new WorldTopologyLedger.Registration(placed.device(),placed.spec().withRelief(Placement.fittedRelief(placed.spec()),null),placed.revision()+1))),world.ledger.nextIdentity(),null);

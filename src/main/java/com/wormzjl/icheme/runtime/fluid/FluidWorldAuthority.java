@@ -97,6 +97,8 @@ public final class FluidWorldAuthority implements AutoCloseable {
     final DesalterCut desalters;
     /** The boiler units' accounts, port plans and cycles (steam generation batch, WP3). */
     final BoilerCut boilers;
+    /** The boilers' heat sources (steam generation batch, WP4): their stacks' read for the flue display and the noise watch. */
+    final BoilerHeaters boilerHeaters;
     /** The cooling towers' makeup and blowdown units (steam generation batch, WP7). */
     final TowerCut towers;
     /** The pumps' health (W10b). */
@@ -271,7 +273,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
         stillFuel.fly((unit,kg)->{var top=releases==null?null:fireTop(unit);if(top!=null)releases.ash(top,kg);});
         // The shell boilers' heaters (steam generation batch, WP4): the solid grate's items from the boiler's slot, the burner's
         // burnt fuel to the releases (its SO2, premise F23), the elements on the electric stores.
-        var boilerHeaters=new BoilerHeaters(boilers,topology,electric,model,heatingValues(catalog,model));
+        boilerHeaters=new BoilerHeaters(boilers,topology,electric,model,heatingValues(catalog,model));
         boilerHeaters.items(stillFuel::burn,stillFuel::blocked);
         boilerHeaters.releases(releases,formulas(catalog,model),model.tagModel());
         boilers.operation().heat(boilerHeaters);
@@ -546,10 +548,31 @@ public final class FluidWorldAuthority implements AutoCloseable {
             double share=unit.designSpeed()>0?v.speed()/unit.designSpeed():v.share();
             Noise.add(gears.computeIfAbsent(p.dimension(),d->new ArrayList<>()),pos,Noise.Kind.GEAR,Noise.gear(unit.ratedPower(),share),v.speed()/GEAR_LOOP_RPM);
         }
+        // The fired shell boilers near a watcher, from their last cycle (batch 2026-12-11-minor-tasks, item 1): a boiler is a cut
+        // unit, in no island's members, so it sounds here as a gearbox does.
+        for(long id:topology.boilers().keySet()) {
+            var r=registrations().get(id);if(r==null||r.spec().boiler()==null)continue;
+            var p=r.device().position();var pos=cell(r);
+            boolean heard=false;for(var s:stands)heard|=s.serverLevel().dimension().location().toString().equals(p.dimension())&&s.position().distanceToSqr(pos.getCenter())<=Noise.RANGE*Noise.RANGE;
+            if(heard)boilerNoise(gears.computeIfAbsent(p.dimension(),d->new ArrayList<>()),pos,r.spec().boiler().heater(),r.spec().boiler().rating(),boilers.operation().reading(id));
+        }
         noise.machines(gears);
     }
     /** The gearbox loop's shaft speed, rpm: 30 teeth at 1,500 rpm mesh at its 750 Hz (tools/process-sounds). */
     static final double GEAR_LOOP_RPM=1500;
+    /**
+     * A fired shell boiler's sources at {@code pos}, its heater {@code h} and its {@code rating}, W, by its last cycle {@code reading}
+     * (batch 2026-12-11-minor-tasks, item 1),
+     * as a fired heater's: a fuel burner's roar or a solid grate's fire by the heat released ({@link Noise#burner}), and the
+     * forced-draught fan by the firing over the rating ({@link Noise#draftFan}); none for an electric boiler, a kettle, no
+     * cycle yet or no firing.
+     */
+    static void boilerNoise(List<Noise.Source> into,BlockPos pos,FluidDeviceSpec.Heater h,double rating,BoilerOperation.Reading reading) {
+        if(h!=FluidDeviceSpec.Heater.FUEL&&h!=FluidDeviceSpec.Heater.SOLID||reading==null||!(reading.firing()>0))return;
+        double fired=h.drawn(reading.firing()),rated=h.drawn(rating);
+        Noise.add(into,pos,h==FluidDeviceSpec.Heater.FUEL?Noise.Kind.BURNER:Noise.Kind.FIRE,Noise.burner(fired),1);
+        if(rated>0)Noise.add(into,pos,Noise.Kind.FAN,Noise.draftFan(Math.clamp(fired/rated,0,1)),1);
+    }
     /**
      * Island {@code island}'s noise sources from what it last accepted, {@code snapshot} as stored (a read; the review's
      * table 1): its valves passing flow, by their drop, by phase; its open vessels' vents; its air coolers' fans; its

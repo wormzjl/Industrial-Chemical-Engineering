@@ -8,6 +8,7 @@ import com.wormzjl.icheme.network.FluidNetwork;
 import com.wormzjl.icheme.registry.ModItems;
 import com.wormzjl.icheme.runtime.instrument.InstrumentHosts;
 import com.wormzjl.icheme.science.equipment.DesalterPlantPorts;
+import com.wormzjl.icheme.science.equipment.UtilityPlantPorts;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
 import com.wormzjl.icheme.science.equipment.ExchangerPlantPorts;
 import com.wormzjl.icheme.science.equipment.LineGeometry;
@@ -304,7 +305,7 @@ public final class PipeLayingClient {
         return null;
     }
 
-    /** The marked connection on {@code face} of a shell cell: an exchanger's with a bypass fitted, or a desalter's. */
+    /** The marked connection on {@code face} of a shell cell: an exchanger's with a bypass fitted, a desalter's or a utility unit's. */
     private static @Nullable ConnectionMarkers.Mark exchangerNozzle(EquipmentShellBlockEntity shell, Direction face) {
         var shape = shell.shape();
         if (!marked(shape)) return null;
@@ -312,6 +313,8 @@ public final class PipeLayingClient {
         if (nozzle == null) return null;
         var desalter = DesalterPlantPorts.of(shape, nozzle.role());
         if (desalter != null) return ConnectionMarkers.Mark.desalter(shell.getBlockPos(), face, desalter);
+        var utility = UtilityPlantPorts.of(shape, nozzle.role());
+        if (utility != null) return ConnectionMarkers.Mark.utility(shell.getBlockPos(), face, utility);
         var id = ExchangerPlantPorts.Id.of(nozzle.role());
         return id == null || ExchangerPlantPorts.fitted(shape, id) ? null
                 : ConnectionMarkers.Mark.exchanger(shell.getBlockPos(), face, id);
@@ -319,7 +322,7 @@ public final class PipeLayingClient {
 
     /** Whether a shape's connections carry the shared marks ({@link ConnectionMarkers}) instead of the class squares. */
     private static boolean marked(@Nullable EquipmentShape shape) {
-        return shape != null && (shape.exchangerBypass().fitted() || shape.kind() == EquipmentShape.Kind.DESALTER);
+        return shape != null && (shape.exchangerBypass().fitted() || shape.kind() == EquipmentShape.Kind.DESALTER || UtilityPlantPorts.unit(shape) != null);
     }
 
     private static String humanize(String name) {

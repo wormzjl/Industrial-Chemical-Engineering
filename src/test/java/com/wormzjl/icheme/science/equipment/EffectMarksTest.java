@@ -80,6 +80,25 @@ class EffectMarksTest {
         }
     }
 
+    /**
+     * A fired shell boiler's stack (batch 2026-12-11-minor-tasks, item 4): one {@code stack_top_0} over its smoke box, at
+     * the boiler's top, which the heater flue's smoke, plume and haze leave from; an electric boiler has no stack and no mark.
+     */
+    @Test void aFiredShellBoilersStackHasItsTopMark() {
+        var design = UnitDesign.of(Kind.SHELL_BOILER);
+        for (double d : new double[] {design.minSize(), design.maxSize()})
+            for (var heater : EquipmentShape.BoilerHeater.values()) {
+                var shape = EquipmentShape.unit(Kind.SHELL_BOILER, d, design.defaultLength(d), Heading.NORTH, 0).withBoilerHeater(heater);
+                if (heater == EquipmentShape.BoilerHeater.ELECTRIC) {
+                    assertEquals(0, counted(shape, "stack_top_"), shape + ": no stack");
+                    continue;
+                }
+                assertEquals(1, counted(shape, "stack_top_"), shape + ": one stack");
+                var box = marks(shape, "stack_top_").getFirst();
+                assertTrue(box[4] > 2 * d, shape + ": over the drum " + Arrays.toString(box));
+            }
+    }
+
     @Test void coolingTowersMarkEachFanStackOrTheirTopRing() {
         var bank = new TowerBank(3, 2);
         var induced = EquipmentShape.unit(Kind.INDUCED_DRAFT_COOLING_TOWER, 8, 2, Heading.NORTH, 0).withTowerBank(bank);

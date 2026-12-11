@@ -36,7 +36,7 @@ com.wormzjl.icheme.science.equipment.ProcessUnitTest.everyNozzleLeavesAFreeBlock
 com.wormzjl.icheme.science.plant.column.ColumnSolveTest.anAirThenWaterCondensersWaterTakesTheTrimsShare  # 28 s, no failure in 10 lanes
 com.wormzjl.icheme.science.flowsheet.FlowsheetAqueousColumnTest.aCrudeWithATraceOfEthanolKeepsItsSteamAndFreeWater  # 28 s, no failure in 11 lanes
 com.wormzjl.icheme.runtime.fluid.HoldClassWorldsTest.aClosureNothingMovesCarriesAcrossTheIntervalStartInATankDrainingToAVoid  # 28 s, no failure in 20 lanes
-com.wormzjl.icheme.science.equipment.ProcessUnitTest.everyNozzleNeckAtItsLargestStandsClear  # 27 s, no failure in 17 lanes
+com.wormzjl.icheme.science.equipment.ProcessUnitTest.everyNozzleNeckAtItsLargestStandsClear  # 27 s, failed since 2026-12-06 (a7aa9d174), fixed 2026-12-11 (nozzle-neck-gates), passes by name
 com.wormzjl.icheme.client.gui.flowsheet.CrudeUnitSampleTest$ColumnSizingSampleTest.anAirCooledCondenserTakesAnAirCooler  # 25 s, no failure in 11 lanes
 com.wormzjl.icheme.client.gui.flowsheet.CrudeUnitSampleTest$ColumnSizingSampleTest.aTwinCondenserAboveTheSplitLeavesItsTrimIdle  # 25 s, no failure in 11 lanes
 com.wormzjl.icheme.science.equipment.EquipmentServicesTest.fittedProbeRoutesQualifyAtConstructorSizeExtremesAndBothDetails  # 25 s, no failure in 17 lanes
@@ -122,7 +122,7 @@ com.wormzjl.icheme.science.column.v3.V3LiteraturePresetTest.aHalvedTopCoolerClea
 com.wormzjl.icheme.science.thermo.phase.EngineFailureKindTest.everyDigestAnswersKindAndBandFlagAreTheTypesItsDetailCarries  # 3.7 s, no failure in 9 lanes
 com.wormzjl.icheme.science.fluid.network.TransientQualificationTest.freeWaterDisappearanceMatchesRefinedTrajectoriesAcrossThreeIntervals  # 3.7 s, no failure in 19 lanes
 com.wormzjl.icheme.science.fluid.network.TransientQualificationTest.liquidCompressionWetCrudeReversalAndPumpMatchRefinedTrajectories  # 3.6 s, no failure in 19 lanes
-com.wormzjl.icheme.science.equipment.ProcessUnitTest.aColumnNozzleTakesTheLargestPipeItsPlaceClears  # 3.5 s, no failure in 17 lanes
+com.wormzjl.icheme.science.equipment.ProcessUnitTest.aColumnNozzleTakesTheLargestPipeItsPlaceClears  # 3.5 s, failed since 2026-12-06 (3bb0fd25a), fixed 2026-12-11 (nozzle-neck-gates), passes by name
 com.wormzjl.icheme.runtime.fluid.PumpBottomPortDrainTest.aPumpOnTheBottomFaceDrainsTheTankAtATenthOfTheDefaultTarget  # 3.5 s, no failure in 19 lanes
 com.wormzjl.icheme.science.equipment.CrossflowEquipmentTest.shorterNecksOnlyLowerTheApprovedShellInletConnections  # 3.4 s, no failure in 17 lanes
 com.wormzjl.icheme.client.gui.flowsheet.CrudeUnitSampleTest$SimulatorRunTest.solveAloneHoldsAColumnOnTheStreamItHas  # 3.4 s, no failure in 11 lanes

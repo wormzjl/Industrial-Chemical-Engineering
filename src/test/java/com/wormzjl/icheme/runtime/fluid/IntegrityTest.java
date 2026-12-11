@@ -273,7 +273,7 @@ class IntegrityTest {
     void aBoilersMetalTemperatureReachesOverheating() {
         long id = 7;
         var r = vessel(id, false);
-        var boiler = new WorldTopologyLedger.Registration(r.device(), r.spec().withBoiler(new FluidDeviceSpec.Boiler(20, 2e6, FluidDeviceSpec.Heater.FUEL, 10e5, 10.2e5, 3000e-6, true)), 0);
+        var boiler = new WorldTopologyLedger.Registration(r.device(), r.spec().withBoiler(new FluidDeviceSpec.Boiler(20, 2e6, FluidDeviceSpec.Heater.FUEL, 10.2e5, 3000e-6, true)), 0);
         var rig = new Rig(1, List.of(boiler), new PassiveNetwork(List.of(new PassiveNetwork.Reservoir(VESSEL, 0, nitrogen(101325))), List.of()), new double[0]);
         assertEquals(Integrity.Kind.VESSEL, rig.integrity.kindOf(id), "the drum has a wall");
         var n = new double[MODEL.componentCount()];

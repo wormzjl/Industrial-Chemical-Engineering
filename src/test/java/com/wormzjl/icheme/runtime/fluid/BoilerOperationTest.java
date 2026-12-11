@@ -23,16 +23,16 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * The boiler as a simulated boundary unit (steam generation batch, plan section 3.3 and 8a WP3; {@link DesalterOperationTest}'s
- * pattern): a fired drum of 2 MW rating, delivery 1000 kPa, drum set 1020 kPa, blowdown target 3000 mg/kg, on a free heat
+ * pattern): a fired drum of 2 MW rating, drum set 1020 kPa (its outlet 1000 kPa), blowdown target 3000 mg/kg, on a free heat
  * source. Its feedwater nozzle is piped to a generator of water at 105 °C and 20 bar holding 110 mg/kg of dissolved salts and
  * 110 mg/kg of hardness; its steam nozzle runs one 0.1 m pipe, a mass-flow valve (the header's take), a pipe and a void of
  * steam at 5 bar; its blowdown nozzle one 0.05 m pipe to a void at the ambient. Its fuel nozzle stays unpiped (the fuel heater
  * is WP4's). The drum is 4 m³ (2 m tall) where a gate reads the drum's pressure, 1 m³ (1 m tall) where it waits on the level.
  */
 class BoilerOperationTest {
-    static final double DELIVERY = 10e5, SET = 10.2e5, RATING = 2e6, TDS = 3000e-6, FEED_SALTS = 110e-6, FEED_HARDNESS = 110e-6;
+    static final double SET = 10.2e5, OUTLET = BoilerLaws.outlet(SET), RATING = 2e6, TDS = 3000e-6, FEED_SALTS = 110e-6, FEED_HARDNESS = 110e-6;
     static final VesselGeometry LARGE = VesselGeometry.prism(4, 2), SMALL = VesselGeometry.prism(1, 1);
-    static final FluidDeviceSpec.Boiler BOILER = new FluidDeviceSpec.Boiler(20, RATING, FluidDeviceSpec.Heater.FUEL, DELIVERY, SET, TDS, true);
+    static final FluidDeviceSpec.Boiler BOILER = new FluidDeviceSpec.Boiler(20, RATING, FluidDeviceSpec.Heater.FUEL, SET, TDS, true);
     static final int Y = 64;
     static final UUID SENSOR = new UUID(7, 7);
 
@@ -67,15 +67,15 @@ class BoilerOperationTest {
         return BoilerTable.of(w.model.on(List.of()));
     }
 
-    /** {@code S_cap} of the test boiler, kg/s: its rating over {@code h_g} at the delivery pressure less 440 kJ/kg. */
+    /** {@code S_cap} of the test boiler, kg/s: its rating over {@code h_g} at the outlet less 440 kJ/kg. */
     static double capacity(EventPathWorld w) {
         var t = table(w);
-        return BoilerLaws.capacity(RATING, t.vapourEnthalpy(t.saturationTemperature(DELIVERY)), t.liquidEnthalpy(BoilerLaws.FEED_TEMPERATURE));
+        return BoilerLaws.capacity(RATING, t.vapourEnthalpy(t.saturationTemperature(OUTLET)), t.liquidEnthalpy(BoilerLaws.FEED_TEMPERATURE));
     }
 
     /**
      * The rig on {@code geometry}, its steam valve at {@code steam} kg/s, each nozzle of {@code unpiped} left unpiped; with
-     * {@code prefill} the drum first holds water at saturation at the delivery pressure up to its level, its liquid at
+     * {@code prefill} the drum first holds water at saturation at the outlet up to its level, its liquid at
      * {@code salts} and {@code hardness} kg per kg.
      */
     static Rig rig(VesselGeometry geometry, double steam, Set<BoilerCut.Nozzle> unpiped, boolean prefill, double salts, double hardness) {
@@ -100,7 +100,7 @@ class BoilerOperationTest {
         for (var n : BoilerCut.Nozzle.values()) if (n.declared()) ports.add(new PhysicalFluidTopology.Port(node, faces.get(n), n.port));
         long id = w.placeBoiler(node, ports, geometry, boiler);
         w.runTo(w.ledger.onlineTick() + 20);
-        if (prefill) prefill(w, id, geometry, DELIVERY, salts, hardness);
+        if (prefill) prefill(w, id, geometry, OUTLET, salts, hardness);
         double[] water = new double[w.model.components().size()];
         water[w.model.components().indexOf("Water")] = 1;
         double[] nitrogen = FluidDeviceSpec.nitrogen(EventPathWorld.CATALOG).composition();
@@ -343,7 +343,7 @@ class BoilerOperationTest {
         var w0 = new EventPathWorld();
         double cap = capacity(w0), cylinder = Math.PI * 1.2 * 1.2 / 4 * 4, level = BoilerLaws.level(drum);
         var rig = rig(drum, .9 * cap, Set.of(), false, TDS, 2000e-6);
-        overfill(rig.w, rig.id, .78 * cylinder, DELIVERY, TDS);
+        overfill(rig.w, rig.id, .78 * cylinder, OUTLET, TDS);
         var w = rig.w;
         int n = w.model.components().size(), width = n + 1 + w.model.tagModel().tagCount(), iw = w.model.components().indexOf("Water");
         var bookings = new Bookings(width);
@@ -650,7 +650,7 @@ class BoilerOperationTest {
         sound(rig, "the blowdown");
     }
 
-    /** Gate 5: a cold start. The empty 1 m³ drum fills, fires, reaches the delivery pressure and sends steam; no hold. */
+    /** Gate 5: a cold start. The empty 1 m³ drum fills, fires, reaches the outlet and sends steam; no hold. */
     @Test
     void aColdStartReachesTheSet() {
         var w0 = new EventPathWorld();
@@ -662,12 +662,12 @@ class BoilerOperationTest {
         while (w.ledger.onlineTick() < 30000) {
             w.tick();
             var r = rig.reading();
-            if (reached < 0 && r != null && r.pressure() >= DELIVERY) reached = w.ledger.onlineTick();
+            if (reached < 0 && r != null && r.pressure() >= OUTLET) reached = w.ledger.onlineTick();
             if (reached >= 0) sent = Math.max(sent, flow(rig));
             if (reached >= 0 && w.ledger.onlineTick() > reached + 40L * BoilerOperation.CYCLE_TICKS) break;
         }
         System.out.println("BOILER_COLD reached=" + reached + " sent=" + sent + " " + line(rig));
-        assertTrue(reached > 0, "the drum reaches the delivery pressure");
+        assertTrue(reached > 0, "the drum reaches the outlet");
         assertTrue(sent > .5 * cap, "the drum sends steam: " + sent);
         var r = rig.reading();
         assertEquals(r.levelVolume(), r.liquidVolume(), .15 * r.levelVolume(), "the level near its set");
@@ -691,16 +691,17 @@ class BoilerOperationTest {
     }
 
     /**
-     * An empty shell boiler of {@code shape}, the test world's settings (delivery 5 bar, set 10.2 bar, a burner on a free
+     * An empty shell boiler of {@code shape}, the test world's settings (set 5.2 bar, its outlet the 5 bar
+     * header, batch 2026-12-11-boiler-one-pressure; was delivery 5 bar and set 10.2 bar; a burner on a free
      * source), its feed on a {@code feedBore} m line from a supply at {@code feedPressure} Pa and 105 °C. Its steam valve
-     * stays shut until the drum has stood ten cycles at its delivery pressure (the test world's header ends at a closed
+     * stays shut until the drum has stood ten cycles at its outlet (the test world's header ends at a closed
      * column valve until the column's drive), then takes 2.98 kg/s, half the column's design steam, for sixty cycles.
      */
     static Fill fill(com.wormzjl.icheme.science.equipment.EquipmentShape shape, double feedBore, double feedPressure) {
         double d = shape.diameter(), l = shape.tangentLength();
         var geometry = shape.fluidGeometry();
         var boiler = new FluidDeviceSpec.Boiler(com.wormzjl.icheme.science.equipment.ShellBoilerDesign.area(d, l), com.wormzjl.icheme.science.equipment.ShellBoilerDesign.rating(d, l),
-                FluidDeviceSpec.Heater.FUEL, 5e5, SET, TDS, true);
+                FluidDeviceSpec.Heater.FUEL, 5.2e5, TDS, true);
         var rig = rig(geometry, 0, Set.of(), false, 0, 0, boiler, feedBore, feedPressure, 2e5);
         var w = rig.w;
         int n = w.model.components().size(), width = n + 1 + w.model.tagModel().tagCount(), iw = w.model.components().indexOf("Water");
@@ -763,7 +764,7 @@ class BoilerOperationTest {
         try {
             var f = fill(new com.wormzjl.icheme.science.flowsheet.sizing.SteamGeneratorSizing.Size(8.25e6).shape(), .05, 20e5);
             System.out.println("BOILER_FILL_LINE " + f);
-            assertTrue(f.filled() > 0 && f.reached() > 0 && f.opened() > 0, "the drum fills, reaches its delivery pressure and sends steam");
+            assertTrue(f.filled() > 0 && f.reached() > 0 && f.opened() > 0, "the drum fills, reaches its outlet and sends steam");
             // A cycle k whose next plan still stands 1.5 times over its feed ran under a plan at least as large: the line set it.
             double line = Double.NaN;
             int limited = 0;
@@ -802,7 +803,7 @@ class BoilerOperationTest {
                             com.wormzjl.icheme.science.equipment.EquipmentShape.Heading.NORTH, 0))) {
                 var f = fill(shape, .1, 15e5);
                 System.out.println("BOILER_FILL_OVERSHOOT " + f);
-                assertTrue(f.filled() > 0 && f.reached() > 0 && f.opened() > 0, f.drum() + ": the drum fills, reaches its delivery pressure and sends steam");
+                assertTrue(f.filled() > 0 && f.reached() > 0 && f.opened() > 0, f.drum() + ": the drum fills, reaches its outlet and sends steam");
                 assertFalse(f.seen().contains(EquipmentAlarm.DRUM_PRESSURE_HIGH), f.drum() + ": no DRUM_PRESSURE_HIGH: " + f.seen());
                 assertTrue(f.highest() < f.high(), f.drum() + ": under P_high: " + f.highest());
                 assertTrue(f.most() < f.capacity(), f.drum() + ": the drum never floods: " + f.most() + " of " + f.capacity());
@@ -851,7 +852,7 @@ class BoilerOperationTest {
             int iw = rig.w.model.components().indexOf("Water");
             var left = drum(rig);
             double waterLeft = left.moles()[iw] * table.molarMass();
-            double stored = table.releaseTo(waterLeft, left.energy(), SMALL.capacity(), DELIVERY, table.vapourEnthalpy(table.saturationTemperature(DELIVERY)));
+            double stored = table.releaseTo(waterLeft, left.energy(), SMALL.capacity(), OUTLET, table.vapourEnthalpy(table.saturationTemperature(OUTLET)));
             double blowLeft = account(rig, BoilerCut.Nozzle.BLOWDOWN), blowRise = 0;
             long until = rig.w.ledger.onlineTick() + 2L * BoilerOperation.CYCLE_TICKS;
             while (rig.w.ledger.onlineTick() < until) {
@@ -950,7 +951,7 @@ class BoilerOperationTest {
 
     /** The rig's boiler on heater {@code heater}, its heat from the world's heaters ({@link BoilerHeaters}). */
     static FluidDeviceSpec.Boiler boiler(FluidDeviceSpec.Heater heater) {
-        return new FluidDeviceSpec.Boiler(20, RATING, heater, DELIVERY, SET, TDS, true);
+        return new FluidDeviceSpec.Boiler(20, RATING, heater, SET, TDS, true);
     }
 
     /** A heated rig: the rig, its heaters, its stores (an electric heater's; else null) and the coal items its slot gave. */
@@ -990,7 +991,7 @@ class BoilerOperationTest {
     void theHeatersInputsFollowThePlansTable() {
         var w = new EventPathWorld();
         var t = table(w);
-        double steam = 5000.0 / 3600, blow = .038 * steam, saturated = t.saturationTemperature(DELIVERY), feed = t.liquidEnthalpy(BoilerLaws.FEED_TEMPERATURE);
+        double steam = 5000.0 / 3600, blow = .038 * steam, saturated = t.saturationTemperature(OUTLET), feed = t.liquidEnthalpy(BoilerLaws.FEED_TEMPERATURE);
         double absorbed = steam * (t.vapourEnthalpy(saturated) - feed) + blow * (t.liquidEnthalpy(saturated) - feed);
         double solid = FluidDeviceSpec.Heater.SOLID.drawn(absorbed), fuel = FluidDeviceSpec.Heater.FUEL.drawn(absorbed), electric = FluidDeviceSpec.Heater.ELECTRIC.drawn(absorbed);
         System.out.println("BOILER_TABLE absorbed=" + absorbed + " solid=" + solid + " items/h=" + solid * 3600 / COAL_ITEM + " fuel=" + fuel + " kg/s at 50 MJ/kg=" + fuel / 5e7 + " electric=" + electric);
@@ -1004,7 +1005,7 @@ class BoilerOperationTest {
 
     /**
      * Each heater holds the drum against a header taking 80 % of S_cap: over 100 cycles after the start the drum stays between
-     * the delivery pressure and P_high, the valve takes its load, and no NO_FUEL or NO_POWER shows (a lighting boiler shows
+     * the outlet and P_high, the valve takes its load, and no NO_FUEL or NO_POWER shows (a lighting boiler shows
      * none: the still's rule). The fuel heater's burnt fuel leaves the world booked as destroyed: the methane the FUEL line
      * brought is the methane destroyed plus what the account still holds, and the heat it gave is 0.85 of its heating value.
      */
@@ -1037,7 +1038,7 @@ class BoilerOperationTest {
                 cycles++;
             }
             System.out.println("BOILER_HEATER " + heater + " low=" + low + " high=" + high + " firing=" + firing / cycles + " items=" + h.items()[0] + " alarms=" + seen + " " + line(rig));
-            assertTrue(low >= DELIVERY * (1 - 1e-6) && high < BOILER.high(), heater + ": the drum between the delivery pressure and P_high: " + low + ", " + high);
+            assertTrue(low >= OUTLET * (1 - 1e-6) && high < BOILER.high(), heater + ": the drum between the outlet and P_high: " + low + ", " + high);
             assertEquals(.8 * cap, flow(rig), .03 * cap, heater + ": the header takes its load");
             assertTrue(firing / cycles > 0, heater + ": it fires");
             assertFalse(seen.contains(EquipmentAlarm.NO_FUEL) || seen.contains(EquipmentAlarm.NO_POWER), heater + ": no NO_FUEL or NO_POWER: " + seen);
@@ -1120,11 +1121,11 @@ class BoilerOperationTest {
     /**
      * The on/off switch (batch 2026-12-09-boiler-revision, the owner: "remove that limit %", "add a on/off switch"). A drum
      * holding its set against a header taking half of S_cap is switched off: from the switch's cycle on it fires nothing; its
-     * stored heat still raises steam while the drum stands over the delivery pressure (10.2 to 10 bar), and the steam stops
+     * stored heat still raises steam while the drum stands over the outlet (10.2 to 10 bar), and the steam stops
      * once the drum falls to it. Switched on against a header asking 1.2 S_cap, it fires up to its rating, never above.
      */
     @Test
-    void offStopsTheFiringAndTheSteamAtTheDeliveryPressureAndOnFiresUpToTheRating() {
+    void offStopsTheFiringAndTheSteamAtTheOutletAndOnFiresUpToTheRating() {
         var w0 = new EventPathWorld();
         double cap = capacity(w0);
         var rig = rig(LARGE, .5 * cap, Set.of(), true, TDS, 2000e-6);
@@ -1149,9 +1150,9 @@ class BoilerOperationTest {
         System.out.println("BOILER_SWITCH off: fired after=" + fired + " steam first cycles=" + raised + " end steam=" + end[1] + " P=" + end[2] + " " + line(rig));
         assertTrue(off.getFirst()[0] == 0 || off.get(1)[0] == 0, "the switch takes at its cycle");
         assertEquals(0, fired, "off: no firing");
-        assertTrue(raised > 0, "the stored heat raises steam while the drum stands over the delivery pressure");
+        assertTrue(raised > 0, "the stored heat raises steam while the drum stands over the outlet");
         assertEquals(0, end[1], 1e-3 * cap, "the steam stops");
-        assertTrue(end[2] <= DELIVERY * (1 + 1e-3), "the drum at or under the delivery pressure: " + end[2]);
+        assertTrue(end[2] <= OUTLET * (1 + 1e-3), "the drum at or under the outlet: " + end[2]);
         assertFalse(rig.reading().alarms().contains(EquipmentAlarm.NO_FUEL), "off asks no fuel");
 
         switchTo(rig, true);
@@ -1459,7 +1460,7 @@ class BoilerOperationTest {
         var r = w.registry.registrations().get(rig.id);
         var b = r.spec().boiler();
         w.registry.submit(List.of(new WorldTopologyLedger.Edit(rig.id, new WorldTopologyLedger.Registration(r.device(),
-                r.spec().withBoiler(new FluidDeviceSpec.Boiler(b.area(), RATING / 2, b.heater(), b.delivery(), b.set(), b.tds(), b.on())), r.revision() + 1))),
+                r.spec().withBoiler(new FluidDeviceSpec.Boiler(b.area(), RATING / 2, b.heater(), b.set(), b.tds(), b.on())), r.revision() + 1))),
                 w.ledger.nextIdentity(), null);
         double half = h.heaters().buffer(rig.id, FluidDeviceSpec.Heater.FUEL, RATING / 2);
         int first = gives.size();
