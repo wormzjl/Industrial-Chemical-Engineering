@@ -420,6 +420,15 @@ console.log('\n== check 1: Korsten and Hoffmann 1996 pilot, a prediction (READ: 
       FIT.n = keepN; FIT.m = keepM;
     }
     H2FORM = DEFAULT_FORM; HYD_S = 0.35;
+    {
+      // K0.4, a cover by function. Gualda 1996, Table 5 (READ): after one hour of coking on a residue in a closed batch, toluene hydrogenation
+      // keeps 0.31 to 0.09 of its rate (0.07 after 6 h of a continuous run), thiophene desulfurisation 0.65 to 0.79, cyclohexane isomerisation
+      // nothing. This pilot ran lined out on a gas oil; the class constants are Ma's, measured in 20 minutes on a fresh catalyst.
+      const keep = REF.fn.hyd, rows = [];
+      for (const h of [1, 0.3, 0.07]) { REF.fn.hyd = keep * h; rows.push(`${h}: ${fac(fit.map(([w, q, x]) => [pilot(w, q, 643.15, 10, f).out, x])).toFixed(2)}`); }
+      REF.fn.hyd = keep;
+      console.log(` K0.4: the ten points' factor with the hydrogenation function at a share of its fresh value: ${rows.join('; ')} (Gualda's table gives 0.31 to 0.07 once the first coke is on)`);
+    }
     console.log('   (the last row is not the paper\'s model: its rate coefficients\' own energies are left out, so its temperature column means nothing)');
   }
   console.log(` apparent energy 345 to 390 C: model ${app(tr[2], tr[0], 2).toFixed(0)} kJ/mol, the paper's points ${app(tr[2], tr[0], 1).toFixed(0)} (its own fit 72.5)`);
@@ -690,6 +699,10 @@ console.log('\n== calibration 3: the coke level on measured levels (carbon on wa
   console.log(`   pressure, Gualda's batch at 390 C, 1 h, 2 against 15 MPa: measured ${(fresh(10.1) / fresh(4.0)).toFixed(2)}, model ${(at(cases[0], 390, 2) / at(cases[0], 390, 15)).toFixed(2)}`);
   console.log(`   temperature, Gualda's batch at 12 MPa, 1 h, 420 against 370 C: measured ${(fresh(4.5) / fresh(6.1)).toFixed(2)} (the closed batch cleans its liquid as it heats), model ${(at(cases[0], 420, 12) / at(cases[0], 370, 12)).toFixed(2)}`);
   console.log(`   feed: no asphaltenes against 1.3 wt% (Marafi, 24 h): measured ${(fresh(17.5) / fresh(23)).toFixed(2)}, model ${(cokeFeed(0) / cokeFeed(0.013)).toFixed(2)}; a product with no residue against the bitumen (Richardson): measured 0.53, model ${(cokeFeed(0) / cokeFeed(0.10)).toFixed(2)}`);
+  { // K0.4: a distillate hydrocracker's catalyst (READ, US 6,106,695: about 10 wt% of carbon on a used one), the reference catalyst on a vacuum gas oil
+    const v = feed('medium_crude', 8, 9), c = cokeLevel(REF, 0, sgOf(v), 663.15, 15).cEq * COKE_C * 100;
+    console.log(`   a vacuum gas oil with no asphaltenes at 390 C and 15 MPa on the reference catalyst: ${c.toFixed(1)} g of carbon per 100 g fresh = ${(c / (100 + c / COKE_C) * 100).toFixed(1)} wt% of the used catalyst (READ, US 6,106,695: about 10 wt% of carbon on a used nickel-tungsten catalyst of silica-alumina and zeolite Y in distillate hydrocracking; limit a factor 1.5; that catalyst has acid sites, the reference has none)`);
+  }
   const fm = feed('medium_crude', 8, 12), fh = feed('heavy_crude', 10, 12), ramp = f => 0.3 + 0.7 * Math.min(1, (mix(f, f.asphaltenes) + mix(f, f.resins)) / 0.3);
   console.log(`   the feed term: none ${cokeFeed(0).toFixed(2)}, 1.3 wt% ${cokeFeed(0.013).toFixed(2)}, 3.6 wt% ${cokeFeed(0.036).toFixed(2)}; the medium crude's atmospheric residue (${(mix(fm, fm.asphaltenes) * 100).toFixed(1)} wt% asphaltenes) ${cokeFeed(mix(fm, fm.asphaltenes)).toFixed(2)}, the heavy crude's vacuum residue (${(mix(fh, fh.asphaltenes) * 100).toFixed(1)} wt%) ${cokeFeed(mix(fh, fh.asphaltenes)).toFixed(2)}`);
   console.log(`   the term before it (a ramp on asphaltenes and resins to 30 wt%): none 0.30, the two residues ${ramp(fm).toFixed(2)} and ${ramp(fh).toFixed(2)}; on asphaltenes alone it gives 1.3 wt% ${(0.3 + 0.7 * 0.013 / 0.3).toFixed(2)} and 3.6 wt% ${(0.3 + 0.7 * 0.036 / 0.3).toFixed(2)}, where the measured levels are equal`);
