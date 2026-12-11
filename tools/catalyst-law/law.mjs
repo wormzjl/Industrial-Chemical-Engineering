@@ -524,20 +524,23 @@ console.log('\n== calibration 3: the coke level on measured levels (carbon on wa
   // the catalysts by their printed surface, pore volume and oxides; total pressure is taken as the hydrogen's, as at the reference
   const cat = (S, Vp, MoO3, prom) => pellet({ shape: 'trilobe', dp: 1.3, Vp, dpore: 4000 * Vp / S, macro: 0, MoO3, prom });
   const fresh = c => c / (100 - c) * 100; // from wt% of the used catalyst
+  // Matsushita's Table 5 is headed C (wt%) and its Fig. 5 prints the same values as g per 100 g of fresh catalyst: the figure's basis is taken;
+  // COKE_MATSUSHITA=used reads them as wt% of the used catalyst instead
+  const mb = process.env.COKE_MATSUSHITA === 'used' ? fresh : c => c;
   const gualda = cat(115, 0.95, 0.126, 0.025), rich = cat(317, 0.57, 0.125, 0.035), hdm = cat(175, 0.45, 0.0375, 0), hds = cat(225, 0.65, 0.12, 0.032), marafi = cat(300, 0.68, 0.132, 0.040);
   // READ: name, catalyst, asphaltenes of the feed, specific gravity, C, MPa, carbon. Richardson prints no asphaltenes (a bitumen: taken as 10 wt%);
   // Matsushita prints no density (taken as 0.97) and gives g per 100 g of fresh catalyst; Marafi's runs are at 380 and 400 C (390 taken).
   const cases = [
     ['Gualda 1996, Safaniya atmospheric residue, 8 MPa, 380 C, 240 h', gualda, 0.072, 0.977, 380, 8, fresh(13.7)],
     ['Richardson 1996, Athabasca bitumen, 13.8 MPa, 430 C, stirred reactor', rich, 0.10, 1.008, 430, 13.8, fresh(13.8)],
-    ...[[360, 19.09], [380, 21.93], [400, 24.02], [420, 28.11]].map(([t, c]) => [`Matsushita 2004b, molybdenum catalyst, 12 MPa, ${t} C, 120 h`, hdm, 0.036, 0.97, t, 12, c]),
-    ...[[360, 14.93], [380, 18.04], [420, 22.35]].map(([t, c]) => [`Matsushita 2004b, nickel-molybdenum catalyst, 12 MPa, ${t} C, 120 h`, hds, 0.036, 0.97, t, 12, c]),
+    ...[[360, 19.09], [380, 21.93], [400, 24.02], [420, 28.11]].map(([t, c]) => [`Matsushita 2004b, molybdenum catalyst, 12 MPa, ${t} C, 120 h`, hdm, 0.036, 0.97, t, 12, mb(c)]),
+    ...[[360, 14.93], [380, 18.04], [420, 22.35]].map(([t, c]) => [`Matsushita 2004b, nickel-molybdenum catalyst, 12 MPa, ${t} C, 120 h`, hds, 0.036, 0.97, t, 12, mb(c)]),
     ['Marafi 2001, atmospheric residue of 1.3 wt% asphaltenes, 8 MPa, 24 h', marafi, 0.013, 0.9304, 390, 8, fresh(23)],
     ['Marafi 2001, vacuum gas oil with no asphaltenes, 8 MPa, 24 h', marafi, 0, 0.904, 390, 8, fresh(17.5)],
   ];
   const at = (c, T, P) => cokeLevel(c[1], c[2], c[3], T + 273.15, P).cEq * COKE_C * 100, model = c => at(c, c[4], c[5]);
   // the temperature term: the model's rise from 360 to 420 C at 12 MPa on the two catalysts' measured rises (1.47 and 1.50)
-  const rise = Math.sqrt(28.11 / 19.09 * 22.35 / 14.93);
+  const rise = Math.sqrt(cases[5][6] / cases[2][6] * cases[8][6] / cases[6][6]);
   COKE_DH = bis(1e3, 2e5, m => { COKE_DH = m; return model(cases[5]) / model(cases[2]) > rise; });
   const fit = form => { COKE_FORM = form; COKE_LEVEL = 1; COKE_LEVEL = Math.exp(sum(cases.map(c => Math.log(c[6] / model(c)))) / cases.length); return Math.exp(Math.sqrt(sum(cases.map(c => Math.log(c[6] / model(c)) ** 2)) / cases.length)); };
   console.log(` temperature term fitted on Matsushita's rise of ${rise.toFixed(2)} from 360 to 420 C at 12 MPa: ${(COKE_DH / 1000).toFixed(1)} kJ/mol on the dissolved-hydrogen form (an apparent ${(R * Math.log(rise) / (1 / 633.15 - 1 / 693.15) / 1000).toFixed(1)} kJ/mol at one pressure; Toulhoat's model 20.9)`);

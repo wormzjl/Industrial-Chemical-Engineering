@@ -282,7 +282,7 @@ The error of the eleven is a factor 1.19. Seven of them are one paper's, so the 
 - **Temperature.** Fitted on Matsushita's rise of 1.48 from 360 to 420 °C: 27.1 kJ/mol on the dissolved hydrogen form, an apparent 24.0 kJ/mol at one pressure; Toulhoat's model has 20.9. Gualda's batch series goes the other way (0.73 from 370 to 420 °C, model 1.38): a closed batch cleans its liquid as it heats, and it is not used. Only one continuous series stands behind the sign.
 - **Time.** 0.83 of the 240 h level at 6 h, the rest in 25 to 60 h (Gualda); 0.78 at 6 h (Marafi); 0.65 at 1 h and 0.75 at 12 h (Matsushita, Fuel 83, 1031).
 - **Read and not in the law** (plan, section 11): coke takes the functions unequally (after coking, toluene hydrogenation keeps 0.09 to 0.31 of its rate, thiophene desulfurisation 0.65 to 0.79, isomerisation nothing: Gualda, Table 5, read on the page); fluorine at 5 wt% gives 3.7 times the coke at 1 h and at 2.6 wt% none (Marafi, Gualda); coke in the liquid by phase separation is a second mechanism (Wiehe's thermal model; Richardson saw particles in the liquid at 6.9 MPa while the catalyst's coke stayed on its curve).
-- **Weak points of the table:** Marafi's basis is not stated (taken per used catalyst; per fresh catalyst its two levels are 23 and 17.5); Richardson prints no asphaltene content and runs for 6 to 15 h at 430 °C, above the fitted temperatures: the model is 1.6 times high there.
+- **Weak points of the table:** Matsushita's seven levels are taken as g per 100 g of fresh catalyst, the axis of his Fig. 5; his Table 5 prints the same values as wt% of carbon, which may mean the used catalyst. On that basis (`COKE_MATSUSHITA=used`) the level is 20.0 in place of 17.5 g per 100 g, the temperature term 33 in place of 27 kJ/mol, and the error a factor 1.26; per surface is still the worst form. Marafi's basis is not stated (taken per used catalyst; per fresh catalyst its two levels are 23 and 17.5); Richardson prints no asphaltene content and runs for 6 to 15 h at 430 °C, above the fitted temperatures: the model is 1.6 times high there.
 
 **Check 3: catalyst life on residues.** Metals in two classes of carriers: free molecules of 1.5 nm and asphaltene clusters of 5 nm (sizes read). The deposit is sulfide at 0.615 cm³ per g of metal (read). Each slice of the bed keeps the share of the pellet its slowest class reached at the start as its pore-mouth layer; the deposit narrows that layer's pores. Deposit and coke never exceed the pore volume (asserted). Coke: the level of calibration 3, three quarters of it at once. The sulfur's sites are lost in proportion to the open pore volume the metals' deposit fills, in the whole pellet (before 2026-12-12 in the pore-mouth layer only, and a catalyst with macropores kept a third of its sulfur removal with its pores full). Two ends of a run are printed: the metals' (removal at 38 % of its start, Newson's criterion) and the sulfur's (removal at half its start).
 
@@ -298,7 +298,7 @@ The error of the eleven is a factor 1.19. Seven of them are one paper's, so the 
 | Half the diameter | 320 h; 3800 h | 280 h | twice the standard (on another residue) |
 | 15 % macropores | 4140 h; 3400 h | 4500 h; the sulfur's 3800 h | 1.3 times the standard (on another residue) |
 
-Neither picture meets both the plant's life and Newson's model. The one lump gives 160 h against his model's 600 h for the standard catalyst and the direction of his pore size and particle size cases, but a sixth of the plant's life; and the pore mouth stops at the lump's own size, so the sulfur never ends (with macropores it ends at 3800 h). The two classes meet the plant's life by their fit and end the sulfur; their metals' end is not ordered as his, because that criterion trips when the clusters are shut out, which depends on the mix. Package K0 settles the carriers and the end criterion.
+Neither picture meets both the plant's life and Newson's model. The one lump gives 160 h against his model's 600 h for the standard catalyst and the direction of his pore size and particle size cases, but a sixth of the plant's life (the 160 h came with the coke level: 21.6 wt% of coke on his catalyst where his model assumes 10 wt%; with the coke level before, 440 h); and the pore mouth stops at the lump's own size, so the sulfur never ends (with macropores it ends at 3800 h). The two classes meet the plant's life by their fit and end the sulfur; their metals' end is not ordered as his, because that criterion trips when the clusters are shut out, which depends on the mix. Package K0 settles the carriers and the end criterion.
 
 (b) Four designs on the heavy crude's vacuum residue (`crude_pc10` to `crude_pc12`: 4.94 wt% sulfur, 110 mg/kg nickel, 293 mg/kg vanadium, 25.5 wt% asphaltenes), 400 °C, 15 MPa, 0.8 h⁻¹, the two classes. Sulfur / metals removed:
 
@@ -323,7 +323,7 @@ Neither picture meets both the plant's life and Newson's model. The one lump giv
 | One class of 2 nm | 500 / 580 h, 30 g | 900 / 1100 h, 61 g |
 | One lump of 4.4 nm | never / 180 h, 9 g | never / 640 h, 34 g |
 
-A's metals end 1.9 to 3.6 times sooner than B's in every row, and A's sulfur 1.8 to 2.0 times sooner in the three rows that hold a small carrier. With the one lump neither sulfur ends: at 2000 h A still removes 78 % and B 40 %.
+A's metals end 1.9 to 3.6 times sooner than B's in every row, and A's sulfur about twice sooner in the three rows that hold a small carrier (the sulfur's end is judged every 100 h). With the one lump neither sulfur ends: at 2000 h A still removes 78 % and B 40 %.
 
 **Check 3d: hydrogen against coke.** The owner (2026-12-11): "Higher H2 pressure leads to less coking, check if your model says that." It did not: the law check's coke level followed the catalyst's surface and the feed only. Now the level falls as the dissolved hydrogen to the power 0.5, read on two measured series (calibration 3), and the sites the coke covers are counted against the level at the reference condition, so less coke is also less loss of activity. Designs A and B of (b) at 400 °C:
 
@@ -334,7 +334,7 @@ A's metals end 1.9 to 3.6 times sooner than B's in every row, and A's sulfur 1.8
 | 13.5 MPa | 18.9 | 89 % | 200, 400 | 20.3 | 65 % | 700, 700 |
 | 20 MPa | 15.6 | 92 % | 220, 400 | 16.7 | 71 % | 740, 700 |
 
-- More hydrogen gives less coke, more removal at the start (part of the gain is the sulfur law's own hydrogen term) and a metals' end 12 to 38 % later from 7 to 20 MPa, at one temperature.
+- More hydrogen gives less coke, more removal at the start (part of the gain is the sulfur law's own hydrogen term) and a metals' end about 10 to 40 % later from 7 to 20 MPa, at one temperature (the run steps by 20 h, so A's four ends are one step apart).
 - Tamm measured, at 16 against 12 MPa, less early loss and an end of run 10 % earlier (section 8.1). The model has the first and not the second.
 - The level against its value at 12 MPa, at 7, 10, 13.5 and 20 MPa: the power law 1.31, 1.10, 0.94, 0.77; Richardson's own fitted curve 1.22, 1.10, 0.91, 0.40. They agree where coke was measured, to 15.2 MPa. At 20 MPa they differ twofold and neither is measured.
 
