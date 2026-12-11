@@ -15,7 +15,7 @@ Marks: **read** (seen on the paper, patent or page named), **derived** (arithmet
    - Preparation: chelated in place of standard leaves 9 mg/kg in place of 203.
    - Phosphorus on a standard catalyst: 2 and 4 wt% P2O5 leave 103 and 59 mg/kg; 6 wt% is past the best and leaves 76.
    - Whole recipes as read: the nickel-molybdenum of 1994 reaches 10 mg/kg at 384 °C. A modern nickel-molybdenum-phosphorus reaches it at 359 °C if made standard and 330 °C if chelated, its cobalt twin at 376 and 344 °C; the patent's preparation was not read. A plant reports 8 to 14 mg/kg at 335 to 355 °C on a catalyst it does not state: between the two preparations.
-   - Pore size of the support, at one pore volume: diesel does not care from 6 to 10 nm, then loses sites (14 nm: 231 mg/kg; 30 nm: 735). A residue wants 10 to 14 nm for its sulfur and 10 nm or more for its metals: 6 nm removes 27 % of the metals, 8 nm 75 % and 10 nm 98 %.
+   - Pore size of the support, at one pore volume: diesel does not care from 6 to 10 nm, then loses sites (14 nm: 231 mg/kg; 30 nm: 735). A residue wants 10 to 14 nm for its sulfur and 10 nm or more for its metals: 6 nm removes 26 % of the metals, 8 nm 76 % and 10 nm 98 %.
    - Acid support, read at 60 to 65 % conversion: an amorphous silica-alumina gives 89 % middle distillate, 50 % zeolite Y 63 %, 50 % zeolite beta 33 %; the zeolites run 10 to 35 K lower. The kernel gives 81, 62 and 40 %.
 4. **What rests on what.** The loading law, the layer capacity, the best promoter ratio, nickel against cobalt, the chelated factors, phosphorus, activity against zeolite share, the product splits and nitrogen on the acid sites are read numbers with a fit through them. The share of each sulfur class by route is a fit that the reads bracket widely. Boron, fluorine, supports other than alumina and the noble metals' level are fits on trends. Read but not yet in the law: nitrogen's inhibition of the sulfur reactions (section 9).
 5. **What the shop shows.** The player sets the six parts; the shop shows what follows before any catalyst is made: finished surface area, pore volume and pore diameter, how full the layer is, sites and the strength of each function against the reference, acid sites, bulk density, the sulfur needed to activate an item, and warnings (section 5).
@@ -276,8 +276,8 @@ The patent's preparation was not read, so its two recipes run both ways. The pla
 
 | Support | Finished | Layer full | Diesel | Residue: sulfur, metals removed |
 |---|---|---|---|---|
-| 6 nm, 500 m²/g | 390 m²/g, 5.5 nm | 46 % | 205 mg/kg | 83 %, 27 % |
-| 8 nm, 375 | 292, 7.4 | 61 % | 203 | 96 %, 75 % |
+| 6 nm, 500 m²/g | 390 m²/g, 5.5 nm | 46 % | 205 mg/kg | 84 %, 26 % |
+| 8 nm, 375 | 292, 7.4 | 61 % | 203 | 96 %, 76 % |
 | 10 nm, 300 | 234, 9.2 | 77 % | 203 | 98 %, 98 % |
 | 14 nm, 214 | 167, 12.9 | 107 % | 231 | 98 %, 100 % |
 | 20 nm, 150 | 117, 18.5 | 153 % | 423 | 95 %, 100 % |

@@ -19,7 +19,7 @@ node tools/catalyst-law/law.mjs
 It prints, in this order:
 
 1. Calibration 1: the sulfur classes' constants from Ma's batch constants, with the energies and the hydrogen sulfide constant his rows give, and the rate kept when hydrogen sulfide is added, by compound.
-2. Check 1: Korsten and Hoffmann's pilot points, with nothing fitted; then other forms of the hydrogen and hydrogen sulfide terms scored on the same sixteen points (tests; the law does not change).
+2. Check 1: Korsten and Hoffmann's pilot points, with nothing fitted; then other forms of the hydrogen and hydrogen sulfide terms scored on the same sixteen points (the law is the first row; the others are tests), with the gas rate's effect of each form.
 3. Check 2: diesel desulfurisation depth against an industrial anchor, with two, three and four sulfur classes.
 4. Calibration 2: the bound sulfur of a residue on Alvarez and Ancheyta's points.
 5. Check 3 (it also prints the model against measured ageing, Tamm 1981 and Dautzenberg 1978, with nothing fitted on it): catalyst life: Newson's cases (three numbers fitted at the start of a run, the metals' free share on the one measured life; his one-lump picture beside it), four designs on the heavy crude's vacuum residue, the order's sensitivity to the metals' carriers, and coke level and life against hydrogen.
