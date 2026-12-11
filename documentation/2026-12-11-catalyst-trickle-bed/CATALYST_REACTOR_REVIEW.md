@@ -204,18 +204,18 @@ The owner offered to fetch what could not be read (2026-12-11). In order of need
 
 | # | Paper | Needed for |
 |---|---|---|
-| 1 | Stangeland 1974, Ind. Eng. Chem. Process Des. Dev. 13 (1), 71, doi 10.1021/i260049a013 (recalled) | The hydrocracking kernel: rate, product distribution, butane term |
-| 2 | Mohanty, Saraf and Kunzru 1991, Fuel Process. Technol. 29, 1, doi 10.1016/0378-3820(91)90013-3 (recalled) | The kernel's constants for vacuum gas oil, activation energy |
+| 1 | Stangeland 1974, Ind. Eng. Chem. Process Des. Dev. 13 (1), 71, [doi 10.1021/i260049a013](https://doi.org/10.1021/i260049a013) | The hydrocracking kernel: rate, product distribution, butane term |
+| 2 | Mohanty, Saraf and Kunzru 1991, Fuel Process. Technol. 29, 1, [doi 10.1016/0378-3820(91)90013-3](https://doi.org/10.1016/0378-3820(91)90013-3) | The kernel's constants for vacuum gas oil, activation energy |
 | 3 | Ma, Sakanishi and Mochida 1994, Ind. Eng. Chem. Res. 33, 218, [doi 10.1021/ie00026a007](https://doi.org/10.1021/ie00026a007) | Absolute rates and activation energies of the four sulfur groups: closes the gap of check 1 |
 | 4 | Korsten and Hoffmann 1996, AIChE J. 42, 1350, [doi 10.1002/aic.690420515](https://doi.org/10.1002/aic.690420515) | To confirm the sulfur order, the units of `k0`, the catalyst's texture |
 | 5 | Sánchez, Rodríguez and Ancheyta 2005, Ind. Eng. Chem. Res. 44, 9409, [doi 10.1021/ie050202+](https://doi.org/10.1021/ie050202+) | Residue conversion in five lumps, fixed bed |
-| 6 | Alvarez and Ancheyta 2008, Appl. Catal. A 351, 148, doi 10.1016/j.apcata.2008.09.010 (recalled) | Residue kinetics in graded beds, to check Chen 2022 |
-| 7 | Spry and Sawyer 1975 (AIChE meeting preprint), or Chantong and Massoth 1983, AIChE J. 29, [doi 10.1002/aic.690290505](https://doi.org/10.1002/aic.690290505) | The hindrance factor's form |
-| 8 | Larachi and others 1991, Chem. Eng. Sci. 46, 1233 (recalled); Al-Dahhan and Dudukovic 1995, Chem. Eng. Sci. 50 (15), 2377 | To confirm the pressure drop, holdup and wetting forms read from theses |
+| 6 | Alvarez and Ancheyta 2008, Appl. Catal. A 351, 148, [doi 10.1016/j.apcata.2008.09.010](https://doi.org/10.1016/j.apcata.2008.09.010) | Residue kinetics in graded beds, to check Chen 2022 |
+| 7 | Chantong and Massoth 1983, Restrictive diffusion in aluminas, AIChE J. 29, 725, [doi 10.1002/aic.690290505](https://doi.org/10.1002/aic.690290505) (Spry and Sawyer 1975 is a meeting preprint with no DOI) | The hindrance factor's form |
+| 8 | Larachi, Laurent, Midoux and Wild 1991, Chem. Eng. Sci. 46, 1233, [doi 10.1016/0009-2509(91)85051-X](https://doi.org/10.1016/0009-2509(91)85051-X); Al-Dahhan and Dudukovic 1995, Chem. Eng. Sci. 50, 2377, [doi 10.1016/0009-2509(95)00092-J](https://doi.org/10.1016/0009-2509(95)00092-J) | To confirm the pressure drop, holdup and wetting forms read from theses |
 | 9 | Fuel 83 (2004) 1031, [doi 10.1016/j.fuel.2003.10.015](https://doi.org/10.1016/j.fuel.2003.10.015) | The first coke: level and time |
-| 10 | Newson 1975, Ind. Eng. Chem. Process Des. Dev. 14, 27 (recalled) | Pore-mouth plugging: the fill factor |
+| 10 | Newson 1975, Ind. Eng. Chem. Process Des. Dev. 14, 27, [doi 10.1021/i260053a005](https://doi.org/10.1021/i260053a005) | Pore-mouth plugging: the fill factor |
 
-Rows 1 to 4 decide constants of the first packages. The rest refine fits.
+Rows 1 to 4 decide constants of the first packages. The rest refine fits. Every DOI in this table was checked against its Crossref record on 2026-12-11 (authors, journal, volume, first page, year).
 
 ## 9. Sources
 
