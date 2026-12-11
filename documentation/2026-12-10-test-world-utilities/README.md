@@ -8,7 +8,7 @@ Lanes (`COLLABORATION.md` section 2): WP1 fluid laws (`BoilerLaws`, `TowerLaws`)
 `TowerControls`), no hot file; WP2 `testworld/`, no hot file. Class: WP1 PHYSICS (owner's option, with numbers); WP2 a
 new plant build in the test world, no reference moves outside `testworld/`.
 
-Status: merge prep done 2026-12-11, final lane pending. In progress since 2026-12-10, planned 2026-12-10, on the owner's request ("Complete the test world with a fuel fired steam generator for steam,
+Status: merge prep done and final lane passed 2026-12-11 (`bab935ae2`), waiting for the merge. In progress since 2026-12-10, planned 2026-12-10, on the owner's request ("Complete the test world with a fuel fired steam generator for steam,
 and a water cooling tower to cool the condenser water") and the owner's answer on the start ("Filling rate should not be
 limited").
 
@@ -156,6 +156,9 @@ limited").
 - 2026-12-11: merge prep, tooling cleanup (`aee4a2ebd`): `main-reach.pl` names no class of this batch; no test-only code in `src/main`; `tools/crude-unit-sample` kept (live), no folder removed; `tools/heat-gui-renders` unchanged against main.
 - 2026-12-11: merge prep, CHANGELOG `[0.43.0] - 2026-12-11` and `mod_version=0.43.0` (`aaec0176d`).
 - 2026-12-11: merge prep, batch documents: this README's merge-prep section, the history in date order, the status and the index row.
+- 2026-12-11: the final lane at `bab935ae2` passed: 3 355 tests, chain-100 exact, 190 GameTests, the campaign's 8 holds
+  those of main's last lane. `everyNozzleFacesACellOutsideItsUnit` stays in the lane: the lane was past its 8-minute
+  ceiling on main's line already, and the test is the lane's only run of the nozzle pipe-cell check.
 
 ## Merge prep
 
@@ -165,7 +168,7 @@ limited").
   `fluid-step.md`, `fluid-laws.md`, `simulator-screen.md`, `wired-control-power.md` (`e69133f1d`, follow-up `d4b70d94c`).
 - Translation commit: `032482f68` (three keys, four languages).
 - Tooling cleanup: nothing to move or remove (`aee4a2ebd`); `ReviewBatch.HOLD`, `Rig.held` and `PlantBuilder.why` stay.
-- Version: 0.43.0 (`aaec0176d`). Final lane: pending.
+- Version: 0.43.0 (`aaec0176d`). Final lane: passed at `bab935ae2` on 2026-12-11 (review, "The final lane").
 
 ## Code areas
 
@@ -177,7 +180,6 @@ limited").
 
 ## Open items
 
-- The final lane (`bash tools/merge-lane/lane.sh head`), once, on the final code.
 - In-game look of the boilers, the tower and the loop: not seen in a client.
 - WP2's follow-ups (review, "Follow-ups"): the sheet's coil outlet pressure against the world's (item 4), the NPSH margin
   against `CAVITATION`, the preview's replay bound, the two left-out `ProcessUnitTest` failures from before this batch.

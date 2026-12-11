@@ -826,6 +826,40 @@ The run on `27164dec6` found these. Each was diagnosed after the run, and the fi
 - **The delivery is set after placement.** `delivered()` sets each boiler's delivery to `SUPPLY` once it is registered.
   Registration is synchronous on placement. `UTILITIES` still waits on it.
 
+## The final lane
+
+`bash tools/merge-lane/lane.sh head`, once, at `bab935ae2` (the merge-prep tip: 0.43.0 and the translation commit), on
+2026-12-11. Main stood at `f6b305ab7`. No other Gradle run and no dev client was running. It passed.
+
+- Before it, `select --since fe263932e` (581 picks, no `FULL`): `test` 419 classes, `holdGates` 11, `equipmentGates`
+  18. 2 721 tests, 0 failures. `LanguageFilesTest`, `SimulatorColumnsTest`, `GuideFileTest`, `GuideCoverageTest` and
+  `UnitTextTest` were picked and passed, `everyDoorFitsAtEveryWidthInChinese` with them.
+- `test`: `test` 423 of 810 classes, `holdGates` 12 of 12, `equipmentGates` 36 of 48, `columnGates` none. 3 355 tests,
+  0 failures, 0 errors; 254 tests left out (`left-out.txt`). The 33 junction lines are those of the last lane on main's
+  line apart from ms and allocated bytes.
+- `regression`: chain-100 exact, every deviation 0.
+- `gametest`: all 190 required tests passed.
+- `campaign`: cold 18 seeds, 16 clean (226 and 514 hold); bundled 14 of 14 clean; coking 36 seeds, 30 clean (6, 246,
+  279, 431, 621 and 908 hold). Every seed line equals that of the last lane on main's line apart from ms: the same
+  seeds hold at the same ticks (`.claude/worktrees/funny-hypatia-51a9b2/tmp/merge-lane/head`, the reports of
+  `f6b305ab7`'s line). None is new.
+
+**`everyNozzleFacesACellOutsideItsUnit` against the ceiling** (JUnit times of the lane's results; the lane is not timed):
+
+- It took 46.6 s in the lane (18.3 s in the 4-worker run before it). Its task, `equipmentGates`, ran beside `test` and
+  ended 217 s into the step's span; `test` ended at 576 s. It ran in the first 70 s.
+- The lane's test step spans 576 s of JUnit time (2 512 s of test time). The last lane on main's line spanned 485 s
+  (2 368 s). The GameTests and the campaign come on top. The lane was past 8 minutes before this batch, and this test
+  does not decide it. A second lane would be needed to show what removing it saves.
+- It stays in the lane. It is the lane's only run of the nozzle pipe-cell check for every kind: the same check in
+  `ProcessUnitTest.everyNozzleLeavesAFreeBlockForItsPipe` is on `left-out.txt` and fails since 2026-11-23. The rule moves
+  "the costliest that never failed in the archived lanes first", not a batch's new guard.
+- The batch's new methods that cost most in the lane: this one, and `CrudeUnitSampleTest$ColumnSizingSampleTest.
+  steamUnderTheKettlesBoilingKeepsItsTypedFlow` (32.1 s). The other methods that ran only in this lane exist on main and
+  ran here because the selection differs. Grown most against main's lane: `ProcessUnitTest.
+  everyShaftMachinesFirstShaftEndIsAShellCell` 136.4 → 157.4 s and `aNewDiameterMovesTheProcessOnlyThroughTheColumn`
+  63.1 → 83.4 s.
+
 ## Verification
 
 - `compileJava`, `compileFluidGameTestJava`, `testClasses`: green.
@@ -893,9 +927,9 @@ The run on `27164dec6` found these. Each was diagnosed after the run, and the fi
 - `IslandCoordinator.presentation`'s preview target does not read `Ports.replayThrough`: a view of a certified port
   island may show it past its unit's pending cycle. A preview books nothing, so no account moves (read, not run).
 - `select` reports the hold-fuzz campaign due (`PhysicalFluidTopology` changed): the final lane's.
-- `everyNozzleFacesACellOutsideItsUnit` rasters 808 shapes in `equipmentGates`. The same check in
-  `ProcessUnitTest.everyNozzleLeavesAFreeBlockForItsPipe` is left out of the lane for cost: merge prep weighs it against
-  the lane's ceiling.
+- The final lane's size: its test step alone spans 576 s of JUnit time, and the last lane on main's line spanned 485 s.
+  The lane is past its 8-minute ceiling on main's line too. Meeting it is a sizing task of its own over the costliest
+  tests that never failed. `everyNozzleFacesACellOutsideItsUnit` stays in the lane ("The final lane").
 - The two left-out `ProcessUnitTest` methods that fail on code unchanged since main: STIRRED_REACTOR 3.2 m's and
   GRATE_BOILER 6.5 to 10.5 m's necks, and a 1 400 kW MOTOR's frame.
 - `select` reports the regression, GameTest and campaign steps due (`ControlConstraints`, `BoilerCut` changed): the final
