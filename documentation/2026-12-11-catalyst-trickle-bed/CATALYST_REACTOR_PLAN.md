@@ -34,7 +34,7 @@ Batch `2026-12-11-catalyst-trickle-bed`, 2026-12-11, revision 1. A design for th
 | T7 | The shop delivers a catalyst as oxide or presulfided, the designer's choice. An oxide catalyst, and every regenerated one, is sulfided in the reactor by hydrogen sulfide in the gas | Both are real practice. Presulfided lets a first run start without a sulfiding agent | C1 |
 | T8 | A zone holds whole items: `floor(zone volume × bulk density / 100 kg)`; the rest of its height is inert balls. One catalyst design per zone | 1 item = 100 kg (owner). A 0.4 m pilot zone of 1 m holds one item | W1 |
 | T9 | A zone's wear is kept in four slices from top to bottom. Unloaded items carry their slice's wear, rounded to twentieths so equal items stack | The top of a bed takes the metals first; a zone of 577 items cannot keep 577 states | W3 |
-| T10 | The inlet ports stand at the outlet's pressure set plus the solved pressure drop, moved in steps of 0.2 bar | Flow is set upstream and pressure downstream, as in a plant; a fouled bed pushes back on the feed pump and the compressor. A step is a registration revision, as a running column's stage pressures are | W2 |
+| T10 | The inlet ports stand at the outlet's pressure set plus the solved pressure drop, moved in steps of 0.2 bar with a hysteresis of half a step | Flow is set upstream and pressure downstream, as in a plant; a fouled bed pushes back on the feed pump and the compressor. A step is a registration revision, as a running column's stage pressures are; the hysteresis keeps a flow at a step's edge from moving the port back and forth | W2 |
 | T11 | Pilot sizes: the reactor's diameters start at 0.4 m (0.4, 0.6, 0.8, then 1 to 5 m by 0.5) | "Pilot to mass production" (owner). Check 5 of the review shows what a short bed costs | W1 |
 
 ## 3. The catalyst
@@ -51,6 +51,7 @@ Batch `2026-12-11-catalyst-trickle-bed`, 2026-12-11, revision 1. A design for th
 | Macropore share | 0 to 0.5 | A second path for large molecules; costs strength |
 | Active phases | a list of phase and wt% as oxide | A datapack record per phase (molybdenum, tungsten, cobalt, nickel, platinum, palladium now): oxide molar mass and density, the functions it gives, its role (base or promoter) |
 | Additives | phosphorus, boron, fluorine, wt% | Dispersion and acidity |
+| Preparation | standard, chelated | Chelated gives the type II sulfide phase: about twice the activity per site (an excerpt; a fit). A burn returns it to standard; the shop's regeneration can restore it (rejuvenation, over 90 % of fresh, read) |
 | Zeolite block | share, silicon to aluminium ratio | Only with a zeolite support |
 | State at delivery | oxide, presulfided | T7 |
 | Name | text | |
@@ -150,6 +151,7 @@ A new solve is asked when: a component enters; the composition moves (sum of sha
 ### 5.5 Quench, thermowells, pressure
 
 - **Quench.** Each distributor's valve has a mode: a flow set, or the temperature set of the zone below it. In temperature mode the cycle computes the quench that mixes to the set (an energy balance on the table's prices), bounded by the valve's capacity and by what the QUENCH account holds. The port's plan asks the sum of the valves' takes. A control handle per valve (`REACTOR_QUENCH`, with an index) lets a controller write the sets over a data cable.
+- **Flow and pressure at a distributor** (the owner's "regulate the flowrate and pressure"). The valve regulates the flow. The pressure is not a second set: the header stands at one pressure, each distributor injects at its own bed pressure, and each valve takes the difference, more at the lower distributors. The page shows each valve's flow, its pressure drop and its opening; a valve that would need more than the header's pressure passes what the difference allows and reads `QUENCH_SHORT`. A set pressure at each distributor is not offered, because the bed fixes that pressure.
 - **Thermowells.** Each point is a built-in sensor channel named by its number, read from the cycle's profile. The reactor also gives its inlet and outlet temperature, each zone's rise, the weighted average bed temperature and the pressure drop as channels. A reading needs a data cable to the reactor's socket, as every control link.
 - **Pressure.** The EFFLUENT generator stands at the stored set. FEED and HYDROGEN stand at the set plus the whole bed's pressure drop, QUENCH at the set plus the drop below the first distributor, in steps of 0.2 bar (T10).
 
@@ -220,13 +222,14 @@ Overview: the elevation with the live thermowell readings, each zone's rise and 
 
 ## 10. Compounds
 
-Review section 7. This batch adds dimethyl disulfide (sulfiding) through `tools/compound-import`, a sulfur dioxide account record for the burn, and nothing else: the reactions' species exist. Ammonium hydrosulfide in the effluent cooler is a follow-up on the existing salt law.
+Review section 7. This batch adds dimethyl disulfide (sulfiding) through `tools/compound-import`, a sulfur dioxide account record for the burn, and nothing else: the reactions' species exist. Whether the ChemSep set holds dimethyl disulfide is not checked: its file is not in the repository. If it does not, the presulfided delivery (T7) and a sour feed's own hydrogen sulfide still activate a catalyst, and the compound waits for a source. Ammonium hydrosulfide in the effluent cooler is a follow-up on the existing salt law.
 
 ## 11. Laws still to settle before their package (laws verified in planning)
 
 | Law | State | Settled by |
 |---|---|---|
-| Hindered sulfur class | About 3 times too slow on diesel (review check 1) | K0: a fit on the plant anchor and Ma 1994's absolute constants |
+| Hindered sulfur class | About 3 times too slow on diesel with the type II factor, 5 times without (review check 1) | K0: a fit on the plant anchor and Ma 1994's absolute constants |
+| Type II factor | 2, from an excerpt | K0: read a source or keep it as a stated fit |
 | Metals fill factor | Capacity 2 to 4 times high (check 2) | K0: a fit to 10 to 25 and 50 to 100 g per 100 g; Newson 1975 if fetched |
 | Hydrocracking kernel | Constants unread | K0 after papers 1 and 2; until then the build of `hydrocracking` waits |
 | Hindrance form | Recalled | K0; a second form compared on check 2 |

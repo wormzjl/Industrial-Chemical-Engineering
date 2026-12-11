@@ -9,7 +9,7 @@ The law check of batch `2026-12-11-catalyst-trickle-bed` (`documentation/2026-12
 
 ## How to run
 
-From the worktree root (about one minute):
+From the worktree root (about three minutes; check 2's sensitivity runs twelve catalyst lives):
 
 ```bash
 node tools/catalyst-law/law.mjs

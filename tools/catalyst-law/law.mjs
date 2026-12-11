@@ -161,9 +161,11 @@ console.log(` kS0 = ${cal.kS0.toExponential(3)} (KH units), LHSV at 90 % = ${cal
 console.log('\n== check 1: diesel HDS (medium crude pc05-pc07), anchor: 0.55-0.99 wt% S -> 8-14 ppm at 335-355 C, LHSV 1.67 (READ)');
 {
   const f = feed('medium_crude', 5, 7);
+  // typeII: the more active sulfide phase of a catalyst made with phosphorus or a chelating agent, about twice type I (excerpt; FIT)
+  const plain = pellet({ name: 'designed NiMo', shape: 'trilobe', dp: 1.3, Vp: 0.55, dpore: 8.5, macro: 0, MoO3: 0.22, prom: 0.05 });
   const modern = pellet({ name: 'designed NiMo, type II', shape: 'trilobe', dp: 1.3, Vp: 0.55, dpore: 8.5, macro: 0, MoO3: 0.22, prom: 0.05, typeII: 2 });
   console.log(` feed S ${(mix(f, f.sulfur) * 100).toFixed(3)} wt%, hard share ${(f.w.reduce((x, w, i) => x + w * f.sulfur[i] * hardShare(i), 0) / mix(f, f.sulfur)).toFixed(2)}`);
-  for (const cat of [REF, modern]) {
+  for (const cat of [REF, plain, modern]) {
     for (const T of [618.15, 628.15, 643.15]) {
       const r = hds(f, cat, { T, P: 6, pH2: 5, lhsv: 1.67, h2oil: 400 }, cal.kS0);
       console.log(` ${cat.name.padEnd(24)} ${(T - 273.15).toFixed(0)} C: S out ${(r.out * 1e6).toFixed(0).padStart(6)} mg/kg, conversion ${(r.x * 100).toFixed(2)} %, mean effectiveness ${r.eta.toFixed(2)}, sites x${(cat.sites / REF.sites).toFixed(2)}`);
@@ -173,11 +175,11 @@ console.log('\n== check 1: diesel HDS (medium crude pc05-pc07), anchor: 0.55-0.9
 
 // ---------- check 2: residue, small-pore active against wide-pore catalyst over a run ----------
 console.log('\n== check 2: heavy crude vacuum residue (pc10-pc12), 400 C, 15 MPa, LHSV 0.8, 500 Nm3/m3');
-function life(design, f, o, kS0, kM0, hours) {
+function life(design, f, o, kS0, kM0, hours, classes) {
   const cat = pellet(design), n = 20, T = o.T, sg = sgOf(f), rL = rhoT(sg, T), muL = muOf(f, T);
   // two metal classes (READ: a facile share of 0.67 in two parallel first-order reactions): free porphyrins of 1.5 nm,
   // and metal held in asphaltene clusters of 5.0 nm (READ sizes)
-  const CLS = [{ share: 0.67, d: 1.5 }, { share: 0.33, d: 5.0 }];
+  const CLS = classes || [{ share: 0.67, d: 1.5 }, { share: 0.33, d: 5.0 }];
   const VM = 0.351; // cm3 of sulfide per g of metal, V3S4 and Ni3S2 at V:Ni 2.7 (DERIVED from recalled densities)
   const RHOC = 1.4e3, CS = 1.0e-3; // coke kg/m3; equilibrium coke 1.0e-3 g/m2 on residue (FIT: 0.20 g/g at 204 m2/g; recalled 15-25 wt%)
   const feedFactor = 0.3 + 0.7 * Math.min(1, (mix(f, f.asphaltenes) + mix(f, f.resins)) / 0.3);
@@ -255,6 +257,26 @@ function life(design, f, o, kS0, kM0, hours) {
     console.log(` ${d.name}: S ${r.cat.S.toFixed(0)} m2/g, theta ${r.cat.theta.toFixed(2)}, bulk ${r.cat.bulk.toFixed(0)} kg/m3, equilibrium coke ${(r.cEq * 100).toFixed(1)} wt%, end of life (half the fresh HDS or a quarter of the fresh HDM): ${r.dead === null ? 'beyond 8000' : r.dead} h`);
     console.log('   hours  HDS %  HDM %  metals top/mean (g per 100 g)  pore mouth nm  outer shell share');
     for (const x of r.rows) console.log(`   ${String(x.t).padStart(5)}  ${(x.xS * 100).toFixed(1).padStart(5)}  ${(x.xM * 100).toFixed(1).padStart(5)}  ${(x.Mtop * 100).toFixed(1).padStart(6)} / ${(x.Mavg * 100).toFixed(1).padStart(5)}             ${x.dsTop.toFixed(1).padStart(5)}        ${x.fTop.toFixed(2)}`);
+  }
+  // sensitivity: which assumption about the metals' carriers the order of A and B rests on
+  console.log(' sensitivity of the order of A and B to the metals\' classes (the metals constant fitted again for each):');
+  const variants = [
+    ['clusters 0.33 at 5 nm (the check above)', [{ share: 0.67, d: 1.5 }, { share: 0.33, d: 5.0 }]],
+    ['clusters 0.15 at 5 nm', [{ share: 0.85, d: 1.5 }, { share: 0.15, d: 5.0 }]],
+    ['clusters 0.50 at 5 nm', [{ share: 0.50, d: 1.5 }, { share: 0.50, d: 5.0 }]],
+    ['clusters 0.33 at 3 nm', [{ share: 0.67, d: 1.5 }, { share: 0.33, d: 3.0 }]],
+    ['one class of 2 nm', [{ share: 0.5, d: 2.0 }, { share: 0.5, d: 2.0 }]],
+    ['one class of 1.5 nm', [{ share: 0.5, d: 1.5 }, { share: 0.5, d: 1.5 }]],
+  ];
+  for (const [name, cls] of variants) {
+    let a = 1e-6, b = 1e3;
+    for (let it = 0; it < 50; it++) { const m = Math.sqrt(a * b); const r = life(B, f, o, cal.kS0, m, 0, cls); if (r.rows[0].xM > 0.6) b = m; else a = m; }
+    const k = Math.sqrt(a * b), out = [];
+    for (const d of [A, B]) {
+      const r = life(d, f, o, cal.kS0, k, 8000, cls), last = r.rows[r.rows.length - 1], at2 = r.rows.find(x => x.t === 2000);
+      out.push(`${d.name[0]}: fresh ${(r.rows[0].xS * 100).toFixed(0)}/${(r.rows[0].xM * 100).toFixed(0)} %, 2000 h ${(at2.xS * 100).toFixed(0)}/${(at2.xM * 100).toFixed(0)} %, 8000 h ${(last.xS * 100).toFixed(0)}/${(last.xM * 100).toFixed(0)} %, end ${r.dead === null ? '>8000' : r.dead} h, mouth share ${last.fTop.toFixed(2)}`);
+    }
+    console.log(`  ${name.padEnd(40)} ${out.join(' | ')}`);
   }
 }
 

@@ -8,10 +8,11 @@ Batch `2026-12-11-catalyst-trickle-bed`, 2026-12-11. Research and a law check; n
 2. **The answer: yes, as actual kinetics of a reference catalyst times structure factors.** No published kinetics takes pore size or metal loading as an input. The published kinetics are fitted to one commercial catalyst each. What the literature does give is the physics between a pellet's structure and its rate, and that physics is what makes the design matter:
    - **Laws (real physics, published):** surface area from pore volume and pore diameter; the monolayer limit of molybdenum on the support; diffusion in pores hindered by the ratio of molecule size to pore size; the effectiveness factor from particle size and shape; pore narrowing by deposits; pressure drop, liquid holdup and wetting from particle size, shape and bed void.
    - **Fits (game laws on published trends):** activity above the monolayer, the promoter ratio's optimum, the cobalt, nickel and tungsten families, acid strength and its selectivity, the equilibrium coke level, the share of the pore volume that metals fill before the pore mouth closes, recovery after a regeneration.
-3. **The owner's example falls out of the laws.** On the heavy crude's vacuum residue (section 6, check 2) a small-pore, highly loaded catalyst starts at 94 % sulfur and 80 % metals removal and its pore mouths close near 3800 hours. A wide-pore catalyst starts at 82 % and 60 % and still works at 8000 hours with half more metal held. The same catalyst as 2.5 mm particles instead of 1.3 mm dies sooner and holds less metal. Nothing in the script orders these cases: the order comes from hindered diffusion and the pore volume near the pellet's surface.
+3. **The owner's example falls out of the laws, given one of them.** On the heavy crude's vacuum residue (section 6, check 2) a small-pore, highly loaded catalyst starts at 94 % sulfur and 80 % metals removal and its pore mouths close near 3800 hours. A wide-pore catalyst starts at 82 % and 60 % and still works at 8000 hours with half more metal held. The same catalyst as 2.5 mm particles instead of 1.3 mm dies sooner and holds less metal. The order holds for every assumption about the metals' carriers that was tried (one class or two, 1.5 to 5 nm, 15 to 50 % in clusters). It rests on the pore-mouth law: a deposit stays in the shell where it was laid, and a closed mouth shuts the core behind it. A first form of the script without that law (a shell that thinned as it filled) did not show the order. The law is the published mechanism (recalled; Newson 1975 is on the fetch list).
 4. **Kinetics.** The hydrotreating set of Korsten and Hoffmann 1996 was read in full from an open reproduction. The four sulfur reactivity groups (36 : 8 : 3 : 1) and their shares were read. Open residue kinetics for graded beds were read (Chen 2022). The hydrocracking kernel's constants (Stangeland 1974, Mohanty 1991) and the residue lumps (Sánchez 2005) were not readable: they are on the owner's fetch list (section 8).
 5. **Two results the plan must respect.**
-   - The reference constants are a 1990s cobalt-molybdenum catalyst on vacuum gas oil. Scaled to diesel they give 404 mg/kg of sulfur at 345 °C for a well-designed catalyst, where a plant reaches 8 to 14 mg/kg at 335 to 355 °C. The model reaches 9 mg/kg at 370 °C. The hard sulfur class needs about three times the rate. This is a fit to settle in the first work package, with Ma 1994's absolute constants.
+   - The reference constants are a 1990s cobalt-molybdenum catalyst on vacuum gas oil. Scaled to diesel, a designed catalyst gives 1061 mg/kg of sulfur at 345 °C by its loading and surface area alone, and 404 mg/kg with the more active sulfide phase of a modern preparation (a factor 2, an excerpt), where a plant reaches 8 to 14 mg/kg at 335 to 355 °C. The model reaches 9 mg/kg at 370 °C. The hard sulfur class needs about three times the rate with that factor and five times without it. This is a fit to settle in the first work package, with Ma 1994's absolute constants.
+   - **Selectivity is the weakest of the four answers.** Reactivity, fouling and hydrodynamics rest mostly on laws. Selectivity (naphtha against middle distillate, cracking against saturation) rests on fits and on a hydrocracking kernel whose constants are unread.
    - The metals a catalyst holds at its end come out two to four times above practice (94 and more than 150 g per 100 g, against 10 to 25 and 50 to 100). The pore mouth closes before the shell behind it is full. One fitted fill factor sets the level; the order of the designs does not depend on it.
 6. **The reactor.** The quasi-steady correlations for a trickle bed were read with their constants (Larachi 1991 for pressure drop and holdup, Al-Dahhan and Dudukovic 1995 for wetting). A pilot bed of 1 m at a commercial space velocity wets about half of its catalyst and leaves 2.5 times the sulfur of a 12 m bed (check 5). Scale therefore matters in the model without a special rule.
 7. **Hydrogen closes by the cuts' own formulas.** The products of hydrocracking hold more hydrogen than the feed by formula; that difference is the hydrogen consumed. On the medium crude's vacuum gas oil it is 2.0 wt% of the feed at 90 % conversion (208 Nm³/m³), 2.7 wt% with the feed's sulfur and nitrogen: inside the 250 to 450 Nm³/m³ of practice (recalled).
@@ -27,7 +28,7 @@ Batch `2026-12-11-catalyst-trickle-bed`, 2026-12-11. Research and a law check; n
 
 ## 3. What the mod has, and what limits the design
 
-Read from the code at `5f66f880e` (0.43.0).
+From the code at `5f66f880e` (0.43.0). Checked by the main thread in the source or the code guide: the tags and reaction records, the cut-unit pattern and the running column's table (code guide chapters), `UnitPorts.SLOTS` (4), `EquipmentShape.MAX_OPERATING_PRESSURE` (ambient + 1e7 Pa), `WallState.DEFAULT_YEAR_PROCESS_HOURS` and `FoulingLaw.DEFAULT_TIME_PROCESS_HOURS` (500), `SimulationTime.DEFAULT_FACTOR` (4), the cuts' `fluid_domain`, the drawn reactor's Javadoc. The other rows are the code survey's reading (`tmp/catalyst-research/codebase-survey.md`), not checked again.
 
 | Item | State | Effect on the design |
 |---|---|---|
@@ -124,9 +125,10 @@ Not read: the trickle-to-pulse boundary at high pressure (one abstract: no pulsi
 | Catalyst | 345 °C | 355 °C | 370 °C |
 |---|---|---|---|
 | Reference | 1159 mg/kg | 665 | 189 |
-| Designed: 1.3 mm trilobe, 8.5 nm, 0.55 cm³/g, 22 wt% MoO3, nickel, 2.5 times the reference's sites | 404 | 134 | 9 |
+| Designed: 1.3 mm trilobe, 8.5 nm, 0.55 cm³/g, 22 wt% MoO3, nickel: 1.24 times the reference's sites | 1061 | 571 | 130 |
+| The same with the type II sulfide phase (twice the activity per site: an excerpt, a fit): 2.48 times | 404 | 134 | 9 |
 
-The plant anchor is 8 to 14 mg/kg at 335 to 355 °C. The model is about 25 K late. The remaining sulfur is the hindered class alone, so its constant decides. The gap is a factor near 3 on that class; plan package K0 settles it.
+The plant anchor is 8 to 14 mg/kg at 335 to 355 °C. The model is about 25 K late with the type II factor and more without it. The remaining sulfur is the hindered class alone, so its constant decides: the gap is a factor near 3 on that class with the type II factor, near 5 without. Plan package K0 settles it. The loading and the surface area alone move the sites little (1.24 times), because the reference is already near its monolayer: the design's large levers on a distillate are the sulfide phase, the metal pair and the particle size.
 
 **Check 2: residue.** Heavy crude `crude_pc10` to `crude_pc12`: 4.94 wt% sulfur, 110 mg/kg nickel, 293 mg/kg vanadium, 25.5 wt% asphaltenes, 0.86 mPa s at 400 °C. 400 °C, 15 MPa, 0.8 h⁻¹. Metals in two classes (free, 1.5 nm, 0.67; held in asphaltene clusters, 5.0 nm, 0.33: sizes and share read). The metals constant is fitted so that the fresh wide-pore catalyst removes 60 %.
 
@@ -141,6 +143,18 @@ The plant anchor is 8 to 14 mg/kg at 335 to 355 °C. The model is about 25 K lat
 - A's metals held in clusters reach only the outer 29 % of the pellet (15 % for D), so the deposit narrows the pore mouth from 12 nm to 1.5 nm while the core stays open. B's reach 71 %.
 - Equilibrium coke: 20.4 wt% on A, 12.7 wt% on B (higher on the small-pore catalyst, as read).
 - The levels of the metals held are too high (summary, point 5). The fill factor is fitted in package K0 against 10 to 25 and 50 to 100 g per 100 g.
+- Sensitivity of the order of A and B to the metals' carriers (the metals constant fitted again for each case; sulfur / metals removed):
+
+| Carriers | A fresh | A at 2000 h | A's end | A's mouth layer, share of the pellet | B fresh | B at 8000 h | B's end |
+|---|---|---|---|---|---|---|---|
+| 0.33 in clusters of 5 nm (above) | 94 / 80 % | 85 / 41 | 3800 h | 0.29 | 82 / 60 % | 55 / 16 | beyond 8000 h |
+| 0.15 in clusters of 5 nm | 94 / 85 | 85 / 50 | 3800 h | 0.30 | 82 / 60 | 55 / 18 | beyond 8000 h |
+| 0.50 in clusters of 5 nm | 94 / 75 | 85 / 33 | 3800 h | 0.28 | 82 / 60 | 55 / 13 | 7400 h |
+| 0.33 in clusters of 3 nm | 94 / 86 | 81 / 50 | 3600 h | 0.59 | 82 / 60 | 48 / 19 | beyond 8000 h |
+| One class of 2 nm | 94 / 87 | 78 / 52 | 3400 h | 0.75 | 82 / 60 | 44 / 20 | beyond 8000 h |
+| One class of 1.5 nm | 94 / 89 | 77 / 56 | 3800 h | 0.83 | 82 / 60 | 43 / 20 | beyond 8000 h |
+
+  The order does not depend on the carriers. With one small class the metals reach most of A's pellet and A ends because its smaller pore volume fills sooner at its higher removal; with clusters it ends by a thin mouth layer. What the order does depend on is the pore-mouth law itself (summary, point 3).
 
 **Check 3: hydrogen by formula.** Medium crude vacuum gas oil (`crude_pc08`, `crude_pc09`), 12.09 wt% hydrogen by formula. Product slates are fits; the carbon balance fixes the hydrogen.
 
