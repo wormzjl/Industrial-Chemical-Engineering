@@ -69,7 +69,11 @@ Status: in progress since 2026-12-12, branch `claude/dcs-boiler-lines-644beb` fr
   column's condenser, which the loop serves. Chosen on renders of the real station sheet (logged by the review test,
   drawn with `FlowsheetPageSheets -Dstation`). The header's mixer stands where the sheet puts it, at the mean x of its
   neighbours' places (column and boilers) and their median y: side by side, the boilers drew it under the second boiler's
-  pills; staggered, it stands at (663, 392), in the clear left of the first boiler's pills.
+  pills; staggered, it stands at (663, 392), in the clear left of the first boiler's pills. The review test bounds the
+  distance from the column's place (Manhattan, design px): boilers within 850, tower and pump within 250. The old places
+  fail it (boilers 1022 and 1274, tower 350, pump 350); the new pass (boilers 826 and 756, tower 210, pump 98). A
+  tighter pair (side by side at 686 and 868) put the mixer under the pills, so the first boiler stays about 260 px past
+  the column's right edge and the header is one of the sheet's longer lines.
 
 ## Verification
 
