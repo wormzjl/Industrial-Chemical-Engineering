@@ -4,7 +4,8 @@ The sizing sheet's crude heater H-101 fires its coils with the outlet at the col
 the sheet and the world agree on the heat into the charge, the condenser, the bottoms and the draws. The follow-up of batch
 `2026-12-10-test-world-utilities` (its review, item 4).
 
-Status: in progress since 2026-12-11, branch `claude/crude-heater-gap` from `main` at `5f66f880e` (0.43.0).
+Status: merged into main as 0.43.1 on 2026-12-11 (final lane passed at `22c63c261`), branch `claude/crude-heater-gap` from `main`
+at `5f66f880e` (0.43.0).
 
 ## Documents
 
@@ -32,10 +33,10 @@ Status: in progress since 2026-12-11, branch `claude/crude-heater-gap` from `mai
   (D9), tooling cleanup (no tool folder); final lane next.
 - 2026-12-11: final lane: tests 1 160 passed; one GameTest's dropped-item check failed in two full runs and passed alone, its
   message now names the item (`22c63c261`), and the GameTest step passed 190 of 190. Lane passed at `22c63c261`.
+- 2026-12-11: merged into main as 0.43.1 (owner's choice).
 
 ## Open items
 
-- The merge; the version (0.43.1 proposed, or 0.44.0) is the owner's.
 - `RegistryFirstGameTests.aBrokenLineIsSetBackFromTheRegistry` saw a dropped item near its line in two full GameTest runs, not
   alone nor in a third full run; its message now names the item.
 - `small_crude_unit.json` still lets its charge down after its heater (D5).
