@@ -4,7 +4,7 @@ Batch `2026-12-11-catalyst-trickle-bed`, 2026-12-11. Research and a law check; n
 
 Revision 2 (2026-12-11): the owner fetched the eleven papers of section 8. Their constants replace the recalled ones, and the law check was built again on them. Sections 1, 4, 5, 6, 8 and 9 changed.
 
-Revision 3 (2026-12-11): the owner fetched twelve more papers (section 8.1). Added: check 3 against measured ageing, check 4c, check 7, and the composition's links in [CATALYST_COMPOSITION_PLAN.md](CATALYST_COMPOSITION_PLAN.md), whose section 9 holds the status of each composition link and replaces the rows on loading, promoter, pair and preparation of section 4's table.
+Revision 3 (2026-12-11): the owner fetched twelve more papers (section 8.1), then four more (section 8.2; check 1 tests other forms of the hydrogen terms on them). Added: check 3 against measured ageing, check 4c, check 7, and the composition's links in [CATALYST_COMPOSITION_PLAN.md](CATALYST_COMPOSITION_PLAN.md), whose section 9 holds the status of each composition link and replaces the rows on loading, promoter, pair and preparation of section 4's table.
 
 ## 1. Summary
 
@@ -32,7 +32,7 @@ Revision 3 (2026-12-11): the owner fetched twelve more papers (section 8.1). Add
    - **One trickle-bed form was wrong in the thesis.** Larachi's `X_G` stands outside the quarter power. A 12 m bed's pressure drop moves from 0.77 to 1.44 bar.
 5. **What still does not agree** (plan, section 11):
    - **The metals' carriers and catalyst life.** One measured life was read (a plant, 4500 to 5000 h); the other lives are Newson's model's. With his one lump of carriers this law gives his model's 600 h (520 h) but a third of the plant's life, and the sulfur removal never ends. With a free and a cluster class, the free share fitted on the plant's life (26 %; one source reads 67 %), the sulfur ends, but his model's lives are missed sixfold. No carrier picture tried meets both.
-   - Pressure above 10 MPa: the equilibrium form gives no gain from 10 to 20 MPa, where the paper measures 480 to 300 mg/kg.
+   - Pressure above 10 MPa: the equilibrium form gives no gain from 10 to 20 MPa, where the paper measures 480 to 300 mg/kg. Two other forms of the hydrogen sulfide term repair that row; neither does better on all sixteen measured points, and Ma's own rows speak against one of them (check 1).
    - The metals of a high-asphaltene residue leave too fast (89 % removed where the paper measures 49 %): the check has no metals bound in asphaltenes; the plan has.
    - Macropores: this law gives a catalyst with 15 % macropores 1.7 to 12 times the life, where Newson's model gives 1.3 times.
    - A gas oil's sulfur depends on what its heavy cuts carry: with the resins and asphaltenes of residue cuts, check 1 misses by a factor 6.8. The mod's distillates carry none (the two tags stay in the liquid), but how the bound sulfur is remembered between two reactors is open.
@@ -170,6 +170,24 @@ The ten points of the first three rows: a factor 1.21 in the sulfur left. Appare
 
 Two more lines of this check. The paper's own constants in one lump at equilibrium give 46 and 79 mg/kg where it measures 2200 and 500 (section 5.1). And the feed is taken as a distillate, with no resins or asphaltenes: 31 % of it lies on `crude_pc10`, a residue cut in the assays. Carrying that cut's resins and asphaltenes (and so calibration 2's bound sulfur) the ten points are missed by a factor 6.8. In the mod `resins` and `asphaltenes` are dissolved tags: they stay in the liquid when a cut distils, so a distilled gas oil holds none.
 
+**Check 1, other forms of the hydrogen and hydrogen sulfide terms** (tests after the third set of papers, section 8.2; the law is not changed).
+
+| Form | Ten points, factor | 5, 10, 20, 30 MPa (paper 650, 480, 300, 275) | 345, 365, 390 °C (paper 2900, 1100, 200) | All sixteen points, factor |
+|---|---|---|---|---|
+| The law: `C_H2^0.45 / (1 + K C_H2S)²` | 1.21 | 652, 503, 506, 594 | 2410, 892, 141 | 1.35 |
+| On the ratio of hydrogen sulfide to hydrogen (the form of Van Parys and Froment's thiophene equations), anchored on Ma | 1.60 | 552, 282, 126, 74 | 1575, 493, 59 | 1.96 |
+| A fitted bridge between the two: `C_H2S (C_H2 of Ma / C_H2)^0.2` | 1.25 | 626, 428, 334, 319 | 2151, 759, 110 | 1.30 |
+| By route: hydrogen sulfide on the hydrogenation route at 0.5 of its constant on the direct route | 1.26 | 649, 439, 353, 356 | 2167, 765, 114 | 1.31 |
+| The same at 0.35 | 1.29 | 649, 419, 306, 284 | 2083, 723, 106 | 1.34 |
+| The same at 0 (the 1996 paper's structure) | 1.40 | 646, 369, 199, 134 | 1864, 621, 87 | 1.55 |
+| Vanrysselberghe and Froment 1996's hydrogen and hydrogen sulfide terms with the law's energy | 2.22 | 733, 175, 24, 6 | not meaningful | 4.86 |
+
+- The 1996 paper's terms were measured at 513 to 573 K and 5 to 8 MPa. Carried to 643 K they make both routes first order in hydrogen, which is four to forty times too strong an effect of pressure. The last row is a test of those terms, not of the paper's model.
+- The route form rests on Egorova and Prins 2004 (read on the page): on nickel-molybdenum between 10 and 100 kPa of hydrogen sulfide the hydrogenation route's constant is 0.3 of the direct route's for dibenzothiophene and 0.5 for the dimethyl compound (derived). At 0.35 it gives the pressure row within 13 %.
+- It loses on the temperature row what it gains on the pressure row: on all sixteen points the forms tie, 1.30 to 1.35.
+- Ma's own rows speak against it. With 0.145 MPa of hydrogen sulfide added, nickel keeps 0.65 of its rate on dibenzothiophene, 0.51 on the 4-methyl and 0.52 on the 4,6-dimethyl compound (derived from his Table 4). The law gives 0.63 for each; the route form gives 0.65, 0.73 and 0.79, the wrong direction.
+- So the gap above 10 MPa has two candidate repairs and data that disagree on which. Package K0 fits the hydrogen sulfide term and the pairs' constants together on Ma, Nakamura, Egorova and the pilot.
+
 **Check 2: diesel, a prediction.** Medium crude `crude_pc05` to `crude_pc07`, 0.931 wt% sulfur, 1.67 h⁻¹, isothermal, fully wetted. The plant's pressure and gas rate are not printed: 6 MPa and 400 Nm³/m³ are picked at the top and the bottom of the read ranges for such units (3.1 to 6.2 MPa, 400 to 1100). Sulfur left, mg/kg, with three classes:
 
 | Catalyst | 335 °C | 345 °C | 355 °C |
@@ -288,7 +306,7 @@ Check 4c fits the kernel on read product splits of three acid supports, inside t
 
 What the script leaves out, and the build does not: the vaporised part of the oil (the engine's flash gives it), the temperature profile, nitrogen and saturation, metals bound in asphaltenes, the coupling of the checks.
 
-**Check 7: composition.** Sweeps of one ingredient at a time on the diesel of check 2, and three read recipes: [CATALYST_COMPOSITION_PLAN.md](CATALYST_COMPOSITION_PLAN.md), section 7. In short, at 345 °C and 6 MPa: 6, 14 and 22 wt% MoO3 leave 1140, 356 and 121 mg/kg and more molybdenum than one layer adds nothing on a standard preparation; no promoter leaves 2441 mg/kg and the best ratio 208; cobalt in place of nickel leaves 379; a chelated preparation 10; 4 wt% P2O5 63. A support of 6 nm removes 26 % of a residue's metals where 10 nm removes 99 %.
+**Check 7: composition.** Sweeps of one ingredient at a time on the diesel of check 2, and three read recipes: [CATALYST_COMPOSITION_PLAN.md](CATALYST_COMPOSITION_PLAN.md), section 7. In short, at 345 °C and 6 MPa: 6, 14 and 22 wt% MoO3 leave 1140, 356 and 121 mg/kg and more molybdenum than one layer adds nothing on a standard preparation; no promoter leaves 2441 mg/kg (too high: section 8.2) and the best ratio 208; cobalt in place of nickel leaves 379; a chelated preparation 10; 4 wt% P2O5 63. A support of 6 nm removes 26 % of a residue's metals where 10 nm removes 99 %.
 
 ## 7. Coverage and compounds
 
@@ -352,17 +370,39 @@ What the second set changed in the law check and the design:
 - **Catalyst life (checks 3a).** Nothing was refitted; the model is printed against the measurements. It agrees on how deep the metals go and on the gain of a smaller particle in sign; it does not agree with Dautzenberg's end of a run (section 6).
 - **The sulfur's routes.** The shares of each class by route stay a fit. The reads bracket it: on cobalt dibenzothiophene runs direct by more than 99 %, on nickel by 71 %; the hindered compounds lose the direct route 5 to 50 times and gain on the hydrogenation sites.
 - **Hydrogen sulfide by route.** The kinetic model for cobalt puts it on the direct route alone. Two measured comparisons on commercial catalysts show it on both routes, more on nickel (Nakamura 2005: with 1 % in the feed nickel keeps 0.30 of its rate on dibenzothiophene and 0.34 on the dimethyl compound, cobalt 0.52 and 0.68; Ma 1994's rows with hydrogen sulfide). The law keeps one term per pair, cobalt's constant 0.6 of nickel's.
-- **Hydrogen above 10 MPa.** Still open: the constants that would settle it are in Vanrysselberghe and Froment 1996.
+- **Hydrogen above 10 MPa.** Still open after the 1996 paper too (section 8.2).
 - **Energies of the sulfur classes.** Still one fitted energy. The reads now span 62 to 133 kJ/mol for the hindered and refractory classes.
 - **The type II factor.** No number from Topsøe. The factors stay those read from Hensen and Rinaldi (composition plan 3.6).
 - **Hydrocracking.** Activity against zeolite share confirmed by a second source; nitrogen on amorphous catalysts is now a read law; the kernel's parameters stay fits on product splits.
 
-Papers that would settle what is left, each checked on Crossref:
+Papers that would settle what is left, each checked on Crossref. The owner fetched items 1 to 3 and Yao and others 2012 the same day (section 8.2):
 
 1. Vanrysselberghe and Froment 1996, Ind. Eng. Chem. Res. 35, 3311, [doi 10.1021/ie960099b](https://doi.org/10.1021/ie960099b): the hydrogen and hydrogen sulfide adsorption constants and dibenzothiophene's energies. It completes paper 15.
 2. Egorova and Prins 2004, J. Catal. 225, 417, [doi 10.1016/j.jcat.2004.05.002](https://doi.org/10.1016/j.jcat.2004.05.002). By its title: dibenzothiophene and the dimethyl compound on nickel-molybdenum, cobalt-molybdenum and molybdenum alone. Not seen; what it holds is to be read.
 3. Niquille-Röthlisberger and Prins 2006, J. Catal. 242, 207, [doi 10.1016/j.jcat.2006.06.009](https://doi.org/10.1016/j.jcat.2006.06.009). By its title: the same two compounds on platinum, palladium and their alloy. Not seen.
 4. From the composition reading, each refused by the page reader: Yao and others 2012, Catal. Sci. Technol. 2, 1925, [doi 10.1039/c2cy20042b](https://doi.org/10.1039/c2cy20042b) (fluorine and boron on nickel-molybdenum, by its title); González-Cortés and others 2015, Appl. Petrochem. Res. 5, 181, [doi 10.1007/s13203-015-0097-y](https://doi.org/10.1007/s13203-015-0097-y) (citric acid on high-loading cobalt-molybdenum, sulfur and nitrogen removal); Li and others 2015, Appl. Petrochem. Res. 5, 405, [doi 10.1007/s13203-015-0124-z](https://doi.org/10.1007/s13203-015-0124-z) (cobalt-molybdenum-phosphorus on dibenzothiophene). The last two are open access.
+
+### 8.2 The third set
+
+Four more, fetched on 2026-12-11. The main thread read Vanrysselberghe and Froment 1996 in full and Egorova and Prins' Tables 1 and 2 on the pages; two subagents transcribed the rest.
+
+| # | Paper | What it gave | What it did not hold |
+|---|---|---|---|
+| 24 | Vanrysselberghe and Froment 1996, Ind. Eng. Chem. Res. 35, 3311, [doi 10.1021/ie960099b](https://doi.org/10.1021/ie960099b) | The rate equations of both routes for dibenzothiophene on cobalt-molybdenum with every constant: hydrogen adsorbs on both kinds of site, hydrogen sulfide on the direct sites only. At 573 K and low concentrations its constants give a direct share of 0.997, as Houalla's network does | A repair of the gap above 10 MPa. The review said it would settle that: it does not. Its range is 513 to 573 K and 5 to 8 MPa, and its terms do not carry to 643 K (check 1) |
+| 25 | Egorova and Prins 2004, J. Catal. 225, 417, [doi 10.1016/j.jcat.2004.05.002](https://doi.org/10.1016/j.jcat.2004.05.002) | Both routes' constants for dibenzothiophene and 4,6-dimethyldibenzothiophene on nickel-molybdenum, cobalt-molybdenum and molybdenum alone at four hydrogen sulfide pressures (340 °C, 4.8 MPa) | Hydrogen pressure, temperature, nitrogen |
+| 26 | Niquille-Röthlisberger and Prins 2006, J. Catal. 242, 207, [doi 10.1016/j.jcat.2006.06.009](https://doi.org/10.1016/j.jcat.2006.06.009) | The same two compounds on 0.5 wt% platinum, palladium and their alloy on alumina (300 °C, 5 MPa), by route, with dispersions | A hydrogen sulfide series; a run at the sulfides' conditions (40 K colder, another solvent) |
+| 27 | Yao and others 2012, Catal. Sci. Technol. 2, 1925, [doi 10.1039/c2cy20042b](https://doi.org/10.1039/c2cy20042b) | Three nickel-molybdenum catalysts with fluorine and boron raised together (3.5 to 7 wt% F, 0.56 to 1.12 wt% B) on a light cycle oil: texture, acidity, sulfur and nitrogen removal | A catalyst without the additives, or with one of them: no gain over an additive-free catalyst can be read |
+
+What it changed:
+
+- **Routes on each pair (Egorova).** The direct share of dibenzothiophene is 0.88 to 0.68 on nickel-molybdenum as hydrogen sulfide rises to 100 kPa, 0.92 to 0.70 on cobalt-molybdenum, 0.76 to 0.38 on molybdenum alone; of the dimethyl compound 0.40 to 0.25, 0.38 to 0.11 and 0.22 to 0.14. The model's 0.9 and 0.2 on nickel sit at the edges of these.
+- **Nickel against cobalt (Egorova).** Total rate 1.6 to 2.5 times on dibenzothiophene up to 10 kPa and 1.1 to 1.25 above; on the dimethyl compound 1.25 falling to 0.89, cobalt ahead above about 30 kPa. With Ma and Nakamura that makes three measured sets; the model's 1.05 and 1.67 at low hydrogen sulfide lie inside them.
+- **The promoter by route (Egorova).** Over molybdenum alone the promoters raise dibenzothiophene's rate 9.3 times (nickel) and 5.7 times (cobalt), the dimethyl compound's only 2.2 and 1.8 times. The model's promoter factor is 10 on every class: right for the easy class, about five times too much for the refractory one. The sweep's "no promoter" numbers overstate the loss. Package K0 makes the promoter factor a factor per route.
+- **Hydrogen sulfide by route.** Check 1 above.
+- **Noble metals (Niquille).** Per gram of catalyst at 300 °C, 0.5 wt% platinum, palladium and the alloy give 1.4, 2.9 and 4.2 times the dimethyl compound's rate on nickel-molybdenum at 340 °C, 85 to 99 % of it by hydrogenation, and 0.2 to 0.5 times dibenzothiophene's. The alloy turns over 46 per site where platinum gives 18 and palladium 22. The ratio is across 40 K and two solvents, so it is a level, not a constant.
+- **Fluorine and boron (Yao).** They stay fits. Read: from 3.5 to 7 wt% fluorine the surface falls from 171 to 99 m²/g, the acidity doubles at 5 wt% and collapses at 7, sulfur removal is best at 5 wt% (1.16 times the lowest content) and nitrogen removal falls throughout (0.92, 0.86).
+
+Not read: González-Cortés and others 2015 and Li and others 2015 (both open access; the page reader was refused).
 
 ## 9. Sources
 

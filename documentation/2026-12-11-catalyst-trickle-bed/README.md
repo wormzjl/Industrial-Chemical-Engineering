@@ -12,6 +12,7 @@ Class (`COLLABORATION.md` section 4): PHYSICS. Lanes when built: flowsheet and c
 |---|---|
 | [CATALYST_REACTOR_REVIEW.md](CATALYST_REACTOR_REVIEW.md) | The research: which links from a catalyst's design to its behaviour are published laws and which are fits, the kinetics and trickle-bed correlations read with their sources, the law check on the bundled cuts, the eleven papers the owner fetched and what each gave |
 | [CATALYST_REACTOR_PLAN.md](CATALYST_REACTOR_PLAN.md) | The design: the catalyst's descriptor, pellet and wear, the reaction records and their closure, the reactor's solve, table and cycle, the engine side, the simulator path, the screens, formats, work packages, risks |
+| [CATALYST_COMPOSITION_PLAN.md](CATALYST_COMPOSITION_PLAN.md) | The catalyst's composition in full: the six parts of a recipe, where each enters the rate law, the reads behind each factor, limits and warnings of the shop, reference recipes, the law check's composition sweeps, the records |
 
 Tool: [`tools/catalyst-law/`](../../tools/catalyst-law/README.md) (the law check). In the main checkout's git-ignored `research/2026-12-11-catalyst-trickle-bed/`: the research subagents' notes, the transcriptions of the fetched papers (`papers-*.md`), the papers themselves (`papers/`) and the law check's last output.
 
@@ -21,6 +22,7 @@ Tool: [`tools/catalyst-law/`](../../tools/catalyst-law/README.md) (the law check
 - 2026-12-11: "I'll fetch any papers you cannot download".
 - 2026-12-11, on O1 (the largest operating pressure, 10 or 20 MPa above ambient): "Yes, 20 MPa".
 - 2026-12-11, on the papers still marked recalled: "why so much recalled papers?", then "I'll fetch them". The eleven papers arrived the same day.
+- 2026-12-11: "not enough details on the catalyst composition", then "how do they affect the reaction kinetics?" and "what else need downloading?". Twelve more papers arrived the same day, then four more (three of the review's list and the fluorine and boron paper).
 
 ## History
 
@@ -30,15 +32,19 @@ Tool: [`tools/catalyst-law/`](../../tools/catalyst-law/README.md) (the law check
 
 - 2026-12-11: the eleven fetched papers read (four subagents, Opus medium, for ten; the main thread for Stangeland 1974 and the constants pages of Korsten and Hoffmann 1996). The law check built again on them; review revision 2, plan revision 2. No Gradle run; no code. What changed:
   - Korsten and Hoffmann's printed constants differ from the reproduction's and belong to a model with a slow gas-liquid transfer; the sulfur law is now fitted on measured points (decision T12).
-  - Ma 1994's absolute constants give the sulfur classes and predict Korsten and Hoffmann's pilot within a factor 1.21. Diesel: 17 mg/kg at 345 °C with a well loaded modern catalyst, against the plant's 8 to 14 at 335 to 355 °C.
+  - Ma 1994's absolute constants give the sulfur classes and predict Korsten and Hoffmann's pilot within a factor 1.21. Diesel: 4 mg/kg at 345 °C with a well loaded chelated catalyst (10 mg/kg near 338 °C), against the plant's 8 to 14 at 335 to 355 °C.
   - Three sulfur classes for distillates and a bound class for residues: five new tags instead of four, the bound class's carrier open (decision T3).
   - Read hindrance law and deposit density: the catalysts' metal capacities are close to practice with no fill factor. The absolute lives are not settled: no picture of the metals' carriers meets both the one measured plant life and Newson's model.
   - Stangeland's kernel runs on the twelve cuts; Mohanty's printed set reproduces a plant's slate within 5 wt%.
   - Larachi's pressure drop form corrected (the thesis copy was wrong).
+- 2026-12-11: the composition written out (CATALYST_COMPOSITION_PLAN.md) after the owner's two questions. Two subagents (Opus, medium) read compositions against performance in patents and open papers; then the owner's twelve further papers were read (four subagents, Opus medium; the main thread for Kobayashi 2007 and for the page checks of the numbers used). The law check got composition laws (finished texture from the support and the oxides, the layer cap, the pair's two functions, phosphorus, a chelated preparation), check 7 (sweeps and read recipes), check 4c (the kernel by acid support, inside its valid range) and a comparison of check 3 with measured ageing.
+  - Found on the pages: a subagent's 4.2e-6 for dibenzothiophene's hydrogenation route is 4.2e-8 in the paper. Three papers did not hold what the fetch list said (Kabe 1992: no energies; Topsøe 2007: no type II factor; Stangeland and Kittrell 1972: nothing on the kernel's parameters).
+  - Not agreeing with measurements, stated in the review: the end of a run (the model's sulfur activity outlives its metals' activity ten times; 23 measured runs end them together).
+- 2026-12-11: the third set of four papers read (the main thread: Vanrysselberghe and Froment 1996 and Egorova and Prins' tables; two subagents, Opus medium: the Prins pair and Yao 2012). Check 1 now tests other forms of the hydrogen and hydrogen sulfide terms on the pilot's sixteen points, and calibration 1 tests them on Ma's own rows. The law is unchanged: two forms repair the pressure row, none does better overall, and the data disagree on which (review, check 1 and section 8.2). The review's claim that the 1996 paper would settle the gap above 10 MPa was wrong.
 
 ## Open items
 
 - The owner's decisions O2 (the reading of "share in and out") and O4 (the build's start; package P0 can run first and waits for nothing).
-- Laws to settle in package K0 before their build (plan section 11): the hydrogen order above 10 MPa, the type II factor, the metals' carriers and the end of a run, macropores and the pore-size effect on life, the bound sulfur's memory between reactors, the kernel's parameters from a design, saturation, the coke level.
+- Laws to settle in package K0 before their build (plan section 11): the hydrogen sulfide term above 10 MPa (two candidates), nitrogen on the sulfur reactions, the route shares and the promoter by route, the end of a run against Dautzenberg's measurements, the metals' carriers and the end of a run, macropores and the pore-size effect on life, the bound sulfur's memory between reactors, the kernel's parameters from a design, saturation, the coke level.
 - Format numbers to reserve before the first code commit: shape fields 21, state 58, protocol `icheme-43`.
-- Papers that would settle open fits, checked on Crossref, not yet fetched (review 8.1): Vanrysselberghe and Froment 1996 (10.1021/ie960099b) first; then, known by their titles only, Egorova and Prins 2004 (10.1016/j.jcat.2004.05.002), Niquille-Röthlisberger and Prins 2006 (10.1016/j.jcat.2006.06.009), Yao and others 2012 (10.1039/c2cy20042b).
+- Not yet read (open access; the page reader was refused): González-Cortés and others 2015 (10.1007/s13203-015-0097-y) and Li and others 2015 (10.1007/s13203-015-0124-z).

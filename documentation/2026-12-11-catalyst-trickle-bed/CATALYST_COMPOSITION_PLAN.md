@@ -1,6 +1,6 @@
 # Catalyst composition: what a catalyst is made of, and what each part does to the kinetics
 
-Batch `2026-12-11-catalyst-trickle-bed`, 2026-12-11, revision 2 (the owner's second set of papers read, the law check run again). It expands section 3.1 of [CATALYST_REACTOR_PLAN.md](CATALYST_REACTOR_PLAN.md) after the owner's "not enough details on the catalyst composition" and "how do they affect the reaction kinetics?". The research behind it: [CATALYST_REACTOR_REVIEW.md](CATALYST_REACTOR_REVIEW.md); the numbers of section 7: check 7 of `tools/catalyst-law/law.mjs`. A design for the owner to judge; no code.
+Batch `2026-12-11-catalyst-trickle-bed`, 2026-12-11, revision 3 (the owner's second and third sets of papers read, the law check run again). It expands section 3.1 of [CATALYST_REACTOR_PLAN.md](CATALYST_REACTOR_PLAN.md) after the owner's "not enough details on the catalyst composition" and "how do they affect the reaction kinetics?". The research behind it: [CATALYST_REACTOR_REVIEW.md](CATALYST_REACTOR_REVIEW.md); the numbers of section 7: check 7 of `tools/catalyst-law/law.mjs`. A design for the owner to judge; no code.
 
 Marks: **read** (seen on the paper, patent or page named), **derived** (arithmetic on read values), **recalled** (from memory, not seen), **fit** (a game law, with the read values it stands between). The composition reads of sections 3 and 6 were made by subagents, on patents through a page reader and on the fetched papers; a single value can carry a transcription slip (one was found: section 3.4), and package K0 reads each one again before it becomes a record. Read on the pages by the main thread: Kobayashi 2007, and the numbers of Vanrysselberghe 1998, Girgis and Gates 1991, Tamm 1981 and Dautzenberg 1978 used here.
 
@@ -10,7 +10,7 @@ Marks: **read** (seen on the paper, patent or page named), **derived** (arithmet
 2. **Each part enters the rate law at one place** (section 2). The rate of a reaction is the measured constant of a reference catalyst, times the recipe's number of sites, times the strength of the function that reaction uses, times the share of the pellet that works, divided by the inhibition terms.
 3. **What the recipe changes, in numbers** (section 7, on diesel at 345 °C and 6 MPa unless stated):
    - Loading: 6, 14 and 22 wt% MoO3 leave 1140, 356 and 121 mg/kg of sulfur. Above one full layer on the surface (22 wt% on this support) more molybdenum gives nothing, unless the preparation is chelated.
-   - Promoter: none, 0.1, 0.3 and 0.6 of the metal atoms as nickel leave 2441, 419, 208 and 280 mg/kg.
+   - Promoter: none, 0.1, 0.3 and 0.6 of the metal atoms as nickel leave 2441, 419, 208 and 280 mg/kg. The first number is too high: a read shows the promoter lifting the hardest sulfur compounds only about 2 times, where the model takes 10 (3.4).
    - Pair: nickel-molybdenum 208, cobalt-molybdenum 379 mg/kg; their hydrogenation strength, which sets nitrogen removal, saturation and hydrogen use, is 1.2 and 0.6. Nickel-tungsten's is read on a zeolite catalyst only (2.4); no sulfur comparison was read for it.
    - Preparation: chelated in place of standard leaves 10 mg/kg in place of 208.
    - Phosphorus on a standard catalyst: 2 and 4 wt% P2O5 leave 107 and 63 mg/kg; 6 wt% is past the best and leaves 80.
@@ -97,6 +97,13 @@ What the second set of papers says on the routes:
 - **Hydrogen sulfide.** Vanrysselberghe's rate equations for cobalt put it on the direct sites only. The measured comparisons show it on both routes, more on nickel: with 1 % in the feed nickel keeps 0.30 of its rate on dibenzothiophene and 0.34 on the dimethyl compound, cobalt 0.52 and 0.68. The law keeps one term per pair.
 - **Nitrogen: read, not in the sulfur law yet.** On the sulfide, organic nitrogen adsorbs two orders above sulfur compounds, aromatics and hydrogen sulfide, and ammonia under organic nitrogen: 990 per atm for quinoline, 510 for carbazole, 65 for ammonia at 360 °C on nickel-molybdenum (Girgis and Gates, Table XXV). It slows the hydrogenation route most (Topsøe 2007). A term for it on the hydrogenation function is package K0's.
 
+What the third set says (Egorova and Prins 2004, read on the page: 8 wt% Mo with 3 wt% nickel or cobalt or none; 340 °C, 4.8 MPa; hydrogen sulfide none added, 10, 35, 100 kPa):
+
+- **Shares by route.** Direct share of dibenzothiophene: 0.88, 0.85, 0.82, 0.68 on nickel-molybdenum; 0.92, 0.81, 0.78, 0.70 on cobalt-molybdenum; 0.76 to 0.38 on molybdenum alone. Of the 4,6-dimethyl compound: 0.40, 0.31, 0.27, 0.25; 0.38 to 0.11; 0.22 to 0.14. The model's 0.9 (easy) and 0.2 (refractory) on nickel sit at the edges; package K0 moves them inside.
+- **Nickel against cobalt, total rate.** Dibenzothiophene 1.6, 2.5, 1.1, 1.25; the dimethyl compound 1.25, 1.1, 0.92, 0.89: cobalt is ahead above about 30 kPa of hydrogen sulfide. The model's 1.05 and 1.67 at low hydrogen sulfide lie inside the three measured sets (this one, Ma's and Nakamura's).
+- **The promoter.** Over molybdenum alone it raises dibenzothiophene's rate 9.3 times (nickel) and 5.7 times (cobalt), and the dimethyl compound's only 2.2 and 1.8 times: it mostly lifts the direct route (6 to 18 times) and little the hydrogenation route (1.2 to 4.7 times). The model's promoter factor is 10 on every class, so its "no promoter" numbers overstate the loss on the hard classes about five times. K0: a promoter factor per route.
+- **Hydrogen sulfide by route.** From none to 100 kPa the direct route falls 12 times on nickel and 9 on cobalt (dibenzothiophene), the hydrogenation route 3.5 and 1.8 times. Derived between 10 and 100 kPa: the hydrogenation route sees 0.3 to 0.5 of the direct route's constant on nickel. Ma's rows on a real gas oil run the other way (hindered compounds lose more). The review's check 1 tests both forms; the law keeps one term until K0's joint fit.
+
 What follows for a player:
 
 - Nickel removes more sulfur than cobalt at every condition in this fit, most on the hindered and refractory classes.
@@ -109,8 +116,7 @@ What follows for a player:
 | Additive | What it changes | Law and reads |
 |---|---|---|
 | Phosphorus, as P2O5 | Dispersion and acidity: the hydrogenation route most | By the atomic ratio P/Mo: hydrogenation × `1 + 0.68 x` up to `x = 1` at P/Mo 0.43, falling to 1.39 at 0.53 and held there (the last read point); direct × `1 + 0.35 min(x, 1.25)`. It does not multiply with a chelated preparation: both act on the bond of the sulfide to the support, and the larger factor counts (a fit). A fit on Zhao 2020 (nickel-molybdenum on a residue): nitrogen removal 47.1 to 65.6 % at 3.4 wt% P2O5, 58.8 % at 4.2; sulfur 56.9 to 70.1 %, still rising. Commercial diesel catalysts hold P2O5 at 0.15 to 0.30 of their MoO3 by weight. It takes pore volume as any oxide |
-| Boron | Acidity and texture | Surface 158 to 142 m²/g at 3.6 wt% B (read); a best near 0.6 wt% B seen only in a search summary. A fit until read: hydrogenation and nitrogen removal × 1.2 at 0.6 wt%, a few acid sites |
-| Fluorine | Acidity | Not found. Recalled only: more cracking and nitrogen removal. A fit until read |
+| Boron and fluorine | Acidity and texture | Not read as a gain: the one paper fetched (Yao 2012) has no catalyst without them. It raises both together on nickel-molybdenum: from 3.5 to 7 wt% F (0.56 to 1.12 wt% B) the surface falls from 171 to 99 m²/g, the acid sites double at 5 wt% and collapse at 7, sulfur removal is best at 5 wt% (1.16 times the lowest content), nitrogen removal falls throughout (0.92, 0.86), cracking falls from 1.4 to 0.4 wt%. Boron alone: surface 158 to 142 m²/g at 3.6 wt% B (read). Fits until read: hydrogenation and nitrogen removal × 1.2 at 0.6 wt% B; fluorine adds acid sites up to 5 wt% and costs surface beyond |
 
 ### 3.6 Preparation and activation
 
@@ -130,7 +136,7 @@ What follows for a player:
 - Sulfur: 50 mg/kg in the feed costs 0.5 wt% platinum on zeolite Y about 50 K, and the loss reverses (read, US 6,288,007). Platinum to palladium between 1:3 and 4:1 by weight is the tolerant range (read, US 10,227,539).
 - Balance with the acid sites: cracking is "ideal" (one cut per molecule, the most middle distillate) at 0.17 platinum atoms per acid site or more, and poor below 0.03 (read in an abstract, Alvarez 1996); the plateau starts near 0.02 (Mendes 2020: 0.7 wt% platinum on zeolite Y with 0.82 mmol/g of acid sites).
 - Against a sulfided pair (Mendes 2020, hexadecane): the sulfide needs about 1300 metal atoms per free acid site for the same balance, and reaches it only because ammonia leaves it 0.2 to 0.6 % of the acid sites. Its best isomer yield is 34 to 47 %, platinum's 50 %. In clean service only a noble metal balances a zeolite.
-- Their level on sulfur compounds was not read (by its title, Niquille-Röthlisberger and Prins 2006 measures it; not seen). Their records are built with the pairs'; the constants wait.
+- On sulfur compounds (Niquille-Röthlisberger and Prins 2006: 0.5 wt% metal on alumina, 300 °C, 5 MPa, no hydrogen sulfide added). The 4,6-dimethyl compound goes 85 to 99 % by hydrogenation; per gram of catalyst platinum, palladium and their alloy give 1.4, 2.9 and 4.2 times the rate of nickel-molybdenum (8 wt% Mo, 340 °C). Dibenzothiophene goes 70 to 91 % by the direct route at 0.2 to 0.5 of nickel-molybdenum's rate. The alloy turns over 46 per site against 18 (platinum) and 22 (palladium). The comparison is across 40 K and two solvents: a level for the record, not a constant. No hydrogen sulfide series was run.
 
 ### 3.8 The acid part (hydrocracking)
 
@@ -232,7 +238,7 @@ Check 7 of `tools/catalyst-law/law.mjs`. A gamma alumina of 0.75 cm³/g and 10 n
 | 30, 6.7 | 190, 0.40, 8.4 | 157 % | 1.28 | 127 |
 | 34, 7.6 | 175, 0.35, 8.1 | 193 % | 1.18 | 132 |
 
-**Promoter** (18 wt% MoO3). Ratio 0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6 (NiO 0, 1.0, 2.3, 4.0, 6.2, 9.4, 14.0 wt%): 2441, 419, 243, 208, 216, 243, 280 mg/kg.
+**Promoter** (18 wt% MoO3). Ratio 0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6 (NiO 0, 1.0, 2.3, 4.0, 6.2, 9.4, 14.0 wt%): 2441, 419, 243, 208, 216, 243, 280 mg/kg. The first value overstates the loss: read, the promoter lifts the refractory class about 2 times, not 10 (3.4).
 
 **Pair** (equal atoms of base metal: 18 wt% MoO3 or 29 wt% WO3).
 
@@ -305,18 +311,19 @@ Derived and shown, never saved: finished texture, layer coverage, sites, each fu
 | Promoter curve | Fit through read best ratios and promotion factors |
 | Nickel against cobalt: hydrogenation 0.5, hydrogen sulfide 0.6 | Fit through two read data sets (Ma 1994, Nakamura 2005) |
 | Nickel-tungsten | Hydrogenation read on a zeolite catalyst; direct route recalled; no sulfur comparison read |
-| Route shares of the sulfur classes | Fit; the reads bracket it widely. Vanrysselberghe and Froment 1996 holds the constants that are missing; Egorova and Prins 2004 compares the pairs on two of the compounds, by its title (not seen) |
-| Hydrogen sulfide on both routes, one term per pair | Fit on two measured comparisons; a kinetic model for cobalt says the direct route only |
+| Route shares of the sulfur classes | Fit; read on nickel-molybdenum as 0.68 to 0.88 for dibenzothiophene and 0.25 to 0.40 for the dimethyl compound (Egorova); the model's 0.9 and 0.2 are at the edges |
+| Hydrogen sulfide: one term per pair on both routes | Fit. Egorova's model compounds say the hydrogenation route sees 0.3 to 0.5 of it; Ma's gas oil says the hindered compounds lose more. On the pilot's sixteen points the forms tie (review, check 1) |
+| Promoter factor, one for every class | Fit on the easy class's reads. Read for the refractory class: about 2, not 10 |
 | Nitrogen on the sulfur reactions | Read (adsorption constants, cobalt against nickel); not in the law yet |
 | Chelated factors 1.5 and 3 | Read (Hensen) |
 | Phosphorus | Fit through one read series on a residue; does not multiply with a chelated preparation (a fit) |
-| Boron, fluorine | Fits; not read |
+| Boron, fluorine | Fits; the paper read has no additive-free catalyst |
 | Zeolite acid sites from the unit cell | Read law; the measured share of that count is a fit |
 | Cracking rate as the zeolite's share to the power 0.25 to 0.3 | Derived from two read series |
 | Unit cell against activity | No single trend in the reads; not in the law |
 | `A`, `B` and `C` by acid support | Fit on three read splits; zeolite Y fits, the amorphous and the beta sit at the kernel's ends |
 | Nitrogen on amorphous cracking catalysts | Read on the paper; on zeolites one read at one ammonia pressure and one confounded read |
-| Noble metals | Balance read; level on sulfur compounds not read |
+| Noble metals | Balance with the acid sites read; level on sulfur compounds read at 300 °C against the sulfides at 340 °C |
 | Coke against acid sites and hydrogenation strength | Fit |
 
 The second set of papers did not hold three things the fetch list promised: Kabe 1992 prints no energies, Topsøe 2007 no type II factor, Stangeland and Kittrell 1972 nothing on the kernel's parameters. The review's section 8.1 lists what each paper gave.
