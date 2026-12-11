@@ -62,11 +62,14 @@ even a moved nozzle"). Positions are in the unit frame, built facing north.
     | 11.5 m | 16 | 17 |
 
   - Its pipe block moves with the face, one block east. y and z are unchanged.
-  - Whole sizes (0.78 m necks) and the 2 to 6 m boilers keep their faces.
+  - Whole sizes (0.78 m necks) and the 2 to 6 m boilers keep their faces. Whether the unit's box grows on the half
+    sizes was not checked (no half size is in the golden table); the moved neck cell is part of the layout.
   - Caused by `a7aa9d174`. `layoutRevision` 2 → 3.
 - **D2, stirred reactor head nozzles**
   - `offsetNozzle` gives the run its collision where it is drawn (start, lifted turn, lifted bend). The callers' solids at
-    the unlifted line are gone; the jacket nozzles' runs (no lift) keep the same path.
+    the unlifted line are gone. The jacket nozzles' runs (no lift) now collide along their drawn path too, which differs
+    from the old one only where a short offset trims its elbows (not measured separately; the golden rows' stamps for the
+    sampled 1.0, 2.6 and 4.0 m reactors are unchanged).
   - The head face is the highest, over the four nozzles, of `ceil(rise + runCrown(most / 2) + NECK)`. `runCrown` is the
     run's full lift plus its radius. The bend constants are now named (`BEND_OVER` 0.015 m, `LIFT_UNDER` 0.15 m).
   - VAPOUR_OUTLET, FEED, NITROGEN and VENT (the corner cells) move 1 m up on the 3.0 m and 3.2 m reactors, at every length
@@ -87,6 +90,20 @@ Logs in `tmp/nozzle-tests/` (not tracked).
 - `select --since 58c15db6c` after `testClasses`: 781 picks, no FULL. Run at `8f944b1f3` with `record.init.gradle`:
   `test` 3259, `holdGates` 53, `equipmentGates` 444 tests, 0 failures.
 - By name: `everyNozzleNeckAtItsLargestStandsClear` and `aColumnNozzleTakesTheLargestPipeItsPlaceClears` pass.
+- Left-out methods of the touched classes that step through every size, by name once (`tmp/nozzle-tests/leftout.log`):
+  - pass: `movingPartsAreTheStillOnesSetGoing`, `everyShaftEndMeetsAFreeBlockForItsShaft`,
+    `aPlayerClimbsEveryLadderAndGetsOffAtItsLanding`, `everyHeadingSharesTheUnitBuiltFacingNorth`,
+    `ShapeRasterizerTest` `everyPieceStaysInsideItsCellAndFacesOutwards`, `solidMatchesTheFacetedVolume`,
+    `vesselStandsOnTheGroundAndFillsItsBox`, `ConduitGeometryTest.serviceSocketsClearTheCastingsAcrossEveryEquipmentFamily`,
+    `EquipmentServicesTest.fittedProbeRoutesQualifyAtConstructorSizeExtremesAndBothDetails`,
+    `RenderDetailTest.aCoarseClientKeepsEveryServersLayoutPortsAndCollision`.
+  - fail, older and not this batch's: `everyUnitsDecksAreWalkedAndLaddersClimbed` (first at FLUID_CONVERTER) and
+    `everyNozzleLeavesAFreeBlockForItsPipe` (first at the 1 400 kW MOTOR). Both walk `Kind` in order, and
+    STIRRED_REACTOR and GRATE_BOILER come before MOTOR and FLUID_CONVERTER, so every size of both kinds passed them first.
+  - fail, older: `PortMarkingsTest.everyArrowShowsOnItsNeckAndPointsWithTheStream`, 14 of 578 arrows missing, none on a
+    grate boiler or stirred reactor (columns, desalters, shell boilers, a kettle).
+- No grate boiler or stirred reactor is placed in `testworld/`, `src/fluidGameTest` or the flowsheet examples, so the
+  GameTests `select` marks due are due by file change only.
 
 - With D1 and D2, every grate boiler and stirred reactor port, at every size, length and support, keeps a free block for its
   pipe, with its face on a block face. This was checked by a scratch copy of `everyNozzleLeavesAFreeBlockForItsPipe`'s port
@@ -103,7 +120,10 @@ Logs in `tmp/nozzle-tests/` (not tracked).
 
 ## Open
 
-- `select` marks the GameTests as due (`GrateBoilerDesign` changed). They are not run here; run them before a merge.
+- `select` marks the GameTests as due (`GrateBoilerDesign` changed; nothing placed uses a moved size). Not run here; run before a merge.
+- The port moves were approved by the starting session under the owner's standing rule, not by the owner directly
+  (`rules/saves.md` asks the owner's approval for a moved nozzle pipe block).
+- `PortMarkingsTest.everyArrowShowsOnItsNeckAndPointsWithTheStream`: 14 missing arrows (older, own item).
 - `everyNozzleLeavesAFreeBlockForItsPipe` still fails first on the 1 400 kW MOTOR (older, own item).
 - No drawings or in-game check of the moved necks.
 
