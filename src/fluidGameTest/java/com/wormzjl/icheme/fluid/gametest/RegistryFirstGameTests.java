@@ -199,6 +199,10 @@ public final class RegistryFirstGameTests {
         level.setBlock(east, ModBlocks.FLUID_RESERVOIR.get().defaultBlockState(), 3);
         long[] ids = cells.stream().mapToLong(at -> world.at(position(level, at)).orElseThrow().device().id()).toArray();
         var charge = new TankCharge(helper, world, east, Direction.SOUTH, 200000);
+        // A replaced block's drop lands at its own cell: the line's cells and one block round them. Items there before the edits,
+        // and items a neighbouring batch drops further out (a fitting its cleanup refunds), are not the line's.
+        var line = new AABB(west).minmax(new AABB(east)).inflate(1);
+        var earlier = new HashSet<UUID>();
         String[] failure = {null};
         double[] before = {0};
         helper.startSequence()
@@ -225,6 +229,7 @@ public final class RegistryFirstGameTests {
                     ((FluidDeviceBlockEntity) level.getBlockEntity(east)).rename("T-1 Charge tank");
                     if (failure[0] == null && !world.deviceName(ids[3]).equals("T-1 Charge tank")) failure[0] = "the registry does not hold the tank's name";
                     before[0] = moles(world, ids[3]);
+                    for (var e : level.getEntitiesOfClass(ItemEntity.class, line)) earlier.add(e.getUUID());
                     FluidDeviceBlock.quietly(() -> {
                         level.setBlock(first, Blocks.AIR.defaultBlockState(), 3);
                         level.setBlock(east, Blocks.AIR.defaultBlockState(), 3);
@@ -253,7 +258,7 @@ public final class RegistryFirstGameTests {
                     for (int i = 0; i < ids.length && failure[0] == null; i++)
                         if (world.at(position(level, cells.get(i))).map(r -> r.device().id()).orElse(0L) != ids[i]) failure[0] = "the line's registrations changed at " + cells.get(i).toShortString();
                     if (failure[0] == null && !(moles(world, ids[3]) > .99 * before[0])) failure[0] = "the tank lost its charge: " + before[0] + " -> " + moles(world, ids[3]);
-                    var dropped = level.getEntitiesOfClass(ItemEntity.class, new AABB(west).inflate(6));
+                    var dropped = level.getEntitiesOfClass(ItemEntity.class, line, e -> !earlier.contains(e.getUUID()));
                     if (failure[0] == null && !dropped.isEmpty())
                         failure[0] = "a replaced block dropped an item: " + dropped.stream().map(e -> e.getItem() + " at " + e.blockPosition().subtract(west).toShortString()).toList();
                     for (int i = 0; i + 1 < cells.size() && failure[0] == null; i++)
