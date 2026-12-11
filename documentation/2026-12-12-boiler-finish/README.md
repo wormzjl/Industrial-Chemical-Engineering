@@ -4,7 +4,7 @@ The owner's report on the fuel-fired shell boiler's burner (a screenshot of its 
 "what's the job of the motor here", "where's intake" and "see what does it looks like irl and try better". The burner is
 redrawn as a real monoblock burner; the owner picked the red enamel colourway ("Burner red") and said "merge when done".
 
-Status: in progress since 2026-12-12, branch `claude/boiler-finish` from `main` at `95de8d5ef` (0.43.2).
+Status: merged into main as 0.43.3 on 2026-12-12 with `2026-12-12-dcs-boiler-lines` (final lane at `373423754`: tests 2305 passed, the campaign's holds as the 0.43.2 lane's, GameTests 191 of 192, the one failure a neighbour's dropped fitting in `RegistryFirstGameTests`' drop check, fixed at `8be822cf0` and its class's 12 GameTests passed), branch `claude/boiler-finish` from `main` at `95de8d5ef` (0.43.2).
 
 ## Expected behaviour and what the code did
 
@@ -61,4 +61,4 @@ Status: in progress since 2026-12-12, branch `claude/boiler-finish` from `main` 
 - 2026-12-12: real monoblock burners studied; the burner redrawn with its sign rule and the red `BURNER_CASING` material after
   the owner's pick (`fe6987dfd`); selected tests, the housing's rounds through `DeterministicMath` (`f85d7689f`), selected
   tests again, all passed.
-- 2026-12-12: merged with `2026-12-12-dcs-boiler-lines` for 0.43.3 (`9aa370f56`, the owner: "merge when done").
+- 2026-12-12: merged with `2026-12-12-dcs-boiler-lines` for 0.43.3 (`9aa370f56`, the owner: "merge when done"); final lane at `373423754`: tests 2305 passed, the campaign's holds as the 0.43.2 lane's, GameTests 191 of 192, the one failure a neighbour's dropped fitting in `RegistryFirstGameTests`' drop check, fixed at `8be822cf0` and its class's 12 GameTests passed; merged into main as 0.43.3.

@@ -4,7 +4,7 @@ The owner's report: "steam generator not showing on dcs correctly ... not connec
 two fuel-fired shell boilers stood alone, labelled "RESERVOIR #29" and "RESERVOIR #30", each with three unconnected port
 squares, and the column's steam line did not reach them.
 
-Status: in progress since 2026-12-12, branch `claude/dcs-boiler-lines-644beb` from `main` at `95de8d5ef` (0.43.2). Not merged.
+Status: merged into main as 0.43.3 on 2026-12-12 through `claude/boiler-finish` with `2026-12-12-boiler-finish` (final lane at `373423754`: tests 2305 passed, the campaign's holds as the 0.43.2 lane's, GameTests 191 of 192, the one failure a neighbour's dropped fitting in `RegistryFirstGameTests`' drop check, fixed at `8be822cf0` and its class's 12 GameTests passed), branch `claude/dcs-boiler-lines-644beb` from `main` at `95de8d5ef` (0.43.2).
 
 ## Expected behaviour and what the code did
 
@@ -124,3 +124,4 @@ Status: in progress since 2026-12-12, branch `claude/dcs-boiler-lines-644beb` fr
 - 2026-12-12: the owner's layout request (D4): boilers, cooling tower and its pump placed beside the column in the
   test world's station; the review test reads the station's sheet; feedwater spot moved to a quarter of the head; the
   render tool draws a logged sheet (`station` case).
+- 2026-12-12: merged into `claude/boiler-finish` (`9aa370f56`); final lane at `373423754`: tests 2305 passed, the campaign's holds as the 0.43.2 lane's, GameTests 191 of 192, the one failure a neighbour's dropped fitting in `RegistryFirstGameTests`' drop check, fixed at `8be822cf0` and its class's 12 GameTests passed; merged into main as 0.43.3.

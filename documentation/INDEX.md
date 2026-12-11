@@ -14,8 +14,8 @@ Status words:
 
 | Batch | Purpose | Status |
 |---|---|---|
-| [2026-12-12-boiler-finish/](2026-12-12-boiler-finish/README.md) | The shell boiler's burner redrawn as a monoblock burner: a rounded red housing, a round air inlet, sign plates kept off the inlet and motor | In progress since 2026-12-12 |
-| [2026-12-12-dcs-boiler-lines/](2026-12-12-dcs-boiler-lines/README.md) | A shell boiler's and a cooling tower's lines on the DCS plant sheet end at their tile's ports, not open; a vessel labelled by what it is (B-, CT-, V-); the test world station places its boilers and cooling tower beside the column | Built 2026-12-12, not merged |
+| [2026-12-12-boiler-finish/](2026-12-12-boiler-finish/README.md) | The shell boiler's burner redrawn as a monoblock burner: a rounded red housing, a round air inlet, sign plates kept off the inlet and motor | Merged as 0.43.3 2026-12-12 (final lane at `373423754`; one GameTest's drop check fixed at `8be822cf0`) |
+| [2026-12-12-dcs-boiler-lines/](2026-12-12-dcs-boiler-lines/README.md) | A shell boiler's and a cooling tower's lines on the DCS plant sheet end at their tile's ports, not open; a vessel labelled by what it is (B-, CT-, V-); the test world station places its boilers and cooling tower beside the column | Merged as 0.43.3 2026-12-12 (final lane at `373423754`; one GameTest's drop check fixed at `8be822cf0`) |
 | [2026-12-11-catalyst-trickle-bed/](2026-12-11-catalyst-trickle-bed/README.md) | Designed catalysts (an item with its design and wear) and the trickle-bed reactor for hydrotreating and hydrocracking | Planned; laws checked on 35 fetched papers (2026-12-12) |
 | [2026-12-11-heater-ring-header/](2026-12-11-heater-ring-header/README.md) | A vertical heater's fuel ring header drew as flat strips: the mesh kit's torus splits a coarse segment and faces away from its chord | Merged as 0.43.2 2026-12-12 (final lane passed at `3d3c23022`) |
 | [2026-12-11-boiler-one-pressure/](2026-12-11-boiler-one-pressure/README.md) | A boiler's one pressure: the steam and blowdown leave at the drum set less 0.2 bar; the delivery pressure setting removed | Merged as 0.43.2 2026-12-12 (final lane passed at `3d3c23022`) |
