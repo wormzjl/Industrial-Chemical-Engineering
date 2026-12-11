@@ -34,8 +34,8 @@ For a reaction `j` on a reacting class `c` (a sulfur class, nitrogen, a metal cl
 | `η` | The share of the pellet that works: `tanh φ / φ`, `φ = L sqrt(rate constant / De)`, `De = D ε (1 − λ)^3.5 / 1.4` | Finished pore diameter and porosity (3.2), form and size, the reacting molecule's size |
 | `w` | Wetted share of the pellets | Bed hydraulics (plan 5) |
 | `a` | State: sulfided share × (1 − coke cover) × (1 − sintered) | Wear (plan 3.3), section 4 |
-| `C`, `h` | The class's concentration and the hydrogen term | The feed and the pressure |
-| `I` | Inhibition: `(1 + K C_H2S)²` with the pair's `K`; nitrogen on the hydrogenation and acid functions | The pair (3.4), the acid part (3.8) |
+| `C`, `h` | The class's concentration in the liquid and the hydrogen term, a function of the dissolved hydrogen (plan T5, T13) | The feed; pressure only through the hydrogen's solubility |
+| `I` | Inhibition by dissolved hydrogen sulfide, `(1 + K C_H2S)²` with the pair's `K` (in the form to build, on its ratio to the dissolved hydrogen: plan T13); nitrogen on the hydrogenation and acid functions | The pair (3.4), the acid part (3.8) |
 
 Four functions, and the reactions on them:
 

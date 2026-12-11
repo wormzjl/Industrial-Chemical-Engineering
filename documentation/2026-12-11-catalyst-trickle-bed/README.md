@@ -23,6 +23,8 @@ Tool: [`tools/catalyst-law/`](../../tools/catalyst-law/README.md) (the law check
 - 2026-12-11, on O1 (the largest operating pressure, 10 or 20 MPa above ambient): "Yes, 20 MPa".
 - 2026-12-11, on the papers still marked recalled: "why so much recalled papers?", then "I'll fetch them". The eleven papers arrived the same day.
 - 2026-12-11: "not enough details on the catalyst composition", then "how do they affect the reaction kinetics?" and "what else need downloading?". Twelve more papers arrived the same day, then four more (three of the review's list and the fluorine and boron paper).
+- 2026-12-11: "Catalyst from different vendor or prepared by different research groups will deviate from each other, but do you think you can arrive at a model that will at least gives something reasonable?" Answered: yes, within about a factor 2 in rate (about 20 K), the spread the papers show between vendors.
+- 2026-12-11: "The pressure basically changes the H2 solubility in hydrocarbon, your model should be based on liquid phase H2 concentration instead of pressure".
 
 ## History
 
@@ -41,10 +43,11 @@ Tool: [`tools/catalyst-law/`](../../tools/catalyst-law/README.md) (the law check
   - Found on the pages: a subagent's 4.2e-6 for dibenzothiophene's hydrogenation route is 4.2e-8 in the paper. Three papers did not hold what the fetch list said (Kabe 1992: no energies; Topsøe 2007: no type II factor; Stangeland and Kittrell 1972: nothing on the kernel's parameters).
   - Not agreeing with measurements, stated in the review: the end of a run (the model's sulfur activity outlives its metals' activity ten times; 23 measured runs end them together).
 - 2026-12-11: the third set of four papers read (the main thread: Vanrysselberghe and Froment 1996 and Egorova and Prins' tables; two subagents, Opus medium: the Prins pair and Yao 2012). Check 1 now tests other forms of the hydrogen and hydrogen sulfide terms on the pilot's sixteen points, and calibration 1 tests them on Ma's own rows. The law is unchanged: two forms repair the pressure row, none does better overall, and the data disagree on which (review, check 1 and section 8.2). The review's claim that the 1996 paper would settle the gap above 10 MPa was wrong.
+- 2026-12-11: after the owner's remark on dissolved hydrogen, the sulfur law tested in dissolved-concentration terms (order 0.25 in dissolved hydrogen, hydrogen sulfide relative to hydrogen): it repairs the pilot's pressure row to 30 MPa and fits the residue points better; the whole law check was run on it (`LAW_FORM=conc`) and other results move by under 6 %. Plan decisions T5 (rewritten) and T13 take it for the build; the script's default and this revision's numbers stay on the earlier form until K0.
 
 ## Open items
 
 - The owner's decisions O2 (the reading of "share in and out") and O4 (the build's start; package P0 can run first and waits for nothing).
-- Laws to settle in package K0 before their build (plan section 11): the hydrogen sulfide term above 10 MPa (two candidates), nitrogen on the sulfur reactions, the route shares and the promoter by route, the end of a run against Dautzenberg's measurements, the metals' carriers and the end of a run, macropores and the pore-size effect on life, the bound sulfur's memory between reactors, the kernel's parameters from a design, saturation, the coke level.
+- Laws to settle in package K0 before their build (plan section 11): the switch of the script to the concentration form of T13 and the solubility correlation's check at 15 to 25 MPa, nitrogen on the sulfur reactions, the route shares and the promoter by route, the end of a run against Dautzenberg's measurements, the metals' carriers and the end of a run, macropores and the pore-size effect on life, the bound sulfur's memory between reactors, the kernel's parameters from a design, saturation, the coke level.
 - Format numbers to reserve before the first code commit: shape fields 21, state 58, protocol `icheme-43`.
 - Not yet read (open access; the page reader was refused): González-Cortés and others 2015 (10.1007/s13203-015-0097-y) and Li and others 2015 (10.1007/s13203-015-0124-z).

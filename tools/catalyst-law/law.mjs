@@ -78,7 +78,7 @@ const henry = (lam, rhoL) => 22.414 / (lam * rhoL / 1000) * 1000; // eq. 27, MPa
 // The paper's k_in = 0.67 at 370 C, its eq. 41 and E = 72.5 kJ/mol belong to its three-phase model, where the hydrogen sulfide leaves the
 // liquid through a slow gas-liquid transfer. A bed slice of the mod is at gas-liquid equilibrium, so its constants are fitted below on the
 // paper's measured points and on Ma's batch constants, not copied.
-const ORDER_H2 = 0.45;
+const ORDER_H2 = +(process.env.LAW_ORDER || 0.45); // LAW_ORDER and LAW_FORM: a whole run on another form, for tests
 const KH2S = T => 70000 * 9 * 32.065 / 420 * Math.exp(2761 / R * (1 / T - 1 / 643.15)); // cm3/mol
 
 // ---------- trickle-bed hydrodynamics (READ: Larachi and others 1991, eqs. 3 and 5; Al-Dahhan and Dudukovic 1995, eq. 9) ----------
@@ -192,10 +192,12 @@ function classes(f, i, mode) { // rows of [share of the cut's sulfur, constant, 
 // p. 3315; m3/kmol, kJ/kmol): direct sites K_H 3.36312e-11 exp(113232 / RT), K_H2S 1.47118e-8 exp(105670 / RT); hydrogenation sites
 // K_H 1.40255e-15 exp(142693 / RT) and no hydrogen sulfide term; rate ~ K_H C_H2 / (1 + sqrt(K_H C_H2) + K_H2S C_H2S)^3; anchored on Ma's conditions.
 // It is not the paper's model: the paper's range is 513 to 573 K and 5 to 8 MPa, and its rate coefficients' energies are not taken.
+// 'ratio10': the ratio form anchored at 10 MPa of hydrogen (the pilot's own pressure): pressure then acts through the dissolved hydrogen alone.
 // 'blend': a fitted bridge between 'law' and 'ratio'. 'route': hydrogen sulfide weaker on the hydrogenation route (HYD_S; DERIVED from
 // Egorova and Prins 2004, Tables 1 and 2, READ on the page: 0.3 on dibenzothiophene and 0.5 on the dimethyl compound between 10 and 100 kPa).
-let H2FORM = 'law', MA_REF = null, BLEND = 0.5, HYD_S = 0.35;
-function press(T, CH2, CS, kS) {
+const DEFAULT_FORM = process.env.LAW_FORM || 'law';
+let H2FORM = DEFAULT_FORM, MA_REF = null, BLEND = 0.5, HYD_S = 0.35;
+function press(T, CH2, CS, kS, C10) {
   if (H2FORM === 'froment') {
     const g = (t, h, c) => { const a = 3.36312e-8 * Math.exp(113232 / (R * t)), b = 1.40255e-12 * Math.exp(142693 / (R * t)), k = 1.47118e-5 * Math.exp(105670 / (R * t)); return [a * h / Math.pow(1 + Math.sqrt(a * h) + k * kS * c, 3), b * h / Math.pow(1 + Math.sqrt(b * h), 3)]; };
     const x = g(T, CH2, CS), y = g(MA_REF.T, MA_REF.cH2, MA_REF.cS);
@@ -205,7 +207,11 @@ function press(T, CH2, CS, kS) {
     const K = KH2S(T) * kS, h = Math.pow(CH2, ORDER_H2), K0 = KH2S(MA_REF.T) * kS;
     return [h / Math.pow(1 + K * CS, 2), h / Math.pow(1 + HYD_S * K * CS, 2) * Math.pow((1 + HYD_S * K0 * MA_REF.cS) / (1 + K0 * MA_REF.cS), 2)];
   }
-  const v = Math.pow(CH2, ORDER_H2) / Math.pow(1 + KH2S(T) * kS * CS * (H2FORM === 'ratio' ? MA_REF.cH2 / CH2 : H2FORM === 'blend' ? Math.pow(MA_REF.cH2 / CH2, BLEND) : 1), 2);
+  if (H2FORM === 'conc') { // the candidate in dissolved-concentration terms: order 0.25 in dissolved hydrogen (FIT on the pilot's pressure row), hydrogen sulfide relative to hydrogen, the same as the law at Ma's conditions
+    const v = Math.pow(MA_REF.cH2, ORDER_H2) * Math.pow(CH2 / MA_REF.cH2, 0.25) / Math.pow(1 + KH2S(T) * kS * CS * MA_REF.cH2 / CH2, 2);
+    return [v, v];
+  }
+  const v = Math.pow(CH2, ORDER_H2) / Math.pow(1 + KH2S(T) * kS * CS * (H2FORM === 'ratio' ? MA_REF.cH2 / CH2 : H2FORM === 'ratio10' ? C10 / CH2 : H2FORM === 'blend' ? Math.pow(MA_REF.cH2 / CH2, BLEND) : 1), 2);
   return [v, v];
 }
 function hds(f, cat, o, state) {
@@ -219,7 +225,7 @@ function hds(f, cat, o, state) {
   const s0 = total(), steps = 400, arr = Math.exp(-E_S / R * (1 / T - 1 / MA.T)); let etaSum = 0, etaN = 0;
   for (let st = 0; st < steps; st++) {
     const nH2S = (s0 - total()) / 0.032065; // mol per kg oil: one hydrogen sulfide per sulfur
-    const [pS, pT] = press(T, CH2, (o.P * nH2S / (gas + nH2S)) / HH2S, cat.fn.kH2S);
+    const [pS, pT] = press(T, CH2, (o.P * nH2S / (gas + nH2S)) / HH2S, cat.fn.kH2S, 10 / HH2);
     for (let i = 0; i < N; i++) {
       if (f.w[i] <= 0) continue;
       classes(f, i, o.mode).forEach(([share, k360, dm, direct], c) => {
@@ -316,6 +322,10 @@ console.log('\n== check 1: Korsten and Hoffmann 1996 pilot, a prediction (READ: 
   }
   console.log(' pressure (Fig. 7: space velocity 0.90, 1075 Nl/kg)');
   for (const [P, s] of [[5, 650], [10, 480], [20, 300], [30, 275]]) console.log(`   ${String(P).padStart(2)} MPa: model ${pilot(0.9, 1075, 643.15, P, f).out.toFixed(0).padStart(5)} mg/kg, paper ${s}`);
+  {
+    const sg = sgOf(f), rL = rhoT(sg, 643.15), HH2 = henry(lamH2(370, sg), rL), HH2S = henry(lamH2S(370), rL), nS = 0.02 / 0.032065, y = nS / (1075 / 22.414 + nS);
+    console.log(`   the law's variables at these pressures (gas and liquid at equilibrium, the paper's solubilities, eqs. 27 to 29, linear in pressure): dissolved hydrogen ${[5, 10, 20, 30].map(P => (P / HH2 * 1000).toFixed(2)).join(', ')} kmol/m3; dissolved hydrogen sulfide at the outlet ${[5, 10, 20, 30].map(P => (P * y / HH2S * 1000).toFixed(3)).join(', ')} kmol/m3`);
+  }
   console.log(' temperature (Fig. 12: a second gas oil of 23 559 mg/kg, space velocity 0.90, 1090 Nl/kg)');
   const tr = [[345, 2900], [365, 1100], [390, 200]].map(([t, s]) => [t, s, pilot(0.9, 1090, t + 273.15, 10, f2).out]);
   for (const [t, s, m] of tr) console.log(`   ${t} C: model ${m.toFixed(0).padStart(5)} mg/kg, paper ${s}`);
@@ -333,10 +343,12 @@ console.log('\n== check 1: Korsten and Hoffmann 1996 pilot, a prediction (READ: 
     const run = (name, form, set) => { H2FORM = form; if (set) set(); console.log(`   ${name.padEnd(62)} ${score()}`); };
     run('the law: C_H2^0.45 / (1 + K C_H2S)^2', 'law');
     run('on the ratio C_H2S / C_H2, anchored on Ma', 'ratio');
+    run('on the ratio C_H2S / C_H2, anchored at 10 MPa of hydrogen', 'ratio10');
+    run('on the ratio, anchored on Ma, with C_H2^0.25 (a fit)', 'conc');
     run('on C_H2S (C_H2 of Ma / C_H2)^0.2 (a fitted bridge)', 'blend', () => { BLEND = 0.2; });
     for (const hs of [0.5, 0.35, 0]) run(`by route: the hydrogenation route at ${hs} of the constant`, 'route', () => { HYD_S = hs; });
     run('the 1996 terms with the law\'s energy, 70 K above their range', 'froment');
-    H2FORM = 'law'; HYD_S = 0.35;
+    H2FORM = DEFAULT_FORM; HYD_S = 0.35;
     console.log('   (the last row is not the paper\'s model: its rate coefficients\' own energies are left out, so its temperature column means nothing)');
   }
   console.log(` apparent energy 345 to 390 C: model ${app(tr[2], tr[0], 2).toFixed(0)} kJ/mol, the paper's points ${app(tr[2], tr[0], 1).toFixed(0)} (its own fit 72.5)`);
