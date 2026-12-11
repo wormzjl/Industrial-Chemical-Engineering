@@ -13,6 +13,8 @@ Status: in progress since 2026-12-12, branch `claude/dcs-boiler-lines-644beb` fr
   0.2 bar. On the sheet the line should run from that node to the boiler tile's port for the nozzle: steam out at `steam`,
   blowdown out at `blowdown`, feedwater in at `feed`, fuel in at `fuel`. The test world's steam then runs from both boilers'
   `steam` ports through the header tee to the column's steam inlet.
+- The boiler's mechanism below is read from the code; the tower's was measured (its GameTest failed before the fix).
+  The boiler's GameTest was first run after the fix, and the rules forbid running it with the fix taken out.
 - The tile was already right: a `shell_boiler` tile drawn LYING (the three squares are its model ports). The joins were not.
   `PlantSources.boilerNode` put every boiler port node on the tile at no port ("until the plant kind names the nozzles, a later
   package"). `PlantSheet.Builder.emit` ends a run open where it meets a tile at no port, so every boiler line ended open
@@ -37,19 +39,24 @@ Status: in progress since 2026-12-12, branch `claude/dcs-boiler-lines-644beb` fr
   too, so it rebuilds when those lines change.
 - `PlantKinds`: a shell boiler names FUEL `fuel` (in) and RELIEF `relief` (out) as DCS-only ports (`auxiliaryPortDirection`,
   the fired heater's and the desalter's precedent). `ShellBoilerUnit`'s model keeps its three ports: on the calculator sheet
-  the heat is the answer. `SheetLayout` places `fuel` under the fired end and `relief` on the crown.
-- Labels (`ControlPublication.label`): a vessel says what it is, with the calculator sheet's tags: a shell boiler `B-0029`,
-  a cooling tower's basin `CT-0015`, a desalter or any other vessel `V-0012`. A player's structure name still replaces it on
-  the tile.
+  the heat is the answer. `SheetLayout` places `fuel` low on the fired front head, below the feedwater, and `relief` on the
+  crown.
+- Labels (`ControlPublication.label`): a device says what it is. A shell boiler `B-0029`, a cooling tower's basin `CT-0015`,
+  a desalter or any other vessel `V-0012`; a pump `P-` and a compressor `K-`, a structure's as well as an in-line one (a
+  structure pump read "PUMP #n"); a steam turbine `ST-`, an ejector `EJ-`, a filter `F-`, a hand valve `HV-`. A creative
+  source or sink and a pipe keep their kind and id. A player's structure name still replaces the label on the tile.
 - `PortHover`: a tower's makeup and blowdown ports were both named "cold water outlet" on the plant sheet; they now take
   their own names (makeup water, blowdown).
 
 ## Design choices (mine, open to the owner's veto)
 
-- D1. The vessel prefix applies to every vessel, not only boilers: a plain drum was "RESERVOIR #n" too. `V-` (vessel) for a
-  drum, a tank and a desalter alike, since the label reads only the registration, not the structure's kind.
+- D1. The prefix applies to every device kind that fell back, not only boilers: a plain drum read "RESERVOIR #n" and a
+  structure pump "PUMP #n". `V-` (vessel) serves a drum, a tank and a desalter alike: the label reads only the registration,
+  not the structure's kind (the calculator sheet tags them `D`, `TK` and `V`).
 - D2. The boiler's fuel line meets a `fuel` port on the plant sheet only; the calculator's shell boiler keeps no fuel port.
-- D3. Fuel at a quarter of the symbol's width on its bottom, relief at three quarters on its crown (the drum's relief place).
+- D3. Fuel low on the left head (3/4 of the height, the desalter's wash place), where a shell boiler's burner fires into
+  its furnace tube; relief at three quarters of the crown (the drum's relief place). A first try under the bottom at a
+  quarter of the width stood on the saddle and crossed the blowdown line (render).
 
 ## Verification
 
@@ -61,15 +68,24 @@ Status: in progress since 2026-12-12, branch `claude/dcs-boiler-lines-644beb` fr
   plant-sheet-tower`).
 - Unit tests (`PlantSourcesTest`): `aShellBoilersCutLinesMeetTheirOwnPorts`, `aCoolingTowersHiddenPortsMeetItsTile`; the
   desalter tests read the new rule.
+- Render: `FlowsheetPageSheets` case `utilities` (`tools/heat-gui-renders`), both themes at 944x524, 464x254 and 320x240:
+  every port clear of the saddles and of the other lines.
+- Selected tests after the follow-up: `select --since 05dc715ec`, 198 `test` classes, 1300 tests, all passed.
 - Selected tests: `affected.mjs select --since 95de8d5ef`, 210 `test` classes and 1 `equipmentGates` class, 1393 tests,
   all passed. Its STEP lines also name the GameTests (run above) and a campaign for `ControlPublication` (a label only:
   not run).
 
 ## Not checked
 
-- No dev client. The test world's sheet (two boilers on one header into the column's steam inlet) is not built by a test;
-  an in-game look at the console's Flowsheet page would confirm the header and the tower loop as drawn.
+- No dev client. No test builds the test world's station sheet: its two boilers on one header into the column's steam
+  inlet, and the tower loop, are seen only in game. This needs an in-game look at the console's Flowsheet page.
+- The screenshot's "Steam" label on the column's lower left (beside "Feed") is not explained by this fix. It may be the
+  column block's own port label; the in-game look should say whether the header now meets it.
+- An uncabled in-line valve on a boiler's feedwater, fuel or blowdown line (the test world's shutoffs) still ends that
+  line open at the valve, by the sheet's rule; the line between the valve and the boiler is drawn.
 
 ## History
 
-- 2026-12-12: cause found, fix, GameTests and unit tests (this README).
+- 2026-12-12: cause found, fix, GameTests and unit tests (`05dc715ec`).
+- 2026-12-12: review follow-up: labels for every fallen-back kind, the fuel port moved off the saddle after a render, the
+  existing sheet GameTests (`plant-sheet`, `console-open`) run with the new ones: all four passed.

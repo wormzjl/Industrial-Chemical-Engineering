@@ -57,7 +57,7 @@ final class FlowsheetPageSheets {
     static final int[][] SIZES = {{944, 524}, {464, 254}, {320, 240}};
     static final HeatControlColumn.Texts T = ControlPageSheets.TEXTS;
     static final List<String> CASES = List.of("nothing", "controller", "instrument", "equipment", "column", "member", "valve", "placeholder", "forty", "refusal",
-            "hand", "hand-state", "alarms", "acknowledged", "connections", "instrument-hover", "streams", "stream-live", "stream-composition",
+            "hand", "hand-state", "alarms", "acknowledged", "connections", "utilities", "instrument-hover", "streams", "stream-live", "stream-composition",
             "stream-no-flow", "stream-unavailable", "values", "values-instrument");
     private static final ProgramUnits STREAM_UNITS = new ProgramUnits(TemperatureUnit.CELSIUS, PressureUnit.BAR, FlowRateUnit.PER_MINUTE);
     private static final DcsStreamDetails.Sample DIESEL = new DcsStreamDetails.Sample(DcsStreamDetails.Quality.AVAILABLE,
@@ -95,6 +95,7 @@ final class FlowsheetPageSheets {
                         case "alarms" -> "brief 15: nothing picked, three alarms: one not acknowledged, one acknowledged, a program alarm";
                         case "acknowledged" -> "brief 15: an instrument in an acknowledged alarm (PT-0011, No power)";
                         case "connections" -> "pipe and vessel connections";
+                        case "utilities" -> "a shell boiler and a cooling tower with every line (batch 2026-12-12-dcs-boiler-lines)";
                         default -> "a plant of 40 tiles, fitted";
                     };
                 };
@@ -286,6 +287,27 @@ final class FlowsheetPageSheets {
         return new Plant(new PlantSheet(tiles, streams, 0), Map.of());
     }
 
+    /** A shell boiler and a cooling tower with every line a plant sheet draws on them, each beyond the cable an open end. */
+    static Plant utilities() {
+        var tower = com.wormzjl.icheme.science.flowsheet.unit.CoolingTowerUnit.INDUCED;
+        var tiles = List.of(
+                new PlantSheet.Tile("B-0029", "B-0029", "", "shell_boiler", null, Params.none(), List.of(1L), "", 60, 40, true, List.of()),
+                new PlantSheet.Tile("V-0031", "V-0031", "", "drum", null, Params.none(), List.of(2L), "", 240, 40, true, List.of()),
+                new PlantSheet.Tile("CT-0015", "CT-0015", "", tower, null, Params.none(), List.of(3L), "", 60, 170, true, List.of()));
+        var open = PlantSheet.End.open("");
+        var streams = List.of(
+                new PlantSheet.Stream("1", open, new PlantSheet.End("B-0029", "feed", ""), 1),
+                new PlantSheet.Stream("2", open, new PlantSheet.End("B-0029", "fuel", ""), 2),
+                new PlantSheet.Stream("3", new PlantSheet.End("B-0029", "steam", ""), new PlantSheet.End("V-0031", "in", ""), 3),
+                new PlantSheet.Stream("4", new PlantSheet.End("B-0029", "blowdown", ""), open, 4),
+                new PlantSheet.Stream("5", new PlantSheet.End("B-0029", "relief", ""), open, 5),
+                new PlantSheet.Stream("6", open, new PlantSheet.End("CT-0015", "makeup", ""), 6),
+                new PlantSheet.Stream("7", new PlantSheet.End("CT-0015", "blowdown", ""), open, 7),
+                new PlantSheet.Stream("8", open, new PlantSheet.End("CT-0015", "in", ""), 8),
+                new PlantSheet.Stream("9", new PlantSheet.End("CT-0015", "out", ""), open, 9));
+        return new Plant(new PlantSheet(tiles, streams, 0), Map.of());
+    }
+
     // ---- The console's values (brief B) ----
 
     static final java.util.UUID LT = new java.util.UUID(7, 107), PT11 = new java.util.UUID(7, 11);
@@ -340,6 +362,7 @@ final class FlowsheetPageSheets {
         var plant = switch (which) {
             case "forty" -> forty();
             case "connections" -> connections();
+            case "utilities" -> utilities();
             case "streams", "stream-live", "stream-composition" -> products(d.m, "655 kg/min");
             case "stream-no-flow" -> products(d.m, "0 kg/min");
             case "stream-unavailable" -> products(d.m, "—");
@@ -388,7 +411,7 @@ final class FlowsheetPageSheets {
         // As ControlFlowsheetPage.cover: the values' inset where the strip shows.
         gestures.inset(strip ? com.wormzjl.icheme.client.gui.control.ValueStrip.inset() : 0);
         gestures.entry(PlantGlass.findBox(box, panel, 120));
-        if (wide || which.equals("connections")) gestures.fit(PlantOverlay.bounds(layout.bounds(), overlay));
+        if (wide || which.equals("connections") || which.equals("utilities")) gestures.fit(PlantOverlay.bounds(layout.bounds(), overlay));
         else {
             double[] at = point(layout, overlay, picked != null ? picked : new PlantOverlay.Pick("tile", plant.sheet().tiles().getFirst().id(), ""));
             if (at != null) {
