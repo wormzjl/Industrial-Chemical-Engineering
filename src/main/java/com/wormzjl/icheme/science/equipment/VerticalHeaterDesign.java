@@ -26,11 +26,12 @@ final class VerticalHeaterDesign extends UnitDesign {
         // Layout 2: the standard service case (K-A, batch 2026-12-01-equipment-visual-refinements).
         // Layout 4: the service case turned round its leg where its glands' cables reach free cells (batch 2026-12-03-performance-mod-compat).
         // Layout 5: on another leg's pedestal where the first holds no case, not on its own post (2026-12-04).
+        // Layout 6: the burners' ring header drawn round, a torus whose segments sag at most half its pipe's radius (batch 2026-12-11-heater-ring-header).
         super(new Sizes(2.5, 12, .5,
                 Sizes.COMPUTED, Sizes.COMPUTED,
                 3, EquipmentShape.MAX_SUPPORT,
                 Orientation.VERTICAL, "radiant_diameter", null, "heater_floor", false,
-                5));
+                6));
     }
 
     @Override
