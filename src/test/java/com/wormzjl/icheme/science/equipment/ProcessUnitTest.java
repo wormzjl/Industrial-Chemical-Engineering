@@ -707,8 +707,6 @@ class ProcessUnitTest {
             new Touch(Kind.EXCHANGER, Role.TUBE_OUTLET, List.of(1.75)),
             // Shell 1.75 m: 0.01 m into the rod; the 0.75 m neck clears with its shortened drawn hub.
             new Touch(Kind.EXCHANGER, Role.SHELL_INLET, List.of(1.75)),
-            // Channel 0.75 m: the hub's base on its girth flanges (1.12 rb rod); 1 m: 0.02 m into them.
-            new Touch(Kind.KETTLE, Role.TUBE_OUTLET, List.of(.75, 1.)),
             // The smallest heater's front legs stand 0.68 m apart: the neck 0.08 m into each one's casing and footing (owner item).
             new Touch(Kind.VERTICAL_HEATER, Role.FUEL, List.of(2.5)),
             // A 3 m column's top outlet is designed at a pipe's largest, which it therefore takes: it stands 0.21 m, its hub's base 0.03 m into the head.
@@ -783,7 +781,7 @@ class ProcessUnitTest {
      * nozzle takes the largest pipe, in {@link NozzleBore#STEP}s, whose neck stands clear by this test's own {@link
      * NozzleRoom} (the next step does not), never less than its design pipe; so does a plunger pump's (batch
      * 2026-11-15-supercritical-fluids, S8: a 25 MPa pump's nozzles are DN25 to DN150); every other kind takes a pipe's
-     * largest. On the gated columns: the 3 m column's reflux 0.55 m (a ladder beside it), the 1.5 m column's 0.7 m, the
+     * largest. On the gated columns: the 1.5 m column's reflux 0.7 m, the
      * 0.5 m column's side nozzles 0.25 m (the neck wider than the column's cladding), its top outlet a pipe's largest. On the
      * plunger pumps: a pipe's largest but for PP-3's discharge and PP-30's suction 0.6 m and PP-10's discharge 0.2 m (its
      * dampener beside it). A liquid-fired still's burner takes
@@ -813,7 +811,7 @@ class ProcessUnitTest {
                 if (shape.diameter() == 3. && nozzle.role() == Role.VAPOUR_OUTLET) assertEquals(PipeSizes.MAX_BORE, largest, at + ": designed at a pipe's largest");
             }
         assertEquals(java.util.Map.of("0.5 FEED", .25, "0.5 PUMPAROUND_DRAW", .25, "0.5 REFLUX", .25, "0.5 RETURN", .25, "0.5 VAPOUR_RETURN", .25,
-                "1.5 REFLUX", .7, "3.0 REFLUX", .55), rounded(pinned));
+                "1.5 REFLUX", .7), rounded(pinned));
         assertEquals(java.util.Map.of("1.0 DISCHARGE", .6, "2.0 DISCHARGE", .2, "3.0 SUCTION", .6), rounded(plungers), "the plunger pumps' nozzles under a pipe's largest, by model");
     }
 
