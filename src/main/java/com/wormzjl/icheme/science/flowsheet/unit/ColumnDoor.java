@@ -195,7 +195,7 @@ public record ColumnDoor(String assayId, int stages, int feedStage, double topPr
     /** A pumparound kettle's drum pressure, Pa absolute: {@link #STEAM_PRESSURE} where absent; above 0 and at most the drum's top set, else refused. */
     private static double steamPressure(Params row) {
         double p = row.number(STEAM, STEAM_PRESSURE);
-        if (!(p > 0) || p > com.wormzjl.icheme.science.equipment.EquipmentShape.MAX_OPERATING_PRESSURE) throw new FlowsheetFailure("unit.setting", STEAM);
+        if (!(p > 0) || p > com.wormzjl.icheme.science.fluid.network.BoilerLaws.MAX_SET) throw new FlowsheetFailure("unit.setting", STEAM);
         return p;
     }
 

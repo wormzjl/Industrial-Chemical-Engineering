@@ -72,7 +72,7 @@ public record FluidDeviceSpec(double volume,double temperature,double pressure,d
         public Boiler {
             Objects.requireNonNull(heater);
             if(!(area>0)||!Double.isFinite(area)||!(rating>=0)||!Double.isFinite(rating)||!Double.isFinite(set)||!(set>=(MIN_RELIEF+com.wormzjl.icheme.science.fluid.network.BoilerLaws.OUTLET_LOSS)*(1-1e-12))
-                    ||!(set<=com.wormzjl.icheme.science.equipment.EquipmentShape.MAX_OPERATING_PRESSURE)||!(tds>=com.wormzjl.icheme.science.fluid.network.BoilerLaws.TDS_MIN&&tds<=com.wormzjl.icheme.science.fluid.network.BoilerLaws.TDS_MAX)
+                    ||!(set<=com.wormzjl.icheme.science.fluid.network.BoilerLaws.MAX_SET)||!(tds>=com.wormzjl.icheme.science.fluid.network.BoilerLaws.TDS_MIN&&tds<=com.wormzjl.icheme.science.fluid.network.BoilerLaws.TDS_MAX)
                     )throw new IllegalArgumentException("Invalid boiler settings");
         }
         /** {@code P_high}: 1.1 times the stored drum set, Pa. */
