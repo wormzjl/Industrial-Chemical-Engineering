@@ -425,6 +425,17 @@ public final class DesalterCut implements IslandCoordinator.Ports {
         for(var node:graph.reservoirs()){var p=mine(node.id());if(p!=null&&p.generator())through=Math.min(through,DesalterOperation.cycleAfter(p.desalter,committed));}
         return through;
     }
+    /**
+     * A certified port island replays to its unit's next cycle and not past one that has not run, as a cooling tower's
+     * (TowerCut#replayThrough, decision D A; batch 2026-12-10-test-world-utilities, D17): an outlet's account holds what its
+     * last cycle credited, so a replay past the next cycle takes what no cycle gave. At the review plant's stop the save
+     * replayed the brine port 2.4 times past what its account held, and the clamp minted the rest.
+     */
+    @Override public long replayThrough(long island,PassiveNetwork graph,long committed) {
+        long through=Long.MAX_VALUE;
+        for(var node:graph.reservoirs()){var p=mine(node.id());if(p!=null){long next=operation.nextCycle(p.desalter);through=Math.min(through,next>=committed?next:DesalterOperation.cycleAfter(p.desalter,committed));}}
+        return through;
+    }
     @Override public Map<Long,PortPlan> plans(long island,PassiveNetwork graph,IslandClock.Slice slice) {
         Map<Long,PortPlan> plans=null;
         for(var node:graph.reservoirs()) {

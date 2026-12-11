@@ -86,6 +86,28 @@ class DesalterOperationTest {
      * feed and hold no nitrogen. The outlets' lines run into a stopped pump, so a junction no source drives stands before it:
      * it stays a placeholder (its buffer the mint's guess, which it discards for what first reaches it), never a fluid.
      */
+    /**
+     * D17 (batch 2026-12-10-test-world-utilities): each port island of a running unit replays to the unit's next cycle and not
+     * past it, as a cooling tower's (ReplayThroughTest holds the coordinator to the bound); from a committed tick past a
+     * cycle that has not run, to the cycle after it.
+     */
+    @Test
+    void aPortIslandReplaysToTheUnitsNextCycle() {
+        var w = new EventPathWorld();
+        w.runTo(100);
+        long id = desalter(w, .05, 14e5, 20, .05, 14e5);
+        w.runTo(4000);
+        long next = w.cut.operation().nextCycle(id);
+        assertTrue(next < Long.MAX_VALUE, "the unit runs");
+        for (var n : DesalterCut.Nozzle.values()) {
+            Long island = w.registry.portOwner(DesalterCut.identity(id, n, true));
+            if (island == null) continue;
+            var graph = w.coordinator.observe(island).graph();
+            assertEquals(next, w.cut.replayThrough(island, graph, next - 1), n + ": to the next cycle");
+            assertEquals(DesalterOperation.cycleAfter(id, next + 1), w.cut.replayThrough(island, graph, next + 1), n + ": from past it, to the cycle after");
+        }
+    }
+
     @Test
     void thePortIslandsAreBuiltOnTheAmbient() {
         var w = new EventPathWorld();

@@ -836,6 +836,23 @@ public final class CrudeUnitPlant {
             var stream = all.run().streams().get(name);
             loopStreams.put(name, stream == null || stream.empty() ? "none" : String.format(Locale.ROOT, "%.2fkg/s@%.2fK,%.0fkPa", stream.mass(), stream.temperature(), stream.pressure() / 1000));
         }
+        // The sized sheet's column, as the world's report reads its own (batch 2026-12-10-test-world-utilities, item 4): each
+        // stream into and out of the column and its heater, mass, temperature, pressure and vapour share by volume, and the
+        // column's duties.
+        var columnStreams = new LinkedHashMap<String, String>();
+        for (var stream : all.sheet().streams()) {
+            boolean column = stream.to() != null && (TOWER.equals(stream.to().unit()) || HEATER.equals(stream.to().unit()))
+                    || stream.from() != null && (TOWER.equals(stream.from().unit()) || HEATER.equals(stream.from().unit()));
+            var flow = all.run().streams().get(stream.id());
+            if (!column || flow == null || flow.empty() || flow.state() == null) continue;
+            double vapour = flow.state().vaporVolume(), held = vapour + flow.state().condensedVolume();
+            columnStreams.put(stream.id(), String.format(Locale.ROOT, "%.2fkg/s@%.2fK,%.0fkPa,vv%.3f", flow.mass(), flow.temperature(), flow.pressure() / 1000,
+                    held > 0 ? vapour / held : 0));
+        }
+        var duties = new java.util.TreeMap<String, Double>();
+        for (var e : all.run().reports().get(TOWER).readings().entrySet())
+            if (e.getKey().contains("condenser") || e.getKey().contains("pa ") || e.getKey().contains("duty")) duties.put(e.getKey(), e.getValue());
+        IChemE.LOGGER.info("review_operation sizing column streams={} duties={}", columnStreams, duties);
         IChemE.LOGGER.info("review_operation sizing loop condenser_MW={} streams={} loops={}", String.format(Locale.ROOT, "%.3f",
                 all.run().reports().get(TOWER).readings().getOrDefault("condenser", Double.NaN) / 1e6), loopStreams, all.run().loops());
         IChemE.LOGGER.info("review_operation sizing utilities boiler={} boilers={} rating_MW={} fuel_kg_s={} fuel_bore={} feed_bore={} blowdown_bore={} header_bore={} tower={} need_m2={} area_m2={} circulation_kg_s={} circulation_m3_h={} loop_bore={} makeup_bore={} tower_blowdown_bore={} tower={}",

@@ -330,6 +330,12 @@ public final class BoilerCut implements IslandCoordinator.Ports {
         for(var node:graph.reservoirs()){var p=mine(node.id());if(p!=null)through=Math.min(through,BoilerOperation.cycleAfter(p.boiler,committed));}
         return through;
     }
+    /** A certified port island replays to its boiler's next cycle and not past one that has not run (DesalterCut#replayThrough, D17). */
+    @Override public long replayThrough(long island,PassiveNetwork graph,long committed) {
+        long through=Long.MAX_VALUE;
+        for(var node:graph.reservoirs()){var p=mine(node.id());if(p!=null){long next=operation.nextCycle(p.boiler);through=Math.min(through,next>=committed?next:BoilerOperation.cycleAfter(p.boiler,committed));}}
+        return through;
+    }
     @Override public Map<Long,PortPlan> plans(long island,PassiveNetwork graph,IslandClock.Slice slice) {
         Map<Long,PortPlan> plans=null;
         for(var node:graph.reservoirs()) {

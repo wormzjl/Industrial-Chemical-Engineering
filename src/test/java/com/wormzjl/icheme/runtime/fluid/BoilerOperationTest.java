@@ -902,6 +902,22 @@ class BoilerOperationTest {
      * holds, no account is overdrawn or clamped, and the steam holds its load. (Its certificate's horizon lies past the run;
      * a certificate's end restating the generator is gate 3's case.)
      */
+    /** D17 (batch 2026-12-10-test-world-utilities): the steam port's island replays to its boiler's next cycle and not past it. */
+    @Test
+    void theSteamIslandReplaysToTheBoilersNextCycle() {
+        var w0 = new EventPathWorld();
+        double cap = capacity(w0);
+        var rig = rig(LARGE, .8 * cap, Set.of(), true, TDS, 2000e-6);
+        var w = rig.w;
+        w.runTo(2000);
+        long next = w.boilers.operation().nextCycle(rig.id);
+        Long island = w.registry.owner(rig.valve);
+        assertNotNull(island, "the steam line's island");
+        var graph = w.coordinator.observe(island).graph();
+        assertEquals(next, w.boilers.replayThrough(island, graph, next - 1), "to the next cycle");
+        assertEquals(BoilerOperation.cycleAfter(rig.id, next + 1), w.boilers.replayThrough(island, graph, next + 1), "from past it, to the cycle after");
+    }
+
     @Test
     void theSteamIslandCertifiesAtASteadyLoad() {
         var w0 = new EventPathWorld();
