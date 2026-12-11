@@ -112,6 +112,13 @@ limited").
 - 2026-12-11: D15 built: the tower stands on a plinth raised 2 m, so its basin outlet is level with the pump's suction on
   a straight line. The pump's eye (2.5 m) is under the basin's lowest operating water (2.9 m); sigma is expected at
   least 4.62.
+- 2026-12-11: D15 as built (WP2, `ff177c4e4`): a 4 m plinth, the smallest whole-block raise that puts the pump's eye (4.5
+  m) under the basin's lowest operating water (4.9 m). Sigma went from 3.71 to 5.51, with no CAVITATION after the start.
+  The hold failed once at report 1, then passed its one replay 30 of 30. The failure: the column's first composition
+  solve was refused, stepping from a start table built on the design's 533.2 K steam to the delivered 417.5 K. The
+  main thread counts that, and the pump's full-speed runout before the start (sigma 1.86), as this batch's bugs. WP2
+  now fixes them: D18, the start table on the delivered steam; D19, the pump's flow set before its drive runs. It
+  then reruns the hold.
 - 2026-12-10: AGENTS.md audit at the owner's request. `COLLABORATION.md` and `rules/physics.md` were read late, the
   choices above were first taken as "open to veto" instead of offered as options, and the index status was stale (fixed
   `7ea5e309d`). The briefs file was not written to `research/`: the worktree hook blocks writes to the main checkout.
