@@ -9,7 +9,7 @@ Status: in progress since 2026-12-11, branch `claude/crude-heater-gap` from `mai
 ## Documents
 
 - [CRUDE_HEATER_OUTLET_REVIEW.md](CRUDE_HEATER_OUTLET_REVIEW.md): expected behaviour, what the code did, the probe's
-  measurement, the fix, decisions D1 to D6 and the moved references.
+  measurement, the fix, decisions D1 to D8, the moved references and the verification.
 
 ## Code areas
 
@@ -25,10 +25,14 @@ Status: in progress since 2026-12-11, branch `claude/crude-heater-gap` from `mai
   287.9 kPa the sheet's heat into the charge, condenser, bottoms and draws land within 0.4 MW and 0.7 K of the world's report.
   Built the heater's coil outlet pressure, the paths and the door (D1 to D6); the plant's sheet sets 2.9 bar; the world's sizing
   passes with a column of 8.0 m and a tower of three 12 m cells (D4).
+- 2026-12-11: verified in the thread `heater-gap-verify` (merged at `b23c3c4bb`): selected tests green but the three translation
+  tests; moved pins updated with their old values (D7, D8); GameTests 5 of 5 and the control yard 15 of 15; the 15-minute hold
+  30 of 30 steady, the world's condenser 33.56 MW against the sheet's 33.62 MW.
 
 ## Open items
 
-- The selected tests, the pinned references they hold, the review world's GameTests and the 15-minute hold on the new plant.
+- Merge preparation, on the owner's word: CHANGELOG, version, translation commit (three new keys), code guide
+  (`simulator-units.md`, `simulator-sizing.md`), tutorial (the heater door's Outlet pressure), final lane.
 - `small_crude_unit.json` still lets its charge down after its heater (D5).
 - The world's PA 3 cooler and E-101 run after the desalter's valve, near 7 bar; whether they boil there is not checked.
 - The world's E-101 cools the residue to 440.7 K, under the sheet's set 473.15 K, so the world's heater fires about 6.7 MW less

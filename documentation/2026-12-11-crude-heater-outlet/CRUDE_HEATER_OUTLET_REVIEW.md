@@ -121,3 +121,61 @@ The plant's sizing sheet (`CrudeUnitPlant.sized`, Size all):
 
 The bundled example (unsized, coils apart) moves with it: H-101 76.48 → 80.64 MW (convection 18.85, radiant 61.79), the
 condenser 29.97 → 33.62 MW, the bottoms 566.07 → 569.44 K, the tower and P-103 as above.
+
+## Verification
+
+On `26edceb34`, in the thread `heater-gap-verify` (branch `claude/heater-gap-verify-81bb03`, merged into the batch branch at
+`b23c3c4bb`):
+
+- **Tests:** `affected.mjs select --since 5f66f880e`, then since each of the thread's commits; no `FULL` line. `test`, `holdGates`
+  and `equipmentGates` pass. Left out for the translation commit: `LanguageFilesTest`, `UnitTextTest` and
+  `SimulatorColumnsTest.everyDoorFitsAtEveryWidthInChinese` (zh_cn lacks `door.outlet_pressure`; the door-fit check itself passed).
+- **Recording:** `crude_contents.json` re-recorded once (`recordCrudeContents -Pwrite`); the column runs hotter.
+- **GameTests:** `column-read`, `column-operation`, `column-dcs`, `column-dcs-unloaded`, `tutorial-unit` 5 of 5;
+  `review-control-yard` 15 of 15.
+- **The 15-minute hold** (`runReviewWorldServer -PreviewBatch=review-operation -PreviewHold=18000`): 30 of 30 reports steady, no
+  `SOLVE_REFUSED`, no `CAVITATION`. Report 30:
+
+| Reading | World, 0.43.0 (report 30) | World, now | Sheet, now (sized) |
+|---|---|---|---|
+| H-101, two cabins | 74.0 MW | 74.12 MW (13.64 + 24.05, 13.20 + 23.23) | 80.64 MW |
+| Coil outlet | 638.2 K | 638.2 K | 638.15 K |
+| FEED0 | 637.7 K, 270.9 kPa | 638.0 K, 269.7 kPa | 637.4 K |
+| Condenser | 33.3 MW | 33.56 MW | 33.62 MW |
+| Bottoms | 569.6 K | 569.5 K | 569.44 K |
+| Kerosene / diesel / AGO draws | 426.6 / 503.8 / 555.7 K | 426.7 / 503.9 / 555.8 K | 427.0 / 503.8 / 555.0 K |
+| Circulation | 723.8 kg/s design | 810.6 kg/s (design 812.1) | 812.1 kg/s |
+| Tower cold / return water | | 298.15 / 307.95 K | |
+
+The world's plant runs as before (its heaters see the same charge) on the larger tower, and the sheet now agrees with it. The
+heater's own duty differs by 6.5 MW, the E-101 difference of the open items.
+
+### Decisions in verification
+
+- **D7, the reaction tests:** `SampleReactionsTest` rebuilds the convection coil's inlet past the pass valves as the heater lets it
+  down (`FiredHeaterUnit.down`), exact as before: the convection residence 345.6146 → 347.7740 s, the conversion 0.924795 →
+  0.924298. The valves stand before the coil (D3); the coil's reactions see its own inlet.
+- **D8, the condenser in Size all's test:** `sizeAllAppliesTheProposalAndRatesIt` compares `T-101/condenser` with Size all's sizes
+  only, as it does the tower, P-103 and the loop's lines. The unsized example sends the tower's reference water, 2 kg/(s m²) on its
+  fill, 864 kg/s on three 12 m cells (768 kg/s on six 8 m); Size all first sets the circulation from the condenser's duty,
+  812.1 kg/s. The condenser's tube side is the loop's water, so its shell follows the circulation; 768 and 812 kg/s gave one shell,
+  864 and 812 kg/s fall either side of a step (2.25 × 7 m against 2.0 × 6 m).
+
+### Further moved references (tests)
+
+| Reference | Before | Now |
+|---|---|---|
+| `HEATER_SPARE` on Size all's sheet | 9.86 bar | 6.57 bar (the V-101 path's spare; 6.504 on the probe's plant sheet, whose lines are not resized) |
+| V-101 path on Size all's sheet | ends at T-101, 2.01 bar lost | ends at H-101, 4.74 bar lost (convection 0.738, crossover 0.077, radiant 3.086) |
+| Crossover line | 0.35 m | 0.4 m |
+| Feed spot corrosion, carbon steel and three alloys | 1.9632 / 0.1178 / 0.0196 / 0.0196 mm/y | 2.0851 / 0.1251 / 0.0209 / 0.0209 mm/y |
+| Column bottom, carbon steel | 0.3533 mm/y | 0.3886 mm/y |
+| Naphtha sphere | 14 m | 15 m |
+| Overhead air cooler | 6 bays of 3, need 1 269 m² | 5 bays of 4, need 1 354 m² |
+| Reflux pump, `PUMP_RATED` | 76.2 % | 84.2 % |
+| Residue bubble pressure (share) | 0.0214 | 0.0191 |
+| PA cooler needs | 422.8 / 354.1 / 246.4 m² | 381.7 / 332.5 / 228.5 m² |
+| E-101 need, LMTD surface, hot end, over need | 1 160.8, 466.8, 73.74, 21.1 | 1 167.6, 468.9, 75.92, 20.4 |
+| Condenser on the reference water: shell, need | 2.0 × 6 m, 386.2 m² | 2.25 × 7 m, 404.9 m² |
+
+Every pin carries its old value in its message, in `CrudeUnitSampleTest`, `SampleMaterialsTest` and `SampleReactionsTest`.
