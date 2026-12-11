@@ -23,18 +23,20 @@ cools its own condenser water. Branch `claude/trusting-khayyam-82d58c`, from 0.4
     review plant's cold water holds no gas and is unaffected.
   - D17: a save replayed the desalter's brine port past a cycle that had not run, and minted water
     (`replayThrough` on the desalter and the boiler cuts). A load did the same before the ports stood
-    (`PhysicalRegistry.load` no longer materialises: open to veto).
+    (`PhysicalRegistry.load` no longer materialises). The main thread made no veto on D14, D16 or D17.
 - Not this batch's (item 4): the world's condenser at 33.3 MW against the sized sheet's 25.95 MW, and its hotter bottoms.
   Measured: the world's charge takes about 7 MW more heat to the same 638 K coil outlet. Read: the charge path is
   unchanged by WP2. Candidate, inferred and not read: the world's coil outlet stands near the column's pressure, and the
   sheet's at 12.95 bar.
-- Recorded, no change (D15, option A, open to veto): the circulation pump's `CAVITATION` reading at σ = 3.71, under
-  the inception threshold 4. A flooded suction would need 0.64 m more head.
-- The 15-minute run on the final code (`74a905f8c`) passed: 30 of 30 reports steady, the steam valve at 5.958 kg/s,
+- D15 (the main thread's choice C): the circulation pump's suction is flooded. The tower stands on a 4 m plinth, its basin
+  outlet level with the pump's suction; σ rose from 3.71 (`CAVITATION`) to 5.51. No rule changed.
+- The 15-minute run on `74a905f8c` (D14 to D17) passed: 30 of 30 reports steady, the steam valve at 5.958 kg/s,
   both drums at 1 020.0 kPa with steam equal to feed, no `OVERDRAWN` at the stop (one run: 0 lines against 15 before;
   the overdraw depends on timing, and `KettleSteamTest` holds the mechanism). `review-control-yard` passed (15 of 15).
   No run here loaded a saved world through `FluidWorldAuthority`: the load change stands on the harness's save-and-load
   tests and on a read of the loader between `registry.load()` and the ports' installation.
+- On the final code (`ff177c4e4`, with D15) the 15-minute run failed once: report 1 caught the column's first
+  composition solve stalled. Its one replay passed (30 of 30 steady, σ 5.51), and so did `review-control-yard`.
 
 ## Probes (plan section 3, "Probes")
 
@@ -285,37 +287,46 @@ first report, 5.955 at the sixth and 5.958 from the ninth to the thirtieth. At e
 The sampled cycles balance, and 4.083 + 1.875 = 5.958 kg/s, the column's steam. No block alternates.
 
 This changes the order of the owner's "lower target wins" rule (2026-11-02) where a regulator's flow is fixed by rows of
-its own rank: open to veto.
+its own rank. The main thread made no veto.
 
 **Test:** `FlowControlTest.anInletFedByParallelOutletsRegulatesBelowTheirSum`. Two generators each feed a COLUMN_SENSOR
 valve at 0.02 into a header, which feeds an inlet valve at 0.015, 0.03 and 0.05. Below 0.04 the inlet regulates and
 takes its target. Above 0.04 it stands open and takes 0.04. The outlets stay at 0.02 or below. 15 of 15 passed.
 
-## D15: the circulation pump's CAVITATION (item 2)
+## D15: the circulation pump's suction is flooded (item 2)
 
-**Expected:** the basin holds water at 298 K, 1.0 m deep, under the atmosphere. The pump stands about 40 m away on a 0.8 m
-line. Its suction stands 1.9 m below atmospheric (about 1.4 m of lift and 0.4 m of losses). Water's vapour pressure at
-298 K is 3.2 kPa. The net positive suction head available is then about 8.2 m.
+**Expected:** a cooling tower's circulating pump takes its suction flooded: its eye stands below the basin's lowest
+operating water, on a short suction line. A factory-built induced-draft tower stands on a raised support for that reason.
 
-**What the code reads:** NPSH available 8.17 m, NPSH3 2.20 m at a speed share of 0.685, so σ = 3.71. `MachineHealth` shows
-`CAVITATION` below `Wear.INCEPTION` = 4. The wear's intensity there is 0.027 of its peak. The vapour pressure is water's:
-`MoverSuction.release` leaves out dissolved N2 and O2 (above their critical temperatures), and the basin holds only the
-salts and hardness tags. So the reading follows the incipient-cavitation band (σ from 2.06 to 4), not the dissolved
-air. The review's earlier text (air-saturated water, "the same reading as the sheet's SUCTION_BOILING") was wrong. The
-sheet's `PUMP_NPSH` (HI, a 1 m margin) passes the pump. The review's circulation pump line now logs `npsh_available_m`,
-`npsh3_m` and `sigma`.
+**What the code did:** the sized pump (0.55 m discharge, 500 rpm) has its shaft and eye 4.5 m up. Both the tower and the
+pump stood on the plant's floor, so the eye stood 3.5 m over the basin's 1.0 m of water. The pump read NPSH available
+8.17 m against NPSH3 2.20 m at a speed share of 0.685: σ = 3.71. `MachineHealth` shows `CAVITATION` below `Wear.INCEPTION`
+= 4 (Gülich's inception), with the wear at 0.027 of its peak. Neither suspect was wrong:
+- `MoverSuction.release` already leaves dissolved N2 and O2 out of the vapour pressure (they are above their critical
+  temperatures), and the basin holds only the salts and hardness tags;
+- the pump's limit is water's 3.2 kPa.
+The review's earlier text (air-saturated water, "the same reading as the sheet's SUCTION_BOILING") was wrong. The
+sheet's `PUMP_NPSH` (HI, a 1 m margin) passes the pump.
 
-**Choice taken (A, open to veto):** no rule change in this batch. The pump passes the sheet's HI margin, and at σ = 3.71
-the wear is a faint crackle. The other options:
-- B: the sheet's `PUMP_NPSH` asks NPSH available ≥ 4 × NPSH3. Every atmospheric-tank pump near D21's 3.3 m NPSH3 then
-  fails it, and sizing references move widely.
-- C: a flooded suction for the test world's pump. σ ≥ 4 needs 4 × 2.20 = 8.81 m available against 8.17 m: 0.64 m more,
-  for example the pump one block lower in a pit. Real circulating pumps stand that way. The pump's siting is WP2's own
-  stage, but the plant builder places every unit at y = 0, and a pit is a layout change with its own run.
-- D: the word shows only above a wear intensity, which changes D37.
+**The fix (D15, the main thread's choice C, no rule change):** the tower stands on a smooth-stone plinth
+(`PlantBuilder.plinth`: a block under each cell of its lowest layer, removed with the plant). The layout raises it so
+its basin outlet is level with the pump's suction: 4 m for the sized pump, a straight and level suction line, the
+shortest the layout allows. It is also the least whole-block raise that floods the eye: the basin's lowest operating
+water (its level-low share, 0.9 of the 1.0 m level) then stands at 4.9 m, over the eye at 4.5 m. The layout throws if a
+pump's eye is not under that water. The other options are left: B (the sheet asks 4 × NPSH3: every atmospheric-tank
+pump near D21's 3.3 m NPSH3 fails it) and D (the word only above a wear intensity, a change to D37).
 
-The main thread was asked and had not answered by the end of the work; A was the recommendation sent. Follow-up: make
-the sheet's margin and the world's inception rule agree.
+**Result** (the 15-minute run on `ff177c4e4`, below): NPSH available rose by the raise, from 8.17 to 12.17 m, against
+NPSH3 2.20 m. σ = 5.51 to 5.53 at every report, over the 4.5 the main thread asked, and no `CAVITATION` after the start.
+A level swing of 0.1 m moves σ by 0.05.
+
+**Before the start, a new transient:** until the start step sets the pump's flow (t = 3 311), its drive runs at its
+default full speed. On the floor the pump could not prime ("pump cannot drive forward"). Flooded, it primes and runs out
+at 1 245 kg/s, NPSH3 6.07 m, σ = 1.86, and reads `CAVITATION` for those 2 400 ticks. A real circulating pump is not
+started into an open loop at full speed. Follow-up: the rig sets the flow before the drive runs.
+
+**Follow-up (no rule change here):** the sheet passes HI's 1 m margin where the world shows `CAVITATION` below Gülich's
+inception at 4. The two should agree.
 
 ## D16: the sheet's suction class reads the pump's own limit
 
@@ -437,7 +448,61 @@ The test fails at the end if any report was off steady, naming the first. Unset 
 (`HOLD_PRESSURE`, `HOLD_LEVEL`, `HOLD_FLOW`, `HOLD_TEMPERATURE`) are my choice. The option stays: it is the batch's
 acceptance run and a tool for later batches.
 
-## The 15-minute run on the final code (D14 to D17)
+## The 15-minute run with D15 (the final code)
+
+The same command on `ff177c4e4`, two runs, 2026-12-11.
+- **First run: failed.** 14 of 15 tests passed. `aCrudeColumnRuns` held 30 reports, 29 steady. Report 1 (t = 11 016)
+  read `SOLVE_REFUSED`: the column's first composition solve after its START table stalled ("Stage continuation stalled
+  at 30 stages after 1 Newton iterations … a point that sank below its support floor left no Armijo step"). That table
+  was built on the design's 533.2 K steam, and the solve steps to the delivered 417.5 K steam. The next solve, at report
+  2, converged, and reports 2 to 30 were steady. This start ran early: utilities at t = 4 819, done at 10 417.
+- **Replay, once, as a held run is: passed.** 15 of 15 tests, 30 of 30 reports steady, `held_islands=0`, no `OVERDRAWN`
+  and no `CROSSED`. Its start ran as the runs before D15 did: utilities at t = 4 901, done at 10 598. Its first report
+  read a COMPOSITION solve.
+
+So the refusal is the column's start, met when report 1 falls on that solve, in one run of two (follow-up). The start's
+timing varies between runs on the same code. `review-control-yard` passed after the replay (15 of 15).
+
+Against the run on `74a905f8c` (the section below), at the last report: the pump's NPSH available is 12.16 m against
+8.15 m, σ 5.510 against 3.700, with no `CAVITATION`. The boilers and the steam valve read the same: 5.958 kg/s, 4.083 and
+1.875 kg/s, steam equal to feed. Moved at steady: bottoms 569.6 → 569.7 K, condenser 33.324 → 33.311 MW booked,
+circulation 726.2 → 726.7 kg/s, tower duty 33.443 → 33.430 MW. The cause is not isolated: the loop's new suction, or the
+column's different start.
+
+| # | t | steam valve kg/s | B-101 kPa, steam/feed kg/s | B-102 kPa, steam/feed kg/s | tower MW | NPSH available m, sigma | steady, held | before D15: NPSH m, sigma, word |
+|---|---|---|---|---|---|---|---|---|
+| 1 | 11197 | 4.633 | 1015.7, 3.376/0.000 | 1018.6, 0.932/0.000 | 29.91 | 12.17, 5.526 | true, 0 | 8.17, 3.713, CAVITATION |
+| 2 | 11796 | 5.533 | 1019.3, 4.083/0.000 | 1019.1, 1.293/0.000 | 30.71 | 12.17, 5.523 | true, 0 | 8.17, 3.710, CAVITATION |
+| 3 | 12395 | 5.821 | 1018.5, 4.083/3.759 | 1019.4, 1.688/0.000 | 31.27 | 12.17, 5.520 | true, 0 | 8.17, 3.708, CAVITATION |
+| 4 | 12994 | 5.912 | 1018.9, 4.083/4.075 | 1019.8, 1.815/0.000 | 31.71 | 12.17, 5.518 | true, 0 | 8.16, 3.706, CAVITATION |
+| 5 | 13593 | 5.942 | 1019.0, 4.083/4.082 | 1019.9, 1.855/0.000 | 32.06 | 12.16, 5.516 | true, 0 | 8.16, 3.705, CAVITATION |
+| 6 | 14192 | 5.953 | 1019.1, 4.083/4.082 | 1020.0, 1.868/0.000 | 32.34 | 12.16, 5.515 | true, 0 | 8.16, 3.704, CAVITATION |
+| 7 | 14791 | 5.956 | 1019.2, 4.083/4.082 | 1020.0, 1.872/0.000 | 32.56 | 12.16, 5.514 | true, 0 | 8.16, 3.703, CAVITATION |
+| 8 | 15390 | 5.957 | 1019.3, 4.083/4.082 | 1019.4, 1.874/1.653 | 32.74 | 12.16, 5.513 | true, 0 | 8.16, 3.702, CAVITATION |
+| 9 | 15989 | 5.958 | 1019.4, 4.083/4.082 | 1020.0, 1.874/1.870 | 32.88 | 12.16, 5.513 | true, 0 | 8.16, 3.702, CAVITATION |
+| 10 | 16588 | 5.958 | 1019.5, 4.083/4.082 | 1020.0, 1.875/1.876 | 33.00 | 12.16, 5.512 | true, 0 | 8.16, 3.702, CAVITATION |
+| 11 | 17187 | 5.958 | 1019.6, 4.083/4.082 | 1020.0, 1.875/1.874 | 33.08 | 12.16, 5.512 | true, 0 | 8.16, 3.701, CAVITATION |
+| 12 | 17786 | 5.958 | 1019.7, 4.083/4.082 | 1020.0, 1.875/1.874 | 33.15 | 12.16, 5.511 | true, 0 | 8.16, 3.701, CAVITATION |
+| 13 | 18385 | 5.958 | 1019.8, 4.083/4.082 | 1020.0, 1.875/1.876 | 33.21 | 12.16, 5.511 | true, 0 | 8.16, 3.701, CAVITATION |
+| 14 | 18984 | 5.958 | 1019.9, 4.083/4.082 | 1020.0, 1.875/1.876 | 33.26 | 12.16, 5.511 | true, 0 | 8.16, 3.701, CAVITATION |
+| 15 | 19583 | 5.958 | 1020.0, 4.083/4.082 | 1020.0, 1.875/1.874 | 33.29 | 12.16, 5.511 | true, 0 | 8.16, 3.700, CAVITATION |
+| 16 | 20182 | 5.958 | 1020.0, 4.083/4.082 | 1020.0, 1.875/1.875 | 33.32 | 12.16, 5.510 | true, 0 | 8.16, 3.700, CAVITATION |
+| 17 | 20781 | 5.958 | 1020.0, 4.083/4.082 | 1020.0, 1.875/1.875 | 33.34 | 12.16, 5.510 | true, 0 | 8.16, 3.700, CAVITATION |
+| 18 | 21380 | 5.958 | 1020.0, 4.083/4.082 | 1020.0, 1.875/1.874 | 33.36 | 12.16, 5.510 | true, 0 | 8.16, 3.700, CAVITATION |
+| 19 | 21979 | 5.958 | 1020.0, 4.083/4.090 | 1020.0, 1.875/1.874 | 33.38 | 12.16, 5.510 | true, 0 | 8.15, 3.700, CAVITATION |
+| 20 | 22578 | 5.958 | 1020.0, 4.083/4.083 | 1020.0, 1.875/1.876 | 33.39 | 12.16, 5.510 | true, 0 | 8.15, 3.700, CAVITATION |
+| 21 | 23177 | 5.958 | 1020.0, 4.083/4.083 | 1020.0, 1.875/1.876 | 33.40 | 12.16, 5.510 | true, 0 | 8.15, 3.700, CAVITATION |
+| 22 | 23776 | 5.958 | 1020.0, 4.083/4.083 | 1020.0, 1.875/1.874 | 33.41 | 12.16, 5.510 | true, 0 | 8.15, 3.700, CAVITATION |
+| 23 | 24375 | 5.958 | 1020.0, 4.083/4.083 | 1020.0, 1.875/1.874 | 33.41 | 12.16, 5.510 | true, 0 | 8.15, 3.700, CAVITATION |
+| 24 | 24974 | 5.958 | 1020.0, 4.083/4.083 | 1020.0, 1.875/1.876 | 33.42 | 12.16, 5.510 | true, 0 | 8.15, 3.700, CAVITATION |
+| 25 | 25573 | 5.958 | 1020.0, 4.083/4.083 | 1020.0, 1.875/1.874 | 33.42 | 12.16, 5.510 | true, 0 | 8.15, 3.700, CAVITATION |
+| 26 | 26172 | 5.958 | 1020.0, 4.083/4.083 | 1020.0, 1.875/1.874 | 33.42 | 12.16, 5.510 | true, 0 | 8.15, 3.700, CAVITATION |
+| 27 | 26771 | 5.958 | 1020.0, 4.083/4.083 | 1020.0, 1.875/1.875 | 33.42 | 12.16, 5.510 | true, 0 | 8.15, 3.700, CAVITATION |
+| 28 | 27370 | 5.958 | 1020.0, 4.083/4.083 | 1020.0, 1.875/1.875 | 33.43 | 12.16, 5.510 | true, 0 | 8.15, 3.700, CAVITATION |
+| 29 | 27969 | 5.958 | 1020.0, 4.083/4.083 | 1020.0, 1.875/1.874 | 33.43 | 12.16, 5.510 | true, 0 | 8.15, 3.700, CAVITATION |
+| 30 | 28568 | 5.958 | 1020.0, 4.083/4.083 | 1020.0, 1.875/1.873 | 33.43 | 12.16, 5.510 | true, 0 | 8.15, 3.700, CAVITATION |
+
+## The 15-minute run on D14 to D17 (`74a905f8c`)
 
 The same command on `74a905f8c`, one run, 2026-12-11. All 15 tests passed, and `review-control-yard` passed after it
 (15 of 15). `aCrudeColumnRuns` held 30 reports after DONE. Every report was `steady=true` with `held_islands=0`, and the
@@ -708,6 +773,9 @@ The run on `27164dec6` found these. Each was diagnosed after the run, and the fi
   `DesalterCutTest`, `KettleSteamTest`, `DesalterOperationTest`, `ReplayThroughTest`): 51 tests, 0 failures. Then
   `select --since 4c9462035`, 491 picks, no `FULL`, less LanguageFilesTest (left for the translation commit) and those six: `test` 322 classes, 2 122 tests, 1 failure (the Chinese
   width test); `holdGates` 8 classes, 73 tests, 0 failures; `equipmentGates` 1 class, 31 tests, 0 failures.
+- After D15 (`ff177c4e4`): `select --since 0b9436432`, 11 picks, no `FULL`: 11 classes, 29 tests, 0 failures. The
+  15-minute run twice (the first failed on report 1, the replay passed) and `review-control-yard` once (15 of 15): the
+  section on D15.
 - `select` reports the GameTest and campaign steps due (`BoilerCut` changed), and the solver regression due after D14
   (`ControlConstraints` changed): the final lane's, not run here.
 - No reference moved: D14 to D17 needed no re-pin in the picked tests. The 15-minute run's steady readings outside the
@@ -725,8 +793,11 @@ The run on `27164dec6` found these. Each was diagnosed after the run, and the fi
   coil, so the column gets about 7 MW more, the condenser 33.3 MW and not 25.95 MW. Either the sheet takes the letdown
   before the column, as a real heater does, or the world's sizing reads the sheet as it is. That is a sizing-sheet
   question for its own batch.
-- The circulation pump's `CAVITATION` at σ = 3.71 (D15, option A taken): the sheet's NPSH margin and the world's
-  inception rule disagree; option C (a flooded suction, 0.64 m more) stays open.
+- The sheet's NPSH margin (HI, 1 m) and the world's `CAVITATION` word (Gülich's inception at σ = 4) disagree (D15).
+- The circulation pump runs out at full speed before the start step sets its flow (D15: 1 245 kg/s, σ 1.86, `CAVITATION`
+  for 2 400 ticks): the rig should set the flow before the drive runs.
+- The column's first composition solve after the START table can stall (NONCONVERGENCE at 30 stages, one of two runs on
+  `ff177c4e4`): when it falls on the hold's first report, the hold fails. The next solve converges.
 - `IslandCoordinator.presentation`'s preview target does not read `Ports.replayThrough`: a view of a certified port
   island may show it past its unit's pending cycle. A preview books nothing, so no account moves (read, not run).
 - `select` reports the hold-fuzz campaign due (`PhysicalFluidTopology` changed): the final lane's.

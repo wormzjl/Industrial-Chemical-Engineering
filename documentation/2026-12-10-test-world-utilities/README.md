@@ -99,6 +99,10 @@ limited").
   ports stand (no more BRINE overdraw). D15 (pump `CAVITATION` at σ 3.71): recorded, no change. The world's 33.3 MW
   condenser against the sheet's 25.95 MW: the charge path, a follow-up. The 15-minute run (30 of 30) and the control
   yard (15 of 15) passed on `74a905f8c`.
+- 2026-12-11: D15, the main thread's choice C: the circulation pump's suction is flooded. The tower stands on a 4 m
+  plinth, its basin outlet level with the pump's suction; σ 3.71 → 5.51, no `CAVITATION` after the start, no rule
+  change. On `ff177c4e4` the 15-minute run failed once on report 1 (the column's first composition solve stalled) and
+  passed on its replay (30 of 30); the control yard passed.
 
 ## Code areas (planned)
 
