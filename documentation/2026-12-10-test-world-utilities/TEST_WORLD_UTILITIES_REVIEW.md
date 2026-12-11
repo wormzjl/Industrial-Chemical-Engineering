@@ -182,11 +182,12 @@ at the shell. From 3.2 m the shell's −x face (`a − r − 0.03`, in the head 
 the nozzle, so that cell was one of the boiler's own. A player could not fuel these boilers either. The defect predates
 this batch: 0.42.1's boiler revision.
 
-**The fix (the owner's A, one rule for all sizes):** `plane = min(floor(side − NECK), floor(a − r − 0.03))`. The flange
+**The fix (the owner's A, one rule for all sizes; the corrected form accepted by the main thread, no veto):** `plane = min(floor(side − NECK), floor(a − r − 0.03))`. The flange
 keeps its neck from the fan box and stands no further in than the cell face west of the boiler's −x face. The formula
 first put to the owner, `floor(min(side, a − r − 0.03) − NECK)`, also grew the 2.6 and 2.8 m boxes by one cell and shifted
 their other pipe blocks. The built form gives the outcome the owner approved. Layout revision 3 → 4, so placed boilers
-refresh.
+refresh. The code guide's design table (`equipment-designs.md`) carries revision 4; `FORMATS.md` lists no per-design
+layout revision.
 
 **Moved pipe blocks** (liquid fuel boiler facing north, box frame, from the layout table lines before and after):
 
@@ -209,7 +210,7 @@ refresh never overwrites a block. From 3.2 m no pipe could stand there. The mod 
 - The plant's blocked-line error now names the cell from the plant's base and what stands in it or beside it
   (`PlantBuilder.why`). That is how this stop was read.
 
-## The tower's makeup and blowdown pipes drawn unjoined
+## D13: the tower's makeup and blowdown pipes drawn unjoined
 
 **Expected:** a pipe before a cooling tower's MAKEUP (`WATER`) or BLOWDOWN nozzle joins it, and it is drawn joined, as
 before any other nozzle. The network joins it: the tower's outer hidden ports stand in the port lane of those nozzles' own
@@ -224,7 +225,7 @@ structure nozzle index, which leaves fluid devices out: their ports are their re
 are in neither, so no pipe before them was ever drawn joined, a player's included. The physics was right; the drawing and
 the start's join check were not. The defect predates this batch: the steam generation batch's WP7.
 
-**The fix:** where no device stands across a pipe's face, the face is also drawn joined to a hidden port in the next
+**The fix (D13, built without waiting under the owner's standing rule of 2026-12-11; no moved value):** where no device stands across a pipe's face, the face is also drawn joined to a hidden port in the next
 cell's port lane that joins back through it (`hiddenPortMeets`). A running column's port still has its valve across, so
 it is unchanged. A converter's inner ports stand inside their vessel, where no pipe stands. Islands and joins are
 unchanged. Test: `PhysicalFluidTopologyTest.aPipeBeforeATowersOuterPortDrawsThatFace`.

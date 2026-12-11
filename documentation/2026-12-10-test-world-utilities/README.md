@@ -89,8 +89,8 @@ limited").
   432 m³ basin stood 82 % over its level without it). Review: FILL_UNCAPPED_REVIEW.md.
 - 2026-12-11: WP2 done on `claude/trusting-khayyam-82d58c`. The 15-minute run passed (30 of 30 reports steady) and
   `review-control-yard` passed. On the way: D12, the owner's A (a fuel boiler's fuel flange at its −x face; from 3.2 m its
-  pipe block lay in the head ring; layout revision 4), and a pipe before a cooling tower's makeup or blowdown nozzle now
-  draws joined (`PhysicalFluidTopology.builtFaces`). Open findings: the column's steam valve reads 2/3 of its flow, a
+  pipe block lay in the head ring; layout revision 4), and D13, a pipe before a cooling tower's makeup or blowdown nozzle
+  now draws joined (`PhysicalFluidTopology.builtFaces`). Open findings: the column's steam valve reads 2/3 of its flow, a
   desalter BRINE overdraw at the server's stop. Review: TEST_WORLD_UTILITIES_REVIEW.md.
 
 ## Code areas (planned)
