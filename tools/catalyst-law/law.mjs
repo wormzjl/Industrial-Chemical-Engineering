@@ -404,6 +404,7 @@ console.log('\n== check 1: Korsten and Hoffmann 1996 pilot, a prediction (READ: 
     };
     console.log(' the law (first row) and tests of other forms of the hydrogen and hydrogen sulfide terms. Each: the ten points\' factor | 5, 10, 20, 30 MPa (paper 650, 480, 300, 275) | 345, 365, 390 C (paper 2900, 1100, 200) | all sixteen points\' factor | the gas rate\'s effect: sulfur left at the least over the most gas, at space velocity 4.58 and 0.85 (paper 2.1, 3.5)');
     const run = (name, form, set) => { H2FORM = form; if (set) set(); console.log(`   ${name.padEnd(62)} ${score()}`); };
+    const fit0 = { ...FIT }; // the rows below move the test form's powers; LAW_N and LAW_M come back after them
     run(`the law: C_H2^${ORDER_H2} / (1 + K C_H2S (C_H2 of Ma / C_H2)^${RATIO_POWER})^2`, 'law');
     run('the form of 2026-12-11: the order 0.25, the ratio\'s power 1', 'fit', () => { FIT.n = 0.25; FIT.m = 1; });
     run('the earlier form: C_H2^0.45 / (1 + K C_H2S)^2', 'earlier');
@@ -431,7 +432,7 @@ console.log('\n== check 1: Korsten and Hoffmann 1996 pilot, a prediction (READ: 
       for (const r of rows.filter(ok).slice(0, 8).concat(rows.filter(r => !ok(r)).slice(0, 4))) console.log(`   ${r.n.toFixed(2)}, ${r.m.toFixed(1)} | ${r.fitted.toFixed(3)} | ${r.g1.toFixed(2)}, ${r.g2.toFixed(2)} | ${r.pr.map(v => v[0].toFixed(0)).join(', ')}, ${(r.worst * 100).toFixed(0)} % | ${r.sv.toFixed(2)}, ${r.tt.toFixed(2)} | ${ok(r) ? 'yes' : 'no'}`);
       FIT.n = keepN; FIT.m = keepM;
     }
-    H2FORM = DEFAULT_FORM; HYD_S = 0.35;
+    H2FORM = DEFAULT_FORM; HYD_S = 0.35; Object.assign(FIT, fit0);
     {
       // K0.4, a cover by function. Gualda 1996, Table 5 (READ): after one hour of coking on a residue in a closed batch, toluene hydrogenation
       // keeps 0.31 to 0.09 of its rate (0.07 after 6 h of a continuous run), thiophene desulfurisation 0.65 to 0.79, cyclohexane isomerisation
@@ -520,7 +521,7 @@ const FAST = 0.75, TAUSLOW = 60;
 // Ancheyta's asphaltene points); it is laid down where the asphaltene converted. The asphaltenes' share of a feed's metals follows the
 // feed: ENRICH a / (ENRICH a + r), a and r the mass shares of asphaltenes and resins (FIT; a third of the metals in the clusters is READ on one feed, Pham 2025;
 // life). ENRICH is a FIT on that pilot's vanadium points; free nickel reacts R_NI times as fast as free vanadium, a FIT on its nickel points
-// (0.05; READ: vanadium 3 to 5 times more reactive, Sato as cited by Tamm: the fit is four to seven times under that); free vanadium's
+// (0.06; READ: vanadium 3 to 5 times more reactive, Sato as cited by Tamm: the fit is four to seven times under that); free vanadium's
 // constant is a FIT on the one measured life (check 3). LAW_KM, LAW_ENRICH and LAW_RNI pin them for a quick run.
 let ENRICH = +(process.env.LAW_ENRICH || 1.26), R_NI = +(process.env.LAW_RNI || 0.05), KA0 = 1e-3, E_A = 150e3;
 const GATE = process.env.LAW_GATE !== '0'; // LAW_GATE=0, a test: the asphaltene metals on the free metals' constant (the form before K0.3)
@@ -974,7 +975,7 @@ console.log('\n== check 4: Stangeland\'s kernel on the twelve cuts; hydrogen tak
   }
   const f = feed('medium_crude', 8, 9), s = mix(f, f.sulfur), nN = mix(f, f.nitrogen);
   console.log(` K0.5, nitrogen on the acid function, 1 / (1 + K N) with K = 0.6 per mg/kg of organic nitrogen (FIT on READ, Kobayashi 2007, Fig. 5): ${[0.5, 2, 8, 16].map(n => (1 / (1 + 0.6 * n)).toFixed(2)).join(', ')} of the rate at 0.5, 2, 8, 16 mg/kg (read 0.63, 0.46, 0.22, 0.09); ammonia's nitrogen counts a tenth (READ there: adsorption constants 0.048 against 0.51 per kPa)`);
-  console.log(` the medium crude's vacuum gas oil: sulfur (${(s * 100).toFixed(2)} wt%) at 4 H2 per S: ${(s / 0.032065 * 4 * 0.002016 * 100).toFixed(2)} wt%; nitrogen (${(nN * 1e6).toFixed(0)} mg/kg) at 6 H2 per N: ${(nN / 0.014007 * 6 * 0.002016 * 100).toFixed(3)} wt%`);
+  console.log(` the medium crude's vacuum gas oil: sulfur (${(s * 100).toFixed(2)} wt%) at 4 H2 per S, an upper estimate (the law gives 3.0 to 3.4 on a diesel): ${(s / 0.032065 * 4 * 0.002016 * 100).toFixed(2)} wt%; nitrogen (${(nN * 1e6).toFixed(0)} mg/kg) at 6 H2 per N: ${(nN / 0.014007 * 6 * 0.002016 * 100).toFixed(3)} wt%`);
 }
 
 // ---------- check 5: one catalyst design at four particle sizes (the design trade the player sees) ----------
@@ -1039,7 +1040,7 @@ console.log('\n== check 7: composition. A gamma alumina of 0.75 cm3/g and 10 nm 
     console.log(`   Rinaldi 2010 (READ): 30 wt% MoO3 on 180 m2/g and 1.26 cm3/g: finished ${t0.S.toFixed(0)} m2/g and ${t0.Vp.toFixed(2)} cm3/g by the law, 116 and 0.72 measured`);
     console.log(`   the same with 7.6 wt% CoO (layer ${(a.theta * 100).toFixed(0)} % full), citric acid over none: on dibenzothiophene ${(b.sites * F(b) / (a.sites * F(a))).toFixed(1)}, measured 2.5; on a hydrogenation-route reaction ${(b.sites * b.fn.hyd / (a.sites * a.fn.hyd)).toFixed(1)}, not measured there (3 per site is the largest read; the limit of K0.8 is 2.5 +/- 0.5)`);
   }
-  console.log(' (g) read recipes on the diesel at 6 MPa, LHSV 1.67 (the plant anchor: 8 to 14 mg/kg at 335 to 355 C; its catalyst is not stated; nitrogen does not slow the sulfur law yet).');
+  console.log(' (g) read recipes on the diesel at 6 MPa, LHSV 1.67 (the plant anchor: 8 to 14 mg/kg at 335 to 355 C; its catalyst is not stated; the sulfur law has no nitrogen term, a stated fit).');
   console.log('     The patent\'s preparation was not read: its two recipes run both ways.');
   for (const [name, sp, ox, more] of [
     ['nickel-molybdenum of 1994 (Ma)', { Vp: 0.679, dpore: 4000 * 0.679 / 333, macro: 0 }, { MoO3: 0.149, prom: 0.031 }, {}],

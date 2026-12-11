@@ -10,26 +10,29 @@ The law check of batch `2026-12-11-catalyst-trickle-bed` (`documentation/2026-12
 
 ## How to run
 
-From the worktree root (about six minutes; check 3 runs some sixty catalyst lives):
+From the worktree root (about eight minutes; check 3 runs some sixty catalyst lives and fits the metals' constants on them):
 
 ```bash
 node tools/catalyst-law/law.mjs
 ```
 
+`node tools/catalyst-law/law.mjs --fixture` is the same whole run (about eight minutes); at its end it writes `tools/catalyst-law/catalyst-law.json`, the constants and cases the build's tests compare with, and checks that every number in it is finite.
+
 It prints, in this order:
 
-1. Calibration 1: the sulfur classes' constants from Ma's batch constants, with the energies and the hydrogen sulfide constant his rows give, and the rate kept when hydrogen sulfide is added, by compound.
-2. Check 1: Korsten and Hoffmann's pilot points, with nothing fitted; then other forms of the hydrogen and hydrogen sulfide terms scored on the same sixteen points (the law is the first row; the others are tests), with the gas rate's effect of each form.
+1. Calibration 1: the sulfur classes' constants from Ma's batch constants, with the energies and the hydrogen sulfide constant his rows give, the promoter's lift by class, and the rate kept when hydrogen sulfide is added, by compound.
+2. Check 1: Korsten and Hoffmann's pilot points; then other forms of the hydrogen and hydrogen sulfide terms scored on the same sixteen points (the law is the first row; the others are tests), with the gas rate's effect of each form; the fit of the law's two powers (K0.1); the pilot with the hydrogenation function at a share of its fresh value (K0.4).
 3. Check 2: diesel desulfurisation depth against an industrial anchor, with two, three and four sulfur classes.
-4. Calibration 2: the bound sulfur of a residue on Alvarez and Ancheyta's points.
-5. Calibration 3: the coke level on eleven measured levels (six papers): the forms of the catalyst term by fit, the temperature term, and the reads that are not in the fit (pressure series, the support alone, feeds without asphaltenes).
-6. Check 3 (it also prints the model against measured ageing, Tamm 1981 and Dautzenberg 1978, with nothing fitted on it): catalyst life: Newson's cases (three numbers fitted at the start of a run, the metals' free share on the one measured life; his one-lump picture beside it), four designs on the heavy crude's vacuum residue, the order's sensitivity to the metals' carriers, and coke level and life against hydrogen.
-7. Check 4: Stangeland's hydrocracking kernel on the twelve cuts, once through and as Mohanty's plant with recycle; hydrogen taken from the cuts' formulas; (c) the kernel's parameters fitted on read product splits of three acid supports.
-8. Check 5: particle size against effectiveness and pressure drop.
-9. Check 6: pilot against commercial bed heights at one space velocity: mass fluxes, pressure drop, liquid saturation, wetting.
-10. Check 7: composition (`CATALYST_COMPOSITION_PLAN.md`): sweeps of loading, promoter ratio, metal pair, preparation, phosphorus and the support's pore diameter, and read recipes against the diesel anchor.
+4. Check 2b: the hydrogen a diesel takes (sulfur by route, nitrogen, saturation's capacity, equilibrium and rate) and its adiabatic rise against a plant's bed.
+5. Calibration 2: the bound sulfur of a residue on Alvarez and Ancheyta's points (the capacity by fit), asphaltene conversion on their asphaltene points, and the bed cut in two against the bed in one piece (K0.7).
+6. Calibration 3: the coke level on eleven measured levels (six papers): the forms of the catalyst term by fit, the temperature term, and the reads that are not in the fit (pressure series, the support alone, feeds without asphaltenes, a vacuum gas oil against a read level).
+7. Check 3 (it also prints the model against measured ageing, Tamm 1981 and Dautzenberg 1978, with nothing fitted on it): catalyst life: Newson's cases (the start fitted on his numbers; the enrichment and free nickel's factor on the pilot's metals, free vanadium's constant on the one measured life; his one-lump picture beside it), the runs at one product sulfur, the pilot's nickel and vanadium, four designs on the heavy crude's vacuum residue, the order's sensitivity to the metals' carriers, and coke level and life against hydrogen.
+8. Check 4: Stangeland's hydrocracking kernel on the twelve cuts, once through and as Mohanty's plant with recycle; hydrogen taken from the cuts' formulas; (c) the kernel's parameters fitted on read product splits of three acid supports; nitrogen on the acid function (K0.5).
+9. Check 5: particle size against effectiveness and pressure drop.
+10. Check 6: pilot against commercial bed heights at one space velocity: mass fluxes, pressure drop, liquid saturation, wetting.
+11. Check 7: composition (`CATALYST_COMPOSITION_PLAN.md`): sweeps of loading, promoter ratio, metal pair, preparation, phosphorus and the support's pore diameter, and read recipes against the diesel anchor.
 
-A quick run of the sulfur law only (calibration 1, checks 1 and 2; under a minute): `LAW_STOP=2 node tools/catalyst-law/law.mjs`; `LAW_STOP=3` ends after the coke level's calibration. `COKE_SURFACE` and `COKE_HYD` run the whole check on another power of the surface and strength of the hydrogenation term (0.5 and 0.6 by default); `COKE_MATSUSHITA=used` reads that paper's carbon as wt% of the used catalyst. A whole run on another form of the hydrogen and hydrogen sulfide terms: `LAW_FORM=earlier node tools/catalyst-law/law.mjs` (the law before the plan's T13; `ratio45`, `ratio10`, `blend`, `route`, `froment` are the other tests).
+A quick run of the sulfur law only (calibration 1, checks 1, 2 and 2b; under a minute): `LAW_STOP=2 node tools/catalyst-law/law.mjs` (`LAW_STOP=2b` ends at the same place); `LAW_STOP=3` ends after the coke level's calibration; `LAW_STOP=3a` ends check 3 after the runs at one product sulfur and the plant's case. `LAW_KM`, `LAW_ENRICH` and `LAW_RNI` pin free vanadium's constant, the enrichment and free nickel's factor in place of their fits in check 3, for a quicker run. `LAW_GATE=0` is a test: the asphaltene metals on the free metals' constant (the form before K0.3). `LAW_BOUND=share` is the bound sulfur's rule before the capacity: four times the resins' and asphaltenes' mass share of the cut's sulfur. `LAW_N` and `LAW_M` set the two powers of the test form `fit` (`LAW_FORM=fit`), on the dissolved hydrogen and on the hydrogen ratio (0.45 and 0.2 by default); check 1 moves them for its own rows and puts the pins back after them. `COKE_SURFACE` and `COKE_HYD` run the whole check on another power of the surface and strength of the hydrogenation term (0.5 and 0.6 by default); `COKE_MATSUSHITA=used` reads that paper's carbon as wt% of the used catalyst. A whole run on another form of the hydrogen and hydrogen sulfide terms: `LAW_FORM=earlier node tools/catalyst-law/law.mjs` (the law before the plan's T13; `ratio45`, `ratio10`, `blend`, `route`, `froment` are the other tests).
 
 It throws if a kernel's shares do not sum to one or one of them is negative, if the products' mass is not the feed's plus the hydrogen, if deposit and coke exceed a pellet's pore volume, or if the fit on Newson's start does not close.
 
@@ -42,3 +45,4 @@ It throws if a kernel's shares do not sum to one or one of them is negative, if 
 - 2026-12-11: the form in dissolved-concentration terms (`conc`) after the owner's remark on hydrogen solubility; `LAW_FORM` and `LAW_ORDER` for a whole run on a test form.
 - 2026-12-11: the owner's decisions. The sulfur law is now the form in dissolved-concentration terms (order 0.25 in dissolved hydrogen, hydrogen sulfide on its ratio to hydrogen); the earlier form is the test `earlier`. The coke level falls with the dissolved hydrogen and rises with temperature (check 3d).
 - 2026-12-12: calibration 3, the coke level on eleven measured levels (Richardson 1996, Gualda 1996, Matsushita 2004 in Fuel 83, 1669, Marafi 2001): per mass with the square root of the surface, a hydrogenation term and a feed term that saturates in the asphaltenes; check 3d prints Richardson's fitted curve beside the power law. The life model's sulfur sites are lost under the metals' deposit in the whole pellet.
+- 2026-12-12: package K0, the reference run (review revision 6). The sulfur law's two powers fitted (0.45 and 0.2), route shares and the promoter by route, hydrogen per sulfur atom by route, check 2b (saturation and the adiabatic rise), type II layers on the direct route only, the life law at one product sulfur with four metal classes and asphaltene conversion, the bound sulfur as a capacity, nitrogen on the acid function; the switches above and `--fixture`, which writes `catalyst-law.json`.
