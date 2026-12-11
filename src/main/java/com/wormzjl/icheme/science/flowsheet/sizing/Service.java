@@ -91,9 +91,9 @@ public enum Service {
             if (state.dense()) return SUCTION_COLD;
             // The suction's edge as the world's pump reads it and the pump's own sizing does (PumpSizing.Load): the larger of the
             // condensables' vapour pressure and the clean zone's edge E (batch 2026-12-10-test-world-utilities, D16). A permanent
-            // gas dissolved in the liquid counts only through E: the tower's basin water, saturated with air at 1 atm, read a
-            // bubble pressure of 1.026 bar over its own 1.013 and sized its suction as boiling; it boils at 3.2 kPa and sheds the
-            // clean zone's vapour share only at 0.71 bar. A drum's liquid saturated with its light ends sheds it close under its
+            // gas dissolved in the liquid counts only through E: water saturated with nitrogen at 1 atm and 298.15 K reads a
+            // bubble pressure of 1.026 bar over its own 1.013, which the bubble-pressure rule sized as boiling; it boils at 3.2 kPa
+            // and sheds the clean zone's vapour share only at 0.71 bar. A drum's liquid saturated with its light ends sheds it close under its
             // bubble pressure (a crude at 400 K: 4.17 bar against 4.34): a boiling suction as before.
             var x = stream.amountsView();
             double edge = com.wormzjl.icheme.science.fluid.network.ReleasePressure.limit(thermo.vapourPressure(stream.temperature(), stream.pressure(), x),

@@ -24,12 +24,17 @@ cools its own condenser water. Branch `claude/trusting-khayyam-82d58c`, from 0.4
   - D17: a save replayed the desalter's brine port past a cycle that had not run, and minted water
     (`replayThrough` on the desalter and the boiler cuts). A load did the same before the ports stood
     (`PhysicalRegistry.load` no longer materialises: open to veto).
-- Explained, not this batch's: the world's condenser at 33.3 MW against the sized sheet's 25.95 MW, and its hotter
-  bottoms. The world's heater coil outlet stands near the column's pressure; the sheet's stands at 12.95 bar (item 4).
+- Not this batch's (item 4): the world's condenser at 33.3 MW against the sized sheet's 25.95 MW, and its hotter bottoms.
+  Measured: the world's charge takes about 7 MW more heat to the same 638 K coil outlet. Read: the charge path is
+  unchanged by WP2. Candidate, inferred and not read: the world's coil outlet stands near the column's pressure, and the
+  sheet's at 12.95 bar.
 - Recorded, no change (D15, option A, open to veto): the circulation pump's `CAVITATION` reading at σ = 3.71, under
   the inception threshold 4. A flooded suction would need 0.64 m more head.
 - The 15-minute run on the final code (`74a905f8c`) passed: 30 of 30 reports steady, the steam valve at 5.958 kg/s,
-  both drums at 1 020.0 kPa with steam equal to feed, no `OVERDRAWN` at the stop. `review-control-yard` passed (15 of 15).
+  both drums at 1 020.0 kPa with steam equal to feed, no `OVERDRAWN` at the stop (one run: 0 lines against 15 before;
+  the overdraw depends on timing, and `KettleSteamTest` holds the mechanism). `review-control-yard` passed (15 of 15).
+  No run here loaded a saved world through `FluidWorldAuthority`: the load change stands on the harness's save-and-load
+  tests and on a read of the loader between `registry.load()` and the ports' installation.
 
 ## Probes (plan section 3, "Probes")
 
