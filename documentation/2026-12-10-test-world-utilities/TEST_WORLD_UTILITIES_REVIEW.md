@@ -11,14 +11,18 @@ cools its own condenser water. Branch `claude/trusting-khayyam-82d58c`, from 0.4
   - An induced-draft tower, a circulation pump in `REGULATE_FLOW` and a closed loop through the condenser's tubes.
   - The start's step `UTILITIES` between `CHECK` and `DRIVE`.
 - `Options.REVIEW` and every other plant keep their generators.
-- RESULTS-PENDING: the two review GameTests, after WP1's merge.
+- The 15-minute run (`review-operation -PreviewHold=18000`) passed: 30 reports of 30 steady, the column on a solved
+  table at every report, both boilers at their set, the basin at its level, the circulation 0.3 % over its design and
+  the fill's outlet at 298.15 K, no island held. `review-control-yard` passed (15 of 15).
+- Fixed on the way, both older than this batch: a fuel boiler's fuel nozzle faced its own head ring from 3.2 m (D12),
+  and a pipe before a cooling tower's makeup or blowdown nozzle was never drawn joined.
 
 ## Probes (plan section 3, "Probes")
 
 1. **The column's check with the condenser on a loop: passes, by reading.** `AssemblyReport.complete()` is "no misplaced
    and no missing slot". A member's utility side is only reported as `PortState.UTILITY` (`AssemblyMatcher`, about line
    656), for the client's assembly tool. Nothing in `complete()` reads what a utility port connects to. The review run
-   confirms it: RESULTS-PENDING (`step=CHECK` reached).
+   confirms it: `step=check reached t=313`.
 2. **Steam on the world's package: passes, by reading and a stored result.**
    - The `shell-boiler` GameTest passed on the boiler revision's merged tree (`b2dbd5e46`). It booked 31.9 to 34.8 mol of
      steam at the line's far void. It fails on a held island.
@@ -241,25 +245,147 @@ The test fails at the end if any report was off steady, naming the first. Unset 
 (`HOLD_PRESSURE`, `HOLD_LEVEL`, `HOLD_FLOW`, `HOLD_TEMPERATURE`) are my choice. The option stays: it is the batch's
 acceptance run and a tool for later batches.
 
-## Start
+## The 15-minute run
 
-RESULTS-PENDING: the `column_test_world step=… reached t=… ticks=…` lines against the last run (2026-12-09: check
-t=22, drive t=100, fuel t=300, fill t=5212, warm t=5412), and the time to first steam.
+`./gradlew runReviewWorldServer -PreviewBatch=review-operation -PreviewHold=18000 --max-workers 4` on `27164dec6`, one
+run, 2026-12-11. All 15 tests of the batch passed. `aCrudeColumnRuns` held 30 reports of 600 ticks after DONE (18 000
+ticks: 15 min of play, 60 min of process time at the time factor 4). Every report was `steady=true`, with `misses=[]`
+and `held_islands=0`. The column read `RUNNING`, `solved_table=true`, `alpha=1.000`, rule A off and not refused at every
+report. Its four conditions are `ADVISORY`: the engine's notes on its data (reconstructed petroleum properties, the heavy
+residue's estimate, the Cp fit, the PR78 coefficient), not on the process.
 
-## Boilers at UTILITIES
+### Start
 
-RESULTS-PENDING: pressure, level, steam, feed, blowdown, firing, fuel, alarms. What the column's steam valve passes before
-the start.
+| Step | This run, t (ticks in the step) | Last run, 2026-12-09 (the dev world, `run/logs/latest.log`), t |
+|---|---|---|
+| valves | 292 | 1 |
+| settle | 312 (20) | 21 |
+| check | 313 (1) | 22 |
+| utilities | 4 901 (1 453) | none |
+| drive | 4 902 (1) | 100 |
+| fuel | 4 903 (1) | 300 |
+| fill | 10 377 (101) | 5 212 |
+| warm | 10 577 (200) | 5 412 |
+| done | 11 178 | 5 713 |
 
-## Tower loop
+- The plant's build takes 292 ticks before the valves (the boilers' and the tower's registration and the longer lines).
+- UTILITIES takes 4 588 online ticks: the basin's fill, the boilers' fill and their heat-up to the delivery.
+- From the fuel step to DONE: 6 275 ticks, against 5 413 in the last run.
 
-RESULTS-PENDING: the basin's level, makeup, blowdown, TDS and fan share. The condenser water's flow and return
-temperature.
+**Time to first steam:** the boilers' first cycle with steam is at t=4 901, at the delivery (500 kPa, 425.02 K), 4 588
+ticks after the check (229 s of play, 918 s of process time).
 
-## Column
+### Boilers at UTILITIES
 
-RESULTS-PENDING: the column's report lines against the last run. The saturated steam's effect on the bottoms (the plan:
-1.4 MW less into the sump than the generator's superheated steam).
+| t | B-101 kPa, liquid m³ | B-102 kPa, liquid m³ | firing kW (each) | what happens |
+|---|---|---|---|---|
+| 914 | 119.6, 15.57 | 120.2, 18.69 | 0 | the fill: 148.9 kg/s each, no cap (WP1); `LEVEL_LOW` and `BOIL_DRY` while under the low-low |
+| 1 514 | 127.8, 32.51 | 134.0, 33.26 | 9 442 | at the level (33.94 m³), the burners at their rating |
+| 4 514 | 447.3, 35.04 | 463.9, 35.09 | 9 442 | the heat-up |
+| 4 901 | 500.0, 35.09 | 500.0, 35.09 | 9 442 | at the delivery: UTILITIES ready, no alarm |
+
+The heat-up checks against the drums: about 32 t of water from 379.8 to 425.0 K takes 6.1 GJ, 650 s at 9.44 MW. The run
+took 3 387 ticks, 677 s of process time.
+
+### Tower loop
+
+- The basin filled from t=314 at up to 684 kg/s on the 0.2 m makeup line (21.8 m/s). The makeup's plan stood at
+  10 555 kg/s in the first cycle: the plan has no cap (WP1), and the line sets the flow.
+- The circulation pump started at 90 % of the basin's level (t=3 314). The basin stood at its level from t=3 914.
+- Over the hold, the circulation ran 725.8 to 726.2 kg/s against 723.8. The spray returned at 308.06 to 308.98 K, and the
+  fill's outlet stayed at 298.15 K with the fans at 0.79 to 0.84 of their power.
+- The tower's duty, 30.6 to 33.4 MW, is the world's condenser duty: it booked 33.3 MW (solved 32.9 MW) at every report.
+  That is the world column's own condenser; the sheet's is 25.95 MW. The loop closes: 726 kg/s × 4.18 kJ/kg K × 10.83 K
+  = 32.9 MW.
+- The makeup, 11.0 to 12.1 kg/s, is the evaporation. The blowdown stays at 0: the basin's dissolved solids rise from
+  191.5 to 213.7 mg/kg, 0.75 mg/kg a report. At 12 kg/s of makeup carrying 220 mg/kg into 384 t, that is 0.0069 mg/kg
+  per second of process time, as measured. The blowdown's set lies hours of process time away.
+
+### Readings by report
+
+The boilers' column reads pressure, then the pressure's offset from the 1 020 kPa set, then the level's offset.
+
+| # | t | B-101 kPa / pressure / level | B-102 kPa / pressure / level | basin level | makeup kg/s | basin TDS mg/kg | fan share | circulation kg/s | return K | fill out K | tower duty MW |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | 11777 | 1021.6/0%/1% | 1008.0/-1%/3% | -0% | 11.01 | 191.5 | 0.791 | 725.8 | 308.06 | 298.15 | 30.61 |
+| 2 | 12376 | 1018.5/-0%/0% | 1007.4/-1%/2% | -0% | 11.24 | 192.2 | 0.801 | 725.9 | 308.27 | 298.15 | 31.19 |
+| 3 | 12975 | 1020.5/0%/0% | 1006.7/-1%/1% | -0% | 11.42 | 193.0 | 0.809 | 725.9 | 308.41 | 298.15 | 31.65 |
+| 4 | 13574 | 1020.6/0%/0% | 1006.5/-1%/0% | -0% | 11.57 | 193.7 | 0.816 | 726.0 | 308.53 | 298.15 | 32.02 |
+| 5 | 14173 | 1019.3/-0%/-0% | 1009.0/-1%/0% | -0% | 11.68 | 194.4 | 0.821 | 726.0 | 308.62 | 298.15 | 32.31 |
+| 6 | 14772 | 1019.3/-0%/-0% | 1009.6/-1%/0% | -0% | 11.77 | 195.2 | 0.825 | 726.1 | 308.70 | 298.15 | 32.54 |
+| 7 | 15371 | 1019.4/-0%/-0% | 1009.7/-1%/0% | -0% | 11.86 | 196.0 | 0.828 | 726.1 | 308.75 | 298.15 | 32.73 |
+| 8 | 15970 | 1019.4/-0%/-0% | 1009.7/-1%/0% | -0% | 11.91 | 196.7 | 0.831 | 726.1 | 308.80 | 298.15 | 32.88 |
+| 9 | 16569 | 1019.4/-0%/-0% | 1009.7/-1%/0% | -0% | 11.95 | 197.5 | 0.833 | 726.1 | 308.84 | 298.15 | 32.99 |
+| 10 | 17168 | 1019.4/-0%/-0% | 1009.7/-1%/0% | -0% | 11.99 | 198.3 | 0.835 | 726.2 | 308.87 | 298.15 | 33.09 |
+| 11 | 17767 | 1019.4/-0%/-0% | 1009.7/-1%/0% | -0% | 12.02 | 199.0 | 0.836 | 726.2 | 308.89 | 298.15 | 33.16 |
+| 12 | 18366 | 1019.4/-0%/-0% | 1009.7/-1%/0% | -0% | 12.03 | 199.8 | 0.837 | 726.2 | 308.91 | 298.15 | 33.22 |
+| 13 | 18965 | 1019.4/-0%/-0% | 1009.7/-1%/0% | -0% | 12.07 | 200.6 | 0.838 | 726.2 | 308.92 | 298.15 | 33.27 |
+| 14 | 19564 | 1019.4/-0%/-0% | 1009.7/-1%/0% | -0% | 12.07 | 201.3 | 0.838 | 726.2 | 308.94 | 298.15 | 33.30 |
+| 15 | 20163 | 1019.4/-0%/-0% | 1009.7/-1%/0% | -0% | 12.08 | 202.1 | 0.839 | 726.2 | 308.95 | 298.15 | 33.33 |
+| 16 | 20762 | 1019.4/-0%/-0% | 1009.7/-1%/0% | -0% | 12.08 | 202.9 | 0.839 | 726.2 | 308.95 | 298.15 | 33.36 |
+| 17 | 21361 | 1019.4/-0%/-0% | 1009.7/-1%/0% | -0% | 12.10 | 203.7 | 0.840 | 726.2 | 308.96 | 298.15 | 33.38 |
+| 18 | 21960 | 1019.4/-0%/-0% | 1009.7/-1%/0% | -0% | 12.11 | 204.4 | 0.840 | 726.2 | 308.96 | 298.15 | 33.39 |
+| 19 | 22559 | 1019.4/-0%/-0% | 1009.7/-1%/0% | -0% | 12.12 | 205.2 | 0.840 | 726.2 | 308.97 | 298.15 | 33.41 |
+| 20 | 23158 | 1019.4/-0%/-0% | 1009.7/-1%/0% | -0% | 12.12 | 206.0 | 0.840 | 726.2 | 308.97 | 298.15 | 33.41 |
+| 21 | 23757 | 1019.4/-0%/-0% | 1009.7/-1%/0% | -0% | 12.11 | 206.8 | 0.840 | 726.2 | 308.97 | 298.15 | 33.42 |
+| 22 | 24356 | 1019.4/-0%/-0% | 1009.7/-1%/0% | -0% | 12.13 | 207.5 | 0.841 | 726.2 | 308.98 | 298.15 | 33.43 |
+| 23 | 24955 | 1019.4/-0%/-0% | 1009.7/-1%/0% | -0% | 12.12 | 208.3 | 0.841 | 726.2 | 308.98 | 298.15 | 33.43 |
+| 24 | 25554 | 1019.4/-0%/-0% | 1009.7/-1%/0% | -0% | 12.13 | 209.1 | 0.841 | 726.2 | 308.98 | 298.15 | 33.44 |
+| 25 | 26153 | 1019.4/-0%/-0% | 1009.7/-1%/0% | -0% | 12.13 | 209.9 | 0.841 | 726.2 | 308.98 | 298.15 | 33.44 |
+| 26 | 26752 | 1019.4/-0%/-0% | 1009.7/-1%/0% | -0% | 12.12 | 210.6 | 0.841 | 726.2 | 308.98 | 298.15 | 33.44 |
+| 27 | 27351 | 1019.4/-0%/-0% | 1009.7/-1%/0% | -0% | 12.13 | 211.4 | 0.841 | 726.2 | 308.98 | 298.15 | 33.44 |
+| 28 | 27950 | 1019.4/-0%/-0% | 1009.7/-1%/0% | -0% | 12.13 | 212.2 | 0.841 | 726.2 | 308.98 | 298.15 | 33.45 |
+| 29 | 28549 | 1019.4/-0%/-0% | 1009.7/-1%/0% | -0% | 12.12 | 213.0 | 0.841 | 726.2 | 308.98 | 298.15 | 33.45 |
+| 30 | 29148 | 1019.4/-0%/-0% | 1009.7/-1%/0% | -0% | 12.13 | 213.7 | 0.841 | 726.2 | 308.98 | 298.15 | 33.45 |
+
+### The boilers' log lines
+
+The log's `steam_kg_s` and `feed_kg_s` are one cycle's, 20 s of process time, sampled at the same phase every report (600
+ticks are six cycles of 100). So B-102 reads 3.861 kg/s of steam and no feed for 25 reports while its level holds. The
+feed reaches the drum in uneven parts as the feed island books it. The averages close the balance. Hardness enters only
+with the feed (110 mg/kg), no blowdown runs, and the scale is counted. Over t=15 371 to 24 955:
+- B-101's hardness rose 1.54 mg/kg a report: 3.58 kg/s of feed.
+- B-102's rose 1.03 mg/kg a report: 2.38 kg/s of feed.
+
+Their sum, 5.96 kg/s, is the column's steam, 1 190.55 kmol/h = 5.958 kg/s. `Rig.held` reads the cycles' pressure and
+level, which move every cycle: the hardness and scale rise at every report, so the cycles ran through the hold.
+
+### Column
+
+- **Steam inlet:** the column's steam stream `STEAM0` enters at 417.5 K and 272.7 kPa: the boilers' saturated steam at the
+  delivery, 425.02 K, throttled by the column's valve. The sizing reads 417.45 K at 270.7 kPa. The last run took the
+  generator's 533.15 K at 5 bar. No reading of its column inlet is stored.
+- **First solves:** DONE at t=11 178 (last run 5 713). Every report from t=11 777 is on a solved table.
+- The bottoms leave at 569.6 K (`BOTTOMS0`). The sizing's run of the world sheet reads 559.49 K. No world reading of the
+  last run is stored to compare. On the bundled sample, the saturated steam leaves the bottoms 4.7 K colder (D9).
+- Condenser 33.3 MW booked; pumparounds 13.09, 21.01 and 13.24 MW; heaters 41.2 and 39.9 MW (convection and radiant).
+
+### Findings (no change made)
+
+- **The column's steam valve reads 3.972 kg/s**, exactly 2/3 of the 5.958 kg/s the column takes and the boilers feed on
+  average (measured). Read from `plant.world.view(valve).massFlow()`. The mechanism is not checked. A player reading that
+  valve would see 2/3 of its flow.
+- **`desalter status=OVERDRAWN … nozzle=BRINE`**, 15 lines, one per component, at the server's stop after the hold, none
+  during it. Each gave about 2.4 times what its account held; the clamp books the rest as the port's MINT record, so the
+  ledger stays exact. `review-control-yard`'s shorter run shows none at its stop. No stored run with a running column
+  exists to compare. The mechanism is not checked.
+- **The circulation pump reads `CAVITATION`** for the whole hold ("limit 159 887 Pa on this fluid"). The basin's water is
+  saturated with air, so its bubble pressure stands over the suction's. That is the same reading as the sheet's
+  `SUCTION_BOILING` on the cold water. The pump runs at its flow.
+- **B-102 sits 1 % under its set**, at 1 006.5 to 1 009.7 kPa, with its sampled firing at 0 to 3.7 MW. B-101 holds 1 018.5
+  to 1 021.6 kPa. The two drums share the 5.96 kg/s as 3.58 and 2.38 kg/s. Within the hold's 5 % bound.
+
+
+
+## Probes and run options
+
+- **`-PreviewHold=<ticks>`** (`ReviewBatch.HOLD`, `icheme.review.hold`, `build.gradle`'s `reviewWorldServer`) and
+  **`Rig.held`**: stay. They are the batch's acceptance run and a tool for later batches; unset, the gate runs as before.
+- **`PlantBuilder.why`**: stays. It is the blocked-line error's text.
+- **Scratch probes**, never committed, in `tmp/wp2-utilities/probe/`: `BoilerPortProbe` (a shell boiler's nozzle fronts by
+  size), `FrontProbe` (every designed shape's nozzle fronts, now `everyNozzleFacesACellOutsideItsUnit`), `TableProbe` and
+  `FuelLines` (the layout table's lines before and after D12), and the earlier `KettleProbe`, `SampleProbe` and
+  `RowProbe` (D9 and D11). Nothing under `src/` holds a probe.
 
 ## Choices taken
 
@@ -298,10 +424,41 @@ RESULTS-PENDING: the column's report lines against the last run. The saturated s
 - `affected.mjs select --since f6b305ab7`: `test` 23 of 809 classes, `equipmentGates` 1 of 48, no `FULL` line. 24
   classes, 131 tests, 0 failures, 0 errors. Run at 21:32 on 2026-12-10 on the tree committed as `737b9bdde` 40 s
   later. The worktree was reused from an older session: `build/test-results` holds only these 24 files, all from this run.
-- RESULTS-PENDING: `review-operation` and `review-control-yard`, one run each after WP1's merge.
+- After D9 and D11 (`76d5c020f`): `select --since 737b9bdde..76d5c020f`, 684 picks, no `FULL`. The two failures it found
+  (`sizeAllAppliesTheProposalAndRatesIt`, `h101TakesACabin`) were re-pinned in `0e5c4c1d2`, and `CrudeUnitSampleTest`
+  passed whole (42 of 42, its left-out methods included).
+- After D12 and the drawn joins (`27164dec6`), on the final code: `select --since 7f50f2e2f`, 907 picks (LanguageFilesTest
+  and UnitTextTest left for the translation commit), no `FULL`.
+  - `test`: 581 classes, 3 741 tests, 1 failure: `SimulatorColumnsTest.everyDoorFitsAtEveryWidthInChinese`, which waits
+    for the translation commit.
+  - `holdGates`: 16 classes, 104 tests, 0 failures. `equipmentGates`: 44 classes, 400 tests, 0 failures.
+  - `select` reports the hold-fuzz campaign due (`PhysicalFluidTopology` changed): left to the final lane.
+- Left-out methods run by name, as D12 and the drawn joins touch them:
+  - Passed: `RenderDetailTest.aCoarseClientKeepsEveryServersLayoutPortsAndCollision`,
+    `ShapeRasterizerTest.everyPieceStaysInsideItsCellAndFacesOutwards`, `ShapeRasterizerTest.solidMatchesTheFacetedVolume`,
+    `DrumReservoirTest.pipesJoinADrumOnlyAtItsNozzlesWithTheirDeclaredPorts`, and
+    `ColumnSuspensionTest.aRunningColumnsPortSplitsTheLineAndAStopJoinsItAgainWithEveryVesselAsItWas` (a running column's
+    port keeps its drawing).
+  - `ProcessUnitTest.everyNozzleNeckAtItsLargestStandsClear` fails on STIRRED_REACTOR 3.2 m (VAPOUR_OUTLET) and
+    GRATE_BOILER 6.5 to 10.5 m (FEEDWATER). It lists every failure, and no shell boiler is among them.
+  - `ProcessUnitTest.everyNozzleLeavesAFreeBlockForItsPipe` fails on a 1 400 kW MOTOR ("max axis 0: 2") and stops there,
+    before the shell boilers. A probe ran its checks on every shell boiler size, heater and heading (168 shapes): none
+    fails.
+  - Neither failing kind's build calls `ShellBoilerDesign` (read), so both failures are older than D12. No run on the
+    tree before D12 confirms it. The free-block test's pipe-block check is what `everyNozzleFacesACellOutsideItsUnit`
+    keeps in the lane for every kind.
+- The drawings of `SHELL_BOILER_LARGEST_FUEL` and `SHELL_BOILER_FUEL_VALVES` (`tools/equipment-drawings/update.ps1 -Only`,
+  at `27164dec6`): the fuel train leaves the burner's −x flank and its flange stands past the shell's −x face; nothing
+  clips.
+- `review-operation` with the hold and `review-control-yard`: one run each on `27164dec6`, both 15 of 15 passed. The runs
+  before them stopped at the build (D12) and at the settle step (the drawn joins): each was read from its log.
 
 ## Follow-ups
 
 - `steam-generation.md`: remove the stale trap on steam lines on `icheme:refinery`.
 - The plan's package id: `icheme:refinery`, not `icheme:tjl20_methane`.
 - In-game look of the boilers, the tower and the loop: not seen in a client.
+- The column's steam valve reads 2/3 of the flow it passes (findings above): a diagnosis of `view(valve).massFlow()` on a
+  running column's steam station.
+- The desalter's BRINE overdraw at the server's stop after a long run: a diagnosis, from a held run's stop.
+- `select` reports the hold-fuzz campaign due (`PhysicalFluidTopology` changed): the final lane's.
