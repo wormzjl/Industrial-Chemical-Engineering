@@ -151,7 +151,7 @@ limited").
   before the start). On `d5c7c89ec` the 15-minute run passed in one run (30 of 30, no refusal, σ 5.56) and the control yard
   passed.
 - 2026-12-11: merge prep (Opus medium, worktree `agitated-rhodes-a430ea`), tutorial: no change. No Field Guide step names a fill rate, `LEVEL_LOW`, the tower tile's ports or Circulation, or where the boiler's fuel nozzle stands beyond "fuel nozzle on its flank", still true; the Steam chapter's towers step (makeup to the Water nozzle, blowdown to a drain, both run themselves) stays true without the cap. The `contents` card reads `crude_contents.json`, re-recorded by WP2 (`392befd79`) on the new example (bottom corrosion 0.401 to 0.353 mm/y), so it shows the new number with no line changed.
-- 2026-12-11: merge prep, code guide (`e69133f1d`): 15 chapters checked against the branch's code and their snapshots set (steam generation, cooling towers, simulator units and sizing, equipment designs, verification and verification tests, the README's testworld row and module counts, runtime registry, engine and units, fluid step and laws, simulator screen, wired control). The stale steam-line trap on `icheme:refinery` is removed. `FORMATS.md` needs no change (the tower's `flow` is a door parameter, the layout revision no format row).
+- 2026-12-11: merge prep, code guide (`e69133f1d`, follow-up `d4b70d94c`): 15 chapters checked against the branch's code and their snapshots set (steam generation, cooling towers, simulator units and sizing, equipment designs, verification and verification tests, the README's testworld row and module counts, runtime registry, engine and units, fluid step and laws, simulator screen, wired control). The stale steam-line trap on `icheme:refinery` is removed. `FORMATS.md` needs no change (the tower's `flow` is a door parameter, the layout revision no format row).
 - 2026-12-11: merge prep, translation commit (`032482f68`): `port.makeup`, `door.tower.circulation` added and `column.steam_low` rewritten in zh_cn, fr_fr, es_es and ja_jp; `check.js` OK and no key missing in each. Older `english_changed` entries that `stale-translations.js` lists (zh 44, ja 17, fr 7, es 1) are from earlier batches and were left alone.
 - 2026-12-11: merge prep, tooling cleanup (`aee4a2ebd`): `main-reach.pl` names no class of this batch; no test-only code in `src/main`; `tools/crude-unit-sample` kept (live), no folder removed; `tools/heat-gui-renders` unchanged against main.
 - 2026-12-11: merge prep, CHANGELOG `[0.43.0] - 2026-12-11` and `mod_version=0.43.0` (`aaec0176d`).
@@ -162,7 +162,7 @@ limited").
 - Tutorial: no change (history, 2026-12-11): nothing a Field Guide step states moved; the `contents` card reads its re-recorded numbers.
 - Code guide: `steam-generation.md`, `cooling-towers.md`, `simulator-units.md`, `simulator-sizing.md`, `equipment-designs.md`,
   `verification.md`, `verification-tests.md`, `README.md`, `runtime-registry.md`, `runtime-engine.md`, `runtime-units.md`,
-  `fluid-step.md`, `fluid-laws.md`, `simulator-screen.md`, `wired-control-power.md` (`e69133f1d`).
+  `fluid-step.md`, `fluid-laws.md`, `simulator-screen.md`, `wired-control-power.md` (`e69133f1d`, follow-up `d4b70d94c`).
 - Translation commit: `032482f68` (three keys, four languages).
 - Tooling cleanup: nothing to move or remove (`aee4a2ebd`); `ReviewBatch.HOLD`, `Rig.held` and `PlantBuilder.why` stay.
 - Version: 0.43.0 (`aaec0176d`). Final lane: pending.
