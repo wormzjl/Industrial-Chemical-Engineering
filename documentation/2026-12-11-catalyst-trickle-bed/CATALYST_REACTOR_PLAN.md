@@ -237,9 +237,9 @@ Settled by the fetched papers (review, revision 2): the sulfur classes' absolute
 | Law | State after the papers | Settled by |
 |---|---|---|
 | Hydrogen order above 10 MPa | With 0.45 the equilibrium form gains nothing from 10 to 20 MPa; Korsten and Hoffmann measure 480 to 300 mg/kg (review check 1). The owner's 20 MPa makes this matter | K0: the order fitted on their pressure points (near 0.7, derived), Ma's constants converted again with it, checks 1 and 2 run again |
-| Type II factor | Read: 1.5 and 3 per site and 1.6 layers (Hensen; checked on Rinaldi). Read modern recipes reach 10 mg/kg at 331 and 343 °C against the plant's 335 to 355 °C | Settled as a read, with the next row open |
+| Type II factor | Read per site: 1.5 on the direct route, 3 on hydrogenation (Hensen). The cap of 1.6 layers is a fit on Rinaldi's 2.5 (composition plan 3.2, 3.6; check 7g runs read recipes against the plant) | K0: the hydrogenation side above one layer, and the next row |
 | Nitrogen on the sulfur reactions | Read (adsorption constants; cobalt loses more than nickel); not in the law. It works against the row above | K0: a term on the hydrogenation function |
-| Route shares, and hydrogen sulfide by route | Fits inside a wide bracket of reads (composition plan 3.4) | K0, with Vanrysselberghe and Froment 1996 and Egorova and Prins 2004 if fetched |
+| Route shares, and hydrogen sulfide by route | Fits inside a wide bracket of reads (composition plan 3.4) | K0, with Vanrysselberghe and Froment 1996 if fetched |
 | The end of a run against measurements | The metals go as deep as measured (0.27 and 0.39 against 0.20 and 0.38). The sulfur activity outlives the metals' ten times where 23 measured runs end them together; a smaller particle gains 1.14 times where 1.7 was measured (review, check 3) | K0: the life law at one product sulfur with Dautzenberg's end, nickel and vanadium apart; the free share refitted |
 | The kernel by acid support | Fitted on three read splits inside the kernel's range: zeolite Y fits, amorphous and beta sit at its ends, 8 and 4 wt% off | K0: accept, or a second shape for the ends |
 | The sulfur classes' energy | One value, 95 kJ/mol; the reads span 62 to 104 | K0 |

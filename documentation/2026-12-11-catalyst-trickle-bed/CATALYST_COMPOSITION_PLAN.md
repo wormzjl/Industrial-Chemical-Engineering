@@ -14,9 +14,9 @@ Marks: **read** (seen on the paper, patent or page named), **derived** (arithmet
    - Pair: nickel-molybdenum 208, cobalt-molybdenum 379 mg/kg; their hydrogenation strength, which sets nitrogen removal, saturation and hydrogen use, is 1.2 and 0.6. Nickel-tungsten's is read on a zeolite catalyst only (2.4); no sulfur comparison was read for it.
    - Preparation: chelated in place of standard leaves 10 mg/kg in place of 208.
    - Phosphorus on a standard catalyst: 2 and 4 wt% P2O5 leave 107 and 63 mg/kg; 6 wt% is past the best and leaves 80.
-   - Whole recipes as read: the nickel-molybdenum of 1994 reaches 10 mg/kg at 383 °C, a modern chelated nickel-molybdenum-phosphorus at 331 °C and its cobalt twin at 343 °C. A plant reports 8 to 14 mg/kg at 335 to 355 °C; its catalyst is not stated.
+   - Whole recipes as read: the nickel-molybdenum of 1994 reaches 10 mg/kg at 383 °C. A modern nickel-molybdenum-phosphorus reaches it at 360 °C if made standard and 331 °C if chelated, its cobalt twin at 374 and 343 °C; the patent's preparation was not read. A plant reports 8 to 14 mg/kg at 335 to 355 °C on a catalyst it does not state: between the two preparations.
    - Pore size of the support, at one pore volume: diesel does not care from 6 to 10 nm, then loses sites (14 nm: 237 mg/kg; 30 nm: 736). A residue wants 10 to 14 nm for its sulfur and at least 8 nm for its metals: 6 nm removes 26 % of the metals where 10 nm removes 99 %.
-   - Acid support: at 60 to 65 % conversion an amorphous silica-alumina gives 82 to 89 % middle distillate, 50 % zeolite Y 60 to 63 %, 50 % zeolite beta 33 to 41 %; the zeolites run 10 to 35 K lower.
+   - Acid support, read at 60 to 65 % conversion: an amorphous silica-alumina gives 89 % middle distillate, 50 % zeolite Y 63 %, 50 % zeolite beta 33 %; the zeolites run 10 to 35 K lower. The kernel gives 81, 62 and 40 %.
 4. **What rests on what.** The loading law, the layer capacity, the best promoter ratio, nickel against cobalt, the chelated factors, phosphorus, activity against zeolite share, the product splits and nitrogen on the acid sites are read numbers with a fit through them. The share of each sulfur class by route is a fit that the reads bracket widely. Boron, fluorine, supports other than alumina and the noble metals' level are fits on trends. Read but not yet in the law: nitrogen's inhibition of the sulfur reactions (section 9).
 5. **What the shop shows.** The player sets the six parts; the shop shows what follows before any catalyst is made: finished surface area, pore volume and pore diameter, how full the layer is, sites and the strength of each function against the reference, acid sites, bulk density, the sulfur needed to activate an item, and warnings (section 5).
 
@@ -69,8 +69,8 @@ The player picks a material and, inside what it allows, the texture: pore volume
 ### 3.2 Base metal and loading
 
 - **What is set:** molybdenum or tungsten, as wt% of oxide in the finished catalyst (MoO3 3 to 30, WO3 10 to 30).
-- **Law 1, the finished texture (mass and volume).** With `w` the oxides' share of the finished catalyst: surface `S = S_support (1 − w)`; pore volume `V = V_support (1 − w) − Σ w_k / ρ_k` (MoO3 4.69, WO3 7.16, NiO and CoO 6.6, P2O5 2.39 g/cm³, recalled); pore diameter `4000 V / S`. Checked on a read pair (Rinaldi 2010): 30 wt% MoO3 on 180 m²/g and 1.26 cm³/g gives 126 m²/g and 0.82 cm³/g by the law, and 112 and 0.71 with its 7.6 wt% of cobalt oxide; 116 and 0.72 measured.
-- **Law 2, the layer.** One layer is 4.2 atoms per nm² of the finished surface (read for molybdenum; taken for tungsten): 0.100 g MoO3 or 0.161 g WO3 per 100 m². Sites rise in proportion to the loading up to the cap and stay flat above it (read, Hensen: activity per molybdenum levels off at 10 to 14 wt% Mo). The cap is one layer for a standard preparation and 1.6 layers for a chelated one (derived: commercial diesel catalysts carry 5.2 to 6.8 Mo per nm² of carrier).
+- **Law 1, the finished texture (mass and volume).** With `w` the oxides' share of the finished catalyst: surface `S = S_support (1 − w)`; pore volume `V = V_support (1 − w) − Σ w_k / ρ_k` (MoO3 4.69, WO3 7.16, NiO and CoO 6.6, P2O5 2.39 g/cm³, recalled); pore diameter `4000 V / S`. Checked on a read pair (Rinaldi 2010): 30 wt% MoO3 on 180 m²/g and 1.26 cm³/g gives 126 m²/g and 0.82 cm³/g by the law; 116 and 0.72 measured (8 and 14 % off).
+- **Law 2, the layer.** One layer is 4.2 atoms per nm² of the finished surface (read for molybdenum; taken for tungsten): 0.100 g MoO3 or 0.161 g WO3 per 100 m². Sites rise in proportion to the loading up to the cap and stay flat above it (read, Hensen: activity per molybdenum levels off at 10 to 14 wt% Mo). The cap is one layer for a standard preparation and 1.6 layers for a chelated one. The 1.6 is a fit: with the per-site factor of 1.5 it gives the 2.5 times that citric acid brought on a catalyst at 2.7 layers. Commercial diesel catalysts carry 5.2 to 6.8 Mo per nm² of carrier, 1.2 to 1.6 layers (derived; their preparation was not read).
 - **What it costs.** Every wt% takes surface and pore volume (law 1): 30 wt% MoO3 with nickel leaves 190 m²/g and 0.40 cm³/g of a 300 m²/g, 0.75 cm³/g support. Molybdenum above the cap is paid for twice: it is idle and it fills pores.
 
 ### 3.3 Promoter
@@ -117,7 +117,7 @@ What follows for a player:
 | Preparation | Per site | Layer cap | Reads |
 |---|---|---|---|
 | Standard (impregnated, calcined: the type I phase) | direct 1, hydrogenation 1 | 1 layer | The 1994 catalysts |
-| Chelated (citric acid, NTA or a glycol; dried, not calcined: the type II phase) | direct 1.5, hydrogenation 3 | 1.6 layers | 1.5 times on thiophene and 3 times on toluene hydrogenation per molybdenum, on catalysts under one layer (Hensen). 2.5 times on dibenzothiophene on a catalyst at 2.7 layers (Rinaldi 2010): the model gives 2.5 there, 1.6 from the cap times 1.5 per site (check 7e) |
+| Chelated (citric acid, NTA or a glycol; dried, not calcined: the type II phase) | direct 1.5, hydrogenation 3 | 1.6 layers | 1.5 times on thiophene and 3 times on toluene hydrogenation per molybdenum, on catalysts of 6.2 and 9.6 wt% Mo, under one layer (Hensen). 2.5 times on dibenzothiophene on a cobalt catalyst of 20 wt% Mo, at 2.7 layers (Rinaldi 2010): the model gives 2.5 there, 1.6 from the cap times 1.5 per site (check 7e). That check covers the direct route only: on a hydrogenation-route reaction the model gives 4.8 there, above the largest read (3) |
 
 - Topsøe 2007 names what makes the phase (sulfiding at 600 °C, chelating agents, weakly binding supports) and gives no factor.
 - A burn returns a chelated catalyst to standard; the shop's rejuvenation restores it (over 90 % of fresh, read).
@@ -130,7 +130,7 @@ What follows for a player:
 - Sulfur: 50 mg/kg in the feed costs 0.5 wt% platinum on zeolite Y about 50 K, and the loss reverses (read, US 6,288,007). Platinum to palladium between 1:3 and 4:1 by weight is the tolerant range (read, US 10,227,539).
 - Balance with the acid sites: cracking is "ideal" (one cut per molecule, the most middle distillate) at 0.17 platinum atoms per acid site or more, and poor below 0.03 (read in an abstract, Alvarez 1996); the plateau starts near 0.02 (Mendes 2020: 0.7 wt% platinum on zeolite Y with 0.82 mmol/g of acid sites).
 - Against a sulfided pair (Mendes 2020, hexadecane): the sulfide needs about 1300 metal atoms per free acid site for the same balance, and reaches it only because ammonia leaves it 0.2 to 0.6 % of the acid sites. Its best isomer yield is 34 to 47 %, platinum's 50 %. In clean service only a noble metal balances a zeolite.
-- Their level on sulfur compounds was not read (Niquille-Röthlisberger and Prins 2006 would give it). Their records are built with the pairs'; the constants wait.
+- Their level on sulfur compounds was not read (by its title, Niquille-Röthlisberger and Prins 2006 measures it; not seen). Their records are built with the pairs'; the constants wait.
 
 ### 3.8 The acid part (hydrocracking)
 
@@ -144,12 +144,11 @@ What follows for a player:
   | Amorphous; 10 % zeolite in silica-alumina; 20 % zeolite on alumina | 412, 401, 399 °C | US 4,419,271 |
   | 50 % beta against 50 % zeolite Y, nickel-tungsten | 375 against 380.5 °C | US 5,853,566 |
   | Three amorphous nickel-tungsten catalysts with 0.13, 0.18, 0.43 kg of metal per kg of silica-alumina | 369, 378, 390 °C for 60 % conversion | Kobayashi 2007, read on the paper |
-
   | Zeolite share 40, 50, 70, 80 % | 0, −2.8, −5.0, −7.2 K | Ward 1993, Fig. 12 |
   | Amorphous against zeolite at one space velocity | +22 K | Ward 1993, Table 12 |
   | SiO2/Al2O3 of the zeolite 6.5, 9.1, 11.7; and 8.8, 11.3, 61.3 | 0, −5.6, −8.3 K; 399, 398, far above 416 °C | Ward 1993, Tables 22 and 26 |
 
-  With the cracking energy of 88 kJ/mol (2.5 % per K) the two share series give a rate that rises as the zeolite's share to the power 0.25 to 0.3 (derived): twice the zeolite is 1.2 times the rate. The unit cell shows no single trend in activity between 24.56 and 24.30 Å (one series loses 10 K, another gains 8 K, and a very siliceous zeolite is dead), so the model takes activity from the share alone and lets the unit cell act on selectivity and ageing. The last series of the table says the metals cover the acid support: twice the metal on the same silica-alumina loses 12 K.
+  With the cracking energy of 88 kJ/mol (2.5 % per K) the two share series give a rate that rises as the zeolite's share to the power 0.25 to 0.3 (derived): twice the zeolite is 1.2 times the rate. The unit cell shows no single trend in activity between 24.56 and 24.30 Å (one series loses 10 K, another gains 8 K, and a very siliceous zeolite is dead), so the model takes activity from the share alone and lets the unit cell act on selectivity and ageing. Kobayashi's series says the metals cover the acid support: twice the metal on the same silica-alumina loses 12 K.
 - **Selectivity.** Stangeland's kernel has a rate parameter `A` (1: light cuts crack slowly; 0: they crack on), a shape parameter `B` (1: small pieces are clipped off and the rest stays middle distillate; −2: molecules break in the middle) and a butane parameter `C`. The kernel is a distribution only for `B` from −2 to 1; outside it a cut's share turns negative, and the law check now refuses that. Fitted inside the range on read product splits of the converted oil (check 4c; the patents' cut points are not the cuts', so ±5 wt%):
 
   | Acid support | Read split: gas / naphtha / kerosene / gas oil | Fitted `A`, `B`, `C` | The kernel's split |
@@ -202,8 +201,8 @@ Presets of the shop, each a read composition. Oxides in wt% of the finished cata
 | Cobalt-molybdenum, 1994 | 14.9 MoO3, 4.4 CoO | Alumina; 268 m²/g, 0.53 cm³/g; four-leaf 1.3 mm | Ma 1994, Table 2 |
 | Nickel-molybdenum, 1994 (the kinetics' reference) | 14.9 MoO3, 3.1 NiO | Alumina; 273 m²/g, 0.52 cm³/g | The same |
 | Nickel-molybdenum-phosphorus, diesel | 11.9 MoO3, 2.8 NiO, 1.1 P2O5 | Alumina; 230 to 250 m²/g, 0.78 to 0.92 cm³/g; 1.3 mm trilobe | A commercial catalyst in an open paper (review section 7) |
-| Nickel-molybdenum-phosphorus, ultra-low sulfur, chelated | 23.0 to 27.7 MoO3, 4.4 to 5.0 NiO, 4.0 to 4.3 P2O5 | Alumina carrier of 271 m²/g, 0.75 cm³/g, 8.7 nm | US 11,420,193 |
-| Cobalt-molybdenum-phosphorus, ultra-low sulfur, chelated | 26.1 to 26.4 MoO3, 4.8 CoO, 4.2 to 4.4 P2O5 | The same carrier | The same |
+| Nickel-molybdenum-phosphorus, ultra-low sulfur (preparation not read) | 23.0 to 27.7 MoO3, 4.4 to 5.0 NiO, 4.0 to 4.3 P2O5 | Alumina carrier of 271 m²/g, 0.75 cm³/g, 8.7 nm | US 11,420,193 |
+| Cobalt-molybdenum-phosphorus, ultra-low sulfur (preparation not read) | 26.1 to 26.4 MoO3, 4.8 CoO, 4.2 to 4.4 P2O5 | The same carrier | The same |
 | Cobalt-molybdenum, selective naphtha | 5.2 MoO3, 1.5 CoO (a commercial one: 20.5, 4.9) | Alumina, 8.7 nm (7.7 nm) | US 6,013,598 |
 | Nickel-molybdenum, residue | 15.0 MoO3, 3.0 NiO, no phosphorus | Alumina; 240 m²/g, 0.84 cm³/g, median 9.9 nm, 27 to 30 % of the pore volume above 25 nm | US 5,928,499 |
 | Demetallation | 4 MoO3 (3.5 to 8 oxides in all) | Alumina; 150 to 190 m²/g, 0.9 to 1.5 cm³/g of which 0.1 to 0.5 in macropores | US 4,549,957 |
@@ -260,10 +259,12 @@ Nickel against cobalt as the gas rate falls and the hydrogen sulfide rises (4 MP
 | Recipe | Finished | Layer full | Sites; direct; hydrogenation | Sulfur left | 10 mg/kg at |
 |---|---|---|---|---|---|
 | Nickel-molybdenum, 1994 | 273 m²/g, 0.52 cm³/g | 54 % | 1.00; 1.0; 1.0 | 479, 283, 152 mg/kg | 383 °C |
-| Nickel-molybdenum-phosphorus, chelated | 179, 0.42 | 139 % | 1.67; 1.5; 3.0 | 5, 1, 0 | 331 °C |
-| Cobalt-molybdenum-phosphorus, chelated | 175, 0.40 | 150 % | 1.75; 1.5; 1.5 | 29, 7, 1 | 343 °C |
+| Nickel-molybdenum-phosphorus (US 11,420,193), standard | 179, 0.42 | 139 % | 1.20; 1.27; 1.53 | 139, 58, 19 | 360 °C |
+| The same, chelated | 179, 0.42 | 139 % | 1.67; 1.5; 3.0 | 5, 1, 0 | 331 °C |
+| Cobalt-molybdenum-phosphorus (US 11,420,193), standard | 175, 0.40 | 150 % | 1.17; 1.27; 0.76 | 292, 162, 77 | 374 °C |
+| The same, chelated | 175, 0.40 | 150 % | 1.75; 1.5; 1.5 | 29, 7, 1 | 343 °C |
 
-The plant anchor is 8 to 14 mg/kg at 335 to 355 °C on a catalyst it does not state. The cobalt recipe lands inside that window and the nickel one 4 K under it. Two things the model lacks work the other way: nitrogen's inhibition of the hydrogenation route, and a plant catalyst's age.
+The patent's preparation was not read, so its two recipes run both ways. The plant anchor is 8 to 14 mg/kg at 335 to 355 °C on a catalyst it does not state: it lies between the two preparations of either recipe. Two things the model lacks would move every row up in temperature: nitrogen's inhibition of the hydrogenation route, and a plant catalyst's age.
 
 **Pore diameter of the support** (0.75 cm³/g, 18 wt% MoO3), on the diesel and on calibration 2's residue at 400 °C, 9.81 MPa, 0.5 h⁻¹, at the start of a run:
 
@@ -298,16 +299,16 @@ Derived and shown, never saved: finished texture, layer coverage, sites, each fu
 
 | Link | Status |
 |---|---|
-| Finished texture from support and loading | Law; checked on one read catalyst within 4 % |
+| Finished texture from support and loading | Law; checked on one read catalyst within 8 and 14 % |
 | Layer capacity; flat above it | Read |
-| Chelated cap of 1.6 layers | Derived from read commercial loadings; with the per-site factor it gives Rinaldi's 2.5 |
+| Chelated cap of 1.6 layers | Fit: with the per-site factor it gives Rinaldi's 2.5 on the direct route; on the hydrogenation route it gives 4.8 at 2.7 layers, above any read |
 | Promoter curve | Fit through read best ratios and promotion factors |
 | Nickel against cobalt: hydrogenation 0.5, hydrogen sulfide 0.6 | Fit through two read data sets (Ma 1994, Nakamura 2005) |
 | Nickel-tungsten | Hydrogenation read on a zeolite catalyst; direct route recalled; no sulfur comparison read |
-| Route shares of the sulfur classes | Fit; the reads bracket it widely. Vanrysselberghe and Froment 1996 and Egorova and Prins 2004 would narrow it |
+| Route shares of the sulfur classes | Fit; the reads bracket it widely. Vanrysselberghe and Froment 1996 holds the constants that are missing; Egorova and Prins 2004 compares the pairs on two of the compounds, by its title (not seen) |
 | Hydrogen sulfide on both routes, one term per pair | Fit on two measured comparisons; a kinetic model for cobalt says the direct route only |
 | Nitrogen on the sulfur reactions | Read (adsorption constants, cobalt against nickel); not in the law yet |
-| Chelated factors 1.5 and 3 | Read (Hensen); checked on Rinaldi |
+| Chelated factors 1.5 and 3 | Read (Hensen) |
 | Phosphorus | Fit through one read series on a residue; does not multiply with a chelated preparation (a fit) |
 | Boron, fluorine | Fits; not read |
 | Zeolite acid sites from the unit cell | Read law; the measured share of that count is a fit |

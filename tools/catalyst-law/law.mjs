@@ -108,8 +108,9 @@ const TAU = 1.4; // tortuosity (READ: the same fit's value)
 // The share of a class's rate that runs by the direct route on the reference: RECALLED trend, FIT.
 const PAIRS = { Ni: { dds: 1, hyd: 1, kH2S: 1 }, Co: { dds: 1, hyd: 0.5, kH2S: 0.6 }, NiW: { dds: 0.7, hyd: 2, kH2S: 1 } };
 // a chelated preparation (the type II phase), per site (READ: Hensen: 1.5 times on thiophene and 3 on toluene hydrogenation; Rinaldi 2010: 2.5 on
-// dibenzothiophene with citric acid). It also keeps more than a monolayer dispersed: commercial diesel catalysts hold 5.2 to 6.8 Mo per nm2 of
-// carrier (DERIVED on READ, US 11,420,193), 1.2 to 1.6 monolayers. Without it activity per molybdenum is flat above the monolayer (READ, Hensen).
+// dibenzothiophene with citric acid). It also keeps more than a monolayer dispersed: 1.6 layers is a FIT, the cap that gives Rinaldi's 2.5 on a
+// catalyst at 2.7 layers with Hensen's 1.5 per site. Commercial diesel catalysts hold 5.2 to 6.8 Mo per nm2 of carrier (DERIVED on READ,
+// US 11,420,193), 1.2 to 1.6 layers; their preparation was not read. Without it activity per molybdenum is flat above the monolayer (READ, Hensen).
 // The per-site factors are Hensen's (catalysts under the monolayer); with the cap they give Rinaldi's 2.5 on a catalyst far above it (check 7e).
 const CHELATED = { dds: 1.5, hyd: 3, layers: 1.6 };
 // phosphorus by its atomic ratio to molybdenum (FIT on READ, Zhao 2020: nitrogen removal 1.68 times at 0.43 and 1.39 at 0.53; sulfur 1.43 at 0.53, still rising)
@@ -672,13 +673,18 @@ console.log('\n== check 7: composition. A gamma alumina of 0.75 cm3/g and 10 nm 
   {
     const rin = { Vp: 1.26, dpore: 4000 * 1.26 / 180, macro: 0 }, oxr = { MoO3: 0.30, prom: 0.076 };
     const a = make(rin, oxr, { pair: 'Co' }), b = make(rin, oxr, { pair: 'Co', typeII: 1 }), F = c => DIRECT.easy * c.fn.dds + (1 - DIRECT.easy) * c.fn.hyd;
-    console.log(`   Rinaldi's cobalt-molybdenum (30 wt% MoO3 on 180 m2/g and 1.26 cm3/g; finished ${a.S.toFixed(0)} m2/g and ${a.Vp.toFixed(2)} cm3/g by the law, 116 and 0.72 measured; layer ${(a.theta * 100).toFixed(0)} % full): chelated over standard on dibenzothiophene ${(b.sites * F(b) / (a.sites * F(a))).toFixed(1)}, measured 2.5`);
+    const t0 = make(rin, { MoO3: 0.30, prom: 0 });
+    console.log(`   Rinaldi 2010 (READ): 30 wt% MoO3 on 180 m2/g and 1.26 cm3/g: finished ${t0.S.toFixed(0)} m2/g and ${t0.Vp.toFixed(2)} cm3/g by the law, 116 and 0.72 measured`);
+    console.log(`   the same with 7.6 wt% CoO (layer ${(a.theta * 100).toFixed(0)} % full), citric acid over none: on dibenzothiophene ${(b.sites * F(b) / (a.sites * F(a))).toFixed(1)}, measured 2.5; on a hydrogenation-route reaction ${(b.sites * b.fn.hyd / (a.sites * a.fn.hyd)).toFixed(1)}, not measured there (3 is the largest read)`);
   }
-  console.log(' (g) read recipes on the diesel at 6 MPa, LHSV 1.67 (the plant anchor: 8 to 14 mg/kg at 335 to 355 C; its catalyst is not stated; nitrogen does not slow the sulfur law yet):');
+  console.log(' (g) read recipes on the diesel at 6 MPa, LHSV 1.67 (the plant anchor: 8 to 14 mg/kg at 335 to 355 C; its catalyst is not stated; nitrogen does not slow the sulfur law yet).');
+  console.log('     The patent\'s preparation was not read: its two recipes run both ways.');
   for (const [name, sp, ox, more] of [
     ['nickel-molybdenum of 1994 (Ma)', { Vp: 0.679, dpore: 4000 * 0.679 / 333, macro: 0 }, { MoO3: 0.149, prom: 0.031 }, {}],
-    ['nickel-molybdenum-phosphorus, chelated (US 11,420,193)', { Vp: 0.75, dpore: 4000 * 0.75 / 271, macro: 0 }, { MoO3: 0.25, prom: 0.047, P2O5: 0.041 }, { typeII: 1 }],
-    ['cobalt-molybdenum-phosphorus, chelated (US 11,420,193)', { Vp: 0.75, dpore: 4000 * 0.75 / 271, macro: 0 }, { MoO3: 0.263, prom: 0.048, P2O5: 0.043 }, { typeII: 1, pair: 'Co' }],
+    ['nickel-molybdenum-phosphorus (US 11,420,193), standard', { Vp: 0.75, dpore: 4000 * 0.75 / 271, macro: 0 }, { MoO3: 0.25, prom: 0.047, P2O5: 0.041 }, {}],
+    ['nickel-molybdenum-phosphorus (US 11,420,193), chelated', { Vp: 0.75, dpore: 4000 * 0.75 / 271, macro: 0 }, { MoO3: 0.25, prom: 0.047, P2O5: 0.041 }, { typeII: 1 }],
+    ['cobalt-molybdenum-phosphorus (US 11,420,193), standard', { Vp: 0.75, dpore: 4000 * 0.75 / 271, macro: 0 }, { MoO3: 0.263, prom: 0.048, P2O5: 0.043 }, { pair: 'Co' }],
+    ['cobalt-molybdenum-phosphorus (US 11,420,193), chelated', { Vp: 0.75, dpore: 4000 * 0.75 / 271, macro: 0 }, { MoO3: 0.263, prom: 0.048, P2O5: 0.043 }, { typeII: 1, pair: 'Co' }],
   ]) {
     const c = make(sp, ox, more), at = T => hds(f, c, { ...o, T }).out * 1e6;
     let a = 543.15, b = 673.15; for (let it = 0; it < 12; it++) { const m = (a + b) / 2; if (at(m) > 10) a = m; else b = m; }
