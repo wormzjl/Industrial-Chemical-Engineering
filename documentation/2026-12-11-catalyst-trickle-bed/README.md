@@ -28,6 +28,7 @@ Tool: [`tools/catalyst-law/`](../../tools/catalyst-law/README.md) (the law check
 - 2026-12-11, on switching the law check and the documents to the concentration form: "Yes, switch now". Two papers on hydrogen solubility arrived with it (Lal 1999, Cai 2001).
 - 2026-12-11: "Higher H2 pressure leads to less coking, check if your model says that". It did not: the law check's coke level followed the surface and the feed only.
 - 2026-12-11: "I'd assume coking is highly relevant to asphaltene", then "more papers?". Six papers on coke arrived over the two days (Richardson 1996, Gualda 1996, Matsushita 2004 in Fuel 83, 1669, Marafi 2001, Absi-Halabi 1991, Wiehe 1993). Answered from them: the asphaltenes' presence counts (a feed without them carries a quarter of the coke at 1 h and half to three quarters later), their amount does not from about 1 wt% up, and their solubility in the oil is not separable from temperature in the one paper that measures it (review, calibration 3).
+- 2026-12-12, on coke in the liquid (sediment from asphaltenes that fall out of solution at high conversion, which plugs the bed): "Later batch". It is not part of this batch; the plan's section 11 holds what was read.
 
 ## History
 
