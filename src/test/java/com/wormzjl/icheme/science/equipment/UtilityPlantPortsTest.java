@@ -20,7 +20,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * each name in the language file.
  */
 class UtilityPlantPortsTest {
-    /** The smallest and largest shell boilers on each heater, the smallest and largest towers of each draught. */
+    /** The smallest and largest shell boilers on each heater, the smallest and largest towers of each draught, a banked tower. */
     private static List<EquipmentShape> utilities() {
         var out = new ArrayList<EquipmentShape>();
         for (var kind : List.of(Kind.SHELL_BOILER, Kind.INDUCED_DRAFT_COOLING_TOWER, Kind.NATURAL_DRAFT_COOLING_TOWER)) {
@@ -32,6 +32,8 @@ class UtilityPlantPortsTest {
                 else for (var heater : EquipmentShape.BoilerHeater.values()) out.add(base.withBoilerHeater(heater));
             }
         }
+        // The test world's tower: three 12 m cells in one row, one warm water inlet and one basin outlet set for the bank.
+        out.add(EquipmentShape.unit(Kind.INDUCED_DRAFT_COOLING_TOWER, 12, 2, Heading.NORTH, 0).withTowerBank(new TowerBank(3, 1)));
         return out;
     }
 
@@ -60,7 +62,7 @@ class UtilityPlantPortsTest {
                 }
                 checked++;
             }
-        assertTrue(checked >= 32, "utility shapes checked: " + checked);
+        assertTrue(checked >= 44, "utility shapes checked: " + checked);
     }
 
     @Test

@@ -46,6 +46,9 @@ change; no physics change.
   - C: the plan's "faint haze over a tower" (section 2), which `TowerSource` lacks: a heat shimmer over the fan stacks, as
     the heater stacks have, whatever the weather.
   - D: a cooler biome for the test world's preset (every effect and the grass colour change with it).
+  - Proposal: A with C. Keep the mixing-line plume, which is the physics and X2 A, and add the haze over the fan stacks
+    that the decided plan already promised. C's strength is a visual choice the physics does not set (the exhaust is
+    only about 4 K over the air), so it waits for the owner's word.
 
 **Item 7, a column without water in its package (answered; no crash found, no code change).**
 
@@ -59,7 +62,11 @@ change; no physics change.
     `V3PengRobinsonSession` passes -1 for "no water trial".
 - Paths checked (a subagent, Opus high, by reading; I checked its claims on the package files): the sheet's column run,
   Save design, templates and import, the built design's operating point, the start, the worker's solve (a throw there becomes
-  a refused solve, never a crash), the server's table reads, the displays.
+  a refused solve, never a crash), the server's table reads, the displays. The four it left unread I scanned for Water and
+  component-index lookups: `CalculatorColumn` and `OperationColumn` (client, where a throw would crash the game: only
+  labels), `AssemblyService.start` and `FluidWorldAuthority.startColumn` (none; both catch an `IllegalArgumentException`).
+- Crash files searched: the main checkout's `run/` and its subfolders (the MCP client's, the review world's, the GameTest
+  worlds'), every worktree's `run*` folders, and `hs_err_pid*` files: none since 2026-12-04.
 - Only a datapack whose package names Water could break a world: the saved compound lists refuse it
   (`FluidCheckpointCodec`, about line 220), so the world does not load.
 - Needed from the owner to go further: the step (sheet Run, Save design, Send to block, constructor import, Build, Check
@@ -80,6 +87,9 @@ had no cable to the station.
   source beside their terminal box, off their data lead, so no power cable crosses the new runs.
 - `ControlYardGameTests.theStationsReadThePlant` asserts that every unit's bound data socket is on the station's cable and
   that the boilers, the tower and the circulation pump have one.
+
+Items 3 and 6 reach a new test world only: the plant and the yard are built once, in a fresh world of the preset (a world
+whose flag says built gets none), and a shell keeps the paint it was built with.
 
 **Item 6, a more metallic default paint (done).** The test world's body paint (`ColumnTestWorld.EQUIPMENT_PAINT`) goes from a
 warm pale ivory, #E4E4DA, to a cool light silver, #C9CBCA, between it and RAL 9006 white aluminium (#A1A1A0), the usual
@@ -143,8 +153,14 @@ bypassed exchanger's connections (`ConnectionMarkers`), on the placement ghost a
 - `runReviewWorldServer -PreviewBatch=review-control-yard` (item 3): all 15 required tests passed. The station's cable
   joins 38 sockets over 569 cells (21 sockets over 454 cells on main, the heater-gap verify's run); the motors' 7 power
   cables laid and the plant's start ended done beside it; every unit's socket on the station's cable.
-- Not run: the shell-boiler and cooling-tower fluid GameTests (the changes there are presentation reads: the flue display
-  and the noise watch), the final lane (merge preparation is the owner's call). Nothing seen in a client.
+- `UtilityPlantPortsTest` again after adding the test world's three-cell tower bank: 3 of 3.
+- Wired, not exercised in a run: the boiler branch of `Displays.heaterFlue` and the boiler loop of `publishNoise` (their
+  parts are tested: `BoilerHeaters.flue` in the steam batch, `boilerNoise` and the stack mark here). Not run: the
+  shell-boiler and cooling-tower fluid GameTests (they check no display), the final lane (merge preparation is the owner's
+  call). Nothing seen in a client.
+- No drawings rendered: the port marks, the haze and the sounds are client overlays and effects, which the equipment
+  drawings do not draw, and the drawings take no paint (`EngineeringExport` has no paint input). These wait for the in-game
+  look.
 
 ## Open items
 
