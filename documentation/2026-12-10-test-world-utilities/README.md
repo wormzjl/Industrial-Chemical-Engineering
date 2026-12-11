@@ -8,7 +8,7 @@ Lanes (`COLLABORATION.md` section 2): WP1 fluid laws (`BoilerLaws`, `TowerLaws`)
 `TowerControls`), no hot file; WP2 `testworld/`, no hot file. Class: WP1 PHYSICS (owner's option, with numbers); WP2 a
 new plant build in the test world, no reference moves outside `testworld/`.
 
-Status: merge prep done and final lane passed 2026-12-11 (`bab935ae2`), waiting for the merge. In progress since 2026-12-10, planned 2026-12-10, on the owner's request ("Complete the test world with a fuel fired steam generator for steam,
+Status: merged into `main` as 0.43.0 on 2026-12-11; the final lane passed at `bab935ae2`; not pushed. In progress since 2026-12-10, planned 2026-12-10, on the owner's request ("Complete the test world with a fuel fired steam generator for steam,
 and a water cooling tower to cool the condenser water") and the owner's answer on the start ("Filling rate should not be
 limited").
 
@@ -159,6 +159,9 @@ limited").
 - 2026-12-11: the final lane at `bab935ae2` passed: 3 355 tests, chain-100 exact, 190 GameTests, the campaign's 8 holds
   those of main's last lane. `everyNozzleFacesACellOutsideItsUnit` stays in the lane: the lane was past its 8-minute
   ceiling on main's line already, and the test is the lane's only run of the nozzle pipe-cell check.
+- 2026-12-11: the final lane passed at `bab935ae2`. It ran 3 355 tests with 0 failures, chain-100 exact, and 190 of 190
+  GameTests; the campaign's holds are the same seeds at the same ticks as main's last lane. Merged into `main` as 0.43.0
+  by the main thread, on the owner's "merge it to main"; not pushed.
 
 ## Merge prep
 
